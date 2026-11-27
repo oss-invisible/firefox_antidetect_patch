@@ -26,7 +26,7 @@ renamed body that is allowed).
     4  EQUIVALENCE      (--base) per file: identical | include-order | changed, token by token
     5  RESTORED         (--base) a Mozilla file the base changed and the head no longer does: byte-identical
                         to the tag, and nothing references what its old hunk introduced
-    6  OUR FILES        every source of ours is compiled or shipped by a build file; no two share a basename
+    6  OUR FILES        every source of ours is compiled or shipped by a build file; no two share a basename; only one file of ours calls GetHBFace( (G68)
     7  GTEST FILTER     every gtest suite of ours is matched by the default `gtest_filter` of release.yml
     8  REMOVED LINES    (--base) rule G51: per Mozilla file, the lines the head removes or rewrites (`-` lines of the
                         diff against the tag) are not more than the base's, unless a HOOKS.json entry of the file
@@ -1611,6 +1611,14 @@ def check_our_files(proj: Project, tree_path: str | None = None) -> list:
         if len(ps) > 1 and any(proj.in_scope(p) for p in ps):
             out.append(Finding.failed(6, fail(ps[0], "rule G19: %d files of ours are named %s (%s)" % (len(ps), b, ", ".join(ps[1:])), "keep %s and rename each of the others (%s): `git mv` the file, under the same src/ directory, to a basename that no other file of ours has "
                  "(its directory's name in front of it), then change the moz.build, jar.mn, `mod` or #include line that names it" % (ps[0], ", ".join(ps[1:])), RULE_OWN)))
+    # rule G68 (hook_contract.GETHBFACE_ALLOWED_FILE): a file of ours calls GetHBFace( only in the file that defines StealthHBFace
+    for p in own:
+        if proj.in_scope(p) and ext_of(p) in C_EXT:
+            lines = hc.gethbface_lines(p, blank_for(p, proj.read(p) or ""))
+            if lines:
+                out.append(Finding.failed(6, fail(p, "rule G68: calls GetHBFace( at line %s; only %s calls it" % (", ".join(map(str, lines)), hc.GETHBFACE_ALLOWED_FILE),
+                     "call StealthGetHBFace(<font entry>) instead: its result is held by a named local for as long as the face is used and cannot be turned into a raw hb_face_t* "
+                     "from a temporary", RULE_OWN)))
     # the in-tree checker overlaps the build-list part
     if tree_path:
         script = Path(tree_path) / "build" / "stealth_check_build_files.py"

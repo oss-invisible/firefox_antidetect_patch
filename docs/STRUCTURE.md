@@ -109,6 +109,7 @@ A message of the hook tools may name a G code: a case the code accepts. Each one
 | G65 | Members of ours: a data member of a Stealth-named type, or named `mStealth...`, whose initializer is only a call of ours; a Rust field `stealth_x:` that has its initializer in the same file (and the initializer that has its field); a one-line accessor of ours `T StealthX() const { return mY; }` in a header. |
 | G66 | A guard in JavaScript: `if (stealthX(this, aArg)) { return; }`, the call named stealth<What> or Stealth<What> and a block holding only the return. |
 | G67 | A guard may leave by `goto <label>;` of Mozilla's own cleanup of the function instead of a return. |
+| G68 | No file of ours under */src/ calls `GetHBFace(` but the one that defines our wrapper type StealthHBFace and StealthGetHBFace (GETHBFACE_ALLOWED_FILE): our code goes through StealthGetHBFace, whose result cannot be turned into a raw hb_face_t* from a temporary, because a direct call could dangle again, as it did in StealthDesignMetrics; Mozilla's files are not scanned (prebuild check 6). |
 <!-- generated:message-codes end -->
 
 ## HOOKS.json
