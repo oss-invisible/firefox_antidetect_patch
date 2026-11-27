@@ -385,6 +385,44 @@ def test_tokens_a_removed_line_is_red_and_an_exception_with_the_pm_clears_it():
     assert len(f) == 1 and "pm approved" in f[0].what
 
 
+def test_tokens_the_rewriting_forms_are_the_hook_contracts_own_list():
+    assert pb.hc.REWRITE_FORMS == ("wrap-expression", "wrap-call", "wrap-function", "declared-value", "shadow")
+    assert not hasattr(pb, "THREE_FORMS")                    # no second copy of the list
+
+
+def test_tokens_a_wrap_call_rewrite_recorded_in_hooks_json_is_a_form_not_unexplained():
+    head = "void F() {\n  int a = 1;\n  StealthDo(a);  // STEALTH-HOOK(a/b)\n  return;\n}\n"
+    hooks = [{"file": "dom/F.cpp", "kind": "rewrite", "form": "wrap-call", "line": "  StealthDo(a);  // STEALTH-HOOK(a/b)",
+              "removed": "  Do(a);"}]
+    f, changes = tokens_found(head, hooks=hooks)
+    assert f == [] and len(changes) == 1 and changes[0]["allowed"] == "form" and changes[0]["form"] == "wrap-call"
+
+
+EXCEPTED_HEAD = "void F() {\n  int a = 1;\n  Stealth2(a, 0,\n           1);  // STEALTH-HOOK(a/b)\n  return;\n}\n"
+EXCEPTED_TAG = {"dom/F.cpp": "void F() {\n  int a = 1;\n  Do(a,\n     b);\n  return;\n}\n"}
+
+
+def excepted_entry(**over):
+    e = {"file": "dom/F.cpp", "kind": "rewrite", "form": "excepted", "line": "           1);  // STEALTH-HOOK(a/b)",
+         "removed": "  Do(a,\n     b);", "exception": "the arguments are the context's, no add-only form takes them",
+         "reason_kind": "expression", "pm": "approvato"}
+    e.update(over)
+    return e
+
+
+def test_tokens_an_excepted_entry_is_read_as_an_exception_with_the_pm_approval():
+    f, changes = tokens_found(EXCEPTED_HEAD, hooks=[excepted_entry()], tag=EXCEPTED_TAG)
+    # both removed lines are covered, though the entry has one multi-line `removed`
+    assert f == [] and len(changes) == 2 and {c["allowed"] for c in changes} == {"exception"}
+
+
+def test_tokens_an_excepted_entry_without_the_pm_approval_is_red():
+    e = excepted_entry()
+    del e["pm"]
+    f, changes = tokens_found(EXCEPTED_HEAD, hooks=[e], tag=EXCEPTED_TAG)
+    assert len(f) == 2 and all("pm approved" in x.what for x in f)
+
+
 def test_tokens_a_deleted_mozilla_file_is_red():
     f, changes = pb.check_mozilla_tokens(project(TOK_TAG, {}))
     assert len(f) == 1 and "whole file deleted" in f[0].what
