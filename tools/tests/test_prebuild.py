@@ -606,17 +606,17 @@ def _g68(head, tag=None):
     return [f for f in pb.check_our_files(own_project(head, tag)) if "G68" in f.what]
 
 
-GBUILD = 'SOURCES += ["Other.cpp", "StealthFcFontList.cpp", "StealthB.cpp"]\n'
+GBUILD = 'SOURCES += ["Other.cpp", "StealthB.cpp"]\n'
 
 
 def test_g68_a_file_of_ours_that_calls_gethbface_outside_the_allowed_file_fails():
     hc = pb.hc
-    allowed = hc.gethbface_allowed_tree_path()
-    assert allowed == "gfx/thebes/StealthFcFontList.cpp" and hc.GETHBFACE_ALLOWED_FILE.endswith("/src/" + allowed)
+    allowed = hc.GETHBFACE_ALLOWED_FILE
+    assert allowed == "gfx/thebes/StealthHBFace.h"
     call = "void F(gfxFontEntry* e) {\n  const auto face(e->GetHBFace());\n}\n"
     # red: a second file of ours calls it; the message names the file, the line, the allowed file and the fix
-    found = _g68({allowed: call, "gfx/thebes/StealthB.cpp": call, "gfx/thebes/moz.build": GBUILD})
-    assert [f.where for f in found] == ["gfx/thebes/StealthB.cpp"], [f.where for f in found]
+    found = _g68({allowed: call, "gfx/thebes/StealthB.cpp": call, "gfx/thebes/StealthFcFontList.cpp": call, "gfx/thebes/moz.build": GBUILD})
+    assert [f.where for f in found] == ["gfx/thebes/StealthB.cpp", "gfx/thebes/StealthFcFontList.cpp"], [f.where for f in found]
     assert "line 2" in found[0].what and hc.GETHBFACE_ALLOWED_FILE in found[0].what and "StealthGetHBFace" in found[0].fix
     text = str(found[0].failure)
     assert text.startswith("FAIL gfx/thebes/StealthB.cpp:") and ". Fix: " in text and ". Rule: " in text
