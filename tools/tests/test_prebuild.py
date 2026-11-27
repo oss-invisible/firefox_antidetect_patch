@@ -602,6 +602,46 @@ def test_our_files_may_not_share_a_basename():
     assert pb.check_our_files(own_project({"dom/a/StealthW.h": "1;\n", "dom/b/StealthV.h": "2;\n"})) == []
 
 
+def _g68(head, tag=None):
+    return [f for f in pb.check_our_files(own_project(head, tag)) if "G68" in f.what]
+
+
+GBUILD = 'SOURCES += ["Other.cpp", "StealthFcFontList.cpp", "StealthB.cpp"]\n'
+
+
+def test_g68_a_file_of_ours_that_calls_gethbface_outside_the_allowed_file_fails():
+    hc = pb.hc
+    allowed = hc.gethbface_allowed_tree_path()
+    assert allowed == "gfx/thebes/StealthFcFontList.cpp" and hc.GETHBFACE_ALLOWED_FILE.endswith("/src/" + allowed)
+    call = "void F(gfxFontEntry* e) {\n  const auto face(e->GetHBFace());\n}\n"
+    # red: a second file of ours calls it; the message names the file, the line, the allowed file and the fix
+    found = _g68({allowed: call, "gfx/thebes/StealthB.cpp": call, "gfx/thebes/moz.build": GBUILD})
+    assert [f.where for f in found] == ["gfx/thebes/StealthB.cpp"], [f.where for f in found]
+    assert "line 2" in found[0].what and hc.GETHBFACE_ALLOWED_FILE in found[0].what and "StealthGetHBFace" in found[0].fix
+    text = str(found[0].failure)
+    assert text.startswith("FAIL gfx/thebes/StealthB.cpp:") and ". Fix: " in text and ". Rule: " in text
+    # red: a header of ours too
+    assert [f.where for f in _g68({"gfx/thebes/StealthB.h": "inline void F(gfxFontEntry* e) { e->GetHBFace(); }\n"})] == ["gfx/thebes/StealthB.h"]
+    # green: the call only in the allowed file
+    assert _g68({allowed: call, "gfx/thebes/moz.build": GBUILD}) == []
+    # green: our code through StealthGetHBFace, and the name only in a comment or a string
+    ours = '// not GetHBFace() here\nconst auto face(StealthGetHBFace(e));\nconst char* s = "GetHBFace(";\n'
+    assert _g68({allowed: call, "gfx/thebes/StealthB.cpp": ours, "gfx/thebes/moz.build": GBUILD}) == []
+
+
+def test_g68_a_mozilla_file_that_calls_gethbface_is_ignored():
+    tag = {"dom/Other.cpp": "int o;\n", "gfx/thebes/gfxFont.cpp": "void G(gfxFontEntry* e) { e->GetHBFace(); }\n"}
+    head = {"gfx/thebes/gfxFont.cpp": "void G(gfxFontEntry* e) { e->GetHBFace(); }\nint added;\n"}
+    assert _g68(head, tag) == []
+
+
+def test_g68_the_rule_is_read_from_the_hook_contract():
+    import inspect
+    src = inspect.getsource(pb.check_our_files)
+    assert "hc.GETHBFACE_ALLOWED_FILE" in src and "hc.gethbface_lines" in src and "StealthFcFontList" not in src
+    assert "G68" in pb.hc.EXPLAIN
+
+
 # ============================================================================================ 7. gtest filter
 WORKFLOW = """\
 on:
