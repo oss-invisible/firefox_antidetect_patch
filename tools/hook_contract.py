@@ -208,21 +208,17 @@ FORMS_TABLE = (
      "`exception` (why), `reason_kind` (expression, declaration, macro or skip) and `pm` (G63, G35); with the row incomplete the form is `unknown` (rule C21)"),
 )
 
-# G68: the one file of ours under */src/ that may call `GetHBFace(`: it defines StealthHBFace and StealthGetHBFace (it holds
-# StealthBaseHBFaceRef today); every other file of ours goes through StealthGetHBFace. prebuild check 6 reads this and nothing else.
-GETHBFACE_ALLOWED_FILE = "fingerprint/fonts/font-list/src/gfx/thebes/StealthFcFontList.cpp"
+# G68: the one file of ours under */src/ that may call `GetHBFace(`: the header that defines StealthHBFace and StealthGetHBFace;
+# every other file of ours goes through StealthGetHBFace. prebuild check 6 reads this and nothing else. The constant is the path in the
+# Firefox tree, the part after `<folder>/src/`, whatever series folder holds the file (the export decides which folder's MANIFEST does).
+GETHBFACE_ALLOWED_FILE = "gfx/thebes/StealthHBFace.h"
 GETHBFACE_CALL = re.compile(r"\bGetHBFace\s*\(")        # `StealthGetHBFace(` is no match: no word boundary inside the name
-
-
-def gethbface_allowed_tree_path() -> str:
-    """The allowed file as the path it has in the Firefox tree (the series path without `<folder>/src/`)."""
-    return GETHBFACE_ALLOWED_FILE.split("/src/", 1)[1]
 
 
 def gethbface_lines(tree_path: str, code: str) -> list:
     """G68: the line numbers where the file of ours at `tree_path` calls `GetHBFace(`; `code` has its comments and literals blanked.
     The allowed file has none to report."""
-    if tree_path == gethbface_allowed_tree_path():
+    if tree_path == GETHBFACE_ALLOWED_FILE:
         return []
     return [code.count("\n", 0, m.start()) + 1 for m in GETHBFACE_CALL.finditer(code)]
 
