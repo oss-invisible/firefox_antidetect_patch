@@ -5,7 +5,6 @@
  "browser/actors/FormValidationParent.sys.mjs|fingerprint/screen-window/geometry": 3,
  "browser/app/profile/firefox.js|platform/prefs": 2,
  "browser/app/winlauncher/LauncherProcessWin.cpp|automation/pipe": 3,
- "browser/base/content/browser.js|fingerprint/screen-window/geometry": 4,
  "browser/branding/unofficial/pref/firefox-branding.js|stillborn/updater": 6,
  "browser/components/BrowserGlue.sys.mjs|platform/launch-counter": 1,
  "browser/components/genai/GenAI.sys.mjs|fingerprint/screen-window/geometry": 3,
@@ -319,6 +318,7 @@
  "third_party/libwebrtc/modules/desktop_capture/cropping_window_capturer_win.cc|platform/hidden-desktop": 4,
  "third_party/python/vsdownload/vsdownload.py|platform/build-tools": 3,
  "toolkit/actors/AutoCompleteParent.sys.mjs|fingerprint/screen-window/geometry": 3,
+ "toolkit/actors/AutoScrollParent.sys.mjs|fingerprint/screen-window/geometry": 3,
  "toolkit/actors/InputPickerParentCommon.sys.mjs|fingerprint/screen-window/geometry": 3,
  "toolkit/actors/SelectParent.sys.mjs|fingerprint/screen-window/geometry": 3,
  "toolkit/components/geolocation/GeolocationService.cpp|fingerprint/geolocation/no-host-provider": 3,
@@ -340,7 +340,6 @@
  "toolkit/components/windowwatcher/moz.build|fingerprint/screen-window/popup-position": 1,
  "toolkit/components/windowwatcher/nsWindowWatcher.cpp|automation/window-size": 2,
  "toolkit/components/windowwatcher/nsWindowWatcher.cpp|fingerprint/screen-window/popup-position": 3,
- "toolkit/content/widgets/browser-custom-element.mjs|fingerprint/screen-window/geometry": 4,
  "toolkit/modules/moz.build|fingerprint/screen-window/geometry": 1,
  "toolkit/mozapps/update/BackgroundUpdate.sys.mjs|stillborn/updater": 3,
  "toolkit/mozapps/update/UpdateService.sys.mjs|stillborn/updater": 5,
@@ -377,5 +376,6 @@
  "widget/windows/moz.build|fingerprint/screen-window/geometry": 1,
  "widget/windows/nsWindow.cpp|fingerprint/screen-window/geometry": 4,
  "xpcom/reflect/xptinfo/xptinfo.h|automation/input": 1,
- "xpfe/appshell/AppWindow.cpp|fingerprint/screen-window/focus": 4
+ "xpfe/appshell/AppWindow.cpp|fingerprint/screen-window/focus": 4,
+ "xpfe/appshell/AppWindow.cpp|fingerprint/screen-window/geometry": 3
 }

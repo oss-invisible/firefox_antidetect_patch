@@ -1,17 +1,16 @@
 diff --git a/xpfe/appshell/AppWindow.cpp b/xpfe/appshell/AppWindow.cpp
-index 30846e962723cc7103b22531fa72cae88db70a96..c34c79478cb9c14089102e13432e0368b974e279 100644
+index 30846e962723cc7103b22531fa72cae88db70a96..d6ec22e9f4d84d9a9b832a2fc971ef5bb3d4e980 100644
 --- a/xpfe/appshell/AppWindow.cpp
 +++ b/xpfe/appshell/AppWindow.cpp
-@@ -83,6 +83,8 @@
+@@ -83,6 +83,7 @@
  #  define USE_NATIVE_MENUS
  #endif
  
 +#include "StealthAppWindowFocus.h"  // STEALTH-HOOK(fingerprint/screen-window/focus)
-+
  #define SIZEMODE_NORMAL u"normal"_ns
  #define SIZEMODE_MAXIMIZED u"maximized"_ns
  #define SIZEMODE_MINIMIZED u"minimized"_ns
-@@ -2756,6 +2758,7 @@ void AppWindow::WindowActivated() {
+@@ -2756,6 +2757,7 @@ void AppWindow::WindowActivated() {
    if (mDocShell) {
      if (nsCOMPtr<nsPIDOMWindowOuter> window = mDocShell->GetWindow()) {
        if (RefPtr<nsFocusManager> fm = nsFocusManager::GetFocusManager()) {
@@ -19,7 +18,7 @@ index 30846e962723cc7103b22531fa72cae88db70a96..c34c79478cb9c14089102e13432e0368
          fm->WindowRaised(window, nsFocusManager::GenerateFocusActionId());
        }
      }
-@@ -2767,6 +2770,7 @@ void AppWindow::WindowActivated() {
+@@ -2767,6 +2769,7 @@ void AppWindow::WindowActivated() {
  }
  
  void AppWindow::WindowDeactivated() {

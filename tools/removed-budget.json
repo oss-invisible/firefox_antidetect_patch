@@ -77,6 +77,7 @@
  "python/mozbuild/mozbuild/frontend/data.py|platform/build-tools": 2,
  "startupcache/StartupCache.cpp|platform/startup-cache": 1,
  "third_party/python/vsdownload/vsdownload.py|platform/build-tools": 1,
+ "toolkit/actors/AutoScrollParent.sys.mjs|fingerprint/screen-window/geometry": 1,
  "toolkit/actors/InputPickerParentCommon.sys.mjs|fingerprint/screen-window/geometry": 1,
  "toolkit/actors/SelectParent.sys.mjs|fingerprint/screen-window/geometry": 1,
  "toolkit/components/pictureinpicture/PictureInPicture.sys.mjs|fingerprint/screen-window/geometry": 1,
@@ -90,5 +91,6 @@
  "widget/nsGUIEventIPC.h|automation/input": 1,
  "widget/nsIWidget.cpp|fingerprint/screen-window/geometry": 1,
  "widget/windows/TaskbarPreview.cpp|fingerprint/canvas/as-drawn": 1,
- "xpcom/reflect/xptinfo/xptinfo.h|automation/input": 1
+ "xpcom/reflect/xptinfo/xptinfo.h|automation/input": 1,
+ "xpfe/appshell/AppWindow.cpp|fingerprint/screen-window/geometry": 1
 }

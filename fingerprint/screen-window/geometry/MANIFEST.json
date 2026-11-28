@@ -2,7 +2,6 @@
  "modified": [
   "browser/actors/ContextMenuParent.sys.mjs",
   "browser/actors/FormValidationParent.sys.mjs",
-  "browser/base/content/browser.js",
   "browser/components/genai/GenAI.sys.mjs",
   "docshell/base/CanonicalBrowsingContext.h",
   "dom/chrome-webidl/BrowsingContext.webidl",
@@ -13,10 +12,10 @@
   "dom/ipc/moz.build",
   "layout/generic/nsSubDocumentFrame.cpp",
   "toolkit/actors/AutoCompleteParent.sys.mjs",
+  "toolkit/actors/AutoScrollParent.sys.mjs",
   "toolkit/actors/InputPickerParentCommon.sys.mjs",
   "toolkit/actors/SelectParent.sys.mjs",
   "toolkit/components/pictureinpicture/PictureInPicture.sys.mjs",
-  "toolkit/content/widgets/browser-custom-element.mjs",
   "toolkit/modules/moz.build",
   "widget/gtk/moz.build",
   "widget/gtk/nsWindow.cpp",
@@ -26,7 +25,8 @@
   "widget/nsIWidget.cpp",
   "widget/tests/gtest/moz.build",
   "widget/windows/moz.build",
-  "widget/windows/nsWindow.cpp"
+  "widget/windows/nsWindow.cpp",
+  "xpfe/appshell/AppWindow.cpp"
  ],
  "added": {
   "dom/events/test/gtest/TestStealthWindowGeometry.cpp": "100644",
@@ -39,6 +39,7 @@
   "dom/ipc/gtest/TestStealthChromeOffset.cpp": "100644",
   "dom/ipc/gtest/TestStealthScreenToReal.cpp": "100644",
   "juggler/tests/every_parent_site_of_a_screen_coordinate_passes_the_map.test.mjs": "100644",
+  "juggler/tests/no_stealth_line_in_a_contentaccessible_chrome_file.test.mjs": "100644",
   "juggler/tests/the_screen_map_of_the_parent_is_chrome_only.test.mjs": "100644",
   "layout/generic/StealthRemoteLayerOffset.h": "100644",
   "layout/generic/StealthSnapOffset.h": "100644",
@@ -48,7 +49,8 @@
   "widget/gtk/StealthFullscreenGtk.cpp": "100644",
   "widget/tests/gtest/TestStealthFullscreen.cpp": "100644",
   "widget/windows/StealthFullscreenWin.cpp": "100644",
-  "widget/windows/StealthFullscreenWin.h": "100644"
+  "widget/windows/StealthFullscreenWin.h": "100644",
+  "xpfe/appshell/StealthXULBrowserWindow.h": "100644"
  },
  "sha256": {
   "dom/events/test/gtest/TestStealthWindowGeometry.cpp": "dda700fc7a50922e7c4ede9817e4579437e5e1cbb98a331dc2d2ea9611cad5b5",
@@ -60,8 +62,9 @@
   "dom/ipc/StealthWindowOrigin.h": "28bd42535b3b0f97bdc4cebd3432b6c544ae43bee2ab20b2094f238b7e0e89c8",
   "dom/ipc/gtest/TestStealthChromeOffset.cpp": "8d416b725d0f76cded8886a22166b3c155d3e634cc1b970f018b5713faafa09a",
   "dom/ipc/gtest/TestStealthScreenToReal.cpp": "12a40f7d06220333ae59fca1928b175b40827d6eb11e961fff0a6f2ea0570b8b",
-  "juggler/tests/every_parent_site_of_a_screen_coordinate_passes_the_map.test.mjs": "b5aa303a530317a819d0efe69b1a626a1ce0f62dd0a8773fb9dffe7077fcf31d",
-  "juggler/tests/the_screen_map_of_the_parent_is_chrome_only.test.mjs": "db62e4bd46e0f21b1727e3925fb856b212ecf34b94c7cc6da23a8dd9b3bd17ed",
+  "juggler/tests/every_parent_site_of_a_screen_coordinate_passes_the_map.test.mjs": "32f332d9370f697f97dd189780eef305d09162425f5e9a0757384bbc78b18378",
+  "juggler/tests/no_stealth_line_in_a_contentaccessible_chrome_file.test.mjs": "411a1463e9c5349f5e99cf301a585e81ed86014dfe6d5d550191c7f9007eae90",
+  "juggler/tests/the_screen_map_of_the_parent_is_chrome_only.test.mjs": "9d82834675d6a1d2f07097ebce90212c63166d3fb0de60262b7ca878fffcddb8",
   "layout/generic/StealthRemoteLayerOffset.h": "7732d4ac01fcacbd7e32ef864b296f6191abfc735b7b20354dc71c4142fed431",
   "layout/generic/StealthSnapOffset.h": "5c6d283765d4ab4ab14b0ccc982496b4cfc50f89109a8d9fe771b9785c244be3",
   "toolkit/modules/StealthScreenMap.sys.mjs": "ffeab22a2e557b12b56a5737c83d5c4e89bd7a5f69e7bd7dfe42e2148a90d026",
@@ -70,7 +73,8 @@
   "widget/gtk/StealthFullscreenGtk.cpp": "87662eb8eaecec034517ed7aed2241aa0bfbc4b9e29583271ec3a13fe8d6c713",
   "widget/tests/gtest/TestStealthFullscreen.cpp": "4c2c81acad3a4fa67224ab0923bb8d40fb8a25fe1a7d4a648c3050c8ff78cdfb",
   "widget/windows/StealthFullscreenWin.cpp": "84ae49aa42519f5e4f30357dbfadc1760ebdbb4a14f5e416d78fa01fa4341172",
-  "widget/windows/StealthFullscreenWin.h": "d1491b22e974c00f02d6e044b94ae66e6c9f4726cd49475f97d83029addec692"
+  "widget/windows/StealthFullscreenWin.h": "d1491b22e974c00f02d6e044b94ae66e6c9f4726cd49475f97d83029addec692",
+  "xpfe/appshell/StealthXULBrowserWindow.h": "16ccf7cd3c8c3c22c7d4158867706b4401e52ba1827e2e548828810f140b4728"
  },
  "inventory": [
   {
@@ -98,19 +102,6 @@
    "hookable": "already-hook",
    "anchor": "import of the map; the rect of the validation panel",
    "notes": "The validation popup is placed from the rect the content sent; StealthScreenRectToReal turns the declared rect into the real one. The parent-process sites that receive a screen coordinate from a content process pass it through the screen map (StealthScreenMap.sys.mjs, StealthScreenToReal in dom/ipc): the content process holds the declared origin, the parent needs the real one to place a native panel."
-  },
-  {
-   "file": "browser/base/content/browser.js",
-   "category": "spoof",
-   "feature": "window-geometry",
-   "prefs": [],
-   "added": 4,
-   "removed": 0,
-   "hunks": 2,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "import of the map; the two device-pixel coordinates of the context menu of a link",
-   "notes": "The screen position of a menu opened from the browser's own code goes through StealthScreenXDevPxToReal and StealthScreenYDevPxToReal. The parent-process sites that receive a screen coordinate from a content process pass it through the screen map (StealthScreenMap.sys.mjs, StealthScreenToReal in dom/ipc): the content process holds the declared origin, the parent needs the real one to place a native panel."
   },
   {
    "file": "browser/components/genai/GenAI.sys.mjs",
@@ -247,6 +238,19 @@
    "notes": "The autocomplete popup is placed from the rect the content sent; StealthScreenRectToReal turns it into the real one. The parent-process sites that receive a screen coordinate from a content process pass it through the screen map (StealthScreenMap.sys.mjs, StealthScreenToReal in dom/ipc): the content process holds the declared origin, the parent needs the real one to place a native panel."
   },
   {
+   "file": "toolkit/actors/AutoScrollParent.sys.mjs",
+   "category": "spoof",
+   "feature": "window-geometry",
+   "prefs": [],
+   "added": 3,
+   "removed": 1,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "import of the map; the data of the autoscroll message",
+   "notes": "The autoscroll origin the content sent goes through StealthContextScreenToReal before the parent uses it. The parent-process sites that receive a screen coordinate from a content process pass it through the screen map (StealthScreenMap.sys.mjs, StealthScreenToReal in dom/ipc)."
+  },
+  {
    "file": "toolkit/actors/InputPickerParentCommon.sys.mjs",
    "category": "spoof",
    "feature": "window-geometry",
@@ -284,19 +288,6 @@
    "hookable": "already-hook",
    "anchor": "import of the map; the toggle's context menu data",
    "notes": "The Picture-in-Picture toggle's context menu data goes through StealthContextScreenToReal. The parent-process sites that receive a screen coordinate from a content process pass it through the screen map (StealthScreenMap.sys.mjs, StealthScreenToReal in dom/ipc): the content process holds the declared origin, the parent needs the real one to place a native panel."
-  },
-  {
-   "file": "toolkit/content/widgets/browser-custom-element.mjs",
-   "category": "spoof",
-   "feature": "window-geometry",
-   "prefs": [],
-   "added": 4,
-   "removed": 0,
-   "hunks": 2,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "import of the map; the two device-pixel coordinates of the menu",
-   "notes": "The screen position computed by the browser element goes through StealthScreenXDevPxToReal and StealthScreenYDevPxToReal. The parent-process sites that receive a screen coordinate from a content process pass it through the screen map (StealthScreenMap.sys.mjs, StealthScreenToReal in dom/ipc): the content process holds the declared origin, the parent needs the real one to place a native panel."
   },
   {
    "file": "toolkit/modules/moz.build",
@@ -476,6 +467,19 @@
     "changed": [],
     "why": "Written with the hook, 2026-11-02."
    }
+  },
+  {
+   "file": "xpfe/appshell/AppWindow.cpp",
+   "category": "spoof",
+   "feature": "window-geometry",
+   "prefs": [],
+   "added": 3,
+   "removed": 1,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "include of ours after the last include block; AppWindow::SetXULBrowserWindow",
+   "notes": "The tooltip point a page sends is mapped in the parent: AppWindow keeps StealthTooltipMappedBrowserWindow (xpfe/appshell/StealthXULBrowserWindow.h, a forwarder in front of the browser window object) instead of the object of browser.js, which lives in a chrome package a page can load as a script. The parent-process sites that receive a screen coordinate from a content process pass it through the screen map (StealthScreenMap.sys.mjs, StealthScreenToReal in dom/ipc)."
   }
  ]
 }

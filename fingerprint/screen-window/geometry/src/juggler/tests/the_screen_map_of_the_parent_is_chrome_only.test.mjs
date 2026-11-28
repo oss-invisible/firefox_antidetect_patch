@@ -117,8 +117,8 @@ test('the C++ names are the WebIDL names with a capital letter, declared and def
 });
 
 test('only parent-side code calls the methods', () => {
-  // The one module that calls them on a browsing context, and the actors and
-  // the window script that call the module. Every one runs in the parent.
+  // The one module that calls them on a browsing context, and the actors that
+  // call the module (a window script of a contentaccessible package never does). Every one runs in the parent.
   const module = read('toolkit/modules/StealthScreenMap.sys.mjs');
   for (const method of Object.keys(METHODS)) {
     assert.ok(module.includes(`aBrowsingContext.${method}(`), `${method} is called in StealthScreenMap.sys.mjs`);
@@ -129,11 +129,11 @@ test('only parent-side code calls the methods', () => {
     'toolkit/actors/InputPickerParentCommon.sys.mjs',
     'browser/actors/FormValidationParent.sys.mjs',
     'browser/actors/ContextMenuParent.sys.mjs',
-    'browser/base/content/browser.js',
+    'toolkit/actors/AutoScrollParent.sys.mjs',
   ];
   for (const file of callers) {
     assert.match(read(file), /resource:\/\/gre\/modules\/StealthScreenMap\.sys\.mjs/, `${file} imports the module`);
-    assert.ok(/Parent|^browser\.js$/.test(path.basename(file).replace(/\.sys\.mjs$/, '')), `${file} is a parent-side file`);
+    assert.ok(/Parent/.test(path.basename(file).replace(/\.sys\.mjs$/, '')), `${file} is a parent-side file`);
   }
   // Nothing that runs in a content process names them: the child actors, the
   // content scripts and the modules they load.

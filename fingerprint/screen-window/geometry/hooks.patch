@@ -41,28 +41,6 @@ index 2eca818bc761b4a0a83e2458768a4dfca938617b..e667ea2356403a8e18bb13d5720dd214
      this._panel.openPopupAtScreenRect(
        aPanelData.position,
        rect.left,
-diff --git a/browser/base/content/browser.js b/browser/base/content/browser.js
-index 7ce8e235dd4dafde6ed1bfa8c81c4dc1409141f1..0b896a3652a40052648b723db9a7e61cf18c91ed 100644
---- a/browser/base/content/browser.js
-+++ b/browser/base/content/browser.js
-@@ -9,6 +9,8 @@ var { AppConstants } = ChromeUtils.importESModule(
-   "resource://gre/modules/AppConstants.sys.mjs"
- );
- 
-+var { StealthScreenXDevPxToReal, StealthScreenYDevPxToReal } = ChromeUtils.importESModule("resource://gre/modules/StealthScreenMap.sys.mjs");  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+
- // lazy module getters
- 
- ChromeUtils.defineESModuleGetters(this, {
-@@ -2095,6 +2097,8 @@ var XULBrowserWindow = {
-     let elt = document.getElementById("remoteBrowserTooltip");
-     elt.label = tooltip;
-     elt.style.direction = direction;
-+    xDevPix = StealthScreenXDevPxToReal(_browser.browsingContext, xDevPix);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+    yDevPix = StealthScreenYDevPxToReal(_browser.browsingContext, yDevPix);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-     elt.openPopupAtScreen(
-       xDevPix / window.devicePixelRatio,
-       yDevPix / window.devicePixelRatio,
 diff --git a/browser/components/genai/GenAI.sys.mjs b/browser/components/genai/GenAI.sys.mjs
 index d3fa80dbdf9fcdf6c1ee4bf8176012ea734415ce..211d7ce5b0e7d26d52a7dd3ea72146e974156666 100644
 --- a/browser/components/genai/GenAI.sys.mjs
@@ -265,6 +243,28 @@ index 4c662f4ee736d6eadb1dc5d0d32168beeb5dc895..b5644ccb7b3dda707bbbb5a3fd4d19f8
      this.openedPopup.openPopupAtScreenRect(
        "after_start",
        rect.left,
+diff --git a/toolkit/actors/AutoScrollParent.sys.mjs b/toolkit/actors/AutoScrollParent.sys.mjs
+index c5a0cc76ccff44ca9ec31e9904fe38fed0992d2f..14223473978138f4685e36c09cebfe0c0e9175dc 100644
+--- a/toolkit/actors/AutoScrollParent.sys.mjs
++++ b/toolkit/actors/AutoScrollParent.sys.mjs
+@@ -2,6 +2,8 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++import { StealthContextScreenToReal } from "resource://gre/modules/StealthScreenMap.sys.mjs";  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++
+ export class AutoScrollParent extends JSWindowActorParent {
+   receiveMessage(msg) {
+     let browser = this.manager.browsingContext.top.embedderElement;
+@@ -28,7 +30,7 @@ export class AutoScrollParent extends JSWindowActorParent {
+         }
+         return Promise.resolve(
+           browser.startScroll({
+-            ...data,
++            ...StealthContextScreenToReal(this.browsingContext, data),  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+             browsingContext: this.browsingContext,
+           })
+         );
 diff --git a/toolkit/actors/InputPickerParentCommon.sys.mjs b/toolkit/actors/InputPickerParentCommon.sys.mjs
 index b24ab82624e0b3719e3efb0df8215e9ba21da7b7..e89573d71c4435f6defdbc12e154cbe1e7606637 100644
 --- a/toolkit/actors/InputPickerParentCommon.sys.mjs
@@ -331,28 +331,6 @@ index 08c6951218e325c3facf9ae1a689e1bb9d5c5d48..c71f5bb7d7502fded5cca3f140180b0e
          break;
        }
        case "PictureInPicture:UpdateEligiblePipVideoCount": {
-diff --git a/toolkit/content/widgets/browser-custom-element.mjs b/toolkit/content/widgets/browser-custom-element.mjs
-index e310d9591f58a0873ae00a2c689c2518b6ee5c85..3fc6c468efa98832efa06242a8324f09985e701d 100644
---- a/toolkit/content/widgets/browser-custom-element.mjs
-+++ b/toolkit/content/widgets/browser-custom-element.mjs
-@@ -14,6 +14,8 @@ const { XPCOMUtils } = ChromeUtils.importESModule(
-   "resource://gre/modules/XPCOMUtils.sys.mjs"
- );
- 
-+const { StealthScreenXDevPxToReal, StealthScreenYDevPxToReal } = ChromeUtils.importESModule("resource://gre/modules/StealthScreenMap.sys.mjs");  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+
- let lazy = {};
- 
- ChromeUtils.defineESModuleGetters(lazy, {
-@@ -1389,6 +1391,8 @@ export class MozBrowser extends MozElements.MozElementMixin(XULFrameElement) {
-       this._autoScrollPopup.style.margin = -POPUP_SIZE / 2 + "px";
-     }
- 
-+    screenXDevPx = StealthScreenXDevPxToReal(browsingContext, screenXDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+    screenYDevPx = StealthScreenYDevPxToReal(browsingContext, screenYDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-     // In desktop pixels.
-     let screenXDesktopPx = screenXDevPx / window.desktopToDeviceScale;
-     let screenYDesktopPx = screenYDevPx / window.desktopToDeviceScale;
 diff --git a/toolkit/modules/moz.build b/toolkit/modules/moz.build
 index 852e9b0bb590e8376ebda3fd6b49d5c3fa374994..544c0ba90d72db84cea38f975d40b163936257a6 100644
 --- a/toolkit/modules/moz.build
@@ -527,3 +505,25 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..1f8d30cfac5f0a09835c4cba57098a34
  
    // When waking from sleep or switching out of tablet mode, Windows 10
    // Version 1809 will reopen popup windows that should be hidden. Detect
+diff --git a/xpfe/appshell/AppWindow.cpp b/xpfe/appshell/AppWindow.cpp
+index d6ec22e9f4d84d9a9b832a2fc971ef5bb3d4e980..cec2013556d3f6cf7bfd1ca81a41b8f85d6a06e1 100644
+--- a/xpfe/appshell/AppWindow.cpp
++++ b/xpfe/appshell/AppWindow.cpp
+@@ -84,6 +84,8 @@
+ #endif
+ 
+ #include "StealthAppWindowFocus.h"  // STEALTH-HOOK(fingerprint/screen-window/focus)
++#include "StealthXULBrowserWindow.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++
+ #define SIZEMODE_NORMAL u"normal"_ns
+ #define SIZEMODE_MAXIMIZED u"maximized"_ns
+ #define SIZEMODE_MINIMIZED u"minimized"_ns
+@@ -2475,7 +2477,7 @@ NS_IMETHODIMP AppWindow::GetXULBrowserWindow(
+ 
+ NS_IMETHODIMP AppWindow::SetXULBrowserWindow(
+     nsIXULBrowserWindow* aXULBrowserWindow) {
+-  mXULBrowserWindow = aXULBrowserWindow;
++  mXULBrowserWindow = StealthMapTooltipOfBrowserWindow(aXULBrowserWindow);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+   return NS_OK;
+ }
+ 

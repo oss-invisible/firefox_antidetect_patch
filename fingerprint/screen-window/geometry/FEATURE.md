@@ -74,11 +74,14 @@ the tab and its frames).
 The parent maps back every screen coordinate it gets from content (dom/ipc/StealthScreenToReal.h,
 toolkit/modules/StealthScreenMap.sys.mjs): the content computed it from the declared W and T, the
 native panel opens on the real screen, so p_real = p_declared - d with d = (declared W + declared T) -
-(real W + real T) of the top tab. Nine parent-side sites pass the coordinate through the map (the
+(real W + real T) of the top tab. Eight parent-side actors pass the coordinate through the map (the
 context menu, the form validation bubble, the autocomplete popup, the date and colour pickers, the
-select dropdown, the Picture-in-Picture toggle, the GenAI chat button and the browser element); the
+select dropdown, the autoscroll, the Picture-in-Picture toggle and the GenAI chat button), and the
+tooltip is mapped by AppWindow (xpfe/appshell/StealthXULBrowserWindow.h: a forwarder kept in front
+of the browser window object, because the object of browser.js lives in a chrome package a page can
+load as a script, and no stealth line is written there); the
 three methods of CanonicalBrowsingContext that do it are [ChromeOnly], a page has no BrowsingContext
-object to ask. The drag image rect goes through the same map (StealthRealDragRect).
+object to ask. The drag image rect goes through the same map (StealthMapDragRect, after the TakeVisualization block of DrawDrag, the only consumer of it).
 
 The matrix that BrowserParent sends to an out-of-process child and the two drag points that
 nsBaseDragService sends carry the chrome offset in declared space (dom/ipc/StealthChromeOffset.h:
@@ -97,8 +100,8 @@ the top CanonicalBrowsingContext; StealthWindowOrigin reads it from there.
 ## Hooks in Mozilla files
 
 Registration (an include in a block of ours after Mozilla's includes, an import, or a moz.build line after the closing `]`):
-- `dom/ipc/BrowserParent.cpp`: `StealthGetDimensionInfo.h`, `StealthScreenToReal.h`, `StealthChromeOffset.h`. `layout/generic/nsSubDocumentFrame.cpp`: `StealthRemoteLayerOffset.h`. `widget/nsBaseDragService.cpp`: `StealthChromeOffset.h`. `widget/nsIWidget.cpp`: `StealthFullscreen.h`. `widget/windows/nsWindow.cpp`: `StealthFullscreenWin.h`.
-- The import of `resource://gre/modules/StealthScreenMap.sys.mjs` in the nine parent-side sites (ContextMenuParent, FormValidationParent, browser.js, GenAI, AutoCompleteParent, InputPickerParentCommon, SelectParent, PictureInPicture, browser-custom-element).
+- `dom/ipc/BrowserParent.cpp`: `StealthGetDimensionInfo.h`. `layout/generic/nsSubDocumentFrame.cpp`: `StealthRemoteLayerOffset.h`. `widget/nsBaseDragService.cpp`: `StealthChromeOffset.h`. `widget/nsIWidget.cpp`: `StealthFullscreen.h`. `widget/windows/nsWindow.cpp`: `StealthFullscreenWin.h`.
+- The import of `resource://gre/modules/StealthScreenMap.sys.mjs` in the eight parent-side actors (ContextMenuParent, FormValidationParent, GenAI, AutoCompleteParent, AutoScrollParent, InputPickerParentCommon, SelectParent, PictureInPicture). `xpfe/appshell/AppWindow.cpp`: `StealthXULBrowserWindow.h`.
 - `docshell/base/CanonicalBrowsingContext.h`: the forward declaration `class DOMRectReadOnly;`. `dom/chrome-webidl/BrowsingContext.webidl`: the three [ChromeOnly] methods of the map.
 - `dom/ipc/moz.build` (StealthScreenToReal.cpp), `toolkit/modules/moz.build` (StealthScreenMap.sys.mjs), `dom/ipc/gtest/moz.build` (TestStealthScreenToReal.cpp, TestStealthChromeOffset.cpp, and /dom/ipc and /layout/generic in LOCAL_INCLUDES), `dom/events/test/gtest/moz.build`, `widget/moz.build` (SOURCES, and `EXPORTS.ipc += ["StealthMouseEventIPC.h"]`, marker of automation/input, which owns the file), `widget/gtk/moz.build` (SOURCES, X11 headers), `widget/windows/moz.build` (SOURCES, windows.h), `widget/tests/gtest/moz.build`: build our files and tests.
 
@@ -106,11 +109,11 @@ Wrap of a function (the body keeps Mozilla's code under a new name):
 - `dom/ipc/BrowserParent.cpp` and `BrowserParent.h`: BrowserParent::GetDimensionInfo becomes GetDimensionInfo_Mozilla; the function of the old name is ours (StealthGetDimensionInfo.h). BrowserParent.h also names StealthWindowOrigin as a friend (member).
 
 Wrap of an expression or of a call (Mozilla's expression stays, inside our call):
-- `dom/ipc/BrowserParent.cpp`: `webBrowserChrome->SetDimensions(StealthRealDimensionRequest(this, std::move(aRequest)))` in the request from the content process; `StealthSendChildToParentMatrix(this, ToUnknownMatrix(aMatrix), aRemoteDocumentRect)` in the matrix send; `StealthRealDragRect(this, aDragRect)` in the argument of the drag start.
-- `widget/nsBaseDragService.cpp`: `StealthDragPoint(bp, mEndDragPoint)` and `StealthDragPoint(mDelayedDropBrowserParent, <the ref point of the event>)` in the two drag points that are sent to the child.
+- `dom/ipc/BrowserParent.cpp`: `webBrowserChrome->SetDimensions(StealthRealDimensionRequest(this, std::move(aRequest)))` in the request from the content process; `StealthSendChildToParentMatrix(this, ToUnknownMatrix(aMatrix), aRemoteDocumentRect)` in the matrix send.
+- `widget/nsBaseDragService.cpp`: `StealthDragPoint(mSourceTopWindowContext, mEndDragPoint)` and `StealthDragPoint(mDelayedDropBrowserParent, <the ref point of the event>)` in the two drag points that are sent to the child. An anchor in DrawDrag, after the TakeVisualization block, maps the drag image rect: `StealthMapDragRect(mSourceTopWindowContext, aScreenDragRect);`.
 - `layout/generic/nsSubDocumentFrame.cpp`: `mOffset = StealthRemoteLayerOffset(mFrame, <Mozilla's expression>)`.
 - `widget/nsIWidget.cpp`, nsIWidget::InfallibleMakeFullScreen: `doReposition(StealthFullscreenRectOr(*this, DesktopRect(screen->GetRectDisplayPix())))`. With the engine off, or without a declared screen, it is Mozilla's rectangle; otherwise doReposition receives the declared rectangle and Mozilla's next statement (save the new position) does what the old early return did by hand.
-- In JavaScript (the form wrap-expression, or rewire for a statement that reassigns a local): the nine parent-side sites pass the value Mozilla read from the content message through StealthScreenRectToReal, StealthContextScreenToReal, StealthScreenXDevPxToReal or StealthScreenYDevPxToReal, with the BrowsingContext of the actor or of the browser.
+- In JavaScript (the form wrap-expression, or rewire for a statement that reassigns a local): the eight actors pass the value Mozilla read from the content message through StealthScreenRectToReal or StealthContextScreenToReal, with the BrowsingContext of the actor. In `xpfe/appshell/AppWindow.cpp`, AppWindow::SetXULBrowserWindow keeps `StealthMapTooltipOfBrowserWindow(aXULBrowserWindow)` (a wrap-expression) in place of the object it is given.
 
 Addition (a call between two Mozilla blocks):
 - `widget/windows/nsWindow.cpp`, nsWindow::OnWindowPosChanging: `mozilla::widget::StealthHoldDeclaredFullscreen(*this, info);` between the forced-fullscreen block and the DWM block; nsWindow.h is the tag's.
