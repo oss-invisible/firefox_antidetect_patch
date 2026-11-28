@@ -93,7 +93,8 @@ hooks list (tools/hooks_list.py): each non-backport folder has a HOOKS.json gene
 folders  (tools/folders.py, series-02) every SERIES folder without a BACKPORT.json has one FOLDER.json, by hand: relation product,
          or defect with upstream not-filed or a Mozilla bug URL, and for a defect an optional fixed_in release; `check` fails a
          missing file, another shape, a backport that has one, a FOLDER.json outside SERIES and a fixed_in at or before the tag;
-         `port` stops, before it merges, when a fixed_in is at or before the new tag.
+         `port` stops, before it merges, when a fixed_in is at or before the new tag. Against origin/main (port-08) `check` also judges
+         only what is new: a defect folder carries a cost (memory, cpu or broken), a backport carries purpose feature and a reason.
 
 check    needs no Firefox: SERIES lists exactly the folders that exist, every folder has
          its MANIFEST and FEATURE.md, every file of ours is listed and present, each
@@ -2225,7 +2226,8 @@ def check(source: Path | None = None, tag: str | None = None, against_main: bool
     found = problems(closed_dirs, tree) if closed_dirs or tree is not None else problems()
     found += folders.problems(ROOT)       # series-02: every folder states its relation to Mozilla (tools/folders.py)
     if against_main:      # the CLI does; it needs git and origin/main, problems() and the tests' fakes do not
-        main_hook, main_removed = load_main_budgets()
+        main_hook, main_removed = load_main_budgets()       # origin/main resolves from here on, or this stopped (fail-closed)
+        found += folders.main_problems(ROOT)               # port-08: what is new against main (a backport's purpose, a defect's cost)
         main_raises = load_main_raises()
         raises = json.loads(RAISES.read_text(encoding="utf-8")) if RAISES.is_file() else []
         found += raises_list_problems(raises, main_raises)

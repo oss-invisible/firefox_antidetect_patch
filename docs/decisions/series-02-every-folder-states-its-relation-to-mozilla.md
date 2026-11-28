@@ -5,6 +5,7 @@
 - `{"relation": "defect", "upstream": "not-filed"}`: a defect of Mozilla's that nobody has reported. *Question:* which search of Bugzilla (query, date) shows that nobody has reported this defect?
 - `{"relation": "defect", "upstream": "https://bugzilla.mozilla.org/show_bug.cgi?id=<N>"}`: the same, with the bug Mozilla has. *Question:* does the bug id exist and describe this defect (URL and the bug's title)?
 - for a `defect` only, `"fixed_in": "FIREFOX_<N>_<M>_RELEASE"` (or `FIREFOX_<N>_<M>_<P>_RELEASE`): the release that ships Mozilla's fix. *Question:* which Mozilla release ships the fix, and is it after `mozilla_tag` of `UPSTREAM.json`?
+- for a `defect` only, `"cost": "memory"`, `"cpu"` or `"broken"`: the real cost for the user ([port-08](port-08-a-mozilla-defect-waits-for-the-port.md)). A `product` has no `cost`. *Question:* which cost (memory, cpu, broken) does this `defect` folder declare, and where is it measured?
 
 No other key and no other value. The file never points outside the repository: no local path, no other URL, no text where a bug URL goes. A backport is not a value: it is derived from `BACKPORT.json`, and a backport folder has no `FOLDER.json`. A `FOLDER.json` anywhere but directly in a folder of `SERIES` is red. *Question:* does `check` accept each `FOLDER.json` (last line), with no other key, no path or URL outside the shapes, none in a backport folder and none outside `SERIES`?
 

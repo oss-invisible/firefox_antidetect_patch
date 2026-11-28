@@ -31,5 +31,7 @@
    "contained_in": null
   }
  ],
- "drop_when": "Mozilla vendors a glean-core that has commit 2874dc1ef164 (mozilla/glean PR 3727, bug 2072668): at that port the replay drops the three commits by itself (contained_in), and the folder goes"
+ "drop_when": "Mozilla vendors a glean-core that has commit 2874dc1ef164 (mozilla/glean PR 3727, bug 2072668): at that port the replay drops the three commits by itself (contained_in), and the folder goes",
+ "purpose": "legacy-defect",
+ "reason": "Fixes Mozilla bug 2072668, a race between Glean's init thread and shutdown() that panicked in storage() and aborted the process."
 }

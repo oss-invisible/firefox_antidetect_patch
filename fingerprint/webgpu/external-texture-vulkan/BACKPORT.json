@@ -218,5 +218,7 @@
    "contained_in": null
   }
  ],
- "drop_when": "Mozilla vendors a wgpu whose naga spv-out and Vulkan hal have external textures: at that port take Mozilla's files and keep only what upstream still lacks, compared with ours"
+ "drop_when": "Mozilla vendors a wgpu whose naga spv-out and Vulkan hal have external textures: at that port take Mozilla's files and keep only what upstream still lacks, compared with ours",
+ "purpose": "feature",
+ "reason": "Brings upstream wgpu's Vulkan external-texture support so that WebGPU importExternalTexture works on Linux hosts as it does on D3D12 on Windows."
 }
