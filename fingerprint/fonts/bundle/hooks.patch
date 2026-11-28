@@ -125,20 +125,10 @@ index 93bd8c8d01c3b5c339d6b4ff8e4ae670ceb313dc..c0f294db13dd6acc29478169961c3fee
     * Fonts listed in the registry as substitutes but for which no actual
     * font family is found.
 diff --git a/gfx/thebes/gfxFontEntry.h b/gfx/thebes/gfxFontEntry.h
-index b4bb5867fdf5dd6b25282b73e2d7d54d7e34b8f2..42364a288d677afabb67420da3356bedadd8b95a 100644
+index b4bb5867fdf5dd6b25282b73e2d7d54d7e34b8f2..e35c491c1783f75c1f30e5a0781d69836e44d8c3 100644
 --- a/gfx/thebes/gfxFontEntry.h
 +++ b/gfx/thebes/gfxFontEntry.h
-@@ -458,7 +458,8 @@ class gfxFontEntry {
-     explicit AutoHBFace(hb_face_t* aFace) : mFace(aFace) {}
-     ~AutoHBFace() { hb_face_destroy(mFace); }
- 
--    operator hb_face_t*() const { return mFace; }
-+    operator hb_face_t*() const& { return mFace; }  // STEALTH-HOOK(fingerprint/fonts/bundle)
-+    operator hb_face_t*() const&& = delete;  // STEALTH-HOOK(fingerprint/fonts/bundle)
- 
-     // Not default-constructible, not copyable.
-     AutoHBFace() = delete;
-@@ -843,6 +844,7 @@ class gfxFontEntry {
+@@ -843,6 +843,7 @@ class gfxFontEntry {
    // of the gfxFontEntry based on shared Face and Family records.
    void InitializeFrom(mozilla::fontlist::Face* aFace,
                        const mozilla::fontlist::Family* aFamily);

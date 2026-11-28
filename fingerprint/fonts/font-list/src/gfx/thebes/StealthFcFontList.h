@@ -110,14 +110,6 @@ void StealthDeclareFontFile(FcPattern* aPattern, const char* aFile,
 // The .ttc face index of aFace (face_index & 0x7FFF), 0 when there is no face.
 uint32_t StealthTableFaceIndex(mozilla::gfx::SharedFTFace* aFace);
 
-// gfxFontEntry::GetHBFace() (the base implementation, not the override) as a
-// referenced hb_face_t.
-hb_face_t* StealthBaseHBFaceRef(gfxFontEntry* aEntry);
-
-// hb_face_reference_table on aEntry->GetHBFace() (virtual). Returns the table
-// blob, possibly the empty blob, exactly as hb_face_reference_table does.
-hb_blob_t* StealthHBFaceTable(gfxFontEntry* aEntry, uint32_t aTableTag);
-
 // Writes zoom.stealth.text.freetype_hintstyle (FC_HINT_STYLE + FC_HINTING) and
 // zoom.stealth.text.freetype_antialias (FC_ANTIALIAS) into the render pattern.
 // Must run before PrepareFontOptions.

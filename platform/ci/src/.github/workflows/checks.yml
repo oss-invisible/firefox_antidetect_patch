@@ -16,8 +16,8 @@
 #                     series' layers on its tag, regenerated here from the two tags (a partial clone of Mozilla's repository, no tree) and compared byte for
 #                     byte; on anything else it decides that, says so in its log and is green.
 #   rebuilds          the Mozilla tag + the series = the tree declared in UPSTREAM.json (`engine.py materialize` stops when it is another
-#                     tree: this is the CI form of `engine.py verify`, which needs the source repository), the birth points against the ledger, and
-#                     the core's checks that read the engine's source.
+#                     tree: this is the CI form of `engine.py verify`, which needs the source repository), the birth points against the ledger,
+#                     the pre-build static checks (tools/prebuild.py, red on any FAIL) and the core's checks that read the engine's source.
 #   noreply-identity  every commit, tag and tagger this event makes public carries a GitHub noreply address.
 #   tree              what does not depend on the binary, on the materialized tree: the plan's own tests, the release scripts' known-bad inputs,
 #                     asset names, the declared upstream source, our sources and build files, Juggler's tests without a browser, the wrapper's
@@ -253,6 +253,33 @@ jobs:
       # looked up in our own sources. Not debt: a hook that does is red.
       - name: No hook passes a local of Mozilla's function or sits in a namespace that is not ours (read from the tag)
         run: python .series/tools/engine.py hook-locals --source source
+      # The pre-build static checks (tools/prebuild.py: hook links, renames, Mozilla tokens, our files in the build, the gtest filter, binding headers, const
+      # `this`, refcounted objects on the stack; with --base also equivalence, restored files and removed lines): what a failed build would say an hour later,
+      # read from the objects of the tree this job has just made. The CI has no checkout of the Firefox source branch `exported_from` names; the materialized
+      # branch `engine` is the same tree (`materialize` stopped above if it were not `exported_tree`), so it is the --head. On a pull request the --base is
+      # main's series applied the same way on the same tag (a second checkout of the base commit); a pull request that moves the Mozilla tag has no base to
+      # compare with (another tag: every line would differ), and says so. Exit 1 on any FAIL; WARN and NOTE do not change it.
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .series-base
+          persist-credentials: false
+      - name: Pre-build static checks (prebuild)
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          args=(--source source --head engine)
+          if [ "$EVENT" = pull_request ]; then
+            tag_of() { python -c "import json,sys; print(json.load(open(sys.argv[1]))['mozilla_tag'])" "$1/UPSTREAM.json"; }
+            if [ "$(tag_of .series-base)" = "$(tag_of .series)" ]; then
+              python .series-base/tools/engine.py apply --source source --head prebuild-base --force
+              args+=(--base prebuild-base)
+            else
+              echo "prebuild: this pull request moves the Mozilla tag; checks 4, 5 and 8 (they compare with main's tree) are not run"
+            fi
+          fi
+          python .series/tools/prebuild.py "${args[@]}"
       # The core's checks that read the engine's source: pref types and readers,
       # prefs the binary reads, the Juggler contract and protocol, the WebGL
       # extension order, the font manifest. In the core's own CI they skip, as no

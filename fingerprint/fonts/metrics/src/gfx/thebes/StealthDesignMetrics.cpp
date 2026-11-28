@@ -10,6 +10,7 @@
 // mirror of the declared rendering mode (StealthTextMeasuring.h).
 
 #include "StealthDesignFontAccess.h"
+#include "StealthHBFace.h"
 #include "gfxHarfBuzzShaper.h"
 
 #include <stdint.h>
@@ -95,7 +96,9 @@ hb_font_t* StealthDesignFontAccess::GetFont(const gfxHarfBuzzShaper& aShaper) {
   // The other THIRTEEN callers of GetHBFace() in the tree keep the RAII object
   // alive; this was the only one that threw it away. The owner must be ONE,
   // and here it is the AutoHBFace. Known bug entry of 2026-08-10.
-  const auto face(shapedFont->GetFontEntry()->GetHBFace());
+  // StealthGetHBFace (StealthHBFace.h) makes the dangling form a compile
+  // error: the result converts to hb_face_t* only as a named object.
+  const auto face(StealthGetHBFace(shapedFont->GetFontEntry()));
   if (!face) {
     return nullptr;
   }
