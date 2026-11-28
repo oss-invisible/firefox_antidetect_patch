@@ -98,9 +98,19 @@ def workflow_problems(text: str) -> list:
     if 'LOCK_FILE="py-deps-tools/platform/ci/src/$LOCK"' not in spec or 'LOCK_FILE="py-deps-lock/$LOCK"' not in spec:
         problems.append("a series lock is not relative to platform/ci/src/, or a lock of another repository is not relative to its root")
     inputs = doc[True]["workflow_call"]["inputs"] if True in doc else doc["on"]["workflow_call"]["inputs"]
-    for need in ("name", "python", "lock", "lock_repository", "lock_ref", "core_ref", "wrapper_ref", "runners"):
+    for need in ("name", "python", "lock", "lock_repository", "lock_ref", "core_ref", "wrapper_ref", "extra_locks", "runners"):
         if need not in inputs:
             problems.append("no input %s" % need)
+    # The extra locks (the build leg's wheelhouse also holds the taskgraph site's lock): in the spec and so the key, downloaded into the same house and proved by
+    # py_deps.py build, and compared with the entry's in "The wheelhouse is the lock's".
+    if inputs.get("extra_locks", {}).get("default") != "":
+        problems.append("extra_locks does not default to none: a call that does not pass it must do what it did before")
+    if "--extra-lock" not in spec or '"${EXTRA_ARGS[@]}"' not in spec:
+        problems.append("the extra locks are not in the spec (and so the key)")
+    if not any("py_deps.py build" in s.get("run", "") and "--extra-lock" in s.get("run", "") for s in steps):
+        problems.append("the extra locks are not handed to py_deps.py build (the same house, each proved offline)")
+    if not any("cmp " in s.get("run", "") and 'lock-$(basename "$F")' in s.get("run", "") for s in steps):
+        problems.append("the extra locks are not compared with the entry's in `The wheelhouse is the lock's`")
     if doc["permissions"] != {"contents": "read"}:
         problems.append("permissions are not contents: read")
     return problems
@@ -233,6 +243,116 @@ def cases() -> list:
             all(name in pd.__dict__ for name in ("cmd_spec", "cmd_check", "cmd_build", "cmd_install", "cmd_lock"))
             and "lambda" not in (HERE / "py_deps.py").read_text(encoding="utf-8").split("def main(", 1)[1])
 
+    # ── the sites `./mach build` creates (ci-03): the wheelhouse of the build leg holds every pinned row of every `requirements-txt:` file of each of them. The first
+    # round of a Windows build died in configure, at `checking for bootstrappable toolchains`: `mach taskgraph` creates the site `taskgraph` and installs
+    # taskcluster/requirements.txt offline from a house that held mach.txt only (aiohappyeyeballs==2.6.1, the house had 2.7.1), once the cached toolchain was evicted.
+    release_text = (WORKFLOW.parent / "release.yml").read_text(encoding="utf-8")
+    leg_locks = pd.build_leg_locks(release_text)
+    real = pd.site_problems(pd.TREE, leg_locks)
+    add("ci-03: the wheelhouse of the build leg (release.yml py-deps-build-mach: %s) holds every pinned row of every requirements-txt file of every site ./mach build creates (%s)%s"
+        % (" + ".join(leg_locks), ", ".join(pd.BUILD_SITES), "" if not real else ":\n  " + "\n  ".join(real)), not real)
+    add("ci-03: the sites of BUILD_SITES are the ones the tree creates: mach, build and taskgraph, each with the reason it is created, and toolchains.py still runs `mach taskgraph`",
+        set(pd.BUILD_SITES) == {"mach", "build", "taskgraph"} and not any("BUILD_SITES" in p for p in real)
+        and re.search(pd.BUILD_SITES["taskgraph"][2], (pd.TREE / pd.BUILD_SITES["taskgraph"][1]).read_text(encoding="utf-8")))
+    add("ci-03: the taskgraph site reads taskcluster/requirements.txt, and the lock the build leg's call passes for it is that file as it is",
+        pd.site_requirements_files("taskgraph") == ["taskcluster/requirements.txt"] and "scripts/ci/locks/taskgraph.txt" in leg_locks
+        and not pd.check_lock("taskgraph"))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp)
+        for rel, body in (("python/sites/mach.txt", "pth:build\n"), ("python/sites/build.txt", "pypi-optional:x==1:y\n"),
+                          ("python/sites/taskgraph.txt", "requires-python:>=3.10\nrequirements-txt:req.txt\nvendored:v\n"),
+                          ("python/mozbuild/mozbuild/toolchains.py", 'cmd = [sys.executable, mach, "taskgraph", "tasks", "-k", "fetch"]\n'),
+                          ("req.txt", "# a comment\nalpha==1.0 \\\n    --hash=sha256:%s \\\n    --hash=sha256:%s\n    # via x\n"
+                                      "beta==2.0 ; sys_platform == 'win32' \\\n    --hash=sha256:%s\n" % ("a" * 64, "b" * 64, "c" * 64)),
+                          ("both.txt", "alpha==1.0 \\\n    --hash=sha256:%s\nbeta==2.0 \\\n    --hash=sha256:%s\n" % ("b" * 64, "c" * 64)),
+                          ("alpha-only.txt", "alpha==1.0 \\\n    --hash=sha256:%s\n" % ("a" * 64)),
+                          ("beta-only.txt", "beta==2.0 \\\n    --hash=sha256:%s\n" % ("c" * 64)),
+                          ("other-version.txt", "alpha==0.9 \\\n    --hash=sha256:%s\nbeta==2.0 \\\n    --hash=sha256:%s\n" % ("d" * 64, "c" * 64)),
+                          ("other-hash.txt", "alpha==1.0 \\\n    --hash=sha256:%s\nbeta==2.0 \\\n    --hash=sha256:%s\n" % ("d" * 64, "e" * 64))):
+            (tree / rel).parent.mkdir(parents=True, exist_ok=True)
+            (tree / rel).write_text(body, encoding="utf-8")
+        add("site coverage: one lock that holds every pinned row of the site's requirements-txt file (same version, a sha256 in common) is covered",
+            pd.site_problems(tree, ["both.txt"]) == [])
+        add("site coverage: the union of two locks covers the rows between them (one row in each)", pd.site_problems(tree, ["alpha-only.txt", "beta-only.txt"]) == [])
+        add("site coverage: a lock that holds only part of the file is red, and the message names the rule, the site, the file, the row missing and how to fix it",
+            len(pd.site_problems(tree, ["alpha-only.txt"])) == 1 and all(w in pd.site_problems(tree, ["alpha-only.txt"])[0] for w in (
+                "ci-03", "site taskgraph", "req.txt", "1 of 2 pinned rows", "beta==2.0: missing", "to fix:", "extra_locks")))
+        add("site coverage: another version of the package is red, and the message says the wanted version and the lock's",
+            any("alpha==1.0: the lock has 0.9" in p for p in pd.site_problems(tree, ["other-version.txt"])))
+        add("site coverage: the same version with no sha256 in common is red (a lock for another file of that version is not this file's)",
+            len([r for p in pd.site_problems(tree, ["other-hash.txt"]) for r in p.splitlines() if "no sha256 is common" in r]) == 2)
+        add("site coverage: for a file no lock is made from, the fix is to make a lock that holds the rows (no `lock taskgraph`)",
+            "py_deps.py lock taskgraph" not in "\n".join(pd.site_problems(tree, ["alpha-only.txt"])) and "make a lock that holds these rows" in "\n".join(pd.site_problems(tree, ["alpha-only.txt"])))
+        (tree / "taskcluster").mkdir()
+        (tree / "taskcluster" / "requirements.txt").write_text((tree / "req.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        (tree / "python" / "sites" / "taskgraph.txt").write_text("requirements-txt:taskcluster/requirements.txt\n", encoding="utf-8")
+        add("site coverage: for taskcluster/requirements.txt the fix is `python scripts/ci/py_deps.py lock taskgraph`",
+            any("python scripts/ci/py_deps.py lock taskgraph" in p for p in pd.site_problems(tree, ["alpha-only.txt"])))
+        (tree / "taskcluster" / "requirements.txt").write_text("alpha==1.0\n", encoding="utf-8")
+        add("site coverage: a requirements-txt file with a row that has no hash is red (mach would install it with --require-hashes)",
+            any("not a file of pinned rows with hashes" in p for p in pd.site_problems(tree, ["both.txt"])))
+        (tree / "python" / "mozbuild" / "mozbuild" / "toolchains.py").write_text('cmd = [sys.executable, mach, "tasks"]\n', encoding="utf-8")
+        add("site coverage: a toolchains.py that no longer runs `mach taskgraph` is red: the entry of BUILD_SITES has lost its reason",
+            any("BUILD_SITES" in p and "toolchains.py no longer says so" in p for p in pd.site_problems(tree, ["both.txt"])))
+        shared = ("name: x\njobs:\n  py-deps-build-mach:\n    with:\n      lock: scripts/ci/locks/mach.txt\n")
+        add("build_leg_locks: the call's `lock`, then each line of `extra_locks`",
+            pd.build_leg_locks(shared) == ["scripts/ci/locks/mach.txt"]
+            and pd.build_leg_locks(shared + "      extra_locks: |\n        scripts/ci/locks/a.txt\n        scripts/ci/locks/b.txt\n")
+            == ["scripts/ci/locks/mach.txt", "scripts/ci/locks/a.txt", "scripts/ci/locks/b.txt"])
+
+    # ── the lock taken as it is: the tree's file's requirement lines verbatim under a header that names the file and its sha256; another file, another lock
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp)
+        (tree / "taskcluster").mkdir()
+        src = "# autogenerated\nalpha==1.0 \\\n    --hash=sha256:%s \\\n    --hash=sha256:%s\n    # via\n    #   beta\nbeta==2.0 ; sys_platform == 'win32' \\\n    --hash=sha256:%s\n" % ("a" * 64, "b" * 64, "c" * 64)
+        (tree / "taskcluster" / "requirements.txt").write_bytes(src.replace("\n", "\r\n").encode("utf-8"))
+        made = pd.tree_lock_text("taskgraph", tree)
+        add("taskgraph lock: the header names the file and its sha256 (line endings of the checkout do not change it), the body is the file's requirement lines verbatim, the `# via` comments left out",
+            "# source: taskcluster/requirements.txt sha256 %s" % hashlib_hex(src) in made.splitlines()
+            and made.split("sha256 %s\n" % hashlib_hex(src), 1)[1].split("\n", 2)[2] == "alpha==1.0 \\\n    --hash=sha256:%s \\\n    --hash=sha256:%s\nbeta==2.0 ; sys_platform == 'win32' \\\n    --hash=sha256:%s\n"
+            % ("a" * 64, "b" * 64, "c" * 64) and len(pd.parse_lock(made)) == 2)
+        add("taskgraph lock: the committed lock is not the tree's file of another state (check_lock names it, and says what to run)",
+            any("lock taskgraph" in p for p in pd.check_lock("taskgraph", tree)))
+        add("taskgraph lock: the tree's real file gives the committed lock (49 pinned rows or whatever it holds now, none lost)",
+            pd.tree_lock_text("taskgraph") == (pd.LOCKS / "taskgraph.txt").read_text(encoding="utf-8")
+            and len(pd.parse_lock(pd.tree_lock_text("taskgraph"))) == sum(1 for ln in (pd.TREE / "taskcluster" / "requirements.txt").read_text(encoding="utf-8").splitlines()
+                                                                         if re.match(r"^[A-Za-z0-9][^ ]*==", ln)))
+
+    # ── the extra locks of a wheelhouse: in the spec, each downloaded into the same house and proved offline on its own; none given, what it was
+    with tempfile.TemporaryDirectory() as tmp:
+        lock_a, extra = Path(tmp) / "a.txt", Path(tmp) / "taskgraph.txt"
+        lock_a.write_text(GOOD, encoding="utf-8")
+        extra.write_text(GOOD.replace("2.1.0", "2.0.0"), encoding="utf-8")
+        plain = pd.spec_text(lock_a)
+        with_extra = pd.spec_text(lock_a, extra_locks=[extra])
+        add("spec: no extra lock gives the spec it gave before (no extra-lock line), an extra lock adds a line naming it and its sha256 and is another spec",
+            "extra-lock" not in plain and "extra-lock: lock-taskgraph.txt sha256 %s" % pd.sha256(extra) in with_extra and plain != with_extra
+            and pd.spec_text(lock_a, extra_locks=[extra]) == with_extra)
+        calls = []
+        real_run = pd.subprocess.run
+        pd.subprocess.run = lambda cmd, **kw: calls.append(list(cmd)) or None
+        try:
+            for extras in ((), (extra,)):
+                del calls[:]
+                house = Path(tmp) / ("house%d" % len(extras))
+                pd.build_house(lock_a, house, extra_locks=extras)
+                downloads = [c for c in calls if "download" in c]
+                proofs = [c for c in calls if "--dry-run" in c]
+                files = sorted(p.name for p in house.iterdir())
+                if not extras:
+                    add("build_house: no extra lock is what it was: one download of the lock, one offline proof of lock.txt, lock.txt and refs.json in the house",
+                        len(downloads) == 1 and len(proofs) == 1 and proofs[0][-1].endswith("lock.txt") and files == ["lock.txt", "refs.json"])
+                else:
+                    add("build_house: an extra lock is downloaded into the same house (--only-binary, --require-hashes, wheels only), proved offline on its own with --no-index and --require-hashes, "
+                        "and kept as lock-<name>",
+                        len(downloads) == 2 and all(d[d.index("-d") + 1] == str(house) and "--only-binary=:all:" in d and "--require-hashes" in d for d in downloads)
+                        and downloads[1][downloads[1].index("-r") + 1] == str(extra) and len(proofs) == 2 and proofs[1][-1].endswith("lock-taskgraph.txt")
+                        and all("--no-index" in p and "--require-hashes" in p for p in proofs) and files == ["lock-taskgraph.txt", "lock.txt", "refs.json"]
+                        and (house / "lock-taskgraph.txt").read_bytes() == extra.read_bytes())
+        finally:
+            pd.subprocess.run = real_run
+
     # ── the workflow: the committed file passes, a known-bad copy of each rule does not
     text = WORKFLOW.read_text(encoding="utf-8")
     add("py-deps.yml: the committed workflow follows the rule%s" % ("" if not workflow_problems(text) else ": " + "; ".join(workflow_problems(text))), not workflow_problems(text))
@@ -270,6 +390,11 @@ def cases() -> list:
     red("a lock of another repository read under platform/ci/src/", text.replace('LOCK_FILE="py-deps-lock/$LOCK"', 'LOCK_FILE="py-deps-lock/platform/ci/src/$LOCK"'),
         "not relative to platform/ci/src/")
     red("a spec step that does not fail without ImageOS", text.replace('"${ImageOS:?no ImageOS: not a GitHub runner image}" ', ""), "missing ImageOS")
+    red("a call that cannot pass extra locks (no input)", text.replace("      extra_locks:\n", "      extra_locks_none:\n"), "no input extra_locks")
+    red("extra locks that are not in the spec, and so not in the key", text.replace('"${EXTRA_ARGS[@]}" --out', "--out"), "not in the spec")
+    red("extra locks that py_deps.py build is not given (the house would hold the first lock only)",
+        text.replace('          for F in $EXTRA_LOCKS; do ARGS+=(--extra-lock "py-deps-tools/platform/ci/src/$F"); done\n', ""), "not handed to py_deps.py build")
+    red("extra locks that the entry is not compared against", text.replace('lock-$(basename "$F")', "lock.txt"), "not compared with the entry's")
     add("artifact names: py-deps-<name>-linux and -windows match the pattern, anything else does not",
         all(ARTIFACT.match(n) for n in ("py-deps-tools-linux", "py-deps-gate-windows", "py-deps-core-checks-linux"))
         and not any(ARTIFACT.match(n) for n in ("py-deps-tools", "wheels-tools-linux", "py-deps-tools-macos", "py-deps--linux ")))
