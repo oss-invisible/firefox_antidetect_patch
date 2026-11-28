@@ -4,7 +4,9 @@
   * it is written by hand: no tool of the series writes it, and its path is a series-own one (a hand commit may touch it, the export never does);
   * the prefs job reads exactly this file, from the series checkout of the run.
 
-The cases of the judge itself (undeclared red, declared green, stale red, wrong value red) are scripts/ci/test_xpcshell_run.py's, in the source.
+  * a row of kind "removed" (name, reason, decided_by) says the release removes a preference the published engine has: the engine no longer declares that name.
+
+The cases of the judge itself (undeclared red, declared green, stale red, wrong value red, removed row green, stale or unremoved removed row red) are scripts/ci/test_xpcshell_run.py's, in the source.
 
     python -m pytest -q tools/tests/test_prefs_declared.py
 """
@@ -55,3 +57,20 @@ def test_the_prefs_job_reads_this_file_from_the_series_checkout_of_the_run():
 def test_a_row_the_judge_refuses_is_refused_by_the_validation_of_this_file():
     bad = [{"name": "a", "branch": "default", "type": "int", "value": -1, "reason": "", "decided_by": "pm"}]
     assert judge().declared_problems(bad) != []
+
+
+def test_a_removed_row_the_judge_refuses_is_refused_by_the_validation_of_this_file():
+    good = {"kind": "removed", "name": "a.b", "reason": "gone", "decided_by": "pm"}
+    assert judge().declared_problems([good]) == []
+    for bad in (dict(good, branch="default"), {k: v for k, v in good.items() if k != "reason"}, dict(good, decided_by=" "), dict(good, kind="renamed"), dict(good, name="")):
+        assert judge().declared_problems([bad]) != [], bad
+    assert judge().declared_problems([good, good]) != []
+
+
+def test_a_removed_name_is_no_longer_declared_by_the_engine_and_has_no_value_row():
+    rows = json.loads(DECLARED.read_text(encoding="utf-8"))
+    removed = [r["name"] for r in rows if r.get("kind") == "removed"]
+    yaml_text = (ROOT / "platform" / "prefs" / "src" / "modules" / "libpref" / "init" / "StealthPrefList.yaml").read_text(encoding="utf-8")
+    declared_by_engine = [n for n in removed if "- name: %s" % n in yaml_text.splitlines()]
+    assert declared_by_engine == [], "a removed row names a pref that StealthPrefList.yaml still declares: remove the declaration or the row"
+    assert not [r["name"] for r in rows if r.get("kind") != "removed" and r["name"] in removed]
