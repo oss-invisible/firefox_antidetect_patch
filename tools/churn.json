@@ -3548,7 +3548,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/focus|xpfe/appshell/AppWindow.cpp||d5d9f9ad3b4c",
+   "key": "H|fingerprint/screen-window/focus|xpfe/appshell/AppWindow.cpp||9ddd86ea5c35",
    "folder": "fingerprint/screen-window/focus",
    "file": "xpfe/appshell/AppWindow.cpp",
    "hunk": 1,
@@ -3599,22 +3599,6 @@
    "key": "H|fingerprint/screen-window/geometry|browser/actors/FormValidationParent.sys.mjs|export class FormValidationParent extends JSWindowActorParent {|183f0da25599",
    "folder": "fingerprint/screen-window/geometry",
    "file": "browser/actors/FormValidationParent.sys.mjs",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/screen-window/geometry|browser/base/content/browser.js|var { AppConstants } = ChromeUtils.importESModule(|0c13977d4f3c",
-   "folder": "fingerprint/screen-window/geometry",
-   "file": "browser/base/content/browser.js",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/screen-window/geometry|browser/base/content/browser.js|var XULBrowserWindow = {|a67b2fb0c3a2",
-   "folder": "fingerprint/screen-window/geometry",
-   "file": "browser/base/content/browser.js",
    "hunk": 2,
    "churn": 0,
    "which": []
@@ -3785,6 +3769,24 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/screen-window/geometry|toolkit/actors/AutoScrollParent.sys.mjs||5f89083c86b0",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "toolkit/actors/AutoScrollParent.sys.mjs",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|toolkit/actors/AutoScrollParent.sys.mjs|export class AutoScrollParent extends JSWindowActorParent {|1bde42ca9eaa",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "toolkit/actors/AutoScrollParent.sys.mjs",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
    "key": "H|fingerprint/screen-window/geometry|toolkit/actors/InputPickerParentCommon.sys.mjs||5722045ff8d9",
    "folder": "fingerprint/screen-window/geometry",
    "file": "toolkit/actors/InputPickerParentCommon.sys.mjs",
@@ -3833,22 +3835,6 @@
    "which": [
     "152"
    ]
-  },
-  {
-   "key": "H|fingerprint/screen-window/geometry|toolkit/content/widgets/browser-custom-element.mjs|const { XPCOMUtils } = ChromeUtils.importESModule(|5726f3df63bc",
-   "folder": "fingerprint/screen-window/geometry",
-   "file": "toolkit/content/widgets/browser-custom-element.mjs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/screen-window/geometry|toolkit/content/widgets/browser-custom-element.mjs|export class MozBrowser extends MozElements.MozElementMixin(XULFrameElement) {|0484dd29565a",
-   "folder": "fingerprint/screen-window/geometry",
-   "file": "toolkit/content/widgets/browser-custom-element.mjs",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|toolkit/modules/moz.build|EXTRA_JS_MODULES += [|610cc09fd48e",
@@ -3990,6 +3976,22 @@
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|xpfe/appshell/AppWindow.cpp||e448f29d0c1b",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "xpfe/appshell/AppWindow.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|xpfe/appshell/AppWindow.cpp|NS_IMETHODIMP AppWindow::GetXULBrowserWindow(|ffdd3233ed59",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "xpfe/appshell/AppWindow.cpp",
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
