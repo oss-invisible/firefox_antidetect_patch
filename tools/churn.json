@@ -4012,20 +4012,28 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/popup-position|docshell/base/CanonicalBrowsingContext.h|class CanonicalBrowsingContext final : public BrowsingContext {|8fe884669128",
+   "key": "H|fingerprint/screen-window/popup-position|docshell/base/CanonicalBrowsingContext.h||3af8dca3c95a",
    "folder": "fingerprint/screen-window/popup-position",
    "file": "docshell/base/CanonicalBrowsingContext.h",
    "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/popup-position|docshell/base/CanonicalBrowsingContext.h|class CanonicalBrowsingContext final : public BrowsingContext {|025768fb64f4",
+   "folder": "fingerprint/screen-window/popup-position",
+   "file": "docshell/base/CanonicalBrowsingContext.h",
+   "hunk": 2,
    "churn": 1,
    "which": [
     "158"
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/popup-position|docshell/base/CanonicalBrowsingContext.h|class CanonicalBrowsingContext final : public BrowsingContext {|9da9b24f876d",
+   "key": "H|fingerprint/screen-window/popup-position|docshell/base/CanonicalBrowsingContext.h|class CanonicalBrowsingContext final : public BrowsingContext {|2d6c5d2c0d7b",
    "folder": "fingerprint/screen-window/popup-position",
    "file": "docshell/base/CanonicalBrowsingContext.h",
-   "hunk": 2,
+   "hunk": 3,
    "churn": 0,
    "which": []
   },
