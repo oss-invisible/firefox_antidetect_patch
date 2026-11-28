@@ -33,30 +33,6 @@
   "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
  },
  {
-  "file": "browser/base/content/browser.js",
-  "function": "var { AppConstants } = ChromeUtils.importESModule(",
-  "kind": "add",
-  "form": "registration",
-  "line": "var { StealthScreenXDevPxToReal, StealthScreenYDevPxToReal } = ChromeUtils.importESModule(\"resource://gre/modules/StealthScreenMap.sys.mjs\");  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
- },
- {
-  "file": "browser/base/content/browser.js",
-  "function": "var XULBrowserWindow = {",
-  "kind": "add",
-  "form": "rewire",
-  "line": "    xDevPix = StealthScreenXDevPxToReal(_browser.browsingContext, xDevPix);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
- },
- {
-  "file": "browser/base/content/browser.js",
-  "function": "var XULBrowserWindow = {",
-  "kind": "add",
-  "form": "rewire",
-  "line": "    yDevPix = StealthScreenYDevPxToReal(_browser.browsingContext, yDevPix);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
- },
- {
   "file": "browser/components/genai/GenAI.sys.mjs",
   "function": "import { AppConstants } from \"resource://gre/modules/AppConstants.sys.mjs\";",
   "kind": "add",
@@ -257,6 +233,23 @@
   "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
  },
  {
+  "file": "toolkit/actors/AutoScrollParent.sys.mjs",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "import { StealthContextScreenToReal } from \"resource://gre/modules/StealthScreenMap.sys.mjs\";  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "wrapper:tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py::test_the_maximized_window_frames_and_popups_read_retail[1920x1080-dpr1.25]"
+ },
+ {
+  "file": "toolkit/actors/AutoScrollParent.sys.mjs",
+  "function": "export class AutoScrollParent extends JSWindowActorParent {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "            ...StealthContextScreenToReal(this.browsingContext, data),  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "removed": "            ...data,",
+  "test": "wrapper:tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py::test_the_maximized_window_frames_and_popups_read_retail[1920x1080-dpr1.25]"
+ },
+ {
   "file": "toolkit/actors/InputPickerParentCommon.sys.mjs",
   "function": "",
   "kind": "add",
@@ -305,30 +298,6 @@
   "form": "wrap-expression",
   "line": "        PictureInPicture.openToggleContextMenu(win, StealthContextScreenToReal(this.browsingContext, aMessage.data));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "        PictureInPicture.openToggleContextMenu(win, aMessage.data);",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
- },
- {
-  "file": "toolkit/content/widgets/browser-custom-element.mjs",
-  "function": "const { XPCOMUtils } = ChromeUtils.importESModule(",
-  "kind": "add",
-  "form": "registration",
-  "line": "const { StealthScreenXDevPxToReal, StealthScreenYDevPxToReal } = ChromeUtils.importESModule(\"resource://gre/modules/StealthScreenMap.sys.mjs\");  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
- },
- {
-  "file": "toolkit/content/widgets/browser-custom-element.mjs",
-  "function": "export class MozBrowser extends MozElements.MozElementMixin(XULFrameElement) {",
-  "kind": "add",
-  "form": "rewire",
-  "line": "    screenXDevPx = StealthScreenXDevPxToReal(browsingContext, screenXDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
- },
- {
-  "file": "toolkit/content/widgets/browser-custom-element.mjs",
-  "function": "export class MozBrowser extends MozElements.MozElementMixin(XULFrameElement) {",
-  "kind": "add",
-  "form": "rewire",
-  "line": "    screenYDevPx = StealthScreenYDevPxToReal(browsingContext, screenYDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
  },
  {
@@ -473,5 +442,22 @@
   "test": "wrapper:scripts/ci_host_gate.py::invariant:fullscreen_is_the_screen",
   "anchor": "the closing brace of the forced-fullscreen block of nsWindow::OnWindowPosChanging (before the DWM unhide block)",
   "why": "it holds the declared fullscreen size on the WINDOWPOS Mozilla's block has just adjusted and before the DWM block reads it; it does not move (PM-DECISIONS geometry, G28), so it stays an anchor in the middle of the function"
+ },
+ {
+  "file": "xpfe/appshell/AppWindow.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthXULBrowserWindow.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+ },
+ {
+  "file": "xpfe/appshell/AppWindow.cpp",
+  "function": "NS_IMETHODIMP AppWindow::SetXULBrowserWindow(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "  mXULBrowserWindow = StealthMapTooltipOfBrowserWindow(aXULBrowserWindow);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "removed": "  mXULBrowserWindow = aXULBrowserWindow;",
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
  }
 ]

@@ -81,14 +81,6 @@ const JS_SITES = [
     kind: 'line',
   },
   {
-    file: 'browser/base/content/browser.js',
-    what: 'the tooltip of a page: the position of the message',
-    uses: /\b[xy]DevPix \/ window\.devicePixelRatio/,
-    map: /^\s*xDevPix = StealthScreenXDevPxToReal\(_browser\.browsingContext, xDevPix\);/,
-    map2: /^\s*yDevPix = StealthScreenYDevPxToReal\(_browser\.browsingContext, yDevPix\);/,
-    kind: 'before',
-  },
-  {
     file: 'toolkit/components/pictureinpicture/PictureInPicture.sys.mjs',
     what: 'the Picture-in-Picture toggle context menu: the click position of the message',
     uses: /\bdata\.screen[XY]DevPx\b/,
@@ -103,19 +95,33 @@ const JS_SITES = [
     kind: 'before',
   },
   {
-    file: 'toolkit/content/widgets/browser-custom-element.mjs',
-    what: 'the autoscroll: the start position of the message (the screen, the popup, the start of the scroll, the APZ anchor)',
-    uses: /\bscreen[XY]DevPx\b(?!,)/,
-    declaration: /^\s*screen[XY]DevPx,\s*$/,
-    map: /^\s*screenXDevPx = StealthScreenXDevPxToReal\(browsingContext, screenXDevPx\);/,
-    map2: /^\s*screenYDevPx = StealthScreenYDevPxToReal\(browsingContext, screenYDevPx\);/,
-    kind: 'before',
+    file: 'toolkit/actors/AutoScrollParent.sys.mjs',
+    what: 'the autoscroll: the start position of the message, mapped before startScroll of the browser (the screen, the popup, the start of the scroll, the APZ anchor)',
+    uses: /\.\.\.(?:data|StealthContextScreenToReal\([^)]*\))/,
+    map: /\.\.\.StealthContextScreenToReal\(this\.browsingContext, (data)\)/,
+    kind: 'line',
   },
 ];
 
 // C++ that receives a rect from the child, and what the parent sends the child
 // in declared space. `span`: the call may continue on the next line.
 const CPP_SITES = [
+  {
+    file: 'xpfe/appshell/AppWindow.cpp',
+    what: 'the tooltip of a page: the window keeps a forwarder in front of the XULBrowserWindow of browser.js',
+    uses: /\bmXULBrowserWindow = /,
+    map: /mXULBrowserWindow = StealthMapTooltipOfBrowserWindow\((aXULBrowserWindow)\);/,
+    include: /#include "StealthXULBrowserWindow\.h"/,
+    kind: 'line',
+  },
+  {
+    file: 'xpfe/appshell/StealthXULBrowserWindow.h',
+    what: 'the forwarder maps the point of ShowTooltip before it calls the real one',
+    uses: /\bmReal->ShowTooltip\(/,
+    map: /^\s*x = int32_t\(canonical->StealthScreenXDevPxToReal\(double\(aX\)\)\);/,
+    map2: /^\s*y = int32_t\(canonical->StealthScreenYDevPxToReal\(double\(aY\)\)\);/,
+    kind: 'before',
+  },
   {
     file: 'widget/nsBaseDragService.cpp',
     what: 'DrawDrag: the rect of the drag image, where the parent consumes what the child sent (TakeVisualization), mapped in place before the session is torn down',
@@ -156,6 +162,11 @@ const NEEDS_NO_MAP = [
     why: 'reads the context that ContextMenuParent has already mapped (a site above)',
   },
   {
+    file: 'toolkit/content/widgets/browser-custom-element.mjs',
+    pattern: /screenXDevPx/,
+    why: 'startScroll reads the message data that AutoScrollParent has already mapped (a site above)',
+  },
+  {
     file: 'toolkit/modules/StealthScreenMap.sys.mjs',
     pattern: /screenXDevPx/,
     why: 'the map itself: the module that implements the functions the sites call',
@@ -168,6 +179,10 @@ const NEEDS_NO_MAP = [
 const IPDL_MESSAGES = {
   'PBrowser::InvokeDragSession': 'mapped: StealthMapDragRect in DrawDrag (CPP_SITES)',
   'PBrowserBridge::UpdateDimensions': 'the rect is never read for its position: StealthDeclaredDimensionInfo builds the frame\'s rect from the top window\'s declared state only (dom/ipc/StealthWindowOrigin.h)',
+  'PBrowser::ShowTooltip': 'mapped: the forwarder that AppWindow keeps in front of the XULBrowserWindow of browser.js (CPP_SITES, StealthXULBrowserWindow.h)',
+  'PContent::SessionHistoryEntryScrollPosition': 'a scroll offset of the page, not a screen coordinate',
+  'PUiCompositorController::ResumeAndResize': 'the compositor of Android, which no build of ours runs on; the parent sends it its own window',
+  'PWebRenderBridge::SetAsyncScrollOffset': 'a scroll offset in the layer tree, not a screen coordinate',
   'PBrowser::LookUpDictionary': 'macOS only (nsIWidget::LookUpDictionary); no build of ours runs on macOS',
   'PBrowser::SynthesizeNativeMouseEvent': 'chrome-only test API of nsIDOMWindowUtils; a page cannot call it and no product code does',
   'PBrowser::SynthesizeNativeMouseMove': 'the same test API',
@@ -186,6 +201,9 @@ const IPDL_MESSAGES = {
 };
 
 const GEOMETRY_TYPES = /\b(?:LayoutDeviceIntPoint|LayoutDeviceIntRect|LayoutDevicePoint|LayoutDeviceRect|DesktopIntPoint|DesktopPoint|DesktopIntRect|DesktopRect|ScreenIntPoint|ScreenPoint|ScreenRect|ScreenIntRect)\b/;
+
+// Two scalars named x and y (the tooltip's point travels as `uint32_t x, uint32_t y`).
+const XY_PARAMETERS = /\b(?:a?[Xx])\b[^)]*\b(?:a?[Yy])\b/;
 
 const isComment = line => /^\s*(?:\/\/|\/\*|\*(?:\s|\/|$))/.test(line);
 
@@ -307,7 +325,7 @@ function geometryMessages(protocol, ipdl) {
   for (let i = 1; i < parts.length; i += 2) {
     if (parts[i] === 'child') continue;
     for (const m of parts[i + 1].matchAll(/\b(?:async|sync|intr)\s+(\w+)\s*\(([^)]*)\)/g)) {
-      if (GEOMETRY_TYPES.test(m[2])) out.push(`${protocol}::${m[1]}`);
+      if (GEOMETRY_TYPES.test(m[2]) || XY_PARAMETERS.test(m[2])) out.push(`${protocol}::${m[1]}`);
     }
   }
   return out;
@@ -337,7 +355,7 @@ function allGeometryMessages(extra = new Map()) {
 // --- the tests ----------------------------------------------------------------
 
 test('every site of the list passes the value through the map', () => {
-  assert.ok(JS_SITES.length >= 9 && CPP_SITES.length >= 3, 'the list was not emptied');
+  assert.ok(JS_SITES.length >= 8 && CPP_SITES.length >= 5, 'the list was not emptied');
   for (const site of [...JS_SITES, ...CPP_SITES]) {
     assert.ok(exists(site.file), `${site.file} exists`);
     assert.deepEqual(problemsOf(site, read(site.file)), [], `${site.file}: ${site.what}`);
@@ -364,7 +382,7 @@ test('negative control: a copy with a raw send of the matrix fails', () => {
 
 test('negative control: a copy with the map after the use fails', () => {
   const sites = [...JS_SITES, ...CPP_SITES].filter(site => site.kind === 'before' || site.kind === 'after');
-  assert.ok(sites.length >= 7);
+  assert.ok(sites.length >= 6);
   for (const site of sites) {
     const text = read(site.file);
     const moved = withMapAfterTheUse(site, text);
