@@ -26,7 +26,6 @@ namespace {
 const char* const kPrefs[] = {
     "zoom.stealth.fpp.hw_seed",           "zoom.stealth.screen.frame_border",
     "zoom.stealth.screen.maximized_ui",   "zoom.stealth.screen.popup_ui",
-    "zoom.stealth.screen.popup_position",
     "zoom.stealth.screen.popup_client_top",
 };
 
@@ -97,10 +96,11 @@ const RetailFrame kRetailFrames[] = {
 };
 
 gfx::StealthWindowFrame FrameOf(const RetailFrame& aRetail) {
-  // The popup position is where a popup opened without left/top is put:
-  // (4, 4) device px at every scale (the popup rows: window_left, window_top).
+  // A popup opened without left/top is at (4, 4) device px at every scale
+  // (the popup rows: window_left, window_top): Firefox's markup position, in
+  // the engine and not in the frame.
   return gfx::StealthWindowFrame{aRetail.mBorder, aRetail.mMaximizedUi,
-                                 aRetail.mPopupUi, 4, aRetail.mClientTop};
+                                 aRetail.mPopupUi, aRetail.mClientTop};
 }
 
 }  // namespace
@@ -325,8 +325,8 @@ const PopupCase kPopupCases[] = {
 };
 
 gfx::StealthWindowFrame FrameOf(const PopupCase& aCase) {
-  // maximized_ui and popup_position are not read by the popup rule.
-  return gfx::StealthWindowFrame{aCase.mBorder, 1, aCase.mPopupUi, 0, 0};
+  // maximized_ui and the client top are not read by the popup rule.
+  return gfx::StealthWindowFrame{aCase.mBorder, 1, aCase.mPopupUi, 0};
 }
 
 }  // namespace
@@ -648,4 +648,235 @@ TEST(StealthWindowGeometry, MaximizedOpenerDoesNotStaggerAPopup)
               LayoutDeviceIntPoint(4, 4))
         << "scale " << c.mScale;
   }
+}
+
+// The REAL popup window goes to the declared position converted to desktop
+// pixels, and is then kept on the REAL work area by Mozilla's own clamp in
+// SizeOpenedWindow (nsWindowWatcher.cpp:2434-2452, the lines that follow the
+// StealthPlacePopupAtDefault hook; nsWindow::ConstrainPosition is not on this
+// path, AppWindow::MoveResize does not call it). That code is inline in a
+// static function and cannot be called from a gtest, so the test pins our
+// input to it and applies StealthClampPopupAxis, which is that clamp's
+// arithmetic, to the real work area. The declared screen here is larger than
+// the real one: 2560x1392 declared against 1920x1032 real.
+TEST(StealthWindowGeometry, ARealPopupBeyondTheRealScreenIsClampedByMozillasOwnClamp)
+{
+  const LayoutDeviceIntRect declaredAvail(0, 0, 2560, 1392);
+  const LayoutDeviceIntRect realAvail(0, 0, 1920, 1032);
+  const gfx::StealthWindowFrame frame{8, 1, 72, 0};
+
+  // The page asks for left=2000, top=1200, 500x400 (CSS, inner) at scale 1.
+  gfx::StealthPopupRequest request;
+  request.mLeft = Some(2000);
+  request.mTop = Some(1200);
+  request.mWidth = Some(500);
+  request.mHeight = Some(400);
+  request.mWidthIsInner = true;
+  request.mHeightIsInner = true;
+  const LayoutDeviceIntPoint maximizedOpener(-8, -8);
+  const LayoutDeviceIntPoint declared = gfx::StealthDeclaredPopupPosition(
+      request, frame, declaredAvail, 1.0f,
+      Span<const LayoutDeviceIntPoint>(&maximizedOpener, 1));
+  // It fits the DECLARED screen, so it is the page's own position.
+  EXPECT_EQ(declared, LayoutDeviceIntPoint(2000, 1200));
+
+  // Our input to Mozilla's clamp: the declared position in desktop pixels,
+  // here at a desktop-to-device scale of 1 and at 1.5.
+  EXPECT_EQ(gfx::StealthRealPopupPosition(declared,
+                                          DesktopToLayoutDeviceScale(1.0f)),
+            DesktopIntPoint(2000, 1200));
+  EXPECT_EQ(gfx::StealthRealPopupPosition(declared,
+                                          DesktopToLayoutDeviceScale(1.5f)),
+            DesktopIntPoint(1333, 800));
+
+  // After the clamp the real window (516 x 480 device px) sits inside the real
+  // work area, and the declared position is the same value as before.
+  const DesktopIntPoint real = gfx::StealthRealPopupPosition(
+      declared, DesktopToLayoutDeviceScale(1.0f));
+  const int32_t x = gfx::StealthClampPopupAxis(
+      real.x.value, 516, realAvail.X(), realAvail.XMost());
+  const int32_t y = gfx::StealthClampPopupAxis(
+      real.y.value, 480, realAvail.Y(), realAvail.YMost());
+  EXPECT_EQ(x, 1920 - 516);
+  EXPECT_EQ(y, 1032 - 480);
+  EXPECT_TRUE(realAvail.Contains(
+      LayoutDeviceIntRect(x, y, 516, 480)));
+  EXPECT_EQ(gfx::StealthDeclaredPopupPosition(
+                request, frame, declaredAvail, 1.0f,
+                Span<const LayoutDeviceIntPoint>(&maximizedOpener, 1)),
+            declared);
+}
+
+// An unpositioned popup that staggers: the real window goes to the staggered
+// position too, not to the markup's 4 (the removed pref's value). Retail's
+// second popup at scale 1 is (26, 26); round 8 of the captures measures it.
+TEST(StealthWindowGeometry, TheRealPopupFollowsTheStaggeredDeclaredPosition)
+{
+  const LayoutDeviceIntRect avail(0, 0, 1920, 1032);
+  const gfx::StealthWindowFrame frame{8, 1, 72, 0};
+  const LayoutDeviceIntPoint others[] = {LayoutDeviceIntPoint(4, 4)};
+  const LayoutDeviceIntPoint declared = gfx::StealthDeclaredPopupPosition(
+      gfx::StealthPopupRequest(), frame, avail, 1.0f,
+      Span<const LayoutDeviceIntPoint>(others, 1));
+  EXPECT_NE(declared, LayoutDeviceIntPoint(4, 4));
+  EXPECT_EQ(gfx::StealthRealPopupPosition(declared,
+                                          DesktopToLayoutDeviceScale(1.0f)),
+            DesktopIntPoint(declared.x.value, declared.y.value));
+}
+
+// The declared outer size of a popup is born from Firefox's own rule
+// (gfx::StealthDeclaredPopupOuterSize: round((size + chrome) * scale), the
+// chrome rounded term by term in CSS pixels), not from the real window, whose
+// content size layout rounds. window.open('', '', 'width=500,height=400') on
+// retail 159, round 5 (WINDOW_GEOMETRY_POPUP_FRAME.csv, run 45952171443): the
+// page reads outerWidth x outerHeight 516x480, 514x478, 515x478, 513x476 at the
+// four scales. At 2x the retail window is 952 device px tall (476 CSS); a window
+// whose content is 800 px tall is 953, and read 477.
+TEST(StealthWindowGeometry, PopupOuterSizeIsBornFromFirefoxsRuleAtTheFourScales)
+{
+  const int32_t wantCssWidth[] = {516, 514, 515, 513};
+  const int32_t wantCssHeight[] = {480, 478, 478, 476};
+  // Device pixels as measured (window_w, window_h). At 1.5 the rule gives 773
+  // for a measured 772: both read 515, so the width is not pinned there.
+  const int32_t wantDeviceWidth[] = {516, 643, 0, 1026};
+  const int32_t wantDeviceHeight[] = {480, 598, 717, 952};
+  size_t i = 0;
+  for (const PopupCase& c : kPopupCases) {
+    SCOPED_TRACE(c.mScale);
+    gfx::StealthPopupRequest request;
+    request.mWidth = Some(500);
+    request.mHeight = Some(400);
+    request.mWidthIsInner = true;
+    request.mHeightIsInner = true;
+    const LayoutDeviceIntSize outer = gfx::StealthDeclaredPopupOuterSize(
+        request, FrameOf(c), c.mAvail, c.mScale);
+    EXPECT_EQ(int32_t(std::lround(float(outer.width) / c.mScale)),
+              wantCssWidth[i]);
+    EXPECT_EQ(int32_t(std::lround(float(outer.height) / c.mScale)),
+              wantCssHeight[i]);
+    EXPECT_EQ(outer.height, wantDeviceHeight[i]);
+    if (wantDeviceWidth[i] != 0) {
+      EXPECT_EQ(outer.width, wantDeviceWidth[i]);
+    }
+    i++;
+  }
+}
+
+// A scale outside the four measured: the rule's value, not a measurement
+// (the frame is the declared one at 175%: border 12, popup UI 124).
+TEST(StealthWindowGeometry, PopupOuterSizeAtScale175IsTheRulesValue)
+{
+  const LayoutDeviceIntRect avail(0, 0, 1920, 1000);
+  const gfx::StealthWindowFrame frame{12, 1, 124, 0};
+  gfx::StealthPopupRequest request;
+  request.mWidth = Some(500);
+  request.mHeight = Some(400);
+  request.mWidthIsInner = true;
+  request.mHeightIsInner = true;
+  // chrome (CSS): width round(615/1.75) - round(591/1.75) = 351 - 338 = 13,
+  // height round(480/1.75) - round(344/1.75) = 274 - 197 = 77;
+  // (500 + 13) * 1.75 = 897.75, (400 + 77) * 1.75 = 834.75.
+  EXPECT_EQ(gfx::StealthDeclaredPopupOuterSize(request, frame, avail, 1.75f),
+            LayoutDeviceIntSize(898, 835));
+}
+
+TEST(StealthWindowGeometry, PopupOuterSizeWithoutAGivenSizeIsTheInitialWindow)
+{
+  const LayoutDeviceIntRect avail(0, 0, 1600, 1104);
+  const gfx::StealthWindowFrame frame{13, 1, 140, 0};
+  // No size at all: SizeOpenedWindow does not size the window.
+  EXPECT_EQ(gfx::StealthDeclaredPopupOuterSize(gfx::StealthPopupRequest(),
+                                               frame, avail, 2.0f),
+            LayoutDeviceIntSize(615, 480));
+  // Only a height: the width is the window's, rounded to CSS pixels and back
+  // (308 * 2 = 616), the height the rule's.
+  gfx::StealthPopupRequest heightOnly;
+  heightOnly.mHeight = Some(400);
+  heightOnly.mHeightIsInner = true;
+  EXPECT_EQ(gfx::StealthDeclaredPopupOuterSize(heightOnly, frame, avail, 2.0f),
+            LayoutDeviceIntSize(616, 952));
+}
+
+TEST(StealthWindowGeometry, PopupOuterSizeIsAtLeast100AndAtMostTheWorkArea)
+{
+  const LayoutDeviceIntRect avail(0, 0, 1920, 1032);
+  const gfx::StealthWindowFrame frame{8, 1, 72, 0};
+  gfx::StealthPopupRequest tiny;
+  tiny.mWidth = Some(10);
+  tiny.mHeight = Some(10);
+  tiny.mWidthIsInner = true;
+  tiny.mHeightIsInner = true;
+  // 100 + chrome (16, 80) at scale 1.
+  EXPECT_EQ(gfx::StealthDeclaredPopupOuterSize(tiny, frame, avail, 1.0f),
+            LayoutDeviceIntSize(116, 180));
+  gfx::StealthPopupRequest huge;
+  huge.mWidth = Some(5000);
+  huge.mHeight = Some(5000);
+  huge.mWidthIsInner = true;
+  huge.mHeightIsInner = true;
+  // The inner size is cut so that the window is the work area.
+  EXPECT_EQ(gfx::StealthDeclaredPopupOuterSize(huge, frame, avail, 1.0f),
+            LayoutDeviceIntSize(1920, 1032));
+}
+
+// The declared outer of a popup is the stored one; the inner size stays real.
+TEST(StealthWindowGeometry, ADeclaredPopupOuterSizeIsWhatTheWindowAnswers)
+{
+  const RetailScale& r = kRetail[3];  // scale 2
+  gfx::StealthDeclaredWindowState state = Sized(LayoutDeviceIntSize(1000, 800));
+  state.mPopup = true;
+  state.mPopupPosition = Some(LayoutDeviceIntPoint(4, 4));
+  state.mPopupOuter = Some(LayoutDeviceIntSize(1026, 952));
+  const gfx::StealthDeclaredDimensions d = Declared(r, state, 3);
+  EXPECT_EQ(d.mRect, LayoutDeviceIntRect(4, 4, 1026, 952));
+  EXPECT_EQ(Css(d.mRect.height, 2.0f), 476);
+  // A different real inner size changes nothing of the declared outer size.
+  state.mTopInner = LayoutDeviceIntSize(990, 790);
+  EXPECT_EQ(Declared(r, state, 3).mRect, d.mRect);
+}
+
+// resizeBy(0, 0) asks the declared size: the declared outer size and the real
+// window stay as they are. A real window one pixel taller than the declared one
+// (953 against 952) stays so.
+TEST(StealthWindowGeometry, ResizeByZeroLeavesTheDeclaredOuterAndTheRealWindow)
+{
+  const LayoutDeviceIntSize declared(1026, 952);
+  const LayoutDeviceIntRect declaredRect(4, 4, 1026, 952);
+  const LayoutDeviceIntRect real(4, 4, 1026, 953);
+  const gfx::StealthOuterRequest zero{Nothing(), Nothing(), Some(1026),
+                                      Some(952)};
+  EXPECT_EQ(gfx::StealthRequestedOuterSize(zero, declared), declared);
+  const gfx::StealthOuterRequest asReal =
+      gfx::StealthRealOuterRequest(zero, declaredRect, real);
+  EXPECT_EQ(asReal.mWidth, Some(1026));
+  EXPECT_EQ(asReal.mHeight, Some(953));
+
+  // resizeBy(100, 50): the declared outer grows by (100, 50), so does the real.
+  const gfx::StealthOuterRequest bigger{Nothing(), Nothing(), Some(1126),
+                                        Some(1002)};
+  EXPECT_EQ(gfx::StealthRequestedOuterSize(bigger, declared),
+            LayoutDeviceIntSize(1126, 1002));
+  const gfx::StealthOuterRequest biggerReal =
+      gfx::StealthRealOuterRequest(bigger, declaredRect, real);
+  EXPECT_EQ(biggerReal.mWidth, Some(1126));
+  EXPECT_EQ(biggerReal.mHeight, Some(1003));
+
+  // A request that leaves a side out keeps it.
+  const gfx::StealthOuterRequest heightOnly{Nothing(), Nothing(), Nothing(),
+                                            Some(900)};
+  EXPECT_EQ(gfx::StealthRequestedOuterSize(heightOnly, declared),
+            LayoutDeviceIntSize(1026, 900));
+
+  // An inner request (the inner size is the same on both sides): the declared
+  // outer grows by what the inner size grows by.
+  const gfx::StealthOuterRequest inner{Nothing(), Nothing(), Some(1100),
+                                       Some(900)};
+  EXPECT_EQ(gfx::StealthOuterSizeAfterInnerRequest(
+                inner, declared, LayoutDeviceIntSize(1000, 800)),
+            LayoutDeviceIntSize(1126, 1052));
+  const gfx::StealthOuterRequest same{Nothing(), Nothing(), Some(1000),
+                                      Some(800)};
+  EXPECT_EQ(gfx::StealthOuterSizeAfterInnerRequest(
+                same, declared, LayoutDeviceIntSize(1000, 800)),
+            declared);
 }

@@ -5,6 +5,7 @@
 #ifndef GFX_STEALTHDECLARATIONGATE_H
 #define GFX_STEALTHDECLARATIONGATE_H
 
+#include "StealthDeclaredPopup.h"
 #include "Units.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/Span.h"
@@ -141,8 +142,6 @@ struct StealthWindowFrame {
   int32_t mMaximizedUi;
   // A popup: from the window top (border included) to the content top.
   int32_t mPopupUi;
-  // A popup opened without left/top: where it is put, on both axes.
-  int32_t mPopupPosition;
   // A popup: from the window top (border included) to the top of its client
   // area. An out-of-process frame that has not received its first matrix reads
   // the client origin: the popup's position plus (mBorder, mPopupClientTop).
@@ -236,6 +235,13 @@ int32_t StealthPopupChromeCssPixels(int32_t aInitialDevice,
  * SizeOpenedWindow's clamp of one axis (nsWindowWatcher.cpp:2434-2452): when
  * the window ends past aAvailEnd it is moved back so it ends there, then it
  * does not start before aAvailStart. Device pixels.
+ *
+ * A copy of Mozilla's arithmetic, kept only for the declared position and the
+ * gtests: the source is nsWindowWatcher.cpp:2430-2452 (SizeOpenedWindow), which
+ * also clamps the REAL popup window to the real work area right after our hook.
+ * At every port, compare this function with those lines: if Mozilla's clamp
+ * changes, this copy changes with it, and the gtest
+ * ARealPopupBeyondTheRealScreenIsClampedByMozillasOwnClamp is red until it does.
  */
 int32_t StealthClampPopupAxis(int32_t aPosition, int32_t aWindowSize,
                               int32_t aAvailStart, int32_t aAvailEnd);
@@ -261,6 +267,19 @@ LayoutDeviceIntPoint StealthStaggerPopupPosition(
 LayoutDeviceIntPoint StealthConstrainPopupPosition(
     const LayoutDeviceIntPoint& aPoint, const LayoutDeviceIntSize& aWindowSize,
     const LayoutDeviceIntRect& aAvail, int32_t aBorder);
+
+/**
+ * Where the REAL popup window is asked to go: the declared position (device
+ * pixels, on the declared screen) in desktop pixels, rounded as Firefox rounds
+ * a device position into desktop pixels. Nothing else: the declared screen can
+ * be larger than the real one, and the real window is kept on the real screen
+ * by Mozilla's own clamp in SizeOpenedWindow (nsWindowWatcher.cpp:2434-2452,
+ * against the real work area), which this value goes through. The declared
+ * position, the one a page reads, is not touched.
+ */
+DesktopIntPoint StealthRealPopupPosition(
+    const LayoutDeviceIntPoint& aDeclared,
+    const DesktopToLayoutDeviceScale& aDesktopToDevice);
 
 /**
  * What the page asked for in window.open's features, as SizeOpenedWindow sees
@@ -298,6 +317,21 @@ LayoutDeviceIntPoint StealthDeclaredPopupPosition(
     Span<const LayoutDeviceIntPoint> aOthers);
 
 /**
+ * The declared outer size of a popup at birth, device pixels: the window
+ * SizeOpenedWindow makes of the page's features. A size the page gave is at
+ * least kStealthPopupMinContentCss and at most the work area (CSS pixels,
+ * nsWindowWatcher.cpp:2395-2407); the window is then
+ * round((size + chrome) * scale), the chrome (StealthPopupChromeCssPixels,
+ * each term rounded on its own) added to an inner size only; a size it did not
+ * give is the initial window's, rounded to CSS pixels and back; with no size
+ * at all the window stays the initial one. This is Firefox's own rule on
+ * declared inputs, not the real window's size.
+ */
+LayoutDeviceIntSize StealthDeclaredPopupOuterSize(
+    const StealthPopupRequest& aRequest, const StealthWindowFrame& aFrame,
+    const LayoutDeviceIntRect& aAvail, float aScale);
+
+/**
  * Does a window answer the DECLARED outer size, or its own real one?
  *
  * The declaration stands in for a real window that exists. In a content
@@ -322,9 +356,12 @@ bool StealthOuterSizeIsDeclared(const LayoutDeviceIntSize& aRealOuter);
 struct StealthDeclaredWindowState {
   // Was the top-level window opened as a popup (window.open with features)?
   bool mPopup = false;
-  // The popup's declared position, device px; Nothing() until it is declared,
-  // when the declared default (StealthWindowFrame::mPopupPosition) stands in.
+  // The popup's declared position, device px; Nothing() until it is declared
+  // (the guard: Firefox's markup position, kStealthPopupXulPosition).
   Maybe<LayoutDeviceIntPoint> mPopupPosition;
+  // The popup's declared outer size, device px; Nothing() until it is declared
+  // (the guard: the top's inner size plus the declared frame).
+  Maybe<LayoutDeviceIntSize> mPopupOuter;
   // Is the top-level window in fullscreen (the top-level widget's size mode)?
   bool mFullscreen = false;
   // The top's real inner size, device px. Read for a popup only.
@@ -358,8 +395,8 @@ struct StealthDeclaredDimensions {
  *
  *   maximized: rect = aMaximized; client offset = client origin - rect origin
  *     = (border, border); chrome offset (0, maximized UI).
- *   popup: rect = (declared position, top inner + (2 border, popup UI +
- *     border)); client offset (border, client top); chrome offset
+ *   popup: rect = (declared position, declared outer size (the guard: top
+ *     inner + (2 border, popup UI + border))); client offset (border, client top); chrome offset
  *     (0, popup UI - client top).
  *   fullscreen: rect = (0, 0, aScreen); both offsets 0.
  *
@@ -400,6 +437,23 @@ struct StealthOuterRequest {
 StealthOuterRequest StealthRealOuterRequest(
     const StealthOuterRequest& aRequest, const LayoutDeviceIntRect& aDeclared,
     const LayoutDeviceIntRect& aReal);
+
+/**
+ * The popup's new declared outer size after an OUTER request (resizeTo,
+ * resizeBy): the requested sides over the current ones.
+ */
+LayoutDeviceIntSize StealthRequestedOuterSize(
+    const StealthOuterRequest& aRequest,
+    const LayoutDeviceIntSize& aDeclaredOuter);
+
+/**
+ * The same after an INNER request: the declared window grows by what the inner
+ * size grows by (aTopInner is the inner size before the request).
+ */
+LayoutDeviceIntSize StealthOuterSizeAfterInnerRequest(
+    const StealthOuterRequest& aInnerRequest,
+    const LayoutDeviceIntSize& aDeclaredOuter,
+    const LayoutDeviceIntSize& aTopInner);
 
 /**
  * The popup's new declared position after a request: the requested

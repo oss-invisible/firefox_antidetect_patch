@@ -9,8 +9,8 @@
   "toolkit/components/windowwatcher/StealthWindowPlacement.h": "100644"
  },
  "sha256": {
-  "toolkit/components/windowwatcher/StealthWindowPlacement.cpp": "eae90c9873038e96266f8579d96c3ec6d5f35fbf7910845e84ec03d17b551de0",
-  "toolkit/components/windowwatcher/StealthWindowPlacement.h": "854c80c32d26db11855b346a32fa722f776ee3bea27d5fd1bbc5b63de889980d"
+  "toolkit/components/windowwatcher/StealthWindowPlacement.cpp": "fd44ea03f9ebac0bd10050690b85b578bfc082f5d1a346fc4a48b184d5e879c7",
+  "toolkit/components/windowwatcher/StealthWindowPlacement.h": "020f70bfa1d46dd2618454668b388ca6e71f339fbdd84e27524c3f72ba5b2b77"
  },
  "inventory": [
   {
@@ -20,7 +20,7 @@
    "prefs": [],
    "added": 3,
    "removed": 0,
-   "hunks": 2,
+   "hunks": 3,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "after the members of the class (the three members follow one another)",

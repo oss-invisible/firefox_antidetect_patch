@@ -53,13 +53,13 @@
   "xpfe/appshell/StealthXULBrowserWindow.h": "100644"
  },
  "sha256": {
-  "dom/events/test/gtest/TestStealthWindowGeometry.cpp": "dda700fc7a50922e7c4ede9817e4579437e5e1cbb98a331dc2d2ea9611cad5b5",
+  "dom/events/test/gtest/TestStealthWindowGeometry.cpp": "2119d891871bda565c7b7aa3ee192331ad517edc714feba6e8ba03056a67c077",
   "dom/ipc/StealthChromeDelta.h": "50b01d6ebf61ef32bac61c9dc643794b91656f0b10626685f5db046915122d91",
   "dom/ipc/StealthChromeOffset.h": "e640cf832dcf920ebe4068c066156c0cb5bc3d8d261dbac3d81645dbd9ed0eb3",
   "dom/ipc/StealthGetDimensionInfo.h": "5632b31c4c08101551bca76d1d63fc91e61eca67db5490b9b0d7eea19af7962c",
   "dom/ipc/StealthScreenToReal.cpp": "f2d16e498ed38d4ef17460a2f921fa5474cd20d5b7ab8b5c6f72c1892a6d4b25",
   "dom/ipc/StealthScreenToReal.h": "e3064b3933b73db4f7ba2e9ccef7c394b79ed2c17ba2f81c7d2eb0a21676fb15",
-  "dom/ipc/StealthWindowOrigin.h": "28bd42535b3b0f97bdc4cebd3432b6c544ae43bee2ab20b2094f238b7e0e89c8",
+  "dom/ipc/StealthWindowOrigin.h": "2f52dba870ef3977200dd25a0e5ebd259dca836916c5db90df96e1b934d0c45f",
   "dom/ipc/gtest/TestStealthChromeOffset.cpp": "8d416b725d0f76cded8886a22166b3c155d3e634cc1b970f018b5713faafa09a",
   "dom/ipc/gtest/TestStealthScreenToReal.cpp": "12a40f7d06220333ae59fca1928b175b40827d6eb11e961fff0a6f2ea0570b8b",
   "juggler/tests/every_parent_site_of_a_screen_coordinate_passes_the_map.test.mjs": "32f332d9370f697f97dd189780eef305d09162425f5e9a0757384bbc78b18378",

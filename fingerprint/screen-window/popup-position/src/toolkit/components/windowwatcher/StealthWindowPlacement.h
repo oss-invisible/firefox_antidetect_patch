@@ -32,17 +32,17 @@ struct StealthPopupFeatures {
  * the features before; the statements between them and this call only set the
  * local width and height, which this function neither reads nor writes.
  *
- * A window a page opens without left/top is born at the declared default
- * position. Writes aLeft only when no left was given and aTop only when no top
- * was, and then sets aPositionSpecified (the caller treats the position as
- * specified); nothing written and nothing read from the window for a chrome
- * caller, or when the engine is off.
+ * A window a page opens is born at its declared position: the real window is
+ * asked to go there (aLeft and aTop are overwritten, in desktop pixels, and
+ * aPositionSpecified is set), and Mozilla's own clamp in SizeOpenedWindow keeps
+ * it on the real screen. Nothing written and nothing read from the window for
+ * a chrome caller, or when the engine is off.
  *
  * It also DECLARES the popup's position (StealthDeclaredPopupPosition: the
  * markup's 4, the stagger, the clamp into the declared work area, from the
  * declared frame and the declared positions of the other browser windows) and
  * stores it on the new window's top CanonicalBrowsingContext
- * (StealthSetPopupPosition). The real window's position is never read.
+ * (StealthPopup). The real window's position is never read.
  */
 void StealthPlacePopup(bool aIsCallerChrome, nsIBaseWindow* aTreeOwnerAsWin,
                        const StealthPopupFeatures& aFeatures,

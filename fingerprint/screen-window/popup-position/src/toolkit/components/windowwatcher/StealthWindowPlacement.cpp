@@ -23,35 +23,32 @@
 
 namespace mozilla {
 
-void dom::CanonicalBrowsingContext::StealthSetPopupPosition(
-    const LayoutDeviceIntPoint& aPoint) {
-  mStealthPopupPosition = Some(aPoint);
-}
-
 namespace {
 
-// Declares the popup's position and stores it on its top browsing context.
-// Everything read here is declared: the frame, the work area, the scale, and
-// the positions the other browser windows were declared at. The real position
-// of any window is never read, so on Linux the window manager's choice, and on
-// Windows the host's screen, never reach the page.
-void DeclarePopupPosition(nsIBaseWindow* aTreeOwnerAsWin,
+// Declares the popup's position and outer size, stores it on its top browsing context and
+// returns it. Everything read here is declared: the frame, the work area, the
+// scale, and the positions the other browser windows were declared at. The
+// real position of any window is never read, so on Linux the window manager's
+// choice, and on Windows the host's screen, never reach the page. Nothing()
+// (and nothing stored) when the window's browsing context is not there yet:
+// the caller then falls back to Firefox's markup position, the guard.
+Maybe<LayoutDeviceIntPoint> DeclarePopupPosition(nsIBaseWindow* aTreeOwnerAsWin,
                           const StealthPopupFeatures& aFeatures,
                           const gfx::StealthWindowFrame& aFrame,
                           const DesktopToLayoutDeviceScale& aDesktopToDevice) {
   const Maybe<LayoutDeviceIntRect> avail = gfx::StealthDeclaredAvailDeviceRect();
   const float scale = StaticPrefs::layout_css_devPixelsPerPx();
   if (!avail || !(scale > 0.0f)) {
-    return;
+    return Nothing();
   }
   nsCOMPtr<nsIDocShellTreeOwner> owner = do_QueryInterface(aTreeOwnerAsWin);
   if (!owner) {
-    return;
+    return Nothing();
   }
   RefPtr<dom::BrowsingContext> own;
   owner->GetPrimaryContentBrowsingContext(getter_AddRefs(own));
   if (!own) {
-    return;
+    return Nothing();
   }
   dom::BrowsingContext* ownTop = own->Top();
 
@@ -80,7 +77,7 @@ void DeclarePopupPosition(nsIBaseWindow* aTreeOwnerAsWin,
       }
       Maybe<LayoutDeviceIntPoint> declared;
       if (bc) {
-        declared = bc->Top()->Canonical()->StealthPopupPosition();
+        declared = bc->Top()->Canonical()->StealthPopup().mPosition;
       }
       others.AppendElement(declared ? *declared
                                     : LayoutDeviceIntPoint(-aFrame.mBorder,
@@ -109,9 +106,17 @@ void DeclarePopupPosition(nsIBaseWindow* aTreeOwnerAsWin,
   request.mHeightIsInner =
       aFeatures.mOuterHeight.isNothing() && aFeatures.mInnerHeight.isSome();
 
-  own->Top()->Canonical()->StealthSetPopupPosition(
-      gfx::StealthDeclaredPopupPosition(request, aFrame, *avail, scale,
-                                        others));
+  const LayoutDeviceIntPoint declared = gfx::StealthDeclaredPopupPosition(
+      request, aFrame, *avail, scale, others);
+  // Its outer size is Firefox's own rule too (nsWindowWatcher.cpp:2296-2316,
+  // 2395-2407): not the real window's, whose frame the host decides and whose
+  // content size layout rounds.
+  gfx::StealthDeclaredPopup popup;
+  popup.mPosition = Some(declared);
+  popup.mOuterSize =
+      Some(gfx::StealthDeclaredPopupOuterSize(request, aFrame, *avail, scale));
+  own->Top()->Canonical()->StealthPopup() = popup;
+  return Some(declared);
 }
 
 }  // namespace
@@ -120,25 +125,18 @@ void StealthPlacePopup(bool aIsCallerChrome, nsIBaseWindow* aTreeOwnerAsWin,
                        const StealthPopupFeatures& aFeatures,
                        DesktopIntCoord& aLeft, DesktopIntCoord& aTop,
                        bool& aPositionSpecified) {
-  // Stealth: a window a PAGE opens without left/top is born at the declared
-  // default position, not wherever the host puts it (70-known-bugs.md B258).
-  // Retail Firefox 151 on Windows 11 opens it at 4,4 device pixels (3,3 CSS at
-  // 125%, 2,2 at 200%); the host would put it anywhere - Windows staggers from
-  // the opener, a bare X server has no window manager at all - and a popup's
-  // screenX is its REAL position (nsGlobalWindowOuter::GetScreenXY). Blocked
-  // here, at birth, so both builds have the same real position and nothing
-  // corrects it afterwards (engine rule 3). Chrome callers keep the stock
-  // behaviour.
+  // Stealth: a window a PAGE opens is born at the position DECLARED for it,
+  // not wherever the host puts it (70-known-bugs.md B258). The position is
+  // Firefox's own rule on declared inputs: the markup's (4, 4), the stagger
+  // among the declared positions of the other browser windows, the clamp into
+  // the declared work area, and the page's own left/top when it gave them
+  // (gfx::StealthDeclaredPopupPosition). A popup's screenX is its position, so
+  // on Linux the window manager's choice and on a bare X server the absence of
+  // one must not be it. Blocked here, at birth, so nothing corrects it
+  // afterwards (engine rule 3). Chrome callers keep the stock behaviour.
   //
-  // A position the page DOES give needs nothing for the REAL window:
-  // CalcSizeSpec has already turned its CSS pixels into desktop pixels with
-  // the opener's own CSS-to-desktop scale, which carries the persona's scale
-  // and the host display's together. Measured on the Linux build at 1.25, 1.5
-  // and 2: a second conversion here put left=100 at screenX 125, 150 and 200.
-  //
-  // What the PAGE reads is not the real window's position. It is the position
-  // declared at birth, below (DeclarePopupPosition), computed from declared
-  // inputs only.
+  // The real window is put at the same position, converted to desktop pixels,
+  // so the real and the declared window agree.
   if (aIsCallerChrome) {
     return;
   }
@@ -150,17 +148,26 @@ void StealthPlacePopup(bool aIsCallerChrome, nsIBaseWindow* aTreeOwnerAsWin,
   MOZ_ASSERT(aTreeOwnerAsWin);
   const DesktopToLayoutDeviceScale devToDesktop =
       aTreeOwnerAsWin->DevicePixelsPerDesktopPixel();
-  const DesktopIntCoord byDefault = DesktopIntCoord(
-      (LayoutDeviceCoord(stealthFrame->mPopupPosition) / devToDesktop)
-          .Rounded());
-  if (aFeatures.mLeft.isNothing()) {
-    aLeft = byDefault;
-  }
-  if (aFeatures.mTop.isNothing()) {
-    aTop = byDefault;
-  }
+  // The REAL window goes to the DECLARED position, in desktop pixels, so the
+  // real window and the declared one agree, the stagger included. The declared
+  // screen can be larger than the real one: SizeOpenedWindow's own clamp into
+  // the real work area (nsWindowWatcher.cpp:2434-2452, the lines after the
+  // hook; it runs for every non-chrome caller, which is every caller that gets
+  // here) keeps the real window on the real screen. No clamp of ours, and the
+  // declared position, the one a page reads, is not changed by it.
+  //
+  // Without the window's browsing context nothing is declared: the guard is
+  // Firefox's markup position (4, 4), which is also what the declared side
+  // reads when nothing is stored (StealthDeclaredWindowDimensions).
+  const LayoutDeviceIntPoint at =
+      DeclarePopupPosition(aTreeOwnerAsWin, aFeatures, *stealthFrame,
+                           devToDesktop)
+          .valueOr(LayoutDeviceIntPoint(gfx::kStealthPopupXulPosition,
+                                        gfx::kStealthPopupXulPosition));
+  const DesktopIntPoint real = gfx::StealthRealPopupPosition(at, devToDesktop);
+  aLeft = real.x;
+  aTop = real.y;
   aPositionSpecified = true;
-  DeclarePopupPosition(aTreeOwnerAsWin, aFeatures, *stealthFrame, devToDesktop);
 }
 
 }  // namespace mozilla
