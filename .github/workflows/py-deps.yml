@@ -36,6 +36,16 @@
 #
 # or the same as one command: python scripts/ci/py_deps.py install --house "$RUNNER_TEMP/py-deps" (it also checks each wheel of ours against refs.json
 # and runs `pip check`). Neither reaches the index: --no-index, and the wheels are there.
+#
+# THE RETAIL REFERENCE (input retail_firefox, job retail-ref, artifact retail-firefox-<version>-<os>, os = linux or windows): the official Firefox of that version,
+# signed, for the legs that compare with the retail browser (gate.yml's stock twin). Resolved as the wheels are: once, by one job per runner, with the core's
+# scripts/retail/firefox_build.py at core_ref (sparse), driven by scripts/ci/retail_ref.py. The KEY is `retail-firefox-<version>-<platform>-<sha256>`, the sha256 the
+# release's signed SHA256SUMS names for the build of the runner's platform (win64 installer, linux-x86_64 tar.xz): it is read from the archive (two small files,
+# the signature checked) and the build itself is read only on a miss, by `firefox_build.py fetch`. The cache entry, and the artifact, is the HOUSE: the three files
+# that were downloaded (SHA256SUMS, SHA256SUMS.asc, the build) and nothing extracted. The one check, `retail_ref.py verify`, runs firefox_build.fetch with the
+# network replaced by the house: the signature, the signed sha256 of the build, the extraction and the version in application.ini are proved again by the code that
+# proved them at the archive, on a miss (before the entry is saved) AND on a hit (a restored house is proved before it is used), and by every leg that downloads
+# the artifact. A reference that cannot be had or proved is a red step, "reference unavailable": no skip, no fallback.
 # ─────────────────────────────────────────────────────────────────────────────
 name: py-deps
 
@@ -82,10 +92,20 @@ on:
         description: JSON list of the runner labels that need a wheelhouse, one job each, at most one per OS (ubuntu-24.04, windows-latest, windows-2022)
         type: string
         default: '["ubuntu-24.04"]'
+      retail_firefox:
+        description: the official Firefox version whose signed build each runner gets as artifact retail-firefox-<version>-<os> (e.g. 159.0); needs core_ref; empty for none
+        type: string
+        default: ''
     outputs:
       artifact_prefix:
         description: the artifacts are <this>-linux and <this>-windows
         value: py-deps-${{ inputs.name }}
+      retail_firefox:
+        description: the retail Firefox version of the artifacts (empty when retail_firefox is)
+        value: ${{ inputs.retail_firefox }}
+      retail_artifact_prefix:
+        description: the retail Firefox artifacts are <this>-linux and <this>-windows (empty when retail_firefox is)
+        value: ${{ inputs.retail_firefox != '' && format('retail-firefox-{0}', inputs.retail_firefox) || '' }}
 
 permissions: { contents: read }
 
@@ -227,5 +247,101 @@ jobs:
         with:
           name: py-deps-${{ inputs.name }}-${{ steps.spec.outputs.os }}
           path: ${{ runner.temp }}/py-deps-house
+          retention-days: 1
+          if-no-files-found: error
+
+  # THE RETAIL REFERENCE of the run (see the header): one job per runner, the same runners as `wheels`. Only the key step and the fetch reach archive.mozilla.org, and the
+  # fetch only on a miss; the verification is the same step on a miss and on a hit.
+  retail-ref:
+    name: retail-ref (${{ matrix.runner }})
+    if: inputs.retail_firefox != ''
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    # TEMP and TMP on D:\a\_temp on Windows, as `wheels` and the other Windows jobs (test_gate_windows_temp.py).
+    env:
+      TEMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.runners) }}
+    steps:
+      - name: The core is named (retail_firefox needs core_ref)
+        if: inputs.core_ref == ''
+        shell: bash
+        run: |
+          echo "::error::reference unavailable: retail_firefox needs core_ref (the core's retail scripts fetch and prove it), and core_ref is empty"
+          exit 1
+      - name: Checkout the resolver
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          path: py-deps-tools
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            platform/ci/src/scripts/ci/retail_ref.py
+          sparse-checkout-cone-mode: false
+      - name: Checkout the core's retail scripts and the release key (core_ref)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: ${{ inputs.core_ref }}
+          path: py-deps-core
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '${{ inputs.python }}' }
+      - name: The key - the sha256 the signed SHA256SUMS names for this runner's build
+        id: key
+        shell: bash
+        env:
+          VERSION: ${{ inputs.retail_firefox }}
+          PLATFORM: ${{ startsWith(matrix.runner, 'windows') && 'win64' || 'linux-x86_64' }}
+        run: |
+          set -euo pipefail
+          KEY="$(python py-deps-tools/platform/ci/src/scripts/ci/retail_ref.py key --core py-deps-core --version "$VERSION" --platform "$PLATFORM" --sums-dir "$RUNNER_TEMP/retail-sums")"
+          echo "key=$KEY" | tee -a "$GITHUB_OUTPUT"
+          echo "platform=$PLATFORM" >> "$GITHUB_OUTPUT"
+      - name: The house of this build
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/retail-house
+          key: ${{ steps.key.outputs.key }}
+      - name: A new build - fetched and proved from archive.mozilla.org, once
+        if: steps.restore.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          VERSION: ${{ inputs.retail_firefox }}
+          PLATFORM: ${{ steps.key.outputs.platform }}
+        run: |
+          set -euo pipefail
+          python py-deps-core/scripts/retail/firefox_build.py fetch --version "$VERSION" --work "$RUNNER_TEMP/retail-fetch" --platform "$PLATFORM"
+          rm -rf "$RUNNER_TEMP/retail-house"
+          python py-deps-tools/platform/ci/src/scripts/ci/retail_ref.py house --core py-deps-core --version "$VERSION" --platform "$PLATFORM" --work "$RUNNER_TEMP/retail-fetch" --house "$RUNNER_TEMP/retail-house"
+      - name: The house is proved (a hit or a miss; red as reference unavailable)
+        shell: bash
+        env:
+          VERSION: ${{ inputs.retail_firefox }}
+          PLATFORM: ${{ steps.key.outputs.platform }}
+        run: |
+          set -euo pipefail
+          python py-deps-tools/platform/ci/src/scripts/ci/retail_ref.py verify --core py-deps-core --version "$VERSION" --platform "$PLATFORM" --house "$RUNNER_TEMP/retail-house" --work "$RUNNER_TEMP/retail-verify"
+      - name: Keep the house
+        if: steps.restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/retail-house
+          key: ${{ steps.key.outputs.key }}
+      - name: The house for the legs of this run
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retail-firefox-${{ inputs.retail_firefox }}-${{ startsWith(matrix.runner, 'windows') && 'windows' || 'linux' }}
+          path: ${{ runner.temp }}/retail-house
           retention-days: 1
           if-no-files-found: error

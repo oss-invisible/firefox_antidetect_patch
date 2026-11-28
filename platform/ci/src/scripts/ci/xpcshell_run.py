@@ -19,8 +19,12 @@ of the source tree, never shipped. This script is the part of Mozilla's runner (
   prefs-compare  two such dumps: zero differences is green, any added, missing or changed preference (name, both values, the locked flag) is red; with
          --control the two are one engine dumped twice and a difference is a broken control (exit 2), not a result. With --declared <file> (the series'
          tools/prefs-declared.json, written by hand, every row read by the pm in its pull request) the rows are applied to the BASELINE (the first dump:
-         the published engine) before the comparison, which still has zero differences to allow; a row that matches nothing in the candidate, or that the
-         baseline already holds, is red (see the declared changes below)
+         the published engine) before the comparison, which still has zero differences to allow. A row is one of two kinds: a VALUE row (name, branch,
+         type, value, reason, decided_by: the release adds or changes that preference) or a REMOVED row (kind "removed", name, reason, decided_by: the
+         release removes that preference, which the published engine has, from every branch). A value row that matches nothing in the candidate, or that
+         the baseline already holds, is red; so is a removed row whose name the baseline holds in no branch (stale) or the candidate still holds in
+         any branch (not removed); a preference of the baseline that the candidate lacks is accepted only through a removed row (see the declared
+         changes below)
   prefs-summary  the verdicts and every difference of a prefs-out folder, as Markdown for the job's summary
   verify-asset  the published engine (`gh release download <tag>`, seal.json and the leg's archive) is the one the seal says: sha256 of the archive
   lock   (a person, on a machine that has the Mozilla tag in git) rewrite the lock: the files every test needs, and for each declared test the manifest of
@@ -382,29 +386,55 @@ def prefs_diff(a: dict, b: dict) -> list:
 # ----------------------------------------------------------------------------------------------------------------------------------------------
 # the declared changes: what this release changes in the preferences against the latest published engine
 # ----------------------------------------------------------------------------------------------------------------------------------------------
-DECLARED = ("name", "branch", "type", "value", "reason", "decided_by")  # the fields of a row of tools/prefs-declared.json, all of them required
+DECLARED = ("name", "branch", "type", "value", "reason", "decided_by")  # the fields of a VALUE row of tools/prefs-declared.json, all of them required, no "kind"
+REMOVED = ("kind", "name", "reason", "decided_by")  # the fields of a REMOVED row, all of them required and no other: kind is "removed"
 DECLARED_TYPES = ("string", "int", "bool")
 
 
+def _is_removed(row: dict) -> bool:
+    return row.get("kind") == "removed"
+
+
+def _text(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
 def declared_problems(rows) -> list:
-    """What makes the declared file not a list of rows: not a list, a row that is not an object with exactly DECLARED, a branch that is not default or
-    user, a type that is not string, int or bool, a value that does not have that type, a reason or a decided_by that is not text, a (branch, name) twice."""
+    """What makes the declared file not a list of rows: not a list, or a row that is not usable. A VALUE row is an object with exactly DECLARED (no "kind"):
+    a name, a branch that is default or user, a type that is string, int or bool, a value that has that type, a reason and a decided_by that are text.
+    A REMOVED row is an object with exactly REMOVED ("kind": "removed", a name, a reason and a decided_by that are text). A row with another "kind", or
+    any other set of fields, is not usable. A (branch, name) twice among the value rows, a name twice among the removed rows, and a name that is both
+    removed and the name of a value row (any branch) are not usable."""
     if not isinstance(rows, list):
         return ["not a JSON list of rows"]
-    found, seen = [], set()
+    found, seen, gone = [], set(), set()
     for number, row in enumerate(rows, 1):
+        if isinstance(row, dict) and "kind" in row:
+            if row["kind"] != "removed" or sorted(row) != sorted(REMOVED):
+                found.append("row %d is not a removed row (exactly the fields %s, kind \"removed\"; a value row has no kind): %r" % (number, ", ".join(REMOVED), row))
+            elif not isinstance(row["name"], str) or not row["name"]:
+                found.append("row %d is malformed (a removed row has a name): %r" % (number, row))
+            elif not _text(row["reason"]) or not _text(row["decided_by"]):
+                found.append("row %d (%s) has no reason or no decided_by" % (number, row["name"]))
+            elif row["name"] in gone:
+                found.append("row %d: %s is declared removed twice" % (number, row["name"]))
+            else:
+                gone.add(row["name"])
+            continue
         if not isinstance(row, dict) or sorted(row) != sorted(DECLARED):
             found.append("row %d has not exactly the fields %s: %r" % (number, ", ".join(DECLARED), row))
             continue
         entry = {"type": row["type"], "value": row["value"]}
         if not isinstance(row["name"], str) or not row["name"] or row["branch"] not in PREFS_BRANCHES or row["type"] not in DECLARED_TYPES or not _value_ok(entry):
             found.append("row %d is malformed (a name, a branch default or user, a type string, int or bool, and a value of that type): %r" % (number, row))
-        elif not all(isinstance(row[k], str) and row[k].strip() for k in ("reason", "decided_by")):
+        elif not _text(row["reason"]) or not _text(row["decided_by"]):
             found.append("row %d (%s) has no reason or no decided_by" % (number, row["name"]))
         elif (row["branch"], row["name"]) in seen:
             found.append("row %d: %s %s is declared twice" % (number, row["branch"], row["name"]))
         else:
             seen.add((row["branch"], row["name"]))
+    for name in sorted(gone & {name for _, name in seen}):
+        found.append("%s is declared both removed and with a value: one or the other" % name)
     return found
 
 
@@ -415,10 +445,20 @@ def _declared_entry(row: dict) -> dict:
 
 
 def declared_row_problems(rows: list, baseline: dict, candidate: dict) -> list:
-    """The rows that are red: STALE when the baseline (the latest published engine) already holds exactly what the row declares (the release that published
-    it has gone: the row is removed), and MATCHES NOTHING when the candidate has no such preference or holds another type, value or locked flag."""
+    """The rows that are red. A VALUE row: STALE when the baseline (the latest published engine) already holds exactly what the row declares (the release
+    that published it has gone: the row is removed), and MATCHES NOTHING when the candidate has no such preference or holds another type, value or locked
+    flag. A REMOVED row: STALE when the baseline holds that name in no branch (nothing to remove: remove the row), and NOT REMOVED when the candidate
+    still holds that name in any branch."""
     found = []
     for row in rows:
+        if _is_removed(row):
+            name = row["name"]
+            if not any(name in baseline.get(branch, {}) for branch in PREFS_BRANCHES):
+                found.append("stale removed row: %s: the baseline holds no such preference in any branch; remove the row from the declared file" % name)
+            for branch in PREFS_BRANCHES:
+                if name in candidate.get(branch, {}):
+                    found.append("removed row not removed: %s %s: the candidate still holds %s" % (branch, name, _show(candidate[branch][name])))
+            continue
         branch, name, wanted = row["branch"], row["name"], _declared_entry(row)
         base, cand = baseline.get(branch, {}).get(name), candidate.get(branch, {}).get(name)
         if base is not None and json.dumps(base, sort_keys=True) == json.dumps(wanted, sort_keys=True):
@@ -431,18 +471,24 @@ def declared_row_problems(rows: list, baseline: dict, candidate: dict) -> list:
 
 
 def apply_declared(baseline: dict, rows: list) -> dict:
-    """A copy of the baseline dump with every declared row written into its branch: the comparison then has zero differences to allow."""
+    """A copy of the baseline dump with every VALUE row written into its branch and every REMOVED row's name deleted from every branch: the comparison
+    then has zero differences to allow. A pref of the baseline that the candidate lacks is accepted only through such a removed row."""
     applied = json.loads(json.dumps(baseline))
     for row in rows:
-        applied.setdefault(row["branch"], {})[row["name"]] = _declared_entry(row)
+        if _is_removed(row):
+            for branch in PREFS_BRANCHES:
+                applied.get(branch, {}).pop(row["name"], None)
+        else:
+            applied.setdefault(row["branch"], {})[row["name"]] = _declared_entry(row)
     return applied
 
 
 def prefs_compare(path_a: Path, path_b: Path, out: Path | None = None, control: bool = False, declared: Path | None = None) -> int:
     """0 when the two dumps have no difference at all; 1 for any difference (every one is printed: pref name, both values) or a dump that is not
     usable; with `control` (one engine dumped twice) a difference or an unusable dump is a BROKEN CONTROL and the exit is EXIT_CONTROL.
-    `declared` is the series' file of declared changes: its rows are checked against both dumps (declared_row_problems: red on a stale row, red on a row that
-    the candidate does not have as declared) and applied to the baseline `path_a` before the comparison; a file that is not a list of rows is red."""
+    `declared` is the series' file of declared changes: its rows (value rows and removed rows) are checked against both dumps (declared_row_problems: red on
+    a stale row, red on a value row that the candidate does not have as declared, red on a removed row that the candidate still holds) and applied to the
+    baseline `path_a` before the comparison (apply_declared: a removed name is deleted from every branch); a file that is not a list of rows is red."""
     red = EXIT_CONTROL if control else 1
     label = "BROKEN CONTROL (the same engine dumped twice differs: the dump is not repeatable, nothing measured with it can be read)" if control else "RED"
     dumps = []
@@ -471,7 +517,8 @@ def prefs_compare(path_a: Path, path_b: Path, out: Path | None = None, control: 
     diff = prefs_diff(*dumps)
     bad = bool(diff or row_problems)
     result = {"a": str(path_a), "b": str(path_b), "control": control, "verdict": "red" if bad else "green", "differences": diff,
-              "declared": [{"branch": r["branch"], "name": r["name"], "type": r["type"], "value": r["value"]} for r in rows], "declared_problems": row_problems,
+              "declared": [{"branch": r["branch"], "name": r["name"], "type": r["type"], "value": r["value"]} for r in rows if not _is_removed(r)],
+              "removed": [{"name": r["name"]} for r in rows if _is_removed(r)], "declared_problems": row_problems,
               "count": {branch: len(dumps[0][branch]) for branch in PREFS_BRANCHES}}
     if out:
         Path(out).parent.mkdir(parents=True, exist_ok=True)
@@ -479,8 +526,12 @@ def prefs_compare(path_a: Path, path_b: Path, out: Path | None = None, control: 
     unreadable = sorted(n for dump in dumps for branch in PREFS_BRANCHES for n, e in dump[branch].items() if e["type"] in ("invalid", "error"))
     if unreadable:
         print("prefs-compare: %d prefs the dump could not read as a string, int or bool: %s" % (len(unreadable), unreadable[:20]))
-    if rows:
-        print("prefs-compare: %d declared changes applied to the baseline: %s" % (len(rows), ", ".join("%s %s" % (r["branch"], r["name"]) for r in rows)))
+    values = [r for r in rows if not _is_removed(r)]
+    if values:
+        print("prefs-compare: %d declared changes applied to the baseline: %s" % (len(values), ", ".join("%s %s" % (r["branch"], r["name"]) for r in values)))
+    if len(values) < len(rows):
+        removed = [r["name"] for r in rows if _is_removed(r)]
+        print("prefs-compare: %d removed prefs deleted from the baseline: %s" % (len(removed), ", ".join(removed)))
     for problem in row_problems:
         print("%s prefs-compare: declared %s" % (label, problem))
     if not bad:
@@ -511,6 +562,8 @@ def prefs_summary(directory: Path, title: str) -> int:
         print("- %s: %s, %d differences (%d default prefs)" % (name, data["verdict"], len(data["differences"]), data["count"]["default"]))
         for row in data.get("declared", []):
             print("  - declared `%s %s` = `%s:%s` (applied to the baseline)" % (row["branch"], row["name"], row["type"], json.dumps(row["value"])))
+        for row in data.get("removed", []):
+            print("  - removed `%s` (deleted from the baseline)" % row["name"])
         for problem in data.get("declared_problems", []):
             print("  - declared %s" % problem)
         for item in data["differences"][:200]:

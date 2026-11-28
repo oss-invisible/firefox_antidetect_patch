@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/ci/py_deps.py, scripts/ci/locks/*.txt and .github/workflows/py-deps.yml: the rule of ci-03 for pip.
+"""scripts/ci/py_deps.py, scripts/ci/locks/*.txt, .github/workflows/py-deps.yml and scripts/ci/retail_ref.py: the rule of ci-03 for pip, and the retail Firefox reference.
 
 A list of packages is resolved against the exact state it is installed on, once per state, by one job; the result is kept in a cache keyed by that state and the
 list; the legs install only from it, offline, by name; no unpinned install anywhere.
@@ -273,7 +273,346 @@ def cases() -> list:
     add("artifact names: py-deps-<name>-linux and -windows match the pattern, anything else does not",
         all(ARTIFACT.match(n) for n in ("py-deps-tools-linux", "py-deps-gate-windows", "py-deps-core-checks-linux"))
         and not any(ARTIFACT.match(n) for n in ("py-deps-tools", "wheels-tools-linux", "py-deps-tools-macos", "py-deps--linux ")))
+    retail_workflow_cases(add, text)
+    retail_ref_cases(add)
     return out
+
+
+# ── the retail reference: py-deps.yml's job retail-ref, and scripts/ci/retail_ref.py against a fake core
+RETAIL_MISS = "steps.restore.outputs.cache-hit != 'true'"
+RETAIL_REACHES = re.compile(r"firefox_build\.py|retail_ref\.py\s+(key|house)|\bcurl\b|\bwget\b|urlopen")
+RETAIL_SCRIPT = "py-deps-tools/platform/ci/src/scripts/ci/retail_ref.py"
+
+
+def retail_problems(text: str) -> list:
+    """What is wrong with the job retail-ref of a py-deps.yml: the reference is resolved once, keyed by the signed sha256, proved on a hit and on a miss."""
+    import yaml
+    doc = yaml.safe_load(text)
+    problems = []
+    inputs = doc[True]["workflow_call"]["inputs"] if True in doc else doc["on"]["workflow_call"]["inputs"]
+    outputs = doc[True]["workflow_call"]["outputs"] if True in doc else doc["on"]["workflow_call"]["outputs"]
+    if inputs.get("retail_firefox", {}).get("default") != "" or inputs.get("retail_firefox", {}).get("type") != "string":
+        problems.append("no string input retail_firefox with an empty default")
+    if "retail_artifact_prefix" not in outputs or "retail_firefox" not in outputs:
+        problems.append("the outputs retail_artifact_prefix and retail_firefox are missing (the legs name the artifact from them)")
+    if "THE RETAIL REFERENCE" not in text.split("\nname: py-deps\n", 1)[0]:
+        problems.append("the header comment has no THE RETAIL REFERENCE paragraph")
+    job = (doc.get("jobs") or {}).get("retail-ref")
+    if job is None:
+        return problems + ["no job retail-ref"]
+    wheels = doc["jobs"]["wheels"]
+    if job.get("if") != "inputs.retail_firefox != ''":
+        problems.append("the job does not run only when retail_firefox is set")
+    if job["strategy"]["matrix"] != wheels["strategy"]["matrix"] or job["runs-on"] != wheels["runs-on"]:
+        problems.append("the job does not run on the runners of `wheels`")
+    if job.get("env") != wheels.get("env"):
+        problems.append("the Windows TEMP and TMP of the job are not those of `wheels`")
+    if job.get("timeout-minutes") != 15:
+        problems.append("the job has not a timeout of 15 minutes")
+    steps = job["steps"]
+
+    def find(pred):
+        return [i for i, s in enumerate(steps) if pred(s)]
+
+    def run_of(s):
+        return str(s.get("run", ""))
+    named = find(lambda s: s.get("if") == "inputs.core_ref == ''")
+    if len(named) != 1 or "reference unavailable" not in run_of(steps[named[0]]) or "exit 1" not in run_of(steps[named[0]]) or named[0] != 0:
+        problems.append("an empty core_ref is not red first, as reference unavailable")
+    tools = find(lambda s: (s.get("with") or {}).get("path") == "py-deps-tools")
+    if len(tools) != 1 or str(steps[tools[0]]["with"].get("sparse-checkout", "")).split() != ["platform/ci/src/scripts/ci/retail_ref.py"] \
+            or steps[tools[0]]["with"].get("persist-credentials") is not False:
+        problems.append("the resolver is not checked out alone from platform/ci/src/scripts/ci/retail_ref.py with no credentials")
+    core = find(lambda s: (s.get("with") or {}).get("repository") == "oss-invisible/core")
+    if len(core) != 1:
+        problems.append("%d checkouts of the core, not one" % len(core))
+    else:
+        w = steps[core[0]]["with"]
+        if w.get("ref") != "${{ inputs.core_ref }}" or w.get("path") != "py-deps-core" or w.get("persist-credentials") is not False \
+                or not {"scripts/retail/", "captures/runner/"} <= set(str(w.get("sparse-checkout", "")).split()):
+            problems.append("the core is not read at core_ref, sparse (scripts/retail/, captures/runner/), at py-deps-core, with no credentials")
+    if not find(lambda s: str(s.get("uses", "")).startswith("actions/setup-python@") and (s.get("with") or {}).get("python-version") == "${{ inputs.python }}"):
+        problems.append("no setup-python of inputs.python")
+    key = find(lambda s: s.get("id") == "key")
+    if len(key) != 1 or "retail_ref.py key" not in run_of(steps[key[0]]) or "set -euo pipefail" not in run_of(steps[key[0]]) \
+            or 'echo "key=$KEY"' not in run_of(steps[key[0]]) or "'win64' || 'linux-x86_64'" not in str(steps[key[0]].get("env", {}).get("PLATFORM", "")):
+        problems.append("the key step (id key) does not print the key of retail_ref.py key under set -e, with win64 on Windows and linux-x86_64 otherwise")
+    restore = find(lambda s: s.get("id") == "restore")
+    if len(restore) != 1 or not str(steps[restore[0]].get("uses", "")).startswith("actions/cache/restore@") \
+            or steps[restore[0]]["with"].get("key") != "${{ steps.key.outputs.key }}" or steps[restore[0]]["with"].get("path") != "${{ runner.temp }}/retail-house":
+        problems.append("the house is not restored by the key of the key step, to ${{ runner.temp }}/retail-house")
+    for s in steps:
+        if RETAIL_REACHES.search(run_of(s)) and s.get("id") != "key" and RETAIL_MISS not in str(s.get("if", "")):
+            problems.append("step %r reaches archive.mozilla.org (or makes the house) and has no `if: %s`" % (s.get("name"), RETAIL_MISS))
+    fetch = find(lambda s: "firefox_build.py fetch" in run_of(s))
+    verify = find(lambda s: "retail_ref.py verify" in run_of(s))
+    save = find(lambda s: str(s.get("uses", "")).startswith("actions/cache/save@"))
+    upload = find(lambda s: str(s.get("uses", "")).startswith("actions/upload-artifact@"))
+    if len(fetch) != 1 or "--platform" not in run_of(steps[fetch[0]]) or "retail_ref.py house" not in run_of(steps[fetch[0]]):
+        problems.append("the fetch (firefox_build.py fetch, then retail_ref.py house) is not one step")
+    if len(verify) != 1 or "if" in steps[verify[0]] or steps[verify[0]].get("continue-on-error") \
+            or "--house \"$RUNNER_TEMP/retail-house\"" not in run_of(steps[verify[0]]) or "set -euo pipefail" not in run_of(steps[verify[0]]):
+        problems.append("the verification is not one unconditional step (a hit and a miss), under set -e, reading the house")
+    if len(save) != 1 or steps[save[0]].get("if") != RETAIL_MISS or steps[save[0]]["with"].get("key") != "${{ steps.key.outputs.key }}" \
+            or steps[save[0]]["with"].get("path") != "${{ runner.temp }}/retail-house":
+        problems.append("the house is not saved only on a miss, under the same key and path")
+    if len(upload) != 1 or steps[upload[0]]["with"].get("name") != \
+            "retail-firefox-${{ inputs.retail_firefox }}-${{ startsWith(matrix.runner, 'windows') && 'windows' || 'linux' }}" \
+            or steps[upload[0]]["with"].get("path") != "${{ runner.temp }}/retail-house" or steps[upload[0]]["with"].get("retention-days") != 1 \
+            or steps[upload[0]]["with"].get("if-no-files-found") != "error":
+        problems.append("the artifact is not retail-firefox-<version>-<os> of the house, kept 1 day, red when empty")
+    if restore and fetch and verify and save and upload:
+        if not (restore[0] < fetch[0] < verify[0] < save[0] < upload[0]):
+            problems.append("the order is not restore, fetch, verify, save, upload (the entry is saved only after it is proved)")
+    for s in steps:
+        uses = str(s.get("uses", ""))
+        if uses and not re.search(r"@[0-9a-f]{40}$", uses.split(" ")[0]):
+            problems.append("%s is not pinned to a commit" % uses)
+    calls = re.findall(r"python (\S*retail_ref\.py) ", "\n".join(run_of(s) for s in steps))
+    if not calls or any(c != RETAIL_SCRIPT for c in calls):
+        problems.append("retail_ref.py is not run from %s (%s)" % (RETAIL_SCRIPT, calls))
+    return problems
+
+
+def retail_workflow_cases(add, text: str) -> None:
+    found = retail_problems(text)
+    add("py-deps.yml: the committed retail-ref job follows the rule%s" % ("" if not found else ": " + "; ".join(found)), not found)
+
+    def red(label, mutated, expect):
+        got = retail_problems(mutated) if mutated != text else []
+        add("py-deps.yml: %s is red (%s)" % (label, expect), any(expect in p for p in got))
+
+    red("a job that also runs when retail_firefox is empty", text.replace("    if: inputs.retail_firefox != ''\n", ""), "only when retail_firefox is set")
+    red("an empty core_ref that is not red", text.replace("        if: inputs.core_ref == ''\n", "        if: inputs.core_ref == 'x'\n"), "empty core_ref is not red")
+    red("a cache of the house keyed by something else than the signed sha256 key", text.replace("          path: ${{ runner.temp }}/retail-house\n          key: ${{ steps.key.outputs.key }}\n      - name: A new build",
+                                                                                                  "          path: ${{ runner.temp }}/retail-house\n          key: retail-fixed\n      - name: A new build"), "not restored by the key")
+    red("a fetch without the cache-miss condition", re.sub(r"(      - name: A new build[^\n]*\n)        if: [^\n]*\n", r"\1", text), "reaches archive.mozilla.org")
+    red("a cache save without the cache-miss condition", text.replace("      - name: Keep the house\n        if: steps.restore.outputs.cache-hit != 'true'\n", "      - name: Keep the house\n"), "not saved only on a miss")
+    red("a verification that runs on a miss only", text.replace("      - name: The house is proved (a hit or a miss; red as reference unavailable)\n",
+                                                                   "      - name: The house is proved (a hit or a miss; red as reference unavailable)\n        if: steps.restore.outputs.cache-hit != 'true'\n"),
+        "not one unconditional step")
+    red("a verification that is continue-on-error", text.replace("      - name: The house is proved (a hit or a miss; red as reference unavailable)\n",
+                                                                    "      - name: The house is proved (a hit or a miss; red as reference unavailable)\n        continue-on-error: true\n"), "not one unconditional step")
+    red("an entry saved before it is proved", text.replace("      - name: Keep the house\n        if: steps.restore.outputs.cache-hit != 'true'\n        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n"
+                                                          "        with:\n          path: ${{ runner.temp }}/retail-house\n          key: ${{ steps.key.outputs.key }}\n", "")
+        .replace("      - name: The house is proved", "      - name: Keep the house\n        if: steps.restore.outputs.cache-hit != 'true'\n        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n"
+                 "        with:\n          path: ${{ runner.temp }}/retail-house\n          key: ${{ steps.key.outputs.key }}\n      - name: The house is proved"), "entry is saved only after it is proved")
+    red("an artifact with another name", text.replace("name: retail-firefox-${{ inputs.retail_firefox }}-", "name: retail-${{ inputs.retail_firefox }}-"), "retail-firefox-<version>-<os>")
+    red("a key step that does not stop on a failure", text.replace('          set -euo pipefail\n          KEY="$(python', '          KEY="$(python'), "key step")
+    red("a Windows key that is not win64", text.replace("startsWith(matrix.runner, 'windows') && 'win64' || 'linux-x86_64'", "'linux-x86_64'"), "key step")
+    red("a core read at the default branch", text.replace("          ref: ${{ inputs.core_ref }}\n          path: py-deps-core\n", "          path: py-deps-core\n"), "not read at core_ref")
+    red("a core checkout that keeps the credentials", text.replace("          path: py-deps-core\n          fetch-depth: 1\n          persist-credentials: false\n", "          path: py-deps-core\n          fetch-depth: 1\n"),
+        "not read at core_ref")
+    red("an action that is not pinned to a commit", text.replace("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02", "actions/upload-artifact@v4"), "not pinned")
+    red("the resolver run from the root of the checkout", text.replace("python py-deps-tools/platform/ci/src/scripts/ci/retail_ref.py verify", "python py-deps-tools/scripts/ci/retail_ref.py verify"), "retail_ref.py is not run from")
+    red("an input retail_firefox that is missing", text.replace("      retail_firefox:\n        description: the official Firefox version", "      retail_not:\n        description: the official Firefox version"), "no string input retail_firefox")
+    red("a Windows job without the TEMP of the other Windows jobs", text.replace("      TEMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\\a\\_temp' || '/tmp' }}\n      TMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\\a\\_temp' || '/tmp' }}\n    strategy:\n      fail-fast: false\n      matrix:\n        runner: ${{ fromJSON(inputs.runners) }}\n    steps:\n      - name: The core is named",
+                                                                                "      TEMP: /tmp\n      TMP: /tmp\n    strategy:\n      fail-fast: false\n      matrix:\n        runner: ${{ fromJSON(inputs.runners) }}\n    steps:\n      - name: The core is named"), "TEMP and TMP")
+    red("a header without the retail paragraph", text.replace("# THE RETAIL REFERENCE (input", "# THE RETAIL (input"), "THE RETAIL REFERENCE paragraph")
+
+
+FAKE_CORE = r'''
+"""A core checkout's scripts/retail/firefox_build.py, as far as retail_ref.py uses it: the same names and the same order of fetch (sums, signature, signature check,
+the build, its sha256, extraction, the version), over a folder (FAKE_ARCHIVE) instead of archive.mozilla.org. A signature is `GOODSIG <sha256 of the sums>`."""
+import hashlib
+import os
+import shutil
+from pathlib import Path
+from urllib.parse import unquote
+
+BASE = "https://archive.mozilla.org/pub/firefox/releases/"
+BUILD_PATHS = {"win64": "win64/en-US/Firefox Setup {version}.exe", "linux-x86_64": "linux-x86_64/en-US/firefox-{version}.tar.xz"}
+LAYOUT = {"win64": "core/firefox.exe", "linux-x86_64": "firefox/firefox"}
+SHA256SUMS = "SHA256SUMS"
+SIGNATURE = "SHA256SUMS.asc"
+LOG = []
+
+
+class VerifyError(Exception):
+    pass
+
+
+def build_path(version, platform):
+    if platform not in BUILD_PATHS:
+        raise VerifyError("unknown platform %r" % platform)
+    return BUILD_PATHS[platform].format(version=version)
+
+
+def check_url(url, version):
+    if not url.startswith("%s%s/" % (BASE, version)) or ".." in url:
+        raise VerifyError("%r is not in the release directory of %s" % (url, version))
+    return url
+
+
+def download(url, dest, attempts=3):
+    src = Path(os.environ["FAKE_ARCHIVE"]) / unquote(url.rsplit("/", 1)[-1])
+    if not src.is_file():
+        raise VerifyError("reference unavailable: %s" % url)
+    shutil.copyfile(src, dest)
+
+
+def verify_signature(sums, signature, key=None, fingerprint=None, gpg=None):
+    if key is None or fingerprint is None or not Path(key).is_file() or not Path(fingerprint).is_file():
+        raise VerifyError("the key and its fingerprint are not those of captures/runner/")
+    if Path(signature).read_text(encoding="utf-8") != "GOODSIG " + hashlib.sha256(Path(sums).read_bytes()).hexdigest():
+        raise VerifyError("the signature is not good: BADSIG")
+    return {"primary_fingerprint": "F" * 40, "signing_key": "E" * 40}
+
+
+def sums_line(text, version, platform="win64"):
+    path = build_path(version, platform)
+    for line in text.splitlines():
+        digest, _, name = line.partition("  ")
+        if name == path:
+            return digest, line
+    raise VerifyError("SHA256SUMS has no line for %r" % path)
+
+
+def fetch(version, work, get=download, gpg=None, sevenzip=None, unpack=None, key=None, fingerprint=None, platform="win64"):
+    path = build_path(version, platform)
+    build = work / ("firefox.tar.xz" if platform == "linux-x86_64" else "installer.exe")
+    sums, asc = work / SHA256SUMS, work / SIGNATURE
+    work.mkdir(parents=True, exist_ok=True)
+    release = "%s%s/" % (BASE, version)
+    get(check_url(release + SHA256SUMS, version), sums)
+    get(check_url(release + SIGNATURE, version), asc)
+    verify_signature(sums, asc, key=key, fingerprint=fingerprint, gpg=gpg)
+    sha, _line = sums_line(sums.read_text(encoding="utf-8"), version, platform)
+    get(check_url(release + path.replace(" ", "%20"), version), build)
+    got = hashlib.sha256(build.read_bytes()).hexdigest()
+    if got != sha:
+        raise VerifyError("installer sha256 %s is not the %s that SHA256SUMS names" % (got, sha))
+    exe = work / "extracted" / LAYOUT[platform]
+    exe.parent.mkdir(parents=True, exist_ok=True)
+    exe.write_bytes(build.read_bytes())
+    if build.read_text(encoding="utf-8") != "Firefox " + version:
+        raise VerifyError("application.ini says another Firefox, not %s" % version)
+    return {"firefox_version": version, "platform": platform, "binary": "extracted/" + LAYOUT[platform], "file_sha256": sha}
+'''
+
+
+def retail_ref_cases(add) -> None:
+    import contextlib
+    import hashlib
+    import io
+    import os
+    import shutil
+    import retail_ref as rr
+
+    version = "159.0"
+    builds = {"win64": "Firefox Setup %s.exe" % version, "linux-x86_64": "firefox-%s.tar.xz" % version}
+    path_in_sums = {"win64": "win64/en-US/Firefox Setup %s.exe" % version, "linux-x86_64": "linux-x86_64/en-US/firefox-%s.tar.xz" % version}
+    content = "Firefox " + version
+
+    def sha(data: str) -> str:
+        return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+    def run(argv, archive, github_env=None):
+        """(exit status, stdout, stderr) of retail_ref.main(argv) with the fake archive and, when given, $GITHUB_ENV."""
+        out, err = io.StringIO(), io.StringIO()
+        saved = {k: os.environ.get(k) for k in ("FAKE_ARCHIVE", "GITHUB_ENV")}
+        os.environ["FAKE_ARCHIVE"] = str(archive)
+        if github_env is None:
+            os.environ.pop("GITHUB_ENV", None)
+        else:
+            os.environ["GITHUB_ENV"] = str(github_env)
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = rr.main(argv)
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        return rc, out.getvalue(), err.getvalue()
+
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path(raw)
+        core = tmp / "core"
+        (core / "scripts" / "retail").mkdir(parents=True)
+        (core / "captures" / "runner").mkdir(parents=True)
+        (core / "scripts" / "retail" / "firefox_build.py").write_text(FAKE_CORE, encoding="utf-8")
+        (core / "captures" / "runner" / "mozilla-release-key.asc").write_text("key", encoding="utf-8")
+        (core / "captures" / "runner" / "mozilla-release-key.fingerprint").write_text("F" * 40, encoding="utf-8")
+
+        def archive(name: str, **bad) -> Path:
+            """A release directory: SHA256SUMS of both builds, its signature and the two builds; `bad` changes one thing."""
+            d = tmp / name
+            d.mkdir()
+            sums = "".join("%s  %s\n" % (sha(content), path_in_sums[p]) for p in builds if p not in bad.get("no_line", ()))
+            (d / "SHA256SUMS").write_bytes(sums.encode("utf-8"))
+            sig = "GOODSIG " + hashlib.sha256(sums.encode("utf-8")).hexdigest()
+            (d / "SHA256SUMS.asc").write_text("BADSIG" if bad.get("bad_signature") else sig, encoding="utf-8")
+            for p, f in builds.items():
+                (d / f).write_text(content, encoding="utf-8")
+            return d
+
+        good = archive("good")
+        common = ["--core", str(core), "--version", version]
+        for platform in ("win64", "linux-x86_64"):
+            tag = platform
+            rc, out, err = run(["key", *common, "--platform", platform, "--sums-dir", str(tmp / ("sums-" + tag))], good)
+            add("retail_ref key (%s): prints retail-firefox-<version>-<platform>-<the signed sha256 of that platform's build> and nothing else%s" % (platform, "" if rc == 0 else ": " + err),
+                rc == 0 and out == "retail-firefox-%s-%s-%s\n" % (version, platform, sha(content)) and (tmp / ("sums-" + tag) / "SHA256SUMS.asc").is_file())
+            work, house = tmp / ("work-" + tag), tmp / ("house-" + tag)
+            fb_fetch_ok = run(["house", *common, "--platform", platform, "--work", str(work), "--house", str(house)], good)
+            add("retail_ref house (%s) is red, as reference unavailable, when the fetch left nothing in the work folder" % platform,
+                fb_fetch_ok[0] == 1 and "reference unavailable" in fb_fetch_ok[2] and not any(house.glob("*")))
+            # what `firefox_build.py fetch` leaves: the three downloads, and the extraction
+            work.mkdir()
+            for name in ("SHA256SUMS", "SHA256SUMS.asc"):
+                (work / name).write_bytes((good / name).read_bytes())
+            (work / rr.BUILD_FILES[platform]).write_text(content, encoding="utf-8")
+            (work / "extracted").mkdir()
+            (work / "extracted" / "firefox").write_text(content, encoding="utf-8")
+            (work / "build.json").write_text("{}", encoding="utf-8")
+            rc, out, err = run(["house", *common, "--platform", platform, "--work", str(work), "--house", str(house)], good)
+            add("retail_ref house (%s): the house holds the three downloads, SHA256SUMS, SHA256SUMS.asc and %s, and nothing extracted%s" % (platform, rr.BUILD_FILES[platform], "" if rc == 0 else ": " + err),
+                rc == 0 and sorted(p.name for p in house.iterdir()) == sorted(["SHA256SUMS", "SHA256SUMS.asc", rr.BUILD_FILES[platform]]))
+            env_file = tmp / ("env-" + tag)
+            gone = tmp / "no-archive-here"
+            rc, out, err = run(["verify", *common, "--platform", platform, "--house", str(house), "--work", str(tmp / ("check-" + tag)), "--env", "INVPW_RETAIL_FIREFOX"], gone, env_file)
+            binary = Path(out.strip()) if out.strip() else None
+            add("retail_ref verify (%s): green on a good house, with no archive to read (the house is the only source), prints the absolute path of the binary and writes it to $GITHUB_ENV%s"
+                % (platform, "" if rc == 0 else ": " + err),
+                rc == 0 and binary is not None and binary.is_absolute() and binary.is_file() and binary.name == ("firefox.exe" if platform == "win64" else "firefox")
+                and env_file.read_text(encoding="utf-8") == "INVPW_RETAIL_FIREFOX=%s\n" % binary)
+            # a house whose build is another file: red, by the check of the signed sha256, and nothing written to the environment
+            other = tmp / ("other-" + tag)
+            shutil.copytree(house, other)
+            (other / rr.BUILD_FILES[platform]).write_text("Firefox 158.0", encoding="utf-8")
+            env_file2 = tmp / ("env2-" + tag)
+            rc, out, err = run(["verify", *common, "--platform", platform, "--house", str(other), "--work", str(tmp / ("check2-" + tag)), "--env", "INVPW_RETAIL_FIREFOX"], gone, env_file2)
+            add("retail_ref verify (%s): RED on a house whose build file has another sha256, as reference unavailable, with no path printed and nothing in $GITHUB_ENV" % platform,
+                rc == 1 and "reference unavailable" in err and "sha256" in err and out == "" and not env_file2.exists())
+            bad_sig = tmp / ("badsig-" + tag)
+            shutil.copytree(house, bad_sig)
+            (bad_sig / "SHA256SUMS.asc").write_text("GOODSIG " + "0" * 64, encoding="utf-8")
+            rc, out, err = run(["verify", *common, "--platform", platform, "--house", str(bad_sig), "--work", str(tmp / ("check3-" + tag))], gone)
+            add("retail_ref verify (%s): RED on a house whose signature does not verify (firefox_build.VerifyError), as reference unavailable" % platform,
+                rc == 1 and "reference unavailable" in err and "signature is not good" in err and out == "")
+            short = tmp / ("short-" + tag)
+            shutil.copytree(house, short)
+            (short / rr.BUILD_FILES[platform]).unlink()
+            rc, out, err = run(["verify", *common, "--platform", platform, "--house", str(short), "--work", str(tmp / ("check4-" + tag))], gone)
+            add("retail_ref verify (%s): RED on a house with no build file" % platform, rc == 1 and "reference unavailable" in err and rr.BUILD_FILES[platform] in err)
+
+        # the key
+        bad = archive("badsig", bad_signature=True)
+        rc, out, err = run(["key", *common, "--platform", "win64", "--sums-dir", str(tmp / "sums-bad")], bad)
+        add("retail_ref key: RED on a signature that does not verify, as reference unavailable, with no key printed", rc == 1 and "reference unavailable" in err and "signature is not good" in err and out == "")
+        noline = archive("noline", no_line=("linux-x86_64",))
+        rc, out, err = run(["key", *common, "--platform", "linux-x86_64", "--sums-dir", str(tmp / "sums-noline")], noline)
+        add("retail_ref key: RED when the signed SHA256SUMS has no line for the platform's build", rc == 1 and "reference unavailable" in err and "no line" in err and out == "")
+        rc, out, err = run(["key", *common, "--platform", "win64", "--sums-dir", str(tmp / "sums-gone")], tmp / "nowhere")
+        add("retail_ref key: RED when the archive cannot be read", rc == 1 and "reference unavailable" in err and out == "")
+        empty_core = tmp / "empty-core"
+        empty_core.mkdir()
+        rc, out, err = run(["verify", "--core", str(empty_core), "--version", version, "--platform", "win64", "--house", str(tmp / "house-win64"), "--work", str(tmp / "check5")], good)
+        add("retail_ref verify: RED when the core checkout has no scripts/retail/firefox_build.py", rc == 1 and "reference unavailable" in err and "firefox_build.py" in err)
+        add("retail_ref: the core's module is imported from its file and no bytecode is written next to it",
+            not (core / "scripts" / "retail" / "__pycache__").exists())
 
 
 def hashlib_hex(text: str) -> str:

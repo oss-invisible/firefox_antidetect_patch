@@ -877,6 +877,55 @@ def cases() -> list:
                        ("text that is not JSON", "[")):
         code, text, diff = compare(dump(), with_prefs(dump(), app__n=NEW), declared=bad)
         add("declared: %s is not a declared file: red, nothing is applied" % label, code == 1 and "not usable" in text and diff is None)
+    # --- the declared changes, second kind: a REMOVED row, the release removes a preference that the published engine has
+    def gone(name, **edits):
+        return dict({"kind": "removed", "name": name, "reason": "the position is no longer a pref: the engine places the window by the rule of Firefox", "decided_by": "pm, 28/11"}, **edits)
+
+    def user_too(base, **prefs):
+        d = json.loads(json.dumps(base))
+        d["user"].update({name.replace("__", "."): entry for name, entry in prefs.items()})
+        return d
+
+    code, text, diff = compare(dump(), changed(app_c=None), declared=[])
+    add("removed: a pref of the baseline that the candidate lacks, with no row, is red (kind missing) and is named", code == 1 and diff is not None and [(i["name"], i["kind"]) for i in diff["differences"]] == [("app.c", "missing")] and "app.c: only in a" in text)
+    code, text, diff = compare(dump(), changed(app_c=None), declared=[gone("app.c")])
+    add("removed: the same with a removed row for the pref is green, exit 0, zero differences, and the report lists the removed row apart from the value rows",
+        code == 0 and diff is not None and diff["verdict"] == "green" and diff["differences"] == [] and diff["removed"] == [{"name": "app.c"}] and diff["declared"] == [] and "1 removed prefs deleted from the baseline: app.c" in text)
+    code, text, diff = compare(user_too(dump(), app__c={"type": "string", "value": "u"}), changed(app_c=None), declared=[gone("app.c")])
+    add("removed: the name is deleted from every branch of the baseline (default and user), green", code == 0 and diff is not None and diff["differences"] == [])
+    code, text, diff = compare(dump(), changed(app_c=None, app_a=None), declared=[gone("app.c")])
+    add("removed: a removed row excuses only its own name: another missing pref is still red and the only difference", code == 1 and diff is not None and [(i["name"], i["kind"]) for i in diff["differences"]] == [("app.a", "missing")])
+    code, text, diff = compare(dump(), dump(), declared=[gone("app.n")])
+    add("removed: a removed row for a name the baseline holds in no branch is STALE: red, exit 1, and says to remove the row", code == 1 and diff is not None and diff["verdict"] == "red" and "stale removed row: app.n" in text and "remove the row" in text and diff["differences"] == [])
+    code, text, diff = compare(dump(), changed(app_c=None), declared=[gone("app.c"), gone("app.n")])
+    add("removed: one stale removed row among good ones makes the run red, and names the stale one only", code == 1 and "stale removed row: app.n" in text and "stale removed row: app.c" not in text)
+    code, text, diff = compare(dump(), dump(), declared=[gone("app.c")])
+    add("removed: a removed row while the candidate still has the pref is red (not removed), with the value the candidate holds",
+        code == 1 and diff is not None and diff["verdict"] == "red" and "removed row not removed: default app.c: the candidate still holds string:\"x\" locked=false" in text)
+    code, text, diff = compare(dump(), user_too(changed(app_c=None), app__c={"type": "string", "value": "z"}), declared=[gone("app.c")])
+    add("removed: the candidate holding the name in another branch than the default one is not removed either: red", code == 1 and "removed row not removed: user app.c" in text)
+    for label, bad in (("a removed row with an extra field", [gone("app.c", branch="default")]), ("a removed row without its reason", [{k: v for k, v in gone("app.c").items() if k != "reason"}]),
+                       ("a removed row with an empty decided_by", [gone("app.c", decided_by=" ")]), ("a row of an unknown kind", [gone("app.c", kind="renamed")]),
+                       ("a value row that has a kind", [dict(row("app.n"), kind="value")]), ("a removed row without a name", [gone("")]),
+                       ("a name removed twice", [gone("app.c"), gone("app.c")]), ("a name that is removed and has a value row", [gone("app.n"), row("app.n")])):
+        code, text, diff = compare(dump(), changed(app_c=None), declared=json.dumps(bad))
+        add("removed: %s is not a declared file: red, nothing is applied" % label, code == 1 and "not usable" in text and diff is None)
+    add("removed: declared_problems says which row is wrong (an unknown kind, an extra field) and finds none in good rows",
+        any("row 2 is not a removed row" in p for p in x.declared_problems([gone("app.c"), gone("app.d", kind="renamed")])) and any("row 1" in p for p in x.declared_problems([gone("app.c", branch="default")]))
+        and x.declared_problems([gone("app.c"), row("app.n")]) == [])
+    code, text, diff = compare(dump(), with_prefs(changed(app_c=None), app__n=NEW), declared=[row("app.n"), gone("app.c")])
+    add("removed: a value row and a removed row together are green, each listed in its own place of the report",
+        code == 0 and diff is not None and diff["differences"] == [] and [r["name"] for r in diff["declared"]] == ["app.n"] and diff["removed"] == [{"name": "app.c"}] and "1 declared changes applied" in text and "1 removed prefs deleted" in text)
+    code, text, diff = compare(dump(), with_prefs(changed(app_c=None), app__n=NEW), declared=[gone("app.c")])
+    add("removed: a removed row does not declare an added pref: red", code == 1 and diff is not None and [(i["name"], i["kind"]) for i in diff["differences"]] == [("app.n", "added")])
+    with tempfile.TemporaryDirectory() as tmpd:
+        code, text, diff = compare(dump(), with_prefs(changed(app_c=None), app__n=NEW), declared=[row("app.n"), gone("app.c")])
+        (Path(tmpd) / "diff.json").write_text(json.dumps(diff or {"verdict": "red", "differences": [], "count": {"default": 0}}), encoding="utf-8")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            x.prefs_summary(Path(tmpd), "prefs")
+    add("removed: the summary of the job lists a removed row as removed `name`, and a value row as declared", "  - removed `app.c`" in buf.getvalue() and "  - declared `default app.n`" in buf.getvalue())
+
     code, text, diff = compare(dump(), dump(), declared=None)
     add("declared: no declared file is the comparison as before: zero differences or red", code == 0)
     with tempfile.TemporaryDirectory() as tmpd:

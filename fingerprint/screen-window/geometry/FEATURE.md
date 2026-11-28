@@ -10,8 +10,8 @@ The window geometry a page reads comes from the declaration, in every state
 the page can drive, and it is declared where Firefox builds it for the content
 process: in the parent, in the DimensionInfo that BrowserParent sends. Normal:
 the main window is the declared maximized window (outer rect, client offset and
-chrome offset), a popup its real inner size plus the declared frame at the
-declared position. No content process holds the host's window position, so
+chrome offset), a popup its declared outer size (born from SizeOpenedWindow's rule, see
+fingerprint/screen-window/popup-position) at the declared position. No content process holds the host's window position, so
 Firefox's own code in the child (screenX/Y, outerWidth/Height, mozInnerScreenX/Y,
 the screen coordinates of every event) reads the declared values with no
 correction of ours. Fullscreen
@@ -68,8 +68,9 @@ its own.
 A request from the content process (moveTo, resizeTo and the like) is computed from the declared
 window, so the parent turns it into the request for the real window (StealthRealDimensionRequest in the
 BrowserParent function that passes it on): the real window moves and resizes by the declared amounts, and
-a requested position is also the popup's new declared position (the declaration is sent again to
-the tab and its frames).
+a requested position, and a requested outer size, is also the popup's new declared one, and an
+inner-size request grows the declared outer size by what it grows the inner one (the declaration is
+sent again to the tab and its frames).
 
 The parent maps back every screen coordinate it gets from content (dom/ipc/StealthScreenToReal.h,
 toolkit/modules/StealthScreenMap.sys.mjs): the content computed it from the declared W and T, the
@@ -94,8 +95,9 @@ is the same whole number (automation/juggler PageHandler._browserOrigin).
 
 The snap equals BrowserParent::GetChildProcessOffset because of two facts of our chrome, not because of an invariant of Mozilla's code: the `<browser>` element has no border or padding, so destRect.TopLeft() is (0, 0), and no transformed ancestor sits above it, so the reference frame is the widget root. The guard that fails as soon as either fact stops being true is wrapper:tests/test_input_reaches_the_top_and_a_frame_of_another_site_at_every_scale_e2e.py::test_input_reaches_the_top_and_a_frame_of_another_site: clientX/Y exactly equal to the requested point, at 4 scales, in the top document and in an out-of-process frame.
 
-A popup's position at birth is declared by fingerprint/screen-window/popup-position and stored on
-the top CanonicalBrowsingContext; StealthWindowOrigin reads it from there.
+A popup's position and outer size at birth are declared by fingerprint/screen-window/popup-position
+and stored on the top CanonicalBrowsingContext (`StealthPopup()`); StealthWindowOrigin reads and
+updates them there.
 
 ## Hooks in Mozilla files
 
@@ -119,7 +121,7 @@ Addition (a call between two Mozilla blocks):
 - `widget/windows/nsWindow.cpp`, nsWindow::OnWindowPosChanging: `mozilla::widget::StealthHoldDeclaredFullscreen(*this, info);` between the forced-fullscreen block and the DWM block; nsWindow.h is the tag's.
 
 Member:
-- `docshell/base/CanonicalBrowsingContext.h`: the three methods of the map (StealthScreenRectToReal, StealthScreenXDevPxToReal, StealthScreenYDevPxToReal, defined in dom/ipc/StealthScreenToReal.cpp). The members of the popup's position are the hooks of fingerprint/screen-window/popup-position in the same file.
+- `docshell/base/CanonicalBrowsingContext.h`: the three methods of the map (StealthScreenRectToReal, StealthScreenXDevPxToReal, StealthScreenYDevPxToReal, defined in dom/ipc/StealthScreenToReal.cpp). The member and accessor of the popup's declared state are the hooks of fingerprint/screen-window/popup-position in the same file.
 - `widget/gtk/nsWindow.h`: declares nsWindow::StealthMakeFullScreenWithoutWM (defined in widget/gtk/StealthFullscreenGtk.cpp). The call, `if (StealthMakeFullScreenWithoutWM(aFullScreen)) return NS_OK;` inside Mozilla's `if (GdkIsX11Display() && !IsFullscreenSupported(mShell)) {` block of `widget/gtk/nsWindow.cpp` (nsWindow::MakeFullScreen), is in this folder, byte for byte the form fingerprint/screen-window/occlusion carries too (G48).
 
 Anchor (a call right after a Mozilla statement, listed with its reason in HOOKS.json):

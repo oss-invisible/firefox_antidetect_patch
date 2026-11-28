@@ -71,7 +71,10 @@ struct StealthWindowOrigin {
         aParent->mBrowsingContext ? aParent->mBrowsingContext->Top() : nullptr;
     state.mPopup = topContext && topContext->GetIsPopupRequested();
     if (state.mPopup) {
-      state.mPopupPosition = topContext->Canonical()->StealthPopupPosition();
+      const gfx::StealthDeclaredPopup popup =
+          topContext->Canonical()->StealthPopup();
+      state.mPopupPosition = popup.mPosition;
+      state.mPopupOuter = popup.mOuterSize;
     }
     // The size mode of the top-level widget: the bridged BrowserParent's own
     // mSizeMode is never updated.
@@ -163,12 +166,30 @@ struct StealthWindowOrigin {
   // popup's new declared position.
   static DimensionRequest RealRequest(BrowserParent* aParent,
                                       DimensionRequest&& aRequest) {
-    if (aRequest.mDimensionKind != DimensionKind::Outer) {
-      // The inner size is the same on both sides.
-      return std::move(aRequest);
-    }
     BrowserParent* top = StealthTopBrowserParent(aParent);
     const gfx::StealthDeclaredWindowState state = StateOf(top);
+    const bool outer = aRequest.mDimensionKind == DimensionKind::Outer;
+    if (!outer) {
+      // The inner size is the same on both sides, so it goes as it is. A
+      // popup's declared outer size follows it: it grows by what the inner size
+      // grows by, and keeps its declared frame.
+      const Maybe<gfx::StealthDeclaredDimensions> declaredNow =
+          gfx::StealthDeclaredWindowDimensionsNow(top->mDefaultScale, state);
+      if (declaredNow && state.mPopup) {
+        const gfx::StealthOuterRequest innerAsked{
+            Nothing(), Nothing(), ValueOf(aRequest.mWidth),
+            ValueOf(aRequest.mHeight)};
+        const LayoutDeviceIntSize resized = gfx::StealthOuterSizeAfterInnerRequest(
+            innerAsked, declaredNow->mRect.Size(), state.mTopInner);
+        if (resized != declaredNow->mRect.Size()) {
+          gfx::StealthDeclaredPopup popup = top->mBrowsingContext->StealthPopup();
+          popup.mOuterSize = Some(resized);
+          top->mBrowsingContext->StealthPopup() = popup;
+          Resend(top);
+        }
+      }
+      return std::move(aRequest);
+    }
     const Maybe<gfx::StealthDeclaredDimensions> declared =
         gfx::StealthDeclaredWindowDimensionsNow(top->mDefaultScale, state);
     if (declared.isNothing()) {
@@ -181,8 +202,21 @@ struct StealthWindowOrigin {
       const LayoutDeviceIntPoint current = declared->mRect.TopLeft();
       const Maybe<LayoutDeviceIntPoint> moved =
           gfx::StealthRequestedPosition(asked, current);
+      bool changed = false;
+      gfx::StealthDeclaredPopup popup = top->mBrowsingContext->StealthPopup();
       if (moved && *moved != current) {
-        top->mBrowsingContext->StealthSetPopupPosition(*moved);
+        popup.mPosition = moved;
+        changed = true;
+      }
+      // A resize asks for a declared outer size: it is the popup's new one.
+      const LayoutDeviceIntSize resized =
+          gfx::StealthRequestedOuterSize(asked, declared->mRect.Size());
+      if (resized != declared->mRect.Size()) {
+        popup.mOuterSize = Some(resized);
+        changed = true;
+      }
+      if (changed) {
+        top->mBrowsingContext->StealthPopup() = popup;
         Resend(top);
       }
     }
