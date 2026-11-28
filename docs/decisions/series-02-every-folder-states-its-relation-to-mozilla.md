@@ -8,6 +8,8 @@
 
 No other key and no other value. The file never points outside the repository: no local path, no other URL, no text where a bug URL goes. A backport is not a value: it is derived from `BACKPORT.json`, and a backport folder has no `FOLDER.json`. A `FOLDER.json` anywhere but directly in a folder of `SERIES` is red.
 
+A `defect` folder exists only for a defect with a real cost for the user (memory, CPU, a product that does not work) that Mozilla has not fixed yet ([port-08](port-08-a-mozilla-defect-waits-for-the-port.md)).
+
 A `fixed_in` at or before `mozilla_tag` of `UPSTREAM.json` is red: Mozilla ships the fix, so the folder is dropped or rebased onto Mozilla's fix. Release tags compare by version (`FIREFOX_99_0_RELEASE` is before `FIREFOX_159_0_RELEASE`), never by name.
 
 Every port carries one file, `ports/range-diff.txt`: `git range-diff` of the layers of main's series on main's tag against the layers of this series on its tag. Its first line is `<OLD_TAG>..<NEW_TAG>`. It is replaced at every port, never kept from an earlier one.

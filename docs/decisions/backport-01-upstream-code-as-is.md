@@ -6,6 +6,8 @@
 
 A backport has no hook budget and no `HOOKS.json`. `port` and `check --against <tag>` fail when the tag already contains the commit (the diff applies backwards); then the folder is taken out of the series.
 
+No backport is added to fix a defect of Mozilla's: the port to the release that contains the fix brings it ([port-08](port-08-a-mozilla-defect-waits-for-the-port.md)). The backports of defects already in the series stay until the port drops them.
+
 **Why.** Upstream code is not our logic: carrying it unchanged lets the next tag replace it cleanly, and a private rewrite would hide the day Mozilla ships the real one. The hash and the stored diff make a change to a backport visible.
 
 **Files.** `platform/backports/<name>/BACKPORT.json`, `upstream-<sha>.diff`, `tools/engine.py` (`backport_problems`, `mozilla_backport_problems`, `backport_in_tag_problems`); [STRUCTURE.md](../STRUCTURE.md).
