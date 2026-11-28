@@ -10,7 +10,7 @@
 
 #include "StealthScreenToReal.h"
 
-#include "AppUnits.h"
+#include "mozilla/AppUnits.h"
 #include "StealthWindowOrigin.h"
 #include "mozilla/dom/BrowserParent.h"
 #include "mozilla/dom/CanonicalBrowsingContext.h"

@@ -610,9 +610,9 @@ LayoutDeviceIntPoint StealthDeclaredPopupPosition(
       std::lround(float(height + extraHeight) * aScale);
 
   return LayoutDeviceIntPoint(
-      StealthClampPopupAxis(aRequest.mLeft ? *aRequest.mLeft : base.x,
+      StealthClampPopupAxis(aRequest.mLeft ? *aRequest.mLeft : base.x.value,
                             windowWidth, aAvail.X(), aAvail.XMost()),
-      StealthClampPopupAxis(aRequest.mTop ? *aRequest.mTop : base.y,
+      StealthClampPopupAxis(aRequest.mTop ? *aRequest.mTop : base.y.value,
                             windowHeight, aAvail.Y(), aAvail.YMost()));
 }
 
