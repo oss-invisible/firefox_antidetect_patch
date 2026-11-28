@@ -1,8 +1,8 @@
 // The network ends a frame left in the queue behind its `load` are told when the frame detaches, loaded the way the parent
 // loads PageHandler.js.
 //
-// The `load` of a frame waits while a frame below it has no first document yet, and what the frame says after it waits
-// behind it (PageHandler._loadsBehindFirstDocuments). When that frame detached, the queue was deleted with it: a
+// The `load` of a frame waits for the barrier it sent to the process of a frame below it, and what the frame says after it
+// waits behind it (PageHandler._barrierQueues). When that frame detached, the queue was deleted with it: a
 // `Network.requestFinished` or `Network.requestFailed` it held was never told, though the client had heard the start of the
 // request (it was told before the `load`): a request that began and never ended, and networkidle waited for it for ever.
 // Now the ends the queue holds leave before `Page.frameDetached`, each with the `Network.responseReceived` that is held too,
@@ -35,7 +35,7 @@ const { PageHandler } = load('protocol/PageHandler.js', {
 }, ['PageHandler']);
 
 // A handler with the fields the frame gate and the queues use, as the constructor leaves them. The frame `f2`, below `f1`,
-// is held back and waits for its first document: it holds the `load` of `f1`.
+// is held back, in a process of its own, and the barrier sent to it is not answered: it holds the `load` of `f1`.
 function pageHandler({ announce = true } = {}) {
   const events = [];
   const handler = Object.create(PageHandler.prototype);
@@ -47,7 +47,12 @@ function pageHandler({ announce = true } = {}) {
   handler._liveFrameIds = new Set();
   handler._parentOfFrame = new Map();
   handler._heldBackFrames = new Map();
-  handler._frameNavigations = { forget() {}, waitsForItsFirstDocument: id => id === 'f2' };
+  handler._frameNavigations = { forget() {} };
+  handler._pageTarget = { frameIdToBrowsingContext: id => ({ id }) };
+  handler._contentChannel = { frameRootOf: browsingContext => browsingContext.id };      // each frame is a root of its own process
+  // the barrier waits for the test to answer it
+  const calls = [];
+  handler._contentPage = { send: (method, params) => new Promise((resolve, reject) => calls.push({ method, params, resolve, reject })) };
   handler._frameEventsBeforeFrame = new Map();
   handler._eventsAfterName = new Map();
   handler._contextFrame = new Map();
@@ -57,7 +62,7 @@ function pageHandler({ announce = true } = {}) {
     handler._onFrameAttached({ frameId: 'f1', parentFrameId: 'main' });
   handler._heldBackFrames.set('f2', { frameId: 'f2', parentFrameId: 'f1' });
   events.length = 0;
-  return { handler, events };
+  return { handler, events, calls };
 }
 
 const say = (handler, name, payload) => handler._emitFrameKeyed(name, payload, 'f1');
@@ -81,7 +86,7 @@ test('a frame that detaches with its load held tells the network ends held behin
     'Network.requestFailed r3',
     'Page.frameDetached',
   ], 'the ends, in order, with the response that belongs to one of them, and before the detach');
-  assert.equal(handler._behindFirstDocuments.has('f1'), false, 'the queue is gone');
+  assert.equal(handler._barrierQueues().has('f1'), false, 'the queue is gone');
 });
 
 test('a request whose start and end are both held behind the load is not told at all: the client never heard of it', () => {
@@ -120,4 +125,19 @@ test('a frame the client never heard of tells nothing when it detaches', () => {
   say(handler, 'Network.requestFinished', { requestId: 'r1' });
   handler._onFrameDetached('f1');
   assert.deepEqual(events, []);
+});
+
+test('a barrier that settles after the frame detached is a no-op: nothing of the frame is said again', async () => {
+  const { handler, events, calls } = pageHandler();
+  say(handler, 'Page.eventFired', { frameId: 'f1', name: 'load' });
+  say(handler, 'Network.requestFinished', { requestId: 'r1' });
+  assert.deepEqual(calls.map(call => [call.method, call.params.frameId]), [['barrier', 'f2']], 'one barrier, to the process below');
+  handler._onFrameDetached('f1');
+  const toldAtDetach = names(events);
+  assert.deepEqual(toldAtDetach, ['Network.requestFinished r1', 'Page.frameDetached']);
+  calls[0].resolve(undefined);
+  for (let i = 0; i < 10; i++)
+    await Promise.resolve();
+  assert.deepEqual(names(events), toldAtDetach, 'the late answer says nothing');
+  assert.equal(handler._barrierQueues().size, 0);
 });

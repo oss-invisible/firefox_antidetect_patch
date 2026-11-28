@@ -366,6 +366,8 @@ export class PageHandler {
 
   async dispose() {
     this._disposed = true;
+    // The ready a closed page owed is never told: nobody waits for it.
+    this._framesOwingReady?.clear();
     this._frameLifecycle.dispose();
     this._frameEventsBeforeFrame.clear();
     // Each worker has a fan-in registered on the page's mux and a connector: the session that goes leaves none of
@@ -387,12 +389,40 @@ export class PageHandler {
   // `frameDocumentInserted` and then `pageReady`, and the commit waits for the frame to be announced (or behind a
   // name or a `load`) in _emitFrameKeyed. `Page.ready` goes the same way, under the key of the main frame the content
   // process names, and is never lost (see _emitFrameKeyed). With no frame named it leaves at once.
+  //
+  // The parent does not hear the two in that order: `pageReady` and the commit of the main frame are two tasks of the
+  // parent, and a page whose document is still being loaded (a popup that opens an address) said `pageReady` before its
+  // document came (measured on Windows: `Page.ready` 840.40111, `Page.navigationCommitted` 840.40126), so the client
+  // read a url of about:blank. A frame whose navigation is in flight owes its `Page.ready` to the commit of that document:
+  // it leaves right after the next commit of the frame, or after the end of the navigation if it ends without one.
   _onPageReady(event) {
+    // A page that was closed is told nothing.
+    if (this._disposed)
+      return;
     const frameId = event && event.frameId;
     if (frameId === undefined) {
       this._leaveForTheClient('Page.ready', undefined);
       return;
     }
+    if (this._frameNavigations.pendingNavigationId(frameId) !== undefined) {
+      this._readyOwedBy().add(frameId);
+      return;
+    }
+    this._emitFrameKeyed('Page.ready', undefined, frameId);
+  }
+
+  // The frames whose `Page.ready` waits for their document. Made on first use.
+  _readyOwedBy() {
+    if (!this._framesOwingReady)
+      this._framesOwingReady = new Set();
+    return this._framesOwingReady;
+  }
+
+  // `Page.ready` of a frame that owed it, told now (the commit of its document, the end of its navigation, or the frame
+  // going), in the order of the frame's events.
+  _payReady(frameId) {
+    if (this._disposed || !this._framesOwingReady || !this._framesOwingReady.delete(frameId))
+      return;
     this._emitFrameKeyed('Page.ready', undefined, frameId);
   }
 
@@ -544,21 +574,20 @@ export class PageHandler {
         return;
       }
     }
-    // The `load` of a frame is told when every frame below it that is loading has its first document (or was refused
-    // it, or is gone). The document of an iframe in another process is relayed by that process, the `load` of this frame
-    // by this frame's: the two channels are not ordered, and the client reads the frames when `load` comes. In the page
-    // the `load` follows the first document of each iframe that loads, and the parent sees the request of that document
-    // before any `load` above it, so the wait ends when the relay comes. What the frame says after its `load` waits
-    // behind it.
-    const behind = this._loadsBehindFirstDocuments().get(frameId);
+    // The `load` of a frame waits for what the processes below it have already said (`_holdLoadBehindBarrier`): the
+    // frames below it in other processes are relayed by those processes, the `load` by this frame's, and the channels
+    // are not ordered. What the frame says after its `load` waits behind it, in order.
+    const behind = this._barrierQueues().get(frameId);
     if (behind) {
       behind.push([protocolEventName, payload]);
       return;
     }
-    if (protocolEventName === 'Page.eventFired' && payload && payload.name === 'load' &&
-        this._frameBelowWithoutItsFirstDocument(frameId) !== undefined) {
-      this._loadsBehindFirstDocuments().set(frameId, [[protocolEventName, payload]]);
-      return;
+    if (protocolEventName === 'Page.eventFired' && payload && payload.name === 'load' && !this._pastBarrier().has(payload)) {
+      const targets = this._framesToAskBelow(frameId);
+      if (targets.length) {
+        this._holdLoadBehindBarrier(frameId, protocolEventName, payload, targets);
+        return;
+      }
     }
     if (frameId === undefined || this._reportedFrameIds.has(frameId))
       return this._leaveForTheClient(protocolEventName, payload);
@@ -599,42 +628,88 @@ export class PageHandler {
     return undefined;
   }
 
-  // A frame below `frameId` (announced, or held back) whose first navigation is in flight with no document yet.
-  _frameBelowWithoutItsFirstDocument(frameId) {
+  // frameId -> [[protocolEventName, payload]]: the `load` of a frame waiting for the processes below it, and what the
+  // frame said after it. Made on first use.
+  _barrierQueues() {
+    if (!this._loadsBehindBarrier)
+      this._loadsBehindBarrier = new Map();
+    return this._loadsBehindBarrier;
+  }
+
+  // The `load` payloads that went through their barrier: a `load` re-emitted after it does not wait twice.
+  _pastBarrier() {
+    if (!this._loadsPastBarrier)
+      this._loadsPastBarrier = new WeakSet();
+    return this._loadsPastBarrier;
+  }
+
+  // One frame to ask for each process (root) below `frameId` that is not the process of `frameId`: the frames below it,
+  // announced or held back, whose browsing context is still there. A frame in the root of `frameId` says what it has
+  // to say on the channel of that root, in order with the `load`: no round trip. A root that is not known yet keeps
+  // each of its frames.
+  _framesToAskBelow(frameId) {
+    if (frameId === undefined)
+      return [];
+    const rootOf = id => {
+      const browsingContext = this._pageTarget?.frameIdToBrowsingContext?.(id);
+      return browsingContext ? {root: this._contentChannel.frameRootOf(browsingContext)} : null;
+    };
+    const below = [];
     for (const id of this._liveFrameIds) {
-      if (id !== frameId && this._isBelow(this._parentOfFrame.get(id), frameId) &&
-          this._frameNavigations.waitsForItsFirstDocument(id))
-        return id;
+      if (id !== frameId && this._isBelow(this._parentOfFrame.get(id), frameId))
+        below.push(id);
     }
     for (const [id, held] of this._heldBackFrames) {
-      if (id !== frameId && this._isBelow(held.parentFrameId, frameId) && this._frameNavigations.waitsForItsFirstDocument(id))
-        return id;
+      if (id !== frameId && this._isBelow(held.parentFrameId, frameId))
+        below.push(id);
     }
-    return undefined;
-  }
-
-  // frameId -> [[protocolEventName, payload]]: the `load` of a frame waiting for the first document of a frame below it,
-  // and what the frame said after it. Made on first use.
-  _loadsBehindFirstDocuments() {
-    if (!this._behindFirstDocuments)
-      this._behindFirstDocuments = new Map();
-    return this._behindFirstDocuments;
-  }
-
-  // The `load`s that no frame below holds any more go, each with what its frame said after it, in order. Called when a
-  // frame gets its first document, is refused it, or goes.
-  _releaseLoadsBehindFirstDocuments() {
-    for (const [frameId, queue] of [...this._loadsBehindFirstDocuments()]) {
-      if (this._frameBelowWithoutItsFirstDocument(frameId) !== undefined)
+    if (!below.length)
+      return [];
+    const mine = rootOf(frameId);
+    const asked = new Set();
+    const targets = [];
+    for (const id of below) {
+      const found = rootOf(id);
+      if (!found)
         continue;
-      this._loadsBehindFirstDocuments().delete(frameId);
-      for (const [protocolEventName, payload] of queue)
-        this._emitFrameKeyed(protocolEventName, payload, frameId);
+      if (found.root !== null) {
+        if ((mine && mine.root === found.root) || asked.has(found.root))
+          continue;
+        asked.add(found.root);
+      }
+      targets.push(id);
     }
+    return targets;
+  }
+
+  // The `load` of `frameId` waits until each process below it has answered a barrier: what that process said before
+  // (the first document of its frames, which it says before their `load`) has arrived by then, on the same channel
+  // and in order. No time is waited for: an answer, a refusal (the root is gone, the frame is gone, the actor was
+  // destroyed, the connector is disposed) or the end of the frame ends it. A frame that detaches takes the queue.
+  _holdLoadBehindBarrier(frameId, protocolEventName, payload, targets) {
+    const queue = [[protocolEventName, payload]];
+    this._barrierQueues().set(frameId, queue);
+    const asks = targets.map(id => {
+      try {
+        return this._contentPage.send('barrier', {frameId: id});
+      } catch (e) {
+        return Promise.reject(e);
+      }
+    });
+    Promise.allSettled(asks).then(() => {
+      if (this._disposed || this._barrierQueues().get(frameId) !== queue)
+        return;
+      this._barrierQueues().delete(frameId);
+      this._pastBarrier().add(payload);
+      for (const [name, held] of queue)
+        this._emitFrameKeyed(name, held, frameId);
+    });
   }
 
   // A browsing context of this page that went without the client ever hearing of it: nothing waits for it.
   _dropBufferedFrameEvents(frameId) {
+    // The ready of the page that waited for the frame's document is not lost with it either.
+    this._payReady(frameId);
     // A frame the content process told the client of is not dropped: its events leave at once, as they did.
     if (!this._reportedFrameIds.has(frameId))
       this._droppedFrameIds.add(frameId);
@@ -735,8 +810,10 @@ export class PageHandler {
         this._emitFrameKeyed('Page.navigationAborted', payload, frameId);
         // The navigation was cut and the document stays: the frames that attached meanwhile are its own, and no commit
         // will tell them. (Not while a newer navigation of the frame is in flight: that one will.)
-        if (this._frameNavigations.pendingNavigationId(frameId) === undefined)
+        if (this._frameNavigations.pendingNavigationId(frameId) === undefined) {
           this._announceHeldBackFramesBelow(frameId);
+          this._payReady(frameId);
+        }
         break;
       case 'initialloadfailed':
         // A frame refused its first load never fires `DOMContentLoaded` or `load`: whoever waits for them is told.
@@ -744,8 +821,6 @@ export class PageHandler {
           this._emitFrameKeyed('Page.eventFired', {frameId, name: eventName}, frameId);
         break;
     }
-    if (this._behindFirstDocuments?.size)
-      this._releaseLoadsBehindFirstDocuments();
   }
 
   _onNavigationCommitted(params) {
@@ -810,32 +885,40 @@ export class PageHandler {
   }
 
   _commitNow(params) {
+    // `newDocument`: the commit is of a document that replaces the frame's (a navigation's, or one restored from the
+    // cache); false for a document the frame is said to have already (FrameNavigations.onFrameKnown), which takes no frame
+    // away and releases none. A commit that says nothing is a new document. The client is not told the flag.
+    const {newDocument = true, ...told} = params;
     // The workers of the frames this commit takes away end FIRST. The client drops those frames when the document
     // commits, and the stock client closes the workers of a frame at the commit before it commits (ffPage.ts
     // _onNavigationCommitted); a worker told ended AFTER the commit named a frame the client no longer has. The old
     // process says so itself most of the time (enterCache), so the order was right 29 times in 30 and, when that
     // message was dropped (the new actor was already bound), the release below sent it after the commit.
-    this._endWorkersBelow(params.frameId);
+    if (newDocument)
+      this._endWorkersBelow(params.frameId);
     try {
-      this._emitFrameKeyed('Page.navigationCommitted', params, params.frameId);
+      this._emitFrameKeyed('Page.navigationCommitted', told, params.frameId);
+      this._payReady(params.frameId);
     } finally {
       // The main frame's id is the browser's: `mainframe-<browserId>`. A subframe's navigation leaves the
       // documents of the page where they are. A session that is gone refuses the event, not the eviction.
       if (typeof params.frameId === 'string' && params.frameId.startsWith('mainframe-'))
         this._pageNetwork?.onMainFrameNavigationCommitted(params.navigationId);
-      this._forgetFramesBelow(params.frameId);
-      // A document restored from the back-forward cache keeps its frames, in every process. The content process
-      // reports the ones it holds (PageAgent._onDocumentRestored); the ones in other processes are known to the
-      // parent only, which says them again. A new document has the frames that attached while it was being
-      // loaded, which were held back (_onFrameSeenByTheParent); its old frames are not said again.
-      if (typeof params.navigationId === 'string' && params.navigationId.startsWith('nav-bfcache-')) {
-        this._restoreBeingSaid = true;
-        this._reannounceAfterRestore(params.frameId);
-      } else
-        this._announceHeldBackFramesBelow(params.frameId);
-      // The first document of a frame below a `load` that waits for it (a commit that waited for its name ends here).
-      if (this._behindFirstDocuments?.size)
-        this._releaseLoadsBehindFirstDocuments();
+      // A frame that attached while its parent navigated was held back, and is released by the commit of that navigation,
+      // not by a commit of the same document said again between its attach and its commit: the new document would
+      // then drop it, and nothing would say it again.
+      if (newDocument) {
+        this._forgetFramesBelow(params.frameId);
+        // A document restored from the back-forward cache keeps its frames, in every process. The content process
+        // reports the ones it holds (PageAgent._onDocumentRestored); the ones in other processes are known to the
+        // parent only, which says them again. A new document has the frames that attached while it was being
+        // loaded, which were held back (_onFrameSeenByTheParent); its old frames are not said again.
+        if (typeof params.navigationId === 'string' && params.navigationId.startsWith('nav-bfcache-')) {
+          this._restoreBeingSaid = true;
+          this._reannounceAfterRestore(params.frameId);
+        } else
+          this._announceHeldBackFramesBelow(params.frameId);
+      }
     }
   }
 
@@ -876,8 +959,6 @@ export class PageHandler {
       // ours to release now: the detach of the frame that comes later finds the frame not live any more.
       this._releaseFrame(id, {tellClient: false});
     }
-    if (below.length && this._behindFirstDocuments?.size)
-      this._releaseLoadsBehindFirstDocuments();
   }
 
   // What the handler keeps for a frame that ended: its workers end (the process that held them may be gone, or
@@ -973,6 +1054,7 @@ export class PageHandler {
     // never announced. The detach the engine says of each of them later finds them gone: said once.
     this._detachFramesBelow(frameId);
     this._heldBackFrames.delete(frameId);
+    this._payReady(frameId);
     // A frame the handler does not hold live (the client dropped it at a commit above it, or never heard of it)
     // still leaves nothing behind; only a frame the client knows is told of its end.
     const live = this._liveFrameIds.delete(frameId);
@@ -987,10 +1069,8 @@ export class PageHandler {
       this._tellNetworkEndsHeldBehindLoad(frameId);
       this._session.emitEvent('Page.frameDetached', {frameId});
     }
-    // A frame that goes holds no `load` above it any more; nor does a frame whose own `load` waited.
-    this._behindFirstDocuments?.delete(frameId);
-    if (this._behindFirstDocuments?.size)
-      this._releaseLoadsBehindFirstDocuments();
+    // A frame whose own `load` waited for a barrier goes with its queue: the answer, when it comes, finds nothing.
+    this._barrierQueues().delete(frameId);
   }
 
   // What the queue behind the `load` of a frame that detaches holds of the network: each `Network.requestFinished` and
@@ -999,7 +1079,7 @@ export class PageHandler {
   // never heard of: it is dropped whole, so no end goes out without its start. The rest of the queue is dropped with the
   // frame, as it always was.
   _tellNetworkEndsHeldBehindLoad(frameId) {
-    const queue = this._behindFirstDocuments?.get(frameId);
+    const queue = this._barrierQueues().get(frameId);
     if (!queue)
       return;
     const isEnd = name => name === 'Network.requestFinished' || name === 'Network.requestFailed';
