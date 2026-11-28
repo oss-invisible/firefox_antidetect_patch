@@ -1525,14 +1525,34 @@ def cxx_byte_problems(text: str) -> list:
     return hits
 
 
+def git_ignored(paths) -> set:
+    """The paths of ``paths`` that git ignores in this checkout (`git check-ignore`): the byte-code pytest writes under a folder of ours, a build's leftovers. A
+    tracked file is never reported (a file in the series is judged whatever a pattern says), and outside a git work tree nothing is ignored."""
+    paths = [Path(p) for p in paths]
+    if not paths:
+        return set()
+    done = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "--stdin", "-z"], input="\0".join(str(p) for p in paths),
+                          capture_output=True, text=True)
+    if done.returncode not in (0, 1):      # 128: not a git work tree (a test's temporary folder)
+        return set()
+    return {Path(name) for name in done.stdout.split("\0") if name}
+
+
+def src_files(src: Path) -> list:
+    """The files under ``src`` that the series judges: every file, less what git ignores (a __pycache__ is not part of the series)."""
+    files = [p for p in sorted(src.rglob("*")) if p.is_file()]
+    ignored = git_ignored(files)
+    return [p for p in files if p not in ignored]
+
+
 def own_cxx_problems() -> list:
     found = []
     for folder in existing_folders():
         src = ROOT / folder / "src"
         if not src.is_dir():
             continue
-        for p in sorted(src.rglob("*")):
-            if p.suffix not in (".cpp", ".h", ".mm") or not p.is_file():
+        for p in src_files(src):
+            if p.suffix not in (".cpp", ".h", ".mm"):
                 continue
             try:
                 text = p.read_bytes().decode("utf-8")
@@ -1561,9 +1581,9 @@ def own_cr_problems() -> list:
             continue
         manifest = json.loads((ROOT / folder / "MANIFEST.json").read_text(encoding="utf-8"))
         upstream_code = {r["file"] for r in manifest.get("inventory", []) if r["category"] == "backport"}
-        for p in sorted(src.rglob("*")):
+        for p in src_files(src):
             rel = p.relative_to(src).as_posix()
-            if not p.is_file() or rel in upstream_code:
+            if rel in upstream_code:
                 continue
             data = p.read_bytes()
             if b"\r" not in data or b"\0" in data:
@@ -1637,8 +1657,7 @@ def problems() -> list:
                 found.append(fail("%s/MANIFEST.json" % folder, "it lists %s, src/ does not have it" % path,
                                       "export the series again: the manifest and src/ are written together", R_SERIES))
         if (d / "src").exists():
-            on_disk = {str(p.relative_to(d / "src")).replace("\\", "/")
-                       for p in (d / "src").rglob("*") if p.is_file()}
+            on_disk = {str(p.relative_to(d / "src")).replace("\\", "/") for p in src_files(d / "src")}
             for extra in sorted(on_disk - set(manifest["added"])):
                 found.append(fail("%s/src/%s" % (folder, extra), "it is not in the MANIFEST of its folder",
                                       "export the series again: the manifest lists every file under src/", R_SERIES))
