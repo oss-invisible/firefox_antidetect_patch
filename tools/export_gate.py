@@ -36,7 +36,20 @@ tests the build job runs and refuses to write anything into the checkout if one 
      export did not touch, and every other failure of check stay red. check itself is not changed: on the pull request it refuses both.
      The one test of tools/tests that says the churn rule again over the whole series (RESTATES_CHURN) is red for the same hunks, so it is let
      through, as a TODO line, exactly when check's own churn failure was and nothing else is red.
-There is no switch to skip the gate.
+  3. Three rules that the pull request round runs and nothing else did, so that a push of a branch the export built was the first to find them
+     red. Each one runs the script the round runs, with its arguments, and a script or an input that is missing is a red, never a pass:
+       * births, on the SOURCE head's whole tree, with the engine tree's tests (run_engine_tree_tests): `python tools/births.py --tree <that
+         tree>` against tools/birth-ledger.json (the step "The birth points of a request, against the ledger" of checks.yml, job rebuilds);
+         any exit but 0, the dated open items (exit 2) included, is red;
+       * the cargo floors, on the same tree and at the same moment: the cases of scripts/ci/test_gate_legs.py named `cargo:` that read files
+         and run no cargo (the floor of each module of ours is the count of #[test] in its source, the workflows' steps and filters), which
+         `scripts/ci/test_ci.py` of the job `tree` of checks.yml runs with the rest of that file; the run of cargo and its verdict
+         (scripts/ci/cargo_oracles.py verdict, in cargo-tests.yml) need a log and stay in that workflow;
+       * the names of the commits already on the branch, before the export writes: platform/ci/src/scripts/ci/export_commit_names.py of
+         the checkout over origin/main..HEAD (the step "export commits are named export:, and only they" of checks.yml, job rules). The
+         export commit does not exist yet; the gate says that it has to be named `export: <what>`.
+     A red of the first two is part of the stop of the tree's tests, a red of the third stops the gate before the scratch copy is made.
+There is no switch to skip the gate, and none of these rules has one.
 """
 from __future__ import annotations
 
@@ -59,6 +72,8 @@ from failure import Failure, fail  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 # The decision that owns the gate: the export is the one writer, and it writes nothing while a test is red (series-01).
 RULE = "series-01-export-is-the-only-writer"
+# The decision that owns the ledger of the birth points of a request (the births scan of the pull request round).
+BIRTHS_RULE = "port-03-births-ledger"
 
 
 def _with_next(failure, next_step: str) -> str:
@@ -464,12 +479,99 @@ def run_ci_script_tests(tree: Path, written: list, removed: list) -> list:
     return []
 
 
-def run_engine_tree_tests(source: Path, head: str) -> list:
-    """The tests of the source head on its whole tree (node tests, the engine's python tests): they test the head, not the series."""
+BIRTHS_SCRIPT = ("tools", "births.py")
+EXPORT_NAMES_SCRIPT = ("platform", "ci", "src", "scripts", "ci", "export_commit_names.py")
+# The cases of scripts/ci/test_gate_legs.py `cargo_cases` that the pull request round runs (through scripts/ci/test_ci.py, job `tree` of checks.yml): they read
+# the tree's sources and the workflows and run no cargo. Run in the tree, as the round runs them: its scripts/ci, its .github/workflows/gate.yml. At least one case
+# about the floors has to be there, or nothing was checked: a pass that read nothing is not a pass.
+CARGO_FLOOR_CASES = "the floor of"
+CARGO_RUNNER = (
+    "import sys\n"
+    "sys.path[:0] = ['scripts/ci', 'scripts']\n"
+    "import yaml, test_gate_legs\n"
+    "gate = yaml.safe_load(open('.github/workflows/gate.yml', encoding='utf-8'))\n"
+    "cases = test_gate_legs.cargo_cases(gate)\n"
+    "bad = [name for name, ok in cases if not ok]\n"
+    "for name in bad:\n"
+    "    print('RED ' + name)\n"
+    "floors = [name for name, ok in cases if %r in name]\n"
+    "if not floors:\n"
+    "    print('RED no case of the floors ran: cargo_cases returned %%d cases' %% len(cases))\n"
+    "    bad.append('no floor case')\n"
+    "print('cargo cases: %%d, of the floors %%d' %% (len(cases), len(floors)))\n"
+    "sys.exit(1 if bad else 0)\n") % CARGO_FLOOR_CASES
+
+
+def run_births(tree: Path, root: Path = ROOT) -> list:
+    """`python tools/births.py --tree <tree>` of the checkout at `root`, as the job `rebuilds` of checks.yml runs it on the tree: any exit but 0 is red (exit 2, the dated
+    open items, too: the round is red for them by design). A script or a ledger that is not there is red."""
+    script, ledger = root.joinpath(*BIRTHS_SCRIPT), root / "tools" / "birth-ledger.json"
+    for needed in (script, ledger):
+        if not needed.is_file():
+            return [fail(str(needed), "the births rule cannot run: the file is not there, and a rule that cannot run is not a pass",
+                         "restore tools/births.py and tools/birth-ledger.json in the series, then run the export again", BIRTHS_RULE)]
+    started = time.time()
+    done = _run([sys.executable, "-B", str(script), "--tree", str(tree)], root)
+    lines = done.stdout.strip().splitlines()
+    summary = lines[1] if len(lines) > 1 else (lines[0] if lines else "no output")        # the second line of the report is the count of sites
+    print("export gate: births: %s in %.1f s" % (summary, time.time() - started))
+    if not done.returncode:
+        return []
+    return [fail("tools/births.py --tree %s" % tree, "the birth points of a request are red against tools/birth-ledger.json (exit %d): %s"
+                 % (done.returncode, (done.stdout + done.stderr).strip()),
+                 "run `python tools/births.py --tree %s` and decide each site in tools/birth-ledger.json (--skeleton writes the entries a new site needs), "
+                 "then run the export again" % tree, BIRTHS_RULE)]
+
+
+def run_cargo_floors(tree: Path) -> list:
+    """The cargo cases of test_gate_legs.py that run no cargo, on `tree`, as the job `tree` of checks.yml runs them: the floor of each module of ours against the
+    count of #[test] in its source, and the workflow steps that run them. A tree without scripts/ci or the gate workflow, or a missing module, is red."""
+    needed = [tree / "scripts" / "ci" / "test_gate_legs.py", tree / "scripts" / "ci" / "cargo_oracles.py", tree / ".github" / "workflows" / "gate.yml"]
+    missing = [p.relative_to(tree).as_posix() for p in needed if not p.is_file()]
+    if missing:
+        return [fail("%s (the cargo floors)" % tree, "the rule cannot run: %s is not in the tree, and a rule that cannot run is not a pass" % ", ".join(missing),
+                     "restore platform/ci/src (scripts/ci and the workflows) in the source branch, then run the export again", RULE)]
+    done = _run([sys.executable, "-B", "-c", CARGO_RUNNER], tree)
+    print("export gate: cargo floors: %s" % (done.stdout.strip().splitlines() or ["no output"])[-1])
+    if not done.returncode:
+        return []
+    found = [line[len("RED "):] for line in done.stdout.splitlines() if line.startswith("RED ")]
+    return [fail("scripts/ci/test_gate_legs.py (cargo cases of %s)" % tree, "a case of the cargo floors is red: %s" % (case if found else (done.stdout + done.stderr).strip()),
+                 "raise the floor in scripts/ci/cargo_oracles.py to the count of #[test] (never lower it), or fix the workflow step the case names, in the source, then "
+                 "run the export again", RULE) for case in (found or [""])]
+
+
+def run_tree_rules(tree: Path, root: Path = ROOT) -> list:
+    """The rules of the pull request round that read the source head's whole tree: births and the cargo floors."""
+    return run_births(tree, root) + run_cargo_floors(tree)
+
+
+def run_export_name_rule(root: Path = ROOT) -> list:
+    """`export_commit_names.py --repo <checkout> --range origin/main..HEAD` of the checkout at `root`: the step "export commits are named export:, and only they" of
+    checks.yml, on the commits the branch already has (the export commit does not exist yet). A red, a script that is not there and a range git cannot read (the
+    script's exit 2) are problems."""
+    script = root.joinpath(*EXPORT_NAMES_SCRIPT)
+    print("export gate: the commit that carries this export must be named `export: <what>` (and a hand commit must not): the pull request judges the names")
+    if not script.is_file():
+        return [fail(str(script), "the export-name rule cannot run: the script is not in the checkout, and a rule that cannot run is not a pass",
+                     "restore platform/ci/src/scripts/ci/export_commit_names.py in the series, then run the export again", RULE)]
+    done = _run([sys.executable, "-B", str(script), "--repo", str(root), "--range", "origin/main..HEAD"], root)
+    print("export gate: export commit names (origin/main..HEAD): %s" % (done.stdout.strip().splitlines() or ["no output"])[-1])
+    if not done.returncode:
+        return []
+    return [fail("%s --repo %s --range origin/main..HEAD" % (EXPORT_NAMES_SCRIPT[-1], root),
+                 "the names of the commits of the branch break the rule (exit %d): %s" % (done.returncode, (done.stdout + done.stderr).strip()),
+                 "rename the commit (a commit that touches only paths the export writes starts with `export: `, any other does not), then run the export again",
+                 RULE)]
+
+
+def run_engine_tree_tests(source: Path, head: str, root: Path = ROOT) -> list:
+    """The tests of the source head on its whole tree (node tests, the engine's python tests) and the rules of the pull request round that read that tree (births,
+    the cargo floors: run_tree_rules): they test the head, not the series."""
     gate_tree()          # refuses, naming the variable, before anything else is looked at
     node = node_binary()
     tree = prepare_tree(source, head)
-    return run_node_tests(tree, node) + run_tree_python_tests(tree)
+    return run_node_tests(tree, node) + run_tree_python_tests(tree) + run_tree_rules(tree, root)
 
 
 def gate(source: Path, head: str, write: Callable[[Path], None], root: Path = ROOT, compare_base: str | None = None) -> list:
@@ -484,13 +586,18 @@ def gate(source: Path, head: str, write: Callable[[Path], None], root: Path = RO
     budgets, raises register and hook debt with; None leaves them on origin/main."""
     again = "python tools/engine.py export --source %s --head %s" % ("<source>", head)
     try:
-        problems = run_engine_tree_tests(source, head)
+        problems = run_engine_tree_tests(source, head, root)
     except SystemExit as stopped:        # the tree or Node is missing: the stop of gate_tree()/node_binary(), then the way on (repo-05)
         raise SystemExit(_with_next(stopped.code, again)) from None
     if problems:
         raise SystemExit(_with_next(fail(
             "the source tree of %s" % head[:12], "export refused: red before the build job would have found it:\n  " + "\n  ".join(str(p) for p in problems),
             "fix the test in the source and commit it (the head is then another)", RULE), again))
+    names = run_export_name_rule(root)
+    if names:
+        raise SystemExit(_with_next(fail(
+            "the commits of the checkout (origin/main..HEAD)", "export refused: red before anything is written:\n  " + "\n  ".join(str(p) for p in names),
+            "fix the commit names on the branch (the rule the pull request runs)", RULE), again))
     tree = scratch_series(root)
     try:
         before = _walk(tree)

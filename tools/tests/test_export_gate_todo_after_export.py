@@ -72,7 +72,7 @@ def rows_of(root: Path, drop=()) -> dict:
 def world(tmp_path, monkeypatch):
     """(series, source, head): the checkout holds the export of a head with the first folder's lines, hand text and churn rows included; `head`
     adds the second folder's lines."""
-    monkeypatch.setattr(export_gate, "run_engine_tree_tests", lambda source, head: [])
+    monkeypatch.setattr(export_gate, "run_engine_tree_tests", lambda source, head, root=None: [])
     source = tmp_path / "firefox"
     source.mkdir()
     git(source, "init", "-q")
