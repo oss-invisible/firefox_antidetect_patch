@@ -5,7 +5,7 @@
 - One exception: a defect with a real cost for the user that Mozilla has not fixed yet. The cost is memory, CPU, or a product that does not work (a hang, a crash the user sees). Then the fix is a folder of ours whose `FOLDER.json` says `"relation": "defect"` ([series-02](series-02-every-folder-states-its-relation-to-mozilla.md)), and the pull request that adds it states the cost.
 - Once Mozilla has a fix, the defect waits for the port that brings it, even when it has a cost. No backport is added to bring the fix earlier.
 - The backports already in the series stay until the port that drops them ([backport-01](backport-01-upstream-code-as-is.md)). No new one is added for a defect.
-- A test that meets such a defect is not made green by a patch. The defect is recorded as Mozilla's, with its bug, and the reviewer decides how the test treats it.
+- A test that meets such a defect is not made green by a patch. The defect is recorded as Mozilla's, with its bug, and the reviewer decides how the test treats it and records the defect to be reported upstream.
 - Our own code (the Juggler, our hooks, our `Stealth*` files) is always fixed at its source.
 - Not covered: a backport that brings code a feature of ours needs (for example the vendored crates of `fingerprint/webgpu/external-texture-vulkan`). It fixes no defect of Mozilla's, and [backport-01](backport-01-upstream-code-as-is.md) and [port-04](port-04-backport-as-commits.md) govern it.
 
