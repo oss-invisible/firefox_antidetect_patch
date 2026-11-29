@@ -1542,18 +1542,10 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/bundle|gfx/thebes/gfxFontEntry.h|class gfxFontEntry {|2b0c9e4fdc39",
-   "folder": "fingerprint/fonts/bundle",
-   "file": "gfx/thebes/gfxFontEntry.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/fonts/bundle|gfx/thebes/gfxFontEntry.h|class gfxFontEntry {|e0713b102543",
    "folder": "fingerprint/fonts/bundle",
    "file": "gfx/thebes/gfxFontEntry.h",
-   "hunk": 2,
+   "hunk": 1,
    "churn": 1,
    "which": [
     "156"
@@ -1783,7 +1775,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFontconfigFontEntry::AutoHBFace gfxFontconfigFontEntry::GetHBFace() {|3d091799359c",
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|nsresult gfxFontconfigFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {|82be56b1bb04",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
    "hunk": 2,
@@ -1791,18 +1783,10 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|nsresult gfxFontconfigFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {|82be56b1bb04",
-   "folder": "fingerprint/fonts/font-list",
-   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|nsresult gfxFontconfigFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {|f7308d8d65f6",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 4,
+   "hunk": 3,
    "churn": 3,
    "which": [
     "155",
@@ -1814,7 +1798,7 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|bool gfxFontconfigFontEntry::HasFontTableInternal(uint32_t aTableTag) {|9e5d84732fbe",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 5,
+   "hunk": 4,
    "churn": 3,
    "which": [
     "155",
@@ -1823,20 +1807,10 @@
    ]
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|hb_blob_t* gfxFontconfigFontEntry::GetFontTableInternal(uint32_t aTableTag) {|03abb3cf06b0",
-   "folder": "fingerprint/fonts/font-list",
-   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 6,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
-  },
-  {
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|double gfxFontconfigFontEntry::GetAspect(uint8_t aSizeAdjustBasis) {|7802b9fe2e7a",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 7,
+   "hunk": 5,
    "churn": 0,
    "which": []
   },
@@ -1844,7 +1818,7 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFont* gfxFontconfigFontEntry::CreateFontInstance(|f3a79243cccc",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 8,
+   "hunk": 6,
    "churn": 0,
    "which": []
   },
@@ -1852,7 +1826,7 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFont* gfxFontconfigFontEntry::CreateFontInstance(|3cdb0f52ddb8",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 9,
+   "hunk": 7,
    "churn": 1,
    "which": [
     "159"
@@ -1862,7 +1836,7 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|void gfxFcPlatformFontList::AddPatternToFontList(|19f2d3920bd8",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 10,
+   "hunk": 8,
    "churn": 0,
    "which": []
   },
@@ -1870,7 +1844,7 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|nsresult gfxFcPlatformFontList::InitFontListForPlatform() {|3c89fdadf62e",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 11,
+   "hunk": 9,
    "churn": 0,
    "which": []
   },
@@ -1878,7 +1852,7 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|void gfxFcPlatformFontList::InitSharedFontListForPlatform() {|23091203511e",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 12,
+   "hunk": 10,
    "churn": 0,
    "which": []
   },
@@ -1886,7 +1860,7 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFcPlatformFontList::GetFilteredPlatformFontLists() {|c5c85ac08d03",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 13,
+   "hunk": 11,
    "churn": 2,
    "which": [
     "153",
@@ -1897,7 +1871,7 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|bool gfxFcPlatformFontList::FindAndAddFamiliesLocked(|c25cc5d2112d",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 14,
+   "hunk": 12,
    "churn": 0,
    "which": []
   },
@@ -1905,7 +1879,7 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|void gfxFcPlatformFontList::AddGenericFonts(|7e04cab278cc",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 15,
+   "hunk": 13,
    "churn": 0,
    "which": []
   },
