@@ -48,7 +48,7 @@ function setup() {
 const moved = (registry, frameId, navigationId, origin) => registry.onNavigationMoved(frameId, navigationId, origin);
 
 const started = navigationId => ['navigationstarted', { frameId: MAIN, navigationId }];
-const committed = navigationId => ['navigationcommitted', { frameId: MAIN, navigationId, url: URL_A, name: '' }];
+const committed = navigationId => ['navigationcommitted', { frameId: MAIN, navigationId, url: URL_A, name: '', newDocument: true }];
 const aborted = (navigationId, errorText = 'NS_BINDING_ABORTED') => ['navigationaborted', { frameId: MAIN, navigationId, errorText }];
 
 // ── the four interleavings: the docShell that was left says "aborted" and the document comes ─────────────────────────────────

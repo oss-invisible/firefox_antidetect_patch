@@ -36,11 +36,35 @@ back fanned in with the root it came from. `FrameLifecycle.js` is the parent's r
 `Page.frameAttached` / `frameDetached` per frame, the gate of the frame events). `FrameNavigations.js` keeps the navigations of the frames of a page across the roots that hold them. A crash of an iframe's process leaves
 the tab (`TargetRegistry.js`, with the data of the notification above).
 
+The `load` of a frame waits behind a barrier to the processes below it. The frames of a page in other processes are
+relayed by those processes and the `load` by its own, and the channels are not ordered, so `PageHandler` asks one frame of
+each process below the frame (not the frame's own, whose events arrive in order on its channel) for a `barrier`
+(`ContentMux` routes it by frame, and retries it when the root is gone). The root answers it at once with nothing,
+after what it had queued, so the first documents and commits it said before their `load` have arrived when every answer
+has. No time is waited for: an answer, a refusal (the root, the frame or the actor is gone) or the end of the frame
+ends the wait. What the frame says after its `load` waits behind it, in order, and a `load` that went through its barrier
+does not wait twice.
+
+`navigationcommitted` carries `newDocument`. It is true for a document that a navigation made, or the cache gave back:
+the frames below the frame are the old document's, the workers of those frames end first, then the commit is told, and the
+frames that attached while the new document was loaded (held back) are announced. It is false for a document the frame is
+said to have already (`FrameNavigations.onFrameKnown`: a page the client attaches to as it is): it takes no frame away
+and releases none. A commit that says nothing is a new document. The client is not told the flag.
+
+A frame whose navigation is in flight owes its `Page.ready` to the commit of its document: the parent hears `pageReady`
+and the main frame's commit as two tasks, and a document still loading (a popup that opens an address) can say `pageReady`
+first. The ready leaves right after the next commit of the frame, or after the end of the navigation if it ends without
+one, or when the frame goes; once, whatever ends the navigation, and never after the page closed.
+
 Tests (node, no browser): `juggler/tests/content_mux.test.mjs`, `content_mux_frame_routes.test.mjs`,
 `fragment_root_agents.test.mjs`, `fragment_root_frames.test.mjs`, `frame_lifecycle.test.mjs`,
 `frame_lifecycle_reannounce.test.mjs`, `page_handler_frame_gate.test.mjs`,
 `page_handler_wires_the_frame_lifecycle.test.mjs`, `oop_frame_element.test.mjs`, `oop_frame_geometry.test.mjs`,
-`crashed_iframe_keeps_the_tab.test.mjs`. Run: `node --test juggler/tests/*.test.mjs`.
+`crashed_iframe_keeps_the_tab.test.mjs`; the barrier, the flag and the ready debt: `oop_frame_load_waits_for_the_barrier.test.mjs`,
+`oop_frame_commit_comes_before_the_load_above_it.test.mjs`, `oop_frame_first_document_comes_before_the_load_above_it.test.mjs`,
+`a_commit_that_is_not_a_new_document_ends_no_worker.test.mjs`, `a_commit_that_is_not_a_new_document_releases_no_frame.test.mjs`,
+`the_ready_of_a_page_waits_for_the_document_in_flight.test.mjs`, `the_ready_a_page_owes_is_told_once_whatever_ends_its_navigation.test.mjs`,
+`a_navigation_cut_from_either_side_ends_and_pays_the_ready_once.test.mjs`. Run: `node --test juggler/tests/*.test.mjs`.
 
 ## Our own files
 

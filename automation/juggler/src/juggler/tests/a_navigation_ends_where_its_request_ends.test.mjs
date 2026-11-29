@@ -42,7 +42,7 @@ function registrySetup() {
 }
 
 const started = (frameId, navigationId) => ['navigationstarted', { frameId, navigationId }];
-const committed = (frameId, navigationId, url, name) => ['navigationcommitted', { frameId, navigationId, url, name }];
+const committed = (frameId, navigationId, url, name) => ['navigationcommitted', { frameId, navigationId, url, name, newDocument: true }];
 const aborted = (frameId, navigationId, errorText) => ['navigationaborted', { frameId, navigationId, errorText }];
 
 test('the request of the second goto fails in the parent and the content says nothing: the second is aborted under its own id, then the first commits', () => {
