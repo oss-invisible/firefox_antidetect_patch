@@ -192,3 +192,46 @@ TEST(StealthChromeOffset,
     }
   }
 }
+
+TEST(StealthChromeOffset, TheDropEndsAtTheScreenPointOfTheDeclaredWindow)
+{
+  // Retail Windows ends a drop with the SCREEN point of the cursor
+  // (nsNativeDragTarget::Drop: GetMessagePos, SetDragEndPoint, EndDragSession),
+  // and the point of the top-level widget is the cursor's client point, so the
+  // end is the declared origin W of the client area plus that point. A window
+  // whose client area starts at (136, 80) on the screen, a drop at (500, 300)
+  // of the widget.
+  const LayoutDeviceIntPoint w(136, 80);
+  const LayoutDeviceIntPoint p(500, 300);
+  const LayoutDeviceIntPoint end = StealthDropEndScreenPoint(w, p);
+  EXPECT_EQ(end.x.value, 636);
+  EXPECT_EQ(end.y.value, 380);
+
+  // Negative control: the widget-relative convention (the point itself, as the
+  // end of a drag that found no drop target is, after ScreenToClient) is a
+  // different point for any window that is not at the origin of the screen.
+  EXPECT_NE(end.x.value, p.x.value);
+  EXPECT_NE(end.y.value, p.y.value);
+  // It is the same point only where the client area starts at the origin.
+  const LayoutDeviceIntPoint atOrigin =
+      StealthDropEndScreenPoint(LayoutDeviceIntPoint(0, 0), p);
+  EXPECT_EQ(atOrigin.x.value, p.x.value);
+  EXPECT_EQ(atOrigin.y.value, p.y.value);
+
+  // Two windows, two ends: the same drop point in the widget is a different
+  // screen point in a window declared elsewhere, whole and exact.
+  const LayoutDeviceIntPoint other =
+      StealthDropEndScreenPoint(LayoutDeviceIntPoint(1, 31), p);
+  EXPECT_EQ(other.x.value, 501);
+  EXPECT_EQ(other.y.value, 331);
+
+  // On its way to the child the end point travels as p + d like the other
+  // drag points, and the child takes back, through its matrix, the declared
+  // window's point: end + d - T_decl = W + (p - T_real).
+  const LayoutDeviceIntPoint declaredT(0, 74);
+  const LayoutDeviceIntPoint realT(1, 78);
+  const LayoutDeviceIntPoint d = StealthChromeDelta(declaredT, realT);
+  const LayoutDeviceIntPoint sent = StealthTranslatedPoint(end, d);
+  EXPECT_EQ(sent.x.value - declaredT.x.value, w.x.value + p.x.value - realT.x.value);
+  EXPECT_EQ(sent.y.value - declaredT.y.value, w.y.value + p.y.value - realT.y.value);
+}

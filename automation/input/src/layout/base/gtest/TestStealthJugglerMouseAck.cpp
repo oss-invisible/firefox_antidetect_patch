@@ -97,6 +97,25 @@ TEST(StealthJugglerMouseAck, TheTypeFollowsTheMessage)
   EXPECT_TRUE(observer->mNotifications[2].EqualsLiteral("contextmenu 1"));
 }
 
+TEST(StealthJugglerMouseAck, ADragEventOfTheDragDoorIsAcked)
+{
+  // The drag door (jugglerSendDragEvent) sets the id on a WidgetDragEvent,
+  // which is a mouse event by class: the ack covers the drag types its caller
+  // waits for. dragenter is the one the door's caller never waits for.
+  StealthScopedAckObserver observer;
+  const EventMessage messages[] = {eDragOver, eDrop, eDragExit, eDragEnter};
+  for (EventMessage message : messages) {
+    WidgetDragEvent event(true, message, nullptr);
+    event.mJugglerEventId = 9;
+    { StealthJugglerMouseAck ack(&event); }
+    EXPECT_EQ(event.mJugglerEventId, message == eDragEnter ? 9u : 0u);
+  }
+  ASSERT_EQ(observer->mNotifications.Length(), 3u);
+  EXPECT_TRUE(observer->mNotifications[0].EqualsLiteral("dragover 9"));
+  EXPECT_TRUE(observer->mNotifications[1].EqualsLiteral("drop 9"));
+  EXPECT_TRUE(observer->mNotifications[2].EqualsLiteral("dragexit 9"));
+}
+
 TEST(StealthJugglerMouseAck, AnEventWithoutAnIdIsNotAcked)
 {
   // Negative control: a native event has no id and nobody is told.

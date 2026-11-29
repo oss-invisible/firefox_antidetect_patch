@@ -78,7 +78,6 @@ export const ROUTES = {
   dispatchKeyEvent: toMain,
   insertText: toMain,
   dispatchTapEvent: toMain,
-  dispatchDragEvent: toMain,
   effectiveZoom: toMain,
   awaitViewportDimensions: toMain,
   // every root with an actor

@@ -56,6 +56,23 @@ inline LayoutDeviceIntPoint StealthTranslatedPoint(
   return aPoint + aDelta;
 }
 
+// The end point of a drag that ends in a drop, as the platform's drop target
+// sets it: the SCREEN point of the cursor, not a point of the window.
+// nsNativeDragTarget::Drop (widget/windows/nsNativeDragTarget.cpp) takes it
+// from GetMessagePos and calls SetDragEndPoint with it as it is, then ends the
+// session; the source's own end of the drag loop (nsDragService.cpp,
+// InvokeDragSessionImpl) converts the same position to client coordinates with
+// ScreenToClient, but only for a drag that was not dropped in the application,
+// because the end the drop made is the first and the only one. A point of the
+// top-level widget is the cursor's client point, so the screen point is the
+// origin of the window's client area on the screen plus it: aClientOrigin is
+// that origin as the page reads it (the declared one).
+inline LayoutDeviceIntPoint StealthDropEndScreenPoint(
+    const LayoutDeviceIntPoint& aClientOrigin,
+    const LayoutDeviceIntPoint& aWidgetPoint) {
+  return aClientOrigin + aWidgetPoint;
+}
+
 }  // namespace mozilla::dom
 
 #endif  // mozilla_dom_StealthChromeDelta_h

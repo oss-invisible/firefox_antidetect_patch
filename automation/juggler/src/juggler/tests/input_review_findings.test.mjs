@@ -37,7 +37,7 @@ const handlerSource = read('protocol/PageHandler.js');
 const agentSource = read('content/PageAgent.js');
 
 function ackHandler(ownIds = []) {
-  const methods = ['_onPageInputEvent', '_ackEndsWait', '_ownerIsPast', '_whenInputHit', '_landingVerdict', '_sendMouseEvent']
+  const methods = ['_onPageInputEvent', '_ackEndsWait', '_ownerIsPast', '_whenInputHit', '_landingVerdict', '_sendMouseEvent', '_keepOwnEventId']
       .map(name => methodText(handlerSource, name)).join(',\n');
   const object = new Function('return {\n' + methods + '\n};')();
   const mux = new ContentMux({pageTarget: {}, name: 'x', createChannel: () => ({})});

@@ -6,11 +6,13 @@
 #ifndef mozilla_StealthDragGesture_h
 #define mozilla_StealthDragGesture_h
 
-// Header-only on purpose: it is included by EventStateManager.cpp alone, so it
-// needs no line in dom/events/moz.build.
+// Header-only on purpose: it is included by EventStateManager.cpp and by
+// dom/base/StealthJugglerInput.h (the drag door), so it needs no line in
+// dom/events/moz.build.
 
 #include "mozilla/BasicEvents.h"
 #include "mozilla/MouseEvents.h"
+#include "nsString.h"
 
 namespace mozilla {
 
@@ -46,6 +48,77 @@ inline bool StealthSkipDragGesture(bool aFromJuggler,
     return (mouseEvent->mJugglerEventId != 0) != aFromJuggler;
   }
   return false;
+}
+
+// Where the end point of a drag that a door step ends is taken from, as retail
+// Windows takes it (see StealthDragDoorStep).
+enum class StealthDragEnd : uint8_t {
+  // The step does not end the session.
+  None,
+  // The SCREEN point of the cursor: nsNativeDragTarget::Drop, GetMessagePos,
+  // SetDragEndPoint, EndDragSession.
+  Screen,
+  // The cursor's position in the client coordinates of the source window: the
+  // source's drag loop (nsDragService.cpp, InvokeDragSessionImpl) after the
+  // release found no drop target or the user cancelled, ScreenToClient, then
+  // SetDragEndPoint and EndDragSession.
+  Client,
+};
+
+// What the drag door of Juggler (nsIDOMWindowUtils.jugglerSendDragEvent) does
+// for each type it opens, as the platform's drop target and drag loop do it
+// for the call of the system that has the same name:
+//
+//   dragenter   DragEnter  -> ProcessDrag(eDragEnter)
+//   dragover    DragOver   -> FireDragEventAtSource(eDrag) at the drag source
+//                             first (nsNativeDragTarget.cpp: "Firing 'drag'
+//                             event at drag source"), then ProcessDrag(eDragOver)
+//   drop        Drop       -> ProcessDrag(eDrop), then the end of the session
+//                             at the screen point of the cursor
+//   dragexit    DragLeave  -> DispatchDragDropEvent(eDragExit), then the drag
+//                             loop of the source ends the session (the release
+//                             found no drop target) at the client point
+//   dragcancel  the same as dragexit, with the user's Escape: the source's
+//                             drag loop marks the session as cancelled by the
+//                             user (nsNativeDragSource::QueryContinueDrag)
+//                             before the exit is dispatched
+struct StealthDragDoorStep {
+  // False for a type the door does not open: the caller is told, with a named
+  // error, and nothing is dispatched.
+  bool mKnown = false;
+  EventMessage mMessage = eVoidEvent;
+  // FireDragEventAtSource(eDrag) before the event, with the modifiers of the
+  // event.
+  bool mFireDragAtSource = false;
+  // The session ends after the event (EndDragSession(true)), at mEnd.
+  bool mEndsSession = false;
+  StealthDragEnd mEnd = StealthDragEnd::None;
+  // UserCancelled() on the session before the event.
+  bool mUserCancelled = false;
+};
+
+inline StealthDragDoorStep StealthDragDoorStepOf(const nsAString& aType) {
+  StealthDragDoorStep step;
+  if (aType.EqualsLiteral("dragenter")) {
+    step.mMessage = eDragEnter;
+  } else if (aType.EqualsLiteral("dragover")) {
+    step.mMessage = eDragOver;
+    step.mFireDragAtSource = true;
+  } else if (aType.EqualsLiteral("drop")) {
+    step.mMessage = eDrop;
+    step.mEndsSession = true;
+    step.mEnd = StealthDragEnd::Screen;
+  } else if (aType.EqualsLiteral("dragexit") ||
+             aType.EqualsLiteral("dragcancel")) {
+    step.mMessage = eDragExit;
+    step.mEndsSession = true;
+    step.mEnd = StealthDragEnd::Client;
+    step.mUserCancelled = aType.EqualsLiteral("dragcancel");
+  } else {
+    return step;
+  }
+  step.mKnown = true;
+  return step;
 }
 
 }  // namespace mozilla

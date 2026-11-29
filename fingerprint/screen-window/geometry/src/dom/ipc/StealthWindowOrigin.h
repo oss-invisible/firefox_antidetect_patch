@@ -117,6 +117,21 @@ struct StealthWindowOrigin {
     return declared ? declared->mChromeOffset : aTop->GetChildProcessOffset();
   }
 
+  // The origin of the client area of the window of aTop, a top-level
+  // BrowserParent, on the screen: the outer rect's origin plus the client
+  // offset (W). The declared one with the engine on, the real one with it off.
+  static LayoutDeviceIntPoint DeclaredClientOrigin(BrowserParent* aTop) {
+    const Maybe<gfx::StealthDeclaredDimensions> declared =
+        DeclaredDimensions(aTop);
+    return declared ? ClientOriginOf(*declared)
+                    : aTop->mRect.TopLeft() + aTop->mClientOffset;
+  }
+
+  static LayoutDeviceIntPoint ClientOriginOf(
+      const gfx::StealthDeclaredDimensions& aDeclared) {
+    return aDeclared.mRect.TopLeft() + aDeclared.mClientOffset;
+  }
+
   // (declared W + declared T) - (real W + real T) of the top-level BrowserParent
   // of aParent, in device px of the top-level widget. W is the outer rect's
   // origin plus the client offset, T the chrome offset; the real ones are the
@@ -129,9 +144,8 @@ struct StealthWindowOrigin {
     if (declared.isNothing()) {
       return LayoutDeviceIntPoint();
     }
-    const LayoutDeviceIntPoint declaredOrigin = declared->mRect.TopLeft() +
-                                                declared->mClientOffset +
-                                                declared->mChromeOffset;
+    const LayoutDeviceIntPoint declaredOrigin =
+        ClientOriginOf(*declared) + declared->mChromeOffset;
     const LayoutDeviceIntPoint realOrigin =
         top->mRect.TopLeft() + top->mClientOffset + top->GetChildProcessOffset();
     return declaredOrigin - realOrigin;
@@ -254,6 +268,12 @@ inline LayoutDeviceIntPoint StealthDeclaredMinusRealOrigin(
 // top-level BrowserParent of a tab, in device px.
 inline LayoutDeviceIntPoint StealthDeclaredChromeOffset(BrowserParent* aTop) {
   return StealthWindowOrigin::DeclaredChromeOffset(aTop);
+}
+
+// The origin W of the client area of the window of aTop, the top-level
+// BrowserParent of a tab, on the screen, as the page reads it, in device px.
+inline LayoutDeviceIntPoint StealthDeclaredClientOrigin(BrowserParent* aTop) {
+  return StealthWindowOrigin::DeclaredClientOrigin(aTop);
 }
 
 }  // namespace mozilla::dom

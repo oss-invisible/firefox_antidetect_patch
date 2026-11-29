@@ -88,6 +88,30 @@ inline LayoutDeviceIntPoint StealthDragPoint(
   return StealthDragPoint(wgp ? wgp->GetBrowserParent() : nullptr, aPoint);
 }
 
+// The end point of a drag that was dropped on a target of the page: the screen
+// point of the drop, where retail Windows sets it (nsNativeDragTarget::Drop,
+// SetDragEndPoint with the GetMessagePos of the drop), in the declared
+// window of the tab of aSourceTopWindowContext, the top window context of the
+// drag source: its declared client origin W plus the point of the top-level
+// widget where the drop was made. StealthDragPoint then adds d on its way to
+// the child, so the child's dragend lands where the declared window puts the
+// point. With no source in a content process (a drag from outside the app)
+// or with the engine off the point is left as it is.
+inline LayoutDeviceIntPoint StealthDropEndPoint(
+    WindowContext* aSourceTopWindowContext,
+    const LayoutDeviceIntPoint& aWidgetPoint) {
+  WindowGlobalParent* wgp = aSourceTopWindowContext
+                                ? aSourceTopWindowContext->Canonical()
+                                : nullptr;
+  BrowserParent* top =
+      StealthTopBrowserParent(wgp ? wgp->GetBrowserParent() : nullptr);
+  if (!top || !gfx::StealthEngineActive()) {
+    return aWidgetPoint;
+  }
+  return StealthDropEndScreenPoint(StealthDeclaredClientOrigin(top),
+                                   aWidgetPoint);
+}
+
 }  // namespace mozilla::dom
 
 #endif  // mozilla_dom_StealthChromeOffset_h

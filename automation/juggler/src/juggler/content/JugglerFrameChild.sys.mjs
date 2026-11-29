@@ -3,8 +3,26 @@
 const { Helper } = ChromeUtils.importESModule('resource://gre/modules/juggler/Helper.js');
 const { initialize } = ChromeUtils.importESModule('resource://gre/modules/juggler/content/main.js');
 
+const Cc = Components.classes;
 const Ci = Components.interfaces;
 const helper = new Helper();
+
+// A drag of the page has ONE session, and it is the parent's. The session of the
+// content process only starts it: it must not be a synthesized one that ends in
+// this process (nsBaseDragService::InvokeDragSession), it must send
+// PBrowser::InvokeDragSession, which is what hands the drag to the parent, and
+// the parent then routes the drag events of the drag door
+// (windowUtils.jugglerSendDragEvent) to whichever process owns the point. It is
+// the setting Mozilla's own tests of drags across processes use. It is set
+// here, in the content process, and never in the parent: the parent's session
+// is the synthesized one (the events of the mouse door are), which takes the
+// early return of InvokeDragSession and runs no native drag loop. Where there is
+// no Gecko (a node test) there is no process type, and nothing is set.
+if (typeof Services !== 'undefined' &&
+    Services.appinfo.processType === Ci.nsIXULRuntime.PROCESS_TYPE_CONTENT) {
+  Cc["@mozilla.org/widget/dragservice;1"].getService(Ci.nsIDragService)
+    .neverAllowSessionIsSynthesizedForTests = true;
+}
 
 // A diagnostic trace, off unless the parent's environment asks for it (Trace.js). Tolerant: a file loaded
 // where there is no Gecko (a node test) traces nothing.

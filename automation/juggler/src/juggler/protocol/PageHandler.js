@@ -226,12 +226,16 @@ export class PageHandler {
     }
 
     this._isDragging = false;
+    // Whether the drag door has sent this gesture's `dragenter`: the platform's drop target sends one before the
+    // first `dragover` of a session, and one only.
+    this._dragEntered = false;
+    // The buttons the drag's last move held: the buttons of its events, and of the exit of a cancel.
+    this._dragButtons = 0;
     // The watcher that notices a drag being born lives as long as the GESTURE -
     // from the press to the release - not as long as one dispatch call. See
     // `_adoptDragSessionIfStarted` for why that distinction is the whole bug.
     this._dragGestureWatcher = null;
     this._lastMousePosition = { x: 0, y: 0 };
-    this._documentScopedWaits = new Map();     // fail -> {rootId, isMain}: the root the wait is aimed at
 
     // Frames the client has been told of. Never emptied, so an event that comes late for a frame that is
     // gone is still delivered, as it always was.
@@ -1540,13 +1544,17 @@ export class PageHandler {
     // key events don't fire if we are dragging.
     if (this._isDragging) {
       if (type === 'keydown' && key === 'Escape') {
-        await this._sendToCurrentDocument('dispatchDragEvent', {
-          type: 'dragover',
-          x: this._lastMousePosition.x,
-          y: this._lastMousePosition.y,
-          modifiers: 0
-        });
-        await this._sendToCurrentDocument('dispatchDragEvent', {type: 'dragend'});
+        // The platform's drag loop ends a cancelled drag with the exit of the drop target and the end of the
+        // session, marked as the user's: that is the door's `dragcancel`. The parent session may not exist yet
+        // (the content process has started the drag and the parent has not begun its own): then the release that
+        // follows ends the content's, as Mozilla does when the parent's gesture stops
+        // (EventStateManager::StopTrackingDragGesture).
+        const session = this._parentDragSession();
+        if (session) {
+          const page = await this._pagePixels();
+          const point = page.inWindow(this._lastMousePosition.x, this._lastMousePosition.y);
+          this._sendDragEvent(this._pageTarget._window, 'dragcancel', point.x, point.y, 0, this._dragButtons);
+        }
         // Escape ends the gesture as surely as the release does, and the
         // watcher goes with it: it still holds the `dragstart` that started
         // this drag, so without this the next `mousemove` would adopt the very
@@ -1585,58 +1593,29 @@ export class PageHandler {
   }
 
   /**
-   * The content end we were talking to is gone, so everything aimed at it ends.
+   * A root's content went: `{rootId, isMain}`. The gesture ends with the main root's: a drag begun there has no
+   * page left to receive it, and the parent session, which does not depend on content speaking, ends with it. The
+   * end of a frame's process leaves the page's gesture where it is.
    *
-   * ⛔ A REQUEST AIMED AT A DOCUMENT USED TO OUTLIVE THE DOCUMENT. SimpleChannel
-   * keeps a pending request across a transport reset so that a NEW actor can
-   * replay it - right for a transport hiccup, wrong for anything only the old
-   * document could answer. Observed both ways: a `dispatchDragEvent` replayed
-   * into the NEXT document, and - on a reload during a drag - the actor removed
-   * with no replacement, the request pending for the life of the page, and
-   * `Page.dispatchMouseEvent` never answering again while `evaluate` and `url`
-   * kept working. [B216]
+   * It is `PageTarget.removeActor` that signals it, because that is the one measured to still arrive: it runs in
+   * the parent. `pageNavigationCommitted` and `pageReady` were tried first and do not arrive in that case - they
+   * come from content, which has stopped. [B216]
    *
-   * The transport is not the place to fix that: it does not know what a
-   * document is and should not. The caller does, and says so through
-   * `_sendToCurrentDocument`. This is the signal that ends those waits, and it
-   * is `PageTarget.removeActor` because that is the one measured to still
-   * arrive: it runs in the parent and does not depend on content speaking.
-   * `pageNavigationCommitted` and `pageReady` were tried first and do not
-   * arrive in that case - they come from content, which has stopped.
-   *
-   * ⛔ AND IT ENDS ONLY THE GESTURE AND THESE WAITS. An earlier version also
-   * disposed every pending event watcher here, on every actor swap - which is
-   * every navigation - and that broke input delivery: full e2e red 2 runs out
-   * of 2 on two different pointer actions, green 2 out of 2 without it. The
-   * gesture's own watcher already ends with the gesture.
+   * AND IT ENDS ONLY THE GESTURE. An earlier version also disposed every pending event watcher here, on every
+   * actor swap - which is every navigation - and that broke input delivery: full e2e red 2 runs out of 2 on two
+   * different pointer actions, green 2 out of 2 without it. The gesture's own watcher already ends with the
+   * gesture.
    */
-  // A root's content went: `{rootId, isMain}`. The gesture ends with the main root's, and a wait aimed at
-  // a root ends with it; the end of a frame's process leaves the page's gesture and waits where they are.
-  _onContentDetached({rootId, isMain} = {isMain: true}) {
+  _onContentDetached({isMain} = {isMain: true}) {
     if (isMain)
       this._endGesture();
-    for (const [fail, wait] of [...this._documentScopedWaits]) {
-      if (wait.rootId === rootId || (isMain && wait.isMain)) {
-        this._documentScopedWaits.delete(fail);
-        fail(new Error('the document this was aimed at is gone'));
-      }
-    }
   }
 
   /**
-   * Send to content, and give up if the document it was aimed at goes away.
-   * The plain `send` has no end of its own: see `_onContentDetached`.
+   * Whether the page has begun a drag in this gesture: the gesture's `dragstart` was seen, or the drag is adopted.
    */
-  async _sendToCurrentDocument(methodName, params) {
-    let fail;
-    const abandoned = new Promise((_, reject) => { fail = reject; });
-    // The drag is the main root's. A flag, not only its id: the id of the main root changes with the top.
-    this._documentScopedWaits.set(fail, {rootId: this._contentChannel.mainRootId(), isMain: true});
-    try {
-      return await Promise.race([this._contentPage.send(methodName, params), abandoned]);
-    } finally {
-      this._documentScopedWaits.delete(fail);
-    }
+  _dragStarted() {
+    return this._isDragging || !!this._dragGestureWatcher?.hasEvent('dragstart');
   }
 
   _disposeDragGestureWatcher() {
@@ -1659,13 +1638,57 @@ export class PageHandler {
    *
    * A page in that state is not degraded, it is dead to the pointer: every
    * later `mousedown` returns at once, every `mousemove` is redirected to
-   * `dispatchDragEvent`, and the page sees neither `mouseover` nor a click.
+   * the drag door, and the page sees neither `mouseover` nor a click.
    * Nothing recovers it, because the only two places that cleared the flag both
    * require being in a drag that ends well. [B216]
    */
   _endGesture() {
+    const wasDragging = this._isDragging;
     this._isDragging = false;
+    this._dragEntered = false;
+    this._dragButtons = 0;
     this._disposeDragGestureWatcher();
+    // A drag session of the parent that the gesture did not end (a reload, a closed page, a release that was
+    // refused) ends with the gesture, as undone: nothing was dropped. A session the door already ended is gone
+    // from the service, and there is nothing to do. The service has one session for the whole browser: only a
+    // gesture that was dragging can own it, and the parent session of another page's drag is not this one's to end.
+    const session = wasDragging ? this._parentDragSession() : null;
+    if (session) {
+      try {
+        session.endDragSession(false, 0);
+      } catch (e) {
+        // EndDragSessionImpl refuses exactly a session that is already over.
+      }
+    }
+  }
+
+  /**
+   * The drag session of the parent process, if there is one: the single session of a drag of the page. The
+   * content process starts the drag (the `dragstart` of the page) and the parent's first mouse move after it
+   * begins this session; every drag event of the drag door belongs to it.
+   */
+  _parentDragSession() {
+    return Cc["@mozilla.org/widget/dragservice;1"].getService(Ci.nsIDragService).getCurrentSession();
+  }
+
+  /**
+   * A drag event through the drag door of the parent (`windowUtils.jugglerSendDragEvent`), at a point of the window
+   * that `page.inWindow` gave, its id kept as this page's own like a mouse event's.
+   */
+  _sendDragEvent(win, type, x, y, modifiers, buttons) {
+    return this._keepOwnEventId(win.windowUtils.jugglerSendDragEvent(type, x, y, modifiers, buttons));
+  }
+
+  /**
+   * The drag events of a move while the parent has its session: the `dragenter` once, then the `dragover`. The id of
+   * the last one is what the command waits for.
+   */
+  _sendDragMove(win, point, modifiers, buttons) {
+    if (!this._dragEntered) {
+      this._dragEntered = true;
+      this._sendDragEvent(win, 'dragenter', point.x, point.y, modifiers, buttons);
+    }
+    return this._sendDragEvent(win, 'dragover', point.x, point.y, modifiers, buttons);
   }
 
   /**
@@ -1795,7 +1818,10 @@ export class PageHandler {
    * A mouse event to the widget, its id kept as this page's own (see `_ownEventIds`).
    */
   _sendMouseEvent(win, ...args) {
-    const id = win.windowUtils.jugglerSendMouseEvent(...args);
+    return this._keepOwnEventId(win.windowUtils.jugglerSendMouseEvent(...args));
+  }
+
+  _keepOwnEventId(id) {
     this._ownEventIds.add(id);
     if (this._ownEventIds.size > 256)       // the ids of events that were never acked do not stay for good
       this._ownEventIds.delete(this._ownEventIds.values().next().value);
@@ -2079,7 +2105,10 @@ export class PageHandler {
       this._pageTarget.ensureContextMenuClosed();
       // If someone asks us to dispatch mouse event outside of viewport, then we normally would drop it.
       if (!page.contains(x, y)) {
-        if (type !== 'mousemove')
+        // A drag never reaches the tab strip: while one is on (the page has begun it), the move that leaves the page
+        // is dropped like every other event outside it, instead of being the move off the web content below, which
+        // would be a mouse move of the window's corner for the parent session to carry.
+        if (type !== 'mousemove' || this._dragStarted())
           return;
 
         // A special hack: if someone tries to do `mousemove` outside of
@@ -2128,12 +2157,17 @@ export class PageHandler {
         // born during an earlier call, or in the gap between two of them.
         await this._adoptDragSessionIfStarted();
         if (this._isDragging) {
-          // The reply is the acknowledgement: jugglerSendDragEvent dispatches
-          // synchronously in the content process, so when it answers the
-          // dragover has reached the page or never will. It used to wait as well
-          // for the page's `dragover` to be reported, without a bound, and an
-          // event that reached no frame stopped the activation chain for good.
-          await this._sendToCurrentDocument('dispatchDragEvent', {type:'dragover', x, y, modifiers});
+          // The page has begun a drag; its session is the parent's. Until the parent has one, this move is a mouse
+          // move of the window like any other: the parent's drag gesture starts its session on it
+          // (EventStateManager::GenerateDragGesture). Then the drag door's events carry the drag, to whichever
+          // process owns the point; the id of the last one is what the command waits for.
+          if (!this._parentDragSession())
+            await sendEvents(['mousemove']);
+          if (this._parentDragSession()) {
+            // The buttons the gesture holds, which the platform reads at each event of the drag.
+            this._dragButtons = buttons;
+            lastEventId = this._sendDragMove(win, page.inWindow(x, y), modifiers, buttons);
+          }
           return;
         }
 
@@ -2190,14 +2224,35 @@ export class PageHandler {
         await this._adoptDragSessionIfStarted();
         try {
           if (this._isDragging) {
-            // Each reply is the acknowledgement (see the mousemove above).
-            await this._sendToCurrentDocument('dispatchDragEvent', {type: 'dragover', x, y, modifiers});
-            await this._sendToCurrentDocument('dispatchDragEvent', {type: 'drop', x, y, modifiers});
-            await this._sendToCurrentDocument('dispatchDragEvent', {type: 'dragend', x, y, modifiers});
-            // NOTE:
-            // - 'drop' event might not be dispatched at all, depending on dropAction.
-            // - 'dragend' event might not be dispatched at all, if the source element was removed
-            //   during drag. However, it'll be dispatched synchronously in the renderer.
+            // The release reaches the parent before it ended the content's wait: with no parent session yet, one
+            // move at the release point begins it, as a real mouse's last move does.
+            if (!this._parentDragSession())
+              await sendEvents(['mousemove']);
+            if (this._parentDragSession()) {
+              // The last `dragover`, at the release point, handled by the page before the answer is read: the
+              // drop effect the page chose comes from the page's own process to the parent session.
+              const point = page.inWindow(x, y);
+              // The platform reads the buttons at each event: the last `dragover` is before the release, and holds
+              // the button the command releases; the drop and the exit come after it and do not.
+              const released = [1, 4, 2, 8, 16][button] || 0;
+              const overId = this._sendDragMove(win, point, modifiers, (buttons || 0) | released);
+              lastEventId = overId;
+              await this._awaitInputHandled(overId, 'dragover', 0);
+              // As the platform's drag loop: a drop when the target accepted (a drop effect), the exit of the
+              // target when it did not. Each ends the session, and the session ends the drag of the source
+              // in its own process.
+              const dropEffect = this._parentDragSession()?.dataTransfer?.dropEffect;
+              lastEventId = this._sendDragEvent(win, dropEffect !== 'none' ? 'drop' : 'dragexit', point.x, point.y, modifiers,
+                  (buttons || 0) & ~released);
+              // NOTE:
+              // - 'drop' event might not be dispatched at all, depending on dropAction.
+              // - 'dragend' reaches the source from the session's end, in the source's process, and
+              //   might not at all if the source element was removed during the drag.
+            } else {
+              // The parent never began a session: its release stops its gesture and tells every process that
+              // started a drag to stop it (EventStateManager::StopTrackingDragGesture).
+              await sendEvents(['mouseup']);
+            }
           } else {
             await sendEvents(['mouseup']);
           }

@@ -203,7 +203,6 @@ export class PageAgent {
         frameViewport: this._frameViewport.bind(this),
         elementAtom: this._elementAtom.bind(this),
         dispatchKeyEvent: this._dispatchKeyEvent.bind(this),
-        dispatchDragEvent: this._dispatchDragEvent.bind(this),
         armLanding: this._armLanding.bind(this),
         dispatchTapEvent: this._dispatchTapEvent.bind(this),
         getFrameQuads: this._getFrameQuads.bind(this),
@@ -1183,29 +1182,6 @@ export class PageAgent {
     return { type, landed, seen: landing.seen, on: landed ? '' : describe(t) };
   }
 
-
-  async _dispatchDragEvent({type, x, y, modifiers}) {
-    const session = this._getCurrentDragSession();
-    const dropEffect = session.dataTransfer.dropEffect;
-
-    if ((type === 'drop' && dropEffect !== 'none') || type ===  'dragover') {
-      // [B212]: this used to call jugglerSendMouseEvent, which could never
-      // work. A drag event is a WidgetDragEvent, and the mouse synthesizer
-      // rejects every type outside its ten mouse strings with
-      // NS_ERROR_FAILURE - so `dragover` failed on every call, the drop never
-      // reached the target, and the failure also stopped the mouseup behind
-      // it. jugglerSendDragEvent is the drag door, built to mirror the
-      // platform's own drop target rather than the synthesized-for-tests path.
-      const win = this._frameTree.mainFrame().domWindow();
-      win.windowUtils.jugglerSendDragEvent(type, x, y, modifiers);
-      return;
-    }
-    if (type === 'dragend') {
-      const session = this._getCurrentDragSession();
-      session?.endDragSession(true);
-      return;
-    }
-  }
 
   async _insertText({text}) {
     // No stroke and no plan, but the text comes in its place among the keys: never before a key that waits.

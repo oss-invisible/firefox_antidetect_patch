@@ -68,6 +68,21 @@ class MOZ_RAII StealthJugglerMouseAck final {
       case eContextMenu:
         type = "contextmenu";
         break;
+      // A drag event of the drag door (jugglerSendDragEvent) is a mouse event
+      // by class (WidgetDragEvent derives from WidgetMouseEvent) and carries
+      // the id the same way; the renderer that handles it is the one of the
+      // process that owns the point, which the parent routed it to. dragenter
+      // is not acked: the door's caller waits for the last event it sent, and
+      // that one is a dragover, a drop or an exit.
+      case eDragOver:
+        type = "dragover";
+        break;
+      case eDrop:
+        type = "drop";
+        break;
+      case eDragExit:
+        type = "dragexit";
+        break;
       default:
         return;
     }
