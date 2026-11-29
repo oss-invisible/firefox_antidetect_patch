@@ -31,7 +31,7 @@
   "gfx/2d/StealthGlyphCoverage.cpp": "1bb965705c8f199b62e0ea39d8a37c28226bb3142867aaf6b5f29330d2872fe0",
   "gfx/2d/StealthGlyphCoverage.h": "c3ca601c3832c0101ab76ba03900fcad6500ede5e5627a33c582a772ff91de10",
   "gfx/tests/gtest/StealthFontMetricsTests.mozbuild": "f454fac82ac28c6d04cc6f4adb43f281d95c8da387e0f2b9e9491d57619ac0a4",
-  "gfx/tests/gtest/TestStealthBundledConsolas.h": "1708960e95508537d59125b2559b0d7dd202cb8983f9ae134026ef182aa0803f",
+  "gfx/tests/gtest/TestStealthBundledConsolas.h": "553064f4cda7dfc5e45dcdf69a2d1e8c3ba55ef5f419c33a84c069b62f2e8efa",
   "gfx/tests/gtest/TestStealthFontMetrics.cpp": "c6d2289e0f2b7230a6906a4147a726a71c3aa4beded92c4fc19d85537d024b74",
   "gfx/tests/gtest/TestStealthHBFace.cpp": "9b1d2deef12e90d0e08655c871aadcb48d45f4f6ab439387ed0e20400f488631",
   "gfx/tests/gtest/TestStealthTextQuality.cpp": "bef66b23e42b3950b5a6c09f06680cc4058622702a15e615aef3dbf3f5ba9193",

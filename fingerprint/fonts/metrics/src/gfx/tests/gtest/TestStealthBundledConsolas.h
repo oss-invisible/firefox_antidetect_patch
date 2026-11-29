@@ -50,8 +50,10 @@ inline RefPtr<FontData> StealthLoadBundledConsolas(nsCString& aTried) {
           NS_FAILED(file->Append(u"consola7_00.ttf"_ns))) {
         break;
       }
-      nsAutoCString path;
-      file->GetNativePath(path);
+      // GetPath, not GetNativePath: GetNativePath(nsACString&) exists only where a native path is narrow (not on Windows).
+      nsAutoString wide;
+      file->GetPath(wide);
+      const NS_ConvertUTF16toUTF8 path(wide);
       aTried.AppendPrintf(" [%s]", path.get());
       nsCString bytes;
       nsCOMPtr<nsIInputStream> stream;
