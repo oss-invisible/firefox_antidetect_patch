@@ -25,6 +25,8 @@
 
 #include "FontData.h"
 #include "StealthDesignFontAccess.h"
+#include "StealthHBFace.h"
+#include "TestStealthBundledConsolas.h"
 #include "gfxFT2FontBase.h"
 #include "gfxFont.h"
 #include "gfxFontEntry.h"
@@ -70,67 +72,6 @@ struct RestoreStealthFontMetricsStock {
 constexpr double kStealthConsolasSize = 19.5;
 // 60 app units per CSS px / 1.5.
 constexpr int32_t kStealthAppUnitsPerDevPixel = 40;
-
-// The bundled file, as the product ships it in <GRE>/fonts. Its absence is a
-// real failure (the font is part of the product), so the caller asserts; the
-// places looked at go to aTried for the message.
-RefPtr<FontData> StealthLoadBundledConsolas(nsCString& aTried) {
-  for (const char* key : {NS_GRE_DIR, NS_XPCOM_CURRENT_PROCESS_DIR}) {
-    nsCOMPtr<nsIFile> dir;
-    if (NS_FAILED(NS_GetSpecialDirectory(key, getter_AddRefs(dir)))) {
-      aTried.AppendPrintf(" [%s: no such directory]", key);
-      continue;
-    }
-    // The directory itself, then its parent (a gtest libxul lives one level
-    // below the application).
-    for (int level = 0; level < 2 && dir; ++level) {
-      nsCOMPtr<nsIFile> file;
-      if (NS_FAILED(dir->Clone(getter_AddRefs(file))) ||
-          NS_FAILED(file->Append(u"fonts"_ns)) ||
-          NS_FAILED(file->Append(u"consola7_00.ttf"_ns))) {
-        break;
-      }
-      nsAutoCString path;
-      file->GetNativePath(path);
-      aTried.AppendPrintf(" [%s]", path.get());
-      nsCString bytes;
-      nsCOMPtr<nsIInputStream> stream;
-      if (NS_SUCCEEDED(
-              NS_NewLocalFileInputStream(getter_AddRefs(stream), file))) {
-        const nsresult rv = NS_ConsumeStream(stream, UINT32_MAX, bytes);
-        stream->Close();
-        if (NS_SUCCEEDED(rv) && !bytes.IsEmpty()) {
-          // FontData owns a malloc'd buffer and frees it.
-          auto* buffer = static_cast<uint8_t*>(malloc(bytes.Length()));
-          if (!buffer) {
-            return nullptr;
-          }
-          memcpy(buffer, bytes.get(), bytes.Length());
-          const uint8_t* owned = buffer;
-          return new FontData(std::move(owned), bytes.Length());
-        }
-      }
-      nsCOMPtr<nsIFile> parent;
-      dir->GetParent(getter_AddRefs(parent));
-      dir = parent;
-    }
-  }
-  return nullptr;
-}
-
-// A NEW entry on aData (main thread), so the font made from it next has its
-// metrics computed under the prefs set now.
-already_AddRefed<gfxFontEntry> StealthMakeConsolasEntry(FontData* aData) {
-  gfxPlatformFontList* pfl = gfxPlatformFontList::PlatformFontList();
-  if (!pfl) {
-    return nullptr;
-  }
-  return pfl->MakePlatformFont(
-      "StealthFontMetricsConsolas"_ns,
-      mozilla::WeightRange(mozilla::FontWeight::NORMAL),
-      mozilla::WidthRange(mozilla::FontWidth::NORMAL),
-      mozilla::SlantStyleRange(mozilla::FontSlantStyle::NORMAL), aData);
-}
 
 // gfxFont::Metrics::aveCharWidth of the font at 19.5px on aEntry: making the
 // font is what runs gfxFT2FontBase::InitMetrics, on the calling thread. -1 if
@@ -346,7 +287,7 @@ TEST_F(StealthFontMetrics, DesignGlyphBoundsAreTheDesignBox)
 
   hb_glyph_extents_t ext;
   {
-    const auto face(fe->GetHBFace());
+    const auto face(StealthGetHBFace(fe));
     hb_face_t* hbFace = face;
     ASSERT_NE(nullptr, hbFace);
     hb_font_t* hbFont = hb_font_create(hbFace);

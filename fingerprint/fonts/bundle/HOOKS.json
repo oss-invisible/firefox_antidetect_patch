@@ -131,29 +131,6 @@
  {
   "file": "gfx/thebes/gfxFontEntry.h",
   "function": "class gfxFontEntry {",
-  "kind": "rewrite",
-  "form": "excepted",
-  "line": "    operator hb_face_t*() const& { return mFace; }  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "removed": "    operator hb_face_t*() const { return mFace; }",
-  "test": "wrapper:tests/test_screenshot_of_text_returns_linux_e2e.py::test_a_screenshot_of_a_page_with_text_returns",
-  "exception": "a change of type, not a hook: the conversion of AutoHBFace is ref-qualified (const& and const&& = delete), so binding the result of GetHBFace() to a raw pointer is a compile error. Introduced by 098cf5f777 (fingerprint/fonts/bundle, 2026-10-05) after the one wrong caller of fourteen, gfxHarfBuzzShaper::GetDesignFont, left a dangling pointer: 6 of 10 browsing sessions died against 0 after the fix. The two lines stay as they are today (G35, G24); the pm decides later whether to restore Mozilla's line",
-  "reason_kind": "declaration",
-  "pm": "approvato"
- },
- {
-  "file": "gfx/thebes/gfxFontEntry.h",
-  "function": "class gfxFontEntry {",
-  "kind": "rewrite",
-  "form": "excepted",
-  "line": "    operator hb_face_t*() const&& = delete;  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "test": "wrapper:tests/test_screenshot_of_text_returns_linux_e2e.py::test_a_screenshot_of_a_page_with_text_returns",
-  "exception": "second line of the same change of type (see the line above); stays as it is today (G35, G24)",
-  "reason_kind": "declaration",
-  "pm": "approvato"
- },
- {
-  "file": "gfx/thebes/gfxFontEntry.h",
-  "function": "class gfxFontEntry {",
   "kind": "add",
   "form": "member",
   "line": "  bool ShouldPublishCharacterMap() const;  // STEALTH-HOOK(fingerprint/fonts/bundle)",

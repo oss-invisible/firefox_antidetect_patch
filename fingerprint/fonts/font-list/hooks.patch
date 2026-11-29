@@ -148,7 +148,7 @@ index c0f294db13dd6acc29478169961c3fee751ed097..07d63c1b44147ffdbcefce8e287a2c06
    void AddSubstitute(const nsCString& aSubstituteName,
                       const nsCString& aActualFontName, bool aIsHardcoded)
 diff --git a/gfx/thebes/gfxFcPlatformFontList.cpp b/gfx/thebes/gfxFcPlatformFontList.cpp
-index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..8e3c2404db887bb46a894268cef16792056f04b2 100644
+index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..c67d89f29069e7cb08ff5c0c25b7c3c304a6c6a3 100644
 --- a/gfx/thebes/gfxFcPlatformFontList.cpp
 +++ b/gfx/thebes/gfxFcPlatformFontList.cpp
 @@ -59,6 +59,8 @@
@@ -160,15 +160,6 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..8e3c2404db887bb46a894268cef16792
  using namespace mozilla;
  using namespace mozilla::gfx;
  using namespace mozilla::intl;
-@@ -509,7 +511,7 @@ gfxFontconfigFontEntry::AutoHBFace gfxFontconfigFontEntry::GetHBFace() {
-       NS_WARNING(nsPrintfCString("fallback to gfxFontEntry::GetHBFace for %s",
-                                  Name().get())
-                      .get());
--      face = hb_face_reference(gfxFontEntry::GetHBFace());
-+      face = StealthBaseHBFaceRef(this);  // STEALTH-HOOK(fingerprint/fonts/font-list)
-       useTableCache = true;
-     }
-     AutoWriteLock lock(mLock);
 @@ -626,7 +628,7 @@ nsresult gfxFontconfigFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {
    if (NS_SUCCEEDED(rv)) {
      gfxPlatformFontList* pfl = gfxPlatformFontList::PlatformFontList();
@@ -194,15 +185,6 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..8e3c2404db887bb46a894268cef16792
    // for data fonts, read directly from the font data
    if (auto* ufd = GetUserFontData()) {
      return gfxFontUtils::GetTableFromFontData(ufd->Data(), aTableTag);
-@@ -675,7 +679,7 @@ hb_blob_t* gfxFontconfigFontEntry::GetFontTableInternal(uint32_t aTableTag) {
-     return gfxFontEntry::GetFontTableInternal(aTableTag);
-   }
- 
--  auto* table = hb_face_reference_table(GetHBFace(), aTableTag);
-+  auto* table = StealthHBFaceTable(this, aTableTag);  // STEALTH-HOOK(fingerprint/fonts/font-list)
-   return table != hb_blob_get_empty() ? table : nullptr;
- }
- 
 @@ -751,6 +755,7 @@ double gfxFontconfigFontEntry::GetAspect(uint8_t aSizeAdjustBasis) {
  
  static void PrepareFontOptions(FcPattern* aPattern, int* aOutLoadFlags,
