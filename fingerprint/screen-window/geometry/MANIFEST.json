@@ -53,7 +53,7 @@
   "xpfe/appshell/StealthXULBrowserWindow.h": "100644"
  },
  "sha256": {
-  "dom/events/test/gtest/TestStealthWindowGeometry.cpp": "bd18c76b363f0fbc5e08e6b56b6a9180354f2c6c149a64dff191b35c285386f0",
+  "dom/events/test/gtest/TestStealthWindowGeometry.cpp": "19ee6f66a91fbb1494387c41a02b750a704e9cea5ca3f0cdebfea9734ddaa248",
   "dom/ipc/StealthChromeDelta.h": "50b01d6ebf61ef32bac61c9dc643794b91656f0b10626685f5db046915122d91",
   "dom/ipc/StealthChromeOffset.h": "e640cf832dcf920ebe4068c066156c0cb5bc3d8d261dbac3d81645dbd9ed0eb3",
   "dom/ipc/StealthGetDimensionInfo.h": "5632b31c4c08101551bca76d1d63fc91e61eca67db5490b9b0d7eea19af7962c",

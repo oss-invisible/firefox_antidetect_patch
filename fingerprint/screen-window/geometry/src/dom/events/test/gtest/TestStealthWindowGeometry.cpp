@@ -665,10 +665,14 @@ TEST(StealthWindowGeometry, ARealPopupBeyondTheRealScreenIsClampedByMozillasOwnC
   const LayoutDeviceIntRect realAvail(0, 0, 1920, 1032);
   const gfx::StealthWindowFrame frame{8, 1, 72, 0};
 
-  // The page asks for left=2000, top=1200, 500x400 (CSS, inner) at scale 1.
+  // The page asks for left=2000, top=800, 500x400 (CSS, inner) at scale 1.
+  // The outer window is 500 + 2 * 8 = 516 wide and 72 + 400 + 8 = 480 tall
+  // in device pixels. It fits the DECLARED work area (2000 + 516 = 2516 <= 2560
+  // and 800 + 480 = 1280 <= 1392) and exceeds the REAL one on both axes
+  // (2516 > 1920 and 1280 > 1032).
   gfx::StealthPopupRequest request;
   request.mLeft = Some(2000);
-  request.mTop = Some(1200);
+  request.mTop = Some(800);
   request.mWidth = Some(500);
   request.mHeight = Some(400);
   request.mWidthIsInner = true;
@@ -677,20 +681,23 @@ TEST(StealthWindowGeometry, ARealPopupBeyondTheRealScreenIsClampedByMozillasOwnC
   const LayoutDeviceIntPoint declared = gfx::StealthDeclaredPopupPosition(
       request, frame, declaredAvail, 1.0f,
       Span<const LayoutDeviceIntPoint>(&maximizedOpener, 1));
-  // It fits the DECLARED screen, so it is the page's own position.
-  EXPECT_EQ(declared, LayoutDeviceIntPoint(2000, 1200));
+  // It fits the declared screen, so the clamp leaves it: the page's own
+  // position.
+  EXPECT_EQ(declared, LayoutDeviceIntPoint(2000, 800));
 
   // Our input to Mozilla's clamp: the declared position in desktop pixels,
-  // here at a desktop-to-device scale of 1 and at 1.5.
+  // at a desktop-to-device scale of 1 (the same numbers) and of 1.5
+  // (2000 / 1.5 = 1333.33 -> 1333, 800 / 1.5 = 533.33 -> 533).
   EXPECT_EQ(gfx::StealthRealPopupPosition(declared,
                                           DesktopToLayoutDeviceScale(1.0f)),
-            DesktopIntPoint(2000, 1200));
+            DesktopIntPoint(2000, 800));
   EXPECT_EQ(gfx::StealthRealPopupPosition(declared,
                                           DesktopToLayoutDeviceScale(1.5f)),
-            DesktopIntPoint(1333, 800));
+            DesktopIntPoint(1333, 533));
 
   // After the clamp the real window (516 x 480 device px) sits inside the real
-  // work area, and the declared position is the same value as before.
+  // work area: x = 1920 - 516 = 1404, y = 1032 - 480 = 552. The declared
+  // position is the same value as before.
   const DesktopIntPoint real = gfx::StealthRealPopupPosition(
       declared, DesktopToLayoutDeviceScale(1.0f));
   const int32_t x = gfx::StealthClampPopupAxis(
@@ -705,6 +712,32 @@ TEST(StealthWindowGeometry, ARealPopupBeyondTheRealScreenIsClampedByMozillasOwnC
                 request, frame, declaredAvail, 1.0f,
                 Span<const LayoutDeviceIntPoint>(&maximizedOpener, 1)),
             declared);
+}
+
+// A page position beyond the DECLARED work area is moved by Firefox's own rule
+// (the clamp of SizeOpenedWindow, nsWindowWatcher.cpp:2430-2452: if
+// position + size > end then position = end - size; then if position < start
+// then position = start) onto the declared work area. Request: left=2000,
+// top=1200, 500x400 inner at scale 1, so the outer window is 516 x 480 device
+// px and the declared work area is 0,0 2560x1392. x: 2000 + 516 = 2516 <= 2560
+// stays 2000. y: 1200 + 480 = 1680 > 1392, so y = 1392 - 480 = 912 (>= 0).
+TEST(StealthWindowGeometry, APopupBeyondTheDeclaredScreenIsClampedOntoTheDeclaredScreen)
+{
+  const LayoutDeviceIntRect declaredAvail(0, 0, 2560, 1392);
+  const gfx::StealthWindowFrame frame{8, 1, 72, 0};
+
+  gfx::StealthPopupRequest request;
+  request.mLeft = Some(2000);
+  request.mTop = Some(1200);
+  request.mWidth = Some(500);
+  request.mHeight = Some(400);
+  request.mWidthIsInner = true;
+  request.mHeightIsInner = true;
+  const LayoutDeviceIntPoint maximizedOpener(-8, -8);
+  EXPECT_EQ(gfx::StealthDeclaredPopupPosition(
+                request, frame, declaredAvail, 1.0f,
+                Span<const LayoutDeviceIntPoint>(&maximizedOpener, 1)),
+            LayoutDeviceIntPoint(2000, 1392 - 480));
 }
 
 // An unpositioned popup that staggers: the real window goes to the staggered
