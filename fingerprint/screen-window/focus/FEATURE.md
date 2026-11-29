@@ -10,10 +10,10 @@ With `zoom.stealth.focus.ignore_os_deactivation` (B149) the window keeps its
 activation when the SYSTEM takes it away (another application, another
 session's window on the same display) and loses it only to this session's own
 windows, whose activation arrives as `WindowActivated` and lowers the window
-it replaces there, with the same blur a page sees in any Firefox. Measured: a
-second visible session on one display took the focus of the first 4 times in
-4, and a window opened on the host's desktop 6 in 6, so a page read
-`document.hasFocus()` false while nothing in its own session had moved.
+it replaces there, with the same blur a page sees in any Firefox. Without it, a
+second visible session on one display takes the focus of the first, and so does
+a window opened on the host's desktop, so a page reads
+`document.hasFocus()` false while nothing in its own session has moved.
 `focusmanager.testmode` stops that too but also emulates every raise, and a
 page can tell: `hasFocus()` turns false with no blur event (3 in 3).
 
@@ -35,7 +35,7 @@ All in `xpfe/appshell/AppWindow.cpp`, one line each; the logic is in
   are those of an ordinary switch. Left to `WindowRaised`, the lowering travels
   with the raise's id, the page's process has already given up its active
   window when the deactivation arrives, and `document.hasFocus()` turns false
-  with no blur event (measured, 4 in 4, when the session opened another page).
+  with no blur event (when the session opens another page).
   It is an anchor and not a notice at the top of the function because the
   notice would run before Mozilla re-reads `mDocShell->GetWindow()` and the
   focus manager, and the lowering runs blur handlers that can close the window.

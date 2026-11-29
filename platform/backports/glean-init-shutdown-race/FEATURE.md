@@ -6,8 +6,8 @@ Test: `dispatcher::test::flush_init_runs_final_task_after_full_preinit_buffer` o
 
 ## What it does
 
-Mozilla bug 2072668, mozilla/glean pull request 3727 (merged 2026-10-30, tip 2874dc1ef164a09f1424a7c4578ec92a1eec4fe0): a race between
-Glean's init thread and `shutdown()`. The init thread flushed the pre-init queue and then, on its own thread, recorded
+Mozilla bug 2072668, mozilla/glean pull request 3727 (tip 2874dc1ef164a09f1424a7c4578ec92a1eec4fe0): a race between
+Glean's init thread and `shutdown()`. The init thread flushes the pre-init queue and then, on its own thread, records
 `glean.error.preinit_tasks_overflow` and the `pre_init` health ping (`record_dir_info_and_submit_health_ping`) through the synchronous
 API. A process that shuts down right after it starts (a gtest does) lets `shutdown()` close the rkv database in between, and the
 synchronous call panics in `storage()` ("No database found"); the panic aborts the process.
@@ -23,7 +23,7 @@ in the crate's `.cargo_vcs_info.json`). No adaptation was needed: the three comm
 vendored part, checksum line included) is what the replay produces, and `check --against <tag>` fails when it is not.
 
 The folder goes when Mozilla vendors a glean-core that has commit 2874dc1ef164: at that port the replay finds the commits already in the
-revision and the folder is taken out. Which Firefox release that is, is not known: Bugzilla 2072668 (a tracking bug for the crash signature) was still NEW on 2026-11-25, with Firefox 159 wontfix, 160 affected and 161 to 163 unset.
+revision and the folder is taken out. Which Firefox release that is, is not known: Bugzilla 2072668 (a tracking bug for the crash signature) is NEW, with Firefox 159 wontfix, 160 affected and 161 to 163 unset.
 
 ## Hooks in Mozilla files
 

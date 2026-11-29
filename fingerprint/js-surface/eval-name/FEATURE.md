@@ -20,12 +20,12 @@ are comments.
 
 All in `js/src/debugger/Frame.cpp`, function `EvaluateInEnv`:
 
-- (declared value) the second line of `const char* filename = ...` is Mozilla's conditional expression with our literal in the default branch: `evalOptions.filename() ? evalOptions.filename() : "eval code";` (Mozilla's literal was "debugger eval code").
-- (declared value) `.setIntroductionType("eval")` in the same CompileOptions builder chain (Mozilla's literal was "debugger eval"); the multi-line comment that follows in Mozilla's chain stays.
+- (declared value) the second line of `const char* filename = ...` is Mozilla's conditional expression with our literal in the default branch: `evalOptions.filename() ? evalOptions.filename() : "eval code";` (Mozilla's literal is "debugger eval code").
+- (declared value) `.setIntroductionType("eval")` in the same CompileOptions builder chain (Mozilla's literal is "debugger eval"); the multi-line comment that follows in Mozilla's chain stays.
 
 Two lines of Mozilla's stay rewritten (a literal cannot be wrapped): a change of Mozilla's on either is the conflict signal at the next port. The marker sits on each of the two lines.
 
-Why: Juggler's `Runtime.evaluate` runs the page's code through the debugger; without a filename of its own Mozilla names that code "debugger eval code" and gives it the introduction type "debugger eval". A page reads both through `Error.stack` and the introduction data of a script, so they tell a driven browser from a user's one. A filename given by the caller still wins. (This explanation used to be a three-line comment above the filename in Mozilla's file; it lives here now.)
+Why: Juggler's `Runtime.evaluate` runs the page's code through the debugger; without a filename of its own Mozilla names that code "debugger eval code" and gives it the introduction type "debugger eval". A page reads both through `Error.stack` and the introduction data of a script, so they tell a driven browser from a user's one. A filename given by the caller still wins.
 
 ## Our own files
 

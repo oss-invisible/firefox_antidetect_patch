@@ -13,15 +13,12 @@ inside Mozilla's.
   (STEALTH_BRANCH_README.md), the anonymous launch counter's disclosure (what is
   sent, when, why; the address is a constant of
   browser/components/StealthLaunchCounter.sys.mjs), where to report bugs of the
-  fork, and the notice that the project is an unaffiliated fork of Firefox. Moved
-  verbatim from README.md.
+  fork, and the notice that the project is an unaffiliated fork of Firefox.
 - `STEALTH_CLAUDE.md`: the instructions for agents working in this tree (the
-  workbench, how to build, CI). Moved verbatim from CLAUDE.md; the text is old
-  (branch stealth/157, a firefox-150 build mirror) and is not corrected here.
+  workbench, how to build, CI). Its text names an old branch and build mirror and is not corrected here.
 - `release-out/.gitignore` (`*` and `!.gitignore`): git ignores everything the
-  release script writes under release-out/, which the root .gitignore used to
-  say with one line. The file is tracked so the directory exists.
-- `STEALTH_BRANCH_README.md`: the branch's own readme (unchanged).
+  release script writes under release-out/. The file is tracked so the directory exists.
+- `STEALTH_BRANCH_README.md`: the branch's own readme.
 
 ## Hooks in Mozilla files
 

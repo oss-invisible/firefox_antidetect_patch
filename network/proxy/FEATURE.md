@@ -6,10 +6,10 @@ Test: juggler/tests/system_proxy_is_off_by_default.test.mjs (node; it reads the 
 
 ## What it does
 
-The engine does not read the host's proxy settings. `network.proxy.type` defaulted to 5 (system): the parent created the system
-settings object when the proxy service started (the WinINet Internet Settings key, its change watcher, the `*_proxy` variables) and
-asked it again for every channel, even when Juggler gives the proxy. The default is now 0 (direct): `PrefsChanged` never creates the
-object and `Resolve_Internal` returns before any host read. Juggler's channel filter is unchanged. A profile or `extra_prefs` can
+The engine does not read the host's proxy settings. Mozilla's default of `network.proxy.type` is 5 (system): the parent creates the system
+settings object when the proxy service starts (the WinINet Internet Settings key, its change watcher, the `*_proxy` variables) and
+asks it again for every channel, even when Juggler gives the proxy. The default is 0 (direct): `PrefsChanged` never creates the
+object and `Resolve_Internal` returns before any host read. Juggler's channel filter is not touched. A profile or `extra_prefs` can
 still set another type.
 
 ## Hooks in Mozilla files

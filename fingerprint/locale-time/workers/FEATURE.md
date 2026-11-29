@@ -2,7 +2,7 @@
 
 Category: other, spoof
 Prefs: none read directly (the session's prefs are read by intl/locale/StealthSessionPrefs.h, not in this folder)
-Test: wrapper tests/test_context_locale_e2e.py::test_a_context_locale_reaches_navigator_intl_and_the_header (dedicated, shared and service workers of a context whose language differs from the launch one); new, to write in the wrapper: test_an_audio_worklet_of_a_context_speaks_its_language_and_zone, test_a_running_worker_follows_a_language_set_after_its_birth, test_a_worker_with_its_own_language_ignores_the_accept_languages_pref, test_a_service_worker_of_a_context_with_its_own_zone_has_it. Browser test dom/base/test/browser_stealth_language_workers.js (dedicated, nested, shared; no workflow of the series runs it).
+Test: wrapper tests/test_context_locale_e2e.py::test_a_context_locale_reaches_navigator_intl_and_the_header (dedicated, shared and service workers of a context whose language differs from the launch one); to write in the wrapper: test_an_audio_worklet_of_a_context_speaks_its_language_and_zone, test_a_running_worker_follows_a_language_set_after_its_birth, test_a_worker_with_its_own_language_ignores_the_accept_languages_pref, test_a_service_worker_of_a_context_with_its_own_zone_has_it. Browser test dom/base/test/browser_stealth_language_workers.js (dedicated, nested, shared; no workflow of the series runs it).
 
 ## What it does
 
@@ -10,7 +10,7 @@ A worker (dedicated, shared, service) and a worklet speak the language and keep 
 
 ## Hooks in Mozilla files
 
-Every hook is one line with the marker `// STEALTH-HOOK(fingerprint/locale-time/workers)`. Every anchor stays at the moment where the code ran before the rework; no row was moved.
+Every hook is one line with the marker `// STEALTH-HOOK(fingerprint/locale-time/workers)`.
 
 - `dom/serviceworkers/ServiceWorkerPrivate.cpp`: include of `StealthServiceWorkerDeclaration.h` in our block after Mozilla's includes; anchor `StealthWorkerDeclaration(mInfo->Principal(), mRemoteWorkerData);` right after the statement that fills `registrationDescriptor` in `RefreshRemoteWorkerData` (last statement of the function, G30). It passes the two private fields it needs (G14).
 - `dom/serviceworkers/moz.build`: `UNIFIED_SOURCES += ["StealthServiceWorkerDeclaration.cpp"]` after the closing bracket.
@@ -28,8 +28,8 @@ Every hook is one line with the marker `// STEALTH-HOOK(fingerprint/locale-time/
 
 ## Why these decisions
 
-- Constructors (WorkerPrivate, WorkletLoadInfo): the hook stays in the body at today's moment (G23), not in the initialization list, because the order of construction would change.
-- B165, B334, B346: the realm arguments were empty literals once. The language until 2026-08-20: the worker spoke the machine's locale while its page spoke the declared one, in all of Intl and in toLocaleString (B165). The zone until firefox-50: the worker took the PROCESS's zone, the `TZ` the core put in the environment, which was right only where `TZ` was; on Windows the C runtime and ICU read `TZ` differently and no value satisfies both, so America/Phoenix gave the machine's zone in a Worker (B334), and a second context with a zone of its own gave the session's (B346). Until firefox-50 a worklet's realm got only resistFingerprinting's values: it took the process's zone and a default locale nobody set (WorkletThread, "FIXME: JS_SetDefaultLocale"), so Intl in an AudioWorklet answered en-US whatever the session declared.
+- Constructors (WorkerPrivate, WorkletLoadInfo): the hook stays in the body (G23), not in the initialization list, because the order of construction would change.
+- B165, B334, B346: the realm arguments are never empty literals. Language: the worker would speak the machine's locale while its page speaks the declared one, in all of Intl and in toLocaleString (B165). Zone: the worker would take the PROCESS's zone, the `TZ` the core puts in the environment, which is right only where `TZ` is; on Windows the C runtime and ICU read `TZ` differently and no value satisfies both, so America/Phoenix would give the machine's zone in a Worker (B334), and a second context with a zone of its own would give the session's (B346). A worklet's realm would get only resistFingerprinting's values: it would take the process's zone and a default locale nobody set (WorkletThread, "FIXME: JS_SetDefaultLocale"), so Intl in an AudioWorklet would answer en-US whatever the session declares.
 - The values of a worklet are read on the main thread when the worklet is created and never modified: any thread may read them.
 - `dom/workers/WorkerLoadInfo.h` carries three fields (`mLanguageOverrideLocale`, `mLanguageOverride`, `mTimezoneOverride`) that also reach service workers from the context of the registration (`RefreshRemoteWorkerData`); `WorkerPrivate`'s constructor fills empty ones with the session's (`intl/locale/StealthSessionPrefs.h`).
 - Cost: `StealthWorkerDeclaration` walks every `BrowsingContextGroup` on each `RefreshRemoteWorkerData` (each service-worker spawn). Main thread only.

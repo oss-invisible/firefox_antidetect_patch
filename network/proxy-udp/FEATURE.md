@@ -41,7 +41,7 @@ The UDP is decided where a socket is born. `NrSocket::create` (ICE sockets) and 
 `setSocksProxy`) push the SOCKS UDP layer (netwerk/socket/nsSOCKSUDPIOLayer) when the proxy is SOCKS5. The layer returns at
 once: the association (resolve, connect, greeting, auth, UDP ASSOCIATE) is made afterwards on the socket thread, the first
 datagrams are held (16 at most) and sent when it is ready, so a candidate is not late. The layer is pushed before the bind (an
-AF_INET6 socket is made dual-stack, which a bound one can no longer be) and the socket takes its road, an association of the pool
+AF_INET6 socket is made dual-stack, which a bound one cannot be) and the socket takes its road, an association of the pool
 included, only once it is born: after a bind that worked (`StealthBindAndBear` in `NrSocket::create`, `nsSOCKSUDPIOLayerSocketBorn`
 after the `PR_Bind` of `nsUDPSocket`). A port the system refuses (in use, or a range Windows keeps for itself) is a socket that is
 never born and takes nothing, so the socket born after a run of refused ports finds the ready associations. A proxy without UDP is a router that
@@ -81,7 +81,7 @@ Every hook is one line with the marker, in a form of the contract; the explanati
   type is refused, only "no proxy" opens the socket plain; a guard on top would have to copy the list of proxy types). In `OpenWithoutHttpProxy`, after Mozilla parsed the
   local address, `StealthTcpSocketBorn(this, &prAddr);` (the name context of the transport and the wildcard bind address; marker of fingerprint/webrtc/declared-network).
 - `dom/media/webrtc/transport/nr_socket_proxy_config.{h,cpp}`: `UdpProxy()` and the member `mUdpProxy` (the last line of the `Private` block: the aggregate initialisation
-  needs `mProxyConfig` first, an approved exception), and the lookup started where the `Private` is made: Mozilla's `new Private({aProxyConfig})` inside
+  needs `mProxyConfig` first, a declared exception), and the lookup started where the `Private` is made: Mozilla's `new Private({aProxyConfig})` inside
   `net::StealthPcUdpProxyOf(aProxyConfig, <it>)` in the initialiser of `mPrivate` (a wrap of the expression, netwerk/socket; it starts the lookup on the new `Private`
   and hands it back, and the lookup has to start before the first socket of the gather asks for the proxy).
 - `dom/media/webrtc/transport/nr_socket_prsock.{h,cpp}`: the NrSocket takes the proxy config of its PeerConnection (`NrSocket(config)` is an added constructor, Mozilla's default
@@ -95,16 +95,16 @@ Every hook is one line with the marker, in a form of the contract; the explanati
 - `netwerk/base/nsIUDPSocket.idl`: the forward declaration and `setSocksProxy`, one line each. `nsUDPSocket.{h,cpp}`: the member `mSocksProxy` and the three hooks of
   `InitWithAddress` and `GetFileDescriptor`, calls into `nsSOCKSUDPIOLayer.h` with the field of the socket (`StealthSocksUdpLayerFailed` after the open, `StealthSocksUdpBorn` after the bind,
   `StealthSocksUdpHasNoHandle` after the assertion of `GetFileDescriptor`); `nsUDPSocket::SetSocksProxy` is defined in `netwerk/socket/StealthPcUdpProxy.cpp`. `nsProxyInfo.h`: the declaration of `IsSOCKS5`, defined in
-  the same file of ours. `nsIProxyInfo.idl`: the flag `CARRIES_COHERENT_UDP`, a value of ours in a slot of Mozilla's numbered space (an approved exception: the Juggler reads it
+  the same file of ours. `nsIProxyInfo.idl`: the flag `CARRIES_COHERENT_UDP`, a value of ours in a slot of Mozilla's numbered space (a declared exception: the Juggler reads it
   by name; the node test the_flag_of_the_coherent_udp_has_a_bit_of_its_own fails if another constant takes the bit).
 - `netwerk/protocol/http/{AlternateServices,DnsAndConnectSocket,Http3Session,HttpBaseChannel,HttpConnectionUDP}.cpp`: the HTTP/3 gates, each a call into `StealthHttp3Socks.h` with
   Mozilla's expression as an argument (`StealthProxyAllowsHttp3`, `StealthHttp3ThroughSocks5`, `StealthSocksResolvesHost`, `StealthUseNsprForSocksUdp`,
   `StealthSocksProxyIsHttp3Capable`) or an anchor in `InitCommon` after the TRR block (`StealthSocksProxyOfUdpSocketFailed`). `Http3ConnectUDPStream::SetSocksProxy` (not implemented: the
-  CONNECT-UDP stream has its own proxy) is defined in `StealthHttp3Socks.cpp`; the file is Mozilla's again.
-- `netwerk/socket/nsSOCKSIOLayer.cpp`: one call that warms the pool (`nsSOCKSUDPIOLayerWarm`: the design moves it to the top of the function, it stays where it is, because it is one
-  line with a condition); the include block of ours; and the rewritten connect of the IPv6-literal gate (marker network/ipv6-literal, an approved exception).
+  CONNECT-UDP stream has its own proxy) is defined in `StealthHttp3Socks.cpp`; the file is Mozilla's.
+- `netwerk/socket/nsSOCKSIOLayer.cpp`: one call that warms the pool (`nsSOCKSUDPIOLayerWarm`: it could go to the top of the function, but it stays where it is, because it is one
+  line with a condition); the include block of ours; and the rewritten connect of the IPv6-literal gate (marker network/ipv6-literal, a declared exception).
 - `netwerk/ipc/PSocketProcess.ipdl`, `SocketProcessChild.h`: the message `StealthWarmSocksUdp` and its receiver (defined in `netwerk/socket/nsSOCKSUDPIOLayer.cpp`);
-  `SocketProcessChild.cpp` is Mozilla's again.
+  `SocketProcessChild.cpp` is Mozilla's.
 - The load info of the lookup (and, tagged network/doh, the origin attributes of a DoH request) goes with the lookup in two messages of ours, with no parameter in a Mozilla signature
   and no Mozilla line rewritten. `PSocketProcess.ipdl`: `StealthProxyLookupLoadInfo` (this folder) and `StealthProxyLookupOrigin` (network/doh), parent-bound, declared after
   `PProxyConfigLookup`; one message per folder, so that each marker names its owner. `ProxyConfigLookup.cpp`: `StealthEnterLookupLoadInfo();` as the first statement of `Create`

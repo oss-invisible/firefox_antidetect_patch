@@ -7,15 +7,15 @@ Test: gtest StealthWebGPUExternalTexture.* (gfx/tests/gtest/TestStealthWebGPUExt
 ## What it does
 
 Every Linux host runs WebGPU on Vulkan, and Windows on D3D12. The vendored wgpu (4f4dc63)
-had external textures on D3D12 only: on Linux `GPUDevice.importExternalTexture` existed but
-every external texture and every bind group layout with one failed validation
-(Features::EXTERNAL_TEXTURE missing), and a `texture_external` in a shader would have
-aborted the GPU process at the SPIR-V writer's `unimplemented!()`. A page could tell.
+has external textures on D3D12 only: without this folder on Linux `GPUDevice.importExternalTexture` exists but
+every external texture and every bind group layout with one fails validation
+(Features::EXTERNAL_TEXTURE missing), and a `texture_external` in a shader would
+abort the GPU process at the SPIR-V writer's `unimplemented!()`. A page could tell.
 
 The folder carries upstream wgpu's Vulkan external-texture work ahead of Mozilla
 (BACKPORT.json: the merged binding support, the WIP SPIR-V lowering and its
 prerequisites, the wgpu-core fixes that come with exposing the feature), with our fixes
-to the WIP where it panicked, wrote invalid SPIR-V, or computed otherwise than the HLSL
+to the WIP where it panics, writes invalid SPIR-V, or computes otherwise than the HLSL
 helpers D3D12 runs (rounding, chroma scaling, clamp, plane-count default).
 
 Upstream code is category `backport`: it is not ours, so it has no hook budget. It is

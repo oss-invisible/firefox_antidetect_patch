@@ -11,9 +11,9 @@ looked up the Authenticode signature of every module, including this build's
 own binaries (beside firefox.exe and carrying its file version). Those carry no
 Authenticode signature, so the lookup always fell through to the catalog
 search, which hashes the whole file and walks every system catalog: 1.26 s of
-CPU per launch (profile of 2026-10-27), for an answer that cannot exist. The
+CPU per launch, for an answer that cannot exist. The
 lookup is skipped for them: Mozilla's call stays as Mozilla wrote it, on a receiver that our function decides. The classification does not change: GetTrust
-classifies them as before, FirefoxDirectory (+AndVersion), from their path and
+classifies them as FirefoxDirectory (+AndVersion), from their path and
 version resource. The signed C++ runtime beside them keeps the lookup, because
 it does not carry firefox.exe's version.
 

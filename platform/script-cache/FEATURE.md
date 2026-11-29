@@ -9,9 +9,9 @@ Test: end to end in the wrapper (tests/test_script_cache_written_is_adopted_e2e.
 Not a value a page reads: a memory optimisation of the startup script cache.
 With a warm profile the cache is a file mapping and costs no heap (mXDRRange
 points into mCacheData, IsMemMapped() is true, FreeData() has nothing to free).
-With a fresh profile the same bytes were built in memory for the write and stay
-anonymous heap for the whole session (16.52 MB measured in the parent process,
-unchanged between 40 s and 180 s, with the 13,343,940-byte file already on
+With a fresh profile the same bytes are built in memory for the write and stay
+anonymous heap for the whole session (16.52 MB in the parent process,
+with the 13,343,940-byte file already on
 disk). After ScriptPreloader::WriteCache has written and moved the file, the
 file is mapped and every entry is re-pointed into the mapping; the heap buffers
 and stencils that became redundant are released. The first session ends in the
@@ -20,8 +20,7 @@ state the second one starts in.
 - The adoption happens once: AutoMemMap::init asserts `!fd` in debug and, in
   release, a second init would overwrite fd and addr and leave the mXDRRange of
   the entries already adopted dangling. A second write (the cache invalidation
-  can trigger one during shutdown) keeps the heap copies of its entries, as
-  before, and the first mapping stays alive as long as the instance.
+  can trigger one during shutdown) keeps the heap copies of its entries, and the first mapping stays alive as long as the instance.
 - An entry whose stencil borrows the buffer (JS::StencilIsBorrowed) or whose
   size differs from the file's is left as it is.
 - A failed adoption is not an error of the write: the file is valid, the

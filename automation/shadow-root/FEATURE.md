@@ -14,7 +14,7 @@ The getter needs the caller's principal, so the attribute is declared `[NeedsSub
 
 ## Hooks in Mozilla files
 
-Declared exceptions (pm approved, `PM-DECISIONS.md`: the member + new BinaryName form was refused because it adds one call and one `GetShadowRoot()` on every path of `el.shadowRoot`, moving a ratio a page measures; the lines stay as they are):
+Declared exceptions (the member + new BinaryName form would add one call and one `GetShadowRoot()` on every path of `el.shadowRoot`, moving a ratio a page measures; the lines stay as they are):
 
 - `dom/base/Element.cpp`, `Element::GetShadowRootForBindings`: the signature takes `nsIPrincipal& aSubject` (one line rewritten).
 - `dom/base/Element.h`: the declaration with the same parameter (one line rewritten).

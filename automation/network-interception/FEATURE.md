@@ -11,15 +11,13 @@ The automation driver (Juggler) intercepts the requests it is told to. A request
 ## Hooks in Mozilla files
 
 - `netwerk/base/nsINetworkInterceptController.idl` (members, kept apart, one hook per line): `void resetInterceptionWithURI(in nsIURI aURI);` after `resetInterception`, and `void interceptAfterServiceWorkerResets();` after `synthesizeStatus`. Declarations only; the implementations are in `StealthInterception.cpp`. The order of the slots of the interface changes only inside one build.
-- `netwerk/protocol/http/InterceptedHttpChannel.cpp` (anchor, one line): in Mozilla's `ResetInterception`, directly after the `INTERCEPTED_LOG` line, `if (StealthOwnsInterception()) return StealthInterceptAgain(aBypass);`. `StealthOwnsInterception` (ours, `StealthInterception.cpp`) tells whether the driver asked to be called again; `StealthInterceptAgain` spends the flag, keeps the bypass in `mServiceWorkerResetBypass` and gives the channel back to the interceptors (`ChannelIntercepted`), or returns `NS_ERROR_DOM_INVALID_STATE_ERR` with no controller. Mozilla's signature and body are untouched (0 Mozilla lines rewritten), and Mozilla's debug line is printed on both roads, as before.
+- `netwerk/protocol/http/InterceptedHttpChannel.cpp` (anchor, one line): in Mozilla's `ResetInterception`, directly after the `INTERCEPTED_LOG` line, `if (StealthOwnsInterception()) return StealthInterceptAgain(aBypass);`. `StealthOwnsInterception` (ours, `StealthInterception.cpp`) tells whether the driver asked to be called again; `StealthInterceptAgain` spends the flag, keeps the bypass in `mServiceWorkerResetBypass` and gives the channel back to the interceptors (`ChannelIntercepted`), or returns `NS_ERROR_DOM_INVALID_STATE_ERR` with no controller. Mozilla's signature and body are untouched (0 Mozilla lines rewritten), and Mozilla's debug line is printed on both roads.
 - `netwerk/protocol/http/InterceptedHttpChannel.h` (members, four lines kept apart): `bool StealthOwnsInterception();` and `nsresult StealthInterceptAgain(bool aBypass);` after the `friend`, `bool mServiceWorkerResetBypass{true};` after `mStatusHost`, `bool mInterceptAfterServiceWorkerResets{false};` after `mInterceptionReset`.
 
 ## netwerk/base/nsINetworkInterceptController.idl: resetInterceptionWithURI, interceptAfterServiceWorkerResets
 
 Both methods sit in interface nsIInterceptedChannel, after resetInterception,
 each marked `// STEALTH-HOOK(automation/network-interception)` (the second sits after `synthesizeStatus`).
-They used to sit between the markers `// ----- Playwright begin -----` and
-`// ----- Playwright end -------`, which are gone.
 
 - resetInterceptionWithURI(in nsIURI aURI): Same as resetInterception, but
   updates the URI.

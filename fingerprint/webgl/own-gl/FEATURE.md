@@ -6,9 +6,9 @@ Test: the build proves the GL before keeping it (`scripts/ci/lavapipe/proof/gl_p
 
 ## What it does
 
-On Linux WebGL drew on whatever GL the host had, GLX or EGL from the system's
-libraries: the host's Mesa version, or its GPU driver, decided which declared
-extensions could be served and every pixel a page read back. The GL now ships
+On Linux WebGL would draw on whatever GL the host has, GLX or EGL from the system's
+libraries: the host's Mesa version, or its GPU driver, would decide which declared
+extensions could be served and every pixel a page read back. The GL ships
 with the engine, in `llvmpipe/` next to the executable: Mesa's llvmpipe behind
 EGL (`libEGL.so.1`, `libGLESv2.so.2`, `libgallium-<mesa>.so`), built by
 `scripts/ci/lavapipe_build.py` from WebGPU's lavapipe tree, pins and patches,
@@ -28,7 +28,7 @@ files WebGL has no context. With the engine off, Firefox is unchanged.
 All in `StealthOwnGL.h`'s functions; each Mozilla line is one call with the marker.
 
 - `gfx/gl/GLLibraryEGL.cpp`, `GLLibraryEGL::Init`, anchor right after `mozilla::ScopedGfxFeatureReporter reporter("EGL");` (a guard at the top would run before the reporter and its `return false` would skip the reporter's failure note): `if (StealthOwnGLRefused(&mEGLLibrary, &mGLLibrary, out_failureId)) return false;`. EGL is the engine's own llvmpipe or nothing (ours or none). The fields are passed from inside the member function (no friend). Windows and engine off: the function returns false and does nothing.
-- `gfx/gl/GLLibraryEGL.cpp`, `GLLibraryEGL::CreateDisplayLocked`, guard, first statement: `if (StealthOwnGLRequired()) return StealthOwnGLSurfacelessDisplay(*this, aProofOfLock);`. The display is EGL's surfaceless one only. With the engine on the EGL is our llvmpipe, which never advertises ANGLE_platform_angle_d3d, so the branch the line used to be the first statement of (the else of the ANGLE test) was the only one reached; engine off or not GTK: no-op.
+- `gfx/gl/GLLibraryEGL.cpp`, `GLLibraryEGL::CreateDisplayLocked`, guard, first statement: `if (StealthOwnGLRequired()) return StealthOwnGLSurfacelessDisplay(*this, aProofOfLock);`. The display is EGL's surfaceless one only. With the engine on the EGL is our llvmpipe, which never advertises ANGLE_platform_angle_d3d, so the else branch of the ANGLE test is the only one reached; engine off or not GTK: no-op.
 - `gfx/gl/GLContextProviderLinux.cpp`, `GLContextProviderLinux::CreateHeadless`, guard, first statement: `if (StealthOwnGLRequired()) return StealthOwnGLCreateHeadless(desc, out_failureId);`. A headless context is always EGL, never GLX (our function calls the static `GLContextProviderEGL::CreateHeadless`, the one Mozilla called through its file-scope instance).
 - Both `.cpp` files include `StealthOwnGL.h` in a block of ours after Mozilla's includes.
 

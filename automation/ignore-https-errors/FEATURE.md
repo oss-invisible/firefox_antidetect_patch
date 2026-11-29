@@ -27,7 +27,7 @@ In `security/manager/ssl/nsCertOverrideService.cpp`, one line each:
   Mozilla's includes. The header (own file, security/manager/ssl) carries the
   `#ifdef ENABLE_WEBDRIVER` and includes `StealthJugglerGate.h` there, so
   Mozilla's `#ifdef ENABLE_WEBDRIVER` include group is as in the tag and the
-  gate comes in the same builds as before.
+  gate comes in the same builds.
 - Guard, first statement of `IsDebugger()` inside Mozilla's
   `#ifdef ENABLE_WEBDRIVER` block, before the Marionette and Remote Agent
   lookups: `if (StealthJugglerPipeConnected()) return true;`.

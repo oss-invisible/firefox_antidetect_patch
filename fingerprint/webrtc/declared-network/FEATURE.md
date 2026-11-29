@@ -27,8 +27,8 @@ The network WebRTC gathers on is declared by the core, never read from the host.
   (nr_stealth_addrs.h; it always answers). A family the declaration does not have has no default
   address. A declared machine without a family asks for the family it has (`nr_stealth_default_family`): a page reached over IPv6 on
   a machine declared without IPv6 gets the IPv4 default address (the family of the page's server is a property of the real network
-  path, which the declared machine hides; measured on the firefox-63 candidate, Windows, direct: with no default address of the target's
-  family the gathering found no address at all). That choice is made in the guard and only when the context has a target for the lookup
+  path, which the declared machine hides: with no default address of the target's
+  family the gathering finds no address at all). That choice is made in the guard and only when the context has a target for the lookup
   (`nr_ice_set_target_for_default_local_address_lookup`; the call of `nr_ice_set_local_addresses` that has one passes the target's family,
   as Mozilla writes it): the two calls without a target ask for IPv4 and for IPv6 as they are, so a request for IPv6 on a machine without
   IPv6 has no answer, never the IPv4 address. When there is no address at all the gathering fails as upstream does.
@@ -75,7 +75,7 @@ Each is one line with the marker; the forms are those of STRUCTURE.md.
   under `#if defined(BSD) || defined(DARWIN)`, and nicer.gyp defines `BSD` and `DARWIN` only under its BSD and Mac conditions, `LINUX` and `WIN32` under theirs): the case
   of G25 does not arise, no function of ours served them alone.
 - `nricectx.cpp`: the signature of Mozilla's `nr_socket_local_create` is renamed `nr_socket_local_create_Mozilla` (function wrap, G1,
-  one line; the continuation line of the signature keeps its old alignment). `nricectx.h`: our include in a block of ours, the accessor
+  one line; the continuation line of the signature keeps its alignment). `nricectx.h`: our include in a block of ours, the accessor
   `StealthPorts()` after `GetProxyConfig`, the member `host_ports_` after `proxy_config_` (construction is the default constructor of
   `StealthHostPorts`, so `NrIceCtx::NrIceCtx` and its includes are Mozilla's).
 - `netwerk/base/nsIOService.cpp`: our include in a block of ours, and the IPv6 fact, one call at the top of `Init` in the parent (the
@@ -122,5 +122,5 @@ Each is one line with the marker; the forms are those of STRUCTURE.md.
   `dom/media/webrtc/transport/test/gtest/{moz.build,TestStealthDeclaredNetwork.cpp,TestStealthDeclaredNetworkBirth.cpp}`,
   `juggler/tests/ipv6_is_one_fact_of_the_declared_network.test.mjs`,
   `juggler/tests/the_host_network_is_read_nowhere_and_ports_are_the_connections.test.mjs`.
-- `third_party/libwebrtc/api/location.h`: a header shim of the libwebrtc overrides, unrelated to the declaration (it lives here
-  because the folder it was in is gone).
+- `third_party/libwebrtc/api/location.h`: a header shim of the libwebrtc overrides, unrelated to the declaration (no other
+  folder owns it).

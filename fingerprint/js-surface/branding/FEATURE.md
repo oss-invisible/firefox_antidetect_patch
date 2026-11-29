@@ -28,10 +28,10 @@ comparing the two ways gets the same files by construction.
 - `nsChromeRegistry::ConvertChromeURL`'s last step goes through `StealthBrandingChromeURL`: it takes the URI Mozilla resolved, runs its
   spec through the redirect and, if the spec changed, releases it and builds the URI of the declared jar; unchanged (engine off, or not
   a branding URI), the URI Mozilla resolved is returned as it is.
-- `SubstitutingProtocolHandler::ResolveURI` is ours (StealthBranding.cpp): it calls Mozilla's body, now `ResolveURI_Mozilla`, and
+- `SubstitutingProtocolHandler::ResolveURI` is ours (StealthBranding.cpp): it calls Mozilla's body, `ResolveURI_Mozilla`, and
   applies the redirect to every successful result, the special cases (`ResolveSpecialCases`) included; a failure is returned as it is.
   Every caller (the other handlers, `ResolveJARURI`, `NewChannel`, `SetSubstitutionWithFlags`) calls it by its name and so goes through
-  it. The only difference to the previous hooks is the order against Mozilla's debug log line (MOZ_LOG `nsResProtocol:5`), which now
+  it. Mozilla's debug log line (MOZ_LOG `nsResProtocol:5`)
   prints the spec before the redirect; a page cannot read it.
 - The content sandboxes get READ access to exactly the declared archive, the file `StealthBrandingDeclaredArchive` accepted (the same
   function the declaration gate uses, so a launch the gate lets through is one whose content processes can read the files): on Linux

@@ -13,7 +13,7 @@ bundled faces, the manifest's aliases replace the host substitute tables, the CS
 system-ui family are the declared Windows ones, the fallback list and the cmaps are deterministic (the cmap of a
 bundled face is published to the shared list, and a fallback search never defers a family's cmap loading), and on
 Linux the faces are made from the bundle files through FreeType with the file path declared to WebRender. The files
-of the bundle and the lending of their bytes are fingerprint/fonts/bundle. `CoreTextFontList.cpp` (macOS) left the
+of the bundle and the lending of their bytes are fingerprint/fonts/bundle. `CoreTextFontList.cpp` (macOS) is not in the
 series: no leg builds it (G25).
 
 ## Hooks in Mozilla files
@@ -35,13 +35,13 @@ StealthFontListHooks.cpp, so the answer of stock Firefox (aBundleOnly = false) i
   and its timing is not recorded in the parent); guards at the head of `CreateFontEntry`, `GetFacesInitDataForFamily`, `ReadFaceNames`,
   `ReadFaceNamesForFamily`, `GetFontsFromCollection` (the system collection), `GetFontSubstitutes`,
   `GetDirectWriteSubstitutes` and `CreateBundledFontsCollection`. The four calls of the substitute functions in
-  InitSharedFontListForPlatform and InitFontListForPlatform are Mozilla's again: the guard is in the callee, whose
-  four callers all had the same condition, and `GetFontsFromCollection(mSystemFonts)` too (the bundled collection, its
+  InitSharedFontListForPlatform and InitFontListForPlatform are Mozilla's: the guard is in the callee, whose
+  four callers all have the same condition, and `GetFontsFromCollection(mSystemFonts)` too (the bundled collection, its
   other caller, is not skipped).
 - `gfx/thebes/gfxFcPlatformFontList.cpp`: registration `#include "StealthFcFontList.h"`; wrap
   `StealthPublishCharacterMap(this, !IsUserFont()) && mShmemFace` (ReadCMAP) and
   `StealthUsePrefFontList(this, usePrefFontList)` (AddGenericFonts); guards at the head of `HasFontTableInternal`,
-  `GetFontTableInternal`, `CreateFontEntry` and `FindAndAddFamiliesLocked` (the two local lines above the old hook did
+  `GetFontTableInternal`, `CreateFontEntry` and `FindAndAddFamiliesLocked` (the two local lines above the guard do
   not feed the base call); notice `StealthDeclareTextOptions(aPattern)` at the head of `PrepareFontOptions` (its only
   caller); anchors `StealthDeclaredFontFile`, `StealthPreferFileUnscaledFont` (end of block, G30),
   `StealthDropPatternWithoutFamily`, `StealthSkipsSystemFontSet` and `StealthPopulateSharedList(this)` (Q1: anchors with
@@ -50,26 +50,26 @@ StealthFontListHooks.cpp, so the answer of stock Firefox (aBundleOnly = false) i
 - `gfx/thebes/gfxPlatformFontList.cpp`: registration `#include "StealthFontListHooks.h"`; wraps
   `StealthUseCmaps(this, IsFontFamilyWhitelistActive())` and
   `StealthMayDeferCmapLoading(this, StaticPrefs::gfx_font_rendering_fallback_async())` in GlobalFontFallback (the
-  other two lines of Mozilla's condition are Mozilla's again); guard `StealthSystemUIFamilies(aFamilies)` in
+  other two lines of Mozilla's condition are Mozilla's); guard `StealthSystemUIFamilies(aFamilies)` in
   GetSystemUIFontFamilies; anchors `StealthReportBundleFiles(aHandleReport, aData)`, `StealthReplaceCommonFallbackFonts`
-  (Mozilla's platform call is Mozilla's again and runs first), `StealthApplyAlias(this, key)`,
+  (Mozilla's platform call runs first), `StealthApplyAlias(this, key)`,
   `StealthLoadMissingCharacterMaps(list, aFamily, aLoadCmaps)`, `StealthPrependDeclaredGeneric` and
-  `StealthPrependEmojiFamily`. The line `mStealthBundleOnly = true;` of the constructor is gone: the member's default is true.
+  `StealthPrependEmojiFamily`. The constructor has no line `mStealthBundleOnly = true;`: the member's default is true.
 - `gfx/thebes/gfxPlatformFontList.h`: members `MayDeferCmapLoading`, `StealthBundleOnly`, `StealthReadFaceNames`,
   `RecordFaceNamesFromTable`, `StealthLoadMissingCharacterMaps`, `ReadFaceNamesForFamily` (ours, declared after
   Mozilla's, which is renamed `ReadFaceNamesForFamily_Mozilla`: one line rewritten, its inline empty stub stays) and
-  `bool mStealthBundleOnly = true;`; the stub of `ReadFaceNames` is Mozilla's again with one guard line inside:
+  `bool mStealthBundleOnly = true;`; the stub of `ReadFaceNames` is Mozilla's with one guard line inside:
   `if (gfxPlatformFontList::StealthBundleOnly()) return StealthReadFaceNames(...)`.
 
-## Where the comments went
+## Where the comments are
 
-The comments the hooks carried inline are next to the functions of ours: StealthFontListHooks.cpp (cmap publishing,
+The comments the hooks carry inline are next to the functions of ours: StealthFontListHooks.cpp (cmap publishing,
 substitute tables, no host enumeration, bundle path and face index, generics and cmap route, the may-defer predicate,
 the fallback list, the eager cmap loader, about:memory), StealthFcFontList.h and .cpp (the fontconfig hooks: the pattern
 without a family, the system font set, the alias leak of `Sans:Linux` in FindAndAddFamiliesLocked, the generics), StealthDWriteFontList.cpp
 (the DirectWrite sections) and StealthBundleFontList.cpp/.h (the bundle-only helpers).
 
-## Not done in this pass
+## Not done
 
 - Design row `moved` (G18, Q4): the single cache Add of `StealthPreferFileUnscaledFont` (Fc9).
 - Q7: the lines of Mozilla in `GetHBFace` and `GetFontTableInternal` stay as declared exceptions.

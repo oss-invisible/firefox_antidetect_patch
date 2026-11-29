@@ -6,21 +6,19 @@ Test: gtest:StealthStartupCache.AWriteNeverLowersItsIOPriority
 
 ## What it does
 
-StartupCache writes no longer take a lowered I/O priority (`nsAutoLowPriorityIO`).
+StartupCache writes do not take a lowered I/O priority (`nsAutoLowPriorityIO`).
 The write holds `mTableLock` from its first entry to its last, and the main
 thread takes the same lock in `GetBuffer()` for every module it loads, so a
 starved writer is a starved main thread. On Windows the lowered priority is
 `THREAD_MODE_BACKGROUND_BEGIN`, which lowers the thread's CPU priority as well
 as its I/O, and the write compresses every entry with LZ4 HC. Upstream saw it
 at shutdown (bug 2037923) and exempted only that write; the first regular write,
-about 30 s after a launch, is the same inversion. Measured on 2026-10-28 with
-eleven browsers at once on Windows: the parent's main thread stood in
+about 30 s after a launch, is the same inversion. Measured with
+eleven browsers at once on Windows: the parent's main thread stands in
 `GetBuffer()` for 7-27 s with its CPU idle, behind a pool thread in
-`WriteToDisk()`, in 10 runs of 11, and nothing it owed the pages or the
-automation pipe went out meanwhile. With background mode refused from outside,
-the same runs never waited more than 4.5 s and the writes took 0.7-2 s. 151 had
-no lowered priority here. (Fix of the 157 priority inversion, commit
-044fdc985f.)
+`WriteToDisk()`, and nothing it owes the pages or the
+automation pipe goes out meanwhile. With background mode refused from outside,
+the same runs never wait more than 4.5 s and the writes take 0.7-2 s.
 
 ## Hooks in Mozilla files
 

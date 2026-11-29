@@ -26,7 +26,7 @@ notifications and one number on the LoadInfo: nothing a page can read, no networ
 - Planned navigations: a link click or a form submission is an `OnLinkClickEvent` that runs after the input that caused it returns (from
   157 a form submission too: `dom.forms.submit_async_navigation`). Juggler reports the plan as `Page.linkClicked` "before"
   (`juggler-link-click`) and its end as "after" (`juggler-link-click-sync`), so a client can tell an action that is about to navigate from
-  one that is not; without it the POST of a submitted form was announced after `page.click()` had returned. `OnLinkClickWithLoadState`
+  one that is not; without it the POST of a submitted form is announced after `page.click()` has returned. `OnLinkClickWithLoadState`
   calls `StealthLinkClickBefore(aContent);` right before Mozilla's `return ev;` (the "before", only after the Dispatch succeeded, so never for a
   click that planned nothing); the event holds a `StealthLinkClickAfter` (member `mStealth`), whose state sends exactly one "after" per "before": from `Run`
   once `OnLinkClickSync` has started the navigation (`StealthSetRunning` brackets the call; `mStealth.Done(mContent);` sits right before Mozilla's final `return NS_OK;`),
@@ -39,7 +39,7 @@ notifications and one number on the LoadInfo: nothing a page can read, no networ
 - The load identifier. `nsILoadInfo.jugglerLoadIdentifier` (`[infallible]`) is set on the LoadInfo of each document load by the return of
   `CreateDocumentLoadInfo` (an anchor: `loadInfo->SetJugglerLoadIdentifier(aLoadState->GetLoadIdentifier());` right before Mozilla's `return loadInfo.forget();`) and kept by every copy of the LoadInfo
   (`Clone`, `CloneWithNewSecFlags`, `CloneForNewRequest`: a redirect, a separate request): `LoadInfo`'s copy constructor calls
-  `StealthLoadInfoCopied` as the only statement of its body (the member is declared with a default of 0 and is no longer in the init
+  `StealthLoadInfoCopied` as the only statement of its body (the member is declared with a default of 0 and is not in the init
   list; nothing between the init list and the body reads it). The accessors of `LoadInfo` and of `TRRLoadInfo` (which answers
   `NS_ERROR_NOT_IMPLEMENTED`, as it does for the other `[infallible]` attributes it does not hold) live in `netwerk/base/StealthLoadInfo.cpp`.
 - `netwerk/base/TRRLoadInfo` (the hooks carry the marker of network/doh; the folder owns the file and the functions): `Clone` carries the origin attributes

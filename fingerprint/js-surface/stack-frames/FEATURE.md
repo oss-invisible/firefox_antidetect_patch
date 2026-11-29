@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: none read directly
-Test: gtest `StealthStackFrames.JugglersFrameIsNotInTheStackAPageReads` (`dom/base/test/gtest/TestStealthStackFrames.cpp`: a script named like Juggler's calls a page function that reads `new Error().stack`; the page's frame is in the string, Juggler's is not; red without the hook, green on the base); gtest `StealthStackFrames.TheV8FormatKeepsTheNewlineOfTheLastShownFrameWhenJugglersFramesEndTheStack` (the V8 format of a stack that Juggler's frames end ends as the stack with the top level in a page file does, less its last frame); wrapper `tests/test_a_page_cannot_probe_the_juggler_e2e.py::test_no_stack_a_page_reads_names_the_juggler` (existing, untouched, not proof of the hook by itself); node `juggler/tests/not_a_chrome_package.test.mjs` ("the stack filter skips the prefix the build installs under": the literal of the header equals the path the build installs Juggler under); see REPORT.md for the negative control still to be settled (G6)
+Test: gtest `StealthStackFrames.JugglersFrameIsNotInTheStackAPageReads` (`dom/base/test/gtest/TestStealthStackFrames.cpp`: a script named like Juggler's calls a page function that reads `new Error().stack`; the page's frame is in the string, Juggler's is not; red without the hook, green on the base); gtest `StealthStackFrames.TheV8FormatKeepsTheNewlineOfTheLastShownFrameWhenJugglersFramesEndTheStack` (the V8 format of a stack that Juggler's frames end ends as the stack with the top level in a page file does, less its last frame); wrapper `tests/test_a_page_cannot_probe_the_juggler_e2e.py::test_no_stack_a_page_reads_names_the_juggler` (not proof of the hook by itself); node `juggler/tests/not_a_chrome_package.test.mjs` ("the stack filter skips the prefix the build installs under": the literal of the header equals the path the build installs Juggler under); see REPORT.md for the negative control still to be settled (G6)
 
 ## What it does
 
@@ -31,5 +31,5 @@ The suite `StealthStackFrames` must be in the default `gtest_filter` of release.
 
 ## Our own files
 
-- `js/src/vm/StealthStackFrames.h` (existing)
-- `dom/base/test/gtest/TestStealthStackFrames.cpp` (new)
+- `js/src/vm/StealthStackFrames.h`
+- `dom/base/test/gtest/TestStealthStackFrames.cpp`

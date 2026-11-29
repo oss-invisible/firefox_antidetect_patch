@@ -14,10 +14,10 @@ Pref values we change on the line where Mozilla declares them (translations off,
 - `modules/libpref/greprefs.js`: `#include init/StealthPrefs.js` after `#include init/all.js` (registration). The marker is the line before: the preprocessor takes the rest of an `#include` line as the file name, so a trailing marker would break the include.
 - `modules/libpref/moz.build`: `pref_groups += ["juggler"]` after the closing bracket of the list (Mozilla sorts the tuple below, so the position is irrelevant) and `gen_inputs += ["init/StealthPrefList.yaml"]` after Mozilla's one-line `gen_inputs` (registration).
 - `modules/libpref/init/all.js`: six `font.size.monospace.*` values 12 -> 13 on Mozilla's lines of the Unix-only block (declared-value; Windows keeps the global 13), and `geo.provider.network.url` empty (declared-value; its marker names fingerprint/geolocation/no-host-provider, which owns that hook and its test).
-- `modules/libpref/Preferences.cpp`: `#include "StealthPrefSanitize.h"` in a block of ours, and `if (StealthPrefAllowedInContent(aPref->Name())) return false;` in `ShouldSanitizePreference`, right after Mozilla's diagnostic assert (guard as anchor: the assert must keep running for every name). It replaces the `"zoom.stealth."` entry that sat first in `sDynamicPrefOverrideList` (allowlist of dynamically named string prefs for content processes). Same answer for every pref: a name with that prefix is not a `$$$` pref, no entry of `sRestrictFromWebContentProcesses` is a prefix of it (none starts with or is a prefix of `zoom.stealth.`), and the dynamic-string branch answered false through the override entry; every other branch answered false too. The function is in `modules/libpref/StealthPrefSanitize.cpp/.h`, with the explanation.
+- `modules/libpref/Preferences.cpp`: `#include "StealthPrefSanitize.h"` in a block of ours, and `if (StealthPrefAllowedInContent(aPref->Name())) return false;` in `ShouldSanitizePreference`, right after Mozilla's diagnostic assert (guard as anchor: the assert must keep running for every name). It stands in place of an entry `"zoom.stealth."` in `sDynamicPrefOverrideList` (allowlist of dynamically named string prefs for content processes), with the same answer for every pref: a name with that prefix is not a `$$$` pref, no entry of `sRestrictFromWebContentProcesses` is a prefix of it (none starts with or is a prefix of `zoom.stealth.`), and every other branch answers false too. The function is in `modules/libpref/StealthPrefSanitize.cpp/.h`, with the explanation.
 - `modules/libpref/moz.build`: also `UNIFIED_SOURCES += ["StealthPrefSanitize.cpp"]` after Mozilla's list. `modules/libpref/test/gtest/moz.build`: `UNIFIED_SOURCES += ["TestStealthPrefSanitize.cpp"]` after Mozilla's list.
 
-## Values changed on Mozilla's own lines (2026-10-29)
+## Values changed on Mozilla's own lines
 
 No pref of ours is declared twice: a Mozilla pref whose value we change is
 changed on the line where Mozilla declares it, marked
@@ -28,31 +28,29 @@ modules/libpref/test/test_stealth_prefs_declared_once.py.
 
 ### First run (terms of use, data-reporting notice)
 
-Moved to the core on 2026-11-02: invisible_core declares the first-run state on every host (browser.preonboarding.enabled false, termsofuse.acceptedVersion 4, termsofuse.acceptedDate, in user.js before the window exists; measured on official 159: with the two termsofuse prefs neither the terms-of-use modal nor the legacy data-reporting notice appears). The engine leaves Mozilla's lines: tools/tests/test_first_run_is_the_cores.py.
+The first-run state belongs to the core: invisible_core declares it on every host (browser.preonboarding.enabled false, termsofuse.acceptedVersion 4, termsofuse.acceptedDate, in user.js before the window exists; on official 159, with the two termsofuse prefs neither the terms-of-use modal nor the legacy data-reporting notice appears). The engine leaves Mozilla's lines: tools/tests/test_first_run_is_the_cores.py.
 
 ### browser/app/profile/firefox.js: browser.translations.enable and browser.translations.select.enable
 
-firefox.js declared both true and is loaded after all.js, so it won. The two lines
-now say `false` on Mozilla's own lines, marked; the final value is all.js's
+firefox.js declares both true and is loaded after all.js, so it wins. The two lines
+say `false` on Mozilla's own lines, marked; the final value is all.js's
 `false` and nothing of ours declares the pref.
 
 STEALTHFOX: translations stay at Gecko's default, which is OFF
 (`modules/libpref/init/all.js` declares them false; it is firefox.js that
 turns them on). A browser that drives a page translates nothing.
 
-What they cost, measured on 2026-08-14 on Linux with about:memory dumped via
+What they cost, measured on Linux with about:memory dumped via
 SIGRTMIN. TranslationsParent detects the language of EVERY page loaded, and to
 do so it instantiates the worker of the CLD2 detector: `cld-worker.js` holds
 **17.75 MB** of ArrayBuffer in the parent process, which is 17.3 of the 19.4 MB
-of all the chrome workers put together. Three pairs of interleaved measurements
-on the parent heap - 255.0/232.3, 276.0/276.0->229.0, 307.3/291.8 - give three
-differences, all negative, mean **-28.4 MB**, and the smallest (-15.5) is the
+of all the chrome workers put together. Interleaved measurements
+on the parent heap give differences that are all negative, mean **-28.4 MB**, and the smallest (-15.5) is the
 size of the worker itself.
 
 ⛔ And here the form of the correction is a PREF and not a cut in the code,
 unlike about:newtab, for a measured reason and not for convenience: the flag
-works. With the pref at its default the worker is not born - 0.00 MB in three
-runs out of three - whereas browser.newtabpage.enabled let about:home load the
+works. With the pref at its default the worker is not born - 0.00 MB - whereas browser.newtabpage.enabled let about:home load the
 add-on all the same. Where Firefox's flag really covers the feature, cutting
 deeper would add divergence from upstream for zero extra MB.
 
