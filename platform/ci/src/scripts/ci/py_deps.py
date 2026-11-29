@@ -3,8 +3,8 @@
 
     python3 scripts/ci/py_deps.py lock NAME [--core-pyproject FILE --core-ref REF] [--exclude-newer DATE]
     python3 scripts/ci/py_deps.py check NAME          the lock still matches its input and the input its source
-    python3 scripts/ci/py_deps.py spec  --lock FILE --out FILE [--extra-lock FILE ...] [--core SHA] [--wrapper SHA] [--core-extras X] [--wrapper-extras X]
-    python3 scripts/ci/py_deps.py build --lock FILE --house DIR [--extra-lock FILE ...] [--core DIR] [--wrapper DIR] [--core-extras X] [--wrapper-extras X]
+    python3 scripts/ci/py_deps.py spec  --lock FILE --out FILE [--extra-lock FILE ...] [--layer-lock FILE ...] [--core SHA] [--wrapper SHA] [--core-extras X] [--wrapper-extras X]
+    python3 scripts/ci/py_deps.py build --lock FILE --house DIR [--extra-lock FILE ...] [--layer-lock FILE ...] [--core DIR] [--wrapper DIR] [--core-extras X] [--wrapper-extras X]
     python3 scripts/ci/py_deps.py install --house DIR     (the consumer: offline, by name, hashes required)
 
 The rule (ci-03): a list of packages is resolved against the exact state it is installed on, once per state, by one job
@@ -31,6 +31,10 @@ The input of a lock is a function of its source, so it cannot drift from it: `lo
   taskgraph     the one lock that is NOT resolved here: the tree's taskcluster/requirements.txt, which Mozilla pins with hashes and which the mach site
                 `taskgraph` (python/sites/taskgraph.txt) installs, taken as it is (its requirement lines verbatim, under a header naming the file and its
                 sha256). `lock taskgraph` writes it, `check taskgraph` compares it with the tree again. No .in file: the tree's file is the source.
+
+LAYER LOCKS (`--layer-lock`): a lock that is not the series' and does not stand alone: the wrapper's published set (ci/py-lock/published.txt: two packages at exact
+versions with every hash, whose requirements are rows of the gate lock). `build` downloads its files into the same house like any lock (wheels only, hashes, --no-deps),
+keeps it as lock-<name>, and proves it offline TOGETHER with lock.txt, because alone it would not hold `--require-hashes` for the dependencies it names.
 
 THE SITES OF A BUILD: `./mach build` creates mach sites and each installs, offline, from the wheelhouse of the build leg. BUILD_SITES names them in one place
 (mach, build, and taskgraph: configure's `checking for bootstrappable toolchains` runs `mach taskgraph`, python/mozbuild/mozbuild/toolchains.py). The wheelhouse
@@ -362,13 +366,14 @@ def extra_lock_name(path) -> str:
 
 
 def spec_text(lock: Path, core: str = "", wrapper: str = "", core_extras: str = "", wrapper_extras: str = "", python: str = sys.executable,
-              extra_locks=()) -> str:
+              extra_locks=(), layer_locks=()) -> str:
     """The state a wheelhouse is for: the lock, the exact interpreter, the commits whose wheels are built, the builder (this script and the lock of
     the build backend). The cache key is the hash of this text next to the image's OS, its release and the Python's minor."""
     return "\n".join([
         "form: wheelhouse of a lock",
         "lock: sha256 %s" % sha256(lock),
         *["extra-lock: %s sha256 %s" % (extra_lock_name(p), sha256(p)) for p in sorted(extra_locks, key=extra_lock_name)],
+        *["layer-lock: %s sha256 %s" % (extra_lock_name(p), sha256(p)) for p in sorted(layer_locks, key=extra_lock_name)],
         "python: %s" % python_vv(python),
         "core: %s extras=%s" % (core or "-", core_extras),
         "wrapper: %s extras=%s" % (wrapper or "-", wrapper_extras),
@@ -382,13 +387,14 @@ def pip(*args: str, python: str = sys.executable) -> list:
 
 
 def build_house(lock: Path, house: Path, core: Path | None = None, wrapper: Path | None = None, core_extras: str = "", wrapper_extras: str = "",
-                python: str = sys.executable, extra_locks=()) -> dict:
+                python: str = sys.executable, extra_locks=(), layer_locks=()) -> dict:
     """THE ONLY PLACE THAT READS THE INDEX: every file the lock names (hash-checked, wheels only), the wheels of ours (built with a build backend taken from
     its own lock, --no-deps), and the proof the whole is installable offline. Returns refs.json's content."""
     house.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, PIP_DISABLE_PIP_VERSION_CHECK="1")
     # The lock, then each extra lock into the same house: a house may hold two versions of one package (pip takes the one a lock pins).
-    for each in (lock, *extra_locks):
+    # A LAYER lock (the wrapper's published set, read at the same ref as the lock) names packages that sit ON the lock: their dependencies are the lock's, not theirs.
+    for each in (lock, *extra_locks, *layer_locks):
         subprocess.run(pip("download", "--only-binary=:all:", "--require-hashes", "--no-deps", "-r", str(each), "-d", str(house), python=python), check=True, env=env)
     refs = {}
     sources = [(k, p, x) for k, p, x in (("core", core, core_extras), ("wrapper", wrapper, wrapper_extras)) if p is not None]
@@ -403,7 +409,7 @@ def build_house(lock: Path, house: Path, core: Path | None = None, wrapper: Path
         sha = subprocess.run(["git", "-C", str(src), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
         refs[kind] = {"dist": new[0].name.split("-")[0], "wheel": new[0].name, "sha256": sha256(new[0]), "commit": sha, "extras": extras}
     shutil.copyfile(lock, house / "lock.txt")
-    for each in extra_locks:
+    for each in (*extra_locks, *layer_locks):
         shutil.copyfile(each, house / extra_lock_name(each))
     # The proof, offline: the lock alone, then each wheel of ours with its extras against what the house holds. A dependency a wheel declares that the
     # lock does not cover is named by pip here, in the resolver, red.
@@ -411,6 +417,9 @@ def build_house(lock: Path, house: Path, core: Path | None = None, wrapper: Path
     subprocess.run(pip(*offline, "--require-hashes", "-r", str(house / "lock.txt"), python=python), check=True, env=env)
     for each in extra_locks:
         subprocess.run(pip(*offline, "--require-hashes", "-r", str(house / extra_lock_name(each)), python=python), check=True, env=env)
+    # A layer lock is proved together with the lock: its packages' requirements are pinned there, with hashes, so `--require-hashes` holds for the whole.
+    for each in layer_locks:
+        subprocess.run(pip(*offline, "--require-hashes", "-r", str(house / "lock.txt"), "-r", str(house / extra_lock_name(each)), python=python), check=True, env=env)
     for kind in refs:
         target = refs[kind]["dist"] + ("[%s]" % refs[kind]["extras"] if refs[kind]["extras"] else "")
         subprocess.run(pip(*offline, target, python=python), check=True, env=env)
@@ -444,12 +453,13 @@ def cmd_install(a) -> int:
 
 def cmd_build(a) -> int:
     build_house(Path(a.lock), Path(a.house), Path(a.core) if a.core else None, Path(a.wrapper) if a.wrapper else None, a.core_extras, a.wrapper_extras,
-                extra_locks=[Path(p) for p in a.extra_lock])
+                extra_locks=[Path(p) for p in a.extra_lock], layer_locks=[Path(p) for p in a.layer_lock])
     return 0
 
 
 def cmd_spec(a) -> int:
-    Path(a.out).write_text(spec_text(Path(a.lock), a.core, a.wrapper, a.core_extras, a.wrapper_extras, extra_locks=[Path(p) for p in a.extra_lock]), encoding="utf-8", newline="\n")
+    Path(a.out).write_text(spec_text(Path(a.lock), a.core, a.wrapper, a.core_extras, a.wrapper_extras, extra_locks=[Path(p) for p in a.extra_lock],
+                                                  layer_locks=[Path(p) for p in a.layer_lock]), encoding="utf-8", newline="\n")
     return 0
 
 
@@ -470,6 +480,7 @@ def main(argv=None) -> int:
     p.add_argument("--lock", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--extra-lock", action="append", default=[])
+    p.add_argument("--layer-lock", action="append", default=[])
     for opt in ("--core", "--wrapper", "--core-extras", "--wrapper-extras"):
         p.add_argument(opt, default="")
     p.set_defaults(fn=cmd_spec)
@@ -477,6 +488,7 @@ def main(argv=None) -> int:
     p.add_argument("--lock", required=True)
     p.add_argument("--house", required=True)
     p.add_argument("--extra-lock", action="append", default=[])
+    p.add_argument("--layer-lock", action="append", default=[])
     p.add_argument("--core")
     p.add_argument("--wrapper")
     p.add_argument("--core-extras", default="")

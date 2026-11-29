@@ -98,7 +98,7 @@ def workflow_problems(text: str) -> list:
     if 'LOCK_FILE="py-deps-tools/platform/ci/src/$LOCK"' not in spec or 'LOCK_FILE="py-deps-lock/$LOCK"' not in spec:
         problems.append("a series lock is not relative to platform/ci/src/, or a lock of another repository is not relative to its root")
     inputs = doc[True]["workflow_call"]["inputs"] if True in doc else doc["on"]["workflow_call"]["inputs"]
-    for need in ("name", "python", "lock", "lock_repository", "lock_ref", "core_ref", "wrapper_ref", "extra_locks", "runners"):
+    for need in ("name", "python", "lock", "lock_repository", "lock_ref", "core_ref", "wrapper_ref", "extra_locks", "layer_locks", "runners"):
         if need not in inputs:
             problems.append("no input %s" % need)
     # The extra locks (the build leg's wheelhouse also holds the taskgraph site's lock): in the spec and so the key, downloaded into the same house and proved by
@@ -111,6 +111,19 @@ def workflow_problems(text: str) -> list:
         problems.append("the extra locks are not handed to py_deps.py build (the same house, each proved offline)")
     if not any("cmp " in s.get("run", "") and 'lock-$(basename "$F")' in s.get("run", "") for s in steps):
         problems.append("the extra locks are not compared with the entry's in `The wheelhouse is the lock's`")
+    # The layer locks (the wrapper's published set, read beside the lock at its ref): in the spec and so the key, downloaded into the same house and proved together with
+    # the lock, compared with the entry's, and checked out with the lock.
+    if inputs.get("layer_locks", {}).get("default") != "":
+        problems.append("layer_locks does not default to none: a call that does not pass it must do what it did before")
+    if "--layer-lock" not in spec or '"${EXTRA_ARGS[@]}"' not in spec:
+        problems.append("the layer locks are not in the spec (and so the key)")
+    if not any("py_deps.py build" in s.get("run", "") and "--layer-lock" in s.get("run", "") for s in steps):
+        problems.append("the layer locks are not handed to py_deps.py build (the house would not hold the published set)")
+    if not any("cmp " in s.get("run", "") and 'cmp "py-deps-lock/$F" "$HOUSE/lock-$(basename "$F")"' in s.get("run", "") for s in steps):
+        problems.append("the layer locks are not compared with the entry's in `The wheelhouse is the lock's`")
+    lock_checkout = [s for s in steps if (s.get("with") or {}).get("path") == "py-deps-lock"]
+    if len(lock_checkout) != 1 or "${{ inputs.layer_locks }}" not in str(lock_checkout[0]["with"].get("sparse-checkout", "")):
+        problems.append("the layer locks are not checked out with the lock (sparse-checkout of py-deps-lock)")
     if doc["permissions"] != {"contents": "read"}:
         problems.append("permissions are not contents: read")
     return problems
@@ -353,6 +366,38 @@ def cases() -> list:
         finally:
             pd.subprocess.run = real_run
 
+    # ── the layer locks of a wheelhouse (the wrapper's published set): in the spec, downloaded into the same house like the others, kept as lock-<name>, and proved
+    # offline TOGETHER with the lock (their requirements are rows of the lock, so --require-hashes holds for the whole); none given, what it was
+    with tempfile.TemporaryDirectory() as tmp:
+        lock_a, layer = Path(tmp) / "a.txt", Path(tmp) / "published.txt"
+        lock_a.write_text(GOOD, encoding="utf-8")
+        layer.write_text(GOOD.replace("2.1.0", "2.0.0"), encoding="utf-8")
+        plain = pd.spec_text(lock_a)
+        with_layer = pd.spec_text(lock_a, layer_locks=[layer])
+        add("spec: a layer lock adds a line naming it and its sha256 (so the key moves with it), and none is the spec it gave before",
+            "layer-lock" not in plain and "layer-lock: lock-published.txt sha256 %s" % pd.sha256(layer) in with_layer and plain != with_layer
+            and pd.spec_text(lock_a, layer_locks=[layer]) == with_layer and pd.spec_text(lock_a, extra_locks=[layer]) != with_layer)
+        calls = []
+        real_run = pd.subprocess.run
+        pd.subprocess.run = lambda cmd, **kw: calls.append(list(cmd)) or None
+        try:
+            house = Path(tmp) / "house-layer"
+            pd.build_house(lock_a, house, layer_locks=[layer])
+            downloads = [c for c in calls if "download" in c]
+            proofs = [c for c in calls if "--dry-run" in c]
+            add("build_house: a layer lock is downloaded into the same house (--only-binary, --require-hashes, --no-deps: wheels of the index, hash-checked), kept as lock-<name>",
+                len(downloads) == 2 and all(d[d.index("-d") + 1] == str(house) and "--only-binary=:all:" in d and "--require-hashes" in d and "--no-deps" in d for d in downloads)
+                and downloads[1][downloads[1].index("-r") + 1] == str(layer) and sorted(p.name for p in house.iterdir()) == ["lock-published.txt", "lock.txt", "refs.json"]
+                and (house / "lock-published.txt").read_bytes() == layer.read_bytes())
+            together = [p for p in proofs if str(house / "lock-published.txt") in p]
+            add("build_house: a layer lock is proved offline together with the lock (one dry run of -r lock.txt -r lock-<name>, --no-index, --require-hashes), never alone "
+                "(its own requirements have no hash in it)",
+                len(together) == 1 and together[0][-4:] == ["-r", str(house / "lock.txt"), "-r", str(house / "lock-published.txt")][-4:]
+                and "--no-index" in together[0] and "--require-hashes" in together[0] and "--find-links" in together[0]
+                and not any(p.count("-r") == 1 and p[-1] == str(house / "lock-published.txt") for p in proofs))
+        finally:
+            pd.subprocess.run = real_run
+
     # ── the workflow: the committed file passes, a known-bad copy of each rule does not
     text = WORKFLOW.read_text(encoding="utf-8")
     add("py-deps.yml: the committed workflow follows the rule%s" % ("" if not workflow_problems(text) else ": " + "; ".join(workflow_problems(text))), not workflow_problems(text))
@@ -395,6 +440,13 @@ def cases() -> list:
     red("extra locks that py_deps.py build is not given (the house would hold the first lock only)",
         text.replace('          for F in $EXTRA_LOCKS; do ARGS+=(--extra-lock "py-deps-tools/platform/ci/src/$F"); done\n', ""), "not handed to py_deps.py build")
     red("extra locks that the entry is not compared against", text.replace('lock-$(basename "$F")', "lock.txt"), "not compared with the entry's")
+    red("a call that cannot pass layer locks (no input)", text.replace("      layer_locks:\n", "      layer_locks_none:\n"), "no input layer_locks")
+    red("layer locks that are not in the spec, and so not in the key", text.replace('EXTRA_ARGS+=(--layer-lock "py-deps-lock/$F")', ":"), "layer locks are not in the spec")
+    red("layer locks that py_deps.py build is not given (the house would not hold the published set)",
+        text.replace('          for F in $LAYER_LOCKS; do ARGS+=(--layer-lock "py-deps-lock/$F"); done\n', ""), "layer locks are not handed to py_deps.py build")
+    red("layer locks that the entry is not compared against", text.replace('cmp "py-deps-lock/$F" "$HOUSE/lock-$(basename "$F")"', 'cmp "py-deps-lock/$F" "$HOUSE/lock.txt"'),
+        "layer locks are not compared with the entry's")
+    red("layer locks that are not checked out with the lock", text.replace("            ${{ inputs.layer_locks }}\n", ""), "layer locks are not checked out with the lock")
     add("artifact names: py-deps-<name>-linux and -windows match the pattern, anything else does not",
         all(ARTIFACT.match(n) for n in ("py-deps-tools-linux", "py-deps-gate-windows", "py-deps-core-checks-linux"))
         and not any(ARTIFACT.match(n) for n in ("py-deps-tools", "wheels-tools-linux", "py-deps-tools-macos", "py-deps--linux ")))

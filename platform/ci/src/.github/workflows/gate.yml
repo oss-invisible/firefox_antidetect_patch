@@ -66,6 +66,8 @@ jobs:
   # (ci/py-lock/gate.txt at wrapper_ref: the wrapper's dependencies and its `dev` extra, the core's, the stock client of the pin, the lab's PKI) and the wheelhouse
   # holds, next to every file the lock names, the wheels of the core at core_ref and of the wrapper at wrapper_ref (built there, --no-deps) and refs.json, which says
   # which commit each was built from. A leg installs the lock with its hashes and the two wheels by name, offline: `pip install --no-index --find-links`, nothing else.
+  # The house also holds the wheels of the wrapper's published set (ci/py-lock/published.txt at wrapper_ref: the last published invisible-playwright and the invisible-core
+  # it pins, exact versions of the index, every hash): the control of the A/B oracles, installed by the legs of those oracles into a venv of their own.
   py-deps-gate:
     name: py-deps-gate
     uses: ./.github/workflows/py-deps.yml
@@ -75,6 +77,7 @@ jobs:
       lock_repository: oss-invisible/playwright
       lock_ref: ${{ inputs.wrapper_ref }}
       lock: ci/py-lock/gate.txt
+      layer_locks: ci/py-lock/published.txt
       core_ref: ${{ inputs.core_ref }}
       wrapper_ref: ${{ inputs.wrapper_ref }}
       wrapper_extras: dev
@@ -676,10 +679,17 @@ jobs:
           # the fake web (two local sites, no request leaves the runner): the four e2e tests of its profiles P2 and P4, with the stock Firefox control below
           - { suite: wrapper.e2e.fakeweb, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
-          # the stock twin: Playwright's own Firefox driven by stock Playwright as the reference, next to ours, in the same tests; the row says so
-          # ("stock_firefox": true), and the two steps that install Playwright's Firefox read that flag
-          - { suite: wrapper.e2e.stock_twin, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.stock_twin, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          # the stock twin, one row and one file per test (dnd, select, tooltip, intersection): Playwright's own Firefox driven by stock Playwright as the reference, next
+          # to ours, in the same tests; each row says so ("stock_firefox": true), and the two steps that install Playwright's Firefox read that flag. The retail Firefox
+          # reference (INVPW_RETAIL_FIREFOX) is read by .select and .tooltip only
+          - { suite: wrapper.e2e.stock_twin.dnd, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.stock_twin.dnd, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.stock_twin.select, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.stock_twin.select, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.stock_twin.tooltip, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.stock_twin.tooltip, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.stock_twin.intersection, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.stock_twin.intersection, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # EVERY e2e TEST OF THE WRAPPER on the candidate's binary (the wrapper's e2e.yml runs them on the published engine; these rows are the same tests
           # on the engine under test, so that the candidate is judged by what the published one is). The files of a row are the wrapper's list
           # (ci/required-suites.json, rows wrapper.e2e.suite.*), run by scripts/ci_suite_run.py in the two passes of scripts/run_e2e.py. Linux has three
@@ -695,7 +705,7 @@ jobs:
           # THE A/B ORACLE: same seed, same bytes, the engine published before (the latest firefox-<N>) against this candidate, on the leg's own runner. The test downloads the
           # published engine as the core does (the release's seal.json, then the archive under that seal), runs the host gate's dump with each (three seeds at
           # two DPRs, with the same core and wrapper) and compares every leaf: only the noise entries of the host gate's exceptions.json and the diag. keys may
-          # differ. 12 visits and a 300 MB download: longer than the 25 minutes of the other legs. dump-68.json, dump-candidate.json and diff.json are the
+          # differ. 12 visits and a 300 MB download: longer than the 25 minutes of the other legs. dump-<N>.json (N the number of the published engine's tag), dump-candidate.json and diff.json are the
           # artifact ab-oracle-<os> (the step below the suite).
           - { suite: wrapper.e2e.ab_oracle, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 50 }
           - { suite: wrapper.e2e.ab_oracle, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 50 }
@@ -917,6 +927,25 @@ jobs:
           if refs["wrapper"]["commit"] != head:
               sys.exit("THE WRAPPER UNDER TEST IS NOT THIS CHECKOUT: the wheelhouse's wrapper was built from %s, this job checked out %s" % (refs["wrapper"]["commit"], head))
           PY
+      # THE CONTROL OF THE A/B ORACLES is the PUBLISHED SET, as a user installs it: the last published invisible-playwright and the invisible-core it pins, exact versions of the
+      # index (the wrapper's ci/py-lock/published.txt at wrapper_ref, every hash), from the wheelhouse of the run's py-deps-gate job, offline, into a venv of their own. The
+      # control's engine is fetched and launched by that core, never by the candidate's: a candidate's core does not declare what the published engine requires, and the
+      # engine refuses the launch. The path of the venv's python is INVPW_PUBLISHED_PYTHON, which the oracles read. A set that does not install or does not verify is a red
+      # step with its reason, never a control that is something else.
+      - name: The published set (the A/B control - invisible-playwright and invisible-core as published, from the wheelhouse, own venv)
+        if: matrix.suite == 'wrapper.e2e.ab_oracle' || matrix.suite == 'wrapper.e2e.ab_network' || matrix.suite == 'wrapper.e2e.ab_host'
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$(python scripts/ci_published_set.py install --house "$RUNNER_TEMP/py-deps" --venv "$RUNNER_TEMP/published-set")" || {
+            echo "$OUT"
+            echo "::error::the published set (the control of the A/B oracle) could not be installed from the run's wheelhouse: scripts/ci_published_set.py install is red, see above"
+            exit 1
+          }
+          PUB="$(echo "$OUT" | tail -n 1)"
+          [ -n "$PUB" ] || { echo "::error::scripts/ci_published_set.py install printed no python for the published set"; exit 1; }
+          echo "the published set's python: $PUB"
+          echo "INVPW_PUBLISHED_PYTHON=$PUB" >> "$GITHUB_ENV"
       - name: Seal of the binary under test
         shell: bash
         env:
@@ -1073,9 +1102,9 @@ jobs:
       # its house as artifact retail-firefox-159.0-<os> (the three downloads, nothing extracted). The leg proves it again with the same check (scripts/ci/retail_ref.py
       # verify: the core's firefox_build.fetch with the network replaced by the house: the signature, the signed sha256 of the build, the extraction, the version in
       # application.ini) and writes the binary's path to INVPW_RETAIL_FIREFOX. A house that does not verify is a red step, "reference unavailable": no
-      # continue-on-error and no skip. Only the legs of this suite.
+      # continue-on-error and no skip. Only the legs of the rows that read it: wrapper.e2e.stock_twin.select and .tooltip.
       - name: Retail Firefox reference - the resolver's code and the core's retail scripts at core_ref
-        if: matrix.suite == 'wrapper.e2e.stock_twin'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
@@ -1086,7 +1115,7 @@ jobs:
           sparse-checkout: /platform/ci/src/scripts/ci/retail_ref.py
           sparse-checkout-cone-mode: false
       - name: Retail Firefox reference - the core's retail scripts at core_ref
-        if: matrix.suite == 'wrapper.e2e.stock_twin'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/core
@@ -1099,13 +1128,13 @@ jobs:
             captures/runner/
           sparse-checkout-cone-mode: false
       - name: Retail Firefox reference - the house of the run's py-deps-gate job
-        if: matrix.suite == 'wrapper.e2e.stock_twin'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.py-deps-gate.outputs.retail_artifact_prefix }}-${{ matrix.os }}
           path: ${{ runner.temp }}/retail-house
       - name: Retail Firefox reference - verified again, the executable (INVPW_RETAIL_FIREFOX; red when unavailable)
-        if: matrix.suite == 'wrapper.e2e.stock_twin'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip'
         shell: bash
         env:
           VERSION: ${{ needs.py-deps-gate.outputs.retail_firefox }}

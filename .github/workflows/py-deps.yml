@@ -32,6 +32,12 @@
 # --require-hashes`, kept beside lock.txt as lock-<file name>, and is part of the spec and the key and of "The wheelhouse is the lock's". A call without
 # `extra_locks` does what it did before.
 #
+# LAYER LOCKS (`layer_locks`, optional; needs lock_repository): files of the lock's repository, read at lock_ref beside the lock, whose packages sit ON the lock:
+# the wrapper's published set (ci/py-lock/published.txt: the last published invisible-playwright and the invisible-core it pins, exact versions of the index, with every
+# hash), the control of the A/B oracles. The files are downloaded into the same house (the same pip download: --only-binary=:all:, --require-hashes, --no-deps), proved
+# installable offline TOGETHER with the lock (their requirements are the lock's rows), kept beside lock.txt as lock-<file name>, and are part of the spec and the key and
+# of "The wheelhouse is the lock's". They are not built from a ref: a layer's wheels are the ones the index holds. A call without `layer_locks` does what it did before.
+#
 # A CONSUMER (a job that `needs:` the call): download the artifact, install from it, offline, by name:
 #
 #     - uses: actions/download-artifact@<pin>
@@ -98,6 +104,10 @@ on:
         description: 'series-owned locks the same wheelhouse also holds, one per line, each relative to platform/ci/src/ like `lock` (e.g. scripts/ci/locks/taskgraph.txt); empty for none'
         type: string
         default: ''
+      layer_locks:
+        description: 'files of lock_repository, one per line, each relative to its root and read at lock_ref, whose packages sit on the lock (e.g. ci/py-lock/published.txt); their wheels come from the index, hash-checked; empty for none'
+        type: string
+        default: ''
       runners:
         description: JSON list of the runner labels that need a wheelhouse, one job each, at most one per OS (ubuntu-24.04, windows-latest, windows-2022)
         type: string
@@ -152,7 +162,9 @@ jobs:
           path: py-deps-lock
           fetch-depth: 1
           persist-credentials: false
-          sparse-checkout: ${{ inputs.lock }}
+          sparse-checkout: |
+            ${{ inputs.lock }}
+            ${{ inputs.layer_locks }}
           sparse-checkout-cone-mode: false
       - name: Checkout the core (its wheel is built)
         if: inputs.core_ref != ''
@@ -187,6 +199,8 @@ jobs:
           WRAPPER_REF: ${{ inputs.wrapper_ref }}
           WRAPPER_EXTRAS: ${{ inputs.wrapper_extras }}
           EXTRA_LOCKS: ${{ inputs.extra_locks }}
+          LAYER_LOCKS: ${{ inputs.layer_locks }}
+          LOCK_REF: ${{ inputs.lock_ref }}
         run: |
           set -euo pipefail
           : "${ImageOS:?no ImageOS: not a GitHub runner image}" "${ImageVersion:?no ImageVersion: not a GitHub runner image}"
@@ -205,6 +219,11 @@ jobs:
           for F in $EXTRA_LOCKS; do
             [ -s "py-deps-tools/platform/ci/src/$F" ] || { echo "ERROR: no extra lock $F in this repository"; exit 1; }
             EXTRA_ARGS+=(--extra-lock "py-deps-tools/platform/ci/src/$F")
+          done
+          for F in $LAYER_LOCKS; do
+            [ -n "$LOCK_REPOSITORY" ] || { echo "ERROR: layer lock $F needs lock_repository (a layer lock is read from the repository of the lock, at its ref)"; exit 1; }
+            [ -s "py-deps-lock/$F" ] || { echo "ERROR: no layer lock $F in $LOCK_REPOSITORY at $LOCK_REF"; exit 1; }
+            EXTRA_ARGS+=(--layer-lock "py-deps-lock/$F")
           done
           SPEC="$RUNNER_TEMP/py-deps-spec.txt"
           python py-deps-tools/platform/ci/src/scripts/ci/py_deps.py spec --lock "$LOCK_FILE" --core "$CORE_SHA" --wrapper "$WRAPPER_SHA" \
@@ -232,6 +251,7 @@ jobs:
           WRAPPER_REF: ${{ inputs.wrapper_ref }}
           WRAPPER_EXTRAS: ${{ inputs.wrapper_extras }}
           EXTRA_LOCKS: ${{ inputs.extra_locks }}
+          LAYER_LOCKS: ${{ inputs.layer_locks }}
           PIP_DISABLE_PIP_VERSION_CHECK: '1'
         run: |
           set -euo pipefail
@@ -241,6 +261,7 @@ jobs:
           if [ -n "$CORE_REF" ]; then ARGS+=(--core py-deps-src/core --core-extras "$CORE_EXTRAS"); fi
           if [ -n "$WRAPPER_REF" ]; then ARGS+=(--wrapper py-deps-src/wrapper --wrapper-extras "$WRAPPER_EXTRAS"); fi
           for F in $EXTRA_LOCKS; do ARGS+=(--extra-lock "py-deps-tools/platform/ci/src/$F"); done
+          for F in $LAYER_LOCKS; do ARGS+=(--layer-lock "py-deps-lock/$F"); done
           python py-deps-tools/platform/ci/src/scripts/ci/py_deps.py build --lock "$LOCK_FILE" --house "$HOUSE" "${ARGS[@]}"
           cp "$SPEC" "$HOUSE/spec.txt"
           echo "$ImageOS $ImageVersion" > "$HOUSE/image.txt"
@@ -256,12 +277,16 @@ jobs:
         env:
           LOCK_FILE: ${{ steps.spec.outputs.lock }}
           EXTRA_LOCKS: ${{ inputs.extra_locks }}
+          LAYER_LOCKS: ${{ inputs.layer_locks }}
         run: |
           set -euo pipefail
           HOUSE="$RUNNER_TEMP/py-deps-house"
           cmp "$LOCK_FILE" "$HOUSE/lock.txt" || { echo "ERROR: the entry's lock is not $LOCK_FILE"; exit 1; }
           for F in $EXTRA_LOCKS; do
             cmp "py-deps-tools/platform/ci/src/$F" "$HOUSE/lock-$(basename "$F")" || { echo "ERROR: the entry's lock-$(basename "$F") is not $F"; exit 1; }
+          done
+          for F in $LAYER_LOCKS; do
+            cmp "py-deps-lock/$F" "$HOUSE/lock-$(basename "$F")" || { echo "ERROR: the entry's lock-$(basename "$F") is not $F of the lock's repository"; exit 1; }
           done
           [ -s "$HOUSE/spec.txt" ] && cmp "$RUNNER_TEMP/py-deps-spec.txt" "$HOUSE/spec.txt" || { echo "ERROR: the entry's spec is not this run's"; exit 1; }
       - name: The wheelhouse for the jobs of this run
