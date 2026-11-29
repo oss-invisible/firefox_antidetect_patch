@@ -387,7 +387,10 @@ jobs:
   # by the Python's minor, the CPU and the glibc floor, not by the image's build, so what the resolver's pip downloads there installs on the node, and the
   # leg proves it before the build (`pip install --dry-run`, below). They start with the node and are skipped as it is (a rerun, a reused build).
   #   core:     the core at core_ref (the page-surface gate's branding) with the dependencies and the dev set of the lock core-checks
-  #   mach:     what ./mach build installs from the index (python/sites/mach.txt and build.txt), and the vendored fallback pyyaml
+  #   mach:     what ./mach build installs from the index, for every site it creates (python/sites/mach.txt and build.txt through the lock mach, and the
+  #             site `taskgraph`, which configure's `mach taskgraph` creates from taskcluster/requirements.txt, through the lock taskgraph, taken as it is
+  #             from the tree), and the vendored fallback pyyaml: one wheelhouse, the second lock an `extra_locks` of the call. scripts/ci/test_py_deps.py
+  #             reads this call and the tree's sites and is red for a pinned row of a site that no lock of it holds (ci-03).
   #   lavapipe: Mesa's build tools (scripts/ci/lavapipe/VERSIONS.json "pip")
   py-deps-build-core:
     needs: [plan, checks, still-head]
@@ -408,6 +411,7 @@ jobs:
       name: build-mach
       python: "3.11"
       lock: scripts/ci/locks/mach.txt
+      extra_locks: scripts/ci/locks/taskgraph.txt
   py-deps-build-lavapipe:
     needs: [plan, checks, still-head]
     if: needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''
@@ -582,6 +586,11 @@ jobs:
         run: |
           for house in core mach lavapipe; do
             python3 -m pip install --quiet --dry-run --no-index --find-links "$RUNNER_TEMP/py-deps-$house" --require-hashes -r "$RUNNER_TEMP/py-deps-$house/lock.txt"
+          done
+          # the extra locks of a wheelhouse (the mach house also holds the taskgraph site's lock), each proved on its own
+          for extra in "$RUNNER_TEMP"/py-deps-mach/lock-*.txt; do
+            [ -e "$extra" ] || { echo "ERROR: no extra lock in the mach wheelhouse"; exit 1; }
+            python3 -m pip install --quiet --dry-run --no-index --find-links "$RUNNER_TEMP/py-deps-mach" --require-hashes -r "$extra"
           done
           {
             echo "PIP_NO_INDEX=1"
