@@ -5,7 +5,7 @@
   "kind": "add",
   "form": "registration",
   "line": "import { StealthContextScreenToReal } from \"resource://gre/modules/StealthScreenMap.sys.mjs\";  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "browser/actors/ContextMenuParent.sys.mjs",
@@ -13,7 +13,7 @@
   "kind": "add",
   "form": "rewire",
   "line": "    context = StealthContextScreenToReal(wgp.browsingContext, context);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "browser/actors/FormValidationParent.sys.mjs",
@@ -21,7 +21,7 @@
   "kind": "add",
   "form": "registration",
   "line": "import { StealthScreenRectToReal } from \"resource://gre/modules/StealthScreenMap.sys.mjs\";  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "browser/actors/FormValidationParent.sys.mjs",
@@ -30,7 +30,7 @@
   "form": "wrap-expression",
   "line": "    let rect = StealthScreenRectToReal(this.browsingContext, aPanelData.screenRect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "    let rect = aPanelData.screenRect;",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "browser/components/genai/GenAI.sys.mjs",
@@ -38,7 +38,7 @@
   "kind": "add",
   "form": "registration",
   "line": "import { StealthContextScreenToReal } from \"resource://gre/modules/StealthScreenMap.sys.mjs\";  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "browser/components/genai/GenAI.sys.mjs",
@@ -46,7 +46,7 @@
   "kind": "add",
   "form": "rewire",
   "line": "        data = StealthContextScreenToReal(browser.browsingContext, data);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "docshell/base/CanonicalBrowsingContext.h",
@@ -54,7 +54,7 @@
   "kind": "add",
   "form": "registration",
   "line": "class DOMRectReadOnly;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]",
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]",
   "quiet_anchor_why": {
    "kind": "only-place",
    "why": "a forward declaration has to precede the member that names the type; the namespace's forward declarations are the only place for it, and it sits with the declarations of the same file"
@@ -66,7 +66,7 @@
   "kind": "add",
   "form": "member",
   "line": "  already_AddRefed<DOMRectReadOnly> StealthScreenRectToReal(DOMRectReadOnly& aRect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "docshell/base/CanonicalBrowsingContext.h",
@@ -74,7 +74,7 @@
   "kind": "add",
   "form": "member",
   "line": "  double StealthScreenXDevPxToReal(double aXDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "docshell/base/CanonicalBrowsingContext.h",
@@ -82,7 +82,7 @@
   "kind": "add",
   "form": "member",
   "line": "  double StealthScreenYDevPxToReal(double aYDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "dom/chrome-webidl/BrowsingContext.webidl",
@@ -90,7 +90,7 @@
   "kind": "add",
   "form": "registration",
   "line": "  [ChromeOnly] DOMRectReadOnly stealthScreenRectToReal(DOMRectReadOnly aRect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "dom/chrome-webidl/BrowsingContext.webidl",
@@ -98,7 +98,7 @@
   "kind": "add",
   "form": "registration",
   "line": "  [ChromeOnly] double stealthScreenXDevPxToReal(double aXDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "dom/chrome-webidl/BrowsingContext.webidl",
@@ -106,7 +106,7 @@
   "kind": "add",
   "form": "registration",
   "line": "  [ChromeOnly] double stealthScreenYDevPxToReal(double aYDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "dom/events/test/gtest/moz.build",
@@ -222,7 +222,7 @@
   "kind": "add",
   "form": "registration",
   "line": "import { StealthScreenRectToReal } from \"resource://gre/modules/StealthScreenMap.sys.mjs\";  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "toolkit/actors/AutoCompleteParent.sys.mjs",
@@ -230,7 +230,7 @@
   "kind": "add",
   "form": "rewire",
   "line": "    rect = StealthScreenRectToReal(this.browsingContext, rect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "toolkit/actors/AutoScrollParent.sys.mjs",
@@ -255,7 +255,7 @@
   "kind": "add",
   "form": "registration",
   "line": "import { StealthScreenRectToReal } from \"resource://gre/modules/StealthScreenMap.sys.mjs\";  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "toolkit/actors/InputPickerParentCommon.sys.mjs",
@@ -264,7 +264,7 @@
   "form": "wrap-expression",
   "line": "    let rect = StealthScreenRectToReal(this.browsingContext, aData.rect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "    let rect = aData.rect;",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "toolkit/actors/SelectParent.sys.mjs",
@@ -272,7 +272,7 @@
   "kind": "add",
   "form": "registration",
   "line": "import { StealthScreenRectToReal } from \"resource://gre/modules/StealthScreenMap.sys.mjs\";  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "toolkit/actors/SelectParent.sys.mjs",
@@ -281,7 +281,7 @@
   "form": "wrap-expression",
   "line": "          StealthScreenRectToReal(this.browsingContext, data.rect),  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "          data.rect,",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "toolkit/components/pictureinpicture/PictureInPicture.sys.mjs",
@@ -289,7 +289,7 @@
   "kind": "add",
   "form": "registration",
   "line": "import { StealthContextScreenToReal } from \"resource://gre/modules/StealthScreenMap.sys.mjs\";  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "toolkit/components/pictureinpicture/PictureInPicture.sys.mjs",
@@ -298,7 +298,7 @@
   "form": "wrap-expression",
   "line": "        PictureInPicture.openToggleContextMenu(win, StealthContextScreenToReal(this.browsingContext, aMessage.data));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "        PictureInPicture.openToggleContextMenu(win, aMessage.data);",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "toolkit/modules/moz.build",
@@ -306,7 +306,7 @@
   "kind": "add",
   "form": "registration",
   "line": "EXTRA_JS_MODULES += [\"StealthScreenMap.sys.mjs\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "widget/gtk/moz.build",
@@ -348,7 +348,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthChromeOffset.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_drag_from_the_top_into_a_frame_of_another_site_e2e.py::test_a_drag_from_the_top_into_a_frame_of_another_site[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_drag_from_the_top_into_a_frame_of_another_site_e2e.py::test_a_drag_from_the_top_into_a_frame_of_another_site_ends_as_on_stock[1920x1080-dpr1.25]"
  },
  {
   "file": "widget/nsBaseDragService.cpp",
@@ -357,7 +357,7 @@
   "form": "wrap-expression",
   "line": "    (void)bp->SendEndDragSession(aDoneDrag, mUserCancelled, StealthDragPoint(mSourceTopWindowContext, mEndDragPoint),  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "    (void)bp->SendEndDragSession(aDoneDrag, mUserCancelled, mEndDragPoint,",
-  "test": "wrapper:tests/test_a_drag_from_the_top_into_a_frame_of_another_site_e2e.py::test_a_drag_from_the_top_into_a_frame_of_another_site[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_drag_from_the_top_into_a_frame_of_another_site_e2e.py::test_a_drag_from_the_top_into_a_frame_of_another_site_ends_as_on_stock[1920x1080-dpr1.25]"
  },
  {
   "file": "widget/nsBaseDragService.cpp",
@@ -365,7 +365,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "    StealthMapDragRect(mSourceTopWindowContext, aScreenDragRect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_drag_from_the_top_into_a_frame_of_another_site_e2e.py::test_a_drag_from_the_top_into_a_frame_of_another_site[1920x1080-dpr1.25]",
+  "test": "wrapper:tests/test_a_drag_from_the_top_into_a_frame_of_another_site_e2e.py::test_a_drag_from_the_top_into_a_frame_of_another_site_ends_as_on_stock[1920x1080-dpr1.25]",
   "anchor": "the `*aSurface = mDragStartData->TakeVisualization(aScreenDragRect)` block of DrawDrag",
   "why": "the rect the child sent is consumed only by TakeVisualization; it is mapped after that block, so both the image and the visualization paths get real screen coordinates. A wrap of the call or of the argument cannot map the rect that TakeVisualization writes"
  },
@@ -376,7 +376,7 @@
   "form": "wrap-expression",
   "line": "      StealthDragPoint(mDelayedDropBrowserParent, aEvent->WidgetEventPtr()->mRefPoint), dropEffect, mDragAction,  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "      aEvent->WidgetEventPtr()->mRefPoint, dropEffect, mDragAction,",
-  "test": "wrapper:tests/test_a_drag_from_the_top_into_a_frame_of_another_site_e2e.py::test_a_drag_from_the_top_into_a_frame_of_another_site[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_drag_from_the_top_into_a_frame_of_another_site_e2e.py::test_a_drag_from_the_top_into_a_frame_of_another_site_ends_as_on_stock[1920x1080-dpr1.25]"
  },
  {
   "file": "widget/nsIWidget.cpp",
@@ -449,7 +449,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthXULBrowserWindow.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "xpfe/appshell/AppWindow.cpp",
@@ -458,6 +458,6 @@
   "form": "wrap-expression",
   "line": "  mXULBrowserWindow = StealthMapTooltipOfBrowserWindow(aXULBrowserWindow);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "  mXULBrowserWindow = aXULBrowserWindow;",
-  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element[1920x1080-dpr1.25]"
+  "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
  }
 ]
