@@ -45,7 +45,9 @@ function setup() {
 }
 
 const started = (frameId, navigationId) => ['navigationstarted', { frameId, navigationId }];
-const committed = (frameId, navigationId, url, name) => ['navigationcommitted', { frameId, navigationId, url, name }];
+// `newDocument`: a document a navigation made (or the cache gave back); false for one the frame is said to have already (onFrameKnown)
+const committed = (frameId, navigationId, url, name, newDocument = true) => ['navigationcommitted', { frameId, navigationId, url, name, newDocument }];
+const known = (frameId, navigationId, url, name) => committed(frameId, navigationId, url, name, false);
 const aborted = (frameId, navigationId, errorText) => ['navigationaborted', { frameId, navigationId, errorText }];
 const initialFailed = frameId => ['initialloadfailed', { frameId }];
 
@@ -392,24 +394,24 @@ test('a document no navigation made does not borrow the id of the one it replace
   registry.onDocumentInserted(MAIN, 'http://a/', 'n');
   events.length = 0;
   registry.onFrameKnown(MAIN, { url: 'about:blank', name: 'n2' });
-  assert.deepEqual(events, [committed(MAIN, undefined, 'about:blank', 'n2')]);
+  assert.deepEqual(events, [known(MAIN, undefined, 'about:blank', 'n2')]);
   assert.equal(registry.lastCommittedNavigationId(MAIN), 'nav-1', 'what was committed by a navigation stays');
 });
 
 test('a frame already loaded is committed with the id the process gives, which the registry keeps', () => {
   const { registry, events } = setup();
   registry.onFrameKnown(MAIN, { url: 'http://a/', name: '', navigationId: 'nav-4' });
-  assert.deepEqual(events, [committed(MAIN, 'nav-4', 'http://a/', '')]);
+  assert.deepEqual(events, [known(MAIN, 'nav-4', 'http://a/', '')]);
   assert.equal(registry.lastCommittedNavigationId(MAIN), 'nav-4');
   // It is a committed navigation like any other: its late request does not start it again.
   registry.onDocumentRequest(MAIN, 'nav-4', 'http://a/');
-  assert.deepEqual(events, [committed(MAIN, 'nav-4', 'http://a/', '')]);
+  assert.deepEqual(events, [known(MAIN, 'nav-4', 'http://a/', '')]);
 });
 
 test('the first document of a frame no navigation made is committed with no id', () => {
   const { registry, events } = setup();
   registry.onFrameKnown(CHILD, { url: 'about:blank', name: '' });
-  assert.deepEqual(events, [committed(CHILD, undefined, 'about:blank', '')]);
+  assert.deepEqual(events, [known(CHILD, undefined, 'about:blank', '')]);
   assert.equal(registry.lastCommittedNavigationId(CHILD), null);
   // It counts as a first document: a later refusal is not a first load.
   registry.onContentNavigationStarted(CHILD, 'nav-2');
@@ -433,7 +435,7 @@ test('a navigation in flight is started', () => {
 test('a frame with a document and a navigation in flight says both, the document first', () => {
   const { registry, events } = setup();
   registry.onFrameKnown(MAIN, { url: 'http://a/', name: 'n', navigationId: 'nav-4', pendingNavigationId: 'nav-5' });
-  assert.deepEqual(events, [committed(MAIN, 'nav-4', 'http://a/', 'n'), started(MAIN, 'nav-5')]);
+  assert.deepEqual(events, [known(MAIN, 'nav-4', 'http://a/', 'n'), started(MAIN, 'nav-5')]);
 });
 
 test('a frame said twice is committed twice: the client dropped the frames in between', () => {
@@ -443,9 +445,9 @@ test('a frame said twice is committed twice: the client dropped the frames in be
   events.length = 0;
   registry.onFrameKnown(MAIN, { url: 'http://a/', name: '' });
   registry.onFrameKnown(MAIN, { url: 'http://a/', name: '' });
-  assert.deepEqual(events, [committed(MAIN, undefined, 'http://a/', ''), committed(MAIN, undefined, 'http://a/', '')]);
+  assert.deepEqual(events, [known(MAIN, undefined, 'http://a/', ''), known(MAIN, undefined, 'http://a/', '')]);
   registry.onFrameKnown(MAIN, { url: 'http://a/', name: '', navigationId: 'nav-1' });
-  assert.deepEqual(events.slice(2), [committed(MAIN, 'nav-1', 'http://a/', '')], 'with the id its process gives');
+  assert.deepEqual(events.slice(2), [known(MAIN, 'nav-1', 'http://a/', '')], 'with the id its process gives');
 });
 
 test('a frame with neither a document nor a navigation says nothing', () => {

@@ -56,8 +56,11 @@ function pageHandler() {
   const names = [];
   h._pageTarget = { frameIdToBrowsingContext: id => ({ id: Number(id.split('-')[1]) }) };
   h._contentChannel = { frameRootOf: browsingContext => browsingContext.id };      // each is a root of its own process
-  h._contentPage = { send: (method, params) => new Promise(resolve => names.push({ frameId: params.childFrameId, resolve })) };
-  return { h, events, names };
+  // what the handler asks of the processes: the name of an <iframe> (`frameName`) and the barrier a `load` waits behind
+  const barriers = [];
+  h._contentPage = { send: (method, params) => new Promise((resolve, reject) =>
+    (method === 'barrier' ? barriers : names).push({ frameId: params.childFrameId ?? params.frameId, resolve, reject })) };
+  return { h, events, names, barriers };
 }
 
 
