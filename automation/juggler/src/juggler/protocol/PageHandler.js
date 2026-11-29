@@ -285,6 +285,11 @@ export class PageHandler {
     // process that handled the event, so the roots that did not get it ack it too, and the owner's ack can come after.
     this._ackedEvents = new Map();
     this._hitWaiters = new Set();
+    // The ids of mouse events the parent handled in the browser window and did not forward to the content process
+    // (an open popup takes the event): no content ack will come for them. Filled by the parent's own notification of
+    // the ack ("<type> <id> chrome"), which runs inside the dispatch, before the id is known to `_ownEventIds`, so it
+    // keeps every id it is told and is read by the ids this page sent.
+    this._chromeHandledEvents = new Set();
     this._landingVerdicts = new Map();   // rootId + ':' + rootToken -> {id, perType}
     this._eventListeners = [
       helper.on(this._pageTarget, PageTarget.Events.DialogOpened, this._onDialogOpened.bind(this)),
@@ -299,6 +304,7 @@ export class PageHandler {
       }),
       // The parent decided that a navigation leaves the docShell that started it: what that docShell says of it later is not its end.
       helper.addObserver(this._onNavigationMoved.bind(this), 'juggler-navigation-moved'),
+      helper.addObserver(this._onParentMouseAck.bind(this), 'juggler-mouse-event-hit-renderer'),
       helper.on(this._pageTarget, PageTarget.Events.Crashed, () => {
         this._session.emitEvent('Page.crashed', {});
       }),
@@ -1815,6 +1821,26 @@ export class PageHandler {
   }
 
   /**
+   * The parent process's own notification of the ack of a mouse event: "<type> <id> <what the parent did>". "remote":
+   * the event was posted to the content process, whose ack the wait is for. "chrome": the parent handled it and the
+   * renderer of the page never sees it (a popup of the browser window took it): nothing will ack it.
+   */
+  _onParentMouseAck(subject, topic, info) {
+    const [, id, what] = String(info).split(' ');
+    if (what !== 'chrome' || !(+id > 0))
+      return;
+    this._chromeHandledEvents.add(+id);
+    if (this._chromeHandledEvents.size > 256)       // the same bound as the ids sent
+      this._chromeHandledEvents.delete(this._chromeHandledEvents.values().next().value);
+  }
+
+  // Was the event `id` handled by the browser window, with no content ack to come? Not for a page that lives in the
+  // parent process (a <browser> that is not remote): its own frame tree acks in this process.
+  _handledByTheBrowserWindow(id) {
+    return this._chromeHandledEvents.delete(id) && !!this._pageTarget.linkedBrowser()?.isRemoteBrowser;
+  }
+
+  /**
    * A mouse event to the widget, its id kept as this page's own (see `_ownEventIds`).
    */
   _sendMouseEvent(win, ...args) {
@@ -1902,6 +1928,13 @@ export class PageHandler {
 
   async _awaitInputHandled(eventId, type, landingToken) {
     try {
+      // A popup of the browser window took the event: the content process never gets it and no ack comes, so the
+      // answer is now. Only an armed landing has an answer to give; a plain event answers null, as ever.
+      if (this._handledByTheBrowserWindow(eventId)) {
+        return landingToken
+          ? {type, landed: false, seen: 0, on: 'handled by the browser window (a popup)'}
+          : null;
+      }
       // The root that owns the landing is the one whose ack is waited for (not read: the verdict is taken after).
       const owner = landingToken ? this._contentChannel.armedEntry(landingToken) : undefined;
       const outcome = await this._awaitBounded(this._whenInputHit(eventId, owner), 'mouse event ' + eventId);

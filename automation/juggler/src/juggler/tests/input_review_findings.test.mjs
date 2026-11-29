@@ -126,7 +126,7 @@ test('the mux keeps no armed landing of a command that ended on its bound, on a 
   const awaitText = methodText(handlerSource, 'async _awaitInputHandled');
   const object = new Function('return {\n' + awaitText + '\n};')();
   Object.assign(object, {
-    _contentChannel: h._contentChannel, _landingVerdict: h._landingVerdict, _whenInputHit: () => new Promise(() => {}),
+    _contentChannel: h._contentChannel, _landingVerdict: h._landingVerdict, _handledByTheBrowserWindow: () => false, _whenInputHit: () => new Promise(() => {}),
     _awaitBounded: async () => 'dialog',
   });
   assert.equal(await object._awaitInputHandled(5, 'mouseup', 7), null);

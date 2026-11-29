@@ -34,8 +34,8 @@
   "dom/ipc/gtest/TestStealthDragGesture.cpp": "7fd19be9e0b6bcf10dcc26f2962d846f75d4d36c9aa2e62027bb960c6a4b1018",
   "dom/ipc/gtest/TestStealthJugglerCoalesce.cpp": "0745247803edfcc34ed87352f47b1adc8822cc3a482569fdbccf0ab9f7fc1151",
   "dom/ipc/gtest/TestStealthMouseEventIPC.cpp": "5d95606dec0ecd2c773fbe0050d6322fe2606d418cfd8e11bce11e0013ff29ca",
-  "layout/base/StealthJugglerAck.h": "5227157e41c9ab6259bcdaad0b45f80b1a29b03aab4a709e6b51976e3f610b36",
-  "layout/base/gtest/TestStealthJugglerMouseAck.cpp": "9da304f524335d28bf82806b809e005487b4ab0027a8dd81d59d150311e5c06c",
+  "layout/base/StealthJugglerAck.h": "3d91ef78ba0dc60ca4494b74f26f15cd7eafb471bb2eada33075c330af145a94",
+  "layout/base/gtest/TestStealthJugglerMouseAck.cpp": "707af5953c999597284fdaa0c93c597a67e46e7298a17cf21337c2343e86153f",
   "widget/StealthMouseEventIPC.h": "d289cea775ec47880fba7b8cfc579abec12c41b339b1ff0bbb68e5abc78bfb9a"
  },
  "inventory": [
