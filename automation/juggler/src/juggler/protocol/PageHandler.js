@@ -2102,7 +2102,16 @@ export class PageHandler {
     // 1. Event is dispatched to a proper renderer.
     // 2. We receive an ack from the renderer for the dispatched event.
     await this._pageTarget.activateAndRun(async () => {
-      this._pageTarget.ensureContextMenuClosed();
+      // Menus close on the PRESS, as the platform's own rollup does, and never on the release or on a move. Windows
+      // rolls the popups up on WM_LBUTTONDOWN / WM_RBUTTONDOWN / WM_MBUTTONDOWN and on the wheel
+      // (nsWindow::DealWithPopups, widget/windows/nsWindow.cpp), GTK in OnButtonPressEvent and OnScrollEvent
+      // (nsWindow::CheckForRollup, widget/gtk/nsWindow.cpp); the release of a button reaches neither. The reason of
+      // the call is a context menu that captures the mouse events on Linux: the press closes it before the
+      // event goes on, and every event after it has nothing to capture it. Closing on the release as well hid the
+      // select dropdown that the parent had opened for the click's own press (Forms:ShowDropDown), whenever
+      // it arrived before the release: the release of the click closed the popup the click had opened.
+      if (type === 'mousedown')
+        this._pageTarget.ensureContextMenuClosed();
       // If someone asks us to dispatch mouse event outside of viewport, then we normally would drop it.
       if (!page.contains(x, y)) {
         // A drag never reaches the tab strip: while one is on (the page has begun it), the move that leaves the page
