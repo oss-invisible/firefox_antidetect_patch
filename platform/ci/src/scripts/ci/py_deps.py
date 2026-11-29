@@ -33,8 +33,10 @@ The input of a lock is a function of its source, so it cannot drift from it: `lo
                 sha256). `lock taskgraph` writes it, `check taskgraph` compares it with the tree again. No .in file: the tree's file is the source.
 
 LAYER LOCKS (`--layer-lock`): a lock that is not the series' and does not stand alone: the wrapper's published set (ci/py-lock/published.txt: two packages at exact
-versions with every hash, whose requirements are rows of the gate lock). `build` downloads its files into the same house like any lock (wheels only, hashes, --no-deps),
-keeps it as lock-<name>, and proves it offline TOGETHER with lock.txt, because alone it would not hold `--require-hashes` for the dependencies it names.
+versions with every hash, whose requirements are rows of the gate lock). `build` downloads its files into a folder of the house named after the lock's stem
+(house/published/: never the root, where a core built from a ref can have the very file name of the published one), wheels only, hashes, --no-deps, keeps the lock as
+lock-<name>, and proves it offline in a venv of its own in three steps (layer_proof_commands): the gate lock from the root, the layer alone from its folder (--no-deps),
+and `pip check`, which says whether the gate lock holds what the layer requires.
 
 THE SITES OF A BUILD: `./mach build` creates mach sites and each installs, offline, from the wheelhouse of the build leg. BUILD_SITES names them in one place
 (mach, build, and taskgraph: configure's `checking for bootstrappable toolchains` runs `mach taskgraph`, python/mozbuild/mozbuild/toolchains.py). The wheelhouse
@@ -365,6 +367,39 @@ def extra_lock_name(path) -> str:
     return "lock-%s" % Path(path).name
 
 
+def layer_dir_name(path) -> str:
+    """The folder of a layer lock's files in the house: the lock's stem (published.txt: published/)."""
+    return Path(path).stem
+
+
+def venv_python(venv) -> str:
+    return str(Path(venv) / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
+
+
+def layer_proof_commands(house: Path, layer, python: str) -> list:
+    """The offline proof of a layer lock, as three commands for ONE venv (`python` is that venv's): (a) the gate lock from the house root, (b) the layer ALONE from its own
+    folder with --no-deps, (c) pip check. pip does not choose between two files of one name and version by the hash a lock names (a local --find-links link carries no
+    hash): a single call over the root and the folder takes whichever it finds first, and the root holds the core built from a ref, which can be the published version. So (b)
+    never sees the root. With --no-deps, (b) does not prove that what the layer requires is in the gate lock: (c) does."""
+    house = Path(house)
+    return [pip("install", "--no-index", "--find-links", str(house), "--require-hashes", "-r", str(house / "lock.txt"), python=python),
+            pip("install", "--no-index", "--no-deps", "--find-links", str(house / layer_dir_name(layer)), "--require-hashes", "-r", str(house / extra_lock_name(layer)), python=python),
+            pip("check", python=python)]
+
+
+def prove_layer(house: Path, layer, python: str = sys.executable, env=None, venv=None) -> None:
+    """Runs layer_proof_commands in a venv of its own (a temporary one, or `venv`). A step that is red stops the proof and says which step and what pip says."""
+    house = Path(house)
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(venv) if venv is not None else Path(tmp) / "venv"
+        subprocess.run([python, "-m", "venv", str(folder)], check=True, env=env)
+        for label, cmd in zip(("the gate lock from the root of the house", "the layer alone from its folder", "pip check: the gate lock holds what the layer requires"),
+                              layer_proof_commands(house, layer, venv_python(folder))):
+            done = subprocess.run(cmd, capture_output=True, text=True, env=env)
+            if done.returncode != 0:
+                raise SystemExit("the layer lock %s is red at %s; pip says: %s" % (layer_dir_name(layer), label, (done.stdout + done.stderr).strip()))
+
+
 def spec_text(lock: Path, core: str = "", wrapper: str = "", core_extras: str = "", wrapper_extras: str = "", python: str = sys.executable,
               extra_locks=(), layer_locks=()) -> str:
     """The state a wheelhouse is for: the lock, the exact interpreter, the commits whose wheels are built, the builder (this script and the lock of
@@ -393,9 +428,12 @@ def build_house(lock: Path, house: Path, core: Path | None = None, wrapper: Path
     house.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, PIP_DISABLE_PIP_VERSION_CHECK="1")
     # The lock, then each extra lock into the same house: a house may hold two versions of one package (pip takes the one a lock pins).
-    # A LAYER lock (the wrapper's published set, read at the same ref as the lock) names packages that sit ON the lock: their dependencies are the lock's, not theirs.
-    for each in (lock, *extra_locks, *layer_locks):
+    for each in (lock, *extra_locks):
         subprocess.run(pip("download", "--only-binary=:all:", "--require-hashes", "--no-deps", "-r", str(each), "-d", str(house), python=python), check=True, env=env)
+    # A LAYER lock (the wrapper's published set, read at the same ref as the lock) names packages that sit ON the lock: their dependencies are the lock's, not theirs. Its files
+    # go to a folder of their own, never the root: the published core can be the very version of the core built from a ref, and the two wheels have one file name.
+    for each in layer_locks:
+        subprocess.run(pip("download", "--only-binary=:all:", "--require-hashes", "--no-deps", "-r", str(each), "-d", str(house / layer_dir_name(each)), python=python), check=True, env=env)
     refs = {}
     sources = [(k, p, x) for k, p, x in (("core", core, core_extras), ("wrapper", wrapper, wrapper_extras)) if p is not None]
     if sources:
@@ -417,9 +455,8 @@ def build_house(lock: Path, house: Path, core: Path | None = None, wrapper: Path
     subprocess.run(pip(*offline, "--require-hashes", "-r", str(house / "lock.txt"), python=python), check=True, env=env)
     for each in extra_locks:
         subprocess.run(pip(*offline, "--require-hashes", "-r", str(house / extra_lock_name(each)), python=python), check=True, env=env)
-    # A layer lock is proved together with the lock: its packages' requirements are pinned there, with hashes, so `--require-hashes` holds for the whole.
     for each in layer_locks:
-        subprocess.run(pip(*offline, "--require-hashes", "-r", str(house / "lock.txt"), "-r", str(house / extra_lock_name(each)), python=python), check=True, env=env)
+        prove_layer(house, each, python, env)
     for kind in refs:
         target = refs[kind]["dist"] + ("[%s]" % refs[kind]["extras"] if refs[kind]["extras"] else "")
         subprocess.run(pip(*offline, target, python=python), check=True, env=env)

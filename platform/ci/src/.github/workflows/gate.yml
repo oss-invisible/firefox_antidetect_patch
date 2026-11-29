@@ -67,7 +67,9 @@ jobs:
   # holds, next to every file the lock names, the wheels of the core at core_ref and of the wrapper at wrapper_ref (built there, --no-deps) and refs.json, which says
   # which commit each was built from. A leg installs the lock with its hashes and the two wheels by name, offline: `pip install --no-index --find-links`, nothing else.
   # The house also holds the wheels of the wrapper's published set (ci/py-lock/published.txt at wrapper_ref: the last published invisible-playwright and the invisible-core
-  # it pins, exact versions of the index, every hash): the control of the A/B oracles, installed by the legs of those oracles into a venv of their own.
+  # it pins, exact versions of the index, every hash): the control of the A/B oracles, installed by the legs of those oracles into a venv of their own. Its two wheels are in
+  # the folder published/ of the house ($RUNNER_TEMP/py-deps/published), never the root (the core built from core_ref can have the same version, so the same file name);
+  # their third-party dependencies are the gate lock's, in the root.
   py-deps-gate:
     name: py-deps-gate
     uses: ./.github/workflows/py-deps.yml
@@ -928,7 +930,8 @@ jobs:
               sys.exit("THE WRAPPER UNDER TEST IS NOT THIS CHECKOUT: the wheelhouse's wrapper was built from %s, this job checked out %s" % (refs["wrapper"]["commit"], head))
           PY
       # THE CONTROL OF THE A/B ORACLES is the PUBLISHED SET, as a user installs it: the last published invisible-playwright and the invisible-core it pins, exact versions of the
-      # index (the wrapper's ci/py-lock/published.txt at wrapper_ref, every hash), from the wheelhouse of the run's py-deps-gate job, offline, into a venv of their own. The
+      # index (the wrapper's ci/py-lock/published.txt at wrapper_ref, every hash), from the wheelhouse of the run's py-deps-gate job (its two wheels in py-deps/published/, the
+      # third-party dependencies in py-deps/), offline, into a venv of their own. The
       # control's engine is fetched and launched by that core, never by the candidate's: a candidate's core does not declare what the published engine requires, and the
       # engine refuses the launch. The path of the venv's python is INVPW_PUBLISHED_PYTHON, which the oracles read. A set that does not install or does not verify is a red
       # step with its reason, never a control that is something else.

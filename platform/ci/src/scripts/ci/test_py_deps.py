@@ -379,24 +379,147 @@ def cases() -> list:
             and pd.spec_text(lock_a, layer_locks=[layer]) == with_layer and pd.spec_text(lock_a, extra_locks=[layer]) != with_layer)
         calls = []
         real_run = pd.subprocess.run
-        pd.subprocess.run = lambda cmd, **kw: calls.append(list(cmd)) or None
+        import types
+        pd.subprocess.run = lambda cmd, **kw: calls.append(list(cmd)) or types.SimpleNamespace(returncode=0, stdout="", stderr="")
         try:
             house = Path(tmp) / "house-layer"
             pd.build_house(lock_a, house, layer_locks=[layer])
             downloads = [c for c in calls if "download" in c]
             proofs = [c for c in calls if "--dry-run" in c]
-            add("build_house: a layer lock is downloaded into the same house (--only-binary, --require-hashes, --no-deps: wheels of the index, hash-checked), kept as lock-<name>",
-                len(downloads) == 2 and all(d[d.index("-d") + 1] == str(house) and "--only-binary=:all:" in d and "--require-hashes" in d and "--no-deps" in d for d in downloads)
+            add("build_house: a layer lock is downloaded into a folder of its own in the house (house/published, never the root; --only-binary, --require-hashes, --no-deps: wheels of the index, hash-checked), kept as lock-<name>",
+                len(downloads) == 2 and downloads[0][downloads[0].index("-d") + 1] == str(house) and downloads[1][downloads[1].index("-d") + 1] == str(house / "published")
+                and all("--only-binary=:all:" in d and "--require-hashes" in d and "--no-deps" in d for d in downloads)
                 and downloads[1][downloads[1].index("-r") + 1] == str(layer) and sorted(p.name for p in house.iterdir()) == ["lock-published.txt", "lock.txt", "refs.json"]
                 and (house / "lock-published.txt").read_bytes() == layer.read_bytes())
-            together = [p for p in proofs if str(house / "lock-published.txt") in p]
-            add("build_house: a layer lock is proved offline together with the lock (one dry run of -r lock.txt -r lock-<name>, --no-index, --require-hashes), never alone "
-                "(its own requirements have no hash in it)",
-                len(together) == 1 and together[0][-4:] == ["-r", str(house / "lock.txt"), "-r", str(house / "lock-published.txt")][-4:]
-                and "--no-index" in together[0] and "--require-hashes" in together[0] and "--find-links" in together[0]
-                and not any(p.count("-r") == 1 and p[-1] == str(house / "lock-published.txt") for p in proofs))
+            venvs = [n for n, c in enumerate(calls) if c[1:3] == ["-m", "venv"]]
+            steps = calls[venvs[0] + 1:venvs[0] + 4] if len(venvs) == 1 else []
+            links = lambda c: [c[n + 1] for n, a in enumerate(c) if a == "--find-links"]
+            add("build_house: a layer lock is proved offline in a venv of its own in three steps: the gate lock from the root, the layer alone from its folder with --no-deps (never the root), "
+                "then pip check; all with --no-index, the installs with --require-hashes, all by the venv's python",
+                len(venvs) == 1 and len(steps) == 3 and len({c[0] for c in steps}) == 1 and steps[0][0] != sys.executable
+                and steps[0][-2:] == ["-r", str(house / "lock.txt")] and links(steps[0]) == [str(house)] and "--no-deps" not in steps[0]
+                and steps[1][-2:] == ["-r", str(house / "lock-published.txt")] and links(steps[1]) == [str(house / "published")] and "--no-deps" in steps[1]
+                and all("--no-index" in c and "--require-hashes" in c for c in steps[:2]) and "check" in steps[2] and "install" not in steps[2]
+                and calls.index(steps[2]) == calls.index(steps[1]) + 1 and not any("--dry-run" in c and str(house / "lock-published.txt") in c for c in calls))
         finally:
             pd.subprocess.run = real_run
+
+    # ── the published core and the core built from core_ref can be the same version, so their wheels have one file name: a layer's files never go to the house's root
+    with tempfile.TemporaryDirectory() as tmp:
+        import types
+        lock_a, layer = Path(tmp) / "a.txt", Path(tmp) / "published.txt"
+        lock_a.write_text(GOOD, encoding="utf-8")
+        layer.write_text(GOOD.replace("sample", "invisible-core"), encoding="utf-8")
+        core_src, wrapper_src = Path(tmp) / "core-src", Path(tmp) / "wrapper-src"
+        core_src.mkdir()
+        wrapper_src.mkdir()
+        WHEEL = "invisible_core-70.83.0-py3-none-any.whl"
+        pips = []
+
+        def fake_run(cmd, **kw):
+            cmd = list(cmd)
+            if cmd[0] == "git":
+                return types.SimpleNamespace(stdout="c" * 40)
+            if "download" in cmd:
+                folder = Path(cmd[cmd.index("-d") + 1])
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / (WHEEL if "invisible-core" in Path(cmd[cmd.index("-r") + 1]).read_text(encoding="utf-8") else "sample-1.0-py3-none-any.whl")).write_bytes(b"from the index")
+            elif "wheel" in cmd:
+                out = Path(cmd[cmd.index("-w") + 1])
+                (out / ("invisible_core-70.83.0-py3-none-any.whl" if cmd[-1] == str(core_src) else "invisible_playwright-0.60.0-py3-none-any.whl")).write_bytes(b"built from the ref")
+            pips.append(cmd)
+            return types.SimpleNamespace(stdout="", stderr="", returncode=0)
+
+        real_run = pd.subprocess.run
+        pd.subprocess.run = fake_run
+        failure = ""
+        house = Path(tmp) / "house-same-name"
+        try:
+            pd.build_house(lock_a, house, core=core_src, wrapper=wrapper_src, layer_locks=[layer])
+        except SystemExit as e:
+            failure = str(e)
+        finally:
+            pd.subprocess.run = real_run
+        refs = json.loads((house / "refs.json").read_text(encoding="utf-8")) if (house / "refs.json").exists() else {}
+        add("build_house: the published core of a layer and the core built from a ref have one file name (same version): each is in its own folder, the build makes its wheel and refs.json is the built one%s"
+            % (": " + failure if failure else ""),
+            not failure and (house / WHEEL).read_bytes() == b"built from the ref" and (house / "published" / WHEEL).read_bytes() == b"from the index"
+            and not (house / "published" / "invisible_playwright-0.60.0-py3-none-any.whl").exists() and refs.get("core", {}).get("wheel") == WHEEL
+            and refs["core"]["sha256"] == pd.sha256(house / WHEEL))
+        steps = [c for c in pips if c[1:3] == ["-m", "pip"] and ("check" in c or str(house / "lock-published.txt") in c or c[-2:] == ["-r", str(house / "lock.txt")]) and "--dry-run" not in c]
+        add("build_house: the proof of the layer in that house reads the root for the gate lock and only the layer's folder for the layer",
+            len(steps) == 3 and [steps[0][n + 1] for n, a in enumerate(steps[0]) if a == "--find-links"] == [str(house)]
+            and [steps[1][n + 1] for n, a in enumerate(steps[1]) if a == "--find-links"] == [str(house / "published")])
+
+    # ── the proof of a layer with REAL pip and real wheels (built here with zipfile): two wheels of one name and version with different bytes, the one built from a ref in the
+    # root and the published one in published/. pip does not choose between them by the hash a lock names, so a single call over both folders is red when the root is read first;
+    # the three steps are green in both orders, red on a lock that names neither file, and red (pip check) on a layer that requires what the gate lock does not provide.
+    import hashlib
+    import subprocess
+    import zipfile
+
+    def tiny_wheel(folder, name, which, requires=()):
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / ("%s-1.0-py3-none-any.whl" % name)
+        files = {"%s/__init__.py" % name: 'WHICH = "%s"\n' % which,
+                 "%s-1.0.dist-info/METADATA" % name: "Metadata-Version: 2.1\nName: %s\nVersion: 1.0\n%s" % (name, "".join("Requires-Dist: %s\n" % r for r in requires)),
+                 "%s-1.0.dist-info/WHEEL" % name: "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
+        files["%s-1.0.dist-info/RECORD" % name] = "".join("%s,,\n" % n for n in files) + "%s-1.0.dist-info/RECORD,,\n" % name
+        with zipfile.ZipFile(path, "w") as z:
+            for n, text in files.items():
+                z.writestr(n, text)
+        return path
+
+    def sha(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def real_proof(root_which, published_which, locked, tag, requires=("basepkg",), one_call=False):
+        """The house of the run: basepkg (the gate lock), invcore in the root (the built one) and in published/. `locked` is "root", "published" or a hash. Returns (the outcome,
+        what a page of the venv's invcore says): "ok", the SystemExit of pip check, or the pip error of a step."""
+        work = Path(tmp) / tag
+        house = work / "house"
+        base = tiny_wheel(house, "basepkg", "base")
+        in_root = tiny_wheel(house, "invcore", root_which)
+        in_layer = tiny_wheel(house / "published", "invcore", published_which, requires)
+        digest = sha({"root": in_root, "published": in_layer}[locked]) if locked in ("root", "published") else locked
+        (house / "lock.txt").write_text("basepkg==1.0 --hash=sha256:%s\n" % sha(base), encoding="utf-8")
+        layer_file = work / "published.txt"
+        layer_file.write_text("invcore==1.0 --hash=sha256:%s\n" % digest, encoding="utf-8")
+        (house / "lock-published.txt").write_bytes(layer_file.read_bytes())
+        env = dict(os.environ, PIP_DISABLE_PIP_VERSION_CHECK="1")
+        venv = work / "venv"
+        outcome = "ok"
+        try:
+            if one_call:
+                subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True, capture_output=True)
+                subprocess.run(pd.pip("install", "--no-index", "--find-links", str(house), "--find-links", str(house / "published"), "--require-hashes", "-r", str(house / "lock.txt"),
+                                      "-r", str(house / "lock-published.txt"), python=pd.venv_python(venv)), check=True, capture_output=True, text=True, env=env)
+            else:
+                pd.prove_layer(house, layer_file, sys.executable, env, venv=venv)
+        except SystemExit as e:
+            outcome = str(e)
+        except subprocess.CalledProcessError as e:
+            outcome = "pip: " + str(e.stderr or e).strip()
+        got = subprocess.run([pd.venv_python(venv), "-c", "import invcore; print(invcore.WHICH)"], capture_output=True, text=True).stdout.strip() if venv.exists() else ""
+        return outcome, got
+
+    import os
+    with tempfile.TemporaryDirectory() as tmp:
+        built_first = real_proof("built-from-ref", "published", "published", "built-first")
+        same_bytes = real_proof("published", "published", "published", "same-bytes")
+        neither = real_proof("built-from-ref", "other", "0" * 64, "neither")
+        unmet = real_proof("built-from-ref", "published", "published", "unmet", requires=("basepkg", "missingpkg"))
+        single_call = real_proof("built-from-ref", "published", "published", "one-call", one_call=True)
+        add("layer proof, real pip: the built wheel in the root has the name and version of the published one, and the lock names the published one's hash: the three steps are green and "
+            "the venv has the published file (%s)" % built_first[0][:200], built_first == ("ok", "published"))
+        add("layer proof, real pip: the same with the published file also in the root (the root cannot make a green proof red, nor the folder's file be another): green (%s)"
+            % same_bytes[0][:200], same_bytes == ("ok", "published"))
+        add("layer proof, real pip: a lock that names the hash of neither file is red at the layer's step, and nothing of the layer is installed (the hash check is real)",
+            neither[0].startswith("the layer lock published is red at the layer alone from its folder; pip says:") and "do not match the hashes" in neither[0].lower() and neither[1] == "")
+        add("layer proof, real pip: a layer that requires what the gate lock does not provide is red at pip check, and the message names what pip says (the missing package)",
+            unmet[0].startswith("the layer lock published is red at pip check: the gate lock holds what the layer requires; pip says:") and "missingpkg" in unmet[0] and "invcore" in unmet[0])
+        add("layer proof, real pip: ONE call over the root and the folder is red when the root is read first (the reason for the three steps: pip takes the first file it finds)",
+            single_call[0].startswith("pip: ") and "do not match the hashes" in single_call[0].lower())
 
     # ── the workflow: the committed file passes, a known-bad copy of each rule does not
     text = WORKFLOW.read_text(encoding="utf-8")

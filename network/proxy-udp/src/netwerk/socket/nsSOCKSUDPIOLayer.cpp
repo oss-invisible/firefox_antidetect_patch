@@ -119,7 +119,7 @@ size_t BuildFrame(const PRNetAddr* aTo, const void* aBuf, PRInt32 aAmount, uint8
 
 // The relay as this socket reaches it: the datagrams go to the relay, so the family that counts is the socket's (the
 // destination of a datagram may be IPv6 or IPv4 whatever the relay, RFC 1928 section 7). An AF_INET6 socket reaches an IPv4
-// relay by its IPv4-mapped address; an AF_INET socket does not reach an IPv6 relay (false).
+// relay by its IPv4-mapped address; an AF_INET socket does not reach an IPv6 relay (false). aOut may be aRelay itself.
 bool RelayForSocket(const PRNetAddr& aRelay, PRUint16 aSocketFamily, PRNetAddr* aOut);
 
 class SocksUdpAssociation;
@@ -1157,15 +1157,17 @@ bool FromTheRelay(const PRNetAddr& aRelay, const PRNetAddr& aSource) {
 }
 
 bool RelayForSocket(const PRNetAddr& aRelay, PRUint16 aSocketFamily, PRNetAddr* aOut) {
-  *aOut = aRelay;
-  if (!aSocketFamily || aSocketFamily == aRelay.raw.family) {
+  // aOut may be aRelay: only the copy is read after aOut is written.
+  const PRNetAddr relay = aRelay;
+  *aOut = relay;
+  if (!aSocketFamily || aSocketFamily == relay.raw.family) {
     return true;
   }
-  if (aSocketFamily == PR_AF_INET6 && aRelay.raw.family == PR_AF_INET) {
+  if (aSocketFamily == PR_AF_INET6 && relay.raw.family == PR_AF_INET) {
     memset(aOut, 0, sizeof(*aOut));
     aOut->ipv6.family = PR_AF_INET6;
-    aOut->ipv6.port = aRelay.inet.port;
-    PR_ConvertIPv4AddrToIPv6(aRelay.inet.ip, &aOut->ipv6.ip);
+    aOut->ipv6.port = relay.inet.port;
+    PR_ConvertIPv4AddrToIPv6(relay.inet.ip, &aOut->ipv6.ip);
     return true;
   }
   return false;
@@ -1272,12 +1274,13 @@ PRInt32 PR_CALLBACK SocksUdpSendTo(PRFileDesc* fd, const void* buf,
   }
   // The destination may be IPv6 behind an IPv4 relay (RFC 1928 section 7): the frame says so (ATYP 4) and the datagram
   // goes to the relay in the family of the socket.
-  if (!RelayForSocket(relay, socketFamily, &relay)) {
+  PRNetAddr relayForSocket;
+  if (!RelayForSocket(relay, socketFamily, &relayForSocket)) {
     PR_SetError(PR_ADDRESS_NOT_SUPPORTED_ERROR, 0);
     return -1;
   }
   PRInt32 sent = (fd->lower->methods->sendto)(
-      fd->lower, frame, hlen + amount, flags, &relay, timeout);
+      fd->lower, frame, hlen + amount, flags, &relayForSocket, timeout);
   if (sent < 0) return sent;
   if ((size_t)sent < hlen) {
     PR_SetError(PR_IO_ERROR, 0);

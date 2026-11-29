@@ -1676,12 +1676,50 @@ TEST(StealthSessionUdpProxy, AnIpv6DestinationGoesThroughAnIpv4Relay)
   PRNetAddr to;
   ASSERT_EQ(PR_SUCCESS, PR_StringToNetAddr("2001:db8::1", &to));
   to.ipv6.port = PR_htons(3478);
-  ASSERT_EQ(4, PR_SendTo(fd, "ping", 4, 0, &to, PR_INTERVAL_NO_WAIT));
+  ASSERT_EQ(4, PR_SendTo(fd, "ping", 4, 0, &to, PR_INTERVAL_NO_WAIT))
+      << "PR_GetError " << PR_GetError() << ", PR_GetOSError " << PR_GetOSError();
   nsCString got = proxy.FirstDatagram();
   ASSERT_EQ(got.Length(), 4u + 16u + 2u + 4u) << "the datagram of an IPv6 destination did not reach the IPv4 relay";
   EXPECT_EQ(0x04, static_cast<uint8_t>(got[3])) << "ATYP of an IPv6 destination";
   EXPECT_EQ(0, std::memcmp(got.get() + 20, "\x0d\x96", 2)) << "port 3478";
   EXPECT_EQ(0, std::memcmp(got.get() + 22, "ping", 4));
+  PR_Close(fd);
+}
+
+// The same road once the association is Ready: the datagram no longer waits to be held, it goes out by the send path of a Ready
+// layer. That path must reach the IPv4 relay by its IPv4-mapped address too, for an IPv6 destination and for an IPv4 one.
+TEST(StealthSessionUdpProxy, AnIpv6SocketSendsThroughAnIpv4RelayOnceTheAssociationIsReady)
+{
+  UdpSession prefs;
+  FakeSocks proxy;
+  prefs.Arm("127.0.0.1", proxy.Port());
+  PRFileDesc* fd = PR_OpenUDPSocket(PR_AF_INET6);
+  if (!fd) {
+    GTEST_SKIP() << "no IPv6 socket on this host";
+  }
+  ASSERT_EQ(NS_OK, prefs.Attach(fd));
+  PRNetAddr any;
+  PR_SetNetAddr(PR_IpAddrAny, PR_AF_INET6, 0, &any);
+  ASSERT_EQ(PR_SUCCESS, PR_Bind(fd, &any));
+  // Nothing has been sent: the association is made on the socket thread, and the first datagram is sent only once it is Ready.
+  ASSERT_TRUE(WaitFor([&] { return nsSOCKSUDPIOLayerIsReady(fd); }, 3000)) << "the association did not become Ready";
+  PRNetAddr to;
+  ASSERT_EQ(PR_SUCCESS, PR_StringToNetAddr("2001:db8::1", &to));
+  to.ipv6.port = PR_htons(3478);
+  ASSERT_EQ(4, PR_SendTo(fd, "ping", 4, 0, &to, PR_INTERVAL_NO_WAIT))
+      << "an IPv6 destination through the IPv4 relay of a Ready association: PR_GetError " << PR_GetError() << ", PR_GetOSError "
+      << PR_GetOSError();
+  nsCString got = proxy.FirstDatagram();
+  ASSERT_EQ(got.Length(), 4u + 16u + 2u + 4u) << "the datagram of an IPv6 destination did not reach the IPv4 relay";
+  EXPECT_EQ(0x04, static_cast<uint8_t>(got[3])) << "ATYP of an IPv6 destination";
+  EXPECT_EQ(0, std::memcmp(got.get() + 20, "\x0d\x96", 2)) << "port 3478";
+  EXPECT_EQ(0, std::memcmp(got.get() + 22, "ping", 4));
+  // An IPv4 destination from the same socket: the second send takes the same path.
+  PRNetAddr stun = StunServer();
+  ASSERT_EQ(4, PR_SendTo(fd, "ping", 4, 0, &stun, PR_INTERVAL_NO_WAIT))
+      << "an IPv4 destination through the IPv4 relay of a Ready association: PR_GetError " << PR_GetError() << ", PR_GetOSError "
+      << PR_GetOSError();
+  EXPECT_EQ(1u, proxy.CountDatagrams(500)) << "the datagram of an IPv4 destination did not reach the IPv4 relay";
   PR_Close(fd);
 }
 
@@ -1717,7 +1755,8 @@ TEST(StealthSessionUdpProxy, AnIpv6SocketReadsWhatTheIpv4RelaySends)
   PR_SetNetAddr(PR_IpAddrAny, PR_AF_INET6, 0, &any);
   ASSERT_EQ(PR_SUCCESS, PR_Bind(fd, &any));
   PRNetAddr stun = StunServer();
-  ASSERT_EQ(4, PR_SendTo(fd, "ping", 4, 0, &stun, PR_INTERVAL_NO_WAIT));
+  ASSERT_EQ(4, PR_SendTo(fd, "ping", 4, 0, &stun, PR_INTERVAL_NO_WAIT))
+      << "PR_GetError " << PR_GetError() << ", PR_GetOSError " << PR_GetOSError();
   ASSERT_EQ(proxy.FirstDatagram().Length(), 10u + 4u) << "the datagram of the IPv6 socket did not reach the IPv4 relay";
   ASSERT_TRUE(proxy.SendToClient("good", /* aFromTheRelay = */ true));
   nsCString got;

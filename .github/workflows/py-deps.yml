@@ -34,9 +34,11 @@
 #
 # LAYER LOCKS (`layer_locks`, optional; needs lock_repository): files of the lock's repository, read at lock_ref beside the lock, whose packages sit ON the lock:
 # the wrapper's published set (ci/py-lock/published.txt: the last published invisible-playwright and the invisible-core it pins, exact versions of the index, with every
-# hash), the control of the A/B oracles. The files are downloaded into the same house (the same pip download: --only-binary=:all:, --require-hashes, --no-deps), proved
-# installable offline TOGETHER with the lock (their requirements are the lock's rows), kept beside lock.txt as lock-<file name>, and are part of the spec and the key and
-# of "The wheelhouse is the lock's". They are not built from a ref: a layer's wheels are the ones the index holds. A call without `layer_locks` does what it did before.
+# hash), the control of the A/B oracles. The files are downloaded (the same pip download: --only-binary=:all:, --require-hashes, --no-deps) into a folder of the house named after the
+# lock's stem (house/published/), never its root: the published core can be the very version of the core built from core_ref, and the two wheels have one file name.
+# The lock is proved offline in a venv of its own in three steps (py_deps.py layer_proof_commands): the gate lock from the root, the layer ALONE from its folder
+# (--no-deps: pip does not choose between two files of one name and version by hash, so the layer never sees the root) and `pip check`, which says whether the gate lock
+# holds what the layer requires. It is kept beside lock.txt as lock-<file name>, and is part of the spec and the key and of "The wheelhouse is the lock's". A layer's wheels are not built from a ref: they are the ones the index holds. A call without `layer_locks` does what it did before.
 #
 # A CONSUMER (a job that `needs:` the call): download the artifact, install from it, offline, by name:
 #
