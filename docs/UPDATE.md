@@ -6,7 +6,7 @@ Start with `python tools/engine.py` (no argument): it prints the state of the se
 
 `OLD` is `mozilla_tag` in `UPSTREAM.json`, `NEW` the target tag (the commands below read them as shell variables, `OLD=FIREFOX_...`). `<source>` is the source repository (`--source`, or the environment variable `FIREFOX_SOURCE`). Commands run in the root of this repository. `<R>` is the number of the engine release: the last published `firefox-<R-1>` plus one. It counts our releases, not Firefox versions.
 
-Rules behind it: [port-01](decisions/port-01-one-run.md), [port-02](decisions/port-02-stable-retail-of-the-target.md), [port-03](decisions/port-03-births-ledger.md), [hook-02](decisions/hook-02-shape-and-contract.md), [backport-01](decisions/backport-01-upstream-code-as-is.md), [port-04](decisions/port-04-backport-as-commits.md), [port-07](decisions/port-07-quiet-anchors.md), [series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md), [ci-01](decisions/ci-01-builds-from-main-or-latitude-branches.md). The hook forms are in [STRUCTURE.md](STRUCTURE.md).
+Rules behind it: [port-01](decisions/port-01-one-run.md), [port-02](decisions/port-02-stable-retail-of-the-target.md), [port-03](decisions/port-03-births-ledger.md), [hook-02](decisions/hook-02-shape-and-contract.md), [backport-01](decisions/backport-01-upstream-code-as-is.md), [port-04](decisions/port-04-backport-as-commits.md), [port-07](decisions/port-07-quiet-anchors.md), [series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md), [series-01](decisions/series-01-export-is-the-only-writer.md), [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md), [hook-04](decisions/hook-04-one-test-per-hook.md), [ci-01](decisions/ci-01-builds-from-main-or-latitude-branches.md). The hook forms are in [STRUCTURE.md](STRUCTURE.md).
 
 ## What can break, and what tells you
 
@@ -50,7 +50,7 @@ python tools/engine.py port --to $NEW --source <source>
 - The result is the branch `port/<NEW>` in `<source>`: one commit per folder. `--head <branch>` names it otherwise. A branch that exists is refused unless you pass `--force`, which rebuilds it (its commits are lost).
 - It prints `CONFLICT <folder>: <files>` per conflict and a total: `N folders moved from OLD to NEW, N clean, N with conflicts (N files)`.
 - A backport of a Mozilla commit whose change the tag already holds is printed as `FAIL <folder>: the tag NEW already contains the backport of <file> (commit <sha>): take the backport out of the series`. Take it out in step 4.
-- Before it merges anything it stops, with a non-zero exit, when a folder's `FOLDER.json` has a `fixed_in` at or before `NEW`: Mozilla ships that fix, so the folder goes or moves. The message names each folder and ends with the command to run again. Review each one first (its `upstream` is the bug): drop the folder (remove its change on the source branch; `export` removes the folder with its `FOLDER.json`) or rebase it onto Mozilla's fix and change or delete its `fixed_in`; then run `port` again.
+- Before it merges anything it stops when a folder's `FOLDER.json` has a `fixed_in` at or before `NEW` ([series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md)). Review each folder first (its `upstream` is the bug): drop it (remove its change on the source branch; `export` removes the folder with its `FOLDER.json`) or rebase it onto Mozilla's fix and change or delete its `fixed_in`; then run `port` again.
 - It writes `mozilla_tag` (`NEW`) and `source_branch` (the branch it made) in `UPSTREAM.json` itself, once the branch exists, whether or not there are conflicts: it knows both, so no step types them. `export` writes `exported_from` and `exported_tree`. A port run again after this finds `NEW` as `mozilla_tag` and stops: name the old tag with `--base <OLD>` and pass `--force` to rebuild the branch.
 - It ends with the births of the new tag against `tools/birth-ledger.json` (step 7). Exit code 1 for a conflict, a backport already in the tag, or a red birth scan; it then ends with `next:` (the export, once the branch is resolved).
 
@@ -81,11 +81,11 @@ Resolve each file listed as a conflict, `git add`, commit on the branch. A folde
 
 Where a hook moves, or a new one is placed, take the anchor with the least churn among the places its form allows (rule [port-07](decisions/port-07-quiet-anchors.md)): `churn.py --write` in step 5 gives the churn of every hunk, and the ones in the band need a reason.
 
-Never grow a hook to make it fit: the extra lines go into the folder's own files. Never copy Mozilla's new lines into our files: a copy stops following Mozilla, and nothing conflicts the next time. Never raise a budget.
+Never grow a hook to make it fit: the extra lines go into the folder's own files. Never copy Mozilla's new lines into our files: a copy stops following Mozilla, and nothing conflicts the next time.
 
 ## 5. Export and prove
 
-`UPSTREAM.json` already says `NEW` and the branch of step 3: `port` wrote them, and `export` takes the tag as its base and refuses a head that does not descend from it. Then:
+`UPSTREAM.json` says `NEW` and the branch of step 3: `port` wrote them, and `export` takes the tag as its base and refuses a head that does not descend from it. Then:
 
 ```
 python tools/engine.py export --source <source>
@@ -98,14 +98,12 @@ python tools/engine.py check --source <source> --against $NEW
 python -m pytest -q tools/tests
 ```
 
-- `export` first runs, on the whole tree of the head, the Juggler node tests and the python tests of our files in the tree (`tools/export_gate.py`; it needs Node, `ENGINE_NODE` if it is not on the path, and `ENGINE_NODE_GATE_TREE` set to the path of a worktree of the source repository, made there the first time, a quarter of an hour). Then it writes every folder, `SERIES`, the `HOOKS.json` files, the workflow copies and `exported_from` and `exported_tree` into a scratch copy of the checkout (uncommitted edits included) and runs `engine.py check` and `tools/tests` there, so a tools change whose tests need what export writes is tested on that, not on the old series. Only if all is green does the checkout take every file written and drop every file removed; on a red nothing of the checkout changes and the stop names the red. The empty `anchor`, `notes` or `hookable` of an inventory record this export derived, and the missing churn rows of the hunks it moved or created, do not make it red: each is printed as `TODO after export: <file>: <what>. Fix: <step>` (write the text by hand; run `python tools/churn.py --source <repo with the tags> --write`), and `check` stays red on them until they are done. Fix the test in the source or the tool and run it again.
+- `export` runs its gate first ([series-01](decisions/series-01-export-is-the-only-writer.md)); `AGENTS.md` names the Node and `ENGINE_NODE_GATE_TREE` it needs. On a red the stop names it: fix the test in the source or the tool and run it again. A `TODO after export: <file>: <what>. Fix: <step>` line is a text only a later step can write (the empty `anchor`, `notes` or `hookable` of a record the export derived, the churn rows of a hunk it moved): do its fix; `check` stays red until then.
 - `verify` must print `identical`.
-- `range-diff --write` writes `ports/range-diff.txt`, the one file that says what the port did to every folder: `git range-diff` of main's layers on main's tag against this series' layers on `NEW`, its first line `OLD..NEW`. Run it after `export` (each series must give the tree its `UPSTREAM.json` declares). `<tags-repo>` is a directory of its own that `--fetch` makes a partial clone of Mozilla's repository in (the two tags one commit deep, and the content of the files the two series patch: tens of megabytes, no tree), or `<source>` when it already has both tags (then without `--fetch`). Read it before the pull request: a `!` is a layer whose patch changed (the diff of the patches is under it), `<` and `>` a layer that went or came. CI regenerates it on a port pull request (job `range-diff`) and is red when it is missing, stale or for another pair of tags.
-- `churn.py --write` recomputes `tools/churn.json` for `mozilla_tag` (now `NEW`): the churn of every hunk of the new series over the 8 releases before it, and the commit of each of the 9 tags. `<source>` needs the 9 tags (`FIREFOX_<N-8>_0_RELEASE` to `NEW`); a missing one is named with the `git fetch --depth 1` that adds it, and a tag that is not the commit already recorded for it is refused. Commit the file. Then place every moved hook at the quietest anchor its form allows, `churn.py --write` again, and read the band: a hunk in it (`BAND_MIN_CHURN`) needs `quiet_anchor_why` in its `HOOKS.json` entry ([port-07](decisions/port-07-quiet-anchors.md)). Expect every `deferred` reason of the old port to be red (rule C18, `check`): move the hook there, or replace it with an `only-place` reason.
-- A hook whose text changed lost its hand fields. `check` asks for them: fill `test` (and `anchor` and `why` for an anchor) in the `HOOKS.json` of the folder, and the `Test:` line of its `FEATURE.md`. `python tools/engine.py hooks-list` rewrites every `HOOKS.json` from the `hooks.patch` files alone.
-- The `inventory` of each folder's MANIFEST.json records, for each Mozilla file the folder holds lines of, how many lines of ours it has, how many of Mozilla's it removes, how many hunks and how many lines are no hook form. `export` writes the numbers of every record from the new `hooks.patch`; `check` refuses a record that differs and names `export`.
-- `hook-debt` drops the entries that are resolved and never adds one; a violation that is not in `tools/hook-debt.json` is a failure. `shrink-budget` lowers the budgets to what the patches carry. A budget above `origin/main`'s needs a row in `tools/hook-budget-raises.json`: you do not raise one in a move.
-- `check --against <NEW>` also tries each backport of a Mozilla commit against the tag and fails if the tag has it, and replays the commits of each vendored backport on the revision the tag vendors and fails if the folder's vendored part (`hooks.patch`, checksum lines, new files in `src/`) is not that replay. `check` reads `origin/main` for the budgets and fetches it once if it is missing.
+- `range-diff --write` writes `ports/range-diff.txt`, the one file that says what the port did to every folder ([series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md)). Run it after `export`. `<tags-repo>` is a directory of its own that `--fetch` makes a partial clone of Mozilla's repository in, or `<source>` when it already has both tags (then without `--fetch`). Read it before the pull request: a `!` is a layer whose patch changed (the diff of the patches is under it), `<` and `>` a layer that went or came.
+- `churn.py --write` recomputes `tools/churn.json` for `mozilla_tag` (now `NEW`); commit the file ([port-07](decisions/port-07-quiet-anchors.md)). `<source>` needs the 9 tags (`FIREFOX_<N-8>_0_RELEASE` to `NEW`); a missing one is named with the `git fetch --depth 1` that adds it. Then place every moved hook at the quietest anchor its form allows, `churn.py --write` again, and read the band: a hunk in it needs `quiet_anchor_why`. Expect every `deferred` reason of the old port to be red (rule C18): move the hook there, or replace it with an `only-place` reason.
+- A hook whose text changed lost its hand fields: fill them as `check` asks ([STRUCTURE.md](STRUCTURE.md), HOOKS.json; [hook-04](decisions/hook-04-one-test-per-hook.md)). `python tools/engine.py hooks-list` rewrites every `HOOKS.json` from the `hooks.patch` files alone.
+- `check --against <NEW>` also tries each backport of a Mozilla commit against the tag and replays the commits of each vendored backport on the revision the tag vendors ([backport-01](decisions/backport-01-upstream-code-as-is.md), [port-04](decisions/port-04-backport-as-commits.md)). `check` reads `origin/main` for the budgets and fetches it once if it is missing.
 
 ## 6. Before any build: `prebuild`
 
@@ -146,17 +144,17 @@ python tools/births.py --repo <source> --rev port/$NEW
 
 The `tag` of the ledger is derived by `births.py` from `mozilla_tag` of `UPSTREAM.json`; no step types it. Exit 0 is clean, 1 is a problem, 2 means only open items (`fix`) remain. `port` ran it on a branch that still had conflict markers, so run it now.
 
-`checks.yml` runs `births.py` (job `rebuilds`) on pull requests, on pushes to `main` and on every candidate. The ledger must be green before the series pull request is opened, or the pull request is red.
+The ledger must be green before the series pull request is opened ([port-03](decisions/port-03-births-ledger.md)).
 
 ## 8. The compile-only candidate
 
-Push the series to a branch born from `main` and named `latitude/<name>`; only `main` and `latitude/*` branches run builds ([ci-01](decisions/ci-01-builds-from-main-or-latitude-branches.md)), and a branch not born from `main` compiles with no cache. Then:
+Push the series to a branch `latitude/<name>` born from `main` ([ci-01](decisions/ci-01-builds-from-main-or-latitude-branches.md)). Then:
 
 ```
 gh workflow run release.yml --ref latitude/<name> -f kind=candidate -f stop_after=objects
 ```
 
-Both legs (Linux and Windows x86_64) compile the objects of every directory the series touches, then stop: no link, no package, no gtest, no gate. All the errors of all the directories come out in one run, listed by file in the summary. The plan refuses `stop_after` for a release and anywhere outside `latitude/*`. Fix each error in our files; if a hook is the cause, in its form, never by adding lines to it. Push again; a newer push cancels the older run.
+Both legs (Linux and Windows x86_64) compile the objects of every directory the series touches, then stop: no link, no package, no gtest, no gate. All the errors of all the directories come out in one run, listed by file in the summary. Fix each error in our files; if a hook is the cause, in its form, never by adding lines to it. Push again; a newer push cancels the older run.
 
 ## 9. The core of the new version
 
@@ -222,7 +220,7 @@ gh api repos/oss-invisible/firefox_antidetect_patch/actions/runs/<candidate run 
 
 For each name in `assets` of `seal.json`, its `sha256` must be the one in `checksums.txt`; `series_commit` must be the `head_sha` of the candidate run.
 
-Then merge: a pull request from the series branch into `main`, with `series.yml` green (its `gate` job requires the call of `checks.yml`: `rules`, `rebuilds`, `noreply-identity` and `tree`). Merge it with a merge commit, never a squash or a rebase: `series_commit` of the seal must stay reachable from `main`. `package-ab` of the next candidate fetches the `series_commit` of the published seal by its sha, and `tools/engine.py apply` rebuilds the engine commit from it. A push to `main` also starts a candidate with the gtests; when a green run has built the same tree, it gates those bytes again instead of compiling (`scripts/ci/reuse_run.py`).
+Then merge: a pull request from the series branch into `main`, with `series.yml` green (its `gate` job requires the call of `checks.yml`: `rules`, `rebuilds`, `noreply-identity` and `tree`). Merge it with a merge commit, never a squash or a rebase: `series_commit` of the seal must stay reachable from `main`. `package-ab` of the next candidate fetches the `series_commit` of the published seal by its sha, and `tools/engine.py apply` rebuilds the engine commit from it. When a green run has built the same tree, a candidate gates those bytes again instead of compiling (`scripts/ci/reuse_run.py`).
 
 Then publish the draft, with its tag on the merge commit:
 
@@ -232,16 +230,16 @@ gh release edit firefox-<R> --target <merge commit> --draft=false
 
 Copy `seal.json` of that release into the core (step 9), remove the core's engine declaration file, and release the core and the wrapper against it.
 
-The other path is `kind=release` from `main`, which builds again and does not reuse the candidate's build:
+The other path is `kind=release`, which builds again and does not reuse the candidate's build:
 
 ```
 gh workflow run release.yml --ref main -f kind=release -f release_tag=firefox-<R>
 ```
 
-It builds, gates, runs the gtests and the named hook tests when they are on, and makes `seal.json` and the draft `firefox-<R>`, as above. The release runs only from `main`, never from a tag.
+It builds, gates, runs the gtests and the named hook tests when they are on, and makes `seal.json` and the draft `firefox-<R>`, as above.
 
 ## 12. Close
 
-- `FEATURE.md` of every folder whose hook moved or changed.
+- `FEATURE.md` and the hand fields of every folder whose hook moved or changed ([hook-04](decisions/hook-04-one-test-per-hook.md)).
 - [NEXT.md](NEXT.md) rewritten with the measure of the version after this one (the output of step 2 for it), or emptied.
-- `docs/` describes only what is now: a decision that changed is rewritten in its place.
+- `docs/` describes only what is now ([repo-07](decisions/repo-07-one-fact-one-place.md)): a decision that changed is rewritten in its place.

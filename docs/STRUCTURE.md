@@ -10,7 +10,7 @@ Where each kind of change goes. The engine is Firefox as a patch series on a Moz
 | Hooks | One-line changes to Mozilla files, each with `STEALTH-HOOK(<folder>)` on the line | `<folder>/hooks.patch` | the `inventory` of the folder's `MANIFEST.json` (one record per Mozilla file that the folder holds lines of) and `layout.FEATURES` |
 | Backports | Upstream code carried until the tag has it | `platform/backports/<name>/` (a Mozilla commit, or the upstream commits of a vendored crate that no feature of ours needs); vendored code under `third_party/rust/` in the folder that needs it | `BACKPORT.json` in the folder |
 
-A folder holds `hooks.patch`, `src/`, `MANIFEST.json`, `FEATURE.md`, `HOOKS.json` and `FOLDER.json`; a folder with a `BACKPORT.json` has no `HOOKS.json` and no `FOLDER.json`. Rules: [backport-01](decisions/backport-01-upstream-code-as-is.md), [series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md).
+A folder holds `hooks.patch`, `src/`, `MANIFEST.json`, `FEATURE.md`, `HOOKS.json` and `FOLDER.json`. A folder with a `BACKPORT.json` has no `FOLDER.json`, and a `HOOKS.json` only when it holds hooks of ours (see HOOKS.json below). Rules: [backport-01](decisions/backport-01-upstream-code-as-is.md), [series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md).
 
 ## Which folder
 
@@ -114,7 +114,7 @@ A message of the hook tools may name a G code: a case the code accepts. Each one
 
 ## HOOKS.json
 
-One per folder without `BACKPORT.json`, beside `hooks.patch`, one entry per hook; a backport folder has one for the hooks of its files that are not upstream code (category `backport`), and none for the upstream files. A hook's entry is in the HOOKS.json of the folder whose `hooks.patch` holds it, and that is the folder its marker `STEALTH-HOOK(<folder>)` names: a line whose marker names another folder is rule C20 (the export writes each line into the `hooks.patch` of its marker's folder). `check` fails when it differs from what the series generates: a hook lost in a merge does not pass silently.
+One per folder, beside `hooks.patch`, one entry per hook. A folder with a `BACKPORT.json` has one only for the hooks of its files that are not upstream code (category `backport`), and none for the upstream files. A hook's entry is in the HOOKS.json of the folder whose `hooks.patch` holds it, and that is the folder its marker `STEALTH-HOOK(<folder>)` names: a line whose marker names another folder is rule C20 (the export writes each line into the `hooks.patch` of its marker's folder). `check` fails when it differs from what the series generates: a hook lost in a merge does not pass silently.
 
 | Fields | Written by | Meaning |
 |---|---|---|
@@ -167,16 +167,11 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 
 | File | What it is |
 |---|---|
-| `tools/engine.py` | The commands: `export`, `verify`, `check`, `port` and the rest |
 | `tools/layout.py` | `GROUP_ORDER`; `FEATURES`: inventory feature name to folder; the owner of a file of ours, read from the `src/` trees (no table) |
-| `<folder>/MANIFEST.json`, `inventory` | One record per Mozilla file the folder holds lines of (the folder is the one the record's feature maps to; there is no other copy and no `tools/inventory.json`, which `check` refuses): file, category, feature, prefs, anchor, notes (by hand; `check` refuses an empty anchor or notes, and a hookable that is not already-hook, movable or hard); added / removed / hunk counts of the folder's part of the file (written by `export` from the folder's `hooks.patch`, which also derives a record a new (file, folder) needs, with empty anchor and notes; `check` refuses a different value, and an `evidence` field: the lines are `hooks.patch` itself) |
-| `tools/gtest-suites.json` | The gtest suites the `HOOKS.json` files name, sorted, each marked windows-only or linux-only where its tests are built on one platform; written by `gtest-list --write` |
-| `tools/hook_contract.py`, `tools/hooks_list.py` | The contract and the `HOOKS.json` generator |
+| `<folder>/MANIFEST.json`, `inventory` | One record per Mozilla file the folder holds lines of ([repo-07](decisions/repo-07-one-fact-one-place.md)): file, category, feature, prefs, anchor, notes, hookable, verifier by hand (`check` refuses an empty anchor or notes, and a hookable that is not already-hook, movable or hard), the counts by `export` ([repo-06](decisions/repo-06-what-a-tool-can-write-a-tool-writes.md)) |
+| `tools/gtest-suites.json` | The gtest suites the `HOOKS.json` files name, each marked windows-only or linux-only where its tests are built on one platform ([repo-06](decisions/repo-06-what-a-tool-can-write-a-tool-writes.md)) |
 | `tools/export_paths.py` | The paths `export` writes in three classes (pure, mixed, own), which the rule «export commits are named `export:`» reads (`scripts/ci/export_commit_names.py`) |
 | `tools/prefs-declared.json` | The preference changes a release declares against the latest published engine: rows `name, branch, type, value, reason, decided_by`, each read by the pm in its pull request. The prefs job (`xpcshell.yml`, `xpcshell_run.py prefs-compare --declared`) applies them to the published baseline and still allows zero differences; a row the candidate does not hold, and a row the baseline already holds (stale: remove it at the release that published it), are red |
-| `tools/folders.py`, `tools/range_diff.py` | The `FOLDER.json` check; the range-diff of a port |
-| `tools/prebuild.py`, `tools/births.py` | Static checks before a build; the birth-point scan |
-| `tools/tests/` | The tests of the series itself |
 
 ## Who writes what
 
@@ -207,9 +202,9 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 ## Every change
 
 1. In the source repository, on the source branch: the change, its test, the commit.
-2. Here: `export`. It first runs the node tests and the tree's python tests on the head's tree; then it writes the series into a scratch copy of the checkout, runs `engine.py check` and `tools/tests` (`-n auto`) on that copy, and only if all is green replaces the series of the checkout with it. A red leaves the checkout untouched. Two failures of `check` that only a later step can close (the empty text of a record the export derived, the churn rows of the hunks it moved) are printed as `TODO after export` and do not stop it; `check` itself still refuses them.
+2. Here: `export`, with its gate ([series-01](decisions/series-01-export-is-the-only-writer.md)).
 3. `verify`: it must say `identical`.
-4. `hook-debt` drops the resolved debt; `shrink-budget` after logic moved; a (file, folder) new to the series gets its row in `tools/hook-budget.json` from `export` (at most 5 lines: more is a failure of `check`).
-5. A folder `export` made anew has no `FOLDER.json`: write it (`product`, or `defect` with its `upstream`). Fill the hand fields of the touched `HOOKS.json` (`test`; `anchor` and `why` for an anchor) and the `Test:` line of `FEATURE.md`.
+4. `hook-debt` drops the resolved debt; `shrink-budget` after logic moved ([hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md)).
+5. A folder `export` made anew has no `FOLDER.json`: write it (`product`, or `defect` with its `upstream`). Fill the hand fields of the touched `HOOKS.json` and the `Test:` line of `FEATURE.md` ([hook-04](decisions/hook-04-one-test-per-hook.md)).
 6. `check`, and `python -m pytest -q tools/tests`.
 7. Commit here with the same title as the source commit.

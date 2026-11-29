@@ -9,7 +9,7 @@
 
 **Enforced by.** `export` writes the counts, the new file's budget and the MANIFEST hashes; `check` refuses a hand-written derived value that differs from what the tool computes, and the failure names the command that rewrites it ([repo-04](repo-04-every-failure-says-where-what-fix-rule.md)). `tools/gtest-suites.json` equals the output of `gtest-list`.
 
-**Why.** In the measurement of a new hook, one change touched about 16 places, 7 of them by hand although a tool could write them; one real commit touched 19 files, 6 of them only for a gtest name. Each hand-written value is a place that drifts.
+**Why.** Each hand-written derived value is a place that drifts, and a change that must touch it grows by one place for every such value.
 
 **Files.** `tools/engine.py` (`export`, `check`, `gtest-list`), `tools/layout.py`, `<folder>/MANIFEST.json`, `tools/hook-budget.json`, `tools/gtest-suites.json`, `tools/birth-ledger.json`.
 

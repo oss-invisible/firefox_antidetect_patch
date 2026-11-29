@@ -6,7 +6,7 @@
 
 **Enforced by.** A test that lists the unread files and the outside references, one line per site as `file:line`, and fails on any; a second check that every printed code has an entry in the `RULES` table and its explanation table.
 
-**Why.** In the measurement, 10 files were read by nothing (a drift checker, a survival script with its data, a test folder, an empty package marker). Docstrings in `hook_contract.py` and `hooks_list.py` pointed to files outside the repository for the explanation of the `G*` codes, so a reader who followed a code reached a dead end.
+**Why.** A file that nothing reads is a copy that drifts without anyone noticing. A pointer outside the repository, or a printed code with no explanation inside it, leaves the reader who follows it at a dead end.
 
 **Files.** `tools/hook_contract.py`, `tools/hooks_list.py`, the test that lists unread files and outside references, `.github/workflows/`.
 

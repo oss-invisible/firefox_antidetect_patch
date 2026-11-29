@@ -7,7 +7,7 @@
 
 **Enforced by.** `tools/tests/test_failure_messages.py` reads the syntax tree of every series tool (`engine.py`, `hook_contract.py`, `hooks_list.py`, `export_gate.py`, `layout.py`, `births.py`, `prebuild.py`, `backport_replay.py`, `churn.py`, `folders.py`, `range_diff.py`, `failure.py`) and fails on a message not built by `fail()`, a cut of a message, a bare `assert`, and a `fail()` call whose rule names no decision. `hook_tests_judge.py` belongs to the CI judge and is not in that scan.
 
-**Why.** In the measurement of the tools, 567 messages: none named its decision, 71% gave no fix. Agents were fast where a stop printed the next command and slow where it printed only the symptom: they read the code to guess the rule, then guessed a fix, and the fix was sometimes the one the rules forbid.
+**Why.** An agent acts at once on a stop that prints the next command. On a stop that prints only the symptom it reads the code to guess the rule, then guesses a fix, and the guess can be the one the rules forbid.
 
 **Files.** `tools/failure.py` (the constructor), `tools/tests/test_failure_messages.py` (the scan and the unit tests of `fail()`), every file of the scan.
 

@@ -6,9 +6,9 @@
 
 Then: resolve the markers on that branch and export. `port` has already written `mozilla_tag` and `source_branch` in `UPSTREAM.json`.
 
-**Why.** Stopping at the first conflict makes a port a loop of one-hour rounds. One run gives the whole size of the job and the files to read before any code is written. A measured move from `FIREFOX_159_0_RELEASE` to `FIREFOX_160_0_1_RELEASE` gave 794 hunks in 339 Mozilla files: 401 intact, 341 moved clean, 39 merged and 13 in conflict (1.64%), in six folders, each with a Mozilla change within 3 lines.
+**Why.** Stopping at the first conflict makes a port a loop of one-hour rounds. One run gives the whole size of the job and the files to read before any code is written.
 
-**Files.** `tools/engine.py` (`drift`, `port`), `UPSTREAM.json`, [NEXT.md](../NEXT.md) (that measure).
+**Files.** `tools/engine.py` (`drift`, `port`), `UPSTREAM.json`, [NEXT.md](../NEXT.md).
 
 **Don't.**
 - Port by hand file by file, or stop at the first conflict.

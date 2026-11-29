@@ -5,7 +5,7 @@
 **Enforced by.** A test that lists the jobs of `series.yml` and of the push candidate on `main` and requires each to be in the PR round and in the latitude candidate's plan.
 Test: tools/tests/test_every_check_runs_before_the_merge.py::test_every_check_runs_in_the_round_before_the_merge_and_in_the_candidate
 
-**Why.** births.py ran first on the release PR of firefox-69 and was red there.
+**Why.** A check that runs for the first time on `main` or on the release pull request shows its red when the fix is most expensive. Run before the merge, with the same code, it shows it while the change can still be fixed.
 
 **Files.** `platform/ci/src/.github/workflows/checks.yml` (the checks, written in the source repository and exported to `.github/workflows/checks.yml`), `.github/workflows/series.yml` (a call of it and the `gate` over the call), `platform/ci/src/.github/workflows/release.yml` (job `checks`: a call of it, which the job `node` waits for; job `still-head`: the guard of a superseded candidate, which is not a check), `tools/tests/test_every_check_runs_before_the_merge.py`, `tools/hooks_list.py` (the node tests that rule T3 looks for are read from every workflow), `platform/ci/src/scripts/ci/test_release_checks.py`.
 

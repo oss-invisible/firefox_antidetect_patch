@@ -6,7 +6,7 @@
 
 **Enforced by.** `tools/tests/test_front_door.py`: for each command, every stop path prints a `next:` line whose command exists; the bare command prints the state and the next command; no step in `docs/` is a hand edit of a file a command writes. `port` writes `UPSTREAM.json` (there is no hand edit to test for).
 
-**Why.** In the measurement of the repository, `engine.py --help` was the front door in practice: agents did not open the entry documents first. The one hand edit of `UPSTREAM.json` after a port lived only in `docs/UPDATE.md`, so an agent that skipped that file left the series half moved.
+**Why.** An agent starts from `engine.py --help`, not from the entry documents. A step that only a document describes is skipped and leaves the series half moved; a step a command prints is done.
 
 **Files.** `tools/engine.py` (the bare command, `port`, every stop), `tools/tests/test_front_door.py`, [UPDATE.md](../UPDATE.md).
 
