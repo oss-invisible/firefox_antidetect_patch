@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: zoom.stealth.hw_concurrency
-Test: wrapper `tests/test_hardware_concurrency_is_declared_e2e.py::test_main_worker_and_iframe_report_the_declared_core_count`; also `tests/test_fingerprint_consistency.py::test_worker_hardwareConcurrency_matches_main` and `::test_iframe_hardwareConcurrency_matches_window`, `tests/test_fingerprint_surface.py` (`navigator.hardwareConcurrency` pin)
+Test: wrapper `tests/test_hardware_values_are_declared_e2e.py::test_hardware_concurrency_is_the_declared_count_in_the_page_the_worker_and_the_iframe`; also `tests/test_fingerprint_consistency.py::test_worker_hardwareConcurrency_matches_main` and `::test_iframe_hardwareConcurrency_matches_window`, `tests/test_fingerprint_surface.py` (`navigator.hardwareConcurrency` pin)
 
 ## What it does
 
