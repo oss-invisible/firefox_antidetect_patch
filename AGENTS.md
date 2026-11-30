@@ -20,6 +20,7 @@ python tools/engine.py check [--against <tag>]   # the series' own rules, offlin
 python tools/engine.py materialize --into <dir>  # CI: the tag, the series applied, the tree checked out
 python tools/engine.py hooks-list      # rewrite every HOOKS.json from the series (export does it too)
 python tools/engine.py hook-debt [--summary]     # drop resolved entries of tools/hook-debt.json; --summary counts them
+python tools/engine.py hook-locals     # hooks that pass a local of Mozilla's function, read from the tag in the source
 python tools/engine.py shrink-budget   # lower the budgets to the lines the patches carry now
 python tools/engine.py drift --to <tag>          # our patched Mozilla files that Mozilla changed up to the new tag
 python tools/engine.py port --to <tag>           # every folder merged three-way onto the new tag, then the birth points

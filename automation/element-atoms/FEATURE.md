@@ -2,7 +2,7 @@
 
 Category: juggler
 Prefs: none read directly
-Test: the wrapper's e2e tests/test_page_element_atoms_run_in_a_sandbox_e2e.py (visible and hidden element, is_visible and inner_text; red when the export is missing); the measurement noted in Page._elementAtom (juggler/content/PageAgent.js): 24 elements with both atoms, 48 answers of 48 equal to Marionette's run in the same engine
+Test: the wrapper's e2e tests/test_page_element_atoms_run_in_a_sandbox_e2e.py (visible and hidden element, is_visible and inner_text; red when the export is missing); the check noted in Page._elementAtom (juggler/content/PageAgent.js): the answers of both atoms equal Marionette's run in the same engine
 
 ## What it does
 

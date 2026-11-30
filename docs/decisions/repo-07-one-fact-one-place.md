@@ -10,7 +10,7 @@
 
 **Enforced by.** `python tools/engine.py docs --check` fails when a generated section differs from the generator's output (`docs --write` rewrites it). A test fails when the Mozilla tag appears in a file other than `UPSTREAM.json`, when two budget files carry the same kind of ceiling, or when an inventory record (in a `MANIFEST.json`) has an `evidence` field.
 
-**Why.** In the measurement, the gtest list was in about 5 places, the budgets in four files, the Mozilla tag was typed by hand in two, and the hook rules were written in five places that had already diverged. A reader could not tell which copy was true.
+**Why.** A fact written in several places (a suite list, a budget, the tag, a hook rule) ends as copies that differ, and a reader cannot tell which copy is true.
 
 **Files.** `tools/hook_contract.py` (`RULES`), `tools/engine.py` (`docs`), `docs/STRUCTURE.md`, `docs/decisions/hook-02-shape-and-contract.md`, `UPSTREAM.json`, `tools/*budget*.json`.
 

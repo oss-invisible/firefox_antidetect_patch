@@ -30,7 +30,7 @@ file, because the size mode and the client area are private state that only
 OnWindowStateEvent sets; the hook is one call at the head of MakeFullScreen.
 Juggler's viewport pin lets go in fullscreen and comes back on leaving.
 
-## Windows fullscreen (2026-11-02)
+## Windows fullscreen
 
 On Windows a fullscreen window was put back on the HOST's monitor after
 InfallibleMakeFullScreen had asked for the declared rectangle: run 41325657085

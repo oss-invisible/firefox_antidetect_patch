@@ -39,9 +39,9 @@ Complete tells it when the download ended.
 - `uriloader/exthandler/nsExternalHelperAppService.h`: members `mInterceptor` (nsExternalHelperAppService), `mStealthIntercepted` (nsExternalAppHandler), and `friend class StealthDownloadIntercept` in both classes. Each after an existing member, none last in its block.
 - `uriloader/exthandler/nsIExternalHelperAppService.idl`: `#include "StealthDownloadInterceptor.idl"` in a block of ours after Mozilla's include, and the method `setDownloadInterceptor` right after applyDecodingForExtension.
 
-## Why the hooks give the same result as before
+## Why the hooks give the same result as the base
 
-The two `Complete` lines are the ones of the base, unchanged: no function is renamed or wrapped. Each runs as the last statement of its block, as before.
+The two `Complete` lines are the ones of the base, unchanged: no function is renamed or wrapped. Each runs as the last statement of its block.
 - Complete reports once per intercepted download: it clears mStealthIntercepted first.
 
 ## Tests

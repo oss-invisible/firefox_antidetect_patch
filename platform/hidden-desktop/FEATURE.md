@@ -15,7 +15,7 @@ shows the input desktop only, so a crop of the screen can never contain it.
 Worse, the screen capturers move the capture thread onto the input desktop,
 after which the window capturer cannot read the window either: the capture
 ends with no frame at all. PrintWindow with PW_RENDERFULLCONTENT reads such a
-window in full from a thread on its own desktop (measured 2026-09-20), so the
+window in full from a thread on its own desktop, so the
 window capturer is the only path that can deliver. The hook excludes the
 window from the screen capturer, so it goes to the window capturer.
 
@@ -32,7 +32,7 @@ negation, the one the hook calls.
 
 - `third_party/libwebrtc/modules/desktop_capture/cropping_window_capturer_win.cc`: our include in a block of ours after Mozilla's (registration); in `CroppingWindowCapturerWin::ShouldUseScreenCapturer`, an anchor guard `if (mozilla::StealthIsOffInputDesktop(selected)) return false;` right after the `IsWindowVisibleOnCurrentDesktop` check (it needs the local `selected` and the order of the Windows calls as Mozilla has it).
 - `dom/media/webrtc/moz.build`: `TEST_DIRS += ["tests/gtest"]` (registration of the gtest below).
-- `window_capture_utils.{h,cc}` of libwebrtc are as in the tag: the member `WindowCaptureHelperWin::IsWindowOnInputDesktop` that only forwarded to our function is gone.
+- `window_capture_utils.{h,cc}` of libwebrtc are as in the tag: there is no member `WindowCaptureHelperWin::IsWindowOnInputDesktop`.
 
 ## Our own files
 

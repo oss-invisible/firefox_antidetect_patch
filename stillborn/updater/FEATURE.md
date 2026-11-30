@@ -9,7 +9,7 @@ scripts/validate_release.py --selftest (assert_updater_is_retails)
 ## What it does
 
 The application update system is the retail's, minus what would change the
-installed browser or the host (owner's decision, 2026-10-30: "as official,
+installed browser or the host ("as official,
 without installing").
 
 - `build/moz.configure/update-programs.configure` is Mozilla's file: the
@@ -28,7 +28,7 @@ without installing").
   - `refusesDownload()` is the guard in `#downloadUpdate`, the one door of every download (a fresh offer, a download resumed
     from an earlier session, the fallback to a complete update; backstop for a download another build left half done at the
     same install path; an update it already staged is applied by the C++ driver at startup, not covered). It stands after
-    Mozilla's own `if (!update) throw NS_ERROR_NULL_POINTER`, as before: no update still throws, and any real download gets
+    Mozilla's own `if (!update) throw NS_ERROR_NULL_POINTER`: no update still throws, and any real download gets
     `DOWNLOAD_FAILURE_GENERIC`.
   - `refusesHostTask()` is the guard at the head of `BackgroundUpdate._registerBackgroundUpdateTask`, the only place a browser
     run registers the Windows "Background Update" scheduled task. Mozilla's own statements after it are the ones that register
@@ -36,14 +36,10 @@ without installing").
 - We build with the unofficial branding, whose update timings are Nightly-like
   (a check every 24 h, and one at every start once the build is 2 days old).
   Its lines carry the official branding's release values instead, on Mozilla's own lines: the interval is 21600 (6 hours,
-  the release value; Mozilla's comment "24 hours" on that line is gone because it would be false), the user is given 691200
+  the release value; Mozilla's comment "24 hours" is not on that line because it would be false), the user is given 691200
   seconds before the big prompt and 345600 before the badge, a binary may be 63 days old without a check, and the manual
   and details URLs are the release pages (`https://www.mozilla.org/%LOCALE%/firefox/new?reason=manual-update` and
   `.../firefox/notes`).
-
-From 2026-08-31 to 2026-10-30 the update options were deleted from the
-configure file instead: no updater was built and the check official Firefox
-makes at startup never went out.
 
 Gate: `scripts/validate_release.py` `assert_updater_is_retails` refuses a
 package without the updater binary, without the retail's MAR channel in

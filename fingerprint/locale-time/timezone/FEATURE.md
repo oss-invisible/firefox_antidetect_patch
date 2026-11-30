@@ -42,7 +42,7 @@ When nothing is declared (the engine launched without the core) every caller kee
   `if (CSP_IsBypassedFor(*this)) return NS_OK;` (marker of automation/bypass-csp, function in dom/security): the CSP context set up
   before it stays even when the automation lifts the page's policies (history entries and a later `<meta>` expect one); what is
   skipped is every policy the page itself sends.
-- `dom/xslt/xslt/txEXSLTFunctions.cpp`: Mozilla's `timezone` (UTC when `JSDateTimeUTC` is resisted, else local) is restored as in the tag;
+- `dom/xslt/xslt/txEXSLTFunctions.cpp`: Mozilla's `timezone` (UTC when `JSDateTimeUTC` is resisted, else local) is as in the tag;
   the call `StealthExplodeTime(aContext, time, timezone, &prtime)` replaces `PR_ExplodeTime`, and `aContext` is the parameter of Mozilla's `evaluate`, not a local.
   The overload for `txIEvalContext*` (`dom/xslt/xslt/StealthExsltTime.h`, included by one line of ours after the include of `StealthSessionDeclaration.h`) finds the source document of the
   transformation's execution state exactly as the file's `getSourceDocument` does and explodes in its zone, or as Mozilla's own call does when there is none.

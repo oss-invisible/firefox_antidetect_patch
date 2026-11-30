@@ -4,7 +4,7 @@ Category: build, other
 Prefs: none (network.trr.* are Firefox's own; the build keeps network.trr.async_connInfo off and network.trr.exclude-etc-hosts false)
 Test: TestStealthTRRContext.*, TestStealthSessionResolver.* and StealthIceResolverContext.* (netwerk/test/gtest and dom/media/webrtc/transport/test/gtest, in the default gtest filter of the candidate): they run the functions the hooks call, with fake channels
 for the templates of the two channel classes (a failed lookup, a refused answer, a cancellation, a context with a proxy), a real channel for the context of a DoH request, a real socket transport for the TLS over a tunnel, and the socket process and the parent replayed in the order of sending for the message of the context (with the control: a constructor without its message has no context); the node
-tests of juggler/tests (the text pins of the hooks are gone: HOOKS.json declares the hooks, and these tests assert the only entry and the order against Mozilla's statements): dns_has_no_gate_of_ours, doh_never_goes_direct_when_its_proxy_is_lost,
+tests of juggler/tests (HOOKS.json declares the hooks, and these tests assert the only entry and the order against Mozilla's statements): dns_has_no_gate_of_ours, doh_never_goes_direct_when_its_proxy_is_lost,
 doh_request_carries_the_context_of_its_lookup, proxy_info_leaves_name_resolution_to_the_browser,
 trr_connection_info_is_not_cached_in_this_build, etc_hosts_exclusion_is_off, http_proxy_credentials_are_sent_preemptively_for_doh,
 parental_controls_are_declared_off_where_the_os_is_read, doh_tunnel_is_not_shared_between_credentials,
@@ -17,8 +17,8 @@ a_channel_of_a_proxied_context_is_ended_when_its_proxy_lookup_fails
 ## What it does
 
 Behind a proxy the names are resolved by Firefox's own DNS-over-HTTPS (TRR), and the DoH request leaves by the proxy of the
-browser context whose lookup caused it. There is no DNS gate of ours: the resolver is upstream's, and the proxy info no longer
-tells the proxy to resolve the host (the browser resolves the name and connects to the IP).
+browser context whose lookup caused it. There is no DNS gate of ours: the resolver is upstream's, and the proxy info does not
+tell the proxy to resolve the host (the browser resolves the name and connects to the IP).
 
 - The context. `StealthTRRContext` (netwerk/ipc) takes the user context id from the lookup's origin suffix and gives it to the load
   info of the TRR channel (`TRRLoadInfo` keeps the origin attributes, also in its clone) and to the stand-in channel of the proxy
@@ -62,10 +62,10 @@ tells the proxy to resolve the host (the browser resolves the name and connects 
   that stay on as in retail (`NetworkConnectivityService`, the captive portal detection and its tab, the OCSP channels) are
   Mozilla's, byte for byte. The test pins the central hook, that those files carry no change from the release, and an allowlist of
   every remaining TRR-disabling occurrence in non-test source, each with its verdict.
-- The name of an ICE server is resolved in the context of its PeerConnection. `NrIceResolver` held default origin attributes, so the DoH
-  request of the lookup of a `stun:` or `turn:` name left in the default user context. The resolver now holds the attributes of the
+- The name of an ICE server is resolved in the context of its PeerConnection. Without it `NrIceResolver` would hold default origin attributes, so the DoH
+  request of the lookup of a `stun:` or `turn:` name would be left in the default user context. The resolver holds the attributes of the
   PeerConnection (`SetOriginAttributes` / `GetOriginAttributes`, defined in our file, and the member after `vtbl_`), given by `StealthIceResolverSetContext`, an
-  added line of `MediaTransportImplNicer::SetProxyConfig` after Mozilla's `if (!mIceCtx) return;` (a class local to that file, so it passes its resolver; the position is today's: at the
+  added line of `MediaTransportImplNicer::SetProxyConfig` after Mozilla's `if (!mIceCtx) return;` (a class local to that file, so it passes its resolver; it stays after that line: at the
   head it would read the config on the closing road too), from the load info of its proxy config, and
   read by `NrIceResolver::resolve` through `StealthIceResolverLookupAttributes(this, &attrs);`, an anchor right after Mozilla's `OriginAttributes attrs;`, which stays with the
   `AsyncResolveNative` argument as Mozilla wrote it. `StealthIceResolverAttributes`
@@ -78,11 +78,11 @@ tells the proxy to resolve the host (the browser resolves the name and connects 
   principal and Mozilla copies to it only the first party domain and the private browsing id, so it left in the default context:
   outside the proxy and the resolver of the page's context. `StealthKeepRequestContext` (netwerk/ipc/StealthTRRContext) adds the userContextId to Mozilla's copy: one added line after the copies, before
   Mozilla's `SetOriginAttributes(attrs)` (the page's attributes are `OCSPRequest::mOriginAttributes`, a field of a class local to nsNSSCallbacks.cpp, so the field is passed). The TLS layered over a tunnel (an HTTPS proxy,
-  an HTTP/2 tunnel) was added to its socket with default attributes, so what it asks for had already lost the context:
+  an HTTP/2 tunnel) is added to its socket with default attributes by Mozilla's code, so what it asks for would already have lost the context:
   `StealthTransportContext(this, OriginAttributes())` gives it the attributes of the transport that carries it (`TLSTransportLayer` forwards
   `GetOriginAttributes` to it), as a direct connection has; Mozilla's default attributes are kept when there is none. The default context is unchanged, and the request belongs to no page, so no client route sees it.
 - A channel of a context that has a proxy never goes out DIRECT because its proxy lookup failed. Mozilla fails over to DIRECT; the
-  DoH channel was already ended instead (`StealthTRRFailClosed`), and `StealthProxyIsMandatory` (StealthSessionResolver.cpp) now
+  DoH channel is ended instead (`StealthTRRFailClosed`), and `StealthProxyIsMandatory` (StealthSessionResolver.cpp)
   says the same for every channel whose user context is in the declared list of contexts with a proxy. A context with no proxy
   keeps Mozilla's behaviour.
 - The DoH prefs follow the proxies present. `juggler/TrrPrefs.js` derives them from the set of proxies the engine received (the
@@ -128,12 +128,12 @@ Every hook is one line with the marker, in a form of the contract; HOOKS.json li
   transport of a TURN-over-TCP name are set inside `StealthTcpSocketBorn`, the one call at the bind (tagged
   fingerprint/webrtc/declared-network, which owns the bind address it also answers); its declaration is in
   `dom/media/webrtc/transport/nr_stealth_network.h`, which that file already includes.
-- `security/manager/ssl/nsNSSCallbacks.cpp`: an include and `StealthKeepRequestContext(mOriginAttributes, attrs);` after Mozilla's two copies (an added line; Mozilla's `SetOriginAttributes(attrs)` is as it was).
+- `security/manager/ssl/nsNSSCallbacks.cpp`: an include and `StealthKeepRequestContext(mOriginAttributes, attrs);` after Mozilla's two copies (an added line; Mozilla's `SetOriginAttributes(attrs)` is unchanged).
 - `netwerk/protocol/http/TLSTransportLayer.cpp`: an include, and the origin attributes argument of `AddToSocket` is
   `StealthTransportContext(this, OriginAttributes())` (one of Mozilla's lines rewritten: the wrong value is that argument).
 - `toolkit/components/url-classifier/`: the Safe Browsing completion (gethash) of a page load is requested in the context of that
-  page. `nsUrlClassifierDBService.cpp` opens a lookup-context scope from the page's principal in `Classify`, after the check of the permission, where it was (no test of `Classify` fixes an earlier place; helpers in
-  netwerk/ipc/StealthTRRContext), keeps the context in a member after `mCallback`, and the completion callback answers it through a new `userContextId` attribute
+  page. `nsUrlClassifierDBService.cpp` opens a lookup-context scope from the page's principal in `Classify`, after the check of the permission (no test of `Classify` fixes an earlier place; helpers in
+  netwerk/ipc/StealthTRRContext), keeps the context in a member after `mCallback`, and the completion callback answers it through a `userContextId` attribute
   (`nsIUrlClassifierHashCompleter.idl`, after `completionV4`); `UrlClassifierHashCompleter.sys.mjs` hands a completion of a non-default context to
   the completer of that context (its channel gets the context through `stealthApplyContext(channel, this)`, an anchor after Mozilla's assignment of the channel's attributes: the request's `completer` is read in our function) (`StealthHashCompleterContext.sys.mjs`, registered in `moz.build` after the list of Mozilla's modules), whose channel carries that
   context: contexts never share a request, the default context is Mozilla's code; `tests/unit/xpcshell.toml` lists its test at the end.

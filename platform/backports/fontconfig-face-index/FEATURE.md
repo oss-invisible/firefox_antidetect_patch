@@ -6,11 +6,11 @@ Test: StealthFcBundleFonts.EachFaceOfACollectionIsMadeWithItsOwnIndex (gfx/tests
 
 ## What it does
 
-Mozilla bug 2077661, mozilla-central commit 53aca1462bf3b9965d1eae9a2bf3b74767e6c6da (2026-10-13), carried as its diff before the
-tag has it. UnscaledFontFontconfig::CreateFromFontDescriptor confirmed a font file with FcFontMatch on a pattern of FC_FILE and
-FC_INDEX, then replaced the path and the index with the answer's. FcFontMatch chooses by likeness, not by index, so for a collection
-(.ttc) it answered with another face of the same file and WebRender drew the wrong face. The index asked for is now kept, and the
-answer's index is read only when fontconfig returns another path.
+Mozilla bug 2077661, mozilla-central commit 53aca1462bf3b9965d1eae9a2bf3b74767e6c6da, carried as its diff before the
+tag has it. UnscaledFontFontconfig::CreateFromFontDescriptor confirms a font file with FcFontMatch on a pattern of FC_FILE and
+FC_INDEX. Without the fix it then replaces the path and the index with the answer's. FcFontMatch chooses by likeness, not by index, so for a collection
+(.ttc) it answers with another face of the same file and WebRender draws the wrong face. The fix keeps the index asked for, and
+reads the answer's index only when fontconfig returns another path.
 
 Not ours: the folder has no budget. BACKPORT.json names the commit and the sha256 of its diff of the file, upstream-53aca1462bf3.diff
 is that diff, and `check` requires hooks.patch to carry it byte for byte (index lines and hunk offsets apart). The folder goes when

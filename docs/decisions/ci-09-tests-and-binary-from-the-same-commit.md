@@ -4,7 +4,7 @@
 
 **Enforced by.** The test `test_tests_and_binary_come_from_the_same_commit` in `platform/ci/src/scripts/ci/test_ab_package.py`, over every workflow: every job that downloads a binary of another run or of a release checks out the tests at that binary's series commit (`scripts/ci/binary_series.py`), or proves the two commits equal; a job that runs no test of the engine on it (a comparator of two binaries, a publisher, the wrapper's suites) is declared with its reason.
 
-**Why.** The push mode ran the series' xpcshell tests of today (English console message) against firefox-69 (Italian message): red on a test, not on the engine.
+**Why.** A test newer than the binary fails on what changed between the two commits (a console message, for one), so the red is on the test and says nothing about the engine.
 
 **Files.** `platform/ci/src/scripts/ci/binary_series.py`, `platform/ci/src/.github/workflows/gate.yml` (job `gate`), `platform/ci/src/.github/workflows/xpcshell.yml` (job `xpcshell`), `platform/ci/src/scripts/ci/test_ab_package.py`.
 

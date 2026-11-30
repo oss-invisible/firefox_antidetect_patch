@@ -8,7 +8,7 @@ Test: wrapper:tests/test_the_device_enumeration_takes_the_declared_time_e2e.py::
 
 With `zoom.stealth.media.enumeration_ms` declared, the host's speakers are not asked, neither for the device list nor to correlate a camera's groupId, and the first `enumerateDevices` of the session resolves after the declared time, the same on every host. The list is then kept as Firefox keeps it, so only the first one waits, as on a real machine. With the pref at 0 nothing changes: speakers are asked and the list resolves at once.
 
-Why (B300): the speakers were the only part of an enumeration with fake cameras and microphones that went to the machine, through its audio stack, and their time was the host's (measured on Windows 250-350 ms on the first enumeration, on a host without audio 15-40).
+Why (B300): the speakers were the only part of an enumeration with fake cameras and microphones that went to the machine, through its audio stack, and their time is the host's.
 
 All the logic is in `dom/media/StealthMediaEnumeration.h`: `StealthHostSpeakersMayBeAsked`, `StealthHostSpeakersRequested(bool)` (the one place that decides whether the speakers are enumerated; takes the flag as a bool so the header never names MediaManager's private `EnumerationFlag`), `StealthHostSpeakersForCorrelation(bool)` (Mozilla's `videoBackend == realBackend` ANDed with the same test) and `StealthDeclaredEnumeration` (the declared wait: it takes Mozilla's resolve callback and returns the callback to hand to `Then`). `MOZ_LOG=StealthMediaEnumeration:4` logs "declared wait: N ms" once per enumeration and "host speakers asked: yes|no", for tests that must not depend on the load of the machine.
 

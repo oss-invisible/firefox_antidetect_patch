@@ -19,4 +19,4 @@ Adds a per-session perturbation to the audio values a page can read back, so the
 
 ## Notes for a port
 
-- Gating on the seed alone once let the noise ignore `fp_noise`; every site gates on both. The offline path's scale comment: 5e-7 is the lower bound of the range, not the whole range.
+- Every site gates on both the seed and `fp_noise`: gating on the seed alone would let the noise ignore `fp_noise`. The offline path's scale comment: 5e-7 is the lower bound of the range, not the whole range.

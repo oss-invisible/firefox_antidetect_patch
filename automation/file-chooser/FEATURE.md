@@ -13,9 +13,7 @@ returns before the native dialog opens, without touching `mPickerRunning` (no
 picker is running, and saying otherwise would refuse the next one: "Just one
 nsIFilePicker is allowed"). The JS side gets the element through the
 `file-input-picker-opening` notification that `InitFilePicker` fires just above
-(`juggler/content/PageAgent.js`), with the element as its subject. Until
-2026-08-25 nothing read the flag, so `expect_file_chooser()` hung while a real
-"Open file" window opened on the desktop and took the focus.
+(`juggler/content/PageAgent.js`), with the element as its subject.
 
 ## Hooks in Mozilla files
 

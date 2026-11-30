@@ -21,8 +21,8 @@ too (the gtest checks it). They are kept as plain `nsCString` in two members of 
   - the include of `StealthSocksCredentials.h`, in our block after Mozilla's includes;
   - `StealthSocksPrefsChanged(prefBranch, pref, mSOCKSProxyUsername, mSOCKSProxyPassword);` as the first statement of
     `PrefsChanged` (form notice; the two fields are passed, no `friend`). It reads a credential when `pref` is null (startup) or
-    names it, empties it when the read fails, strips whitespace. It stands at the head, not where it stood before (after the
-    `socks_version` block): the statements between read and write neither of the two members, none of them returns, and the
+    names it, empties it when the read fails, strips whitespace. It stands at the head, not after the
+    `socks_version` block: the statements between read and write neither of the two members, none of them returns, and the
     final `NotifyProxyConfigChangedInternal` still runs after the credentials are set; at startup, when `SetIntPref` of a legacy
     type re-enters `PrefsChanged` with `network.proxy.type`, no config-changed callback is registered yet and that pass reads no
     credential.

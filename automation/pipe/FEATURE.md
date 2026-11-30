@@ -2,7 +2,7 @@
 
 Category: juggler
 Prefs: none read directly
-Test: wrapper tests/test_first_launch_from_a_new_path.py (test_the_first_launch_from_a_new_path_works; Windows, red on engines before firefox-27 where the launcher does not forward the pipe) and every Windows wrapper e2e (they all launch with --juggler-pipe)
+Test: wrapper tests/test_first_launch_from_a_new_path.py (test_the_first_launch_from_a_new_path_works; Windows, red on an engine whose launcher does not forward the pipe) and every Windows wrapper e2e (they all launch with --juggler-pipe)
 
 ## What it does
 
@@ -20,12 +20,12 @@ The browser is driven over a Juggler pipe. Windows only, and only with
    handles come from PW_PIPE_READ / PW_PIPE_WRITE and from nowhere else, and
    are added as inheritable handles, so the pipe code in xul.dll
    (juggler/pipe/nsRemoteDebuggingPipe.cpp) can read and write them. Reading the
-   CRT descriptors again here was a second resolution of the same fact and
-   disagreed with the first: a parent that names the handles itself opens no
+   CRT descriptors here would be a second resolution of the same fact and
+   could disagree with the first: a parent that names the handles itself opens no
    descriptor 3, and `_get_osfhandle(3)` on a closed descriptor trips the CRT's
-   invalid-parameter handler, killing the launcher with 0xC0000409 on the first
-   launch from every new install path (the second launch found a launcher
-   timestamp without a browser timestamp and disabled the launcher process).
+   invalid-parameter handler, which kills the launcher with 0xC0000409 on the first
+   launch from every new install path (the second launch finds a launcher
+   timestamp without a browser timestamp and disables the launcher process).
 
    The values go through atoi without a check: text that is not a number becomes
    handle 0, which ProcThreadAttributes refuses. The return value of
@@ -44,4 +44,4 @@ The browser is driven over a Juggler pipe. Windows only, and only with
   - anchor in mozilla::LauncherMain: `StealthAddJugglerPipeHandles(argc, argv, attrs);` right after `attrs.AddInheritableHandles(stdHandles);`: `attrs` is a local built in the middle of the function and must already hold the standard handles.
 - `toolkit/xre/nsWindowsWMain.cpp`:
   - registration: `#include "StealthPipeStdio.h"` in a block of ours after `#include <windows.h>`.
-  - anchor in wmain: `StealthJugglerPipeStdio(argc, argv);` right after `SetDllDirectoryW(L"");`. The design proposed the head of wmain (neither SanitizeEnvironmentVariables nor SetDllDirectoryW touches PW_PIPE_*); it stays where it is until that move has its pm approval.
+  - anchor in wmain: `StealthJugglerPipeStdio(argc, argv);` right after `SetDllDirectoryW(L"");`. The head of wmain would also be possible (neither SanitizeEnvironmentVariables nor SetDllDirectoryW touches PW_PIPE_*); the anchor stays where it is.
