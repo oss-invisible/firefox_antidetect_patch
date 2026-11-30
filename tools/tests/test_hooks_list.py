@@ -917,3 +917,130 @@ def test_a_moved_hook_of_the_series_as_committed_is_in_the_folder_of_its_marker(
         for e in hl.load(root, folder) or []:
             mark = hc.marker_split(e["line"])[1]
             assert mark in (None, folder) or (root / folder / "BACKPORT.json").exists(), (folder, e["line"])
+
+
+# --------------------------------------------------------------------------- the wrapper references against a wrapper checkout
+WRAPPER_FILES = {
+    "tests/test_a.py": "def test_plain():\n    pass\n\n\nasync def test_async():\n    pass\n\n\n"
+                       "class TestOne:\n    def test_m(self):\n        pass\n\n\nclass TestTwo:\n    def test_other(self):\n        pass\n\n"
+                       "def test_after_the_classes():\n    pass\n",
+    "scripts/gate.py": 'INVARIANTS = ["host-free"]\nCASES = {"clean": 1}\n',
+}
+WRAPPER_GOOD = (
+    "wrapper:tests/test_a.py::test_plain", "wrapper:tests/test_a.py::test_async", "wrapper:tests/test_a.py::test_plain[1920x1080-dpr1.25]",
+    "wrapper:tests/test_a.py::TestOne::test_m", "wrapper:tests/test_a.py::TestOne::test_m[p-1]",
+    "wrapper:scripts/gate.py::invariant:host-free", "wrapper:scripts/gate.py::case:clean",
+)
+WRAPPER_BAD = (
+    ("wrapper:tests/none.py::test_plain", "is not a file of the wrapper checkout"),
+    ("wrapper:tests/test_a.py::test_gone", "does not define test_gone"),
+    ("wrapper:tests/test_a.py::test_gone[p]", "does not define test_gone"),
+    ("wrapper:tests/test_a.py::test_pla", "does not define test_pla"),
+    ("wrapper:tests/test_a.py::TestOne::test_other", "no class TestOne that defines test_other"),
+    ("wrapper:tests/test_a.py::TestNone::test_m", "no class TestNone that defines test_m"),
+    ("wrapper:tests/test_a.py::TestOne::test_after_the_classes", "no class TestOne that defines test_after_the_classes"),
+    ("wrapper:scripts/gate.py::invariant:absent", "has no invariant named absent"),
+    ("wrapper:scripts/gate.py::case:clea", "has no case named clea"),
+    ("wrapper:../escape.py::test_plain", "is not a file of the wrapper checkout"),
+)
+
+
+def fake_wrapper(tmp_path, files=None):
+    wrapper = tmp_path / "wrapper"
+    wrapper.mkdir(parents=True, exist_ok=True)
+    for path, text in (WRAPPER_FILES if files is None else files).items():
+        (wrapper / path).parent.mkdir(parents=True, exist_ok=True)
+        (wrapper / path).write_text(text, encoding="utf-8", newline="\n")
+    return wrapper
+
+
+def series_listing(tmp_path, tests):
+    """A series of one folder whose HOOKS.json has one hook per test reference."""
+    root = series(tmp_path / "series", top(G1))
+    hl.write_all(root)
+    entry = hl.load(root, FOLDER)[0]
+    (root / FOLDER / "HOOKS.json").write_text(hl.render([dict(entry, function="void F%d() {" % i, test=t) for i, t in enumerate(tests)]),
+                                              encoding="utf-8", newline="\n")
+    return root
+
+
+def test_a_wrapper_reference_resolves_in_the_wrapper_checkout(tmp_path):
+    wrapper, root = fake_wrapper(tmp_path), series(tmp_path / "s", top(G1))
+    for ref in WRAPPER_GOOD:
+        assert hl.reference_problem(root, ref, wrapper=wrapper) is None, ref
+
+
+def test_a_wrapper_reference_that_does_not_resolve_says_where_what_fix_and_the_rule(tmp_path):
+    wrapper, root = fake_wrapper(tmp_path), series(tmp_path / "s", top(G1))
+    for ref, why in WRAPPER_BAD:
+        got = hl.reference_problem(root, ref, wrapper=wrapper, where="x/HOOKS.json")
+        assert got and got.where == "x/HOOKS.json" and why in got.what and "docs/STRUCTURE.md" in got.fix and got.rule == hl.D_HOOK04, ref
+        assert hl.reference_problem(root, ref) is None, "without a wrapper only the format is checked: " + ref
+
+
+def test_the_wrapper_references_command_exits_0_when_all_resolve_and_1_on_a_miss(tmp_path, capsys):
+    wrapper = fake_wrapper(tmp_path)
+    root = series_listing(tmp_path, list(WRAPPER_GOOD))
+    assert hl.main(["wrapper-refs", "--wrapper", str(wrapper), "--root", str(root)]) == 0
+    assert "%d wrapper: references" % len(WRAPPER_GOOD) in capsys.readouterr().out
+    root = series_listing(tmp_path / "bad", list(WRAPPER_GOOD) + ["py:modules/x.py::test_y", "wrapper:tests/test_a.py::test_gone"])
+    assert hl.main(["wrapper-refs", "--wrapper", str(wrapper), "--root", str(root)]) == 1
+    out = capsys.readouterr()
+    assert out.out.count("FAIL ") == 1 and "wrapper:tests/test_a.py::test_gone" in out.out and "does not define test_gone" in out.out
+    assert "%s/HOOKS.json, dom/A.cpp, void F8() {" % FOLDER in out.out and "Rule: docs/decisions/hook-04-one-test-per-hook.md" in out.out
+    assert "docs/STRUCTURE.md" in out.out
+
+
+def test_the_wrapper_references_command_cannot_run_without_a_wrapper_or_a_list(tmp_path, capsys):
+    wrapper, root = fake_wrapper(tmp_path), series_listing(tmp_path, list(WRAPPER_GOOD))
+    assert hl.main(["wrapper-refs", "--wrapper", str(tmp_path / "nowhere"), "--root", str(root)]) == hl.CANNOT_RUN == 2
+    assert "is not a directory" in capsys.readouterr().out
+    assert hl.main(["wrapper-refs", "--wrapper", str(wrapper), "--root", str(tmp_path / "nowhere")]) == 2
+    assert "no HOOKS.json is found" in capsys.readouterr().out
+    (root / FOLDER / "HOOKS.json").unlink()
+    assert hl.main(["wrapper-refs", "--wrapper", str(wrapper), "--root", str(root)]) == 2
+    with pytest.raises(SystemExit) as stop:                 # a wrong command line is a run that could not happen
+        hl.main(["wrapper-refs"])
+    assert stop.value.code == 2
+
+
+def test_the_wrapper_references_command_runs_as_a_script(tmp_path):
+    import subprocess
+    wrapper, root = fake_wrapper(tmp_path), series_listing(tmp_path, ["wrapper:tests/test_a.py::test_gone"])
+    run = subprocess.run([sys.executable, str(Path(hl.__file__)), "wrapper-refs", "--wrapper", str(wrapper), "--root", str(root)],
+                         capture_output=True, text=True)
+    assert run.returncode == 1 and "does not define test_gone" in run.stdout
+
+
+def real_wrapper_references():
+    return sorted({e["test"] for f in hl.folders(engine.ROOT) for e in hl.load(engine.ROOT, f) or [] if str(e.get("test", "")).startswith("wrapper:")})
+
+
+def wrapper_tree_of(tmp_path, refs):
+    """A wrapper tree that holds exactly what the references name: one file per path, a def per test (a class around a `Class::test`)."""
+    files = {}
+    for ref in refs:
+        path, _, name = ref[len("wrapper:"):].partition("::")
+        label, colon, bare = name.partition(":")
+        if colon and label in ("invariant", "case"):
+            piece = "# %s %s\n" % (label, bare)
+        else:
+            *classes, function = name.partition("[")[0].split("::")
+            piece = ("class %s:\n    def %s(self):\n        pass\n" % (classes[0], function)) if classes else "def %s():\n    pass\n" % function
+        files[path] = files.get(path, "") + piece
+    return fake_wrapper(tmp_path, files)
+
+
+def test_every_wrapper_reference_of_the_real_series_resolves_in_a_wrapper_that_has_them_and_one_removed_is_red(tmp_path, capsys):
+    refs = real_wrapper_references()
+    assert len(refs) > 50, "the series names the wrapper tests it relies on"
+    wrapper = wrapper_tree_of(tmp_path, refs)
+    assert hl.main(["wrapper-refs", "--wrapper", str(wrapper)]) == 0, capsys.readouterr().out
+    victim = next(r for r in refs if "[" not in r and "::invariant:" not in r and "::case:" not in r)
+    path, _, name = victim[len("wrapper:"):].partition("::")
+    target = wrapper / path
+    target.write_text(target.read_text(encoding="utf-8").replace("def %s(" % name, "def renamed_away("), encoding="utf-8", newline="\n")
+    capsys.readouterr()
+    assert hl.main(["wrapper-refs", "--wrapper", str(wrapper)]) == 1
+    out = capsys.readouterr().out
+    assert victim in out and "does not define %s" % name in out
