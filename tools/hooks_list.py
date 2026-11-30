@@ -51,8 +51,11 @@ Test references (the grammar of `test`; '' is allowed and is debt):
                                     round runs xpcshell yet, so it is debt until a gate leg does)
     cargo:<crate>::<test path>      a rust test of a crate of ours (`cargo:stealth_x::tests::it_works`): only the format is
                                     checked here; a round must run `cargo test` for the crate (rule T3)
-    wrapper:<path>::<test>          a test of the wrapper repository: only the format is checked here; <test> may be
-                                    invariant:<name> or case:<name> for a check of a script that is not a test function
+    wrapper:<path>::<test>          a test of the wrapper repository; <test> may be invariant:<name> or case:<name> for a check of a
+                                    script that is not a test function. `check` has no wrapper and checks only the format; `python
+                                    tools/hooks_list.py wrapper-refs --wrapper <dir>` resolves every one against a wrapper checkout
+                                    the way py: does: <dir>/<path> exists, and `::<test>` is a def of the file, `::<Class>::<test>`
+                                    a class that defines the method, a parametrized id `<test>[<params>]` is the function `<test>`
 
 A test must also be RUN by a round (rule T3, G20), judged on the series' copy of the candidate workflow
 (platform/ci/src/.github/workflows/release.yml, not judged when the series has none):
@@ -74,7 +77,9 @@ Public API:
     render(entries)                   -> str          the text of a HOOKS.json
     write_all(root)                   -> dict         writes every HOOKS.json, folder -> number of entries
     problems(root)                    -> list[Failure]   what `check` reports (each one built by fail(): tools/failure.py)
-    reference_problem(root, ref)      -> Failure | None  why a test reference does not resolve
+    reference_problem(root, ref)      -> Failure | None  why a test reference does not resolve (wrapper=<dir>: a wrapper: one too)
+    wrapper_ref_problems(root, dir)   -> (count, list[Failure])   the wrapper: references that do not resolve in a wrapper checkout
+    main(argv)                        -> int   `wrapper-refs --wrapper <dir> [--root <series>]`: exit 0 all resolve, 1 a miss, 2 cannot run
     missing_test_violations(root)     -> list[Violation]   rules T1, T2 and T3 for hook_contract
     declared_exceptions(root)         -> list[(folder, entry)]   the entries with `exception` and `pm: "approvato"` (G35)
 """
@@ -328,9 +333,48 @@ def _title_in(text: str, title: str) -> bool:
     return any(c in text for c in (title, title.replace("'", "\\'"), title.replace('"', '\\"'), title.replace("`", "\\`")))
 
 
-def reference_problem(root: Path, ref: str, index: _Index | None = None, where: str | None = None) -> Failure | None:
+def _class_has(text: str, klass: str, method: str) -> bool:
+    """`class <klass>` is in the file and defines `def <method>` in its body (a line indented deeper than the class line)."""
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        m = re.match(r"(\s*)class\s+%s\b" % re.escape(klass), line)
+        if not m:
+            continue
+        for body in lines[i + 1:]:
+            if body.strip() and len(body) - len(body.lstrip()) <= len(m.group(1)):
+                break
+            if re.match(r"\s*(?:async\s+)?def\s+%s\b" % re.escape(method), body):
+                return True
+    return False
+
+
+def _name_problem(where: str, ref: str, shape: str, path: str, text: str, name: str) -> Failure | None:
+    """None if `name` (what follows `::` of a py: or wrapper: reference) is in the text of the file `path`, else the failure.
+    `invariant:<n>` and `case:<n>`: the name is in the file as a word. `<Class>::<test>`: the class defines the method. `<test>`: the
+    file defines it; a parametrized id `<test>[<params>]` is the function `<test>`."""
+    grammar = " (docs/STRUCTURE.md, test references)"
+    label, colon, bare = name.partition(":")
+    if colon and label in ("invariant", "case"):
+        if not bare:
+            return _ref_failure(where, ref, "it is not %s::%s:<name>" % (shape, label), "write the name of the %s after the colon%s" % (label, grammar))
+        if not re.search(r"(?<!\w)%s(?!\w)" % re.escape(bare), text):
+            return _ref_failure(where, ref, "%s has no %s named %s" % (path, label, bare), "name a %s that the file has%s" % (label, grammar))
+        return None
+    *classes, function = name.partition("[")[0].split("::")
+    if classes:
+        if len(classes) == 1 and _class_has(text, classes[0], function):
+            return None
+        return _ref_failure(where, ref, "%s has no class %s that defines %s" % (path, "::".join(classes), function),
+                            "name a class and a test method the file has, or write %s::%s there%s" % ("::".join(classes), function, grammar))
+    if not re.search(r"\bdef\s+%s\b" % re.escape(function), text):
+        return _ref_failure(where, ref, "%s does not define %s" % (path, function), "name a test function the file defines, or write %s there%s" % (function, grammar))
+    return None
+
+
+def reference_problem(root: Path, ref: str, index: _Index | None = None, where: str | None = None, wrapper: Path | None = None) -> Failure | None:
     """None if the test reference resolves, else the failure that says why it does not (grammar in the module docstring);
-    `where` is the hook's place in HOOKS.json (`_where`)."""
+    `where` is the hook's place in HOOKS.json (`_where`); `wrapper` is a checkout of the wrapper, against which a wrapper: reference is
+    resolved (without it only its format is checked)."""
     index = index or _Index(root)
     where = where or "the `test` of a HOOKS.json entry"
     grammar = "docs/STRUCTURE.md, test references"
@@ -363,16 +407,7 @@ def reference_problem(root: Path, ref: str, index: _Index | None = None, where: 
         if p is None:
             return _ref_failure(where, ref, "%s is in no folder's src/" % path, "name a python file that exists as <folder>/src/%s or under tools/tests/" % path)
         text = p.read_text(encoding="utf-8", errors="replace")
-        label, colon, bare = name.partition(":")
-        if colon and label in ("invariant", "case"):
-            if not bare:
-                return _ref_failure(where, ref, "it is not py:<path>::%s:<name>" % label, "write the name of the %s after the colon" % label)
-            if not re.search(r"(?<!\w)%s(?!\w)" % re.escape(bare), text):
-                return _ref_failure(where, ref, "%s has no %s named %s" % (path, label, bare), "name a %s that the file has" % label)
-            return None
-        if not re.search(r"\bdef\s+%s\b" % re.escape(name), text):
-            return _ref_failure(where, ref, "%s does not define %s" % (path, name), "name a test function the file defines, or write %s there" % name)
-        return None
+        return _name_problem(where, ref, "py:<path>", path, text, name)
     if kind == "xpcshell":
         path, sep, title = rest.partition("#")
         if not (path and sep and title):
@@ -386,10 +421,18 @@ def reference_problem(root: Path, ref: str, index: _Index | None = None, where: 
     if kind == "wrapper":
         if not WRAPPER_RE.match(ref):
             return _ref_failure(where, ref, "it is not wrapper:<path>::<test>", "write wrapper:<path>::<test> (%s)" % grammar)
-        label, colon, bare = rest.partition("::")[2].partition(":")
+        path, _, name = rest.partition("::")
+        label, colon, bare = name.partition(":")
         if colon and label in ("invariant", "case") and not bare:
             return _ref_failure(where, ref, "it is not wrapper:<path>::%s:<name>" % label, "write the name of the %s after the colon" % label)
-        return None
+        if wrapper is None:
+            return None                     # the format only: `check` has no wrapper checkout (`wrapper-refs` has)
+        base = Path(wrapper).resolve()
+        p = (base / path).resolve()
+        if base not in p.parents or not p.is_file():
+            return _ref_failure(where, ref, "%s is not a file of the wrapper checkout (%s)" % (path, wrapper),
+                                "name a file that exists in the wrapper at the commit the candidate uses, or write the test there (%s)" % grammar)
+        return _name_problem(where, ref, "wrapper:<path>", path, p.read_text(encoding="utf-8", errors="replace"), name)
     if kind == "cargo":
         if CARGO_RE.match(ref):
             return None
@@ -523,6 +566,66 @@ def problems(root: Path) -> list:
                 if why:
                     found.append(why)
     return found
+
+
+# --------------------------------------------------------------------------- the wrapper references (the candidate)
+WRAPPER_REFS = "wrapper-refs"
+CANNOT_RUN = 2          # the exit code of a command that could not run (0: every reference resolves, 1: some does not)
+
+
+def wrapper_refs(root: Path) -> tuple:
+    """([(folder, entry)], [Failure]): the hooks of the series (SERIES order, each HOOKS.json as committed) whose `test` is a `wrapper:`
+    reference, and a failure for each HOOKS.json that is not a JSON list."""
+    root, hooks, found = Path(root), [], []
+    for folder in series_names(root):
+        if not list_path(root, folder).is_file():
+            continue
+        try:
+            committed = load(root, folder)
+        except ValueError as exc:
+            found.append(fail(_where(folder), "it is not JSON: %s" % exc,
+                              "restore the file from git (`git checkout -- %s/HOOKS.json`), then run `python tools/engine.py hooks-list`" % folder, D_HOOK02))
+            continue
+        hooks += [(folder, c) for c in committed if isinstance(c, dict) and str(c.get("test", "")).startswith("wrapper:")] if isinstance(committed, list) else []
+    return hooks, found
+
+
+def wrapper_ref_problems(root: Path, wrapper: Path) -> tuple:
+    """(number of wrapper: references, [Failure]): every one that does not resolve in the wrapper checkout (the file is missing, or does
+    not define the test), and every HOOKS.json that cannot be read."""
+    hooks, found = wrapper_refs(root)
+    for folder, c in hooks:
+        why = reference_problem(root, c["test"], where=_where(folder, c), wrapper=wrapper)
+        if why:
+            found.append(why)
+    return len(hooks), found
+
+
+def main(argv: list | None = None) -> int:
+    """`python tools/hooks_list.py wrapper-refs --wrapper <dir> [--root <series>]`: 0 when every wrapper: reference of the series
+    resolves in the wrapper checkout, 1 when one does not (each is printed whole), 2 when it cannot run (--wrapper is not a directory,
+    or the series has no HOOKS.json)."""
+    import argparse
+    import sys
+    ap = argparse.ArgumentParser(prog="python tools/hooks_list.py", description=main.__doc__)
+    ap.add_argument("command", choices=[WRAPPER_REFS])
+    ap.add_argument("--wrapper", type=Path, required=True, help="a checkout of the wrapper, at the commit the candidate uses")
+    ap.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent, help="the series whose HOOKS.json are read (default: this one)")
+    a = ap.parse_args(argv)                 # a wrong command line exits with CANNOT_RUN too (argparse's 2)
+    command = "python tools/hooks_list.py %s --wrapper %s --root %s" % (WRAPPER_REFS, a.wrapper, a.root)
+    if not a.wrapper.is_dir():
+        print(fail(command, "--wrapper %s is not a directory, so no wrapper: reference can be resolved" % a.wrapper,
+                   "check out the wrapper at the plan's wrapper_commit and pass its folder (docs/STRUCTURE.md, test references)", D_HOOK04))
+        return CANNOT_RUN
+    if not (a.root / "SERIES").is_file() or not any(list_path(a.root, f).is_file() for f in series_names(a.root)):
+        print(fail(command, "no HOOKS.json is found under %s (no SERIES, or none of its folders has one)" % a.root,
+                   "pass --root <the series checkout>: the folder that holds SERIES and the HOOKS.json of its folders", D_HOOK04))
+        return CANNOT_RUN
+    count, found = wrapper_ref_problems(a.root, a.wrapper)
+    for problem in found:
+        print(problem)
+    print("%d wrapper: references in the HOOKS.json of the series, %d problems" % (count, len(found)), file=sys.stderr if found else sys.stdout)
+    return 1 if found else 0
 
 
 # --------------------------------------------------------------------------- rounds (rule T3)
@@ -728,3 +831,7 @@ def missing_test_violations(root: Path) -> list:
 def summary_line(counts: dict) -> str:
     return "%d HOOKS.json files, %d entries" % (len(counts), sum(counts.values()))
 
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main())
