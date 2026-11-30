@@ -8,7 +8,7 @@ Test: gtest StealthFontMetrics.* (gfx/tests/gtest/TestStealthFontMetrics.cpp, Li
 
 Declares the metrics and the drawing of text the way Windows has them, so that no value a page reads comes from the host:
 - the Windows text quality (zoom.stealth.text.system_quality: 0, 4 or 5, anything else refuses) and the ClearType parameters are declared, DirectWrite's own defaults are never asked (gfxDWriteFonts.cpp);
-- on the FreeType backend the glyph advance, the ink box and the average character width are the design values of the face read through HarfBuzz (never FreeType's hinted ones) scaled by the unrounded size, as gfxDWriteFont does;
+- on the FreeType backend the glyph advance, the ink box and the average character width are the design values of the face read through HarfBuzz (never FreeType's hinted ones) scaled by the unrounded size, as gfxDWriteFont does; on Windows the advances and metrics are the system DirectWrite's, and HarfBuzz design advances are used only with FreeType (Linux);
 - the vertical metrics of a bundled face are the manifest's (the call lives in fonts/bundle, StealthBundleFontList.cpp);
 - the coverage of an A8 glyph mask is snapped to the declared ladder before any mask filter.
 
