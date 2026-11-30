@@ -23,6 +23,8 @@ Every command that stops (non-zero exit) ends with `next: <the exact command to 
                                               in seconds (tools/prebuild.py)
     python tools/engine.py births --tree <dir>   every place the tree makes a network request, against
                                               tools/birth-ledger.json (tools/births.py says how)
+    python tools/engine.py mirrors --source <repo> [--accept]   the regions of Mozilla's code that a file of ours copies, against the tag
+                                              (tools/mirror-ledger.json; tools/mirrors.py says how); `port` runs it at the end
     python tools/engine.py range-diff --source <repo> [--old-series <ref>] [--fetch] [--write | --check]
                                               the layers of the old series on its tag against the new series on its
                                               tag, in ports/range-diff.txt, on a partial clone (tools/range_diff.py)
@@ -133,6 +135,7 @@ import gtest_list  # noqa: E402
 import hook_contract  # noqa: E402
 import hooks_list  # noqa: E402
 import layout  # noqa: E402
+import mirrors  # noqa: E402
 import split  # noqa: E402
 from failure import fail  # noqa: E402
 
@@ -795,14 +798,21 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
                                 tsv=Path(tempfile.gettempdir()) / ("births-port-%s.tsv" % new))
         else:
             print("birth points not scanned: %s is not a Firefox tree" % branch)
-    stopped = bool(bad or replay_bad or already or status == 1)
+    mirror_status = 0
+    if check_births and births.Source(source, ref).is_firefox_tree():
+        # The regions of Mozilla's code that a file of ours copies (tools/mirror-ledger.json): read from the new tag and from the commit just made.
+        # A region Mozilla changed, moved or lost is red until our copy is reread and `python tools/mirrors.py --accept` has pinned it.
+        mirror_status = mirrors.run_git(source, new, ref)
+    stopped = bool(bad or replay_bad or already or status == 1 or mirror_status)
     if stopped:
         # repo-05: the stop ends with the command that follows the work it asks for.
         print(fail("branch %s in %s" % (branch, source),
-                   "the port is red: %d folders with conflicts, %d replays that stopped, %d backports already in the tag, births %s"
-                   % (len(bad), len(replay_bad), len(already), "red" if status == 1 else "clean"),
+                   "the port is red: %d folders with conflicts, %d replays that stopped, %d backports already in the tag, births %s, mirrors %s"
+                   % (len(bad), len(replay_bad), len(already), "red" if status == 1 else "clean", "red" if mirror_status else "clean"),
                    "resolve the markers on the branch (git -C %s worktree add <dir> %s), commit there, take out each backport the tag has, "
-                   "and fix each birth with `%s`; then export" % (source, branch, command("births", "--repo", "<source>", "--rev", branch)),
+                   "fix each birth with `%s`, and reread each mirrored region that `%s` names, update our copy and its comment, then `%s --accept`; then export"
+                   % (source, branch, command("births", "--repo", "<source>", "--rev", branch), command("mirrors", "--source", "<source>"),
+                      command("mirrors", "--source", "<source>")),
                    R_PORT))
         print("next: %s" % command("export", "--source", "<source>"))
     return 1 if stopped else 0
@@ -2108,6 +2118,7 @@ COMMAND_LINES = (
     ("materialize", "CI: fetch the tag, apply the series, check out the tree (--into)"),
     ("prebuild", "what a failed build would say an hour later, in seconds (tools/prebuild.py)"),
     ("births", "every place the tree makes a network request, against the ledger (tools/births.py)"),
+    ("mirrors", "the regions of Mozilla's code that a file of ours copies, against the tag (tools/mirrors.py; --accept pins them)"),
     ("docs", "the sections of the docs that the tables generate (--write rewrites them, --check compares)"),
     ("range-diff", "the layers of the old series against the new one, in ports/range-diff.txt (tools/range_diff.py)"),
 )
@@ -2234,6 +2245,8 @@ def main() -> int:
     if sys.argv[1:2] == ["docs"]: return hook_contract.docs_main(ROOT, sys.argv[2:])      # --write | --check: the sections the tables generate
     if len(sys.argv) > 1 and sys.argv[1] == "births":
         return births.main(sys.argv[2:])      # its own options: --tree, --repo/--rev, --skeleton, --accept-changed, --prune, --tsv
+    if len(sys.argv) > 1 and sys.argv[1] == "mirrors":
+        return mirrors.main(sys.argv[2:])     # its own options: --source, --head, --tag, --accept (tools/mirrors.py)
     if len(sys.argv) > 1 and sys.argv[1] == "prebuild":
         import prebuild
         return prebuild.main(sys.argv[2:])    # its own options: --head, --base, --folder, --checks, --json (tools/prebuild.py)
