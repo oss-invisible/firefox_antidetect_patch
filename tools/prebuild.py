@@ -1566,8 +1566,10 @@ def check_restored(proj: Project) -> list:
         pat = re.compile(r"\b(?:class|struct|enum|union|namespace|using|typedef)\s+(?:\w+\s+)*%(n)s\b|#\s*define\s+%(n)s\b|"
                          r"(?:^|[\s*&>~:])%(n)s\s*\([^;{}]*\)\s*(?:const\s*)?(?:noexcept\s*)?(?:override\s*)?[;{]|"
                          r"[\w>*&]\s+%(n)s\s*(?:=[^=]|;|\[|\{)|\b(?:function|const|let|var|fn)\s+%(n)s\b" % {"n": re.escape(n)}, re.M)
-        if any(pat.search(texts[q]) for q in files if q in own):
-            continue                      # a file of ours defines it: the old hunk's declaration is no longer needed
+        if any(pat.search(texts[q]) for q in files):
+            continue                      # a file of the head defines it (a file of ours, or a line of ours in a Mozilla file: a
+                                          # member or a local a hook declares; the tag has no such name): the old hunk's declaration
+                                          # is no longer needed
         for q in files:
             out.append(Finding.failed(5, fail(q, "uses `%s`, which only the old hunk of %s introduced; that file is the tag's again and no file of ours defines `%s`"
                                % (n, ", ".join(introduced[n]), n),

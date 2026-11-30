@@ -519,6 +519,49 @@ def test_restored_file_green_when_nothing_uses_the_name_or_ours_defines_it():
     assert pb.check_restored(restored_project("class F {\n  int mA;\n};\n", use, base)) == []
 
 
+def test_restored_file_green_when_a_line_of_ours_in_a_mozilla_file_defines_the_name():
+    # the restored file's old hunk declared a member and a local; in the head a hook line of ANOTHER Mozilla file (in the tag)
+    # declares them: a member line in a Mozilla header, a guard's local in a Mozilla function. Neither is a file of ours.
+    tag_f = """class F {
+  int mA;
+};
+"""
+    base_f = """class F {
+  int mA;
+  int mStealthFlag;
+  int stealthCores;
+};
+"""
+    g_h, r_cpp = """class G {
+  int mB;
+};
+""", """int R() {
+  return 1;
+}
+"""
+    head_g_h = """class G {
+  int mB;
+  mutable StealthFont mStealthFlag;  // STEALTH-HOOK(x)
+};
+"""
+    head_r_cpp = """int R() {
+  if (int stealthCores; StealthCores(&stealthCores)) return stealthCores;  // STEALTH-HOOK(x)
+  return 1;
+}
+"""
+    use = {"dom/G.cpp": """int G::H() { return mStealthFlag.Get(); }
+"""}
+    tag = {"dom/F.h": tag_f, "dom/G.h": g_h, "dom/R.cpp": r_cpp, "dom/G.cpp": """int G::H() { return 0; }
+"""}
+    head = {"dom/F.h": tag_f, "dom/G.h": head_g_h, "dom/R.cpp": head_r_cpp, **use}
+    base = {"dom/F.h": base_f, "dom/G.h": g_h, "dom/R.cpp": r_cpp, **use}
+    assert pb.check_restored(pb.Project(pb.MemTree(tag), pb.MemTree(head), pb.MemTree(base))) == []
+    # still red: the same use with nothing in the head that defines the name
+    head_bare = {"dom/F.h": tag_f, "dom/G.h": g_h, "dom/R.cpp": r_cpp, **use}
+    found = pb.check_restored(pb.Project(pb.MemTree(tag), pb.MemTree(head_bare), pb.MemTree(base)))
+    assert [f.what.split("`")[1] for f in found] == ["mStealthFlag"]
+
+
 def test_restored_file_still_changed_in_the_head_is_not_a_restored_file():
     use = {"dom/Own.cpp": "int G(F* f) { return f->mStealthFlag; }\n"}
     p = restored_project("class F {\n  int mA;\n  int mStealthFlag;\n};\n", use)
