@@ -26,6 +26,18 @@ index 01c2f59dd92f2fb36c258e878da4c88208566ced..3e3d50d3b8b07db98a6f27413cdd7cb8
  
    // Tab media controller is used to control all media existing in the same
    // browsing context tree, so it would only exist in the top level browsing
+diff --git a/dom/events/test/gtest/moz.build b/dom/events/test/gtest/moz.build
+index 41c8ef1419811b6556fdbb69f445f81435488b99..1dc0a93a917505d713e8ca8b01a472c9c39eaa4f 100644
+--- a/dom/events/test/gtest/moz.build
++++ b/dom/events/test/gtest/moz.build
+@@ -9,6 +9,7 @@ UNIFIED_SOURCES += [
+     "TestShortcutKeyDefinitions.cpp",
+ ]
+ UNIFIED_SOURCES += ["TestStealthWindowGeometry.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
++UNIFIED_SOURCES += ["TestStealthPopupSizing.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/popup-position)
+ 
+ LOCAL_INCLUDES += ["/dom/events"]
+ 
 diff --git a/toolkit/components/windowwatcher/moz.build b/toolkit/components/windowwatcher/moz.build
 index 54c299fef9cc6803792067c39a6ddf21b09773cb..13fa7db13d634947d4226ebdfa627b80257bd302 100644
 --- a/toolkit/components/windowwatcher/moz.build

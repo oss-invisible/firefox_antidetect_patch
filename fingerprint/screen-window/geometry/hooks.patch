@@ -171,23 +171,24 @@ index df6377896eccf210e2cb67620df0b4828c62d46d..30b47a016c2566fd10ab2b7fa3d27337
    void SetBrowserBridgeParent(BrowserBridgeParent* aBrowser);
    void SetBrowserHost(BrowserHost* aBrowser);
 diff --git a/dom/ipc/gtest/moz.build b/dom/ipc/gtest/moz.build
-index fd9919b6446e27a69fbc2e84904967d91802185a..690d5c9e39de4bf435813d19067b663ff2474d60 100644
+index 1a9a4b9321b26382148a17900a5dc678e704db7b..a8556e5ecb25249b3731b74b418f0ffc33757bf3 100644
 --- a/dom/ipc/gtest/moz.build
 +++ b/dom/ipc/gtest/moz.build
-@@ -8,6 +8,8 @@ UNIFIED_SOURCES += [
-     "RemoteTypeTest.cpp",
+@@ -9,6 +9,8 @@ UNIFIED_SOURCES += [
  ]
  UNIFIED_SOURCES += ["TestStealthDragGesture.cpp", "TestStealthJugglerCoalesce.cpp", "TestStealthMouseEventIPC.cpp"]  # STEALTH-HOOK(automation/input)
+ UNIFIED_SOURCES += ["TestStealthJugglerRollup.cpp"]  # STEALTH-HOOK(automation/input)
 +UNIFIED_SOURCES += ["TestStealthScreenToReal.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
 +UNIFIED_SOURCES += ["TestStealthChromeOffset.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
  
  include("/ipc/chromium/chromium-config.mozbuild")
  
-@@ -17,3 +19,4 @@ LOCAL_INCLUDES += [
+@@ -18,4 +20,5 @@ LOCAL_INCLUDES += [
      "/xpcom/components",
  ]
  LOCAL_INCLUDES += ["/dom/events"]  # STEALTH-HOOK(automation/input)
 +LOCAL_INCLUDES += ["/dom/ipc", "/layout/generic"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
+ LOCAL_INCLUDES += ["/dom/base"]  # STEALTH-HOOK(automation/input)
 diff --git a/dom/ipc/moz.build b/dom/ipc/moz.build
 index 58c9e15a4b6601b9161b75226b0d6877ffbde8d4..e180a91662f42848c54e755da7ff74c68f33786b 100644
 --- a/dom/ipc/moz.build
@@ -288,19 +289,18 @@ index b24ab82624e0b3719e3efb0df8215e9ba21da7b7..e89573d71c4435f6defdbc12e154cbe1
      let detail = aData.detail;
  
 diff --git a/toolkit/actors/SelectParent.sys.mjs b/toolkit/actors/SelectParent.sys.mjs
-index 62ba121232c9b5c9feee94ff7aad0c0dd5ac4b81..8f3afed489afbc384b700932557606396adc0acc 100644
+index f3186a869e2c19a62352d9fd608e097258cb84fc..18c8b5a9dec78d7cf4c8f76e88ee1a86bdd6e513 100644
 --- a/toolkit/actors/SelectParent.sys.mjs
 +++ b/toolkit/actors/SelectParent.sys.mjs
-@@ -5,6 +5,8 @@
+@@ -5,6 +5,7 @@
  import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
  import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  
 +import { StealthScreenRectToReal } from "resource://gre/modules/StealthScreenMap.sys.mjs";  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+
- const lazy = {};
+ import { StealthSelectIgnoreKeys, StealthSelectWindowsPopup } from "resource://gre/modules/StealthSelectKeys.sys.mjs";  // STEALTH-HOOK(automation/input)
  
- let prefsChanged = false;
-@@ -870,7 +872,7 @@ export class SelectParent extends JSWindowActorParent {
+ const lazy = {};
+@@ -873,7 +874,7 @@ export class SelectParent extends JSWindowActorParent {
          SelectParentHelper.open(
            this.relevantBrowser,
            menulist,
@@ -332,7 +332,7 @@ index 08c6951218e325c3facf9ae1a689e1bb9d5c5d48..c71f5bb7d7502fded5cca3f140180b0e
        }
        case "PictureInPicture:UpdateEligiblePipVideoCount": {
 diff --git a/toolkit/modules/moz.build b/toolkit/modules/moz.build
-index 852e9b0bb590e8376ebda3fd6b49d5c3fa374994..544c0ba90d72db84cea38f975d40b163936257a6 100644
+index ebbb5050eb53ecc76adfd4dae558c3da6a5f8179..58a12c8321583b07375eda3aaf62a9817aa0c6a1 100644
 --- a/toolkit/modules/moz.build
 +++ b/toolkit/modules/moz.build
 @@ -217,6 +217,7 @@ EXTRA_JS_MODULES += [
@@ -340,9 +340,9 @@ index 852e9b0bb590e8376ebda3fd6b49d5c3fa374994..544c0ba90d72db84cea38f975d40b163
      "WebChannel.sys.mjs",
  ]
 +EXTRA_JS_MODULES += ["StealthScreenMap.sys.mjs"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
+ EXTRA_JS_MODULES += ["StealthSelectKeys.sys.mjs"]  # STEALTH-HOOK(automation/input)
  
  MOZ_SRC_FILES += [
-     "ColorPickerPanel.sys.mjs",
 diff --git a/widget/gtk/moz.build b/widget/gtk/moz.build
 index f9d5cbab9ce319df7bc05edcdc1772fcd276b6c1..b09d2c5b65f3ffd707649ca22dd2c54b13ca0bdb 100644
 --- a/widget/gtk/moz.build
@@ -379,6 +379,49 @@ index 8613fdfd1976a3df90d995ce59753c2ef1919f7f..b9d832e43134dd4a374b507a96ca4574
    void HideWindowChrome(bool aShouldHide) override;
  
    /**
+diff --git a/widget/headless/HeadlessWidget.cpp b/widget/headless/HeadlessWidget.cpp
+index e6c4d1ed2c50fa2d5b5e68c0325ddf2b16c5bff0..dbd54bc784899159a9fbc0f1113f4eb3b9403888 100644
+--- a/widget/headless/HeadlessWidget.cpp
++++ b/widget/headless/HeadlessWidget.cpp
+@@ -23,6 +23,8 @@
+ #include "mozilla/widget/Screen.h"
+ #include "nsIScreen.h"
+ 
++#include "mozilla/widget/StealthHeadlessFrame.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++
+ using namespace mozilla;
+ using namespace mozilla::gfx;
+ using namespace mozilla::layers;
+@@ -254,13 +256,13 @@ void HeadlessWidget::ResizeInternal(int32_t aWidth, int32_t aHeight,
+   mBounds.SizeTo(LayoutDeviceIntSize(aWidth, aHeight));
+ 
+   if (mCompositorWidgetDelegate) {
+-    mCompositorWidgetDelegate->NotifyClientSizeChanged(mBounds.Size());
++    mCompositorWidgetDelegate->NotifyClientSizeChanged(StealthHeadlessClientSize(this, mBounds.Size()));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+   }
+   if (mWidgetListener) {
+-    mWidgetListener->WindowResized(this, mBounds.Size());
++    mWidgetListener->WindowResized(this, StealthHeadlessClientSize(this, mBounds.Size()));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+   }
+   if (mAttachedWidgetListener) {
+-    mAttachedWidgetListener->WindowResized(this, mBounds.Size());
++    mAttachedWidgetListener->WindowResized(this, StealthHeadlessClientSize(this, mBounds.Size()));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+   }
+ }
+ 
+diff --git a/widget/headless/moz.build b/widget/headless/moz.build
+index 7af6ff99d281ce574ebf59c2b5206baa5edce61e..3c9bb91b77b09e080df606f92dcc45b13f526132 100644
+--- a/widget/headless/moz.build
++++ b/widget/headless/moz.build
+@@ -31,6 +31,8 @@ UNIFIED_SOURCES += [
+     "HeadlessSound.cpp",
+     "HeadlessWidget.cpp",
+ ]
++EXPORTS.mozilla.widget += ["StealthHeadlessFrame.h"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
++UNIFIED_SOURCES += ["StealthHeadlessFrame.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
+ 
+ if CONFIG["MOZ_WIDGET_TOOLKIT"] != "uikit":
+     EXPORTS.mozilla.widget += [
 diff --git a/widget/moz.build b/widget/moz.build
 index 4810b64741bcdb1267ccba4dd3f5414934f8e13e..780754a1f76d48bc7dca3ccbb5f3105b4cf15652 100644
 --- a/widget/moz.build
@@ -431,19 +474,29 @@ index e54e8a60178d66af8d373f49c8d1872bd09f8406..fa965fd9cf05c3969412c8ba102528f6
    return NS_OK;
  }
 diff --git a/widget/nsIWidget.cpp b/widget/nsIWidget.cpp
-index 39411305c2b853b90a386d88b0c1fbae9449796e..032d61027ddf62e951b9383fde58a73f6c915ee3 100644
+index 39411305c2b853b90a386d88b0c1fbae9449796e..928200220e1464a386f867911bd4a702f62a24e3 100644
 --- a/widget/nsIWidget.cpp
 +++ b/widget/nsIWidget.cpp
-@@ -83,6 +83,8 @@
+@@ -83,6 +83,9 @@
  #include "gfxUtils.h"  // for ToDeviceColor
  #include "mozilla/layers/CompositorSession.h"
  
 +#include "StealthFullscreen.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++#include "mozilla/widget/StealthHeadlessFrame.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +
  static mozilla::LazyLogModule sBaseWidgetLog("BaseWidget");
  
  #ifdef DEBUG
-@@ -864,7 +866,7 @@ void nsIWidget::InfallibleMakeFullScreen(bool aFullScreen) {
+@@ -631,7 +634,7 @@ nsIntSize nsIWidget::CustomCursorSize(const Cursor& aCursor) {
+ }
+ 
+ LayoutDeviceIntSize nsIWidget::NormalSizeModeClientToWindowSizeDifference() {
+-  auto margin = NormalSizeModeClientToWindowMargin();
++  auto margin = mozilla::widget::StealthClientToWindowMargin(this, NormalSizeModeClientToWindowMargin());  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+   MOZ_ASSERT(margin.top >= 0, "Window should be bigger than client area");
+   MOZ_ASSERT(margin.left >= 0, "Window should be bigger than client area");
+   MOZ_ASSERT(margin.right >= 0, "Window should be bigger than client area");
+@@ -864,7 +867,7 @@ void nsIWidget::InfallibleMakeFullScreen(bool aFullScreen) {
      }
  
      // Move to fill the screen.
@@ -506,19 +559,36 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..1f8d30cfac5f0a09835c4cba57098a34
    // When waking from sleep or switching out of tablet mode, Windows 10
    // Version 1809 will reopen popup windows that should be hidden. Detect
 diff --git a/xpfe/appshell/AppWindow.cpp b/xpfe/appshell/AppWindow.cpp
-index d6ec22e9f4d84d9a9b832a2fc971ef5bb3d4e980..cec2013556d3f6cf7bfd1ca81a41b8f85d6a06e1 100644
+index d6ec22e9f4d84d9a9b832a2fc971ef5bb3d4e980..52a8c007a6c68298e039ad5dc823352b18f2dd19 100644
 --- a/xpfe/appshell/AppWindow.cpp
 +++ b/xpfe/appshell/AppWindow.cpp
-@@ -84,6 +84,8 @@
+@@ -84,6 +84,9 @@
  #endif
  
  #include "StealthAppWindowFocus.h"  // STEALTH-HOOK(fingerprint/screen-window/focus)
++#include "StealthAppWindowState.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +#include "StealthXULBrowserWindow.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +
  #define SIZEMODE_NORMAL u"normal"_ns
  #define SIZEMODE_MAXIMIZED u"maximized"_ns
  #define SIZEMODE_MINIMIZED u"minimized"_ns
-@@ -2475,7 +2477,7 @@ NS_IMETHODIMP AppWindow::GetXULBrowserWindow(
+@@ -1898,6 +1901,7 @@ void AppWindow::MaybeSetPersistentValue(const nsAtom* aAttr,
+ void AppWindow::MaybeSavePersistentPositionAndSize(
+     PersistentAttributes aAttributes, Element& aRootElement,
+     const nsAString& aPersistString) {
++  if (StealthKeepsFreshWindowState()) return;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+   if ((aAttributes & PersistentAttributes{PersistentAttribute::Position,
+                                           PersistentAttribute::Size})
+           .isEmpty()) {
+@@ -1965,6 +1969,7 @@ void AppWindow::MaybeSavePersistentPositionAndSize(
+ void AppWindow::MaybeSavePersistentMiscAttributes(
+     PersistentAttributes aAttributes, Element& aRootElement,
+     const nsAString& aPersistString) {
++  if (StealthKeepsFreshWindowState()) return;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+   if (!aAttributes.contains(PersistentAttribute::Misc)) {
+     return;
+   }
+@@ -2475,7 +2480,7 @@ NS_IMETHODIMP AppWindow::GetXULBrowserWindow(
  
  NS_IMETHODIMP AppWindow::SetXULBrowserWindow(
      nsIXULBrowserWindow* aXULBrowserWindow) {

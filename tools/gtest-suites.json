@@ -50,6 +50,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthClientToWindowMargin",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthDebugger",
   "windows_only": false,
   "linux_only": false
@@ -125,6 +130,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthHeadlessScreen",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthHttp3Socks",
   "windows_only": false,
   "linux_only": false
@@ -146,6 +156,11 @@
  },
  {
   "suite": "StealthJugglerMouseAck",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthJugglerRollup",
   "windows_only": false,
   "linux_only": false
  },
@@ -196,6 +211,11 @@
  },
  {
   "suite": "StealthPcUdpProxyKinds",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthPopupSizing",
   "windows_only": false,
   "linux_only": false
  },
@@ -286,7 +306,7 @@
  },
  {
   "suite": "StealthWebGPUInstanceEnv",
-  "windows_only": true,
+  "windows_only": false,
   "linux_only": false
  },
  {

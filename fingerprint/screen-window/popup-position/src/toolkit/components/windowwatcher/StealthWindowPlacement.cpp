@@ -108,9 +108,10 @@ Maybe<LayoutDeviceIntPoint> DeclarePopupPosition(nsIBaseWindow* aTreeOwnerAsWin,
 
   const LayoutDeviceIntPoint declared = gfx::StealthDeclaredPopupPosition(
       request, aFrame, *avail, scale, others);
-  // Its outer size is Firefox's own rule too (nsWindowWatcher.cpp:2296-2316,
-  // 2395-2407): not the real window's, whose frame the host decides and whose
-  // content size layout rounds.
+  // Its outer size is the sizing arithmetic on the declared frame and work
+  // area (gfx::StealthPopupWindowSize): the position's clamp needs it before the
+  // window is sized. A headless window is sized by Mozilla's own arithmetic on
+  // the same inputs, and the page reads that real size.
   gfx::StealthDeclaredPopup popup;
   popup.mPosition = Some(declared);
   popup.mOuterSize =
@@ -135,8 +136,8 @@ void StealthPlacePopup(bool aIsCallerChrome, nsIBaseWindow* aTreeOwnerAsWin,
   // one must not be it. Blocked here, at birth, so nothing corrects it
   // afterwards (engine rule 3). Chrome callers keep the stock behaviour.
   //
-  // The real window is put at the same position, converted to desktop pixels,
-  // so the real and the declared window agree.
+  // The real window is put at the same position, so the real and the declared
+  // window agree.
   if (aIsCallerChrome) {
     return;
   }
@@ -148,13 +149,14 @@ void StealthPlacePopup(bool aIsCallerChrome, nsIBaseWindow* aTreeOwnerAsWin,
   MOZ_ASSERT(aTreeOwnerAsWin);
   const DesktopToLayoutDeviceScale devToDesktop =
       aTreeOwnerAsWin->DevicePixelsPerDesktopPixel();
-  // The REAL window goes to the DECLARED position, in desktop pixels, so the
-  // real window and the declared one agree, the stagger included. The declared
-  // screen can be larger than the real one: SizeOpenedWindow's own clamp into
-  // the real work area (nsWindowWatcher.cpp:2434-2452, the lines after the
-  // hook; it runs for every non-chrome caller, which is every caller that gets
-  // here) keeps the real window on the real screen. No clamp of ours, and the
-  // declared position, the one a page reads, is not changed by it.
+  // The REAL window goes to the DECLARED position, so the real window and the
+  // declared one agree, the stagger included. The headless screen is the
+  // declared screen (widget/headless/StealthHeadlessScreen), its desktop pixel
+  // is its device pixel, and the position is the same number on both sides.
+  // SizeOpenedWindow's own clamp (nsWindowWatcher.cpp:2434-2452, the lines
+  // after the hook) runs against that screen's work area, the declared one, and
+  // leaves a window the declared rule already placed inside it. No clamp of
+  // ours.
   //
   // Without the window's browsing context nothing is declared: the guard is
   // Firefox's markup position (4, 4), which is also what the declared side
@@ -164,7 +166,7 @@ void StealthPlacePopup(bool aIsCallerChrome, nsIBaseWindow* aTreeOwnerAsWin,
                            devToDesktop)
           .valueOr(LayoutDeviceIntPoint(gfx::kStealthPopupXulPosition,
                                         gfx::kStealthPopupXulPosition));
-  const DesktopIntPoint real = gfx::StealthRealPopupPosition(at, devToDesktop);
+  const DesktopIntPoint real = gfx::StealthRealPopupPosition(at);
   aLeft = real.x;
   aTop = real.y;
   aPositionSpecified = true;

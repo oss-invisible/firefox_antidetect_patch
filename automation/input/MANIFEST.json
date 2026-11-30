@@ -9,6 +9,9 @@
   "dom/ipc/gtest/moz.build",
   "layout/base/PresShell.cpp",
   "layout/base/gtest/moz.build",
+  "layout/xul/nsMenuPopupFrame.cpp",
+  "toolkit/actors/SelectParent.sys.mjs",
+  "toolkit/modules/moz.build",
   "widget/MouseEvents.h",
   "widget/moz.build",
   "widget/nsGUIEventIPC.h",
@@ -17,25 +20,33 @@
  "added": {
   "dom/base/StealthJugglerEventId.h": "100644",
   "dom/base/StealthJugglerInput.h": "100644",
+  "dom/base/StealthJugglerRollup.h": "100644",
   "dom/events/StealthDragGesture.h": "100644",
   "dom/ipc/StealthJugglerCoalesce.h": "100644",
   "dom/ipc/gtest/TestStealthDragGesture.cpp": "100644",
   "dom/ipc/gtest/TestStealthJugglerCoalesce.cpp": "100644",
+  "dom/ipc/gtest/TestStealthJugglerRollup.cpp": "100644",
   "dom/ipc/gtest/TestStealthMouseEventIPC.cpp": "100644",
   "layout/base/StealthJugglerAck.h": "100644",
   "layout/base/gtest/TestStealthJugglerMouseAck.cpp": "100644",
+  "layout/xul/StealthMenuConsume.h": "100644",
+  "toolkit/modules/StealthSelectKeys.sys.mjs": "100644",
   "widget/StealthMouseEventIPC.h": "100644"
  },
  "sha256": {
   "dom/base/StealthJugglerEventId.h": "35664eeaf33f525a14a7a8357e0e65ffd410bb4e721eed7579da2eb6bba19ae6",
-  "dom/base/StealthJugglerInput.h": "c4998bdfc80995ddd8f082df07ddbc1ec98bdb534c038f069cfce27067105ec0",
+  "dom/base/StealthJugglerInput.h": "7cce20aa849f065e311094e968d178e962faaa57c11a9a760b080ad2addeb0bd",
+  "dom/base/StealthJugglerRollup.h": "5117868797060f7f4a847cd9c1303464cc979193ae32907cc2dc32902329b2bf",
   "dom/events/StealthDragGesture.h": "46633291c9219c869f46d3a9b5a64a59edda078e32f01c30605f1b36bdc7344c",
   "dom/ipc/StealthJugglerCoalesce.h": "73c162cc2a1529fc622947227e1ab4e63fd1e4a6db7024a58416a3420002dd2b",
   "dom/ipc/gtest/TestStealthDragGesture.cpp": "7fd19be9e0b6bcf10dcc26f2962d846f75d4d36c9aa2e62027bb960c6a4b1018",
   "dom/ipc/gtest/TestStealthJugglerCoalesce.cpp": "0745247803edfcc34ed87352f47b1adc8822cc3a482569fdbccf0ab9f7fc1151",
+  "dom/ipc/gtest/TestStealthJugglerRollup.cpp": "e7160a2016288a15506d6d0f014f8448c49226a6f519354dc7abb5110de3fc0d",
   "dom/ipc/gtest/TestStealthMouseEventIPC.cpp": "5d95606dec0ecd2c773fbe0050d6322fe2606d418cfd8e11bce11e0013ff29ca",
   "layout/base/StealthJugglerAck.h": "3d91ef78ba0dc60ca4494b74f26f15cd7eafb471bb2eada33075c330af145a94",
   "layout/base/gtest/TestStealthJugglerMouseAck.cpp": "707af5953c999597284fdaa0c93c597a67e46e7298a17cf21337c2343e86153f",
+  "layout/xul/StealthMenuConsume.h": "2c0ce8e8d1a271a975bd6182603c5d5503255495eea56257d905fa066ea735ab",
+  "toolkit/modules/StealthSelectKeys.sys.mjs": "2fb3a7482bff80c87351517d06169cf2a2b8d6d08934ae7371ce50fade53aebe",
   "widget/StealthMouseEventIPC.h": "d289cea775ec47880fba7b8cfc579abec12c41b339b1ff0bbb68e5abc78bfb9a"
  },
  "inventory": [
@@ -112,9 +123,9 @@
    "category": "juggler",
    "feature": "juggler-input-dispatch",
    "prefs": [],
-   "added": 3,
+   "added": 5,
    "removed": 0,
-   "hunks": 1,
+   "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "nsIDOMWindowUtils: sendWheelEvent, jugglerSendMouseEvent (new), jugglerSendDragEvent (new)",
@@ -148,7 +159,7 @@
    "category": "juggler",
    "feature": "juggler-input-dispatch",
    "prefs": [],
-   "added": 2,
+   "added": 4,
    "removed": 0,
    "hunks": 2,
    "inline_logic_lines": 0,
@@ -196,6 +207,63 @@
    "verifier": {
     "changed": [],
     "why": "Written with the hook, 2026-11-21."
+   }
+  },
+  {
+   "file": "layout/xul/nsMenuPopupFrame.cpp",
+   "category": "other",
+   "feature": "juggler-input-dispatch",
+   "prefs": [],
+   "added": 3,
+   "removed": 0,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "nsMenuPopupFrame::ConsumeOutsideClicks",
+   "notes": "With the engine active on a non-Windows build, a menu popup answers ConsumeOutsideClicks as the Windows build does (one guard before Mozilla's XP_WIN block, plus its include); the copied branch is a mirror pinned by check 14.",
+   "verifier": {
+    "changed": [
+     "notes"
+    ],
+    "why": "Written from the diff against the tag."
+   }
+  },
+  {
+   "file": "toolkit/actors/SelectParent.sys.mjs",
+   "category": "other",
+   "feature": "juggler-input-dispatch",
+   "prefs": [],
+   "added": 4,
+   "removed": 1,
+   "hunks": 3,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "SelectParentHelper.populate",
+   "notes": "The select dropdown takes Windows' consumeoutsideclicks and ignorekeys when the engine is active, at the two places Mozilla branches on the platform (the popup's setup and onSearchBlur), plus the import of our module.",
+   "verifier": {
+    "changed": [
+     "notes"
+    ],
+    "why": "Written from the diff against the tag."
+   }
+  },
+  {
+   "file": "toolkit/modules/moz.build",
+   "category": "other",
+   "feature": "juggler-input-dispatch",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "EXTRA_JS_MODULES += [",
+   "notes": "Registers StealthSelectKeys.sys.mjs, the select's ignorekeys answer.",
+   "verifier": {
+    "changed": [
+     "notes"
+    ],
+    "why": "Written from the diff against the tag."
    }
   },
   {

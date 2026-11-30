@@ -335,6 +335,57 @@
   "test": "wrapper:scripts/ci_host_gate.py::invariant:fullscreen_is_the_screen"
  },
  {
+  "file": "widget/headless/HeadlessWidget.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"mozilla/widget/StealthHeadlessFrame.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption"
+ },
+ {
+  "file": "widget/headless/HeadlessWidget.cpp",
+  "function": "void HeadlessWidget::ResizeInternal(int32_t aWidth, int32_t aHeight,",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "    mCompositorWidgetDelegate->NotifyClientSizeChanged(StealthHeadlessClientSize(this, mBounds.Size()));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "removed": "    mCompositorWidgetDelegate->NotifyClientSizeChanged(mBounds.Size());",
+  "test": "gtest:StealthClientToWindowMargin.TheClientSizeIsTheBoundsMinusTheMargin"
+ },
+ {
+  "file": "widget/headless/HeadlessWidget.cpp",
+  "function": "void HeadlessWidget::ResizeInternal(int32_t aWidth, int32_t aHeight,",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "    mWidgetListener->WindowResized(this, StealthHeadlessClientSize(this, mBounds.Size()));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "removed": "    mWidgetListener->WindowResized(this, mBounds.Size());",
+  "test": "gtest:StealthClientToWindowMargin.TheClientSizeIsTheBoundsMinusTheMargin"
+ },
+ {
+  "file": "widget/headless/HeadlessWidget.cpp",
+  "function": "void HeadlessWidget::ResizeInternal(int32_t aWidth, int32_t aHeight,",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "    mAttachedWidgetListener->WindowResized(this, StealthHeadlessClientSize(this, mBounds.Size()));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "removed": "    mAttachedWidgetListener->WindowResized(this, mBounds.Size());",
+  "test": "gtest:StealthClientToWindowMargin.TheClientSizeIsTheBoundsMinusTheMargin"
+ },
+ {
+  "file": "widget/headless/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "EXPORTS.mozilla.widget += [\"StealthHeadlessFrame.h\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption"
+ },
+ {
+  "file": "widget/headless/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"StealthHeadlessFrame.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption"
+ },
+ {
   "file": "widget/moz.build",
   "function": "SOURCES += [",
   "kind": "add",
@@ -385,6 +436,23 @@
   "form": "registration",
   "line": "#include \"StealthFullscreen.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "gtest:StealthFullscreen.TheRectOrTakesTheDeclaredScreenAndElseMozillas"
+ },
+ {
+  "file": "widget/nsIWidget.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"mozilla/widget/StealthHeadlessFrame.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption"
+ },
+ {
+  "file": "widget/nsIWidget.cpp",
+  "function": "LayoutDeviceIntSize nsIWidget::NormalSizeModeClientToWindowSizeDifference() {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "  auto margin = mozilla::widget::StealthClientToWindowMargin(this, NormalSizeModeClientToWindowMargin());  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "removed": "  auto margin = NormalSizeModeClientToWindowMargin();",
+  "test": "gtest:StealthClientToWindowMargin.TheMainWindowHasTheBorderAndNoTitlebar"
  },
  {
   "file": "widget/nsIWidget.cpp",
@@ -448,8 +516,32 @@
   "function": "",
   "kind": "add",
   "form": "registration",
+  "line": "#include \"StealthAppWindowState.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "wrapper:tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py::test_the_maximized_window_frames_and_popups_read_retail[1920x1080-dpr1.25]"
+ },
+ {
+  "file": "xpfe/appshell/AppWindow.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
   "line": "#include \"StealthXULBrowserWindow.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
+ },
+ {
+  "file": "xpfe/appshell/AppWindow.cpp",
+  "function": "void AppWindow::MaybeSavePersistentPositionAndSize(",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthKeepsFreshWindowState()) return;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "wrapper:tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py::test_the_maximized_window_frames_and_popups_read_retail[1920x1080-dpr1.25]"
+ },
+ {
+  "file": "xpfe/appshell/AppWindow.cpp",
+  "function": "void AppWindow::MaybeSavePersistentMiscAttributes(",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthKeepsFreshWindowState()) return;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "wrapper:tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py::test_the_maximized_window_frames_and_popups_read_retail[1920x1080-dpr1.25]"
  },
  {
   "file": "xpfe/appshell/AppWindow.cpp",
