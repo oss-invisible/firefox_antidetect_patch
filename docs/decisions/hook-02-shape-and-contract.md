@@ -1,6 +1,6 @@
 # hook-02: shape and contract
 
-**Rule.** Every hook outside the backport folders breaks none of the rules below; `tools/hook_contract.py` enforces them. The table is written from `RULES` in that file by `python tools/engine.py docs --write`; the other rules of the contract belong to the decisions named in [STRUCTURE.md](../STRUCTURE.md).
+**Rule.** Every hook outside the backport folders breaks none of the rules below; `tools/hook_contract.py` enforces them. The table is written from `RULES` in that file by `python tools/engine.py docs --write`; the other rules of the contract belong to the decisions named in [STRUCTURE.md](../STRUCTURE.md). *Question:* how many hooks does the change add or remove and where (file:line), and does `python tools/engine.py check` report none of the C rules for them?
 
 <!-- generated:hook-02-rules begin: written by `python tools/engine.py docs --write` from tools/hook_contract.py; do not edit -->
 | Rule | Broken state | Fix |
@@ -21,17 +21,17 @@
 | C21 | a hook line has the form `unknown`: no form of FORMS_TABLE takes it, and no complete exception row (`exception`, `reason_kind`, `pm`) makes it `excepted` | write the line as one of the forms (docs/STRUCTURE.md, hook forms), or move the logic it carries into a function of ours in <folder>/src and call it from one line of a form; a rewrite of Mozilla's lines that no form can express is declared in its HOOKS.json entry (`exception` with the reason, `reason_kind` in expression/declaration/macro/skip, `pm`) and its form is then `excepted` (G63) |
 <!-- generated:hook-02-rules end -->
 
-Arguments of a hook are `this`, the function's parameters or the wrapped expression, never a local of Mozilla's function (C16). A private field with no public accessor is passed by reference or pointer and named in `HOOKS.json`, so a rename by Mozilla fails at compile time. Every hook has its entry in the folder's `HOOKS.json` (`tools/hooks_list.py`) and names a test with a negative control ([hook-04](hook-04-one-test-per-hook.md)). A value of ours never takes a number in a Mozilla numbered space ([hook-05](hook-05-no-values-in-mozilla-numbered-spaces.md)).
+Arguments of a hook are `this`, the function's parameters or the wrapped expression, never a local of Mozilla's function (C16). A private field with no public accessor is passed by reference or pointer and named in `HOOKS.json`, so a rename by Mozilla fails at compile time. Every hook has its entry in the folder's `HOOKS.json` (`tools/hooks_list.py`) and names a test with a negative control ([hook-04](hook-04-one-test-per-hook.md)). A value of ours never takes a number in a Mozilla numbered space ([hook-05](hook-05-no-values-in-mozilla-numbered-spaces.md)). *Question:* what does each hook pass as an argument (file:line), and which test with a negative control does its `HOOKS.json` entry name?
 
-Mozilla's lines stay as Mozilla wrote them. Mozilla code that must not run stays in the tree, made unreachable by a guard at its only entry and proven by a test. The allowed forms are in the hook forms table of [STRUCTURE.md](../STRUCTURE.md); any other shape is a violation.
+Mozilla's lines stay as Mozilla wrote them. Mozilla code that must not run stays in the tree, made unreachable by a guard at its only entry and proven by a test. The allowed forms are in the hook forms table of [STRUCTURE.md](../STRUCTURE.md); any other shape is a violation. *Question:* does `git diff` show every Mozilla line unchanged, and does code that must not run sit behind a guard at its only entry with a test that proves it?
 
-No hook has the form `unknown` (C21, never debt): a line is one of the forms, or, when it is a rewrite of Mozilla's lines that no form can express, it is `excepted` and its `HOOKS.json` entry has the complete exception row (`exception`, `reason_kind`, `pm`). Logic that is inline in a Mozilla file is moved into a function of ours and called from one line of a form; it is not given a form of its own and not excepted.
+No hook has the form `unknown` (C21, never debt): a line is one of the forms, or, when it is a rewrite of Mozilla's lines that no form can express, it is `excepted` and its `HOOKS.json` entry has the complete exception row (`exception`, `reason_kind`, `pm`). Logic that is inline in a Mozilla file is moved into a function of ours and called from one line of a form; it is not given a form of its own and not excepted. *Question:* does any hook line have the form `unknown` (C21), and does each exception carry its complete row (`exception`, `reason_kind`, `pm`)?
 
 **Why.** Git merges without a conflict when an untouched line separates our change from Mozilla's. A removed or rewritten line conflicts at a port like an added one, and a copy of it in our file stops following Mozilla. Lists and block ends are where Mozilla adds lines at every release. The marker lets `check` and the tools find every hook.
 
 **Files.** `tools/hook_contract.py`, `tools/hooks_list.py`, `tools/hook-names.json`, `<folder>/hooks.patch`, `<folder>/HOOKS.json`.
 
 **Don't.**
-- Write a hook that is not one of the forms, or that has no marker.
-- Delete or replace a Mozilla file, or delete a Mozilla block, to stop it from running.
-- Put a hook in a list or on the last line of a block; take a place one line above.
+- Write a hook that is not one of the forms, or that has no marker. *Question:* does each hook line take one of the forms and carry its `STEALTH-HOOK(<folder>)` marker (C1 to C3)?
+- Delete or replace a Mozilla file, or delete a Mozilla block, to stop it from running. *Question:* does the diff delete or replace no Mozilla file and delete no Mozilla block (C6, C7)?
+- Put a hook in a list or on the last line of a block; take a place one line above. *Question:* is any hook inside a list or on the last line of a block, and does an untouched Mozilla line stay beside each one (C9)?

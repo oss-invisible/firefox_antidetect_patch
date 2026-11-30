@@ -1,18 +1,18 @@
 # series-02: every folder states its relation to Mozilla, and every port carries a range-diff
 
 **Rule.** Every folder of `SERIES` that has no `BACKPORT.json` has exactly one `FOLDER.json`, written by hand, in one of these shapes and no other:
-- `{"relation": "product"}`: the change is ours for good; Mozilla would not make it.
-- `{"relation": "defect", "upstream": "not-filed"}`: a defect of Mozilla's that nobody has reported.
-- `{"relation": "defect", "upstream": "https://bugzilla.mozilla.org/show_bug.cgi?id=<N>"}`: the same, with the bug Mozilla has.
-- for a `defect` only, `"fixed_in": "FIREFOX_<N>_<M>_RELEASE"` (or `FIREFOX_<N>_<M>_<P>_RELEASE`): the release that ships Mozilla's fix.
+- `{"relation": "product"}`: the change is ours for good; Mozilla would not make it. *Question:* why would Mozilla not make this change, and which product rule does it serve?
+- `{"relation": "defect", "upstream": "not-filed"}`: a defect of Mozilla's that nobody has reported. *Question:* which search of Bugzilla (query, date) shows that nobody has reported this defect?
+- `{"relation": "defect", "upstream": "https://bugzilla.mozilla.org/show_bug.cgi?id=<N>"}`: the same, with the bug Mozilla has. *Question:* does the bug id exist and describe this defect (URL and the bug's title)?
+- for a `defect` only, `"fixed_in": "FIREFOX_<N>_<M>_RELEASE"` (or `FIREFOX_<N>_<M>_<P>_RELEASE`): the release that ships Mozilla's fix. *Question:* which Mozilla release ships the fix, and is it after `mozilla_tag` of `UPSTREAM.json`?
 
-No other key and no other value. The file never points outside the repository: no local path, no other URL, no text where a bug URL goes. A backport is not a value: it is derived from `BACKPORT.json`, and a backport folder has no `FOLDER.json`. A `FOLDER.json` anywhere but directly in a folder of `SERIES` is red.
+No other key and no other value. The file never points outside the repository: no local path, no other URL, no text where a bug URL goes. A backport is not a value: it is derived from `BACKPORT.json`, and a backport folder has no `FOLDER.json`. A `FOLDER.json` anywhere but directly in a folder of `SERIES` is red. *Question:* does `check` accept each `FOLDER.json` (last line), with no other key, no path or URL outside the shapes, none in a backport folder and none outside `SERIES`?
 
-A `defect` folder exists only for a defect with a real cost for the user (memory, CPU, a product that does not work) that Mozilla has not fixed yet ([port-08](port-08-a-mozilla-defect-waits-for-the-port.md)).
+A `defect` folder exists only for a defect with a real cost for the user (memory, CPU, a product that does not work) that Mozilla has not fixed yet ([port-08](port-08-a-mozilla-defect-waits-for-the-port.md)). *Question:* which cost to the user (memory, CPU, a product that does not work) was measured for each `defect` folder, and is Mozilla's fix missing (bug status)?
 
-A `fixed_in` at or before `mozilla_tag` of `UPSTREAM.json` is red: Mozilla ships the fix, so the folder is dropped or rebased onto Mozilla's fix. Release tags compare by version (`FIREFOX_99_0_RELEASE` is before `FIREFOX_159_0_RELEASE`), never by name.
+A `fixed_in` at or before `mozilla_tag` of `UPSTREAM.json` is red: Mozilla ships the fix, so the folder is dropped or rebased onto Mozilla's fix. Release tags compare by version (`FIREFOX_99_0_RELEASE` is before `FIREFOX_159_0_RELEASE`), never by name. *Question:* does any `fixed_in` sit at or before `mozilla_tag`, comparing release tags by version, and was that folder dropped or rebased?
 
-Every port carries one file, `ports/range-diff.txt`: `git range-diff` of the layers of main's series on main's tag against the layers of this series on its tag. Its first line is `<OLD_TAG>..<NEW_TAG>`. It is replaced at every port, never kept from an earlier one.
+Every port carries one file, `ports/range-diff.txt`: `git range-diff` of the layers of main's series on main's tag against the layers of this series on its tag. Its first line is `<OLD_TAG>..<NEW_TAG>`. It is replaced at every port, never kept from an earlier one. *Question:* does `ports/range-diff.txt` start with `<OLD_TAG>..<NEW_TAG>` and equal the output of `range-diff --check` (last line)?
 
 **Enforced by.**
 - `check` (`tools/folders.py`, called by `engine.py check`): a missing file, a value or a key outside the shapes, a `relation` of `backport`, a `FOLDER.json` in a backport folder, a `fixed_in` at or before the tag, a `FOLDER.json` outside `SERIES`. Each message says where, what, fix and rule.
@@ -26,8 +26,8 @@ Every port carries one file, `ports/range-diff.txt`: `git range-diff` of the lay
 **Files.** `tools/folders.py`, `tools/range_diff.py`, `tools/engine.py` (`check`, `port`, `range-diff`, `build_stack`), `tools/churn.py` (`partial_clone`, `fetch_tag`, `fetch_blobs`), `<folder>/FOLDER.json`, `ports/range-diff.txt`, `platform/ci/src/.github/workflows/checks.yml` (the job `range-diff`; exported to `.github/workflows/checks.yml`), [STRUCTURE.md](../STRUCTURE.md), [UPDATE.md](../UPDATE.md).
 
 **Don't.**
-- Write `relation: backport`, put a `FOLDER.json` in a folder that has a `BACKPORT.json`, or let `export` write one: `export` never creates or edits it.
-- Put a path, a link to another site, a note or any other key in `FOLDER.json`: the reason for a defect goes in the pull request that adds the folder, the bug in `upstream`.
-- Write `fixed_in` for a release that is not out, or leave one at or before the tag: the folder goes, or is rebased onto Mozilla's fix.
-- Edit `ports/range-diff.txt` by hand, keep it from an earlier port, or write it from a materialized tree: `range-diff --write` makes it from the two tags.
-- Point `--fetch` at a working repository: it makes a partial clone, so it takes a directory of its own.
+- Write `relation: backport`, put a `FOLDER.json` in a folder that has a `BACKPORT.json`, or let `export` write one: `export` never creates or edits it. *Question:* does any `FOLDER.json` say `backport` or sit in a folder with a `BACKPORT.json`, and does `export` leave `FOLDER.json` alone (`test_folders.py` result)?
+- Put a path, a link to another site, a note or any other key in `FOLDER.json`: the reason for a defect goes in the pull request that adds the folder, the bug in `upstream`. *Question:* does any `FOLDER.json` hold a key beyond `relation`, `upstream` and `fixed_in`, and is each defect's reason in the pull request?
+- Write `fixed_in` for a release that is not out, or leave one at or before the tag: the folder goes, or is rebased onto Mozilla's fix. *Question:* is every `fixed_in` a release that is out and after `mozilla_tag` (release list)?
+- Edit `ports/range-diff.txt` by hand, keep it from an earlier port, or write it from a materialized tree: `range-diff --write` makes it from the two tags. *Question:* was `ports/range-diff.txt` written by `range-diff --write` from the two tags of this port, and does `--check` pass?
+- Point `--fetch` at a working repository: it makes a partial clone, so it takes a directory of its own. *Question:* does `--fetch` run in a directory of its own, and not in a working repository (command and path)?

@@ -9,7 +9,7 @@ Read this first; open a decision only when your change touches it.
 | [STRUCTURE.md](STRUCTURE.md) | Where each kind of change goes: layers, hook forms, `HOOKS.json`, budgets, who writes what |
 | [UPDATE.md](UPDATE.md) | Moving the series to a new Mozilla tag |
 | [NEXT.md](NEXT.md) | Firefox 160.0.1 measured against the series |
-| `decisions/` | One file per rule, listed below |
+| `decisions/` | One file per rule, and each rule and each `Don't` ends with its question, answered with a proof; listed below |
 
 ## Decisions
 
