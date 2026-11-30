@@ -264,7 +264,7 @@
   "reason": "the four stencil masks are the GL ES 3.0 initial value (a spec constant), so the host GL must not be asked: four wrap-calls with the receiver gl moved to the first argument, the read-then-correct anchor removed",
   "decided_by": "the pm, design and diff read",
   "date": "2026-11-30",
-  "test": "gtest:StealthWebGLParams.AFreshContextAnswersAllOnesForTheStencilMasks"
+  "test": "gtest:StealthWebGLParams.TheFourStencilMasksStartAtAllOnes"
  },
  {
   "file": "dom/canvas/WebGLContextValidate.cpp",
@@ -275,7 +275,7 @@
   "reason": "the four stencil masks are the GL ES 3.0 initial value (a spec constant), so the host GL must not be asked: four wrap-calls with the receiver gl moved to the first argument, the read-then-correct anchor removed; the four rewritten Mozilla lines are the host reads themselves",
   "decided_by": "the pm, design and diff read",
   "date": "2026-11-30",
-  "test": "gtest:StealthWebGLParams.AFreshContextAnswersAllOnesForTheStencilMasks"
+  "test": "gtest:StealthWebGLParams.TheFourStencilMasksStartAtAllOnes"
  },
  {
   "file": "gfx/thebes/gfxHarfBuzzShaper.h",
