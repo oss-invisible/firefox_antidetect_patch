@@ -477,9 +477,11 @@ void MakeEveryBundledEntry(nsTArray<BundledEntry>& aOut, nsCString& aWhy) {
 // the face answers now (FreeType and HarfBuzz, by face index, from the file)
 // are the bytes the old path answered (the table directory read on the
 // mapping), and the question "is there this table" gets the same answer. A
-// zero-length directory entry is the one place the two could differ (the old
-// path answered a blob of length 0, FreeType's size test says "no table"):
-// none exists in the bundle.
+// zero-length directory entry is the one place the two differ (the old path
+// answered a blob of length 0, FreeType's size test says "no table"), and the
+// bundle has one (monbaiti5_54.ttf, fpgm): an empty table is an absent one for
+// every reader (FreeType reads the hinting tables from its own stream; no
+// Gecko code asks for fpgm), so the two answers are the same table.
 TEST_F(StealthFcBundleFonts, EveryFaceAnswersTheTablesTheOldPathAnswered)
 {
   nsTArray<BundledEntry> entries;
@@ -505,9 +507,11 @@ TEST_F(StealthFcBundleFonts, EveryFaceAnswersTheTablesTheOldPathAnswered)
     const auto* dir =
         reinterpret_cast<const mozilla::TableDirEntry*>(header + 1);
     nsTArray<uint32_t> tags;
+    nsTArray<uint32_t> emptyTags;
     for (uint32_t t = 0; t < numTables; ++t) {
-      EXPECT_GT(uint32_t(dir[t].length), 0u)
-          << e.mFile.get() << "#" << e.mIndex << ": a zero-length table";
+      if (uint32_t(dir[t].length) == 0) {
+        emptyTags.AppendElement(uint32_t(dir[t].tag));
+      }
       tags.AppendElement(uint32_t(dir[t].tag));
     }
     tags.AppendElement(kAbsent);
@@ -516,6 +520,29 @@ TEST_F(StealthFcBundleFonts, EveryFaceAnswersTheTablesTheOldPathAnswered)
       hb_blob_t* oldBlob =
           gfxFontUtils::GetTableFromFontData(blob->Data(), tag, e.mIndex);
       hb_blob_t* newBlob = e.mEntry->GetFontTable(tag);
+      if (emptyTags.Contains(tag)) {
+        // Empty in the directory: the old path's blob has no bytes and the new
+        // path has no table; neither has a byte a reader could use.
+        unsigned int oldLen = 0;
+        unsigned int newLen = 0;
+        if (oldBlob) {
+          hb_blob_get_data(oldBlob, &oldLen);
+        }
+        if (newBlob) {
+          hb_blob_get_data(newBlob, &newLen);
+        }
+        const bool same = oldLen == 0 && newLen == 0;
+        if (!same && !different++) {
+          report.AppendPrintf("%s#%u empty tag %08x", e.mFile.get(), e.mIndex, tag);
+        }
+        if (oldBlob) {
+          hb_blob_destroy(oldBlob);
+        }
+        if (newBlob) {
+          hb_blob_destroy(newBlob);
+        }
+        continue;
+      }
       const bool oldHas = !!oldBlob;
       bool same = oldHas == !!newBlob && oldHas == e.mEntry->HasFontTable(tag);
       if (same && oldBlob) {

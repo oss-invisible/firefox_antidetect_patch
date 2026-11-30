@@ -164,7 +164,7 @@
   "form": "excepted",
   "line": "  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_VALUE_MASK, &mStencilValueMaskFront);  // STEALTH-HOOK(fingerprint/webgl/parameters)",
   "removed": "  gl->GetUIntegerv(LOCAL_GL_STENCIL_VALUE_MASK, &mStencilValueMaskFront);",
-  "test": "gtest:StealthWebGLParams.AFreshContextAnswersAllOnesForTheStencilMasks",
+  "test": "wrapper:tests/test_webgl_declared_parameters_e2e.py::test_the_stencil_masks_start_at_all_ones",
   "exception": "the value is the GL ES 3.0 initial value (a spec constant), so the host GL must not be asked; the receiver gl moves to the first argument because no hook form replaces a member call without keeping its receiver",
   "reason_kind": "expression",
   "pm": "approvato"
@@ -176,7 +176,7 @@
   "form": "excepted",
   "line": "  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_BACK_VALUE_MASK, &mStencilValueMaskBack);  // STEALTH-HOOK(fingerprint/webgl/parameters)",
   "removed": "  gl->GetUIntegerv(LOCAL_GL_STENCIL_BACK_VALUE_MASK, &mStencilValueMaskBack);",
-  "test": "gtest:StealthWebGLParams.AFreshContextAnswersAllOnesForTheStencilMasks",
+  "test": "wrapper:tests/test_webgl_declared_parameters_e2e.py::test_the_stencil_masks_start_at_all_ones",
   "exception": "the value is the GL ES 3.0 initial value (a spec constant), so the host GL must not be asked; the receiver gl moves to the first argument because no hook form replaces a member call without keeping its receiver",
   "reason_kind": "expression",
   "pm": "approvato"
@@ -188,7 +188,7 @@
   "form": "excepted",
   "line": "  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_WRITEMASK, &mStencilWriteMaskFront);  // STEALTH-HOOK(fingerprint/webgl/parameters)",
   "removed": "  gl->GetUIntegerv(LOCAL_GL_STENCIL_WRITEMASK, &mStencilWriteMaskFront);",
-  "test": "gtest:StealthWebGLParams.AFreshContextAnswersAllOnesForTheStencilMasks",
+  "test": "wrapper:tests/test_webgl_declared_parameters_e2e.py::test_the_stencil_masks_start_at_all_ones",
   "exception": "the value is the GL ES 3.0 initial value (a spec constant), so the host GL must not be asked; the receiver gl moves to the first argument because no hook form replaces a member call without keeping its receiver",
   "reason_kind": "expression",
   "pm": "approvato"
@@ -200,7 +200,7 @@
   "form": "excepted",
   "line": "  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_BACK_WRITEMASK, &mStencilWriteMaskBack);  // STEALTH-HOOK(fingerprint/webgl/parameters)",
   "removed": "  gl->GetUIntegerv(LOCAL_GL_STENCIL_BACK_WRITEMASK, &mStencilWriteMaskBack);",
-  "test": "gtest:StealthWebGLParams.AFreshContextAnswersAllOnesForTheStencilMasks",
+  "test": "wrapper:tests/test_webgl_declared_parameters_e2e.py::test_the_stencil_masks_start_at_all_ones",
   "exception": "the value is the GL ES 3.0 initial value (a spec constant), so the host GL must not be asked; the receiver gl moves to the first argument because no hook form replaces a member call without keeping its receiver",
   "reason_kind": "expression",
   "pm": "approvato"

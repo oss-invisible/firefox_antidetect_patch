@@ -15,9 +15,6 @@
 
 #include "ClientWebGLContext.h"
 #include "StealthWebGLParams.h"
-#include "WebGLContext.h"
-#include "WebGLTypes.h"
-#include "gfxPlatform.h"
 #include "gtest/gtest.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
@@ -129,41 +126,6 @@ TEST(StealthWebGLParams, TheFourStencilMasksStartAtAllOnes)
     GLuint out = 0;
     StealthGetUIntegerv(nullptr, pname, &out);
     EXPECT_EQ(out, 4294967295u) << "pname " << pname;
-  }
-}
-
-// A fresh context answers the four masks with 4294967295 whatever its driver
-// trims them to, and a page's own value is kept as set.
-TEST(StealthWebGLParams, AFreshContextAnswersAllOnesForTheStencilMasks)
-{
-  gfxPlatform::GetPlatform();
-
-  webgl::InitContextDesc desc;
-  desc.isWebgl2 = true;
-  desc.size = {16, 16};
-  webgl::InitContextResult initResult;
-  RefPtr<WebGLContext> webgl = WebGLContext::Create(nullptr, desc, &initResult);
-  // No skip: a round that cannot make a WebGL context does not prove the masks.
-  ASSERT_TRUE(webgl) << "No usable WebGL context in this environment: "
-                     << initResult.error->c_str();
-
-  const GLenum pnames[] = {
-      LOCAL_GL_STENCIL_VALUE_MASK, LOCAL_GL_STENCIL_BACK_VALUE_MASK,
-      LOCAL_GL_STENCIL_WRITEMASK, LOCAL_GL_STENCIL_BACK_WRITEMASK};
-  for (const GLenum pname : pnames) {
-    const auto answer = webgl->GetParameter(pname);
-    ASSERT_TRUE(answer.isSome()) << "pname " << pname;
-    EXPECT_EQ(*answer, 4294967295.0) << "pname " << pname;
-  }
-
-  webgl->StencilMaskSeparate(LOCAL_GL_FRONT_AND_BACK, 0x1ff);
-  webgl->StencilFuncSeparate(LOCAL_GL_FRONT_AND_BACK, LOCAL_GL_ALWAYS, 0,
-                             0x1ff);
-  for (const GLenum pname : pnames) {
-    const auto answer = webgl->GetParameter(pname);
-    ASSERT_TRUE(answer.isSome()) << "pname " << pname;
-    // 511: what retail Firefox 159 on Windows reads after the same two calls (a 32-bit value, never cut to STENCIL_BITS).
-    EXPECT_EQ(*answer, 511.0) << "pname " << pname;
   }
 }
 

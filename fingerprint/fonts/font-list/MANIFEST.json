@@ -23,7 +23,7 @@
  "sha256": {
   "gfx/tests/gtest/StealthFcFontListTests.mozbuild": "068713022a1acc7a5f690d45a25da155223c8f661874da1cce291b14ab45e050",
   "gfx/tests/gtest/TestStealthBundledCollection.cpp": "53f251614b3fed1457bfe2b0f1d3d8f3255dd96a63474de69461d8a526b112e0",
-  "gfx/tests/gtest/TestStealthFcFontList.cpp": "ffe621090dfc4c7097c6c864a1abd3fa3f67a64af0089283327f4510d7ef477c",
+  "gfx/tests/gtest/TestStealthFcFontList.cpp": "0f6d5a0f82e635edb5330be23cd25ab5f95e63f76713f0f9c08dfa3ccfffa687",
   "gfx/tests/gtest/TestStealthFontListHooks.h": "74521cbb07cc2b94e02ace8b4772295320261c2938c2b47826c5a037f89d1f88",
   "gfx/thebes/StealthFcFontList.cpp": "a5324f7b8b8fd362ab03ddd1d147f79aa5099655692290bb79d0a625af66a7a3",
   "gfx/thebes/StealthFcFontList.h": "d1308b0d8928019f47f8487822ec8134e1ca794b8b7063a90e230e1f50f1ddad",

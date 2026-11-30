@@ -48,8 +48,9 @@ LOGGED = {"StealthSessionUdpProxy": "sync,SOCKS-UDP:5,nsHostResolver:5"}
 # From the moz.build of each gtest directory: the font-list suites of Windows (TestStealthBundledCollection.cpp, TestStealthTextQuality.cpp, the
 # DirectWrite ones) and the untrusted-modules one (toolkit/xre/dllservices, Windows only) are not built on Linux; fontconfig's are GTK's.
 WINDOWS_ONLY = {"StealthBundledCollection", "StealthFallbackNames", "StealthFontList", "StealthTtcFace",
-                "StealthTextQuality", "StealthOwnBinaries", "StealthWindowInputDesktop", "StealthExclusivePort"}
-LINUX_ONLY = {"StealthFcFontList", "StealthFontMetrics", "StealthGlyphCoverage"}
+                "StealthTextQuality", "StealthOwnBinaries", "StealthWindowInputDesktop", "StealthExclusivePort",
+                "StealthBundleDWrite"}
+LINUX_ONLY = {"StealthFcFontList", "StealthFontMetrics", "StealthGlyphCoverage", "StealthBundleFTFace"}
 NOT_ON = {"linux": {"StealthWebGPUAdapter", "StealthWebGPUInstanceEnv"} | WINDOWS_ONLY,
           "win": {"StealthWebGPUBundledVulkan", "StealthFcBundleFonts"} | LINUX_ONLY}
 # Single tests that exist on one platform only inside a suite that exists on both ("Suite.Name"), read by the named hook tests judge
