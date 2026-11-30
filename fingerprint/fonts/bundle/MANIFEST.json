@@ -267,7 +267,7 @@
   "gfx/tests/gtest/StealthBundleTests.mozbuild": "43be1895967d027c1e93b9078d2e642cea1775869804205c2332aa8b9c931c17",
   "gfx/tests/gtest/TestStealthBundleHooks.h": "23c1254d760c7c3c03f2aad36d854f29cf46aac6eaa19f93599de0578a5dd40e",
   "gfx/thebes/StealthBundleFontList.cpp": "2ed7a578d010b7d904fcc40517d5bac3c80b43c825f34da3786f6dc71bcce12e",
-  "gfx/thebes/StealthBundleFontList.h": "6eb62069f42b234abca0b06d19d575dbc2ce31084f0396bd8ba4dbe0cb22089d",
+  "gfx/thebes/StealthBundleFontList.h": "9edb6339be7430710df5eed0879889a57f1d7a1fc9e6f8ff15c28edc4d9cc93b",
   "gfx/thebes/StealthBundleFontList.mozbuild": "bda2204a49ccf8a2405ef99f3d6453f95601b3bfc9bbdfb5009843adbbbfa754",
   "gfx/thebes/StealthDWriteFontList.cpp": "2552ed1bfe6160bc9c042f19df06a011acc7e9a304992048fe9d933f67fce2c6"
  },

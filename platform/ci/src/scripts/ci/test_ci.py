@@ -55,6 +55,8 @@ mk_add_options 'export RUSTC_WRAPPER=sccache'
 mk_add_options 'export SCCACHE_CACHE_SIZE=50G'
 # sccache is in PATH on both machines
 ac_add_options --disable-debug-symbols
+export CFLAGS="${CFLAGS:+$CFLAGS }-Werror=thread-safety-analysis"
+export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-Werror=thread-safety-analysis"
 """
 
 
@@ -67,13 +69,16 @@ def fake_pgo(leg, out):
 
 
 def expected(leg, cache):
-    lines = ["ac_add_options --enable-release", "ac_add_options --disable-debug-symbols"]
+    lines = ["ac_add_options --enable-release", "ac_add_options --disable-debug-symbols",
+             'export CFLAGS="${CFLAGS:+$CFLAGS }-Werror=thread-safety-analysis"',
+             'export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-Werror=thread-safety-analysis"']
     if cache == "gha":
         lines += ["ac_add_options --with-ccache=/s/sccache", "mk_add_options 'export RUSTC_WRAPPER=/s/sccache'"]
     lines += ["ac_add_options --enable-debug-symbols=-gline-tables-only",
               "mk_add_options 'export RUSTFLAGS=-Cdebuginfo=line-tables-only'"]
     lines += fake_pgo(leg, "pgo")
-    lines += ["export CFLAGS=-Wno-backend-plugin", "export CXXFLAGS=-Wno-backend-plugin"]
+    lines += ['export CFLAGS="${CFLAGS:+$CFLAGS }-Wno-backend-plugin"',
+              'export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-Wno-backend-plugin"']
     lines += {"linux-x86_64": ["ac_add_options --host=x86_64-unknown-linux-gnu"],
               "win-x86_64": ["ac_add_options --target=x86_64-pc-windows-msvc",
                              "ac_add_options --host=x86_64-unknown-linux-gnu",
@@ -132,6 +137,28 @@ def main() -> int:
         for cache in ("gha", "off"):
             got = mozconfig.active(compose(leg, cache))
             cases.append(("the decided flags, %s, compile_cache=%s" % (leg, cache), got == expected(leg, cache)))
+    # The thread-safety analysis is an error for all our code: the base file sets it
+    # in CFLAGS/CXXFLAGS and the toolchain layer must keep it (it used to ASSIGN
+    # the two variables, which dropped it: red on that mozconfig.py).
+    def flags_after_sourcing(leg):
+        import subprocess as sp  # main() binds the name later: a local import keeps this one apart
+        path = Path(tempfile.mkdtemp()) / "mozconfig"
+        path.write_text(compose(leg, "off"), encoding="utf-8")
+        out = sp.run(
+            ["sh", "-c", 'ac_add_options() { :; }; mk_add_options() { :; }; . "$1"; printf "%s|%s" "$CFLAGS" "$CXXFLAGS"', "sh", path.as_posix()],
+            capture_output=True, text=True, env={k: v for k, v in os.environ.items()
+                                                 if k not in ("CFLAGS", "CXXFLAGS")})
+        return out.stdout.split("|") if out.returncode == 0 else None
+    for leg in ("linux-x86_64", "win-x86_64"):
+        want = "-Werror=thread-safety-analysis -Wno-backend-plugin"
+        text = compose(leg, "off")
+        cases.append(("the layer keeps the thread-safety error in CFLAGS and CXXFLAGS, %s (text)" % leg,
+                      'export CFLAGS="${CFLAGS:+$CFLAGS }-Wno-backend-plugin"' in text
+                      and 'export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-Wno-backend-plugin"' in text
+                      and "export CFLAGS=-Wno-backend-plugin" not in text))
+        got = flags_after_sourcing(leg)
+        cases.append(("the sourced mozconfig has both flags in CFLAGS and CXXFLAGS, %s" % leg,
+                      got is None or got == [want, want]))
     text = compose("linux-x86_64", "off")
     cases.append(("sccache lines go case-insensitive, comments stay",
                   "SCCACHE_CACHE_SIZE" not in text and "# sccache is in PATH on both machines" in text))
