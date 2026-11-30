@@ -35,3 +35,50 @@ index 3b48a7f1e2549f9fa9beed1f3726f4fc3b1fca72..652fdbde3ac5377fa07eeff2958cb4b7
    // Return window inner rect to prevent fingerprinting.
    if (ShouldResistFingerprinting(RFPTarget::ScreenAvailRect)) {
      return GetTopWindowInnerRectForRFP();
+diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
+index fcb3d7c5a3dd50682873d651315d18911f04adfe..40d4ecc1e0f1732c424988080d561c6383ada346 100644
+--- a/toolkit/xre/nsAppRunner.cpp
++++ b/toolkit/xre/nsAppRunner.cpp
+@@ -361,6 +361,8 @@ constinit std::unique_ptr<WaylandProxy> gWaylandProxy;
+ 
+ #include "StealthIcePrefs.h"  // STEALTH-HOOK(network/proxy-udp)
+ #include "StealthGfxFeatureStatus.h"  // STEALTH-HOOK(platform/declaration-gate)
++#include "mozilla/widget/StealthHeadlessScreen.h"  // STEALTH-HOOK(fingerprint/screen-window/screen)
++
+ #ifdef FUZZING
+ #  include "FuzzerRunner.h"
+ 
+@@ -6208,6 +6210,8 @@ nsresult XREMain::XRE_mainRun() {
+     StealthLockIcePrefs();  // STEALTH-HOOK(network/proxy-udp)
+     mozilla::gfx::StealthMarkUserPrefsRead();  // STEALTH-HOOK(platform/declaration-gate)
+     mozilla::widget::StealthFireHostGLProbeIfStock();  // STEALTH-HOOK(platform/declaration-gate)
++    mozilla::widget::StealthRebuildHeadlessScreen();  // STEALTH-HOOK(fingerprint/screen-window/screen)
++
+     // Now that preferences are loaded the profile service may be able to
+     // determine the correct startup profile.
+     mProfileSvc->UpdateCurrentProfile();
+diff --git a/widget/headless/moz.build b/widget/headless/moz.build
+index 3c9bb91b77b09e080df606f92dcc45b13f526132..41f2541e16241c6cc7520e669aa71615900d9378 100644
+--- a/widget/headless/moz.build
++++ b/widget/headless/moz.build
+@@ -31,6 +31,8 @@ UNIFIED_SOURCES += [
+     "HeadlessSound.cpp",
+     "HeadlessWidget.cpp",
+ ]
++EXPORTS.mozilla.widget += ["StealthHeadlessScreen.h"]  # STEALTH-HOOK(fingerprint/screen-window/screen)
++UNIFIED_SOURCES += ["StealthHeadlessScreen.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/screen)
+ EXPORTS.mozilla.widget += ["StealthHeadlessFrame.h"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
+ UNIFIED_SOURCES += ["StealthHeadlessFrame.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
+ 
+diff --git a/widget/tests/gtest/moz.build b/widget/tests/gtest/moz.build
+index a80cdb175901d91abe4ddeb2ed444d290e294bce..f40d3b93ef6374f492ea0e4c87b02763a86beef2 100644
+--- a/widget/tests/gtest/moz.build
++++ b/widget/tests/gtest/moz.build
+@@ -11,6 +11,7 @@ UNIFIED_SOURCES = [
+     "TestWidgetTouchEventCtors.cpp",
+ ]
+ UNIFIED_SOURCES += ["TestStealthFullscreen.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
++UNIFIED_SOURCES += ["TestStealthHeadlessScreen.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/screen)
+ 
+ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
+     UNIFIED_SOURCES += [

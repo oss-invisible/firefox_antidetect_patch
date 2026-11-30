@@ -268,6 +268,20 @@
   value: -1
   mirror: always
 
+# The declared screen in device pixels (the panel of the persona at its scale;
+# the CSS screen above is this divided by the scale). The headless screen is
+# built from it, so the widgets and layout read the declared screen and not the
+# host's.
+- name: zoom.stealth.screen.device_width
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
+- name: zoom.stealth.screen.device_height
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
 - name: zoom.stealth.webgl.renderer
   type: DataMutexString
   value: ""

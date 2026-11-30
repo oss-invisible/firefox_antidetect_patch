@@ -30,5 +30,51 @@
   "form": "guard",
   "line": "  if (auto declared = gfx::StealthDeclaredAvailRect()) return *declared;  // STEALTH-HOOK(fingerprint/screen-window/screen)",
   "test": "wrapper:tests/test_fingerprint_surface.py::test_a_declared_screen_that_no_runner_has_is_what_the_page_reads"
+ },
+ {
+  "file": "toolkit/xre/nsAppRunner.cpp",
+  "function": "constinit std::unique_ptr<WaylandProxy> gWaylandProxy;",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"mozilla/widget/StealthHeadlessScreen.h\"  // STEALTH-HOOK(fingerprint/screen-window/screen)",
+  "test": "gtest:StealthHeadlessScreen.TheRebuildDoesNothingWithTheEngineOff"
+ },
+ {
+  "file": "toolkit/xre/nsAppRunner.cpp",
+  "function": "nsresult XREMain::XRE_mainRun() {",
+  "kind": "add",
+  "form": "anchor",
+  "line": "    mozilla::widget::StealthRebuildHeadlessScreen();  // STEALTH-HOOK(fingerprint/screen-window/screen)",
+  "test": "gtest:StealthHeadlessScreen.TheRebuildDoesNothingWithTheEngineOff",
+  "anchor": "mDirProvider.InitializeUserPrefs();",
+  "why": "the rebuild must run right after the user prefs are read and before any screen consumer; it is a point in the middle of XREMain::XRE_mainRun with no entry or expression of Mozilla's to guard or wrap"
+ },
+ {
+  "file": "widget/headless/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "EXPORTS.mozilla.widget += [\"StealthHeadlessScreen.h\"]  # STEALTH-HOOK(fingerprint/screen-window/screen)",
+  "test": "gtest:StealthHeadlessScreen.TheDeclaredScreenIsTheScreenTheHelperBuilds"
+ },
+ {
+  "file": "widget/headless/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"StealthHeadlessScreen.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/screen)",
+  "test": "gtest:StealthHeadlessScreen.TheDeclaredScreenIsTheScreenTheHelperBuilds"
+ },
+ {
+  "file": "widget/tests/gtest/moz.build",
+  "function": "UNIFIED_SOURCES = [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"TestStealthHeadlessScreen.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/screen)",
+  "test": "gtest:StealthHeadlessScreen.TheDeclaredScreenIsTheScreenTheHelperBuilds",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "A moz.build registration goes directly after the closing `]` of the UNIFIED_SOURCES list it registers in, and that list is the churning one (Mozilla adds and removes gtests there between releases); every other place in the file is outside the list the line registers in."
+  }
  }
 ]

@@ -1,0 +1,85 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "StealthHeadlessFrame.h"
+
+#include <algorithm>
+
+#include "StealthDeclarationGate.h"
+#include "gfxPlatform.h"
+#include "nsIAppWindow.h"
+#include "nsIWebBrowserChrome.h"
+#include "nsIWidget.h"
+#include "nsIWidgetListener.h"
+
+namespace mozilla::widget {
+
+namespace {
+
+// The widgets that have a window frame: the top-level windows and the dialogs.
+// A popup (a menu, a tooltip), a child and the invisible window are drawn
+// without one.
+bool HasWindowFrame(nsIWidget* aWidget) {
+  const auto type = aWidget->GetWindowType();
+  return type == widget::WindowType::TopLevel ||
+         type == widget::WindowType::Dialog;
+}
+
+// Windows gives a window the custom titlebar when its document asks for it
+// (the customtitlebar attribute). browser.xhtml asks and a window a page opens
+// as a popup never has it: that is the window whose chrome flags carry no
+// toolbar (CHROME_MINIMAL_POPUP). The same flags are what the window was
+// created with, known before its document, so the margin is the same from the
+// first size on.
+bool HasCustomTitlebar(nsIWidget* aWidget) {
+  nsIWidgetListener* listener = aWidget->GetWidgetListener();
+  nsIAppWindow* appWindow = listener ? listener->GetAppWindow() : nullptr;
+  if (!appWindow) {
+    return false;
+  }
+  uint32_t flags = 0;
+  if (NS_FAILED(appWindow->GetChromeFlags(&flags))) {
+    return false;
+  }
+  return !!(flags & nsIWebBrowserChrome::CHROME_TOOLBAR);
+}
+
+bool IsDeclaredHeadlessFrame(nsIWidget* aWidget) {
+  return gfx::StealthEngineActive() && gfxPlatform::IsHeadless() &&
+         HasWindowFrame(aWidget);
+}
+
+}  // namespace
+
+LayoutDeviceIntMargin StealthClientToWindowMargin(
+    nsIWidget* aWidget, const LayoutDeviceIntMargin& aMozilla) {
+  if (!IsDeclaredHeadlessFrame(aWidget)) {
+    return aMozilla;
+  }
+  const Maybe<gfx::StealthWindowFrame> frame = gfx::StealthDeclaredWindowFrame();
+  if (!frame) {
+    return aMozilla;
+  }
+  return gfx::StealthDeclaredClientToWindowMargin(*frame,
+                                                  HasCustomTitlebar(aWidget));
+}
+
+LayoutDeviceIntSize StealthClientSizeWithin(
+    const LayoutDeviceIntSize& aBounds, const LayoutDeviceIntMargin& aMargin) {
+  return LayoutDeviceIntSize(
+      std::max(0, aBounds.width - aMargin.LeftRight()),
+      std::max(0, aBounds.height - aMargin.TopBottom()));
+}
+
+LayoutDeviceIntSize StealthHeadlessClientSize(
+    nsIWidget* aWidget, const LayoutDeviceIntSize& aBounds) {
+  if (!IsDeclaredHeadlessFrame(aWidget) ||
+      aWidget->SizeMode() != nsSizeMode_Normal) {
+    return aBounds;
+  }
+  return StealthClientSizeWithin(
+      aBounds, StealthClientToWindowMargin(aWidget, LayoutDeviceIntMargin()));
+}
+
+}  // namespace mozilla::widget

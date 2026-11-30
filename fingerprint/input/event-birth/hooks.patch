@@ -138,10 +138,10 @@ index e7ac04c0f33740eb0098ba3c6260892871bcb2e1..15bb65ac3eceedeb2b763592afefca7e
  LOCAL_INCLUDES += ["/dom/base"]
  
 diff --git a/dom/interfaces/base/nsIDOMWindowUtils.idl b/dom/interfaces/base/nsIDOMWindowUtils.idl
-index 7657aee624d91209206024ef5a783246c45b8d33..613f7bfe4baa7e1b7c236fbeec613c09c49f13be 100644
+index f756ba24095c2700c97192beb46eee90bd71d122..a1749c92a23d57cdddec483e875c8bbbd82651e2 100644
 --- a/dom/interfaces/base/nsIDOMWindowUtils.idl
 +++ b/dom/interfaces/base/nsIDOMWindowUtils.idl
-@@ -381,7 +381,8 @@ interface nsIDOMWindowUtils : nsISupports {
+@@ -383,7 +383,8 @@ interface nsIDOMWindowUtils : nsISupports {
                        in long aLineOrPageDeltaX,
                        in long aLineOrPageDeltaY,
                        in unsigned long aOptions,

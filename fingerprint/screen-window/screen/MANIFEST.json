@@ -1,9 +1,20 @@
 {
  "modified": [
-  "dom/base/nsScreen.cpp"
+  "dom/base/nsScreen.cpp",
+  "toolkit/xre/nsAppRunner.cpp",
+  "widget/headless/moz.build",
+  "widget/tests/gtest/moz.build"
  ],
- "added": {},
- "sha256": {},
+ "added": {
+  "widget/headless/StealthHeadlessScreen.cpp": "100644",
+  "widget/headless/StealthHeadlessScreen.h": "100644",
+  "widget/tests/gtest/TestStealthHeadlessScreen.cpp": "100644"
+ },
+ "sha256": {
+  "widget/headless/StealthHeadlessScreen.cpp": "062916a6aea9b86b17cdc0afb44c144ad4ce9f5462941d15c791fc0ba7afc138",
+  "widget/headless/StealthHeadlessScreen.h": "16e800e298bb723c3c2a8c5ae0afbd202e0f77bf9151736d336d3455b09b6c91",
+  "widget/tests/gtest/TestStealthHeadlessScreen.cpp": "a613642431d9366e2091bf1f42dc7101dbb64ce7aaa5afc45f7b62f2bd72579f"
+ },
  "inventory": [
   {
    "file": "dom/base/nsScreen.cpp",
@@ -28,6 +39,63 @@
      "notes"
     ],
     "why": "Pref names are the dotted names in StaticPrefList.yaml (zoom_stealth_screen_width -> zoom.stealth.screen.width), not underscored."
+   }
+  },
+  {
+   "file": "toolkit/xre/nsAppRunner.cpp",
+   "category": "other",
+   "feature": "screen-metrics",
+   "prefs": [],
+   "added": 4,
+   "removed": 0,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "mDirProvider.InitializeUserPrefs();",
+   "notes": "Right after the user prefs are read (and our mark that they were), the headless screen is rebuilt from the declared screen, before any window, content process or gfx platform reads it; plus its include.",
+   "verifier": {
+    "changed": [
+     "notes"
+    ],
+    "why": "Written from the diff against the tag."
+   }
+  },
+  {
+   "file": "widget/headless/moz.build",
+   "category": "other",
+   "feature": "screen-metrics",
+   "prefs": [],
+   "added": 2,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "UNIFIED_SOURCES += [",
+   "notes": "Registers and exports StealthHeadlessScreen.",
+   "verifier": {
+    "changed": [
+     "notes"
+    ],
+    "why": "Written from the diff against the tag."
+   }
+  },
+  {
+   "file": "widget/tests/gtest/moz.build",
+   "category": "other",
+   "feature": "screen-metrics",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "UNIFIED_SOURCES += [",
+   "notes": "Registers the gtest of the headless screen.",
+   "verifier": {
+    "changed": [
+     "notes"
+    ],
+    "why": "Written from the diff against the tag."
    }
   }
  ]

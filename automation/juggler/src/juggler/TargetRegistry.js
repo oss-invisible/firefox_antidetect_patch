@@ -1259,23 +1259,7 @@ export class PageTarget {
     screencastService.stopScreencast(screencastId);
   }
 
-  ensureContextMenuClosed() {
-    // Close context menu, if any, since it might capture mouse events on Linux
-    // and prevent browser shutdown on MacOS.
-    const doc = this._linkedBrowser.ownerDocument;
-    const contextMenu = doc.getElementById('contentAreaContextMenu');
-    if (contextMenu)
-      contextMenu.hidePopup();
-    const autocompletePopup = doc.getElementById('PopupAutoComplete');
-    if (autocompletePopup)
-      autocompletePopup.hidePopup();
-    const selectPopup = doc.getElementById('ContentSelectDropdown')?.menupopup;
-    if (selectPopup)
-      selectPopup.hidePopup()
-  }
-
   dispose() {
-    this.ensureContextMenuClosed();
     this._disposed = true;
     // ⛔ Before anything else touches the window: the overlay holds
     // listeners on it and a pref observer, and a listener left on a window

@@ -20,6 +20,8 @@
   "widget/gtk/moz.build",
   "widget/gtk/nsWindow.cpp",
   "widget/gtk/nsWindow.h",
+  "widget/headless/HeadlessWidget.cpp",
+  "widget/headless/moz.build",
   "widget/moz.build",
   "widget/nsBaseDragService.cpp",
   "widget/nsIWidget.cpp",
@@ -47,19 +49,22 @@
   "widget/StealthFullscreen.cpp": "100644",
   "widget/StealthFullscreen.h": "100644",
   "widget/gtk/StealthFullscreenGtk.cpp": "100644",
+  "widget/headless/StealthHeadlessFrame.cpp": "100644",
+  "widget/headless/StealthHeadlessFrame.h": "100644",
   "widget/tests/gtest/TestStealthFullscreen.cpp": "100644",
   "widget/windows/StealthFullscreenWin.cpp": "100644",
   "widget/windows/StealthFullscreenWin.h": "100644",
+  "xpfe/appshell/StealthAppWindowState.h": "100644",
   "xpfe/appshell/StealthXULBrowserWindow.h": "100644"
  },
  "sha256": {
-  "dom/events/test/gtest/TestStealthWindowGeometry.cpp": "19ee6f66a91fbb1494387c41a02b750a704e9cea5ca3f0cdebfea9734ddaa248",
+  "dom/events/test/gtest/TestStealthWindowGeometry.cpp": "4fe3f7d49dd527286a9f4188bf76dbbedf41263b5bd61c80f1001258cdadf1db",
   "dom/ipc/StealthChromeDelta.h": "85af0a8e69ede28092971ef43e4fa28efb6b6dedbc696ff590b408880a66ee09",
   "dom/ipc/StealthChromeOffset.h": "9b6d25d7de44abb4808930f99b3e87900d3a57ddbbda95b7fbe43248da9a1c51",
   "dom/ipc/StealthGetDimensionInfo.h": "5632b31c4c08101551bca76d1d63fc91e61eca67db5490b9b0d7eea19af7962c",
   "dom/ipc/StealthScreenToReal.cpp": "f2d16e498ed38d4ef17460a2f921fa5474cd20d5b7ab8b5c6f72c1892a6d4b25",
   "dom/ipc/StealthScreenToReal.h": "e3064b3933b73db4f7ba2e9ccef7c394b79ed2c17ba2f81c7d2eb0a21676fb15",
-  "dom/ipc/StealthWindowOrigin.h": "6a0b0efac16882d6781812923b29d0a44f2825505af9e6956979177c1130aaee",
+  "dom/ipc/StealthWindowOrigin.h": "6abd9aa902bf796fa722a636809006fa93d87ce5bf1386dfbeef536a48ae9f68",
   "dom/ipc/gtest/TestStealthChromeOffset.cpp": "5d7a78b3029a7b6977fb7322ad82623045cace2d78620d5f71a025d6b9616996",
   "dom/ipc/gtest/TestStealthScreenToReal.cpp": "12a40f7d06220333ae59fca1928b175b40827d6eb11e961fff0a6f2ea0570b8b",
   "juggler/tests/every_parent_site_of_a_screen_coordinate_passes_the_map.test.mjs": "32f332d9370f697f97dd189780eef305d09162425f5e9a0757384bbc78b18378",
@@ -71,9 +76,12 @@
   "widget/StealthFullscreen.cpp": "dc70186a64ce74e7b6884b4b9070c138a205ae8aecadc61726d939e25b0208cf",
   "widget/StealthFullscreen.h": "729c754fe0556d42eb0c4b260778704b18e6589bd45cdacd22139828d4d64b8d",
   "widget/gtk/StealthFullscreenGtk.cpp": "87662eb8eaecec034517ed7aed2241aa0bfbc4b9e29583271ec3a13fe8d6c713",
+  "widget/headless/StealthHeadlessFrame.cpp": "0df8f1f91b7cd0df3c8bb899217cc31ef7c0f5f3f4792ab5c3c093397e6361a2",
+  "widget/headless/StealthHeadlessFrame.h": "72c508001d32dbd18e088dcf1c790778b11de831eade73a3008b22ce9cf0ce1c",
   "widget/tests/gtest/TestStealthFullscreen.cpp": "4c2c81acad3a4fa67224ab0923bb8d40fb8a25fe1a7d4a648c3050c8ff78cdfb",
   "widget/windows/StealthFullscreenWin.cpp": "84ae49aa42519f5e4f30357dbfadc1760ebdbb4a14f5e416d78fa01fa4341172",
   "widget/windows/StealthFullscreenWin.h": "d1491b22e974c00f02d6e044b94ae66e6c9f4726cd49475f97d83029addec692",
+  "xpfe/appshell/StealthAppWindowState.h": "5379889af7d77c83af4c2044f94422938a1235e8371b53103d8f0e3ead0d942a",
   "xpfe/appshell/StealthXULBrowserWindow.h": "16ccf7cd3c8c3c22c7d4158867706b4401e52ba1827e2e548828810f140b4728"
  },
  "inventory": [
@@ -268,7 +276,7 @@
    "category": "spoof",
    "feature": "window-geometry",
    "prefs": [],
-   "added": 3,
+   "added": 2,
    "removed": 1,
    "hunks": 2,
    "inline_logic_lines": 0,
@@ -356,6 +364,44 @@
    }
   },
   {
+   "file": "widget/headless/HeadlessWidget.cpp",
+   "category": "other",
+   "feature": "window-geometry",
+   "prefs": [],
+   "added": 5,
+   "removed": 3,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "HeadlessWidget::GetClientBounds",
+   "notes": "A headless window's client area is its bounds minus the declared Windows frame (three wrap-expressions and the include).",
+   "verifier": {
+    "changed": [
+     "notes"
+    ],
+    "why": "Written from the diff against the tag."
+   }
+  },
+  {
+   "file": "widget/headless/moz.build",
+   "category": "other",
+   "feature": "window-geometry",
+   "prefs": [],
+   "added": 2,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "UNIFIED_SOURCES += [",
+   "notes": "Registers our headless window file.",
+   "verifier": {
+    "changed": [
+     "notes"
+    ],
+    "why": "Written from the diff against the tag."
+   }
+  },
+  {
    "file": "widget/moz.build",
    "category": "spoof",
    "feature": "window-geometry",
@@ -396,9 +442,9 @@
     "zoom.stealth.screen.width",
     "zoom.stealth.screen.height"
    ],
-   "added": 3,
-   "removed": 1,
-   "hunks": 2,
+   "added": 5,
+   "removed": 2,
+   "hunks": 3,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "after #include \"mozilla/widget/ScreenManager.h\"; in nsIWidget::InfallibleMakeFullScreen after the null-screen check, before \"Move to fill the screen\"",
@@ -473,9 +519,9 @@
    "category": "spoof",
    "feature": "window-geometry",
    "prefs": [],
-   "added": 3,
+   "added": 6,
    "removed": 1,
-   "hunks": 2,
+   "hunks": 4,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "include of ours after the last include block; AppWindow::SetXULBrowserWindow",

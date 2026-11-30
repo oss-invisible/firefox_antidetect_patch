@@ -1848,6 +1848,8 @@ export class PageHandler {
   }
 
   _keepOwnEventId(id) {
+    if (!id)           // 0 is no event: the door sent nothing (a press an open popup consumed)
+      return id;
     this._ownEventIds.add(id);
     if (this._ownEventIds.size > 256)       // the ids of events that were never acked do not stay for good
       this._ownEventIds.delete(this._ownEventIds.values().next().value);
@@ -2128,6 +2130,9 @@ export class PageHandler {
           win.windowUtils.DEFAULT_MOUSE_POINTER_ID /* pointerIdentifier */,
           ticket.tagged ? ticket.latency() : (latency || 0) /* [B299] born this many ms before the dispatch */
         );
+        // Id 0: the door consumed the press (an open popup took it); the events that follow it in this call are not sent.
+        if (!lastEventId)
+          break;
       }
     };
 
@@ -2135,16 +2140,11 @@ export class PageHandler {
     // 1. Event is dispatched to a proper renderer.
     // 2. We receive an ack from the renderer for the dispatched event.
     await this._pageTarget.activateAndRun(async () => {
-      // Menus close on the PRESS, as the platform's own rollup does, and never on the release or on a move. Windows
-      // rolls the popups up on WM_LBUTTONDOWN / WM_RBUTTONDOWN / WM_MBUTTONDOWN and on the wheel
-      // (nsWindow::DealWithPopups, widget/windows/nsWindow.cpp), GTK in OnButtonPressEvent and OnScrollEvent
-      // (nsWindow::CheckForRollup, widget/gtk/nsWindow.cpp); the release of a button reaches neither. The reason of
-      // the call is a context menu that captures the mouse events on Linux: the press closes it before the
-      // event goes on, and every event after it has nothing to capture it. Closing on the release as well hid the
-      // select dropdown that the parent had opened for the click's own press (Forms:ShowDropDown), whenever
-      // it arrived before the release: the release of the click closed the popup the click had opened.
-      if (type === 'mousedown')
-        this._pageTarget.ensureContextMenuClosed();
+      // The popups of the browser window are not closed here. The door (jugglerSendMouseEvent) runs the decision of
+      // the platform's own rollup for a press (nsWindow::DealWithPopups): a press outside the open popup closes it
+      // and reaches the page, a left press on the anchor of the select dropdown is consumed, and the door answers
+      // with the event id 0: nothing was sent, no ack will come. The release that follows is sent as ever.
+
       // If someone asks us to dispatch mouse event outside of viewport, then we normally would drop it.
       if (!page.contains(x, y)) {
         // A drag never reaches the tab strip: while one is on (the page has begun it), the move that leaves the page
@@ -2190,6 +2190,9 @@ export class PageHandler {
 
         const eventNames = button === 2 ? ['mousedown', 'contextmenu'] : ['mousedown'];
         await sendEvents(eventNames);
+        // A press the door consumed has no gesture: nothing reached the page, so no `dragstart` can come from it.
+        if (!lastEventId)
+          this._disposeDragGestureWatcher();
         return;
       }
 
@@ -2341,14 +2344,21 @@ export class PageHandler {
     }
     let delivered;
     const deliveredP = new Promise(resolve => { delivered = resolve; });
+    let consumed = false;
     await this._pageTarget.activateAndRun(async () => {
-      this._pageTarget.ensureContextMenuClosed();
-
       // Where the point is in the window. No scroll and no APZ flush before
       // it: see Page.dispatchMouseEvent.
       const point = page.inWindow(x, y);
 
       const win = this._pageTarget._window;
+
+      // The wheel with a select dropdown or a context menu open is consumed, as the platform's rollup consumes it
+      // (nsWindow::DealWithPopups): the page sees no event, nothing scrolls, and the popup stays (the autocomplete list
+      // rolls up on it). Nothing is sent, so no delivery will be called.
+      if (win.windowUtils.jugglerRollupForWheel(point.x, point.y)) {
+        consumed = true;
+        return;
+      }
 
       win.windowUtils.sendWheelEvent(
         point.x,
@@ -2364,6 +2374,8 @@ export class PageHandler {
         delivered /* called once the process the event went to has dispatched it */,
         ticket.tagged ? ticket.latency() : (latency || 0) /* [B301] born this many ms before the dispatch */);
     }, { muteNotificationsPopup: true });
+    if (consumed)
+      return;
     // Outside the activation, as the ack of a mouse event: the chain of inputs is not held while the page scrolls.
     await this._awaitBounded(deliveredP, 'the wheel event');
   }
