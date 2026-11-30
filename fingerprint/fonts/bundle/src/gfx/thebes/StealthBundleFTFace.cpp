@@ -18,34 +18,16 @@ using mozilla::UniquePtr;
 using mozilla::gfx::Factory;
 using mozilla::gfx::SharedFTFace;
 
-static mozilla::Atomic<int32_t> sLiveStreams{0};
-
-StealthBundleFTStream::StealthBundleFTStream(
-    StealthBundleFontList::FileBlob* aBlob)
-    : mRec(), mBlob(aBlob) {
-  // A memory stream, as FT_Stream_OpenMemory makes one: `read` is null and every
-  // accessor of FreeType's stream code then reads `base` directly.
-  mRec.base = const_cast<unsigned char*>(
-      static_cast<const unsigned char*>(aBlob->Data()));
-  mRec.size = aBlob->Length();
-  mRec.pos = 0;
-  mRec.descriptor.pointer = this;
-  mRec.read = nullptr;
-  mRec.close = &StealthBundleFTStream::Close;
-  ++sLiveStreams;
+// FT_Generic::finalizer of a bundle face: FT_Done_Face calls it once, after the
+// face's stream is closed, with the face. It drops the reference the face took
+// on the blob. Nothing else in the engine uses the generic of these faces
+// (HarfBuzz's own FreeType glue, which would, is not used on a SharedFTFace).
+static void ReleaseBlobOfFace(void* aFace) {
+  auto* face = static_cast<FT_Face>(aFace);
+  static_cast<StealthBundleFontList::FileBlob*>(face->generic.data)->Release();
+  face->generic.data = nullptr;
+  face->generic.finalizer = nullptr;
 }
-
-StealthBundleFTStream::~StealthBundleFTStream() { --sLiveStreams; }
-
-/* static */
-void StealthBundleFTStream::Close(FT_Stream aStream) {
-  // The record is the first member of the holder and is not read again by
-  // FreeType after this call (the stream is external to the face).
-  delete static_cast<StealthBundleFTStream*>(aStream->descriptor.pointer);
-}
-
-/* static */
-int32_t StealthBundleFTStream::LiveCount() { return sLiveStreams; }
 
 already_AddRefed<SharedFTFace> StealthCreateBundleSharedFTFace(
     StealthBundleFontList::FileBlob* aBlob, const nsACString& aPath,
@@ -64,22 +46,24 @@ already_AddRefed<SharedFTFace> StealthCreateBundleSharedFTFace(
     return nullptr;
   }
 
-  // From here FreeType owns the holder: it calls Close exactly once, from
-  // FT_Done_Face or from a failed FT_Open_Face, so the caller never frees it.
-  auto* holder = new StealthBundleFTStream(aBlob);
-  FT_Open_Args args;
-  memset(&args, 0, sizeof(args));
-  args.flags = FT_OPEN_STREAM;
-  args.stream = &holder->mRec;
-
-  FT_Face face = nullptr;
   // The same lock Factory::NewFTFaceFromData takes around FT_New_Memory_Face.
+  // The face reads the blob's bytes in place: no copy.
+  FT_Face face = nullptr;
   Factory::LockFTLibrary(library);
-  const FT_Error error = FT_Open_Face(library, &args, aFaceIndex, &face);
+  const FT_Error error =
+      FT_New_Memory_Face(library, static_cast<const FT_Byte*>(aBlob->Data()),
+                         static_cast<FT_Long>(aBlob->Length()), aFaceIndex,
+                         &face);
   Factory::UnlockFTLibrary(library);
   if (error != FT_Err_Ok || !face) {
+    // No face exists, so no finalizer will run: nothing was referenced.
     return nullptr;
   }
+  // The face keeps the blob alive; from here every failure is
+  // Factory::ReleaseFTFace, whose FT_Done_Face runs the finalizer once.
+  aBlob->AddRef();
+  face->generic.data = aBlob;
+  face->generic.finalizer = &ReleaseBlobOfFace;
 
   // The charmap selection of Factory::NewSharedFTFaceFromData, done while the
   // face is still private to this function.

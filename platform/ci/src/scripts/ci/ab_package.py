@@ -41,6 +41,8 @@ whose section of the patch differs between the two commits. A package file is ex
      files, so the basename is what is stable: StealthPingsender.sys.mjs, firefox.js, ...)
   3. a record that one of our builds writes (OWN_BUILD_RECORDS: lavapipe/VERSION.json, whose "inputs" line is the build's cache key)  ->  a source that is
      one of the files that build's key reads (lavapipe_build.INPUTS: tree paths and globs, `*` never crosses `/`); the whole file is explained
+  4. the build's own flags page (chrome/toolkit/content/global/buildconfig.html, in omni.ja: about:buildconfig, which prints the configure flags)  ->  a
+     changed .mozconfig or scripts/ci/mozconfig.py (BUILD_FLAGS_SOURCES): the page prints the flags those files set (CFLAGS, CXXFLAGS, ...); a web page cannot read it
 A file ADDED to the package is explained by the same rule (the new file of ours that the series adds, named by its source: StealthAtoms.sys.mjs under
 juggler/, StealthLaunchCounterLoader.sys.mjs in browser/components/): it is then reported with its source and is not red; an added file that no source maps to is red.
 A changed source that maps to nothing is no reason: a package file that changed and that no source maps to is red. A hooks.patch is named by its files,
@@ -533,7 +535,10 @@ def explain(series: str, old: str, new: str) -> dict:
 
 
 # Records one of our builds writes into the package, and the files that build's key reads: a changed source among them explains the record.
-OWN_BUILD_RECORDS = {"lavapipe/VERSION.json": lavapipe_build.INPUTS}
+# The flags page (rule 4) is such a record too: about:buildconfig prints the configure flags, which the series' .mozconfig and the CI layer set.
+BUILD_FLAGS_SOURCES = (".mozconfig", "scripts/ci/mozconfig.py")
+OWN_BUILD_RECORDS = {"lavapipe/VERSION.json": lavapipe_build.INPUTS,
+                     "chrome/toolkit/content/global/buildconfig.html": BUILD_FLAGS_SOURCES}
 
 
 def _matches(src: str, pattern: str) -> bool:

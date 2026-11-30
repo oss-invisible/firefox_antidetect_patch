@@ -1183,6 +1183,40 @@ def test_an_explained_file_names_its_sources_in_the_summary():
     assert "(explained by browser/app/profile/channel-prefs.js)" in juggler, juggler
 
 
+BUILDCONFIG = "chrome/toolkit/content/global/buildconfig.html"
+
+
+def buildconfig_ab(sources):
+    """The flags page of omni.ja (about:buildconfig) with a flag added on the candidate's side."""
+    old = package(ja=dict(JA_FILES, **{BUILDCONFIG: b"<pre>CXXFLAGS = -O2</pre>\n"}))
+    new = package(ja=dict(JA_FILES, **{BUILDCONFIG: b"<pre>CXXFLAGS = -O2 -Werror=thread-safety-analysis</pre>\n"}))
+    return compare(old, new, sources=sources)
+
+
+def test_the_flags_page_is_explained_by_a_changed_mozconfig_or_the_ci_layer_of_it():
+    for source in (".mozconfig", "scripts/ci/mozconfig.py"):
+        report = buildconfig_ab({source})
+        assert report["verdict"] == "green" and not report["red"], (source, report["red"])
+        assert [r["path"] for r in report["changed_ja_entry"]] == ["omni.ja!" + BUILDCONFIG]
+        assert report["changed_ja_entry"][0]["explained"] == [source]
+    both = buildconfig_ab({".mozconfig", "scripts/ci/mozconfig.py"})
+    assert "omni.ja!%s [text]  (explained by .mozconfig, scripts/ci/mozconfig.py)" % BUILDCONFIG in ab_package.summary(both)
+
+
+def test_the_flags_page_changed_with_no_mozconfig_changed_is_red():
+    for sources in ((), {"scripts/ci/some_other.py"}, {"scripts/ci/lavapipe_build.py"}, {"other/.mozconfig"}, {"other/scripts/ci/mozconfig.py"}, {"mozconfig"}):
+        report = buildconfig_ab(sources)
+        assert report["verdict"] == "red" and report["red"] == {"changed_ja_entry_unexplained": 1}, (sources, report["red"])
+
+
+def test_a_mozconfig_explains_no_other_file():
+    sources = {".mozconfig", "scripts/ci/mozconfig.py"}
+    assert compare(package(), package(**{"defaults/pref/channel-prefs.js": b"changed\n"}), sources=sources)["verdict"] == "red"
+    old = package(ja=dict(JA_FILES, **{"chrome/toolkit/content/global/other.html": b"<p>x</p>\n"}))
+    new = package(ja=dict(JA_FILES, **{"chrome/toolkit/content/global/other.html": b"<p>y</p>\n"}))
+    assert compare(old, new, sources=sources)["red"] == {"changed_ja_entry_unexplained": 1}
+
+
 def lavapipe_tree(root):
     """A tree with every file lavapipe_build.INPUTS names (a glob: two files), plus files next to them that no input names."""
     paths = [p for p in lavapipe_build.INPUTS if "*" not in p] + [

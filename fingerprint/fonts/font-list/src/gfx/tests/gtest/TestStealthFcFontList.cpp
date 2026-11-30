@@ -661,7 +661,9 @@ TEST_F(StealthFcBundleFonts, CloneFaceOfAVariableFaceKeepsTheCharmapAndTheGlyphs
 
 // ---------------------------------------------------------------------------
 // StealthCreateBundleSharedFTFace on a blob of the gtest's own: the lifetime of
-// the bytes is the lifetime of the face, and every refusal releases the holder.
+// the bytes is the lifetime of the face (the face's FT_Generic holds one
+// reference, its finalizer drops it), and every refusal leaves the blob's
+// references as they were.
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -678,22 +680,34 @@ already_AddRefed<StealthBundleFontList::FileBlob> BlobOfConsolas(
       std::move(bytes));
 }
 
+// References held on aBlob now, the caller's included. AddRef and Release
+// return the count after their own step.
+int32_t RefCountOf(StealthBundleFontList::FileBlob* aBlob) {
+  const int32_t withProbe = int32_t(aBlob->AddRef());
+  aBlob->Release();
+  return withProbe - 1;
+}
+
 }  // namespace
 
 TEST(StealthBundleFTFace, TheFaceSurvivesTheCallerDroppingItsBlob)
 {
   gfxPlatform::GetPlatform();  // the FreeType library
   nsCString tried;
-  const int32_t before = StealthBundleFTStream::LiveCount();
+  // The test's own reference: the count it reads is the face's share on top.
+  RefPtr<StealthBundleFontList::FileBlob> watch = BlobOfConsolas(tried);
+  ASSERT_TRUE(watch) << "the bundled consola7_00.ttf could not be read;"
+                     << " looked at:" << tried.get();
+  const int32_t before = RefCountOf(watch);
   RefPtr<SharedFTFace> face;
   {
-    RefPtr<StealthBundleFontList::FileBlob> blob = BlobOfConsolas(tried);
-    ASSERT_TRUE(blob) << "the bundled consola7_00.ttf could not be read;"
-                      << " looked at:" << tried.get();
+    RefPtr<StealthBundleFontList::FileBlob> blob = watch;
+    EXPECT_EQ(before + 1, RefCountOf(watch));
     face =
         StealthCreateBundleSharedFTFace(blob, "/bundle/consola7_00.ttf"_ns, 0);
     ASSERT_TRUE(face);
-    EXPECT_EQ(before + 1, StealthBundleFTStream::LiveCount());
+    // The face took exactly one reference of its own.
+    EXPECT_EQ(before + 2, RefCountOf(watch));
     EXPECT_EQ(nullptr, face->GetFontData().get());
     EXPECT_STREQ("/bundle/consola7_00.ttf", face->GetFilename());
     EXPECT_EQ(0, face->GetFaceIndex());
@@ -707,10 +721,13 @@ TEST(StealthBundleFTFace, TheFaceSurvivesTheCallerDroppingItsBlob)
   const FT_UInt glyph = FT_Get_Char_Index(ft, 'A');
   EXPECT_NE(0u, glyph);
   EXPECT_EQ(FT_Err_Ok, FT_Load_Glyph(ft, glyph, FT_LOAD_NO_SCALE));
-  EXPECT_EQ(before + 1, StealthBundleFTStream::LiveCount());
-  // The last reference to the face releases the holder, once.
+  // Only the face's reference is left besides the test's.
+  EXPECT_EQ(before + 1, RefCountOf(watch));
+  // The last reference to the face runs FT_Done_Face, whose finalizer releases
+  // the blob once: a missing finalizer leaves before + 1 (a leak), a second
+  // release goes below before.
   face = nullptr;
-  EXPECT_EQ(before, StealthBundleFTStream::LiveCount());
+  EXPECT_EQ(before, RefCountOf(watch));
 }
 
 TEST(StealthBundleFTFace, EveryRefusalReleasesTheHolder)
@@ -719,7 +736,7 @@ TEST(StealthBundleFTFace, EveryRefusalReleasesTheHolder)
   nsCString tried;
   RefPtr<StealthBundleFontList::FileBlob> blob = BlobOfConsolas(tried);
   ASSERT_TRUE(blob) << tried.get();
-  const int32_t before = StealthBundleFTStream::LiveCount();
+  const int32_t before = RefCountOf(blob);
 
   // A face with no path is refused before anything is opened.
   EXPECT_EQ(nullptr, StealthCreateBundleSharedFTFace(blob, ""_ns, 0).take());
@@ -731,9 +748,10 @@ TEST(StealthBundleFTFace, EveryRefusalReleasesTheHolder)
           nsTArray<uint8_t>());
   EXPECT_EQ(nullptr,
             StealthCreateBundleSharedFTFace(empty, "/x.ttf"_ns, 0).take());
-  EXPECT_EQ(before, StealthBundleFTStream::LiveCount());
+  EXPECT_EQ(before, RefCountOf(blob));
 
-  // Bytes that are no font: FreeType fails and closes the stream itself.
+  // Bytes that are no font: FreeType fails, no face exists, no finalizer runs,
+  // and the blob was never referenced.
   nsTArray<uint8_t> junk;
   junk.SetLength(256);
   for (uint32_t i = 0; i < junk.Length(); ++i) {
@@ -743,18 +761,20 @@ TEST(StealthBundleFTFace, EveryRefusalReleasesTheHolder)
       mozilla::MakeAndAddRef<StealthBundleFontList::FileBlob>(std::move(junk));
   EXPECT_EQ(nullptr,
             StealthCreateBundleSharedFTFace(notAFont, "/x.ttf"_ns, 0).take());
-  EXPECT_EQ(before, StealthBundleFTStream::LiveCount());
+  EXPECT_EQ(1, RefCountOf(notAFont));
 
   // A font and a face index it does not have.
   EXPECT_EQ(nullptr,
             StealthCreateBundleSharedFTFace(blob, "/x.ttf"_ns, 9).take());
-  EXPECT_EQ(before, StealthBundleFTStream::LiveCount());
+  EXPECT_EQ(before, RefCountOf(blob));
 
   // Negative control: the same blob with the right index makes a face.
   RefPtr<SharedFTFace> face =
       StealthCreateBundleSharedFTFace(blob, "/x.ttf"_ns, 0);
-  EXPECT_TRUE(face);
-  EXPECT_EQ(before + 1, StealthBundleFTStream::LiveCount());
+  ASSERT_TRUE(face);
+  EXPECT_EQ(before + 1, RefCountOf(blob));
+  face = nullptr;
+  EXPECT_EQ(before, RefCountOf(blob));
 }
 
 // A bundled path that cannot be built is not an entry: the one function that
