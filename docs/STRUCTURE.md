@@ -162,6 +162,7 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 | `tools/hook-debt.json` | Each place that breaks the contract today, keyed by rule, folder, file, function and a hash of the text (no line number) | `hook-debt` drops resolved entries and never adds one; `--summary` counts them |
 | `tools/hook-names.json` | Existing function names a hook may call without the `Stealth` prefix | Fixed; a new function is named `Stealth<What>` |
 | `tools/birth-ledger.json` | Every place the tree creates a network request, with its verdict ([port-03](decisions/port-03-births-ledger.md)) | Hand, with `tools/births.py` |
+| `tools/mirror-ledger.json` | Each region of Mozilla's code that a file of ours copies on purpose, one row per region: our file and its marker `STEALTH-MIRROR(<id>)`, the Mozilla file, function and two anchors, `lines_at_tag` and `sha` of the region. Prebuild check 14 is red when the sha differs at the tag, the function or an anchor is gone, the marker is missing from the head, or the comment of the marker cites other lines than the tag has; `engine.py port` runs it at the end ([mirror-01](decisions/mirror-01-copied-mozilla-glue.md)) | Hand for the row; `tools/mirrors.py --accept` writes `sha` and `lines_at_tag` after our copy is reread |
 
 ## tools
 
@@ -195,6 +196,7 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 | `UPSTREAM.json`: `mozilla_tag`, `source_branch` | `port`: it writes both once its branch exists |
 | `<folder>/MANIFEST.json`, `inventory`: feature, category, prefs, anchor, hookable, notes, verifier (`export` keeps them; a modified file with no record needs one written before the export) | By hand |
 | `tools/layout.py`, `tools/hook-budget-raises.json`, `tools/hook-names.json`, `tools/birth-ledger.json`, `tools/host-reads.json`, `tools/prefs-declared.json` | By hand |
+| `tools/mirror-ledger.json`: `sha`, `lines_at_tag` | `mirrors.py --accept`, after reading the region at the tag and updating our copy |
 | `tools/hook-budget.json`, `tools/removed-budget.json` | By hand, downward; `shrink-budget` |
 | `tools/hook-debt.json` | `hook-debt` only |
 | `.github/workflows/series.yml`, `.github/workflows/noreply-identity.yml` | By hand |

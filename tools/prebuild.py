@@ -44,6 +44,8 @@ renamed body that is allowed).
                         `PR_GetEnv(`) in gfx/wgpu_bindings/src/*.rs or under dom/webgpu of the head, in a file of Mozilla's (a file of
                         ours, Stealth* or stealth_*, is where the engine decides what the read answers); a line that calls a
                         Stealth-named function or carries a STEALTH-HOOK marker is not a read
+    14 MIRRORS          a region of Mozilla's code that a file of ours copies on purpose (tools/mirror-ledger.json) changed at the tag (its sha), moved
+                        (the lines our STEALTH-MIRROR comment cites), lost its function or an anchor, or our marker is gone from the head
 
 The checks are textual (no preprocessor, no templates, no overload resolution): where the text does not
 decide, the check says WARN and does not guess.
@@ -2201,14 +2203,23 @@ def check_host_env_reads(proj: Project) -> list:
     return out
 
 
+# ============================================================================================ 14. mirrors
+def check_mirrors(proj: Project) -> list:
+    import mirrors
+    rows = mirrors.load_ledger(proj.series)
+    proj.stats[14] = "%d mirrored regions" % len(rows)
+    return [Finding.failed(14, f) for f in mirrors.check(proj.tag, proj.head, rows, proj.tag.name)]
+
+
 # ============================================================================================ run
 CHECK_NAMES = {1: "hook link", 2: "rename consistency", 3: "Mozilla tokens untouched", 4: "mechanical equivalence",
                5: "restored files", 6: "our files built and unique", 7: "gtest filter", 8: "removed lines not more than the base",
                9: "binding headers exist", 10: "this from a const member", 11: "refcounted class on the stack",
-               12: "no host GL read of a declared value", 13: "no host environment read in the WebGPU sources"}
+               12: "no host GL read of a declared value", 13: "no host environment read in the WebGPU sources",
+               14: "mirrored regions of Mozilla's code unchanged"}
 
 
-def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13), tree_path: str | None = None) -> dict:
+def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14), tree_path: str | None = None) -> dict:
     res = {"findings": [], "times": {}, "equivalence": [], "mozilla_lines": None}
     for n in checks:
         t0 = time.time()
@@ -2245,6 +2256,8 @@ def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13), tree_pat
             f = check_host_gl_reads(proj)
         elif n == 13:
             f = check_host_env_reads(proj)
+        elif n == 14:
+            f = check_mirrors(proj)
         else:
             f = check_gtest_filter(proj)
         res["findings"] += f
@@ -2303,7 +2316,7 @@ def main(argv=None) -> int:
     ap.add_argument("--series", type=Path, default=ROOT, help="the series repository whose HOOKS.json and MANIFEST.json to read")
     ap.add_argument("--folder", action="append", default=[], help="only the files of this series folder (repeatable)")
     ap.add_argument("--tree", help="a full checkout: also run its build/stealth_check_build_files.py (check 6)")
-    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13", help="which checks, e.g. 1,3 (8 is only run when asked for)")
+    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13,14", help="which checks, e.g. 1,3 (8 is only run when asked for)")
     ap.add_argument("--json", type=Path, help="write the findings, the Mozilla lines and the per-file classes here")
     a = ap.parse_args(argv)
     if not a.source:
