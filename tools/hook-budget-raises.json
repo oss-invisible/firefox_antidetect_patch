@@ -286,5 +286,77 @@
   "decided_by": "the pm, design and diff read",
   "date": "2026-11-30",
   "test": "gtest:StealthDesignFont.DeletingTheShaperDestroysItsDesignFont"
+ },
+ {
+  "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
+  "from": 3,
+  "to": 5,
+  "folder": "automation/input",
+  "reason": "select: the wheel's rollup method and the engine predicate attribute of nsIDOMWindowUtils (two add-only lines)",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-11-30",
+  "test": "gtest:StealthJugglerRollup.AWheelOutsideIsConsumedAndRollsNothingUpWhenThePopupDoesNotRollUpOnIt"
+ },
+ {
+  "file": "dom/ipc/gtest/moz.build",
+  "from": 2,
+  "to": 4,
+  "folder": "automation/input",
+  "reason": "select: the gtest of the rollup decisions and its include path",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-11-30",
+  "test": "gtest:StealthJugglerRollup.ALeftPressOutsideRollsUpWithItsPointAndTheConsumeIsHonoured"
+ },
+ {
+  "file": "widget/nsIWidget.cpp",
+  "from": 3,
+  "to": 5,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "popup: a headless window's client-to-window margin is the declared Windows frame (one wrap-expression and its include)",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-11-30",
+  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption"
+ },
+ {
+  "file": "xpfe/appshell/AppWindow.cpp",
+  "from": 3,
+  "to": 6,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "popup: an engine window stores no position, size or size mode of its own, as a fresh retail profile does (two guards and their include)",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-11-30",
+  "test": "wrapper:tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py"
+ },
+ {
+  "file": "gfx/wgpu_bindings/src/server.rs",
+  "from": 6,
+  "to": 8,
+  "folder": "fingerprint/webgpu/adapter-declaration",
+  "reason": "WebGPU: the instance flags and WGPU_TRACE are never read from the host environment (two wrap-calls and a use line; the read-then-correct anchor removed)",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-11-30",
+  "test": "gtest:StealthWebGPUInstanceEnv.WgpuTraceIsNeverRead"
+ },
+ {
+  "file": "widget/nsIWidget.cpp",
+  "from": 1,
+  "to": 2,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "popup: the wrap-expression of NormalSizeModeClientToWindowMargin() rewrites Mozilla's line where the margin is born",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-11-30",
+  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption",
+  "budget": "removed"
+ },
+ {
+  "file": "gfx/wgpu_bindings/src/server.rs",
+  "from": 0,
+  "to": 2,
+  "folder": "fingerprint/webgpu/adapter-declaration",
+  "reason": "WebGPU: the two wrap-calls rewrite the two host reads themselves (.with_env() and std::env::var_os(\"WGPU_TRACE\"))",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-11-30",
+  "test": "gtest:StealthWebGPUInstanceEnv.WgpuTraceIsNeverRead",
+  "budget": "removed"
  }
 ]

@@ -113,5 +113,21 @@
   },
   "lines_at_tag": "1951-1962",
   "sha": "0823ecd41cc9"
+ },
+ {
+  "id": "headlessscreenhelper-ctor",
+  "folder": "fingerprint/screen-window/screen",
+  "ours": {
+   "file": "widget/headless/StealthHeadlessScreen.cpp",
+   "marker": "STEALTH-MIRROR(headlessscreenhelper-ctor)"
+  },
+  "mozilla": {
+   "file": "widget/headless/HeadlessScreenHelper.cpp",
+   "function": "HeadlessScreenHelper::HeadlessScreenHelper(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "30-39",
+  "sha": "b593255cc6fc"
  }
 ]
