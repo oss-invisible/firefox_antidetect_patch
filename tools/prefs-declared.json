@@ -1,1 +1,16 @@
-[]
+[
+ {
+  "name": "zoom.stealth.screen.popup_client_top",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "the popup's client top, device px, declared by the core (31/38/45/58, retail round 5); the client origin an out-of-process frame reads before its first matrix",
+  "decided_by": "pm 28/11, root redesign of the 71"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.screen.popup_position",
+  "reason": "the popup position is no longer a pref: the engine places an unpositioned popup by Firefox's own rule (XUL 4, the stagger, SizeOpenedWindow's clamp)",
+  "decided_by": "pm 28/11, root redesign of the 71: popup position by Firefox's rule"
+ }
+]

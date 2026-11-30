@@ -82,7 +82,7 @@ index 24bd0f5c5a37d74c6199fea58c0d6f537813d90e..e25176704061718872a14a4ddc7f7097
    LastMouseButtonPressInfo mLastPrimaryButtonPressInfo;
    LastMouseButtonPressInfo mLastMiddleButtonPressInfo;
 diff --git a/dom/interfaces/base/nsIDOMWindowUtils.idl b/dom/interfaces/base/nsIDOMWindowUtils.idl
-index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..1adedd581d491bbb963a6411906e4b2f878c8dd8 100644
+index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..7657aee624d91209206024ef5a783246c45b8d33 100644
 --- a/dom/interfaces/base/nsIDOMWindowUtils.idl
 +++ b/dom/interfaces/base/nsIDOMWindowUtils.idl
 @@ -455,11 +455,14 @@ interface nsIDOMWindowUtils : nsISupports {
@@ -96,7 +96,7 @@ index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..1adedd581d491bbb963a6411906e4b2f
     * resizing, moving, changing size mode, ...
     */
    void suppressAnimation(in boolean aSuppress);
-+  [can_run_script] void jugglerSendDragEvent(in AString aType, in float aX, in float aY, in long aModifiers);  // STEALTH-HOOK(automation/input)
++  [can_run_script] unsigned long jugglerSendDragEvent(in AString aType, in float aX, in float aY, in long aModifiers, in long aButtons);  // STEALTH-HOOK(automation/input)
  
    /**
     * The values for sendNativeMouseScrollEvent's aAdditionalFlags.

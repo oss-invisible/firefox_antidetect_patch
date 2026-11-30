@@ -46,6 +46,7 @@ host's own). Run 41325657085 forced 1.5 over a 100% persona and read innerWidth
 - `gfx/thebes/StealthDeclarationGate.cpp`
 - `gfx/thebes/StealthDeclarationGate.h`
 - `gfx/thebes/StealthDeclarationGate.mozbuild`
+- `gfx/thebes/StealthDeclaredPopup.h`
 - `gfx/thebes/StealthGfxFeatureStatus.cpp`
 - `gfx/thebes/StealthGfxFeatureStatus.h`
 - `gfx/thebes/gtest/moz.build`

@@ -414,7 +414,7 @@ def ci03_cases() -> list:
     e2e = gate["jobs"]["wrapper-e2e"]
     e2e_steps = e2e["steps"]
     names = [s.get("name", "") for s in e2e_steps]
-    cond = "matrix.suite == 'wrapper.e2e.fakeweb' || (matrix.suite == 'wrapper.e2e.ab_host' && matrix.os == 'windows')"
+    cond = "env.STOCK_FIREFOX == '1' || matrix.suite == 'wrapper.e2e.fakeweb' || (matrix.suite == 'wrapper.e2e.ab_host' && matrix.os == 'windows')"
     fetch = [i for i, s in enumerate(e2e_steps) if (s.get("with") or {}).get("name") == "playwright-firefox-${{ matrix.os }}"]
     inst = [i for i, s in enumerate(e2e_steps) if re.search(r"\bplaywright install firefox\b", str(s.get("run", "")))]
     suite = names.index(SUITE_STEP)
@@ -425,6 +425,105 @@ def ci03_cases() -> list:
         "playwright-firefox" in e2e["needs"] and len(fetch) == 1 and len(inst) == 1 and fetch[0] < inst[0] < suite and e2e_steps[fetch[0]].get("if") == cond and e2e_steps[inst[0]].get("if") == cond
         and 'export PLAYWRIGHT_DOWNLOAD_HOST="http://127.0.0.1:$PORT"' in install_run and "--bind 127.0.0.1" in install_run and "hashlib.sha256" in install_code
         and install_run.index("hashlib.sha256") < install_run.index("python -m playwright install firefox") and "trap 'kill \"$SERVER\"" in install_run)
+    # the control of the A/B oracles is the published set: its wheels are in the run's wheelhouse (py-deps-gate reads the wrapper's published lock at wrapper_ref, like the gate
+    # lock), and each oracle leg installs it into a venv of its own before the suite and hands its python to the oracle in INVPW_PUBLISHED_PYTHON
+    pdg = gate["jobs"]["py-deps-gate"]["with"] or {}
+    add("ci-03 gate.yml: py-deps-gate's wheelhouse also holds the wheels of the wrapper's published set (layer_locks: ci/py-lock/published.txt), read at the same repository and ref as the gate lock",
+        pdg.get("layer_locks") == "ci/py-lock/published.txt" and pdg.get("lock") == "ci/py-lock/gate.txt" and pdg.get("lock_repository") == "oss-invisible/playwright"
+        and pdg.get("lock_ref") == "${{ inputs.wrapper_ref }}" and "extra_locks" not in pdg)
+    pub = [i for i, s in enumerate(e2e_steps) if "ci_published_set.py" in str(s.get("run", ""))]
+    pub_step = e2e_steps[pub[0]] if len(pub) == 1 else {}
+    pub_run = str(pub_step.get("run", ""))
+    core_under_test = [i for i, s in enumerate(e2e_steps) if str(s.get("name", "")).startswith("The core under test (core_ref, from the wheelhouse)")]
+    ab_if = "matrix.suite == 'wrapper.e2e.ab_oracle' || matrix.suite == 'wrapper.e2e.ab_network' || matrix.suite == 'wrapper.e2e.ab_host'"
+    add("ci-03 gate.yml: ONE step installs the published set, on the three A/B oracle legs only (page, network, host: both systems; not the host recorder, not any other suite), "
+        "after the step that installs the core under test and before the suite",
+        len(pub) == 1 and pub_step.get("if") == ab_if and len(core_under_test) == 1 and core_under_test[0] < pub[0] < suite
+        and re.findall(r"matrix\.suite == '([^']+)'", pub_step.get("if", "")) == ["wrapper.e2e.ab_oracle", "wrapper.e2e.ab_network", "wrapper.e2e.ab_host"]
+        and all({(o, "linux"), (o, "windows")} <= {(r.get("suite"), r.get("os")) for r in gate_legs.legs(gate)} for o in ("wrapper.e2e.ab_oracle", "wrapper.e2e.ab_network", "wrapper.e2e.ab_host")))
+    add("ci-03 gate.yml: the published set is installed from the run's wheelhouse into a venv of its own and its python goes to INVPW_PUBLISHED_PYTHON for the later steps; "
+        "red with a clear message when it does not install, no continue-on-error",
+        len(pub) == 1 and pub_step.get("shell") == "bash" and "set -euo pipefail" in pub_run and not pub_step.get("continue-on-error")
+        and 'python scripts/ci_published_set.py install --house "$RUNNER_TEMP/py-deps" --venv "$RUNNER_TEMP/published-set"' in pub_run
+        and 'echo "INVPW_PUBLISHED_PYTHON=$PUB" >> "$GITHUB_ENV"' in pub_run and "::error::the published set" in pub_run and pub_run.count("exit 1") == 2
+        and pub_run.index("exit 1") < pub_run.index("INVPW_PUBLISHED_PYTHON"))
+    add("ci-03 gate.yml: no comment of the gate names a fixed engine of the A/B control (dump-68, firefox-68): the published one is the latest, whatever its number",
+        "dump-68" not in gate_text and "firefox-68" not in gate_text)
+    flag_step = [s for s in e2e_steps if s.get("name") == "The row says whether the suite needs Playwright's own Firefox"]
+    twin_rows = ("wrapper.e2e.stock_twin.dnd", "wrapper.e2e.stock_twin.select", "wrapper.e2e.stock_twin.tooltip", "wrapper.e2e.stock_twin.intersection")
+    all_legs = {(r.get("suite"), r.get("os")) for r in gate_legs.legs(gate)}
+    add("ci-03 gate.yml: the stock twin is four rows (dnd, select, tooltip, intersection), each with a Linux and a Windows leg, and no leg of the one row it was",
+        all_legs >= {(row, os_) for row in twin_rows for os_ in ("linux", "windows")} and not any(suite_id == "wrapper.e2e.stock_twin" for suite_id, _ in all_legs)
+        and len([r for r in gate_legs.legs(gate) if str(r.get("suite", "")).startswith("wrapper.e2e.stock_twin")]) == 8)
+    add("ci-03 gate.yml: the step before the install reads the row's stock_firefox into STOCK_FIREFOX (every row of the twin says it in the wrapper's list: the legs of .dnd and .intersection get Playwright's Firefox from it alone)",
+        len(flag_step) == 1 and "stock_firefox" in str(flag_step[0].get("run", "")) and "STOCK_FIREFOX" in str(flag_step[0].get("run", ""))
+        and names.index(flag_step[0]["name"]) < fetch[0])
+    retail = [s for s in e2e_steps if str(s.get("name", "")).startswith("Retail Firefox reference")]
+    retail_run = "\n".join(str(s.get("run", "")) for s in retail)
+    # only the rows whose tests read INVPW_RETAIL_FIREFOX (tests/_retail_reference.py: select and tooltip); dnd and intersection use Playwright's own Firefox (stock_firefox)
+    only_twin = "matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip'"
+    r_down = [s for s in retail if str(s.get("uses", "")).startswith("actions/download-artifact@")]
+    r_core = [s for s in retail if (s.get("with") or {}).get("repository") == "oss-invisible/core"]
+    r_ci = [s for s in retail if (s.get("with") or {}).get("repository") == "${{ github.repository }}"]
+    r_verify = [s for s in retail if "retail_ref.py verify" in str(s.get("run", ""))]
+    add("ci-03 gate.yml: the stock twin legs of the rows that read it (.select and .tooltip), and only they, get the retail Firefox reference before the suite as an artifact of the run's py-deps-gate job, verified again by "
+        "retail_ref.py verify (red as \"reference unavailable\", no continue-on-error, no skip), with INVPW_RETAIL_FIREFOX; the leg reads no archive and gate.yml has no actions/cache",
+        len(retail) == 4 and all(s.get("if") == only_twin for s in retail) and all(not s.get("continue-on-error") for s in retail)
+        and names.index(retail[-1]["name"]) < suite and "actions/cache" not in gate_text and "archive.mozilla.org" not in gate_text
+        and "py-deps-gate" in e2e["needs"]
+        and len(r_down) == 1 and r_down[0]["with"]["name"] == "${{ needs.py-deps-gate.outputs.retail_artifact_prefix }}-${{ matrix.os }}"
+        and r_down[0]["with"]["path"] == "${{ runner.temp }}/retail-house"
+        and len(r_core) == 1 and r_core[0]["with"]["ref"] == "${{ inputs.core_ref }}" and r_core[0]["with"]["path"] == "core-retail"
+        and "scripts/retail/" in r_core[0]["with"]["sparse-checkout"] and "captures/runner/" in r_core[0]["with"]["sparse-checkout"]
+        and len(r_ci) == 1 and r_ci[0]["with"]["ref"] == "${{ github.sha }}" and r_ci[0]["with"]["sparse-checkout"] == "/platform/ci/src/scripts/ci/retail_ref.py"
+        and r_ci[0]["with"]["path"] == "engine-ci"
+        and len(r_verify) == 1 and retail[-1] is r_verify[0] and retail.index(r_verify[0]) > max(retail.index(r_down[0]), retail.index(r_core[0]), retail.index(r_ci[0]))
+        and "engine-ci/platform/ci/src/scripts/ci/retail_ref.py verify --core core-retail" in retail_run and "--env INVPW_RETAIL_FIREFOX" in retail_run
+        and '--house "$RUNNER_TEMP/retail-house"' in retail_run and retail_run.count("reference unavailable") == 1 and "firefox_build.py" not in retail_run
+        and "win64" in str(r_verify[0]["env"]["PLATFORM"]) and "linux-x86_64" in str(r_verify[0]["env"]["PLATFORM"]))
+    resolver = yaml.safe_load((WORKFLOWS / "py-deps.yml").read_text(encoding="utf-8"))
+    r_outputs = (resolver.get("on") or resolver.get(True))["workflow_call"]["outputs"]
+    add("ci-03 gate.yml: py-deps-gate asks py-deps.yml for the retail Firefox 159.0, and the legs name the artifact and the version from its outputs, which py-deps.yml's retail-ref job uploads",
+        (gate["jobs"]["py-deps-gate"]["with"] or {}).get("retail_firefox") == "159.0" and r_verify and r_verify[0]["env"]["VERSION"] == "${{ needs.py-deps-gate.outputs.retail_firefox }}"
+        and r_outputs["retail_firefox"]["value"] == "${{ inputs.retail_firefox }}" and r_outputs["retail_artifact_prefix"]["value"].endswith("format('retail-firefox-{0}', inputs.retail_firefox) || '' }}"))
+    # the step's own shell, run on a house made with a fake core: green on a good one, red on a house whose build is another file
+    import os
+    import shutil
+    import test_py_deps
+    import hashlib
+    verify_run = str(r_verify[0].get("run", "")) if r_verify else ""
+    py_line = 'PY="$(command -v python3 || command -v python)"'
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path(raw)
+        (tmp / "engine-ci" / "platform" / "ci" / "src" / "scripts" / "ci").mkdir(parents=True)
+        shutil.copyfile(Path(__file__).resolve().parent / "retail_ref.py", tmp / "engine-ci" / "platform" / "ci" / "src" / "scripts" / "ci" / "retail_ref.py")
+        (tmp / "core-retail" / "scripts" / "retail").mkdir(parents=True)
+        (tmp / "core-retail" / "captures" / "runner").mkdir(parents=True)
+        (tmp / "core-retail" / "scripts" / "retail" / "firefox_build.py").write_text(test_py_deps.FAKE_CORE, encoding="utf-8")
+        (tmp / "core-retail" / "captures" / "runner" / "mozilla-release-key.asc").write_text("key", encoding="utf-8")
+        (tmp / "core-retail" / "captures" / "runner" / "mozilla-release-key.fingerprint").write_text("F" * 40, encoding="utf-8")
+        results = {}
+        for label, platform, build, sums_name in (("good", "win64", "installer.exe", "win64/en-US/Firefox Setup 159.0.exe"), ("twin", "linux-x86_64", "firefox.tar.xz", "linux-x86_64/en-US/firefox-159.0.tar.xz")):
+            for variant in ("good", "other build"):
+                house = tmp / ("rt-%s-%s" % (platform, variant.replace(" ", "")))
+                (house / "retail-house").mkdir(parents=True)
+                sums = ("%s  %s\n" % (hashlib.sha256(b"Firefox 159.0").hexdigest(), sums_name)).encode("utf-8")
+                (house / "retail-house" / "SHA256SUMS").write_bytes(sums)
+                (house / "retail-house" / "SHA256SUMS.asc").write_text("GOODSIG " + hashlib.sha256(sums).hexdigest(), encoding="utf-8")
+                (house / "retail-house" / build).write_text("Firefox 159.0" if variant == "good" else "Firefox 158.0", encoding="utf-8")
+                env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_ENV",)}
+                env.update({"RUNNER_TEMP": str(house), "VERSION": "159.0", "PLATFORM": platform, "GITHUB_ENV": str(house / "github.env")})
+                script = verify_run.replace(py_line, 'PY="%s"' % sys.executable.replace("\\", "/"))
+                done = subprocess.run([shutil.which("bash") or "bash", "-c", script], cwd=tmp, env=env, capture_output=True, text=True, timeout=60) if script != verify_run else None
+                results[(platform, variant)] = (done, (house / "github.env").read_text(encoding="utf-8") if (house / "github.env").exists() else None)
+    for platform in ("win64", "linux-x86_64"):
+        done, text_env = results[(platform, "good")]
+        add("ci-03 gate.yml: the leg's verification step is green on a good house (%s) and writes INVPW_RETAIL_FIREFOX=<the binary's path> to GITHUB_ENV%s"
+            % (platform, "" if done is not None and done.returncode == 0 else ": " + (done.stderr if done else "the step has no python line")),
+            done is not None and done.returncode == 0 and (text_env or "").startswith("INVPW_RETAIL_FIREFOX=") and text_env.rstrip("\n").endswith(("firefox.exe", "firefox")))
+        done, other_env = results[(platform, "other build")]
+        add("ci-03 gate.yml: the leg's verification step is RED, as reference unavailable, on a house whose build file is another file (%s), and sets nothing" % platform,
+            done is not None and done.returncode != 0 and "reference unavailable" in (done.stdout + done.stderr) and other_env is None)
     with tempfile.TemporaryDirectory() as raw:
         tmp = Path(raw)
         env = {"RUNNER_TEMP": str(tmp), "RUNNER_OS": "Windows", "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", "")}

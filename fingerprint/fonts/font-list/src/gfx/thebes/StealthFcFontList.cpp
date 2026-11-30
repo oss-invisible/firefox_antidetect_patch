@@ -63,18 +63,6 @@ void StealthDeclareFontFile(FcPattern* aPattern, const char* aFile,
   }
 }
 
-hb_face_t* StealthBaseHBFaceRef(gfxFontEntry* aEntry) {
-  // Qualified call: the base implementation, not the Fontconfig override
-  // (calling the override here would recurse).
-  //
-  // A named object, not a temporary: the AutoHBFace conversion is
-  // ref-qualified `const&` precisely to make the dangling form impossible.
-  // This call was already correct - the temporary would have lived until the
-  // semicolon - and only changes shape.
-  const auto autoFace(aEntry->gfxFontEntry::GetHBFace());
-  return hb_face_reference(autoFace);
-}
-
 uint32_t StealthTableFaceIndex(SharedFTFace* aFace) {
   return aFace ? uint32_t(aFace->GetFace()->face_index & 0x7FFF) : 0;
 }
@@ -123,14 +111,6 @@ bool StealthSkipsSystemFontSetCore(bool aBundleOnly) { return aBundleOnly; }
 
 bool StealthSkipsSystemFontSet(const gfxPlatformFontList* aList) {
   return StealthSkipsSystemFontSetCore(aList->StealthBundleOnly());
-}
-
-hb_blob_t* StealthHBFaceTable(gfxFontEntry* aEntry, uint32_t aTableTag) {
-  // As in StealthBaseHBFaceRef: a named object instead of the temporary. It
-  // was correct before too (the temporary lives until the semicolon), but the
-  // AutoHBFace conversion is now `const&` to prevent the dangling form.
-  const auto face(aEntry->GetHBFace());
-  return hb_face_reference_table(face, aTableTag);
 }
 
 void StealthDeclareTextOptions(FcPattern* aPattern) {

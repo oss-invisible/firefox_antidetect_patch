@@ -320,7 +320,10 @@ jobs:
   # {name, branch, type, value, reason, decided_by}, written by hand, every row read by the pm in its pull request. They are a delta against the latest
   # published engine: `prefs-compare --declared` applies them to the BASELINE (the published dump) and then still allows zero differences. A row the candidate
   # does not hold as declared (no such pref, another type or value, locked) is red, and so is a STALE row, one that the baseline already holds: once a release
-  # has published the change the row is removed, and the next candidate is red until it is. The control (the published engine twice) takes no row.
+  # has published the change the row is removed, and the next candidate is red until it is. A second kind of row, {kind: "removed", name, reason, decided_by},
+  # says the release REMOVES a preference the published engine has: its name is deleted from every branch of the baseline, and a baseline pref the candidate
+  # lacks is accepted only through such a row. It is red when the baseline holds that name in no branch (stale) and when the candidate still holds it in any
+  # branch. The control (the published engine twice) takes no row.
   #
   # THE CONTROL COMES FIRST. The published engine is dumped TWICE and the two are compared (the A/A): a difference there is "broken control" (exit 2),
   # the dump is not repeatable, and nothing is read from the candidate. Both engines are extracted to the same folder (`ff`) and dumped with the same

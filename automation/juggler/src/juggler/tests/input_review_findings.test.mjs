@@ -37,7 +37,7 @@ const handlerSource = read('protocol/PageHandler.js');
 const agentSource = read('content/PageAgent.js');
 
 function ackHandler(ownIds = []) {
-  const methods = ['_onPageInputEvent', '_ackEndsWait', '_ownerIsPast', '_whenInputHit', '_landingVerdict', '_sendMouseEvent']
+  const methods = ['_onPageInputEvent', '_ackEndsWait', '_ownerIsPast', '_whenInputHit', '_landingVerdict', '_sendMouseEvent', '_keepOwnEventId']
       .map(name => methodText(handlerSource, name)).join(',\n');
   const object = new Function('return {\n' + methods + '\n};')();
   const mux = new ContentMux({pageTarget: {}, name: 'x', createChannel: () => ({})});
@@ -126,7 +126,7 @@ test('the mux keeps no armed landing of a command that ended on its bound, on a 
   const awaitText = methodText(handlerSource, 'async _awaitInputHandled');
   const object = new Function('return {\n' + awaitText + '\n};')();
   Object.assign(object, {
-    _contentChannel: h._contentChannel, _landingVerdict: h._landingVerdict, _whenInputHit: () => new Promise(() => {}),
+    _contentChannel: h._contentChannel, _landingVerdict: h._landingVerdict, _handledByTheBrowserWindow: () => false, _whenInputHit: () => new Promise(() => {}),
     _awaitBounded: async () => 'dialog',
   });
   assert.equal(await object._awaitInputHandled(5, 'mouseup', 7), null);

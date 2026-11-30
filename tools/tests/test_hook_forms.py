@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import engine  # noqa: E402
 import hook_contract as hc  # noqa: E402
 import hooks_list as hl  # noqa: E402
+from failure import fail  # noqa: E402
 
 FOLDER = "fingerprint/x"
 FN = "nsresult Foo::Bar(int aArg) {"
@@ -150,14 +151,91 @@ def test_no_entry_of_the_series_has_a_form_that_is_not_in_the_table():
         assert [e["form"] for e in hl.load(engine.ROOT, f)] == [e["form"] for e in hl.expected(engine.ROOT, f)], f
 
 
-def test_every_excepted_entry_of_the_series_has_its_complete_row():
-    seen = 0
-    for f in hl.folders(engine.ROOT):
-        for e in hl.load(engine.ROOT, f):
+def excepted_rows(root):
+    """The first walk: the folders of the series, entry by entry. -> (the number of `excepted` entries seen, one failure per entry whose row is not complete)."""
+    seen, found = 0, []
+    for f in hl.folders(root):
+        for e in hl.load(root, f) or []:
             if e["form"] == "excepted":
                 seen += 1
-                assert hc.excepted_lacks(e) == [], (f, e["line"])
-    assert seen >= 9
+                lacks = hc.excepted_lacks(e)
+                if lacks:
+                    found.append(fail("%s/HOOKS.json, %s, line %s" % (f, e.get("file", "?"), e.get("line", "?")),
+                                      "the entry has the form `excepted` and its exception row lacks %s" % ", ".join(lacks),
+                                      "write the missing hand fields of the entry in HOOKS.json (docs/STRUCTURE.md, hook forms, excepted); no line stays `excepted` without its row",
+                                      hc.D_HOOK02))
+    return seen, found
+
+
+def excepted_on_disk(root):
+    """The second walk, independent of the first: every HOOKS.json file under the root, whatever the folder list says. -> the number of `excepted` entries."""
+    root = Path(root)
+    total = 0
+    for path in sorted(root.rglob("HOOKS.json")):
+        if ".git" in path.relative_to(root).parts:
+            continue
+        data = json.loads(path.read_text(encoding="utf-8"))
+        total += sum(1 for e in data if isinstance(e, dict) and e.get("form") == "excepted") if isinstance(data, list) else 0
+    return total
+
+
+def excepted_failures(root):
+    """Every failure of the check: a row that is not complete, no entry checked at all, an entry the first walk did not see."""
+    seen, found = excepted_rows(root)
+    where = "tools/tests/test_hook_forms.py, the `excepted` entries of the HOOKS.json files of the series"
+    if seen == 0:
+        found.append(fail(where, "no `excepted` entry was seen: the check looked at nothing",
+                          "make the walk reach the HOOKS.json files of the series (`hl.folders`), or, if no entry is `excepted` any more, delete this test with the form",
+                          hc.D_HOOK02))
+    on_disk = excepted_on_disk(root)
+    if seen != on_disk:
+        found.append(fail(where, "the check saw %d `excepted` entries and the HOOKS.json files on disk hold %d: some entries were not checked" % (seen, on_disk),
+                          "list every folder that has a HOOKS.json in SERIES (`python tools/engine.py hooks-list` rewrites the lists), so the check walks all of them",
+                          hc.D_HOOK02))
+    return found
+
+
+def test_every_excepted_entry_of_the_series_has_its_complete_row():
+    found = excepted_failures(engine.ROOT)
+    if found:
+        pytest.fail("\n".join(str(f) for f in found), pytrace=False)
+
+
+def excepted_series(tmp_path, folders):
+    """A small series: {folder: HOOKS.json entries}. A folder with no entries is not written."""
+    (tmp_path / "SERIES").write_text("\n".join(folders) + "\n", encoding="utf-8", newline="")
+    for folder, entries in folders.items():
+        (tmp_path / folder).mkdir(parents=True, exist_ok=True)
+        (tmp_path / folder / "HOOKS.json").write_text(json.dumps(entries), encoding="utf-8", newline="")
+    return tmp_path
+
+
+ROW = {"form": "excepted", "file": "dom/Foo.cpp", "line": "X();", "exception": "why", "reason_kind": "macro", "pm": "approvato"}
+
+
+def test_the_excepted_check_is_green_on_a_series_whose_rows_are_complete(tmp_path):
+    root = excepted_series(tmp_path, {"fingerprint/a": [ROW, ROW], "fingerprint/b": [ROW]})
+    assert excepted_rows(root)[0] == excepted_on_disk(root) == 3
+    assert excepted_failures(root) == []
+
+
+def test_the_excepted_check_is_red_on_an_entry_without_its_complete_row(tmp_path):
+    root = excepted_series(tmp_path, {"fingerprint/a": [ROW, {k: v for k, v in ROW.items() if k != "pm"}]})
+    (f,) = excepted_failures(root)
+    assert f.startswith("FAIL fingerprint/a/HOOKS.json") and "lacks `pm: \"approvato\"`" in f.what and f.rule == hc.D_HOOK02
+
+
+def test_the_excepted_check_is_red_on_an_entry_the_first_walk_does_not_see(tmp_path, monkeypatch):
+    root = excepted_series(tmp_path, {"fingerprint/a": [ROW], "fingerprint/b": [ROW, ROW]})
+    monkeypatch.setattr(hl, "folders", lambda r: ["fingerprint/a"])
+    (f,) = excepted_failures(root)
+    assert "saw 1 `excepted` entries and the HOOKS.json files on disk hold 3" in f.what
+
+
+def test_the_excepted_check_is_red_when_it_checked_nothing(tmp_path):
+    root = excepted_series(tmp_path, {"fingerprint/a": [{"form": "scope"}]})
+    (f,) = excepted_failures(root)
+    assert "the check looked at nothing" in f.what
 
 
 # --------------------------------------------------------------------------- scope (G60)

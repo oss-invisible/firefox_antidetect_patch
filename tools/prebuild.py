@@ -26,7 +26,7 @@ renamed body that is allowed).
     4  EQUIVALENCE      (--base) per file: identical | include-order | changed, token by token
     5  RESTORED         (--base) a Mozilla file the base changed and the head no longer does: byte-identical
                         to the tag, and nothing references what its old hunk introduced
-    6  OUR FILES        every source of ours is compiled or shipped by a build file; no two share a basename
+    6  OUR FILES        every source of ours is compiled or shipped by a build file; no two share a basename; only one file of ours calls GetHBFace( (G68)
     7  GTEST FILTER     every gtest suite of ours is matched by the default `gtest_filter` of release.yml
     8  REMOVED LINES    (--base) rule G51: per Mozilla file, the lines the head removes or rewrites (`-` lines of the
                         diff against the tag) are not more than the base's, unless a HOOKS.json entry of the file
@@ -1324,7 +1324,9 @@ def check_rename(proj: Project) -> list:
 
 
 # ============================================================================================ 3. Mozilla tokens
-THREE_FORMS = ("wrap-expression", "wrap-function", "declared-value")
+def _exception_approved(entry: dict) -> bool:
+    """The pm approved the exception of a HOOKS.json entry: the hand field `pm` of the contract (G35), or the pm named in the reason."""
+    return entry.get("pm") == hc.PM_APPROVED or bool(re.search(r"\bpm\b", entry.get("exception", ""), re.I))
 
 
 def _code_norm(line: str) -> str:
@@ -1350,17 +1352,20 @@ def mozilla_line_changes(proj: Project) -> list:
         except Exception:                                    # the contract's parser failing is not a finding of ours
             continue
         for hk in hooks:
-            if hk.kind == "rewrite" and hk.form in THREE_FORMS and hk.removed:
+            if hk.kind == "rewrite" and hk.form in hc.REWRITE_FORMS and hk.removed:
                 for r in hk.removed.split("\n"):
                     allowed[(p, hc.norm(r))] = hk.form
     recorded: dict = {}
-    exceptions: dict = {}
+    exceptions: dict = {}                                    # (file, line) -> the entry: an `excepted` entry is one, with its reason (G63)
     for e in proj.hook_entries():
-        key = (e.get("file"), hc.norm(e.get("removed", "") or ""))
-        if e.get("kind") == "rewrite" and e.get("form") in THREE_FORMS and key[1]:
-            recorded[key] = e["form"]
-        if e.get("exception"):
-            exceptions[key] = e["exception"]
+        for r in (e.get("removed", "") or "").split("\n"):  # an entry may remove several lines; each is looked up alone
+            key = (e.get("file"), hc.norm(r))
+            if not key[1]:
+                continue
+            if e.get("kind") == "rewrite" and e.get("form") in hc.REWRITE_FORMS:
+                recorded[key] = e["form"]
+            if e.get("exception"):
+                exceptions[key] = e
     out = []
     for p in proj.mozilla:
         for h in proj.hunks(p):
@@ -1384,16 +1389,18 @@ def mozilla_line_changes(proj: Project) -> list:
                     form, why = recorded.get(key) or allowed[key], "form"
                 elif key in exceptions:
                     form, why = "exception", "exception"
+                ex = exceptions.get(key) or {}
                 out.append({"file": p, "old_line": h["old_start"] + i, "text": x.strip(), "allowed": why,
-                            "form": form, "exception": exceptions.get(key, "")})
+                            "form": form, "exception": ex.get("exception", ""), "approved": bool(ex) and _exception_approved(ex)})
     for p in proj.deleted:
         if not proj.in_scope(p):
             continue
         t = proj.tag.read(p) or ""
         n = t.count("\n") + (1 if t and not t.endswith("\n") else 0)
-        ex = {(e.get("file")): e["exception"] for e in proj.hook_entries() if e.get("exception") and e.get("kind") in ("file", "delete")}
+        ex = {(e.get("file")): e for e in proj.hook_entries() if e.get("exception") and e.get("kind") in ("file", "delete")}
         out.append({"file": p, "old_line": 1, "text": "<whole file deleted: %d lines>" % n, "allowed": "exception" if p in ex else "",
-                    "form": "exception" if p in ex else "", "exception": ex.get(p, ""), "lines": n})
+                    "form": "exception" if p in ex else "", "exception": ex[p]["exception"] if p in ex else "", "lines": n,
+                    "approved": p in ex and _exception_approved(ex[p])})
     skipped = proj.backport_files()
     proj.stats[3] = "%d Mozilla files of backport folders left out" % len(skipped & set(proj.mozilla + proj.deleted)) if skipped else ""
     return [o for o in out if proj.in_scope(o["file"]) and o["file"] not in skipped]
@@ -1408,12 +1415,13 @@ def check_mozilla_tokens(proj: Project):
             continue
         where = "%s:%d" % (c["file"], c["old_line"])
         if c["allowed"] == "exception":
-            if not re.search(r"\bpm\b", c["exception"], re.I):
+            if not c["approved"]:
                 out.append(Finding.failed(3, fail(where, "the exception on this line does not say the pm approved it (`%s`)" % c["exception"],
                                    "write the approval into the `exception` field of HOOKS.json", RULE_ADD)))
             continue
         out.append(Finding.failed(3, fail(where, "Mozilla line changed or removed: %s" % c["text"],
-                           "keep Mozilla's line as it is and put the hook beside it (wrap-expression, wrap-function or declared-value), or record an exception with the pm's approval", RULE_ADD)))
+                           "keep Mozilla's line as it is and put the hook beside it (%s), or record an exception with the pm's approval"
+                           % ", ".join(hc.REWRITE_FORMS), RULE_ADD)))
     return out, changes
 
 
@@ -1603,6 +1611,14 @@ def check_our_files(proj: Project, tree_path: str | None = None) -> list:
         if len(ps) > 1 and any(proj.in_scope(p) for p in ps):
             out.append(Finding.failed(6, fail(ps[0], "rule G19: %d files of ours are named %s (%s)" % (len(ps), b, ", ".join(ps[1:])), "keep %s and rename each of the others (%s): `git mv` the file, under the same src/ directory, to a basename that no other file of ours has "
                  "(its directory's name in front of it), then change the moz.build, jar.mn, `mod` or #include line that names it" % (ps[0], ", ".join(ps[1:])), RULE_OWN)))
+    # rule G68 (hook_contract.GETHBFACE_ALLOWED_FILE): a file of ours calls GetHBFace( only in the file that defines StealthHBFace
+    for p in own:
+        if proj.in_scope(p) and ext_of(p) in C_EXT:
+            lines = hc.gethbface_lines(p, blank_for(p, proj.read(p) or ""))
+            if lines:
+                out.append(Finding.failed(6, fail(p, "rule G68: calls GetHBFace( at line %s; only %s calls it" % (", ".join(map(str, lines)), hc.GETHBFACE_ALLOWED_FILE),
+                     "call StealthGetHBFace(<font entry>) instead: its result is held by a named local for as long as the face is used and cannot be turned into a raw hb_face_t* "
+                     "from a temporary", RULE_OWN)))
     # the in-tree checker overlaps the build-list part
     if tree_path:
         script = Path(tree_path) / "build" / "stealth_check_build_files.py"

@@ -1,5 +1,6 @@
 {
  "modified": [
+  "docshell/base/CanonicalBrowsingContext.h",
   "toolkit/components/windowwatcher/moz.build",
   "toolkit/components/windowwatcher/nsWindowWatcher.cpp"
  ],
@@ -8,10 +9,23 @@
   "toolkit/components/windowwatcher/StealthWindowPlacement.h": "100644"
  },
  "sha256": {
-  "toolkit/components/windowwatcher/StealthWindowPlacement.cpp": "fdcac6fcaa4898c44731f0f9879f444bb0ea93510171374233dbd80b62c34fd8",
-  "toolkit/components/windowwatcher/StealthWindowPlacement.h": "2a6b9e18fc21e3a05bdb40fe74d5ec9d4fe35d636408cef2d0de2beaf03f3b70"
+  "toolkit/components/windowwatcher/StealthWindowPlacement.cpp": "fd44ea03f9ebac0bd10050690b85b578bfc082f5d1a346fc4a48b184d5e879c7",
+  "toolkit/components/windowwatcher/StealthWindowPlacement.h": "020f70bfa1d46dd2618454668b388ca6e71f339fbdd84e27524c3f72ba5b2b77"
  },
  "inventory": [
+  {
+   "file": "docshell/base/CanonicalBrowsingContext.h",
+   "category": "spoof",
+   "feature": "popup-default-position",
+   "prefs": [],
+   "added": 3,
+   "removed": 0,
+   "hunks": 3,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "after the members of the class (the three members follow one another)",
+   "notes": "The popup's position at birth: mStealthPopupPosition (Maybe of a device-pixel point), its accessor StealthPopupPosition() and the setter StealthSetPopupPosition (defined in StealthWindowPlacement.cpp). The position is set when the popup is created and read by the window origin."
+  },
   {
    "file": "toolkit/components/windowwatcher/moz.build",
    "category": "build",

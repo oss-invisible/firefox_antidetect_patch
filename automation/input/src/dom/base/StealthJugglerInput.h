@@ -12,6 +12,8 @@
 // dom/base/nsDOMWindowUtils.cpp and by nothing else; a second includer would
 // define the members twice and fail to link.
 
+#include "StealthChromeOffset.h"
+#include "StealthDragGesture.h"
 #include "Units.h"
 #include "mozilla/EventForwards.h"
 #include "mozilla/MouseEvents.h"
@@ -34,6 +36,15 @@
 #include "nsPoint.h"
 #include "nsServiceManagerUtils.h"
 #include "nsString.h"
+#include "nsXULAppAPI.h"
+
+// The one counter of the Juggler event ids: the mouse door and the drag door
+// draw from it, so an id names one event of the page whichever door sent it
+// and the ack (layout/base/StealthJugglerAck.h) tells them apart by id alone.
+static uint32_t StealthNextJugglerEventId() {
+  static uint32_t sJugglerEventId = 0;
+  return ++sJugglerEventId;
+}
 
 // Playwright: dispatch a synthetic mouse event and return a monotonically
 // incrementing event identifier. Restored from the FF146 Juggler patch;
@@ -49,8 +60,7 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
     bool aIsDOMEventSynthesized, bool aIsWidgetEventSynthesized,
     int32_t aButtons, uint32_t aIdentifier, double aLatency,
     uint32_t* aJugglerEventId) {
-  static uint32_t sJugglerEventId = 0;
-  *aJugglerEventId = ++sJugglerEventId;
+  *aJugglerEventId = StealthNextJugglerEventId();
 
   // Stealthfox [B299]: aLatency took the place of aDisablePointerEvent, which
   // this method accepted for FF146's signature and ignored (FF150's
@@ -105,8 +115,21 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
 
 // Stealthfox [B212]: a drag event needs its own door.
 //
-// jugglerSendDragEvent dispatches a synthetic DRAG event the way the
-// platform's own drop target does.
+// jugglerSendDragEvent dispatches a drag event the way the platform's own drop
+// target does, in the PARENT process, on the top-level widget of the browser
+// window, and returns the Juggler event id of the event.
+//
+// A drag has ONE session, and it belongs to the parent. The content process of
+// the page only starts it: its session is not synthesized (the
+// neverAllowSessionIsSynthesizedForTests of the drag service, set by Juggler in
+// the content processes only), so it sends PBrowser::InvokeDragSession, and the
+// parent's next mouse move from the mouse door begins the parent session
+// (EventStateManager::GenerateDragGesture). From then on the parent routes
+// every drag event of this door by itself, as it does for a real drag: the APZ
+// layers id of the point names the process that owns it, an out-of-process
+// frame included, and a session end goes to every browser of the session.
+// Before, the drag events were dispatched in the content process of the top
+// document and never reached a frame of another process.
 //
 // This is deliberately NOT a mode of jugglerSendMouseEvent. A drag event is a
 // WidgetDragEvent, not a WidgetMouseEvent, and routing it through the mouse
@@ -116,35 +139,38 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
 // dispatched at all - that is [B212], where the drop never reached the
 // target and drag_and_drop raised instead.
 //
-// The implementation mirrors nsNativeDragTarget::DispatchDragDropEvent, which
-// is the path a real OS drag takes, rather than the mIsSynthesizedForTests
-// path EventStateManager also offers: we want the engine on the same code path
-// a retail Firefox runs, for the same reason inputSource moved from 0 to
-// MOZ_SOURCE_MOUSE.
+// The implementation mirrors nsNativeDragTarget (widget/windows): the
+// dispatch of DispatchDragDropEvent, the session action of ProcessDrag, and
+// for the drop and the exit the end of the session that Drop and the end of
+// the source's drag loop do (nsNativeDragTarget::Drop, nsDragSession::
+// InvokeDragSessionImpl). It is not the mIsSynthesizedForTests path that
+// EventStateManager also accepts: both deliver the event, only one puts the
+// engine on the code path a retail Firefox runs, for the same reason
+// inputSource moved from 0 to MOZ_SOURCE_MOUSE.
 //
-// It used to go through jugglerSendMouseEvent, and that could never work:
-// nsContentUtils::SynthesizeMouseEvent maps ten mouse type strings and ends
-// with `return Err(NS_ERROR_FAILURE)`, so "dragover" failed on EVERY call, on
-// every page. The drop never reached the target and the whole gesture raised.
-//
-// This mirrors nsNativeDragTarget::DispatchDragDropEvent - the path a real OS
-// drag takes on Windows - and NOT the mIsSynthesizedForTests path that
-// EventStateManager also accepts. Both would deliver the event; only one puts
-// the engine on the code path a retail Firefox runs, and that is the same
-// reason inputSource moved from 0 to MOZ_SOURCE_MOUSE.
+// The id is the one of the mouse door's counter, and the renderer that
+// handles the event acks it (StealthJugglerAck.h): the caller learns that the
+// page has handled a dragover or a drop the way it learns it for a mouse
+// event. Whether the page called preventDefault is NOT reported back: the drop
+// decision is the page's, and the caller learns it from the session.
 NS_IMETHODIMP
 nsDOMWindowUtils::JugglerSendDragEvent(const nsAString& aType, float aX,
-                                       float aY, int32_t aModifiers) {
-  mozilla::EventMessage msg;
-  if (aType.EqualsLiteral("dragover")) {
-    msg = mozilla::eDragOver;
-  } else if (aType.EqualsLiteral("drop")) {
-    msg = mozilla::eDrop;
-  } else if (aType.EqualsLiteral("dragenter")) {
-    msg = mozilla::eDragEnter;
-  } else if (aType.EqualsLiteral("dragexit")) {
-    msg = mozilla::eDragExit;
-  } else {
+                                       float aY, int32_t aModifiers,
+                                       int32_t aButtons,
+                                       uint32_t* aJugglerEventId) {
+  *aJugglerEventId = 0;
+  // Named refusal: a drag session of the page lives in the parent. A content
+  // process that dispatched here would start a second one, which is the
+  // defect this door replaces.
+  if (!XRE_IsParentProcess()) {
+    return NS_ERROR_NOT_AVAILABLE;
+  }
+
+  // What each type of the door does is the table of StealthDragDoorStepOf, the
+  // one of the platform's drop target.
+  const mozilla::StealthDragDoorStep step =
+      mozilla::StealthDragDoorStepOf(aType);
+  if (!step.mKnown) {
     // Named refusal: the caller asked for something this door does not open.
     // Returning NS_ERROR_FAILURE here would reproduce the very defect above,
     // where a wrong type was indistinguishable from a broken engine.
@@ -162,24 +188,53 @@ nsDOMWindowUtils::JugglerSendDragEvent(const nsAString& aType, float aX,
     return NS_ERROR_FAILURE;
   }
 
-  mozilla::WidgetDragEvent event(true, msg, widget);
+  mozilla::WidgetDragEvent event(true, step.mMessage, widget);
   event.mRefPoint = nsContentUtils::ToWidgetPoint(
       mozilla::CSSPoint(aX, aY), offset, presShell->GetPresContext());
+  // The point of the top-level widget, as it was made: the dispatch may move
+  // the event's own point into the space of the process it goes to.
+  const mozilla::LayoutDeviceIntPoint widgetPoint = event.mRefPoint;
   event.mModifiers = nsContentUtils::GetWidgetModifiers(aModifiers);
+  // The buttons held when the event is made, as the platform's drop target
+  // reads them for every drag event it dispatches (nsNativeDragTarget::
+  // DispatchDragDropEvent -> ModifierKeyState::InitInputEvent -> InitMouseEvent,
+  // widget/windows/KeyboardLayout.cpp: GetKeyState of each button, at the
+  // moment of the event). The caller says them, as it does for a mouse event:
+  // the pressed button for the events of the drag, none for the drop, which
+  // the platform dispatches after the release.
+  event.mButtons = static_cast<int16_t>(aButtons);
   // A real drag carries the input source of the session that started it; ours
   // is always a mouse. Leaving this at the default would reintroduce the tell
   // that P2.4b removed from the mouse path.
   event.mInputSource = mozilla::dom::MouseEvent_Binding::MOZ_SOURCE_MOUSE;
+  *aJugglerEventId = StealthNextJugglerEventId();
+  event.mJugglerEventId = *aJugglerEventId;
 
-  // The real drop target sets the session's action from the modifier state
-  // before dispatching (nsNativeDragTarget::ProcessDrag ->
-  // GetGeckoDragAction): Ctrl+Shift LINK, Shift MOVE, Ctrl COPY. Without this
-  // the session keeps whatever action it was left with, and the dropEffect the
-  // page reads stops following the keys the user is holding.
-  if (nsCOMPtr<nsIDragService> dragService =
-          do_GetService("@mozilla.org/widget/dragservice;1")) {
+  nsCOMPtr<nsIDragService> dragService =
+      do_GetService("@mozilla.org/widget/dragservice;1");
+  if (dragService) {
     if (nsCOMPtr<nsIDragSession> session =
             dragService->GetCurrentSession(widget)) {
+      // The user's Escape marks the session before the exit is dispatched
+      // (the source's drag loop, nsNativeDragSource::QueryContinueDrag).
+      if (step.mUserCancelled) {
+        session->UserCancelled();
+      }
+      // The `drag` event at the drag source comes first, as the drop target of
+      // the platform does on every DragOver (nsNativeDragTarget::DragOver:
+      // FireDragEventAtSource(eDrag), then ProcessDrag). A source in another
+      // process fires its own `drag` when the dragover reaches it
+      // (BrowserChild::RecvRealDragEvent); this one is the source of the
+      // parent's session.
+      if (step.mFireDragAtSource) {
+        session->FireDragEventAtSource(mozilla::eDrag, event.mModifiers);
+      }
+      // The real drop target sets the session's action from the modifier
+      // state before dispatching (nsNativeDragTarget::ProcessDrag ->
+      // GetGeckoDragAction): Ctrl+Shift LINK, Shift MOVE, Ctrl COPY. Without
+      // this the session keeps whatever action it was left with, and the
+      // dropEffect the page reads stops following the keys the user is
+      // holding.
       uint32_t action = nsIDragService::DRAGDROP_ACTION_MOVE;
       if (event.IsControl()) {
         action = event.IsShift() ? nsIDragService::DRAGDROP_ACTION_LINK
@@ -189,11 +244,40 @@ nsDOMWindowUtils::JugglerSendDragEvent(const nsAString& aType, float aX,
     }
   }
 
-  // Whether the page called preventDefault is NOT reported back: the drop
-  // decision is the page's, and the caller learns it by watching for the
-  // event, which is what PageHandler already does. Returning it here would be
-  // a second source for the same fact.
-  widget->DispatchEvent(&event);
+  // DispatchInputEvent, not DispatchEvent: the input path is the one that
+  // gives the event its APZ layers id, which is what sends it to the process
+  // that owns the point.
+  widget->DispatchInputEvent(&event);
+
+  // A drop and an exit end the gesture: the platform's drop target ends the
+  // session at the drop (nsNativeDragTarget::Drop), and the source's drag loop
+  // ends it when the release found no drop target (nsDragSession::
+  // InvokeDragSessionImpl). The session is looked up again: the page may have
+  // ended it during the dispatch.
+  //
+  // The end point is set first, as retail sets it, and it is not the same
+  // point for the two:
+  // - a drop: the SCREEN point of the cursor (nsNativeDragTarget::Drop,
+  //   ::GetMessagePos then SetDragEndPoint, then EndDragSession), here the
+  //   declared screen point of the drop (StealthDropEndPoint);
+  // - no drop (the release found no drop target, or Escape): the drag loop of
+  //   the source ends the session with the cursor's position converted to the
+  //   client coordinates of the source window (nsDragService.cpp,
+  //   InvokeDragSessionImpl: ScreenToClient, then SetDragEndPoint and
+  //   EndDragSession), which is the point of the top-level widget.
+  if (step.mEndsSession && dragService) {
+    if (nsCOMPtr<nsIDragSession> session =
+            dragService->GetCurrentSession(widget)) {
+      mozilla::LayoutDeviceIntPoint end = widgetPoint;
+      if (step.mEnd == mozilla::StealthDragEnd::Screen) {
+        RefPtr<mozilla::dom::WindowContext> sourceTop =
+            session->GetSourceTopWindowContext();
+        end = mozilla::dom::StealthDropEndPoint(sourceTop, widgetPoint);
+      }
+      session->SetDragEndPoint(end.x.value, end.y.value);
+      session->EndDragSession(true, event.mModifiers);
+    }
+  }
   return NS_OK;
 }
 

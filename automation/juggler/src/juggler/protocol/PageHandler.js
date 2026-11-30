@@ -226,12 +226,16 @@ export class PageHandler {
     }
 
     this._isDragging = false;
+    // Whether the drag door has sent this gesture's `dragenter`: the platform's drop target sends one before the
+    // first `dragover` of a session, and one only.
+    this._dragEntered = false;
+    // The buttons the drag's last move held: the buttons of its events, and of the exit of a cancel.
+    this._dragButtons = 0;
     // The watcher that notices a drag being born lives as long as the GESTURE -
     // from the press to the release - not as long as one dispatch call. See
     // `_adoptDragSessionIfStarted` for why that distinction is the whole bug.
     this._dragGestureWatcher = null;
     this._lastMousePosition = { x: 0, y: 0 };
-    this._documentScopedWaits = new Map();     // fail -> {rootId, isMain}: the root the wait is aimed at
 
     // Frames the client has been told of. Never emptied, so an event that comes late for a frame that is
     // gone is still delivered, as it always was.
@@ -281,6 +285,11 @@ export class PageHandler {
     // process that handled the event, so the roots that did not get it ack it too, and the owner's ack can come after.
     this._ackedEvents = new Map();
     this._hitWaiters = new Set();
+    // The ids of mouse events the parent handled in the browser window and did not forward to the content process
+    // (an open popup takes the event): no content ack will come for them. Filled by the parent's own notification of
+    // the ack ("<type> <id> chrome"), which runs inside the dispatch, before the id is known to `_ownEventIds`, so it
+    // keeps every id it is told and is read by the ids this page sent.
+    this._chromeHandledEvents = new Set();
     this._landingVerdicts = new Map();   // rootId + ':' + rootToken -> {id, perType}
     this._eventListeners = [
       helper.on(this._pageTarget, PageTarget.Events.DialogOpened, this._onDialogOpened.bind(this)),
@@ -295,6 +304,7 @@ export class PageHandler {
       }),
       // The parent decided that a navigation leaves the docShell that started it: what that docShell says of it later is not its end.
       helper.addObserver(this._onNavigationMoved.bind(this), 'juggler-navigation-moved'),
+      helper.addObserver(this._onParentMouseAck.bind(this), 'juggler-mouse-event-hit-renderer'),
       helper.on(this._pageTarget, PageTarget.Events.Crashed, () => {
         this._session.emitEvent('Page.crashed', {});
       }),
@@ -366,6 +376,8 @@ export class PageHandler {
 
   async dispose() {
     this._disposed = true;
+    // The ready a closed page owed is never told: nobody waits for it.
+    this._framesOwingReady?.clear();
     this._frameLifecycle.dispose();
     this._frameEventsBeforeFrame.clear();
     // Each worker has a fan-in registered on the page's mux and a connector: the session that goes leaves none of
@@ -387,12 +399,40 @@ export class PageHandler {
   // `frameDocumentInserted` and then `pageReady`, and the commit waits for the frame to be announced (or behind a
   // name or a `load`) in _emitFrameKeyed. `Page.ready` goes the same way, under the key of the main frame the content
   // process names, and is never lost (see _emitFrameKeyed). With no frame named it leaves at once.
+  //
+  // The parent does not hear the two in that order: `pageReady` and the commit of the main frame are two tasks of the
+  // parent, and a page whose document is still being loaded (a popup that opens an address) said `pageReady` before its
+  // document came (measured on Windows: `Page.ready` 840.40111, `Page.navigationCommitted` 840.40126), so the client
+  // read a url of about:blank. A frame whose navigation is in flight owes its `Page.ready` to the commit of that document:
+  // it leaves right after the next commit of the frame, or after the end of the navigation if it ends without one.
   _onPageReady(event) {
+    // A page that was closed is told nothing.
+    if (this._disposed)
+      return;
     const frameId = event && event.frameId;
     if (frameId === undefined) {
       this._leaveForTheClient('Page.ready', undefined);
       return;
     }
+    if (this._frameNavigations.pendingNavigationId(frameId) !== undefined) {
+      this._readyOwedBy().add(frameId);
+      return;
+    }
+    this._emitFrameKeyed('Page.ready', undefined, frameId);
+  }
+
+  // The frames whose `Page.ready` waits for their document. Made on first use.
+  _readyOwedBy() {
+    if (!this._framesOwingReady)
+      this._framesOwingReady = new Set();
+    return this._framesOwingReady;
+  }
+
+  // `Page.ready` of a frame that owed it, told now (the commit of its document, the end of its navigation, or the frame
+  // going), in the order of the frame's events.
+  _payReady(frameId) {
+    if (this._disposed || !this._framesOwingReady || !this._framesOwingReady.delete(frameId))
+      return;
     this._emitFrameKeyed('Page.ready', undefined, frameId);
   }
 
@@ -544,21 +584,20 @@ export class PageHandler {
         return;
       }
     }
-    // The `load` of a frame is told when every frame below it that is loading has its first document (or was refused
-    // it, or is gone). The document of an iframe in another process is relayed by that process, the `load` of this frame
-    // by this frame's: the two channels are not ordered, and the client reads the frames when `load` comes. In the page
-    // the `load` follows the first document of each iframe that loads, and the parent sees the request of that document
-    // before any `load` above it, so the wait ends when the relay comes. What the frame says after its `load` waits
-    // behind it.
-    const behind = this._loadsBehindFirstDocuments().get(frameId);
+    // The `load` of a frame waits for what the processes below it have already said (`_holdLoadBehindBarrier`): the
+    // frames below it in other processes are relayed by those processes, the `load` by this frame's, and the channels
+    // are not ordered. What the frame says after its `load` waits behind it, in order.
+    const behind = this._barrierQueues().get(frameId);
     if (behind) {
       behind.push([protocolEventName, payload]);
       return;
     }
-    if (protocolEventName === 'Page.eventFired' && payload && payload.name === 'load' &&
-        this._frameBelowWithoutItsFirstDocument(frameId) !== undefined) {
-      this._loadsBehindFirstDocuments().set(frameId, [[protocolEventName, payload]]);
-      return;
+    if (protocolEventName === 'Page.eventFired' && payload && payload.name === 'load' && !this._pastBarrier().has(payload)) {
+      const targets = this._framesToAskBelow(frameId);
+      if (targets.length) {
+        this._holdLoadBehindBarrier(frameId, protocolEventName, payload, targets);
+        return;
+      }
     }
     if (frameId === undefined || this._reportedFrameIds.has(frameId))
       return this._leaveForTheClient(protocolEventName, payload);
@@ -599,42 +638,88 @@ export class PageHandler {
     return undefined;
   }
 
-  // A frame below `frameId` (announced, or held back) whose first navigation is in flight with no document yet.
-  _frameBelowWithoutItsFirstDocument(frameId) {
+  // frameId -> [[protocolEventName, payload]]: the `load` of a frame waiting for the processes below it, and what the
+  // frame said after it. Made on first use.
+  _barrierQueues() {
+    if (!this._loadsBehindBarrier)
+      this._loadsBehindBarrier = new Map();
+    return this._loadsBehindBarrier;
+  }
+
+  // The `load` payloads that went through their barrier: a `load` re-emitted after it does not wait twice.
+  _pastBarrier() {
+    if (!this._loadsPastBarrier)
+      this._loadsPastBarrier = new WeakSet();
+    return this._loadsPastBarrier;
+  }
+
+  // One frame to ask for each process (root) below `frameId` that is not the process of `frameId`: the frames below it,
+  // announced or held back, whose browsing context is still there. A frame in the root of `frameId` says what it has
+  // to say on the channel of that root, in order with the `load`: no round trip. A root that is not known yet keeps
+  // each of its frames.
+  _framesToAskBelow(frameId) {
+    if (frameId === undefined)
+      return [];
+    const rootOf = id => {
+      const browsingContext = this._pageTarget?.frameIdToBrowsingContext?.(id);
+      return browsingContext ? {root: this._contentChannel.frameRootOf(browsingContext)} : null;
+    };
+    const below = [];
     for (const id of this._liveFrameIds) {
-      if (id !== frameId && this._isBelow(this._parentOfFrame.get(id), frameId) &&
-          this._frameNavigations.waitsForItsFirstDocument(id))
-        return id;
+      if (id !== frameId && this._isBelow(this._parentOfFrame.get(id), frameId))
+        below.push(id);
     }
     for (const [id, held] of this._heldBackFrames) {
-      if (id !== frameId && this._isBelow(held.parentFrameId, frameId) && this._frameNavigations.waitsForItsFirstDocument(id))
-        return id;
+      if (id !== frameId && this._isBelow(held.parentFrameId, frameId))
+        below.push(id);
     }
-    return undefined;
-  }
-
-  // frameId -> [[protocolEventName, payload]]: the `load` of a frame waiting for the first document of a frame below it,
-  // and what the frame said after it. Made on first use.
-  _loadsBehindFirstDocuments() {
-    if (!this._behindFirstDocuments)
-      this._behindFirstDocuments = new Map();
-    return this._behindFirstDocuments;
-  }
-
-  // The `load`s that no frame below holds any more go, each with what its frame said after it, in order. Called when a
-  // frame gets its first document, is refused it, or goes.
-  _releaseLoadsBehindFirstDocuments() {
-    for (const [frameId, queue] of [...this._loadsBehindFirstDocuments()]) {
-      if (this._frameBelowWithoutItsFirstDocument(frameId) !== undefined)
+    if (!below.length)
+      return [];
+    const mine = rootOf(frameId);
+    const asked = new Set();
+    const targets = [];
+    for (const id of below) {
+      const found = rootOf(id);
+      if (!found)
         continue;
-      this._loadsBehindFirstDocuments().delete(frameId);
-      for (const [protocolEventName, payload] of queue)
-        this._emitFrameKeyed(protocolEventName, payload, frameId);
+      if (found.root !== null) {
+        if ((mine && mine.root === found.root) || asked.has(found.root))
+          continue;
+        asked.add(found.root);
+      }
+      targets.push(id);
     }
+    return targets;
+  }
+
+  // The `load` of `frameId` waits until each process below it has answered a barrier: what that process said before
+  // (the first document of its frames, which it says before their `load`) has arrived by then, on the same channel
+  // and in order. No time is waited for: an answer, a refusal (the root is gone, the frame is gone, the actor was
+  // destroyed, the connector is disposed) or the end of the frame ends it. A frame that detaches takes the queue.
+  _holdLoadBehindBarrier(frameId, protocolEventName, payload, targets) {
+    const queue = [[protocolEventName, payload]];
+    this._barrierQueues().set(frameId, queue);
+    const asks = targets.map(id => {
+      try {
+        return this._contentPage.send('barrier', {frameId: id});
+      } catch (e) {
+        return Promise.reject(e);
+      }
+    });
+    Promise.allSettled(asks).then(() => {
+      if (this._disposed || this._barrierQueues().get(frameId) !== queue)
+        return;
+      this._barrierQueues().delete(frameId);
+      this._pastBarrier().add(payload);
+      for (const [name, held] of queue)
+        this._emitFrameKeyed(name, held, frameId);
+    });
   }
 
   // A browsing context of this page that went without the client ever hearing of it: nothing waits for it.
   _dropBufferedFrameEvents(frameId) {
+    // The ready of the page that waited for the frame's document is not lost with it either.
+    this._payReady(frameId);
     // A frame the content process told the client of is not dropped: its events leave at once, as they did.
     if (!this._reportedFrameIds.has(frameId))
       this._droppedFrameIds.add(frameId);
@@ -735,8 +820,10 @@ export class PageHandler {
         this._emitFrameKeyed('Page.navigationAborted', payload, frameId);
         // The navigation was cut and the document stays: the frames that attached meanwhile are its own, and no commit
         // will tell them. (Not while a newer navigation of the frame is in flight: that one will.)
-        if (this._frameNavigations.pendingNavigationId(frameId) === undefined)
+        if (this._frameNavigations.pendingNavigationId(frameId) === undefined) {
           this._announceHeldBackFramesBelow(frameId);
+          this._payReady(frameId);
+        }
         break;
       case 'initialloadfailed':
         // A frame refused its first load never fires `DOMContentLoaded` or `load`: whoever waits for them is told.
@@ -744,8 +831,6 @@ export class PageHandler {
           this._emitFrameKeyed('Page.eventFired', {frameId, name: eventName}, frameId);
         break;
     }
-    if (this._behindFirstDocuments?.size)
-      this._releaseLoadsBehindFirstDocuments();
   }
 
   _onNavigationCommitted(params) {
@@ -810,32 +895,40 @@ export class PageHandler {
   }
 
   _commitNow(params) {
+    // `newDocument`: the commit is of a document that replaces the frame's (a navigation's, or one restored from the
+    // cache); false for a document the frame is said to have already (FrameNavigations.onFrameKnown), which takes no frame
+    // away and releases none. A commit that says nothing is a new document. The client is not told the flag.
+    const {newDocument = true, ...told} = params;
     // The workers of the frames this commit takes away end FIRST. The client drops those frames when the document
     // commits, and the stock client closes the workers of a frame at the commit before it commits (ffPage.ts
     // _onNavigationCommitted); a worker told ended AFTER the commit named a frame the client no longer has. The old
     // process says so itself most of the time (enterCache), so the order was right 29 times in 30 and, when that
     // message was dropped (the new actor was already bound), the release below sent it after the commit.
-    this._endWorkersBelow(params.frameId);
+    if (newDocument)
+      this._endWorkersBelow(params.frameId);
     try {
-      this._emitFrameKeyed('Page.navigationCommitted', params, params.frameId);
+      this._emitFrameKeyed('Page.navigationCommitted', told, params.frameId);
+      this._payReady(params.frameId);
     } finally {
       // The main frame's id is the browser's: `mainframe-<browserId>`. A subframe's navigation leaves the
       // documents of the page where they are. A session that is gone refuses the event, not the eviction.
       if (typeof params.frameId === 'string' && params.frameId.startsWith('mainframe-'))
         this._pageNetwork?.onMainFrameNavigationCommitted(params.navigationId);
-      this._forgetFramesBelow(params.frameId);
-      // A document restored from the back-forward cache keeps its frames, in every process. The content process
-      // reports the ones it holds (PageAgent._onDocumentRestored); the ones in other processes are known to the
-      // parent only, which says them again. A new document has the frames that attached while it was being
-      // loaded, which were held back (_onFrameSeenByTheParent); its old frames are not said again.
-      if (typeof params.navigationId === 'string' && params.navigationId.startsWith('nav-bfcache-')) {
-        this._restoreBeingSaid = true;
-        this._reannounceAfterRestore(params.frameId);
-      } else
-        this._announceHeldBackFramesBelow(params.frameId);
-      // The first document of a frame below a `load` that waits for it (a commit that waited for its name ends here).
-      if (this._behindFirstDocuments?.size)
-        this._releaseLoadsBehindFirstDocuments();
+      // A frame that attached while its parent navigated was held back, and is released by the commit of that navigation,
+      // not by a commit of the same document said again between its attach and its commit: the new document would
+      // then drop it, and nothing would say it again.
+      if (newDocument) {
+        this._forgetFramesBelow(params.frameId);
+        // A document restored from the back-forward cache keeps its frames, in every process. The content process
+        // reports the ones it holds (PageAgent._onDocumentRestored); the ones in other processes are known to the
+        // parent only, which says them again. A new document has the frames that attached while it was being
+        // loaded, which were held back (_onFrameSeenByTheParent); its old frames are not said again.
+        if (typeof params.navigationId === 'string' && params.navigationId.startsWith('nav-bfcache-')) {
+          this._restoreBeingSaid = true;
+          this._reannounceAfterRestore(params.frameId);
+        } else
+          this._announceHeldBackFramesBelow(params.frameId);
+      }
     }
   }
 
@@ -876,8 +969,6 @@ export class PageHandler {
       // ours to release now: the detach of the frame that comes later finds the frame not live any more.
       this._releaseFrame(id, {tellClient: false});
     }
-    if (below.length && this._behindFirstDocuments?.size)
-      this._releaseLoadsBehindFirstDocuments();
   }
 
   // What the handler keeps for a frame that ended: its workers end (the process that held them may be gone, or
@@ -973,6 +1064,7 @@ export class PageHandler {
     // never announced. The detach the engine says of each of them later finds them gone: said once.
     this._detachFramesBelow(frameId);
     this._heldBackFrames.delete(frameId);
+    this._payReady(frameId);
     // A frame the handler does not hold live (the client dropped it at a commit above it, or never heard of it)
     // still leaves nothing behind; only a frame the client knows is told of its end.
     const live = this._liveFrameIds.delete(frameId);
@@ -987,10 +1079,8 @@ export class PageHandler {
       this._tellNetworkEndsHeldBehindLoad(frameId);
       this._session.emitEvent('Page.frameDetached', {frameId});
     }
-    // A frame that goes holds no `load` above it any more; nor does a frame whose own `load` waited.
-    this._behindFirstDocuments?.delete(frameId);
-    if (this._behindFirstDocuments?.size)
-      this._releaseLoadsBehindFirstDocuments();
+    // A frame whose own `load` waited for a barrier goes with its queue: the answer, when it comes, finds nothing.
+    this._barrierQueues().delete(frameId);
   }
 
   // What the queue behind the `load` of a frame that detaches holds of the network: each `Network.requestFinished` and
@@ -999,7 +1089,7 @@ export class PageHandler {
   // never heard of: it is dropped whole, so no end goes out without its start. The rest of the queue is dropped with the
   // frame, as it always was.
   _tellNetworkEndsHeldBehindLoad(frameId) {
-    const queue = this._behindFirstDocuments?.get(frameId);
+    const queue = this._barrierQueues().get(frameId);
     if (!queue)
       return;
     const isEnd = name => name === 'Network.requestFinished' || name === 'Network.requestFailed';
@@ -1460,13 +1550,17 @@ export class PageHandler {
     // key events don't fire if we are dragging.
     if (this._isDragging) {
       if (type === 'keydown' && key === 'Escape') {
-        await this._sendToCurrentDocument('dispatchDragEvent', {
-          type: 'dragover',
-          x: this._lastMousePosition.x,
-          y: this._lastMousePosition.y,
-          modifiers: 0
-        });
-        await this._sendToCurrentDocument('dispatchDragEvent', {type: 'dragend'});
+        // The platform's drag loop ends a cancelled drag with the exit of the drop target and the end of the
+        // session, marked as the user's: that is the door's `dragcancel`. The parent session may not exist yet
+        // (the content process has started the drag and the parent has not begun its own): then the release that
+        // follows ends the content's, as Mozilla does when the parent's gesture stops
+        // (EventStateManager::StopTrackingDragGesture).
+        const session = this._parentDragSession();
+        if (session) {
+          const page = await this._pagePixels();
+          const point = page.inWindow(this._lastMousePosition.x, this._lastMousePosition.y);
+          this._sendDragEvent(this._pageTarget._window, 'dragcancel', point.x, point.y, 0, this._dragButtons);
+        }
         // Escape ends the gesture as surely as the release does, and the
         // watcher goes with it: it still holds the `dragstart` that started
         // this drag, so without this the next `mousemove` would adopt the very
@@ -1505,58 +1599,29 @@ export class PageHandler {
   }
 
   /**
-   * The content end we were talking to is gone, so everything aimed at it ends.
+   * A root's content went: `{rootId, isMain}`. The gesture ends with the main root's: a drag begun there has no
+   * page left to receive it, and the parent session, which does not depend on content speaking, ends with it. The
+   * end of a frame's process leaves the page's gesture where it is.
    *
-   * ⛔ A REQUEST AIMED AT A DOCUMENT USED TO OUTLIVE THE DOCUMENT. SimpleChannel
-   * keeps a pending request across a transport reset so that a NEW actor can
-   * replay it - right for a transport hiccup, wrong for anything only the old
-   * document could answer. Observed both ways: a `dispatchDragEvent` replayed
-   * into the NEXT document, and - on a reload during a drag - the actor removed
-   * with no replacement, the request pending for the life of the page, and
-   * `Page.dispatchMouseEvent` never answering again while `evaluate` and `url`
-   * kept working. [B216]
+   * It is `PageTarget.removeActor` that signals it, because that is the one measured to still arrive: it runs in
+   * the parent. `pageNavigationCommitted` and `pageReady` were tried first and do not arrive in that case - they
+   * come from content, which has stopped. [B216]
    *
-   * The transport is not the place to fix that: it does not know what a
-   * document is and should not. The caller does, and says so through
-   * `_sendToCurrentDocument`. This is the signal that ends those waits, and it
-   * is `PageTarget.removeActor` because that is the one measured to still
-   * arrive: it runs in the parent and does not depend on content speaking.
-   * `pageNavigationCommitted` and `pageReady` were tried first and do not
-   * arrive in that case - they come from content, which has stopped.
-   *
-   * ⛔ AND IT ENDS ONLY THE GESTURE AND THESE WAITS. An earlier version also
-   * disposed every pending event watcher here, on every actor swap - which is
-   * every navigation - and that broke input delivery: full e2e red 2 runs out
-   * of 2 on two different pointer actions, green 2 out of 2 without it. The
-   * gesture's own watcher already ends with the gesture.
+   * AND IT ENDS ONLY THE GESTURE. An earlier version also disposed every pending event watcher here, on every
+   * actor swap - which is every navigation - and that broke input delivery: full e2e red 2 runs out of 2 on two
+   * different pointer actions, green 2 out of 2 without it. The gesture's own watcher already ends with the
+   * gesture.
    */
-  // A root's content went: `{rootId, isMain}`. The gesture ends with the main root's, and a wait aimed at
-  // a root ends with it; the end of a frame's process leaves the page's gesture and waits where they are.
-  _onContentDetached({rootId, isMain} = {isMain: true}) {
+  _onContentDetached({isMain} = {isMain: true}) {
     if (isMain)
       this._endGesture();
-    for (const [fail, wait] of [...this._documentScopedWaits]) {
-      if (wait.rootId === rootId || (isMain && wait.isMain)) {
-        this._documentScopedWaits.delete(fail);
-        fail(new Error('the document this was aimed at is gone'));
-      }
-    }
   }
 
   /**
-   * Send to content, and give up if the document it was aimed at goes away.
-   * The plain `send` has no end of its own: see `_onContentDetached`.
+   * Whether the page has begun a drag in this gesture: the gesture's `dragstart` was seen, or the drag is adopted.
    */
-  async _sendToCurrentDocument(methodName, params) {
-    let fail;
-    const abandoned = new Promise((_, reject) => { fail = reject; });
-    // The drag is the main root's. A flag, not only its id: the id of the main root changes with the top.
-    this._documentScopedWaits.set(fail, {rootId: this._contentChannel.mainRootId(), isMain: true});
-    try {
-      return await Promise.race([this._contentPage.send(methodName, params), abandoned]);
-    } finally {
-      this._documentScopedWaits.delete(fail);
-    }
+  _dragStarted() {
+    return this._isDragging || !!this._dragGestureWatcher?.hasEvent('dragstart');
   }
 
   _disposeDragGestureWatcher() {
@@ -1579,13 +1644,57 @@ export class PageHandler {
    *
    * A page in that state is not degraded, it is dead to the pointer: every
    * later `mousedown` returns at once, every `mousemove` is redirected to
-   * `dispatchDragEvent`, and the page sees neither `mouseover` nor a click.
+   * the drag door, and the page sees neither `mouseover` nor a click.
    * Nothing recovers it, because the only two places that cleared the flag both
    * require being in a drag that ends well. [B216]
    */
   _endGesture() {
+    const wasDragging = this._isDragging;
     this._isDragging = false;
+    this._dragEntered = false;
+    this._dragButtons = 0;
     this._disposeDragGestureWatcher();
+    // A drag session of the parent that the gesture did not end (a reload, a closed page, a release that was
+    // refused) ends with the gesture, as undone: nothing was dropped. A session the door already ended is gone
+    // from the service, and there is nothing to do. The service has one session for the whole browser: only a
+    // gesture that was dragging can own it, and the parent session of another page's drag is not this one's to end.
+    const session = wasDragging ? this._parentDragSession() : null;
+    if (session) {
+      try {
+        session.endDragSession(false, 0);
+      } catch (e) {
+        // EndDragSessionImpl refuses exactly a session that is already over.
+      }
+    }
+  }
+
+  /**
+   * The drag session of the parent process, if there is one: the single session of a drag of the page. The
+   * content process starts the drag (the `dragstart` of the page) and the parent's first mouse move after it
+   * begins this session; every drag event of the drag door belongs to it.
+   */
+  _parentDragSession() {
+    return Cc["@mozilla.org/widget/dragservice;1"].getService(Ci.nsIDragService).getCurrentSession();
+  }
+
+  /**
+   * A drag event through the drag door of the parent (`windowUtils.jugglerSendDragEvent`), at a point of the window
+   * that `page.inWindow` gave, its id kept as this page's own like a mouse event's.
+   */
+  _sendDragEvent(win, type, x, y, modifiers, buttons) {
+    return this._keepOwnEventId(win.windowUtils.jugglerSendDragEvent(type, x, y, modifiers, buttons));
+  }
+
+  /**
+   * The drag events of a move while the parent has its session: the `dragenter` once, then the `dragover`. The id of
+   * the last one is what the command waits for.
+   */
+  _sendDragMove(win, point, modifiers, buttons) {
+    if (!this._dragEntered) {
+      this._dragEntered = true;
+      this._sendDragEvent(win, 'dragenter', point.x, point.y, modifiers, buttons);
+    }
+    return this._sendDragEvent(win, 'dragover', point.x, point.y, modifiers, buttons);
   }
 
   /**
@@ -1712,10 +1821,33 @@ export class PageHandler {
   }
 
   /**
+   * The parent process's own notification of the ack of a mouse event: "<type> <id> <what the parent did>". "remote":
+   * the event was posted to the content process, whose ack the wait is for. "chrome": the parent handled it and the
+   * renderer of the page never sees it (a popup of the browser window took it): nothing will ack it.
+   */
+  _onParentMouseAck(subject, topic, info) {
+    const [, id, what] = String(info).split(' ');
+    if (what !== 'chrome' || !(+id > 0))
+      return;
+    this._chromeHandledEvents.add(+id);
+    if (this._chromeHandledEvents.size > 256)       // the same bound as the ids sent
+      this._chromeHandledEvents.delete(this._chromeHandledEvents.values().next().value);
+  }
+
+  // Was the event `id` handled by the browser window, with no content ack to come? Not for a page that lives in the
+  // parent process (a <browser> that is not remote): its own frame tree acks in this process.
+  _handledByTheBrowserWindow(id) {
+    return this._chromeHandledEvents.delete(id) && !!this._pageTarget.linkedBrowser()?.isRemoteBrowser;
+  }
+
+  /**
    * A mouse event to the widget, its id kept as this page's own (see `_ownEventIds`).
    */
   _sendMouseEvent(win, ...args) {
-    const id = win.windowUtils.jugglerSendMouseEvent(...args);
+    return this._keepOwnEventId(win.windowUtils.jugglerSendMouseEvent(...args));
+  }
+
+  _keepOwnEventId(id) {
     this._ownEventIds.add(id);
     if (this._ownEventIds.size > 256)       // the ids of events that were never acked do not stay for good
       this._ownEventIds.delete(this._ownEventIds.values().next().value);
@@ -1796,6 +1928,13 @@ export class PageHandler {
 
   async _awaitInputHandled(eventId, type, landingToken) {
     try {
+      // A popup of the browser window took the event: the content process never gets it and no ack comes, so the
+      // answer is now. Only an armed landing has an answer to give; a plain event answers null, as ever.
+      if (this._handledByTheBrowserWindow(eventId)) {
+        return landingToken
+          ? {type, landed: false, seen: 0, on: 'handled by the browser window (a popup)'}
+          : null;
+      }
       // The root that owns the landing is the one whose ack is waited for (not read: the verdict is taken after).
       const owner = landingToken ? this._contentChannel.armedEntry(landingToken) : undefined;
       const outcome = await this._awaitBounded(this._whenInputHit(eventId, owner), 'mouse event ' + eventId);
@@ -1865,11 +2004,33 @@ export class PageHandler {
         return x >= 0 && y >= 0 && x * zoom <= rect.width && y * zoom <= rect.height;
       },
       // The point in the window. Read when asked, so after any scroll of the
-      // <browser> itself.
+      // <browser> itself. The <browser> starts at a whole number of device
+      // pixels: see _browserOrigin.
       inWindow: (x, y) => {
-        const rect = browser.getBoundingClientRect();
-        return { x: x * zoom + rect.left, y: y * zoom + rect.top };
+        const origin = this._browserOrigin();
+        return { x: x * zoom + origin.left, y: y * zoom + origin.top };
       },
+    };
+  }
+
+  /**
+   * Where the <browser> starts in this window, in CSS pixels, snapped to a WHOLE number of device pixels.
+   *
+   * The parent converts every input event for the page with the offset of the <browser>, and that offset is whole at its birth
+   * (nsDisplayRemote's offset is rounded to device pixels, layout/generic/StealthRemoteLayerOffset.h, the same rounding as
+   * BrowserParent::GetChildProcessOffset). The layout rect of the <browser> is not whole where the chrome above it is not: a
+   * fractional origin added here made the page see R(R(x * s + T) - T), one pixel off for some x. With the whole origin the page
+   * sees R(x * s), as for a real mouse. The rounding is Gecko's: the origin in app units (60 per CSS pixel), divided by the
+   * window's app units per device pixel (60 / devicePixelRatio, a whole number), rounded half up.
+   */
+  _browserOrigin() {
+    const AU_PER_CSS_PX = 60;
+    const rect = this._pageTarget._linkedBrowser.getBoundingClientRect();
+    const appUnitsPerDevicePixel = Math.round(AU_PER_CSS_PX / this._pageTarget._window.devicePixelRatio);
+    const wholeDevicePixels = css => Math.round(Math.round(css * AU_PER_CSS_PX) / appUnitsPerDevicePixel);
+    return {
+      left: wholeDevicePixels(rect.left) * appUnitsPerDevicePixel / AU_PER_CSS_PX,
+      top: wholeDevicePixels(rect.top) * appUnitsPerDevicePixel / AU_PER_CSS_PX,
     };
   }
 
@@ -1974,10 +2135,22 @@ export class PageHandler {
     // 1. Event is dispatched to a proper renderer.
     // 2. We receive an ack from the renderer for the dispatched event.
     await this._pageTarget.activateAndRun(async () => {
-      this._pageTarget.ensureContextMenuClosed();
+      // Menus close on the PRESS, as the platform's own rollup does, and never on the release or on a move. Windows
+      // rolls the popups up on WM_LBUTTONDOWN / WM_RBUTTONDOWN / WM_MBUTTONDOWN and on the wheel
+      // (nsWindow::DealWithPopups, widget/windows/nsWindow.cpp), GTK in OnButtonPressEvent and OnScrollEvent
+      // (nsWindow::CheckForRollup, widget/gtk/nsWindow.cpp); the release of a button reaches neither. The reason of
+      // the call is a context menu that captures the mouse events on Linux: the press closes it before the
+      // event goes on, and every event after it has nothing to capture it. Closing on the release as well hid the
+      // select dropdown that the parent had opened for the click's own press (Forms:ShowDropDown), whenever
+      // it arrived before the release: the release of the click closed the popup the click had opened.
+      if (type === 'mousedown')
+        this._pageTarget.ensureContextMenuClosed();
       // If someone asks us to dispatch mouse event outside of viewport, then we normally would drop it.
       if (!page.contains(x, y)) {
-        if (type !== 'mousemove')
+        // A drag never reaches the tab strip: while one is on (the page has begun it), the move that leaves the page
+        // is dropped like every other event outside it, instead of being the move off the web content below, which
+        // would be a mouse move of the window's corner for the parent session to carry.
+        if (type !== 'mousemove' || this._dragStarted())
           return;
 
         // A special hack: if someone tries to do `mousemove` outside of
@@ -2026,12 +2199,17 @@ export class PageHandler {
         // born during an earlier call, or in the gap between two of them.
         await this._adoptDragSessionIfStarted();
         if (this._isDragging) {
-          // The reply is the acknowledgement: jugglerSendDragEvent dispatches
-          // synchronously in the content process, so when it answers the
-          // dragover has reached the page or never will. It used to wait as well
-          // for the page's `dragover` to be reported, without a bound, and an
-          // event that reached no frame stopped the activation chain for good.
-          await this._sendToCurrentDocument('dispatchDragEvent', {type:'dragover', x, y, modifiers});
+          // The page has begun a drag; its session is the parent's. Until the parent has one, this move is a mouse
+          // move of the window like any other: the parent's drag gesture starts its session on it
+          // (EventStateManager::GenerateDragGesture). Then the drag door's events carry the drag, to whichever
+          // process owns the point; the id of the last one is what the command waits for.
+          if (!this._parentDragSession())
+            await sendEvents(['mousemove']);
+          if (this._parentDragSession()) {
+            // The buttons the gesture holds, which the platform reads at each event of the drag.
+            this._dragButtons = buttons;
+            lastEventId = this._sendDragMove(win, page.inWindow(x, y), modifiers, buttons);
+          }
           return;
         }
 
@@ -2088,14 +2266,35 @@ export class PageHandler {
         await this._adoptDragSessionIfStarted();
         try {
           if (this._isDragging) {
-            // Each reply is the acknowledgement (see the mousemove above).
-            await this._sendToCurrentDocument('dispatchDragEvent', {type: 'dragover', x, y, modifiers});
-            await this._sendToCurrentDocument('dispatchDragEvent', {type: 'drop', x, y, modifiers});
-            await this._sendToCurrentDocument('dispatchDragEvent', {type: 'dragend', x, y, modifiers});
-            // NOTE:
-            // - 'drop' event might not be dispatched at all, depending on dropAction.
-            // - 'dragend' event might not be dispatched at all, if the source element was removed
-            //   during drag. However, it'll be dispatched synchronously in the renderer.
+            // The release reaches the parent before it ended the content's wait: with no parent session yet, one
+            // move at the release point begins it, as a real mouse's last move does.
+            if (!this._parentDragSession())
+              await sendEvents(['mousemove']);
+            if (this._parentDragSession()) {
+              // The last `dragover`, at the release point, handled by the page before the answer is read: the
+              // drop effect the page chose comes from the page's own process to the parent session.
+              const point = page.inWindow(x, y);
+              // The platform reads the buttons at each event: the last `dragover` is before the release, and holds
+              // the button the command releases; the drop and the exit come after it and do not.
+              const released = [1, 4, 2, 8, 16][button] || 0;
+              const overId = this._sendDragMove(win, point, modifiers, (buttons || 0) | released);
+              lastEventId = overId;
+              await this._awaitInputHandled(overId, 'dragover', 0);
+              // As the platform's drag loop: a drop when the target accepted (a drop effect), the exit of the
+              // target when it did not. Each ends the session, and the session ends the drag of the source
+              // in its own process.
+              const dropEffect = this._parentDragSession()?.dataTransfer?.dropEffect;
+              lastEventId = this._sendDragEvent(win, dropEffect !== 'none' ? 'drop' : 'dragexit', point.x, point.y, modifiers,
+                  (buttons || 0) & ~released);
+              // NOTE:
+              // - 'drop' event might not be dispatched at all, depending on dropAction.
+              // - 'dragend' reaches the source from the session's end, in the source's process, and
+              //   might not at all if the source element was removed during the drag.
+            } else {
+              // The parent never began a session: its release stops its gesture and tells every process that
+              // started a drag to stop it (EventStateManager::StopTrackingDragGesture).
+              await sendEvents(['mouseup']);
+            }
           } else {
             await sendEvents(['mouseup']);
           }

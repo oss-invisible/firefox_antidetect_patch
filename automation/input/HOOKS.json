@@ -84,8 +84,8 @@
   "function": "interface nsIDOMWindowUtils : nsISupports {",
   "kind": "add",
   "form": "member",
-  "line": "  [can_run_script] void jugglerSendDragEvent(in AString aType, in float aX, in float aY, in long aModifiers);  // STEALTH-HOOK(automation/input)",
-  "test": "wrapper:tests/test_a_pointer_event_is_handled_before_the_call_returns_e2e.py::test_each_pointer_call_answers_after_the_page_handled_its_event"
+  "line": "  [can_run_script] unsigned long jugglerSendDragEvent(in AString aType, in float aX, in float aY, in long aModifiers, in long aButtons);  // STEALTH-HOOK(automation/input)",
+  "test": "node:juggler/tests/a_juggler_drag_is_one_session_owned_by_the_parent.test.mjs#the idl declares the door with an id to return, and the drag service attribute exists"
  },
  {
   "file": "dom/ipc/CoalescedMouseData.cpp",

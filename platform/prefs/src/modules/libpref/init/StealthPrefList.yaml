@@ -219,8 +219,9 @@
 # Windows 11 at the four persona scales (known bugs B258, B261). Device
 # pixels because that is where the rule is one rule: an invisible resize border
 # on three sides (8, 9, 11, 13 at 100/125/150/200%), the browser UI above the
-# content of a maximized window, the popup UI above its content, and the
-# default position of a popup opened without one. The engine converts with the
+# content of a maximized window and the popup UI above its content. (A popup's
+# position is not declared here: the engine computes it at birth from
+# Firefox's own rule.) The engine converts with the
 # window's own scale and Gecko's rounding, as it does for the real values, so
 # 107 device pixels at 1.25 read 85.6 CSS like retail does.
 #
@@ -243,7 +244,12 @@
   value: -1
   mirror: always
 
-- name: zoom.stealth.screen.popup_position
+# A popup: from the window top (border included) to the top of its client area,
+# in device pixels (31, 38, 45, 58 at 100/125/150/200%; round 5 of the retail
+# captures, WINDOW_GEOMETRY_POPUP_FRAME.csv). popup_ui above is the content top;
+# this is the client top, the origin an out-of-process frame reads before its
+# first matrix.
+- name: zoom.stealth.screen.popup_client_top
   type: RelaxedAtomicInt32
   value: -1
   mirror: always

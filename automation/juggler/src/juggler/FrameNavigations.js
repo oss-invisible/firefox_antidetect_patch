@@ -53,7 +53,7 @@
 // reporter that is not told is what it was.
 //
 // `emit(name, payload, frameId)`: 'navigationstarted' {frameId, navigationId}, 'navigationcommitted'
-// {frameId, navigationId, url, name}, 'navigationaborted' {frameId, navigationId, errorText},
+// {frameId, navigationId, url, name, newDocument}, 'navigationaborted' {frameId, navigationId, errorText},
 // 'initialloadfailed' {frameId}: a frame that never committed a document of its own was refused its first load.
 
 // A diagnostic trace, off unless the parent's environment asks for it (Trace.js). Tolerant: a file loaded
@@ -106,12 +106,6 @@ export class FrameNavigations {
   pendingNavigationId(frameId) {
     const pending = this._pending.get(frameId);
     return pending ? pending.navigationId : undefined;
-  }
-
-  // The frame's first navigation is in flight: no document of its own told yet, and its first load not refused. In the
-  // page, the `load` of a document above it comes after this frame's first document (PageHandler holds it till then).
-  waitsForItsFirstDocument(frameId) {
-    return this._pending.has(frameId) && !this._initialDone.has(frameId);
   }
 
   lastCommittedNavigationId(frameId) {
@@ -218,7 +212,7 @@ export class FrameNavigations {
           traceNavigations('navigations', 'commit after abort: contract broken', {frameId, navigationId, url});
         this._committed.set(frameId, navigationId);
         this._initialDone.add(frameId);
-        this._tellCommit(frameId, navigationId, url, name);
+        this._tellCommit(frameId, navigationId, url, name, true);
       } else {
         traceNavigations('navigations', 'document dropped: its navigation is not pending, replaced or returned', {frameId, url, navigationId});
       }
@@ -233,7 +227,7 @@ export class FrameNavigations {
         this._replaced.get(frameId).delete(theirs);
         this._committed.set(frameId, theirs);
         this._initialDone.add(frameId);
-        this._tellCommit(frameId, theirs, url, name);
+        this._tellCommit(frameId, theirs, url, name, true);
         return;
       }
     }
@@ -252,7 +246,7 @@ export class FrameNavigations {
     this._committed.set(frameId, pending.navigationId);
     this._remember(frameId, pending.navigationId);
     this._initialDone.add(frameId);
-    this._tellCommit(frameId, pending.navigationId, url, name);
+    this._tellCommit(frameId, pending.navigationId, url, name, true);
   }
 
   // The newest navigation of the frame replaced before it was heard from that went by `url`, or undefined.
@@ -268,13 +262,16 @@ export class FrameNavigations {
     return theirs;
   }
 
-  _tellCommit(frameId, navigationId, url, name) {
+  // `newDocument`: a document that a navigation made (or the cache gave back) replaces the one of the frame, and the frames
+  // below the frame are the old document's. Not one the frame is said to have already (`onFrameKnown`: a page the client
+  // attaches to as it is, the first about:blank of a tree that is born): the document is the same, its frames stay.
+  _tellCommit(frameId, navigationId, url, name, newDocument) {
     if (navigationId) {
       this._uncarry(frameId, navigationId);
       this._unmove(frameId, navigationId);
     }
     this._documents.set(frameId, {navigationId, url, name});
-    this._emit('navigationcommitted', {frameId, navigationId, url, name}, frameId);
+    this._emit('navigationcommitted', {frameId, navigationId, url, name, newDocument}, frameId);
   }
 
   // The commit of a document was told to the client with another name than the one the registry had: the name of the
@@ -314,7 +311,7 @@ export class FrameNavigations {
       if (known)
         this._committed.set(frameId, known);
       this._initialDone.add(frameId);
-      this._tellCommit(frameId, known, url, name);
+      this._tellCommit(frameId, known, url, name, false);
     }
     if (pendingNavigationId && !this._pending.has(frameId))
       this._start(frameId, pendingNavigationId, undefined);

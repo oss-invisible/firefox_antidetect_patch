@@ -385,6 +385,44 @@ def test_tokens_a_removed_line_is_red_and_an_exception_with_the_pm_clears_it():
     assert len(f) == 1 and "pm approved" in f[0].what
 
 
+def test_tokens_the_rewriting_forms_are_the_hook_contracts_own_list():
+    assert pb.hc.REWRITE_FORMS == ("wrap-expression", "wrap-call", "wrap-function", "declared-value", "shadow")
+    assert not hasattr(pb, "THREE_FORMS")                    # no second copy of the list
+
+
+def test_tokens_a_wrap_call_rewrite_recorded_in_hooks_json_is_a_form_not_unexplained():
+    head = "void F() {\n  int a = 1;\n  StealthDo(a);  // STEALTH-HOOK(a/b)\n  return;\n}\n"
+    hooks = [{"file": "dom/F.cpp", "kind": "rewrite", "form": "wrap-call", "line": "  StealthDo(a);  // STEALTH-HOOK(a/b)",
+              "removed": "  Do(a);"}]
+    f, changes = tokens_found(head, hooks=hooks)
+    assert f == [] and len(changes) == 1 and changes[0]["allowed"] == "form" and changes[0]["form"] == "wrap-call"
+
+
+EXCEPTED_HEAD = "void F() {\n  int a = 1;\n  Stealth2(a, 0,\n           1);  // STEALTH-HOOK(a/b)\n  return;\n}\n"
+EXCEPTED_TAG = {"dom/F.cpp": "void F() {\n  int a = 1;\n  Do(a,\n     b);\n  return;\n}\n"}
+
+
+def excepted_entry(**over):
+    e = {"file": "dom/F.cpp", "kind": "rewrite", "form": "excepted", "line": "           1);  // STEALTH-HOOK(a/b)",
+         "removed": "  Do(a,\n     b);", "exception": "the arguments are the context's, no add-only form takes them",
+         "reason_kind": "expression", "pm": "approvato"}
+    e.update(over)
+    return e
+
+
+def test_tokens_an_excepted_entry_is_read_as_an_exception_with_the_pm_approval():
+    f, changes = tokens_found(EXCEPTED_HEAD, hooks=[excepted_entry()], tag=EXCEPTED_TAG)
+    # both removed lines are covered, though the entry has one multi-line `removed`
+    assert f == [] and len(changes) == 2 and {c["allowed"] for c in changes} == {"exception"}
+
+
+def test_tokens_an_excepted_entry_without_the_pm_approval_is_red():
+    e = excepted_entry()
+    del e["pm"]
+    f, changes = tokens_found(EXCEPTED_HEAD, hooks=[e], tag=EXCEPTED_TAG)
+    assert len(f) == 2 and all("pm approved" in x.what for x in f)
+
+
 def test_tokens_a_deleted_mozilla_file_is_red():
     f, changes = pb.check_mozilla_tokens(project(TOK_TAG, {}))
     assert len(f) == 1 and "whole file deleted" in f[0].what
@@ -562,6 +600,46 @@ def test_our_files_may_not_share_a_basename():
     found = pb.check_our_files(own_project(head))
     assert len(found) == 1 and "G19" in found[0].what
     assert pb.check_our_files(own_project({"dom/a/StealthW.h": "1;\n", "dom/b/StealthV.h": "2;\n"})) == []
+
+
+def _g68(head, tag=None):
+    return [f for f in pb.check_our_files(own_project(head, tag)) if "G68" in f.what]
+
+
+GBUILD = 'SOURCES += ["Other.cpp", "StealthB.cpp"]\n'
+
+
+def test_g68_a_file_of_ours_that_calls_gethbface_outside_the_allowed_file_fails():
+    hc = pb.hc
+    allowed = hc.GETHBFACE_ALLOWED_FILE
+    assert allowed == "gfx/thebes/StealthHBFace.h"
+    call = "void F(gfxFontEntry* e) {\n  const auto face(e->GetHBFace());\n}\n"
+    # red: a second file of ours calls it; the message names the file, the line, the allowed file and the fix
+    found = _g68({allowed: call, "gfx/thebes/StealthB.cpp": call, "gfx/thebes/StealthFcFontList.cpp": call, "gfx/thebes/moz.build": GBUILD})
+    assert [f.where for f in found] == ["gfx/thebes/StealthB.cpp", "gfx/thebes/StealthFcFontList.cpp"], [f.where for f in found]
+    assert "line 2" in found[0].what and hc.GETHBFACE_ALLOWED_FILE in found[0].what and "StealthGetHBFace" in found[0].fix
+    text = str(found[0].failure)
+    assert text.startswith("FAIL gfx/thebes/StealthB.cpp:") and ". Fix: " in text and ". Rule: " in text
+    # red: a header of ours too
+    assert [f.where for f in _g68({"gfx/thebes/StealthB.h": "inline void F(gfxFontEntry* e) { e->GetHBFace(); }\n"})] == ["gfx/thebes/StealthB.h"]
+    # green: the call only in the allowed file
+    assert _g68({allowed: call, "gfx/thebes/moz.build": GBUILD}) == []
+    # green: our code through StealthGetHBFace, and the name only in a comment or a string
+    ours = '// not GetHBFace() here\nconst auto face(StealthGetHBFace(e));\nconst char* s = "GetHBFace(";\n'
+    assert _g68({allowed: call, "gfx/thebes/StealthB.cpp": ours, "gfx/thebes/moz.build": GBUILD}) == []
+
+
+def test_g68_a_mozilla_file_that_calls_gethbface_is_ignored():
+    tag = {"dom/Other.cpp": "int o;\n", "gfx/thebes/gfxFont.cpp": "void G(gfxFontEntry* e) { e->GetHBFace(); }\n"}
+    head = {"gfx/thebes/gfxFont.cpp": "void G(gfxFontEntry* e) { e->GetHBFace(); }\nint added;\n"}
+    assert _g68(head, tag) == []
+
+
+def test_g68_the_rule_is_read_from_the_hook_contract():
+    import inspect
+    src = inspect.getsource(pb.check_our_files)
+    assert "hc.GETHBFACE_ALLOWED_FILE" in src and "hc.gethbface_lines" in src and "StealthFcFontList" not in src
+    assert "G68" in pb.hc.EXPLAIN
 
 
 # ============================================================================================ 7. gtest filter

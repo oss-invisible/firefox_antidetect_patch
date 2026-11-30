@@ -208,6 +208,21 @@ FORMS_TABLE = (
      "`exception` (why), `reason_kind` (expression, declaration, macro or skip) and `pm` (G63, G35); with the row incomplete the form is `unknown` (rule C21)"),
 )
 
+# G68: the one file of ours under */src/ that may call `GetHBFace(`: the header that defines StealthHBFace and StealthGetHBFace;
+# every other file of ours goes through StealthGetHBFace. prebuild check 6 reads this and nothing else. The constant is the path in the
+# Firefox tree, the part after `<folder>/src/`, whatever series folder holds the file (the export decides which folder's MANIFEST does).
+GETHBFACE_ALLOWED_FILE = "gfx/thebes/StealthHBFace.h"
+GETHBFACE_CALL = re.compile(r"\bGetHBFace\s*\(")        # `StealthGetHBFace(` is no match: no word boundary inside the name
+
+
+def gethbface_lines(tree_path: str, code: str) -> list:
+    """G68: the line numbers where the file of ours at `tree_path` calls `GetHBFace(`; `code` has its comments and literals blanked.
+    The allowed file has none to report."""
+    if tree_path == GETHBFACE_ALLOWED_FILE:
+        return []
+    return [code.count("\n", 0, m.start()) + 1 for m in GETHBFACE_CALL.finditer(code)]
+
+
 # What each G code means, in words. A G code is a case that the code accepts or prints; the code itself is all the
 # repository says of it, so every G code that tools/hook_contract.py or tools/hooks_list.py names is explained here and nowhere else.
 EXPLAIN = {
@@ -235,6 +250,7 @@ EXPLAIN = {
     "G65": "Members of ours: a data member of a Stealth-named type, or named `mStealth...`, whose initializer is only a call of ours; a Rust field `stealth_x:` that has its initializer in the same file (and the initializer that has its field); a one-line accessor of ours `T StealthX() const { return mY; }` in a header.",
     "G66": "A guard in JavaScript: `if (stealthX(this, aArg)) { return; }`, the call named stealth<What> or Stealth<What> and a block holding only the return.",
     "G67": "A guard may leave by `goto <label>;` of Mozilla's own cleanup of the function instead of a return.",
+    "G68": "No file of ours under */src/ calls `GetHBFace(` but the one that defines our wrapper type StealthHBFace and StealthGetHBFace (GETHBFACE_ALLOWED_FILE): our code goes through StealthGetHBFace, whose result cannot be turned into a raw hb_face_t* from a temporary, because a direct call could dangle again, as it did in StealthDesignMetrics; Mozilla's files are not scanned (prebuild check 6).",
     "G53": "A wrap-expression over several lines: one line of ours opens the call (marker on it), Mozilla's lines between stay unchanged, the closing line is Mozilla's plus our `)` and the marker.",
 }
 
