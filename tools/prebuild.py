@@ -37,6 +37,9 @@ renamed body that is allowed).
                         matching parameter is a non-const pointer (or reference); a case the text does not show is a NOTE
     11 STACK REFCOUNTED a refcounted class (NS_INLINE_DECL_REFCOUNTING, NS_DECL_ISUPPORTS or a private or protected
                         destructor) built on the stack (`T x(...);`, `T x;`) in a file of ours or a test of ours
+    12 HOST GL READ     a host GL getter (`GetUIntegerv`, `GetIntegerv`, `fGetIntegerv`, `GetIntAs<...>`, `GetBooleanv`, `GetFloatv`, any
+                        receiver) called under dom/canvas or gfx/gl with a parameter listed in tools/host-reads.json (the values a page
+                        reads that are declared or constant, never read from the host); a callee named Stealth... is not a host read
 
 The checks are textual (no preprocessor, no templates, no overload resolution): where the text does not
 decide, the check says WARN and does not guess.
@@ -78,6 +81,7 @@ RULE_REMOVED = "hook-03-budgets-and-debt-only-go-down"      # check 8: the Mozil
 RULE_BINDING = "hook-02-shape-and-contract"                 # check 9: an include of ours names a header that exists (the link of a hook)
 RULE_CONST_THIS = "hook-02-shape-and-contract"              # check 10: the call a hook makes must compile from where the hook stands
 RULE_STACK = "hook-02-shape-and-contract"                   # check 11: a class of Mozilla's is used the way its header allows
+RULE_HOST = "product-01-no-value-from-the-host"             # check 12: a value a page reads is not read from the host GL
 RULE_TOOL = "repo-04-every-failure-says-where-what-fix-rule"    # the tool itself: a bad call, a git error
 
 
@@ -2084,13 +2088,75 @@ def check_stack_refcounted(proj: Project) -> list:
     return out
 
 
+# ============================================================================================ 12. host GL reads
+HOST_READS_FILE = "tools/host-reads.json"
+HOST_READ_DIRS = ("dom/canvas/", "gfx/gl/")
+
+
+def load_host_reads(series: Path | None) -> list:
+    """The rows of tools/host-reads.json of the series: [{"pname", "why"}]."""
+    p = (Path(series) if series else ROOT) / HOST_READS_FILE
+    try:
+        rows = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise SystemExit(str(fail(HOST_READS_FILE, "cannot read the list of GL parameters never read from the host (%s)" % e,
+                                  'keep the file as a JSON list of {"pname": "LOCAL_GL_...", "why": "..."}', RULE_HOST)))
+    for r in rows:
+        if not isinstance(r, dict) or not re.fullmatch(r"(?:LOCAL_)?GL_\w+", str(r.get("pname", ""))) or len(str(r.get("why", ""))) < 20:
+            raise SystemExit(str(fail(HOST_READS_FILE, "the row %r has no pname macro or no why of 20 characters" % (r,),
+                                      "give each row the pname macro (LOCAL_GL_...) and a one-line why", RULE_HOST)))
+    return rows
+
+
+def host_read_sites(text: str, rows: list) -> list:
+    """[(line, source line, callee, pname, why)]: each call, in `text`, of a getter (a callee with `Get` in its name that does not start
+    with Stealth) whose first argument is a pname of `rows` (as LOCAL_GL_X or GL_X). Comments are not read."""
+    names = {}
+    for r in rows:
+        names[r["pname"]] = r
+        if r["pname"].startswith("LOCAL_"):
+            names[r["pname"][len("LOCAL_"):]] = r
+    if not names or not any(n in text for n in names):
+        return []
+    clean = blank(text)
+    starts = line_starts(text)
+    lines = text.split("\n")
+    out = []
+    rx = re.compile(r"\b(?:%s)\b" % "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)))
+    for m in rx.finditer(clean):
+        c = re.search(r"([A-Za-z_]\w*)\s*(?:<[^<>;(){}]*>)?\s*\(\s*$", clean[max(0, m.start() - 160):m.start()])
+        if not c or "Get" not in c.group(1) or c.group(1).startswith("Stealth"):
+            continue
+        ln = bisect.bisect_right(starts, m.start())
+        out.append((ln, lines[ln - 1].strip(), c.group(1), m.group(0), names[m.group(0)]["why"]))
+    return out
+
+
+def check_host_gl_reads(proj: Project) -> list:
+    out = []
+    rows = load_host_reads(proj.series)
+    proj.stats[12] = "%d parameters never read from the host" % len(rows)
+    for p in proj.head.all_paths():
+        if not p.startswith(HOST_READ_DIRS) or ext_of(p) not in C_EXT:
+            continue
+        t = proj.head.read(p)
+        if not t:
+            continue
+        for ln, src, callee, pname, why in host_read_sites(t, rows):
+            out.append(Finding.failed(12, fail("%s:%d" % (p, ln), "`%s` calls %s with %s: read of the host; declare it at birth (%s)" % (src, callee, pname, why),
+                                               "replace the read with a Stealth-named function of ours that returns the declared or constant value (and drop the host call)",
+                                               RULE_HOST)))
+    return out
+
+
 # ============================================================================================ run
 CHECK_NAMES = {1: "hook link", 2: "rename consistency", 3: "Mozilla tokens untouched", 4: "mechanical equivalence",
                5: "restored files", 6: "our files built and unique", 7: "gtest filter", 8: "removed lines not more than the base",
-               9: "binding headers exist", 10: "this from a const member", 11: "refcounted class on the stack"}
+               9: "binding headers exist", 10: "this from a const member", 11: "refcounted class on the stack",
+               12: "no host GL read of a declared value"}
 
 
-def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11), tree_path: str | None = None) -> dict:
+def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12), tree_path: str | None = None) -> dict:
     res = {"findings": [], "times": {}, "equivalence": [], "mozilla_lines": None}
     for n in checks:
         t0 = time.time()
@@ -2123,6 +2189,8 @@ def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11), tree_path: str |
             f = check_const_this(proj)
         elif n == 11:
             f = check_stack_refcounted(proj)
+        elif n == 12:
+            f = check_host_gl_reads(proj)
         else:
             f = check_gtest_filter(proj)
         res["findings"] += f
@@ -2181,7 +2249,7 @@ def main(argv=None) -> int:
     ap.add_argument("--series", type=Path, default=ROOT, help="the series repository whose HOOKS.json and MANIFEST.json to read")
     ap.add_argument("--folder", action="append", default=[], help="only the files of this series folder (repeatable)")
     ap.add_argument("--tree", help="a full checkout: also run its build/stealth_check_build_files.py (check 6)")
-    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11", help="which checks, e.g. 1,3 (8 is only run when asked for)")
+    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12", help="which checks, e.g. 1,3 (8 is only run when asked for)")
     ap.add_argument("--json", type=Path, help="write the findings, the Mozilla lines and the per-file classes here")
     a = ap.parse_args(argv)
     if not a.source:
