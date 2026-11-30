@@ -4,7 +4,6 @@
   "gfx/2d/ScaledFontDWrite.cpp",
   "gfx/2d/UnscaledFontDWrite.h",
   "gfx/tests/gtest/moz.build",
-  "gfx/thebes/FontData.h",
   "gfx/thebes/gfxDWriteFontList.h",
   "gfx/thebes/gfxFontEntry.h",
   "gfx/thebes/gfxFontUtils.cpp",
@@ -137,6 +136,10 @@
   "browser/fonts/yugothm1_95.ttc": "100644",
   "gfx/tests/gtest/StealthBundleTests.mozbuild": "100644",
   "gfx/tests/gtest/TestStealthBundleHooks.h": "100644",
+  "gfx/thebes/StealthBundleDWriteFile.cpp": "100644",
+  "gfx/thebes/StealthBundleDWriteFile.h": "100644",
+  "gfx/thebes/StealthBundleFTFace.cpp": "100644",
+  "gfx/thebes/StealthBundleFTFace.h": "100644",
   "gfx/thebes/StealthBundleFontList.cpp": "100644",
   "gfx/thebes/StealthBundleFontList.h": "100644",
   "gfx/thebes/StealthBundleFontList.mozbuild": "100644",
@@ -265,11 +268,15 @@
   "browser/fonts/wingding5_01.ttf": "9bcd6064e3b52fa30a347edd6e82506e2ec8b1602930b423c629a82c10468a5b",
   "browser/fonts/yugothm1_95.ttc": "cb2021bbfe40b21ec564848b8d702125661594e1b4f1eb2e77fd8a98b485cf19",
   "gfx/tests/gtest/StealthBundleTests.mozbuild": "43be1895967d027c1e93b9078d2e642cea1775869804205c2332aa8b9c931c17",
-  "gfx/tests/gtest/TestStealthBundleHooks.h": "23c1254d760c7c3c03f2aad36d854f29cf46aac6eaa19f93599de0578a5dd40e",
-  "gfx/thebes/StealthBundleFontList.cpp": "2ed7a578d010b7d904fcc40517d5bac3c80b43c825f34da3786f6dc71bcce12e",
-  "gfx/thebes/StealthBundleFontList.h": "6eb62069f42b234abca0b06d19d575dbc2ce31084f0396bd8ba4dbe0cb22089d",
-  "gfx/thebes/StealthBundleFontList.mozbuild": "bda2204a49ccf8a2405ef99f3d6453f95601b3bfc9bbdfb5009843adbbbfa754",
-  "gfx/thebes/StealthDWriteFontList.cpp": "2552ed1bfe6160bc9c042f19df06a011acc7e9a304992048fe9d933f67fce2c6"
+  "gfx/tests/gtest/TestStealthBundleHooks.h": "3926e2d92a4dac4e362aab0c038242c187985d901d429aa71ef7fe0d39403e5e",
+  "gfx/thebes/StealthBundleDWriteFile.cpp": "f56aa05a97d6b796612c804de0c25c04ee65b42c05d2659b6b24ab53e566a5c4",
+  "gfx/thebes/StealthBundleDWriteFile.h": "d134054dd6298d848a8a641167c83c5924892daf0836c8981c075acaa9a33e4c",
+  "gfx/thebes/StealthBundleFTFace.cpp": "67718f72c42883cc6d3deaa134f66e69a484d21e2b7a91732ed7206e7c90092b",
+  "gfx/thebes/StealthBundleFTFace.h": "d602151258548c423c0f2a196e898317c8433c9eeceb9102fdf8a28ff31e6814",
+  "gfx/thebes/StealthBundleFontList.cpp": "37f7c4d90bf208e0d40477d7699e6ff07b0432fdccfd6093870cdcb877951239",
+  "gfx/thebes/StealthBundleFontList.h": "9edb6339be7430710df5eed0879889a57f1d7a1fc9e6f8ff15c28edc4d9cc93b",
+  "gfx/thebes/StealthBundleFontList.mozbuild": "e085a3ecd7b2a9f926a38ef15611b4e7bffbe2505867ebc788eaa8d063c0f3b5",
+  "gfx/thebes/StealthDWriteFontList.cpp": "a56a589e2b6b7f5c927d11302658977198c6527b32006ee5df53e29e960dfe8a"
  },
  "inventory": [
   {
@@ -335,23 +342,6 @@
    "hookable": "movable",
    "anchor": "if block for OS_TARGET WINNT (before the Darwin block)",
    "notes": "A WINNT-only block that registers TestStealthBundledCollection.cpp, the gtest of the bundled font collection of the bundle-only font list. The condition and the registration are both inline in Mozilla's file; both could sit in a .build file of ours behind one include line."
-  },
-  {
-   "file": "gfx/thebes/FontData.h",
-   "category": "other",
-   "feature": "font-bundle-borrow",
-   "prefs": [],
-   "added": 5,
-   "removed": 1,
-   "hunks": 1,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "class FontData (Borrowed constructor, destructor, member mBorrowed)",
-   "notes": "Category is other rather than spoof: it lends the bundled font bytes (owned by StealthBundleFontList) to each face instead of copying the file per face, and no page-observable value changes. A borrowed FontData does not free its bytes; they must outlive every face, which holds only because the bundle cache is immortal (StealthBundleFontList leaks the list on purpose). Moved here from FTUserFontData in gfx/2d/2D.h and its CloneFace in gfx/2d/Factory.cpp on 2026-10-29: Firefox 159 removes FTUserFontData, while FontData.h is unchanged from 157 to 159.",
-   "verifier": {
-    "changed": [],
-    "why": "Written with the move; the bundle path now goes through Mozilla's FTUserFontData(FontData*) and its unchanged CloneFace."
-   }
   },
   {
    "file": "gfx/thebes/gfxDWriteFontList.h",

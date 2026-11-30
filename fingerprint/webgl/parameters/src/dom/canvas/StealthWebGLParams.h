@@ -203,13 +203,14 @@ bool StealthWebGLPolygonOffsetClampMissing(const WebGLContext* aCtx);
 bool StealthWebGLProvokingVertexMissing(const WebGLContext* aCtx);
 bool StealthWebGLClipControlMissing(const WebGLContext* aCtx);
 
-// InitAndValidateGL, after Mozilla's reads of the four stencil masks and their
-// debug assertions: the masks start at all ones, ANGLE's value on Windows,
-// instead of the driver's (Mesa trims to its stencil bits: 255). What a page
-// sets is unchanged; the driver masks to its own bits either way. The four
-// private fields of WebGLContext come as arguments.
-void StealthInitStencilMasks(GLuint& aValueMaskFront, GLuint& aValueMaskBack,
-                             GLuint& aWriteMaskFront, GLuint& aWriteMaskBack);
+// InitAndValidateGL, in place of the host read of the four stencil masks
+// (STENCIL_VALUE_MASK, STENCIL_BACK_VALUE_MASK, STENCIL_WRITEMASK,
+// STENCIL_BACK_WRITEMASK): the initial value of each is all ones, a constant of
+// the GL ES 3.0 spec identical on every machine; the host GL is never asked.
+// Any other pname is a bug of the caller and crashes. The GL context comes
+// first only because the call replaces Mozilla's gl->GetUIntegerv: it is never
+// used.
+void StealthGetUIntegerv(const gl::GLContext* aGL, GLenum aPname, GLuint* aOut);
 
 }  // namespace mozilla
 

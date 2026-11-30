@@ -5,6 +5,8 @@
 #ifndef mozilla_net_StealthLoadInfo_h
 #define mozilla_net_StealthLoadInfo_h
 
+#include <stdint.h>
+
 #include "nscore.h"
 
 namespace mozilla {
@@ -21,8 +23,10 @@ class TRRLoadInfo;
 // it belongs to (nsILoadInfo.jugglerLoadIdentifier), so a redirect's request
 // is still the navigation's. Called as the one statement of the copy
 // constructor's body: the member is the one that constructor leaves at its
-// default, and nothing runs between the init list and the body.
-void StealthLoadInfoCopied(LoadInfo* aThis, const LoadInfo& aRhs);
+// default, and nothing runs between the init list and the body. The hook passes
+// the source's member (`rhs.mJugglerLoadIdentifier`, read inside LoadInfo's own
+// constructor, so no accessor and no const_cast is needed here).
+void StealthLoadInfoCopied(LoadInfo* aThis, const uint64_t& aRhsIdentifier);
 
 // TRRLoadInfo::SetOriginAttributes keeps what it is given (Mozilla's refuses),
 // so a DNS-over-HTTPS request carries the context of the lookup that caused it
@@ -35,9 +39,9 @@ bool StealthTRRSetOriginAttributes(OriginAttributes& aField,
 // TRRLoadInfo::Clone: the clone of a load info that carries a context carries
 // it too (a redirect of the DoH request is made on a clone, and stays in the
 // same context, so it leaves by the same proxy). aClone is the object Clone has
-// just made, handed back for Clone to own; the attributes are given by the
-// public getter of aFrom and the setter of aClone (the one above), which are
-// the accessors of nsILoadInfo and not const, though the getter writes nothing.
+// just made, handed back for Clone to own; the attributes of aFrom are read
+// through StealthLoadInfoAccess (a friend of TRRLoadInfo) and set by the setter
+// of aClone (the one above).
 TRRLoadInfo* StealthTRRCloneContext(const TRRLoadInfo* aFrom,
                                     TRRLoadInfo* aClone);
 

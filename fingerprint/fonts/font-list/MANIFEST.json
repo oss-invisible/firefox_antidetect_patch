@@ -22,11 +22,11 @@
  },
  "sha256": {
   "gfx/tests/gtest/StealthFcFontListTests.mozbuild": "068713022a1acc7a5f690d45a25da155223c8f661874da1cce291b14ab45e050",
-  "gfx/tests/gtest/TestStealthBundledCollection.cpp": "bfa844598753259f9dd7caaffefb7c15490ca945ef87aabdfbbdd1abf649957e",
-  "gfx/tests/gtest/TestStealthFcFontList.cpp": "0d4bceb1d4d73bab8b07b1009bc6581df8b1e95aa8744dcb5615887a671a8a00",
+  "gfx/tests/gtest/TestStealthBundledCollection.cpp": "53f251614b3fed1457bfe2b0f1d3d8f3255dd96a63474de69461d8a526b112e0",
+  "gfx/tests/gtest/TestStealthFcFontList.cpp": "ffe621090dfc4c7097c6c864a1abd3fa3f67a64af0089283327f4510d7ef477c",
   "gfx/tests/gtest/TestStealthFontListHooks.h": "74521cbb07cc2b94e02ace8b4772295320261c2938c2b47826c5a037f89d1f88",
-  "gfx/thebes/StealthFcFontList.cpp": "1bff498769dccc7fe6c0ebed9a46d91a7c3a27a29124a7e10abdebbe488e38ef",
-  "gfx/thebes/StealthFcFontList.h": "f4722112461dac0a912ff089895a13fb2576f9b8dbdcc00e5f909b4b8c730a8f",
+  "gfx/thebes/StealthFcFontList.cpp": "a5324f7b8b8fd362ab03ddd1d147f79aa5099655692290bb79d0a625af66a7a3",
+  "gfx/thebes/StealthFcFontList.h": "d1308b0d8928019f47f8487822ec8134e1ca794b8b7063a90e230e1f50f1ddad",
   "gfx/thebes/StealthFcFontList.mozbuild": "428f2f01beedf106acce96d8696e553771eab343af5ac9972904590ec9854b66",
   "gfx/thebes/StealthFontListHooks.cpp": "1e47e3f9c861755335d8effea749c96d9506849550dbc0187a72a64090ab2c75",
   "gfx/thebes/StealthFontListHooks.h": "aa6538f8e816edf3435095be5ee43120b282831068e5c8622eccc1d5b0e55e13"
@@ -85,19 +85,19 @@
     "zoom.stealth.text.freetype_hintstyle",
     "zoom.stealth.text.freetype_antialias"
    ],
-   "added": 14,
+   "added": 10,
    "removed": 2,
-   "hunks": 13,
+   "hunks": 9,
    "inline_logic_lines": 0,
    "hookable": "movable",
-   "anchor": "gfxFontconfigFontEntry::gfxFontconfigFontEntry (data-font constructor); gfxFontconfigFontEntry::GetHBFace; gfxFontconfigFontEntry::ReadCMAP; gfxFontconfigFontEntry::HasFontTableInternal; gfxFontconfigFontEntry::GetFontTableInternal; gfxFontconfigFontEntry::CreateFontInstance; gfxFcPlatformFontList::AddPatternToFontList; gfxFcPlatformFontList::InitFontListForPlatform; gfxFcPlatformFontList::InitSharedFontListForPlatform; gfxFcPlatformFontList::CreateFontEntry; gfxFcPlatformFontList::FindAndAddFamiliesLocked; gfxFcPlatformFontList::AddGenericFonts",
-   "notes": "Primary feature is bundle-only on Linux: host fontconfig enumeration is skipped, bundle faces are built through FTUserFontData with the Prestito::Si borrow, FindAndAddFamiliesLocked delegates to the base class (no host fontconfig name resolution), and AddGenericFonts is forced onto the base path. Other features in this file: (1) font-bundle-file-path, the FC_FILE/FC_INDEX that CreatePatternForFace strips are re-added for bundle faces, and CreateFontInstance chooses the file by path instead of GetData(); (2) font-ttc-face-index, face index passed to HasFontTable/GetFontTable; (3) text-freetype-hinting, zoom.stealth.text.freetype_hintstyle and zoom.stealth.text.freetype_antialias are written into renderPattern, read by both PrepareFontOptions and the WebRender options (the comment says both must agree). Both pref definitions confirmed in modules/libpref/init/StaticPrefList.yaml:21732 and :21737 (RelaxedAtomicInt32, default -1, so the override is off unless declared). The gfx.bundled-fonts.activate read is upstream context, not a change. Movable: the bundle CreateFontEntry branch (~80 lines) can move into StealthBundleFontList.",
+   "anchor": "gfxFontconfigFontEntry::ReadCMAP; PrepareFontOptions; gfxFcPlatformFontList::AddPatternToFontList; gfxFcPlatformFontList::InitFontListForPlatform; gfxFcPlatformFontList::InitSharedFontListForPlatform; gfxFcPlatformFontList::CreateFontEntry; gfxFcPlatformFontList::FindAndAddFamiliesLocked; gfxFcPlatformFontList::AddGenericFonts",
+   "notes": "Primary feature is bundle-only on Linux: host fontconfig enumeration is skipped, the bundle faces are made by CreateFontEntry's guard (StealthCreateBundleFontEntry), FindAndAddFamiliesLocked delegates to the base class (no host fontconfig name resolution), and AddGenericFonts is forced onto the base path. The bundled face is opened by FreeType over the file's mapping through a stream of ours, with its path as filename, so Mozilla's own by-file branches (CloneFace, CreateFontInstance's FC_FILE and FC_INDEX, the table reads through the face index) run unchanged: no hook sits in HasFontTableInternal, GetFontTableInternal or CreateFontInstance. Other features in this file: (1) font-bundle-file-path, the file name and index of a bundle face come from its path; (2) text-freetype-hinting, zoom.stealth.text.freetype_hintstyle and zoom.stealth.text.freetype_antialias are declared in PrepareFontOptions (a notice), read by the WebRender options too (both must agree); both pref definitions are in modules/libpref/init/StaticPrefList.yaml (RelaxedAtomicInt32, default -1, so the override is off unless declared). Movable: the bundle CreateFontEntry branch can move into StealthBundleFontList.",
    "verifier": {
     "changed": [
-     "prefs",
+     "anchor",
      "notes"
     ],
-    "why": "The real pref names use an underscore (freetype_hintstyle, freetype_antialias), not a dot; checked in StaticPrefList.yaml."
+    "why": "The four hooks of the FontData road are gone (HasFontTableInternal, GetFontTableInternal, CreateFontInstance twice); checked against the diff against the tag."
    }
   },
   {

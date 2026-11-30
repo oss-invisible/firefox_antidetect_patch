@@ -16,7 +16,6 @@
 #include <cmath>
 #include <cstddef>
 
-#include "FontData.h"
 #include "SharedFontList-impl.h"
 #include "StealthFontListHooks.h"
 #include "gfxFont.h"
@@ -130,23 +129,6 @@ hb_blob_t* gfxFontUtils::GetTableFromFontData(const void* aFontData,
         HB_MEMORY_MODE_READONLY, nullptr, nullptr);
   }
   return nullptr;
-}
-
-// ---------------------------------------------------------------------------
-// FontData (FontData.h): bytes lent by the bundle cache.
-//
-// A borrowed FontData does not free its bytes: they are the cache's (a mapping
-// of the file, or the heap copy of the cache), which lives for the process, so
-// they outlive every face made from them. The destructor of Mozilla's class
-// calls free() on what StealthFontDataOwned returns: null for a borrowed
-// FontData, so free(nullptr) is a no-op, and the pointer itself for an owning
-// one.
-// ---------------------------------------------------------------------------
-FontData::FontData(const uint8_t* aData, uint32_t aLength, Borrowed)
-    : mData(aData), mBorrowed(true), mLength(aLength) {}
-
-uint8_t* StealthFontDataOwned(const FontData* aData, uint8_t* aBytes) {
-  return aData->mBorrowed ? nullptr : aBytes;
 }
 
 // Split aLine on '|' into aOut, keeping empty fields (a face's psname may be
@@ -416,6 +398,7 @@ StealthBundleFontList::FileBlob::~FileBlob() {
 size_t StealthBundleFontList::SizeOfIncludingThis(
     mozilla::MallocSizeOf aMallocSizeOf) const {
   size_t n = aMallocSizeOf(this);
+  mozilla::MutexAutoLock lock(mFileCacheLock);
   // Only what this process's HEAP holds. A mapped blob reports zero on purpose:
   // its pages belong to the file and are shared with every other process that
   // mapped it, so charging them here would count the same physical memory once
@@ -431,6 +414,7 @@ size_t StealthBundleFontList::SizeOfIncludingThis(
 
 size_t StealthBundleFontList::MappedBytes() const {
   size_t n = 0;
+  mozilla::MutexAutoLock lock(mFileCacheLock);
   for (const auto& blob : mFileCache.Values()) {
     if (blob) {
       n += blob->MappedBytes();
@@ -481,6 +465,13 @@ bool StealthBundleFontList::GetFacePath(const nsACString& aFile,
 already_AddRefed<StealthBundleFontList::FileBlob>
 StealthBundleFontList::GetFaceBlob(const nsACString& aFile) {
   nsCString file(aFile);
+  // One lock for the lookup, the mapping or the read, and the insert: two
+  // threads asking for the same file get the ONE blob, mapped once (without it
+  // both missed, both mapped, and the second insert replaced the first, whose
+  // address the first caller had already handed to its consumer). The lock is a
+  // leaf: only the directory service, NSPR and the stream utilities are called
+  // under it, never the font list.
+  mozilla::MutexAutoLock lock(mFileCacheLock);
   if (auto cached = mFileCache.Lookup(file)) {
     return do_AddRef(cached.Data());
   }
@@ -648,8 +639,8 @@ static bool GetStealthBundleVMetrics(gfxFontEntry* aFontEntry,
   }
   // Deliberately NOT gated on IsUserFont(). On Linux the bundle-only branch of
   // gfxFcPlatformFontList::CreateFontEntry loads each face from an in-memory
-  // buffer through FontData - the same machinery a web font uses - so
-  // every bundled face reports IsUserFont() == true. An earlier version of this
+  // buffer (StealthCreateBundleSharedFTFace) - the data-font constructor a web
+  // font uses - so every bundled face reports IsUserFont() == true. An earlier version of this
   // guard rejected all 72 of them for that reason, on the one platform the
   // metrics exist to correct.
   //

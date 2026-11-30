@@ -60,6 +60,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthDesignFont",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthDocumentLanguage",
   "windows_only": false,
   "linux_only": false
@@ -113,6 +118,11 @@
   "suite": "StealthGlyphCoverage",
   "windows_only": false,
   "linux_only": true
+ },
+ {
+  "suite": "StealthHardwareConcurrency",
+  "windows_only": false,
+  "linux_only": false
  },
  {
   "suite": "StealthHttp3Socks",

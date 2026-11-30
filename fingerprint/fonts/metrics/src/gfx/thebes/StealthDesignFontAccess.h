@@ -6,29 +6,48 @@
 #define GFX_STEALTHDESIGNFONTACCESS_H
 
 // The design-space metrics of a gfxHarfBuzzShaper. gfxHarfBuzzShaper.h carries
-// one line for them (`friend struct StealthDesignFontAccess;`) and one member
-// (mDesignFont); everything else lives in StealthDesignMetrics.cpp. A struct
-// and not three methods of the class so that the Mozilla header holds no
-// declaration of ours beyond those two lines. Cross-platform: the shaper is
-// shared by every backend, only the FreeType one asks for these values.
+// three lines for them (the include of this file, `friend struct
+// StealthDesignFontAccess;` and the member `mDesignFont`, of the type below);
+// everything else lives in StealthDesignMetrics.cpp. A struct and not three
+// methods of the class so that the Mozilla header holds no declaration of ours
+// beyond those lines. Cross-platform: the shaper is shared by every backend,
+// only the FreeType one asks for these values.
 
 #include <stdint.h>
 
 #include "harfbuzz/hb.h"
+#include "mozilla/Assertions.h"
 
 class gfxHarfBuzzShaper;
 
-// The release of the design font, called with the member from the shaper's
-// destructor, right after the shaping font's own hb_font_destroy. Takes the
-// pointer (null is fine, as for hb_font_destroy). The release stays in the body
-// of the destructor, at the moment it always had, and is not a RAII member:
-// that would move it to the end of the member destruction.
-void StealthReleaseDesignFont(hb_font_t* aFont);
+// The one reference of one hb_font_t that a shaper holds for design-space
+// metrics. It is a member of the shaper, so the font dies with the shaper,
+// after the body of Mozilla's destructor, and no line of ours stands in that
+// destructor. Not copyable; there is no conversion to the raw pointer, only Get()
+// (a borrowed pointer, valid while the shaper lives, used inside one function).
+class StealthDesignFont {
+ public:
+  StealthDesignFont() = default;
+  ~StealthDesignFont() { hb_font_destroy(mFont); }  // null is fine
+  StealthDesignFont(const StealthDesignFont&) = delete;
+  StealthDesignFont& operator=(const StealthDesignFont&) = delete;
+
+  hb_font_t* Get() const { return mFont; }
+
+  // Takes the caller's reference of aFont; once only.
+  void Adopt(hb_font_t* aFont) {
+    MOZ_ASSERT(!mFont);
+    mFont = aFont;
+  }
+
+ private:
+  hb_font_t* mFont = nullptr;
+};
 
 struct StealthDesignFontAccess {
   // A second hb_font on the shaper's face, built on demand, used for nothing
-  // but design-space metrics and never for shaping; owned by the shaper
-  // (destroyed in its destructor). Null when the font has no usable unitsPerEm
+  // but design-space metrics and never for shaping; owned by the shaper's
+  // StealthDesignFont member (destroyed with the shaper). Null when the font has no usable unitsPerEm
   // or no face. Takes the shaper's mutex (recursive).
   static hb_font_t* GetFont(const gfxHarfBuzzShaper& aShaper);
 

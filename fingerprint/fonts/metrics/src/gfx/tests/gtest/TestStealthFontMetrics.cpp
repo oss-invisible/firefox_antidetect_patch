@@ -317,27 +317,6 @@ TEST_F(StealthFontMetrics, DesignGlyphBoundsAreTheDesignBox)
                stock.Height() == declared.Height());
 }
 
-// The design font is released from the shaper's destructor through
-// StealthReleaseDesignFont: it drops the font's reference on the face, so a face
-// kept alive only by that font is destroyed. Negative control: before the
-// release the face is still alive.
-TEST_F(StealthFontMetrics, TheDesignFontReleaseDropsItsFaceReference)
-{
-  static hb_user_data_key_t key;
-  int destroyed = 0;
-  hb_face_t* face = hb_face_create(hb_blob_get_empty(), 0);
-  ASSERT_NE(nullptr, face);
-  hb_face_set_user_data(
-      face, &key, &destroyed,
-      [](void* aData) { ++*static_cast<int*>(aData); }, true);
-  hb_font_t* font = hb_font_create(face);
-  hb_face_destroy(face);  // only the font's reference is left
-  EXPECT_EQ(0, destroyed);
-  StealthReleaseDesignFont(font);
-  EXPECT_EQ(1, destroyed);
-  StealthReleaseDesignFont(nullptr);  // as hb_font_destroy: null is fine
-}
-
 namespace {
 
 constexpr char kStealthCoverageLadderPref[] =

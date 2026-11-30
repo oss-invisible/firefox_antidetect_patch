@@ -2,14 +2,20 @@
 
 Category: build, other, spoof
 Prefs: none read directly
-Test: gtest StealthBundleHooks.BorrowedFontDataIsNotFreed, StealthBundleHooks.FallbackNamesTakeThePresentation, StealthBundleHooks.TwoArgumentLookupReadsFaceZeroOfACollection, StealthBundleHooks.CollectionWithNoFaceFindsNothing (TestStealthBundleHooks.h, included by TestStealthFcFontList.cpp on Linux and TestStealthBundledCollection.cpp on Windows), StealthFcBundleFonts.FallbackNeverDefersUnderBundleOnly, StealthTtcFace.* and StealthFallbackNames.* (TestStealthBundledCollection.cpp, TestStealthFcFontList.cpp, folder fingerprint/fonts/font-list); wrapper e2e test_system_fonts_and_colors_are_windows_e2e.py, test_canvas_text_is_windows_e2e.py, test_screenshot_of_text_returns_linux_e2e.py; to write in the wrapper: test_text_widths_do_not_depend_on_load_order_e2e.py
+Test: gtest StealthBundleHooks.FallbackNamesTakeThePresentation, StealthBundleHooks.TwoArgumentLookupReadsFaceZeroOfACollection, StealthBundleHooks.CollectionWithNoFaceFindsNothing, StealthBundleHooks.FontDataOwnsAndFreesItsBuffer (FontData is the tag's: an owning one frees its buffer), StealthBundleFileCache.TwoThreadsGetTheSameBlobAndTheFileIsMappedOnce (TestStealthBundleHooks.h, included by TestStealthFcFontList.cpp on Linux and TestStealthBundledCollection.cpp on Windows), StealthBundleDWrite.* (Windows: our stream and loader, TestStealthBundledCollection.cpp), StealthBundleFTFace.* and StealthFcBundleFonts.EveryFaceIsOpenedOverTheMappingWithItsPath (Linux: the FreeType face over the mapping, TestStealthFcFontList.cpp), StealthFcBundleFonts.FallbackNeverDefersUnderBundleOnly, StealthTtcFace.* and StealthFallbackNames.* (TestStealthBundledCollection.cpp, TestStealthFcFontList.cpp, folder fingerprint/fonts/font-list); wrapper e2e test_system_fonts_and_colors_are_windows_e2e.py, test_canvas_text_is_windows_e2e.py, test_screenshot_of_text_returns_linux_e2e.py; to write in the wrapper: test_text_widths_do_not_depend_on_load_order_e2e.py
 
 ## What it does
 
 The Windows retail fonts (121 files, 218.7 MB) travel in the package under `fonts/` and are the only fonts
 the browser has, on every host. DirectWrite and FreeType read each file through ONE shared mapping of the file
-(`StealthBundleFontList`, a cache that lives for the process), lent to every face of that file as a borrowed
-`FontData` that does not free it. The faces of a `.ttc` are addressed by index (`gfxFontUtils` table lookup
+(`StealthBundleFontList`, a cache that lives for the process, taken under its own lock). On Windows DirectWrite
+reads each file through a stream and a loader of ours (`StealthBundleFontStream`, `StealthBundleFontLoader`,
+`StealthCreateBundleFontFile`): the stream holds the file's blob, answers with pointers into it and checks its bounds
+without a sum that can wrap, the loader is a process-lifetime singleton with one stream per file. On Linux FreeType
+opens each face over the mapping through a memory stream of ours (`StealthBundleFTStream`,
+`StealthCreateBundleSharedFTFace`), whose `close` releases a holder of ours that owns a reference on the blob, so the
+bytes live as long as the face does; the face has its path as filename, so Mozilla's own by-file branches run for it.
+`FontData` is the tag's. The faces of a `.ttc` are addressed by index (`gfxFontUtils` table lookup
 with a face index, `gfxDWriteFontEntry::mBundleFaceIndex`). On Windows the path of the file travels with the
 `UnscaledFontDWrite`, so WebRender receives the path and not 65.9 MB of bytes. On Linux the Windows
 fallback names come first (`gfxPlatformGtk::GetCommonFallbackFonts`), and the cmap of a bundled face is
@@ -30,10 +36,6 @@ sits beside the lines of the other folders):
 - `gfx/2d/UnscaledFontDWrite.h`: `#include <string>` in a block of ours; two member declarations, `void
   StealthSeedFilePath(const std::wstring&)` and `bool StealthGetSeededDescriptor(FontDescriptorOutput, void*)`
   (defined in StealthDWriteFontList.cpp). Mozilla's two-argument constructor is unchanged, and there is no data member for the path.
-- `gfx/thebes/FontData.h`: members `enum class Borrowed`, the declaration of the `Borrowed` constructor
-  (`explicit`, defined in StealthBundleFontList.cpp), `friend uint8_t* StealthFontDataOwned(...)`, `bool const
-  mBorrowed`, and the wrap in the destructor: `free(StealthFontDataOwned(this, const_cast<uint8_t*>(mData)))`
-  (one Mozilla line rewritten: `free(nullptr)` is a no-op, so a borrowed FontData frees nothing).
 - `gfx/thebes/gfxDWriteFontList.h`: `#include <string>` in a block of ours, the members `mBundleFaceIndex`
   and `mBundleFilePath`, the declaration of `CreateStealthBundleFontEntry` and the declaration of
   `StealthAppendFamiliesFromCollection` (members, one line each; the last is tagged `STEALTH-HOOK(fingerprint/fonts/font-list)`, whose
@@ -187,6 +189,8 @@ no leg of the series builds `CoreTextFontList.cpp` (G25).
 - `browser/fonts/wingding5_01.ttf`
 - `browser/fonts/yugothm1_95.ttc`
 - `gfx/tests/gtest/TestStealthBundleHooks.h`
+- `gfx/thebes/StealthBundleDWriteFile.cpp`, `gfx/thebes/StealthBundleDWriteFile.h` (Windows: the stream and the loader)
+- `gfx/thebes/StealthBundleFTFace.cpp`, `gfx/thebes/StealthBundleFTFace.h` (Linux: the FreeType stream and the shared face)
 - `gfx/thebes/StealthBundleFontList.cpp`
 - `gfx/thebes/StealthBundleFontList.h`
 - `gfx/thebes/StealthBundleFontList.mozbuild`
@@ -198,27 +202,6 @@ StealthBundleFontList.h is exported because dom/canvas reads the coverage ladder
 
 
 
-
-## gfx/thebes/FontData.h: the Borrowed constructor
-
-Hooks: the `Borrowed` enum and constructor, the `mBorrowed` member, `StealthFontDataOwned` and the destructor that
-frees only what it owns. Mozilla's `CloneFace` opens a FontData with the same `FT_New_Memory_Face` on the same bytes and
-selects the charmap, so the faces are the same.
-
-Explanation of the constructor:
-
-STEALTH: the bytes belong to SOMEONE ELSE and must not be freed here.
-
-Symmetric to the borrowing constructor of `gfxDWriteFontFileStream`: on BOTH platforms a single mapping per FILE is
-lent to all the faces of that file, instead of one copy per face. The loan is safe for the same reason as there: the
-cache of `StealthBundleFontList` is immortal by construction - the object is deliberately leaked and never empties
-`mFileCache` - and the value of the map is a `RefPtr`, so if the hash table reallocates, it is the pointer that
-moves and never the bytes.
-
-The destructor of Mozilla's class calls `free()` on what `StealthFontDataOwned` returns: null for a borrowed
-FontData (a no-op), the pointer for an owning one. The `friend` gives the function access to `mBorrowed`; it is
-found by argument-dependent lookup inside the destructor. `mBorrowed` sits after `mData` and before `mLength`, and
-Mozilla's constructor leaves it at its default (false).
 
 ## gfx/2d/ScaledFontDWrite.cpp: UnscaledFontDWrite::GetFontDescriptor
 
@@ -253,18 +236,29 @@ back to sending the BYTES of the font to WebRender. See known bug B154.
 Whoever does not pass a path sees no difference: the upstream behaviour stays, which for a font downloaded by a page
 is the right one because there a file does not really exist.
 
-## Windows: the DirectWrite stream lends through FontData
+## Windows: the DirectWrite stream and loader are ours
 
-`CreateStealthBundleFontEntry` (StealthDWriteFontList.cpp) wraps the cache's
-bytes in a borrowed FontData and calls Mozilla's `CreateCustomFontFile`, so
-gfxDWriteCommon.cpp and .h are Mozilla's; one copy of each file serves every
-face.
+`StealthCreateBundleFontFile` (StealthBundleDWriteFile.cpp) makes the `IDWriteFontFile` of a bundled face through our
+loader, registered once for the process, with one stream per FILE in a table under a leaf lock (never held across a
+DirectWrite call). The stream holds the file's blob (the owner of the bytes) and answers DirectWrite with pointers
+into it. The entry of the face (`CreateStealthBundleFontEntry`, StealthDWriteFontList.cpp) is built with Mozilla's
+constructor and a null stream: every use of `mFontFileStream` in gfxDWriteFontList.cpp is null-safe, and a stream of
+ours is never cast to Mozilla's type. `gfxDWriteCommon.cpp` and `.h` and `FontData.h` are Mozilla's; one mapping per
+file serves every face.
 
-`gfxDWriteFontFileStream::SizeOfExcludingThis` reports 0 for every stream
-(Mozilla's comment: "We don't report the size of mData, because the original
-user font entry will account for that"). For a lent FontData that is also
-right: the bundle cache is where those bytes belong and where they are
-reported, and counting them again would double-count them in about:memory.
+A stream of ours reports no size of its own: the bundle cache is where the bytes belong and where they are reported,
+and counting them again would double-count them in about:memory.
+
+## Linux: the FreeType face over the mapping
+
+`StealthCreateBundleSharedFTFace` (StealthBundleFTFace.cpp, gtk only) opens the face with `FT_Open_Face` over the
+mapping through a memory stream of ours whose `close` deletes a holder that owns a reference on the blob. FreeType
+calls it exactly once, from `FT_Done_Face` or from a failed `FT_Open_Face`, so the bytes live as long as the face does.
+The `SharedFTFace` is made with its public (face, filename, index) constructor: `GetFontData()` is null and
+`GetFilename()` is the bundle path, so Mozilla's by-file branches run for it (`CloneFace` opens the path,
+`CreateFontInstance` reads FC_FILE and FC_INDEX, the table reads go through FreeType and HarfBuzz by face index,
+correct for a `.ttc`). A face with no path is refused: `StealthCreateBundleFontEntry` returns null with a warning, and
+`StealthCreateBundleSharedFTFace` refuses an empty path.
 
 
 ## gfx/thebes/gfxDWriteFontList.h: gfxDWriteFontEntry::mBundleFaceIndex and mBundleFilePath

@@ -148,7 +148,7 @@ index c0f294db13dd6acc29478169961c3fee751ed097..07d63c1b44147ffdbcefce8e287a2c06
    void AddSubstitute(const nsCString& aSubstituteName,
                       const nsCString& aActualFontName, bool aIsHardcoded)
 diff --git a/gfx/thebes/gfxFcPlatformFontList.cpp b/gfx/thebes/gfxFcPlatformFontList.cpp
-index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..c67d89f29069e7cb08ff5c0c25b7c3c304a6c6a3 100644
+index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..38ee98446d79cb3fbd4a88e9451811e60646738b 100644
 --- a/gfx/thebes/gfxFcPlatformFontList.cpp
 +++ b/gfx/thebes/gfxFcPlatformFontList.cpp
 @@ -59,6 +59,8 @@
@@ -169,23 +169,7 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..c67d89f29069e7cb08ff5c0c25b7c3c3
        mShmemFace->SetCharacterMap(sharedFontList, charmap, mShmemFamily);
        if (TrySetShmemCharacterMap()) {
          setCharMap = false;
-@@ -658,6 +660,7 @@ nsresult gfxFontconfigFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {
- }
- 
- bool gfxFontconfigFontEntry::HasFontTableInternal(uint32_t aTableTag) {
-+  if (bool rv; StealthFaceDataHasTable(this, aTableTag, &rv)) return rv;  // STEALTH-HOOK(fingerprint/fonts/font-list)
-   if (auto* ufd = GetUserFontData()) {
-     return !!gfxFontUtils::FindTableDirEntry(ufd->Data(), aTableTag);
-   }
-@@ -665,6 +668,7 @@ bool gfxFontconfigFontEntry::HasFontTableInternal(uint32_t aTableTag) {
- }
- 
- hb_blob_t* gfxFontconfigFontEntry::GetFontTableInternal(uint32_t aTableTag) {
-+  if (hb_blob_t* rv; StealthFaceDataTable(this, aTableTag, &rv)) return rv;  // STEALTH-HOOK(fingerprint/fonts/font-list)
-   // for data fonts, read directly from the font data
-   if (auto* ufd = GetUserFontData()) {
-     return gfxFontUtils::GetTableFromFontData(ufd->Data(), aTableTag);
-@@ -751,6 +755,7 @@ double gfxFontconfigFontEntry::GetAspect(uint8_t aSizeAdjustBasis) {
+@@ -751,6 +753,7 @@ double gfxFontconfigFontEntry::GetAspect(uint8_t aSizeAdjustBasis) {
  
  static void PrepareFontOptions(FcPattern* aPattern, int* aOutLoadFlags,
                                 unsigned int* aOutSynthFlags) {
@@ -193,23 +177,7 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..c67d89f29069e7cb08ff5c0c25b7c3c3
    int loadFlags = FT_LOAD_DEFAULT;
    unsigned int synthFlags = 0;
  
-@@ -1078,6 +1083,7 @@ gfxFont* gfxFontconfigFontEntry::CreateFontInstance(
-     }
-     file = ToCharPtr(fcFile);
-   }
-+  StealthDeclaredFontFile(renderPattern, file, index);  // STEALTH-HOOK(fingerprint/fonts/font-list)
- 
-   RefPtr<UnscaledFontFontconfig> unscaledFont;
-   {
-@@ -1094,6 +1100,7 @@ gfxFont* gfxFontconfigFontEntry::CreateFontInstance(
-                                          : new UnscaledFontFontconfig(
-                                                std::move(file), index, ftFace);
-     mUnscaledFontCache.Add(unscaledFont);
-+    StealthPreferFileUnscaledFont(this, unscaledFont, file, index, ftFace);  // STEALTH-HOOK(fingerprint/fonts/font-list)
-   }
- 
-   gfxFont* newFont = new gfxFontconfigFont(
-@@ -1711,6 +1718,7 @@ void gfxFcPlatformFontList::AddPatternToFontList(
+@@ -1711,6 +1714,7 @@ void gfxFcPlatformFontList::AddPatternToFontList(
      }
    }
  
@@ -217,7 +185,7 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..c67d89f29069e7cb08ff5c0c25b7c3c3
    // Add pointers to other localized family names. Most fonts
    // only have a single name, so the first call to GetString
    // will usually not match
-@@ -1829,6 +1837,7 @@ nsresult gfxFcPlatformFontList::InitFontListForPlatform() {
+@@ -1829,6 +1833,7 @@ nsresult gfxFcPlatformFontList::InitFontListForPlatform() {
    }
  #endif
  
@@ -225,7 +193,7 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..c67d89f29069e7cb08ff5c0c25b7c3c3
    // iterate over available fonts
    FcFontSet* systemFonts = FcConfigGetFonts(nullptr, FcSetSystem);
    AddFontSetFamilies(systemFonts, policy.get(), /* aAppFonts = */ false);
-@@ -1942,6 +1951,7 @@ void gfxFcPlatformFontList::InitSharedFontListForPlatform() {
+@@ -1942,6 +1947,7 @@ void gfxFcPlatformFontList::InitSharedFontListForPlatform() {
          std::move(timerId));
    }
  #endif
@@ -233,7 +201,7 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..c67d89f29069e7cb08ff5c0c25b7c3c3
  
    UniquePtr<SandboxPolicy> policy;
  
-@@ -2289,6 +2299,7 @@ gfxFcPlatformFontList::GetFilteredPlatformFontLists() {
+@@ -2289,6 +2295,7 @@ gfxFcPlatformFontList::GetFilteredPlatformFontLists() {
  
  already_AddRefed<gfxFontEntry> gfxFcPlatformFontList::CreateFontEntry(
      fontlist::Face* aFace, const fontlist::Family* aFamily) {
@@ -241,7 +209,7 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..c67d89f29069e7cb08ff5c0c25b7c3c3
    nsAutoCString desc(aFace->mDescriptor.AsString(SharedFontList()));
    FcPattern* pattern = FcNameParse((const FcChar8*)desc.get());
    RefPtr fe = MakeRefPtr<gfxFontconfigFontEntry>(desc, pattern);
-@@ -2456,6 +2467,7 @@ bool gfxFcPlatformFontList::FindAndAddFamiliesLocked(
+@@ -2456,6 +2463,7 @@ bool gfxFcPlatformFontList::FindAndAddFamiliesLocked(
      StyleGenericFontFamily aGeneric, const nsACString& aFamily,
      nsTArray<FamilyAndGeneric>* aOutput, FindFamiliesFlags aFlags,
      gfxFontStyle* aStyle, nsAtom* aLanguage, gfxFloat aDevToCssSize) {
@@ -249,7 +217,7 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..c67d89f29069e7cb08ff5c0c25b7c3c3
    nsAutoCString familyName(aFamily);
    ToLowerCase(familyName);
  
-@@ -2754,7 +2766,7 @@ void gfxFcPlatformFontList::AddGenericFonts(
+@@ -2754,7 +2762,7 @@ void gfxFcPlatformFontList::AddGenericFonts(
    }
  
    // when pref fonts exist, use standard pref font lookup

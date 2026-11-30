@@ -120,8 +120,9 @@ test('a TRR load info keeps the context, and its clone (a redirect) too', () => 
   assert.doesNotMatch(clone, /mOriginAttributes/);
   const ours = read('netwerk/base/StealthLoadInfo.cpp');
   const cloneContext = ours.slice(ours.indexOf('TRRLoadInfo* StealthTRRCloneContext('), ours.indexOf('// nsILoadInfo.jugglerLoadIdentifier of LoadInfo'));
-  assert.match(cloneContext, /GetOriginAttributes\(&attributes\)/);
-  assert.match(cloneContext, /aClone->SetOriginAttributes\(attributes\)/);
+  // The source's attributes are read through our accessor (a friend of TRRLoadInfo), with no const_cast.
+  assert.match(cloneContext, /aClone->SetOriginAttributes\(\s*StealthLoadInfoAccess::OriginAttributesOf\(aFrom\)\);/);
+  assert.doesNotMatch(cloneContext, /const_cast/);
   assert.match(cloneContext, /return aClone;/);
 });
 

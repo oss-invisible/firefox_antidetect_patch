@@ -4,7 +4,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The tests of the hooks of fingerprint/fonts/bundle that need no bundle on
-// disk and no window: the borrowed FontData, the presentation overload of the
+// disk and no window: FontData being the tag's, the presentation overload of the
 // Windows fallback names, and the table lookup of the two-argument form of
 // gfxFontUtils on a collection.
 //
@@ -18,9 +18,13 @@
 
 #include "gtest/gtest.h"
 
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
+#include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "FontData.h"
 #include "StealthBundleFontList.h"
@@ -29,23 +33,37 @@
 #include "mozilla/RefPtr.h"
 #include "nsTArray.h"
 
-// FontData.h: a FontData lent by the bundle cache does not free its bytes, an
-// owning one frees what it was given.
-TEST(StealthBundleHooks, BorrowedFontDataIsNotFreed)
+// FontData.h is the tag's: Mozilla's class has no way to be lent bytes. The
+// bundle's bytes reach DirectWrite and FreeType through types of ours that hold
+// the blob (StealthBundleDWriteFile.h, StealthBundleFTFace.h). The detection
+// idiom discriminates: a FontData with `Borrowed` (the old hook) has the member
+// type, the tag's has not. It is also the cheap half of the proof that
+// FontData.h stayed a Mozilla file with no line of ours.
+namespace stealth_bundle_hooks_test {
+template <typename T, typename = void>
+struct HasBorrowed : std::false_type {};
+template <typename T>
+struct HasBorrowed<T, std::void_t<typename T::Borrowed>> : std::true_type {};
+}  // namespace stealth_bundle_hooks_test
+
+static_assert(!stealth_bundle_hooks_test::HasBorrowed<FontData>::value,
+              "FontData is the tag's: no Borrowed constructor");
+
+// FontData's destructor frees what it owns (the tag's text): an owning
+// FontData built on a heap buffer releases it without help from us.
+TEST(StealthBundleHooks, FontDataOwnsAndFreesItsBuffer)
 {
-  uint8_t stack[8] = {1, 2, 3, 4, 5, 6, 7, 8};
-  {
-    RefPtr<FontData> borrowed =
-        new FontData(stack, sizeof(stack), FontData::Borrowed::Yes);
-    EXPECT_EQ(nullptr, StealthFontDataOwned(borrowed.get(), stack));
-    // Released at the end of this scope: a free() of a stack array would abort
-    // here.
-  }
-  // Negative control: an owning FontData hands its pointer to free().
   uint8_t* heap = static_cast<uint8_t*>(malloc(8));
   ASSERT_NE(nullptr, heap);
-  RefPtr<FontData> owning = new FontData(const_cast<const uint8_t*>(heap), 8);
-  EXPECT_EQ(heap, StealthFontDataOwned(owning.get(), heap));
+  memset(heap, 0x5a, 8);
+  const uint8_t* owned = heap;
+  {
+    RefPtr<FontData> owning = new FontData(std::move(owned), 8);
+    EXPECT_EQ(heap, owning->Data());
+    EXPECT_EQ(8u, owning->Length());
+    // Released here: free(heap). An allocator that checks double frees aborts
+    // if anything else frees it too.
+  }
 }
 
 // gfxPlatformGtk::GetCommonFallbackFonts: the presentation overload is the bool
@@ -160,6 +178,72 @@ TEST(StealthBundleHooks, CollectionWithNoFaceFindsNothing)
   EXPECT_EQ(gfxFontUtils::FindTableDirEntry(buf, tag), nullptr);
   EXPECT_EQ(gfxFontUtils::GetTableFromFontData(buf, tag), nullptr);
   EXPECT_EQ(gfxFontUtils::FindTableDirEntry(buf, tag, 0), nullptr);
+}
+
+// StealthBundleFontList::GetFaceBlob is asked from more than one thread (the
+// font list's, and the DirectWrite and FreeType callers): the cache is guarded by
+// a lock of its own. Two threads ask for each file of the manifest at the same
+// moment (a per-file gate they both spin on): both get the ONE blob, so the
+// file was mapped once; without the lock both miss, both map, and the second
+// insert replaces the blob the first caller already holds.
+TEST(StealthBundleFileCache, TwoThreadsGetTheSameBlobAndTheFileIsMappedOnce)
+{
+  gfxPlatform::GetPlatform();
+  StealthBundleFontList* bundle = StealthBundleFontList::Get();
+  nsTArray<nsCString> files;
+  for (const auto& family : bundle->Families()) {
+    nsTArray<mozilla::fontlist::Face::InitData> faces;
+    bundle->GetFaces(family.mName, faces);
+    for (const auto& face : faces) {
+      if (!files.Contains(face.mDescriptor)) {
+        files.AppendElement(face.mDescriptor);
+      }
+    }
+  }
+  ASSERT_FALSE(files.IsEmpty());
+
+  const size_t count = files.Length();
+  std::vector<std::atomic<int>> arrived(count);
+  for (auto& a : arrived) {
+    a = 0;
+  }
+  std::vector<RefPtr<StealthBundleFontList::FileBlob>> first(count);
+  std::vector<RefPtr<StealthBundleFontList::FileBlob>> second(count);
+
+  auto ask = [&](std::vector<RefPtr<StealthBundleFontList::FileBlob>>& aOut) {
+    for (size_t i = 0; i < count; ++i) {
+      ++arrived[i];
+      while (arrived[i] < 2) {
+        std::this_thread::yield();
+      }
+      aOut[i] = bundle->GetFaceBlob(files[i]);
+    }
+  };
+  std::thread a([&] { ask(first); });
+  std::thread b([&] { ask(second); });
+  a.join();
+  b.join();
+
+  size_t different = 0;
+  size_t missing = 0;
+  nsCString report;
+  for (size_t i = 0; i < count; ++i) {
+    if (!first[i] || !second[i]) {
+      ++missing;
+      continue;
+    }
+    // The cache's own answer, asked once more on this thread.
+    RefPtr<StealthBundleFontList::FileBlob> cached =
+        bundle->GetFaceBlob(files[i]);
+    if (first[i] != second[i] || first[i] != cached) {
+      if (!different++) {
+        report.AppendPrintf("%s", files[i].get());
+      }
+    }
+  }
+  EXPECT_EQ(0u, missing) << "files the bundle could not give";
+  EXPECT_EQ(0u, different) << "two blobs, so two mappings, for a file; the "
+                           << "first: " << report.get();
 }
 
 #endif  // GFX_TESTSTEALTHBUNDLEHOOKS_H
