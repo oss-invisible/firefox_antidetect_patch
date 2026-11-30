@@ -1,6 +1,6 @@
 # ci-07: every check runs before the merge
 
-**Rule.** A check that guards `main` (series rules, births, hook contract, budgets, the judges) runs, with the same code, in the round before the merge: on the pull request and on every `latitude/*` candidate. Nothing is first run on `main`.
+**Rule.** A check that guards `main` (series rules, births, hook contract, budgets, the judges) runs, with the same code, in the round before the merge: on the pull request and on every `latitude/*` candidate. Nothing is first run on `main`. *Question:* is each check that guards `main` a job of `checks.yml` that ran in the pull-request round and in the `latitude/*` candidate (run URLs)?
 
 **Enforced by.** A test that lists the jobs of `series.yml` and of the push candidate on `main` and requires each to be in the PR round and in the latitude candidate's plan.
 Test: tools/tests/test_every_check_runs_before_the_merge.py::test_every_check_runs_in_the_round_before_the_merge_and_in_the_candidate
@@ -16,6 +16,6 @@ How it is built:
 - `engine.py verify` needs the source repository and is not a CI check; `materialize` against `exported_tree` is its equivalent here.
 
 **Don't.**
-- Add a check to `series.yml` or to `release.yml`: it goes in `checks.yml`, and its command in the table of the test.
-- Put an `if`, a `needs` or a `continue-on-error` on a job of `checks.yml`, or an `if` on its call.
-- Run a script or a test for the first time in the push candidate on `main`.
+- Add a check to `series.yml` or to `release.yml`: it goes in `checks.yml`, and its command in the table of the test. *Question:* is each new check in `checks.yml` with its command in the table of the test, and absent from `series.yml` and `release.yml` (file:line)?
+- Put an `if`, a `needs` or a `continue-on-error` on a job of `checks.yml`, or an `if` on its call. *Question:* does a grep of `checks.yml` find no `if`, `needs` or `continue-on-error` on a job and no `if` on its call (command and output)?
+- Run a script or a test for the first time in the push candidate on `main`. *Question:* did every new script and test run first in a pull request or a `latitude/*` run, before any push to `main` (run URL)?
