@@ -43,13 +43,13 @@
    "category": "spoof",
    "feature": "stack-hide-juggler-frames",
    "prefs": [],
-   "added": 6,
-   "removed": 4,
+   "added": 5,
+   "removed": 5,
    "hunks": 5,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "include block after Mozilla's includes; CreateErrorObject (NonBuiltinFrameIter); ErrorObject::getStack_impl; exn_captureStackTrace; ComputeStackString; ErrorReportBuilder::populateUncaughtExceptionReportUTF8VA",
-   "notes": "Page-observable: the five places that read a realm's principals() to filter the frames of an error or of a stack string read them through StealthObserverPrincipals(cx, realm) (vm/StealthStackObserver.h): a realm that has a stack principal reads with it, any other realm reads with its own principals, as Mozilla does. One include and five wrapped expressions; no logic in the file."
+   "anchor": "CreateErrorObject (NonBuiltinFrameIter); ErrorObject::getStack_impl; exn_captureStackTrace; ComputeStackString; ErrorReportBuilder::populateUncaughtExceptionReportUTF8VA",
+   "notes": "Page-observable: the five places that read a realm's principals() to filter the frames of an error or of a stack string read them through StealthObserverPrincipals(cx, realm) (vm/StealthStackPrincipal.h): a realm that has a stack principal reads with it, any other realm reads with its own principals, as Mozilla does. Five wrapped expressions and no include line (StealthObserverPrincipals comes through vm/Realm.h, which includes vm/StealthStackPrincipal.h, where the readers are); no logic in the file."
   },
   {
    "file": "js/src/vm/FrameIter.cpp",

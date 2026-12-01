@@ -2826,18 +2826,10 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp||da7b498e34df",
-   "folder": "fingerprint/js-surface/stack-frames",
-   "file": "js/src/vm/ErrorObject.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|static ErrorObject* CreateErrorObject(JSContext* cx, const CallArgs& args,|4321c4971ea6",
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/ErrorObject.cpp",
-   "hunk": 2,
+   "hunk": 1,
    "churn": 1,
    "which": [
     "159"
@@ -2847,7 +2839,7 @@
    "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|bool js::ErrorObject::getStack_impl(JSContext* cx, const CallArgs& args) {|c97bbc6c1bf9",
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/ErrorObject.cpp",
-   "hunk": 3,
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -2855,7 +2847,7 @@
    "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|static bool exn_captureStackTrace(JSContext* cx, unsigned argc, Value* vp) {|696ce7f30247",
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/ErrorObject.cpp",
-   "hunk": 4,
+   "hunk": 3,
    "churn": 1,
    "which": [
     "153"
@@ -2865,7 +2857,7 @@
    "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|JSString* js::ComputeStackString(JSContext* cx) {|35234c7feac9",
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/ErrorObject.cpp",
-   "hunk": 5,
+   "hunk": 4,
    "churn": 0,
    "which": []
   },
@@ -2873,7 +2865,7 @@
    "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|bool JS::ErrorReportBuilder::populateUncaughtExceptionReportUTF8VA(|0df8e38a92ac",
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/ErrorObject.cpp",
-   "hunk": 6,
+   "hunk": 5,
    "churn": 0,
    "which": []
   },

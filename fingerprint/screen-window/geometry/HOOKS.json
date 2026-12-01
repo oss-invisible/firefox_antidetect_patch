@@ -438,11 +438,11 @@
   "file": "widget/gtk/nsWindow.h",
   "function": "class nsWindow : public nsIWidget {",
   "kind": "rewrite",
-  "form": "unknown",
+  "form": "excepted",
   "line": "  bool PersistClientBounds() const override { return StealthPersistClientBounds(); }  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "  bool PersistClientBounds() const override { return true; }",
   "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
-  "exception": "PersistClientBounds() is Mozilla's one-line override that answers true for GTK; with a declared frame the window persists its outer bounds (AppWindow then adds the frame once), so the value true is replaced by the answer of our member: a replaced return value inside a one-line inline method, which no wrap form can express because Mozilla's `true` is no longer evaluated. pm: signed the hook line 2026-12-01 (r5); the pm's explicit confirmation of this exception row is pending (the `pm` field holds the token approvato that G63 reads)",
+  "exception": "PersistClientBounds() is Mozilla's one-line override that answers true for GTK; with a declared frame the window persists its outer bounds (AppWindow then adds the frame once), so the value true is replaced by the answer of our member: a replaced return value inside a one-line inline method, which no wrap form can express because Mozilla's `true` is no longer evaluated. pm: signed the hook line 2026-12-01 (r5) and confirmed explicitly (the `pm` field holds the token approvato that G63 reads)",
   "reason_kind": "expression",
   "pm": "approvato"
  },
