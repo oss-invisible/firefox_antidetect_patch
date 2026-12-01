@@ -53,7 +53,9 @@ def series(tmp_path_factory):
 
 
 def check(root: Path):
-    return subprocess.run([sys.executable, "tools/engine.py", "check"], cwd=root, capture_output=True, text=True, timeout=300)
+    # the copy has no commit of its own (no HEAD for a base to be an ancestor of): it compares with its origin/main, which the fixture set
+    env = {k: v for k, v in os.environ.items() if k != engine.COMPARE_BASE_ENV}
+    return subprocess.run([sys.executable, "tools/engine.py", "check"], cwd=root, capture_output=True, text=True, timeout=300, env=env)
 
 
 def edit_by_hand(root: Path):
