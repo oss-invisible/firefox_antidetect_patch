@@ -6,6 +6,7 @@ The test runs the tool of the tree under test as a subprocess with the default c
     python -m pytest tools/tests/test_prebuild_check_12_command.py -q
 """
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -40,11 +41,25 @@ def fixture(tmp_path, head_text):
     return repo
 
 
+def default_checks():
+    """The checks prebuild runs when none is named, read from the text of its `--checks` option (the tool is not imported)."""
+    text = (ROOT / "tools" / "prebuild.py").read_text(encoding="utf-8")
+    m = re.search(r'add_argument\("--checks", default="([0-9,]+)"', text)
+    assert m, "tools/prebuild.py has no `--checks` option with a default list"
+    return m.group(1).split(",")
+
+
 def prebuild(repo):
-    """The command of the series root with the default checks, on the fixture: tag `tag`, base `tag`, head `work`."""
+    """The command of the series root, check 12 alone, on the fixture: tag `tag`, base `tag`, head `work`. Check 12 alone, because the
+    other default checks read the series' own rows against the tag (check 14: the mirror ledger names Mozilla files the fixture's tag
+    does not have); that 12 is one of the defaults is asserted apart (test_check_12_is_a_default_check)."""
     env = {k: v for k, v in os.environ.items() if k != "FIREFOX_SOURCE"}
     return subprocess.run([sys.executable, "tools/engine.py", "prebuild", "--source", str(repo), "--head", "work", "--base", "tag",
-                           "--tag", "tag"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
+                           "--tag", "tag", "--checks", "12"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
+
+
+def test_check_12_is_a_default_check():
+    assert "12" in default_checks(), default_checks()
 
 
 def test_prebuild_is_red_with_the_rule_of_check_12_on_a_tree_with_a_host_gl_read(tmp_path):
