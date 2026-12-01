@@ -175,6 +175,7 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 | `tools/host-reads.json` | The WebGL parameters a page reads that are declared or constant, never read from the host (rows `pname`, `why`): prebuild check 12 is red on a host GL getter called with one of them under `dom/canvas` or `gfx/gl`, and green on a Stealth-named callee ([product-01](decisions/product-01-no-value-from-the-host.md)) |
 | `tools/prefs-declared.json` | The preference changes a release declares against the latest published engine: rows `name, branch, type, value, reason, decided_by`, each read by the pm in its pull request. The prefs job (`xpcshell.yml`, `xpcshell_run.py prefs-compare --declared`) applies them to the published baseline and still allows zero differences; a row the candidate does not hold, and a row the baseline already holds (stale: remove it at the release that published it), are red |
 | `tools/no-seconds-exceptions.json` | The Python test cases that still hold seconds (a sleep, a threshold on an elapsed time, a literal timeout handed to a wait), rows `file, function, kind, why`; `tools/tests/test_no_seconds_in_tests.py` is red on a case not listed, on a row whose case is gone and on a row `origin/main` lacks ([test-01](decisions/test-01-no-seconds-in-tests.md)) |
+| `tools/real-sites-exceptions.json` | The Python test cases that still hold a real site beside a check, or a real attempt with no `e2e` mark, rows `file, function, kind, why`; `tools/tests/test_real_sites_are_attempted_apart.py` is red on a case not listed, on a row whose case is gone and on a row `origin/main` lacks ([test-02](decisions/test-02-real-sites-apart.md)) |
 
 ## Who writes what
 
@@ -198,6 +199,7 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 | `<folder>/MANIFEST.json`, `inventory`: feature, category, prefs, anchor, hookable, notes, verifier (`export` keeps them; a modified file with no record needs one written before the export) | By hand |
 | `tools/layout.py`, `tools/hook-budget-raises.json`, `tools/hook-names.json`, `tools/birth-ledger.json`, `tools/host-reads.json`, `tools/prefs-declared.json`, `tools/unrun-tests.json` | By hand |
 | `tools/no-seconds-exceptions.json` | By hand, downward only |
+| `tools/real-sites-exceptions.json` | By hand, downward only |
 | `tools/hook-budget.json`, `tools/removed-budget.json` | By hand, downward; `shrink-budget` |
 | `tools/hook-debt.json` | `hook-debt` only |
 | `.github/workflows/series.yml`, `.github/workflows/noreply-identity.yml` | By hand |
