@@ -74,12 +74,42 @@ LayoutDeviceIntSize StealthClientSizeWithin(
 
 LayoutDeviceIntSize StealthHeadlessClientSize(
     nsIWidget* aWidget, const LayoutDeviceIntSize& aBounds) {
-  if (!IsDeclaredHeadlessFrame(aWidget) ||
-      aWidget->SizeMode() != nsSizeMode_Normal) {
+  if (!IsDeclaredHeadlessFrame(aWidget)) {
     return aBounds;
   }
-  return StealthClientSizeWithin(
-      aBounds, StealthClientToWindowMargin(aWidget, LayoutDeviceIntMargin()));
+  const nsSizeMode mode = aWidget->SizeMode();
+  if (mode == nsSizeMode_Normal) {
+    return StealthClientSizeWithin(
+        aBounds, StealthClientToWindowMargin(aWidget, LayoutDeviceIntMargin()));
+  }
+  if (mode == nsSizeMode_Maximized) {
+    const Maybe<gfx::StealthWindowFrame> frame =
+        gfx::StealthDeclaredWindowFrame();
+    if (frame) {
+      return StealthClientSizeWithin(
+          aBounds, gfx::StealthDeclaredMaximizedClientToWindowMargin(
+                       *frame, HasCustomTitlebar(aWidget)));
+    }
+  }
+  return aBounds;
+}
+
+void StealthMaximizedResize(nsIWidget* aWidget, int32_t aWidth, int32_t aHeight,
+                            bool aRepaint) {
+  const Maybe<LayoutDeviceIntRect> maximized =
+      IsDeclaredHeadlessFrame(aWidget) ? gfx::StealthDeclaredMaximizedWindow()
+                                       : Nothing();
+  if (!maximized) {
+    aWidget->Resize(DesktopSize(aWidth, aHeight), aRepaint);
+    return;
+  }
+  // The headless desktop pixel is the device pixel (the screen's contents
+  // scale is 1), so the declared rectangle is the same number in both. The
+  // rectangle overload moves without changing the size mode, as Mozilla's own
+  // MoveInternal does.
+  aWidget->Resize(DesktopRect(maximized->X(), maximized->Y(),
+                              maximized->Width(), maximized->Height()),
+                  aRepaint);
 }
 
 }  // namespace mozilla::widget

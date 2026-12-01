@@ -430,6 +430,15 @@ LayoutDeviceIntMargin StealthDeclaredClientToWindowMargin(
                                aFrame.mBorder, aFrame.mBorder, aFrame.mBorder);
 }
 
+LayoutDeviceIntMargin StealthDeclaredMaximizedClientToWindowMargin(
+    const StealthWindowFrame& aFrame, bool aCustomTitlebar) {
+  // The window is a border off the screen on every side, so a window with a
+  // custom titlebar has the border on top too; a popup keeps its caption.
+  return LayoutDeviceIntMargin(
+      aCustomTitlebar ? aFrame.mBorder : aFrame.mPopupClientTop, aFrame.mBorder,
+      aFrame.mBorder, aFrame.mBorder);
+}
+
 Maybe<LayoutDeviceIntRect> StealthDeclaredMaximizedWindow() {
   const Maybe<StealthWindowFrame> frame = StealthDeclaredWindowFrame();
   if (frame.isNothing()) {
@@ -589,9 +598,19 @@ LayoutDeviceIntPoint StealthConstrainPopupPosition(
   return point;
 }
 
+bool StealthPopupOpensMaximized(const StealthPopupRequest& aRequest) {
+  return aRequest.mLeft.isNothing() && aRequest.mTop.isNothing() &&
+         aRequest.mWidth.isNothing() && aRequest.mHeight.isNothing();
+}
+
 LayoutDeviceIntSize StealthDeclaredPopupOuterSize(
     const StealthPopupRequest& aRequest, const StealthWindowFrame& aFrame,
     const LayoutDeviceIntRect& aAvail, float aScale) {
+  // The maximized window: the work area and a border on each side.
+  if (StealthPopupOpensMaximized(aRequest)) {
+    return LayoutDeviceIntSize(aAvail.Width() + 2 * aFrame.mBorder,
+                               aAvail.Height() + 2 * aFrame.mBorder);
+  }
   // The work area in CSS pixels, as screen.availWidth/availHeight answer it.
   const CSSIntSize availCss(int32_t(std::lround(float(aAvail.Width()) / aScale)),
                             int32_t(std::lround(float(aAvail.Height()) / aScale)));
@@ -605,10 +624,13 @@ LayoutDeviceIntSize StealthDeclaredPopupOuterSize(
   // The popup's toolbar: from the client top to the content top.
   input.mToolbar =
       LayoutDeviceIntSize(0, aFrame.mPopupUi - aFrame.mPopupClientTop);
-  // A popup stores nothing (CHROME_NO_PERSISTENCE), so it is born from
-  // browser-init's attribute.
-  input.mSpec = StealthFreshPopupSpec(StealthFreshProfileSize(availCss).mSize,
-                                      input.mNonClient, aScale);
+  // A popup is born from the window store, which a maximized main window
+  // filled with its restored size (StealthStoredWindowOuterSize).
+  const LayoutDeviceIntMargin mainMargin =
+      StealthDeclaredClientToWindowMargin(aFrame, true);
+  input.mSpec = StealthStoredWindowOuterSize(
+      availCss, LayoutDeviceIntSize(mainMargin.LeftRight(), mainMargin.TopBottom()),
+      aScale);
 
   // An inner size is the model's. An outer size is the window itself
   // (SizeOpenedWindow sets it as it is): at least 100 and at most the work
@@ -662,6 +684,45 @@ CSSIntSize StealthFreshPopupSpec(const CSSIntSize& aAttribute,
       aAttribute.width + RoundHalfUp(double(aNonClient.width) / double(aScale)),
       aAttribute.height +
           RoundHalfUp(double(aNonClient.height) / double(aScale)));
+}
+
+CSSIntSize StealthStoredWindowOuterSize(const CSSIntSize& aAvailCss,
+                                        const LayoutDeviceIntSize& aNonClient,
+                                        float aScale) {
+  // The window browser-init sizes (the attribute is the client size, so the
+  // outer size is the attribute plus the rounded frame), in device pixels; what
+  // is stored is its outer size without the frame, turned into CSS pixels, and
+  // the rounded frame added again.
+  const CSSIntSize spec = StealthFreshPopupSpec(
+      StealthFreshProfileSize(aAvailCss).mSize, aNonClient, aScale);
+  const auto stored = [&](int32_t aSpec, int32_t aNonClientDevice) {
+    const int32_t window = RoundHalfUp(double(aSpec) * double(aScale));
+    return StealthCssOfDevice(window - aNonClientDevice, aScale) +
+           RoundHalfUp(double(aNonClientDevice) / double(aScale));
+  };
+  return CSSIntSize(stored(spec.width, aNonClient.width),
+                    stored(spec.height, aNonClient.height));
+}
+
+Maybe<StealthStoredWindow> StealthStoredMainWindow() {
+  if (!StealthEngineActive()) {
+    return Nothing();
+  }
+  const Maybe<StealthWindowFrame> frame = StealthDeclaredWindowFrame();
+  const Maybe<LayoutDeviceIntRect> avail = StealthDeclaredAvailDeviceRect();
+  const float scale = StaticPrefs::layout_css_devPixelsPerPx();
+  if (frame.isNothing() || avail.isNothing() || !(scale > 0.0f)) {
+    return Nothing();
+  }
+  const CSSIntSize availCss(int32_t(std::lround(float(avail->Width()) / scale)),
+                            int32_t(std::lround(float(avail->Height()) / scale)));
+  const LayoutDeviceIntMargin margin =
+      StealthDeclaredClientToWindowMargin(*frame, true);
+  return Some(StealthStoredWindow{
+      StealthStoredWindowOuterSize(
+          availCss, LayoutDeviceIntSize(margin.LeftRight(), margin.TopBottom()),
+          scale),
+      kStealthPopupXulPosition, kStealthPopupXulPosition});
 }
 
 StealthPopupSizing StealthPopupWindowSize(const StealthPopupSizingInput& aInput,
@@ -734,6 +795,9 @@ LayoutDeviceIntPoint StealthDeclaredPopupPosition(
     const LayoutDeviceIntRect& aAvail, float aScale,
     Span<const LayoutDeviceIntPoint> aOthers) {
   const int32_t border = aFrame.mBorder;
+  if (StealthPopupOpensMaximized(aRequest)) {
+    return StealthMaximizedWindowTopLeft(aFrame);
+  }
   const LayoutDeviceIntSize initial(kStealthPopupInitialWidth,
                                     kStealthPopupInitialHeight);
 

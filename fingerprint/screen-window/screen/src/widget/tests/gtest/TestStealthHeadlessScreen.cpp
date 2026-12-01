@@ -226,3 +226,45 @@ TEST(StealthClientToWindowMargin, TheClientSizeIsTheBoundsMinusTheMargin)
                                             LayoutDeviceIntMargin()),
             LayoutDeviceIntSize(643, 597));
 }
+
+// A maximized window sits a border off the screen on every side, so its client
+// area is the window less a border on the left, right and bottom and, on top,
+// the border (a window with a custom titlebar: the page's own titlebar starts
+// at the screen top) or the client top (a popup: its caption). A main window
+// maximized at the four scales has the work area as its client area; a
+// maximized popup of no size is a 1920x968 content at 100% (1936x1048 window,
+// less the popup UI of 72 and a border of 8 at the bottom; retail Firefox 159
+// on Windows, measured).
+TEST(StealthClientToWindowMargin, AMaximizedWindowHasTheBorderOnEverySide)
+{
+  const LayoutDeviceIntSize workArea[] = {
+      LayoutDeviceIntSize(1920, 1032), LayoutDeviceIntSize(1920, 1020),
+      LayoutDeviceIntSize(1920, 1008), LayoutDeviceIntSize(1600, 1104)};
+  size_t i = 0;
+  for (const RetailFrame& retail : kRetailFrames) {
+    SCOPED_TRACE(retail.mScale);
+    const gfx::StealthWindowFrame& f = retail.mFrame;
+    EXPECT_EQ(gfx::StealthDeclaredMaximizedClientToWindowMargin(f, true),
+              LayoutDeviceIntMargin(f.mBorder, f.mBorder, f.mBorder, f.mBorder));
+    EXPECT_EQ(gfx::StealthDeclaredMaximizedClientToWindowMargin(f, false),
+              LayoutDeviceIntMargin(f.mPopupClientTop, f.mBorder, f.mBorder,
+                                    f.mBorder));
+    const LayoutDeviceIntSize window(workArea[i].width + 2 * f.mBorder,
+                                     workArea[i].height + 2 * f.mBorder);
+    // The main window's client area is the work area.
+    EXPECT_EQ(widget::StealthClientSizeWithin(
+                  window,
+                  gfx::StealthDeclaredMaximizedClientToWindowMargin(f, true)),
+              workArea[i]);
+    i++;
+  }
+  // The popup at 100%: 1936x1048 less a border on each side, the client top
+  // and the bottom border is 1920x1009; the toolbar (72 - 31 = 41 high) is the
+  // rest of the popup UI, so the content is 1920x968.
+  const gfx::StealthWindowFrame& f = kRetailFrames[0].mFrame;
+  const LayoutDeviceIntSize client = widget::StealthClientSizeWithin(
+      LayoutDeviceIntSize(1936, 1048),
+      gfx::StealthDeclaredMaximizedClientToWindowMargin(f, false));
+  EXPECT_EQ(client, LayoutDeviceIntSize(1920, 1009));
+  EXPECT_EQ(client.height - (f.mPopupUi - f.mPopupClientTop), 968);
+}

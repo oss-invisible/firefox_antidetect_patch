@@ -39,6 +39,12 @@ struct StealthPopupFeatures {
  * declared work area. Nothing written and nothing read from the window for
  * a chrome caller, or when the engine is off.
  *
+ * A popup the page gave no size and no position opens maximized, as the window
+ * store has it (gfx::StealthPopupOpensMaximized): its declared window is the
+ * maximized one, and aLeft, aTop and aPositionSpecified stay Mozilla's, so
+ * SizeOpenedWindow neither sizes nor moves it (a move would restore the
+ * headless window to its normal size mode).
+ *
  * It also DECLARES the popup's position (StealthDeclaredPopupPosition: the
  * markup's 4, the stagger, the clamp into the declared work area, from the
  * declared frame and the declared positions of the other browser windows) and

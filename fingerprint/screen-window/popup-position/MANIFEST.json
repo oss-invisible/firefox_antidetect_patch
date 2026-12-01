@@ -11,9 +11,9 @@
   "toolkit/components/windowwatcher/StealthWindowPlacement.h": "100644"
  },
  "sha256": {
-  "dom/events/test/gtest/TestStealthPopupSizing.cpp": "15ad8ad1490392ea1a0aabfb26f557586d723f792867faa8148d7525cbab7d8d",
-  "toolkit/components/windowwatcher/StealthWindowPlacement.cpp": "89a15b32feb8ca997e50129e24839b12bb48d4049a9c9b8ae684b5de350f3694",
-  "toolkit/components/windowwatcher/StealthWindowPlacement.h": "5d8139f79d23fedeb46090a7f094f0143f93f88a5a7e81b40654874bf9f7a25d"
+  "dom/events/test/gtest/TestStealthPopupSizing.cpp": "69e85cc012752c98f0bf933a86b39042566135161870de24144ff6c8dd02109b",
+  "toolkit/components/windowwatcher/StealthWindowPlacement.cpp": "d02767607b1323a4d7a55bc3d38564086f9b8447f8695761ae93f6a6f83ed18c",
+  "toolkit/components/windowwatcher/StealthWindowPlacement.h": "b3702e8a0b94ee0f1b475ead39a1b2243b61c5c89a49359eaf29b1189588d7e2"
  },
  "inventory": [
   {

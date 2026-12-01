@@ -380,19 +380,18 @@ index 8613fdfd1976a3df90d995ce59753c2ef1919f7f..b9d832e43134dd4a374b507a96ca4574
  
    /**
 diff --git a/widget/headless/HeadlessWidget.cpp b/widget/headless/HeadlessWidget.cpp
-index e6c4d1ed2c50fa2d5b5e68c0325ddf2b16c5bff0..dbd54bc784899159a9fbc0f1113f4eb3b9403888 100644
+index e6c4d1ed2c50fa2d5b5e68c0325ddf2b16c5bff0..ecb9f6ed8d3b39d33a79f3c52ddf5150577140ef 100644
 --- a/widget/headless/HeadlessWidget.cpp
 +++ b/widget/headless/HeadlessWidget.cpp
-@@ -23,6 +23,8 @@
+@@ -23,6 +23,7 @@
  #include "mozilla/widget/Screen.h"
  #include "nsIScreen.h"
  
 +#include "mozilla/widget/StealthHeadlessFrame.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+
  using namespace mozilla;
  using namespace mozilla::gfx;
  using namespace mozilla::layers;
-@@ -254,13 +256,13 @@ void HeadlessWidget::ResizeInternal(int32_t aWidth, int32_t aHeight,
+@@ -254,13 +255,13 @@ void HeadlessWidget::ResizeInternal(int32_t aWidth, int32_t aHeight,
    mBounds.SizeTo(LayoutDeviceIntSize(aWidth, aHeight));
  
    if (mCompositorWidgetDelegate) {
@@ -409,6 +408,15 @@ index e6c4d1ed2c50fa2d5b5e68c0325ddf2b16c5bff0..dbd54bc784899159a9fbc0f1113f4eb3
    }
  }
  
+@@ -318,7 +319,7 @@ void HeadlessWidget::ApplySizeModeSideEffects() {
+         if (NS_SUCCEEDED(
+                 screen->GetRectDisplayPix(&left, &top, &width, &height))) {
+           MoveInternal(0, 0);
+-          ResizeInternal(width, height, true);
++          StealthMaximizedResize(this, width, height, true);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+         }
+       }
+       break;
 diff --git a/widget/headless/moz.build b/widget/headless/moz.build
 index 7af6ff99d281ce574ebf59c2b5206baa5edce61e..3c9bb91b77b09e080df606f92dcc45b13f526132 100644
 --- a/widget/headless/moz.build
@@ -559,7 +567,7 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..1f8d30cfac5f0a09835c4cba57098a34
    // When waking from sleep or switching out of tablet mode, Windows 10
    // Version 1809 will reopen popup windows that should be hidden. Detect
 diff --git a/xpfe/appshell/AppWindow.cpp b/xpfe/appshell/AppWindow.cpp
-index d6ec22e9f4d84d9a9b832a2fc971ef5bb3d4e980..52a8c007a6c68298e039ad5dc823352b18f2dd19 100644
+index d6ec22e9f4d84d9a9b832a2fc971ef5bb3d4e980..0925f86ee7cef081addb4de863a6d95fe64482cb 100644
 --- a/xpfe/appshell/AppWindow.cpp
 +++ b/xpfe/appshell/AppWindow.cpp
 @@ -84,6 +84,9 @@
@@ -572,23 +580,18 @@ index d6ec22e9f4d84d9a9b832a2fc971ef5bb3d4e980..52a8c007a6c68298e039ad5dc823352b
  #define SIZEMODE_NORMAL u"normal"_ns
  #define SIZEMODE_MAXIMIZED u"maximized"_ns
  #define SIZEMODE_MINIMIZED u"minimized"_ns
-@@ -1898,6 +1901,7 @@ void AppWindow::MaybeSetPersistentValue(const nsAtom* aAttr,
- void AppWindow::MaybeSavePersistentPositionAndSize(
-     PersistentAttributes aAttributes, Element& aRootElement,
-     const nsAString& aPersistString) {
-+  if (StealthKeepsFreshWindowState()) return;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-   if ((aAttributes & PersistentAttributes{PersistentAttribute::Position,
-                                           PersistentAttribute::Size})
-           .isEmpty()) {
-@@ -1965,6 +1969,7 @@ void AppWindow::MaybeSavePersistentPositionAndSize(
- void AppWindow::MaybeSavePersistentMiscAttributes(
-     PersistentAttributes aAttributes, Element& aRootElement,
-     const nsAString& aPersistString) {
-+  if (StealthKeepsFreshWindowState()) return;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-   if (!aAttributes.contains(PersistentAttribute::Misc)) {
-     return;
+@@ -1628,8 +1631,9 @@ nsresult AppWindow::GetPersistentValue(const nsAtom* aAttr, nsAString& aValue) {
+     }
    }
-@@ -2475,7 +2480,7 @@ NS_IMETHODIMP AppWindow::GetXULBrowserWindow(
+ 
++  StealthPersistedValue(this, aAttr, aValue,  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+   rv = mLocalStore->GetValue(uri, windowElementId, nsDependentAtomString(aAttr),
+-                             aValue);
++                             aValue));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+   if (NS_WARN_IF(NS_FAILED(rv))) {
+     return rv;
+   }
+@@ -2475,7 +2479,7 @@ NS_IMETHODIMP AppWindow::GetXULBrowserWindow(
  
  NS_IMETHODIMP AppWindow::SetXULBrowserWindow(
      nsIXULBrowserWindow* aXULBrowserWindow) {

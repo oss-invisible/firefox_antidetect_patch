@@ -370,6 +370,15 @@
   "test": "gtest:StealthClientToWindowMargin.TheClientSizeIsTheBoundsMinusTheMargin"
  },
  {
+  "file": "widget/headless/HeadlessWidget.cpp",
+  "function": "void HeadlessWidget::ApplySizeModeSideEffects() {",
+  "kind": "rewrite",
+  "form": "wrap-call",
+  "line": "          StealthMaximizedResize(this, width, height, true);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "removed": "          ResizeInternal(width, height, true);",
+  "test": "gtest:StealthWindowGeometry.AMaximizedPopupOfNoSizeIsTheMaximizedWindow"
+ },
+ {
   "file": "widget/headless/moz.build",
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
@@ -529,19 +538,20 @@
  },
  {
   "file": "xpfe/appshell/AppWindow.cpp",
-  "function": "void AppWindow::MaybeSavePersistentPositionAndSize(",
+  "function": "nsresult AppWindow::GetPersistentValue(const nsAtom* aAttr, nsAString& aValue) {",
   "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthKeepsFreshWindowState()) return;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py::test_the_maximized_window_frames_and_popups_read_retail[1920x1080-dpr1.25]"
+  "form": "wrap-expression",
+  "line": "  StealthPersistedValue(this, aAttr, aValue,  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthWindowGeometry.TheStoredMainWindowIsTheMeasuredStoreAtTheFourScales"
  },
  {
   "file": "xpfe/appshell/AppWindow.cpp",
-  "function": "void AppWindow::MaybeSavePersistentMiscAttributes(",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthKeepsFreshWindowState()) return;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py::test_the_maximized_window_frames_and_popups_read_retail[1920x1080-dpr1.25]"
+  "function": "nsresult AppWindow::GetPersistentValue(const nsAtom* aAttr, nsAString& aValue) {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "                             aValue));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "removed": "                             aValue);",
+  "test": "gtest:StealthWindowGeometry.TheStoredMainWindowIsTheMeasuredStoreAtTheFourScales"
  },
  {
   "file": "xpfe/appshell/AppWindow.cpp",

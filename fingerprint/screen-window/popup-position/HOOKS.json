@@ -29,7 +29,7 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"TestStealthPopupSizing.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/popup-position)",
-  "test": "gtest:StealthPopupSizing.AFreshProfilesPopupIsTheMeasuredWindowAtTheFourScales"
+  "test": "gtest:StealthPopupSizing.AStoredWindowsPopupIsTheMeasuredWindowAtTheFourScales"
  },
  {
   "file": "toolkit/components/windowwatcher/moz.build",

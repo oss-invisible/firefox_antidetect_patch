@@ -233,6 +233,18 @@ LayoutDeviceIntMargin StealthDeclaredClientToWindowMargin(
     const StealthWindowFrame& aFrame, bool aCustomTitlebar);
 
 /**
+ * The same margins for a window in the maximized size mode: the window sits a
+ * resize border off the screen on every side (StealthDeclaredMaximizedWindow),
+ * so the client area is the window less a border on the left, right and bottom
+ * and, on top, the border for a window with a custom titlebar (the page's own
+ * titlebar starts at the screen top) or the declared client top for a popup
+ * (its caption). A maximized popup of no size is the work area plus a border
+ * on each side, and its client area the work area less the caption. Pure.
+ */
+LayoutDeviceIntMargin StealthDeclaredMaximizedClientToWindowMargin(
+    const StealthWindowFrame& aFrame, bool aCustomTitlebar);
+
+/**
  * Where a popup is declared to sit at birth, in DEVICE pixels, computed from
  * declared inputs only (the work area, the frame, the scale, the positions the
  * other browser windows are declared at). Retail's rule, read in the 159
@@ -324,7 +336,22 @@ struct StealthPopupRequest {
 };
 
 /**
- * The declared device position of a popup at birth. aFrame is the declared
+ * Does a window the page opens stay as the window store made it? Retail
+ * Firefox on Windows with a maximized main window stores sizemode "maximized"
+ * (StealthStoredWindowOuterSize is the size it stores with it); every new
+ * popup's browser.xhtml reads that store and maximizes, and SizeOpenedWindow
+ * then neither sizes nor moves a popup the page gave no size and no position
+ * (nsWindowWatcher.cpp, the SetPositionDesktopPix and the SetSize at the end
+ * of SizeOpenedWindow). True when the request has none of the four: such a
+ * popup is the declared maximized window (StealthDeclaredMaximizedWindow). A
+ * popup with a size or a position is restored to normal by that request and
+ * is sized from the stored window.
+ */
+bool StealthPopupOpensMaximized(const StealthPopupRequest& aRequest);
+
+/**
+ * The declared device position of a popup at birth; a popup that opens
+ * maximized (StealthPopupOpensMaximized) is at (-border, -border). aFrame is the declared
  * window frame (only the border and the popup UI are read), aAvail the
  * declared work area, aScale layout.css.devPixelsPerPx, aOthers the declared
  * positions of the other navigator:browser windows.
@@ -343,12 +370,15 @@ LayoutDeviceIntPoint StealthDeclaredPopupPosition(
 /**
  * The declared outer size of a popup at birth, device pixels: the window the
  * sizing arithmetic (StealthPopupWindowSize) makes of the page's features on the
- * declared frame and work area, with the fresh profile's size as the spec. It
- * is the size the position's clamp needs before the window is sized; the window
- * a page reads is the real one, which Mozilla's own arithmetic sizes on the
- * same inputs. An inner size goes through the model; an outer size (SizeOpened
- * Window sets it as it is) is at least kStealthPopupMinContentCss and at most
- * the work area; with no size at all it is the born window.
+ * declared frame and work area, with the stored window's size as the spec
+ * (StealthStoredWindowOuterSize). It is the size the position's clamp needs
+ * before the window is sized; the window a page reads is the real one, which
+ * Mozilla's own arithmetic sizes on the same inputs. An inner size goes through
+ * the model; an outer size (SizeOpenedWindow sets it as it is) is at least
+ * kStealthPopupMinContentCss and at most the work area; a popup with no size
+ * and no position (StealthPopupOpensMaximized) is the declared maximized
+ * window, the work area plus a border on each side; a popup with a position
+ * but no size is the stored window.
  */
 LayoutDeviceIntSize StealthDeclaredPopupOuterSize(
     const StealthPopupRequest& aRequest, const StealthWindowFrame& aFrame,
@@ -363,9 +393,8 @@ LayoutDeviceIntSize StealthDeclaredPopupOuterSize(
  *
  *   R(x) = floor(x + 0.5); css(d) = R(d * apd / 60), apd = app units per
  *   device pixel at the scale.
- *   spec: the window's outer size in CSS pixels when it is born: a fresh
- *     profile's is the browser-init attribute plus R(NC / scale)
- *     (StealthFreshPopupSpec), a stored one is the stored outer size.
+ *   spec: the window's outer size in CSS pixels when it is born: the stored
+ *     outer size of the main window (StealthStoredWindowOuterSize).
  *   W0 = R(min(spec, avail) * scale), the born window, device pixels.
  *   C0 = W0 - NC - T, the content it had (T is the popup's toolbar height, on
  *     the height only).
@@ -404,11 +433,49 @@ struct StealthPopupAsk {
 StealthPopupSizing StealthPopupWindowSize(const StealthPopupSizingInput& aInput,
                                           const StealthPopupAsk& aAsk);
 
-// The outer size, CSS pixels, of a window of a fresh profile at birth: the
+// The outer size, CSS pixels, that browser-init sizes a window to: the
 // browser-init attribute (client size) plus R(NC / scale) on each axis.
 CSSIntSize StealthFreshPopupSpec(const CSSIntSize& aAttribute,
                                  const LayoutDeviceIntSize& aNonClient,
                                  float aScale);
+
+/**
+ * The outer size, CSS pixels, that retail stores for a maximized main window
+ * (AppWindow::MaybeSavePersistentPositionAndSize 500 ms after the maximize:
+ * the restored size, which is the window browser-init sized before it was
+ * maximized) and that every new window reads back: the fresh profile's
+ * attribute (StealthFreshProfileSize on the work area aAvailCss) plus R(NC /
+ * scale) is the outer size the window is sized to, in device pixels
+ * R(spec * scale), and the stored value is that window less the non-client
+ * area aNonClient (the main window's: StealthDeclaredClientToWindowMargin with
+ * a custom titlebar), turned into CSS pixels the way Firefox does (nsPresContext
+ * app units), plus R(NC / scale) again:
+ *
+ *   S = css(R((attr + R(NC / s)) * s) - NC) + R(NC / s)
+ *
+ * Measured on retail Firefox 159 on Windows 11: 1296x936 at scale 1, 1294x741
+ * at 1.25, 1168x611 at 1.5 and 733x504 at 2 (a 1600x1200 device screen).
+ */
+CSSIntSize StealthStoredWindowOuterSize(const CSSIntSize& aAvailCss,
+                                        const LayoutDeviceIntSize& aNonClient,
+                                        float aScale);
+
+/**
+ * The window store of a maximized main window, as AppWindow::GetPersistentValue
+ * reads it for the browser window's main-window entry: sizemode "maximized",
+ * the outer size StealthStoredWindowOuterSize in CSS pixels, and the position
+ * kStealthPopupXulPosition (browser.xhtml's own screenX="4" screenY="4", the
+ * position a window restored from the maximized state returns to). The
+ * engine's main window is always declared maximized, so this is what retail
+ * stores for it. Nothing() when the engine is off or the declaration (work
+ * area, frame, scale) is missing: Mozilla's value is then the answer.
+ */
+struct StealthStoredWindow {
+  CSSIntSize mOuter;
+  int32_t mScreenX;
+  int32_t mScreenY;
+};
+Maybe<StealthStoredWindow> StealthStoredMainWindow();
 
 // What the page reads of a device size: R(device / scale), CSS pixels.
 int32_t StealthCssOfDevice(int32_t aDevice, float aScale);

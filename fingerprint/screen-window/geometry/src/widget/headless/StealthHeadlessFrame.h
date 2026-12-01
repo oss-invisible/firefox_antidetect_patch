@@ -31,10 +31,22 @@ LayoutDeviceIntMargin StealthClientToWindowMargin(
 
 // HeadlessWidget::ResizeInternal: the size the listener and the compositor
 // widget are told, aBounds (the window) as Mozilla has it, minus the declared
-// margin in the normal size mode. A maximized or fullscreen headless window
-// fills the screen and has no margin.
+// margin of the size mode: the normal margin in the normal size mode, the
+// maximized margin (a border on every side, StealthDeclaredMaximizedClient
+// ToWindowMargin) when maximized. A fullscreen headless window fills the screen
+// and has no margin.
 LayoutDeviceIntSize StealthHeadlessClientSize(
     nsIWidget* aWidget, const LayoutDeviceIntSize& aBounds);
+
+// HeadlessWidget::ApplySizeModeSideEffects, the maximized case: the size the
+// window is given, aWidth x aHeight as Mozilla has it (the host's screen), or
+// the declared maximized window: the declared work area inflated by the border on
+// each side, at (-border, -border), as a maximized Windows window is. The
+// window is moved and resized without leaving the size mode. With the engine
+// off, or for a widget that is not a headless top-level window, Mozilla's
+// size.
+void StealthMaximizedResize(nsIWidget* aWidget, int32_t aWidth, int32_t aHeight,
+                            bool aRepaint);
 
 // The client area of a window of aBounds: aBounds minus aMargin, and never
 // negative. Pure.

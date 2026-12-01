@@ -579,15 +579,115 @@ TEST(StealthWindowGeometry, ARequestedPositionIsTheNewDeclaredPosition)
                   .isNothing());
 }
 
+// A sized popup with no left and no top: the markup's position (4, 4), at every
+// scale (retail Firefox 159 on Windows, measured).
 TEST(StealthWindowGeometry, UnpositionedPopupIsBornAtTheMarkupPosition)
 {
   for (const PopupCase& c : kPopupCases) {
+    gfx::StealthPopupRequest request;
+    request.mWidth = Some(500);
+    request.mHeight = Some(400);
+    request.mWidthIsInner = true;
+    request.mHeightIsInner = true;
     const LayoutDeviceIntPoint maximizedOpener(-c.mBorder, -c.mBorder);
     EXPECT_EQ(gfx::StealthDeclaredPopupPosition(
-                  gfx::StealthPopupRequest(), FrameOf(c), c.mAvail, c.mScale,
+                  request, FrameOf(c), c.mAvail, c.mScale,
                   Span<const LayoutDeviceIntPoint>(&maximizedOpener, 1)),
               c.mUnpositioned)
         << "scale " << c.mScale;
+  }
+}
+
+// A popup the page gave no size and no position (window.open('', '', 'popup'))
+// opens maximized, as the store of a maximized main window has it: it is the
+// maximized window itself, at (-border, -border), the work area plus a border
+// on each side. Retail Firefox 159 on Windows, measured: outerWidth x
+// outerHeight 1936x1048, 1550x830, 1295x687 and 813x565 CSS pixels, at the
+// four scales, and the declared window of a popup is the declared maximized
+// one.
+TEST(StealthWindowGeometry, AMaximizedPopupOfNoSizeIsTheMaximizedWindow)
+{
+  const int32_t wantCssWidth[] = {1936, 1550, 1295, 813};
+  const int32_t wantCssHeight[] = {1048, 830, 687, 565};
+  size_t i = 0;
+  for (const PopupCase& c : kPopupCases) {
+    SCOPED_TRACE(c.mScale);
+    const RetailScale& r = kRetail[i];
+    const LayoutDeviceIntPoint maximizedOpener(-c.mBorder, -c.mBorder);
+    const LayoutDeviceIntPoint position = gfx::StealthDeclaredPopupPosition(
+        gfx::StealthPopupRequest(), FrameOf(c), c.mAvail, c.mScale,
+        Span<const LayoutDeviceIntPoint>(&maximizedOpener, 1));
+    const LayoutDeviceIntSize outer = gfx::StealthDeclaredPopupOuterSize(
+        gfx::StealthPopupRequest(), FrameOf(c), c.mAvail, c.mScale);
+    EXPECT_EQ(position, LayoutDeviceIntPoint(-c.mBorder, -c.mBorder));
+    EXPECT_EQ(LayoutDeviceIntRect(position, outer), r.mMaximized);
+    EXPECT_EQ(gfx::StealthCssOfDevice(outer.width, c.mScale),
+              wantCssWidth[i]);
+    EXPECT_EQ(gfx::StealthCssOfDevice(outer.height, c.mScale),
+              wantCssHeight[i]);
+
+    // Declared as a popup, the window the page reads is the maximized one.
+    gfx::StealthDeclaredWindowState state = Sized(LayoutDeviceIntSize(1000, 800));
+    state.mPopup = true;
+    state.mPopupPosition = Some(position);
+    state.mPopupOuter = Some(outer);
+    EXPECT_EQ(Declared(r, state, i).mRect, r.mMaximized);
+    i++;
+  }
+}
+
+// The store a maximized main window leaves, read through the prefs of the
+// declaration: sizemode maximized, the restored size S and the position (4, 4);
+// nothing with the engine off. Retail Firefox 159 on Windows, measured: S is
+// 1296x936 at scale 1 (1920x1080), 1294x741 at 1.25, 1168x611 at 1.5 and
+// 733x504 at 2 (a 1600x1200 device screen).
+TEST(StealthWindowGeometry, TheStoredMainWindowIsTheMeasuredStoreAtTheFourScales)
+{
+  const char* const prefs[] = {
+      "zoom.stealth.fpp.hw_seed",
+      "zoom.stealth.screen.frame_border",
+      "zoom.stealth.screen.maximized_ui",
+      "zoom.stealth.screen.popup_ui",
+      "zoom.stealth.screen.popup_client_top",
+      "zoom.stealth.screen.avail_device_width",
+      "zoom.stealth.screen.avail_device_height",
+      "layout.css.devPixelsPerPx",
+  };
+  auto restore = MakeScopeExit([&] {
+    for (const char* pref : prefs) {
+      Preferences::ClearUser(pref);
+    }
+  });
+  for (const char* pref : prefs) {
+    Preferences::ClearUser(pref);
+  }
+  EXPECT_TRUE(gfx::StealthStoredMainWindow().isNothing());
+
+  const CSSIntSize want[] = {CSSIntSize(1296, 936), CSSIntSize(1294, 741),
+                             CSSIntSize(1168, 611), CSSIntSize(733, 504)};
+  const LayoutDeviceIntSize availDevice[] = {
+      LayoutDeviceIntSize(1920, 1032), LayoutDeviceIntSize(1920, 1020),
+      LayoutDeviceIntSize(1920, 1008), LayoutDeviceIntSize(1600, 1104)};
+  for (size_t i = 0; i < std::size(kRetail); i++) {
+    SCOPED_TRACE(kRetail[i].mScale);
+    const gfx::StealthWindowFrame& f = kRetail[i].mFrame;
+    Preferences::SetInt("zoom.stealth.fpp.hw_seed", 7);
+    Preferences::SetInt("zoom.stealth.screen.frame_border", f.mBorder);
+    Preferences::SetInt("zoom.stealth.screen.maximized_ui", f.mMaximizedUi);
+    Preferences::SetInt("zoom.stealth.screen.popup_ui", f.mPopupUi);
+    Preferences::SetInt("zoom.stealth.screen.popup_client_top",
+                        f.mPopupClientTop);
+    Preferences::SetInt("zoom.stealth.screen.avail_device_width",
+                        availDevice[i].width);
+    Preferences::SetInt("zoom.stealth.screen.avail_device_height",
+                        availDevice[i].height);
+    Preferences::SetFloat("layout.css.devPixelsPerPx", kRetail[i].mScale);
+    const Maybe<gfx::StealthStoredWindow> stored =
+        gfx::StealthStoredMainWindow();
+    ASSERT_TRUE(stored.isSome());
+    EXPECT_EQ(stored->mOuter, want[i]);
+    EXPECT_EQ(stored->mScreenX, 4);
+    EXPECT_EQ(stored->mScreenY, 4);
   }
 }
 
@@ -715,9 +815,13 @@ TEST(StealthWindowGeometry, TheRealPopupFollowsTheStaggeredDeclaredPosition)
   const LayoutDeviceIntRect avail(0, 0, 1920, 1032);
   const gfx::StealthWindowFrame frame{8, 1, 72, 0};
   const LayoutDeviceIntPoint others[] = {LayoutDeviceIntPoint(4, 4)};
+  gfx::StealthPopupRequest request;
+  request.mWidth = Some(500);
+  request.mHeight = Some(400);
+  request.mWidthIsInner = true;
+  request.mHeightIsInner = true;
   const LayoutDeviceIntPoint declared = gfx::StealthDeclaredPopupPosition(
-      gfx::StealthPopupRequest(), frame, avail, 1.0f,
-      Span<const LayoutDeviceIntPoint>(others, 1));
+      request, frame, avail, 1.0f, Span<const LayoutDeviceIntPoint>(others, 1));
   EXPECT_NE(declared, LayoutDeviceIntPoint(4, 4));
   EXPECT_EQ(gfx::StealthRealPopupPosition(declared),
             DesktopIntPoint(declared.x.value, declared.y.value));
@@ -727,16 +831,16 @@ TEST(StealthWindowGeometry, TheRealPopupFollowsTheStaggeredDeclaredPosition)
 // frame and work area (gfx::StealthPopupWindowSize, pinned to the cells of
 // retail in TestStealthPopupSizing.cpp), the size the position's clamp needs
 // before the window is sized. window.open('', '', 'width=500,height=400') on
-// retail 159 reads outerWidth x outerHeight 516x480, 514x478, 514x478, 513x476
-// at the four scales (the windows are 516x480, 643x597, 771x717 and 1026x952
-// device pixels). The work areas are the core's: the panel less a taskbar of 48
-// CSS pixels.
+// retail 159 reads outerWidth x outerHeight 516x480, 514x478, 515x478, 513x476
+// at the four scales (the windows are 516x480, 643x598, 772x717 and 1026x952
+// device pixels; measured, from the window store of a maximized main window).
+// The work areas are the core's: the panel less a taskbar of 48 CSS pixels.
 TEST(StealthWindowGeometry, PopupOuterSizeIsBornFromTheSizingArithmeticAtTheFourScales)
 {
-  const int32_t wantCssWidth[] = {516, 514, 514, 513};
+  const int32_t wantCssWidth[] = {516, 514, 515, 513};
   const int32_t wantCssHeight[] = {480, 478, 478, 476};
-  const int32_t wantDeviceWidth[] = {516, 643, 771, 1026};
-  const int32_t wantDeviceHeight[] = {480, 597, 717, 952};
+  const int32_t wantDeviceWidth[] = {516, 643, 772, 1026};
+  const int32_t wantDeviceHeight[] = {480, 598, 717, 952};
   size_t i = 0;
   for (const PopupCase& c : kPopupCases) {
     SCOPED_TRACE(c.mScale);
@@ -772,21 +876,28 @@ TEST(StealthWindowGeometry, PopupOuterSizeAtScale175IsTheArithmeticsValue)
             LayoutDeviceIntSize(914, 842));
 }
 
-// With no size at all the window is the one browser-init's attribute makes (at
-// 2x the work area is 800x552 CSS and the attribute 720x496, which is below
-// the work area with the frame added); a height alone sizes that axis only.
-TEST(StealthWindowGeometry, PopupOuterSizeWithoutAGivenSizeIsTheBornWindow)
+// With no size and no position the popup is the maximized window (the work
+// area and a border on each side: 1626x1130 at 2x). A height alone sizes that
+// axis only and the width stays the stored window's (R(733 * 2) = 1466 at 2x);
+// a position alone (left or top, no size) leaves the stored window's size on
+// both axes (1466x1008 at 2x): the case no retail run has measured, the model's
+// value.
+TEST(StealthWindowGeometry, PopupOuterSizeWithoutAGivenSizeIsTheStoredOrTheMaximizedWindow)
 {
   const LayoutDeviceIntRect avail(0, 0, 1600, 1104);
   const gfx::StealthWindowFrame frame{13, 1, 140, 58};
   EXPECT_EQ(gfx::StealthDeclaredPopupOuterSize(gfx::StealthPopupRequest(),
                                                frame, avail, 2.0f),
-            LayoutDeviceIntSize(1466, 1064));
+            LayoutDeviceIntSize(1626, 1130));
   gfx::StealthPopupRequest heightOnly;
   heightOnly.mHeight = Some(400);
   heightOnly.mHeightIsInner = true;
   EXPECT_EQ(gfx::StealthDeclaredPopupOuterSize(heightOnly, frame, avail, 2.0f),
             LayoutDeviceIntSize(1466, 952));
+  gfx::StealthPopupRequest positionOnly;
+  positionOnly.mLeft = Some(100);
+  EXPECT_EQ(gfx::StealthDeclaredPopupOuterSize(positionOnly, frame, avail, 2.0f),
+            LayoutDeviceIntSize(1466, 1008));
 }
 
 TEST(StealthWindowGeometry, PopupOuterSizeIsAtLeast100AndAtMostTheWorkArea)
