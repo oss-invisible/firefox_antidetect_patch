@@ -22,20 +22,6 @@
   "added": "2026-12-01"
  },
  {
-  "test": "compile:thread-safety-analysis:StealthBundleFileCache",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the bundle file cache was read and written without its lock; -Werror=thread-safety-analysis refuses the build of the old code",
-  "fix": "oss-invisible/firefox_antidetect_patch@e417f0d1396f858d99a612dfa6c45b422966cd70",
-  "pr": "oss-invisible/firefox_antidetect_patch#92",
-  "added": "2026-12-01",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/46510966724/job/142180775974",
-  "red_kind": "compile-on-base",
-  "error": "error: reading variable 'mFileCache' requires holding mutex 'mFileCacheLock' [-Werror,-Wthread-safety-analysis]"
- },
- {
   "test": "platform/ci/src/scripts/ci/test_ab_package.py::test_the_flags_page_is_explained_by_a_changed_mozconfig_or_the_ci_layer_of_it",
   "os": [
    "linux",
