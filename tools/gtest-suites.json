@@ -115,6 +115,11 @@
   "linux_only": true
  },
  {
+  "suite": "StealthHardwareConcurrency",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthHttp3Socks",
   "windows_only": false,
   "linux_only": false
@@ -276,7 +281,7 @@
  },
  {
   "suite": "StealthWebGPUInstanceEnv",
-  "windows_only": true,
+  "windows_only": false,
   "linux_only": false
  },
  {

@@ -1,5 +1,13 @@
 [
  {
+  "file": "dom/base/test/gtest/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"TestStealthHardwareConcurrency.cpp\"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)",
+  "test": "gtest:StealthHardwareConcurrency.RuntimeServiceAnswersTheDeclaredCountAtBirth"
+ },
+ {
   "file": "dom/workers/WorkerNavigator.cpp",
   "function": "",
   "kind": "add",

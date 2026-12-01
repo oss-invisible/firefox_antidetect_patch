@@ -77,3 +77,63 @@ pub extern "C" fn stealth_wgpu_instance_flags(with_env: bool) -> u64 {
     }
     bits
 }
+
+/// For the gtest StealthWebGPUInstanceEnv.WgpuTraceIsNeverRead: a server built
+/// like the browser's gets an adapter (WARP on Windows, the bundled Vulkan
+/// driver on Linux) and is asked for a device through `adapter_request_device`,
+/// with `WGPU_TRACE` set to `trace_dir`. The variable is removed again before
+/// returning. 0: no adapter; 1: the device request succeeded; 2: it failed
+/// (after the trace directory is decided: still a request); 3: another OS.
+#[no_mangle]
+pub extern "C" fn stealth_wgpu_request_device_with_trace(
+    trace_dir: *const std::os::raw::c_char,
+) -> u32 {
+    #[cfg(any(windows, target_os = "linux"))]
+    {
+        use wgpu_core_remote_types::id;
+        // SAFETY: the caller passes a NUL-terminated path.
+        let dir = unsafe { std::ffi::CStr::from_ptr(trace_dir) }
+            .to_string_lossy()
+            .into_owned();
+        std::env::set_var("WGPU_TRACE", dir);
+        let server = super::wgpu_server_new(super::WebGPUParentPtr(core::ptr::null_mut()));
+        // SAFETY: wgpu_server_new returns a Box it gave up.
+        let server = unsafe { Box::from_raw(server) };
+        let adapter_id = id::AdapterId::zip(1, 1);
+        let desc = wgpu_core_remote_types::RequestAdapterOptions {
+            power_preference: wgt::PowerPreference::None,
+            force_fallback_adapter: cfg!(windows),
+        };
+        let backends = if cfg!(windows) {
+            wgt::Backends::DX12
+        } else {
+            wgt::Backends::VULKAN
+        };
+        let answer = if server.request_adapter(&desc, false, backends, adapter_id).is_err() {
+            0
+        } else {
+            // SAFETY: the server and the adapter id are the ones just made.
+            let requested = unsafe {
+                super::adapter_request_device(
+                    &server,
+                    adapter_id,
+                    wgpu_core_remote_types::DeviceDescriptor::default(),
+                    id::DeviceId::zip(1, 1),
+                    id::QueueId::zip(1, 1),
+                )
+            };
+            if requested.is_ok() {
+                1
+            } else {
+                2
+            }
+        };
+        std::env::remove_var("WGPU_TRACE");
+        answer
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        let _ = trace_dir;
+        3
+    }
+}

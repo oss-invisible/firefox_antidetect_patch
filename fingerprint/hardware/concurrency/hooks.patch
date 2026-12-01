@@ -1,3 +1,15 @@
+diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
+index 3efdf2f5dc5616f1902d165f0c3520f7d2e22f18..e7ac04c0f33740eb0098ba3c6260892871bcb2e1 100644
+--- a/dom/base/test/gtest/moz.build
++++ b/dom/base/test/gtest/moz.build
+@@ -14,6 +14,7 @@ UNIFIED_SOURCES += [
+     "TestXPathGenerator.cpp",
+ ]
+ UNIFIED_SOURCES += ["TestStealthCallerObject.cpp"]  # STEALTH-HOOK(automation/hybrid-xrays)
++UNIFIED_SOURCES += ["TestStealthHardwareConcurrency.cpp"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)
+ 
+ LOCAL_INCLUDES += ["/dom/base"]
+ 
 diff --git a/dom/workers/WorkerNavigator.cpp b/dom/workers/WorkerNavigator.cpp
 index 50dbb0847d352e5ba07e01319d0c9013fbfb4bc9..74e3fb486841e958105459c66a11ea6859863a53 100644
 --- a/dom/workers/WorkerNavigator.cpp

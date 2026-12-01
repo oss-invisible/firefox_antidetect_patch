@@ -1,10 +1,10 @@
 diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
-index 783a1ff52f2bcb121e6e7874c162a422036042b1..14e2ad6c679fefdfccbf5e8d4d9b0ba8b9c724a2 100644
+index 15bb65ac3eceedeb2b763592afefca7ef2f79f97..63914adb00c8f52a91ee0a7e07d64a7ea86701da 100644
 --- a/dom/base/test/gtest/moz.build
 +++ b/dom/base/test/gtest/moz.build
-@@ -15,6 +15,7 @@ UNIFIED_SOURCES += [
- ]
+@@ -16,6 +16,7 @@ UNIFIED_SOURCES += [
  UNIFIED_SOURCES += ["TestStealthCallerObject.cpp"]  # STEALTH-HOOK(automation/hybrid-xrays)
+ UNIFIED_SOURCES += ["TestStealthHardwareConcurrency.cpp"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)
  UNIFIED_SOURCES += ["TestStealthInputEventBirth.cpp"]  # STEALTH-HOOK(fingerprint/input/event-birth)
 +UNIFIED_SOURCES += ["TestStealthStackFrames.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/stack-frames)
  
