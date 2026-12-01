@@ -255,7 +255,7 @@
    "which": []
   },
   {
-   "key": "H|automation/hybrid-xrays|js/xpconnect/src/Sandbox.cpp|nsresult xpc::CreateSandboxObject(JSContext* cx, MutableHandleValue vp,|e9c88f436114",
+   "key": "H|automation/hybrid-xrays|js/xpconnect/src/Sandbox.cpp|nsresult xpc::CreateSandboxObject(JSContext* cx, MutableHandleValue vp,|3982f688b0e6",
    "folder": "automation/hybrid-xrays",
    "file": "js/xpconnect/src/Sandbox.cpp",
    "hunk": 5,
@@ -2818,6 +2818,118 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/gc/GC.cpp|void GCRuntime::queueBuffersForFreeAfterMinorGC(|1beecc49d405",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/gc/GC.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp||da7b498e34df",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/ErrorObject.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|static ErrorObject* CreateErrorObject(JSContext* cx, const CallArgs& args,|4321c4971ea6",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/ErrorObject.cpp",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "159"
+   ]
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|bool js::ErrorObject::getStack_impl(JSContext* cx, const CallArgs& args) {|c97bbc6c1bf9",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/ErrorObject.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|static bool exn_captureStackTrace(JSContext* cx, unsigned argc, Value* vp) {|696ce7f30247",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/ErrorObject.cpp",
+   "hunk": 4,
+   "churn": 1,
+   "which": [
+    "153"
+   ]
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|JSString* js::ComputeStackString(JSContext* cx) {|35234c7feac9",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/ErrorObject.cpp",
+   "hunk": 5,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|bool JS::ErrorReportBuilder::populateUncaughtExceptionReportUTF8VA(|0df8e38a92ac",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/ErrorObject.cpp",
+   "hunk": 6,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/FrameIter.cpp||da7b498e34df",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/FrameIter.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/FrameIter.cpp|bool FrameIter::principalsSubsumeFrame() const {|e5254f31eff5",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/FrameIter.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/JSFunction.cpp||da7b498e34df",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/JSFunction.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/JSFunction.cpp|static bool CallerGetterImpl(JSContext* cx, const CallArgs& args) {|3a8ac7e94a6b",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/JSFunction.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/Realm.h||a1903fdcc644",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/Realm.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/Realm.h|class JS::Realm : public JS::shadow::Realm {|a2d091e91c3b",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/Realm.h",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/SavedStacks.cpp||f9ade265b739",
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/SavedStacks.cpp",
@@ -2846,6 +2958,14 @@
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/SavedStacks.cpp",
    "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/SavedStacks.cpp|bool SavedStacks::insertFrames(JSContext* cx, MutableHandle<SavedFrame*> frame,|e7369a7a4f09",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/SavedStacks.cpp",
+   "hunk": 5,
    "churn": 0,
    "which": []
   },
@@ -3892,7 +4012,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::SetSizeMode(nsSizeMode aMode) {|72d360e4a0e6",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::Show(bool aState) {|2f664ee4965b",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 2,
@@ -3900,7 +4020,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::SetSizeMode(nsSizeMode aMode) {|9683e6bf0455",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::Enable(bool aState) { mEnabled = aState; }|965af8e2f87c",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 3,
@@ -3908,7 +4028,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntRect nsWindow::GetBounds() {|d3724add5294",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::SetSizeMode(nsSizeMode aMode) {|72d360e4a0e6",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 4,
@@ -3916,7 +4036,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {|d4d1ad6781c2",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::SetSizeMode(nsSizeMode aMode) {|9683e6bf0455",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 5,
@@ -3924,7 +4044,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|gboolean nsWindow::OnExposeEvent(cairo_t* cr) {|fe6d0106629e",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntRect nsWindow::GetBounds() {|d3724add5294",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 6,
@@ -3932,7 +4052,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::MakeFullScreen(bool aFullScreen) {|3798c28f0ceb",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {|d4d1ad6781c2",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 7,
@@ -3940,20 +4060,44 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|9f3fbb4b5c48",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|gboolean nsWindow::OnExposeEvent(cairo_t* cr) {|fe6d0106629e",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 8,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::MakeFullScreen(bool aFullScreen) {|3798c28f0ceb",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 9,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|b1f493615cc0",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.h",
    "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|63f77655b8a9",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.h",
+   "hunk": 2,
    "churn": 1,
    "which": [
     "153"
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|8b129343ec7c",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|bc649f5168a8",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.h",
-   "hunk": 2,
+   "hunk": 3,
    "churn": 0,
    "which": []
   },
@@ -4029,14 +4173,12 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/tests/gtest/moz.build|if CONFIG[\"OS_ARCH\"] == \"WINNT\":|ebb220815298",
+   "key": "H|fingerprint/screen-window/geometry|widget/tests/gtest/moz.build|if CONFIG[\"OS_ARCH\"] == \"WINNT\":|52cf8c67f056",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/tests/gtest/moz.build",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/windows/moz.build|SOURCES += [|99ea14cbe5a0",
@@ -4101,7 +4243,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {|981dba0ee98d",
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {|8d8843d3b6bd",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 7,
