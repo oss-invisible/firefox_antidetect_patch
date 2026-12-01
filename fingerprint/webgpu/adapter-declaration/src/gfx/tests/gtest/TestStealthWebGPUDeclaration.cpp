@@ -462,6 +462,8 @@ void RequestDeviceWithTrace(bool aEngineOn, bool* aCreated) {
 
 TEST(StealthWebGPUInstanceEnv, WgpuTraceIsNeverRead)
 {
+  // The bare gtest process has no gfxVars, and the device request reads them.
+  gfxPlatform::GetPlatform();
   auto restore = MakeScopeExit([] { Preferences::ClearUser(kSeedPref); });
 #  if defined(XP_LINUX)
   ASSERT_TRUE(StealthWebGPUPreloadBundledVulkan());
