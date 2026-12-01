@@ -3,6 +3,7 @@ the text helpers they stand on.
 
     python -m pytest -q tools/tests/test_prebuild.py
 """
+import json
 import sys
 from pathlib import Path
 
@@ -685,56 +686,38 @@ def test_g68_the_rule_is_read_from_the_hook_contract():
     assert "G68" in pb.hc.EXPLAIN
 
 
-# ============================================================================================ 7. gtest filter
-WORKFLOW = """\
-on:
-  workflow_dispatch:
-    inputs:
-      gtest_filter:
-        # note
-        description: "gtests=true only"
-        default: 'StealthA.*:TestStealthB.*:StealthC.One'
-      relaunch_of:
-        default: ''
-"""
+# ============================================================================================ 7. gtest suites
+def gtest_project(tmp_path, test_text, listed=("StealthA", "TestStealthB")):
+    """The head has a test file; the series (`tmp_path`) has the list tools/gtest-suites.json with `listed`."""
+    (tmp_path / "tools").mkdir(exist_ok=True)
+    (tmp_path / "tools" / "gtest-suites.json").write_text(
+        json.dumps([{"suite": s, "windows_only": False, "linux_only": False} for s in listed]), encoding="utf-8")
+    head = {"dom/test/TestA.cpp": test_text, "dom/Other.cpp": "int o;\n"}
+    return pb.Project(pb.MemTree({"dom/Other.cpp": "int o;\n"}), pb.MemTree(head), series=tmp_path)
 
 
-def test_gtest_default_filter_is_read_from_the_workflow():
-    assert pb.default_gtest_filter(WORKFLOW) == "StealthA.*:TestStealthB.*:StealthC.One"
-    assert pb.default_gtest_filter("on: {}\n") is None
+def test_gtest_a_suite_missing_from_the_list_is_red_and_one_in_it_is_green(tmp_path):
+    found = pb.check_gtest_suites(gtest_project(tmp_path, "TEST(StealthZ, One) {}\nTEST_F(StealthZ, Two) {}\n"))
+    assert len(found) == 1 and "StealthZ" in found[0].what and "gtest-list --write" in found[0].fix
+    assert pb.check_gtest_suites(gtest_project(tmp_path, "TEST(StealthA, One) {}\nTEST_F(TestStealthB, Two) {}\nTEST_P(StealthA, Three) {}\n")) == []
 
 
-def test_gtest_filter_matching_follows_gtest_patterns():
-    f = "A.*:B?.x:-A.bad"
-    assert pb.gtest_matches(f, "A.good") and not pb.gtest_matches(f, "A.bad")
-    assert pb.gtest_matches(f, "B1.x") and not pb.gtest_matches(f, "B12.x")
-    assert pb.gtest_matches("*", "Any.thing")
+def test_gtest_the_list_is_not_the_workflow(tmp_path):
+    # the old check matched the default `gtest_filter` of release.yml: a suite it names is red when the list lacks it
+    wf = tmp_path / ".github" / "workflows"
+    wf.mkdir(parents=True)
+    (wf / "release.yml").write_text("on:\n  workflow_dispatch:\n    inputs:\n      gtest_filter:\n        default: 'StealthZ.*'\n", encoding="utf-8")
+    assert len(pb.check_gtest_suites(gtest_project(tmp_path, "TEST(StealthZ, One) {}\n"))) == 1
 
 
-def gtest_project(test_text):
-    head = {".github/workflows/release.yml": WORKFLOW, "dom/test/TestA.cpp": test_text, "dom/Other.cpp": "int o;\n"}
-    return pb.Project(pb.MemTree({"dom/Other.cpp": "int o;\n"}), pb.MemTree(head))
+def test_gtest_a_test_in_a_comment_is_not_a_suite(tmp_path):
+    assert pb.check_gtest_suites(gtest_project(tmp_path, "// TEST(StealthZ, One) {}\nTEST(StealthA, One) {}\n")) == []
 
 
-def test_gtest_a_suite_the_filter_misses_is_red_and_one_it_matches_is_green():
-    found = pb.check_gtest_filter(gtest_project("TEST(StealthZ, One) {}\nTEST_F(StealthZ, Two) {}\n"))
-    assert len(found) == 1 and "StealthZ" in found[0].what and "StealthZ.*" in found[0].fix
-    assert pb.check_gtest_filter(gtest_project("TEST(StealthA, One) {}\nTEST_F(TestStealthB, Two) {}\n")) == []
-
-
-def test_gtest_a_suite_matched_in_part_is_red():
-    found = pb.check_gtest_filter(gtest_project("TEST(StealthC, One) {}\nTEST(StealthC, Two) {}\n"))
-    assert len(found) == 1 and "1 of 2" in found[0].what
-
-
-def test_gtest_a_test_in_a_comment_is_not_a_suite():
-    assert pb.check_gtest_filter(gtest_project("// TEST(StealthZ, One) {}\nTEST(StealthA, One) {}\n")) == []
-
-
-def test_gtest_no_default_in_the_workflow_is_red():
-    p = gtest_project("TEST(StealthA, One) {}\n")
-    p.head.files[".github/workflows/release.yml"] = b"on: {}\n"
-    assert pb.check_gtest_filter(p)[0].level == "FAIL"
+def test_gtest_no_list_is_red(tmp_path):
+    p = gtest_project(tmp_path, "TEST(StealthA, One) {}\n")
+    (tmp_path / "tools" / "gtest-suites.json").unlink()
+    assert pb.check_gtest_suites(p)[0].level == "FAIL"
 
 
 # ============================================================================================ the report

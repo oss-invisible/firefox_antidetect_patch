@@ -9,7 +9,7 @@ Every command that stops (non-zero exit) ends with `next: <the exact command to 
     python tools/engine.py verify    rebuild the tree from the series, compare
     python tools/engine.py check     the series' own rules, offline (also in CI)
     python tools/engine.py hooks-list   write every folder's HOOKS.json from its hooks.patch (the export does it too)
-    python tools/engine.py gtest-list [--write]   tools/gtest-suites.json: the gtest suites the hooks name (the export writes it too)
+    python tools/engine.py gtest-list [--write]   tools/gtest-suites.json: every gtest suite the series defines, with its platform (--write needs the source; the export writes it too)
     python tools/engine.py hook-debt    drop the entries of tools/hook-debt.json that no longer occur
                                         (--init writes the list from scratch, --summary only counts it)
     python tools/engine.py apply --head <branch>   the series as a branch: tag + one commit per folder
@@ -538,7 +538,7 @@ def export(source: Path, base: str, head: str, declared: dict | None = None) -> 
     write_json(REMOVED_BUDGET, removed_budget)
     (ROOT / "SERIES").write_text("\n".join(series) + "\n", encoding="utf-8", newline="\n")
     print(write_hooks_list(pool))
-    print(write_gtest_list())
+    print(write_gtest_list(gtest_list.git_tree(source, git(source, "rev-parse", "%s^{tree}" % head).decode().strip())))
     sync_workflows()
     up = upstream()
     up["exported_from"] = git(source, "rev-parse", head).decode().strip()
@@ -577,9 +577,18 @@ def write_hooks_list(pool: dict | None = None) -> str:
     return "HOOKS.json: " + hooks_list.summary_line(hooks_list.write_all(ROOT, pool))
 
 
-def write_gtest_list() -> str:
-    """tools/gtest-suites.json from the HOOKS.json files and the sources (the export and `gtest-list --write` both come here)."""
-    return gtest_list.write(ROOT)
+def write_gtest_list(tree=None) -> str:
+    """tools/gtest-suites.json from the sources of the series, with the moz.build files of the tree it writes (`tree`: gtest_list.git_tree; the
+    export and `gtest-list --write` both come here)."""
+    return gtest_list.write(ROOT, tree)
+
+
+def exported_gtest_tree(source: Path | None):
+    """A reader of the tree UPSTREAM.json says the series was exported from, in the Firefox repository at `source`; None without a source or when
+    the source does not hold that tree."""
+    if source is None or not UPSTREAM.is_file():
+        return None
+    return gtest_list.git_tree(source, upstream().get("exported_tree", ""))
 
 
 def sync_workflows() -> None:
@@ -1692,7 +1701,7 @@ def problems() -> list:
         if (ROOT / f / "hooks.patch").exists():
             found += patch_cr_problems(f, (ROOT / f / "hooks.patch").read_bytes())
     found += hooks_list.problems(ROOT)
-    found += gtest_list.problems(ROOT)       # repo-06: tools/gtest-suites.json is what `gtest-list --write` writes
+    found += gtest_list.problems(ROOT)       # repo-06: tools/gtest-suites.json holds every suite of the series (the platforms: `check --source` reads moz.build above too)
     found += backport_record_problems()
     found += births.ledger_problems(births.load_ledger(), set(listed))
     series_wf = {p.name: p.read_bytes() for p in WORKFLOWS_SERIES.glob("*.yml")}
@@ -1988,6 +1997,9 @@ def folder_diffs() -> dict:
 
 def check(source: Path | None = None, tag: str | None = None, against_main: bool = False) -> int:
     found = problems()
+    tree = exported_gtest_tree(source)
+    if tree is not None:        # with the source, the platform of each suite is exact: the moz.build files above a gtest directory are read too
+        found += [p for p in gtest_list.problems(ROOT, tree) if p not in found]
     found += folders.problems(ROOT)       # series-02: every folder states its relation to Mozilla (tools/folders.py)
     if against_main:      # the CLI does; it needs git and origin/main, problems() and the tests' fakes do not
         main_hook, main_removed = load_main_budgets()
@@ -2089,7 +2101,7 @@ def status(source: Path, head: str) -> int:
     return 1
 
 
-SOURCE_COMMANDS = ("status", "apply", "export", "verify", "drift", "port", "hook-locals")     # check needs it only with --against
+SOURCE_COMMANDS = ("status", "apply", "export", "verify", "drift", "port", "hook-locals")     # check needs it only with --against, gtest-list only with --write
 
 # The front door's list: every command with one line (a test requires each choice of the parser to be here).
 COMMAND_LINES = (
@@ -2101,7 +2113,7 @@ COMMAND_LINES = (
     ("drift", "our patched Mozilla files that Mozilla changed between the tag and --to"),
     ("port", "move the series to the tag --to: every conflict in one run, then UPSTREAM.json is written"),
     ("hooks-list", "write every folder's HOOKS.json from its hooks.patch (the export does it too)"),
-    ("gtest-list", "the gtest suites the hooks name, in tools/gtest-suites.json (--write writes it, without it only compares; the export writes it too)"),
+    ("gtest-list", "every gtest suite the series defines and its platform, in tools/gtest-suites.json (--write writes it and needs the source, without it only compares; the export writes it too)"),
     ("hook-debt", "drop the entries of tools/hook-debt.json that no longer occur (--summary only counts)"),
     ("hook-locals", "hooks that pass a local of Mozilla's function, read from the tag in the source"),
     ("shrink-budget", "lower the budgets to the lines the patches carry now"),
@@ -2245,7 +2257,7 @@ def main() -> int:
     base, head = a.base or up["mozilla_tag"], a.head or up["source_branch"]
     if a.command is None or a.help:
         return front_door(a.source, a.head, a.base)
-    if a.command in SOURCE_COMMANDS or (a.command == "check" and a.against):
+    if a.command in SOURCE_COMMANDS or (a.command == "check" and a.against) or (a.command == "gtest-list" and a.write):
         if a.source is None:
             raise SystemExit(halt(fail(
                 "python tools/engine.py %s" % a.command, "it needs the source repository, and none is given",
@@ -2277,10 +2289,17 @@ def main() -> int:
         print(write_hooks_list())
         return 0
     if a.command == "gtest-list":
+        tree = exported_gtest_tree(a.source)
         if a.write:
-            print(write_gtest_list())
+            if tree is None:
+                raise SystemExit(halt(fail(
+                    "python tools/engine.py gtest-list --write", "the source repository does not hold the tree %s that UPSTREAM.json says the series was exported from, "
+                    "and the moz.build files above a gtest directory are read there" % upstream().get("exported_tree", ""),
+                    "pass --source <path> of the Firefox repository that has the exported commit, or set the environment variable FIREFOX_SOURCE",
+                    R_SERIES), command("gtest-list", "--write", "--source", "<source>")))
+            print(write_gtest_list(tree))
             return 0
-        found = gtest_list.problems(ROOT)
+        found = gtest_list.problems(ROOT, tree)
         for p in found:
             print(p)
         if found:
