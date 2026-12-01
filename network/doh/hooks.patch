@@ -127,6 +127,18 @@ index 0cba54550072adc8a0ad11b1c9a502ff97a7bd7e..cf7afa26bc9e0131aef1195e923c998a
    return NS_ERROR_NOT_IMPLEMENTED;
  }
  
+diff --git a/netwerk/base/TRRLoadInfo.h b/netwerk/base/TRRLoadInfo.h
+index de6b2757ebc1f5f914008353c2f402f9140594c8..9f638d0627bca1bfd2d48ce579b3fe1bcbc4c38a 100644
+--- a/netwerk/base/TRRLoadInfo.h
++++ b/netwerk/base/TRRLoadInfo.h
+@@ -25,6 +25,7 @@ class TRRLoadInfo final : public nsILoadInfo {
+ 
+   TRRLoadInfo(nsIURI* aResultPrincipalURI,
+               nsContentPolicyType aContentPolicyType);
++  friend struct StealthLoadInfoAccess;  // STEALTH-HOOK(network/doh)
+ 
+   already_AddRefed<nsILoadInfo> Clone() const;
+ 
 diff --git a/netwerk/dns/TRR.cpp b/netwerk/dns/TRR.cpp
 index a960b375a00d55f8dc4baee1049b4af6859ff360..649c3e1e43ea7f17ab89b4d8621142b0f2d1c5f5 100644
 --- a/netwerk/dns/TRR.cpp

@@ -66,10 +66,10 @@
   "function": "void Document::GetLastModified(nsAString& aLastModified) const {",
   "kind": "add",
   "form": "anchor",
-  "line": "    StealthNoteTimeDocument(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
-  "test": "wrapper:tests/test_a_launch_and_a_context_timezone_reach_the_page_e2e.py::test_a_launch_and_a_context_timezone_reach_the_page",
+  "line": "    StealthTimeDocumentScope stealthTimeDocument(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
+  "test": "gtest:StealthTimezone.TheNotedDocumentIsForTheScopeOnly",
   "anchor": "the `} else {` of Mozilla's `if (!mLastModified.IsEmpty())`, right before `GetFormattedTimeString(PR_Now(), ...)`",
-  "why": "the caller's `this` is noted before Mozilla's static GetFormattedTimeString runs; the static function has no access to the document and a wrap of it cannot see it, and the note belongs on the paths that call it, not at the head of the member function, which also returns the stored header without calling it"
+  "why": "the scope names the document whose zone Mozilla's static GetFormattedTimeString must see and puts the previous one back when the block ends, so a nested call and an early return leave nothing noted; the static function has no access to the document and a wrap of it cannot see it, and the scope belongs to the paths that call it, not to the head of the member function, which also returns the stored header without calling it"
  },
  {
   "file": "dom/base/Document.cpp",
@@ -86,10 +86,10 @@
   "function": "void Document::RetrieveRelevantHeaders(nsIChannel* aChannel) {",
   "kind": "add",
   "form": "anchor",
-  "line": "    StealthNoteTimeDocument(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
-  "test": "wrapper:tests/test_a_launch_and_a_context_timezone_reach_the_page_e2e.py::test_a_launch_and_a_context_timezone_reach_the_page",
+  "line": "    StealthTimeDocumentScope stealthTimeDocument(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
+  "test": "gtest:StealthTimezone.TheNotedDocumentIsForTheScopeOnly",
   "anchor": "Mozilla's `if (modDate != 0) {`, right before `GetFormattedTimeString(modDate, ...)`",
-  "why": "the caller's `this` is noted before Mozilla's static GetFormattedTimeString runs; the static function has no access to the document and a wrap of it cannot see it, and the note belongs on the paths that call it, not at the head of the member function, which also returns the stored header without calling it"
+  "why": "the scope names the document whose zone Mozilla's static GetFormattedTimeString must see and puts the previous one back when the block ends, so a nested call and an early return leave nothing noted; the static function has no access to the document and a wrap of it cannot see it, and the scope belongs to the paths that call it, not to the head of the member function, which also returns the stored header without calling it"
  },
  {
   "file": "dom/base/Document.cpp",
@@ -110,7 +110,7 @@
  },
  {
   "file": "dom/base/test/gtest/moz.build",
-  "function": "UNIFIED_SOURCES += [\"TestStealthCallerObject.cpp\"]  # STEALTH-HOOK(automation/hy",
+  "function": "UNIFIED_SOURCES += [\"TestStealthDocumentLanguage.cpp\"]  # STEALTH-HOOK(fingerpri",
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"TestStealthTimezone.cpp\"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)",

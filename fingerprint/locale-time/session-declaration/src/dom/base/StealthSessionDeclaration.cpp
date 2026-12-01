@@ -274,20 +274,26 @@ void StealthExplodeTime(const Document* aDocument, PRTime aTime,
   aExploded->tm_params.tp_dst_offset = dstMs / 1000;
 }
 
-// The document StealthNoteTimeDocument noted for the next StealthExplodeTime
-// without one; null when none is noted.
+// The document a StealthTimeDocumentScope notes for the StealthExplodeTime calls
+// made while it lives; null when none is. The scope puts the previous value back,
+// so the pointer never outlives the block that noted it. Main thread only.
 static const Document* sNotedTimeDocument = nullptr;
 
-void StealthNoteTimeDocument(const Document* aDocument) {
+StealthTimeDocumentScope::StealthTimeDocumentScope(const Document* aDocument)
+    : mPrevious(sNotedTimeDocument) {
   MOZ_ASSERT(NS_IsMainThread());
   sNotedTimeDocument = aDocument;
+}
+
+StealthTimeDocumentScope::~StealthTimeDocumentScope() {
+  MOZ_ASSERT(NS_IsMainThread());
+  sNotedTimeDocument = mPrevious;
 }
 
 void StealthExplodeTime(PRTime aTime, PRTimeParamFn aParams,
                         PRExplodedTime* aExploded) {
   MOZ_ASSERT(NS_IsMainThread());
   const Document* document = sNotedTimeDocument;
-  sNotedTimeDocument = nullptr;
   if (!document) {
     PR_ExplodeTime(aTime, aParams, aExploded);
     return;

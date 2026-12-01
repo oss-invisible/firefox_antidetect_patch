@@ -9,14 +9,6 @@
  },
  {
   "file": "dom/base/Navigator.cpp",
-  "function": "uint64_t Navigator::HardwareConcurrency() {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (uint64_t stealthCores; StealthHardwareConcurrency(&stealthCores)) return stealthCores;  // STEALTH-HOOK(fingerprint/hardware/profile)",
-  "test": "wrapper:tests/test_hardware_values_are_declared_e2e.py::test_hardware_concurrency_is_the_declared_count_in_the_page_the_worker_and_the_iframe"
- },
- {
-  "file": "dom/base/Navigator.cpp",
   "function": "uint32_t Navigator::MaxTouchPoints(CallerType aCallerType) {",
   "kind": "add",
   "form": "anchor",

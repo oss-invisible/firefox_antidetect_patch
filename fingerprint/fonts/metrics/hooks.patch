@@ -171,32 +171,19 @@ index 5dff682e0b7d34ab598ccc7d6301e1f97dcfd16e..20e961ce60c78d1ee743f09a3bae52b7
    struct Baselines {
      std::atomic<gfxFloat> mAlphabetic{
          std::numeric_limits<gfxFloat>::quiet_NaN()};
-diff --git a/gfx/thebes/gfxHarfBuzzShaper.cpp b/gfx/thebes/gfxHarfBuzzShaper.cpp
-index 6757adf578ef6515f338f44e4b14dc7a20b56966..2083392101911b8424b9477230a1064d830c6c68 100644
---- a/gfx/thebes/gfxHarfBuzzShaper.cpp
-+++ b/gfx/thebes/gfxHarfBuzzShaper.cpp
-@@ -19,6 +19,8 @@
- #include "nsString.h"
+diff --git a/gfx/thebes/gfxHarfBuzzShaper.h b/gfx/thebes/gfxHarfBuzzShaper.h
+index e6d43b6a3998fc2a1905b9da680f0ac544d413b1..3f91a12a345c2ef458e0a82dc6013502cec11a02 100644
+--- a/gfx/thebes/gfxHarfBuzzShaper.h
++++ b/gfx/thebes/gfxHarfBuzzShaper.h
+@@ -11,6 +11,7 @@
+ #include "mozilla/RecursiveMutex.h"
  #include "nsUnicodeProperties.h"
  
 +#include "StealthDesignFontAccess.h"  // STEALTH-HOOK(fingerprint/fonts/metrics)
-+
- extern "C" {
- hb_unicode_funcs_t* mozilla_harfbuzz_glue_set_up_unicode_funcs();
- }
-@@ -55,6 +57,7 @@ gfxHarfBuzzShaper::~gfxHarfBuzzShaper() {
-   hb_blob_destroy(mLocaTable);
-   hb_blob_destroy(mGlyfTable);
-   hb_font_destroy(mHBFont);
-+  StealthReleaseDesignFont(mDesignFont);  // STEALTH-HOOK(fingerprint/fonts/metrics)
-   hb_buffer_destroy(mBuffer);
- }
- 
-diff --git a/gfx/thebes/gfxHarfBuzzShaper.h b/gfx/thebes/gfxHarfBuzzShaper.h
-index e6d43b6a3998fc2a1905b9da680f0ac544d413b1..a8e42bd9c715c6f67eac3432e621c56ded7fde15 100644
---- a/gfx/thebes/gfxHarfBuzzShaper.h
-+++ b/gfx/thebes/gfxHarfBuzzShaper.h
-@@ -57,6 +57,7 @@ class gfxHarfBuzzShaper : public gfxFontShaper {
+ class gfxHarfBuzzShaper : public gfxFontShaper {
+   // private static methods for HarfBuzz callbacks:
+   static hb_bool_t HBGetNominalGlyph(hb_font_t* font, void* font_data,
+@@ -57,6 +58,7 @@ class gfxHarfBuzzShaper : public gfxFontShaper {
   public:
    explicit gfxHarfBuzzShaper(gfxFont* aFont);
    virtual ~gfxHarfBuzzShaper();
@@ -204,11 +191,11 @@ index e6d43b6a3998fc2a1905b9da680f0ac544d413b1..a8e42bd9c715c6f67eac3432e621c56d
  
    // Returns whether the shaper has been successfully initialized.
    bool IsInitialized() const { return mHBFont != nullptr; }
-@@ -166,6 +167,7 @@ class gfxHarfBuzzShaper : public gfxFontShaper {
+@@ -166,6 +168,7 @@ class gfxHarfBuzzShaper : public gfxFontShaper {
  
    // size-specific font object, owned by the gfxHarfBuzzShaper
    hb_font_t* mHBFont = nullptr;
-+  mutable hb_font_t* mDesignFont = nullptr;  // STEALTH-HOOK(fingerprint/fonts/metrics)
++  mutable StealthDesignFont mDesignFont;  // STEALTH-HOOK(fingerprint/fonts/metrics)
  
    // Held for the duration of ShapeText(): the shaper (and its hb_buffer_t)
    // is shared across threads via the global gfxFontCache, so concurrent

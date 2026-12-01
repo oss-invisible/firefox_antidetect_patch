@@ -355,3 +355,11 @@ mk_add_options MOZ_PARALLEL_BUILD=32
 # The price, and it is real: a local crash will not have a symbolized stack. For
 # a diagnosis that needs them the line is put back by hand for that build.
 ac_add_options --disable-debug-symbols
+
+# THE THREAD-SAFETY ANALYSIS IS AN ERROR. Mozilla's build already turns the
+# analysis on (-Wthread-safety, build/moz.configure/warnings.configure) and its
+# annotations (MOZ_GUARDED_BY, MOZ_REQUIRES) mean nothing if a violation is only
+# a warning in a log nobody reads. The flag is appended to what the environment
+# already carries, never assigned over it.
+export CFLAGS="${CFLAGS:+$CFLAGS }-Werror=thread-safety-analysis"
+export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-Werror=thread-safety-analysis"

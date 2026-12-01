@@ -170,7 +170,7 @@
   "juggler/tests/worker_keeps_its_id_through_the_cache.test.mjs": "100644"
  },
  "sha256": {
-  "dom/base/StealthFrameCrash.h": "d7ac25256022a0c054285683c336566146e87457becb5080a7337bdb15ab2683",
+  "dom/base/StealthFrameCrash.h": "1828f3a4934329f924180c2d4aecb5359cb02a9e95b0a456daae57fd5a711ccc",
   "juggler/ChannelEventSink.sys.mjs": "e1fdca3fc0045776687c208abde6845c5c3b48dd11cdbdfce399c1dbca972dfb",
   "juggler/ContentMux.js": "0df9923b4bce861ca9ce53aef3400932835fc20c3317124763f023e560a87016",
   "juggler/FrameLifecycle.js": "fb65c03c895f59ab543775c3a102813999d48e12e715f962c0872c6d1f13d141",

@@ -2,23 +2,25 @@
 
 Category: spoof
 Prefs: zoom.stealth.hw_concurrency
-Test: wrapper `tests/test_hardware_values_are_declared_e2e.py::test_hardware_concurrency_is_the_declared_count_in_the_page_the_worker_and_the_iframe`; also `tests/test_fingerprint_consistency.py::test_worker_hardwareConcurrency_matches_main` and `::test_iframe_hardwareConcurrency_matches_window`, `tests/test_fingerprint_surface.py` (`navigator.hardwareConcurrency` pin)
+Test: gtest `StealthHardwareConcurrency.RuntimeServiceAnswersTheDeclaredCountAtBirth` (dom/base/test/gtest/TestStealthHardwareConcurrency.cpp: the host count plus 8 is declared, the service answers it for every resistFingerprinting combination, and Firefox's own value with the pref at -1); wrapper e2e `tests/test_hardware_values_are_declared_e2e.py::test_hardware_concurrency_is_the_declared_count_in_the_page_the_worker_and_the_iframe`; also `tests/test_fingerprint_consistency.py::test_worker_hardwareConcurrency_matches_main` and `::test_iframe_hardwareConcurrency_matches_window`, `tests/test_fingerprint_surface.py` (`navigator.hardwareConcurrency` pin)
 
 ## What it does
 
-`navigator.hardwareConcurrency` read inside a worker answers the core count the core declares in `zoom.stealth.hw_concurrency`, as the page's `Navigator` does (that hook is in `dom/base/Navigator.cpp`, folder `fingerprint/hardware/profile`): the page, its workers and its iframes agree, and none of them reads the host's count.
+`navigator.hardwareConcurrency` answers the core count the core declares in `zoom.stealth.hw_concurrency`, in the page, in its workers and in its iframes: they read one value, and none of them reads the host's count.
 
-`WorkerNavigator::HardwareConcurrency` answers the pref, converted to `uint64_t`, when it is above 0, with no engine gate: a build launched without invisible_core has the pref at -1 and keeps the host's count. The host's count (`RuntimeService`) is consulted only when nothing is declared.
+The count is answered where it is born: a guard at the top of `RuntimeService::ClampedHardwareConcurrency`, the one place the window (`Navigator::HardwareConcurrency`) and the workers (`WorkerNavigator::HardwareConcurrency`) ask for the host's CPU count. The guard answers the pref when it is above 0, before `PR_GetNumberOfProcessors` is read and before the resistFingerprinting branches and `dom.maxHardwareConcurrency`: a seed is a machine. It has no engine gate: a build launched without invisible_core has the pref at -1 and keeps Firefox's own path. Neither `Navigator.cpp` nor `WorkerNavigator.cpp` carries a line of ours; the count has one owner.
 
-The logic is in `dom/workers/StealthHardwareConcurrency.h` (header-only on purpose: its one includer is `WorkerNavigator.cpp`, so no line is added to `dom/workers/moz.build`): `StealthWorkerHardwareConcurrency(uint64_t*)`, which answers false when the pref is not above 0 (Firefox keeps its own path) and otherwise fills its out parameter. The name differs from the main-thread `StealthHardwareConcurrency` of `dom/base/StealthHardwareProfile.h` on purpose: two inline functions of the same name and signature in two directories would be one definition rule risk for no gain. The header includes `mozilla/StaticPrefs_zoom.h`, which `WorkerNavigator.cpp` does not include itself.
+The internal thread pools (JS helpers, Stylo, WebRender, decoders) stay on the host count: a page can only time them, never read their size.
+
+The logic is in `dom/workers/StealthHardwareConcurrency.h` (header-only on purpose: its one includer is `RuntimeService.cpp`, so no line is added to `dom/workers/moz.build`): `StealthClampedHardwareConcurrency(uint32_t*)` answers false when the pref is not above 0 and otherwise fills its out parameter. The header includes `mozilla/StaticPrefs_zoom.h`, which `RuntimeService.cpp` does not include itself.
 
 ## Hooks in Mozilla files
 
-All in `dom/workers/WorkerNavigator.cpp`:
-
-- Registration: `#include "StealthHardwareConcurrency.h"` in a block of ours after Mozilla's includes.
-- Guard, first statement of `WorkerNavigator::HardwareConcurrency`: `if (uint64_t stealth; StealthWorkerHardwareConcurrency(&stealth)) return stealth;`
+- `dom/workers/RuntimeService.cpp`:
+  - registration: `#include "StealthHardwareConcurrency.h"` in a block of ours after Mozilla's includes;
+  - guard, first statement of `RuntimeService::ClampedHardwareConcurrency`: `if (uint32_t stealth; StealthClampedHardwareConcurrency(&stealth)) return stealth;`
+- `dom/base/test/gtest/moz.build`: registration of the gtest, `UNIFIED_SOURCES += ["TestStealthHardwareConcurrency.cpp"]`, after the lines of the other folders.
 
 Explanation of the hook, kept here and not in the Mozilla file:
 
-> Stealth: return spoofed core count if pref is set
+> Stealth: return the declared core count if the pref is set, where the count is born

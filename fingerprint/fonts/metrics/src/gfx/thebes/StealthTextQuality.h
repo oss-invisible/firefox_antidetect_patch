@@ -18,6 +18,7 @@
 #include <dwrite.h>
 
 #include "StealthDeclarationGate.h"
+#include "mozilla/Attributes.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/StaticPrefs_zoom.h"
 #include "mozilla/gfx/2D.h"
@@ -119,7 +120,7 @@ inline bool StealthTextQualityDeclared() { return StealthEngineActive(); }
  * the end of the full expression the hook sits in.
  */
 template <typename F>
-class StealthDWriteFactoryProxy {
+class MOZ_TEMPORARY_CLASS StealthDWriteFactoryProxy {
  public:
   explicit StealthDWriteFactoryProxy(F* aFactory) : mFactory(aFactory) {}
   StealthDWriteFactoryProxy* operator->() { return this; }

@@ -142,7 +142,7 @@
   "function": "LoadInfo::LoadInfo(const LoadInfo& rhs)",
   "kind": "add",
   "form": "notice",
-  "line": "  StealthLoadInfoCopied(this, rhs);  // STEALTH-HOOK(automation/navigation)",
+  "line": "  StealthLoadInfoCopied(this, rhs.mJugglerLoadIdentifier);  // STEALTH-HOOK(automation/navigation)",
   "test": "gtest:TestStealthLoadInfo.EveryCopyOfALoadInfoKeepsItsLoadIdentifier",
   "anchor": "the closing line of LoadInfo::LoadInfo(const LoadInfo& rhs): the last member initialiser `mSkipHTTPSUpgrade(rhs.mSkipHTTPSUpgrade) {` opens the body, which Mozilla leaves empty",
   "why": "a copy of a LoadInfo must keep its load identifier: the notice goes in the otherwise empty body of the copy constructor, after the member initialisers, so it cannot be a guard or a wrap of a Mozilla statement"

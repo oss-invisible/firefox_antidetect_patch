@@ -1,18 +1,26 @@
 [
  {
-  "file": "dom/workers/WorkerNavigator.cpp",
+  "file": "dom/base/test/gtest/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"TestStealthHardwareConcurrency.cpp\"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)",
+  "test": "gtest:StealthHardwareConcurrency.RuntimeServiceAnswersTheDeclaredCountAtBirth"
+ },
+ {
+  "file": "dom/workers/RuntimeService.cpp",
   "function": "",
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthHardwareConcurrency.h\"  // STEALTH-HOOK(fingerprint/hardware/concurrency)",
-  "test": "wrapper:tests/test_hardware_values_are_declared_e2e.py::test_hardware_concurrency_is_the_declared_count_in_the_page_the_worker_and_the_iframe"
+  "test": "gtest:StealthHardwareConcurrency.RuntimeServiceAnswersTheDeclaredCountAtBirth"
  },
  {
-  "file": "dom/workers/WorkerNavigator.cpp",
-  "function": "uint64_t WorkerNavigator::HardwareConcurrency() const {",
+  "file": "dom/workers/RuntimeService.cpp",
+  "function": "uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,",
   "kind": "add",
   "form": "guard",
-  "line": "  if (uint64_t stealth; StealthWorkerHardwareConcurrency(&stealth)) return stealth;  // STEALTH-HOOK(fingerprint/hardware/concurrency)",
-  "test": "wrapper:tests/test_hardware_values_are_declared_e2e.py::test_hardware_concurrency_is_the_declared_count_in_the_page_the_worker_and_the_iframe"
+  "line": "  if (uint32_t stealth; StealthClampedHardwareConcurrency(&stealth)) return stealth;  // STEALTH-HOOK(fingerprint/hardware/concurrency)",
+  "test": "gtest:StealthHardwareConcurrency.RuntimeServiceAnswersTheDeclaredCountAtBirth"
  }
 ]

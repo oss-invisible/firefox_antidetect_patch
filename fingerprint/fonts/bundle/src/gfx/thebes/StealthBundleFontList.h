@@ -11,6 +11,7 @@
 #include "mozilla/AlreadyAddRefed.h"
 #include "mozilla/FunctionRef.h"
 #include "mozilla/MemoryReporting.h"
+#include "mozilla/Mutex.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/ServoStyleConsts.h"
 #include "mozilla/intl/UnicodeScriptCodes.h"
@@ -342,10 +343,15 @@ class StealthBundleFontList final {
   nsTArray<mozilla::fontlist::Family::InitData> mFamilies;
   // family lookup key (lowercased display name) -> its faces (raw, copyable)
   nsTHashMap<nsCStringHashKey, nsTArray<StealthBundleFace>> mFaces;
+  // Guards mFileCache. A LEAF: nothing is called into the font list, into
+  // FreeType, DirectWrite or Mozilla's code while it is held (the mapping and
+  // the read of a file are done under it on purpose: two threads asking for
+  // the same file must get ONE blob, mapped once).
+  mutable mozilla::Mutex mFileCacheLock{"StealthBundleFontList::mFileCache"};
   // file name -> its bytes, so the N faces of a .ttc share ONE copy. Never
-  // cleared: this object is deliberately leaked and lives for the process, which
-  // is what lets a borrowed pointer into a blob stay valid without a keepalive.
-  nsTHashMap<nsCStringHashKey, RefPtr<FileBlob>> mFileCache;
+  // cleared: this object is deliberately leaked and lives for the process.
+  nsTHashMap<nsCStringHashKey, RefPtr<FileBlob>> mFileCache
+      MOZ_GUARDED_BY(mFileCacheLock);
   // lowercased alias name -> target family display name
   nsTHashMap<nsCStringHashKey, nsCString> mAliases;
 

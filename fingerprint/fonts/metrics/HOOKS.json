@@ -146,22 +146,16 @@
   "test": "wrapper:tests/test_canvas_measure_text_metrics_e2e.py::test_measure_text_vertical_metrics_are_whole_and_retail"
  },
  {
-  "file": "gfx/thebes/gfxHarfBuzzShaper.cpp",
+  "file": "gfx/thebes/gfxHarfBuzzShaper.h",
   "function": "",
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthDesignFontAccess.h\"  // STEALTH-HOOK(fingerprint/fonts/metrics)",
-  "test": "gtest:StealthFontMetrics.TheDesignFontReleaseDropsItsFaceReference"
- },
- {
-  "file": "gfx/thebes/gfxHarfBuzzShaper.cpp",
-  "function": "gfxHarfBuzzShaper::~gfxHarfBuzzShaper() {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthReleaseDesignFont(mDesignFont);  // STEALTH-HOOK(fingerprint/fonts/metrics)",
-  "test": "gtest:StealthFontMetrics.TheDesignFontReleaseDropsItsFaceReference",
-  "anchor": "hb_font_destroy(mHBFont);",
-  "why": "G39: the release of a resource of ours stays in the body of the destructor at the moment it has today; a RAII member would move it to the end of the member destruction"
+  "test": "gtest:StealthDesignFont.DeletingTheShaperDestroysItsDesignFont",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "The member `mutable StealthDesignFont mDesignFont;` needs its type complete where the class is declared, so the include of our header must come before `class gfxHarfBuzzShaper` in this header; the only lines above the class are Mozilla's include block, which releases 152 and 154 edited. A forward declaration cannot serve a by-value member."
+  }
  },
  {
   "file": "gfx/thebes/gfxHarfBuzzShaper.h",
@@ -169,15 +163,15 @@
   "kind": "add",
   "form": "member",
   "line": "  friend struct StealthDesignFontAccess;  // STEALTH-HOOK(fingerprint/fonts/metrics)",
-  "test": "gtest:StealthFontMetrics.DesignAdvanceAtAFractionalSize"
+  "test": "gtest:StealthDesignFont.DeletingTheShaperDestroysItsDesignFont"
  },
  {
   "file": "gfx/thebes/gfxHarfBuzzShaper.h",
   "function": "class gfxHarfBuzzShaper : public gfxFontShaper {",
   "kind": "add",
   "form": "member",
-  "line": "  mutable hb_font_t* mDesignFont = nullptr;  // STEALTH-HOOK(fingerprint/fonts/metrics)",
-  "test": "gtest:StealthFontMetrics.DesignAdvanceAtAFractionalSize"
+  "line": "  mutable StealthDesignFont mDesignFont;  // STEALTH-HOOK(fingerprint/fonts/metrics)",
+  "test": "gtest:StealthDesignFont.DeletingTheShaperDestroysItsDesignFont"
  },
  {
   "file": "gfx/thebes/moz.build",

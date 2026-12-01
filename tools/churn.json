@@ -746,7 +746,7 @@
    ]
   },
   {
-   "key": "H|automation/navigation|netwerk/base/LoadInfo.cpp|LoadInfo::LoadInfo(const LoadInfo& rhs)|0975a260fe27",
+   "key": "H|automation/navigation|netwerk/base/LoadInfo.cpp|LoadInfo::LoadInfo(const LoadInfo& rhs)|fcdc7728ec63",
    "folder": "automation/navigation",
    "file": "netwerk/base/LoadInfo.cpp",
    "hunk": 2,
@@ -1503,16 +1503,6 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/bundle|gfx/thebes/FontData.h|class FontData final {|71ee01ec7450",
-   "folder": "fingerprint/fonts/bundle",
-   "file": "gfx/thebes/FontData.h",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "155"
-   ]
-  },
-  {
    "key": "H|fingerprint/fonts/bundle|gfx/thebes/gfxDWriteFontList.h||82df242a2954",
    "folder": "fingerprint/fonts/bundle",
    "file": "gfx/thebes/gfxDWriteFontList.h",
@@ -1783,60 +1773,18 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|nsresult gfxFontconfigFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {|f7308d8d65f6",
-   "folder": "fingerprint/fonts/font-list",
-   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 3,
-   "churn": 3,
-   "which": [
-    "155",
-    "156",
-    "159"
-   ]
-  },
-  {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|bool gfxFontconfigFontEntry::HasFontTableInternal(uint32_t aTableTag) {|9e5d84732fbe",
-   "folder": "fingerprint/fonts/font-list",
-   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 4,
-   "churn": 3,
-   "which": [
-    "155",
-    "156",
-    "159"
-   ]
-  },
-  {
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|double gfxFontconfigFontEntry::GetAspect(uint8_t aSizeAdjustBasis) {|7802b9fe2e7a",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 5,
+   "hunk": 3,
    "churn": 0,
    "which": []
-  },
-  {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFont* gfxFontconfigFontEntry::CreateFontInstance(|f3a79243cccc",
-   "folder": "fingerprint/fonts/font-list",
-   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 6,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFont* gfxFontconfigFontEntry::CreateFontInstance(|3cdb0f52ddb8",
-   "folder": "fingerprint/fonts/font-list",
-   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 7,
-   "churn": 1,
-   "which": [
-    "159"
-   ]
   },
   {
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|void gfxFcPlatformFontList::AddPatternToFontList(|19f2d3920bd8",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 8,
+   "hunk": 4,
    "churn": 0,
    "which": []
   },
@@ -1844,7 +1792,7 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|nsresult gfxFcPlatformFontList::InitFontListForPlatform() {|3c89fdadf62e",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 9,
+   "hunk": 5,
    "churn": 0,
    "which": []
   },
@@ -1852,7 +1800,7 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|void gfxFcPlatformFontList::InitSharedFontListForPlatform() {|23091203511e",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 10,
+   "hunk": 6,
    "churn": 0,
    "which": []
   },
@@ -1860,7 +1808,7 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFcPlatformFontList::GetFilteredPlatformFontLists() {|c5c85ac08d03",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 11,
+   "hunk": 7,
    "churn": 2,
    "which": [
     "153",
@@ -1871,7 +1819,7 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|bool gfxFcPlatformFontList::FindAndAddFamiliesLocked(|c25cc5d2112d",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 12,
+   "hunk": 8,
    "churn": 0,
    "which": []
   },
@@ -1879,7 +1827,7 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|void gfxFcPlatformFontList::AddGenericFonts(|7e04cab278cc",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 13,
+   "hunk": 9,
    "churn": 0,
    "which": []
   },
@@ -2181,36 +2129,29 @@
    ]
   },
   {
-   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxHarfBuzzShaper.cpp||8c16412ca6d1",
+   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxHarfBuzzShaper.h||079eb625bb45",
    "folder": "fingerprint/fonts/metrics",
-   "file": "gfx/thebes/gfxHarfBuzzShaper.cpp",
+   "file": "gfx/thebes/gfxHarfBuzzShaper.h",
    "hunk": 1,
-   "churn": 1,
+   "churn": 2,
    "which": [
+    "152",
     "154"
    ]
-  },
-  {
-   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxHarfBuzzShaper.cpp|gfxHarfBuzzShaper::~gfxHarfBuzzShaper() {|abf627178fa3",
-   "folder": "fingerprint/fonts/metrics",
-   "file": "gfx/thebes/gfxHarfBuzzShaper.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
   },
   {
    "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxHarfBuzzShaper.h|class gfxHarfBuzzShaper : public gfxFontShaper {|d1c2ff190861",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxHarfBuzzShaper.h",
-   "hunk": 1,
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxHarfBuzzShaper.h|class gfxHarfBuzzShaper : public gfxFontShaper {|cfd6e563f462",
+   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxHarfBuzzShaper.h|class gfxHarfBuzzShaper : public gfxFontShaper {|fd47835d911d",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxHarfBuzzShaper.h",
-   "hunk": 2,
+   "hunk": 3,
    "churn": 0,
    "which": []
   },
@@ -2307,17 +2248,25 @@
    ]
   },
   {
-   "key": "H|fingerprint/hardware/concurrency|dom/workers/WorkerNavigator.cpp||2c3f81293269",
+   "key": "H|fingerprint/hardware/concurrency|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [|8a4439af702d",
    "folder": "fingerprint/hardware/concurrency",
-   "file": "dom/workers/WorkerNavigator.cpp",
+   "file": "dom/base/test/gtest/moz.build",
    "hunk": 1,
    "churn": 0,
    "which": []
   },
   {
-   "key": "H|fingerprint/hardware/concurrency|dom/workers/WorkerNavigator.cpp|void WorkerNavigator::GetUserAgent(nsCString& aUserAgent,|0fee58f91ec5",
+   "key": "H|fingerprint/hardware/concurrency|dom/workers/RuntimeService.cpp||2c3f81293269",
    "folder": "fingerprint/hardware/concurrency",
-   "file": "dom/workers/WorkerNavigator.cpp",
+   "file": "dom/workers/RuntimeService.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/hardware/concurrency|dom/workers/RuntimeService.cpp|void RuntimeService::MemoryPressureAllWorkers() {|03055ef4a263",
+   "folder": "fingerprint/hardware/concurrency",
+   "file": "dom/workers/RuntimeService.cpp",
    "hunk": 2,
    "churn": 0,
    "which": []
@@ -2331,20 +2280,10 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/hardware/profile|dom/base/Navigator.cpp|bool Navigator::GlobalPrivacyControl() {|9efd227e8223",
-   "folder": "fingerprint/hardware/profile",
-   "file": "dom/base/Navigator.cpp",
-   "hunk": 2,
-   "churn": 1,
-   "which": [
-    "157"
-   ]
-  },
-  {
    "key": "H|fingerprint/hardware/profile|dom/base/Navigator.cpp|uint32_t Navigator::MaxTouchPoints(CallerType aCallerType) {|43ebd6fe0376",
    "folder": "fingerprint/hardware/profile",
    "file": "dom/base/Navigator.cpp",
-   "hunk": 3,
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -3015,7 +2954,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/timezone|dom/base/Document.cpp|void Document::GetLastModified(nsAString& aLastModified) const {|f1e7c81bd7e0",
+   "key": "H|fingerprint/locale-time/timezone|dom/base/Document.cpp|void Document::GetLastModified(nsAString& aLastModified) const {|12b2349c2a91",
    "folder": "fingerprint/locale-time/timezone",
    "file": "dom/base/Document.cpp",
    "hunk": 3,
@@ -3031,7 +2970,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/timezone|dom/base/Document.cpp|void Document::RetrieveRelevantHeaders(nsIChannel* aChannel) {|f1e7c81bd7e0",
+   "key": "H|fingerprint/locale-time/timezone|dom/base/Document.cpp|void Document::RetrieveRelevantHeaders(nsIChannel* aChannel) {|12b2349c2a91",
    "folder": "fingerprint/locale-time/timezone",
    "file": "dom/base/Document.cpp",
    "hunk": 5,
@@ -3057,7 +2996,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/locale-time/timezone|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthCallerObject.cpp\"] # STEALTH-HOOK(automation/hy|fa0131e7d93b",
+   "key": "H|fingerprint/locale-time/timezone|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthDocumentLanguage.cpp\"] # STEALTH-HOOK(fingerpri|fa0131e7d93b",
    "folder": "fingerprint/locale-time/timezone",
    "file": "dom/base/test/gtest/moz.build",
    "hunk": 1,
@@ -4312,7 +4251,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLContextValidate.cpp|bool WebGLContext::InitAndValidateGL(FailureReason* const out_failReason) {|fc4dd05fffa9",
+   "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLContextValidate.cpp|bool WebGLContext::InitAndValidateGL(FailureReason* const out_failReason) {|6dd9191b81b1",
    "folder": "fingerprint/webgl/parameters",
    "file": "dom/canvas/WebGLContextValidate.cpp",
    "hunk": 3,
@@ -5870,6 +5809,14 @@
    "folder": "network/doh",
    "file": "netwerk/base/TRRLoadInfo.cpp",
    "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/base/TRRLoadInfo.h|class TRRLoadInfo final : public nsILoadInfo {|46ba00fa1bef",
+   "folder": "network/doh",
+   "file": "netwerk/base/TRRLoadInfo.h",
+   "hunk": 1,
    "churn": 0,
    "which": []
   },

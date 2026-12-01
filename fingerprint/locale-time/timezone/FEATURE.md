@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: juggler.locale.override, juggler.timezone.override
-Test: wrapper:tests/test_context_locale_e2e.py::test_a_context_locale_reaches_navigator_intl_and_the_header, wrapper:tests/test_a_launch_and_a_context_timezone_reach_the_page_e2e.py::test_a_launch_and_a_context_timezone_reach_the_page, wrapper:tests/test_bypass_csp_e2e.py::test_bypass_csp_lifts_the_page_policy_and_its_absence_keeps_it, gtest:StealthTimezone.LocalTimeIsTheDeclaredZonesWallClock, gtest:StealthTimezone.GMTParametersAreUTCWhateverIsDeclared, gtest:StealthTimezone.NothingDeclaredIsTheLocalTimeOfMozilla, gtest:StealthTimezone.AFieldWinsAndAnEmptyOneFallsToTheSession, gtest:StealthTimezone.NothingDeclaredAndAnEmptyFieldIsEmpty, gtest:StealthDocumentLanguage.WithNoContextTheSessionsLanguageIsTheDocumentsOne, node:juggler/tests/exslt_time_finds_the_source_document_as_the_file_does.test.mjs#ours finds the source document the way getSourceDocument does, and explodes in its zone
+Test: wrapper:tests/test_context_locale_e2e.py::test_a_context_locale_reaches_navigator_intl_and_the_header, wrapper:tests/test_a_launch_and_a_context_timezone_reach_the_page_e2e.py::test_a_launch_and_a_context_timezone_reach_the_page, wrapper:tests/test_bypass_csp_e2e.py::test_bypass_csp_lifts_the_page_policy_and_its_absence_keeps_it, gtest:StealthTimezone.LocalTimeIsTheDeclaredZonesWallClock, gtest:StealthTimezone.TheNotedDocumentIsForTheScopeOnly, gtest:StealthTimezone.NestedScopesRestoreThePreviousDocument, gtest:StealthTimezone.TwoNotedDocumentsWithOppositeZonesDoNotLeak, gtest:StealthTimezone.GMTParametersAreUTCWhateverIsDeclared, gtest:StealthTimezone.NothingDeclaredIsTheLocalTimeOfMozilla, gtest:StealthTimezone.AFieldWinsAndAnEmptyOneFallsToTheSession, gtest:StealthTimezone.NothingDeclaredAndAnEmptyFieldIsEmpty, gtest:StealthDocumentLanguage.WithNoContextTheSessionsLanguageIsTheDocumentsOne, node:juggler/tests/exslt_time_finds_the_source_document_as_the_file_does.test.mjs#ours finds the source document the way getSourceDocument does, and explodes in its zone
 
 ## What it does
 
@@ -28,8 +28,8 @@ When nothing is declared (the engine launched without the core) every caller kee
   the realm's extant document: tag, Mozilla's set, refresh, in that order. Include in a block of ours.
 - `dom/base/Document.cpp`: `GetFormattedTimeString` (document.lastModified) is Mozilla's static function with Mozilla's signature and
   calls; it has no document. Each of its two callers (`GetLastModified`, `RetrieveRelevantHeaders`) has an anchor,
-  `StealthNoteTimeDocument(this);`, right before the call, and the call of `PR_ExplodeTime` in it is `StealthExplodeTime(aTime, <Mozilla's
-  parameters>, &prtime)` (a wrap-call, Mozilla's arguments in place), which takes the noted document and clears it; with none noted it is
+  `StealthTimeDocumentScope stealthTimeDocument(this);`, right before the call, a local of ours that names the document and puts the previous one back when its block ends (scopes nest, the constructor and the destructor assert the main thread), and the call of `PR_ExplodeTime` in it is `StealthExplodeTime(aTime, <Mozilla's
+  parameters>, &prtime)` (a wrap-call, Mozilla's arguments in place), which reads the noted document and leaves it to the scope to restore; with none noted it is
   `PR_ExplodeTime` itself. Mozilla's choice of `PR_GMTParameters` (resistFingerprinting asks UTC) or
   `PR_LocalTimeParameters` stays Mozilla's: with GMT it is `PR_ExplodeTime`, with local time it is the declared zone's wall clock
   (daylight saving included, computed with ICU; `tm_params` split into standard time and daylight saving as `PR_LocalTimeParameters`
@@ -55,7 +55,7 @@ When nothing is declared (the engine launched without the core) every caller kee
 
 ## Tests
 
-- `TestStealthTimezone.cpp` (gtest, suite `StealthTimezone`): the noted document is for the next call only, two noted documents with opposite zones do not leak, and nothing noted is Mozilla's `PR_ExplodeTime` (`TheNotedDocumentIsForTheNextCallOnly`, `TwoNotedDocumentsWithOppositeZonesDoNotLeak`, `NothingNotedIsMozillasPRExplodeTime`); `StealthExplodeTime` with a declared Pacific/Chatham (21:13, offsets 12:45 + 1h) and
+- `TestStealthTimezone.cpp` (gtest, suite `StealthTimezone`): the noted document is for the scope only (after it the call is Mozilla's), nested scopes restore the previous document, two noted documents with opposite zones do not leak, and nothing noted is Mozilla's `PR_ExplodeTime` (`TheNotedDocumentIsForTheScopeOnly`, `NestedScopesRestoreThePreviousDocument`, `TwoNotedDocumentsWithOppositeZonesDoNotLeak`, `NothingNotedIsMozillasPRExplodeTime`); `StealthExplodeTime` with a declared Pacific/Chatham (21:13, offsets 12:45 + 1h) and
   Asia/Kolkata (12:58), with `PR_GMTParameters` (UTC whatever is declared), with nothing declared (Mozilla's local time); the field or the session in
   `StealthLanguageOrSession` / `StealthTimezoneOrSession`. Negative control: the declared-zone values differ from
   UTC and from the host's (no runner is in Chatham).

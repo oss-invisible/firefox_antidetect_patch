@@ -7,7 +7,6 @@
   "gfx/thebes/gfxFT2FontBase.cpp",
   "gfx/thebes/gfxFont.cpp",
   "gfx/thebes/gfxFont.h",
-  "gfx/thebes/gfxHarfBuzzShaper.cpp",
   "gfx/thebes/gfxHarfBuzzShaper.h",
   "gfx/thebes/moz.build"
  ],
@@ -32,16 +31,16 @@
   "gfx/2d/StealthGlyphCoverage.h": "c3ca601c3832c0101ab76ba03900fcad6500ede5e5627a33c582a772ff91de10",
   "gfx/tests/gtest/StealthFontMetricsTests.mozbuild": "f454fac82ac28c6d04cc6f4adb43f281d95c8da387e0f2b9e9491d57619ac0a4",
   "gfx/tests/gtest/TestStealthBundledConsolas.h": "553064f4cda7dfc5e45dcdf69a2d1e8c3ba55ef5f419c33a84c069b62f2e8efa",
-  "gfx/tests/gtest/TestStealthFontMetrics.cpp": "c6d2289e0f2b7230a6906a4147a726a71c3aa4beded92c4fc19d85537d024b74",
-  "gfx/tests/gtest/TestStealthHBFace.cpp": "9b1d2deef12e90d0e08655c871aadcb48d45f4f6ab439387ed0e20400f488631",
+  "gfx/tests/gtest/TestStealthFontMetrics.cpp": "08a9707151f134edb258ee3956673b48c7a0b2f0d1deedb5455b15e8ad05b14b",
+  "gfx/tests/gtest/TestStealthHBFace.cpp": "f9d954bc1e2677e27e4565e395a8e8a343f7995fa3c64aec99b6848d8a358782",
   "gfx/tests/gtest/TestStealthTextQuality.cpp": "bef66b23e42b3950b5a6c09f06680cc4058622702a15e615aef3dbf3f5ba9193",
-  "gfx/thebes/StealthDesignFontAccess.h": "8d5bb39b4106a64794aa1b3b8649bd704a5f943f6d389a1efd8d466cf3b9d5d5",
-  "gfx/thebes/StealthDesignMetrics.cpp": "0f8e236df61623a3a06991af89e983d5cafcb12fd3d86470960bbc5168e96909",
+  "gfx/thebes/StealthDesignFontAccess.h": "11b9bc9862316473152c030c464343feb8276ca2e05ac93554ec1b6c5603fffd",
+  "gfx/thebes/StealthDesignMetrics.cpp": "3602112c039ade0c3a6488511086534346da09be2bdd8262a6d512d1352df4a9",
   "gfx/thebes/StealthDesignMetrics.h": "7abc8df9e0c663e6c6f1ebd878cc7e5fbbe0ee4d0a8e6280ae0b474c107f6b9a",
   "gfx/thebes/StealthDesignMetrics.mozbuild": "7a0804fe71204592df10bbc159f979202588d8106ed7caf520dd009abceb2fee",
   "gfx/thebes/StealthHBFace.h": "220381bdbb934f12bc6f447237c4261d1303b7cedaef710322f6fc7ee72553b2",
   "gfx/thebes/StealthTextMeasuring.h": "9171831d4d8761a9e14c4374c3b21452ddb310653662c54f35c3f7d6a02a7c2d",
-  "gfx/thebes/StealthTextQuality.h": "0576d8c20509d8739f1ef0151d1b2c5b0d98cdc477c50041836f2cefc0856e17"
+  "gfx/thebes/StealthTextQuality.h": "431feefd38174c9300f55de337401c57865cbfa82e5dcc2351064fcb62b075ea"
  },
  "inventory": [
   {
@@ -164,37 +163,23 @@
    }
   },
   {
-   "file": "gfx/thebes/gfxHarfBuzzShaper.cpp",
+   "file": "gfx/thebes/gfxHarfBuzzShaper.h",
    "category": "spoof",
    "feature": "font-design-metrics",
    "prefs": [],
    "added": 3,
    "removed": 0,
-   "hunks": 2,
-   "inline_logic_lines": 0,
-   "hookable": "movable",
-   "anchor": "gfxHarfBuzzShaper::~gfxHarfBuzzShaper; gfxHarfBuzzShaper::GetDesignFont (new); gfxHarfBuzzShaper::GetDesignGlyphExtents (new); gfxHarfBuzzShaper::GetDesignAdvance (new); gfxHarfBuzzShaper::ShapeText (comment only)",
-   "notes": "GetDesignFont builds a second hb_font on the same face, used only for design-space metrics and never for shaping: scale = upem, hb_ot_font_set_funcs pinned, variations applied. It holds mMutex (recursive) because the shaper is shared through gfxFontCache. Primary issue: the face is bound through a named AutoHBFace; the comment says an earlier unnamed binding was a dangling pointer (feature hb-face-lifetime). The ShapeText hunk is comment only: the per-run advance jitter it describes is not in this diff. Movable: GetDesignFont and the two getters can move into our own file, keeping only the mDesignFont member in the header.",
-   "verifier": {
-    "changed": [],
-    "why": "Checked category, feature, prefs, anchor, evidence and notes against the diff; no correction needed."
-   }
-  },
-  {
-   "file": "gfx/thebes/gfxHarfBuzzShaper.h",
-   "category": "spoof",
-   "feature": "font-design-metrics",
-   "prefs": [],
-   "added": 2,
-   "removed": 0,
-   "hunks": 2,
+   "hunks": 3,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "gfxHarfBuzzShaper class: public GetDesignGlyphExtents and GetDesignAdvance declarations; private mDesignFont member and GetDesignFont declaration",
-   "notes": "Declarations and a mutable cache member for the design font. The header comment gives the measurement that motivates the change (Windows 12960/12960 matched, Linux 1440 differing). One stray blank line is added, no functional change.",
+   "anchor": "gfxHarfBuzzShaper class: the friend declaration of StealthDesignFontAccess and the member mDesignFont (a StealthDesignFont), after mHBFont; the include of StealthDesignFontAccess.h in a block of ours",
+   "notes": "The friend declaration lets StealthDesignFontAccess (ours) build the design-space font; the member is a RAII type of ours (StealthDesignFont) that owns one reference of one font and releases it with the shaper's members, so gfxHarfBuzzShaper.cpp is the tag's. The include sits in a block of ours after Mozilla's includes, because the member's type must be complete in the header.",
    "verifier": {
-    "changed": [],
-    "why": "Checked category, feature, prefs, anchor, evidence and notes against the diff; no correction needed."
+    "changed": [
+     "anchor",
+     "notes"
+    ],
+    "why": "Written from the diff against the tag."
    }
   },
   {

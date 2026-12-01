@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: gfx.font_rendering.fallback.async, zoom.stealth.fonts.generics, zoom.stealth.text.freetype_antialias, zoom.stealth.text.freetype_hintstyle
-Test: gtest StealthFontListHooks.* (PublishCharacterMap, NoFontsFound, SkipsHostCollection, SkipsHostSubstitutes, FaceIndex, UsePrefFontList, UseCmaps, MayDeferCmapLoading, BundledFontsApply; TestStealthFontListHooks.h, included by TestStealthFcFontList.cpp on Linux and TestStealthBundledCollection.cpp on Windows), StealthFcFontList.* (DeclareFontFile, DeclaredFontFile, TextOptions, TableFaceIndex, PreferFileUnscaledFont, PatternWithoutFamily, SkipsSystemFontSet), StealthFcBundleFonts.* (the font of a file of the bundle, each face of a collection, FacesForFamilyComeFromTheManifestOnlyUnderBundleOnly, CommonFallbackIsTheManifestListUnderBundleOnly, ReportBundleFiles, FaceDataTableFallsThroughForAFaceWithAFile, FallbackNeverDefersUnderBundleOnly), StealthBundledCollection.*, StealthFontList.*, StealthFallbackNames.*, StealthTtcFace.*; wrapper e2e test_system_fonts_and_colors_are_windows_e2e.py, test_canvas_text_is_windows_e2e.py, test_fontconfig_reads_nothing_of_the_host_linux_e2e.py, test_screenshot_of_text_returns_linux_e2e.py; to write in the wrapper: test_bundle_font_names_e2e.py (src:local()), test_the_font_list_is_the_bundle_e2e.py
+Test: gtest StealthFontListHooks.* (PublishCharacterMap, NoFontsFound, SkipsHostCollection, SkipsHostSubstitutes, FaceIndex, UsePrefFontList, UseCmaps, MayDeferCmapLoading, BundledFontsApply; TestStealthFontListHooks.h, included by TestStealthFcFontList.cpp on Linux and TestStealthBundledCollection.cpp on Windows), StealthFcFontList.* (DeclareFontFile, TextOptions, PatternWithoutFamily, SkipsSystemFontSet), StealthFcBundleFonts.* (the font of a file of the bundle, each face of a collection, FacesForFamilyComeFromTheManifestOnlyUnderBundleOnly, CommonFallbackIsTheManifestListUnderBundleOnly, ReportBundleFiles, EveryFaceAnswersTheTablesTheOldPathAnswered, EveryFaceIsOpenedOverTheMappingWithItsPath, CloneFaceOfAVariableFaceKeepsTheCharmapAndTheGlyphs, FallbackNeverDefersUnderBundleOnly), StealthBundledCollection.*, StealthFontList.*, StealthFallbackNames.*, StealthTtcFace.*; wrapper e2e test_system_fonts_and_colors_are_windows_e2e.py, test_canvas_text_is_windows_e2e.py, test_fontconfig_reads_nothing_of_the_host_linux_e2e.py, test_screenshot_of_text_returns_linux_e2e.py; to write in the wrapper: test_bundle_font_names_e2e.py (src:local()), test_the_font_list_is_the_bundle_e2e.py
 
 ## What it does
 
@@ -40,13 +40,10 @@ StealthFontListHooks.cpp, so the answer of stock Firefox (aBundleOnly = false) i
   other caller, is not skipped).
 - `gfx/thebes/gfxFcPlatformFontList.cpp`: registration `#include "StealthFcFontList.h"`; wrap
   `StealthPublishCharacterMap(this, !IsUserFont()) && mShmemFace` (ReadCMAP) and
-  `StealthUsePrefFontList(this, usePrefFontList)` (AddGenericFonts); guards at the head of `HasFontTableInternal`,
-  `GetFontTableInternal`, `CreateFontEntry` and `FindAndAddFamiliesLocked` (the two local lines above the guard do
+  `StealthUsePrefFontList(this, usePrefFontList)` (AddGenericFonts); guards at the head of `CreateFontEntry` and `FindAndAddFamiliesLocked` (the two local lines above the guard do
   not feed the base call); notice `StealthDeclareTextOptions(aPattern)` at the head of `PrepareFontOptions` (its only
-  caller); anchors `StealthDeclaredFontFile`, `StealthPreferFileUnscaledFont` (end of block, G30),
-  `StealthDropPatternWithoutFamily`, `StealthSkipsSystemFontSet` and `StealthPopulateSharedList(this)` (Q1: anchors with
-  an early return). Declared exceptions (G35, G24, the network on AutoHBFace in fingerprint/fonts/bundle): the two
-  lines `face = StealthBaseHBFaceRef(this)` and `auto* table = StealthHBFaceTable(this, aTableTag)`.
+  caller); anchors `StealthDropPatternWithoutFamily`, `StealthSkipsSystemFontSet` and `StealthPopulateSharedList(this)` (Q1: anchors with
+  an early return).
 - `gfx/thebes/gfxPlatformFontList.cpp`: registration `#include "StealthFontListHooks.h"`; wraps
   `StealthUseCmaps(this, IsFontFamilyWhitelistActive())` and
   `StealthMayDeferCmapLoading(this, StaticPrefs::gfx_font_rendering_fallback_async())` in GlobalFontFallback (the
@@ -71,8 +68,6 @@ without a family, the system font set, the alias leak of `Sans:Linux` in FindAnd
 
 ## Not done
 
-- Design row `moved` (G18, Q4): the single cache Add of `StealthPreferFileUnscaledFont` (Fc9).
-- Q7: the lines of Mozilla in `GetHBFace` and `GetFontTableInternal` stay as declared exceptions.
 - `RecordFaceNamesFromTable` stays a member of gfxPlatformFontList (one line in the header) instead of a lambda inside
   `ReadFaceNamesForFamily`: the thread-safety analysis of a lambda cannot be checked without a build.
 - The gtest for `StealthLoadMissingCharacterMaps` (N12), `StealthWithBundlePath` and the Windows `FacesForFamily` need a

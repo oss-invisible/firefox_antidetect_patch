@@ -48,47 +48,6 @@
   "test": "gtest:StealthBundledCollection.ContentProcessUnderBundleOnlyBuildsNone"
  },
  {
-  "file": "gfx/thebes/FontData.h",
-  "function": "class FontData final {",
-  "kind": "add",
-  "form": "member",
-  "line": "  enum class Borrowed { Yes };  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "test": "gtest:StealthBundleHooks.BorrowedFontDataIsNotFreed"
- },
- {
-  "file": "gfx/thebes/FontData.h",
-  "function": "class FontData final {",
-  "kind": "add",
-  "form": "member",
-  "line": "  explicit FontData(const uint8_t* aData, uint32_t aLength, Borrowed);  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "test": "gtest:StealthBundleHooks.BorrowedFontDataIsNotFreed"
- },
- {
-  "file": "gfx/thebes/FontData.h",
-  "function": "class FontData final {",
-  "kind": "add",
-  "form": "member",
-  "line": "  friend uint8_t* StealthFontDataOwned(const FontData*, uint8_t*);  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "test": "gtest:StealthBundleHooks.BorrowedFontDataIsNotFreed"
- },
- {
-  "file": "gfx/thebes/FontData.h",
-  "function": "class FontData final {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "  ~FontData() { free(StealthFontDataOwned(this, const_cast<uint8_t*>(mData))); }  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "removed": "  ~FontData() { free(const_cast<uint8_t*>(mData)); }",
-  "test": "gtest:StealthBundleHooks.BorrowedFontDataIsNotFreed"
- },
- {
-  "file": "gfx/thebes/FontData.h",
-  "function": "class FontData final {",
-  "kind": "add",
-  "form": "member",
-  "line": "  bool const mBorrowed = false;  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "test": "gtest:StealthBundleHooks.BorrowedFontDataIsNotFreed"
- },
- {
   "file": "gfx/thebes/gfxDWriteFontList.h",
   "function": "",
   "kind": "add",

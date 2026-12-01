@@ -358,10 +358,22 @@ bool StealthWebGLClipControlMissing(const WebGLContext* const aCtx) {
   return !aCtx->IsExtensionEnabled(WebGLExtensionID::EXT_clip_control);
 }
 
-void StealthInitStencilMasks(GLuint& aValueMaskFront, GLuint& aValueMaskBack,
-                             GLuint& aWriteMaskFront, GLuint& aWriteMaskBack) {
-  aValueMaskFront = aValueMaskBack = aWriteMaskFront = aWriteMaskBack =
-      UINT32_MAX;
+void StealthGetUIntegerv(const gl::GLContext* /* aGL, never asked */,
+                         const GLenum aPname, GLuint* const aOut) {
+  // The initial value of the four stencil masks is all ones (GL ES 3.0 spec,
+  // section 4.1.4 and the state tables): a constant of the spec, the same on
+  // every machine. The host GL is never asked, so a driver that trims the
+  // masks to its stencil bits (Mesa: 255) cannot show through.
+  switch (aPname) {
+    case LOCAL_GL_STENCIL_VALUE_MASK:
+    case LOCAL_GL_STENCIL_BACK_VALUE_MASK:
+    case LOCAL_GL_STENCIL_WRITEMASK:
+    case LOCAL_GL_STENCIL_BACK_WRITEMASK:
+      *aOut = UINT32_MAX;
+      return;
+    default:
+      MOZ_CRASH("StealthGetUIntegerv answers only the four stencil masks");
+  }
 }
 
 }  // namespace mozilla

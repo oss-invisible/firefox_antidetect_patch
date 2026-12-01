@@ -32,7 +32,8 @@
 // gfxHarfBuzzShaper.h), built on demand by GetFont and never used for
 // shaping. Mutable because GlyphExtents and Advance below take the shaper
 // const and a font that is only read has no business forcing them not to be.
-// The shaper's destructor releases it (its hook line in gfxHarfBuzzShaper.cpp).
+// The member is a StealthDesignFont (StealthDesignFontAccess.h): it releases
+// the font when the shaper dies.
 hb_font_t* StealthDesignFontAccess::GetFont(const gfxHarfBuzzShaper& aShaper) {
   // Under mMutex, like EVERY other mutable state of this class.
   //
@@ -69,8 +70,8 @@ hb_font_t* StealthDesignFontAccess::GetFont(const gfxHarfBuzzShaper& aShaper) {
   // webfont diverged on 108 of 150 measureText fields between Windows and
   // Linux, because the CFF case fell through to FreeType's grid-fitted bounds
   // and came back as whole integers.
-  if (aShaper.mDesignFont) {
-    return aShaper.mDesignFont;
+  if (hb_font_t* existing = aShaper.mDesignFont.Get()) {
+    return existing;
   }
   gfxFont* const shapedFont = aShaper.GetFont();
   const uint16_t upem = shapedFont->GetFontEntry()->UnitsPerEm();
@@ -121,12 +122,8 @@ hb_font_t* StealthDesignFontAccess::GetFont(const gfxHarfBuzzShaper& aShaper) {
     hb_font_set_variations(
         font, reinterpret_cast<hb_variation_t*>(vars.Elements()), vars.Length());
   }
-  aShaper.mDesignFont = font;
-  return aShaper.mDesignFont;
-}
-
-void StealthReleaseDesignFont(hb_font_t* aFont) {
-  hb_font_destroy(aFont);  // null is fine, hb_font_destroy takes it
+  aShaper.mDesignFont.Adopt(font);
+  return font;
 }
 
 // STEALTH: glyph metrics in DESIGN space, in FONT UNITS, read from the font's

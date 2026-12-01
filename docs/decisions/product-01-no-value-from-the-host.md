@@ -4,7 +4,7 @@
 
 **Why.** Each seed is one plausible Windows machine, consistent with itself. A value read from the host and fixed afterwards still depends on the host in every case the fix does not cover, and those cases are the leaks. Removing the read at its birth leaves none. A second path that reads the same host downstream will disagree with the first.
 
-**Files.** The folders under `fingerprint/` (one per surface); `platform/declaration-gate` (the host's graphics probe waits for the declaration); `stillborn/` (what is turned off at birth, [stillborn-01](stillborn-01-only-what-changes-the-installed-browser.md)); the prefs the core declares ([prefs-01](prefs-01-every-spoof-through-a-pref.md)); the birth points of network requests ([port-03](port-03-births-ledger.md)).
+**Files.** The folders under `fingerprint/` (one per surface); `platform/declaration-gate` (the host's graphics probe waits for the declaration); `stillborn/` (what is turned off at birth, [stillborn-01](stillborn-01-only-what-changes-the-installed-browser.md)); the prefs the core declares ([prefs-01](prefs-01-every-spoof-through-a-pref.md)); the birth points of network requests ([port-03](port-03-births-ledger.md)); `tools/host-reads.json` (the GL parameters never read from the host; prebuild check 12 is red on a getter called with one).
 
 **Don't.**
 - Read a value from the host and patch it afterwards. *Question:* does any path still read the value from the host, even if a later step overwrites it (file:line)?

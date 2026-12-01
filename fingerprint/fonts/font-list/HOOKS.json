@@ -164,55 +164,11 @@
  },
  {
   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-  "function": "bool gfxFontconfigFontEntry::HasFontTableInternal(uint32_t aTableTag) {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (bool rv; StealthFaceDataHasTable(this, aTableTag, &rv)) return rv;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFcBundleFonts.FaceDataTableFallsThroughForAFaceWithAFile",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "A guard is the first statement of gfxFontconfigFontEntry::HasFontTableInternal: any later line lets Mozilla's body run first, and every other line of the function is as busy."
-  }
- },
- {
-  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-  "function": "hb_blob_t* gfxFontconfigFontEntry::GetFontTableInternal(uint32_t aTableTag) {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (hb_blob_t* rv; StealthFaceDataTable(this, aTableTag, &rv)) return rv;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFcBundleFonts.FaceDataTableFallsThroughForAFaceWithAFile",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "A guard is the first statement of gfxFontconfigFontEntry::GetFontTableInternal: any later line lets Mozilla's body run first, and every other line of the function is as busy."
-  }
- },
- {
-  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
   "function": "static void PrepareFontOptions(FcPattern* aPattern, int* aOutLoadFlags,",
   "kind": "add",
   "form": "notice",
   "line": "  StealthDeclareTextOptions(aPattern);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
   "test": "gtest:StealthFcFontList.TextOptions"
- },
- {
-  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-  "function": "gfxFont* gfxFontconfigFontEntry::CreateFontInstance(",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthDeclaredFontFile(renderPattern, file, index);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFcFontList.DeclaredFontFile",
-  "anchor": "if (!face->GetFontData()) {...} (the statement that fills file and index)",
-  "why": "it completes `file` and `index`, which that statement leaves empty for a face made from data, and the locals it reads (renderPattern, file, index) exist only at this point; no guard, wrap or notice at the head of the function can see them"
- },
- {
-  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-  "function": "gfxFont* gfxFontconfigFontEntry::CreateFontInstance(",
-  "kind": "add",
-  "form": "anchor",
-  "line": "    StealthPreferFileUnscaledFont(this, unscaledFont, file, index, ftFace);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFcFontList.PreferFileUnscaledFont",
-  "anchor": "mUnscaledFontCache.Add(unscaledFont);",
-  "why": "G30, last line of the block: it replaces the UnscaledFont Mozilla has just chosen and cached (ftFace->GetFontData() ? ... : ...) with one built on the path, and needs the locals unscaledFont, file, index and ftFace; the variant that does the Add once instead of twice (design row Fc9 'moved') is not done: G18, Q4"
  },
  {
   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
@@ -279,7 +235,7 @@
   "kind": "add",
   "form": "member",
   "line": "  friend struct StealthFcAccess;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFcFontList.PreferFileUnscaledFont"
+  "test": "gtest:StealthFcBundleFonts.EveryFaceIsOpenedOverTheMappingWithItsPath"
  },
  {
   "file": "gfx/thebes/gfxPlatformFontList.cpp",
