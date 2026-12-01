@@ -369,5 +369,104 @@
   "date": "2026-12-01",
   "test": "gtest:StealthWindowGeometry.TheStoredMainWindowIsTheMeasuredStoreAtTheFourScales",
   "budget": "removed"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "from": 4,
+  "to": 13,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "a real Windows window reads the declared frame where Firefox reads the host: system-metric wrap-calls, two guards, the WM_NCCALCSIZE rewire and the WM_GETMINMAXINFO anchor (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines)",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin",
+  "budget": "hook"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "from": 1,
+  "to": 11,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "a GTK window with no window manager reads the declared frame: maximize/unmaximize wrap-calls and four client-area guards (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines)",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "gtest:StealthDeclaredFrameGtk.APopupStyleWindowHasTheDeclaredClientAndMargin",
+  "budget": "hook"
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "from": 1,
+  "to": 5,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "the members of the GTK maximize without a window manager and its saved rectangle",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "gtest:StealthDeclaredFrameGtk.APopupStyleWindowHasTheDeclaredClientAndMargin",
+  "budget": "hook"
+ },
+ {
+  "file": "widget/moz.build",
+  "from": 1,
+  "to": 3,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "builds and exports the shared declared-frame file",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption",
+  "budget": "hook"
+ },
+ {
+  "file": "widget/windows/moz.build",
+  "from": 1,
+  "to": 3,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "builds the Windows declared-frame file (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines)",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin",
+  "budget": "hook"
+ },
+ {
+  "file": "widget/gtk/moz.build",
+  "from": 1,
+  "to": 3,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "builds the GTK declared-frame file (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines)",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "gtest:StealthDeclaredFrameGtk.APopupStyleWindowHasTheDeclaredClientAndMargin",
+  "budget": "hook"
+ },
+ {
+  "file": "widget/tests/gtest/moz.build",
+  "from": 1,
+  "to": 4,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "registers the declared-frame gtests on a real window (Windows, GTK) and the pure margin gtests",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption",
+  "budget": "hook"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "from": 0,
+  "to": 2,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "the SM_CXPADDEDBORDER and SM_CYCAPTION reads of the host become wrap-calls that answer the declared frame",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin",
+  "budget": "removed"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "from": 0,
+  "to": 2,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "gtk_window_maximize and gtk_window_unmaximize in SetSizeMode become wrap-calls that resize to the declared rectangle when there is no window manager",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "gtest:StealthDeclaredFrameGtk.APopupStyleWindowHasTheDeclaredClientAndMargin",
+  "budget": "removed"
  }
 ]

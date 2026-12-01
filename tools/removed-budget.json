@@ -87,13 +87,16 @@
  "toolkit/components/windowwatcher/nsWindowWatcher.cpp|automation/window-size": 1,
  "toolkit/mozapps/update/UpdateService.sys.mjs|stillborn/updater": 1,
  "toolkit/xre/dllservices/UntrustedModulesData.cpp|platform/untrusted-modules": 3,
+ "widget/gtk/ScreenHelperGTK.cpp|fingerprint/screen-window/screen": 2,
+ "widget/gtk/nsWindow.cpp|fingerprint/screen-window/geometry": 2,
  "widget/gtk/nsWindow.cpp|fingerprint/screen-window/occlusion": 1,
- "widget/headless/HeadlessWidget.cpp|fingerprint/screen-window/geometry": 4,
  "widget/nsBaseDragService.cpp|fingerprint/canvas/as-drawn": 1,
  "widget/nsBaseDragService.cpp|fingerprint/screen-window/geometry": 2,
  "widget/nsGUIEventIPC.h|automation/input": 1,
  "widget/nsIWidget.cpp|fingerprint/screen-window/geometry": 2,
+ "widget/windows/ScreenHelperWin.cpp|fingerprint/screen-window/screen": 1,
  "widget/windows/TaskbarPreview.cpp|fingerprint/canvas/as-drawn": 1,
+ "widget/windows/nsWindow.cpp|fingerprint/screen-window/geometry": 2,
  "xpcom/reflect/xptinfo/xptinfo.h|automation/input": 1,
  "xpfe/appshell/AppWindow.cpp|fingerprint/screen-window/geometry": 2
 }
