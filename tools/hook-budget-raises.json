@@ -468,5 +468,15 @@
   "date": "2026-12-01",
   "test": "gtest:StealthDeclaredFrameGtk.APopupStyleWindowHasTheDeclaredClientAndMargin",
   "budget": "removed"
+ },
+ {
+  "file": "gfx/thebes/gfxFcPlatformFontList.h",
+  "from": 1,
+  "to": 2,
+  "folder": "fingerprint/fonts/font-list",
+  "reason": "the declared system font options are protected members of gfxFcPlatformFontList (SystemFontOptionsToIpc, UpdateSystemFontOptionsFromIpc); our StealthFcAccess, which already reaches gfxFontconfigFontEntry this way, becomes a friend of the class too, so that the declared options are set the way a content process sets the parent's, with no copy of Mozilla's code and no accessor added to Mozilla's class",
+  "decided_by": "the pm, design approved",
+  "date": "2026-12-01",
+  "test": "gtest:StealthFcDeclaredOptions.SubpixelOrderFollowsTheDeclaredGeometry"
  }
 ]

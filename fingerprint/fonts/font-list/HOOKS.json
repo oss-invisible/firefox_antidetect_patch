@@ -1,5 +1,29 @@
 [
  {
+  "file": "gfx/2d/ScaledFontFontconfig.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"mozilla/gfx/StealthBundleFontFile.h\"  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcDescriptor.AFileOfTheManifestIsMadeFromItsOwnPathAndIndex"
+ },
+ {
+  "file": "gfx/2d/ScaledFontFontconfig.cpp",
+  "function": "already_AddRefed<UnscaledFont> UnscaledFontFontconfig::CreateFromFontDescriptor(",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthIsBundleFontFile(aData, aDataLength, aIndex)) return StealthBundleUnscaledFont(aData, aDataLength, aIndex);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcDescriptor.AFileOfTheManifestIsMadeFromItsOwnPathAndIndex"
+ },
+ {
+  "file": "gfx/2d/moz.build",
+  "function": "EXPORTS.mozilla.gfx += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "EXPORTS.mozilla.gfx += [\"StealthBundleFontFile.h\"]  # STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcDescriptor.AFileOfTheManifestIsMadeFromItsOwnPathAndIndex"
+ },
+ {
   "file": "gfx/tests/gtest/moz.build",
   "function": "if CONFIG[\"OS_TARGET\"] != \"Android\":",
   "kind": "add",
@@ -172,6 +196,14 @@
  },
  {
   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
+  "function": "gfxFcPlatformFontList::gfxFcPlatformFontList()",
+  "kind": "add",
+  "form": "notice",
+  "line": "  StealthFcEmptyConfig();  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcEmptyConfig.HookedBeforeTheFontList"
+ },
+ {
+  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
   "function": "void gfxFcPlatformFontList::AddPatternToFontList(",
   "kind": "add",
   "form": "anchor",
@@ -214,6 +246,14 @@
  },
  {
   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
+  "function": "FontFamily gfxFcPlatformFontList::GetDefaultFontForPlatform(",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (gfxPlatformFontList::StealthBundleOnly()) return StealthDefaultFontForPlatform(this, aFontVisibilityProvider, aLanguage);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcDeclaredFamilies.MozDefaultIsTheDeclaredRow"
+ },
+ {
+  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
   "function": "bool gfxFcPlatformFontList::FindAndAddFamiliesLocked(",
   "kind": "add",
   "form": "guard",
@@ -230,12 +270,28 @@
   "test": "gtest:StealthFontListHooks.UsePrefFontList"
  },
  {
+  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
+  "function": "bool gfxFcPlatformFontList::UpdateSystemFontOptions() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (gfxPlatformFontList::StealthBundleOnly()) return StealthUpdateSystemFontOptions(this);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcDeclaredOptions.TheFontListBuildReadsTheDeclaration"
+ },
+ {
   "file": "gfx/thebes/gfxFcPlatformFontList.h",
   "function": "struct default_delete<FcObjectSet> {",
   "kind": "add",
   "form": "member",
   "line": "  friend struct StealthFcAccess;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
   "test": "gtest:StealthFcBundleFonts.EveryFaceIsOpenedOverTheMappingWithItsPath"
+ },
+ {
+  "file": "gfx/thebes/gfxFcPlatformFontList.h",
+  "function": "class gfxFontconfigFont final : public gfxFT2FontBase {",
+  "kind": "add",
+  "form": "member",
+  "line": "  friend struct StealthFcAccess;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcDeclaredOptions.SubpixelOrderFollowsTheDeclaredGeometry"
  },
  {
   "file": "gfx/thebes/gfxPlatformFontList.cpp",
@@ -306,14 +362,6 @@
   "test": "wrapper:tests/test_the_font_list_is_the_bundle_e2e.py::test_the_font_list_is_the_bundle_and_nothing_else",
   "anchor": "the if/else that fills the missing cmaps of an initialized family (before `if (aLoadCmaps && aFamily->IsInitialized())`)",
   "why": "it runs after BOTH branches of Mozilla's `if (!aFamily->IsInitialized())` and before SetupFamilyCharMap, which reads the cmaps it loads; the locals list and aFamily exist only there"
- },
- {
-  "file": "gfx/thebes/gfxPlatformFontList.cpp",
-  "function": "static void GetSystemUIFontFamilies(",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthSystemUIFamilies(aFamilies)) return;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFontList.SystemUiIsSegoeUi"
  },
  {
   "file": "gfx/thebes/gfxPlatformFontList.cpp",
@@ -415,5 +463,21 @@
   "form": "registration",
   "line": "include(\"StealthFcFontList.mozbuild\")  # STEALTH-HOOK(fingerprint/fonts/font-list)",
   "test": "wrapper:tests/test_bundle_font_names_e2e.py::test_src_local_resolves_a_bundled_postscript_name_and_not_a_host_only_name"
+ },
+ {
+  "file": "widget/gtk/nsLookAndFeel.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthFcEmptyConfig.h\"  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcEmptyConfig.HookedBeforeTheFontList"
+ },
+ {
+  "file": "widget/gtk/nsLookAndFeel.cpp",
+  "function": "nsLookAndFeel::nsLookAndFeel() {",
+  "kind": "add",
+  "form": "notice",
+  "line": "  StealthFcEmptyConfig();  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcEmptyConfig.HookedBeforeTheFontList"
  }
 ]
