@@ -376,7 +376,7 @@
   "to": 14,
   "folder": "fingerprint/screen-window/geometry",
   "reason": "a real Windows window reads the declared frame where Firefox reads the host: system-metric wrap-calls, two guards, the WM_NCCALCSIZE rewire and the WM_GETMINMAXINFO anchor (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines); r5: the hold of the declared maximized rectangle on WM_WINDOWPOS CHANGING of a zoomed window (+1)",
-  "decided_by": "the pm, design and diff read (r5 raise signed)",
+  "decided_by": "the pm, hook lines signed 2026-12-01 (r5); diff read pending",
   "date": "2026-12-01",
   "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin",
   "budget": "hook"
@@ -387,7 +387,7 @@
   "to": 13,
   "folder": "fingerprint/screen-window/geometry",
   "reason": "a GTK window with no window manager reads the declared frame: maximize/unmaximize wrap-calls and four client-area guards (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines); r5: a maximize asked before the window is shown is recorded and applied at Show, and a move leaves the maximized mode first (two calls of one member, +2)",
-  "decided_by": "the pm, design and diff read (r5 raise signed)",
+  "decided_by": "the pm, hook lines signed 2026-12-01 (r5); diff read pending",
   "date": "2026-12-01",
   "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window",
   "budget": "hook"
@@ -398,7 +398,7 @@
   "to": 9,
   "folder": "fingerprint/screen-window/geometry",
   "reason": "the members of the GTK maximize without a window manager and its saved rectangle; r5: the member of the deferred size mode, the member that says whether the client bounds are persisted, the flag of the maximize asked before Show (+3) and PersistClientBounds() answering through our member (one rewritten line)",
-  "decided_by": "the pm, design and diff read (r5 raise signed)",
+  "decided_by": "the pm, hook lines signed 2026-12-01 (r5); diff read pending",
   "date": "2026-12-01",
   "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
   "budget": "hook"
@@ -485,7 +485,7 @@
   "to": 6,
   "folder": "fingerprint/js-surface/stack-frames",
   "reason": "the principal a captured frame is tagged with (SavedStacks::insertFrames) is the realm's stack principal when it has one: one rewritten line, a wrap of the realm",
-  "decided_by": "the pm, design and diff read (r5 raise signed)",
+  "decided_by": "the pm, hook lines signed 2026-12-01 (r5); diff read pending",
   "date": "2026-12-01",
   "test": "gtest:StealthStackFrames.APageChainKeepsItsThreeFramesWhenTheWorldStartedIt",
   "budget": "hook"
@@ -496,7 +496,7 @@
   "to": 4,
   "folder": "fingerprint/js-surface/stack-frames",
   "reason": "the principal a captured frame is tagged with (SavedStacks::insertFrames) is the realm's stack principal when it has one: one rewritten line, a wrap of the realm",
-  "decided_by": "the pm, design and diff read (r5 raise signed)",
+  "decided_by": "the pm, hook lines signed 2026-12-01 (r5); diff read pending",
   "date": "2026-12-01",
   "test": "gtest:StealthStackFrames.APageChainKeepsItsThreeFramesWhenTheWorldStartedIt",
   "budget": "removed"
@@ -507,7 +507,7 @@
   "to": 7,
   "folder": "fingerprint/js-surface/stack-frames",
   "reason": "the five places that filter the frames of an error or of a stack string by the realm's principals() read them through the realm's stack principal (one include, its blank line, five wrapped expressions)",
-  "decided_by": "the pm, design and diff read (r5 raise signed)",
+  "decided_by": "the pm, hook lines signed 2026-12-01 (r5); diff read pending",
   "date": "2026-12-01",
   "test": "gtest:StealthStackFrames.AnErrorTheWorldThrowsCarriesTheWorldsFrameForTheWorldAndNotForThePage",
   "budget": "hook"
@@ -518,7 +518,7 @@
   "to": 1,
   "folder": "fingerprint/screen-window/geometry",
   "reason": "PersistClientBounds() answers through our member when the window has a declared frame (the one rewritten line of Mozilla's `return true;`)",
-  "decided_by": "the pm, design and diff read (r5 raise signed)",
+  "decided_by": "the pm, hook lines signed 2026-12-01 (r5); diff read pending",
   "date": "2026-12-01",
   "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
   "budget": "removed"
