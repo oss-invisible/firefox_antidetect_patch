@@ -47,6 +47,7 @@ import legs  # noqa: E402
 import mozconfig  # noqa: E402
 import phase  # noqa: E402
 import report  # noqa: E402
+import test_red_on_old as red_on_old  # noqa: E402
 
 BASE = """# the development machines' file
 ac_add_options --enable-release
@@ -532,7 +533,7 @@ def main() -> int:
                    if j.get("runs-on") == runners.get(leg.target)
                    and any(st.get("with", {}).get("name") == "gtest-bin-%s" % leg.leg for st in j.get("steps", []))
                    and any("gtest_run.py" in st.get("run", "") for st in j.get("steps", []))]
-            cross_ok = (cross_ok and len(ran) == 1 and "if" not in ran[0]
+            cross_ok = (cross_ok and len(ran) == 1 and ran[0].get("if") == red_on_old.GTEST_CROSS_IF
                         and all("needs.plan.outputs.gtests == 'true'" in st.get("if", "") for st in ran[0]["steps"]))
         kept = steps.get("The node - keep them", {})
         built = steps.get("The node - its gtest binaries, for a job on GitHub's runners", {})
@@ -785,6 +786,8 @@ def main() -> int:
     import test_hook_tests_judge_job
     import test_release_symbols
     import test_prebuild_judge
+    import test_red_on_old
+    import test_release_graph_unchanged
     parts = {"test_latitude_node": test_latitude_node.cases(), "test_link_pin": test_link_pin.cases(), "test_cache_rules": test_cache_rules.cases(),
              "test_release_builder": test_release_builder.cases(), "test_release_path": test_release_path.cases(),
              "test_release_checks": test_release_checks.cases(), "test_gate_geoip": test_gate_geoip.cases(),
@@ -797,12 +800,13 @@ def main() -> int:
              "test_xpcshell_run": test_xpcshell_run.cases(),
              "test_cargo_junit": test_cargo_junit.cases(), "test_junit_legs": test_junit_legs.cases(), "test_py_junit": test_py_junit.cases(), "test_py_deps": test_py_deps.cases(),
              "test_gate_windows_temp": test_gate_windows_temp.cases(), "test_gate_legs": test_gate_legs.cases(), "test_hook_tests_judge_job": test_hook_tests_judge_job.cases(),
-             "test_release_symbols": test_release_symbols.cases(), "test_prebuild_judge": test_prebuild_judge.cases()}
+             "test_release_symbols": test_release_symbols.cases(), "test_prebuild_judge": test_prebuild_judge.cases(),
+             "test_red_on_old": test_red_on_old.cases(), "test_release_graph_unchanged": test_release_graph_unchanged.cases()}
     for found in parts.values():
         cases += found
     # A floor per module: one that returns fewer cases than it had (an emptied list, a stopped import) is red, not a shorter green. Raise a floor by
     # hand when a case is added; lower it never.
-    floors = {"test_release_checks": 107, "test_export_commit_names": 16, "test_gate_geoip": 5, "test_gate_security_state": 10, "test_gate_protocol_mirror": 4, "test_workflow_steps_bind": 18, "test_gate_windows_temp": 21, "test_gate_legs": 140, "test_latitude_node": 361, "test_xpcshell_run": 174, "test_ab_package": 53, "test_cargo_junit": 12, "test_junit_legs": 25, "test_py_junit": 11, "test_py_deps": 133, "test_hook_tests_judge_job": 16, "test_release_builder": 98, "test_release_symbols": 23, "test_prebuild_judge": 8}
+    floors = {"test_release_checks": 107, "test_export_commit_names": 16, "test_gate_geoip": 5, "test_gate_security_state": 10, "test_gate_protocol_mirror": 4, "test_workflow_steps_bind": 18, "test_gate_windows_temp": 21, "test_gate_legs": 140, "test_latitude_node": 361, "test_xpcshell_run": 174, "test_ab_package": 53, "test_cargo_junit": 12, "test_junit_legs": 25, "test_py_junit": 11, "test_py_deps": 133, "test_hook_tests_judge_job": 16, "test_release_builder": 98, "test_release_symbols": 23, "test_prebuild_judge": 8, "test_red_on_old": 58, "test_release_graph_unchanged": 4}
     short = {name: (len(parts[name]), floor) for name, floor in floors.items() if len(parts[name]) < floor}
     cases.append(("the modules this file runs still bring their cases (a floor each)%s" % ("" if not short else ": fewer than the floor: %s" % short), not short))
 
