@@ -242,9 +242,7 @@ void StealthAssertDeclarationsComplete() {
       {"zoom.stealth.screen.avail_device_height",
        []() { return StaticPrefs::zoom_stealth_screen_avail_device_height(); },
        240},
-      // The declared screen in device pixels, added with the headless
-      // screen: it is built from them, so a missing one would leave the
-      // host's panel (MOZ_HEADLESS_WIDTH/HEIGHT, 1366x768) as the screen.
+      // The declared screen in device pixels.
       {"zoom.stealth.screen.device_width",
        []() { return StaticPrefs::zoom_stealth_screen_device_width(); }, 320},
       {"zoom.stealth.screen.device_height",
@@ -265,9 +263,10 @@ void StealthAssertDeclarationsComplete() {
       // prefs.py, an older launcher, a direct launch), the engine would not
       // stop. It would read the REAL MACHINE and carry on:
       //
-      //   screen.width / height  -> nsScreen::GetRect falls to the real
-      //                             monitor, and GetAvailRect and
-      //                             GetOuterSize fall with it
+      //   screen.width / height  -> the Screen objects (StealthDeclaredScreens)
+      //                             stay the real monitor's, and nsScreen,
+      //                             the media features and GetOuterSize
+      //                             read it
       //   hw_concurrency         -> the real CPU core count, on the main
       //                             thread AND inside every Worker
       //   audio.sample_rate      -> the real device rate through cubeb
@@ -825,8 +824,8 @@ LayoutDeviceIntPoint StealthDeclaredPopupPosition(
 
 DesktopIntPoint StealthRealPopupPosition(
     const LayoutDeviceIntPoint& aDeclared) {
-  // The identity: the headless screen is the declared one and its desktop to
-  // device scale is 1.
+  // The identity: a real window's desktop to device scale is 1 (the gtest
+  // ARealWindowsDesktopPixelIsItsDevicePixel... holds it).
   return DesktopIntPoint(aDeclared.x.value, aDeclared.y.value);
 }
 
@@ -927,20 +926,6 @@ Maybe<CSSIntRect> StealthDeclaredScreenRect() {
   const int32_t h = StaticPrefs::zoom_stealth_screen_height();
   if (w > 0 && h > 0) {
     return Some(CSSIntRect(0, 0, w, h));
-  }
-  return Nothing();
-}
-
-Maybe<CSSIntRect> StealthDeclaredAvailRect() {
-  const int32_t w = StaticPrefs::zoom_stealth_screen_width();
-  const int32_t h = StaticPrefs::zoom_stealth_screen_height();
-  if (w > 0 && h > 0) {
-    // First use of a declared value in this process refuses if the set is
-    // incomplete. Cheap after the first call, and it runs BEFORE the value is
-    // handed back, so nothing can be served from a compiled default.
-    StealthAssertDeclarationsComplete();
-    return Some(
-        CSSIntRect(0, 0, w, h - StaticPrefs::zoom_stealth_screen_taskbar_px()));
   }
   return Nothing();
 }

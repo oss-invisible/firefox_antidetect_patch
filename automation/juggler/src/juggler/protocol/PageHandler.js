@@ -298,6 +298,8 @@ export class PageHandler {
     // the ack ("<type> <id> chrome"), which runs inside the dispatch, before the id is known to `_ownEventIds`, so it
     // keeps every id it is told and is read by the ids this page sent.
     this._chromeHandledEvents = new Set();
+    // The promise that the press of the click in progress has been handled by the page (see _beginPress): its release waits for it.
+    this._pressHandled = null;
     this._landingVerdicts = new Map();   // rootId + ':' + rootToken -> {id, perType}
     this._eventListeners = [
       helper.on(this._pageTarget, PageTarget.Events.DialogOpened, this._onDialogOpened.bind(this)),
@@ -313,6 +315,8 @@ export class PageHandler {
       // The parent decided that a navigation leaves the docShell that started it: what that docShell says of it later is not its end.
       helper.addObserver(this._onNavigationMoved.bind(this), 'juggler-navigation-moved'),
       helper.addObserver(this._onParentMouseAck.bind(this), 'juggler-mouse-event-hit-renderer'),
+      // TEMPORARY (cross-site frame, release after a consumed press): see _tempLogReleaseAfterConsumedPress.
+      helper.addObserver(this._tempNoteParentAck.bind(this), 'juggler-mouse-event-hit-renderer'),
       helper.on(this._pageTarget, PageTarget.Events.Crashed, () => {
         this._session.emitEvent('Page.crashed', {});
       }),
@@ -1999,6 +2003,95 @@ export class PageHandler {
     return {type, landed: false, seen: 0, on: 'the event reached another document'};
   }
 
+  // TEMPORARY, to be removed once the run has told it: what the parent said of each mouse event it posted ("remote": to a
+  // content process, "chrome": handled in the browser window), by event id, the last 256.
+  _tempNoteParentAck(subject, topic, info) {
+    const [, id, what] = String(info).split(' ');
+    if (!(+id > 0) || !what)
+      return;
+    this._tempParentAckOf = this._tempParentAckOf || new Map();
+    this._tempParentAckOf.set(+id, what);
+    if (this._tempParentAckOf.size > 256)
+      this._tempParentAckOf.delete(this._tempParentAckOf.keys().next().value);
+  }
+
+  // TEMPORARY, to be removed once the run has told it. The release of a press the door consumed (a press on the anchor of
+  // the select dropdown) goes on to the page as a real event. In a cross-site frame, does it go to the top process? The
+  // line says what Juggler can read of where it went: the parent's ack token of the release id ("remote" or "chrome"),
+  // the remote type of the <browser>, and the process of the top document and of every document below it. It goes to
+  // the Juggler trace (INVISIBLE_JUGGLER_TRACE_DIR, on in the page e2e leg) and to the browser's output, as the
+  // WARNING of a wait does (JS cannot write the MOZ_LOG JugglerRollup:3 that the e2e legs record).
+  _tempLogReleaseAfterConsumedPress(id, x, y) {
+    this._tempPressConsumed = false;
+    let where = {};
+    try {
+      const browser = this._pageTarget.linkedBrowser();
+      const documents = [];
+      for (const bc of browser.browsingContext.getAllBrowsingContextsInSubtree()) {
+        const wg = bc.currentWindowGlobal;
+        documents.push({bc: bc.id, top: !bc.parent, pid: wg ? wg.osPid : null, remoteType: wg ? wg.domProcess?.remoteType : null});
+      }
+      where = {remoteType: browser.remoteType, isRemoteBrowser: browser.isRemoteBrowser, documents};
+    } catch (e) {
+      where = {error: String(e)};
+    }
+    const detail = {id, x, y, parentAck: (this._tempParentAckOf && this._tempParentAckOf.get(id)) || 'none', ...where};
+    const what = 'TEMPORARY release after a consumed press ' + JSON.stringify(detail);
+    dump(`${what}
+`);
+    tracePageHandler('page-handler', what, detail);
+  }
+
+  /**
+   * The press of a click makes, at the gate and before it lets the command after it go, the promise that its ack has
+   * come; `_pressAckOf` fills it once the press has been handed to the widget. A client that sends a click as one
+   * stroke does not wait for the reply of the press, so the release is at the gate while the press is still on its way
+   * to the page. Returns the function that settles the promise (idempotent: the first value stays).
+   */
+  _beginPress() {
+    let settle;
+    this._pressHandled = new Promise(resolve => { settle = resolve; });
+    return settle;
+  }
+
+  /**
+   * What the release of a press waits for: the ack of the event `id` the press was handed to the widget as, from the
+   * root that handled it. Nothing for a press the door consumed (id 0, no ack comes) or that the browser window took (a
+   * popup of the window: the content process never gets it, see `_handledByTheBrowserWindow`, which is not used here
+   * because it takes the id out, and the press's own answer reads it after).
+   */
+  _pressAckOf(id) {
+    if (!id)
+      return undefined;
+    if (this._chromeHandledEvents.has(id) && this._pageTarget.linkedBrowser()?.isRemoteBrowser)
+      return undefined;
+    return this._whenInputHit(id);
+  }
+
+  /**
+   * The release of a click goes to the widget only when its press has been handled by the page and the popup that press
+   * opened (the select dropdown) has said `popupshown`: the content process asks the parent for the dropdown while it
+   * handles the press, and a release that gets there first reaches the page as a real event (an extra pointerup, and the
+   * page forgets the press, so no click comes). Called by the release while it holds the ticket of the gate. The first
+   * wait is bounded as every wait on the page's input (5 s, a dialog ends it): when it passes, the log says so and the
+   * release goes on.
+   */
+  async _holdReleaseForItsPress() {
+    const handled = this._pressHandled;
+    this._pressHandled = null;
+    if (handled) {
+      try {
+        await this._awaitBounded(handled, 'the press of this release');
+      } catch (e) {
+        const what = 'the press of this release was not handled by the page within 5 s, the release goes on';
+        dump(`WARNING: ${what}
+`);
+        tracePageHandler('page-handler', what, {});
+      }
+    }
+    await this._waitForPopupOfPress();
+  }
+
   async _awaitInputHandled(eventId, type, landingToken) {
     try {
       // A popup of the browser window took the event: the content process never gets it and no ack comes, so the
@@ -2156,9 +2249,18 @@ export class PageHandler {
     // [B299] An event of a stroke is born where the client's plan puts it, however late it is delivered. It passes the
     // gate of the page here: after the commands before it, and, if early, after its instant (outside the activation,
     // which must not be held for it). Released before the event is handed over and before any wait for an answer.
+    //
+    // A release is the exception: it holds the ticket until the press it ends has been handled by the page and the popup
+    // that press opened has been shown (_holdReleaseForItsPress). The client sends the press and the release without
+    // waiting for the reply of the press, so the gate is the only place where the release can be kept behind the press:
+    // the command after the release (a double click's second press) waits behind it, as it does for any early event.
+    // The press, for its part, makes the promise of its own ack before it releases the ticket, so the release finds it.
+    const settlePress = type === 'mousedown' ? this._beginPress() : null;
     try {
       if (ticket.mustWait())
         await ticket.due();
+      if (type === 'mouseup')
+        await this._holdReleaseForItsPress();
     } finally {
       ticket.release();
     }
@@ -2210,7 +2312,7 @@ export class PageHandler {
     // We must switch to proper tab in the tabbed browser so that
     // 1. Event is dispatched to a proper renderer.
     // 2. We receive an ack from the renderer for the dispatched event.
-    await this._pageTarget.activateAndRun(async () => {
+    const activated = this._pageTarget.activateAndRun(async () => {
       // The popups of the browser window are not closed here. The door (jugglerSendMouseEvent) runs the decision of
       // the platform's own rollup for a press (nsWindow::DealWithPopups): a press outside the open popup closes it
       // and reaches the page, a left press on the anchor of the select dropdown is consumed, and the door answers
@@ -2264,9 +2366,12 @@ export class PageHandler {
         // what the release below sends.
         this._watchPopupOpenedByPress(win);
         await sendEvents(['mousedown']);
+        // The ack of the press is what its release waits for (_holdReleaseForItsPress).
+        settlePress(this._pressAckOf(lastEventId));
         // A press the door consumed has no gesture: nothing reached the page, so no `dragstart` can come from it.
         if (!lastEventId)
           this._disposeDragGestureWatcher();
+        this._tempPressConsumed = !lastEventId;   // TEMPORARY, see _tempLogReleaseAfterConsumedPress
         return;
       }
 
@@ -2333,9 +2438,8 @@ export class PageHandler {
       }
 
       if (type === 'mouseup') {
-        // A popup the press opened is shown before the release goes (see _watchPopupOpenedByPress): a release sent while
-        // it is still `showing` is dropped by the select dropdown's actor.
-        await this._waitForPopupOfPress();
+        // The press has been handled and the popup it opened is shown before the release goes: the wait is at the gate
+        // (_holdReleaseForItsPress), where it holds the commands behind the release.
         // The right button: the mouseup, then the contextmenu, as Windows sends it. The `auxclick` of a right release is
         // the engine's own, made after the mouseup (EventStateManager), so it comes between the two.
         const releaseEvents = button === 2 ? ['mouseup', 'contextmenu'] : ['mouseup'];
@@ -2380,6 +2484,8 @@ export class PageHandler {
             }
           } else {
             await sendEvents(releaseEvents);
+            if (this._tempPressConsumed)
+              this._tempLogReleaseAfterConsumedPress(lastEventId, x, y);   // TEMPORARY
           }
         } finally {
           // The gesture is over either way - including when the branch above
@@ -2389,6 +2495,10 @@ export class PageHandler {
         return;
       }
     }, { muteNotificationsPopup: true });
+    // However the press's turn of the activation ended (a return, an error), its release is not left waiting for it.
+    if (settlePress)
+      activated.then(() => settlePress(), () => settlePress());
+    await activated;
     if (!lastEventId || !landsInPage) {
       if (!armed)
         return {};

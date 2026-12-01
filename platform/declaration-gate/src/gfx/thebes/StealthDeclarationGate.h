@@ -198,9 +198,10 @@ Maybe<LayoutDeviceIntRect> StealthDeclaredAvailDeviceRect();
 /**
  * The declared screen in DEVICE pixels: {0, 0, device_width, device_height}
  * from zoom.stealth.screen.device_width/device_height (the core declares them,
- * the panel the persona has, at its scale). The headless screen is built from
- * it (StealthHeadlessScreenRect), so the screen the widgets and layout read is
- * the declared one and not the host's. Nothing() when the engine is off.
+ * the panel the persona has, at its scale). The declared Screen of the real
+ * screen helpers is built from it (widget/StealthDeclaredScreen), so the screen
+ * the widgets and layout read is the declared one and not the host's. Nothing()
+ * when the engine is off.
  */
 Maybe<LayoutDeviceIntRect> StealthDeclaredScreenDeviceRect();
 
@@ -275,8 +276,8 @@ constexpr int32_t kStealthPopupMinContentCss = 100;
  *
  * A copy of Mozilla's arithmetic, kept only for the declared position and the
  * gtests: the source is nsWindowWatcher.cpp:2430-2452 (SizeOpenedWindow), which
- * also clamps the real popup window to the work area (the declared one, the
- * headless screen is the declared screen) right after our hook. At every port,
+ * also clamps the real popup window to the work area (the work area of the screen the
+ * window is on) right after our hook. At every port,
  * compare this function with those lines: if Mozilla's clamp changes, this copy
  * changes with it, and the gtest
  * TheRealPopupIsAskedForTheDeclaredPositionAndMozillasClampLeavesIt is red
@@ -308,10 +309,11 @@ LayoutDeviceIntPoint StealthConstrainPopupPosition(
     const LayoutDeviceIntRect& aAvail, int32_t aBorder);
 
 /**
- * Where the REAL popup window is asked to go: the declared position. The
- * headless screen is the declared one (StealthHeadlessScreenRect, its desktop
- * to device scale is 1), so a declared device position and a desktop position
- * are the same number and nothing is converted. SizeOpenedWindow's own clamp
+ * Where the REAL popup window is asked to go: the declared position. Mozilla's
+ * own conversion is real desktop = declared device /
+ * DevicePixelsPerDesktopPixel(), which is 1 on a real window on Windows and on
+ * Xvfb, so a declared device position and a desktop position are the same
+ * number and nothing is converted. SizeOpenedWindow's own clamp
  * (nsWindowWatcher.cpp:2434-2452) then runs against the declared work area and
  * leaves a popup the declared rule already placed inside it.
  */
@@ -617,10 +619,10 @@ Maybe<LayoutDeviceIntPoint> StealthRequestedPosition(
  * The colour depth the persona declares (zoom.stealth.screen.color_depth), or 0
  * when none is declared, in which case the caller carries on as stock Firefox.
  *
- * Read before anything asks the real panel. It used to fall through to
- * nsDeviceContext::GetDepth() and report whatever display the user actually
- * has, which is a host value inside a persona that claims to be a particular
- * Windows machine.
+ * Read where the Screen objects are built (widget/StealthDeclaredScreen), so
+ * nsDeviceContext::GetDepth(), which nsScreen::PixelDepth and the colour media
+ * feature read, answers it and not the display the user actually has, which is
+ * a host value inside a persona that claims to be a particular Windows machine.
  *
  * It survived every cross-OS comparison we ran, and the reason is worth
  * keeping: both development machines are 24-bit, so the field AGREED across
@@ -638,36 +640,17 @@ int32_t StealthDeclaredPixelDepth();
  * Nothing() when either is not above zero and the caller carries on as stock
  * Firefox.
  *
- * Deliberately NOT gated through StealthAssertDeclarationsComplete: that is what
- * StealthDeclaredAvailRect does on the first use of a declared value, and the
- * old inline code in GetRect never did. Keeping it that way keeps the output of
- * the engine byte for byte what it was.
+ * What a page reads as screen.width/height, screen.availWidth/availHeight and
+ * (device-width) is not this: Mozilla's own code computes it from the Screen
+ * objects, which are the declared screen (widget/StealthDeclaredScreen). This
+ * is the declared screen in CSS pixels for the callers that need that size
+ * where no Screen is at hand: the fullscreen rectangle and the declared window
+ * dimensions.
+ *
+ * Deliberately NOT gated through StealthAssertDeclarationsComplete, as the old
+ * inline code in nsScreen::GetRect never was.
  */
 Maybe<CSSIntRect> StealthDeclaredScreenRect();
-
-/**
- * The available part of the declared screen, in CSS pixels: {0, 0, width,
- * height - taskbar} from zoom.stealth.screen.width/height/taskbar_px, or
- * Nothing() when width or height is not above zero and the caller carries on
- * as stock Firefox.
- *
- * The strip by which availHeight is short of height is the Windows taskbar, and
- * its height is DECLARED - by the core, once, and by nothing else. It used
- * to be the literal 48 in the engine and a second literal 48 in the generator's
- * Python, in two languages with nothing tying them together: a persona needing
- * a different one (auto-hide, a second monitor, a scaled display) had to be
- * changed in both, and nothing would have said so if only one moved.
- *
- * There is NO compiled floor under it any more (engine rule 7, 2026-08-09). The
- * "-1 keeps the 48 that was compiled in" that used to sit here was the second
- * source of truth the rule forbids: it made a browser launched with a
- * half-written profile look like it was working. A missing declaration now
- * refuses, in StealthAssertDeclarationsComplete, on the FIRST USE of a declared
- * value - not at startup, where the first attempt put it and where it hung
- * every legitimate launch, because on the production path the prefs arrive over
- * the connection after the process is already up.
- */
-Maybe<CSSIntRect> StealthDeclaredAvailRect();
 
 }  // namespace gfx
 }  // namespace mozilla

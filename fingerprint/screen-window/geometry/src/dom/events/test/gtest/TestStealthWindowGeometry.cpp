@@ -18,6 +18,9 @@
 #include "gtest/gtest.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/ScopeExit.h"
+#include "mozilla/widget/InitData.h"
+#include "nsCOMPtr.h"
+#include "nsIWidget.h"
 
 using namespace mozilla;
 
@@ -870,6 +873,36 @@ TEST(StealthWindowGeometry, TheRealPopupIsAskedForTheDeclaredPositionAndMozillas
   EXPECT_EQ(x, declared.x.value);
   EXPECT_EQ(y, declared.y.value);
   EXPECT_TRUE(declaredAvail.Contains(LayoutDeviceIntRect(x, y, 516, 480)));
+}
+
+// The number the real popup window is asked for is the declared device position
+// as Mozilla converts it: real desktop = declared device / the window's
+// desktop-to-device scale (nsWindow::DevicePixelsToDesktopPixels on a real
+// window, what DevicePixelsPerDesktopPixel() answers). A real top-level window,
+// the widget AppWindow creates, has that scale 1 (Windows: nsIWidget.h's
+// default, nsWindow.cpp:1919-1947 call it "always 1"; GTK: the display's scale,
+// 1 on Xvfb), so StealthRealPopupPosition, which hands the declared position
+// over as it is, is that conversion. RED the day a real window has another
+// scale, with the position then wrong by that factor.
+TEST(StealthWindowGeometry, ARealWindowsDesktopPixelIsItsDevicePixelAndTheRealPopupPositionIsTheConversion)
+{
+  nsCOMPtr<nsIWidget> window = nsIWidget::CreateTopLevelWindow();
+  ASSERT_TRUE(window);
+  widget::InitData init;
+  init.mWindowType = widget::WindowType::TopLevel;
+  init.mResizable = true;
+  ASSERT_TRUE(NS_SUCCEEDED(
+      window->Create(nullptr, LayoutDeviceIntRect(100, 100, 800, 600), init)));
+
+  const DesktopToLayoutDeviceScale scale = window->GetDesktopToDeviceScale();
+  EXPECT_EQ(scale.scale, 1.0f);
+  for (const LayoutDeviceIntPoint declared :
+       {LayoutDeviceIntPoint(4, 4), LayoutDeviceIntPoint(2000, 800),
+        LayoutDeviceIntPoint(-9, -9), LayoutDeviceIntPoint(287, 1)}) {
+    EXPECT_EQ(gfx::StealthRealPopupPosition(declared),
+              DesktopIntPoint::Round(declared / scale));
+  }
+  window->Destroy();
 }
 
 // A page position beyond the DECLARED work area is moved by Firefox's own rule

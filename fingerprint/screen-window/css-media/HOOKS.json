@@ -9,14 +9,6 @@
  },
  {
   "file": "layout/style/nsMediaFeatures.cpp",
-  "function": "static nsSize GetDeviceSize(const Document& aDocument) {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (nsSize stealth; StealthDeclaredDeviceSize(&stealth)) return stealth;  // STEALTH-HOOK(fingerprint/screen-window/css-media)",
-  "test": "wrapper:tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py::test_the_device_size_media_queries_read_the_declared_screen"
- },
- {
-  "file": "layout/style/nsMediaFeatures.cpp",
   "function": "static PointerCapabilities GetPointerCapabilities(const Document* aDocument,",
   "kind": "add",
   "form": "anchor",

@@ -317,6 +317,96 @@
   "test": "wrapper:scripts/ci_host_gate.py::invariant:fullscreen_is_the_screen"
  },
  {
+  "file": "widget/gtk/moz.build",
+  "function": "SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "SOURCES += [\"StealthFrameGtk.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameGtk.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/gtk/moz.build",
+  "function": "SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "SOURCES += [\"StealthFrameLogGtk.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameGtk.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthFrameGtk.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameGtk.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthFrameLogGtk.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameGtk.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "function": "void nsWindow::SetSizeMode(nsSizeMode aMode) {",
+  "kind": "rewrite",
+  "form": "wrap-call",
+  "line": "      StealthMaximize(GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "removed": "      gtk_window_maximize(GTK_WINDOW(mShell));",
+  "test": "gtest:StealthDeclaredFrameGtk.AMaximizedWindowIsTheDeclaredWorkAreaInflated"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "function": "void nsWindow::SetSizeMode(nsSizeMode aMode) {",
+  "kind": "rewrite",
+  "form": "wrap-call",
+  "line": "        StealthUnmaximize(GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "removed": "        gtk_window_unmaximize(GTK_WINDOW(mShell));",
+  "test": "gtest:StealthDeclaredFrameGtk.AMaximizedWindowIsTheDeclaredWorkAreaInflated"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "function": "LayoutDeviceIntSize nsWindow::GetClientSize() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthGtkHasDeclaredFrame(this)) return StealthDeclaredClientSize(this, GetBounds().Size());  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameGtk.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "function": "LayoutDeviceIntRect nsWindow::GetClientBounds() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthGtkHasDeclaredFrame(this)) return StealthDeclaredClientBounds(this, GetBounds());  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameGtk.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "function": "LayoutDeviceIntPoint nsWindow::GetClientOffset() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthGtkHasDeclaredFrame(this)) return StealthGtkClientOffset(this);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameGtk.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "function": "LayoutDeviceIntMargin nsWindow::NormalSizeModeClientToWindowMargin() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthGtkHasDeclaredFrame(this)) return StealthClientToWindowMargin(this, LayoutDeviceIntMargin());  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameGtk.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "function": "gboolean nsWindow::OnShellConfigureEvent(GdkEventConfigure* aEvent) {",
+  "kind": "add",
+  "form": "notice",
+  "line": "  StealthFrameLogConfigure(this, aEvent);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameGtk.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
   "file": "widget/gtk/nsWindow.cpp",
   "function": "nsresult nsWindow::MakeFullScreen(bool aFullScreen) {",
   "kind": "add",
@@ -335,88 +425,36 @@
   "test": "wrapper:scripts/ci_host_gate.py::invariant:fullscreen_is_the_screen"
  },
  {
-  "file": "widget/headless/HeadlessWidget.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"mozilla/widget/StealthHeadlessFrame.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption"
- },
- {
-  "file": "widget/headless/HeadlessWidget.cpp",
-  "function": "void HeadlessWidget::ResizeInternal(int32_t aWidth, int32_t aHeight,",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "    mCompositorWidgetDelegate->NotifyClientSizeChanged(StealthHeadlessClientSize(this, mBounds.Size()));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "removed": "    mCompositorWidgetDelegate->NotifyClientSizeChanged(mBounds.Size());",
-  "test": "gtest:StealthClientToWindowMargin.TheClientSizeIsTheBoundsMinusTheMargin"
- },
- {
-  "file": "widget/headless/HeadlessWidget.cpp",
-  "function": "void HeadlessWidget::ResizeInternal(int32_t aWidth, int32_t aHeight,",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "    mWidgetListener->WindowResized(this, StealthHeadlessClientSize(this, mBounds.Size()));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "removed": "    mWidgetListener->WindowResized(this, mBounds.Size());",
-  "test": "gtest:StealthClientToWindowMargin.TheClientSizeIsTheBoundsMinusTheMargin"
- },
- {
-  "file": "widget/headless/HeadlessWidget.cpp",
-  "function": "void HeadlessWidget::ResizeInternal(int32_t aWidth, int32_t aHeight,",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "    mAttachedWidgetListener->WindowResized(this, StealthHeadlessClientSize(this, mBounds.Size()));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "removed": "    mAttachedWidgetListener->WindowResized(this, mBounds.Size());",
-  "test": "gtest:StealthClientToWindowMargin.TheClientSizeIsTheBoundsMinusTheMargin"
- },
- {
-  "file": "widget/headless/HeadlessWidget.cpp",
-  "function": "void HeadlessWidget::ApplySizeModeSideEffects() {",
-  "kind": "rewrite",
-  "form": "wrap-call",
-  "line": "          StealthMaximizedResize(this, width, height, true);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "removed": "          ResizeInternal(width, height, true);",
-  "test": "gtest:StealthWindowGeometry.AMaximizedPopupOfNoSizeIsTheMaximizedWindow"
- },
- {
-  "file": "widget/headless/HeadlessWidget.h",
-  "function": "class HeadlessWidget final : public nsIWidget {",
+  "file": "widget/gtk/nsWindow.h",
+  "function": "class nsWindow : public nsIWidget {",
   "kind": "add",
   "form": "member",
-  "line": "  LayoutDeviceIntRect GetClientBounds() override;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthClientToWindowMargin.ANormalWindowHasOneClientArea"
+  "line": "  void StealthMaximize(GtkWindow* aWindow);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameGtk.AMaximizedWindowIsTheDeclaredWorkAreaInflated"
  },
  {
-  "file": "widget/headless/HeadlessWidget.h",
-  "function": "class HeadlessWidget final : public nsIWidget {",
+  "file": "widget/gtk/nsWindow.h",
+  "function": "class nsWindow : public nsIWidget {",
   "kind": "add",
   "form": "member",
-  "line": "  LayoutDeviceIntPoint GetClientOffset() override;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthClientToWindowMargin.ANormalWindowHasOneClientArea"
+  "line": "  void StealthUnmaximize(GtkWindow* aWindow);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameGtk.AMaximizedWindowIsTheDeclaredWorkAreaInflated"
  },
  {
-  "file": "widget/headless/HeadlessWidget.h",
-  "function": "class HeadlessWidget final : public nsIWidget {",
+  "file": "widget/gtk/nsWindow.h",
+  "function": "class nsWindow : public nsIWidget {",
   "kind": "add",
   "form": "member",
-  "line": "  LayoutDeviceIntMargin NormalSizeModeClientToWindowMargin() override;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthClientToWindowMargin.ANormalWindowHasOneClientArea"
+  "line": "  bool StealthMaximizeWithoutWM(bool aMaximize);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameGtk.AMaximizedWindowIsTheDeclaredWorkAreaInflated"
  },
  {
-  "file": "widget/headless/moz.build",
-  "function": "UNIFIED_SOURCES += [",
+  "file": "widget/gtk/nsWindow.h",
+  "function": "class nsWindow : public nsIWidget {",
   "kind": "add",
-  "form": "registration",
-  "line": "EXPORTS.mozilla.widget += [\"StealthHeadlessFrame.h\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption"
- },
- {
-  "file": "widget/headless/moz.build",
-  "function": "UNIFIED_SOURCES += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"StealthHeadlessFrame.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption"
+  "form": "member",
+  "line": "  mozilla::Maybe<mozilla::DesktopRect> mStealthRestoreRect;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameGtk.AMaximizedWindowIsTheDeclaredWorkAreaInflated"
  },
  {
   "file": "widget/moz.build",
@@ -425,6 +463,22 @@
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"StealthFullscreen.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "gtest:StealthFullscreen.TheRectOrTakesTheDeclaredScreenAndElseMozillas"
+ },
+ {
+  "file": "widget/moz.build",
+  "function": "SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "EXPORTS.mozilla.widget += [\"StealthDeclaredFrame.h\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption"
+ },
+ {
+  "file": "widget/moz.build",
+  "function": "SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "SOURCES += [\"StealthDeclaredFrame.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption"
  },
  {
   "file": "widget/nsBaseDragService.cpp",
@@ -492,6 +546,34 @@
   }
  },
  {
+  "file": "widget/tests/gtest/moz.build",
+  "function": "UNIFIED_SOURCES = [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"TestStealthClientToWindowMargin.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "A moz.build registration goes directly after the closing `]` of the UNIFIED_SOURCES list it extends; that list is the only place the gtest file can be added, whatever its churn."
+  }
+ },
+ {
+  "file": "widget/tests/gtest/moz.build",
+  "function": "if CONFIG[\"OS_ARCH\"] == \"WINNT\":",
+  "kind": "add",
+  "form": "registration",
+  "line": "    UNIFIED_SOURCES += [\"TestStealthDeclaredFrameWin.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/tests/gtest/moz.build",
+  "function": "if CONFIG[\"OS_ARCH\"] == \"WINNT\":",
+  "kind": "add",
+  "form": "registration",
+  "line": "    UNIFIED_SOURCES += [\"TestStealthDeclaredFrameGtk.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameGtk.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
   "file": "widget/windows/moz.build",
   "function": "SOURCES += [",
   "kind": "add",
@@ -500,12 +582,86 @@
   "test": "wrapper:scripts/ci_host_gate.py::invariant:fullscreen_is_the_screen"
  },
  {
+  "file": "widget/windows/moz.build",
+  "function": "SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "SOURCES += [\"StealthDeclaredFrameWin.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/windows/moz.build",
+  "function": "SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "SOURCES += [\"StealthFrameLogWin.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
   "file": "widget/windows/nsWindow.cpp",
   "function": "",
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthFullscreenWin.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "wrapper:scripts/ci_host_gate.py::invariant:fullscreen_is_the_screen"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthDeclaredFrameWin.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthFrameLogWin.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "function": "nsWindow::ResizeMargins nsWindow::DefaultResizeMargins(UINT aDpi) const {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (mozilla::widget::StealthHasDeclaredResizeBorder()) return mozilla::widget::StealthDeclaredResizeMargins();  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.ACustomTitlebarWindowHasTheDeclaredBorder"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "function": "nsWindow::ResizeMargins nsWindow::DefaultResizeMargins(UINT aDpi) const {",
+  "kind": "rewrite",
+  "form": "wrap-call",
+  "line": "      HasCaption() ? mozilla::widget::StealthGetSystemMetricsForDpi(SM_CXPADDEDBORDER, aDpi)  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "removed": "      HasCaption() ? WinUtils::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, aDpi)",
+  "test": "gtest:StealthDeclaredFrameWin.ACustomTitlebarWindowHasTheDeclaredBorder"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "function": "bool nsWindow::UpdateNonClientMargins(bool aReflowWindow) {",
+  "kind": "rewrite",
+  "form": "wrap-call",
+  "line": "      hasCaption ? mozilla::widget::StealthGetSystemMetricsForDpi(SM_CYCAPTION, dpi) : 0;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "removed": "      hasCaption ? WinUtils::GetSystemMetricsForDpi(SM_CYCAPTION, dpi) : 0;",
+  "test": "gtest:StealthDeclaredFrameWin.ACustomTitlebarWindowHasTheDeclaredBorder"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "function": "LayoutDeviceIntMargin nsWindow::NormalSizeModeClientToWindowMargin() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (mozilla::widget::StealthHasDeclaredNormalMargin(this, mCustomNonClient, WindowStyle())) return mozilla::widget::StealthDeclaredNormalMargin(this);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "function": "bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,",
+  "kind": "add",
+  "form": "rewire",
+  "line": "      result = mozilla::widget::StealthDeclaredNonClientCalcSize(*this, wParam, lParam, aRetValue, mCustomNonClient, result);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
  },
  {
   "file": "widget/windows/nsWindow.cpp",
@@ -519,6 +675,16 @@
  },
  {
   "file": "widget/windows/nsWindow.cpp",
+  "function": "bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,",
+  "kind": "add",
+  "form": "anchor",
+  "line": "      mozilla::widget::StealthDeclaredMaximizedTrackSize(*this, lParam);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.AMaximizedWindowIsTheDeclaredWorkAreaInflated",
+  "anchor": "the clamp of mmi->ptMaxTrackSize in the WM_GETMINMAXINFO case of nsWindow::ProcessMessageInternal (the statements just before), after the fullscreen hook",
+  "why": "the maximized size and position must be set after Mozilla has clamped the track size to its own constraints, on the same MINMAXINFO; a guard would skip Mozilla's clamp and a wrap has no call to wrap"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
   "function": "void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {",
   "kind": "add",
   "form": "anchor",
@@ -526,6 +692,14 @@
   "test": "wrapper:scripts/ci_host_gate.py::invariant:fullscreen_is_the_screen",
   "anchor": "the closing brace of the forced-fullscreen block of nsWindow::OnWindowPosChanging (before the DWM unhide block)",
   "why": "it holds the declared fullscreen size on the WINDOWPOS Mozilla's block has just adjusted and before the DWM block reads it; it does not move (PM-DECISIONS geometry, G28), so it stays an anchor in the middle of the function"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "function": "void nsWindow::OnResize(const LayoutDeviceIntSize& aSize) {",
+  "kind": "add",
+  "form": "notice",
+  "line": "  mozilla::widget::StealthFrameLogResize(*this, aSize, mCustomNonClient);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
  },
  {
   "file": "xpfe/appshell/AppWindow.cpp",

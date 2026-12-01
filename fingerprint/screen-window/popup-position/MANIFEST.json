@@ -12,7 +12,7 @@
  },
  "sha256": {
   "dom/events/test/gtest/TestStealthPopupSizing.cpp": "24bff3172e643630b4cc3424fce15a0bd36dd4ec1409539cd2a181013a19fe9e",
-  "toolkit/components/windowwatcher/StealthWindowPlacement.cpp": "d02767607b1323a4d7a55bc3d38564086f9b8447f8695761ae93f6a6f83ed18c",
+  "toolkit/components/windowwatcher/StealthWindowPlacement.cpp": "b415c335a9b7b5e16eb3fbfefe62508e66e0dbc1f548c095c7dddba2652c65f2",
   "toolkit/components/windowwatcher/StealthWindowPlacement.h": "b3702e8a0b94ee0f1b475ead39a1b2243b61c5c89a49359eaf29b1189588d7e2"
  },
  "inventory": [

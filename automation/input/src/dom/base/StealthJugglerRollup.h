@@ -8,7 +8,8 @@
 
 // What a popup of the browser window (the select dropdown, a context menu, an
 // autocomplete list) does with a mouse press and with a wheel that Juggler
-// sends: the decision of nsWindow::DealWithPopups (widget/windows/nsWindow.cpp),
+// sends (a notification or arrow panel takes no part: see mTakesPart): the
+// decision of nsWindow::DealWithPopups (widget/windows/nsWindow.cpp),
 // the glue the platform's window procedure runs before it processes a mouse
 // message. A real mouse reaches the popup manager through it; an event that
 // Juggler hands to the widget never passes the window procedure, so the door
@@ -23,9 +24,12 @@
 #include <cstdint>
 
 #include "Units.h"
+#include "mozilla/widget/InitData.h"
 #include "mozilla/widget/nsAutoRollup.h"
 #include "nsIRollupListener.h"
 #include "nsIWidget.h"
+#include "nsReadableUtils.h"
+#include "nsString.h"
 #include "nsTArray.h"
 
 namespace mozilla {
@@ -40,8 +44,32 @@ struct StealthMouseRollup {
   bool mConsumed = false;
 };
 
+// STEALTH-MIRROR(popup-takes-part) nsXULPopupManager::ShouldRollupOnMouseWheelEvent and ShouldConsumeOnMouseWheelEvent, nsXULPopupManager.cpp:506-549 at FIREFOX_159_0_RELEASE
+// Whether a popup takes part in Juggler's input path, from the popup's own type
+// as Mozilla describes it (nsMenuPopupFrame::GetPopupType, set in
+// nsMenuPopupFrame::Init, nsMenuPopupFrame.cpp:176-185): a menu (the select
+// dropdown, a context menu, a menupopup) does, and so does the autocomplete
+// list, a panel whose type attribute begins with "autocomplete", the test that
+// ShouldRollupOnMouseWheelEvent makes (nsXULPopupManager.cpp:531-533). The
+// type alone does not tell that panel from the notification or arrow panel
+// (`type="arrow"`, which ShouldConsumeOnMouseWheelEvent tells apart at
+// nsXULPopupManager.cpp:547-548), so the type attribute is read for panels.
+// Any other panel and a tooltip do not: stock Playwright sends a press over
+// them to the page.
+inline bool StealthPopupTakesPart(widget::PopupType aType,
+                                  const nsAString& aTypeAttr) {
+  switch (aType) {
+    case widget::PopupType::Menu:
+      return true;
+    case widget::PopupType::Panel:
+      return StringBeginsWith(aTypeAttr, u"autocomplete"_ns);
+    default:
+      return false;
+  }
+}
+
 // What the door reads of a popup widget: the screen rectangle of the widget,
-// and whether its popup is open.
+// whether its popup is open, and whether it takes part in Juggler's input path.
 //
 // STEALTH-MIRROR(getvisiblepopups) nsXULPopupManager::GetVisiblePopups, nsXULPopupManager.cpp:1971-1976 at FIREFOX_159_0_RELEASE
 // Mozilla's own hit test (nsLayoutUtils::GetPopupFrameForPoint, which
@@ -51,8 +79,18 @@ struct StealthMouseRollup {
 // ePopupInvisible, so a popup that is still opening (showing, positioning,
 // opening) or is in its hiding animation is returned with a widget whose
 // bounds catch up only at the next refresh tick. mOpen is that visibility.
+//
+// mTakesPart is true for the popups whose rollup Mozilla consumes on this path
+// (the select dropdown and the menus, the autocomplete list); the door reads it
+// from the popup's own type (StealthPopupTakesPart above, which
+// StealthJugglerInput.h calls). A popup that does not take part (a
+// notification or arrow panel, any other panel, a tooltip) holds no point for
+// the inside test, so a press over it goes to the page as stock Playwright
+// sends it, and its rollup is never consumed nor does it consume the wheel. A press outside still rolls it up, as
+// DealWithPopups does for a real press (the popup is what the rollup closes).
 struct StealthPopupGeometry {
   bool mOpen = false;
+  bool mTakesPart = true;
   LayoutDeviceIntRect mBounds;
 };
 
@@ -61,12 +99,13 @@ struct StealthPopupGeometry {
 // half-open rectangle (left and top in, right and bottom out), which is
 // LayoutDeviceIntRect::Contains. The input region margin of the platform's
 // window is not read: nsIWidget does not expose it, and the select dropdown
-// and the menus that Juggler meets have none. A popup that is not open is not
-// there for this test (see StealthPopupGeometry): the point is not inside it,
-// whatever its stale rectangle holds.
+// and the menus that Juggler meets have none. A popup that is not open, or that
+// takes no part, is not there for this test (see StealthPopupGeometry): the
+// point is not inside it, whatever its rectangle holds.
 inline bool StealthPointInsidePopup(const StealthPopupGeometry& aPopup,
                                     const LayoutDeviceIntPoint& aScreenPoint) {
-  return aPopup.mOpen && aPopup.mBounds.Contains(aScreenPoint);
+  return aPopup.mOpen && aPopup.mTakesPart &&
+         aPopup.mBounds.Contains(aScreenPoint);
 }
 
 // STEALTH-MIRROR(getpopupstorollup) nsWindow::GetPopupsToRollup, nsWindow.cpp:7610-7635 at FIREFOX_159_0_RELEASE
@@ -114,6 +153,9 @@ inline bool StealthPopupsToRollup(nsIRollupListener* aListener,
 //   (nsWindow.cpp:7851-7896) rolls up whatever the listener answers and reads
 //   no popup state of its own, so neither does this: only the inside test
 //   above knows the open state;
+// - the consume of that rollup is the popup's (the one the listener names) only
+//   if it takes part: the rollup of an arrow panel runs, and the press goes to
+//   the page whatever the panel says;
 // - a move or a release outside: nothing rolls up, the event goes to the
 //   window.
 // aButton is the DOM button (0 left, 1 middle, 2 right).
@@ -170,8 +212,11 @@ inline StealthMouseRollup StealthJugglerMouseRollup(
   } else {
     consume = aListener->Rollup(rollupOptions);
   }
-  // If we are NOT supposed to be consuming events, let it go through.
-  result.mConsumed = consume && aButton != 2;
+  // If we are NOT supposed to be consuming events, let it go through. A popup
+  // that takes no part in Juggler's input path never consumes (stock Playwright
+  // sends the press to the page through such a panel).
+  result.mConsumed =
+      consume && aButton != 2 && aGeometryOf(popup).mTakesPart;
   return result;
 }
 
@@ -190,7 +235,8 @@ inline bool StealthJugglerWheelRollup(nsIRollupListener* aListener,
     return false;
   }
   nsIWidget* popup = aListener->GetRollupWidget();
-  if (!popup || StealthPointInsidePopup(aGeometryOf(popup), aScreenPoint)) {
+  if (!popup || !aGeometryOf(popup).mTakesPart ||
+      StealthPointInsidePopup(aGeometryOf(popup), aScreenPoint)) {
     return false;
   }
   bool consume = aListener->ShouldConsumeOnMouseWheelEvent();

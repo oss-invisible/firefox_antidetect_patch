@@ -50,7 +50,7 @@ function handler(code, ids) {
     dispose() { this.disposed = true; }
   }
   const names = ['_dispatchMouseEvent', '_sendMouseEvent', '_keepOwnEventId', '_disposeDragGestureWatcher',
-    '_watchPopupOpenedByPress', '_dropPopupWatch', '_waitForPopupOfPress'];
+    '_watchPopupOpenedByPress', '_dropPopupWatch', '_waitForPopupOfPress', '_beginPress', '_pressAckOf', '_holdReleaseForItsPress'];
   const methods = names.map(name => methodText(code, name)).join(',\n');
   const make = new Function('EventWatcher', '_stealthfoxHumanize', 'setTimeout', 'clearTimeout', 'dump', 'tracePageHandler',
     'POPUP_SHOWN_WAIT_MS', 'return {\n' + methods + '\n};');
@@ -71,10 +71,16 @@ function handler(code, ids) {
       // The call the old handler made, and the activation the page handler runs inside.
       ensureContextMenuClosed: () => { sent.push('ensureContextMenuClosed'); },
       activateAndRun: async fn => await fn(),
+      linkedBrowser: () => ({isRemoteBrowser: true}),
     },
     _pagePixels: async () => page,
     _adoptDragSessionIfStarted: async () => {},
     _endGesture() {},
+    _pressHandled: null,
+    _tempLogReleaseAfterConsumedPress() {},
+    _chromeHandledEvents: new Set(),
+    _whenInputHit: () => Promise.resolve(),
+    _awaitBounded: async promise => { await promise; return 'done'; },
     _awaitInputHandled: async (id, type) => { waits.push(type + ' ' + id); return null; },
   });
   return {h: object, sent, waits, watchers};

@@ -1,0 +1,78 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#ifndef mozilla_widget_StealthDeclaredFrameWin_h
+#define mozilla_widget_StealthDeclaredFrameWin_h
+
+// The frame of a real Windows window is the declared frame
+// (widget/StealthDeclaredFrame.h), not the host's. The product runs
+// a real window on a hidden desktop, so the client area, the frame and the
+// maximized rectangle of every popup and every window came from the host: from
+// DefWindowProc's WM_NCCALCSIZE, from AdjustWindowRectEx and
+// GetSystemMetricsForDpi at the host's DPI, and from the host's work area in
+// WM_GETMINMAXINFO. Each function here stands where nsWindow reads one of them
+// and answers the declared value for a top-level window or a dialog that has a
+// frame; with the engine off, or for any other window, it is the call it
+// replaces. Included by nsWindow.cpp.
+
+#include <windows.h>
+
+class nsIWidget;
+
+namespace mozilla::widget {
+
+// nsWindow::DefaultResizeMargins and nsWindow::UpdateNonClientMargins read the
+// resize border (SM_CXFRAME, SM_CYFRAME, SM_CXPADDEDBORDER) and the caption
+// (SM_CYCAPTION) of a window with a custom titlebar through this. Declared: the
+// border is the whole resize margin (the padded border is none), the caption is
+// the popup's client top minus the border. Any other metric is
+// WinUtils::GetSystemMetricsForDpi.
+int StealthGetSystemMetricsForDpi(int aIndex, UINT aDpi);
+
+// nsWindow::DefaultResizeMargins: with a declared frame the resize margin is the
+// declared border on both axes (the padded border is none), whatever the DPI.
+// StealthHasDeclaredResizeBorder is whether there is one.
+// nsWindow::ResizeMargins is private to nsWindow, so StealthDeclaredResizeMargins
+// answers a StealthResizeMargins, which converts to that type (and to any
+// aggregate of two margins) where the guard returns it.
+bool StealthHasDeclaredResizeBorder();
+
+struct StealthResizeMargins {
+  int mHorizontal;
+  int mVertical;
+  template <typename T>
+  operator T() const {
+    return T{mHorizontal, mVertical};
+  }
+};
+StealthResizeMargins StealthDeclaredResizeMargins();
+
+// nsWindow::NormalSizeModeClientToWindowMargin, a window that is not a popup and
+// has no custom titlebar (aCustomNonClient is nsWindow's own state), whose style
+// aStyle gives it a caption or a sizing border: the declared margin
+// (StealthDeclaredNormalMargin) is the one the window has. For any other window
+// StealthHasDeclaredNormalMargin is false and the margin is Mozilla's.
+bool StealthHasDeclaredNormalMargin(nsIWidget* aWidget, bool aCustomNonClient,
+                                    DWORD aStyle);
+LayoutDeviceIntMargin StealthDeclaredNormalMargin(nsIWidget* aWidget);
+
+// WM_NCCALCSIZE of a window that has no custom titlebar (nsWindow leaves that
+// message to DefWindowProc for it): the client rectangle is the proposed window
+// rectangle deflated by the declared margin, and the message is answered 0.
+// Returns true when it answered; aHandled (nsWindow's own result so far) comes
+// back otherwise. aWParam and aLParam are the message's.
+bool StealthDeclaredNonClientCalcSize(nsIWidget& aWidget, WPARAM aWParam,
+                                      LPARAM aLParam, LRESULT* aRetValue,
+                                      bool aCustomNonClient, bool aHandled);
+
+// WM_GETMINMAXINFO: the window that is maximized is the declared maximized
+// window (StealthDeclaredMaximizedWindow: the declared work area plus a border
+// on each side, at (-border, -border)) instead of the host's work area, and the
+// largest size the window may take grows to it, so a declared area larger than
+// the host's fits. aLParam is the message's: a MINMAXINFO*.
+void StealthDeclaredMaximizedTrackSize(nsIWidget& aWidget, LPARAM aLParam);
+
+}  // namespace mozilla::widget
+
+#endif  // mozilla_widget_StealthDeclaredFrameWin_h

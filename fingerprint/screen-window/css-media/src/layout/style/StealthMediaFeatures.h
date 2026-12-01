@@ -2,9 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* The stealth declarations that nsMediaFeatures.cpp reads: the device size and
- * the pointer capabilities. Logic and comments live here; the Mozilla file only
- * carries STEALTH-HOOK(fingerprint/screen-window/css-media) calls.
+/* The stealth declarations that nsMediaFeatures.cpp reads: the pointer
+ * capabilities. (The device size is not declared here: Mozilla's own code reads
+ * it from the Screen objects, which are the declared screen,
+ * widget/StealthDeclaredScreen.) Logic and comments live here; the Mozilla file
+ * only carries STEALTH-HOOK(fingerprint/screen-window/css-media) calls.
  *
  * Each function returns true and writes the declared value when something is
  * declared; false means nothing is declared and Mozilla's code goes on. They
@@ -23,28 +25,6 @@
 #include "nsSize.h"
 
 namespace mozilla {
-
-/**
- * The device size declared by the launcher (zoom.stealth.screen.width and
- * zoom.stealth.screen.height), in app units: true and *aOut, or false when it
- * is not declared (either value <= 0). Called as the first statement of
- * GetDeviceSize, before Mozilla's resistFingerprinting and RDM branches.
- *
- * Deliberately NOT gated on gfx::StealthEngineActive() and it does not call
- * gfx::StealthAssertDeclarationsComplete(): that is how this block always
- * behaved, and nsScreen::GetRect (dom/base/nsScreen.cpp) reads the same two
- * prefs the same way. Changing either would change what a page sees.
- */
-inline bool StealthDeclaredDeviceSize(nsSize* aOut) {
-  // Stealth: spoof device size from prefs set by Python at launch
-  const int32_t w = StaticPrefs::zoom_stealth_screen_width();
-  const int32_t h = StaticPrefs::zoom_stealth_screen_height();
-  if (w > 0 && h > 0) {
-    *aOut = CSSPixel::ToAppUnits(CSSIntSize(w, h));
-    return true;
-  }
-  return false;
-}
 
 /**
  * The pointer capabilities declared for aID, as a PointerCapabilities

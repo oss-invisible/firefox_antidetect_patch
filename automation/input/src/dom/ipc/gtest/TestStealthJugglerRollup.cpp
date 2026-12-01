@@ -78,6 +78,10 @@ struct Geometry {
       {AsWidget(&sChainSlot[1]), LayoutDeviceIntRect(300, 100, 100, 100)},
   };
   std::map<nsIWidget*, bool> mNotOpen;
+  std::map<nsIWidget*, bool> mTakesNoPart;
+  // A notification or arrow panel: open, with a rectangle, and no part in the
+  // input path.
+  void NoPart(char* aSlot) { mTakesNoPart[AsWidget(aSlot)] = true; }
   // A popup that is opening or hiding: its widget still has the rectangle it
   // had, and the rollup listener still returns it.
   void NotOpen(char* aSlot) { mNotOpen[AsWidget(aSlot)] = true; }
@@ -85,6 +89,7 @@ struct Geometry {
     StealthPopupGeometry geometry;
     geometry.mBounds = mRects.at(aWidget);
     geometry.mOpen = mNotOpen.find(aWidget) == mNotOpen.end();
+    geometry.mTakesPart = mTakesNoPart.find(aWidget) == mTakesNoPart.end();
     return geometry;
   }
 };
@@ -345,4 +350,83 @@ TEST(StealthJugglerRollup, AWheelOverAPopupThatIsNotOpenIsOutsideItAndIsConsumed
   EXPECT_TRUE(StealthJugglerWheelRollup(&listener, kInside, hiding));
   // Open, the wheel over the popup is the popup's own.
   EXPECT_FALSE(StealthJugglerWheelRollup(&listener, kInside, Geometry()));
+}
+
+// The popup's own type, as Mozilla describes it: a menu (the select dropdown,
+// a context menu) and the autocomplete list take part in Juggler's input path;
+// the notification or arrow panel, any other panel and a tooltip do not.
+TEST(StealthJugglerRollup, OnlyAMenuAndTheAutocompleteListTakePartInTheInputPath)
+{
+  using widget::PopupType;
+  EXPECT_TRUE(StealthPopupTakesPart(PopupType::Menu, u""_ns));
+  EXPECT_TRUE(StealthPopupTakesPart(PopupType::Panel,
+                                    u"autocomplete-richlistbox"_ns));
+  EXPECT_FALSE(StealthPopupTakesPart(PopupType::Panel, u"arrow"_ns));
+  EXPECT_FALSE(StealthPopupTakesPart(PopupType::Panel, u""_ns));
+  EXPECT_FALSE(StealthPopupTakesPart(PopupType::Tooltip, u""_ns));
+}
+
+// The password doorhanger (#notification-popup, an arrow panel) is open over
+// the page, and a click lands on a page element under it. Stock Playwright
+// sends the press to the page through browser-chrome panels, so the point is
+// not inside the panel: the press goes to the window, is not consumed, and
+// still rolls the panel up as a real press outside does (the Windows retail
+// answer for its parent, a popupset, is "never consume").
+TEST(StealthJugglerRollup, APressOverAnArrowPanelGoesToThePageAndIsNotConsumed)
+{
+  Geometry panel;
+  panel.NoPart(&sPopupSlot);
+  MockRollupListener listener;
+  listener.mRollupResult = true;  // what the popup manager says for a panel
+  StealthMouseRollup down = Mouse(listener, true, kInside, 0, 1, panel);
+  EXPECT_EQ(down.mPopup, nullptr);
+  EXPECT_FALSE(down.mConsumed);
+  EXPECT_EQ(listener.mRollups, 1);
+  EXPECT_EQ(listener.mPoint, kInside);
+
+  // The move and the release over it go to the window too.
+  MockRollupListener others;
+  EXPECT_EQ(Mouse(others, false, kInside, 0, 0, panel).mPopup, nullptr);
+  EXPECT_EQ(Mouse(others, false, kInside, 0, 1, panel).mPopup, nullptr);
+  EXPECT_EQ(others.mRollups, 0);
+
+  // A wheel over it is the page's too, whatever the popup says of the wheel.
+  MockRollupListener wheel;
+  wheel.mConsumeWheel = true;
+  EXPECT_FALSE(StealthJugglerWheelRollup(&wheel, kInside, panel));
+  EXPECT_FALSE(StealthJugglerWheelRollup(&wheel, kOutside, panel));
+  EXPECT_EQ(wheel.mRollups, 0);
+}
+
+// The control: the select dropdown (a menu popup, which takes part) holds its
+// point, and a press outside it still rolls it up and is consumed.
+TEST(StealthJugglerRollup, ASelectDropdownStillHoldsItsPointAndAPressOutsideRollsItUpAndIsConsumed)
+{
+  MockRollupListener listener;
+  listener.mRollupResult = true;
+  StealthMouseRollup inside = Mouse(listener, true, kInside, 0, 1);
+  EXPECT_EQ(inside.mPopup, AsWidget(&sPopupSlot));
+  EXPECT_FALSE(inside.mConsumed);
+  EXPECT_EQ(listener.mRollups, 0);
+  StealthMouseRollup outside = Mouse(listener, true, kOutside, 0, 1);
+  EXPECT_EQ(outside.mPopup, nullptr);
+  EXPECT_TRUE(outside.mConsumed);
+  EXPECT_EQ(listener.mRollups, 1);
+  EXPECT_EQ(listener.mPoint, kOutside);
+}
+
+// A panel that takes no part and a menu in the same chain: a press in the
+// panel's rectangle is outside the menu, so it rolls the menu up.
+TEST(StealthJugglerRollup, APanelOfTheChainThatTakesNoPartIsNotInsideButTheMenuIs)
+{
+  Geometry g;
+  g.NoPart(&sChainSlot[1]);
+  MockRollupListener listener;
+  listener.mChain.AppendElement(AsWidget(&sChainSlot[0]));
+  listener.mChain.AppendElement(AsWidget(&sChainSlot[1]));
+  listener.mSameTypeCount = 1;
+  EXPECT_EQ(Mouse(listener, false, LayoutDeviceIntPoint(350, 150), 0, 1, g).mPopup,
+            nullptr);
+  EXPECT_EQ(Mouse(listener, false, LayoutDeviceIntPoint(150, 150), 0, 1, g).mPopup,
+            AsWidget(&sPopupSlot));
 }

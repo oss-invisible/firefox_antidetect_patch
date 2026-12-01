@@ -155,9 +155,10 @@ void StealthPlacePopup(bool aIsCallerChrome, nsIBaseWindow* aTreeOwnerAsWin,
   const DesktopToLayoutDeviceScale devToDesktop =
       aTreeOwnerAsWin->DevicePixelsPerDesktopPixel();
   // The REAL window goes to the DECLARED position, so the real window and the
-  // declared one agree, the stagger included. The headless screen is the
-  // declared screen (widget/headless/StealthHeadlessScreen), its desktop pixel
-  // is its device pixel, and the position is the same number on both sides.
+  // declared one agree, the stagger included. Mozilla's own conversion is real
+  // desktop = declared device / DevicePixelsPerDesktopPixel(), which is 1 on
+  // Windows and on Xvfb (the core strips the GDK_* variables, core
+  // environment.py:108-116), so the position is the same number on both sides.
   // SizeOpenedWindow's own clamp (nsWindowWatcher.cpp:2434-2452, the lines
   // after the hook) runs against that screen's work area, the declared one, and
   // leaves a window the declared rule already placed inside it. No clamp of

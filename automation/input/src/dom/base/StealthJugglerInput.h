@@ -24,14 +24,17 @@
 #include "mozilla/RefPtr.h"
 #include "mozilla/Result.h"
 #include "mozilla/dom/BindingDeclarations.h"
+#include "mozilla/dom/Element.h"
 #include "mozilla/dom/FunctionBinding.h"
 #include "mozilla/dom/MouseEventBinding.h"
 #include "mozilla/dom/WindowBinding.h"
+#include "mozilla/widget/InitData.h"
 #include "mozilla/widget/nsAutoRollup.h"
 #include "nsCOMPtr.h"
 #include "nsContentUtils.h"
 #include "nsDOMWindowUtils.h"
 #include "nsError.h"
+#include "nsGkAtoms.h"
 // Stealthfox [B212]: jugglerSendDragEvent sets the session's drag action from
 // the modifier state, the way nsNativeDragTarget::ProcessDrag does.
 #include "nsIDragService.h"
@@ -53,12 +56,27 @@ static uint32_t StealthNextJugglerEventId() {
   return ++sJugglerEventId;
 }
 
+// Whether the popup of a frame takes part in Juggler's input path: the popup's
+// own type and, for a panel, its type attribute, given to
+// mozilla::StealthPopupTakesPart (StealthJugglerRollup.h), which holds the
+// decision and the Mozilla lines it reads.
+static bool StealthFrameTakesPart(nsMenuPopupFrame* aFrame) {
+  nsAutoString typeAttr;
+  if (nsIContent* content = aFrame->GetContent()) {
+    if (content->IsElement()) {
+      content->AsElement()->GetAttr(nsGkAtoms::type, typeAttr);
+    }
+  }
+  return mozilla::StealthPopupTakesPart(aFrame->GetPopupType(), typeAttr);
+}
+
 // What the door's mirror of nsWindow::DealWithPopups reads of a popup widget
-// (StealthJugglerRollup.h): its screen rectangle, and whether its popup is open,
+// (StealthJugglerRollup.h): its screen rectangle, whether its popup is open,
 // which is nsMenuPopupFrame::IsVisible, the test of
-// nsXULPopupManager::GetVisiblePopups. The popup of a widget is its widget
+// nsXULPopupManager::GetVisiblePopups, and whether it takes part in Juggler's
+// input path (StealthFrameTakesPart). The popup of a widget is its widget
 // listener (nsMenuPopupFrame::GetAsMenuPopupFrame). A widget with no popup frame
-// is not known to be closed, so it counts as open, as before.
+// is not known to be closed, and takes part, as before.
 static mozilla::StealthPopupGeometry StealthPopupGeometryOf(
     nsIWidget* aWidget) {
   mozilla::StealthPopupGeometry geometry;
@@ -67,6 +85,7 @@ static mozilla::StealthPopupGeometry StealthPopupGeometryOf(
   if (nsIWidgetListener* listener = aWidget->GetWidgetListener()) {
     if (nsMenuPopupFrame* frame = listener->GetAsMenuPopupFrame()) {
       geometry.mOpen = frame->IsVisible();
+      geometry.mTakesPart = StealthFrameTakesPart(frame);
     }
   }
   return geometry;
@@ -98,15 +117,16 @@ static const char* StealthPopupStateName(nsPopupState aState) {
 
 // The trace of a mouse event while a popup of the browser window is open (the
 // log module JugglerRollup, level Info): the popup that the rollup listener
-// names, its element id, its state, its rectangle and the point, and what the
-// door decided. It names which popup took an event that the page never saw.
-// The popup is read before the decision (the rollup it runs may close it) and
-// only when the module is on.
+// names, its element id, its state, its rectangle, whether it takes part in the
+// input path, and the point, and what the door decided. It names which popup
+// took an event that the page never saw. The popup is read before the decision
+// (the rollup it runs may close it) and only when the module is on.
 struct StealthRollupTrace {
   bool mOn = false;
   bool mHasPopup = false;
   nsCString mId;
   const char* mState = "no popup frame";
+  bool mTakesPart = true;
   mozilla::LayoutDeviceIntRect mBounds;
 };
 
@@ -125,6 +145,7 @@ static StealthRollupTrace StealthBeginRollupTrace(nsIRollupListener* aListener) 
   if (nsIWidgetListener* listener = popup->GetWidgetListener()) {
     if (nsMenuPopupFrame* frame = listener->GetAsMenuPopupFrame()) {
       trace.mState = StealthPopupStateName(frame->PopupState());
+      trace.mTakesPart = StealthFrameTakesPart(frame);
       if (nsIContent* content = frame->GetContent()) {
         if (nsAtom* atom = content->GetID()) {
           atom->ToUTF8String(trace.mId);
@@ -144,11 +165,11 @@ static void StealthEndRollupTrace(
   }
   MOZ_LOG(sStealthJugglerRollupLog, mozilla::LogLevel::Info,
           ("%s at (%d,%d): rollup widget popup id=\"%s\" state=%s "
-           "bounds=(%d,%d %dx%d) -> inside=%d consumed=%d",
+           "bounds=(%d,%d %dx%d) takes_part=%d -> inside=%d consumed=%d",
            NS_ConvertUTF16toUTF8(aType).get(), aScreenPoint.x, aScreenPoint.y,
            aTrace.mId.get(), aTrace.mState, aTrace.mBounds.x, aTrace.mBounds.y,
-           aTrace.mBounds.width, aTrace.mBounds.height, aResult.mPopup ? 1 : 0,
-           aResult.mConsumed ? 1 : 0));
+           aTrace.mBounds.width, aTrace.mBounds.height, aTrace.mTakesPart ? 1 : 0,
+           aResult.mPopup ? 1 : 0, aResult.mConsumed ? 1 : 0));
 }
 
 // Playwright: dispatch a synthetic mouse event and return a monotonically

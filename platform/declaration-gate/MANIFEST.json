@@ -22,8 +22,8 @@
  },
  "sha256": {
   "gfx/2d/StealthRefuse.h": "554b107d9b9b1ba184f022b40ae84408dcb76c37cf46cb2c6da4e6510fbfc710",
-  "gfx/thebes/StealthDeclarationGate.cpp": "9b2e86f2644e84198009e2ed7ece114868af7d291f7333a3f11766450f339455",
-  "gfx/thebes/StealthDeclarationGate.h": "ea231cdefcf96a871a3cde38ce597b29c365ddb25704e22f9378fbc759bca181",
+  "gfx/thebes/StealthDeclarationGate.cpp": "111854daadc1f3c86085ae4573841a185a86d6cbd39756524a9cefaca4c245ac",
+  "gfx/thebes/StealthDeclarationGate.h": "9c87baa089768ff2e70b7e0a14bd5209a87f67ba4884990d43514540de3c9792",
   "gfx/thebes/StealthDeclarationGate.mozbuild": "6b03cf2899b1500e39de2dac6b478f861d2480f522bac4bb8649db1c1244e951",
   "gfx/thebes/StealthDeclaredPopup.h": "f2a8e9ea8812b4df6a6dcc8bb21320d4297bf8da67dd72238d676e7162075586",
   "gfx/thebes/StealthGfxFeatureStatus.cpp": "06684216cfc45365a0112bd6ab67cc4b7c45ba5f3d5bdb6f212901c12f2d03f6",

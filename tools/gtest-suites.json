@@ -85,7 +85,22 @@
   "linux_only": false
  },
  {
+  "suite": "StealthDeclaredFrameGtk",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
+  "suite": "StealthDeclaredFrameWin",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthDeclaredNetwork",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthDeclaredScreen",
   "windows_only": false,
   "linux_only": false
  },
@@ -166,11 +181,6 @@
  },
  {
   "suite": "StealthHardwareConcurrency",
-  "windows_only": false,
-  "linux_only": false
- },
- {
-  "suite": "StealthHeadlessScreen",
   "windows_only": false,
   "linux_only": false
  },
