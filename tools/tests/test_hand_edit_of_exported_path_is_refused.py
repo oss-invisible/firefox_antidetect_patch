@@ -3,8 +3,8 @@ platform/ci/src/.github/workflows/checks.yml, the edit a round made) leaves the 
 records, and `python tools/engine.py check` fails on that file and names the command that writes it again: `python tools/engine.py export`.
 
 The fixture copies the series to a temporary directory (hard links where the volume allows, a copy otherwise: the edit replaces the file of
-the copy and never writes through a link), gives the copy a git repository that reads the objects of this one and has this one's origin/main
-(`check` compares the budgets with main's), applies the edit and runs the real `check` there.
+the copy and never writes through a link), gives the copy a git repository that reads the objects of this one and has the commit this one compares with main
+(engine.compare_ref: origin/main unless the export names a base; `check` compares the budgets with main's), applies the edit and runs the real `check` there.
 
     python -m pytest -q tools/tests/test_hand_edit_of_exported_path_is_refused.py
 """
@@ -17,6 +17,8 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "tools"))
+import engine  # noqa: E402
 EDITED = "platform/ci/src/.github/workflows/checks.yml"
 EXPORT = "python tools/engine.py export"
 SKIP = {".git", "__pycache__", ".pytest_cache", "node_modules"}
@@ -46,7 +48,7 @@ def series(tmp_path_factory):
     objects = (objects if objects.is_absolute() else REPO / objects) / "objects"
     (copy / ".git" / "objects" / "info").mkdir(parents=True, exist_ok=True)
     (copy / ".git" / "objects" / "info" / "alternates").write_bytes((objects.as_posix() + "\n").encode("utf-8"))
-    git("update-ref", "refs/remotes/origin/main", git("rev-parse", "refs/remotes/origin/main", cwd=REPO), cwd=copy)
+    git("update-ref", "refs/remotes/origin/main", git("rev-parse", engine.compare_ref() + "^{commit}", cwd=REPO), cwd=copy)
     return copy
 
 

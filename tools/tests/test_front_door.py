@@ -278,6 +278,7 @@ def test_the_hook_debt_and_locals_stops_end_with_next(monkeypatch, tmp_path, cap
 def test_a_missing_origin_main_ends_with_next(tmp_path, monkeypatch):
     run(tmp_path, "init", "-q")
     monkeypatch.setattr(engine, "ROOT", tmp_path)
+    monkeypatch.delenv(engine.COMPARE_BASE_ENV, raising=False)       # no explicit base: the ref is origin/main
     text = stop_text(engine.ensure_main_ref)
     assert "origin/main" in text and "Rule: docs/decisions/hook-03" in text and assert_next(text) == "check"
 

@@ -191,15 +191,15 @@ def test_the_engine_tree_tests_come_first_when_all_is_green(world, monkeypatch):
     series, source, head = world
     order = []
     monkeypatch.setattr(export_gate, "run_engine_tree_tests", lambda source, head: order.append("engine tree") or [])
-    monkeypatch.setattr(export_gate, "run_series_check", lambda tree, news=None: order.append("check") or ([], []))
-    monkeypatch.setattr(export_gate, "run_series_tests", lambda tree, tolerate=None, todo=None: order.append("series tests") or [])
+    monkeypatch.setattr(export_gate, "run_series_check", lambda tree, news=None, compare_base=None: order.append("check") or ([], []))
+    monkeypatch.setattr(export_gate, "run_series_tests", lambda tree, tolerate=None, todo=None, compare_base=None: order.append("series tests") or [])
     export_gate.gate(source, head, lambda scratch: order.append("write"), series)
     assert order == ["engine tree", "write", "check", "series tests"]
 
 
 def test_the_checkout_takes_exactly_what_the_export_wrote_and_a_no_op_touches_nothing(world, monkeypatch):
     series, source, head = world
-    monkeypatch.setattr(export_gate, "run_series_tests", lambda tree, tolerate=None, todo=None: [])      # the tests are the subject of the others
+    monkeypatch.setattr(export_gate, "run_series_tests", lambda tree, tolerate=None, todo=None, compare_base=None: [])      # the tests are the subject of the others
     run_gate(world)
     # a folder the head no longer owns, left by an older export, goes with its files; a stale file of a kept folder goes too
     stale = series / "port" / "old"
@@ -246,8 +246,8 @@ def test_a_red_tools_tests_run_keeps_its_whole_output_in_a_file_the_fail_line_na
         "def test_red():\n    marker = 'TRACEBACK-BODY-MARKER'\n    assert marker == 'x'\n", encoding="utf-8")
     run = export_gate._run
 
-    def run_with_stderr(command, cwd):
-        done = run(command, cwd)
+    def run_with_stderr(command, cwd, compare_base=None):
+        done = run(command, cwd, compare_base)
         return subprocess.CompletedProcess(command, done.returncode, done.stdout, "STDERR-MARKER\n")
 
     monkeypatch.setattr(export_gate, "_run", run_with_stderr)
