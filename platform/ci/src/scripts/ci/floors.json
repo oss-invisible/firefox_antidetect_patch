@@ -7,7 +7,7 @@
   "test_workflow_steps_bind": 30,
   "test_gate_windows_temp": 27,
   "test_gate_legs": 140,
-  "test_latitude_node": 375,
+  "test_latitude_node": 377,
   "test_xpcshell_run": 198,
   "test_ab_package": 56,
   "test_cargo_junit": 12,

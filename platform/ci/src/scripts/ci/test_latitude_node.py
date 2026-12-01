@@ -1666,6 +1666,11 @@ def group_node_deps_sources():
                 "archive.ubuntu.com" not in resolver and "ubuntu.com" not in resolver and not re.search(r"NODE_DEPS_ARCHIVE:-[^}]", resolver)
                 and "/etc/apt/sources.list /etc/apt/sources.list.d" in resolver and "NODE_DEPS_SOURCES" in resolver
                 and "no enabled deb entry for the pocket(s)" in resolver and "no apt configuration to take the archive from" in resolver))
+    apt_array = re.search(r"^APT=\((.*?)\)\n", resolver, re.M | re.S)
+    out.append(("node deps, sources: the resolver's apt array forces IPv4 (the hosted runner has no IPv6 route and each IPv6 attempt cost a connect failure before IPv4), "
+                "beside the bounded tries: Acquire::Retries=5, NODE_DEPS_TRIES with a pause, the deadline",
+                apt_array is not None and "-o Acquire::ForceIPv4=true" in apt_array.group(1) and "-o Acquire::Retries=5" in apt_array.group(1)
+                and 'TRIES="${NODE_DEPS_TRIES:-5}"' in resolver and "sleep 20" in resolver and "bounded()" in resolver))
     if not sys.platform.startswith("linux"):
         print("skip  node deps, sources: bash and timeout, Linux only")
         return out
@@ -1719,6 +1724,10 @@ def group_node_deps_sources():
                     "noble-updates, the security stanza's for noble-security, trailing slash dropped, a deb-src, a disabled stanza and backports ignored (%s)"
                     % (done.stderr.strip()[-200:] or cap.splitlines()),
                     done.returncode == 0 and cap.splitlines() == want))
+        argv = (tmp / "d822" / "cap.argv").read_text(encoding="utf-8").splitlines() if (tmp / "d822" / "cap.argv").is_file() else []
+        out.append(("node deps, sources: every apt-get call of the resolver (the indexes and the download) carries Acquire::ForceIPv4=true: the runner has no IPv6 route (%d calls)" % len(argv),
+                    len(argv) >= 2 and all(" -o Acquire::ForceIPv4=true" in call for call in argv)
+                    and any(" update" in call for call in argv) and any(" install " in call for call in argv)))
         out.append(("node deps, sources: the log and the MANIFEST name the archives used, one each",
                     "from %s http://security.example/ubuntu," % mirror in done.stdout and "archive %s http://security.example/ubuntu\n" % mirror in manifest))
         done, cap, _ = run(tmp, "oneline", {"sources.list": oneline})

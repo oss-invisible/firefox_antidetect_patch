@@ -8,7 +8,8 @@ Each archive is extracted to a clean temp dir and:
   2. Path-leak check - must have ZERO bytes of a path of the machine that ran
      the build: its home directory, source tree, build state and CI workspace,
      all read from the running build (see machine_leak_patterns), never from a
-     list. Mozilla's own example paths, which retail ships, are not leaks.
+     list. Mozilla's own example paths, which retail ships, are not leaks, and
+     neither are the paths of a CI runner (next section).
   3. Critical-files check - firefox + application.ini + dependentlibs.list
      must exist as real files
   4. Smoke-test - `firefox --version` (Linux: run under WSL if invoked from
@@ -19,12 +20,35 @@ Each archive is extracted to a clean temp dir and:
 Exits non-zero on the first failure so a release script can `&&` it
 before uploading.
 
+Decision: the path-leak gate exists so that no PERSON's path or name ships.
+    A build that runs on a CI runner, under its service account, has machine paths
+    that belong to no person: the runner's own paths, not personal; a page cannot
+    read binary strings. They are accepted BY RULE (machine_leak_scan), not by shape
+    and not by a list, and the log says which sources were accepted (labels, never
+    values).
+      * A CI runner is recognised by GITHUB_ACTIONS=true together with the runner's
+        own variables, RUNNER_TEMP and GITHUB_WORKSPACE, both set. Anything else is
+        not a runner, and then every path derived from the machine is a leak.
+      * On a runner, accepted: the workspace, RUNNER_TEMP and RUNNER_TOOL_CACHE; the
+        home directory (HOME, USERPROFILE, the home the build resolved) when it is
+        the runner's, meaning the workspace or RUNNER_TEMP lies inside it; and the
+        source tree, SOURCE_DIR, MOZBUILD_STATE_PATH when they lie under such a home
+        or under the workspace or RUNNER_TEMP.
+      * On a runner, still a leak: a home that does not contain the runner's work
+        folders (a HOME or USERPROFILE that is another account's), and any source
+        tree or build state outside the runner's home and workspace.
+      * The site-name scan (STEALTH_EXTRA_LEAK_PATTERNS) is not touched by any of this.
+      * Paths are compared with the semantics of their own shape (posixpath for a
+        path that starts with a slash, ntpath for one with a drive), on any host.
+
 Exit codes:
     0   everything checked, everything passed
     1   a check failed - do not publish
     3   the scan could not run in full, so this is not a pass. Either no path of
         the build machine could be derived (nothing was proven about them;
-        --no-site-patterns does not waive that), or the site-name patterns
+        --no-site-patterns does not waive that; on a CI runner every derivable
+        path is the runner's and accepted by rule, which still counts as derived:
+        the scan ran and the rule decided), or the site-name patterns
         (step 2) were not applied: point STEALTH_EXTRA_LEAK_PATTERNS at the
         token list, or state the gap on the record with --no-site-patterns
         (see below).
@@ -41,7 +65,9 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import ntpath
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -94,11 +120,69 @@ def _path_pattern(path):
     return re.compile(pat), None
 
 
-def machine_leak_patterns(env=None, home=None, root=None):
-    """(patterns, derived, skipped) for the machine running this build.
+def _split_abs(path):
+    """(drive, parts) of an absolute path read with the semantics of its own shape, on any
+    host: posixpath for one that starts with a slash, ntpath for one with a drive letter.
+    None for anything else (a relative path, an empty one). Drive letters and Windows
+    names compare without case; POSIX names with it."""
+    text = (path or "").strip()
+    m = re.match(r"^([A-Za-z]):(?:[\\/]|$)", text)
+    if m:
+        drive, norm = m.group(1).lower(), ntpath.normpath(text)[2:]
+        return drive, tuple(q.casefold() for q in re.split(r"[\\/]+", norm) if q)
+    if text.startswith(("/", "\\")):
+        norm = posixpath.normpath(text.replace("\\", "/"))
+        return "", tuple(q for q in norm.split("/") if q)
+    return None
+
+
+def _under(path, base):
+    """True when `path` is `base` or lies inside it (a non-empty base only)."""
+    a, b = _split_abs(path), _split_abs(base)
+    if a is None or b is None or not b[1]:
+        return False
+    return a[0] == b[0] and a[1][:len(b[1])] == b[1]
+
+
+def ci_runner(env):
+    """True on a CI runner: GITHUB_ACTIONS=true with the runner's own RUNNER_TEMP and
+    GITHUB_WORKSPACE set. See the Decision in this file's header."""
+    return (env.get("GITHUB_ACTIONS", "").strip().lower() == "true"
+            and bool(env.get("RUNNER_TEMP", "").strip())
+            and bool(env.get("GITHUB_WORKSPACE", "").strip()))
+
+
+_HOME_LABELS = ("HOME", "USERPROFILE", "home directory")
+
+
+def _accepted_by_rule(env, sources):
+    """The set of labels whose path is the CI runner's own and is accepted by rule (empty
+    when this is not a runner). The runner's home is a home directory that contains the
+    runner's work folders; the source tree and the build state are accepted when they lie
+    under it or under the work folders."""
+    if not ci_runner(env):
+        return set()
+    work = [env["GITHUB_WORKSPACE"], env["RUNNER_TEMP"]]
+    homes = [path for label, path in sources
+             if label in _HOME_LABELS and any(_under(w, path) for w in work)]
+    ok = set()
+    for label, path in sources:
+        if label in _CI_ENV:
+            ok.add(label)
+        elif label in _HOME_LABELS:
+            if path in homes:
+                ok.add(label)
+        elif any(_under(path, base) for base in homes + work):
+            ok.add(label)
+    return ok
+
+
+def machine_leak_scan(env=None, home=None, root=None):
+    """(patterns, derived, skipped, accepted) for the machine running this build.
 
     derived: the labels that gave a pattern; skipped: "label (why)" for the ones that
-    did not. The values are never printed: they are the machine's own paths.
+    did not; accepted: the labels of a CI runner's own paths, accepted by rule and given
+    no pattern. The values are never printed: they are the machine's own paths.
     Windows paths match with either separator, doubled or not, and in either case.
     """
     import linux_sanitize
@@ -108,6 +192,7 @@ def machine_leak_patterns(env=None, home=None, root=None):
     sources += [("HOME", env.get("HOME")), ("USERPROFILE", env.get("USERPROFILE")),
                 ("source tree", str(root))]
     sources += [(name, env.get(name)) for name in _CI_ENV]
+    by_rule = _accepted_by_rule(env, [(l, p) for l, p in sources if p])
     found: dict = {}
     skipped = []
     for label, path in sources:
@@ -116,9 +201,26 @@ def machine_leak_patterns(env=None, home=None, root=None):
             skipped.append(f"{label} ({why})" if path else f"{label} (unset or empty)")
         else:
             found.setdefault((pat.pattern, pat.flags), (pat, []))[1].append(label)
-    patterns = [pat for pat, _ in found.values()]
-    derived = [label for _, labels in found.values() for label in labels]
-    return patterns, derived, skipped
+    patterns, derived, accepted = [], [], []
+    for pat, labels in found.values():
+        # One pattern, several labels: it is dropped only when every label is the runner's.
+        if all(label in by_rule for label in labels):
+            accepted += labels
+        else:
+            patterns.append(pat)
+            derived += labels
+    return patterns, derived, skipped, accepted
+
+
+def machine_leak_patterns(env=None, home=None, root=None):
+    """(patterns, derived, skipped): machine_leak_scan without its accepted labels."""
+    return machine_leak_scan(env, home, root)[:3]
+
+
+def machine_scan_ran(patterns, accepted) -> bool:
+    """The machine-path scan ran when at least one path was derived: a pattern to look for,
+    or a CI runner's own path accepted by rule. Nothing derived is exit 3."""
+    return bool(patterns) or bool(accepted)
 # --- the build machine's own paths: end
 
 # Site names are deliberately NOT inline here. This file is public, and a
@@ -221,6 +323,7 @@ def check_no_symlinks_tar(archive: Path) -> None:
 _EXTRA_CACHE = None
 _EXTRA_APPLIED = None
 _MACHINE_CACHE = None
+_MACHINE_APPLIED = False
 
 
 def _all_leak_patterns(machine=None) -> list:
@@ -232,7 +335,7 @@ def _all_leak_patterns(machine=None) -> list:
     even on a run where no archive was scanned at all. `machine` replaces the
     patterns of the running machine (the self-test's made-up one).
     """
-    global _EXTRA_CACHE, _EXTRA_APPLIED, _MACHINE_CACHE
+    global _EXTRA_CACHE, _EXTRA_APPLIED, _MACHINE_CACHE, _MACHINE_APPLIED
     if _EXTRA_CACHE is None:
         pats, status, applied = _extra_leak_patterns()
         print(f"  [leak-scan] {status}")
@@ -240,12 +343,15 @@ def _all_leak_patterns(machine=None) -> list:
     if machine is not None:
         return list(machine) + _EXTRA_CACHE
     if _MACHINE_CACHE is None:
-        pats, derived, skipped = machine_leak_patterns()
+        pats, derived, skipped, accepted = machine_leak_scan()
         print(f"  [leak-scan] build-machine paths: {len(pats)} patterns from "
               f"{', '.join(derived) or 'nothing'}")
+        if accepted:
+            print(f"  [leak-scan] accepted by rule, on a CI runner (the runner's own paths, "
+                  f"not personal; a page cannot read binary strings): {', '.join(accepted)}")
         if skipped:
             print(f"  [leak-scan] skipped: {', '.join(skipped)}")
-        _MACHINE_CACHE = pats
+        _MACHINE_CACHE, _MACHINE_APPLIED = pats, machine_scan_ran(pats, accepted)
     return _MACHINE_CACHE + _EXTRA_CACHE
 
 
@@ -919,6 +1025,66 @@ def _selftest() -> int:
          leak_check(me_machine)),
     ]
 
+    # A CI runner (the Decision in the header): its own paths belong to no person and are
+    # accepted by rule; the same environment without GITHUB_ACTIONS is an ordinary machine and
+    # every one of those paths is a leak; a person's home is a leak in both. The values are
+    # POSIX and are read with POSIX semantics on whatever host runs this.
+    ci_work = home_dir + sl + "work" + sl + "x" + sl + "x"
+    ci_tmp = home_dir + sl + "work" + sl + "_temp"
+    ci_cache = sl + "opt" + sl + "hostedtoolcache"
+    ci_base = {"HOME": home_dir, "GITHUB_WORKSPACE": ci_work, "RUNNER_TEMP": ci_tmp,
+               "RUNNER_TOOL_CACHE": ci_cache}
+    ci_env = dict(ci_base, GITHUB_ACTIONS="true")
+    plain_env = dict(ci_base)
+    person_home = sl + "home" + sl + "alice"
+    person_win = "C:" + bs + "Users" + bs + "alice"
+    ci_person = dict(ci_env, HOME=person_home, USERPROFILE=person_win)
+    plain_person = dict(plain_env, HOME=person_home, USERPROFILE=person_win)
+    ci_other_profile = dict(ci_env, USERPROFILE=person_win)
+
+    def on_env(env):
+        return leak_check(machine_leak_patterns(env, home=env["HOME"], root=ci_work)[0])
+
+    cargo = home_dir + "/.cargo/registry/src/index.crates.io-0/zeroize-1.0/src/lib.rs"
+    for tag, env, refuse in (("on a CI runner", ci_env, False),
+                             ("the same environment without GITHUB_ACTIONS", plain_env, True)):
+        chk = on_env(env)
+        cases += [
+            (f"{tag}: a binary with the runner's cargo crate path",
+             lambda: loose("firefox", b"\x7fELF\x00" + os.fsencode(cargo) + b"\x00"), refuse, chk),
+            (f"{tag}: a binary with the workspace path",
+             lambda: loose("crashreporter", b"\x7fELF\x00" + os.fsencode(ci_work) + b"/src/x.rs\x00"),
+             refuse, chk),
+            (f"{tag}: a DLL with the runner's temp folder",
+             lambda: loose("freebl3.dll", b"MZ\x00" + os.fsencode(ci_tmp) + b"/cc.o\x00"), refuse, chk),
+            (f"{tag}: a binary with the runner's tool cache",
+             lambda: loose("libfreeblpriv3.so", b"\x7fELF\x00" + os.fsencode(ci_cache) + b"/x/y\x00"),
+             refuse, chk),
+            (f"{tag}: retail's example home inside omni.ja",
+             lambda: with_archive("omni.ja", {"policies-schema.json": ('"' + retail_home + '"').encode()}),
+             False, chk),
+            (f"{tag}: retail's other example home inside omni.ja",
+             lambda: with_archive("omni.ja", {"NetworkObserver.sys.mjs": ('// ' + retail_me).encode()}),
+             False, chk),
+        ]
+    for tag, env in (("on a CI runner whose HOME is a person's", ci_person),
+                     ("not on a CI runner, HOME a person's", plain_person)):
+        chk = on_env(env)
+        cases += [
+            (f"{tag}: that home in a binary",
+             lambda: loose("firefox", b"\x7fELF\x00" + os.fsencode(person_home) + b"/.cargo/x.rs\x00"),
+             True, chk),
+            (f"{tag}: that Windows profile in a binary",
+             lambda: loose("firefox.exe", b"MZ\x00" + os.fsencode(person_win + bs + "x.rs") + b"\x00"), True, chk),
+        ]
+    chk = on_env(ci_other_profile)
+    cases += [
+        ("on a CI runner with another account's USERPROFILE: that profile is refused",
+         lambda: loose("firefox.exe", b"MZ\x00" + os.fsencode(person_win + bs + "x.rs") + b"\x00"), True, chk),
+        ("...and the runner's own home still passes",
+         lambda: loose("firefox", b"\x7fELF\x00" + os.fsencode(cargo) + b"\x00"), False, chk),
+    ]
+
     def inis(app_id, platform_id):
         d = tree()
         if app_id is not None:
@@ -1061,6 +1227,37 @@ def _selftest() -> int:
            verdict(True, False, False) == 3 and verdict(True, False, True) == 0)
     expect("everything applied: exit 0", verdict(True, True, False) == 0)
 
+    # The CI runner rule: what it accepts, what it leaves, and the exit code it gives.
+    ci_scan = machine_leak_scan(ci_env, home=home_dir, root=ci_work)
+    want = {"HOME", "home directory", "MOZBUILD_STATE_PATH", "source tree", "GITHUB_WORKSPACE",
+            "RUNNER_TEMP", "RUNNER_TOOL_CACHE"}
+    expect("on a runner, the runner's home, build state, source tree, workspace, temp and tool "
+           "cache are accepted by rule and no pattern is left", want <= set(ci_scan[3]) and not ci_scan[0])
+    plain_scan = machine_leak_scan(plain_env, home=home_dir, root=ci_work)
+    expect("without GITHUB_ACTIONS nothing is accepted by rule", not plain_scan[3] and len(plain_scan[0]) >= 4)
+    person_scan = machine_leak_scan(ci_person, home=person_home, root=ci_work)
+    expect("on a runner, a person's HOME and USERPROFILE give patterns and are not accepted",
+           {"HOME", "USERPROFILE", "home directory"} <= set(person_scan[1])
+           and not {"HOME", "USERPROFILE", "home directory"} & set(person_scan[3]))
+    expect("a runner is GITHUB_ACTIONS=true with RUNNER_TEMP and GITHUB_WORKSPACE, nothing less",
+           ci_runner(ci_env) and not ci_runner(plain_env)
+           and not ci_runner(dict(ci_env, GITHUB_ACTIONS="false"))
+           and not ci_runner({k: v for k, v in ci_env.items() if k != "RUNNER_TEMP"})
+           and not ci_runner({k: v for k, v in ci_env.items() if k != "GITHUB_WORKSPACE"}))
+    expect("exit 3 choice: on a runner every derivable path accepted by rule still counts as a "
+           "scan that ran (exit 0), and an environment with nothing derived does not",
+           machine_scan_ran(ci_scan[0], ci_scan[3]) and verdict(machine_scan_ran(ci_scan[0], ci_scan[3]), True, False) == 0
+           and not machine_scan_ran(none_pats, []) and verdict(machine_scan_ran(none_pats, []), True, False) == 3)
+    # Paths of one shape are read with that shape's semantics, whatever host runs this.
+    posix_pats, posix_derived, posix_skipped = machine_leak_patterns(
+        {"HOME": home_dir}, home=home_dir, root=sl + "srv" + sl + "checkout")
+    expect("a POSIX HOME is derived on this host (os.name=%s), not skipped" % os.name,
+           "HOME" in posix_derived and not any(x.startswith("HOME") for x in posix_skipped)
+           and any(q.search(os.fsencode(home_dir) + b"/.cargo/x") for q in posix_pats))
+    expect("a POSIX path is read as inside a POSIX home, and a sibling name is not",
+           _under(ci_work, home_dir) and not _under(home_dir + "x", home_dir)
+           and not _under(sl, sl) and _under(win_dir + bs + "x", win_dir.lower()))
+
     # The module's own text holds no home path with a user component; the pattern is built
     # from pieces so that it does not match itself.
     own = Path(__file__).read_text(encoding="utf-8")
@@ -1139,7 +1336,7 @@ def main() -> int:
         print("[validate] ABORT - do NOT publish this release", file=sys.stderr)
         return 1
 
-    return _scan_verdict(bool(_MACHINE_CACHE), bool(_EXTRA_APPLIED), args.no_site_patterns)
+    return _scan_verdict(_MACHINE_APPLIED, bool(_EXTRA_APPLIED), args.no_site_patterns)
 
 
 def _scan_verdict(machine_applied: bool, extra_applied: bool, waived: bool) -> int:

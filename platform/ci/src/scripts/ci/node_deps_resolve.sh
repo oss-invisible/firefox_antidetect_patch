@@ -123,6 +123,9 @@ for pocket in "${POCKETS[@]}"; do
 done > "$WORK/sources.list"
 
 export LANG=C.UTF-8
+# IPv4 only: the hosted runner has no IPv6 route, and apt tries the archive's IPv6 address first, so every request paid a connect failure
+# ("Network is unreachable") before it fell back to IPv4. The retries, the pause between the tries and the deadline below stay; this takes out the failures
+# that were certain. The only apt of this path that fetches from an archive is this one (the node's bootstrap installs from a file: repository).
 APT=(apt-get -q
   -o Debug::NoLocking=1
   -o Dir::State::status="$STATUS" -o Dir::State::lists="$WORK/lists" -o Dir::State::extended_states="$WORK/extended_states"
@@ -130,7 +133,8 @@ APT=(apt-get -q
   -o Dir::Etc::sourcelist="$WORK/sources.list" -o Dir::Etc::sourceparts="$WORK/sources.list.d"
   -o Dir::Etc::preferences="$WORK/preferences" -o Dir::Etc::preferencesparts="$WORK/preferences.d"
   -o APT::Sandbox::User=root -o Acquire::Languages=none -o Acquire::Retries=5
-  -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60)
+  -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60
+  -o Acquire::ForceIPv4=true)
 
 # apt's own call held to what is left of the deadline: a stop names the archive instead of the step's timeout cutting the log off.
 bounded() {
