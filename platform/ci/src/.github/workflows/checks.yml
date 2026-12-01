@@ -80,6 +80,7 @@ jobs:
           sparse-checkout: |
             platform/ci/src/scripts/release_plan.py
             platform/ci/src/scripts/make_seal.py
+            platform/ci/src/scripts/ci/gtest_suites.py
           sparse-checkout-cone-mode: false
       - name: The core the wrapper pins
         id: core

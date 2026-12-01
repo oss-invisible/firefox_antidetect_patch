@@ -15,6 +15,7 @@ Three things, each red on the workflow as it was:
 """
 from __future__ import annotations
 
+import ast
 import re
 import sys
 from pathlib import Path
@@ -261,6 +262,66 @@ def prefs_release_problems(docs: dict) -> list:
             found.append("the comparison has no --declared engine-series/tools/prefs-declared.json: the rows are not judged")
         if str(step.get("run", "")).replace('"', "").split()[:2] != ["python", "$PREFS_PY"] or not str(prefs.get("env", {}).get("PREFS_PY", "")).startswith(".series-main/"):
             found.append("the comparison does not run main's judge (PREFS_PY %r)" % prefs.get("env", {}).get("PREFS_PY"))
+    return found
+
+
+#: Where the series keeps the CI scripts of this tree: platform/ci/src/<path of the tree>.
+SERIES_CI_PREFIX = "platform/ci/src/"
+TREE = HERE.parent.parent
+
+
+def _sparse_covers(patterns: list, path: str) -> bool:
+    """Whether a sparse-checkout list (one pattern per line, a file or a folder, with or without a leading slash) holds `path`."""
+    return any(path == p or path.startswith(p.rstrip("/") + "/") for p in (q.strip().lstrip("/") for q in patterns) if p)
+
+
+def _local_imports(source: Path, tree: Path) -> list:
+    """The files of the tree that the python file `source` imports when it is loaded (the imports of its top level, also under an `if` or a `try`; an import inside a function is
+    a lazy one, made by the code path that needs it, and is left out), found where its own modules are: beside it, in the ci folder beside it, and in the folder above it and its ci
+    folder (release_plan.py puts scripts/ci on its path). A module that is not found there is the standard library's or a package's."""
+    found = []
+    module = ast.parse(source.read_text(encoding="utf-8"))
+    lazy = {id(n) for f in ast.walk(module) if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) for n in ast.walk(f)}
+    for node in (n for n in ast.walk(module) if isinstance(n, (ast.Import, ast.ImportFrom)) and id(n) not in lazy):
+        names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) and node.module and not node.level else []
+        for name in names:
+            for folder in (source.parent, source.parent / "ci", source.parent.parent, source.parent.parent / "ci"):
+                candidate = folder / (name.split(".")[0] + ".py")
+                if candidate.is_file() and candidate != source:
+                    found.append(candidate)
+                    break
+    return found
+
+
+def sparse_script_problems(docs: dict, tree: Path = TREE) -> list:
+    """For every sparse checkout of a job (a checkout step with `sparse-checkout`, into `path`): every python script that a step of the same job runs from that path is in the
+    list, and so is every file of the tree that it imports, transitively (read from its imports): a script that imports a module the sparse list lacks dies at its import, in the
+    job, with a ModuleNotFoundError (checks.yml's core-ref: release_plan.py and gtest_suites.py). Returns "workflow / job: <what is missing>"."""
+    found = []
+    for wf_name, doc in docs.items():
+        for job_name, job in (doc.get("jobs") or {}).items():
+            steps = job.get("steps") or []
+            for step in steps:
+                with_ = step.get("with") or {}
+                if not str(step.get("uses", "")).startswith("actions/checkout") or not with_.get("sparse-checkout") or not with_.get("path"):
+                    continue
+                where, patterns = str(with_["path"]).rstrip("/"), str(with_["sparse-checkout"]).splitlines()
+                text = "\n".join(str(st.get("run", "")) + "\n" + "\n".join(str(v) for v in (st.get("env") or {}).values()) + "\n" + "\n".join(str(v) for v in (job.get("env") or {}).values())
+                                 for st in steps)
+                for script in sorted(set(re.findall(r"(?<![\w./-])%s/([\w./-]+\.py)\b" % re.escape(where), text))):
+                    wanted, queue, seen = [], [script], set()
+                    while queue:
+                        path = queue.pop()
+                        if path in seen:
+                            continue
+                        seen.add(path)
+                        wanted.append(path)
+                        local = tree / path[len(SERIES_CI_PREFIX):] if path.startswith(SERIES_CI_PREFIX) else None
+                        if local is not None and local.is_file():
+                            queue += [SERIES_CI_PREFIX + candidate.relative_to(tree).as_posix() for candidate in _local_imports(local, tree)]
+                    for path in wanted:
+                        if not _sparse_covers(patterns, path):
+                            found.append("%s / %s: the sparse checkout into %s lacks %s (%s)" % (wf_name, job_name, where, path, "run" if path == script else "imported by %s" % script))
     return found
 
 
@@ -650,6 +711,23 @@ def _cases() -> list:
         changed = copy.deepcopy(closed)
         edit(changed)
         out.append(("release closed: red on a copy where %s" % label, any(want in line for line in release_closed_problems(changed))))
+    # --- a sparse checkout holds every script its job runs and every module those scripts import (checks.yml core-ref ran release_plan.py, which imports scripts/ci/gtest_suites.py:
+    # ModuleNotFoundError, run 46606338186)
+    import copy
+
+    every = {p.name: load(p.name) for p in sorted(WORKFLOWS.glob("*.yml"))}
+    real_sparse = sparse_script_problems(every)
+    out.append(("sparse checkouts: every python script a job runs from a sparse checkout, and every module of the tree it imports (transitively), is in that checkout's list%s"
+                % ("" if not real_sparse else " [" + "; ".join(real_sparse[:4]) + "]"), real_sparse == []))
+    cut = copy.deepcopy(every)
+    core_ref = next(st for st in cut["checks.yml"]["jobs"]["core-ref"]["steps"] if st.get("with", {}).get("sparse-checkout"))
+    core_ref["with"]["sparse-checkout"] = core_ref["with"]["sparse-checkout"].replace("platform/ci/src/scripts/ci/gtest_suites.py\n", "")
+    named = sparse_script_problems(cut)
+    out.append(("sparse checkouts: red on checks.yml's core-ref without gtest_suites.py (release_plan.py imports it): the problem names the job and the missing file",
+                any("checks.yml / core-ref" in p and "platform/ci/src/scripts/ci/gtest_suites.py" in p and "imported by platform/ci/src/scripts/release_plan.py" in p for p in named)))
+    bare = copy.deepcopy(every)
+    bare["checks.yml"]["jobs"]["core-ref"]["steps"][0]["with"]["sparse-checkout"] = "platform/ci/src/scripts/make_seal.py"
+    out.append(("sparse checkouts: red on a list that lacks the script the job runs", any("lacks platform/ci/src/scripts/release_plan.py (run)" in p for p in sparse_script_problems(bare))))
     legs_of = {"gate.yml": ("gate", "wrapper-e2e"), "xpcshell.yml": ("xpcshell", "prefs")}
     for wf_name, job_names in legs_of.items():
         wf_jobs = load(wf_name)["jobs"]

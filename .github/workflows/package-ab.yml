@@ -133,7 +133,10 @@ jobs:
           ref: main
           path: .series-main
           fetch-depth: 1
-          sparse-checkout: platform/ci/src/scripts/ci
+          sparse-checkout: |
+            platform/ci/src/scripts/ci
+            platform/ci/src/scripts/upstream_toolchain.py
+          sparse-checkout-cone-mode: false
       - name: The comparator exists on main
         shell: bash
         run: |
