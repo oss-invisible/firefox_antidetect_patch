@@ -33,6 +33,19 @@
  },
  "inventory": [
   {
+   "file": "gfx/2d/Factory.cpp",
+   "category": "spoof",
+   "feature": "font-list-bundle-only",
+   "prefs": [],
+   "added": 2,
+   "removed": 0,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "the GTK include block, and Factory::CreateUnscaledFontFromFontDescriptor (case FontType::FONTCONFIG)",
+   "notes": "An include of StealthBundleFontFile.h in the MOZ_WIDGET_GTK block and one early return in the FONTCONFIG case: a descriptor that names a file of the bundle manifest, at an index the manifest lists, is made by StealthBundleUnscaledFont, with no fontconfig lookup (the process runs on an empty fontconfig configuration, which knows no file). Any other descriptor reaches Mozilla's UnscaledFontFontconfig::CreateFromFontDescriptor unchanged. The line is an anchor because it sits inside a switch case. GTK only; no logic of ours in the file."
+  },
+  {
    "file": "gfx/2d/moz.build",
    "category": "build",
    "feature": "font-list-bundle-only",
@@ -43,7 +56,7 @@
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "EXPORTS.mozilla.gfx of gfx/2d (after StealthRefuse.h)",
-   "notes": "Exports StealthBundleFontFile.h, the header ScaledFontFontconfig.cpp includes. It declares two functions that gfx/thebes defines (StealthIsBundleFontFile, StealthBundleUnscaledFont), because gfx/2d cannot include the font list. Build registration only."
+   "notes": "Exports StealthBundleFontFile.h, the header gfx/2d/Factory.cpp includes. It declares two functions that gfx/thebes defines (StealthIsBundleFontFile, StealthBundleUnscaledFont), because gfx/2d cannot include the font list. Build registration only."
   },
   {
    "file": "gfx/tests/gtest/moz.build",

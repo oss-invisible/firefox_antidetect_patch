@@ -52,9 +52,10 @@ StealthFontListHooks.cpp, so the answer of stock Firefox (aBundleOnly = false) i
   InitSharedFontListForPlatform and InitFontListForPlatform are Mozilla's: the guard is in the callee, whose
   four callers all have the same condition, and `GetFontsFromCollection(mSystemFonts)` too (the bundled collection, its
   other caller, is not skipped).
-- `gfx/2d/ScaledFontFontconfig.cpp`: registration `#include "mozilla/gfx/StealthBundleFontFile.h"`; guard
-  `StealthIsBundleFontFile(aData, aDataLength, aIndex)` at the head of `UnscaledFontFontconfig::CreateFromFontDescriptor`, which
-  returns `StealthBundleUnscaledFont(...)` for a file of the manifest.
+- `gfx/2d/Factory.cpp`: registration `#include "mozilla/gfx/StealthBundleFontFile.h"` in the GTK block; anchor
+  `StealthIsBundleFontFile(aData, aDataLength, aIndex)` in `Factory::CreateUnscaledFontFromFontDescriptor`, `case FontType::FONTCONFIG`,
+  before Mozilla's call, which returns `StealthBundleUnscaledFont(...)` for a file of the manifest (any other descriptor reaches
+  `UnscaledFontFontconfig::CreateFromFontDescriptor` unchanged).
 - `gfx/2d/moz.build`: registration `EXPORTS.mozilla.gfx += ["StealthBundleFontFile.h"]`.
 - `widget/gtk/nsLookAndFeel.cpp`: registration `#include "StealthFcEmptyConfig.h"`; notice `StealthFcEmptyConfig()`, the first
   statement of the constructor.

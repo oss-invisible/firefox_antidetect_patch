@@ -1,19 +1,21 @@
 [
  {
-  "file": "gfx/2d/ScaledFontFontconfig.cpp",
+  "file": "gfx/2d/Factory.cpp",
   "function": "",
   "kind": "add",
   "form": "registration",
-  "line": "#include \"mozilla/gfx/StealthBundleFontFile.h\"  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "line": "#  include \"mozilla/gfx/StealthBundleFontFile.h\"  // STEALTH-HOOK(fingerprint/fonts/font-list)",
   "test": "gtest:StealthFcDescriptor.AFileOfTheManifestIsMadeFromItsOwnPathAndIndex"
  },
  {
-  "file": "gfx/2d/ScaledFontFontconfig.cpp",
-  "function": "already_AddRefed<UnscaledFont> UnscaledFontFontconfig::CreateFromFontDescriptor(",
+  "file": "gfx/2d/Factory.cpp",
+  "function": "already_AddRefed<UnscaledFont> Factory::CreateUnscaledFontFromFontDescriptor(",
   "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthIsBundleFontFile(aData, aDataLength, aIndex)) return StealthBundleUnscaledFont(aData, aDataLength, aIndex);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFcDescriptor.AFileOfTheManifestIsMadeFromItsOwnPathAndIndex"
+  "form": "anchor",
+  "line": "      if (StealthIsBundleFontFile(aData, aDataLength, aIndex)) return StealthBundleUnscaledFont(aData, aDataLength, aIndex);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcDescriptor.AFileOfTheManifestIsMadeFromItsOwnPathAndIndex",
+  "anchor": "case FontType::FONTCONFIG: of the MOZ_WIDGET_GTK branch of the switch, before the return of UnscaledFontFontconfig::CreateFromFontDescriptor",
+  "why": "the check belongs to one case of a switch over every font type: a guard at the head of the function would run for all of them, and a wrap of the return line would rewrite Mozilla's line (port-06) when Mozilla's call must stay untouched as the fallback for any descriptor the bundle does not list"
  },
  {
   "file": "gfx/2d/moz.build",
