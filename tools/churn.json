@@ -2307,6 +2307,14 @@
    ]
   },
   {
+   "key": "H|fingerprint/hardware/concurrency|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [|8a4439af702d",
+   "folder": "fingerprint/hardware/concurrency",
+   "file": "dom/base/test/gtest/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/hardware/concurrency|dom/workers/WorkerNavigator.cpp||2c3f81293269",
    "folder": "fingerprint/hardware/concurrency",
    "file": "dom/workers/WorkerNavigator.cpp",
@@ -3057,7 +3065,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/locale-time/timezone|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthCallerObject.cpp\"] # STEALTH-HOOK(automation/hy|fa0131e7d93b",
+   "key": "H|fingerprint/locale-time/timezone|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthDocumentLanguage.cpp\"] # STEALTH-HOOK(fingerpri|fa0131e7d93b",
    "folder": "fingerprint/locale-time/timezone",
    "file": "dom/base/test/gtest/moz.build",
    "hunk": 1,
