@@ -1,6 +1,6 @@
 [
  {
-  "test": "tools/tests/test_host_gl_reads.py::test_a_host_read_of_a_listed_pname_is_red_with_where_what_and_rule",
+  "test": "tools/tests/test_prebuild_check_12_command.py::test_prebuild_is_red_with_the_rule_of_check_12_on_a_tree_with_a_host_gl_read",
   "os": [
    "linux",
    "windows"
