@@ -1632,7 +1632,10 @@ def check_our_files(proj: Project, tree_path: str | None = None) -> list:
             r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, cwd=str(tree_path))
             for ln in (r.stdout + r.stderr).splitlines():
                 if ln.strip() and r.returncode:
-                    out.append(Finding.failed(6, fail("build/stealth_check_build_files.py", ln.strip(), "see the script", RULE_OWN)))
+                    out.append(Finding.failed(6, fail("build/stealth_check_build_files.py", ln.strip(),
+                                                  "run `python build/stealth_check_build_files.py <the file the line names>` in the Firefox tree and correct that moz.build or *.mozbuild: sort the "
+                                                  "list mozbuild wants sorted, name only files that exist, list every Stealth source in a build file, and add chromium-config to the "
+                                                  "directory of a source that includes an IPDL header", RULE_OWN)))
     return out
 
 
