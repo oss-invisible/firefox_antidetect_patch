@@ -31,5 +31,18 @@
   "fix": "oss-invisible/firefox_antidetect_patch@2cd7a982ebaecc4526d0b7eee65dc48af3c80563",
   "pr": "oss-invisible/firefox_antidetect_patch#92",
   "added": "2026-12-01"
+ },
+ {
+  "test": "gtest:StealthHardwareConcurrency.RuntimeServiceAnswersTheDeclaredCountAtBirth",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the runtime service that the window and the workers ask for navigator.hardwareConcurrency answered the host's CPU count, not the count the core declares",
+  "fix": "oss-invisible/firefox_antidetect_patch@e417f0d1396f858d99a612dfa6c45b422966cd70",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/46600227913",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#98",
+  "added": "2026-12-01"
  }
 ]
