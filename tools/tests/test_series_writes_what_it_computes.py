@@ -5,7 +5,7 @@ one that differs from what the tool computes, naming the command that writes it.
   * the budget entry of a Mozilla file the series patches for the first time: `export` writes it at the counted value;
   * the sha256 of every file under a folder's src/: `export` writes it in the folder's MANIFEST.json;
   * the owner of a file of ours: the folder that holds it under src/, no table in tools/layout.py;
-  * tools/gtest-suites.json: `gtest-list --write` writes it from the HOOKS.json files.
+  * tools/gtest-suites.json: `gtest-list --write` writes it from the sources of the series.
 
 Each is shown red on the code before the change: the old message did not name the command, the old export wrote none of them, and
 layout.OWN_FILES was a hand table.
@@ -343,11 +343,8 @@ def test_a_stale_gtest_list_fails_and_the_message_names_gtest_list_write(tmp_pat
     found = gtest_list.problems(root)
     assert len(found) == 1 and GTEST_LIST in found[0] and "Rule: docs/decisions/repo-06" in found[0], found
     gtest_list.write(root)
-    (root / "fingerprint" / "a" / "HOOKS.json").write_text(json.dumps([{"file": "x.cpp", "function": "f", "kind": "add", "form": "guard", "line": "x",
-                                                                       "test": "gtest:StealthA.One"},
-                                                                      {"file": "y.cpp", "function": "f", "kind": "add", "form": "guard", "line": "y",
-                                                                       "test": "gtest:StealthB.One"}]), encoding="utf-8")
-    assert gtest_list.problems(root), "a hook that names a new suite makes the file stale"
+    (root / "fingerprint" / "a" / "src" / "dom" / "TestStealthB.cpp").write_text("TEST(StealthB, One) {}\n", encoding="utf-8")
+    assert gtest_list.problems(root), "a new suite in a source file makes the file stale, whether or not a hook names it"
 
 
 def test_the_gtest_list_as_committed_is_what_the_series_gives():
@@ -366,7 +363,10 @@ def test_the_command_compares_and_writes(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["engine.py", "gtest-list"])
     assert engine.main() == 1
     assert "next: " + GTEST_LIST in capsys.readouterr().out
-    monkeypatch.setattr(sys, "argv", ["engine.py", "gtest-list", "--write"])
+    monkeypatch.setattr(engine, "UPSTREAM", root / "UPSTREAM.json")
+    (root / "UPSTREAM.json").write_text(json.dumps({"mozilla_tag": "T", "source_branch": "b", "exported_tree": "abc"}), encoding="utf-8")
+    monkeypatch.setattr(gtest_list, "git_tree", lambda source, tree: (lambda path: None))      # the source holds the tree
+    monkeypatch.setattr(sys, "argv", ["engine.py", "gtest-list", "--write", "--source", str(tmp_path)])
     assert engine.main() == 0 and "1 suites" in capsys.readouterr().out
     monkeypatch.setattr(sys, "argv", ["engine.py", "gtest-list"])
     assert engine.main() == 0

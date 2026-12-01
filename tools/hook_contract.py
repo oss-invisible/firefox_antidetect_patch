@@ -43,6 +43,20 @@ PM_APPROVED = "approvato"         # the value of the HOOKS.json hand field `pm` 
 FORMS = ("guard", "notice", "wrap-expression", "wrap-call", "wrap-function", "declared-value", "registration",
          "member", "shadow", "scope", "rewire", "parameter", "anchor", "excepted", "unknown")
 
+def gtest_suites(root) -> set | None:
+    """The names of the gtest suites the candidate runs: the `suite` of every record of tools/gtest-suites.json (the one list, written by
+    `python tools/engine.py gtest-list --write`), or None when the series has no readable list. The prebuild check of the gtest suites
+    (tools/prebuild.py) and the rounds of rule T3 (tools/hooks_list.py) both read it here."""
+    path = Path(root) / "tools" / "gtest-suites.json"
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(rows, list):
+        return None
+    return {r["suite"] for r in rows if isinstance(r, dict) and isinstance(r.get("suite"), str)}
+
+
 # The decisions the rules belong to (the id of a file in docs/decisions/, without .md).
 D_HOOK02 = "hook-02-shape-and-contract"
 D_HOOK03 = "hook-03-budgets-and-debt-only-go-down"
@@ -148,9 +162,9 @@ RULES = _rules(
     Rule("T2", "an anchor hook has no `anchor` and `why` in HOOKS.json",
          "fill `anchor` (the Mozilla statement the hook follows) and `why` (why a guard, a wrap-function and a wrap-expression are not enough) in its HOOKS.json entry",
          D_HOOK04),
-    Rule("T3", "a hook names a test that no round runs (the gtest filter of the candidate, a node job, a python step, a cargo step)",
-         "make a round run `{detail}` (the default of `gtest_filter` in the candidate workflow, a `node --test` line, a workflow step that runs the python file, "
-         "a `cargo test` step), or name a test that a round already runs",
+    Rule("T3", "a hook names a test that no round runs (a suite of tools/gtest-suites.json, a node job, a python step, a cargo step)",
+         "make a round run `{detail}` (a gtest suite is run when `python tools/engine.py gtest-list --write` lists it in tools/gtest-suites.json, a `node --test` line, "
+         "a workflow step that runs the python file, a `cargo test` step), or name a test that a round already runs",
          D_HOOK04, "it names the test `{detail}`"),
 )
 # Rules added after main's debt list was written: main's list has no entry of them yet, so the entries
@@ -231,7 +245,7 @@ EXPLAIN = {
     "G9": "One plain argument of ours, a Stealth call, is added to a call on Mozilla's line (wrap-call, wrap-function).",
     "G15": "A guard with a value: `if (StealthX(this, aArg, &rv)) return rv;`, the guard returns the value our function computed.",
     "G19": "No two files of ours share a basename: among the C, C++, JavaScript and Rust files of ours (but lib.rs, mod.rs, main.rs and build.rs), two with the same name in any folders fail prebuild, as soon as one of them is in scope.",
-    "G20": "A test must also be run by a round: the candidate workflow's gtest filter, a node job, a python step or a cargo step runs it (rule T3).",
+    "G20": "A test must also be run by a round: a suite of tools/gtest-suites.json, a node job, a python step or a cargo step runs it (rule T3).",
     "G21": "A shadow: `const auto GetX = StealthGetX;` at the top of a function gives Mozilla's name our value.",
     "G23": "An anchor on the last statement of a block, declared with its `anchor` and `why`, is not a C9.",
     "G29": "A call wrap: the called identifier `Foo` of Mozilla's line becomes `StealthFoo` with the same arguments; the qualifier may change only when the new last component is Stealth-named.",

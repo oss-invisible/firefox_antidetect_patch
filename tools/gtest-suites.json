@@ -1,5 +1,10 @@
 [
  {
+  "suite": "Idwr",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "Intl_Locale_StealthSystemLocales",
   "windows_only": false,
   "linux_only": false
@@ -10,7 +15,27 @@
   "linux_only": false
  },
  {
+  "suite": "StealthBirthOrder",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthBranding",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthBundleDWrite",
+  "windows_only": true,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthBundleFTFace",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
+  "suite": "StealthBundleFileCache",
   "windows_only": false,
   "linux_only": false
  },
@@ -75,6 +100,16 @@
   "linux_only": false
  },
  {
+  "suite": "StealthExclusivePort",
+  "windows_only": true,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthFallbackNames",
+  "windows_only": true,
+  "linux_only": false
+ },
+ {
   "suite": "StealthFcBundleFonts",
   "windows_only": false,
   "linux_only": true
@@ -98,6 +133,11 @@
   "suite": "StealthFontMetrics",
   "windows_only": false,
   "linux_only": true
+ },
+ {
+  "suite": "StealthFrameCrash",
+  "windows_only": false,
+  "linux_only": false
  },
  {
   "suite": "StealthFullscreen",
@@ -145,6 +185,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthJugglerEventId",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthJugglerMouseAck",
   "windows_only": false,
   "linux_only": false
@@ -186,7 +231,7 @@
  },
  {
   "suite": "StealthOwnBinaries",
-  "windows_only": false,
+  "windows_only": true,
   "linux_only": false
  },
  {
@@ -210,6 +255,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthScaleDeclaration",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthScreenToReal",
   "windows_only": false,
   "linux_only": false
@@ -221,6 +271,11 @@
  },
  {
   "suite": "StealthSocksUdpLayer",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthSocksUdpPool",
   "windows_only": false,
   "linux_only": false
  },
@@ -252,6 +307,11 @@
  {
   "suite": "StealthTimezone",
   "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthTtcFace",
+  "windows_only": true,
   "linux_only": false
  },
  {
@@ -297,6 +357,11 @@
  {
   "suite": "StealthWindowInputDesktop",
   "windows_only": true,
+  "linux_only": false
+ },
+ {
+  "suite": "TestStealthDocShellDefaults",
+  "windows_only": false,
   "linux_only": false
  },
  {
