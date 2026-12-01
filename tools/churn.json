@@ -3874,6 +3874,14 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/screen-window/geometry|widget/headless/HeadlessWidget.h|class HeadlessWidget final : public nsIWidget {|f3018453fbbb",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/headless/HeadlessWidget.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/screen-window/geometry|widget/headless/moz.build|UNIFIED_SOURCES += [|2698f69da47c",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/headless/moz.build",
@@ -3926,7 +3934,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/nsIWidget.cpp||5eaafab06ffc",
+   "key": "H|fingerprint/screen-window/geometry|widget/nsIWidget.cpp||779d0032fa28",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/nsIWidget.cpp",
    "hunk": 1,
@@ -3936,18 +3944,10 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/nsIWidget.cpp|nsIntSize nsIWidget::CustomCursorSize(const Cursor& aCursor) {|7a20ac1704a0",
-   "folder": "fingerprint/screen-window/geometry",
-   "file": "widget/nsIWidget.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/screen-window/geometry|widget/nsIWidget.cpp|void nsIWidget::InfallibleMakeFullScreen(bool aFullScreen) {|2124d7025cb0",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/nsIWidget.cpp",
-   "hunk": 3,
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
