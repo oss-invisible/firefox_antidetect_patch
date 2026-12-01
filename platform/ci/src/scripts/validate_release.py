@@ -5,7 +5,10 @@ Validates BOTH the Linux tar.gz AND the Windows zip in a single run.
 Each archive is extracted to a clean temp dir and:
 
   1. Symlink check - must have ZERO symlinks
-  2. Path-leak check - must have ZERO bytes of the build user's Linux home path or of a Windows user-profile path
+  2. Path-leak check - must have ZERO bytes of a path of the machine that ran
+     the build: its home directory, source tree, build state and CI workspace,
+     all read from the running build (see machine_leak_patterns), never from a
+     list. Mozilla's own example paths, which retail ships, are not leaks.
   3. Critical-files check - firefox + application.ini + dependentlibs.list
      must exist as real files
   4. Smoke-test - `firefox --version` (Linux: run under WSL if invoked from
@@ -19,10 +22,12 @@ before uploading.
 Exit codes:
     0   everything checked, everything passed
     1   a check failed - do not publish
-    3   the scan could not run in full: the site-name patterns (step 2) were
-        not applied. Nothing was proven about them, so this is not a pass.
-        Point STEALTH_EXTRA_LEAK_PATTERNS at the token list, or state the gap
-        on the record with --no-site-patterns (see below).
+    3   the scan could not run in full, so this is not a pass. Either no path of
+        the build machine could be derived (nothing was proven about them;
+        --no-site-patterns does not waive that), or the site-name patterns
+        (step 2) were not applied: point STEALTH_EXTRA_LEAK_PATTERNS at the
+        token list, or state the gap on the record with --no-site-patterns
+        (see below).
 
 Usage:
     python scripts/validate_release.py <tag>
@@ -48,16 +53,73 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# Build-machine paths that must never appear in a shipped archive.
-LEAK_PATTERNS = [
-    # The SHAPE of a home directory, any user: /home/<user>/ (written in two pieces, so the
-    # repository-wide scan for machine paths does not read this line as one).
-    re.compile(rb"/home" + rb"/[^/\x00]+/", re.I),
-    # The SHAPE of a Windows profile, any account: Users\<x>\ or Users/<x>/. Only the
-    # built-in profiles that exist on every Windows are allowed; any other account, a
-    # CI image's included, is a build machine's profile and leaks the host.
-    re.compile(rb"Us" + rb"ers[\\/](?!(?:Public|Default|Default User|All Users)[\\/])[^\\/\x00]+[\\/]", re.I),
-]
+# --- the build machine's own paths: begin
+# The paths that must never appear in a shipped archive are the ones of the machine that
+# ran THIS build, read at validation time from the running build. They are not a list
+# and not the shape of any home directory: a shape refuses Mozilla's own example text,
+# which retail ships (candidate 46633485500 refused three such strings in omni.ja), and a
+# list names whose machine it was. The derivation of the home directory, the source tree
+# and the build state is scripts/linux_sanitize.py's (build_prefixes), the same one that
+# rewrites them in the binaries; this adds the user profile and the CI runner's folders.
+_CI_ENV = ("GITHUB_WORKSPACE", "RUNNER_TEMP", "RUNNER_TOOL_CACHE")
+# One separator, in every spelling a path takes inside a file: two backslashes (one
+# escaped), a slash escaped as in JSON, one backslash, a slash.
+_SEP = rb"(?:\\\\|\\/|\\|/)"
+# The path must end where a name ends: the home directory of one user is not that of another.
+_END = rb"(?![A-Za-z0-9_])"
+# A path of one component ("/root") must not match as the tail of another path.
+_START_ONE = rb"(?<![A-Za-z0-9_.\-/\\])"
+
+
+def _path_pattern(path):
+    """(compiled pattern, None) for an absolute path, or (None, why it is skipped)."""
+    text = (path or "").strip()
+    if not text:
+        return None, "empty"
+    drive = None
+    m = re.match(r"^([A-Za-z]):(?:[\\/]|$)", text) or re.match(r"^/([A-Za-z])(?:/|$)", text)
+    if m and (text[1] == ":" or os.name == "nt"):
+        drive, text = m.group(1), text[2:]
+    elif not text.startswith(("/", "\\")):
+        return None, "not an absolute path"
+    parts = [q for q in re.split(r"[\\/]+", text) if q]
+    if not parts:
+        return None, "a bare root"
+    body = _SEP.join(re.escape(os.fsencode(q)) for q in parts)
+    if drive:
+        d = re.escape(drive.encode())
+        pat = rb"(?:" + d + rb":|" + _SEP + d + rb")" + _SEP + body + _END
+        return re.compile(pat, re.I), None
+    pat = (_START_ONE if len(parts) == 1 else b"") + _SEP + body + _END
+    return re.compile(pat), None
+
+
+def machine_leak_patterns(env=None, home=None, root=None):
+    """(patterns, derived, skipped) for the machine running this build.
+
+    derived: the labels that gave a pattern; skipped: "label (why)" for the ones that
+    did not. The values are never printed: they are the machine's own paths.
+    Windows paths match with either separator, doubled or not, and in either case.
+    """
+    import linux_sanitize
+    env = os.environ if env is None else env
+    root = REPO_ROOT if root is None else root
+    sources = [(label, path) for label, path, _t in linux_sanitize.build_prefixes(env, home)]
+    sources += [("HOME", env.get("HOME")), ("USERPROFILE", env.get("USERPROFILE")),
+                ("source tree", str(root))]
+    sources += [(name, env.get(name)) for name in _CI_ENV]
+    found: dict = {}
+    skipped = []
+    for label, path in sources:
+        pat, why = _path_pattern(path)
+        if pat is None:
+            skipped.append(f"{label} ({why})" if path else f"{label} (unset or empty)")
+        else:
+            found.setdefault((pat.pattern, pat.flags), (pat, []))[1].append(label)
+    patterns = [pat for pat, _ in found.values()]
+    derived = [label for _, labels in found.values() for label in labels]
+    return patterns, derived, skipped
+# --- the build machine's own paths: end
 
 # Site names are deliberately NOT inline here. This file is public, and a
 # scanner that carries the very token it is scanning for publishes exactly what
@@ -158,22 +220,33 @@ def check_no_symlinks_tar(archive: Path) -> None:
 
 _EXTRA_CACHE = None
 _EXTRA_APPLIED = None
+_MACHINE_CACHE = None
 
 
-def _all_leak_patterns() -> list:
-    """LEAK_PATTERNS plus the out-of-repo site tokens.
+def _all_leak_patterns(machine=None) -> list:
+    """The machine's own paths plus the out-of-repo site tokens.
 
     Resolved once per run, and main() resolves it BEFORE any archive is opened,
     so the status is the first thing on screen rather than a line buried between
-    two smoke tests - and so `_EXTRA_APPLIED` is decided even on a run where no
-    archive was scanned at all.
+    two smoke tests - and so `_EXTRA_APPLIED` and the machine patterns are decided
+    even on a run where no archive was scanned at all. `machine` replaces the
+    patterns of the running machine (the self-test's made-up one).
     """
-    global _EXTRA_CACHE, _EXTRA_APPLIED
+    global _EXTRA_CACHE, _EXTRA_APPLIED, _MACHINE_CACHE
     if _EXTRA_CACHE is None:
         pats, status, applied = _extra_leak_patterns()
         print(f"  [leak-scan] {status}")
         _EXTRA_CACHE, _EXTRA_APPLIED = pats, applied
-    return LEAK_PATTERNS + _EXTRA_CACHE
+    if machine is not None:
+        return list(machine) + _EXTRA_CACHE
+    if _MACHINE_CACHE is None:
+        pats, derived, skipped = machine_leak_patterns()
+        print(f"  [leak-scan] build-machine paths: {len(pats)} patterns from "
+              f"{', '.join(derived) or 'nothing'}")
+        if skipped:
+            print(f"  [leak-scan] skipped: {', '.join(skipped)}")
+        _MACHINE_CACHE = pats
+    return _MACHINE_CACHE + _EXTRA_CACHE
 
 
 #: The containers inside a Firefox tree whose members are compressed one by one,
@@ -202,8 +275,8 @@ def _payloads(root: Path):
                 yield f"{rel}!{name}", jar[name].read()
 
 
-def check_no_leaks_tree(root: Path) -> None:
-    """No build path and no site name in any file of the extracted tree, nor in
+def check_no_leaks_tree(root: Path, machine=None) -> None:
+    """No path of the build machine and no site name in any file of the extracted tree, nor in
     any member of an archive inside it.
 
     ⛔ IT USED TO SCAN THE ARCHIVE'S RAW BYTES (check_no_leaks_archive), and a zip
@@ -212,7 +285,7 @@ def check_no_leaks_tree(root: Path) -> None:
     inside omni.ja or an .xpi. Measured on 2026-10-15 with a deflated zip member
     and an omni.ja inside a tarball, each carrying a home directory: both passed.
     """
-    patterns = _all_leak_patterns()
+    patterns = _all_leak_patterns(machine)
     hits: dict = {}
     scanned = 0
     for where, data in _payloads(root):
@@ -744,13 +817,33 @@ def _selftest() -> int:
     cases = [(name, factory, must_raise, assert_updater_is_retails)
              for name, factory, must_raise in cases]
 
-    # Made-up users: the gate matches the SHAPE of a home directory, not one name. The
-    # folder is a piece of its own so the scan for machine paths in the repository has
-    # nothing to read as one.
-    home = b"/home"
-    bs = bytes([92])
-    profiles = b"Us" + b"ers"
-    leak = (b"built in " + home + b"/alice/ff-build\n") * 20
+    # A made-up build machine: the gate looks for the paths of the machine that ran the
+    # build, read from the environment, so the cases give it an environment of their own
+    # and do not depend on the PC that runs them. Every path is written in pieces, so the
+    # scan for machine paths in the repository has nothing to read as one.
+    sl, bs = "/", chr(92)
+    home_dir = sl + "home" + sl + "runner"
+    win_dir = "C:" + bs + "Users" + bs + "winci"
+    src_dir = sl + "srv" + sl + "ff-src" + sl + "gecko"
+    state_dir = sl + "opt" + sl + "mozstate"
+    work_dir = sl + "work" + sl + "space" + sl + "repo"
+    temp_dir = sl + "work" + sl + "_tmp"
+    machine_env = {"HOME": home_dir, "USERPROFILE": win_dir, "SOURCE_DIR": src_dir,
+                   "MOZBUILD_STATE_PATH": state_dir, "GITHUB_WORKSPACE": work_dir,
+                   "RUNNER_TEMP": temp_dir}
+    machine, _derived, _skipped = machine_leak_patterns(
+        machine_env, home=home_dir, root=sl + "srv" + sl + "checkout")
+    # A machine whose own home is one of the strings Mozilla's text uses as an example.
+    me_env = {"HOME": home_dir[:-len("runner")] + "me"}
+    me_machine, _d, _s = machine_leak_patterns(me_env, home=me_env["HOME"], root=sl + "srv" + sl + "checkout")
+
+    def planted(path, tail=""):
+        return (b"built in " + os.fsencode(path) + os.fsencode(tail) + b"\n") * 20
+
+    # Mozilla's own example text, which retail ships inside omni.ja.
+    retail_home = (b"/home" + b"/username/").decode()
+    retail_me = (b"/home" + b"/me/").decode()
+    retail_moz = (b"Users" + b"/moz/").decode()
 
     def with_archive(rel, members):
         d = tree()
@@ -766,46 +859,65 @@ def _selftest() -> int:
         (d / rel).write_bytes(body)
         return d
 
+    def leak_check(machine_patterns):
+        return lambda d: check_no_leaks_tree(d, machine=machine_patterns)
+
+    on_machine = leak_check(machine)
+    bconf = "chrome/toolkit/content/global/buildconfig.html"
     leaks = [
         ("a clean tree", lambda: tree(), False),
-        ("a home directory in a loose file", lambda: loose("buildconfig.html", leak), True),
+        ("the running build's home in a loose file",
+         lambda: loose("buildconfig.html", planted(home_dir, "/ff-build")), True),
+        ("the running build's home in a binary",
+         lambda: loose("libxul.so", b"\x7fELF\x00\x00" + os.fsencode(home_dir) + b"/src/x.cpp\x00\x00\x00\x00"), True),
         # The two the raw-bytes scan could not see (2026-10-15).
-        ("a home directory in a DEFLATED member of omni.ja",
-         lambda: with_archive("omni.ja", {"chrome/toolkit/content/global/buildconfig.html": leak}), True),
-        ("a home directory inside a built-in .xpi",
-         lambda: with_archive("browser/features/x.xpi", {"manifest.json": leak}), True),
+        ("the running build's home in a DEFLATED member of omni.ja",
+         lambda: with_archive("omni.ja", {bconf: planted(home_dir, "/.mozbuild")}), True),
+        ("the running build's home inside a built-in .xpi",
+         lambda: with_archive("browser/features/x.xpi", {"manifest.json": planted(home_dir)}), True),
+        ("a Windows profile of the running account, backslashes",
+         lambda: loose("buildconfig.html", planted(win_dir, bs + "AppData" + bs + "x")), True),
+        ("a Windows profile of the running account, forward slashes",
+         lambda: loose("buildconfig.html", planted(win_dir.replace(bs, sl), "/AppData/x")), True),
+        ("a Windows profile of the running account, the way JSON writes it (doubled backslashes)",
+         lambda: loose("a.json", planted(win_dir.replace(bs, bs + bs), bs + bs + "AppData")), True),
+        ("a Windows profile of the running account, another case of the letters",
+         lambda: loose("buildconfig.html", planted(win_dir.lower(), bs + "x")), True),
+        ("a Windows profile of the running account inside omni.ja",
+         lambda: with_archive("omni.ja", {"a.txt": planted(win_dir, "/x")}), True),
+        ("SOURCE_DIR in a binary",
+         lambda: loose("libxul.so", b"\x7fELF\x00\x00" + os.fsencode(src_dir) + b"/dom/x.cpp\x00\x00"), True),
+        ("MOZBUILD_STATE_PATH in a loose file",
+         lambda: loose("buildconfig.html", planted(state_dir, "/clang/bin/clang")), True),
+        ("the CI workspace in a loose file",
+         lambda: loose("buildconfig.html", planted(work_dir, "/obj")), True),
+        ("the CI temp folder inside omni.ja",
+         lambda: with_archive("omni.ja", {"a.txt": planted(temp_dir)}), True),
         ("a nested archive that cannot be opened is not cleared",
          lambda: loose("browser/features/broken.xpi", b"PK not really a zip"), True),
-        ("the same words without a home directory",
+        ("the same words without a machine path",
          lambda: with_archive("omni.ja", {"a.txt": b"built in /builds/worker"}), False),
-        # Any user, not one name: users the pattern never heard of (the old pattern named one).
-        ("a home directory of ANOTHER user in a loose file",
-         lambda: loose("buildconfig.html", b"clang at " + home + b"/bob.smith/.mozbuild/clang/bin/clang\n"), True),
-        ("a home directory of another user in a binary",
-         lambda: loose("libxul.so", b"\x7fELF\x00\x00" + home + b"/carol/src/x.cpp\x00\x00\x00\x00"), True),
-        ("a home directory of another user inside omni.ja",
-         lambda: with_archive("omni.ja", {"a.txt": b"rustc at " + home + b"/dave/.rustup/bin"}), True),
+        # Mozilla's own example text, in retail: not a leak unless it is this machine's home.
+        ("retail's example home inside omni.ja",
+         lambda: with_archive("omni.ja", {"policies-schema.json": ('"' + retail_home + '"').encode()}), False),
+        ("retail's other example home inside omni.ja",
+         lambda: with_archive("omni.ja", {"NetworkObserver.sys.mjs": ('// ' + retail_me).encode()}), False),
+        ("retail's example profile inside omni.ja",
+         lambda: with_archive("omni.ja", {"StyleSheetEditor.sys.mjs": ('"' + retail_moz + '"').encode()}), False),
         ("a bare /home with no user after it",
          lambda: with_archive("omni.ja", {"a.txt": b"your /home folder, or /home/"}), False),
-        # A Windows profile of any account is refused; only the four built-in ones pass. The
-        # folder is a piece of its own, as above.
-        ("a Windows profile of a made-up user in a loose file",
-         lambda: loose("buildconfig.html", b"clang at C:" + bs + profiles + bs + b"erin" + bs + b"clang.exe\n"), True),
-        ("a Windows profile of a made-up user in a binary, with forward slashes",
-         lambda: loose("xul.dll", b"MZ\x00\x00C:/" + profiles + b"/frank/src/x.cpp\x00\x00\x00\x00"), True),
-        ("a Windows profile of a made-up user inside omni.ja, in lower case",
-         lambda: with_archive("omni.ja", {"a.txt": b"at " + profiles.lower() + bs + b"gina" + bs + b"x"}), True),
-        ("the profile of a CI image's account is a host's profile too",
-         lambda: loose("buildconfig.html", b"C:" + bs + profiles + bs + b"runneradmin" + bs + b"x"), True),
-        ("a profile whose name only starts like a built-in one",
-         lambda: loose("buildconfig.html", b"C:" + bs + profiles + bs + b"Publicist" + bs + b"x"), True),
-    ] + [
-        ("the built-in Windows profile %s is not a person's" % builtin.decode(),
-         lambda builtin=builtin: loose("buildconfig.html", b"C:" + bs + profiles + bs + builtin + bs + b"AppData"), False)
-        for builtin in (b"Public", b"Default", b"Default User", b"All Users")
+        ("another user's home of the same shape as the running one",
+         lambda: loose("buildconfig.html", planted(home_dir + "x", "/ff-build")), False),
     ]
-    cases += [(name, factory, must_raise, check_no_leaks_tree)
+    cases += [(name, factory, must_raise, on_machine)
               for name, factory, must_raise in leaks]
+    cases += [
+        ("a machine whose own home IS retail's example (the example then is a leak)",
+         lambda: with_archive("omni.ja", {"a.txt": retail_me.encode()}), True, leak_check(me_machine)),
+        ("the same machine, retail's other examples still pass",
+         lambda: with_archive("omni.ja", {"a.txt": (retail_home + " " + retail_moz).encode()}), False,
+         leak_check(me_machine)),
+    ]
 
     def inis(app_id, platform_id):
         d = tree()
@@ -916,6 +1028,45 @@ def _selftest() -> int:
               f"{'refused' if raised else 'passed'}")
 
     fired = sum(1 for _, _, m, _ in cases if m)
+
+    def expect(name, ok):
+        nonlocal bad
+        bad += 0 if ok else 1
+        print(f"  [{'ok' if ok else 'GATE WRONG':9}] {name}")
+
+    # What is derived, what is skipped, and what the exit code is when nothing is.
+    none_pats, none_derived, none_skipped = machine_leak_patterns({}, home="", root=sl)
+    expect("an empty environment and a bare-root tree derive no machine path",
+           not none_pats and not none_derived)
+    expect("...and the skipped values are said so",
+           any("bare root" in x for x in none_skipped) and any("empty" in x for x in none_skipped))
+    root_pats, _d, root_skipped = machine_leak_patterns({"HOME": sl, "USERPROFILE": "C:" + bs},
+                                                        home=sl, root=sl)
+    expect("a bare root (a slash, a drive root) is skipped, not scanned for",
+           sum("bare root" in x for x in root_skipped) >= 3 and len(root_pats) == 1)
+    expect("a relative path is skipped",
+           any("not an absolute path" in x for x in machine_leak_patterns(
+               {"HOME": "rel" + sl + "dir"}, home="", root=sl)[2]))
+    expect("the derivation reads every source: home, profile, source dir, build state, workspace, temp",
+           len(machine_leak_patterns(machine_env, home=home_dir, root=sl)[0]) >= 6)
+    def verdict(*flags):
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return _scan_verdict(*flags)
+
+    expect("no machine path derived: exit 3, and the site-name waiver does not change it",
+           verdict(False, True, False) == 3 and verdict(False, False, True) == 3)
+    expect("machine paths derived but no site-name list: exit 3, or 0 when waived",
+           verdict(True, False, False) == 3 and verdict(True, False, True) == 0)
+    expect("everything applied: exit 0", verdict(True, True, False) == 0)
+
+    # The module's own text holds no home path with a user component; the pattern is built
+    # from pieces so that it does not match itself.
+    own = Path(__file__).read_text(encoding="utf-8")
+    guard = re.compile("/ho" + "me/\\w|Us" + "ers[\\\\/]\\w")
+    expect("this file's text holds no home path with a user component",
+           guard.search(own) is None)
     print(f"[selftest] {len(cases)} cases ({fired} known-bad, "
           f"{len(cases) - fired} that must not fire), {bad} wrong")
     # The page-surface gate carries its own known-bad cases, on trees it builds.
@@ -988,12 +1139,25 @@ def main() -> int:
         print("[validate] ABORT - do NOT publish this release", file=sys.stderr)
         return 1
 
-    # Everything that RAN passed. Whether everything ran is a separate question,
-    # and it is the one that used to go unanswered: the site-name half of the
-    # leak scan was skipped with a warning that no caller could see, because a
-    # caller sees an exit code. An incomplete scan is not a pass.
-    if not _EXTRA_APPLIED:
-        if args.no_site_patterns:
+    return _scan_verdict(bool(_MACHINE_CACHE), bool(_EXTRA_APPLIED), args.no_site_patterns)
+
+
+def _scan_verdict(machine_applied: bool, extra_applied: bool, waived: bool) -> int:
+    """The exit code once every archive that ran has passed. Everything that RAN passed;
+    whether everything ran is a separate question, and it is the one that used to go
+    unanswered: the site-name half of the leak scan was skipped with a warning that no
+    caller could see, because a caller sees an exit code. An incomplete scan is not a pass.
+    """
+    if not machine_applied:
+        print(file=sys.stderr)
+        print("[validate] INCOMPLETE - no path of the build machine could be derived "
+              "(HOME, USERPROFILE, SOURCE_DIR, the source tree, MOZBUILD_STATE_PATH, "
+              "the CI workspace: all empty, unset or a bare root), so the machine-path "
+              "scan had nothing to look for. Nothing here says the archives are free of "
+              "them. --no-site-patterns does not waive this.", file=sys.stderr)
+        return 3
+    if not extra_applied:
+        if waived:
             print("[validate] all checks passed, EXCEPT the site-name leak scan, which "
                   "was explicitly waived with --no-site-patterns.")
             print("[validate] Nothing here says these archives are free of site names. "

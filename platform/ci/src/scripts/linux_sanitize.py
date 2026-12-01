@@ -37,6 +37,23 @@ def _same_length(template: bytes, n: int) -> bytes:
     return template.ljust(n, b"_")[:n]
 
 
+def build_prefixes(env=None, home=None):
+    """(label, path, template) for the paths of the running build, specific first and the
+    home directory last. The one derivation of the build machine's own paths: this file
+    rewrites them in the binaries, and scripts/validate_release.py refuses any that is
+    still there, so the two cannot drift apart."""
+    env = os.environ if env is None else env
+    home = os.path.expanduser("~") if home is None else home
+    wanted = []
+    if env.get("SOURCE_DIR"):
+        wanted.append(("SOURCE_DIR", env["SOURCE_DIR"], _SRC_TEMPLATE))
+    wanted.append(("MOZBUILD_STATE_PATH",
+                   env.get("MOZBUILD_STATE_PATH") or os.path.join(home, ".mozbuild"),
+                   _STATE_TEMPLATE))
+    wanted.append(("home directory", home, _HOME_TEMPLATE))
+    return wanted
+
+
 def build_replacements(env=None, home=None):
     """(src_path, dst_path) pairs for this build, equal byte lengths.
 
@@ -54,16 +71,8 @@ def build_replacements(env=None, home=None):
     fix belongs here and not there, because the origin is that this file knew a few
     paths instead of knowing the home directory.
     """
-    env = os.environ if env is None else env
-    home = os.path.expanduser("~") if home is None else home
-    wanted = []
-    if env.get("SOURCE_DIR"):
-        wanted.append((env["SOURCE_DIR"], _SRC_TEMPLATE))
-    wanted.append((env.get("MOZBUILD_STATE_PATH") or os.path.join(home, ".mozbuild"),
-                   _STATE_TEMPLATE))
-    wanted.append((home, _HOME_TEMPLATE))
     pairs = []
-    for path, template in wanted:
+    for _label, path, template in build_prefixes(env, home):
         src = os.fsencode(path.replace("\\", "/")).rstrip(b"/")
         if len(src) < _MIN_PREFIX or any(src == s for s, _ in pairs):
             continue

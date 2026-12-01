@@ -293,7 +293,7 @@
   "scripts/cpu_watch.py": "009855f5aab195f43e811bc22c9c4df0ef874a0afaf5a914674af63d41072312",
   "scripts/gen_bundle_font_manifest.py": "f708a09da0a2e7f139a3f1373eccddde5db2daa92ec83212f8b7b8e275e26bf8",
   "scripts/linux_release.sh": "2e3be079196235e710c215819edfb99d64f44834ad3296569b22b041dc326bde",
-  "scripts/linux_sanitize.py": "ac33ef8a80f0963d5e79d7aa84c3fe894d9e0aaf389c54b343e6e94a8d46eb5d",
+  "scripts/linux_sanitize.py": "3e11d5de2cd113dc4dfa2020cec393a67de9424d7c8e7c88f960e479f4ee288f",
   "scripts/make_release.sh": "890e15e4d30b31b598292a45bade0aae606e971ad7ab89204c1f4cd986455553",
   "scripts/make_seal.py": "692a9da6cc56a37b1cf80f9cfb598c7a60aed3cb5fe2936b57e8f12185a29a53",
   "scripts/memory_watch.py": "a3fd881c364c4227c111373d172b8be15e3125249acd4c75a0795918c756865c",
@@ -314,7 +314,7 @@
   "scripts/toolchain_parity.py": "90e80af1d1379826137e7cf0800a16afee74f78aee477f9f4b4a5e481b82d24e",
   "scripts/toolchain_parity_exceptions.json": "7e2ed33497b24a1edd9279fcb1a9e98b7107909d1e06f385c00855cb084dbbd2",
   "scripts/upstream_toolchain.py": "010fd697dd225ab8c7d5a618fb2383598db2454c0ef753eb3370bffb7491c67f",
-  "scripts/validate_release.py": "f0eb1f62c310c96dbc2414fb1a01430536cb64135adbc429893c659e18b68aae"
+  "scripts/validate_release.py": "6bb39b2aaadffee7ee0bef36bc196657c2d4cbf28f93367f9785bad7378a257c"
  },
  "inventory": []
 }
