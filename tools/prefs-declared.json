@@ -1,1 +1,18 @@
-[]
+[
+ {
+  "name": "zoom.stealth.screen.device_height",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "declared per seed by the core's screen persona (core decision page-02); the engine default -1 means not declared, and Firefox then computes the value",
+  "decided_by": "core page-02"
+ },
+ {
+  "name": "zoom.stealth.screen.device_width",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "declared per seed by the core's screen persona (core decision page-02); the engine default -1 means not declared, and Firefox then computes the value",
+  "decided_by": "core page-02"
+ }
+]
