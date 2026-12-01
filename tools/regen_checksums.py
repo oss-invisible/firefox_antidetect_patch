@@ -46,12 +46,13 @@ def update(old_bytes: bytes, changes: dict) -> bytes:
 
 def disagreements(old_bytes: bytes, current: dict) -> list:
     """What differs between a checksum file and the files it describes (`current`: path to sha256): the paths
-    whose hash is another, listed and missing, present and unlisted. [] when it is exactly what the tool writes."""
+    whose hash is another, listed and missing, present and unlisted. [] when it is exactly what the tool writes.
+    The lines are data (path: how it differs), not failures: the caller says where, what to do and which rule."""
     old = json.loads(old_bytes.decode("utf-8"))["files"]
-    found = ["%s: hash differs" % p for p in sorted(current) if p in old and old[p] != current[p]]
-    found += ["%s: listed, file missing" % p for p in sorted(old) if p not in current]
-    found += ["%s: file not listed" % p for p in sorted(current) if p not in old]
-    return found
+    differences = ["%s: hash differs" % p for p in sorted(current) if p in old and old[p] != current[p]]
+    differences += ["%s: listed, file missing" % p for p in sorted(old) if p not in current]
+    differences += ["%s: file not listed" % p for p in sorted(current) if p not in old]
+    return differences
 
 
 def read_dir(crate: str) -> dict:
