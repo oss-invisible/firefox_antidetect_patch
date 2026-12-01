@@ -27,7 +27,7 @@ from legs import Leg
 
 @dataclass
 class Plan:
-    compile_cache: str            # gha | off (scripts/release_plan.py)
+    compile_cache: str            # disk | off (scripts/release_plan.py)
     sccache_path: str = ""
     pgo_dir: Path = Path("pgo")
     # upstream_toolchain.pgo(leg, out) -> lines; injected so the tests run offline
@@ -45,14 +45,14 @@ class Layer:
 
 def cache(leg: Leg, plan: Plan) -> Layer:
     lines = []
-    if plan.compile_cache == "gha":
+    if plan.compile_cache == "disk":
         if not plan.sccache_path:
-            raise ValueError("compile_cache=gha needs the pinned sccache's path")
+            raise ValueError("compile_cache=disk needs the pinned sccache's path")
         lines = ["ac_add_options --with-ccache=%s" % plan.sccache_path,
                  "mk_add_options 'export RUSTC_WRAPPER=%s'" % plan.sccache_path]
     return Layer("cache", (
         "The repository's sccache lines name it without a path (the path is the "
-        "machine's) and are removed here. With compile_cache=gha the pinned sccache "
+        "machine's) and are removed here. With compile_cache=disk the pinned sccache "
         "comes back by ABSOLUTE path: by name, configure takes the one mach "
         "downloads into ~/.mozbuild, another version on two of the three legs. "
         "compile_cache=off compiles cold for real."), lines)

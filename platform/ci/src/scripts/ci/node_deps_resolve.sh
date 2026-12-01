@@ -14,21 +14,35 @@
 # edge (that one, python3.12-venv on python3.12, perl on perl-base, lib32gcc-s1 on gcc-14-base, libc6-dev and libc6-i386 on libc6) meets the
 # versions the image has or the ones that upgrade them, from one archive at one moment.
 #
-# apt runs as whoever runs this, on private directories: its own sources (Ubuntu's archive: noble, noble-updates, noble-security), its own
-# lists and cache, the node's status file as the installed state, no lock. Nothing in /etc or /var is read or written, so no root.
+# apt runs as whoever runs this, on private directories: its own sources, its own lists and cache, the node's status file as the installed state,
+# no lock. Nothing in /etc or /var is written, so no root.
+#
+# The archive is the one the hosted runner itself reads its packages from, so the run depends on GitHub's mirror and on no archive of its own
+# choosing. The script reads the runner's apt configuration, /etc/apt/sources.list.d/*.sources (deb822, `URIs:` and `Suites:`) and
+# /etc/apt/sources.list and sources.list.d/*.list (`deb [options] URI suite components`), and takes, for each of the pockets noble,
+# noble-updates and noble-security, the URI of the first enabled `deb` entry that names it (the image may point the security pocket at another URI
+# than the others; each pocket keeps its own). The URI is used as declared, `mirror+file:/etc/apt/apt-mirrors.txt` included: apt's mirror method
+# tries the image's mirrors in the order of that file, as the runner's own `apt-get update` does. Every component is taken, the keyring is Ubuntu's.
+# If no file can be read, or a pocket is named by no entry, the script stops and says which files it looked for and which pocket is missing.
 #
 # The list is read from node_bootstrap.sh: one place for every package. Environment, for a test or another mirror:
-#   NODE_DEPS_ARCHIVE         the archive (default http://archive.ubuntu.com/ubuntu; a file: URL works)
+#   NODE_DEPS_ARCHIVE         one archive for all three pockets, instead of the runner's configuration (a file: URL works)
+#   NODE_DEPS_SOURCES         the files, or folders of files, with the apt configuration to read, blank separated
+#                             (default /etc/apt/sources.list /etc/apt/sources.list.d)
 #   NODE_DEPS_SOURCE_OPTIONS  the options of each source line (default signed-by=<Ubuntu's keyring>)
 #   NODE_DEPS_BOOT            the file with the PACKAGES=( ... ) array (default node_bootstrap.sh next to this script)
 #   NODE_DEPS_TRIES           tries of `apt-get update` (default 5, a pause of 20 s between them)
+#   NODE_DEPS_DEADLINE_S      seconds for the indexes and the download together (default 780, inside the step's 15 minutes): when they
+#                             are not done by then the script stops and names the archive
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BOOT="${NODE_DEPS_BOOT:-$HERE/node_bootstrap.sh}"
-ARCHIVE="${NODE_DEPS_ARCHIVE:-http://archive.ubuntu.com/ubuntu}"
 SOURCE_OPTIONS="${NODE_DEPS_SOURCE_OPTIONS:-signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg}"
 TRIES="${NODE_DEPS_TRIES:-5}"
+DEADLINE_S="${NODE_DEPS_DEADLINE_S:-780}"
+POCKETS=(noble noble-updates noble-security)
+BEGAN="$(date +%s)"
 
 die() { echo "node_deps_resolve: ERROR: $*" >&2; exit 1; }
 [ "$#" = 2 ] || die "usage: node_deps_resolve.sh DPKG_STATUS OUT_DIR"
@@ -39,6 +53,58 @@ OUT="$2"
 case "$SOURCE_OPTIONS" in
   signed-by=*) [ -f "${SOURCE_OPTIONS#signed-by=}" ] || die "no keyring ${SOURCE_OPTIONS#signed-by=}: Ubuntu's archive cannot be checked" ;;
 esac
+
+# The enabled `deb` entries of apt configuration files, as "pocket URI" per line, for the pockets this script resolves: deb822 stanzas (Types, URIs,
+# Suites, Enabled) and one-line entries (`deb [options] URI suite components`) alike, the first URI of a stanza, a file's order kept.
+pockets_of() {
+  awk -v want="${POCKETS[*]}" '
+    function flush(   i, n, u, s) {
+      if (val["uris"] != "" && val["suites"] != "" && (" " tolower(val["types"]) " ") ~ / deb / && tolower(val["enabled"]) != "no") {
+        split(val["uris"], u, " "); n = split(val["suites"], s, " ")
+        for (i = 1; i <= n; i++) if (index(" " want " ", " " s[i] " ")) print s[i], u[1]
+      }
+      split("", val); field = ""
+    }
+    FNR == 1 { flush() }
+    { gsub(/\r/, "") }
+    /^[ \t]*#/ { next }
+    /^[ \t]*$/ { flush(); next }
+    /^deb[ \t]/ { line = $0; gsub(/\[[^]]*\]/, "", line); n = split(line, w, /[ \t]+/); if (n >= 3 && index(" " want " ", " " w[3] " ")) print w[3], w[2]; next }
+    /^[ \t]/ { if (field != "") val[field] = val[field] " " $0; next }
+    /^[A-Za-z0-9-]+:/ { k = tolower($0); sub(/:.*/, "", k); v = $0; sub(/^[^:]*:[ \t]*/, "", v); val[k] = v; field = k; next }
+    END { flush() }' "$@"
+}
+
+# One archive per pocket: the one the hosted runner itself reads, from its own apt configuration; never a default of ours.
+declare -A URI_OF
+if [ -n "${NODE_DEPS_ARCHIVE:-}" ]; then
+  for pocket in "${POCKETS[@]}"; do URI_OF[$pocket]="$NODE_DEPS_ARCHIVE"; done
+else
+  read -r -a LOOKED <<< "${NODE_DEPS_SOURCES:-/etc/apt/sources.list /etc/apt/sources.list.d}"
+  CONFIG=()
+  for path in "${LOOKED[@]}"; do
+    if [ -d "$path" ]; then
+      for file in "$path"/*.sources "$path"/*.list; do
+        if [ -f "$file" ] && [ -r "$file" ]; then CONFIG+=("$file"); fi
+      done
+    elif [ -f "$path" ] && [ -r "$path" ]; then
+      CONFIG+=("$path")
+    fi
+  done
+  [ "${#CONFIG[@]}" -gt 0 ] || die "no apt configuration to take the archive from: looked for a readable file or *.sources / *.list files in ${LOOKED[*]} (this is not a hosted runner; NODE_DEPS_ARCHIVE names an archive outright)"
+  while read -r pocket uri; do
+    [ -n "${URI_OF[$pocket]:-}" ] || URI_OF[$pocket]="${uri%/}"
+  done < <(pockets_of "${CONFIG[@]}")
+  MISSING=()
+  for pocket in "${POCKETS[@]}"; do
+    [ -n "${URI_OF[$pocket]:-}" ] || MISSING+=("$pocket")
+  done
+  [ "${#MISSING[@]}" = 0 ] || die "no enabled deb entry for the pocket(s) ${MISSING[*]} in ${CONFIG[*]}: the archive cannot be taken from the runner's configuration"
+fi
+ARCHIVE=""
+for pocket in "${POCKETS[@]}"; do
+  case " $ARCHIVE " in *" ${URI_OF[$pocket]} "*) ;; *) ARCHIVE="${ARCHIVE:+$ARCHIVE }${URI_OF[$pocket]}" ;; esac
+done
 
 # The PACKAGES=( ... ) array, comments dropped.
 mapfile -t PACKAGES < <(sed -n '/^PACKAGES=(/,/^)/p' "$BOOT" | sed '1d;$d' | sed 's/#.*//' | tr -s ' \t' '\n' | sed '/^$/d')
@@ -52,8 +118,8 @@ mkdir -p "$OUT"
 DEBS="$(cd "$OUT" && pwd)"
 mkdir -p "$DEBS/partial" "$WORK/lists" "$WORK/cache" "$WORK/sources.list.d" "$WORK/preferences.d"
 : > "$WORK/preferences"
-for pocket in noble noble-updates noble-security; do
-  echo "deb [$SOURCE_OPTIONS] $ARCHIVE $pocket main restricted universe multiverse"
+for pocket in "${POCKETS[@]}"; do
+  echo "deb [$SOURCE_OPTIONS] ${URI_OF[$pocket]} $pocket main restricted universe multiverse"
 done > "$WORK/sources.list"
 
 export LANG=C.UTF-8
@@ -66,8 +132,17 @@ APT=(apt-get -q
   -o APT::Sandbox::User=root -o Acquire::Languages=none -o Acquire::Retries=5
   -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60)
 
+# apt's own call held to what is left of the deadline: a stop names the archive instead of the step's timeout cutting the log off.
+bounded() {
+  local left=$(( DEADLINE_S - ($(date +%s) - BEGAN) )) rc=0
+  [ "$left" -gt 0 ] || die "$ARCHIVE did not answer in time: the indexes or packages were not done in ${DEADLINE_S} s"
+  timeout -k 10 "$left" "$@" || rc=$?
+  [ "$rc" != 124 ] || die "$ARCHIVE did not answer in time: the indexes or packages were not done in ${DEADLINE_S} s"
+  return "$rc"
+}
+
 for try in $(seq "$TRIES"); do
-  "${APT[@]}" -o APT::Update::Error-Mode=any update && break
+  bounded "${APT[@]}" -o APT::Update::Error-Mode=any update && break
   [ "$try" != "$TRIES" ] || die "the indexes of $ARCHIVE did not download in $TRIES tries"
   echo "   the indexes of $ARCHIVE failed (try $try), again in 20 s"; sleep 20
 done
@@ -75,8 +150,7 @@ done
 echo "== every .deb the list needs on the node's image"
 START="$(date +%s)"
 # apt's account of a refusal (the packages with unmet dependencies) is on its stdout: the log is shown whole when it fails.
-"${APT[@]}" install -y --download-only --no-install-recommends "${PACKAGES[@]}" > "$WORK/install.log" 2>&1 \
-  || { cat "$WORK/install.log" >&2; die "apt could not resolve the list against the node's image"; }
+bounded "${APT[@]}" install -y --download-only --no-install-recommends "${PACKAGES[@]}" > "$WORK/install.log" 2>&1   || { cat "$WORK/install.log" >&2; die "apt could not resolve the list against the node's image ($ARCHIVE)"; }
 rm -rf "$DEBS/partial" "$DEBS/lock"
 shopt -s nullglob
 FILES=("$DEBS"/*.deb)

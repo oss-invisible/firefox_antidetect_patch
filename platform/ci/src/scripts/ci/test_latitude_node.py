@@ -10,7 +10,7 @@ Each group runs on its own: an exception is that group's failure, not the file's
     have finished;
   the watch: both legs at once on the one node; GitHub's blips, the list's false alarms, a
     machine and a job as two witnesses in either order; the node kept while any leg needs
-    it; a lost machine is lost to both legs, then one re-launch by value, the node off first
+    it; a lost machine is lost to both legs, then the run fails with one line, the node off first
     and cancel last, never two, never of a run someone cancelled, never after a red leg,
     never of other code;
   the sweeper: only our names, and the machine freed behind a watch that died;
@@ -155,21 +155,13 @@ class FakeGitHub:
     def __init__(self, jit_status=201, online=True, log=None):
         self.jit_status, self.online = jit_status, online
         self.jits, self.dispatches, self.cancels, self.removed = [], [], [], []
-        self.jobs_answers, self.run_status, self.runners, self.past_runs = [], {}, [], []
+        self.jobs_answers, self.run_status, self.runners, self.past_runs = [], {}, [], []   # dispatches: never filled, nothing dispatches
         self.log = log if log is not None else []
-        self.head, self.run_conclusion, self.on_head, self.on_dispatch = HEAD, None, None, None
+        self.run_conclusion = None
         self.busy_ids = ()
 
     def __call__(self, method, url, headers, body):
         path = url.split("api.github.com", 1)[1]
-        if "/git/ref/heads/" in path:
-            if self.on_head:
-                self.on_head()
-            if self.head == "down":
-                return 503, b"busy"
-            if self.head is None:
-                return 404, b'{"message":"Not Found"}'
-            return 200, json.dumps({"object": {"sha": self.head}}).encode()
         if path.endswith("generate-jitconfig"):
             sent = json.loads(body)
             self.jits.append(sent)
@@ -197,22 +189,11 @@ class FakeGitHub:
             if answer == "garbage":
                 return 200, b"<html>"
             return 200, json.dumps({"jobs": answer}).encode()
-        if path.endswith("/dispatches"):
-            sent = json.loads(body)
-            if self.on_dispatch:
-                answer = self.on_dispatch(sent)
-                if answer:
-                    return answer
-            self.dispatches.append(sent)
-            self.log.append("dispatch")
-            self.past_runs.append({"id": 77, "html_url": "https://github.com/o/r/actions/runs/77",
-                                   "display_title": t.relaunch_title(sent["inputs"].get("relaunch_of"))})
-            return 204, b""
         if path.endswith("/cancel"):
             self.cancels.append(path)
             self.log.append("cancel")
             return 202, b""
-        if "/workflows/release.yml/runs?" in path:
+        if "/workflows/release.yml/runs?" in path:          # the sweeper's list of the runs in progress
             return 200, json.dumps({"workflow_runs": self.past_runs}).encode()
         if "/actions/runs/" in path:
             run = path.rsplit("/", 1)[1]
@@ -323,11 +304,13 @@ DEAD_W = job(WIN, conclusion="failure", steps=("success", None, None), completed
 # The same with a cancel: cancelled at the cancel + 5:00, the same steps. A person's, whatever the machine.
 CANCELLED_W = job(WIN, conclusion="cancelled", steps=("success", None, None), completed="2026-11-03T11:59:00Z", runner="ci5a1w")
 QUEUE_CANCELLED_W = job(WIN, conclusion="cancelled")
-INPUTS = {"kind": "candidate", "compile_cache": "gha", "core_ref": "main", "wrapper_ref": "v1", "relaunch_of": "5"}
+def lost_line(*legs):
+    """The one line a lost node leaves, as the RunOutcomes importer reads it."""
+    return "infrastructure: node lost (%s, %s)" % (" and ".join(legs), t.LOST_REASON)
 
 
-def watched(answers, nodes=t.NODE_MARK, status=t.RUNNING, answering=True, relaunch_of="", limit=6 * 3600, past_runs=(), gh=None,
-            rows=(ROW_X,), api=None, sha=HEAD, probe=None):
+def watched(answers, nodes=t.NODE_MARK, status=t.RUNNING, answering=True, limit=6 * 3600, past_runs=(), gh=None,
+            rows=(ROW_X,), api=None, probe=None, summary=None):
     """watch() to its verdict, on a clock that only moves when it sleeps. answering: is the
     node's sshd there: a bool, or a function of the seconds since the start. One node: both
     legs ask the same machine, and both lose it together.
@@ -343,8 +326,13 @@ def watched(answers, nodes=t.NODE_MARK, status=t.RUNNING, answering=True, relaun
     def answers_at(host, port):
         assert (host, port) == ("1.1.1.1", 22), host
         return answering(clock.now) if callable(answering) else answering
-    result, said = quiet(t.watch, latitude, github, 5, 1, "main", INPUTS, relaunch_of, probe or answers_at,
-                         lambda: NOW + clock.now, clock.sleep, 60, limit, sha=sha)
+    if summary is not None:
+        os.environ["GITHUB_STEP_SUMMARY"] = str(summary)
+    try:
+        result, said = quiet(t.watch, latitude, github, 5, 1, probe or answers_at, lambda: NOW + clock.now, clock.sleep, 60, limit)
+    finally:
+        if summary is not None:
+            os.environ.pop("GITHUB_STEP_SUMMARY", None)
     return result, gh, api, log, said, clock
 
 
@@ -773,12 +761,12 @@ def group_bootstrap():
     out.append(("bootstrap: a failed index stops it, by name",
                 bootstrap.count("apt-get update -qq -o APT::Update::Error-Mode=any") == 1 and "apt-get update -qq\n" not in bootstrap))
     out.append(("bootstrap: every download by version and sha256, nothing else fetched, the runner's version pinned",
-                all(v in bootstrap for v in ("RUNNER_VERSION=", "RUNNER_SHA256=", "NODE_SHA256=", "RUSTUP_SHA256=", "GLSLANG_SHA256="))
-                and bootstrap.count("fetch \"https://") == 2 and bootstrap.count('fetch "$(asset_api_url ') == 2 and bootstrap.count('fetch "$GLSLANG_URL" "$GLSLANG_SHA256"') == 1
+                all(v in bootstrap for v in ("RUNNER_VERSION=", "RUNNER_SHA256=", "NODE_SHA256=", "RUSTUP_SHA256="))
+                and bootstrap.count("fetch \"https://") == 2 and bootstrap.count('fetch "$(asset_api_url ') == 2
                 and bootstrap.count("CPYTHON=(") == 1 and bootstrap.count('fetch "$(asset_api_url actions/python-versions') == 1
                 and "cmake -S" not in bootstrap and "KhronosGroup" not in bootstrap))
     as_runner = next(l for l in bootstrap.splitlines() if l.startswith("as_runner()"))
-    out.append(("bootstrap: its checks see the PATH the job will have, where glslang 14 comes before Ubuntu's 11.8",
+    out.append(("bootstrap: its checks see the PATH the job will have, /usr/local/bin before /usr/bin",
                 "/usr/local/bin:" in as_runner and as_runner.index("/usr/local/bin") < as_runner.index("/usr/bin")
                 and "/usr/local/bin:/usr/sbin:/usr/bin" in bootstrap.split("> $R/.path")[0].rsplit("echo ", 1)[1]))
     out.append(("bootstrap: the job's user has no sudo, and the script stops if it finds one",
@@ -822,7 +810,7 @@ def group_false_lost():
     then_done = [[RUN_L, RUN_W]] * 40 + [[GREEN_L, GREEN_W]]
     result, gh, api, _, _, _ = watched(list(then_done), nodes="")
     # With no row and no address kept, the list is all there is: the other witness is the address it saw.
-    out.append(("list: a node gone from the list from the first look, with nothing else to ask, and its leg running: lost at the limit", result == "lost" and len(gh.dispatches) == 1))
+    out.append(("list: a node gone from the list from the first look, with nothing else to ask, and its leg running: lost at the limit", result == "failed" and gh.dispatches == []))
 
     class ListLosesIt(FakeLatitude):
         polls = 0
@@ -838,7 +826,7 @@ def group_false_lost():
     result, gh, api, _, _, _ = watched(list(then_done), status="pending")
     out.append(("list: another status with sshd answering: not lost", result == "done" and gh.dispatches == []))
     result, gh, api, _, _, _ = watched(list(then_done), rows=(dict(ROW_X, PodPhase="x: Pending"),))
-    out.append(("list: a pod not Running from the first look: no address, the leg left to the list", result == "lost"))
+    out.append(("list: a pod not Running from the first look: no address, the leg left to the list", result == "failed"))
     result, gh, _, _, _, _ = watched(list(then_done), answering=lambda s: s >= 5 * 60)
     out.append(("both: down for the old 5 minutes, then sshd back: not lost", result == "done" and gh.dispatches == []))
     out.append(("the limit is at least 15 minutes", t.DOWN_LIMIT_S >= 15 * 60))
@@ -891,21 +879,21 @@ def group_lost_either_order():
                 not t.died_silently(RED_L) and not t.died_silently(GREEN_L) and not t.died_silently(job(LINUX, conclusion="skipped"))))
     result, gh, api, _, _, clock = watched([[RUN_L, RUN_W]], nodes="", answering=False)
     out.append(("first the machines: gone from the list, GitHub still says in progress: lost at the limit",
-                result == "lost" and len(gh.dispatches) == 1 and t.DOWN_LIMIT_S <= clock.now <= t.DOWN_LIMIT_S + 300))
+                result == "failed" and gh.dispatches == [] and t.DOWN_LIMIT_S <= clock.now <= t.DOWN_LIMIT_S + 300))
     result, gh, api, _, _, clock = watched([[DEAD_L, DEAD_W]], answering=False)
     out.append(("first GitHub: the jobs failed at once, the list still says running, sshd silent: lost at the limit, and only at it",
-                result == "lost" and len(gh.dispatches) == 1 and t.DOWN_LIMIT_S <= clock.now <= t.DOWN_LIMIT_S + 300))
+                result == "failed" and gh.dispatches == [] and t.DOWN_LIMIT_S <= clock.now <= t.DOWN_LIMIT_S + 300))
     result, gh, api, _, _, clock = watched([[RUN_L, RUN_W]], answering=False)
     out.append(("silence: the API says running, sshd silent, GitHub says in progress: lost at the limit, it does not wait for GitHub",
-                result == "lost" and len(gh.dispatches) == 1 and t.DOWN_LIMIT_S <= clock.now <= t.DOWN_LIMIT_S + 300))
+                result == "failed" and gh.dispatches == [] and t.DOWN_LIMIT_S <= clock.now <= t.DOWN_LIMIT_S + 300))
     result, gh, api, _, said, _ = watched([[DEAD_L, GREEN_W]])
-    out.append(("a leg with no failed step on a machine that answers: not a lost machine, no re-launch, it says so, and the node is left for stop-node",
-                result == "done" and gh.dispatches == [] and "no re-launch" in said and api.deleted == []))
+    out.append(("a leg with no failed step on a machine that answers: not a lost machine, it says so, and the node is left for stop-node",
+                result == "done" and gh.dispatches == [] and "not a lost machine" in said and api.deleted == []))
     result, gh, api, _, said, _ = watched([[GREEN_L, DEAD_W]])
     out.append(("the same the other way round: the node kept, though the other leg needs it no more",
                 result == "done" and gh.dispatches == [] and W in said and api.deleted == []))
     result, gh, _, _, _, _ = watched([[RED_L, GREEN_W]], answering=False, nodes="")
-    out.append(("a compile error is a defect, whatever the machine does: no re-launch", result == "done" and gh.dispatches == []))
+    out.append(("a compile error is a defect, whatever the machine does", result == "done" and gh.dispatches == []))
     result, gh, _, _, _, _ = watched([[job(LINUX, conclusion="cancelled", steps=("success", "cancelled")), job(WIN, conclusion="cancelled")]])
     out.append(("a run cancelled by hand does not come back", result == "done" and gh.dispatches == []))
     machine = t.Machine(("h", 1))
@@ -921,51 +909,47 @@ def group_two_legs():
     runs = [[RUN_L, RUN_W]] * 3
     result, gh, api, log, _, clock = watched(runs + [[GREEN_L, RUN_W]] * 3 + [[GREEN_L, GREEN_W]])
     first_only, _, early, _, _, _ = watched(runs + [[GREEN_L, RUN_W]], limit=10 * 60)
-    out.append(("both healthy: done, with no re-launch, the node deleted once both legs ended, not when the first did",
+    out.append(("both healthy: done, the node deleted once both legs ended, not when the first did",
                 result == "done" and gh.dispatches == [] and gh.cancels == [] and log == ["delete dpl_x"]
                 and first_only == "continue" and early.deleted == []))
     result, gh, api, log, _, _ = watched(runs + [[RED_L, RUN_W]] * 3 + [[RED_L, GREEN_W]])
-    out.append(("a red leg, no loss: the other goes on, on the node, no re-launch, this job does not end the run",
+    out.append(("a red leg, no loss: the other goes on, on the node, this job does not end the run",
                 result == "done" and gh.dispatches == [] and gh.cancels == [] and log == ["delete dpl_x"]))
 
     result, gh, api, log, said, clock = watched([[RUN_L, RUN_W]], answering=False)
-    out.append(("loss of the machine mid-build: both legs lose it together, the node goes at the limit, then one re-launch, this run's cancel last",
-                result == "lost" and log == ["delete dpl_x", "dispatch", "cancel"] and t.DOWN_LIMIT_S <= clock.now <= t.DOWN_LIMIT_S + 300
-                and len(gh.dispatches) == 1 and len(gh.cancels) == 1 and "the machine of %s and %s was lost" % (L, W) in said))
+    out.append(("loss of the machine mid-build: both legs lose it together, the node goes at the limit, then the run fails with the one line, this run's cancel last, and nothing is dispatched",
+                result == "failed" and log == ["delete dpl_x", "cancel"] and t.DOWN_LIMIT_S <= clock.now <= t.DOWN_LIMIT_S + 300
+                and gh.dispatches == [] and len(gh.cancels) == 1 and "::error::" + lost_line(L, W) in said))
     result, gh, api, log, said, clock = watched([[DEAD_L, RUN_W]], answering=False)
     out.append(("loss: GitHub has failed one leg's job and still says the other's is in progress: both lost at the limit, it does not wait for GitHub",
-                result == "lost" and len(gh.dispatches) == 1 and t.DOWN_LIMIT_S <= clock.now <= t.DOWN_LIMIT_S + 300))
+                result == "failed" and gh.dispatches == [] and t.DOWN_LIMIT_S <= clock.now <= t.DOWN_LIMIT_S + 300))
     result, gh, api, log, said, clock = watched([[GREEN_L, RUN_W]], answering=False)
-    out.append(("a leg already green, then the machine lost: re-launch of the whole run, the green one comes back through the cache; the annotation names only the lost leg",
-                result == "lost" and gh.dispatches[0]["inputs"]["relaunch_of"] == "5" and api.deleted == ["dpl_x"]
-                and "::warning::the machine of %s was lost" % W in said and "the machine of %s" % L not in said))
+    out.append(("a leg already green, then the machine lost: the run fails and the line names only the lost leg",
+                result == "failed" and gh.dispatches == [] and api.deleted == ["dpl_x"] and "::error::" + lost_line(W) in said and "node lost (%s" % L not in said))
     result, gh, api, log, said, clock = watched([[RUN_L, GREEN_W]], answering=False)
-    out.append(("the same the other way round", result == "lost" and len(gh.dispatches) == 1 and api.deleted == ["dpl_x"]
-                and "::warning::the machine of %s was lost" % L in said and "the machine of %s" % W not in said))
+    out.append(("the same the other way round", result == "failed" and gh.dispatches == [] and api.deleted == ["dpl_x"]
+                and "::error::" + lost_line(L) in said and "node lost (%s" % W not in said))
     result, gh, api, log, said, clock = watched([[RED_L, RUN_W]], answering=False)
-    out.append(("a leg ended red, then the machine lost: no re-launch, it would fail again, the run fails and says why",
-                result == "failed" and gh.dispatches == [] and len(gh.cancels) == 1 and "no re-launch" in said and "%s ended red" % L in said
+    out.append(("a leg ended red, then the machine lost: the run fails and says why, without the lost-node line (a new run would fail again)",
+                result == "failed" and gh.dispatches == [] and len(gh.cancels) == 1 and "%s ended red" % L in said and "infrastructure: node lost" not in said
                 and api.deleted == ["dpl_x"] and clock.now >= t.DOWN_LIMIT_S))
-    result, gh, api, log, said, clock = watched([[GREEN_L, RUN_W]], answering=False, relaunch_of="4")
-    out.append(("second loss, a leg already green: the run fails, no third try",
-                result == "failed" and gh.dispatches == [] and len(gh.cancels) == 1 and "second loss" in said))
     result, gh, api, log, said, clock = watched([[RUN_L, RUN_W]] * 5 + [[RUN_L, CANCELLED_W]], answering=False)
-    out.append(("the machine silent, then a person cancels: no re-launch, the node off",
+    out.append(("the machine silent, then a person cancels: no failure, the node off",
                 result == "done" and gh.dispatches == [] and gh.cancels == [] and api.deleted == ["dpl_x"]))
     result, gh, api, log, said, clock = watched([[QUEUED_L, QUEUED_W]], answering=False)
-    out.append(("the machine lost before either leg started: lost at the limit, one re-launch, both named",
-                result == "lost" and api.deleted == ["dpl_x"] and len(gh.dispatches) == 1 and L in said and W in said
+    out.append(("the machine lost before either leg started: lost at the limit, the run fails, both named",
+                result == "failed" and api.deleted == ["dpl_x"] and gh.dispatches == [] and "::error::" + lost_line(L, W) in said
                 and t.DOWN_LIMIT_S <= clock.now <= t.DOWN_LIMIT_S + 300))
     result, gh, api, log, said, clock = watched([[QUEUED_L, RUN_W]] * (int(t.STUCK_S / 60) + 30) + [[QUEUED_L, GREEN_W]])
-    out.append(("a runner not coming for one leg: the node stays for the healthy leg, which finishes, then the node goes and the run fails, no re-launch",
+    out.append(("a runner not coming for one leg: the node stays for the healthy leg, which finishes, then the node goes and the run fails",
                 result == "failed" and log == ["delete dpl_x", "cancel"] and gh.dispatches == [] and "not coming" in said and clock.now >= t.STUCK_S + 30 * 60))
     result, gh, api, log, said, _ = watched([[RUN_L, RUN_W]], answering=False, api=_refuses_delete_of("dpl_x", first=3))
-    out.append(("the node's delete refused for a while: asked again until it is gone, and only then the dispatch",
-                result == "lost" and api.deleted == ["dpl_x"] and log == ["delete dpl_x", "dispatch", "cancel"] and api.nodes == [] and len(gh.dispatches) == 1))
+    out.append(("the node's delete refused for a while: asked again until it is gone, and only then the failure",
+                result == "failed" and api.deleted == ["dpl_x"] and log == ["delete dpl_x", "cancel"] and api.nodes == [] and gh.dispatches == []))
     # 1 refusal: the watch's own delete, on the very poll that concludes.
     result, gh, api, log, said, _ = watched([[RUN_L, GREEN_W]], answering=False, api=_refuses_delete_of("dpl_x", first=1))
-    out.append(("the node still on when the run concludes: free before the dispatch all the same",
-                result == "lost" and log == ["delete dpl_x", "dispatch", "cancel"] and api.nodes == []))
+    out.append(("the node still on when the run concludes: free before the failure all the same",
+                result == "failed" and log == ["delete dpl_x", "cancel"] and api.nodes == []))
     result, gh, api, log, said, _ = watched([[QUEUED_L, RUN_W]] * (int(t.STUCK_S / 60) + 30) + [[QUEUED_L, GREEN_W]], api=_refuses_delete_of("dpl_x", first=4))
     out.append(("the same when the run fails instead: no node left on", result == "failed" and api.nodes == []))
     return out
@@ -983,37 +967,25 @@ def _refuses_delete_of(node_id, first):
     return Refuses()
 
 
-def group_relaunch():
-    """Decision 3 and findings 3, 13, 17: once, by value, in the right order."""
+def group_lost_node():
+    """A lost node fails the run with one fixed line, in the log and in the step summary, and nothing re-launches it (ci-71 item 2)."""
     out = []
     lost = [[RUN_L, RUN_W]]
-    result, gh, api, log, said, _ = watched(list(lost), nodes="", answering=False)
-    out.append(("re-launch: one, with the run's own inputs by value and its mark",
-                result == "lost" and gh.dispatches == [{"ref": "main", "inputs": INPUTS}] and len(gh.cancels) == 1))
-    out.append(("re-launch: the nodes first, seen gone, then the dispatch, this run's cancel last", log[-2:] == ["dispatch", "cancel"]))
-    result, gh, api, log, _, _ = watched([[DEAD_L, GREEN_W]], answering=False)
-    out.append(("re-launch: the node gone before the dispatch, seen gone, whichever leg was lost",
-                result == "lost" and log == ["delete dpl_x", "dispatch", "cancel"] and api.nodes == []))
-    out.append(("re-launch: the refs are explicit, a pushed tag's empty ones no longer pick a default",
-                t.relaunch_inputs(5, "release", "firefox-55", "gha", "engine/firefox-55", "v1", "true", "*") ==
-                {"kind": "release", "compile_cache": "gha", "core_ref": "engine/firefox-55", "wrapper_ref": "v1", "relaunch_of": "5",
-                 "release_tag": "firefox-55", "gtests": "true", "gtest_filter": "*"}))
-    for bad in (("", "v1"), ("main", "")):
-        try:
-            t.relaunch_inputs(5, "candidate", "", "gha", *bad)
-            refused = False
-        except t.NodeError:
-            refused = True
-        out.append(("re-launch: no ref, no re-launch (%r)" % (bad,), refused))
-    result, gh, api, log, said, _ = watched(list(lost), nodes="", answering=False, relaunch_of="4")
-    out.append(("second loss: no dispatch, the run fails and says it was the second, and a queued leg does not wait 24 hours",
-                result == "failed" and gh.dispatches == [] and len(gh.cancels) == 1 and "second loss" in said))
-    titled = [{"display_title": t.relaunch_title(5)}]
-    result, gh, api, log, said, _ = watched(list(lost), nodes="", answering=False, past_runs=titled)
-    out.append(("double dispatch: a re-launch of this run already there: not another, and this run still ends",
-                result == "lost" and gh.dispatches == [] and len(gh.cancels) == 1 and "already" in said))
-    result, gh, api, log, said, _ = watched(list(lost), nodes="", answering=False, past_runs=[{"display_title": t.relaunch_title(6)}])
-    out.append(("double dispatch: another run's re-launch is not this run's", len(gh.dispatches) == 1))
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        summary = Path(tmp) / "summary.md"
+        result, gh, api, log, said, _ = watched(list(lost), nodes="", answering=False, summary=summary)
+        written = summary.read_text(encoding="utf-8") if summary.is_file() else ""
+    line = lost_line(L, W)
+    out.append(("lost node: the run fails with `infrastructure: node lost (<legs>, <reason>)`, once in the log (as an error) and once, alone on its line, in the step summary",
+                result == "failed" and said.count(line) == 1 and "::error::" + line in said and written == line + "\n"
+                and line == t.LOST_LINE % (L + " and " + W, t.LOST_REASON)))
+    out.append(("lost node: nothing is dispatched, the nodes go first, seen gone, this run's cancel is last",
+                gh.dispatches == [] and log == ["cancel"] and len(gh.cancels) == 1))
+    result, gh, api, log, said, _ = watched([[DEAD_L, GREEN_W]], answering=False)
+    out.append(("lost node: whichever leg was lost, the node is gone before the cancel", result == "failed" and log == ["delete dpl_x", "cancel"] and api.nodes == []))
+    source = Path(t.__file__).read_text(encoding="utf-8").lower()
+    out.append(("lost node: latitude_node.py cannot ask GitHub to run a workflow: no dispatch and no re-launch of a run is left in it", "dispatch" not in source and "relaunch" not in source))
     return out
 
 
@@ -1027,11 +999,11 @@ def group_stuck():
     out.append(("stuck: not on a label of someone else's", not t.stuck([dict(old_w, labels=["ubuntu-24.04"])], NOW)))
     out.append(("stuck: queued alone past the limit", t.stuck([GREEN_L, old_w], NOW)))
     result, gh, api, _, said, clock = watched([[old_l, old_w]])
-    out.append(("a leg whose runner never comes, on a machine that answers: the run fails in bounded time, no re-launch, the nodes off, GitHub's old times not counted",
+    out.append(("a leg whose runner never comes, on a machine that answers: the run fails in bounded time, the nodes off, GitHub's old times not counted",
                 result == "failed" and gh.dispatches == [] and len(gh.cancels) == 1 and api.deleted == ["dpl_x"] and "not coming" in said
                 and t.STUCK_S <= clock.now <= t.STUCK_S + 120))
-    result, gh, _, _, _, _ = watched([[old_l, old_w]], nodes="", answering=False)
-    out.append(("the same with the machine gone: lost", result == "lost" and len(gh.dispatches) == 1))
+    result, gh, _, _, said, _ = watched([[old_l, old_w]], nodes="", answering=False)
+    out.append(("the same with the machine gone: lost, and the run fails with the line", result == "failed" and gh.dispatches == [] and "node lost" in said))
     out.append(("the sweeper gives the watch time to speak first: well past its stuck limit and its lost limit",
                 t.SWEEP_STUCK_S >= t.STUCK_S + t.DOWN_LIMIT_S and t.SWEEP_STUCK_S >= 45 * 60))
     gh = FakeGitHub()
@@ -1060,8 +1032,8 @@ def group_watch_stages():
     out.append(("a next watch job: both legs ended and the node already gone: done at once, nothing read as lost",
                 result == "done" and gh.dispatches == [] and clock.now == 0))
     result, gh, api, log, said, clock = watched([[DEAD_L, RUN_W]] * 40 + [[DEAD_L, GREEN_W]], nodes="")
-    out.append(("a next watch job: the node gone (deleted, or lost between two jobs) with a leg dead and the other still said to run: seen again from what GitHub and the API say, both lost at the limit, one re-launch",
-                result == "lost" and len(gh.dispatches) == 1 and t.DOWN_LIMIT_S <= clock.now <= t.DOWN_LIMIT_S + 300))
+    out.append(("a next watch job: the node gone (deleted, or lost between two jobs) with a leg dead and the other still said to run: seen again from what GitHub and the API say, both lost at the limit, the run fails",
+                result == "failed" and gh.dispatches == [] and t.DOWN_LIMIT_S <= clock.now <= t.DOWN_LIMIT_S + 300))
     result, gh, api, log, said, clock = watched([[DEAD_L, RUN_W]] * 3 + [[DEAD_L, GREEN_W]])
     out.append(("a next watch job: a dead runner's leg the last one left with its node, the machine answering: no loss, the node kept for stop-node",
                 result == "done" and gh.dispatches == [] and api.deleted == []))
@@ -1281,7 +1253,7 @@ def runner_case(leaks) -> dict:
 
 
 def group_node_deps():
-    """The node's packages come from a closure resolved against the node's own image, its glslang from one fixed asset, everything else by
+    """The node's packages come from a closure resolved against the node's own image (glslang-tools among them, at an exact version), everything else by
     version and sha256. Ubuntu's snapshot service, where they came from at every start, was down for most of 2026-11-04 (503, 502); a closure
     fixed once failed on a provider image newer than it."""
     out = []
@@ -1289,38 +1261,34 @@ def group_node_deps():
     resolver = (HERE / t.RESOLVER).read_text(encoding="utf-8").replace("\r\n", "\n")
     out.append(("node deps: the old archive and its builder are gone, and nothing names them",
                 not (HERE / "node_deps_build.sh").exists() and "NODE_DEPS" not in bootstrap and "node_deps_build" not in bootstrap and "node-deps-2" not in bootstrap))
-    sha = re.search(r"^GLSLANG_SHA256=([0-9a-f]{64})$", bootstrap, re.M)
-    name = re.search(r"^GLSLANG=(glslang-14\.0\.0-([0-9a-f]{12}))$", bootstrap, re.M)
-    out.append(("node deps: glslang is one fixed release asset of this repository, named and pinned by sha256, and its address is derived at run time from this repository's release of that name and its file NAME.tar (no asset id written)",
-                bool(sha and name) and sha.group(1).startswith(name.group(2))
-                and sha.group(1) == "5e10b724aba0426efa763694675e1d4a39bab1fe4a99c9d1f2b17d0571712cbf" and name.group(1) == "glslang-14.0.0-5e10b724aba0"
-                and re.search(r"^[A-Z_]*ASSET[A-Z_]*=", bootstrap, re.M) is None and "releases/assets/" not in bootstrap
-                and 'GLSLANG_URL="${GLSLANG_URL:-$(asset_api_url oss-invisible/firefox_antidetect_patch "$GLSLANG" "$GLSLANG.tar")}"' in bootstrap
-                and "https://github.com/oss-invisible/firefox_antidetect_patch/releases/download/$GLSLANG/$GLSLANG.tar" in bootstrap
-                and "GLSLANG_VERSION=14.0.0" in bootstrap
-                and bootstrap.index("asset_api_url() {") < bootstrap.index('GLSLANG_URL="${GLSLANG_URL:-') < bootstrap.index('fetch "$GLSLANG_URL"')))
+    block = re.search(r"^PACKAGES=\((.*?)^\)", bootstrap, re.M | re.S).group(1)
+    listed = [w for line in block.splitlines() for w in line.split("#", 1)[0].split()]
+    glslang_pins = [w for w in listed if w.startswith("glslang")]
+    out.append(("node deps: glslang is in PACKAGES as glslang-tools at one exact version (the release pocket's 14.0.0-2: updates has 15.1.0), so it comes through the closure (%s)" % glslang_pins,
+                glslang_pins == ["glslang-tools=14.0.0-2"] and re.fullmatch(r"[a-z0-9.+-]+=[0-9][A-Za-z0-9.+~:-]*", glslang_pins[0]) is not None
+                and "GLSLANG_VERSION=14.0.0" in bootstrap and '/usr/bin/glslangValidator --version | grep -q ":$GLSLANG_VERSION\$"' in bootstrap))
+    out.append(("node deps: no release asset of ours is downloaded for glslang: no tar, address, sha256 or asset name of it, no extraction into /usr/local",
+                not re.search(r"glslang\S*\.tar|GLSLANG_(?:URL|SHA256|WEB_URL)|^GLSLANG=|/tmp/glslang|glslang-root", bootstrap, re.M)
+                and 'echo "== glslang' not in bootstrap and 'cp -a "$DEPS/glslang' not in bootstrap and "firefox_antidetect_patch" not in bootstrap))
     fetch = bootstrap.split("fetch() {", 1)[1].split(chr(10) + "}", 1)[0]
     out.append(("node deps: every GitHub release file comes through the API first, its address derived from the release and the file name, asked for its bytes, and the direct address second, in rounds (2026-11-08: releases/download answered 504 for hours, the API now and then, two candidates lost their node)",
                 'RUNNER_FILE="actions-runner-linux-x64-$RUNNER_VERSION.tar.gz"' in bootstrap
                 and 'fetch "$(asset_api_url actions/runner "v$RUNNER_VERSION" "$RUNNER_FILE")"' in bootstrap
-                and 'fetch "$GLSLANG_URL" "$GLSLANG_SHA256" /tmp/glslang.tar "$GLSLANG_WEB_URL"' in bootstrap
-                and bootstrap.count("releases/download") == 3
+                and bootstrap.count("releases/download") == 2
                 and 'fetch "$(asset_api_url actions/python-versions "$release" "$file")" "$3" /tmp/cpython.tar.gz' in bootstrap
                 and '"https://github.com/actions/python-versions/releases/download/$release/$file"' in bootstrap
                 and '-H "Accept: application/octet-stream"' in fetch and 'for url in ${1:+"$1"} ${4:+"$4"}' in fetch
                 and "for round in 1 2 3" in fetch and fetch.index("sha256sum -c") < fetch.index("return 0")))
     out.append(("node deps: python3 and curl, which read the API's answer, are installed by the apt step (PACKAGES), before the first lookup, and the lookup is one call without a token",
                 all(w in re.search(r"^PACKAGES=\((.*?)^\)", bootstrap, re.M | re.S).group(1).split() for w in ("curl", "python3", "ca-certificates"))
-                and bootstrap.index('apt_install "${PACKAGES[@]}"') < bootstrap.index('GLSLANG_URL="${GLSLANG_URL:-')
+                and bootstrap.index('apt_install "${PACKAGES[@]}"') < bootstrap.index('fetch "$(asset_api_url actions/runner')
                 and "ca-certificates curl python3 >/dev/null" not in bootstrap
                 and "Authorization" not in bootstrap and "GITHUB_TOKEN" not in bootstrap and bootstrap.count("api.github.com/repos/") == 2))
-    out.append(("node deps: glslang is extracted from the asset into /usr/local, and the bootstrap builds nothing",
-                'cp -a "$DEPS/glslang/glslang-root/usr/local/." /usr/local/' in bootstrap and "cmake -S" not in bootstrap and "KhronosGroup" not in bootstrap))
-    out.append(("node deps: the resolver's sources are Ubuntu's archive for noble, its updates and its security pocket, with every component, the archive "
-                "overridable; and it reads the one list from the bootstrap",
-                "for pocket in noble noble-updates noble-security" in resolver and "main restricted universe multiverse" in resolver
-                and "NODE_DEPS_ARCHIVE:-http://archive.ubuntu.com/ubuntu" in resolver and 'BOOT="${NODE_DEPS_BOOT:-$HERE/node_bootstrap.sh}"' in resolver
-                and "mapfile -t PACKAGES" in resolver))
+    out.append(("node deps: the resolver's sources are the three pockets noble, noble-updates and noble-security with every component, each with the archive "
+                "the runner's configuration gives it, the archive overridable; and it reads the one list from the bootstrap",
+                "POCKETS=(noble noble-updates noble-security)" in resolver and "main restricted universe multiverse" in resolver
+                and '${URI_OF[$pocket]} $pocket main restricted universe multiverse' in resolver and "NODE_DEPS_ARCHIVE" in resolver
+                and 'BOOT="${NODE_DEPS_BOOT:-$HERE/node_bootstrap.sh}"' in resolver and "mapfile -t PACKAGES" in resolver))
     out.append(("node deps: the resolver runs apt on its own directories with the node's status as the installed state, no lock, no root, "
                 "and logs the MB and seconds of the download",
                 all(o in resolver for o in ('-o Debug::NoLocking=1', '-o Dir::State::status="$STATUS"', '-o Dir::State::lists="$WORK/lists"',
@@ -1346,6 +1314,25 @@ def group_node_deps():
     said = done.stdout.split()
     out.append(("node deps: the resolver's list is the bootstrap's (%s)" % (done.stdout.strip() or done.stderr.strip()[-200:]),
                 len(said) == 2 and said[0] == "same" and int(said[1]) > 30 and len(t.bootstrap_packages()) == int(said[1])))
+    # A `package=version` entry of PACKAGES (glslang-tools=14.0.0-2) reaches apt-get as ONE word, unchanged, and the MANIFEST names it: the resolver reads the
+    # list with the comments out and splits on blanks only. apt-get is a fake that records its words (the resolver's own flags are apt's, not this test's).
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        (tmp / "bin").mkdir()
+        fake = tmp / "bin" / "apt-get"
+        fake.write_text('#!/bin/sh\nfor a in "$@"; do printf "[%s]" "$a"; done >> "$ASKED"; echo >> "$ASKED"\nexit 0\n', newline="\n")
+        fake.chmod(0o755)
+        (tmp / "status").write_text("Package: base\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1\n\n", encoding="utf-8")
+        (tmp / "boot.sh").write_text("PACKAGES=(\n  # a comment, with glslang-tools=0 in it\n  curl glslang-tools=14.0.0-2   # trailing\n  cmake\n)\n", encoding="utf-8", newline="\n")
+        env = dict(os.environ, PATH="%s:%s" % ((tmp / "bin").as_posix(), os.environ["PATH"]), ASKED=(tmp / "asked").as_posix(), NODE_DEPS_BOOT=str(tmp / "boot.sh"),
+                   NODE_DEPS_SOURCE_OPTIONS="trusted=yes", NODE_DEPS_TRIES="1", LANG="C")
+        done = subprocess.run(["bash", str(HERE / t.RESOLVER), str(tmp / "status"), str(tmp / "out")], capture_output=True, text=True, timeout=60, env=env)
+        asked = (tmp / "asked").read_text(encoding="utf-8") if (tmp / "asked").is_file() else ""
+        manifest = (tmp / "out" / "MANIFEST").read_text(encoding="utf-8") if (tmp / "out" / "MANIFEST").is_file() else ""
+    install = next((line for line in asked.splitlines() if "[install]" in line), "")
+    out.append(("node deps: a package=version entry of the list reaches apt-get as one word, comments out, and the MANIFEST names it (%s)" % (done.stderr.strip()[-200:] or install),
+                done.returncode == 0 and install.endswith("[curl][glslang-tools=14.0.0-2][cmake]") and "[glslang-tools=0]" not in install
+                and "packages curl glslang-tools=14.0.0-2 cmake" in manifest))
     # The bootstrap's own fetch, against a file that is not the pinned one: it stops, by name.
     begin = bootstrap.index("fetch() {")
     fetch = bootstrap[begin:bootstrap.index("\n}\n", begin) + 3]
@@ -1377,26 +1364,6 @@ def group_node_deps():
         done = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30)
     out.append(("node deps: the first address down, the second serving the file: the bootstrap goes on with it",
                 done.returncode == 0 and done.stdout == "the asset" and done.stderr.count("(round 1)") == 1))
-    # The glslang section as bash runs it, over a tar of the asset's shape: fetched by its pin, extracted, copied into /usr/local (a temporary one).
-    begin = bootstrap.index('echo "== glslang')
-    section = bootstrap[begin:bootstrap.index('echo "== actions-runner')]
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp = Path(tmp)
-        root = tmp / "asset" / "glslang-root" / "usr" / "local" / "bin"
-        root.mkdir(parents=True)
-        (root / "glslangValidator").write_text("#!/bin/sh\necho Glslang Version: 11:14.0.0\n", newline="\n")
-        subprocess.run(["tar", "-cf", str(tmp / "asset.tar"), "-C", str(tmp / "asset"), "glslang-root"], check=True)
-        digest = hashlib.sha256((tmp / "asset.tar").read_bytes()).hexdigest()
-        script = "\n".join([
-            "set -euo pipefail", "FETCH_PAUSE=0", 'die() { echo "node_bootstrap: ERROR: $*" >&2; exit 1; }', fetch,
-            'GLSLANG_VERSION=14.0.0', 'GLSLANG_SHA256=%s' % digest, 'GLSLANG_URL=file://%s' % (tmp / "asset.tar").as_posix(),
-            'GLSLANG_WEB_URL=file://%s/missing' % tmp.as_posix(), "DEPS=%s" % shlex.quote((tmp / "deps").as_posix()),
-            section.replace("/tmp/glslang.tar", (tmp / "got.tar").as_posix()).replace('/usr/local/\n', "%s/\n" % (tmp / "local").as_posix())])
-        (tmp / "local").mkdir()
-        done = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30)
-        arrived = (tmp / "local" / "bin" / "glslangValidator").is_file()
-    out.append(("node deps: the glslang section fetches the asset by its pin and puts its usr/local into /usr/local (%s)" % (done.stderr.strip()[-200:] or done.returncode),
-                done.returncode == 0 and arrived))
     # The runner's call as bash reads it: four words, the direct address last (a literal
     # backslash-n once made the fourth word "n" and the direct address a fifth, never tried).
     begin = bootstrap.index('  fetch "$(asset_api_url actions/runner')
@@ -1678,9 +1645,113 @@ def group_node_job():
     out.append(("node job: up and prepare name the same work directory, and the resolver reads the status file up leaves there",
                 '--work "$RUNNER_TEMP/build-node"' in up["run"] and '--work "$RUNNER_TEMP/build-node"' in steps[-1]["run"]
                 and '"$RUNNER_TEMP/build-node/%s"' % t.STATUS_FILE in resolve["run"]))
+    deadline = re.search(r"NODE_DEPS_DEADLINE_S:-(\d+)", (HERE / t.RESOLVER).read_text(encoding="utf-8"))
+    out.append(("node job: the resolver stops itself, naming the archive, before the step's time limit cuts its log off (its deadline %s s < %s s)"
+                % (deadline and deadline.group(1), resolve["timeout-minutes"] * 60),
+                deadline is not None and 0 < int(deadline.group(1)) < resolve["timeout-minutes"] * 60))
     out.append(("node job: the resolver has no secret and no token, has its own time limit, and all of it fits in the job's",
                 "env" not in resolve and "secrets" not in json.dumps(resolve)
                 and resolve["timeout-minutes"] * 60 < t.PROVISION_DEADLINE_S <= node["timeout-minutes"] * 60 - 5 * 60))
+    return out
+
+
+def group_node_deps_sources():
+    """Where the resolver takes its archive from: the hosted runner's own apt configuration (deb822 or one-line), a pocket at a time, never a host written in
+    the script. The configuration cases run the script over fake configuration files (NODE_DEPS_SOURCES) with a fake apt-get that keeps the sources list it
+    was given; they need bash and timeout, so Linux only."""
+    out = []
+    resolver = (HERE / t.RESOLVER).read_text(encoding="utf-8").replace("\r\n", "\n")
+    out.append(("node deps, sources: the resolver names no archive of its own: no ubuntu.com address, no default address for NODE_DEPS_ARCHIVE, and it reads "
+                "the runner's /etc/apt/sources.list and sources.list.d",
+                "archive.ubuntu.com" not in resolver and "ubuntu.com" not in resolver and not re.search(r"NODE_DEPS_ARCHIVE:-[^}]", resolver)
+                and "/etc/apt/sources.list /etc/apt/sources.list.d" in resolver and "NODE_DEPS_SOURCES" in resolver
+                and "no enabled deb entry for the pocket(s)" in resolver and "no apt configuration to take the archive from" in resolver))
+    if not sys.platform.startswith("linux"):
+        print("skip  node deps, sources: bash and timeout, Linux only")
+        return out
+    deb822 = (
+        "# the hosted image\n"
+        "Types: deb-src\nURIs: http://src.example/ubuntu/\nSuites: noble noble-updates noble-security\nComponents: main\n\n"
+        "Types: deb\nURIs: http://off.example/ubuntu/\nSuites: noble\nEnabled: no\nComponents: main\n\n"
+        "Types: deb\nURIs: mirror+file:/etc/apt/apt-mirrors.txt\nSuites: noble noble-updates noble-backports\n"
+        "Components: main restricted universe multiverse\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n\n"
+        "Types: deb\nURIs: http://security.example/ubuntu/\nSuites:\n noble-security\nComponents: main\n")
+    oneline = (
+        "# deb http://commented.example/ubuntu noble main\n"
+        "deb-src http://src.example/ubuntu noble main\n"
+        "deb [arch=amd64 signed-by=/k.gpg] http://mirror.example/ubuntu/ noble main restricted\n"
+        "deb http://mirror.example/ubuntu noble-updates main\n"
+        "deb http://security.example/ubuntu noble-security main\n"
+        "deb http://mirror.example/ubuntu noble-backports main\n")
+    pockets = ("noble", "noble-updates", "noble-security")
+    mirror = "mirror+file:/etc/apt/apt-mirrors.txt"
+
+    def run(tmp, name, files, apt_body="exit 0", env_extra=None, sources=None):
+        """The resolver with NODE_DEPS_SOURCES at the given files; returns the process, the sources list apt-get was given ('' if it never ran) and the MANIFEST."""
+        tmp = tmp / name
+        (tmp / "bin").mkdir(parents=True)
+        (tmp / "conf").mkdir()
+        fake = tmp / "bin" / "apt-get"
+        fake.write_text('#!/bin/sh\nfor a in "$@"; do case "$a" in Dir::Etc::sourcelist=*) cp "${a#*=}" "$CAP";; esac; done\n%s\n' % apt_body, newline="\n")
+        fake.chmod(0o755)
+        for file_name, text in files.items():
+            (tmp / "conf" / file_name).write_text(text, encoding="utf-8", newline="\n")
+        (tmp / "status").write_text("Package: base\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1\n\n", encoding="utf-8")
+        (tmp / "boot.sh").write_text("PACKAGES=(\n  curl\n)\n", encoding="utf-8", newline="\n")
+        env = {k: v for k, v in os.environ.items() if k != "NODE_DEPS_ARCHIVE"}
+        env.update(PATH="%s:%s" % ((tmp / "bin").as_posix(), os.environ["PATH"]), CAP=(tmp / "cap").as_posix(), NODE_DEPS_BOOT=(tmp / "boot.sh").as_posix(),
+                   NODE_DEPS_SOURCE_OPTIONS="trusted=yes", NODE_DEPS_TRIES="1", LANG="C",
+                   NODE_DEPS_SOURCES=sources if sources is not None else (tmp / "conf").as_posix())
+        env.update(env_extra or {})
+        done = subprocess.run(["bash", str(HERE / t.RESOLVER), (tmp / "status").as_posix(), (tmp / "out").as_posix()], capture_output=True, text=True, timeout=120, env=env)
+        cap = (tmp / "cap").read_text(encoding="utf-8") if (tmp / "cap").is_file() else ""
+        manifest = (tmp / "out" / "MANIFEST").read_text(encoding="utf-8") if (tmp / "out" / "MANIFEST").is_file() else ""
+        return done, cap, manifest
+
+    def line(uri, pocket):
+        return "deb [trusted=yes] %s %s main restricted universe multiverse" % (uri, pocket)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        done, cap, manifest = run(tmp, "d822", {"ubuntu.sources": deb822})
+        want = [line(mirror, "noble"), line(mirror, "noble-updates"), line("http://security.example/ubuntu", "noble-security")]
+        out.append(("node deps, sources: a deb822 configuration (the hosted image's ubuntu.sources) gives each pocket its own URI as declared, the mirror+file one for noble and "
+                    "noble-updates, the security stanza's for noble-security, trailing slash dropped, a deb-src, a disabled stanza and backports ignored (%s)"
+                    % (done.stderr.strip()[-200:] or cap.splitlines()),
+                    done.returncode == 0 and cap.splitlines() == want))
+        out.append(("node deps, sources: the log and the MANIFEST name the archives used, one each",
+                    "from %s http://security.example/ubuntu," % mirror in done.stdout and "archive %s http://security.example/ubuntu\n" % mirror in manifest))
+        done, cap, _ = run(tmp, "oneline", {"sources.list": oneline})
+        want = [line("http://mirror.example/ubuntu", "noble"), line("http://mirror.example/ubuntu", "noble-updates"), line("http://security.example/ubuntu", "noble-security")]
+        out.append(("node deps, sources: a one-line configuration (sources.list) is read the same way, its [options] dropped, comments, deb-src and backports ignored (%s)"
+                    % (done.stderr.strip()[-200:] or cap.splitlines()), done.returncode == 0 and cap.splitlines() == want))
+        done, cap, _ = run(tmp, "both", {"a.sources": "Types: deb\nURIs: http://one.example/ubuntu\nSuites: noble\n",
+                                         "b.sources": "Types: deb\nURIs: http://two.example/ubuntu\nSuites: noble noble-updates\n",
+                                         "c.list": "deb http://three.example/ubuntu noble-security main\n"})
+        uris = [entry.split()[2] for entry in cap.splitlines()]
+        out.append(("node deps, sources: a folder is read as files, *.sources then *.list, the first entry for a pocket wins and a pocket another file names is taken from there (%s)"
+                    % (done.stderr.strip()[-200:] or uris),
+                    done.returncode == 0 and uris == ["http://one.example/ubuntu", "http://two.example/ubuntu", "http://three.example/ubuntu"]))
+        gone = (tmp / "absent" / "nowhere.sources").as_posix() + " " + (tmp / "absent" / "nowhere.list").as_posix()
+        done, cap, _ = run(tmp, "absent", {}, sources=gone)
+        out.append(("node deps, sources: configuration that cannot be read is a red naming what was looked for, with no archive taken from anywhere else and apt never run (%s)"
+                    % done.stderr.strip()[-250:],
+                    done.returncode != 0 and "no apt configuration to take the archive from" in done.stderr and "nowhere.sources" in done.stderr and "nowhere.list" in done.stderr
+                    and cap == "" and "ubuntu.com" not in done.stdout + done.stderr and "packages from" not in done.stdout))
+        done, cap, _ = run(tmp, "nosecurity", {"ubuntu.sources": deb822.replace("noble-security", "noble-other")})
+        out.append(("node deps, sources: a pocket that no enabled deb entry names is a red naming the pocket and the files, with apt never run (%s)" % done.stderr.strip()[-250:],
+                    done.returncode != 0 and "no enabled deb entry for the pocket(s) noble-security" in done.stderr and "ubuntu.sources" in done.stderr and cap == ""))
+        done, cap, manifest = run(tmp, "override", {"ubuntu.sources": deb822}, env_extra={"NODE_DEPS_ARCHIVE": "file:/srv/archive"})
+        out.append(("node deps, sources: NODE_DEPS_ARCHIVE stays an explicit override, one archive for the three pockets, the configuration not read (%s)"
+                    % (done.stderr.strip()[-200:] or cap.splitlines()),
+                    done.returncode == 0 and cap.splitlines() == [line("file:/srv/archive", p) for p in pockets] and "archive file:/srv/archive\n" in manifest))
+        done, cap, _ = run(tmp, "down", {"ubuntu.sources": deb822}, apt_body="exit 100")
+        out.append(("node deps, sources: indexes that do not download are a red that names the archive it used (%s)" % done.stderr.strip()[-250:],
+                    done.returncode != 0 and "the indexes of %s http://security.example/ubuntu did not download in 1 tries" % mirror in done.stderr))
+        done, cap, _ = run(tmp, "slow", {"ubuntu.sources": deb822}, apt_body="exec sleep 20", env_extra={"NODE_DEPS_DEADLINE_S": "2"})
+        out.append(("node deps, sources: an archive that does not answer inside the deadline is a red that names it, from the script and not from the step's time limit (%s)"
+                    % done.stderr.strip()[-250:],
+                    done.returncode != 0 and "%s http://security.example/ubuntu did not answer in time" % mirror in done.stderr))
     return out
 
 
@@ -1966,9 +2037,9 @@ def group_cancelled_by_hand():
 
     result, gh, api, _, _, clock = watched([[GREEN_L, DEAD_W]], answering=False)
     out.append(("cancel: no cancel, the runner dead: failure and steps left as they were: the machine is lost, at the limit",
-                result == "lost" and len(gh.dispatches) == 1 and clock.now >= t.DOWN_LIMIT_S))
+                result == "failed" and gh.dispatches == [] and clock.now >= t.DOWN_LIMIT_S))
     result, gh, api, _, _, clock = watched([[GREEN_L, CANCELLED_W]], answering=False)
-    out.append(("cancel: with a cancel, the same steps, cancelled: no re-launch, and the node off with no 15 minutes' wait",
+    out.append(("cancel: with a cancel, the same steps, cancelled: no failure, and the node off with no 15 minutes' wait",
                 result == "done" and gh.dispatches == [] and gh.cancels == [] and clock.now == 0 and api.deleted == ["dpl_x"]))
     result, gh, _, _, said, _ = watched([[GREEN_L, CANCELLED_W]])
     out.append(("cancel: on a machine that answers: done, and it is no leg that died with nothing to show",
@@ -1981,23 +2052,21 @@ def group_cancelled_by_hand():
                 result == "done" and gh.dispatches == [] and clock.now == 0 and api.deleted == ["dpl_x"]))
     hosted = job("gtest-linux-x86_64", conclusion="cancelled", steps=("cancelled",), runner="GitHub Actions 7")
     result, gh, _, _, _, clock = watched([[GREEN_L, DEAD_W, hosted]], answering=False)
-    out.append(("cancel: only a job on GitHub's runners shows it: no re-launch, at once", result == "done" and gh.dispatches == [] and clock.now == 0))
+    out.append(("cancel: only a job on GitHub's runners shows it: no failure, at once", result == "done" and gh.dispatches == [] and clock.now == 0))
     result, gh, api, _, _, _ = watched([[RUN_L, QUEUE_CANCELLED_W]], nodes="", answering=False)
-    out.append(("cancel: a leg still running at the limit, the other cancelled: no re-launch, the nodes off",
+    out.append(("cancel: a leg still running at the limit, the other cancelled: no failure, the nodes off",
                 result == "done" and gh.dispatches == [] and gh.cancels == [] and api.nodes == []))
     gate = job("gate / drive", conclusion="cancelled")
     result, gh, _, _, _, _ = watched([[GREEN_L, dead_running, gate]], answering=False)
-    out.append(("cancel: the running leg's job not over yet, a job that needs the legs cancelled: no re-launch", result == "done" and gh.dispatches == []))
-    result, gh, _, _, said, _ = watched([[RUN_L, QUEUE_CANCELLED_W]], nodes="", answering=False, relaunch_of="4")
-    out.append(("cancel: of a re-launched run is no second loss", result == "done" and gh.cancels == [] and "second loss" not in said))
+    out.append(("cancel: the running leg's job not over yet, a job that needs the legs cancelled: no failure", result == "done" and gh.dispatches == []))
     watch_ran_out = job("watch-1", conclusion="cancelled")
     result, gh, _, _, _, _ = watched([[GREEN_L, DEAD_W, watch_ran_out]], answering=False)
-    out.append(("cancel: a watch that hit its own limit is not one: the machine is lost", result == "lost" and len(gh.dispatches) == 1))
+    out.append(("cancel: a watch that hit its own limit is not one: the machine is lost", result == "failed" and gh.dispatches == []))
     for status in ("queued", "in_progress", 500, None):
         gh = FakeGitHub()
         gh.run_status = {"5": status}
         result, gh, _, _, _, _ = watched([[RUN_L, QUEUED_W]], nodes="", answering=False, gh=gh)
-        out.append(("cancel: what the run's own row says is not read (%s): the jobs decide" % status, result == "lost" and len(gh.dispatches) == 1))
+        out.append(("cancel: what the run's own row says is not read (%s): the jobs decide" % status, result == "failed" and gh.dispatches == []))
 
     class CancelledDuringDelete(FakeLatitude):
         def __call__(self, method, url, headers, body):
@@ -2006,15 +2075,7 @@ def group_cancelled_by_hand():
             return super().__call__(method, url, headers, body)
     gh = FakeGitHub()
     result, gh, api, _, _, _ = watched([[RUN_L, RUN_W]], answering=False, gh=gh, api=CancelledDuringDelete())
-    out.append(("cancel: during the node's delete: no re-launch", result == "done" and gh.dispatches == [] and api.deleted == ["dpl_x"]))
-    gh = FakeGitHub()
-    result, gh, api, _, said, _ = watched([[RUN_L, RUN_W]], answering=False, gh=gh, api=CancelledDuringDelete(), relaunch_of="4")
-    out.append(("cancel: during the delete, of a re-launched run: no failure called a second loss", result == "done" and gh.cancels == [] and "second loss" not in said))
-    gh = FakeGitHub()
-    gh.on_head = lambda: setattr(gh, "jobs_answers", [[RUN_L, QUEUE_CANCELLED_W]])
-    result, gh, _, _, _, _ = watched([[RUN_L, RUN_W]], answering=False, gh=gh)
-    out.append(("cancel: right before the dispatch: no re-launch", result == "done" and gh.dispatches == []))
-
+    out.append(("cancel: during the node's delete: no failure", result == "done" and gh.dispatches == [] and api.deleted == ["dpl_x"]))
     class GoesDownAtTheDelete(FakeLatitude):
         def __call__(self, method, url, headers, body):
             if method == "DELETE":
@@ -2026,7 +2087,7 @@ def group_cancelled_by_hand():
         blind = False
     except t.WatchBlind:
         blind = True
-    out.append(("cancel: the jobs cannot be read: no re-launch on a guess, and the watch says so in the end", blind and gh.dispatches == []))
+    out.append(("cancel: the jobs cannot be read: no failure on a guess, and the watch says so in the end", blind and gh.dispatches == []))
     return out
 
 
@@ -2062,47 +2123,12 @@ def group_runner_clock():
     return out
 
 
-def group_same_code():
-    """A dispatch names a branch: a re-launch of other code is refused."""
-    out = []
-    lost = [[RUN_L, RUN_W]]
-    gh = FakeGitHub()
-    gh.head = "newer"
-    result, gh, api, log, said, _ = watched(list(lost), nodes="", answering=False, gh=gh)
-    out.append(("same code: the branch has moved: no dispatch, the run fails and names both commits, the nodes off and a queued leg ended",
-                result == "failed" and gh.dispatches == [] and len(gh.cancels) == 1 and "newer" in said and HEAD in said))
-    gh = FakeGitHub()
-    gh.head = None
-    result, gh, _, _, _, _ = watched(list(lost), nodes="", answering=False, gh=gh)
-    out.append(("same code: the branch is gone: the same", result == "failed" and gh.dispatches == []))
-    result, gh, _, _, _, _ = watched(list(lost), nodes="", answering=False, sha="")
-    out.append(("same code: no idea what this run built: the same", result == "failed" and gh.dispatches == []))
-    gh = FakeGitHub()
-    gh.head = "down"
-    try:
-        watched(list(lost), nodes="", answering=False, gh=gh)
-        blind = False
-    except t.WatchBlind:
-        blind = True
-    out.append(("same code: the branch cannot be read: no dispatch on a guess", blind and gh.dispatches == []))
-    result, gh, _, _, _, _ = watched(list(lost), nodes="", answering=False)
-    out.append(("same code: the same commit: re-launched", result == "lost" and len(gh.dispatches) == 1))
-    seen = []
-
-    def transport(method, url, headers, body):
-        seen.append(url)
-        return 200, json.dumps({"object": {"sha": "s"}}).encode()
-    got = t.GitHub("o/r", "T", "A", transport, lambda s: None).branch_head("latitude/a b")
-    out.append(("same code: a branch with a slash and a space is read as itself", got == "s" and seen[0].endswith("/git/ref/heads/latitude/a%20b")))
-    return out
-
-
 # What GitHub sets in every job, and what a step sets for each name it declares.
 RUNNER_ENV = {"GITHUB_RUN_ID": "5", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_REF_NAME": "main", "GITHUB_SHA": HEAD,
               "GITHUB_REPOSITORY": "o/r", "GITHUB_OUTPUT": os.devnull, "RUNNER_TEMP": "runner-temp"}
 STEP_VALUES = {"LATITUDE_API_KEY": KEY, "LATITUDE_PROJECT": PROJECT, "RUNNER_ADMIN_TOKEN": "ADMIN", "GH_TOKEN": "TOKEN", "KIND": "release",
-               "TAG": "firefox-99", "COMPILE_CACHE": "gha", "CORE_REF": "core-x", "WRAPPER_REF": "wrap-y", "GTESTS": "true",
-               "GTEST_FILTER_INPUT": "X*", "STOP_AFTER": "", "RELAUNCH_OF": "", "ONLY_IF": "--if-legs-done", "LATITUDE_EXCLUDE_SITES": ""}
+               "TAG": "firefox-99", "COMPILE_CACHE": "disk", "CORE_REF": "core-x", "WRAPPER_REF": "wrap-y",
+               "GTEST_FILTER_INPUT": "X*", "STOP_AFTER": "", "ONLY_IF": "--if-legs-done", "LATITUDE_EXCLUDE_SITES": ""}
 
 
 def workflow():
@@ -2183,12 +2209,9 @@ def group_workflow_steps():
     lost = [[RUN_L, RUN_W]]
     for name in ("watch-1", "watch-2"):
         code, printed, said, gh, api = watch_step(name, list(lost))
-        out.append(("watch step, %s: from its own names to a re-launch of every input by value, on this commit, the node off" % name,
-                    code == 0 and "verdict=lost" in printed and api.deleted == ["dpl_x"] and len(gh.cancels) == 1
-                    and gh.dispatches == [{"ref": "main", "inputs": {"kind": "release", "compile_cache": "gha", "core_ref": "core-x", "wrapper_ref": "wrap-y",
-                                                                     "relaunch_of": "5", "release_tag": "firefox-99", "gtests": "true", "gtest_filter": "X*"}}]))
-    code, printed, said, gh, api = watch_step("watch-1", list(lost), RELAUNCH_OF="4")
-    out.append(("watch step: RELAUNCH_OF reaches it: a second loss fails the job, no dispatch", code == 1 and "verdict=failed" in printed and gh.dispatches == []))
+        out.append(("watch step, %s: a lost machine fails the job (exit 1, verdict=failed), the one line in the log, nothing dispatched, the node off" % name,
+                    code == 1 and "verdict=failed" in printed and api.deleted == ["dpl_x"] and len(gh.cancels) == 1 and gh.dispatches == []
+                    and lost_line(L, W) in said))
     code, printed, said, gh, api = watch_step("watch-1", [[QUEUED_L, RUN_W]] * 30 + [[QUEUED_L, GREEN_W]], answering=True)
     out.append(("watch step: RUNNER_ADMIN_TOKEN reaches the list of runners, GH_TOKEN the rest: no poll failed on the wrong one",
                 code == 1 and "verdict=failed" in printed and "this poll saw nothing" not in said))
@@ -2321,23 +2344,8 @@ def group_any_shape():
 def group_clear_verdicts():
     out = []
     lost = [[RUN_L, RUN_W]]
-    result, gh, _, _, said, _ = watched(list(lost), nodes="", answering=False)
-    out.append(("verdict: a first loss names the new run, by id and link", result == "lost" and "run 77" in said and "actions/runs/77" in said))
-    earlier = [{"id": 88, "html_url": "https://x/88", "display_title": t.relaunch_title(5)}]
-    result, gh, _, _, said, _ = watched(list(lost), nodes="", answering=False, past_runs=earlier)
-    out.append(("verdict: and so does a re-launch found already there", "run 88" in said and gh.dispatches == []))
-
-    class NotListed(FakeGitHub):
-        def __call__(self, method, url, headers, body):
-            answer = super().__call__(method, url, headers, body)
-            self.past_runs = []
-            return answer
-    result, gh, _, _, said, clock = watched(list(lost), nodes="", answering=False, gh=NotListed())
-    out.append(("verdict: a new run not listed yet goes by its name, and the wait for it is bounded",
-                result == "lost" and t.relaunch_title(5) in said and len(gh.dispatches) == 1))
-
-    result, _, _, _, said, _ = watched(list(lost), nodes="", answering=False, relaunch_of="4")
-    out.append(("verdict: a second loss says it is a failure and not a person's cancel", result == "failed" and "::error::" in said and "not a cancel by a person" in said))
+    result, _, _, _, said, _ = watched(list(lost), nodes="", answering=False)
+    out.append(("verdict: a loss says it is a failure and not a person's cancel", result == "failed" and "::error::" in said and "not a cancel by a person" in said))
     result, _, _, _, said, _ = watched([[QUEUED_L, QUEUED_W]])
     out.append(("verdict: and so does giving up", result == "failed" and "::error::" in said and "not a cancel by a person" in said))
     out.append(("verdict: a runner gone without taking the leg: it says what uses one up, a job the node refused", "refuses another run's job" in said))
@@ -2345,60 +2353,6 @@ def group_clear_verdicts():
     gh.runners = [{"id": 50, "name": "ci5a1l", "status": "online", "labels": []}, {"id": 51, "name": "ci5a1w", "status": "online", "labels": []}]
     result, _, _, _, said, _ = watched([[QUEUED_L, QUEUED_W]], gh=gh)
     out.append(("verdict: runners still there have refused nothing, and it does not say so", result == "failed" and "not coming" in said and "refuses" not in said))
-    return out
-
-
-def group_dispatch_once():
-    """A dispatch is not idempotent: a lost answer is looked for before asking again."""
-    out = []
-    lost = [[RUN_L, RUN_W]]
-
-    def lost_answer(happens, times=1):
-        gh = FakeGitHub()
-        tries = []
-
-        def on_dispatch(sent):
-            tries.append(sent)
-            if len(tries) > times:
-                return None
-            if happens:
-                gh.dispatches.append(sent)
-                gh.past_runs.append({"id": 77, "html_url": "u", "display_title": t.relaunch_title(5)})
-            return (502, b"bad gateway")
-        gh.on_dispatch = on_dispatch
-        result = watched(list(lost), nodes="", answering=False, gh=gh)
-        return result[0], gh, tries
-    result, gh, tries = lost_answer(happens=True)
-    out.append(("dispatch: the answer lost and the run there: one request, one run", result == "lost" and len(tries) == 1 and len(gh.dispatches) == 1))
-    result, gh, tries = lost_answer(happens=False)
-    out.append(("dispatch: the answer lost and no run after the wait: asked again, one run", result == "lost" and len(tries) == 2 and len(gh.dispatches) == 1))
-
-    class ListDown(FakeGitHub):
-        def __call__(self, method, url, headers, body):
-            if "/workflows/release.yml/runs?" in url and self.dispatch_tried:
-                return 503, b"busy"
-            if url.endswith("/dispatches"):
-                self.dispatch_tried += 1
-                return 502, b"bad gateway"
-            return super().__call__(method, url, headers, body)
-        dispatch_tried = 0
-    clock, gh = Clock(), ListDown()
-    hub = t.GitHub("o/r", "T", "A", gh, clock.sleep)
-    try:
-        quiet(t.dispatch_once, hub, 5, "main", INPUTS, clock, clock.sleep)
-        raised = False
-    except t.NoAnswer:
-        raised = True
-    out.append(("dispatch: the answer lost and the list silent too: never a second request on a guess", raised and gh.dispatch_tried == 1))
-
-    class Refused(FakeGitHub):
-        def __call__(self, method, url, headers, body):
-            if url.endswith("/dispatches"):
-                return 422, b'{"message":"no such input"}'
-            return super().__call__(method, url, headers, body)
-    result, gh, _, _, said, _ = watched(list(lost), nodes="", answering=False, gh=Refused())
-    out.append(("dispatch: GitHub refuses it: the run fails at once, by name, and a queued leg does not wait",
-                result == "failed" and len(gh.cancels) == 1 and "refuses" in said))
     return out
 
 
@@ -2413,14 +2367,7 @@ def group_lingering_and_silence():
     out.append(("linger: a delete accepted and a node still listed: a warning, past the limit, not an error",
                 deleted == ["dpl_x"] and "::warning::" in said and clock.now >= t.GONE_LIMIT_S))
     result, gh, _, log, _, _ = watched([[RUN_L, RUN_W]], answering=False, api=FakeLatitude(delete_takes=False))
-    out.append(("linger: it does not stop the re-launch", result == "lost" and log[-2:] == ["dispatch", "cancel"]))
-    api, gh = FakeLatitude(), FakeGitHub()
-    api.nodes = [{"id": "d9", "name": "ci9a1x", "status": t.RUNNING}]
-    gh.run_status = {"9": "in_progress"}
-    gh.past_runs = [{"id": 5, "display_title": t.relaunch_title(9)}]
-    got, error = provisioned(api, gh, FakeSsh())
-    out.append(("linger: the re-launch finds its old run's node still listed, that run still ending: it goes",
-                got and api.deleted == ["d9"]))
+    out.append(("linger: it does not stop the failure", result == "failed" and log[-1:] == ["cancel"]))
     api = FakeLatitude()
     api.list_body = b'{"data":[]}'
     clock = Clock()
@@ -2433,12 +2380,12 @@ def group_lingering_and_silence():
     answers = [[GREEN_L, RUN_W]] * 8 + [[GREEN_L, failed_late]]
     result, gh, api, _, _, clock = watched(list(answers), answering=lambda s: s < 120)
     out.append(("failed step: a leg dies, GitHub marks its step failed after the machine went silent, the API still lists it: lost at the limit",
-                result == "lost" and len(gh.dispatches) == 1 and 120 + t.DOWN_LIMIT_S - 60 <= clock.now <= 120 + t.DOWN_LIMIT_S + 300))
+                result == "failed" and gh.dispatches == [] and 120 + t.DOWN_LIMIT_S - 60 <= clock.now <= 120 + t.DOWN_LIMIT_S + 300))
     result, gh, _, _, _, _ = watched(list(answers))
-    out.append(("failed step: the same job on a machine that answers: a defect, no re-launch", result == "done" and gh.dispatches == []))
+    out.append(("failed step: the same job on a machine that answers: a defect, not a loss", result == "done" and gh.dispatches == []))
     unconcluded = job(WIN, conclusion="failure", steps=("success", "failure", None), completed="2026-11-03T11:59:00Z", runner="ci5a1w")
     result, gh, _, _, _, _ = watched([[GREEN_L, unconcluded]], answering=False)
-    out.append(("failed step: steps left unconcluded say the runner went away, whenever it ended: lost", result == "lost"))
+    out.append(("failed step: steps left unconcluded say the runner went away, whenever it ended: lost", result == "failed" and gh.dispatches == []))
     out.append(("failed step: a compile error before the machine's silence stays a compile error",
                 not t.died_silently(RED_L, NOW) and t.died_silently(RED_L, NOW - 3600)))
     return out
@@ -2503,7 +2450,7 @@ def group_refused_job():
     no runner, on a machine that answers. That has to end in a failed run."""
     out = []
     result, gh, api, _, said, clock = watched([[QUEUED_L, GREEN_W]])
-    out.append(("refused job: a leg's runner killed: the run fails within the stuck limit, no re-launch, the node off, and nothing started again",
+    out.append(("refused job: a leg's runner killed: the run fails within the stuck limit, the node off, and nothing started again",
                 result == "failed" and gh.dispatches == [] and gh.jits == [] and len(gh.cancels) == 1 and api.deleted == ["dpl_x"] and clock.now <= t.STUCK_S + 120))
     return out
 
@@ -3083,10 +3030,10 @@ def group_node_cpython():
     return out
 
 
-GROUPS = [group_prefetch, group_node_deps,group_node_bootstrap_closure, group_closure, group_node_job, group_node_deps_apt, group_runner_isolated, group_turning_on, group_no_fallback, group_two_runs, group_off, group_stop_node, group_bootstrap, group_github_blip, group_false_lost,
-          group_lost_either_order, group_two_legs, group_relaunch, group_stuck, group_watch_stages, group_sweep, group_secrets,
-          group_probe, group_runner, group_cancelled_by_hand, group_runner_clock, group_same_code,
-          group_workflow_steps, group_any_shape, group_clear_verdicts, group_dispatch_once, group_lingering_and_silence,
+GROUPS = [group_prefetch, group_node_deps,group_node_bootstrap_closure, group_closure, group_node_job, group_node_deps_sources, group_node_deps_apt, group_runner_isolated, group_turning_on, group_no_fallback, group_two_runs, group_off, group_stop_node, group_bootstrap, group_github_blip, group_false_lost,
+          group_lost_either_order, group_two_legs, group_lost_node, group_stuck, group_watch_stages, group_sweep, group_secrets,
+          group_probe, group_runner, group_cancelled_by_hand, group_runner_clock,
+          group_workflow_steps, group_any_shape, group_clear_verdicts, group_lingering_and_silence,
           group_refused_job, group_address, group_host_key, group_deployment_id, group_bootstrap_retry, group_node_hardening, group_capacity_wait, group_node_cpython]
 
 

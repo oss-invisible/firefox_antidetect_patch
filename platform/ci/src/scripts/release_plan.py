@@ -27,19 +27,20 @@ deciding again from the event and the inputs.
 A candidate can stop early (`stop_after=objects`): the compile-only run. It builds the objects of every
 directory the series touches (scripts/ci/objects_first.py) and stops there: no link, no package, no gtest
 run, no gate. Only a candidate by hand, on a `latitude/*` branch (the branches the proofs run on); the
-plan refuses it anywhere else, and it turns the gtests off, as a run that does not link has none to run.
+plan refuses it anywhere else, and it turns the gtests off, as a run that does not link has none to run. Every other run, a candidate or a release, runs its gtests: no input
+asks for them or turns them off (the binary a release ships is the binary whose gtests ran).
 
 The compile cache (`compile_cache`) is decided here too, for the same reason.
 Every run compiles through sccache with GitHub's Actions cache behind it, so a
 run after a fix recompiles only what the fix touched instead of the whole tree
 (a cold leg is 1-2 hours; a port to a new Firefox needs many runs). Releases too,
-since 2026-11-03 (Federico's decision): the cache's keys are the hash of the
+since 2026-11-03: the cache's keys are the hash of the
 preprocessed source, the arguments and the compiler. `--compile-cache off` asks
 for a cold build.
 
 Who compiles is no choice: the two legs, Linux and Windows x86_64, on a build node,
 every run, candidates and releases alike (scripts/ci/latitude_node.py); gates and tests
-always on GitHub. No linux-arm64 from firefox-56 on (Federico, 2026-11-04), and which
+always on GitHub. No linux-arm64 from firefox-56 on, and which
 legs a run builds is no choice either: always both. So the plan has no say.
 
 Where a run starts from is checked here too (`--ref-type`, release.yml's own). An
@@ -57,7 +58,7 @@ that is always there stops being read. The tag rule itself stays make_seal.py's
 (`check_release_tag`): this file asks it, it does not repeat it.
 
     python3 scripts/release_plan.py --event <event> --kind <kind> \\
-        --release-tag <tag> --ref-name <ref> [--compile-cache gha|off] \\
+        --release-tag <tag> --ref-name <ref> [--compile-cache disk|off] \\
         [--ref-type branch|tag]
 
 prints the outputs as `key=value` lines for $GITHUB_OUTPUT, or exits 1 naming
@@ -72,8 +73,19 @@ invisible_core==68.80.0) against the core's main (69.82.0) and every wrapper e2e
 or does not follow the formula is a refused plan, never a guess. The core's version at a ref is `<N>.<CORE_REVISION>.0`: N from the `tag`
 (`firefox-N`) of src/invisible_core/seal.json, CORE_REVISION the one `CORE_REVISION = <int>` line of src/invisible_core/_version.py, which must
 still carry the derivation from the seal (`core_version_at`). The reading is the caller's (injected into plan()): the decision stays pure and is
-tested offline. The refs are resolved once the inputs themselves are valid, still before any build. `python3 scripts/release_plan.py
+tested offline. The refs are resolved once the inputs themselves are valid, still before any build. A ref that names a commit is its full
+lower-case 40-hex sha (`check_ref`, asked by `plan` and by `resolve_core_ref`, so every path that reads core_ref and wrapper_ref asks it: the plan's
+command line, `--resolve-core-ref`, release.yml and republish.yml): a short sha (7 to 39 hex digits) is ambiguous and resolves to another commit as the
+repository grows, and an upper-case one is not the name Git prints; anything else must resolve, by `git ls-remote`, as exactly one branch or tag of its repository (core_ref
+in oss-invisible/core, wrapper_ref in oss-invisible/playwright), asked by the plan before anything fetches (an actions/checkout reads a name that is neither as a branch,
+and the run then fails far from its cause) and by `--resolve-core-ref`; the runner of ls-remote is injected into the plan (`ref_lister`). `python3 scripts/release_plan.py
 --resolve-core-ref --wrapper-ref <ref> [--core-ref <ref>]` prints `core_ref=<resolved>` for another workflow, or `PLAN REFUSED: ...` and exit 1.
+
+The wrapper a run uses (the same rule for the commit). wrapper_ref is a branch, a tag or a sha, and a branch moves between the plan and the job that
+checks it out. The plan resolves it ONCE, through the GitHub API (`github_wrapper_commit`: the commit of oss-invisible/playwright that the ref names),
+to the 40-hex commit and prints `wrapper_commit=<40-hex>`; the pin of the core is read at that commit, and the jobs that serve the run (the gate, the
+publish) check the wrapper out at the commit, so what runs is what the run records (release.yml uploads it in the artifact `release-plan`). A ref that
+names no commit, or an answer that is not a full lower-case sha, is a refused plan.
 """
 from __future__ import annotations
 
@@ -85,10 +97,15 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Callable
+from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from make_seal import SealBuildError, check_release_tag  # noqa: E402
+
+sys.path.append(str(Path(__file__).resolve().parent / "ci"))   # last: a module of scripts/ci never shadows another one
+
+import gtest_suites as suites_json  # noqa: E402
 
 RED_ON_OLD = "red-on-old"
 KINDS = ("candidate", "release", RED_ON_OLD)
@@ -97,34 +114,19 @@ RED_ON_OLD_BRANCH = "latitude/*-red-on-old"
 # A candidate's seal tag: the number of the engine it would become, then "-candidate". It is not a release tag
 # (the core reads it as a local seal), and the wrapper's tests read the number from it.
 CANDIDATE_SEAL_TAG = "firefox-{n}-candidate"
-# What the compile_cache output can say. "gha" is sccache on the GitHub Actions
-# cache; "off" is a cold build. Anything else is refused.
-COMPILE_CACHES = ("gha", "off")
+# What the compile_cache output can say. "disk" is sccache over a disk folder that actions/cache saves and restores; "off" is a cold build. Anything else is
+# refused; `gha`, the old name of "disk" (it was never sccache's gha backend, which is forbidden), is refused naming the new one.
+COMPILE_CACHES = ("disk", "off")
+OLD_COMPILE_CACHE = {"gha": "disk"}
 # The only branch a release's cache is readable from afterwards.
 RELEASE_BRANCH = "main"
-# The events that run a candidate by themselves, from main, with the gtests: a push
+# The events that run a candidate by themselves, from main: a push
 # to main and the weekly timer. They keep main's compile cache warm (GitHub keeps a
 # cache per branch and drops it after seven days unused; a cold release was 75 min
 # against 43 warm, measured 2026-11-07).
 AUTOMATIC_EVENTS = ("push", "schedule")
-# What an automatic candidate runs, and what a run by hand runs when its input is
-# empty: the same list as release.yml's gtest_filter default.
-DEFAULT_GTEST_FILTER = ("StealthGfxFeatureStatus.*:StealthWebGPUAdapter.*:"
-                        "StealthWebGPUDeclaration.*:StealthWebGPUBundledVulkan.*:"
-                        "StealthWebGPUInstanceEnv.*:StealthFullscreen.*:"
-                        "StealthScaleDeclaration.*:StealthWindowGeometry.*:"
-                        "StealthGLMultisample.*:StealthWebGLParams.*:StealthFrameCrash.*:"
-                        "StealthJugglerEventId.*:StealthSessionUdpProxy.*:StealthDeclaredNetwork.*:StealthSocksUdpPool.*:TestStealthTRRContext.*:TestStealthSocksCredentials.*:TestStealthSessionResolver.*:StealthIceResolverContext.*:StealthUdpProxyBirth.*:StealthNrSocketBirth.*:"
-                        "StealthPcUdpProxyKinds.*:StealthTcpProxyRoad.*:StealthPcProxyConfig.*:"
-                        "StealthInputEventBirth.*:StealthKeyBirthScope.*:StealthBirthOrder.*:StealthFcBundleFonts.*:"
-                        "StealthAudioNoise.*:StealthBundledCollection.*:"
-                        "StealthGlyphCoverage.*:StealthBundleHooks.*:StealthFontListHooks.*:StealthDebugger.*:StealthWindowInputDesktop.*:StealthPrefSanitize.*:TestStealthLinkClickAfter.*:TestStealthLoadInfo.*:TestStealthDocShellDefaults.*:"
-                        "StealthCanvasProjection.*:StealthDocumentLanguage.*:StealthFallbackNames.*:StealthFcFontList.*:"
-                        "StealthFontList.*:StealthFontMetrics.*:StealthMediaDeclaration.*:StealthOwnBinaries.*:"
-                        "StealthQuotaEstimate.*:StealthTextQuality.*:StealthTtcFace.*:StealthWebGPUExternalTexture.*:"
-                        "Intl_Locale_StealthSystemLocales.*:Idwr.*:"
-                        "StealthBranding.*:StealthCanvasUtils.*:StealthDragGesture.*:StealthHttp3Socks.*:StealthJugglerCoalesce.*:"
-                        "StealthJugglerMouseAck.*:StealthMouseEventCopy.*:StealthMouseEventIPC.*:StealthNsProxyInfoKinds.*:StealthSocksUdpLayer.*:StealthStackFrames.*:StealthStartupCache.*:StealthTimezone.*:StealthExclusivePort.*:StealthCallerObject.*:StealthSurfaceFlags.*:StealthMediaEnumeration.*:StealthCanvasPageSnapshot.*:TestStealthLookupLoadInfo.*:StealthScreenToReal.*:StealthChromeOffset.*:StealthHardwareConcurrency.*:StealthDesignFont.*:StealthBundleDWrite.*:StealthBundleFTFace.*:StealthBundleFileCache.*")
+# What an automatic candidate runs, and what a run by hand runs when its input is empty: every suite of the series' tools/gtest-suites.json
+# (`suites_json.default_filter`, scripts/ci/gtest_suites.py), given to the plan as `gtest_suites` and written nowhere else.
 DEFAULT_REF = "main"
 # Where the wrapper's pin is read and the core's tags are looked up (the same repositories gate.yml checks out and installs).
 WRAPPER_REPOSITORY = "oss-invisible/playwright"
@@ -149,6 +151,61 @@ STOP_AFTER_BRANCH_PREFIX = "latitude/"
 
 class PlanError(ValueError):
     pass
+
+
+SHORT_SHA = re.compile(r"[0-9a-fA-F]{7,39}")
+FULL_SHA_ANY_CASE = re.compile(r"[0-9a-fA-F]{40}")
+FULL_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+#: What the refs are looked up in: core_ref in the core, wrapper_ref in the wrapper.
+REF_REPOSITORY = {"core_ref": CORE_REPOSITORY, "wrapper_ref": WRAPPER_REPOSITORY}
+#: The runner of `git ls-remote`: (repository, ref patterns) -> its stdout. Injected into the plan, so the tests never reach the network.
+LsRemote = Callable[..., str]
+
+
+def check_ref(name: str, value: str, ls_remote: LsRemote | None = None) -> None:
+    """core_ref and wrapper_ref (`name`) name a branch, a tag or a commit. A commit is named by its full lower-case 40-hex sha: a short sha
+    (hex digits only, 7 to 39 of them) is ambiguous and resolves to another commit as the repository grows, and an upper-case 40-hex is not the
+    sha Git prints; both raise PlanError. An empty value (core_ref's default) passes.
+
+    Anything else must RESOLVE, by `ls_remote`, as exactly one branch or tag of its repository (core_ref: oss-invisible/core, wrapper_ref:
+    oss-invisible/playwright): actions/checkout reads a name that is neither as a branch, and the run fails far from its cause. Without `ls_remote`
+    only the shape of the value is judged (the callers that run after the plan)."""
+    if SHORT_SHA.fullmatch(value):
+        raise PlanError(f"{name} {value!r} is a short sha ({len(value)} hex digits): a commit is named by its full 40-hex sha "
+                        f"(a short one is ambiguous and resolves to another commit over time); give the 40-hex sha, a branch or a tag")
+    if FULL_SHA_ANY_CASE.fullmatch(value) and value != value.lower():
+        raise PlanError(f"{name} {value!r} has upper-case digits: a commit is named by its full 40-hex sha, lower-case as git prints it "
+                        f"(lower-case 40-hex)")
+    if ls_remote is None or not value or FULL_SHA.fullmatch(value):
+        return
+    repository = REF_REPOSITORY[name]
+    heads, tags = f"refs/heads/{value}", f"refs/tags/{value}"
+    try:
+        listed = ls_remote(repository, heads, tags)
+    except PlanError:
+        raise
+    except Exception as exc:  # a runner's own failure is a refusal, not a guess
+        raise PlanError(f"{name} {value!r} cannot be looked up in {repository}: {exc}") from None
+    # `ls-remote` takes its patterns as globs: only the line that names the value exactly is the value's.
+    found = [line.split("\t")[-1].strip() for line in listed.splitlines() if line.strip()]
+    found = [ref for ref in found if ref in (heads, tags)]
+    if not found:
+        raise PlanError(f"{name} {value!r} is not a branch or a tag of {repository} (git ls-remote finds neither {heads} nor {tags}): "
+                        f"give the full lower-case 40-hex sha, or the name of an existing branch or tag of {repository}")
+    if len(found) > 1:
+        raise PlanError(f"{name} {value!r} is both a branch and a tag of {repository}: a checkout would read it as one of them. "
+                        f"Give the full lower-case 40-hex sha, or a name that is only one")
+
+
+def github_ls_remote(repository: str, *refs: str) -> str:
+    """`git ls-remote --refs https://github.com/<repository> <refs>`: the stdout (one line per ref that matches; --refs drops the peeled line
+    of an annotated tag, so a tag is one line); a git that fails is a PlanError, not an absent ref."""
+    done = subprocess.run(["git", "ls-remote", "--refs", f"https://github.com/{repository}", *refs], capture_output=True, text=True, timeout=120)
+    if done.returncode != 0:
+        raise PlanError(f"the refs of {repository} cannot be read: {done.stderr.strip() or done.returncode}")
+    return done.stdout
 
 
 def core_pin(pyproject: str) -> str:
@@ -193,6 +250,8 @@ def resolve_core_ref(wrapper_ref: str, core_ref: str, read_pyproject: Callable[[
                      read_core_file: Callable[[str, str], str]) -> str:
     """The core a run uses: `v<pin>` when core_ref is empty (the tag must exist in the core), the given core_ref when it builds the version the
     wrapper at wrapper_ref pins; PlanError otherwise, naming both versions. Never `main` by default."""
+    check_ref("wrapper_ref", wrapper_ref)
+    check_ref("core_ref", core_ref)
     pin = core_pin(read_pyproject(wrapper_ref))
     if not core_ref:
         tag = "v" + pin
@@ -235,6 +294,31 @@ def github_tag_exists(tag: str) -> bool:
     return any(line.split("\t")[-1:] == [f"refs/tags/{tag}"] for line in done.stdout.splitlines())
 
 
+def resolve_wrapper_commit(wrapper_ref: str, read_commit: Callable[[str], str]) -> str:
+    """The 40-hex commit `wrapper_ref` (a branch, a tag or a sha) names, by `read_commit` (the API, injected: the decision stays pure); PlanError when the ref
+    names none or the answer is not a full lower-case sha."""
+    check_ref("wrapper_ref", wrapper_ref)
+    try:
+        found = read_commit(wrapper_ref)
+    except PlanError:
+        raise
+    except Exception as exc:  # a reader's own failure is a refusal, not a guess
+        raise PlanError(f"the commit of {WRAPPER_REPOSITORY} at {wrapper_ref!r} cannot be read: {exc}") from None
+    found = (found or "").strip()
+    if not FULL_SHA.fullmatch(found):
+        raise PlanError(f"{WRAPPER_REPOSITORY} at {wrapper_ref!r} did not resolve to a full 40-hex commit (got {found!r})")
+    return found
+
+
+def github_wrapper_commit(ref: str) -> str:
+    """The commit of the wrapper at `ref` (branch, tag or sha), from the commits API in its sha form; GH_TOKEN is the runner's."""
+    done = subprocess.run(["gh", "api", "-X", "GET", "-H", "Accept: application/vnd.github.sha", f"repos/{WRAPPER_REPOSITORY}/commits/{quote(ref, safe='/')}"],
+                          capture_output=True, text=True, timeout=120)
+    if done.returncode != 0:
+        raise PlanError(f"the commit of {WRAPPER_REPOSITORY} at {ref!r} cannot be read: {done.stderr.strip() or done.returncode}")
+    return done.stdout
+
+
 def github_resolve(wrapper_ref: str, core_ref: str) -> str:
     """resolve_core_ref with the real readers (the API and the tags)."""
     return resolve_core_ref(wrapper_ref, core_ref, github_pyproject, github_tag_exists, github_core_file)
@@ -246,7 +330,7 @@ def red_on_old_branch(ref_name: str) -> bool:
 
 
 def red_on_old(ref_name: str, ref_type: str, release_tag: str, publish: str, stop_after: str, gtest_filter: str,
-               compile_cache: str, common: dict[str, str], core: Callable[[], str]) -> dict[str, str]:
+               compile_cache: str, common: dict[str, str], refs: Callable[[], dict[str, str]], default_filter: str) -> dict[str, str]:
     """The plan of kind=red-on-old (only a run by hand gets here): the branch, the inputs it refuses, the gtests it must name."""
     if ref_type != "branch" or not red_on_old_branch(ref_name):
         raise PlanError(f"kind={RED_ON_OLD} runs from a {RED_ON_OLD_BRANCH} branch, never from {ref_name!r} ({ref_type or 'no ref type'})")
@@ -256,60 +340,86 @@ def red_on_old(ref_name: str, ref_type: str, release_tag: str, publish: str, sto
         raise PlanError(f"kind={RED_ON_OLD} publishes nothing and has no release step (publish={publish!r})")
     if stop_after:
         raise PlanError(f"kind={RED_ON_OLD} runs the gtests, which need the link: it takes no stop_after (got {stop_after!r})")
-    if not gtest_filter or gtest_filter == DEFAULT_GTEST_FILTER:
+    if not gtest_filter or gtest_filter == default_filter:
         raise PlanError(f"kind={RED_ON_OLD} runs only the gtests a regression row names: gtest_filter is required, and the default list is not a row")
+    if compile_cache in OLD_COMPILE_CACHE:
+        raise PlanError(f"compile_cache {compile_cache!r} is now called {OLD_COMPILE_CACHE[compile_cache]!r}: ask for {OLD_COMPILE_CACHE[compile_cache]!r} or 'off'")
     if compile_cache and compile_cache not in COMPILE_CACHES:
         raise PlanError(f"compile_cache must be one of {', '.join(COMPILE_CACHES)}, got {compile_cache!r}")
-    return {"kind": RED_ON_OLD, "tag": "", "num": "", "prevtag": "", "seal_tag": "", "compile_cache": compile_cache or "gha", "stop_after": "",
-            **common, "gtests": "true", "core_ref": core()}
+    return {"kind": RED_ON_OLD, "tag": "", "num": "", "prevtag": "", "seal_tag": "", "compile_cache": compile_cache or "disk", "stop_after": "",
+            **common, "gtests": "true", **refs()}
 
 
-def plan_document(outputs: dict[str, str], series_commit: str) -> dict[str, str]:
-    """release-plan.json: every output of the plan, and the commit of the series the run builds (the artifact `release-plan` of a red-on-old run)."""
-    return {**outputs, "series_commit": series_commit}
+def plan_document(outputs: dict[str, str], series_commit: str, run_id: str = "") -> dict:
+    """release-plan.json: every output of the plan (the kind, core_ref, wrapper_commit among them), the commit of the series the run builds and, when the
+    run gives it, the id of the run: the artifact `release-plan` of every run."""
+    document: dict = {**outputs, "series_commit": series_commit}
+    if run_id:
+        document["run_id"] = int(run_id)
+    return document
 
 
 def plan(event: str, kind: str, release_tag: str, ref_name: str,
-         compile_cache: str = "", ref_type: str = "", gtests: str = "",
+         compile_cache: str = "", ref_type: str = "",
          gtest_filter: str = "", core_ref: str = "", wrapper_ref: str = "",
          last_release: str = "", stop_after: str = "", publish: str = "",
-         core_ref_resolver: Callable[[str, str], str] | None = None) -> dict[str, str]:
+         core_ref_resolver: Callable[[str, str], str] | None = None,
+         wrapper_commit_resolver: Callable[[str], str] | None = None,
+         ref_lister: LsRemote | None = None,
+         gtest_suites: list | None = None) -> dict[str, str]:
     """The outputs of a run, or PlanError.
 
     compile_cache is the run's request: "" takes the default. ref_type is what the
     run started from; republish.yml builds nothing, passes none and is not asked.
-    gtests, gtest_filter, core_ref and wrapper_ref are the run's inputs, empty on an
-    automatic run: it is a candidate from main with the gtests and the defaults.
+    gtest_filter, core_ref and wrapper_ref are the run's inputs, empty on an
+    automatic run: it is a candidate from main with the defaults. The gtests are no input: a candidate or a release that links runs them (gtests=true),
+    a candidate that stops after the objects does not (gtests=false); only stop_after decides.
     last_release is the number N of the last published `firefox-N` (the workflow reads
     it from the tags): a candidate is the engine after it. stop_after is "" or "objects":
     only a candidate by hand on a `latitude/*` branch may stop after the objects. publish is a request to publish ("true"): kind=red-on-old refuses it
     (release.yml has no such input, so nothing passes one today).
     core_ref_resolver(wrapper_ref, core_ref) is the core the run uses (`resolve_core_ref`, see the top of this file): `v<pin>` for an empty core_ref,
     the given one when it builds the pinned version, else PlanError. Every event and kind asks it, once the inputs are valid; without it the plan is
-    refused, never planned on `main`."""
+    refused, never planned on `main`.
+    wrapper_commit_resolver(wrapper_ref) is the commit the wrapper_ref names (`resolve_wrapper_commit`, see the top of this file): the output
+    `wrapper_commit`, and the commit the core's pin is read at (core_ref_resolver gets the commit as its wrapper_ref). Every event and kind asks
+    it, once the inputs are valid; without it the plan is refused.
+    ref_lister(repository, *refs) runs `git ls-remote` (`github_ls_remote`): core_ref and wrapper_ref must each be a full 40-hex sha, or resolve through it as
+    a branch or a tag of their repository, here, before anything fetches (`check_ref`); without it the plan is refused.
+    gtest_suites is the records of the series' tools/gtest-suites.json (`suites_json.load`): the filter of a run that names none is every suite of it, and
+    kind=red-on-old refuses that list as a row; without them the plan is refused, it never plans the gtests from a list of its own."""
+    if ref_lister is None:
+        raise PlanError("a run checks that its core_ref and wrapper_ref resolve, and no way to look them up was given")
+    if gtest_suites is None:
+        raise PlanError("a run names its gtests from the series' tools/gtest-suites.json, and none was given")
+    default_filter = suites_json.default_filter(gtest_suites)
     if event in AUTOMATIC_EVENTS:
         if ref_type != "branch" or ref_name != RELEASE_BRANCH:
             raise PlanError(f"a run by itself is a candidate from the branch {RELEASE_BRANCH}, "
                             f"not from {ref_name!r} ({ref_type or 'no ref type'})")
         if kind or release_tag or compile_cache or stop_after:
             raise PlanError("a run by itself takes no inputs: it is a candidate with the cache")
-        kind, gtests = "candidate", "true"
+        kind = "candidate"
     elif event != "workflow_dispatch":
         raise PlanError(f"release runs by hand, from main for a release, or by itself on "
                         f"{' and '.join(AUTOMATIC_EVENTS)} from {RELEASE_BRANCH}, not on {event!r}")
     wrapper_ref = wrapper_ref or DEFAULT_REF
-    def core() -> str:
+    check_ref("wrapper_ref", wrapper_ref, ref_lister)
+    check_ref("core_ref", core_ref, ref_lister)
+    def refs() -> dict[str, str]:
+        if wrapper_commit_resolver is None:
+            raise PlanError("a run records the commit of its wrapper, and no way to resolve it was given")
+        commit = resolve_wrapper_commit(wrapper_ref, wrapper_commit_resolver)
         if core_ref_resolver is None:
             raise PlanError("a run uses the core its wrapper pins, and no way to read the pin was given")
-        return core_ref_resolver(wrapper_ref, core_ref)
+        return {"core_ref": core_ref_resolver(commit, core_ref), "wrapper_commit": commit}
 
-    common = {"gtests": "true" if gtests == "true" else "false",
-              "gtest_filter": gtest_filter or DEFAULT_GTEST_FILTER,
+    common = {"gtest_filter": gtest_filter or default_filter,
               "wrapper_ref": wrapper_ref}
     if kind not in KINDS:
         raise PlanError(f"kind must be one of {', '.join(KINDS)}, got {kind!r}")
     if kind == RED_ON_OLD:
-        return red_on_old(ref_name, ref_type, release_tag, publish, stop_after, gtest_filter, compile_cache, common, core)
+        return red_on_old(ref_name, ref_type, release_tag, publish, stop_after, gtest_filter, compile_cache, common, refs, default_filter)
     if stop_after not in STOP_AFTERS:
         raise PlanError(f"stop_after must be empty or one of {', '.join(STOP_AFTERS[1:])}, got {stop_after!r}")
     if stop_after:
@@ -318,8 +428,11 @@ def plan(event: str, kind: str, release_tag: str, ref_name: str,
         if ref_type != "branch" or not ref_name.startswith(STOP_AFTER_BRANCH_PREFIX):
             raise PlanError(f"stop_after={stop_after} runs from a {STOP_AFTER_BRANCH_PREFIX}* branch, "
                             f"not from {ref_name!r} ({ref_type or 'no ref type'})")
-        # No link, so no gtest binary to run: the gtests are off whatever the input said.
-        common["gtests"] = "false"
+    # The gtests: every run that links runs them, a release as a candidate, with no input to say otherwise. Nothing links after the objects, so no gtest binary exists to run.
+    common["gtests"] = "false" if stop_after else "true"
+    if compile_cache in OLD_COMPILE_CACHE:
+        raise PlanError(f"compile_cache {compile_cache!r} is now called {OLD_COMPILE_CACHE[compile_cache]!r} (sccache over a disk folder that actions/cache saves and "
+                        f"restores; sccache's own gha backend is not used): ask for {OLD_COMPILE_CACHE[compile_cache]!r} or 'off'")
     if compile_cache and compile_cache not in COMPILE_CACHES:
         raise PlanError(f"compile_cache must be one of {', '.join(COMPILE_CACHES)}, "
                         f"got {compile_cache!r}")
@@ -339,18 +452,18 @@ def plan(event: str, kind: str, release_tag: str, ref_name: str,
         if not re.fullmatch(r"[0-9]+", last_release):
             raise PlanError(f"a candidate is sealed firefox-N-candidate, N being the engine after the last published "
                             f"release: the number of the last release is needed (got {last_release!r})")
-        common["core_ref"] = core()
+        common.update(refs())
         return {"kind": "candidate", "tag": "", "num": "", "prevtag": "",
                 "seal_tag": CANDIDATE_SEAL_TAG.format(n=int(last_release) + 1),
-                "compile_cache": compile_cache or "gha", "stop_after": stop_after, **common}
+                "compile_cache": compile_cache or "disk", "stop_after": stop_after, **common}
     try:
         n = check_release_tag(release_tag)
     except SealBuildError as exc:
         raise PlanError(f"a release needs a firefox-N tag: {exc}") from None
-    common["core_ref"] = core()
+    common.update(refs())
     return {"kind": "release", "tag": release_tag, "num": str(n),
             "prevtag": f"firefox-{n - 1}" if n > 0 else "", "seal_tag": release_tag,
-            "compile_cache": compile_cache or "gha", "stop_after": "", **common}
+            "compile_cache": compile_cache or "disk", "stop_after": "", **common}
 
 
 def main(argv=None) -> int:
@@ -361,21 +474,25 @@ def main(argv=None) -> int:
     ap.add_argument("--ref-name", default="")
     ap.add_argument("--compile-cache", default="")
     ap.add_argument("--ref-type", default="")
-    ap.add_argument("--gtests", default="")
     ap.add_argument("--gtest-filter", default="")
     ap.add_argument("--core-ref", default="")
     ap.add_argument("--wrapper-ref", default="")
     ap.add_argument("--stop-after", default="", help="objects: a compile-only candidate on a latitude/* branch")
     ap.add_argument("--publish", default="", help="a request to publish: kind=red-on-old refuses it")
     ap.add_argument("--series-commit", default="", help="the commit of the series this run builds, for --plan-json")
+    ap.add_argument("--run-id", default="", help="the id of the run, for --plan-json")
     ap.add_argument("--plan-json", default="", help="also write release-plan.json (the outputs and series_commit) to this path")
     ap.add_argument("--last-release", default="", help="N of the last published firefox-N tag (a candidate is N+1)")
+    ap.add_argument("--gtest-suites", default="", help="the series' tools/gtest-suites.json: the gtests of a run that names none are every suite of it (required for a plan)")
     ap.add_argument("--resolve-core-ref", action="store_true",
                     help="print core_ref=<the core to use> for --wrapper-ref [--core-ref] and nothing else (no other input needed)")
     a = ap.parse_args(argv)
     if a.resolve_core_ref:
         try:
-            print(f"core_ref={github_resolve(a.wrapper_ref.strip() or DEFAULT_REF, a.core_ref.strip())}")
+            wrapper_ref, core_ref = a.wrapper_ref.strip() or DEFAULT_REF, a.core_ref.strip()
+            check_ref("wrapper_ref", wrapper_ref, github_ls_remote)
+            check_ref("core_ref", core_ref, github_ls_remote)
+            print(f"core_ref={github_resolve(wrapper_ref, core_ref)}")
         except PlanError as exc:
             print(f"PLAN REFUSED: {exc}", file=sys.stderr)
             return 1
@@ -383,16 +500,22 @@ def main(argv=None) -> int:
     if not a.event:
         ap.error("--event is required (or --resolve-core-ref)")
     try:
+        suites = suites_json.load(a.gtest_suites.strip()) if a.gtest_suites.strip() else None
+    except suites_json.Unavailable as exc:
+        print(f"PLAN REFUSED: {exc}", file=sys.stderr)
+        return 1
+    try:
         outputs = plan(a.event, a.kind, a.release_tag.strip(), a.ref_name,
-                       a.compile_cache.strip(), a.ref_type.strip(), a.gtests.strip(),
+                       a.compile_cache.strip(), a.ref_type.strip(),
                        a.gtest_filter.strip(), a.core_ref.strip(), a.wrapper_ref.strip(),
                        a.last_release.strip(), a.stop_after.strip(), a.publish.strip(),
-                       core_ref_resolver=github_resolve)
+                       core_ref_resolver=github_resolve, wrapper_commit_resolver=github_wrapper_commit,
+                       ref_lister=github_ls_remote, gtest_suites=suites)
     except PlanError as exc:
         print(f"PLAN REFUSED: {exc}", file=sys.stderr)
         return 1
     if a.plan_json:
-        Path(a.plan_json).write_text(json.dumps(plan_document(outputs, a.series_commit.strip()), indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        Path(a.plan_json).write_text(json.dumps(plan_document(outputs, a.series_commit.strip(), a.run_id.strip()), indent=1, sort_keys=True) + "\n", encoding="utf-8")
     for key, value in outputs.items():
         print(f"{key}={value}")
     return 0

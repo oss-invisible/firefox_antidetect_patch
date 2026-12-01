@@ -14,6 +14,10 @@
 # THE CANDIDATE of a run: the asset-* artifacts of inputs.build_run_id (none given in a call: this run's own). THE SERIES COMMIT it was built from is the one
 # that run recorded (series-commit.txt of its artifact source-commit), else the head_sha of that run; the commit is fetched when this checkout's history does
 # not hold it (a run of another branch).
+# THE COMPARATOR IS MAIN'S, not the candidate's: every call of scripts/ci/ab_package.py (seal-check, explain, list, compare) runs from a checkout of the series at
+# `ref: main` (.series-main), so a branch that edits the comparator is not compared by its own edit. Main has no ab_package.py yet: the job says so and FAILS
+# (closed); the branch's copy never runs in its place. What is judged stays the judged commit's: the series checkout (the diff of sources), the archives. The rule is
+# held by scripts/ci/test_judges_read_from_main.py.
 # Called by gate.yml (so it runs beside the rest of the gate, on the build's own archives) and on a push to latitude/*-oracles, which has no inputs and no run
 # of its own to measure: no run id is written here (a run's artifacts expire), the push takes the archives of the releases. Its A/B leg is an A/B of two
 # releases (the candidate_tag path below): the latest published firefox-<N> against the one published before it (scripts/ci/published_release.py, --rank 2),
@@ -79,6 +83,8 @@ jobs:
       TAG: ${{ inputs.published_tag }}
       # the release whose archives are the candidate: the tag leg (the A/A when it is the published one); on a push's A/B leg the resolver step sets it
       CAND_TAG: ${{ matrix.mode == 'tag' && (inputs.candidate_tag || inputs.published_tag) || '' }}
+      # The comparator: main's (the step "The comparator, from main" puts it there).
+      AB: .series-main/platform/ci/src/scripts/ci/ab_package.py
     steps:
       - name: Checkout the series (its history is the diff of the sources; its scripts are the comparator)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -118,6 +124,25 @@ jobs:
           path: junit-py
           if-no-files-found: ignore
           retention-days: 14
+      # The comparator is main's: a second checkout at ref main, only the folder of the scripts, and a main that has no ab_package.py yet is a red, never the
+      # branch's copy (the first merge to main ends this).
+      - name: The series on main (the comparator)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ github.repository }}
+          ref: main
+          path: .series-main
+          fetch-depth: 1
+          sparse-checkout: platform/ci/src/scripts/ci
+      - name: The comparator exists on main
+        shell: bash
+        run: |
+          if [ ! -f "$AB" ]; then
+            SAID="main of ${GITHUB_REPOSITORY} has no platform/ci/src/scripts/ci/ab_package.py yet: the package cannot be compared, and the branch's own copy does not compare itself (the first merge to main ends this)"
+            echo "::error::$SAID"
+            echo "**$SAID**" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       # Only when no published_tag was given: the latest release that is published (not a draft, not a prerelease) and named firefox-<N>. An explicit input wins.
       # On this workflow's own push (no inputs, no run to measure) the A/B leg is two releases: the latest is the candidate and the one before it the published
       # engine; the A/A leg is the latest with itself.
@@ -155,7 +180,7 @@ jobs:
           mkdir -p published
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir published -p checksums.txt -p seal.json -p 'firefox-*-stealth-*'
           (cd published && sha256sum -c checksums.txt)
-          python engine-series/platform/ci/src/scripts/ci/ab_package.py seal-check published --github-output "$GITHUB_OUTPUT"
+          python "$AB" seal-check published --github-output "$GITHUB_OUTPUT"
       - name: The candidate release, verified against its seal and checksums.txt, its archives in place of the artifacts of a run
         id: candidate_release
         if: env.CAND_TAG != ''
@@ -167,7 +192,7 @@ jobs:
           mkdir -p candidate-release candidate/linux-x86_64 candidate/win-x86_64
           gh release download "$CAND_TAG" --repo "$GITHUB_REPOSITORY" --dir candidate-release -p checksums.txt -p seal.json -p 'firefox-*-stealth-*'
           (cd candidate-release && sha256sum -c checksums.txt)
-          python engine-series/platform/ci/src/scripts/ci/ab_package.py seal-check candidate-release --github-output "$GITHUB_OUTPUT" --output-name candidate_series_commit
+          python "$AB" seal-check candidate-release --github-output "$GITHUB_OUTPUT" --output-name candidate_series_commit
           for LEG in linux-x86_64 win-x86_64; do
             set -- candidate-release/firefox-*-stealth-"$LEG".*
             [ "$#" -eq 1 ] && [ -e "$1" ] || { echo "ERROR: expected one archive of $LEG in $CAND_TAG, found: $*"; exit 1; }
@@ -210,7 +235,6 @@ jobs:
           CAND_FROM: ${{ steps.candidate_release.outputs.candidate_series_commit }}
         run: |
           set -euo pipefail
-          AB=engine-series/platform/ci/src/scripts/ci/ab_package.py
           EXPECT=""
           if [ -n "$CAND_TAG" ]; then
             TO="$CAND_FROM"

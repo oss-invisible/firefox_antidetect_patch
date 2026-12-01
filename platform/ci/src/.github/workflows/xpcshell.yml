@@ -27,6 +27,12 @@
 # an xpcshell folder of a feature's src/) and compares them with scripts/ci/xpcshell_tests.json: a test of ours that the list does not run is red, so
 # is a listed file that the series does not have. `run` makes the same comparison again, so the verdict carries it.
 #
+# THE JUDGE IS MAIN'S, not the candidate's: every call of scripts/ci/xpcshell_run.py that decides or measures (check, verify-asset, run, prefs, prefs-compare,
+# prefs-summary) runs from a checkout of the series at `ref: main` (.series-main); a branch that edits the runner is not judged by its own edit. Main has no
+# xpcshell_run.py yet: the job says so and FAILS (closed); the branch's copy never runs in its place. Only `fetch` (it downloads Mozilla's files, and `run` checks
+# every one against the lock again) and the resolvers (published_release.py, binary_series.py) come from the pushed commit. What is judged stays the judged
+# commit's: the tests, xpcshell_tests.json and xpcshell_support.json, tools/prefs-declared.json, the binaries. Held by scripts/ci/test_judges_read_from_main.py.
+#
 # Called by gate.yml (workflow_call), and run alone for a MEASUREMENT. The seconds of every file and of every test are in the result JSON and in the
 # job's summary.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -96,10 +102,10 @@ jobs:
       # TESTS AND BINARY COME FROM THE SAME COMMIT (decision ci-09). The binary here is never built by this job: a release's archives, or the archives of a run
       # (another's, or this run's, built by an earlier job). So the tests are the series at the commit the binary was built from, not the commit pushed: the
       # series_commit of the seal for a release, the series-commit.txt that the build recorded (else the head_sha of its run) for a run, and for this run's own
-      # build the commit pushed, which the resolver proves equal (binary_series.py fails on a difference). The first checkout is only the CI code that
-      # resolves and runs (the pushed commit: the runner, the resolvers); the second is the series at that commit and holds the tests, their list
+      # build the commit pushed, which the resolver proves equal (binary_series.py fails on a difference). The first checkout is the pushed commit's CI code that
+      # resolves and fetches (the resolvers, `fetch`); the judge is main's (.series-main); the series checkout below is at that commit and holds the tests, their list
       # (xpcshell_tests.json), the lock of Mozilla's files (xpcshell_support.json) and UPSTREAM.json, all read from it.
-      - name: Checkout the CI code (the pushed commit - the runner and the resolvers)
+      - name: Checkout the CI code (the pushed commit - the resolvers and the fetch of Mozilla's files)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
@@ -111,6 +117,24 @@ jobs:
             /platform/ci/src/scripts/ci/published_release.py
             /platform/ci/src/scripts/ci/binary_series.py
           sparse-checkout-cone-mode: false
+      - name: The series on main (the judge)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ github.repository }}
+          ref: main
+          path: .series-main
+          fetch-depth: 1
+          sparse-checkout: platform/ci/src/scripts/ci
+      - name: The judge exists on main
+        shell: bash
+        run: |
+          J=.series-main/platform/ci/src/scripts/ci/xpcshell_run.py
+          if [ ! -f "$J" ]; then
+            SAID="main of ${GITHUB_REPOSITORY} has no platform/ci/src/scripts/ci/xpcshell_run.py yet: the tests cannot be judged, and the branch's own copy does not judge itself (the first merge to main ends this)"
+            echo "::error::$SAID"
+            echo "**$SAID**" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
@@ -172,10 +196,32 @@ jobs:
             /*/*/*/src/**/tests/
             /*/*/*/src/**/test/
           sparse-checkout-cone-mode: false
+      # THE KNOWN MOZILLA DEFECTS: the matcher is the core's main (scripts/ci_mozilla_defects.py) and the list is this series' on main (tools/mozilla-defects.json), as the judge is main's
+      # (above); the engine's Firefox version is the mozilla_tag of engine-series/UPSTREAM.json. `xpcshell_run.py run` ends red, with the reason, when any of them is missing.
+      - name: Core's main (the matcher of the known Mozilla defects)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: .core-main
+          fetch-depth: 1
+          sparse-checkout: scripts/ci_mozilla_defects.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: The series' list of known Mozilla defects, on main
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ github.repository }}
+          ref: main
+          path: .defects-main
+          fetch-depth: 1
+          sparse-checkout: /tools/mozilla-defects.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       # No binary download, no install: the list and the series, in the first seconds of the job.
       - name: The declared list is exactly the set of our xpcshell tests
         shell: bash
-        run: python engine-ci/platform/ci/src/scripts/ci/xpcshell_run.py check --series engine-series --list engine-series/platform/ci/src/scripts/ci/xpcshell_tests.json
+        run: python .series-main/platform/ci/src/scripts/ci/xpcshell_run.py check --series engine-series --list engine-series/platform/ci/src/scripts/ci/xpcshell_tests.json
       - name: Download asset (the run's)
         if: env.PUBLISHED_TAG == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -196,7 +242,7 @@ jobs:
           set -e
           mkdir -p art
           gh release download "$PUBLISHED_TAG" -R "$GITHUB_REPOSITORY" --clobber --pattern seal.json --pattern "firefox-*-stealth-${{ matrix.leg }}.*" --dir art
-          python engine-ci/platform/ci/src/scripts/ci/xpcshell_run.py verify-asset --dir art --leg ${{ matrix.leg }}
+          python .series-main/platform/ci/src/scripts/ci/xpcshell_run.py verify-asset --dir art --leg ${{ matrix.leg }}
       - name: The Linux packages (the run's linux-deps job, no mirror)
         if: matrix.kind == 'linux'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -250,7 +296,7 @@ jobs:
         shell: bash
         run: |
           PREFIX=""; [ "${{ matrix.kind }}" = linux ] && PREFIX="xvfb-run -a"
-          $PREFIX python engine-ci/platform/ci/src/scripts/ci/xpcshell_run.py run --binary "$FF_EXE" --series engine-series --support xpc-support --list engine-series/platform/ci/src/scripts/ci/xpcshell_tests.json --lock engine-series/platform/ci/src/scripts/ci/xpcshell_support.json --out xpcshell-result
+          $PREFIX python .series-main/platform/ci/src/scripts/ci/xpcshell_run.py run --binary "$FF_EXE" --series engine-series --support xpc-support --list engine-series/platform/ci/src/scripts/ci/xpcshell_tests.json --lock engine-series/platform/ci/src/scripts/ci/xpcshell_support.json --out xpcshell-result --defects-checker .core-main/scripts/ci_mozilla_defects.py --defects .defects-main/tools/mozilla-defects.json
       - name: The seconds of every file and test
         if: always()
         shell: bash
@@ -345,7 +391,7 @@ jobs:
       # The candidate's release: empty - the run's asset; the same step sets it to the latest published firefox-<N> when this workflow's own push or dispatch
       # names no build_run_id.
       PREFS_CAND_TAG: ''
-      PREFS_PY: engine-series/platform/ci/src/scripts/ci/xpcshell_run.py
+      PREFS_PY: .series-main/platform/ci/src/scripts/ci/xpcshell_run.py
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -354,7 +400,7 @@ jobs:
           - { leg: linux-x86_64, runner: ubuntu-24.04, kind: linux }
           - { leg: win-x86_64, runner: windows-latest, kind: win }
     steps:
-      - name: Checkout the series (the runner and the dump script)
+      - name: Checkout the series (the resolver and the declared rows)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
@@ -363,11 +409,27 @@ jobs:
           fetch-depth: 1
           sparse-checkout: |
             /UPSTREAM.json
-            /platform/ci/src/scripts/ci/xpcshell_*
             /platform/ci/src/scripts/ci/published_release.py
-            /platform/ci/src/scripts/ci/prefs_dump.js
             /tools/prefs-declared.json
           sparse-checkout-cone-mode: false
+      # The runner, the dump script and the comparison are main's (PREFS_PY): the folder of the scripts at ref main; a main without the runner is a red.
+      - name: The series on main (the judge and the dump script)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ github.repository }}
+          ref: main
+          path: .series-main
+          fetch-depth: 1
+          sparse-checkout: platform/ci/src/scripts/ci
+      - name: The judge exists on main
+        shell: bash
+        run: |
+          if [ ! -f "$PREFS_PY" ]; then
+            SAID="main of ${GITHUB_REPOSITORY} has no platform/ci/src/scripts/ci/xpcshell_run.py yet: the preferences cannot be compared, and the branch's own copy does not judge itself (the first merge to main ends this)"
+            echo "::error::$SAID"
+            echo "**$SAID**" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }

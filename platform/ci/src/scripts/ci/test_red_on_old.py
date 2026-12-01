@@ -46,7 +46,7 @@ GATE_IF = "needs.plan.outputs.stop_after != 'objects' && needs.plan.outputs.kind
 #: What runs for red-on-old, when the legs outlast the first watch (so that watch-2 runs too), and what never does.
 RUNS = ["plan", "node", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build", "linux-deps-gtest", "gtest-cross", "gtest-linux",
         "watch-1", "watch-2", "stop-node", "cache-trim", "report", "red-on-old-verdict"]
-NEVER = ["checks", "still-head", "junit-py", "gate", "gate-reuse", "hook-tests-judge", "hook-tests-judge-reuse", "publish"]
+NEVER = ["checks", "still-head", "junit-py", "gate", "gate-reuse", "hook-tests-judge", "hook-tests-judge-reuse", "wrapper-refs", "supersede", "publish"]
 #: The workflows a job of the forbidden kind calls.
 NEVER_CALLS = ("checks.yml", "gate.yml", "hook-tests-judge.yml", "publish.yml")
 
@@ -129,14 +129,15 @@ def wiring_cases() -> list:
                 doc[True]["workflow_dispatch"]["inputs"]["kind"]["options"] == ["candidate", "release", "red-on-old"]
                 and doc[True]["workflow_dispatch"]["inputs"]["kind"]["default"] == "candidate"))
     plan_step = next(s for s in jobs["plan"]["steps"] if s.get("id") == "plan")
-    out.append(("wiring: the plan step hands release_plan.py the commit of the series it built and the path of release-plan.json",
-                '--series-commit "$(git -C .series rev-parse HEAD)"' in plan_step["run"] and "--plan-json release-plan.json" in plan_step["run"]))
+    out.append(("wiring: the plan step hands release_plan.py the commit of the series it built, the run id and the path of release-plan.json",
+                '--series-commit "$(git -C .series rev-parse HEAD)"' in plan_step["run"] and '--run-id "$RUN_ID"' in plan_step["run"]
+                and plan_step["env"].get("RUN_ID") == "${{ github.run_id }}" and "--plan-json release-plan.json" in plan_step["run"]))
     names = [s.get("name") for s in jobs["plan"]["steps"]]
-    upload = next((s for s in jobs["plan"]["steps"] if s.get("name") == "The plan of a red-on-old run, as release-plan.json"), {})
-    out.append(("wiring: the plan keeps release-plan.json as the artifact release-plan, for red-on-old only, after the step that decides the reuse, failing if the file is not there",
+    upload = next((s for s in jobs["plan"]["steps"] if s.get("name") == "Keep the record of the plan (release-plan.json)"), {})
+    out.append(("wiring: the plan keeps release-plan.json as the artifact release-plan, for every kind (a red-on-old run included), after the step that decides the reuse, failing if the file is not there",
                 upload.get("uses", "").startswith("actions/upload-artifact@") and upload.get("with", {}).get("name") == "release-plan"
                 and upload.get("with", {}).get("path") == "release-plan.json" and upload.get("with", {}).get("if-no-files-found") == "error"
-                and upload.get("if") == "steps.plan.outputs.kind == 'red-on-old'" and "continue-on-error" not in upload
+                and "if" not in upload and "continue-on-error" not in upload
                 and upload.get("name") in names and names.index(upload["name"]) == names.index("A green run built this tree already (a push to main only)") + 1))
     out.append(("wiring: each job's condition is the one the graph tests hold it to",
                 jobs["checks"].get("if") == CHECKS_IF and jobs["still-head"].get("if") == STILL_HEAD_IF and jobs["node"].get("if") == NODE_IF and jobs["build"].get("if") == BUILD_IF
@@ -363,7 +364,10 @@ class FakeChild:
 
 def gtest_run_cases() -> list:
     import gtest_run
+    import gtest_suites
 
+    SUITES_FILE = Path(__file__).resolve().parent / "testdata" / "gtest-suites.json"   # the series' tools/gtest-suites.json, a fixture of its shape
+    SUITES = gtest_suites.load(SUITES_FILE)
     out = []
 
     def run(plan, flag, listing="StealthA.\n  One\n  Two\n", suites_filter="StealthA.*"):
@@ -374,7 +378,7 @@ def gtest_run_cases() -> list:
         said = []
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                code = gtest_run.run(Path(tmp), suites_filter, Path(tmp) / "reports", out=said.append, **({"red_is_data": True} if flag else {}))
+                code = gtest_run.run(Path(tmp), suites_filter, Path(tmp) / "reports", out=said.append, gtest_suites=SUITES, **({"red_is_data": True} if flag else {}))
         except TypeError as exc:   # run() lacks the option
             code = "TypeError: %s" % exc
         finally:
@@ -392,13 +396,16 @@ def gtest_run_cases() -> list:
     out.append(("gtest_run: no test that ran is red with the flag: the filter proved nothing", code == 1 and any("no gtest ran" in l for l in said)))
     code, said = run({"status": 0}, True, listing="StealthA.\n  One\n", suites_filter="StealthA.*:StealthB.*")
     out.append(("gtest_run: a suite the filter names that is not there is red with the flag", code == 1 and any("not there" in l for l in said)))
-    seen, real = [], gtest_run.run
+    import known_defects
+    seen, real, real_judge, real_parser = [], gtest_run.run, known_defects.load_judge, known_defects.import_crash_record
     gtest_run.run = lambda *a, **k: seen.append(k.get("red_is_data")) or 0
+    known_defects.load_judge = lambda *a, **k: None   # main() is closed without the core's matcher and parser; this case is about the flag
+    known_defects.import_crash_record = lambda *a, **k: None
     try:
-        gtest_run.main(["--root", "x", "--red-is-data"])
-        gtest_run.main(["--root", "x"])
+        gtest_run.main(["--root", "x", "--red-is-data", "--gtest-suites", str(SUITES_FILE)])
+        gtest_run.main(["--root", "x", "--gtest-suites", str(SUITES_FILE)])
     finally:
-        gtest_run.run = real
+        gtest_run.run, known_defects.load_judge, known_defects.import_crash_record = real, real_judge, real_parser
     out.append(("gtest_run: --red-is-data is a command-line option, off by default", seen == [True, False]))
     return out
 

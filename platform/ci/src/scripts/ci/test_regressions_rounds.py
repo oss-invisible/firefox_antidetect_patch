@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""The candidate runs every registry of regression tests (ci-14): the core's rows in the gate, the checker over the three registries in the final verdict, and
+the series' registry checked on a pull request.
+
+Rule ci-14: a defect that was seen once is closed by a test that failed on the old code, and that test is on a list nobody can shorten (a registry of each repository:
+the core's and the wrapper's `ci/regressions.json`, the series' `tools/regressions.json`). The checker is the core's main (`scripts/ci_regressions.py`): the judge and the
+lists are main's, never the branch's. Three places hold it:
+
+  1. gate.yml, job `gate` (both systems: the legs linux-x86_64 and win-x86_64, which already have the core installed, so no job is added): the rows of the core's registry
+     of MAIN for this system that are DUE in the core under test (the fix commit is an ancestor of it: `git merge-base --is-ancestor` on a clone with the whole history),
+     read from the file (no list written here), run with pytest against the core at the commit of the installed wheel, from a folder that has the core at core/ so that every
+     node id and every junit classname is core/tests/...: a wrapper test with the same path cannot stand for a core id. Kept as the part `junitpart-regressions-core-<leg>`
+     (a `junit-*` name would be a kind the named hook tests judge refuses);
+  2. hook-tests-judge.yml, the job the publish waits for: the checkers of main (the core's `scripts/`, the core's, the wrapper's and the series' registry of main), the run's
+     junit in one folder per system, the three histories a row is due in (`--due-in`: the core at core_ref, the wrapper at wrapper_commit, the series at this commit), and
+     `ci_regressions.py candidate` once per system over all the registries (the core's with the prefix core/). A registry that main does not have is a warning and is
+     skipped; a checkout, a download or a checker that is missing is red, and so is a main whose checker does not know `--due-in` yet;
+  3. checks.yml, job `rules`: `ci_regressions.py check` of the series' registry against main's, the checker read from the core's main.
+
+    python3 scripts/ci/test_regressions_rounds.py
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+WORKFLOWS = ROOT / ".github" / "workflows"
+
+
+def load(name: str) -> dict:
+    import yaml
+    return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+
+
+def step_named(job: dict, start: str) -> dict:
+    return next((s for s in job["steps"] if str(s.get("name", "")).startswith(start)), {})
+
+
+def heredoc(run: str, tag: str) -> str:
+    """The python of the `<<'PY'` block of a step, as the shell hands it to python."""
+    return run.split("<<'%s'\n" % tag, 1)[1].split("\n%s\n" % tag, 1)[0] + "\n"
+
+
+def cases() -> list:
+    out = []
+
+    def add(name, ok):
+        out.append((name, bool(ok)))
+
+    # ------------------------------------------------------------------------------------------------------------------ 1. the gate
+    gate = load("gate.yml")
+    job = gate["jobs"]["gate"]
+    step = step_named(job, "THE CORE'S REGRESSION TESTS - the rows")
+    run = step.get("run", "")
+    keep = step_named(job, "THE CORE'S REGRESSION TESTS - keep the junit")
+    legs = {row["leg"]: row["kind"] for row in job["strategy"]["matrix"]["include"]}
+    add("regressions, gate: the core's rows run in the job `gate`, whose legs are both systems and have the core installed; gate.yml has no job added for them",
+        bool(step) and legs == {"linux-x86_64": "linux", "win-x86_64": "win"}
+        and sorted(gate["jobs"]) == sorted(["linux-deps-gate", "linux-deps-e2e", "py-deps-gate", "playwright-firefox", "gate", "wrapper-e2e", "wrapper-e2e-complete",
+                                            "host-gate", "xpcshell", "cargo-tests", "package-ab"]))
+    add("regressions, gate: the system of the leg is the leg's own (linux or windows), and the step binds (no continue-on-error, no `|| true`, no `if`)",
+        step.get("env", {}).get("LEG_OS") == "${{ matrix.kind == 'linux' && 'linux' || 'windows' }}" and step.get("env", {}).get("LEG") == "${{ matrix.leg }}"
+        and "continue-on-error" not in step and "if" not in step and "|| true" not in run and "set -euo pipefail" in run)
+    add("regressions, gate: the ids are read from core MAIN's registry (ci/regressions.json fetched from main of the core), for this system, and no test id is written in the "
+        "workflow",
+        'git -C "$home/core" show origin/main:ci/regressions.json' in run
+        and 'os.environ["LEG_OS"]' in run and 'print("core/" + test)' in run and not re.search(r"tests/test_\w+\.py", run) and "::test_" not in run)
+    add("regressions, gate: the core is the commit of the wheel the job installed (refs.json of the wheelhouse), fetched by git (no index)",
+        '"py-deps", "refs.json"' in run and '["core"]["commit"]' in run and "git clone -q --filter=blob:none --no-checkout https://github.com/oss-invisible/core" in run
+        and 'checkout -q "$commit"' in run and "--depth" not in run and "pip install" not in run)
+    add("regressions, gate: only the rows that are due run: a fix of the core is due when it is an ancestor of the core under test (git merge-base --is-ancestor, on a clone with the "
+        "whole history), a fix that is no commit of the core or an ancestry git cannot read stops the step, and the rows that are not due are printed by name",
+        'git("merge-base", "--is-ancestor", fix.group(2), commit)' in run and "is not a commit of the core" in run and "git could not say whether" in run
+        and 'print("not due: %s (%s)" % (test, why), file=sys.stderr)' in run)
+    add("regressions, gate: pytest runs from a folder that has the core at core/ with the core's settings and that folder as the rootdir, so node ids and junit classnames carry core/ "
+        "(the folder is not the wrapper's checkout, whose conftest is not the core's)",
+        'cd "$home"' in run and "-c core/pyproject.toml --rootdir ." in run and '"${ids[@]}"' in run and "-o junit_family=xunit2" in run and "-p no:rerunfailures" in run
+        and 'home="$RUNNER_TEMP/regressions-core"' in run and "$GITHUB_WORKSPACE" not in run)
+    add("regressions, gate: a system with no row runs no pytest (pytest with no argument would run the core's whole suite), and a row that pytest cannot run is a stop",
+        'if [ "${#ids[@]}" = 0 ]; then exit 0; fi' in run and run.index('if [ "${#ids[@]}" = 0 ]; then exit 0; fi') < run.index("python -m pytest")
+        and "the core's registry has a row that is not a pytest id of the core" in run)
+    add("regressions, gate: the junit is kept as the part junitpart-regressions-core-<leg> (a part, not junit-*: the named hook tests judge refuses a junit-* kind it does not know), "
+        "whatever pytest said",
+        keep.get("if") == "always()" and keep.get("with", {}).get("name") == "junitpart-regressions-core-${{ matrix.leg }}"
+        and keep["with"].get("path") == "${{ runner.temp }}/regressions-core/junit" and job["steps"].index(keep) == job["steps"].index(step) + 1)
+    # the ids, as the step's own python makes them, over a core of two commits (the second adds a test file) and a registry of rows with every kind of fix
+    code = heredoc(run, "PY") if "<<'PY'" in run else ""
+    seen, notdue, bad = {}, "", {}
+    if code and shutil.which("git"):
+        with tempfile.TemporaryDirectory() as tmp:
+            core = Path(tmp) / "core"
+            core.mkdir()
+
+            def git(*args):
+                return subprocess.run(["git", "-C", str(core), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], capture_output=True, text=True, check=True).stdout.strip()
+
+            git("init", "-q")
+            (core / "tests").mkdir()
+            (core / "tests" / "test_old.py").write_text("def test_x(): pass\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-qm", "old")
+            old = git("rev-parse", "HEAD")
+            git("checkout", "-q", "-b", "other")
+            (core / "tests" / "test_other.py").write_text("def test_x(): pass\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-qm", "on another branch: not in the core under test")
+            elsewhere = git("rev-parse", "HEAD")
+            git("checkout", "-q", "-")
+            (core / "tests" / "test_new.py").write_text("def test_x(): pass\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-qm", "new")
+            new = git("rev-parse", "HEAD")
+            git("checkout", "-q", "-b", "later")
+            (core / "tests" / "test_later.py").write_text("def test_x(): pass\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-qm", "later")
+            later = git("rev-parse", "HEAD")
+            git("checkout", "-q", new)
+
+            def row(test, fix, os_=None):
+                return dict({"test": test, "fix": fix}, **({"os": os_} if os_ else {}))
+            registry = [row("tests/test_old.py::test_x", "oss-invisible/core@" + old, ["linux", "windows"]),
+                        row("tests/test_new.py::test_x", "oss-invisible/core@" + new, ["linux"]),
+                        row("tests/test_later.py::test_x", "oss-invisible/core@" + later),
+                        row("tests/test_win.py::test_x", "oss-invisible/core@" + old, ["windows"]),
+                        row("tests/test_old.py::test_y", "oss-invisible/playwright@" + "a" * 40),
+                        row("tests/test_gone.py::test_x", "oss-invisible/playwright@" + "b" * 40)]
+            reg = Path(tmp) / "regressions.json"
+
+            def ids(rows, system="linux"):
+                reg.write_text(json.dumps(rows), encoding="utf-8")
+                return subprocess.run([sys.executable, "-c", code, str(reg), str(core), new], capture_output=True, text=True, env=dict(os.environ, LEG_OS=system))
+            for system in ("linux", "windows"):
+                done = ids(registry, system)
+                seen[system] = done.stdout.split() if done.returncode == 0 else None
+                if system == "linux":
+                    notdue = done.stderr
+            bad["unknown"] = ids([row("tests/test_x.py::t", "oss-invisible/core@" + "c" * 40)])
+            bad["not pytest"] = ids([dict(row("gtest:Suite.Name", "oss-invisible/core@" + old))])
+            bad["no fix"] = ids([{"test": "tests/test_x.py::t"}])
+            bad["not in the core"] = ids([row("tests/test_x.py::t", "oss-invisible/core@" + elsewhere)])
+            elsewhere_due = bad["not in the core"]
+    want_linux = ["core/tests/test_old.py::test_x", "core/tests/test_new.py::test_x", "core/tests/test_old.py::test_y"]
+    want_windows = ["core/tests/test_old.py::test_x", "core/tests/test_win.py::test_x", "core/tests/test_old.py::test_y"]
+    add("regressions, gate: the ids of a system are the rows whose os holds it (a row with no os holds both) and that are due, each under core/; a row whose fix is a later commit, "
+        "or a fix elsewhere with no test file in the core, is named and not run (%s)" % seen,
+        seen == {"linux": want_linux, "windows": want_windows}
+        and "not due: tests/test_later.py::test_x" in notdue and "not due: tests/test_gone.py::test_x" in notdue and "test_new.py" not in notdue)
+    add("regressions, gate: a fix that is no commit of the core, a row that is not a pytest id, a row with no fix, and a fix on a branch the core under test does not contain: each is "
+        "either a stop or a row that is not due, never a pass",
+        bad.get("unknown") is not None and bad["unknown"].returncode != 0 and "is not a commit of the core" in bad["unknown"].stderr
+        and bad["not pytest"].returncode != 0 and "not a pytest id of the core" in bad["not pytest"].stderr
+        and bad["no fix"].returncode != 0 and "has no fix commit" in bad["no fix"].stderr
+        and bad["not in the core"].returncode == 0 and bad["not in the core"].stdout.strip() == "" and "not due" in bad["not in the core"].stderr)
+
+    # ------------------------------------------------------------------------------------------------------------------ 2. the final verdict
+    judge = load("hook-tests-judge.yml")["jobs"]["judge"]
+    steps = judge["steps"]
+    verdict = step_named(judge, "Every regression test of every registry")
+    vrun = verdict.get("run", "")
+    checkouts = {s["with"].get("path"): s["with"] for s in steps if str(s.get("uses", "")).startswith("actions/checkout")}
+    add("regressions, verdict: the checker is the core's MAIN (sparse: its scripts and its registry), the wrapper's registry is its main's, the series' is the judge's main checkout",
+        checkouts.get(".core-main", {}).get("repository") == "oss-invisible/core" and checkouts[".core-main"].get("ref") == "main"
+        and set(checkouts[".core-main"]["sparse-checkout"].split()) == {"scripts/ci_regressions.py", "scripts/ci_skips.py", "ci/regressions.json", "ci/allowed-skips.json", "/tests/"}
+        and checkouts.get(".wrapper-main", {}).get("repository") == "oss-invisible/playwright" and checkouts[".wrapper-main"].get("ref") == "main"
+        and checkouts[".wrapper-main"].get("sparse-checkout") == "ci/regressions.json"
+        and checkouts.get(".series-main", {}).get("ref") == "main" and ".series-main/tools/regressions.json" in vrun)
+    inputs = load("hook-tests-judge.yml")[True]["workflow_call"]["inputs"]
+    due = {w.get("path"): w for w in (s["with"] for s in steps if str(s.get("uses", "")).startswith("actions/checkout")) if str(w.get("path", "")).startswith(".due/")}
+    release = load("release.yml")["jobs"]
+    add("regressions, verdict: a row is due in the commit of its repository that the run uses: the core at core_ref, the wrapper at the plan's wrapper_commit, the series at this commit, "
+        "each with its whole history (fetch-depth 0, no blobs), and release.yml hands the judge the plan's core_ref and wrapper_commit on both its calls",
+        set(due) == {".due/core", ".due/playwright", ".due/series"}
+        and due[".due/core"].get("repository") == "oss-invisible/core" and due[".due/core"].get("ref") == "${{ inputs.core_ref }}"
+        and due[".due/playwright"].get("repository") == "oss-invisible/playwright" and due[".due/playwright"].get("ref") == "${{ inputs.wrapper_commit }}"
+        and "repository" not in due[".due/series"] and "ref" not in due[".due/series"]
+        and all(w.get("fetch-depth") == 0 and w.get("persist-credentials") is False for w in due.values())
+        and {"core_ref", "wrapper_commit"} <= set(inputs) and all(inputs[k].get("required") is True for k in ("core_ref", "wrapper_commit"))
+        and all(release[n]["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}" and release[n]["with"]["wrapper_commit"] == "${{ needs.plan.outputs.wrapper_commit }}"
+                for n in ("hook-tests-judge", "hook-tests-judge-reuse")))
+    add("regressions, verdict: an ancestry needs commits only, so every due-in clone has the whole history and no blobs (fetch-depth 0, filter blob:none), and the judge job keeps its 10 minutes",
+        set(due) == {".due/core", ".due/playwright", ".due/series"} and all(w.get("fetch-depth") == 0 and w.get("filter") == "blob:none" for w in due.values())
+        and judge.get("timeout-minutes") == 10)
+    add("regressions, verdict: the checker is asked with --due-in for the three repositories, and a main whose checker does not know --due-in is an error before any call (red)",
+        "--due-in oss-invisible/core=.due/core --due-in oss-invisible/playwright=.due/playwright --due-in oss-invisible/firefox_antidetect_patch=.due/series" in vrun
+        and "grep -q -e '--due-in' \"$checker\"" in vrun and "does not know --due-in yet" in vrun and vrun.index("does not know --due-in yet") < vrun.index('python3 "$checker"')
+        and 'candidate "${registries[@]}" "${due[@]}" --junit-dir' in vrun)
+    add("regressions, verdict: the checker runs once per system over the three registries (the core's under the prefix core/), from main's checkout, and the job is red if either is",
+        'checker=.core-main/scripts/ci_regressions.py' in vrun and "for os in linux windows; do" in vrun
+        and 'python3 "$checker" candidate "${registries[@]}" "${due[@]}" --junit-dir "regressions/$os" --os "$os" || rc=1' in vrun and vrun.rstrip().endswith('exit "$rc"')
+        and "add oss-invisible/core .core-main/ci/regressions.json =core/" in vrun and "add oss-invisible/playwright .wrapper-main/ci/regressions.json" in vrun
+        and 'add "$GITHUB_REPOSITORY" .series-main/tools/regressions.json' in vrun and ".series/tools" not in vrun)
+    add("regressions, verdict: a registry that main does not have is a warning and is skipped (the first merge ends this); a checker that main does not have is an error and exit 1; "
+        "no checkout, download or step of the job is allowed to fail quietly",
+        '::warning::main of $1 has no registry of regression tests yet' in vrun and 'if [ -f "$2" ]; then' in vrun
+        and '::error::main of oss-invisible/core has no $needed' in vrun and vrun.index("::error::") < vrun.index('python3 "$checker"')
+        and "continue-on-error" not in str(judge) and "|| true" not in vrun and "if" not in verdict
+        and not any("continue-on-error" in s or "|| true" in s.get("run", "") for s in steps))
+    downloads = [s["with"] for s in steps if str(s.get("uses", "")).startswith("actions/download-artifact")]
+    core_part = next((w for w in downloads if w.get("pattern") == "junitpart-regressions-core-*"), {})
+    add("regressions, verdict: it downloads the core's parts of this run (the gate's or the reuse gate's) into regressions-core/, and puts every junit of the run into the folder of "
+        "the system it belongs to (the wrapper's legs by the system in the name, the gtest reports, xpcshell and cargo by leg, the core's part, linux only for Juggler's and the series' tests)",
+        core_part.get("path") == "regressions-core" and core_part.get("merge-multiple") is True and "run-id" not in core_part
+        and 'for d in results/result-*-linux; do cp -R "$d" "regressions/linux/' in vrun and 'for d in results/result-*-windows; do cp -R "$d" "regressions/windows/' in vrun
+        and "gtest-reports/gtest-reports-linux-x86_64" in vrun and "gtest-reports/gtest-reports-win-x86_64" in vrun
+        and "for kind in xpcshell cargo; do" in vrun and "for kind in node py; do" in vrun
+        and "regressions-core/linux-x86_64.xml" in vrun and "regressions-core/win-x86_64.xml" in vrun
+        and steps.index(verdict) < steps.index(step_named(judge, "Every named test exists"))
+        and steps.index(next(s for s in steps if (s.get("with") or {}).get("pattern") == "junitpart-regressions-core-*")) < steps.index(verdict))
+    # the step as bash runs it, on a world of its own, with a checker that says what it was asked
+    if sys.platform.startswith("linux"):
+        add("regressions, verdict: as bash runs it", verdict_runs(vrun))
+
+    # ------------------------------------------------------------------------------------------------------------------ 3. checks.yml
+    rules = load("checks.yml")["jobs"]["rules"]
+    core = next((s for s in rules["steps"] if s.get("with", {}).get("path") == ".regressions-judge"), {})
+    check = step_named(rules, "The series' registry of regression tests only grows")
+    crun = check.get("run", "")
+    names = [s.get("name") for s in rules["steps"]]
+    add("regressions, checks: the rules job reads the checker from the core's main (sparse: ci_regressions.py and ci_skips.py) and runs `check` on tools/regressions.json against main's, "
+        "after the series' own tests",
+        core.get("with", {}).get("repository") == "oss-invisible/core" and core["with"].get("ref") == "main"
+        and set(core["with"]["sparse-checkout"].split()) == {"scripts/ci_regressions.py", "scripts/ci_skips.py"}
+        and 'python3 "$checker" check --registry tools/regressions.json --main-registry "$main_registry"' in crun
+        and "git show origin/main:tools/regressions.json" in crun and rules["steps"].index(check) > rules["steps"].index(core) > names.index("The repo's tests"))
+    add("regressions, checks: a main with no registry is a warning (the checker says `no registry on main yet`), a checker that main does not have, a missing origin/main and a failed "
+        "checkout are red",
+        "::warning::main of this repository has no tools/regressions.json yet" in crun and '::error::main of oss-invisible/core has no $needed' in crun
+        and "git rev-parse --verify -q origin/main" in crun and "set -euo pipefail" in crun and "continue-on-error" not in core and "continue-on-error" not in check
+        and "|| true" not in crun)
+    return out
+
+
+def verdict_runs(vrun: str) -> bool:
+    """The verdict step, as bash runs it, over a workspace with every kind of junit and a stand-in checker that prints its arguments and exits as told."""
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        for folder in ("results/result-wrapper.e2e.a-linux", "results/result-wrapper.e2e.a-windows", "gtest-reports/gtest-reports-linux-x86_64", "gtest-reports/gtest-reports-win-x86_64",
+                       "junit/junit-xpcshell/linux-x86_64", "junit/junit-xpcshell/win-x86_64", "junit/junit-cargo/linux-x86_64", "junit/junit-py/package-ab", "junit/junit-node",
+                       "regressions-core", ".core-main/scripts", ".core-main/ci", ".series-main/tools"):
+            (base / folder).mkdir(parents=True)
+        for rel in ("results/result-wrapper.e2e.a-linux/a.linux.xml", "results/result-wrapper.e2e.a-windows/a.windows.xml", "gtest-reports/gtest-reports-linux-x86_64/g.xml",
+                    "gtest-reports/gtest-reports-win-x86_64/g.xml", "junit/junit-xpcshell/linux-x86_64/x.xml", "junit/junit-xpcshell/win-x86_64/x.xml",
+                    "junit/junit-cargo/linux-x86_64/c.xml", "junit/junit-py/package-ab/p.xml", "junit/junit-node/n.xml", "regressions-core/linux-x86_64.xml",
+                    "regressions-core/win-x86_64.xml"):
+            (base / rel).write_text("<testsuite/>", encoding="utf-8")
+        (base / ".core-main" / "scripts" / "ci_skips.py").write_text("", encoding="utf-8")
+        (base / ".core-main" / "scripts" / "ci_regressions.py").write_text(
+            "import sys, pathlib  # the option --due-in is known\nprint('CHECKER ' + ' '.join(sys.argv[1:]))\n"
+            "folder = pathlib.Path(sys.argv[sys.argv.index('--junit-dir') + 1])\n"
+            "print('FILES ' + ' '.join(sorted(p.relative_to(folder).as_posix() for p in folder.rglob('*.xml'))))\n"
+            "sys.exit(int(__import__('os').environ.get('CHECKER_EXIT', '0')))\n", encoding="utf-8")
+        (base / ".core-main" / "ci" / "regressions.json").write_text("[]", encoding="utf-8")
+        (base / ".series-main" / "tools" / "regressions.json").write_text("[]", encoding="utf-8")
+        env = dict(os.environ, GITHUB_REPOSITORY="oss/series", GITHUB_STEP_SUMMARY=str(base / "summary"))
+
+        def go(extra_env=None):
+            return subprocess.run(["bash", "-c", vrun], cwd=base, capture_output=True, text=True, env=dict(env, **(extra_env or {})))
+
+        first = go()
+        lines = first.stdout.splitlines()
+        linux = next((l for l in lines if l.startswith("CHECKER") and "--os linux" in l), "")
+        windows = next((l for l in lines if l.startswith("CHECKER") and "--os windows" in l), "")
+        files = [l for l in lines if l.startswith("FILES")]
+        due = "--due-in oss-invisible/core=.due/core --due-in oss-invisible/playwright=.due/playwright --due-in oss-invisible/firefox_antidetect_patch=.due/series"
+        ok = (first.returncode == 0 and "--registry .core-main/ci/regressions.json=core/ --registry .series-main/tools/regressions.json %s --junit-dir regressions/linux" % due in linux
+              and "--registry .core-main/ci/regressions.json=core/ --registry .series-main/tools/regressions.json %s --junit-dir regressions/windows" % due in windows
+              and "::warning::main of oss-invisible/playwright has no registry" in first.stdout and ".wrapper-main" not in linux
+              and len(files) == 2 and "core-regressions.xml" in files[0] and "core-regressions.xml" in files[1]
+              and "junit-py/package-ab/p.xml" in files[0] and "junit-py" not in files[1] and "junit-cargo/c.xml" in files[0] and "junit-cargo" not in files[1]
+              and "result-wrapper.e2e.a-linux/a.linux.xml" in files[0] and "result-wrapper.e2e.a-windows/a.windows.xml" in files[1])
+        (base / ".wrapper-main" / "ci").mkdir(parents=True)
+        (base / ".wrapper-main" / "ci" / "regressions.json").write_text("[]", encoding="utf-8")
+        with_wrapper = go()
+        ok = ok and "--registry .wrapper-main/ci/regressions.json --registry .series-main" in with_wrapper.stdout and "::warning" not in with_wrapper.stdout
+        red = go({"CHECKER_EXIT": "1"})
+        ok = ok and red.returncode == 1 and red.stdout.count("CHECKER") == 2          # both systems are judged, then the job is red
+        checker = base / ".core-main" / "scripts" / "ci_regressions.py"
+        keep = checker.read_text(encoding="utf-8")
+        checker.write_text(keep.replace("--due-in", "--due"), encoding="utf-8")                 # a main that has not the option yet
+        old_main = go()
+        ok = ok and old_main.returncode == 1 and "does not know --due-in yet" in old_main.stdout and "CHECKER" not in old_main.stdout
+        checker.unlink()
+        missing = go()
+        ok = ok and missing.returncode == 1 and "::error::main of oss-invisible/core has no .core-main/scripts/ci_regressions.py" in missing.stdout
+        return ok
+
+
+def main() -> int:
+    found = cases()
+    failures = 0
+    for name, ok in found:
+        print(("ok    " if ok else "FAIL  ") + name)
+        failures += not ok
+    print("%d/%d cases as expected" % (len(found) - failures, len(found)))
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

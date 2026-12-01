@@ -519,14 +519,55 @@ def group_watch_and_stop(doc, jobs, build, steps) -> list:
     step = next(s for s in jobs["watch-1"]["steps"] if s.get("id") == "watch")
     out.append(("watch: its verdict survives its failure, and a crash is not swallowed", step.get("shell") == "bash" and 'tee -a "$GITHUB_OUTPUT"' in step["run"]))
     env = step["env"]
-    out.append(("re-launch: every input by value, from the plan, which an automatic run has instead of inputs (finding 3)",
-                env.get("CORE_REF") == "${{ needs.plan.outputs.core_ref }}" and env.get("WRAPPER_REF") == "${{ needs.plan.outputs.wrapper_ref }}"
-                and env.get("KIND") == "${{ needs.plan.outputs.kind }}" and env.get("RELAUNCH_OF") == "${{ inputs.relaunch_of || '' }}"
-                and env.get("GTESTS") == "${{ needs.plan.outputs.gtests }}" and env.get("GTEST_FILTER_INPUT") == "${{ needs.plan.outputs.gtest_filter }}"))
-    out.append(("re-launch: refs as the gate reads them", jobs["gate"]["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}"
-                and jobs["gate"]["with"]["wrapper_ref"] == "${{ needs.plan.outputs.wrapper_ref }}"))
-    out.append(("re-launch: the run says so in its name, as the watch looks for it",
-                latitude_node.relaunch_title("{0}") in doc.get("run-name", "") and "relaunch_of" in doc[True]["workflow_dispatch"]["inputs"]))
+    out.append(("lost node: the watch carries its tokens and nothing else (no input by value for a re-launch: nothing re-launches a run), and no --ref",
+                set(env) == {"LATITUDE_API_KEY", "LATITUDE_PROJECT", "RUNNER_ADMIN_TOKEN", "GH_TOKEN"} and "--ref" not in step["run"]))
+    out.append(("refs: the gate reads the plan's core and the wrapper commit", jobs["gate"]["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}"
+                and jobs["gate"]["with"]["wrapper_ref"] == "${{ needs.plan.outputs.wrapper_commit }}"))
+    # The wrapper the gate checks out is the commit the plan resolved and recorded, never the ref the plan was given (a branch moves).
+    commit = "${{ needs.plan.outputs.wrapper_commit }}"
+    callers = {name: job for name, job in jobs.items() if str(job.get("uses", "")).endswith(("gate.yml", "publish.yml"))}
+    out.append(("wrapper commit: the plan outputs it, and every job that calls the gate or the publish hands it over as the wrapper_ref the wrapper is checked out at (%s)" % sorted(callers),
+                "wrapper_commit" in jobs["plan"]["outputs"] and set(callers) == {"gate", "gate-reuse", "publish"}
+                and all(job["with"]["wrapper_ref"] == commit for job in callers.values())
+                and not any("outputs.wrapper_ref" in str(job.get("with")) for job in callers.values())))
+    gate = tree_workflows()["gate.yml"]
+    checkouts = [(name, step) for name, job in gate["jobs"].items() for step in job.get("steps", [])
+                 if str(step.get("uses", "")).startswith("actions/checkout@") and (step.get("with") or {}).get("repository") == "oss-invisible/playwright"]
+    refs = sorted({str(step["with"].get("ref")) for _, step in checkouts})
+    out.append(("wrapper commit: every checkout of the wrapper in gate.yml is at inputs.wrapper_ref (the commit release.yml hands over), or main when it is the judge (%s)" % refs,
+                len(checkouts) >= 5 and set(refs) == {"${{ inputs.wrapper_ref }}", "main"}
+                and all("main" not in str(step.get("name", "")) or step["with"]["ref"] == "main" for _, step in checkouts)
+                and all(step["with"]["ref"] == "${{ inputs.wrapper_ref }}" for _, step in checkouts if "main" not in str(step.get("name", "")))))
+    plan_step = next(s_ for s_ in jobs["plan"]["steps"] if s_.get("id") == "plan")
+    keep = [s_ for s_ in jobs["plan"]["steps"] if str(s_.get("uses", "")).startswith("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02")]
+    out.append(("release-plan: the plan step writes release-plan.json (the plan's outputs, with kind, core_ref and wrapper_commit, plus series_commit and run_id), from the run and the commit",
+                '--series-commit "$(git -C .series rev-parse HEAD)"' in plan_step["run"] and '--run-id "$RUN_ID"' in plan_step["run"] and "--plan-json release-plan.json" in plan_step["run"]
+                and plan_step["env"].get("RUN_ID") == "${{ github.run_id }}"))
+    out.append(("release-plan: it is kept as the artifact `release-plan` by the pinned upload-artifact, in the plan job (no job of its own), after the plan and a missing file is red",
+                len(keep) == 1 and keep[0]["with"]["name"] == "release-plan" and keep[0]["with"]["path"] == "release-plan.json"
+                and keep[0]["with"].get("if-no-files-found") == "error" and "if" not in keep[0]
+                and jobs["plan"]["steps"].index(keep[0]) > jobs["plan"]["steps"].index(plan_step)
+                and sum(1 for job in jobs.values() for x in job.get("steps", []) if (x.get("with") or {}).get("name") == "release-plan") == 1))
+    backend = re.compile("SCC" + "ACHE_GHA" + r"\w*")           # written in pieces: this file is scanned too
+    sources = [p for p in list(WORKFLOWS.glob("*.yml")) + list((HERE.parent).rglob("*.py")) + list(HERE.parent.rglob("*.sh")) + list(HERE.rglob("*.sh")) + list(HERE.rglob("*.json"))]
+    found = sorted({"%s: %s" % (p.name, m.group(0)) for p in sources for m in backend.finditer(p.read_text(encoding="utf-8", errors="replace"))})
+    out.append(("compile cache: no workflow and no script sets or names sccache's gha backend (its variables, named with the prefix of the backend), which loses entries beyond GitHub's rate: the cache is a disk "
+                "folder that actions/cache saves (%s)" % found, not found
+                and backend.search("export SCC" + "ACHE_GHA_ENABLED=true") is not None and backend.search("SCC" + "ACHE_GHA_VERSION: x") is not None
+                and backend.search("SCC" + "ACHE_DIR: x") is None))
+    values = doc[True]["workflow_dispatch"]["inputs"]["compile_cache"]
+    out.append(("compile cache: the input is `disk` or `off`, described as sccache over a disk folder saved by actions/cache, and nothing in the workflow asks for `gha`",
+                values["options"] == ["disk", "off"] and values["default"] == "disk" and "disk folder" in values["description"] and "actions/cache" in values["description"]
+                and not re.search(r"compile_cache\s*(==|=)\s*'?gha|\"gha\"|'gha'", WORKFLOW.read_text(encoding="utf-8"))))
+    out.append(("no workflow re-launches a run: no relaunch_of input, no run name for one, no dispatch of a workflow, no `gh workflow run` or `gh run rerun` outside the refusal of a rerun",
+                "relaunch_of" not in doc[True]["workflow_dispatch"]["inputs"] and "relaunch" not in doc.get("run-name", "")
+                and not any(re.search(r"relaunch|/dispatches|gh workflow run", text) for name, text in
+                            ((p.name, p.read_text(encoding="utf-8")) for p in WORKFLOWS.glob("*.yml") if p.name != "gate-only.yml"))
+                and not [p.name for p in HERE.glob("*.py") if not p.name.startswith("test_") and re.search(r"relaunch|/dispatches|dispatch_release", p.read_text(encoding="utf-8"))]
+                and "gh run rerun" not in "".join(str(s.get("run", "")) for name, job in jobs.items() if name != "rerun-refused" for s in job.get("steps", []))))
+    lost_found = jobs["watch-1"]["steps"][-1]["run"]
+    out.append(("lost node: the watch fails the job on a lost machine (the run is red) and its verdict list has no `lost` left: done and failed end the watch",
+                "tee -a \"$GITHUB_OUTPUT\"" in lost_found and "'[\"done\",\"failed\"]'" in jobs["watch-2"]["if"] and "lost" not in jobs["watch-2"]["if"]))
     stop = jobs["stop-node"]
     delete = next(s for s in stop["steps"] if " off " in s.get("run", ""))
     out.append(("stop: follows a cancel and every watch, and does not wait for the gates",
@@ -594,6 +635,35 @@ def group_node_steps(doc, jobs, build, steps) -> list:
     import mozconfig
     out.append(("CPU: the node's measured limits give it all its 48 threads, and the report exists", mozconfig.node_parallel(48, 67177832448) == 48 and "cpu-report" in tests))
     out += group_node_python(doc, jobs, build, steps)
+    out += group_pgo_profile(build)
+    return out
+
+
+def group_pgo_profile(build) -> list:
+    """The PGO profile is an input of every leg (the toolchain layer of the mozconfig has Mozilla's profile for a candidate and for a release alike), and the watch that
+    verifies nothing moved it is never skipped for want of the file: a missing profile is red (ci-71 item 3)."""
+    out = []
+    watchers = [(st.get("name"), st["run"]) for st in build["steps"] if "input-watch" in str(st.get("run", ""))]
+    guard = '[ -f "$PROFILE" ] || { echo "::error::the PGO profile $PROFILE is not there'
+    out.append(("pgo profile: the three places that watch or verify it (the Build step, its non-node verify, `Build - the link`) fail a leg with no profile, before any watch",
+                len(watchers) == 2 and all(run.count(guard) >= 1 for _, run in watchers) and sum(run.count(guard) for _, run in watchers) == 3
+                and all(run.index(guard) < run.index("input-watch") for _, run in watchers)
+                and not any(re.search(r'if \[ -f "\$PROFILE" \]; then', run) for _, run in watchers)))
+    out.append(("pgo profile: no leg and no kind builds without one, and the step says so (the toolchain layer, a candidate and a release alike)",
+                "EVERY leg of this job compiles with Mozilla's PGO profile" in watchers[0][1] and "scripts/ci/mozconfig.py" in watchers[0][1]))
+    if sys.platform.startswith("linux"):
+        import tempfile
+        run = watchers[0][1]
+        start = run.index('PROFILE="$HOME/pgo/merged.profdata"')
+        snippet = run[start:run.index("input-watch", start)].rsplit("\n", 1)[0]       # the assignment and the guard, up to the call of the watch
+        with tempfile.TemporaryDirectory() as tmp:
+            absent = subprocess.run(["bash", "-c", snippet + "\necho went-on"], env=dict(os.environ, HOME=tmp), capture_output=True, text=True)
+            (Path(tmp) / "pgo").mkdir()
+            (Path(tmp) / "pgo" / "merged.profdata").write_bytes(b"p")
+            present = subprocess.run(["bash", "-c", snippet + "\necho went-on"], env=dict(os.environ, HOME=tmp), capture_output=True, text=True)
+        out.append(("pgo profile: the guard as bash runs it: no profile is exit 1 with an error and nothing after it; a profile goes on",
+                    absent.returncode == 1 and "::error::the PGO profile" in absent.stdout and "went-on" not in absent.stdout
+                    and present.returncode == 0 and "went-on" in present.stdout))
     return out
 
 
@@ -625,7 +695,7 @@ def group_node_python(doc, jobs, build, steps) -> list:
                 "and its own pip upgrade is not run",
                 'root="/opt/hostedtoolcache/Python/$1"' in bootstrap and 'as_runner touch "$root/x64.complete"' in bootstrap
                 and 'tar -xzf /tmp/cpython.tar.gz -C "$root/x64"' in bootstrap and not any(re.search(r"\bpip3?\b", l) for l in bootstrap.splitlines() if not l.lstrip().startswith("#"))
-                and bootstrap.index("install_cpython() {") < bootstrap.index("install_cpython $entry") < bootstrap.index('echo "== glslang')))
+                and bootstrap.index("install_cpython() {") < bootstrap.index("install_cpython $entry") < bootstrap.index('echo "== actions-runner')))
     deps = {"py-deps-build-core": ("scripts/ci/locks/core-checks.txt", "build-core"), "py-deps-build-mach": ("scripts/ci/locks/mach.txt", "build-mach"),
             "py-deps-build-lavapipe": ("scripts/ci/locks/lavapipe.txt", "build-lavapipe")}
     condition = jobs["node"]["if"]

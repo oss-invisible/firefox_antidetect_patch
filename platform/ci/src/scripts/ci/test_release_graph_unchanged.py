@@ -8,7 +8,7 @@ change and from release.yml now (the job graph, `needs:` and `if:`, evaluated by
 (the new verdict job is the one job that is new: it must skip in all of them).
 
 The "before" graph is scripts/ci/release_graph_before.json: the `needs:` and `if:` of each job of the parent commit's release.yml, made by `--regenerate` from
-`git show <PARENT>:.github/workflows/release.yml`. A checkout that has the parent commit checks the fixture against it; a shallow one trusts the fixture.
+`git show <PARENT>:.github/workflows/release.yml` (a regenerate drops the jobs of EXTENDED below: add them back by hand). A checkout that has the parent commit checks the fixture against it; a shallow one trusts the fixture.
 
     python3 scripts/ci/test_release_graph_unchanged.py [--regenerate]
 """
@@ -31,6 +31,10 @@ PARENT = "8c838de2cb"
 FIXTURE = HERE / "release_graph_before.json"
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
 NEW_JOBS = ("red-on-old-verdict",)
+#: The jobs that a later commit of release.yml adds to the kinds that existed (a check or a replacement of runs that a candidate and a release run), or whose `needs`/`if` it
+#: widens for them: the fixture holds their present `needs` and `if` for those kinds, so the comparison below is red for any other change of theirs, and it is not the parent's.
+#: Each is a deliberate change of the graph of the existing kinds, and none of them runs for kind=red-on-old (test_red_on_old.py).
+EXTENDED = ("publish", "supersede", "wrapper-refs")
 
 
 def skeleton(doc: dict) -> dict:
@@ -104,7 +108,7 @@ def cases() -> list:
     parent = parent_workflow()
     out.append(("graph unchanged: the fixture is the `needs` and `if` of every job of the parent commit's release.yml (%s)"
                 % ("checked against git show %s" % PARENT if parent else "the parent commit is not in this checkout: the fixture is trusted"),
-                parent is None or skeleton(parent) == fixture))
+                parent is None or {k: v for k, v in skeleton(parent).items() if k not in EXTENDED} == {k: v for k, v in fixture.items() if k not in EXTENDED}))
     out.append(("graph unchanged: the jobs the parent had are all still there, and the only new job is the red-on-old verdict",
                 set(fixture) <= set(after) and sorted(set(after) - set(fixture)) == sorted(NEW_JOBS)))
     differences, checked = compare(fixture, after)

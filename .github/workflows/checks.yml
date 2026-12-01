@@ -133,6 +133,42 @@ jobs:
         run: python -m pytest -q tools/tests
       - name: The series' rules (folders, manifests, hook budgets, workflow copies)
         run: python tools/engine.py check
+      # ci-14: the series' registry of regression tests (tools/regressions.json) is a JSON array of rows that only grows against main's. The checker is the core's main
+      # (scripts/ci_regressions.py, shared by the core, the wrapper and the series): the judge is never the branch being judged, so it is read from main, after the
+      # tests above (its folder is not the series'). `check` also collects every pytest id of the registry (it must name a test that exists). A main with no registry
+      # yet is the checker's own "no registry on main yet" case; a checkout or a git command that fails is red.
+      - name: Core's main (the checker of the regression registries)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: .regressions-judge
+          fetch-depth: 1
+          sparse-checkout: |
+            scripts/ci_regressions.py
+            scripts/ci_skips.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: The series' registry of regression tests only grows (ci-14), against main's
+        shell: bash
+        run: |
+          set -euo pipefail
+          checker=.regressions-judge/scripts/ci_regressions.py
+          for needed in "$checker" .regressions-judge/scripts/ci_skips.py; do
+            if [ ! -f "$needed" ]; then
+              echo "::error::main of oss-invisible/core has no $needed: the series' registry cannot be checked, and a copy of the judge on this branch does not judge itself"
+              exit 1
+            fi
+          done
+          git rev-parse --verify -q origin/main > /dev/null
+          main_registry="$RUNNER_TEMP/main-regressions.json"
+          rm -f "$main_registry"
+          if git cat-file -e origin/main:tools/regressions.json 2> /dev/null; then
+            git show origin/main:tools/regressions.json > "$main_registry"
+          else
+            echo "::warning::main of this repository has no tools/regressions.json yet: nothing to grow from (the first merge ends this)"
+          fi
+          python3 "$checker" check --registry tools/regressions.json --main-registry "$main_registry"
 
   # port-07: tools/churn.json (the churn of every hunk over the eight releases before the base) is what the series and the tags give now, and the real
   # series gives the numbers of the first measurement. It reads the tags, not the tree, and of the tags only what the walk reads: the commit and the
@@ -497,14 +533,41 @@ jobs:
       # asset names (scripts/ci/test_ci.py), the SDK downloader's hook (run 41205185526 idled 5 hours on a download error the pool could not carry
       # back), the compile-only step's list of directories, its errors and its fallback to one directory at a time, and the build tools' hooks
       # (python/mozbuild), through the host line of jar.py.
+      # THE FLOORS OF THE PLAN'S OWN TESTS ARE HELD TO MAIN'S. scripts/ci/floors.json is the exact number of cases each module of test_ci.py brings; a branch that edits its own floors would judge
+      # itself, so main's checkout (floors.json, retired-cases.json and the judge, floors_judge.py) is the other side: a floor goes down only by the entries of main's retired-cases.json, by
+      # exactly their counts, and a case an entry retires does not run. An entry lowers a floor only while MAIN still runs the case it names: main's own test_ci.py, run from main's own tree
+      # (the series of main materialized, the way this job's tree is), writes the titles main runs, and an entry whose case is no longer among them is inert. The checkout of main is a step
+      # of its own: a checkout that fails fails the job, it is never an absent main.
+      - name: The series on main (the floors, the entries that retire cases, and the judge of both)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ github.repository }}
+          ref: main
+          path: .series-main
+          fetch-depth: 1
+          persist-credentials: false
       - name: The plan's own tests
         shell: bash
         run: |
           python3 scripts/test_release_plan.py
-          python3 scripts/ci/test_ci.py
+          python3 scripts/ci/test_ci.py --titles "$RUNNER_TEMP/titles.json"
           python3 scripts/ci/test_stealth_download_watchdog.py
           python3 scripts/ci/test_objects_first.py
           python3 scripts/ci/test_stealth_build_tools.py
+      - name: The floors of the plan's own tests are not lower than main's, but by an entry of main's list whose case main still runs
+        shell: bash
+        run: |
+          if [ ! -f .series-main/platform/ci/src/scripts/ci/floors.json ]; then
+            echo "::warning::main has no scripts/ci/floors.json yet: the floors are not compared with main's (the first merge ends this)"
+            echo "main has no scripts/ci/floors.json yet: the floors are not compared with main's (the first merge ends this)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # the titles MAIN runs: main's tree (the Mozilla tag with main's series applied, `.series` beside it as in this job's tree), main's test_ci.py from it; a step that fails fails the job
+          python3 .series-main/tools/engine.py materialize --into "$RUNNER_TEMP/tree-main"
+          ln -s "$GITHUB_WORKSPACE/.series-main" "$RUNNER_TEMP/tree-main/.series"
+          (cd "$RUNNER_TEMP/tree-main" && python3 "$RUNNER_TEMP/tree-main/scripts/ci/test_ci.py" --titles "$RUNNER_TEMP/main-titles.json")
+          test -s "$RUNNER_TEMP/main-titles.json"
+          python3 .series-main/platform/ci/src/scripts/ci/floors_judge.py check --branch scripts/ci/floors.json --main .series-main/platform/ci/src/scripts/ci/floors.json --retired .series-main/platform/ci/src/scripts/ci/retired-cases.json --titles "$RUNNER_TEMP/titles.json" --main-titles "$RUNNER_TEMP/main-titles.json"
       # Cheapest gate in the pipeline, guarding the most expensive failure: the asset
       # basename is hand-written in every matrix entry below and derived independently
       # on the client side. When the two disagree CI publishes one name while the
@@ -569,7 +632,11 @@ jobs:
 
       # The release scripts' own known-bad inputs: validate_release.py's
       # retail-updater and no-juggler-name checks, and make_seal.py's refusals. A
-      # check that has only ever printed its OK line is not a gate.
+      # check that has only ever printed its OK line is not a gate. The font manifest
+      # generator's own checks (scripts/test_gen_bundle_font_manifest.py, meant to be run
+      # directly, on the tree's browser/fonts, with the fontTools of the tools lock the
+      # pytest step above installed) run here too, as a script of their own: a red one is
+      # a step with its own output, and it needs no collection by pytest to run.
       - name: The release scripts refuse what they must
         shell: bash
         run: |
@@ -581,6 +648,7 @@ jobs:
           python3 scripts/test_memory_watch.py
           python3 scripts/test_cpu_watch.py
           python3 scripts/test_workflow_cache_rules.py
+          python3 scripts/test_gen_bundle_font_manifest.py
       # The junit of Juggler's tests, for `hook-tests-judge`: a hook that names `node:<path>#<title>` is judged on it.
       - name: Keep the junit of Juggler's tests
         if: always()

@@ -16,6 +16,8 @@ of the source tree, never shipped. This script is the part of Mozilla's runner (
          listed one that the series does not have, so a new test of ours cannot be left out of the leg unseen
   prefs  every preference the packaged engine has (default branch: name, type, value, locked; user branch of a fresh profile), written by
          scripts/ci/prefs_dump.js in `-xpcshell` mode, as a sorted JSON
+  prefs-stale    the dump of the engine just published and the series' tools/prefs-declared.json on main: red, with a FAIL line that says to empty the rows on main, when a
+         row is stale against that dump (release-closed.yml runs it after a release is published; the judgment is the one prefs-compare applies to a candidate's baseline)
   prefs-compare  two such dumps: zero differences is green, any added, missing or changed preference (name, both values, the locked flag) is red; with
          --control the two are one engine dumped twice and a difference is a broken control (exit 2), not a result. With --declared <file> (the series'
          tools/prefs-declared.json, written by hand, every row read by the pm in its pull request) the rows are applied to the BASELINE (the first dump:
@@ -38,6 +40,18 @@ there, so `resource://test/` and `do_get_file` mean what they mean in Mozilla's 
 What is NOT done, on purpose: the manifest's skip-if / run-if (our list is declared per leg: a test that must not run on a system is not in it, and one
 that is skipped by the shell is red), the profiler (MOZ_PROFILER_STARTUP: no test of ours reads it), the crash reporter, retries.
 
+KNOWN MOZILLA DEFECTS (scripts/ci/known_defects.py). `run` judges every crash it finds by the core's matcher (--defects-checker, the core's MAIN) against the list
+(--defects, the series' tools/mozilla-defects.json) for the engine's Firefox version (the mozilla_tag of --series's UPSTREAM.json). One crash record per `.extra`
+of the file's process folders, from the annotations (a field the evidence cannot give is left out, and a row naming it cannot match):
+  process  `backgroundtask` when BackgroundTaskName is there, else ProcessType (default is `parent`, content is `tab`, the others as they are)
+  phase    `exit` when ShutdownProgress is there; `run` for the process we started when a test of the file had started; else absent
+  thread   the CrashedThreadName / CrashingThreadName annotation, else the name ThreadIdNameMapping gives the id of the CrashingThread annotation
+  frames   always absent: a minidump is not walked here
+  reason   MozCrashReason
+A matched crash is named (D<n>) in the summary and in the junit's system-out, and it alone is excused: the `left a minidump` line, and the exit code when it is a signal or
+an NTSTATUS. Every other error of the file stays: a failed test, a task that never started, no test collected. An unmatched crash, and a crash with a matcher that was not given,
+are red as ever. `run` without --defects-checker or --defects is red.
+
     python3 scripts/ci/xpcshell_run.py fetch --series engine-series --lock scripts/ci/xpcshell_support.json --into xpc-support
     python3 scripts/ci/xpcshell_run.py run --binary ff/firefox --series engine-series --support xpc-support --out xpcshell-result
     python3 scripts/ci/xpcshell_run.py lock --git <source> --series <series> --out scripts/ci/xpcshell_support.json
@@ -59,7 +73,7 @@ import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
-from xml.sax.saxutils import quoteattr
+from xml.sax.saxutils import escape, quoteattr
 
 HERE = Path(__file__).resolve().parent
 LIST = HERE / "xpcshell_tests.json"
@@ -444,6 +458,21 @@ def _declared_entry(row: dict) -> dict:
     return dict(entry, locked=False) if row["branch"] == "default" else entry
 
 
+def stale_row_problem(row: dict, baseline: dict):
+    """Why one row is STALE against `baseline` (a dump of the latest published engine), else None: a VALUE row when the baseline already holds exactly what it declares, a
+    REMOVED row when the baseline holds that name in no branch. The one place that says it: prefs-compare (declared_row_problems) and prefs-stale ask it."""
+    if _is_removed(row):
+        name = row["name"]
+        if not any(name in baseline.get(branch, {}) for branch in PREFS_BRANCHES):
+            return "stale removed row: %s: the baseline holds no such preference in any branch; remove the row from the declared file" % name
+        return None
+    branch, name, wanted = row["branch"], row["name"], _declared_entry(row)
+    base = baseline.get(branch, {}).get(name)
+    if base is not None and json.dumps(base, sort_keys=True) == json.dumps(wanted, sort_keys=True):
+        return "stale row: %s %s: the baseline already holds %s; remove the row from the declared file" % (branch, name, _show(base))
+    return None
+
+
 def declared_row_problems(rows: list, baseline: dict, candidate: dict) -> list:
     """The rows that are red. A VALUE row: STALE when the baseline (the latest published engine) already holds exactly what the row declares (the release
     that published it has gone: the row is removed), and MATCHES NOTHING when the candidate has no such preference or holds another type, value or locked
@@ -451,23 +480,54 @@ def declared_row_problems(rows: list, baseline: dict, candidate: dict) -> list:
     still holds that name in any branch."""
     found = []
     for row in rows:
+        stale = stale_row_problem(row, baseline)
+        if stale:
+            found.append(stale)
         if _is_removed(row):
             name = row["name"]
-            if not any(name in baseline.get(branch, {}) for branch in PREFS_BRANCHES):
-                found.append("stale removed row: %s: the baseline holds no such preference in any branch; remove the row from the declared file" % name)
             for branch in PREFS_BRANCHES:
                 if name in candidate.get(branch, {}):
                     found.append("removed row not removed: %s %s: the candidate still holds %s" % (branch, name, _show(candidate[branch][name])))
             continue
         branch, name, wanted = row["branch"], row["name"], _declared_entry(row)
-        base, cand = baseline.get(branch, {}).get(name), candidate.get(branch, {}).get(name)
-        if base is not None and json.dumps(base, sort_keys=True) == json.dumps(wanted, sort_keys=True):
-            found.append("stale row: %s %s: the baseline already holds %s; remove the row from the declared file" % (branch, name, _show(base)))
+        cand = candidate.get(branch, {}).get(name)
         if cand is None:
             found.append("row matches nothing: %s %s: the candidate has no such preference (the row declares %s)" % (branch, name, _show(wanted)))
         elif json.dumps(cand, sort_keys=True) != json.dumps(wanted, sort_keys=True):
             found.append("row matches nothing: %s %s: the candidate holds %s, the row declares %s" % (branch, name, _show(cand), _show(wanted)))
     return found
+
+
+def prefs_stale(published: Path, declared: Path) -> int:
+    """The release is closed when the series' main holds no row of the release just published: `published` is the dump of the published engine, `declared` the
+    series' tools/prefs-declared.json on main. 0 when no row is stale against that dump (a row of the NEXT release, which the published engine does not hold yet, stays);
+    1 with a FAIL line that says to empty the rows on main when any is, and for a dump or a file that is not usable. The judgment is declared_row_problems' own
+    (stale_row_problem), the one prefs-compare applies to the baseline of every candidate."""
+    try:
+        dump = json.loads(Path(published).read_text(encoding="utf-8"))
+        problems = dump_problems(dump)
+    except (OSError, ValueError) as exc:
+        problems, dump = ["unreadable: %s" % exc], None
+    if problems:
+        print("RED prefs-stale: %s is not usable: %s" % (Path(published).name, "; ".join(problems[:10])))
+        return 1
+    try:
+        rows = json.loads(Path(declared).read_text(encoding="utf-8"))
+        row_problems = declared_problems(rows)
+    except (OSError, ValueError) as exc:
+        rows, row_problems = [], ["unreadable: %s" % exc]
+    if row_problems:
+        print("RED prefs-stale: the declared changes %s are not usable: %s" % (Path(declared).name, "; ".join(row_problems[:10])))
+        return 1
+    stale = [problem for problem in (stale_row_problem(row, dump) for row in rows) if problem]
+    for problem in stale:
+        print("RED prefs-stale: declared %s" % problem)
+    if stale:
+        print("FAIL release closed: tools/prefs-declared.json on main still holds %d row(s) that the published engine already has: empty the rows on main "
+              "(a pull request that removes them from the file; the next candidate is red until it is merged)" % len(stale))
+        return 1
+    print("prefs-stale: %d row(s) in %s, none that the published engine holds: the release is closed" % (len(rows), Path(declared).name))
+    return 0
 
 
 def apply_declared(baseline: dict, rows: list) -> dict:
@@ -812,6 +872,9 @@ def run_command(command: list, env: dict, cwd: Path, timeout: float):
 
 CRASH_THREAD_KEY = re.compile(r"thread.*name|crash(ed|ing).*thread|thread.*(crash|id)", re.I)
 CRASH_VALUE_CHARS = 300
+# The annotations the crash record of the known-defects matcher is built from (the others are kept for people, in `thread` and the artifact).
+CRASH_RECORD_KEYS = ("ProcessType", "BackgroundTaskName", "ShutdownProgress", "ThreadIdNameMapping", "CrashingThread", "CrashingThreadId", "CrashedThread", "CrashedThreadId",
+                     "CrashingThreadName", "CrashedThreadName")
 
 
 def crashed(rc, dumps: list) -> bool:
@@ -831,7 +894,52 @@ def read_extra(path: Path) -> dict:
         return {"file": Path(path).name, "error": "unreadable: %s" % exc}
     threads = {k: str(v)[:CRASH_VALUE_CHARS] for k, v in sorted(data.items()) if CRASH_THREAD_KEY.search(k)}
     return {"file": Path(path).name, "MozCrashReason": str(data["MozCrashReason"])[:CRASH_VALUE_CHARS] if "MozCrashReason" in data else "absent",
-            "thread": threads or "absent"}
+            "thread": threads or "absent",
+            "annotations": {k: str(data[k])[:CRASH_VALUE_CHARS] for k in CRASH_RECORD_KEYS if k in data}}
+
+
+def _squash(name: str) -> str:
+    return re.sub(r"[^a-z]", "", name.lower())
+
+
+def crash_thread_name(annotations: dict):
+    """The crashing thread's name: an annotation that says it (CrashedThreadName, CrashingThreadName), else the name that ThreadIdNameMapping (`id:name,id:name`)
+    gives the id an annotation says (CrashingThread, CrashedThreadId, ...); None when the evidence does not say."""
+    for key, value in annotations.items():
+        if _squash(key) in ("crashedthreadname", "crashingthreadname") and value.strip():
+            return value.strip()
+    ids = [v.strip() for k, v in annotations.items() if _squash(k) in ("crashingthread", "crashingthreadid", "crashedthread", "crashedthreadid") and v.strip()]
+    mapping = {}
+    for part in annotations.get("ThreadIdNameMapping", "").split(","):
+        thread_id, _, name = part.partition(":")
+        if name.strip():
+            mapping[thread_id.strip()] = name.strip()
+    return mapping.get(ids[0]) if len(set(ids)) == 1 else None
+
+
+def crash_record_of(extra: dict, started: bool):
+    """The matcher's record of one crash from one `.extra` of the file's process folders (see the docstring for each field's source); None for an unreadable one."""
+    import known_defects
+    notes = extra.get("annotations")
+    if not isinstance(notes, dict):
+        return None
+    if notes.get("BackgroundTaskName", "").strip():
+        process = "backgroundtask"
+    else:
+        process = {"default": "parent", "content": "tab"}.get(notes.get("ProcessType", "").strip(), notes.get("ProcessType", "").strip() or None)
+    if notes.get("ShutdownProgress", "").strip():
+        phase = "exit"
+    else:
+        phase = "run" if process == "parent" and started else None
+    reason = extra.get("MozCrashReason")
+    return known_defects.record(process=process, phase=phase, thread=crash_thread_name(notes), reason=None if reason in (None, "absent") else reason)
+
+
+def crash_records(crash: dict, started: bool) -> list:
+    """One record per `.extra` of the file's crash; a crash with no readable `.extra` is one record with nothing in it (it cannot match)."""
+    records = [crash_record_of(e, started) for e in crash["extras"]]
+    records = [r for r in records if r is not None]
+    return records or [{}]
 
 
 def collect_crash_evidence(root: Path, rc, target: Path) -> dict | None:
@@ -855,6 +963,10 @@ def crash_lines(f: dict) -> list:
     crash = f.get("crash")
     if not crash:
         return []
+    return _crash_lines(f, crash) + ["  - known defects: " + line for line in f.get("known_defects", [])]
+
+
+def _crash_lines(f: dict, crash: dict) -> list:
     lines = ["- `%s`: exit %s, %d minidump(s) kept in `crash/%s/`: %s" % (f["path"], f["rc"], len(crash["dumps"]), crash["folder"], ", ".join(crash["copied"]) or "none")]
     if not crash["dumps"]:
         lines.append("  - no minidump in the process's folders")
@@ -869,8 +981,9 @@ def crash_lines(f: dict) -> list:
     return lines
 
 
-def run_file(binary, series: Path, support: Path, work: Path, modules: Path, rel: str, timeout: float, logs: Path, base_env: dict | None = None) -> dict:
-    """One declared file: stage it, run it, judge it. Never raises for a problem of the file: the problem is the file's red."""
+def run_file(binary, series: Path, support: Path, work: Path, modules: Path, rel: str, timeout: float, logs: Path, base_env: dict | None = None, judge=None) -> dict:
+    """One declared file: stage it, run it, judge it. Never raises for a problem of the file: the problem is the file's red.
+    `judge` (known_defects.Judge) says which crash is a known Mozilla defect; without one every crash stays red."""
     result = {"path": rel, "rc": None, "seconds": 0.0, "timed_out": False, "tests": [], "errors": [], "collected": 0, "passed": 0, "failed": 0, "ok": False}
     run_dir = None
     try:
@@ -928,6 +1041,7 @@ def run_file(binary, series: Path, support: Path, work: Path, modules: Path, rel
     result.update(rc=rc, seconds=round(seconds, 3), timed_out=timed_out, tests=tests, errors=list(parsed["errors"]), collected=len(tests))
     result["passed"] = sum(t["status"] == "PASS" for t in tests)
     result["failed"] = len(tests) - result["passed"]
+    complete = True
     for setup in (t for t in parsed["tests"] if t["setup"] and t["status"] != "PASS"):
         result["errors"].append("setup %s: %s" % (setup["name"], setup["message"] or setup["status"]))
     if timed_out:
@@ -944,9 +1058,24 @@ def run_file(binary, series: Path, support: Path, work: Path, modules: Path, rel
     if tests and declared > len(tests) and not (len(tests) == 1 and tests[0]["name"] == "run_test"):
         # a failed assertion aborts the process (head.js _abort_failed_test): the tasks after it are never started, and counting only the started ones would hide them
         result["errors"].append("%d of the %d add_task of the file were never started (the run stopped at a failure)" % (declared - len(tests), declared))
+        complete = False
     if not tests:
         result["errors"].append("no test collected (nothing was started or asserted)")
-    result["ok"] = rc == 0 and not timed_out and not result["errors"] and result["failed"] == 0 and result["collected"] > 0
+        complete = False
+    excused_exit = False
+    if crash:  # collect_crash_evidence says there is one: a minidump, or an exit that is a signal or an NTSTATUS
+        # KNOWN DEFECTS: the crash alone is excused when the matcher names it; `complete` says every result of the file is there (a result the crash cost stays red)
+        if judge is None:
+            result["known_defects"] = ["FAIL known defects: no matcher was given (--defects-checker, --defects): the crash stays red"]
+        else:
+            red, lines, matched = judge.verdict(crash_records(crash, bool(tests)), complete and not timed_out)
+            result["known_defects"] = lines
+            if matched:
+                result["defects"] = matched
+            if not red:
+                result["errors"] = [e for e in result["errors"] if not e.startswith("left a minidump (MozCrashReason:") and not (e == "exit code %s" % rc and crashed(rc, []))]
+                excused_exit = crashed(rc, [])
+    result["ok"] = (rc == 0 or excused_exit) and not timed_out and not result["errors"] and result["failed"] == 0 and result["collected"] > 0
     if not result["ok"] and output:
         result["tail"] = output.splitlines()[-PER_FILE_ERROR_LINES:]
     return result
@@ -984,6 +1113,8 @@ def junit_suite(f: dict, system: str) -> list:
         lines.append("    <testcase classname=%s name=\"(file)\" time=\"0\">" % quoteattr(f["path"]))
         lines.append("      <failure message=%s/>" % quoteattr("; ".join(f["errors"])[:1000]))
         lines.append("    </testcase>")
+    if f.get("known_defects"):  # a matched crash is named by its D<n>, an unmatched one by what the matcher said
+        lines.append("    <system-out>%s</system-out>" % escape("\n".join(f["known_defects"])))
     lines.append("  </testsuite>")
     return lines
 
@@ -1013,7 +1144,7 @@ def summary_table(result: dict) -> str:
     rows = ["| file | tests | passed | seconds | exit | result |", "|---|---|---|---|---|---|"]
     for f in result["files"]:
         rc = "timeout" if f.get("timed_out") else ("-" if f.get("rc") is None else f["rc"])
-        rows.append("| %s | %d | %d | %s | %s | %s |" % (f["path"], f["collected"], f["passed"], f["seconds"], rc, "ok" if f["ok"] else "RED"))
+        rows.append("| %s | %d | %d | %s | %s | %s |" % (f["path"], f["collected"], f["passed"], f["seconds"], rc, ("ok" + (" (crash of known defect %s)" % ", ".join(f["defects"]) if f.get("defects") else "")) if f["ok"] else "RED"))
         for t in f["tests"]:
             rows.append("| &nbsp;&nbsp;%s | | | %s | | %s |" % (t["name"], t.get("seconds"), t["status"]))
     evidence = [line for f in result["files"] for line in crash_lines(f)]
@@ -1022,7 +1153,7 @@ def summary_table(result: dict) -> str:
     return "\n".join(rows) + "\n"
 
 
-def run(binary, series: Path, support: Path, list_path: Path, lock_path: Path, out: Path, timeout: float = TIMEOUT_S, only: str = "") -> int:
+def run(binary, series: Path, support: Path, list_path: Path, lock_path: Path, out: Path, timeout: float = TIMEOUT_S, only: str = "", judge=None) -> int:
     declared = load_list(list_path)
     lock = load_lock(lock_path)
     check_lock_matches_upstream(lock, upstream(series))
@@ -1039,7 +1170,7 @@ def run(binary, series: Path, support: Path, list_path: Path, lock_path: Path, o
         work = Path(tempfile.mkdtemp(prefix="xpc-"))
         try:
             modules = build_modules_dir(support, work / "modules")
-            files = [run_file(binary, series, support, work, modules, rel, timeout, out / "logs") for rel in declared["files"] if not only or only in rel]
+            files = [run_file(binary, series, support, work, modules, rel, timeout, out / "logs", judge=judge) for rel in declared["files"] if not only or only in rel]
             result = verdict(files, declared["min_tests"])
         finally:
             shutil.rmtree(work, ignore_errors=True)
@@ -1121,6 +1252,8 @@ def main(argv=None) -> int:
     r.add_argument("--out", required=True, type=Path)
     r.add_argument("--timeout", type=float, default=TIMEOUT_S)
     r.add_argument("--only", default="", help="run only the declared files whose path contains this text (a measurement aid; the verdict then lacks the others)")
+    r.add_argument("--defects-checker", type=Path, default=None, help="scripts/ci_mozilla_defects.py of a checkout of the core's MAIN (required: a missing one is red)")
+    r.add_argument("--defects", type=Path, default=None, help="the series' list of known Mozilla defects, tools/mozilla-defects.json (required: a missing one is red)")
     c = sub.add_parser("check")
     c.add_argument("--series", required=True, type=Path)
     c.add_argument("--list", type=Path, default=LIST)
@@ -1138,6 +1271,9 @@ def main(argv=None) -> int:
     pc.add_argument("--out", type=Path, default=None)
     pc.add_argument("--control", action="store_true", help="a and b are one engine dumped twice: a difference is a broken control (exit 2)")
     pc.add_argument("--declared", type=Path, default=None, help="the series' tools/prefs-declared.json: rows applied to the baseline a (not with --control)")
+    pt = sub.add_parser("prefs-stale")
+    pt.add_argument("published", type=Path, help="the dump of the engine just published")
+    pt.add_argument("--declared", required=True, type=Path, help="the series' tools/prefs-declared.json on main")
     ps = sub.add_parser("prefs-summary")
     ps.add_argument("dir", type=Path)
     ps.add_argument("--title", default="prefs")
@@ -1159,11 +1295,19 @@ def main(argv=None) -> int:
         if args.declared and args.control:
             parser.error("--declared is not used with --control: the control is one engine dumped twice")
         return prefs_compare(args.a, args.b, args.out, args.control, args.declared)
+    if args.cmd == "prefs-stale":
+        return prefs_stale(args.published, args.declared)
     if args.cmd == "prefs-summary":
         return prefs_summary(args.dir, args.title)
     if args.cmd == "lock":
         return lock_cmd(args.git, args.series, args.list, args.out)
-    return run(args.binary, args.series, args.support.resolve(), args.list, args.lock, args.out, args.timeout, args.only)
+    import known_defects  # beside this script; `fetch` runs from a sparse checkout that does not hold it, so it is not imported at the top
+    try:  # closed: no matcher, no list or no version is a red run, not a run that judges its crashes the old way
+        judge = known_defects.load_judge(args.defects_checker, args.defects, args.series / "UPSTREAM.json")
+    except known_defects.Unavailable as exc:
+        print("ERROR: %s" % exc)
+        return 1
+    return run(args.binary, args.series, args.support.resolve(), args.list, args.lock, args.out, args.timeout, args.only, judge=judge)
 
 
 if __name__ == "__main__":

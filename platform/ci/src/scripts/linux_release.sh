@@ -63,7 +63,7 @@ find "$STAGING" -type f \
 
 echo ""
 echo "[3/5] Sanitize embedded build-host paths..."
-STAGING="$STAGING" python3 "$REPO_ROOT/scripts/linux_sanitize.py"
+STAGING="$STAGING" SOURCE_DIR="$SOURCE_DIR" python3 "$REPO_ROOT/scripts/linux_sanitize.py"
 
 # No leak check here: validate_release.py below reads every file AND every
 # member of omni.ja, where the packaged buildconfig.html now lives and where the

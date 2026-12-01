@@ -50,8 +50,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Build-machine paths that must never appear in a shipped archive.
 LEAK_PATTERNS = [
-    re.compile(rb"/home/feder", re.I),
-    re.compile(rb"Users[\\/]Feder", re.I),
+    # The SHAPE of a home directory, any user: /home/<user>/ (written in two pieces, so the
+    # repository-wide scan for machine paths does not read this line as one).
+    re.compile(rb"/home" + rb"/[^/\x00]+/", re.I),
+    # The SHAPE of a Windows profile, any account: Users\<x>\ or Users/<x>/. Only the
+    # built-in profiles that exist on every Windows are allowed; any other account, a
+    # CI image's included, is a build machine's profile and leaks the host.
+    re.compile(rb"Us" + rb"ers[\\/](?!(?:Public|Default|Default User|All Users)[\\/])[^\\/\x00]+[\\/]", re.I),
 ]
 
 # Site names are deliberately NOT inline here. This file is public, and a
@@ -739,7 +744,13 @@ def _selftest() -> int:
     cases = [(name, factory, must_raise, assert_updater_is_retails)
              for name, factory, must_raise in cases]
 
-    leak = b"built in /home/feder/ff-build\n" * 20
+    # Made-up users: the gate matches the SHAPE of a home directory, not one name. The
+    # folder is a piece of its own so the scan for machine paths in the repository has
+    # nothing to read as one.
+    home = b"/home"
+    bs = bytes([92])
+    profiles = b"Us" + b"ers"
+    leak = (b"built in " + home + b"/alice/ff-build\n") * 20
 
     def with_archive(rel, members):
         d = tree()
@@ -767,6 +778,31 @@ def _selftest() -> int:
          lambda: loose("browser/features/broken.xpi", b"PK not really a zip"), True),
         ("the same words without a home directory",
          lambda: with_archive("omni.ja", {"a.txt": b"built in /builds/worker"}), False),
+        # Any user, not one name: users the pattern never heard of (the old pattern named one).
+        ("a home directory of ANOTHER user in a loose file",
+         lambda: loose("buildconfig.html", b"clang at " + home + b"/bob.smith/.mozbuild/clang/bin/clang\n"), True),
+        ("a home directory of another user in a binary",
+         lambda: loose("libxul.so", b"\x7fELF\x00\x00" + home + b"/carol/src/x.cpp\x00\x00\x00\x00"), True),
+        ("a home directory of another user inside omni.ja",
+         lambda: with_archive("omni.ja", {"a.txt": b"rustc at " + home + b"/dave/.rustup/bin"}), True),
+        ("a bare /home with no user after it",
+         lambda: with_archive("omni.ja", {"a.txt": b"your /home folder, or /home/"}), False),
+        # A Windows profile of any account is refused; only the four built-in ones pass. The
+        # folder is a piece of its own, as above.
+        ("a Windows profile of a made-up user in a loose file",
+         lambda: loose("buildconfig.html", b"clang at C:" + bs + profiles + bs + b"erin" + bs + b"clang.exe\n"), True),
+        ("a Windows profile of a made-up user in a binary, with forward slashes",
+         lambda: loose("xul.dll", b"MZ\x00\x00C:/" + profiles + b"/frank/src/x.cpp\x00\x00\x00\x00"), True),
+        ("a Windows profile of a made-up user inside omni.ja, in lower case",
+         lambda: with_archive("omni.ja", {"a.txt": b"at " + profiles.lower() + bs + b"gina" + bs + b"x"}), True),
+        ("the profile of a CI image's account is a host's profile too",
+         lambda: loose("buildconfig.html", b"C:" + bs + profiles + bs + b"runneradmin" + bs + b"x"), True),
+        ("a profile whose name only starts like a built-in one",
+         lambda: loose("buildconfig.html", b"C:" + bs + profiles + bs + b"Publicist" + bs + b"x"), True),
+    ] + [
+        ("the built-in Windows profile %s is not a person's" % builtin.decode(),
+         lambda builtin=builtin: loose("buildconfig.html", b"C:" + bs + profiles + bs + builtin + bs + b"AppData"), False)
+        for builtin in (b"Public", b"Default", b"Default User", b"All Users")
     ]
     cases += [(name, factory, must_raise, check_no_leaks_tree)
               for name, factory, must_raise in leaks]

@@ -92,14 +92,15 @@
   "needs": []
  },
  "publish": {
-  "if": "!cancelled() && needs.plan.outputs.kind == 'release' && needs.plan.result == 'success' && needs.build.result == 'success' && needs.gate.result == 'success' && needs.gtest-cross.result == 'success' && needs.gtest-linux.result == 'success' && needs.hook-tests-judge.result == 'success'",
+  "if": "!cancelled() && needs.plan.outputs.kind == 'release' && needs.plan.result == 'success' && needs.build.result == 'success' && needs.gate.result == 'success' && needs.gtest-cross.result == 'success' && needs.gtest-linux.result == 'success' && needs.hook-tests-judge.result == 'success' && needs.wrapper-refs.result == 'success'",
   "needs": [
    "plan",
    "build",
    "gate",
    "gtest-cross",
    "gtest-linux",
-   "hook-tests-judge"
+   "hook-tests-judge",
+   "wrapper-refs"
   ]
  },
  "py-deps-build-core": {
@@ -155,6 +156,10 @@
    "watch-2"
   ]
  },
+ "supersede": {
+  "if": "inputs.kind != 'release'",
+  "needs": []
+ },
  "watch-1": {
   "if": "always() && needs.plan.result == 'success' && needs.node.result == 'success' && needs.plan.outputs.attempt == github.run_attempt",
   "needs": [
@@ -169,5 +174,9 @@
    "node",
    "watch-1"
   ]
+ },
+ "wrapper-refs": {
+  "if": null,
+  "needs": "plan"
  }
 }
