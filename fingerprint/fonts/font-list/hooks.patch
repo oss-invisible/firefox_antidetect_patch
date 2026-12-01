@@ -1,3 +1,36 @@
+diff --git a/gfx/2d/Factory.cpp b/gfx/2d/Factory.cpp
+index 20929977927ac6dd2cacf3e1fe770a556ca212a5..2b06debe124496df7cdeac04d36a4e3bf3e3280f 100644
+--- a/gfx/2d/Factory.cpp
++++ b/gfx/2d/Factory.cpp
+@@ -63,6 +63,8 @@
+ #endif
+ #include "mozilla/StaticPrefs_gfx.h"
+ 
++#include "mozilla/gfx/StealthBundleFontFile.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
++
+ #if defined(MOZ_LOGGING)
+ GFX2D_API mozilla::LogModule* GetGFX2DLog() {
+   static mozilla::LazyLogModule sLog("gfx2d");
+@@ -420,6 +422,7 @@ already_AddRefed<UnscaledFont> Factory::CreateUnscaledFontFromFontDescriptor(
+                                                        aIndex);
+ #elif defined(MOZ_WIDGET_GTK)
+     case FontType::FONTCONFIG:
++      if (StealthIsBundleFontFile(aData, aDataLength, aIndex)) return StealthBundleUnscaledFont(aData, aDataLength, aIndex);  // STEALTH-HOOK(fingerprint/fonts/font-list)
+       return UnscaledFontFontconfig::CreateFromFontDescriptor(
+           aData, aDataLength, aIndex);
+ #elif defined(MOZ_WIDGET_ANDROID)
+diff --git a/gfx/2d/moz.build b/gfx/2d/moz.build
+index 97c80d37f7b8f828d483a8e1bfc0bf34abc9d246..a26bf6ee94c6c06d908726b8d134ba09ca645743 100644
+--- a/gfx/2d/moz.build
++++ b/gfx/2d/moz.build
+@@ -63,6 +63,7 @@ EXPORTS.mozilla.gfx += [
+ EXPORTS.mozilla.gfx += ["StealthCanvasProjection.h"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
+ EXPORTS.mozilla.gfx += ["StealthRecordedProjection.h"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
+ EXPORTS.mozilla.gfx += ["StealthRefuse.h"]  # STEALTH-HOOK(platform/declaration-gate)
++EXPORTS.mozilla.gfx += ["StealthBundleFontFile.h"]  # STEALTH-HOOK(fingerprint/fonts/font-list)
+ 
+ if CONFIG["MOZ_WIDGET_TOOLKIT"] in ("cocoa", "uikit"):
+     EXPORTS.mozilla.gfx += [
 diff --git a/gfx/tests/gtest/moz.build b/gfx/tests/gtest/moz.build
 index fb0475a94208630b54f7385255b1719fd4b45cf8..013cc7390d08b632b514f32d8585c3bdd7c371c3 100644
 --- a/gfx/tests/gtest/moz.build
@@ -148,7 +181,7 @@ index c0f294db13dd6acc29478169961c3fee751ed097..07d63c1b44147ffdbcefce8e287a2c06
    void AddSubstitute(const nsCString& aSubstituteName,
                       const nsCString& aActualFontName, bool aIsHardcoded)
 diff --git a/gfx/thebes/gfxFcPlatformFontList.cpp b/gfx/thebes/gfxFcPlatformFontList.cpp
-index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..38ee98446d79cb3fbd4a88e9451811e60646738b 100644
+index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..4d6a7e7e1e1e83b920c5f907524cc5c229c12eb8 100644
 --- a/gfx/thebes/gfxFcPlatformFontList.cpp
 +++ b/gfx/thebes/gfxFcPlatformFontList.cpp
 @@ -59,6 +59,8 @@
@@ -177,7 +210,15 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..38ee98446d79cb3fbd4a88e9451811e6
    int loadFlags = FT_LOAD_DEFAULT;
    unsigned int synthFlags = 0;
  
-@@ -1711,6 +1714,7 @@ void gfxFcPlatformFontList::AddPatternToFontList(
+@@ -1540,6 +1543,7 @@ gfxFcPlatformFontList::gfxFcPlatformFontList()
+       mFcSubstituteCache(64),
+       mLastConfig(nullptr),
+       mAlwaysUseFontconfigGenerics(true) {
++  StealthFcEmptyConfig();  // STEALTH-HOOK(fingerprint/fonts/font-list)
+   CheckFamilyList(kBaseFonts_Ubuntu_22_04);
+   CheckFamilyList(kLangFonts_Ubuntu_22_04);
+   CheckFamilyList(kBaseFonts_Ubuntu_20_04);
+@@ -1711,6 +1715,7 @@ void gfxFcPlatformFontList::AddPatternToFontList(
      }
    }
  
@@ -185,7 +226,7 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..38ee98446d79cb3fbd4a88e9451811e6
    // Add pointers to other localized family names. Most fonts
    // only have a single name, so the first call to GetString
    // will usually not match
-@@ -1829,6 +1833,7 @@ nsresult gfxFcPlatformFontList::InitFontListForPlatform() {
+@@ -1829,6 +1834,7 @@ nsresult gfxFcPlatformFontList::InitFontListForPlatform() {
    }
  #endif
  
@@ -193,7 +234,7 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..38ee98446d79cb3fbd4a88e9451811e6
    // iterate over available fonts
    FcFontSet* systemFonts = FcConfigGetFonts(nullptr, FcSetSystem);
    AddFontSetFamilies(systemFonts, policy.get(), /* aAppFonts = */ false);
-@@ -1942,6 +1947,7 @@ void gfxFcPlatformFontList::InitSharedFontListForPlatform() {
+@@ -1942,6 +1948,7 @@ void gfxFcPlatformFontList::InitSharedFontListForPlatform() {
          std::move(timerId));
    }
  #endif
@@ -201,7 +242,7 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..38ee98446d79cb3fbd4a88e9451811e6
  
    UniquePtr<SandboxPolicy> policy;
  
-@@ -2289,6 +2295,7 @@ gfxFcPlatformFontList::GetFilteredPlatformFontLists() {
+@@ -2289,6 +2296,7 @@ gfxFcPlatformFontList::GetFilteredPlatformFontLists() {
  
  already_AddRefed<gfxFontEntry> gfxFcPlatformFontList::CreateFontEntry(
      fontlist::Face* aFace, const fontlist::Family* aFamily) {
@@ -209,7 +250,15 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..38ee98446d79cb3fbd4a88e9451811e6
    nsAutoCString desc(aFace->mDescriptor.AsString(SharedFontList()));
    FcPattern* pattern = FcNameParse((const FcChar8*)desc.get());
    RefPtr fe = MakeRefPtr<gfxFontconfigFontEntry>(desc, pattern);
-@@ -2456,6 +2463,7 @@ bool gfxFcPlatformFontList::FindAndAddFamiliesLocked(
+@@ -2395,6 +2403,7 @@ void gfxFcPlatformFontList::GetFontList(nsAtom* aLangGroup,
+ FontFamily gfxFcPlatformFontList::GetDefaultFontForPlatform(
+     FontVisibilityProvider* aFontVisibilityProvider, const gfxFontStyle* aStyle,
+     nsAtom* aLanguage) {
++  if (gfxPlatformFontList::StealthBundleOnly()) return StealthDefaultFontForPlatform(this, aFontVisibilityProvider, aLanguage);  // STEALTH-HOOK(fingerprint/fonts/font-list)
+   // Get the default font by using a fake name to retrieve the first
+   // scalable font that fontconfig suggests for the given language.
+   PrefFontList* prefFonts =
+@@ -2456,6 +2465,7 @@ bool gfxFcPlatformFontList::FindAndAddFamiliesLocked(
      StyleGenericFontFamily aGeneric, const nsACString& aFamily,
      nsTArray<FamilyAndGeneric>* aOutput, FindFamiliesFlags aFlags,
      gfxFontStyle* aStyle, nsAtom* aLanguage, gfxFloat aDevToCssSize) {
@@ -217,7 +266,7 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..38ee98446d79cb3fbd4a88e9451811e6
    nsAutoCString familyName(aFamily);
    ToLowerCase(familyName);
  
-@@ -2754,7 +2762,7 @@ void gfxFcPlatformFontList::AddGenericFonts(
+@@ -2754,7 +2764,7 @@ void gfxFcPlatformFontList::AddGenericFonts(
    }
  
    // when pref fonts exist, use standard pref font lookup
@@ -226,8 +275,16 @@ index 3fbad92c0dbcb8f65fb58e052fe798a1dbe58aad..38ee98446d79cb3fbd4a88e9451811e6
      gfxPlatformFontList::AddGenericFonts(aFontVisibilityProvider, aGenericType,
                                           aLanguage, aFamilyList);
      if (!isSystemUi) {
+@@ -3189,6 +3199,7 @@ static void SetSubpixelOrderFromCairo(const cairo_font_options_t* aOptions) {
+ }
+ 
+ bool gfxFcPlatformFontList::UpdateSystemFontOptions() {
++  if (gfxPlatformFontList::StealthBundleOnly()) return StealthUpdateSystemFontOptions(this);  // STEALTH-HOOK(fingerprint/fonts/font-list)
+   MOZ_RELEASE_ASSERT(XRE_IsParentProcess());
+ 
+   if (gfxPlatform::IsHeadless()) {
 diff --git a/gfx/thebes/gfxFcPlatformFontList.h b/gfx/thebes/gfxFcPlatformFontList.h
-index 28f3feb31c25afb55d431ffed6c0e32d90fd516d..ca305076d452f1b01c97790191dfb4644693674e 100644
+index 28f3feb31c25afb55d431ffed6c0e32d90fd516d..a8d018d1a701108188bd03fcda40bb92319468b1 100644
 --- a/gfx/thebes/gfxFcPlatformFontList.h
 +++ b/gfx/thebes/gfxFcPlatformFontList.h
 @@ -68,6 +68,7 @@ struct default_delete<FcObjectSet> {
@@ -238,8 +295,16 @@ index 28f3feb31c25afb55d431ffed6c0e32d90fd516d..ca305076d452f1b01c97790191dfb464
  
   public:
    // used for system fonts with explicit patterns
+@@ -252,6 +253,7 @@ class gfxFontconfigFont final : public gfxFT2FontBase {
+ 
+ class gfxFcPlatformFontList final : public gfxPlatformFontList {
+   using FontPatternListEntry = mozilla::dom::SystemFontListEntry;
++  friend struct StealthFcAccess;  // STEALTH-HOOK(fingerprint/fonts/font-list)
+ 
+  public:
+   gfxFcPlatformFontList();
 diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList.cpp
-index cabecffc5c4f9a21f5d069738f82d866c2bcbeb2..6f3860b1719bdcf973f280a4c35da81d76c98910 100644
+index cabecffc5c4f9a21f5d069738f82d866c2bcbeb2..6ae51b1bedeb95e7f1cd0f43bcc93cba6df19cfd 100644
 --- a/gfx/thebes/gfxPlatformFontList.cpp
 +++ b/gfx/thebes/gfxPlatformFontList.cpp
 @@ -49,6 +49,8 @@
@@ -301,15 +366,7 @@ index cabecffc5c4f9a21f5d069738f82d866c2bcbeb2..6f3860b1719bdcf973f280a4c35da81d
    if (aLoadCmaps && aFamily->IsInitialized()) {
      aFamily->SetupFamilyCharMap(list);
    }
-@@ -2219,6 +2225,7 @@ void gfxPlatformFontList::MaybeRemoveCmap(gfxCharacterMap* aCharMap,
- static void GetSystemUIFontFamilies(
-     FontVisibilityProvider* aFontVisibilityProvider,
-     [[maybe_unused]] nsAtom* aLangGroup, nsTArray<nsCString>& aFamilies) {
-+  if (StealthSystemUIFamilies(aFamilies)) return;  // STEALTH-HOOK(fingerprint/fonts/font-list)
-   // TODO: On macOS, use CTCreateUIFontForLanguage or such thing (though the
-   // code below ends up using [NSFont systemFontOfSize: 0.0].
-   nsFont systemFont;
-@@ -2270,6 +2277,7 @@ void gfxPlatformFontList::ResolveGenericFontNames(
+@@ -2270,6 +2276,7 @@ void gfxPlatformFontList::ResolveGenericFontNames(
      gfxFontUtils::ParseFontList(value, genericFamilies);
    }
  
@@ -317,7 +374,7 @@ index cabecffc5c4f9a21f5d069738f82d866c2bcbeb2..6f3860b1719bdcf973f280a4c35da81d
    nsAtom* langGroup = GetLangGroupForPrefLang(aPrefLang);
    MOZ_ASSERT(langGroup, "null lang group for pref lang");
  
-@@ -2305,6 +2313,7 @@ void gfxPlatformFontList::ResolveEmojiFontNames(
+@@ -2305,6 +2312,7 @@ void gfxPlatformFontList::ResolveEmojiFontNames(
      gfxFontUtils::ParseFontList(value, genericFamilies);
    }
  
@@ -394,3 +451,23 @@ index 9c490cdb39e956e500c4e418f0cd9acf506f152c..014cedeab619e028a99f531be42071cc
  
  FINAL_LIBRARY = "xul"
  
+diff --git a/widget/gtk/nsLookAndFeel.cpp b/widget/gtk/nsLookAndFeel.cpp
+index a2b5aa458018964a800f2d0d55abeb78f213db67..a36f0f3834499462d951a3b8f931212efbe5ce00 100644
+--- a/widget/gtk/nsLookAndFeel.cpp
++++ b/widget/gtk/nsLookAndFeel.cpp
+@@ -52,6 +52,7 @@
+ #  include <xkbcommon/xkbcommon.h>
+ #endif
+ 
++#include "StealthFcEmptyConfig.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
+ using namespace mozilla;
+ using namespace mozilla::widget;
+ 
+@@ -325,6 +326,7 @@ void nsLookAndFeel::UnwatchDBus() {
+ #endif
+ 
+ nsLookAndFeel::nsLookAndFeel() {
++  StealthFcEmptyConfig();  // STEALTH-HOOK(fingerprint/fonts/font-list)
+   static constexpr nsLiteralCString kObservedSettings[] = {
+       // Affects system font sizes.
+       "notify::gtk-xft-dpi"_ns,

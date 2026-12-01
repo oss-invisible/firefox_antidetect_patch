@@ -28,6 +28,7 @@
 #include "gfxPlatform.h"
 #include "gfxPlatformFontList.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/gfx/2D.h"
 #include "nsIMemoryReporter.h"
 #include "nsString.h"
 #include "nsTArray.h"
@@ -166,19 +167,13 @@ TEST(StealthFcFontList, SkipsSystemFontSet)
   EXPECT_FALSE(StealthSkipsSystemFontSetCore(false));
 }
 
-// The parent process brings the bundle to fontconfig before it builds the
-// shared font list (InitSharedFontListForPlatform).
-//
 // A page's screenshot goes to the parent as a font file and an index, and the
 // parent makes the font again from them with
-// UnscaledFontFontconfig::CreateFromFontDescriptor, which asks fontconfig
-// whether the file is a font it knows and, when it is not, uses the file of the
-// best match instead. The bundle is <GRE>/fonts and fontconfig learns of a
-// directory only from ActivateBundledFonts (FcConfigAppFontAddDir). Under
-// bundle-only the parent returned from InitSharedFontListForPlatform with the
-// shared list built from the manifest before it got there, so on a host that
-// does not have the bundle installed (a CI runner) every bundled face came back
-// as some other file of the host.
+// Factory::CreateUnscaledFontFromFontDescriptor. For a file of the bundle
+// manifest the font is made from that path and index (StealthBundleUnscaledFont
+// through the hook in Factory.cpp); fontconfig is not asked, so the bundle
+// does not have to be one of its application fonts. Any other path goes to
+// fontconfig's lookup, which on the empty configuration matches nothing.
 //
 // This suite runs in the process of the gtests, which is the parent
 // (XRE_IsParentProcess, asserted below), and bundle-only is not a mode to enter:
@@ -252,7 +247,8 @@ TEST_F(StealthFcBundleFonts, TheFontOfAFileOfTheBundleIsMadeFromThatFile)
   nsCString firstWrong;
   for (const auto& f : faces) {
     RefPtr<mozilla::gfx::UnscaledFont> font =
-        UnscaledFontFontconfig::CreateFromFontDescriptor(
+        mozilla::gfx::Factory::CreateUnscaledFontFromFontDescriptor(
+            mozilla::gfx::FontType::FONTCONFIG,
             reinterpret_cast<const uint8_t*>(f.mPath.get()), f.mPath.Length(),
             f.mIndex);
     if (!font) {
@@ -307,7 +303,8 @@ TEST_F(StealthFcBundleFonts, EachFaceOfACollectionIsMadeWithItsOwnIndex)
     }
     ++collectionFaces;
     RefPtr<mozilla::gfx::UnscaledFont> font =
-        UnscaledFontFontconfig::CreateFromFontDescriptor(
+        mozilla::gfx::Factory::CreateUnscaledFontFromFontDescriptor(
+            mozilla::gfx::FontType::FONTCONFIG,
             reinterpret_cast<const uint8_t*>(f.mPath.get()), f.mPath.Length(),
             f.mIndex);
     if (!font) {

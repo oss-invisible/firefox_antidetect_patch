@@ -135,6 +135,26 @@
   "linux_only": true
  },
  {
+  "suite": "StealthFcDeclaredFamilies",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
+  "suite": "StealthFcDeclaredOptions",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
+  "suite": "StealthFcDescriptor",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
+  "suite": "StealthFcEmptyConfig",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
   "suite": "StealthFcFontList",
   "windows_only": false,
   "linux_only": true
