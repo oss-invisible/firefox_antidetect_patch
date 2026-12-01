@@ -4,7 +4,7 @@
   "function": "",
   "kind": "add",
   "form": "registration",
-  "line": "#  include \"mozilla/gfx/StealthBundleFontFile.h\"  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "line": "#include \"mozilla/gfx/StealthBundleFontFile.h\"  // STEALTH-HOOK(fingerprint/fonts/font-list)",
   "test": "gtest:StealthFcDescriptor.AFileOfTheManifestIsMadeFromItsOwnPathAndIndex"
  },
  {

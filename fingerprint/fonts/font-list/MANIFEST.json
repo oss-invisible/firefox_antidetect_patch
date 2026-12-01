@@ -43,7 +43,7 @@
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "the GTK include block, and Factory::CreateUnscaledFontFromFontDescriptor (case FontType::FONTCONFIG)",
-   "notes": "An include of StealthBundleFontFile.h in the MOZ_WIDGET_GTK block and one early return in the FONTCONFIG case: a descriptor that names a file of the bundle manifest, at an index the manifest lists, is made by StealthBundleUnscaledFont, with no fontconfig lookup (the process runs on an empty fontconfig configuration, which knows no file). Any other descriptor reaches Mozilla's UnscaledFontFontconfig::CreateFromFontDescriptor unchanged. The line is an anchor because it sits inside a switch case. GTK only; no logic of ours in the file."
+   "notes": "An include of StealthBundleFontFile.h in a block of ours after Mozilla's includes and one early return in the FONTCONFIG case: a descriptor that names a file of the bundle manifest, at an index the manifest lists, is made by StealthBundleUnscaledFont, with no fontconfig lookup (the process runs on an empty fontconfig configuration, which knows no file). Any other descriptor reaches Mozilla's UnscaledFontFontconfig::CreateFromFontDescriptor unchanged. The line is an anchor because it sits inside a switch case. GTK only; no logic of ours in the file."
   },
   {
    "file": "gfx/2d/moz.build",
