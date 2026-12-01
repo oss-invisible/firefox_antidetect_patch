@@ -8,7 +8,7 @@
 #include <cmath>
 #include <cstdlib>
 
-#include "AppUnits.h"
+#include "mozilla/AppUnits.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/Atomics.h"
 #include "mozilla/gfx/StealthRefuse.h"

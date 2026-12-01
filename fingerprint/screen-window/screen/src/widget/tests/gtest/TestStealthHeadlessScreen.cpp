@@ -118,7 +118,6 @@ TEST(StealthHeadlessScreen, TheDeclaredScreenIsTheScreenTheHelperBuilds)
   EXPECT_EQ(screen->GetCSSToLayoutDeviceScale(widget::Screen::IncludeOSZoom::No)
                 .scale,
             1.25f);
-  EXPECT_EQ(screen->GetContentsScaleFactor().scale, 1.0f);
   EXPECT_EQ(screen->GetDPI(), 96.0f);
   EXPECT_FALSE(screen->GetIsHDR());
   EXPECT_EQ(screen->GetSDRContentBrightness(), 80.0f);

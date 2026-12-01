@@ -19,6 +19,10 @@
 // in device pixels, so nothing is converted between the two.
 
 #include "Units.h"
+// nsAppRunner.cpp includes this header after the X11 headers, whose `None` macro
+// breaks hal::ScreenOrientation::None in Screen.h: undefined first, as Mozilla
+// does where X11 and its own enums meet.
+#include "X11UndefineNone.h"
 #include "mozilla/widget/ScreenManager.h"
 
 namespace mozilla::widget {
