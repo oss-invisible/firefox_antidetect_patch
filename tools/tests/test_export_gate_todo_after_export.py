@@ -104,9 +104,9 @@ def check_by_its_own_functions(monkeypatch):
     real = export_gate._run
     extra = []
 
-    def run(command, cwd):
+    def run(command, cwd, compare_base=None):
         if command[1:] != ["tools/engine.py", "check"]:
-            return real(command, cwd)
+            return real(command, cwd, compare_base)
         with engine.rebased(Path(cwd)):
             records = engine.inventory_records()
             found = engine.inventory_hand_problems(records, engine.folder_diffs())
@@ -156,7 +156,8 @@ def test_the_export_passes_the_gate_with_a_todo_for_each_derived_text_and_each_n
 def test_check_is_red_on_exactly_what_the_gate_let_through(world):
     series, source, head = world
     todo = run_gate(world)
-    done = subprocess.run([sys.executable, "tools/engine.py", "check"], cwd=series, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    done = subprocess.run([sys.executable, "tools/engine.py", "check"], cwd=series, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          env=export_gate.compare_env(None))       # this series is a toy: the base a real export names is not in it
     assert done.returncode != 0
     out = done.stdout
     assert out.count("its `anchor` is empty") == 1 and out.count("its `notes` is empty") == 1, out
@@ -229,7 +230,7 @@ def test_a_line_that_is_not_a_failure_the_check_made_is_red_and_a_crash_is_too(w
     news = export_gate.News({(FILE, B)}, set(), set())
     commandline = [sys.executable, "tools/engine.py", "check"]
     for stdout, stderr in (("FAIL it is red and says nothing a failure says\n", ""), ("", "Traceback (most recent call last):\n")):
-        export_gate._run = lambda command, cwd, o=stdout, e=stderr: subprocess.CompletedProcess(command, 1, stdout=o, stderr=e)
+        export_gate._run = lambda command, cwd, compare_base=None, o=stdout, e=stderr: subprocess.CompletedProcess(command, 1, stdout=o, stderr=e)
         problems, todo = export_gate.run_series_check(tree, news)
         assert problems and not todo, (stdout, stderr)
 
@@ -287,7 +288,7 @@ def test_the_restating_test_is_red_when_check_made_no_churn_todo(world, monkeypa
     rows = rows_of(series)
     (series / "tools" / "churn.json").write_text(json.dumps(rows), encoding="utf-8")
     monkeypatch.setattr(export_gate, "RESTATES_CHURN", {RESTATING_ID: ("why", "fix")})
-    monkeypatch.setattr(export_gate, "run_series_check", lambda tree, news=None: ([], []))
+    monkeypatch.setattr(export_gate, "run_series_check", lambda tree, news=None, compare_base=None: ([], []))
     with pytest.raises(SystemExit) as stopped:
         run_gate(world)
     assert "FAIL tools/tests: " in str(stopped.value) and "test_every_hook_of_the_series_has_its_churn" in str(stopped.value), str(stopped.value)

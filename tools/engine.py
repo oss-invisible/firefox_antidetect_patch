@@ -5,7 +5,7 @@
 Every command that stops (non-zero exit) ends with `next: <the exact command to run>`.
 
     python tools/engine.py status    did the source move since the last export?
-    python tools/engine.py export    write the series from the source tree
+    python tools/engine.py export    write the series from the source tree [--compare-base <rev>: main is that commit, not origin/main]
     python tools/engine.py verify    rebuild the tree from the series, compare
     python tools/engine.py check     the series' own rules, offline (also in CI)
     python tools/engine.py hooks-list   write every folder's HOOKS.json from its hooks.patch (the export does it too)
@@ -44,6 +44,11 @@ export   writes one folder per feature (tools/layout.py says which):
                           (test, anchor, why) of the committed file are kept
          SERIES, the order the folders are applied in, and UPSTREAM.json's
          "exported_from". A folder that no longer owns anything is removed.
+         Every comparison "against main" (budgets, the raises register, the hook debt; check and tools/tests in the gate) reads
+         origin/main, or with `--compare-base <rev>` that commit: an ancestor of HEAD, so a branch born before main's newest commits
+         is not told that main's newer rows are gone. The export prints which base it compares with; the gate hands it to its check and
+         its tests in the environment variable SERIES_COMPARE_BASE (`check` run by hand reads it too; it has no option of its own). The variable names a commit that resolves and is an
+         ancestor of HEAD, or the command stops; under GitHub Actions it is refused whatever it names.
          It also writes what it can compute (repo-06): the `added`, `removed`, `hunks` and `inline_logic_lines` of every record of
          the `inventory` of each folder's MANIFEST.json (one per file and folder, the one place that has it) from the folder's hooks.patch (the hand fields stay; a (file, folder) with no record
          gets one with its counts, category, feature and hookable, and an empty anchor and notes for a hand), the entry of tools/hook-budget.json
@@ -121,6 +126,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backport_replay  # noqa: E402
 import births  # noqa: E402
+from export_gate import COMPARE_BASE_ENV  # noqa: E402
 import export_paths  # noqa: E402
 import folders  # noqa: E402
 import gtest_list  # noqa: E402
@@ -1699,36 +1705,88 @@ def problems() -> list:
 
 
 MAIN_REF = "refs/remotes/origin/main"
+MAIN_DEFAULT = "origin/main"
+
+
+def compare_ref_resolves(ref: str, root: Path | None = None) -> str | None:
+    """The full sha `ref` names in the repository of `root` (default: this checkout), or None when it names no commit."""
+    done = subprocess.run(["git", "-C", str(root or ROOT), "rev-parse", "--verify", "-q", ref + "^{commit}"], capture_output=True)
+    return done.stdout.decode().strip() if done.returncode == 0 else None
+
+
+def compare_base_refusal(value: str) -> tuple[str, str] | None:
+    """Why `value` cannot be the commit "main" stands for, as (what, fix), or None when it can: it resolves to a commit and that commit is an
+    ancestor of HEAD (the series commit the export is born from), so a base from another line cannot make main's rows look like the
+    branch's. Under GitHub Actions no value can: CI compares with origin/main, and a workflow must not be able to move it. The one test
+    of a base; `export --compare-base` and compare_ref both ask it."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        return ("GitHub Actions compares with origin/main only: a workflow must not be able to move main",
+                "do not set %s or pass --compare-base in a workflow" % COMPARE_BASE_ENV)
+    sha = compare_ref_resolves(value)
+    if sha is None:
+        return ("it does not resolve to a commit in this repository",
+                "give a commit this repository has (git merge-base HEAD origin/main names the one a branch was born from)")
+    if subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", sha, "HEAD"], capture_output=True).returncode:
+        return ("it is not an ancestor of HEAD, the series commit the export is born from",
+                "give a commit of this branch's own history: git merge-base HEAD origin/main")
+    return None
+
+
+def compare_ref() -> str:
+    """The ref every comparison "against main" reads (the budgets, the raises register, the hook debt): the commit named by the environment
+    variable SERIES_COMPARE_BASE (`export --compare-base` sets it for the check and the tests of its gate), else origin/main. The one place
+    that says it: nothing else in tools/ names origin/main for a comparison. A value that compare_base_refusal refuses stops the command."""
+    given = os.environ.get(COMPARE_BASE_ENV)
+    if not given:
+        return MAIN_DEFAULT
+    refused = compare_base_refusal(given)
+    if refused:
+        raise SystemExit(halt(fail("environment variable %s=%s" % (COMPARE_BASE_ENV, given), refused[0], refused[1], R_BUDGET), command("check")))
+    return given
+
+
+def choose_compare_base(given: str | None) -> str | None:
+    """`export --compare-base <rev>`: the full sha of the commit the export compares "main" with, or None for the default (origin/main).
+    Stops, with the rule hook-03, on a rev compare_base_refusal refuses. Prints which base the export compares with."""
+    if given is None:
+        sha = compare_ref_resolves(MAIN_DEFAULT)
+        print("export: compared with %s (%s)" % (MAIN_DEFAULT, sha[:12] if sha else "not here yet: check fetches it"))
+        return None
+    refused = compare_base_refusal(given)
+    if refused:
+        raise SystemExit(halt(fail("python tools/engine.py export --compare-base %s" % given, refused[0], refused[1], R_BUDGET),
+                              command("export", "--source", "<source>", "--compare-base", given)))
+    sha = compare_ref_resolves(given)
+    print("export: compared with --compare-base %s" % sha[:12])
+    return sha
 
 
 def main_budget_text(name: str) -> str | None:
-    """tools/<name> as origin/main has it, never from the branch; None if main does not resolve."""
-    done = subprocess.run(["git", "-C", str(ROOT), "show", "origin/main:tools/" + name],
+    """tools/<name> as the compare ref (origin/main unless a base is given) has it, never from the branch; None if it does not resolve."""
+    done = subprocess.run(["git", "-C", str(ROOT), "show", "%s:tools/%s" % (compare_ref(), name)],
                           capture_output=True)
     return done.stdout.decode("utf-8") if done.returncode == 0 else None
 
 
 def ensure_main_ref() -> None:
-    """origin/main resolves, or it is fetched once (depth 1); SystemExit if it still does not."""
-    def resolves():
-        return subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "-q", "origin/main"],
-                              capture_output=True).returncode == 0
-    if not resolves():
+    """The compare ref resolves (compare_ref refuses a base that does not), or origin/main is fetched once (depth 1); SystemExit if it still does not."""
+    ref = compare_ref()
+    if compare_ref_resolves(ref) is None and ref == MAIN_DEFAULT:
         subprocess.run(["git", "-C", str(ROOT), "fetch", "--no-tags", "--depth=1", "origin",
                         "+refs/heads/main:" + MAIN_REF], capture_output=True)
-    if not resolves():
+    if compare_ref_resolves(ref) is None:
         raise SystemExit(halt(fail("origin/main in this repository", "it does not resolve, and a fetch of it did not make it",
                                    "fetch it: git fetch --no-tags --depth=1 origin +refs/heads/main:%s" % MAIN_REF, R_BUDGET),
                               command("check")))
 
 
 def load_main_budgets() -> tuple[dict, dict]:
-    """Main's hook and removed budgets. Fetches origin/main once if it is not there yet."""
+    """Main's hook and removed budgets (as the compare ref has them). Fetches origin/main once if it is the ref and is not there yet."""
     ensure_main_ref()
     texts = [main_budget_text("hook-budget.json"), main_budget_text("removed-budget.json")]
     if None in texts:
-        raise SystemExit(halt(fail("tools/hook-budget.json and tools/removed-budget.json on origin/main", "main has no such file",
-                                   "fetch origin main (it must carry both budgets): git fetch --no-tags --depth=1 origin +refs/heads/main:%s" % MAIN_REF,
+        raise SystemExit(halt(fail("tools/hook-budget.json and tools/removed-budget.json on %s" % compare_ref(), "it has no such file",
+                                   "give a base that carries both budgets; for origin/main fetch it: git fetch --no-tags --depth=1 origin +refs/heads/main:%s" % MAIN_REF,
                                    R_BUDGET), command("check")))
     return json.loads(texts[0]), json.loads(texts[1])
 
@@ -1753,8 +1811,8 @@ def raise_key(row) -> str:
 
 
 def load_main_raises() -> list | None:
-    """The register of declared hook budget raises as origin/main has it (never the branch's); None while
-    main has none yet. Call after load_main_budgets, which makes sure origin/main is there."""
+    """The register of declared hook budget raises as the compare ref has it (never the branch's); None while
+    main has none yet. Call after load_main_budgets, which makes sure the ref is there."""
     text = main_budget_text("hook-budget-raises.json")
     return json.loads(text) if text is not None else None
 
@@ -2088,6 +2146,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--base", help="the Mozilla tag the series is on (default: mozilla_tag of UPSTREAM.json)")
     ap.add_argument("--head", help="the source branch (default: source_branch of UPSTREAM.json; apply: the branch it creates; port: the branch it makes)")
     ap.add_argument("--force", action="store_true", help="apply/port: rebuild an existing branch")
+    ap.add_argument("--compare-base", metavar="REV",
+                    help="export: the commit its gate compares main's budgets, raises register and hook debt with, instead of origin/main "
+                         "(an ancestor of HEAD: a branch born before main's newest commits names the one it was born from)")
     return ap
 
 
@@ -2237,7 +2298,8 @@ def main() -> int:
         # only if they are green (tools/export_gate.py). The write is not reachable from here except through the gate.
         import export_gate
         declared = declared_owners(a.own)
-        export_gate.gate(a.source, head, lambda scratch: export_into(scratch, a.source, base, head, declared), ROOT)
+        compare = choose_compare_base(a.compare_base)
+        export_gate.gate(a.source, head, lambda scratch: export_into(scratch, a.source, base, head, declared), ROOT, compare_base=compare)
         return 0
     return verify(a.source, base, head)
 
