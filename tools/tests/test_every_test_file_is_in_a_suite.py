@@ -34,7 +34,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "platform" / "ci" / "src" / "scripts" / "ci"))
 import engine  # noqa: E402
-import py_junit  # noqa: E402
+
+_keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True  # importing a script of the series leaves no __pycache__ in its src (series-01)
+try:
+    import py_junit  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _keep
 
 LIST = "tools/unrun-tests.json"
 WORKFLOW_DIRS = (".github/workflows", "platform/ci/src/.github/workflows")
