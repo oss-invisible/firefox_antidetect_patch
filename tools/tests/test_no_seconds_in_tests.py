@@ -453,7 +453,7 @@ def test_a_literal_timeout_handed_to_a_wait_is_a_case_and_none_or_zero_or_a_defa
     assert _kinds("def test_a(proc):\n    proc.wait(timeout=0)\n    proc.wait(timeout=None)\n") == []
     assert _kinds("def test_a(proc, t):\n    proc.wait(timeout=t)\n") == []
     assert _kinds("def helper(proc, timeout=5):\n    proc.wait(timeout=timeout)\n") == []        # a default is not handed to a wait here
-    assert _kinds("import pytest\n@pytest.mark.timeout(60)\ndef test_a():\n    pass\n") == []   # the harness's own limit
+    assert _kinds("\n".join(["import pytest", "@pytest.mark.timeout(60)", "def test_a():", "    pass", ""])) == []   # the harness's own limit
     assert _kinds("def test_a():\n    assert ','.join(['a']) == 'a'\n") == []                    # str.join is not a wait
 
 
