@@ -47,7 +47,8 @@ export   writes one folder per feature (tools/layout.py says which):
          Every comparison "against main" (budgets, the raises register, the hook debt; check and tools/tests in the gate) reads
          origin/main, or with `--compare-base <rev>` that commit: an ancestor of HEAD, so a branch born before main's newest commits
          is not told that main's newer rows are gone. The export prints which base it compares with; the gate hands it to its check and
-         its tests in the environment variable SERIES_COMPARE_BASE (`check` run by hand reads it too; it has no option of its own).
+         its tests in the environment variable SERIES_COMPARE_BASE (`check` run by hand reads it too; it has no option of its own). The variable names a commit that resolves and is an
+         ancestor of HEAD, or the command stops; under GitHub Actions it is refused whatever it names.
          It also writes what it can compute (repo-06): the `added`, `removed`, `hunks` and `inline_logic_lines` of every record of
          the `inventory` of each folder's MANIFEST.json (one per file and folder, the one place that has it) from the folder's hooks.patch (the hand fields stay; a (file, folder) with no record
          gets one with its counts, category, feature and hookable, and an empty anchor and notes for a hand), the entry of tools/hook-budget.json
@@ -1707,35 +1708,55 @@ MAIN_REF = "refs/remotes/origin/main"
 MAIN_DEFAULT = "origin/main"
 
 
-def compare_ref() -> str:
-    """The ref every comparison "against main" reads (the budgets, the raises register, the hook debt): the commit named by the environment
-    variable SERIES_COMPARE_BASE (`export --compare-base` sets it for the check and the tests of its gate), else origin/main. The one place
-    that says it: nothing else in tools/ names origin/main for a comparison."""
-    return os.environ.get(COMPARE_BASE_ENV) or MAIN_DEFAULT
-
-
 def compare_ref_resolves(ref: str, root: Path | None = None) -> str | None:
     """The full sha `ref` names in the repository of `root` (default: this checkout), or None when it names no commit."""
     done = subprocess.run(["git", "-C", str(root or ROOT), "rev-parse", "--verify", "-q", ref + "^{commit}"], capture_output=True)
     return done.stdout.decode().strip() if done.returncode == 0 else None
 
 
+def compare_base_refusal(value: str) -> tuple[str, str] | None:
+    """Why `value` cannot be the commit "main" stands for, as (what, fix), or None when it can: it resolves to a commit and that commit is an
+    ancestor of HEAD (the series commit the export is born from), so a base from another line cannot make main's rows look like the
+    branch's. Under GitHub Actions no value can: CI compares with origin/main, and a workflow must not be able to move it. The one test
+    of a base; `export --compare-base` and compare_ref both ask it."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        return ("GitHub Actions compares with origin/main only: a workflow must not be able to move main",
+                "do not set %s or pass --compare-base in a workflow" % COMPARE_BASE_ENV)
+    sha = compare_ref_resolves(value)
+    if sha is None:
+        return ("it does not resolve to a commit in this repository",
+                "give a commit this repository has (git merge-base HEAD origin/main names the one a branch was born from)")
+    if subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", sha, "HEAD"], capture_output=True).returncode:
+        return ("it is not an ancestor of HEAD, the series commit the export is born from",
+                "give a commit of this branch's own history: git merge-base HEAD origin/main")
+    return None
+
+
+def compare_ref() -> str:
+    """The ref every comparison "against main" reads (the budgets, the raises register, the hook debt): the commit named by the environment
+    variable SERIES_COMPARE_BASE (`export --compare-base` sets it for the check and the tests of its gate), else origin/main. The one place
+    that says it: nothing else in tools/ names origin/main for a comparison. A value that compare_base_refusal refuses stops the command."""
+    given = os.environ.get(COMPARE_BASE_ENV)
+    if not given:
+        return MAIN_DEFAULT
+    refused = compare_base_refusal(given)
+    if refused:
+        raise SystemExit(halt(fail("environment variable %s=%s" % (COMPARE_BASE_ENV, given), refused[0], refused[1], R_BUDGET), command("check")))
+    return given
+
+
 def choose_compare_base(given: str | None) -> str | None:
     """`export --compare-base <rev>`: the full sha of the commit the export compares "main" with, or None for the default (origin/main).
-    Stops, with the rule hook-03, when the rev does not resolve or is not an ancestor of HEAD (the series commit the export is born from):
-    a base from another line would make main's rows look like the branch's. Prints which base the export compares with."""
-    again = command("export", "--source", "<source>", "--compare-base", given or "<sha>")
+    Stops, with the rule hook-03, on a rev compare_base_refusal refuses. Prints which base the export compares with."""
     if given is None:
         sha = compare_ref_resolves(MAIN_DEFAULT)
         print("export: compared with %s (%s)" % (MAIN_DEFAULT, sha[:12] if sha else "not here yet: check fetches it"))
         return None
+    refused = compare_base_refusal(given)
+    if refused:
+        raise SystemExit(halt(fail("python tools/engine.py export --compare-base %s" % given, refused[0], refused[1], R_BUDGET),
+                              command("export", "--source", "<source>", "--compare-base", given)))
     sha = compare_ref_resolves(given)
-    if sha is None:
-        raise SystemExit(halt(fail("python tools/engine.py export --compare-base %s" % given, "it does not resolve to a commit in this repository",
-                                   "give a commit this repository has (git merge-base HEAD origin/main names the one a branch was born from)", R_BUDGET), again))
-    if subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", sha, "HEAD"], capture_output=True).returncode:
-        raise SystemExit(halt(fail("python tools/engine.py export --compare-base %s" % given, "it is not an ancestor of HEAD, the series commit the export is born from",
-                                   "give a commit of this branch's own history: git merge-base HEAD origin/main", R_BUDGET), again))
     print("export: compared with --compare-base %s" % sha[:12])
     return sha
 
@@ -1748,15 +1769,14 @@ def main_budget_text(name: str) -> str | None:
 
 
 def ensure_main_ref() -> None:
-    """The compare ref resolves, or (origin/main only) it is fetched once (depth 1); SystemExit if it still does not."""
+    """The compare ref resolves (compare_ref refuses a base that does not), or origin/main is fetched once (depth 1); SystemExit if it still does not."""
     ref = compare_ref()
     if compare_ref_resolves(ref) is None and ref == MAIN_DEFAULT:
         subprocess.run(["git", "-C", str(ROOT), "fetch", "--no-tags", "--depth=1", "origin",
                         "+refs/heads/main:" + MAIN_REF], capture_output=True)
     if compare_ref_resolves(ref) is None:
-        raise SystemExit(halt(fail("%s in this repository" % ref, "it does not resolve%s" % (", and a fetch of it did not make it" if ref == MAIN_DEFAULT else ""),
-                                   "fetch it: git fetch --no-tags --depth=1 origin +refs/heads/main:%s" % MAIN_REF if ref == MAIN_DEFAULT
-                                   else "give %s a commit this repository has, or unset it" % COMPARE_BASE_ENV, R_BUDGET),
+        raise SystemExit(halt(fail("origin/main in this repository", "it does not resolve, and a fetch of it did not make it",
+                                   "fetch it: git fetch --no-tags --depth=1 origin +refs/heads/main:%s" % MAIN_REF, R_BUDGET),
                               command("check")))
 
 

@@ -36,6 +36,7 @@ def no_base_in_the_environment(monkeypatch):
     """The variable is the subject here: no value of the shell that runs these tests is in them."""
     monkeypatch.delenv(ENV, raising=False)
     monkeypatch.delenv("ENGINE_NODE_GATE_TREE", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)       # a base is refused under Actions: the tests that set one are not run as CI
 
 
 @pytest.fixture
@@ -102,8 +103,9 @@ def test_a_base_in_the_shell_does_not_reach_a_gate_that_was_given_none(monkeypat
 
 def test_compare_ref_is_origin_main_unless_the_variable_names_a_commit(monkeypatch):
     assert engine.compare_ref() == "origin/main"
-    monkeypatch.setenv(ENV, "abc123")
-    assert engine.compare_ref() == "abc123"
+    head = git(engine.ROOT, "rev-parse", "HEAD")                   # a commit that is an ancestor of HEAD
+    monkeypatch.setenv(ENV, head)
+    assert engine.compare_ref() == head
 
 
 def test_the_budget_readers_read_the_compare_ref(born_before_main, monkeypatch):
@@ -149,3 +151,47 @@ def test_the_export_without_the_option_prints_that_it_compares_with_origin_main(
     done = cli(series, "--source", str(source))
     assert "export: compared with origin/main (%s)\n" % newer[:12] in done.stdout, done.stdout + done.stderr
     assert done.stdout.count("export: compared with") == 1
+
+
+def check_with(series, value, **env):
+    """`python tools/engine.py check` of the toy series with SERIES_COMPARE_BASE=`value`."""
+    return subprocess.run([sys.executable, str(series / "tools" / "engine.py"), "check"], cwd=series, capture_output=True, text=True,
+                          env={**os.environ, ENV: value, **env})
+
+
+def test_check_with_a_base_that_is_not_an_ancestor_is_refused(born_before_main):
+    series, source, head, base, newer = born_before_main
+    done = check_with(series, newer)          # main's own commit is after the branch
+    out = done.stdout + done.stderr
+    assert done.returncode != 0 and "it is not an ancestor of HEAD" in out, out
+    assert "FAIL environment variable %s=" % ENV in out and "Rule: docs/decisions/hook-03" in out and "\nnext: " in out, out
+
+
+def test_check_with_a_base_that_does_not_resolve_is_refused(born_before_main):
+    series, source, head, base, newer = born_before_main
+    done = check_with(series, "0" * 40)
+    out = done.stdout + done.stderr
+    assert done.returncode != 0 and "it does not resolve to a commit in this repository" in out, out
+    assert "Rule: docs/decisions/hook-03" in out and "\nnext: " in out, out
+
+
+def test_under_github_actions_the_variable_is_refused_even_for_a_valid_ancestor(born_before_main):
+    series, source, head, base, newer = born_before_main
+    done = check_with(series, base, GITHUB_ACTIONS="true")
+    out = done.stdout + done.stderr
+    assert done.returncode != 0 and "a workflow must not be able to move main" in out, out
+    assert "Rule: docs/decisions/hook-03" in out and "\nnext: " in out, out
+    # the option is a way to set it: refused the same
+    done = subprocess.run([sys.executable, str(series / "tools" / "engine.py"), "export", "--source", str(source), "--compare-base", base],
+                          cwd=series, capture_output=True, text=True, env={**os.environ, "GITHUB_ACTIONS": "true"})
+    assert done.returncode != 0 and "a workflow must not be able to move main" in done.stdout + done.stderr
+
+
+def test_a_valid_ancestor_outside_actions_still_works(born_before_main, monkeypatch):
+    series, source, head, base, newer = born_before_main
+    done = check_with(series, base)
+    out = done.stdout + done.stderr         # the toy is not exported yet, so other failures stand; none of them is about the base
+    assert not any(text in out for text in ("FAIL environment variable", "not an ancestor", "does not resolve", "main's row")), out
+    monkeypatch.setenv(ENV, base)
+    with engine.rebased(series):
+        assert engine.compare_ref() == base
