@@ -21,7 +21,7 @@ tests the build job runs and refuses to write anything into the checkout if one 
        b. the export writes the series into the scratch tree (the callable `write` that engine.py gives: the same `export`, with the
           paths of engine.py moved to the scratch root);
        c. in the scratch tree: `tools/engine.py check` (as the command line does) and
-          `python -m pytest -q -n auto tools/tests` (pytest-xdist). The tests find their root from their own file, so they read
+          `python -m pytest -q -n auto -rfE --tb=long tools/tests` (pytest-xdist). The tests find their root from their own file, so they read
           the scratch tree, never the checkout;
        d. only if all are green the checkout takes the result (replace_series): every file the export wrote or changed is copied,
           every file it removed is deleted, and a folder left empty goes; the set is found by comparing the scratch tree before and
@@ -362,14 +362,16 @@ SUMMARY_FAILED = re.compile(r"\b(\d+) (failed|error)")
 
 
 def run_series_tests(tree: Path, tolerate: dict | None = None, todo: list | None = None) -> list:
-    """The series' own tests, `python -m pytest -q -n auto tools/tests`, in the scratch tree: their root is the scratch tree.
+    """The series' own tests, `python -m pytest -q -n auto -rfE --tb=long tools/tests`, in the scratch tree: their root is the scratch tree.
+    A red run (not tolerated) keeps its whole stdout and stderr in a file of the system temp dir, outside the scratch tree, so it outlives
+    the scratch tree's removal; the FAIL line names that file.
     `tolerate` {test id: (why, fix)}: when the tests that are red are all in it (and nothing else is red, no error), they are TODO lines in `todo`
     and not problems."""
     if importlib.util.find_spec("xdist") is None:
         raise SystemExit(_with_next(fail(
             "python module xdist", "export refused: pytest-xdist is not installed, so tools/tests cannot run in parallel here",
             "install it with `python -m pip install pytest-xdist`", RULE), "run the export again"))
-    done = _run([sys.executable, "-m", "pytest", "-q", "-n", "auto", "-p", "no:cacheprovider", "tools/tests"], tree)
+    done = _run([sys.executable, "-m", "pytest", "-q", "-n", "auto", "-rfE", "--tb=long", "-p", "no:cacheprovider", "tools/tests"], tree)
     print("export gate: tools/tests: " + (done.stdout.strip().splitlines() or ["no output"])[-1])
     if not done.returncode:
         return []
@@ -384,7 +386,15 @@ def run_series_tests(tree: Path, tolerate: dict | None = None, todo: list | None
     # and a long failure repr cannot push a name out of it. Only when the run names none (it crashed, it collected nothing) the whole output is the message.
     named = list(dict.fromkeys(NAMED_RED.findall(done.stdout)))
     what = "a test of the series is red: %s" % (", ".join(named) if named else "the run names no test: " + (done.stdout + done.stderr).strip())
-    return [fail("tools/tests", what, "run `python -m pytest -q tools/tests` to see why, fix what is red, then run the export again", RULE)]
+    try:
+        handle, name = tempfile.mkstemp(prefix="export-gate-tools-tests-", suffix=".log")
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as log:
+            log.write(done.stdout + ("\n--- stderr ---\n" + done.stderr if done.stderr else ""))
+        fix = "read %s (the full `-rfE --tb=long` output of the run), fix what is red, then run the export again" % name
+    except OSError as error:
+        fix = ("the full output of the run could not be kept (%s); run `python -m pytest -q tools/tests` to see why, fix what is red, then run the export again"
+               % error)
+    return [fail("tools/tests", what, fix, RULE)]
 
 
 # The CI scripts' own tests (platform/ci/src/scripts, run by the job `tree` of checks.yml on the materialized tree) that hold what the export writes into
