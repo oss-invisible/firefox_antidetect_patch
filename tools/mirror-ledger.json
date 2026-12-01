@@ -118,7 +118,7 @@
   "id": "headlessscreenhelper-ctor",
   "folder": "fingerprint/screen-window/screen",
   "ours": {
-   "file": "widget/headless/StealthHeadlessScreen.cpp",
+   "file": "widget/StealthDeclaredScreen.cpp",
    "marker": "STEALTH-MIRROR(headlessscreenhelper-ctor)"
   },
   "mozilla": {
