@@ -3846,7 +3846,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/headless/HeadlessWidget.cpp||7d196983341d",
+   "key": "H|fingerprint/screen-window/geometry|widget/headless/HeadlessWidget.cpp||02f0b1215561",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/headless/HeadlessWidget.cpp",
    "hunk": 1,
@@ -3864,6 +3864,14 @@
    "which": [
     "158"
    ]
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/headless/HeadlessWidget.cpp|void HeadlessWidget::ApplySizeModeSideEffects() {|5a0fdb677392",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/headless/HeadlessWidget.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/headless/moz.build|UNIFIED_SOURCES += [|2698f69da47c",
@@ -3999,30 +4007,18 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|xpfe/appshell/AppWindow.cpp|void AppWindow::MaybeSetPersistentValue(const nsAtom* aAttr,|faab552942de",
+   "key": "H|fingerprint/screen-window/geometry|xpfe/appshell/AppWindow.cpp|nsresult AppWindow::GetPersistentValue(const nsAtom* aAttr, nsAString& aValue) {|bf9cdca9ff5b",
    "folder": "fingerprint/screen-window/geometry",
    "file": "xpfe/appshell/AppWindow.cpp",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
-  },
-  {
-   "key": "H|fingerprint/screen-window/geometry|xpfe/appshell/AppWindow.cpp|void AppWindow::MaybeSavePersistentPositionAndSize(|faab552942de",
-   "folder": "fingerprint/screen-window/geometry",
-   "file": "xpfe/appshell/AppWindow.cpp",
-   "hunk": 3,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|xpfe/appshell/AppWindow.cpp|NS_IMETHODIMP AppWindow::GetXULBrowserWindow(|ffdd3233ed59",
    "folder": "fingerprint/screen-window/geometry",
    "file": "xpfe/appshell/AppWindow.cpp",
-   "hunk": 4,
+   "hunk": 3,
    "churn": 0,
    "which": []
   },

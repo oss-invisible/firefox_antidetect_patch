@@ -358,5 +358,16 @@
   "date": "2026-11-30",
   "test": "gtest:StealthWebGPUInstanceEnv.WgpuTraceIsNeverRead",
   "budget": "removed"
+ },
+ {
+  "file": "xpfe/appshell/AppWindow.cpp",
+  "from": 1,
+  "to": 2,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "popup (state A): the store read answers a maximized main window's stored state (a wrap-expression over Mozilla's GetValue statement)",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "gtest:StealthWindowGeometry.TheStoredMainWindowIsTheMeasuredStoreAtTheFourScales",
+  "budget": "removed"
  }
 ]
