@@ -1,0 +1,49 @@
+[
+ {
+  "test": "tools/tests/test_host_gl_reads.py::test_a_host_read_of_a_listed_pname_is_red_with_where_what_and_rule",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the four WebGL stencil masks were read from the host's GL driver, and no check caught a host GL getter called with a declared or constant parameter (prebuild check 12)",
+  "fix": "oss-invisible/firefox_antidetect_patch@6abb036d91d9bd6569209be51d2b086dc26959db",
+  "pr": "oss-invisible/firefox_antidetect_patch#92",
+  "added": "2026-12-01"
+ },
+ {
+  "test": "tools/tests/test_prebuild.py::test_restored_file_green_when_a_line_of_ours_in_a_mozilla_file_defines_the_name",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "prebuild check 5 reported a name as undefined when a line of ours in a Mozilla file declares it (a member a hook adds to a header, a local a guard declares)",
+  "fix": "oss-invisible/firefox_antidetect_patch@0c19cda6f2ee5fdabb338c2b4df3c7697b9f143c",
+  "pr": "oss-invisible/firefox_antidetect_patch#92",
+  "added": "2026-12-01"
+ },
+ {
+  "test": "compile:thread-safety-analysis:StealthBundleFileCache",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the bundle file cache was read and written without its lock; -Werror=thread-safety-analysis refuses the build of the old code",
+  "fix": "oss-invisible/firefox_antidetect_patch@e417f0d1396f858d99a612dfa6c45b422966cd70",
+  "pr": "oss-invisible/firefox_antidetect_patch#92",
+  "added": "2026-12-01",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/46510966724/job/142180775974",
+  "red_kind": "compile-on-base",
+  "error": "error: reading variable 'mFileCache' requires holding mutex 'mFileCacheLock' [-Werror,-Wthread-safety-analysis]"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_ab_package.py::test_the_flags_page_is_explained_by_a_changed_mozconfig_or_the_ci_layer_of_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the package A/B reported a changed about:buildconfig (the configure flags a changed .mozconfig or scripts/ci/mozconfig.py sets) as an unexplained difference, though no web page can read that page",
+  "fix": "oss-invisible/firefox_antidetect_patch@2cd7a982ebaecc4526d0b7eee65dc48af3c80563",
+  "pr": "oss-invisible/firefox_antidetect_patch#92",
+  "added": "2026-12-01"
+ }
+]
