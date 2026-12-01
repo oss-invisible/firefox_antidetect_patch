@@ -26,6 +26,11 @@
 # its outputs: the gtests and the refs come from the plan, never from the inputs,
 # which an automatic run does not have.
 #
+# kind=red-on-old (by hand, only on a never-merged latitude/*-red-on-old branch): builds that branch and runs ONLY the gtests of `gtest_filter` (required, no
+# default) on both legs, to prove them red on the old code. It publishes nothing: no checks, no gate, no judge, no publish, no seal (the plan refuses a tag).
+# Its verdict is `red-on-old-verdict`: green when the build ended and each leg produced its gtest reports, whatever they say. Its plan is the artifact
+# `release-plan` (release-plan.json: the plan's outputs and series_commit), read with the `gtest-reports-*` artifacts by a registry tool.
+#
 # WHO COMPILES: the two x86_64 legs ONLY on Latitude.sh servers, at the same time, each on its
 # own, on a single-job runner with a label of its own. No linux-arm64 from firefox-56 on
 # (owner's decision, 2026-11-04): always both legs, no choice. Gates and tests stay on GitHub's runners, with the
@@ -53,9 +58,12 @@ on:
           candidate: build and gate, publish nothing (no seal, no draft); its
           archives stay the run's artifacts, and republish.yml publishes them
           from its run id. release: also the seal and the DRAFT under
-          release_tag.
+          release_tag. red-on-old: only on a never-merged latitude/*-red-on-old
+          branch; builds it and runs only the gtests of gtest_filter (required: the
+          default list is refused) on both legs, to prove them red on the old code;
+          publishes nothing, and its verdict needs the gtest reports, not their success.
         type: choice
-        options: [candidate, release]
+        options: [candidate, release, red-on-old]
         default: candidate
       release_tag:
         description: 'firefox-N to publish the draft under; kind=release only, a candidate refuses one'
@@ -106,7 +114,7 @@ on:
         # What the last green gtests ran (run 41402916724), and the suites of ours added since: EVERY suite of our own files is here (the
         # list of them: git grep for TEST(Stealth*, TEST(Idwr, and every suite of ours that sits in a Mozilla directory's gtest: StealthStartupCache).
         # A suite that exists on one platform only is named all the same: scripts/ci/gtest_run.py knows which (NOT_ON). * has never gone green here.
-        description: "gtests=true only: which, as mach gtest takes them; * is all, and unproven"
+        description: "gtests=true only: which, as mach gtest takes them; * is all, and unproven. kind=red-on-old: required, the tests of the regression row"
         default: 'StealthGfxFeatureStatus.*:StealthWebGPUAdapter.*:StealthWebGPUDeclaration.*:StealthWebGPUBundledVulkan.*:StealthWebGPUInstanceEnv.*:StealthFullscreen.*:StealthScaleDeclaration.*:StealthWindowGeometry.*:StealthGLMultisample.*:StealthWebGLParams.*:StealthFrameCrash.*:StealthJugglerEventId.*:StealthSessionUdpProxy.*:StealthDeclaredNetwork.*:StealthSocksUdpPool.*:TestStealthTRRContext.*:TestStealthSocksCredentials.*:TestStealthSessionResolver.*:StealthIceResolverContext.*:StealthUdpProxyBirth.*:StealthNrSocketBirth.*:StealthPcUdpProxyKinds.*:StealthTcpProxyRoad.*:StealthPcProxyConfig.*:StealthInputEventBirth.*:StealthKeyBirthScope.*:StealthBirthOrder.*:StealthFcBundleFonts.*:StealthAudioNoise.*:StealthBundledCollection.*:StealthGlyphCoverage.*:StealthBundleHooks.*:StealthFontListHooks.*:StealthDebugger.*:StealthWindowInputDesktop.*:StealthPrefSanitize.*:TestStealthLinkClickAfter.*:TestStealthLoadInfo.*:TestStealthDocShellDefaults.*:StealthCanvasProjection.*:StealthDocumentLanguage.*:StealthFallbackNames.*:StealthFcFontList.*:StealthFontList.*:StealthFontMetrics.*:StealthMediaDeclaration.*:StealthOwnBinaries.*:StealthQuotaEstimate.*:StealthTextQuality.*:StealthTtcFace.*:StealthWebGPUExternalTexture.*:Intl_Locale_StealthSystemLocales.*:Idwr.*:StealthBranding.*:StealthCanvasUtils.*:StealthDragGesture.*:StealthHttp3Socks.*:StealthJugglerCoalesce.*:StealthJugglerMouseAck.*:StealthMouseEventCopy.*:StealthMouseEventIPC.*:StealthNsProxyInfoKinds.*:StealthSocksUdpLayer.*:StealthStackFrames.*:StealthStartupCache.*:StealthTimezone.*:StealthExclusivePort.*:StealthCallerObject.*:StealthSurfaceFlags.*:StealthMediaEnumeration.*:StealthCanvasPageSnapshot.*:TestStealthLookupLoadInfo.*:StealthScreenToReal.*:StealthChromeOffset.*:StealthHardwareConcurrency.*:StealthDesignFont.*:StealthBundleDWrite.*:StealthBundleFTFace.*:StealthBundleFileCache.*'
       relaunch_of:
         description: >
@@ -201,7 +209,8 @@ jobs:
             --compile-cache "$COMPILE_CACHE" --ref-type "$REF_TYPE" \
             --gtests "$GTESTS" --gtest-filter "$GTEST_FILTER" \
             --core-ref "$CORE_REF" --wrapper-ref "$WRAPPER_REF" \
-            --stop-after "$STOP_AFTER" --last-release "$LAST_RELEASE" > plan.txt
+            --stop-after "$STOP_AFTER" --last-release "$LAST_RELEASE" \
+            --series-commit "$(git -C .series rev-parse HEAD)" --plan-json release-plan.json > plan.txt
           cat plan.txt
           cat plan.txt >> "$GITHUB_OUTPUT"
       # A push to main whose tree a green run has already compiled does not compile it again: the gate runs again, on those bytes, with today's refs
@@ -221,6 +230,15 @@ jobs:
           python3 scripts/ci/reuse_run.py --event "$EVENT" --ref "$REF" --kind "$KIND" --gtests "$GTESTS" --gtest-filter "$GTEST_FILTER" \
             --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" \
             --tree "$(git rev-parse 'HEAD^{tree}')" --commit "$(git rev-parse HEAD)" | tee -a "$GITHUB_OUTPUT"
+      # What a registry tool reads beside the gtest reports of a red-on-old run: the plan's outputs and the commit of the series it built (release_plan.py).
+      - name: The plan of a red-on-old run, as release-plan.json
+        if: steps.plan.outputs.kind == 'red-on-old'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-plan
+          path: release-plan.json
+          if-no-files-found: error
+          retention-days: 14
       # ONE BuildID for the whole run, as a retail release has one on every
       # platform: the build graph generates buildid.h more than once per build
       # from 157, and without MOZ_BUILD_DATE each generation takes the clock
@@ -241,6 +259,8 @@ jobs:
   # main, the weekly run and a release all run it: no `if` skips it. It starts after the `plan` (it takes the core the plan resolved); the node waits for both.
   checks:
     needs: plan
+    # A red-on-old run proves tests red on old code and merges nothing: the checks guard main, and a never-merged branch fails some of them by design.
+    if: needs.plan.outputs.kind != 'red-on-old'
     uses: ./.github/workflows/checks.yml
     permissions: { contents: read }
     with:
@@ -254,6 +274,8 @@ jobs:
   still-head:
     name: still-head
     needs: [checks]
+    # It judges a candidate on main only (still_head.py), and a red-on-old run is on another branch. The input and not the plan: only `checks` is needed here, and the plan accepts no other value than the input's.
+    if: inputs.kind != 'red-on-old'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # `actions: write` to cancel this very run, and nothing else; no secret.
@@ -297,7 +319,8 @@ jobs:
   junit-py:
     name: junit-py
     needs: [checks, gate, gate-reuse]
-    if: always()
+    # No checks and no gate in a red-on-old run: no python junit to put together.
+    if: always() && inputs.kind != 'red-on-old'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -326,8 +349,13 @@ jobs:
   node:
     name: node
     needs: [plan, checks, still-head]
-    # A rerun of failed jobs has no watch and no label to run on: nothing to turn on for it.
-    if: needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''
+    # A rerun of failed jobs has no watch and no label to run on: nothing to turn on for it. Whatever its ancestors did, named here: a red-on-old run skips the checks and
+    # the guard (a skipped ancestor skips a job with no status function), every other run needs both green, as success() asked.
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && (needs.checks.result == 'success' && needs.still-head.result == 'success'
+      || needs.plan.outputs.kind == 'red-on-old' && needs.checks.result == 'skipped' && needs.still-head.result == 'skipped')
+      && needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''
     runs-on: ubuntu-24.04
     environment: latitude-builder
     # 85 minutes = latitude_node.PROVISION_DEADLINE_S (4800 s: the capacity wait of 4200 s, which is the longest hold of a node by a full run measured, 66.8 min in run
@@ -394,7 +422,12 @@ jobs:
   #   lavapipe: Mesa's build tools (scripts/ci/lavapipe/VERSIONS.json "pip")
   py-deps-build-core:
     needs: [plan, checks, still-head]
-    if: needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''
+    # As `node`: the checks and the guard green, or skipped in a red-on-old run.
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && (needs.checks.result == 'success' && needs.still-head.result == 'success'
+      || needs.plan.outputs.kind == 'red-on-old' && needs.checks.result == 'skipped' && needs.still-head.result == 'skipped')
+      && needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''
     uses: ./.github/workflows/py-deps.yml
     permissions: { contents: read }
     with:
@@ -404,7 +437,12 @@ jobs:
       core_ref: ${{ needs.plan.outputs.core_ref }}
   py-deps-build-mach:
     needs: [plan, checks, still-head]
-    if: needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''
+    # As `node`: the checks and the guard green, or skipped in a red-on-old run.
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && (needs.checks.result == 'success' && needs.still-head.result == 'success'
+      || needs.plan.outputs.kind == 'red-on-old' && needs.checks.result == 'skipped' && needs.still-head.result == 'skipped')
+      && needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''
     uses: ./.github/workflows/py-deps.yml
     permissions: { contents: read }
     with:
@@ -414,7 +452,12 @@ jobs:
       extra_locks: scripts/ci/locks/taskgraph.txt
   py-deps-build-lavapipe:
     needs: [plan, checks, still-head]
-    if: needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''
+    # As `node`: the checks and the guard green, or skipped in a red-on-old run.
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && (needs.checks.result == 'success' && needs.still-head.result == 'success'
+      || needs.plan.outputs.kind == 'red-on-old' && needs.checks.result == 'skipped' && needs.still-head.result == 'skipped')
+      && needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''
     uses: ./.github/workflows/py-deps.yml
     permissions: { contents: read }
     with:
@@ -425,6 +468,10 @@ jobs:
   build:
     name: build-${{ matrix.leg }}
     needs: [plan, node, py-deps-build-core, py-deps-build-mach, py-deps-build-lavapipe]
+    # Every need green, as success() asked of every ancestor, named here because the checks and the guard (skipped ancestors in a red-on-old run) would skip it.
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.node.result == 'success' && needs.py-deps-build-core.result == 'success'
+      && needs.py-deps-build-mach.result == 'success' && needs.py-deps-build-lavapipe.result == 'success'
     # The label of this run and attempt, one per leg. A leg names no runner
     # (scripts/ci/legs.py), so there is nothing else for it to run on. A rerun of failed
     # jobs reuses the plan's outputs, with the nodes deleted: empty, and GitHub drops the
@@ -1229,6 +1276,8 @@ jobs:
   gtest-cross:
     name: gtest-win-x86_64
     needs: [plan, build]
+    # The build green, as success() asked of every ancestor (a red-on-old run has skipped ones: the checks and the guard). It never skips by itself otherwise.
+    if: "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success'"
     runs-on: windows-latest
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
@@ -1252,9 +1301,11 @@ jobs:
         shell: bash
         env:
           GTEST_FILTER_INPUT: ${{ needs.plan.outputs.gtest_filter }}
+          # kind=red-on-old: a red test is the result (gtest_run.py), and the run's verdict reads the reports.
+          RED_FLAG: ${{ needs.plan.outputs.kind == 'red-on-old' && '--red-is-data' || '' }}
         run: |
           ( cd gtest-run && tar -xf gtest-bin.tar )
-          python .series/platform/ci/src/scripts/ci/gtest_run.py --root gtest-run --reports gtest-reports
+          python .series/platform/ci/src/scripts/ci/gtest_run.py --root gtest-run --reports gtest-reports $RED_FLAG
       - name: What each suite did
         if: always() && needs.plan.outputs.gtests == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -1281,6 +1332,8 @@ jobs:
   gtest-linux:
     name: gtest-linux-x86_64
     needs: [plan, build, linux-deps-gtest]
+    # As gtest-cross, and the packages' job too.
+    if: "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.linux-deps-gtest.result == 'success'"
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -1322,13 +1375,15 @@ jobs:
         if: needs.plan.outputs.gtests == 'true'
         env:
           GTEST_FILTER_INPUT: ${{ needs.plan.outputs.gtest_filter }}
+          # kind=red-on-old: a red test is the result (gtest_run.py), and the run's verdict reads the reports.
+          RED_FLAG: ${{ needs.plan.outputs.kind == 'red-on-old' && '--red-is-data' || '' }}
         run: |
           tar -C gtest-run -xf gtest-run/gtest-bin.tar
           # A suite that dies on a signal leaves its core here, and gtest_run.py puts every
           # thread's backtrace in the log and in the reports (candidate 42473169415: -11, no more).
           mkdir -p gtest-cores
           sudo sysctl -q -w kernel.core_pattern="$PWD/gtest-cores/core.%p"
-          xvfb-run -a python3 .series/platform/ci/src/scripts/ci/gtest_run.py --root gtest-run --reports gtest-reports --cores gtest-cores
+          xvfb-run -a python3 .series/platform/ci/src/scripts/ci/gtest_run.py --root gtest-run --reports gtest-reports --cores gtest-cores $RED_FLAG
       - name: What each suite did
         if: always() && needs.plan.outputs.gtests == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -1511,8 +1566,8 @@ jobs:
     # say (a gtest red on one platform used to skip the gate, so the run showed one red and hid the other: run 43134774602
     # was the first to run the gate at all). The run is red if either is red; the publish needs both.
     needs: [plan, build]
-    # A compile-only run (stop_after=objects) has no binary to judge.
-    if: needs.plan.outputs.stop_after != 'objects'
+    # A compile-only run (stop_after=objects) has no binary to judge, and a red-on-old run gates nothing.
+    if: needs.plan.outputs.stop_after != 'objects' && needs.plan.outputs.kind != 'red-on-old'
     permissions: { actions: read, contents: read }
     uses: ./.github/workflows/gate.yml
     with:
@@ -1548,8 +1603,8 @@ jobs:
   # skipped ancestor of the publish in a run that builds: the publish says so itself (always(), and the result of each of its needs), as it must.
   hook-tests-judge:
     needs: [plan, checks, build, gate, gtest-cross, gtest-linux, junit-py]
-    # A compile-only run has no binary and no results; a run whose build failed has no gate to read (the run is red for the build).
-    if: always() && needs.plan.result == 'success' && needs.plan.outputs.stop_after != 'objects' && needs.build.result == 'success'
+    # A compile-only run has no binary and no results; a run whose build failed has no gate to read (the run is red for the build); a red-on-old run has no gate and no judge.
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.stop_after != 'objects' && needs.plan.outputs.kind != 'red-on-old' && needs.build.result == 'success'
     permissions: { actions: read, contents: read }
     uses: ./.github/workflows/hook-tests-judge.yml
     with:
@@ -1584,3 +1639,61 @@ jobs:
       num: ${{ needs.plan.outputs.num }}
       prevtag: ${{ needs.plan.outputs.prevtag }}
       wrapper_ref: ${{ needs.plan.outputs.wrapper_ref }}
+
+  # THE VERDICT OF kind=red-on-old (scripts/ci/red_on_old_verdict.py). The gtests of this run are red on purpose, so the run's verdict is whether it PROVED
+  # anything: the build ended, no node was lost, and each leg produced its gtest reports (the artifacts `gtest-reports-*`, which the gtest jobs keep whatever
+  # the tests said). Green on red gtests, red on a build that failed, a leg with no reports or a lost node; never green on a missing report. After stop-node, so
+  # that the nodes are off when the run ends. No other kind has it.
+  red-on-old-verdict:
+    name: red-on-old-verdict
+    needs: [plan, node, build, gtest-cross, gtest-linux, watch-1, watch-2, stop-node]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.kind == 'red-on-old'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: The series (this repository, this commit)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { path: .series, fetch-depth: 1 }
+      # The reader of gtest reports is the named hook tests judge's, main's copy (hook-tests-judge.yml): what a gtest case is, failed or skipped or passed, is its decision.
+      - name: The series on main (the judge that reads gtest reports)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ github.repository }}
+          ref: main
+          path: .series-main
+          fetch-depth: 1
+          sparse-checkout: tools
+      - name: The gtest reports of both legs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: gtest-reports-*
+          path: gtest-reports
+      - name: The verdict
+        shell: bash
+        env:
+          BUILD: ${{ needs.build.result }}
+          GTEST_WIN: ${{ needs.gtest-cross.result }}
+          GTEST_LINUX: ${{ needs.gtest-linux.result }}
+          NODE: ${{ needs.node.result }}
+          WATCH_1: ${{ needs.watch-1.outputs.verdict }}
+          WATCH_2: ${{ needs.watch-2.outputs.verdict }}
+        run: |
+          python3 .series/platform/ci/src/scripts/ci/red_on_old_verdict.py --reports gtest-reports --build "$BUILD" --gtest-win "$GTEST_WIN" \
+            --gtest-linux "$GTEST_LINUX" --node "$NODE" --junit-out junit --judge .series-main/tools/hook_tests_judge.py --watch "$WATCH_1" "$WATCH_2" | tee -a "$GITHUB_STEP_SUMMARY"
+      # The registry prover reads artifacts named junitpart-* or junit-* (a part: the hook tests judge reads junit-* by kind and refuses others): each leg's gtest reports as junit XML (a failed test has a <failure>), kept whatever the verdict said.
+      - name: The junit of the Windows leg
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junitpart-gtest-red-on-old-win-x86_64
+          path: junit/junitpart-gtest-red-on-old-win-x86_64
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: The junit of the Linux leg
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junitpart-gtest-red-on-old-linux-x86_64
+          path: junit/junitpart-gtest-red-on-old-linux-x86_64
+          if-no-files-found: ignore
+          retention-days: 14
