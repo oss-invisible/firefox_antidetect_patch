@@ -79,6 +79,12 @@
   },
   {
     "file": "platform/ci/src/scripts/ci/test_latitude_node.py",
+    "function": "group_node_deps_sources.run",
+    "kind": "timeout",
+    "why": "A hang guard on the resolver script the test runs with a fake apt-get: its verdict is the exit code and the fake's recorded argv, no time is judged; the seconds stay until the harness's own limit replaces them."
+  },
+  {
+    "file": "platform/ci/src/scripts/ci/test_latitude_node.py",
     "function": "group_prefetch",
     "kind": "timeout",
     "why": "A hang guard on a child process the test runs: its verdict is the exit code and the output, no time is judged; the seconds stay until the harness's own limit replaces them."
