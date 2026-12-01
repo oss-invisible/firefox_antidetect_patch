@@ -411,18 +411,22 @@ class Latitude:
         return (str(host), 22) if host else None
 
     def ssh_keys(self):
+        """(id, name, created_at) of each registered public key; created_at is the API's text, or None."""
         body, _ = self.http.call("GET", "/projects/%s/ssh_keys" % self.project)
-        return [(k.get("id"), (k.get("attributes") or {}).get("name")) for k in body.get("data") or []]
+        return [(k.get("id"), (k.get("attributes") or {}).get("name"), (k.get("attributes") or {}).get("created_at"))
+                for k in body.get("data") or []]
 
     def drop_keys(self, wanted) -> list:
-        """The registered public keys of a node's name for which wanted(name) says yes. Only a
-        new server reads them, so none has to stay. A key left behind costs nothing and
-        opens nothing: its private half died with its job."""
+        """The registered public keys of a node's name for which wanted(name, created_at) gives
+        a reason (text, empty for no), as (name, reason). Only a new server reads them, so none
+        has to stay. A key left behind costs nothing and opens nothing: its private half died
+        with its job."""
         dropped = []
-        for key_id, name in self.ssh_keys():
-            if name and wanted(name):
+        for key_id, name, created_at in self.ssh_keys():
+            why = wanted(name, created_at) if name else ""
+            if why:
                 self.http.call("DELETE", "/projects/%s/ssh_keys/%s" % (self.project, key_id), ok=(200, 202, 204, 404), tries=3)
-                dropped.append(name)
+                dropped.append((name, why))
         return dropped
 
 
@@ -942,7 +946,7 @@ def prepare(latitude, github, run, attempt, make_ssh, work, closure, clock=time.
 def drop_key_of(latitude, name):
     """Housekeeping, like the runners: the sweeper finds what this leaves."""
     try:
-        latitude.drop_keys(lambda key: key == name)
+        latitude.drop_keys(lambda key, created_at: "its job is over" if key == name else "")
     except (NodeError, OSError, ValueError, KeyError) as exc:
         say("::warning::the node's public key stays registered: %s" % exc)
 
@@ -1248,10 +1252,31 @@ def finished_legs(github, run, attempt) -> list:
     return [leg for leg in node_legs() if leg in by_leg and by_leg[leg].get("status") == "completed"]
 
 
+def why_it_may_go(github, m, created, now, max_age_hours, what) -> str:
+    """Why a thing named ci<run>a<attempt><leg> (a node, or the public key of one) may go, or
+    "" when it stays: older than the limit, or its run has finished, or its legs have
+    (what a watch that died leaves behind). A run still alive keeps it; GitHub saying
+    nothing keeps it too, with a line. Without GitHub, the age alone. m is NAME.match(name)."""
+    parsed = parse_time(created)
+    if parsed is not None and now - parsed >= max_age_hours * 3600:
+        return "older than %d h" % max_age_hours
+    if github:
+        try:
+            if github.run_finished(m.group(1)):
+                return "its run has finished"
+            if set(node_legs()) <= set(finished_legs(github, m.group(1), m.group(2))):
+                return "its legs have finished"
+        except (NodeError, OSError, ValueError, KeyError) as exc:
+            say("run %s unknown for now, its %s stays: %s" % (m.group(1), what, exc))
+    return ""
+
+
 def sweep(latitude, github, now, max_age_hours=GUARD_HOURS, dry_run=False) -> list:
-    """Delete the nodes we started that no run needs: our name, and older than the
-    limit, or owned by a run that has finished, or whose legs have all finished (what a
-    watch that died leaves behind). A node with any other name was made by hand and is
+    """Delete the nodes we started that no run needs, and the public keys of ours that no
+    node holds: our name, and older than the limit, or owned by a run that has finished,
+    or whose legs have all finished (what a watch that died leaves behind), the same rule
+    for both. A key of a live run stays: a candidate waiting for capacity has its key
+    registered and no node yet. A node or key with any other name was made by hand and is
     never touched. Without GitHub, the age alone."""
     deleted = []
     listed = latitude.nodes()
@@ -1259,27 +1284,25 @@ def sweep(latitude, github, now, max_age_hours=GUARD_HOURS, dry_run=False) -> li
         m = NAME.match(node.get("name") or "")
         if not m:
             continue
-        created = parse_time(node.get("created_at"))
-        old = created is not None and now - created >= max_age_hours * 3600
-        why = "older than %d h" % max_age_hours if old else ""
-        if github and not old:
-            try:
-                if github.run_finished(m.group(1)):
-                    why = "its run has finished"
-                elif set(node_legs()) <= set(finished_legs(github, m.group(1), m.group(2))):
-                    why = "its legs have finished"
-            except (NodeError, OSError, ValueError, KeyError) as exc:
-                say("run %s unknown for now, its node stays: %s" % (m.group(1), exc))
+        why = why_it_may_go(github, m, node.get("created_at"), now, max_age_hours, "node")
         if why:
             say("%s %s: %s" % ("would delete" if dry_run else "deleting", node["name"], why))
             if not dry_run:
                 latitude.delete(node["id"])
             deleted.append(node["name"])
     if not dry_run:
-        # A key whose node never came up, or was lost before prepare got to it.
+        # A key whose node never came up, or was lost before prepare got to it, or is still to come.
         on = {node.get("name") for node in listed} - set(deleted)
-        for name in latitude.drop_keys(lambda key: bool(NAME.match(key)) and key not in on):
-            say("the public key of %s: dropped" % name)
+
+        def key_may_go(key, created_at):
+            m = NAME.match(key)
+            if not m or key in on:
+                return ""
+            if key in deleted:
+                return "its node was deleted"
+            return why_it_may_go(github, m, created_at, now, max_age_hours, "key")
+        for name, why in latitude.drop_keys(key_may_go):
+            say("the public key of %s: dropped: %s" % (name, why))
     return deleted
 
 

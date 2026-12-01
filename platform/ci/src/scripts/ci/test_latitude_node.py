@@ -1075,6 +1075,31 @@ def group_sweep():
     gh.run_status, gh.jobs_answers = {"5": "in_progress"}, [[RUN_L, RUN_W]]
     quiet(t.sweep, t.Latitude(PROJECT, KEY, api, clock.sleep), t.GitHub("o/r", "TOKEN", "ADMIN", gh, clock.sleep), NOW)
     out.append(("sweep: a key whose node is gone goes; the key of a node still on, and a key by hand, never", api.keys_deleted == ["k0"]))
+    def swept_keys(keys, run_status=None, github=True):
+        """Keys listed with no node at all: what a candidate waiting for capacity has registered so far."""
+        clock = Clock()
+        api, gh = FakeLatitude(), FakeGitHub()
+        api.keys = [{"id": "k_" + name, "attributes": {"name": name, "created_at": created}} for name, created in keys]
+        gh.run_status, gh.jobs_answers = run_status or {}, [[RUN_L, RUN_W]]
+        hub = t.GitHub("o/r", "TOKEN", "ADMIN", gh, clock.sleep) if github else None
+        said = quiet(t.sweep, t.Latitude(PROJECT, KEY, api, clock.sleep), hub, NOW)[1]
+        return api, said
+    api, said = swept_keys([("ci5a1x", young)], {"5": "in_progress"})
+    out.append(("sweep: the key of a run still going, no node yet (a candidate waiting for capacity), younger than the limit, stays",
+                api.keys_deleted == []))
+    api, said = swept_keys([("ci5a1x", young)], {"5": "completed"})
+    out.append(("sweep: a key with no node whose run has finished goes, and the line says why",
+                api.keys_deleted == ["k_ci5a1x"] and "the public key of ci5a1x: dropped: its run has finished" in said))
+    api, said = swept_keys([("ci5a1x", old)], {"5": "in_progress"})
+    out.append(("sweep: a key with no node older than the limit goes, whatever its run says, and the line says why",
+                api.keys_deleted == ["k_ci5a1x"] and "the public key of ci5a1x: dropped: older than %d h" % t.GUARD_HOURS in said))
+    api, said = swept_keys([("ci5a1x", young)], {"5": 500})
+    out.append(("sweep: a key with no node whose run GitHub cannot tell stays, with a line saying so",
+                api.keys_deleted == [] and "run 5 unknown for now, its key stays" in said))
+    api, said = swept_keys([("ci5a1x", None), ("ci6a1x", "not a time")], {"5": "in_progress", "6": "in_progress"})
+    out.append(("sweep: a key with no readable creation time is not old", api.keys_deleted == []))
+    api, said = swept_keys([("ci5a1x", young), ("ci6a1x", old)], github=False)
+    out.append(("sweep: from a machine with no GitHub, a key's age alone", api.keys_deleted == ["k_ci6a1x"]))
     gone, api = swept([node], {"5": "in_progress"})
     out.append(("sweep: a young node whose run still needs it stays", gone == [] and api.deleted == []))
     gone, api = swept([node], {"5": "completed"})
