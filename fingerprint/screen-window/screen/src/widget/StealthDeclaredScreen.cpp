@@ -41,7 +41,7 @@ static void StealthLogScreens(const char* aWhat,
         ("  rect %s avail %s contents-scale %f css-scale %f depth %d",
          ToString(screen->GetRect()).c_str(),
          ToString(screen->GetAvailRect()).c_str(),
-         screen->GetContentsScaleFactor().scale,
+         screen->GetDesktopToLayoutDeviceScale().scale,
          screen->GetCSSToLayoutDeviceScale(Screen::IncludeOSZoom::No).scale,
          [&] {
            int32_t depth = 0;
@@ -78,7 +78,7 @@ nsTArray<RefPtr<Screen>> StealthDeclaredScreens(
   }
   const DesktopToLayoutDeviceScale contentsScale =
       aMozilla.IsEmpty() ? DesktopToLayoutDeviceScale()
-                         : aMozilla[0]->GetContentsScaleFactor();
+                         : aMozilla[0]->GetDesktopToLayoutDeviceScale();
   nsTArray<RefPtr<Screen>> declared;
   declared.AppendElement(MakeRefPtr<Screen>(
       *rect, *avail, depth, depth, 0, contentsScale, CSSToLayoutDeviceScale(dpr),

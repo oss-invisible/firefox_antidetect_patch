@@ -18,6 +18,8 @@
 
 #include <windows.h>
 
+#include "Units.h"
+
 class nsIWidget;
 
 namespace mozilla::widget {

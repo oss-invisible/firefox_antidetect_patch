@@ -32,7 +32,7 @@ using namespace mozilla;
 
 namespace {
 
-const char* const kPrefs[] = {
+const char* const kScreenPrefs[] = {
     "zoom.stealth.fpp.hw_seed",
     "zoom.stealth.screen.frame_border",
     "zoom.stealth.screen.maximized_ui",
@@ -70,9 +70,9 @@ const Persona kPersonas[] = {
 };
 
 // The engine on, declaring one persona; everything back as it was at the end.
-class Declared {
+class ScreenDeclared {
  public:
-  explicit Declared(const Persona& aPersona) {
+  explicit ScreenDeclared(const Persona& aPersona) {
     Preferences::SetInt("zoom.stealth.fpp.hw_seed", 7);
     Preferences::SetInt("zoom.stealth.screen.frame_border", 9);
     Preferences::SetInt("zoom.stealth.screen.maximized_ui", 106);
@@ -92,8 +92,8 @@ class Declared {
     Preferences::SetInt("zoom.stealth.screen.color_depth", 24);
     Preferences::SetFloat("layout.css.devPixelsPerPx", float(aPersona.mScale));
   }
-  ~Declared() {
-    for (const char* pref : kPrefs) {
+  ~ScreenDeclared() {
+    for (const char* pref : kScreenPrefs) {
       Preferences::ClearUser(pref);
     }
   }
@@ -140,7 +140,7 @@ CSSIntRect CssRectOf(const LayoutDeviceIntRect& aRect, double aScale) {
 // Firefox.
 TEST(StealthDeclaredScreen, TheEngineOffKeepsMozillasScreens)
 {
-  for (const char* pref : kPrefs) {
+  for (const char* pref : kScreenPrefs) {
     Preferences::ClearUser(pref);
   }
   nsTArray<RefPtr<widget::Screen>> host = HostScreens();
@@ -160,7 +160,7 @@ TEST(StealthDeclaredScreen, TheEngineOffKeepsMozillasScreens)
 // device pixel is the platform's own: the host's here, 1.
 TEST(StealthDeclaredScreen, ThePrimaryScreenIsTheDeclaredScreen)
 {
-  const Declared declared(kPersonas[3]);
+  const ScreenDeclared declared(kPersonas[3]);
   const RestoreScreens restore;
 
   widget::ScreenManager::Refresh(
@@ -191,7 +191,7 @@ TEST(StealthDeclaredScreen, ThePrimaryScreenIsTheDeclaredScreen)
 // high; on the declared screen it is 800x552, as retail's.
 TEST(StealthDeclaredScreen, TheWindowOpenClampReadsTheDeclaredWorkArea)
 {
-  const Declared declared(kPersonas[3]);
+  const ScreenDeclared declared(kPersonas[3]);
   const RestoreScreens restore;
 
   // The host's own screen, at the scale the page reads through (the pref).
@@ -199,8 +199,12 @@ TEST(StealthDeclaredScreen, TheWindowOpenClampReadsTheDeclaredWorkArea)
   RefPtr<widget::Screen> host =
       widget::ScreenManager::GetSingleton().GetPrimaryScreen();
   ASSERT_TRUE(host);
-  const CSSSize hostCss =
-      host->GetAvailRectDisplayPix().Size() / host->GetCSSToDesktopScale();
+  // Read through nsIScreen, as nsWindowWatcher::SizeOpenedWindow does: Screen
+  // declares the out-parameter GetAvailRectDisplayPix, which hides nsIScreen's
+  // overload that returns the rectangle.
+  nsIScreen* hostScreen = host.get();
+  const CSSSize hostCss = hostScreen->GetAvailRectDisplayPix().Size() /
+                          hostScreen->GetCSSToDesktopScale();
   EXPECT_FLOAT_EQ(hostCss.width, 960);
   EXPECT_FLOAT_EQ(hostCss.height, 520);
 
@@ -209,8 +213,9 @@ TEST(StealthDeclaredScreen, TheWindowOpenClampReadsTheDeclaredWorkArea)
   RefPtr<widget::Screen> primary =
       widget::ScreenManager::GetSingleton().GetPrimaryScreen();
   ASSERT_TRUE(primary);
-  const CSSSize declaredCss =
-      primary->GetAvailRectDisplayPix().Size() / primary->GetCSSToDesktopScale();
+  nsIScreen* primaryScreen = primary.get();
+  const CSSSize declaredCss = primaryScreen->GetAvailRectDisplayPix().Size() /
+                              primaryScreen->GetCSSToDesktopScale();
   EXPECT_FLOAT_EQ(declaredCss.width, 800);
   EXPECT_FLOAT_EQ(declaredCss.height, 552);
 }
@@ -224,7 +229,7 @@ TEST(StealthDeclaredScreen, TheScreenOverTheScaleIsTheDeclaredCssScreen)
 {
   for (const Persona& persona : kPersonas) {
     SCOPED_TRACE(persona.mScale);
-    const Declared declared(persona);
+    const ScreenDeclared declared(persona);
     const RestoreScreens restore;
 
     widget::ScreenManager::Refresh(
@@ -249,7 +254,7 @@ TEST(StealthDeclaredScreen, TheScreenOverTheScaleIsTheDeclaredCssScreen)
 // incomplete declaration at launch has the last word.
 TEST(StealthDeclaredScreen, ANonPositiveScaleLeavesMozillasScreens)
 {
-  const Declared declared(kPersonas[3]);
+  const ScreenDeclared declared(kPersonas[3]);
   Preferences::SetFloat("layout.css.devPixelsPerPx", -1.0f);
   nsTArray<RefPtr<widget::Screen>> host = HostScreens();
   const widget::Screen* hostScreen = host[0];
@@ -263,7 +268,7 @@ TEST(StealthDeclaredScreen, ANonPositiveScaleLeavesMozillasScreens)
 // and the screens are the ones they were.
 TEST(StealthDeclaredScreen, TheRefreshDoesNothingWithTheEngineOff)
 {
-  for (const char* pref : kPrefs) {
+  for (const char* pref : kScreenPrefs) {
     Preferences::ClearUser(pref);
   }
   const nsTArray<RefPtr<widget::Screen>> before =
