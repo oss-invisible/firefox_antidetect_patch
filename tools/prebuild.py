@@ -27,7 +27,7 @@ renamed body that is allowed).
     5  RESTORED         (--base) a Mozilla file the base changed and the head no longer does: byte-identical
                         to the tag, and nothing references what its old hunk introduced
     6  OUR FILES        every source of ours is compiled or shipped by a build file; no two share a basename; only one file of ours calls GetHBFace( (G68)
-    7  GTEST FILTER     every gtest suite of ours is matched by the default `gtest_filter` of release.yml
+    7  GTEST SUITES     every gtest suite of ours is in tools/gtest-suites.json, the one list the candidate runs
     8  REMOVED LINES    (--base) rule G51: per Mozilla file, the lines the head removes or rewrites (`-` lines of the
                         diff against the tag) are not more than the base's, unless a HOOKS.json entry of the file
                         carries `"replaces": [...]` (one rewritten line standing for several hooks)
@@ -1642,43 +1642,19 @@ def check_our_files(proj: Project, tree_path: str | None = None) -> list:
     return out
 
 
-# ============================================================================================ 7. gtest filter
-GTEST_RE = re.compile(r"\bTEST(?:_F)?\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
+# ============================================================================================ 7. gtest suites
+GTEST_RE = re.compile(r"\bTEST(?:_[FP])?\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
 
 
-def default_gtest_filter(text: str):
-    """The default of the `gtest_filter` input of a workflow file, or None."""
-    lines = text.split("\n")
-    for i, ln in enumerate(lines):
-        if re.match(r"^\s*gtest_filter:\s*$", ln):
-            for ln2 in lines[i + 1:i + 14]:
-                m = re.match(r"""^\s*default:\s*(["'])(.*)\1\s*$""", ln2)
-                if m:
-                    return m.group(2)
-            return None
-    return None
-
-
-def gtest_matches(flt: str, full: str) -> bool:
-    pos, _, neg = flt.partition("-")
-
-    def hit(pats):
-        return any(re.fullmatch(".*".join(re.escape(x) for x in p.split("*")).replace("\\?", "."), full) or
-                   re.fullmatch(re.escape(p).replace("\\*", ".*").replace("\\?", "."), full) for p in pats.split(":") if p)
-    return hit(pos or "*") and not hit(neg)
-
-
-def check_gtest_filter(proj: Project) -> list:
+def check_gtest_suites(proj: Project) -> list:
+    """Every gtest suite of ours is in tools/gtest-suites.json of the series (`proj.series`), the list the candidate runs whole (`<Suite>.*`)."""
+    listed = hc.gtest_suites(proj.series) if proj.series else None
+    if listed is None:
+        return [Finding.failed(7, fail("tools/gtest-suites.json", "the list of the gtest suites is missing or is not readable",
+                                       "write it: `python tools/engine.py gtest-list --write`", RULE_GTEST))]
     out = []
-    wf = proj.head.read(".github/workflows/release.yml")
-    if wf is None and proj.series:
-        p = proj.series / ".github" / "workflows" / "release.yml"
-        wf = p.read_text(encoding="utf-8") if p.is_file() else None
-    flt = default_gtest_filter(wf) if wf else None
-    if flt is None:
-        return [Finding.failed(7, fail(".github/workflows/release.yml", "no default of the gtest_filter input found", "keep the long default under `gtest_filter: default:`", RULE_GTEST))]
     suites: dict = {}
-    proj.stats[7] = "filter of %d patterns" % (flt.count(":") + 1)
+    proj.stats[7] = "%d suites listed" % len(listed)
     for p in proj.own:
         if ext_of(p) not in C_EXT or not proj.in_scope(p):
             continue
@@ -1688,14 +1664,9 @@ def check_gtest_filter(proj: Project) -> list:
         for s, n in GTEST_RE.findall(blank(t)):
             suites.setdefault(s, []).append((n, p))
     for s, tests in sorted(suites.items()):
-        hits = [n for n, _ in tests if gtest_matches(flt, "%s.%s" % (s, n))]
-        if not hits:
-            out.append(Finding.failed(7, fail(tests[0][1], "gtest suite %s (%d tests) is matched by no pattern of the default gtest_filter of release.yml" % (s, len(tests)),
-                               "add `%s.*` to the default of gtest_filter in the workflow's source" % s, RULE_GTEST)))
-        elif len(hits) < len(tests):
-            miss = [n for n, _ in tests if n not in hits]
-            out.append(Finding.failed(7, fail(tests[0][1], "gtest suite %s: the filter runs %d of %d tests (misses %s)" % (s, len(hits), len(tests), ", ".join(miss)),
-                               "make the pattern `%s.*`" % s, RULE_GTEST)))
+        if s not in listed:
+            out.append(Finding.failed(7, fail(tests[0][1], "gtest suite %s (%d tests) is not in tools/gtest-suites.json, so the candidate does not run it" % (s, len(tests)),
+                                              "run `python tools/engine.py gtest-list --write` (it lists every suite of the series)", RULE_GTEST)))
     return out
 
 
@@ -2213,7 +2184,7 @@ def check_mirrors(proj: Project) -> list:
 
 # ============================================================================================ run
 CHECK_NAMES = {1: "hook link", 2: "rename consistency", 3: "Mozilla tokens untouched", 4: "mechanical equivalence",
-               5: "restored files", 6: "our files built and unique", 7: "gtest filter", 8: "removed lines not more than the base",
+               5: "restored files", 6: "our files built and unique", 7: "gtest suites", 8: "removed lines not more than the base",
                9: "binding headers exist", 10: "this from a const member", 11: "refcounted class on the stack",
                12: "no host GL read of a declared value", 13: "no host environment read in the WebGPU sources",
                14: "mirrored regions of Mozilla's code unchanged"}
@@ -2259,7 +2230,7 @@ def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14), tree
         elif n == 14:
             f = check_mirrors(proj)
         else:
-            f = check_gtest_filter(proj)
+            f = check_gtest_suites(proj)
         res["findings"] += f
         res["times"][n] = round(time.time() - t0, 2)
     return res

@@ -36,6 +36,7 @@ import gh_expr as e  # noqa: E402
 import gtest_run  # noqa: E402
 import legs  # noqa: E402
 import linker_shim  # noqa: E402
+import test_red_on_old as red_on_old  # noqa: E402
 
 ROOT = HERE.parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
@@ -108,8 +109,10 @@ def group_gate(doc) -> list:
     out.append(("gate: gtests=false runs no gtest step, and the jobs are there for the gate to need",
                 all(off[j] == "success" and not any(e.step_runs(s, context("false")) for s in jobs[j]["steps"]) for j in GTEST_JOBS)))
     out.append(("gate: gtests=true runs every gtest step", all(all(e.step_runs(s, context("true")) for s in jobs[j]["steps"]) for j in GTEST_JOBS)))
-    out.append(("gate: no gtest job can skip by itself: a skip reaches every job below it (actions/runner#2205)",
-                all("if" not in jobs[j] and "continue-on-error" not in jobs[j] for j in GTEST_JOBS)))
+    out.append(("gate: no gtest job can skip by itself: a skip reaches every job below it (actions/runner#2205); its one `if` asks for nothing but the results of its needs (the build green, "
+                "as success() asked of every ancestor: a red-on-old run skips the checks and the guard)",
+                jobs["gtest-cross"].get("if") == red_on_old.GTEST_CROSS_IF and jobs["gtest-linux"].get("if") == red_on_old.GTEST_LINUX_IF
+                and all("continue-on-error" not in jobs[j] for j in GTEST_JOBS)))
     broken = outcome(jobs, {"build": "failure"})
     out.append(("gate: a failed build stops the gtests, the gate and the publish",
                 broken["gtest-linux"] == "skipped" and broken["gate"] == "skipped" and broken["publish"] == "skipped"))
@@ -123,8 +126,8 @@ def group_gate(doc) -> list:
     red_gate_green_gtests = outcome(jobs, {"gate": "failure"})
     out.append(("gate: a red gate leaves the gtests as they are (two verdicts: the run is red if either is)",
                 red_gate_green_gtests["gtest-linux"] == "success" and red_gate_green_gtests["gtest-cross"] == "success"))
-    out.append(("gate: neither has an `if` that would run it past what it needs (no status function on the gate, whose only condition is a compile-only run's; the publish names the result of each of its needs)",
-                jobs["gate"].get("if") in (None, COMPILE_ONLY_IF) and not e.STATUS.search(str(jobs["gate"].get("if", "")))
+    out.append(("gate: neither has an `if` that would run it past what it needs (no status function on the gate, whose only conditions are a compile-only run's and kind=red-on-old's; the publish names the result of each of its needs)",
+                jobs["gate"].get("if") in (None, COMPILE_ONLY_IF, red_on_old.GATE_IF) and not e.STATUS.search(str(jobs["gate"].get("if", "")))
                 and all(("needs.%s.result == 'success'" % j) in str(jobs["publish"].get("if", "")) for j in ["plan", "build", "gate", *GTEST_JOBS, "hook-tests-judge"])))
     out += group_compile_only(doc)
     candidate = outcome(jobs, {}, kind="candidate")

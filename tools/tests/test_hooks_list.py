@@ -536,7 +536,7 @@ on:
       gtest_filter:
         # what the last green run ran
         description: "which"
-        default: 'StealthA.*:StealthB.One:Stealth?.Wild:TestStealthC.*-StealthA.Skipped'
+        default: 'StealthOnlyInTheFilter.*'
       other:
         default: 'NotTheFilter.*'
 jobs:
@@ -551,9 +551,15 @@ jobs:
 """
 
 
+GTEST_SUITES = ["StealthA", "StealthB", "TestStealthC"]
+
+
 def t3_series(tmp_path, with_workflow=True):
     root = series(tmp_path, top(G1))
     if with_workflow:
+        (root / "tools").mkdir(exist_ok=True)
+        (root / "tools" / "gtest-suites.json").write_text(
+            json.dumps([{"suite": s, "windows_only": False, "linux_only": False} for s in GTEST_SUITES]), encoding="utf-8")
         wf = root / "platform" / "ci" / "src" / ".github" / "workflows"
         wf.mkdir(parents=True)
         (wf / "release.yml").write_text(WORKFLOW, encoding="utf-8", newline="")
@@ -567,11 +573,11 @@ def t3_rules(root, test):
     return [v.rule for v in hc.contract_violations(root)]
 
 
-def test_t3_a_gtest_must_be_in_the_filter_of_the_candidate(tmp_path):
+def test_t3_a_gtest_must_be_a_suite_of_the_list_the_candidate_runs(tmp_path):
     root = t3_series(tmp_path)
-    for ref in ("gtest:StealthA.Any", "gtest:StealthB.One", "gtest:StealthZ.Wild", "gtest:TestStealthC.Anything"):
+    for ref in ("gtest:StealthA.Any", "gtest:StealthB.One", "gtest:StealthB.Two", "gtest:TestStealthC.Anything"):
         assert t3_rules(root, ref) == [], ref
-    for ref in ("gtest:StealthB.Two", "gtest:Nope.One", "gtest:StealthA.Skipped", "gtest:NotTheFilter.One"):
+    for ref in ("gtest:Nope.One", "gtest:StealthZ.Wild", "gtest:StealthOnlyInTheFilter.One", "gtest:NotTheFilter.One"):
         assert t3_rules(root, ref) == ["T3"], ref
 
 
@@ -611,7 +617,7 @@ def test_t3_is_debt_like_t1_and_has_a_stable_key(tmp_path):
 
 def test_the_rounds_of_the_real_series():
     rounds = hl._Rounds(engine.ROOT)
-    assert rounds.known and "StealthFullscreen.*" in rounds.filter
+    assert rounds.known and "StealthFullscreen" in rounds.suites
     assert rounds.gtest_runs("StealthFullscreen", "Anything") and not rounds.gtest_runs("StealthNoSuchSuite", "X")
     assert rounds.node_runs("juggler/tests/x.test.mjs") and not rounds.node_runs("juggler/tests/sub/x.test.mjs")
     assert rounds.py_runs("scripts/ci/test_ci.py") and rounds.py_runs("modules/libpref/test/test_stealth_x.py")

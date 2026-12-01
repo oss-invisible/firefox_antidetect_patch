@@ -89,7 +89,7 @@ A message of the hook tools may name a G code: a case the code accepts. Each one
 | G9 | One plain argument of ours, a Stealth call, is added to a call on Mozilla's line (wrap-call, wrap-function). |
 | G15 | A guard with a value: `if (StealthX(this, aArg, &rv)) return rv;`, the guard returns the value our function computed. |
 | G19 | No two files of ours share a basename: among the C, C++, JavaScript and Rust files of ours (but lib.rs, mod.rs, main.rs and build.rs), two with the same name in any folders fail prebuild, as soon as one of them is in scope. |
-| G20 | A test must also be run by a round: the candidate workflow's gtest filter, a node job, a python step or a cargo step runs it (rule T3). |
+| G20 | A test must also be run by a round: a suite of tools/gtest-suites.json, a node job, a python step or a cargo step runs it (rule T3). |
 | G21 | A shadow: `const auto GetX = StealthGetX;` at the top of a function gives Mozilla's name our value. |
 | G23 | An anchor on the last statement of a block, declared with its `anchor` and `why`, is not a C9. |
 | G29 | A call wrap: the called identifier `Foo` of Mozilla's line becomes `StealthFoo` with the same arguments; the qualifier may change only when the new last component is Stealth-named. |
@@ -170,7 +170,7 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 |---|---|
 | `tools/layout.py` | `GROUP_ORDER`; `FEATURES`: inventory feature name to folder; the owner of a file of ours, read from the `src/` trees (no table) |
 | `<folder>/MANIFEST.json`, `inventory` | One record per Mozilla file the folder holds lines of ([repo-07](decisions/repo-07-one-fact-one-place.md)): file, category, feature, prefs, anchor, notes, hookable, verifier by hand (`check` refuses an empty anchor or notes, and a hookable that is not already-hook, movable or hard), the counts by `export` ([repo-06](decisions/repo-06-what-a-tool-can-write-a-tool-writes.md)) |
-| `tools/gtest-suites.json` | The gtest suites the `HOOKS.json` files name, each marked windows-only or linux-only where its tests are built on one platform ([repo-06](decisions/repo-06-what-a-tool-can-write-a-tool-writes.md)) |
+| `tools/gtest-suites.json` | Every gtest suite the series defines (files under `src/` and lines a `hooks.patch` adds), each marked windows-only or linux-only where moz.build builds it on one platform; the one list the candidate, rule T3 and prebuild check 7 read ([repo-06](decisions/repo-06-what-a-tool-can-write-a-tool-writes.md)) |
 | `tools/export_paths.py` | The paths `export` writes in three classes (pure, mixed, own), which the rule «export commits are named `export:`» reads (`scripts/ci/export_commit_names.py`) |
 | `tools/host-reads.json` | The WebGL parameters a page reads that are declared or constant, never read from the host (rows `pname`, `why`): prebuild check 12 is red on a host GL getter called with one of them under `dom/canvas` or `gfx/gl`, and green on a Stealth-named callee ([product-01](decisions/product-01-no-value-from-the-host.md)) |
 | `tools/prefs-declared.json` | The preference changes a release declares against the latest published engine: rows `name, branch, type, value, reason, decided_by`, each read by the pm in its pull request. The prefs job (`xpcshell.yml`, `xpcshell_run.py prefs-compare --declared`) applies them to the published baseline and still allows zero differences; a row the candidate does not hold, and a row the baseline already holds (stale: remove it at the release that published it), are red |

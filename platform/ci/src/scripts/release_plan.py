@@ -18,6 +18,11 @@ deciding again from the event and the inputs.
   release    a manual run with kind=release, or a republish: the seal and the
              DRAFT under a `firefox-N` tag, the tag checked here before any build
              starts.
+  red-on-old a manual run on a never-merged `latitude/*-red-on-old` branch (the old code of a fix, plus the test that must be red on it): it
+             builds the engine from that branch and runs ONLY the gtests the run names (`gtest_filter`, no default), so that the run proves
+             them red on the old code. It publishes nothing and has no seal, no tag, no gate and no reuse: a release tag, a publish request or
+             `stop_after` given to it is refused, and so is any other branch. The plan records the commit of the series it built
+             (`series_commit`) and the filter in release-plan.json, which a registry tool reads with the run's gtest reports.
 
 A candidate can stop early (`stop_after=objects`): the compile-only run. It builds the objects of every
 directory the series touches (scripts/ci/objects_first.py) and stops there: no link, no package, no gtest
@@ -73,6 +78,7 @@ tested offline. The refs are resolved once the inputs themselves are valid, stil
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import re
 import subprocess
@@ -84,7 +90,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from make_seal import SealBuildError, check_release_tag  # noqa: E402
 
-KINDS = ("candidate", "release")
+RED_ON_OLD = "red-on-old"
+KINDS = ("candidate", "release", RED_ON_OLD)
+# The only branches a red-on-old run starts from: the never-merged ones a regression row names (a name between the two parts).
+RED_ON_OLD_BRANCH = "latitude/*-red-on-old"
 # A candidate's seal tag: the number of the engine it would become, then "-candidate". It is not a release tag
 # (the core reads it as a local seal), and the wrapper's tests read the number from it.
 CANDIDATE_SEAL_TAG = "firefox-{n}-candidate"
@@ -231,10 +240,39 @@ def github_resolve(wrapper_ref: str, core_ref: str) -> str:
     return resolve_core_ref(wrapper_ref, core_ref, github_pyproject, github_tag_exists, github_core_file)
 
 
+def red_on_old_branch(ref_name: str) -> bool:
+    """Whether `ref_name` is a `latitude/<name>-red-on-old` branch."""
+    return fnmatch.fnmatchcase(ref_name, RED_ON_OLD_BRANCH) and len(ref_name) > len(RED_ON_OLD_BRANCH) - 1
+
+
+def red_on_old(ref_name: str, ref_type: str, release_tag: str, publish: str, stop_after: str, gtest_filter: str,
+               compile_cache: str, common: dict[str, str], core: Callable[[], str]) -> dict[str, str]:
+    """The plan of kind=red-on-old (only a run by hand gets here): the branch, the inputs it refuses, the gtests it must name."""
+    if ref_type != "branch" or not red_on_old_branch(ref_name):
+        raise PlanError(f"kind={RED_ON_OLD} runs from a {RED_ON_OLD_BRANCH} branch, never from {ref_name!r} ({ref_type or 'no ref type'})")
+    if release_tag:
+        raise PlanError(f"kind={RED_ON_OLD} publishes nothing, so it takes no release tag (got {release_tag!r})")
+    if publish and publish != "false":
+        raise PlanError(f"kind={RED_ON_OLD} publishes nothing and has no release step (publish={publish!r})")
+    if stop_after:
+        raise PlanError(f"kind={RED_ON_OLD} runs the gtests, which need the link: it takes no stop_after (got {stop_after!r})")
+    if not gtest_filter or gtest_filter == DEFAULT_GTEST_FILTER:
+        raise PlanError(f"kind={RED_ON_OLD} runs only the gtests a regression row names: gtest_filter is required, and the default list is not a row")
+    if compile_cache and compile_cache not in COMPILE_CACHES:
+        raise PlanError(f"compile_cache must be one of {', '.join(COMPILE_CACHES)}, got {compile_cache!r}")
+    return {"kind": RED_ON_OLD, "tag": "", "num": "", "prevtag": "", "seal_tag": "", "compile_cache": compile_cache or "gha", "stop_after": "",
+            **common, "gtests": "true", "core_ref": core()}
+
+
+def plan_document(outputs: dict[str, str], series_commit: str) -> dict[str, str]:
+    """release-plan.json: every output of the plan, and the commit of the series the run builds (the artifact `release-plan` of a red-on-old run)."""
+    return {**outputs, "series_commit": series_commit}
+
+
 def plan(event: str, kind: str, release_tag: str, ref_name: str,
          compile_cache: str = "", ref_type: str = "", gtests: str = "",
          gtest_filter: str = "", core_ref: str = "", wrapper_ref: str = "",
-         last_release: str = "", stop_after: str = "",
+         last_release: str = "", stop_after: str = "", publish: str = "",
          core_ref_resolver: Callable[[str, str], str] | None = None) -> dict[str, str]:
     """The outputs of a run, or PlanError.
 
@@ -244,7 +282,8 @@ def plan(event: str, kind: str, release_tag: str, ref_name: str,
     automatic run: it is a candidate from main with the gtests and the defaults.
     last_release is the number N of the last published `firefox-N` (the workflow reads
     it from the tags): a candidate is the engine after it. stop_after is "" or "objects":
-    only a candidate by hand on a `latitude/*` branch may stop after the objects.
+    only a candidate by hand on a `latitude/*` branch may stop after the objects. publish is a request to publish ("true"): kind=red-on-old refuses it
+    (release.yml has no such input, so nothing passes one today).
     core_ref_resolver(wrapper_ref, core_ref) is the core the run uses (`resolve_core_ref`, see the top of this file): `v<pin>` for an empty core_ref,
     the given one when it builds the pinned version, else PlanError. Every event and kind asks it, once the inputs are valid; without it the plan is
     refused, never planned on `main`."""
@@ -269,6 +308,8 @@ def plan(event: str, kind: str, release_tag: str, ref_name: str,
               "wrapper_ref": wrapper_ref}
     if kind not in KINDS:
         raise PlanError(f"kind must be one of {', '.join(KINDS)}, got {kind!r}")
+    if kind == RED_ON_OLD:
+        return red_on_old(ref_name, ref_type, release_tag, publish, stop_after, gtest_filter, compile_cache, common, core)
     if stop_after not in STOP_AFTERS:
         raise PlanError(f"stop_after must be empty or one of {', '.join(STOP_AFTERS[1:])}, got {stop_after!r}")
     if stop_after:
@@ -325,6 +366,9 @@ def main(argv=None) -> int:
     ap.add_argument("--core-ref", default="")
     ap.add_argument("--wrapper-ref", default="")
     ap.add_argument("--stop-after", default="", help="objects: a compile-only candidate on a latitude/* branch")
+    ap.add_argument("--publish", default="", help="a request to publish: kind=red-on-old refuses it")
+    ap.add_argument("--series-commit", default="", help="the commit of the series this run builds, for --plan-json")
+    ap.add_argument("--plan-json", default="", help="also write release-plan.json (the outputs and series_commit) to this path")
     ap.add_argument("--last-release", default="", help="N of the last published firefox-N tag (a candidate is N+1)")
     ap.add_argument("--resolve-core-ref", action="store_true",
                     help="print core_ref=<the core to use> for --wrapper-ref [--core-ref] and nothing else (no other input needed)")
@@ -342,11 +386,13 @@ def main(argv=None) -> int:
         outputs = plan(a.event, a.kind, a.release_tag.strip(), a.ref_name,
                        a.compile_cache.strip(), a.ref_type.strip(), a.gtests.strip(),
                        a.gtest_filter.strip(), a.core_ref.strip(), a.wrapper_ref.strip(),
-                       a.last_release.strip(), a.stop_after.strip(),
+                       a.last_release.strip(), a.stop_after.strip(), a.publish.strip(),
                        core_ref_resolver=github_resolve)
     except PlanError as exc:
         print(f"PLAN REFUSED: {exc}", file=sys.stderr)
         return 1
+    if a.plan_json:
+        Path(a.plan_json).write_text(json.dumps(plan_document(outputs, a.series_commit.strip()), indent=1, sort_keys=True) + "\n", encoding="utf-8")
     for key, value in outputs.items():
         print(f"{key}={value}")
     return 0

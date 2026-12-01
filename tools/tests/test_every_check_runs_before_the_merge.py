@@ -10,7 +10,8 @@ so a check is never first run on main: births.py ran first on the release pull r
 
 This file reads the three workflows and fails when
   (a) series.yml or release.yml runs a check itself (any command of checks.yml, or a test script, pytest or `node --test`, in any step);
-  (b) series.yml does not call checks.yml on a pull request and on a push to main, or release.yml does not call it for every candidate with no `if`,
+  (b) series.yml does not call checks.yml on a pull request and on a push to main, or release.yml does not call it for every candidate with no `if`
+      but the one that leaves out a run of kind red-on-old (RED_ON_OLD_ONLY),
       or the node does not wait for it, or a job of checks.yml can be skipped;
   (c) checks.yml lacks a job, or a command, of the checks series.yml and release.yml's plan and checks jobs ran before it existed.
 
@@ -24,6 +25,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 CALL = "./.github/workflows/checks.yml"
+# The one `if` the call of checks.yml may carry: a run of kind red-on-old builds a never-merged latitude/*-red-on-old branch to prove tests red on the
+# old code, publishes nothing and merges nothing, so there is no main for its checks to guard. Every candidate and every release still runs them.
+RED_ON_OLD_ONLY = "needs.plan.outputs.kind != 'red-on-old'"
 
 # The jobs of checks.yml and the command each one runs (a substring of a step's `run`). Written by hand, so that a check dropped from checks.yml is a red
 # test and not a shorter list: add a command here when a check is added there.
@@ -110,7 +114,7 @@ def problems(series, release, checks):
     call = release["jobs"].get("checks") or {}
     if call.get("uses") != CALL:
         out.append("release.yml: the job `checks` is not a call of %s" % CALL)
-    if "if" in call:
+    if "if" in call and call["if"] != RED_ON_OLD_ONLY:
         out.append("release.yml: the call of checks.yml has an `if` (%r): a candidate it skips is first checked on main" % call["if"])
     if "checks" not in (release["jobs"].get("node") or {}).get("needs", []):
         out.append("release.yml: the node does not wait for `checks`: a server would be rented before the checks are green")
@@ -178,6 +182,17 @@ def test_a_call_that_skips_a_candidate_is_red():
     series, release, checks = _real()
     checks["jobs"]["rebuilds"]["if"] = "github.event_name == 'pull_request'"
     assert any("the job rebuilds can be skipped" in p for p in problems(series, release, checks))
+
+
+def test_only_the_red_on_old_condition_may_leave_the_checks_out():
+    series, release, checks = _real()
+    release["jobs"]["checks"]["if"] = RED_ON_OLD_ONLY
+    assert not any("a candidate it skips" in p for p in problems(series, release, checks))
+    for widened in ("needs.plan.outputs.kind != 'red-on-old' && github.event_name != 'schedule'",
+                    "needs.plan.outputs.kind == 'candidate'", "needs.plan.outputs.kind != 'release'"):
+        series, release, checks = _real()
+        release["jobs"]["checks"]["if"] = widened
+        assert any("a candidate it skips is first checked on main" in p for p in problems(series, release, checks)), widened
     series, release, checks = _real()
     checks["jobs"]["rebuilds"]["uses"] = "./.github/workflows/gate.yml"
     assert any("the job rebuilds can be skipped" in p for p in problems(series, release, checks))

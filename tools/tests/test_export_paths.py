@@ -75,10 +75,10 @@ def whole_export(exported) -> list:
 def test_an_export_that_starts_writing_a_file_of_a_new_kind_is_found(exported, monkeypatch):
     real = engine.write_gtest_list
 
-    def writes_one_more() -> str:
+    def writes_one_more(*args) -> str:
         (engine.ROOT / "tools").mkdir(exist_ok=True)
         (engine.ROOT / "tools" / "a-new-file.json").write_text("{}\n", encoding="utf-8")
-        return real()
+        return real(*args)
 
     monkeypatch.setattr(engine, "write_gtest_list", writes_one_more)
     assert uncovered(whole_export(exported)) == ["tools/a-new-file.json"]

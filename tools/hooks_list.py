@@ -40,7 +40,7 @@ purpose, and `check` asks for them again.
 
 Test references (the grammar of `test`; '' is allowed and is debt):
 
-    gtest:<Suite>.<Name>            some file under any folder's src/ has TEST(<Suite>, <Name>) or TEST_F(<Suite>, <Name>)
+    gtest:<Suite>.<Name>            some file under any folder's src/ has TEST(<Suite>, <Name>), TEST_F(<Suite>, <Name>) or TEST_P(<Suite>, <Name>)
     node:<path>[#<test title>]      <path> is a tree path (juggler/tests/x.test.mjs): <folder>/src/<path> exists in some
                                     folder; with a title, the title is, whole, the title of a test(...) of the file
     py:<path>::<test_name>          the same for a python test of ours: the file exists and defines test_name; a path under
@@ -57,10 +57,10 @@ Test references (the grammar of `test`; '' is allowed and is debt):
                                     the way py: does: <dir>/<path> exists, and `::<test>` is a def of the file, `::<Class>::<test>`
                                     a class that defines the method, a parametrized id `<test>[<params>]` is the function `<test>`
 
-A test must also be RUN by a round (rule T3, G20), judged on the series' copy of the candidate workflow
-(platform/ci/src/.github/workflows/release.yml, not judged when the series has none):
+A test must also be RUN by a round (rule T3, G20). A gtest is judged on tools/gtest-suites.json (not judged when the series has none), the others
+on the series' copy of the candidate workflow (platform/ci/src/.github/workflows/release.yml, not judged when the series has none):
 
-    gtest:<Suite>.<Name>   the suite is in the gtest filter (the `gtest_filter` input's default), by name or by a wildcard
+    gtest:<Suite>.<Name>   the suite is in tools/gtest-suites.json, the one list of the suites the candidate runs
     node:<path>            the node job runs it: <path> matches a glob of a `node --test` line (juggler/tests/*.test.mjs)
     py:<path>::<name>      some step of a workflow runs the file, or it is a tree python test of the export gate
                            (modules/libpref/test/test_stealth_*.py)
@@ -106,7 +106,7 @@ PM_APPROVED = "approvato"
 WORKFLOWS = "platform/ci/src/.github/workflows"
 CANDIDATE_WORKFLOW = "release.yml"
 TREE_PY_TESTS = "modules/libpref/test/test_stealth_*.py"       # run by the export gate (tools/export_gate.py)
-GTEST_RE = re.compile(r"\bTEST(?:_F)?\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
+GTEST_RE = re.compile(r"\bTEST(?:_[FP])?\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
 GTEST_SUFFIXES = {".cpp", ".cc", ".cxx", ".h", ".hpp"}
 WRAPPER_RE = re.compile(r"^wrapper:[^\s:#]+::\S+$")
 CARGO_RE = re.compile(r"^cargo:([A-Za-z0-9_\-]+)::(\w+(?:::\w+)*)$")
@@ -678,19 +678,19 @@ def main(argv: list | None = None) -> int:
 
 # --------------------------------------------------------------------------- rounds (rule T3)
 class _Rounds:
-    """What the rounds run, read from the series' copy of the workflows: the gtest filter of the candidate, its
-    `node --test` globs, and the lines of every workflow that run a python file. `known` is False when the series
-    has no copy of the candidate workflow: nothing can then be judged."""
+    """What the rounds run: the gtest suites of tools/gtest-suites.json (`suites`, None when the series has no readable list), and, read from the
+    series' copy of the workflows, the `node --test` globs and the lines of every workflow that run a python file. `known` is False when the
+    series has no copy of the candidate workflow: nothing else can then be judged."""
 
     def __init__(self, root: Path):
         wf = Path(root) / WORKFLOWS
         self.known = (wf / CANDIDATE_WORKFLOW).is_file()
-        self.filter, self.node_globs, self.lines, self.cargo_tests = "", [], [], []
+        self.suites = hc.gtest_suites(root)
+        self.node_globs, self.lines, self.cargo_tests = [], [], []
         self.xpcshell_files = self._xpcshell_list(Path(root))
         if not self.known:
             return
         cand = (wf / CANDIDATE_WORKFLOW).read_text(encoding="utf-8", errors="replace").split("\n")
-        self.filter = self._gtest_filter(cand)
         for p in sorted(wf.glob("*.yml")):          # the node tests run in checks.yml, which the PR round and the candidate both call
             self.node_globs += self._node_globs(p.read_text(encoding="utf-8", errors="replace").splitlines())
         for p in sorted(wf.glob("*.yml")):
@@ -763,26 +763,10 @@ class _Rounds:
         files = data.get("files", []) if isinstance(data, dict) else data
         return {f for f in files if isinstance(f, str)}
 
-    @staticmethod
-    def _gtest_filter(lines: list) -> str:
-        """The default of the `gtest_filter` input: the first `default:` under a key `gtest_filter:`."""
-        for i, ln in enumerate(lines):
-            m = re.match(r"^(\s*)gtest_filter:\s*$", ln)
-            if not m:
-                continue
-            for nxt in lines[i + 1:]:
-                if nxt.strip() and len(nxt) - len(nxt.lstrip()) <= len(m.group(1)):
-                    break
-                d = re.match(r"^\s*default:\s*(['\"])(.*)\1\s*$", nxt)
-                if d:
-                    return d.group(2)
-        return ""
-
-    def gtest_runs(self, suite: str, name: str) -> bool:
-        pos, _, neg = self.filter.partition("-")
-        full = "%s.%s" % (suite, name)
-        hit = lambda patterns: any(fnmatch.fnmatchcase(full, q) for q in patterns.split(":") if q)
-        return hit(pos or "*") and not hit(neg)
+    def gtest_runs(self, suite: str, name: str):
+        """True when tools/gtest-suites.json lists the suite (the candidate runs a suite whole: `<Suite>.*`), False when it does not, None when the
+        series has no list to read."""
+        return None if self.suites is None else suite in self.suites
 
     def node_runs(self, path: str) -> bool:
         for g in self.node_globs:
@@ -835,11 +819,11 @@ class _Rounds:
         if kind == "xpcshell":      # no round runs xpcshell yet: debt until a workflow line does
             path = rest.partition("#")[0]
             return self.xpcshell_runs(path) if path else None
-        if not self.known:
-            return None
         if kind == "gtest":
             suite, dot, name = rest.partition(".")
             return self.gtest_runs(suite, name) if suite and dot and name else None
+        if not self.known:
+            return None
         if kind == "node":
             path = rest.partition("#")[0]
             return self.node_runs(path) if path else None
