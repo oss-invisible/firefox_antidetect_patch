@@ -42,7 +42,7 @@ Test references (the grammar of `test`; '' is allowed and is debt):
 
     gtest:<Suite>.<Name>            some file under any folder's src/ has TEST(<Suite>, <Name>) or TEST_F(<Suite>, <Name>)
     node:<path>[#<test title>]      <path> is a tree path (juggler/tests/x.test.mjs): <folder>/src/<path> exists in some
-                                    folder; with a title, the title string appears in the file
+                                    folder; with a title, the title is, whole, the title of a test(...) of the file
     py:<path>::<test_name>          the same for a python test of ours: the file exists and defines test_name; a path under
                                     tools/tests/ is a test of the series itself, read from the series root
     py:<path>::invariant:<name>     a check that is not a test function (an invariant of a checker script): the file exists
@@ -85,6 +85,7 @@ Public API:
 """
 from __future__ import annotations
 
+import difflib
 import fnmatch
 import json
 import re
@@ -328,9 +329,48 @@ def _ref_failure(where: str, ref: str, why: str, fix: str) -> Failure:
     return fail(where, "the test `%s` does not resolve: %s" % (ref, why), fix, D_HOOK04)
 
 
-def _title_in(text: str, title: str) -> bool:
-    """The title of a node test is in the file: as it is, or as a JavaScript string literal writes it (a quote of its own quote kind escaped)."""
-    return any(c in text for c in (title, title.replace("'", "\\'"), title.replace('"', '\\"'), title.replace("`", "\\`")))
+_NODE_TEST_CALL = re.compile(r"""\b(?:test|it)(?:\.\w+)?\(\s*(?P<q>['"`])""")
+_JS_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0"}
+
+
+def _js_string_at(text: str, start: int, quote: str) -> str | None:
+    """The value of the JavaScript string literal whose body starts at `start` (just after its opening `quote`), or None if it never closes
+    (a newline ends a ' or " literal). A backslash escape is read as JavaScript reads it; the file is text, never run."""
+    out = []
+    i = start
+    while i < len(text):
+        c = text[i]
+        if c == quote:
+            return "".join(out)
+        if c == "\n" and quote != "`":
+            return None
+        if c == "\\" and i + 1 < len(text):
+            i += 1
+            out.append(_JS_ESCAPES.get(text[i], text[i]))
+        else:
+            out.append(c)
+        i += 1
+    return None
+
+
+def node_titles(text: str) -> list:
+    """The titles of the tests of a node test file: the string literal ('...', "..." or `...`, escapes read) that is the first argument of
+    `test(`, `it(` or `test.skip(`-like calls. The node hook tests judge matches a test title against the junit exactly, so a reference
+    names a title of this list whole (a cut one is not in it)."""
+    titles = []
+    for m in _NODE_TEST_CALL.finditer(text):
+        title = _js_string_at(text, m.end(), m.group("q"))
+        if title is not None:
+            titles.append(title)
+    return titles
+
+
+def _title_problem(text: str, title: str) -> tuple[list, int] | None:
+    """None if `title` is, whole, the title of a test of the node test file text, else (the nearest titles of the file, its count of tests)."""
+    titles = node_titles(text)
+    if title in titles:
+        return None
+    return difflib.get_close_matches(title, titles, n=3, cutoff=0.5), len(titles)
 
 
 def _class_has(text: str, klass: str, method: str) -> bool:
@@ -394,8 +434,13 @@ def reference_problem(root: Path, ref: str, index: _Index | None = None, where: 
         p = index.src_file(path)
         if p is None:
             return _ref_failure(where, ref, "%s is in no folder's src/" % path, "name a path that exists as <folder>/src/%s, or write the test there" % path)
-        if title and not _title_in(p.read_text(encoding="utf-8", errors="replace"), title):
-            return _ref_failure(where, ref, "the title %r is not in %s" % (title, path), "name a title that the file has, or add the test with that title")
+        if title:
+            missing = _title_problem(p.read_text(encoding="utf-8", errors="replace"), title)
+            if missing:
+                near, count = missing
+                return _ref_failure(where, ref, "%s has no test titled %r; nearest titles in the file: %s"
+                                    % (path, title, " | ".join(repr(t) for t in near) if near else "none (%d tests)" % count),
+                                    "write the whole title of a test the file has (the hook tests judge matches it exactly to the junit), or add the test with that title")
         return None
     if kind == "py":
         path, sep, name = rest.partition("::")
