@@ -49,13 +49,19 @@ def default_checks():
     return m.group(1).split(",")
 
 
+#: The default checks that read the series' own rows against the tag, which a fixture's tag cannot satisfy: check 14's mirror ledger names
+#: Mozilla files the fixture does not have. Every other default check runs.
+ROWS_AGAINST_THE_TAG = {"14"}
+
+
 def prebuild(repo):
-    """The command of the series root, check 12 alone, on the fixture: tag `tag`, base `tag`, head `work`. Check 12 alone, because the
-    other default checks read the series' own rows against the tag (check 14: the mirror ledger names Mozilla files the fixture's tag
-    does not have); that 12 is one of the defaults is asserted apart (test_check_12_is_a_default_check)."""
+    """The command of the series root on the fixture (tag `tag`, base `tag`, head `work`), with every default check of the tool under test but
+    ROWS_AGAINST_THE_TAG. The list is the tool's own, so a tool that has no check 12 runs the checks it has and lets the read pass; one that has it
+    is red. That 12 is one of the defaults is asserted apart (test_check_12_is_a_default_check)."""
+    checks = [c for c in default_checks() if c not in ROWS_AGAINST_THE_TAG]
     env = {k: v for k, v in os.environ.items() if k != "FIREFOX_SOURCE"}
     return subprocess.run([sys.executable, "tools/engine.py", "prebuild", "--source", str(repo), "--head", "work", "--base", "tag",
-                           "--tag", "tag", "--checks", "12"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
+                           "--tag", "tag", "--checks", ",".join(checks)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
 
 
 def test_check_12_is_a_default_check():
