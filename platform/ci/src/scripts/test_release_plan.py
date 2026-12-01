@@ -41,6 +41,11 @@ refuse, each one a real way to get it wrong, and the runs it must accept:
        derivation or has no (or two) CORE_REVISION lines, a seal tag that is not firefox-N, no way to read at all.
    17. the command line: `--resolve-core-ref --wrapper-ref <ref> [--core-ref <ref>]` prints `core_ref=<resolved>` and nothing else, or exits 1
        with `PLAN REFUSED:`; the plan's own command line asks the same resolver.
+  kind=red-on-old (a never-merged latitude/*-red-on-old branch is built and only the gtests of the run are run, to prove them red on the old code)
+   18. refused: any branch that is not latitude/<name>-red-on-old (main, another latitude branch, a name with nothing between, a tag, no ref type, another event), a
+       release_tag, a publish request, a stop_after, and a gtest_filter that is missing or is the default list (no default: the run names the tests of its row);
+       accepted: latitude/e72-red-on-old with its filter, a plan with no seal, no tag and the gtests on, and release-plan.json (the outputs and `series_commit`,
+       with `gtest_filter`), also from the command line, where a refusal is `PLAN REFUSED:` and exit 1.
 
 Run it directly, like test_make_seal.py: `python3 scripts/test_release_plan.py`.
 """
@@ -152,6 +157,28 @@ STOP_ACCEPTED = [
      ("workflow_dispatch", "candidate", "", "latitude/objects-only", "", "branch"), "",
      {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
       "compile_cache": "gha", "stop_after": "", "gtests": "false"}),
+]
+
+RED_BRANCH = "latitude/e72-red-on-old"
+RED_FILTER = "StealthA.*:StealthB.One"
+#: (name, the inputs of a red-on-old plan as keywords): the plan must refuse each.
+RED_REFUSED = [
+    ("kind=red-on-old on main", dict(ref_name="main", ref_type="branch")),
+    ("kind=red-on-old on another latitude branch", dict(ref_name="latitude/e72", ref_type="branch")),
+    ("kind=red-on-old on a branch that only ends in red-on-old", dict(ref_name="next/e72-red-on-old", ref_type="branch")),
+    ("kind=red-on-old on latitude/-red-on-old (no name between)", dict(ref_name="latitude/-red-on-old", ref_type="branch")),
+    ("kind=red-on-old on a branch with a suffix after red-on-old", dict(ref_name="latitude/e72-red-on-old-2", ref_type="branch")),
+    ("kind=red-on-old on a tag of that name", dict(ref_name=RED_BRANCH, ref_type="tag")),
+    ("kind=red-on-old with no ref type", dict(ref_name=RED_BRANCH, ref_type="")),
+    ("kind=red-on-old with no gtest_filter", dict(gtest_filter="")),
+    ("kind=red-on-old with the default gtest_filter (no default: the run names its row's tests)", dict(gtest_filter=p.DEFAULT_GTEST_FILTER)),
+    ("kind=red-on-old with a release_tag", dict(release_tag="firefox-50")),
+    ("kind=red-on-old with a candidate's tag", dict(release_tag="firefox-50-candidate")),
+    ("kind=red-on-old asking to publish", dict(publish="true")),
+    ("kind=red-on-old with stop_after=objects", dict(stop_after="objects")),
+    ("kind=red-on-old with a compile cache nobody declared", dict(compile_cache="on")),
+    ("kind=red-on-old by a push", dict(event="push", ref_type="branch")),
+    ("kind=red-on-old by the weekly timer", dict(event="schedule", ref_type="branch")),
 ]
 
 ACCEPTED = [
@@ -290,6 +317,82 @@ def main() -> int:
         failures += 1
     else:
         print("ok    --stop-after objects on the command line")
+    # kind=red-on-old: the branch it runs from, the inputs it refuses, the filter it requires, and release-plan.json
+    def red(**kw):
+        inputs = dict(event="workflow_dispatch", kind="red-on-old", release_tag="", ref_name=RED_BRANCH, ref_type="branch", gtest_filter=RED_FILTER)
+        inputs.update(kw)
+        return plan(inputs.pop("event"), inputs.pop("kind"), inputs.pop("release_tag"), inputs.pop("ref_name"), inputs.pop("compile_cache", ""), inputs.pop("ref_type"),
+                    last_release="", **inputs)
+
+    for name, kw in RED_REFUSED:
+        try:
+            got = red(**kw)
+        except p.PlanError as exc:
+            print(f"ok    refused: {name}: {exc}")
+        except TypeError as exc:   # the plan does not take an input it must
+            print(f"FAIL  {name}: {exc}")
+            failures += 1
+        else:
+            print(f"FAIL  accepted: {name}: {got}")
+            failures += 1
+    want = {"kind": "red-on-old", "tag": "", "num": "", "prevtag": "", "seal_tag": "", "compile_cache": "gha", "stop_after": "", "gtests": "true",
+            "gtest_filter": RED_FILTER, "core_ref": "v68.80.0", "wrapper_ref": "main"}
+    for name, kw, expected in (("kind=red-on-old on latitude/e72-red-on-old with its filter: no seal, no tag, the gtests on", {}, want),
+                               ("kind=red-on-old with the gtests input off: they are on, the run exists for them", {"gtests": "false"}, want),
+                               ("kind=red-on-old with the cache off and its own refs", {"compile_cache": "off", "core_ref": "same-pin-branch", "wrapper_ref": "feature"},
+                                {**want, "compile_cache": "off", "core_ref": "same-pin-branch", "wrapper_ref": "feature"}),
+                               ("kind=red-on-old on any latitude/<name>-red-on-old", {"ref_name": "latitude/stealth-timezone-red-on-old"}, want)):
+        try:
+            got = red(**kw)
+        except (p.PlanError, TypeError) as exc:
+            print(f"FAIL  refused: {name}: {exc}")
+            failures += 1
+            continue
+        if got != expected:
+            print(f"FAIL  {name}: {got} != {expected}")
+            failures += 1
+        else:
+            print(f"ok    {name}")
+    document = p.plan_document(want, "0123abcd") if hasattr(p, "plan_document") else {}
+    if document != {**want, "series_commit": "0123abcd"} or document.get("gtest_filter") != RED_FILTER:
+        print(f"FAIL  release-plan.json holds the plan's outputs and series_commit: {document}")
+        failures += 1
+    else:
+        print("ok    release-plan.json holds the plan's outputs, series_commit and gtest_filter")
+    # The command line: a refusal is exit 1 with PLAN REFUSED, an accepted plan prints the outputs and writes release-plan.json
+    import tempfile
+
+    cli_base = ["--event", "workflow_dispatch", "--kind", "red-on-old", "--ref-type", "branch", "--gtests", "false"]
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "release-plan.json")
+        stderr, sys.stderr = sys.stderr, io.StringIO()
+        stdout, sys.stdout = sys.stdout, io.StringIO()
+        real_readers = (p.github_pyproject, p.github_tag_exists, p.github_core_file)
+        p.github_pyproject, p.github_tag_exists, p.github_core_file = (lambda ref: PYPROJECT), (lambda tag: tag in CORE_TAGS), fake_core_file
+        main_refused = refused_said = no_filter = wrote_on_refusal = accepted = printed = publish = None
+        try:
+            main_refused = p.main(cli_base + ["--ref-name", "main", "--gtest-filter", RED_FILTER, "--plan-json", path])
+            refused_said = sys.stderr.getvalue()
+            no_filter = p.main(cli_base + ["--ref-name", RED_BRANCH, "--plan-json", path])
+            wrote_on_refusal = os.path.exists(path)
+            accepted = p.main(cli_base + ["--ref-name", RED_BRANCH, "--gtest-filter", RED_FILTER, "--series-commit", "0123abcd", "--plan-json", path])
+            printed = sys.stdout.getvalue()
+            publish = p.main(cli_base + ["--ref-name", RED_BRANCH, "--gtest-filter", RED_FILTER, "--publish", "true"])
+        except SystemExit as exc:   # an option the command line lacks
+            publish = "exit %s" % exc.code
+        finally:
+            p.github_pyproject, p.github_tag_exists, p.github_core_file = real_readers
+            sys.stderr, sys.stdout = stderr, stdout
+        written = json.loads(open(path, encoding="utf-8").read()) if os.path.exists(path) else {}
+    cli_ok = (main_refused == 1 and refused_said.startswith("PLAN REFUSED: ") and no_filter == 1 and not wrote_on_refusal and accepted == 0 and publish == 1
+              and "kind=red-on-old\n" in (printed or "") and "series_commit" not in (printed or "")
+              and written == {**want, "series_commit": "0123abcd"})
+    if not cli_ok:
+        print(f"FAIL  the command line: red-on-old refused on main, with no filter and asking to publish (exit 1, PLAN REFUSED), accepted on {RED_BRANCH} with release-plan.json: "
+              f"{(main_refused, refused_said, no_filter, wrote_on_refusal, accepted, publish, written)}")
+        failures += 1
+    else:
+        print("ok    the command line: red-on-old is refused on main, with no filter and asking to publish; accepted it writes release-plan.json with series_commit and gtest_filter")
     got = plan("workflow_dispatch", "release", "firefox-63", "main", "", "branch", last_release="62")
     if got["seal_tag"] != "firefox-63":
         print(f"FAIL  a release is sealed under its own tag whatever the last release: {got['seal_tag']}")

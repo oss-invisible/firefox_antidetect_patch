@@ -34,6 +34,7 @@ sys.path.insert(0, str(HERE))
 import gh_expr  # noqa: E402
 import legs  # noqa: E402
 import latitude_node  # noqa: E402
+import test_red_on_old as red_on_old  # noqa: E402
 
 WORKFLOWS = HERE.parent.parent / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "release.yml"
@@ -257,9 +258,9 @@ def group_no_fallback(doc, jobs, build, steps) -> list:
                 and "latitude_node.py up" in command and "latitude_node.py prepare" in command and "--leg" not in command
                 and not any("LEG" in s.get("env", {}) for s in node["steps"])))
     out.append(("no fallback: a node job that fails fails the run: nothing swallows it, and the build needs it, so the matrix does not run at all",
-                "continue-on-error" not in node and "node" in build["needs"] and "if" not in build))
+                "continue-on-error" not in node and "node" in build["needs"] and build["if"] == red_on_old.BUILD_IF))
     out.append(("node: a rerun of failed jobs turns nothing on: it could not run on it",
-                node["if"] == "needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''"))
+                node["if"] == red_on_old.NODE_IF and "needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''" in node["if"]))
     # The one condition a step of the node job has: the resolver and the cache's save run when the cache has no closure for this image. Nothing
     # else is skipped, so no step of the node can be left out when something before it failed.
     out.append(("no fallback: the node job's steps always run, but the two that make and keep the closure on a cache miss",

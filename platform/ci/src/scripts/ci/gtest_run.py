@@ -13,6 +13,10 @@ Stricter than mach in what it cannot tell: red if nothing ran, and red if a suit
 filter names is not there, unless it does not exist on this platform (NOT_ON). The report
 of each suite stays in --reports, for comparing runs.
 
+--red-is-data (kind=red-on-old of release.yml, whose run exists to show tests red on old code): a failed test, a suite that exits non-zero and a suite that
+dies on a signal are the result, not a red job. The job is red only when the run proves nothing: an empty filter, a listing that fails, no test that ran,
+a named suite that is not there, or a suite that left no report (a process killed before it could write one).
+
 On Windows firefox.exe is the launcher: --wait-for-browser, as the green candidate ran it.
 A suite whose process dies on a signal says which, and with --cores (Linux, where the job
 points the kernel's core_pattern there) its core is read with gdb: every thread's
@@ -20,7 +24,7 @@ backtrace goes into the log and into --reports as <suite>.backtrace.txt, and the
 dropped. Candidate 42473169415 had a suite exit -11 after all its tests passed, and the
 log could say no more than that.
 
-    GTEST_FILTER_INPUT=<filter> python3 gtest_run.py --root DIR [--reports DIR] [--cores DIR]    (DIR/bin, DIR/gtest)
+    GTEST_FILTER_INPUT=<filter> python3 gtest_run.py --root DIR [--reports DIR] [--cores DIR] [--red-is-data]    (DIR/bin, DIR/gtest)
 
 Its cases: scripts/ci/test_release_path.py.
 """
@@ -134,7 +138,7 @@ def unlimited_core():
     resource.setrlimit(resource.RLIMIT_CORE, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
 
 
-def run(root: Path, gtest_filter: str, reports=None, out=print, cores=None, debugger="gdb") -> int:
+def run(root: Path, gtest_filter: str, reports=None, out=print, cores=None, debugger="gdb", red_is_data=False) -> int:
     if not gtest_filter:
         out("ERROR: an empty filter: name the gtests, or * for all")
         return 2
@@ -151,7 +155,7 @@ def run(root: Path, gtest_filter: str, reports=None, out=print, cores=None, debu
         out("ERROR: listing the gtests exited %d:\n%s" % (listed.returncode, listed.stderr[-2000:]))
         return min(listed.returncode, 255) if listed.returncode > 0 else 1
     suites = suite_names(listed.stdout)
-    exit_code, tests, failures, disabled = 0, 0, 0, 0
+    exit_code, tests, failures, disabled, unreported = 0, 0, 0, 0, []
     args = [app, "-unittest"] + ([death] + launcher if windows else [])
     with tempfile.TemporaryDirectory() as temporary:
         where = Path(reports).resolve() if reports else Path(temporary)
@@ -184,6 +188,7 @@ def run(root: Path, gtest_filter: str, reports=None, out=print, cores=None, debu
                 report = json.loads(Path(one["GTEST_OUTPUT"][5:]).read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 out("%s: left no report" % suite)
+                unreported.append(suite)
                 continue
             tests += report.get("tests", 0)
             failures += report.get("failures", 0)
@@ -196,6 +201,10 @@ def run(root: Path, gtest_filter: str, reports=None, out=print, cores=None, debu
     if missing:
         out("ERROR: the filter names suites that are not there: %s" % ", ".join(missing))
         return exit_code or 1
+    if red_is_data:
+        if unreported:
+            out("ERROR: no report from %s: a red nothing can read" % ", ".join(unreported))
+        return 1 if unreported else 0
     return min(exit_code, 255) or (1 if failures else 0)
 
 
@@ -204,9 +213,10 @@ def main(argv=None) -> int:
     ap.add_argument("--root", type=Path, required=True)
     ap.add_argument("--reports", type=Path)
     ap.add_argument("--cores", type=Path, help="where core_pattern writes cores (Linux)")
+    ap.add_argument("--red-is-data", action="store_true", help="a red test or suite is the result: exit 0 unless nothing was proved (kind=red-on-old)")
     args = ap.parse_args(argv)
     return run(args.root.resolve(), os.environ.get("GTEST_FILTER_INPUT", ""), args.reports,
-               cores=args.cores.resolve() if args.cores else None)
+               cores=args.cores.resolve() if args.cores else None, red_is_data=args.red_is_data)
 
 
 if __name__ == "__main__":
