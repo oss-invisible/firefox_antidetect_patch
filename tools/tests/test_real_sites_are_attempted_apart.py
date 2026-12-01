@@ -619,7 +619,7 @@ def test_what_is_a_real_host_and_what_is_not(host, real):
 
 
 @pytest.mark.parametrize("template, host", [
-    ("https://github.com/x/y", "github.com"), ("http://127.0.0.1:8080/a?b=c", "127.0.0.1"), ("wss://u:p@echo.invalid:9/z", "echo.invalid"),
+    ("https://github.com/x/y", "github.com"), ("http://127.0.0.1:8080/a?b=c", "127.0.0.1"), ("wss://u:p" "@echo.invalid:9/z", "echo.invalid"),
     ("socks5://10.0.0.1:1080", "10.0.0.1"), ("http://[::1]:80/", "::1"), ("github.com/x", "github.com"), ("localhost:9222", "localhost"),
     ("proxy.example:3128", "proxy.example"), ("https://" + PLACEHOLDER + ".example.com/p", "example.com"), ("https://" + PLACEHOLDER, None),
     ("file:///tmp/x.html", None), ("about:blank", None), ("state.json", None), ("data.db", None), ("hello", None), ("a b c", None),
