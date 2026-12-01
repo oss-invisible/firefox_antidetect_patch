@@ -86,7 +86,7 @@ function popupAttributes(code, platform, engineActive, {noWindow = false} = {}) 
   return attributes;
 }
 
-test('with the engine on, the search field blur gives "shortcuts" on every platform', () => {
+test('with the engine on, the search field blur gives shortcuts on every platform', () => {
   for (const platform of ['win', 'linux', 'macosx'])
     assert.equal(ignorekeysAfterBlur(actor, platform, true), 'shortcuts', platform);
 });

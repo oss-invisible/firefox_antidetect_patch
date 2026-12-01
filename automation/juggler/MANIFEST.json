@@ -245,7 +245,7 @@
   "juggler/tests/a_release_waits_for_the_popup_its_press_opened_and_a_right_click_ends_with_the_contextmenu.test.mjs": "d2d605b1d3c4740e29ec206e0767c596251d727b5cae75fa8f979d6edd7903f8",
   "juggler/tests/a_request_of_a_root_that_went_away_is_answered.test.mjs": "6954772145a5d04641deb759d42d7bf72edbb41c6a506355ee278171a9348799",
   "juggler/tests/a_resumed_request_whose_channel_is_cancelled_ends.test.mjs": "3108f4f21e7943cb630b2d62f5119c2f17d61619b1d220eda60b030668374146",
-  "juggler/tests/a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs": "b0500b5d53e36dbe0ce30a3293ecfcc38f474485a9607db65d86d4ee4cad67e9",
+  "juggler/tests/a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs": "92ae20453035b26b15dc79b3befda54da3bbf3bad64e3285946cbc482ce1d29a",
   "juggler/tests/a_tcp_socket_of_a_peer_connection_is_refused_when_its_proxy_lookup_fails.test.mjs": "6fe7b6828a6e0a19d773403f841990ca98c49127d016afdc99ebdd4986becac1",
   "juggler/tests/a_wheel_a_popup_consumed_is_not_sent.test.mjs": "d756c8389498523c2352c783061f0dfc5e908fb948057074f5e39a7c0028e026",
   "juggler/tests/a_worker_ended_before_the_cache_is_not_ended_after_the_restore.test.mjs": "54eb39272d733c3d1aee2b857bb4867eb0603092e61ad9fc2cd759f8afafd574",

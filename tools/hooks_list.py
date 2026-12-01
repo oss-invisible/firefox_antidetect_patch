@@ -434,6 +434,9 @@ def reference_problem(root: Path, ref: str, index: _Index | None = None, where: 
         p = index.src_file(path)
         if p is None:
             return _ref_failure(where, ref, "%s is in no folder's src/" % path, "name a path that exists as <folder>/src/%s, or write the test there" % path)
+        if title and re.search(r'["&<>]', title):
+            return _ref_failure(where, ref, "the title has a quote, an ampersand or an angle bracket, which the node junit reporter escapes twice (&amp;quot;), so the hook tests judge cannot match it to the junit",
+                                "rename the test in %s to the same words without \" & < >, and write that title here" % path)
         if title:
             missing = _title_problem(p.read_text(encoding="utf-8", errors="replace"), title)
             if missing:
