@@ -1697,7 +1697,7 @@ def group_node_deps_sources():
         (tmp / "bin").mkdir(parents=True)
         (tmp / "conf").mkdir()
         fake = tmp / "bin" / "apt-get"
-        fake.write_text('#!/bin/sh\nfor a in "$@"; do case "$a" in Dir::Etc::sourcelist=*) cp "${a#*=}" "$CAP";; esac; done\n%s\n' % apt_body, newline="\n")
+        fake.write_text('#!/bin/sh\necho "$*" >> "$CAP.argv"\nfor a in "$@"; do case "$a" in Dir::Etc::sourcelist=*) cp "${a#*=}" "$CAP";; esac; done\n%s\n' % apt_body, newline="\n")
         fake.chmod(0o755)
         for file_name, text in files.items():
             (tmp / "conf" / file_name).write_text(text, encoding="utf-8", newline="\n")
