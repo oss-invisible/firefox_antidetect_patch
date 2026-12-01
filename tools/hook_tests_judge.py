@@ -27,6 +27,11 @@ The results it reads, all of this run's own artifacts, no network:
     python3 tools/hook_tests_judge.py --series .series --results results --gtest-reports gtest-reports --junit junit \\
         --gtest-filter "$FILTER" --gtests true [--gtest-run PATH] [--min-named 1] [--summary FILE]
 
+Every red item is a failure of tools/failure.py (repo-04): `FAIL <where>: <what>. Fix: <how>. Rule: docs/decisions/hook-04-one-test-per-hook.md`, with the
+folder's HOOKS.json and the hook as the `where` of a test row. The verdict line (`HOOK TESTS RED: ...`, `HOOK TESTS GREEN: ...`) is a total, not a failure, and
+stays as it is. The judge is main's and runs from a sparse checkout of tools/ alone, so the decision files are read from the series it judges
+(failure.use_decisions_of).
+
 Its cases: tools/tests/test_hook_tests_judge.py. Stdlib only; it imports nothing of the Firefox tree (the one file it loads, gtest_run.py, is read for its NOT_ON and NOT_ON_TESTS tables only).
 """
 from __future__ import annotations
@@ -40,6 +45,11 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import failure  # noqa: E402
+from failure import fail  # noqa: E402
+
+RULE = "hook-04-one-test-per-hook"
 PM_APPROVED = "approvato"
 PLATFORMS = ("linux", "win")
 PASSED = "passed"
@@ -78,14 +88,16 @@ def collect(series: Path):
         try:
             entries = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
-            problems.append("%s cannot be read: %s" % (path.as_posix(), exc))
+            problems.append(fail(path.as_posix(), "it cannot be read: %s" % exc,
+                                 "write the file as a JSON list of hook objects (python -m json.tool %s shows where it breaks)" % path.as_posix(), RULE))
             continue
         if not isinstance(entries, list):
-            problems.append("%s is not a list" % path.as_posix())
+            problems.append(fail(path.as_posix(), "it is not a list", "make the top level of the file a JSON list with one object per hook", RULE))
             continue
         for entry in entries:
             if not isinstance(entry, dict):
-                problems.append("%s has an entry that is not an object" % path.as_posix())
+                problems.append(fail(path.as_posix(), "it has an entry that is not an object",
+                                     "make every entry of the list an object with the hook's `file`, `test` and the other fields", RULE))
                 continue
             ref = entry.get("test")
             if isinstance(ref, str) and ref.strip():
@@ -171,7 +183,8 @@ def read_gtest(res: Results, folder: Path) -> None:
                 report = json.loads(path.read_text(encoding="utf-8"))
                 suites = report["testsuites"]
             except (OSError, ValueError, KeyError, TypeError) as exc:
-                res.problems.append("%s cannot be read as a gtest report: %s" % (path.as_posix(), exc))
+                res.problems.append(fail(path.as_posix(), "it cannot be read as a gtest report: %s" % exc,
+                                         "run the gtest job of this leg again and keep its <Suite>.json (a gtest json with a `testsuites` list); a cut upload is read as this", RULE))
                 continue
             res.files += 1
             for suite in suites if isinstance(suites, list) else []:
@@ -187,7 +200,8 @@ def read_wrapper(res: Results, folder: Path) -> None:
         try:
             cases = parse_junit(path)
         except (OSError, ET.ParseError) as exc:
-            res.problems.append("%s cannot be read as junit: %s" % (path.as_posix(), exc))
+            res.problems.append(fail(path.as_posix(), "it cannot be read as junit: %s" % exc,
+                                     "run the wrapper leg that wrote it again and keep the junit pytest writes (--junitxml); a cut upload is read as this", RULE))
             continue
         res.files += 1
         res.pytest += [("wrapper", node_id(c, n), o) for c, n, o in cases]
@@ -202,7 +216,8 @@ def read_junit(res: Results, folder: Path) -> None:
             try:
                 cases = parse_junit(path)
             except (OSError, ET.ParseError) as exc:
-                res.problems.append("%s cannot be read as junit: %s" % (path.as_posix(), exc))
+                res.problems.append(fail(path.as_posix(), "it cannot be read as junit: %s" % exc,
+                                         "run the leg that wrote it again and keep its junit (node --test, pytest or cargo junit writes xml); a cut upload is read as this", RULE))
                 continue
             res.files += 1
             if kind == "node":
@@ -215,7 +230,8 @@ def read_junit(res: Results, folder: Path) -> None:
             elif kind == "cargo":
                 res.cargo += cases
             else:
-                res.problems.append("%s is in %s, which is not a kind of junit this judge knows (node, py, xpcshell, cargo)" % (path.as_posix(), art.name))
+                res.problems.append(fail(path.as_posix(), "it is in %s, which is not a kind of junit this judge knows (node, py, xpcshell, cargo)" % art.name,
+                                         "name the artifact that uploads it junit-node, junit-py, junit-xpcshell or junit-cargo, or add the kind to read_junit() in tools/hook_tests_judge.py", RULE))
 
 
 def read_results(results=None, gtest_reports=None, junit=None) -> Results:
@@ -264,36 +280,46 @@ def _worst(outcomes: list):
     return ", ".join(bad) if bad else None
 
 
-def judge_gtest(rest: str, res: Results, ctx: dict) -> str:
+def judge_gtest(rest: str, res: Results, ctx: dict):
+    """'' when the gtest ran and passed on every leg it exists on, else the Failure that says why (its where is the reference; judge() puts the hook there)."""
+    ref = "gtest:" + rest
     suite, dot, name = rest.partition(".")
     if not (suite and dot and name):
-        return "gtest:<Suite>.<Name> expected"
+        return fail(ref, "gtest:<Suite>.<Name> expected", "write the test of the hook as gtest:<Suite>.<Name>, the suite and the test as gtest prints them", RULE)
     if ctx["gtests"] != "true":
-        return "the run did not run the gtests (gtests=%s): nothing proves %s.%s" % (ctx["gtests"], suite, name)
+        return fail(ref, "the run did not run the gtests (gtests=%s): nothing proves %s.%s" % (ctx["gtests"], suite, name),
+                    "run this candidate with gtests=true so the gtest legs report, or name a test that a leg of this run runs", RULE)
     if not filter_matches(ctx["gtest_filter"], "%s.%s" % (suite, name)):
-        return "%s.%s is not matched by the gtest filter of this run: it cannot have run" % (suite, name)
+        return fail(ref, "%s.%s is not matched by the gtest filter of this run: it cannot have run" % (suite, name),
+                    "add %s to the gtest filter of the run (the plan's gtest_filter) so the test runs, or name a test that the filter matches" % suite, RULE)
     legs = [p for p in PLATFORMS if suite not in ctx["not_on"].get(p, ())]
     if not legs:
-        return "the suite %s exists on no platform (NOT_ON of gtest_run.py)" % suite
+        return fail(ref, "the suite %s exists on no platform (NOT_ON of gtest_run.py)" % suite,
+                    "delete %s from NOT_ON in platform/ci/src/scripts/ci/gtest_run.py if it is built on a platform, or name a suite that exists" % suite, RULE)
     reports = res.gtest.get((suite, name), {})
     judged = []
     for platform in legs:
         if "%s.%s" % (suite, name) in ctx["not_on_tests"].get(platform, ()):
             if reports.get(platform):  # the table cannot excuse a test that ran: a stale entry hides a test that exists
-                return "%s.%s is listed as not on the %s leg (NOT_ON_TESTS of gtest_run.py) but ran there" % (suite, name, platform)
+                return fail(ref, "%s.%s is listed as not on the %s leg (NOT_ON_TESTS of gtest_run.py) but ran there" % (suite, name, platform),
+                            "delete %s.%s from NOT_ON_TESTS[%r] in platform/ci/src/scripts/ci/gtest_run.py: the test exists on that leg" % (suite, name, platform), RULE)
             continue
         judged.append(platform)
     if not judged:
-        return "the test %s.%s exists on no platform (NOT_ON_TESTS of gtest_run.py)" % (suite, name)
+        return fail(ref, "the test %s.%s exists on no platform (NOT_ON_TESTS of gtest_run.py)" % (suite, name),
+                    "name a test that exists on a platform, or delete the stale entry of NOT_ON_TESTS in platform/ci/src/scripts/ci/gtest_run.py", RULE)
     for platform in judged:
         if platform not in res.gtest_legs:
-            return "the gtest report of the %s leg is not in the run" % platform
+            return fail(ref, "the gtest report of the %s leg is not in the run" % platform,
+                        "make the gtest job of the %s leg upload gtest-reports-%s-<arch>: the judge reads gtest-reports/gtest-reports-<leg>/<Suite>.json" % (platform, platform), RULE)
         outcomes = reports.get(platform)
         if not outcomes:
-            return "%s.%s is in no gtest report of the %s leg (renamed, removed or not run)" % (suite, name, platform)
+            return fail(ref, "%s.%s is in no gtest report of the %s leg (renamed, removed or not run)" % (suite, name, platform),
+                        "write the test of the hook as the name the %s report has, or make %s.%s run on that leg again" % (platform, suite, name), RULE)
         bad = _worst(outcomes)
         if bad:
-            return "%s.%s on the %s leg: %s" % (suite, name, platform, bad)
+            return fail(ref, "%s.%s on the %s leg: %s" % (suite, name, platform, bad),
+                        "make %s.%s pass on the %s leg: correct the test or the hook it proves; a skipped, disabled or filtered-out test is not a pass" % (suite, name, platform), RULE)
     return ""
 
 
@@ -325,57 +351,68 @@ def pytest_outcomes(cases, source: str, path: str, test: str) -> list:
     return found
 
 
-def judge_pytest(kind: str, rest: str, res: Results, _ctx: dict) -> str:
+def judge_pytest(kind: str, rest: str, res: Results, _ctx: dict):
+    ref = "%s:%s" % (kind, rest)
     path, sep, test = rest.partition("::")
     if not (path and sep and test):
-        return "%s:<path>::<test> expected" % kind
+        return fail(ref, "%s:<path>::<test> expected" % kind, "write the test of the hook as %s:<path>::<test>, the file as the junit names it and the test in it" % kind, RULE)
     outcomes = pytest_outcomes(res.pytest, kind, path, test)
     if not outcomes:
-        return "%s is in no %s junit of the run (a name that does not exist, a test removed from a leg, or no leg that runs it)" % (rest, kind)
+        return fail(ref, "%s is in no %s junit of the run (a name that does not exist, a test removed from a leg, or no leg that runs it)" % (rest, kind),
+                    "write the test of the hook as a name the %s junit has, or add the test to a leg of this run that keeps its junit" % kind, RULE)
     bad = _worst(outcomes)
-    return "%s: %s" % (rest, bad) if bad else ""
+    return fail(ref, "%s: %s" % (rest, bad), "make %s pass in every leg that runs it: correct the test or the hook it proves; a skipped test is not a pass" % rest, RULE) if bad else ""
 
 
-def judge_node(rest: str, res: Results, _ctx: dict) -> str:
+def judge_node(rest: str, res: Results, _ctx: dict):
+    ref = "node:" + rest
     path, _, title = rest.partition("#")
     if not path:
-        return "node:<path>[#<title>] expected"
+        return fail(ref, "node:<path>[#<title>] expected", "write the test of the hook as node:<path>#<title>, the test file and the title of the test in it", RULE)
     cases = res.node.get(path)
     if cases is None:
-        return "no node junit of %s in the run (the `checks` job runs juggler/tests/*.test.mjs and keeps junit-node)" % path
+        return fail(ref, "no node junit of %s in the run (the `checks` job runs juggler/tests/*.test.mjs and keeps junit-node)" % path,
+                    "make the `checks` job run %s with node --test and keep its junit in junit-node, or write the path of a test file it runs" % path, RULE)
     mine = [o for n, o in cases if n == title] if title else [o for _n, o in cases]
     if not mine:
-        return "%s has no test titled %r in the junit" % (path, title) if title else "%s ran no test" % path
+        if title:
+            return fail(ref, "%s has no test titled %r in the junit" % (path, title),
+                        "write the test of the hook as node:%s#<title> with a title the junit of that file has" % path, RULE)
+        return fail(ref, "%s ran no test" % path, "put a test in %s that node --test runs, or name a file that has one" % path, RULE)
     bad = _worst(mine)
-    return "%s: %s" % (rest, bad) if bad else ""
+    return fail(ref, "%s: %s" % (rest, bad), "make %s pass: correct the test or the hook it proves; a skipped test is not a pass" % rest, RULE) if bad else ""
 
 
-def judge_xpcshell(rest: str, res: Results, _ctx: dict) -> str:
+def judge_xpcshell(rest: str, res: Results, _ctx: dict):
+    ref = "xpcshell:" + rest
     path, sep, title = rest.partition("#")
     if not (path and sep and title):
-        return "xpcshell:<path>#<test> expected"
+        return fail(ref, "xpcshell:<path>#<test> expected", "write the test of the hook as xpcshell:<path>#<test>, the test file and the test in it", RULE)
     base = path.rsplit("/", 1)[-1]
     mine = [o for c, n, o in res.xpcshell if n == title and (path in c or base in c)]
     if not mine:
-        return "%s is in no xpcshell junit of the run (no leg runs xpcshell)" % rest
+        return fail(ref, "%s is in no xpcshell junit of the run (no leg runs xpcshell)" % rest,
+                    "add a leg that runs this xpcshell test and keeps junit-xpcshell, or name a test of another kind that a leg runs", RULE)
     bad = _worst(mine)
-    return "%s: %s" % (rest, bad) if bad else ""
+    return fail(ref, "%s: %s" % (rest, bad), "make %s pass: correct the test or the hook it proves; a skipped test is not a pass" % rest, RULE) if bad else ""
 
 
-def judge_cargo(rest: str, res: Results, _ctx: dict) -> str:
+def judge_cargo(rest: str, res: Results, _ctx: dict):
+    ref = "cargo:" + rest
     crate, sep, test = rest.partition("::")
     if not (crate and sep and test):
-        return "cargo:<crate>::<test path> expected"
+        return fail(ref, "cargo:<crate>::<test path> expected", "write the test of the hook as cargo:<crate>::<test path>, the crate and the full path of the test as cargo test prints it", RULE)
     # the FULL test path only, as `cargo test` prints it: the same final name in another module is another test
     mine = [o for c, n, o in res.cargo if (crate in c or crate in n) and n in (test, "%s::%s" % (crate, test))]
     if not mine:
-        return "%s is in no cargo junit of the run (no leg runs cargo tests)" % rest
+        return fail(ref, "%s is in no cargo junit of the run (no leg runs cargo tests)" % rest,
+                    "add a leg that runs this crate's cargo tests and keeps junit-cargo, or name a test of another kind that a leg runs", RULE)
     bad = _worst(mine)
-    return "%s: %s" % (rest, bad) if bad else ""
+    return fail(ref, "%s: %s" % (rest, bad), "make %s pass: correct the test or the hook it proves; a skipped test is not a pass" % rest, RULE) if bad else ""
 
 
-def judge_ref(ref: str, res: Results, ctx: dict) -> str:
-    """'' when the named test exists in the run and passed, else why not."""
+def judge_ref(ref: str, res: Results, ctx: dict):
+    """'' when the named test exists in the run and passed, else the Failure that says why not."""
     kind, _, rest = ref.partition(":")
     if kind == "gtest":
         return judge_gtest(rest, res, ctx)
@@ -387,12 +424,14 @@ def judge_ref(ref: str, res: Results, ctx: dict) -> str:
         return judge_xpcshell(rest, res, ctx)
     if kind == "cargo":
         return judge_cargo(rest, res, ctx)
-    return "unknown test reference %r: gtest:, node:, py:, xpcshell:, wrapper: or cargo:" % ref
+    return fail(ref, "unknown test reference %r: gtest:, node:, py:, xpcshell:, wrapper: or cargo:" % ref,
+                "write the test of the hook with one of the kinds gtest:, node:, py:, xpcshell:, wrapper: or cargo: (the grammar of tools/hooks_list.py)", RULE)
 
 
 # --------------------------------------------------------------------------- the verdict
 def judge(series, results=None, gtest_reports=None, junit=None, gtest_filter="", gtests="true", gtest_run=None, min_named=1):
     """-> (rows, problems, counts): rows are [(folder, hook file, test, status)] with status "PASS" or "FAIL: why", the FAIL rows first."""
+    failure.use_decisions_of(Path(series))
     named, unnamed, untestable, problems = collect(Path(series))
     res = read_results(results, gtest_reports, junit)
     problems = problems + res.problems
@@ -401,15 +440,20 @@ def judge(series, results=None, gtest_reports=None, junit=None, gtest_filter="",
         try:
             ctx["not_on"], ctx["not_on_tests"] = load_not_on(gtest_run)
         except Exception as exc:  # noqa: BLE001 - a judge that cannot read its table is red, not green
-            problems.append("NOT_ON of gtest_run.py cannot be read: %s" % exc)
+            problems.append(fail(str(gtest_run or "platform/ci/src/scripts/ci/gtest_run.py"), "NOT_ON of gtest_run.py cannot be read: %s" % exc,
+                                 "restore the NOT_ON table of gtest_run.py (suite -> platforms), or hand the judge the copy the gtest jobs ran with --gtest-run", RULE))
     memo, rows = {}, []
     for folder, hook_file, ref in named:
         if ref not in memo:
             memo[ref] = judge_ref(ref, res, ctx)
-        rows.append((folder, hook_file, ref, "FAIL: " + memo[ref] if memo[ref] else "PASS"))
+        bad = memo[ref]
+        rows.append((folder, hook_file, ref, fail("%s/HOOKS.json (the hook of %s)" % (folder, hook_file), "the test %s is red: %s" % (ref, bad.what), bad.fix, RULE)
+                     if bad else "PASS"))
     if len(memo) < min_named:
-        problems.append("the series names %d test(s), fewer than the %d the judge needs: a judge that judged nothing is not a verdict "
-                        "(%d hook(s) have no test, %d are declared untestable)" % (len(memo), min_named, unnamed, untestable))
+        problems.append(fail("the HOOKS.json files of the series (--series %s)" % series,
+                             "the series names %d test(s), fewer than the %d the judge needs: a judge that judged nothing is not a verdict "
+                             "(%d hook(s) have no test, %d are declared untestable)" % (len(memo), min_named, unnamed, untestable),
+                             "give each hook of the series its `test` in its folder's HOOKS.json (gtest:, node:, py:, xpcshell:, wrapper: or cargo:), and point --series at the series checkout", RULE))
     rows.sort(key=lambda r: (not r[3].startswith("FAIL"),))
     counts = {"tests": len(memo), "failed": sum(1 for v in memo.values() if v), "hooks_without_test": unnamed, "untestable": untestable,
               "result_files": res.files}
@@ -449,10 +493,10 @@ def main(argv=None) -> int:
         with open(ns.summary, "a", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
     for p in problems:
-        print("HOOK TESTS RED: %s" % p)
-    for folder, hook_file, ref, status in rows:
+        print(p)
+    for _folder, _hook_file, _ref, status in rows:
         if status.startswith("FAIL"):
-            print("HOOK TESTS RED: %s (%s) %s %s" % (folder, hook_file, ref, status))
+            print(status)
     red = bool(problems) or counts["failed"] > 0
     print("HOOK TESTS %s: %d named test(s), %d failed, %d hook(s) without a test, %d untestable, %d result file(s)"
           % ("RED" if red else "GREEN", counts["tests"], counts["failed"], counts["hooks_without_test"], counts["untestable"], counts["result_files"]))

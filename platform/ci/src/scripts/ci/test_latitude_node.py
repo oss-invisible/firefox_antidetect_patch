@@ -1103,6 +1103,31 @@ def group_sweep():
     gh.run_status, gh.jobs_answers = {"5": "in_progress"}, [[RUN_L, RUN_W]]
     quiet(t.sweep, t.Latitude(PROJECT, KEY, api, clock.sleep), t.GitHub("o/r", "TOKEN", "ADMIN", gh, clock.sleep), NOW)
     out.append(("sweep: a key whose node is gone goes; the key of a node still on, and a key by hand, never", api.keys_deleted == ["k0"]))
+    def swept_keys(keys, run_status=None, github=True):
+        """Keys listed with no node at all: what a candidate waiting for capacity has registered so far."""
+        clock = Clock()
+        api, gh = FakeLatitude(), FakeGitHub()
+        api.keys = [{"id": "k_" + name, "attributes": {"name": name, "created_at": created}} for name, created in keys]
+        gh.run_status, gh.jobs_answers = run_status or {}, [[RUN_L, RUN_W]]
+        hub = t.GitHub("o/r", "TOKEN", "ADMIN", gh, clock.sleep) if github else None
+        said = quiet(t.sweep, t.Latitude(PROJECT, KEY, api, clock.sleep), hub, NOW)[1]
+        return api, said
+    api, said = swept_keys([("ci5a1x", young)], {"5": "in_progress"})
+    out.append(("sweep: the key of a run still going, no node yet (a candidate waiting for capacity), younger than the limit, stays",
+                api.keys_deleted == []))
+    api, said = swept_keys([("ci5a1x", young)], {"5": "completed"})
+    out.append(("sweep: a key with no node whose run has finished goes, and the line says why",
+                api.keys_deleted == ["k_ci5a1x"] and "the public key of ci5a1x: dropped: its run has finished" in said))
+    api, said = swept_keys([("ci5a1x", old)], {"5": "in_progress"})
+    out.append(("sweep: a key with no node older than the limit goes, whatever its run says, and the line says why",
+                api.keys_deleted == ["k_ci5a1x"] and "the public key of ci5a1x: dropped: older than %d h" % t.GUARD_HOURS in said))
+    api, said = swept_keys([("ci5a1x", young)], {"5": 500})
+    out.append(("sweep: a key with no node whose run GitHub cannot tell stays, with a line saying so",
+                api.keys_deleted == [] and "run 5 unknown for now, its key stays" in said))
+    api, said = swept_keys([("ci5a1x", None), ("ci6a1x", "not a time")], {"5": "in_progress", "6": "in_progress"})
+    out.append(("sweep: a key with no readable creation time is not old", api.keys_deleted == []))
+    api, said = swept_keys([("ci5a1x", young), ("ci6a1x", old)], github=False)
+    out.append(("sweep: from a machine with no GitHub, a key's age alone", api.keys_deleted == ["k_ci6a1x"]))
     gone, api = swept([node], {"5": "in_progress"})
     out.append(("sweep: a young node whose run still needs it stays", gone == [] and api.deleted == []))
     gone, api = swept([node], {"5": "completed"})
@@ -1316,11 +1341,11 @@ def group_node_deps():
                 and "Authorization" not in bootstrap and "GITHUB_TOKEN" not in bootstrap and bootstrap.count("api.github.com/repos/") == 2))
     out.append(("node deps: glslang is extracted from the asset into /usr/local, and the bootstrap builds nothing",
                 'cp -a "$DEPS/glslang/glslang-root/usr/local/." /usr/local/' in bootstrap and "cmake -S" not in bootstrap and "KhronosGroup" not in bootstrap))
-    out.append(("node deps: the resolver's sources are Ubuntu's archive for noble, its updates and its security pocket, with every component, the archive "
-                "overridable; and it reads the one list from the bootstrap",
-                "for pocket in noble noble-updates noble-security" in resolver and "main restricted universe multiverse" in resolver
-                and "NODE_DEPS_ARCHIVE:-http://archive.ubuntu.com/ubuntu" in resolver and 'BOOT="${NODE_DEPS_BOOT:-$HERE/node_bootstrap.sh}"' in resolver
-                and "mapfile -t PACKAGES" in resolver))
+    out.append(("node deps: the resolver's sources are the three pockets noble, noble-updates and noble-security with every component, each with the archive "
+                "the runner's configuration gives it, the archive overridable; and it reads the one list from the bootstrap",
+                "POCKETS=(noble noble-updates noble-security)" in resolver and "main restricted universe multiverse" in resolver
+                and '${URI_OF[$pocket]} $pocket main restricted universe multiverse' in resolver and "NODE_DEPS_ARCHIVE" in resolver
+                and 'BOOT="${NODE_DEPS_BOOT:-$HERE/node_bootstrap.sh}"' in resolver and "mapfile -t PACKAGES" in resolver))
     out.append(("node deps: the resolver runs apt on its own directories with the node's status as the installed state, no lock, no root, "
                 "and logs the MB and seconds of the download",
                 all(o in resolver for o in ('-o Debug::NoLocking=1', '-o Dir::State::status="$STATUS"', '-o Dir::State::lists="$WORK/lists"',
@@ -1678,9 +1703,122 @@ def group_node_job():
     out.append(("node job: up and prepare name the same work directory, and the resolver reads the status file up leaves there",
                 '--work "$RUNNER_TEMP/build-node"' in up["run"] and '--work "$RUNNER_TEMP/build-node"' in steps[-1]["run"]
                 and '"$RUNNER_TEMP/build-node/%s"' % t.STATUS_FILE in resolve["run"]))
+    deadline = re.search(r"NODE_DEPS_DEADLINE_S:-(\d+)", (HERE / t.RESOLVER).read_text(encoding="utf-8"))
+    out.append(("node job: the resolver stops itself, naming the archive, before the step's time limit cuts its log off (its deadline %s s < %s s)"
+                % (deadline and deadline.group(1), resolve["timeout-minutes"] * 60),
+                deadline is not None and 0 < int(deadline.group(1)) < resolve["timeout-minutes"] * 60))
     out.append(("node job: the resolver has no secret and no token, has its own time limit, and all of it fits in the job's",
                 "env" not in resolve and "secrets" not in json.dumps(resolve)
                 and resolve["timeout-minutes"] * 60 < t.PROVISION_DEADLINE_S <= node["timeout-minutes"] * 60 - 5 * 60))
+    return out
+
+
+def group_node_deps_sources():
+    """Where the resolver takes its archive from: the hosted runner's own apt configuration (deb822 or one-line), a pocket at a time, never a host written in
+    the script. The configuration cases run the script over fake configuration files (NODE_DEPS_SOURCES) with a fake apt-get that keeps the sources list it
+    was given; they need bash and timeout, so Linux only."""
+    out = []
+    resolver = (HERE / t.RESOLVER).read_text(encoding="utf-8").replace("\r\n", "\n")
+    out.append(("node deps, sources: the resolver names no archive of its own: no ubuntu.com address, no default address for NODE_DEPS_ARCHIVE, and it reads "
+                "the runner's /etc/apt/sources.list and sources.list.d",
+                "archive.ubuntu.com" not in resolver and "ubuntu.com" not in resolver and not re.search(r"NODE_DEPS_ARCHIVE:-[^}]", resolver)
+                and "/etc/apt/sources.list /etc/apt/sources.list.d" in resolver and "NODE_DEPS_SOURCES" in resolver
+                and "no enabled deb entry for the pocket(s)" in resolver and "no apt configuration to take the archive from" in resolver))
+    apt_array = re.search(r"^APT=\((.*?)\)\n", resolver, re.M | re.S)
+    out.append(("node deps, sources: the resolver's apt array forces IPv4 (the hosted runner has no IPv6 route and each IPv6 attempt cost a connect failure before IPv4), "
+                "beside the bounded tries: Acquire::Retries=5, NODE_DEPS_TRIES with a pause, the deadline",
+                apt_array is not None and "-o Acquire::ForceIPv4=true" in apt_array.group(1) and "-o Acquire::Retries=5" in apt_array.group(1)
+                and 'TRIES="${NODE_DEPS_TRIES:-5}"' in resolver and "sleep 20" in resolver and "bounded()" in resolver))
+    if not sys.platform.startswith("linux"):
+        print("skip  node deps, sources: bash and timeout, Linux only")
+        return out
+    deb822 = (
+        "# the hosted image\n"
+        "Types: deb-src\nURIs: http://src.example/ubuntu/\nSuites: noble noble-updates noble-security\nComponents: main\n\n"
+        "Types: deb\nURIs: http://off.example/ubuntu/\nSuites: noble\nEnabled: no\nComponents: main\n\n"
+        "Types: deb\nURIs: mirror+file:/etc/apt/apt-mirrors.txt\nSuites: noble noble-updates noble-backports\n"
+        "Components: main restricted universe multiverse\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n\n"
+        "Types: deb\nURIs: http://security.example/ubuntu/\nSuites:\n noble-security\nComponents: main\n")
+    oneline = (
+        "# deb http://commented.example/ubuntu noble main\n"
+        "deb-src http://src.example/ubuntu noble main\n"
+        "deb [arch=amd64 signed-by=/k.gpg] http://mirror.example/ubuntu/ noble main restricted\n"
+        "deb http://mirror.example/ubuntu noble-updates main\n"
+        "deb http://security.example/ubuntu noble-security main\n"
+        "deb http://mirror.example/ubuntu noble-backports main\n")
+    pockets = ("noble", "noble-updates", "noble-security")
+    mirror = "mirror+file:/etc/apt/apt-mirrors.txt"
+
+    def run(tmp, name, files, apt_body="exit 0", env_extra=None, sources=None):
+        """The resolver with NODE_DEPS_SOURCES at the given files; returns the process, the sources list apt-get was given ('' if it never ran) and the MANIFEST."""
+        tmp = tmp / name
+        (tmp / "bin").mkdir(parents=True)
+        (tmp / "conf").mkdir()
+        fake = tmp / "bin" / "apt-get"
+        fake.write_text('#!/bin/sh\necho "$*" >> "$CAP.argv"\nfor a in "$@"; do case "$a" in Dir::Etc::sourcelist=*) cp "${a#*=}" "$CAP";; esac; done\n%s\n' % apt_body, newline="\n")
+        fake.chmod(0o755)
+        for file_name, text in files.items():
+            (tmp / "conf" / file_name).write_text(text, encoding="utf-8", newline="\n")
+        (tmp / "status").write_text("Package: base\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1\n\n", encoding="utf-8")
+        (tmp / "boot.sh").write_text("PACKAGES=(\n  curl\n)\n", encoding="utf-8", newline="\n")
+        env = {k: v for k, v in os.environ.items() if k != "NODE_DEPS_ARCHIVE"}
+        env.update(PATH="%s:%s" % ((tmp / "bin").as_posix(), os.environ["PATH"]), CAP=(tmp / "cap").as_posix(), NODE_DEPS_BOOT=(tmp / "boot.sh").as_posix(),
+                   NODE_DEPS_SOURCE_OPTIONS="trusted=yes", NODE_DEPS_TRIES="1", LANG="C",
+                   NODE_DEPS_SOURCES=sources if sources is not None else (tmp / "conf").as_posix())
+        env.update(env_extra or {})
+        done = subprocess.run(["bash", str(HERE / t.RESOLVER), (tmp / "status").as_posix(), (tmp / "out").as_posix()], capture_output=True, text=True, timeout=120, env=env)
+        cap = (tmp / "cap").read_text(encoding="utf-8") if (tmp / "cap").is_file() else ""
+        manifest = (tmp / "out" / "MANIFEST").read_text(encoding="utf-8") if (tmp / "out" / "MANIFEST").is_file() else ""
+        return done, cap, manifest
+
+    def line(uri, pocket):
+        return "deb [trusted=yes] %s %s main restricted universe multiverse" % (uri, pocket)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        done, cap, manifest = run(tmp, "d822", {"ubuntu.sources": deb822})
+        want = [line(mirror, "noble"), line(mirror, "noble-updates"), line("http://security.example/ubuntu", "noble-security")]
+        out.append(("node deps, sources: a deb822 configuration (the hosted image's ubuntu.sources) gives each pocket its own URI as declared, the mirror+file one for noble and "
+                    "noble-updates, the security stanza's for noble-security, trailing slash dropped, a deb-src, a disabled stanza and backports ignored (%s)"
+                    % (done.stderr.strip()[-200:] or cap.splitlines()),
+                    done.returncode == 0 and cap.splitlines() == want))
+        argv = (tmp / "d822" / "cap.argv").read_text(encoding="utf-8").splitlines() if (tmp / "d822" / "cap.argv").is_file() else []
+        out.append(("node deps, sources: every apt-get call of the resolver (the indexes and the download) carries Acquire::ForceIPv4=true: the runner has no IPv6 route (%d calls)" % len(argv),
+                    len(argv) >= 2 and all(" -o Acquire::ForceIPv4=true" in call for call in argv)
+                    and any(" update" in call for call in argv) and any(" install " in call for call in argv)))
+        out.append(("node deps, sources: the log and the MANIFEST name the archives used, one each",
+                    "from %s http://security.example/ubuntu," % mirror in done.stdout and "archive %s http://security.example/ubuntu\n" % mirror in manifest))
+        done, cap, _ = run(tmp, "oneline", {"sources.list": oneline})
+        want = [line("http://mirror.example/ubuntu", "noble"), line("http://mirror.example/ubuntu", "noble-updates"), line("http://security.example/ubuntu", "noble-security")]
+        out.append(("node deps, sources: a one-line configuration (sources.list) is read the same way, its [options] dropped, comments, deb-src and backports ignored (%s)"
+                    % (done.stderr.strip()[-200:] or cap.splitlines()), done.returncode == 0 and cap.splitlines() == want))
+        done, cap, _ = run(tmp, "both", {"a.sources": "Types: deb\nURIs: http://one.example/ubuntu\nSuites: noble\n",
+                                         "b.sources": "Types: deb\nURIs: http://two.example/ubuntu\nSuites: noble noble-updates\n",
+                                         "c.list": "deb http://three.example/ubuntu noble-security main\n"})
+        uris = [entry.split()[2] for entry in cap.splitlines()]
+        out.append(("node deps, sources: a folder is read as files, *.sources then *.list, the first entry for a pocket wins and a pocket another file names is taken from there (%s)"
+                    % (done.stderr.strip()[-200:] or uris),
+                    done.returncode == 0 and uris == ["http://one.example/ubuntu", "http://two.example/ubuntu", "http://three.example/ubuntu"]))
+        gone = (tmp / "absent" / "nowhere.sources").as_posix() + " " + (tmp / "absent" / "nowhere.list").as_posix()
+        done, cap, _ = run(tmp, "absent", {}, sources=gone)
+        out.append(("node deps, sources: configuration that cannot be read is a red naming what was looked for, with no archive taken from anywhere else and apt never run (%s)"
+                    % done.stderr.strip()[-250:],
+                    done.returncode != 0 and "no apt configuration to take the archive from" in done.stderr and "nowhere.sources" in done.stderr and "nowhere.list" in done.stderr
+                    and cap == "" and "ubuntu.com" not in done.stdout + done.stderr and "packages from" not in done.stdout))
+        done, cap, _ = run(tmp, "nosecurity", {"ubuntu.sources": deb822.replace("noble-security", "noble-other")})
+        out.append(("node deps, sources: a pocket that no enabled deb entry names is a red naming the pocket and the files, with apt never run (%s)" % done.stderr.strip()[-250:],
+                    done.returncode != 0 and "no enabled deb entry for the pocket(s) noble-security" in done.stderr and "ubuntu.sources" in done.stderr and cap == ""))
+        done, cap, manifest = run(tmp, "override", {"ubuntu.sources": deb822}, env_extra={"NODE_DEPS_ARCHIVE": "file:/srv/archive"})
+        out.append(("node deps, sources: NODE_DEPS_ARCHIVE stays an explicit override, one archive for the three pockets, the configuration not read (%s)"
+                    % (done.stderr.strip()[-200:] or cap.splitlines()),
+                    done.returncode == 0 and cap.splitlines() == [line("file:/srv/archive", p) for p in pockets] and "archive file:/srv/archive\n" in manifest))
+        done, cap, _ = run(tmp, "down", {"ubuntu.sources": deb822}, apt_body="exit 100")
+        out.append(("node deps, sources: indexes that do not download are a red that names the archive it used (%s)" % done.stderr.strip()[-250:],
+                    done.returncode != 0 and "the indexes of %s http://security.example/ubuntu did not download in 1 tries" % mirror in done.stderr))
+        done, cap, _ = run(tmp, "slow", {"ubuntu.sources": deb822}, apt_body="exec sleep 20", env_extra={"NODE_DEPS_DEADLINE_S": "2"})
+        out.append(("node deps, sources: an archive that does not answer inside the deadline is a red that names it, from the script and not from the step's time limit (%s)"
+                    % done.stderr.strip()[-250:],
+                    done.returncode != 0 and "%s http://security.example/ubuntu did not answer in time" % mirror in done.stderr))
     return out
 
 
@@ -3083,7 +3221,7 @@ def group_node_cpython():
     return out
 
 
-GROUPS = [group_prefetch, group_node_deps,group_node_bootstrap_closure, group_closure, group_node_job, group_node_deps_apt, group_runner_isolated, group_turning_on, group_no_fallback, group_two_runs, group_off, group_stop_node, group_bootstrap, group_github_blip, group_false_lost,
+GROUPS = [group_prefetch, group_node_deps,group_node_bootstrap_closure, group_closure, group_node_job, group_node_deps_sources, group_node_deps_apt, group_runner_isolated, group_turning_on, group_no_fallback, group_two_runs, group_off, group_stop_node, group_bootstrap, group_github_blip, group_false_lost,
           group_lost_either_order, group_two_legs, group_relaunch, group_stuck, group_watch_stages, group_sweep, group_secrets,
           group_probe, group_runner, group_cancelled_by_hand, group_runner_clock, group_same_code,
           group_workflow_steps, group_any_shape, group_clear_verdicts, group_dispatch_once, group_lingering_and_silence,
