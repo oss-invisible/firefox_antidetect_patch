@@ -710,6 +710,97 @@ TEST(StealthWindowGeometry, PopupWithLeftAndTopIsClampedIntoTheWorkArea)
   }
 }
 
+// A popup with a position and no size, opened from a maximized main window
+// whose state is stored: it opens NORMAL (not maximized) at the stored size S
+// (1296x936, 1294x741, 1168x611 and 733x504 CSS pixels at the four scales), at
+// the page's position kept inside the work area (SizeOpenedWindow's clamp).
+// Retail Firefox 159 on Windows, measured (a 1920x1080 screen at 1, 1.25 and
+// 1.5, a 1600x1200 device screen at 2). The request's left and top are device
+// pixels (the CSS value times the scale). The expected values are written out:
+// the native window (x, y, w, h), and what the page reads of it (outerWidth,
+// outerHeight, screenX, screenY, innerWidth, innerHeight).
+namespace {
+
+struct PositionOnlyCell {
+  LayoutDeviceIntRect mNear;  // left=100,top=100: native window
+  CSSIntPoint mNearScreen;    // screenX, screenY
+  LayoutDeviceIntRect mFar;   // left=5000,top=5000: native window
+  CSSIntPoint mFarScreen;
+  CSSIntSize mOuterCss;       // outerWidth, outerHeight
+  CSSIntSize mInnerCss;       // innerWidth, innerHeight
+};
+
+const PositionOnlyCell kPositionOnly[] = {
+    {LayoutDeviceIntRect(100, 96, 1296, 936), CSSIntPoint(100, 96),
+     LayoutDeviceIntRect(624, 96, 1296, 936), CSSIntPoint(624, 96),
+     CSSIntSize(1296, 936), CSSIntSize(1280, 856)},
+    {LayoutDeviceIntRect(125, 94, 1618, 926), CSSIntPoint(100, 75),
+     LayoutDeviceIntRect(302, 94, 1618, 926), CSSIntPoint(242, 75),
+     CSSIntSize(1294, 741), CSSIntSize(1280, 662)},
+    {LayoutDeviceIntRect(150, 91, 1752, 917), CSSIntPoint(100, 61),
+     LayoutDeviceIntRect(168, 91, 1752, 917), CSSIntPoint(112, 61),
+     CSSIntSize(1168, 611), CSSIntSize(1153, 533)},
+    {LayoutDeviceIntRect(134, 96, 1466, 1008), CSSIntPoint(67, 48),
+     LayoutDeviceIntRect(134, 96, 1466, 1008), CSSIntPoint(67, 48),
+     CSSIntSize(733, 504), CSSIntSize(720, 428)},
+};
+
+// One request of a position and no size, at one scale: the declared window.
+LayoutDeviceIntRect PositionOnlyWindow(const PopupCase& aCase, int32_t aLeft,
+                                       int32_t aTop) {
+  gfx::StealthPopupRequest request;
+  request.mLeft = Some(aLeft);
+  request.mTop = Some(aTop);
+  const LayoutDeviceIntPoint maximizedOpener(-aCase.mBorder, -aCase.mBorder);
+  EXPECT_FALSE(gfx::StealthPopupOpensMaximized(request));
+  return LayoutDeviceIntRect(
+      gfx::StealthDeclaredPopupPosition(
+          request, FrameOf(aCase), aCase.mAvail, aCase.mScale,
+          Span<const LayoutDeviceIntPoint>(&maximizedOpener, 1)),
+      gfx::StealthDeclaredPopupOuterSize(request, FrameOf(aCase), aCase.mAvail,
+                                         aCase.mScale));
+}
+
+}  // namespace
+
+TEST(StealthWindowGeometry, APopupOfAPositionAndNoSizeIsTheStoredWindowKeptInsideTheWorkAreaAtTheFourScales)
+{
+  for (size_t i = 0; i < std::size(kPopupCases); i++) {
+    const PopupCase& c = kPopupCases[i];
+    const PositionOnlyCell& want = kPositionOnly[i];
+    SCOPED_TRACE(c.mScale);
+    // left=100,top=100.
+    const int32_t at100 = int32_t(floorf(100.0f * c.mScale + 0.5f));
+    const LayoutDeviceIntRect window = PositionOnlyWindow(c, at100, at100);
+    EXPECT_EQ(window, want.mNear);
+    EXPECT_EQ(CSSIntPoint(Css(window.X(), c.mScale), Css(window.Y(), c.mScale)),
+              want.mNearScreen);
+    EXPECT_EQ(CSSIntSize(gfx::StealthCssOfDevice(window.Width(), c.mScale),
+                         gfx::StealthCssOfDevice(window.Height(), c.mScale)),
+              want.mOuterCss);
+  }
+}
+
+// The same request far beyond the work area: the window keeps the stored size,
+// moves to the right edge of the work area and has the same top as when it was
+// asked for (100, 100).
+TEST(StealthWindowGeometry, APopupOfAFarPositionAndNoSizeIsMovedToTheRightEdgeAtTheFourScales)
+{
+  for (size_t i = 0; i < std::size(kPopupCases); i++) {
+    const PopupCase& c = kPopupCases[i];
+    const PositionOnlyCell& want = kPositionOnly[i];
+    SCOPED_TRACE(c.mScale);
+    const int32_t at5000 = int32_t(floorf(5000.0f * c.mScale + 0.5f));
+    const LayoutDeviceIntRect window = PositionOnlyWindow(c, at5000, at5000);
+    EXPECT_EQ(window, want.mFar);
+    // The right edge of the work area, and the top of the near request.
+    EXPECT_EQ(window.XMost(), c.mAvail.XMost());
+    EXPECT_EQ(window.Y(), want.mNear.Y());
+    EXPECT_EQ(CSSIntPoint(Css(window.X(), c.mScale), Css(window.Y(), c.mScale)),
+              want.mFarScreen);
+  }
+}
+
 TEST(StealthWindowGeometry, PopupClampKeepsTheWindowInsideTheWorkArea)
 {
   // The end first, then the start (nsWindowWatcher.cpp:2434-2452).

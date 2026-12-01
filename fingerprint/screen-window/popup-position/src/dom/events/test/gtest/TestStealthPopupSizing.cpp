@@ -300,6 +300,38 @@ TEST(StealthPopupSizing, AMaximizedPopupOfNoSizeIsTheMeasuredWindowAtTheFourScal
   }
 }
 
+// A popup with a position and no size is not maximized: it opens normal at the
+// stored size S, and the page reads the born window (nothing asked). Retail
+// Firefox 159 on Windows, measured, main window maximized with its state
+// stored: window.open(url, '', 'left=100,top=100') reads an inner size of
+// 1280x856, 1280x662, 1153x533 and 720x428 and an outer size of 1296x936,
+// 1294x741, 1168x611 and 733x504 CSS pixels at the four scales (the native
+// window is 1296x936, 1618x926, 1752x917 and 1466x1008 device pixels). The
+// size is the same for 'left=5000,top=5000'.
+TEST(StealthPopupSizing, APopupOfAPositionAndNoSizeIsTheMeasuredStoredWindowAtTheFourScales)
+{
+  const LayoutDeviceIntSize window[] = {
+      LayoutDeviceIntSize(1296, 936), LayoutDeviceIntSize(1618, 926),
+      LayoutDeviceIntSize(1752, 917), LayoutDeviceIntSize(1466, 1008)};
+  const CSSIntSize outerCss[] = {CSSIntSize(1296, 936), CSSIntSize(1294, 741),
+                                 CSSIntSize(1168, 611), CSSIntSize(733, 504)};
+  const LayoutDeviceIntSize inner[] = {
+      LayoutDeviceIntSize(1280, 856), LayoutDeviceIntSize(1280, 662),
+      LayoutDeviceIntSize(1153, 533), LayoutDeviceIntSize(720, 428)};
+  for (size_t i = 0; i < std::size(kScales); i++) {
+    SCOPED_TRACE(kScales[i].mScale);
+    const float scale = kScales[i].mScale;
+    EXPECT_EQ(StoredSpecOf(kScales[i]), outerCss[i]);
+    const gfx::StealthPopupSizing sizing = gfx::StealthPopupWindowSize(
+        InputOf(kScales[i], StoredSpecOf(kScales[i])), gfx::StealthPopupAsk());
+    EXPECT_EQ(sizing.mWindow, window[i]);
+    EXPECT_EQ(CSSIntSize(gfx::StealthCssOfDevice(sizing.mWindow.width, scale),
+                         gfx::StealthCssOfDevice(sizing.mWindow.height, scale)),
+              outerCss[i]);
+    EXPECT_EQ(InnerOf(sizing, scale), inner[i]);
+  }
+}
+
 // A popup with a position or a size is not the maximized one: a size or a
 // position the page gives restores the window and sizes it from the store.
 TEST(StealthPopupSizing, OnlyARequestWithNoSizeAndNoPositionOpensMaximized)
