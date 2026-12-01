@@ -109,7 +109,7 @@ function endGestureOf(source) {
   const gesture = new Function('return {\n' + text + '\n};')();
   const ended = [];
   return Object.assign(gesture, {
-    _isDragging: false, _dragEntered: true, _disposeDragGestureWatcher() {},
+    _isDragging: false, _dragEntered: true, _disposeDragGestureWatcher() {}, _dropPopupWatch() {},
     _parentDragSession() { return this.session; }, session: {endDragSession: (...args) => ended.push(args)},
     ended,
   });

@@ -10,9 +10,13 @@
 // NormalSizeModeClientToWindowMargin is empty), so every size Firefox derives
 // from "the window minus its frame" (SizeShell, SizeOpenedWindow,
 // SizeShellToWithLimit, the size constraints) ran on a frame of zero. Here the
-// margin is the one the core declares for Windows, and the size a headless
-// widget reports to its listener is its bounds minus that margin, so the client
-// area is the page's area as on retail.
+// margin is the one the core declares for Windows, and a headless window has
+// ONE client area: its bounds minus that margin, the margin of the size mode
+// it is in. Every reader gets it: the listener and the compositor widget are
+// told its size (HeadlessWidget::ResizeInternal), and the getters of the
+// widget (GetClientBounds, GetClientOffset, NormalSizeModeClientToWindowMargin)
+// answer it, so the chrome docshell's first size, ResizeClient and the
+// compositor's initial size read the same area as the listener.
 //
 // With the engine off, or for a widget that is not a headless top-level
 // window, each answer is Mozilla's value.
@@ -23,20 +27,32 @@ class nsIWidget;
 
 namespace mozilla::widget {
 
-// nsIWidget::NormalSizeModeClientToWindowSizeDifference: the margin the
-// widget's own NormalSizeModeClientToWindowMargin gave (aMozilla), or the
-// declared frame's (StealthDeclaredClientToWindowMargin).
+// HeadlessWidget::NormalSizeModeClientToWindowMargin (and with it
+// nsIWidget::NormalSizeModeClientToWindowSizeDifference): the margin the
+// widget's own answer gave (aMozilla), or the declared frame's
+// (StealthDeclaredClientToWindowMargin).
 LayoutDeviceIntMargin StealthClientToWindowMargin(
     nsIWidget* aWidget, const LayoutDeviceIntMargin& aMozilla);
 
+// The margin from the window to its client area in the size mode the widget is
+// in: the normal margin in the normal size mode, the maximized margin (a border
+// on every side, StealthDeclaredMaximizedClientToWindowMargin) when maximized.
+// A fullscreen headless window fills the screen and has no margin, and so does
+// a widget that is not a declared headless frame. The one margin the
+// listener's size, GetClientBounds and GetClientOffset are all made from.
+LayoutDeviceIntMargin StealthHeadlessClientMargin(nsIWidget* aWidget);
+
 // HeadlessWidget::ResizeInternal: the size the listener and the compositor
-// widget are told, aBounds (the window) as Mozilla has it, minus the declared
-// margin of the size mode: the normal margin in the normal size mode, the
-// maximized margin (a border on every side, StealthDeclaredMaximizedClient
-// ToWindowMargin) when maximized. A fullscreen headless window fills the screen
-// and has no margin.
+// widget are told, aBounds (the window) as Mozilla has it, minus
+// StealthHeadlessClientMargin.
 LayoutDeviceIntSize StealthHeadlessClientSize(
     nsIWidget* aWidget, const LayoutDeviceIntSize& aBounds);
+
+// HeadlessWidget::GetClientBounds: aBounds (the window) deflated by
+// StealthHeadlessClientMargin: the origin moves by the offset and the size is
+// StealthHeadlessClientSize.
+LayoutDeviceIntRect StealthHeadlessClientBounds(
+    nsIWidget* aWidget, const LayoutDeviceIntRect& aBounds);
 
 // HeadlessWidget::ApplySizeModeSideEffects, the maximized case: the size the
 // window is given, aWidth x aHeight as Mozilla has it (the host's screen), or

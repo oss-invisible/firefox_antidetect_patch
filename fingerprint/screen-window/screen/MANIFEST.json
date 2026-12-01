@@ -13,7 +13,7 @@
  "sha256": {
   "widget/headless/StealthHeadlessScreen.cpp": "062916a6aea9b86b17cdc0afb44c144ad4ce9f5462941d15c791fc0ba7afc138",
   "widget/headless/StealthHeadlessScreen.h": "53568a17bfb3ef5560ba24fc0134a8b7252ef6a404382220d047f2ca8630c7fd",
-  "widget/tests/gtest/TestStealthHeadlessScreen.cpp": "31580c9e1c0fd6a88f56d31cf998783cf419d8382d7265c478b1300659b72ce1"
+  "widget/tests/gtest/TestStealthHeadlessScreen.cpp": "9148edfd5025e55d459c6c726fe3289bdf490b891cb79eabe37d3efe133ee5aa"
  },
  "inventory": [
   {

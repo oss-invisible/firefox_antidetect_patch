@@ -6,10 +6,11 @@
 // will come and no gesture started. `Page.dispatchMouseEvent` then sends nothing more for the press, takes out the gesture
 // watcher it had made, and answers `{}` without waiting. The release that follows is sent and awaited as ever (the page
 // gets the mouseup, and Gecko fires the click from the stored press target). A press the door did not consume is sent and
-// awaited, and a right press, which the door never consumes, still sends its mousedown and its contextmenu.
+// awaited, and a right press, which the door never consumes, sends its mousedown (its contextmenu comes with the release).
 //
 // What this test does, from the tree and without a browser: it takes the real `_dispatchMouseEvent`, `_sendMouseEvent`,
-// `_keepOwnEventId` and `_disposeDragGestureWatcher` out of PageHandler.js and runs them on a handler whose door is a stub
+// `_keepOwnEventId`, `_disposeDragGestureWatcher` and the popup watch (`_watchPopupOpenedByPress`, `_dropPopupWatch`,
+// `_waitForPopupOfPress`) out of PageHandler.js and runs them on a handler whose door is a stub
 // (it returns the ids it is told to), whose wait for the ack records that it began.
 //
 // Negative control: the handler as it was (it closed the menus itself and sent on after an id 0) fails the same checks;
@@ -48,10 +49,12 @@ function handler(code, ids) {
     constructor() { this.disposed = false; watchers.push(this); }
     dispose() { this.disposed = true; }
   }
-  const names = ['_dispatchMouseEvent', '_sendMouseEvent', '_keepOwnEventId', '_disposeDragGestureWatcher'];
+  const names = ['_dispatchMouseEvent', '_sendMouseEvent', '_keepOwnEventId', '_disposeDragGestureWatcher',
+    '_watchPopupOpenedByPress', '_dropPopupWatch', '_waitForPopupOfPress'];
   const methods = names.map(name => methodText(code, name)).join(',\n');
-  const make = new Function('EventWatcher', '_stealthfoxHumanize', 'return {\n' + methods + '\n};');
-  const object = make(EventWatcher, {enabled: () => false});
+  const make = new Function('EventWatcher', '_stealthfoxHumanize', 'setTimeout', 'clearTimeout', 'dump', 'tracePageHandler',
+    'POPUP_SHOWN_WAIT_MS', 'return {\n' + methods + '\n};');
+  const object = make(EventWatcher, {enabled: () => false}, setTimeout, clearTimeout, () => {}, () => {}, 1000);
   const door = {
     DEFAULT_MOUSE_POINTER_ID: 1,
     jugglerSendMouseEvent: (...args) => { sent.push(args[0]); return ids.length ? ids.shift() : 0; },
@@ -64,7 +67,7 @@ function handler(code, ids) {
     _pendingEventWatchers: [],
     _pageEventSink: {},
     _pageTarget: {
-      _window: {windowUtils: door},
+      _window: {windowUtils: door, document: {addEventListener() {}, removeEventListener() {}}},
       // The call the old handler made, and the activation the page handler runs inside.
       ensureContextMenuClosed: () => { sent.push('ensureContextMenuClosed'); },
       activateAndRun: async fn => await fn(),
@@ -116,11 +119,11 @@ test('a press the door did not consume is sent and awaited, and its watcher stay
   assert.equal(watchers[0].disposed, false);
 });
 
-test('a right press still sends its mousedown and its contextmenu, and waits for the last of them', async () => {
-  const {h, sent, waits} = handler(source, [8, 9]);
+test('a right press sends its mousedown and nothing else, and waits for it', async () => {
+  const {h, sent, waits} = handler(source, [8]);
   await h._dispatchMouseEvent(event('mousedown', 2), null, ticket);
-  assert.deepEqual(sent, ['mousedown', 'contextmenu']);
-  assert.deepEqual(waits, ['mousedown 9']);
+  assert.deepEqual(sent, ['mousedown']);
+  assert.deepEqual(waits, ['mousedown 8']);
 });
 
 test('negative control: the handler as it was closed the menus and sent on after an id 0', async () => {
@@ -130,13 +133,6 @@ test('negative control: the handler as it was closed the menus and sent on after
   const closing = handler(old, [0]);
   await closing.h._dispatchMouseEvent(event('mousedown'), null, ticket);
   assert.deepEqual(closing.sent, ['ensureContextMenuClosed', 'mousedown']);
-  // Without the stop on the id 0 the contextmenu of a right press the door answered 0 for would be sent too, and the
-  // watcher would stay.
-  const noStop = source.replace('        if (!lastEventId)\n          break;\n', '');
-  assert.notEqual(noStop, source);
-  const again = handler(noStop, [0, 3]);
-  await again.h._dispatchMouseEvent(event('mousedown', 2), null, ticket);
-  assert.deepEqual(again.sent, ['mousedown', 'contextmenu']);
   const keeps = source.replace('        if (!lastEventId)\n          this._disposeDragGestureWatcher();\n', '');
   assert.notEqual(keeps, source);
   const watcher = handler(keeps, [0]);

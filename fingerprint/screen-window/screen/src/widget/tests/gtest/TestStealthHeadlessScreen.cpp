@@ -26,6 +26,8 @@
 #include "mozilla/widget/ScreenManager.h"
 #include "mozilla/widget/StealthHeadlessFrame.h"
 #include "mozilla/widget/StealthHeadlessScreen.h"
+#include "nsIWidget.h"
+#include "nsIWidgetListener.h"
 
 using namespace mozilla;
 
@@ -266,4 +268,127 @@ TEST(StealthClientToWindowMargin, AMaximizedWindowHasTheBorderOnEverySide)
       gfx::StealthDeclaredMaximizedClientToWindowMargin(f, false));
   EXPECT_EQ(client, LayoutDeviceIntSize(1920, 1009));
   EXPECT_EQ(client.height - (f.mPopupUi - f.mPopupClientTop), 968);
+}
+
+namespace {
+
+// The widget listener of a window: the size it was last told.
+class ListenerSizeRecorder final : public nsIWidgetListener {
+ public:
+  void WindowResized(nsIWidget*, const LayoutDeviceIntSize& aSize) override {
+    mSize = Some(aSize);
+  }
+  Maybe<LayoutDeviceIntSize> mSize;
+};
+
+}  // namespace
+
+// A headless top-level window has ONE client area, and every reader gets it:
+// the listener (told by HeadlessWidget::ResizeInternal), the widget's own
+// getters (GetClientSize and GetClientBounds, read by the chrome docshell's
+// first size, ResizeClient and the compositor), and the margin and offset
+// (NormalSizeModeClientToWindowMargin, GetClientOffset). RED on the old code:
+// the listener was told the bounds minus the declared margin, while HeadlessWidget
+// had no getters of its own, so GetClientBounds was the full bounds at offset 0
+// and the margin was empty: two client areas, and Mozilla's rounding on the
+// wrong one (624 device pixels instead of 625 at 125%). The window is created
+// as a page's popup is: no app window, so no custom titlebar, and the popup
+// margin (the border, the client top) at 125%.
+TEST(StealthClientToWindowMargin, ANormalWindowHasOneClientArea)
+{
+  const Declared declared;
+  const gfx::StealthWindowFrame& f = kRetailFrames[1].mFrame;
+  const LayoutDeviceIntMargin margin =
+      gfx::StealthDeclaredClientToWindowMargin(f, false);
+  const LayoutDeviceIntRect bounds(40, 30, 643, 597);
+
+  ListenerSizeRecorder listener;
+  RefPtr<nsIWidget> window = nsIWidget::CreateHeadlessWidget();
+  ASSERT_TRUE(window);
+  window->SetWidgetListener(&listener);
+  ASSERT_TRUE(NS_SUCCEEDED(window->Create(nullptr, bounds, widget::InitData())));
+  window->Resize(DesktopSize(bounds.Width(), bounds.Height()), false);
+
+  // The 643x597 window of a 500x400 popup at 125%: a 625x550 client area.
+  const LayoutDeviceIntSize client =
+      widget::StealthClientSizeWithin(bounds.Size(), margin);
+  EXPECT_EQ(client, LayoutDeviceIntSize(625, 550));
+  ASSERT_TRUE(listener.mSize.isSome());
+  EXPECT_EQ(*listener.mSize, client);
+  EXPECT_EQ(window->GetClientSize(), client);
+  EXPECT_EQ(window->GetClientBounds(),
+            LayoutDeviceIntRect(bounds.X() + margin.left, bounds.Y() + margin.top,
+                                client.width, client.height));
+  EXPECT_EQ(window->GetClientBounds().Size(), *listener.mSize);
+  EXPECT_EQ(window->GetClientOffset(),
+            LayoutDeviceIntPoint(margin.left, margin.top));
+  EXPECT_EQ(window->NormalSizeModeClientToWindowMargin(), margin);
+  EXPECT_EQ(window->NormalSizeModeClientToWindowSizeDifference(),
+            LayoutDeviceIntSize(margin.LeftRight(), margin.TopBottom()));
+  window->SetWidgetListener(nullptr);
+}
+
+// The same in the maximized size mode: the margin is the maximized one (a
+// border on every side for a window with a custom titlebar, the client top on
+// top for a popup, which this window is), and the listener and the getters
+// still agree. The normal-mode margin getter stays the normal margin: it is
+// what a window is sized from before it is shown. RED on the old code for the
+// same reason as above.
+TEST(StealthClientToWindowMargin, AMaximizedWindowHasOneClientArea)
+{
+  const Declared declared;
+  const gfx::StealthWindowFrame& f = kRetailFrames[1].mFrame;
+  const LayoutDeviceIntMargin maximized =
+      gfx::StealthDeclaredMaximizedClientToWindowMargin(f, false);
+  const LayoutDeviceIntRect bounds(-9, -9, 1938, 1050);
+
+  ListenerSizeRecorder listener;
+  RefPtr<nsIWidget> window = nsIWidget::CreateHeadlessWidget();
+  ASSERT_TRUE(window);
+  window->SetWidgetListener(&listener);
+  ASSERT_TRUE(NS_SUCCEEDED(window->Create(nullptr, bounds, widget::InitData())));
+  // Not shown, so the size mode alone changes: the size is given as a maximized
+  // window is.
+  window->SetSizeMode(nsSizeMode_Maximized);
+  window->Resize(DesktopSize(bounds.Width(), bounds.Height()), false);
+
+  const LayoutDeviceIntSize client =
+      widget::StealthClientSizeWithin(bounds.Size(), maximized);
+  EXPECT_EQ(client, LayoutDeviceIntSize(1920, 1003));
+  ASSERT_TRUE(listener.mSize.isSome());
+  EXPECT_EQ(*listener.mSize, client);
+  EXPECT_EQ(window->GetClientSize(), client);
+  EXPECT_EQ(window->GetClientBounds(),
+            LayoutDeviceIntRect(bounds.X() + maximized.left,
+                                bounds.Y() + maximized.top, client.width,
+                                client.height));
+  EXPECT_EQ(window->GetClientOffset(),
+            LayoutDeviceIntPoint(maximized.left, maximized.top));
+  EXPECT_EQ(window->NormalSizeModeClientToWindowMargin(),
+            gfx::StealthDeclaredClientToWindowMargin(f, false));
+  window->SetWidgetListener(nullptr);
+}
+
+// With the engine off the window is stock Firefox's: the client area is the
+// bounds at offset 0 and the margin is empty.
+TEST(StealthClientToWindowMargin, TheEngineOffLeavesMozillasClientArea)
+{
+  for (const char* pref : kPrefs) {
+    Preferences::ClearUser(pref);
+  }
+  const LayoutDeviceIntRect bounds(40, 30, 643, 597);
+  ListenerSizeRecorder listener;
+  RefPtr<nsIWidget> window = nsIWidget::CreateHeadlessWidget();
+  ASSERT_TRUE(window);
+  window->SetWidgetListener(&listener);
+  ASSERT_TRUE(NS_SUCCEEDED(window->Create(nullptr, bounds, widget::InitData())));
+  window->Resize(DesktopSize(bounds.Width(), bounds.Height()), false);
+
+  ASSERT_TRUE(listener.mSize.isSome());
+  EXPECT_EQ(*listener.mSize, bounds.Size());
+  EXPECT_EQ(window->GetClientBounds(), bounds);
+  EXPECT_EQ(window->GetClientOffset(), LayoutDeviceIntPoint(0, 0));
+  EXPECT_EQ(window->NormalSizeModeClientToWindowMargin(),
+            LayoutDeviceIntMargin());
+  window->SetWidgetListener(nullptr);
 }

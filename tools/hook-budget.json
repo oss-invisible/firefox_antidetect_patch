@@ -371,6 +371,7 @@
  "widget/gtk/nsWindow.cpp|fingerprint/screen-window/occlusion": 3,
  "widget/gtk/nsWindow.h|fingerprint/screen-window/geometry": 1,
  "widget/headless/HeadlessWidget.cpp|fingerprint/screen-window/geometry": 5,
+ "widget/headless/HeadlessWidget.h|fingerprint/screen-window/geometry": 3,
  "widget/headless/moz.build|fingerprint/screen-window/geometry": 2,
  "widget/headless/moz.build|fingerprint/screen-window/screen": 2,
  "widget/moz.build|automation/input": 1,

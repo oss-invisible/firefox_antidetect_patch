@@ -5,10 +5,11 @@
 // What the door of Juggler does with a mouse press and a wheel while a popup of
 // the browser window is open (dom/base/StealthJugglerRollup.h, the decision of
 // nsWindow::DealWithPopups). The door's own method needs a window, so the
-// decision is a function of the rollup listener and of the screen rectangle of
-// each popup widget, and this test gives both: a mock nsIRollupListener, and a
-// table of rectangles by widget. The widgets are never dereferenced; they are
-// only addresses that the table and the mock agree on.
+// decision is a function of the rollup listener and of the geometry of each
+// popup widget (its screen rectangle and whether its popup is open), and this
+// test gives both: a mock nsIRollupListener, and a table of geometries by
+// widget. The widgets are never dereferenced; they are only addresses that the
+// table and the mock agree on.
 
 #include <map>
 
@@ -68,15 +69,23 @@ class MockRollupListener final : public nsIRollupListener {
   AllowAnimations mAnimations = AllowAnimations::No;
 };
 
-// The popup is the rectangle (100, 100) to (200, 200) in screen coordinates.
-struct Bounds {
+// The popup is the rectangle (100, 100) to (200, 200) in screen coordinates, and
+// every popup is open unless the test says it is not.
+struct Geometry {
   std::map<nsIWidget*, LayoutDeviceIntRect> mRects{
       {AsWidget(&sPopupSlot), LayoutDeviceIntRect(100, 100, 100, 100)},
       {AsWidget(&sChainSlot[0]), LayoutDeviceIntRect(100, 100, 100, 100)},
       {AsWidget(&sChainSlot[1]), LayoutDeviceIntRect(300, 100, 100, 100)},
   };
-  LayoutDeviceIntRect operator()(nsIWidget* aWidget) const {
-    return mRects.at(aWidget);
+  std::map<nsIWidget*, bool> mNotOpen;
+  // A popup that is opening or hiding: its widget still has the rectangle it
+  // had, and the rollup listener still returns it.
+  void NotOpen(char* aSlot) { mNotOpen[AsWidget(aSlot)] = true; }
+  StealthPopupGeometry operator()(nsIWidget* aWidget) const {
+    StealthPopupGeometry geometry;
+    geometry.mBounds = mRects.at(aWidget);
+    geometry.mOpen = mNotOpen.find(aWidget) == mNotOpen.end();
+    return geometry;
   }
 };
 
@@ -85,12 +94,13 @@ const LayoutDeviceIntPoint kInside(150, 150);
 
 StealthMouseRollup Mouse(MockRollupListener& aListener, bool aIsPress,
                          const LayoutDeviceIntPoint& aPoint, int32_t aButton,
-                         int32_t aClickCount) {
+                         int32_t aClickCount,
+                         const Geometry& aGeometry = Geometry()) {
   // The door holds one across the dispatch; the decision stores the last
   // rolled-up popup in it.
   widget::nsAutoRollup autoRollup;
   return StealthJugglerMouseRollup(&aListener, aIsPress, aPoint, aButton,
-                                   aClickCount, Bounds());
+                                   aClickCount, aGeometry);
 }
 
 }  // namespace
@@ -194,7 +204,7 @@ TEST(StealthJugglerRollup, AMoveOrAReleaseOutsideRollsNothingUpAndGoesToTheWindo
 TEST(StealthJugglerRollup, WithNoListenerOrNoPopupNothingHappens)
 {
   StealthMouseRollup none = StealthJugglerMouseRollup(
-      nullptr, true, kOutside, 0, 1, Bounds());
+      nullptr, true, kOutside, 0, 1, Geometry());
   EXPECT_FALSE(none.mConsumed);
   EXPECT_EQ(none.mPopup, nullptr);
   MockRollupListener listener;
@@ -202,7 +212,7 @@ TEST(StealthJugglerRollup, WithNoListenerOrNoPopupNothingHappens)
   StealthMouseRollup noPopup = Mouse(listener, true, kOutside, 0, 1);
   EXPECT_EQ(listener.mRollups, 0);
   EXPECT_FALSE(noPopup.mConsumed);
-  EXPECT_FALSE(StealthJugglerWheelRollup(nullptr, kOutside, Bounds()));
+  EXPECT_FALSE(StealthJugglerWheelRollup(nullptr, kOutside, Geometry()));
 }
 
 TEST(StealthJugglerRollup, ASubmenuOfTheSameTypeKeepsTheChainAndAHigherOneRollsOnlyItsTypeUp)
@@ -236,12 +246,12 @@ TEST(StealthJugglerRollup, AWheelOutsideIsConsumedAndRollsNothingUpWhenThePopupD
   MockRollupListener listener;
   listener.mConsumeWheel = true;
   listener.mRollupOnWheel = false;
-  EXPECT_TRUE(StealthJugglerWheelRollup(&listener, kOutside, Bounds()));
+  EXPECT_TRUE(StealthJugglerWheelRollup(&listener, kOutside, Geometry()));
   EXPECT_EQ(listener.mRollups, 0);
 
   // A popup that does not consume it (an arrow panel) lets the page have it.
   listener.mConsumeWheel = false;
-  EXPECT_FALSE(StealthJugglerWheelRollup(&listener, kOutside, Bounds()));
+  EXPECT_FALSE(StealthJugglerWheelRollup(&listener, kOutside, Geometry()));
   EXPECT_EQ(listener.mRollups, 0);
 }
 
@@ -251,7 +261,7 @@ TEST(StealthJugglerRollup, AWheelRollsTheAutocompleteListUpWithNoPoint)
   listener.mConsumeWheel = true;
   listener.mRollupOnWheel = true;
   listener.mRollupResult = true;
-  EXPECT_TRUE(StealthJugglerWheelRollup(&listener, kOutside, Bounds()));
+  EXPECT_TRUE(StealthJugglerWheelRollup(&listener, kOutside, Geometry()));
   EXPECT_EQ(listener.mRollups, 1);
   EXPECT_FALSE(listener.mHadPoint);
   EXPECT_EQ(listener.mCount, UINT32_MAX);
@@ -261,6 +271,78 @@ TEST(StealthJugglerRollup, AWheelInsideThePopupIsThePopupsOwn)
 {
   MockRollupListener listener;
   listener.mRollupOnWheel = true;
-  EXPECT_FALSE(StealthJugglerWheelRollup(&listener, kInside, Bounds()));
+  EXPECT_FALSE(StealthJugglerWheelRollup(&listener, kInside, Geometry()));
   EXPECT_EQ(listener.mRollups, 0);
+}
+
+// A popup that the rollup listener returns while it is opening (showing,
+// positioning, opening) or in its hiding animation has the bounds of its widget
+// from before the move or the resize: they catch up at the next refresh tick.
+// Mozilla's own hit test counts only the popups that are open and visible
+// (nsXULPopupManager::GetVisiblePopups), so a point that only such a stale
+// rectangle holds is not inside any popup.
+TEST(StealthJugglerRollup, APopupThatIsNotOpenHoldsNoPointWhateverItsStaleRectangleSays)
+{
+  Geometry hiding;
+  hiding.NotOpen(&sPopupSlot);
+
+  // The release (or the move) that follows a press that closed the popup, sent
+  // one round trip later: it is the window's, not the closing popup's.
+  MockRollupListener release;
+  StealthMouseRollup up = Mouse(release, false, kInside, 0, 1, hiding);
+  EXPECT_EQ(up.mPopup, nullptr);
+  EXPECT_FALSE(up.mConsumed);
+  EXPECT_EQ(release.mRollups, 0);
+
+  // The next press at the same point: outside, so it rolls up as DealWithPopups
+  // does whatever the listener answers (and the listener answers for a popup
+  // that is already going away), and goes to the window.
+  MockRollupListener press;
+  press.mRollupResult = false;
+  StealthMouseRollup down = Mouse(press, true, kInside, 0, 1, hiding);
+  EXPECT_EQ(down.mPopup, nullptr);
+  EXPECT_FALSE(down.mConsumed);
+  EXPECT_EQ(press.mRollups, 1);
+  EXPECT_EQ(press.mPoint, kInside);
+
+  // The same popup, open: the point is inside it (the control that keeps the
+  // inside test alive).
+  MockRollupListener open;
+  EXPECT_EQ(Mouse(open, false, kInside, 0, 1).mPopup, AsWidget(&sPopupSlot));
+  EXPECT_EQ(Mouse(open, true, kInside, 0, 1).mPopup, AsWidget(&sPopupSlot));
+  EXPECT_EQ(open.mRollups, 0);
+}
+
+TEST(StealthJugglerRollup, AMenuOfTheChainThatIsNotOpenIsNotInsideButTheOpenOnesAre)
+{
+  Geometry parentClosing;
+  parentClosing.NotOpen(&sChainSlot[1]);
+  MockRollupListener listener;
+  listener.mChain.AppendElement(AsWidget(&sChainSlot[0]));
+  listener.mChain.AppendElement(AsWidget(&sChainSlot[1]));
+  listener.mSameTypeCount = 2;
+  // In the stale rectangle of the parent that is going away: nothing is inside.
+  StealthMouseRollup inStale = Mouse(listener, false, LayoutDeviceIntPoint(350, 150), 0, 1, parentClosing);
+  EXPECT_EQ(inStale.mPopup, nullptr);
+  // In the open one of the chain: inside it.
+  StealthMouseRollup inOpen = Mouse(listener, false, kInside, 0, 1, parentClosing);
+  EXPECT_EQ(inOpen.mPopup, AsWidget(&sPopupSlot));
+  StealthMouseRollup inOpenOfChain = Mouse(listener, false, LayoutDeviceIntPoint(150, 150), 0, 1, [&] {
+    Geometry g;
+    g.NotOpen(&sPopupSlot);
+    g.NotOpen(&sChainSlot[1]);
+    return g;
+  }());
+  EXPECT_EQ(inOpenOfChain.mPopup, AsWidget(&sChainSlot[0]));
+}
+
+TEST(StealthJugglerRollup, AWheelOverAPopupThatIsNotOpenIsOutsideItAndIsConsumed)
+{
+  Geometry hiding;
+  hiding.NotOpen(&sPopupSlot);
+  MockRollupListener listener;
+  listener.mConsumeWheel = true;
+  EXPECT_TRUE(StealthJugglerWheelRollup(&listener, kInside, hiding));
+  // Open, the wheel over the popup is the popup's own.
+  EXPECT_FALSE(StealthJugglerWheelRollup(&listener, kInside, Geometry()));
 }

@@ -7,7 +7,7 @@
 #include <algorithm>
 
 #include "StealthDeclarationGate.h"
-#include "gfxPlatform.h"
+#include "mozilla/widget/HeadlessWidget.h"
 #include "nsIAppWindow.h"
 #include "nsIWebBrowserChrome.h"
 #include "nsIWidget.h"
@@ -45,9 +45,10 @@ bool HasCustomTitlebar(nsIWidget* aWidget) {
   return !!(flags & nsIWebBrowserChrome::CHROME_TOOLBAR);
 }
 
+// Every caller is a HeadlessWidget (its overrides and its ResizeInternal), a
+// widget that only exists when the process is headless.
 bool IsDeclaredHeadlessFrame(nsIWidget* aWidget) {
-  return gfx::StealthEngineActive() && gfxPlatform::IsHeadless() &&
-         HasWindowFrame(aWidget);
+  return gfx::StealthEngineActive() && HasWindowFrame(aWidget);
 }
 
 }  // namespace
@@ -72,26 +73,57 @@ LayoutDeviceIntSize StealthClientSizeWithin(
       std::max(0, aBounds.height - aMargin.TopBottom()));
 }
 
-LayoutDeviceIntSize StealthHeadlessClientSize(
-    nsIWidget* aWidget, const LayoutDeviceIntSize& aBounds) {
+LayoutDeviceIntMargin StealthHeadlessClientMargin(nsIWidget* aWidget) {
   if (!IsDeclaredHeadlessFrame(aWidget)) {
-    return aBounds;
+    return LayoutDeviceIntMargin();
   }
   const nsSizeMode mode = aWidget->SizeMode();
   if (mode == nsSizeMode_Normal) {
-    return StealthClientSizeWithin(
-        aBounds, StealthClientToWindowMargin(aWidget, LayoutDeviceIntMargin()));
+    return StealthClientToWindowMargin(aWidget, LayoutDeviceIntMargin());
   }
   if (mode == nsSizeMode_Maximized) {
     const Maybe<gfx::StealthWindowFrame> frame =
         gfx::StealthDeclaredWindowFrame();
     if (frame) {
-      return StealthClientSizeWithin(
-          aBounds, gfx::StealthDeclaredMaximizedClientToWindowMargin(
-                       *frame, HasCustomTitlebar(aWidget)));
+      return gfx::StealthDeclaredMaximizedClientToWindowMargin(
+          *frame, HasCustomTitlebar(aWidget));
     }
   }
-  return aBounds;
+  return LayoutDeviceIntMargin();
+}
+
+LayoutDeviceIntSize StealthHeadlessClientSize(
+    nsIWidget* aWidget, const LayoutDeviceIntSize& aBounds) {
+  if (!IsDeclaredHeadlessFrame(aWidget)) {
+    return aBounds;
+  }
+  return StealthClientSizeWithin(aBounds, StealthHeadlessClientMargin(aWidget));
+}
+
+LayoutDeviceIntRect StealthHeadlessClientBounds(
+    nsIWidget* aWidget, const LayoutDeviceIntRect& aBounds) {
+  if (!IsDeclaredHeadlessFrame(aWidget)) {
+    return aBounds;
+  }
+  const LayoutDeviceIntMargin margin = StealthHeadlessClientMargin(aWidget);
+  return LayoutDeviceIntRect(
+      aBounds.TopLeft() + LayoutDeviceIntPoint(margin.left, margin.top),
+      StealthClientSizeWithin(aBounds.Size(), margin));
+}
+
+// The overrides declared in HeadlessWidget.h: one call each, so the getters
+// answer the area the listener is told.
+LayoutDeviceIntRect HeadlessWidget::GetClientBounds() {
+  return StealthHeadlessClientBounds(this, GetBounds());
+}
+
+LayoutDeviceIntPoint HeadlessWidget::GetClientOffset() {
+  const LayoutDeviceIntMargin margin = StealthHeadlessClientMargin(this);
+  return LayoutDeviceIntPoint(margin.left, margin.top);
+}
+
+LayoutDeviceIntMargin HeadlessWidget::NormalSizeModeClientToWindowMargin() {
+  return StealthClientToWindowMargin(this, LayoutDeviceIntMargin());
 }
 
 void StealthMaximizedResize(nsIWidget* aWidget, int32_t aWidth, int32_t aHeight,

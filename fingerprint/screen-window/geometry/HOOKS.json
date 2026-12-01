@@ -379,6 +379,30 @@
   "test": "gtest:StealthWindowGeometry.AMaximizedPopupOfNoSizeIsTheMaximizedWindow"
  },
  {
+  "file": "widget/headless/HeadlessWidget.h",
+  "function": "class HeadlessWidget final : public nsIWidget {",
+  "kind": "add",
+  "form": "member",
+  "line": "  LayoutDeviceIntRect GetClientBounds() override;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthClientToWindowMargin.ANormalWindowHasOneClientArea"
+ },
+ {
+  "file": "widget/headless/HeadlessWidget.h",
+  "function": "class HeadlessWidget final : public nsIWidget {",
+  "kind": "add",
+  "form": "member",
+  "line": "  LayoutDeviceIntPoint GetClientOffset() override;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthClientToWindowMargin.ANormalWindowHasOneClientArea"
+ },
+ {
+  "file": "widget/headless/HeadlessWidget.h",
+  "function": "class HeadlessWidget final : public nsIWidget {",
+  "kind": "add",
+  "form": "member",
+  "line": "  LayoutDeviceIntMargin NormalSizeModeClientToWindowMargin() override;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthClientToWindowMargin.ANormalWindowHasOneClientArea"
+ },
+ {
   "file": "widget/headless/moz.build",
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
@@ -445,23 +469,6 @@
   "form": "registration",
   "line": "#include \"StealthFullscreen.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "gtest:StealthFullscreen.TheRectOrTakesTheDeclaredScreenAndElseMozillas"
- },
- {
-  "file": "widget/nsIWidget.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"mozilla/widget/StealthHeadlessFrame.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption"
- },
- {
-  "file": "widget/nsIWidget.cpp",
-  "function": "LayoutDeviceIntSize nsIWidget::NormalSizeModeClientToWindowSizeDifference() {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "  auto margin = mozilla::widget::StealthClientToWindowMargin(this, NormalSizeModeClientToWindowMargin());  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "removed": "  auto margin = NormalSizeModeClientToWindowMargin();",
-  "test": "gtest:StealthClientToWindowMargin.TheMainWindowHasTheBorderAndNoTitlebar"
  },
  {
   "file": "widget/nsIWidget.cpp",

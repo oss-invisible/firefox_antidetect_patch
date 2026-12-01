@@ -417,6 +417,20 @@ index e6c4d1ed2c50fa2d5b5e68c0325ddf2b16c5bff0..ecb9f6ed8d3b39d33a79f3c52ddf5150
          }
        }
        break;
+diff --git a/widget/headless/HeadlessWidget.h b/widget/headless/HeadlessWidget.h
+index 1031bf358bcdb101d15f169e32823edb935a0c27..6bcaa82f29718c9fce7029610f2dfed4e8af2b51 100644
+--- a/widget/headless/HeadlessWidget.h
++++ b/widget/headless/HeadlessWidget.h
+@@ -69,6 +69,9 @@ class HeadlessWidget final : public nsIWidget {
+   bool IsEnabled() const override;
+   void SetFocus(Raise, mozilla::dom::CallerType aCallerType) override;
+   LayoutDeviceIntRect GetBounds() override { return mBounds; }
++  LayoutDeviceIntRect GetClientBounds() override;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++  LayoutDeviceIntPoint GetClientOffset() override;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++  LayoutDeviceIntMargin NormalSizeModeClientToWindowMargin() override;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+   void Invalidate(const LayoutDeviceIntRect& aRect) override {
+     // TODO: see if we need to do anything here.
+   }
 diff --git a/widget/headless/moz.build b/widget/headless/moz.build
 index 7af6ff99d281ce574ebf59c2b5206baa5edce61e..3c9bb91b77b09e080df606f92dcc45b13f526132 100644
 --- a/widget/headless/moz.build
@@ -482,29 +496,19 @@ index e54e8a60178d66af8d373f49c8d1872bd09f8406..fa965fd9cf05c3969412c8ba102528f6
    return NS_OK;
  }
 diff --git a/widget/nsIWidget.cpp b/widget/nsIWidget.cpp
-index 39411305c2b853b90a386d88b0c1fbae9449796e..928200220e1464a386f867911bd4a702f62a24e3 100644
+index 39411305c2b853b90a386d88b0c1fbae9449796e..032d61027ddf62e951b9383fde58a73f6c915ee3 100644
 --- a/widget/nsIWidget.cpp
 +++ b/widget/nsIWidget.cpp
-@@ -83,6 +83,9 @@
+@@ -83,6 +83,8 @@
  #include "gfxUtils.h"  // for ToDeviceColor
  #include "mozilla/layers/CompositorSession.h"
  
 +#include "StealthFullscreen.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+#include "mozilla/widget/StealthHeadlessFrame.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +
  static mozilla::LazyLogModule sBaseWidgetLog("BaseWidget");
  
  #ifdef DEBUG
-@@ -631,7 +634,7 @@ nsIntSize nsIWidget::CustomCursorSize(const Cursor& aCursor) {
- }
- 
- LayoutDeviceIntSize nsIWidget::NormalSizeModeClientToWindowSizeDifference() {
--  auto margin = NormalSizeModeClientToWindowMargin();
-+  auto margin = mozilla::widget::StealthClientToWindowMargin(this, NormalSizeModeClientToWindowMargin());  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-   MOZ_ASSERT(margin.top >= 0, "Window should be bigger than client area");
-   MOZ_ASSERT(margin.left >= 0, "Window should be bigger than client area");
-   MOZ_ASSERT(margin.right >= 0, "Window should be bigger than client area");
-@@ -864,7 +867,7 @@ void nsIWidget::InfallibleMakeFullScreen(bool aFullScreen) {
+@@ -864,7 +866,7 @@ void nsIWidget::InfallibleMakeFullScreen(bool aFullScreen) {
      }
  
      // Move to fill the screen.

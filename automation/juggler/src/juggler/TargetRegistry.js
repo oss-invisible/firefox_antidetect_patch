@@ -38,15 +38,35 @@ function rootKey(browserId, rootId) {
 // (juggler/tests/explicit_size_flag_is_free.test.mjs).
 const JUGGLER_WINDOW_EXPLICIT_SIZE = 1 << 1;
 
+// Whether a window is a popup that a page asked for (window.open with popup
+// features): it carries all of Mozilla's minimal-popup chrome flags. A window
+// Juggler opens for a page of the client, and a tab opened in one, does not.
+function isPopupWindow(chromeFlags) {
+  const popup = Ci.nsIWebBrowserChrome.CHROME_MINIMAL_POPUP;
+  return (chromeFlags & popup) === popup;
+}
+
 // The size the page's <browser> is pinned to, or undefined when it follows the
 // window. A window in fullscreen is the screen, content included, as in every
 // Firefox (outer == inner == screen): pinned, the page kept the maximized
 // window's viewport inside a fullscreen window
 // (juggler/tests/fullscreen_releases_the_viewport.test.mjs).
-function pinnedViewportSize(windowInFullscreen, pageViewportSize, contextViewportSize) {
+//
+// The context's default viewport is the client's choice, except when the
+// client says it is only the one the core declares for the main window
+// (Browser.setDefaultViewport, isDeclaredDefault) and the page is a popup:
+// such a popup is sized by Firefox from its own window, as on a real machine,
+// not by that declaration (juggler/tests/a_popup_is_not_pinned_to_the_declared_default_viewport.test.mjs).
+// A viewport the client chose pins a popup that named no size, as upstream
+// Juggler does.
+function pinnedViewportSize(windowInFullscreen, pageViewportSize, contextViewportSize, popupIgnoresContextViewport) {
   if (windowInFullscreen)
     return undefined;
-  return pageViewportSize || contextViewportSize;
+  if (pageViewportSize)
+    return pageViewportSize;
+  if (popupIgnoresContextViewport)
+    return undefined;
+  return contextViewportSize;
 }
 const IDENTITY_NAME = 'JUGGLER ';
 
@@ -294,8 +314,10 @@ export class TargetRegistry {
       // Set by nsWindowWatcher::CalculateChromeFlagsForContent when the
       // window.open features give a size. Such a popup keeps the size the page
       // asked for, as in every Firefox; the context's default viewport is for
-      // tabs and for popups that did not name one.
+      // tabs and for popups that did not name one, unless that viewport is
+      // only the core's declaration (pinnedViewportSize).
       const hasExplicitSize = appWindow && (appWindow.chromeFlags & JUGGLER_WINDOW_EXPLICIT_SIZE) !== 0;
+      const isPopup = !!appWindow && isPopupWindow(appWindow.chromeFlags);
       const openerContext = tab.linkedBrowser.browsingContext.opener;
       let openerTarget;
       if (openerContext) {
@@ -308,7 +330,7 @@ export class TargetRegistry {
       }
       if (!browserContext)
         throw new Error(`Internal error: cannot find context for userContextId=${userContextId}`);
-      const target = new PageTarget(this, window, tab, browserContext, openerTarget);
+      const target = new PageTarget(this, window, tab, browserContext, openerTarget, isPopup);
       target.updateOverridesForBrowsingContext(tab.linkedBrowser.browsingContext);
       if (!hasExplicitSize)
         target.updateViewportSize();
@@ -708,7 +730,7 @@ export class TargetRegistry {
 }
 
 export class PageTarget {
-  constructor(registry, win, tab, browserContext, opener) {
+  constructor(registry, win, tab, browserContext, opener, isPopup = false) {
     helper.decorateAsEventEmitter(this);
 
     this._targetId = helper.generateId();
@@ -722,6 +744,8 @@ export class PageTarget {
     this._browserId = this._linkedBrowser.browsingContext.browserId;
     this._browserContext = browserContext;
     this._viewportSize = undefined;
+    // A window.open popup of a page, not a tab (isPopupWindow).
+    this._isPopup = isPopup;
     // { screencastId } while a screencast is running on this page, undefined
     // otherwise. One per window: the capture module holds a single sink.
     this._screencastInfo = undefined;
@@ -996,7 +1020,8 @@ export class PageTarget {
     // The "default size" (1) is only respected when the page is opened.
     // Otherwise, explicitly set page viewport prevales over browser context
     // default viewport.
-    const viewportSize = pinnedViewportSize(this._window.fullScreen, this._viewportSize, this._browserContext.defaultViewportSize);
+    const viewportSize = pinnedViewportSize(this._window.fullScreen, this._viewportSize, this._browserContext.defaultViewportSize,
+        this._isPopup && this._browserContext.defaultViewportIsDeclared);
     if (viewportSize) {
       const {width, height} = viewportSize;
       this._linkedBrowser.style.setProperty('width', width + 'px');
@@ -1359,6 +1384,9 @@ class BrowserContext {
     this.ignoreHTTPSErrors = undefined;
     this.downloadOptions = undefined;
     this.defaultViewportSize = undefined;
+    // The default viewport is the one the core declares for the main window,
+    // not one the client chose (Browser.setDefaultViewport, isDeclaredDefault).
+    this.defaultViewportIsDeclared = false;
     this.deviceScaleFactor = undefined;
     this.defaultUserAgent = null;
     this.requestInterceptionEnabled = undefined;
@@ -1622,6 +1650,7 @@ class BrowserContext {
 
   async setDefaultViewport(viewport) {
     this.defaultViewportSize = viewport ? viewport.viewportSize : undefined;
+    this.defaultViewportIsDeclared = !!(viewport && viewport.isDeclaredDefault);
     this.deviceScaleFactor = viewport ? viewport.deviceScaleFactor : undefined;
     await Promise.all(Array.from(this.pages).map(page => page.updateViewportSize()));
   }

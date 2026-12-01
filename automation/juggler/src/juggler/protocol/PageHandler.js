@@ -32,6 +32,10 @@ const MAX_EVENTS_BEFORE_FRAME = 1000;
 // How long Page.screenshot tries again an error of drawSnapshot (a document in navigation throws one) before it
 // throws it. An estimate, to be read against the bench.
 const SNAPSHOT_RETRY_MS = 5000;
+// How long a release waits for the popup its press opened (a select dropdown) to say `popupshown`. The popup says it
+// after its first layout, one refresh away; a popup that never says it must not stop the input, so the wait ends here and
+// the release goes on, with a line in the log.
+const POPUP_SHOWN_WAIT_MS = 1000;
 
 /* STEALTHFOX_HUMANIZE_HOOK v1
  *
@@ -226,6 +230,10 @@ export class PageHandler {
     }
 
     this._isDragging = false;
+    // The popup that opened (`popupshowing`) between the press of this gesture and its release, and the call that
+    // stops the watching for it (_watchPopupOpenedByPress).
+    this._popupOfPress = null;
+    this._popupWatch = null;
     // Whether the drag door has sent this gesture's `dragenter`: the platform's drop target sends one before the
     // first `dragover` of a session, and one only.
     this._dragEntered = false;
@@ -392,6 +400,7 @@ export class PageHandler {
     this._ackedEvents?.clear();
     for (const watcher of this._pendingEventWatchers)
       watcher.dispose();
+    this._dropPopupWatch();
     helper.removeListeners(this._eventListeners);
   }
 
@@ -1624,6 +1633,67 @@ export class PageHandler {
     return this._isDragging || !!this._dragGestureWatcher?.hasEvent('dragstart');
   }
 
+  /**
+   * The press of a gesture may open a popup of the browser window: the select dropdown, which the content process asks
+   * for with Forms:ShowDropDown. The popup is not shown at once: it goes through `showing`, and its first layout comes
+   * one refresh later, after the release of a click that Juggler sends a round trip behind its press. SelectParent
+   * passes a mouseup on only when the popup's state is `open` (SelectParent.sys.mjs, the `mouseup` case), and the state
+   * becomes `open` just before `popupshown`: a release sent in between is lost, and the page never sees the click's
+   * mouseup. A real mouse is a human's time behind its press. So the press watches for the popup that opens, and the
+   * release (_waitForPopupOfPress) waits on the condition, not on a time. Tooltips and popups that stay open by
+   * themselves are not rolled up by a press and are not waited for.
+   */
+  _watchPopupOpenedByPress(win) {
+    this._dropPopupWatch();
+    const doc = win.document;
+    const onShowing = event => {
+      const popup = event.target;
+      if (popup.localName === 'tooltip' || popup.getAttribute('noautohide') === 'true')
+        return;
+      this._popupOfPress = popup;
+    };
+    doc.addEventListener('popupshowing', onShowing, true);
+    this._popupWatch = () => doc.removeEventListener('popupshowing', onShowing, true);
+  }
+
+  _dropPopupWatch() {
+    const stop = this._popupWatch;
+    this._popupWatch = null;
+    this._popupOfPress = null;
+    if (stop)
+      stop();
+  }
+
+  /**
+   * Until the popup that the press opened has said `popupshown`, bounded by POPUP_SHOWN_WAIT_MS. Nothing to wait for
+   * when the press opened no popup, or the popup is already past `showing` (shown, or on its way out).
+   */
+  async _waitForPopupOfPress() {
+    const popup = this._popupOfPress;
+    this._dropPopupWatch();
+    if (!popup || popup.state !== 'showing')
+      return;
+    const how = await new Promise(resolve => {
+      let timer = null;
+      const finish = result => {
+        clearTimeout(timer);
+        popup.removeEventListener('popupshown', onShown);
+        popup.removeEventListener('popuphiding', onHiding);
+        resolve(result);
+      };
+      const onShown = () => finish('shown');
+      const onHiding = () => finish('hiding');
+      popup.addEventListener('popupshown', onShown);
+      popup.addEventListener('popuphiding', onHiding);
+      timer = setTimeout(() => finish('expired'), POPUP_SHOWN_WAIT_MS);
+    });
+    if (how === 'expired') {
+      const what = `popup ${popup.id || popup.localName} did not say popupshown within ${POPUP_SHOWN_WAIT_MS} ms of its press, the release goes on`;
+      dump(`WARNING: ${what}\n`);
+      tracePageHandler('page-handler', what, {popup: popup.id, state: popup.state});
+    }
+  }
+
   _disposeDragGestureWatcher() {
     if (!this._dragGestureWatcher)
       return;
@@ -1654,6 +1724,7 @@ export class PageHandler {
     this._dragEntered = false;
     this._dragButtons = 0;
     this._disposeDragGestureWatcher();
+    this._dropPopupWatch();
     // A drag session of the parent that the gesture did not end (a reload, a closed page, a release that was
     // refused) ends with the gesture, as undone: nothing was dropped. A session the door already ended is gone
     // from the service, and there is nothing to do. The service has one session for the whole browser: only a
@@ -2188,8 +2259,11 @@ export class PageHandler {
             this._pageEventSink, ['dragstart', 'juggler-drag-finalized'],
             this._pendingEventWatchers);
 
-        const eventNames = button === 2 ? ['mousedown', 'contextmenu'] : ['mousedown'];
-        await sendEvents(eventNames);
+        // The press of a right click is a mousedown and nothing else: Windows sends the contextmenu after the release
+        // (WM_CONTEXTMENU follows WM_RBUTTONUP), so the page sees mousedown, mouseup, auxclick, contextmenu, which is
+        // what the release below sends.
+        this._watchPopupOpenedByPress(win);
+        await sendEvents(['mousedown']);
         // A press the door consumed has no gesture: nothing reached the page, so no `dragstart` can come from it.
         if (!lastEventId)
           this._disposeDragGestureWatcher();
@@ -2259,6 +2333,12 @@ export class PageHandler {
       }
 
       if (type === 'mouseup') {
+        // A popup the press opened is shown before the release goes (see _watchPopupOpenedByPress): a release sent while
+        // it is still `showing` is dropped by the select dropdown's actor.
+        await this._waitForPopupOfPress();
+        // The right button: the mouseup, then the contextmenu, as Windows sends it. The `auxclick` of a right release is
+        // the engine's own, made after the mouseup (EventStateManager), so it comes between the two.
+        const releaseEvents = button === 2 ? ['mouseup', 'contextmenu'] : ['mouseup'];
         // The last chance to notice, and what the watcher holds here is
         // complete: every move of this gesture was answered only once the page
         // had handled it (`_awaitInputHandled`), and a `dragstart` it caused
@@ -2296,10 +2376,10 @@ export class PageHandler {
             } else {
               // The parent never began a session: its release stops its gesture and tells every process that
               // started a drag to stop it (EventStateManager::StopTrackingDragGesture).
-              await sendEvents(['mouseup']);
+              await sendEvents(releaseEvents);
             }
           } else {
-            await sendEvents(['mouseup']);
+            await sendEvents(releaseEvents);
           }
         } finally {
           // The gesture is over either way - including when the branch above

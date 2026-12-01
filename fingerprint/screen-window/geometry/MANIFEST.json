@@ -21,6 +21,7 @@
   "widget/gtk/nsWindow.cpp",
   "widget/gtk/nsWindow.h",
   "widget/headless/HeadlessWidget.cpp",
+  "widget/headless/HeadlessWidget.h",
   "widget/headless/moz.build",
   "widget/moz.build",
   "widget/nsBaseDragService.cpp",
@@ -76,8 +77,8 @@
   "widget/StealthFullscreen.cpp": "dc70186a64ce74e7b6884b4b9070c138a205ae8aecadc61726d939e25b0208cf",
   "widget/StealthFullscreen.h": "729c754fe0556d42eb0c4b260778704b18e6589bd45cdacd22139828d4d64b8d",
   "widget/gtk/StealthFullscreenGtk.cpp": "87662eb8eaecec034517ed7aed2241aa0bfbc4b9e29583271ec3a13fe8d6c713",
-  "widget/headless/StealthHeadlessFrame.cpp": "e75d0fa90c332c6c4eec16c557414bc3d6ffea2bec3048652de4afda73bfb084",
-  "widget/headless/StealthHeadlessFrame.h": "581cfd424bac30bb4cfe3d1c8b96b9ffea8d964d2ba0ae951d7d73a5e5691703",
+  "widget/headless/StealthHeadlessFrame.cpp": "2785f0e7ee797345a3e91515834a66509d0764cb9145584950eb6b6cec62af02",
+  "widget/headless/StealthHeadlessFrame.h": "5f4dd4f5c6cc82717bc6409b05b57ed93284541ae05bdd852a5b1c5013d4b060",
   "widget/tests/gtest/TestStealthFullscreen.cpp": "4c2c81acad3a4fa67224ab0923bb8d40fb8a25fe1a7d4a648c3050c8ff78cdfb",
   "widget/windows/StealthFullscreenWin.cpp": "84ae49aa42519f5e4f30357dbfadc1760ebdbb4a14f5e416d78fa01fa4341172",
   "widget/windows/StealthFullscreenWin.h": "d1491b22e974c00f02d6e044b94ae66e6c9f4726cd49475f97d83029addec692",
@@ -383,6 +384,23 @@
    }
   },
   {
+   "file": "widget/headless/HeadlessWidget.h",
+   "category": "other",
+   "feature": "window-geometry",
+   "prefs": [],
+   "added": 3,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "after GetBounds() in class HeadlessWidget",
+   "notes": "A headless window answers one client area: the overrides of GetClientBounds, GetClientOffset and NormalSizeModeClientToWindowMargin, defined in StealthHeadlessFrame.cpp, give the bounds minus the declared Windows frame of the size mode, the area the listener is told.",
+   "verifier": {
+    "changed": [],
+    "why": "Written with the hook, 2026-12-01."
+   }
+  },
+  {
    "file": "widget/headless/moz.build",
    "category": "other",
    "feature": "window-geometry",
@@ -442,9 +460,9 @@
     "zoom.stealth.screen.width",
     "zoom.stealth.screen.height"
    ],
-   "added": 5,
-   "removed": 2,
-   "hunks": 3,
+   "added": 3,
+   "removed": 1,
+   "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "after #include \"mozilla/widget/ScreenManager.h\"; in nsIWidget::InfallibleMakeFullScreen after the null-screen check, before \"Move to fill the screen\"",
