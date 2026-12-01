@@ -47,6 +47,7 @@ import legs  # noqa: E402
 import mozconfig  # noqa: E402
 import phase  # noqa: E402
 import report  # noqa: E402
+import test_red_on_old as red_on_old  # noqa: E402
 
 BASE = """# the development machines' file
 ac_add_options --enable-release
@@ -532,7 +533,7 @@ def main() -> int:
                    if j.get("runs-on") == runners.get(leg.target)
                    and any(st.get("with", {}).get("name") == "gtest-bin-%s" % leg.leg for st in j.get("steps", []))
                    and any("gtest_run.py" in st.get("run", "") for st in j.get("steps", []))]
-            cross_ok = (cross_ok and len(ran) == 1 and "if" not in ran[0]
+            cross_ok = (cross_ok and len(ran) == 1 and ran[0].get("if") == red_on_old.GTEST_CROSS_IF
                         and all("needs.plan.outputs.gtests == 'true'" in st.get("if", "") for st in ran[0]["steps"]))
         kept = steps.get("The node - keep them", {})
         built = steps.get("The node - its gtest binaries, for a job on GitHub's runners", {})
