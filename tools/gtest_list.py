@@ -18,11 +18,19 @@ unless one of these keeps it out; a condition this file cannot read keeps the te
     the tree the series writes (`tree`, a reader of the Firefox source at UPSTREAM.json's exported_tree, see `git_tree`). Without a tree only the
     first two are read, and `problems` then accepts a record that is narrower than they say.
 
+A folder may hold a CLOSED.json instead of its src/ files (tools/closed.py): its `gtest_suites` rows are the suites of a directory whose files are
+private, derived from them by `closed_rows` when the directory was pinned. `suites` lists those rows, so the file keeps a suite whose sources are
+closed. `problems` derives them again from the directory of every entry it is given (`closed_dirs`), and trusts the pinned rows of the others,
+saying once per entry that it did not verify them.
+
     suites(root, tree)    -> list[dict]       the records, from the series at `root`
     render(rows)          -> str              the bytes of the file
     write(root, tree)     -> str              writes tools/gtest-suites.json, returns one line saying what it holds
-    problems(root, tree)  -> list[Failure]    what `check` reports: a suite defined in the source and missing from the file, a suite the file lists that
-                                              no source defines, a platform the moz.build files contradict, a file that is not what `write` writes
+    closed_rows(dest, directory) -> list[dict] the rows of the suites the files of a closed directory define, as if they were src/<dest> of a folder
+    problems(root, tree, closed_dirs) -> list[Failure]
+                                              what `check` reports: a suite defined in the source and missing from the file, a suite the file lists
+                                              that no source defines, a platform the moz.build files contradict, a file that is not what `write`
+                                              writes, pinned rows that differ from the rows of the closed directory given in `closed_dirs`
     git_tree(source, tree) -> reader | None   `read(path)` is the text of `path` in `tree` of the Firefox repository at `source`, None if it has none
 """
 from __future__ import annotations
@@ -30,11 +38,14 @@ from __future__ import annotations
 import json
 import posixpath
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import closed  # noqa: E402
 import export_paths  # noqa: E402
 import hooks_list  # noqa: E402
 from failure import fail  # noqa: E402
@@ -65,6 +76,8 @@ TOKEN = re.compile(r"\s*(defined|&&|\|\||!|\(|\)|[A-Za-z_]\w*|\d+)")
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 BUILD_FILES = ("moz.build", "*.mozbuild", "*.build")      # the build files of ours under src/: moz.build, and the files a moz.build includes
 PATCH_FILE = re.compile(r"^diff --git a/(\S+) b/")
+CLOSED_TEST = "*"       # the test name of a suite a CLOSED.json lists: its tests are not read here, only the suite and its platforms
+CLOSED_FOLDER = "closed"
 
 
 def _not(v):
@@ -364,9 +377,13 @@ def directory_platforms(read, directory: str) -> set:
 
 def definitions(root: Path) -> dict:
     """(suite, name) -> list of (file name, platforms that compile the test, directory, path in the series): every TEST, TEST_F and TEST_P the series
-    writes, in a file under a folder's src/ and in the lines a folder's hooks.patch adds to a Mozilla file. The directory is the Mozilla path of the file."""
+    writes, in a file under a folder's src/ and in the lines a folder's hooks.patch adds to a Mozilla file. The directory is the Mozilla path of the file.
+    A suite a CLOSED.json lists is one entry (suite, CLOSED_TEST) with no file name, the platforms of its row and the dest as directory."""
     root = Path(root)
     found = {}
+    for entry in closed.entries(root):
+        for row in entry["gtest_suites"]:
+            found.setdefault((row["suite"], CLOSED_TEST), []).append(("", _where(row), entry["dest"], "%s/%s" % (entry["folder"], closed.NAME)))
     for folder in hooks_list.series_names(root):
         src = root / folder / "src"
         if src.is_dir():
@@ -415,7 +432,7 @@ def suites(root: Path, tree=None) -> list:
     def keeps(filename, directory):
         if (filename, directory) not in memo:
             kept = set().union(*listings[filename]) if filename in listings else set(PLATFORMS)
-            if tree is not None:
+            if tree is not None and filename:
                 own = _listed_in(tree, directory, filename)
                 kept &= own if own is not None else set(PLATFORMS)
                 kept &= directory_platforms(tree, directory)
@@ -427,6 +444,19 @@ def suites(root: Path, tree=None) -> list:
         for filename, compiled, directory, _ in places:
             built.setdefault(suite, set()).update(compiled & keeps(filename, directory))
     return [{"suite": suite, "windows_only": built[suite] == {"windows"}, "linux_only": built[suite] == {"linux"}} for suite in sorted(built)]
+
+
+def closed_rows(dest: str, directory) -> list:
+    """The records of the suites the files of `directory` define, read as the files of `dest` in a folder's src/: what a CLOSED.json pins as
+    `gtest_suites`. The moz.build files above `dest` are not seen (no tree), as in `suites` without one."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for rel in closed.files_of_dir(directory):
+            target = root / CLOSED_FOLDER / "src" / dest / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(Path(directory) / rel, target)
+        (root / "SERIES").write_text(CLOSED_FOLDER + "\n", encoding="utf-8")
+        return suites(root)
 
 
 def render(rows: list) -> str:
@@ -449,9 +479,34 @@ def _name(platforms: set) -> str:
     return "windows only" if platforms == {"windows"} else "linux only" if platforms == {"linux"} else "both platforms"
 
 
-def problems(root: Path, tree=None) -> list:
+def _closed_problems(root: Path, closed_dirs: dict | None) -> list:
+    """The pinned rows of every CLOSED.json against the rows derived again from its directory in `closed_dirs` (dest -> directory). An entry
+    with no directory is not verified: its line is printed once and its rows are trusted."""
+    found = []
+    for entry in closed.entries(root):
+        directory = (closed_dirs or {}).get(entry["dest"])
+        if directory is None:
+            print(closed.not_verified(entry["dest"]))
+            continue
+        derived = closed_rows(entry["dest"], directory)
+        if derived != entry["gtest_suites"]:
+            pinned = {r["suite"]: _where(r) for r in entry["gtest_suites"]}
+            now = {r["suite"]: _where(r) for r in derived}
+            wrong = sorted(s for s in set(pinned) | set(now) if pinned.get(s) != now.get(s))
+            what = ", ".join("%s (pinned %s, files %s)" % (s, _name(pinned[s]) if s in pinned else "absent", _name(now[s]) if s in now else "absent")
+                             for s in wrong) or "the rows are not in the order or the form the derivation writes"
+            found.append(fail("%s/%s" % (entry["folder"], closed.NAME),
+                              "its gtest_suites differ from the suites the files of %s in %s define: %s" % (entry["dest"], directory, what),
+                              "do not edit it: write it again with `%s`" % closed.pin_command(entry["folder"], entry["dest"], entry["repo"], entry["path"]),
+                              RULE))
+    return found
+
+
+def problems(root: Path, tree=None, closed_dirs: dict | None = None) -> list:
     """The file is there and holds every suite the series defines, no other, each on the platform moz.build builds it on. With `tree` it is exactly
-    what `write` writes; without, a record may be narrower than the files of the series say (the moz.build files above are not seen), not wider."""
+    what `write` writes; without, a record may be narrower than the files of the series say (the moz.build files above are not seen), not wider.
+    `closed_dirs` (dest -> directory of the files) derives the rows of those closed directories again and reports any difference from the pinned
+    ones; a closed directory it does not hold is not verified and the line saying so is printed."""
     root = Path(root)
     path = root / FILE
     again = "run `%s` (it needs the Firefox source: --source, or FIREFOX_SOURCE)" % WRITE
@@ -471,7 +526,7 @@ def problems(root: Path, tree=None) -> list:
     for (suite, _), places in sorted(definitions(root).items()):
         where.setdefault(suite, places[0][3])
     listed = {r["suite"]: r for r in rows}
-    found = []
+    found = _closed_problems(root, closed_dirs)
     for suite in sorted(set(expected) - set(listed)):
         found.append(fail(FILE, "the suite %s is defined in %s and is not in the file" % (suite, where[suite]), again, RULE))
     for suite in sorted(set(listed) - set(expected)):
