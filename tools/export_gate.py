@@ -34,8 +34,9 @@ tests the build job runs and refuses to write anything into the checkout if one 
      hooks.patch files and not in the checkout's; tools/churn.py writes the rows and needs the release tags). Each is printed as
      `TODO after export: <file>: <what>. Fix: <command or hand step>`; an empty field of any other record, a missing row of a hunk the
      export did not touch, and every other failure of check stay red. check itself is not changed: on the pull request it refuses both.
-     The one test of tools/tests that says the churn rule again over the whole series (RESTATES_CHURN) is red for the same hunks, so it is let
-     through, as a TODO line, exactly when check's own churn failure was and nothing else is red.
+     A test of tools/tests that says the churn rule again over the whole series is red for the same hunks, so it is let through, as a TODO
+     line, exactly when check's own churn failure was and nothing else is red. Which tests those are is written once, next to each test, as
+     `@pytest.mark.restates_churn`, and `restating_churn` collects them from the scratch tree; no list in this file names a test.
   3. Three rules that the pull request round runs and nothing else did, so that a push of a branch the export built was the first to find them
      red. Each one runs the script the round runs, with its arguments, and a script or an input that is missing is a red, never a pass:
        * births, on the SOURCE head's whole tree, with the engine tree's tests (run_engine_tree_tests): `python tools/births.py --tree <that
@@ -53,6 +54,7 @@ There is no switch to skip the gate, and none of these rules has one.
 """
 from __future__ import annotations
 
+import ast
 import glob
 import importlib.util
 import json
@@ -380,9 +382,29 @@ def run_series_check(tree: Path, news: News | None = None, compare_base: str | N
 
 
 # A test of tools/tests that says again, over the whole series, what a tolerated failure of check says about its hooks: it is red for the same
-# rows, so it is let through exactly when check's own failure is (a named test that is renamed or gone is a test of its own: see the tests).
-RESTATES_CHURN = {"tools/tests/test_quiet_anchors.py::test_every_hook_of_the_series_has_its_churn":
-                  ("it is red for the same hunks as check's C18 (no churn row)", CHURN_FIX)}
+# rows, so it is let through exactly when check's own failure is. The test says so itself, with the mark `@pytest.mark.restates_churn` on its
+# `def` (registered in tools/tests/conftest.py); the gate reads the marks from the syntax tree of the scratch tree's tests, so a new test that
+# restates churn is one line next to it and no list here, and tools/tests/test_restating_tests_are_declared.py is red for one that does not say it.
+RESTATES_MARK = "pytest.mark.restates_churn"
+RESTATES_WHY = "it is red for the same hunks as check's C18 (no churn row)"
+
+
+def restating_churn(tree: Path) -> dict:
+    """{test id: (why, fix)} of every test function of tree/tools/tests that carries `@pytest.mark.restates_churn`. A test that is renamed, gone or
+    has lost its mark is not in it, so it is red when it fails (it is never named by a list that could go stale)."""
+    found = {}
+    for path in sorted((tree / "tools" / "tests").glob("test_*.py")):
+        try:
+            module = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError, UnicodeDecodeError):
+            continue
+        for node in module.body:
+            if isinstance(node, ast.FunctionDef) and node.name.startswith("test") and any(
+                    ast.unparse(mark).split("(")[0] == RESTATES_MARK for mark in node.decorator_list):
+                found["tools/tests/%s::%s" % (path.name, node.name)] = (RESTATES_WHY, CHURN_FIX)
+    return found
+
+
 FAILED_TEST = re.compile(r"^FAILED (\S+)", re.MULTILINE)
 NAMED_RED = re.compile(r"^(?:FAILED|ERROR) (\S+)", re.MULTILINE)
 SUMMARY_FAILED = re.compile(r"\b(\d+) (failed|error)")
@@ -607,7 +629,7 @@ def gate(source: Path, head: str, write: Callable[[Path], None], root: Path = RO
         git("-C", str(tree), "add", "-A")
         problems, todo = run_series_check(tree, News.of(root, tree), compare_base)
         # a test that restates a tolerated class is let through only when check's own failure of that class was (and no other C18 is red)
-        mine = RESTATES_CHURN if any("no churn row" in t for t in todo) and not any("C18" in str(p) for p in problems) else None
+        mine = restating_churn(tree) if any("no churn row" in t for t in todo) and not any("C18" in str(p) for p in problems) else None
         problems += run_series_tests(tree, mine, todo, compare_base) + run_ci_script_tests(tree, written, removed)
         if problems:
             raise SystemExit(_with_next(fail(
