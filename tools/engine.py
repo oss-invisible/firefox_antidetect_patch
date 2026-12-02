@@ -1047,12 +1047,25 @@ def _borrow_tag(into: Path, mirror: Path, tag: str) -> None:
     git(into, "update-ref", "refs/tags/%s" % tag, sha)
 
 
-def _fetch_and_apply(into: Path, up: dict, branch: str, mirror: Path | None = None) -> str:
+def _fetch_and_apply(into: Path, up: dict, branch: str, mirror: Path | None = None, closed_dirs: dict | None = None) -> str:
     if mirror is not None:
         _borrow_tag(into, mirror, up["mozilla_tag"])
     else:
         _fetch_tag(into, up)
-    return apply(into, up["mozilla_tag"], branch, force=True)
+    return apply(into, up["mozilla_tag"], branch, force=True, closed_dirs=closed_dirs)
+
+
+def shared_key(up: dict, dirs: dict) -> str:
+    """The name of a shared tree: the tree it holds, so a leg never borrows one made the other way. A directory for every closed dest (or no closed
+    dest in the series): exported_tree. None given: exported_tree_open. Some given: exported_tree_open and a digest of the dests given, for a tree that has
+    those closed files and not the others."""
+    full = up.get("exported_tree") or up["mozilla_tag"]
+    entries = closed_entries()
+    given = sorted(e["dest"] for e in entries if e["dest"] in dirs)
+    if len(given) == len(entries):
+        return full[:12]
+    opened = (up.get("exported_tree_open") or full)[:12]
+    return "%s-%s" % (opened, hashlib.sha256(",".join(given).encode("utf-8")).hexdigest()[:8]) if given else opened
 
 
 #: How long the first leg waits for the node's own fetch of the tag before going to
@@ -1092,13 +1105,14 @@ def _open_lock(path: Path) -> int:
             return os.open(str(path), os.O_RDONLY)
 
 
-def _shared_commit(shared: Path, up: dict, branch: str) -> Path:
+def _shared_commit(shared: Path, up: dict, branch: str, closed_dirs: dict | None = None) -> Path:
     """The series applied once per machine, in `shared`, by whichever leg comes first;
     the others wait on the lock and take it. Returns the repository that holds it. A
     leg that dies holding the lock frees it with its process (flock), and the next one
-    starts over: the commit is marked only once whole."""
+    starts over: the commit is marked only once whole. `closed_dirs` ({dest: directory}) are laid in
+    with their folders, and the tree is named by what it holds (shared_key)."""
     import fcntl  # the build nodes only, which are Linux
-    key = (up.get("exported_tree") or up["mozilla_tag"])[:12]
+    key = shared_key(up, closed_dirs or {})
     repo, mark = shared / key, shared / ("%s.commit" % key)
     shared.mkdir(parents=True, exist_ok=True)
     fd = _open_lock(shared / ("%s.lock" % key))
@@ -1111,14 +1125,14 @@ def _shared_commit(shared: Path, up: dict, branch: str) -> Path:
             if mirror:
                 print("materialize: the tag from the node's own fetch, %s" % mirror)
                 try:
-                    _fetch_and_apply(repo, up, branch, mirror=Path(mirror))
+                    _fetch_and_apply(repo, up, branch, mirror=Path(mirror), closed_dirs=closed_dirs)
                 except (OSError, subprocess.CalledProcessError) as exc:
                     print("materialize: the node's fetch could not be borrowed (%s): from GitHub" % exc)
                     shutil.rmtree(repo, ignore_errors=True)
                     _init_repo(repo)
-                    _fetch_and_apply(repo, up, branch)
+                    _fetch_and_apply(repo, up, branch, closed_dirs=closed_dirs)
             else:
-                _fetch_and_apply(repo, up, branch)
+                _fetch_and_apply(repo, up, branch, closed_dirs=closed_dirs)
             commit = git(repo, "rev-parse", branch).decode().strip()
             mark.write_text(commit + "\n", encoding="utf-8")
             print("materialize: the series applied in %s, for every leg on this machine" % repo)
@@ -1143,23 +1157,20 @@ def materialize(into: Path, branch: str = "engine", shared: Path | None = None, 
 
     `closed_dirs` ({dest: directory}, `--closed`) lays the closed files in with their folders, and the tree is the one UPSTREAM.json's exported_tree
     declares; with a closed dest that has no directory the tree is compared without every closed dest, against exported_tree_open, and a line per
-    missing dest says it was not verified. `require_closed` makes a missing directory a red stop. A leg given directories applies the series itself:
-    the shared tree is made without the closed files."""
+    missing dest says it was not verified. `require_closed` makes a missing directory a red stop. The shared tree is made with the directories the
+    first leg gives and is named by what it holds (shared_key): a leg with other directories applies its own."""
     up = upstream()
     dirs = closed_dirs or {}
     entries, missing = closed_view(dirs, require_closed, command("materialize", "--into", str(into), "--require-closed", "--closed", "<dest>=<dir>"))
     _init_repo(into)
     tag = up["mozilla_tag"]
-    if dirs and shared is not None:
-        print("materialize: closed directories are given: this leg applies the series itself, not in the shared tree")
-        shared = None
     # Each phase timed: on a build node the Linux leg took 5.8 min here twice, Windows
     # 2.4, both starting together (04/11), and nothing said which phase it was.
     began = time.monotonic()
     repo = None
     if shared is not None:
         try:
-            repo = _shared_commit(shared, up, branch)
+            repo = _shared_commit(shared, up, branch, dirs)
         except (OSError, subprocess.CalledProcessError) as exc:
             # A leg that cannot use the shared tree builds its own, as before: slower,
             # never wrong.
@@ -1174,7 +1185,7 @@ def materialize(into: Path, branch: str = "engine", shared: Path | None = None, 
         fetched = time.monotonic()
         alternates = into / ".git" / "objects" / "info" / "alternates"
         alternates.parent.mkdir(parents=True, exist_ok=True)
-        alternates.write_text(str((repo / ".git" / "objects").resolve()) + "\n", encoding="utf-8")
+        alternates.write_text(str((repo / ".git" / "objects").resolve()) + "\n", encoding="utf-8", newline="\n")
         # The tag came one commit deep: the borrowing repository must know where history
         # stops too, or `git log` looks for the tag's parent. The build asks for one
         # (config/milestone.txt's date, for the .rc files) and the Windows leg of
