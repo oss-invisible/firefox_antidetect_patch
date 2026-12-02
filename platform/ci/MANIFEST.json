@@ -273,7 +273,7 @@
   "scripts/ci/test_py_deps.py": "7398692b7c38099207bad5e8ad57bb93f0407e1b2db8993cdb6c2a32ccb9b98d",
   "scripts/ci/test_py_junit.py": "41abd6ecbea49a600c81c7bbe412da3d925476c1584fde5ca87becf696b1c667",
   "scripts/ci/test_red_on_old.py": "67b7f0aa9bec65a676477ecf7353d55fe5fb1dfafd951ec86468e76350ed9a88",
-  "scripts/ci/test_regressions_rounds.py": "09fee88cbe91620693ad87ab830bfad09c4f6cf2db82519067324b7abd98360b",
+  "scripts/ci/test_regressions_rounds.py": "6e0ef3a0aa463d9c9682e07d0cf00178671aa7cdc6eb37f8813f89776a874555",
   "scripts/ci/test_release_builder.py": "4e7664fff9f2c20d9d29f4859bcd35febf6346d619c8e0aa6c405e6b4f19ebc7",
   "scripts/ci/test_release_checks.py": "30d6edb1380f22ee5bce16c8cb7121cd5c3f1c744326693be39e69e04bb8aead",
   "scripts/ci/test_release_graph_unchanged.py": "2e08133da66769d195446a3c763ae0fa0dd04a59d87efbc2e3ef8f313df4ee9f",

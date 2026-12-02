@@ -149,9 +149,11 @@ def cases() -> list:
             vbin = Path(tmp) / "core-tests-venv" / ("Scripts" if os.name == "nt" else "bin")
             vbin.mkdir(parents=True)
             (vbin / "python").write_bytes(b"#!/bin/sh\nexit 0\n")
+            (vbin / "python").chmod(0o755)  # executable, as a venv's python is: on Linux `command -v` skips a file that is not
             gbin = Path(tmp) / "gate-bin"
             gbin.mkdir()
             (gbin / "python").write_bytes(b"#!/bin/sh\nexit 1\n")
+            (gbin / "python").chmod(0o755)
             done = subprocess.run([bash, "-c", ahead.replace("set -euo pipefail", "set -eu") + '\ncommand -v python'], capture_output=True, text=True,
                                   env=dict(os.environ, RUNNER_TEMP=tmp, PATH=str(gbin) + os.pathsep + os.environ["PATH"]))
             which = done.stdout.strip().splitlines()[-1] if done.returncode == 0 and done.stdout.strip() else "exit %s: %s" % (done.returncode, done.stderr)
