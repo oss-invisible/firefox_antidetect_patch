@@ -251,6 +251,45 @@
    "notes": "The offset of an out-of-process frame's layer is snapped to whole device pixels (StealthRemoteLayerOffset), the same rounding as BrowserParent::GetChildProcessOffset."
   },
   {
+   "file": "layout/xul/moz.build",
+   "category": "build",
+   "feature": "window-geometry",
+   "prefs": [],
+   "added": 0,
+   "removed": 0,
+   "hunks": 0,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "the SOURCES list (one line of ours after Mozilla's list)",
+   "notes": "TEMPORARY: registers StealthFrameLogPopup.cpp, the popup evidence log; dropped with the log."
+  },
+  {
+   "file": "layout/xul/nsMenuPopupFrame.cpp",
+   "category": "spoof",
+   "feature": "window-geometry",
+   "prefs": [],
+   "added": 0,
+   "removed": 0,
+   "hunks": 0,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "nsMenuPopupFrame::PerformMove (the call after the popup's screen rect is computed) and the include",
+   "notes": "TEMPORARY: one call that logs, in module StealthFrame, where the popup is anchored and placed; dropped with the log."
+  },
+  {
+   "file": "layout/xul/nsXULPopupManager.cpp",
+   "category": "spoof",
+   "feature": "window-geometry",
+   "prefs": [],
+   "added": 0,
+   "removed": 0,
+   "hunks": 0,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "the popup move of the popup frame (the two calls around the widget move) and the include",
+   "notes": "TEMPORARY: two calls that log, in module StealthFrame, the position the popup frame asks its widget for and what the widget answers after the move; dropped with the log."
+  },
+  {
    "file": "toolkit/actors/AutoCompleteParent.sys.mjs",
    "category": "spoof",
    "feature": "window-geometry",
