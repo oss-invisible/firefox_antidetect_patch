@@ -34,10 +34,11 @@ table that cannot be read in the candidate is RED, unless it could not be read i
 
 DECLARED IMPORTS. A new call into the host that the series makes on purpose is declared in scripts/ci/ab_intended_imports.json (next to this script; --intended
 <json> reads another file): one row per import, {os: linux|windows, library: the string this gate records (a PE: the DLL in lower case; an ELF: the library the
-version names, "" for an unversioned symbol), symbol, folder: the series folder, source: "<tree path>:<line>", why: why no host value reaches a page}. A new host
-import is accepted (reported as "declared", with its source and why) only when a row has its os, library and symbol AND the cited line of the cited file holds the
-call (the symbol, then "(", "::" before it allowed). The file is read from where this script lies: in the series (<root>/platform/ci/src/scripts/ci) at
-<root>/<folder>/src/<tree path>, in the Firefox tree (<root>/scripts/ci) at <root>/<tree path>. A row whose file is missing or whose line lacks the call is RED
+version names, "" for an unversioned symbol), symbol, folder: the series folder, source: "<tree path>" (the FILE, never a line: a line moves with every edit
+of the file, and a ":<n>" suffix is refused), why: why no host value reaches a page}. A new host import is accepted (reported as "declared", with its source,
+the line numbers where the call is, and why) only when a row has its os, library and symbol AND the cited file holds a call of the symbol on any line (the
+symbol, then "(", "::" before it allowed). The file is read from where this script lies: in the series (<root>/platform/ci/src/scripts/ci) at
+<root>/<folder>/src/<tree path>, in the Firefox tree (<root>/scripts/ci) at <root>/<tree path>. A row whose file is missing or holds no call of the symbol is RED
 (and its import stays red); a row whose import the PUBLISHED package already has (any binary of that OS) is RED too: the declaration is stale, the row goes.
 Every `compare` run from the command line also lists, for the pm's read, the rows of the file in use that origin/main's copy of the file lacks (same os, library,
 symbol): a GitHub "::notice title=declared by this branch" header (the count, 0 included) and one "::notice" line per row (os, library, symbol, source, why), and
@@ -361,6 +362,9 @@ def load_intended(path: str = None) -> list:
         if (not isinstance(row, dict) or set(row) != set(INTENDED_KEYS) or not all(isinstance(row[k], str) for k in INTENDED_KEYS)
                 or row["os"] not in ("linux", "windows") or not row["symbol"] or not row["why"].strip()):
             raise ValueError("%s: row %d needs exactly %s (os linux or windows, a symbol, a why)" % (path or INTENDED_FILE, i, ", ".join(INTENDED_KEYS)))
+        problem = source_problem(row["source"], row["folder"])
+        if problem:
+            raise ValueError("%s: row %d: %s" % (path or INTENDED_FILE, i, problem))
     return rows
 
 
@@ -375,23 +379,36 @@ def source_root(script: str = None) -> tuple:
 
 
 def check_row(row: dict, source: tuple = None):
-    """None when the cited line of the cited file holds the call of the row, else what was found (a sentence)."""
-    tree, _, line = row["source"].rpartition(":")
-    parts = (tree + "/" + row["folder"]).split("/")
-    if not tree or not line.isdigit() or int(line) < 1 or tree.startswith("/") or ".." in parts:
-        return "the source %r is not <tree path>:<line>" % row["source"]
+    """None when the cited file of the row holds a call of its symbol on any line, else what was found (a sentence)."""
+    return find_row(row, source)[1]
+
+
+def source_problem(source: str, folder: str = ""):
+    """None when `source` is a tree path of a file (the file, never a line), else the sentence that says how to fix it."""
+    if re.search(r":\d*$", source) and len(source) > 1:
+        return "the source %r cites a line; fix: cite the file only: %s" % (source, source.rsplit(":", 1)[0])
+    parts = (source + "/" + folder).replace("\\", "/").split("/")
+    if not source or source.startswith(("/", "\\")) or ":" in source or ".." in parts:
+        return "the source %r is not a tree path of a file; fix: cite the file only, as a path inside the tree (no leading /, no .., no drive): <tree path>" % source
+    return None
+
+
+def find_row(row: dict, source: tuple = None) -> tuple:
+    """([the 1-based line numbers of the calls of the row's symbol in its cited file], None), or ([], what was found: a sentence)."""
+    tree = row["source"]
+    problem = source_problem(tree, row["folder"])
+    if problem:
+        return [], problem
     root, series = source or source_root()
     where = "%s/src/%s" % (row["folder"], tree) if series else tree
     path = Path(root, row["folder"], "src", tree) if series else Path(root, tree)
     if not path.is_file():
-        return "the file %s is not there" % where
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    if int(line) > len(lines):
-        return "line %s is past the end of %s (%d lines)" % (line, where, len(lines))
-    text = lines[int(line) - 1]
-    if not re.search(r"(?<![A-Za-z0-9_])%s\s*\(" % re.escape(row["symbol"]), text):
-        return "line %s of %s reads %r, which does not call %s(" % (line, where, text.strip()[:120], row["symbol"])
-    return None
+        return [], "the file %s is not there" % where
+    call = re.compile(r"(?<![A-Za-z0-9_])%s\s*\(" % re.escape(row["symbol"]))
+    found = [n for n, text in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1) if call.search(text)]
+    if not found:
+        return [], "no line of %s calls %s(" % (where, row["symbol"])
+    return found, None
 
 
 def linkage_ab(published: dict, candidate: dict, intended=(), source: tuple = None) -> dict:
@@ -403,8 +420,9 @@ def linkage_ab(published: dict, candidate: dict, intended=(), source: tuple = No
       ELF  a versioned symbol: the library its version names (vn_file) is an ELF of the package (by DT_SONAME or basename) that defines the symbol;
            an unversioned symbol: an ELF of the package that the binary loads (DT_NEEDED, followed through the package's own libraries) defines it;
       a new DT_NEEDED: the library is an ELF of the package.
-    Anything else is a call into the host: red, unless a row of `intended` declares it (load_intended: os, library, symbol) and check_row finds the call at the
-    line the row cites: then it is "declared" (reported, with its source and why). A row that check_row refuses is red (intended_invalid), a row whose
+    Anything else is a call into the host: red, unless a row of `intended` declares it (load_intended: os, library, symbol) and check_row finds a call of the
+    symbol in the file the row cites (on any line): then it is "declared" (reported, with its source, the lines of the call and its why). A row that check_row
+    refuses is red (intended_invalid), a row whose
     import the published package already has, in any binary of its OS, is red (intended_stale), and neither accepts an import. A call that is gone is reported."""
     pub = {e["path"]: e for e in published["entries"] if e.get("kind") in LINKED_KINDS}
     cand = {e["path"]: e for e in candidate["entries"] if e.get("kind") in LINKED_KINDS}
@@ -448,13 +466,13 @@ def linkage_ab(published: dict, candidate: dict, intended=(), source: tuple = No
     out = {k: [] for k in ("new_imports", "gone_imports", "new_needed", "gone_needed", "linkage_unreadable", "declared_imports", "intended_invalid", "intended_stale")}
     usable = {}
     for row in intended:
-        found = check_row(row, source)
+        lines, found = find_row(row, source)
         if found:
             out["intended_invalid"].append(dict(row, found=found))
         elif (row["library"], row["symbol"]) in held[row["os"]]:
             out["intended_stale"].append(dict(row))
         else:
-            usable[(row["os"], row["library"], row["symbol"])] = row
+            usable[(row["os"], row["library"], row["symbol"])] = dict(row, lines=lines)
     for path in sorted(set(pub) & set(cand)):
         a, b = pub[path], cand[path]
         if a["sha256"] == b["sha256"]:
@@ -480,7 +498,7 @@ def linkage_ab(published: dict, candidate: dict, intended=(), source: tuple = No
             entry = {"path": path, "library": lib, "symbol": sym, "provider": provider(lib, sym)}
             row = usable.get((os_name, lib, sym))
             if entry["provider"] is None and row:
-                entry["declared"] = {k: row[k] for k in ("folder", "source", "why")}
+                entry["declared"] = {k: row[k] for k in ("folder", "source", "why", "lines")}
                 out["declared_imports"].append(entry)
             out["new_imports"].append(entry)
         for lib, sym in sorted(before - after):
@@ -799,13 +817,15 @@ def summary(report: dict, limit: int = 40) -> str:
             else:
                 what = "%s %s" % (row["library"] or "(unversioned)", row["symbol"]) if "symbol" in row else row["library"]
                 if key.startswith("new"):
-                    host = ("  <-- RED: a new call into the host; fix: remove the call, or declare it in %s (os, library, symbol, series folder, source line, why); "
-                            "rule: a call into the host is accepted only when the series declares it and the declared line holds the call" % INTENDED_NAME
+                    host = ("  <-- RED: a new call into the host; fix: remove the call, or declare it in %s (os, library, symbol, series folder, source file, why); "
+                            "rule: a call into the host is accepted only when the series declares it and the declared file holds a call of the symbol" % INTENDED_NAME
                             if "symbol" in row else "  <-- RED: a new library of the host")
                     if row["provider"] is not None:
                         mark = "  (inside the package: %s)" % row["provider"]
                     elif row.get("declared"):
-                        mark = "  (declared: %s, series folder %s: %s)" % (row["declared"]["source"], row["declared"]["folder"], row["declared"]["why"])
+                        at = row["declared"]["lines"]
+                        mark = "  (declared: %s (line%s %s), series folder %s: %s)" % (row["declared"]["source"], "s" if len(at) > 1 else "", ", ".join(map(str, at)),
+                                                                                     row["declared"]["folder"], row["declared"]["why"])
                     else:
                         mark = host
                 else:
@@ -814,8 +834,8 @@ def summary(report: dict, limit: int = 40) -> str:
         if len(rows) > limit:
             lines.append("  %s: %d more in the report" % (label, len(rows) - limit))
     # the rows of the declared imports that cannot stand, whether or not their import is in this candidate
-    for key, why in (("intended_invalid", "{found}; fix: make the row cite the line that holds the call, or delete the row; "
-                                          "rule: a declared import is accepted only when the cited line of the series holds the call, and an import with a refused row stays red"),
+    for key, why in (("intended_invalid", "{found}; fix: make the row cite the file that holds the call, or delete the row; "
+                                          "rule: a declared import is accepted only when the cited file of the series holds a call of the symbol, and an import with a refused row stays red"),
                      ("intended_stale", "the published package already imports it; fix: delete the row; rule: a declaration lasts only until the import is in the published package")):
         for row in report.get(key, [])[:limit]:
             lines.append("  %-16s %s (%s %s %s): %s  <-- RED" % ("declared import", row["source"], row["os"], row["library"] or "(unversioned)", row["symbol"],

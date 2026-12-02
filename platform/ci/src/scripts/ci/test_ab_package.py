@@ -83,6 +83,7 @@ def package(ja=None, **changes):
 
 
 def compare(old_files, new_files, sources=(), zipped=False, **options):
+    options.setdefault("intended", [])  # the rows of the declared imports are the case's own: never the real file, which one case reads (the end of this file)
     with tempfile.TemporaryDirectory() as tmp:
         ext = "zip" if zipped else "tar.gz"
         old, new = os.path.join(tmp, "old." + ext), os.path.join(tmp, "new." + ext)
@@ -233,8 +234,8 @@ def test_a_changed_text_without_the_archives_is_not_proved_build_identity():
         for name, files in (("a", package(**with_app_constants(APP_CONSTANTS))), ("b", package(**with_app_constants(APP_CONSTANTS.replace(b"20261118120000", b"20261121090000"))))):
             make_tgz(os.path.join(tmp, name + ".tar.gz"), files)
         a, b = (ab_package.list_archive(os.path.join(tmp, n + ".tar.gz")) for n in "ab")
-        assert ab_package.compare(a, b, [])["verdict"] == "red"  # lists only: no content, no proof
-        assert ab_package.compare(a, b, [], os.path.join(tmp, "a.tar.gz"), os.path.join(tmp, "b.tar.gz"))["verdict"] == "green"
+        assert ab_package.compare(a, b, [], intended=[])["verdict"] == "red"  # lists only: no content, no proof
+        assert ab_package.compare(a, b, [], os.path.join(tmp, "a.tar.gz"), os.path.join(tmp, "b.tar.gz"), intended=[])["verdict"] == "green"
 
 
 def test_the_diff_is_capped_and_says_how_many_lines_are_more():
@@ -281,10 +282,12 @@ def test_the_exit_code_is_one_when_red_and_the_report_is_written():
     with tempfile.TemporaryDirectory() as tmp:
         for name, files in (("old", package()), ("new", dict(package(), **{"new-file.txt": b"x"})), ("same", package())):
             make_tgz(os.path.join(tmp, name + ".tar.gz"), files)
-        args = ["compare", os.path.join(tmp, "old.tar.gz"), os.path.join(tmp, "new.tar.gz"), "--report", os.path.join(tmp, "r.json"), "--summary", os.path.join(tmp, "s.md")]
+        Path(tmp, "none.json").write_text("[]", encoding="utf-8")  # the rows of the case: none (the real file is read by one case only)
+        args = ["compare", os.path.join(tmp, "old.tar.gz"), os.path.join(tmp, "new.tar.gz"), "--report", os.path.join(tmp, "r.json"), "--summary", os.path.join(tmp, "s.md"),
+                "--intended", os.path.join(tmp, "none.json")]
         with contextlib.redirect_stdout(io.StringIO()):
             assert ab_package.main(args) == 1
-            assert ab_package.main(["compare", os.path.join(tmp, "old.tar.gz"), os.path.join(tmp, "same.tar.gz")]) == 0
+            assert ab_package.main(["compare", os.path.join(tmp, "old.tar.gz"), os.path.join(tmp, "same.tar.gz"), "--intended", os.path.join(tmp, "none.json")]) == 0
         assert json.loads(Path(tmp, "r.json").read_text())["verdict"] == "red" and "RED" in Path(tmp, "s.md").read_text()
 
 
@@ -1255,44 +1258,75 @@ def test_the_cache_key_of_lavapipe_changes_with_each_input_and_with_nothing_else
 
 
 # ---------------------------------------------------------------- the declared imports: a new call into the host that the series makes on purpose
+# One case alone reads the real rows (scripts/ci/ab_intended_imports.json) and the real tree, the one near the end of this block: every other case passes its own rows
+# and its own tree, so a row that goes stale in the real file turns that one case red, and the others stay what they are.
 
 FC_CALLS = [(name, None, None) for name in ("FcConfigCreate", "FcConfigSetRescanInterval", "FcConfigSetCurrent")]  # unversioned: the library key is ""
+FC_TEXT = "// empty\n  FcConfig* config = FcConfigCreate();\n  FcConfigSetRescanInterval(config, 0);\n  FcConfigSetCurrent(config);\n"
 
 
 def intended_row(**more):
-    row = {"os": "linux", "library": "", "symbol": "FcConfigCreate", "folder": "fingerprint/fonts/font-list", "source": "gfx/Fc.cpp:2",
+    row = {"os": "linux", "library": "", "symbol": "FcConfigCreate", "folder": "fingerprint/fonts/font-list", "source": "gfx/Fc.cpp",
            "why": "an empty configuration is installed, no host value is read"}
     row.update(more)
     return row
 
 
 @contextlib.contextmanager
-def cited_tree(text="// empty\n  FcConfig* config = FcConfigCreate();\n  int other = 1;\n"):
-    """A tree of one file, gfx/Fc.cpp: the (root, in_series) a row is read against."""
+def cited_tree(text="// empty\n  FcConfig* config = FcConfigCreate();\n  int other = 1;\n", **more):
+    """A tree of one file, gfx/Fc.cpp (and the files of `more`, name -> text): the (root, in_series) a row is read against."""
     with tempfile.TemporaryDirectory() as tmp:
-        Path(tmp, "gfx").mkdir()
-        Path(tmp, "gfx", "Fc.cpp").write_text(text, encoding="utf-8")
+        for name, body in dict({"gfx/Fc.cpp": text}, **more).items():
+            Path(tmp, name).parent.mkdir(parents=True, exist_ok=True)
+            Path(tmp, name).write_text(body, encoding="utf-8")
         yield (Path(tmp), False)
+
+
+@contextlib.contextmanager
+def gate_in_use(tmp, rows, text=FC_TEXT):
+    """What `ab_package.main` reads when it is run with no option: a tree (gfx/Fc.cpp, gfx/NoCall.cpp) and a default file of `rows`, both of the case, under `tmp`."""
+    tree = Path(tmp, "tree")
+    (tree / "gfx").mkdir(parents=True)
+    (tree / "gfx" / "Fc.cpp").write_text(text, encoding="utf-8")
+    (tree / "gfx" / "NoCall.cpp").write_text("// no call of the host here\n", encoding="utf-8")
+    default = Path(tmp, "default_rows.json")
+    default.write_text(json.dumps(rows), encoding="utf-8")
+    was = ab_package.source_root, ab_package.INTENDED_FILE
+    ab_package.source_root, ab_package.INTENDED_FILE = (lambda script=None: (tree, False)), str(default)
+    try:
+        yield
+    finally:
+        ab_package.source_root, ab_package.INTENDED_FILE = was
+
+
+def fc_rows(**more):
+    return [intended_row(symbol=symbol, **more) for symbol, _v, _l in FC_CALLS]
 
 
 def declared(old, new, rows, source, zipped=False):
     return compare(old, new, zipped=zipped, intended=rows, source=source)
 
 
-def test_the_four_imports_of_the_series_are_declared_in_the_file_next_to_the_gate_and_are_not_red():
-    # no rows and no root given: the file next to the script, the tree the script lies in (this is the A/B of candidate 46792115974)
-    report = compare(linux(), linux(FC_CALLS))
-    assert report["verdict"] == "green" and report["red"] == {} and report["counts"]["declared_imports"] == 3, report["red"]
-    assert [r["symbol"] for r in report["declared_imports"]] == ["FcConfigCreate", "FcConfigSetCurrent", "FcConfigSetRescanInterval"], report["declared_imports"]
-    text = ab_package.summary(report)
-    assert "declared: gfx/thebes/StealthFcEmptyConfig.cpp:19, series folder fingerprint/fonts/font-list" in text and "EMPTY fontconfig" in text and "RED" not in text, text
-    report = compare(windows(), windows(xul_imports={"user32.dll": ["IsZoomed"]}), zipped=True)
-    assert report["verdict"] == "green" and report["red"] == {} and report["declared_imports"][0]["declared"]["source"] == "widget/windows/StealthDeclaredFrameWin.cpp:130", report
-    assert "declared: widget/windows/StealthDeclaredFrameWin.cpp:130" in ab_package.summary(report)
+def test_the_four_imports_of_the_series_are_declared_by_rows_of_the_case_and_are_not_red():
+    # toy rows (the four of the real file, the files they cite in a tree of this case): the real file and the real tree are read by one case, below
+    rows = [intended_row(symbol=name, source="gfx/thebes/StealthFcEmptyConfig.cpp", why="EMPTY fontconfig: no host value is read") for name, _v, _l in FC_CALLS]
+    rows.append(intended_row(os="windows", library="user32.dll", symbol="IsZoomed", folder="fingerprint/screen-window/geometry",
+                             source="widget/windows/StealthDeclaredFrameWin.cpp", why="the state of the browser's own window"))
+    files = {"gfx/thebes/StealthFcEmptyConfig.cpp": FC_TEXT, "widget/windows/StealthDeclaredFrameWin.cpp": "// frame\n// frame\n  if (::IsZoomed(w)) {}\n"}
+    with cited_tree(**files) as source:
+        report = declared(linux(), linux(FC_CALLS), rows, source)
+        assert report["verdict"] == "green" and report["red"] == {} and report["counts"]["declared_imports"] == 3, report["red"]
+        assert [r["symbol"] for r in report["declared_imports"]] == ["FcConfigCreate", "FcConfigSetCurrent", "FcConfigSetRescanInterval"], report["declared_imports"]
+        text = ab_package.summary(report)
+        assert "declared: gfx/thebes/StealthFcEmptyConfig.cpp (line 2), series folder fingerprint/fonts/font-list" in text and "EMPTY fontconfig" in text and "RED" not in text, text
+        report = declared(windows(), windows(xul_imports={"user32.dll": ["IsZoomed"]}), rows, source, zipped=True)
+        assert report["verdict"] == "green" and report["red"] == {} and report["declared_imports"][0]["declared"]["source"] == "widget/windows/StealthDeclaredFrameWin.cpp", report
+        assert "declared: widget/windows/StealthDeclaredFrameWin.cpp (line 3)" in ab_package.summary(report)
 
 
-def test_a_declared_import_is_accepted_when_the_cited_line_holds_the_call_in_either_spelling():
-    for text in ("// empty\n  FcConfig* config = FcConfigCreate();\n", "// empty\n  x = ::FcConfigCreate (a);\n", "// empty\n  x = ns::FcConfigCreate(a);\n"):
+def test_a_declared_import_is_accepted_when_the_cited_file_holds_the_call_in_either_spelling_on_any_line():
+    for text in ("// empty\n  FcConfig* config = FcConfigCreate();\n", "// empty\n  x = ::FcConfigCreate (a);\n", "// empty\n  x = ns::FcConfigCreate(a);\n",
+                 "// a\n// b\n// c\n// d\n  x = FcConfigCreate();\n", "  x = FcConfigCreate();\n"):
         with cited_tree(text) as source:
             report = declared(linux(), linux(FC_CALLS[:1]), [intended_row()], source)
             assert report["verdict"] == "green" and report["declared_imports"][0]["declared"]["why"] == intended_row()["why"], (text, report["red"])
@@ -1304,22 +1338,53 @@ def test_a_declared_import_is_accepted_when_the_cited_line_holds_the_call_in_eit
         assert ab_package.check_row(intended_row(), (source[0], True)) is None
 
 
-def test_a_row_whose_cited_line_lacks_the_call_is_red_and_its_import_stays_red():
-    for text in ("// empty\n  int other = 1;\n", "// empty\n  x = MyFcConfigCreate(a);\n", "// empty\n  x = FcConfigCreateOther(a);\n", "// empty\n  FcConfigCreate;\n"):
+def test_the_lines_of_the_call_are_recorded_and_the_report_and_the_summary_say_them():
+    with cited_tree("// empty\n  a = FcConfigCreate();\n  int x;\n  b = FcConfigCreate();\n") as source:
+        assert ab_package.find_row(intended_row(), source) == ([2, 4], None)
+        report = declared(linux(), linux(FC_CALLS[:1]), [intended_row()], source)
+        assert report["declared_imports"][0]["declared"]["lines"] == [2, 4] and set(intended_row()) == set(ab_package.INTENDED_KEYS)
+        assert "(declared: gfx/Fc.cpp (lines 2, 4), series folder fingerprint/fonts/font-list: " in ab_package.summary(report)
+    with cited_tree(FC_TEXT) as source:  # the line moves with an edit of the file: the row does not
+        for text in (FC_TEXT, "// a new first line\n" + FC_TEXT):
+            Path(source[0], "gfx", "Fc.cpp").write_text(text, encoding="utf-8")
+            assert declared(linux(), linux(FC_CALLS[:1]), [intended_row()], source)["verdict"] == "green"
+
+
+def test_a_row_whose_cited_file_lacks_the_call_is_red_and_its_import_stays_red():
+    for text in ("// empty\n  int other = 1;\n", "// empty\n  x = MyFcConfigCreate(a);\n", "// empty\n  x = FcConfigCreateOther(a);\n", "// empty\n  FcConfigCreate;\n", ""):
         with cited_tree(text) as source:
             report = declared(linux(), linux(FC_CALLS[:1]), [intended_row()], source)
             assert report["verdict"] == "red" and report["red"] == {"new_host_import": 1, "intended_invalid": 1}, (text, report["red"])
-            assert "does not call FcConfigCreate(" in report["intended_invalid"][0]["found"] and "line 2 of gfx/Fc.cpp reads" in report["intended_invalid"][0]["found"]
-            line = [x for x in ab_package.summary(report).splitlines() if "gfx/Fc.cpp:2 (" in x][0]
-            assert "gfx/Fc.cpp:2 (linux (unversioned) FcConfigCreate)" in line and "fix:" in line and "rule:" in line and "<-- RED" in line, line
-    with cited_tree() as source:  # a row that cites a line past the end of the file, and a source that is no <path>:<line>
-        for src in ("gfx/Fc.cpp:99", "gfx/Fc.cpp", "gfx/Fc.cpp:0", "../Fc.cpp:2"):
+            assert report["intended_invalid"][0]["found"] == "no line of gfx/Fc.cpp calls FcConfigCreate(", report["intended_invalid"]
+            line = [x for x in ab_package.summary(report).splitlines() if "gfx/Fc.cpp (" in x][0]
+            assert "gfx/Fc.cpp (linux (unversioned) FcConfigCreate)" in line and "fix:" in line and "rule:" in line and "<-- RED" in line and "cite the file" in line, line
+    with cited_tree() as source:  # a source that is no path of a file: a line, an absolute path, a parent, a drive
+        for src in ("gfx/Fc.cpp:2", "gfx/Fc.cpp:99", "gfx/Fc.cpp:0", "gfx/Fc.cpp:", "../Fc.cpp", "/gfx/Fc.cpp", "gfx/../Fc.cpp", "C:/gfx/Fc.cpp", ""):
             assert declared(linux(), linux(FC_CALLS[:1]), [intended_row(source=src)], source)["red"] == {"new_host_import": 1, "intended_invalid": 1}, src
+
+
+def test_a_source_that_cites_a_line_is_refused_with_the_fix_by_the_loader_and_by_the_check():
+    with cited_tree() as source:
+        found = ab_package.check_row(intended_row(source="gfx/Fc.cpp:20"), source)
+        assert found == "the source 'gfx/Fc.cpp:20' cites a line; fix: cite the file only: gfx/Fc.cpp", found
+        assert "cite the file only" in ab_package.check_row(intended_row(source="/gfx/Fc.cpp"), source)
+        assert "cite the file only" in ab_package.check_row(intended_row(source="../gfx/Fc.cpp"), source)
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, rows in (("line", [intended_row(source="gfx/Fc.cpp:20")]), ("absolute", [intended_row(source="/gfx/Fc.cpp")]), ("parent", [intended_row(source="a/../../Fc.cpp")])):
+            Path(tmp, name + ".json").write_text(json.dumps(rows), encoding="utf-8")
+            try:
+                ab_package.load_intended(os.path.join(tmp, name + ".json"))
+            except ValueError as exc:
+                assert "cite the file only" in str(exc), exc
+            else:
+                raise AssertionError("%s: the loader took the row" % name)
+        Path(tmp, "file.json").write_text(json.dumps([intended_row()]), encoding="utf-8")
+        assert ab_package.load_intended(os.path.join(tmp, "file.json")) == [intended_row()]
 
 
 def test_a_row_whose_file_is_missing_is_red_and_its_import_stays_red():
     with cited_tree() as source:
-        report = declared(linux(), linux(FC_CALLS[:1]), [intended_row(source="gfx/Absent.cpp:2")], source)
+        report = declared(linux(), linux(FC_CALLS[:1]), [intended_row(source="gfx/Absent.cpp")], source)
         assert report["red"] == {"new_host_import": 1, "intended_invalid": 1}, report["red"]
         assert report["intended_invalid"][0]["found"] == "the file gfx/Absent.cpp is not there", report["intended_invalid"]
         # the series layout: the file must lie at <folder>/src/<tree path>, the tree path alone is not it
@@ -1367,17 +1432,14 @@ def test_a_row_of_the_other_os_does_not_accept_the_import():
         assert declared(linux(FC_CALLS[:1]), linux(FC_CALLS[:1]), [intended_row(os="windows")], source)["red"] == {}
 
 
-def test_every_row_of_the_declared_imports_cites_a_line_of_this_tree_that_holds_its_call():
+def test_every_declared_row_of_scripts_ci_ab_intended_imports_json_finds_its_call_in_this_tree():
+    """The ONE case that reads the real file against the real tree: it names each row that fails (a moved or deleted file, a call that is gone)."""
     rows = ab_package.load_intended()
+    failing = ["%s %s %s (%s): %s" % (r["os"], r["library"] or "(unversioned)", r["symbol"], r["source"], ab_package.check_row(r)) for r in rows if ab_package.check_row(r)]
+    assert not failing, "; ".join(failing)
     assert {(r["os"], r["library"], r["symbol"]) for r in rows} == {("linux", "", "FcConfigCreate"), ("linux", "", "FcConfigSetRescanInterval"),
                                                                     ("linux", "", "FcConfigSetCurrent"), ("windows", "user32.dll", "IsZoomed")}, rows
-    root, in_series = ab_package.source_root()
-    for row in rows:
-        tree, _, line = row["source"].rpartition(":")
-        path = Path(root, row["folder"], "src", tree) if in_series else Path(root, tree)
-        text = path.read_text(encoding="utf-8").splitlines()[int(line) - 1]
-        assert re.search(r"(?<![A-Za-z0-9_])" + re.escape(row["symbol"]) + r"\s*\(", text), "%s: %s" % (row["source"], text)
-        assert row["why"].strip() and ab_package.check_row(row) is None, row
+    assert all(r["why"].strip() for r in rows), rows
 
 
 def test_the_cited_files_are_read_from_where_the_script_lies_in_the_series_and_in_the_tree():
@@ -1394,37 +1456,37 @@ def test_the_option_intended_reads_another_file_and_a_file_that_is_no_list_of_ro
             make_tgz(os.path.join(tmp, name + ".tar.gz"), files)
         args = ["compare", os.path.join(tmp, "old.tar.gz"), os.path.join(tmp, "new.tar.gz")]
         Path(tmp, "none.json").write_text("[]", encoding="utf-8")
-        Path(tmp, "real.json").write_text(Path(ab_package.INTENDED_FILE).read_text(encoding="utf-8"), encoding="utf-8")
+        Path(tmp, "rows.json").write_text(json.dumps(fc_rows()), encoding="utf-8")
         Path(tmp, "bad.json").write_text('[{"os": "linux"}]', encoding="utf-8")
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            assert ab_package.main(args) == 0  # the default: the file next to the script
-            assert ab_package.main(args + ["--intended", os.path.join(tmp, "real.json")]) == 0
+        Path(tmp, "line.json").write_text(json.dumps(fc_rows(source="gfx/Fc.cpp:2")), encoding="utf-8")
+        with gate_in_use(tmp, fc_rows()), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            assert ab_package.main(args) == 0  # the default: the file the gate reads when it is given none (here: rows of this case)
+            assert ab_package.main(args + ["--intended", os.path.join(tmp, "rows.json")]) == 0
             assert ab_package.main(args + ["--intended", os.path.join(tmp, "none.json")]) == 1
             assert ab_package.main(args + ["--intended", os.path.join(tmp, "bad.json")]) == 2
+            assert ab_package.main(args + ["--intended", os.path.join(tmp, "line.json")]) == 2  # a source that cites a line: refused by the loader
             assert ab_package.main(args + ["--intended", os.path.join(tmp, "absent.json")]) == 2
 
 
 def test_the_job_exits_1_on_a_stale_row_and_on_an_invalid_row_alone():
-    """The gate step's exit code, with no new import at all: a stale row (the published package already imports it) and a row whose cited line lacks
+    """The gate step's exit code, with no new import at all: a stale row (the published package already imports it) and a row whose cited file lacks
     the call each make `compare` exit 1, so the job is red on them."""
-    rows = json.loads(Path(ab_package.INTENDED_FILE).read_text(encoding="utf-8"))
-    linux_rows = [r for r in rows if r["os"] == "linux"]
     with tempfile.TemporaryDirectory() as tmp:
         make_tgz(os.path.join(tmp, "held.tar.gz"), linux(FC_CALLS))
         make_tgz(os.path.join(tmp, "plain.tar.gz"), linux())
-        Path(tmp, "real.json").write_text(json.dumps(linux_rows), encoding="utf-8")
-        Path(tmp, "moved.json").write_text(json.dumps([dict(linux_rows[0], source=linux_rows[0]["source"].rsplit(":", 1)[0] + ":1")]), encoding="utf-8")
+        Path(tmp, "rows.json").write_text(json.dumps(fc_rows()), encoding="utf-8")
+        Path(tmp, "moved.json").write_text(json.dumps([intended_row(source="gfx/NoCall.cpp")]), encoding="utf-8")  # the file is there and holds no call
         held, plain = os.path.join(tmp, "held.tar.gz"), os.path.join(tmp, "plain.tar.gz")
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            assert ab_package.main(["compare", plain, plain, "--intended", os.path.join(tmp, "real.json")]) == 0  # the rows stand: green
-            assert ab_package.main(["compare", held, held, "--intended", os.path.join(tmp, "real.json")]) == 1  # stale: the published package imports them
-            assert ab_package.main(["compare", plain, plain, "--intended", os.path.join(tmp, "moved.json")]) == 1  # invalid: line 1 holds no call
+        with gate_in_use(tmp, []), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            assert ab_package.main(["compare", plain, plain, "--intended", os.path.join(tmp, "rows.json")]) == 0  # the rows stand: green
+            assert ab_package.main(["compare", held, held, "--intended", os.path.join(tmp, "rows.json")]) == 1  # stale: the published package imports them
+            assert ab_package.main(["compare", plain, plain, "--intended", os.path.join(tmp, "moved.json")]) == 1  # invalid: the file holds no call
 
 
 def test_the_cli_lists_the_declared_rows_that_origin_main_lacks_as_notices_and_in_the_summary_and_never_changes_the_verdict():
     """`compare` from the command line prints a ::notice header with the count and one ::notice line per row that origin/main's copy of the file lacks
     (os, library, symbol, source, why), writes the same list in the --summary file, and keeps its exit code; with no origin/main every row counts, with the reason."""
-    rows = [r for r in json.loads(Path(ab_package.INTENDED_FILE).read_text(encoding="utf-8")) if r["os"] == "linux"][:2]
+    rows = fc_rows()[:2]
     old_row, new_row = rows
 
     def git(repo, *args):
@@ -1437,7 +1499,7 @@ def test_the_cli_lists_the_declared_rows_that_origin_main_lacks_as_notices_and_i
             code = ab_package.main(args)
         return code, out.getvalue()
 
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, gate_in_use(tmp, rows):
         make_tgz(os.path.join(tmp, "plain.tar.gz"), linux())
         plain = os.path.join(tmp, "plain.tar.gz")
         for name, committed in (("with_main", True), ("no_main", False)):
@@ -1471,7 +1533,7 @@ def test_the_cli_lists_the_declared_rows_that_origin_main_lacks_as_notices_and_i
             make_tgz(held, linux(FC_CALLS))
             code, out = run(["compare", held, held, "--intended", file])
             assert code == 1 and "::notice title=declared by this branch::" in out
-        # the default file in this very checkout: the header is printed whatever the count
+        # the default file (here: the rows of this case): the header is printed whatever the count
         code, out = run(["compare", plain, plain])
         assert code == 0 and any(l.startswith("::notice title=declared by this branch::") and " rows of " in l for l in out.splitlines())
 
