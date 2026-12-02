@@ -188,13 +188,14 @@ struct StealthWindowOrigin {
              declared ? declared->mRect.y : 0,
              declared ? declared->mRect.width : 0,
              declared ? declared->mRect.height : 0,
-             declared ? declared->mClientOffset.x : 0,
-             declared ? declared->mClientOffset.y : 0,
-             declared ? declared->mChromeOffset.x : 0,
-             declared ? declared->mChromeOffset.y : 0, top->mRect.x,
+             declared ? declared->mClientOffset.x.value : 0,
+             declared ? declared->mClientOffset.y.value : 0,
+             declared ? declared->mChromeOffset.x.value : 0,
+             declared ? declared->mChromeOffset.y.value : 0, top->mRect.x,
              top->mRect.y, top->mRect.width, top->mRect.height,
-             top->mClientOffset.x, top->mClientOffset.y, childOffset.x,
-             childOffset.y, delta.x, delta.y, declared ? 1 : 0));
+             top->mClientOffset.x.value, top->mClientOffset.y.value,
+             childOffset.x.value, childOffset.y.value, delta.x.value,
+             delta.y.value, declared ? 1 : 0));
   }
 
   static Maybe<int32_t> ValueOf(const Maybe<LayoutDeviceIntCoord>& aCoord) {

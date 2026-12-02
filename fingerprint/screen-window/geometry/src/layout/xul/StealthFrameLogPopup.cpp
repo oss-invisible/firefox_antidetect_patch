@@ -57,7 +57,8 @@ void StealthFrameLogPopupPosition(nsMenuPopupFrame* aFrame,
        css(used.y), css(used.width), css(used.height), dev(used.x),
        dev(used.y), dev(used.width), dev(used.height), dev(aScreenRect.x),
        dev(aScreenRect.y), dev(aScreenRect.width), dev(aScreenRect.height),
-       root ? 1 : 0, toScreen.x, toScreen.y, clientOffset.x, clientOffset.y,
+       root ? 1 : 0, toScreen.x.value, toScreen.y.value, clientOffset.x.value,
+       clientOffset.y.value,
        bounds.x, bounds.y, bounds.width, bounds.height, screenBounds.x,
        screenBounds.y, screenBounds.width, screenBounds.height, client.x,
        client.y, client.width, client.height, aRects.mHFlip ? 1 : 0,
@@ -86,7 +87,7 @@ void StealthFrameLogPopupWidgetMove(nsMenuPopupFrame* aFrame, nsIWidget* aWidget
            int(aFrame->GetPopupType()), aCur.x, aCur.y, aCur.width,
            aCur.height, aNew.x, aNew.y, aNew.width, aNew.height, aDeskRect.x,
            aDeskRect.y, aDeskRect.width, aDeskRect.height, aScale.scale,
-           offset.x, offset.y, screenBounds.x, screenBounds.y,
+           offset.x.value, offset.y.value, screenBounds.x, screenBounds.y,
            screenBounds.width, screenBounds.height));
 }
 
@@ -104,7 +105,8 @@ void StealthFrameLogPopupWidgetMoved(nsMenuPopupFrame* aFrame,
   MOZ_LOG(sLog, LogLevel::Debug,
           ("TEMP popup widget moved: type=%d widgetToScreen=(%d,%d) "
            "screenBounds=(%d,%d,%d,%d) clientBounds=(%d,%d,%d,%d)",
-           int(aFrame->GetPopupType()), offset.x, offset.y, screenBounds.x,
+           int(aFrame->GetPopupType()), offset.x.value, offset.y.value,
+           screenBounds.x,
            screenBounds.y, screenBounds.width, screenBounds.height, client.x,
            client.y, client.width, client.height));
 }

@@ -47,9 +47,10 @@ static void LogWindowTerms(const char* aWhat, nsWindow* aWindow) {
            StealthGtkHasDeclaredFrame(aWindow) ? 1 : 0, bounds.x, bounds.y,
            bounds.width, bounds.height, screenBounds.x, screenBounds.y,
            screenBounds.width, screenBounds.height, client.x, client.y,
-           client.width, client.height, clientOffset.x, clientOffset.y,
-           toScreen.x, toScreen.y, margin.top, margin.right, margin.bottom,
-           margin.left, originX, originY, rootX, rootY, scale,
+           client.width, client.height, clientOffset.x.value,
+           clientOffset.y.value, toScreen.x.value, toScreen.y.value,
+           margin.top.value, margin.right.value, margin.bottom.value,
+           margin.left.value, originX, originY, rootX, rootY, scale,
            gdkWindow ? 1 : 0, aWindow->GetDesktopToDeviceScale().scale));
 }
 
@@ -92,8 +93,8 @@ void StealthFrameLogConfigure(nsWindow* aWindow,
            "client=(%d,%d,%d,%d) margin=(%d,%d,%d,%d) sizeMode=%d",
            aEvent->x, aEvent->y, aEvent->width, aEvent->height, bounds.x,
            bounds.y, bounds.width, bounds.height, client.x, client.y,
-           client.width, client.height, margin.top, margin.right,
-           margin.bottom, margin.left, int(aWindow->SizeMode())));
+           client.width, client.height, margin.top.value, margin.right.value,
+           margin.bottom.value, margin.left.value, int(aWindow->SizeMode())));
   if (aWindow->IsPopup() && MOZ_LOG_TEST(sStealthFrameLog, LogLevel::Debug)) {
     // What the popup got: the event is the position X gave the popup, against
     // what was requested (the NativeMoveResize line just above, same popup).

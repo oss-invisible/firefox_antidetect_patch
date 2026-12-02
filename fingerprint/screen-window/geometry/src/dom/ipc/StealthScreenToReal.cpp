@@ -92,8 +92,9 @@ CanonicalBrowsingContext::StealthScreenRectToReal(DOMRectReadOnly& aRect) {
                "delta=(%d,%d) devPxPerCssPx=%f realCss=(%f,%f) "
                "anchorDevPx=(%f,%f)",
                aRect.X(), aRect.Y(), aRect.Width(), aRect.Height(),
-               map.mDelta.x, map.mDelta.y, map.mDevPxPerCssPx, realX, realY,
-               realX * map.mDevPxPerCssPx, realY * map.mDevPxPerCssPx));
+               map.mDelta.x.value, map.mDelta.y.value, map.mDevPxPerCssPx,
+               realX, realY, realX * map.mDevPxPerCssPx,
+               realY * map.mDevPxPerCssPx));
       StealthWindowOrigin::TempLogOriginTerms(
           StealthTopBrowserParent(wgp ? wgp->GetBrowserParent()
                                       : GetBrowserParent()),
