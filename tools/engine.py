@@ -2506,7 +2506,7 @@ def main() -> int:
                     "and the moz.build files above a gtest directory are read there" % upstream().get("exported_tree", ""),
                     "pass --source <path> of the Firefox repository that has the exported commit, or set the environment variable FIREFOX_SOURCE",
                     R_SERIES), command("gtest-list", "--write", "--source", "<source>")))
-            print(write_gtest_list(tree, dirs))
+            print(write_gtest_list(tree))
             return 0
         found = gtest_list.problems(ROOT, tree, closed_dirs=dirs)
         for p in found:
