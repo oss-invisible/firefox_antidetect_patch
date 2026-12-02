@@ -18,7 +18,7 @@ Every command that stops (non-zero exit) ends with `next: <the exact command to 
     python tools/engine.py port --to <tag>    every folder merged three-way onto the new tag,
                                               all conflicts in one run, branch port/<tag>, UPSTREAM.json
                                               written (mozilla_tag, source_branch), then the birth points
-                                              of the new tag against the ledger
+                                              of the new tag against the ledger [--closed <dest>=<dir>: the closed files laid into their layers]
     python tools/engine.py prebuild --head <branch> [--base <branch>]   what a failed build would tell an hour later, from git objects,
                                               in seconds (tools/prebuild.py)
     python tools/engine.py births --tree <dir>   every place the tree makes a network request, against
@@ -65,13 +65,15 @@ closed directories (tools/closed.py): a folder that holds a CLOSED.json instead 
          The export never writes them under src/ nor lists them in a MANIFEST.json: it stops, before it writes anything, when the head lacks the
          `dest` or holds a tree other than the pinned tree_sha256 (the pin is what the head builds), and it writes UPSTREAM.json's
          `exported_tree` (the head's whole tree) and `exported_tree_open` (the same tree without every closed `dest`, made in a throwaway index).
-         --closed <dest>=<dir> (repeated; apply, materialize, verify, check, gtest-list) names the directory that holds the files of a `dest`:
+         --closed <dest>=<dir> (repeated; apply, materialize, verify, check, gtest-list, port) names the directory that holds the files of a `dest`:
          after the folder's own files its directory is checked against the pin and laid in at the `dest`, so every layer is what the head's is. With a
          directory for every closed `dest` the rebuilt tree is compared with exported_tree (verify: the head's tree); with one missing it is compared
          without every closed `dest`, against exported_tree_open (verify: the head's tree without them), and `<dest> not verified: no closed source
          given` is printed once per missing `dest`: what the series cannot build is said, not skipped. --require-closed (apply, materialize, verify) makes
-         a missing directory a red stop that names the `dest` and the option, for a run that must check the closed files too. `check` hands the
-         directories to tools/gtest_list.py, which reads the suites of the closed files there.
+         a missing directory a red stop that names the `dest` and the option, for a run that must check the closed files too. `check` and
+         `gtest-list` hand the directories to tools/gtest_list.py, which derives the suites of the closed files again and compares them with the pinned
+         rows (the not-verified line of a dest with no directory is printed once per run). `port` lays the directories into the layers it replays, so the
+         branch holds the closed files and the export that follows finds every `dest` in its head.
 
 hook contract (tools/hook_contract.py): every line a hooks.patch adds to a Mozilla file is a hook of one of
          the forms of STRUCTURE.md (one line, the marker on it, no logic, a Stealth<What> call, never inside a
@@ -124,7 +126,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import hashlib
-import inspect
 import json
 import os
 import re
@@ -255,7 +256,7 @@ def closed_view(dirs: dict, require: bool, retry: str) -> tuple:
     return entries, missing
 
 
-CLOSED_COMMANDS = ("apply", "materialize", "verify", "check", "gtest-list")
+CLOSED_COMMANDS = ("apply", "materialize", "verify", "check", "gtest-list", "port")
 REQUIRE_CLOSED_COMMANDS = ("apply", "materialize", "verify")
 
 
@@ -712,17 +713,10 @@ def write_hooks_list(pool: dict | None = None) -> str:
     return "HOOKS.json: " + hooks_list.summary_line(hooks_list.write_all(ROOT, pool))
 
 
-def with_closed(function, closed_dirs: dict | None, *args):
-    """`function(ROOT, *args)` of tools/gtest_list.py, with the closed directories ({dest: directory}) when there are some and the function takes them."""
-    if closed_dirs and "closed_dirs" in inspect.signature(function).parameters:
-        return function(ROOT, *args, closed_dirs=closed_dirs)
-    return function(ROOT, *args)
-
-
-def write_gtest_list(tree=None, closed_dirs: dict | None = None) -> str:
+def write_gtest_list(tree=None) -> str:
     """tools/gtest-suites.json from the sources of the series, with the moz.build files of the tree it writes (`tree`: gtest_list.git_tree; the
     export and `gtest-list --write` both come here)."""
-    return with_closed(gtest_list.write, closed_dirs, tree)
+    return gtest_list.write(ROOT, tree)
 
 
 def exported_gtest_tree(source: Path | None):
@@ -857,7 +851,7 @@ def build_stack(source: Path, base: str, root: Path | None = None, missing_ok: b
 
 
 def port(source: Path, old: str, new: str, branch: str, force: bool, check_births: bool = False,
-         record_upstream: Path | None = None) -> int:
+         record_upstream: Path | None = None, closed_dirs: dict | None = None) -> int:
     """Moves the series from Mozilla tag `old` to tag `new` in one run, every folder
     merged three-way, and reports every conflict instead of stopping at the first.
 
@@ -870,7 +864,10 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
     (the blobs of `old` are the base of every merge).
 
     With `record_upstream` (the command line gives UPSTREAM.json) the port writes what it knows into it: `mozilla_tag` is `new`
-    and `source_branch` is `branch`, so the export that follows needs no hand edit (the library call of a test does not write)."""
+    and `source_branch` is `branch`, so the export that follows needs no hand edit (the library call of a test does not write).
+
+    `closed_dirs` ({dest: directory}, `--closed`) lays the closed files of each folder into its layer, as `apply` does, so the branch holds them
+    and the export that follows finds the dest in its head; a closed dest with no directory is not in the branch."""
     for tag in (old, new):
         if subprocess.run(["git", "-C", str(source), "rev-parse", "-q", "--verify", "%s^{commit}" % tag],
                           capture_output=True).returncode:
@@ -901,7 +898,7 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
             "branch %s in %s" % (branch, source), "%s already exists" % branch,
             "pass --force to rebuild it (its commits are lost), or --head <branch> to make another",
             R_PORT), command("port", "--to", new, "--source", "<source>", "--head", branch, "--force")))
-    stack = build_stack(source, old)
+    stack = build_stack(source, old, closed_dirs=closed_dirs)
     current = git(source, "rev-parse", "%s^{commit}" % new).decode().strip()
     when = git(source, "log", "-1", "--format=%cI", current).decode().strip()
     env = dict(os.environ, **IDENTITY, GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
@@ -1797,8 +1794,9 @@ def patch_cr_problems(folder: str, data: bytes) -> list:
     return found
 
 
-def problems() -> list:
-    """Every rule of the series that is broken now, as sentences."""
+def problems(closed_dirs: dict | None = None, tree=None) -> list:
+    """Every rule of the series that is broken now, as sentences. `tree` (gtest_list.git_tree) and `closed_dirs` ({dest: directory}) go to the check of
+    tools/gtest-suites.json, which prints `<dest> not verified` once per closed dest it was given no directory for."""
     found = []
     listed, present = series_folders(), existing_folders()
     if sorted(listed) != present:
@@ -1888,7 +1886,7 @@ def problems() -> list:
         if (ROOT / f / "hooks.patch").exists():
             found += patch_cr_problems(f, (ROOT / f / "hooks.patch").read_bytes())
     found += hooks_list.problems(ROOT)
-    found += gtest_list.problems(ROOT)       # repo-06: tools/gtest-suites.json holds every suite of the series (the platforms: `check --source` reads moz.build above too)
+    found += gtest_list.problems(ROOT, tree, closed_dirs=closed_dirs)       # repo-06: tools/gtest-suites.json holds every suite of the series (the platforms: `check --source` reads moz.build above too)
     found += backport_record_problems()
     found += births.ledger_problems(births.load_ledger(), set(listed))
     series_wf = {p.name: p.read_bytes() for p in WORKFLOWS_SERIES.glob("*.yml")}
@@ -2183,10 +2181,8 @@ def folder_diffs() -> dict:
 
 
 def check(source: Path | None = None, tag: str | None = None, against_main: bool = False, closed_dirs: dict | None = None) -> int:
-    found = problems()
-    tree = exported_gtest_tree(source)
-    if tree is not None:        # with the source, the platform of each suite is exact: the moz.build files above a gtest directory are read too
-        found += [p for p in with_closed(gtest_list.problems, closed_dirs, tree) if p not in found]
+    tree = exported_gtest_tree(source)       # with the source, the platform of each suite is exact: the moz.build files above a gtest directory are read too
+    found = problems(closed_dirs, tree) if closed_dirs or tree is not None else problems()
     found += folders.problems(ROOT)       # series-02: every folder states its relation to Mozilla (tools/folders.py)
     if against_main:      # the CLI does; it needs git and origin/main, problems() and the tests' fakes do not
         main_hook, main_removed = load_main_budgets()
@@ -2340,7 +2336,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="export: the folder of a new file of ours that no folder holds yet (PATH ends with / for every new file under it); "
                          "a file already under a folder's src/ needs none")
     ap.add_argument("--closed", action="append", default=[], metavar="DEST=DIR",
-                    help="apply/materialize/verify/check/gtest-list: the directory that holds the files of a closed dest (a folder's CLOSED.json): "
+                    help="apply/materialize/verify/check/gtest-list/port: the directory that holds the files of a closed dest (a folder's CLOSED.json): "
                          "checked against its pin and laid in at the dest with the folder's layer; a dest with no --closed is left out and the "
                          "comparison is without every closed dest (a line says which were not verified); repeat it for each dest")
     ap.add_argument("--require-closed", action="store_true",
@@ -2469,7 +2465,7 @@ def main() -> int:
                 command(a.command, "--to", "<tag>", "--source", "<source>")))
         if a.command == "drift":
             return drift(a.source, base, a.to)
-        return port(a.source, base, a.to, a.head if a.head else "port/%s" % a.to, a.force, check_births=True, record_upstream=UPSTREAM)
+        return port(a.source, base, a.to, a.head if a.head else "port/%s" % a.to, a.force, check_births=True, record_upstream=UPSTREAM, closed_dirs=dirs)
     if a.command == "materialize":
         materialize(a.into, shared=a.shared, closed_dirs=dirs, require_closed=a.require_closed)
         return 0
@@ -2488,6 +2484,11 @@ def main() -> int:
     if a.command == "gtest-list":
         tree = exported_gtest_tree(a.source)
         if a.write:
+            if dirs:
+                raise SystemExit(halt(fail(
+                    "python tools/engine.py gtest-list --write --closed", "--write writes the rows the series pins, and --closed checks them against the directory",
+                    "run `%s` with --closed to check the rows, or --write without it" % command("gtest-list", "--closed", "<dest>=<dir>"), R_SERIES),
+                    command("gtest-list", "--write", "--source", "<source>")))
             if tree is None:
                 raise SystemExit(halt(fail(
                     "python tools/engine.py gtest-list --write", "the source repository does not hold the tree %s that UPSTREAM.json says the series was exported from, "
@@ -2496,7 +2497,7 @@ def main() -> int:
                     R_SERIES), command("gtest-list", "--write", "--source", "<source>")))
             print(write_gtest_list(tree, dirs))
             return 0
-        found = with_closed(gtest_list.problems, dirs, tree)
+        found = gtest_list.problems(ROOT, tree, closed_dirs=dirs)
         for p in found:
             print(p)
         if found:
