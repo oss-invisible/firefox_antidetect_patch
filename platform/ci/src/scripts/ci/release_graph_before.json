@@ -157,7 +157,7 @@
   ]
  },
  "supersede": {
-  "if": "inputs.kind != 'release'",
+  "if": "inputs.kind != 'release' && inputs.kind != 'red-on-old'",
   "needs": []
  },
  "watch-1": {
@@ -176,7 +176,7 @@
   ]
  },
  "wrapper-refs": {
-  "if": null,
+  "if": "needs.plan.outputs.kind != 'red-on-old'",
   "needs": "plan"
  }
 }

@@ -1786,6 +1786,21 @@ def group_node_deps_sources():
         out.append(("node deps, sources: an archive that does not answer inside the deadline is a red that names it, from the script and not from the step's time limit (%s)"
                     % done.stderr.strip()[-250:],
                     done.returncode != 0 and "%s http://security.example/ubuntu did not answer in time" % mirror in done.stderr))
+        # The download is the call whose output the script redirects into a log: its deadline stop must reach the console, with the log's tail and the package in flight.
+        hang = "\n".join([
+            'case " $* " in *" install "*)',
+            '  echo "Get:1 http://pkg.example/ubuntu noble/main libfirst amd64 1.0 [10 kB]"',
+            '  echo "Get:2 http://pkg.example/ubuntu noble/main libsecond amd64 2.0 [20 kB]"',
+            '  for a in "$@"; do case "$a" in Dir::Cache::archives=*) : > "${a#*=}/partial/libsecond_2.0_amd64.deb";; esac; done',
+            '  exec sleep 60;;',
+            'esac'])
+        done, cap, _ = run(tmp, "hang", {"ubuntu.sources": deb822}, apt_body=hang, env_extra={"NODE_DEPS_DEADLINE_S": "3"})
+        err = done.stderr
+        out.append(("node deps, sources: a download that does not finish inside the deadline is a red on the console, not in the log: the tail of apt's log, the Get: lines, the partly "
+                    "downloaded .deb and then the line naming the archive and the deadline (%s)" % err.strip()[-300:],
+                    done.returncode != 0 and "did not answer in time" in err and "%s http://security.example/ubuntu did not answer in time" % mirror in err
+                    and "Get:2 http://pkg.example/ubuntu noble/main libsecond amd64 2.0" in err and "libsecond_2.0_amd64.deb" in err
+                    and err.index("Get:2 http://pkg.example") < err.index("did not answer in time") and "in 3 s" in err))
     return out
 
 

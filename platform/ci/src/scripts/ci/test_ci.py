@@ -826,9 +826,6 @@ def main() -> int:
     retired, retired_problems = floors_judge.read_retired(HERE / "retired-cases.json")
     still = [(e["module"], e["case"]) for e in retired if e["case"] in [title for title, _ in parts.get(e["module"], [])]]
     cases.append(("no case that scripts/ci/retired-cases.json retires is still run%s" % ("" if not (still or retired_problems) else ": %s" % (still + retired_problems)), not still and not retired_problems))
-    retired, retired_problems = floors_judge.read_retired(HERE / "retired-cases.json")
-    still = [(e["module"], e["case"]) for e in retired if e["case"] in [title for title, _ in parts.get(e["module"], [])]]
-    cases.append(("no case that scripts/ci/retired-cases.json retires is still run%s" % ("" if not (still or retired_problems) else ": %s" % (still + retired_problems)), not still and not retired_problems))
     if "--titles" in sys.argv:
         # the titles of the cases each module runs, for floors_judge.py: which retired case does the branch still run
         Path(sys.argv[sys.argv.index("--titles") + 1]).write_text(json.dumps({name: [title for title, _ in found] for name, found in parts.items()}, indent=1), encoding="utf-8")
