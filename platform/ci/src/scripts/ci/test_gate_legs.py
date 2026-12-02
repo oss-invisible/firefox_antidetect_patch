@@ -329,6 +329,10 @@ def ci03_cases() -> list:
     deps = yaml.safe_load((WORKFLOWS / "linux-deps.yml").read_text(encoding="utf-8"))
     LOCK_INSTALL = 'python -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps" --require-hashes -r "$RUNNER_TEMP/py-deps/lock.txt"'
     WHEELS_INSTALL = 'python -m pip install --quiet --no-index --no-deps --find-links "$RUNNER_TEMP/py-deps" invisible_core invisible_playwright'
+    # The legs of `gate` also install the core's test environment (a venv of its own, from the wheelhouse of py-deps-gate-core: the lock of the core's checks, then the core's wheel), the
+    # only two other installs of that job, written exactly: still no index, every hash, no dependency of the wheel.
+    CORE_ENV_INSTALLS = ['"$vpy" -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps-core" --require-hashes -r "$RUNNER_TEMP/py-deps-core/lock.txt"',
+                         '"$vpy" -m pip install --quiet --no-index --no-deps --find-links "$RUNNER_TEMP/py-deps-core" invisible_core']
 
     # --- the wheelhouse of the gate: one call, the wrapper's lock, the two refs -----------------------------------------------------------------------------
     call = gate["jobs"].get("py-deps-gate") or {}
@@ -351,7 +355,7 @@ def ci03_cases() -> list:
         add("ci-03 gate.yml %s: it needs py-deps-gate, downloads the wheelhouse of its OS, installs the lock with its hashes, then the core and the wrapper wheels by name (no index, no dependency); "
             "no other pip install" % job_name,
             "py-deps-gate" in need and len(fetch) == 1 and len(lock) == 1 and len(wheels) == 1 and fetch[0] < lock[0] < wheels[0]
-            and sorted(pips) == sorted([LOCK_INSTALL, WHEELS_INSTALL]) and (steps[fetch[0]].get("with") or {}).get("path") == "${{ runner.temp }}/py-deps")
+            and sorted(pips) == sorted([LOCK_INSTALL, WHEELS_INSTALL] + (CORE_ENV_INSTALLS if job_name == "gate" else [])) and (steps[fetch[0]].get("with") or {}).get("path") == "${{ runner.temp }}/py-deps")
     add("ci-03 gate.yml: no install from git or from a version, no direct_url.json: the core under test is read from the wheelhouse's refs.json",
         "git+https" not in gate_text and "direct_url" not in gate_text and "playwright==" not in gate_text and "cryptography==" not in gate_text and gate_text.count("refs.json") >= 2)
     os_values = {r.get("os") for r in gate["jobs"]["wrapper-e2e"]["strategy"]["matrix"]["include"]}

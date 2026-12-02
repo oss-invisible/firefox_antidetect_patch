@@ -19,7 +19,10 @@ import hashlib
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
+import tarfile
 import tempfile
 from pathlib import Path
 
@@ -504,9 +507,102 @@ def workflows() -> list:
     return out
 
 
+#: The line the steps say on the console while the series' main has no list of known defects, and while main's xpcshell_run.py cannot judge them.
+NO_LIST_SAID = "series main has no tools/mozilla-defects.json yet: no defect is known, every crash is red"
+NO_JUDGE_SAID = "main's xpcshell_run.py does not judge known defects yet: every crash is red, as main judges it"
+
+#: A runner that records what it was given: its arguments and, for --defects, the content of the file it names (None when there is no such file).
+RECORDER = r"""
+import json, os, sys
+a = sys.argv[1:]
+rec = {"argv": a}
+if "--defects" in a:
+    p = a[a.index("--defects") + 1]
+    rec["path"] = p
+    rec["content"] = open(p, encoding="utf-8").read() if os.path.isfile(p) else None
+open("seen.json", "w", encoding="utf-8").write(json.dumps(rec))
+"""
+
+
+def _run_step(script: str, files: dict, env_extra: dict | None = None) -> tuple:
+    """Run a step's `run` text with bash -eo pipefail in a scratch folder holding `files` ({relative path: text or bytes}), with fake sudo, xvfb-run and python3
+    in front of the PATH: (exit code, console text, what the recording runner saw or None)."""
+    with tempfile.TemporaryDirectory() as td:
+        base = Path(td)
+        bindir = base / "bin"
+        bindir.mkdir()
+        py = Path(sys.executable).as_posix()
+        for name, body in (("sudo", "exit 0"), ("xvfb-run", 'shift\nexec "$@"'), ("python3", 'exec "%s" "$@"' % py), ("python", 'exec "%s" "$@"' % py)):
+            (bindir / name).write_bytes(("#!/bin/sh\n" + body + "\n").encode())
+        work = base / "work"
+        work.mkdir()
+        for rel, data in files.items():
+            f = work / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(data if isinstance(data, bytes) else data.encode("utf-8"))
+        env = dict(os.environ, PATH=str(bindir) + os.pathsep + os.environ.get("PATH", ""), **(env_extra or {}))
+        done = subprocess.run([shutil.which("bash") or "bash", "-eo", "pipefail", "-c", script], cwd=str(work), env=env, capture_output=True, text=True)
+        seen = work / "seen.json"
+        return done.returncode, done.stdout + done.stderr, (json.loads(seen.read_text(encoding="utf-8")) if seen.is_file() else None)
+
+
+def _empty_tar() -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as t:
+        info = tarfile.TarInfo("gtest-suite")
+        info.size = 0
+        t.addfile(info, io.BytesIO(b""))
+    return buf.getvalue()
+
+
+def group_main_without_list() -> list:
+    """The steps that hand the list of known defects to the judges, while the series' main has no list yet (and while main's xpcshell_run.py does not take the flags)."""
+    out = []
+
+    def add(name, ok):
+        out.append(("known defects: " + name, bool(ok)))
+
+    import yaml
+    wf = ROOT / ".github" / "workflows"
+    release = yaml.safe_load((wf / "release.yml").read_text(encoding="utf-8"))["jobs"]
+    LIST = ".defects-main/tools/mozilla-defects.json"
+    MAIN_LIST = '[{"id": "D31"}]'
+    for job in ("gtest-cross", "gtest-linux"):
+        step = next(s for s in release[job]["steps"] if s.get("name") == "Engine gtests (gtests=true only)")
+        base = {"gtest-run/gtest-bin.tar": _empty_tar(), ".series/platform/ci/src/scripts/ci/gtest_run.py": RECORDER}
+        code0, text0, seen0 = _run_step(step["run"], base)
+        code1, text1, seen1 = _run_step(step["run"], dict(base, **{LIST: MAIN_LIST}))
+        add("release.yml %s: main without tools/mozilla-defects.json: the step says so on the console and gtest_run.py gets a list that exists and is [] (no defect is known, every crash is red)" % job,
+            code0 == 0 and NO_LIST_SAID in text0 and seen0 is not None and seen0.get("content") is not None and json.loads(seen0["content"]) == []
+            and "--defects-checker" in seen0["argv"] and "--crash-record" in seen0["argv"])
+        add("release.yml %s: main with tools/mozilla-defects.json: that file is the list gtest_run.py gets, untouched, and nothing is said about a missing list" % job,
+            code1 == 0 and NO_LIST_SAID not in text1 and seen1 is not None and seen1.get("path") == LIST and seen1.get("content") == MAIN_LIST)
+    steps = yaml.safe_load((wf / "xpcshell.yml").read_text(encoding="utf-8"))["jobs"]["xpcshell"]["steps"]
+    step = next(s for s in steps if "xpcshell_run.py run" in s.get("run", ""))
+    script = step["run"].replace("${{ matrix.kind }}", "win")
+    runner = ".series-main/platform/ci/src/scripts/ci/xpcshell_run.py"
+    old_runner = "#!/usr/bin/env python3\n" + RECORDER
+    new_runner = "#!/usr/bin/env python3\n# takes --defects-checker and --defects\n" + RECORDER
+    env = {"FF_EXE": "ff/firefox.exe"}
+    code0, text0, seen0 = _run_step(script, {runner: old_runner}, env)
+    code1, text1, seen1 = _run_step(script, {runner: new_runner}, env)
+    code2, text2, seen2 = _run_step(script, {runner: new_runner, LIST: MAIN_LIST}, env)
+    add("xpcshell.yml: a main runner that does not take --defects-checker is run without the two flags, and the step says it judges every crash red as main does",
+        code0 == 0 and NO_JUDGE_SAID in text0 and seen0 is not None and "--defects" not in seen0["argv"] and "--defects-checker" not in seen0["argv"]
+        and seen0["argv"][:1] == ["run"] and "--series" in seen0["argv"])
+    add("xpcshell.yml: a main runner that takes the flags, with main without tools/mozilla-defects.json: the step says so and the runner gets a list that exists and is []",
+        code1 == 0 and NO_LIST_SAID in text1 and NO_JUDGE_SAID not in text1 and seen1 is not None and "--defects-checker" in seen1["argv"]
+        and seen1.get("content") is not None and json.loads(seen1["content"]) == [])
+    add("xpcshell.yml: a main runner that takes the flags, with main's list: the runner gets the matcher and that file, untouched, and nothing is said",
+        code2 == 0 and NO_LIST_SAID not in text2 and NO_JUDGE_SAID not in text2 and seen2 is not None
+        and seen2["argv"][seen2["argv"].index("--defects-checker") + 1] == ".core-main/scripts/ci_mozilla_defects.py"
+        and seen2.get("path") == LIST and seen2.get("content") == MAIN_LIST)
+    return out
+
+
 def cases() -> list:
     out = []
-    for group in (group_closed, group_gtest, workflows):
+    for group in (group_closed, group_gtest, workflows, group_main_without_list):
         try:
             out += group()
         except Exception as exc:  # noqa: BLE001 - a group that cannot run is red, with the reason

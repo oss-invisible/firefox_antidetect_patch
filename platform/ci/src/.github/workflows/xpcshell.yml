@@ -296,7 +296,23 @@ jobs:
         shell: bash
         run: |
           PREFIX=""; [ "${{ matrix.kind }}" = linux ] && PREFIX="xvfb-run -a"
-          $PREFIX python .series-main/platform/ci/src/scripts/ci/xpcshell_run.py run --binary "$FF_EXE" --series engine-series --support xpc-support --list engine-series/platform/ci/src/scripts/ci/xpcshell_tests.json --lock engine-series/platform/ci/src/scripts/ci/xpcshell_support.json --out xpcshell-result --defects-checker .core-main/scripts/ci_mozilla_defects.py --defects .defects-main/tools/mozilla-defects.json
+          # The judge is main's copy. The known defects are handed to it only when main's runner takes the flags (it is told apart by its text, as the step
+          # above inspects main's files); one that does not judges every crash red, as main does, and an unknown flag would stop it (argparse, exit 2).
+          J=.series-main/platform/ci/src/scripts/ci/xpcshell_run.py
+          DEFECT_FLAGS=""
+          if grep -q -e '--defects-checker' "$J"; then
+            DEFECT_FLAGS="--defects-checker .core-main/scripts/ci_mozilla_defects.py --defects .defects-main/tools/mozilla-defects.json"
+            # While the series' MAIN has no list yet (the first merge of tools/mozilla-defects.json ends this), no defect is known: the list is [] and every
+            # crash is red, the strictest judgment. xpcshell_run.py itself still refuses a --defects path that does not exist.
+            if [ ! -f .defects-main/tools/mozilla-defects.json ]; then
+              echo "series main has no tools/mozilla-defects.json yet: no defect is known, every crash is red"
+              mkdir -p .defects-main/tools
+              echo '[]' > .defects-main/tools/mozilla-defects.json
+            fi
+          else
+            echo "main's xpcshell_run.py does not judge known defects yet: every crash is red, as main judges it"
+          fi
+          $PREFIX python .series-main/platform/ci/src/scripts/ci/xpcshell_run.py run --binary "$FF_EXE" --series engine-series --support xpc-support --list engine-series/platform/ci/src/scripts/ci/xpcshell_tests.json --lock engine-series/platform/ci/src/scripts/ci/xpcshell_support.json --out xpcshell-result $DEFECT_FLAGS
       - name: The seconds of every file and test
         if: always()
         shell: bash

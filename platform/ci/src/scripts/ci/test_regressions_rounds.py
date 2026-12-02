@@ -64,10 +64,10 @@ def cases() -> list:
     run = step.get("run", "")
     keep = step_named(job, "THE CORE'S REGRESSION TESTS - keep the junit")
     legs = {row["leg"]: row["kind"] for row in job["strategy"]["matrix"]["include"]}
-    add("regressions, gate: the core's rows run in the job `gate`, whose legs are both systems and have the core installed; gate.yml has no job added for them",
+    add("regressions, gate: the core's rows run in the job `gate`, whose legs are both systems and have the core installed; the only job gate.yml has for them is the wheelhouse of their test environment (py-deps-gate-core)",
         bool(step) and legs == {"linux-x86_64": "linux", "win-x86_64": "win"}
         and sorted(gate["jobs"]) == sorted(["linux-deps-gate", "linux-deps-e2e", "py-deps-gate", "playwright-firefox", "gate", "wrapper-e2e", "wrapper-e2e-complete",
-                                            "host-gate", "xpcshell", "cargo-tests", "package-ab"]))
+                                            "host-gate", "xpcshell", "cargo-tests", "package-ab", "py-deps-gate-core"]))
     add("regressions, gate: the system of the leg is the leg's own (linux or windows), and the step binds (no continue-on-error, no `|| true`, no `if`)",
         step.get("env", {}).get("LEG_OS") == "${{ matrix.kind == 'linux' && 'linux' || 'windows' }}" and step.get("env", {}).get("LEG") == "${{ matrix.leg }}"
         and "continue-on-error" not in step and "if" not in step and "|| true" not in run and "set -euo pipefail" in run)
@@ -93,6 +93,71 @@ def cases() -> list:
         "whatever pytest said",
         keep.get("if") == "always()" and keep.get("with", {}).get("name") == "junitpart-regressions-core-${{ matrix.leg }}"
         and keep["with"].get("path") == "${{ runner.temp }}/regressions-core/junit" and job["steps"].index(keep) == job["steps"].index(step) + 1)
+    # the core's tests run in the core's test environment, not in the gate's: the wrapper's lock (ci/py-lock/gate.txt) has no PyYAML and the core's
+    # tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py imports it (candidate 46854589434: collection error, exit 4)
+    call = gate["jobs"].get("py-deps-gate-core") or {}
+    cw = call.get("with") or {}
+    lock = ROOT / "scripts" / "ci" / "locks" / "core-checks.txt"
+    need = job.get("needs")
+    need = [need] if isinstance(need, str) else list(need or [])
+    add("regressions, gate: the core's test environment has its own wheelhouse: py-deps-gate-core calls py-deps.yml with the lock this tree keeps for the core's checks (scripts/ci/locks/core-checks.txt, "
+        "which holds pyyaml and responses), Python 3.11, the core at core_ref with its dev extra, Linux and Windows, and the job `gate` needs it",
+        call.get("uses") == "./.github/workflows/py-deps.yml" and cw.get("lock") == "scripts/ci/locks/core-checks.txt" and "lock_repository" not in cw and cw.get("python") == "3.11"
+        and cw.get("core_ref") == "${{ inputs.core_ref }}" and cw.get("core_extras") == "dev" and "wrapper_ref" not in cw
+        and cw.get("name") == "gate-core" and sorted(re.findall(r"[a-z0-9.-]+", cw.get("runners", ""))) == ["ubuntu-24.04", "windows-latest"]
+        and lock.is_file() and re.search(r"^pyyaml==", lock.read_text(encoding="utf-8"), re.M | re.I) and re.search(r"^responses==", lock.read_text(encoding="utf-8"), re.M | re.I)
+        and "py-deps-gate-core" in need)
+    steps = job["steps"]
+    env_fetch = step_named(job, "THE CORE'S TEST ENVIRONMENT - the wheelhouse")
+    env_venv = step_named(job, "THE CORE'S TEST ENVIRONMENT - the venv")
+    venv_run = env_venv.get("run", "")
+    pips = [l.strip() for l in venv_run.splitlines() if re.search(r"\bpip3?\s+install\b", l)]
+    add("regressions, gate: the core's test environment is a venv of its own, installed from the wheelhouse of py-deps-gate-core and nothing else (the lock with its hashes, then the core's wheel by name, "
+        "no index, no dependency), before the step of the rows, and not from the gate's wheelhouse",
+        bool(env_fetch) and bool(env_venv) and str(env_fetch.get("uses", "")).startswith("actions/download-artifact")
+        and env_fetch["with"]["name"] == "py-deps-gate-core-${{ matrix.kind == 'win' && 'windows' || 'linux' }}" and env_fetch["with"]["path"] == "${{ runner.temp }}/py-deps-core"
+        and steps.index(env_fetch) < steps.index(env_venv) < steps.index(step) and env_venv.get("shell") == "bash" and "set -euo pipefail" in venv_run and "-m venv" in venv_run
+        and len(pips) == 2
+        and pips[0].endswith('-m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps-core" --require-hashes -r "$RUNNER_TEMP/py-deps-core/lock.txt"')
+        and pips[1].endswith('-m pip install --quiet --no-index --no-deps --find-links "$RUNNER_TEMP/py-deps-core" invisible_core')
+        and all(p.startswith('"$vpy" -m pip') for p in pips) and "continue-on-error" not in env_venv and "if" not in env_venv and "|| true" not in venv_run)
+    # the venv step's own check that the core of the test environment is the core under test, as the step runs it, over two wheelhouses' refs.json
+    code = heredoc(venv_run, "PY") if "<<'PY'" in venv_run else ""
+    said = {}
+    if code:
+        try:
+            import yaml  # noqa: F401 - the step's python imports it too
+        except ImportError:
+            code = ""
+    if code:
+        for case, other in (("same", {"commit": "a" * 40, "sha256": "b" * 64}), ("commit", {"commit": "c" * 40, "sha256": "b" * 64}), ("wheel", {"commit": "a" * 40, "sha256": "d" * 64})):
+            with tempfile.TemporaryDirectory() as tmp:
+                for folder, row in (("py-deps", {"commit": "a" * 40, "sha256": "b" * 64}), ("py-deps-core", other)):
+                    (Path(tmp) / folder).mkdir()
+                    (Path(tmp) / folder / "refs.json").write_text(json.dumps({"core": row}), encoding="utf-8")
+                done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=dict(os.environ, RUNNER_TEMP=tmp))
+                said[case] = (done.returncode, done.stdout + done.stderr)
+    add("regressions, gate: the test environment's core is the core under test: refs.json of the two wheelhouses must name the same commit and the same sha256, or the step stops naming both",
+        bool(said) and said["same"][0] == 0 and said["commit"][0] != 0 and said["wheel"][0] != 0
+        and "IS NOT THE CORE UNDER TEST" in said["commit"][1] and "IS NOT THE CORE UNDER TEST" in said["wheel"][1])
+    # the rows step runs pytest from that venv: its `python` is first on the PATH, whatever the gate's python is, and it checks that it is a venv with PyYAML
+    ahead = run.split('home="$RUNNER_TEMP/regressions-core"', 1)[0]
+    which = ""
+    bash = shutil.which("bash")
+    if bash and 'export PATH="$v/Scripts:$v/bin:$PATH"' in ahead:
+        with tempfile.TemporaryDirectory() as tmp:
+            vbin = Path(tmp) / "core-tests-venv" / ("Scripts" if os.name == "nt" else "bin")
+            vbin.mkdir(parents=True)
+            (vbin / "python").write_bytes(b"#!/bin/sh\nexit 0\n")
+            gbin = Path(tmp) / "gate-bin"
+            gbin.mkdir()
+            (gbin / "python").write_bytes(b"#!/bin/sh\nexit 1\n")
+            done = subprocess.run([bash, "-c", ahead.replace("set -euo pipefail", "set -eu") + '\ncommand -v python'], capture_output=True, text=True,
+                                  env=dict(os.environ, RUNNER_TEMP=tmp, PATH=str(gbin) + os.pathsep + os.environ["PATH"]))
+            which = done.stdout.strip().splitlines()[-1] if done.returncode == 0 and done.stdout.strip() else "exit %s: %s" % (done.returncode, done.stderr)
+    add("regressions, gate: the rows step puts the core's test environment first on the PATH (so `python -m pytest` and the python of the step are the venv's) and stops when that python is not a venv with PyYAML",
+        "core-tests-venv" in which and "gate-bin" not in which and 'sys.prefix != sys.base_prefix' in run and "import sys, yaml" in run
+        and run.index('export PATH="$v/Scripts:$v/bin:$PATH"') < run.index("python -m pytest") and "$GITHUB_WORKSPACE" not in run)
     # the ids, as the step's own python makes them, over a core of two commits (the second adds a test file) and a registry of rows with every kind of fix
     code = heredoc(run, "PY") if "<<'PY'" in run else ""
     seen, notdue, bad = {}, "", {}
