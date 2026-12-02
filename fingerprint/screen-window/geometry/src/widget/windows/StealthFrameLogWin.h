@@ -14,6 +14,8 @@
 // nsWindow::OnResize) are its whole extent, in one commit of their own.
 // Included by nsWindow.cpp.
 
+#include <windows.h>
+
 #include "Units.h"
 
 class nsIWidget;
@@ -22,6 +24,33 @@ namespace mozilla::widget {
 
 void StealthFrameLogResize(nsIWidget& aWidget, const LayoutDeviceIntSize& aSize,
                            bool aCustomNonClient);
+
+// Level Debug (the gate asks StealthFrame:4), row 12 (a maximized window at dpr
+// 1.0 ends 1936x1056, not the declared 1936x1048). A trace of one call of
+// StealthHoldDeclaredMaximized: it keeps the WINDOWPOS as it came in and, when
+// it goes out of scope, logs flags, x/y/cx/cy in and out, IsZoomed, the size
+// mode, the declared maximized window and why the hold did not apply, if it did
+// not. Reason() names the early return.
+class StealthFrameHoldTrace {
+ public:
+  StealthFrameHoldTrace(nsIWidget& aWidget, const WINDOWPOS* aPos);
+  ~StealthFrameHoldTrace();
+  void Reason(const char* aReason) { mReason = aReason; }
+
+ private:
+  nsIWidget& mWidget;
+  const WINDOWPOS* mPos;
+  WINDOWPOS mIn;
+  const char* mReason = "held";
+};
+
+// Level Debug: WM_GETMINMAXINFO, the MINMAXINFO as Windows built it and as the
+// declared maximized window leaves it (aBefore is a copy taken before).
+void StealthFrameLogMinMax(nsIWidget& aWidget, const MINMAXINFO& aBefore,
+                           const MINMAXINFO& aAfter);
+
+// Level Debug: WM_WINDOWPOSCHANGED, what Windows applied.
+void StealthFrameLogPosChanged(nsIWidget& aWidget, const WINDOWPOS* aPos);
 
 }  // namespace mozilla::widget
 

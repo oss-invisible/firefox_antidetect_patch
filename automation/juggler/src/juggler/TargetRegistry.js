@@ -68,6 +68,25 @@ function pinnedViewportSize(windowInFullscreen, pageViewportSize, contextViewpor
     return undefined;
   return contextViewportSize;
 }
+// Where the window goes so that its real client origin is the declared one.
+//
+// The viewport resize is window.resizeBy, which reaches AppWindow::MoveResize
+// size-only: it leaves the maximized mode of a window that opened maximized and
+// Windows puts back the staggered normal rect (AppWindow.cpp:692-693), so the
+// real client origin is then (declared - d) from the declared one, d != 0. d is
+// read once the resize has taken effect, from the map the parent already holds
+// (CanonicalBrowsingContext.stealthScreen{X,Y}DevPxToReal: real = v - d, d an
+// integer in device px, StealthDeclaredMinusRealOrigin), and the window moves
+// by d with a position-only call: the window is a normal one by then, so the
+// move does not change its mode again.
+// declaredToReal.x(v) is the map's real value of a declared device px coordinate.
+// (juggler/tests/the_viewport_resize_puts_the_real_window_on_the_declared_origin.test.mjs)
+function positionOnDeclaredOrigin(current, declaredToReal) {
+  return {
+    x: current.x + (current.x - declaredToReal.x(current.x)),
+    y: current.y + (current.y - declaredToReal.y(current.y)),
+  };
+}
 const IDENTITY_NAME = 'JUGGLER ';
 
 // How long a context that is being removed waits for its content processes to exit once its pages are closed,
@@ -1043,6 +1062,9 @@ export class PageTarget {
       this._window.resizeBy(width - this._window.innerWidth, height + toolbarTop - this._window.innerHeight);
 
       await this._awaitContentSize(width, height);
+      // The restore that the size-only resize made is over: the real window goes onto the declared origin.
+      if (stealthW > 0)
+        this._moveOntoDeclaredOrigin();
     } else {
       this._linkedBrowser.style.removeProperty('width');
       this._linkedBrowser.style.removeProperty('height');
@@ -1055,6 +1077,21 @@ export class PageTarget {
       const actualSize = this._linkedBrowser.getBoundingClientRect();
       await this._awaitContentSize(actualSize.width, actualSize.height);
     }
+  }
+
+  // The declared screen is on and the viewport has been set: d is read now, after the
+  // restore of the staggered normal rect that the size-only resize caused
+  // (see positionOnDeclaredOrigin), and the window moves by it.
+  _moveOntoDeclaredOrigin() {
+    const baseWindow = this._window.docShell.treeOwner.QueryInterface(Ci.nsIBaseWindow);
+    const x = {}, y = {};
+    baseWindow.getPosition(x, y);
+    const bc = this._linkedBrowser.browsingContext;
+    const target = positionOnDeclaredOrigin(
+        {x: x.value, y: y.value},
+        {x: v => bc.stealthScreenXDevPxToReal(v), y: v => bc.stealthScreenYDevPxToReal(v)});
+    if (target.x !== x.value || target.y !== y.value)
+      baseWindow.setPosition(target.x, target.y);
   }
 
   /**

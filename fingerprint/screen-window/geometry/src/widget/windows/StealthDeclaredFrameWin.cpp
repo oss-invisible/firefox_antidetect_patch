@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "StealthDeclarationGate.h"
+#include "StealthFrameLogWin.h"  // TEMPORARY
 #include "WinUtils.h"
 #include "mozilla/widget/StealthDeclaredFrame.h"
 #include "nsIWidget.h"
@@ -110,6 +111,7 @@ void StealthDeclaredMaximizedTrackSize(nsIWidget& aWidget, LPARAM aLParam) {
     return;
   }
   MINMAXINFO* mmi = reinterpret_cast<MINMAXINFO*>(aLParam);
+  const MINMAXINFO before = *mmi;  // TEMPORARY
   mmi->ptMaxPosition.x = maximized->X();
   mmi->ptMaxPosition.y = maximized->Y();
   mmi->ptMaxSize.x = maximized->Width();
@@ -118,21 +120,26 @@ void StealthDeclaredMaximizedTrackSize(nsIWidget& aWidget, LPARAM aLParam) {
       std::max<LONG>(mmi->ptMaxTrackSize.x, maximized->Width());
   mmi->ptMaxTrackSize.y =
       std::max<LONG>(mmi->ptMaxTrackSize.y, maximized->Height());
+  StealthFrameLogMinMax(aWidget, before, *mmi);  // TEMPORARY
 }
 
 void StealthHoldDeclaredMaximized(nsIWidget& aWidget, WINDOWPOS* aPos) {
+  StealthFrameHoldTrace trace(aWidget, aPos);  // TEMPORARY
   if ((aPos->flags & SWP_NOMOVE) || (aPos->flags & SWP_NOSIZE) ||
       aWidget.SizeMode() == nsSizeMode_Fullscreen ||
       !StealthHasDeclaredFrame(&aWidget)) {
+    trace.Reason("not held: nomove, nosize, fullscreen or no declared frame");  // TEMPORARY
     return;
   }
   const HWND wnd = static_cast<HWND>(aWidget.GetNativeData(NS_NATIVE_WINDOW));
   if (!wnd || !::IsZoomed(wnd)) {
+    trace.Reason("not held: not zoomed");  // TEMPORARY
     return;
   }
   const Maybe<LayoutDeviceIntRect> maximized =
       gfx::StealthDeclaredMaximizedWindow();
   if (!maximized) {
+    trace.Reason("not held: no declared maximized window");  // TEMPORARY
     return;
   }
   aPos->x = maximized->X();

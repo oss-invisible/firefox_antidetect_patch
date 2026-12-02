@@ -23,18 +23,9 @@ index 262d4283a97abc9fc6d54b2d03eaa4d16f603dcf..563b89359c30c567740cca6bd2a1b48c
    gc->callDestroyRealmCallback(gcx, this);
    if (principals()) {
 diff --git a/js/src/vm/ErrorObject.cpp b/js/src/vm/ErrorObject.cpp
-index 90b5f14894c7b14db190a2369f262c5d5be66355..b3f804ea97c8632ee0f1c261ae54d5065cefade5 100644
+index 90b5f14894c7b14db190a2369f262c5d5be66355..9bde4d0a526903f8db91f9130af61574bb0233e2 100644
 --- a/js/src/vm/ErrorObject.cpp
 +++ b/js/src/vm/ErrorObject.cpp
-@@ -285,7 +285,7 @@ static ErrorObject* CreateErrorObject(JSContext* cx, const CallArgs& args,
-   }
- 
-   // Find the scripted caller, but only ones we're allowed to know about.
--  NonBuiltinFrameIter iter(cx, cx->realm()->principals());
-+  NonBuiltinFrameIter iter(cx, StealthObserverPrincipals(cx, cx->realm())->principals());  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
- 
-   RootedString fileName(cx);
-   uint32_t sourceId = 0;
 @@ -754,7 +754,7 @@ bool js::ErrorObject::getStack_impl(JSContext* cx, const CallArgs& args) {
  
    // Do frame filtering based on the ErrorObject's principals. This ensures we
@@ -44,15 +35,6 @@ index 90b5f14894c7b14db190a2369f262c5d5be66355..b3f804ea97c8632ee0f1c261ae54d506
  
    RootedObject savedFrameObj(cx, obj->as<ErrorObject>().stack());
    RootedString stackString(cx);
-@@ -1076,7 +1076,7 @@ static bool exn_captureStackTrace(JSContext* cx, unsigned argc, Value* vp) {
- 
-     // Do frame filtering based on the current realm, to filter out any
-     // chrome frames which could exist on the stack.
--    JSPrincipals* principals = cx->realm()->principals();
-+    JSPrincipals* principals = StealthObserverPrincipals(cx, cx->realm())->principals();  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
-     if (!BuildStackString(cx, principals, stack, &stackString)) {
-       return false;
-     }
 @@ -1261,7 +1261,7 @@ JSString* js::ComputeStackString(JSContext* cx) {
    }
  

@@ -114,8 +114,8 @@ function load(seen) {
   const runtime = Object.create(scope.Runtime.prototype);
   runtime._pendingPromises = new Map();
   // The engine's own Error.prototype.stack: native, no script, the one function of the allowlist.
-  const nativeStack = seen => ({
-    get: new FakeFunction({ script: undefined, sameNative: fn => fn === stackGetter, call: () => { seen.native++; return { return: 'the native stack' }; } }),
+  const nativeStack = (seen, stack = 'the native stack') => ({
+    get: new FakeFunction({ script: undefined, sameNative: fn => fn === stackGetter, call: () => { seen.native++; return { return: stack }; } }),
     set: undefined,
   });
   return { ctx, runtime, nativeStack };
@@ -170,6 +170,33 @@ test('the engine\'s own Error.prototype.stack is called: the real stack comes th
   assert.equal(seen.page, 0);
   assert.equal(seen.native, 1);
   assert.deepEqual(details(out), { text: 'boom', stack: 'the native stack' });
+});
+
+// The stack of an error is cut when it is read, by the principals of the reader (feature fingerprint/js-surface/stack-frames): a page
+// does not read the world's frames. The client reads it through the Debugger, whose realm subsumes the stack principal of the world
+// (StealthObserverPrincipals, js/src/vm/StealthStackPrincipal.h), so the string the native getter gives it still has the world's frames.
+// Juggler hands that string over whole: it takes no line out and runs nothing of the page.
+test("the client gets the world's own frame in the stack of an error its evaluate threw from a function the page called", () => {
+  const seen = counters();
+  const { ctx, nativeStack } = load(seen);
+  const worldFrame = "clientWorldThrows@https://example.test/client_evaluate.js:1:34\n";
+  const pageFrame = "pageCallsTheWorld@https://example.test/page_script.js:1:38\n";
+  const topFrame = "@https://example.test/client_evaluate.js:1:1\n";
+  const error = pageWith(seen, {
+    prototype: { message: data(''), stack: nativeStack(seen, worldFrame + pageFrame + topFrame) },
+    own: { message: data('thrown in the world') },
+    className: 'Error',
+  });
+  const out = {};
+  ctx._getResult({ throw: error }, out);
+  assert.equal(seen.page, 0);
+  assert.equal(seen.native, 1);
+  assert.deepEqual(seen.evaluated, [], 'something was evaluated in the page');
+  const { text, stack } = details(out);
+  assert.equal(text, 'thrown in the world');
+  assert.ok(stack.includes('clientWorldThrows@https://example.test/client_evaluate.js'), "the world's frame is not in the stack the client gets: " + stack);
+  assert.ok(stack.includes('pageCallsTheWorld@https://example.test/page_script.js'), "the page's frame is not in the stack the client gets: " + stack);
+  assert.equal(stack, worldFrame + pageFrame + topFrame, 'the stack was changed on its way to the client');
 });
 
 test('a DOM getter (a native function with JitInfo) is the message of a DOMException', () => {

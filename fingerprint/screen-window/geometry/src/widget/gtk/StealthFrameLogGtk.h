@@ -12,8 +12,15 @@
 // PR: this file, StealthFrameLogGtk.cpp and the two lines of nsWindow.cpp that
 // name it (the include and the call in nsWindow::OnShellConfigureEvent) are its
 // whole extent, in one commit of their own. Included by nsWindow.cpp.
+//
+// Level Debug (the gate asks StealthFrame:4) adds, for a popup, what the select
+// dropdown and the tooltip need to be told apart from retail by a run: the
+// request nsWindow::NativeMoveResize receives and what GTK is asked, and the
+// parent window's declared answers against its real GdkWindow origin.
 
 #include <gdk/gdk.h>
+
+#include "Units.h"
 
 class nsWindow;
 
@@ -21,6 +28,14 @@ namespace mozilla::widget {
 
 void StealthFrameLogConfigure(nsWindow* aWindow,
                               const GdkEventConfigure* aEvent);
+
+// Level Debug, popups only: the request of NativeMoveResize (aFrameRect is the
+// last move and size request, aMoveResize what is passed to GTK) and the terms
+// of the window and of its top-level parent, declared and real.
+void StealthFrameLogPopupRequest(nsWindow* aWindow, bool aMoved, bool aResized,
+                                 const DesktopIntRect& aFrameRect,
+                                 const GdkRectangle& aMoveResize,
+                                 const DesktopIntMargin& aClientMargin);
 
 }  // namespace mozilla::widget
 

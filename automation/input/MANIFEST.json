@@ -35,7 +35,7 @@
  },
  "sha256": {
   "dom/base/StealthJugglerEventId.h": "35664eeaf33f525a14a7a8357e0e65ffd410bb4e721eed7579da2eb6bba19ae6",
-  "dom/base/StealthJugglerInput.h": "6965ef4c51d48fb1b7795214172f65b99f5aeebe655c9c0eaf78f72e8a9c14ed",
+  "dom/base/StealthJugglerInput.h": "f7ea7f6570189307bfbe9deb0c3a13cf480858103210be6f923c8290d22f47f8",
   "dom/base/StealthJugglerRollup.h": "948660bb400dd1e617a8c8e702ffe65d2a4f2010cc5ddbeafc6f0aa342ee4b7b",
   "dom/events/StealthDragGesture.h": "46633291c9219c869f46d3a9b5a64a59edda078e32f01c30605f1b36bdc7344c",
   "dom/ipc/StealthJugglerCoalesce.h": "73c162cc2a1529fc622947227e1ab4e63fd1e4a6db7024a58416a3420002dd2b",
@@ -214,7 +214,7 @@
    "category": "other",
    "feature": "juggler-input-dispatch",
    "prefs": [],
-   "added": 3,
+   "added": 2,
    "removed": 0,
    "hunks": 2,
    "inline_logic_lines": 0,

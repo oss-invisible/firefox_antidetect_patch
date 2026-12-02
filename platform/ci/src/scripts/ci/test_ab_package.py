@@ -1254,6 +1254,228 @@ def test_the_cache_key_of_lavapipe_changes_with_each_input_and_with_nothing_else
     assert lavapipe_build.TREE == ROOT and lavapipe_build.inputs_key("clang 22") == lavapipe_build.inputs_key("clang 22", ROOT)
 
 
+# ---------------------------------------------------------------- the declared imports: a new call into the host that the series makes on purpose
+
+FC_CALLS = [(name, None, None) for name in ("FcConfigCreate", "FcConfigSetRescanInterval", "FcConfigSetCurrent")]  # unversioned: the library key is ""
+
+
+def intended_row(**more):
+    row = {"os": "linux", "library": "", "symbol": "FcConfigCreate", "folder": "fingerprint/fonts/font-list", "source": "gfx/Fc.cpp:2",
+           "why": "an empty configuration is installed, no host value is read"}
+    row.update(more)
+    return row
+
+
+@contextlib.contextmanager
+def cited_tree(text="// empty\n  FcConfig* config = FcConfigCreate();\n  int other = 1;\n"):
+    """A tree of one file, gfx/Fc.cpp: the (root, in_series) a row is read against."""
+    with tempfile.TemporaryDirectory() as tmp:
+        Path(tmp, "gfx").mkdir()
+        Path(tmp, "gfx", "Fc.cpp").write_text(text, encoding="utf-8")
+        yield (Path(tmp), False)
+
+
+def declared(old, new, rows, source, zipped=False):
+    return compare(old, new, zipped=zipped, intended=rows, source=source)
+
+
+def test_the_four_imports_of_the_series_are_declared_in_the_file_next_to_the_gate_and_are_not_red():
+    # no rows and no root given: the file next to the script, the tree the script lies in (this is the A/B of candidate 46792115974)
+    report = compare(linux(), linux(FC_CALLS))
+    assert report["verdict"] == "green" and report["red"] == {} and report["counts"]["declared_imports"] == 3, report["red"]
+    assert [r["symbol"] for r in report["declared_imports"]] == ["FcConfigCreate", "FcConfigSetCurrent", "FcConfigSetRescanInterval"], report["declared_imports"]
+    text = ab_package.summary(report)
+    assert "declared: gfx/thebes/StealthFcEmptyConfig.cpp:19, series folder fingerprint/fonts/font-list" in text and "EMPTY fontconfig" in text and "RED" not in text, text
+    report = compare(windows(), windows(xul_imports={"user32.dll": ["IsZoomed"]}), zipped=True)
+    assert report["verdict"] == "green" and report["red"] == {} and report["declared_imports"][0]["declared"]["source"] == "widget/windows/StealthDeclaredFrameWin.cpp:130", report
+    assert "declared: widget/windows/StealthDeclaredFrameWin.cpp:130" in ab_package.summary(report)
+
+
+def test_a_declared_import_is_accepted_when_the_cited_line_holds_the_call_in_either_spelling():
+    for text in ("// empty\n  FcConfig* config = FcConfigCreate();\n", "// empty\n  x = ::FcConfigCreate (a);\n", "// empty\n  x = ns::FcConfigCreate(a);\n"):
+        with cited_tree(text) as source:
+            report = declared(linux(), linux(FC_CALLS[:1]), [intended_row()], source)
+            assert report["verdict"] == "green" and report["declared_imports"][0]["declared"]["why"] == intended_row()["why"], (text, report["red"])
+    with cited_tree() as source:  # the file as the series holds it: <root>/<folder>/src/<tree path>
+        assert ab_package.check_row(intended_row(), source) is None
+        moved = Path(source[0], "fingerprint", "fonts", "font-list", "src", "gfx")
+        moved.mkdir(parents=True)
+        Path(moved, "Fc.cpp").write_text("// empty\n  FcConfigCreate();\n", encoding="utf-8")
+        assert ab_package.check_row(intended_row(), (source[0], True)) is None
+
+
+def test_a_row_whose_cited_line_lacks_the_call_is_red_and_its_import_stays_red():
+    for text in ("// empty\n  int other = 1;\n", "// empty\n  x = MyFcConfigCreate(a);\n", "// empty\n  x = FcConfigCreateOther(a);\n", "// empty\n  FcConfigCreate;\n"):
+        with cited_tree(text) as source:
+            report = declared(linux(), linux(FC_CALLS[:1]), [intended_row()], source)
+            assert report["verdict"] == "red" and report["red"] == {"new_host_import": 1, "intended_invalid": 1}, (text, report["red"])
+            assert "does not call FcConfigCreate(" in report["intended_invalid"][0]["found"] and "line 2 of gfx/Fc.cpp reads" in report["intended_invalid"][0]["found"]
+            line = [x for x in ab_package.summary(report).splitlines() if "gfx/Fc.cpp:2 (" in x][0]
+            assert "gfx/Fc.cpp:2 (linux (unversioned) FcConfigCreate)" in line and "fix:" in line and "rule:" in line and "<-- RED" in line, line
+    with cited_tree() as source:  # a row that cites a line past the end of the file, and a source that is no <path>:<line>
+        for src in ("gfx/Fc.cpp:99", "gfx/Fc.cpp", "gfx/Fc.cpp:0", "../Fc.cpp:2"):
+            assert declared(linux(), linux(FC_CALLS[:1]), [intended_row(source=src)], source)["red"] == {"new_host_import": 1, "intended_invalid": 1}, src
+
+
+def test_a_row_whose_file_is_missing_is_red_and_its_import_stays_red():
+    with cited_tree() as source:
+        report = declared(linux(), linux(FC_CALLS[:1]), [intended_row(source="gfx/Absent.cpp:2")], source)
+        assert report["red"] == {"new_host_import": 1, "intended_invalid": 1}, report["red"]
+        assert report["intended_invalid"][0]["found"] == "the file gfx/Absent.cpp is not there", report["intended_invalid"]
+        # the series layout: the file must lie at <folder>/src/<tree path>, the tree path alone is not it
+        assert "is not there" in ab_package.check_row(intended_row(), (source[0], True))
+
+
+def test_a_row_whose_import_the_published_package_already_has_is_stale_and_red():
+    with cited_tree() as source:
+        report = declared(linux(FC_CALLS[:1]), linux(FC_CALLS[:1]), [intended_row()], source)
+        assert report["verdict"] == "red" and report["red"] == {"intended_stale": 1}, report["red"]
+        assert "delete the row" in ab_package.summary(report) and "published package already imports it" in ab_package.summary(report)
+        # any binary of that OS holds it, a binary that did not change too; the import then stays red as well
+        other = {"libmozsandbox.so": make_elf(soname="libmozsandbox.so", defined=["SandboxHook"], undefined=FC_CALLS[:1])}
+        report = declared(linux(**other), linux(FC_CALLS[:1]), [intended_row()], source)
+        assert report["red"] == {"new_host_import": 1, "intended_stale": 1}, report["red"]
+    with cited_tree("// empty\n  ::IsZoomed(w);\n") as source:
+        row = intended_row(os="windows", library="user32.dll", symbol="IsZoomed")
+        both = windows(xul_imports={"user32.dll": ["IsZoomed"]})
+        assert declared(both, both, [row], source, zipped=True)["red"] == {"intended_stale": 1}
+        assert declared(windows(), both, [row], source, zipped=True)["verdict"] == "green"
+
+
+def test_an_import_with_no_row_stays_red():
+    with cited_tree("// empty\n  FcConfigCreate(); FcConfigSetCurrent();\n") as source:
+        for rows in ([], [intended_row(symbol="FcConfigSetCurrent")], [intended_row(library="libfontconfig.so.1")]):
+            report = declared(linux(), linux(FC_CALLS[:1]), rows, source)
+            assert report["verdict"] == "red" and report["red"] == {"new_host_import": 1} and report["declared_imports"] == [], (rows, report["red"])
+        text = ab_package.summary(declared(linux(), linux(FC_CALLS[:1]), [], source))
+        assert "RED: a new call into the host" in text and "fix:" in text and "ab_intended_imports.json" in text and "rule:" in text, text
+        # one row declares one import, never its neighbours
+        report = declared(linux(), linux(FC_CALLS), [intended_row()], source)
+        assert report["red"] == {"new_host_import": 2} and len(report["declared_imports"]) == 1, report["red"]
+
+
+def test_a_row_of_the_other_os_does_not_accept_the_import():
+    with cited_tree("// empty\n  ::IsZoomed(w); FcConfigCreate();\n") as source:
+        assert declared(linux(), linux(FC_CALLS[:1]), [intended_row(os="windows")], source)["red"] == {"new_host_import": 1}
+        row = intended_row(os="linux", library="user32.dll", symbol="IsZoomed")
+        report = declared(windows(), windows(xul_imports={"user32.dll": ["IsZoomed"]}), [row], source, zipped=True)
+        assert report["red"] == {"new_host_import": 1}, report["red"]
+        row = intended_row(os="windows", library="user32.dll", symbol="IsZoomed")
+        assert declared(windows(), windows(xul_imports={"user32.dll": ["IsZoomed"]}), [row], source, zipped=True)["verdict"] == "green"
+    # a row of the other OS is not stale against this package either: only the binaries of its own OS count
+    with cited_tree() as source:
+        assert declared(linux(FC_CALLS[:1]), linux(FC_CALLS[:1]), [intended_row(os="windows")], source)["red"] == {}
+
+
+def test_every_row_of_the_declared_imports_cites_a_line_of_this_tree_that_holds_its_call():
+    rows = ab_package.load_intended()
+    assert {(r["os"], r["library"], r["symbol"]) for r in rows} == {("linux", "", "FcConfigCreate"), ("linux", "", "FcConfigSetRescanInterval"),
+                                                                    ("linux", "", "FcConfigSetCurrent"), ("windows", "user32.dll", "IsZoomed")}, rows
+    root, in_series = ab_package.source_root()
+    for row in rows:
+        tree, _, line = row["source"].rpartition(":")
+        path = Path(root, row["folder"], "src", tree) if in_series else Path(root, tree)
+        text = path.read_text(encoding="utf-8").splitlines()[int(line) - 1]
+        assert re.search(r"(?<![A-Za-z0-9_])" + re.escape(row["symbol"]) + r"\s*\(", text), "%s: %s" % (row["source"], text)
+        assert row["why"].strip() and ab_package.check_row(row) is None, row
+
+
+def test_the_cited_files_are_read_from_where_the_script_lies_in_the_series_and_in_the_tree():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        assert ab_package.source_root(str(root / "platform" / "ci" / "src" / "scripts" / "ci" / "ab_package.py")) == (root, True)
+        assert ab_package.source_root(str(root / "scripts" / "ci" / "ab_package.py")) == (root, False)
+    assert ab_package.source_root() == ((ROOT.parents[2], True) if ROOT.name == "src" else (ROOT, False)), ab_package.source_root()
+
+
+def test_the_option_intended_reads_another_file_and_a_file_that_is_no_list_of_rows_is_an_error():
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, files in (("old", linux()), ("new", linux(FC_CALLS))):
+            make_tgz(os.path.join(tmp, name + ".tar.gz"), files)
+        args = ["compare", os.path.join(tmp, "old.tar.gz"), os.path.join(tmp, "new.tar.gz")]
+        Path(tmp, "none.json").write_text("[]", encoding="utf-8")
+        Path(tmp, "real.json").write_text(Path(ab_package.INTENDED_FILE).read_text(encoding="utf-8"), encoding="utf-8")
+        Path(tmp, "bad.json").write_text('[{"os": "linux"}]', encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            assert ab_package.main(args) == 0  # the default: the file next to the script
+            assert ab_package.main(args + ["--intended", os.path.join(tmp, "real.json")]) == 0
+            assert ab_package.main(args + ["--intended", os.path.join(tmp, "none.json")]) == 1
+            assert ab_package.main(args + ["--intended", os.path.join(tmp, "bad.json")]) == 2
+            assert ab_package.main(args + ["--intended", os.path.join(tmp, "absent.json")]) == 2
+
+
+def test_the_job_exits_1_on_a_stale_row_and_on_an_invalid_row_alone():
+    """The gate step's exit code, with no new import at all: a stale row (the published package already imports it) and a row whose cited line lacks
+    the call each make `compare` exit 1, so the job is red on them."""
+    rows = json.loads(Path(ab_package.INTENDED_FILE).read_text(encoding="utf-8"))
+    linux_rows = [r for r in rows if r["os"] == "linux"]
+    with tempfile.TemporaryDirectory() as tmp:
+        make_tgz(os.path.join(tmp, "held.tar.gz"), linux(FC_CALLS))
+        make_tgz(os.path.join(tmp, "plain.tar.gz"), linux())
+        Path(tmp, "real.json").write_text(json.dumps(linux_rows), encoding="utf-8")
+        Path(tmp, "moved.json").write_text(json.dumps([dict(linux_rows[0], source=linux_rows[0]["source"].rsplit(":", 1)[0] + ":1")]), encoding="utf-8")
+        held, plain = os.path.join(tmp, "held.tar.gz"), os.path.join(tmp, "plain.tar.gz")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            assert ab_package.main(["compare", plain, plain, "--intended", os.path.join(tmp, "real.json")]) == 0  # the rows stand: green
+            assert ab_package.main(["compare", held, held, "--intended", os.path.join(tmp, "real.json")]) == 1  # stale: the published package imports them
+            assert ab_package.main(["compare", plain, plain, "--intended", os.path.join(tmp, "moved.json")]) == 1  # invalid: line 1 holds no call
+
+
+def test_the_cli_lists_the_declared_rows_that_origin_main_lacks_as_notices_and_in_the_summary_and_never_changes_the_verdict():
+    """`compare` from the command line prints a ::notice header with the count and one ::notice line per row that origin/main's copy of the file lacks
+    (os, library, symbol, source, why), writes the same list in the --summary file, and keeps its exit code; with no origin/main every row counts, with the reason."""
+    rows = [r for r in json.loads(Path(ab_package.INTENDED_FILE).read_text(encoding="utf-8")) if r["os"] == "linux"][:2]
+    old_row, new_row = rows
+
+    def git(repo, *args):
+        done = subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+
+    def run(args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = ab_package.main(args)
+        return code, out.getvalue()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        make_tgz(os.path.join(tmp, "plain.tar.gz"), linux())
+        plain = os.path.join(tmp, "plain.tar.gz")
+        for name, committed in (("with_main", True), ("no_main", False)):
+            repo = os.path.join(tmp, name)
+            os.makedirs(os.path.join(repo, "scripts", "ci"))
+            file = os.path.join(repo, "scripts", "ci", "ab_intended_imports.json")
+            git(repo, "init", "-q")
+            Path(file).write_text(json.dumps([old_row]), encoding="utf-8")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-q", "-m", "one row")
+            if committed:
+                git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+            Path(file).write_text(json.dumps([old_row, new_row]), encoding="utf-8")
+            summary_file = os.path.join(tmp, name + ".md")
+            code, out = run(["compare", plain, plain, "--intended", file, "--summary", summary_file])
+            assert code == 0  # the two rows stand and nothing else changed: the verdict is green, the list never changes it
+            lines = [l for l in out.splitlines() if l.startswith("::notice")]
+            written = Path(summary_file).read_text(encoding="utf-8")
+            assert "## declared by this branch" in written
+            if committed:
+                assert lines[0] == "::notice title=declared by this branch::1 rows of ab_intended_imports.json that origin/main lacks"
+                assert len(lines) == 2 and lines[1].startswith("::notice::linux (unversioned) %s; source %s; why: " % (new_row["symbol"], new_row["source"]))
+                assert new_row["why"] in lines[1] and old_row["symbol"] not in "".join(lines)
+                assert "  - linux (unversioned) %s; source %s" % (new_row["symbol"], new_row["source"]) in written and "  - linux (unversioned) %s;" % old_row["symbol"] not in written
+            else:
+                assert lines[0] == ("::notice title=declared by this branch::2 rows of ab_intended_imports.json that origin/main lacks "
+                                    "(origin/main is not in this checkout: every row counts)")
+                assert len(lines) == 3 and old_row["symbol"] in lines[1] and new_row["symbol"] in lines[2]
+            # the same exit code as before the list existed: a stale row still makes the job red, with the list printed
+            held = os.path.join(tmp, "held.tar.gz")
+            make_tgz(held, linux(FC_CALLS))
+            code, out = run(["compare", held, held, "--intended", file])
+            assert code == 1 and "::notice title=declared by this branch::" in out
+        # the default file in this very checkout: the header is printed whatever the count
+        code, out = run(["compare", plain, plain])
+        assert code == 0 and any(l.startswith("::notice title=declared by this branch::") and " rows of " in l for l in out.splitlines())
+
+
 def cases() -> list:
     """The tests above as (name, ok) pairs, for scripts/ci/test_ci.py, which the plan job runs (a test that no job runs is deleted)."""
     found = []

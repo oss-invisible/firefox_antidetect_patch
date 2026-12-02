@@ -183,19 +183,18 @@ index 9e7558fe897f28502c58901995b39609067d20ef..44f6c56d852b2d71f49830627837f750
  # THE MOCK_METHOD2 macro from gtest triggers this clang warning and it's hard
  # to work around, so we just ignore it.
 diff --git a/layout/xul/nsMenuPopupFrame.cpp b/layout/xul/nsMenuPopupFrame.cpp
-index 338110ca939da8dd7801c5c817680857b4cdc3f3..9d3f84edb4d6cfe2e213123f52cfaa577a485f19 100644
+index 338110ca939da8dd7801c5c817680857b4cdc3f3..47a45a51b6574c0cc3c9c58cfb55d0a3cbdd7d08 100644
 --- a/layout/xul/nsMenuPopupFrame.cpp
 +++ b/layout/xul/nsMenuPopupFrame.cpp
-@@ -65,6 +65,8 @@
+@@ -65,6 +65,7 @@
  #include "nsWidgetsCID.h"
  #include "nsXULPopupManager.h"
  
 +#include "StealthMenuConsume.h"  // STEALTH-HOOK(automation/input)
-+
  using namespace mozilla;
  using namespace mozilla::widget;
  using mozilla::dom::Document;
-@@ -1948,6 +1950,7 @@ ConsumeOutsideClicksResult nsMenuPopupFrame::ConsumeOutsideClicks() {
+@@ -1948,6 +1949,7 @@ ConsumeOutsideClicksResult nsMenuPopupFrame::ConsumeOutsideClicks() {
        return ConsumeOutsideClicks_True;  // Consume outside clicks for combo
                                           // boxes on all platforms
      }

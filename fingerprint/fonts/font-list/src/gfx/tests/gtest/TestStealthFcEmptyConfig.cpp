@@ -23,10 +23,12 @@ int SetCount(FcConfig* aConfig, FcSetName aSet) {
   return set ? set->nfont : 0;
 }
 
-// Every font FcFontList finds on an empty pattern.
+// Every face FcFontList finds on an empty pattern. FcFontList keeps one entry per
+// distinct value of the requested objects, so FC_FILE alone counts files (a .ttc
+// collection is one); FC_FILE + FC_INDEX counts faces, as FcFontSet::nfont does.
 int ListedFonts(FcConfig* aConfig) {
   FcPattern* pattern = FcPatternCreate();
-  FcObjectSet* objects = FcObjectSetBuild(FC_FILE, nullptr);
+  FcObjectSet* objects = FcObjectSetBuild(FC_FILE, FC_INDEX, nullptr);
   FcFontSet* fonts = FcFontList(aConfig, pattern, objects);
   int n = fonts ? fonts->nfont : -1;
   if (fonts) {
@@ -112,4 +114,38 @@ TEST(StealthFcEmptyConfig, IdempotentAndStaysEmpty)
   EXPECT_EQ(0, FontDirs(FcConfigGetCurrent()));
   EXPECT_EQ(0, CacheDirs(FcConfigGetCurrent()));
   EXPECT_EQ(appFonts, ListedFonts(FcConfigGetCurrent()));
+}
+
+// The password character (StealthFcEmptyConfig.h): Windows' U+25CF whatever the
+// look and feel holds. The cases call our functions with plain values, so no GDK
+// entry is needed; the answer through LookAndFeel::GetPasswordCharacter is
+// TestStealthPasswordCharacter.cpp.
+TEST(StealthPasswordCharacterCore, BundleOnlyAnswersWindows)
+{
+  EXPECT_EQ(char16_t(0x25CF), kStealthWindowsPasswordCharacter);
+  EXPECT_EQ(kStealthWindowsPasswordCharacter,
+            StealthPasswordCharacterCore(true, u'*'));
+}
+
+// The negative control: what GTK (or the headless bullet) holds does not change
+// the answer, so it is not read from the host and corrected.
+TEST(StealthPasswordCharacterCore, DoesNotDependOnTheHeldCharacter)
+{
+  for (char16_t held : {u'*', char16_t(0x2022), char16_t(0x2731),
+                        char16_t(0x25CF), char16_t(0)}) {
+    EXPECT_EQ(kStealthWindowsPasswordCharacter,
+              StealthPasswordCharacterCore(true, held))
+        << "held U+" << std::hex << unsigned(held);
+    EXPECT_EQ(kStealthWindowsPasswordCharacter, StealthPasswordCharacter(held))
+        << "held U+" << std::hex << unsigned(held);
+  }
+}
+
+// Outside bundle-only mode the held character is the answer (stock Firefox),
+// so the two modes differ and the test fails if the condition is dropped.
+TEST(StealthPasswordCharacterCore, NotBundleOnlyIsStock)
+{
+  EXPECT_EQ(u'*', StealthPasswordCharacterCore(false, u'*'));
+  EXPECT_EQ(char16_t(0x2022), StealthPasswordCharacterCore(false, 0x2022));
+  EXPECT_TRUE(StealthAnswersPasswordCharacter());
 }

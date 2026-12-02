@@ -17,30 +17,12 @@
  },
  {
   "file": "js/src/vm/ErrorObject.cpp",
-  "function": "static ErrorObject* CreateErrorObject(JSContext* cx, const CallArgs& args,",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "  NonBuiltinFrameIter iter(cx, StealthObserverPrincipals(cx, cx->realm())->principals());  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)",
-  "removed": "  NonBuiltinFrameIter iter(cx, cx->realm()->principals());",
-  "test": "gtest:StealthStackFrames.AnErrorAPageCanReadNeverCarriesALocationOfTheWorld"
- },
- {
-  "file": "js/src/vm/ErrorObject.cpp",
   "function": "bool js::ErrorObject::getStack_impl(JSContext* cx, const CallArgs& args) {",
   "kind": "rewrite",
   "form": "wrap-expression",
   "line": "  JSPrincipals* principals = StealthObserverPrincipals(cx, obj->as<ErrorObject>().realm())->principals();  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)",
   "removed": "  JSPrincipals* principals = obj->as<ErrorObject>().realm()->principals();",
   "test": "gtest:StealthStackFrames.AnErrorTheWorldThrowsCarriesTheWorldsFrameForTheWorldAndNotForThePage"
- },
- {
-  "file": "js/src/vm/ErrorObject.cpp",
-  "function": "static bool exn_captureStackTrace(JSContext* cx, unsigned argc, Value* vp) {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "    JSPrincipals* principals = StealthObserverPrincipals(cx, cx->realm())->principals();  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)",
-  "removed": "    JSPrincipals* principals = cx->realm()->principals();",
-  "test": "gtest:StealthStackFrames.APageFunctionTheWorldCallsReadsOnlyThePagesFramesInTheStack"
  },
  {
   "file": "js/src/vm/ErrorObject.cpp",

@@ -275,6 +275,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthPasswordCharacterCore",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
   "suite": "StealthPcProxyConfig",
   "windows_only": false,
   "linux_only": false

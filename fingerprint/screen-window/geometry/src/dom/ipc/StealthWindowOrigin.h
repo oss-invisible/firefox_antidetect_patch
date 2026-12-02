@@ -26,6 +26,7 @@
 #include "gfxPlatform.h"
 #include "Units.h"
 #include "mozilla/DimensionRequest.h"
+#include "mozilla/Logging.h"  // TEMPORARY
 #include "mozilla/Maybe.h"
 #include "mozilla/dom/BrowserParent.h"
 #include "mozilla/dom/BrowsingContext.h"
@@ -156,6 +157,44 @@ struct StealthWindowOrigin {
     const LayoutDeviceIntPoint realOrigin =
         top->mRect.TopLeft() + top->mClientOffset + top->GetChildProcessOffset();
     return declaredOrigin - realOrigin;
+  }
+
+  // TEMPORARY (evidence for the select dropdown and tooltip origin on GTK, row
+  // 7b), removed with the proof. Module StealthFrame, level Debug: the terms of
+  // DeclaredMinusRealOrigin of the top of aParent, so that a run says which
+  // term is 8 device px off against retail.
+  static void TempLogOriginTerms(BrowserParent* aParent, const char* aWhere) {
+    static LazyLogModule sLog("StealthFrame");
+    if (!MOZ_LOG_TEST(sLog, LogLevel::Debug)) {
+      return;
+    }
+    BrowserParent* top = StealthTopBrowserParent(aParent);
+    if (!top) {
+      MOZ_LOG(sLog, LogLevel::Debug, ("TEMP origin %s: no top", aWhere));
+      return;
+    }
+    const Maybe<gfx::StealthDeclaredDimensions> declared =
+        DeclaredDimensions(top);
+    const LayoutDeviceIntPoint delta = DeclaredMinusRealOrigin(top);
+    const LayoutDeviceIntPoint childOffset = top->GetChildProcessOffset();
+    MOZ_LOG(sLog, LogLevel::Debug,
+            ("TEMP origin %s: scale=%f declaredRect=(%d,%d,%d,%d) "
+             "declaredClientOffset=(%d,%d) declaredChromeOffset=(%d,%d) "
+             "realRect=(%d,%d,%d,%d) realClientOffset=(%d,%d) "
+             "realChildProcessOffset=(%d,%d) declaredMinusReal=(%d,%d) "
+             "declared=%d",
+             aWhere, double(top->mDefaultScale.scale),
+             declared ? declared->mRect.x : 0,
+             declared ? declared->mRect.y : 0,
+             declared ? declared->mRect.width : 0,
+             declared ? declared->mRect.height : 0,
+             declared ? declared->mClientOffset.x : 0,
+             declared ? declared->mClientOffset.y : 0,
+             declared ? declared->mChromeOffset.x : 0,
+             declared ? declared->mChromeOffset.y : 0, top->mRect.x,
+             top->mRect.y, top->mRect.width, top->mRect.height,
+             top->mClientOffset.x, top->mClientOffset.y, childOffset.x,
+             childOffset.y, delta.x, delta.y, declared ? 1 : 0));
   }
 
   static Maybe<int32_t> ValueOf(const Maybe<LayoutDeviceIntCoord>& aCoord) {

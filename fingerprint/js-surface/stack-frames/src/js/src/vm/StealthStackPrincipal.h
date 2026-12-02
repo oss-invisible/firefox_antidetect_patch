@@ -88,14 +88,21 @@ inline bool StealthSubsumes(CxT* aCx, JSPrincipals* aReader,
 }
 
 // The principal a stack string or a frame is read with, for |aRealm| (the
-// realm of the current context at three sites, the realm of the error at the
-// fourth). A realm that has a stack principal reads with it, so that it sees
+// realm of the current context at two sites, the realm of the error at the
+// third). A realm that has a stack principal reads with it, so that it sees
 // its own frames and the page's; a realm that has none reads with its own,
 // which the frames tagged with a stack principal are not subsumed by. When
 // |aRealm| is not the realm of the reader (the error is the realm's, the
 // reader is |aCx|'s realm), the stack principal is used only if the principal
 // the reader reads with subsumes it, so that a page that gets hold of an error
 // of the sandbox does not read the sandbox's frames.
+//
+// Only a value filtered when it is read is read this way. A value stored on an
+// object when it is made, the same for every reader (an Error's fileName,
+// lineNumber and columnNumber, the string Error.captureStackTrace writes), is
+// a snapshot of what the page sees: its site keeps Mozilla's call on the
+// realm's own principal, the page's, and the frames tagged with the stack
+// principal are not in it.
 template <typename CxT, typename RealmT>
 inline StealthStackRealm StealthObserverPrincipals(CxT* aCx, RealmT* aRealm) {
   JSPrincipals* stack = aRealm->mStealthStack.mPrincipals;

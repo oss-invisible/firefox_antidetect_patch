@@ -504,14 +504,20 @@ TEST(StealthStackFrames, AnErrorTheWorldThrowsCarriesTheWorldsFrameForTheWorldAn
 // reads them as data properties of the error: no read-time filter is there to hide the world's. The iterator shows a frame when
 // the principals it was given subsume the principals of the frame's realm (FrameIter::principalsSubsumeFrame); the frames of
 // the world are tagged with its stack principal (StealthTagPrincipals), which the page's principals do not subsume, and the
-// constructor gives the iterator the principals the realm reads with (StealthObserverPrincipals): the page's for the page, the
-// stack principal for the world itself.
+// constructor gives the iterator the principals of the realm (Mozilla's call: the page's, also in the world, whose realm keeps
+// the page's principal), because the fields are a snapshot that any reader gets, the world and the page alike.
 //
 // Case 1: the page function that the world calls makes the error: its first frame is the page's own, the fields are the page's
 // on any engine (the control, green on e5fb16b8ad). Case 2: the page function calls back into a world function that throws,
 // and catches: the error is made in the world, its first frame is the world's function. Red on the engine without the stack
 // principal at the two EXPECT_EQ on stack_principal_world.js (fileName and the line): the fields are the world's. With it, the
 // world's frame is left out and the fields are those of the page function that called it.
+// Case 3: the world reads the fileName of an error it made itself, inside a function the page called: the first page-visible
+// frame, the page function that called the world, never the world's own file. Red on the engine that gives the iterator the
+// stack principal (f4c3e81cfe) at the EXPECT_EQ on stack_principal_world.js.
+// Case 4: the world calls Error.captureStackTrace(obj) inside a function the page called: the string stored in obj.stack is a
+// snapshot that any reader gets (no read-time filter on a data property), so it holds the page's frame and not the world's. Red on
+// 21e5d33c83, where exn_captureStackTrace built the string with the stack principal, which subsumes the world's frames.
 TEST(StealthStackFrames, AnErrorAPageCanReadNeverCarriesALocationOfTheWorld)
 {
   StackPrincipalWorld w;
@@ -521,7 +527,8 @@ TEST(StealthStackFrames, AnErrorAPageCanReadNeverCarriesALocationOfTheWorld)
                  u"function stackPrincipalFields() { var e = stackPrincipalErr; return e.fileName + '|' + e.lineNumber + '|' + e.columnNumber; }"
                  u"function stackPrincipalCatch(f) { try { f(); } catch (e) { return e.fileName + '|' + e.lineNumber + '|' + e.columnNumber; } return 'nothing thrown'; }");
   // Case 1.
-  w.RunInWorld(u"stackPrincipalMake()");
+  // The make step returns nothing; the world gives back a string for the helper.
+  EXPECT_EQ("ok", w.RunInWorld(u"stackPrincipalMake(), \"ok\""));
   const std::string made = w.RunInWorld(u"stackPrincipalFields()");
   EXPECT_NE(made.find("stack_principal_page.js"), std::string::npos) << made;
   EXPECT_EQ(made.find("stack_principal_world.js"), std::string::npos) << made;
@@ -531,6 +538,19 @@ TEST(StealthStackFrames, AnErrorAPageCanReadNeverCarriesALocationOfTheWorld)
   EXPECT_NE(thrown.find("stack_principal_page.js"), std::string::npos) << thrown;
   EXPECT_EQ(thrown.find("stack_principal_world.js"), std::string::npos) << thrown;
   EXPECT_EQ(thrown.find("nothing thrown"), std::string::npos) << thrown;
+  // Case 3.
+  w.DefineInPage(u"function stackPrincipalCallWorld(f) { return f(); }");
+  const std::string own = w.RunInWorld(
+      u"stackPrincipalCallWorld(function stackPrincipalWorldReads() { var e = new Error('own'); return e.fileName + '|' + e.lineNumber; })");
+  EXPECT_NE(own.find("stack_principal_page.js"), std::string::npos) << own;
+  EXPECT_EQ(own.find("stack_principal_world.js"), std::string::npos) << own;
+  // Case 4.
+  const std::string captured = w.RunInWorld(
+      u"stackPrincipalCallWorld(function stackPrincipalWorldCaptures() { var o = {}; Error.captureStackTrace(o); return o.stack; })");
+  EXPECT_NE(captured.find("stackPrincipalCallWorld@"), std::string::npos) << captured;
+  EXPECT_NE(captured.find("stack_principal_page.js"), std::string::npos) << captured;
+  EXPECT_EQ(captured.find("stack_principal_world.js"), std::string::npos) << captured;
+  EXPECT_EQ(captured.find("stackPrincipalWorldCaptures"), std::string::npos) << captured;
 }
 
 // (6) The other places that describe the caller into a value a page reads follow the same rule, because the iterator they use

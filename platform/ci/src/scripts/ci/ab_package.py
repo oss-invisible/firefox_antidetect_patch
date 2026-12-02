@@ -5,7 +5,7 @@
     python3 scripts/ci/ab_package.py list <archive> [--out list.json]
     python3 scripts/ci/ab_package.py explain --series <dir> --from <commit> --to <commit> [--out explained.json]
     python3 scripts/ci/ab_package.py compare <published> <candidate> [--explained explained.json] [--report report.json] [--summary summary.md]
-                                              [--published-archive a] [--candidate-archive b] [--expect-identical]
+                                              [--published-archive a] [--candidate-archive b] [--expect-identical] [--intended rows.json]
 
 `seal-check` judges a downloaded release: every archive the seal names is in <dir>, with the sha256 and the size the seal says and the sha256 of
 checksums.txt; it prints the series commit of the seal (and appends series_commit=<sha> to the file of --github-output).
@@ -31,6 +31,19 @@ library the version names (.gnu.version, .gnu.version_r: "getifaddrs@GLIBC_2.3" 
 binary whose bytes changed, `compare` lists both directions: a new import or a new DT_NEEDED that the package itself does not answer is RED (a new call
 into the host, even if no test runs it); one the package answers, and one that is gone, are REPORTED. linkage_ab() says when the package answers it. A
 table that cannot be read in the candidate is RED, unless it could not be read in the published package either.
+
+DECLARED IMPORTS. A new call into the host that the series makes on purpose is declared in scripts/ci/ab_intended_imports.json (next to this script; --intended
+<json> reads another file): one row per import, {os: linux|windows, library: the string this gate records (a PE: the DLL in lower case; an ELF: the library the
+version names, "" for an unversioned symbol), symbol, folder: the series folder, source: "<tree path>:<line>", why: why no host value reaches a page}. A new host
+import is accepted (reported as "declared", with its source and why) only when a row has its os, library and symbol AND the cited line of the cited file holds the
+call (the symbol, then "(", "::" before it allowed). The file is read from where this script lies: in the series (<root>/platform/ci/src/scripts/ci) at
+<root>/<folder>/src/<tree path>, in the Firefox tree (<root>/scripts/ci) at <root>/<tree path>. A row whose file is missing or whose line lacks the call is RED
+(and its import stays red); a row whose import the PUBLISHED package already has (any binary of that OS) is RED too: the declaration is stale, the row goes.
+Every `compare` run from the command line also lists, for the pm's read, the rows of the file in use that origin/main's copy of the file lacks (same os, library,
+symbol): a GitHub "::notice title=declared by this branch" header (the count, 0 included) and one "::notice" line per row (os, library, symbol, source, why), and
+the same list in the --summary file under "declared by this branch". origin/main's copy is read with git from the repository that holds the file in use; with
+--intended naming another file, the comparison is against origin/main's copy of the DEFAULT file's path. Where origin/main is not in that checkout, or has no such
+file, every row counts and the header says why. It is information only: it changes neither the verdict nor the exit code.
 
 EXPLAINED. `explain` names the files of ours that changed between the series commit of the published seal and the candidate's: the paths of the
 series' git diff under <folder>/src/<tree path> (the file as it lies in Firefox's tree), and, for a changed <folder>/hooks.patch, the Mozilla files
@@ -64,7 +77,7 @@ import sys
 import tarfile
 import zipfile
 import zlib
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # the sibling module, whichever directory the script is run from
 import lavapipe_build  # noqa: E402
@@ -333,7 +346,55 @@ def _is_system_pe(name: str) -> bool:
     return name.startswith(SYSTEM_PE) or name in SYSTEM_PE_NAMES
 
 
-def linkage_ab(published: dict, candidate: dict) -> dict:
+INTENDED_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ab_intended_imports.json")
+INTENDED_KEYS = ("os", "library", "symbol", "folder", "source", "why")
+INTENDED_NAME = "scripts/ci/ab_intended_imports.json"
+
+
+def load_intended(path: str = None) -> list:
+    """The rows of the declared imports (INTENDED_FILE by default); a file that is not a list of complete rows is an error, never an empty list."""
+    with open(path or INTENDED_FILE, encoding="utf-8") as f:
+        rows = json.load(f)
+    if not isinstance(rows, list):
+        raise ValueError("%s: a list of rows is expected" % (path or INTENDED_FILE))
+    for i, row in enumerate(rows):
+        if (not isinstance(row, dict) or set(row) != set(INTENDED_KEYS) or not all(isinstance(row[k], str) for k in INTENDED_KEYS)
+                or row["os"] not in ("linux", "windows") or not row["symbol"] or not row["why"].strip()):
+            raise ValueError("%s: row %d needs exactly %s (os linux or windows, a symbol, a why)" % (path or INTENDED_FILE, i, ", ".join(INTENDED_KEYS)))
+    return rows
+
+
+def source_root(script: str = None) -> tuple:
+    """(root, in_series): where the files that the rows cite lie, from where this script lies. In the series the script is at
+    <root>/platform/ci/src/scripts/ci and a file is <root>/<folder>/src/<tree path>; in the Firefox tree it is at <root>/scripts/ci and a file is <root>/<tree path>."""
+    here = Path(script or os.path.abspath(__file__)).resolve().parent
+    up = here.parents
+    if len(up) > 4 and (up[1].name, up[2].name, up[3].name) == ("src", "ci", "platform"):
+        return up[4], True
+    return up[1], False
+
+
+def check_row(row: dict, source: tuple = None):
+    """None when the cited line of the cited file holds the call of the row, else what was found (a sentence)."""
+    tree, _, line = row["source"].rpartition(":")
+    parts = (tree + "/" + row["folder"]).split("/")
+    if not tree or not line.isdigit() or int(line) < 1 or tree.startswith("/") or ".." in parts:
+        return "the source %r is not <tree path>:<line>" % row["source"]
+    root, series = source or source_root()
+    where = "%s/src/%s" % (row["folder"], tree) if series else tree
+    path = Path(root, row["folder"], "src", tree) if series else Path(root, tree)
+    if not path.is_file():
+        return "the file %s is not there" % where
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    if int(line) > len(lines):
+        return "line %s is past the end of %s (%d lines)" % (line, where, len(lines))
+    text = lines[int(line) - 1]
+    if not re.search(r"(?<![A-Za-z0-9_])%s\s*\(" % re.escape(row["symbol"]), text):
+        return "line %s of %s reads %r, which does not call %s(" % (line, where, text.strip()[:120], row["symbol"])
+    return None
+
+
+def linkage_ab(published: dict, candidate: dict, intended=(), source: tuple = None) -> dict:
     """The calls of every binary of both packages whose bytes changed: new and gone imports (PE: per DLL, the delay-loaded included; ELF: the undefined
     symbols of .dynsym with their version and the library the version names), new and gone libraries (ELF: DT_NEEDED). A new call is inside the package
     when the candidate package itself answers it, by this rule (the whole of it):
@@ -342,7 +403,9 @@ def linkage_ab(published: dict, candidate: dict) -> dict:
       ELF  a versioned symbol: the library its version names (vn_file) is an ELF of the package (by DT_SONAME or basename) that defines the symbol;
            an unversioned symbol: an ELF of the package that the binary loads (DT_NEEDED, followed through the package's own libraries) defines it;
       a new DT_NEEDED: the library is an ELF of the package.
-    Anything else is a call into the host: red. A call that is gone is reported."""
+    Anything else is a call into the host: red, unless a row of `intended` declares it (load_intended: os, library, symbol) and check_row finds the call at the
+    line the row cites: then it is "declared" (reported, with its source and why). A row that check_row refuses is red (intended_invalid), a row whose
+    import the published package already has, in any binary of its OS, is red (intended_stale), and neither accepts an import. A call that is gone is reported."""
     pub = {e["path"]: e for e in published["entries"] if e.get("kind") in LINKED_KINDS}
     cand = {e["path"]: e for e in candidate["entries"] if e.get("kind") in LINKED_KINDS}
     pe_files, elf_files = {}, {}
@@ -377,7 +440,21 @@ def linkage_ab(published: dict, candidate: dict) -> dict:
         candidates = elf_files.get(lib, ()) if lib else elf_closure(link)
         return next((p for p, l in candidates if bare in l["exports"]), None)
 
-    out = {k: [] for k in ("new_imports", "gone_imports", "new_needed", "gone_needed", "linkage_unreadable")}
+    held = {"linux": set(), "windows": set()}  # what the published package imports, by OS: a declaration lasts only until the import is in it
+    for e in pub.values():
+        link = e.get("linkage")
+        if link and "error" not in link:
+            held["linux" if e["kind"] in ("elf", "so") else "windows"] |= _elf_calls(link) if e["kind"] in ("elf", "so") else _pe_calls(link)
+    out = {k: [] for k in ("new_imports", "gone_imports", "new_needed", "gone_needed", "linkage_unreadable", "declared_imports", "intended_invalid", "intended_stale")}
+    usable = {}
+    for row in intended:
+        found = check_row(row, source)
+        if found:
+            out["intended_invalid"].append(dict(row, found=found))
+        elif (row["library"], row["symbol"]) in held[row["os"]]:
+            out["intended_stale"].append(dict(row))
+        else:
+            usable[(row["os"], row["library"], row["symbol"])] = row
     for path in sorted(set(pub) & set(cand)):
         a, b = pub[path], cand[path]
         if a["sha256"] == b["sha256"]:
@@ -390,23 +467,30 @@ def linkage_ab(published: dict, candidate: dict) -> dict:
                                               "candidate": (lb or {"error": "not read"}).get("error", "read"), "red": not both})
             continue
         if b["kind"] in ("elf", "so"):
-            before, after = _elf_calls(la), _elf_calls(lb)
+            os_name, before, after = "linux", _elf_calls(la), _elf_calls(lb)
             provider = lambda lib, sym: elf_provider(lb, lib, sym)  # noqa: E731
             for lib in sorted(set(lb["needed"]) - set(la["needed"])):
                 out["new_needed"].append({"path": path, "library": lib, "provider": next((p for p, _l in elf_files.get(lib, ())), None)})
             for lib in sorted(set(la["needed"]) - set(lb["needed"])):
                 out["gone_needed"].append({"path": path, "library": lib})
         else:
-            before, after = _pe_calls(la), _pe_calls(lb)
+            os_name, before, after = "windows", _pe_calls(la), _pe_calls(lb)
             provider = pe_provider
         for lib, sym in sorted(after - before):
-            out["new_imports"].append({"path": path, "library": lib, "symbol": sym, "provider": provider(lib, sym)})
+            entry = {"path": path, "library": lib, "symbol": sym, "provider": provider(lib, sym)}
+            row = usable.get((os_name, lib, sym))
+            if entry["provider"] is None and row:
+                entry["declared"] = {k: row[k] for k in ("folder", "source", "why")}
+                out["declared_imports"].append(entry)
+            out["new_imports"].append(entry)
         for lib, sym in sorted(before - after):
             out["gone_imports"].append({"path": path, "library": lib, "symbol": sym})
     out["red"] = {
-        "new_host_import": [r for r in out["new_imports"] if r["provider"] is None],
+        "new_host_import": [r for r in out["new_imports"] if r["provider"] is None and "declared" not in r],
         "new_host_library": [r for r in out["new_needed"] if r["provider"] is None],
         "linkage_unreadable": [r for r in out["linkage_unreadable"] if r["red"]],
+        "intended_invalid": out["intended_invalid"],
+        "intended_stale": out["intended_stale"],
     }
     return out
 
@@ -623,8 +707,10 @@ def unified_diff(old: bytes, new: bytes, cap: int = DIFF_LINES) -> list:
 
 # ---------------------------------------------------------------- compare
 
-def compare(published: dict, candidate: dict, sources=(), published_archive=None, candidate_archive=None, expect_identical=False) -> dict:
-    """The A/B of two lists. The archives (when given) are read for the content of the changed text files: their diff and the proof of build identity."""
+def compare(published: dict, candidate: dict, sources=(), published_archive=None, candidate_archive=None, expect_identical=False,
+            intended=None, source=None) -> dict:
+    """The A/B of two lists. The archives (when given) are read for the content of the changed text files: their diff and the proof of build identity.
+    intended: the rows of the declared imports (None: the file next to this script); source: (root, in_series) of the files they cite (None: from this script)."""
     pub = {e["path"]: e for e in published["entries"]}
     cand = {e["path"]: e for e in candidate["entries"]}
     out = {k: [] for k in ("added", "missing", "changed_binary", "changed_ja_entry", "changed_build_identity", "changed_non_binary")}
@@ -661,7 +747,7 @@ def compare(published: dict, candidate: dict, sources=(), published_archive=None
             out["changed_build_identity"].append(row)
         else:
             out["changed_non_binary"].append(row)
-    links = linkage_ab(published, candidate)
+    links = linkage_ab(published, candidate, load_intended() if intended is None else intended, source)
     red = {"added": [r for r in out["added"] if not r["explained"]], "missing": out["missing"],
            "changed_non_binary_unexplained": [r for r in out["changed_non_binary"] if r["red"]],
            "changed_ja_entry_unexplained": [r for r in out["changed_ja_entry"] if r["red"]]}
@@ -713,14 +799,88 @@ def summary(report: dict, limit: int = 40) -> str:
             else:
                 what = "%s %s" % (row["library"] or "(unversioned)", row["symbol"]) if "symbol" in row else row["library"]
                 if key.startswith("new"):
-                    host = "  <-- RED: a new call into the host" if "symbol" in row else "  <-- RED: a new library of the host"
-                    mark = host if row["provider"] is None else "  (inside the package: %s)" % row["provider"]
+                    host = ("  <-- RED: a new call into the host; fix: remove the call, or declare it in %s (os, library, symbol, series folder, source line, why); "
+                            "rule: a call into the host is accepted only when the series declares it and the declared line holds the call" % INTENDED_NAME
+                            if "symbol" in row else "  <-- RED: a new library of the host")
+                    if row["provider"] is not None:
+                        mark = "  (inside the package: %s)" % row["provider"]
+                    elif row.get("declared"):
+                        mark = "  (declared: %s, series folder %s: %s)" % (row["declared"]["source"], row["declared"]["folder"], row["declared"]["why"])
+                    else:
+                        mark = host
                 else:
                     mark = "  (reported)"
             lines.append("  %-16s %s: %s%s" % (label, row["path"], what, mark))
         if len(rows) > limit:
             lines.append("  %s: %d more in the report" % (label, len(rows) - limit))
+    # the rows of the declared imports that cannot stand, whether or not their import is in this candidate
+    for key, why in (("intended_invalid", "{found}; fix: make the row cite the line that holds the call, or delete the row; "
+                                          "rule: a declared import is accepted only when the cited line of the series holds the call, and an import with a refused row stays red"),
+                     ("intended_stale", "the published package already imports it; fix: delete the row; rule: a declaration lasts only until the import is in the published package")):
+        for row in report.get(key, [])[:limit]:
+            lines.append("  %-16s %s (%s %s %s): %s  <-- RED" % ("declared import", row["source"], row["os"], row["library"] or "(unversioned)", row["symbol"],
+                                                              why.format(found=row.get("found"))))
+        if len(report.get(key, [])) > limit:
+            lines.append("  %s: %d more in the report" % (key, len(report[key]) - limit))
     return "\n".join(lines)
+
+
+def _git_out(directory: str, *args: str):
+    """The stdout of `git -C directory args`, None when git fails or is not there."""
+    try:
+        done = subprocess.run(["git", "-C", directory, *args], capture_output=True, text=True, encoding="utf-8", check=False)
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def _repo_path(file: str):
+    """The path of `file` relative to the root of the git repository that holds it (with /), None when it is in none."""
+    prefix = _git_out(os.path.dirname(os.path.abspath(file)), "rev-parse", "--show-prefix")
+    return None if prefix is None else prefix.strip() + os.path.basename(file)
+
+
+def declared_by_branch(rows: list, used: str = None) -> tuple:
+    """(new_rows, header, label): the rows of `rows` (read from the file `used`, INTENDED_FILE by default) that origin/main's copy of the file lacks (same os,
+    library, symbol), and the header line. The copy is read with git from the repository that holds `used`, at the path of the DEFAULT file relative to
+    the root of its own repository (the path of `used` itself when it is the default). Without origin/main in that checkout, or without the file there,
+    every row counts and the header says why. Never raises: this is information, not a check."""
+    used = os.path.abspath(used or INTENDED_FILE)
+    default = os.path.abspath(INTENDED_FILE)
+    rel = _repo_path(default) or INTENDED_NAME
+    label = rel if used == default else os.path.basename(used)
+    reason, known = None, set()
+    where = os.path.dirname(used)
+    if _git_out(where, "rev-parse", "--show-toplevel") is None:
+        reason = "%s is in no git checkout" % label
+    elif _git_out(where, "rev-parse", "--verify", "--quiet", "origin/main^{commit}") is None:
+        reason = "origin/main is not in this checkout"
+    else:
+        text = _git_out(where, "show", "origin/main:" + rel)
+        if text is None:
+            reason = "origin/main has no %s" % rel
+        else:
+            try:
+                known = {(r["os"], r["library"], r["symbol"]) for r in json.loads(text)}
+            except (ValueError, KeyError, TypeError):
+                reason = "origin/main's %s is not a list of rows" % rel
+    new = [r for r in rows if (r["os"], r["library"], r["symbol"]) not in known]
+    header = "%d rows of %s that origin/main lacks" % (len(new), label)
+    return new, header + (" (%s: every row counts)" % reason if reason else ""), label
+
+
+def _notice_text(text: str) -> str:
+    """The data of a GitHub workflow command: % and the line ends are escaped."""
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def declared_by_branch_lines(rows: list, used: str = None) -> tuple:
+    """(notices, plain): the `::notice` lines for the log and the same list as plain lines for the summary file."""
+    new, header, _ = declared_by_branch(rows, used)
+    items = ["%s %s %s; source %s; why: %s" % (r["os"], r["library"] or "(unversioned)", r["symbol"], r["source"], r["why"]) for r in new]
+    notices = ["::notice title=declared by this branch::" + _notice_text(header)] + ["::notice::" + _notice_text(i) for i in items]
+    plain = ["declared by this branch: " + header] + ["  - " + i for i in items]
+    return notices, plain
 
 
 def _load(path: str) -> dict:
@@ -754,6 +914,8 @@ def main(argv=None) -> int:
     p.add_argument("--published-archive", help="the archive the published list was made from (default: the first argument when it is an archive)")
     p.add_argument("--candidate-archive", help="the archive the candidate list was made from (default: the second argument when it is an archive)")
     p.add_argument("--expect-identical", action="store_true", help="the A/A: red when anything changed, of any class")
+    p.add_argument("--intended", help="the declared host imports (default: %s next to this script); the list of the rows that origin/main lacks "
+                   "compares against origin/main's copy of the DEFAULT file's path, whichever file this names" % os.path.basename(INTENDED_FILE))
     a = ap.parse_args(argv)
     try:
         if a.cmd == "seal-check":
@@ -778,14 +940,18 @@ def main(argv=None) -> int:
             if a.explained:
                 with open(a.explained, encoding="utf-8") as f:
                     sources = json.load(f)["sources"]
+            rows = load_intended(a.intended)
             result = compare(_load(a.published), _load(a.candidate), sources,
                              a.published_archive or (None if a.published.endswith(".json") else a.published),
-                             a.candidate_archive or (None if a.candidate.endswith(".json") else a.candidate), a.expect_identical)
+                             a.candidate_archive or (None if a.candidate.endswith(".json") else a.candidate), a.expect_identical,
+                             intended=rows)
             text = json.dumps(result, indent=1)
             print(summary(result))
+            notices, plain = declared_by_branch_lines(rows, a.intended)
+            print("\n".join(notices))
             if a.summary:
                 with open(a.summary, "w", encoding="utf-8", newline="\n") as f:
-                    f.write(summary(result, 200) + "\n")
+                    f.write(summary(result, 200) + "\n\n## declared by this branch\n\n" + "\n".join(plain) + "\n")
     except (Unreadable, OSError, ValueError, KeyError, tarfile.TarError, zipfile.BadZipFile) as exc:
         print("ab_package: %s: %s" % (type(exc).__name__, exc), file=sys.stderr)
         return 2

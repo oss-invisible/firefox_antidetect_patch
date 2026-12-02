@@ -8,6 +8,7 @@
 #include <fontconfig/fontconfig.h>
 
 #include "mozilla/Assertions.h"
+#include "mozilla/Logging.h"
 
 static FcConfig* CreateEmptyConfig() {
   // FcConfigCreate parses nothing: no fonts.conf, no FONTCONFIG_FILE, no
@@ -35,4 +36,25 @@ FcConfig* StealthFcEmptyConfig() {
   // configuration, or the fonts already added to it would go.
   static FcConfig* const sConfig = CreateEmptyConfig();
   return sConfig;
+}
+
+// TEMPORARY: see StealthPasswordCharacter (StealthFcEmptyConfig.h). Removed
+// before the series PR.
+static mozilla::LazyLogModule sStealthPasswordCharLog("StealthPasswordChar");
+
+char16_t StealthPasswordCharacterCore(bool aBundleOnly,
+                                      char16_t aOtherCharacter) {
+  return aBundleOnly ? kStealthWindowsPasswordCharacter : aOtherCharacter;
+}
+
+bool StealthAnswersPasswordCharacter() { return true; }
+
+char16_t StealthPasswordCharacter(char16_t aHeldCharacter) {
+  const char16_t answer =
+      StealthPasswordCharacterCore(StealthAnswersPasswordCharacter(),
+                                   aHeldCharacter);
+  MOZ_LOG(sStealthPasswordCharLog, mozilla::LogLevel::Debug,
+          ("password character: Mozilla holds U+%04X, answered U+%04X",
+           unsigned(aHeldCharacter), unsigned(answer)));
+  return answer;
 }

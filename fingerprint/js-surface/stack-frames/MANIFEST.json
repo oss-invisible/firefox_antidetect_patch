@@ -15,10 +15,10 @@
   "js/src/vm/StealthStackPrincipal.h": "100644"
  },
  "sha256": {
-  "dom/base/test/gtest/TestStealthStackFrames.cpp": "52f3113b83ab2791fa86e72ba13c419f020ffaa9ad9c3cde6e05f5845f4fc4dc",
+  "dom/base/test/gtest/TestStealthStackFrames.cpp": "eab85a27f84267e830b26c5ef39905ea35d97df924863f4ecc382644e500de44",
   "js/src/vm/StealthStackFrames.h": "adeebe7b8aa41d3a353cb9c696e7726b3e59e07cae046d9897357f74d05ef97b",
   "js/src/vm/StealthStackObserver.h": "7605f8c4db1e0377ce7a0fe24814899e24b608f4a72e5544f48837d1415a0633",
-  "js/src/vm/StealthStackPrincipal.h": "ecafb1baf34ada889fb47ba7c976a87843663c113c2118f7267ce9aa4250ae38"
+  "js/src/vm/StealthStackPrincipal.h": "72388ebac048986fbd91757d7c7a37497959b2133e07879983b7c271c2d2cf49"
  },
  "inventory": [
   {
@@ -52,9 +52,9 @@
    "category": "spoof",
    "feature": "stack-hide-juggler-frames",
    "prefs": [],
-   "added": 5,
-   "removed": 5,
-   "hunks": 5,
+   "added": 3,
+   "removed": 3,
+   "hunks": 3,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "CreateErrorObject (NonBuiltinFrameIter); ErrorObject::getStack_impl; exn_captureStackTrace; ComputeStackString; ErrorReportBuilder::populateUncaughtExceptionReportUTF8VA",
