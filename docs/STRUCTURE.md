@@ -7,10 +7,11 @@ Where each kind of change goes. The engine is Firefox as a patch series on a Moz
 | Layer | What it is | Where | Registered in |
 |---|---|---|---|
 | Our own files | `Stealth*` code and its tests, stored byte for byte | `<folder>/src/<tree path>` | Nothing: the folder that holds `<folder>/src/<path>` owns it; a new file is placed once with `export --own` |
+| A closed directory | One directory of the Firefox tree (`dest`) that the tag does not have and whose files are in a private repository | Not in the series: the folder holds `<folder>/CLOSED.json`, which pins them (`repo`, `path`, `commit`, `tree_sha256`, `gtest_suites`) | `<folder>/CLOSED.json`, written by `python tools/closed.py pin` |
 | Hooks | One-line changes to Mozilla files, each with `STEALTH-HOOK(<folder>)` on the line | `<folder>/hooks.patch` | the `inventory` of the folder's `MANIFEST.json` (one record per Mozilla file that the folder holds lines of) and `layout.FEATURES` |
 | Backports | Upstream code carried until the tag has it | `platform/backports/<name>/` (a Mozilla commit, or the upstream commits of a vendored crate that no feature of ours needs); vendored code under `third_party/rust/` in the folder that needs it | `BACKPORT.json` in the folder |
 
-A folder holds `hooks.patch`, `src/`, `MANIFEST.json`, `FEATURE.md`, `HOOKS.json` and `FOLDER.json`. A folder with a `BACKPORT.json` has no `FOLDER.json`, and a `HOOKS.json` only when it holds hooks of ours (see HOOKS.json below). Rules: [backport-01](decisions/backport-01-upstream-code-as-is.md), [series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md).
+A folder holds `hooks.patch`, `src/`, `MANIFEST.json`, `FEATURE.md`, `HOOKS.json` and `FOLDER.json`. A folder that owns a closed directory holds a `CLOSED.json` too, and no file of that directory under `src/` nor in `MANIFEST.json` ([series-01](decisions/series-01-export-is-the-only-writer.md), "Closed directories"). A folder with a `BACKPORT.json` has no `FOLDER.json`, and a `HOOKS.json` only when it holds hooks of ours (see HOOKS.json below). Rules: [backport-01](decisions/backport-01-upstream-code-as-is.md), [series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md).
 
 ## Which folder
 
@@ -169,8 +170,9 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 |---|---|
 | `tools/layout.py` | `GROUP_ORDER`; `FEATURES`: inventory feature name to folder; the owner of a file of ours, read from the `src/` trees (no table) |
 | `<folder>/MANIFEST.json`, `inventory` | One record per Mozilla file the folder holds lines of ([repo-07](decisions/repo-07-one-fact-one-place.md)): file, category, feature, prefs, anchor, notes, hookable, verifier by hand (`check` refuses an empty anchor or notes, and a hookable that is not already-hook, movable or hard), the counts by `export` ([repo-06](decisions/repo-06-what-a-tool-can-write-a-tool-writes.md)) |
-| `tools/gtest-suites.json` | Every gtest suite the series defines (files under `src/` and lines a `hooks.patch` adds), each marked windows-only or linux-only where moz.build builds it on one platform; the one list the candidate, rule T3 and prebuild check 7 read ([repo-06](decisions/repo-06-what-a-tool-can-write-a-tool-writes.md)) |
+| `tools/gtest-suites.json` | Every gtest suite the series defines (files under `src/`, lines a `hooks.patch` adds, and the `gtest_suites` rows a `CLOSED.json` pins), each marked windows-only or linux-only where moz.build builds it on one platform; the one list the candidate, rule T3 and prebuild check 7 read ([repo-06](decisions/repo-06-what-a-tool-can-write-a-tool-writes.md)) |
 | `tools/unrun-tests.json` | The test files (python, node) that no round runs yet, rows `file`, `why`; `tools/tests/test_every_test_file_is_in_a_suite.py` derives the set a round runs from the workflows, `export_gate.py` and `xpcshell_tests.json` and is red on a test file outside it and not listed; the list only shrinks against main (rule T34: a test no round runs is deleted) |
+| `tools/closed.py` | The closed directories: it reads every `CLOSED.json`, computes `tree_sha256` (the sha256 of one line `<sha256 of the file>  <relative path>` per file, sorted), checks a directory against its pin, lays it into a tree, and `pin` writes `CLOSED.json` |
 | `tools/export_paths.py` | The paths `export` writes in three classes (pure, mixed, own), which the rule «export commits are named `export:`» reads (`scripts/ci/export_commit_names.py`) |
 | `tools/host-reads.json` | The WebGL parameters a page reads that are declared or constant, never read from the host (rows `pname`, `why`): prebuild check 12 is red on a host GL getter called with one of them under `dom/canvas` or `gfx/gl`, and green on a Stealth-named callee ([product-01](decisions/product-01-no-value-from-the-host.md)) |
 | `tools/prefs-declared.json` | The preference changes a release declares against the latest published engine: rows `name, branch, type, value, reason, decided_by`, each read by the pm in its pull request. The prefs job (`xpcshell.yml`, `xpcshell_run.py prefs-compare --declared`) applies them to the published baseline and still allows zero differences; a row the candidate does not hold, and a row the baseline already holds (stale: remove it at the release that published it), are red |
@@ -187,7 +189,8 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 | `tools/gtest-suites.json` | `gtest-list --write`, and `export` |
 | A folder that owns nothing any more | `export` removes it |
 | `SERIES` | `export` |
-| `UPSTREAM.json`: `exported_from`, `exported_tree` | `export` |
+| `UPSTREAM.json`: `exported_from`, `exported_tree`, and `exported_tree_open` (the same tree without every closed `dest`) when a folder has a `CLOSED.json` | `export` |
+| `<folder>/CLOSED.json` | `python tools/closed.py pin`, from a clean checkout of the private repository; never by hand |
 | `HOOKS.json`: machine fields | `export`, `hooks-list` |
 | `.github/workflows/*.yml` at the root | `export`: copies of `platform/ci/src/.github/workflows/`, except `series.yml` and `noreply-identity.yml`; `check` requires them identical |
 | `<folder>/FEATURE.md` | `export` creates it once from the inventory; then by hand |
@@ -209,7 +212,7 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 
 1. In the source repository, on the source branch: the change, its test, the commit.
 2. Here: `export`, with its gate ([series-01](decisions/series-01-export-is-the-only-writer.md)).
-3. `verify`: it must say `identical`.
+3. `verify`: it must say `identical`. With `--closed <dest>=<dir>` for every closed directory it compares the whole tree; without one it says `identical` outside the closed directories and prints `<dest> not verified: no closed source given`.
 4. `hook-debt` drops the resolved debt; `shrink-budget` after logic moved ([hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md)).
 5. A folder `export` made anew has no `FOLDER.json`: write it (`product`, or `defect` with its `upstream`). Fill the hand fields of the touched `HOOKS.json` and the `Test:` line of `FEATURE.md` ([hook-04](decisions/hook-04-one-test-per-hook.md)).
 6. `check`, and `python -m pytest -q tools/tests`.
