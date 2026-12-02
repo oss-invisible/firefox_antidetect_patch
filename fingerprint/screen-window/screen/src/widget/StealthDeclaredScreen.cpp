@@ -56,8 +56,10 @@ static void StealthLogScreens(const char* aWhat,
 // (twice: screen and available), a colour depth of 24, no refresh rate, the
 // default scales, a DPI of 96 and no HDR. Ours builds it the same way from the
 // declared screen rectangle, the declared work area, the declared colour depth
-// and the declared CSS scale; the unit between a desktop and a device pixel is
-// the platform's own (aContentsScale), which its window converts with.
+// and the declared CSS scale; the unit between a desktop and a device pixel (the
+// Screen's contents scale) is declared too: 1, what ScreenHelperWin gives at
+// every DPI (ScreenHelperWin.cpp:100, contentsScaleFactor(1.0)), never the
+// host's first screen, which on a HiDPI GTK host is its own scale.
 // The screen answers only the declaration, or nothing: a half declared screen
 // (a scale or a depth that is not above zero) leaves Mozilla's, and the gate
 // that refuses an incomplete declaration at launch has the last word.
@@ -76,9 +78,7 @@ nsTArray<RefPtr<Screen>> StealthDeclaredScreens(
              rect.isSome(), avail.isSome(), dpr, depth));
     return std::move(aMozilla);
   }
-  const DesktopToLayoutDeviceScale contentsScale =
-      aMozilla.IsEmpty() ? DesktopToLayoutDeviceScale()
-                         : aMozilla[0]->GetDesktopToLayoutDeviceScale();
+  const DesktopToLayoutDeviceScale contentsScale(1.0f);
   nsTArray<RefPtr<Screen>> declared;
   declared.AppendElement(MakeRefPtr<Screen>(
       *rect, *avail, depth, depth, 0, contentsScale, CSSToLayoutDeviceScale(dpr),

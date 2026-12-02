@@ -101,12 +101,13 @@ class ScreenDeclared {
 
 // What a platform helper builds from the host: a 1920x1080 monitor at 100%,
 // whose work area is 1040 device pixels high (a host the persona is not).
-nsTArray<RefPtr<widget::Screen>> HostScreens() {
+nsTArray<RefPtr<widget::Screen>> HostScreens(float aContentsScale = 1.0f) {
   nsTArray<RefPtr<widget::Screen>> screens;
   screens.AppendElement(MakeRefPtr<widget::Screen>(
       LayoutDeviceIntRect(0, 0, 1920, 1080),
       LayoutDeviceIntRect(0, 0, 1920, 1040), 24, 24, 60,
-      DesktopToLayoutDeviceScale(1.0), CSSToLayoutDeviceScale(1.0), 96.0f,
+      DesktopToLayoutDeviceScale(aContentsScale), CSSToLayoutDeviceScale(1.0),
+      96.0f,
       widget::Screen::IsPseudoDisplay::No, widget::Screen::IsHDR::No, 80.0f,
       80.0f));
   return screens;
@@ -157,14 +158,15 @@ TEST(StealthDeclaredScreen, TheEngineOffKeepsMozillasScreens)
 // the screen manager, once the helper has handed it its list, is the declared
 // device screen and the declared work area, 1600x1200 and 1600x1104 at 200%,
 // and its CSS scale is the declared one. The unit between a desktop and a
-// device pixel is the platform's own: the host's here, 1.
+// device pixel is declared, 1 as ScreenHelperWin has it at every DPI, whatever
+// the host's first screen has (a HiDPI GTK host: 2 here, RED on the old code).
 TEST(StealthDeclaredScreen, ThePrimaryScreenIsTheDeclaredScreen)
 {
   const ScreenDeclared declared(kPersonas[3]);
   const RestoreScreens restore;
 
   widget::ScreenManager::Refresh(
-      widget::StealthDeclaredScreens(HostScreens()));
+      widget::StealthDeclaredScreens(HostScreens(2.0f)));
   RefPtr<widget::Screen> primary =
       widget::ScreenManager::GetSingleton().GetPrimaryScreen();
   ASSERT_TRUE(primary);

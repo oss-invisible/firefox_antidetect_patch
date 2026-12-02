@@ -875,6 +875,12 @@ TEST(StealthWindowGeometry, TheRealPopupIsAskedForTheDeclaredPositionAndMozillas
   EXPECT_TRUE(declaredAvail.Contains(LayoutDeviceIntRect(x, y, 516, 480)));
 }
 
+// Windows only: the test creates a real top-level window, which a Linux gtest
+// cannot. gtest forces MOZ_HEADLESS=1 (toolkit/xre/nsAppRunner.cpp:4534-4547)
+// and runs before gdk_display_open (nsAppRunner.cpp:5315-5323 against :5420),
+// so GTK's CreateWindow finds neither an X11 nor a Wayland display and
+// nsIWidget::CreateTopLevelWindow returns null (widget/gtk/nsWindow.cpp:7281-7298).
+#ifdef XP_WIN
 // The number the real popup window is asked for is the declared device position
 // as Mozilla converts it: real desktop = declared device / the window's
 // desktop-to-device scale (nsWindow::DevicePixelsToDesktopPixels on a real
@@ -904,6 +910,7 @@ TEST(StealthWindowGeometry, ARealWindowsDesktopPixelIsItsDevicePixelAndTheRealPo
   }
   window->Destroy();
 }
+#endif  // XP_WIN
 
 // A page position beyond the DECLARED work area is moved by Firefox's own rule
 // (the clamp of SizeOpenedWindow, nsWindowWatcher.cpp:2430-2452: if

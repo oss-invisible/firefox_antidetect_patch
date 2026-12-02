@@ -85,11 +85,6 @@
   "linux_only": false
  },
  {
-  "suite": "StealthDeclaredFrameGtk",
-  "windows_only": false,
-  "linux_only": true
- },
- {
   "suite": "StealthDeclaredFrameWin",
   "windows_only": false,
   "linux_only": false

@@ -102,6 +102,32 @@ void SetWindowRect(nsIWidget* aWindow, int aX, int aY, int aWidth,
                              aHeight, SWP_NOZORDER | SWP_NOACTIVATE));
 }
 
+
+// The WINDOWPOS the window manager hands WM_WINDOWPOSCHANGING of a window it
+// maximized on a 1920x1080 host whose work area is 1040 high: the host's work
+// area plus a border of 8 on each side (1936x1056 at (-8, -8)), which is not the
+// declared maximized window (1938x1038 at (-9, -9)).
+WINDOWPOS StealthHoldMaxHostPos(UINT aFlags) {
+  WINDOWPOS pos = {};
+  pos.x = -8;
+  pos.y = -8;
+  pos.cx = 1936;
+  pos.cy = 1056;
+  pos.flags = aFlags;
+  return pos;
+}
+
+// A maximized top-level window (the native state is zoomed).
+already_AddRefed<nsIWidget> StealthHoldMaxZoomedWindow() {
+  nsCOMPtr<nsIWidget> window = CreateTopLevel();
+  if (!window) {
+    return nullptr;
+  }
+  window->Show(true);
+  window->SetSizeMode(nsSizeMode_Maximized);
+  return window.forget();
+}
+
 }  // namespace
 
 // A popup-style window (no custom titlebar) at the 1.25 frame: resized to
@@ -214,4 +240,79 @@ TEST(StealthDeclaredFrameWin, TheFrameDoesNotDependOnTheHostDpi)
     EXPECT_EQ(widget::StealthGetSystemMetricsForDpi(SM_CYCAPTION, dpi), 38 - 9);
     EXPECT_EQ(widget::StealthGetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi), 0);
   }
+}
+
+// WM_WINDOWPOSCHANGING of a zoomed window with a declared frame: the position
+// and size the window manager chose (the host's work area plus a border, 1936x1056
+// at (-8, -8)) become the declared maximized window, the declared work area
+// 1920x1020 inflated by the border 9: 1938x1038 at (-9, -9). RED without the
+// hold: WINDOWPOS kept the host's work area height. Not changed when the message
+// moves or sizes nothing (SWP_NOMOVE, SWP_NOSIZE), when the window is not zoomed
+// and with the engine off (stock Firefox).
+TEST(StealthDeclaredFrameWin, TheWindowPositionOfAZoomedWindowIsTheDeclaredMaximizedWindow)
+{
+  const Declared declared(9, 38);
+  nsCOMPtr<nsIWidget> window = StealthHoldMaxZoomedWindow();
+  ASSERT_TRUE(window);
+  ASSERT_TRUE(::IsZoomed(NativeWindow(window)));
+
+  WINDOWPOS pos = StealthHoldMaxHostPos(SWP_NOZORDER | SWP_NOACTIVATE);
+  widget::StealthHoldDeclaredMaximized(*window, &pos);
+  EXPECT_EQ(pos.x, -9);
+  EXPECT_EQ(pos.y, -9);
+  EXPECT_EQ(pos.cx, 1938);
+  EXPECT_EQ(pos.cy, 1038);
+
+  // A message that does not size, or does not move, is the window manager's.
+  for (const UINT flag : {UINT(SWP_NOSIZE), UINT(SWP_NOMOVE)}) {
+    SCOPED_TRACE(flag);
+    WINDOWPOS kept = StealthHoldMaxHostPos(flag);
+    widget::StealthHoldDeclaredMaximized(*window, &kept);
+    const WINDOWPOS host = StealthHoldMaxHostPos(flag);
+    EXPECT_EQ(kept.x, host.x);
+    EXPECT_EQ(kept.y, host.y);
+    EXPECT_EQ(kept.cx, host.cx);
+    EXPECT_EQ(kept.cy, host.cy);
+  }
+
+  window->Destroy();
+}
+
+// A window that is not zoomed keeps the position it is given.
+TEST(StealthDeclaredFrameWin, TheWindowPositionOfANormalWindowIsLeftAlone)
+{
+  const Declared declared(9, 38);
+  nsCOMPtr<nsIWidget> window = CreateTopLevel();
+  ASSERT_TRUE(window);
+  ASSERT_FALSE(::IsZoomed(NativeWindow(window)));
+
+  WINDOWPOS pos = StealthHoldMaxHostPos(SWP_NOZORDER | SWP_NOACTIVATE);
+  widget::StealthHoldDeclaredMaximized(*window, &pos);
+  EXPECT_EQ(pos.x, -8);
+  EXPECT_EQ(pos.y, -8);
+  EXPECT_EQ(pos.cx, 1936);
+  EXPECT_EQ(pos.cy, 1056);
+
+  window->Destroy();
+}
+
+// The engine off is stock Firefox: a zoomed window keeps the position the window
+// manager chose.
+TEST(StealthDeclaredFrameWin, TheEngineOffLeavesTheZoomedWindowPosition)
+{
+  for (const char* pref : kPrefs) {
+    Preferences::ClearUser(pref);
+  }
+  nsCOMPtr<nsIWidget> window = StealthHoldMaxZoomedWindow();
+  ASSERT_TRUE(window);
+  ASSERT_TRUE(::IsZoomed(NativeWindow(window)));
+
+  WINDOWPOS pos = StealthHoldMaxHostPos(SWP_NOZORDER | SWP_NOACTIVATE);
+  widget::StealthHoldDeclaredMaximized(*window, &pos);
+  EXPECT_EQ(pos.x, -8);
+  EXPECT_EQ(pos.y, -8);
+  EXPECT_EQ(pos.cx, 1936);
+  EXPECT_EQ(pos.cy, 1056);
+
+  window->Destroy();
 }

@@ -75,6 +75,21 @@ bool StealthDeclaredNonClientCalcSize(nsIWidget& aWidget, WPARAM aWParam,
 // the host's fits. aLParam is the message's: a MINMAXINFO*.
 void StealthDeclaredMaximizedTrackSize(nsIWidget& aWidget, LPARAM aLParam);
 
+// WM_WINDOWPOSCHANGING of a window that is zoomed (::IsZoomed: the native
+// state, read from the window itself): the position and size the window manager chose are the declared
+// maximized window (StealthDeclaredMaximizedWindow). The window manager does
+// not always keep the MINMAXINFO of StealthDeclaredMaximizedTrackSize: at 96 DPI
+// on a 1920x1080 host the window asked for 1936x1048 at (-8, -8) and became
+// 1936x1056, the host's work area height plus the border. HYPOTHESIS for why:
+// a declared border equal to the host's own frame at 96 DPI makes the request
+// look like "fill the monitor", and the window manager replaces ptMaxSize. This
+// function does not depend on it: it runs after the window manager's
+// adjustment, on the WINDOWPOS that is about to be applied. It changes nothing
+// when the engine is off, when the window has no declared frame, when it is not
+// zoomed, when it is fullscreen (StealthHoldDeclaredFullscreen holds that), or
+// when aPos has SWP_NOMOVE or SWP_NOSIZE. aPos is the message's lParam.
+void StealthHoldDeclaredMaximized(nsIWidget& aWidget, WINDOWPOS* aPos);
+
 }  // namespace mozilla::widget
 
 #endif  // mozilla_widget_StealthDeclaredFrameWin_h

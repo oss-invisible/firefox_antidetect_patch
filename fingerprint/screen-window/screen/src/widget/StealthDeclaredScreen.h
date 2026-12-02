@@ -18,9 +18,8 @@
 // (zoom.stealth.screen.device_width/device_height, avail_device_width/
 // avail_device_height) and the CSS scale (layout.css.devPixelsPerPx), with the
 // declared colour depth. The unit between a desktop pixel and a device pixel
-// (the Screen's contents scale) stays the platform's own, the one its window
-// converts with, so a position in desktop pixels means the same thing to the
-// window and to the screen.
+// (the Screen's contents scale) is declared as 1, what ScreenHelperWin gives at
+// every DPI, and never read from the host's first screen.
 //
 // With the engine off the list is Mozilla's: a bare binary is stock Firefox.
 

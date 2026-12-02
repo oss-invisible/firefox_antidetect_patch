@@ -57,17 +57,10 @@ static uint32_t StealthNextJugglerEventId() {
 }
 
 // Whether the popup of a frame takes part in Juggler's input path: the popup's
-// own type and, for a panel, its type attribute, given to
-// mozilla::StealthPopupTakesPart (StealthJugglerRollup.h), which holds the
-// decision and the Mozilla lines it reads.
+// own type, given to mozilla::StealthPopupTakesPart (StealthJugglerRollup.h),
+// which holds the decision and the Mozilla lines it reads.
 static bool StealthFrameTakesPart(nsMenuPopupFrame* aFrame) {
-  nsAutoString typeAttr;
-  if (nsIContent* content = aFrame->GetContent()) {
-    if (content->IsElement()) {
-      content->AsElement()->GetAttr(nsGkAtoms::type, typeAttr);
-    }
-  }
-  return mozilla::StealthPopupTakesPart(aFrame->GetPopupType(), typeAttr);
+  return mozilla::StealthPopupTakesPart(aFrame->GetPopupType());
 }
 
 // What the door's mirror of nsWindow::DealWithPopups reads of a popup widget

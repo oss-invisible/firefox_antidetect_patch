@@ -352,18 +352,18 @@ TEST(StealthJugglerRollup, AWheelOverAPopupThatIsNotOpenIsOutsideItAndIsConsumed
   EXPECT_FALSE(StealthJugglerWheelRollup(&listener, kInside, Geometry()));
 }
 
-// The popup's own type, as Mozilla describes it: a menu (the select dropdown,
-// a context menu) and the autocomplete list take part in Juggler's input path;
-// the notification or arrow panel, any other panel and a tooltip do not.
-TEST(StealthJugglerRollup, OnlyAMenuAndTheAutocompleteListTakePartInTheInputPath)
+// The popup's own type, as Mozilla describes it: only a menu (the select
+// dropdown the page opened, the page's context menu) takes part in Juggler's
+// input path. Every panel is the browser's own UI and does not, whatever its
+// type attribute: the notification or arrow panel, and the autocomplete list
+// (#PopupAutoComplete, type "autocomplete-richlistbox"), which Firefox opens on
+// its own for the login of a focused field. A tooltip does not either.
+TEST(StealthJugglerRollup, OnlyAMenuTakesPartInTheInputPath)
 {
   using widget::PopupType;
-  EXPECT_TRUE(StealthPopupTakesPart(PopupType::Menu, u""_ns));
-  EXPECT_TRUE(StealthPopupTakesPart(PopupType::Panel,
-                                    u"autocomplete-richlistbox"_ns));
-  EXPECT_FALSE(StealthPopupTakesPart(PopupType::Panel, u"arrow"_ns));
-  EXPECT_FALSE(StealthPopupTakesPart(PopupType::Panel, u""_ns));
-  EXPECT_FALSE(StealthPopupTakesPart(PopupType::Tooltip, u""_ns));
+  EXPECT_TRUE(StealthPopupTakesPart(PopupType::Menu));
+  EXPECT_FALSE(StealthPopupTakesPart(PopupType::Panel));
+  EXPECT_FALSE(StealthPopupTakesPart(PopupType::Tooltip));
 }
 
 // The password doorhanger (#notification-popup, an arrow panel) is open over

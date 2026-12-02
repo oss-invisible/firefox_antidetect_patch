@@ -120,4 +120,25 @@ void StealthDeclaredMaximizedTrackSize(nsIWidget& aWidget, LPARAM aLParam) {
       std::max<LONG>(mmi->ptMaxTrackSize.y, maximized->Height());
 }
 
+void StealthHoldDeclaredMaximized(nsIWidget& aWidget, WINDOWPOS* aPos) {
+  if ((aPos->flags & SWP_NOMOVE) || (aPos->flags & SWP_NOSIZE) ||
+      aWidget.SizeMode() == nsSizeMode_Fullscreen ||
+      !StealthHasDeclaredFrame(&aWidget)) {
+    return;
+  }
+  const HWND wnd = static_cast<HWND>(aWidget.GetNativeData(NS_NATIVE_WINDOW));
+  if (!wnd || !::IsZoomed(wnd)) {
+    return;
+  }
+  const Maybe<LayoutDeviceIntRect> maximized =
+      gfx::StealthDeclaredMaximizedWindow();
+  if (!maximized) {
+    return;
+  }
+  aPos->x = maximized->X();
+  aPos->y = maximized->Y();
+  aPos->cx = maximized->Width();
+  aPos->cy = maximized->Height();
+}
+
 }  // namespace mozilla::widget

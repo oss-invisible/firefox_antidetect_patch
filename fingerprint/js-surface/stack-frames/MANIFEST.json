@@ -1,15 +1,24 @@
 {
  "modified": [
   "dom/base/test/gtest/moz.build",
+  "js/src/gc/GC.cpp",
+  "js/src/vm/ErrorObject.cpp",
+  "js/src/vm/FrameIter.cpp",
+  "js/src/vm/JSFunction.cpp",
+  "js/src/vm/Realm.h",
   "js/src/vm/SavedStacks.cpp"
  ],
  "added": {
   "dom/base/test/gtest/TestStealthStackFrames.cpp": "100644",
-  "js/src/vm/StealthStackFrames.h": "100644"
+  "js/src/vm/StealthStackFrames.h": "100644",
+  "js/src/vm/StealthStackObserver.h": "100644",
+  "js/src/vm/StealthStackPrincipal.h": "100644"
  },
  "sha256": {
-  "dom/base/test/gtest/TestStealthStackFrames.cpp": "4e717e28cb9dec86a4f288b25b94df9412f39e8fba19b5be92b78924b3d9720b",
-  "js/src/vm/StealthStackFrames.h": "34faa99be8cd4c1251fc89a4d6c1855bd92c0c49c90139c3f148322d8ea47ed0"
+  "dom/base/test/gtest/TestStealthStackFrames.cpp": "52f3113b83ab2791fa86e72ba13c419f020ffaa9ad9c3cde6e05f5845f4fc4dc",
+  "js/src/vm/StealthStackFrames.h": "adeebe7b8aa41d3a353cb9c696e7726b3e59e07cae046d9897357f74d05ef97b",
+  "js/src/vm/StealthStackObserver.h": "7605f8c4db1e0377ce7a0fe24814899e24b608f4a72e5544f48837d1415a0633",
+  "js/src/vm/StealthStackPrincipal.h": "ecafb1baf34ada889fb47ba7c976a87843663c113c2118f7267ce9aa4250ae38"
  },
  "inventory": [
   {
@@ -56,7 +65,7 @@
    "category": "spoof",
    "feature": "stack-hide-juggler-frames",
    "prefs": [],
-   "added": 2,
+   "added": 3,
    "removed": 1,
    "hunks": 2,
    "inline_logic_lines": 0,
@@ -69,7 +78,7 @@
    "category": "spoof",
    "feature": "stack-hide-juggler-frames",
    "prefs": [],
-   "added": 2,
+   "added": 3,
    "removed": 1,
    "hunks": 2,
    "inline_logic_lines": 0,
@@ -95,9 +104,9 @@
    "category": "spoof",
    "feature": "stack-hide-juggler-frames",
    "prefs": [],
-   "added": 5,
-   "removed": 3,
-   "hunks": 4,
+   "added": 6,
+   "removed": 4,
+   "hunks": 5,
    "inline_logic_lines": 0,
    "hookable": "movable",
    "anchor": "BuildStackString; SavedStacks::insertFrames (the principals a frame is tagged with)",
