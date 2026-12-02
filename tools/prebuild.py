@@ -49,6 +49,10 @@ renamed body that is allowed).
 
 The checks are textual (no preprocessor, no templates, no overload resolution): where the text does not
 decide, the check says WARN and does not guess.
+
+A closed directory (a folder of --series that holds CLOSED.json, tools/closed.py) has no files in the head of a run without its private source. When
+--base is compared with the head (checks 4, 5 and 8), a path under its dest that the head lacks is skipped, and the run prints
+`<dest> not verified: no closed source given` instead of reporting the directory as deleted.
 """
 from __future__ import annotations
 
@@ -65,6 +69,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import closed  # noqa: E402
 import hook_contract as hc  # noqa: E402
 from failure import fail  # noqa: E402
 
@@ -313,6 +318,8 @@ class Project:
         self._hooks = hooks_entries
         self.stats: dict = {}
         self._backports = None
+        self._closed = None
+        self.closed_skipped: set = set()         # the dests of closed directories whose missing files a base-to-head check skipped
 
     # -- what changed between the tag and the head
     def _load(self):
@@ -340,6 +347,24 @@ class Project:
 
     def in_scope(self, path: str) -> bool:
         return self.scope is None or path in self.scope
+
+    def closed_dests(self) -> list:
+        """The dest of every CLOSED.json entry of the series (none without a series or a SERIES file)."""
+        if self._closed is None:
+            have = self.series is not None and (self.series / "SERIES").is_file()
+            self._closed = [e["dest"] for e in closed.entries(self.series)] if have else []
+        return self._closed
+
+    def closed_skip(self, path: str) -> bool:
+        """Is `path` a file of a closed directory that the head lacks? Then a comparison with the base must not read the absence as a deletion: the
+        dest is noted (the report says it was not verified) and the path is skipped."""
+        if self.head.read_bytes(path) is not None:
+            return False
+        for dest in self.closed_dests():
+            if path.startswith(dest + "/"):
+                self.closed_skipped.add(dest)
+                return True
+        return False
 
     def hunks(self, path: str) -> list:
         self._load()
@@ -1510,7 +1535,7 @@ def check_equivalence(proj: Project) -> list:
     tag_has = lambda p: proj.tag.exists(p)       # noqa: E731
     rows = []
     for p in sorted(status):
-        if not proj.in_scope(p):
+        if not proj.in_scope(p) or proj.closed_skip(p):
             continue
         a, b = proj.base.read(p), proj.head.read(p)
         if (a is not None and b is not None) and (proj.base.read_bytes(p) is None or proj.head.read_bytes(p) is None):
@@ -1710,7 +1735,7 @@ def removed_rows(proj: Project) -> list:
             replaces.setdefault(e.get("file"), []).extend(_as_list(e["replaces"]))
     rows = []
     for p in sorted(set(base) | set(head)):
-        if not proj.in_scope(p) or base.get(p, 0) == head.get(p, 0):
+        if not proj.in_scope(p) or base.get(p, 0) == head.get(p, 0) or proj.closed_skip(p):
             continue
         rows.append((p, base.get(p, 0), head.get(p, 0), replaces.get(p, [])))
     return rows
@@ -2270,6 +2295,7 @@ def report(res: dict, proj: Project, checks) -> str:
         lines.append("prebuild %d %s: %d FAIL, %d WARN%s%s (%.1fs)" % (
             n, CHECK_NAMES[n], sum(1 for f in fs if f.level == FAIL), sum(1 for f in fs if f.level == WARN),
             ", %d NOTE" % notes if notes else "", extra, res["times"].get(n, 0)))
+    lines += [closed.not_verified(dest) for dest in sorted(proj.closed_skipped)]
     if 4 in checks and proj.base is not None and res["equivalence"]:
         lines.append("")
         lines.append("%-14s %-8s %5s  %s" % ("class", "owner", "runs", "file"))
