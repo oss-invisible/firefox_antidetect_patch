@@ -376,7 +376,7 @@
   "to": 14,
   "folder": "fingerprint/screen-window/geometry",
   "reason": "a real Windows window reads the declared frame where Firefox reads the host: system-metric wrap-calls, two guards, the WM_NCCALCSIZE rewire and the WM_GETMINMAXINFO anchor (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines); r5: the hold of the declared maximized rectangle on WM_WINDOWPOS CHANGING of a zoomed window (+1)",
-  "decided_by": "the pm, hook lines signed 2026-12-01 (r5); diff read pending",
+  "decided_by": "the pm, hook lines signed 2026-12-01 (r5); diff read, approved by pm 02/12",
   "date": "2026-12-01",
   "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin",
   "budget": "hook"
@@ -485,7 +485,7 @@
   "to": 6,
   "folder": "fingerprint/js-surface/stack-frames",
   "reason": "the principal a captured frame is tagged with (SavedStacks::insertFrames) is the realm's stack principal when it has one: one rewritten line, a wrap of the realm",
-  "decided_by": "the pm, hook lines signed 2026-12-01 (r5); diff read pending",
+  "decided_by": "the pm, hook lines signed 2026-12-01 (r5); diff read, approved by pm 02/12",
   "date": "2026-12-01",
   "test": "gtest:StealthStackFrames.APageChainKeepsItsThreeFramesWhenTheWorldStartedIt",
   "budget": "hook"
@@ -496,7 +496,7 @@
   "to": 4,
   "folder": "fingerprint/js-surface/stack-frames",
   "reason": "the principal a captured frame is tagged with (SavedStacks::insertFrames) is the realm's stack principal when it has one: one rewritten line, a wrap of the realm",
-  "decided_by": "the pm, hook lines signed 2026-12-01 (r5); diff read pending",
+  "decided_by": "the pm, hook lines signed 2026-12-01 (r5); diff read, approved by pm 02/12",
   "date": "2026-12-01",
   "test": "gtest:StealthStackFrames.APageChainKeepsItsThreeFramesWhenTheWorldStartedIt",
   "budget": "removed"
