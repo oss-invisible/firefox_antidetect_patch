@@ -548,7 +548,7 @@
    "which": []
   },
   {
-   "key": "H|automation/input|layout/xul/nsMenuPopupFrame.cpp||5fe7083b5a3a",
+   "key": "H|automation/input|layout/xul/nsMenuPopupFrame.cpp||8655dfa3f7ff",
    "folder": "automation/input",
    "file": "layout/xul/nsMenuPopupFrame.cpp",
    "hunk": 1,
@@ -2097,6 +2097,14 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/fonts/font-list|widget/gtk/nsLookAndFeel.cpp|void nsLookAndFeel::PerThemeData::Init() {|cafb37ada11d",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "widget/gtk/nsLookAndFeel.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/fonts/idwr|gfx/moz.build|if CONFIG[\"MOZ_FONTATIONS\"]:|c6e843e57d46",
    "folder": "fingerprint/fonts/idwr",
    "file": "gfx/moz.build",
@@ -2826,17 +2834,15 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|static ErrorObject* CreateErrorObject(JSContext* cx, const CallArgs& args,|4321c4971ea6",
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|bool js::ErrorObject::getStack_impl(JSContext* cx, const CallArgs& args) {|c97bbc6c1bf9",
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/ErrorObject.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "159"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|bool js::ErrorObject::getStack_impl(JSContext* cx, const CallArgs& args) {|c97bbc6c1bf9",
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|JSString* js::ComputeStackString(JSContext* cx) {|35234c7feac9",
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/ErrorObject.cpp",
    "hunk": 2,
@@ -2844,28 +2850,10 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|static bool exn_captureStackTrace(JSContext* cx, unsigned argc, Value* vp) {|696ce7f30247",
-   "folder": "fingerprint/js-surface/stack-frames",
-   "file": "js/src/vm/ErrorObject.cpp",
-   "hunk": 3,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
-  },
-  {
-   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|JSString* js::ComputeStackString(JSContext* cx) {|35234c7feac9",
-   "folder": "fingerprint/js-surface/stack-frames",
-   "file": "js/src/vm/ErrorObject.cpp",
-   "hunk": 4,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|bool JS::ErrorReportBuilder::populateUncaughtExceptionReportUTF8VA(|0df8e38a92ac",
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/ErrorObject.cpp",
-   "hunk": 5,
+   "hunk": 3,
    "churn": 0,
    "which": []
   },
@@ -3894,6 +3882,54 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/screen-window/geometry|layout/xul/moz.build|UNIFIED_SOURCES += [|5b76339baa62",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "layout/xul/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|layout/xul/nsMenuPopupFrame.cpp||61f1f48e4538",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "layout/xul/nsMenuPopupFrame.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|layout/xul/nsMenuPopupFrame.cpp|void nsMenuPopupFrame::SetPopupPosition(bool aIsMove) {|9d952fb4481f",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "layout/xul/nsMenuPopupFrame.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|layout/xul/nsXULPopupManager.cpp||61f1f48e4538",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "layout/xul/nsXULPopupManager.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|layout/xul/nsXULPopupManager.cpp|void nsXULPopupManager::PaintPopups(nsRefreshDriver* aRefreshDriver) {|a27d3f928b87",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "layout/xul/nsXULPopupManager.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|layout/xul/nsXULPopupManager.cpp|void nsXULPopupManager::PaintPopups(nsRefreshDriver* aRefreshDriver) {|317a4e26f801",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "layout/xul/nsXULPopupManager.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/screen-window/geometry|toolkit/actors/AutoCompleteParent.sys.mjs||5722045ff8d9",
    "folder": "fingerprint/screen-window/geometry",
    "file": "toolkit/actors/AutoCompleteParent.sys.mjs",
@@ -4060,10 +4096,18 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::MakeFullScreen(bool aFullScreen) {|3798c28f0ceb",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::NativeMoveResize(bool aMoved, bool aResized) {|5e0242a81dcf",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 9,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::MakeFullScreen(bool aFullScreen) {|3798c28f0ceb",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 10,
    "churn": 0,
    "which": []
   },
@@ -4235,7 +4279,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {|8d8843d3b6bd",
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnWindowPosChanged(WINDOWPOS* wp) {|1b5d76cee7cf",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 7,
@@ -4243,10 +4287,18 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnDestroy() {|186f42f342a6",
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {|8d8843d3b6bd",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 8,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnDestroy() {|186f42f342a6",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 9,
    "churn": 0,
    "which": []
   },
