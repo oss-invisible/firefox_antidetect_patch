@@ -13,6 +13,10 @@ transitively) hold both:
 and none of the stubs that put another series or another judge in its place: `monkeypatch.setattr` of `ROOT`, `churn_violations`,
 `contract_problems`, `run_series_check`, or a call of `engine.rebased`.
 
+Not asked for the mark: a test whose reached nodes assert that the check is red, `assert <expr>.returncode != 0` (that exact shape and no other). Its own
+assertions name the failure it expects, so a C18 red on top of the one it expects changes nothing: measured, with one churn row removed the hand-edit
+test that asserts `returncode != 0` stays green. A mark on it would let a red test through the export gate.
+
 What it cannot see: a root that reaches the test by another name, or a command line built far from the test (`run("check")` of another helper). Those
 tests are not asked for the mark; none goes red on C18 today (the whole of tools/tests was run with a churn row removed: two tests were red, both marked).
 
@@ -84,6 +88,16 @@ def _is_stub(node: ast.AST) -> bool:
     return False
 
 
+def _expects_red(node: ast.AST) -> bool:
+    """`assert <expr>.returncode != 0`: the test expects check to fail, so a C18 failure is no reason for it to be red."""
+    if not (isinstance(node, ast.Assert) and isinstance(node.test, ast.Compare)):
+        return False
+    compare = node.test
+    return (isinstance(compare.left, ast.Attribute) and compare.left.attr == "returncode" and len(compare.ops) == 1 and isinstance(compare.ops[0], ast.NotEq)
+            and len(compare.comparators) == 1 and isinstance(compare.comparators[0], ast.Constant) and compare.comparators[0].value == 0
+            and not isinstance(compare.comparators[0].value, bool))
+
+
 def restating_tests(module: ast.Module) -> list:
     """The test functions of `module` that run the churn rule over the real series: [(name, marked)]."""
     out = []
@@ -92,7 +106,7 @@ def restating_tests(module: ast.Module) -> list:
             continue
         nodes = [n for f in _reach(module, test) for n in ast.walk(f)]
         real = any(isinstance(n, (ast.Name, ast.Attribute)) and ast.unparse(n) in ROOTS for n in nodes)
-        if real and any(_is_entry(n) for n in nodes) and not any(_is_stub(n) for n in nodes):
+        if real and any(_is_entry(n) for n in nodes) and not any(_is_stub(n) or _expects_red(n) for n in nodes):
             out.append((test.name, any(ast.unparse(d).split("(")[0] == "pytest.mark." + MARK for d in test.decorator_list)))
     return out
 
@@ -147,6 +161,11 @@ def test_the_series_passes_check(series):
     assert check(series).returncode == 0
 
 
+def test_check_of_the_series_is_expected_red(series):
+    done = check(series)
+    assert done.returncode != 0, done.stdout
+
+
 def test_the_churn_of_the_root():
     assert engine.check(None, None, True) == 0 or [v for v in hc.churn_violations(engine.ROOT)] == []
 
@@ -168,4 +187,6 @@ def test_check_with_the_default_leaves_c18_out():
 @pytest.mark.parametrize("decorator, expected", [("", [("test_the_series_passes_check", False), ("test_the_churn_of_the_root", False)]),
                                                  ("@pytest.mark.restates_churn", [("test_the_series_passes_check", True), ("test_the_churn_of_the_root", False)])])
 def test_the_finder_sees_a_test_that_reruns_check_by_a_helper_and_a_fixture_and_skips_a_toy_a_stub_and_the_default(decorator, expected):
-    assert restating_tests(ast.parse(SOURCE.replace("{decorator}", decorator))) == expected
+    found = restating_tests(ast.parse(SOURCE.replace("{decorator}", decorator)))
+    assert found == expected
+    assert "test_check_of_the_series_is_expected_red" not in [name for name, _ in found]

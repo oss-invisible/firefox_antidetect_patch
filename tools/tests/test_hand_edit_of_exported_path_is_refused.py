@@ -74,7 +74,6 @@ def test_the_unedited_series_passes_check(series):
     assert done.returncode == 0, done.stdout + done.stderr
 
 
-@pytest.mark.restates_churn
 def test_a_line_added_by_hand_under_src_fails_check_on_that_file_and_names_the_export(series):
     original = (REPO / EDITED).read_bytes()
     edit_by_hand(series)
