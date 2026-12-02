@@ -256,7 +256,7 @@
   "line": "        StealthFrameLogPopupWidgetMove(frame, widget, curBounds, newBounds, deskRect, scale);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
   "anchor": "`DesktopRect deskRect = newBounds / scale;` in nsXULPopupManager::PaintPopups, before the widget->MoveClient / ResizeClient calls",
-  "why": "a TEMPORARY evidence log (module StealthFrame, level Debug) that records a value at the point Mozilla computes it; it must sit exactly there, one line earlier or later it would read a value not yet set or already used; it is dropped with the proof"
+  "why": "a TEMPORARY evidence log (module StealthFrame, level Debug) that records a value at the point Mozilla computes it; it must sit exactly there, one line earlier or later it would read a value not yet set or already used; it is dropped with the proof; temporary, removed before the series PR"
  },
  {
   "file": "layout/xul/nsXULPopupManager.cpp",
@@ -266,7 +266,7 @@
   "line": "        StealthFrameLogPopupWidgetMoved(frame, widget);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
   "anchor": "the closing of the `if (changedPos) ... else if (changedSize)` move block in nsXULPopupManager::PaintPopups, right after the widget move",
-  "why": "a TEMPORARY evidence log (module StealthFrame, level Debug) that records a value at the point Mozilla computes it; it must sit exactly there, one line earlier or later it would read a value not yet set or already used; it is dropped with the proof"
+  "why": "a TEMPORARY evidence log (module StealthFrame, level Debug) that records a value at the point Mozilla computes it; it must sit exactly there, one line earlier or later it would read a value not yet set or already used; it is dropped with the proof; temporary, removed before the series PR"
  },
  {
   "file": "toolkit/actors/AutoCompleteParent.sys.mjs",

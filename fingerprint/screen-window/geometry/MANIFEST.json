@@ -268,7 +268,7 @@
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "the SOURCES list (one line of ours after Mozilla's list)",
-   "notes": "TEMPORARY: registers StealthFrameLogPopup.cpp, the popup evidence log; dropped with the log."
+   "notes": "TEMPORARY: registers StealthFrameLogPopup.cpp, the popup evidence log; dropped with the log; temporary, removed before the series PR."
   },
   {
    "file": "layout/xul/nsMenuPopupFrame.cpp",
@@ -281,7 +281,7 @@
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "nsMenuPopupFrame::PerformMove (the call after the popup's screen rect is computed) and the include",
-   "notes": "TEMPORARY: one call that logs, in module StealthFrame, where the popup is anchored and placed; dropped with the log."
+   "notes": "TEMPORARY: one call that logs, in module StealthFrame, where the popup is anchored and placed; dropped with the log; temporary, removed before the series PR."
   },
   {
    "file": "layout/xul/nsXULPopupManager.cpp",
@@ -294,7 +294,7 @@
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "the popup move of the popup frame (the two calls around the widget move) and the include",
-   "notes": "TEMPORARY: two calls that log, in module StealthFrame, the position the popup frame asks its widget for and what the widget answers after the move; dropped with the log."
+   "notes": "TEMPORARY: two calls that log, in module StealthFrame, the position the popup frame asks its widget for and what the widget answers after the move; dropped with the log; temporary, removed before the series PR."
   },
   {
    "file": "toolkit/actors/AutoCompleteParent.sys.mjs",
