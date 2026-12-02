@@ -226,7 +226,7 @@
   "scripts/ci/locks/wheel-build.txt": "9d035c3f920fe12efd6c45ba0ed8039357ad6fb11c1f5ed3006d46ac91c97c60",
   "scripts/ci/mozconfig.py": "a4a3e19b8ac974a21ee5e569083e68f2021c2781621f7169dbb5a722552759eb",
   "scripts/ci/node_bootstrap.sh": "72c273838dfc04def9ec56e5b872f074282cfedfd01ebf0103b598b2adc0df3f",
-  "scripts/ci/node_deps_resolve.sh": "41db27b9671e33fabe28597ca5186f44a06f61fdf2be545ea6f19b6071029b32",
+  "scripts/ci/node_deps_resolve.sh": "1c125f1d0343143671bfcf721bed3a7c13fce28379aac287a42a8f4a7b1fa8a1",
   "scripts/ci/node_runner.sh": "c6b1236671d9f1c4bc1b3d79b066e6703239f572679b32679cbc65c5d5ec8523",
   "scripts/ci/objects_first.py": "8c33266826d77c4a045e796615e9848d52c76610d9d68623a054088e714df962",
   "scripts/ci/package_linux.sh": "e3a2458f16cfcb69e0604d20d75b563bebc3e6a63233bdda89cfdcf69a3a866b",

@@ -187,7 +187,9 @@ rc=0
 bounded "${APT[@]}" install -y --download-only --no-install-recommends "${PACKAGES[@]}" > "$WORK/install.log" 2>&1 || rc=$?
 if [ "$rc" = 124 ]; then stopped "$WORK/install.log" "the packages"; fi
 if [ "$rc" != 0 ]; then
-  show_log "$WORK/install.log"; show_progress "$WORK/install.log"
+  echo "-- apt's log, whole (its account of a refusal names every package with an unmet dependency):" >&2
+  cat "$WORK/install.log" >&2
+  show_progress "$WORK/install.log"
   die "apt could not resolve the list against the node's image ($ARCHIVE): apt-get exited $rc, its log is above"
 fi
 rm -rf "$DEBS/partial" "$DEBS/lock"
