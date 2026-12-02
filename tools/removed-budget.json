@@ -48,7 +48,7 @@
  "gfx/thebes/gfxTextRun.cpp|fingerprint/fonts/bundle": 1,
  "gfx/wgpu_bindings/src/server.rs|fingerprint/webgpu/adapter-declaration": 2,
  "js/src/debugger/Frame.cpp|fingerprint/js-surface/eval-name": 2,
- "js/src/vm/ErrorObject.cpp|fingerprint/js-surface/stack-frames": 5,
+ "js/src/vm/ErrorObject.cpp|fingerprint/js-surface/stack-frames": 3,
  "js/src/vm/FrameIter.cpp|fingerprint/js-surface/stack-frames": 1,
  "js/src/vm/JSFunction.cpp|fingerprint/js-surface/stack-frames": 1,
  "js/src/vm/SavedStacks.cpp|fingerprint/js-surface/stack-frames": 4,

@@ -481,5 +481,13 @@
   "form": "notice",
   "line": "  StealthFcEmptyConfig();  // STEALTH-HOOK(fingerprint/fonts/font-list)",
   "test": "gtest:StealthFcEmptyConfig.HookedBeforeTheFontList"
+ },
+ {
+  "file": "widget/gtk/nsLookAndFeel.cpp",
+  "function": "char16_t nsLookAndFeel::GetPasswordCharacterImpl() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthAnswersPasswordCharacter()) return StealthPasswordCharacter(mSystemTheme.mInvisibleCharacter);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthPasswordCharacterCore.BundleOnlyAnswersWindows"
  }
 ]
