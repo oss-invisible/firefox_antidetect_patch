@@ -4068,7 +4068,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|b1f493615cc0",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|79a8fbc6f49e",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.h",
    "hunk": 1,
