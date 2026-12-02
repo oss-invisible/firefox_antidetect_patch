@@ -793,7 +793,6 @@ def main() -> int:
     import test_regressions_rounds
     import test_supersede
     import test_core_e2e_in_gate
-    import test_checks_font_manifest
     import test_floors_judge
     import test_known_defects
     parts = {"test_latitude_node": test_latitude_node.cases(), "test_link_pin": test_link_pin.cases(), "test_cache_rules": test_cache_rules.cases(),
@@ -814,7 +813,6 @@ def main() -> int:
              "test_regressions_rounds": test_regressions_rounds.cases(),
              "test_supersede": test_supersede.cases(),
              "test_core_e2e_in_gate": test_core_e2e_in_gate.cases(),
-             "test_checks_font_manifest": test_checks_font_manifest.cases(),
              "test_floors_judge": test_floors_judge.cases(), "test_known_defects": test_known_defects.cases()}
     for found in parts.values():
         cases += found

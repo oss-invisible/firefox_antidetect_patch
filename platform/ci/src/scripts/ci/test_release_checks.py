@@ -418,8 +418,8 @@ def _cases() -> list:
                 checks.get("uses") == "./.github/workflows/checks.yml" and checks.get("needs") == "plan" and checks.get("if") == red_on_old.CHECKS_IF
                 and node["needs"] == ["plan", "checks", "still-head"]
                 and build["needs"] == ["plan", "node", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe"]))
-    out.append(("checks: the call hands over the wrapper_ref the run has (main by default) and the core_ref the plan resolved, reads and nothing else",
-                checks["with"] == {"wrapper_ref": "${{ inputs.wrapper_ref || 'main' }}", "core_ref": "${{ needs.plan.outputs.core_ref }}"} and checks["permissions"] == {"contents": "read"}
+    out.append(("checks: the call hands over the wrapper_ref the run has (main by default) and the core_ref the plan resolved, reads and nothing else (actions: read is for regressions-prove)",
+                checks["with"] == {"wrapper_ref": "${{ inputs.wrapper_ref || 'main' }}", "core_ref": "${{ needs.plan.outputs.core_ref }}"} and checks["permissions"] == {"actions": "read", "contents": "read"}
                 and called[True]["workflow_call"]["inputs"]["wrapper_ref"]["default"] == "main"))
     out.append(("checks: the four checks that do not read the binary are in the job `tree` of checks.yml, in this order, none conditioned on a leg",
                 [n for n in names if n in CHECKS] == list(CHECKS) and not any("matrix" in str(s.get("if", "")) for s in tree["steps"])))
@@ -440,11 +440,11 @@ def _cases() -> list:
                 and names.index(CHECKS[0]) > names.index("The source tree, the Mozilla tag with our series applied (tools/engine.py)")))
     out.append(("checks: no secret and no environment in any job of checks.yml (the node job alone has them), and a token that only reads",
                 "secrets." not in str(called) and not any("environment" in j for j in called["jobs"].values()) and called["permissions"] == {"contents": "read"}
-                and not any("permissions" in j for j in called["jobs"].values())))
+                and {n: j["permissions"] for n, j in called["jobs"].items() if "permissions" in j} == {"regressions-prove-linux": {"actions": "read", "contents": "read"}, "regressions-prove-windows": {"actions": "read", "contents": "read"}}))
     out.append(("checks: the job `tree` has a limit", 0 < tree.get("timeout-minutes", 0) <= 30))
-    out.append(("checks: the jobs the two rounds share, by name: rules, churn (port-07), range-diff (series-02), rebuilds, noreply-identity, tree, and the three that give them their packages "
+    out.append(("checks: the jobs the two rounds share, by name: rules, regressions-prove-linux and -windows (ci-14), churn (port-07), range-diff (series-02), rebuilds, noreply-identity, tree, and the three that give them their packages "
                 "(ci-03): py-deps-tools, core-ref, py-deps-core",
-                list(called["jobs"]) == ["py-deps-tools", "core-ref", "py-deps-core", "rules", "churn", "range-diff", "rebuilds", "noreply-identity", "tree"]))
+                list(called["jobs"]) == ["py-deps-tools", "core-ref", "py-deps-core", "rules", "regressions-prove-linux", "regressions-prove-windows", "churn", "range-diff", "rebuilds", "noreply-identity", "tree"]))
     # The series rule «export commits are named export:» is judged in the job `noreply-identity` (its checkout, its range of the event), not in a job of its own.
     noreply_steps = called["jobs"]["noreply-identity"]["steps"]
     rule_steps = [st for st in noreply_steps if "export_commit_names.py" in str(st.get("run", ""))]

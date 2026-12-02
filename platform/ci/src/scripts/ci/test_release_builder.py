@@ -152,6 +152,10 @@ def jobs_of_pull_requests(workflows: dict) -> list:
     def matrix_hosted(wf: dict, job: dict, handed: dict) -> bool:
         """`runs-on: ${{ matrix.runner }}` over `fromJSON(inputs.runners)`: hosted when the list the call hands over (else the input's default) is all hosted labels."""
         matrix = (job.get("strategy") or {}).get("matrix") or {}
+        # a matrix written out in the job (`os: [ubuntu-24.04, windows-latest]`, `runs-on: ${{ matrix.os }}`) is hosted when every label it lists is
+        literal = re.fullmatch(r"\$\{\{ matrix\.(\w+) \}\}", str(job.get("runs-on", "")))
+        if literal and isinstance(matrix.get(literal.group(1)), list):
+            return bool(matrix[literal.group(1)]) and all(isinstance(l, str) and HOSTED.match(l) for l in matrix[literal.group(1)])
         if job.get("runs-on") != "${{ matrix.runner }}" or matrix.get("runner") != "${{ fromJSON(inputs.runners) }}":
             return False
         on = wf.get(True, wf.get("on")) or {}
@@ -418,20 +422,27 @@ def group_pull_requests(doc, jobs, build, steps) -> list:
                 and jobs_of_pull_requests({"x.yml": {"on": ["pull_request"], "jobs": {"c": {"uses": "o/r/.github/workflows/y.yml@main"}}}}) == ["x.yml:c:o/r/.github/workflows/y.yml@main"]))
     out.append(("pull requests: the jobs of checks.yml, called by series.yml, are held to it, and so is release.yml's call of it (a candidate: no pull request starts release.yml)",
                 "checks.yml" in live and live["series.yml"]["jobs"]["checks"]["uses"] == "./.github/workflows/checks.yml"
-                and set(live["checks.yml"]["jobs"]) == {"py-deps-tools", "core-ref", "py-deps-core", "rules", "churn", "range-diff", "rebuilds", "noreply-identity", "tree"}
-                and all(HOSTED.match(j["runs-on"]) for j in live["checks.yml"]["jobs"].values() if "uses" not in j)
-                and all(j["uses"] == "./.github/workflows/py-deps.yml" and "runners" not in j["with"] for j in live["checks.yml"]["jobs"].values() if "uses" in j)
+                and set(live["checks.yml"]["jobs"]) == {"py-deps-tools", "core-ref", "py-deps-core", "rules", "regressions-prove-linux", "regressions-prove-windows", "churn", "range-diff", "rebuilds", "noreply-identity", "tree"}
+                and all(HOSTED.match(j["runs-on"]) or (j["runs-on"] == "${{ matrix.os }}" and all(HOSTED.match(l) for l in j["strategy"]["matrix"]["os"]))
+                        for j in live["checks.yml"]["jobs"].values() if "uses" not in j)
+                and all(j["uses"] == "./.github/workflows/py-deps.yml" and all(HOSTED.match(r) for r in json.loads(j["with"].get("runners", '["ubuntu-24.04"]'))) for j in live["checks.yml"]["jobs"].values() if "uses" in j)
                 and triggers(live["checks.yml"]) == {"workflow_call"}))
     # py-deps.yml's jobs run on `matrix.runner` over its `runners` input: hosted only while the list is (the default, or what the call hands over).
     fanned = lambda default, handed: {"x.yml": {"on": ["pull_request"], "jobs": {"c": {"uses": "./.github/workflows/y.yml", "with": handed}}},
                                       "y.yml": {"on": {"workflow_call": {"inputs": {"runners": {"default": default}}}},
                                                 "jobs": {"j": {"runs-on": "${{ matrix.runner }}", "strategy": {"matrix": {"runner": "${{ fromJSON(inputs.runners) }}"}}}}}}
-    out.append(("pull requests: a matrix of runners from an input is hosted when the list is: the default's, or the one the call hands over (a label of ours, or a matrix of another shape, is not)",
+    written = lambda labels: {"x.yml": {"on": ["pull_request"], "jobs": {"c": {"uses": "./.github/workflows/y.yml"}}},
+                              "y.yml": {"on": {"workflow_call": None},
+                                        "jobs": {"j": {"runs-on": "${{ matrix.os }}", "strategy": {"matrix": {"os": json.loads(labels) if labels.startswith("[") else labels}}}}}}
+    out.append(("pull requests: a matrix of runners from an input is hosted when the list is: the default's, or the one the call hands over, or a list written in the job (a label of ours, or a matrix of another shape, is not)",
                 jobs_of_pull_requests(fanned('["ubuntu-24.04", "windows-latest"]', {})) == []
                 and jobs_of_pull_requests(fanned('["ubuntu-24.04"]', {"runners": '["windows-2022"]'})) == []
                 and jobs_of_pull_requests(fanned('["ubuntu-24.04"]', {"runners": '["latitude-5-1-a"]'})) == ["y.yml:j:${{ matrix.runner }}"]
                 and jobs_of_pull_requests(fanned('["latitude-5-1-a"]', {})) == ["y.yml:j:${{ matrix.runner }}"]
-                and jobs_of_pull_requests(fanned("", {})) == ["y.yml:j:${{ matrix.runner }}"]))
+                and jobs_of_pull_requests(fanned("", {})) == ["y.yml:j:${{ matrix.runner }}"]
+                and jobs_of_pull_requests(written('["ubuntu-24.04", "windows-latest"]')) == []
+                and jobs_of_pull_requests(written('["ubuntu-24.04", "latitude-5-1-a"]')) == ["y.yml:j:${{ matrix.os }}"]
+                and jobs_of_pull_requests(written('"${{ fromJSON(inputs.runners) }}"')) == ["y.yml:j:${{ matrix.os }}"]))
     out.append(("pull requests: release.yml starts by hand, on a push to main or by schedule (a candidate that keeps the cache warm); the sweeper and the workflows they call by hand or by schedule only",
                 triggers(doc) == {"workflow_dispatch", "push", "schedule"} and doc[True]["push"] == {"branches": ["main"], "paths-ignore": ["**.md"]}
                 and triggers(live["latitude-sweeper.yml"]) == {"schedule", "workflow_dispatch", "workflow_run"}

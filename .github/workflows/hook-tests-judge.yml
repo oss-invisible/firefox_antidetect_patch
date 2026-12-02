@@ -184,21 +184,23 @@ jobs:
           fi
           due=(--due-in oss-invisible/core=.due/core --due-in oss-invisible/playwright=.due/playwright --due-in oss-invisible/firefox_antidetect_patch=.due/series)
           registries=()
-          add() { # the repository, the registry's file, the prefix its ids are looked up under (with the =)
+          add() { # the repository, the registry's file, the prefix its ids are looked up under (with the =), and `required` or `debt`
             if [ -f "$2" ]; then
               registries+=(--registry "$2$3")
+            elif [ "$4" = "debt" ]; then
+              # A repository that has no registry yet is a named debt, not a pass: it is said on every run until its registry exists, and then its word becomes `required`.
+              echo "::warning::the wrapper has no regression registry yet ($1: $2): BACKLOG, first wrapper PR after the unfreeze"
+              echo "the wrapper has no regression registry yet ($1: $2): BACKLOG, first wrapper PR after the unfreeze" >> "$GITHUB_STEP_SUMMARY"
             else
-              echo "::warning::main of $1 has no registry of regression tests yet ($2): it is not judged here (the first merge ends this)"
-              echo "main of $1 has no registry of regression tests yet: not judged (the first merge ends this)" >> "$GITHUB_STEP_SUMMARY"
+              # ci-14: a registry that is `required` and missing is a main that lost it (or a checkout that failed): the candidate is refused.
+              echo "::error::main of $1 has no registry of regression tests ($2): the candidate cannot be judged; restore the file on main of $1 (it is never removed: the registry only grows)"
+              echo "main of $1 has no registry of regression tests ($2): the candidate cannot be judged" >> "$GITHUB_STEP_SUMMARY"
+              exit 1
             fi
           }
-          add oss-invisible/core .core-main/ci/regressions.json =core/
-          add oss-invisible/playwright .wrapper-main/ci/regressions.json ""
-          add "$GITHUB_REPOSITORY" .series-main/tools/regressions.json ""
-          if [ "${#registries[@]}" = 0 ]; then
-            echo "::warning::no repository has a registry of regression tests on main yet: nothing to judge"
-            exit 0
-          fi
+          add oss-invisible/core .core-main/ci/regressions.json =core/ required
+          add oss-invisible/playwright .wrapper-main/ci/regressions.json "" debt
+          add "$GITHUB_REPOSITORY" .series-main/tools/regressions.json "" required
           rm -rf regressions
           for os in linux windows; do mkdir -p "regressions/$os"; done
           # the wrapper's legs, by the system in the artifact's name
