@@ -50,6 +50,9 @@ CHECK_COMMANDS = {
     "core-ref": ["--resolve-core-ref --wrapper-ref", 'release_plan.py "${args[@]}"'],
     # series.yml's `noreply-identity`
     "noreply-identity": ["ci_noreply_identity.py"],
+    # ci-14: every row a branch adds to tools/regressions.json is proved red on the parent of its fix, by the judge of main of the core, on each system
+    "regressions-prove-linux": ['"$checker" prove --registry tools/regressions.json --main-registry', '--os "$PROVE_OS"'],
+    "regressions-prove-windows": ['"$checker" prove --registry tools/regressions.json --main-registry', '--os "$PROVE_OS"'],
     # release.yml's plan (its own tests) and checks
     "tree": ["engine.py materialize --into .", "py_junit.py list", "py_junit.py ran", "scripts/test_release_plan.py", "scripts/ci/test_ci.py",
              "scripts/ci/test_stealth_download_watchdog.py", "scripts/ci/test_objects_first.py", "scripts/ci/test_stealth_build_tools.py",
@@ -212,6 +215,18 @@ def test_a_check_dropped_from_checks_yml_is_red():
     series, release, checks = _real()
     del checks["jobs"]["noreply-identity"]
     assert any("checks.yml has no job noreply-identity" in p for p in problems(series, release, checks))
+
+
+def test_a_regressions_prove_leg_dropped_or_emptied_is_red():
+    """The registry's rows are proved on Linux and on Windows before the merge: a leg removed, or its prove call removed, is red."""
+    for leg in ("regressions-prove-linux", "regressions-prove-windows"):
+        series, release, checks = _real()
+        del checks["jobs"][leg]
+        assert any("checks.yml, job %s: the command" % leg in p for p in problems(series, release, checks)), leg
+        series, release, checks = _real()
+        for step in checks["jobs"][leg]["steps"]:
+            step["run"] = str(step.get("run", "")).replace(" prove --registry", " check --registry")
+        assert any("checks.yml, job %s: the command '\"$checker\" prove --registry" % leg in p for p in problems(series, release, checks)), leg
 
 
 def test_the_workflows_as_they_were_before_checks_yml_are_red():
