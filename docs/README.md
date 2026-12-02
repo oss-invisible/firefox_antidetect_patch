@@ -15,7 +15,7 @@ Read this first; open a decision only when your change touches it.
 
 | Id | Rule |
 |---|---|
-| [series-01](decisions/series-01-export-is-the-only-writer.md) | The series is generated from the source branch by `export` and proven by `verify`; only the hand-edited files are changed here directly. |
+| [series-01](decisions/series-01-export-is-the-only-writer.md) | The series is generated from the source branch by `export` and proven by `verify`; only the hand-edited files are changed here directly; a closed directory is pinned by `CLOSED.json`, and the tag, the series and the closed directories at their pins give the tree. |
 | [series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md) | Every folder says in `FOLDER.json` whether it is a product or a defect of Mozilla's (a backport is derived from `BACKPORT.json`), `check` fails any other state, `port` stops when a `fixed_in` is in the new tag, and every port carries `ports/range-diff.txt`, regenerated in CI from a partial clone of the two tags. |
 | [product-01](decisions/product-01-no-value-from-the-host.md) | No value a page can read comes from the host: it is declared by the core or computed by Firefox's own code, and a host dependency is removed where Firefox reads the host. |
 | [product-02](decisions/product-02-same-seed-same-bytes.md) | The same seed gives the same bytes on every machine (Windows and Linux x86_64): text, canvas, WebGL, audio, media. |
@@ -48,5 +48,6 @@ Read this first; open a decision only when your change touches it.
 | [ci-06](decisions/ci-06-artifacts-are-taken-by-name.md) | An artifact of another run is downloaded by its exact name; a pattern only within a run, with the count found checked against the count expected. |
 | [ci-07](decisions/ci-07-every-check-runs-before-the-merge.md) | Every check that guards `main` runs, with the same code, on the pull request and on every `latitude/*` candidate (`checks.yml`, called by both rounds): nothing is first run on `main`. |
 | [ci-09](decisions/ci-09-tests-and-binary-from-the-same-commit.md) | A test of the engine runs against a binary built from the same series commit; a run that takes another binary takes that binary's tests. |
+| [ci-10](decisions/ci-10-the-closed-source-key-stays-in-one-step-on-a-github-runner.md) | The key that reads the private repository of a closed directory appears only in the download step of a job on a GitHub-hosted runner, never on the build node. |
 | [test-01](decisions/test-01-no-seconds-in-tests.md) | A Python test of the series has no sleep with a number, no threshold on an elapsed time and no literal timeout handed to a wait; the cases that exist are rows of `tools/no-seconds-exceptions.json`, which only shrinks against `origin/main`. |
 | [test-02](decisions/test-02-real-sites-apart.md) | A Python test file of the series that goes to a real site holds only real attempts, each marked `e2e`, and a check that needs nothing outside the machine lives in a file of its own; the cases that exist are rows of `tools/real-sites-exceptions.json`, which only shrinks against `origin/main`. |
