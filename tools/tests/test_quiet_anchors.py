@@ -234,6 +234,7 @@ def test_check_runs_c18(monkeypatch):
     assert not any("C18" in str(p) for p in found)
 
 
+@pytest.mark.restates_churn
 def test_every_hook_of_the_series_has_its_churn():
     """The committed churn.json is for this series: no hook of it is `a new or moved hook` (the reasons are another matter)."""
     missing = [v for v in hc.churn_violations(engine.ROOT) if "has no churn" in v.detail]
