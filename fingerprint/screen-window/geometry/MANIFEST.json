@@ -94,7 +94,7 @@
   "widget/tests/gtest/TestStealthDeclaredFrameWin.cpp": "36a206bc55082ea7729bff068007a9cbdf05a0a82d502527fe8077230a4b558f",
   "widget/tests/gtest/TestStealthFullscreen.cpp": "4c2c81acad3a4fa67224ab0923bb8d40fb8a25fe1a7d4a648c3050c8ff78cdfb",
   "widget/windows/StealthDeclaredFrameWin.cpp": "e2a10e0d8e2930880e25f778e37fd287b1b3b3afdc6a0853a1a8e2e2d2edf4df",
-  "widget/windows/StealthDeclaredFrameWin.h": "7fe196bbad0c485536d390225c7f889ed4d4be27978f2ee79c8d88547ddb7484",
+  "widget/windows/StealthDeclaredFrameWin.h": "89721b6944f3920c7fd560171819356b9f8adaac8a7b4785a823f7fda58c531f",
   "widget/windows/StealthFrameLogWin.cpp": "58f9f97fd1f5cc618068d10422f06383410ec49d5f04ccb05c1638c492e1f3b6",
   "widget/windows/StealthFrameLogWin.h": "6400c3f9308847e32c87905421d2ad821b1f159df051076ed0092302fb39d356",
   "widget/windows/StealthFullscreenWin.cpp": "84ae49aa42519f5e4f30357dbfadc1760ebdbb4a14f5e416d78fa01fa4341172",

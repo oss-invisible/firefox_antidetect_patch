@@ -448,7 +448,7 @@ index 8b8fc4480ab2d06d23027f466bbaadced635bdb2..449c80692b0d7d12d5200e164e365bb6
    }
  
 diff --git a/widget/gtk/nsWindow.h b/widget/gtk/nsWindow.h
-index 8613fdfd1976a3df90d995ce59753c2ef1919f7f..d684cc0bbd4e5cc36536f251a781b525e4cfe976 100644
+index 8613fdfd1976a3df90d995ce59753c2ef1919f7f..42294d8a2932b8eda982735fdec46f80f93cefe3 100644
 --- a/widget/gtk/nsWindow.h
 +++ b/widget/gtk/nsWindow.h
 @@ -212,7 +212,7 @@ class nsWindow : public nsIWidget {
@@ -456,7 +456,7 @@ index 8613fdfd1976a3df90d995ce59753c2ef1919f7f..d684cc0bbd4e5cc36536f251a781b525
    LayoutDeviceIntPoint GetScreenEdgeSlop() override;
    nsresult GetRestoredBounds(LayoutDeviceIntRect&) override;
 -  bool PersistClientBounds() const override { return true; }
-+  bool PersistClientBounds() const override { return StealthPersistClientBounds(); }  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++  bool PersistClientBounds() const override { return nsWindow::StealthPersistClientBounds(); }  // STEALTH-HOOK(fingerprint/screen-window/geometry)
    LayoutDeviceIntMargin NormalSizeModeClientToWindowMargin() override;
  
    bool WorkspaceManagementDisabled();

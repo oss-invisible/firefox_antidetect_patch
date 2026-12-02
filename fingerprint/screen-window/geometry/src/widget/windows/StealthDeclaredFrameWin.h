@@ -80,10 +80,9 @@ void StealthDeclaredMaximizedTrackSize(nsIWidget& aWidget, LPARAM aLParam);
 // maximized window (StealthDeclaredMaximizedWindow). The window manager does
 // not always keep the MINMAXINFO of StealthDeclaredMaximizedTrackSize: at 96 DPI
 // on a 1920x1080 host the window asked for 1936x1048 at (-8, -8) and became
-// 1936x1056, the host's work area height plus the border. HYPOTHESIS for why:
-// a declared border equal to the host's own frame at 96 DPI makes the request
-// look like "fill the monitor", and the window manager replaces ptMaxSize. This
-// function does not depend on it: it runs after the window manager's
+// 1936x1056, the host's work area height plus the border (candidate 46711902888,
+// StealthFrame log). This function does not depend on why: it runs after the
+// window manager's
 // adjustment, on the WINDOWPOS that is about to be applied. It changes nothing
 // when the engine is off, when the window has no declared frame, when it is not
 // zoomed, when it is fullscreen (StealthHoldDeclaredFullscreen holds that), or
