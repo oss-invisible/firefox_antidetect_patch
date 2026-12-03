@@ -808,7 +808,7 @@ def main() -> int:
         cases += found
     # A floor per module: one that returns fewer cases than it had (an emptied list, a stopped import) is red, not a shorter green. Raise a floor by
     # hand when a case is added; lower it never.
-    floors = {"test_release_checks": 110, "test_export_commit_names": 16, "test_gate_geoip": 5, "test_gate_security_state": 10, "test_gate_protocol_mirror": 4, "test_workflow_steps_bind": 18, "test_gate_windows_temp": 21, "test_gate_legs": 140, "test_latitude_node": 383, "test_xpcshell_run": 174, "test_ab_package": 81, "test_cargo_junit": 12, "test_junit_legs": 25, "test_py_junit": 11, "test_py_deps": 133, "test_hook_tests_judge_job": 16, "test_release_builder": 114, "test_release_symbols": 23, "test_prebuild_judge": 8, "test_red_on_old": 58, "test_release_graph_unchanged": 4, "test_fetch_closed": 38}
+    floors = {"test_release_checks": 110, "test_export_commit_names": 16, "test_gate_geoip": 5, "test_gate_security_state": 10, "test_gate_protocol_mirror": 4, "test_workflow_steps_bind": 18, "test_gate_windows_temp": 21, "test_gate_legs": 140, "test_latitude_node": 385, "test_xpcshell_run": 174, "test_ab_package": 81, "test_cargo_junit": 12, "test_junit_legs": 25, "test_py_junit": 11, "test_py_deps": 133, "test_hook_tests_judge_job": 16, "test_release_builder": 114, "test_release_symbols": 23, "test_prebuild_judge": 8, "test_red_on_old": 58, "test_release_graph_unchanged": 4, "test_fetch_closed": 38}
     short = {name: (len(parts[name]), floor) for name, floor in floors.items() if len(parts[name]) < floor}
     cases.append(("the modules this file runs still bring their cases (a floor each)%s" % ("" if not short else ": fewer than the floor: %s" % short), not short))
 

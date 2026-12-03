@@ -226,11 +226,13 @@ class FakeGitHub:
 
 
 class FakeSsh:
-    def __init__(self, answers=None):
+    def __init__(self, answers=None, pinned=False):
         self.calls, self.answers = [], {"bash -s": (0, BOOTSTRAPPED, ""), STATUS_COMMAND: STATUS_ANSWER, **(answers or {})}
+        self.pinned = pinned
 
     def pin(self, host_key):
         self.calls.append(("pin", host_key))
+        self.pinned = True
         return self
 
     def __call__(self, command, stdin=None, timeout=60):
@@ -1541,6 +1543,58 @@ def group_node_bootstrap_closure():
     return out
 
 
+def unpinned_ssh_refuses_the_closed_directory() -> bool:
+    """send_closed on the real Ssh class, unpinned (the first connection, which takes any host key): it raises, the message names the destination,
+    and no ssh command runs. The same class with a known_hosts says it is pinned."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp) / "idwr"
+        tree.mkdir()
+        (tree / "a.cpp").write_bytes(b"int a;" + bytes([10]))
+        unpinned = t.Ssh("1.1.1.1", 22, Path(tmp) / "node_key")
+        pinned = t.Ssh("1.1.1.1", 22, Path(tmp) / "node_key", Path(tmp) / "kh")
+        scripted = ScriptedRun({})
+        try:
+            with_run(scripted, lambda: quiet(t.send_closed, unpinned, "gfx/idwr", tree, Clock(), None))
+            refusal = ""
+        except t.NodeError as exc:
+            refusal = str(exc)
+        return (getattr(unpinned, "pinned", None) is False and getattr(pinned, "pinned", None) is True
+                and "gfx/idwr" in refusal and "not pinned" in refusal and scripted.argvs == [])
+
+
+def node_job_pins_before_it_sends_closed() -> bool:
+    """The real prepare(), over an Ssh that records its calls: exactly one closed directory goes to the node, and the pin of the host key came
+    before it."""
+    clock = Clock()
+    api, gh, ssh = FakeLatitude(), FakeGitHub(), FakeSsh()
+    latitude = t.Latitude(PROJECT, KEY, api, clock.sleep)
+    github = t.GitHub("o/r", "TOKEN", "ADMIN", gh, clock.sleep)
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        tree = tmp / "idwr"
+        tree.mkdir()
+        (tree / "a.cpp").write_bytes(b"int a;" + bytes([10]))
+        key_file = tmp / "node_key"
+        key_file.write_text("private", encoding="utf-8")
+        Path(str(key_file) + ".pub").write_text("ssh-ed25519 AAAA ci-node" + chr(10), encoding="utf-8")
+        debs = tmp / "debs"
+        debs.mkdir()
+        (debs / "Packages").write_text("", encoding="utf-8")
+        quiet(t.bring_up, latitude, github, 5, 1, lambda host, port: ssh, lambda: key_file, tmp / "work", clock, clock.sleep, wall=clock)
+        quiet(t.prepare, latitude, github, 5, 1, lambda host, port: ssh, tmp / "work", debs, clock, clock.sleep, wall=clock, closed={"gfx/idwr": tree})
+    seen = [c for c, _ in ssh.calls if isinstance(c, str)]
+    sent = [i for i, c in enumerate(seen) if c.startswith("rm -rf %s/" % t.NODE_CLOSED)]
+    return len(sent) == 1 and "pin" in seen and seen.index("pin") < sent[0]
+
+
+def test_send_closed_refuses_an_unpinned_connection():
+    assert unpinned_ssh_refuses_the_closed_directory()
+
+
+def test_the_node_job_pins_the_host_key_before_any_send_closed():
+    assert node_job_pins_before_it_sends_closed()
+
+
 def group_closure():
     """up reads the node's own dpkg database, names the closure to resolve against it and keeps what prepare needs; prepare sends the closure
     to the node. Any failure in either: the node off."""
@@ -1614,7 +1668,7 @@ def group_closure():
                     sorted(members) == ["HiddenName.cpp", "sub", "sub/OtherHidden.h"] and body == b"int hidden_content;" + bytes([10])
                     and members["sub"] == (0, 0, "root", 0o755, True) and members["HiddenName.cpp"] == (0, 0, "root", 0o644, False)))
         clock = Clock()
-        ssh = FakeSsh()
+        ssh = FakeSsh(pinned=True)
         said = quiet(t.send_closed, ssh, "gfx/idwr", tree, clock, clock() + 600)[1]
         sent = ssh.calls[-1]
         command = "rm -rf /var/lib/ci-node/closed/gfx/idwr && mkdir -p /var/lib/ci-node/closed/gfx/idwr && tar -xf - -C /var/lib/ci-node/closed/gfx/idwr"
@@ -1623,7 +1677,7 @@ def group_closure():
         out.append(("closed: the log has MB and seconds and the dest, and no file name and no content",
                     "the closed directory gfx/idwr on the node:" in said and " MB in " in said
                     and not any(w in said for w in ("HiddenName", "OtherHidden", "hidden_content", "sub/"))))
-        failed = FakeSsh({command: (2, "", "tar: HiddenName.cpp: Cannot open: No space left")})
+        failed = FakeSsh({command: (2, "", "tar: HiddenName.cpp: Cannot open: No space left")}, pinned=True)
         try:
             quiet(t.send_closed, failed, "gfx/idwr", tree, clock, None)
             failure = ""
@@ -1632,7 +1686,7 @@ def group_closure():
         out.append(("closed: a tar the node could not read is an error with the dest and the exit code, never tar's own text, which names a file",
                     "gfx/idwr" in failure and "exit 2" in failure and "HiddenName" not in failure and "No space" not in failure))
         try:
-            quiet(t.send_closed, FakeSsh(), "gfx/idwr", Path(tmp) / "absent", clock, None)
+            quiet(t.send_closed, FakeSsh(pinned=True), "gfx/idwr", Path(tmp) / "absent", clock, None)
             missing = ""
         except t.NodeError as exc:
             missing = str(exc)
@@ -1649,7 +1703,7 @@ def group_closure():
         except OSError:
             refused = True      # a system that cannot make a link has none to send
         out.append(("closed: a link in the directory is not sent (the series pins regular files)", refused))
-        # prepare sends them after the closure of packages and before the bootstrap
+        # prepare sends them after the closure of packages, the bootstrap and the pin of the host key
         api, gh, ssh = FakeLatitude(), FakeGitHub(), FakeSsh()
         clock = Clock()
         latitude = t.Latitude(PROJECT, KEY, api, clock.sleep)
@@ -1664,8 +1718,11 @@ def group_closure():
         quiet(t.bring_up, latitude, github, 5, 1, lambda host, port: ssh, lambda: key_file, work, clock, clock.sleep, wall=clock)
         quiet(t.prepare, latitude, github, 5, 1, lambda host, port: ssh, work, debs, clock, clock.sleep, wall=clock, closed={"gfx/idwr": tree})
         commands = [c for c, _ in ssh.calls if isinstance(c, str)]
-        out.append(("closed: prepare sends the closed directories once, after the closure of packages and before the bootstrap",
-                    commands.count(command) == 1 and commands.index(send) < commands.index(command) < commands.index("bash -s")))
+        out.append(("closed: prepare sends the closed directories once, after the closure of packages, the bootstrap and the pin of the host key",
+                    commands.count(command) == 1 and commands.index(send) < commands.index("bash -s") < commands.index("pin") < commands.index(command)))
+        out.append(("closed: send_closed on an unpinned Ssh raises, names the destination, and runs nothing on the node", unpinned_ssh_refuses_the_closed_directory()))
+        out.append(("closed: the node job's order pins the host key before any send_closed (and nothing closed is sent over an unpinned connection)",
+                    node_job_pins_before_it_sends_closed()))
     # up and prepare, one after the other, as release.yml's steps run them.
     api, gh, ssh = FakeLatitude(), FakeGitHub(), FakeSsh()
     got, error = provisioned(api, gh, ssh)

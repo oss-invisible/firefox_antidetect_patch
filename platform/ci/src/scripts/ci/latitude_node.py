@@ -512,13 +512,16 @@ class GitHub:
 
 
 class Ssh:
-    """Root's shell on the node, through the image's own user and sudo. The connection that
-    runs node_bootstrap.sh, which carries no secret, takes the host key it finds; pin() holds
-    every later one to the key that script made. What comes back ends up in public logs, so
-    the address stops here."""
+    """Root's shell on the node, through the image's own user and sudo. The first connections, the closure of packages and node_bootstrap.sh, take
+    the host key they find (StrictHostKeyChecking=no, no known_hosts): they carry public package files and the public script, nothing from this
+    run's secrets, and an impostor there costs a failed run. pin() holds every later connection to the key that script made; only a pinned one
+    carries what a wrong host must not see (the closed directories: send_closed refuses an unpinned one). What comes back ends up in public logs,
+    so the address stops here."""
 
     def __init__(self, host, port, key, known_hosts=None):
         self.host, self.port, self.key = str(host), str(port), key
+        #: True only for a connection held to the host key the bootstrap made (a known_hosts, StrictHostKeyChecking=yes); what pin() returns.
+        self.pinned = known_hosts is not None
         verify = (["-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=%s" % known_hosts,
                    "-o", "GlobalKnownHostsFile=%s" % os.devnull, "-o", "HostKeyAlias=%s" % HOST_ALIAS,
                    "-o", "HostKeyAlgorithms=ssh-ed25519"] if known_hosts else
@@ -920,7 +923,10 @@ def closed_tar(tree) -> bytes:
 
 def send_closed(ssh, dest, tree, clock, deadline):
     """The closed directory `dest`, from `tree` on this runner, into NODE_CLOSED/<dest> on the node, down ssh's stdin as a tar. The log has its MB and
-    seconds, never a file name or a file's content: a failure says the exit code only (tar's own message would name a file)."""
+    seconds, never a file name or a file's content: a failure says the exit code only (tar's own message would name a file). Only down a pinned
+    connection: the first one takes any host key, and these files must not go to a host that was never verified."""
+    if not ssh.pinned:
+        raise NodeError("refusing to send the closed directory %s down a connection whose host key is not pinned" % dest)
     if not Path(tree).is_dir():
         raise NodeError("no closed directory for %s: the step that fetches it did not leave one" % dest)
     payload = closed_tar(tree)
@@ -976,8 +982,8 @@ def bring_up(latitude, github, run, attempt, make_ssh, make_key, work, clock=tim
 
 
 def prepare(latitude, github, run, attempt, make_ssh, work, closure, clock=time.monotonic, sleep=time.sleep, upstream=None, wall=time.time, closed=None):
-    """The node of bring_up() ready with one runner per leg online, or NodeError with the node off: the closure on it, the closed directories (`closed`:
-    dest -> directory on this runner), the bootstrap, the tag's fetch, the runners."""
+    """The node of bring_up() ready with one runner per leg online, or NodeError with the node off: the closure on it, the bootstrap, the host key pinned, the closed directories (`closed`:
+    dest -> directory on this runner, sent only after the pin), the tag's fetch, the runners."""
     work = Path(work)
     try:
         try:
@@ -990,14 +996,14 @@ def prepare(latitude, github, run, attempt, make_ssh, work, closure, clock=time.
             raise NodeError("the API gives no address for the node any more")
         ssh = make_ssh(*address)
         send_closure(ssh, closure, clock, deadline)
-        for dest, tree in sorted((closed or {}).items()):
-            send_closed(ssh, dest, tree, clock, deadline)
         out = bootstrap(ssh, clock, sleep, deadline=deadline)
         say(out.strip().splitlines()[-1] if out.strip() else "prepared")
         host_key = HOST_KEY_LINE.search(out)
         if not host_key:
             raise NodeError("node_bootstrap.sh named no host key: the runner's configuration would go to an unverified host")
         ssh = ssh.pin(host_key.group(1))
+        for dest, tree in sorted((closed or {}).items()):
+            send_closed(ssh, dest, tree, clock, deadline)
         if upstream:
             # Only a head start: a failure here costs the legs their own fetch, nothing more.
             code, out, err = ssh("bash -s", stdin=prefetch_script(upstream["mozilla_repository"], upstream["mozilla_tag"]).encode(),
