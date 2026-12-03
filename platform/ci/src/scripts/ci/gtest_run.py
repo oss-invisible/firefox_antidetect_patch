@@ -47,7 +47,9 @@ SUITE = re.compile(r"(\S+)\.(  # .*)?")
 # (MOZ_LOG_FILE with %PID), written synchronously so that a process that dies leaves what it said. The files stay in
 # --reports next to the suite's json. StealthSessionUdpProxy: the SOCKS UDP layer and the host resolver, for a test red
 # on one platform whose cause the sources do not say.
-LOGGED = {"StealthSessionUdpProxy": "sync,SOCKS-UDP:5,nsHostResolver:5"}
+# StealthDeclaredFrameWin (TEMPORARY, with TEMP_CAPTURED below): the frame log of the window (every WM_GETMINMAXINFO, WM_WINDOWPOSCHANGING, WM_NCCALCSIZE,
+# WM_WINDOWPOSCHANGED and WM_SIZE with a sequence number, and the calls of nsWindow that made them), which the captured output carries (logging_for).
+LOGGED = {"StealthSessionUdpProxy": "sync,SOCKS-UDP:5,nsHostResolver:5", "StealthDeclaredFrameWin": "sync,StealthFrame:5"}
 # TEMPORARY (row 4: on the Windows leg the suite exited 1 and left no report, with no output of its own in the log; run 143188396676 l.269-271),
 # removed with the proof, in its own commit. The suites named here run alone in a process of their own (--gtest_filter=<suite>.* on the command line), with the
 # output of the process kept in --reports as <suite>.output.txt and echoed to the log, and with the minidumps they leave in --reports as
@@ -111,6 +113,8 @@ def logging_for(suite: str, where: Path) -> dict:
     modules = LOGGED.get(suite)
     if not modules:
         return {}
+    if suite in TEMP_CAPTURED:  # TEMPORARY: no MOZ_LOG_FILE, the log goes to stderr, which is the captured output of the process
+        return {"MOZ_LOG": modules}
     folder = where / ("%s.moz-log" % suite.replace("/", "_"))
     folder.mkdir(parents=True, exist_ok=True)
     return {"MOZ_LOG": modules, "MOZ_LOG_FILE": str(folder / "moz-%PID.log")}

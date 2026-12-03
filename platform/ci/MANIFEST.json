@@ -174,7 +174,7 @@
   "scripts/ci/fetch_closed.py": "1f0ae71535b3f681e06538eaad4941c922aab656385293f5b6cace760989b767",
   "scripts/ci/gate_legs.py": "0f99d02cc69097096c40f861cfc8607c25c476e9f356d5b3ccd25196619bd25d",
   "scripts/ci/gh_expr.py": "57cc84bf4bff729b2dabee90d0f545bd1a6dfe2cb8e27bf058e2aef940fbf67a",
-  "scripts/ci/gtest_run.py": "5a3f4bddccc476cd8ab6e97b8a480120cbfa3cb5b131e7f0a1fece464bc66dbf",
+  "scripts/ci/gtest_run.py": "36a98ab6c1c34f3eb84124edae93ec1a762ad7435ecb265f73f417e06f5d90f6",
   "scripts/ci/input_watch.py": "9650db21804dfdad4d06799d09a7274571f0358fb296950fb8ed6eb490479df5",
   "scripts/ci/latitude_node.py": "65ed093f0cec88020bccd0ba717023f6037a419d042009d1466c79285102c889",
   "scripts/ci/lavapipe/0001-util-options-are-compiled-in.patch": "dff521a18cca4e99402e20bbf651fb93ad7d38196fc2067efc3796451405f93c",

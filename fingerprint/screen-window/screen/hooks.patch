@@ -65,7 +65,7 @@ index c069b4f161f5b11e3b0fe3265d3c86bfe5fcb80e..942beb5adf1f1a08a8911b4b68e0c393
  EXPORTS.ipc = [
      "nsGUIEventIPC.h",
 diff --git a/widget/tests/gtest/moz.build b/widget/tests/gtest/moz.build
-index 0f1e1630209434fe67b5e12a15a7efdcbb3b9b4f..db113a3b6df39361fe76ef19e799613be1a6f034 100644
+index 0cd29074d7c42a0e9a3202ab790e290159d9b49d..584c64511a8d44b06e0bab1fd6ec03c8e55fe5b5 100644
 --- a/widget/tests/gtest/moz.build
 +++ b/widget/tests/gtest/moz.build
 @@ -11,6 +11,7 @@ UNIFIED_SOURCES = [

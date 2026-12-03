@@ -674,14 +674,6 @@
   "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
  },
  {
-  "file": "widget/tests/gtest/moz.build",
-  "function": "if CONFIG[\"OS_ARCH\"] == \"WINNT\":",
-  "kind": "add",
-  "form": "registration",
-  "line": "    include(\"StealthDeclaredFrameGtk.mozbuild\")  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthClientToWindowMargin.AGtkWindowsClientOffsetIsItsOwnNotTheDeclaredMargin"
- },
- {
   "file": "widget/windows/moz.build",
   "function": "SOURCES += [",
   "kind": "add",
@@ -731,6 +723,38 @@
  },
  {
   "file": "widget/windows/nsWindow.cpp",
+  "function": "void nsWindow::Show(bool aState) {",
+  "kind": "add",
+  "form": "scope",
+  "line": "  mozilla::widget::StealthFrameCallScope stealthFrameCall(mWnd, \"Show\", mFrameState->GetSizeMode(), aState, -1);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "function": "void nsWindow::Move(const DesktopPoint& aTopLeft) {",
+  "kind": "add",
+  "form": "scope",
+  "line": "  mozilla::widget::StealthFrameCallScope stealthFrameCall(mWnd, \"Move\", mFrameState->GetSizeMode(), aTopLeft.x, aTopLeft.y);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "function": "void nsWindow::Resize(const DesktopSize& aSize, bool aRepaint) {",
+  "kind": "add",
+  "form": "scope",
+  "line": "  mozilla::widget::StealthFrameCallScope stealthFrameCall(mWnd, \"ResizeSize\", mFrameState->GetSizeMode(), aSize.width, aSize.height);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "function": "void nsWindow::Resize(const DesktopRect& aRect, bool aRepaint) {",
+  "kind": "add",
+  "form": "scope",
+  "line": "  mozilla::widget::StealthFrameCallScope stealthFrameCall(mWnd, \"ResizeRect\", mFrameState->GetSizeMode(), aRect.width, aRect.height);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
   "function": "nsWindow::ResizeMargins nsWindow::DefaultResizeMargins(UINT aDpi) const {",
   "kind": "add",
   "form": "guard",
@@ -765,6 +789,14 @@
  },
  {
   "file": "widget/windows/nsWindow.cpp",
+  "function": "LRESULT CALLBACK nsWindow::WindowProcInternal(HWND hWnd, UINT msg,",
+  "kind": "add",
+  "form": "scope",
+  "line": "  mozilla::widget::StealthFrameMsgScope stealthFrameMsg(hWnd, msg, wParam, lParam);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
   "function": "bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,",
   "kind": "add",
   "form": "rewire",
@@ -793,16 +825,6 @@
  },
  {
   "file": "widget/windows/nsWindow.cpp",
-  "function": "void nsWindow::OnWindowPosChanged(WINDOWPOS* wp) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  mozilla::widget::StealthFrameLogPosChanged(*this, wp);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin",
-  "anchor": "`MaybeLogPosChanged(mWnd, wp);` in nsWindow::OnWindowPosChanged, after the null check",
-  "why": "a TEMPORARY evidence log (module StealthFrame, level Debug) that records a value at the point Mozilla computes it; it must sit exactly there, one line earlier or later it would read a value not yet set or already used; it is dropped with the proof"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
   "function": "void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {",
   "kind": "add",
   "form": "anchor",
@@ -827,6 +849,22 @@
   "kind": "add",
   "form": "notice",
   "line": "  mozilla::widget::StealthFrameLogResize(*this, aSize, mCustomNonClient);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "function": "static void ShowWindowWithMode(HWND aWnd, nsSizeMode aMode) {",
+  "kind": "add",
+  "form": "scope",
+  "line": "  mozilla::widget::StealthFrameCallScope stealthFrameCall(aWnd, \"ShowWindowWithMode\", aMode, -1, -1);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "function": "void nsWindow::FrameState::SetSizeModeInternal(nsSizeMode aMode,",
+  "kind": "add",
+  "form": "scope",
+  "line": "  mozilla::widget::StealthFrameCallScope stealthFrameCall(mWindow->mWnd, \"SetSizeModeInternal\", aMode, mSizeMode, aDoShowWindow);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
  },
  {
