@@ -1,5 +1,13 @@
 [
  {
+  "name": "zoom.stealth.display.core_owned",
+  "branch": "default",
+  "type": "bool",
+  "value": false,
+  "reason": "whether the display is the hidden one the core started itself: the core writes it true exactly then (core decision page-02); the engine default false is stock, and the pref is owned by platform/declaration-gate (StealthDisplayIsCoreOwned)",
+  "decided_by": "pm 02/12 (host-pointer design B)"
+ },
+ {
   "name": "zoom.stealth.screen.device_height",
   "branch": "default",
   "type": "int",

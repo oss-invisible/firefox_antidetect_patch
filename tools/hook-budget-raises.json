@@ -384,7 +384,7 @@
  {
   "file": "widget/gtk/nsWindow.cpp",
   "from": 1,
-  "to": 14,
+  "to": 12,
   "folder": "fingerprint/screen-window/geometry",
   "reason": "a GTK window with no window manager reads the declared frame: maximize/unmaximize wrap-calls and four client-area guards (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines); r5: a maximize asked before the window is shown is recorded and applied at Show, and a move leaves the maximized mode first (two calls of one member, +2); r6: one more TEMPORARY StealthFrame log call (+1); temporary, removed before the series PR",
   "decided_by": "diff read, approved by pm 02/12",

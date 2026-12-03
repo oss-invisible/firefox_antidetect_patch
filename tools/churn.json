@@ -2578,6 +2578,38 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/input/host-pointer|widget/gtk/nsWindow.cpp||405eb37af945",
+   "folder": "fingerprint/input/host-pointer",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/input/host-pointer|widget/gtk/nsWindow.cpp|void nsWindow::OnDeleteEvent() {|dc9db03dfe95",
+   "folder": "fingerprint/input/host-pointer",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/input/host-pointer|widget/gtk/nsWindow.cpp|static bool IsBogusLeaveNotifyEvent(GdkWindow* aWindow,|dc9db03dfe95",
+   "folder": "fingerprint/input/host-pointer",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/input/host-pointer|widget/gtk/nsWindow.cpp|void nsWindow::EmulateResizeDrag(GdkEventMotion* aEvent) {|dc9db03dfe95",
+   "folder": "fingerprint/input/host-pointer",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/input/latency|dom/webidl/Window.webidl|dictionary SynthesizeMouseEventData : SynthesizeEventData {|916e0ec9cdcc",
    "folder": "fingerprint/input/latency",
    "file": "dom/webidl/Window.webidl",
@@ -2781,6 +2813,14 @@
    "key": "H|fingerprint/js-surface/eval-name|js/src/debugger/Frame.cpp|static bool EvaluateInEnv(|913252fcb6fe",
    "folder": "fingerprint/js-surface/eval-name",
    "file": "js/src/debugger/Frame.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/gzip-os-code|modules/zlib/src/moz.build|AllowCompilerWarnings()|6953caf17253",
+   "folder": "fingerprint/js-surface/gzip-os-code",
+   "file": "modules/zlib/src/moz.build",
    "hunk": 1,
    "churn": 0,
    "which": []
@@ -4032,7 +4072,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp||041c69de3fa5",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp||24460c16f9d5",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 1,
@@ -4072,7 +4112,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntRect nsWindow::GetBounds() {|d3724add5294",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntRect nsWindow::GetBounds() {|1eda3e910501",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 6,
@@ -4209,12 +4249,14 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/tests/gtest/moz.build|if CONFIG[\"OS_ARCH\"] == \"WINNT\":|52cf8c67f056",
+   "key": "H|fingerprint/screen-window/geometry|widget/tests/gtest/moz.build|if CONFIG[\"OS_ARCH\"] == \"WINNT\":|6d69f241f90a",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/tests/gtest/moz.build",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "152"
+   ]
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/windows/moz.build|SOURCES += [|99ea14cbe5a0",
