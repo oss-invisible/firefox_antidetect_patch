@@ -4249,14 +4249,12 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/tests/gtest/moz.build|if CONFIG[\"OS_ARCH\"] == \"WINNT\":|6d69f241f90a",
+   "key": "H|fingerprint/screen-window/geometry|widget/tests/gtest/moz.build|if CONFIG[\"OS_ARCH\"] == \"WINNT\":|52cf8c67f056",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/tests/gtest/moz.build",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/windows/moz.build|SOURCES += [|99ea14cbe5a0",
@@ -4277,10 +4275,42 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::HasCaption() const {|a36fd3329f52",
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|nsWindow* nsWindow::GetParentWindowBase(bool aIncludeOwner) {|906f535df882",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|nsWindow::DeviceSizeConstraints nsWindow::GetDeviceSizeConstraints() const {|dafad316e1fc",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::Move(const DesktopPoint& aTopLeft) {|b5582b939ce0",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::Resize(const DesktopSize& aSize, bool aRepaint) {|5f7f92a2b8b4",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 5,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::HasCaption() const {|a36fd3329f52",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 6,
    "churn": 1,
    "which": [
     "157"
@@ -4290,7 +4320,7 @@
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::UpdateNonClientMargins(bool aReflowWindow) {|d251e8068789",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
-   "hunk": 3,
+   "hunk": 7,
    "churn": 0,
    "which": []
   },
@@ -4298,7 +4328,15 @@
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|LayoutDeviceIntPoint nsWindow::WidgetToScreenOffset() {|dabd027417df",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
-   "hunk": 4,
+   "hunk": 8,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|LRESULT CALLBACK nsWindow::WindowProc(HWND hWnd, UINT msg, WPARAM wParam,|b61156946609",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 9,
    "churn": 0,
    "which": []
   },
@@ -4306,7 +4344,7 @@
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,|276afb9a465d",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
-   "hunk": 5,
+   "hunk": 10,
    "churn": 0,
    "which": []
   },
@@ -4314,25 +4352,17 @@
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,|0bc35718b9e8",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
-   "hunk": 6,
+   "hunk": 11,
    "churn": 1,
    "which": [
     "152"
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnWindowPosChanged(WINDOWPOS* wp) {|1b5d76cee7cf",
-   "folder": "fingerprint/screen-window/geometry",
-   "file": "widget/windows/nsWindow.cpp",
-   "hunk": 7,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {|8d8843d3b6bd",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
-   "hunk": 8,
+   "hunk": 12,
    "churn": 0,
    "which": []
   },
@@ -4340,7 +4370,23 @@
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnDestroy() {|186f42f342a6",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
-   "hunk": 9,
+   "hunk": 13,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|static nsSizeMode GetSizeModeForWindowFrame(HWND aWnd, bool aFullscreenMode) {|8882765fb6c5",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 14,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|static void MaybeLogSizeMode(nsSizeMode aMode) {|c67f7b0f8ea6",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 15,
    "churn": 0,
    "which": []
   },
