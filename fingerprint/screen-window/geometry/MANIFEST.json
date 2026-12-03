@@ -101,7 +101,7 @@
   "widget/gtk/StealthFullscreenGtk.cpp": "c3772d5da4ccd4a21cf88305a4b31a2e039033f5c6c56e0fe058415ababddfaf",
   "widget/tests/gtest/StealthDeclaredFrameGtk.mozbuild": "e5f19e786283e800c4a2c60196b515a99f909b9661130e70130f977a41cca964",
   "widget/tests/gtest/TestStealthClientToWindowMargin.cpp": "ef52a618b8f5d9013b3ebe5920a511c86aeb1855195c1a4b12913e66827ba9b6",
-  "widget/tests/gtest/TestStealthDeclaredFrameGtk.cpp": "1cbabaedb508c29ca805d66168700afc2d9aa318e3d90de45ade940f7979fffc",
+  "widget/tests/gtest/TestStealthDeclaredFrameGtk.cpp": "8602359b7697de3b9980cd82a5a5c30a7b4a80f0d7f0affbcc5b1a1d84a80f31",
   "widget/tests/gtest/TestStealthDeclaredFrameWin.cpp": "74a69ce90900929c911263cf0d2b6ccb6af7f4843685561456edfda99a3b8861",
   "widget/tests/gtest/TestStealthFullscreen.cpp": "4c2c81acad3a4fa67224ab0923bb8d40fb8a25fe1a7d4a648c3050c8ff78cdfb",
   "widget/windows/StealthDeclaredFrameWin.cpp": "1857e21fdd343933ed4c536c4c8d6424fbc5777fb0f05806778aee67bfbc9ba6",

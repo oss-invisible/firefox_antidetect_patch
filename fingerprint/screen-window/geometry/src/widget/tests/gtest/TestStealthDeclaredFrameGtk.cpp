@@ -19,6 +19,8 @@
 #  include <X11/Xatom.h>
 #  include <X11/Xlib.h>
 #  include "gdk/gdkx.h"
+
+#  include "X11UndefineNone.h"
 #endif
 #include "mozilla/Preferences.h"
 #include "mozilla/widget/InitData.h"
@@ -80,9 +82,9 @@ class WindowManagerProperties {
     mDisplay = GDK_DISPLAY_XDISPLAY(gdk_display_get_default());
     mRoot = DefaultRootWindow(mDisplay);
     mCheck = XCreateSimpleWindow(mDisplay, mRoot, -10, -10, 1, 1, 0, 0, 0);
-    const Atom checkAtom = XInternAtom(mDisplay, "_NET_SUPPORTING_WM_CHECK", False);
-    const Atom supported = XInternAtom(mDisplay, "_NET_SUPPORTED", False);
-    const Atom fullscreen = XInternAtom(mDisplay, "_NET_WM_STATE_FULLSCREEN", False);
+    const Atom checkAtom = XInternAtom(mDisplay, "_NET_SUPPORTING_WM_CHECK", X11False);
+    const Atom supported = XInternAtom(mDisplay, "_NET_SUPPORTED", X11False);
+    const Atom fullscreen = XInternAtom(mDisplay, "_NET_WM_STATE_FULLSCREEN", X11False);
     for (Window w : {mRoot, mCheck}) {
       XChangeProperty(mDisplay, w, checkAtom, XA_WINDOW, 32, PropModeReplace,
                       reinterpret_cast<unsigned char*>(&mCheck), 1);
@@ -93,9 +95,9 @@ class WindowManagerProperties {
   }
   ~WindowManagerProperties() {
     XDeleteProperty(mDisplay, mRoot,
-                    XInternAtom(mDisplay, "_NET_SUPPORTED", False));
+                    XInternAtom(mDisplay, "_NET_SUPPORTED", X11False));
     XDeleteProperty(mDisplay, mRoot,
-                    XInternAtom(mDisplay, "_NET_SUPPORTING_WM_CHECK", False));
+                    XInternAtom(mDisplay, "_NET_SUPPORTING_WM_CHECK", X11False));
     XDestroyWindow(mDisplay, mCheck);
     Settle(false);
   }
@@ -112,7 +114,7 @@ class WindowManagerProperties {
  private:
   void Settle(bool aWant) {
     for (int i = 0; i < 100 && Answers() != aWant; ++i) {
-      XSync(mDisplay, False);
+      XSync(mDisplay, X11False);
       while (g_main_context_iteration(nullptr, false)) {
       }
     }
