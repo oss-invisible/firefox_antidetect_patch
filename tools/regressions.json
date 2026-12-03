@@ -44,5 +44,27 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#98",
   "added": "2026-12-01"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_latitude_node.py::test_send_closed_refuses_an_unpinned_connection",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the closed directories (source files of the build) were sent down the first ssh connection to the node, which takes any host key and is pinned only after the bootstrap, so they could go to an unverified host",
+  "fix": "oss-invisible/firefox_antidetect_patch@0523ab7f42c6a7bf7435c91e11504cce4f6eb905",
+  "pr": "oss-invisible/firefox_antidetect_patch#108",
+  "added": "2026-12-03"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_latitude_node.py::test_the_node_job_pins_the_host_key_before_any_send_closed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the closed directories (source files of the build) were sent down the first ssh connection to the node, which takes any host key and is pinned only after the bootstrap, so they could go to an unverified host",
+  "fix": "oss-invisible/firefox_antidetect_patch@0523ab7f42c6a7bf7435c91e11504cce4f6eb905",
+  "pr": "oss-invisible/firefox_antidetect_patch#108",
+  "added": "2026-12-03"
  }
 ]
