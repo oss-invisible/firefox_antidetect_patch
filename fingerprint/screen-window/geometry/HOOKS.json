@@ -454,14 +454,6 @@
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
-  "function": "LayoutDeviceIntPoint nsWindow::GetClientOffset() {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthGtkHasDeclaredFrame(this)) return StealthGtkClientOffset(this);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
- },
- {
-  "file": "widget/gtk/nsWindow.cpp",
   "function": "LayoutDeviceIntMargin nsWindow::NormalSizeModeClientToWindowMargin() {",
   "kind": "add",
   "form": "guard",
@@ -680,6 +672,14 @@
   "form": "registration",
   "line": "    UNIFIED_SOURCES += [\"TestStealthDeclaredFrameWin.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/tests/gtest/moz.build",
+  "function": "if CONFIG[\"OS_ARCH\"] == \"WINNT\":",
+  "kind": "add",
+  "form": "registration",
+  "line": "    include(\"StealthDeclaredFrameGtk.mozbuild\")  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthClientToWindowMargin.AGtkWindowsClientOffsetIsItsOwnNotTheDeclaredMargin"
  },
  {
   "file": "widget/windows/moz.build",

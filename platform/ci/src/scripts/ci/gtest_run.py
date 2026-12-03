@@ -51,8 +51,10 @@ LOGGED = {"StealthSessionUdpProxy": "sync,SOCKS-UDP:5,nsHostResolver:5"}
 # TEMPORARY (row 4: on the Windows leg the suite exited 1 and left no report, with no output of its own in the log; run 143188396676 l.269-271),
 # removed with the proof, in its own commit. The suites named here run alone in a process of their own (--gtest_filter=<suite>.* on the command line), with the
 # output of the process kept in --reports as <suite>.output.txt and echoed to the log, and with the minidumps they leave in --reports as
-# <suite>.minidumps/ (the crash reporter's MINIDUMP_SAVE_PATH, and on Windows the system's LocalDumps for firefox.exe: a process that dies before the
-# crash reporter is up still leaves one). The run's gtest-reports artifact (always uploaded by the leg) carries them.
+# <suite>.minidumps/ (the gtest runner's MOZ_GTEST_MINIDUMPS_PATH, testing/gtest/mozilla/GTestRunner.cpp:227-244, and on Windows the system's LocalDumps for
+# firefox.exe: a process that dies before the crash reporter is up still leaves one). The crash reporter ends the process with TerminateProcess
+# (toolkit/crashreporter/nsExceptionHandler.cpp:1658), so the stdout is lost: the .extra file next to each .dmp (MozCrashReason, the crashing thread) is echoed to the log.
+# The run's gtest-reports artifact (always uploaded by the leg) carries them.
 TEMP_CAPTURED = {"StealthDeclaredFrameWin"}
 # Named by the default filter and compiled for one platform only, from run 41402916724's logs.
 # From the moz.build of each gtest directory: the font-list suites of Windows (TestStealthBundledCollection.cpp, TestStealthTextQuality.cpp, the
@@ -118,8 +120,10 @@ def temp_capture_env(suite: str, where: Path) -> dict:
     """TEMPORARY: the environment that makes the process of a captured suite leave its minidump in --reports."""
     dumps = where / ("%s.minidumps" % suite.replace("/", "_"))
     dumps.mkdir(parents=True, exist_ok=True)
+    # GTestRunner.cpp:220-221 enables the crash reporter only with MOZ_CRASHREPORTER=1; :227 reads MOZ_GTEST_MINIDUMPS_PATH, :229-244 hands it to
+    # SetMinidumpPath (invalid: ignored, then the cwd). MINIDUMP_SAVE_PATH is read by no engine code (only js/src autospider.py and geckodriver).
     return {"MOZ_CRASHREPORTER": "1", "MOZ_CRASHREPORTER_NO_REPORT": "1",
-            "MINIDUMP_SAVE_PATH": str(dumps)}
+            "MOZ_GTEST_MINIDUMPS_PATH": str(dumps)}
 
 
 def temp_local_dumps(dumps: Path):
@@ -154,6 +158,10 @@ def temp_report_capture(suite: str, where: Path, output: Path, out) -> None:
     dumps = where / ("%s.minidumps" % suite.replace("/", "_"))
     found = sorted(p for p in dumps.rglob("*") if p.is_file()) if dumps.is_dir() else []
     out("%s: TEMP minidumps in %s: %s" % (suite, dumps.name, ", ".join("%s (%d bytes)" % (p.name, p.stat().st_size) for p in found) or "none"))
+    for extra in (p for p in found if p.suffix == ".extra"):
+        out("%s: TEMP %s" % (suite, extra.name))
+        for line in extra.read_text(encoding="utf-8", errors="replace").splitlines():
+            out("%s: TEMP extra | %s" % (suite, line))
 
 
 def signal_name(status: int) -> str:

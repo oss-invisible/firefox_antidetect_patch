@@ -1,0 +1,15 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# The OS byte of the gzip header that CompressionStream writes (deflate.c,
+# "put_byte(s, OS_CODE)") is 10 on every platform: the value retail Firefox on
+# Windows writes, which zutil.h:156-157 gives under WIN32. Left to zutil.h:187,
+# any other platform writes 3 ("assume Unix"), a byte a page reads back from the
+# compressed output. On Windows the define is the same token as zutil.h's, so
+# the build is unchanged there. The gtest that pins the bytes is in
+# stealth-gtest/. One line in moz.build includes this file.
+
+DEFINES["OS_CODE"] = 10
+
+TEST_DIRS += ["stealth-gtest"]

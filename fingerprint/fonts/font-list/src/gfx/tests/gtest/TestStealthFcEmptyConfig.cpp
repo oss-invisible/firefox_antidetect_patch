@@ -12,6 +12,11 @@
 
 #include <fontconfig/fontconfig.h>
 
+#include <algorithm>
+#include <iterator>
+#include <set>
+#include <string>
+
 #include "StealthFcEmptyConfig.h"
 #include "gfxPlatform.h"
 #include "gfxPlatformFontList.h"
@@ -23,20 +28,103 @@ int SetCount(FcConfig* aConfig, FcSetName aSet) {
   return set ? set->nfont : 0;
 }
 
-// Every face FcFontList finds on an empty pattern. FcFontList keeps one entry per
-// distinct value of the requested objects, so FC_FILE alone counts files (a .ttc
-// collection is one); FC_FILE + FC_INDEX counts faces, as FcFontSet::nfont does.
-int ListedFonts(FcConfig* aConfig) {
+// The objects the application set and the listing are compared over. Two
+// patterns of a variable font file can carry the same file and the same
+// FC_INDEX, and FcFontList keeps one entry per distinct tuple of the objects it
+// is asked for, so the listing can hold fewer entries than FcFontSet::nfont
+// without hiding a font. The two sets are therefore compared as sets of distinct
+// tuples, and the tuple names the variable font and its named instance too, so
+// the instances of a variable file stay apart. (Mozilla's own
+// gfxFcPlatformFontList.cpp spells the same two names when the fontconfig
+// headers lack them.)
+#ifndef FC_VARIABLE
+#  define FC_VARIABLE "variable" /* Bool */
+#endif
+#ifndef FC_NAMED_INSTANCE
+#  define FC_NAMED_INSTANCE "namedinstance" /* Bool */
+#endif
+
+using TupleSet = std::set<std::string>;
+
+// One pattern as the tuple of the compared objects, read the same way from the
+// application set and from the listing.
+std::string TupleOf(const FcPattern* aPattern) {
+  FcChar8* file = nullptr;
+  std::string tuple =
+      FcPatternGetString(aPattern, FC_FILE, 0, &file) == FcResultMatch && file
+          ? reinterpret_cast<const char*>(file)
+          : "<no file>";
+  int index = 0;
+  tuple += FcPatternGetInteger(aPattern, FC_INDEX, 0, &index) == FcResultMatch
+               ? " index=" + std::to_string(index)
+               : " index=<none>";
+  for (const char* object : {FC_VARIABLE, FC_NAMED_INSTANCE}) {
+    FcBool value = FcFalse;
+    tuple += std::string(" ") + object + "=" +
+             (FcPatternGetBool(aPattern, object, 0, &value) == FcResultMatch
+                  ? (value ? "true" : "false")
+                  : "<none>");
+  }
+  return tuple;
+}
+
+TupleSet TuplesOf(const FcFontSet* aSet) {
+  TupleSet tuples;
+  if (aSet) {
+    for (int i = 0; i < aSet->nfont; ++i) {
+      tuples.insert(TupleOf(aSet->fonts[i]));
+    }
+  }
+  return tuples;
+}
+
+// What FcFontList finds on an empty pattern, asked for the compared objects.
+TupleSet ListedTuples(FcConfig* aConfig) {
   FcPattern* pattern = FcPatternCreate();
-  FcObjectSet* objects = FcObjectSetBuild(FC_FILE, FC_INDEX, nullptr);
+  FcObjectSet* objects = FcObjectSetBuild(FC_FILE, FC_INDEX, FC_VARIABLE,
+                                          FC_NAMED_INSTANCE, nullptr);
   FcFontSet* fonts = FcFontList(aConfig, pattern, objects);
-  int n = fonts ? fonts->nfont : -1;
+  EXPECT_TRUE(fonts) << "FcFontList returned no set";
+  TupleSet tuples = TuplesOf(fonts);
   if (fonts) {
     FcFontSetDestroy(fonts);
   }
   FcObjectSetDestroy(objects);
   FcPatternDestroy(pattern);
-  return n;
+  return tuples;
+}
+
+std::string Lines(const TupleSet& aTuples) {
+  std::string lines;
+  for (const std::string& tuple : aTuples) {
+    lines += "\n  " + tuple;
+  }
+  return lines;
+}
+
+// The listing is the application set, both ways: the distinct tuples of the
+// application set (FcConfigGetFonts, FcSetApplication) and of FcFontList are the
+// same set. A tuple only in the listing is a font the application never added; a
+// tuple only in the application set is a font the listing hides.
+void ExpectListingIsTheApplicationSet(FcConfig* aConfig) {
+  const TupleSet application =
+      TuplesOf(FcConfigGetFonts(aConfig, FcSetApplication));
+  const TupleSet listed = ListedTuples(aConfig);
+  TupleSet onlyListed;
+  std::set_difference(listed.begin(), listed.end(), application.begin(),
+                      application.end(),
+                      std::inserter(onlyListed, onlyListed.end()));
+  TupleSet onlyApplication;
+  std::set_difference(application.begin(), application.end(), listed.begin(),
+                      listed.end(),
+                      std::inserter(onlyApplication, onlyApplication.end()));
+  EXPECT_TRUE(onlyListed.empty())
+      << onlyListed.size()
+      << " tuple(s) listed that are not the application's:" << Lines(onlyListed);
+  EXPECT_TRUE(onlyApplication.empty())
+      << onlyApplication.size()
+      << " tuple(s) of the application set missing from the listing:"
+      << Lines(onlyApplication);
 }
 
 // The strings of a list fontconfig hands out (and owns until FcStrListDone).
@@ -79,7 +167,7 @@ TEST(StealthFcEmptyConfig, HookedBeforeTheFontList)
   EXPECT_EQ(0, CacheDirs(current));
   EXPECT_EQ(0, SetCount(current, FcSetSystem));
   EXPECT_EQ(0, FcConfigGetRescanInterval(current));
-  EXPECT_EQ(SetCount(current, FcSetApplication), ListedFonts(current));
+  ExpectListingIsTheApplicationSet(current);
 }
 
 TEST(StealthFcEmptyConfig, EmptyAndCurrent)
@@ -91,7 +179,7 @@ TEST(StealthFcEmptyConfig, EmptyAndCurrent)
   EXPECT_EQ(0, FontDirs(config));
   EXPECT_EQ(0, CacheDirs(config));
   EXPECT_EQ(0, SetCount(config, FcSetSystem));
-  EXPECT_EQ(SetCount(config, FcSetApplication), ListedFonts(config));
+  ExpectListingIsTheApplicationSet(config);
 }
 
 TEST(StealthFcEmptyConfig, IdempotentAndStaysEmpty)
@@ -113,7 +201,7 @@ TEST(StealthFcEmptyConfig, IdempotentAndStaysEmpty)
   EXPECT_EQ(0, ConfigFiles(FcConfigGetCurrent()));
   EXPECT_EQ(0, FontDirs(FcConfigGetCurrent()));
   EXPECT_EQ(0, CacheDirs(FcConfigGetCurrent()));
-  EXPECT_EQ(appFonts, ListedFonts(FcConfigGetCurrent()));
+  ExpectListingIsTheApplicationSet(FcConfigGetCurrent());
 }
 
 // The password character (StealthFcEmptyConfig.h): Windows' U+25CF whatever the

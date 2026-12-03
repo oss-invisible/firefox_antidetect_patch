@@ -80,6 +80,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthCoreOwnedDisplay",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthDebugger",
   "windows_only": false,
   "linux_only": false
@@ -193,6 +198,11 @@
   "suite": "StealthGlyphCoverage",
   "windows_only": false,
   "linux_only": true
+ },
+ {
+  "suite": "StealthGzipHeader",
+  "windows_only": false,
+  "linux_only": false
  },
  {
   "suite": "StealthHardwareConcurrency",

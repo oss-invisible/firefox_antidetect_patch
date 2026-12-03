@@ -16,8 +16,7 @@ static LazyLogModule sStealthFrameLog("StealthFrame");
 
 // The terms of one window that a popup's position is built from: the declared
 // answers (bounds, client bounds, client offset, widget-to-screen offset, the
-// normal size mode margin) and the real GdkWindow (its origin, its frame's
-// origin, its scale).
+// normal size mode margin) and the real GdkWindow (its origin, its scale).
 static void LogWindowTerms(const char* aWhat, nsWindow* aWindow) {
   if (!aWindow) {
     MOZ_LOG(sStealthFrameLog, LogLevel::Debug, ("TEMP popup %s: none", aWhat));
@@ -30,11 +29,10 @@ static void LogWindowTerms(const char* aWhat, nsWindow* aWindow) {
   const LayoutDeviceIntPoint toScreen = aWindow->WidgetToScreenOffset();
   const LayoutDeviceIntMargin margin =
       aWindow->NormalSizeModeClientToWindowMargin();
-  gint originX = 0, originY = 0, rootX = 0, rootY = 0, scale = 0;
+  gint originX = 0, originY = 0, scale = 0;
   GdkWindow* gdkWindow = aWindow->GetGdkWindow();
   if (gdkWindow) {
     gdk_window_get_origin(gdkWindow, &originX, &originY);
-    gdk_window_get_root_origin(gdkWindow, &rootX, &rootY);
     scale = gdk_window_get_scale_factor(gdkWindow);
   }
   MOZ_LOG(sStealthFrameLog, LogLevel::Debug,
@@ -42,7 +40,7 @@ static void LogWindowTerms(const char* aWhat, nsWindow* aWindow) {
            "screenBounds=(%d,%d,%d,%d) client=(%d,%d,%d,%d) "
            "clientOffset=(%d,%d) widgetToScreen=(%d,%d) "
            "normalMargin=(t%d,r%d,b%d,l%d) gdkOrigin=(%d,%d) "
-           "gdkRootOrigin=(%d,%d) gdkScale=%d haveGdkWindow=%d desktopToDevice=%f",
+           "gdkScale=%d haveGdkWindow=%d desktopToDevice=%f",
            aWhat, aWindow->IsPopup() ? 1 : 0,
            StealthGtkHasDeclaredFrame(aWindow) ? 1 : 0, bounds.x, bounds.y,
            bounds.width, bounds.height, screenBounds.x, screenBounds.y,
@@ -50,7 +48,7 @@ static void LogWindowTerms(const char* aWhat, nsWindow* aWindow) {
            client.width, client.height, clientOffset.x.value,
            clientOffset.y.value, toScreen.x.value, toScreen.y.value,
            margin.top.value, margin.right.value, margin.bottom.value,
-           margin.left.value, originX, originY, rootX, rootY, scale,
+           margin.left.value, originX, originY, scale,
            gdkWindow ? 1 : 0, aWindow->GetDesktopToDeviceScale().scale));
 }
 

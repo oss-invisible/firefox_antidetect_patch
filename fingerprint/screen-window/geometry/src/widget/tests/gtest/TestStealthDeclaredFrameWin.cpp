@@ -22,6 +22,10 @@
 
 #include <windows.h>
 
+#include <iterator>
+
+#include "StealthGfxFeatureStatus.h"
+#include "StealthTestDeclarations.h"
 #include "gtest/gtest.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/widget/InitData.h"
@@ -33,8 +37,17 @@ using namespace mozilla;
 
 namespace {
 
+// Every pref `Declared` sets, in the order it sets them (the seed last). Each
+// is cleared at the end, and by the tests that run with the engine off.
 const char* const kPrefs[] = {
-    "zoom.stealth.fpp.hw_seed",
+    "zoom.stealth.gfx.feature_status",
+    "zoom.stealth.text.system_quality",
+    "gfx.font_rendering.cleartype_params.gamma",
+    "gfx.font_rendering.cleartype_params.enhanced_contrast",
+    "gfx.font_rendering.cleartype_params.cleartype_level",
+    "gfx.font_rendering.cleartype_params.pixel_structure",
+    "gfx.font_rendering.cleartype_params.rendering_mode",
+    "zoom.stealth.screen.color_depth",
     "zoom.stealth.screen.frame_border",
     "zoom.stealth.screen.maximized_ui",
     "zoom.stealth.screen.popup_ui",
@@ -44,15 +57,49 @@ const char* const kPrefs[] = {
     "zoom.stealth.screen.device_width",
     "zoom.stealth.screen.device_height",
     "layout.css.devPixelsPerPx",
+    "zoom.stealth.fpp.hw_seed",
 };
 
-// The engine on, declaring a 1920x1080 panel at 125% with a 1920x1020 work area
-// and a frame of border aBorder and popup client top aPopupClientTop; every
-// pref back as it was at the end.
+// The engine on, declaring everything the path a shown window takes reads. Show
+// of a top-level window paints at once (WM_PAINT is sent synchronously), the
+// paint creates the compositor (nsWindow::GetWindowRenderer, CreateCompositor),
+// and with the engine on that path reads, and refuses without:
+//  - zoom.stealth.gfx.feature_status: every nsIGfxInfo::GetFeatureStatus the
+//    platform init, the compositor and WebRender ask, answered by
+//    StealthGfxDeclaredStatus (gfx/thebes/StealthGfxFeatureStatus.cpp), which
+//    refuses when the pref is not a valid declaration; the retail one for an
+//    Intel UHD 620 (StealthTestDeclarations.h);
+//  - zoom.stealth.text.system_quality, read by the Windows platform's font init
+//    (gfxDWriteFont::InitDWriteSupport -> GetSystemTextQuality ->
+//    StealthDeclaredTextQuality, gfx/thebes/StealthTextQuality.h:55), with the
+//    ClearType parameters beside it (gfxDWriteFont::UpdateClearTypeVars), as
+//    invisible_core declares them for an untuned Windows 11 machine: ClearType
+//    quality, gamma 1.8, contrast 1.0, level 1.0, RGB, rendering mode DEFAULT;
+//  - the screen (ScreenHelperWin::RefreshScreens -> StealthDeclaredScreens): a
+//    1920x1080 panel at 24 bits, a 1920x1020 work area at 125%, and the window
+//    frame (StealthDeclaredWindowFrame), border aBorder and popup client top
+//    aPopupClientTop.
+// The graphics table is dropped when this is made and when it ends, so the next
+// reader parses the pref as it then stands; every pref is back as it was at the
+// end. The seed is set last and cleared first: no reader sees the engine on with
+// part of the declaration missing.
 class Declared {
  public:
   Declared(int32_t aBorder, int32_t aPopupClientTop) {
-    Preferences::SetInt("zoom.stealth.fpp.hw_seed", 7);
+    gfx::StealthResetGfxFeatureStatusForTesting();
+    Preferences::SetCString("zoom.stealth.gfx.feature_status",
+                            nsDependentCString(stealth_test::kUhd620));
+    Preferences::SetInt("zoom.stealth.text.system_quality", 5);
+    Preferences::SetInt("gfx.font_rendering.cleartype_params.gamma", 1800);
+    Preferences::SetInt("gfx.font_rendering.cleartype_params.enhanced_contrast",
+                        100);
+    Preferences::SetInt("gfx.font_rendering.cleartype_params.cleartype_level",
+                        100);
+    Preferences::SetInt("gfx.font_rendering.cleartype_params.pixel_structure",
+                        1);
+    Preferences::SetInt("gfx.font_rendering.cleartype_params.rendering_mode",
+                        0);
+    Preferences::SetInt("zoom.stealth.screen.color_depth", 24);
     Preferences::SetInt("zoom.stealth.screen.frame_border", aBorder);
     Preferences::SetInt("zoom.stealth.screen.maximized_ui", 106);
     Preferences::SetInt("zoom.stealth.screen.popup_ui", 89);
@@ -63,11 +110,13 @@ class Declared {
     Preferences::SetInt("zoom.stealth.screen.device_width", 1920);
     Preferences::SetInt("zoom.stealth.screen.device_height", 1080);
     Preferences::SetFloat("layout.css.devPixelsPerPx", 1.25f);
+    Preferences::SetInt("zoom.stealth.fpp.hw_seed", 7);
   }
   ~Declared() {
-    for (const char* pref : kPrefs) {
-      Preferences::ClearUser(pref);
+    for (size_t i = std::size(kPrefs); i > 0; --i) {
+      Preferences::ClearUser(kPrefs[i - 1]);
     }
+    gfx::StealthResetGfxFeatureStatusForTesting();
   }
 };
 

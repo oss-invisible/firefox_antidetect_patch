@@ -1,0 +1,10 @@
+[
+ {
+  "file": "modules/zlib/src/moz.build",
+  "function": "AllowCompilerWarnings()",
+  "kind": "add",
+  "form": "registration",
+  "line": "include(\"StealthZlibOsCode.mozbuild\")  # STEALTH-HOOK(fingerprint/js-surface/gzip-os-code)",
+  "test": "gtest:StealthGzipHeader.HelloIsTheBytesOfRetailWindows"
+ }
+]

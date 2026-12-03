@@ -10,6 +10,7 @@ import io
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -1396,15 +1397,71 @@ def test_a_row_whose_import_the_published_package_already_has_is_stale_and_red()
         report = declared(linux(FC_CALLS[:1]), linux(FC_CALLS[:1]), [intended_row()], source)
         assert report["verdict"] == "red" and report["red"] == {"intended_stale": 1}, report["red"]
         assert "delete the row" in ab_package.summary(report) and "published package already imports it" in ab_package.summary(report)
-        # any binary of that OS holds it, a binary that did not change too; the import then stays red as well
+        # a binary that did not change holds it too, and no binary of the candidate gains it (stale is judged per binary, as new is): stale
         other = {"libmozsandbox.so": make_elf(soname="libmozsandbox.so", defined=["SandboxHook"], undefined=FC_CALLS[:1])}
-        report = declared(linux(**other), linux(FC_CALLS[:1]), [intended_row()], source)
-        assert report["red"] == {"new_host_import": 1, "intended_stale": 1}, report["red"]
+        report = declared(linux(**other), linux(**other), [intended_row()], source)
+        assert report["red"] == {"intended_stale": 1}, report["red"]
     with cited_tree("// empty\n  ::IsZoomed(w);\n") as source:
         row = intended_row(os="windows", library="user32.dll", symbol="IsZoomed")
         both = windows(xul_imports={"user32.dll": ["IsZoomed"]})
         assert declared(both, both, [row], source, zipped=True)["red"] == {"intended_stale": 1}
         assert declared(windows(), both, [row], source, zipped=True)["verdict"] == "green"
+
+
+IS_ZOOMED_ROW = intended_row(os="windows", library="user32.dll", symbol="IsZoomed", folder="fingerprint/screen-window/geometry", source="widget/Frame.cpp",
+                             why="the state of the browser's own window")
+FRAME = {"widget/Frame.cpp": "// frame\n  if (::IsZoomed(w)) {}\n"}
+HOLDERS = {"mozglue.dll": lambda: make_pe({"kernel32.dll": ["HeapAlloc"], "user32.dll": ["IsZoomed"]}, exports=["moz_xmalloc", "moz_free"], forwarded=["moz_forwarded"]),
+           "firefox.exe": lambda: make_pe({"kernel32.dll": ["GetProcAddress"], "mozglue.dll": ["moz_xmalloc"], "user32.dll": ["IsZoomed"]})}
+
+
+def test_an_import_that_is_new_in_one_binary_keeps_its_row_though_another_published_binary_imports_it():
+    """The case of the run (candidate 46941424205, package-ab, Windows): the published package imports user32.dll IsZoomed in another binary, xul.dll gains it
+    now: it is new in xul.dll, so the row is not stale and declares it."""
+    with cited_tree(**FRAME) as source:
+        for held_by in (("mozglue.dll",), ("firefox.exe",), ("firefox.exe", "mozglue.dll")):
+            more = {name: HOLDERS[name]() for name in held_by}
+            report = declared(windows(**more), windows(xul_imports=IS_ZOOMED, **more), [IS_ZOOMED_ROW], source, zipped=True)
+            assert report["verdict"] == "green" and report["red"] == {} and report["intended_stale"] == [], (held_by, report["red"])
+            assert [(r["path"], r["symbol"]) for r in report["declared_imports"]] == [("xul.dll", "IsZoomed")], report["declared_imports"]
+            assert "RED" not in ab_package.summary(report) and "declared: widget/Frame.cpp (line 2)" in ab_package.summary(report)
+        # a candidate that gains it in no binary: the published mozglue.dll has it, the row accepts nothing any more
+        more = {"mozglue.dll": HOLDERS["mozglue.dll"]()}
+        assert declared(windows(**more), windows(**more), [IS_ZOOMED_ROW], source, zipped=True)["red"] == {"intended_stale": 1}
+
+
+def test_a_row_whose_import_is_in_both_packages_binary_is_stale_and_red_for_a_candidate_and_a_notice_for_a_release():
+    with cited_tree(**FRAME) as source:
+        both = windows(xul_imports=IS_ZOOMED)
+        grown = windows(xul_imports=dict(IS_ZOOMED, **{"mozglue.dll": ["moz_xmalloc", "moz_free"]}))  # xul.dll changed, and the import is in it on both sides: new nowhere
+        for new in (both, grown):
+            report = declared(both, new, [IS_ZOOMED_ROW], source, zipped=True)
+            assert report["verdict"] == "red" and report["red"] == {"intended_stale": 1}, report["red"]
+            assert "delete the row" in ab_package.summary(report) and "<-- RED" in ab_package.summary(report)
+            report = compare(both, new, zipped=True, intended=[IS_ZOOMED_ROW], source=source, newer_is_release=True)
+            assert report["verdict"] == "green" and report["red"] == {} and report["counts"]["intended_stale"] == 1, report["red"]
+            assert "reported, not red" in ab_package.summary(report) and "RED" not in ab_package.summary(report)
+
+
+def test_a_row_whose_import_lies_only_in_a_binary_that_is_unchanged_between_the_packages_is_stale():
+    with cited_tree(**FRAME) as source:
+        old = windows(**{"mozglue.dll": HOLDERS["mozglue.dll"]()})
+        new = windows(xul_imports={"mozglue.dll": ["moz_xmalloc", "moz_free"]}, **{"mozglue.dll": HOLDERS["mozglue.dll"]()})  # mozglue.dll: the same bytes in both; xul.dll changes
+        assert hashlib.sha256(old["mozglue.dll"]).digest() == hashlib.sha256(new["mozglue.dll"]).digest() and old["xul.dll"] != new["xul.dll"]
+        report = declared(old, new, [IS_ZOOMED_ROW], source, zipped=True)
+        assert report["verdict"] == "red" and report["red"] == {"intended_stale": 1} and report["new_imports"][0]["symbol"] == "moz_free", report["red"]
+        report = compare(old, new, zipped=True, intended=[IS_ZOOMED_ROW], source=source, newer_is_release=True)
+        assert report["counts"]["intended_stale"] == 1 and report["intended_stale"][0]["symbol"] == "IsZoomed" and "intended_stale" not in report["red"], report["red"]
+
+
+def test_an_unversioned_elf_symbol_that_is_new_in_one_library_keeps_its_row_though_another_published_library_imports_it():
+    with cited_tree() as source:
+        other = {"libmozsandbox.so": make_elf(soname="libmozsandbox.so", defined=["SandboxHook"], undefined=FC_CALLS[:1])}  # the published .so imports it, unchanged
+        report = declared(linux(**other), linux(FC_CALLS[:1], **other), [intended_row()], source)  # libxul.so gains it: new there
+        assert report["verdict"] == "green" and report["red"] == {} and report["intended_stale"] == [], report["red"]
+        assert [(r["path"], r["symbol"]) for r in report["declared_imports"]] == [("libxul.so", "FcConfigCreate")], report["declared_imports"]
+        # and the row is stale when libxul.so already had it: no library gains it
+        assert declared(linux(FC_CALLS[:1], **other), linux(FC_CALLS[:1], **other), [intended_row()], source)["red"] == {"intended_stale": 1}
 
 
 def test_an_import_with_no_row_stays_red():
@@ -1536,6 +1593,189 @@ def test_the_cli_lists_the_declared_rows_that_origin_main_lacks_as_notices_and_i
         # the default file (here: the rows of this case): the header is printed whatever the count
         code, out = run(["compare", plain, plain])
         assert code == 0 and any(l.startswith("::notice title=declared by this branch::") and " rows of " in l for l in out.splitlines())
+
+
+# ---------------------------------------------------------------- the declared imports belong to the newer side; a stale one is judged against the older side
+
+SERIES_CI = ("platform", "ci", "src", "scripts", "ci")
+SERIES_ROWS = "platform/ci/src/scripts/ci/ab_intended_imports.json"
+
+
+def series_git(repo, *args):
+    done = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-C", str(repo), *args], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def series_rows():
+    """The rows of the cases below: their own (file-only sources), never the real file: the three calls of an empty fontconfig and IsZoomed."""
+    rows = [intended_row(symbol=name, source="gfx/thebes/StealthFcEmptyConfig.cpp", why="EMPTY fontconfig: no host value is read") for name, _v, _l in FC_CALLS]
+    rows.append(intended_row(os="windows", library="user32.dll", symbol="IsZoomed", folder="fingerprint/screen-window/geometry",
+                             source="widget/windows/StealthDeclaredFrameWin.cpp", why="the state of the browser's own window"))
+    return rows
+
+
+def write_cited_files(repo, rows, calls=True):
+    """The files the rows cite, as the series holds them: <folder>/src/<tree path>, with the call of each row on a line of its own after two lines that call nothing
+    (the first line of the file is never the call: a row cites the file, and the call is found on any line), or no call at all."""
+    wanted = {}
+    for row in rows:
+        wanted.setdefault((row["folder"], row["source"]), []).append(row["symbol"])
+    for (folder, tree), symbols in wanted.items():
+        path = Path(repo, folder, "src", tree)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        body = ["// nothing", "// not a call"] + (["  x = %s(a);" % symbol for symbol in symbols] if calls else ["// nothing"])
+        path.write_text("\n".join(body) + "\n", encoding="utf-8")
+
+
+def series_repo(tmp, rows=None):
+    """A git repo in the series layout, with a copy of ab_package.py where the series keeps it, and two commits: the first with no rows file, the second with the
+    rows (series_rows() by default) and the files they cite. Returns (repo, first commit, second commit)."""
+    repo = Path(tmp, "series")
+    ci = repo.joinpath(*SERIES_CI)
+    ci.mkdir(parents=True)
+    shutil.copy(ab_package.__file__, ci / "ab_package.py")
+    (ci / "lavapipe_build.py").write_text("INPUTS = ()\n", encoding="utf-8")  # the sibling the script imports; these A/Bs read no lavapipe record
+    series_git(repo, "init", "-q")
+    series_git(repo, "add", "-A")
+    series_git(repo, "commit", "-q", "-m", "no rows yet")
+    first = series_git(repo, "rev-parse", "HEAD")
+    rows = series_rows() if rows is None else rows
+    (ci / "ab_intended_imports.json").write_text(json.dumps(rows), encoding="utf-8")
+    write_cited_files(repo, rows)
+    series_git(repo, "add", "-A")
+    series_git(repo, "commit", "-q", "-m", "the rows")
+    return repo, first, series_git(repo, "rev-parse", "HEAD")
+
+
+def run_series_compare(repo, tmp, old, new, *args, zipped=False):
+    """`compare` of the copy of the script inside the series checkout, as the workflow runs it: (exit code, stdout, stderr, report)."""
+    ext = "zip" if zipped else "tar.gz"
+    pub, cand, report = os.path.join(tmp, "pub." + ext), os.path.join(tmp, "cand." + ext), os.path.join(tmp, "report.json")
+    if os.path.exists(report):
+        os.remove(report)
+    for path, files in ((pub, old), (cand, new)):
+        (make_zip if zipped else make_tgz)(path, files)
+    done = subprocess.run([sys.executable, str(Path(repo).joinpath(*SERIES_CI, "ab_package.py")), "compare", pub, cand, "--report", report, *args],
+                          capture_output=True, text=True, encoding="utf-8")
+    return done.returncode, done.stdout, done.stderr, (json.loads(Path(report).read_text(encoding="utf-8")) if os.path.exists(report) else None)
+
+
+IS_ZOOMED = {"user32.dll": ["IsZoomed"]}
+
+
+def test_a_candidate_against_a_published_package_that_imports_the_declared_symbols_is_red_stale():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo, _, rows_commit = series_repo(tmp)
+        for old, new, count, zipped in ((linux(FC_CALLS), linux(FC_CALLS), 3, False),
+                                        (windows(xul_imports=IS_ZOOMED), windows(xul_imports=IS_ZOOMED), 1, True)):
+            code, out, _, report = run_series_compare(repo, tmp, old, new, "--rows-at", rows_commit, zipped=zipped)
+            assert code == 1 and report["verdict"] == "red" and report["red"] == {"intended_stale": count}, (code, report["red"])
+            assert "<-- RED" in out and "the published package already imports it" in out and "reported, not red" not in out, out
+
+
+def test_the_oracles_of_two_releases_read_the_rows_at_the_newer_commit_and_the_imports_are_declared_green():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo, _, rows_commit = series_repo(tmp)
+        for old, new, count, zipped in ((linux(), linux(FC_CALLS), 3, False), (windows(), windows(xul_imports=IS_ZOOMED), 1, True)):
+            code, out, err, report = run_series_compare(repo, tmp, old, new, "--newer-is-release", "--rows-at", rows_commit, zipped=zipped)
+            assert code == 0 and report["verdict"] == "green" and report["red"] == {} and report["counts"]["declared_imports"] == count, (code, err, report["red"])
+            assert report["intended_stale"] == [] and report["newer_is_release"] is True and "::notice title=stale" not in out, out
+
+
+def test_the_a_a_of_a_release_with_itself_is_green_and_reports_the_rows_as_stale_notices():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo, _, rows_commit = series_repo(tmp)
+        summary_file = os.path.join(tmp, "summary.md")
+        code, out, err, report = run_series_compare(repo, tmp, linux(FC_CALLS), linux(FC_CALLS), "--expect-identical", "--newer-is-release", "--rows-at", rows_commit,
+                                                    "--summary", summary_file)
+        assert code == 0 and report["verdict"] == "green" and report["red"] == {} and report["counts"]["intended_stale"] == 3, (code, err, report["red"])
+        lines = out.splitlines()
+        notices = lines[next(i for i, l in enumerate(lines) if l.startswith("::notice title=stale")):]  # the list of the stale rows comes after the declared-by-branch list
+        assert notices[0].startswith("::notice title=stale declared imports::3 declared imports that the published package already has"), notices
+        assert [l.split(";")[0] for l in notices[1:]] == ["::notice::linux (unversioned) FcConfigCreate", "::notice::linux (unversioned) FcConfigSetRescanInterval",
+                                                          "::notice::linux (unversioned) FcConfigSetCurrent"], notices
+        written = Path(summary_file).read_text(encoding="utf-8")
+        assert "reported, not red: the newer side is a release" in written and "stale declared imports: 3 declared imports" in written and "  - linux (unversioned) FcConfigCreate;" in written
+        # the same A/A with the newer side a candidate is red on the stale rows, as before
+        code, out, _, report = run_series_compare(repo, tmp, linux(FC_CALLS), linux(FC_CALLS), "--expect-identical", "--rows-at", rows_commit)
+        assert code == 1 and "intended_stale" in report["red"] and "not_identical" in report["red"], report["red"]
+        # a release that is not the same package is still red under the flag, by the other classes only
+        code, _, _, report = run_series_compare(repo, tmp, linux(FC_CALLS), linux(FC_CALLS, **{"extra.txt": b"x\n"}), "--expect-identical", "--newer-is-release",
+                                                "--rows-at", rows_commit)
+        assert code == 1 and "intended_stale" not in report["red"] and "not_identical" in report["red"], report["red"]
+
+
+def test_a_stale_row_of_a_release_is_reported_and_never_red_in_the_report_and_the_summary():
+    with cited_tree() as source:
+        for flag in (False, True):
+            for expect in (False, True):
+                report = compare(linux(FC_CALLS[:1]), linux(FC_CALLS[:1]), intended=[intended_row()], source=source, newer_is_release=flag, expect_identical=expect)
+                assert report["counts"]["intended_stale"] == 1 and report["newer_is_release"] is flag
+                assert (report["red"] == {}) == flag, (flag, expect, report["red"])
+                text = ab_package.summary(report)
+                assert ("reported, not red" in text and "RED" not in text) == flag, text
+
+
+def test_rows_at_reads_the_rows_and_the_cited_files_from_git_at_that_commit_not_from_the_working_tree():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo, first, rows_commit = series_repo(tmp)
+        ci = Path(repo).joinpath(*SERIES_CI)
+        write_cited_files(repo, series_rows(), calls=False)  # the working tree: no call in any cited file, and no rows at all
+        (ci / "ab_intended_imports.json").write_text("[]", encoding="utf-8")
+        old, new = linux(), linux(FC_CALLS)
+        code, out, err, report = run_series_compare(repo, tmp, old, new, "--rows-at", rows_commit)
+        assert code == 0 and report["red"] == {} and report["counts"]["declared_imports"] == 3, (code, err, report["red"])
+        assert "::notice title=declared by this branch::" in out
+        # the file read from git is searched for the call on any line: each row reports the line of its call (the first two lines of the file call nothing)
+        assert {r["symbol"]: r["declared"]["lines"] for r in report["declared_imports"]} == {"FcConfigCreate": [3], "FcConfigSetRescanInterval": [4], "FcConfigSetCurrent": [5]}, report["declared_imports"]
+        # without it, today's behaviour: the file next to the script (the working tree: no rows) and the three imports are red
+        code, _, _, report = run_series_compare(repo, tmp, old, new)
+        assert code == 1 and report["red"] == {"new_host_import": 3}, report["red"]
+        # a commit whose cited files hold no call: the rows stand for nothing and their imports stay red
+        (ci / "ab_intended_imports.json").write_text(json.dumps(series_rows()), encoding="utf-8")
+        series_git(repo, "add", "-A")
+        series_git(repo, "commit", "-q", "-m", "the rows again, the cited files without the call")
+        code, _, _, report = run_series_compare(repo, tmp, old, new, "--rows-at", series_git(repo, "rev-parse", "HEAD"))
+        assert code == 1 and report["red"] == {"new_host_import": 3, "intended_invalid": 4}, report["red"]
+        assert "no line of fingerprint/fonts/font-list/src/gfx/thebes/StealthFcEmptyConfig.cpp calls FcConfigCreate(" in report["intended_invalid"][0]["found"], report["intended_invalid"]
+        # a cited file that the commit lacks is the same: a row that stands for nothing
+        series_git(repo, "rm", "-q", "-r", "fingerprint")
+        series_git(repo, "commit", "-q", "-m", "the cited files are gone")
+        code, _, _, report = run_series_compare(repo, tmp, old, new, "--rows-at", "HEAD")
+        assert code == 1 and "is not in commit HEAD" in report["intended_invalid"][0]["found"], report["intended_invalid"]
+
+
+def test_rows_at_exits_2_on_a_commit_that_is_not_there_one_without_the_rows_file_and_with_intended():
+    with tempfile.TemporaryDirectory() as tmp:
+        repo, first, rows_commit = series_repo(tmp)
+        for args, said in ((["--rows-at", first], "has no " + SERIES_ROWS), (["--rows-at", "0" * 40], "not a commit of the series checkout"),
+                           (["--rows-at", "no-such-ref"], "not a commit of the series checkout"),
+                           (["--rows-at", rows_commit, "--intended", str(Path(repo).joinpath(*SERIES_CI, "ab_intended_imports.json"))], "exclude each other")):
+            code, out, err, report = run_series_compare(repo, tmp, linux(), linux(FC_CALLS), *args)
+            assert code == 2 and said in err and report is None, (args, code, err)
+    # run from the Firefox tree (not the series layout), the option says so instead of reading rows from elsewhere
+    if not ab_package.source_root()[1]:
+        with tempfile.TemporaryDirectory() as tmp:
+            make_tgz(os.path.join(tmp, "a.tar.gz"), linux())
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                assert ab_package.main(["compare", os.path.join(tmp, "a.tar.gz"), os.path.join(tmp, "a.tar.gz"), "--rows-at", "HEAD"]) == 2
+
+
+def test_the_workflow_step_passes_rows_at_the_newer_commit_and_the_newer_is_release_flag_only_under_cand_tag():
+    pab = _workflow("package-ab.yml")["jobs"]["package-ab"]
+    steps = [s for s in pab["steps"] if ' compare "out/published' in str(s.get("run", ""))]
+    assert len(steps) == 1
+    run = steps[0]["run"]
+    compare_line = next(l for l in run.splitlines() if ' compare "out/published' in l)
+    assert '--rows-at "$TO"' in compare_line and "$NEWER" in compare_line and "$EXPECT" in compare_line, compare_line
+    assert "--newer-is-release" not in compare_line, compare_line  # the flag only comes through $NEWER
+    assert run.count("--newer-is-release") == 1 and run.count('NEWER="--newer-is-release"') == 1 and run.count('NEWER=""') == 1, run
+    head, _, rest = run.partition('if [ -n "$CAND_TAG" ]; then\n')
+    branch, _, other = rest.partition("\n          elif ")  # the branch of a release, then the branches of a candidate
+    assert 'NEWER=""' in head and 'NEWER="--newer-is-release"' in branch and 'TO="$CAND_FROM"' in branch, (head, branch)
+    assert "--newer-is-release" not in other and "NEWER=" not in other.split("fi\n", 1)[0], "the flag is set outside the CAND_TAG branch"
+    assert run.index('NEWER=""') < run.index('if [ -n "$CAND_TAG" ]') < run.index("--rows-at"), run
 
 
 def cases() -> list:

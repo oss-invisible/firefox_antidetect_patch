@@ -1,0 +1,34 @@
+{
+ "modified": [
+  "modules/zlib/src/moz.build"
+ ],
+ "added": {
+  "modules/zlib/src/StealthZlibOsCode.mozbuild": "100644",
+  "modules/zlib/src/stealth-gtest/TestStealthGzipHeader.cpp": "100644",
+  "modules/zlib/src/stealth-gtest/moz.build": "100644"
+ },
+ "sha256": {
+  "modules/zlib/src/StealthZlibOsCode.mozbuild": "d3bd6e3853892d1403f990786cd8ab179e4e1b09e5fdebe45c93141b51c29d70",
+  "modules/zlib/src/stealth-gtest/TestStealthGzipHeader.cpp": "f771a07cf6983ee364aca12dc4571f5e8cdcf66535aaa24bff5c91b1ebbbbbc4",
+  "modules/zlib/src/stealth-gtest/moz.build": "f00605a40141f657269adc90f3385683bfb440be9ce25369049ae3e98f0d40d6"
+ },
+ "inventory": [
+  {
+   "file": "modules/zlib/src/moz.build",
+   "category": "build",
+   "feature": "gzip-os-code",
+   "prefs": [],
+   "added": 2,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "end of modules/zlib/src/moz.build, after the -Wno-deprecated-non-prototype CFLAGS (include of StealthZlibOsCode.mozbuild)",
+   "notes": "One include line of StealthZlibOsCode.mozbuild, which defines OS_CODE as 10 for the in-tree zlib (the OS byte of the gzip header CompressionStream writes: 10 as retail Firefox on Windows, where zutil.h gives 3 on every other platform) and registers the gtest directory stealth-gtest.",
+   "verifier": {
+    "changed": [],
+    "why": "Written from the diff against the tag."
+   }
+  }
+ ]
+}

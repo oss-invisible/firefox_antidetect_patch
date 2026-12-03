@@ -68,11 +68,14 @@ bool StealthDeclaredNonClientCalcSize(nsIWidget& aWidget, WPARAM aWParam,
                                       LPARAM aLParam, LRESULT* aRetValue,
                                       bool aCustomNonClient, bool aHandled);
 
-// WM_GETMINMAXINFO: the window that is maximized is the declared maximized
-// window (StealthDeclaredMaximizedWindow: the declared work area plus a border
-// on each side, at (-border, -border)) instead of the host's work area, and the
-// largest size the window may take grows to it, so a declared area larger than
-// the host's fits. aLParam is the message's: a MINMAXINFO*.
+// WM_GETMINMAXINFO: the largest size the window may take grows to the declared
+// maximized window (StealthDeclaredMaximizedWindow: the declared work area plus
+// a border on each side), so a declared area larger than the host's fits. The
+// maximized size and position it answers are the window's smallest size and the
+// system's, never a size that covers a work area: the window manager replaces
+// the maximized rectangle with the host's own when the size answered covers the
+// host's work area on both axes, so the declared rectangle is written only by
+// StealthHoldDeclaredMaximized. aLParam is the message's: a MINMAXINFO*.
 void StealthDeclaredMaximizedTrackSize(nsIWidget& aWidget, LPARAM aLParam);
 
 // WM_WINDOWPOSCHANGING of a window that is zoomed (::IsZoomed: the native

@@ -66,9 +66,12 @@ LayoutDeviceIntMargin StealthClientToWindowMargin(
 
 // The margin from the window to its client area in the size mode the widget is
 // in, the custom titlebar read from the chrome flags. None for a widget that is
-// not a declared frame. The one margin the listener's size, GetClientBounds and
-// GetClientOffset of a widget whose own window is all client area are made
-// from (a GTK window with no window manager).
+// not a declared frame. The one margin the listener's size and GetClientBounds'
+// size of a widget whose own window is all client area are made from (a GTK
+// window with no window manager). Its position is never declared here: the
+// window's origin is the client area's origin and GetClientOffset is
+// Mozilla's, 0; the declared client offset reaches a page only through
+// StealthDeclaredWindowDimensions.
 LayoutDeviceIntMargin StealthDeclaredClientMargin(nsIWidget* aWidget);
 
 // The size the listener and the compositor widget are told, aBounds (the
@@ -76,8 +79,8 @@ LayoutDeviceIntMargin StealthDeclaredClientMargin(nsIWidget* aWidget);
 LayoutDeviceIntSize StealthDeclaredClientSize(
     nsIWidget* aWidget, const LayoutDeviceIntSize& aBounds);
 
-// aBounds (the window) deflated by StealthDeclaredClientMargin: the origin
-// moves by the offset and the size is StealthDeclaredClientSize.
+// aBounds (the window) with the size of StealthDeclaredClientSize and the
+// origin of aBounds: Mozilla's, since nothing draws a frame around the window.
 LayoutDeviceIntRect StealthDeclaredClientBounds(
     nsIWidget* aWidget, const LayoutDeviceIntRect& aBounds);
 

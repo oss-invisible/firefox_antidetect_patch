@@ -5,7 +5,8 @@
     python3 scripts/ci/ab_package.py list <archive> [--out list.json]
     python3 scripts/ci/ab_package.py explain --series <dir> --from <commit> --to <commit> [--out explained.json]
     python3 scripts/ci/ab_package.py compare <published> <candidate> [--explained explained.json] [--report report.json] [--summary summary.md]
-                                              [--published-archive a] [--candidate-archive b] [--expect-identical] [--intended rows.json]
+                                              [--published-archive a] [--candidate-archive b] [--expect-identical] [--newer-is-release]
+                                              [--intended rows.json | --rows-at <series commit>]
 
 `seal-check` judges a downloaded release: every archive the seal names is in <dir>, with the sha256 and the size the seal says and the sha256 of
 checksums.txt; it prints the series commit of the seal (and appends series_commit=<sha> to the file of --github-output).
@@ -39,12 +40,20 @@ of the file, and a ":<n>" suffix is refused), why: why no host value reaches a p
 the line numbers where the call is, and why) only when a row has its os, library and symbol AND the cited file holds a call of the symbol on any line (the
 symbol, then "(", "::" before it allowed). The file is read from where this script lies: in the series (<root>/platform/ci/src/scripts/ci) at
 <root>/<folder>/src/<tree path>, in the Firefox tree (<root>/scripts/ci) at <root>/<tree path>. A row whose file is missing or holds no call of the symbol is RED
-(and its import stays red); a row whose import the PUBLISHED package already has (any binary of that OS) is RED too: the declaration is stale, the row goes.
+(and its import stays red); a row is STALE, RED too, when its import is new in no binary of the candidate (new: in a binary whose bytes changed, an import its published version lacks) while the
+PUBLISHED package already has it (in any binary of that OS): the declaration accepts nothing any more, the row goes. An import that is new in one binary keeps its row
+even when another published binary already imports the same symbol.
 Every `compare` run from the command line also lists, for the pm's read, the rows of the file in use that origin/main's copy of the file lacks (same os, library,
 symbol): a GitHub "::notice title=declared by this branch" header (the count, 0 included) and one "::notice" line per row (os, library, symbol, source, why), and
 the same list in the --summary file under "declared by this branch". origin/main's copy is read with git from the repository that holds the file in use; with
 --intended naming another file, the comparison is against origin/main's copy of the DEFAULT file's path. Where origin/main is not in that checkout, or has no such
 file, every row counts and the header says why. It is information only: it changes neither the verdict nor the exit code.
+The rows and the lines they cite belong to the NEWER side of a comparison: --rows-at <commit> (the series commit of the newer side) reads the rows with git, from
+the series checkout this script lies in, as <commit>:platform/ci/src/scripts/ci/ab_intended_imports.json, and each cited file as <commit>:<folder>/src/<tree path>,
+never from the working tree (the call is searched on any line of that file, rows cite the file only); a commit that is not in that checkout, or a commit without the rows file, exits 2 (never an empty list); a cited file the commit lacks
+is a row that stands for nothing (intended_invalid). It excludes --intended and needs this script in the series layout. A stale row is judged against the OLDER side
+(the published list): RED when the newer side is a candidate (its rows can still be edited); with --newer-is-release (the newer side is a sealed release: the A/B of
+two releases, the A/A) it is reported as a "::notice" line and in the summary, never red, and not counted by --expect-identical.
 
 EXPLAINED. `explain` names the files of ours that changed between the series commit of the published seal and the candidate's: the paths of the
 series' git diff under <folder>/src/<tree path> (the file as it lies in Firefox's tree), and, for a changed <folder>/hooks.patch, the Mozilla files
@@ -352,20 +361,52 @@ INTENDED_KEYS = ("os", "library", "symbol", "folder", "source", "why")
 INTENDED_NAME = "scripts/ci/ab_intended_imports.json"
 
 
-def load_intended(path: str = None) -> list:
-    """The rows of the declared imports (INTENDED_FILE by default); a file that is not a list of complete rows is an error, never an empty list."""
-    with open(path or INTENDED_FILE, encoding="utf-8") as f:
-        rows = json.load(f)
+SERIES_INTENDED = "platform/ci/src/" + INTENDED_NAME  # where the series holds the file, from the root of the series checkout
+
+
+def parse_intended(text: str, label: str) -> list:
+    """The rows in `text` (read from `label`); not a list of complete rows is an error, never an empty list."""
+    rows = json.loads(text)
     if not isinstance(rows, list):
-        raise ValueError("%s: a list of rows is expected" % (path or INTENDED_FILE))
+        raise ValueError("%s: a list of rows is expected" % label)
     for i, row in enumerate(rows):
         if (not isinstance(row, dict) or set(row) != set(INTENDED_KEYS) or not all(isinstance(row[k], str) for k in INTENDED_KEYS)
                 or row["os"] not in ("linux", "windows") or not row["symbol"] or not row["why"].strip()):
-            raise ValueError("%s: row %d needs exactly %s (os linux or windows, a symbol, a why)" % (path or INTENDED_FILE, i, ", ".join(INTENDED_KEYS)))
+            raise ValueError("%s: row %d needs exactly %s (os linux or windows, a symbol, a why)" % (label, i, ", ".join(INTENDED_KEYS)))
         problem = source_problem(row["source"], row["folder"])
         if problem:
-            raise ValueError("%s: row %d: %s" % (path or INTENDED_FILE, i, problem))
+            raise ValueError("%s: row %d: %s" % (label, i, problem))
     return rows
+
+
+def load_intended(path: str = None) -> list:
+    """The rows of the declared imports (INTENDED_FILE by default); a file that is not a list of complete rows is an error, never an empty list."""
+    with open(path or INTENDED_FILE, encoding="utf-8") as f:
+        return parse_intended(f.read(), path or INTENDED_FILE)
+
+
+def _show(root, commit: str, path: str):
+    """The text of <commit>:<path> in the git checkout `root`, None when git cannot read it."""
+    try:
+        done = subprocess.run(["git", "-C", str(root), "show", "%s:%s" % (commit, path)], capture_output=True, check=False)
+    except OSError as exc:
+        raise Unreadable("git cannot run: %s" % exc)
+    return done.stdout.decode("utf-8", errors="replace") if done.returncode == 0 else None
+
+
+def load_rows_at(root, commit: str) -> list:
+    """The rows of the declared imports as the series holds them at `commit` (a commit of the checkout `root`); a commit or a file that cannot be read is an
+    error (Unreadable), never an empty list."""
+    try:
+        done = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", commit + "^{commit}"], capture_output=True, text=True, check=False)
+    except OSError as exc:
+        raise Unreadable("git cannot run: %s" % exc)
+    if done.returncode != 0 or not done.stdout.strip():
+        raise Unreadable("--rows-at %s: not a commit of the series checkout" % commit)
+    text = _show(root, commit, SERIES_INTENDED)
+    if text is None:
+        raise Unreadable("--rows-at %s: the commit has no %s" % (commit, SERIES_INTENDED))
+    return parse_intended(text, "%s:%s" % (commit, SERIES_INTENDED))
 
 
 def source_root(script: str = None) -> tuple:
@@ -379,7 +420,7 @@ def source_root(script: str = None) -> tuple:
 
 
 def check_row(row: dict, source: tuple = None):
-    """None when the cited file of the row holds a call of its symbol on any line, else what was found (a sentence)."""
+    """None when the cited file of the row holds a call of its symbol on any line, else what was found (a sentence). source: as for find_row."""
     return find_row(row, source)[1]
 
 
@@ -394,18 +435,25 @@ def source_problem(source: str, folder: str = ""):
 
 
 def find_row(row: dict, source: tuple = None) -> tuple:
-    """([the 1-based line numbers of the calls of the row's symbol in its cited file], None), or ([], what was found: a sentence)."""
+    """([the 1-based line numbers of the calls of the row's symbol in its cited file], None), or ([], what was found: a sentence). source: (root, in_series) of
+    the files on disk, or (root, True, commit): the file is read with git from the series checkout `root` at that commit, never from the working tree."""
     tree = row["source"]
     problem = source_problem(tree, row["folder"])
     if problem:
         return [], problem
-    root, series = source or source_root()
+    root, series, *at = source or source_root()
     where = "%s/src/%s" % (row["folder"], tree) if series else tree
     path = Path(root, row["folder"], "src", tree) if series else Path(root, tree)
-    if not path.is_file():
+    if at:
+        text = _show(root, at[0], where)
+        if text is None:
+            return [], "the file %s is not in commit %s" % (where, at[0])
+    elif not path.is_file():
         return [], "the file %s is not there" % where
+    else:
+        text = path.read_text(encoding="utf-8", errors="replace")
     call = re.compile(r"(?<![A-Za-z0-9_])%s\s*\(" % re.escape(row["symbol"]))
-    found = [n for n, text in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1) if call.search(text)]
+    found = [n for n, line in enumerate(text.splitlines(), 1) if call.search(line)]
     if not found:
         return [], "no line of %s calls %s(" % (where, row["symbol"])
     return found, None
@@ -422,8 +470,8 @@ def linkage_ab(published: dict, candidate: dict, intended=(), source: tuple = No
       a new DT_NEEDED: the library is an ELF of the package.
     Anything else is a call into the host: red, unless a row of `intended` declares it (load_intended: os, library, symbol) and check_row finds a call of the
     symbol in the file the row cites (on any line): then it is "declared" (reported, with its source, the lines of the call and its why). A row that check_row
-    refuses is red (intended_invalid), a row whose
-    import the published package already has, in any binary of its OS, is red (intended_stale), and neither accepts an import. A call that is gone is reported."""
+    refuses is red (intended_invalid), a row whose import is new in no binary of the candidate while the published package already has it, in any binary of its
+    OS, is red (intended_stale: stale is judged per binary, as new is), and neither accepts an import. A call that is gone is reported."""
     pub = {e["path"]: e for e in published["entries"] if e.get("kind") in LINKED_KINDS}
     cand = {e["path"]: e for e in candidate["entries"] if e.get("kind") in LINKED_KINDS}
     pe_files, elf_files = {}, {}
@@ -464,15 +512,7 @@ def linkage_ab(published: dict, candidate: dict, intended=(), source: tuple = No
         if link and "error" not in link:
             held["linux" if e["kind"] in ("elf", "so") else "windows"] |= _elf_calls(link) if e["kind"] in ("elf", "so") else _pe_calls(link)
     out = {k: [] for k in ("new_imports", "gone_imports", "new_needed", "gone_needed", "linkage_unreadable", "declared_imports", "intended_invalid", "intended_stale")}
-    usable = {}
-    for row in intended:
-        lines, found = find_row(row, source)
-        if found:
-            out["intended_invalid"].append(dict(row, found=found))
-        elif (row["library"], row["symbol"]) in held[row["os"]]:
-            out["intended_stale"].append(dict(row))
-        else:
-            usable[(row["os"], row["library"], row["symbol"])] = dict(row, lines=lines)
+    changed, fresh = [], set()  # the readable binaries whose bytes changed (path, os, provider, before, after); fresh: what is a new import of at least one of them
     for path in sorted(set(pub) & set(cand)):
         a, b = pub[path], cand[path]
         if a["sha256"] == b["sha256"]:
@@ -486,7 +526,7 @@ def linkage_ab(published: dict, candidate: dict, intended=(), source: tuple = No
             continue
         if b["kind"] in ("elf", "so"):
             os_name, before, after = "linux", _elf_calls(la), _elf_calls(lb)
-            provider = lambda lib, sym: elf_provider(lb, lib, sym)  # noqa: E731
+            provider = lambda lib, sym, lb=lb: elf_provider(lb, lib, sym)  # noqa: E731
             for lib in sorted(set(lb["needed"]) - set(la["needed"])):
                 out["new_needed"].append({"path": path, "library": lib, "provider": next((p for p, _l in elf_files.get(lib, ())), None)})
             for lib in sorted(set(la["needed"]) - set(lb["needed"])):
@@ -494,6 +534,19 @@ def linkage_ab(published: dict, candidate: dict, intended=(), source: tuple = No
         else:
             os_name, before, after = "windows", _pe_calls(la), _pe_calls(lb)
             provider = pe_provider
+        changed.append((path, os_name, provider, before, after))
+        fresh |= {(os_name, lib, sym) for lib, sym in after - before}
+    usable = {}
+    for row in intended:
+        lines, found = find_row(row, source)
+        key = (row["os"], row["library"], row["symbol"])
+        if found:
+            out["intended_invalid"].append(dict(row, found=found))
+        elif (row["library"], row["symbol"]) in held[row["os"]] and key not in fresh:
+            out["intended_stale"].append(dict(row))  # the published package imports it and no binary of the candidate gains it: the row accepts nothing any more
+        else:
+            usable[key] = dict(row, lines=lines)
+    for path, os_name, provider, before, after in changed:
         for lib, sym in sorted(after - before):
             entry = {"path": path, "library": lib, "symbol": sym, "provider": provider(lib, sym)}
             row = usable.get((os_name, lib, sym))
@@ -726,9 +779,11 @@ def unified_diff(old: bytes, new: bytes, cap: int = DIFF_LINES) -> list:
 # ---------------------------------------------------------------- compare
 
 def compare(published: dict, candidate: dict, sources=(), published_archive=None, candidate_archive=None, expect_identical=False,
-            intended=None, source=None) -> dict:
+            intended=None, source=None, newer_is_release=False) -> dict:
     """The A/B of two lists. The archives (when given) are read for the content of the changed text files: their diff and the proof of build identity.
-    intended: the rows of the declared imports (None: the file next to this script); source: (root, in_series) of the files they cite (None: from this script)."""
+    intended: the rows of the declared imports (None: the file next to this script); source: (root, in_series) of the files they cite (None: from this script),
+    or (root, True, commit) to read them with git at a commit. newer_is_release: the newer side is a sealed release, whose rows can no longer be edited: a stale
+    row (judged against the older side) is reported, never red, and not counted by expect_identical."""
     pub = {e["path"]: e for e in published["entries"]}
     cand = {e["path"]: e for e in candidate["entries"]}
     out = {k: [] for k in ("added", "missing", "changed_binary", "changed_ja_entry", "changed_build_identity", "changed_non_binary")}
@@ -770,14 +825,17 @@ def compare(published: dict, candidate: dict, sources=(), published_archive=None
            "changed_non_binary_unexplained": [r for r in out["changed_non_binary"] if r["red"]],
            "changed_ja_entry_unexplained": [r for r in out["changed_ja_entry"] if r["red"]]}
     red.update(links.pop("red"))
-    report = {"published": published.get("archive"), "candidate": candidate.get("archive"), "unchanged": same, "sources_named": len(sources)}
+    if newer_is_release:
+        red["intended_stale"] = []
+    report = {"published": published.get("archive"), "candidate": candidate.get("archive"), "unchanged": same, "sources_named": len(sources),
+              "newer_is_release": bool(newer_is_release)}
     report.update(out)
     report.update(links)
     report["counts"] = {k: len(v) for k, v in out.items()}
     report["counts"].update({k: len(v) for k, v in links.items()})
     report["counts"]["unchanged"] = same
     if expect_identical:  # the A/A: a package against itself changes nothing, in any class
-        red["not_identical"] = ["%s %d" % (k, n) for k, n in report["counts"].items() if k != "unchanged" and n]
+        red["not_identical"] = ["%s %d" % (k, n) for k, n in report["counts"].items() if k != "unchanged" and n and not (newer_is_release and k == "intended_stale")]
     report["red"] = {k: len(v) for k, v in red.items() if v}
     report["verdict"] = "red" if report["red"] else "green"
     return report
@@ -836,10 +894,12 @@ def summary(report: dict, limit: int = 40) -> str:
     # the rows of the declared imports that cannot stand, whether or not their import is in this candidate
     for key, why in (("intended_invalid", "{found}; fix: make the row cite the file that holds the call, or delete the row; "
                                           "rule: a declared import is accepted only when the cited file of the series holds a call of the symbol, and an import with a refused row stays red"),
-                     ("intended_stale", "the published package already imports it; fix: delete the row; rule: a declaration lasts only until the import is in the published package")):
+                     ("intended_stale", "the published package already imports it and no binary of the candidate gains it; fix: delete the row; rule: a declaration lasts only until the import is in the published package")):
         for row in report.get(key, [])[:limit]:
-            lines.append("  %-16s %s (%s %s %s): %s  <-- RED" % ("declared import", row["source"], row["os"], row["library"] or "(unversioned)", row["symbol"],
-                                                              why.format(found=row.get("found"))))
+            mark = ("  (reported, not red: the newer side is a release, its rows are sealed; delete the row in the next candidate)"
+                    if key == "intended_stale" and report.get("newer_is_release") else "  <-- RED")
+            lines.append("  %-16s %s (%s %s %s): %s%s" % ("declared import", row["source"], row["os"], row["library"] or "(unversioned)", row["symbol"],
+                                                         why.format(found=row.get("found")), mark))
         if len(report.get(key, [])) > limit:
             lines.append("  %s: %d more in the report" % (key, len(report[key]) - limit))
     return "\n".join(lines)
@@ -860,17 +920,21 @@ def _repo_path(file: str):
     return None if prefix is None else prefix.strip() + os.path.basename(file)
 
 
-def declared_by_branch(rows: list, used: str = None) -> tuple:
+def declared_by_branch(rows: list, used: str = None, at: tuple = None) -> tuple:
     """(new_rows, header, label): the rows of `rows` (read from the file `used`, INTENDED_FILE by default) that origin/main's copy of the file lacks (same os,
     library, symbol), and the header line. The copy is read with git from the repository that holds `used`, at the path of the DEFAULT file relative to
     the root of its own repository (the path of `used` itself when it is the default). Without origin/main in that checkout, or without the file there,
-    every row counts and the header says why. Never raises: this is information, not a check."""
+    every row counts and the header says why. `at` = (root, rel): the rows were read with git at a series commit (--rows-at), so origin/main's copy is read from
+    the series checkout `root` at `rel`. Never raises: this is information, not a check."""
     used = os.path.abspath(used or INTENDED_FILE)
     default = os.path.abspath(INTENDED_FILE)
     rel = _repo_path(default) or INTENDED_NAME
     label = rel if used == default else os.path.basename(used)
-    reason, known = None, set()
     where = os.path.dirname(used)
+    if at:
+        where, rel = str(at[0]), at[1]
+        label = rel
+    reason, known = None, set()
     if _git_out(where, "rev-parse", "--show-toplevel") is None:
         reason = "%s is in no git checkout" % label
     elif _git_out(where, "rev-parse", "--verify", "--quiet", "origin/main^{commit}") is None:
@@ -894,13 +958,24 @@ def _notice_text(text: str) -> str:
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
-def declared_by_branch_lines(rows: list, used: str = None) -> tuple:
+def declared_by_branch_lines(rows: list, used: str = None, at: tuple = None) -> tuple:
     """(notices, plain): the `::notice` lines for the log and the same list as plain lines for the summary file."""
-    new, header, _ = declared_by_branch(rows, used)
+    new, header, _ = declared_by_branch(rows, used, at)
     items = ["%s %s %s; source %s; why: %s" % (r["os"], r["library"] or "(unversioned)", r["symbol"], r["source"], r["why"]) for r in new]
     notices = ["::notice title=declared by this branch::" + _notice_text(header)] + ["::notice::" + _notice_text(i) for i in items]
     plain = ["declared by this branch: " + header] + ["  - " + i for i in items]
     return notices, plain
+
+
+def stale_lines(report: dict) -> tuple:
+    """(notices, plain): the stale rows of a comparison whose newer side is a release (reported, never red); both empty otherwise or with no stale row."""
+    rows = report.get("intended_stale", []) if report.get("newer_is_release") else []
+    if not rows:
+        return [], []
+    header = "%d declared imports that the published package already has: the newer side is a release, so they are reported, not red; delete the rows in the next candidate" % len(rows)
+    items = ["%s %s %s; source %s" % (r["os"], r["library"] or "(unversioned)", r["symbol"], r["source"]) for r in rows]
+    return (["::notice title=stale declared imports::" + _notice_text(header)] + ["::notice::" + _notice_text(i) for i in items],
+            ["stale declared imports: " + header] + ["  - " + i for i in items])
 
 
 def _load(path: str) -> dict:
@@ -934,6 +1009,9 @@ def main(argv=None) -> int:
     p.add_argument("--published-archive", help="the archive the published list was made from (default: the first argument when it is an archive)")
     p.add_argument("--candidate-archive", help="the archive the candidate list was made from (default: the second argument when it is an archive)")
     p.add_argument("--expect-identical", action="store_true", help="the A/A: red when anything changed, of any class")
+    p.add_argument("--newer-is-release", action="store_true", help="the newer side is a sealed release: a stale declared import is reported, not red")
+    p.add_argument("--rows-at", help="the series commit of the newer side: the declared imports and the lines they cite are read with git at that commit "
+                   "from the series checkout this script lies in (excludes --intended)")
     p.add_argument("--intended", help="the declared host imports (default: %s next to this script); the list of the rows that origin/main lacks "
                    "compares against origin/main's copy of the DEFAULT file's path, whichever file this names" % os.path.basename(INTENDED_FILE))
     a = ap.parse_args(argv)
@@ -960,18 +1038,30 @@ def main(argv=None) -> int:
             if a.explained:
                 with open(a.explained, encoding="utf-8") as f:
                     sources = json.load(f)["sources"]
-            rows = load_intended(a.intended)
+            source, at = None, None
+            if a.rows_at:
+                if a.intended:
+                    raise ValueError("--rows-at and --intended exclude each other")
+                root, in_series = source_root()
+                if not in_series:
+                    raise ValueError("--rows-at needs this script in the series layout (<root>/platform/ci/src/scripts/ci)")
+                rows = load_rows_at(root, a.rows_at)
+                source, at = (root, True, a.rows_at), (root, SERIES_INTENDED)
+            else:
+                rows = load_intended(a.intended)
             result = compare(_load(a.published), _load(a.candidate), sources,
                              a.published_archive or (None if a.published.endswith(".json") else a.published),
                              a.candidate_archive or (None if a.candidate.endswith(".json") else a.candidate), a.expect_identical,
-                             intended=rows)
+                             intended=rows, source=source, newer_is_release=a.newer_is_release)
             text = json.dumps(result, indent=1)
             print(summary(result))
-            notices, plain = declared_by_branch_lines(rows, a.intended)
-            print("\n".join(notices))
+            notices, plain = declared_by_branch_lines(rows, a.intended, at)
+            stale_notices, stale_plain = stale_lines(result)
+            print("\n".join(notices + stale_notices))
             if a.summary:
                 with open(a.summary, "w", encoding="utf-8", newline="\n") as f:
-                    f.write(summary(result, 200) + "\n\n## declared by this branch\n\n" + "\n".join(plain) + "\n")
+                    f.write(summary(result, 200) + "\n\n## declared by this branch\n\n" + "\n".join(plain) + "\n"
+                            + ("\n" + "\n".join(stale_plain) + "\n" if stale_plain else ""))
     except (Unreadable, OSError, ValueError, KeyError, tarfile.TarError, zipfile.BadZipFile) as exc:
         print("ab_package: %s: %s" % (type(exc).__name__, exc), file=sys.stderr)
         return 2

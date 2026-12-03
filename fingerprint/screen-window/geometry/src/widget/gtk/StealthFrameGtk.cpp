@@ -4,52 +4,24 @@
 
 #include "StealthFrameGtk.h"
 
+#include "StealthCoreOwnedDisplay.h"
 #include "StealthDeclarationGate.h"
 #include "WidgetUtilsGtk.h"
 #include "mozilla/widget/StealthDeclaredFrame.h"
 #include "nsIWidgetListener.h"
 #include "nsWindow.h"
 
-#ifdef MOZ_X11
-#  include <gdk/gdkx.h>
-#endif
-
 using namespace mozilla;
 
 namespace mozilla::widget {
 
-namespace {
-
-// An X display with no window manager: nobody answers a request for a state
-// (_NET_WM_STATE_FULLSCREEN is what nsWindow::MakeFullScreen asks the same
-// question with), and nobody draws a frame around a window.
-bool NoWindowManager() {
-#ifdef MOZ_X11
-  if (!GdkIsX11Display()) {
-    return false;
-  }
-  GdkScreen* screen = gdk_screen_get_default();
-  GdkAtom atom = gdk_atom_intern("_NET_WM_STATE_FULLSCREEN", FALSE);
-  return screen && !gdk_x11_screen_supports_net_wm_hint(screen, atom);
-#else
-  return false;
-#endif
-}
-
-}  // namespace
-
 bool StealthGtkHasDeclaredFrame(nsWindow* aWindow) {
-  return StealthHasDeclaredFrame(aWindow) && NoWindowManager();
-}
-
-LayoutDeviceIntPoint StealthGtkClientOffset(nsWindow* aWindow) {
-  const LayoutDeviceIntMargin margin = StealthDeclaredClientMargin(aWindow);
-  return LayoutDeviceIntPoint(margin.left, margin.top);
+  return StealthHasDeclaredFrame(aWindow) && StealthDisplayIsCoreOwned();
 }
 
 }  // namespace mozilla::widget
 
-// Maximize on an X display with no window manager, beside the fullscreen of
+// Maximize on the display the core started, beside the fullscreen of
 // StealthFullscreenGtk.cpp. gtk_window_maximize is a request to the window
 // manager (_NET_WM_STATE_MAXIMIZED_*): with nobody to answer it the window
 // stays as it was and its size mode stays normal, where a maximized Windows
@@ -58,7 +30,8 @@ LayoutDeviceIntPoint StealthGtkClientOffset(nsWindow* aWindow) {
 // would be refused: the real X window is resized and moved to the declared
 // rectangle, the widget knows its new rectangle at once, then the size mode
 // changes and the listener hears it. Leaving restores the rectangle the window
-// had. With the engine off, or a window manager, Mozilla's call.
+// had. With the engine off, or on a display the core does not own, Mozilla's
+// call.
 //
 // A window that is not shown yet only records the request
 // (mStealthMaximizeOnShow) and keeps its bounds: AppWindow sets the size mode
@@ -144,7 +117,7 @@ bool nsWindow::StealthMaximizeWithoutWM(bool aMaximize) {
   return true;
 }
 
-// The two moments the size mode of a window without a window manager is
+// The two moments the size mode of a window on the core's display is
 // settled where Mozilla's code does not: nsWindow::Show (aMove false) applies a
 // maximize that was asked before the window was shown, and nsWindow::Move
 // (aMove true) leaves the maximized or fullscreen mode first, as the Windows

@@ -421,20 +421,19 @@ index f9d5cbab9ce319df7bc05edcdc1772fcd276b6c1..2e37793be10e688a9d4519d7493d7f50
  
  if CONFIG["MOZ_WAYLAND"]:
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
-index 8b8fc4480ab2d06d23027f466bbaadced635bdb2..e3d6405051f62838f55368afd640a03c14f2f2a7 100644
+index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..19560f8937e373269a6dba01ceb98d8ad678b5ba 100644
 --- a/widget/gtk/nsWindow.cpp
 +++ b/widget/gtk/nsWindow.cpp
-@@ -115,6 +115,9 @@
+@@ -115,6 +115,8 @@
  #  include "nsAccessibilityService.h"
  #endif
  
 +#include "StealthFrameGtk.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +#include "StealthFrameLogGtk.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+
+ #include "StealthHostPointerGtk.h"  // STEALTH-HOOK(fingerprint/input/host-pointer)
+ 
  using namespace mozilla;
- using namespace mozilla::gfx;
- using namespace mozilla::layers;
-@@ -932,6 +935,7 @@ void nsWindow::Show(bool aState) {
+@@ -934,6 +936,7 @@ void nsWindow::Show(bool aState) {
    }
  
    mIsShown = aState;
@@ -442,7 +441,7 @@ index 8b8fc4480ab2d06d23027f466bbaadced635bdb2..e3d6405051f62838f55368afd640a03c
  
  #ifdef MOZ_LOGGING
    LOG("nsWindow::Show state %d frame %s\n", aState, GetFrameTag().get());
-@@ -1081,6 +1085,7 @@ void nsWindow::Enable(bool aState) { mEnabled = aState; }
+@@ -1083,6 +1086,7 @@ void nsWindow::Enable(bool aState) { mEnabled = aState; }
  bool nsWindow::IsEnabled() const { return mEnabled; }
  
  void nsWindow::Move(const DesktopPoint& aTopLeft) {
@@ -450,7 +449,7 @@ index 8b8fc4480ab2d06d23027f466bbaadced635bdb2..e3d6405051f62838f55368afd640a03c
    double scale = GetDesktopToDeviceScale().scale;
    auto request = DesktopIntPoint::Round(aTopLeft);
  
-@@ -1157,7 +1162,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
+@@ -1159,7 +1163,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
    switch (aMode) {
      case nsSizeMode_Maximized:
        LOG("    set maximized");
@@ -459,7 +458,7 @@ index 8b8fc4480ab2d06d23027f466bbaadced635bdb2..e3d6405051f62838f55368afd640a03c
        break;
      case nsSizeMode_Minimized:
        LOG("    set minimized");
-@@ -1172,7 +1177,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
+@@ -1174,7 +1178,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
      case nsSizeMode_Normal:
        LOG("    set normal");
        if (SizeModeMightBe(nsSizeMode_Maximized)) {
@@ -468,7 +467,7 @@ index 8b8fc4480ab2d06d23027f466bbaadced635bdb2..e3d6405051f62838f55368afd640a03c
        }
        if (SizeModeMightBe(nsSizeMode_Minimized)) {
          gtk_window_deiconify(GTK_WINDOW(mShell));
-@@ -1407,14 +1412,17 @@ LayoutDeviceIntRect nsWindow::GetBounds() {
+@@ -1409,10 +1413,12 @@ LayoutDeviceIntRect nsWindow::GetBounds() {
  }
  
  LayoutDeviceIntSize nsWindow::GetClientSize() {
@@ -481,12 +480,7 @@ index 8b8fc4480ab2d06d23027f466bbaadced635bdb2..e3d6405051f62838f55368afd640a03c
    return ToLayoutDevicePixels(mClientArea);
  }
  
- LayoutDeviceIntPoint nsWindow::GetClientOffset() {
-+  if (StealthGtkHasDeclaredFrame(this)) return StealthGtkClientOffset(this);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-   auto scale = FractionalScaleFactor();
-   return LayoutDeviceIntPoint(int(round(mClientMargin.left * scale)),
-                               int(round(mClientMargin.top * scale)));
-@@ -1435,6 +1443,7 @@ nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {
+@@ -1437,6 +1443,7 @@ nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {
  }
  
  LayoutDeviceIntMargin nsWindow::NormalSizeModeClientToWindowMargin() {
@@ -494,7 +488,7 @@ index 8b8fc4480ab2d06d23027f466bbaadced635bdb2..e3d6405051f62838f55368afd640a03c
    if (SizeMode() == nsSizeMode_Normal) {
      return ToLayoutDevicePixels(mClientMargin);
    }
-@@ -2330,6 +2339,7 @@ gboolean nsWindow::OnExposeEvent(cairo_t* cr) {
+@@ -2332,6 +2339,7 @@ gboolean nsWindow::OnExposeEvent(cairo_t* cr) {
  }
  
  gboolean nsWindow::OnShellConfigureEvent(GdkEventConfigure* aEvent) {
@@ -502,7 +496,7 @@ index 8b8fc4480ab2d06d23027f466bbaadced635bdb2..e3d6405051f62838f55368afd640a03c
    // These events are only received on toplevel windows.
    //
    // GDK ensures that the coordinates are the client window top-left wrt the
-@@ -4761,6 +4771,7 @@ void nsWindow::NativeMoveResize(bool aMoved, bool aResized) {
+@@ -4766,6 +4774,7 @@ void nsWindow::NativeMoveResize(bool aMoved, bool aResized) {
        int(mLastMoveRequest.x), int(mLastMoveRequest.y), int(mClientMargin.left),
        int(mClientMargin.top), aMoved, aResized, moveResizeRect.x,
        moveResizeRect.y, moveResizeRect.width, moveResizeRect.height);
@@ -510,7 +504,7 @@ index 8b8fc4480ab2d06d23027f466bbaadced635bdb2..e3d6405051f62838f55368afd640a03c
  
    if (aResized && !AreBoundsSane()) {
      LOG("  bounds are insane, hidding the window");
-@@ -5308,6 +5319,7 @@ nsresult nsWindow::MakeFullScreen(bool aFullScreen) {
+@@ -5313,6 +5322,7 @@ nsresult nsWindow::MakeFullScreen(bool aFullScreen) {
    LOG("nsWindow::MakeFullScreen aFullScreen %d\n", aFullScreen);
  
    if (GdkIsX11Display() && !IsFullscreenSupported(mShell)) {
@@ -629,7 +623,7 @@ index 39411305c2b853b90a386d88b0c1fbae9449796e..032d61027ddf62e951b9383fde58a73f
      // the OS was unhappy with it. See bug 1786226.)
      mSavedBounds->screenRect = GetScreenBounds() / GetDesktopToDeviceScale();
 diff --git a/widget/tests/gtest/moz.build b/widget/tests/gtest/moz.build
-index 6df00b19b64a0a066b05e4abd8e65551a71688f6..0cd29074d7c42a0e9a3202ab790e290159d9b49d 100644
+index 6df00b19b64a0a066b05e4abd8e65551a71688f6..0f1e1630209434fe67b5e12a15a7efdcbb3b9b4f 100644
 --- a/widget/tests/gtest/moz.build
 +++ b/widget/tests/gtest/moz.build
 @@ -10,6 +10,8 @@ UNIFIED_SOURCES = [
@@ -641,7 +635,7 @@ index 6df00b19b64a0a066b05e4abd8e65551a71688f6..0cd29074d7c42a0e9a3202ab790e2901
  
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
      UNIFIED_SOURCES += [
-@@ -27,6 +29,7 @@ if CONFIG["OS_ARCH"] == "WINNT":
+@@ -27,12 +29,14 @@ if CONFIG["OS_ARCH"] == "WINNT":
          "TestWinWindowOcclusionTracker.cpp",
          "TestWinWindowOcclusionTrackerInteractive.cpp",
      ]
@@ -649,6 +643,13 @@ index 6df00b19b64a0a066b05e4abd8e65551a71688f6..0cd29074d7c42a0e9a3202ab790e2901
  
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
      UNIFIED_SOURCES += [
+         "TestDMABufSurface.cpp",
+         "TestGtkDragDrop.cpp",
+     ]
++    include("StealthDeclaredFrameGtk.mozbuild")  # STEALTH-HOOK(fingerprint/screen-window/geometry)
+ 
+ FINAL_LIBRARY = "xul-gtest"
+ 
 diff --git a/widget/windows/moz.build b/widget/windows/moz.build
 index 29d86baad47d3f68d2bbcd33dd96facd8d225765..c11354b1ba6469182a6db551d6f78ef43e5c1842 100644
 --- a/widget/windows/moz.build

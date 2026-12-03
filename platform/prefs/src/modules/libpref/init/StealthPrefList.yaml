@@ -149,6 +149,19 @@
   value: false
   mirror: always
 
+# Whether the engine runs on the hidden display the core started itself (a
+# Linux Xvfb, a Windows private desktop). The core writes it true exactly then;
+# no host input exists on that display: the only pointer there is the one X
+# creates at the screen centre, so every crossing and motion the widget reads
+# from it is host state, not a user's. Our own input (Juggler) never passes
+# through the display. `false` is stock: a build launched without the core, or
+# on a display the user owns, reads the pointer as Mozilla does. The only C++
+# reader is mozilla::StealthDisplayIsCoreOwned (gfx/thebes/StealthCoreOwnedDisplay.h).
+- name: zoom.stealth.display.core_owned
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
 # The declared screen colour depth. Without it nsScreen::PixelDepth returns
 # nsDeviceContext::GetDepth(), i.e. the REAL panel. The field-by-field audit
 # (the declaration audit) caught it only because it asks for proof

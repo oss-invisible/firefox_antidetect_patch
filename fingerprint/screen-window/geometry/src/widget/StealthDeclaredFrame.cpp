@@ -100,10 +100,10 @@ LayoutDeviceIntRect StealthDeclaredClientBounds(
   if (!StealthHasDeclaredFrame(aWidget)) {
     return aBounds;
   }
-  const LayoutDeviceIntMargin margin = StealthDeclaredClientMargin(aWidget);
   return LayoutDeviceIntRect(
-      aBounds.TopLeft() + LayoutDeviceIntPoint(margin.left, margin.top),
-      StealthClientSizeWithin(aBounds.Size(), margin));
+      aBounds.TopLeft(),
+      StealthClientSizeWithin(aBounds.Size(),
+                              StealthDeclaredClientMargin(aWidget)));
 }
 
 }  // namespace mozilla::widget

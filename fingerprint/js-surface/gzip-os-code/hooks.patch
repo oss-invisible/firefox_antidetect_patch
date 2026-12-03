@@ -1,0 +1,10 @@
+diff --git a/modules/zlib/src/moz.build b/modules/zlib/src/moz.build
+index e7499b4e8eb5bfb72a102472be389924ed7c9ee0..89730ad91f22b404e8ac776446abfc22494965f0 100644
+--- a/modules/zlib/src/moz.build
++++ b/modules/zlib/src/moz.build
+@@ -36,3 +36,5 @@ AllowCompilerWarnings()
+ # ... most warnings, anyway. https://github.com/madler/zlib/issues/633
+ if CONFIG['CC_TYPE'] in ('clang', 'clang-cl'):
+     CFLAGS += ["-Wno-deprecated-non-prototype"]
++
++include("StealthZlibOsCode.mozbuild")  # STEALTH-HOOK(fingerprint/js-surface/gzip-os-code)

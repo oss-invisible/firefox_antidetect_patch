@@ -300,6 +300,8 @@ export class PageHandler {
     this._chromeHandledEvents = new Set();
     // The promise that the press of the click in progress has been handled by the page (see _beginPress): its release waits for it.
     this._pressHandled = null;
+    // The watch for the paint that follows the rollup of the select dropdown (see _beginPress), or null.
+    this._rollupPaint = null;
     this._landingVerdicts = new Map();   // rootId + ':' + rootToken -> {id, perType}
     this._eventListeners = [
       helper.on(this._pageTarget, PageTarget.Events.DialogOpened, this._onDialogOpened.bind(this)),
@@ -2051,18 +2053,64 @@ export class PageHandler {
   _beginPress() {
     let settle;
     this._pressHandled = new Promise(resolve => { settle = resolve; });
+    // The select dropdown is open (SelectParent gave the <browser> pointer-events none): a press on its anchor is
+    // consumed by the door and rolls the dropdown up, which gives the <browser> its pointer events back. The hit test
+    // of the compositor (APZ, WebRender) still has the <browser> as one that takes no event until a paint of the chrome
+    // window carries the restored style: a release sent before that paint finds the top <browser> under it instead of
+    // the frame, and goes to the wrong process. The watch is armed before the press, so no event is missed; it is read
+    // by _pressAckOf (a press the door did not consume has no use for it).
+    this._rollupPaint?.stop();
+    this._rollupPaint = null;
+    const win = this._pageTarget._window;
+    const browser = this._pageTarget.linkedBrowser?.();
+    if (browser?.style?.pointerEvents === 'none' && win?.windowUtils && win.document) {
+      const doc = win.document;
+      let baseline = null;     // the last transaction of the chrome window when the dropdown starts to hide
+      let painted;
+      const whenPainted = new Promise(resolve => { painted = resolve; });
+      // In the capture phase, before SelectParent (popuphidden, at the popup) gives the pointer events back: every
+      // transaction after this id is built after the style is restored.
+      const onHidden = () => {
+        if (baseline === null && browser.style.pointerEvents === 'none')
+          baseline = win.windowUtils.lastTransactionId;
+      };
+      // MozAfterPaint is fired by nsPresContext::NotifyDidPaintForSubtree once the compositor has composited the
+      // transaction (PresShellWidgetListener::DidCompositeWindow). The hit-testing tree of that transaction is queued
+      // before the scene swap (WebRenderBridgeParent.cpp:1421-1423, APZUpdater::UpdateScrollDataAndTreeState) and the
+      // transaction id is flushed only for a rendered epoch (FlushTransactionIdsForEpoch), so the tree has it.
+      const onPaint = event => {
+        if (baseline !== null && event.transactionId > baseline) {
+          stop();
+          painted();
+        }
+      };
+      const stop = () => {
+        doc.removeEventListener('popuphidden', onHidden, true);
+        win.removeEventListener('MozAfterPaint', onPaint);
+        painted();
+      };
+      doc.addEventListener('popuphidden', onHidden, true);
+      win.addEventListener('MozAfterPaint', onPaint);
+      this._rollupPaint = {stop, whenPainted};
+    }
     return settle;
   }
 
   /**
    * What the release of a press waits for: the ack of the event `id` the press was handed to the widget as, from the
-   * root that handled it. Nothing for a press the door consumed (id 0, no ack comes) or that the browser window took (a
+   * root that handled it. For a press the door consumed (id 0, no ack comes) the paint of the chrome window that follows the
+   * rollup of the select dropdown, or nothing when no dropdown was open. Nothing for a press that the browser window took (a
    * popup of the window: the content process never gets it, see `_handledByTheBrowserWindow`, which is not used here
    * because it takes the id out, and the press's own answer reads it after).
    */
   _pressAckOf(id) {
+    const rollup = this._rollupPaint;
+    this._rollupPaint = null;
+    // A press the door consumed rolled the select dropdown up: its release waits for the paint that carries the restored
+    // pointer events of the <browser> (see _beginPress). Any other press has no use for the watch.
     if (!id)
-      return undefined;
+      return rollup ? rollup.whenPainted : undefined;
+    rollup?.stop();
     if (this._chromeHandledEvents.has(id) && this._pageTarget.linkedBrowser()?.isRemoteBrowser)
       return undefined;
     return this._whenInputHit(id);

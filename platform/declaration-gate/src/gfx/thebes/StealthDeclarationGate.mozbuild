@@ -5,6 +5,7 @@
 # Read by gfx/thebes/moz.build (one include line).
 
 EXPORTS += [
+    "StealthCoreOwnedDisplay.h",
     "StealthDeclarationGate.h",
     "StealthDeclaredPopup.h",
     "StealthGfxFeatureStatus.h",
@@ -12,6 +13,7 @@ EXPORTS += [
 
 # Non-unified: file-static helpers with short names.
 SOURCES += [
+    "StealthCoreOwnedDisplay.cpp",
     "StealthDeclarationGate.cpp",
     "StealthGfxFeatureStatus.cpp",
 ]

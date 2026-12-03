@@ -112,10 +112,15 @@ void StealthDeclaredMaximizedTrackSize(nsIWidget& aWidget, LPARAM aLParam) {
   }
   MINMAXINFO* mmi = reinterpret_cast<MINMAXINFO*>(aLParam);
   const MINMAXINFO before = *mmi;  // TEMPORARY
-  mmi->ptMaxPosition.x = maximized->X();
-  mmi->ptMaxPosition.y = maximized->Y();
-  mmi->ptMaxSize.x = maximized->Width();
-  mmi->ptMaxSize.y = maximized->Height();
+  // The maximized size answered is the smallest the window may take (the
+  // ptMinTrackSize nsWindow has just set), which no work area is smaller than,
+  // so the window manager never finds a maximized size that covers the host's
+  // work area and never replaces the maximized rectangle with its own. The
+  // declared rectangle is written once, by StealthHoldDeclaredMaximized, on the
+  // WINDOWPOS. The largest size the window may take still grows to the declared
+  // one, so a declared area larger than the host's is allowed.
+  mmi->ptMaxSize.x = mmi->ptMinTrackSize.x;
+  mmi->ptMaxSize.y = mmi->ptMinTrackSize.y;
   mmi->ptMaxTrackSize.x =
       std::max<LONG>(mmi->ptMaxTrackSize.x, maximized->Width());
   mmi->ptMaxTrackSize.y =
