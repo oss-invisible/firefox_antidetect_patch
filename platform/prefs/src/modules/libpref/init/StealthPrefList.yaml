@@ -613,6 +613,17 @@
   value: -1
   mirror: always
 
+# Whether the engine's own rebuilds of system libraries (the libraries a page
+# reads through, rebuilt so that they give the bytes of retail Windows) are used.
+# Every call into a rebuilt library asks StealthUsesInvisibleLibraries()
+# (gfx/thebes/StealthLibraries.h), which reads this pref; false takes Mozilla's
+# own path, unchanged. true is the engine's behaviour, so a build launched
+# without the core uses them.
+- name: zoom.stealth.libraries.enabled
+  type: RelaxedAtomicBool
+  value: true
+  mirror: always
+
 # zoom.stealth.webrtc.public_ip and zoom.stealth.webrtc.disable_ipv6 were
 # REMOVED on 2026-08-25. They were not unused: they were the SECOND source. The
 # native bridge (nr_stealth_bridge.cpp) read the pref AND the environment

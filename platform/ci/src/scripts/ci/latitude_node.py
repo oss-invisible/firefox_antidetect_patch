@@ -801,6 +801,9 @@ STATE_FILE = "node.json"
 #: dpkg's database on the node, and where the closure of packages goes on it: node_bootstrap.sh installs from there, and removes nothing.
 NODE_DPKG_STATUS = "/var/lib/dpkg/status"
 NODE_DEBS = "/opt/node-deps/debs"
+#: Where the closed directories of the series go on the node, one directory per dest: `build` hands `<NODE_CLOSED>/<dest>` to engine.py materialize
+#: (`closed-args`), which checks it against the tree_sha256 of CLOSED.json. The node never holds the deploy key: the files are fetched on a GitHub runner.
+NODE_CLOSED = "/var/lib/ci-node/closed"
 #: The script that resolves the closure on the GitHub runner (release.yml's node job); its bytes are part of the closure's key.
 RESOLVER = "node_deps_resolve.sh"
 CLOSURE_SEND_LIMIT_S = 900
@@ -894,6 +897,55 @@ def send_closure(ssh, closure, clock, deadline):
     say("the closure on the node: %.0f MB in %.0f s" % (len(payload) / 1e6, clock() - start))
 
 
+def closed_tar(tree) -> bytes:
+    """The files of a closed directory, with their relative paths, owned by root, files 0644 and directories 0755, as a plain tar. A link or another
+    kind of file stops: the directory the series pins holds regular files only."""
+    tree = Path(tree)
+    tar_bytes = io.BytesIO()
+    with tarfile.open(fileobj=tar_bytes, mode="w") as tar:
+        for path in sorted(tree.rglob("*")):
+            info = tar.gettarinfo(str(path), arcname=path.relative_to(tree).as_posix())
+            if not (info.isdir() or info.isreg()):
+                raise NodeError("a closed directory holds something other than files and directories, so it is not sent")
+            info.uid = info.gid = 0
+            info.uname = info.gname = "root"
+            info.mode = 0o755 if info.isdir() else 0o644
+            if info.isreg():
+                with open(path, "rb") as handle:
+                    tar.addfile(info, handle)
+            else:
+                tar.addfile(info)
+    return tar_bytes.getvalue()
+
+
+def send_closed(ssh, dest, tree, clock, deadline):
+    """The closed directory `dest`, from `tree` on this runner, into NODE_CLOSED/<dest> on the node, down ssh's stdin as a tar. The log has its MB and
+    seconds, never a file name or a file's content: a failure says the exit code only (tar's own message would name a file)."""
+    if not Path(tree).is_dir():
+        raise NodeError("no closed directory for %s: the step that fetches it did not leave one" % dest)
+    payload = closed_tar(tree)
+    target = shlex.quote("%s/%s" % (NODE_CLOSED, dest))
+    start = clock()
+    left = remaining(deadline, clock)
+    code, _out, _err = ssh("rm -rf %s && mkdir -p %s && tar -xf - -C %s" % (target, target, target), stdin=payload,
+                           timeout=CLOSURE_SEND_LIMIT_S if left is None else max(30, min(CLOSURE_SEND_LIMIT_S, left)))
+    if code != 0:
+        raise NodeError("could not put the closed directory %s on the node (exit %d)" % (dest, code))
+    say("the closed directory %s on the node: %.0f MB in %.0f s" % (dest, len(payload) / 1e6, clock() - start))
+
+
+def closed_args(series) -> str:
+    """The `--closed <dest>=<NODE_CLOSED>/<dest>` arguments of every CLOSED.json of the series checkout `series`, for engine.py materialize on the node;
+    empty when the series has none."""
+    tools = str(Path(series).resolve() / "tools")
+    sys.path.insert(0, tools)
+    try:
+        import closed
+        return " ".join("--closed %s=%s/%s" % (e["dest"], NODE_CLOSED, e["dest"]) for e in closed.entries(Path(series)))
+    finally:
+        sys.path.remove(tools)
+
+
 def bring_up(latitude, github, run, attempt, make_ssh, make_key, work, clock=time.monotonic, sleep=time.sleep, wall=time.time) -> str:
     """The run's node made and answering, its package state read into `work`, and the key of the closure to resolve against it (closure_key).
     The state file carries what prepare() needs from here, with the deadline as a time of the wall clock: the steps between the two take their
@@ -923,9 +975,9 @@ def bring_up(latitude, github, run, attempt, make_ssh, make_key, work, clock=tim
         raise
 
 
-def prepare(latitude, github, run, attempt, make_ssh, work, closure, clock=time.monotonic, sleep=time.sleep, upstream=None, wall=time.time):
-    """The node of bring_up() ready with one runner per leg online, or NodeError with the node off: the closure on it, the bootstrap, the tag's
-    fetch, the runners."""
+def prepare(latitude, github, run, attempt, make_ssh, work, closure, clock=time.monotonic, sleep=time.sleep, upstream=None, wall=time.time, closed=None):
+    """The node of bring_up() ready with one runner per leg online, or NodeError with the node off: the closure on it, the closed directories (`closed`:
+    dest -> directory on this runner), the bootstrap, the tag's fetch, the runners."""
     work = Path(work)
     try:
         try:
@@ -938,6 +990,8 @@ def prepare(latitude, github, run, attempt, make_ssh, work, closure, clock=time.
             raise NodeError("the API gives no address for the node any more")
         ssh = make_ssh(*address)
         send_closure(ssh, closure, clock, deadline)
+        for dest, tree in sorted((closed or {}).items()):
+            send_closed(ssh, dest, tree, clock, deadline)
         out = bootstrap(ssh, clock, sleep, deadline=deadline)
         say(out.strip().splitlines()[-1] if out.strip() else "prepared")
         host_key = HOST_KEY_LINE.search(out)
@@ -1483,7 +1537,8 @@ def run_prepare(a) -> int:
                 upstream = json.loads(Path(a.upstream).read_text(encoding="utf-8"))
             except (OSError, ValueError) as exc:
                 say("::warning::no tag fetched ahead on the node, %s unreadable: %s" % (a.upstream, exc))
-        prepare(latitude, github, a.run, a.attempt, node_ssh(work), work, a.debs, upstream=upstream)
+        closed = dict(value.split("=", 1) for value in a.closed)
+        prepare(latitude, github, a.run, a.attempt, node_ssh(work), work, a.debs, upstream=upstream, closed=closed)
     except (NodeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         # Without its node the leg has nowhere to run: the run has failed.
         print("::error::no node for %s, the run fails: %s" % (" and ".join(node_legs()), exc), file=sys.stderr)
@@ -1563,11 +1618,19 @@ def main(argv=None) -> int:
         if name == "prepare":
             p.add_argument("--debs", required=True, help="the closure of packages: the .debs and their Packages index")
             p.add_argument("--upstream", default="", help="the series' UPSTREAM.json: the node fetches its tag at once")
+            p.add_argument("--closed", action="append", default=[], metavar="DEST=DIR",
+                           help="a closed directory fetched on this runner (fetch_closed.py's closed_args): sent to the node under %s/<dest>" % NODE_CLOSED)
     s = sub.add_parser("sweep")
     s.add_argument("--max-age-hours", type=float, default=GUARD_HOURS)
     s.add_argument("--dry-run", action="store_true")
     sub.add_parser("status")
+    c = sub.add_parser("closed-args", help="print the --closed arguments for engine.py materialize on the node")
+    c.add_argument("--series", required=True, help="the checkout of the series")
     a = ap.parse_args(argv)
+
+    if a.cmd == "closed-args":
+        print(closed_args(a.series))
+        return 0
 
     if a.cmd == "up":
         return run_up(a)

@@ -57,9 +57,18 @@ jobs:
       - name: The series (this repository, this commit)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { path: .series, fetch-depth: 1 }
+      # The closed directories of the series (CLOSED.json), fetched read-only with the deploy key, which is in THIS step's env and nowhere else, and checked against
+      # their pinned tree_sha256 (scripts/ci/fetch_closed.py). A republish is always a release: the next step requires them.
+      - name: The closed directories of the series
+        id: closed
+        env:
+          CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
+        run: python3 .series/platform/ci/src/scripts/ci/fetch_closed.py --series .series
       - name: The source tree, the Mozilla tag with our series applied (tools/engine.py)
         shell: bash
-        run: python3 .series/tools/engine.py materialize --into .
+        env:
+          CLOSED_ARGS: ${{ steps.closed.outputs.closed_args }}
+        run: python3 .series/tools/engine.py materialize --into . $CLOSED_ARGS --require-closed
       - name: The plan refuses what it must
         run: python3 scripts/test_release_plan.py
       - name: Plan
@@ -94,6 +103,8 @@ jobs:
     needs: [plan, gate]
     permissions: { actions: read, contents: write }
     uses: ./.github/workflows/publish.yml
+    secrets:
+      CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
     with:
       build_run_id: ${{ inputs.build_run_id }}
       tag: ${{ needs.plan.outputs.tag }}

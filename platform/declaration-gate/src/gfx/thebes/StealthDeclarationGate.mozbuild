@@ -9,6 +9,7 @@ EXPORTS += [
     "StealthDeclarationGate.h",
     "StealthDeclaredPopup.h",
     "StealthGfxFeatureStatus.h",
+    "StealthLibraries.h",
 ]
 
 # Non-unified: file-static helpers with short names.

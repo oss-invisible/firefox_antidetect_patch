@@ -31,6 +31,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import fetch_closed  # noqa: E402
 import gh_expr  # noqa: E402
 import legs  # noqa: E402
 import latitude_node  # noqa: E402
@@ -175,6 +176,45 @@ def jobs_of_pull_requests(workflows: dict) -> list:
     for name, wf in workflows.items():
         if starts_from_pull_request(wf, workflows, (name,)):
             jobs_of(name, wf, (name,))
+    return found
+
+
+def closed_key_problems(workflows: dict) -> list:
+    """The closed-source key (fetch_closed.KEY_ENV) is held in ONE place: the `env` of a step that runs fetch_closed.py, in a job of a GitHub-hosted runner, as
+    exactly `${{ secrets.<name> }}`, a step that neither traces nor dumps its environment. Anywhere else it is a problem: a job or a workflow `env`, another
+    step, a job on any label that is not a literal hosted runner (the build node's label, a matrix, an expression). A call of another workflow may hand it
+    over by name (`secrets: {<name>: ${{ secrets.<name> }}}`, never `inherit`), and a called workflow may declare it under on.workflow_call.secrets."""
+    name = fetch_closed.KEY_ENV
+    mapped = "${{ secrets.%s }}" % name
+    found = []
+    for wf_name, wf in workflows.items():
+        if name in json.dumps(wf.get("env") or {}):
+            found.append("%s: in the workflow's env" % wf_name)
+        for job_name, job in (wf.get("jobs") or {}).items():
+            where = "%s:%s" % (wf_name, job_name)
+            rest = {k: v for k, v in job.items() if k not in ("steps", "secrets")}
+            if name in json.dumps(rest):
+                found.append("%s: outside a step's env (the job's env, with, runs-on, if)" % where)
+            if "secrets" in job and name in json.dumps(job["secrets"]) and (
+                    "uses" not in job or job["secrets"] != {name: mapped} or "runs-on" in job):
+                found.append("%s: handed over other than by name to a called workflow" % where)
+            hosted = isinstance(job.get("runs-on"), str) and bool(HOSTED.match(job["runs-on"]))
+            for step in job.get("steps") or []:
+                if name not in json.dumps(step):
+                    continue
+                at = "%s:%s" % (where, step.get("name", ""))
+                bare = {k: v for k, v in step.items() if k != "env"}
+                run = str(step.get("run") or "")
+                if name in json.dumps(bare):
+                    found.append("%s: named outside its env" % at)
+                elif (step.get("env") or {}).get(name) != mapped:
+                    found.append("%s: its value is not exactly %s" % (at, mapped))
+                if not hosted:
+                    found.append("%s: its job does not name a hosted runner literally (%s)" % (at, job.get("runs-on")))
+                if "fetch_closed.py" not in run:
+                    found.append("%s: not a step that runs fetch_closed.py" % at)
+                if TRACED.search(run) or TRACED.search(str(step.get("shell", ""))) or DUMPED.search(run):
+                    found.append("%s: traces or dumps its environment" % at)
     return found
 
 
@@ -355,13 +395,64 @@ def group_cache_sharing(doc, jobs, build, steps) -> list:
     return out
 
 
+def secret_jobs_of(jobs: dict) -> list:
+    """The jobs that hold a `secrets.` other than the closed-source key's (which has its own rule: closed_key_problems)."""
+    mapped = "${{ secrets.%s }}" % fetch_closed.KEY_ENV
+    return sorted(n for n, j in jobs.items() if "secrets." in json.dumps(j).replace(mapped, ""))
+
+
+def group_closed_key(doc, jobs, build, steps) -> list:
+    """The closed-source key: only in a fetch step of a GitHub-hosted job, never on a self-hosted label; the build job holds no secret and runs no fetch."""
+    out = []
+    name = fetch_closed.KEY_ENV
+    mapped = "${{ secrets.%s }}" % name
+    fetch = {"name": "fetch", "env": {name: mapped}, "run": "python3 .series/platform/ci/src/scripts/ci/fetch_closed.py --series .series"}
+
+    def toy(job: dict, **wf) -> dict:
+        return {"toy.yml": dict({"jobs": {"j": job}}, **wf)}
+
+    good = toy({"runs-on": "ubuntu-24.04", "steps": [fetch]})
+    out.append(("closed-source key: a fetch step of a hosted job, the key in its env, is allowed", closed_key_problems(good) == []))
+    out.append(("closed-source key: RED on a job whose runner is the node's label (a self-hosted one) that names it",
+                len(closed_key_problems(toy({"runs-on": "latitude-5-1-linux-x86_64", "steps": [fetch]}))) == 1))
+    out.append(("closed-source key: RED on a job whose runner is the build's expression that names it", len(closed_key_problems(toy({"runs-on": RUNS_ON, "steps": [fetch]}))) == 1))
+    out.append(("closed-source key: RED on the key in a job's env", len(closed_key_problems(toy({"runs-on": "ubuntu-24.04", "env": {name: mapped}, "steps": [fetch]}))) == 1))
+    out.append(("closed-source key: RED on the key in the workflow's env", len(closed_key_problems(toy({"runs-on": "ubuntu-24.04", "steps": []}, env={name: mapped}))) == 1))
+    other = {"name": "other", "env": {name: mapped}, "run": "python3 build.py"}
+    out.append(("closed-source key: RED on a step that does not run fetch_closed.py", len(closed_key_problems(toy({"runs-on": "ubuntu-24.04", "steps": [other]}))) == 1))
+    pasted = {"name": "fetch", "run": "python3 fetch_closed.py %s" % mapped}
+    out.append(("closed-source key: RED on the key pasted into a script instead of the env", closed_key_problems(toy({"runs-on": "ubuntu-24.04", "steps": [pasted]})) != []))
+    traced = dict(fetch, run="set -x" + chr(10) + fetch["run"])
+    out.append(("closed-source key: RED on a fetch step that traces", len(closed_key_problems(toy({"runs-on": "ubuntu-24.04", "steps": [traced]}))) == 1))
+    wrong = dict(fetch, env={name: "${{ secrets.OTHER }}"})
+    out.append(("closed-source key: RED on a fetch step whose env is not exactly that secret", len(closed_key_problems(toy({"runs-on": "ubuntu-24.04", "steps": [wrong]}))) == 1))
+    call = {"uses": "./.github/workflows/checks.yml", "secrets": {name: mapped}}
+    out.append(("closed-source key: a call of another workflow hands it by name", closed_key_problems(toy(call)) == []))
+    out.append(("closed-source key: RED on a call that hands it with a runner of its own or with another value",
+                len(closed_key_problems(toy(dict(call, **{"runs-on": "latitude-1"})))) == 1 and len(closed_key_problems(toy(dict(call, secrets={name: "x", "y": mapped})))) == 1))
+    real = tree_workflows()
+    out.append(("closed-source key: the real workflows hold it in fetch steps of hosted jobs only%s" % ("" if not closed_key_problems(real) else ": %s" % closed_key_problems(real)),
+                closed_key_problems(real) == []))
+    out.append(("closed-source key: it is used (release.yml's node job fetches with it)",
+                any(name in json.dumps(s) for s in jobs["node"]["steps"]) and "node" not in [j for j in jobs if jobs[j].get("runs-on") != "ubuntu-24.04" and name in json.dumps(jobs[j])]))
+    out.append(("closed-source key: the build job (on the node) has no secret and runs no fetch", "secrets." not in json.dumps(build) and "fetch_closed" not in json.dumps(build)
+                and name not in json.dumps(build)))
+    return out
+
+
 def group_secrets_and_labels(doc, jobs, build, steps) -> list:
     """Finding 5, 6, 15, and fork pull requests on a public repository."""
     out = []
-    secret_jobs = sorted(n for n, j in jobs.items() if "secrets." in json.dumps(j))
-    out.append(("secrets: only on the jobs that run on GitHub's runners (%s)" % ", ".join(secret_jobs),
+    secret_jobs = secret_jobs_of(jobs)
+    out.append(("secrets: only on the jobs that run on GitHub's runners (%s; the closed-source key has its own rule below)" % ", ".join(secret_jobs),
                 secret_jobs == ["node", "stop-node", "watch-1", "watch-2"]
                 and all(jobs[n]["runs-on"] == "ubuntu-24.04" for n in secret_jobs)))
+    mapped = "${{ secrets.%s }}" % fetch_closed.KEY_ENV
+    other = {"plan": {"steps": [{"env": {"A": "${{ secrets.LATITUDE_API_KEY }}"}}]}, "report": {"steps": [{"env": {"A": mapped}}]},
+             "checks": {"uses": "./.github/workflows/checks.yml", "secrets": {fetch_closed.KEY_ENV: mapped}}}
+    out.append(("secrets: RED on any other secret in a job such as plan, report or checks, and not on the closed-source key alone",
+                secret_jobs_of(other) == ["plan"] and secret_jobs_of({"checks": {"secrets": {"OTHER": "${{ secrets.OTHER }}"}}}) == ["checks"]
+                and secret_jobs_of({"plan": {"steps": [{"env": {"A": mapped, "B": "${{ secrets.OTHER }}"}}]}}) == ["plan"]))
     out.append(("secrets: each of those jobs declares the environment that limits them to its branches",
                 all(jobs[n].get("environment") == ENVIRONMENT for n in secret_jobs)))
     out.append(("secrets: on the steps that use them, not on the job", all("secrets." not in json.dumps(jobs[n].get("env", {})) for n in secret_jobs)))
@@ -668,7 +759,7 @@ def cases() -> list:
     build = jobs.get("build", {})
     steps = {s.get("name", ""): s for s in build.get("steps", [])}
     out = []
-    for group in (group_no_fallback, group_cache_sharing, group_secrets_and_labels, group_pull_requests, group_exposure,
+    for group in (group_no_fallback, group_cache_sharing, group_secrets_and_labels, group_closed_key, group_pull_requests, group_exposure,
                   group_watch_and_stop, group_node_steps):
         try:
             out += group(doc, jobs, build, steps)

@@ -24,6 +24,7 @@ sys.path.insert(0, str(HERE))
 
 import datetime as dt  # noqa: E402
 
+import fetch_closed  # noqa: E402
 import gh_expr  # noqa: E402
 import reuse_run  # noqa: E402
 import test_red_on_old as red_on_old  # noqa: E402
@@ -36,6 +37,11 @@ CHECKS = ("Check asset names match the version this tree builds",
           "The release scripts refuse what they must")
 SHA = "a" * 40
 NEWER = "b" * 40
+
+
+def holds_a_secret(doc) -> bool:
+    """A `secrets.` of `doc` other than the closed-source key, which has its own rule (test_release_builder.py, closed_key_problems)."""
+    return "secrets." in str(doc).replace("${{ secrets.%s }}" % fetch_closed.KEY_ENV, "")
 
 
 def load(name):
@@ -317,9 +323,14 @@ def _cases() -> list:
                 "engine.py materialize --into ." in str(next(st for st in tree["steps"] if "engine.py materialize" in str(st.get("run", ""))).get("run"))
                 and tree["runs-on"] == "ubuntu-24.04"
                 and names.index(CHECKS[0]) > names.index("The source tree, the Mozilla tag with our series applied (tools/engine.py)")))
-    out.append(("checks: no secret and no environment in any job of checks.yml (the node job alone has them), and a token that only reads",
-                "secrets." not in str(called) and not any("environment" in j for j in called["jobs"].values()) and called["permissions"] == {"contents": "read"}
+    out.append(("checks: no secret and no environment in any job of checks.yml (the node job alone has them; the closed-source key has its own rule in test_release_builder.py), and a token that only reads",
+                not holds_a_secret(called) and not any("environment" in j for j in called["jobs"].values()) and called["permissions"] == {"contents": "read"}
                 and not any("permissions" in j for j in called["jobs"].values())))
+    toy = {"jobs": {"tree": {"steps": [{"env": {"A": "${{ secrets.%s }}" % fetch_closed.KEY_ENV}}]}}}
+    out.append(("checks: RED on any other secret in checks.yml (the closed-source key alone is left out of the scan), and not on the key",
+                not holds_a_secret(toy) and holds_a_secret({"jobs": {"tree": {"steps": [{"env": {"A": "${{ secrets.LATITUDE_API_KEY }}"}}]}}})
+                and holds_a_secret({"jobs": {"tree": {"steps": [{"env": {"A": "${{ secrets.%s_X }}" % fetch_closed.KEY_ENV}}]}}})
+                and holds_a_secret({"on": {"workflow_call": {"secrets": {"OTHER": {"required": False}}}}, "x": "${{ secrets.OTHER }}"})))
     out.append(("checks: the job `tree` has a limit", 0 < tree.get("timeout-minutes", 0) <= 30))
     out.append(("checks: the jobs the two rounds share, by name: rules, churn (port-07), range-diff (series-02), rebuilds, noreply-identity, tree, and the three that give them their packages "
                 "(ci-03): py-deps-tools, core-ref, py-deps-core",
@@ -884,8 +895,8 @@ def _reuse_cases(doc) -> list:
 LATITUDE_CALL = re.compile(r"api\.latitude\.sh|latitude\.sh/|\blatitude\s+servers\b|\bservers\s+create\b|\bLATITUDE_API_KEY\b.*\bcurl\b|\bcurl\b.*\bLATITUDE_API_KEY\b|"
                            r"\bimport\s+latitude_node\b|\bfrom\s+latitude_node\b|\blatitude_node\.(?:Latitude|bring_up|create)\b")
 NODE_COMMAND = re.compile(r"latitude_node\.py\s+([a-z-]+)")
-#: The subcommands of latitude_node.py a workflow may run; of them `up` alone orders a server.
-NODE_COMMANDS = ("up", "prepare", "watch", "off", "sweep", "status")
+#: The subcommands of latitude_node.py a workflow may run; of them `up` alone orders a server (`closed-args` only prints arguments).
+NODE_COMMANDS = ("up", "prepare", "watch", "off", "sweep", "status", "closed-args")
 #: Files outside latitude_node.py that may name the API's address: its cases.
 LATITUDE_API_FILES = ("latitude_node.py", "test_latitude_node.py", "test_release_checks.py")
 

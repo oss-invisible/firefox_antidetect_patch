@@ -1601,6 +1601,71 @@ def group_closure():
         except t.NodeError as exc:
             missing = str(exc)
         out.append(("closure: a directory without its index is not sent: the step before did not leave one", "no closure of packages" in missing))
+    # The closed directories of the series: fetched on the runner with the key, sent to the node, which never holds the key.
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp) / "idwr"
+        (tree / "sub").mkdir(parents=True)
+        (tree / "HiddenName.cpp").write_bytes(b"int hidden_content;" + bytes([10]))
+        (tree / "sub" / "OtherHidden.h").write_bytes(b"x" * 2_000_000)
+        with tarfile.open(fileobj=io.BytesIO(t.closed_tar(tree))) as tar:
+            members = {m.name: (m.uid, m.gid, m.uname, m.mode, m.isdir()) for m in tar.getmembers()}
+            body = tar.extractfile("HiddenName.cpp").read()
+        out.append(("closed: its tar holds the relative paths, owned by root, files 0644 and directories 0755, with the bytes as they are",
+                    sorted(members) == ["HiddenName.cpp", "sub", "sub/OtherHidden.h"] and body == b"int hidden_content;" + bytes([10])
+                    and members["sub"] == (0, 0, "root", 0o755, True) and members["HiddenName.cpp"] == (0, 0, "root", 0o644, False)))
+        clock = Clock()
+        ssh = FakeSsh()
+        said = quiet(t.send_closed, ssh, "gfx/idwr", tree, clock, clock() + 600)[1]
+        sent = ssh.calls[-1]
+        command = "rm -rf /var/lib/ci-node/closed/gfx/idwr && mkdir -p /var/lib/ci-node/closed/gfx/idwr && tar -xf - -C /var/lib/ci-node/closed/gfx/idwr"
+        out.append(("closed: it goes to the node down ssh's stdin as a tar, into /var/lib/ci-node/closed/<dest>, one command, no key anywhere",
+                    sent[0] == command and sent[1] == t.closed_tar(tree) and len(ssh.calls) == 1 and "KEY" not in sent[0]))
+        out.append(("closed: the log has MB and seconds and the dest, and no file name and no content",
+                    "the closed directory gfx/idwr on the node:" in said and " MB in " in said
+                    and not any(w in said for w in ("HiddenName", "OtherHidden", "hidden_content", "sub/"))))
+        failed = FakeSsh({command: (2, "", "tar: HiddenName.cpp: Cannot open: No space left")})
+        try:
+            quiet(t.send_closed, failed, "gfx/idwr", tree, clock, None)
+            failure = ""
+        except t.NodeError as exc:
+            failure = str(exc)
+        out.append(("closed: a tar the node could not read is an error with the dest and the exit code, never tar's own text, which names a file",
+                    "gfx/idwr" in failure and "exit 2" in failure and "HiddenName" not in failure and "No space" not in failure))
+        try:
+            quiet(t.send_closed, FakeSsh(), "gfx/idwr", Path(tmp) / "absent", clock, None)
+            missing = ""
+        except t.NodeError as exc:
+            missing = str(exc)
+        out.append(("closed: a directory the fetch step did not leave is not sent", "no closed directory for gfx/idwr" in missing))
+        link = Path(tmp) / "linked"
+        link.mkdir()
+        try:
+            (link / "l").symlink_to(tree / "HiddenName.cpp")
+            try:
+                t.closed_tar(link)
+                refused = False
+            except t.NodeError:
+                refused = True
+        except OSError:
+            refused = True      # a system that cannot make a link has none to send
+        out.append(("closed: a link in the directory is not sent (the series pins regular files)", refused))
+        # prepare sends them after the closure of packages and before the bootstrap
+        api, gh, ssh = FakeLatitude(), FakeGitHub(), FakeSsh()
+        clock = Clock()
+        latitude = t.Latitude(PROJECT, KEY, api, clock.sleep)
+        github = t.GitHub("o/r", "TOKEN", "ADMIN", gh, clock.sleep)
+        work = Path(tmp) / "w2"
+        key_file = Path(tmp) / "node_key2"
+        key_file.write_text("private", encoding="utf-8")
+        Path(str(key_file) + ".pub").write_text("ssh-ed25519 AAAA ci-node" + chr(10), encoding="utf-8")
+        debs = Path(tmp) / "debs"
+        debs.mkdir()
+        (debs / "Packages").write_text("", encoding="utf-8")
+        quiet(t.bring_up, latitude, github, 5, 1, lambda host, port: ssh, lambda: key_file, work, clock, clock.sleep, wall=clock)
+        quiet(t.prepare, latitude, github, 5, 1, lambda host, port: ssh, work, debs, clock, clock.sleep, wall=clock, closed={"gfx/idwr": tree})
+        commands = [c for c, _ in ssh.calls if isinstance(c, str)]
+        out.append(("closed: prepare sends the closed directories once, after the closure of packages and before the bootstrap",
+                    commands.count(command) == 1 and commands.index(send) < commands.index(command) < commands.index("bash -s")))
     # up and prepare, one after the other, as release.yml's steps run them.
     api, gh, ssh = FakeLatitude(), FakeGitHub(), FakeSsh()
     got, error = provisioned(api, gh, ssh)
@@ -1690,8 +1755,15 @@ def group_node_job():
     up = next(s for s in steps if s.get("id") == "up")
     elsewhere = {s["uses"] for name, job in doc["jobs"].items() if name != "node" for s in job.get("steps", []) if str(s.get("uses", "")).startswith("actions/cache/")}
     out.append(("node job: up, then the cache's restore, the resolver, the cache's save, then prepare last",
-                [steps.index(s) for s in (up, restore, resolve, save)] == [1, 2, 3, 4] and "latitude_node.py up" in up["run"]
-                and "latitude_node.py prepare" in steps[-1]["run"] and len(steps) == 6))
+                [steps.index(s) for s in (up, restore, resolve, save)] == [2, 3, 4, 5] and "latitude_node.py up" in up["run"]
+                and "latitude_node.py prepare" in steps[-1]["run"] and len(steps) == 7))
+    closed = next(s for s in steps if s.get("id") == "closed")
+    out.append(("node job: the closed directories are fetched on this runner right after the checkout, before `up` orders a node, and the one fetch step has the key and "
+                "nothing else in its env; prepare sends what it left",
+                steps.index(closed) == 1 and steps.index(closed) < steps.index(up) and "fetch_closed.py" in closed["run"] and "--require-key" in closed["run"]
+                and closed["env"] == {"CLOSED_SOURCE_DEPLOY_KEY": "${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}"}
+                and steps[-1]["env"]["CLOSED_ARGS"] == "${{ steps.closed.outputs.closed_args }}" and "$CLOSED_ARGS" in steps[-1]["run"]
+                and "CLOSED_SOURCE_DEPLOY_KEY" not in json.dumps(steps[-1]) and "CLOSED_SOURCE_DEPLOY_KEY" not in json.dumps(up)))
     out.append(("node job: the cache actions are pinned by sha, the same as the other jobs' of this file",
                 restore["uses"].startswith("actions/cache/restore@") and save["uses"].startswith("actions/cache/save@")
                 and all(re.match(r"^actions/cache/(restore|save)@[0-9a-f]{40}$", s["uses"]) for s in cache) and {s["uses"] for s in cache} <= elsewhere))
@@ -2240,7 +2312,8 @@ RUNNER_ENV = {"GITHUB_RUN_ID": "5", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_REF_NAME"
               "GITHUB_REPOSITORY": "o/r", "GITHUB_OUTPUT": os.devnull, "RUNNER_TEMP": "runner-temp"}
 STEP_VALUES = {"LATITUDE_API_KEY": KEY, "LATITUDE_PROJECT": PROJECT, "RUNNER_ADMIN_TOKEN": "ADMIN", "GH_TOKEN": "TOKEN", "KIND": "release",
                "TAG": "firefox-99", "COMPILE_CACHE": "gha", "CORE_REF": "core-x", "WRAPPER_REF": "wrap-y", "GTESTS": "true",
-               "GTEST_FILTER_INPUT": "X*", "STOP_AFTER": "", "RELAUNCH_OF": "", "ONLY_IF": "--if-legs-done", "LATITUDE_EXCLUDE_SITES": ""}
+               "GTEST_FILTER_INPUT": "X*", "STOP_AFTER": "", "RELAUNCH_OF": "", "ONLY_IF": "--if-legs-done", "LATITUDE_EXCLUDE_SITES": "",
+               "CLOSED_ARGS": ""}
 
 
 def workflow():
@@ -2342,7 +2415,13 @@ def group_workflow_steps():
         seen.append((run, attempt, github.repo, Path(work).as_posix()))
         return "feedface"
 
+    closed_given = []
+
+    def fake_prepare_closed(latitude, github, run, attempt, make_ssh, work, closure, *rest, upstream=None, **kwargs):
+        closed_given.append(kwargs.get("closed"))
+
     def fake_prepare(latitude, github, run, attempt, make_ssh, work, closure, *rest, upstream=None, **kwargs):
+        fake_prepare_closed(latitude, github, run, attempt, make_ssh, work, closure, *rest, upstream=upstream, **kwargs)
         prepared.append((run, attempt, github.repo, Path(work).as_posix(), Path(closure).as_posix(), bool(upstream)))
     # From an empty directory: where the job runs, .series/UPSTREAM.json exists, and on a
     # developer's machine it may not; the case is the one where it cannot be read.
@@ -2353,6 +2432,7 @@ def group_workflow_steps():
             written = Path(empty) / "output"
             up_code, up_printed, up_said, _, _ = run_step(up_step, [[]], wrap={"bring_up": fake_up}, GITHUB_OUTPUT=str(written))
             code, printed, said, _, _ = run_step(node_step, [[]], wrap={"prepare": fake_prepare})
+            run_step(node_step, [[]], wrap={"prepare": fake_prepare_closed}, CLOSED_ARGS="--closed gfx/idwr=/runner/closed-source/gfx-idwr/firefox/gfx/idwr")
             key_line = written.read_text(encoding="utf-8")
         finally:
             os.chdir(here)
@@ -2362,6 +2442,8 @@ def group_workflow_steps():
     out.append(("node steps: `prepare` reaches prepare once, from its own names, with the same work directory and the closure's directory, and prints "
                 "nothing a log would keep",
                 code == 0 and printed == "" and prepared == [("5", "1", "o/r", "runner-temp/build-node", "runner-temp/node-debs", False)]))
+    out.append(("node step: prepare is handed the closed directories the fetch step left, dest by dest, and none when it left none",
+                closed_given == [{}, {"gfx/idwr": "/runner/closed-source/gfx-idwr/firefox/gfx/idwr"}]))
     out.append(("node step: an UPSTREAM.json it cannot read costs the head start only, never the run",
                 code == 0 and "no tag fetched ahead" in said))
     out.append(("node steps: no leg in their names: the node is the run's, for every leg",
