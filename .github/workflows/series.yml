@@ -21,6 +21,8 @@ jobs:
       contents: read
     with:
       wrapper_ref: main
+    secrets:
+      CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
 
   # The verdict of the workflow: the one check to require. It runs when the checks failed or
   # were skipped, and refuses anything but success.
