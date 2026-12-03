@@ -386,7 +386,7 @@
   "from": 1,
   "to": 12,
   "folder": "fingerprint/screen-window/geometry",
-  "reason": "a GTK window with no window manager reads the declared frame: maximize/unmaximize wrap-calls and four client-area guards (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines); r5: a maximize asked before the window is shown is recorded and applied at Show, and a move leaves the maximized mode first (two calls of one member, +2); r6: one more TEMPORARY StealthFrame log call (+1); temporary, removed before the series PR",
+  "reason": "a GTK window with no window manager reads the declared frame: maximize/unmaximize wrap-calls and four client-area guards (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines); r5: a maximize asked before the window is shown is recorded and applied at Show, and a move leaves the maximized mode first (two calls of one member, +2); r6: one more TEMPORARY StealthFrame log call (+1); temporary, removed before the series PR; r7: the GTK client offset is the window's own (bc7f2cab65): the GetClientOffset hook is gone, 13→12; the old 14 was one above the 13 lines e72/r6 carried",
   "decided_by": "diff read, approved by pm 02/12",
   "date": "2026-12-01",
   "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window",
