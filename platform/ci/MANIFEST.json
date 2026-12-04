@@ -255,7 +255,7 @@
   "scripts/ci/test_release_builder.py": "89c08019ecac1466489e3b48a4be07342b601cba2eaa79db07b99b9eac157221",
   "scripts/ci/test_release_checks.py": "f378b4105ceb3f82b55e2cf70ba1e2a303f95f2433ff8bd0ada5437467cb6825",
   "scripts/ci/test_release_graph_unchanged.py": "fba6f5929ffe17fbcb0c0180a7d5e7703ca03389443806c3bd6133a3accd0b5a",
-  "scripts/ci/test_release_path.py": "5bd7d32b0fcb66af85750804186b9157e40170a214cade8d12e267e5d00ed699",
+  "scripts/ci/test_release_path.py": "99d95820e88da1f0db50cf46a7b338bb26a5bb6bdbd377774669dadbe4291518",
   "scripts/ci/test_release_symbols.py": "a1415d967b02c753422ac09b7e030c78e526d2023009b037874bbe50ec95064b",
   "scripts/ci/test_workflow_steps_bind.py": "ed5b74f6b0dadfda2ed788c505d6abc8c1e30161aa29299a92d43218551950bf",
   "scripts/ci/test_xpcshell_run.py": "76b70cb6be571d53f703ee880e508144441668ead2e601d7be9b3d7fdee1bb09",
