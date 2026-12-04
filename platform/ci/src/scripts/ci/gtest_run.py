@@ -65,7 +65,8 @@ WINDOWS_ONLY = {"StealthBundledCollection", "StealthFallbackNames", "StealthFont
                 "StealthTextQuality", "StealthOwnBinaries", "StealthWindowInputDesktop", "StealthExclusivePort",
                 "StealthBundleDWrite", "StealthDeclaredFrameWin"}
 LINUX_ONLY = {"StealthFcFontList", "StealthFontMetrics", "StealthGlyphCoverage", "StealthBundleFTFace",
-              "StealthFcEmptyConfig", "StealthFcDeclaredOptions", "StealthFcDeclaredFamilies", "StealthFcDescriptor"}
+              "StealthFcEmptyConfig", "StealthFcDeclaredOptions", "StealthFcDeclaredFamilies", "StealthFcDescriptor",
+              "StealthPasswordCharacterCore"}
 NOT_ON = {"linux": {"StealthWebGPUAdapter", "StealthWebGPUInstanceEnv"} | WINDOWS_ONLY,
           "win": {"StealthWebGPUBundledVulkan", "StealthFcBundleFonts"} | LINUX_ONLY}
 # Single tests that exist on one platform only inside a suite that exists on both ("Suite.Name"), read by the named hook tests judge
