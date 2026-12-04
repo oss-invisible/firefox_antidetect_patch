@@ -125,7 +125,7 @@ def cases() -> list:
     keep = [s for s in package if (s.get("with") or {}).get("name") == "junitpart-py-package-ab"]
     add("package: its part is junitpart-py-package-ab, uploaded whatever happened before (if: always()), right after the tests, from junit-py (files under package-ab/)",
         len(keep) == 1 and always(keep[0]) and keep[0]["with"]["path"] == "junit-py" and package.index(keep[0]) == package.index(pytest_step[0]) + 1)
-    ab = [s for s in package if "ab_package.py" in str(s.get("run", "")) and "explain" in str(s.get("run", ""))]
+    ab = [s for s in package if '"$AB" explain' in str(s.get("run", ""))]
     add("package: the verdict of the job is unchanged: the A/B step still ends with `exit \"$RED\"` and has no continue-on-error",
         len(ab) == 1 and "continue-on-error" not in ab[0] and 'exit "$RED"' in ab[0]["run"])
 

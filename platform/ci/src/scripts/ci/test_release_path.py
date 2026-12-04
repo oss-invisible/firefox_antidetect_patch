@@ -34,26 +34,17 @@ sys.path.insert(0, str(HERE))
 import background  # noqa: E402
 import gh_expr as e  # noqa: E402
 import gtest_run  # noqa: E402
+import gtest_suites  # noqa: E402
 import legs  # noqa: E402
 import linker_shim  # noqa: E402
 import test_red_on_old as red_on_old  # noqa: E402
 
 ROOT = HERE.parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
-# The filter of run 41402916724, from its log, with the suites added to the default since (StealthSessionUdpProxy, StealthDeclaredNetwork, StealthSocksUdpPool, TestStealthTRRContext, TestStealthSocksCredentials, TestStealthSessionResolver, StealthIceResolverContext, StealthUdpProxyBirth).
-GREEN_FILTER = ("StealthGfxFeatureStatus.*:StealthWebGPUAdapter.*:StealthWebGPUDeclaration.*:StealthWebGPUBundledVulkan.*:Steal"
-                "thWebGPUInstanceEnv.*:StealthFullscreen.*:StealthScaleDeclaration.*:StealthWindowGeometry.*:StealthGLMultisamp"
-                "le.*:StealthWebGLParams.*:StealthFrameCrash.*:StealthJugglerEventId.*:StealthSessionUdpProxy.*:StealthDeclaredNetwork.*:StealthSock"
-                "sUdpPool.*:TestStealthTRRContext.*:TestStealthSocksCredentials.*:TestStealthSessionResolver.*:StealthIceResolv"
-                "erContext.*:StealthUdpProxyBirth.*:StealthNrSocketBirth.*:StealthPcUdpProxyKinds.*:StealthTcpProxyRoad.*:Steal"
-                "thPcProxyConfig.*:StealthInputEventBirth.*:StealthKeyBirthScope.*:StealthBirthOrder.*:StealthFcBundleFonts.*:S"
-                "tealthAudioNoise.*:StealthBundledCollection.*:StealthGlyphCoverage.*:StealthBundleHooks.*:StealthFontListHooks"
-                ".*:StealthDebugger.*:StealthWindowInputDesktop.*:StealthPrefSanitize.*:TestStealthLinkClickAfter.*:TestStealth"
-                "LoadInfo.*:TestStealthDocShellDefaults.*:StealthCanvasProjection.*:StealthDocumentLanguage.*:StealthFallbackNa"
-                "mes.*:StealthFcFontList.*:StealthFontList.*:StealthFontMetrics.*:StealthMediaDeclaration.*:StealthOwnBinaries."
-                "*:StealthQuotaEstimate.*:StealthTextQuality.*:StealthTtcFace.*:StealthWebGPUExternalTexture.*:Intl_Locale_Stea"
-                "lthSystemLocales.*:Idwr.*:"
-                "StealthBranding.*:StealthCanvasUtils.*:StealthDragGesture.*:StealthHttp3Socks.*:StealthJugglerCoalesce.*:StealthJugglerMouseAck.*:StealthMouseEventCopy.*:StealthMouseEventIPC.*:StealthNsProxyInfoKinds.*:StealthSocksUdpLayer.*:StealthStackFrames.*:StealthStartupCache.*:StealthTimezone.*:StealthExclusivePort.*:StealthCallerObject.*:StealthSurfaceFlags.*:StealthMediaEnumeration.*:StealthCanvasPageSnapshot.*:TestStealthLookupLoadInfo.*:StealthScreenToReal.*:StealthChromeOffset.*:StealthHardwareConcurrency.*:StealthDesignFont.*:StealthBundleDWrite.*:StealthBundleFTFace.*:StealthBundleFileCache.*")
+# The series' tools/gtest-suites.json as the series writes it (a fixture of the same shape), and the filter the plan builds from it: no list of suites is written here.
+SUITES_FILE = HERE / "testdata" / "gtest-suites.json"
+SUITES = gtest_suites.load(SUITES_FILE)
+FILTER = gtest_suites.default_filter(SUITES)
 GTEST_JOBS = ("gtest-linux", "gtest-cross")
 COMPILE_ONLY_IF = "needs.plan.outputs.stop_after != 'objects'"
 # The steps of a build leg that come after the objects, and are for the browser's build and its package: a compile-only run (stop_after=objects) runs none.
@@ -65,10 +56,10 @@ OBJECTS_STEP = "Our objects first - every directory the series touches, compile 
 CONFIGURE_FILES = ("moz.configure", "toolkit/moz.configure", "js/moz.configure", "browser/moz.configure", "build/moz.configure/*.configure")
 
 
-def context(gtests="true", attempt="1", gtest_filter=GREEN_FILTER, environment="self-hosted", node=True, leg="linux-x86_64", stop_after=""):
+def context(gtests="true", attempt="1", gtest_filter=FILTER, environment="self-hosted", node=True, leg="linux-x86_64", stop_after=""):
     # The gtests and the filter come from the plan's outputs (an automatic run has no
     # inputs); `inputs` stays for what only a run by hand carries.
-    return {"github": {"event": {"inputs": {"gtests": gtests, "gtest_filter": gtest_filter}}, "run_attempt": attempt, "run_id": "7"},
+    return {"github": {"event": {"inputs": {"gtest_filter": gtest_filter}}, "run_attempt": attempt, "run_id": "7"},
             "inputs": {"gtest_filter": gtest_filter}, "runner": {"environment": environment, "os": "Linux", "arch": "X64"},
             "needs": {"plan": {"outputs": {"gtests": gtests, "gtest_filter": gtest_filter, "stop_after": stop_after}}},
             "matrix": {"leg": leg, "node": node}}
@@ -76,7 +67,7 @@ def context(gtests="true", attempt="1", gtest_filter=GREEN_FILTER, environment="
 
 def outcome(jobs, forced, gtests="true", kind="release", cancelled=False, attempt="1", plan_attempt="1", stop_after=""):
     outputs = {"plan": {"kind": kind, "attempt": plan_attempt, "node_label": "latitude-7-%s" % plan_attempt,
-                        "gtests": gtests, "gtest_filter": GREEN_FILTER, "stop_after": stop_after}}
+                        "gtests": gtests, "gtest_filter": FILTER, "stop_after": stop_after}}
     base = {"plan": "success", "node": "success", "build": "success"}
     return e.jobs_after(jobs, dict(base, **forced), context(gtests, attempt, stop_after=stop_after), outputs, cancelled)
 
@@ -155,7 +146,7 @@ with open(env["GTEST_OUTPUT"][5:], "w") as f:
 if env.get("FAKE_CRASH") and suite.startswith(env["FAKE_CRASH"]):
     import signal
     if env.get("FAKE_CORES"):
-        open(os.path.join(env["FAKE_CORES"], "core." + str(os.getpid())), "w").write("core")
+        open(os.path.join(env["FAKE_CORES"], "core.Fake." + str(os.getpid()) + ".1796087906"), "w").write("core")
     os.kill(os.getpid(), signal.SIGSEGV)
 sys.exit(3 if env.get("FAKE_FAIL") and suite.startswith(env["FAKE_FAIL"]) else 0)
 """ % str(record), encoding="utf-8", newline="\n")
@@ -199,11 +190,10 @@ def group_compile_only(doc) -> list:
                 and "steps.objects.outcome == 'failure'" in steps["Compile cache - save this leg's"]["if"]))
     plan_run = next(st["run"] for st in jobs["plan"]["steps"] if st.get("id") == "plan")
     plan_env = next(st["env"] for st in jobs["plan"]["steps"] if st.get("id") == "plan")
-    out.append(("compile-only: the input reaches the plan, and the plan's output reaches the re-launch of a lost machine",
+    out.append(("compile-only: the input reaches the plan, and the plan's output reaches the legs and the gate (nothing re-launches a run with it any more)",
                 plan_env.get("STOP_AFTER") == "${{ inputs.stop_after }}" and '--stop-after "$STOP_AFTER"' in plan_run
                 and jobs["plan"]["outputs"].get("stop_after") == "${{ steps.plan.outputs.stop_after }}"
-                and all(next(st for st in jobs[w]["steps"] if st.get("id") == "watch")["env"].get("STOP_AFTER") == "${{ needs.plan.outputs.stop_after }}"
-                        for w in ("watch-1", "watch-2"))))
+                and all("STOP_AFTER" not in next(st for st in jobs[w]["steps"] if st.get("id") == "watch")["env"] for w in ("watch-1", "watch-2"))))
     inputs = doc[True]["workflow_dispatch"]["inputs"]
     out.append(("compile-only: stop_after is an input, empty by default",
                 inputs["stop_after"]["default"] == "" and inputs["stop_after"]["type"] == "string"))
@@ -222,29 +212,25 @@ def group_gtest(doc) -> list:
     jobs = doc["jobs"]
     out = []
     inputs = doc[True]["workflow_dispatch"]["inputs"]
-    out.append(("gtests: the default filter is what the green candidate ran", inputs["gtest_filter"]["default"] == GREEN_FILTER))
-    # Every suite of a gtest of ours in the UDP line is in the default filter (run 43203723323: StealthNrSocketBirth and
-    # StealthPcUdpProxyKinds were built and NEVER run, because the filter is a list written by hand).
-    import re as _re
-    suites = set()
-    for folder in ("dom/media/webrtc", "netwerk"):
-        for path in (ROOT / folder).rglob("Test*Stealth*.cpp"):
-            suites |= set(_re.findall(r"^TEST(?:_F|_P)?\(\s*(\w+)\s*,", path.read_text(encoding="utf-8", errors="replace"), _re.M))
-    default = inputs["gtest_filter"]["default"].split(":")
-    missing = sorted(x for x in suites if x + ".*" not in default)
-    out.append(("gtests: every suite of a gtest of ours under netwerk/ and dom/media/webrtc/ is in the default filter (%s)" % ", ".join(missing),
-                len(suites) >= 8 and not missing))
+    # The default filter is nobody's text: the input is empty, and the plan builds the filter from the series' tools/gtest-suites.json (a run that names none runs every suite
+    # of it: scripts/release_plan.py, tested by scripts/test_release_plan.py). The three places that held the list by hand (this input, the plan, the tests) hold none.
+    out.append(("gtests: the workflow has no list of suites of its own: the input gtest_filter is empty by default, and its description names the series' file",
+                inputs["gtest_filter"]["default"] == "" and "tools/gtest-suites.json" in inputs["gtest_filter"]["description"]
+                and not re.search(r"Stealth\w+\.\*:Stealth\w+\.\*", WORKFLOW.read_text(encoding="utf-8"))))
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     import release_plan
-    out.append(("gtests: the plan's default filter (release_plan.py) is the workflow's",
-                release_plan.DEFAULT_GTEST_FILTER == inputs["gtest_filter"]["default"]))
-    # A gtest of ours that no filter names is a test nobody runs: the suites of the Juggler's hooks are written in
-    # dom/base/test/gtest and are in the default filter.
-    root = Path(__file__).resolve().parents[2]
-    sources = "\n".join(p.read_text(encoding="utf-8") for p in (root / "dom" / "base" / "test" / "gtest").glob("Test*.cpp"))
-    for suite in ("StealthFrameCrash", "StealthJugglerEventId"):
-        out.append(("gtests: the suite %s has tests and the default filter runs it" % suite,
-                    ("TEST(%s," % suite) in sources and (suite + ".*") in inputs["gtest_filter"]["default"].split(":")))
+    plan_run = next(st["run"] for st in jobs["plan"]["steps"] if st.get("id") == "plan")
+    out.append(("gtests: the plan has no default list (release_plan.DEFAULT_GTEST_FILTER is gone) and is handed the series' file at the series' commit",
+                not hasattr(release_plan, "DEFAULT_GTEST_FILTER") and '--gtest-suites .series/tools/gtest-suites.json' in plan_run
+                and any(st.get("with", {}).get("path") == ".series" and "actions/checkout" in st.get("uses", "") for st in jobs["plan"]["steps"][:1])))
+    import yaml
+    republish = next(st["run"] for st in yaml.safe_load((WORKFLOW.parent / "republish.yml").read_text(encoding="utf-8"))["jobs"]["plan"]["steps"]
+                     if st.get("id") == "plan")
+    out.append(("gtests: republish.yml's plan is handed the same file", "--gtest-suites .series/tools/gtest-suites.json" in republish))
+    for job in GTEST_JOBS:
+        run_step = next(st for st in jobs[job]["steps"] if st.get("name") == "Engine gtests (gtests=true only)")
+        out.append(("gtests: %s hands gtest_run.py the series' tools/gtest-suites.json, the one list of which suite is on which platform" % job,
+                    "--gtest-suites .series/tools/gtest-suites.json" in run_step["run"]))
     # three readers: the two gtest jobs and the step that records the filter in `source-commit` for the reuse
     # (a run that reuses these bytes must have run the gtests it would run: scripts/ci/reuse_run.py). None of them falls back on `*`.
     values = []
@@ -257,7 +243,7 @@ def group_gtest(doc) -> list:
                     values.append((job, str(value)))
     out.append(("gtests: an empty filter never turns into *: no job falls back on its own (%d read it)" % len(values),
                 len(values) == 3 and all(e.render(v, context(gtest_filter="")) == "" for _, v in values)
-                and all(e.render(v, context()) == GREEN_FILTER for _, v in values)))
+                and all(e.render(v, context()) == FILTER for _, v in values)))
     linux = jobs["gtest-linux"]
     steps = {s.get("name", ""): s for s in linux["steps"]}
     run = steps["Engine gtests (gtests=true only)"]["run"]
@@ -309,7 +295,7 @@ def group_gtest(doc) -> list:
             os.environ.update(FAKE_SUITES=suites, FAKE_FAIL=fail)
             said = []
             try:
-                code = gtest_run.run(root, gtest_filter, out=said.append)
+                code = gtest_run.run(root, gtest_filter, out=said.append, gtest_suites=SUITES)
             finally:
                 os.environ.clear()
                 os.environ.update(old)
@@ -340,13 +326,36 @@ def group_gtest(doc) -> list:
         out.append(("gtests: a name in the negative part is not asked for", go("SuiteA.*:SuiteB.*-Gone.*")[0] == 0))
         out.append(("gtests: a suite of the other platform only is no loss here, of this one it is",
                     go("SuiteA.*:StealthWebGPUAdapter.*")[0] == 0 and go("SuiteA.*:StealthWebGPUBundledVulkan.*")[0] != 0))
+        # the platform of each suite is the series' list's: StealthBundleFTFace is Linux-only (a Windows leg that named it said "the filter names suites that are
+        # not there"), StealthBundleDWrite Windows-only; a suite the list marks is not asked for on the other leg, one it does not is
+        code, calls, said = go("SuiteA.*:StealthBundleDWrite.*")
+        out.append(("gtests: Linux: the Windows-only suite of the series' list (StealthBundleDWrite) is no loss", code == 0))
+        code, calls, said = go("SuiteA.*:StealthBundleFTFace.*")
+        out.append(("gtests: Linux: the Linux-only suite of the series' list (StealthBundleFTFace) that is not there is the error, named",
+                    code != 0 and any("StealthBundleFTFace" in l for l in said)))
+        out.append(("gtests: Linux: the Linux-only suite is there and run", go("SuiteA.*:StealthBundleFTFace.*", suites="SuiteA StealthBundleFTFace")[0] == 0))
+        grown = SUITES + [{"suite": "StealthANewWindowsSuite", "windows_only": True, "linux_only": False}]
+
+        def go_with(rows, gtest_filter):
+            old = dict(os.environ)
+            os.environ.update(FAKE_SUITES="SuiteA", FAKE_FAIL="")
+            said = []
+            try:
+                return gtest_run.run(root, gtest_filter, out=said.append, gtest_suites=rows), said
+            finally:
+                os.environ.clear()
+                os.environ.update(old)
+        out.append(("gtests: a suite added to the series' list as Windows-only is no loss on Linux with no other change; without it in the list it is the error",
+                    go_with(grown, "SuiteA.*:StealthANewWindowsSuite.*")[0] == 0 and go_with(SUITES, "SuiteA.*:StealthANewWindowsSuite.*")[0] != 0))
+        code, said = go_with(None, "SuiteA.*")
+        out.append(("gtests: with no list of the series' suites the run is red, saying so", code != 0 and any("gtest-suites.json" in l for l in said)))
         kept = tree / "kept"
 
         def go_kept():
             old = dict(os.environ)
             os.environ.update(FAKE_SUITES="SuiteA SuiteB/x", FAKE_FAIL="")
             try:
-                return gtest_run.run(root, "Suite*", reports=kept, out=lambda _: None)
+                return gtest_run.run(root, "Suite*", reports=kept, out=lambda _: None, gtest_suites=SUITES)
             finally:
                 os.environ.clear()
                 os.environ.update(old)
@@ -360,7 +369,7 @@ def group_gtest(doc) -> list:
         old = dict(os.environ)
         os.environ.update(FAKE_SUITES="StealthSessionUdpProxy SuiteB", FAKE_FAIL="")
         try:
-            logged_code = gtest_run.run(root, "*", reports=logged_kept, out=lambda _: None)
+            logged_code = gtest_run.run(root, "*", reports=logged_kept, out=lambda _: None, gtest_suites=SUITES)
         finally:
             os.environ.clear()
             os.environ.update(old)
@@ -388,7 +397,7 @@ def group_gtest(doc) -> list:
             said = []
             try:
                 code = gtest_run.run(root, "Suite*", reports=crash_kept, out=said.append,
-                                     cores=cores if with_cores else None, debugger=str(gdb))
+                                     cores=cores if with_cores else None, debugger=str(gdb), gtest_suites=SUITES)
             finally:
                 os.environ.clear()
                 os.environ.update(old)
@@ -412,7 +421,7 @@ def group_gtest(doc) -> list:
         cores_run = steps["Engine gtests (gtests=true only)"]["run"]
         out.append(("gtests: Linux installs gdb with the display, points core_pattern at the job, and hands gtest_run the directory",
                     deps.get("with", {}).get("packages") == "xvfb gdb" and "$(cat /tmp/linux-deps/roots.txt)" in display
-                    and cores_run.index("mkdir -p gtest-cores") < cores_run.index('kernel.core_pattern="$PWD/gtest-cores/core.%p"')
+                    and cores_run.index("mkdir -p gtest-cores") < cores_run.index('kernel.core_pattern="$PWD/gtest-cores/core.%e.%p.%t"')
                     < cores_run.index("--cores gtest-cores")))
         (root / "bin" / "firefox").rename(root / "bin" / "firefox.exe")
         code, calls, said = go("SuiteA.*:SuiteB.*")
@@ -421,6 +430,8 @@ def group_gtest(doc) -> list:
                     and calls[0]["env"].get("MOZ_GMP_PATH", "").count("gmp-fake") == 2 and all(c["cwd"] == str(root / "gtest") for c in calls)))
         out.append(("gtests: Windows: the suite only Linux has is no loss, one Windows has is",
                     go("SuiteA.*:StealthWebGPUBundledVulkan.*")[0] == 0 and go("SuiteA.*:StealthWebGPUAdapter.*")[0] != 0))
+        out.append(("gtests: Windows: the real case, StealthBundleFTFace (Linux-only in the series' list) is no loss; StealthBundleDWrite (Windows-only) that is not there is the error",
+                    go("SuiteA.*:StealthBundleFTFace.*")[0] == 0 and go("SuiteA.*:StealthBundleDWrite.*")[0] != 0))
     suites_py = ROOT / "testing" / "gtest" / "suites.py"
     if suites_py.is_file():
         spec = {}
@@ -429,7 +440,7 @@ def group_gtest(doc) -> list:
         made = list(spec["suite_filters"](names))
         # Mozilla's leaves a ":" on the last suite's list, and an empty pattern matches nothing.
         same = all(f.create(flt).rstrip(":") == gtest_run.only_suite(flt, names, f.suite)
-                   for f in made for flt in ("*", "A*:B*", "A*-A.x", GREEN_FILTER))
+                   for f in made for flt in ("*", "A*:B*", "A*-A.x", FILTER))
         regex = "SuiteA.\n  One\nC/D.  # TypeParam = int\n  Two\nnoise\n"
         out.append(("gtests: the same filters and suite names as Mozilla's testing/gtest/suites.py",
                     same and gtest_run.suite_names(regex) == ["SuiteA", "C/D"]))
@@ -463,7 +474,7 @@ def group_build_steps(doc) -> list:
 
     def ctx(outcome_, worth_="true", environment="self-hosted", hit=""):
         c = context(environment=environment)
-        c["needs"] = {"plan": {"outputs": {"compile_cache": "gha"}}}
+        c["needs"] = {"plan": {"outputs": {"compile_cache": "disk"}}}
         c["steps"] = {"build": {"outcome": outcome_, "outputs": {"compiled": "true"}}, "cache-worth": {"outputs": {"save": worth_}},
                       "toolchains": {"outputs": {"cache-hit": hit}}}
         return c
@@ -619,7 +630,7 @@ def group_build_steps(doc) -> list:
                     and "obj-rel/dist/bin/libxul.so.time-trace" in str(steps["Upload this leg's events"]["with"]["path"])
                     and "**" not in str(steps["Upload this leg's events"]["with"]["path"])))
         # The trace of candidate 41912498170: 320 s of serial optimisation, then 428 s of code
-        # generation on one thread. Federico chose partitions (04/11): as many as the threads of
+        # generation on one thread. The rule is partitions: as many as the threads of
         # the L3 group the link is pinned to, on both legs, and never through configure.
         # Not on Windows: there the split broke small executables, then xul.dll itself, an SEH
         # filter split from its function (llvm.localrecover, candidates 41989284692 and
@@ -689,7 +700,7 @@ def group_beside(doc) -> list:
                 all(s.get("continue-on-error") is True for s in (worth, save, tools))))
     c = context()
     c["steps"] = {"build": {"outcome": "success", "outputs": {"compiled": "false"}}, "toolchains": {"outputs": {"cache-hit": ""}}, "cache-worth": {"outputs": {"save": "true"}}}
-    c["needs"] = {"plan": {"outputs": {"compile_cache": "gha"}}}
+    c["needs"] = {"plan": {"outputs": {"compile_cache": "disk"}}}
     out.append(("beside the link: its step waits on the node, not on GitHub's runners, not on a cancel",
                 e.step_runs(end, c, failed=True) and not e.step_runs(end, c, cancelled=True)
                 and not e.step_runs(end, dict(c, matrix={"node": False, "leg": "linux-x86_64"}))))

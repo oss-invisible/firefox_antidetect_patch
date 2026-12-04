@@ -149,8 +149,13 @@ One per folder without `BACKPORT.json`, directly in the folder, written by hand,
 | `{"relation": "defect", "upstream": "not-filed"}` | A defect of Mozilla's that nobody has reported |
 | `{"relation": "defect", "upstream": "https://bugzilla.mozilla.org/show_bug.cgi?id=<N>"}` | The same, with the bug Mozilla has |
 | the defect shapes plus `"fixed_in": "FIREFOX_<N>_<M>_RELEASE"` | The release that ships Mozilla's fix: at or before `mozilla_tag` `check` is red, at or before the target of a port `port` stops |
+| the defect shapes plus `"cost": "memory"`, `"cpu"` or `"broken"` | The real cost of the defect for the user ([port-08](decisions/port-08-a-mozilla-defect-waits-for-the-port.md)): a defect that is new against `origin/main` has one, a product has none |
 
 No other key, no other value, no path and no other URL. A backport is derived from its `BACKPORT.json`, never written here. `export` neither creates nor edits the file.
+
+## BACKPORT.json
+
+One per backport folder, by hand. Besides the fields of its kind ([backport-01](decisions/backport-01-upstream-code-as-is.md), [port-04](decisions/port-04-backport-as-commits.md)) it carries `purpose` and `reason`: `purpose` is `feature` (code a feature of ours needs, the `reason` names the feature) or `legacy-defect` (a backport of a defect of Mozilla's that main already carried, the `reason` names the defect; red on a `BACKPORT.json` that is new against `origin/main`). Rule: [port-08](decisions/port-08-a-mozilla-defect-waits-for-the-port.md).
 
 ## Budgets and debt
 

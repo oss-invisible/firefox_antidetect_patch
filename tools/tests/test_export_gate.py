@@ -77,6 +77,7 @@ def test_a_red_gate_stops_the_export(monkeypatch):
     monkeypatch.setattr(export_gate, "prepare_tree", lambda source, head: Path("tree"))
     monkeypatch.setattr(export_gate, "run_node_tests", lambda tree, node: ["a node test is red"])
     monkeypatch.setattr(export_gate, "run_tree_python_tests", lambda tree: [])
+    monkeypatch.setattr(export_gate, "run_tree_rules", lambda tree, root: [])      # the rules of the round on this tree: the tests of their own
     written = []
     with pytest.raises(SystemExit, match="a node test is red"):
         export_gate.gate(Path("src"), "head", written.append)

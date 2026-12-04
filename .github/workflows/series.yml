@@ -17,7 +17,9 @@ permissions:
 jobs:
   checks:
     uses: ./.github/workflows/checks.yml
+    # actions: read for the job regressions-prove of checks.yml (a gtest: row is proved through the GitHub API); a called workflow holds no more than its caller gives.
     permissions:
+      actions: read
       contents: read
     with:
       wrapper_ref: main

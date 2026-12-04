@@ -136,25 +136,62 @@ APT=(apt-get -q
   -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60
   -o Acquire::ForceIPv4=true)
 
-# apt's own call held to what is left of the deadline: a stop names the archive instead of the step's timeout cutting the log off.
+# apt's own call held to what is left of the deadline. It never exits: a caller redirects apt's output into a log, and an exit from in here would
+# land inside that redirection, so the reason would be written to the log and the step would end with nothing on the console. It returns apt's status,
+# or 124 when the deadline is spent (before the call, or by timeout's TERM or, after its 10 s grace, KILL); the caller reads it outside the redirection.
 bounded() {
   local left=$(( DEADLINE_S - ($(date +%s) - BEGAN) )) rc=0
-  [ "$left" -gt 0 ] || die "$ARCHIVE did not answer in time: the indexes or packages were not done in ${DEADLINE_S} s"
+  [ "$left" -gt 0 ] || return 124
   timeout -k 10 "$left" "$@" || rc=$?
-  [ "$rc" != 124 ] || die "$ARCHIVE did not answer in time: the indexes or packages were not done in ${DEADLINE_S} s"
+  if [ "$rc" = 137 ] && [ "$(( $(date +%s) - BEGAN ))" -ge "$DEADLINE_S" ]; then rc=124; fi
   return "$rc"
 }
 
+# What a failed apt call leaves for whoever reads the step: the tail of its log, the packages it had started to fetch ("Get:" lines: apt -q prints one per
+# item when its transfer starts, so the last ones are the packages in flight) and the .debs that are only partly there (apt writes them to partial/ until
+# they are whole). On stderr, outside the redirection of the call, before the die line.
+show_log() {
+  echo "-- the last lines apt wrote ($1):" >&2
+  tail -n 150 "$1" >&2 || true
+}
+show_progress() {
+  local started
+  started="$(grep -c '^Get:' "$1" || true)"
+  echo "-- $started \"Get:\" lines in the log; the last ones, the packages apt had started to fetch:" >&2
+  { grep '^Get:' "$1" || true; } | tail -n 5 >&2
+  echo "-- .debs finished: $(find "$DEBS" -maxdepth 1 -name '*.deb' | wc -l); partly downloaded (in $DEBS/partial):" >&2
+  { ls -l "$DEBS/partial" 2>/dev/null || true; } | sed '/^total /d' >&2
+}
+stopped() {
+  show_log "$1"; show_progress "$1"
+  die "$ARCHIVE did not answer in time: $2 not done in ${DEADLINE_S} s (the step stops here, with this log, instead of at the step's time limit). Fix: look at the last Get: line and the partial .deb above for the package or index that stalled, or raise NODE_DEPS_DEADLINE_S if the archive is only slow"
+}
+
+# -q (one level, not -qq): no progress bars in a file, but the "Get:" line of each package stays, which is what names the package a stall stopped on.
+# Acquire::http::Timeout and Acquire::https::Timeout (in APT above): a connection that gives no byte for 60 s fails, and Acquire::Retries tries again, so a
+# dead connection costs a retry and not the whole deadline; a connection that trickles is not covered by apt's timeouts, the deadline is what stops it.
 for try in $(seq "$TRIES"); do
-  bounded "${APT[@]}" -o APT::Update::Error-Mode=any update && break
+  rc=0
+  bounded "${APT[@]}" -o APT::Update::Error-Mode=any update > "$WORK/update.log" 2>&1 || rc=$?
+  if [ "$rc" = 0 ]; then cat "$WORK/update.log"; break; fi
+  [ "$rc" != 124 ] || stopped "$WORK/update.log" "the indexes"
+  show_log "$WORK/update.log"
   [ "$try" != "$TRIES" ] || die "the indexes of $ARCHIVE did not download in $TRIES tries"
   echo "   the indexes of $ARCHIVE failed (try $try), again in 20 s"; sleep 20
 done
 
 echo "== every .deb the list needs on the node's image"
 START="$(date +%s)"
-# apt's account of a refusal (the packages with unmet dependencies) is on its stdout: the log is shown whole when it fails.
-bounded "${APT[@]}" install -y --download-only --no-install-recommends "${PACKAGES[@]}" > "$WORK/install.log" 2>&1   || { cat "$WORK/install.log" >&2; die "apt could not resolve the list against the node's image ($ARCHIVE)"; }
+# apt's account of a refusal (the packages with unmet dependencies) is on its stdout: the log is shown when it fails, with the packages it was fetching.
+rc=0
+bounded "${APT[@]}" install -y --download-only --no-install-recommends "${PACKAGES[@]}" > "$WORK/install.log" 2>&1 || rc=$?
+if [ "$rc" = 124 ]; then stopped "$WORK/install.log" "the packages"; fi
+if [ "$rc" != 0 ]; then
+  echo "-- apt's log, whole (its account of a refusal names every package with an unmet dependency):" >&2
+  cat "$WORK/install.log" >&2
+  show_progress "$WORK/install.log"
+  die "apt could not resolve the list against the node's image ($ARCHIVE): apt-get exited $rc, its log is above"
+fi
 rm -rf "$DEBS/partial" "$DEBS/lock"
 shopt -s nullglob
 FILES=("$DEBS"/*.deb)

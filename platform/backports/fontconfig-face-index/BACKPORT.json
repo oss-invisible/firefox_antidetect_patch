@@ -10,5 +10,7 @@
    "sha256": "1a2281094596e86e9eed8c912179d9ad98449ef084b179ccf0dbc5713b1518b7"
   }
  },
- "drop_when": "the Mozilla tag of the series has commit 53aca1462bf3 (bug 2077661): the port (engine.py port, check --against <tag>) says so; then take this folder out"
+ "drop_when": "the Mozilla tag of the series has commit 53aca1462bf3 (bug 2077661): the port (engine.py port, check --against <tag>) says so; then take this folder out",
+ "purpose": "legacy-defect",
+ "reason": "Fixes Mozilla bug 2077661, where fontconfig answered a font collection with another face of the same file and WebRender drew the wrong face."
 }

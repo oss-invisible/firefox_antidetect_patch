@@ -221,11 +221,5 @@ test('the build lists the source, and the gtest runs in a suite the candidate fi
   assert.match(test, /TEST\(StealthDeclaredNetwork, AnIPv4MappedAddressIsLeftAloneBehindAProxyAndOnTheProxyHop\)/);
   for (const row of ['2001:db8::1', '::1', 'fe80::1', 'ff02::1', '::ffff:192.0.2.4', '::ffff:127.0.0.1', '::ffff:0:192.0.2.4', '::192.0.2.4', '"::"', '192.0.2.4'])
     assert.ok(test.includes(row), row);
-  // The candidate filter and the plan name the suite (checked where each file exists).
-  for (const rel of ['.github/workflows/release.yml', 'scripts/release_plan.py']) {
-    if (fs.existsSync(path.join(TREE, rel)))
-      assert.match(read(rel), /StealthDeclaredNetwork\.\*/, rel);
-    else
-      t.diagnostic(`${rel} is absent from this tree: its candidate-filter check is skipped`);
-  }
+  // The candidate runs every suite of tools/gtest-suites.json, which the series' `check` holds to every suite the source defines.
 });

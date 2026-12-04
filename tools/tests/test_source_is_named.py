@@ -68,7 +68,7 @@ def test_no_tool_names_a_path_of_one_machine():
         if not path.is_file() or "__pycache__" in path.parts or path in skip or any(s in path.parents for s in skip):
             continue
         data = path.read_bytes()
-        for needle in (b"C:/ff", b"C:/Users", b"C:" + bytes([92]) + b"ff", b"C:" + bytes([92]) + b"Users"):
+        for needle in (b"C:/f" + b"f", b"C:/Users", b"C:" + bytes([92]) + b"ff", b"C:" + bytes([92]) + b"Users"):
             if needle in data:
                 found.append("%s: %s" % (path.relative_to(ROOT), needle.decode().replace(chr(92), "/")))
     assert not found, found
