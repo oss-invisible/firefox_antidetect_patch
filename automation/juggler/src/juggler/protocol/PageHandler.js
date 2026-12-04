@@ -1038,13 +1038,15 @@ export class PageHandler {
     this._onFrameAttached(frame);
   }
 
-  // The frames held back that are below `frameId`, parents first (they were held in the order they attached).
+  // The frames held back that are below `frameId`, parents first (they were held in the order they attached). Each is
+  // seen again as its own parent is now: a frame whose parent still navigates, waits for its name or is held back itself
+  // stays held, because the commit of that parent would drop it from the client, and nothing would say it again.
   _announceHeldBackFramesBelow(frameId) {
     for (const [id, held] of [...this._heldBackFrames]) {
       if (!this._isBelow(held.parentFrameId, frameId))
         continue;
       this._heldBackFrames.delete(id);
-      this._onFrameAttached(held);
+      this._onFrameSeenByTheParent(held);
     }
   }
 
