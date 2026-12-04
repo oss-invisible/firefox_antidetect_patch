@@ -1,6 +1,7 @@
 {
  "modified": [
-  "modules/zlib/src/moz.build"
+  "modules/zlib/src/moz.build",
+  "third_party/rust/zlib-rs/src/c_api.rs"
  ],
  "added": {
   "modules/zlib/src/StealthZlibOsCode.mozbuild": "100644",
@@ -8,8 +9,8 @@
   "modules/zlib/src/stealth-gtest/moz.build": "100644"
  },
  "sha256": {
-  "modules/zlib/src/StealthZlibOsCode.mozbuild": "d3bd6e3853892d1403f990786cd8ab179e4e1b09e5fdebe45c93141b51c29d70",
-  "modules/zlib/src/stealth-gtest/TestStealthGzipHeader.cpp": "f771a07cf6983ee364aca12dc4571f5e8cdcf66535aaa24bff5c91b1ebbbbbc4",
+  "modules/zlib/src/StealthZlibOsCode.mozbuild": "59e5349c6ff35b9d1dd49dc09d6f050f4242c2da6272b65dc600e5deba4b9a87",
+  "modules/zlib/src/stealth-gtest/TestStealthGzipHeader.cpp": "30bd441280419b43cc913e4730ba75a7a62af4a306d6f4f15bf20edd0702c7b4",
   "modules/zlib/src/stealth-gtest/moz.build": "f00605a40141f657269adc90f3385683bfb440be9ce25369049ae3e98f0d40d6"
  },
  "inventory": [
@@ -24,7 +25,24 @@
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "end of modules/zlib/src/moz.build, after the -Wno-deprecated-non-prototype CFLAGS (include of StealthZlibOsCode.mozbuild)",
-   "notes": "One include line of StealthZlibOsCode.mozbuild, which defines OS_CODE as 10 for the in-tree zlib (the OS byte of the gzip header CompressionStream writes: 10 as retail Firefox on Windows, where zutil.h gives 3 on every other platform) and registers the gtest directory stealth-gtest.",
+   "notes": "One include line of StealthZlibOsCode.mozbuild, which registers the gtest directory stealth-gtest (the bytes of the gzip header CompressionStream writes; the OS byte itself is set in zlib-rs, which libxul links instead of this zlib under USE_LIBZ_RS).",
+   "verifier": {
+    "changed": [],
+    "why": "Written from the diff against the tag."
+   }
+  },
+  {
+   "file": "third_party/rust/zlib-rs/src/c_api.rs",
+   "category": "spoof",
+   "feature": "gzip-os-code",
+   "prefs": [],
+   "added": 1,
+   "removed": 1,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "gz_header::OS_CODE, the cfg!(unix) branch (the literal 3)",
+   "notes": "The OS byte of the gzip header CompressionStream writes (deflate.rs, gz_header::OS_CODE when no header is given): 10 in place of 3 under cfg!(unix), the value cfg!(windows) gives, as retail Firefox on Windows writes. With USE_LIBZ_RS (moz.configure, default on) the MOZ_Z_ symbols are libz-rs-sys's, so this is the deflate libxul runs.",
    "verifier": {
     "changed": [],
     "why": "Written from the diff against the tag."

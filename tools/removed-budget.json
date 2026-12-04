@@ -81,6 +81,7 @@
  "python/mozbuild/mozbuild/frontend/data.py|platform/build-tools": 2,
  "startupcache/StartupCache.cpp|platform/startup-cache": 1,
  "third_party/python/vsdownload/vsdownload.py|platform/build-tools": 1,
+ "third_party/rust/zlib-rs/src/c_api.rs|fingerprint/js-surface/gzip-os-code": 1,
  "toolkit/actors/AutoScrollParent.sys.mjs|fingerprint/screen-window/geometry": 1,
  "toolkit/actors/InputPickerParentCommon.sys.mjs|fingerprint/screen-window/geometry": 1,
  "toolkit/actors/SelectParent.sys.mjs|automation/input": 1,

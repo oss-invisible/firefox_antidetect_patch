@@ -2,14 +2,13 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-# The OS byte of the gzip header that CompressionStream writes (deflate.c,
-# "put_byte(s, OS_CODE)") is 10 on every platform: the value retail Firefox on
-# Windows writes, which zutil.h:156-157 gives under WIN32. Left to zutil.h:187,
-# any other platform writes 3 ("assume Unix"), a byte a page reads back from the
-# compressed output. On Windows the define is the same token as zutil.h's, so
-# the build is unchanged there. The gtest that pins the bytes is in
-# stealth-gtest/. One line in moz.build includes this file.
-
-DEFINES["OS_CODE"] = 10
+# The gtest that pins the bytes of the gzip header CompressionStream writes,
+# the OS byte among them. That byte is written by zlib-rs, not by this
+# directory: with USE_LIBZ_RS (moz.configure, default on) libxul does not link
+# this zlib (toolkit/library/moz.build) and the MOZ_Z_ symbols of zlib.h are
+# libz-rs-sys's (python/mozbuild/mozbuild/rust_commands.py,
+# LIBZ_RS_SYS_PREFIX). The value is set where it is born,
+# third_party/rust/zlib-rs/src/c_api.rs (gz_header::OS_CODE). One line in
+# moz.build includes this file.
 
 TEST_DIRS += ["stealth-gtest"]

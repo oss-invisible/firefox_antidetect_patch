@@ -4,9 +4,12 @@
 
 // The gzip stream CompressionStream writes is the same bytes on every
 // platform, those of retail Firefox 159.0 on Windows (feature
-// fingerprint/js-surface/gzip-os-code). Its header's OS byte (byte 9) is 10:
-// modules/zlib/src/StealthZlibOsCode.mozbuild defines OS_CODE, which zutil.h
-// otherwise sets to 3 outside Windows.
+// fingerprint/js-surface/gzip-os-code). Its header's OS byte (byte 9) is 10.
+// The deflate that runs is zlib-rs: with USE_LIBZ_RS (moz.configure, default
+// on) the MOZ_Z_ symbols zlib.h names are libz-rs-sys's, and libxul does not
+// link modules/zlib (toolkit/library/moz.build). zlib-rs gives the byte in
+// third_party/rust/zlib-rs/src/c_api.rs (gz_header::OS_CODE): 10 under
+// cfg!(windows), 3 under cfg!(unix) without the hook.
 //
 // The call is the one of dom/compression/FormatZlib.cpp
 // (ZLibCompressionStreamAlgorithms::Init, gzip: windowBits 31, memLevel 8,
@@ -15,8 +18,9 @@
 // (build 20261022150525) on Windows Server 2025, run 46816907929 of the
 // oss-invisible/RetailCaptures repository.
 //
-// Red on Linux without the define (byte 9 is 3, the other 24 bytes are the
-// same); green on Windows with or without it (zutil.h:156-157 gives 10).
+// Red on Linux without the hook: run 47365181687, linux leg, byte 9 is 3 and
+// the other 24 bytes are the same (a define of OS_CODE for modules/zlib, which
+// libxul does not link, left it 3). Green on Windows with or without it.
 
 #include "gtest/gtest.h"
 

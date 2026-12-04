@@ -329,6 +329,7 @@
  "startupcache/test/moz.build|platform/startup-cache": 1,
  "third_party/libwebrtc/modules/desktop_capture/cropping_window_capturer_win.cc|platform/hidden-desktop": 4,
  "third_party/python/vsdownload/vsdownload.py|platform/build-tools": 3,
+ "third_party/rust/zlib-rs/src/c_api.rs|fingerprint/js-surface/gzip-os-code": 1,
  "toolkit/actors/AutoCompleteParent.sys.mjs|fingerprint/screen-window/geometry": 3,
  "toolkit/actors/AutoScrollParent.sys.mjs|fingerprint/screen-window/geometry": 3,
  "toolkit/actors/InputPickerParentCommon.sys.mjs|fingerprint/screen-window/geometry": 3,
