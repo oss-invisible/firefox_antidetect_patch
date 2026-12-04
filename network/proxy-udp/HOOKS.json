@@ -517,7 +517,7 @@
   "line": "  if (socksVersion == 5) mozilla::net::nsSOCKSUDPIOLayerWarm(proxy);  // STEALTH-HOOK(network/proxy-udp)",
   "test": "gtest:StealthSessionUdpProxy.TheLayerConnectsToTheProxyOfThePeerConnection",
   "anchor": "infoObject->Init(socksVersion, family, proxy, host, flags, tlsFlags);",
-  "why": "the warm-up needs the SOCKS version and the proxy address of the layer being built, and must run before `layer->secret` is set; the pm confirmed the line as on the base (PM-VERDICT: nsSOCKSIOLayer.cpp 1440)"
+  "why": "the warm-up needs the SOCKS version and the proxy address of the layer being built, and must run before `layer->secret` is set; the pm confirmed the line as on the base (nsSOCKSIOLayer.cpp 1440)"
  },
  {
   "file": "toolkit/xre/moz.build",

@@ -29,8 +29,8 @@ tests the build job runs and refuses to write anything into the checkout if one 
           nothing touches nothing.
      A red leaves the checkout as it was, byte for byte, and the scratch tree is removed; the stop names which test or check is red.
      What only a step after the export can close does not make the gate red, and only what THIS export made (News, tolerated): an empty
-     `anchor`, `notes` or `hookable` of an inventory record the export derived (its (file, folder) is not in the checkout's
-     tools/inventory.json), and a missing churn row (C18) of a hunk the export moved or created (its churn key is in the scratch
+     `anchor`, `notes` or `hookable` of an inventory record the export derived (its (file, folder) is not in the `inventory` of the
+     checkout's MANIFEST.json files), and a missing churn row (C18) of a hunk the export moved or created (its churn key is in the scratch
      hooks.patch files and not in the checkout's; tools/churn.py writes the rows and needs the release tags). Each is printed as
      `TODO after export: <file>: <what>. Fix: <command or hand step>`; an empty field of any other record, a missing row of a hunk the
      export did not touch, and every other failure of check stay red. check itself is not changed: on the pull request it refuses both.
@@ -266,7 +266,7 @@ def parse_failure(line: str):
 
 class News:
     """What this export itself made new in the series, against the checkout it will replace: the only things the gate lets `check` miss.
-      derived: (file, folder) of the inventory records the export derived (absent from the checkout's tools/inventory.json);
+      derived: (file, folder) of the inventory records the export derived (absent from the `inventory` of the checkout's MANIFEST.json files);
       moved:   (folder, file, hunk) of the hunks whose churn key is in the scratch hooks.patch files and not in the checkout's;
       files:   (folder, file) with a hunk in the scratch hooks.patch files and none in the checkout's (a whole file moved to a folder)."""
 
@@ -283,7 +283,7 @@ class News:
 
 
 def _inventory_keys(root: Path) -> set:
-    """(file, folder) of every record of tools/inventory.json under `root` (folder: the one of the record's feature, None if it has none)."""
+    """(file, folder) of every record of the `inventory` of the MANIFEST.json files under `root` (folder: the one of the record's feature, None if it has none)."""
     import layout
     keys = set()
     try:                   # the inventory lives in each folder's MANIFEST.json (repo-07: one place)
