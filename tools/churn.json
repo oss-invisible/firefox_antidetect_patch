@@ -2826,6 +2826,14 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/js-surface/gzip-os-code|third_party/rust/zlib-rs/src/c_api.rs|impl gz_header {|b9da54206f97",
+   "folder": "fingerprint/js-surface/gzip-os-code",
+   "file": "third_party/rust/zlib-rs/src/c_api.rs",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/js-surface/line-endings|dom/file/BlobSet.cpp||5cad0cbd81fe",
    "folder": "fingerprint/js-surface/line-endings",
    "file": "dom/file/BlobSet.cpp",
