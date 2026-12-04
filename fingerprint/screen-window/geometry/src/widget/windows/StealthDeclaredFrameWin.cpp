@@ -114,11 +114,12 @@ void StealthDeclaredMaximizedTrackSize(nsIWidget& aWidget, LPARAM aLParam) {
   const MINMAXINFO before = *mmi;  // TEMPORARY
   // The maximized size answered is the smallest the window may take (the
   // ptMinTrackSize nsWindow has just set), which no work area is smaller than,
-  // so the window manager never finds a maximized size that covers the host's
-  // work area and never replaces the maximized rectangle with its own. The
-  // declared rectangle is written once, by StealthHoldDeclaredMaximized, on the
-  // WINDOWPOS. The largest size the window may take still grows to the declared
-  // one, so a declared area larger than the host's is allowed.
+  // so the answer never covers the host's work area and the window manager does
+  // not rebase it on the host's monitor (xxxInitSendValidateMinMaxInfoEx:
+  // invisible_WindowMaximize, notes/minmax-maximize.md). The declared rectangle
+  // is written once, by StealthHoldDeclaredMaximized, on the WINDOWPOS. The
+  // largest size the window may take still grows to the declared one, so a
+  // declared area larger than the host's is allowed.
   mmi->ptMaxSize.x = mmi->ptMinTrackSize.x;
   mmi->ptMaxSize.y = mmi->ptMinTrackSize.y;
   mmi->ptMaxTrackSize.x =
@@ -151,6 +152,25 @@ void StealthHoldDeclaredMaximized(nsIWidget& aWidget, WINDOWPOS* aPos) {
   aPos->y = maximized->Y();
   aPos->cx = maximized->Width();
   aPos->cy = maximized->Height();
+  // After this message Windows replaces the rectangle of a maximized window
+  // with a caption by the work area of its monitor inflated by the frame, the
+  // host's, whenever the rectangle contains that work area (win32kfull
+  // CheckFullScreen, called by xxxCalcValidRects for every SetWindowPos of an
+  // application: invisible_WindowMaximize, notes/maximized-rect-fixup.md). A
+  // rectangle that does not contain it is kept. So the real window starts one
+  // pixel below the top of the host's work area, with the declared size. Its
+  // position is not what a page reads: the window origin a content process gets
+  // is the declared one, and the parent maps every screen point by the
+  // difference (dom/ipc/StealthWindowOrigin.h, StealthScreenToReal.h).
+  RECT rect = {aPos->x, aPos->y, aPos->x + aPos->cx, aPos->y + aPos->cy};
+  MONITORINFO monitor = {sizeof(monitor)};
+  if (::GetMonitorInfoW(::MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST),
+                        &monitor) &&
+      rect.left <= monitor.rcWork.left && rect.top <= monitor.rcWork.top &&
+      rect.right >= monitor.rcWork.right &&
+      rect.bottom >= monitor.rcWork.bottom) {
+    aPos->y = monitor.rcWork.top + 1;
+  }
 }
 
 }  // namespace mozilla::widget
