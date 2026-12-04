@@ -317,6 +317,13 @@ TEST(StealthDeclaredFrameWin, TheFrameDoesNotDependOnTheHostDpi)
 // hold: WINDOWPOS kept the host's work area height. Not changed when the message
 // moves or sizes nothing (SWP_NOMOVE, SWP_NOSIZE), when the window is not zoomed
 // and with the engine off (stock Firefox).
+// On a host whose work area that rectangle contains (the 1024x768 gtest runner
+// of run 47365181687), Windows would replace it with the host's work area
+// (win32kfull CheckFullScreen: invisible_WindowMaximize,
+// notes/maximized-rect-fixup.md), so the hold places its top one pixel below
+// the top of the work area: the size and x stay the declared ones, and the
+// rectangle no longer contains the work area. A page reads the declared origin
+// (dom/ipc/StealthWindowOrigin.h).
 TEST(StealthDeclaredFrameWin, TheWindowPositionOfAZoomedWindowIsTheDeclaredMaximizedWindow)
 {
   const Declared declared(9, 38);
@@ -326,10 +333,23 @@ TEST(StealthDeclaredFrameWin, TheWindowPositionOfAZoomedWindowIsTheDeclaredMaxim
 
   WINDOWPOS pos = StealthHoldMaxHostPos(SWP_NOZORDER | SWP_NOACTIVATE);
   widget::StealthHoldDeclaredMaximized(*window, &pos);
+  const RECT declaredRect = {-9, -9, -9 + 1938, -9 + 1038};
+  MONITORINFO monitor = {sizeof(monitor)};
+  ASSERT_TRUE(::GetMonitorInfoW(
+      ::MonitorFromRect(&declaredRect, MONITOR_DEFAULTTONEAREST), &monitor));
+  const LayoutDeviceIntRect work(
+      monitor.rcWork.left, monitor.rcWork.top,
+      monitor.rcWork.right - monitor.rcWork.left,
+      monitor.rcWork.bottom - monitor.rcWork.top);
+  const bool declaredContainsWork =
+      LayoutDeviceIntRect(-9, -9, 1938, 1038).Contains(work);
   EXPECT_EQ(pos.x, -9);
-  EXPECT_EQ(pos.y, -9);
+  EXPECT_EQ(pos.y, declaredContainsWork ? monitor.rcWork.top + 1 : -9)
+      << "the host's work area " << work;
   EXPECT_EQ(pos.cx, 1938);
   EXPECT_EQ(pos.cy, 1038);
+  EXPECT_FALSE(LayoutDeviceIntRect(pos.x, pos.y, pos.cx, pos.cy).Contains(work))
+      << "the host's work area " << work;
 
   // A message that does not size, or does not move, is the window manager's.
   for (const UINT flag : {UINT(SWP_NOSIZE), UINT(SWP_NOMOVE)}) {
