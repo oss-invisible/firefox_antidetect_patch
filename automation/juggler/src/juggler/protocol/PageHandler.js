@@ -317,8 +317,6 @@ export class PageHandler {
       // The parent decided that a navigation leaves the docShell that started it: what that docShell says of it later is not its end.
       helper.addObserver(this._onNavigationMoved.bind(this), 'juggler-navigation-moved'),
       helper.addObserver(this._onParentMouseAck.bind(this), 'juggler-mouse-event-hit-renderer'),
-      // TEMPORARY (cross-site frame, release after a consumed press): see _tempLogReleaseAfterConsumedPress.
-      helper.addObserver(this._tempNoteParentAck.bind(this), 'juggler-mouse-event-hit-renderer'),
       helper.on(this._pageTarget, PageTarget.Events.Crashed, () => {
         this._session.emitEvent('Page.crashed', {});
       }),
@@ -2007,45 +2005,6 @@ export class PageHandler {
     return {type, landed: false, seen: 0, on: 'the event reached another document'};
   }
 
-  // TEMPORARY, to be removed once the run has told it: what the parent said of each mouse event it posted ("remote": to a
-  // content process, "chrome": handled in the browser window), by event id, the last 256.
-  _tempNoteParentAck(subject, topic, info) {
-    const [, id, what] = String(info).split(' ');
-    if (!(+id > 0) || !what)
-      return;
-    this._tempParentAckOf = this._tempParentAckOf || new Map();
-    this._tempParentAckOf.set(+id, what);
-    if (this._tempParentAckOf.size > 256)
-      this._tempParentAckOf.delete(this._tempParentAckOf.keys().next().value);
-  }
-
-  // TEMPORARY, to be removed once the run has told it. The release of a press the door consumed (a press on the anchor of
-  // the select dropdown) goes on to the page as a real event. In a cross-site frame, does it go to the top process? The
-  // line says what Juggler can read of where it went: the parent's ack token of the release id ("remote" or "chrome"),
-  // the remote type of the <browser>, and the process of the top document and of every document below it. It goes to
-  // the Juggler trace (INVISIBLE_JUGGLER_TRACE_DIR, on in the page e2e leg) and to the browser's output, as the
-  // WARNING of a wait does (JS cannot write the MOZ_LOG JugglerRollup:3 that the e2e legs record).
-  _tempLogReleaseAfterConsumedPress(id, x, y) {
-    this._tempPressConsumed = false;
-    let where = {};
-    try {
-      const browser = this._pageTarget.linkedBrowser();
-      const documents = [];
-      for (const bc of browser.browsingContext.getAllBrowsingContextsInSubtree()) {
-        const wg = bc.currentWindowGlobal;
-        documents.push({bc: bc.id, top: !bc.parent, pid: wg ? wg.osPid : null, remoteType: wg ? wg.domProcess?.remoteType : null});
-      }
-      where = {remoteType: browser.remoteType, isRemoteBrowser: browser.isRemoteBrowser, documents};
-    } catch (e) {
-      where = {error: String(e)};
-    }
-    const detail = {id, x, y, parentAck: (this._tempParentAckOf && this._tempParentAckOf.get(id)) || 'none', ...where};
-    const what = 'TEMPORARY release after a consumed press ' + JSON.stringify(detail);
-    dump(`${what}
-`);
-    tracePageHandler('page-handler', what, detail);
-  }
-
   /**
    * The press of a click makes, at the gate and before it lets the command after it go, the promise that its ack has
    * come; `_pressAckOf` fills it once the press has been handed to the widget. A client that sends a click as one
@@ -2421,7 +2380,6 @@ export class PageHandler {
         // A press the door consumed has no gesture: nothing reached the page, so no `dragstart` can come from it.
         if (!lastEventId)
           this._disposeDragGestureWatcher();
-        this._tempPressConsumed = !lastEventId;   // TEMPORARY, see _tempLogReleaseAfterConsumedPress
         return;
       }
 
@@ -2534,8 +2492,6 @@ export class PageHandler {
             }
           } else {
             await sendEvents(releaseEvents);
-            if (this._tempPressConsumed)
-              this._tempLogReleaseAfterConsumedPress(lastEventId, x, y);   // TEMPORARY
           }
         } finally {
           // The gesture is over either way - including when the branch above

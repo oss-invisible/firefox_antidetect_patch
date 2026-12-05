@@ -77,7 +77,6 @@ function handler(code, ids) {
     _adoptDragSessionIfStarted: async () => {},
     _endGesture() {},
     _pressHandled: null,
-    _tempLogReleaseAfterConsumedPress() {},
     _chromeHandledEvents: new Set(),
     _whenInputHit: () => Promise.resolve(),
     _awaitBounded: async promise => { await promise; return 'done'; },

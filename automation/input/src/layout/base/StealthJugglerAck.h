@@ -11,22 +11,15 @@
 
 #include <stdint.h>
 
-#include <inttypes.h>  // TEMP:
-
 #include "mozilla/Attributes.h"
-#include "mozilla/Logging.h"  // TEMP:
 #include "mozilla/MouseEvents.h"
 #include "mozilla/Services.h"
-#include "mozilla/dom/BrowserParent.h"  // TEMP:
 #include "nsCOMPtr.h"
 #include "nsIObserverService.h"
 #include "nsString.h"
 #include "nsXULAppAPI.h"
 
 namespace mozilla {
-
-// TEMP: the module of dom/base/StealthJugglerInput.h (JugglerRollup), level Info.
-static LazyLogModule sStealthJugglerAckTempLog("JugglerRollup");
 
 /**
  * Stealthfox [B217]: the renderer acks a juggler mouse event AFTER handling
@@ -103,23 +96,6 @@ class MOZ_RAII StealthJugglerMouseAck final {
         break;
       default:
         return;
-    }
-    // TEMP: the parent says, for the press and the release of the juggler door,
-    // the layers id the event carries and whether it names a BrowserParent (a
-    // release in a cross-site frame that falls back to the top BrowserParent
-    // carries an id that names none: maps_to_browser_parent=0).
-    if (XRE_IsParentProcess() && (mGUIEvent->mMessage == eMouseDown ||
-                                  mGUIEvent->mMessage == eMouseUp) &&
-        MOZ_LOG_TEST(sStealthJugglerAckTempLog, LogLevel::Info)) {
-      const layers::LayersId layersId = mGUIEvent->mLayersId;
-      RefPtr<dom::BrowserParent> owner =
-          dom::BrowserParent::GetBrowserParentFromLayersId(layersId);
-      MOZ_LOG(sStealthJugglerAckTempLog, LogLevel::Info,
-              ("TEMP: %s id %u event layersId %" PRIu64
-               " maps_to_browser_parent=%d remote=%d",
-               type, unsigned(mJugglerEventId), uint64_t(layersId),
-               owner ? 1 : 0,
-               mGUIEvent->HasBeenPostedToRemoteProcess() ? 1 : 0));
     }
     mGUIEvent->AsMouseEvent()->mJugglerEventId = 0;
     if (nsCOMPtr<nsIObserverService> os =

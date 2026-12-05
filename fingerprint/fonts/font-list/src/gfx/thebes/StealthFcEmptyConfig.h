@@ -66,12 +66,7 @@ bool StealthAnswersPasswordCharacter();
 // The answer of GetPasswordCharacterImpl, both the GTK one and the headless
 // one: StealthPasswordCharacterCore for this build. aHeldCharacter is what
 // Mozilla's look and feel holds (GTK's "invisible-char", which is 0 until the
-// theme is first read, or the headless bullet); it is only logged, never
-// answered.
-//
-// TEMPORARY: MOZ_LOG=StealthPasswordChar:4 says what Mozilla held and what was
-// answered, to prove from a candidate's run that the product reaches this code.
-// Removed before the series PR.
+// theme is first read, or the headless bullet); it is never answered.
 char16_t StealthPasswordCharacter(char16_t aHeldCharacter);
 
 #endif  // GFX_STEALTHFCEMPTYCONFIG_H

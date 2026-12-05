@@ -19,7 +19,6 @@
 #include "mozilla/dom/DocumentInlines.h"
 #include "mozilla/dom/Element.h"
 #include "mozilla/dom/WindowGlobalParent.h"
-#include "mozilla/Logging.h"  // TEMPORARY
 #include "nsPresContext.h"
 
 namespace mozilla {
@@ -79,30 +78,11 @@ StealthScreenMap StealthScreenMapOf(CanonicalBrowsingContext* aContext) {
 already_AddRefed<DOMRectReadOnly>
 CanonicalBrowsingContext::StealthScreenRectToReal(DOMRectReadOnly& aRect) {
   const StealthScreenMap map = StealthScreenMapOf(this);
-  const double realX =
-      StealthRealFromDeclaredCssPx(aRect.X(), map.mDelta.x, map.mDevPxPerCssPx);
-  const double realY =
-      StealthRealFromDeclaredCssPx(aRect.Y(), map.mDelta.y, map.mDevPxPerCssPx);
-  {  // TEMPORARY (row 7b evidence, removed with the proof)
-    static LazyLogModule sLog("StealthFrame");
-    if (MOZ_LOG_TEST(sLog, LogLevel::Debug)) {
-      WindowGlobalParent* wgp = GetCurrentWindowGlobal();
-      MOZ_LOG(sLog, LogLevel::Debug,
-              ("TEMP ScreenRectToReal: declaredCss=(%f,%f,%f,%f) "
-               "delta=(%d,%d) devPxPerCssPx=%f realCss=(%f,%f) "
-               "anchorDevPx=(%f,%f)",
-               aRect.X(), aRect.Y(), aRect.Width(), aRect.Height(),
-               map.mDelta.x.value, map.mDelta.y.value, map.mDevPxPerCssPx,
-               realX, realY, realX * map.mDevPxPerCssPx,
-               realY * map.mDevPxPerCssPx));
-      StealthWindowOrigin::TempLogOriginTerms(
-          StealthTopBrowserParent(wgp ? wgp->GetBrowserParent()
-                                      : GetBrowserParent()),
-          "ScreenRectToReal");
-    }
-  }
-  return MakeAndAddRef<DOMRectReadOnly>(GetParentObject(), realX, realY,
-                                        aRect.Width(), aRect.Height());
+  return MakeAndAddRef<DOMRectReadOnly>(
+      GetParentObject(),
+      StealthRealFromDeclaredCssPx(aRect.X(), map.mDelta.x, map.mDevPxPerCssPx),
+      StealthRealFromDeclaredCssPx(aRect.Y(), map.mDelta.y, map.mDevPxPerCssPx),
+      aRect.Width(), aRect.Height());
 }
 
 double CanonicalBrowsingContext::StealthScreenXDevPxToReal(double aXDevPx) {

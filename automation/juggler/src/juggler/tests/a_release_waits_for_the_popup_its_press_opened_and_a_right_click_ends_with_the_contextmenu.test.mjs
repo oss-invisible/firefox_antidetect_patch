@@ -103,7 +103,6 @@ function handler(code, ids) {
     _endGesture() {},
     _dragStarted: () => false,
     _pressHandled: null,
-    _tempLogReleaseAfterConsumedPress() {},
     _chromeHandledEvents: new Set(),
     _whenInputHit: () => Promise.resolve(),
     _awaitBounded: async promise => { await promise; return 'done'; },

@@ -12,7 +12,7 @@
   "widget/tests/gtest/TestStealthDeclaredScreen.cpp": "100644"
  },
  "sha256": {
-  "widget/StealthDeclaredScreen.cpp": "26c67f2b1ee4884323c6f199fd68922ae08e200839355b13cf254f4a504d5d52",
+  "widget/StealthDeclaredScreen.cpp": "0c640d990ee71232019ed77ad837a523c0e931d7cebca81890bf852f309cfa80",
   "widget/StealthDeclaredScreen.h": "8d25e053e6f8ebe23ded660154b42fddc07d37c64110d912ba7565b65f6e578a",
   "widget/tests/gtest/TestStealthDeclaredScreen.cpp": "e3a163b8ca3bd01ca946ed8c20f75cccd937a53c667c353b8f1899a9525f774d"
  },

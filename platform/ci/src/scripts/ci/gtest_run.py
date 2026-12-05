@@ -47,17 +47,7 @@ SUITE = re.compile(r"(\S+)\.(  # .*)?")
 # (MOZ_LOG_FILE with %PID), written synchronously so that a process that dies leaves what it said. The files stay in
 # --reports next to the suite's json. StealthSessionUdpProxy: the SOCKS UDP layer and the host resolver, for a test red
 # on one platform whose cause the sources do not say.
-# StealthDeclaredFrameWin (TEMPORARY, with TEMP_CAPTURED below): the frame log of the window (every WM_GETMINMAXINFO, WM_WINDOWPOSCHANGING, WM_NCCALCSIZE,
-# WM_WINDOWPOSCHANGED and WM_SIZE with a sequence number, and the calls of nsWindow that made them), which the captured output carries (logging_for).
-LOGGED = {"StealthSessionUdpProxy": "sync,SOCKS-UDP:5,nsHostResolver:5", "StealthDeclaredFrameWin": "sync,StealthFrame:5"}
-# TEMPORARY (row 4: on the Windows leg the suite exited 1 and left no report, with no output of its own in the log; run 143188396676 l.269-271),
-# removed with the proof, in its own commit. The suites named here run alone in a process of their own (--gtest_filter=<suite>.* on the command line), with the
-# output of the process kept in --reports as <suite>.output.txt and echoed to the log, and with the minidumps they leave in --reports as
-# <suite>.minidumps/ (the gtest runner's MOZ_GTEST_MINIDUMPS_PATH, testing/gtest/mozilla/GTestRunner.cpp:227-244, and on Windows the system's LocalDumps for
-# firefox.exe: a process that dies before the crash reporter is up still leaves one). The crash reporter ends the process with TerminateProcess
-# (toolkit/crashreporter/nsExceptionHandler.cpp:1658), so the stdout is lost: the .extra file next to each .dmp (MozCrashReason, the crashing thread) is echoed to the log.
-# The run's gtest-reports artifact (always uploaded by the leg) carries them.
-TEMP_CAPTURED = {"StealthDeclaredFrameWin"}
+LOGGED = {"StealthSessionUdpProxy": "sync,SOCKS-UDP:5,nsHostResolver:5"}
 # Named by the default filter and compiled for one platform only, from run 41402916724's logs.
 # From the moz.build of each gtest directory: the font-list suites of Windows (TestStealthBundledCollection.cpp, TestStealthTextQuality.cpp, the
 # DirectWrite ones) and the untrusted-modules one (toolkit/xre/dllservices, Windows only) are not built on Linux; fontconfig's are GTK's.
@@ -114,59 +104,9 @@ def logging_for(suite: str, where: Path) -> dict:
     modules = LOGGED.get(suite)
     if not modules:
         return {}
-    if suite in TEMP_CAPTURED:  # TEMPORARY: no MOZ_LOG_FILE, the log goes to stderr, which is the captured output of the process
-        return {"MOZ_LOG": modules}
     folder = where / ("%s.moz-log" % suite.replace("/", "_"))
     folder.mkdir(parents=True, exist_ok=True)
     return {"MOZ_LOG": modules, "MOZ_LOG_FILE": str(folder / "moz-%PID.log")}
-
-
-def temp_capture_env(suite: str, where: Path) -> dict:
-    """TEMPORARY: the environment that makes the process of a captured suite leave its minidump in --reports."""
-    dumps = where / ("%s.minidumps" % suite.replace("/", "_"))
-    dumps.mkdir(parents=True, exist_ok=True)
-    # GTestRunner.cpp:220-221 enables the crash reporter only with MOZ_CRASHREPORTER=1; :227 reads MOZ_GTEST_MINIDUMPS_PATH, :229-244 hands it to
-    # SetMinidumpPath (invalid: ignored, then the cwd). MINIDUMP_SAVE_PATH is read by no engine code (only js/src autospider.py and geckodriver).
-    return {"MOZ_CRASHREPORTER": "1", "MOZ_CRASHREPORTER_NO_REPORT": "1",
-            "MOZ_GTEST_MINIDUMPS_PATH": str(dumps)}
-
-
-def temp_local_dumps(dumps: Path):
-    """TEMPORARY, Windows: the system's own dump of a process that dies for firefox.exe (WER LocalDumps, DumpType 1 = mini), into `dumps`.
-    The runner is an administrator. Returns what to undo, or None."""
-    if sys.platform != "win32":
-        return None
-    try:
-        import winreg
-        key = winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE,
-                                 r"SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\firefox.exe", 0,
-                                 winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY)
-        winreg.SetValueEx(key, "DumpFolder", 0, winreg.REG_EXPAND_SZ, str(dumps))
-        winreg.SetValueEx(key, "DumpType", 0, winreg.REG_DWORD, 1)
-        winreg.SetValueEx(key, "DumpCount", 0, winreg.REG_DWORD, 10)
-        winreg.CloseKey(key)
-        return True
-    except OSError as exc:
-        print("TEMP LocalDumps not set: %s" % exc)
-        return None
-
-
-def temp_report_capture(suite: str, where: Path, output: Path, out) -> None:
-    """TEMPORARY: the output of the process and the minidumps it left, into the log."""
-    try:
-        text = output.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        text = ""
-    out("%s: TEMP output of the process (%d bytes, kept as %s)" % (suite, len(text), output.name))
-    for line in text.splitlines():
-        out("%s: | %s" % (suite, line))
-    dumps = where / ("%s.minidumps" % suite.replace("/", "_"))
-    found = sorted(p for p in dumps.rglob("*") if p.is_file()) if dumps.is_dir() else []
-    out("%s: TEMP minidumps in %s: %s" % (suite, dumps.name, ", ".join("%s (%d bytes)" % (p.name, p.stat().st_size) for p in found) or "none"))
-    for extra in (p for p in found if p.suffix == ".extra"):
-        out("%s: TEMP %s" % (suite, extra.name))
-        for line in extra.read_text(encoding="utf-8", errors="replace").splitlines():
-            out("%s: TEMP extra | %s" % (suite, line))
 
 
 def signal_name(status: int) -> str:
@@ -229,19 +169,9 @@ def run(root: Path, gtest_filter: str, reports=None, out=print, cores=None, debu
             one.update(logging_for(suite, where))
             out("%s: running" % suite)
             since = time.time()
-            if suite in TEMP_CAPTURED:  # TEMPORARY, see TEMP_CAPTURED: alone, its output and its minidumps kept
-                one.update(temp_capture_env(suite, where))
-                captured = where / ("%s.output.txt" % suite.replace("/", "_"))
-                temp_local_dumps(where / ("%s.minidumps" % suite.replace("/", "_")))
-                with open(captured, "wb") as sink:
-                    child = subprocess.Popen(args + ["--gtest_filter=%s.*" % suite], cwd=cwd, env=one, stdout=sink,
-                                             stderr=subprocess.STDOUT)
-                    status = child.wait()
-                temp_report_capture(suite, where, captured, out)
-            else:
-                child = subprocess.Popen(args, cwd=cwd, env=one,
-                                         preexec_fn=unlimited_core if cores and not windows else None)
-                status = child.wait()
+            child = subprocess.Popen(args, cwd=cwd, env=one,
+                                     preexec_fn=unlimited_core if cores and not windows else None)
+            status = child.wait()
             if status > 0:
                 out("%s: exited %d" % (suite, status))
                 exit_code = status

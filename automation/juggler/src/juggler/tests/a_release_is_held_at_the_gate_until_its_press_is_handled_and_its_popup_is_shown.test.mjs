@@ -91,7 +91,6 @@ function handler(code) {
     _popupOfPress: null,
     _popupWatch: null,
     _pressHandled: null,
-    _tempLogReleaseAfterConsumedPress() {},
     _pendingEventWatchers: [],
     _pageEventSink: {},
     _pageTarget: {

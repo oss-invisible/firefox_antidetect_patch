@@ -97,7 +97,6 @@ function handler(code, {dropdownOpen, consumed}) {
     _popupWatch: null,
     _pressHandled: null,
     _rollupPaint: null,
-    _tempLogReleaseAfterConsumedPress() {},
     _pendingEventWatchers: [],
     _pageEventSink: {},
     _pageTarget: {

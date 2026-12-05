@@ -223,69 +223,6 @@ index 59e06e56ff9c952327e161569595c7f522e79c61..2e3b9cb97834b15364c0d8fdaecd4f22
  
    destRect.MoveTo(0, 0);
    auto rect = LayoutDeviceRect::FromAppUnits(destRect, auPerDevPixel);
-diff --git a/layout/xul/moz.build b/layout/xul/moz.build
-index 4d63241e50517ccbdd1774aa8cd473cf2490efb1..c164cfe31e4e43ae23f29db68ba8532eecddf532 100644
---- a/layout/xul/moz.build
-+++ b/layout/xul/moz.build
-@@ -31,6 +31,8 @@ UNIFIED_SOURCES += [
-     "SimpleXULLeafFrame.cpp",
- ]
- 
-+SOURCES += ["StealthFrameLogPopup.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
-+
- DIRS += ["tree"]
- 
- if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
-diff --git a/layout/xul/nsMenuPopupFrame.cpp b/layout/xul/nsMenuPopupFrame.cpp
-index 47a45a51b6574c0cc3c9c58cfb55d0a3cbdd7d08..5905657a4a1632a3649a3bfad1c947211d910b5e 100644
---- a/layout/xul/nsMenuPopupFrame.cpp
-+++ b/layout/xul/nsMenuPopupFrame.cpp
-@@ -66,6 +66,8 @@
- #include "nsXULPopupManager.h"
- 
- #include "StealthMenuConsume.h"  // STEALTH-HOOK(automation/input)
-+#include "StealthFrameLogPopup.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+
- using namespace mozilla;
- using namespace mozilla::widget;
- using mozilla::dom::Document;
-@@ -1781,6 +1783,7 @@ void nsMenuPopupFrame::SetPopupPosition(bool aIsMove) {
- }
- 
- void nsMenuPopupFrame::PerformMove(const Rects& aRects) {
-+  StealthFrameLogPopupPosition(this, aRects, mScreenRect, int(mAnchorType));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-   auto* ps = PresShell();
- 
-   // Now that we've positioned the view, sync up the frame's origin.
-diff --git a/layout/xul/nsXULPopupManager.cpp b/layout/xul/nsXULPopupManager.cpp
-index 6c766d2fc2208eb25a8d060462bb834ebf684c82..b58384aa2858d56d576c4cd1834a4279b3910c51 100644
---- a/layout/xul/nsXULPopupManager.cpp
-+++ b/layout/xul/nsXULPopupManager.cpp
-@@ -62,6 +62,8 @@
- #include "nsPresContextInlines.h"
- #include "nsXULElement.h"
- 
-+#include "StealthFrameLogPopup.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+
- using namespace mozilla;
- using namespace mozilla::dom;
- using mozilla::widget::NativeMenu;
-@@ -1617,6 +1619,7 @@ void nsXULPopupManager::PaintPopups(nsRefreshDriver* aRefreshDriver) {
-       if (changedPos || changedSize) {
-         DesktopToLayoutDeviceScale scale = widget->GetDesktopToDeviceScale();
-         DesktopRect deskRect = newBounds / scale;
-+        StealthFrameLogPopupWidgetMove(frame, widget, curBounds, newBounds, deskRect, scale);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-         if (changedPos) {
-           if (changedSize) {
-             widget->ResizeClient(deskRect, true);
-@@ -1626,6 +1629,7 @@ void nsXULPopupManager::PaintPopups(nsRefreshDriver* aRefreshDriver) {
-         } else if (changedSize) {
-           widget->ResizeClient(deskRect.Size(), true);
-         }
-+        StealthFrameLogPopupWidgetMoved(frame, widget);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-       }
-     }
-     if (!widget->IsVisible()) {
 diff --git a/toolkit/actors/AutoCompleteParent.sys.mjs b/toolkit/actors/AutoCompleteParent.sys.mjs
 index 4c662f4ee736d6eadb1dc5d0d32168beeb5dc895..b5644ccb7b3dda707bbbb5a3fd4d19f8f2e3305a 100644
 --- a/toolkit/actors/AutoCompleteParent.sys.mjs
@@ -407,33 +344,31 @@ index ebbb5050eb53ecc76adfd4dae558c3da6a5f8179..58a12c8321583b07375eda3aaf62a981
  
  MOZ_SRC_FILES += [
 diff --git a/widget/gtk/moz.build b/widget/gtk/moz.build
-index f9d5cbab9ce319df7bc05edcdc1772fcd276b6c1..2e37793be10e688a9d4519d7493d7f505dbdd171 100644
+index f9d5cbab9ce319df7bc05edcdc1772fcd276b6c1..d24ff29a9ed8df18fb403d62a56731b2d43ba3ef 100644
 --- a/widget/gtk/moz.build
 +++ b/widget/gtk/moz.build
-@@ -117,6 +117,9 @@ SOURCES += [
+@@ -117,6 +117,8 @@ SOURCES += [
      "nsNativeThemeGTK.cpp",  # conflicts with X11 headers
      "nsWindow.cpp",  # conflicts with X11 headers
  ]
 +SOURCES += ["StealthFullscreenGtk.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
 +SOURCES += ["StealthFrameGtk.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
-+SOURCES += ["StealthFrameLogGtk.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
  SOURCES += ["StealthHostGLProbe.cpp"]  # STEALTH-HOOK(platform/declaration-gate)
  
  if CONFIG["MOZ_WAYLAND"]:
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
-index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..19560f8937e373269a6dba01ceb98d8ad678b5ba 100644
+index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..b86320b9dd8344e8aa1a1a2830bd8f08fc5ffe0b 100644
 --- a/widget/gtk/nsWindow.cpp
 +++ b/widget/gtk/nsWindow.cpp
-@@ -115,6 +115,8 @@
+@@ -115,6 +115,7 @@
  #  include "nsAccessibilityService.h"
  #endif
  
 +#include "StealthFrameGtk.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+#include "StealthFrameLogGtk.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
  #include "StealthHostPointerGtk.h"  // STEALTH-HOOK(fingerprint/input/host-pointer)
  
  using namespace mozilla;
-@@ -934,6 +936,7 @@ void nsWindow::Show(bool aState) {
+@@ -934,6 +935,7 @@ void nsWindow::Show(bool aState) {
    }
  
    mIsShown = aState;
@@ -441,7 +376,7 @@ index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..19560f8937e373269a6dba01ceb98d8a
  
  #ifdef MOZ_LOGGING
    LOG("nsWindow::Show state %d frame %s\n", aState, GetFrameTag().get());
-@@ -1083,6 +1086,7 @@ void nsWindow::Enable(bool aState) { mEnabled = aState; }
+@@ -1083,6 +1085,7 @@ void nsWindow::Enable(bool aState) { mEnabled = aState; }
  bool nsWindow::IsEnabled() const { return mEnabled; }
  
  void nsWindow::Move(const DesktopPoint& aTopLeft) {
@@ -449,7 +384,7 @@ index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..19560f8937e373269a6dba01ceb98d8a
    double scale = GetDesktopToDeviceScale().scale;
    auto request = DesktopIntPoint::Round(aTopLeft);
  
-@@ -1159,7 +1163,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
+@@ -1159,7 +1162,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
    switch (aMode) {
      case nsSizeMode_Maximized:
        LOG("    set maximized");
@@ -458,7 +393,7 @@ index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..19560f8937e373269a6dba01ceb98d8a
        break;
      case nsSizeMode_Minimized:
        LOG("    set minimized");
-@@ -1174,7 +1178,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
+@@ -1174,7 +1177,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
      case nsSizeMode_Normal:
        LOG("    set normal");
        if (SizeModeMightBe(nsSizeMode_Maximized)) {
@@ -467,7 +402,7 @@ index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..19560f8937e373269a6dba01ceb98d8a
        }
        if (SizeModeMightBe(nsSizeMode_Minimized)) {
          gtk_window_deiconify(GTK_WINDOW(mShell));
-@@ -1409,10 +1413,12 @@ LayoutDeviceIntRect nsWindow::GetBounds() {
+@@ -1409,10 +1412,12 @@ LayoutDeviceIntRect nsWindow::GetBounds() {
  }
  
  LayoutDeviceIntSize nsWindow::GetClientSize() {
@@ -480,7 +415,7 @@ index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..19560f8937e373269a6dba01ceb98d8a
    return ToLayoutDevicePixels(mClientArea);
  }
  
-@@ -1437,6 +1443,7 @@ nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {
+@@ -1437,6 +1442,7 @@ nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {
  }
  
  LayoutDeviceIntMargin nsWindow::NormalSizeModeClientToWindowMargin() {
@@ -488,23 +423,7 @@ index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..19560f8937e373269a6dba01ceb98d8a
    if (SizeMode() == nsSizeMode_Normal) {
      return ToLayoutDevicePixels(mClientMargin);
    }
-@@ -2332,6 +2339,7 @@ gboolean nsWindow::OnExposeEvent(cairo_t* cr) {
- }
- 
- gboolean nsWindow::OnShellConfigureEvent(GdkEventConfigure* aEvent) {
-+  StealthFrameLogConfigure(this, aEvent);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-   // These events are only received on toplevel windows.
-   //
-   // GDK ensures that the coordinates are the client window top-left wrt the
-@@ -4766,6 +4774,7 @@ void nsWindow::NativeMoveResize(bool aMoved, bool aResized) {
-       int(mLastMoveRequest.x), int(mLastMoveRequest.y), int(mClientMargin.left),
-       int(mClientMargin.top), aMoved, aResized, moveResizeRect.x,
-       moveResizeRect.y, moveResizeRect.width, moveResizeRect.height);
-+  StealthFrameLogPopupRequest(this, aMoved, aResized, frameRect, moveResizeRect, mClientMargin);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
- 
-   if (aResized && !AreBoundsSane()) {
-     LOG("  bounds are insane, hidding the window");
-@@ -5313,6 +5322,7 @@ nsresult nsWindow::MakeFullScreen(bool aFullScreen) {
+@@ -5313,6 +5319,7 @@ nsresult nsWindow::MakeFullScreen(bool aFullScreen) {
    LOG("nsWindow::MakeFullScreen aFullScreen %d\n", aFullScreen);
  
    if (GdkIsX11Display() && !IsFullscreenSupported(mShell)) {
@@ -644,67 +563,33 @@ index 6df00b19b64a0a066b05e4abd8e65551a71688f6..0cd29074d7c42a0e9a3202ab790e2901
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
      UNIFIED_SOURCES += [
 diff --git a/widget/windows/moz.build b/widget/windows/moz.build
-index 29d86baad47d3f68d2bbcd33dd96facd8d225765..c11354b1ba6469182a6db551d6f78ef43e5c1842 100644
+index 29d86baad47d3f68d2bbcd33dd96facd8d225765..0ee56789cb2c90edc64d0e3fbc481d9455d5d9bd 100644
 --- a/widget/windows/moz.build
 +++ b/widget/windows/moz.build
-@@ -152,6 +152,9 @@ SOURCES += [
+@@ -152,6 +152,8 @@ SOURCES += [
      "InputDeviceUtils.cpp",
      "TSFUtils.cpp",
  ]
 +SOURCES += ["StealthFullscreenWin.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
 +SOURCES += ["StealthDeclaredFrameWin.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
-+SOURCES += ["StealthFrameLogWin.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
  
  # Needs winrt exceptions since we're calling into the
  # Windows App SDK.
 diff --git a/widget/windows/nsWindow.cpp b/widget/windows/nsWindow.cpp
-index e505d3ce0126aa5563b8f704ac041707706f26a8..90b15c2f7e4613bf494eb25f83384815736aac3a 100644
+index e505d3ce0126aa5563b8f704ac041707706f26a8..24d63c6c251c9df87cc3c79ee3e02564c149451d 100644
 --- a/widget/windows/nsWindow.cpp
 +++ b/widget/windows/nsWindow.cpp
-@@ -214,6 +214,10 @@
+@@ -214,6 +214,9 @@
  #include "mozilla/layers/KnowsCompositor.h"
  #include "mozilla/webrender/WebRenderAPI.h"
  
 +#include "StealthFullscreenWin.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +#include "StealthDeclaredFrameWin.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+#include "StealthFrameLogWin.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +
  using namespace mozilla;
  using namespace mozilla::dom;
  using namespace mozilla::gfx;
-@@ -1627,6 +1631,7 @@ nsWindow* nsWindow::GetParentWindowBase(bool aIncludeOwner) {
-  **************************************************************/
- 
- void nsWindow::Show(bool aState) {
-+  mozilla::widget::StealthFrameCallScope stealthFrameCall(mWnd, "Show", mFrameState->GetSizeMode(), aState, -1);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-   if (aState && mIsShowingPreXULSkeletonUI) {
-     // The first time we decide to actually show the window is when we decide
-     // that we've taken over the window from the skeleton UI, and we should
-@@ -1955,6 +1960,7 @@ nsWindow::DeviceSizeConstraints nsWindow::GetDeviceSizeConstraints() const {
- 
- // Move this component
- void nsWindow::Move(const DesktopPoint& aTopLeft) {
-+  mozilla::widget::StealthFrameCallScope stealthFrameCall(mWnd, "Move", mFrameState->GetSizeMode(), aTopLeft.x, aTopLeft.y);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-   if (mWindowType == WindowType::TopLevel ||
-       mWindowType == WindowType::Dialog) {
-     SetSizeMode(nsSizeMode_Normal);
-@@ -2050,6 +2056,7 @@ void nsWindow::Move(const DesktopPoint& aTopLeft) {
- 
- // Resize this component
- void nsWindow::Resize(const DesktopSize& aSize, bool aRepaint) {
-+  mozilla::widget::StealthFrameCallScope stealthFrameCall(mWnd, "ResizeSize", mFrameState->GetSizeMode(), aSize.width, aSize.height);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-   // for top-level windows only, convert coordinates from desktop pixels
-   // (the "parent" coordinate space) to the window's device pixel space
-   auto size = LayoutDeviceIntSize::Round(aSize * GetDesktopToDeviceScale());
-@@ -2109,6 +2116,7 @@ void nsWindow::Resize(const DesktopSize& aSize, bool aRepaint) {
- 
- // Resize this component
- void nsWindow::Resize(const DesktopRect& aRect, bool aRepaint) {
-+  mozilla::widget::StealthFrameCallScope stealthFrameCall(mWnd, "ResizeRect", mFrameState->GetSizeMode(), aRect.width, aRect.height);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-   // for top-level windows only, convert coordinates from desktop pixels
-   // (the "parent" coordinate space) to the window's device pixel space
-   auto topLeft =
-@@ -2733,8 +2741,9 @@ bool nsWindow::HasCaption() const {
+@@ -2733,8 +2736,9 @@ bool nsWindow::HasCaption() const {
  }
  
  nsWindow::ResizeMargins nsWindow::DefaultResizeMargins(UINT aDpi) const {
@@ -715,7 +600,7 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..90b15c2f7e4613bf494eb25f83384815
                     : 0;
    return {WinUtils::GetSystemMetricsForDpi(SM_CXFRAME, aDpi) + padding,
            WinUtils::GetSystemMetricsForDpi(SM_CYFRAME, aDpi) + padding};
-@@ -2787,7 +2796,7 @@ bool nsWindow::UpdateNonClientMargins(bool aReflowWindow) {
+@@ -2787,7 +2791,7 @@ bool nsWindow::UpdateNonClientMargins(bool aReflowWindow) {
    // mVertResizeMargin if you want the whole size of the default NC area at the
    // top of the window.
    metrics.mCaptionHeight =
@@ -724,7 +609,7 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..90b15c2f7e4613bf494eb25f83384815
  
    metrics.mOffset = {};
    if (sizeMode == nsSizeMode_Fullscreen) {
-@@ -3671,6 +3680,7 @@ LayoutDeviceIntPoint nsWindow::WidgetToScreenOffset() {
+@@ -3671,6 +3675,7 @@ LayoutDeviceIntPoint nsWindow::WidgetToScreenOffset() {
  }
  
  LayoutDeviceIntMargin nsWindow::NormalSizeModeClientToWindowMargin() {
@@ -732,15 +617,7 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..90b15c2f7e4613bf494eb25f83384815
    if (mWindowType == WindowType::Popup) {
      return {};
    }
-@@ -4680,6 +4690,7 @@ LRESULT CALLBACK nsWindow::WindowProc(HWND hWnd, UINT msg, WPARAM wParam,
- 
- LRESULT CALLBACK nsWindow::WindowProcInternal(HWND hWnd, UINT msg,
-                                               WPARAM wParam, LPARAM lParam) {
-+  mozilla::widget::StealthFrameMsgScope stealthFrameMsg(hWnd, msg, wParam, lParam);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-   if (::GetWindowLongPtrW(hWnd, GWLP_ID) == eFakeTrackPointScrollableID) {
-     // This message was sent to the FAKETRACKPOINTSCROLLABLE.
-     if (msg == WM_HSCROLL) {
-@@ -4904,6 +4915,7 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
+@@ -4904,6 +4909,7 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
      } break;
  
      case WM_NCCALCSIZE: {
@@ -748,7 +625,7 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..90b15c2f7e4613bf494eb25f83384815
        // NOTE: the following block is mirrored in PreXULSkeletonUI.cpp, and
        // will need to be kept in sync.
        if (mCustomNonClient) {
-@@ -5759,6 +5771,8 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
+@@ -5759,6 +5765,8 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
                     std::max((int32_t)mmi->ptMinTrackSize.y, minH));
        mmi->ptMaxTrackSize.x = std::min((int32_t)mmi->ptMaxTrackSize.x, maxW);
        mmi->ptMaxTrackSize.y = std::min((int32_t)mmi->ptMaxTrackSize.y, maxH);
@@ -757,7 +634,7 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..90b15c2f7e4613bf494eb25f83384815
      } break;
  
      case WM_SETFOCUS: {
-@@ -6628,6 +6642,8 @@ void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {
+@@ -6628,6 +6636,8 @@ void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {
        }
      }
    }
@@ -766,30 +643,6 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..90b15c2f7e4613bf494eb25f83384815
  
    // When waking from sleep or switching out of tablet mode, Windows 10
    // Version 1809 will reopen popup windows that should be hidden. Detect
-@@ -7025,6 +7041,7 @@ void nsWindow::OnDestroy() {
- 
- // Send a resize message to the listener
- void nsWindow::OnResize(const LayoutDeviceIntSize& aSize) {
-+  mozilla::widget::StealthFrameLogResize(*this, aSize, mCustomNonClient);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-   if (mCompositorWidgetDelegate &&
-       !mCompositorWidgetDelegate->OnWindowResize(aSize)) {
-     return;
-@@ -8888,6 +8905,7 @@ static nsSizeMode GetSizeModeForWindowFrame(HWND aWnd, bool aFullscreenMode) {
- }
- 
- static void ShowWindowWithMode(HWND aWnd, nsSizeMode aMode) {
-+  mozilla::widget::StealthFrameCallScope stealthFrameCall(aWnd, "ShowWindowWithMode", aMode, -1, -1);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-   // This will likely cause a callback to
-   // nsWindow::FrameState::{OnFrameChanging() and OnFrameChanged()}
-   switch (aMode) {
-@@ -9025,6 +9043,7 @@ static void MaybeLogSizeMode(nsSizeMode aMode) {
- 
- void nsWindow::FrameState::SetSizeModeInternal(nsSizeMode aMode,
-                                                DoShowWindow aDoShowWindow) {
-+  mozilla::widget::StealthFrameCallScope stealthFrameCall(mWindow->mWnd, "SetSizeModeInternal", aMode, mSizeMode, aDoShowWindow);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-   if (mSizeMode == aMode) {
-     return;
-   }
 diff --git a/xpfe/appshell/AppWindow.cpp b/xpfe/appshell/AppWindow.cpp
 index d6ec22e9f4d84d9a9b832a2fc971ef5bb3d4e980..0925f86ee7cef081addb4de863a6d95fe64482cb 100644
 --- a/xpfe/appshell/AppWindow.cpp

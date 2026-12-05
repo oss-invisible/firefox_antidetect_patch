@@ -1169,12 +1169,7 @@ jobs:
               # `timestamp`: a time on every line (the logs of run 43188313516 had none, and a red on Windows could not be read against the test's own times)
               # `JugglerRollup:3`: the Juggler door names the popup a mouse event met (id, state, bounds against the point, inside,
               # consumed), so a press that a popup took is told by the run itself (the fakeweb step 15 of run 46552000035)
-              # TEMPORARY: `StealthFrame:4,StealthScreen:3` confirm the frame and the screen of a candidate (what the window and the
-              # screen helper read from the host and what was answered); removed with the logs of those two modules. Level 4 adds
-              # the popup position on GTK (the select dropdown and the tooltip, row 7b) and the maximize hold on Windows (row 12)
-              # TEMPORARY: `StealthPasswordChar:4` confirms the password character (what Mozilla's look and feel held and the
-              # U+25CF answered); removed with the log of that module
-              export MOZ_LOG="timestamp,sync,SOCKS-UDP:5,JugglerRollup:3,StealthFrame:4,StealthScreen:3,StealthPasswordChar:4" MOZ_LOG_FILE="$LOGDIR/moz-%PID.log"
+              export MOZ_LOG="timestamp,sync,SOCKS-UDP:5,JugglerRollup:3" MOZ_LOG_FILE="$LOGDIR/moz-%PID.log"
               # the HTTP/3 e2e: what the browser says of the QUIC it starts (a visit that reads h2 where h3 was due)
               if [ "${{ matrix.suite }}" = "wrapper.e2e.web" ]; then export MOZ_LOG="$MOZ_LOG,nsHttp:5,neqo_http3:5"; fi
               # the page suite (gate-only 44746170375: a first goto told started and then neither committed nor aborted, and the
@@ -1182,14 +1177,6 @@ jobs:
               # navigation, and the Juggler's own trace of its channels and navigations, a file per browser session
               if [ "${{ matrix.suite }}" = "wrapper.e2e.page" ]; then
                 export MOZ_LOG="$MOZ_LOG,DocumentChannel:5,ProcessIsolation:5,nsDocShell:4,DocLoader:4"
-                mkdir -p result/juggler-trace
-                export INVISIBLE_JUGGLER_TRACE_DIR="$(python -c "import os; print(os.path.abspath('result/juggler-trace'))")"
-              fi
-              # TEMPORARY (cross-site frame select at dpr 1.5, a release that reaches the top process): the Juggler trace and the
-              # APZ input routing of the leg that holds the cell, with the door's log of the last mouse remote target; removed
-              # with the proof
-              if [ "${{ matrix.suite }}" = "wrapper.e2e.suite.windows.2" ]; then
-                export MOZ_LOG="$MOZ_LOG,apz.manager:4"
                 mkdir -p result/juggler-trace
                 export INVISIBLE_JUGGLER_TRACE_DIR="$(python -c "import os; print(os.path.abspath('result/juggler-trace'))")"
               fi

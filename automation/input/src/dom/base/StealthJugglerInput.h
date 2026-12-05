@@ -12,8 +12,6 @@
 // dom/base/nsDOMWindowUtils.cpp and by nothing else; a second includer would
 // define the members twice and fail to link.
 
-#include <inttypes.h>  // TEMPORARY
-
 #include "StealthChromeOffset.h"
 #include "StealthDeclarationGate.h"
 #include "StealthDragGesture.h"
@@ -26,9 +24,6 @@
 #include "mozilla/RefPtr.h"
 #include "mozilla/Result.h"
 #include "mozilla/dom/BindingDeclarations.h"
-#include "mozilla/dom/BrowserParent.h"  // TEMPORARY
-#include "mozilla/dom/CanonicalBrowsingContext.h"  // TEMPORARY
-#include "mozilla/dom/ContentParent.h"  // TEMPORARY
 #include "mozilla/dom/Element.h"
 #include "mozilla/dom/FunctionBinding.h"
 #include "mozilla/dom/MouseEventBinding.h"
@@ -170,47 +165,6 @@ static void StealthEndRollupTrace(
            aResult.mPopup ? 1 : 0, aResult.mConsumed ? 1 : 0));
 }
 
-// TEMPORARY, to be removed once the run has told it. A left press on the anchor
-// of the select dropdown is consumed by the door; its release then goes to the
-// page as a real event. In a cross-site frame the release reached the top
-// process onto the <iframe>, with a mLayersId that does not name the process of
-// the frame. After the dispatch of such a release this logs (module
-// JugglerRollup, level Info) the BrowserParent that BrowserParent::
-// GetLastMouseRemoteTarget names (its tab id, browsing context id and process)
-// and the one PresShell::GetCapturingRemoteTarget names, which are the two
-// that EventStateManager::HandleCrossProcessEvent prefers to the hit test.
-static bool sStealthTempPressConsumed = false;
-
-static void StealthTempLogRemote(const char* aName,
-                                 mozilla::dom::BrowserParent* aRemote) {
-  if (!aRemote) {
-    MOZ_LOG(sStealthJugglerRollupLog, mozilla::LogLevel::Info,
-            ("TEMPORARY release after a consumed press: %s = none", aName));
-    return;
-  }
-  mozilla::dom::CanonicalBrowsingContext* bc = aRemote->GetBrowsingContext();
-  mozilla::dom::ContentParent* manager = aRemote->Manager();
-  MOZ_LOG(sStealthJugglerRollupLog, mozilla::LogLevel::Info,
-          ("TEMPORARY release after a consumed press: %s = tab %" PRIu64
-           " browsingContext %" PRIu64 " top=%d pid %d layersId %" PRIu64,
-           aName, uint64_t(aRemote->GetTabId()), bc ? uint64_t(bc->Id()) : 0,
-           bc ? int(bc->IsTop()) : -1, manager ? int(manager->Pid()) : -1,
-           uint64_t(aRemote->GetLayersId())));
-}
-
-static void StealthTempLogReleaseAfterConsumedPress() {
-  sStealthTempPressConsumed = false;
-  if (!MOZ_LOG_TEST(sStealthJugglerRollupLog, mozilla::LogLevel::Info)) {
-    return;
-  }
-  StealthTempLogRemote("last mouse remote target",
-                       mozilla::dom::BrowserParent::GetLastMouseRemoteTarget());
-  StealthTempLogRemote("capturing remote target",
-                       XRE_IsParentProcess()
-                           ? mozilla::PresShell::GetCapturingRemoteTarget()
-                           : nullptr);
-}
-
 // Playwright: dispatch a synthetic mouse event and return a monotonically
 // incrementing event identifier. Restored from the FF146 Juggler patch;
 // dropped during the FF150 port and now re-added for issue #9.
@@ -275,7 +229,6 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
     StealthEndRollupTrace(trace, aType, screenPoint, rollup);
     if (rollup.mConsumed) {
       *aJugglerEventId = 0;
-      sStealthTempPressConsumed = true;  // TEMPORARY
       return NS_OK;
     }
     if (rollup.mPopup) {
@@ -313,9 +266,6 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
       presShell, target, aType, refPoint, mouseEventData, options,
       mozilla::dom::Optional<
           mozilla::OwningNonNull<mozilla::dom::VoidFunction>>{});
-  if (sStealthTempPressConsumed && aType.EqualsLiteral("mouseup")) {
-    StealthTempLogReleaseAfterConsumedPress();  // TEMPORARY
-  }
   return result.isOk() ? NS_OK : result.unwrapErr();
 }
 

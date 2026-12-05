@@ -217,58 +217,6 @@
   "test": "wrapper:tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py::test_the_maximized_window_frames_and_popups_read_retail[1920x1080-dpr1.25]"
  },
  {
-  "file": "layout/xul/moz.build",
-  "function": "UNIFIED_SOURCES += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "SOURCES += [\"StealthFrameLogPopup.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
- },
- {
-  "file": "layout/xul/nsMenuPopupFrame.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"StealthFrameLogPopup.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
- },
- {
-  "file": "layout/xul/nsMenuPopupFrame.cpp",
-  "function": "void nsMenuPopupFrame::PerformMove(const Rects& aRects) {",
-  "kind": "add",
-  "form": "notice",
-  "line": "  StealthFrameLogPopupPosition(this, aRects, mScreenRect, int(mAnchorType));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
- },
- {
-  "file": "layout/xul/nsXULPopupManager.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"StealthFrameLogPopup.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
- },
- {
-  "file": "layout/xul/nsXULPopupManager.cpp",
-  "function": "void nsXULPopupManager::PaintPopups(nsRefreshDriver* aRefreshDriver) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "        StealthFrameLogPopupWidgetMove(frame, widget, curBounds, newBounds, deskRect, scale);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
-  "anchor": "`DesktopRect deskRect = newBounds / scale;` in nsXULPopupManager::PaintPopups, before the widget->MoveClient / ResizeClient calls",
-  "why": "a TEMPORARY evidence log (module StealthFrame, level Debug) that records a value at the point Mozilla computes it; it must sit exactly there, one line earlier or later it would read a value not yet set or already used; it is dropped with the proof; temporary, removed before the series PR"
- },
- {
-  "file": "layout/xul/nsXULPopupManager.cpp",
-  "function": "void nsXULPopupManager::PaintPopups(nsRefreshDriver* aRefreshDriver) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "        StealthFrameLogPopupWidgetMoved(frame, widget);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
-  "anchor": "the closing of the `if (changedPos) ... else if (changedSize)` move block in nsXULPopupManager::PaintPopups, right after the widget move",
-  "why": "a TEMPORARY evidence log (module StealthFrame, level Debug) that records a value at the point Mozilla computes it; it must sit exactly there, one line earlier or later it would read a value not yet set or already used; it is dropped with the proof; temporary, removed before the series PR"
- },
- {
   "file": "toolkit/actors/AutoCompleteParent.sys.mjs",
   "function": "",
   "kind": "add",
@@ -377,27 +325,11 @@
   "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
  },
  {
-  "file": "widget/gtk/moz.build",
-  "function": "SOURCES += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "SOURCES += [\"StealthFrameLogGtk.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
- },
- {
   "file": "widget/gtk/nsWindow.cpp",
   "function": "",
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthFrameGtk.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
- },
- {
-  "file": "widget/gtk/nsWindow.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"StealthFrameLogGtk.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
  },
  {
@@ -459,24 +391,6 @@
   "form": "guard",
   "line": "  if (StealthGtkHasDeclaredFrame(this)) return StealthClientToWindowMargin(this, LayoutDeviceIntMargin());  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
- },
- {
-  "file": "widget/gtk/nsWindow.cpp",
-  "function": "gboolean nsWindow::OnShellConfigureEvent(GdkEventConfigure* aEvent) {",
-  "kind": "add",
-  "form": "notice",
-  "line": "  StealthFrameLogConfigure(this, aEvent);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
- },
- {
-  "file": "widget/gtk/nsWindow.cpp",
-  "function": "void nsWindow::NativeMoveResize(bool aMoved, bool aResized) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthFrameLogPopupRequest(this, aMoved, aResized, frameRect, moveResizeRect, mClientMargin);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
-  "anchor": "the `LOG(\"nsWindow::NativeMoveResize mLastMoveRequest ...\")` statement in nsWindow::NativeMoveResize, after moveResizeRect is computed",
-  "why": "a TEMPORARY evidence log (module StealthFrame, level Debug) that records a value at the point Mozilla computes it; it must sit exactly there, one line earlier or later it would read a value not yet set or already used; it is dropped with the proof"
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
@@ -690,14 +604,6 @@
   "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
  },
  {
-  "file": "widget/windows/moz.build",
-  "function": "SOURCES += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "SOURCES += [\"StealthFrameLogWin.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
- },
- {
   "file": "widget/windows/nsWindow.cpp",
   "function": "",
   "kind": "add",
@@ -711,46 +617,6 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthDeclaredFrameWin.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"StealthFrameLogWin.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
-  "function": "void nsWindow::Show(bool aState) {",
-  "kind": "add",
-  "form": "scope",
-  "line": "  mozilla::widget::StealthFrameCallScope stealthFrameCall(mWnd, \"Show\", mFrameState->GetSizeMode(), aState, -1);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
-  "function": "void nsWindow::Move(const DesktopPoint& aTopLeft) {",
-  "kind": "add",
-  "form": "scope",
-  "line": "  mozilla::widget::StealthFrameCallScope stealthFrameCall(mWnd, \"Move\", mFrameState->GetSizeMode(), aTopLeft.x, aTopLeft.y);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
-  "function": "void nsWindow::Resize(const DesktopSize& aSize, bool aRepaint) {",
-  "kind": "add",
-  "form": "scope",
-  "line": "  mozilla::widget::StealthFrameCallScope stealthFrameCall(mWnd, \"ResizeSize\", mFrameState->GetSizeMode(), aSize.width, aSize.height);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
-  "function": "void nsWindow::Resize(const DesktopRect& aRect, bool aRepaint) {",
-  "kind": "add",
-  "form": "scope",
-  "line": "  mozilla::widget::StealthFrameCallScope stealthFrameCall(mWnd, \"ResizeRect\", mFrameState->GetSizeMode(), aRect.width, aRect.height);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
  },
  {
@@ -785,14 +651,6 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (mozilla::widget::StealthHasDeclaredNormalMargin(this, mCustomNonClient, WindowStyle())) return mozilla::widget::StealthDeclaredNormalMargin(this);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
-  "function": "LRESULT CALLBACK nsWindow::WindowProcInternal(HWND hWnd, UINT msg,",
-  "kind": "add",
-  "form": "scope",
-  "line": "  mozilla::widget::StealthFrameMsgScope stealthFrameMsg(hWnd, msg, wParam, lParam);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
  },
  {
@@ -842,30 +700,6 @@
   "test": "gtest:StealthDeclaredFrameWin.TheWindowPositionOfAZoomedWindowIsTheDeclaredMaximizedWindow",
   "anchor": "the line after StealthHoldDeclaredFullscreen(*this, info) in nsWindow::OnWindowPosChanging (before the DWM unhide block)",
   "why": "it holds the declared maximized rectangle on the WINDOWPOS Mozilla's forced-fullscreen block and our fullscreen hold have left, before the DWM block reads it; the two holds are one sequence in the middle of the function, so it stays an anchor beside the fullscreen hold"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
-  "function": "void nsWindow::OnResize(const LayoutDeviceIntSize& aSize) {",
-  "kind": "add",
-  "form": "notice",
-  "line": "  mozilla::widget::StealthFrameLogResize(*this, aSize, mCustomNonClient);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
-  "function": "static void ShowWindowWithMode(HWND aWnd, nsSizeMode aMode) {",
-  "kind": "add",
-  "form": "scope",
-  "line": "  mozilla::widget::StealthFrameCallScope stealthFrameCall(aWnd, \"ShowWindowWithMode\", aMode, -1, -1);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
-  "function": "void nsWindow::FrameState::SetSizeModeInternal(nsSizeMode aMode,",
-  "kind": "add",
-  "form": "scope",
-  "line": "  mozilla::widget::StealthFrameCallScope stealthFrameCall(mWindow->mWnd, \"SetSizeModeInternal\", aMode, mSizeMode, aDoShowWindow);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
  },
  {
   "file": "xpfe/appshell/AppWindow.cpp",
