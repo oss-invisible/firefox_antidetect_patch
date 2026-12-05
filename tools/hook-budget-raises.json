@@ -308,16 +308,6 @@
   "test": "gtest:StealthJugglerRollup.ALeftPressOutsideRollsUpWithItsPointAndTheConsumeIsHonoured"
  },
  {
-  "file": "widget/nsIWidget.cpp",
-  "from": 3,
-  "to": 5,
-  "folder": "fingerprint/screen-window/geometry",
-  "reason": "popup: a headless window's client-to-window margin is the declared Windows frame (one wrap-expression and its include)",
-  "decided_by": "the pm, design and diff read",
-  "date": "2026-11-30",
-  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption"
- },
- {
   "file": "xpfe/appshell/AppWindow.cpp",
   "from": 3,
   "to": 6,
@@ -336,17 +326,6 @@
   "decided_by": "the pm, design and diff read",
   "date": "2026-11-30",
   "test": "gtest:StealthWebGPUInstanceEnv.WgpuTraceIsNeverRead"
- },
- {
-  "file": "widget/nsIWidget.cpp",
-  "from": 1,
-  "to": 2,
-  "folder": "fingerprint/screen-window/geometry",
-  "reason": "popup: the wrap-expression of NormalSizeModeClientToWindowMargin() rewrites Mozilla's line where the margin is born",
-  "decided_by": "the pm, design and diff read",
-  "date": "2026-11-30",
-  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption",
-  "budget": "removed"
  },
  {
   "file": "gfx/wgpu_bindings/src/server.rs",
@@ -373,7 +352,7 @@
  {
   "file": "widget/windows/nsWindow.cpp",
   "from": 4,
-  "to": 21,
+  "to": 12,
   "folder": "fingerprint/screen-window/geometry",
   "reason": "a real Windows window reads the declared frame where Firefox reads the host: system-metric wrap-calls, two guards, the WM_NCCALCSIZE rewire and the WM_GETMINMAXINFO anchor (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines); r5: the hold of the declared maximized rectangle on WM_WINDOWPOS CHANGING of a zoomed window (+1); r6: one more TEMPORARY StealthFrame log call (+1); temporary, removed before the series PR; r8: TEMP: the message trace of the top-level window (r8 evidence of the dpr 1.0 maximize), removed before the series PR (+6)",
   "decided_by": "diff read, approved by pm 03/12",
@@ -384,7 +363,7 @@
  {
   "file": "widget/gtk/nsWindow.cpp",
   "from": 1,
-  "to": 12,
+  "to": 9,
   "folder": "fingerprint/screen-window/geometry",
   "reason": "a GTK window with no window manager reads the declared frame: maximize/unmaximize wrap-calls and four client-area guards (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines); r5: a maximize asked before the window is shown is recorded and applied at Show, and a move leaves the maximized mode first (two calls of one member, +2); r6: one more TEMPORARY StealthFrame log call (+1); temporary, removed before the series PR; r7: the GTK client offset is the window's own (bc7f2cab65): the GetClientOffset hook is gone, 13→12; the old 14 was one above the 13 lines e72/r6 carried",
   "decided_by": "diff read, approved by pm 02/12",
@@ -417,9 +396,9 @@
  {
   "file": "widget/windows/moz.build",
   "from": 1,
-  "to": 3,
+  "to": 2,
   "folder": "fingerprint/screen-window/geometry",
-  "reason": "builds the Windows declared-frame file (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines)",
+  "reason": "builds the Windows declared-frame file",
   "decided_by": "the pm, design and diff read",
   "date": "2026-12-01",
   "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin",
@@ -428,9 +407,9 @@
  {
   "file": "widget/gtk/moz.build",
   "from": 1,
-  "to": 3,
+  "to": 2,
   "folder": "fingerprint/screen-window/geometry",
-  "reason": "builds the GTK declared-frame file (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines)",
+  "reason": "builds the GTK declared-frame file",
   "decided_by": "the pm, design and diff read",
   "date": "2026-12-01",
   "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
