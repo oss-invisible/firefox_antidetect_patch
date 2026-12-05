@@ -1099,15 +1099,6 @@ jobs:
           New-ItemProperty -Force -Path $key -Name DumpType -PropertyType DWord -Value 2 | Out-Null
           New-ItemProperty -Force -Path $key -Name DumpCount -PropertyType DWord -Value 10 | Out-Null
           Get-ItemProperty -Path $key | Format-List DumpFolder, DumpType, DumpCount
-          # TEMPORARY (with the trace of the suite step): bash.exe, env.exe and tr.exe too, the processes between the judge's args and pytest where the
-          # shell of candidates 47405642032 and 47490317314 died with 0x80000004 (STATUS_SINGLE_STEP) on stock_twin.select-win; removed with the proof
-          foreach ($exe in 'bash.exe', 'env.exe', 'tr.exe') {
-            $more = Join-Path "$wer\LocalDumps" $exe
-            New-Item -Force -Path $more | Out-Null
-            New-ItemProperty -Force -Path $more -Name DumpFolder -PropertyType ExpandString -Value $dumps | Out-Null
-            New-ItemProperty -Force -Path $more -Name DumpType -PropertyType DWord -Value 2 | Out-Null
-            New-ItemProperty -Force -Path $more -Name DumpCount -PropertyType DWord -Value 10 | Out-Null
-          }
           Get-ItemProperty -Path $wer | Format-List Disabled, DontShowUI
       # THE RETAIL REFERENCE of the stock twin: the official Firefox 159.0, never installed. It is not fetched here: the run's py-deps-gate job (py-deps.yml,
       # retail_firefox) resolved it once per runner, from a cache keyed by the sha256 the release's signed SHA256SUMS names for the build, and handed the leg
@@ -1162,13 +1153,6 @@ jobs:
         shell: bash
         run: |
           [ "$LISTED" = 1 ] || { echo "this suite is not in the wrapper's list yet: said, not run"; exit 0; }
-          # TEMPORARY: every command of this step, written to a file as it starts, so that a shell that dies (0x80000004 on stock_twin.select-win,
-          # candidates 47405642032 and 47490317314, no output) names the last command it began; uploaded with the crash dumps, removed with the proof
-          mkdir -p "$RUNNER_TEMP/crash-dumps"
-          exec 9>>"$RUNNER_TEMP/crash-dumps/suite-step.trace"
-          BASH_XTRACEFD=9
-          PS4='+ ${EPOCHREALTIME} ${LINENO}: '
-          set -x
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
           export INVISIBLE_SEAL_FILE="$PWD/gate.seal.json" INVPW_BINARY_PATH="$FF_EXE" STEALTHFOX_E2E_BINARY="$FF_EXE"
           mkdir -p result
@@ -1372,15 +1356,6 @@ jobs:
         with:
           name: crash-dumps-${{ matrix.suite }}-${{ matrix.leg }}
           path: ${{ runner.temp }}/crash-dumps
-          if-no-files-found: ignore
-          retention-days: 14
-      # TEMPORARY: the stack dumps msys writes in the working directory for a process it kills on a signal (bash.exe.stackdump); removed with the proof
-      - name: Upload the msys stack dumps
-        if: always() && runner.os == 'Windows'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: stackdumps-${{ matrix.suite }}-${{ matrix.leg }}
-          path: '**/*.stackdump'
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep the result
