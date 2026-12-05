@@ -154,6 +154,7 @@ FEATURES = {
     # fingerprint: input
     "input-event-birth": "fingerprint/input/event-birth",
     "synthetic-input-latency": "fingerprint/input/latency",
+    "host-pointer-ignored": "fingerprint/input/host-pointer",
     # fingerprint: what scripts can read about the engine
     "stealth-branding-redirect": "fingerprint/js-surface/branding",
     "debugger-invisible-attach": "fingerprint/js-surface/debugger",
@@ -162,6 +163,7 @@ FEATURES = {
     "eval-introduction-name": "fingerprint/js-surface/eval-name",
     "blob-native-endings": "fingerprint/js-surface/line-endings",
     "plaintext-linebreak": "fingerprint/js-surface/line-endings",
+    "gzip-os-code": "fingerprint/js-surface/gzip-os-code",
 }
 
 

@@ -29,7 +29,7 @@
 # kind=red-on-old (by hand, only on a never-merged latitude/*-red-on-old branch): builds that branch and runs ONLY the gtests of `gtest_filter` (required, no
 # default) on both legs, to prove them red on the old code. It publishes nothing: no checks, no gate, no judge, no publish, no seal (the plan refuses a tag).
 # Its verdict is `red-on-old-verdict`: green when the build ended and each leg produced its gtest reports, whatever they say. Its plan is the artifact
-# `release-plan` (release-plan.json: the plan's outputs and series_commit), read with the `gtest-reports-*` artifacts by a registry tool.
+# `release-plan` (release-plan.json: the plan's outputs, series_commit and run_id), read with the `gtest-reports-*` artifacts by a registry tool.
 #
 # WHO COMPILES: the two x86_64 legs ONLY on Latitude.sh servers, at the same time, each on its
 # own, on a single-job runner with a label of its own. No linux-arm64 from firefox-56 on
@@ -115,7 +115,7 @@ on:
         # list of them: git grep for TEST(Stealth*, TEST(Idwr, and every suite of ours that sits in a Mozilla directory's gtest: StealthStartupCache).
         # A suite that exists on one platform only is named all the same: scripts/ci/gtest_run.py knows which (NOT_ON). * has never gone green here.
         description: "gtests=true only: which, as mach gtest takes them; * is all, and unproven. kind=red-on-old: required, the tests of the regression row"
-        default: 'StealthGfxFeatureStatus.*:StealthWebGPUAdapter.*:StealthWebGPUDeclaration.*:StealthWebGPUBundledVulkan.*:StealthWebGPUInstanceEnv.*:StealthFullscreen.*:StealthScaleDeclaration.*:StealthWindowGeometry.*:StealthGLMultisample.*:StealthWebGLParams.*:StealthFrameCrash.*:StealthJugglerEventId.*:StealthSessionUdpProxy.*:StealthDeclaredNetwork.*:StealthSocksUdpPool.*:TestStealthTRRContext.*:TestStealthSocksCredentials.*:TestStealthSessionResolver.*:StealthIceResolverContext.*:StealthUdpProxyBirth.*:StealthNrSocketBirth.*:StealthPcUdpProxyKinds.*:StealthTcpProxyRoad.*:StealthPcProxyConfig.*:StealthInputEventBirth.*:StealthKeyBirthScope.*:StealthBirthOrder.*:StealthFcBundleFonts.*:StealthAudioNoise.*:StealthBundledCollection.*:StealthGlyphCoverage.*:StealthBundleHooks.*:StealthFontListHooks.*:StealthDebugger.*:StealthWindowInputDesktop.*:StealthPrefSanitize.*:TestStealthLinkClickAfter.*:TestStealthLoadInfo.*:TestStealthDocShellDefaults.*:StealthCanvasProjection.*:StealthDocumentLanguage.*:StealthFallbackNames.*:StealthFcFontList.*:StealthFontList.*:StealthFontMetrics.*:StealthMediaDeclaration.*:StealthOwnBinaries.*:StealthQuotaEstimate.*:StealthTextQuality.*:StealthTtcFace.*:StealthWebGPUExternalTexture.*:Intl_Locale_StealthSystemLocales.*:Idwr.*:StealthBranding.*:StealthCanvasUtils.*:StealthDragGesture.*:StealthHttp3Socks.*:StealthJugglerCoalesce.*:StealthJugglerMouseAck.*:StealthMouseEventCopy.*:StealthMouseEventIPC.*:StealthNsProxyInfoKinds.*:StealthSocksUdpLayer.*:StealthStackFrames.*:StealthStartupCache.*:StealthTimezone.*:StealthExclusivePort.*:StealthCallerObject.*:StealthSurfaceFlags.*:StealthMediaEnumeration.*:StealthCanvasPageSnapshot.*:TestStealthLookupLoadInfo.*:StealthScreenToReal.*:StealthChromeOffset.*:StealthHardwareConcurrency.*:StealthDesignFont.*:StealthBundleDWrite.*:StealthBundleFTFace.*:StealthBundleFileCache.*'
+        default: 'StealthGfxFeatureStatus.*:StealthWebGPUAdapter.*:StealthWebGPUDeclaration.*:StealthWebGPUBundledVulkan.*:StealthWebGPUInstanceEnv.*:StealthFullscreen.*:StealthScaleDeclaration.*:StealthWindowGeometry.*:StealthGLMultisample.*:StealthWebGLParams.*:StealthFrameCrash.*:StealthJugglerEventId.*:StealthSessionUdpProxy.*:StealthDeclaredNetwork.*:StealthSocksUdpPool.*:TestStealthTRRContext.*:TestStealthSocksCredentials.*:TestStealthSessionResolver.*:StealthIceResolverContext.*:StealthUdpProxyBirth.*:StealthNrSocketBirth.*:StealthPcUdpProxyKinds.*:StealthTcpProxyRoad.*:StealthPcProxyConfig.*:StealthInputEventBirth.*:StealthKeyBirthScope.*:StealthBirthOrder.*:StealthFcBundleFonts.*:StealthAudioNoise.*:StealthBundledCollection.*:StealthGlyphCoverage.*:StealthBundleHooks.*:StealthFontListHooks.*:StealthDebugger.*:StealthWindowInputDesktop.*:StealthPrefSanitize.*:TestStealthLinkClickAfter.*:TestStealthLoadInfo.*:TestStealthDocShellDefaults.*:StealthCanvasProjection.*:StealthDocumentLanguage.*:StealthFallbackNames.*:StealthFcFontList.*:StealthFontList.*:StealthFontMetrics.*:StealthMediaDeclaration.*:StealthOwnBinaries.*:StealthQuotaEstimate.*:StealthTextQuality.*:StealthTtcFace.*:StealthWebGPUExternalTexture.*:Intl_Locale_StealthSystemLocales.*:Idwr.*:StealthBranding.*:StealthCanvasUtils.*:StealthDragGesture.*:StealthHttp3Socks.*:StealthJugglerCoalesce.*:StealthJugglerMouseAck.*:StealthJugglerRollup.*:StealthMouseEventCopy.*:StealthMouseEventIPC.*:StealthNsProxyInfoKinds.*:StealthSocksUdpLayer.*:StealthStackFrames.*:StealthStartupCache.*:StealthTimezone.*:StealthExclusivePort.*:StealthCallerObject.*:StealthSurfaceFlags.*:StealthMediaEnumeration.*:StealthCanvasPageSnapshot.*:TestStealthLookupLoadInfo.*:StealthScreenToReal.*:StealthChromeOffset.*:StealthHardwareConcurrency.*:StealthDesignFont.*:StealthBundleDWrite.*:StealthBundleFTFace.*:StealthBundleFileCache.*:StealthPopupSizing.*:StealthClientToWindowMargin.*:StealthDeclaredScreen.*:StealthDeclaredFrameWin.*:StealthFcEmptyConfig.*:StealthFcDeclaredOptions.*:StealthFcDeclaredFamilies.*:StealthFcDescriptor.*:StealthCoreOwnedDisplay.*:StealthGzipHeader.*:StealthPasswordCharacterCore.*'
       relaunch_of:
         description: >
           Set by the watch of a run whose machine was lost, to that run's id: this run
@@ -160,6 +160,8 @@ jobs:
       stop_after: ${{ steps.plan.outputs.stop_after }}
       core_ref: ${{ steps.plan.outputs.core_ref }}
       wrapper_ref: ${{ steps.plan.outputs.wrapper_ref }}
+      # The commit wrapper_ref names, resolved once by the plan: the gate and the publish check the wrapper out at it (what runs is what release-plan records).
+      wrapper_commit: ${{ steps.plan.outputs.wrapper_commit }}
       build_date: ${{ steps.build_date.outputs.build_date }}
       # The green run whose build is this tree, when there is one (scripts/ci/reuse_run.py): empty, the run builds.
       reuse_run_id: ${{ steps.reuse.outputs.reuse_run_id }}
@@ -172,9 +174,18 @@ jobs:
       - name: The series (this repository, this commit)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { path: .series, fetch-depth: 1 }
+      # The closed directories of the series (CLOSED.json), fetched read-only with the deploy key, which is in THIS step's env and nowhere else, and checked against
+      # their pinned tree_sha256 (scripts/ci/fetch_closed.py). Every run of this workflow is checked with them: the next step requires them.
+      - name: The closed directories of the series
+        id: closed
+        env:
+          CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
+        run: python3 .series/platform/ci/src/scripts/ci/fetch_closed.py --series .series
       - name: The source tree, the Mozilla tag with our series applied (tools/engine.py)
         shell: bash
-        run: python3 .series/tools/engine.py materialize --into .
+        env:
+          CLOSED_ARGS: ${{ steps.closed.outputs.closed_args }}
+        run: python3 .series/tools/engine.py materialize --into . $CLOSED_ARGS --require-closed
       # The engine a candidate would become: the last published firefox-N plus one. The gate seals a candidate
       # firefox-N-candidate, and the wrapper's tests read N from the seal (scripts/release_plan.py says why).
       - name: The last published release
@@ -202,6 +213,7 @@ jobs:
           CORE_REF: ${{ inputs.core_ref }}
           WRAPPER_REF: ${{ inputs.wrapper_ref }}
           STOP_AFTER: ${{ inputs.stop_after }}
+          RUN_ID: ${{ github.run_id }}
         run: |
           set -e
           python3 scripts/release_plan.py --event "$EVENT" --kind "$KIND" \
@@ -210,7 +222,7 @@ jobs:
             --gtests "$GTESTS" --gtest-filter "$GTEST_FILTER" \
             --core-ref "$CORE_REF" --wrapper-ref "$WRAPPER_REF" \
             --stop-after "$STOP_AFTER" --last-release "$LAST_RELEASE" \
-            --series-commit "$(git -C .series rev-parse HEAD)" --plan-json release-plan.json > plan.txt
+            --series-commit "$(git -C .series rev-parse HEAD)" --run-id "$RUN_ID" --plan-json release-plan.json > plan.txt
           cat plan.txt
           cat plan.txt >> "$GITHUB_OUTPUT"
       # A push to main whose tree a green run has already compiled does not compile it again: the gate runs again, on those bytes, with today's refs
@@ -230,14 +242,16 @@ jobs:
           python3 scripts/ci/reuse_run.py --event "$EVENT" --ref "$REF" --kind "$KIND" --gtests "$GTESTS" --gtest-filter "$GTEST_FILTER" \
             --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" \
             --tree "$(git rev-parse 'HEAD^{tree}')" --commit "$(git rev-parse HEAD)" | tee -a "$GITHUB_OUTPUT"
-      # What a registry tool reads beside the gtest reports of a red-on-old run: the plan's outputs and the commit of the series it built (release_plan.py).
-      - name: The plan of a red-on-old run, as release-plan.json
-        if: steps.plan.outputs.kind == 'red-on-old'
+      # THE RECORD OF WHAT THIS RUN IS, for whoever reads the run afterwards (a registry tool beside the gtest reports of a red-on-old run, the core's reading
+      # of any run): release-plan.json, written by the plan step (release_plan.py --plan-json) with every output of the plan (kind, core_ref, the wrapper_commit
+      # it resolved and the gate checks out, the filter), the series commit it builds and the run id. One small file, the artifact `release-plan`, whatever the kind.
+      - name: Keep the record of the plan (release-plan.json)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-plan
           path: release-plan.json
           if-no-files-found: error
+          overwrite: true
           retention-days: 14
       # ONE BuildID for the whole run, as a retail release has one on every
       # platform: the build graph generates buildid.h more than once per build
@@ -263,6 +277,8 @@ jobs:
     if: needs.plan.outputs.kind != 'red-on-old'
     uses: ./.github/workflows/checks.yml
     permissions: { contents: read }
+    secrets:
+      CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
     with:
       wrapper_ref: ${{ inputs.wrapper_ref || 'main' }}
       # The core the run tests, as the plan resolved it: checks.yml's `core-ref` must not look for the core of the wrapper's pin when the run gives another.
@@ -367,6 +383,14 @@ jobs:
       - name: The series (this repository, this commit)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { path: .series, fetch-depth: 1 }
+      # The closed directories of the series (CLOSED.json: files that live in a private repository), fetched on this GitHub runner with a read-only deploy key and
+      # checked against the pinned tree_sha256, BEFORE a node is ordered: a missing key or a tree that is not the pinned one costs no paid hour. `prepare` sends
+      # them to the node (latitude_node.py send_closed), which never holds the key: the build reads them from NODE_CLOSED. The key is in this step's env only.
+      - name: The closed directories of the series, fetched here for the node
+        id: closed
+        env:
+          CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
+        run: python3 .series/platform/ci/src/scripts/ci/fetch_closed.py --series .series --into "$RUNNER_TEMP/closed-source" --require-key
       # The node's apt packages are resolved against the node's OWN image, at its start, and kept per image state and list: a closure fixed once
       # (as if nothing were installed) failed on a provider image newer than it, where libpam-systemd asked for systemd (= 8.18) and 8.19 was
       # installed. `up` reads the node's dpkg database and names the closure; a miss is resolved here, on this runner, and kept; `prepare` sends it.
@@ -405,10 +429,12 @@ jobs:
           LATITUDE_PROJECT: ${{ secrets.LATITUDE_PROJECT }}
           RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
           GH_TOKEN: ${{ github.token }}
+          # `--closed <dest>=<directory>` of each directory the fetch step left (never a file name), sent to the node beside the closure of packages.
+          CLOSED_ARGS: ${{ steps.closed.outputs.closed_args }}
         run: |
           python3 .series/platform/ci/src/scripts/ci/latitude_node.py prepare \
             --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --work "$RUNNER_TEMP/build-node" \
-            --debs "$RUNNER_TEMP/node-debs" --upstream .series/UPSTREAM.json
+            --debs "$RUNNER_TEMP/node-debs" --upstream .series/UPSTREAM.json $CLOSED_ARGS
 
   # The Python packages of the build job, from the index ONCE per runner image, Python and lock (py-deps.yml, ci-03), never by the leg: the node reads no index.
   # Ubuntu 24.04, Python 3.11 (the node's CPython 3.11, scripts/ci/node_bootstrap.sh): the node IS Ubuntu 24.04 like the hosted image, and a wheel is chosen
@@ -526,7 +552,9 @@ jobs:
           GIT_CONFIG_KEY_1: checkout.workers
           GIT_CONFIG_VALUE_1: '0'
         run: |
-          MATERIALIZE="python .series/tools/engine.py materialize --into ."
+          # The closed directories the node was sent (NODE_CLOSED/<dest>): every one is required and checked against its pinned tree_sha256 again, here.
+          CLOSED="$(python3 .series/platform/ci/src/scripts/ci/latitude_node.py closed-args --series .series)"
+          MATERIALIZE="python .series/tools/engine.py materialize --into . $CLOSED --require-closed"
           # On a node the two legs fetch and apply once, in NODE_SHARED (node_runner.sh).
           [ -z "${NODE_SHARED:-}" ] || MATERIALIZE="$MATERIALIZE --shared $NODE_SHARED"
           if [ "${{ matrix.node }}" = "true" ]; then
@@ -1548,9 +1576,18 @@ jobs:
       - name: The series (this repository, this commit)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { path: .series, fetch-depth: 1 }
+      # The closed directories of the series (CLOSED.json), fetched read-only with the deploy key, which is in THIS step's env and nowhere else, and checked against
+      # their pinned tree_sha256 (scripts/ci/fetch_closed.py). Every run of this workflow is checked with them: the next step requires them.
+      - name: The closed directories of the series
+        id: closed
+        env:
+          CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
+        run: python3 .series/platform/ci/src/scripts/ci/fetch_closed.py --series .series
       - name: The source tree, the Mozilla tag with our series applied (tools/engine.py)
         shell: bash
-        run: python3 .series/tools/engine.py materialize --into .
+        env:
+          CLOSED_ARGS: ${{ steps.closed.outputs.closed_args }}
+        run: python3 .series/tools/engine.py materialize --into . $CLOSED_ARGS --require-closed
       - name: The legs' events
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -1573,7 +1610,7 @@ jobs:
     with:
       build_run_id: ${{ github.run_id }}
       seal_tag: ${{ needs.plan.outputs.seal_tag }}
-      wrapper_ref: ${{ needs.plan.outputs.wrapper_ref }}
+      wrapper_ref: ${{ needs.plan.outputs.wrapper_commit }}
       core_ref: ${{ needs.plan.outputs.core_ref }}
 
   # The same gate on the archives of the run `plan` found (reuse_run_id): the refs are today's, the bytes are that run's, as republish.yml. It
@@ -1586,7 +1623,7 @@ jobs:
     with:
       build_run_id: ${{ needs.plan.outputs.reuse_run_id }}
       seal_tag: ${{ needs.plan.outputs.seal_tag }}
-      wrapper_ref: ${{ needs.plan.outputs.wrapper_ref }}
+      wrapper_ref: ${{ needs.plan.outputs.wrapper_commit }}
       core_ref: ${{ needs.plan.outputs.core_ref }}
 
   # THE NAMED HOOK TESTS. Every hook of every folder of the series names its test in HOOKS.json (`test`, the grammar of tools/hooks_list.py), and the
@@ -1633,12 +1670,14 @@ jobs:
       && needs.gtest-cross.result == 'success' && needs.gtest-linux.result == 'success' && needs.hook-tests-judge.result == 'success'
     permissions: { actions: read, contents: write }
     uses: ./.github/workflows/publish.yml
+    secrets:
+      CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
     with:
       build_run_id: ${{ github.run_id }}
       tag: ${{ needs.plan.outputs.tag }}
       num: ${{ needs.plan.outputs.num }}
       prevtag: ${{ needs.plan.outputs.prevtag }}
-      wrapper_ref: ${{ needs.plan.outputs.wrapper_ref }}
+      wrapper_ref: ${{ needs.plan.outputs.wrapper_commit }}
 
   # THE VERDICT OF kind=red-on-old (scripts/ci/red_on_old_verdict.py). The gtests of this run are red on purpose, so the run's verdict is whether it PROVED
   # anything: the build ended, no node was lost, and each leg produced its gtest reports (the artifacts `gtest-reports-*`, which the gtest jobs keep whatever

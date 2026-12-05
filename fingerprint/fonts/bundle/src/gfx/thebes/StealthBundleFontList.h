@@ -228,6 +228,12 @@ class StealthBundleFontList final {
   // directory. False if the path cannot be built.
   static bool GetFacePath(const nsACString& aFile, nsACString& aOut);
 
+  // Whether aPath is the absolute path (GetFacePath) of a file of the manifest
+  // and aIndex is the index of one of that file's faces: the descriptor a
+  // screenshot sends for a bundle font. Any other path, a file next to the
+  // bundle that the manifest does not list included, is false.
+  bool IsFace(const nsACString& aPath, uint32_t aIndex) const;
+
   // Does aEntry's character map belong in the shared font list?
   // Every backend's ReadCMAP asked `!IsUserFont() && mShmemFace`, four copies of
   // one rule, and that rule is WRONG for a bundled face: it is constructed from
@@ -441,15 +447,20 @@ void StealthLoadMissingCharacterMaps(
         mozilla::fontlist::Face*)>
         aCreateFontEntry);
 
-// font-family: system-ui resolves to the Windows UI font on every host. Always
-// true: the hook in GetSystemUIFontFamilies is a guard, `if (...) return;`.
-bool StealthSystemUIFamilies(nsTArray<nsCString>& aFamilies);
-
 // The declared generic family for (aGeneric, aLang), read from
 // zoom.stealth.fonts.generics. False when there is none. Public so a gtest can
-// drive it.
+// drive it. (font-family: system-ui has no row: Mozilla computes it from the
+// declared ui.font.menu.)
 bool StealthDeclaredGenericFont(mozilla::StyleGenericFontFamily aGeneric,
                                 const char* aLang, nsACString& aOut);
+
+// The same lookup by the name the table's first column holds, for a keyword
+// that is no StyleGenericFontFamily: "-moz-default" is the family of
+// gfxFcPlatformFontList::GetDefaultFontForPlatform. aLang is a langgroup name
+// as the table writes it ("x-western"); an exact match wins over the row with
+// an empty lang.
+bool StealthDeclaredGenericRow(const char* aGeneric, const char* aLang,
+                               nsACString& aOut);
 
 // Prepends the declared generic (index 0 = highest priority) when aBundleOnly.
 void StealthPrependDeclaredGeneric(bool aBundleOnly,

@@ -255,9 +255,67 @@ def test_a_node_title_with_an_escaped_quote_resolves(tmp_path):
     d.mkdir(parents=True)
     (d / "q.test.mjs").write_text("test('the last line of Marionette\\'s module', () => {});\ntest(\"say \\\"hi\\\" once\", () => {});\n", encoding="utf-8")
     for ref, ok in (("node:juggler/tests/q.test.mjs#the last line of Marionette's module", True),
-                    ('node:juggler/tests/q.test.mjs#say "hi" once', True),
                     ("node:juggler/tests/q.test.mjs#the last line of Marionette's other module", False)):
         assert (hl.reference_problem(root, ref) is None) == ok, ref
+
+
+WHOLE = 'with the engine on, the search field blur gives shortcuts on every platform'
+
+
+def test_a_node_title_cut_at_a_quote_is_refused_and_the_whole_title_resolves(tmp_path):
+    root = series(tmp_path, top(G1))
+    d = root / FOLDER / "src" / "juggler" / "tests"
+    d.mkdir(parents=True)
+    (d / "b.test.mjs").write_text("test('" + WHOLE + "', () => {});\ntest(\"with no window to ask, keeps Mozilla's value\", () => {});\n", encoding="utf-8")
+    cut = "node:juggler/tests/b.test.mjs#with the engine on, the search field blur gives"
+    problem = hl.reference_problem(root, cut)
+    assert problem is not None
+    text = str(problem)
+    assert "b.test.mjs" in text and "the search field blur gives'" in text and repr(WHOLE) in text    # the file, the title asked, the nearest titles
+    assert hl.reference_problem(root, "node:juggler/tests/b.test.mjs#" + WHOLE) is None
+    entries = hl.expected(root, FOLDER)
+    entries[0]["test"] = cut
+    commit_list(root, entries)
+    assert any("does not resolve" in p and "no test titled" in p for p in map(str, hl.problems(root)))
+    entries[0]["test"] = "node:juggler/tests/b.test.mjs#" + WHOLE
+    commit_list(root, entries)
+    assert hl.problems(root) == []
+
+
+def test_a_node_title_with_a_quote_ampersand_or_angle_bracket_is_refused_and_one_without_passes(tmp_path):
+    root = series(tmp_path, top(G1))
+    d = root / FOLDER / "src" / "juggler" / "tests"
+    d.mkdir(parents=True)
+    bad = ['gives "shortcuts" on every platform', "a & b", "a < b", "a > b"]
+    (d / "c.test.mjs").write_text("test('gives shortcuts on every platform', () => {});\n" + "".join("test(%r, () => {});\n" % t for t in bad), encoding="utf-8")
+    assert hl.reference_problem(root, "node:juggler/tests/c.test.mjs#gives shortcuts on every platform") is None
+    for title in bad:
+        problem = hl.reference_problem(root, "node:juggler/tests/c.test.mjs#" + title)
+        assert problem is not None, title                    # the title is in the file, and still refused
+        text = str(problem)
+        assert "escapes" in text and "twice" in text and "rename the test" in text, text    # why, and what to do
+
+
+def test_node_titles_are_read_from_every_literal_kind_and_only_from_test_calls():
+    text = r"""
+test('single \'q\' one', () => {});
+test("double \"q\" two", async () => {});
+test(`back \`tick\` three`, () => {});
+it.skip(
+  'four on the next line', () => {});
+assert.equal(x, 'not a test title');
+"""
+    titles = hl.node_titles(text)
+    assert titles[:4] == ["single 'q' one", 'double "q" two', "back `tick` three", "four on the next line"]
+    assert "not a test title" not in titles
+    assert hl._title_problem(text, "single 'q'") is not None
+    assert hl._title_problem(text, "single 'q' one") is None
+
+
+def test_every_node_title_the_real_series_names_is_a_title_of_its_file():
+    refs = [e["test"] for f in hl.folders(engine.ROOT) for e in (hl.load(engine.ROOT, f) or []) if e.get("test", "").startswith("node:") and "#" in e["test"]]
+    assert refs
+    assert [r for r in refs if hl.reference_problem(engine.ROOT, r)] == []
 
 
 def test_a_py_reference_and_a_wrapper_reference(tmp_path):

@@ -1,17 +1,21 @@
 // RULE: the menus of the browser chrome (context menu, autocomplete list, select dropdown) are closed by the PRESS of a
-// button and by the wheel, as the platform's own rollup does, and never by the release of a button or by a move.
+// button, as the platform's own rollup does, and by the engine's door, never by Juggler's own code and never by the
+// release of a button or by a move.
 //
-// Windows rolls popups up on WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN and the wheel (nsWindow::DealWithPopups);
-// GTK in OnButtonPressEvent and OnScrollEvent (nsWindow::CheckForRollup). Neither reaches for the release. A Juggler
-// click is a press then a release; the parent opens the select dropdown for the press (Forms:ShowDropDown), and a
-// release that closed menus first closed the popup the click had just opened.
+// Windows rolls popups up on WM_LBUTTONDOWN, WM_RBUTTONDOWN and WM_MBUTTONDOWN (nsWindow::DealWithPopups); the release
+// of a button and a move reach no rollup. A Juggler click is a press then a release; the parent opens the select
+// dropdown for the press (Forms:ShowDropDown), and a release that closed menus first closed the popup the click had
+// just opened. Juggler used to close the popups itself (ensureContextMenuClosed) before it forwarded a press; the
+// door now runs the decision of DealWithPopups (dom/base/StealthJugglerRollup.h), which consumes a left press on the
+// anchor of the select dropdown, closes the popup for a press outside and reaches the page.
 //
-// What this test reads, from the tree and without a browser: the call of `ensureContextMenuClosed` in
-// `_dispatchMouseEvent` has a guard, the guard is true for 'mousedown' and false for 'mouseup' and 'mousemove', the
-// call is the only one in that method, and the wheel handler still calls it unguarded.
+// What this test reads, from the tree and without a browser: the mouse path and the wheel path of PageHandler.js close
+// no popup themselves (no hidePopup, no ensureContextMenuClosed), TargetRegistry.js has no such method, the door asks
+// the rollup only for a press (the type "mousedown" is the flag of the call), and the rollup of the door returns before
+// its Rollup call when the event is not a press.
 //
-// Negative control: the handler as it was (the call before every mouse event) and a guard that lets the release
-// through each fail the same check.
+// Negative control: the handler as it was (the guarded call on the press) is found by the first check, and a door that
+// rolls up on every type of event by the last.
 //
 // Run: node --test juggler/tests/*.test.mjs
 
@@ -22,7 +26,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const TREE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const source = fs.readFileSync(path.join(TREE, 'juggler/protocol/PageHandler.js'), 'utf8');
+const read = file => fs.readFileSync(path.join(TREE, file), 'utf8');
+const handler = read('juggler/protocol/PageHandler.js');
+const registry = read('juggler/TargetRegistry.js');
+const door = read('dom/base/StealthJugglerInput.h');
+const rollup = read('dom/base/StealthJugglerRollup.h');
 const strip = text => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/gm, '$1');
 
 // The text of a method, from its name to the brace that closes it.
@@ -39,48 +47,54 @@ function methodText(code, name) {
   throw new Error('unbalanced method ' + name);
 }
 
-const CALL = /this\._pageTarget\.ensureContextMenuClosed\(\)/g;
-
-// '' when the mouse path closes menus on the press only; else what is wrong.
-function mouseClosesOnThePressOnly(handler) {
-  const method = strip(methodText(handler, '_dispatchMouseEvent'));
-  const calls = method.match(CALL) || [];
-  if (calls.length !== 1)
-    return 'the mouse path calls ensureContextMenuClosed ' + calls.length + ' times, not once';
-  const guarded = /if \(([^()]*)\)\s*this\._pageTarget\.ensureContextMenuClosed\(\);/.exec(method);
-  if (!guarded)
-    return 'the call is not the body of a plain `if` on the type';
-  const closes = new Function('type', 'return (' + guarded[1] + ');');
-  const answer = Object.fromEntries(['mousedown', 'mouseup', 'mousemove'].map(type => [type, !!closes(type)]));
-  if (!answer.mousedown)
-    return 'the press does not close the menus';
-  if (answer.mouseup)
-    return 'the release closes the menus';
-  if (answer.mousemove)
-    return 'a move closes the menus';
+// '' when Juggler closes no popup itself on the mouse and the wheel; else what is wrong.
+function jugglerClosesNoPopup(code) {
+  for (const name of ['_dispatchMouseEvent', '_dispatchWheelEvent']) {
+    const method = strip(methodText(code, name));
+    if (/ensureContextMenuClosed/.test(method))
+      return name + ' calls ensureContextMenuClosed';
+    if (/hidePopup/.test(method))
+      return name + ' hides a popup';
+  }
   return '';
 }
 
-test('the mouse path closes menus on the press and on neither the release nor a move', () => {
-  assert.equal(mouseClosesOnThePressOnly(source), '');
+// '' when the door rolls popups up for a press only; else what is wrong.
+function doorRollsUpOnThePressOnly(doorCode, rollupCode) {
+  const call = /StealthJugglerMouseRollup\(\s*nsIWidget::GetActiveRollupListener\(\),\s*([^,]+),/.exec(strip(doorCode));
+  if (!call)
+    return 'the door does not call StealthJugglerMouseRollup';
+  if (call[1].trim() !== 'aType.EqualsLiteral("mousedown")')
+    return 'the flag of the call is ' + call[1].trim() + ', not the type "mousedown"';
+  const body = strip(rollupCode);
+  const fn = body.slice(body.indexOf('inline StealthMouseRollup StealthJugglerMouseRollup'));
+  const early = fn.search(/if \(!aIsPress[^)]*\)\s*\{\s*return result;/);
+  const rolls = fn.search(/aListener->Rollup\(/);
+  if (early < 0)
+    return 'the rollup does not return early for an event that is not a press';
+  if (rolls < 0 || early > rolls)
+    return 'the Rollup call comes before the return for an event that is not a press';
+  return '';
+}
+
+test('Juggler closes no popup on the press, the release, a move or the wheel: its mouse and wheel paths have no closing call', () => {
+  assert.equal(jugglerClosesNoPopup(handler), '');
+  assert.doesNotMatch(registry, /ensureContextMenuClosed/);
+  assert.doesNotMatch(handler, /ensureContextMenuClosed/);
 });
 
-test('the wheel still closes menus, as the platform rolls popups up on it', () => {
-  const wheel = strip(methodText(source, '_dispatchWheelEvent'));
-  assert.equal((wheel.match(CALL) || []).length, 1);
-  assert.doesNotMatch(wheel, /if \([^()]*\)\s*this\._pageTarget\.ensureContextMenuClosed/);
+test('the door asks the rollup for a press only, and the rollup returns before its Rollup call for any other event', () => {
+  assert.equal(doorRollsUpOnThePressOnly(door, rollup), '');
 });
 
-test('negative control: the call before every mouse event, or a guard that lets the release through, is found', () => {
-  const guarded = /if \(type === 'mousedown'\)\s*this\._pageTarget\.ensureContextMenuClosed\(\);/;
-  assert.match(source, guarded);
-  // The handler as it was.
-  assert.match(mouseClosesOnThePressOnly(source.replace(guarded, 'this._pageTarget.ensureContextMenuClosed();')), /plain `if`/);
-  // A guard on anything but the press.
-  for (const [guard, wrong] of [["type !== 'mousemove'", 'the release closes'], ["type !== 'mousedown'", 'the press does not'],
-                                ["type === 'mousedown' || type === 'mouseup'", 'the release closes'],
-                                ["true", 'the release closes']])
-    assert.match(mouseClosesOnThePressOnly(source.replace(guarded, 'if (' + guard + ') this._pageTarget.ensureContextMenuClosed();')), new RegExp(wrong));
-  // A second call, even a guarded one.
-  assert.match(mouseClosesOnThePressOnly(source.replace(guarded, "$&\n      this._pageTarget.ensureContextMenuClosed();")), /2 times/);
+test('negative control: the handler that closed popups itself, and a door that rolls up on every type, are found', () => {
+  const closing = handler.replace("      if (!page.contains(x, y)) {",
+      "      if (type === 'mousedown')\n        this._pageTarget.ensureContextMenuClosed();\n      if (!page.contains(x, y)) {");
+  assert.notEqual(closing, handler);
+  assert.match(jugglerClosesNoPopup(closing), /_dispatchMouseEvent calls ensureContextMenuClosed/);
+  const hiding = handler.replace("      if (!page.contains(x, y)) {",
+      "      this._pageTarget.contextMenu.hidePopup();\n      if (!page.contains(x, y)) {");
+  assert.match(jugglerClosesNoPopup(hiding), /hides a popup/);
+  assert.match(doorRollsUpOnThePressOnly(door.replace('aType.EqualsLiteral("mousedown"),', 'true,'), rollup), /not the type "mousedown"/);
+  assert.match(doorRollsUpOnThePressOnly(door, rollup.replace(/if \(!aIsPress \|\| !outsideTheSameType\) \{\s*return result;\s*\}/, '')), /does not return early/);
 });

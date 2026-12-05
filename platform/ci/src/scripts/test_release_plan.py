@@ -39,6 +39,9 @@ refuse, each one a real way to get it wrong, and the runs it must accept:
        refused: a given core_ref that builds another version (the case the old plan accepted: it kept any given ref unchecked), no pin, two pins,
        a pin that is not X.Y.Z, a tag the core does not have, a pin or a core file that cannot be read, a core whose _version.py lacks the
        derivation or has no (or two) CORE_REVISION lines, a seal tag that is not firefox-N, no way to read at all.
+   16b. the refs themselves: a commit is named by its full lower-case 40-hex sha (`check_ref`, every path that reads core_ref and wrapper_ref): a
+       short sha (7 to 39 hex digits) is refused for both inputs, naming the input and saying "a commit is named by its full 40-hex sha"; a 40-hex
+       sha with an upper-case digit is refused ("lower-case 40-hex"); a 40-hex sha, a branch and a tag are accepted.
    17. the command line: `--resolve-core-ref --wrapper-ref <ref> [--core-ref <ref>]` prints `core_ref=<resolved>` and nothing else, or exits 1
        with `PLAN REFUSED:`; the plan's own command line asks the same resolver.
   kind=red-on-old (a never-merged latitude/*-red-on-old branch is built and only the gtests of the run are run, to prove them red on the old code)
@@ -52,6 +55,7 @@ Run it directly, like test_make_seal.py: `python3 scripts/test_release_plan.py`.
 from __future__ import annotations
 
 import builtins
+import hashlib
 import io
 import json
 import os
@@ -85,6 +89,12 @@ REFUSED = [
     ("a push to main that asks for a cold build", ("push", "", "", "main", "off", "branch")),
 ]
 
+#: A full sha as git prints it, and the spellings of it that are not a name of a commit.
+SHA40 = "0123456789abcdef0123456789abcdef01234567"
+SHORT_SHAS = {"7 hex digits": SHA40[:7], "12 hex digits": SHA40[:12], "39 hex digits": SHA40[:39], "7 digits, all of them numbers": "1234567",
+              "7 upper-case hex digits": SHA40[:7].upper()}
+CAPS_SHAS = {"40 hex digits, all in capitals": SHA40.upper(), "40 hex digits, one in capital": SHA40[:-1] + "A"}
+
 #: The last published release the workflow reads from the tags: a candidate is the engine after it.
 LAST_RELEASE = "48"
 
@@ -104,7 +114,10 @@ def core_files(rev=82, tag="firefox-69"):
 
 #: What the core has at each ref: the tag of a release is that release; main is ahead of the wrapper's pin.
 CORE_AT = {"v68.80.0": core_files(80, "firefox-68"), "v69.82.0": core_files(82, "firefox-69"), "main": core_files(82, "firefox-69"),
-           "same-pin-branch": core_files(80, "firefox-68")}
+           "same-pin-branch": core_files(80, "firefox-68"),
+           # refs of every kind that build the pinned version: a full sha, a tag and a branch with dots and a slash
+           "0123456789abcdef0123456789abcdef01234567": core_files(80, "firefox-68"), "v70.83.0": core_files(80, "firefox-68"),
+           "release/0.60.0-firefox-70": core_files(80, "firefox-68")}
 
 
 def fake_core_file(ref, path):
@@ -119,14 +132,27 @@ def fake_resolve(wrapper_ref, core_ref):
     return p.resolve_core_ref(wrapper_ref, core_ref, lambda ref: PYPROJECT, lambda tag: tag in CORE_TAGS, fake_core_file)
 
 
+def commit_of(ref):
+    """The commit a ref names, offline: a full sha is itself, a name is a fixed 40-hex made from it (a branch moves, so the plan must not use the name)."""
+    return ref if p.FULL_SHA.fullmatch(ref) else hashlib.sha1(ref.encode()).hexdigest()
+
+
+def fake_commit(ref):
+    """The commits API on text: every ref names a commit but `no-such-ref`."""
+    if ref == "no-such-ref":
+        raise p.PlanError(f"the commit of {p.WRAPPER_REPOSITORY} at {ref!r} cannot be read: not found")
+    return commit_of(ref)
+
+
 def plan(*args, **kw):
-    """p.plan with the offline resolver: every plan asks the pin and the core, so every test hands them in."""
-    return p.plan(*args, core_ref_resolver=kw.pop("core_ref_resolver", fake_resolve), **kw)
+    """p.plan with the offline resolvers: every plan asks the commit of the wrapper, the pin and the core, so every test hands them in."""
+    return p.plan(*args, core_ref_resolver=kw.pop("core_ref_resolver", fake_resolve),
+                  wrapper_commit_resolver=kw.pop("wrapper_commit_resolver", fake_commit), **kw)
 
 
 #: What every plan carries besides its kind: the gtests and the refs.
 DEFAULTS = {"gtests": "false", "gtest_filter": p.DEFAULT_GTEST_FILTER,
-            "core_ref": "v68.80.0", "wrapper_ref": "main", "stop_after": ""}
+            "core_ref": "v68.80.0", "wrapper_ref": "main", "wrapper_commit": commit_of("main"), "stop_after": ""}
 
 #: (name, positional inputs, stop_after): the plan must refuse each.
 STOP_REFUSED = [
@@ -205,7 +231,7 @@ ACCEPTED = [
       "StealthGfxFeatureStatus.*", "same-pin-branch", "remove-font-gate"),
      {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
       "compile_cache": "gha", "gtests": "true", "gtest_filter": "StealthGfxFeatureStatus.*",
-      "core_ref": "same-pin-branch", "wrapper_ref": "remove-font-gate"}),
+      "core_ref": "same-pin-branch", "wrapper_ref": "remove-font-gate", "wrapper_commit": commit_of("remove-font-gate")}),
     ("a release by hand asking for the cache",
      ("workflow_dispatch", "release", "firefox-49", "next/firefox-49", "gha"),
      {"kind": "release", "tag": "firefox-49", "num": "49", "prevtag": "firefox-48",
@@ -303,13 +329,13 @@ def main() -> int:
     # The command line says it too: the workflow passes --stop-after, and a refusal is exit 1.
     base = ["--event", "workflow_dispatch", "--kind", "candidate", "--last-release", LAST_RELEASE, "--ref-type", "branch"]
     stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
-    real_readers = (p.github_pyproject, p.github_tag_exists, p.github_core_file)
-    p.github_pyproject, p.github_tag_exists, p.github_core_file = (lambda ref: PYPROJECT), (lambda tag: tag in CORE_TAGS), fake_core_file
+    real_readers = (p.github_pyproject, p.github_tag_exists, p.github_core_file, p.github_wrapper_commit)
+    p.github_pyproject, p.github_tag_exists, p.github_core_file, p.github_wrapper_commit = (lambda ref: PYPROJECT), (lambda tag: tag in CORE_TAGS), fake_core_file, fake_commit
     try:
         stops = (p.main(base + ["--ref-name", "main", "--stop-after", "objects"]),
                  p.main(base + ["--ref-name", "latitude/x", "--stop-after", "objects"]))
     finally:
-        p.github_pyproject, p.github_tag_exists, p.github_core_file = real_readers
+        p.github_pyproject, p.github_tag_exists, p.github_core_file, p.github_wrapper_commit = real_readers
         sys.stderr.close()
         sys.stderr = stderr
     if stops != (1, 0):
@@ -336,11 +362,11 @@ def main() -> int:
             print(f"FAIL  accepted: {name}: {got}")
             failures += 1
     want = {"kind": "red-on-old", "tag": "", "num": "", "prevtag": "", "seal_tag": "", "compile_cache": "gha", "stop_after": "", "gtests": "true",
-            "gtest_filter": RED_FILTER, "core_ref": "v68.80.0", "wrapper_ref": "main"}
+            "gtest_filter": RED_FILTER, "core_ref": "v68.80.0", "wrapper_ref": "main", "wrapper_commit": commit_of("main")}
     for name, kw, expected in (("kind=red-on-old on latitude/e72-red-on-old with its filter: no seal, no tag, the gtests on", {}, want),
                                ("kind=red-on-old with the gtests input off: they are on, the run exists for them", {"gtests": "false"}, want),
                                ("kind=red-on-old with the cache off and its own refs", {"compile_cache": "off", "core_ref": "same-pin-branch", "wrapper_ref": "feature"},
-                                {**want, "compile_cache": "off", "core_ref": "same-pin-branch", "wrapper_ref": "feature"}),
+                                {**want, "compile_cache": "off", "core_ref": "same-pin-branch", "wrapper_ref": "feature", "wrapper_commit": commit_of("feature")}),
                                ("kind=red-on-old on any latitude/<name>-red-on-old", {"ref_name": "latitude/stealth-timezone-red-on-old"}, want)):
         try:
             got = red(**kw)
@@ -353,8 +379,8 @@ def main() -> int:
             failures += 1
         else:
             print(f"ok    {name}")
-    document = p.plan_document(want, "0123abcd") if hasattr(p, "plan_document") else {}
-    if document != {**want, "series_commit": "0123abcd"} or document.get("gtest_filter") != RED_FILTER:
+    document = p.plan_document(want, "0123abcd", "4242") if hasattr(p, "plan_document") else {}
+    if document != {**want, "series_commit": "0123abcd", "run_id": 4242} or document.get("gtest_filter") != RED_FILTER or p.plan_document(want, "0123abcd") != {**want, "series_commit": "0123abcd"}:
         print(f"FAIL  release-plan.json holds the plan's outputs and series_commit: {document}")
         failures += 1
     else:
@@ -367,26 +393,26 @@ def main() -> int:
         path = os.path.join(tmp, "release-plan.json")
         stderr, sys.stderr = sys.stderr, io.StringIO()
         stdout, sys.stdout = sys.stdout, io.StringIO()
-        real_readers = (p.github_pyproject, p.github_tag_exists, p.github_core_file)
-        p.github_pyproject, p.github_tag_exists, p.github_core_file = (lambda ref: PYPROJECT), (lambda tag: tag in CORE_TAGS), fake_core_file
+        real_readers = (p.github_pyproject, p.github_tag_exists, p.github_core_file, p.github_wrapper_commit)
+        p.github_pyproject, p.github_tag_exists, p.github_core_file, p.github_wrapper_commit = (lambda ref: PYPROJECT), (lambda tag: tag in CORE_TAGS), fake_core_file, fake_commit
         main_refused = refused_said = no_filter = wrote_on_refusal = accepted = printed = publish = None
         try:
             main_refused = p.main(cli_base + ["--ref-name", "main", "--gtest-filter", RED_FILTER, "--plan-json", path])
             refused_said = sys.stderr.getvalue()
             no_filter = p.main(cli_base + ["--ref-name", RED_BRANCH, "--plan-json", path])
             wrote_on_refusal = os.path.exists(path)
-            accepted = p.main(cli_base + ["--ref-name", RED_BRANCH, "--gtest-filter", RED_FILTER, "--series-commit", "0123abcd", "--plan-json", path])
+            accepted = p.main(cli_base + ["--ref-name", RED_BRANCH, "--gtest-filter", RED_FILTER, "--series-commit", "0123abcd", "--run-id", "4242", "--plan-json", path])
             printed = sys.stdout.getvalue()
             publish = p.main(cli_base + ["--ref-name", RED_BRANCH, "--gtest-filter", RED_FILTER, "--publish", "true"])
         except SystemExit as exc:   # an option the command line lacks
             publish = "exit %s" % exc.code
         finally:
-            p.github_pyproject, p.github_tag_exists, p.github_core_file = real_readers
+            p.github_pyproject, p.github_tag_exists, p.github_core_file, p.github_wrapper_commit = real_readers
             sys.stderr, sys.stdout = stderr, stdout
         written = json.loads(open(path, encoding="utf-8").read()) if os.path.exists(path) else {}
     cli_ok = (main_refused == 1 and refused_said.startswith("PLAN REFUSED: ") and no_filter == 1 and not wrote_on_refusal and accepted == 0 and publish == 1
               and "kind=red-on-old\n" in (printed or "") and "series_commit" not in (printed or "")
-              and written == {**want, "series_commit": "0123abcd"})
+              and written == {**want, "series_commit": "0123abcd", "run_id": 4242})
     if not cli_ok:
         print(f"FAIL  the command line: red-on-old refused on main, with no filter and asking to publish (exit 1, PLAN REFUSED), accepted on {RED_BRANCH} with release-plan.json: "
               f"{(main_refused, refused_said, no_filter, wrote_on_refusal, accepted, publish, written)}")
@@ -417,7 +443,7 @@ def main() -> int:
             except KeyError:
                 raise p.PlanError(f"{path} of the core at {ref!r} cannot be read") from None
 
-        got = p.plan(*args, core_ref=core, wrapper_ref=wrapper, last_release=LAST_RELEASE,
+        got = p.plan(*args, core_ref=core, wrapper_ref=wrapper, last_release=LAST_RELEASE, wrapper_commit_resolver=fake_commit,
                      core_ref_resolver=lambda w, c: p.resolve_core_ref(w, c, read, lambda tag: tag in tags, read_core))
         return got, seen
 
@@ -427,9 +453,9 @@ def main() -> int:
     pin_ok = True
     for args in every:
         got, seen = run(args=args)
-        pin_ok = pin_ok and (got["core_ref"], got["wrapper_ref"], seen) == ("v68.80.0", "main", ["main"])
+        pin_ok = pin_ok and (got["core_ref"], got["wrapper_ref"], seen) == ("v68.80.0", "main", [commit_of("main")])
     got, seen = run(PYPROJECT.replace("invisible_core", "invisible-core"), wrapper="some-branch")
-    pin_ok = pin_ok and (got["core_ref"], got["wrapper_ref"], seen) == ("v68.80.0", "some-branch", ["some-branch"])
+    pin_ok = pin_ok and (got["core_ref"], got["wrapper_ref"], seen) == ("v68.80.0", "some-branch", [commit_of("some-branch")])
     same_ok = True
     for args in every:
         for given in ("same-pin-branch", "v68.80.0"):
@@ -457,6 +483,38 @@ def main() -> int:
         named = "pins invisible_core 68.80.0" in said and "core_ref main builds 69.82.0" in said
         print(("ok    " if named else "FAIL  ") + "  ... and the refusal names both versions")
         failures += not named
+    # A commit is named by its full lower-case 40-hex sha (check_ref): the refusal names the input and says so, for core_ref and for wrapper_ref,
+    # through the plan and through resolve_core_ref. The old plan refused these too (the core had no such ref), but for another reason, so the
+    # message is what is checked.
+    for field in ("core_ref", "wrapper_ref"):
+        for what, value in SHORT_SHAS.items():
+            said = refused(f"{field} as a short sha ({what})", **{field.split("_")[0]: value})
+            named = f"{field} {value!r}" in said and "a commit is named by its full 40-hex sha" in said
+            print(("ok    " if named else "FAIL  ") + f"  ... and the refusal names {field} and says a commit is named by its full 40-hex sha")
+            failures += not named
+        for what, value in CAPS_SHAS.items():
+            said = refused(f"{field} as a sha with {what}", **{field.split("_")[0]: value})
+            named = f"{field} {value!r}" in said and "lower-case 40-hex" in said
+            print(("ok    " if named else "FAIL  ") + f"  ... and the refusal names {field} and says lower-case 40-hex")
+            failures += not named
+    for field in ("core", "wrapper"):
+        for args in every:
+            said = refused(f"a short sha as {field}_ref ({args[0]} {args[1] or '-'})", args=args, **{field: SHA40[:7]})
+            named = "short sha" in said
+            print(("ok    " if named else "FAIL  ") + "  ... and the refusal says it is a short sha")
+            failures += not named
+    ref_ok = True
+    for given in (SHA40, "main", "v70.83.0", "release/0.60.0-firefox-70", "same-pin-branch"):
+        got, _ = run(core=given if given != "main" else "same-pin-branch", wrapper=given)
+        ref_ok = ref_ok and got["wrapper_ref"] == given
+    got, _ = run(core=SHA40)
+    ref_ok = ref_ok and got["core_ref"] == SHA40
+    got, _ = run(core="v70.83.0")
+    ref_ok = ref_ok and got["core_ref"] == "v70.83.0"
+    got, _ = run(core="release/0.60.0-firefox-70")
+    ref_ok = ref_ok and got["core_ref"] == "release/0.60.0-firefox-70"
+    print(("ok    " if ref_ok else "FAIL  ") + "a 40-hex sha, a branch and a tag are accepted as core_ref and as wrapper_ref")
+    failures += not ref_ok
     refused("a pin whose tag the core does not have (no fall back to main)", tags={"v69.82.0"})
     refused("no core pin", pyproject='dependencies = ["playwright==1.49.0"]')
     refused("two core pins", pyproject=PYPROJECT + '"invisible-core==68.80.0"')
@@ -495,7 +553,7 @@ def main() -> int:
                            ("a pyproject that cannot be read", lambda w, c: p.resolve_core_ref(w, c, unreadable_pin, lambda t: True, fake_core_file))):
         for args in every:
             try:
-                got = p.plan(*args, last_release=LAST_RELEASE, core_ref_resolver=resolver)
+                got = p.plan(*args, last_release=LAST_RELEASE, core_ref_resolver=resolver, wrapper_commit_resolver=fake_commit)
             except p.PlanError as exc:
                 print(f"ok    refused: {name} ({args[0]} {args[1] or '-'}): {exc}")
             else:
@@ -511,7 +569,7 @@ def main() -> int:
 
     # The command line, the readers replaced by text. The plan's own: a push says v<pin>, a pin with no tag is exit 1. And the mode
     # another workflow calls: one line `core_ref=<resolved>` on stdout, or `PLAN REFUSED:` on stderr and exit 1; no other argument.
-    real = (p.github_pyproject, p.github_tag_exists, p.github_core_file)
+    real = (p.github_pyproject, p.github_tag_exists, p.github_core_file, p.github_wrapper_commit)
 
     def cli(argv, tags=CORE_TAGS):
         out, err = io.StringIO(), io.StringIO()
@@ -519,9 +577,10 @@ def main() -> int:
         sys.stdout, sys.stderr = out, err
         try:
             p.github_pyproject, p.github_tag_exists, p.github_core_file = (lambda ref: PYPROJECT), (lambda tag: tag in tags), fake_core_file
+            p.github_wrapper_commit = fake_commit
             code = p.main(argv)
         finally:
-            p.github_pyproject, p.github_tag_exists, p.github_core_file = real
+            p.github_pyproject, p.github_tag_exists, p.github_core_file, p.github_wrapper_commit = real
             sys.stdout, sys.stderr = old_out, old_err
         return code, out.getvalue(), err.getvalue()
 
@@ -546,6 +605,64 @@ def main() -> int:
                 and results[5] == (0, "core_ref=v68.80.0\n", ""))
     print(("ok    " if shape_ok else "FAIL  ") + f"--resolve-core-ref prints one core_ref= line or PLAN REFUSED and exit 1, with no other argument {'' if shape_ok else results}")
     failures += not shape_ok
+
+    # The command line refuses a short sha in both modes, naming the input: exit 1, PLAN REFUSED, nothing on stdout.
+    short_ok = True
+    for flag in ("--core-ref", "--wrapper-ref"):
+        for argv in (resolve + [flag, SHA40[:7]], push_cli + [flag, SHA40[:7]], resolve + [flag, SHA40.upper()], push_cli + [flag, SHA40.upper()]):
+            code, out, err = cli(argv)
+            short_ok = short_ok and code == 1 and out == "" and err.startswith("PLAN REFUSED: ") and flag[2:].replace("-", "_") in err
+    code, out, err = cli(resolve + ["--core-ref", SHA40])
+    short_ok = short_ok and (code, out) == (0, f"core_ref={SHA40}\n")
+    print(("ok    " if short_ok else "FAIL  ") + "the command line refuses a short or upper-case sha of --core-ref and --wrapper-ref, and takes the 40-hex one")
+    failures += not short_ok
+
+    # The wrapper's commit: the ref (a branch, a tag or a sha) resolved once to the 40-hex commit that the run records and checks out. The API is a fake.
+    api = {"main": "a" * 40, "v1.2.3": "b" * 40, "release/0.60.0-firefox-70": "d" * 40, "c" * 40: "c" * 40}
+
+    def read_api(ref):
+        try:
+            return api[ref] + "\n"
+        except KeyError:
+            raise p.PlanError(f"the commit of {p.WRAPPER_REPOSITORY} at {ref!r} cannot be read: 404") from None
+
+    got = {ref: p.resolve_wrapper_commit(ref, read_api) for ref in api}
+    commits_ok = got == api and all(p.FULL_SHA.fullmatch(c) for c in got.values())
+    print(("ok    " if commits_ok else "FAIL  ") + f"a branch, a tag and a sha each resolve to their 40-hex commit {'' if commits_ok else got}")
+    failures += not commits_ok
+    for name, ref, reader in (("an unknown ref", "no-such-ref", read_api), ("an answer that is not a commit", "main", lambda ref: "not-a-sha"),
+                              ("an answer in capitals", "main", lambda ref: "A" * 40), ("a short answer", "main", lambda ref: "a" * 12),
+                              ("an empty answer", "main", lambda ref: ""), ("a reader that crashes", "main", lambda ref: 1 / 0)):
+        try:
+            got = p.resolve_wrapper_commit(ref, reader)
+        except p.PlanError as exc:
+            print(f"ok    refused: {name}: {exc}")
+        else:
+            print(f"FAIL  accepted: {name}: {got}")
+            failures += 1
+    plan_ok = True
+    for args in every:
+        got, seen = run(args=args, wrapper="main")
+        plan_ok = plan_ok and got["wrapper_commit"] == commit_of("main") and p.FULL_SHA.fullmatch(got["wrapper_commit"]) and seen == [commit_of("main")]
+    got, seen = run(wrapper=SHA40, core="same-pin-branch")
+    plan_ok = plan_ok and got["wrapper_commit"] == SHA40 and seen == [SHA40]
+    print(("ok    " if plan_ok else "FAIL  ") + "every plan outputs wrapper_commit, and the pin of the core is read at that commit and not at the ref")
+    failures += not plan_ok
+    refused("a wrapper_ref that names no commit", wrapper="no-such-ref")
+    try:
+        p.plan(*every[0], last_release=LAST_RELEASE, core_ref_resolver=fake_resolve)
+    except p.PlanError as exc:
+        print(f"ok    refused: a plan with no way to resolve the wrapper's commit: {exc}")
+    else:
+        print("FAIL  accepted: a plan with no way to resolve the wrapper's commit")
+        failures += 1
+    on_main = ["--event", "push", "--ref-name", "main", "--ref-type", "branch", "--last-release", LAST_RELEASE]
+    code, out, err = cli(on_main + ["--wrapper-ref", "v1.2.3"])
+    cli_ok = code == 0 and f"wrapper_commit={commit_of('v1.2.3')}\n" in out and "wrapper_ref=v1.2.3\n" in out
+    code, out, err = cli(on_main + ["--wrapper-ref", "no-such-ref"])
+    cli_ok = cli_ok and code == 1 and out == "" and err.startswith("PLAN REFUSED: ")
+    print(("ok    " if cli_ok else "FAIL  ") + "the plan's command line prints wrapper_commit=<40-hex> and refuses a wrapper_ref that names no commit")
+    failures += not cli_ok
 
     # No fallback: the choice of who compiles does not exist, so it cannot be made.
     stderr, sys.stderr = sys.stderr, open(os.devnull, "w")

@@ -375,6 +375,28 @@ def test_registration_red_the_include_the_test_the_module_or_the_link_is_not_our
     assert forms_of(patch("README.md", ["+[Notes](OTHER.md) <!-- STEALTH-HOOK(fingerprint/x) -->", " ", " ![Banner](./b.svg)"], section="")) == ["unknown"]
 
 
+def test_registration_a_use_is_an_import_and_the_two_env_reads_of_the_webgpu_server_are_a_wrap_call_each():
+    """The shapes of gfx/wgpu_bindings/src/server.rs: `.with_env()` becomes `.stealth_with_env()` and `std::env::var_os(` becomes
+    `stealth_webgpu_env::stealth_var_os(` (G29: the qualifier changes only when the new last component is Stealth-named), and the trait
+    that gives the first one is brought in by one `use` line (an import, like any other: the rule is not about the item it names)."""
+    flags = patch("gfx/wgpu_bindings/src/server.rs", [
+        "     let mut instance_flags = (wgt::InstanceFlags::from_build_config()", "         | wgt::InstanceFlags::STRICT_WEBGPU_COMPLIANCE)",
+        "-        .with_env();", "+        .stealth_with_env();" + MARK, "     if !static_prefs::pref!(\"dom.webgpu.hal-labels\") {", "     }"],
+        section="pub extern \"C\" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {")
+    trace = patch("gfx/wgpu_bindings/src/server.rs", [
+        "     };", " ", "-    if let Some(env_dir) = std::env::var_os(\"WGPU_TRACE\") {",
+        "+    if let Some(env_dir) = stealth_webgpu_env::stealth_var_os(\"WGPU_TRACE\") {" + MARK, "         match create_next_numbered_dir(&path) {", "         }"],
+        section="unsafe fn adapter_request_device(")
+    use = patch("gfx/wgpu_bindings/src/server.rs", [
+        ' #[path = "stealth_webgpu_env.rs"] mod stealth_webgpu_env;' + MARK, "+use stealth_webgpu_env::StealthInstanceFlagsEnv as _;" + MARK, " ",
+        ' #[path = "stealth_webgpu_adapter.rs"] mod stealth_webgpu_adapter;' + MARK, " ", " fn a() {}"], section="use windows::Win32::{Foundation, Graphics::Direct3D12};")
+    one_form(flags, "wrap-call")
+    one_form(trace, "wrap-call")
+    one_form(use, "registration")
+    # red: the qualifier changes and the last component is not ours
+    assert forms_of(trace.replace("stealth_webgpu_env::stealth_var_os(", "other_env::var_os(")) == ["unknown"]
+
+
 def test_registration_a_forward_declaration_inside_one_namespace_is_a_forward_declaration_g40():
     text = patch("dom/Foo.h", [" #include <memory>", " ", " namespace mozilla {", "+namespace net { class PcUdpProxy; }" + MARK, " class Y {", " };", " int z;"], section="")
     one_form(text, "registration")

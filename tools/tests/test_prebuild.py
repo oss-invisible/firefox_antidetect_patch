@@ -1,4 +1,4 @@
-"""tools/prebuild.py: each of its checks (1 to 12) shown red on a synthetic tree and green on the fixed one, and
+"""tools/prebuild.py: each of its checks (1 to 13) shown red on a synthetic tree and green on the fixed one, and
 the text helpers they stand on.
 
     python -m pytest -q tools/tests/test_prebuild.py

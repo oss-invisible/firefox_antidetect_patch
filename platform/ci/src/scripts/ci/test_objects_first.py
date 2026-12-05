@@ -7,7 +7,7 @@
      a parent's moz.build lists belongs to the parent, a directory this build does not configure is not a target, and the top of the tree never is;
   3. mach stops at the first directory that fails: the step then runs each directory on its own, and every error of every directory is reported;
   4. the whole step on a real git history (a tag commit and the series on it): the list, the summary, the exit code, the events;
-  5. every suite of our own files is in the gtest filter, and the suites that exist on one platform only are known to gtest_run.py.
+  5. every suite of the series (tools/gtest-suites.json) is in the gtest filter, and the suites that exist on one platform only are known to gtest_run.py.
 
     python3 scripts/ci/test_objects_first.py        (or python -m pytest scripts/ci/test_objects_first.py)
 """
@@ -34,19 +34,14 @@ CLANG = " 0:45.12 %s/dom/base/Foo.cpp:12:3: error: use of undeclared identifier 
 CLANG_CL = "gfx/thebes/Bar.cpp(7,2): error: no member named 'baz' in 'Qux'"
 FATAL = "%s/netwerk/test/gtest/TestStealthX.cpp:3:10: fatal error: 'Missing.h' file not found" % ROOT
 
-# Every suite of our own files, from `git grep -hoE "TEST(_F)?\((Stealth...|Idwr...|...Stealth...)," release/firefox-69` and the ones of ours in a
-# Mozilla directory's gtest (StealthStartupCache, TestStealthStartupCache.cpp): the candidate's filter must run all of them.
-OUR_SUITES = """Idwr Intl_Locale_StealthSystemLocales StealthAudioNoise StealthBirthOrder StealthBundleHooks StealthBundledCollection StealthCanvasProjection
-StealthDebugger StealthDeclaredNetwork StealthDocumentLanguage StealthFallbackNames StealthFcBundleFonts StealthFcFontList StealthFontList
-StealthFontListHooks StealthFontMetrics StealthFrameCrash StealthFullscreen StealthGLMultisample StealthGfxFeatureStatus StealthGlyphCoverage
-StealthIceResolverContext StealthInputEventBirth StealthJugglerEventId StealthKeyBirthScope StealthMediaDeclaration StealthNrSocketBirth
-StealthOwnBinaries StealthPcProxyConfig StealthPcUdpProxyKinds StealthPrefSanitize StealthQuotaEstimate StealthScaleDeclaration StealthSessionUdpProxy
-StealthSocksUdpPool StealthTcpProxyRoad StealthTextQuality StealthTtcFace StealthUdpProxyBirth StealthWebGPUAdapter StealthWebGPUBundledVulkan
-StealthWebGLParams StealthWebGPUDeclaration StealthWebGPUExternalTexture StealthWebGPUInstanceEnv StealthWindowGeometry StealthWindowInputDesktop
-StealthExclusivePort StealthScreenToReal StealthChromeOffset StealthHardwareConcurrency StealthDesignFont StealthBundleDWrite StealthBundleFTFace StealthBundleFileCache
-StealthBranding StealthCanvasUtils StealthDragGesture StealthHttp3Socks StealthJugglerCoalesce StealthJugglerMouseAck StealthMouseEventCopy
-StealthMouseEventIPC StealthNsProxyInfoKinds StealthSocksUdpLayer StealthStackFrames StealthStartupCache StealthTimezone
-TestStealthDocShellDefaults TestStealthLinkClickAfter TestStealthLoadInfo TestStealthSessionResolver TestStealthSocksCredentials TestStealthTRRContext""".split()
+# Every suite the series defines, with its platform: tools/gtest-suites.json, which the export writes from the sources (tools/gtest_list.py) and which
+# checks.yml puts at .series in the tree this runs from. A list written here by hand missed three suites of the 72 and only the candidate saw it.
+SERIES_SUITES = HERE.parent.parent / ".series" / "tools" / "gtest-suites.json"
+
+
+def series_suites() -> list:
+    assert SERIES_SUITES.is_file(), "%s is not there: this test reads the suites of the series from it" % SERIES_SUITES
+    return json.loads(SERIES_SUITES.read_text(encoding="utf-8"))
 
 
 # ── 1. the errors ───────────────────────────────────────────────────────────────────────────
@@ -284,7 +279,12 @@ def test_annotations_are_warnings_when_the_step_does_not_fail():
 
 def test_every_suite_of_ours_is_in_the_candidates_filter():
     named = set(release_plan.DEFAULT_GTEST_FILTER.split(":"))
-    assert [s for s in OUR_SUITES if "%s.*" % s not in named] == []
+    suites = series_suites()
+    assert len(suites) > 50, "%d suites in %s" % (len(suites), SERIES_SUITES)
+    assert [r["suite"] for r in suites if "%s.*" % r["suite"] not in named] == []
+    # a suite of one platform is not missing on the other: gtest_run.py knows it
+    assert [r["suite"] for r in suites if r["windows_only"] and r["suite"] not in gtest_run.NOT_ON["linux"]] == []
+    assert [r["suite"] for r in suites if r["linux_only"] and r["suite"] not in gtest_run.NOT_ON["win"]] == []
     assert "StealthStartupCache.*" in named and "StartupCache.WritesNeverLowerIOPriority" not in named
 
 

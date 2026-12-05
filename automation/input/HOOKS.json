@@ -76,6 +76,22 @@
   "function": "interface nsIDOMWindowUtils : nsISupports {",
   "kind": "add",
   "form": "member",
+  "line": "  readonly attribute boolean stealthEngineActive;  // STEALTH-HOOK(automation/input)",
+  "test": "node:juggler/tests/a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs#with the engine on, the search field blur gives shortcuts on every platform"
+ },
+ {
+  "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
+  "function": "interface nsIDOMWindowUtils : nsISupports {",
+  "kind": "add",
+  "form": "member",
+  "line": "  boolean jugglerRollupForWheel(in float aX, in float aY);  // STEALTH-HOOK(automation/input)",
+  "test": "gtest:StealthJugglerRollup.AWheelOutsideIsConsumedAndRollsNothingUpWhenThePopupDoesNotRollUpOnIt"
+ },
+ {
+  "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
+  "function": "interface nsIDOMWindowUtils : nsISupports {",
+  "kind": "add",
+  "form": "member",
   "line": "  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in boolean aIgnoreRootScrollFrame, in float aPressure, in unsigned short aInputSourceArg, in boolean aIsDOMEventSynthesized, in boolean aIsWidgetEventSynthesized, in long aButtons, in unsigned long aIdentifier, in double aLatency);  // STEALTH-HOOK(automation/input)",
   "test": "wrapper:tests/test_a_pointer_event_is_handled_before_the_call_returns_e2e.py::test_each_pointer_call_answers_after_the_page_handled_its_event"
  },
@@ -119,11 +135,31 @@
  },
  {
   "file": "dom/ipc/gtest/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"TestStealthJugglerRollup.cpp\"]  # STEALTH-HOOK(automation/input)",
+  "test": "gtest:StealthJugglerRollup.ALeftPressOutsideRollsUpWithItsPointAndTheConsumeIsHonoured",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "A moz.build registration goes directly after the closing `]` of the UNIFIED_SOURCES list it registers in, and that list is the churning one (Mozilla adds and removes gtests there between releases); every other place in the file is outside the list the line registers in."
+  }
+ },
+ {
+  "file": "dom/ipc/gtest/moz.build",
   "function": "FINAL_LIBRARY = \"xul-gtest\"",
   "kind": "add",
   "form": "registration",
   "line": "LOCAL_INCLUDES += [\"/dom/events\"]  # STEALTH-HOOK(automation/input)",
   "test": "gtest:StealthDragGesture.ThePressOfJugglerDecidesWhichMovesContinueTheGesture"
+ },
+ {
+  "file": "dom/ipc/gtest/moz.build",
+  "function": "FINAL_LIBRARY = \"xul-gtest\"",
+  "kind": "add",
+  "form": "registration",
+  "line": "LOCAL_INCLUDES += [\"/dom/base\"]  # STEALTH-HOOK(automation/input)",
+  "test": "gtest:StealthJugglerRollup.ALeftPressOutsideRollsUpWithItsPointAndTheConsumeIsHonoured"
  },
  {
   "file": "layout/base/PresShell.cpp",
@@ -148,6 +184,59 @@
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"TestStealthJugglerMouseAck.cpp\"]  # STEALTH-HOOK(automation/input)",
   "test": "gtest:StealthJugglerMouseAck.AnEventWithAnIdIsAckedOnceWhenTheScopeEnds"
+ },
+ {
+  "file": "layout/xul/nsMenuPopupFrame.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthMenuConsume.h\"  // STEALTH-HOOK(automation/input)",
+  "test": "wrapper:tests/test_a_press_on_an_open_select_follows_windows_rollup_e2e.py::test_a_right_press_on_the_anchor_of_an_open_select_closes_it_and_opens_the_context_menu"
+ },
+ {
+  "file": "layout/xul/nsMenuPopupFrame.cpp",
+  "function": "ConsumeOutsideClicksResult nsMenuPopupFrame::ConsumeOutsideClicks() {",
+  "kind": "add",
+  "form": "anchor",
+  "line": "    if (StealthWindowsMenuNeverConsumes(ni, parentContent)) return ConsumeOutsideClicks_Never;  // STEALTH-HOOK(automation/input)",
+  "test": "wrapper:tests/test_a_press_on_an_open_select_follows_windows_rollup_e2e.py::test_a_right_press_on_the_anchor_of_an_open_select_closes_it_and_opens_the_context_menu",
+  "anchor": "the `if (ni->Equals(nsGkAtoms::menulist, kNameSpaceID_XUL)) { return ConsumeOutsideClicks_True; }` block of ConsumeOutsideClicks, right before Mozilla's `#if defined(XP_WIN)` block",
+  "why": "it must run after Mozilla's earlier returns (the consumeoutsideclicks attribute and the menulist parent) and before the XP_WIN block, and it reads the function's locals ni and parentContent, which exist only at this point; a guard at the head cannot see them and no expression of Mozilla's can be wrapped for it"
+ },
+ {
+  "file": "toolkit/actors/SelectParent.sys.mjs",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "import { StealthSelectIgnoreKeys, StealthSelectWindowsPopup } from \"resource://gre/modules/StealthSelectKeys.sys.mjs\";  // STEALTH-HOOK(automation/input)",
+  "test": "node:juggler/tests/a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs#the module is registered, and each hook has the shape of its form"
+ },
+ {
+  "file": "toolkit/actors/SelectParent.sys.mjs",
+  "function": "export var SelectParentHelper = {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "      StealthSelectIgnoreKeys(AppConstants.platform == \"win\" ? \"shortcuts\" : \"false\")  // STEALTH-HOOK(automation/input)",
+  "removed": "      AppConstants.platform == \"win\" ? \"shortcuts\" : \"false\"",
+  "test": "node:juggler/tests/a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs#with the engine on, the search field blur gives shortcuts on every platform"
+ },
+ {
+  "file": "toolkit/actors/SelectParent.sys.mjs",
+  "function": "export class SelectParent extends JSWindowActorParent {",
+  "kind": "add",
+  "form": "anchor",
+  "line": "    StealthSelectWindowsPopup(popup);  // STEALTH-HOOK(automation/input)",
+  "test": "node:juggler/tests/a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs#with the engine on, the popup at its birth has the attributes of Windows on every platform",
+  "anchor": "the `if (AppConstants.platform == \"win\") {...} else if (SelectParentHelper.disableMacNativeMenu()) {...}` statement in _createMenulist",
+  "why": "Mozilla sets the popup's consumeoutsideclicks and ignorekeys attributes on one platform only, and the Windows attributes must be set after that statement, on the local popup, which exists only inside _createMenulist"
+ },
+ {
+  "file": "toolkit/modules/moz.build",
+  "function": "EXTRA_JS_MODULES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "EXTRA_JS_MODULES += [\"StealthSelectKeys.sys.mjs\"]  # STEALTH-HOOK(automation/input)",
+  "test": "node:juggler/tests/a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs#the module is registered, and each hook has the shape of its form"
  },
  {
   "file": "widget/MouseEvents.h",

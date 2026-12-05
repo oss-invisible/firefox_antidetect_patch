@@ -10,11 +10,15 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "mozilla/Assertions.h"  // MOZ_RELEASE_ASSERT
 #include "js/GCAPI.h"       // JS::AutoCheckCannotGC
+#include "js/Principals.h"   // JSPrincipals, JS_HoldPrincipals
 #include "js/RootingAPI.h"  // JS::Handle, JS::MutableHandle
 #include "js/TypeDecls.h"   // JS::Latin1Char
+#include "vm/Realm.h"   // JS::Realm
 #include "vm/SavedFrame.h"  // js::SavedFrame
 #include "vm/SavedStacks.h"  // js::UnwrapSavedFrame
+#include "vm/StealthStackObserver.h"  // StealthTagPrincipals, the readers of the stack principal
 #include "vm/StringType.h"  // JSAtom, JSLinearString accessors
 
 // Stealth: skip Juggler's frames from stack traces visible to web content.
@@ -128,6 +132,28 @@ inline js::SavedFrame* StealthFirstVisibleFrame(
 // tail of Juggler's frames dropped after this one.
 inline bool StealthIsLastFrame(bool aNoNextFrame) {
   return aNoNextFrame && !StealthJugglerTailDropped();
+}
+
+// Sets the stack principal of |aRealm| (vm/StealthStackPrincipal.h), once, right
+// after the realm is made and before any code runs in it, and holds it as the
+// realm holds its own principals. Called by js/xpconnect/src/Sandbox.cpp
+// (StealthSetHybridXrays in StealthSandbox.h, which declares it the same way,
+// as xpconnect cannot include this header). Main thread.
+//
+// Defined here, not in a source file of its own, because it must be defined
+// exactly once and this header is included by one file of the engine only
+// (SavedStacks.cpp; the others read the stack principal through
+// vm/StealthStackObserver.h): a new source file would need a line in
+// js/src/vm/moz.build, and build/stealth_check_build_files.py cannot read a
+// moz.build under js/src (it needs js/src/config.status).
+JS_PUBLIC_API void StealthSetRealmStackPrincipals(JS::Realm* aRealm,
+                                                  JSPrincipals* aPrincipals) {
+  MOZ_RELEASE_ASSERT(aRealm);
+  MOZ_RELEASE_ASSERT(!aRealm->mStealthStack.mPrincipals);
+  if (aPrincipals) {
+    JS_HoldPrincipals(aPrincipals);
+  }
+  aRealm->mStealthStack.mPrincipals = aPrincipals;
 }
 
 #endif  // vm_StealthStackFrames_h

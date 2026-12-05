@@ -101,3 +101,25 @@ test('the commit of a document the frame has already takes no frame away, and th
   h._onNavigationCommitted({ frameId: MID, navigationId: 'nav-2', url: 'http://b.test/mid', name: '', newDocument: true });
   assert.ok(!h._liveFrameIds.has(INNER), 'a new document takes the frames of the old one');
 });
+
+// The commit above releases the frames held below it, but one whose own parent still navigates stays held until that
+// parent commits. Measured: run 47365181687 (Windows), the 12th goto of a-b-a to the address the page was at left two
+// frames in `page.frames` for 30 s. The innermost frame attached while the top and the middle frame both navigated; the
+// commit of the top told it with the middle frame, the commit of the middle frame then dropped it in the client
+// (_forgetFramesBelow), and it was never said again.
+test('a frame held below a frame that still navigates is told after the commit of its own parent, not of the one above', () => {
+  const { h, events } = pageHandler();
+  h._frameNavigations.onDocumentRequest(TOP, 'nav-T', 'http://a.test/a-b-a');      // the goto: the top navigates
+  h._onFrameSeenByTheParent({ frameId: MID, parentFrameId: TOP });                   // held: its parent navigates
+  h._frameNavigations.onDocumentRequest(MID, 'nav-M', 'http://b.test/mid');          // and it navigates too
+  h._onFrameSeenByTheParent({ frameId: INNER, parentFrameId: MID });                 // held: its parent is held and navigates
+  h._frameNavigations.onDocumentInserted(TOP, 'http://a.test/a-b-a', '', 'nav-T');
+  let told = names(events);
+  assert.ok(told.includes('attach ' + MID), 'the commit of the top tells MID: ' + told.join(', '));
+  assert.ok(!told.includes('attach ' + INNER), 'but not INNER, whose parent still navigates: ' + told.join(', '));
+  h._frameNavigations.onDocumentInserted(MID, 'http://b.test/mid', '', 'nav-M');
+  told = names(events);
+  assert.equal(told.filter(n => n === 'attach ' + INNER).length, 1, 'told once: ' + told.join(', '));
+  assert.ok(told.indexOf('attach ' + INNER) > told.indexOf('commit ' + MID + ' nav-M'), 'after the commit of MID that drops the frames below it');
+  assert.ok(h._liveFrameIds.has(INNER), 'and the handler keeps it: the frame is there');
+});

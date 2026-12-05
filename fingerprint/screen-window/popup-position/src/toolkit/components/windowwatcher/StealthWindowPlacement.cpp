@@ -25,6 +25,33 @@ namespace mozilla {
 
 namespace {
 
+// What the page asked for, as the declaration's request: CalcSizeSpec's desktop
+// pixels are device pixels on Windows (the desktop-to-device scale is 1); the
+// declared model is Windows.
+gfx::StealthPopupRequest RequestOf(
+    const StealthPopupFeatures& aFeatures,
+    const DesktopToLayoutDeviceScale& aDesktopToDevice) {
+  auto toDevice = [&](const Maybe<int32_t>& aDesktop) -> Maybe<int32_t> {
+    if (!aDesktop) {
+      return Nothing();
+    }
+    return Some(int32_t(std::lround(float(*aDesktop) * aDesktopToDevice.scale)));
+  };
+  gfx::StealthPopupRequest request;
+  request.mLeft = toDevice(aFeatures.mLeft);
+  request.mTop = toDevice(aFeatures.mTop);
+  // SizeOpenedWindow gives an outer size priority over an inner one.
+  request.mWidth = aFeatures.mOuterWidth ? aFeatures.mOuterWidth
+                                         : aFeatures.mInnerWidth;
+  request.mHeight = aFeatures.mOuterHeight ? aFeatures.mOuterHeight
+                                           : aFeatures.mInnerHeight;
+  request.mWidthIsInner =
+      aFeatures.mOuterWidth.isNothing() && aFeatures.mInnerWidth.isSome();
+  request.mHeightIsInner =
+      aFeatures.mOuterHeight.isNothing() && aFeatures.mInnerHeight.isSome();
+  return request;
+}
+
 // Declares the popup's position and outer size, stores it on its top browsing context and
 // returns it. Everything read here is declared: the frame, the work area, the
 // scale, and the positions the other browser windows were declared at. The
@@ -33,9 +60,8 @@ namespace {
 // (and nothing stored) when the window's browsing context is not there yet:
 // the caller then falls back to Firefox's markup position, the guard.
 Maybe<LayoutDeviceIntPoint> DeclarePopupPosition(nsIBaseWindow* aTreeOwnerAsWin,
-                          const StealthPopupFeatures& aFeatures,
-                          const gfx::StealthWindowFrame& aFrame,
-                          const DesktopToLayoutDeviceScale& aDesktopToDevice) {
+                          const gfx::StealthPopupRequest& aRequest,
+                          const gfx::StealthWindowFrame& aFrame) {
   const Maybe<LayoutDeviceIntRect> avail = gfx::StealthDeclaredAvailDeviceRect();
   const float scale = StaticPrefs::layout_css_devPixelsPerPx();
   if (!avail || !(scale > 0.0f)) {
@@ -85,36 +111,16 @@ Maybe<LayoutDeviceIntPoint> DeclarePopupPosition(nsIBaseWindow* aTreeOwnerAsWin,
     }
   }
 
-  // CalcSizeSpec's desktop pixels are device pixels on Windows (the
-  // desktop-to-device scale is 1); the declared model is Windows.
-  auto toDevice = [&](const Maybe<int32_t>& aDesktop) -> Maybe<int32_t> {
-    if (!aDesktop) {
-      return Nothing();
-    }
-    return Some(int32_t(std::lround(float(*aDesktop) * aDesktopToDevice.scale)));
-  };
-  gfx::StealthPopupRequest request;
-  request.mLeft = toDevice(aFeatures.mLeft);
-  request.mTop = toDevice(aFeatures.mTop);
-  // SizeOpenedWindow gives an outer size priority over an inner one.
-  request.mWidth = aFeatures.mOuterWidth ? aFeatures.mOuterWidth
-                                         : aFeatures.mInnerWidth;
-  request.mHeight = aFeatures.mOuterHeight ? aFeatures.mOuterHeight
-                                           : aFeatures.mInnerHeight;
-  request.mWidthIsInner =
-      aFeatures.mOuterWidth.isNothing() && aFeatures.mInnerWidth.isSome();
-  request.mHeightIsInner =
-      aFeatures.mOuterHeight.isNothing() && aFeatures.mInnerHeight.isSome();
-
   const LayoutDeviceIntPoint declared = gfx::StealthDeclaredPopupPosition(
-      request, aFrame, *avail, scale, others);
-  // Its outer size is Firefox's own rule too (nsWindowWatcher.cpp:2296-2316,
-  // 2395-2407): not the real window's, whose frame the host decides and whose
-  // content size layout rounds.
+      aRequest, aFrame, *avail, scale, others);
+  // Its outer size is the sizing arithmetic on the declared frame and work
+  // area (gfx::StealthPopupWindowSize): the position's clamp needs it before the
+  // window is sized. A headless window is sized by Mozilla's own arithmetic on
+  // the same inputs, and the page reads that real size.
   gfx::StealthDeclaredPopup popup;
   popup.mPosition = Some(declared);
   popup.mOuterSize =
-      Some(gfx::StealthDeclaredPopupOuterSize(request, aFrame, *avail, scale));
+      Some(gfx::StealthDeclaredPopupOuterSize(aRequest, aFrame, *avail, scale));
   own->Top()->Canonical()->StealthPopup() = popup;
   return Some(declared);
 }
@@ -135,8 +141,8 @@ void StealthPlacePopup(bool aIsCallerChrome, nsIBaseWindow* aTreeOwnerAsWin,
   // one must not be it. Blocked here, at birth, so nothing corrects it
   // afterwards (engine rule 3). Chrome callers keep the stock behaviour.
   //
-  // The real window is put at the same position, converted to desktop pixels,
-  // so the real and the declared window agree.
+  // The real window is put at the same position, so the real and the declared
+  // window agree.
   if (aIsCallerChrome) {
     return;
   }
@@ -148,23 +154,35 @@ void StealthPlacePopup(bool aIsCallerChrome, nsIBaseWindow* aTreeOwnerAsWin,
   MOZ_ASSERT(aTreeOwnerAsWin);
   const DesktopToLayoutDeviceScale devToDesktop =
       aTreeOwnerAsWin->DevicePixelsPerDesktopPixel();
-  // The REAL window goes to the DECLARED position, in desktop pixels, so the
-  // real window and the declared one agree, the stagger included. The declared
-  // screen can be larger than the real one: SizeOpenedWindow's own clamp into
-  // the real work area (nsWindowWatcher.cpp:2434-2452, the lines after the
-  // hook; it runs for every non-chrome caller, which is every caller that gets
-  // here) keeps the real window on the real screen. No clamp of ours, and the
-  // declared position, the one a page reads, is not changed by it.
+  // The REAL window goes to the DECLARED position, so the real window and the
+  // declared one agree, the stagger included. Mozilla's own conversion is real
+  // desktop = declared device / DevicePixelsPerDesktopPixel(), which is 1 on
+  // Windows and on Xvfb (the core strips the GDK_* variables, core
+  // environment.py:108-116), so the position is the same number on both sides.
+  // SizeOpenedWindow's own clamp (nsWindowWatcher.cpp:2434-2452, the lines
+  // after the hook) runs against that screen's work area, the declared one, and
+  // leaves a window the declared rule already placed inside it. No clamp of
+  // ours.
   //
   // Without the window's browsing context nothing is declared: the guard is
   // Firefox's markup position (4, 4), which is also what the declared side
   // reads when nothing is stored (StealthDeclaredWindowDimensions).
+  const gfx::StealthPopupRequest request =
+      RequestOf(aFeatures, devToDesktop);
+  // A popup with no size and no position opens as the window store has it:
+  // maximized, and SizeOpenedWindow neither sizes nor moves it. Its declared
+  // window is the maximized one (declared here); Mozilla's positionSpecified,
+  // left and top are kept, because a move would restore the headless window
+  // to its normal size mode (HeadlessWidget::Move).
+  if (gfx::StealthPopupOpensMaximized(request)) {
+    DeclarePopupPosition(aTreeOwnerAsWin, request, *stealthFrame);
+    return;
+  }
   const LayoutDeviceIntPoint at =
-      DeclarePopupPosition(aTreeOwnerAsWin, aFeatures, *stealthFrame,
-                           devToDesktop)
+      DeclarePopupPosition(aTreeOwnerAsWin, request, *stealthFrame)
           .valueOr(LayoutDeviceIntPoint(gfx::kStealthPopupXulPosition,
                                         gfx::kStealthPopupXulPosition));
-  const DesktopIntPoint real = gfx::StealthRealPopupPosition(at, devToDesktop);
+  const DesktopIntPoint real = gfx::StealthRealPopupPosition(at);
   aLeft = real.x;
   aTop = real.y;
   aPositionSpecified = true;

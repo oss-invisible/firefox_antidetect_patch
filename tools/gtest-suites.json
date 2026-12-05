@@ -75,12 +75,32 @@
   "linux_only": false
  },
  {
+  "suite": "StealthClientToWindowMargin",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthCoreOwnedDisplay",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthDebugger",
   "windows_only": false,
   "linux_only": false
  },
  {
+  "suite": "StealthDeclaredFrameWin",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthDeclaredNetwork",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthDeclaredScreen",
   "windows_only": false,
   "linux_only": false
  },
@@ -111,6 +131,26 @@
  },
  {
   "suite": "StealthFcBundleFonts",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
+  "suite": "StealthFcDeclaredFamilies",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
+  "suite": "StealthFcDeclaredOptions",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
+  "suite": "StealthFcDescriptor",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
+  "suite": "StealthFcEmptyConfig",
   "windows_only": false,
   "linux_only": true
  },
@@ -160,6 +200,11 @@
   "linux_only": true
  },
  {
+  "suite": "StealthGzipHeader",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthHardwareConcurrency",
   "windows_only": false,
   "linux_only": false
@@ -191,6 +236,11 @@
  },
  {
   "suite": "StealthJugglerMouseAck",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthJugglerRollup",
   "windows_only": false,
   "linux_only": false
  },
@@ -235,12 +285,22 @@
   "linux_only": false
  },
  {
+  "suite": "StealthPasswordCharacterCore",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
   "suite": "StealthPcProxyConfig",
   "windows_only": false,
   "linux_only": false
  },
  {
   "suite": "StealthPcUdpProxyKinds",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthPopupSizing",
   "windows_only": false,
   "linux_only": false
  },
@@ -346,7 +406,7 @@
  },
  {
   "suite": "StealthWebGPUInstanceEnv",
-  "windows_only": true,
+  "windows_only": false,
   "linux_only": false
  },
  {

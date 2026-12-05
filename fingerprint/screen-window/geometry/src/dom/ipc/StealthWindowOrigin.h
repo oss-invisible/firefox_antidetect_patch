@@ -23,6 +23,7 @@
 // Main thread, parent process only.
 
 #include "StealthDeclarationGate.h"
+#include "gfxPlatform.h"
 #include "Units.h"
 #include "mozilla/DimensionRequest.h"
 #include "mozilla/Maybe.h"
@@ -74,7 +75,13 @@ struct StealthWindowOrigin {
       const gfx::StealthDeclaredPopup popup =
           topContext->Canonical()->StealthPopup();
       state.mPopupPosition = popup.mPosition;
-      state.mPopupOuter = popup.mOuterSize;
+      // The outer size a page reads. A headless window is sized by Mozilla's
+      // own arithmetic on the declared screen and frame, so its real outer
+      // size is the declared one, as the inner size is; the size declared at
+      // birth (StealthDeclaredPopupOuterSize) stands in for a window of a
+      // host whose frame is its own.
+      state.mPopupOuter =
+          gfxPlatform::IsHeadless() ? Some(top->mRect.Size()) : popup.mOuterSize;
     }
     // The size mode of the top-level widget: the bridged BrowserParent's own
     // mSizeMode is never updated.

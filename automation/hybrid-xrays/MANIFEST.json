@@ -18,7 +18,7 @@
  },
  "sha256": {
   "dom/base/test/gtest/TestStealthCallerObject.cpp": "3f52682a35e0dd61823da99cbaabaa19997fc06c22551ee8f66be5ff7028b2ad",
-  "js/xpconnect/src/StealthSandbox.h": "e6b10819ed07a7091c4b9cca5483e0a38bdd778c65ebda35da344e7643b39ed0",
+  "js/xpconnect/src/StealthSandbox.h": "26b462a5880036d262e99fd4cf72a64e0762808255fffcf3dd79f3c78a04311a",
   "js/xpconnect/tests/unit/test_stealth_hybrid_xrays_options.js": "e4983bf5bd588f4475b1a3d5af520d3f7c30c020d692087e793da701f6d8d7f4",
   "js/xpconnect/wrappers/StealthHybridXray.cpp": "3c04112ec72a51d5d14188873cbef36c1cf62f16ba033d2810e98721fca1a289",
   "js/xpconnect/wrappers/StealthHybridXray.h": "860953468b7ce4081038a69d36f01ed3c2d895460db76883e5df253fd516542a",
