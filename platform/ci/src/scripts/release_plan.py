@@ -72,7 +72,10 @@ invisible_core==68.80.0) against the core's main (69.82.0) and every wrapper e2e
 or does not follow the formula is a refused plan, never a guess. The core's version at a ref is `<N>.<CORE_REVISION>.0`: N from the `tag`
 (`firefox-N`) of src/invisible_core/seal.json, CORE_REVISION the one `CORE_REVISION = <int>` line of src/invisible_core/_version.py, which must
 still carry the derivation from the seal (`core_version_at`). The reading is the caller's (injected into plan()): the decision stays pure and is
-tested offline. The refs are resolved once the inputs themselves are valid, still before any build. `python3 scripts/release_plan.py
+tested offline. The refs are resolved once the inputs themselves are valid, still before any build. A ref that names a commit is its full
+lower-case 40-hex sha (`check_ref`, asked by `plan` and by `resolve_core_ref`, so every path that reads core_ref and wrapper_ref asks it: the plan's
+command line, `--resolve-core-ref`, release.yml and republish.yml): a short sha (7 to 39 hex digits) is ambiguous and resolves to another commit as the
+repository grows, and an upper-case one is not the name Git prints; a branch and a tag are kept as they are. `python3 scripts/release_plan.py
 --resolve-core-ref --wrapper-ref <ref> [--core-ref <ref>]` prints `core_ref=<resolved>` for another workflow, or `PLAN REFUSED: ...` and exit 1.
 """
 from __future__ import annotations
@@ -152,6 +155,22 @@ class PlanError(ValueError):
     pass
 
 
+SHORT_SHA = re.compile(r"[0-9a-fA-F]{7,39}")
+FULL_SHA_ANY_CASE = re.compile(r"[0-9a-fA-F]{40}")
+
+
+def check_ref(name: str, value: str) -> None:
+    """core_ref and wrapper_ref (`name`) name a branch, a tag or a commit. A commit is named by its full lower-case 40-hex sha: a short sha
+    (hex digits only, 7 to 39 of them) is ambiguous and resolves to another commit as the repository grows, and an upper-case 40-hex is not the
+    sha Git prints; both raise PlanError. An empty value (core_ref's default) and any branch or tag name pass."""
+    if SHORT_SHA.fullmatch(value):
+        raise PlanError(f"{name} {value!r} is a short sha ({len(value)} hex digits): a commit is named by its full 40-hex sha "
+                        f"(a short one is ambiguous and resolves to another commit over time); give the 40-hex sha, a branch or a tag")
+    if FULL_SHA_ANY_CASE.fullmatch(value) and value != value.lower():
+        raise PlanError(f"{name} {value!r} has upper-case digits: a commit is named by its full 40-hex sha, lower-case as git prints it "
+                        f"(lower-case 40-hex)")
+
+
 def core_pin(pyproject: str) -> str:
     """The version X.Y.Z the wrapper's pyproject.toml pins, from its one `invisible_core==X.Y.Z` (or `invisible-core==X.Y.Z`) requirement."""
     found = [m.group(1).strip() for m in CORE_REQUIREMENT.finditer(pyproject)]
@@ -194,6 +213,8 @@ def resolve_core_ref(wrapper_ref: str, core_ref: str, read_pyproject: Callable[[
                      read_core_file: Callable[[str, str], str]) -> str:
     """The core a run uses: `v<pin>` when core_ref is empty (the tag must exist in the core), the given core_ref when it builds the version the
     wrapper at wrapper_ref pins; PlanError otherwise, naming both versions. Never `main` by default."""
+    check_ref("wrapper_ref", wrapper_ref)
+    check_ref("core_ref", core_ref)
     pin = core_pin(read_pyproject(wrapper_ref))
     if not core_ref:
         tag = "v" + pin
@@ -299,6 +320,8 @@ def plan(event: str, kind: str, release_tag: str, ref_name: str,
         raise PlanError(f"release runs by hand, from main for a release, or by itself on "
                         f"{' and '.join(AUTOMATIC_EVENTS)} from {RELEASE_BRANCH}, not on {event!r}")
     wrapper_ref = wrapper_ref or DEFAULT_REF
+    check_ref("wrapper_ref", wrapper_ref)
+    check_ref("core_ref", core_ref)
     def core() -> str:
         if core_ref_resolver is None:
             raise PlanError("a run uses the core its wrapper pins, and no way to read the pin was given")

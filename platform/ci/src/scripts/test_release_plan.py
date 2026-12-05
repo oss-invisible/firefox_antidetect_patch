@@ -39,6 +39,9 @@ refuse, each one a real way to get it wrong, and the runs it must accept:
        refused: a given core_ref that builds another version (the case the old plan accepted: it kept any given ref unchecked), no pin, two pins,
        a pin that is not X.Y.Z, a tag the core does not have, a pin or a core file that cannot be read, a core whose _version.py lacks the
        derivation or has no (or two) CORE_REVISION lines, a seal tag that is not firefox-N, no way to read at all.
+   16b. the refs themselves: a commit is named by its full lower-case 40-hex sha (`check_ref`, every path that reads core_ref and wrapper_ref): a
+       short sha (7 to 39 hex digits) is refused for both inputs, naming the input and saying "a commit is named by its full 40-hex sha"; a 40-hex
+       sha with an upper-case digit is refused ("lower-case 40-hex"); a 40-hex sha, a branch and a tag are accepted.
    17. the command line: `--resolve-core-ref --wrapper-ref <ref> [--core-ref <ref>]` prints `core_ref=<resolved>` and nothing else, or exits 1
        with `PLAN REFUSED:`; the plan's own command line asks the same resolver.
   kind=red-on-old (a never-merged latitude/*-red-on-old branch is built and only the gtests of the run are run, to prove them red on the old code)
@@ -85,6 +88,12 @@ REFUSED = [
     ("a push to main that asks for a cold build", ("push", "", "", "main", "off", "branch")),
 ]
 
+#: A full sha as git prints it, and the spellings of it that are not a name of a commit.
+SHA40 = "0123456789abcdef0123456789abcdef01234567"
+SHORT_SHAS = {"7 hex digits": SHA40[:7], "12 hex digits": SHA40[:12], "39 hex digits": SHA40[:39], "7 digits, all of them numbers": "1234567",
+              "7 upper-case hex digits": SHA40[:7].upper()}
+CAPS_SHAS = {"40 hex digits, all in capitals": SHA40.upper(), "40 hex digits, one in capital": SHA40[:-1] + "A"}
+
 #: The last published release the workflow reads from the tags: a candidate is the engine after it.
 LAST_RELEASE = "48"
 
@@ -104,7 +113,10 @@ def core_files(rev=82, tag="firefox-69"):
 
 #: What the core has at each ref: the tag of a release is that release; main is ahead of the wrapper's pin.
 CORE_AT = {"v68.80.0": core_files(80, "firefox-68"), "v69.82.0": core_files(82, "firefox-69"), "main": core_files(82, "firefox-69"),
-           "same-pin-branch": core_files(80, "firefox-68")}
+           "same-pin-branch": core_files(80, "firefox-68"),
+           # refs of every kind that build the pinned version: a full sha, a tag and a branch with dots and a slash
+           "0123456789abcdef0123456789abcdef01234567": core_files(80, "firefox-68"), "v70.83.0": core_files(80, "firefox-68"),
+           "release/0.60.0-firefox-70": core_files(80, "firefox-68")}
 
 
 def fake_core_file(ref, path):
@@ -457,6 +469,38 @@ def main() -> int:
         named = "pins invisible_core 68.80.0" in said and "core_ref main builds 69.82.0" in said
         print(("ok    " if named else "FAIL  ") + "  ... and the refusal names both versions")
         failures += not named
+    # A commit is named by its full lower-case 40-hex sha (check_ref): the refusal names the input and says so, for core_ref and for wrapper_ref,
+    # through the plan and through resolve_core_ref. The old plan refused these too (the core had no such ref), but for another reason, so the
+    # message is what is checked.
+    for field in ("core_ref", "wrapper_ref"):
+        for what, value in SHORT_SHAS.items():
+            said = refused(f"{field} as a short sha ({what})", **{field.split("_")[0]: value})
+            named = f"{field} {value!r}" in said and "a commit is named by its full 40-hex sha" in said
+            print(("ok    " if named else "FAIL  ") + f"  ... and the refusal names {field} and says a commit is named by its full 40-hex sha")
+            failures += not named
+        for what, value in CAPS_SHAS.items():
+            said = refused(f"{field} as a sha with {what}", **{field.split("_")[0]: value})
+            named = f"{field} {value!r}" in said and "lower-case 40-hex" in said
+            print(("ok    " if named else "FAIL  ") + f"  ... and the refusal names {field} and says lower-case 40-hex")
+            failures += not named
+    for field in ("core", "wrapper"):
+        for args in every:
+            said = refused(f"a short sha as {field}_ref ({args[0]} {args[1] or '-'})", args=args, **{field: SHA40[:7]})
+            named = "short sha" in said
+            print(("ok    " if named else "FAIL  ") + "  ... and the refusal says it is a short sha")
+            failures += not named
+    ref_ok = True
+    for given in (SHA40, "main", "v70.83.0", "release/0.60.0-firefox-70", "same-pin-branch"):
+        got, _ = run(core=given if given != "main" else "same-pin-branch", wrapper=given)
+        ref_ok = ref_ok and got["wrapper_ref"] == given
+    got, _ = run(core=SHA40)
+    ref_ok = ref_ok and got["core_ref"] == SHA40
+    got, _ = run(core="v70.83.0")
+    ref_ok = ref_ok and got["core_ref"] == "v70.83.0"
+    got, _ = run(core="release/0.60.0-firefox-70")
+    ref_ok = ref_ok and got["core_ref"] == "release/0.60.0-firefox-70"
+    print(("ok    " if ref_ok else "FAIL  ") + "a 40-hex sha, a branch and a tag are accepted as core_ref and as wrapper_ref")
+    failures += not ref_ok
     refused("a pin whose tag the core does not have (no fall back to main)", tags={"v69.82.0"})
     refused("no core pin", pyproject='dependencies = ["playwright==1.49.0"]')
     refused("two core pins", pyproject=PYPROJECT + '"invisible-core==68.80.0"')
@@ -546,6 +590,17 @@ def main() -> int:
                 and results[5] == (0, "core_ref=v68.80.0\n", ""))
     print(("ok    " if shape_ok else "FAIL  ") + f"--resolve-core-ref prints one core_ref= line or PLAN REFUSED and exit 1, with no other argument {'' if shape_ok else results}")
     failures += not shape_ok
+
+    # The command line refuses a short sha in both modes, naming the input: exit 1, PLAN REFUSED, nothing on stdout.
+    short_ok = True
+    for flag in ("--core-ref", "--wrapper-ref"):
+        for argv in (resolve + [flag, SHA40[:7]], push_cli + [flag, SHA40[:7]], resolve + [flag, SHA40.upper()], push_cli + [flag, SHA40.upper()]):
+            code, out, err = cli(argv)
+            short_ok = short_ok and code == 1 and out == "" and err.startswith("PLAN REFUSED: ") and flag[2:].replace("-", "_") in err
+    code, out, err = cli(resolve + ["--core-ref", SHA40])
+    short_ok = short_ok and (code, out) == (0, f"core_ref={SHA40}\n")
+    print(("ok    " if short_ok else "FAIL  ") + "the command line refuses a short or upper-case sha of --core-ref and --wrapper-ref, and takes the 40-hex one")
+    failures += not short_ok
 
     # No fallback: the choice of who compiles does not exist, so it cannot be made.
     stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
