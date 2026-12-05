@@ -203,13 +203,21 @@ TEST(StealthDeclaredFrameWin, APopupStyleWindowHasTheDeclaredClientAndMargin)
   window->Destroy();
 }
 
-// Maximized, the window is the declared maximized window: the declared work
-// area (1920x1020) inflated by the border on every side, at (-border, -border),
-// as a maximized Windows window is, whatever the host's work area is. Its client
+// Maximized, the window has the size of the declared maximized window: the
+// declared work area (1920x1020) inflated by the border on every side, as a
+// maximized Windows window is, whatever the host's work area is. Its client
 // area is that minus the popup margin, which is the same in both size modes.
 // RED on the old code: WM_GETMINMAXINFO gave the host's work area (and its
 // largest track size, which a host smaller than the declared screen would
-// clamp).
+// clamp), and then Windows replaced the declared rectangle with the host's work
+// area inflated by the host's frame (run 47209890618: 1040x736 on a 1024x720
+// work area).
+// Its real position is not (-border, -border): Windows replaces the rectangle of
+// a maximized window with a caption that contains the work area of its monitor
+// (win32kfull CheckFullScreen: invisible_WindowMaximize,
+// notes/maximized-rect-fixup.md), so the real window is placed to not contain
+// the host's work area. A page reads the declared origin, not this one
+// (dom/ipc/StealthWindowOrigin.h).
 TEST(StealthDeclaredFrameWin, AMaximizedWindowIsTheDeclaredWorkAreaInflated)
 {
   const Declared declared(9, 38);
@@ -219,7 +227,18 @@ TEST(StealthDeclaredFrameWin, AMaximizedWindowIsTheDeclaredWorkAreaInflated)
   window->Show(true);
   window->SetSizeMode(nsSizeMode_Maximized);
   ASSERT_EQ(window->SizeMode(), nsSizeMode_Maximized);
-  EXPECT_EQ(window->GetScreenBounds(), LayoutDeviceIntRect(-9, -9, 1938, 1038));
+  const LayoutDeviceIntRect bounds = window->GetScreenBounds();
+  EXPECT_EQ(bounds.Size(), LayoutDeviceIntSize(1938, 1038));
+  EXPECT_EQ(bounds.X(), -9);
+  MONITORINFO monitor = {sizeof(monitor)};
+  ASSERT_TRUE(::GetMonitorInfoW(
+      ::MonitorFromWindow(NativeWindow(window), MONITOR_DEFAULTTONEAREST),
+      &monitor));
+  const LayoutDeviceIntRect work(
+      monitor.rcWork.left, monitor.rcWork.top,
+      monitor.rcWork.right - monitor.rcWork.left,
+      monitor.rcWork.bottom - monitor.rcWork.top);
+  EXPECT_FALSE(bounds.Contains(work)) << "the host's work area " << work;
   EXPECT_EQ(window->GetClientBounds().Size(),
             LayoutDeviceIntSize(1938 - 18, 1038 - 38 - 9));
   // The margin the widget answers for sizing is still the normal one.
