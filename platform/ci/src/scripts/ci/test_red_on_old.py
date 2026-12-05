@@ -129,14 +129,15 @@ def wiring_cases() -> list:
                 doc[True]["workflow_dispatch"]["inputs"]["kind"]["options"] == ["candidate", "release", "red-on-old"]
                 and doc[True]["workflow_dispatch"]["inputs"]["kind"]["default"] == "candidate"))
     plan_step = next(s for s in jobs["plan"]["steps"] if s.get("id") == "plan")
-    out.append(("wiring: the plan step hands release_plan.py the commit of the series it built and the path of release-plan.json",
-                '--series-commit "$(git -C .series rev-parse HEAD)"' in plan_step["run"] and "--plan-json release-plan.json" in plan_step["run"]))
+    out.append(("wiring: the plan step hands release_plan.py the commit of the series it built, the run id and the path of release-plan.json",
+                '--series-commit "$(git -C .series rev-parse HEAD)"' in plan_step["run"] and '--run-id "$RUN_ID"' in plan_step["run"]
+                and plan_step["env"].get("RUN_ID") == "${{ github.run_id }}" and "--plan-json release-plan.json" in plan_step["run"]))
     names = [s.get("name") for s in jobs["plan"]["steps"]]
-    upload = next((s for s in jobs["plan"]["steps"] if s.get("name") == "The plan of a red-on-old run, as release-plan.json"), {})
-    out.append(("wiring: the plan keeps release-plan.json as the artifact release-plan, for red-on-old only, after the step that decides the reuse, failing if the file is not there",
+    upload = next((s for s in jobs["plan"]["steps"] if s.get("name") == "Keep the record of the plan (release-plan.json)"), {})
+    out.append(("wiring: the plan keeps release-plan.json as the artifact release-plan, for every kind (a red-on-old run included), after the step that decides the reuse, failing if the file is not there",
                 upload.get("uses", "").startswith("actions/upload-artifact@") and upload.get("with", {}).get("name") == "release-plan"
                 and upload.get("with", {}).get("path") == "release-plan.json" and upload.get("with", {}).get("if-no-files-found") == "error"
-                and upload.get("if") == "steps.plan.outputs.kind == 'red-on-old'" and "continue-on-error" not in upload
+                and "if" not in upload and "continue-on-error" not in upload
                 and upload.get("name") in names and names.index(upload["name"]) == names.index("A green run built this tree already (a push to main only)") + 1))
     out.append(("wiring: each job's condition is the one the graph tests hold it to",
                 jobs["checks"].get("if") == CHECKS_IF and jobs["still-head"].get("if") == STILL_HEAD_IF and jobs["node"].get("if") == NODE_IF and jobs["build"].get("if") == BUILD_IF

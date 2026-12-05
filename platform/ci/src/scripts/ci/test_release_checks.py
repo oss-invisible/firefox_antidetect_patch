@@ -751,7 +751,7 @@ def _reuse_cases(doc) -> list:
     out.append(("reuse: the gate runs again on the reused run's archives with the refs of today, and only when there is one",
                 reuse_gate["if"] == "needs.plan.outputs.reuse_run_id != ''" and reuse_gate["uses"] == "./.github/workflows/gate.yml"
                 and reuse_gate["with"]["build_run_id"] == "${{ needs.plan.outputs.reuse_run_id }}"
-                and reuse_gate["with"]["wrapper_ref"] == "${{ needs.plan.outputs.wrapper_ref }}" and reuse_gate["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}"
+                and reuse_gate["with"]["wrapper_ref"] == "${{ needs.plan.outputs.wrapper_commit }}" and reuse_gate["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}"
                 and reuse_gate["with"]["seal_tag"] == "${{ needs.plan.outputs.seal_tag }}" and reuse_gate["needs"] == "plan"))
     out.append(("reuse: the ordinary gate still waits for the build (a run that built is judged on what it built)",
                 jobs["gate"]["needs"] == ["plan", "build"] and jobs["gate"]["with"]["build_run_id"] == "${{ github.run_id }}"))

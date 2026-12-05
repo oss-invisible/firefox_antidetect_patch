@@ -29,7 +29,7 @@
 # kind=red-on-old (by hand, only on a never-merged latitude/*-red-on-old branch): builds that branch and runs ONLY the gtests of `gtest_filter` (required, no
 # default) on both legs, to prove them red on the old code. It publishes nothing: no checks, no gate, no judge, no publish, no seal (the plan refuses a tag).
 # Its verdict is `red-on-old-verdict`: green when the build ended and each leg produced its gtest reports, whatever they say. Its plan is the artifact
-# `release-plan` (release-plan.json: the plan's outputs and series_commit), read with the `gtest-reports-*` artifacts by a registry tool.
+# `release-plan` (release-plan.json: the plan's outputs, series_commit and run_id), read with the `gtest-reports-*` artifacts by a registry tool.
 #
 # WHO COMPILES: the two x86_64 legs ONLY on Latitude.sh servers, at the same time, each on its
 # own, on a single-job runner with a label of its own. No linux-arm64 from firefox-56 on
@@ -160,6 +160,8 @@ jobs:
       stop_after: ${{ steps.plan.outputs.stop_after }}
       core_ref: ${{ steps.plan.outputs.core_ref }}
       wrapper_ref: ${{ steps.plan.outputs.wrapper_ref }}
+      # The commit wrapper_ref names, resolved once by the plan: the gate and the publish check the wrapper out at it (what runs is what release-plan records).
+      wrapper_commit: ${{ steps.plan.outputs.wrapper_commit }}
       build_date: ${{ steps.build_date.outputs.build_date }}
       # The green run whose build is this tree, when there is one (scripts/ci/reuse_run.py): empty, the run builds.
       reuse_run_id: ${{ steps.reuse.outputs.reuse_run_id }}
@@ -211,6 +213,7 @@ jobs:
           CORE_REF: ${{ inputs.core_ref }}
           WRAPPER_REF: ${{ inputs.wrapper_ref }}
           STOP_AFTER: ${{ inputs.stop_after }}
+          RUN_ID: ${{ github.run_id }}
         run: |
           set -e
           python3 scripts/release_plan.py --event "$EVENT" --kind "$KIND" \
@@ -219,7 +222,7 @@ jobs:
             --gtests "$GTESTS" --gtest-filter "$GTEST_FILTER" \
             --core-ref "$CORE_REF" --wrapper-ref "$WRAPPER_REF" \
             --stop-after "$STOP_AFTER" --last-release "$LAST_RELEASE" \
-            --series-commit "$(git -C .series rev-parse HEAD)" --plan-json release-plan.json > plan.txt
+            --series-commit "$(git -C .series rev-parse HEAD)" --run-id "$RUN_ID" --plan-json release-plan.json > plan.txt
           cat plan.txt
           cat plan.txt >> "$GITHUB_OUTPUT"
       # A push to main whose tree a green run has already compiled does not compile it again: the gate runs again, on those bytes, with today's refs
@@ -239,14 +242,16 @@ jobs:
           python3 scripts/ci/reuse_run.py --event "$EVENT" --ref "$REF" --kind "$KIND" --gtests "$GTESTS" --gtest-filter "$GTEST_FILTER" \
             --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" \
             --tree "$(git rev-parse 'HEAD^{tree}')" --commit "$(git rev-parse HEAD)" | tee -a "$GITHUB_OUTPUT"
-      # What a registry tool reads beside the gtest reports of a red-on-old run: the plan's outputs and the commit of the series it built (release_plan.py).
-      - name: The plan of a red-on-old run, as release-plan.json
-        if: steps.plan.outputs.kind == 'red-on-old'
+      # THE RECORD OF WHAT THIS RUN IS, for whoever reads the run afterwards (a registry tool beside the gtest reports of a red-on-old run, the core's reading
+      # of any run): release-plan.json, written by the plan step (release_plan.py --plan-json) with every output of the plan (kind, core_ref, the wrapper_commit
+      # it resolved and the gate checks out, the filter), the series commit it builds and the run id. One small file, the artifact `release-plan`, whatever the kind.
+      - name: Keep the record of the plan (release-plan.json)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-plan
           path: release-plan.json
           if-no-files-found: error
+          overwrite: true
           retention-days: 14
       # ONE BuildID for the whole run, as a retail release has one on every
       # platform: the build graph generates buildid.h more than once per build
@@ -1605,7 +1610,7 @@ jobs:
     with:
       build_run_id: ${{ github.run_id }}
       seal_tag: ${{ needs.plan.outputs.seal_tag }}
-      wrapper_ref: ${{ needs.plan.outputs.wrapper_ref }}
+      wrapper_ref: ${{ needs.plan.outputs.wrapper_commit }}
       core_ref: ${{ needs.plan.outputs.core_ref }}
 
   # The same gate on the archives of the run `plan` found (reuse_run_id): the refs are today's, the bytes are that run's, as republish.yml. It
@@ -1618,7 +1623,7 @@ jobs:
     with:
       build_run_id: ${{ needs.plan.outputs.reuse_run_id }}
       seal_tag: ${{ needs.plan.outputs.seal_tag }}
-      wrapper_ref: ${{ needs.plan.outputs.wrapper_ref }}
+      wrapper_ref: ${{ needs.plan.outputs.wrapper_commit }}
       core_ref: ${{ needs.plan.outputs.core_ref }}
 
   # THE NAMED HOOK TESTS. Every hook of every folder of the series names its test in HOOKS.json (`test`, the grammar of tools/hooks_list.py), and the
@@ -1672,7 +1677,7 @@ jobs:
       tag: ${{ needs.plan.outputs.tag }}
       num: ${{ needs.plan.outputs.num }}
       prevtag: ${{ needs.plan.outputs.prevtag }}
-      wrapper_ref: ${{ needs.plan.outputs.wrapper_ref }}
+      wrapper_ref: ${{ needs.plan.outputs.wrapper_commit }}
 
   # THE VERDICT OF kind=red-on-old (scripts/ci/red_on_old_verdict.py). The gtests of this run are red on purpose, so the run's verdict is whether it PROVED
   # anything: the build ended, no node was lost, and each leg produced its gtest reports (the artifacts `gtest-reports-*`, which the gtest jobs keep whatever

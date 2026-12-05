@@ -615,7 +615,32 @@ def group_watch_and_stop(doc, jobs, build, steps) -> list:
                 and env.get("KIND") == "${{ needs.plan.outputs.kind }}" and env.get("RELAUNCH_OF") == "${{ inputs.relaunch_of || '' }}"
                 and env.get("GTESTS") == "${{ needs.plan.outputs.gtests }}" and env.get("GTEST_FILTER_INPUT") == "${{ needs.plan.outputs.gtest_filter }}"))
     out.append(("re-launch: refs as the gate reads them", jobs["gate"]["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}"
-                and jobs["gate"]["with"]["wrapper_ref"] == "${{ needs.plan.outputs.wrapper_ref }}"))
+                and jobs["gate"]["with"]["wrapper_ref"] == "${{ needs.plan.outputs.wrapper_commit }}"))
+    # The wrapper the gate checks out is the commit the plan resolved and recorded, never the ref the plan was given (a branch moves).
+    commit = "${{ needs.plan.outputs.wrapper_commit }}"
+    callers = {name: job for name, job in jobs.items() if str(job.get("uses", "")).endswith(("gate.yml", "publish.yml"))}
+    out.append(("wrapper commit: the plan outputs it, and every job that calls the gate or the publish hands it over as the wrapper_ref the wrapper is checked out at (%s)" % sorted(callers),
+                "wrapper_commit" in jobs["plan"]["outputs"] and set(callers) == {"gate", "gate-reuse", "publish"}
+                and all(job["with"]["wrapper_ref"] == commit for job in callers.values())
+                and not any("outputs.wrapper_ref" in str(job.get("with")) for job in callers.values())))
+    gate = tree_workflows()["gate.yml"]
+    checkouts = [(name, step) for name, job in gate["jobs"].items() for step in job.get("steps", [])
+                 if str(step.get("uses", "")).startswith("actions/checkout@") and (step.get("with") or {}).get("repository") == "oss-invisible/playwright"]
+    refs = sorted({str(step["with"].get("ref")) for _, step in checkouts})
+    out.append(("wrapper commit: every checkout of the wrapper in gate.yml is at inputs.wrapper_ref (the commit release.yml hands over), or main when it is the judge (%s)" % refs,
+                len(checkouts) >= 5 and set(refs) == {"${{ inputs.wrapper_ref }}", "main"}
+                and all("main" not in str(step.get("name", "")) or step["with"]["ref"] == "main" for _, step in checkouts)
+                and all(step["with"]["ref"] == "${{ inputs.wrapper_ref }}" for _, step in checkouts if "main" not in str(step.get("name", "")))))
+    plan_step = next(s_ for s_ in jobs["plan"]["steps"] if s_.get("id") == "plan")
+    keep = [s_ for s_ in jobs["plan"]["steps"] if str(s_.get("uses", "")).startswith("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02")]
+    out.append(("release-plan: the plan step writes release-plan.json (the plan's outputs, with kind, core_ref and wrapper_commit, plus series_commit and run_id), from the run and the commit",
+                '--series-commit "$(git -C .series rev-parse HEAD)"' in plan_step["run"] and '--run-id "$RUN_ID"' in plan_step["run"] and "--plan-json release-plan.json" in plan_step["run"]
+                and plan_step["env"].get("RUN_ID") == "${{ github.run_id }}"))
+    out.append(("release-plan: it is kept as the artifact `release-plan` by the pinned upload-artifact, in the plan job (no job of its own), after the plan and a missing file is red",
+                len(keep) == 1 and keep[0]["with"]["name"] == "release-plan" and keep[0]["with"]["path"] == "release-plan.json"
+                and keep[0]["with"].get("if-no-files-found") == "error" and "if" not in keep[0]
+                and jobs["plan"]["steps"].index(keep[0]) > jobs["plan"]["steps"].index(plan_step)
+                and sum(1 for job in jobs.values() for x in job.get("steps", []) if (x.get("with") or {}).get("name") == "release-plan") == 1))
     out.append(("re-launch: the run says so in its name, as the watch looks for it",
                 latitude_node.relaunch_title("{0}") in doc.get("run-name", "") and "relaunch_of" in doc[True]["workflow_dispatch"]["inputs"]))
     stop = jobs["stop-node"]
