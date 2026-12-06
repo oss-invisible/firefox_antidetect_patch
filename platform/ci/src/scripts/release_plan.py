@@ -233,7 +233,7 @@ def resolve_core_ref(wrapper_ref: str, core_ref: str, read_pyproject: Callable[[
     if engine < oldest_engine:
         raise PlanError(f"the wrapper at {wrapper_ref} pins invisible_core {pin}, the core of firefox-{engine}, and firefox-{oldest_engine} is "
                         f"already published: an engine from firefox-{oldest_engine} on refuses every launch through the core of an older one, "
-                        f"which declares none of its new prefs (run 47585975008). The set is whole once the wrapper of firefox-{oldest_engine} "
+                        f"which declares none of its new prefs. The set is whole once the wrapper of firefox-{oldest_engine} "
                         f"is released: run the candidate then, or give the core_ref and wrapper_ref of one set")
     if not core_ref:
         tag = "v" + pin
