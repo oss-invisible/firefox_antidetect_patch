@@ -153,6 +153,10 @@ def jobs_of_pull_requests(workflows: dict) -> list:
     def matrix_hosted(wf: dict, job: dict, handed: dict) -> bool:
         """`runs-on: ${{ matrix.runner }}` over `fromJSON(inputs.runners)`: hosted when the list the call hands over (else the input's default) is all hosted labels."""
         matrix = (job.get("strategy") or {}).get("matrix") or {}
+        # a matrix written out in the job (`os: [ubuntu-24.04, windows-latest]`, `runs-on: ${{ matrix.os }}`) is hosted when every label it lists is
+        literal = re.fullmatch(r"\$\{\{ matrix\.(\w+) \}\}", str(job.get("runs-on", "")))
+        if literal and isinstance(matrix.get(literal.group(1)), list):
+            return bool(matrix[literal.group(1)]) and all(isinstance(l, str) and HOSTED.match(l) for l in matrix[literal.group(1)])
         if job.get("runs-on") != "${{ matrix.runner }}" or matrix.get("runner") != "${{ fromJSON(inputs.runners) }}":
             return False
         on = wf.get(True, wf.get("on")) or {}
@@ -509,20 +513,27 @@ def group_pull_requests(doc, jobs, build, steps) -> list:
                 and jobs_of_pull_requests({"x.yml": {"on": ["pull_request"], "jobs": {"c": {"uses": "o/r/.github/workflows/y.yml@main"}}}}) == ["x.yml:c:o/r/.github/workflows/y.yml@main"]))
     out.append(("pull requests: the jobs of checks.yml, called by series.yml, are held to it, and so is release.yml's call of it (a candidate: no pull request starts release.yml)",
                 "checks.yml" in live and live["series.yml"]["jobs"]["checks"]["uses"] == "./.github/workflows/checks.yml"
-                and set(live["checks.yml"]["jobs"]) == {"py-deps-tools", "core-ref", "py-deps-core", "rules", "churn", "range-diff", "rebuilds", "noreply-identity", "tree"}
-                and all(HOSTED.match(j["runs-on"]) for j in live["checks.yml"]["jobs"].values() if "uses" not in j)
-                and all(j["uses"] == "./.github/workflows/py-deps.yml" and "runners" not in j["with"] for j in live["checks.yml"]["jobs"].values() if "uses" in j)
+                and set(live["checks.yml"]["jobs"]) == {"py-deps-tools", "core-ref", "py-deps-core", "rules", "regressions-prove-linux", "regressions-prove-windows", "churn", "range-diff", "rebuilds", "noreply-identity", "tree"}
+                and all(HOSTED.match(j["runs-on"]) or (j["runs-on"] == "${{ matrix.os }}" and all(HOSTED.match(l) for l in j["strategy"]["matrix"]["os"]))
+                        for j in live["checks.yml"]["jobs"].values() if "uses" not in j)
+                and all(j["uses"] == "./.github/workflows/py-deps.yml" and all(HOSTED.match(r) for r in json.loads(j["with"].get("runners", '["ubuntu-24.04"]'))) for j in live["checks.yml"]["jobs"].values() if "uses" in j)
                 and triggers(live["checks.yml"]) == {"workflow_call"}))
     # py-deps.yml's jobs run on `matrix.runner` over its `runners` input: hosted only while the list is (the default, or what the call hands over).
     fanned = lambda default, handed: {"x.yml": {"on": ["pull_request"], "jobs": {"c": {"uses": "./.github/workflows/y.yml", "with": handed}}},
                                       "y.yml": {"on": {"workflow_call": {"inputs": {"runners": {"default": default}}}},
                                                 "jobs": {"j": {"runs-on": "${{ matrix.runner }}", "strategy": {"matrix": {"runner": "${{ fromJSON(inputs.runners) }}"}}}}}}
-    out.append(("pull requests: a matrix of runners from an input is hosted when the list is: the default's, or the one the call hands over (a label of ours, or a matrix of another shape, is not)",
+    written = lambda labels: {"x.yml": {"on": ["pull_request"], "jobs": {"c": {"uses": "./.github/workflows/y.yml"}}},
+                              "y.yml": {"on": {"workflow_call": None},
+                                        "jobs": {"j": {"runs-on": "${{ matrix.os }}", "strategy": {"matrix": {"os": json.loads(labels) if labels.startswith("[") else labels}}}}}}
+    out.append(("pull requests: a matrix of runners from an input is hosted when the list is: the default's, or the one the call hands over, or a list written in the job (a label of ours, or a matrix of another shape, is not)",
                 jobs_of_pull_requests(fanned('["ubuntu-24.04", "windows-latest"]', {})) == []
                 and jobs_of_pull_requests(fanned('["ubuntu-24.04"]', {"runners": '["windows-2022"]'})) == []
                 and jobs_of_pull_requests(fanned('["ubuntu-24.04"]', {"runners": '["latitude-5-1-a"]'})) == ["y.yml:j:${{ matrix.runner }}"]
                 and jobs_of_pull_requests(fanned('["latitude-5-1-a"]', {})) == ["y.yml:j:${{ matrix.runner }}"]
-                and jobs_of_pull_requests(fanned("", {})) == ["y.yml:j:${{ matrix.runner }}"]))
+                and jobs_of_pull_requests(fanned("", {})) == ["y.yml:j:${{ matrix.runner }}"]
+                and jobs_of_pull_requests(written('["ubuntu-24.04", "windows-latest"]')) == []
+                and jobs_of_pull_requests(written('["ubuntu-24.04", "latitude-5-1-a"]')) == ["y.yml:j:${{ matrix.os }}"]
+                and jobs_of_pull_requests(written('"${{ fromJSON(inputs.runners) }}"')) == ["y.yml:j:${{ matrix.os }}"]))
     out.append(("pull requests: release.yml starts by hand, on a push to main or by schedule (a candidate that keeps the cache warm); the sweeper and the workflows they call by hand or by schedule only",
                 triggers(doc) == {"workflow_dispatch", "push", "schedule"} and doc[True]["push"] == {"branches": ["main"], "paths-ignore": ["**.md"]}
                 and triggers(live["latitude-sweeper.yml"]) == {"schedule", "workflow_dispatch", "workflow_run"}
@@ -610,11 +621,9 @@ def group_watch_and_stop(doc, jobs, build, steps) -> list:
     step = next(s for s in jobs["watch-1"]["steps"] if s.get("id") == "watch")
     out.append(("watch: its verdict survives its failure, and a crash is not swallowed", step.get("shell") == "bash" and 'tee -a "$GITHUB_OUTPUT"' in step["run"]))
     env = step["env"]
-    out.append(("re-launch: every input by value, from the plan, which an automatic run has instead of inputs (finding 3)",
-                env.get("CORE_REF") == "${{ needs.plan.outputs.core_ref }}" and env.get("WRAPPER_REF") == "${{ needs.plan.outputs.wrapper_ref }}"
-                and env.get("KIND") == "${{ needs.plan.outputs.kind }}" and env.get("RELAUNCH_OF") == "${{ inputs.relaunch_of || '' }}"
-                and env.get("GTESTS") == "${{ needs.plan.outputs.gtests }}" and env.get("GTEST_FILTER_INPUT") == "${{ needs.plan.outputs.gtest_filter }}"))
-    out.append(("re-launch: refs as the gate reads them", jobs["gate"]["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}"
+    out.append(("lost node: the watch carries its tokens and nothing else (no input by value for a re-launch: nothing re-launches a run), and no --ref",
+                set(env) == {"LATITUDE_API_KEY", "LATITUDE_PROJECT", "RUNNER_ADMIN_TOKEN", "GH_TOKEN"} and "--ref" not in step["run"]))
+    out.append(("refs: the gate reads the plan's core and the wrapper commit", jobs["gate"]["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}"
                 and jobs["gate"]["with"]["wrapper_ref"] == "${{ needs.plan.outputs.wrapper_commit }}"))
     # The wrapper the gate checks out is the commit the plan resolved and recorded, never the ref the plan was given (a branch moves).
     commit = "${{ needs.plan.outputs.wrapper_commit }}"
@@ -641,8 +650,26 @@ def group_watch_and_stop(doc, jobs, build, steps) -> list:
                 and keep[0]["with"].get("if-no-files-found") == "error" and "if" not in keep[0]
                 and jobs["plan"]["steps"].index(keep[0]) > jobs["plan"]["steps"].index(plan_step)
                 and sum(1 for job in jobs.values() for x in job.get("steps", []) if (x.get("with") or {}).get("name") == "release-plan") == 1))
-    out.append(("re-launch: the run says so in its name, as the watch looks for it",
-                latitude_node.relaunch_title("{0}") in doc.get("run-name", "") and "relaunch_of" in doc[True]["workflow_dispatch"]["inputs"]))
+    backend = re.compile("SCC" + "ACHE_GHA" + r"\w*")           # written in pieces: this file is scanned too
+    sources = [p for p in list(WORKFLOWS.glob("*.yml")) + list((HERE.parent).rglob("*.py")) + list(HERE.parent.rglob("*.sh")) + list(HERE.rglob("*.sh")) + list(HERE.rglob("*.json"))]
+    found = sorted({"%s: %s" % (p.name, m.group(0)) for p in sources for m in backend.finditer(p.read_text(encoding="utf-8", errors="replace"))})
+    out.append(("compile cache: no workflow and no script sets or names sccache's gha backend (its variables, named with the prefix of the backend), which loses entries beyond GitHub's rate: the cache is a disk "
+                "folder that actions/cache saves (%s)" % found, not found
+                and backend.search("export SCC" + "ACHE_GHA_ENABLED=true") is not None and backend.search("SCC" + "ACHE_GHA_VERSION: x") is not None
+                and backend.search("SCC" + "ACHE_DIR: x") is None))
+    values = doc[True]["workflow_dispatch"]["inputs"]["compile_cache"]
+    out.append(("compile cache: the input is `disk` or `off`, described as sccache over a disk folder saved by actions/cache, and nothing in the workflow asks for `gha`",
+                values["options"] == ["disk", "off"] and values["default"] == "disk" and "disk folder" in values["description"] and "actions/cache" in values["description"]
+                and not re.search(r"compile_cache\s*(==|=)\s*'?gha|\"gha\"|'gha'", WORKFLOW.read_text(encoding="utf-8"))))
+    out.append(("no workflow re-launches a run: no relaunch_of input, no run name for one, no dispatch of a workflow, no `gh workflow run` or `gh run rerun` outside the refusal of a rerun",
+                "relaunch_of" not in doc[True]["workflow_dispatch"]["inputs"] and "relaunch" not in doc.get("run-name", "")
+                and not any(re.search(r"relaunch|/dispatches|gh workflow run", text) for name, text in
+                            ((p.name, p.read_text(encoding="utf-8")) for p in WORKFLOWS.glob("*.yml") if p.name != "gate-only.yml"))
+                and not [p.name for p in HERE.glob("*.py") if not p.name.startswith("test_") and re.search(r"relaunch|/dispatches|dispatch_release", p.read_text(encoding="utf-8"))]
+                and "gh run rerun" not in "".join(str(s.get("run", "")) for name, job in jobs.items() if name != "rerun-refused" for s in job.get("steps", []))))
+    lost_found = jobs["watch-1"]["steps"][-1]["run"]
+    out.append(("lost node: the watch fails the job on a lost machine (the run is red) and its verdict list has no `lost` left: done and failed end the watch",
+                "tee -a \"$GITHUB_OUTPUT\"" in lost_found and "'[\"done\",\"failed\"]'" in jobs["watch-2"]["if"] and "lost" not in jobs["watch-2"]["if"]))
     stop = jobs["stop-node"]
     delete = next(s for s in stop["steps"] if " off " in s.get("run", ""))
     out.append(("stop: follows a cancel and every watch, and does not wait for the gates",
@@ -710,6 +737,35 @@ def group_node_steps(doc, jobs, build, steps) -> list:
     import mozconfig
     out.append(("CPU: the node's measured limits give it all its 48 threads, and the report exists", mozconfig.node_parallel(48, 67177832448) == 48 and "cpu-report" in tests))
     out += group_node_python(doc, jobs, build, steps)
+    out += group_pgo_profile(build)
+    return out
+
+
+def group_pgo_profile(build) -> list:
+    """The PGO profile is an input of every leg (the toolchain layer of the mozconfig has Mozilla's profile for a candidate and for a release alike), and the watch that
+    verifies nothing moved it is never skipped for want of the file: a missing profile is red (ci-71 item 3)."""
+    out = []
+    watchers = [(st.get("name"), st["run"]) for st in build["steps"] if "input-watch" in str(st.get("run", ""))]
+    guard = '[ -f "$PROFILE" ] || { echo "::error::the PGO profile $PROFILE is not there'
+    out.append(("pgo profile: the three places that watch or verify it (the Build step, its non-node verify, `Build - the link`) fail a leg with no profile, before any watch",
+                len(watchers) == 2 and all(run.count(guard) >= 1 for _, run in watchers) and sum(run.count(guard) for _, run in watchers) == 3
+                and all(run.index(guard) < run.index("input-watch") for _, run in watchers)
+                and not any(re.search(r'if \[ -f "\$PROFILE" \]; then', run) for _, run in watchers)))
+    out.append(("pgo profile: no leg and no kind builds without one, and the step says so (the toolchain layer, a candidate and a release alike)",
+                "EVERY leg of this job compiles with Mozilla's PGO profile" in watchers[0][1] and "scripts/ci/mozconfig.py" in watchers[0][1]))
+    if sys.platform.startswith("linux"):
+        import tempfile
+        run = watchers[0][1]
+        start = run.index('PROFILE="$HOME/pgo/merged.profdata"')
+        snippet = run[start:run.index("input-watch", start)].rsplit("\n", 1)[0]       # the assignment and the guard, up to the call of the watch
+        with tempfile.TemporaryDirectory() as tmp:
+            absent = subprocess.run(["bash", "-c", snippet + "\necho went-on"], env=dict(os.environ, HOME=tmp), capture_output=True, text=True)
+            (Path(tmp) / "pgo").mkdir()
+            (Path(tmp) / "pgo" / "merged.profdata").write_bytes(b"p")
+            present = subprocess.run(["bash", "-c", snippet + "\necho went-on"], env=dict(os.environ, HOME=tmp), capture_output=True, text=True)
+        out.append(("pgo profile: the guard as bash runs it: no profile is exit 1 with an error and nothing after it; a profile goes on",
+                    absent.returncode == 1 and "::error::the PGO profile" in absent.stdout and "went-on" not in absent.stdout
+                    and present.returncode == 0 and "went-on" in present.stdout))
     return out
 
 
@@ -741,7 +797,7 @@ def group_node_python(doc, jobs, build, steps) -> list:
                 "and its own pip upgrade is not run",
                 'root="/opt/hostedtoolcache/Python/$1"' in bootstrap and 'as_runner touch "$root/x64.complete"' in bootstrap
                 and 'tar -xzf /tmp/cpython.tar.gz -C "$root/x64"' in bootstrap and not any(re.search(r"\bpip3?\b", l) for l in bootstrap.splitlines() if not l.lstrip().startswith("#"))
-                and bootstrap.index("install_cpython() {") < bootstrap.index("install_cpython $entry") < bootstrap.index('echo "== glslang')))
+                and bootstrap.index("install_cpython() {") < bootstrap.index("install_cpython $entry") < bootstrap.index('echo "== actions-runner')))
     deps = {"py-deps-build-core": ("scripts/ci/locks/core-checks.txt", "build-core"), "py-deps-build-mach": ("scripts/ci/locks/mach.txt", "build-mach"),
             "py-deps-build-lavapipe": ("scripts/ci/locks/lavapipe.txt", "build-lavapipe")}
     condition = jobs["node"]["if"]

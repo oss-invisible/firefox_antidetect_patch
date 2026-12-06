@@ -2,8 +2,8 @@
 
 Core 63.66.0 was published with two hand-edited fields in `protocol.py` (Page.getFrameOrigin.returns.ex/ey) and the wrapper's e2e, the only place that ran
 `_gen_protocol --check`, ran it after the core was out and with the core from the index. The `gate` job of gate.yml has both things in hand - the binary
-(FF_EXE) and the core under test (core_ref, from git) - and `publish` waits for it: the step stands there, once, on the Linux leg (Protocol.js is the same
-file on every leg), after the core under test is installed and before the drive gate.
+(FF_EXE) and the core under test (core_ref, from git) - and `publish` waits for it: the step stands there, once, on EVERY leg (the Windows leg reads Protocol.js from its
+own omni.ja, the Linux leg from its loose tree: a leg's build is checked against its own binary), after the core under test is installed and before the drive gate.
 
     python -m pytest scripts/ci/test_gate_protocol_mirror.py
 """
@@ -30,10 +30,15 @@ def test_the_gate_checks_the_mirror_of_the_core_under_test_against_the_binary():
     assert steps[0]["run"].strip() == CHECK and steps[0]["shell"] == "bash"
 
 
-def test_it_runs_on_one_leg_the_linux_one():
+def test_it_runs_on_every_leg_against_that_legs_own_binary():
     step = _steps()[_index("The core's protocol mirror")]
-    assert step["if"] == "matrix.leg == 'linux-x86_64'"
-    assert any(leg["leg"] == "linux-x86_64" for leg in WORKFLOW["jobs"]["gate"]["strategy"]["matrix"]["include"])
+    assert "if" not in step and "continue-on-error" not in step
+    legs = {leg["leg"] for leg in WORKFLOW["jobs"]["gate"]["strategy"]["matrix"]["include"]}
+    assert legs == {"linux-x86_64", "win-x86_64"}
+    # FF_EXE is the leg's own binary: set by the step that extracts this leg's archive (asset-<leg>), and the check reads its folder
+    extract = _steps()[_index("Extract + locate firefox binary")]
+    assert 'echo "FF_EXE=$EXE" >> "$GITHUB_ENV"' in extract["run"] and "-stealth-${{ matrix.leg }}" in extract["run"]
+    assert step["run"].strip() == CHECK
 
 
 def test_it_comes_after_the_core_under_test_is_installed_and_before_the_binary_is_driven():

@@ -8,7 +8,8 @@ change and from release.yml now (the job graph, `needs:` and `if:`, evaluated by
 (the new verdict job is the one job that is new: it must skip in all of them).
 
 The "before" graph is scripts/ci/release_graph_before.json: the `needs:` and `if:` of each job of the parent commit's release.yml, made by `--regenerate` from
-`git show <PARENT>:.github/workflows/release.yml`. A checkout that has the parent commit checks the fixture against it; a shallow one trusts the fixture.
+`git show <PARENT>:.github/workflows/release.yml`, except the jobs of CHANGED_BY below, which hold the `needs:` and `if:` of the commit named there. A checkout that has those
+commits checks the whole fixture against them; a shallow one trusts the fixture.
 
     python3 scripts/ci/test_release_graph_unchanged.py [--regenerate]
 """
@@ -31,6 +32,14 @@ PARENT = "8c838de2cb"
 FIXTURE = HERE / "release_graph_before.json"
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
 NEW_JOBS = ("red-on-old-verdict",)
+#: The jobs a later commit of release.yml changes on purpose for the kinds that existed (a check or a replacement of runs that a candidate and a release run): the expected
+#: graph holds their `needs` and `if` as that commit wrote them, and the fixture check compares each of them with `git show <commit>`, as it compares every other job with
+#: the parent's. None of them runs for kind=red-on-old (test_red_on_old.py).
+CHANGED_BY = {
+    "supersede": "df558e3485",  # a newer candidate replaces the older ones: a new job of candidates
+    "publish": "e458416309",  # publish needs wrapper-refs
+    "wrapper-refs": "e458416309",  # the wrapper tests the hooks name are checked right after the plan
+}
 
 
 def skeleton(doc: dict) -> dict:
@@ -38,11 +47,25 @@ def skeleton(doc: dict) -> dict:
     return {name: {"needs": body.get("needs", []), "if": body.get("if")} for name, body in doc["jobs"].items()}
 
 
-def parent_workflow():
+def workflow_at(commit: str):
     import yaml
 
-    done = subprocess.run(["git", "show", "%s:.github/workflows/release.yml" % PARENT], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    done = subprocess.run(["git", "show", "%s:.github/workflows/release.yml" % commit], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
     return yaml.safe_load(done.stdout) if done.returncode == 0 else None
+
+
+def parent_workflow():
+    """The expected graph from git: every job of the parent commit, each job of CHANGED_BY as its commit wrote it; None when one of those commits is not in this checkout."""
+    parent = workflow_at(PARENT)
+    if parent is None:
+        return None
+    graph = skeleton(parent)
+    for job, commit in sorted(CHANGED_BY.items()):
+        later = workflow_at(commit)
+        if later is None:
+            return None
+        graph[job] = skeleton(later)[job]
+    return graph
 
 
 def now_workflow():
@@ -102,9 +125,15 @@ def cases() -> list:
     after = skeleton(now_workflow())
     fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
     parent = parent_workflow()
-    out.append(("graph unchanged: the fixture is the `needs` and `if` of every job of the parent commit's release.yml (%s)"
-                % ("checked against git show %s" % PARENT if parent else "the parent commit is not in this checkout: the fixture is trusted"),
-                parent is None or skeleton(parent) == fixture))
+    # the check holds every job: the same check on a fixture whose publish is the parent's (the change of its commit undone) must be red
+    undone = json.loads(json.dumps(fixture))
+    if parent is not None:
+        undone["publish"] = skeleton(workflow_at(PARENT))["publish"]
+    out.append(("graph unchanged: the fixture is the `needs` and `if` of every job of the parent commit's release.yml and of each job of CHANGED_BY at its commit, with no job "
+                "left out (a fixture with the parent's publish is red) (%s)"
+                % ("checked against git show %s and %s" % (PARENT, ", ".join(sorted(set(CHANGED_BY.values())))) if parent
+                   else "a commit of these is not in this checkout: the fixture is trusted"),
+                parent is None or (parent == fixture and parent != undone)))
     out.append(("graph unchanged: the jobs the parent had are all still there, and the only new job is the red-on-old verdict",
                 set(fixture) <= set(after) and sorted(set(after) - set(fixture)) == sorted(NEW_JOBS)))
     differences, checked = compare(fixture, after)
@@ -123,10 +152,10 @@ def cases() -> list:
 def regenerate() -> int:
     parent = parent_workflow()
     if parent is None:
-        print("the parent commit %s is not in this checkout" % PARENT)
+        print("the parent commit %s or a commit of CHANGED_BY is not in this checkout" % PARENT)
         return 1
-    FIXTURE.write_text(json.dumps(skeleton(parent), indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
-    print("wrote %s (%d jobs)" % (FIXTURE.name, len(skeleton(parent))))
+    FIXTURE.write_text(json.dumps(parent, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    print("wrote %s (%d jobs)" % (FIXTURE.name, len(parent)))
     return 0
 
 

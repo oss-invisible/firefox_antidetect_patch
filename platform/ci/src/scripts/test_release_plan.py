@@ -30,9 +30,11 @@ refuse, each one a real way to get it wrong, and the runs it must accept:
   stop_after (the compile-only candidate: build the touched directories' objects and stop)
    14. refused: for a release, from main, from another branch, from a tag, with no ref
        type, by a push or the timer, and with a value nobody declared;
-   15. accepted: a candidate by hand on a latitude/* branch, with the gtests turned off
-       whatever the input said (nothing links, so none can run); the other plans carry
-       stop_after empty.
+   15. accepted: a candidate by hand on a latitude/* branch, with the gtests off (nothing links,
+       so none can run); the other plans carry stop_after empty.
+  the gtests (no input: the kind decides)
+   15b. every run that links has gtests=true: a candidate by hand, on a push and on the timer, and a release, with no way to turn them off: the plan takes no `gtests`
+       argument, the command line refuses `--gtests`; only a compile-only candidate has gtests=false.
   the core of every run (ci-05: the wrapper's pin and the core are one set; the resolved core_ref is `v<pin>`, or the plan stops naming both versions)
    16. accepted: an empty core_ref is `v<the version the wrapper at wrapper_ref pins>` for every event and kind (either spelling of the
        requirement, read at wrapper_ref); a given core_ref that builds the pinned version is kept;
@@ -42,7 +44,14 @@ refuse, each one a real way to get it wrong, and the runs it must accept:
    16b. the refs themselves: a commit is named by its full lower-case 40-hex sha (`check_ref`, every path that reads core_ref and wrapper_ref): a
        short sha (7 to 39 hex digits) is refused for both inputs, naming the input and saying "a commit is named by its full 40-hex sha"; a 40-hex
        sha with an upper-case digit is refused ("lower-case 40-hex"); a 40-hex sha, a branch and a tag are accepted.
-   16c. a candidate's core is of an engine no older than the last published one (run 47585975008: the push that merged firefox-72 tested it with
+   16c. the refs resolve (`check_ref` with the injected `git ls-remote`, in the plan before anything fetches): a core_ref or wrapper_ref that is not a full
+       lower-case 40-hex sha is refused unless it is exactly one branch or tag of its repository (oss-invisible/core, oss-invisible/playwright), naming the value, the
+       repository and what to give instead; a name that is neither, one that is both, a glob that only matches, and a lookup that fails are refused; a plan with no way
+       to look refs up is refused; an empty core_ref and a 40-hex sha ask nothing.
+   16d. the gtests of a run come from ONE list, the series' tools/gtest-suites.json (`--gtest-suites`, `gtest_suites` of the plan): a run that names no filter gets every
+       suite of it (`Name.*`), a suite added to the file is in the filter with no other change, a filter the run names is kept as it is, kind=red-on-old refuses
+       the list as a row, and a plan with no list, a missing file or a file that is not the series' array is refused.
+   16e. a candidate's core is of an engine no older than the last published one (run 47585975008: the push that merged firefox-72 tested it with
        the wrapper's main pinning 71.85.0, and the engine refused every launch): refused for a push, the timer and a candidate by hand when the pin's
        engine is older than last_release, naming both engines; accepted when it is the same or newer; a release is not asked.
    17. the command line: `--resolve-core-ref --wrapper-ref <ref> [--core-ref <ref>]` prints `core_ref=<resolved>` and nothing else, or exits 1
@@ -58,6 +67,7 @@ Run it directly, like test_make_seal.py: `python3 scripts/test_release_plan.py`.
 from __future__ import annotations
 
 import builtins
+import fnmatch
 import hashlib
 import io
 import json
@@ -85,6 +95,7 @@ REFUSED = [
     ("an empty kind by hand", ("workflow_dispatch", "", "", "x")),
     ("another event", ("pull_request", "release", "firefox-49", "x")),
     ("an undeclared compile cache", ("workflow_dispatch", "candidate", "", "x", "on")),
+    ("the old name of the disk cache, `gha`", ("workflow_dispatch", "candidate", "", "x", "gha")),
     # by itself: only from the branch main, and with no inputs
     ("a push to another branch", ("push", "", "", "latitude/executor", "", "branch")),
     ("a timer on another branch", ("schedule", "", "", "next/firefox-57", "", "branch")),
@@ -94,9 +105,14 @@ REFUSED = [
 
 #: A full sha as git prints it, and the spellings of it that are not a name of a commit.
 SHA40 = "0123456789abcdef0123456789abcdef01234567"
-SHORT_SHAS = {"7 hex digits": SHA40[:7], "12 hex digits": SHA40[:12], "39 hex digits": SHA40[:39], "7 digits, all of them numbers": "1234567",
+SHORT_SHAS = {"7 hex digits": SHA40[:7], "12 hex digits": SHA40[:12], "12 hex digits that look like a real commit": "ce511697fe28", "39 hex digits": SHA40[:39], "7 digits, all of them numbers": "1234567",
               "7 upper-case hex digits": SHA40[:7].upper()}
 CAPS_SHAS = {"40 hex digits, all in capitals": SHA40.upper(), "40 hex digits, one in capital": SHA40[:-1] + "A"}
+
+#: The series' tools/gtest-suites.json as the series writes it (a fixture of the same shape): the one list the plan builds its default filter from.
+SUITES_FILE = Path(__file__).resolve().parent / "ci" / "testdata" / "gtest-suites.json"
+SUITES = p.suites_json.load(SUITES_FILE)
+DEFAULT_FILTER = p.suites_json.default_filter(SUITES)
 
 #: The last published release the workflow reads from the tags: a candidate is the engine after it.
 LAST_RELEASE = "48"
@@ -123,6 +139,21 @@ CORE_AT = {"v68.80.0": core_files(80, "firefox-68"), "v69.82.0": core_files(82, 
            "release/0.60.0-firefox-70": core_files(80, "firefox-68")}
 
 
+#: The branches and tags each repository has, as `git ls-remote` would list them: a ref that is in neither list does not exist.
+REMOTE_REFS = {
+    p.CORE_REPOSITORY: {"heads": {"main", "same-pin-branch", "release/0.60.0-firefox-70", "both-ways"}, "tags": {"v68.80.0", "v69.82.0", "v70.83.0", "both-ways"}},
+    p.WRAPPER_REPOSITORY: {"heads": {"main", "some-branch", "remove-font-gate", "feature", "same-pin-branch", "release/0.60.0-firefox-70", "both-ways"},
+                           "tags": {"v1.2.3", "v70.83.0", "both-ways"}},
+}
+
+
+def fake_ls_remote(repository, *refs):
+    """`git ls-remote --refs https://github.com/<repository> <refs>` on text: one `<sha>\t<ref>` line per listed ref that a pattern matches (patterns are globs)."""
+    have = REMOTE_REFS[repository]
+    listed = [f"refs/heads/{n}" for n in sorted(have["heads"])] + [f"refs/tags/{n}" for n in sorted(have["tags"])]
+    return "".join(f"{hashlib.sha1(r.encode()).hexdigest()}\t{r}\n" for r in listed if any(fnmatch.fnmatchcase(r, pattern) for pattern in refs))
+
+
 def fake_core_file(ref, path):
     try:
         return CORE_AT[ref][path]
@@ -147,14 +178,27 @@ def fake_commit(ref):
     return commit_of(ref)
 
 
+def commit_of(ref):
+    """The commit a ref names, offline: a full sha is itself, a name is a fixed 40-hex made from it (a branch moves, so the plan must not use the name)."""
+    return ref if p.FULL_SHA.fullmatch(ref) else hashlib.sha1(ref.encode()).hexdigest()
+
+
+def fake_commit(ref):
+    """The commits API on text: every ref names a commit but `no-such-ref`."""
+    if ref == "no-such-ref":
+        raise p.PlanError(f"the commit of {p.WRAPPER_REPOSITORY} at {ref!r} cannot be read: not found")
+    return commit_of(ref)
+
+
 def plan(*args, **kw):
     """p.plan with the offline resolvers: every plan asks the commit of the wrapper, the pin and the core, so every test hands them in."""
     return p.plan(*args, core_ref_resolver=kw.pop("core_ref_resolver", fake_resolve),
-                  wrapper_commit_resolver=kw.pop("wrapper_commit_resolver", fake_commit), **kw)
+                  wrapper_commit_resolver=kw.pop("wrapper_commit_resolver", fake_commit), ref_lister=kw.pop("ref_lister", fake_ls_remote),
+                  gtest_suites=kw.pop("gtest_suites", SUITES), **kw)
 
 
 #: What every plan carries besides its kind: the gtests and the refs.
-DEFAULTS = {"gtests": "false", "gtest_filter": p.DEFAULT_GTEST_FILTER,
+DEFAULTS = {"gtests": "true", "gtest_filter": DEFAULT_FILTER,
             "core_ref": "v68.80.0", "wrapper_ref": "main", "wrapper_commit": commit_of("main"), "stop_after": ""}
 
 #: (name, positional inputs, stop_after): the plan must refuse each.
@@ -177,15 +221,15 @@ STOP_ACCEPTED = [
     ("a candidate on a latitude branch that stops after the objects",
      ("workflow_dispatch", "candidate", "", "latitude/objects-only", "", "branch"), "objects",
      {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
-      "compile_cache": "gha", "stop_after": "objects", "gtests": "false"}),
-    ("the same asking for the gtests: they stay off, nothing links",
-     ("workflow_dispatch", "candidate", "", "latitude/objects-only", "", "branch", "true", "StealthA.*"), "objects",
+      "compile_cache": "disk", "stop_after": "objects", "gtests": "false"}),
+    ("the same naming a filter: the gtests stay off, nothing links",
+     ("workflow_dispatch", "candidate", "", "latitude/objects-only", "", "branch", "StealthA.*"), "objects",
      {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
-      "compile_cache": "gha", "stop_after": "objects", "gtests": "false", "gtest_filter": "StealthA.*"}),
+      "compile_cache": "disk", "stop_after": "objects", "gtests": "false", "gtest_filter": "StealthA.*"}),
     ("a candidate on a latitude branch that does not stop",
      ("workflow_dispatch", "candidate", "", "latitude/objects-only", "", "branch"), "",
      {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
-      "compile_cache": "gha", "stop_after": "", "gtests": "false"}),
+      "compile_cache": "disk", "stop_after": "", "gtests": "true"}),
 ]
 
 RED_BRANCH = "latitude/e72-red-on-old"
@@ -200,7 +244,29 @@ RED_REFUSED = [
     ("kind=red-on-old on a tag of that name", dict(ref_name=RED_BRANCH, ref_type="tag")),
     ("kind=red-on-old with no ref type", dict(ref_name=RED_BRANCH, ref_type="")),
     ("kind=red-on-old with no gtest_filter", dict(gtest_filter="")),
-    ("kind=red-on-old with the default gtest_filter (no default: the run names its row's tests)", dict(gtest_filter=p.DEFAULT_GTEST_FILTER)),
+    ("kind=red-on-old with the default gtest_filter (no default: the run names its row's tests)", dict(gtest_filter=DEFAULT_FILTER)),
+    ("kind=red-on-old with a release_tag", dict(release_tag="firefox-50")),
+    ("kind=red-on-old with a candidate's tag", dict(release_tag="firefox-50-candidate")),
+    ("kind=red-on-old asking to publish", dict(publish="true")),
+    ("kind=red-on-old with stop_after=objects", dict(stop_after="objects")),
+    ("kind=red-on-old with a compile cache nobody declared", dict(compile_cache="on")),
+    ("kind=red-on-old by a push", dict(event="push", ref_type="branch")),
+    ("kind=red-on-old by the weekly timer", dict(event="schedule", ref_type="branch")),
+]
+
+RED_BRANCH = "latitude/e72-red-on-old"
+RED_FILTER = "StealthA.*:StealthB.One"
+#: (name, the inputs of a red-on-old plan as keywords): the plan must refuse each.
+RED_REFUSED = [
+    ("kind=red-on-old on main", dict(ref_name="main", ref_type="branch")),
+    ("kind=red-on-old on another latitude branch", dict(ref_name="latitude/e72", ref_type="branch")),
+    ("kind=red-on-old on a branch that only ends in red-on-old", dict(ref_name="next/e72-red-on-old", ref_type="branch")),
+    ("kind=red-on-old on latitude/-red-on-old (no name between)", dict(ref_name="latitude/-red-on-old", ref_type="branch")),
+    ("kind=red-on-old on a branch with a suffix after red-on-old", dict(ref_name="latitude/e72-red-on-old-2", ref_type="branch")),
+    ("kind=red-on-old on a tag of that name", dict(ref_name=RED_BRANCH, ref_type="tag")),
+    ("kind=red-on-old with no ref type", dict(ref_name=RED_BRANCH, ref_type="")),
+    ("kind=red-on-old with no gtest_filter", dict(gtest_filter="")),
+    ("kind=red-on-old with the default gtest_filter (no default: the run names its row's tests)", dict(gtest_filter=DEFAULT_FILTER)),
     ("kind=red-on-old with a release_tag", dict(release_tag="firefox-50")),
     ("kind=red-on-old with a candidate's tag", dict(release_tag="firefox-50-candidate")),
     ("kind=red-on-old asking to publish", dict(publish="true")),
@@ -211,34 +277,34 @@ RED_REFUSED = [
 ]
 
 ACCEPTED = [
-    ("a candidate", ("workflow_dispatch", "candidate", "", "next/firefox-49"),
+    ("a candidate: with the gtests, which nothing asked for", ("workflow_dispatch", "candidate", "", "next/firefox-49"),
      {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
-      "compile_cache": "gha"}),
+      "compile_cache": "disk", "gtests": "true"}),
     ("a candidate without the cache",
      ("workflow_dispatch", "candidate", "", "next/firefox-49", "off"),
      {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
-      "compile_cache": "off"}),
+      "compile_cache": "off", "gtests": "true"}),
     ("a release by hand", ("workflow_dispatch", "release", "firefox-49", "next/firefox-49"),
      {"kind": "release", "tag": "firefox-49", "num": "49", "prevtag": "firefox-48",
-      "seal_tag": "firefox-49", "compile_cache": "gha"}),
+      "seal_tag": "firefox-49", "compile_cache": "disk"}),
     ("a push to main: a candidate with the gtests and the cache",
      ("push", "", "", "main", "", "branch"),
      {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
-      "compile_cache": "gha", "gtests": "true"}),
+      "compile_cache": "disk", "gtests": "true"}),
     ("the weekly timer on main: the same candidate, on the core its wrapper pins",
      ("schedule", "", "", "main", "", "branch"),
      {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
-      "compile_cache": "gha", "gtests": "true"}),
-    ("a candidate by hand with the gtests and its own refs (a core ref that builds the pinned version is kept)",
-     ("workflow_dispatch", "candidate", "", "main", "", "branch", "true",
+      "compile_cache": "disk", "gtests": "true"}),
+    ("a candidate by hand with its filter and its own refs (a core ref that builds the pinned version is kept)",
+     ("workflow_dispatch", "candidate", "", "main", "", "branch",
       "StealthGfxFeatureStatus.*", "same-pin-branch", "remove-font-gate"),
      {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
-      "compile_cache": "gha", "gtests": "true", "gtest_filter": "StealthGfxFeatureStatus.*",
+      "compile_cache": "disk", "gtests": "true", "gtest_filter": "StealthGfxFeatureStatus.*",
       "core_ref": "same-pin-branch", "wrapper_ref": "remove-font-gate", "wrapper_commit": commit_of("remove-font-gate")}),
     ("a release by hand asking for the cache",
-     ("workflow_dispatch", "release", "firefox-49", "next/firefox-49", "gha"),
+     ("workflow_dispatch", "release", "firefox-49", "next/firefox-49", "disk"),
      {"kind": "release", "tag": "firefox-49", "num": "49", "prevtag": "firefox-48",
-      "seal_tag": "firefox-49", "compile_cache": "gha"}),
+      "seal_tag": "firefox-49", "compile_cache": "disk"}),
     ("a release by hand asking for no cache",
      ("workflow_dispatch", "release", "firefox-49", "next/firefox-49", "off"),
      {"kind": "release", "tag": "firefox-49", "num": "49", "prevtag": "firefox-48",
@@ -246,17 +312,19 @@ ACCEPTED = [
     ("a release dispatched from main",
      ("workflow_dispatch", "release", "firefox-50", "main", "", "branch"),
      {"kind": "release", "tag": "firefox-50", "num": "50", "prevtag": "firefox-49",
-      "seal_tag": "firefox-50", "compile_cache": "gha"}),
+      "seal_tag": "firefox-50", "compile_cache": "disk"}),
     ("a candidate dispatched from a branch",
      ("workflow_dispatch", "candidate", "", "latitude/executor", "", "branch"),
      {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
-      "compile_cache": "gha"}),
+      "compile_cache": "disk", "gtests": "true"}),
 ]
 
 
 def main() -> int:
     failures = 0
     cases = 0
+    # The command line asks GitHub through `git ls-remote`; here it asks the table above, and no test reaches the network.
+    real_ls_remote, p.github_ls_remote = getattr(p, "github_ls_remote", None), fake_ls_remote
 
     def print(*args, **kw):  # every verdict line ("ok ..." or "FAIL ...") is a case; the count is what was said, not a sum kept by hand
         nonlocal cases
@@ -289,6 +357,22 @@ def main() -> int:
                "--release-tag", "firefox-49-candidate-b322"]) != 1:
         print("FAIL  the command line accepted a bad release tag")
         failures += 1
+    # The old value is refused and the message names the new one, on the plan and on the command line.
+    try:
+        plan("workflow_dispatch", "candidate", "", "latitude/x", "gha", "branch", last_release=LAST_RELEASE)
+        named = ""
+    except p.PlanError as exc:
+        named = str(exc)
+    stderr, sys.stderr = sys.stderr, io.StringIO()
+    try:
+        code = p.main(["--event", "workflow_dispatch", "--kind", "candidate", "--ref-name", "latitude/x", "--ref-type", "branch", "--last-release", LAST_RELEASE,
+                       "--compile-cache", "gha", "--gtest-suites", str(SUITES_FILE)])
+        said = sys.stderr.getvalue()
+    finally:
+        sys.stderr = stderr
+    ok = "'gha' is now called 'disk'" in named and code == 1 and "PLAN REFUSED" in said and "'disk'" in said and p.COMPILE_CACHES == ("disk", "off")
+    print(("ok    " if ok else "FAIL  ") + "compile_cache gha is refused by the plan and by its command line, naming `disk`; the values are disk and off")
+    failures += not ok
     # A candidate is sealed firefox-N-candidate (the wrapper's tests read N from the seal, and fail on `local`): N is the
     # last published release plus one, and a candidate without the last release is refused, not sealed `local`.
     for name, last, want in (("a candidate after firefox-62 is firefox-63-candidate", "62", "firefox-63-candidate"),
@@ -299,7 +383,7 @@ def main() -> int:
             failures += 1
         else:
             print(f"ok    {name}")
-    # 16c. The fixture's wrapper pins 68.80.0, the core of firefox-68.
+    # 16e. The fixture's wrapper pins 68.80.0, the core of firefox-68.
     for args in (("push", "", "", "main", "", "branch"), ("schedule", "", "", "main", "", "branch"),
                  ("workflow_dispatch", "candidate", "", "latitude/x", "", "branch")):
         name = f"a candidate ({args[0]}) after firefox-69 with the core of firefox-68"
@@ -355,7 +439,7 @@ def main() -> int:
         else:
             print(f"ok    {name}")
     # The command line says it too: the workflow passes --stop-after, and a refusal is exit 1.
-    base = ["--event", "workflow_dispatch", "--kind", "candidate", "--last-release", LAST_RELEASE, "--ref-type", "branch"]
+    base = ["--event", "workflow_dispatch", "--kind", "candidate", "--last-release", LAST_RELEASE, "--ref-type", "branch", "--gtest-suites", str(SUITES_FILE)]
     stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
     real_readers = (p.github_pyproject, p.github_tag_exists, p.github_core_file, p.github_wrapper_commit)
     p.github_pyproject, p.github_tag_exists, p.github_core_file, p.github_wrapper_commit = (lambda ref: PYPROJECT), (lambda tag: tag in CORE_TAGS), fake_core_file, fake_commit
@@ -389,10 +473,9 @@ def main() -> int:
         else:
             print(f"FAIL  accepted: {name}: {got}")
             failures += 1
-    want = {"kind": "red-on-old", "tag": "", "num": "", "prevtag": "", "seal_tag": "", "compile_cache": "gha", "stop_after": "", "gtests": "true",
+    want = {"kind": "red-on-old", "tag": "", "num": "", "prevtag": "", "seal_tag": "", "compile_cache": "disk", "stop_after": "", "gtests": "true",
             "gtest_filter": RED_FILTER, "core_ref": "v68.80.0", "wrapper_ref": "main", "wrapper_commit": commit_of("main")}
     for name, kw, expected in (("kind=red-on-old on latitude/e72-red-on-old with its filter: no seal, no tag, the gtests on", {}, want),
-                               ("kind=red-on-old with the gtests input off: they are on, the run exists for them", {"gtests": "false"}, want),
                                ("kind=red-on-old with the cache off and its own refs", {"compile_cache": "off", "core_ref": "same-pin-branch", "wrapper_ref": "feature"},
                                 {**want, "compile_cache": "off", "core_ref": "same-pin-branch", "wrapper_ref": "feature", "wrapper_commit": commit_of("feature")}),
                                ("kind=red-on-old on any latitude/<name>-red-on-old", {"ref_name": "latitude/stealth-timezone-red-on-old"}, want)):
@@ -416,7 +499,7 @@ def main() -> int:
     # The command line: a refusal is exit 1 with PLAN REFUSED, an accepted plan prints the outputs and writes release-plan.json
     import tempfile
 
-    cli_base = ["--event", "workflow_dispatch", "--kind", "red-on-old", "--ref-type", "branch", "--gtests", "false"]
+    cli_base = ["--event", "workflow_dispatch", "--kind", "red-on-old", "--ref-type", "branch", "--gtest-suites", str(SUITES_FILE)]
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "release-plan.json")
         stderr, sys.stderr = sys.stderr, io.StringIO()
@@ -472,7 +555,8 @@ def main() -> int:
                 raise p.PlanError(f"{path} of the core at {ref!r} cannot be read") from None
 
         got = p.plan(*args, core_ref=core, wrapper_ref=wrapper, last_release=LAST_RELEASE, wrapper_commit_resolver=fake_commit,
-                     core_ref_resolver=lambda w, c, **kw: p.resolve_core_ref(w, c, read, lambda tag: tag in tags, read_core, **kw))
+                     core_ref_resolver=lambda w, c, **kw: p.resolve_core_ref(w, c, read, lambda tag: tag in tags, read_core, **kw), ref_lister=fake_ls_remote,
+                     gtest_suites=SUITES)
         return got, seen
 
     every = (("push", "", "", "main", "", "branch"), ("schedule", "", "", "main", "", "branch"),
@@ -543,6 +627,80 @@ def main() -> int:
     ref_ok = ref_ok and got["core_ref"] == "release/0.60.0-firefox-70"
     print(("ok    " if ref_ok else "FAIL  ") + "a 40-hex sha, a branch and a tag are accepted as core_ref and as wrapper_ref")
     failures += not ref_ok
+    # The refs RESOLVE (check_ref with the injected ls-remote), in the plan, before the pin, the tags or the core are read: a name that is neither a branch nor a
+    # tag of its repository is refused, naming the value, the repository and what to give instead. (A short sha, above, is refused as one, whatever it names.)
+    repo_of = {"core": p.CORE_REPOSITORY, "wrapper": p.WRAPPER_REPOSITORY}
+    for field in ("core", "wrapper"):
+        for args in every:
+            said = refused(f"a {field}_ref that is neither a branch nor a tag ({args[0]} {args[1] or '-'})", args=args, **{field: "no-such-branch"})
+            named = (f"{field}_ref 'no-such-branch'" in said and repo_of[field] in said and "is not a branch or a tag" in said
+                     and "give the full lower-case 40-hex sha" in said)
+            print(("ok    " if named else "FAIL  ") + f"  ... and the refusal names {field}_ref, {repo_of[field]} and what to give instead")
+            failures += not named
+    for what, value in (("a name that is both a branch and a tag", "both-ways"), ("a glob that only matches a ref ('mai*')", "mai*"),
+                        ("a prefix of a branch ('releas')", "releas")):
+        for field in ("core", "wrapper"):
+            said = refused(f"{field}_ref as {what}", **{field: value})
+            named = f"{field}_ref {value!r}" in said and repo_of[field] in said
+            print(("ok    " if named else "FAIL  ") + f"  ... and the refusal names {field}_ref {value!r} and {repo_of[field]}")
+            failures += not named
+    said = refused("a wrapper_ref that is a tag of the core only", wrapper="v68.80.0")
+    named = "wrapper_ref 'v68.80.0'" in said and p.WRAPPER_REPOSITORY in said
+    print(("ok    " if named else "FAIL  ") + "  ... and the refusal names the wrapper's repository: the lookup is in the repository of the input")
+    failures += not named
+    # The lookup is asked of the right repository, once per ref that needs it, and a sha or an empty core_ref asks nothing; a lookup that fails is a refusal.
+    asked = []
+
+    def spy(repository, *refs):
+        asked.append((repository, refs))
+        return fake_ls_remote(repository, *refs)
+
+    plan("push", "", "", "main", "", "branch", last_release=LAST_RELEASE, core_ref="same-pin-branch", wrapper_ref="some-branch", ref_lister=spy)
+    asks_ok = asked == [(p.WRAPPER_REPOSITORY, ("refs/heads/some-branch", "refs/tags/some-branch")),
+                        (p.CORE_REPOSITORY, ("refs/heads/same-pin-branch", "refs/tags/same-pin-branch"))]
+    asked.clear()
+    plan("push", "", "", "main", "", "branch", last_release=LAST_RELEASE, core_ref=SHA40, wrapper_ref=SHA40, ref_lister=spy)
+    plan("push", "", "", "main", "", "branch", last_release=LAST_RELEASE, ref_lister=spy)
+    asks_ok = asks_ok and asked == [(p.WRAPPER_REPOSITORY, ("refs/heads/main", "refs/tags/main"))]
+    print(("ok    " if asks_ok else "FAIL  ") + f"the plan asks ls-remote for wrapper_ref in the wrapper and core_ref in the core, and nothing for a 40-hex sha or an empty core_ref {asked}")
+    failures += not asks_ok
+
+    def broken_runner(repository, *refs):
+        raise p.PlanError(f"the refs of {repository} cannot be read: no network")
+
+    def crashing_runner(repository, *refs):
+        raise OSError("git is missing")
+
+    for what, runner in (("a lookup that fails", broken_runner), ("a lookup that crashes", crashing_runner)):
+        try:
+            got = plan("push", "", "", "main", "", "branch", last_release=LAST_RELEASE, ref_lister=runner)
+        except p.PlanError as exc:
+            print(f"ok    refused: {what}: {exc}")
+        else:
+            print(f"FAIL  accepted: {what}: {got}")
+            failures += 1
+    try:
+        got = p.plan("push", "", "", "main", "", "branch", last_release=LAST_RELEASE, core_ref_resolver=fake_resolve, wrapper_commit_resolver=fake_commit)
+    except p.PlanError as exc:
+        print(f"ok    refused: a plan with no way to look the refs up: {exc}")
+    else:
+        print(f"FAIL  accepted: a plan with no way to look the refs up: {got}")
+        failures += 1
+    # The real runner asks git for both names of the ref in the repository, with --refs (an annotated tag is then one line, not two).
+    real_run, calls = p.subprocess.run, []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        return p.subprocess.CompletedProcess(cmd, 0, stdout="x\trefs/heads/main\n", stderr="")
+
+    p.subprocess.run = fake_run
+    try:
+        out = real_ls_remote(p.CORE_REPOSITORY, "refs/heads/main", "refs/tags/main")
+    finally:
+        p.subprocess.run = real_run
+    cmd_ok = calls == [["git", "ls-remote", "--refs", "https://github.com/oss-invisible/core", "refs/heads/main", "refs/tags/main"]] and out == "x\trefs/heads/main\n"
+    print(("ok    " if cmd_ok else "FAIL  ") + f"the real runner is git ls-remote --refs https://github.com/<repository> refs/heads/<name> refs/tags/<name> {calls}")
+    failures += not cmd_ok
     refused("a pin whose tag the core does not have (no fall back to main)", tags={"v69.82.0"})
     refused("no core pin", pyproject='dependencies = ["playwright==1.49.0"]')
     refused("two core pins", pyproject=PYPROJECT + '"invisible-core==68.80.0"')
@@ -581,7 +739,7 @@ def main() -> int:
                            ("a pyproject that cannot be read", lambda w, c, **kw: p.resolve_core_ref(w, c, unreadable_pin, lambda t: True, fake_core_file, **kw))):
         for args in every:
             try:
-                got = p.plan(*args, last_release=LAST_RELEASE, core_ref_resolver=resolver, wrapper_commit_resolver=fake_commit)
+                got = p.plan(*args, last_release=LAST_RELEASE, core_ref_resolver=resolver, wrapper_commit_resolver=fake_commit, ref_lister=fake_ls_remote, gtest_suites=SUITES)
             except p.PlanError as exc:
                 print(f"ok    refused: {name} ({args[0]} {args[1] or '-'}): {exc}")
             else:
@@ -612,7 +770,7 @@ def main() -> int:
             sys.stdout, sys.stderr = old_out, old_err
         return code, out.getvalue(), err.getvalue()
 
-    push_cli = ["--event", "push", "--ref-name", "main", "--ref-type", "branch", "--last-release", LAST_RELEASE]
+    push_cli = ["--event", "push", "--ref-name", "main", "--ref-type", "branch", "--last-release", LAST_RELEASE, "--gtest-suites", str(SUITES_FILE)]
     code, out, err = cli(push_cli)
     plan_ok = code == 0 and "core_ref=v68.80.0\n" in out
     code, out, err = cli(push_cli, tags={"v69.82.0"})
@@ -644,6 +802,17 @@ def main() -> int:
     short_ok = short_ok and (code, out) == (0, f"core_ref={SHA40}\n")
     print(("ok    " if short_ok else "FAIL  ") + "the command line refuses a short or upper-case sha of --core-ref and --wrapper-ref, and takes the 40-hex one")
     failures += not short_ok
+
+    # The command line resolves the names too, in both modes: a name that is neither a branch nor a tag is PLAN REFUSED, exit 1, nothing on stdout, naming the input.
+    name_ok = True
+    for flag in ("--core-ref", "--wrapper-ref"):
+        for argv in (resolve + [flag, "no-such-branch"], push_cli + [flag, "no-such-branch"]):
+            code, out, err = cli(argv)
+            name_ok = name_ok and code == 1 and out == "" and err.startswith("PLAN REFUSED: ") and flag[2:].replace("-", "_") in err and "no-such-branch" in err
+    code, out, err = cli(resolve + ["--core-ref", "v68.80.0"])
+    name_ok = name_ok and (code, out) == (0, "core_ref=v68.80.0\n")
+    print(("ok    " if name_ok else "FAIL  ") + "the command line refuses a --core-ref and a --wrapper-ref that are neither a branch nor a tag, in both modes, and takes a tag")
+    failures += not name_ok
 
     # The wrapper's commit: the ref (a branch, a tag or a sha) resolved once to the 40-hex commit that the run records and checks out. The API is a fake.
     api = {"main": "a" * 40, "v1.2.3": "b" * 40, "release/0.60.0-firefox-70": "d" * 40, "c" * 40: "c" * 40}
@@ -678,19 +847,106 @@ def main() -> int:
     failures += not plan_ok
     refused("a wrapper_ref that names no commit", wrapper="no-such-ref")
     try:
-        p.plan(*every[0], last_release=LAST_RELEASE, core_ref_resolver=fake_resolve)
+        p.plan(*every[0], last_release=LAST_RELEASE, core_ref_resolver=fake_resolve, ref_lister=fake_ls_remote, gtest_suites=SUITES)
     except p.PlanError as exc:
         print(f"ok    refused: a plan with no way to resolve the wrapper's commit: {exc}")
     else:
         print("FAIL  accepted: a plan with no way to resolve the wrapper's commit")
         failures += 1
-    on_main = ["--event", "push", "--ref-name", "main", "--ref-type", "branch", "--last-release", LAST_RELEASE]
+    on_main = ["--event", "push", "--ref-name", "main", "--ref-type", "branch", "--last-release", LAST_RELEASE, "--gtest-suites", str(SUITES_FILE)]
     code, out, err = cli(on_main + ["--wrapper-ref", "v1.2.3"])
     cli_ok = code == 0 and f"wrapper_commit={commit_of('v1.2.3')}\n" in out and "wrapper_ref=v1.2.3\n" in out
     code, out, err = cli(on_main + ["--wrapper-ref", "no-such-ref"])
     cli_ok = cli_ok and code == 1 and out == "" and err.startswith("PLAN REFUSED: ")
     print(("ok    " if cli_ok else "FAIL  ") + "the plan's command line prints wrapper_commit=<40-hex> and refuses a wrapper_ref that names no commit")
     failures += not cli_ok
+
+    # The gtests are no input: every candidate that links has them, and nothing says otherwise.
+    import inspect
+    kinds = {name: plan(*args, last_release=LAST_RELEASE, **kw)["gtests"] for name, args, kw in (
+        ("by hand", ("workflow_dispatch", "candidate", "", "main", "", "branch"), {}),
+        ("on another branch", ("workflow_dispatch", "candidate", "", "next/firefox-49", "off", "branch"), {}),
+        ("on a push", ("push", "", "", "main", "", "branch"), {}),
+        ("on the timer", ("schedule", "", "", "main", "", "branch"), {}),
+        ("compile-only", ("workflow_dispatch", "candidate", "", "latitude/x", "", "branch"), {"stop_after": "objects"}),
+        ("a release", ("workflow_dispatch", "release", "firefox-50", "main", "", "branch"), {}))}
+    ok = (kinds == {"by hand": "true", "on another branch": "true", "on a push": "true", "on the timer": "true", "compile-only": "false", "a release": "true"}
+          and "gtests" not in inspect.signature(p.plan).parameters)
+    print(("ok    " if ok else "FAIL  ") + f"every run that links, a candidate or a release, has gtests=true and a compile-only run has false, and the plan takes no gtests input: {kinds}")
+    failures += not ok
+    stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
+    try:
+        p.main(["--event", "workflow_dispatch", "--kind", "candidate", "--gtests", "false"])
+        took = True
+    except SystemExit as exc:
+        took = exc.code != 2
+    finally:
+        sys.stderr.close()
+        sys.stderr = stderr
+    print(("FAIL  " if took else "ok    ") + "the command line refuses --gtests: nothing turns the gtests of a candidate off")
+    failures += took
+
+    # The gtests come from ONE list, the series' tools/gtest-suites.json. A run that names no filter runs every suite of it; there is no list in the plan.
+    import tempfile as _tempfile
+    new_suite = {"suite": "StealthANewSuiteNobodyListedAnywhere", "windows_only": False, "linux_only": True}
+    grown = SUITES + [new_suite]
+    runs = (("a candidate by hand", ("workflow_dispatch", "candidate", "", "next/firefox-49")), ("a push to main", ("push", "", "", "main", "", "branch")),
+            ("the weekly timer", ("schedule", "", "", "main", "", "branch")), ("a release by hand", ("workflow_dispatch", "release", "firefox-49", "main", "", "branch")))
+    for name, args in runs:
+        before = plan(*args, last_release=LAST_RELEASE)["gtest_filter"]
+        after = plan(*args, last_release=LAST_RELEASE, gtest_suites=grown)["gtest_filter"]
+        ok = (before == DEFAULT_FILTER and before.split(":") == [row["suite"] + ".*" for row in SUITES]
+              and after == before + ":StealthANewSuiteNobodyListedAnywhere.*" and "StealthBundleFTFace.*" in before.split(":"))
+        print(("ok    " if ok else "FAIL  ") + f"{name}: a suite added to tools/gtest-suites.json is in the default filter with no other change, and the filter is the list's {'' if ok else (before, after)}")
+        failures += not ok
+    kept = plan("workflow_dispatch", "candidate", "", "next/firefox-49", gtest_filter="StealthA.*:StealthB.One", last_release=LAST_RELEASE, gtest_suites=grown)["gtest_filter"]
+    print(("ok    " if kept == "StealthA.*:StealthB.One" else "FAIL  ") + "a filter the run names is kept as it is, whatever the list holds")
+    failures += kept != "StealthA.*:StealthB.One"
+    red_kept = plan("workflow_dispatch", "red-on-old", "", RED_BRANCH, "", "branch", gtest_filter=RED_FILTER, gtest_suites=grown)["gtest_filter"]
+    try:
+        plan("workflow_dispatch", "red-on-old", "", RED_BRANCH, "", "branch", gtest_filter=p.suites_json.default_filter(grown), gtest_suites=grown)
+        listed_as_row = True
+    except p.PlanError:
+        listed_as_row = False
+    print(("ok    " if red_kept == RED_FILTER and not listed_as_row else "FAIL  ") + "kind=red-on-old keeps its own filter, and the whole list of the file is not a row")
+    failures += not (red_kept == RED_FILTER and not listed_as_row)
+    try:
+        got = p.plan("workflow_dispatch", "candidate", "", "next/firefox-49", last_release=LAST_RELEASE, core_ref_resolver=fake_resolve, wrapper_commit_resolver=fake_commit,
+                     ref_lister=fake_ls_remote)
+    except p.PlanError as exc:
+        print(f"ok    refused: a plan with no list of the series' gtest suites: {exc}")
+    else:
+        print(f"FAIL  accepted: a plan with no list of the series' gtest suites: {got}")
+        failures += 1
+    # The command line: the filter comes from the file it is given; a file that is missing or is not the series' array is PLAN REFUSED, naming it.
+    with _tempfile.TemporaryDirectory() as tmp:
+        grown_file = os.path.join(tmp, "gtest-suites.json")
+        with open(grown_file, "w", encoding="utf-8") as handle:
+            handle.write(p.suites_json.json.dumps(grown, indent=1) + "\n")
+        code, out, err = cli(push_cli[:-1] + [grown_file])
+        lines = dict(line.split("=", 1) for line in out.splitlines())
+        cli_filter_ok = code == 0 and lines.get("gtest_filter") == p.suites_json.default_filter(grown) and lines["gtest_filter"].endswith(":StealthANewSuiteNobodyListedAnywhere.*")
+        code, out, err = cli(push_cli[:-1] + [grown_file, "--gtest-filter", "StealthA.*"])
+        cli_filter_ok = cli_filter_ok and code == 0 and "gtest_filter=StealthA.*\n" in out
+        broken = {"missing": os.path.join(tmp, "nothing.json"), "not JSON": None, "an empty array": "[]", "a record with no flags": '[{"suite": "StealthA"}]',
+                  "a suite on no platform": '[{"suite": "StealthA", "windows_only": true, "linux_only": true}]',
+                  "a suite twice": '[{"suite": "StealthA", "windows_only": false, "linux_only": false}, {"suite": "StealthA", "windows_only": false, "linux_only": false}]',
+                  "a name that is a filter": '[{"suite": "StealthA.*", "windows_only": false, "linux_only": false}]'}
+        for what, text in broken.items():
+            path = text if what == "missing" else os.path.join(tmp, "broken.json")
+            if what != "missing":
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write("{not json" if text is None else text)
+            code, out, err = cli(push_cli[:-1] + [path])
+            said = code == 1 and out == "" and err.startswith("PLAN REFUSED: ") and path in err
+            print(("ok    " if said else "FAIL  ") + f"the command line refuses a tools/gtest-suites.json that is {what}: {err.strip()}")
+            failures += not said
+        code, out, err = cli([a for a in push_cli if a not in ("--gtest-suites", str(SUITES_FILE))])
+        no_file = code == 1 and out == "" and err.startswith("PLAN REFUSED: ") and "gtest-suites.json" in err
+    print(("ok    " if cli_filter_ok else "FAIL  ") + "the command line builds the default filter from the file it is given, a suite added to it included, and keeps a filter it is given")
+    print(("ok    " if no_file else "FAIL  ") + "the command line without --gtest-suites is PLAN REFUSED")
+    failures += not cli_filter_ok
+    failures += not no_file
 
     # No fallback: the choice of who compiles does not exist, so it cannot be made.
     stderr, sys.stderr = sys.stderr, open(os.devnull, "w")

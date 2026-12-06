@@ -2,8 +2,8 @@
 """Turn the build nodes on and off for one run of release.yml.
 
 The two x86_64 legs compile at the same time on ONE node: a Latitude.sh server of the plan
-PLAN, in the cheapest location that has one when the node is created (Federico,
-2026-11-04: always the cheapest), and nowhere else: no other plan, no other kind of
+PLAN, in the cheapest location that has one when the node is created (always
+the cheapest), and nowhere else: no other plan, no other kind of
 runner. One runner per leg, one job per runner, each leg on its own user, home, mounts
 and cgroup (node_runner.sh). A leg's link spends most of its time on one core of 24, so
 the other leg fills what it leaves, and the plan is billed by the started hour: one
@@ -22,13 +22,14 @@ that is off is still billed, and nothing on its disk has to outlive the legs.
                                     runner per leg and see them online. Any failure: the
                                     same. Between the two, the workflow restores or resolves
                                     the closure (release.yml, the node job).
-    watch --run R --attempt A --ref REF
+    watch --run R --attempt A
                                     follow both legs, turn the node off when both have ended;
-                                    prints verdict= done | lost | failed | continue. A
-                                    machine lost mid-build leaves the other leg to finish,
-                                    then re-launches the whole run once, on new
-                                    nodes, unless someone cancelled it, the
-                                    other leg ended red or the branch has moved.
+                                    prints verdict= done | failed | continue. A machine
+                                    lost mid-build leaves the other leg to finish and save
+                                    its cache, then the run FAILS, with the one line
+                                    `infrastructure: node lost (<legs>, <reason>)` in the log
+                                    and in the step summary (LOST_LINE), unless someone
+                                    cancelled it. Nothing re-launches a run.
     off --run R --attempt A [--if-legs-done]
                                     delete this run's node, confirm it is gone; with the
                                     option, only once GitHub says both legs have finished
@@ -155,16 +156,16 @@ DOWN_LIMIT_S = 900
 # runner is known to exist: that runner is not coming.
 STUCK_S = 1200
 # The sweeper's own limit for the same thing, for a run whose watch has gone: well
-# after the watch's, which is the one that can still re-launch.
+# after the watch's.
 SWEEP_STUCK_S = 3600
 # Nothing usable for this many polls in a row, for any reason: the watch stops, and
 # leaves the node on.
 BLIND_POLLS = 30
 # Polls with no leg listed at all (a run cancelled before its matrix): nothing to wait for.
 NO_LEGS_POLLS = 15
-# A re-launch asked for again only if it is not listed after this long.
-DISPATCH_TRIES = 3
-DISPATCH_SEEN_S = 120
+# The line a lost node leaves, in the log and in the step summary: a fixed form, read by whoever classifies the run (RunOutcomes).
+LOST_LINE = "infrastructure: node lost (%s, %s)"
+LOST_REASON = "the machine stopped answering and its job ended"
 # One watch job. GitHub stops a job on its runners at 360 minutes, and a leg has 350 from
 # when its runner takes it, up to 20 later: the watch is two jobs in a row, which also
 # leaves one to go on if the other dies (test_release_builder.py adds them up).
@@ -491,24 +492,10 @@ class GitHub:
     def cancel(self, run):
         self.http.call("POST", "/repos/%s/actions/runs/%s/cancel" % (self.repo, run), ok=(200, 202, 409), tries=3)
 
-    def dispatch_release(self, ref, inputs):
-        self.http.call("POST", "/repos/%s/actions/workflows/release.yml/dispatches" % self.repo,
-                       {"ref": ref, "inputs": inputs})
-
-    def relaunched(self, run):
-        """The re-launch of this run if one exists (its row): release.yml's run-name says so."""
-        body, _ = self.http.call("GET", "/repos/%s/actions/workflows/release.yml/runs?event=workflow_dispatch&per_page=100" % self.repo)
-        return next((r for r in body.get("workflow_runs", []) if r.get("display_title") == relaunch_title(run)), None)
-
     def cancelled(self, run, attempt) -> bool:
         """Whether someone cancelled this run, from its jobs: the run's own status says
         nothing while one of them goes (it read `queued` with a job running, measured)."""
         return cancel_marks(self.jobs(run, attempt))
-
-    def branch_head(self, ref):
-        """The commit a dispatch on this branch would build, None if there is no such branch."""
-        body, status = self.http.call("GET", "/repos/%s/git/ref/heads/%s" % (self.repo, urllib.parse.quote(ref, safe="/")), ok=(200, 404))
-        return (body.get("object") or {}).get("sha") if status == 200 else None
 
 
 class Ssh:
@@ -595,11 +582,6 @@ def leg_label(run, attempt, leg) -> str:
     """One label, one leg, one single-job runner. release.yml's plan and runs-on say the
     same (test_release_builder.py holds them together)."""
     return "latitude-%s-%s-%s" % (run, attempt, leg)
-
-
-def relaunch_title(run) -> str:
-    """The name of the run that re-launches this one (release.yml's run-name)."""
-    return "release, relaunch of %s" % run
 
 
 def node_legs() -> list:
@@ -714,7 +696,7 @@ def off_now(latitude, name) -> bool:
 
 def clear_leftovers(latitude, github, run, attempt):
     """What no run needs any more goes. That covers an earlier attempt of this run, a node
-    of this one a failed up or prepare left, and a run already re-launched, whose watch has
+    of this one a failed up or prepare left, and a run that has finished, whose watch has
     deleted the node, whatever the list still says. Another run's live node is that run's:
     there is no fixed machine to share, so two runs do not get in each other's way. A node
     made by hand has another name and is never touched."""
@@ -724,7 +706,7 @@ def clear_leftovers(latitude, github, run, attempt):
         if ours and ours.group(1) == str(run):
             say("an earlier attempt of this run left %s: deleting it" % name)
             latitude.delete(node["id"])
-        elif ours and (github.run_finished(ours.group(1)) or github.relaunched(ours.group(1))):
+        elif ours and github.run_finished(ours.group(1)):
             say("run %s needs nothing any more and left %s: deleting it" % (ours.group(1), name))
             latitude.delete(node["id"])
 
@@ -1195,106 +1177,28 @@ def leg_state(job, machine, now, cancelled=False):
     return None
 
 
-def relaunch_inputs(run, kind, tag, compile_cache, core_ref, wrapper_ref, gtests="", gtest_filter="", stop_after="") -> dict:
-    """The same run, once more: every input it ran with, by value, and its mark. Never
-    a default left to chance: the refs are what its gate would have run against."""
-    if not core_ref or not wrapper_ref:
-        raise NodeError("a re-launch must name core_ref and wrapper_ref (got %r and %r)" % (core_ref, wrapper_ref))
-    inputs = {"kind": kind, "compile_cache": compile_cache, "core_ref": core_ref, "wrapper_ref": wrapper_ref,
-              "relaunch_of": str(run)}
-    for key, value in (("release_tag", tag), ("gtests", gtests), ("gtest_filter", gtest_filter), ("stop_after", stop_after)):
-        if value:
-            inputs[key] = value
-    return inputs
+def summary_line(line: str) -> None:
+    """A line in the job's step summary, when there is one (GITHUB_STEP_SUMMARY): the log has it already."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as out:
+            out.write(line + "\n")
 
 
-def seen_relaunch(github, run, clock, sleep, limit=DISPATCH_SEEN_S):
-    """The re-launch's row once GitHub lists it, None if not by the limit. A list that
-    does not answer is raised: not known is not "not there"."""
-    start = clock()
-    while True:
-        problem = None
-        try:
-            row = github.relaunched(run)
-            if row:
-                return row
-        except NoAnswer as exc:
-            problem = exc
-        if clock() - start >= limit:
-            if problem:
-                raise problem
-            return None
-        sleep(15)
-
-
-def dispatch_once(github, run, ref, inputs, clock, sleep):
-    """The re-launch, and its row if GitHub lists it by then. A dispatch whose answer was
-    lost may have happened, so it is asked again only once the list says it did not."""
-    lost = None
-    for _ in range(DISPATCH_TRIES):
-        lost = None
-        try:
-            github.dispatch_release(ref, inputs)
-        except NoAnswer as exc:
-            lost = exc
-            say("the answer to the re-launch was lost, looking for it before asking again: %s" % exc)
-        try:
-            row = seen_relaunch(github, run, clock, sleep)
-        except NoAnswer:
-            if lost:
-                raise
-            return None
-        if row or not lost:
-            return row
-    raise lost
-
-
-def named(row) -> str:
-    return "run %s (%s)" % (row.get("id"), row.get("html_url"))
-
-
-def after_loss(latitude, github, run, attempt, lost, ref, sha, inputs, relaunch_of, clock, sleep) -> str:
-    """Both legs have ended or are lost. The nodes go first, seen gone: This run's cancel comes last. A failure on the way comes back
-    at the next poll, then at the next watch job: each step here looks at what the last one
-    did. A cancel by a person is looked for after the nodes have gone and again right
-    before the dispatch, and a re-launch happens only if GitHub says there was none."""
+def after_loss(latitude, github, run, attempt, lost, clock, sleep) -> str:
+    """Both legs have ended or are lost. The nodes go first, seen gone; then, unless a person cancelled the run, the run FAILS with the one fixed line
+    (LOST_LINE) in the log and in the step summary. Nothing re-launches it: a loss that recurs is a cause to fix, and it is counted from this line."""
     turn_off(latitude, node_names(run, attempt), clock, sleep)
-    which = "the machine of %s" % " and ".join(lost)
-    cancelled = "%s is silent and someone cancelled this run: the nodes are off, and no re-launch" % which
+    legs = " and ".join(lost)
     if github.cancelled(run, attempt):
-        say("::notice::%s" % cancelled)
+        say("::notice::the machine of %s is silent and someone cancelled this run: the nodes are off" % legs)
         return "done"
-    if relaunch_of:
-        say("::error::%s was lost, a second loss (this run re-launched run %s), no third try. %s" % (which, relaunch_of, NOT_A_CANCEL))
-        github.cancel(run)
-        return "failed"
-    earlier = github.relaunched(run)
-    if earlier:
-        say("::warning::%s was lost, and this run has been re-launched already as %s: not again" % (which, named(earlier)))
-    else:
-        # A dispatch names a branch, not a commit: it would build whatever is there now.
-        head = github.branch_head(ref)
-        if not sha or head != sha:
-            say("::error::%s was lost, and no re-launch: %s is at %s and this run built %s, so it would not be the "
-                "same code. Start it by hand if that is what you want. %s" % (which, ref, head or "(no such branch)", sha or "(unknown)", NOT_A_CANCEL))
-            github.cancel(run)
-            return "failed"
-        if github.cancelled(run, attempt):
-            say("::notice::%s" % cancelled)
-            return "done"
-        say("%s was lost: the whole run goes again once, on new nodes, with the cache already saved" % which)
-        try:
-            row = dispatch_once(github, run, ref, inputs, clock, sleep)
-        except NoAnswer:
-            raise
-        except NodeError as exc:
-            say("::error::%s was lost, and GitHub refuses the re-launch: %s. %s" % (which, exc, NOT_A_CANCEL))
-            github.cancel(run)
-            return "failed"
-        say("::warning::%s was lost: this run is replaced by %s, which goes again once, on new nodes, "
-            "with the cache already saved" % (which, named(row) if row else 'the run named "%s", not listed yet' % relaunch_title(run)))
+    line = LOST_LINE % (legs, LOST_REASON)
+    say("::error::%s" % line)
+    summary_line(line)
+    say(NOT_A_CANCEL)
     github.cancel(run)
-    return "lost"
+    return "failed"
 
 
 def give_up(latitude, github, run, attempt, why, clock, sleep) -> str:
@@ -1317,7 +1221,7 @@ def why_not_coming(github, run, attempt, stuck_legs) -> str:
     return why
 
 
-def conclude(latitude, github, run, attempt, settled, by_leg, cancelled, ref, sha, inputs, relaunch_of, clock, sleep) -> str:
+def conclude(latitude, github, run, attempt, settled, by_leg, cancelled, clock, sleep) -> str:
     """Every leg has ended or is lost or stuck: what becomes of the run. A healthy leg has
     had its time, and its cache: nothing here runs before it has ended."""
     lost = [leg for leg in node_legs() if settled[leg] == "lost"]
@@ -1325,25 +1229,25 @@ def conclude(latitude, github, run, attempt, settled, by_leg, cancelled, ref, sh
     ended = [leg for leg in node_legs() if settled[leg] == "ended"]
     for leg in ended:
         if died_silently(by_leg[leg]):
-            say("::warning::%s ended with no failed step on a machine that still answers: not a lost machine, so no re-launch" % leg)
+            say("::warning::%s ended with no failed step on a machine that still answers: not a lost machine" % leg)
     if not lost and not stuck_legs:
         return "done"
     if cancelled:
-        say("::notice::someone cancelled this run: no re-launch")
+        say("::notice::someone cancelled this run")
         return "done"
     if stuck_legs:
         return give_up(latitude, github, run, attempt, why_not_coming(github, run, attempt, stuck_legs), clock, sleep)
     red = [leg for leg in ended if by_leg[leg].get("conclusion") not in ("success", "skipped")]
     if red:
         return give_up(latitude, github, run, attempt, "the machine of %s was lost, and %s ended red, which a new run would not "
-                       "change: no re-launch" % (" and ".join(lost), " and ".join(red)), clock, sleep)
-    return after_loss(latitude, github, run, attempt, lost, ref, sha, inputs, relaunch_of, clock, sleep)
+                       "change" % (" and ".join(lost), " and ".join(red)), clock, sleep)
+    return after_loss(latitude, github, run, attempt, lost, clock, sleep)
 
 
-def watch(latitude, github, run, attempt, ref, inputs, relaunch_of="", probe=ssh_answers,
-          clock=time.time, sleep=time.sleep, poll=60, limit=STAGE_LIMIT_S, sha="") -> str:
+def watch(latitude, github, run, attempt, probe=ssh_answers,
+          clock=time.time, sleep=time.sleep, poll=60, limit=STAGE_LIMIT_S) -> str:
     """Until both legs are settled, or this job's share of the time has run out. Returns
-    done, lost (re-launched), failed, or continue for the next watch job, which reads the
+    done, failed (a lost node fails the run: LOST_LINE), or continue for the next watch job, which reads the
     same from GitHub and the API and needs nothing from this one. The node is deleted as
     soon as every leg has settled and none of them needs it kept. A poll that fails, in whatever way, is
     only a poll: a healthy build goes on without us, and after BLIND_POLLS in a row the
@@ -1380,7 +1284,7 @@ def watch(latitude, github, run, attempt, ref, inputs, relaunch_of="", probe=ssh
                 to_turn_off.clear()
         if len(settled) < len(machines):
             return None
-        return conclude(latitude, github, run, attempt, settled, by_leg, cancelled, ref, sha, inputs, relaunch_of, clock, sleep)
+        return conclude(latitude, github, run, attempt, settled, by_leg, cancelled, clock, sleep)
 
     while clock() - begun < limit:
         try:
@@ -1559,11 +1463,8 @@ def run_watch(a) -> int:
     latitude, github = from_env(), github_from_env()
     if github is None:
         raise NodeError("GITHUB_REPOSITORY is not set")
-    env = os.environ.get
-    inputs = relaunch_inputs(a.run, env("KIND", ""), env("TAG", ""), env("COMPILE_CACHE", ""), env("CORE_REF", ""),
-                             env("WRAPPER_REF", ""), env("GTESTS", ""), env("GTEST_FILTER_INPUT", ""), env("STOP_AFTER", ""))
     try:
-        verdict = watch(latitude, github, a.run, a.attempt, a.ref, inputs, env("RELAUNCH_OF", ""), sha=env("GITHUB_SHA", ""))
+        verdict = watch(latitude, github, a.run, a.attempt)
     except WatchBlind as exc:
         # No verdict: the legs may be running, so nothing here deletes a node. The
         # next watch job takes over, and the sweeper is behind it.
@@ -1615,8 +1516,6 @@ def main(argv=None) -> int:
         p = sub.add_parser(name)
         p.add_argument("--run", required=True)
         p.add_argument("--attempt", required=True)
-        if name == "watch":
-            p.add_argument("--ref", required=True)
         if name == "off":
             p.add_argument("--if-legs-done", action="store_true")
         if name in ("up", "prepare"):

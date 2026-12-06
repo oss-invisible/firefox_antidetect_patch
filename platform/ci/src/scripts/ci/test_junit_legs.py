@@ -125,7 +125,7 @@ def cases() -> list:
     keep = [s for s in package if (s.get("with") or {}).get("name") == "junitpart-py-package-ab"]
     add("package: its part is junitpart-py-package-ab, uploaded whatever happened before (if: always()), right after the tests, from junit-py (files under package-ab/)",
         len(keep) == 1 and always(keep[0]) and keep[0]["with"]["path"] == "junit-py" and package.index(keep[0]) == package.index(pytest_step[0]) + 1)
-    ab = [s for s in package if "ab_package.py" in str(s.get("run", "")) and "explain" in str(s.get("run", ""))]
+    ab = [s for s in package if '"$AB" explain' in str(s.get("run", ""))]
     add("package: the verdict of the job is unchanged: the A/B step still ends with `exit \"$RED\"` and has no continue-on-error",
         len(ab) == 1 and "continue-on-error" not in ab[0] and 'exit "$RED"' in ab[0]["run"])
 
@@ -139,8 +139,11 @@ def cases() -> list:
         and "scripts/ci/py_junit.py list --series .series --tree ." in tree_tests[0]["run"] and "--rootdir=." in tree_tests[0]["run"]
         and "--junitxml=junit-py/checks/" in tree_tests[0]["run"])
     keep = [s for s in checks if (s.get("with") or {}).get("name") == "junitpart-py-checks"]
-    add("checks: its part is junitpart-py-checks, uploaded whatever happened (if: always()), after the tests and the `ran` step, from junit-py (files under checks/)",
-        len(keep) == 1 and always(keep[0]) and keep[0]["with"]["path"] == "junit-py" and checks.index(keep[0]) == checks.index(tree_tests[0]) + 2)
+    plan_step = [s for s in checks if s.get("name") == "The plan's own tests"]
+    add("checks: its part is junitpart-py-checks, uploaded whatever happened (if: always()), after the tests, the `ran` step and the plan's own tests (which write their junit into it), "
+        "right after the last of them, from junit-py (files under checks/)",
+        len(keep) == 1 and len(plan_step) == 1 and always(keep[0]) and keep[0]["with"]["path"] == "junit-py"
+        and checks.index(keep[0]) == checks.index(plan_step[0]) + 1 and checks.index(tree_tests[0]) + 2 <= checks.index(plan_step[0]))
     ran_step = [s for s in checks if "py_junit.py ran junit-py/checks/tree-tests.xml" in str(s.get("run", ""))]
     add("checks: a junit with no test that ran is a red step: `py_junit.py ran` on tree-tests.xml, right after the pytest step, before the upload, "
         "not continue-on-error (the upload is if: always(), so the junit is kept)",
@@ -172,9 +175,15 @@ def cases() -> list:
         not any("pip" in str(s.get("run", "")) or "pytest" in str(s.get("run", "")) or "junit" in str(s.get("name", "")).lower() for s in plan)
         and not any(n in str(s.get("run", "")) for s in plan for n in plain))
     add("checks: test_ci.py, the watchdog, objects_first, build_tools and test_release_plan.py run as plain scripts, once each, with no continue-on-error, in the step "
-        "`The plan's own tests`, after the junit upload",
+        "`The plan's own tests`, before the junit upload",
         all(len(v) == 1 and "continue-on-error" not in v[0] and v[0].get("name") == "The plan's own tests" for v in bare.values())
-        and len({id(v[0]) for v in bare.values()}) == 1 and checks.index(next(iter(bare.values()))[0]) > checks.index(keep[0]))
+        and len({id(v[0]) for v in bare.values()}) == 1 and checks.index(next(iter(bare.values()))[0]) < checks.index(keep[0]))
+    run_lines = [l.strip() for l in plan_step[0]["run"].splitlines() if l.strip()] if len(plan_step) == 1 else []
+    add("checks: test_ci.py writes the junit of every case it runs (--junit junit-py/checks/plan-tests.xml, the folder the part uploads, beside tree-tests.xml), is the first command of the "
+        "step (no other script's failure keeps the junit from being written), and the step keeps every script's exit code: bash -e, no `|| true`, no `set +e`, no `if: always()` or continue-on-error on it",
+        len(run_lines) == 5 and run_lines[0] == 'python3 scripts/ci/test_ci.py --titles "$RUNNER_TEMP/titles.json" --junit junit-py/checks/plan-tests.xml'
+        and plan_step[0].get("shell") == "bash" and "continue-on-error" not in plan_step[0] and "if" not in plan_step[0]
+        and not any(w in plan_step[0]["run"] for w in ("|| true", "set +e", "; true")))
     add("checks: the pytest line names the plan's four tests that hooks name (scripts/ci/ is left out of py_junit's list), in the same session as the tree's tests",
         len(tree_tests) == 1 and all(n in tree_tests[0]["run"] for n in ("scripts/ci/test_stealth_build_tools.py", "scripts/ci/test_stealth_download_watchdog.py",
                                                                       "scripts/ci/test_objects_first.py", "scripts/test_release_plan.py"))

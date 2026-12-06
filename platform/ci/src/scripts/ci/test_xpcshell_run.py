@@ -24,6 +24,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
+import known_defects  # noqa: E402
+import test_known_defects as kdt  # noqa: E402
 import xpcshell_run as x  # noqa: E402
 
 FAKE = r'''
@@ -197,7 +199,7 @@ class Tree:
         fake.write_text(FAKE, encoding="utf-8")
         self.binary = [sys.executable, str(fake)]
 
-    def run(self, timeout: float = 20, capture: Path | None = None) -> tuple:
+    def run(self, timeout: float = 20, capture: Path | None = None, judge=None) -> tuple:
         """(exit code, result JSON, the output, the junit text)."""
         if capture:
             os.environ["FAKE_CAPTURE"] = str(capture)
@@ -205,7 +207,7 @@ class Tree:
             os.environ.pop("FAKE_CAPTURE", None)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            code = x.run(self.binary, self.series, self.support, self.list, self.lock, self.out, timeout)
+            code = x.run(self.binary, self.series, self.support, self.list, self.lock, self.out, timeout, judge=judge)
         os.environ.pop("FAKE_CAPTURE", None)
         return code, json.loads((self.out / "xpcshell-result.json").read_text(encoding="utf-8")), buf.getvalue(), (self.out / "xpcshell-junit.xml").read_text(encoding="utf-8")
 
@@ -376,6 +378,93 @@ def cases() -> list:
     with tmp:
         code, result, _, _ = t.run()
         add("a file whose every add_task started has no such error", code == 0 and result["files"][0]["errors"] == [])
+
+    # --- known Mozilla defects: a crash the series' list names exactly is named and does not by itself fail the file; every result of the file is still required
+    d31 = 'extra abc {"BackgroundTaskName": "fsbroker", "ShutdownProgress": "quit-application", "CrashedThreadName": "FSBroker", "MozCrashReason": "MOZ_CRASH(x)"}\n'
+    d31_other = d31.replace("FSBroker", "Other")
+    declared_two = "add_task(async function test_one() {\nadd_task(async function test_two() {\n"
+
+    def defects_tree(body, rows=(kdt.D31,), **kw):
+        tmp, t = tree({"test_declared.js": body}, tag="FIREFOX_159_0_RELEASE", lock_tag="FIREFOX_159_0_RELEASE", **kw)
+        checker, defects, upstream = kdt.make(t.root / "kd", rows, upstream={"mozilla_tag": "FIREFOX_159_0_RELEASE"})
+        return tmp, t, known_defects.load_judge(checker, defects, t.series / "UPSTREAM.json")
+
+    tmp, t, judge = defects_tree("task test_one PASS\ndmp abc\n" + d31 + "exit -11\n")
+    with tmp:
+        code, result, text, junit = t.run(judge=judge)
+        f = result["files"][0]
+        suite = ET.fromstring(junit).find("testsuite")
+        add("known defects: a D31-like crash (backgroundtask, exit, the FSBroker thread) in a file whose every result is there is named and the file is green, exit 0",
+            code == 0 and result["verdict"] == "green" and f["ok"] and f["errors"] == [] and f["defects"] == ["D31"] and f["rc"] in (-11, 4294967285))
+        add("known defects: the match is named by its D<n> in the summary, the output and the junit's system-out, and the crash evidence is still kept",
+            "crash of known defect D31" in text and "MATCHED D31" in text and "MATCHED D31" in (suite.findtext("system-out") or "")
+            and (t.out / "crash" / "dir_unit_test_declared.js" / "abc.dmp").is_file() and not suite.findall(".//failure"))
+        record = x.crash_record_of(f["crash"]["extras"][0], True)
+        add("known defects: the record is built from the .extra: backgroundtask from BackgroundTaskName, exit from ShutdownProgress, the thread from CrashedThreadName, the reason from MozCrashReason, no frames",
+            record == {"process": "backgroundtask", "phase": "exit", "thread": "FSBroker", "reason": "MOZ_CRASH(x)"})
+    tmp, t, judge = defects_tree("task test_one PASS\ndmp abc\n" + d31_other + "exit -11\n")
+    with tmp:
+        code, result, text, junit = t.run(judge=judge)
+        f = result["files"][0]
+        add("known defects: the same crash with another thread stays red exactly as before: the minidump error, the exit code, no D<n>",
+            code == 1 and not f["ok"] and "defects" not in f and "left a minidump (MozCrashReason: MOZ_CRASH(x))" in " ".join(result["reasons"])
+            and any(e.startswith("exit code") for e in f["errors"]) and "no known defect matches" in " ".join(f["known_defects"]))
+    tmp, t, judge = defects_tree("task test_one PASS\ndmp abc\n" + d31 + "exit -11\n", rows=[kdt.D31_FRAMES])
+    with tmp:
+        code, result, _, _ = t.run(judge=judge)
+        add("known defects: a row that names frames cannot match a crash whose evidence has none (a minidump is not walked): red", code == 1 and "defects" not in result["files"][0])
+    tmp, t, judge = defects_tree("task test_one PASS\n" + declared_two + "dmp abc\n" + d31 + "exit -11\n")
+    with tmp:
+        code, result, text, _ = t.run(judge=judge)
+        f = result["files"][0]
+        add("known defects: the D31 match with one expected result missing (1 of the 2 add_task never started) is RED: the match excuses the crash only",
+            code == 1 and not f["ok"] and f["defects"] == ["D31"] and any("1 of the 2 add_task" in e for e in f["errors"])
+            and any(e.startswith("left a minidump") for e in f["errors"]) and "measurement is missing" in " ".join(f["known_defects"]))
+    tmp, t, judge = defects_tree("task test_one FAIL\ndmp abc\n" + d31 + "exit -11\n")
+    with tmp:
+        code, result, _, _ = t.run(judge=judge)
+        add("known defects: a failed test of the file stays red when its crash matched", code == 1 and result["failed"] == 1 and not result["files"][0]["ok"] and result["files"][0]["defects"] == ["D31"])
+    tmp, t, judge = defects_tree("task test_one PASS\ndmp abc\n" + d31 + "exit 5\n")
+    with tmp:
+        code, result, _, _ = t.run(judge=judge)
+        add("known defects: an exit code that is not a crash (exit 5) is not the crash's: it stays red when the crash matched", code == 1 and any(e == "exit code 5" for e in result["files"][0]["errors"]))
+    tmp, t, judge = defects_tree("task test_one PASS\ndmp abc\n" + d31)
+    with tmp:
+        code, result, _, _ = t.run(judge=judge)
+        add("known defects: a minidump the shell survived (exit 0) that matches is green too", code == 0 and result["files"][0]["ok"] and result["files"][0]["rc"] == 0 and result["files"][0]["defects"] == ["D31"])
+    tmp, t, judge = defects_tree("task test_one PASS\ndmp abc\nexit -11\n")
+    with tmp:
+        code, result, _, _ = t.run(judge=judge)
+        add("known defects: a crash with no .extra gives an empty record, which cannot match: red", code == 1 and "defects" not in result["files"][0])
+    tmp, t, judge = defects_tree("task test_one PASS\ndmp abc\n" + d31 + "exit -11\n")
+    with tmp:
+        code, result, _, _ = t.run()
+        add("known defects: with no judge (no matcher given) the crash stays red as before and the file says so", code == 1 and "no matcher was given" in " ".join(result["files"][0]["known_defects"]))
+    tmp, t, judge = defects_tree(PASSING)
+    with tmp:
+        code, result, _, junit = t.run(judge=judge)
+        add("known defects: a file with no crash is judged as ever: green, no D<n>, no system-out", code == 0 and "defects" not in result["files"][0] and "known_defects" not in result["files"][0] and "system-out" not in junit)
+    tmp, t, judge = defects_tree(PASSING)
+    with tmp:
+        calls, saved = [], x.run
+        x.run = lambda *a, **k: calls.append((a, k)) or 0
+        try:
+            def main(*extra):
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    return x.main(["run", "--binary", "b", "--series", str(t.series), "--support", str(t.support), "--out", str(t.out)] + list(extra)), buf.getvalue()
+            checker, defects = t.root / "kd" / "core" / "scripts" / "ci_mozilla_defects.py", t.root / "kd" / "series" / "tools" / "mozilla-defects.json"
+            none = [main(), main("--defects", str(defects)), main("--defects-checker", str(checker)), main("--defects-checker", str(t.root / "x.py"), "--defects", str(defects)),
+                    main("--defects-checker", str(checker), "--defects", str(t.root / "x.json"))]
+            refused = not calls
+            code, _ = main("--defects-checker", str(checker), "--defects", str(defects))
+        finally:
+            x.run = saved
+        add("known defects: `run` is closed: no --defects-checker, no --defects, a matcher or a list that is not there is red (exit 1) with the reason, and nothing ran",
+            [c for (c, _) in none] == [1] * 5 and refused and "--defects-checker is missing" in none[0][1] and "--defects is missing" in none[2][1]
+            and "does not exist" in none[3][1] and "does not exist" in none[4][1])
+        add("known defects: `run` with both takes the version from --series's UPSTREAM.json: the judge is for 159.0 and holds the series' rows",
+            code == 0 and len(calls) == 1 and calls[0][1]["judge"].version == "159.0" and calls[0][1]["judge"].rows == [kdt.D31])
 
     # --- the command, the environment and the profile
     tmp, t = tree({"test_declared.js": PASSING}, minimum=2)
@@ -926,6 +1015,61 @@ def cases() -> list:
             x.prefs_summary(Path(tmpd), "prefs")
     add("removed: the summary of the job lists a removed row as removed `name`, and a value row as declared", "  - removed `app.c`" in buf.getvalue() and "  - declared `default app.n`" in buf.getvalue())
 
+    # --- the 71's two rows, as tools/prefs-declared.json held them for the release of the 71 (a value row and a removed row): green against the engine they were written for, red
+    # against the next engine, whose baseline is the published 71 (the one judgment is prefs-compare's: the rows are judged against the engines' dumps, never from the series' tree alone)
+    top, position = "zoom.stealth.screen.popup_client_top", "zoom.stealth.screen.popup_position"
+    rows_71 = [{"name": top, "branch": "default", "type": "int", "value": -1,
+                "reason": "the popup's client top, device px, declared by the core; the client origin an out-of-process frame reads before its first matrix", "decided_by": "the release notes of the 71"},
+               {"kind": "removed", "name": position, "reason": "the popup position is no longer a pref: the engine places an unpositioned popup by Firefox's own rule",
+                "decided_by": "the release notes of the 71"}]
+    published_70 = with_prefs(dump(), **{position.replace(".", "__"): {"type": "string", "value": "center", "locked": False}})     # holds the position, lacks the client top
+    engine_71 = with_prefs(dump(), **{top.replace(".", "__"): NEW})                                                                # holds the client top, lacks the position
+    code, text, diff = compare(published_70, engine_71, declared=rows_71)
+    add("the 71's two rows against the engines they were written for (the published 70 and the 71) are green: zero differences, the value row applied and the removed row deleted",
+        code == 0 and diff["verdict"] == "green" and diff["differences"] == [] and [r["name"] for r in diff["declared"]] == [top] and diff["removed"] == [{"name": position}])
+    code, text, diff = compare(engine_71, engine_71, declared=rows_71)
+    add("the 71's two rows against the next engine (the published 71 as the baseline, the same prefs in the candidate) are STALE and red, each named, with the way out: remove the rows",
+        code == 1 and diff["verdict"] == "red" and "stale row: default %s: the baseline already holds int:-1 locked=false; remove the row from the declared file" % top in text
+        and "stale removed row: %s: the baseline holds no such preference in any branch; remove the row from the declared file" % position in text
+        and len(diff["declared_problems"]) == 2 and diff["differences"] == [])
+    code, text, diff = compare(engine_71, engine_71, declared=[])
+    add("the same engines with the rows removed are green: the way out the message names is the one that works", code == 0 and diff["differences"] == [] and diff["declared_problems"] == [])
+
+    # --- the release is CLOSED: right after the 71 is published, main's tools/prefs-declared.json must hold no row of it. `prefs-stale` judges the rows against the dump of the
+    # published engine with prefs-compare's own judgment (stale_row_problem); the state right after the publish (the two rows still there) is red, and says to empty them on main
+    def stale(published_dump, rows):
+        """(exit code, output) of prefs-stale on a published dump and a declared file."""
+        with tempfile.TemporaryDirectory() as tmpd:
+            pp, pd = Path(tmpd) / "published.json", Path(tmpd) / "prefs-declared.json"
+            pp.write_text(json.dumps(published_dump), encoding="utf-8")
+            pd.write_text(rows if isinstance(rows, str) else json.dumps(rows), encoding="utf-8")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = x.prefs_stale(pp, pd)
+            return code, buf.getvalue()
+
+    code, text = stale(engine_71, rows_71)
+    add("closed: the series right after the 71's publish (the published 71 holds the client top and lacks the position, the two rows still on main) is red, each stale row named, "
+        "with the FAIL line that says to empty the rows on main",
+        code == 1 and "stale row: default %s: the baseline already holds int:-1 locked=false" % top in text
+        and "stale removed row: %s: the baseline holds no such preference in any branch" % position in text
+        and "FAIL release closed: tools/prefs-declared.json on main still holds 2 row(s)" in text and "empty the rows on main" in text)
+    code, text = stale(engine_71, [])
+    add("closed: main with its rows emptied is green: the release is closed", code == 0 and "the release is closed" in text and "FAIL" not in text)
+    code, text = stale(published_70, rows_71)
+    add("closed: the rows against the engine they were written for (the published 70: before the 71 is published) are not stale: only a published release closes", code == 0)
+    next_row = dict(rows_71[0], name="zoom.stealth.screen.popup_client_left")
+    code, text = stale(engine_71, [next_row])
+    add("closed: a row of the NEXT release, which the published engine does not hold, stays: green", code == 0)
+    code, text = stale(engine_71, [next_row] + rows_71[:1])
+    add("closed: one stale row among rows of the next release is red and is the only one named", code == 1 and "popup_client_top" in text and "popup_client_left" not in text and "holds 1 row(s)" in text)
+    add("closed: a declared file that is not usable, and a dump that is not one, are red",
+        stale(engine_71, "[")[0] == 1 and stale(engine_71, "{}")[0] == 1 and stale({"default": {}, "user": {}}, [])[0] == 1)
+    code_a, text_a = stale(engine_71, rows_71)
+    prob_71 = x.declared_row_problems(rows_71, engine_71, engine_71)
+    add("closed: it is prefs-compare's judgment, not a copy: every stale line prefs-stale prints is one that declared_row_problems gives for the same rows and baseline",
+        [line for line in prob_71 if line.startswith("stale")] and all(any(line in l for l in text_a.splitlines()) for line in prob_71 if line.startswith("stale")))
+
     code, text, diff = compare(dump(), dump(), declared=None)
     add("declared: no declared file is the comparison as before: zero differences or red", code == 0)
     with tempfile.TemporaryDirectory() as tmpd:
@@ -1101,7 +1245,10 @@ def cases() -> list:
             and "--declared" not in runs_text[control_i[0]] and not any("prefs-declared" in t for i, t in enumerate(runs_text) if i != cmp_i[0]))
         add("xpcshell.yml prefs: the comment says what is declared and where, and no longer says there is no list of expected differences",
             "tools/prefs-declared.json" in text and "STALE row" in text and "there is no list of expected differences" not in text)
-        add("xpcshell.yml prefs: the checkout reaches the dump script", any("/platform/ci/src/scripts/ci/prefs_dump.js" in str((st.get("with") or {}).get("sparse-checkout", "")) for st in ps))
+        add("xpcshell.yml prefs: the runner and the dump script are main's (PREFS_PY in the checkout at ref main, whole folder of the scripts, so prefs_dump.js is main's too)",
+            pj["env"]["PREFS_PY"] == ".series-main/platform/ci/src/scripts/ci/xpcshell_run.py"
+            and any((st.get("with") or {}).get("ref") == "main" and (st.get("with") or {}).get("path") == ".series-main"
+                    and (st.get("with") or {}).get("sparse-checkout") == "platform/ci/src/scripts/ci" for st in ps))
         add("xpcshell.yml prefs: the existing xpcshell job is still the one the cases above read (three jobs: the prefs job does not replace it, and the junit job only puts the legs' junit together)", set(doc["jobs"]) == {"xpcshell", "prefs", "junit", "linux-deps"})
     except Exception as exc:  # noqa: BLE001
         add("xpcshell.yml reads as the cases above expect: %s" % exc, False)
