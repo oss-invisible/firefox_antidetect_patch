@@ -31,6 +31,10 @@ on:
       wrapper_ref:
         type: string
         default: main
+    secrets:
+      CLOSED_SOURCE_DEPLOY_KEY:
+        description: the read-only deploy key of the private repositories CLOSED.json files point at (scripts/ci/fetch_closed.py); handed over by name by the caller
+        required: true
 
 env:
   # The repository of the series: the release notes are the range between the
@@ -65,9 +69,18 @@ jobs:
       - name: The series (this repository, this commit)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { path: .series, fetch-depth: 1 }
+      # The closed directories of the series (CLOSED.json), fetched read-only with the deploy key, which is in THIS step's env and nowhere else, and checked against
+      # their pinned tree_sha256 (scripts/ci/fetch_closed.py). A release is always checked with them: the next step requires them.
+      - name: The closed directories of the series
+        id: closed
+        env:
+          CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
+        run: python3 .series/platform/ci/src/scripts/ci/fetch_closed.py --series .series
       - name: The source tree in _src, the Mozilla tag with our series applied (for scripts/make_seal.py)
         shell: bash
-        run: python3 .series/tools/engine.py materialize --into _src
+        env:
+          CLOSED_ARGS: ${{ steps.closed.outputs.closed_args }}
+        run: python3 .series/tools/engine.py materialize --into _src $CLOSED_ARGS --require-closed
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }

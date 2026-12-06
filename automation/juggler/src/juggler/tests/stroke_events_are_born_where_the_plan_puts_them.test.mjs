@@ -355,7 +355,11 @@ test('every input command enters the gate of its page before its first await, an
   // the parts of the mouse and the wheel that pass the gate after their own round trips release there, before they hand over
   for (const header of ['async _dispatchMouseEvent(', 'async _dispatchWheelEvent(']) {
     const body = bodyOf(handler, header);
-    assert.match(body, /try \{\s*if \(ticket\.mustWait\(\)\)\s*await ticket\.due\(\);\s*\} finally \{\s*ticket\.release\(\);\s*\}/, header);
+    // the release of a click holds its ticket for the press it ends (_holdReleaseForItsPress), between the gate and the release
+    const gate = header.includes('Mouse')
+      ? /try \{\s*if \(ticket\.mustWait\(\)\)\s*await ticket\.due\(\);\s*if \(type === 'mouseup'\)\s*await this\._holdReleaseForItsPress\(\);\s*\} finally \{\s*ticket\.release\(\);\s*\}/
+      : /try \{\s*if \(ticket\.mustWait\(\)\)\s*await ticket\.due\(\);\s*\} finally \{\s*ticket\.release\(\);\s*\}/;
+    assert.match(body, gate, header);
     assert.ok(body.indexOf('ticket.release()') < body.indexOf('activateAndRun'), header + ': released before the hand-over');
     assert.match(body, /ticket\.tagged \? ticket\.latency\(\) : \(latency \|\| 0\)/, header + ' declares at the hand-over');
   }

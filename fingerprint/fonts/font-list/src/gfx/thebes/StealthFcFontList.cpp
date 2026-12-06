@@ -5,6 +5,7 @@
 
 #include "StealthFcFontList.h"
 
+#include <cairo.h>
 #include <fontconfig/fontconfig.h>
 #include <harfbuzz/hb.h>
 
@@ -15,9 +16,15 @@
 #include "StealthBundleFontList.h"
 #include "gfxFcPlatformFontList.h"
 #include "gfxFontUtils.h"
+#include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/StaticPrefs_zoom.h"
+#include "mozilla/dom/ContentChild.h"
 #include "mozilla/gfx/2D.h"
+#include "mozilla/gfx/StealthBundleFontFile.h"
+#include "mozilla/gfx/StealthRefuse.h"
+#include "mozilla/gfx/UnscaledFontFreeType.h"
+#include "nsGkAtoms.h"
 #include "nsString.h"
 #include "nsTArray.h"
 
@@ -35,6 +42,18 @@ struct StealthFcAccess {
                              fontlist::Face* aFace,
                              const fontlist::Family* aFamily) {
     aEntry->InitializeFrom(aFace, aFamily);
+  }
+
+  // gfxFcPlatformFontList's system font options are protected members; its
+  // `friend struct StealthFcAccess;` lets this file read them as Mozilla's
+  // IPC does and set them the way a content process does.
+  static void OptionsToIpc(gfxFcPlatformFontList* aList,
+                           mozilla::dom::SystemFontOptions& aOptions) {
+    aList->SystemFontOptionsToIpc(aOptions);
+  }
+  static void OptionsFromIpc(gfxFcPlatformFontList* aList,
+                             const mozilla::dom::SystemFontOptions& aOptions) {
+    aList->UpdateSystemFontOptionsFromIpc(aOptions);
   }
 };
 
@@ -86,17 +105,21 @@ void StealthDeclareTextOptions(FcPattern* aPattern) {
   // Writing it into the pattern makes the deciding place one again, and the
   // two readers stay the upstream code they were.
   //
-  // The pattern they work on has already been through, as the upstream comment
-  // in `PrepareFontOptions` says, "user and system fontconfig configurations":
-  // so `/etc/fonts` decided how we rasterize the faces that WE ship.
-  // Measured on 2026-08-16 through the product, same binary and same page:
-  // pixel hash 3842037683 with the host's fontconfig (which on this machine
-  // is `hintslight`), 1512591551 with an empty configuration, 2489286717 with
-  // `hintnone`. A page reads those bytes with `getImageData`.
+  // The pattern they work on has been through fontconfig's rules ("user and
+  // system fontconfig configurations", as the upstream comment in
+  // `PrepareFontOptions` says). The configuration is the empty one
+  // (StealthFcEmptyConfig), which has no rule, so the hint style and the
+  // antialias that reach the rasterizer are the declared ones and no host file
+  // decides them. A page reads the result with `getImageData`: the pixels of
+  // the same page move with the hint style alone.
   //
-  // These are TWO and not six: `FC_RGBA`, `FC_LCD_FILTER` and
-  // `FC_EMBEDDED_BITMAP` measure identical in every configuration tried, and
-  // stay where they are.
+  // Only these two are written here. The other parameters of the pattern are
+  // not read from the machine either, and they move the pixels too (run
+  // 45078210028): `FC_RGBA` comes from the declared pixel geometry through the
+  // system font options (StealthUpdateSystemFontOptions); `FC_LCD_FILTER` is
+  // not in the pattern, so Mozilla's own default applies; `FC_EMBEDDED_BITMAP`
+  // and `FC_AUTOHINT` are what FcDefaultSubstitute gives a pattern on the empty
+  // configuration (StealthFcEmptyConfig): embedded bitmaps on, autohint off.
   //
   // No fallback if the declaration is missing: that would mean asking the
   // machine again, and `StealthDeclarationGate` refuses to start before
@@ -117,6 +140,94 @@ void StealthDeclareTextOptions(FcPattern* aPattern) {
     FcPatternAddBool(aPattern, FC_ANTIALIAS, antialias ? FcTrue : FcFalse);
   }
 }
+
+// The pixel geometry of the declared screen, as the Windows engine reads it
+// (GFX_CLEARTYPE_PARAMS_STRUCTURE in gfxDWriteCommon.h, a Windows-only header).
+// The gate (StealthDeclarationGate.cpp) refuses a launch where it is missing.
+static const char kPixelStructurePref[] =
+    "gfx.font_rendering.cleartype_params.pixel_structure";
+// DWRITE_PIXEL_GEOMETRY.
+static const int32_t kPixelGeometryFlat = 0;
+static const int32_t kPixelGeometryRgb = 1;
+static const int32_t kPixelGeometryBgr = 2;
+
+bool StealthUpdateSystemFontOptions(gfxFcPlatformFontList* aList) {
+  int32_t antialias = CAIRO_ANTIALIAS_DEFAULT;
+  int32_t subpixelOrder = CAIRO_SUBPIXEL_ORDER_DEFAULT;
+  const int32_t geometry =
+      mozilla::Preferences::GetInt(kPixelStructurePref, -1);
+  if (geometry == kPixelGeometryFlat) {
+    antialias = CAIRO_ANTIALIAS_GRAY;
+  } else if (geometry == kPixelGeometryRgb) {
+    antialias = CAIRO_ANTIALIAS_SUBPIXEL;
+    subpixelOrder = CAIRO_SUBPIXEL_ORDER_RGB;
+  } else if (geometry == kPixelGeometryBgr) {
+    antialias = CAIRO_ANTIALIAS_SUBPIXEL;
+    subpixelOrder = CAIRO_SUBPIXEL_ORDER_BGR;
+  } else if (geometry >= 0) {
+    mozilla::gfx::StealthRefuse(
+        "%s is %d, not a DWRITE_PIXEL_GEOMETRY (0 flat, 1 rgb, 2 bgr)",
+        kPixelStructurePref, geometry);
+  }
+  if (mozilla::StaticPrefs::zoom_stealth_text_freetype_antialias() == 0) {
+    antialias = CAIRO_ANTIALIAS_NONE;
+  }
+
+  // The list's own LCD filter stays what it is: none is declared.
+  mozilla::dom::SystemFontOptions current(0, 0, 0, 0);
+  StealthFcAccess::OptionsToIpc(aList, current);
+  const mozilla::dom::SystemFontOptions declared(
+      antialias, subpixelOrder, CAIRO_HINT_STYLE_DEFAULT, current.lcdFilter());
+  const bool changed = current.antialias() != declared.antialias() ||
+                       current.subpixelOrder() != declared.subpixelOrder() ||
+                       current.hintStyle() != declared.hintStyle() ||
+                       current.lcdFilter() != declared.lcdFilter();
+  StealthFcAccess::OptionsFromIpc(aList, declared);
+  return changed;
+}
+
+FontFamily StealthDefaultFontForPlatform(
+    gfxFcPlatformFontList* aList,
+    FontVisibilityProvider* aFontVisibilityProvider, nsAtom* aLanguage) {
+  // Mozilla asks fontconfig for the first scalable font it suggests for the
+  // language, through a fake generic name; the answer is the host's. Here the
+  // family is the one the declaration names: the row "-moz-default" of the
+  // generics table, for the language group of the request.
+  nsAtom* lang = aLanguage ? aLanguage : nsGkAtoms::x_western;
+  const char* langGroup = gfxPlatformFontList::GetPrefLangName(
+      gfxPlatformFontList::GetFontPrefLangFor(lang));
+  nsAutoCString declared;
+  if (!StealthDeclaredGenericRow("-moz-default", langGroup, declared)) {
+    return FontFamily();
+  }
+  AutoTArray<FamilyAndGeneric, 1> families;
+  if (!aList->FindAndAddFamilies(aFontVisibilityProvider,
+                                 mozilla::StyleGenericFontFamily::None,
+                                 declared, &families,
+                                 gfxPlatformFontList::FindFamiliesFlags(0)) ||
+      families.IsEmpty()) {
+    return FontFamily();
+  }
+  return families[0].mFamily;
+}
+
+namespace mozilla::gfx {
+
+bool StealthIsBundleFontFile(const uint8_t* aData, uint32_t aLength,
+                             uint32_t aIndex) {
+  const nsDependentCSubstring path(reinterpret_cast<const char*>(aData),
+                                   aLength);
+  return StealthBundleFontList::Get()->IsFace(path, aIndex);
+}
+
+already_AddRefed<UnscaledFont> StealthBundleUnscaledFont(const uint8_t* aData,
+                                                         uint32_t aLength,
+                                                         uint32_t aIndex) {
+  const nsCString path(reinterpret_cast<const char*>(aData), aLength);
+  return MakeAndAddRef<UnscaledFontFontconfig>(path.get(), aIndex);
+}
+
+}  // namespace mozilla::gfx
 
 bool StealthPopulateSharedList(gfxFcPlatformFontList* aList) {
   return aList->StealthBundleOnly() &&

@@ -17,6 +17,7 @@
 #include <cstring>
 
 #include "StealthBundleDWriteFile.h"
+#include "SharedFontList-impl.h"
 #include "StealthBundleFontList.h"
 #include "TestStealthBundleHooks.h"
 #include "TestStealthBundledConsolas.h"
@@ -25,7 +26,10 @@
 #include "gfxDWriteFontList.h"
 #include "gfxFontUtils.h"
 #include "gfxPlatform.h"
+#include "gfxPlatformFontList.h"
+#include "mozilla/LookAndFeel.h"
 #include "mozilla/Preferences.h"
+#include "nsGkAtoms.h"
 #include "nsString.h"
 #include "nsTArray.h"
 
@@ -123,12 +127,52 @@ TEST(StealthFontList, PrependGoesToIndexZeroOnlyUnderBundleOnly)
   mozilla::Preferences::ClearUser("zoom.stealth.fonts.generics");
 }
 
-TEST(StealthFontList, SystemUiIsSegoeUi)
+// font-family: system-ui is the family of the declared ui.font.menu, which
+// Mozilla's GetSystemUIFontFamilies reads from LookAndFeel, and nothing else.
+// Two different families of the bundle are declared in turn, so the answer can
+// only be the declared one.
+TEST(StealthFontList, SystemUiIsTheDeclaredMenuFontAndNothingElse)
 {
-  nsTArray<nsCString> fams;
-  StealthSystemUIFamilies(fams);
-  ASSERT_EQ(fams.Length(), 1u);
-  EXPECT_TRUE(fams[0].EqualsLiteral("Segoe UI"));
+  gfxPlatform::GetPlatform();
+  gfxPlatformFontList* list = gfxPlatformFontList::PlatformFontList();
+  ASSERT_TRUE(list);
+  const auto& bundled = StealthBundleFontList::Get()->Families();
+  ASSERT_GE(bundled.Length(), 2u);
+  const nsCString a(bundled[bundled.Length() - 1].mName);
+  const nsCString b(bundled[bundled.Length() - 2].mName);
+  ASSERT_FALSE(a.Equals(b));
+
+  auto resolve = [&](const nsCString& aMenu) {
+    mozilla::Preferences::SetCString("ui.font.menu", aMenu);
+    mozilla::LookAndFeel::Refresh();
+    list->ClearLangGroupPrefFonts();
+    AutoTArray<FamilyAndGeneric, 4> families;
+    list->AddGenericFonts(nullptr, mozilla::StyleGenericFontFamily::SystemUi,
+                          nsGkAtoms::x_western, families);
+    nsTArray<nsCString> names;
+    for (const auto& f : families) {
+      if (f.mFamily.mShared) {
+        names.AppendElement(nsCString(
+            f.mFamily.mShared->DisplayName().AsString(list->SharedFontList())));
+      } else if (f.mFamily.mUnshared) {
+        names.AppendElement(f.mFamily.mUnshared->Name());
+      }
+    }
+    return names;
+  };
+
+  nsTArray<nsCString> first = resolve(a);
+  nsTArray<nsCString> second = resolve(b);
+  mozilla::Preferences::ClearUser("ui.font.menu");
+  mozilla::LookAndFeel::Refresh();
+  list->ClearLangGroupPrefFonts();
+
+  ASSERT_EQ(1u, first.Length()) << "system-ui resolved to more than the menu font";
+  EXPECT_TRUE(first[0].Equals(a)) << first[0].get() << " for " << a.get();
+  ASSERT_EQ(1u, second.Length());
+  // Negative control: the other declaration gives the other family.
+  EXPECT_TRUE(second[0].Equals(b)) << second[0].get() << " for " << b.get();
+  EXPECT_FALSE(first[0].Equals(second[0]));
 }
 
 TEST(StealthFontList, AliasIsIdentityWhenNotBundleOnly)

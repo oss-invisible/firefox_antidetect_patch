@@ -33,5 +33,6 @@ python tools/engine.py range-diff --source <repo> [--old-series <ref>] [--fetch]
 python tools/engine.py births --tree <dir>       # same as tools/births.py: birth points against tools/birth-ledger.json
 python tools/births.py --tree <dir> [--skeleton | --accept-changed | --prune | --tsv out.tsv]   # birth-point scan and ledger upkeep
 python tools/prebuild.py --head <branch> [--base <branch>] [--folder <folder>] [--checks 1,3] [--json out.json]   # static checks before a build (also `engine.py prebuild`)
+python tools/mirrors.py --source <source> [--accept]   # the copies of Mozilla's code against the tag (also `engine.py mirrors`; prebuild check 14)
 python -m pytest -q tools/tests        # the tests of the series itself
 ```

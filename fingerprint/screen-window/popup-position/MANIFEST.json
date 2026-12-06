@@ -1,16 +1,19 @@
 {
  "modified": [
   "docshell/base/CanonicalBrowsingContext.h",
+  "dom/events/test/gtest/moz.build",
   "toolkit/components/windowwatcher/moz.build",
   "toolkit/components/windowwatcher/nsWindowWatcher.cpp"
  ],
  "added": {
+  "dom/events/test/gtest/TestStealthPopupSizing.cpp": "100644",
   "toolkit/components/windowwatcher/StealthWindowPlacement.cpp": "100644",
   "toolkit/components/windowwatcher/StealthWindowPlacement.h": "100644"
  },
  "sha256": {
-  "toolkit/components/windowwatcher/StealthWindowPlacement.cpp": "fd44ea03f9ebac0bd10050690b85b578bfc082f5d1a346fc4a48b184d5e879c7",
-  "toolkit/components/windowwatcher/StealthWindowPlacement.h": "020f70bfa1d46dd2618454668b388ca6e71f339fbdd84e27524c3f72ba5b2b77"
+  "dom/events/test/gtest/TestStealthPopupSizing.cpp": "24bff3172e643630b4cc3424fce15a0bd36dd4ec1409539cd2a181013a19fe9e",
+  "toolkit/components/windowwatcher/StealthWindowPlacement.cpp": "b415c335a9b7b5e16eb3fbfefe62508e66e0dbc1f548c095c7dddba2652c65f2",
+  "toolkit/components/windowwatcher/StealthWindowPlacement.h": "b3702e8a0b94ee0f1b475ead39a1b2243b61c5c89a49359eaf29b1189588d7e2"
  },
  "inventory": [
   {
@@ -25,6 +28,25 @@
    "hookable": "already-hook",
    "anchor": "after the members of the class (the three members follow one another)",
    "notes": "The popup's position at birth: mStealthPopupPosition (Maybe of a device-pixel point), its accessor StealthPopupPosition() and the setter StealthSetPopupPosition (defined in StealthWindowPlacement.cpp). The position is set when the popup is created and read by the window origin."
+  },
+  {
+   "file": "dom/events/test/gtest/moz.build",
+   "category": "other",
+   "feature": "popup-default-position",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "UNIFIED_SOURCES += [",
+   "notes": "Registers the gtest of the popup sizing arithmetic (StealthPopupSizing).",
+   "verifier": {
+    "changed": [
+     "notes"
+    ],
+    "why": "Written from the diff against the tag."
+   }
   },
   {
    "file": "toolkit/components/windowwatcher/moz.build",

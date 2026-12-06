@@ -6,6 +6,7 @@ The test runs the tool of the tree under test as a subprocess with the default c
     python -m pytest tools/tests/test_prebuild_check_12_command.py -q
 """
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -40,11 +41,31 @@ def fixture(tmp_path, head_text):
     return repo
 
 
+def default_checks():
+    """The checks prebuild runs when none is named, read from the text of its `--checks` option (the tool is not imported)."""
+    text = (ROOT / "tools" / "prebuild.py").read_text(encoding="utf-8")
+    m = re.search(r'add_argument\("--checks", default="([0-9,]+)"', text)
+    assert m, "tools/prebuild.py has no `--checks` option with a default list"
+    return m.group(1).split(",")
+
+
+#: The default checks that read the series' own rows against the tag, which a fixture's tag cannot satisfy: check 14's mirror ledger names
+#: Mozilla files the fixture does not have. Every other default check runs.
+ROWS_AGAINST_THE_TAG = {"14"}
+
+
 def prebuild(repo):
-    """The command of the series root with the default checks, on the fixture: tag `tag`, base `tag`, head `work`."""
+    """The command of the series root on the fixture (tag `tag`, base `tag`, head `work`), with every default check of the tool under test but
+    ROWS_AGAINST_THE_TAG. The list is the tool's own, so a tool that has no check 12 runs the checks it has and lets the read pass; one that has it
+    is red. That 12 is one of the defaults is asserted apart (test_check_12_is_a_default_check)."""
+    checks = [c for c in default_checks() if c not in ROWS_AGAINST_THE_TAG]
     env = {k: v for k, v in os.environ.items() if k != "FIREFOX_SOURCE"}
     return subprocess.run([sys.executable, "tools/engine.py", "prebuild", "--source", str(repo), "--head", "work", "--base", "tag",
-                           "--tag", "tag"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
+                           "--tag", "tag", "--checks", ",".join(checks)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
+
+
+def test_check_12_is_a_default_check():
+    assert "12" in default_checks(), default_checks()
 
 
 def test_prebuild_is_red_with_the_rule_of_check_12_on_a_tree_with_a_host_gl_read(tmp_path):

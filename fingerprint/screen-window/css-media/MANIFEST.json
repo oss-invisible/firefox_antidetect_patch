@@ -6,7 +6,7 @@
   "layout/style/StealthMediaFeatures.h": "100644"
  },
  "sha256": {
-  "layout/style/StealthMediaFeatures.h": "c2a281c32276c4e4b2f7566edbe79d7c3bd870279c6e4652b3d08613e1cdc995"
+  "layout/style/StealthMediaFeatures.h": "d0f39f1a82a9c9be9684caf32d6b45c32d630b33a8139760be0b5682174a2a86"
  },
  "inventory": [
   {
@@ -19,9 +19,9 @@
     "zoom.stealth.pointer.primary",
     "zoom.stealth.pointer.all"
    ],
-   "added": 4,
+   "added": 3,
    "removed": 0,
-   "hunks": 3,
+   "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "movable",
    "anchor": "GetDeviceSize (device-size block) and GetPointerCapabilities (stealth branch)",

@@ -7,4 +7,9 @@
 
 if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
     UNIFIED_SOURCES += ["TestStealthFcFontList.cpp"]
+    # Not unified: each file has helpers of its own in an anonymous namespace.
+    SOURCES += [
+        "TestStealthFcDeclaredFonts.cpp",
+        "TestStealthFcEmptyConfig.cpp",
+    ]
     CXXFLAGS += CONFIG["CAIRO_FT_CFLAGS"]

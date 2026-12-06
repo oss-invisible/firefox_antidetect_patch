@@ -40,6 +40,12 @@ renamed body that is allowed).
     12 HOST GL READ     a host GL getter (`GetUIntegerv`, `GetIntegerv`, `fGetIntegerv`, `GetIntAs<...>`, `GetBooleanv`, `GetFloatv`, any
                         receiver) called under dom/canvas or gfx/gl with a parameter listed in tools/host-reads.json (the values a page
                         reads that are declared or constant, never read from the host); a callee named Stealth... is not a host read
+    13 HOST ENV READ    a read of the process environment (`std::env::var`, `std::env::var_os`, `.with_env(`, `from_env(`, `getenv(`,
+                        `PR_GetEnv(`) in gfx/wgpu_bindings/src/*.rs or under dom/webgpu of the head, in a file of Mozilla's (a file of
+                        ours, Stealth* or stealth_*, is where the engine decides what the read answers); a line that calls a
+                        Stealth-named function or carries a STEALTH-HOOK marker is not a read
+    14 MIRRORS          a region of Mozilla's code that a file of ours copies on purpose (tools/mirror-ledger.json) changed at the tag (its sha), moved
+                        (the lines our STEALTH-MIRROR comment cites), lost its function or an anchor, or our marker is gone from the head
 
 The checks are textual (no preprocessor, no templates, no overload resolution): where the text does not
 decide, the check says WARN and does not guess.
@@ -86,7 +92,7 @@ RULE_REMOVED = "hook-03-budgets-and-debt-only-go-down"      # check 8: the Mozil
 RULE_BINDING = "hook-02-shape-and-contract"                 # check 9: an include of ours names a header that exists (the link of a hook)
 RULE_CONST_THIS = "hook-02-shape-and-contract"              # check 10: the call a hook makes must compile from where the hook stands
 RULE_STACK = "hook-02-shape-and-contract"                   # check 11: a class of Mozilla's is used the way its header allows
-RULE_HOST = "product-01-no-value-from-the-host"             # check 12: a value a page reads is not read from the host GL
+RULE_HOST = "product-01-no-value-from-the-host"             # checks 12 and 13: a value a page reads is not read from the host (the GL, the environment)
 RULE_TOOL = "repo-04-every-failure-says-where-what-fix-rule"    # the tool itself: a bad call, a git error
 
 
@@ -2150,14 +2156,69 @@ def check_host_gl_reads(proj: Project) -> list:
     return out
 
 
+# ============================================================================================ 13. host environment reads
+ENV_READ_FILES = (("gfx/wgpu_bindings/src/", False), ("dom/webgpu/", True))      # (prefix, whole subtree); False: only the files directly in the folder
+ENV_READ = re.compile(r"\b(?:std::)?env::var(?:_os)?\s*\(|\.with_env\s*\(|\bfrom_env\s*\(|\bgetenv\s*\(|\bPR_GetEnv\s*\(")
+ENV_STEALTH_CALL = re.compile(r"\b(?:Stealth|stealth_)\w*\s*\(")
+ENV_OUR_FILE = re.compile(r"^(?:Stealth|stealth_)")
+
+
+def env_read_scope(path: str) -> bool:
+    """A file of the head where check 13 looks: gfx/wgpu_bindings/src/*.rs and dom/webgpu/** (Rust and C++), never a file of ours."""
+    if ext_of(path) not in RS_EXT | C_EXT or ENV_OUR_FILE.match(base_of(path)):
+        return False
+    return any(path.startswith(pre) and (deep or "/" not in path[len(pre):]) for pre, deep in ENV_READ_FILES)
+
+
+def env_read_sites(path: str, text: str) -> list:
+    """[(line, source line)]: each read of the environment in `text` not on a line that calls a Stealth-named function or carries a
+    STEALTH-HOOK marker. Comments and strings are not read."""
+    clean = blank_for(path, text)
+    starts = line_starts(text)
+    lines = text.split("\n")
+    clean_lines = clean.split("\n")
+    out, seen = [], set()
+    for m in ENV_READ.finditer(clean):
+        ln = bisect.bisect_right(starts, m.start())
+        if ln in seen:
+            continue
+        seen.add(ln)
+        if hc.MARKER_RE.search(lines[ln - 1]) or ENV_STEALTH_CALL.search(clean_lines[ln - 1]):
+            continue
+        out.append((ln, lines[ln - 1].strip()))
+    return out
+
+
+def check_host_env_reads(proj: Project) -> list:
+    out = []
+    files = [p for p in proj.head.all_paths() if env_read_scope(p)]
+    proj.stats[13] = "%d files of Mozilla's read" % len(files)
+    for p in files:
+        t = proj.head.read(p)
+        for ln, src in env_read_sites(p, t or ""):
+            out.append(Finding.failed(13, fail("%s:%d" % (p, ln), "`%s` reads the process environment: a value a page sees or a cost it feels would come from the host" % src,
+                                               "wrap the read in a Stealth-named function of ours that answers nothing or the declared value with the engine on and calls Mozilla's read otherwise (a wrap-call hook)",
+                                               RULE_HOST)))
+    return out
+
+
+# ============================================================================================ 14. mirrors
+def check_mirrors(proj: Project) -> list:
+    import mirrors
+    rows = mirrors.load_ledger(proj.series)
+    proj.stats[14] = "%d mirrored regions" % len(rows)
+    return [Finding.failed(14, f) for f in mirrors.check(proj.tag, proj.head, rows, proj.tag.name)]
+
+
 # ============================================================================================ run
 CHECK_NAMES = {1: "hook link", 2: "rename consistency", 3: "Mozilla tokens untouched", 4: "mechanical equivalence",
                5: "restored files", 6: "our files built and unique", 7: "gtest suites", 8: "removed lines not more than the base",
                9: "binding headers exist", 10: "this from a const member", 11: "refcounted class on the stack",
-               12: "no host GL read of a declared value"}
+               12: "no host GL read of a declared value", 13: "no host environment read in the WebGPU sources",
+               14: "mirrored regions of Mozilla's code unchanged"}
 
 
-def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12), tree_path: str | None = None) -> dict:
+def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14), tree_path: str | None = None) -> dict:
     res = {"findings": [], "times": {}, "equivalence": [], "mozilla_lines": None}
     for n in checks:
         t0 = time.time()
@@ -2192,6 +2253,10 @@ def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12), tree_path: s
             f = check_stack_refcounted(proj)
         elif n == 12:
             f = check_host_gl_reads(proj)
+        elif n == 13:
+            f = check_host_env_reads(proj)
+        elif n == 14:
+            f = check_mirrors(proj)
         else:
             f = check_gtest_suites(proj)
         res["findings"] += f
@@ -2251,7 +2316,7 @@ def main(argv=None) -> int:
     ap.add_argument("--series", type=Path, default=ROOT, help="the series repository whose HOOKS.json and MANIFEST.json to read")
     ap.add_argument("--folder", action="append", default=[], help="only the files of this series folder (repeatable)")
     ap.add_argument("--tree", help="a full checkout: also run its build/stealth_check_build_files.py (check 6)")
-    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12", help="which checks, e.g. 1,3 (8 is only run when asked for)")
+    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13,14", help="which checks, e.g. 1,3 (8 is only run when asked for)")
     ap.add_argument("--json", type=Path, help="write the findings, the Mozilla lines and the per-file classes here")
     a = ap.parse_args(argv)
     if not a.source:

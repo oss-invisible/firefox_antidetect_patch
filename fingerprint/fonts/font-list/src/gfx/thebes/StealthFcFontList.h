@@ -91,6 +91,7 @@
 #include <string>
 
 #include "SharedFontList.h"
+#include "StealthFcEmptyConfig.h"
 #include "StealthFontListHooks.h"
 #include "gfxFcPlatformFontList.h"
 #include "mozilla/AlreadyAddRefed.h"
@@ -112,6 +113,32 @@ void StealthDeclareFontFile(FcPattern* aPattern, const char* aFile,
 // Must run before PrepareFontOptions.
 void StealthDeclareTextOptions(FcPattern* aPattern);
 
+// The body of gfxFcPlatformFontList::UpdateSystemFontOptions, for every
+// process mode (headless included): the system font options come from the
+// declaration, and neither GDK nor Xft is asked.
+//  - antialias: CAIRO_ANTIALIAS_NONE when zoom.stealth.text.freetype_antialias
+//    is 0; otherwise SUBPIXEL for an RGB or BGR pixel geometry, GRAY for FLAT;
+//  - subpixel order: gfx.font_rendering.cleartype_params.pixel_structure, the
+//    DWRITE_PIXEL_GEOMETRY the Windows engine reads (0 FLAT: default order,
+//    1 RGB, 2 BGR);
+//  - hint style: CAIRO_HINT_STYLE_DEFAULT, the declared one is in the pattern
+//    (StealthDeclareTextOptions);
+//  - LCD filter: none declared, so Mozilla's default stays.
+// With no pixel geometry declared (-1) the options are the cairo defaults. The
+// options go through Mozilla's own UpdateSystemFontOptionsFromIpc, so
+// Factory::SetSubpixelOrder is Mozilla's SetSubpixelOrderFromCairo on them.
+// Returns whether the options changed, as UpdateSystemFontOptions does.
+bool StealthUpdateSystemFontOptions(gfxFcPlatformFontList* aList);
+
+// The body of gfxFcPlatformFontList::GetDefaultFontForPlatform: the family of
+// the declared row "-moz-default" of zoom.stealth.fonts.generics for the
+// language group, looked up in the font list. FontFamily() when no row matches
+// or the family is not in the list: Mozilla's last resort (the first family of
+// the list) then applies.
+FontFamily StealthDefaultFontForPlatform(
+    gfxFcPlatformFontList* aList,
+    FontVisibilityProvider* aFontVisibilityProvider, nsAtom* aLanguage);
+
 // AddPatternToFontList: true when the pattern arrives with no family (see the
 // comment above). InitFontListForPlatform: true under bundle-only, when only
 // the app-bundled set (processed just before the hook) populates the list.
@@ -129,9 +156,8 @@ bool StealthSkipsSystemFontSet(const gfxPlatformFontList* aList);
 // the null test, as the code it replaces did.
 bool StealthPopulateSharedList(mozilla::fontlist::FontList* aList);
 
-// The hook of InitSharedFontListForPlatform: under bundle-only, the bundle is
-// shown to fontconfig first (the parent), and a screenshot remakes its fonts
-// from the path; when the list is built, returns true and the function
+// The hook of InitSharedFontListForPlatform: under bundle-only, the shared list
+// is built from the manifest; when it is built, returns true and the function
 // returns.
 bool StealthPopulateSharedList(gfxFcPlatformFontList* aList);
 

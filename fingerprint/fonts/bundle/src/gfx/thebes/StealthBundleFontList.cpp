@@ -462,6 +462,29 @@ bool StealthBundleFontList::GetFacePath(const nsACString& aFile,
   return !aOut.IsEmpty();
 }
 
+bool StealthBundleFontList::IsFace(const nsACString& aPath,
+                                   uint32_t aIndex) const {
+  // The manifest names files, the descriptor carries the absolute path the
+  // list gave them. Take the last component, resolve it the way GetFacePath
+  // does and require the same path back: a path in another directory, or one
+  // with a `..` in it, does not come back equal.
+  const int32_t slash = std::max(aPath.RFindChar('/'), aPath.RFindChar('\\'));
+  const nsDependentCSubstring file(Substring(aPath, slash + 1));
+  nsAutoCString resolved;
+  if (file.IsEmpty() || !GetFacePath(file, resolved) ||
+      !resolved.Equals(aPath)) {
+    return false;
+  }
+  for (const auto& faces : mFaces.Values()) {
+    for (const auto& f : faces) {
+      if (f.mIndex == aIndex && f.mFile.Equals(file)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 already_AddRefed<StealthBundleFontList::FileBlob>
 StealthBundleFontList::GetFaceBlob(const nsACString& aFile) {
   nsCString file(aFile);
@@ -1266,14 +1289,6 @@ void StealthLoadMissingCharacterMaps(
   }
 }
 
-bool StealthSystemUIFamilies(nsTArray<nsCString>& aFamilies) {
-  // Our persona is always Windows, so `font-family: system-ui` must resolve to
-  // "Segoe UI" on every host - never the host's real menu font (Cantarell on
-  // Linux, San Francisco on macOS). Hardcoded, no external config.
-  aFamilies.AppendElement("Segoe UI"_ns);
-  return true;
-}
-
 // The DECLARED generic table, from zoom.stealth.fonts.generics, as
 // "generic|lang|family" records separated by newlines. It is the ONLY source:
 // an empty pref returns false here and no generic is prepended. The compiled
@@ -1291,7 +1306,7 @@ bool StealthSystemUIFamilies(nsTArray<nsCString>& aFamilies) {
 // Maps the standard CSS generics to the bundled Windows fonts, per language
 // group, matching a real Windows install. Returns false for generics we don't
 // force (natural resolution against the bundle) and for system-ui, which
-// StealthSystemUIFamilies handles separately.
+// Mozilla's GetSystemUIFontFamilies computes from the declared ui.font.menu.
 //
 // `cursive` joined the list on 2026-08-07. It had been grouped with the
 // "non-text generics" and left out, and that made it a cross-OS tell: Windows
@@ -1324,6 +1339,14 @@ bool StealthDeclaredGenericFont(StyleGenericFontFamily aGeneric,
     default:
       return false;
   }
+  return StealthDeclaredGenericRow(generic, aLang, aOut);
+}
+
+// The parser of the table: the first column is the generic's name as the pref
+// writes it ("serif", ..., or a keyword that is no StyleGenericFontFamily, such
+// as "-moz-default", the family Mozilla's GetDefaultFontForPlatform asks for).
+bool StealthDeclaredGenericRow(const char* aGeneric, const char* aLang,
+                               nsACString& aOut) {
   nsAutoCString spec;
   {
     auto lock = mozilla::StaticPrefs::zoom_stealth_fonts_generics();
@@ -1332,7 +1355,7 @@ bool StealthDeclaredGenericFont(StyleGenericFontFamily aGeneric,
   if (spec.IsEmpty()) {
     return false;
   }
-  const nsDependentCString wantGeneric(generic);
+  const nsDependentCString wantGeneric(aGeneric);
   const nsDependentCString wantLang(aLang ? aLang : "");
   // Two passes: an exact langgroup match wins over the default row, so the
   // order of the records in the pref cannot change the answer.

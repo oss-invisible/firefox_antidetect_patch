@@ -82,10 +82,19 @@ index 24bd0f5c5a37d74c6199fea58c0d6f537813d90e..e25176704061718872a14a4ddc7f7097
    LastMouseButtonPressInfo mLastPrimaryButtonPressInfo;
    LastMouseButtonPressInfo mLastMiddleButtonPressInfo;
 diff --git a/dom/interfaces/base/nsIDOMWindowUtils.idl b/dom/interfaces/base/nsIDOMWindowUtils.idl
-index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..7657aee624d91209206024ef5a783246c45b8d33 100644
+index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..f756ba24095c2700c97192beb46eee90bd71d122 100644
 --- a/dom/interfaces/base/nsIDOMWindowUtils.idl
 +++ b/dom/interfaces/base/nsIDOMWindowUtils.idl
-@@ -455,11 +455,14 @@ interface nsIDOMWindowUtils : nsISupports {
+@@ -119,6 +119,8 @@ interface nsIDOMWindowUtils : nsISupports {
+    * Get the last used layer transaction id for this window's refresh driver.
+    */
+   readonly attribute unsigned long long lastTransactionId;
++  readonly attribute boolean stealthEngineActive;  // STEALTH-HOOK(automation/input)
++  boolean jugglerRollupForWheel(in float aX, in float aY);  // STEALTH-HOOK(automation/input)
+ 
+   /**
+    * Information retrieved from the <meta name="viewport"> tag.
+@@ -455,11 +457,14 @@ interface nsIDOMWindowUtils : nsISupports {
                              in Element aElementOnWidget,
                              [optional] in nsISynthesizedEventCallback aCallback);
  
@@ -122,22 +131,24 @@ index ac5a2b05026352ad1d6a4cb7c80c6e65e88e7b45..f884d73917e038cfb86123f1c2e1907a
      // Accumulate motion across coalesced events. Without this,
      // the dispatched event would report only the first motion,
 diff --git a/dom/ipc/gtest/moz.build b/dom/ipc/gtest/moz.build
-index da147bc747b8672d8af11e8b5881f24e798eb819..fd9919b6446e27a69fbc2e84904967d91802185a 100644
+index da147bc747b8672d8af11e8b5881f24e798eb819..1a9a4b9321b26382148a17900a5dc678e704db7b 100644
 --- a/dom/ipc/gtest/moz.build
 +++ b/dom/ipc/gtest/moz.build
-@@ -7,6 +7,7 @@ UNIFIED_SOURCES += [
+@@ -7,6 +7,8 @@ UNIFIED_SOURCES += [
      "ProcessIsolationTest.cpp",
      "RemoteTypeTest.cpp",
  ]
 +UNIFIED_SOURCES += ["TestStealthDragGesture.cpp", "TestStealthJugglerCoalesce.cpp", "TestStealthMouseEventIPC.cpp"]  # STEALTH-HOOK(automation/input)
++UNIFIED_SOURCES += ["TestStealthJugglerRollup.cpp"]  # STEALTH-HOOK(automation/input)
  
  include("/ipc/chromium/chromium-config.mozbuild")
  
-@@ -15,3 +16,4 @@ FINAL_LIBRARY = "xul-gtest"
+@@ -15,3 +17,5 @@ FINAL_LIBRARY = "xul-gtest"
  LOCAL_INCLUDES += [
      "/xpcom/components",
  ]
 +LOCAL_INCLUDES += ["/dom/events"]  # STEALTH-HOOK(automation/input)
++LOCAL_INCLUDES += ["/dom/base"]  # STEALTH-HOOK(automation/input)
 diff --git a/layout/base/PresShell.cpp b/layout/base/PresShell.cpp
 index ca58605fd207e17050ead0f37bd63aa3f7edb7e7..3f6314fab50536cc78fcdd688fb3814bba9969a2 100644
 --- a/layout/base/PresShell.cpp
@@ -171,6 +182,69 @@ index 9e7558fe897f28502c58901995b39609067d20ef..44f6c56d852b2d71f49830627837f750
  
  # THE MOCK_METHOD2 macro from gtest triggers this clang warning and it's hard
  # to work around, so we just ignore it.
+diff --git a/layout/xul/nsMenuPopupFrame.cpp b/layout/xul/nsMenuPopupFrame.cpp
+index 338110ca939da8dd7801c5c817680857b4cdc3f3..9d3f84edb4d6cfe2e213123f52cfaa577a485f19 100644
+--- a/layout/xul/nsMenuPopupFrame.cpp
++++ b/layout/xul/nsMenuPopupFrame.cpp
+@@ -65,6 +65,8 @@
+ #include "nsWidgetsCID.h"
+ #include "nsXULPopupManager.h"
+ 
++#include "StealthMenuConsume.h"  // STEALTH-HOOK(automation/input)
++
+ using namespace mozilla;
+ using namespace mozilla::widget;
+ using mozilla::dom::Document;
+@@ -1948,6 +1950,7 @@ ConsumeOutsideClicksResult nsMenuPopupFrame::ConsumeOutsideClicks() {
+       return ConsumeOutsideClicks_True;  // Consume outside clicks for combo
+                                          // boxes on all platforms
+     }
++    if (StealthWindowsMenuNeverConsumes(ni, parentContent)) return ConsumeOutsideClicks_Never;  // STEALTH-HOOK(automation/input)
+ #if defined(XP_WIN)
+     // Don't consume outside clicks for menus in Windows
+     if (ni->Equals(nsGkAtoms::menu, kNameSpaceID_XUL) ||
+diff --git a/toolkit/actors/SelectParent.sys.mjs b/toolkit/actors/SelectParent.sys.mjs
+index 62ba121232c9b5c9feee94ff7aad0c0dd5ac4b81..f3186a869e2c19a62352d9fd608e097258cb84fc 100644
+--- a/toolkit/actors/SelectParent.sys.mjs
++++ b/toolkit/actors/SelectParent.sys.mjs
+@@ -5,6 +5,8 @@
+ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ 
++import { StealthSelectIgnoreKeys, StealthSelectWindowsPopup } from "resource://gre/modules/StealthSelectKeys.sys.mjs";  // STEALTH-HOOK(automation/input)
++
+ const lazy = {};
+ 
+ let prefsChanged = false;
+@@ -788,7 +790,7 @@ export var SelectParentHelper = {
+     let menupopup = event.target.closest("menupopup");
+     menupopup.setAttribute(
+       "ignorekeys",
+-      AppConstants.platform == "win" ? "shortcuts" : "false"
++      StealthSelectIgnoreKeys(AppConstants.platform == "win" ? "shortcuts" : "false")  // STEALTH-HOOK(automation/input)
+     );
+   },
+ };
+@@ -825,6 +827,7 @@ export class SelectParent extends JSWindowActorParent {
+     } else if (SelectParentHelper.disableMacNativeMenu()) {
+       popup.toggleAttribute("nonnative", true);
+     }
++    StealthSelectWindowsPopup(popup);  // STEALTH-HOOK(automation/input)
+ 
+     let container =
+       document.getElementById("mainPopupSet") ||
+diff --git a/toolkit/modules/moz.build b/toolkit/modules/moz.build
+index 852e9b0bb590e8376ebda3fd6b49d5c3fa374994..ebbb5050eb53ecc76adfd4dae558c3da6a5f8179 100644
+--- a/toolkit/modules/moz.build
++++ b/toolkit/modules/moz.build
+@@ -217,6 +217,7 @@ EXTRA_JS_MODULES += [
+     "UrlUtils.sys.mjs",
+     "WebChannel.sys.mjs",
+ ]
++EXTRA_JS_MODULES += ["StealthSelectKeys.sys.mjs"]  # STEALTH-HOOK(automation/input)
+ 
+ MOZ_SRC_FILES += [
+     "ColorPickerPanel.sys.mjs",
 diff --git a/widget/MouseEvents.h b/widget/MouseEvents.h
 index e0e3b70f718140d313bb5d54fdc9679a42804df6..6f046cc3615773e1aa5c02d11f1823f02812d303 100644
 --- a/widget/MouseEvents.h

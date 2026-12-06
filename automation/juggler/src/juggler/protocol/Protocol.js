@@ -102,6 +102,10 @@ pageTypes.Viewport = {
   // would break the seed/screen consistency the profile guarantees.
   isMobile: t.Optional(t.Boolean),
   screenSize: t.Optional(t.Nullable(pageTypes.Size)),
+  // OURS: true when viewportSize is the one the core declares for the main
+  // window and the client did not choose it. A popup that names no size is
+  // then not pinned to it (TargetRegistry.js, pinnedViewportSize); a tab is.
+  isDeclaredDefault: t.Optional(t.Boolean),
 };
 
 pageTypes.DOMQuad = {

@@ -286,5 +286,209 @@
   "decided_by": "the pm, design and diff read",
   "date": "2026-11-30",
   "test": "gtest:StealthDesignFont.DeletingTheShaperDestroysItsDesignFont"
+ },
+ {
+  "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
+  "from": 3,
+  "to": 5,
+  "folder": "automation/input",
+  "reason": "select: the wheel's rollup method and the engine predicate attribute of nsIDOMWindowUtils (two add-only lines)",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-11-30",
+  "test": "gtest:StealthJugglerRollup.AWheelOutsideIsConsumedAndRollsNothingUpWhenThePopupDoesNotRollUpOnIt"
+ },
+ {
+  "file": "dom/ipc/gtest/moz.build",
+  "from": 2,
+  "to": 4,
+  "folder": "automation/input",
+  "reason": "select: the gtest of the rollup decisions and its include path",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-11-30",
+  "test": "gtest:StealthJugglerRollup.ALeftPressOutsideRollsUpWithItsPointAndTheConsumeIsHonoured"
+ },
+ {
+  "file": "xpfe/appshell/AppWindow.cpp",
+  "from": 3,
+  "to": 6,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "popup: an engine window stores no position, size or size mode of its own, as a fresh retail profile does (two guards and their include)",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-11-30",
+  "test": "wrapper:tests/test_the_maximized_window_frames_and_popups_read_retail_e2e.py"
+ },
+ {
+  "file": "gfx/wgpu_bindings/src/server.rs",
+  "from": 6,
+  "to": 8,
+  "folder": "fingerprint/webgpu/adapter-declaration",
+  "reason": "WebGPU: the instance flags and WGPU_TRACE are never read from the host environment (two wrap-calls and a use line; the read-then-correct anchor removed)",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-11-30",
+  "test": "gtest:StealthWebGPUInstanceEnv.WgpuTraceIsNeverRead"
+ },
+ {
+  "file": "gfx/wgpu_bindings/src/server.rs",
+  "from": 0,
+  "to": 2,
+  "folder": "fingerprint/webgpu/adapter-declaration",
+  "reason": "WebGPU: the two wrap-calls rewrite the two host reads themselves (.with_env() and std::env::var_os(\"WGPU_TRACE\"))",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-11-30",
+  "test": "gtest:StealthWebGPUInstanceEnv.WgpuTraceIsNeverRead",
+  "budget": "removed"
+ },
+ {
+  "file": "xpfe/appshell/AppWindow.cpp",
+  "from": 1,
+  "to": 2,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "popup (state A): the store read answers a maximized main window's stored state (a wrap-expression over Mozilla's GetValue statement)",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "gtest:StealthWindowGeometry.TheStoredMainWindowIsTheMeasuredStoreAtTheFourScales",
+  "budget": "removed"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "from": 4,
+  "to": 12,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "a real Windows window reads the declared frame where Firefox reads the host: system-metric wrap-calls, two guards, the WM_NCCALCSIZE rewire and the WM_GETMINMAXINFO anchor (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines); r5: the hold of the declared maximized rectangle on WM_WINDOWPOS CHANGING of a zoomed window (+1); r6: one more TEMPORARY StealthFrame log call (+1); temporary, removed before the series PR; r8: TEMP: the message trace of the top-level window (r8 evidence of the dpr 1.0 maximize), removed before the series PR (+6)",
+  "decided_by": "diff read, approved by pm 03/12",
+  "date": "2026-12-01",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin",
+  "budget": "hook"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "from": 1,
+  "to": 9,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "a GTK window with no window manager reads the declared frame: maximize/unmaximize wrap-calls and four client-area guards (the count includes the TEMPORARY StealthFrame log lines; the commit that drops the log shrinks this budget by the same lines); r5: a maximize asked before the window is shown is recorded and applied at Show, and a move leaves the maximized mode first (two calls of one member, +2); r6: one more TEMPORARY StealthFrame log call (+1); temporary, removed before the series PR; r7: the GTK client offset is the window's own (bc7f2cab65): the GetClientOffset hook is gone, 13→12; the old 14 was one above the 13 lines e72/r6 carried",
+  "decided_by": "diff read, approved by pm 02/12",
+  "date": "2026-12-01",
+  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window",
+  "budget": "hook"
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "from": 1,
+  "to": 9,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "the members of the GTK maximize without a window manager and its saved rectangle; r5: the member of the deferred size mode, the member that says whether the client bounds are persisted, the flag of the maximize asked before Show (+3) and PersistClientBounds() answering through our member (one rewritten line)",
+  "decided_by": "the pm, hook lines signed and diff read 2026-12-01 (r5)",
+  "date": "2026-12-01",
+  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
+  "budget": "hook"
+ },
+ {
+  "file": "widget/moz.build",
+  "from": 1,
+  "to": 3,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "builds and exports the shared declared-frame file",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption",
+  "budget": "hook"
+ },
+ {
+  "file": "widget/windows/moz.build",
+  "from": 1,
+  "to": 2,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "builds the Windows declared-frame file",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin",
+  "budget": "hook"
+ },
+ {
+  "file": "widget/gtk/moz.build",
+  "from": 1,
+  "to": 2,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "builds the GTK declared-frame file",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
+  "budget": "hook"
+ },
+ {
+  "file": "widget/tests/gtest/moz.build",
+  "from": 1,
+  "to": 3,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "registers the declared-frame gtest on a real Windows window and the pure margin gtests (r8: the three GTK declared-frame gtests are deleted, 4 to 3)",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption",
+  "budget": "hook"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "from": 0,
+  "to": 2,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "the SM_CXPADDEDBORDER and SM_CYCAPTION reads of the host become wrap-calls that answer the declared frame",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin",
+  "budget": "removed"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "from": 0,
+  "to": 2,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "gtk_window_maximize and gtk_window_unmaximize in SetSizeMode become wrap-calls that resize to the declared rectangle when there is no window manager",
+  "decided_by": "the pm, design and diff read",
+  "date": "2026-12-01",
+  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
+  "budget": "removed"
+ },
+ {
+  "file": "gfx/thebes/gfxFcPlatformFontList.h",
+  "from": 1,
+  "to": 2,
+  "folder": "fingerprint/fonts/font-list",
+  "reason": "the declared system font options are protected members of gfxFcPlatformFontList (SystemFontOptionsToIpc, UpdateSystemFontOptionsFromIpc); our StealthFcAccess, which already reaches gfxFontconfigFontEntry this way, becomes a friend of the class too, so that the declared options are set the way a content process sets the parent's, with no copy of Mozilla's code and no accessor added to Mozilla's class",
+  "decided_by": "the pm, design approved",
+  "date": "2026-12-01",
+  "test": "gtest:StealthFcDeclaredOptions.SubpixelOrderFollowsTheDeclaredGeometry"
+ },
+ {
+  "file": "js/src/vm/SavedStacks.cpp",
+  "from": 5,
+  "to": 6,
+  "folder": "fingerprint/js-surface/stack-frames",
+  "reason": "the principal a captured frame is tagged with (SavedStacks::insertFrames) is the realm's stack principal when it has one: one rewritten line, a wrap of the realm",
+  "decided_by": "the pm, hook lines signed 2026-12-01 (r5); diff read, approved by pm 02/12",
+  "date": "2026-12-01",
+  "test": "gtest:StealthStackFrames.APageChainKeepsItsThreeFramesWhenTheWorldStartedIt",
+  "budget": "hook"
+ },
+ {
+  "file": "js/src/vm/SavedStacks.cpp",
+  "from": 3,
+  "to": 4,
+  "folder": "fingerprint/js-surface/stack-frames",
+  "reason": "the principal a captured frame is tagged with (SavedStacks::insertFrames) is the realm's stack principal when it has one: one rewritten line, a wrap of the realm",
+  "decided_by": "the pm, hook lines signed 2026-12-01 (r5); diff read, approved by pm 02/12",
+  "date": "2026-12-01",
+  "test": "gtest:StealthStackFrames.APageChainKeepsItsThreeFramesWhenTheWorldStartedIt",
+  "budget": "removed"
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "from": 0,
+  "to": 1,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "PersistClientBounds() answers through our member when the window has a declared frame (the one rewritten line of Mozilla's `return true;`)",
+  "decided_by": "the pm, hook lines signed and diff read 2026-12-01 (r5)",
+  "date": "2026-12-01",
+  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
+  "budget": "removed"
  }
 ]
