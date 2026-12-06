@@ -111,7 +111,8 @@ def python_in(root, rel_dir):
 
 
 def cases_called(root, test_ci):
-    """The modules a test_ci.py runs: `import test_x` and a call `test_x.cases()`."""
+    """The modules a test_ci.py runs: `import test_x` and a call `test_x.cases()`, or `test_x.cases` handed to `safe(<name>, test_x.cases)`, which
+    calls it and turns a raise into one errored case (test_ci.py's own guard, so that one module that stops does not take the others down)."""
     try:
         tree = ast.parse((Path(root) / test_ci).read_text(encoding="utf-8"))
     except (OSError, SyntaxError):
@@ -119,6 +120,8 @@ def cases_called(root, test_ci):
     imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name.startswith("test_")}
     called = {n.func.value.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "cases"
               and isinstance(n.func.value, ast.Name)}
+    called |= {a.value.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "safe"
+               for a in n.args if isinstance(a, ast.Attribute) and a.attr == "cases" and isinstance(a.value, ast.Name)}
     return sorted(imported & called)
 
 
@@ -340,6 +343,15 @@ def test_the_modules_test_ci_calls_are_run_and_one_it_does_not_call_is_red(tmp_p
              "platform/ci/src/scripts/ci/test_never_imported.py": ""}
     root = make(tmp_path, files, ["python3 scripts/ci/test_ci.py"])
     assert unrun(root) == ["platform/ci/src/scripts/ci/test_never_imported.py", "platform/ci/src/scripts/ci/test_unused.py"]
+
+
+def test_a_module_test_ci_hands_to_its_guard_is_run_and_one_only_named_is_red(tmp_path):
+    source = "\n".join(["import test_in", "import test_named", "import test_other",
+                         "parts = {'test_in': safe('test_in', test_in.cases)}", "x = test_named.cases", "other(test_other.cases)", ""])
+    files = {"platform/ci/src/scripts/ci/test_ci.py": source,
+             "platform/ci/src/scripts/ci/test_in.py": "", "platform/ci/src/scripts/ci/test_named.py": "", "platform/ci/src/scripts/ci/test_other.py": ""}
+    root = make(tmp_path, files, ["python3 scripts/ci/test_ci.py"])
+    assert unrun(root) == ["platform/ci/src/scripts/ci/test_named.py", "platform/ci/src/scripts/ci/test_other.py"]
 
 
 def test_the_export_gate_runs_its_modules_and_globs(tmp_path):
