@@ -5,19 +5,26 @@
 
 #include "StealthFcFontList.h"
 
+#include <cairo.h>
 #include <fontconfig/fontconfig.h>
 #include <harfbuzz/hb.h>
 
 #include <utility>
 
-#include "FontData.h"
 #include "SharedFontList-impl.h"
+#include "StealthBundleFTFace.h"
 #include "StealthBundleFontList.h"
 #include "gfxFcPlatformFontList.h"
 #include "gfxFontUtils.h"
+#include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/StaticPrefs_zoom.h"
+#include "mozilla/dom/ContentChild.h"
 #include "mozilla/gfx/2D.h"
+#include "mozilla/gfx/StealthBundleFontFile.h"
+#include "mozilla/gfx/StealthRefuse.h"
+#include "mozilla/gfx/UnscaledFontFreeType.h"
+#include "nsGkAtoms.h"
 #include "nsString.h"
 #include "nsTArray.h"
 
@@ -25,7 +32,6 @@ using mozilla::MakeAndAddRef;
 using mozilla::MakeRefPtr;
 using mozilla::gfx::Factory;
 using mozilla::gfx::SharedFTFace;
-using mozilla::gfx::UnscaledFontFontconfig;
 namespace fontlist = mozilla::fontlist;
 
 // Global namespace on purpose: gfxFontconfigFontEntry declares
@@ -37,9 +43,17 @@ struct StealthFcAccess {
                              const fontlist::Family* aFamily) {
     aEntry->InitializeFrom(aFace, aFamily);
   }
-  static void AddUnscaledFont(gfxFontconfigFontEntry* aEntry,
-                              const RefPtr<UnscaledFontFontconfig>& aFont) {
-    aEntry->mUnscaledFontCache.Add(aFont);
+
+  // gfxFcPlatformFontList's system font options are protected members; its
+  // `friend struct StealthFcAccess;` lets this file read them as Mozilla's
+  // IPC does and set them the way a content process does.
+  static void OptionsToIpc(gfxFcPlatformFontList* aList,
+                           mozilla::dom::SystemFontOptions& aOptions) {
+    aList->SystemFontOptionsToIpc(aOptions);
+  }
+  static void OptionsFromIpc(gfxFcPlatformFontList* aList,
+                             const mozilla::dom::SystemFontOptions& aOptions) {
+    aList->UpdateSystemFontOptionsFromIpc(aOptions);
   }
 };
 
@@ -61,43 +75,6 @@ void StealthDeclareFontFile(FcPattern* aPattern, const char* aFile,
                        reinterpret_cast<const FcChar8*>(aFile));
     FcPatternAddInteger(aPattern, FC_INDEX, aIndex);
   }
-}
-
-uint32_t StealthTableFaceIndex(SharedFTFace* aFace) {
-  return aFace ? uint32_t(aFace->GetFace()->face_index & 0x7FFF) : 0;
-}
-
-bool StealthFaceDataHasTable(gfxFontconfigFontEntry* aEntry,
-                             uint32_t aTableTag, bool* aResult) {
-  // A face of a .ttc made from data (the bundle's) answers for ITS face. Mozilla
-  // reads the table directory at the start of the data, which is face 0: for
-  // face 0 (and for a font that is not a collection) the guard says no and
-  // Mozilla's own line runs, on the same directory.
-  auto* ufd = aEntry->GetUserFontData();
-  if (!ufd) {
-    return false;
-  }
-  const uint32_t index = StealthTableFaceIndex(aEntry->GetFTFace());
-  if (!index) {
-    return false;
-  }
-  *aResult = !!gfxFontUtils::FindTableDirEntry(ufd->Data(), aTableTag, index);
-  return true;
-}
-
-bool StealthFaceDataTable(gfxFontconfigFontEntry* aEntry, uint32_t aTableTag,
-                          hb_blob_t** aResult) {
-  // As StealthFaceDataHasTable, for the blob of the table.
-  auto* ufd = aEntry->GetUserFontData();
-  if (!ufd) {
-    return false;
-  }
-  const uint32_t index = StealthTableFaceIndex(aEntry->GetFTFace());
-  if (!index) {
-    return false;
-  }
-  *aResult = gfxFontUtils::GetTableFromFontData(ufd->Data(), aTableTag, index);
-  return true;
 }
 
 bool StealthDropPatternWithoutFamily(
@@ -128,17 +105,21 @@ void StealthDeclareTextOptions(FcPattern* aPattern) {
   // Writing it into the pattern makes the deciding place one again, and the
   // two readers stay the upstream code they were.
   //
-  // The pattern they work on has already been through, as the upstream comment
-  // in `PrepareFontOptions` says, "user and system fontconfig configurations":
-  // so `/etc/fonts` decided how we rasterize the faces that WE ship.
-  // Measured on 2026-08-16 through the product, same binary and same page:
-  // pixel hash 3842037683 with the host's fontconfig (which on this machine
-  // is `hintslight`), 1512591551 with an empty configuration, 2489286717 with
-  // `hintnone`. A page reads those bytes with `getImageData`.
+  // The pattern they work on has been through fontconfig's rules ("user and
+  // system fontconfig configurations", as the upstream comment in
+  // `PrepareFontOptions` says). The configuration is the empty one
+  // (StealthFcEmptyConfig), which has no rule, so the hint style and the
+  // antialias that reach the rasterizer are the declared ones and no host file
+  // decides them. A page reads the result with `getImageData`: the pixels of
+  // the same page move with the hint style alone.
   //
-  // These are TWO and not six: `FC_RGBA`, `FC_LCD_FILTER` and
-  // `FC_EMBEDDED_BITMAP` measure identical in every configuration tried, and
-  // stay where they are.
+  // Only these two are written here. The other parameters of the pattern are
+  // not read from the machine either, and they move the pixels too (run
+  // 45078210028): `FC_RGBA` comes from the declared pixel geometry through the
+  // system font options (StealthUpdateSystemFontOptions); `FC_LCD_FILTER` is
+  // not in the pattern, so Mozilla's own default applies; `FC_EMBEDDED_BITMAP`
+  // and `FC_AUTOHINT` are what FcDefaultSubstitute gives a pattern on the empty
+  // configuration (StealthFcEmptyConfig): embedded bitmaps on, autohint off.
   //
   // No fallback if the declaration is missing: that would mean asking the
   // machine again, and `StealthDeclarationGate` refuses to start before
@@ -160,57 +141,93 @@ void StealthDeclareTextOptions(FcPattern* aPattern) {
   }
 }
 
-void StealthDeclaredFontFile(FcPattern* aPattern, std::string& aFile,
-                             int& aIndex) {
-  // STEALTH: ask the PATTERN whether it names a file, instead of inferring it
-  // from the face having been created from memory.
-  //
-  // Mozilla's condition, right before, is `if (!face->GetFontData())`, that is
-  // a PROXY: "created from memory" stands for "has no file". For our bundle's
-  // faces that proxy is false - the bytes are the mapping OF a file, whose
-  // path and index we know - and the consequence was that the `UnscaledFont`
-  // was born without a path, `GetFontDescriptor` failed, and Gecko sent the
-  // font BYTES to WebRender: 65.9 MB in the parent process against 1.9 on an
-  // empty page (known bug B154).
-  //
-  // Upstream behavior does not move, case by case: a normal face leaves
-  // Mozilla's block with the file already written (or with the error it was);
-  // a face from data WITHOUT a file in the pattern (a page's font:
-  // `CreatePatternForFace` removes the fake name) leaves `file` empty as
-  // before. The only case that changes is ours, which was not foreseen before.
-  if (!aFile.empty()) {
-    return;
+// The pixel geometry of the declared screen, as the Windows engine reads it
+// (GFX_CLEARTYPE_PARAMS_STRUCTURE in gfxDWriteCommon.h, a Windows-only header).
+// The gate (StealthDeclarationGate.cpp) refuses a launch where it is missing.
+static const char kPixelStructurePref[] =
+    "gfx.font_rendering.cleartype_params.pixel_structure";
+// DWRITE_PIXEL_GEOMETRY.
+static const int32_t kPixelGeometryFlat = 0;
+static const int32_t kPixelGeometryRgb = 1;
+static const int32_t kPixelGeometryBgr = 2;
+
+bool StealthUpdateSystemFontOptions(gfxFcPlatformFontList* aList) {
+  int32_t antialias = CAIRO_ANTIALIAS_DEFAULT;
+  int32_t subpixelOrder = CAIRO_SUBPIXEL_ORDER_DEFAULT;
+  const int32_t geometry =
+      mozilla::Preferences::GetInt(kPixelStructurePref, -1);
+  if (geometry == kPixelGeometryFlat) {
+    antialias = CAIRO_ANTIALIAS_GRAY;
+  } else if (geometry == kPixelGeometryRgb) {
+    antialias = CAIRO_ANTIALIAS_SUBPIXEL;
+    subpixelOrder = CAIRO_SUBPIXEL_ORDER_RGB;
+  } else if (geometry == kPixelGeometryBgr) {
+    antialias = CAIRO_ANTIALIAS_SUBPIXEL;
+    subpixelOrder = CAIRO_SUBPIXEL_ORDER_BGR;
+  } else if (geometry >= 0) {
+    mozilla::gfx::StealthRefuse(
+        "%s is %d, not a DWRITE_PIXEL_GEOMETRY (0 flat, 1 rgb, 2 bgr)",
+        kPixelStructurePref, geometry);
   }
-  const FcChar8* fcFile;
-  int index;
-  if (FcPatternGetString(aPattern, FC_FILE, 0,
-                         const_cast<FcChar8**>(&fcFile)) == FcResultMatch &&
-      FcPatternGetInteger(aPattern, FC_INDEX, 0, &index) == FcResultMatch) {
-    aFile = reinterpret_cast<const char*>(fcFile);
-    aIndex = index;
+  if (mozilla::StaticPrefs::zoom_stealth_text_freetype_antialias() == 0) {
+    antialias = CAIRO_ANTIALIAS_NONE;
   }
+
+  // The list's own LCD filter stays what it is: none is declared.
+  mozilla::dom::SystemFontOptions current(0, 0, 0, 0);
+  StealthFcAccess::OptionsToIpc(aList, current);
+  const mozilla::dom::SystemFontOptions declared(
+      antialias, subpixelOrder, CAIRO_HINT_STYLE_DEFAULT, current.lcdFilter());
+  const bool changed = current.antialias() != declared.antialias() ||
+                       current.subpixelOrder() != declared.subpixelOrder() ||
+                       current.hintStyle() != declared.hintStyle() ||
+                       current.lcdFilter() != declared.lcdFilter();
+  StealthFcAccess::OptionsFromIpc(aList, declared);
+  return changed;
 }
 
-void StealthPreferFileUnscaledFont(
-    gfxFontconfigFontEntry* aEntry, RefPtr<UnscaledFontFontconfig>& aFont,
-    std::string& aFile, int aIndex, SharedFTFace* aFace) {
-  // STEALTH: the choice is made on `file`, not on `GetFontData()`. It is the
-  // same proxy corrected in StealthDeclaredFontFile: what decides whether an
-  // UnscaledFont can describe itself with a path is HAVING a path, not where
-  // the bytes came from.
-  //
-  // Mozilla has already chosen and cached; here only the bundle case is
-  // corrected (UnscaledFont without a path but a known file). The first entry,
-  // with no references left, dies and its weak pointer in the cache with it;
-  // the next lookup by (file, index) finds this one.
-  // `aFont->GetFile()` not empty: Mozilla has already used the path (and
-  // `aFile` has been moved, it must not be read).
-  if (!aFont->GetFile().empty() || aFile.empty()) {
-    return;
+FontFamily StealthDefaultFontForPlatform(
+    gfxFcPlatformFontList* aList,
+    FontVisibilityProvider* aFontVisibilityProvider, nsAtom* aLanguage) {
+  // Mozilla asks fontconfig for the first scalable font it suggests for the
+  // language, through a fake generic name; the answer is the host's. Here the
+  // family is the one the declaration names: the row "-moz-default" of the
+  // generics table, for the language group of the request.
+  nsAtom* lang = aLanguage ? aLanguage : nsGkAtoms::x_western;
+  const char* langGroup = gfxPlatformFontList::GetPrefLangName(
+      gfxPlatformFontList::GetFontPrefLangFor(lang));
+  nsAutoCString declared;
+  if (!StealthDeclaredGenericRow("-moz-default", langGroup, declared)) {
+    return FontFamily();
   }
-  aFont = new UnscaledFontFontconfig(std::move(aFile), aIndex, aFace);
-  StealthFcAccess::AddUnscaledFont(aEntry, aFont);
+  AutoTArray<FamilyAndGeneric, 1> families;
+  if (!aList->FindAndAddFamilies(aFontVisibilityProvider,
+                                 mozilla::StyleGenericFontFamily::None,
+                                 declared, &families,
+                                 gfxPlatformFontList::FindFamiliesFlags(0)) ||
+      families.IsEmpty()) {
+    return FontFamily();
+  }
+  return families[0].mFamily;
 }
+
+namespace mozilla::gfx {
+
+bool StealthIsBundleFontFile(const uint8_t* aData, uint32_t aLength,
+                             uint32_t aIndex) {
+  const nsDependentCSubstring path(reinterpret_cast<const char*>(aData),
+                                   aLength);
+  return StealthBundleFontList::Get()->IsFace(path, aIndex);
+}
+
+already_AddRefed<UnscaledFont> StealthBundleUnscaledFont(const uint8_t* aData,
+                                                         uint32_t aLength,
+                                                         uint32_t aIndex) {
+  const nsCString path(reinterpret_cast<const char*>(aData), aLength);
+  return MakeAndAddRef<UnscaledFontFontconfig>(path.get(), aIndex);
+}
+
+}  // namespace mozilla::gfx
 
 bool StealthPopulateSharedList(gfxFcPlatformFontList* aList) {
   return aList->StealthBundleOnly() &&
@@ -245,56 +262,45 @@ already_AddRefed<gfxFontEntry> StealthCreateBundleFontEntry(
 already_AddRefed<gfxFontEntry> StealthCreateBundleFontEntry(
     fontlist::Face* aFace, const fontlist::Family* aFamily,
     fontlist::FontList* aList) {
-  // Instantiate the face straight from its bundle file via FreeType;
-  // NewSharedFTFaceFromData takes the .ttc face index directly.
+  // Instantiate the face straight from its bundle file via FreeType, over the
+  // bytes of the ONE mapping of that file.
   const nsCString file(aFace->mDescriptor.AsString(aList));
-  // Stealth: ONE mapping per FILE, lent to every face - the same thing
-  // Windows does, with the same object and the same lifetime.
+  // Stealth: ONE mapping per FILE, shared by every face - the same thing
+  // Windows does, with the same blob and the same lifetime.
   //
-  // How we got here, in two steps. First FreeType received a `malloc` copy of
-  // the whole file PER FACE, owned and freed by the old FTUserFontData, and
-  // invisible to about:memory: measured 2026-08-14 on a page that touches 1,
-  // 10, 34 and 68 families, the unclassified heap of the content process was
-  // 0.6, 9.0, 98.7 and 319.9 MB, that is ~1.7 times the bytes of the files
-  // touched - which is the faces/families ratio (129/68).
+  // How we got here, in steps. First FreeType received a `malloc` copy of the
+  // whole file PER FACE, invisible to about:memory: measured 2026-08-14 on a
+  // page that touches 1, 10, 34 and 68 families, the unclassified heap of the
+  // content process was 0.6, 9.0, 98.7 and 319.9 MB, that is ~1.7 times the
+  // bytes of the files touched - which is the faces/families ratio (129/68).
+  // Then the bytes were lent through a flag and a constructor added to
+  // Mozilla's FontData. Now they are lent through types of ours
+  // (StealthBundleFTFace.h): the face is opened over the mapping with a stream
+  // that holds the blob, so the bytes live as long as the face does, and
+  // FontData is the tag's again.
   //
-  // Then (step 5.2m) we moved to the constructor by PATH, which made CloneFace
-  // call `Factory::NewFTFace(path, index)`: no copy, but a second
-  // implementation. Windows mapped the file and lent it to the DWrite stream,
-  // Linux let FreeType open the file: two different answers to the same
-  // question, and two CloneFace branches that also diverge in OTHER ways - the
-  // by-path branch does NOT call `FT_Select_Charmap`, while the in-memory one
-  // selects UNICODE or MS_SYMBOL. That is, on Linux the faces were born with
-  // the charmap FreeType picks by itself, diverging not only from Windows but
-  // from upstream.
-  //
-  // Now the two platforms do the same thing: `GetFaceBlob` maps the file once
-  // and keeps it in an immortal cache, `FT_New_Memory_Face` borrows those bytes
-  // without copying them (that is the contract of the call), and the in-memory
-  // branch (from Firefox 159 `Factory::NewSharedFTFaceFromData`, before that
-  // `FTUserFontData::CloneFace`) puts the charmap selection back. The pages
-  // become the FILE's on both: shared by the operating system between
-  // processes, and evictable instead of swappable.
+  // The face has a PATH and no FontData, so Mozilla's own file branches run
+  // for it: CloneFace opens the path, CreateFontInstance reads FC_FILE and
+  // FC_INDEX from the pattern, the table reads go through FreeType and
+  // HarfBuzz by face index. A face with no path is REFUSED here: nothing
+  // downstream could describe it, and WebRender would be sent its bytes.
   auto* bundle = StealthBundleFontList::Get();
   RefPtr<StealthBundleFontList::FileBlob> blob = bundle->GetFaceBlob(file);
   if (!blob || !blob->Length()) {
     return nullptr;
   }
-  RefPtr<FontData> lent =
-      new FontData(blob->Data(), blob->Length(), FontData::Borrowed::Yes);
-  RefPtr<SharedFTFace> face =
-      Factory::NewSharedFTFaceFromData(lent, aFace->mIndex);
-  if (!face) {
+  nsAutoCString facePath;
+  if (!StealthBundleFontList::GetFacePath(file, facePath) ||
+      facePath.IsEmpty()) {
+    NS_WARNING(
+        "StealthCreateBundleFontEntry: the bundle file has no path; no entry "
+        "is made for it");
     return nullptr;
   }
-  // The PATH must be declared together with the bytes, or WebRender receives
-  // the bytes. It is not a second source: it is the same function that
-  // resolves the blob above, `GetFacePath`, which resolves through the same
-  // directory as `GetFaceBlob`. If the path is missing we carry on anyway - the
-  // font draws, only the copy is paid - so here we do NOT refuse.
-  nsAutoCString facePath;
-  if (!StealthBundleFontList::GetFacePath(file, facePath)) {
-    facePath.Truncate();
+  RefPtr<SharedFTFace> face =
+      StealthCreateBundleSharedFTFace(blob, facePath, aFace->mIndex);
+  if (!face) {
+    return nullptr;
   }
   nsAutoCString name(aFamily->DisplayName().AsString(aList));
   RefPtr fe = MakeRefPtr<gfxFontconfigFontEntry>(
@@ -302,9 +308,7 @@ already_AddRefed<gfxFontEntry> StealthCreateBundleFontEntry(
   // The data-font constructor builds its pattern with CreatePatternForFace,
   // which drops the file; it is declared again here, on the entry's own
   // pattern, before anything reads it.
-  StealthDeclareFontFile(fe->GetPattern(),
-                         facePath.IsEmpty() ? nullptr : facePath.get(),
-                         aFace->mIndex);
+  StealthDeclareFontFile(fe->GetPattern(), facePath.get(), aFace->mIndex);
   // Wire the entry back to its shared-list face, exactly as the non-stealth
   // path of CreateFontEntry does and as the CoreText bundle-only branch
   // (CoreTextFontList.cpp, CreateFontEntry) does. This branch omitted it -

@@ -49,10 +49,10 @@
   "function": "nsresult xpc::CreateSandboxObject(JSContext* cx, MutableHandleValue vp,",
   "kind": "add",
   "form": "anchor",
-  "line": "    mozilla::StealthSetHybridXrays(priv, options);  // STEALTH-HOOK(automation/hybrid-xrays)",
+  "line": "    mozilla::StealthSetHybridXrays(priv, options, sandbox, principal);  // STEALTH-HOOK(automation/hybrid-xrays)",
   "test": "wrapper:tests/test_the_callers_code_is_not_counted_e2e.py::test_the_token_field_is_found_without_the_page_counting",
   "anchor": "the closing line of the branch of the if (ExistingCompartment) {...} else {...} block that sets the compartment flags",
-  "why": "the two lines are one per branch of Mozilla's if (the reused branch checks, the new one writes); they are not merged into one line after the if (G18)"
+  "why": "the two lines are one per branch of Mozilla's if (the reused branch checks, the new one writes); they are not merged into one line after the if (G18); it also passes the sandbox object and the principal of the call (parameters of xpc::CreateSandboxObject, not locals of a block), which StealthSetHybridXrays gives the realm's stack principal (js/src/vm StealthStackPrincipal.h)"
  },
  {
   "file": "js/xpconnect/src/Sandbox.cpp",

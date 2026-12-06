@@ -1,5 +1,31 @@
 [
  {
+  "file": "gfx/2d/Factory.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"mozilla/gfx/StealthBundleFontFile.h\"  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcDescriptor.AFileOfTheManifestIsMadeFromItsOwnPathAndIndex"
+ },
+ {
+  "file": "gfx/2d/Factory.cpp",
+  "function": "already_AddRefed<UnscaledFont> Factory::CreateUnscaledFontFromFontDescriptor(",
+  "kind": "add",
+  "form": "anchor",
+  "line": "      if (StealthIsBundleFontFile(aData, aDataLength, aIndex)) return StealthBundleUnscaledFont(aData, aDataLength, aIndex);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcDescriptor.AFileOfTheManifestIsMadeFromItsOwnPathAndIndex",
+  "anchor": "case FontType::FONTCONFIG: of the MOZ_WIDGET_GTK branch of the switch, before the return of UnscaledFontFontconfig::CreateFromFontDescriptor",
+  "why": "the check belongs to one case of a switch over every font type: a guard at the head of the function would run for all of them, and a wrap of the return line would rewrite Mozilla's line (port-06) when Mozilla's call must stay untouched as the fallback for any descriptor the bundle does not list"
+ },
+ {
+  "file": "gfx/2d/moz.build",
+  "function": "EXPORTS.mozilla.gfx += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "EXPORTS.mozilla.gfx += [\"StealthBundleFontFile.h\"]  # STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcDescriptor.AFileOfTheManifestIsMadeFromItsOwnPathAndIndex"
+ },
+ {
   "file": "gfx/tests/gtest/moz.build",
   "function": "if CONFIG[\"OS_TARGET\"] != \"Android\":",
   "kind": "add",
@@ -164,30 +190,6 @@
  },
  {
   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-  "function": "bool gfxFontconfigFontEntry::HasFontTableInternal(uint32_t aTableTag) {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (bool rv; StealthFaceDataHasTable(this, aTableTag, &rv)) return rv;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFcBundleFonts.FaceDataTableFallsThroughForAFaceWithAFile",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "A guard is the first statement of gfxFontconfigFontEntry::HasFontTableInternal: any later line lets Mozilla's body run first, and every other line of the function is as busy."
-  }
- },
- {
-  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-  "function": "hb_blob_t* gfxFontconfigFontEntry::GetFontTableInternal(uint32_t aTableTag) {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (hb_blob_t* rv; StealthFaceDataTable(this, aTableTag, &rv)) return rv;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFcBundleFonts.FaceDataTableFallsThroughForAFaceWithAFile",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "A guard is the first statement of gfxFontconfigFontEntry::GetFontTableInternal: any later line lets Mozilla's body run first, and every other line of the function is as busy."
-  }
- },
- {
-  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
   "function": "static void PrepareFontOptions(FcPattern* aPattern, int* aOutLoadFlags,",
   "kind": "add",
   "form": "notice",
@@ -196,23 +198,11 @@
  },
  {
   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-  "function": "gfxFont* gfxFontconfigFontEntry::CreateFontInstance(",
+  "function": "gfxFcPlatformFontList::gfxFcPlatformFontList()",
   "kind": "add",
-  "form": "anchor",
-  "line": "  StealthDeclaredFontFile(renderPattern, file, index);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFcFontList.DeclaredFontFile",
-  "anchor": "if (!face->GetFontData()) {...} (the statement that fills file and index)",
-  "why": "it completes `file` and `index`, which that statement leaves empty for a face made from data, and the locals it reads (renderPattern, file, index) exist only at this point; no guard, wrap or notice at the head of the function can see them"
- },
- {
-  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-  "function": "gfxFont* gfxFontconfigFontEntry::CreateFontInstance(",
-  "kind": "add",
-  "form": "anchor",
-  "line": "    StealthPreferFileUnscaledFont(this, unscaledFont, file, index, ftFace);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFcFontList.PreferFileUnscaledFont",
-  "anchor": "mUnscaledFontCache.Add(unscaledFont);",
-  "why": "G30, last line of the block: it replaces the UnscaledFont Mozilla has just chosen and cached (ftFace->GetFontData() ? ... : ...) with one built on the path, and needs the locals unscaledFont, file, index and ftFace; the variant that does the Add once instead of twice (design row Fc9 'moved') is not done: G18, Q4"
+  "form": "notice",
+  "line": "  StealthFcEmptyConfig();  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcEmptyConfig.HookedBeforeTheFontList"
  },
  {
   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
@@ -258,6 +248,14 @@
  },
  {
   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
+  "function": "FontFamily gfxFcPlatformFontList::GetDefaultFontForPlatform(",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (gfxPlatformFontList::StealthBundleOnly()) return StealthDefaultFontForPlatform(this, aFontVisibilityProvider, aLanguage);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcDeclaredFamilies.MozDefaultIsTheDeclaredRow"
+ },
+ {
+  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
   "function": "bool gfxFcPlatformFontList::FindAndAddFamiliesLocked(",
   "kind": "add",
   "form": "guard",
@@ -274,12 +272,28 @@
   "test": "gtest:StealthFontListHooks.UsePrefFontList"
  },
  {
+  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
+  "function": "bool gfxFcPlatformFontList::UpdateSystemFontOptions() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (gfxPlatformFontList::StealthBundleOnly()) return StealthUpdateSystemFontOptions(this);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcDeclaredOptions.TheFontListBuildReadsTheDeclaration"
+ },
+ {
   "file": "gfx/thebes/gfxFcPlatformFontList.h",
   "function": "struct default_delete<FcObjectSet> {",
   "kind": "add",
   "form": "member",
   "line": "  friend struct StealthFcAccess;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFcFontList.PreferFileUnscaledFont"
+  "test": "gtest:StealthFcBundleFonts.EveryFaceIsOpenedOverTheMappingWithItsPath"
+ },
+ {
+  "file": "gfx/thebes/gfxFcPlatformFontList.h",
+  "function": "class gfxFontconfigFont final : public gfxFT2FontBase {",
+  "kind": "add",
+  "form": "member",
+  "line": "  friend struct StealthFcAccess;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcDeclaredOptions.SubpixelOrderFollowsTheDeclaredGeometry"
  },
  {
   "file": "gfx/thebes/gfxPlatformFontList.cpp",
@@ -350,14 +364,6 @@
   "test": "wrapper:tests/test_the_font_list_is_the_bundle_e2e.py::test_the_font_list_is_the_bundle_and_nothing_else",
   "anchor": "the if/else that fills the missing cmaps of an initialized family (before `if (aLoadCmaps && aFamily->IsInitialized())`)",
   "why": "it runs after BOTH branches of Mozilla's `if (!aFamily->IsInitialized())` and before SetupFamilyCharMap, which reads the cmaps it loads; the locals list and aFamily exist only there"
- },
- {
-  "file": "gfx/thebes/gfxPlatformFontList.cpp",
-  "function": "static void GetSystemUIFontFamilies(",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthSystemUIFamilies(aFamilies)) return;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFontList.SystemUiIsSegoeUi"
  },
  {
   "file": "gfx/thebes/gfxPlatformFontList.cpp",
@@ -459,5 +465,29 @@
   "form": "registration",
   "line": "include(\"StealthFcFontList.mozbuild\")  # STEALTH-HOOK(fingerprint/fonts/font-list)",
   "test": "wrapper:tests/test_bundle_font_names_e2e.py::test_src_local_resolves_a_bundled_postscript_name_and_not_a_host_only_name"
+ },
+ {
+  "file": "widget/gtk/nsLookAndFeel.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthFcEmptyConfig.h\"  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcEmptyConfig.HookedBeforeTheFontList"
+ },
+ {
+  "file": "widget/gtk/nsLookAndFeel.cpp",
+  "function": "nsLookAndFeel::nsLookAndFeel() {",
+  "kind": "add",
+  "form": "notice",
+  "line": "  StealthFcEmptyConfig();  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcEmptyConfig.HookedBeforeTheFontList"
+ },
+ {
+  "file": "widget/gtk/nsLookAndFeel.cpp",
+  "function": "char16_t nsLookAndFeel::GetPasswordCharacterImpl() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthAnswersPasswordCharacter()) return StealthPasswordCharacter(mSystemTheme.mInvisibleCharacter);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthPasswordCharacterCore.BundleOnlyAnswersWindows"
  }
 ]

@@ -11,6 +11,7 @@
 #include "mozilla/AlreadyAddRefed.h"
 #include "mozilla/FunctionRef.h"
 #include "mozilla/MemoryReporting.h"
+#include "mozilla/Mutex.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/ServoStyleConsts.h"
 #include "mozilla/intl/UnicodeScriptCodes.h"
@@ -227,6 +228,12 @@ class StealthBundleFontList final {
   // directory. False if the path cannot be built.
   static bool GetFacePath(const nsACString& aFile, nsACString& aOut);
 
+  // Whether aPath is the absolute path (GetFacePath) of a file of the manifest
+  // and aIndex is the index of one of that file's faces: the descriptor a
+  // screenshot sends for a bundle font. Any other path, a file next to the
+  // bundle that the manifest does not list included, is false.
+  bool IsFace(const nsACString& aPath, uint32_t aIndex) const;
+
   // Does aEntry's character map belong in the shared font list?
   // Every backend's ReadCMAP asked `!IsUserFont() && mShmemFace`, four copies of
   // one rule, and that rule is WRONG for a bundled face: it is constructed from
@@ -342,10 +349,15 @@ class StealthBundleFontList final {
   nsTArray<mozilla::fontlist::Family::InitData> mFamilies;
   // family lookup key (lowercased display name) -> its faces (raw, copyable)
   nsTHashMap<nsCStringHashKey, nsTArray<StealthBundleFace>> mFaces;
+  // Guards mFileCache. A LEAF: nothing is called into the font list, into
+  // FreeType, DirectWrite or Mozilla's code while it is held (the mapping and
+  // the read of a file are done under it on purpose: two threads asking for
+  // the same file must get ONE blob, mapped once).
+  mutable mozilla::Mutex mFileCacheLock{"StealthBundleFontList::mFileCache"};
   // file name -> its bytes, so the N faces of a .ttc share ONE copy. Never
-  // cleared: this object is deliberately leaked and lives for the process, which
-  // is what lets a borrowed pointer into a blob stay valid without a keepalive.
-  nsTHashMap<nsCStringHashKey, RefPtr<FileBlob>> mFileCache;
+  // cleared: this object is deliberately leaked and lives for the process.
+  nsTHashMap<nsCStringHashKey, RefPtr<FileBlob>> mFileCache
+      MOZ_GUARDED_BY(mFileCacheLock);
   // lowercased alias name -> target family display name
   nsTHashMap<nsCStringHashKey, nsCString> mAliases;
 
@@ -435,15 +447,20 @@ void StealthLoadMissingCharacterMaps(
         mozilla::fontlist::Face*)>
         aCreateFontEntry);
 
-// font-family: system-ui resolves to the Windows UI font on every host. Always
-// true: the hook in GetSystemUIFontFamilies is a guard, `if (...) return;`.
-bool StealthSystemUIFamilies(nsTArray<nsCString>& aFamilies);
-
 // The declared generic family for (aGeneric, aLang), read from
 // zoom.stealth.fonts.generics. False when there is none. Public so a gtest can
-// drive it.
+// drive it. (font-family: system-ui has no row: Mozilla computes it from the
+// declared ui.font.menu.)
 bool StealthDeclaredGenericFont(mozilla::StyleGenericFontFamily aGeneric,
                                 const char* aLang, nsACString& aOut);
+
+// The same lookup by the name the table's first column holds, for a keyword
+// that is no StyleGenericFontFamily: "-moz-default" is the family of
+// gfxFcPlatformFontList::GetDefaultFontForPlatform. aLang is a langgroup name
+// as the table writes it ("x-western"); an exact match wins over the row with
+// an empty lang.
+bool StealthDeclaredGenericRow(const char* aGeneric, const char* aLang,
+                               nsACString& aOut);
 
 // Prepends the declared generic (index 0 = highest priority) when aBundleOnly.
 void StealthPrependDeclaredGeneric(bool aBundleOnly,

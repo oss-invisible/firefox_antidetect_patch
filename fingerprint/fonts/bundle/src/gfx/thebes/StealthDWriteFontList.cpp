@@ -102,8 +102,8 @@
 
 #include <string>
 
-#include "FontData.h"
 #include "SharedFontList-impl.h"
+#include "StealthBundleDWriteFile.h"
 #include "StealthBundleFontList.h"
 #include "gfxDWriteCommon.h"
 #include "gfxFontUtils.h"
@@ -131,31 +131,30 @@ already_AddRefed<gfxFontEntry> gfxDWriteFontList::CreateStealthBundleFontEntry(
   // nsTArray, and a malloc+memcpy) of which the DWrite stream then kept a
   // fourth permanently, PER FACE. On the 35.4 MB .ttc with two faces that was
   // 106 MB resident where 35.4 is enough, and the bundle is 218.7 MB over 126
-  // files. The borrow is safe because the cache is immortal by construction:
-  // StealthBundleFontList is deliberately leaked and never clears it.
+  // files. The bytes stay valid because the stream DirectWrite reads
+  // through holds a reference on the blob (StealthBundleFontStream).
   RefPtr<StealthBundleFontList::FileBlob> blob = bundle->GetFaceBlob(file);
   if (!blob || !blob->Length()) {
     return nullptr;
   }
-  // The FontData only lends the cache's bytes (it never frees them), and
-  // Mozilla's own CreateCustomFontFile makes the stream that holds it; the
-  // FreeType path in StealthFcFontList.cpp lends them the same way.
-  RefPtr<FontData> lent =
-      new FontData(blob->Data(), blob->Length(), FontData::Borrowed::Yes);
-  RefPtr<gfxDWriteFontFileStream> stream;
-  RefPtr<IDWriteFontFile> fontFile;
-  HRESULT hr = gfxDWriteFontFileLoader::CreateCustomFontFile(
-      lent, getter_AddRefs(fontFile), getter_AddRefs(stream));
-  if (FAILED(hr)) {
+  // Our stream hands DirectWrite the cache's bytes: it holds the blob, answers
+  // with pointers into the mapping and copies nothing (StealthBundleDWriteFile.h).
+  // FontData is not involved.
+  RefPtr<IDWriteFontFile> fontFile = StealthCreateBundleFontFile(blob);
+  if (!fontFile) {
     return nullptr;
   }
   nsAutoCString uniqueName;
   if (NS_FAILED(gfxFontUtils::MakeUniqueUserFontName(uniqueName))) {
     return nullptr;
   }
+  // The constructor with a stream is the one that marks the entry as a data
+  // font (mIsDataUserFont), which the bundle's cmap publication needs. The
+  // stream is ours and lives in StealthBundleFontLoader's table, so the entry
+  // is given none: every use of mFontFileStream in Mozilla's file is null-safe.
   RefPtr entry = MakeRefPtr<gfxDWriteFontEntry>(
-      uniqueName, fontFile, stream, aFace->mWeight, aFace->mWidth,
-      aFace->mStyle);
+      uniqueName, fontFile, static_cast<gfxDWriteFontFileStream*>(nullptr),
+      aFace->mWeight, aFace->mWidth, aFace->mStyle);
   entry->mBundleFaceIndex = aFace->mIndex;
   // The path must be declared together with the bytes: it is the same function
   // that resolves the blob above, so it is not a second source. If it is

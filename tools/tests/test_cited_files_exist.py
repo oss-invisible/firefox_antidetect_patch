@@ -44,6 +44,7 @@ GENERATED = {"file", "function", "kind", "form", "line", "removed"}      # field
 ALLOWED = {         # {(citing file, cited name): reason}; a row needs a real case
     ("tools/engine.py", "tools/inventory.json"): "the series check that refuses the retired legacy file names it: the file must not exist",
     ("tools/hook_contract.py", "STEALTH_X.md"): "a placeholder in the example of the shape of a link line (G64), not a citation of a file",
+    ("tools/tests/test_no_seconds_in_tests.py", "tools/not_a_test.py"): "a file the test plants in its own temporary tree, to show a tool is out of the scan: not a citation",
 }
 SKIP_DIRS = {".git", "node_modules", "__pycache__"}
 

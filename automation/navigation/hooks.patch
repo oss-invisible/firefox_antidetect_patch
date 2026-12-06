@@ -117,7 +117,7 @@ index aedd997bccbb025c0cb24e201c307058b7935a6d..8614ee3d2989b30617b4bc71eda82cb6
  
  FINAL_LIBRARY = "xul-gtest"
 diff --git a/netwerk/base/LoadInfo.cpp b/netwerk/base/LoadInfo.cpp
-index 9d64a00363fcfcdd6f2d99c40b085b0651f7b0b7..fc0743b96cadf81766bd6c314c9282b039f349bc 100644
+index 9d64a00363fcfcdd6f2d99c40b085b0651f7b0b7..d388062891c25c59593b899d36094011d8a298f8 100644
 --- a/netwerk/base/LoadInfo.cpp
 +++ b/netwerk/base/LoadInfo.cpp
 @@ -53,6 +53,8 @@
@@ -133,7 +133,7 @@ index 9d64a00363fcfcdd6f2d99c40b085b0651f7b0b7..fc0743b96cadf81766bd6c314c9282b0
        mSchemelessInput(rhs.mSchemelessInput),
        mUserNavigationInvolvement(rhs.mUserNavigationInvolvement),
        mSkipHTTPSUpgrade(rhs.mSkipHTTPSUpgrade) {
-+  StealthLoadInfoCopied(this, rhs);  // STEALTH-HOOK(automation/navigation)
++  StealthLoadInfoCopied(this, rhs.mJugglerLoadIdentifier);  // STEALTH-HOOK(automation/navigation)
  }
  
  LoadInfo::LoadInfo(

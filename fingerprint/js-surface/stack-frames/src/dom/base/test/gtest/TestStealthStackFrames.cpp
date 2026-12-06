@@ -28,9 +28,12 @@
 #include "js/SourceText.h"
 #include "js/Stack.h"
 #include "js/Value.h"
+#include "js/Wrapper.h"
 #include "jsapi.h"
 #include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/glean/fog_ffi_generated.h"
+#include "nsContentUtils.h"
+#include "nsIXPConnect.h"
 #include "nsString.h"
 #include "xpcpublic.h"
 
@@ -324,4 +327,256 @@ TEST(StealthStackFrames, TheV8FormatEndsWithoutANewlineWhenAPageFrameFollowsJugg
   EXPECT_NE(through.back(), '\n') << through;
   EXPECT_EQ(through.find("jugRelayV"), std::string::npos) << through;
   EXPECT_NE(control.find("pageRelayW"), std::string::npos) << control;
+}
+
+// The stack principal (feature fingerprint/js-surface/stack-frames). The world Juggler evaluates a page's script in is a
+// sandbox made with `hybridXrays`: it has the page's principal, so its frames, tagged with it, were read by a page function
+// that the world called (in `new Error().stack`, and its function in `.caller`). A realm made with `hybridXrays` has a stack
+// principal, an ExpandedPrincipal of the page's, that the page does not subsume: its frames are not the page's to read.
+//
+// The setup is Juggler's own (juggler/content/FrameTree.js, _createGlobal, kind 'caller'): a page-like global (a sandbox of a
+// content principal) and, with it as `sandboxPrototype`, a sandbox of the same principal made with `wantXrays: false` and
+// `hybridXrays: true`. Both are made by a script that runs in a sandbox of the system principal, which has Components; the
+// page's functions are evaluated in the page, the world's code in the world, as the evaluate of Juggler does, and what the
+// world's code gives back is a string.
+namespace {
+
+constexpr char kStackPrincipalDriverFile[] = "resource://gre/modules/stack_principal_driver.js";
+constexpr char kStackPrincipalSeparator[] = "#####";
+
+struct StackPrincipalWorld {
+  mozilla::dom::AutoJSAPI mJsapi;
+  JSContext* mCx = nullptr;
+  JS::PersistentRooted<JSObject*> mDriver;
+
+  // False when the page and the world were not made (the failure is reported).
+  bool Init() {
+    nsCString empty;
+    EXPECT_EQ(NS_OK, mozilla::glean::impl::fog_test_reset(&empty, &empty));
+    MOZ_ALWAYS_TRUE(mJsapi.Init(xpc::PrivilegedJunkScope()));
+    mCx = mJsapi.cx();
+    nsIXPConnect* xpc = nsContentUtils::XPConnect();
+    JS::Rooted<JSObject*> sandbox(mCx);
+    if (!xpc || NS_FAILED(xpc->CreateSandbox(mCx, nsContentUtils::GetSystemPrincipal(), sandbox.address()))) {
+      ADD_FAILURE() << "no sandbox of the system principal";
+      return false;
+    }
+    // CreateSandbox hands back a wrapper in the caller's realm.
+    mDriver.init(mCx, js::UncheckedUnwrap(sandbox));
+    JSAutoRealm ar(mCx, mDriver.get());
+    JS::Rooted<JS::Value> result(mCx);
+    if (!Run(mCx, kStackPrincipalDriverFile,
+             u"var Cu = Components.utils;"
+             u"var page = Cu.Sandbox('https://example.test/', {sandboxName: 'page', wantXrays: false});"
+             u"var world = Cu.Sandbox('https://example.test/', {sandboxName: 'world', sandboxPrototype: page,"
+             u"  wantComponents: false, wantExportHelpers: false, wantXrays: false, hybridXrays: true});"
+             u"function evalPage(src) { return Cu.evalInSandbox(src, page, 'latest', 'https://example.test/stack_principal_page.js', 1); }"
+             u"function evalWorld(src) { return Cu.evalInSandbox(src, world, 'latest', 'https://example.test/stack_principal_world.js', 1); }",
+             &result)) {
+      JS_ClearPendingException(mCx);
+      ADD_FAILURE() << "the page and the world were not made";
+      return false;
+    }
+    return true;
+  }
+
+  // The page's code: functions that the world calls.
+  void DefineInPage(const char16_t* aSource) {
+    std::string unused;
+    EvalIn(u"evalPage", aSource, &unused, /* aWantString = */ false);
+  }
+
+  // The string that the world's code gives back.
+  std::string RunInWorld(const char16_t* aSource) {
+    std::string out;
+    EvalIn(u"evalWorld", aSource, &out, /* aWantString = */ true);
+    return out;
+  }
+
+ private:
+  void EvalIn(const char16_t* aFunction, const char16_t* aSource, std::string* aOut, bool aWantString) {
+    JSAutoRealm ar(mCx, mDriver.get());
+    std::u16string call = std::u16string(aFunction) + u"('";
+    for (const char16_t* c = aSource; *c; c++) {
+      if (*c == u'\'' || *c == u'\\') call += u'\\';
+      call += *c;
+    }
+    call += u"')";
+    JS::Rooted<JS::Value> result(mCx);
+    if (!Run(mCx, kStackPrincipalDriverFile, call.c_str(), &result)) {
+      JS_ClearPendingException(mCx);
+      ADD_FAILURE() << "the evaluation threw";
+      return;
+    }
+    if (aWantString) {
+      *aOut = StackString(mCx, result);
+    }
+  }
+};
+
+}  // namespace
+
+// (1) A page function that the world calls reads, in `new Error().stack`, the page's frames and no frame of the world. Red on
+// the engine without the stack principal at the EXPECT_EQ on stack_principal_world.js (and on the world's function name): the
+// world's frame is in the string, tagged with the page's principal. The first two EXPECT_NE are the control: the stack is the
+// real one.
+TEST(StealthStackFrames, APageFunctionTheWorldCallsReadsOnlyThePagesFramesInTheStack)
+{
+  StackPrincipalWorld w;
+  ASSERT_TRUE(w.Init());
+  w.DefineInPage(u"function stackPrincipalProbe() { return new Error().stack; }");
+  const std::string stack = w.RunInWorld(
+      u"function stackPrincipalFromWorld() { return stackPrincipalProbe(); } stackPrincipalFromWorld()");
+  EXPECT_NE(stack.find("stackPrincipalProbe@"), std::string::npos) << stack;
+  EXPECT_NE(stack.find("stack_principal_page.js"), std::string::npos) << stack;
+  EXPECT_EQ(stack.find("stack_principal_world.js"), std::string::npos) << stack;
+  EXPECT_EQ(stack.find("stackPrincipalFromWorld"), std::string::npos) << stack;
+  EXPECT_EQ(stack.find("stack_principal_driver.js"), std::string::npos) << stack;
+}
+
+// (2) The caller of a page function that the world called is null for the page: neither the function's own `.caller` nor
+// `arguments.callee.caller` gives the world's function. Red on the engine without the stack principal at the first two
+// EXPECT_EQ("null", ...): the getter gives the world's function, and String() of it is its source text. The control is a
+// page function called by a page function: its caller is that function, as before.
+TEST(StealthStackFrames, ThePagesFunctionReadsNullAsTheCallerOfAFunctionOfTheWorld)
+{
+  StackPrincipalWorld w;
+  ASSERT_TRUE(w.Init());
+  w.DefineInPage(u"function stackPrincipalNamed() { return String(stackPrincipalNamed.caller); }"
+                 u"function stackPrincipalCallee() { return String(arguments.callee.caller); }"
+                 u"function stackPrincipalPageCaller() { return stackPrincipalNamed(); }");
+  EXPECT_EQ("null", w.RunInWorld(u"function stackPrincipalWorldNamed() { return stackPrincipalNamed(); } stackPrincipalWorldNamed()"));
+  EXPECT_EQ("null", w.RunInWorld(u"function stackPrincipalWorldCallee() { return stackPrincipalCallee(); } stackPrincipalWorldCallee()"));
+  const std::string pageCaller = w.RunInWorld(u"stackPrincipalPageCaller()");
+  EXPECT_NE(pageCaller, "null");
+  EXPECT_NE(pageCaller.find("stackPrincipalNamed()"), std::string::npos) << pageCaller;
+}
+
+// (3) The page's own chain keeps its three frames: a() calls b(), which calls the probe, and the world called a(). Red on the
+// engine without the stack principal only at the last EXPECT_EQ (the world's file); the frames and their order are the same
+// there (the page's frames are shown as before), and this is what the test pins: the stack principal hides the world's
+// frames and nothing else.
+TEST(StealthStackFrames, APageChainKeepsItsThreeFramesWhenTheWorldStartedIt)
+{
+  StackPrincipalWorld w;
+  ASSERT_TRUE(w.Init());
+  w.DefineInPage(u"function stackPrincipalProbe() { return new Error().stack; }"
+                 u"function stackPrincipalB() { return stackPrincipalProbe(); }"
+                 u"function stackPrincipalA() { return stackPrincipalB(); }");
+  const std::string stack = w.RunInWorld(u"stackPrincipalA()");
+  const size_t probe = stack.find("stackPrincipalProbe@");
+  const size_t b = stack.find("stackPrincipalB@");
+  const size_t a = stack.find("stackPrincipalA@");
+  ASSERT_NE(probe, std::string::npos) << stack;
+  ASSERT_NE(b, std::string::npos) << stack;
+  ASSERT_NE(a, std::string::npos) << stack;
+  EXPECT_LT(probe, b);
+  EXPECT_LT(b, a);
+  EXPECT_EQ(stack.find("stack_principal_world.js"), std::string::npos) << stack;
+}
+
+// (4) The world still sees its own frames: an error that the world's code throws, read by the world's code, carries the frame
+// of the function that threw it and the world's file, and in the same run the page's function reads a stack without them. The
+// first two EXPECT_NE are green on the engine without the stack principal (the world's frames were the page's); the last
+// EXPECT_EQ is the one that is red there. Together they fail on an engine that hides the frames from the page by hiding them
+// from the world too.
+TEST(StealthStackFrames, AnErrorTheWorldThrowsCarriesTheWorldsFrameForTheWorldAndNotForThePage)
+{
+  StackPrincipalWorld w;
+  ASSERT_TRUE(w.Init());
+  w.DefineInPage(u"function stackPrincipalProbe() { return new Error().stack; }");
+  const std::string both = w.RunInWorld(
+      u"var ownStack; function stackPrincipalThrower() { throw new Error('boom'); }"
+      u"try { stackPrincipalThrower(); } catch (e) { ownStack = e.stack; }"
+      u"ownStack + '#####' + stackPrincipalProbe()");
+  const size_t at = both.find(kStackPrincipalSeparator);
+  ASSERT_NE(at, std::string::npos) << both;
+  const std::string own = both.substr(0, at);
+  const std::string page = both.substr(at + sizeof(kStackPrincipalSeparator) - 1);
+  EXPECT_NE(own.find("stackPrincipalThrower@"), std::string::npos) << own;
+  EXPECT_NE(own.find("stack_principal_world.js"), std::string::npos) << own;
+  EXPECT_NE(page.find("stackPrincipalProbe@"), std::string::npos) << page;
+  EXPECT_EQ(page.find("stack_principal_world.js"), std::string::npos) << page;
+}
+
+// (5) The location an Error carries is the page's. The constructor of Error writes fileName, lineNumber and columnNumber into
+// the error from the first frame that the iterator of the stack (NonBuiltinFrameIter, ErrorObject.cpp) shows, and the page
+// reads them as data properties of the error: no read-time filter is there to hide the world's. The iterator shows a frame when
+// the principals it was given subsume the principals of the frame's realm (FrameIter::principalsSubsumeFrame); the frames of
+// the world are tagged with its stack principal (StealthTagPrincipals), which the page's principals do not subsume, and the
+// constructor gives the iterator the principals of the realm (Mozilla's call: the page's, also in the world, whose realm keeps
+// the page's principal), because the fields are a snapshot that any reader gets, the world and the page alike.
+//
+// Case 1: the page function that the world calls makes the error: its first frame is the page's own, the fields are the page's
+// on any engine (the control, green on e5fb16b8ad). Case 2: the page function calls back into a world function that throws,
+// and catches: the error is made in the world, its first frame is the world's function. Red on the engine without the stack
+// principal at the two EXPECT_EQ on stack_principal_world.js (fileName and the line): the fields are the world's. With it, the
+// world's frame is left out and the fields are those of the page function that called it.
+// Case 3: the world reads the fileName of an error it made itself, inside a function the page called: the first page-visible
+// frame, the page function that called the world, never the world's own file. Red on the engine that gives the iterator the
+// stack principal (f4c3e81cfe) at the EXPECT_EQ on stack_principal_world.js.
+// Case 4: the world calls Error.captureStackTrace(obj) inside a function the page called: the string stored in obj.stack is a
+// snapshot that any reader gets (no read-time filter on a data property), so it holds the page's frame and not the world's. Red on
+// 21e5d33c83, where exn_captureStackTrace built the string with the stack principal, which subsumes the world's frames.
+TEST(StealthStackFrames, AnErrorAPageCanReadNeverCarriesALocationOfTheWorld)
+{
+  StackPrincipalWorld w;
+  ASSERT_TRUE(w.Init());
+  w.DefineInPage(u"var stackPrincipalErr;"
+                 u"function stackPrincipalMake() { stackPrincipalErr = new Error('page'); }"
+                 u"function stackPrincipalFields() { var e = stackPrincipalErr; return e.fileName + '|' + e.lineNumber + '|' + e.columnNumber; }"
+                 u"function stackPrincipalCatch(f) { try { f(); } catch (e) { return e.fileName + '|' + e.lineNumber + '|' + e.columnNumber; } return 'nothing thrown'; }");
+  // Case 1.
+  // The make step returns nothing; the world gives back a string for the helper.
+  EXPECT_EQ("ok", w.RunInWorld(u"stackPrincipalMake(), \"ok\""));
+  const std::string made = w.RunInWorld(u"stackPrincipalFields()");
+  EXPECT_NE(made.find("stack_principal_page.js"), std::string::npos) << made;
+  EXPECT_EQ(made.find("stack_principal_world.js"), std::string::npos) << made;
+  // Case 2.
+  const std::string thrown = w.RunInWorld(
+      u"stackPrincipalCatch(function stackPrincipalWorldThrows() { throw new Error('world'); })");
+  EXPECT_NE(thrown.find("stack_principal_page.js"), std::string::npos) << thrown;
+  EXPECT_EQ(thrown.find("stack_principal_world.js"), std::string::npos) << thrown;
+  EXPECT_EQ(thrown.find("nothing thrown"), std::string::npos) << thrown;
+  // Case 3.
+  w.DefineInPage(u"function stackPrincipalCallWorld(f) { return f(); }");
+  const std::string own = w.RunInWorld(
+      u"stackPrincipalCallWorld(function stackPrincipalWorldReads() { var e = new Error('own'); return e.fileName + '|' + e.lineNumber; })");
+  EXPECT_NE(own.find("stack_principal_page.js"), std::string::npos) << own;
+  EXPECT_EQ(own.find("stack_principal_world.js"), std::string::npos) << own;
+  // Case 4.
+  const std::string captured = w.RunInWorld(
+      u"stackPrincipalCallWorld(function stackPrincipalWorldCaptures() { var o = {}; Error.captureStackTrace(o); return o.stack; })");
+  EXPECT_NE(captured.find("stackPrincipalCallWorld@"), std::string::npos) << captured;
+  EXPECT_NE(captured.find("stack_principal_page.js"), std::string::npos) << captured;
+  EXPECT_EQ(captured.find("stack_principal_world.js"), std::string::npos) << captured;
+  EXPECT_EQ(captured.find("stackPrincipalWorldCaptures"), std::string::npos) << captured;
+}
+
+// (6) The other places that describe the caller into a value a page reads follow the same rule, because the iterator they use
+// is the same: JSScript.cpp DescribeScriptedCallerForCompilation (the file of the code that `new Function` compiles, and so the
+// fileName of its SyntaxError) and ErrorReporting.cpp PopulateReportBlame (the location of an error that the engine itself
+// raises, a TypeError for `null.x`). In both the world's code runs, the page function that called it catches the error and
+// reads fileName and lineNumber: the page's frame, never the world's. Red on the engine without the iterator rule (8d25630798)
+// at the EXPECT_EQ on stack_principal_world.js of each case: the first frame the iterator showed was the world's.
+//
+// TokenStream.cpp fillExceptingContext (the fallback for compile options with no file name) has no case here: every compile a
+// script can start (`new Function`, indirect eval) gets its file name from DescribeScriptedCallerForCompilation first, and when
+// that found no visible frame the fallback walks the same iterator with the same principals and finds none either, so it cannot
+// give a frame of the world that the first did not.
+TEST(StealthStackFrames, TheCallerTheEngineDescribesForTheWorldsErrorsIsNeverTheWorld)
+{
+  StackPrincipalWorld w;
+  ASSERT_TRUE(w.Init());
+  w.DefineInPage(u"function stackPrincipalCatchAt(f) { try { f(); } catch (e) { return e.name + '|' + e.fileName + '|' + e.lineNumber; } return 'nothing thrown'; }");
+  // DescribeScriptedCallerForCompilation: the SyntaxError of `new Function`.
+  const std::string compiled = w.RunInWorld(u"stackPrincipalCatchAt(function stackPrincipalWorldCompiles() { new Function('('); })");
+  EXPECT_NE(compiled.find("SyntaxError|"), std::string::npos) << compiled;
+  EXPECT_NE(compiled.find("stack_principal_page.js"), std::string::npos) << compiled;
+  EXPECT_EQ(compiled.find("stack_principal_world.js"), std::string::npos) << compiled;
+  // PopulateReportBlame: the TypeError the engine raises for a property of null.
+  const std::string raised = w.RunInWorld(u"stackPrincipalCatchAt(function stackPrincipalWorldRaises() { var nothing = null; nothing.x; })");
+  EXPECT_NE(raised.find("TypeError|"), std::string::npos) << raised;
+  EXPECT_NE(raised.find("stack_principal_page.js"), std::string::npos) << raised;
+  EXPECT_EQ(raised.find("stack_principal_world.js"), std::string::npos) << raised;
 }

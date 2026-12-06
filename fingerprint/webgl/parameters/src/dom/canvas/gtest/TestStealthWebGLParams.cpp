@@ -116,4 +116,17 @@ TEST(StealthWebGLParams, AnUndeclaredContextKeepsMozillasAnswer)
   EXPECT_TRUE(answer.isNothing());
 }
 
+// The four stencil masks start at all ones: a constant of the spec, never read
+// from the host GL.
+TEST(StealthWebGLParams, TheFourStencilMasksStartAtAllOnes)
+{
+  for (const GLenum pname :
+       {LOCAL_GL_STENCIL_VALUE_MASK, LOCAL_GL_STENCIL_BACK_VALUE_MASK,
+        LOCAL_GL_STENCIL_WRITEMASK, LOCAL_GL_STENCIL_BACK_WRITEMASK}) {
+    GLuint out = 0;
+    StealthGetUIntegerv(nullptr, pname, &out);
+    EXPECT_EQ(out, 4294967295u) << "pname " << pname;
+  }
+}
+
 }  // namespace mozilla

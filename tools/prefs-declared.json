@@ -1,16 +1,34 @@
 [
  {
-  "name": "zoom.stealth.screen.popup_client_top",
+  "name": "zoom.stealth.display.core_owned",
+  "branch": "default",
+  "type": "bool",
+  "value": false,
+  "reason": "whether the display is the hidden one the core started itself: the core writes it true exactly then (core decision page-02); the engine default false is stock, and the pref is owned by platform/declaration-gate (StealthDisplayIsCoreOwned)",
+  "decided_by": "pm 02/12 (host-pointer design B)"
+ },
+ {
+  "name": "zoom.stealth.libraries.enabled",
+  "branch": "default",
+  "type": "bool",
+  "value": true,
+  "reason": "whether the engine's own rebuilds of system libraries are used: the core sets it from its libraries flag; the engine default true is the product's behaviour, and false takes Mozilla's own path unchanged (StealthUsesInvisibleLibraries in gfx/thebes/StealthLibraries.h, folder fingerprint/fonts/idwr)",
+  "decided_by": "pm 02/12 (libraries flag)"
+ },
+ {
+  "name": "zoom.stealth.screen.device_height",
   "branch": "default",
   "type": "int",
   "value": -1,
-  "reason": "the popup's client top, device px, declared by the core (31/38/45/58, retail round 5); the client origin an out-of-process frame reads before its first matrix",
-  "decided_by": "pm 28/11, root redesign of the 71"
+  "reason": "declared per seed by the core's screen persona (core decision page-02); the engine default -1 means not declared, and Firefox then computes the value",
+  "decided_by": "core page-02"
  },
  {
-  "kind": "removed",
-  "name": "zoom.stealth.screen.popup_position",
-  "reason": "the popup position is no longer a pref: the engine places an unpositioned popup by Firefox's own rule (XUL 4, the stagger, SizeOpenedWindow's clamp)",
-  "decided_by": "pm 28/11, root redesign of the 71: popup position by Firefox's rule"
+  "name": "zoom.stealth.screen.device_width",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "declared per seed by the core's screen persona (core decision page-02); the engine default -1 means not declared, and Firefox then computes the value",
+  "decided_by": "core page-02"
  }
 ]

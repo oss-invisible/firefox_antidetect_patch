@@ -47,7 +47,7 @@ index 0986f712c9246d9dee01a95237eb1b69e4b8349e..0bfaae6747286abc77f5e4c17c75ffd8
    PreOrderWalk([&](BrowsingContext* aBrowsingContext) {
      if (RefPtr<WindowContext> windowContext =
 diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
-index df89b38f0edea6885764c02580e590296f7b3f67..bfd723d484d57bf0521f79276c66b6608e72e251 100644
+index df89b38f0edea6885764c02580e590296f7b3f67..c628b64bb2d547f92107b7ca9cb995c379e10277 100644
 --- a/dom/base/Document.cpp
 +++ b/dom/base/Document.cpp
 @@ -486,6 +486,8 @@
@@ -72,7 +72,7 @@ index df89b38f0edea6885764c02580e590296f7b3f67..bfd723d484d57bf0521f79276c66b660
    if (!mLastModified.IsEmpty()) {
      aLastModified.Assign(mLastModified);
    } else {
-+    StealthNoteTimeDocument(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
++    StealthTimeDocumentScope stealthTimeDocument(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
      GetFormattedTimeString(PR_Now(),
                             ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
                             aLastModified);
@@ -88,7 +88,7 @@ index df89b38f0edea6885764c02580e590296f7b3f67..bfd723d484d57bf0521f79276c66b660
  
    mLastModified.Truncate();
    if (modDate != 0) {
-+    StealthNoteTimeDocument(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
++    StealthTimeDocumentScope stealthTimeDocument(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
      GetFormattedTimeString(modDate,
                             ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
                             mLastModified);
@@ -114,11 +114,11 @@ index 8d5870ae7c2d09a637e5230780a8cd62fece1e2e..eb001affdb0c0f210ad2387505a3ee0a
  
    void AppendAutoFocusCandidateToTopDocument(Element* aAutoFocusCandidate);
 diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
-index 38e1b21f380ddbd834a4a4cc4eef8d911366b623..572c787950574a9ab5801547ef1882f1c615d62e 100644
+index 784cb675a30d1552276f5f2f7a9aae0cd2cc36b3..43f7badb85ea69a084a0611bf88d4fdcfe8ab4c0 100644
 --- a/dom/base/test/gtest/moz.build
 +++ b/dom/base/test/gtest/moz.build
-@@ -17,6 +17,7 @@ UNIFIED_SOURCES += ["TestStealthCallerObject.cpp"]  # STEALTH-HOOK(automation/hy
- UNIFIED_SOURCES += ["TestStealthDocumentLanguage.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)
+@@ -18,6 +18,7 @@ UNIFIED_SOURCES += ["TestStealthDocumentLanguage.cpp"]  # STEALTH-HOOK(fingerpri
+ UNIFIED_SOURCES += ["TestStealthHardwareConcurrency.cpp"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)
  UNIFIED_SOURCES += ["TestStealthInputEventBirth.cpp"]  # STEALTH-HOOK(fingerprint/input/event-birth)
  UNIFIED_SOURCES += ["TestStealthStackFrames.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/stack-frames)
 +UNIFIED_SOURCES += ["TestStealthTimezone.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)
@@ -149,7 +149,7 @@ index ba2f3c2e6022c7dc4c15b331a3f0ee5eadc6b550..a684a25d885c9fd652f99db7cbd3de41
        int32_t offset =
            (prtime.tm_params.tp_gmt_offset + prtime.tm_params.tp_dst_offset) /
 diff --git a/js/xpconnect/src/Sandbox.cpp b/js/xpconnect/src/Sandbox.cpp
-index 021bef0f0c28315678a3417d64532cce7e7c7824..81d3de1a9fb65a5e338d8263935c01521d975534 100644
+index b0a74f1c4aa0716bd70c4731ddea523d39867dfc..6dbcf18bd430ef1cf93a2a7fe586cacb6a432245 100644
 --- a/js/xpconnect/src/Sandbox.cpp
 +++ b/js/xpconnect/src/Sandbox.cpp
 @@ -112,6 +112,7 @@

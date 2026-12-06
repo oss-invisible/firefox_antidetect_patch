@@ -18,6 +18,10 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import test_red_on_old as red_on_old  # noqa: E402
+
 WORKFLOWS = HERE.parent.parent / ".github" / "workflows"
 GEOIP_BUILD = "python scripts/ci_lab_geoip.py build --pin ci/geoip.json"
 GEOIP_STEP = "The GeoIP database (made by the repository, same bytes every run)"
@@ -81,8 +85,9 @@ def _cases() -> list:
     add("guard: any other code (go on, could not read) ends in exit 0", run.rstrip().endswith("exit 0"))
     add("guard: it is the LAST step of `still-head`", release["jobs"]["still-head"]["steps"][-1] is guard)
     add("guard: the node still needs `checks` and `still-head`", {"checks", "still-head"} <= set(release["jobs"]["node"]["needs"]))
-    add("checks: release.yml's `checks` is a call of checks.yml with no `if`, no `continue-on-error`", release["jobs"]["checks"].get("uses") == "./.github/workflows/checks.yml"
-        and "if" not in release["jobs"]["checks"] and "continue-on-error" not in release["jobs"]["checks"])
+    add("checks: release.yml's `checks` is a call of checks.yml with no `continue-on-error` and no `if` but the one that leaves out kind=red-on-old",
+        release["jobs"]["checks"].get("uses") == "./.github/workflows/checks.yml"
+        and release["jobs"]["checks"].get("if") == red_on_old.CHECKS_IF and "continue-on-error" not in release["jobs"]["checks"])
     reuse = step_of(release, "plan", REUSE_STEP)
     add("reuse: the step binds", binding(reuse, None))
 

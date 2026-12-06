@@ -212,8 +212,11 @@ jobs:
           set -euo pipefail
           AB=engine-series/platform/ci/src/scripts/ci/ab_package.py
           EXPECT=""
+          NEWER=""
           if [ -n "$CAND_TAG" ]; then
             TO="$CAND_FROM"
+            # the newer side is a sealed release: a stale declared import is reported there, never red
+            NEWER="--newer-is-release"
             # the A/A: a release against itself changes nothing, in any class
             if [ "$CAND_TAG" = "$TAG" ]; then EXPECT="--expect-identical"; fi
           elif [ -s source-commit/series-commit.txt ]; then
@@ -240,7 +243,7 @@ jobs:
             python "$AB" list "$PUB" --out "out/published-$LEG.json"
             python "$AB" list "$1" --out "out/candidate-$LEG.json"
             # the archives are given with the lists: the content of every changed text file is read from them (its diff, and the proof of build identity)
-            python "$AB" compare "out/published-$LEG.json" "out/candidate-$LEG.json" --published-archive "$PUB" --candidate-archive "$1" $EXPECT \
+            python "$AB" compare "out/published-$LEG.json" "out/candidate-$LEG.json" --published-archive "$PUB" --candidate-archive "$1" $EXPECT $NEWER --rows-at "$TO" \
               --explained out/explained.json --report "out/report-$LEG.json" --summary "out/summary-$LEG.md" || RED=1
             { echo "### package A/B, $LEG"; echo '```'; cat "out/summary-$LEG.md"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           done

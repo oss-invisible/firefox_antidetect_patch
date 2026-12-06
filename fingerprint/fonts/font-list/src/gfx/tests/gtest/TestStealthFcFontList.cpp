@@ -16,14 +16,19 @@
 #include <string>
 #include <utility>
 
+#include "SharedFontList-impl.h"
+#include "StealthBundleFTFace.h"
 #include "StealthBundleFontList.h"
 #include "StealthFcFontList.h"
 #include "StealthFontListHooks.h"
 #include "TestStealthBundleHooks.h"
 #include "TestStealthFontListHooks.h"
+#include "TestStealthBundledConsolas.h"
+#include "gfxFontUtils.h"
 #include "gfxPlatform.h"
 #include "gfxPlatformFontList.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/gfx/2D.h"
 #include "nsIMemoryReporter.h"
 #include "nsString.h"
 #include "nsTArray.h"
@@ -73,50 +78,6 @@ TEST(StealthFcFontList, DeclareFontFile)
   ASSERT_EQ(FcResultMatch,
             FcPatternGetInteger(p.mPattern, FC_INDEX, 0, &index));
   EXPECT_EQ(2, index);
-}
-
-TEST(StealthFcFontList, DeclaredFontFile)
-{
-  std::string file;
-  int index = 0;
-  {
-    // A data face with no file in the pattern (a page's font): nothing is set.
-    ScopedFcPattern p;
-    StealthDeclaredFontFile(p.mPattern, file, index);
-    EXPECT_TRUE(file.empty());
-    EXPECT_EQ(0, index);
-  }
-  {
-    // A data face whose pattern names its file (the bundle): file and index.
-    ScopedFcPattern p;
-    FcPatternAddString(p.mPattern, FC_FILE,
-                       reinterpret_cast<const FcChar8*>("/x/b.ttf"));
-    FcPatternAddInteger(p.mPattern, FC_INDEX, 5);
-    StealthDeclaredFontFile(p.mPattern, file, index);
-    EXPECT_EQ("/x/b.ttf", file);
-    EXPECT_EQ(5, index);
-  }
-  {
-    // Mozilla's block already wrote the file (a normal face): left as it is.
-    ScopedFcPattern p;
-    FcPatternAddString(p.mPattern, FC_FILE,
-                       reinterpret_cast<const FcChar8*>("/x/other.ttf"));
-    FcPatternAddInteger(p.mPattern, FC_INDEX, 9);
-    StealthDeclaredFontFile(p.mPattern, file, index);
-    EXPECT_EQ("/x/b.ttf", file);
-    EXPECT_EQ(5, index);
-  }
-  {
-    // A file but no index: the pattern does not name a file.
-    ScopedFcPattern p;
-    FcPatternAddString(p.mPattern, FC_FILE,
-                       reinterpret_cast<const FcChar8*>("/x/c.ttf"));
-    file.clear();
-    index = 0;
-    StealthDeclaredFontFile(p.mPattern, file, index);
-    EXPECT_TRUE(file.empty());
-    EXPECT_EQ(0, index);
-  }
 }
 
 TEST(StealthFcFontList, TextOptions)
@@ -189,11 +150,6 @@ TEST(StealthFcFontList, TextOptions)
   }
 }
 
-TEST(StealthFcFontList, TableFaceIndex)
-{
-  EXPECT_EQ(0u, StealthTableFaceIndex(nullptr));
-}
-
 // AddPatternToFontList and InitFontListForPlatform.
 TEST(StealthFcFontList, PatternWithoutFamily)
 {
@@ -211,59 +167,13 @@ TEST(StealthFcFontList, SkipsSystemFontSet)
   EXPECT_FALSE(StealthSkipsSystemFontSetCore(false));
 }
 
-TEST(StealthFcFontList, PreferFileUnscaledFont)
-{
-  using mozilla::gfx::UnscaledFontFontconfig;
-  {
-    // Mozilla already built it on the path: kept (and aFile, moved from, is
-    // not read).
-    RefPtr<UnscaledFontFontconfig> font =
-        new UnscaledFontFontconfig(std::string("/x/a.ttf"), 1, nullptr);
-    UnscaledFontFontconfig* before = font;
-    std::string file = "/x/other.ttf";
-    StealthPreferFileUnscaledFont(nullptr, font, file, 2, nullptr);
-    EXPECT_EQ(before, font.get());
-  }
-  {
-    // A page's font: no path, no file. Kept.
-    RefPtr<UnscaledFontFontconfig> font =
-        new UnscaledFontFontconfig(RefPtr<mozilla::gfx::SharedFTFace>());
-    UnscaledFontFontconfig* before = font;
-    std::string file;
-    StealthPreferFileUnscaledFont(nullptr, font, file, 0, nullptr);
-    EXPECT_EQ(before, font.get());
-  }
-  {
-    // A bundled face: no path but the file is known. Replaced by one on the
-    // path, which goes into the entry's cache.
-    ScopedFcPattern p;
-    RefPtr<gfxFontconfigFontEntry> entry =
-        new gfxFontconfigFontEntry("bundled"_ns, p.mPattern);
-    RefPtr<UnscaledFontFontconfig> font =
-        new UnscaledFontFontconfig(RefPtr<mozilla::gfx::SharedFTFace>());
-    std::string file = "/x/d.ttc";
-    StealthPreferFileUnscaledFont(entry, font, file, 4, nullptr);
-    ASSERT_TRUE(font);
-    EXPECT_EQ("/x/d.ttc", font->GetFile());
-    EXPECT_EQ(4u, font->GetIndex());
-    // Moved from in this case only.
-    EXPECT_TRUE(file.empty());
-  }
-}
-
-// The parent process brings the bundle to fontconfig before it builds the
-// shared font list (InitSharedFontListForPlatform).
-//
 // A page's screenshot goes to the parent as a font file and an index, and the
 // parent makes the font again from them with
-// UnscaledFontFontconfig::CreateFromFontDescriptor, which asks fontconfig
-// whether the file is a font it knows and, when it is not, uses the file of the
-// best match instead. The bundle is <GRE>/fonts and fontconfig learns of a
-// directory only from ActivateBundledFonts (FcConfigAppFontAddDir). Under
-// bundle-only the parent returned from InitSharedFontListForPlatform with the
-// shared list built from the manifest before it got there, so on a host that
-// does not have the bundle installed (a CI runner) every bundled face came back
-// as some other file of the host.
+// Factory::CreateUnscaledFontFromFontDescriptor. For a file of the bundle
+// manifest the font is made from that path and index (StealthBundleUnscaledFont
+// through the hook in Factory.cpp); fontconfig is not asked, so the bundle
+// does not have to be one of its application fonts. Any other path goes to
+// fontconfig's lookup, which on the empty configuration matches nothing.
 //
 // This suite runs in the process of the gtests, which is the parent
 // (XRE_IsParentProcess, asserted below), and bundle-only is not a mode to enter:
@@ -337,7 +247,8 @@ TEST_F(StealthFcBundleFonts, TheFontOfAFileOfTheBundleIsMadeFromThatFile)
   nsCString firstWrong;
   for (const auto& f : faces) {
     RefPtr<mozilla::gfx::UnscaledFont> font =
-        UnscaledFontFontconfig::CreateFromFontDescriptor(
+        mozilla::gfx::Factory::CreateUnscaledFontFromFontDescriptor(
+            mozilla::gfx::FontType::FONTCONFIG,
             reinterpret_cast<const uint8_t*>(f.mPath.get()), f.mPath.Length(),
             f.mIndex);
     if (!font) {
@@ -392,7 +303,8 @@ TEST_F(StealthFcBundleFonts, EachFaceOfACollectionIsMadeWithItsOwnIndex)
     }
     ++collectionFaces;
     RefPtr<mozilla::gfx::UnscaledFont> font =
-        UnscaledFontFontconfig::CreateFromFontDescriptor(
+        mozilla::gfx::Factory::CreateUnscaledFontFromFontDescriptor(
+            mozilla::gfx::FontType::FONTCONFIG,
             reinterpret_cast<const uint8_t*>(f.mPath.get()), f.mPath.Length(),
             f.mIndex);
     if (!font) {
@@ -496,30 +408,6 @@ TEST_F(StealthFcBundleFonts, ReportBundleFiles)
   }
 }
 
-// HasFontTableInternal and GetFontTableInternal: the guard answers only for a
-// face made from data, at a face index above 0 (StealthTtcFace.* in
-// TestStealthBundledCollection.cpp covers the table lookup of a face of a
-// collection). A face made from a FILE has no font data: the guard says no and
-// Mozilla's own lines run.
-TEST_F(StealthFcBundleFonts, FaceDataTableFallsThroughForAFaceWithAFile)
-{
-  nsCString unresolved;
-  nsTArray<BundleFace> faces = BundleFaces(unresolved);
-  ASSERT_FALSE(faces.IsEmpty());
-  ScopedFcPattern p;
-  FcPatternAddString(p.mPattern, FC_FILE,
-                     reinterpret_cast<const FcChar8*>(faces[0].mPath.get()));
-  FcPatternAddInteger(p.mPattern, FC_INDEX, int(faces[0].mIndex));
-  RefPtr<gfxFontconfigFontEntry> entry =
-      new gfxFontconfigFontEntry("file"_ns, p.mPattern);
-  bool has = true;
-  EXPECT_FALSE(StealthFaceDataHasTable(entry, 0x636d6170 /* cmap */, &has));
-  EXPECT_TRUE(has);  // untouched: the guard did not answer
-  hb_blob_t* blob = nullptr;
-  EXPECT_FALSE(StealthFaceDataTable(entry, 0x636d6170, &blob));
-  EXPECT_EQ(nullptr, blob);
-}
-
 // gfxTextRun.cpp: gfxFontGroup::FindFallbackFaceForChar asks the same predicate
 // as GlobalFontFallback; with the font list built (bundle-only) it never
 // defers, whatever the async pref says. The negative control is the
@@ -529,4 +417,367 @@ TEST_F(StealthFcBundleFonts, FallbackNeverDefersUnderBundleOnly)
   ASSERT_TRUE(gfxPlatformFontList::PlatformFontList()->StealthBundleOnly());
   EXPECT_FALSE(StealthFallbackMayDefer(true));
   EXPECT_FALSE(StealthFallbackMayDefer(false));
+}
+
+// ---------------------------------------------------------------------------
+// The bundle's faces are opened over the mapping by a stream of OURS
+// (StealthBundleFTFace.h) and have a path and no FontData: Mozilla's own
+// by-file branches run for them (table reads, CloneFace, CreateFontInstance).
+// ---------------------------------------------------------------------------
+
+namespace {
+
+using mozilla::gfx::SharedFTFace;
+
+struct BundledEntry {
+  RefPtr<gfxFontconfigFontEntry> mEntry;
+  nsCString mFile;
+  nsCString mPath;
+  uint32_t mIndex = 0;
+};
+
+// An entry made by the bundle-only door (StealthCreateBundleFontEntry) for
+// EVERY face of the shared list, which is the manifest's. aWhy collects the
+// faces that gave no entry.
+void MakeEveryBundledEntry(nsTArray<BundledEntry>& aOut, nsCString& aWhy) {
+  gfxPlatformFontList* pfl = gfxPlatformFontList::PlatformFontList();
+  mozilla::fontlist::FontList* list = pfl->SharedFontList();
+  if (!list) {
+    aWhy.Append(" no shared font list");
+    return;
+  }
+  for (uint32_t i = 0; i < list->NumFamilies(); i++) {
+    mozilla::fontlist::Family* family = &list->Families()[i];
+    mozilla::fontlist::Pointer* faces = family->Faces(list);
+    for (uint32_t j = 0; faces && j < family->NumFaces(); j++) {
+      auto* face = faces[j].ToPtr<mozilla::fontlist::Face>(list);
+      if (!face) {
+        continue;
+      }
+      BundledEntry b;
+      b.mFile = face->mDescriptor.AsString(list);
+      b.mIndex = face->mIndex;
+      RefPtr<gfxFontEntry> fe = StealthCreateBundleFontEntry(face, family, list);
+      if (!fe || !StealthBundleFontList::GetFacePath(b.mFile, b.mPath)) {
+        aWhy.AppendPrintf(" %s#%u", b.mFile.get(), b.mIndex);
+        continue;
+      }
+      b.mEntry = static_cast<gfxFontconfigFontEntry*>(fe.get());
+      aOut.AppendElement(std::move(b));
+    }
+  }
+}
+
+}  // namespace
+
+// Every table of every face of the bundle, and one tag no font has: the bytes
+// the face answers now (FreeType and HarfBuzz, by face index, from the file)
+// are the bytes the old path answered (the table directory read on the
+// mapping), and the question "is there this table" gets the same answer. A
+// zero-length directory entry is the one place the two differ (the old path
+// answered a blob of length 0, FreeType's size test says "no table"), and the
+// bundle has one (monbaiti5_54.ttf, fpgm): an empty table is an absent one for
+// every reader (FreeType reads the hinting tables from its own stream; no
+// Gecko code asks for fpgm), so the two answers are the same table.
+TEST_F(StealthFcBundleFonts, EveryFaceAnswersTheTablesTheOldPathAnswered)
+{
+  nsTArray<BundledEntry> entries;
+  nsCString why;
+  MakeEveryBundledEntry(entries, why);
+  EXPECT_TRUE(why.IsEmpty()) << "no entry for:" << why.get();
+  nsCString unresolved;
+  ASSERT_EQ(BundleFaces(unresolved).Length(), entries.Length());
+  ASSERT_FALSE(entries.IsEmpty());
+
+  StealthBundleFontList* bundle = StealthBundleFontList::Get();
+  const uint32_t kAbsent = TRUETYPE_TAG('z', 'z', 'z', 'z');
+  size_t tablesCompared = 0;
+  size_t different = 0;
+  nsCString report;
+  for (const BundledEntry& e : entries) {
+    RefPtr<StealthBundleFontList::FileBlob> blob = bundle->GetFaceBlob(e.mFile);
+    ASSERT_TRUE(blob) << e.mFile.get();
+    const mozilla::SFNTHeader* header =
+        gfxFontUtils::FindSfntOffset(blob->Data(), e.mIndex);
+    ASSERT_TRUE(header) << e.mFile.get();
+    const uint32_t numTables = header->numTables;
+    const auto* dir =
+        reinterpret_cast<const mozilla::TableDirEntry*>(header + 1);
+    nsTArray<uint32_t> tags;
+    nsTArray<uint32_t> emptyTags;
+    for (uint32_t t = 0; t < numTables; ++t) {
+      if (uint32_t(dir[t].length) == 0) {
+        emptyTags.AppendElement(uint32_t(dir[t].tag));
+      }
+      tags.AppendElement(uint32_t(dir[t].tag));
+    }
+    tags.AppendElement(kAbsent);
+
+    for (uint32_t tag : tags) {
+      hb_blob_t* oldBlob =
+          gfxFontUtils::GetTableFromFontData(blob->Data(), tag, e.mIndex);
+      hb_blob_t* newBlob = e.mEntry->GetFontTable(tag);
+      if (emptyTags.Contains(tag)) {
+        // Empty in the directory: the old path's blob has no bytes and the new
+        // path has no table; neither has a byte a reader could use.
+        unsigned int oldLen = 0;
+        unsigned int newLen = 0;
+        if (oldBlob) {
+          hb_blob_get_data(oldBlob, &oldLen);
+        }
+        if (newBlob) {
+          hb_blob_get_data(newBlob, &newLen);
+        }
+        const bool same = oldLen == 0 && newLen == 0;
+        if (!same && !different++) {
+          report.AppendPrintf("%s#%u empty tag %08x", e.mFile.get(), e.mIndex, tag);
+        }
+        if (oldBlob) {
+          hb_blob_destroy(oldBlob);
+        }
+        if (newBlob) {
+          hb_blob_destroy(newBlob);
+        }
+        continue;
+      }
+      const bool oldHas = !!oldBlob;
+      bool same = oldHas == !!newBlob && oldHas == e.mEntry->HasFontTable(tag);
+      if (same && oldBlob) {
+        unsigned int oldLen = 0;
+        unsigned int newLen = 0;
+        const char* oldData = hb_blob_get_data(oldBlob, &oldLen);
+        const char* newData = hb_blob_get_data(newBlob, &newLen);
+        same = oldLen == newLen && !memcmp(oldData, newData, oldLen);
+        ++tablesCompared;
+      }
+      if (!same && !different++) {
+        report.AppendPrintf("%s#%u tag %08x", e.mFile.get(), e.mIndex, tag);
+      }
+      if (oldBlob) {
+        hb_blob_destroy(oldBlob);
+      }
+      if (newBlob) {
+        hb_blob_destroy(newBlob);
+      }
+    }
+    // Negative control inside the loop: the absent tag is absent for both.
+    EXPECT_FALSE(e.mEntry->HasFontTable(kAbsent));
+  }
+  EXPECT_EQ(0u, different) << "the first: " << report.get();
+  EXPECT_GT(tablesCompared, entries.Length() * 5);
+}
+
+// Each bundled face is opened over the file's mapping, with no FontData, a
+// Unicode (or symbol) charmap, its path as the filename and in its pattern.
+TEST_F(StealthFcBundleFonts, EveryFaceIsOpenedOverTheMappingWithItsPath)
+{
+  nsTArray<BundledEntry> entries;
+  nsCString why;
+  MakeEveryBundledEntry(entries, why);
+  EXPECT_TRUE(why.IsEmpty()) << "no entry for:" << why.get();
+  ASSERT_FALSE(entries.IsEmpty());
+
+  StealthBundleFontList* bundle = StealthBundleFontList::Get();
+  for (const BundledEntry& e : entries) {
+    SharedFTFace* ft = e.mEntry->GetFTFace();
+    ASSERT_TRUE(ft) << e.mFile.get();
+    // No FontData: Mozilla's file branches run (red on the old path, where the
+    // face carried a lent FontData).
+    EXPECT_EQ(nullptr, ft->GetFontData().get()) << e.mFile.get();
+    RefPtr<StealthBundleFontList::FileBlob> blob = bundle->GetFaceBlob(e.mFile);
+    ASSERT_TRUE(blob);
+    FT_Face face = ft->GetFace();
+    ASSERT_TRUE(face);
+    // Zero copy: the stream of the face points at the mapping itself.
+    ASSERT_TRUE(face->stream);
+    EXPECT_EQ(static_cast<const void*>(blob->Data()),
+              static_cast<const void*>(face->stream->base))
+        << e.mFile.get();
+    ASSERT_TRUE(face->charmap) << e.mFile.get();
+    EXPECT_TRUE(face->charmap->encoding == FT_ENCODING_UNICODE ||
+                face->charmap->encoding == FT_ENCODING_MS_SYMBOL)
+        << e.mFile.get();
+    ASSERT_TRUE(ft->GetFilename());
+    EXPECT_STREQ(e.mPath.get(), ft->GetFilename());
+    EXPECT_EQ(int(e.mIndex), ft->GetFaceIndex());
+
+    // The pattern has FC_FILE and FC_INDEX: Mozilla's CreateFontInstance
+    // reads them for a face with no FontData and gives up without them.
+    FcChar8* file = nullptr;
+    int index = -1;
+    ASSERT_EQ(FcResultMatch,
+              FcPatternGetString(e.mEntry->GetPattern(), FC_FILE, 0, &file))
+        << e.mFile.get();
+    EXPECT_STREQ(e.mPath.get(), reinterpret_cast<const char*>(file));
+    ASSERT_EQ(FcResultMatch,
+              FcPatternGetInteger(e.mEntry->GetPattern(), FC_INDEX, 0, &index));
+    EXPECT_EQ(int(e.mIndex), index);
+  }
+}
+
+// A face with no FontData is cloned from its file (SharedFTFace::CloneFace has
+// two sources and ours is the filename): the clone of every variable face of
+// the bundle (Bahnschrift) is a face, with the same charmap encoding and the
+// same glyph for the characters tried.
+TEST_F(StealthFcBundleFonts, CloneFaceOfAVariableFaceKeepsTheCharmapAndTheGlyphs)
+{
+  nsTArray<BundledEntry> entries;
+  nsCString why;
+  MakeEveryBundledEntry(entries, why);
+  ASSERT_FALSE(entries.IsEmpty());
+
+  const FT_ULong kChars[] = {0x20, 0x30, 0x41, 0x61, 0x7a, 0xe9, 0x3a9, 0x20ac};
+  size_t variable = 0;
+  bool sawBahnschrift = false;
+  for (const BundledEntry& e : entries) {
+    SharedFTFace* ft = e.mEntry->GetFTFace();
+    ASSERT_TRUE(ft);
+    FT_Face face = ft->GetFace();
+    if (!FT_HAS_MULTIPLE_MASTERS(face)) {
+      continue;
+    }
+    ++variable;
+    if (e.mFile.Find("bahnschrift") != kNotFound) {
+      sawBahnschrift = true;
+    }
+    RefPtr<SharedFTFace> clone = ft->CloneFace();
+    ASSERT_TRUE(clone) << e.mFile.get();
+    FT_Face cloned = clone->GetFace();
+    ASSERT_TRUE(cloned);
+    ASSERT_TRUE(face->charmap && cloned->charmap) << e.mFile.get();
+    EXPECT_EQ(face->charmap->encoding, cloned->charmap->encoding)
+        << e.mFile.get();
+    for (FT_ULong c : kChars) {
+      EXPECT_EQ(FT_Get_Char_Index(face, c), FT_Get_Char_Index(cloned, c))
+          << e.mFile.get() << " U+" << std::hex << c;
+    }
+  }
+  EXPECT_GT(variable, 0u) << "the bundle has variable faces (Bahnschrift)";
+  EXPECT_TRUE(sawBahnschrift);
+}
+
+// ---------------------------------------------------------------------------
+// StealthCreateBundleSharedFTFace on a blob of the gtest's own: the lifetime of
+// the bytes is the lifetime of the face (the face's FT_Generic holds one
+// reference, its finalizer drops it), and every refusal leaves the blob's
+// references as they were.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+already_AddRefed<StealthBundleFontList::FileBlob> BlobOfConsolas(
+    nsCString& aTried) {
+  RefPtr<FontData> data = StealthLoadBundledConsolas(aTried);
+  if (!data) {
+    return nullptr;
+  }
+  nsTArray<uint8_t> bytes;
+  bytes.AppendElements(data->Data(), data->Length());
+  return mozilla::MakeAndAddRef<StealthBundleFontList::FileBlob>(
+      std::move(bytes));
+}
+
+// References held on aBlob now, the caller's included. AddRef and Release
+// return the count after their own step.
+int32_t RefCountOf(StealthBundleFontList::FileBlob* aBlob) {
+  const int32_t withProbe = int32_t(aBlob->AddRef());
+  aBlob->Release();
+  return withProbe - 1;
+}
+
+}  // namespace
+
+TEST(StealthBundleFTFace, TheFaceSurvivesTheCallerDroppingItsBlob)
+{
+  gfxPlatform::GetPlatform();  // the FreeType library
+  nsCString tried;
+  // The test's own reference: the count it reads is the face's share on top.
+  RefPtr<StealthBundleFontList::FileBlob> watch = BlobOfConsolas(tried);
+  ASSERT_TRUE(watch) << "the bundled consola7_00.ttf could not be read;"
+                     << " looked at:" << tried.get();
+  const int32_t before = RefCountOf(watch);
+  RefPtr<SharedFTFace> face;
+  {
+    RefPtr<StealthBundleFontList::FileBlob> blob = watch;
+    EXPECT_EQ(before + 1, RefCountOf(watch));
+    face =
+        StealthCreateBundleSharedFTFace(blob, "/bundle/consola7_00.ttf"_ns, 0);
+    ASSERT_TRUE(face);
+    // The face took exactly one reference of its own.
+    EXPECT_EQ(before + 2, RefCountOf(watch));
+    EXPECT_EQ(nullptr, face->GetFontData().get());
+    EXPECT_STREQ("/bundle/consola7_00.ttf", face->GetFilename());
+    EXPECT_EQ(0, face->GetFaceIndex());
+    // The face's stream reads the blob's own bytes.
+    EXPECT_EQ(static_cast<const void*>(blob->Data()),
+              static_cast<const void*>(face->GetFace()->stream->base));
+  }
+  // The caller's reference is gone; the face still reads the bytes (an ASAN
+  // leg catches a use after free here).
+  FT_Face ft = face->GetFace();
+  const FT_UInt glyph = FT_Get_Char_Index(ft, 'A');
+  EXPECT_NE(0u, glyph);
+  EXPECT_EQ(FT_Err_Ok, FT_Load_Glyph(ft, glyph, FT_LOAD_NO_SCALE));
+  // Only the face's reference is left besides the test's.
+  EXPECT_EQ(before + 1, RefCountOf(watch));
+  // The last reference to the face runs FT_Done_Face, whose finalizer releases
+  // the blob once: a missing finalizer leaves before + 1 (a leak), a second
+  // release goes below before.
+  face = nullptr;
+  EXPECT_EQ(before, RefCountOf(watch));
+}
+
+TEST(StealthBundleFTFace, EveryRefusalReleasesTheHolder)
+{
+  gfxPlatform::GetPlatform();
+  nsCString tried;
+  RefPtr<StealthBundleFontList::FileBlob> blob = BlobOfConsolas(tried);
+  ASSERT_TRUE(blob) << tried.get();
+  const int32_t before = RefCountOf(blob);
+
+  // A face with no path is refused before anything is opened.
+  EXPECT_EQ(nullptr, StealthCreateBundleSharedFTFace(blob, ""_ns, 0).take());
+  // No blob, an empty blob.
+  EXPECT_EQ(nullptr,
+            StealthCreateBundleSharedFTFace(nullptr, "/x.ttf"_ns, 0).take());
+  RefPtr<StealthBundleFontList::FileBlob> empty =
+      mozilla::MakeAndAddRef<StealthBundleFontList::FileBlob>(
+          nsTArray<uint8_t>());
+  EXPECT_EQ(nullptr,
+            StealthCreateBundleSharedFTFace(empty, "/x.ttf"_ns, 0).take());
+  EXPECT_EQ(before, RefCountOf(blob));
+
+  // Bytes that are no font: FreeType fails, no face exists, no finalizer runs,
+  // and the blob was never referenced.
+  nsTArray<uint8_t> junk;
+  junk.SetLength(256);
+  for (uint32_t i = 0; i < junk.Length(); ++i) {
+    junk[i] = uint8_t(i * 31 + 7);
+  }
+  RefPtr<StealthBundleFontList::FileBlob> notAFont =
+      mozilla::MakeAndAddRef<StealthBundleFontList::FileBlob>(std::move(junk));
+  EXPECT_EQ(nullptr,
+            StealthCreateBundleSharedFTFace(notAFont, "/x.ttf"_ns, 0).take());
+  EXPECT_EQ(1, RefCountOf(notAFont));
+
+  // A font and a face index it does not have.
+  EXPECT_EQ(nullptr,
+            StealthCreateBundleSharedFTFace(blob, "/x.ttf"_ns, 9).take());
+  EXPECT_EQ(before, RefCountOf(blob));
+
+  // Negative control: the same blob with the right index makes a face.
+  RefPtr<SharedFTFace> face =
+      StealthCreateBundleSharedFTFace(blob, "/x.ttf"_ns, 0);
+  ASSERT_TRUE(face);
+  EXPECT_EQ(before + 1, RefCountOf(blob));
+  face = nullptr;
+  EXPECT_EQ(before, RefCountOf(blob));
+}
+
+// A bundled path that cannot be built is not an entry: the one function that
+// resolves the path says no for a name with a separator in it.
+TEST(StealthBundleFTFace, ANameWithASeparatorHasNoPath)
+{
+  nsAutoCString path;
+  EXPECT_FALSE(StealthBundleFontList::GetFacePath("sub/x.ttf"_ns, path));
 }

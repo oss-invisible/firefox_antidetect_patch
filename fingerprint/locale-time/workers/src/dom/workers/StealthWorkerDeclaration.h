@@ -10,6 +10,7 @@
 #include "js/RealmOptions.h"  // JS::SetRealmLocaleOverride
 #include "js/TypeDecls.h"
 #include "mozilla/Assertions.h"
+#include "mozilla/Attributes.h"
 #include "mozilla/dom/Navigator.h"
 #include "mozilla/dom/WorkerLoadInfo.h"
 #include "mozilla/dom/WorkerPrivate.h"
@@ -79,7 +80,7 @@ inline void StealthDeclareWorkerLanguageAndZone(WorkerLoadInfo& aLoadInfo) {
 // and in the window (BrowsingContext::DidSet). Touches only its argument.
 // UpdateLanguageOverrideInternal calls JS::SetRealmLocaleOverride with it: the
 // tag lives until the end of that statement, as long as the call needs it.
-class StealthLocaleTag {
+class MOZ_TEMPORARY_CLASS StealthLocaleTag {
  public:
   explicit StealthLocaleTag(const char* aLanguageOverride) {
     intl::PrimaryLanguageTag(nsDependentCString(aLanguageOverride), mTag);

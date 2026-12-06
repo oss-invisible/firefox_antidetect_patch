@@ -1,5 +1,10 @@
 [
  {
+  "suite": "Idwr",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "Intl_Locale_StealthSystemLocales",
   "windows_only": false,
   "linux_only": false
@@ -10,7 +15,27 @@
   "linux_only": false
  },
  {
+  "suite": "StealthBirthOrder",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthBranding",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthBundleDWrite",
+  "windows_only": true,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthBundleFTFace",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
+  "suite": "StealthBundleFileCache",
   "windows_only": false,
   "linux_only": false
  },
@@ -50,12 +75,37 @@
   "linux_only": false
  },
  {
+  "suite": "StealthClientToWindowMargin",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthCoreOwnedDisplay",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthDebugger",
   "windows_only": false,
   "linux_only": false
  },
  {
+  "suite": "StealthDeclaredFrameWin",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthDeclaredNetwork",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthDeclaredScreen",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthDesignFont",
   "windows_only": false,
   "linux_only": false
  },
@@ -70,7 +120,37 @@
   "linux_only": false
  },
  {
+  "suite": "StealthExclusivePort",
+  "windows_only": true,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthFallbackNames",
+  "windows_only": true,
+  "linux_only": false
+ },
+ {
   "suite": "StealthFcBundleFonts",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
+  "suite": "StealthFcDeclaredFamilies",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
+  "suite": "StealthFcDeclaredOptions",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
+  "suite": "StealthFcDescriptor",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
+  "suite": "StealthFcEmptyConfig",
   "windows_only": false,
   "linux_only": true
  },
@@ -95,6 +175,11 @@
   "linux_only": true
  },
  {
+  "suite": "StealthFrameCrash",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthFullscreen",
   "windows_only": false,
   "linux_only": false
@@ -113,6 +198,16 @@
   "suite": "StealthGlyphCoverage",
   "windows_only": false,
   "linux_only": true
+ },
+ {
+  "suite": "StealthGzipHeader",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthHardwareConcurrency",
+  "windows_only": false,
+  "linux_only": false
  },
  {
   "suite": "StealthHttp3Socks",
@@ -135,7 +230,17 @@
   "linux_only": false
  },
  {
+  "suite": "StealthJugglerEventId",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthJugglerMouseAck",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthJugglerRollup",
   "windows_only": false,
   "linux_only": false
  },
@@ -176,8 +281,13 @@
  },
  {
   "suite": "StealthOwnBinaries",
-  "windows_only": false,
+  "windows_only": true,
   "linux_only": false
+ },
+ {
+  "suite": "StealthPasswordCharacterCore",
+  "windows_only": false,
+  "linux_only": true
  },
  {
   "suite": "StealthPcProxyConfig",
@@ -190,12 +300,22 @@
   "linux_only": false
  },
  {
+  "suite": "StealthPopupSizing",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthPrefSanitize",
   "windows_only": false,
   "linux_only": false
  },
  {
   "suite": "StealthQuotaEstimate",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthScaleDeclaration",
   "windows_only": false,
   "linux_only": false
  },
@@ -211,6 +331,11 @@
  },
  {
   "suite": "StealthSocksUdpLayer",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthSocksUdpPool",
   "windows_only": false,
   "linux_only": false
  },
@@ -245,6 +370,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthTtcFace",
+  "windows_only": true,
+  "linux_only": false
+ },
+ {
   "suite": "StealthUdpProxyBirth",
   "windows_only": false,
   "linux_only": false
@@ -276,7 +406,7 @@
  },
  {
   "suite": "StealthWebGPUInstanceEnv",
-  "windows_only": true,
+  "windows_only": false,
   "linux_only": false
  },
  {
@@ -287,6 +417,11 @@
  {
   "suite": "StealthWindowInputDesktop",
   "windows_only": true,
+  "linux_only": false
+ },
+ {
+  "suite": "TestStealthDocShellDefaults",
+  "windows_only": false,
   "linux_only": false
  },
  {

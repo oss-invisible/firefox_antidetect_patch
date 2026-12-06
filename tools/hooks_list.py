@@ -40,9 +40,9 @@ purpose, and `check` asks for them again.
 
 Test references (the grammar of `test`; '' is allowed and is debt):
 
-    gtest:<Suite>.<Name>            some file under any folder's src/ has TEST(<Suite>, <Name>) or TEST_F(<Suite>, <Name>)
+    gtest:<Suite>.<Name>            some file under any folder's src/ has TEST(<Suite>, <Name>), TEST_F(<Suite>, <Name>) or TEST_P(<Suite>, <Name>)
     node:<path>[#<test title>]      <path> is a tree path (juggler/tests/x.test.mjs): <folder>/src/<path> exists in some
-                                    folder; with a title, the title string appears in the file
+                                    folder; with a title, the title is, whole, the title of a test(...) of the file
     py:<path>::<test_name>          the same for a python test of ours: the file exists and defines test_name; a path under
                                     tools/tests/ is a test of the series itself, read from the series root
     py:<path>::invariant:<name>     a check that is not a test function (an invariant of a checker script): the file exists
@@ -57,10 +57,10 @@ Test references (the grammar of `test`; '' is allowed and is debt):
                                     the way py: does: <dir>/<path> exists, and `::<test>` is a def of the file, `::<Class>::<test>`
                                     a class that defines the method, a parametrized id `<test>[<params>]` is the function `<test>`
 
-A test must also be RUN by a round (rule T3, G20), judged on the series' copy of the candidate workflow
-(platform/ci/src/.github/workflows/release.yml, not judged when the series has none):
+A test must also be RUN by a round (rule T3, G20). A gtest is judged on tools/gtest-suites.json (not judged when the series has none), the others
+on the series' copy of the candidate workflow (platform/ci/src/.github/workflows/release.yml, not judged when the series has none):
 
-    gtest:<Suite>.<Name>   the suite is in the gtest filter (the `gtest_filter` input's default), by name or by a wildcard
+    gtest:<Suite>.<Name>   the suite is in tools/gtest-suites.json, the one list of the suites the candidate runs
     node:<path>            the node job runs it: <path> matches a glob of a `node --test` line (juggler/tests/*.test.mjs)
     py:<path>::<name>      some step of a workflow runs the file, or it is a tree python test of the export gate
                            (modules/libpref/test/test_stealth_*.py)
@@ -85,6 +85,7 @@ Public API:
 """
 from __future__ import annotations
 
+import difflib
 import fnmatch
 import json
 import re
@@ -105,7 +106,7 @@ PM_APPROVED = "approvato"
 WORKFLOWS = "platform/ci/src/.github/workflows"
 CANDIDATE_WORKFLOW = "release.yml"
 TREE_PY_TESTS = "modules/libpref/test/test_stealth_*.py"       # run by the export gate (tools/export_gate.py)
-GTEST_RE = re.compile(r"\bTEST(?:_F)?\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
+GTEST_RE = re.compile(r"\bTEST(?:_[FP])?\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
 GTEST_SUFFIXES = {".cpp", ".cc", ".cxx", ".h", ".hpp"}
 WRAPPER_RE = re.compile(r"^wrapper:[^\s:#]+::\S+$")
 CARGO_RE = re.compile(r"^cargo:([A-Za-z0-9_\-]+)::(\w+(?:::\w+)*)$")
@@ -328,9 +329,48 @@ def _ref_failure(where: str, ref: str, why: str, fix: str) -> Failure:
     return fail(where, "the test `%s` does not resolve: %s" % (ref, why), fix, D_HOOK04)
 
 
-def _title_in(text: str, title: str) -> bool:
-    """The title of a node test is in the file: as it is, or as a JavaScript string literal writes it (a quote of its own quote kind escaped)."""
-    return any(c in text for c in (title, title.replace("'", "\\'"), title.replace('"', '\\"'), title.replace("`", "\\`")))
+_NODE_TEST_CALL = re.compile(r"""\b(?:test|it)(?:\.\w+)?\(\s*(?P<q>['"`])""")
+_JS_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0"}
+
+
+def _js_string_at(text: str, start: int, quote: str) -> str | None:
+    """The value of the JavaScript string literal whose body starts at `start` (just after its opening `quote`), or None if it never closes
+    (a newline ends a ' or " literal). A backslash escape is read as JavaScript reads it; the file is text, never run."""
+    out = []
+    i = start
+    while i < len(text):
+        c = text[i]
+        if c == quote:
+            return "".join(out)
+        if c == "\n" and quote != "`":
+            return None
+        if c == "\\" and i + 1 < len(text):
+            i += 1
+            out.append(_JS_ESCAPES.get(text[i], text[i]))
+        else:
+            out.append(c)
+        i += 1
+    return None
+
+
+def node_titles(text: str) -> list:
+    """The titles of the tests of a node test file: the string literal ('...', "..." or `...`, escapes read) that is the first argument of
+    `test(`, `it(` or `test.skip(`-like calls. The node hook tests judge matches a test title against the junit exactly, so a reference
+    names a title of this list whole (a cut one is not in it)."""
+    titles = []
+    for m in _NODE_TEST_CALL.finditer(text):
+        title = _js_string_at(text, m.end(), m.group("q"))
+        if title is not None:
+            titles.append(title)
+    return titles
+
+
+def _title_problem(text: str, title: str) -> tuple[list, int] | None:
+    """None if `title` is, whole, the title of a test of the node test file text, else (the nearest titles of the file, its count of tests)."""
+    titles = node_titles(text)
+    if title in titles:
+        return None
+    return difflib.get_close_matches(title, titles, n=3, cutoff=0.5), len(titles)
 
 
 def _class_has(text: str, klass: str, method: str) -> bool:
@@ -394,8 +434,16 @@ def reference_problem(root: Path, ref: str, index: _Index | None = None, where: 
         p = index.src_file(path)
         if p is None:
             return _ref_failure(where, ref, "%s is in no folder's src/" % path, "name a path that exists as <folder>/src/%s, or write the test there" % path)
-        if title and not _title_in(p.read_text(encoding="utf-8", errors="replace"), title):
-            return _ref_failure(where, ref, "the title %r is not in %s" % (title, path), "name a title that the file has, or add the test with that title")
+        if title and re.search(r'["&<>]', title):
+            return _ref_failure(where, ref, "the title has a quote, an ampersand or an angle bracket, which the node junit reporter escapes twice (&amp;quot;), so the hook tests judge cannot match it to the junit",
+                                "rename the test in %s to the same words without \" & < >, and write that title here" % path)
+        if title:
+            missing = _title_problem(p.read_text(encoding="utf-8", errors="replace"), title)
+            if missing:
+                near, count = missing
+                return _ref_failure(where, ref, "%s has no test titled %r; nearest titles in the file: %s"
+                                    % (path, title, " | ".join(repr(t) for t in near) if near else "none (%d tests)" % count),
+                                    "write the whole title of a test the file has (the hook tests judge matches it exactly to the junit), or add the test with that title")
         return None
     if kind == "py":
         path, sep, name = rest.partition("::")
@@ -630,19 +678,19 @@ def main(argv: list | None = None) -> int:
 
 # --------------------------------------------------------------------------- rounds (rule T3)
 class _Rounds:
-    """What the rounds run, read from the series' copy of the workflows: the gtest filter of the candidate, its
-    `node --test` globs, and the lines of every workflow that run a python file. `known` is False when the series
-    has no copy of the candidate workflow: nothing can then be judged."""
+    """What the rounds run: the gtest suites of tools/gtest-suites.json (`suites`, None when the series has no readable list), and, read from the
+    series' copy of the workflows, the `node --test` globs and the lines of every workflow that run a python file. `known` is False when the
+    series has no copy of the candidate workflow: nothing else can then be judged."""
 
     def __init__(self, root: Path):
         wf = Path(root) / WORKFLOWS
         self.known = (wf / CANDIDATE_WORKFLOW).is_file()
-        self.filter, self.node_globs, self.lines, self.cargo_tests = "", [], [], []
+        self.suites = hc.gtest_suites(root)
+        self.node_globs, self.lines, self.cargo_tests = [], [], []
         self.xpcshell_files = self._xpcshell_list(Path(root))
         if not self.known:
             return
         cand = (wf / CANDIDATE_WORKFLOW).read_text(encoding="utf-8", errors="replace").split("\n")
-        self.filter = self._gtest_filter(cand)
         for p in sorted(wf.glob("*.yml")):          # the node tests run in checks.yml, which the PR round and the candidate both call
             self.node_globs += self._node_globs(p.read_text(encoding="utf-8", errors="replace").splitlines())
         for p in sorted(wf.glob("*.yml")):
@@ -715,26 +763,10 @@ class _Rounds:
         files = data.get("files", []) if isinstance(data, dict) else data
         return {f for f in files if isinstance(f, str)}
 
-    @staticmethod
-    def _gtest_filter(lines: list) -> str:
-        """The default of the `gtest_filter` input: the first `default:` under a key `gtest_filter:`."""
-        for i, ln in enumerate(lines):
-            m = re.match(r"^(\s*)gtest_filter:\s*$", ln)
-            if not m:
-                continue
-            for nxt in lines[i + 1:]:
-                if nxt.strip() and len(nxt) - len(nxt.lstrip()) <= len(m.group(1)):
-                    break
-                d = re.match(r"^\s*default:\s*(['\"])(.*)\1\s*$", nxt)
-                if d:
-                    return d.group(2)
-        return ""
-
-    def gtest_runs(self, suite: str, name: str) -> bool:
-        pos, _, neg = self.filter.partition("-")
-        full = "%s.%s" % (suite, name)
-        hit = lambda patterns: any(fnmatch.fnmatchcase(full, q) for q in patterns.split(":") if q)
-        return hit(pos or "*") and not hit(neg)
+    def gtest_runs(self, suite: str, name: str):
+        """True when tools/gtest-suites.json lists the suite (the candidate runs a suite whole: `<Suite>.*`), False when it does not, None when the
+        series has no list to read."""
+        return None if self.suites is None else suite in self.suites
 
     def node_runs(self, path: str) -> bool:
         for g in self.node_globs:
@@ -787,11 +819,11 @@ class _Rounds:
         if kind == "xpcshell":      # no round runs xpcshell yet: debt until a workflow line does
             path = rest.partition("#")[0]
             return self.xpcshell_runs(path) if path else None
-        if not self.known:
-            return None
         if kind == "gtest":
             suite, dot, name = rest.partition(".")
             return self.gtest_runs(suite, name) if suite and dot and name else None
+        if not self.known:
+            return None
         if kind == "node":
             path = rest.partition("#")[0]
             return self.node_runs(path) if path else None

@@ -6,6 +6,7 @@
 #ifndef mozilla_StealthFrameCrash_h
 #define mozilla_StealthFrameCrash_h
 
+#include "mozilla/Attributes.h"
 #include "mozilla/dom/BrowsingContext.h"
 #include "nsString.h"
 
@@ -45,12 +46,16 @@ inline const char16_t* StealthCrashedContextData(
  * to the end of the full expression that notifies (the notification is
  * synchronous).
  */
-struct StealthCrashedContextScope {
+struct MOZ_TEMPORARY_CLASS StealthCrashedContextScope {
   StealthCrashedContextScope(dom::BrowsingContext* aBrowsingContext,
                              const char16_t* aWhenUnknown)
       : mData(aBrowsingContext
                   ? StealthCrashedContextData(aBrowsingContext, mBuffer)
                   : aWhenUnknown) {}
+  // mData points into mBuffer: a copy would point into the original.
+  StealthCrashedContextScope(const StealthCrashedContextScope&) = delete;
+  StealthCrashedContextScope& operator=(const StealthCrashedContextScope&) =
+      delete;
 
   operator const char16_t*() const { return mData; }
 

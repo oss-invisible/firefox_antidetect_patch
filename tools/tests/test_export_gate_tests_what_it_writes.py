@@ -10,12 +10,15 @@ checkout. These tests show it on a small series (the real tools, an empty invent
   * a red on the series written leaves the checkout byte for byte as it was, and the scratch tree is gone;
   * the engine tree's tests run first and stop the export before anything is copied or written;
   * the checkout takes exactly what the export wrote (a folder the head no longer owns goes), and a re-export that changes nothing
-    touches no file.
+    touches no file;
+  * a red run of tools/tests keeps its whole output (`-rfE --tb=long`, stdout and stderr) in a file outside the scratch tree, and the FAIL
+    line names that file; a green run writes none.
 
     python -m pytest -q tools/tests/test_export_gate_tests_what_it_writes.py
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -120,6 +123,12 @@ def no_engine_tree(monkeypatch):
     monkeypatch.setattr(export_gate, "run_engine_tree_tests", lambda source, head: [])
 
 
+@pytest.fixture(autouse=True)
+def temp_dir_of_the_test(tmp_path_factory, monkeypatch):
+    """The logs a red tools/tests run keeps go to the temp dir: here it is a folder of the test, so none is left behind."""
+    monkeypatch.setattr(export_gate.tempfile, "tempdir", str(tmp_path_factory.mktemp("temp")))
+
+
 def old_order(source, head, write, root):
     """The gate as it was: the series tests on the checkout as it is, then the write. Kept to show what it refused."""
     problems = export_gate.run_series_tests(root)
@@ -182,15 +191,15 @@ def test_the_engine_tree_tests_come_first_when_all_is_green(world, monkeypatch):
     series, source, head = world
     order = []
     monkeypatch.setattr(export_gate, "run_engine_tree_tests", lambda source, head: order.append("engine tree") or [])
-    monkeypatch.setattr(export_gate, "run_series_check", lambda tree, news=None: order.append("check") or ([], []))
-    monkeypatch.setattr(export_gate, "run_series_tests", lambda tree, tolerate=None, todo=None: order.append("series tests") or [])
+    monkeypatch.setattr(export_gate, "run_series_check", lambda tree, news=None, compare_base=None: order.append("check") or ([], []))
+    monkeypatch.setattr(export_gate, "run_series_tests", lambda tree, tolerate=None, todo=None, compare_base=None: order.append("series tests") or [])
     export_gate.gate(source, head, lambda scratch: order.append("write"), series)
     assert order == ["engine tree", "write", "check", "series tests"]
 
 
 def test_the_checkout_takes_exactly_what_the_export_wrote_and_a_no_op_touches_nothing(world, monkeypatch):
     series, source, head = world
-    monkeypatch.setattr(export_gate, "run_series_tests", lambda tree, tolerate=None, todo=None: [])      # the tests are the subject of the others
+    monkeypatch.setattr(export_gate, "run_series_tests", lambda tree, tolerate=None, todo=None, compare_base=None: [])      # the tests are the subject of the others
     run_gate(world)
     # a folder the head no longer owns, left by an older export, goes with its files; a stale file of a kept folder goes too
     stale = series / "port" / "old"
@@ -228,3 +237,39 @@ def test_the_series_tests_run_in_parallel_and_the_gate_has_no_switch():
     text = Path(export_gate.__file__).read_text(encoding="utf-8")
     assert '"-n", "auto"' in text and '"tools/tests"' in text
     assert "environ" not in text[text.index("def gate("):], "nothing in the gate reads a variable that could skip it"
+
+
+def test_a_red_tools_tests_run_keeps_its_whole_output_in_a_file_the_fail_line_names(tmp_path, monkeypatch):
+    tree = tmp_path / "scratch"
+    (tree / "tools" / "tests").mkdir(parents=True)
+    (tree / "tools" / "tests" / "test_red.py").write_text(
+        "def test_red():\n    marker = 'TRACEBACK-BODY-MARKER'\n    assert marker == 'x'\n", encoding="utf-8")
+    run = export_gate._run
+
+    def run_with_stderr(command, cwd, compare_base=None):
+        done = run(command, cwd, compare_base)
+        return subprocess.CompletedProcess(command, done.returncode, done.stdout, "STDERR-MARKER\n")
+
+    monkeypatch.setattr(export_gate, "_run", run_with_stderr)
+    problems = export_gate.run_series_tests(tree)
+    assert len(problems) == 1 and problems[0].startswith("FAIL tools/tests: a test of the series is red: "), problems
+    named = re.search(r"Fix: read (.+\.log) \(the full `-rfE --tb=long` output of the run\)", problems[0])
+    assert named, problems[0]
+    log = Path(named.group(1))
+    try:
+        assert log.is_file() and tree not in log.parents, "the file is outside the scratch tree"
+        text = log.read_text(encoding="utf-8")
+        assert "TRACEBACK-BODY-MARKER" in text.split("short test summary info")[0], "the long traceback body is in the file"
+        assert "test_red.py::test_red" in text and "STDERR-MARKER" in text, text
+    finally:
+        log.unlink(missing_ok=True)
+
+
+def test_a_green_tools_tests_run_writes_no_file(tmp_path, monkeypatch):
+    tree = tmp_path / "scratch"
+    (tree / "tools" / "tests").mkdir(parents=True)
+    (tree / "tools" / "tests" / "test_green.py").write_text("def test_green():\n    assert True\n", encoding="utf-8")
+    made = []
+    mkstemp = export_gate.tempfile.mkstemp
+    monkeypatch.setattr(export_gate.tempfile, "mkstemp", lambda *args, **kwargs: made.append(1) or mkstemp(*args, **kwargs))
+    assert export_gate.run_series_tests(tree) == [] and made == []

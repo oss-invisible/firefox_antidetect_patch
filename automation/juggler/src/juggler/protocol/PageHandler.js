@@ -32,6 +32,10 @@ const MAX_EVENTS_BEFORE_FRAME = 1000;
 // How long Page.screenshot tries again an error of drawSnapshot (a document in navigation throws one) before it
 // throws it. An estimate, to be read against the bench.
 const SNAPSHOT_RETRY_MS = 5000;
+// How long a release waits for the popup its press opened (a select dropdown) to say `popupshown`. The popup says it
+// after its first layout, one refresh away; a popup that never says it must not stop the input, so the wait ends here and
+// the release goes on, with a line in the log.
+const POPUP_SHOWN_WAIT_MS = 1000;
 
 /* STEALTHFOX_HUMANIZE_HOOK v1
  *
@@ -226,6 +230,10 @@ export class PageHandler {
     }
 
     this._isDragging = false;
+    // The popup that opened (`popupshowing`) between the press of this gesture and its release, and the call that
+    // stops the watching for it (_watchPopupOpenedByPress).
+    this._popupOfPress = null;
+    this._popupWatch = null;
     // Whether the drag door has sent this gesture's `dragenter`: the platform's drop target sends one before the
     // first `dragover` of a session, and one only.
     this._dragEntered = false;
@@ -290,6 +298,10 @@ export class PageHandler {
     // the ack ("<type> <id> chrome"), which runs inside the dispatch, before the id is known to `_ownEventIds`, so it
     // keeps every id it is told and is read by the ids this page sent.
     this._chromeHandledEvents = new Set();
+    // The promise that the press of the click in progress has been handled by the page (see _beginPress): its release waits for it.
+    this._pressHandled = null;
+    // The watch for the paint that follows the rollup of the select dropdown (see _beginPress), or null.
+    this._rollupPaint = null;
     this._landingVerdicts = new Map();   // rootId + ':' + rootToken -> {id, perType}
     this._eventListeners = [
       helper.on(this._pageTarget, PageTarget.Events.DialogOpened, this._onDialogOpened.bind(this)),
@@ -392,6 +404,7 @@ export class PageHandler {
     this._ackedEvents?.clear();
     for (const watcher of this._pendingEventWatchers)
       watcher.dispose();
+    this._dropPopupWatch();
     helper.removeListeners(this._eventListeners);
   }
 
@@ -1023,13 +1036,15 @@ export class PageHandler {
     this._onFrameAttached(frame);
   }
 
-  // The frames held back that are below `frameId`, parents first (they were held in the order they attached).
+  // The frames held back that are below `frameId`, parents first (they were held in the order they attached). Each is
+  // seen again as its own parent is now: a frame whose parent still navigates, waits for its name or is held back itself
+  // stays held, because the commit of that parent would drop it from the client, and nothing would say it again.
   _announceHeldBackFramesBelow(frameId) {
     for (const [id, held] of [...this._heldBackFrames]) {
       if (!this._isBelow(held.parentFrameId, frameId))
         continue;
       this._heldBackFrames.delete(id);
-      this._onFrameAttached(held);
+      this._onFrameSeenByTheParent(held);
     }
   }
 
@@ -1624,6 +1639,67 @@ export class PageHandler {
     return this._isDragging || !!this._dragGestureWatcher?.hasEvent('dragstart');
   }
 
+  /**
+   * The press of a gesture may open a popup of the browser window: the select dropdown, which the content process asks
+   * for with Forms:ShowDropDown. The popup is not shown at once: it goes through `showing`, and its first layout comes
+   * one refresh later, after the release of a click that Juggler sends a round trip behind its press. SelectParent
+   * passes a mouseup on only when the popup's state is `open` (SelectParent.sys.mjs, the `mouseup` case), and the state
+   * becomes `open` just before `popupshown`: a release sent in between is lost, and the page never sees the click's
+   * mouseup. A real mouse is a human's time behind its press. So the press watches for the popup that opens, and the
+   * release (_waitForPopupOfPress) waits on the condition, not on a time. Tooltips and popups that stay open by
+   * themselves are not rolled up by a press and are not waited for.
+   */
+  _watchPopupOpenedByPress(win) {
+    this._dropPopupWatch();
+    const doc = win.document;
+    const onShowing = event => {
+      const popup = event.target;
+      if (popup.localName === 'tooltip' || popup.getAttribute('noautohide') === 'true')
+        return;
+      this._popupOfPress = popup;
+    };
+    doc.addEventListener('popupshowing', onShowing, true);
+    this._popupWatch = () => doc.removeEventListener('popupshowing', onShowing, true);
+  }
+
+  _dropPopupWatch() {
+    const stop = this._popupWatch;
+    this._popupWatch = null;
+    this._popupOfPress = null;
+    if (stop)
+      stop();
+  }
+
+  /**
+   * Until the popup that the press opened has said `popupshown`, bounded by POPUP_SHOWN_WAIT_MS. Nothing to wait for
+   * when the press opened no popup, or the popup is already past `showing` (shown, or on its way out).
+   */
+  async _waitForPopupOfPress() {
+    const popup = this._popupOfPress;
+    this._dropPopupWatch();
+    if (!popup || popup.state !== 'showing')
+      return;
+    const how = await new Promise(resolve => {
+      let timer = null;
+      const finish = result => {
+        clearTimeout(timer);
+        popup.removeEventListener('popupshown', onShown);
+        popup.removeEventListener('popuphiding', onHiding);
+        resolve(result);
+      };
+      const onShown = () => finish('shown');
+      const onHiding = () => finish('hiding');
+      popup.addEventListener('popupshown', onShown);
+      popup.addEventListener('popuphiding', onHiding);
+      timer = setTimeout(() => finish('expired'), POPUP_SHOWN_WAIT_MS);
+    });
+    if (how === 'expired') {
+      const what = `popup ${popup.id || popup.localName} did not say popupshown within ${POPUP_SHOWN_WAIT_MS} ms of its press, the release goes on`;
+      dump(`WARNING: ${what}\n`);
+      tracePageHandler('page-handler', what, {popup: popup.id, state: popup.state});
+    }
+  }
+
   _disposeDragGestureWatcher() {
     if (!this._dragGestureWatcher)
       return;
@@ -1654,6 +1730,7 @@ export class PageHandler {
     this._dragEntered = false;
     this._dragButtons = 0;
     this._disposeDragGestureWatcher();
+    this._dropPopupWatch();
     // A drag session of the parent that the gesture did not end (a reload, a closed page, a release that was
     // refused) ends with the gesture, as undone: nothing was dropped. A session the door already ended is gone
     // from the service, and there is nothing to do. The service has one session for the whole browser: only a
@@ -1848,6 +1925,8 @@ export class PageHandler {
   }
 
   _keepOwnEventId(id) {
+    if (!id)           // 0 is no event: the door sent nothing (a press an open popup consumed)
+      return id;
     this._ownEventIds.add(id);
     if (this._ownEventIds.size > 256)       // the ids of events that were never acked do not stay for good
       this._ownEventIds.delete(this._ownEventIds.values().next().value);
@@ -1924,6 +2003,102 @@ export class PageHandler {
     if (entry && entry.id >= eventId && entry.perType[type])
       return entry.perType[type];
     return {type, landed: false, seen: 0, on: 'the event reached another document'};
+  }
+
+  /**
+   * The press of a click makes, at the gate and before it lets the command after it go, the promise that its ack has
+   * come; `_pressAckOf` fills it once the press has been handed to the widget. A client that sends a click as one
+   * stroke does not wait for the reply of the press, so the release is at the gate while the press is still on its way
+   * to the page. Returns the function that settles the promise (idempotent: the first value stays).
+   */
+  _beginPress() {
+    let settle;
+    this._pressHandled = new Promise(resolve => { settle = resolve; });
+    // The select dropdown is open (SelectParent gave the <browser> pointer-events none): a press on its anchor is
+    // consumed by the door and rolls the dropdown up, which gives the <browser> its pointer events back. The hit test
+    // of the compositor (APZ, WebRender) still has the <browser> as one that takes no event until a paint of the chrome
+    // window carries the restored style: a release sent before that paint finds the top <browser> under it instead of
+    // the frame, and goes to the wrong process. The watch is armed before the press, so no event is missed; it is read
+    // by _pressAckOf (a press the door did not consume has no use for it).
+    this._rollupPaint?.stop();
+    this._rollupPaint = null;
+    const win = this._pageTarget._window;
+    const browser = this._pageTarget.linkedBrowser?.();
+    if (browser?.style?.pointerEvents === 'none' && win?.windowUtils && win.document) {
+      const doc = win.document;
+      let baseline = null;     // the last transaction of the chrome window when the dropdown starts to hide
+      let painted;
+      const whenPainted = new Promise(resolve => { painted = resolve; });
+      // In the capture phase, before SelectParent (popuphidden, at the popup) gives the pointer events back: every
+      // transaction after this id is built after the style is restored.
+      const onHidden = () => {
+        if (baseline === null && browser.style.pointerEvents === 'none')
+          baseline = win.windowUtils.lastTransactionId;
+      };
+      // MozAfterPaint is fired by nsPresContext::NotifyDidPaintForSubtree once the compositor has composited the
+      // transaction (PresShellWidgetListener::DidCompositeWindow). The hit-testing tree of that transaction is queued
+      // before the scene swap (WebRenderBridgeParent.cpp:1421-1423, APZUpdater::UpdateScrollDataAndTreeState) and the
+      // transaction id is flushed only for a rendered epoch (FlushTransactionIdsForEpoch), so the tree has it.
+      const onPaint = event => {
+        if (baseline !== null && event.transactionId > baseline) {
+          stop();
+          painted();
+        }
+      };
+      const stop = () => {
+        doc.removeEventListener('popuphidden', onHidden, true);
+        win.removeEventListener('MozAfterPaint', onPaint);
+        painted();
+      };
+      doc.addEventListener('popuphidden', onHidden, true);
+      win.addEventListener('MozAfterPaint', onPaint);
+      this._rollupPaint = {stop, whenPainted};
+    }
+    return settle;
+  }
+
+  /**
+   * What the release of a press waits for: the ack of the event `id` the press was handed to the widget as, from the
+   * root that handled it. For a press the door consumed (id 0, no ack comes) the paint of the chrome window that follows the
+   * rollup of the select dropdown, or nothing when no dropdown was open. Nothing for a press that the browser window took (a
+   * popup of the window: the content process never gets it, see `_handledByTheBrowserWindow`, which is not used here
+   * because it takes the id out, and the press's own answer reads it after).
+   */
+  _pressAckOf(id) {
+    const rollup = this._rollupPaint;
+    this._rollupPaint = null;
+    // A press the door consumed rolled the select dropdown up: its release waits for the paint that carries the restored
+    // pointer events of the <browser> (see _beginPress). Any other press has no use for the watch.
+    if (!id)
+      return rollup ? rollup.whenPainted : undefined;
+    rollup?.stop();
+    if (this._chromeHandledEvents.has(id) && this._pageTarget.linkedBrowser()?.isRemoteBrowser)
+      return undefined;
+    return this._whenInputHit(id);
+  }
+
+  /**
+   * The release of a click goes to the widget only when its press has been handled by the page and the popup that press
+   * opened (the select dropdown) has said `popupshown`: the content process asks the parent for the dropdown while it
+   * handles the press, and a release that gets there first reaches the page as a real event (an extra pointerup, and the
+   * page forgets the press, so no click comes). Called by the release while it holds the ticket of the gate. The first
+   * wait is bounded as every wait on the page's input (5 s, a dialog ends it): when it passes, the log says so and the
+   * release goes on.
+   */
+  async _holdReleaseForItsPress() {
+    const handled = this._pressHandled;
+    this._pressHandled = null;
+    if (handled) {
+      try {
+        await this._awaitBounded(handled, 'the press of this release');
+      } catch (e) {
+        const what = 'the press of this release was not handled by the page within 5 s, the release goes on';
+        dump(`WARNING: ${what}
+`);
+        tracePageHandler('page-handler', what, {});
+      }
+    }
+    await this._waitForPopupOfPress();
   }
 
   async _awaitInputHandled(eventId, type, landingToken) {
@@ -2083,9 +2258,18 @@ export class PageHandler {
     // [B299] An event of a stroke is born where the client's plan puts it, however late it is delivered. It passes the
     // gate of the page here: after the commands before it, and, if early, after its instant (outside the activation,
     // which must not be held for it). Released before the event is handed over and before any wait for an answer.
+    //
+    // A release is the exception: it holds the ticket until the press it ends has been handled by the page and the popup
+    // that press opened has been shown (_holdReleaseForItsPress). The client sends the press and the release without
+    // waiting for the reply of the press, so the gate is the only place where the release can be kept behind the press:
+    // the command after the release (a double click's second press) waits behind it, as it does for any early event.
+    // The press, for its part, makes the promise of its own ack before it releases the ticket, so the release finds it.
+    const settlePress = type === 'mousedown' ? this._beginPress() : null;
     try {
       if (ticket.mustWait())
         await ticket.due();
+      if (type === 'mouseup')
+        await this._holdReleaseForItsPress();
     } finally {
       ticket.release();
     }
@@ -2128,23 +2312,21 @@ export class PageHandler {
           win.windowUtils.DEFAULT_MOUSE_POINTER_ID /* pointerIdentifier */,
           ticket.tagged ? ticket.latency() : (latency || 0) /* [B299] born this many ms before the dispatch */
         );
+        // Id 0: the door consumed the press (an open popup took it); the events that follow it in this call are not sent.
+        if (!lastEventId)
+          break;
       }
     };
 
     // We must switch to proper tab in the tabbed browser so that
     // 1. Event is dispatched to a proper renderer.
     // 2. We receive an ack from the renderer for the dispatched event.
-    await this._pageTarget.activateAndRun(async () => {
-      // Menus close on the PRESS, as the platform's own rollup does, and never on the release or on a move. Windows
-      // rolls the popups up on WM_LBUTTONDOWN / WM_RBUTTONDOWN / WM_MBUTTONDOWN and on the wheel
-      // (nsWindow::DealWithPopups, widget/windows/nsWindow.cpp), GTK in OnButtonPressEvent and OnScrollEvent
-      // (nsWindow::CheckForRollup, widget/gtk/nsWindow.cpp); the release of a button reaches neither. The reason of
-      // the call is a context menu that captures the mouse events on Linux: the press closes it before the
-      // event goes on, and every event after it has nothing to capture it. Closing on the release as well hid the
-      // select dropdown that the parent had opened for the click's own press (Forms:ShowDropDown), whenever
-      // it arrived before the release: the release of the click closed the popup the click had opened.
-      if (type === 'mousedown')
-        this._pageTarget.ensureContextMenuClosed();
+    const activated = this._pageTarget.activateAndRun(async () => {
+      // The popups of the browser window are not closed here. The door (jugglerSendMouseEvent) runs the decision of
+      // the platform's own rollup for a press (nsWindow::DealWithPopups): a press outside the open popup closes it
+      // and reaches the page, a left press on the anchor of the select dropdown is consumed, and the door answers
+      // with the event id 0: nothing was sent, no ack will come. The release that follows is sent as ever.
+
       // If someone asks us to dispatch mouse event outside of viewport, then we normally would drop it.
       if (!page.contains(x, y)) {
         // A drag never reaches the tab strip: while one is on (the page has begun it), the move that leaves the page
@@ -2188,8 +2370,16 @@ export class PageHandler {
             this._pageEventSink, ['dragstart', 'juggler-drag-finalized'],
             this._pendingEventWatchers);
 
-        const eventNames = button === 2 ? ['mousedown', 'contextmenu'] : ['mousedown'];
-        await sendEvents(eventNames);
+        // The press of a right click is a mousedown and nothing else: Windows sends the contextmenu after the release
+        // (WM_CONTEXTMENU follows WM_RBUTTONUP), so the page sees mousedown, mouseup, auxclick, contextmenu, which is
+        // what the release below sends.
+        this._watchPopupOpenedByPress(win);
+        await sendEvents(['mousedown']);
+        // The ack of the press is what its release waits for (_holdReleaseForItsPress).
+        settlePress(this._pressAckOf(lastEventId));
+        // A press the door consumed has no gesture: nothing reached the page, so no `dragstart` can come from it.
+        if (!lastEventId)
+          this._disposeDragGestureWatcher();
         return;
       }
 
@@ -2256,6 +2446,11 @@ export class PageHandler {
       }
 
       if (type === 'mouseup') {
+        // The press has been handled and the popup it opened is shown before the release goes: the wait is at the gate
+        // (_holdReleaseForItsPress), where it holds the commands behind the release.
+        // The right button: the mouseup, then the contextmenu, as Windows sends it. The `auxclick` of a right release is
+        // the engine's own, made after the mouseup (EventStateManager), so it comes between the two.
+        const releaseEvents = button === 2 ? ['mouseup', 'contextmenu'] : ['mouseup'];
         // The last chance to notice, and what the watcher holds here is
         // complete: every move of this gesture was answered only once the page
         // had handled it (`_awaitInputHandled`), and a `dragstart` it caused
@@ -2293,10 +2488,10 @@ export class PageHandler {
             } else {
               // The parent never began a session: its release stops its gesture and tells every process that
               // started a drag to stop it (EventStateManager::StopTrackingDragGesture).
-              await sendEvents(['mouseup']);
+              await sendEvents(releaseEvents);
             }
           } else {
-            await sendEvents(['mouseup']);
+            await sendEvents(releaseEvents);
           }
         } finally {
           // The gesture is over either way - including when the branch above
@@ -2306,6 +2501,10 @@ export class PageHandler {
         return;
       }
     }, { muteNotificationsPopup: true });
+    // However the press's turn of the activation ended (a return, an error), its release is not left waiting for it.
+    if (settlePress)
+      activated.then(() => settlePress(), () => settlePress());
+    await activated;
     if (!lastEventId || !landsInPage) {
       if (!armed)
         return {};
@@ -2341,14 +2540,21 @@ export class PageHandler {
     }
     let delivered;
     const deliveredP = new Promise(resolve => { delivered = resolve; });
+    let consumed = false;
     await this._pageTarget.activateAndRun(async () => {
-      this._pageTarget.ensureContextMenuClosed();
-
       // Where the point is in the window. No scroll and no APZ flush before
       // it: see Page.dispatchMouseEvent.
       const point = page.inWindow(x, y);
 
       const win = this._pageTarget._window;
+
+      // The wheel with a select dropdown or a context menu open is consumed, as the platform's rollup consumes it
+      // (nsWindow::DealWithPopups): the page sees no event, nothing scrolls, and the popup stays (the autocomplete list
+      // rolls up on it). Nothing is sent, so no delivery will be called.
+      if (win.windowUtils.jugglerRollupForWheel(point.x, point.y)) {
+        consumed = true;
+        return;
+      }
 
       win.windowUtils.sendWheelEvent(
         point.x,
@@ -2364,6 +2570,8 @@ export class PageHandler {
         delivered /* called once the process the event went to has dispatched it */,
         ticket.tagged ? ticket.latency() : (latency || 0) /* [B301] born this many ms before the dispatch */);
     }, { muteNotificationsPopup: true });
+    if (consumed)
+      return;
     // Outside the activation, as the ack of a mouse event: the chain of inputs is not held while the page scrolls.
     await this._awaitBounded(deliveredP, 'the wheel event');
   }

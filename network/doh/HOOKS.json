@@ -115,6 +115,14 @@
   "test": "gtest:TestStealthTRRContext.ATRRLoadInfoStoresWhatItIsGiven"
  },
  {
+  "file": "netwerk/base/TRRLoadInfo.h",
+  "function": "class TRRLoadInfo final : public nsILoadInfo {",
+  "kind": "add",
+  "form": "member",
+  "line": "  friend struct StealthLoadInfoAccess;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthTRRContext.TheCloneOfATRRLoadInfoKeepsTheContext"
+ },
+ {
   "file": "netwerk/dns/TRR.cpp",
   "function": "",
   "kind": "add",

@@ -1,0 +1,107 @@
+[
+ {
+  "test": "tools/tests/test_prebuild_check_12_command.py::test_prebuild_is_red_with_the_rule_of_check_12_on_a_tree_with_a_host_gl_read",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the four WebGL stencil masks were read from the host's GL driver, and no check caught a host GL getter called with a declared or constant parameter (prebuild check 12)",
+  "fix": "oss-invisible/firefox_antidetect_patch@6abb036d91d9bd6569209be51d2b086dc26959db",
+  "pr": "oss-invisible/firefox_antidetect_patch#92",
+  "added": "2026-12-01"
+ },
+ {
+  "test": "tools/tests/test_prebuild.py::test_restored_file_green_when_a_line_of_ours_in_a_mozilla_file_defines_the_name",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "prebuild check 5 reported a name as undefined when a line of ours in a Mozilla file declares it (a member a hook adds to a header, a local a guard declares)",
+  "fix": "oss-invisible/firefox_antidetect_patch@0c19cda6f2ee5fdabb338c2b4df3c7697b9f143c",
+  "pr": "oss-invisible/firefox_antidetect_patch#92",
+  "added": "2026-12-01"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_ab_package.py::test_the_flags_page_is_explained_by_a_changed_mozconfig_or_the_ci_layer_of_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the package A/B reported a changed about:buildconfig (the configure flags a changed .mozconfig or scripts/ci/mozconfig.py sets) as an unexplained difference, though no web page can read that page",
+  "fix": "oss-invisible/firefox_antidetect_patch@2cd7a982ebaecc4526d0b7eee65dc48af3c80563",
+  "pr": "oss-invisible/firefox_antidetect_patch#92",
+  "added": "2026-12-01"
+ },
+ {
+  "test": "gtest:StealthHardwareConcurrency.RuntimeServiceAnswersTheDeclaredCountAtBirth",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the runtime service that the window and the workers ask for navigator.hardwareConcurrency answered the host's CPU count, not the count the core declares",
+  "fix": "oss-invisible/firefox_antidetect_patch@e417f0d1396f858d99a612dfa6c45b422966cd70",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/46600227913",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#98",
+  "added": "2026-12-01"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_latitude_node.py::test_send_closed_refuses_an_unpinned_connection",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the closed directories (source files of the build) were sent down the first ssh connection to the node, which takes any host key and is pinned only after the bootstrap, so they could go to an unverified host",
+  "fix": "oss-invisible/firefox_antidetect_patch@0523ab7f42c6a7bf7435c91e11504cce4f6eb905",
+  "pr": "oss-invisible/firefox_antidetect_patch#108",
+  "added": "2026-12-03"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_latitude_node.py::test_the_node_job_pins_the_host_key_before_any_send_closed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the closed directories (source files of the build) were sent down the first ssh connection to the node, which takes any host key and is pinned only after the bootstrap, so they could go to an unverified host",
+  "fix": "oss-invisible/firefox_antidetect_patch@0523ab7f42c6a7bf7435c91e11504cce4f6eb905",
+  "pr": "oss-invisible/firefox_antidetect_patch#108",
+  "added": "2026-12-03"
+ },
+ {
+  "test": "gtest:StealthGzipHeader.HelloIsTheBytesOfRetailWindows",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the defect exists only on Linux: on Windows zlib-rs already writes the OS byte 10 of retail Windows, so the test is green there on the old code too (it runs on both systems)",
+  "defect": "the OS byte of a gzip header that a page makes with CompressionStream was the host's (3, Unix) on Linux: libxul links zlib-rs, and the OS_CODE define on modules/zlib was dead code",
+  "fix": "oss-invisible/firefox_antidetect_patch@b5fcd167e16452e7907f0475d7b4cc824602210d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/47523050293",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#108",
+  "added": "2026-12-05"
+ },
+ {
+  "test": "gtest:StealthDeclaredFrameWin.AMaximizedWindowIsTheDeclaredWorkAreaInflated",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the suite is Windows widget code (nsWindow, WM_GETMINMAXINFO), built only on Windows",
+  "defect": "a maximized window took the host's work area instead of the declared one: Windows replaced the declared size with the host's when the window was not placed by its own rule",
+  "fix": "oss-invisible/firefox_antidetect_patch@9529099448fbcaa0a36e38f36a38c54181439128",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/47484153975",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#108",
+  "added": "2026-12-05"
+ },
+ {
+  "test": "platform/ci/src/scripts/test_release_plan.py::test_the_plan_refuses_and_accepts_what_it_must",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a candidate took the core its wrapper_ref pins even when that core was of an engine older than the last published one: the push that merged firefox-72 paired it with core 71.85.0, and the engine refused every launch in every leg (run 47585975008)",
+  "fix": "oss-invisible/firefox_antidetect_patch@819792665e934044e2efebbc970d719f90415bc6",
+  "pr": "oss-invisible/firefox_antidetect_patch#109",
+  "added": "2026-12-06"
+ }
+]

@@ -21,7 +21,7 @@ tests the build job runs and refuses to write anything into the checkout if one 
        b. the export writes the series into the scratch tree (the callable `write` that engine.py gives: the same `export`, with the
           paths of engine.py moved to the scratch root);
        c. in the scratch tree: `tools/engine.py check` (as the command line does) and
-          `python -m pytest -q -n auto tools/tests` (pytest-xdist). The tests find their root from their own file, so they read
+          `python -m pytest -q -n auto -rfE --tb=long tools/tests` (pytest-xdist). The tests find their root from their own file, so they read
           the scratch tree, never the checkout;
        d. only if all are green the checkout takes the result (replace_series): every file the export wrote or changed is copied,
           every file it removed is deleted, and a folder left empty goes; the set is found by comparing the scratch tree before and
@@ -34,12 +34,14 @@ tests the build job runs and refuses to write anything into the checkout if one 
      hooks.patch files and not in the checkout's; tools/churn.py writes the rows and needs the release tags). Each is printed as
      `TODO after export: <file>: <what>. Fix: <command or hand step>`; an empty field of any other record, a missing row of a hunk the
      export did not touch, and every other failure of check stay red. check itself is not changed: on the pull request it refuses both.
-     The one test of tools/tests that says the churn rule again over the whole series (RESTATES_CHURN) is red for the same hunks, so it is let
-     through, as a TODO line, exactly when check's own churn failure was and nothing else is red.
+     A test of tools/tests that says the churn rule again over the whole series is red for the same hunks, so it is let through, as a TODO
+     line, exactly when check's own churn failure was and nothing else is red. Which tests those are is written once, next to each test, as
+     `@pytest.mark.restates_churn`, and `restating_churn` collects them from the scratch tree; no list in this file names a test.
 There is no switch to skip the gate.
 """
 from __future__ import annotations
 
+import ast
 import glob
 import importlib.util
 import json
@@ -150,7 +152,7 @@ def scratch_series(root: Path = ROOT) -> Path:
     """A scratch copy of the checkout at `root`: the tree to write the series into and to test before the checkout is touched.
 
     A git worktree of the checkout's repository (detached at HEAD, nothing checked out) gives the copy its own index and the refs of
-    the repository, origin/main among them, which `check` and the tests read; the files are then copied from the checkout itself,
+    the repository, origin/main among them (and the commit of --compare-base), which `check` and the tests read; the files are then copied from the checkout itself,
     so uncommitted edits (a tools change under test, a FEATURE.md) are in it and the copy is what the export would have found in
     the checkout. A copy and not a hard link: the export rewrites files in place. Returns the tree; its parent is the scratch
     directory (remove_scratch takes both away)."""
@@ -215,8 +217,20 @@ def replace_series(tree: Path, root: Path, written: list, removed: list) -> None
         shutil.copyfile(tree / rel, target)
 
 
-def _run(command: list, cwd: Path) -> subprocess.CompletedProcess:
-    return subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+COMPARE_BASE_ENV = "SERIES_COMPARE_BASE"    # the commit "main" stands for in every comparison (engine.compare_ref reads it)
+
+
+def compare_env(compare_base: str | None) -> dict:
+    """The environment of the check and the tests: with a base, SERIES_COMPARE_BASE names it (every comparison with main reads that commit);
+    without, the variable is absent, so a value of the caller's shell never reaches them."""
+    env = {k: v for k, v in os.environ.items() if k != COMPARE_BASE_ENV}
+    if compare_base:
+        env[COMPARE_BASE_ENV] = compare_base
+    return env
+
+
+def _run(command: list, cwd: Path, compare_base: str | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=compare_env(compare_base))
 
 
 FAILURE_LINE = re.compile(r"^FAIL ")
@@ -325,11 +339,11 @@ def tolerated(failure, news: News):
     return None
 
 
-def run_series_check(tree: Path, news: News | None = None) -> tuple:
+def run_series_check(tree: Path, news: News | None = None, compare_base: str | None = None) -> tuple:
     """engine.py check of the scratch tree, as the command line runs it: (problems, todo). Every `FAIL` line is a failure; with `news`,
     the ones `tolerated` names are TODO lines (printed by the gate), the rest are problems. A red exit with no failure line to show for
     it is a problem. check itself is the one the pull request runs: it refuses every one of these."""
-    done = _run([sys.executable, "tools/engine.py", "check"], tree)
+    done = _run([sys.executable, "tools/engine.py", "check"], tree, compare_base)
     lines = done.stdout.strip().splitlines()
     print("export gate: engine.py check: " + (lines or ["no output"])[0])
     if not done.returncode:
@@ -353,23 +367,45 @@ def run_series_check(tree: Path, news: News | None = None) -> tuple:
 
 
 # A test of tools/tests that says again, over the whole series, what a tolerated failure of check says about its hooks: it is red for the same
-# rows, so it is let through exactly when check's own failure is (a named test that is renamed or gone is a test of its own: see the tests).
-RESTATES_CHURN = {"tools/tests/test_quiet_anchors.py::test_every_hook_of_the_series_has_its_churn":
-                  ("it is red for the same hunks as check's C18 (no churn row)", CHURN_FIX)}
+# rows, so it is let through exactly when check's own failure is. The test says so itself, with the mark `@pytest.mark.restates_churn` on its
+# `def` (registered in tools/tests/conftest.py); the gate reads the marks from the syntax tree of the scratch tree's tests, so a new test that
+# restates churn is one line next to it and no list here, and tools/tests/test_restating_tests_are_declared.py is red for one that does not say it.
+RESTATES_MARK = "pytest.mark.restates_churn"
+RESTATES_WHY = "it is red for the same hunks as check's C18 (no churn row)"
+
+
+def restating_churn(tree: Path) -> dict:
+    """{test id: (why, fix)} of every test function of tree/tools/tests that carries `@pytest.mark.restates_churn`. A test that is renamed, gone or
+    has lost its mark is not in it, so it is red when it fails (it is never named by a list that could go stale)."""
+    found = {}
+    for path in sorted((tree / "tools" / "tests").glob("test_*.py")):
+        try:
+            module = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError, UnicodeDecodeError):
+            continue
+        for node in module.body:
+            if isinstance(node, ast.FunctionDef) and node.name.startswith("test") and any(
+                    ast.unparse(mark).split("(")[0] == RESTATES_MARK for mark in node.decorator_list):
+                found["tools/tests/%s::%s" % (path.name, node.name)] = (RESTATES_WHY, CHURN_FIX)
+    return found
+
+
 FAILED_TEST = re.compile(r"^FAILED (\S+)", re.MULTILINE)
 NAMED_RED = re.compile(r"^(?:FAILED|ERROR) (\S+)", re.MULTILINE)
 SUMMARY_FAILED = re.compile(r"\b(\d+) (failed|error)")
 
 
-def run_series_tests(tree: Path, tolerate: dict | None = None, todo: list | None = None) -> list:
-    """The series' own tests, `python -m pytest -q -n auto tools/tests`, in the scratch tree: their root is the scratch tree.
+def run_series_tests(tree: Path, tolerate: dict | None = None, todo: list | None = None, compare_base: str | None = None) -> list:
+    """The series' own tests, `python -m pytest -q -n auto -rfE --tb=long tools/tests`, in the scratch tree: their root is the scratch tree.
+    A red run (not tolerated) keeps its whole stdout and stderr in a file of the system temp dir, outside the scratch tree, so it outlives
+    the scratch tree's removal; the FAIL line names that file.
     `tolerate` {test id: (why, fix)}: when the tests that are red are all in it (and nothing else is red, no error), they are TODO lines in `todo`
     and not problems."""
     if importlib.util.find_spec("xdist") is None:
         raise SystemExit(_with_next(fail(
             "python module xdist", "export refused: pytest-xdist is not installed, so tools/tests cannot run in parallel here",
             "install it with `python -m pip install pytest-xdist`", RULE), "run the export again"))
-    done = _run([sys.executable, "-m", "pytest", "-q", "-n", "auto", "-p", "no:cacheprovider", "tools/tests"], tree)
+    done = _run([sys.executable, "-m", "pytest", "-q", "-n", "auto", "-rfE", "--tb=long", "-p", "no:cacheprovider", "tools/tests"], tree, compare_base)
     print("export gate: tools/tests: " + (done.stdout.strip().splitlines() or ["no output"])[-1])
     if not done.returncode:
         return []
@@ -384,7 +420,15 @@ def run_series_tests(tree: Path, tolerate: dict | None = None, todo: list | None
     # and a long failure repr cannot push a name out of it. Only when the run names none (it crashed, it collected nothing) the whole output is the message.
     named = list(dict.fromkeys(NAMED_RED.findall(done.stdout)))
     what = "a test of the series is red: %s" % (", ".join(named) if named else "the run names no test: " + (done.stdout + done.stderr).strip())
-    return [fail("tools/tests", what, "run `python -m pytest -q tools/tests` to see why, fix what is red, then run the export again", RULE)]
+    try:
+        handle, name = tempfile.mkstemp(prefix="export-gate-tools-tests-", suffix=".log")
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as log:
+            log.write(done.stdout + ("\n--- stderr ---\n" + done.stderr if done.stderr else ""))
+        fix = "read %s (the full `-rfE --tb=long` output of the run), fix what is red, then run the export again" % name
+    except OSError as error:
+        fix = ("the full output of the run could not be kept (%s); run `python -m pytest -q tools/tests` to see why, fix what is red, then run the export again"
+               % error)
+    return [fail("tools/tests", what, fix, RULE)]
 
 
 # The CI scripts' own tests (platform/ci/src/scripts, run by the job `tree` of checks.yml on the materialized tree) that hold what the export writes into
@@ -450,14 +494,16 @@ def run_engine_tree_tests(source: Path, head: str) -> list:
     return run_node_tests(tree, node) + run_tree_python_tests(tree)
 
 
-def gate(source: Path, head: str, write: Callable[[Path], None], root: Path = ROOT) -> list:
+def gate(source: Path, head: str, write: Callable[[Path], None], root: Path = ROOT, compare_base: str | None = None) -> list:
     """The whole export: the engine tree's tests, then `write(scratch)` writes the series into a scratch copy of the checkout, the
     copy is checked and tested, and only if all is green does the checkout take what was written. Exits (SystemExit) on a red, with
     the checkout untouched, and ends with `next:` (repo-05).
 
     Green is green except for what only a step after the export can close, and only what this export made (News): an empty hand field
     of a record it derived, a missing churn row of a hunk it moved or created. Each is printed as `TODO after export: <file>: <what>.
-    Fix: <command or hand step>` and returned (the list of lines); `check`, which the pull request runs, still refuses them."""
+    Fix: <command or hand step>` and returned (the list of lines); `check`, which the pull request runs, still refuses them.
+    `compare_base` (the full sha `export --compare-base` chose, else None): the commit the check and the tests of the scratch tree compare main's
+    budgets, raises register and hook debt with; None leaves them on origin/main."""
     again = "python tools/engine.py export --source %s --head %s" % ("<source>", head)
     try:
         problems = run_engine_tree_tests(source, head)
@@ -474,10 +520,10 @@ def gate(source: Path, head: str, write: Callable[[Path], None], root: Path = RO
         written, removed = series_delta(tree, root, before)
         # the scratch tree has its own index: the tests that read `git ls-files` see the files the export wrote
         git("-C", str(tree), "add", "-A")
-        problems, todo = run_series_check(tree, News.of(root, tree))
+        problems, todo = run_series_check(tree, News.of(root, tree), compare_base)
         # a test that restates a tolerated class is let through only when check's own failure of that class was (and no other C18 is red)
-        mine = RESTATES_CHURN if any("no churn row" in t for t in todo) and not any("C18" in str(p) for p in problems) else None
-        problems += run_series_tests(tree, mine, todo) + run_ci_script_tests(tree, written, removed)
+        mine = restating_churn(tree) if any("no churn row" in t for t in todo) and not any("C18" in str(p) for p in problems) else None
+        problems += run_series_tests(tree, mine, todo, compare_base) + run_ci_script_tests(tree, written, removed)
         if problems:
             raise SystemExit(_with_next(fail(
                 "the series the export wrote (%d files written, %d removed)" % (len(written), len(removed)),

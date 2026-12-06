@@ -75,7 +75,11 @@ def symbols(leg: Leg, plan: Plan) -> Layer:
 
 def toolchain(leg: Leg, plan: Plan) -> Layer:
     lines = list(plan.pgo(leg.leg, plan.pgo_dir))
-    lines += ["export CFLAGS=-Wno-backend-plugin", "export CXXFLAGS=-Wno-backend-plugin"]
+    # APPENDED to what the repository's .mozconfig (and the environment) already put
+    # in CFLAGS/CXXFLAGS, never assigned: the base file makes the thread-safety
+    # analysis an error there, and an assignment here would drop it.
+    lines += ['export CFLAGS="${CFLAGS:+$CFLAGS }-Wno-backend-plugin"',
+              'export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-Wno-backend-plugin"']
     return Layer("toolchain", (
         "PGO and LTO as the retail build of this tree: Mozilla's own profile, "
         "verified against its chain of trust, and the LTO mode its CI uses on this "
@@ -83,7 +87,9 @@ def toolchain(leg: Leg, plan: Plan) -> Layer:
         "Mozilla's source, so every function we changed reports 'function control "
         "flow change detected (hash mismatch)': harmless, and tens of thousands "
         "of lines on Windows, whose log stream stopped under them (run "
-        "40446702889). -Wno-backend-plugin silences them; the rest stays."), lines)
+        "40446702889). -Wno-backend-plugin silences them; the rest stays, and "
+        "so does what the repository's .mozconfig put in CFLAGS/CXXFLAGS "
+        "(-Werror=thread-safety-analysis): the flag is appended."), lines)
 
 
 def platform(leg: Leg, plan: Plan) -> Layer:

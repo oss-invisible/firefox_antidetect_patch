@@ -39,8 +39,8 @@ notifications and one number on the LoadInfo: nothing a page can read, no networ
 - The load identifier. `nsILoadInfo.jugglerLoadIdentifier` (`[infallible]`) is set on the LoadInfo of each document load by the return of
   `CreateDocumentLoadInfo` (an anchor: `loadInfo->SetJugglerLoadIdentifier(aLoadState->GetLoadIdentifier());` right before Mozilla's `return loadInfo.forget();`) and kept by every copy of the LoadInfo
   (`Clone`, `CloneWithNewSecFlags`, `CloneForNewRequest`: a redirect, a separate request): `LoadInfo`'s copy constructor calls
-  `StealthLoadInfoCopied` as the only statement of its body (the member is declared with a default of 0 and is not in the init
-  list; nothing between the init list and the body reads it). The accessors of `LoadInfo` and of `TRRLoadInfo` (which answers
+  `StealthLoadInfoCopied(this, rhs.mJugglerLoadIdentifier)` as the only statement of its body (the member is declared with a default of 0 and is not in the init
+  list; nothing between the init list and the body reads it). The source's member is read inside LoadInfo's own constructor and passed by reference, so no accessor and no `const_cast` is needed. The accessors of `LoadInfo` and of `TRRLoadInfo` (which answers
   `NS_ERROR_NOT_IMPLEMENTED`, as it does for the other `[infallible]` attributes it does not hold) live in `netwerk/base/StealthLoadInfo.cpp`.
 - `netwerk/base/TRRLoadInfo` (the hooks carry the marker of network/doh; the folder owns the file and the functions): `Clone` carries the origin attributes
   of the DNS-over-HTTPS lookup into the clone (one added line in its body, before Mozilla's `return loadInfo.forget();`);
@@ -55,9 +55,9 @@ notifications and one number on the LoadInfo: nothing a page can read, no networ
 - `docshell/base/nsDocShell.cpp`: registration (include of `StealthNavigation.h`); anchors `StealthNavigationLoad stealthLoad(...)` (before `rv = DoURILoad(...)` in `InternalLoad`), `stealthLoad.Failed(rv);` (first in its error branch), `mStealth.StealthSetRunning(true)`, `mStealth.StealthSetRunning(false)`, `mStealth.StealthCancelled(mContent)`, `mStealth.Done(mContent);` (before the final `return NS_OK;` of `Run`) and `StealthLinkClickBefore(aContent);` (before `return ev;` of `OnLinkClickWithLoadState`); member `StealthLinkClickAfter mStealth;` (in `OnLinkClickEvent`). `DoURILoad` is Mozilla's, untouched. The two entries of the constructor's init list for the two bit-fields below are removed (the fields are false from their initial value), the same lines as in automation/docshell-attrs.
 - `docshell/base/nsDocShell.h`: the two `= false` bit-fields (marker automation/docshell-attrs), the same lines as in that folder.
 - `docshell/base/moz.build`: `StealthNavigation.cpp` (kept). `docshell/base/test/gtest/moz.build`: `include("stealth.build")`.
-- `netwerk/base/LoadInfo.cpp`: registration (include of `StealthLoadInfo.h`); notice `StealthLoadInfoCopied(this, rhs);` in the copy constructor's body (the only statement of an empty body: the declared exception of this folder, G45).
+- `netwerk/base/LoadInfo.cpp`: registration (include of `StealthLoadInfo.h`); notice `StealthLoadInfoCopied(this, rhs.mJugglerLoadIdentifier);` in the copy constructor's body (the only statement of an empty body, the last line of a block: it declares `anchor` and `why` in HOOKS.json, G30).
 - `netwerk/base/LoadInfo.h`: member `uint64_t mJugglerLoadIdentifier = 0;` after `mUserNavigationInvolvement`. `netwerk/base/nsILoadInfo.idl`: the attribute after `skipHTTPSUpgrade`.
-- `netwerk/base/TRRLoadInfo.cpp`: registration (include), the added line in `Clone`, guard in `SetOriginAttributes`. `TRRLoadInfo.h` is Mozilla's.
+- `netwerk/base/TRRLoadInfo.cpp`: registration (include), the added line in `Clone`, guard in `SetOriginAttributes`. `TRRLoadInfo.h` has one line, the friend declaration of the folder network/doh.
 - `netwerk/base/moz.build`: `StealthLoadInfo.cpp`. `netwerk/ipc/DocumentLoadListener.cpp`: registration (include of `StealthNavigationEvents.h`); the anchor `loadInfo->SetJugglerLoadIdentifier(...)` in `CreateDocumentLoadInfo`; the notice `StealthNotifyNavigationMoved(aContext, mContentParent, mLoadIdentifier, mIsDocumentLoad, aIsNewTab);` first in `TriggerProcessSwitch` (its arguments are parameters and members of Mozilla's function; the conditions for telling a move are in our header).
 
 Candidates to remove in a later round (G24): `StealthSetRunning(false)` (after `Done`, `mNotified` makes `Cancelled` a no-op whatever `mRunning` is).

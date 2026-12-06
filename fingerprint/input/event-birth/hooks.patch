@@ -126,22 +126,22 @@ index d58f8b12906fa67390dce28178e8dc50c1f2f5f8..d315ffa27c8bc083972ad7651ab69977
    NS_ENSURE_TRUE(presContext, NS_ERROR_FAILURE);
  
 diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
-index 3efdf2f5dc5616f1902d165f0c3520f7d2e22f18..783a1ff52f2bcb121e6e7874c162a422036042b1 100644
+index e7ac04c0f33740eb0098ba3c6260892871bcb2e1..15bb65ac3eceedeb2b763592afefca7ef2f79f97 100644
 --- a/dom/base/test/gtest/moz.build
 +++ b/dom/base/test/gtest/moz.build
-@@ -14,6 +14,7 @@ UNIFIED_SOURCES += [
-     "TestXPathGenerator.cpp",
+@@ -15,6 +15,7 @@ UNIFIED_SOURCES += [
  ]
  UNIFIED_SOURCES += ["TestStealthCallerObject.cpp"]  # STEALTH-HOOK(automation/hybrid-xrays)
+ UNIFIED_SOURCES += ["TestStealthHardwareConcurrency.cpp"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)
 +UNIFIED_SOURCES += ["TestStealthInputEventBirth.cpp"]  # STEALTH-HOOK(fingerprint/input/event-birth)
  
  LOCAL_INCLUDES += ["/dom/base"]
  
 diff --git a/dom/interfaces/base/nsIDOMWindowUtils.idl b/dom/interfaces/base/nsIDOMWindowUtils.idl
-index 7657aee624d91209206024ef5a783246c45b8d33..613f7bfe4baa7e1b7c236fbeec613c09c49f13be 100644
+index f756ba24095c2700c97192beb46eee90bd71d122..a1749c92a23d57cdddec483e875c8bbbd82651e2 100644
 --- a/dom/interfaces/base/nsIDOMWindowUtils.idl
 +++ b/dom/interfaces/base/nsIDOMWindowUtils.idl
-@@ -381,7 +381,8 @@ interface nsIDOMWindowUtils : nsISupports {
+@@ -383,7 +383,8 @@ interface nsIDOMWindowUtils : nsISupports {
                        in long aLineOrPageDeltaX,
                        in long aLineOrPageDeltaY,
                        in unsigned long aOptions,

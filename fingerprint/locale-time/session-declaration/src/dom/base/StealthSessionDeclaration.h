@@ -7,6 +7,7 @@
 #define mozilla_dom_StealthSessionDeclaration_h
 
 #include "js/TypeDecls.h"
+#include "mozilla/Attributes.h"
 #include "nsString.h"
 #include "nsStringFwd.h"
 #include "prtime.h"
@@ -183,15 +184,26 @@ void StealthExplodeTime(const Document* aDocument, PRTime aTime,
 
 /**
  * Document::GetFormattedTimeString (document.lastModified) is a static function
- * of Mozilla's that has no document: StealthNoteTimeDocument, an anchor at each
- * of its two callers, says whose time it is about to format (the caller's
- * `this`), and the call of Mozilla's PR_ExplodeTime in it is
- * StealthExplodeTime(aTime, aParams, aExploded), the same arguments, which takes
- * that document and CLEARS it: the document it was given is the document of the
- * one call that follows. Called with none noted (a caller no hook announced),
- * it is PR_ExplodeTime itself, as Mozilla has it. Main thread only.
+ * of Mozilla's that has no document. StealthTimeDocumentScope, a local at each
+ * of its two callers, says whose time the block formats (the caller's `this`)
+ * for as long as the block lives: it notes the document in its constructor and
+ * puts back what was noted before in its destructor (so nested blocks nest).
+ * The call of Mozilla's PR_ExplodeTime in the function is
+ * StealthExplodeTime(aTime, aParams, aExploded), the same arguments, which uses
+ * the document noted. Called with none noted (a caller no hook announced), it is
+ * PR_ExplodeTime itself, as Mozilla has it. Main thread only.
  */
-void StealthNoteTimeDocument(const Document* aDocument);
+class MOZ_RAII StealthTimeDocumentScope {
+ public:
+  explicit StealthTimeDocumentScope(const Document* aDocument);
+  ~StealthTimeDocumentScope();
+  StealthTimeDocumentScope(const StealthTimeDocumentScope&) = delete;
+  StealthTimeDocumentScope& operator=(const StealthTimeDocumentScope&) = delete;
+
+ private:
+  const Document* mPrevious;
+};
+
 void StealthExplodeTime(PRTime aTime, PRTimeParamFn aParams,
                         PRExplodedTime* aExploded);
 

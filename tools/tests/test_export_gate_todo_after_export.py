@@ -40,16 +40,23 @@ RECORD = {"file": FILE, "category": "spoof", "feature": "screen-metrics", "prefs
 RESTATING_TEST = '''import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import engine
 import hook_contract as hc
 
 
+@pytest.mark.restates_churn
 def test_every_hook_of_the_series_has_its_churn():
     missing = [v for v in hc.churn_violations(engine.ROOT) if "has no churn" in v.detail]
     assert missing == [], [(v.folder, v.file) for v in missing]
 '''
 RESTATING_ID = "tools/tests/test_quiet_anchors.py::test_every_hook_of_the_series_has_its_churn"
+# the second test of the series that restates check over the whole series (it reruns check on a copy and asks for a green exit): red for the same C18
+SECOND_TEST = RESTATING_TEST.replace("test_every_hook_of_the_series_has_its_churn", "test_the_unedited_series_passes_check")
+SECOND_ID = "tools/tests/test_hand_edit_of_exported_path_is_refused.py::test_the_unedited_series_passes_check"
+CONFTEST = (TOOLS / "tests" / "conftest.py").read_text(encoding="utf-8")        # the registration of the mark the real series has
 
 
 def text_of(with_b: bool) -> str:
@@ -90,6 +97,7 @@ def world(tmp_path, monkeypatch):
     (series / A / "MANIFEST.json").write_text(json.dumps({"inventory": [RECORD]}, indent=1) + "\n", encoding="utf-8")   # the first folder's hand work
     (series / "tools" / "tests" / "test_nothing_to_see.py").write_text("def test_it_runs():\n    pass\n", encoding="utf-8")
     (series / "tools" / "tests" / "test_quiet_anchors.py").write_text(RESTATING_TEST, encoding="utf-8")
+    (series / "tools" / "tests" / "conftest.py").write_text(CONFTEST, encoding="utf-8")
     engine.export_into(series, source, TAG, first, {})           # the previous export; its hand work is the record above and the rows
     (series / "tools" / "churn.json").write_text(json.dumps(rows_of(series)), encoding="utf-8")
     git(series, "add", "-A")
@@ -104,9 +112,9 @@ def check_by_its_own_functions(monkeypatch):
     real = export_gate._run
     extra = []
 
-    def run(command, cwd):
+    def run(command, cwd, compare_base=None):
         if command[1:] != ["tools/engine.py", "check"]:
-            return real(command, cwd)
+            return real(command, cwd, compare_base)
         with engine.rebased(Path(cwd)):
             records = engine.inventory_records()
             found = engine.inventory_hand_problems(records, engine.folder_diffs())
@@ -156,7 +164,8 @@ def test_the_export_passes_the_gate_with_a_todo_for_each_derived_text_and_each_n
 def test_check_is_red_on_exactly_what_the_gate_let_through(world):
     series, source, head = world
     todo = run_gate(world)
-    done = subprocess.run([sys.executable, "tools/engine.py", "check"], cwd=series, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    done = subprocess.run([sys.executable, "tools/engine.py", "check"], cwd=series, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          env=export_gate.compare_env(None))       # this series is a toy: the base a real export names is not in it
     assert done.returncode != 0
     out = done.stdout
     assert out.count("its `anchor` is empty") == 1 and out.count("its `notes` is empty") == 1, out
@@ -229,7 +238,7 @@ def test_a_line_that_is_not_a_failure_the_check_made_is_red_and_a_crash_is_too(w
     news = export_gate.News({(FILE, B)}, set(), set())
     commandline = [sys.executable, "tools/engine.py", "check"]
     for stdout, stderr in (("FAIL it is red and says nothing a failure says\n", ""), ("", "Traceback (most recent call last):\n")):
-        export_gate._run = lambda command, cwd, o=stdout, e=stderr: subprocess.CompletedProcess(command, 1, stdout=o, stderr=e)
+        export_gate._run = lambda command, cwd, compare_base=None, o=stdout, e=stderr: subprocess.CompletedProcess(command, 1, stdout=o, stderr=e)
         problems, todo = export_gate.run_series_check(tree, news)
         assert problems and not todo, (stdout, stderr)
 
@@ -286,17 +295,50 @@ def test_the_restating_test_is_red_when_check_made_no_churn_todo(world, monkeypa
     series, source, head = world
     rows = rows_of(series)
     (series / "tools" / "churn.json").write_text(json.dumps(rows), encoding="utf-8")
-    monkeypatch.setattr(export_gate, "RESTATES_CHURN", {RESTATING_ID: ("why", "fix")})
-    monkeypatch.setattr(export_gate, "run_series_check", lambda tree, news=None: ([], []))
+    monkeypatch.setattr(export_gate, "restating_churn", lambda tree: {RESTATING_ID: ("why", "fix")})
+    monkeypatch.setattr(export_gate, "run_series_check", lambda tree, news=None, compare_base=None: ([], []))
     with pytest.raises(SystemExit) as stopped:
         run_gate(world)
     assert "FAIL tools/tests: " in str(stopped.value) and "test_every_hook_of_the_series_has_its_churn" in str(stopped.value), str(stopped.value)
 
 
-def test_the_tests_the_gate_lets_through_exist():
-    for test in export_gate.RESTATES_CHURN:
+def test_the_tests_the_gate_lets_through_are_the_ones_that_declare_it_and_both_known_ones_do():
+    """The collector reads the mark from the real tests: the two known ones that rerun check over the series are in it, and every id it names is a
+    test that is there."""
+    found = export_gate.restating_churn(TOOLS.parent)
+    assert {RESTATING_ID, SECOND_ID} <= set(found), sorted(found)
+    for test in found:
         path, name = test.split("::")
         assert "def %s(" % name in (TOOLS.parent / path).read_text(encoding="utf-8"), test
+
+
+def test_a_test_that_restates_churn_and_does_not_declare_it_is_red_and_one_that_lost_its_name_is_not_named(world):
+    """The safety of the old list, kept: a test is let through only while the test itself says it restates churn."""
+    series, source, head = world
+    path = series / "tools" / "tests" / "test_quiet_anchors.py"
+    path.write_text(RESTATING_TEST.replace("@pytest.mark.restates_churn", ""), encoding="utf-8")
+    commit(series, "the mark is gone")
+    assert export_gate.restating_churn(series) == {}
+    with pytest.raises(SystemExit) as stopped:
+        run_gate(world)
+    assert "FAIL tools/tests: " in str(stopped.value) and RESTATING_ID in str(stopped.value), str(stopped.value)
+    path.write_text(RESTATING_TEST.replace("test_every_hook_of_the_series_has_its_churn", "test_renamed"), encoding="utf-8")
+    assert list(export_gate.restating_churn(series)) == ["tools/tests/test_quiet_anchors.py::test_renamed"]
+
+
+def test_every_test_that_restates_check_is_let_through_as_a_todo_and_none_is_named_by_the_gate(world):
+    """Red on the old gate: it named one test (test_quiet_anchors.py), so the second test that reruns check over the series, which goes red on
+    the same C18, refused an export with a new hunk and no churn row."""
+    series, source, head = world
+    (series / "tools" / "tests" / "test_hand_edit_of_exported_path_is_refused.py").write_text(SECOND_TEST, encoding="utf-8")
+    commit(series, "a second test that restates check")
+    try:
+        todo = run_gate(world)
+    except SystemExit as stopped:
+        pytest.fail(str(stopped.code))
+    restating = [t for t in todo if t.startswith("TODO after export: tools/tests/")]
+    assert sorted(t.split(": ")[1] for t in restating) == sorted([RESTATING_ID, SECOND_ID]), todo
+    assert all("Fix: " + export_gate.CHURN_FIX in t for t in restating), restating
 
 
 def test_the_record_is_told_by_its_field_and_its_key_and_not_by_the_sentence():

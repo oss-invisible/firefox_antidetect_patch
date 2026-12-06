@@ -24,8 +24,10 @@ sys.path.insert(0, str(HERE))
 
 import datetime as dt  # noqa: E402
 
+import fetch_closed  # noqa: E402
 import gh_expr  # noqa: E402
 import reuse_run  # noqa: E402
+import test_red_on_old as red_on_old  # noqa: E402
 import still_head  # noqa: E402
 
 WORKFLOWS = HERE.parent.parent / ".github" / "workflows"
@@ -35,6 +37,11 @@ CHECKS = ("Check asset names match the version this tree builds",
           "The release scripts refuse what they must")
 SHA = "a" * 40
 NEWER = "b" * 40
+
+
+def holds_a_secret(doc) -> bool:
+    """A `secrets.` of `doc` other than the closed-source key, which has its own rule (test_release_builder.py, closed_key_problems)."""
+    return "secrets." in str(doc).replace("${{ secrets.%s }}" % fetch_closed.KEY_ENV, "")
 
 
 def load(name):
@@ -291,9 +298,9 @@ def _cases() -> list:
     names = [s.get("name") for s in tree["steps"]]
 
     # --- the job `checks`: a call of checks.yml, which holds every check ------------------------------------------------------------------------------
-    out.append(("checks: a job of its own that CALLS checks.yml (no `if`: every candidate, a release, the weekly run and a dispatch from a latitude/* branch run it), "
+    out.append(("checks: a job of its own that CALLS checks.yml (its one `if` leaves out kind=red-on-old: every candidate, a release, the weekly run and a dispatch from a latitude/* branch run it), "
                 "after the plan, whose core it takes; the node waits for the plan, the checks and the guard",
-                checks.get("uses") == "./.github/workflows/checks.yml" and checks.get("needs") == "plan" and "if" not in checks
+                checks.get("uses") == "./.github/workflows/checks.yml" and checks.get("needs") == "plan" and checks.get("if") == red_on_old.CHECKS_IF
                 and node["needs"] == ["plan", "checks", "still-head"]
                 and build["needs"] == ["plan", "node", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe"]))
     out.append(("checks: the call hands over the wrapper_ref the run has (main by default) and the core_ref the plan resolved, reads and nothing else",
@@ -316,9 +323,14 @@ def _cases() -> list:
                 "engine.py materialize --into ." in str(next(st for st in tree["steps"] if "engine.py materialize" in str(st.get("run", ""))).get("run"))
                 and tree["runs-on"] == "ubuntu-24.04"
                 and names.index(CHECKS[0]) > names.index("The source tree, the Mozilla tag with our series applied (tools/engine.py)")))
-    out.append(("checks: no secret and no environment in any job of checks.yml (the node job alone has them), and a token that only reads",
-                "secrets." not in str(called) and not any("environment" in j for j in called["jobs"].values()) and called["permissions"] == {"contents": "read"}
+    out.append(("checks: no secret and no environment in any job of checks.yml (the node job alone has them; the closed-source key has its own rule in test_release_builder.py), and a token that only reads",
+                not holds_a_secret(called) and not any("environment" in j for j in called["jobs"].values()) and called["permissions"] == {"contents": "read"}
                 and not any("permissions" in j for j in called["jobs"].values())))
+    toy = {"jobs": {"tree": {"steps": [{"env": {"A": "${{ secrets.%s }}" % fetch_closed.KEY_ENV}}]}}}
+    out.append(("checks: RED on any other secret in checks.yml (the closed-source key alone is left out of the scan), and not on the key",
+                not holds_a_secret(toy) and holds_a_secret({"jobs": {"tree": {"steps": [{"env": {"A": "${{ secrets.LATITUDE_API_KEY }}"}}]}}})
+                and holds_a_secret({"jobs": {"tree": {"steps": [{"env": {"A": "${{ secrets.%s_X }}" % fetch_closed.KEY_ENV}}]}}})
+                and holds_a_secret({"on": {"workflow_call": {"secrets": {"OTHER": {"required": False}}}}, "x": "${{ secrets.OTHER }}"})))
     out.append(("checks: the job `tree` has a limit", 0 < tree.get("timeout-minutes", 0) <= 30))
     out.append(("checks: the jobs the two rounds share, by name: rules, churn (port-07), range-diff (series-02), rebuilds, noreply-identity, tree, and the three that give them their packages "
                 "(ci-03): py-deps-tools, core-ref, py-deps-core",
@@ -348,8 +360,8 @@ def _cases() -> list:
                 and "# RULE export commits are named export:" in (WORKFLOWS / "checks.yml").read_text(encoding="utf-8")))
     gnames = [s.get("name") for s in guard_job["steps"]]
     out.append(("guard: a job `still-head` of release.yml, after the checks (it needs nothing else), with the token that may cancel this very run and read; "
-                "the guard that a newer push has not replaced the run is its LAST step, the one that can cancel",
-                guard_job["needs"] == ["checks"] and guard_job["permissions"] == {"actions": "write", "contents": "read"} and "if" not in guard_job
+                "the guard that a newer push has not replaced the run is its LAST step, the one that can cancel (the job's one `if` leaves out kind=red-on-old, which it never judges)",
+                guard_job["needs"] == ["checks"] and guard_job["permissions"] == {"actions": "write", "contents": "read"} and guard_job.get("if") == red_on_old.STILL_HEAD_IF
                 and gnames[-1] == "Still the head of the branch" and "gh run cancel" in guard_job["steps"][-1]["run"]
                 and "sleep 240" in guard_job["steps"][-1]["run"] and "still_head.py" in guard_job["steps"][-1]["run"]))
     guard = guard_job["steps"][-1]
@@ -362,7 +374,7 @@ def _cases() -> list:
     out.append(("guard: only an exit of 1 cancels; the head that cannot be read (2) goes on",
                 '[ "$CODE" = 1 ]' in run and run.rstrip().endswith("exit 0") and "set +e" in run))
     out.append(("node: still turned on only by the plan's attempt, and the permissions and steps the other tests hold it to are untouched",
-                node["if"].startswith("needs.plan.outputs.attempt == github.run_attempt") and node["permissions"] == {"actions": "read", "contents": "read"}
+                " && needs.plan.outputs.attempt == github.run_attempt && " in node["if"] and node["permissions"] == {"actions": "read", "contents": "read"}
                 and all(s["if"] == "steps.closure.outputs.cache-hit != 'true'" for s in node["steps"] if "if" in s)))
 
     # --- the concurrency --------------------------------------------------------------------------------------------------------------------------
@@ -733,13 +745,13 @@ def _reuse_cases(doc) -> list:
                 step["env"]["KIND"] == "${{ steps.plan.outputs.kind }}" and step["env"]["GTESTS"] == "${{ steps.plan.outputs.gtests }}"
                 and step["env"]["EVENT"] == "${{ github.event_name }}" and step["env"]["REF"] == "${{ github.ref }}"
                 and "HEAD^{tree}" in step["run"] and "rev-parse HEAD" in step["run"] and '"$GITHUB_OUTPUT"' in step["run"]))
-    out.append(("reuse: no node when a run is reused, and nothing else about the node's condition changed",
-                jobs["node"]["if"] == "needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''"))
+    out.append(("reuse: no node when a run is reused, and nothing else about the node's condition changed (but the checks and the guard it names, for red-on-old)",
+                jobs["node"]["if"] == red_on_old.NODE_IF and jobs["node"]["if"].endswith("&& needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''")))
     reuse_gate = jobs["gate-reuse"]
     out.append(("reuse: the gate runs again on the reused run's archives with the refs of today, and only when there is one",
                 reuse_gate["if"] == "needs.plan.outputs.reuse_run_id != ''" and reuse_gate["uses"] == "./.github/workflows/gate.yml"
                 and reuse_gate["with"]["build_run_id"] == "${{ needs.plan.outputs.reuse_run_id }}"
-                and reuse_gate["with"]["wrapper_ref"] == "${{ needs.plan.outputs.wrapper_ref }}" and reuse_gate["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}"
+                and reuse_gate["with"]["wrapper_ref"] == "${{ needs.plan.outputs.wrapper_commit }}" and reuse_gate["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}"
                 and reuse_gate["with"]["seal_tag"] == "${{ needs.plan.outputs.seal_tag }}" and reuse_gate["needs"] == "plan"))
     out.append(("reuse: the ordinary gate still waits for the build (a run that built is judged on what it built)",
                 jobs["gate"]["needs"] == ["plan", "build"] and jobs["gate"]["with"]["build_run_id"] == "${{ github.run_id }}"))
@@ -883,8 +895,8 @@ def _reuse_cases(doc) -> list:
 LATITUDE_CALL = re.compile(r"api\.latitude\.sh|latitude\.sh/|\blatitude\s+servers\b|\bservers\s+create\b|\bLATITUDE_API_KEY\b.*\bcurl\b|\bcurl\b.*\bLATITUDE_API_KEY\b|"
                            r"\bimport\s+latitude_node\b|\bfrom\s+latitude_node\b|\blatitude_node\.(?:Latitude|bring_up|create)\b")
 NODE_COMMAND = re.compile(r"latitude_node\.py\s+([a-z-]+)")
-#: The subcommands of latitude_node.py a workflow may run; of them `up` alone orders a server.
-NODE_COMMANDS = ("up", "prepare", "watch", "off", "sweep", "status")
+#: The subcommands of latitude_node.py a workflow may run; of them `up` alone orders a server (`closed-args` only prints arguments).
+NODE_COMMANDS = ("up", "prepare", "watch", "off", "sweep", "status", "closed-args")
 #: Files outside latitude_node.py that may name the API's address: its cases.
 LATITUDE_API_FILES = ("latitude_node.py", "test_latitude_node.py", "test_release_checks.py")
 

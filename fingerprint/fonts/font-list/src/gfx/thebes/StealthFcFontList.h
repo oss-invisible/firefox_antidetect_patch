@@ -91,6 +91,7 @@
 #include <string>
 
 #include "SharedFontList.h"
+#include "StealthFcEmptyConfig.h"
 #include "StealthFontListHooks.h"
 #include "gfxFcPlatformFontList.h"
 #include "mozilla/AlreadyAddRefed.h"
@@ -107,24 +108,36 @@
 void StealthDeclareFontFile(FcPattern* aPattern, const char* aFile,
                             int aIndex);
 
-// The .ttc face index of aFace (face_index & 0x7FFF), 0 when there is no face.
-uint32_t StealthTableFaceIndex(mozilla::gfx::SharedFTFace* aFace);
-
 // Writes zoom.stealth.text.freetype_hintstyle (FC_HINT_STYLE + FC_HINTING) and
 // zoom.stealth.text.freetype_antialias (FC_ANTIALIAS) into the render pattern.
 // Must run before PrepareFontOptions.
 void StealthDeclareTextOptions(FcPattern* aPattern);
 
-// Called at the top of gfxFontconfigFontEntry::HasFontTableInternal and
-// GetFontTableInternal. For a face of a .ttc made from data, at a face index
-// above 0, answers for THAT face (the table directory of the face, not the one
-// at the start of the file) and returns true with the answer in *aResult.
-// Otherwise returns false and Mozilla's own lines run (face 0 and the fonts
-// that are not collections: the same directory).
-bool StealthFaceDataHasTable(gfxFontconfigFontEntry* aEntry,
-                             uint32_t aTableTag, bool* aResult);
-bool StealthFaceDataTable(gfxFontconfigFontEntry* aEntry, uint32_t aTableTag,
-                          hb_blob_t** aResult);
+// The body of gfxFcPlatformFontList::UpdateSystemFontOptions, for every
+// process mode (headless included): the system font options come from the
+// declaration, and neither GDK nor Xft is asked.
+//  - antialias: CAIRO_ANTIALIAS_NONE when zoom.stealth.text.freetype_antialias
+//    is 0; otherwise SUBPIXEL for an RGB or BGR pixel geometry, GRAY for FLAT;
+//  - subpixel order: gfx.font_rendering.cleartype_params.pixel_structure, the
+//    DWRITE_PIXEL_GEOMETRY the Windows engine reads (0 FLAT: default order,
+//    1 RGB, 2 BGR);
+//  - hint style: CAIRO_HINT_STYLE_DEFAULT, the declared one is in the pattern
+//    (StealthDeclareTextOptions);
+//  - LCD filter: none declared, so Mozilla's default stays.
+// With no pixel geometry declared (-1) the options are the cairo defaults. The
+// options go through Mozilla's own UpdateSystemFontOptionsFromIpc, so
+// Factory::SetSubpixelOrder is Mozilla's SetSubpixelOrderFromCairo on them.
+// Returns whether the options changed, as UpdateSystemFontOptions does.
+bool StealthUpdateSystemFontOptions(gfxFcPlatformFontList* aList);
+
+// The body of gfxFcPlatformFontList::GetDefaultFontForPlatform: the family of
+// the declared row "-moz-default" of zoom.stealth.fonts.generics for the
+// language group, looked up in the font list. FontFamily() when no row matches
+// or the family is not in the list: Mozilla's last resort (the first family of
+// the list) then applies.
+FontFamily StealthDefaultFontForPlatform(
+    gfxFcPlatformFontList* aList,
+    FontVisibilityProvider* aFontVisibilityProvider, nsAtom* aLanguage);
 
 // AddPatternToFontList: true when the pattern arrives with no family (see the
 // comment above). InitFontListForPlatform: true under bundle-only, when only
@@ -136,23 +149,6 @@ bool StealthDropPatternWithoutFamily(
 bool StealthSkipsSystemFontSetCore(bool aBundleOnly);
 bool StealthSkipsSystemFontSet(const gfxPlatformFontList* aList);
 
-// Called in gfxFontconfigFontEntry::CreateFontInstance right after Mozilla's
-// `if (!face->GetFontData())` block. When that block left aFile empty (a face made
-// from data) and the PATTERN names a file (FC_FILE and FC_INDEX), sets aFile
-// and aIndex from it. Otherwise touches nothing: a face from data with no file
-// keeps the empty name, as upstream.
-void StealthDeclaredFontFile(FcPattern* aPattern, std::string& aFile,
-                             int& aIndex);
-
-// Called in the same function right after mUnscaledFontCache.Add. When Mozilla
-// built the path-less UnscaledFont (it chooses on GetFontData()) but aFile names
-// the file, replaces aFont with one built on the path and adds that to the
-// entry's cache. aFile is moved from then.
-void StealthPreferFileUnscaledFont(
-    gfxFontconfigFontEntry* aEntry,
-    RefPtr<mozilla::gfx::UnscaledFontFontconfig>& aFont, std::string& aFile,
-    int aIndex, mozilla::gfx::SharedFTFace* aFace);
-
 // Bundle-only: builds the shared family list and, eagerly (Linux builds faces
 // eagerly), the faces of every family from the manifest, so no fontconfig
 // enumeration and no host font enters. Returns false when aList is null (the
@@ -160,9 +156,8 @@ void StealthPreferFileUnscaledFont(
 // the null test, as the code it replaces did.
 bool StealthPopulateSharedList(mozilla::fontlist::FontList* aList);
 
-// The hook of InitSharedFontListForPlatform: under bundle-only, the bundle is
-// shown to fontconfig first (the parent), and a screenshot remakes its fonts
-// from the path; when the list is built, returns true and the function
+// The hook of InitSharedFontListForPlatform: under bundle-only, the shared list
+// is built from the manifest; when it is built, returns true and the function
 // returns.
 bool StealthPopulateSharedList(gfxFcPlatformFontList* aList);
 

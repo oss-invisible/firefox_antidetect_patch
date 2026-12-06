@@ -11,7 +11,7 @@ index aaf31169b44149bd6042cea4eb2e08c87c1378e7..3efdf2f5dc5616f1902d165f0c3520f7
  LOCAL_INCLUDES += ["/dom/base"]
  
 diff --git a/js/xpconnect/src/Sandbox.cpp b/js/xpconnect/src/Sandbox.cpp
-index 34e0724f35b69447027d0791ee3755719f8a9803..021bef0f0c28315678a3417d64532cce7e7c7824 100644
+index 34e0724f35b69447027d0791ee3755719f8a9803..b0a74f1c4aa0716bd70c4731ddea523d39867dfc 100644
 --- a/js/xpconnect/src/Sandbox.cpp
 +++ b/js/xpconnect/src/Sandbox.cpp
 @@ -112,6 +112,8 @@
@@ -52,7 +52,7 @@ index 34e0724f35b69447027d0791ee3755719f8a9803..021bef0f0c28315678a3417d64532cce
      priv->isUAWidgetCompartment = options.isUAWidgetScope;
      priv->hasExclusiveExpandos = hasExclusiveExpandos;
      priv->wantXrays = wantXrays;
-+    mozilla::StealthSetHybridXrays(priv, options);  // STEALTH-HOOK(automation/hybrid-xrays)
++    mozilla::StealthSetHybridXrays(priv, options, sandbox, principal);  // STEALTH-HOOK(automation/hybrid-xrays)
    }
  
    {

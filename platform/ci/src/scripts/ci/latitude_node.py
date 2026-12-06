@@ -410,18 +410,22 @@ class Latitude:
         return (str(host), 22) if host else None
 
     def ssh_keys(self):
+        """(id, name, created_at) of each registered public key; created_at is the API's text, or None."""
         body, _ = self.http.call("GET", "/projects/%s/ssh_keys" % self.project)
-        return [(k.get("id"), (k.get("attributes") or {}).get("name")) for k in body.get("data") or []]
+        return [(k.get("id"), (k.get("attributes") or {}).get("name"), (k.get("attributes") or {}).get("created_at"))
+                for k in body.get("data") or []]
 
     def drop_keys(self, wanted) -> list:
-        """The registered public keys of a node's name for which wanted(name) says yes. Only a
-        new server reads them, so none has to stay. A key left behind costs nothing and
-        opens nothing: its private half died with its job."""
+        """The registered public keys of a node's name for which wanted(name, created_at) gives
+        a reason (text, empty for no), as (name, reason). Only a new server reads them, so none
+        has to stay. A key left behind costs nothing and opens nothing: its private half died
+        with its job."""
         dropped = []
-        for key_id, name in self.ssh_keys():
-            if name and wanted(name):
+        for key_id, name, created_at in self.ssh_keys():
+            why = wanted(name, created_at) if name else ""
+            if why:
                 self.http.call("DELETE", "/projects/%s/ssh_keys/%s" % (self.project, key_id), ok=(200, 202, 204, 404), tries=3)
-                dropped.append(name)
+                dropped.append((name, why))
         return dropped
 
 
@@ -508,13 +512,16 @@ class GitHub:
 
 
 class Ssh:
-    """Root's shell on the node, through the image's own user and sudo. The connection that
-    runs node_bootstrap.sh, which carries no secret, takes the host key it finds; pin() holds
-    every later one to the key that script made. What comes back ends up in public logs, so
-    the address stops here."""
+    """Root's shell on the node, through the image's own user and sudo. The first connections, the closure of packages and node_bootstrap.sh, take
+    the host key they find (StrictHostKeyChecking=no, no known_hosts): they carry public package files and the public script, nothing from this
+    run's secrets, and an impostor there costs a failed run. pin() holds every later connection to the key that script made; only a pinned one
+    carries what a wrong host must not see (the closed directories: send_closed refuses an unpinned one). What comes back ends up in public logs,
+    so the address stops here."""
 
     def __init__(self, host, port, key, known_hosts=None):
         self.host, self.port, self.key = str(host), str(port), key
+        #: True only for a connection held to the host key the bootstrap made (a known_hosts, StrictHostKeyChecking=yes); what pin() returns.
+        self.pinned = known_hosts is not None
         verify = (["-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=%s" % known_hosts,
                    "-o", "GlobalKnownHostsFile=%s" % os.devnull, "-o", "HostKeyAlias=%s" % HOST_ALIAS,
                    "-o", "HostKeyAlgorithms=ssh-ed25519"] if known_hosts else
@@ -797,6 +804,9 @@ STATE_FILE = "node.json"
 #: dpkg's database on the node, and where the closure of packages goes on it: node_bootstrap.sh installs from there, and removes nothing.
 NODE_DPKG_STATUS = "/var/lib/dpkg/status"
 NODE_DEBS = "/opt/node-deps/debs"
+#: Where the closed directories of the series go on the node, one directory per dest: `build` hands `<NODE_CLOSED>/<dest>` to engine.py materialize
+#: (`closed-args`), which checks it against the tree_sha256 of CLOSED.json. The node never holds the deploy key: the files are fetched on a GitHub runner.
+NODE_CLOSED = "/var/lib/ci-node/closed"
 #: The script that resolves the closure on the GitHub runner (release.yml's node job); its bytes are part of the closure's key.
 RESOLVER = "node_deps_resolve.sh"
 CLOSURE_SEND_LIMIT_S = 900
@@ -890,6 +900,58 @@ def send_closure(ssh, closure, clock, deadline):
     say("the closure on the node: %.0f MB in %.0f s" % (len(payload) / 1e6, clock() - start))
 
 
+def closed_tar(tree) -> bytes:
+    """The files of a closed directory, with their relative paths, owned by root, files 0644 and directories 0755, as a plain tar. A link or another
+    kind of file stops: the directory the series pins holds regular files only."""
+    tree = Path(tree)
+    tar_bytes = io.BytesIO()
+    with tarfile.open(fileobj=tar_bytes, mode="w") as tar:
+        for path in sorted(tree.rglob("*")):
+            info = tar.gettarinfo(str(path), arcname=path.relative_to(tree).as_posix())
+            if not (info.isdir() or info.isreg()):
+                raise NodeError("a closed directory holds something other than files and directories, so it is not sent")
+            info.uid = info.gid = 0
+            info.uname = info.gname = "root"
+            info.mode = 0o755 if info.isdir() else 0o644
+            if info.isreg():
+                with open(path, "rb") as handle:
+                    tar.addfile(info, handle)
+            else:
+                tar.addfile(info)
+    return tar_bytes.getvalue()
+
+
+def send_closed(ssh, dest, tree, clock, deadline):
+    """The closed directory `dest`, from `tree` on this runner, into NODE_CLOSED/<dest> on the node, down ssh's stdin as a tar. The log has its MB and
+    seconds, never a file name or a file's content: a failure says the exit code only (tar's own message would name a file). Only down a pinned
+    connection: the first one takes any host key, and these files must not go to a host that was never verified."""
+    if not ssh.pinned:
+        raise NodeError("refusing to send the closed directory %s down a connection whose host key is not pinned" % dest)
+    if not Path(tree).is_dir():
+        raise NodeError("no closed directory for %s: the step that fetches it did not leave one" % dest)
+    payload = closed_tar(tree)
+    target = shlex.quote("%s/%s" % (NODE_CLOSED, dest))
+    start = clock()
+    left = remaining(deadline, clock)
+    code, _out, _err = ssh("rm -rf %s && mkdir -p %s && tar -xf - -C %s" % (target, target, target), stdin=payload,
+                           timeout=CLOSURE_SEND_LIMIT_S if left is None else max(30, min(CLOSURE_SEND_LIMIT_S, left)))
+    if code != 0:
+        raise NodeError("could not put the closed directory %s on the node (exit %d)" % (dest, code))
+    say("the closed directory %s on the node: %.0f MB in %.0f s" % (dest, len(payload) / 1e6, clock() - start))
+
+
+def closed_args(series) -> str:
+    """The `--closed <dest>=<NODE_CLOSED>/<dest>` arguments of every CLOSED.json of the series checkout `series`, for engine.py materialize on the node;
+    empty when the series has none."""
+    tools = str(Path(series).resolve() / "tools")
+    sys.path.insert(0, tools)
+    try:
+        import closed
+        return " ".join("--closed %s=%s/%s" % (e["dest"], NODE_CLOSED, e["dest"]) for e in closed.entries(Path(series)))
+    finally:
+        sys.path.remove(tools)
+
+
 def bring_up(latitude, github, run, attempt, make_ssh, make_key, work, clock=time.monotonic, sleep=time.sleep, wall=time.time) -> str:
     """The run's node made and answering, its package state read into `work`, and the key of the closure to resolve against it (closure_key).
     The state file carries what prepare() needs from here, with the deadline as a time of the wall clock: the steps between the two take their
@@ -919,9 +981,9 @@ def bring_up(latitude, github, run, attempt, make_ssh, make_key, work, clock=tim
         raise
 
 
-def prepare(latitude, github, run, attempt, make_ssh, work, closure, clock=time.monotonic, sleep=time.sleep, upstream=None, wall=time.time):
-    """The node of bring_up() ready with one runner per leg online, or NodeError with the node off: the closure on it, the bootstrap, the tag's
-    fetch, the runners."""
+def prepare(latitude, github, run, attempt, make_ssh, work, closure, clock=time.monotonic, sleep=time.sleep, upstream=None, wall=time.time, closed=None):
+    """The node of bring_up() ready with one runner per leg online, or NodeError with the node off: the closure on it, the bootstrap, the host key pinned, the closed directories (`closed`:
+    dest -> directory on this runner, sent only after the pin), the tag's fetch, the runners."""
     work = Path(work)
     try:
         try:
@@ -940,6 +1002,8 @@ def prepare(latitude, github, run, attempt, make_ssh, work, closure, clock=time.
         if not host_key:
             raise NodeError("node_bootstrap.sh named no host key: the runner's configuration would go to an unverified host")
         ssh = ssh.pin(host_key.group(1))
+        for dest, tree in sorted((closed or {}).items()):
+            send_closed(ssh, dest, tree, clock, deadline)
         if upstream:
             # Only a head start: a failure here costs the legs their own fetch, nothing more.
             code, out, err = ssh("bash -s", stdin=prefetch_script(upstream["mozilla_repository"], upstream["mozilla_tag"]).encode(),
@@ -960,7 +1024,7 @@ def prepare(latitude, github, run, attempt, make_ssh, work, closure, clock=time.
 def drop_key_of(latitude, name):
     """Housekeeping, like the runners: the sweeper finds what this leaves."""
     try:
-        latitude.drop_keys(lambda key: key == name)
+        latitude.drop_keys(lambda key, created_at: "its job is over" if key == name else "")
     except (NodeError, OSError, ValueError, KeyError) as exc:
         say("::warning::the node's public key stays registered: %s" % exc)
 
@@ -1344,10 +1408,31 @@ def finished_legs(github, run, attempt) -> list:
     return [leg for leg in node_legs() if leg in by_leg and by_leg[leg].get("status") == "completed"]
 
 
+def why_it_may_go(github, m, created, now, max_age_hours, what) -> str:
+    """Why a thing named ci<run>a<attempt><leg> (a node, or the public key of one) may go, or
+    "" when it stays: older than the limit, or its run has finished, or its legs have
+    (what a watch that died leaves behind). A run still alive keeps it; GitHub saying
+    nothing keeps it too, with a line. Without GitHub, the age alone. m is NAME.match(name)."""
+    parsed = parse_time(created)
+    if parsed is not None and now - parsed >= max_age_hours * 3600:
+        return "older than %d h" % max_age_hours
+    if github:
+        try:
+            if github.run_finished(m.group(1)):
+                return "its run has finished"
+            if set(node_legs()) <= set(finished_legs(github, m.group(1), m.group(2))):
+                return "its legs have finished"
+        except (NodeError, OSError, ValueError, KeyError) as exc:
+            say("run %s unknown for now, its %s stays: %s" % (m.group(1), what, exc))
+    return ""
+
+
 def sweep(latitude, github, now, max_age_hours=GUARD_HOURS, dry_run=False) -> list:
-    """Delete the nodes we started that no run needs: our name, and older than the
-    limit, or owned by a run that has finished, or whose legs have all finished (what a
-    watch that died leaves behind). A node with any other name was made by hand and is
+    """Delete the nodes we started that no run needs, and the public keys of ours that no
+    node holds: our name, and older than the limit, or owned by a run that has finished,
+    or whose legs have all finished (what a watch that died leaves behind), the same rule
+    for both. A key of a live run stays: a candidate waiting for capacity has its key
+    registered and no node yet. A node or key with any other name was made by hand and is
     never touched. Without GitHub, the age alone."""
     deleted = []
     listed = latitude.nodes()
@@ -1355,27 +1440,25 @@ def sweep(latitude, github, now, max_age_hours=GUARD_HOURS, dry_run=False) -> li
         m = NAME.match(node.get("name") or "")
         if not m:
             continue
-        created = parse_time(node.get("created_at"))
-        old = created is not None and now - created >= max_age_hours * 3600
-        why = "older than %d h" % max_age_hours if old else ""
-        if github and not old:
-            try:
-                if github.run_finished(m.group(1)):
-                    why = "its run has finished"
-                elif set(node_legs()) <= set(finished_legs(github, m.group(1), m.group(2))):
-                    why = "its legs have finished"
-            except (NodeError, OSError, ValueError, KeyError) as exc:
-                say("run %s unknown for now, its node stays: %s" % (m.group(1), exc))
+        why = why_it_may_go(github, m, node.get("created_at"), now, max_age_hours, "node")
         if why:
             say("%s %s: %s" % ("would delete" if dry_run else "deleting", node["name"], why))
             if not dry_run:
                 latitude.delete(node["id"])
             deleted.append(node["name"])
     if not dry_run:
-        # A key whose node never came up, or was lost before prepare got to it.
+        # A key whose node never came up, or was lost before prepare got to it, or is still to come.
         on = {node.get("name") for node in listed} - set(deleted)
-        for name in latitude.drop_keys(lambda key: bool(NAME.match(key)) and key not in on):
-            say("the public key of %s: dropped" % name)
+
+        def key_may_go(key, created_at):
+            m = NAME.match(key)
+            if not m or key in on:
+                return ""
+            if key in deleted:
+                return "its node was deleted"
+            return why_it_may_go(github, m, created_at, now, max_age_hours, "key")
+        for name, why in latitude.drop_keys(key_may_go):
+            say("the public key of %s: dropped: %s" % (name, why))
     return deleted
 
 
@@ -1460,7 +1543,8 @@ def run_prepare(a) -> int:
                 upstream = json.loads(Path(a.upstream).read_text(encoding="utf-8"))
             except (OSError, ValueError) as exc:
                 say("::warning::no tag fetched ahead on the node, %s unreadable: %s" % (a.upstream, exc))
-        prepare(latitude, github, a.run, a.attempt, node_ssh(work), work, a.debs, upstream=upstream)
+        closed = dict(value.split("=", 1) for value in a.closed)
+        prepare(latitude, github, a.run, a.attempt, node_ssh(work), work, a.debs, upstream=upstream, closed=closed)
     except (NodeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         # Without its node the leg has nowhere to run: the run has failed.
         print("::error::no node for %s, the run fails: %s" % (" and ".join(node_legs()), exc), file=sys.stderr)
@@ -1540,11 +1624,19 @@ def main(argv=None) -> int:
         if name == "prepare":
             p.add_argument("--debs", required=True, help="the closure of packages: the .debs and their Packages index")
             p.add_argument("--upstream", default="", help="the series' UPSTREAM.json: the node fetches its tag at once")
+            p.add_argument("--closed", action="append", default=[], metavar="DEST=DIR",
+                           help="a closed directory fetched on this runner (fetch_closed.py's closed_args): sent to the node under %s/<dest>" % NODE_CLOSED)
     s = sub.add_parser("sweep")
     s.add_argument("--max-age-hours", type=float, default=GUARD_HOURS)
     s.add_argument("--dry-run", action="store_true")
     sub.add_parser("status")
+    c = sub.add_parser("closed-args", help="print the --closed arguments for engine.py materialize on the node")
+    c.add_argument("--series", required=True, help="the checkout of the series")
     a = ap.parse_args(argv)
+
+    if a.cmd == "closed-args":
+        print(closed_args(a.series))
+        return 0
 
     if a.cmd == "up":
         return run_up(a)

@@ -1,34 +1,51 @@
-"""repo-06: the list of gtest suites the hooks name, written from the series (`python tools/engine.py gtest-list --write`, and the export).
+"""repo-06: the list of every gtest suite the series defines, written from the series (`python tools/engine.py gtest-list --write`, and the export).
 
-Every HOOKS.json entry whose `test` is `gtest:<Suite>.<Name>` names a suite. tools/gtest-suites.json lists those suites, sorted, one record each:
+tools/gtest-suites.json lists the suites, sorted, one record each:
 
     {"suite": "StealthGLMultisample", "windows_only": false, "linux_only": false}
 
+A suite is ours when one of its tests is written by the series: a TEST, TEST_F or TEST_P in a file under a SERIES folder's src/ (a file the series
+adds), or in a line a folder's hooks.patch adds to a Mozilla file. No name prefix is looked at. The list does not depend on the HOOKS.json files.
+
 `windows_only` is true when none of the suite's tests is built on Linux, `linux_only` when none is built on Windows. A test is built on a platform
-unless one of two things keeps it out, both read from the series (nothing else is looked at, and a condition this file cannot read keeps the
-test on both platforms):
+unless one of these keeps it out; a condition this file cannot read keeps the test on both platforms:
 
-  * the preprocessor: the test sits between `#ifdef XP_WIN` (or `#if defined(XP_LINUX) && ...`) and its `#endif`, in the file of ours that
-    holds it under a folder's src/;
-  * moz.build: the file that holds the test is listed under `if CONFIG["OS_TARGET"] == "WINNT":` (or OS_ARCH, or MOZ_WIDGET_TOOLKIT, `==`
-    or `!=`), in a moz.build, a `*.mozbuild` or a `*.build` of ours under src/ or in the lines a hooks.patch adds to a Mozilla moz.build.
+  * the preprocessor: the test sits between `#ifdef XP_WIN` (or `#if defined(XP_LINUX) && ...`) and its `#endif`, in the file of ours that holds it;
+  * the moz.build that lists the file: it is under `if CONFIG["OS_TARGET"] == "WINNT":` (or OS_ARCH, or MOZ_WIDGET_TOOLKIT, `==` or `!=`, with its
+    `elif` and `else` branches), in a moz.build, a `*.mozbuild` or a `*.build` of ours under src/ or in the lines a hooks.patch adds to a Mozilla moz.build;
+  * the directories above it: the moz.build of each parent lists the directory in a DIRS or TEST_DIRS, and that line is under a platform condition
+    of its own (toolkit/xre/moz.build builds dllservices, hence its gtests, on Windows only). Those moz.build files are Mozilla's: they are read from
+    the tree the series writes (`tree`, a reader of the Firefox source at UPSTREAM.json's exported_tree, see `git_tree`). Without a tree only the
+    first two are read, and `problems` then accepts a record that is narrower than they say.
 
-A suite is judged by every test of it that the series defines, not only by the ones a hook names. The consumers (the candidate workflow's
-filter, the release plan, the gtest runner) read the file; they do not list suites by hand.
+A folder may hold a CLOSED.json instead of its src/ files (tools/closed.py): its `gtest_suites` rows are the suites of a directory whose files are
+private, derived from them by `closed_rows` when the directory was pinned. `suites` lists those rows, so the file keeps a suite whose sources are
+closed. `problems` derives them again from the directory of every entry it is given (`closed_dirs`), and trusts the pinned rows of the others,
+saying once per entry that it did not verify them.
 
-    suites(root)        -> list[dict]       the records, from the series at `root`
-    render(rows)        -> str              the bytes of the file
-    write(root)         -> str              writes tools/gtest-suites.json, returns one line saying what it holds
-    problems(root)      -> list[Failure]    what `check` reports: the file is missing or is not what `write` would write
+    suites(root, tree)    -> list[dict]       the records, from the series at `root`
+    render(rows)          -> str              the bytes of the file
+    write(root, tree)     -> str              writes tools/gtest-suites.json, returns one line saying what it holds
+    closed_rows(dest, directory) -> list[dict] the rows of the suites the files of a closed directory define, as if they were src/<dest> of a folder
+    problems(root, tree, closed_dirs) -> list[Failure]
+                                              what `check` reports: a suite defined in the source and missing from the file, a suite the file lists
+                                              that no source defines, a platform the moz.build files contradict, a file that is not what `write`
+                                              writes, pinned rows that differ from the rows of the closed directory given in `closed_dirs`
+    git_tree(source, tree) -> reader | None   `read(path)` is the text of `path` in `tree` of the Firefox repository at `source`, None if it has none
 """
 from __future__ import annotations
 
 import json
+import posixpath
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import closed  # noqa: E402
 import export_paths  # noqa: E402
 import hooks_list  # noqa: E402
 from failure import fail  # noqa: E402
@@ -36,6 +53,7 @@ from failure import fail  # noqa: E402
 RULE = "repo-06-what-a-tool-can-write-a-tool-writes"
 FILE = export_paths.GTEST_SUITES
 PLATFORMS = ("windows", "linux")
+WRITE = "python tools/engine.py gtest-list --write"
 
 # What the two platforms define (1) and do not (0); a macro that is in neither table is unknown, and unknown keeps a test on both.
 DEFINED = {
@@ -51,10 +69,15 @@ CONFIG_VALUES = {   # moz.build: CONFIG key -> value per platform
     "OS_ARCH": {"windows": "WINNT", "linux": "Linux"},
     "MOZ_WIDGET_TOOLKIT": {"windows": "windows", "linux": "gtk"},
 }
-CONFIG_IF = re.compile(r"""^if\s+CONFIG\[["'](\w+)["']\]\s*(==|!=)\s*["']([^"']*)["']\s*:""")
+CONFIG_IF = re.compile(r"""^(?:el)?if\s+CONFIG\[["'](\w+)["']\]\s*(==|!=)\s*["']([^"']*)["']\s*:""")
+BRANCH = re.compile(r"^(if|elif|else)\b")
+DIRS_STATEMENT = re.compile(r"^\s*\w*DIRS\s*\+?=")
 TOKEN = re.compile(r"\s*(defined|&&|\|\||!|\(|\)|[A-Za-z_]\w*|\d+)")
+COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 BUILD_FILES = ("moz.build", "*.mozbuild", "*.build")      # the build files of ours under src/: moz.build, and the files a moz.build includes
 PATCH_FILE = re.compile(r"^diff --git a/(\S+) b/")
+CLOSED_TEST = "*"       # the test name of a suite a CLOSED.json lists: its tests are not read here, only the suite and its platforms
+CLOSED_FOLDER = "closed"
 
 
 def _not(v):
@@ -191,6 +214,50 @@ def guarded_lines(text: str) -> list:
     return out
 
 
+def blank_comments(text: str) -> str:
+    """The text with every comment blanked and every line kept, so that a TEST( in a comment is no test and a line number still counts."""
+    return COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
+def _condition(header: str) -> dict:
+    """Per platform, True / False / None (cannot say) for the condition of an `if` or `elif` header line of a moz.build."""
+    m = CONFIG_IF.match(header)
+    if not m or m.group(1) not in CONFIG_VALUES:
+        return {p: None for p in PLATFORMS}
+    key, op, value = m.groups()
+    return {p: (CONFIG_VALUES[key][p] == value) == (op == "==") for p in PLATFORMS}
+
+
+def _branch_allows(lines: list, j: int) -> set:
+    """The platforms for which the block opened by the `if`, `elif` or `else` header on line `j` is taken: its own condition is not False, and no
+    earlier branch of the same chain is True."""
+    header = lines[j].strip()
+    own = {p: None for p in PLATFORMS} if header.startswith("else") else _condition(header)
+    taken_before = {p: False for p in PLATFORMS}
+    if not header.startswith("if"):
+        level = _indent(lines[j])
+        for k in range(j - 1, -1, -1):
+            line = lines[k]
+            if not line.strip() or line.lstrip().startswith("#") or _indent(line) > level:
+                continue
+            if _indent(line) < level:
+                break
+            head = line.strip()
+            if not BRANCH.match(head):
+                break
+            if not head.startswith("else"):
+                before = _condition(head)
+                for p in PLATFORMS:
+                    taken_before[p] = taken_before[p] or before[p] is True
+            if head.startswith("if"):
+                break
+    return {p for p in PLATFORMS if own[p] is not False and not taken_before[p]}
+
+
 def build_listings(root: Path) -> dict:
     """File name (as moz.build writes it) -> list of sets of platforms: one per place a moz.build lists it, read from the moz.build, *.mozbuild
     and *.build files of ours under src/ and from the lines a hooks.patch adds to a Mozilla moz.build (its context lines come with them)."""
@@ -222,96 +289,256 @@ def build_listings(root: Path) -> dict:
 
 
 def _moz_platforms(lines: list, n: int) -> set:
-    """The platforms whose `if CONFIG[...]` blocks (the enclosing ones, by indentation) keep line `n` of a moz.build."""
+    """The platforms whose `if CONFIG[...]` blocks (the enclosing ones, by indentation, each with its `elif` and `else` branches) keep line `n` of a moz.build."""
     allowed = set(PLATFORMS)
-    need = len(lines[n]) - len(lines[n].lstrip())
+    need = _indent(lines[n])
     for j in range(n - 1, -1, -1):
         if need == 0:
             break
         line = lines[j]
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        indent = len(line) - len(line.lstrip())
+        indent = _indent(line)
         if indent < need:
             need = indent
-            m = CONFIG_IF.match(line.strip())
-            if m and m.group(1) in CONFIG_VALUES:
-                key, op, value = m.groups()
-                for p in PLATFORMS:
-                    if (CONFIG_VALUES[key][p] == value) == (op == "!="):
-                        allowed.discard(p)
+            if BRANCH.match(line.strip()):
+                allowed &= _branch_allows(lines, j)
+    return allowed
+
+
+def _lists_dir(lines: list, n: int) -> bool:
+    """Line `n` of a moz.build is in a DIRS, TEST_DIRS (or any `*DIRS`) statement: the statement's own line, or the list it opens."""
+    if DIRS_STATEMENT.match(lines[n]):
+        return True
+    need = _indent(lines[n])
+    for j in range(n - 1, -1, -1):
+        line = lines[j]
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if _indent(line) < need:
+            return bool(DIRS_STATEMENT.match(line)) and line.rstrip().endswith("[")
+    return False
+
+
+def git_tree(source, tree: str):
+    """A reader over `tree` (a tree id) of the Firefox repository at `source`: read(path) is the text of the file, None when the tree has none.
+    None when `source` does not hold the tree. Read only: `git show`."""
+    def run(*args):
+        return subprocess.run(["git", "-C", str(source), *args], capture_output=True)
+
+    if not tree or run("cat-file", "-e", "%s^{tree}" % tree).returncode != 0:
+        return None
+    cache = {}
+
+    def read(path: str):
+        if path not in cache:
+            done = run("show", "%s:%s" % (tree, path))
+            cache[path] = done.stdout.decode("utf-8", errors="replace") if done.returncode == 0 else None
+        return cache[path]
+    return read
+
+
+def _listed_in(read, directory: str, filename: str):
+    """The platforms of the places the moz.build of `directory` lists `filename` (their union), None when it does not list it."""
+    text = read(posixpath.join(directory, "moz.build"))
+    if text is None:
+        return None
+    lines = text.splitlines()
+    found = [_moz_platforms(lines, n) for n, line in enumerate(lines) if re.search(r"""["']%s["']""" % re.escape(filename), line)]
+    return set().union(*found) if found else None
+
+
+def directory_platforms(read, directory: str) -> set:
+    """The platforms that build `directory`: from the directory up to the root, the nearest moz.build above that lists it in a DIRS or TEST_DIRS
+    keeps it under its own platform conditions, and so on up. A directory no moz.build above lists is not restricted."""
+    allowed = set(PLATFORMS)
+    here = directory
+    while here:
+        parts = here.split("/")
+        hit = None
+        for cut in range(len(parts) - 1, -1, -1):
+            above, name = "/".join(parts[:cut]), "/".join(parts[cut:])
+            text = read(posixpath.join(above, "moz.build"))
+            if text is None:
+                continue
+            lines = text.splitlines()
+            places = [n for n, line in enumerate(lines)
+                      if re.search(r"""["']/?(?:%s)["']""" % re.escape(name if above else here), line) and _lists_dir(lines, n)]
+            if places:
+                hit = (above, set().union(*[_moz_platforms(lines, n) for n in places]))
+                break
+        if hit is None:
+            here = posixpath.dirname(here)       # not listed from above: the directory may be listed one level up
+            continue
+        allowed &= hit[1]
+        here = hit[0]
     return allowed
 
 
 def definitions(root: Path) -> dict:
-    """(suite, name) -> list of (file name, platforms that compile the test): every TEST and TEST_F under a folder's src/."""
+    """(suite, name) -> list of (file name, platforms that compile the test, directory, path in the series): every TEST, TEST_F and TEST_P the series
+    writes, in a file under a folder's src/ and in the lines a folder's hooks.patch adds to a Mozilla file. The directory is the Mozilla path of the file.
+    A suite a CLOSED.json lists is one entry (suite, CLOSED_TEST) with no file name, the platforms of its row and the dest as directory."""
+    root = Path(root)
     found = {}
+    for entry in closed.entries(root):
+        for row in entry["gtest_suites"]:
+            found.setdefault((row["suite"], CLOSED_TEST), []).append(("", _where(row), entry["dest"], "%s/%s" % (entry["folder"], closed.NAME)))
     for folder in hooks_list.series_names(root):
-        src = Path(root) / folder / "src"
-        if not src.is_dir():
-            continue
-        for p in sorted(src.rglob("*")):
-            if p.suffix in hooks_list.GTEST_SUFFIXES and p.is_file():
-                text = p.read_text(encoding="utf-8", errors="replace")
-                if "TEST" not in text:
-                    continue
-                active = guarded_lines(text)
-                for m in hooks_list.GTEST_RE.finditer(text):
-                    line = text.count("\n", 0, m.start())
-                    found.setdefault((m.group(1), m.group(2)), []).append((p.name, active[line] if line < len(active) else set(PLATFORMS)))
+        src = root / folder / "src"
+        if src.is_dir():
+            for p in sorted(src.rglob("*")):
+                if p.suffix in hooks_list.GTEST_SUFFIXES and p.is_file():
+                    text = p.read_text(encoding="utf-8", errors="replace")
+                    if "TEST" not in text:
+                        continue
+                    active = guarded_lines(text)
+                    directory = posixpath.dirname(p.relative_to(src).as_posix())
+                    for m in hooks_list.GTEST_RE.finditer(blank_comments(text)):
+                        line = text.count("\n", 0, m.start())
+                        found.setdefault((m.group(1), m.group(2)), []).append(
+                            (p.name, active[line] if line < len(active) else set(PLATFORMS), directory, p.relative_to(root).as_posix()))
+        patch = root / folder / "hooks.patch"
+        if patch.is_file():
+            for path, text in _added_text(patch.read_text(encoding="utf-8", errors="replace")).items():
+                if posixpath.splitext(path)[1] in hooks_list.GTEST_SUFFIXES and "TEST" in text:
+                    for m in hooks_list.GTEST_RE.finditer(blank_comments(text)):
+                        found.setdefault((m.group(1), m.group(2)), []).append(
+                            (posixpath.basename(path), set(PLATFORMS), posixpath.dirname(path), "%s/hooks.patch" % folder))
     return found
 
 
-def referenced(root: Path) -> set:
-    """The suites the HOOKS.json files name: every `test` of the form gtest:<Suite>.<Name>."""
-    names = set()
-    for folder in hooks_list.folders(root):
-        for e in hooks_list.load(root, folder) or []:
-            test = e.get("test", "") if isinstance(e, dict) else ""
-            if isinstance(test, str) and test.startswith("gtest:"):
-                suite = test[len("gtest:"):].partition(".")[0]
-                if suite:
-                    names.add(suite)
-    return names
+def _added_text(patch: str) -> dict:
+    """Mozilla path -> the lines a patch adds to it, joined: the `+` lines of its hunks."""
+    out, current, in_hunk = {}, None, False
+    for line in patch.splitlines():
+        m = PATCH_FILE.match(line)
+        if m:
+            current, in_hunk = out.setdefault(m.group(1), []), False
+        elif line.startswith("@@"):
+            in_hunk = True
+        elif current is not None and in_hunk and line.startswith("+"):
+            current.append(line[1:])
+    return {path: "\n".join(lines) for path, lines in out.items()}
 
 
-def suites(root: Path) -> list:
-    """The records of tools/gtest-suites.json: one per suite a hook names, sorted by suite name."""
+def suites(root: Path, tree=None) -> list:
+    """The records of tools/gtest-suites.json: one per suite the series defines, sorted by suite name. `tree` is a reader of the Firefox tree the
+    series writes (`git_tree`); without it the moz.build files above a directory are not seen."""
     root = Path(root)
     defined, listings = definitions(root), build_listings(root)
+    memo = {}
+
+    def keeps(filename, directory):
+        if (filename, directory) not in memo:
+            kept = set().union(*listings[filename]) if filename in listings else set(PLATFORMS)
+            if tree is not None and filename:
+                own = _listed_in(tree, directory, filename)
+                kept &= own if own is not None else set(PLATFORMS)
+                kept &= directory_platforms(tree, directory)
+            memo[(filename, directory)] = kept
+        return memo[(filename, directory)]
+
     built = {}                    # suite -> platforms where some test of it is built
     for (suite, _), places in defined.items():
-        for filename, compiled in places:
-            keeps = set(PLATFORMS)
-            if filename in listings:
-                keeps = set().union(*listings[filename])
-            built.setdefault(suite, set()).update(compiled & keeps)
-    rows = []
-    for suite in sorted(referenced(root)):
-        where = built.get(suite, set(PLATFORMS)) if suite in built else set(PLATFORMS)
-        rows.append({"suite": suite, "windows_only": where == {"windows"}, "linux_only": where == {"linux"}})
-    return rows
+        for filename, compiled, directory, _ in places:
+            built.setdefault(suite, set()).update(compiled & keeps(filename, directory))
+    return [{"suite": suite, "windows_only": built[suite] == {"windows"}, "linux_only": built[suite] == {"linux"}} for suite in sorted(built)]
+
+
+def closed_rows(dest: str, directory) -> list:
+    """The records of the suites the files of `directory` define, read as the files of `dest` in a folder's src/: what a CLOSED.json pins as
+    `gtest_suites`. The moz.build files above `dest` are not seen (no tree), as in `suites` without one."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for rel in closed.files_of_dir(directory):
+            target = root / CLOSED_FOLDER / "src" / dest / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(Path(directory) / rel, target)
+        (root / "SERIES").write_text(CLOSED_FOLDER + "\n", encoding="utf-8")
+        return suites(root)
 
 
 def render(rows: list) -> str:
     return json.dumps(rows, indent=1, ensure_ascii=False) + "\n"
 
 
-def write(root: Path) -> str:
-    rows = suites(root)
+def write(root: Path, tree=None) -> str:
+    rows = suites(root, tree)
     path = Path(root) / FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(render(rows).encode("utf-8"))
     return "%s: %d suites (%d windows only, %d linux only)" % (FILE, len(rows), sum(r["windows_only"] for r in rows), sum(r["linux_only"] for r in rows))
 
 
-def problems(root: Path) -> list:
-    """The file is there and is exactly what `write` would write from the HOOKS.json files and the sources of the series."""
-    path = Path(root) / FILE
-    again = "python tools/engine.py gtest-list --write"
+def _where(row: dict) -> set:
+    return {"windows"} if row["windows_only"] else {"linux"} if row["linux_only"] else set(PLATFORMS)
+
+
+def _name(platforms: set) -> str:
+    return "windows only" if platforms == {"windows"} else "linux only" if platforms == {"linux"} else "both platforms"
+
+
+def _closed_problems(root: Path, closed_dirs: dict | None) -> list:
+    """The pinned rows of every CLOSED.json against the rows derived again from its directory in `closed_dirs` (dest -> directory). An entry
+    with no directory is not verified: its line is printed once and its rows are trusted."""
+    found = []
+    for entry in closed.entries(root):
+        directory = (closed_dirs or {}).get(entry["dest"])
+        if directory is None:
+            print(closed.not_verified(entry["dest"]))
+            continue
+        derived = closed_rows(entry["dest"], directory)
+        if derived != entry["gtest_suites"]:
+            pinned = {r["suite"]: _where(r) for r in entry["gtest_suites"]}
+            now = {r["suite"]: _where(r) for r in derived}
+            wrong = sorted(s for s in set(pinned) | set(now) if pinned.get(s) != now.get(s))
+            what = ", ".join("%s (pinned %s, files %s)" % (s, _name(pinned[s]) if s in pinned else "absent", _name(now[s]) if s in now else "absent")
+                             for s in wrong) or "the rows are not in the order or the form the derivation writes"
+            found.append(fail("%s/%s" % (entry["folder"], closed.NAME),
+                              "its gtest_suites differ from the suites the files of %s in %s define: %s" % (entry["dest"], directory, what),
+                              "do not edit it: write it again with `%s`" % closed.pin_command(entry["folder"], entry["dest"], entry["repo"], entry["path"]),
+                              RULE))
+    return found
+
+
+def problems(root: Path, tree=None, closed_dirs: dict | None = None) -> list:
+    """The file is there and holds every suite the series defines, no other, each on the platform moz.build builds it on. With `tree` it is exactly
+    what `write` writes; without, a record may be narrower than the files of the series say (the moz.build files above are not seen), not wider.
+    `closed_dirs` (dest -> directory of the files) derives the rows of those closed directories again and reports any difference from the pinned
+    ones; a closed directory it does not hold is not verified and the line saying so is printed."""
+    root = Path(root)
+    path = root / FILE
+    again = "run `%s` (it needs the Firefox source: --source, or FIREFOX_SOURCE)" % WRITE
     if not path.is_file():
-        return [fail(FILE, "it does not exist", "write it: `%s`" % again, RULE)]
-    if path.read_bytes() != render(suites(root)).encode("utf-8"):
-        return [fail(FILE, "it is not the list of gtest suites the HOOKS.json files name now (a hook was added or retested, a suite moved to another "
-                           "platform, or the file was edited by hand)", "do not edit it: `%s` writes it" % again, RULE)]
-    return []
+        return [fail(FILE, "it does not exist", "write it: " + again, RULE)]
+    raw = path.read_bytes()
+    try:
+        rows = json.loads(raw.decode("utf-8"))
+        shaped = isinstance(rows, list) and all(isinstance(r, dict) and set(r) == {"suite", "windows_only", "linux_only"} for r in rows)
+    except ValueError:
+        shaped = False
+    if not shaped:
+        return [fail(FILE, "it is not a list of {suite, windows_only, linux_only} records", "do not edit it: " + again, RULE)]
+    rows_now = suites(root, tree)
+    expected = {r["suite"]: r for r in rows_now}
+    where = {}
+    for (suite, _), places in sorted(definitions(root).items()):
+        where.setdefault(suite, places[0][3])
+    listed = {r["suite"]: r for r in rows}
+    found = _closed_problems(root, closed_dirs)
+    for suite in sorted(set(expected) - set(listed)):
+        found.append(fail(FILE, "the suite %s is defined in %s and is not in the file" % (suite, where[suite]), again, RULE))
+    for suite in sorted(set(listed) - set(expected)):
+        found.append(fail(FILE, "it lists the suite %s, which no file or hooks.patch of the series defines" % suite, again, RULE))
+    for suite in sorted(set(expected) & set(listed)):
+        have, want = _where(listed[suite]), _where(expected[suite])
+        wrong = have != want if tree is not None else not have <= want
+        if wrong:
+            found.append(fail(FILE, "the suite %s (%s) is marked %s and moz.build builds it on %s" % (suite, where[suite], _name(have), _name(want)),
+                              "do not edit it: " + again, RULE))
+    if not found and raw != render(rows).encode("utf-8"):
+        found.append(fail(FILE, "it is not laid out as `gtest-list --write` writes it (sorted, one record per suite, indent 1)", "do not edit it: " + again, RULE))
+    if not found and tree is not None and rows != rows_now:
+        found.append(fail(FILE, "it is not what `gtest-list --write` writes from the series", "do not edit it: " + again, RULE))
+    return found

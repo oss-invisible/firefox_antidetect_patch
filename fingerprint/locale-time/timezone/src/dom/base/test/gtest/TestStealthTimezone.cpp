@@ -96,17 +96,20 @@ TEST(StealthTimezone, LocalTimeIsTheDeclaredZonesWallClock)
   EXPECT_EQ(kolkata.tm_params.tp_dst_offset, 0);
 }
 
-// The form the hooks of Document.cpp use: an anchor notes the document, the call
-// that replaces Mozilla's PR_ExplodeTime has Mozilla's arguments and takes it.
+// The form the hooks of Document.cpp use: a scope notes the document for the
+// block it lives in, the call that replaces Mozilla's PR_ExplodeTime has
+// Mozilla's arguments and uses it, and the scope puts back what was there.
 
-TEST(StealthTimezone, TheNotedDocumentIsForTheNextCallOnly)
+TEST(StealthTimezone, TheNotedDocumentIsForTheScopeOnly)
 {
   RefPtr<Document> doc = CreateDoc();
   DeclaredZone zone("Pacific/Chatham");
   PRExplodedTime first, second, host;
-  StealthNoteTimeDocument(doc);
-  StealthExplodeTime(kInstant, PR_LocalTimeParameters, &first);
-  // The second call has noted nothing: it is Mozilla's, not the first's.
+  {
+    StealthTimeDocumentScope scope(doc);
+    StealthExplodeTime(kInstant, PR_LocalTimeParameters, &first);
+  }
+  // The scope has ended: nothing is noted, the call is Mozilla's.
   StealthExplodeTime(kInstant, PR_LocalTimeParameters, &second);
   PR_ExplodeTime(kInstant, PR_LocalTimeParameters, &host);
   EXPECT_EQ(first.tm_hour, 21);
@@ -114,6 +117,33 @@ TEST(StealthTimezone, TheNotedDocumentIsForTheNextCallOnly)
   EXPECT_EQ(second.tm_hour, host.tm_hour);
   EXPECT_EQ(second.tm_min, host.tm_min);
   EXPECT_EQ(second.tm_params.tp_gmt_offset, host.tm_params.tp_gmt_offset);
+}
+
+// The scope serves every call made inside it (the old note was cleared by the
+// first one), and an inner scope hands back to the outer one on exit.
+TEST(StealthTimezone, NestedScopesRestoreThePreviousDocument)
+{
+  RefPtr<Document> doc = CreateDoc();
+  DeclaredZone zone("Pacific/Chatham");
+  PRExplodedTime a, b, c, host;
+  {
+    StealthTimeDocumentScope outer(doc);
+    StealthExplodeTime(kInstant, PR_LocalTimeParameters, &a);
+    {
+      StealthTimeDocumentScope inner(nullptr);
+      // Nothing noted inside: Mozilla's call.
+      StealthExplodeTime(kInstant, PR_LocalTimeParameters, &b);
+    }
+    // The outer document is noted again.
+    StealthExplodeTime(kInstant, PR_LocalTimeParameters, &c);
+  }
+  PR_ExplodeTime(kInstant, PR_LocalTimeParameters, &host);
+  EXPECT_EQ(a.tm_hour, 21);
+  EXPECT_EQ(a.tm_min, 13);
+  EXPECT_EQ(b.tm_hour, host.tm_hour);
+  EXPECT_EQ(b.tm_min, host.tm_min);
+  EXPECT_EQ(c.tm_hour, 21);
+  EXPECT_EQ(c.tm_min, 13);
 }
 
 TEST(StealthTimezone, NothingNotedIsMozillasPRExplodeTime)
@@ -137,12 +167,12 @@ TEST(StealthTimezone, TwoNotedDocumentsWithOppositeZonesDoNotLeak)
   PRExplodedTime chatham, kolkata;
   {
     DeclaredZone zone("Pacific/Chatham");
-    StealthNoteTimeDocument(doc);
+    StealthTimeDocumentScope scope(doc);
     StealthExplodeTime(kInstant, PR_LocalTimeParameters, &chatham);
   }
   {
     DeclaredZone zone("Asia/Kolkata");
-    StealthNoteTimeDocument(doc);
+    StealthTimeDocumentScope scope(doc);
     StealthExplodeTime(kInstant, PR_LocalTimeParameters, &kolkata);
   }
   EXPECT_EQ(chatham.tm_hour, 21);

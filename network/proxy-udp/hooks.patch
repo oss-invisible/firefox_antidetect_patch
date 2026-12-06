@@ -600,7 +600,7 @@ index e5ed9ceac0e287d3dfc33b2bf4eb4f48a75c0b04..ff7704be29dcc23b8c4ca94585e9b6ca
  # nsAppRunner.cpp and ProfileReset.cpp cannot be built in unified mode because
  # they pull in OS X system headers.
 diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
-index 621135ef4835d7e6483e539b7786ebaf682f23b7..761c43a9498d7ff75d5ab37d1b0fc64656ca5f0b 100644
+index 3f0b4c204bbc1c24ecde63d86a52e95f26c7dcb9..fcb3d7c5a3dd50682873d651315d18911f04adfe 100644
 --- a/toolkit/xre/nsAppRunner.cpp
 +++ b/toolkit/xre/nsAppRunner.cpp
 @@ -359,6 +359,7 @@ constinit std::unique_ptr<WaylandProxy> gWaylandProxy;
@@ -609,13 +609,13 @@ index 621135ef4835d7e6483e539b7786ebaf682f23b7..761c43a9498d7ff75d5ab37d1b0fc646
  
 +#include "StealthIcePrefs.h"  // STEALTH-HOOK(network/proxy-udp)
  #include "StealthGfxFeatureStatus.h"  // STEALTH-HOOK(platform/declaration-gate)
- 
  #ifdef FUZZING
-@@ -6205,6 +6206,7 @@ nsresult XREMain::XRE_mainRun() {
+ #  include "FuzzerRunner.h"
+@@ -6204,6 +6205,7 @@ nsresult XREMain::XRE_mainRun() {
      // ready in time for early consumers, such as the component loader.
      mDirProvider.InitializeUserPrefs();
  
 +    StealthLockIcePrefs();  // STEALTH-HOOK(network/proxy-udp)
      mozilla::gfx::StealthMarkUserPrefsRead();  // STEALTH-HOOK(platform/declaration-gate)
      mozilla::widget::StealthFireHostGLProbeIfStock();  // STEALTH-HOOK(platform/declaration-gate)
- 
+     // Now that preferences are loaded the profile service may be able to

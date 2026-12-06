@@ -2,7 +2,7 @@
 
 Category: build
 Prefs: none read directly
-Test: wrapper:tests/test_fission_iframe_crash_e2e.py::test_the_crash_of_an_iframe_s_process_leaves_the_tab (the tab stays open after an iframe's process crashes; without the data the observer closes it); node `juggler/tests/crashed_iframe_keeps_the_tab.test.mjs`; gtest `StealthFrameCrash.*`; every wrapper e2e for the `/juggler` directory (without it the engine has no automation: all red)
+Test: wrapper:tests/test_fission_iframe_crash_e2e.py::test_the_crash_of_an_iframe_s_process_leaves_the_tab (the tab stays open after an iframe's process crashes; without the data the observer closes it); node `juggler/tests/crashed_iframe_keeps_the_tab.test.mjs`; gtest `StealthFrameCrash.*`; every wrapper e2e for the `/juggler` directory (without it the engine has no automation: all red); node `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`, `a_wheel_a_popup_consumed_is_not_sent.test.mjs`, `a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`, `a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs` (the popups of the browser window)
 
 ## What it does
 
@@ -26,6 +26,10 @@ preemptive Basic `Proxy-Authorization` for the DoH CONNECT, and an isolation key
 - `toolkit/toolkit.mozbuild` (registration): `DIRS += ["/juggler"]` after the closing `]` of the `DIRS` list under `if CONFIG["ENABLE_WEBDRIVER"]`, inside the same `if`. The directory is our own code (`juggler/moz.build`). The directory comes after the telemetry marionette tests in `DIRS`; the build does not depend on the order.
 - `dom/base/nsFrameLoader.cpp`, include: `#include "StealthFrameCrash.h"` in a block of ours after Mozilla's includes (registration).
 - `dom/base/nsFrameLoader.cpp`, `nsFrameLoader::MaybeNotifyCrashed` (wrap of an expression): Mozilla's `os->NotifyObservers(ToSupports(this), "oop-frameloader-crashed", nullptr);` with its last argument wrapped, `StealthCrashedContextScope(aBrowsingContext, nullptr)`. The scope (`dom/base/StealthFrameCrash.h`) is a temporary holding the digits of the crashed context's id in its own buffer (built by `StealthCrashedContextData`, which stays) and converting to `const char16_t*`; it gives back the argument Mozilla passes (`nullptr`) when the BrowsingContext is null (a frameloader that failed to build). The buffer lives to the end of the full expression, i.e. through the synchronous notification. An out-of-process iframe's BrowserParent has the tab's owner element, so the notification's frameloader is the tab's for the crash of an iframe too, and without the id TargetRegistry.js would close the tab for it; with the id it tells the two apart.
+
+## The popups of the browser window
+
+Juggler closes no popup of the browser window (`TargetRegistry.ensureContextMenuClosed` and its callers are gone): the door of the mouse and of the wheel does the rollup of an open popup, as the platform's own window procedure does (folder automation/input). `PageHandler` takes an event id 0 from the door as "nothing was sent": a press the door consumed is answered `{}` at once, with no gesture watcher, no landing wait and no ack wait, the release that follows is still sent and awaited, and a wheel the door consumes (`jugglerRollupForWheel`) is not sent. Tests (node): `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`, `a_wheel_a_popup_consumed_is_not_sent.test.mjs`, `a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`, `a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs`.
 
 ## One process per site (Fission)
 
@@ -111,6 +115,10 @@ Tests (node, no browser): `juggler/tests/content_mux.test.mjs`, `content_mux_fra
 - `juggler/screencast/nsScreencastService.cpp`
 - `juggler/screencast/nsScreencastService.h`
 - `juggler/tests/_content_main.mjs`
+- `juggler/tests/a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`
+- `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`
+- `juggler/tests/a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs`
+- `juggler/tests/a_wheel_a_popup_consumed_is_not_sent.test.mjs`
 - `juggler/tests/bfcache_for_each_root.test.mjs`
 - `juggler/tests/bfcache_reattach.test.mjs`
 - `juggler/tests/caller_world.test.mjs`

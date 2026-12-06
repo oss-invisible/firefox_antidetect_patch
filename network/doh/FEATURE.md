@@ -2,7 +2,7 @@
 
 Category: build, other
 Prefs: none (network.trr.* are Firefox's own; the build keeps network.trr.async_connInfo off and network.trr.exclude-etc-hosts false)
-Test: TestStealthTRRContext.*, TestStealthSessionResolver.* and StealthIceResolverContext.* (netwerk/test/gtest and dom/media/webrtc/transport/test/gtest, in the default gtest filter of the candidate): they run the functions the hooks call, with fake channels
+Test: TestStealthTRRContext.*, TestStealthSessionResolver.* and StealthIceResolverContext.* (netwerk/test/gtest and dom/media/webrtc/transport/test/gtest, in the default gtest filter of the candidate): they run the functions the hooks call, with fake channels; the clone of a TRR load info keeps the context: gtest `TestStealthTRRContext.TheCloneOfATRRLoadInfoKeepsTheContext` and node `juggler/tests/doh_request_carries_the_context_of_its_lookup.test.mjs`
 for the templates of the two channel classes (a failed lookup, a refused answer, a cancellation, a context with a proxy), a real channel for the context of a DoH request, a real socket transport for the TLS over a tunnel, and the socket process and the parent replayed in the order of sending for the message of the context (with the control: a constructor without its message has no context); the node
 tests of juggler/tests (HOOKS.json declares the hooks, and these tests assert the only entry and the order against Mozilla's statements): dns_has_no_gate_of_ours, doh_never_goes_direct_when_its_proxy_is_lost,
 doh_request_carries_the_context_of_its_lookup, proxy_info_leaves_name_resolution_to_the_browser,
@@ -21,7 +21,7 @@ browser context whose lookup caused it. There is no DNS gate of ours: the resolv
 tell the proxy to resolve the host (the browser resolves the name and connects to the IP).
 
 - The context. `StealthTRRContext` (netwerk/ipc) takes the user context id from the lookup's origin suffix and gives it to the load
-  info of the TRR channel (`TRRLoadInfo` keeps the origin attributes, also in its clone) and to the stand-in channel of the proxy
+  info of the TRR channel (`TRRLoadInfo` keeps the origin attributes, also in its clone, which reads them through `StealthLoadInfoAccess`, a friend of `TRRLoadInfo`: no `const_cast` of the getter) and to the stand-in channel of the proxy
   lookup, so the proxy filters (the Juggler's) answer for that context. The default context carries nothing: the browser's proxy
   answers it, as upstream. The cached connection info of the default server is not used for another context. The context reaches the
   proxy lookup without a parameter in any Mozilla signature: it is state of ours (`StealthTRRContext`), set by `TRRServiceChannel::ResolveProxy` on the
@@ -146,7 +146,7 @@ Every hook is one line with the marker, in a form of the contract; HOOKS.json li
 - `modules/libpref/init/StaticPrefList.yaml` (the file is owned by fingerprint/webgpu/adapter-declaration), `network.trr.request_timeout_ms`: the value line carries the TRR-only timeout (30000); a proxied lookup is TRR_ONLY per request in global mode 0.
 - `modules/libpref/init/StaticPrefList.yaml` (same file), `network.trr.exclude-etc-hosts`: the value line is false; the host's hosts file is never read, not even at start-up.
 - Hooks of this feature in files another folder owns (a file has one owner): `netwerk/base/TRRLoadInfo.cpp`
-  (automation/navigation), `netwerk/ipc/ProxyConfigLookup.cpp`, `ProxyConfigLookupChild.cpp`, `PSocketProcess.ipdl`, `SocketProcessParent.{h,cpp}`,
+  (automation/navigation; the folder network/doh owns its lines) and `netwerk/base/TRRLoadInfo.h` (one line, `friend struct StealthLoadInfoAccess;` after the constructor, the access that lets our clone read the origin attributes), `netwerk/ipc/ProxyConfigLookup.cpp`, `ProxyConfigLookupChild.cpp`, `PSocketProcess.ipdl`, `SocketProcessParent.{h,cpp}`,
   `netwerk/ipc/moz.build` (network/proxy-udp: the message `StealthProxyLookupOrigin` of the context sits next to the message of the load info, one line each:
   `StealthEnterTRRLookupContext();` first in `Create`, `StealthApplyTRRLookupContext(channel, &rv)` after Mozilla's channel creation in `DoProxyResolve`,
   `StealthSendTRRLookupContext(socketChild);` right before the constructor in `ProxyConfigLookupChild::Create`, the declaration of `RecvStealthProxyLookupOrigin`

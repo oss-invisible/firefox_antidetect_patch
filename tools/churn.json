@@ -255,7 +255,7 @@
    "which": []
   },
   {
-   "key": "H|automation/hybrid-xrays|js/xpconnect/src/Sandbox.cpp|nsresult xpc::CreateSandboxObject(JSContext* cx, MutableHandleValue vp,|e9c88f436114",
+   "key": "H|automation/hybrid-xrays|js/xpconnect/src/Sandbox.cpp|nsresult xpc::CreateSandboxObject(JSContext* cx, MutableHandleValue vp,|3982f688b0e6",
    "folder": "automation/hybrid-xrays",
    "file": "js/xpconnect/src/Sandbox.cpp",
    "hunk": 5,
@@ -469,10 +469,18 @@
    ]
   },
   {
-   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|6262e1b30f09",
+   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|740efdef0f70",
    "folder": "automation/input",
    "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
    "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|6262e1b30f09",
+   "folder": "automation/input",
+   "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -497,7 +505,7 @@
    ]
   },
   {
-   "key": "H|automation/input|dom/ipc/gtest/moz.build|UNIFIED_SOURCES += [|5cbff4102e55",
+   "key": "H|automation/input|dom/ipc/gtest/moz.build|UNIFIED_SOURCES += [|7ffcc6d44cbb",
    "folder": "automation/input",
    "file": "dom/ipc/gtest/moz.build",
    "hunk": 1,
@@ -508,7 +516,7 @@
    ]
   },
   {
-   "key": "H|automation/input|dom/ipc/gtest/moz.build|FINAL_LIBRARY = \"xul-gtest\"|92d1131cc694",
+   "key": "H|automation/input|dom/ipc/gtest/moz.build|FINAL_LIBRARY = \"xul-gtest\"|68226144b4ea",
    "folder": "automation/input",
    "file": "dom/ipc/gtest/moz.build",
    "hunk": 2,
@@ -538,6 +546,58 @@
    "hunk": 1,
    "churn": 0,
    "which": []
+  },
+  {
+   "key": "H|automation/input|layout/xul/nsMenuPopupFrame.cpp||5fe7083b5a3a",
+   "folder": "automation/input",
+   "file": "layout/xul/nsMenuPopupFrame.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|automation/input|layout/xul/nsMenuPopupFrame.cpp|ConsumeOutsideClicksResult nsMenuPopupFrame::ConsumeOutsideClicks() {|007e5550a254",
+   "folder": "automation/input",
+   "file": "layout/xul/nsMenuPopupFrame.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|automation/input|toolkit/actors/SelectParent.sys.mjs||e8dd40dc638c",
+   "folder": "automation/input",
+   "file": "toolkit/actors/SelectParent.sys.mjs",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|automation/input|toolkit/actors/SelectParent.sys.mjs|export var SelectParentHelper = {|f46ef8e154c0",
+   "folder": "automation/input",
+   "file": "toolkit/actors/SelectParent.sys.mjs",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|automation/input|toolkit/actors/SelectParent.sys.mjs|export class SelectParent extends JSWindowActorParent {|1d94e782a577",
+   "folder": "automation/input",
+   "file": "toolkit/actors/SelectParent.sys.mjs",
+   "hunk": 3,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
+  },
+  {
+   "key": "H|automation/input|toolkit/modules/moz.build|EXTRA_JS_MODULES += [|6873e23d1302",
+   "folder": "automation/input",
+   "file": "toolkit/modules/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "156"
+   ]
   },
   {
    "key": "H|automation/input|widget/MouseEvents.h|class WidgetMouseEventBase : public WidgetInputEvent {|5a40b567eb03",
@@ -746,7 +806,7 @@
    ]
   },
   {
-   "key": "H|automation/navigation|netwerk/base/LoadInfo.cpp|LoadInfo::LoadInfo(const LoadInfo& rhs)|0975a260fe27",
+   "key": "H|automation/navigation|netwerk/base/LoadInfo.cpp|LoadInfo::LoadInfo(const LoadInfo& rhs)|fcdc7728ec63",
    "folder": "automation/navigation",
    "file": "netwerk/base/LoadInfo.cpp",
    "hunk": 2,
@@ -1503,16 +1563,6 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/bundle|gfx/thebes/FontData.h|class FontData final {|71ee01ec7450",
-   "folder": "fingerprint/fonts/bundle",
-   "file": "gfx/thebes/FontData.h",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "155"
-   ]
-  },
-  {
    "key": "H|fingerprint/fonts/bundle|gfx/thebes/gfxDWriteFontList.h||82df242a2954",
    "folder": "fingerprint/fonts/bundle",
    "file": "gfx/thebes/gfxDWriteFontList.h",
@@ -1623,6 +1673,30 @@
    "key": "H|fingerprint/fonts/bundle|gfx/thebes/moz.build|USE_LIBS += [|963321cc767c",
    "folder": "fingerprint/fonts/bundle",
    "file": "gfx/thebes/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|gfx/2d/Factory.cpp||c2516c20d946",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "gfx/2d/Factory.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|gfx/2d/Factory.cpp|already_AddRefed<UnscaledFont> Factory::CreateUnscaledFontFromFontDescriptor(|a481216211e6",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "gfx/2d/Factory.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|gfx/2d/moz.build|EXPORTS.mozilla.gfx += [|407897dd2a9b",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "gfx/2d/moz.build",
    "hunk": 1,
    "churn": 0,
    "which": []
@@ -1783,31 +1857,23 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|nsresult gfxFontconfigFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {|f7308d8d65f6",
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|double gfxFontconfigFontEntry::GetAspect(uint8_t aSizeAdjustBasis) {|7802b9fe2e7a",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
    "hunk": 3,
-   "churn": 3,
-   "which": [
-    "155",
-    "156",
-    "159"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|bool gfxFontconfigFontEntry::HasFontTableInternal(uint32_t aTableTag) {|9e5d84732fbe",
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFcPlatformFontList::gfxFcPlatformFontList()|ff82b0d771fe",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
    "hunk": 4,
-   "churn": 3,
-   "which": [
-    "155",
-    "156",
-    "159"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|double gfxFontconfigFontEntry::GetAspect(uint8_t aSizeAdjustBasis) {|7802b9fe2e7a",
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|void gfxFcPlatformFontList::AddPatternToFontList(|19f2d3920bd8",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
    "hunk": 5,
@@ -1815,7 +1881,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFont* gfxFontconfigFontEntry::CreateFontInstance(|f3a79243cccc",
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|nsresult gfxFcPlatformFontList::InitFontListForPlatform() {|3c89fdadf62e",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
    "hunk": 6,
@@ -1823,36 +1889,10 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFont* gfxFontconfigFontEntry::CreateFontInstance(|3cdb0f52ddb8",
-   "folder": "fingerprint/fonts/font-list",
-   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 7,
-   "churn": 1,
-   "which": [
-    "159"
-   ]
-  },
-  {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|void gfxFcPlatformFontList::AddPatternToFontList(|19f2d3920bd8",
-   "folder": "fingerprint/fonts/font-list",
-   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 8,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|nsresult gfxFcPlatformFontList::InitFontListForPlatform() {|3c89fdadf62e",
-   "folder": "fingerprint/fonts/font-list",
-   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 9,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|void gfxFcPlatformFontList::InitSharedFontListForPlatform() {|23091203511e",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 10,
+   "hunk": 7,
    "churn": 0,
    "which": []
   },
@@ -1860,7 +1900,7 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFcPlatformFontList::GetFilteredPlatformFontLists() {|c5c85ac08d03",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 11,
+   "hunk": 8,
    "churn": 2,
    "which": [
     "153",
@@ -1868,10 +1908,18 @@
    ]
   },
   {
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|void gfxFcPlatformFontList::GetFontList(nsAtom* aLangGroup,|b2c7c3aae6da",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
+   "hunk": 9,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|bool gfxFcPlatformFontList::FindAndAddFamiliesLocked(|c25cc5d2112d",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 12,
+   "hunk": 10,
    "churn": 0,
    "which": []
   },
@@ -1879,7 +1927,15 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|void gfxFcPlatformFontList::AddGenericFonts(|7e04cab278cc",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-   "hunk": 13,
+   "hunk": 11,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|static void SetSubpixelOrderFromCairo(const cairo_font_options_t* aOptions) {|edaff96d0fc8",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
+   "hunk": 12,
    "churn": 0,
    "which": []
   },
@@ -1892,6 +1948,14 @@
    "which": [
     "159"
    ]
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.h|class gfxFontconfigFont final : public gfxFT2FontBase {|3e5e21f87644",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "gfx/thebes/gfxFcPlatformFontList.h",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.cpp||215686c60430",
@@ -1953,7 +2017,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.cpp|void gfxPlatformFontList::MaybeRemoveCmap(gfxCharacterMap* aCharMap,|2cdbbd8332c4",
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.cpp|void gfxPlatformFontList::ResolveGenericFontNames(|821920b6619e",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxPlatformFontList.cpp",
    "hunk": 8,
@@ -1961,18 +2025,10 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.cpp|void gfxPlatformFontList::ResolveGenericFontNames(|821920b6619e",
-   "folder": "fingerprint/fonts/font-list",
-   "file": "gfx/thebes/gfxPlatformFontList.cpp",
-   "hunk": 9,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.cpp|void gfxPlatformFontList::ResolveEmojiFontNames(|4998531307e9",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxPlatformFontList.cpp",
-   "hunk": 10,
+   "hunk": 9,
    "churn": 0,
    "which": []
   },
@@ -2021,6 +2077,30 @@
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/moz.build",
    "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|widget/gtk/nsLookAndFeel.cpp||c3c586f8fc68",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "widget/gtk/nsLookAndFeel.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|widget/gtk/nsLookAndFeel.cpp|void nsLookAndFeel::UnwatchDBus() {|ff82b0d771fe",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "widget/gtk/nsLookAndFeel.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|widget/gtk/nsLookAndFeel.cpp|void nsLookAndFeel::PerThemeData::Init() {|cafb37ada11d",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "widget/gtk/nsLookAndFeel.cpp",
+   "hunk": 3,
    "churn": 0,
    "which": []
   },
@@ -2181,36 +2261,29 @@
    ]
   },
   {
-   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxHarfBuzzShaper.cpp||8c16412ca6d1",
+   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxHarfBuzzShaper.h||079eb625bb45",
    "folder": "fingerprint/fonts/metrics",
-   "file": "gfx/thebes/gfxHarfBuzzShaper.cpp",
+   "file": "gfx/thebes/gfxHarfBuzzShaper.h",
    "hunk": 1,
-   "churn": 1,
+   "churn": 2,
    "which": [
+    "152",
     "154"
    ]
-  },
-  {
-   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxHarfBuzzShaper.cpp|gfxHarfBuzzShaper::~gfxHarfBuzzShaper() {|abf627178fa3",
-   "folder": "fingerprint/fonts/metrics",
-   "file": "gfx/thebes/gfxHarfBuzzShaper.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
   },
   {
    "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxHarfBuzzShaper.h|class gfxHarfBuzzShaper : public gfxFontShaper {|d1c2ff190861",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxHarfBuzzShaper.h",
-   "hunk": 1,
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxHarfBuzzShaper.h|class gfxHarfBuzzShaper : public gfxFontShaper {|cfd6e563f462",
+   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxHarfBuzzShaper.h|class gfxHarfBuzzShaper : public gfxFontShaper {|fd47835d911d",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxHarfBuzzShaper.h",
-   "hunk": 2,
+   "hunk": 3,
    "churn": 0,
    "which": []
   },
@@ -2307,17 +2380,25 @@
    ]
   },
   {
-   "key": "H|fingerprint/hardware/concurrency|dom/workers/WorkerNavigator.cpp||2c3f81293269",
+   "key": "H|fingerprint/hardware/concurrency|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [|8a4439af702d",
    "folder": "fingerprint/hardware/concurrency",
-   "file": "dom/workers/WorkerNavigator.cpp",
+   "file": "dom/base/test/gtest/moz.build",
    "hunk": 1,
    "churn": 0,
    "which": []
   },
   {
-   "key": "H|fingerprint/hardware/concurrency|dom/workers/WorkerNavigator.cpp|void WorkerNavigator::GetUserAgent(nsCString& aUserAgent,|0fee58f91ec5",
+   "key": "H|fingerprint/hardware/concurrency|dom/workers/RuntimeService.cpp||2c3f81293269",
    "folder": "fingerprint/hardware/concurrency",
-   "file": "dom/workers/WorkerNavigator.cpp",
+   "file": "dom/workers/RuntimeService.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/hardware/concurrency|dom/workers/RuntimeService.cpp|void RuntimeService::MemoryPressureAllWorkers() {|03055ef4a263",
+   "folder": "fingerprint/hardware/concurrency",
+   "file": "dom/workers/RuntimeService.cpp",
    "hunk": 2,
    "churn": 0,
    "which": []
@@ -2331,20 +2412,10 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/hardware/profile|dom/base/Navigator.cpp|bool Navigator::GlobalPrivacyControl() {|9efd227e8223",
-   "folder": "fingerprint/hardware/profile",
-   "file": "dom/base/Navigator.cpp",
-   "hunk": 2,
-   "churn": 1,
-   "which": [
-    "157"
-   ]
-  },
-  {
    "key": "H|fingerprint/hardware/profile|dom/base/Navigator.cpp|uint32_t Navigator::MaxTouchPoints(CallerType aCallerType) {|43ebd6fe0376",
    "folder": "fingerprint/hardware/profile",
    "file": "dom/base/Navigator.cpp",
-   "hunk": 3,
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -2503,6 +2574,38 @@
    "folder": "fingerprint/input/event-birth",
    "file": "dom/interfaces/base/nsITextInputProcessor.idl",
    "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/input/host-pointer|widget/gtk/nsWindow.cpp||405eb37af945",
+   "folder": "fingerprint/input/host-pointer",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/input/host-pointer|widget/gtk/nsWindow.cpp|void nsWindow::OnDeleteEvent() {|dc9db03dfe95",
+   "folder": "fingerprint/input/host-pointer",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/input/host-pointer|widget/gtk/nsWindow.cpp|static bool IsBogusLeaveNotifyEvent(GdkWindow* aWindow,|dc9db03dfe95",
+   "folder": "fingerprint/input/host-pointer",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/input/host-pointer|widget/gtk/nsWindow.cpp|void nsWindow::EmulateResizeDrag(GdkEventMotion* aEvent) {|dc9db03dfe95",
+   "folder": "fingerprint/input/host-pointer",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 4,
    "churn": 0,
    "which": []
   },
@@ -2715,6 +2818,22 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/js-surface/gzip-os-code|modules/zlib/src/moz.build|AllowCompilerWarnings()|6953caf17253",
+   "folder": "fingerprint/js-surface/gzip-os-code",
+   "file": "modules/zlib/src/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/gzip-os-code|third_party/rust/zlib-rs/src/c_api.rs|impl gz_header {|b9da54206f97",
+   "folder": "fingerprint/js-surface/gzip-os-code",
+   "file": "third_party/rust/zlib-rs/src/c_api.rs",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/js-surface/line-endings|dom/file/BlobSet.cpp||5cad0cbd81fe",
    "folder": "fingerprint/js-surface/line-endings",
    "file": "dom/file/BlobSet.cpp",
@@ -2755,6 +2874,90 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/gc/GC.cpp|void GCRuntime::queueBuffersForFreeAfterMinorGC(|1beecc49d405",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/gc/GC.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|bool js::ErrorObject::getStack_impl(JSContext* cx, const CallArgs& args) {|c97bbc6c1bf9",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/ErrorObject.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|JSString* js::ComputeStackString(JSContext* cx) {|35234c7feac9",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/ErrorObject.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|bool JS::ErrorReportBuilder::populateUncaughtExceptionReportUTF8VA(|0df8e38a92ac",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/ErrorObject.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/FrameIter.cpp||da7b498e34df",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/FrameIter.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/FrameIter.cpp|bool FrameIter::principalsSubsumeFrame() const {|e5254f31eff5",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/FrameIter.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/JSFunction.cpp||da7b498e34df",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/JSFunction.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/JSFunction.cpp|static bool CallerGetterImpl(JSContext* cx, const CallArgs& args) {|3a8ac7e94a6b",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/JSFunction.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/Realm.h||a1903fdcc644",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/Realm.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/Realm.h|class JS::Realm : public JS::shadow::Realm {|a2d091e91c3b",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/Realm.h",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/SavedStacks.cpp||f9ade265b739",
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/SavedStacks.cpp",
@@ -2783,6 +2986,14 @@
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/SavedStacks.cpp",
    "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/SavedStacks.cpp|bool SavedStacks::insertFrames(JSContext* cx, MutableHandle<SavedFrame*> frame,|e7369a7a4f09",
+   "folder": "fingerprint/js-surface/stack-frames",
+   "file": "js/src/vm/SavedStacks.cpp",
+   "hunk": 5,
    "churn": 0,
    "which": []
   },
@@ -3015,7 +3226,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/timezone|dom/base/Document.cpp|void Document::GetLastModified(nsAString& aLastModified) const {|f1e7c81bd7e0",
+   "key": "H|fingerprint/locale-time/timezone|dom/base/Document.cpp|void Document::GetLastModified(nsAString& aLastModified) const {|12b2349c2a91",
    "folder": "fingerprint/locale-time/timezone",
    "file": "dom/base/Document.cpp",
    "hunk": 3,
@@ -3031,7 +3242,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/timezone|dom/base/Document.cpp|void Document::RetrieveRelevantHeaders(nsIChannel* aChannel) {|f1e7c81bd7e0",
+   "key": "H|fingerprint/locale-time/timezone|dom/base/Document.cpp|void Document::RetrieveRelevantHeaders(nsIChannel* aChannel) {|12b2349c2a91",
    "folder": "fingerprint/locale-time/timezone",
    "file": "dom/base/Document.cpp",
    "hunk": 5,
@@ -3057,7 +3268,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/locale-time/timezone|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthCallerObject.cpp\"] # STEALTH-HOOK(automation/hy|fa0131e7d93b",
+   "key": "H|fingerprint/locale-time/timezone|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthDocumentLanguage.cpp\"] # STEALTH-HOOK(fingerpri|fa0131e7d93b",
    "folder": "fingerprint/locale-time/timezone",
    "file": "dom/base/test/gtest/moz.build",
    "hunk": 1,
@@ -3506,18 +3717,10 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/css-media|layout/style/nsMediaFeatures.cpp|static nsSize GetSize(const Document& aDocument) {|00e48abcd88d",
-   "folder": "fingerprint/screen-window/css-media",
-   "file": "layout/style/nsMediaFeatures.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/screen-window/css-media|layout/style/nsMediaFeatures.cpp|static PointerCapabilities GetPointerCapabilities(const Document* aDocument,|0488b7aa8252",
    "folder": "fingerprint/screen-window/css-media",
    "file": "layout/style/nsMediaFeatures.cpp",
-   "hunk": 3,
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -3777,7 +3980,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|toolkit/actors/SelectParent.sys.mjs||5722045ff8d9",
+   "key": "H|fingerprint/screen-window/geometry|toolkit/actors/SelectParent.sys.mjs||7b25ee8c129d",
    "folder": "fingerprint/screen-window/geometry",
    "file": "toolkit/actors/SelectParent.sys.mjs",
    "hunk": 1,
@@ -3821,7 +4024,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/moz.build|SOURCES += [|c4da05c13cd4",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/moz.build|SOURCES += [|a2d7e8c04651",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/moz.build",
    "hunk": 1,
@@ -3829,7 +4032,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::MakeFullScreen(bool aFullScreen) {|3798c28f0ceb",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp||75c7937fac58",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 1,
@@ -3837,17 +4040,89 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|e1bac258c39d",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::Show(bool aState) {|2f664ee4965b",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::Enable(bool aState) { mEnabled = aState; }|965af8e2f87c",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::SetSizeMode(nsSizeMode aMode) {|72d360e4a0e6",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::SetSizeMode(nsSizeMode aMode) {|9683e6bf0455",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 5,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntRect nsWindow::GetBounds() {|1eda3e910501",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 6,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {|d4d1ad6781c2",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 7,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::MakeFullScreen(bool aFullScreen) {|3798c28f0ceb",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 8,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|79a8fbc6f49e",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.h",
    "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|63f77655b8a9",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.h",
+   "hunk": 2,
    "churn": 1,
    "which": [
     "153"
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/moz.build|SOURCES += [|0ba98d315f30",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|bc649f5168a8",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.h",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/moz.build|SOURCES += [|3a749d023cbc",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/moz.build",
    "hunk": 1,
@@ -3907,7 +4182,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/tests/gtest/moz.build|UNIFIED_SOURCES = [|0bdc0b09eb9d",
+   "key": "H|fingerprint/screen-window/geometry|widget/tests/gtest/moz.build|UNIFIED_SOURCES = [|ff25c1a8d102",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/tests/gtest/moz.build",
    "hunk": 1,
@@ -3918,7 +4193,15 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/windows/moz.build|SOURCES += [|fa4da85c3198",
+   "key": "H|fingerprint/screen-window/geometry|widget/tests/gtest/moz.build|if CONFIG[\"OS_ARCH\"] == \"WINNT\":|52cf8c67f056",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/tests/gtest/moz.build",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/moz.build|SOURCES += [|f1b833f0fc31",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/moz.build",
    "hunk": 1,
@@ -3926,7 +4209,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp||04b754ab5ff9",
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp||7e940dc949a3",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 1,
@@ -3936,17 +4219,17 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,|02a2f4b862b4",
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::HasCaption() const {|a36fd3329f52",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 2,
    "churn": 1,
    "which": [
-    "152"
+    "157"
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {|981dba0ee98d",
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::UpdateNonClientMargins(bool aReflowWindow) {|d251e8068789",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 3,
@@ -3954,7 +4237,41 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|xpfe/appshell/AppWindow.cpp||e448f29d0c1b",
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|LayoutDeviceIntPoint nsWindow::WidgetToScreenOffset() {|dabd027417df",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,|276afb9a465d",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 5,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,|0bc35718b9e8",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 6,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {|8d8843d3b6bd",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 7,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|xpfe/appshell/AppWindow.cpp||142cda7ff5f3",
    "folder": "fingerprint/screen-window/geometry",
    "file": "xpfe/appshell/AppWindow.cpp",
    "hunk": 1,
@@ -3962,7 +4279,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|xpfe/appshell/AppWindow.cpp|NS_IMETHODIMP AppWindow::GetXULBrowserWindow(|ffdd3233ed59",
+   "key": "H|fingerprint/screen-window/geometry|xpfe/appshell/AppWindow.cpp|nsresult AppWindow::GetPersistentValue(const nsAtom* aAttr, nsAString& aValue) {|bf9cdca9ff5b",
    "folder": "fingerprint/screen-window/geometry",
    "file": "xpfe/appshell/AppWindow.cpp",
    "hunk": 2,
@@ -3970,7 +4287,15 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/occlusion|widget/gtk/nsWindow.cpp||e8ce4be0bac7",
+   "key": "H|fingerprint/screen-window/geometry|xpfe/appshell/AppWindow.cpp|NS_IMETHODIMP AppWindow::GetXULBrowserWindow(|ffdd3233ed59",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "xpfe/appshell/AppWindow.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/occlusion|widget/gtk/nsWindow.cpp||265b8720d94a",
    "folder": "fingerprint/screen-window/occlusion",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 1,
@@ -4012,6 +4337,14 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/screen-window/popup-position|dom/events/test/gtest/moz.build|UNIFIED_SOURCES += [|42d3f72bb554",
+   "folder": "fingerprint/screen-window/popup-position",
+   "file": "dom/events/test/gtest/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/screen-window/popup-position|toolkit/components/windowwatcher/moz.build|UNIFIED_SOURCES += [|597550accea2",
    "folder": "fingerprint/screen-window/popup-position",
    "file": "toolkit/components/windowwatcher/moz.build",
@@ -4036,36 +4369,82 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/screen|dom/base/nsScreen.cpp||50bf57d89229",
+   "key": "H|fingerprint/screen-window/screen|toolkit/xre/nsAppRunner.cpp|constinit std::unique_ptr<WaylandProxy> gWaylandProxy;|e2b52cb1678e",
    "folder": "fingerprint/screen-window/screen",
-   "file": "dom/base/nsScreen.cpp",
+   "file": "toolkit/xre/nsAppRunner.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/screen|dom/base/nsScreen.cpp|NS_IMPL_CYCLE_COLLECTION_INHERITED(nsScreen, DOMEventTargetHelper,|189be75f0ef1",
+   "key": "H|fingerprint/screen-window/screen|toolkit/xre/nsAppRunner.cpp|nsresult XREMain::XRE_mainRun() {|19431f7a020d",
    "folder": "fingerprint/screen-window/screen",
-   "file": "dom/base/nsScreen.cpp",
+   "file": "toolkit/xre/nsAppRunner.cpp",
    "hunk": 2,
    "churn": 0,
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/screen|dom/base/nsScreen.cpp|nsDeviceContext* nsScreen::GetDeviceContext() const {|82b4f5ff9def",
+   "key": "H|fingerprint/screen-window/screen|widget/gtk/ScreenHelperGTK.cpp||e2b52cb1678e",
    "folder": "fingerprint/screen-window/screen",
-   "file": "dom/base/nsScreen.cpp",
-   "hunk": 3,
+   "file": "widget/gtk/ScreenHelperGTK.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/screen-window/screen|widget/gtk/ScreenHelperGTK.cpp|void ScreenGetterGtk::AddScreen(RefPtr<Screen> aScreen) {|16bacd47d09a",
+   "folder": "fingerprint/screen-window/screen",
+   "file": "widget/gtk/ScreenHelperGTK.cpp",
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/screen|dom/base/nsScreen.cpp|CSSIntRect nsScreen::GetRect() {|6c7424d37f01",
+   "key": "H|fingerprint/screen-window/screen|widget/gtk/ScreenHelperGTK.cpp|ScreenHelperGTK::ScreenHelperGTK() {|40a0d008b635",
    "folder": "fingerprint/screen-window/screen",
-   "file": "dom/base/nsScreen.cpp",
-   "hunk": 4,
+   "file": "widget/gtk/ScreenHelperGTK.cpp",
+   "hunk": 3,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/screen-window/screen|widget/moz.build|SOURCES += [|6f7fb1289564",
+   "folder": "fingerprint/screen-window/screen",
+   "file": "widget/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/screen|widget/tests/gtest/moz.build|UNIFIED_SOURCES = [|93b083434f30",
+   "folder": "fingerprint/screen-window/screen",
+   "file": "widget/tests/gtest/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
+  },
+  {
+   "key": "H|fingerprint/screen-window/screen|widget/windows/ScreenHelperWin.cpp||e2b52cb1678e",
+   "folder": "fingerprint/screen-window/screen",
+   "file": "widget/windows/ScreenHelperWin.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/screen-window/screen|widget/windows/ScreenHelperWin.cpp|void ScreenHelperWin::RefreshScreens() {|1042bda0b3a4",
+   "folder": "fingerprint/screen-window/screen",
+   "file": "widget/windows/ScreenHelperWin.cpp",
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -4312,7 +4691,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLContextValidate.cpp|bool WebGLContext::InitAndValidateGL(FailureReason* const out_failReason) {|fc4dd05fffa9",
+   "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLContextValidate.cpp|bool WebGLContext::InitAndValidateGL(FailureReason* const out_failReason) {|6dd9191b81b1",
    "folder": "fingerprint/webgl/parameters",
    "file": "dom/canvas/WebGLContextValidate.cpp",
    "hunk": 3,
@@ -4520,7 +4899,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|use windows::Win32::{Foundation, Graphics::Direct3D12};|8c343c58c6ad",
+   "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|use windows::Win32::{Foundation, Graphics::Direct3D12};|be3be6328461",
    "folder": "fingerprint/webgpu/adapter-declaration",
    "file": "gfx/wgpu_bindings/src/server.rs",
    "hunk": 1,
@@ -4530,7 +4909,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|pub extern \"C\" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {|f79016dd4f44",
+   "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|pub extern \"C\" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {|e25249aed0f7",
    "folder": "fingerprint/webgpu/adapter-declaration",
    "file": "gfx/wgpu_bindings/src/server.rs",
    "hunk": 2,
@@ -4540,10 +4919,20 @@
    ]
   },
   {
-   "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|unsafe fn process_message(|8528163898ed",
+   "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|unsafe fn adapter_request_device(|403305dc2178",
    "folder": "fingerprint/webgpu/adapter-declaration",
    "file": "gfx/wgpu_bindings/src/server.rs",
    "hunk": 3,
+   "churn": 1,
+   "which": [
+    "153"
+   ]
+  },
+  {
+   "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|unsafe fn process_message(|8528163898ed",
+   "folder": "fingerprint/webgpu/adapter-declaration",
+   "file": "gfx/wgpu_bindings/src/server.rs",
+   "hunk": 4,
    "churn": 1,
    "which": [
     "157"
@@ -5874,6 +6263,14 @@
    "which": []
   },
   {
+   "key": "H|network/doh|netwerk/base/TRRLoadInfo.h|class TRRLoadInfo final : public nsILoadInfo {|46ba00fa1bef",
+   "folder": "network/doh",
+   "file": "netwerk/base/TRRLoadInfo.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|network/doh|netwerk/dns/TRR.cpp||50074a7af8ce",
    "folder": "network/doh",
    "file": "netwerk/dns/TRR.cpp",
@@ -7080,7 +7477,7 @@
    "which": []
   },
   {
-   "key": "H|platform/declaration-gate|toolkit/xre/nsAppRunner.cpp|constinit std::unique_ptr<WaylandProxy> gWaylandProxy;|559c48998d13",
+   "key": "H|platform/declaration-gate|toolkit/xre/nsAppRunner.cpp|constinit std::unique_ptr<WaylandProxy> gWaylandProxy;|dc011d5ad88b",
    "folder": "platform/declaration-gate",
    "file": "toolkit/xre/nsAppRunner.cpp",
    "hunk": 1,
@@ -7088,7 +7485,7 @@
    "which": []
   },
   {
-   "key": "H|platform/declaration-gate|toolkit/xre/nsAppRunner.cpp|nsresult XREMain::XRE_mainRun() {|18beebae6408",
+   "key": "H|platform/declaration-gate|toolkit/xre/nsAppRunner.cpp|nsresult XREMain::XRE_mainRun() {|2d7d24394dc7",
    "folder": "platform/declaration-gate",
    "file": "toolkit/xre/nsAppRunner.cpp",
    "hunk": 2,

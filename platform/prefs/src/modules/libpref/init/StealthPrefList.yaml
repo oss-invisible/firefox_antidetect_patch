@@ -149,6 +149,19 @@
   value: false
   mirror: always
 
+# Whether the engine runs on the hidden display the core started itself (a
+# Linux Xvfb, a Windows private desktop). The core writes it true exactly then;
+# no host input exists on that display: the only pointer there is the one X
+# creates at the screen centre, so every crossing and motion the widget reads
+# from it is host state, not a user's. Our own input (Juggler) never passes
+# through the display. `false` is stock: a build launched without the core, or
+# on a display the user owns, reads the pointer as Mozilla does. The only C++
+# reader is mozilla::StealthDisplayIsCoreOwned (gfx/thebes/StealthCoreOwnedDisplay.h).
+- name: zoom.stealth.display.core_owned
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
 # The declared screen colour depth. Without it nsScreen::PixelDepth returns
 # nsDeviceContext::GetDepth(), i.e. the REAL panel. The field-by-field audit
 # (the declaration audit) caught it only because it asks for proof
@@ -268,6 +281,20 @@
   value: -1
   mirror: always
 
+# The declared screen in device pixels (the panel of the persona at its scale;
+# the CSS screen above is this divided by the scale). The headless screen is
+# built from it, so the widgets and layout read the declared screen and not the
+# host's.
+- name: zoom.stealth.screen.device_width
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
+- name: zoom.stealth.screen.device_height
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
 - name: zoom.stealth.webgl.renderer
   type: DataMutexString
   value: ""
@@ -299,14 +326,17 @@
   mirror: always
 
 # The HINTING STYLE with which FreeType loads a glyph, and whether antialias is
-# on. They are the only two parameters, of the six that `PrepareFontOptions`
-# asked of the fontconfig pattern, that move the pixels: measured on 2026-08-16,
-# one parameter at a time, `rgba`, `lcdfilter` and `embeddedbitmap` move none of
-# them.
+# on. They are written into the fontconfig pattern of every font instance
+# (StealthDeclareTextOptions). The other parameters of that pattern move the
+# pixels too and are declared elsewhere or fixed by the empty fontconfig
+# configuration: rgba comes from gfx.font_rendering.cleartype_params.
+# pixel_structure (1 RGB, 2 BGR, 0 FLAT gives gray antialiasing), and when
+# antialias is 0 the text is not antialiased at all; lcdfilter is not declared,
+# so Mozilla's default applies; embeddedbitmap and autohint are what fontconfig
+# gives a pattern with no rule (embedded bitmaps on, autohint off).
 #
 # -1 = not declared. The declaration gate refuses the launch in that case,
-# because falling back to the pattern would mean asking the machine: same binary
-# and same page gave different hashes as `/etc/fonts` varied.
+# because falling back to the pattern would mean asking the machine.
 #
 # hintstyle: 0 = none, 1 = slight, 2 = medium, 3 = full. They are the values of
 # `FC_HINT_*`, not a numbering of ours, so there is no translation in between
@@ -581,6 +611,17 @@
 - name: zoom.stealth.storage.quota_mb
   type: RelaxedAtomicInt32
   value: -1
+  mirror: always
+
+# Whether the engine's own rebuilds of system libraries (the libraries a page
+# reads through, rebuilt so that they give the bytes of retail Windows) are used.
+# Every call into a rebuilt library asks StealthUsesInvisibleLibraries()
+# (gfx/thebes/StealthLibraries.h), which reads this pref; false takes Mozilla's
+# own path, unchanged. true is the engine's behaviour, so a build launched
+# without the core uses them.
+- name: zoom.stealth.libraries.enabled
+  type: RelaxedAtomicBool
+  value: true
   mirror: always
 
 # zoom.stealth.webrtc.public_ip and zoom.stealth.webrtc.disable_ipv6 were

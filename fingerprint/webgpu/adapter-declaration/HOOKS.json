@@ -159,18 +159,34 @@
   "function": "use windows::Win32::{Foundation, Graphics::Direct3D12};",
   "kind": "add",
   "form": "registration",
+  "line": "use stealth_webgpu_env::StealthInstanceFlagsEnv as _; // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
+  "test": "gtest:StealthWebGPUInstanceEnv.TheHostsVariablesDoNotReachTheInstance"
+ },
+ {
+  "file": "gfx/wgpu_bindings/src/server.rs",
+  "function": "use windows::Win32::{Foundation, Graphics::Direct3D12};",
+  "kind": "add",
+  "form": "registration",
   "line": "#[path = \"stealth_webgpu_adapter.rs\"] mod stealth_webgpu_adapter; // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
   "test": "gtest:StealthWebGPUAdapter.NoCompositorAdapterIsTheSoftwareOne"
  },
  {
   "file": "gfx/wgpu_bindings/src/server.rs",
   "function": "pub extern \"C\" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "    stealth_webgpu_env::without_host_env(&mut instance_flags); // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
-  "test": "gtest:StealthWebGPUInstanceEnv.TheHostsVariablesDoNotReachTheInstance",
-  "anchor": "let mut instance_flags = (...).with_env();",
-  "why": "with_env() reads the host WGPU_* variables and the hook overwrites the result; not calling with_env() means rewriting a 4-line Mozilla statement, which no form does"
+  "kind": "rewrite",
+  "form": "wrap-call",
+  "line": "        .stealth_with_env(); // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
+  "removed": "        .with_env();",
+  "test": "gtest:StealthWebGPUInstanceEnv.TheHostsVariablesDoNotReachTheInstance"
+ },
+ {
+  "file": "gfx/wgpu_bindings/src/server.rs",
+  "function": "unsafe fn adapter_request_device(",
+  "kind": "rewrite",
+  "form": "wrap-call",
+  "line": "    if let Some(env_dir) = stealth_webgpu_env::stealth_var_os(\"WGPU_TRACE\") { // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
+  "removed": "    if let Some(env_dir) = std::env::var_os(\"WGPU_TRACE\") {",
+  "test": "gtest:StealthWebGPUInstanceEnv.WgpuTraceIsNeverRead"
  },
  {
   "file": "gfx/wgpu_bindings/src/server.rs",

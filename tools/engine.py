@@ -5,24 +5,26 @@
 Every command that stops (non-zero exit) ends with `next: <the exact command to run>`.
 
     python tools/engine.py status    did the source move since the last export?
-    python tools/engine.py export    write the series from the source tree
+    python tools/engine.py export    write the series from the source tree [--compare-base <rev>: main is that commit, not origin/main]
     python tools/engine.py verify    rebuild the tree from the series, compare
     python tools/engine.py check     the series' own rules, offline (also in CI)
     python tools/engine.py hooks-list   write every folder's HOOKS.json from its hooks.patch (the export does it too)
-    python tools/engine.py gtest-list [--write]   tools/gtest-suites.json: the gtest suites the hooks name (the export writes it too)
+    python tools/engine.py gtest-list [--write]   tools/gtest-suites.json: every gtest suite the series defines, with its platform (--write needs the source; the export writes it too)
     python tools/engine.py hook-debt    drop the entries of tools/hook-debt.json that no longer occur
                                         (--init writes the list from scratch, --summary only counts it)
-    python tools/engine.py apply --head <branch>   the series as a branch: tag + one commit per folder
-    python tools/engine.py materialize --into <dir> CI: fetch the tag, apply, check out the tree
+    python tools/engine.py apply --head <branch> [--closed <dest>=<dir>] [--require-closed]   the series as a branch: tag + one commit per folder
+    python tools/engine.py materialize --into <dir> [--closed <dest>=<dir>] [--require-closed]   CI: fetch the tag, apply, check out the tree
     python tools/engine.py drift --to <tag>   our patched Mozilla files that Mozilla changed
     python tools/engine.py port --to <tag>    every folder merged three-way onto the new tag,
                                               all conflicts in one run, branch port/<tag>, UPSTREAM.json
                                               written (mozilla_tag, source_branch), then the birth points
-                                              of the new tag against the ledger
+                                              of the new tag against the ledger [--closed <dest>=<dir>: the closed files laid into their layers]
     python tools/engine.py prebuild --head <branch> [--base <branch>]   what a failed build would tell an hour later, from git objects,
                                               in seconds (tools/prebuild.py)
     python tools/engine.py births --tree <dir>   every place the tree makes a network request, against
                                               tools/birth-ledger.json (tools/births.py says how)
+    python tools/engine.py mirrors --source <repo> [--accept]   the regions of Mozilla's code that a file of ours copies, against the tag
+                                              (tools/mirror-ledger.json; tools/mirrors.py says how); `port` runs it at the end
     python tools/engine.py range-diff --source <repo> [--old-series <ref>] [--fetch] [--write | --check]
                                               the layers of the old series on its tag against the new series on its
                                               tag, in ports/range-diff.txt, on a partial clone (tools/range_diff.py)
@@ -44,6 +46,11 @@ export   writes one folder per feature (tools/layout.py says which):
                           (test, anchor, why) of the committed file are kept
          SERIES, the order the folders are applied in, and UPSTREAM.json's
          "exported_from". A folder that no longer owns anything is removed.
+         Every comparison "against main" (budgets, the raises register, the hook debt; check and tools/tests in the gate) reads
+         origin/main, or with `--compare-base <rev>` that commit: an ancestor of HEAD, so a branch born before main's newest commits
+         is not told that main's newer rows are gone. The export prints which base it compares with; the gate hands it to its check and
+         its tests in the environment variable SERIES_COMPARE_BASE (`check` run by hand reads it too; it has no option of its own). The variable names a commit that resolves and is an
+         ancestor of HEAD, or the command stops; under GitHub Actions it is refused whatever it names.
          It also writes what it can compute (repo-06): the `added`, `removed`, `hunks` and `inline_logic_lines` of every record of
          the `inventory` of each folder's MANIFEST.json (one per file and folder, the one place that has it) from the folder's hooks.patch (the hand fields stay; a (file, folder) with no record
          gets one with its counts, category, feature and hookable, and an empty anchor and notes for a hand), the entry of tools/hook-budget.json
@@ -54,6 +61,21 @@ export   writes one folder per feature (tools/layout.py says which):
 verify   rebuilds the tree from the series on top of the tag, in a throwaway git index
          (no checkout of Firefox, works in a bare repository), and compares it with the
          source head's tree. Identical trees mean the series IS the engine.
+
+closed directories (tools/closed.py): a folder that holds a CLOSED.json instead of src/ files owns one directory of the Firefox tree (its `dest`)
+         whose files live in a private repository and are fetched at build time; CLOSED.json pins them (repo, path, commit, tree_sha256, gtest_suites).
+         The export never writes them under src/ nor lists them in a MANIFEST.json: it stops, before it writes anything, when the head lacks the
+         `dest` or holds a tree other than the pinned tree_sha256 (the pin is what the head builds), and it writes UPSTREAM.json's
+         `exported_tree` (the head's whole tree) and `exported_tree_open` (the same tree without every closed `dest`, made in a throwaway index).
+         --closed <dest>=<dir> (repeated; apply, materialize, verify, check, gtest-list, port) names the directory that holds the files of a `dest`:
+         after the folder's own files its directory is checked against the pin and laid in at the `dest`, so every layer is what the head's is. With a
+         directory for every closed `dest` the rebuilt tree is compared with exported_tree (verify: the head's tree); with one missing it is compared
+         without every closed `dest`, against exported_tree_open (verify: the head's tree without them), and `<dest> not verified: no closed source
+         given` is printed once per missing `dest`: what the series cannot build is said, not skipped. --require-closed (apply, materialize, verify) makes
+         a missing directory a red stop that names the `dest` and the option, for a run that must check the closed files too. `check` and
+         `gtest-list` hand the directories to tools/gtest_list.py, which derives the suites of the closed files again and compares them with the pinned
+         rows (the not-verified line of a dest with no directory is printed once per run). `port` lays the directories into the layers it replays, so the
+         branch holds the closed files and the export that follows finds every `dest` in its head.
 
 hook contract (tools/hook_contract.py): every line a hooks.patch adds to a Mozilla file is a hook of one of
          the forms of STRUCTURE.md (one line, the marker on it, no logic, a Stealth<What> call, never inside a
@@ -121,12 +143,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backport_replay  # noqa: E402
 import births  # noqa: E402
+from export_gate import COMPARE_BASE_ENV  # noqa: E402
 import export_paths  # noqa: E402
 import folders  # noqa: E402
 import gtest_list  # noqa: E402
 import hook_contract  # noqa: E402
 import hooks_list  # noqa: E402
 import layout  # noqa: E402
+import mirrors  # noqa: E402
 import split  # noqa: E402
 from failure import fail  # noqa: E402
 
@@ -199,6 +223,83 @@ def series_folders() -> list:
     return (ROOT / "SERIES").read_text(encoding="utf-8").split()
 
 
+def closed_entries(root: Path | None = None) -> list:
+    """The CLOSED.json of every folder of the series at `root` (default: this one), each with its `folder`; [] for a series with none (tools/closed.py)."""
+    import closed
+    return closed.entries(ROOT if root is None else Path(root))
+
+
+def closed_dest_of(path: str, dests) -> str | None:
+    """The closed `dest` the file `path` of the tree is under, None when it is under none."""
+    return next((d for d in dests if path == d or path.startswith(d.rstrip("/") + "/")), None)
+
+
+def tree_without(source: Path, tree: str, dests) -> str:
+    """`tree` without every path under the `dests`, made in a throwaway index (no checkout, works in a bare repository): the tree of the open
+    files, the one a build without the closed directories gives."""
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / "index"))
+        git(source, "read-tree", tree, env=env)
+        listed = git(source, "ls-files", "-z", "--", *dests, env=env) if dests else b""
+        if listed:
+            git(source, "update-index", "--force-remove", "-z", "--stdin", env=env, input_bytes=listed)
+        return git(source, "write-tree", env=env).decode().strip()
+
+
+def closed_view(dirs: dict, require: bool, retry: str) -> tuple:
+    """-> (entries, missing): the CLOSED.json entries of the series and those `dirs` ({dest: directory}) gives no directory for. With `require`
+    (--require-closed) a missing one stops red, naming the dest and the option; `retry` is the command the stop names as next."""
+    entries = closed_entries()
+    missing = [e for e in entries if e["dest"] not in dirs]
+    if require and missing:
+        raise SystemExit(halt("\n".join(str(fail(
+            "--require-closed", "no closed directory is given for %s (%s/CLOSED.json), so its files are not built nor compared" % (e["dest"], e["folder"]),
+            "pass --closed %s=<dir> with the files of the closed repository at commit %s, or leave --require-closed out to build without them"
+            % (e["dest"], e["commit"]), R_SERIES)) for e in missing), retry))
+    return entries, missing
+
+
+CLOSED_COMMANDS = ("apply", "materialize", "verify", "check", "gtest-list", "port")
+REQUIRE_CLOSED_COMMANDS = ("apply", "materialize", "verify")
+
+
+def closed_dirs_of(a) -> dict:
+    """`--closed <dest>=<dir>` (repeated) as {dest: Path}; an option on a command that has no closed files to give stops."""
+    wrong = [name for name, given, commands in (("--closed", a.closed, CLOSED_COMMANDS), ("--require-closed", a.require_closed, REQUIRE_CLOSED_COMMANDS))
+             if given and a.command not in commands]
+    if wrong:
+        raise SystemExit(halt(fail(
+            "python tools/engine.py %s %s" % (a.command, wrong[0]), "this command has no closed directory to lay in or to require",
+            "use it with %s (--require-closed: %s), or leave it out" % (", ".join(CLOSED_COMMANDS), ", ".join(REQUIRE_CLOSED_COMMANDS)), R_SERIES),
+            command(a.command)))
+    if not a.closed:
+        return {}
+    import closed
+    return closed.parse_args(a.closed, ROOT)      # a dest no CLOSED.json declares, a repeated dest or a missing directory stops there
+
+
+def say_not_verified(missing: list) -> None:
+    """One line per closed `dest` that has no directory in this run: what the run did not build or compare is said."""
+    if missing:
+        import closed
+        for entry in missing:
+            print(closed.not_verified(entry["dest"]))
+
+
+def lay_closed(source: Path, folder: str, by_folder: dict, dirs: dict, env: dict) -> None:
+    """After a folder's own files: its closed directory, when it has a CLOSED.json and `dirs` gives the directory. The directory is checked
+    against the pin first (a red stops, naming each problem), then laid in at its `dest` in the index of `env`."""
+    entry = by_folder.get(folder)
+    if entry is None or entry["dest"] not in dirs:
+        return
+    import closed
+    where = dirs[entry["dest"]]
+    found = closed.problems(entry, where)
+    if found:
+        raise SystemExit(halt("\n".join(str(p) for p in found), command("verify", "--source", "<source>", "--closed", "%s=<dir>" % entry["dest"])))
+    closed.lay_in(source, entry["dest"], where, env)
+
+
 def existing_folders() -> list:
     return layout.folders_on_disk(ROOT)
 
@@ -267,10 +368,22 @@ def owners(source: Path, base: str, head: str, declared: dict | None = None):
     by_file = records_by_file(inventory_records())
     plan = defaultdict(lambda: {"modified": [], "added": []})
     held = layout.src_owners(ROOT)[0]
+    closed = {e["dest"]: e["folder"] for e in closed_entries()}      # the files under a closed dest stay in the private repository: none is ours to place
+    for folder in closed.values():
+        plan[folder]       # the folder stays in the series though it holds no file here
     unowned = []
     modified = {}          # path -> (folder of its inventory feature, category)
     again = command("export", "--source", "<source>", "--head", head)
     for status, mode, path in changed_files(source, base, head):
+        dest = closed_dest_of(path, closed)
+        if dest is not None:
+            if status != "A":
+                raise SystemExit(halt(fail(
+                    "git diff %s %s" % (base, head), "%s changes %s, a file of the tag under %s, the closed directory of %s/CLOSED.json: only new files are closed"
+                    % (head, path, dest, closed[dest]),
+                    "keep the tag's own files out of %s on the source branch (a closed directory is a directory the tag does not have), then run the export again" % dest,
+                    R_SERIES), again))
+            continue
         try:
             if status in ("M", "D"):   # D: a Mozilla file we delete is ours to own like any change
                 if path not in by_file:
@@ -469,6 +582,31 @@ def inventory_after(old: list, modified: dict, diffs: dict, patches: dict, say=p
     return out, fresh
 
 
+def pinned_closed_dests(source: Path, head: str) -> list:
+    """The closed `dest` of every CLOSED.json of the series, once the head holds, under each, the tree its tree_sha256 pins (the pin is what the head
+    builds). A head that lacks a dest or holds another tree stops the export, each named, before it writes anything."""
+    entries = closed_entries()
+    if not entries:
+        return []
+    import closed
+    stops = []
+    for e in entries:
+        got = closed.tree_sha256_of_git(source, head, e["dest"])
+        if got is None:
+            stops.append(fail(
+                "%s in the source repository" % head, "it has no %s, the directory of closed files %s/CLOSED.json declares" % (e["dest"], e["folder"]),
+                "build the head with the closed files laid in at %s (`%s`), then run the export again"
+                % (e["dest"], command("apply", "--source", "<source>", "--head", head, "--force", "--closed", "%s=<dir>" % e["dest"])), R_SERIES))
+        elif got != e["tree_sha256"]:
+            stops.append(fail(
+                "%s in the source repository" % head, "its tree under %s has tree_sha256 %s, %s/CLOSED.json pins %s" % (e["dest"], got, e["folder"], e["tree_sha256"]),
+                "make the head hold the pinned files (the closed repository at commit %s), or update commit and tree_sha256 in %s/CLOSED.json to the files the head builds, "
+                "then run the export again" % (e["commit"], e["folder"]), R_SERIES))
+    if stops:
+        raise SystemExit(halt("\n".join(str(s) for s in stops), command("export", "--source", "<source>", "--head", head)))
+    return [e["dest"] for e in entries]
+
+
 def export(source: Path, base: str, head: str, declared: dict | None = None) -> None:
     """Writes the series from the head. What a tool can write, a tool writes (repo-06): besides the folders, SERIES and UPSTREAM.json, it
     writes the `added`, `removed` and `hunks` of every inventory record from its hooks.patch (the hand fields stay), the budget
@@ -476,8 +614,11 @@ def export(source: Path, base: str, head: str, declared: dict | None = None) -> 
     A modified Mozilla file is split by tag into every folder that owns lines of it (tools/split.py): each folder's hooks.patch is its
     files' patches in path order, made so that the folders applied in SERIES order give the head byte for byte; a file of category
     backport stays whole in its inventory feature's folder. A line no folder owns stops the export before anything is written.
+    The files of the head under a closed `dest` (a folder's CLOSED.json) are neither written under src/ nor listed: the folder owns them, the
+    private repository holds them, and UPSTREAM.json gets `exported_tree_open`, the head's tree without them, beside `exported_tree`.
     `declared` is `--own`: {path or dir/: folder} for the new files no folder holds yet."""
     require_descends(source, base, head)
+    closed_dests = pinned_closed_dests(source, head)
     plan, by_file, split_plan = owners(source, base, head, declared)
     series = sorted(plan, key=layout.folder_sort_key)
     committed_inventory = inventory_records()       # before a folder is removed or a MANIFEST.json written: the hand fields come from here
@@ -532,11 +673,15 @@ def export(source: Path, base: str, head: str, declared: dict | None = None) -> 
     write_json(REMOVED_BUDGET, removed_budget)
     (ROOT / "SERIES").write_text("\n".join(series) + "\n", encoding="utf-8", newline="\n")
     print(write_hooks_list(pool))
-    print(write_gtest_list())
+    print(write_gtest_list(gtest_list.git_tree(source, git(source, "rev-parse", "%s^{tree}" % head).decode().strip())))
     sync_workflows()
     up = upstream()
     up["exported_from"] = git(source, "rev-parse", head).decode().strip()
     up["exported_tree"] = git(source, "rev-parse", "%s^{tree}" % head).decode().strip()
+    if closed_dests:
+        up["exported_tree_open"] = tree_without(source, up["exported_tree"], closed_dests)
+    else:
+        up.pop("exported_tree_open", None)
     write_json(UPSTREAM, up)
     print("exported %d folders: %d modified files, %d added files, from %s"
           % (len(series), len(modified), sum(len(plan[f]["added"]) for f in series), up["exported_from"][:10]))
@@ -571,9 +716,18 @@ def write_hooks_list(pool: dict | None = None) -> str:
     return "HOOKS.json: " + hooks_list.summary_line(hooks_list.write_all(ROOT, pool))
 
 
-def write_gtest_list() -> str:
-    """tools/gtest-suites.json from the HOOKS.json files and the sources (the export and `gtest-list --write` both come here)."""
-    return gtest_list.write(ROOT)
+def write_gtest_list(tree=None) -> str:
+    """tools/gtest-suites.json from the sources of the series, with the moz.build files of the tree it writes (`tree`: gtest_list.git_tree; the
+    export and `gtest-list --write` both come here)."""
+    return gtest_list.write(ROOT, tree)
+
+
+def exported_gtest_tree(source: Path | None):
+    """A reader of the tree UPSTREAM.json says the series was exported from, in the Firefox repository at `source`; None without a source or when
+    the source does not hold that tree."""
+    if source is None or not UPSTREAM.is_file():
+        return None
+    return gtest_list.git_tree(source, upstream().get("exported_tree", ""))
 
 
 def sync_workflows() -> None:
@@ -609,11 +763,13 @@ IDENTITY = {"GIT_AUTHOR_NAME": "feder-cr", "GIT_COMMITTER_NAME": "feder-cr",
             "GIT_COMMITTER_EMAIL": "85809106+feder-cr@users.noreply.github.com"}
 
 
-def apply(source: Path, base: str, branch: str, force: bool) -> str:
+def apply(source: Path, base: str, branch: str, force: bool, closed_dirs: dict | None = None, require_closed: bool = False) -> str:
     """Builds the engine in the source repository as branch `branch`: the Mozilla tag,
     then one commit per folder of SERIES, in order. No checkout: the branch is written
     with git plumbing, so it works in a bare repository and does not touch a worktree.
-    The commit of a folder is titled with the folder, so `git log` is the layer stack."""
+    The commit of a folder is titled with the folder, so `git log` is the layer stack.
+    `closed_dirs` ({dest: directory}, `--closed`) lays the closed files of each folder in with its layer; a closed dest with no directory is
+    left out of the branch (and named in the line printed), and with `require_closed` it stops red."""
     ref = "refs/heads/%s" % branch
     exists = subprocess.run(["git", "-C", str(source), "rev-parse", "-q", "--verify", ref],
                             capture_output=True).returncode == 0
@@ -622,11 +778,14 @@ def apply(source: Path, base: str, branch: str, force: bool) -> str:
             "branch %s in %s" % (branch, source), "%s already exists" % branch,
             "pass --force to rebuild it (its commits are lost unless exported first), or export it before you do",
             R_SERIES), command("apply", "--source", "<source>", "--head", branch, "--force")))
-    layers = build_stack(source, base)
+    dirs = closed_dirs or {}
+    _entries, missing = closed_view(dirs, require_closed, command("apply", "--source", "<source>", "--head", branch, "--force", "--require-closed", "--closed", "<dest>=<dir>"))
+    layers = build_stack(source, base, closed_dirs=dirs)
     parent, tree = layers[-1][1], layers[-1][2]
     git(source, "update-ref", ref, parent)
-    print("%s: %s on top of %s, %d layers (tree %s)"
-          % (branch, parent[:10], base, len(series_folders()), tree[:12]))
+    print("%s: %s on top of %s, %d layers (tree %s)%s"
+          % (branch, parent[:10], base, len(series_folders()), tree[:12],
+             ", without the closed directories " + ", ".join(e["dest"] for e in missing) if missing else ""))
     return tree
 
 
@@ -652,14 +811,17 @@ def add_files(source: Path, folder: str, manifest: dict, env: dict, root: Path |
     git(source, "update-index", "--add", "--index-info", env=env, input_bytes=lines.encode())
 
 
-def build_stack(source: Path, base: str, root: Path | None = None, missing_ok: bool = False) -> list:
+def build_stack(source: Path, base: str, root: Path | None = None, missing_ok: bool = False, closed_dirs: dict | None = None) -> list:
     """The series on `base`, as [(folder, commit, tree)] in SERIES order (the first entry
     is the tag itself, folder None). Writes objects only, moves no ref.
 
     `root` is the series to apply (default: this repository's; the old series of `range-diff` is another directory).
     `missing_ok` is for a partial clone (tools/range_diff.py): the trees are all there and the blobs only of the files the
-    series patches, so `write-tree` must not look for the blob of every file of a directory it rewrites."""
+    series patches, so `write-tree` must not look for the blob of every file of a directory it rewrites.
+    `closed_dirs` ({dest: directory}): a folder with a CLOSED.json whose dest has a directory gets those files laid in after its own, checked
+    against the pin first; a dest with no directory is not in any layer."""
     root = ROOT if root is None else Path(root)
+    by_folder = {e["folder"]: e for e in closed_entries(root)} if closed_dirs else {}
     listed = (root / "SERIES").read_text(encoding="utf-8").split()
     parent = git(source, "rev-parse", "%s^{commit}" % base).decode().strip()
     layers = [(None, parent, git(source, "rev-parse", "%s^{tree}" % parent).decode().strip())]
@@ -684,6 +846,7 @@ def build_stack(source: Path, base: str, root: Path | None = None, missing_ok: b
                         % command("port", "--to", base, "--source", "<source>"), R_PORT), command("status", "--source", "<source>")))
             manifest = json.loads((root / folder / "MANIFEST.json").read_text(encoding="utf-8"))
             add_files(source, folder, manifest, env, root)
+            lay_closed(source, folder, by_folder, closed_dirs or {}, env)
             tree = git(source, "write-tree", *(["--missing-ok"] if missing_ok else []), env=env).decode().strip()
             parent = git(source, "commit-tree", tree, "-p", parent, "-m", folder, env=env).decode().strip()
             layers.append((folder, parent, tree))
@@ -691,7 +854,7 @@ def build_stack(source: Path, base: str, root: Path | None = None, missing_ok: b
 
 
 def port(source: Path, old: str, new: str, branch: str, force: bool, check_births: bool = False,
-         record_upstream: Path | None = None) -> int:
+         record_upstream: Path | None = None, closed_dirs: dict | None = None) -> int:
     """Moves the series from Mozilla tag `old` to tag `new` in one run, every folder
     merged three-way, and reports every conflict instead of stopping at the first.
 
@@ -704,7 +867,10 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
     (the blobs of `old` are the base of every merge).
 
     With `record_upstream` (the command line gives UPSTREAM.json) the port writes what it knows into it: `mozilla_tag` is `new`
-    and `source_branch` is `branch`, so the export that follows needs no hand edit (the library call of a test does not write)."""
+    and `source_branch` is `branch`, so the export that follows needs no hand edit (the library call of a test does not write).
+
+    `closed_dirs` ({dest: directory}, `--closed`) lays the closed files of each folder into its layer, as `apply` does, so the branch holds them
+    and the export that follows finds the dest in its head; a closed dest with no directory is not in the branch."""
     for tag in (old, new):
         if subprocess.run(["git", "-C", str(source), "rev-parse", "-q", "--verify", "%s^{commit}" % tag],
                           capture_output=True).returncode:
@@ -735,7 +901,7 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
             "branch %s in %s" % (branch, source), "%s already exists" % branch,
             "pass --force to rebuild it (its commits are lost), or --head <branch> to make another",
             R_PORT), command("port", "--to", new, "--source", "<source>", "--head", branch, "--force")))
-    stack = build_stack(source, old)
+    stack = build_stack(source, old, closed_dirs=closed_dirs)
     current = git(source, "rev-parse", "%s^{commit}" % new).decode().strip()
     when = git(source, "log", "-1", "--format=%cI", current).decode().strip()
     env = dict(os.environ, **IDENTITY, GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
@@ -789,14 +955,21 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
                                 tsv=Path(tempfile.gettempdir()) / ("births-port-%s.tsv" % new))
         else:
             print("birth points not scanned: %s is not a Firefox tree" % branch)
-    stopped = bool(bad or replay_bad or already or status == 1)
+    mirror_status = 0
+    if check_births and births.Source(source, ref).is_firefox_tree():
+        # The regions of Mozilla's code that a file of ours copies (tools/mirror-ledger.json): read from the new tag and from the commit just made.
+        # A region Mozilla changed, moved or lost is red until our copy is reread and `python tools/mirrors.py --accept` has pinned it.
+        mirror_status = mirrors.run_git(source, new, ref)
+    stopped = bool(bad or replay_bad or already or status == 1 or mirror_status)
     if stopped:
         # repo-05: the stop ends with the command that follows the work it asks for.
         print(fail("branch %s in %s" % (branch, source),
-                   "the port is red: %d folders with conflicts, %d replays that stopped, %d backports already in the tag, births %s"
-                   % (len(bad), len(replay_bad), len(already), "red" if status == 1 else "clean"),
+                   "the port is red: %d folders with conflicts, %d replays that stopped, %d backports already in the tag, births %s, mirrors %s"
+                   % (len(bad), len(replay_bad), len(already), "red" if status == 1 else "clean", "red" if mirror_status else "clean"),
                    "resolve the markers on the branch (git -C %s worktree add <dir> %s), commit there, take out each backport the tag has, "
-                   "and fix each birth with `%s`; then export" % (source, branch, command("births", "--repo", "<source>", "--rev", branch)),
+                   "fix each birth with `%s`, and reread each mirrored region that `%s` names, update our copy and its comment, then `%s --accept`; then export"
+                   % (source, branch, command("births", "--repo", "<source>", "--rev", branch), command("mirrors", "--source", "<source>"),
+                      command("mirrors", "--source", "<source>")),
                    R_PORT))
         print("next: %s" % command("export", "--source", "<source>"))
     return 1 if stopped else 0
@@ -884,12 +1057,25 @@ def _borrow_tag(into: Path, mirror: Path, tag: str) -> None:
     git(into, "update-ref", "refs/tags/%s" % tag, sha)
 
 
-def _fetch_and_apply(into: Path, up: dict, branch: str, mirror: Path | None = None) -> str:
+def _fetch_and_apply(into: Path, up: dict, branch: str, mirror: Path | None = None, closed_dirs: dict | None = None) -> str:
     if mirror is not None:
         _borrow_tag(into, mirror, up["mozilla_tag"])
     else:
         _fetch_tag(into, up)
-    return apply(into, up["mozilla_tag"], branch, force=True)
+    return apply(into, up["mozilla_tag"], branch, force=True, closed_dirs=closed_dirs)
+
+
+def shared_key(up: dict, dirs: dict) -> str:
+    """The name of a shared tree: the tree it holds, so a leg never borrows one made the other way. A directory for every closed dest (or no closed
+    dest in the series): exported_tree. None given: exported_tree_open. Some given: exported_tree_open and a digest of the dests given, for a tree that has
+    those closed files and not the others."""
+    full = up.get("exported_tree") or up["mozilla_tag"]
+    entries = closed_entries()
+    given = sorted(e["dest"] for e in entries if e["dest"] in dirs)
+    if len(given) == len(entries):
+        return full[:12]
+    opened = (up.get("exported_tree_open") or full)[:12]
+    return "%s-%s" % (opened, hashlib.sha256(",".join(given).encode("utf-8")).hexdigest()[:8]) if given else opened
 
 
 #: How long the first leg waits for the node's own fetch of the tag before going to
@@ -929,13 +1115,14 @@ def _open_lock(path: Path) -> int:
             return os.open(str(path), os.O_RDONLY)
 
 
-def _shared_commit(shared: Path, up: dict, branch: str) -> Path:
+def _shared_commit(shared: Path, up: dict, branch: str, closed_dirs: dict | None = None) -> Path:
     """The series applied once per machine, in `shared`, by whichever leg comes first;
     the others wait on the lock and take it. Returns the repository that holds it. A
     leg that dies holding the lock frees it with its process (flock), and the next one
-    starts over: the commit is marked only once whole."""
+    starts over: the commit is marked only once whole. `closed_dirs` ({dest: directory}) are laid in
+    with their folders, and the tree is named by what it holds (shared_key)."""
     import fcntl  # the build nodes only, which are Linux
-    key = (up.get("exported_tree") or up["mozilla_tag"])[:12]
+    key = shared_key(up, closed_dirs or {})
     repo, mark = shared / key, shared / ("%s.commit" % key)
     shared.mkdir(parents=True, exist_ok=True)
     fd = _open_lock(shared / ("%s.lock" % key))
@@ -948,14 +1135,14 @@ def _shared_commit(shared: Path, up: dict, branch: str) -> Path:
             if mirror:
                 print("materialize: the tag from the node's own fetch, %s" % mirror)
                 try:
-                    _fetch_and_apply(repo, up, branch, mirror=Path(mirror))
+                    _fetch_and_apply(repo, up, branch, mirror=Path(mirror), closed_dirs=closed_dirs)
                 except (OSError, subprocess.CalledProcessError) as exc:
                     print("materialize: the node's fetch could not be borrowed (%s): from GitHub" % exc)
                     shutil.rmtree(repo, ignore_errors=True)
                     _init_repo(repo)
-                    _fetch_and_apply(repo, up, branch)
+                    _fetch_and_apply(repo, up, branch, closed_dirs=closed_dirs)
             else:
-                _fetch_and_apply(repo, up, branch)
+                _fetch_and_apply(repo, up, branch, closed_dirs=closed_dirs)
             commit = git(repo, "rev-parse", branch).decode().strip()
             mark.write_text(commit + "\n", encoding="utf-8")
             print("materialize: the series applied in %s, for every leg on this machine" % repo)
@@ -966,7 +1153,7 @@ def _shared_commit(shared: Path, up: dict, branch: str) -> Path:
     return repo
 
 
-def materialize(into: Path, branch: str = "engine", shared: Path | None = None) -> str:
+def materialize(into: Path, branch: str = "engine", shared: Path | None = None, closed_dirs: dict | None = None, require_closed: bool = False) -> str:
     """For CI: makes `into` the engine's source tree, exactly as a checkout of the old
     full-tree branch was. Fetches the Mozilla tag one commit deep from Mozilla's
     repository, applies the series as `branch`, checks it out, and requires the tree to
@@ -976,8 +1163,15 @@ def materialize(into: Path, branch: str = "engine", shared: Path | None = None) 
     series happen once there, and `into` borrows its objects (git alternates) and checks
     out its own files. Both legs of a build node fetched the same tag from GitHub at the
     same time and applied the same series, 3 min each and 6.6 when GitHub was slow
-    (04/11)."""
+    (04/11).
+
+    `closed_dirs` ({dest: directory}, `--closed`) lays the closed files in with their folders, and the tree is the one UPSTREAM.json's exported_tree
+    declares; with a closed dest that has no directory the tree is compared without every closed dest, against exported_tree_open, and a line per
+    missing dest says it was not verified. `require_closed` makes a missing directory a red stop. The shared tree is made with the directories the
+    first leg gives and is named by what it holds (shared_key): a leg with other directories applies its own."""
     up = upstream()
+    dirs = closed_dirs or {}
+    entries, missing = closed_view(dirs, require_closed, command("materialize", "--into", str(into), "--require-closed", "--closed", "<dest>=<dir>"))
     _init_repo(into)
     tag = up["mozilla_tag"]
     # Each phase timed: on a build node the Linux leg took 5.8 min here twice, Windows
@@ -986,7 +1180,7 @@ def materialize(into: Path, branch: str = "engine", shared: Path | None = None) 
     repo = None
     if shared is not None:
         try:
-            repo = _shared_commit(shared, up, branch)
+            repo = _shared_commit(shared, up, branch, dirs)
         except (OSError, subprocess.CalledProcessError) as exc:
             # A leg that cannot use the shared tree builds its own, as before: slower,
             # never wrong.
@@ -995,13 +1189,13 @@ def materialize(into: Path, branch: str = "engine", shared: Path | None = None) 
     if shared is None:
         _fetch_tag(into, up)
         fetched = time.monotonic()
-        tree = apply(into, tag, branch, force=True)
+        tree = apply(into, tag, branch, force=True, closed_dirs=dirs)
         applied = time.monotonic()
     else:
         fetched = time.monotonic()
         alternates = into / ".git" / "objects" / "info" / "alternates"
         alternates.parent.mkdir(parents=True, exist_ok=True)
-        alternates.write_text(str((repo / ".git" / "objects").resolve()) + "\n", encoding="utf-8")
+        alternates.write_text(str((repo / ".git" / "objects").resolve()) + "\n", encoding="utf-8", newline="\n")
         # The tag came one commit deep: the borrowing repository must know where history
         # stops too, or `git log` looks for the tag's parent. The build asks for one
         # (config/milestone.txt's date, for the .rc files) and the Windows leg of
@@ -1013,10 +1207,19 @@ def materialize(into: Path, branch: str = "engine", shared: Path | None = None) 
         git(into, "update-ref", "refs/heads/%s" % branch, commit)
         tree = git(into, "rev-parse", "%s^{tree}" % branch).decode().strip()
         applied = time.monotonic()
-    expected = up.get("exported_tree")
-    if expected and tree != expected:
+    key = "exported_tree_open" if missing else "exported_tree"
+    expected = up.get(key)
+    if missing and not expected:
         raise SystemExit(halt(fail(
-            "UPSTREAM.json exported_tree", "the series applied to %s gives tree %s, UPSTREAM.json declares %s" % (tag, tree, expected),
+            "UPSTREAM.json %s" % key, "it has none, and %s have no closed directory in this run, so the tree to compare with is the one without them"
+            % ", ".join(e["dest"] for e in missing),
+            "export the series again from the source branch (the export writes it), or pass --closed <dest>=<dir> for every closed dest", R_SERIES),
+            command("export", "--source", "<source>")))
+    built = tree_without(into, tree, [e["dest"] for e in entries]) if missing else tree
+    say_not_verified(missing)
+    if expected and built != expected:
+        raise SystemExit(halt(fail(
+            "UPSTREAM.json %s" % key, "the series applied to %s gives tree %s, UPSTREAM.json declares %s" % (tag, built, expected),
             "export the series again from the source branch (the series or UPSTREAM.json was edited by hand, or the tag moved)", R_SERIES),
             command("export", "--source", "<source>")))
     # The working tree follows the machine's git config (core.autocrlf), exactly as the
@@ -1031,8 +1234,10 @@ def materialize(into: Path, branch: str = "engine", shared: Path | None = None) 
     return head
 
 
-def rebuilt_tree(source: Path, base: str) -> str:
-    """The tree the series makes on `base`, in a throwaway index (verify and the front door both ask)."""
+def rebuilt_tree(source: Path, base: str, closed_dirs: dict | None = None) -> str:
+    """The tree the series makes on `base`, in a throwaway index (verify and the front door both ask). `closed_dirs` ({dest: directory}) lays
+    the closed files of each folder in after its own, as build_stack does."""
+    by_folder = {e["folder"]: e for e in closed_entries()} if closed_dirs else {}
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / "index"))
         git(source, "read-tree", base, env=env)
@@ -1042,15 +1247,30 @@ def rebuilt_tree(source: Path, base: str) -> str:
                 git(source, "apply", "--cached", "--whitespace=nowarn", str(patch), env=env)
             manifest = json.loads((ROOT / folder / "MANIFEST.json").read_text(encoding="utf-8"))
             add_files(source, folder, manifest, env)
+            lay_closed(source, folder, by_folder, closed_dirs or {}, env)
         return git(source, "write-tree", env=env).decode().strip()
 
 
-def verify(source: Path, base: str, head: str) -> int:
+def comparable_trees(source: Path, built: str, expected: str, entries: list, missing: list) -> tuple:
+    """-> (built, expected): the two trees to compare. A directory for every closed dest: both as they are. One missing: both without every
+    closed dest, in a throwaway index (the series cannot build the closed files it was not given, and the others are laid in as the head's)."""
+    if not missing:
+        return built, expected
+    dests = [e["dest"] for e in entries]
+    return tree_without(source, built, dests), tree_without(source, expected, dests)
+
+
+def verify(source: Path, base: str, head: str, closed_dirs: dict | None = None, require_closed: bool = False) -> int:
     require_descends(source, base, head)
-    built = rebuilt_tree(source, base)
+    dirs = closed_dirs or {}
+    entries, missing = closed_view(dirs, require_closed, command("verify", "--source", "<source>", "--head", head, "--require-closed", "--closed", "<dest>=<dir>"))
+    built = rebuilt_tree(source, base, dirs)
     expected = git(source, "rev-parse", "%s^{tree}" % head).decode().strip()
+    built, expected = comparable_trees(source, built, expected, entries, missing)
+    say_not_verified(missing)
     if built == expected:
-        print("identical: the series rebuilds %s exactly (tree %s)" % (head, built))
+        print("identical: the series rebuilds %s exactly%s (tree %s)"
+              % (head, " outside the closed directories " + ", ".join(e["dest"] for e in missing) if missing else "", built))
         return 0
     diff = git(source, "diff", "--stat", expected, built).decode()
     print("DIFFERENT: rebuilt tree %s, %s is %s\n%s" % (built, head, expected, diff))
@@ -1595,8 +1815,9 @@ def patch_cr_problems(folder: str, data: bytes) -> list:
     return found
 
 
-def problems() -> list:
-    """Every rule of the series that is broken now, as sentences."""
+def problems(closed_dirs: dict | None = None, tree=None) -> list:
+    """Every rule of the series that is broken now, as sentences. `tree` (gtest_list.git_tree) and `closed_dirs` ({dest: directory}) go to the check of
+    tools/gtest-suites.json, which prints `<dest> not verified` once per closed dest it was given no directory for."""
     found = []
     listed, present = series_folders(), existing_folders()
     if sorted(listed) != present:
@@ -1686,7 +1907,7 @@ def problems() -> list:
         if (ROOT / f / "hooks.patch").exists():
             found += patch_cr_problems(f, (ROOT / f / "hooks.patch").read_bytes())
     found += hooks_list.problems(ROOT)
-    found += gtest_list.problems(ROOT)       # repo-06: tools/gtest-suites.json is what `gtest-list --write` writes
+    found += gtest_list.problems(ROOT, tree, closed_dirs=closed_dirs)       # repo-06: tools/gtest-suites.json holds every suite of the series (the platforms: `check --source` reads moz.build above too)
     found += backport_record_problems()
     found += births.ledger_problems(births.load_ledger(), set(listed))
     series_wf = {p.name: p.read_bytes() for p in WORKFLOWS_SERIES.glob("*.yml")}
@@ -1699,36 +1920,88 @@ def problems() -> list:
 
 
 MAIN_REF = "refs/remotes/origin/main"
+MAIN_DEFAULT = "origin/main"
+
+
+def compare_ref_resolves(ref: str, root: Path | None = None) -> str | None:
+    """The full sha `ref` names in the repository of `root` (default: this checkout), or None when it names no commit."""
+    done = subprocess.run(["git", "-C", str(root or ROOT), "rev-parse", "--verify", "-q", ref + "^{commit}"], capture_output=True)
+    return done.stdout.decode().strip() if done.returncode == 0 else None
+
+
+def compare_base_refusal(value: str) -> tuple[str, str] | None:
+    """Why `value` cannot be the commit "main" stands for, as (what, fix), or None when it can: it resolves to a commit and that commit is an
+    ancestor of HEAD (the series commit the export is born from), so a base from another line cannot make main's rows look like the
+    branch's. Under GitHub Actions no value can: CI compares with origin/main, and a workflow must not be able to move it. The one test
+    of a base; `export --compare-base` and compare_ref both ask it."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        return ("GitHub Actions compares with origin/main only: a workflow must not be able to move main",
+                "do not set %s or pass --compare-base in a workflow" % COMPARE_BASE_ENV)
+    sha = compare_ref_resolves(value)
+    if sha is None:
+        return ("it does not resolve to a commit in this repository",
+                "give a commit this repository has (git merge-base HEAD origin/main names the one a branch was born from)")
+    if subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", sha, "HEAD"], capture_output=True).returncode:
+        return ("it is not an ancestor of HEAD, the series commit the export is born from",
+                "give a commit of this branch's own history: git merge-base HEAD origin/main")
+    return None
+
+
+def compare_ref() -> str:
+    """The ref every comparison "against main" reads (the budgets, the raises register, the hook debt): the commit named by the environment
+    variable SERIES_COMPARE_BASE (`export --compare-base` sets it for the check and the tests of its gate), else origin/main. The one place
+    that says it: nothing else in tools/ names origin/main for a comparison. A value that compare_base_refusal refuses stops the command."""
+    given = os.environ.get(COMPARE_BASE_ENV)
+    if not given:
+        return MAIN_DEFAULT
+    refused = compare_base_refusal(given)
+    if refused:
+        raise SystemExit(halt(fail("environment variable %s=%s" % (COMPARE_BASE_ENV, given), refused[0], refused[1], R_BUDGET), command("check")))
+    return given
+
+
+def choose_compare_base(given: str | None) -> str | None:
+    """`export --compare-base <rev>`: the full sha of the commit the export compares "main" with, or None for the default (origin/main).
+    Stops, with the rule hook-03, on a rev compare_base_refusal refuses. Prints which base the export compares with."""
+    if given is None:
+        sha = compare_ref_resolves(MAIN_DEFAULT)
+        print("export: compared with %s (%s)" % (MAIN_DEFAULT, sha[:12] if sha else "not here yet: check fetches it"))
+        return None
+    refused = compare_base_refusal(given)
+    if refused:
+        raise SystemExit(halt(fail("python tools/engine.py export --compare-base %s" % given, refused[0], refused[1], R_BUDGET),
+                              command("export", "--source", "<source>", "--compare-base", given)))
+    sha = compare_ref_resolves(given)
+    print("export: compared with --compare-base %s" % sha[:12])
+    return sha
 
 
 def main_budget_text(name: str) -> str | None:
-    """tools/<name> as origin/main has it, never from the branch; None if main does not resolve."""
-    done = subprocess.run(["git", "-C", str(ROOT), "show", "origin/main:tools/" + name],
+    """tools/<name> as the compare ref (origin/main unless a base is given) has it, never from the branch; None if it does not resolve."""
+    done = subprocess.run(["git", "-C", str(ROOT), "show", "%s:tools/%s" % (compare_ref(), name)],
                           capture_output=True)
     return done.stdout.decode("utf-8") if done.returncode == 0 else None
 
 
 def ensure_main_ref() -> None:
-    """origin/main resolves, or it is fetched once (depth 1); SystemExit if it still does not."""
-    def resolves():
-        return subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "-q", "origin/main"],
-                              capture_output=True).returncode == 0
-    if not resolves():
+    """The compare ref resolves (compare_ref refuses a base that does not), or origin/main is fetched once (depth 1); SystemExit if it still does not."""
+    ref = compare_ref()
+    if compare_ref_resolves(ref) is None and ref == MAIN_DEFAULT:
         subprocess.run(["git", "-C", str(ROOT), "fetch", "--no-tags", "--depth=1", "origin",
                         "+refs/heads/main:" + MAIN_REF], capture_output=True)
-    if not resolves():
+    if compare_ref_resolves(ref) is None:
         raise SystemExit(halt(fail("origin/main in this repository", "it does not resolve, and a fetch of it did not make it",
                                    "fetch it: git fetch --no-tags --depth=1 origin +refs/heads/main:%s" % MAIN_REF, R_BUDGET),
                               command("check")))
 
 
 def load_main_budgets() -> tuple[dict, dict]:
-    """Main's hook and removed budgets. Fetches origin/main once if it is not there yet."""
+    """Main's hook and removed budgets (as the compare ref has them). Fetches origin/main once if it is the ref and is not there yet."""
     ensure_main_ref()
     texts = [main_budget_text("hook-budget.json"), main_budget_text("removed-budget.json")]
     if None in texts:
-        raise SystemExit(halt(fail("tools/hook-budget.json and tools/removed-budget.json on origin/main", "main has no such file",
-                                   "fetch origin main (it must carry both budgets): git fetch --no-tags --depth=1 origin +refs/heads/main:%s" % MAIN_REF,
+        raise SystemExit(halt(fail("tools/hook-budget.json and tools/removed-budget.json on %s" % compare_ref(), "it has no such file",
+                                   "give a base that carries both budgets; for origin/main fetch it: git fetch --no-tags --depth=1 origin +refs/heads/main:%s" % MAIN_REF,
                                    R_BUDGET), command("check")))
     return json.loads(texts[0]), json.loads(texts[1])
 
@@ -1753,8 +2026,8 @@ def raise_key(row) -> str:
 
 
 def load_main_raises() -> list | None:
-    """The register of declared hook budget raises as origin/main has it (never the branch's); None while
-    main has none yet. Call after load_main_budgets, which makes sure origin/main is there."""
+    """The register of declared hook budget raises as the compare ref has it (never the branch's); None while
+    main has none yet. Call after load_main_budgets, which makes sure the ref is there."""
     text = main_budget_text("hook-budget-raises.json")
     return json.loads(text) if text is not None else None
 
@@ -1928,8 +2201,9 @@ def folder_diffs() -> dict:
     return found
 
 
-def check(source: Path | None = None, tag: str | None = None, against_main: bool = False) -> int:
-    found = problems()
+def check(source: Path | None = None, tag: str | None = None, against_main: bool = False, closed_dirs: dict | None = None) -> int:
+    tree = exported_gtest_tree(source)       # with the source, the platform of each suite is exact: the moz.build files above a gtest directory are read too
+    found = problems(closed_dirs, tree) if closed_dirs or tree is not None else problems()
     found += folders.problems(ROOT)       # series-02: every folder states its relation to Mozilla (tools/folders.py)
     if against_main:      # the CLI does; it needs git and origin/main, problems() and the tests' fakes do not
         main_hook, main_removed = load_main_budgets()
@@ -2031,7 +2305,7 @@ def status(source: Path, head: str) -> int:
     return 1
 
 
-SOURCE_COMMANDS = ("status", "apply", "export", "verify", "drift", "port", "hook-locals")     # check needs it only with --against
+SOURCE_COMMANDS = ("status", "apply", "export", "verify", "drift", "port", "hook-locals")     # check needs it only with --against, gtest-list only with --write
 
 # The front door's list: every command with one line (a test requires each choice of the parser to be here).
 COMMAND_LINES = (
@@ -2043,13 +2317,14 @@ COMMAND_LINES = (
     ("drift", "our patched Mozilla files that Mozilla changed between the tag and --to"),
     ("port", "move the series to the tag --to: every conflict in one run, then UPSTREAM.json is written"),
     ("hooks-list", "write every folder's HOOKS.json from its hooks.patch (the export does it too)"),
-    ("gtest-list", "the gtest suites the hooks name, in tools/gtest-suites.json (--write writes it, without it only compares; the export writes it too)"),
+    ("gtest-list", "every gtest suite the series defines and its platform, in tools/gtest-suites.json (--write writes it and needs the source, without it only compares; the export writes it too)"),
     ("hook-debt", "drop the entries of tools/hook-debt.json that no longer occur (--summary only counts)"),
     ("hook-locals", "hooks that pass a local of Mozilla's function, read from the tag in the source"),
     ("shrink-budget", "lower the budgets to the lines the patches carry now"),
     ("materialize", "CI: fetch the tag, apply the series, check out the tree (--into)"),
     ("prebuild", "what a failed build would say an hour later, in seconds (tools/prebuild.py)"),
     ("births", "every place the tree makes a network request, against the ledger (tools/births.py)"),
+    ("mirrors", "the regions of Mozilla's code that a file of ours copies, against the tag (tools/mirrors.py; --accept pins them)"),
     ("docs", "the sections of the docs that the tables generate (--write rewrites them, --check compares)"),
     ("range-diff", "the layers of the old series against the new one, in ports/range-diff.txt (tools/range_diff.py)"),
 )
@@ -2082,12 +2357,21 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--own", action="append", default=[], metavar="PATH=FOLDER",
                     help="export: the folder of a new file of ours that no folder holds yet (PATH ends with / for every new file under it); "
                          "a file already under a folder's src/ needs none")
+    ap.add_argument("--closed", action="append", default=[], metavar="DEST=DIR",
+                    help="apply/materialize/verify/check/gtest-list/port: the directory that holds the files of a closed dest (a folder's CLOSED.json): "
+                         "checked against its pin and laid in at the dest with the folder's layer; a dest with no --closed is left out and the "
+                         "comparison is without every closed dest (a line says which were not verified); repeat it for each dest")
+    ap.add_argument("--require-closed", action="store_true",
+                    help="apply/materialize/verify: stop red when a closed dest has no --closed directory, naming it, instead of building without it")
     ap.add_argument("--write", action="store_true", help="gtest-list: write tools/gtest-suites.json (without it the file is only compared)")
     ap.add_argument("--init", action="store_true", help="hook-debt: write the list from every violation of now (once)")
     ap.add_argument("--summary", action="store_true", help="hook-debt: count the list per rule and folder, write nothing")
     ap.add_argument("--base", help="the Mozilla tag the series is on (default: mozilla_tag of UPSTREAM.json)")
     ap.add_argument("--head", help="the source branch (default: source_branch of UPSTREAM.json; apply: the branch it creates; port: the branch it makes)")
     ap.add_argument("--force", action="store_true", help="apply/port: rebuild an existing branch")
+    ap.add_argument("--compare-base", metavar="REV",
+                    help="export: the commit its gate compares main's budgets, raises register and hook debt with, instead of origin/main "
+                         "(an ancestor of HEAD: a branch born before main's newest commits names the one it was born from)")
     return ap
 
 
@@ -2106,12 +2390,15 @@ def declared_owners(values: list) -> dict:
 
 
 def head_verdict(source: Path, base: str, head: str) -> str:
-    """Would `verify` pass: the series rebuilt on the tag against the tree of the source head, said in a sentence (nothing is written)."""
+    """Would `verify` pass: the series rebuilt on the tag against the tree of the source head, said in a sentence (nothing is written). A series
+    with closed directories is compared without them, as `verify` with no --closed does."""
     try:
         if subprocess.run(["git", "-C", str(source), "merge-base", "--is-ancestor", base, head], capture_output=True).returncode:
             return "verify would stop: %s does not descend from %s" % (head, base)
+        entries = closed_entries()
         built = rebuilt_tree(source, base)
         expected = git(source, "rev-parse", "%s^{tree}" % head).decode().strip()
+        built, expected = comparable_trees(source, built, expected, entries, entries)
     except (subprocess.CalledProcessError, OSError, KeyError, ValueError, json.JSONDecodeError) as exc:
         return "verify cannot run here: %s" % (exc.stderr.decode(errors="replace").strip() if getattr(exc, "stderr", None) else exc)
     if built == expected:
@@ -2173,6 +2460,8 @@ def main() -> int:
     if sys.argv[1:2] == ["docs"]: return hook_contract.docs_main(ROOT, sys.argv[2:])      # --write | --check: the sections the tables generate
     if len(sys.argv) > 1 and sys.argv[1] == "births":
         return births.main(sys.argv[2:])      # its own options: --tree, --repo/--rev, --skeleton, --accept-changed, --prune, --tsv
+    if len(sys.argv) > 1 and sys.argv[1] == "mirrors":
+        return mirrors.main(sys.argv[2:])     # its own options: --source, --head, --tag, --accept (tools/mirrors.py)
     if len(sys.argv) > 1 and sys.argv[1] == "prebuild":
         import prebuild
         return prebuild.main(sys.argv[2:])    # its own options: --head, --base, --folder, --checks, --json (tools/prebuild.py)
@@ -2184,7 +2473,8 @@ def main() -> int:
     base, head = a.base or up["mozilla_tag"], a.head or up["source_branch"]
     if a.command is None or a.help:
         return front_door(a.source, a.head, a.base)
-    if a.command in SOURCE_COMMANDS or (a.command == "check" and a.against):
+    dirs = closed_dirs_of(a)
+    if a.command in SOURCE_COMMANDS or (a.command == "check" and a.against) or (a.command == "gtest-list" and a.write):
         if a.source is None:
             raise SystemExit(halt(fail(
                 "python tools/engine.py %s" % a.command, "it needs the source repository, and none is given",
@@ -2199,15 +2489,15 @@ def main() -> int:
                 command(a.command, "--to", "<tag>", "--source", "<source>")))
         if a.command == "drift":
             return drift(a.source, base, a.to)
-        return port(a.source, base, a.to, a.head if a.head else "port/%s" % a.to, a.force, check_births=True, record_upstream=UPSTREAM)
+        return port(a.source, base, a.to, a.head if a.head else "port/%s" % a.to, a.force, check_births=True, record_upstream=UPSTREAM, closed_dirs=dirs)
     if a.command == "materialize":
-        materialize(a.into, shared=a.shared)
+        materialize(a.into, shared=a.shared, closed_dirs=dirs, require_closed=a.require_closed)
         return 0
     if a.command == "apply":
-        apply(a.source, base, head, a.force)
+        apply(a.source, base, head, a.force, closed_dirs=dirs, require_closed=a.require_closed)
         return 0
     if a.command == "check":
-        return check(a.source, a.against or None, against_main=True)
+        return check(a.source, a.against or None, against_main=True, closed_dirs=dirs)
     if a.command == "hook-debt":
         return hook_debt(a.init, a.summary)
     if a.command == "hook-locals":
@@ -2216,10 +2506,22 @@ def main() -> int:
         print(write_hooks_list())
         return 0
     if a.command == "gtest-list":
+        tree = exported_gtest_tree(a.source)
         if a.write:
-            print(write_gtest_list())
+            if dirs:
+                raise SystemExit(halt(fail(
+                    "python tools/engine.py gtest-list --write --closed", "--write writes the rows the series pins, and --closed checks them against the directory",
+                    "run `%s` with --closed to check the rows, or --write without it" % command("gtest-list", "--closed", "<dest>=<dir>"), R_SERIES),
+                    command("gtest-list", "--write", "--source", "<source>")))
+            if tree is None:
+                raise SystemExit(halt(fail(
+                    "python tools/engine.py gtest-list --write", "the source repository does not hold the tree %s that UPSTREAM.json says the series was exported from, "
+                    "and the moz.build files above a gtest directory are read there" % upstream().get("exported_tree", ""),
+                    "pass --source <path> of the Firefox repository that has the exported commit, or set the environment variable FIREFOX_SOURCE",
+                    R_SERIES), command("gtest-list", "--write", "--source", "<source>")))
+            print(write_gtest_list(tree))
             return 0
-        found = gtest_list.problems(ROOT)
+        found = gtest_list.problems(ROOT, tree, closed_dirs=dirs)
         for p in found:
             print(p)
         if found:
@@ -2237,9 +2539,10 @@ def main() -> int:
         # only if they are green (tools/export_gate.py). The write is not reachable from here except through the gate.
         import export_gate
         declared = declared_owners(a.own)
-        export_gate.gate(a.source, head, lambda scratch: export_into(scratch, a.source, base, head, declared), ROOT)
+        compare = choose_compare_base(a.compare_base)
+        export_gate.gate(a.source, head, lambda scratch: export_into(scratch, a.source, base, head, declared), ROOT, compare_base=compare)
         return 0
-    return verify(a.source, base, head)
+    return verify(a.source, base, head, closed_dirs=dirs, require_closed=a.require_closed)
 
 
 if __name__ == "__main__":

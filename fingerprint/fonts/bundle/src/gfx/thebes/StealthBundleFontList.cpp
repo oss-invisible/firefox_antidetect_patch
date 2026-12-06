@@ -16,7 +16,6 @@
 #include <cmath>
 #include <cstddef>
 
-#include "FontData.h"
 #include "SharedFontList-impl.h"
 #include "StealthFontListHooks.h"
 #include "gfxFont.h"
@@ -130,23 +129,6 @@ hb_blob_t* gfxFontUtils::GetTableFromFontData(const void* aFontData,
         HB_MEMORY_MODE_READONLY, nullptr, nullptr);
   }
   return nullptr;
-}
-
-// ---------------------------------------------------------------------------
-// FontData (FontData.h): bytes lent by the bundle cache.
-//
-// A borrowed FontData does not free its bytes: they are the cache's (a mapping
-// of the file, or the heap copy of the cache), which lives for the process, so
-// they outlive every face made from them. The destructor of Mozilla's class
-// calls free() on what StealthFontDataOwned returns: null for a borrowed
-// FontData, so free(nullptr) is a no-op, and the pointer itself for an owning
-// one.
-// ---------------------------------------------------------------------------
-FontData::FontData(const uint8_t* aData, uint32_t aLength, Borrowed)
-    : mData(aData), mBorrowed(true), mLength(aLength) {}
-
-uint8_t* StealthFontDataOwned(const FontData* aData, uint8_t* aBytes) {
-  return aData->mBorrowed ? nullptr : aBytes;
 }
 
 // Split aLine on '|' into aOut, keeping empty fields (a face's psname may be
@@ -416,6 +398,7 @@ StealthBundleFontList::FileBlob::~FileBlob() {
 size_t StealthBundleFontList::SizeOfIncludingThis(
     mozilla::MallocSizeOf aMallocSizeOf) const {
   size_t n = aMallocSizeOf(this);
+  mozilla::MutexAutoLock lock(mFileCacheLock);
   // Only what this process's HEAP holds. A mapped blob reports zero on purpose:
   // its pages belong to the file and are shared with every other process that
   // mapped it, so charging them here would count the same physical memory once
@@ -431,6 +414,7 @@ size_t StealthBundleFontList::SizeOfIncludingThis(
 
 size_t StealthBundleFontList::MappedBytes() const {
   size_t n = 0;
+  mozilla::MutexAutoLock lock(mFileCacheLock);
   for (const auto& blob : mFileCache.Values()) {
     if (blob) {
       n += blob->MappedBytes();
@@ -478,9 +462,39 @@ bool StealthBundleFontList::GetFacePath(const nsACString& aFile,
   return !aOut.IsEmpty();
 }
 
+bool StealthBundleFontList::IsFace(const nsACString& aPath,
+                                   uint32_t aIndex) const {
+  // The manifest names files, the descriptor carries the absolute path the
+  // list gave them. Take the last component, resolve it the way GetFacePath
+  // does and require the same path back: a path in another directory, or one
+  // with a `..` in it, does not come back equal.
+  const int32_t slash = std::max(aPath.RFindChar('/'), aPath.RFindChar('\\'));
+  const nsDependentCSubstring file(Substring(aPath, slash + 1));
+  nsAutoCString resolved;
+  if (file.IsEmpty() || !GetFacePath(file, resolved) ||
+      !resolved.Equals(aPath)) {
+    return false;
+  }
+  for (const auto& faces : mFaces.Values()) {
+    for (const auto& f : faces) {
+      if (f.mIndex == aIndex && f.mFile.Equals(file)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 already_AddRefed<StealthBundleFontList::FileBlob>
 StealthBundleFontList::GetFaceBlob(const nsACString& aFile) {
   nsCString file(aFile);
+  // One lock for the lookup, the mapping or the read, and the insert: two
+  // threads asking for the same file get the ONE blob, mapped once (without it
+  // both missed, both mapped, and the second insert replaced the first, whose
+  // address the first caller had already handed to its consumer). The lock is a
+  // leaf: only the directory service, NSPR and the stream utilities are called
+  // under it, never the font list.
+  mozilla::MutexAutoLock lock(mFileCacheLock);
   if (auto cached = mFileCache.Lookup(file)) {
     return do_AddRef(cached.Data());
   }
@@ -648,8 +662,8 @@ static bool GetStealthBundleVMetrics(gfxFontEntry* aFontEntry,
   }
   // Deliberately NOT gated on IsUserFont(). On Linux the bundle-only branch of
   // gfxFcPlatformFontList::CreateFontEntry loads each face from an in-memory
-  // buffer through FontData - the same machinery a web font uses - so
-  // every bundled face reports IsUserFont() == true. An earlier version of this
+  // buffer (StealthCreateBundleSharedFTFace) - the data-font constructor a web
+  // font uses - so every bundled face reports IsUserFont() == true. An earlier version of this
   // guard rejected all 72 of them for that reason, on the one platform the
   // metrics exist to correct.
   //
@@ -1275,14 +1289,6 @@ void StealthLoadMissingCharacterMaps(
   }
 }
 
-bool StealthSystemUIFamilies(nsTArray<nsCString>& aFamilies) {
-  // Our persona is always Windows, so `font-family: system-ui` must resolve to
-  // "Segoe UI" on every host - never the host's real menu font (Cantarell on
-  // Linux, San Francisco on macOS). Hardcoded, no external config.
-  aFamilies.AppendElement("Segoe UI"_ns);
-  return true;
-}
-
 // The DECLARED generic table, from zoom.stealth.fonts.generics, as
 // "generic|lang|family" records separated by newlines. It is the ONLY source:
 // an empty pref returns false here and no generic is prepended. The compiled
@@ -1300,7 +1306,7 @@ bool StealthSystemUIFamilies(nsTArray<nsCString>& aFamilies) {
 // Maps the standard CSS generics to the bundled Windows fonts, per language
 // group, matching a real Windows install. Returns false for generics we don't
 // force (natural resolution against the bundle) and for system-ui, which
-// StealthSystemUIFamilies handles separately.
+// Mozilla's GetSystemUIFontFamilies computes from the declared ui.font.menu.
 //
 // `cursive` joined the list on 2026-08-07. It had been grouped with the
 // "non-text generics" and left out, and that made it a cross-OS tell: Windows
@@ -1333,6 +1339,14 @@ bool StealthDeclaredGenericFont(StyleGenericFontFamily aGeneric,
     default:
       return false;
   }
+  return StealthDeclaredGenericRow(generic, aLang, aOut);
+}
+
+// The parser of the table: the first column is the generic's name as the pref
+// writes it ("serif", ..., or a keyword that is no StyleGenericFontFamily, such
+// as "-moz-default", the family Mozilla's GetDefaultFontForPlatform asks for).
+bool StealthDeclaredGenericRow(const char* aGeneric, const char* aLang,
+                               nsACString& aOut) {
   nsAutoCString spec;
   {
     auto lock = mozilla::StaticPrefs::zoom_stealth_fonts_generics();
@@ -1341,7 +1355,7 @@ bool StealthDeclaredGenericFont(StyleGenericFontFamily aGeneric,
   if (spec.IsEmpty()) {
     return false;
   }
-  const nsDependentCString wantGeneric(generic);
+  const nsDependentCString wantGeneric(aGeneric);
   const nsDependentCString wantLang(aLang ? aLang : "");
   // Two passes: an exact langgroup match wins over the default row, so the
   // order of the records in the pref cannot change the answer.

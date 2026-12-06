@@ -138,7 +138,7 @@ index 2f5cd91a97a863ce6c164906c1316270bfa67a96..e4db4ee4dc06838945035a180ef4eaa3
  
    if (origin != LOCAL_GL_LOWER_LEFT && origin != LOCAL_GL_UPPER_LEFT) {
 diff --git a/dom/canvas/WebGLContextValidate.cpp b/dom/canvas/WebGLContextValidate.cpp
-index 2d8a66a1f8cddcbb238c7ee83da65089f03f625c..2c4fdcf80065e634bf6ac28340052bff3d43224d 100644
+index 2d8a66a1f8cddcbb238c7ee83da65089f03f625c..36901650e527dff31672c9f128e3f6c6118420fa 100644
 --- a/dom/canvas/WebGLContextValidate.cpp
 +++ b/dom/canvas/WebGLContextValidate.cpp
 @@ -25,6 +25,8 @@
@@ -158,14 +158,21 @@ index 2d8a66a1f8cddcbb238c7ee83da65089f03f625c..2c4fdcf80065e634bf6ac28340052bff
    return limits;
  }
  
-@@ -312,6 +315,7 @@ bool WebGLContext::InitAndValidateGL(FailureReason* const out_failReason) {
-                          mStencilWriteMaskFront);
-   AssertUintParamCorrect(gl, LOCAL_GL_STENCIL_BACK_WRITEMASK,
-                          mStencilWriteMaskBack);
-+  StealthInitStencilMasks(mStencilValueMaskFront, mStencilValueMaskBack, mStencilWriteMaskFront, mStencilWriteMaskBack);  // STEALTH-HOOK(fingerprint/webgl/parameters)
+@@ -299,10 +302,10 @@ bool WebGLContext::InitAndValidateGL(FailureReason* const out_failReason) {
+   mStencilWriteMaskBack  = allOnes;
+   */
  
-   // Bindings, etc.
+-  gl->GetUIntegerv(LOCAL_GL_STENCIL_VALUE_MASK, &mStencilValueMaskFront);
+-  gl->GetUIntegerv(LOCAL_GL_STENCIL_BACK_VALUE_MASK, &mStencilValueMaskBack);
+-  gl->GetUIntegerv(LOCAL_GL_STENCIL_WRITEMASK, &mStencilWriteMaskFront);
+-  gl->GetUIntegerv(LOCAL_GL_STENCIL_BACK_WRITEMASK, &mStencilWriteMaskBack);
++  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_VALUE_MASK, &mStencilValueMaskFront);  // STEALTH-HOOK(fingerprint/webgl/parameters)
++  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_BACK_VALUE_MASK, &mStencilValueMaskBack);  // STEALTH-HOOK(fingerprint/webgl/parameters)
++  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_WRITEMASK, &mStencilWriteMaskFront);  // STEALTH-HOOK(fingerprint/webgl/parameters)
++  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_BACK_WRITEMASK, &mStencilWriteMaskBack);  // STEALTH-HOOK(fingerprint/webgl/parameters)
  
+   AssertUintParamCorrect(gl, LOCAL_GL_STENCIL_VALUE_MASK,
+                          mStencilValueMaskFront);
 diff --git a/dom/canvas/gtest/moz.build b/dom/canvas/gtest/moz.build
 index 9c90b6fa7791ac30f5c860553da2b85563bb1cd3..0deb32986fd66632ef1eb8ed51171ed0a4481a69 100644
 --- a/dom/canvas/gtest/moz.build

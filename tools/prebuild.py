@@ -27,7 +27,7 @@ renamed body that is allowed).
     5  RESTORED         (--base) a Mozilla file the base changed and the head no longer does: byte-identical
                         to the tag, and nothing references what its old hunk introduced
     6  OUR FILES        every source of ours is compiled or shipped by a build file; no two share a basename; only one file of ours calls GetHBFace( (G68)
-    7  GTEST FILTER     every gtest suite of ours is matched by the default `gtest_filter` of release.yml
+    7  GTEST SUITES     every gtest suite of ours is in tools/gtest-suites.json, the one list the candidate runs
     8  REMOVED LINES    (--base) rule G51: per Mozilla file, the lines the head removes or rewrites (`-` lines of the
                         diff against the tag) are not more than the base's, unless a HOOKS.json entry of the file
                         carries `"replaces": [...]` (one rewritten line standing for several hooks)
@@ -37,9 +37,22 @@ renamed body that is allowed).
                         matching parameter is a non-const pointer (or reference); a case the text does not show is a NOTE
     11 STACK REFCOUNTED a refcounted class (NS_INLINE_DECL_REFCOUNTING, NS_DECL_ISUPPORTS or a private or protected
                         destructor) built on the stack (`T x(...);`, `T x;`) in a file of ours or a test of ours
+    12 HOST GL READ     a host GL getter (`GetUIntegerv`, `GetIntegerv`, `fGetIntegerv`, `GetIntAs<...>`, `GetBooleanv`, `GetFloatv`, any
+                        receiver) called under dom/canvas or gfx/gl with a parameter listed in tools/host-reads.json (the values a page
+                        reads that are declared or constant, never read from the host); a callee named Stealth... is not a host read
+    13 HOST ENV READ    a read of the process environment (`std::env::var`, `std::env::var_os`, `.with_env(`, `from_env(`, `getenv(`,
+                        `PR_GetEnv(`) in gfx/wgpu_bindings/src/*.rs or under dom/webgpu of the head, in a file of Mozilla's (a file of
+                        ours, Stealth* or stealth_*, is where the engine decides what the read answers); a line that calls a
+                        Stealth-named function or carries a STEALTH-HOOK marker is not a read
+    14 MIRRORS          a region of Mozilla's code that a file of ours copies on purpose (tools/mirror-ledger.json) changed at the tag (its sha), moved
+                        (the lines our STEALTH-MIRROR comment cites), lost its function or an anchor, or our marker is gone from the head
 
 The checks are textual (no preprocessor, no templates, no overload resolution): where the text does not
 decide, the check says WARN and does not guess.
+
+A closed directory (a folder of --series that holds CLOSED.json, tools/closed.py) has no files in the head of a run without its private source. When
+--base is compared with the head (checks 4, 5 and 8), a path under its dest that the head lacks is skipped, and the run prints
+`<dest> not verified: no closed source given` instead of reporting the directory as deleted.
 """
 from __future__ import annotations
 
@@ -56,6 +69,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import closed  # noqa: E402
 import hook_contract as hc  # noqa: E402
 from failure import fail  # noqa: E402
 
@@ -78,6 +92,7 @@ RULE_REMOVED = "hook-03-budgets-and-debt-only-go-down"      # check 8: the Mozil
 RULE_BINDING = "hook-02-shape-and-contract"                 # check 9: an include of ours names a header that exists (the link of a hook)
 RULE_CONST_THIS = "hook-02-shape-and-contract"              # check 10: the call a hook makes must compile from where the hook stands
 RULE_STACK = "hook-02-shape-and-contract"                   # check 11: a class of Mozilla's is used the way its header allows
+RULE_HOST = "product-01-no-value-from-the-host"             # checks 12 and 13: a value a page reads is not read from the host (the GL, the environment)
 RULE_TOOL = "repo-04-every-failure-says-where-what-fix-rule"    # the tool itself: a bad call, a git error
 
 
@@ -303,6 +318,8 @@ class Project:
         self._hooks = hooks_entries
         self.stats: dict = {}
         self._backports = None
+        self._closed = None
+        self.closed_skipped: set = set()         # the dests of closed directories whose missing files a base-to-head check skipped
 
     # -- what changed between the tag and the head
     def _load(self):
@@ -330,6 +347,24 @@ class Project:
 
     def in_scope(self, path: str) -> bool:
         return self.scope is None or path in self.scope
+
+    def closed_dests(self) -> list:
+        """The dest of every CLOSED.json entry of the series (none without a series or a SERIES file)."""
+        if self._closed is None:
+            have = self.series is not None and (self.series / "SERIES").is_file()
+            self._closed = [e["dest"] for e in closed.entries(self.series)] if have else []
+        return self._closed
+
+    def closed_skip(self, path: str) -> bool:
+        """Is `path` a file of a closed directory that the head lacks? Then a comparison with the base must not read the absence as a deletion: the
+        dest is noted (the report says it was not verified) and the path is skipped."""
+        if self.head.read_bytes(path) is not None:
+            return False
+        for dest in self.closed_dests():
+            if path.startswith(dest + "/"):
+                self.closed_skipped.add(dest)
+                return True
+        return False
 
     def hunks(self, path: str) -> list:
         self._load()
@@ -1500,7 +1535,7 @@ def check_equivalence(proj: Project) -> list:
     tag_has = lambda p: proj.tag.exists(p)       # noqa: E731
     rows = []
     for p in sorted(status):
-        if not proj.in_scope(p):
+        if not proj.in_scope(p) or proj.closed_skip(p):
             continue
         a, b = proj.base.read(p), proj.head.read(p)
         if (a is not None and b is not None) and (proj.base.read_bytes(p) is None or proj.head.read_bytes(p) is None):
@@ -1562,8 +1597,10 @@ def check_restored(proj: Project) -> list:
         pat = re.compile(r"\b(?:class|struct|enum|union|namespace|using|typedef)\s+(?:\w+\s+)*%(n)s\b|#\s*define\s+%(n)s\b|"
                          r"(?:^|[\s*&>~:])%(n)s\s*\([^;{}]*\)\s*(?:const\s*)?(?:noexcept\s*)?(?:override\s*)?[;{]|"
                          r"[\w>*&]\s+%(n)s\s*(?:=[^=]|;|\[|\{)|\b(?:function|const|let|var|fn)\s+%(n)s\b" % {"n": re.escape(n)}, re.M)
-        if any(pat.search(texts[q]) for q in files if q in own):
-            continue                      # a file of ours defines it: the old hunk's declaration is no longer needed
+        if any(pat.search(texts[q]) for q in files):
+            continue                      # a file of the head defines it (a file of ours, or a line of ours in a Mozilla file: a
+                                          # member or a local a hook declares; the tag has no such name): the old hunk's declaration
+                                          # is no longer needed
         for q in files:
             out.append(Finding.failed(5, fail(q, "uses `%s`, which only the old hunk of %s introduced; that file is the tag's again and no file of ours defines `%s`"
                                % (n, ", ".join(introduced[n]), n),
@@ -1626,47 +1663,26 @@ def check_our_files(proj: Project, tree_path: str | None = None) -> list:
             r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, cwd=str(tree_path))
             for ln in (r.stdout + r.stderr).splitlines():
                 if ln.strip() and r.returncode:
-                    out.append(Finding.failed(6, fail("build/stealth_check_build_files.py", ln.strip(), "see the script", RULE_OWN)))
+                    out.append(Finding.failed(6, fail("build/stealth_check_build_files.py", ln.strip(),
+                                                  "run `python build/stealth_check_build_files.py <the file the line names>` in the Firefox tree and correct that moz.build or *.mozbuild: sort the "
+                                                  "list mozbuild wants sorted, name only files that exist, list every Stealth source in a build file, and add chromium-config to the "
+                                                  "directory of a source that includes an IPDL header", RULE_OWN)))
     return out
 
 
-# ============================================================================================ 7. gtest filter
-GTEST_RE = re.compile(r"\bTEST(?:_F)?\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
+# ============================================================================================ 7. gtest suites
+GTEST_RE = re.compile(r"\bTEST(?:_[FP])?\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
 
 
-def default_gtest_filter(text: str):
-    """The default of the `gtest_filter` input of a workflow file, or None."""
-    lines = text.split("\n")
-    for i, ln in enumerate(lines):
-        if re.match(r"^\s*gtest_filter:\s*$", ln):
-            for ln2 in lines[i + 1:i + 14]:
-                m = re.match(r"""^\s*default:\s*(["'])(.*)\1\s*$""", ln2)
-                if m:
-                    return m.group(2)
-            return None
-    return None
-
-
-def gtest_matches(flt: str, full: str) -> bool:
-    pos, _, neg = flt.partition("-")
-
-    def hit(pats):
-        return any(re.fullmatch(".*".join(re.escape(x) for x in p.split("*")).replace("\\?", "."), full) or
-                   re.fullmatch(re.escape(p).replace("\\*", ".*").replace("\\?", "."), full) for p in pats.split(":") if p)
-    return hit(pos or "*") and not hit(neg)
-
-
-def check_gtest_filter(proj: Project) -> list:
+def check_gtest_suites(proj: Project) -> list:
+    """Every gtest suite of ours is in tools/gtest-suites.json of the series (`proj.series`), the list the candidate runs whole (`<Suite>.*`)."""
+    listed = hc.gtest_suites(proj.series) if proj.series else None
+    if listed is None:
+        return [Finding.failed(7, fail("tools/gtest-suites.json", "the list of the gtest suites is missing or is not readable",
+                                       "write it: `python tools/engine.py gtest-list --write`", RULE_GTEST))]
     out = []
-    wf = proj.head.read(".github/workflows/release.yml")
-    if wf is None and proj.series:
-        p = proj.series / ".github" / "workflows" / "release.yml"
-        wf = p.read_text(encoding="utf-8") if p.is_file() else None
-    flt = default_gtest_filter(wf) if wf else None
-    if flt is None:
-        return [Finding.failed(7, fail(".github/workflows/release.yml", "no default of the gtest_filter input found", "keep the long default under `gtest_filter: default:`", RULE_GTEST))]
     suites: dict = {}
-    proj.stats[7] = "filter of %d patterns" % (flt.count(":") + 1)
+    proj.stats[7] = "%d suites listed" % len(listed)
     for p in proj.own:
         if ext_of(p) not in C_EXT or not proj.in_scope(p):
             continue
@@ -1676,14 +1692,9 @@ def check_gtest_filter(proj: Project) -> list:
         for s, n in GTEST_RE.findall(blank(t)):
             suites.setdefault(s, []).append((n, p))
     for s, tests in sorted(suites.items()):
-        hits = [n for n, _ in tests if gtest_matches(flt, "%s.%s" % (s, n))]
-        if not hits:
-            out.append(Finding.failed(7, fail(tests[0][1], "gtest suite %s (%d tests) is matched by no pattern of the default gtest_filter of release.yml" % (s, len(tests)),
-                               "add `%s.*` to the default of gtest_filter in the workflow's source" % s, RULE_GTEST)))
-        elif len(hits) < len(tests):
-            miss = [n for n, _ in tests if n not in hits]
-            out.append(Finding.failed(7, fail(tests[0][1], "gtest suite %s: the filter runs %d of %d tests (misses %s)" % (s, len(hits), len(tests), ", ".join(miss)),
-                               "make the pattern `%s.*`" % s, RULE_GTEST)))
+        if s not in listed:
+            out.append(Finding.failed(7, fail(tests[0][1], "gtest suite %s (%d tests) is not in tools/gtest-suites.json, so the candidate does not run it" % (s, len(tests)),
+                                              "run `python tools/engine.py gtest-list --write` (it lists every suite of the series)", RULE_GTEST)))
     return out
 
 
@@ -1724,7 +1735,7 @@ def removed_rows(proj: Project) -> list:
             replaces.setdefault(e.get("file"), []).extend(_as_list(e["replaces"]))
     rows = []
     for p in sorted(set(base) | set(head)):
-        if not proj.in_scope(p) or base.get(p, 0) == head.get(p, 0):
+        if not proj.in_scope(p) or base.get(p, 0) == head.get(p, 0) or proj.closed_skip(p):
             continue
         rows.append((p, base.get(p, 0), head.get(p, 0), replaces.get(p, [])))
     return rows
@@ -2084,13 +2095,130 @@ def check_stack_refcounted(proj: Project) -> list:
     return out
 
 
+# ============================================================================================ 12. host GL reads
+HOST_READS_FILE = "tools/host-reads.json"
+HOST_READ_DIRS = ("dom/canvas/", "gfx/gl/")
+
+
+def load_host_reads(series: Path | None) -> list:
+    """The rows of tools/host-reads.json of the series: [{"pname", "why"}]."""
+    p = (Path(series) if series else ROOT) / HOST_READS_FILE
+    try:
+        rows = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise SystemExit(str(fail(HOST_READS_FILE, "cannot read the list of GL parameters never read from the host (%s)" % e,
+                                  'keep the file as a JSON list of {"pname": "LOCAL_GL_...", "why": "..."}', RULE_HOST)))
+    for r in rows:
+        if not isinstance(r, dict) or not re.fullmatch(r"(?:LOCAL_)?GL_\w+", str(r.get("pname", ""))) or len(str(r.get("why", ""))) < 20:
+            raise SystemExit(str(fail(HOST_READS_FILE, "the row %r has no pname macro or no why of 20 characters" % (r,),
+                                      "give each row the pname macro (LOCAL_GL_...) and a one-line why", RULE_HOST)))
+    return rows
+
+
+def host_read_sites(text: str, rows: list) -> list:
+    """[(line, source line, callee, pname, why)]: each call, in `text`, of a getter (a callee with `Get` in its name that does not start
+    with Stealth) whose first argument is a pname of `rows` (as LOCAL_GL_X or GL_X). Comments are not read."""
+    names = {}
+    for r in rows:
+        names[r["pname"]] = r
+        if r["pname"].startswith("LOCAL_"):
+            names[r["pname"][len("LOCAL_"):]] = r
+    if not names or not any(n in text for n in names):
+        return []
+    clean = blank(text)
+    starts = line_starts(text)
+    lines = text.split("\n")
+    out = []
+    rx = re.compile(r"\b(?:%s)\b" % "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)))
+    for m in rx.finditer(clean):
+        c = re.search(r"([A-Za-z_]\w*)\s*(?:<[^<>;(){}]*>)?\s*\(\s*$", clean[max(0, m.start() - 160):m.start()])
+        if not c or "Get" not in c.group(1) or c.group(1).startswith("Stealth"):
+            continue
+        ln = bisect.bisect_right(starts, m.start())
+        out.append((ln, lines[ln - 1].strip(), c.group(1), m.group(0), names[m.group(0)]["why"]))
+    return out
+
+
+def check_host_gl_reads(proj: Project) -> list:
+    out = []
+    rows = load_host_reads(proj.series)
+    proj.stats[12] = "%d parameters never read from the host" % len(rows)
+    for p in proj.head.all_paths():
+        if not p.startswith(HOST_READ_DIRS) or ext_of(p) not in C_EXT:
+            continue
+        t = proj.head.read(p)
+        if not t:
+            continue
+        for ln, src, callee, pname, why in host_read_sites(t, rows):
+            out.append(Finding.failed(12, fail("%s:%d" % (p, ln), "`%s` calls %s with %s: read of the host; declare it at birth (%s)" % (src, callee, pname, why),
+                                               "replace the read with a Stealth-named function of ours that returns the declared or constant value (and drop the host call)",
+                                               RULE_HOST)))
+    return out
+
+
+# ============================================================================================ 13. host environment reads
+ENV_READ_FILES = (("gfx/wgpu_bindings/src/", False), ("dom/webgpu/", True))      # (prefix, whole subtree); False: only the files directly in the folder
+ENV_READ = re.compile(r"\b(?:std::)?env::var(?:_os)?\s*\(|\.with_env\s*\(|\bfrom_env\s*\(|\bgetenv\s*\(|\bPR_GetEnv\s*\(")
+ENV_STEALTH_CALL = re.compile(r"\b(?:Stealth|stealth_)\w*\s*\(")
+ENV_OUR_FILE = re.compile(r"^(?:Stealth|stealth_)")
+
+
+def env_read_scope(path: str) -> bool:
+    """A file of the head where check 13 looks: gfx/wgpu_bindings/src/*.rs and dom/webgpu/** (Rust and C++), never a file of ours."""
+    if ext_of(path) not in RS_EXT | C_EXT or ENV_OUR_FILE.match(base_of(path)):
+        return False
+    return any(path.startswith(pre) and (deep or "/" not in path[len(pre):]) for pre, deep in ENV_READ_FILES)
+
+
+def env_read_sites(path: str, text: str) -> list:
+    """[(line, source line)]: each read of the environment in `text` not on a line that calls a Stealth-named function or carries a
+    STEALTH-HOOK marker. Comments and strings are not read."""
+    clean = blank_for(path, text)
+    starts = line_starts(text)
+    lines = text.split("\n")
+    clean_lines = clean.split("\n")
+    out, seen = [], set()
+    for m in ENV_READ.finditer(clean):
+        ln = bisect.bisect_right(starts, m.start())
+        if ln in seen:
+            continue
+        seen.add(ln)
+        if hc.MARKER_RE.search(lines[ln - 1]) or ENV_STEALTH_CALL.search(clean_lines[ln - 1]):
+            continue
+        out.append((ln, lines[ln - 1].strip()))
+    return out
+
+
+def check_host_env_reads(proj: Project) -> list:
+    out = []
+    files = [p for p in proj.head.all_paths() if env_read_scope(p)]
+    proj.stats[13] = "%d files of Mozilla's read" % len(files)
+    for p in files:
+        t = proj.head.read(p)
+        for ln, src in env_read_sites(p, t or ""):
+            out.append(Finding.failed(13, fail("%s:%d" % (p, ln), "`%s` reads the process environment: a value a page sees or a cost it feels would come from the host" % src,
+                                               "wrap the read in a Stealth-named function of ours that answers nothing or the declared value with the engine on and calls Mozilla's read otherwise (a wrap-call hook)",
+                                               RULE_HOST)))
+    return out
+
+
+# ============================================================================================ 14. mirrors
+def check_mirrors(proj: Project) -> list:
+    import mirrors
+    rows = mirrors.load_ledger(proj.series)
+    proj.stats[14] = "%d mirrored regions" % len(rows)
+    return [Finding.failed(14, f) for f in mirrors.check(proj.tag, proj.head, rows, proj.tag.name)]
+
+
 # ============================================================================================ run
 CHECK_NAMES = {1: "hook link", 2: "rename consistency", 3: "Mozilla tokens untouched", 4: "mechanical equivalence",
-               5: "restored files", 6: "our files built and unique", 7: "gtest filter", 8: "removed lines not more than the base",
-               9: "binding headers exist", 10: "this from a const member", 11: "refcounted class on the stack"}
+               5: "restored files", 6: "our files built and unique", 7: "gtest suites", 8: "removed lines not more than the base",
+               9: "binding headers exist", 10: "this from a const member", 11: "refcounted class on the stack",
+               12: "no host GL read of a declared value", 13: "no host environment read in the WebGPU sources",
+               14: "mirrored regions of Mozilla's code unchanged"}
 
 
-def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11), tree_path: str | None = None) -> dict:
+def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14), tree_path: str | None = None) -> dict:
     res = {"findings": [], "times": {}, "equivalence": [], "mozilla_lines": None}
     for n in checks:
         t0 = time.time()
@@ -2123,8 +2251,14 @@ def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11), tree_path: str |
             f = check_const_this(proj)
         elif n == 11:
             f = check_stack_refcounted(proj)
+        elif n == 12:
+            f = check_host_gl_reads(proj)
+        elif n == 13:
+            f = check_host_env_reads(proj)
+        elif n == 14:
+            f = check_mirrors(proj)
         else:
-            f = check_gtest_filter(proj)
+            f = check_gtest_suites(proj)
         res["findings"] += f
         res["times"][n] = round(time.time() - t0, 2)
     return res
@@ -2161,6 +2295,7 @@ def report(res: dict, proj: Project, checks) -> str:
         lines.append("prebuild %d %s: %d FAIL, %d WARN%s%s (%.1fs)" % (
             n, CHECK_NAMES[n], sum(1 for f in fs if f.level == FAIL), sum(1 for f in fs if f.level == WARN),
             ", %d NOTE" % notes if notes else "", extra, res["times"].get(n, 0)))
+    lines += [closed.not_verified(dest) for dest in sorted(proj.closed_skipped)]
     if 4 in checks and proj.base is not None and res["equivalence"]:
         lines.append("")
         lines.append("%-14s %-8s %5s  %s" % ("class", "owner", "runs", "file"))
@@ -2181,7 +2316,7 @@ def main(argv=None) -> int:
     ap.add_argument("--series", type=Path, default=ROOT, help="the series repository whose HOOKS.json and MANIFEST.json to read")
     ap.add_argument("--folder", action="append", default=[], help="only the files of this series folder (repeatable)")
     ap.add_argument("--tree", help="a full checkout: also run its build/stealth_check_build_files.py (check 6)")
-    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11", help="which checks, e.g. 1,3 (8 is only run when asked for)")
+    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13,14", help="which checks, e.g. 1,3 (8 is only run when asked for)")
     ap.add_argument("--json", type=Path, help="write the findings, the Mozilla lines and the per-file classes here")
     a = ap.parse_args(argv)
     if not a.source:
