@@ -77,6 +77,10 @@ lower-case 40-hex sha (`check_ref`, asked by `plan` and by `resolve_core_ref`, s
 command line, `--resolve-core-ref`, release.yml and republish.yml): a short sha (7 to 39 hex digits) is ambiguous and resolves to another commit as the
 repository grows, and an upper-case one is not the name Git prints; a branch and a tag are kept as they are. `python3 scripts/release_plan.py
 --resolve-core-ref --wrapper-ref <ref> [--core-ref <ref>]` prints `core_ref=<resolved>` for another workflow, or `PLAN REFUSED: ...` and exit 1.
+A candidate also asks that the core be of an engine no older than the last published firefox-N (`oldest_engine`, the N of the pin X.Y.Z is X): the
+candidate builds an engine at or after firefox-N, and that engine refuses every launch through the core of an older one, which declares none of its new
+prefs. Run 47585975008, the push to main that merged firefox-72, paired it with the wrapper's main of that moment (pin 71.85.0) and died in every one of
+its legs; the plan now stops it before any build, saying the set is whole once the wrapper of firefox-N is released.
 
 The wrapper a run uses (the same rule for the commit). wrapper_ref is a branch, a tag or a sha, and a branch moves between the plan and the job that
 checks it out. The plan resolves it ONCE, through the GitHub API (`github_wrapper_commit`: the commit of oss-invisible/playwright that the ref names),
@@ -218,12 +222,19 @@ def core_version_at(ref: str, read_core_file: Callable[[str, str], str]) -> str:
 
 
 def resolve_core_ref(wrapper_ref: str, core_ref: str, read_pyproject: Callable[[str], str], tag_exists: Callable[[str], bool],
-                     read_core_file: Callable[[str, str], str]) -> str:
+                     read_core_file: Callable[[str, str], str], oldest_engine: int = 0) -> str:
     """The core a run uses: `v<pin>` when core_ref is empty (the tag must exist in the core), the given core_ref when it builds the version the
-    wrapper at wrapper_ref pins; PlanError otherwise, naming both versions. Never `main` by default."""
+    wrapper at wrapper_ref pins; PlanError otherwise, naming both versions. Never `main` by default. oldest_engine (a candidate's: the last
+    published N) refuses a pin of an older engine (the top of this file says why)."""
     check_ref("wrapper_ref", wrapper_ref)
     check_ref("core_ref", core_ref)
     pin = core_pin(read_pyproject(wrapper_ref))
+    engine = int(pin.split(".")[0])
+    if engine < oldest_engine:
+        raise PlanError(f"the wrapper at {wrapper_ref} pins invisible_core {pin}, the core of firefox-{engine}, and firefox-{oldest_engine} is "
+                        f"already published: an engine from firefox-{oldest_engine} on refuses every launch through the core of an older one, "
+                        f"which declares none of its new prefs. The set is whole once the wrapper of firefox-{oldest_engine} "
+                        f"is released: run the candidate then, or give the core_ref and wrapper_ref of one set")
     if not core_ref:
         tag = "v" + pin
         if not tag_exists(tag):
@@ -290,9 +301,9 @@ def github_wrapper_commit(ref: str) -> str:
     return done.stdout
 
 
-def github_resolve(wrapper_ref: str, core_ref: str) -> str:
+def github_resolve(wrapper_ref: str, core_ref: str, oldest_engine: int = 0) -> str:
     """resolve_core_ref with the real readers (the API and the tags)."""
-    return resolve_core_ref(wrapper_ref, core_ref, github_pyproject, github_tag_exists, github_core_file)
+    return resolve_core_ref(wrapper_ref, core_ref, github_pyproject, github_tag_exists, github_core_file, oldest_engine=oldest_engine)
 
 
 def red_on_old_branch(ref_name: str) -> bool:
@@ -346,7 +357,8 @@ def plan(event: str, kind: str, release_tag: str, ref_name: str,
     (release.yml has no such input, so nothing passes one today).
     core_ref_resolver(wrapper_ref, core_ref) is the core the run uses (`resolve_core_ref`, see the top of this file): `v<pin>` for an empty core_ref,
     the given one when it builds the pinned version, else PlanError. Every event and kind asks it, once the inputs are valid; without it the plan is
-    refused, never planned on `main`.
+    refused, never planned on `main`. A candidate asks it with oldest_engine=<last_release> as well: no core of an engine older than the last
+    published one.
     wrapper_commit_resolver(wrapper_ref) is the commit the wrapper_ref names (`resolve_wrapper_commit`, see the top of this file): the output
     `wrapper_commit`, and the commit the core's pin is read at (core_ref_resolver gets the commit as its wrapper_ref). Every event and kind asks
     it, once the inputs are valid; without it the plan is refused."""
@@ -363,13 +375,14 @@ def plan(event: str, kind: str, release_tag: str, ref_name: str,
     wrapper_ref = wrapper_ref or DEFAULT_REF
     check_ref("wrapper_ref", wrapper_ref)
     check_ref("core_ref", core_ref)
-    def refs() -> dict[str, str]:
+    def refs(oldest_engine: int | None = None) -> dict[str, str]:
         if wrapper_commit_resolver is None:
             raise PlanError("a run records the commit of its wrapper, and no way to resolve it was given")
         commit = resolve_wrapper_commit(wrapper_ref, wrapper_commit_resolver)
         if core_ref_resolver is None:
             raise PlanError("a run uses the core its wrapper pins, and no way to read the pin was given")
-        return {"core_ref": core_ref_resolver(commit, core_ref), "wrapper_commit": commit}
+        core = core_ref_resolver(commit, core_ref) if oldest_engine is None else core_ref_resolver(commit, core_ref, oldest_engine=oldest_engine)
+        return {"core_ref": core, "wrapper_commit": commit}
 
     common = {"gtests": "true" if gtests == "true" else "false",
               "gtest_filter": gtest_filter or DEFAULT_GTEST_FILTER,
@@ -407,7 +420,7 @@ def plan(event: str, kind: str, release_tag: str, ref_name: str,
         if not re.fullmatch(r"[0-9]+", last_release):
             raise PlanError(f"a candidate is sealed firefox-N-candidate, N being the engine after the last published "
                             f"release: the number of the last release is needed (got {last_release!r})")
-        common.update(refs())
+        common.update(refs(int(last_release)))
         return {"kind": "candidate", "tag": "", "num": "", "prevtag": "",
                 "seal_tag": CANDIDATE_SEAL_TAG.format(n=int(last_release) + 1),
                 "compile_cache": compile_cache or "gha", "stop_after": stop_after, **common}

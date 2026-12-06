@@ -92,5 +92,16 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#108",
   "added": "2026-12-05"
+ },
+ {
+  "test": "platform/ci/src/scripts/test_release_plan.py::test_the_plan_refuses_and_accepts_what_it_must",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a candidate took the core its wrapper_ref pins even when that core was of an engine older than the last published one: the push that merged firefox-72 paired it with core 71.85.0, and the engine refused every launch in every leg (run 47585975008)",
+  "fix": "oss-invisible/firefox_antidetect_patch@819792665e934044e2efebbc970d719f90415bc6",
+  "pr": "oss-invisible/firefox_antidetect_patch#109",
+  "added": "2026-12-06"
  }
 ]

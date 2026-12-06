@@ -42,6 +42,9 @@ refuse, each one a real way to get it wrong, and the runs it must accept:
    16b. the refs themselves: a commit is named by its full lower-case 40-hex sha (`check_ref`, every path that reads core_ref and wrapper_ref): a
        short sha (7 to 39 hex digits) is refused for both inputs, naming the input and saying "a commit is named by its full 40-hex sha"; a 40-hex
        sha with an upper-case digit is refused ("lower-case 40-hex"); a 40-hex sha, a branch and a tag are accepted.
+   16c. a candidate's core is of an engine no older than the last published one (run 47585975008: the push that merged firefox-72 tested it with
+       the wrapper's main pinning 71.85.0, and the engine refused every launch): refused for a push, the timer and a candidate by hand when the pin's
+       engine is older than last_release, naming both engines; accepted when it is the same or newer; a release is not asked.
    17. the command line: `--resolve-core-ref --wrapper-ref <ref> [--core-ref <ref>]` prints `core_ref=<resolved>` and nothing else, or exits 1
        with `PLAN REFUSED:`; the plan's own command line asks the same resolver.
   kind=red-on-old (a never-merged latitude/*-red-on-old branch is built and only the gtests of the run are run, to prove them red on the old code)
@@ -127,9 +130,9 @@ def fake_core_file(ref, path):
         raise p.PlanError(f"{path} of the core at {ref!r} cannot be read: not found") from None
 
 
-def fake_resolve(wrapper_ref, core_ref):
+def fake_resolve(wrapper_ref, core_ref, **kw):
     """What the plan step does with the API and the tags, on text: the plan's own resolver, offline."""
-    return p.resolve_core_ref(wrapper_ref, core_ref, lambda ref: PYPROJECT, lambda tag: tag in CORE_TAGS, fake_core_file)
+    return p.resolve_core_ref(wrapper_ref, core_ref, lambda ref: PYPROJECT, lambda tag: tag in CORE_TAGS, fake_core_file, **kw)
 
 
 def commit_of(ref):
@@ -296,6 +299,31 @@ def main() -> int:
             failures += 1
         else:
             print(f"ok    {name}")
+    # 16c. The fixture's wrapper pins 68.80.0, the core of firefox-68.
+    for args in (("push", "", "", "main", "", "branch"), ("schedule", "", "", "main", "", "branch"),
+                 ("workflow_dispatch", "candidate", "", "latitude/x", "", "branch")):
+        name = f"a candidate ({args[0]}) after firefox-69 with the core of firefox-68"
+        try:
+            got = plan(*args, last_release="69")
+        except p.PlanError as exc:
+            if "firefox-68" in str(exc) and "firefox-69" in str(exc):
+                print(f"ok    refused: {name}: {exc}")
+            else:
+                print(f"FAIL  refused without naming both engines: {name}: {exc}")
+                failures += 1
+        else:
+            print(f"FAIL  accepted: {name}: {got}")
+            failures += 1
+    for name, args, last in (("a candidate after firefox-68 with the core of firefox-68", ("push", "", "", "main", "", "branch"), "68"),
+                             ("a candidate after firefox-67 with the core of firefox-68", ("workflow_dispatch", "candidate", "", "latitude/x", "", "branch"), "67"),
+                             ("a release of firefox-70 is not asked", ("workflow_dispatch", "release", "firefox-70", "main", "", "branch"), "69")):
+        try:
+            got = plan(*args, last_release=last)
+        except p.PlanError as exc:
+            print(f"FAIL  refused: {name}: {exc}")
+            failures += 1
+        else:
+            print(f"ok    {name}: core_ref {got['core_ref']}")
     for name, last in (("a candidate without the last release", ""), ("a candidate with a last release that is no number", "firefox-62"),
                        ("a candidate with a negative last release", "-1")):
         try:
@@ -444,7 +472,7 @@ def main() -> int:
                 raise p.PlanError(f"{path} of the core at {ref!r} cannot be read") from None
 
         got = p.plan(*args, core_ref=core, wrapper_ref=wrapper, last_release=LAST_RELEASE, wrapper_commit_resolver=fake_commit,
-                     core_ref_resolver=lambda w, c: p.resolve_core_ref(w, c, read, lambda tag: tag in tags, read_core))
+                     core_ref_resolver=lambda w, c, **kw: p.resolve_core_ref(w, c, read, lambda tag: tag in tags, read_core, **kw))
         return got, seen
 
     every = (("push", "", "", "main", "", "branch"), ("schedule", "", "", "main", "", "branch"),
@@ -550,7 +578,7 @@ def main() -> int:
         raise p.PlanError("pyproject.toml cannot be read: no API")
 
     for name, resolver in (("a run with no way to read the pin", None),
-                           ("a pyproject that cannot be read", lambda w, c: p.resolve_core_ref(w, c, unreadable_pin, lambda t: True, fake_core_file))):
+                           ("a pyproject that cannot be read", lambda w, c, **kw: p.resolve_core_ref(w, c, unreadable_pin, lambda t: True, fake_core_file, **kw))):
         for args in every:
             try:
                 got = p.plan(*args, last_release=LAST_RELEASE, core_ref_resolver=resolver, wrapper_commit_resolver=fake_commit)
