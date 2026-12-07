@@ -91,7 +91,7 @@
  },
  {
   "suite": "StealthDeclaredFrameWin",
-  "windows_only": false,
+  "windows_only": true,
   "linux_only": false
  },
  {

@@ -118,6 +118,42 @@ def test_the_elif_and_else_branches_of_a_moz_build_are_read(tmp_path):
     assert by_suite(gtest_list.suites(root)) == {"StealthW": (True, False), "StealthL": (False, True), "StealthNone": (False, False)}
 
 
+#: Two hunks of a hooks.patch on one Mozilla moz.build, as widget/tests/gtest/moz.build's: the first ends in the context of a cocoa block, the second adds
+#: a line inside the WINNT block that only its `@@` header names.
+TWO_HUNKS = """diff --git a/widget/tests/gtest/moz.build b/widget/tests/gtest/moz.build
+--- a/widget/tests/gtest/moz.build
++++ b/widget/tests/gtest/moz.build
+@@ -10,6 +10,7 @@ UNIFIED_SOURCES = [
+     "TestWidgetTouchEventCtors.cpp",
+ ]
++UNIFIED_SOURCES += ["TestStealthBoth.cpp"]  # STEALTH-HOOK(fingerprint/a)
+ 
+ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
+     UNIFIED_SOURCES += [
+@@ -27,6 +29,7 @@ if CONFIG["OS_ARCH"] == "WINNT":
+         "TestWinWindowOcclusionTrackerInteractive.cpp",
+     ]
++    UNIFIED_SOURCES += ["TestStealthWinOnly.cpp"]  # STEALTH-HOOK(fingerprint/a)
+ 
+ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
+     UNIFIED_SOURCES += [
+"""
+
+
+def test_a_line_of_a_second_hunk_is_read_in_its_own_block_and_not_in_the_block_the_first_hunk_ends_in(tmp_path):
+    """The first export of the CI line on the 72 listed StealthDeclaredFrameWin for both platforms: the series' hooks.patch adds its test file under the
+    WINNT block of widget/tests/gtest/moz.build in a second hunk, and the hunks were read as one text, so the line sat in the first hunk's cocoa block,
+    was built on no platform, and the suite was listed for both; the Linux gtest of candidate 47724309750 was red ("the filter names suites that are not
+    there: StealthDeclaredFrameWin"). Each hunk is read alone, from the line its `@@` header names."""
+    root = make_series(tmp_path, {"widget/tests/gtest/TestStealthBoth.cpp": "TEST(StealthBoth, One) {}\n",
+                                  "widget/tests/gtest/TestStealthWinOnly.cpp": "TEST(StealthWinOnly, One) {}\n"}, patch=TWO_HUNKS)
+    assert by_suite(gtest_list.suites(root)) == {"StealthBoth": (False, False), "StealthWinOnly": (True, False)}
+    tree = tree_of({"widget/tests/gtest/moz.build": ('UNIFIED_SOURCES = [\n]\nUNIFIED_SOURCES += ["TestStealthBoth.cpp"]\n'
+                                                    'if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":\n    UNIFIED_SOURCES += []\n'
+                                                    'if CONFIG["OS_ARCH"] == "WINNT":\n    UNIFIED_SOURCES += ["TestStealthWinOnly.cpp"]\n')})
+    assert by_suite(gtest_list.suites(root, tree)) == {"StealthBoth": (False, False), "StealthWinOnly": (True, False)}
+
+
 DIRS_ABOVE = {
     "toolkit/xre/moz.build": ('if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":\n    DIRS += [\n        "dllservices",\n    ]\n'
                               'TEST_DIRS += ["test/gtest"]\n'),
@@ -192,6 +228,7 @@ def test_the_committed_list_holds_every_suite_of_the_series_with_its_platform():
         assert suite in by, suite
     assert by["StealthOwnBinaries"] == (True, False), "toolkit/xre/moz.build builds dllservices, and its gtests, on Windows only"
     assert by["StealthBundleFTFace"] == (False, True) and by["StealthExclusivePort"] == (True, False)
+    assert by["StealthDeclaredFrameWin"] == (True, False), "widget/tests/gtest/moz.build builds its test file under the WINNT block"
     assert {r["suite"] for r in rows} == {s for s, _ in gtest_list.definitions(engine.ROOT)}
 
 

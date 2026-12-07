@@ -91,6 +91,9 @@ def make_series(tmp_path, folders):
                         "hook-budget-raises.json": [], "budget-realign-69.json": []}.items():
         (series / "tools" / name).write_text(json.dumps(empty) + "\n", encoding="utf-8")
     shutil.copy(TOOLS / "hook-names.json", series / "tools" / "hook-names.json")
+    NAMES = Path("platform/ci/src/scripts/ci/export_commit_names.py")           # the rule of the names of the commits the gate runs over origin/main..HEAD
+    (series / NAMES).parent.mkdir(parents=True)
+    shutil.copy(TOOLS.parent / NAMES, series / NAMES)
     ledger = json.loads((TOOLS / "birth-ledger.json").read_text(encoding="utf-8"))
     ledger.update(entries=[], chrome_js_http={})
     (series / "tools" / "birth-ledger.json").write_text(json.dumps(ledger), encoding="utf-8")
@@ -120,7 +123,7 @@ def run_gate(world, gate=None):
 @pytest.fixture(autouse=True)
 def no_engine_tree(monkeypatch):
     """The engine tree's tests need Node and a whole Firefox tree: here they are green, and two tests say what they do."""
-    monkeypatch.setattr(export_gate, "run_engine_tree_tests", lambda source, head: [])
+    monkeypatch.setattr(export_gate, "run_engine_tree_tests", lambda source, head, root=None: [])
 
 
 @pytest.fixture(autouse=True)
@@ -179,7 +182,7 @@ def test_the_engine_tree_tests_run_before_anything_is_written(world, monkeypatch
     series, source, head = world
     order = []
     monkeypatch.setattr(export_gate, "scratch_series", lambda root: order.append("scratch") or pytest.fail("scratch made"))
-    monkeypatch.setattr(export_gate, "run_engine_tree_tests", lambda source, head: order.append("engine tree") or ["a node test is red"])
+    monkeypatch.setattr(export_gate, "run_engine_tree_tests", lambda source, head, root=None: order.append("engine tree") or ["a node test is red"])
     before = snapshot(series)
     with pytest.raises(SystemExit, match="a node test is red") as stopped:
         export_gate.gate(source, head, lambda scratch: order.append("write"), series)
@@ -190,7 +193,7 @@ def test_the_engine_tree_tests_run_before_anything_is_written(world, monkeypatch
 def test_the_engine_tree_tests_come_first_when_all_is_green(world, monkeypatch):
     series, source, head = world
     order = []
-    monkeypatch.setattr(export_gate, "run_engine_tree_tests", lambda source, head: order.append("engine tree") or [])
+    monkeypatch.setattr(export_gate, "run_engine_tree_tests", lambda source, head, root=None: order.append("engine tree") or [])
     monkeypatch.setattr(export_gate, "run_series_check", lambda tree, news=None, compare_base=None: order.append("check") or ([], []))
     monkeypatch.setattr(export_gate, "run_series_tests", lambda tree, tolerate=None, todo=None, compare_base=None: order.append("series tests") or [])
     export_gate.gate(source, head, lambda scratch: order.append("write"), series)

@@ -125,9 +125,5 @@ test('the gtest runs one table through the parser, the accessor and the applicat
   assert.equal(text.match(/for \(const DeclRow& row : kDecls\)/g).length, 2);
   for (const fragment of ['v6=0;p6=', 'v6=1;p6=2606', 'v6=1;p6="', 'nullptr, false', 'v6=2'])
     assert.ok(text.includes(fragment), fragment);
-  // The filter of the candidate runs the suite (checked where the workflow exists).
-  if (fs.existsSync(path.join(TREE, '.github/workflows/release.yml')))
-    assert.match(read('.github/workflows/release.yml'), /StealthDeclaredNetwork\.\*/);
-  else
-    t.diagnostic('.github/workflows/release.yml is absent from this tree: the candidate-filter check is skipped');
+  // The candidate runs every suite of tools/gtest-suites.json, which the series' `check` holds to every suite the source defines.
 });

@@ -83,7 +83,8 @@ jobs:
           set -e
           python3 scripts/release_plan.py --event workflow_dispatch --kind release \
             --release-tag "$RELEASE_TAG" \
-            --core-ref "$CORE_REF" --wrapper-ref "$WRAPPER_REF" > plan.txt
+            --core-ref "$CORE_REF" --wrapper-ref "$WRAPPER_REF" \
+            --gtest-suites .series/tools/gtest-suites.json > plan.txt
           cat plan.txt
           cat plan.txt >> "$GITHUB_OUTPUT"
 

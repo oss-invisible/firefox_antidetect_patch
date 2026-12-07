@@ -85,6 +85,21 @@ jobs:
       wrapper_extras: dev
       retail_firefox: "159.0"
       runners: '["ubuntu-24.04", "windows-latest"]'
+  # THE CORE'S TEST ENVIRONMENT (ci-03), for the core's regression tests that the legs of `gate` run (THE CORE'S REGRESSION TESTS below). The core's tests need the core's own dev set
+  # (pyyaml, responses, the pytest plugins), which is not the wrapper's: the gate's lock above is the wrapper's and has no PyYAML (the core's
+  # tests/test_a_release_is_proved_with_the_wrapper_that_ships_with_it.py imports it: a collection error, exit 4). The lock is the one this tree keeps for the core's checks
+  # (scripts/ci/locks/core-checks.txt, as checks.yml's py-deps-core), and the wheelhouse holds, next to every file it names, the wheel of the core at core_ref, checked against the
+  # core's dev extra. A leg installs it into a venv of its own, offline, and runs the core's pytest from that venv; the gate's own packages are not touched.
+  py-deps-gate-core:
+    name: py-deps-gate-core
+    uses: ./.github/workflows/py-deps.yml
+    with:
+      name: gate-core
+      python: "3.11"
+      lock: scripts/ci/locks/core-checks.txt
+      core_ref: ${{ inputs.core_ref }}
+      core_extras: dev
+      runners: '["ubuntu-24.04", "windows-latest"]'
   # PLAYWRIGHT'S OWN FIREFOX for the legs that drive a stock browser (the fake web's control, the host oracle's on Windows), from a hash-checked archive (ci-03).
   # `playwright install firefox` itself checks only the Content-Length of what it downloads. The wrapper pins the archives it fetches (ci/py-lock/playwright-browsers.json
   # at wrapper_ref: Firefox, FFmpeg and, on Windows, winldd, each with its path on the CDN and its sha256); this job downloads them from Playwright's own hosts, checks every
@@ -174,7 +189,7 @@ jobs:
 
   gate:
     name: gate-${{ matrix.leg }}
-    needs: [linux-deps-gate, py-deps-gate]
+    needs: [linux-deps-gate, py-deps-gate, py-deps-gate-core]
     runs-on: ${{ matrix.runner }}
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
@@ -446,9 +461,9 @@ jobs:
       # (invisible_core/juggler/protocol.py) is generated from the Protocol.js inside the shipped engine and nothing else holds it to it: the
       # wrapper's e2e checks it (`_gen_protocol --check`) only with the core from the index, i.e. after the core is out (core 63.66.0 went out
       # with two hand-edited fields and the wrapper's release PR was the first to see the drift). Here the core is core_ref, the binary is the
-      # one under test, and `publish` waits for this job. One leg: Protocol.js is the same file in every build of an engine.
-      - name: The core's protocol mirror agrees with the binary's Protocol.js (one leg)
-        if: matrix.leg == 'linux-x86_64'
+      # one under test, and `publish` waits for this job. EVERY LEG, against that leg's own binary: Protocol.js is read from the shipped engine of the leg (omni.ja on Windows, a loose
+      # tree on Linux: the two layouts _gen_protocol reads), and a leg that carried another is not seen by a check that reads the other leg's.
+      - name: The core's protocol mirror agrees with the binary's Protocol.js (each leg, its own binary)
         shell: bash
         run: python -m invisible_core.juggler._gen_protocol --check --binary "$(dirname "$FF_EXE")"
       # The native crash of the pytest worker (python.exe, "Windows fatal exception: access violation" in a thread Python has no state for): Windows Error Reporting writes a
@@ -598,6 +613,172 @@ jobs:
           name: host-dump-${{ matrix.leg }}
           path: host-dump
           retention-days: 14
+      # THE CORE'S REGRESSION TESTS (ci-14), on this leg. The core's registry (ci/regressions.json of the core's MAIN) lists the tests that closed a defect, and no round of
+      # the candidate ran them: the core's own CI runs the core, not the candidate's pairing. The ids are read from that registry (never written here), for this system, and
+      # run with pytest against the core at the commit of the wheel this job installed (refs.json of the wheelhouse: the core under test, asserted above to be core_ref's).
+      # ONLY THE ROWS THAT ARE DUE for that core run, by the rule the checker of the verdict applies (hook-tests-judge.yml, `--due-in`): a row is due when its fix commit is
+      # contained in the commit of its repository that the run uses. Here: a row whose fix is in the core is due when `git merge-base --is-ancestor <fix> <core under test>` says
+      # so, on a clone with the whole history of the core (blobs on demand); a fix that is not in the core's history, or an ancestry git cannot read, stops the step. A row whose
+      # fix is in another repository (the test lives in the core's registry, its fix may be elsewhere) is due here when its test file exists in the core under test: whether it is
+      # due is then the checker's to say, and a row it calls due that did not run has no result and is red there. The rows that are not due are printed by name, and not run.
+      # No index: pytest is the core's own test environment's (the venv of the step before: the lock scripts/ci/locks/core-checks.txt, never the gate's lock), the core is fetched by git. The run starts in a folder that has the core at core/ and nothing else (not the wrapper's
+      # checkout: its conftest is not the core's), with the core's own pytest settings but this folder as the rootdir, so every node id and every junit classname carries the
+      # prefix core/ (core.tests.test_x): a wrapper test with the same path can never stand for a core id. The verdict reads this junit with
+      # `ci_regressions.py candidate --registry <core's>=core/` (hook-tests-judge.yml). A part, `junitpart-*`, and not `junit-*`: the named hook tests judge reads every `junit-*`.
+      # THE CORE'S TEST ENVIRONMENT: a venv of its own with the lock of the core's checks (scripts/ci/locks/core-checks.txt, wheelhouse of the run's py-deps-gate-core job) and the wheel
+      # of the core, by name, offline: the core's tests import what the core's dev set holds (PyYAML), which the gate's lock does not. The core in it must be the core under test: the
+      # wheel of this wheelhouse is built from core_ref like the gate's, and refs.json of both must name the same commit and the same sha256.
+      - name: THE CORE'S TEST ENVIRONMENT - the wheelhouse of the run's py-deps-gate-core job
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: py-deps-gate-core-${{ matrix.kind == 'win' && 'windows' || 'linux' }}
+          path: ${{ runner.temp }}/py-deps-core
+      - name: THE CORE'S TEST ENVIRONMENT - the venv of the core's tests, from the wheelhouse alone (no index)
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="$(cd "$RUNNER_TEMP" && pwd)/core-tests-venv"
+          rm -rf "$v"
+          python -m venv "$v"
+          if [ -x "$v/Scripts/python.exe" ]; then vpy="$v/Scripts/python.exe"; else vpy="$v/bin/python"; fi
+          "$vpy" -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps-core" --require-hashes -r "$RUNNER_TEMP/py-deps-core/lock.txt"
+          "$vpy" -m pip install --quiet --no-index --no-deps --find-links "$RUNNER_TEMP/py-deps-core" invisible_core
+          "$vpy" - <<'PY'
+          import json, os
+          gate = json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "py-deps", "refs.json"), encoding="utf-8"))["core"]
+          core = json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "py-deps-core", "refs.json"), encoding="utf-8"))["core"]
+          if (gate["commit"], gate["sha256"]) != (core["commit"], core["sha256"]):
+              raise SystemExit("THE CORE OF THE TEST ENVIRONMENT IS NOT THE CORE UNDER TEST: the gate's wheelhouse says %s (%s), the core's says %s (%s)"
+                               % (gate["commit"], gate["sha256"], core["commit"], core["sha256"]))
+          import sys, yaml  # noqa: F401 - what the core's tests import, from the core's lock
+          print("the core's tests run in %s, the core is %s" % (sys.prefix, core["commit"]))
+          PY
+      - name: THE CORE'S REGRESSION TESTS - the rows of the core's registry for this system that are due, against the core under test
+        shell: bash
+        env:
+          LEG_OS: ${{ matrix.kind == 'linux' && 'linux' || 'windows' }}
+          LEG: ${{ matrix.leg }}
+        run: |
+          set -euo pipefail
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          # The core's pytest is the core's test environment's (the venv of the step before): its `python` first on the PATH, and nothing of the gate's lock.
+          v="$(cd "$RUNNER_TEMP" && pwd)/core-tests-venv"
+          export PATH="$v/Scripts:$v/bin:$PATH"
+          python -c 'import sys, yaml; sys.exit(0 if sys.prefix != sys.base_prefix else "the core tests do not run in the core test environment")'
+          home="$RUNNER_TEMP/regressions-core"
+          rm -rf "$home"
+          mkdir -p "$home/junit"
+          commit="$(python -c 'import json, os; print(json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "py-deps", "refs.json"), encoding="utf-8"))["core"]["commit"])' | tr -d '\r')"
+          for try in 1 2 3; do
+            rm -rf "$home/core"
+            git clone -q --filter=blob:none --no-checkout https://github.com/oss-invisible/core "$home/core" && break
+            [ "$try" != 3 ] || { echo "::error::the core could not be cloned"; exit 1; }
+            sleep 10
+          done
+          git -C "$home/core" checkout -q "$commit"
+          git -C "$home/core" show origin/main:ci/regressions.json > "$home/regressions.json"
+          python - "$home/regressions.json" "$home/core" "$commit" > "$home/ids.txt" <<'PY'
+          import json, os, re, subprocess, sys
+          registry, core, commit = sys.argv[1:4]
+          rows = json.load(open(registry, encoding="utf-8"))
+          def git(*args):
+              return subprocess.run(["git", "-C", core, *args], capture_output=True, text=True)
+          for row in rows:
+              if os.environ["LEG_OS"] not in (row.get("os") or ["linux", "windows"]):
+                  continue
+              test = row["test"]
+              if "::" not in test or test.startswith(("tree:", "gtest:", "xpcshell:")):
+                  sys.exit("the core's registry has a row that is not a pytest id of the core: %s" % test)
+              fix = re.fullmatch(r"([\w.-]+/[\w.-]+)@([0-9a-f]{40})", row.get("fix", ""))
+              if not fix:
+                  sys.exit("the row of %s has no fix commit of the form <owner>/<repo>@<40 hex>: %r" % (test, row.get("fix")))
+              if fix.group(1) == "oss-invisible/core":
+                  if git("cat-file", "-e", fix.group(2) + "^{commit}").returncode != 0:
+                      sys.exit("the fix commit %s of %s is not a commit of the core" % (fix.group(2), test))
+                  answer = git("merge-base", "--is-ancestor", fix.group(2), commit).returncode
+                  if answer not in (0, 1):
+                      sys.exit("git could not say whether %s of %s is in the core under test %s" % (fix.group(2), test, commit))
+                  due = answer == 0
+                  why = "its fix %s is not in the core under test %s" % (fix.group(2), commit)
+              else:
+                  due = os.path.isfile(os.path.join(core, test.split("::", 1)[0]))
+                  why = "its fix is in %s and its test file is not in the core under test %s" % (fix.group(1), commit)
+              if due:
+                  print("core/" + test)
+              else:
+                  print("not due: %s (%s)" % (test, why), file=sys.stderr)
+          PY
+          tr -d '\r' < "$home/ids.txt" > "$home/ids.lf"
+          mapfile -t ids < "$home/ids.lf"
+          echo "the core's regression tests for $LEG_OS that are due in the core under test: ${#ids[@]}"
+          if [ "${#ids[@]}" = 0 ]; then exit 0; fi
+          cd "$home"
+          python -m pytest "${ids[@]}" -c core/pyproject.toml --rootdir . -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs \
+            --junitxml="junit/$LEG.xml"
+      - name: THE CORE'S REGRESSION TESTS - keep the junit (the part of this leg)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junitpart-regressions-core-${{ matrix.leg }}
+          path: ${{ runner.temp }}/regressions-core/junit
+          if-no-files-found: ignore
+          retention-days: 14
+      # THE CORE'S OWN BROWSER TESTS, ON THE CANDIDATE BINARY (the core's `-m e2e`). The core's CI runs its e2e against the engine its seal names (the one already published), never
+      # against the binary of a candidate: a change of the engine that breaks what the core's e2e assert (the engine's tree ends with its client, no crash reporter, no Run key at sign-in) was
+      # seen by nobody before the release. Here the core is the commit of the wheel this job installed (refs.json, asserted above to be core_ref's) and the binary is the one this
+      # leg tests: the core's e2e find it in INVPW_BINARY_PATH (and STEALTHFOX_E2E_BINARY), invisible_core.testing.e2e sets both; the seal is the one this binary was sealed with (gate.seal.json).
+      # WHICH TESTS: the e2e tests of the core that are given the binary - the files of the core's tests/ that name INVPW_BINARY_PATH, computed from the core under test, none written here. The
+      # other e2e files of the core are not about the engine and cannot stand here: they install from the index (test_user_install_e2e, test_repair_through_the_installer_e2e), build the
+      # wheel, or drive a display the core makes (test_headless); this job has no index, and the core runs them in its own job.
+      # NOTHING IS DESELECTED, NARROWED OR SKIPPED BY THIS STEP: every test of the selection is collected and run as it is, `-m e2e` and nothing else (no --deselect, no -k, no plugin). A test
+      # that only one system can run skips on the other, and that skip is excused only by a row of the core MAIN's ci/allowed-skips.json for that system (the verdict, hook-tests-judge.yml); a
+      # skip with no row is red there. The part keeps what the step collected, <leg>.collected (the node ids, one per line), beside the junit: the verdict expects each of them in the junit,
+      # and the count it asks to pass is the collected count less the ids the rows of main excuse on this system. The core has no list of floors for its e2e, so the collection is the floor; an
+      # empty selection is red here.
+      # The run is the core's own checkout at the commit of the wheel (PYTHONPATH=core/src: the core's conftest refuses a package that is not the checkout's), from the core's root, so the node ids are
+      # tests/... as the rows of its list write them; under xvfb-run on Linux like the legs of the wrapper's e2e. A part, `junitpart-core-e2e-<leg>`, and not `junit-*`.
+      - name: THE CORE'S E2E TESTS - the core's browser tests, on the binary of this leg
+        shell: bash
+        timeout-minutes: 15
+        env:
+          LEG: ${{ matrix.leg }}
+        run: |
+          set -euo pipefail
+          export INVISIBLE_CORE_AUTOFIX=off
+          home="$RUNNER_TEMP/core-e2e"
+          rm -rf "$home"
+          mkdir -p "$home/junit"
+          commit="$(python -c 'import json, os; print(json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "py-deps", "refs.json"), encoding="utf-8"))["core"]["commit"])' | tr -d '\r')"
+          for try in 1 2 3; do
+            rm -rf "$home/core"
+            git clone -q --filter=blob:none --no-checkout https://github.com/oss-invisible/core "$home/core" && break
+            [ "$try" != 3 ] || { echo "::error::the core could not be cloned"; exit 1; }
+            sleep 10
+          done
+          git -C "$home/core" checkout -q "$commit"
+          ff="$(python -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$FF_EXE")"
+          seal="$(python -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' gate.seal.json)"
+          cd "$home/core"
+          mapfile -t files < <(grep -l INVPW_BINARY_PATH tests/test_*.py | tr -d '\r')
+          if [ "${#files[@]}" = 0 ]; then echo "::error::no test file of the core under test is given the binary (INVPW_BINARY_PATH)"; exit 1; fi
+          echo "the core's test files that are given the binary: ${files[*]}"
+          export PYTHONPATH="$home/core/src" INVPW_BINARY_PATH="$ff" STEALTHFOX_E2E_BINARY="$ff" INVISIBLE_SEAL_FILE="$seal"
+          PREFIX=""; [ "$RUNNER_OS" = Linux ] && PREFIX="xvfb-run -a"
+          opts=(-m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures)
+          python -m pytest "${opts[@]}" --collect-only -q "${files[@]}" > "$home/collected.txt"
+          cat "$home/collected.txt"
+          n="$(python -c 'import sys; ids = [l.rstrip("\r\n") for l in open(sys.argv[1], encoding="utf-8", errors="replace") if l.startswith("tests/") and "::" in l]; open(sys.argv[2], "w", encoding="utf-8", newline="\n").write("".join(i + "\n" for i in ids)); print(len(ids))' "$home/collected.txt" "$home/junit/$LEG.collected")"
+          echo "the core's e2e tests collected: $n"
+          if [ "$n" -lt 1 ]; then echo "::error::the selection collected no e2e test of the core"; exit 1; fi
+          $PREFIX python -m pytest "${opts[@]}" -v -rs --junitxml="$home/junit/$LEG.xml" "${files[@]}"
+      - name: THE CORE'S E2E TESTS - keep the junit and the collection (the part of this leg)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junitpart-core-e2e-${{ matrix.leg }}
+          path: ${{ runner.temp }}/core-e2e/junit
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Upload the crash dumps of python.exe
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -745,6 +926,21 @@ jobs:
           ref: main
           path: wrapper-main
           fetch-depth: 1
+      # The wrapper's tests of its own regression registry (tests/test_the_regression_registry_is_checked_in_the_pr_round.py) run the checker of the CORE's
+      # main, named by INVISIBLE_CORE_MAIN_CHECKER, as the wrapper's own PR round gives it; without it they are red by design (they never skip). Read from main,
+      # never from core_ref: the judge is main's (ci-14). Candidates 47724309750 and 47731017444 had every wrapper.unit.all leg red on it.
+      - name: Core's main (the regression checker the wrapper's registry tests run)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: core-main
+          fetch-depth: 1
+          sparse-checkout: |
+            scripts/ci_regressions.py
+            scripts/ci_skips.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       # A leg comes first in this file and its row in the wrapper's ci/required-suites.json second: a leg whose suite the list of wrapper_ref does
       # not have yet is SAID (a warning on the run) and does not run its suite or its verdict, instead of failing. Once the row is in the list the
       # leg is bound like every other, and a row can never leave the list (the judge compares it with main's).
@@ -786,6 +982,18 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
+      # The checker of the core's main (checked out above, core-main/) named for the wrapper's tests, as an absolute path of this system (a Windows path on Windows).
+      - name: The wrapper's tests name the checker of the core's main
+        shell: bash
+        run: |
+          set -euo pipefail
+          for needed in core-main/scripts/ci_regressions.py core-main/scripts/ci_skips.py; do
+            if [ ! -f "$needed" ]; then
+              echo "::error::main of oss-invisible/core has no ${needed#core-main/}: the wrapper's tests of its regression registry cannot run"
+              exit 1
+            fi
+          done
+          echo "INVISIBLE_CORE_MAIN_CHECKER=$(python -c 'import pathlib; print(pathlib.Path("core-main/scripts/ci_regressions.py").resolve())')" >> "$GITHUB_ENV"
       # The runner's screen (1024x768 by default) is smaller than the browser window the e2e open (1936x1048 for a 1920x1080 identity), so the
       # OS cursor cannot be parked outside it (tests/_os_cursor.py) and a native move for it reaches the page. 1920x1080 is the largest mode the
       # runner's video device accepts (run 45730213378 of oss-invisible/playwright): it leaves the strip below the window free. Declared here, read back.

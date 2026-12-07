@@ -114,5 +114,38 @@
   "fix": "oss-invisible/firefox_antidetect_patch@9766b198f2ee8d847a4f9e2f833d9986bf40335d",
   "pr": "oss-invisible/firefox_antidetect_patch#112",
   "added": "2026-12-07"
+ },
+ {
+  "test": "tools/tests/test_gtest_list_every_suite.py::test_a_line_of_a_second_hunk_is_read_in_its_own_block_and_not_in_the_block_the_first_hunk_ends_in",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "tools/gtest_list.py read the hunks of a hooks.patch on one moz.build as one text, so a line of the second hunk sat in the block the first ended in: StealthDeclaredFrameWin (Windows only) was listed for both platforms and the Linux gtest of candidate 47724309750 was red",
+  "fix": "oss-invisible/firefox_antidetect_patch@59c1d5746af495ee6f7f60e1a0cdb3447294e850",
+  "pr": "oss-invisible/firefox_antidetect_patch#110",
+  "added": "2026-12-07"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_regressions_rounds.py::test_the_wrapper_legs_name_the_checker_of_the_cores_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the gate's wrapper legs did not set INVISIBLE_CORE_MAIN_CHECKER, which the wrapper's registry tests need since wrapper #622: every wrapper.unit.all leg of candidates 47724309750 and 47731017444 was red",
+  "fix": "oss-invisible/firefox_antidetect_patch@f019b29492e1813cb344612cd5e85cef410600eb",
+  "pr": "oss-invisible/firefox_antidetect_patch#110",
+  "added": "2026-12-07"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_regressions_rounds.py::test_the_series_rows_run_on_each_system_and_reach_the_candidates_verdict",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the candidate's registry judge had no result of the series' Windows rows nor of the rows of platform/ci (their tree junit names tree paths): candidate 47724309750 was red on rows no round of it ran",
+  "fix": "oss-invisible/firefox_antidetect_patch@f019b29492e1813cb344612cd5e85cef410600eb",
+  "pr": "oss-invisible/firefox_antidetect_patch#110",
+  "added": "2026-12-07"
  }
 ]

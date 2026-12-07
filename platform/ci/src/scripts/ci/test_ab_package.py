@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ab_package  # noqa: E402
 import lavapipe_build  # noqa: E402
 import published_release  # noqa: E402
+import py_junit  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 ELF = b"\x7fELF" + b"\x02\x01\x01" + b"\0" * 40
@@ -795,6 +796,8 @@ COMMIT_RULE_DECLARED = {
     "gate.yml::wrapper-e2e": "the tests are the wrapper's, from its own repository at wrapper_ref (the pairing of a binary with a wrapper ref is the caller's: the refs are today's, the bytes are that run's)",
     "verify-assets.yml::drive": "the test is the wrapper's drive gate, from its own repository, on a release's archive; no test of the series runs",
     "publish.yml::publish": "publisher: it seals and uploads the build's archives with the build's own series-commit.txt and runs no test on the binary",
+    "release-closed.yml::rows": "comparator: the preferences of the published binary are dumped by CI code (xpcshell_run.py prefs) and compared with main's "
+                                "tools/prefs-declared.json by main's judge (prefs-stale); no test of the series runs on the binary",
 }
 BINARY_ARTIFACT = re.compile(r"(?<![\w-])(?:asset|gtest-bin)-")
 BINARY_ARCHIVE = re.compile(r"stealth|\*\.tar\.gz|\*\.zip")
@@ -1852,17 +1855,9 @@ def test_the_workflow_step_passes_rows_at_the_newer_commit_and_the_newer_is_rele
 
 
 def cases() -> list:
-    """The tests above as (name, ok) pairs, for scripts/ci/test_ci.py, which the plan job runs (a test that no job runs is deleted)."""
-    found = []
-    for name, function in sorted(globals().items()):
-        if name.startswith("test_") and callable(function):
-            try:
-                function()
-                ok = True
-            except AssertionError:
-                ok = False
-            found.append(("package A/B: " + name[len("test_"):].replace("_", " "), ok))
-    return found
+    """The tests above as (title, ok) pairs, for scripts/ci/test_ci.py, which the plan job runs (a test that no job runs is deleted); each also knows its function's name
+    (py_junit.Case.name), which is the name of its testcase in the junit test_ci.py writes."""
+    return py_junit.cases_of(globals(), "package A/B: ")
 
 
 if __name__ == "__main__":
