@@ -66,6 +66,11 @@ whose section of the patch differs between the two commits. A package file is ex
      one of the files that build's key reads (lavapipe_build.INPUTS: tree paths and globs, `*` never crosses `/`); the whole file is explained
   4. the build's own flags page (chrome/toolkit/content/global/buildconfig.html, in omni.ja: about:buildconfig, which prints the configure flags)  ->  a
      changed .mozconfig or scripts/ci/mozconfig.py (BUILD_FLAGS_SOURCES): the page prints the flags those files set (CFLAGS, CXXFLAGS, ...); a web page cannot read it
+  5. a changed scripts/linux_sanitize.py  ->  a changed text file (a member of a .ja too) with the same number of lines on both sides whose every differing
+     line is the same line once each /home/<name> of the published side has become the home template of linux_sanitize (the template padded to the length of
+     that path the way linux_sanitize pads it: its _same_length and _HOME_TEMPLATE, no copy here): the sanitizer rewrote the build user's home, and the
+     published package was sanitized by the older version. The candidate's line must carry the template at every such place, so a line that keeps a host
+     home, or differs in anything else, stays red. The report says it ("sanitized_homes": the lines, and "explained": scripts/linux_sanitize.py).
 A file ADDED to the package is explained by the same rule (the new file of ours that the series adds, named by its source: StealthAtoms.sys.mjs under
 juggler/, StealthLaunchCounterLoader.sys.mjs in browser/components/): it is then reported with its source and is not red; an added file that no source maps to is red.
 A changed source that maps to nothing is no reason: a package file that changed and that no source maps to is red. A hooks.patch is named by its files,
@@ -91,6 +96,9 @@ from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # the sibling module, whichever directory the script is run from
 import lavapipe_build  # noqa: E402
+# scripts/linux_sanitize.py lies one directory above this one in both layouts (Firefox tree: scripts/ci/ -> scripts/; series: platform/ci/src/scripts/ci/ -> platform/ci/src/scripts/)
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import linux_sanitize  # noqa: E402
 
 JA_EXTS = (".ja", ".xpi", ".jar")
 BINARY_KINDS = {"elf", "so", "pe", "dll", "exe", "chk", "ja"}
@@ -767,6 +775,27 @@ def build_identity(old: bytes, new: bytes) -> list:
     return sorted(tokens)
 
 
+SANITIZER_SOURCE = "scripts/linux_sanitize.py"
+_HOME_PATH = re.compile(r"/home/[A-Za-z0-9_.-]+")
+
+
+def _home_rewritten(published: str, candidate: str) -> bool:
+    """True when the candidate's line is the published one with each /home/<name> replaced by the home template of linux_sanitize, padded to that path's length."""
+    def template(m):
+        return linux_sanitize._same_length(linux_sanitize._HOME_TEMPLATE, len(m.group(0))).decode()
+    return _HOME_PATH.sub(template, published) == candidate
+
+
+def sanitized_homes(old: bytes, new: bytes) -> int:
+    """How many lines differ, when the two texts have the same number of lines and every differing line is a build home that the sanitizer rewrote
+    (_home_rewritten); 0 otherwise (also when no line differs)."""
+    a, b = _text(old), _text(new)
+    if len(a) != len(b):
+        return 0
+    differing = [(x, y) for x, y in zip(a, b) if x != y]
+    return len(differing) if all(_home_rewritten(x, y) for x, y in differing) else 0
+
+
 def unified_diff(old: bytes, new: bytes, cap: int = DIFF_LINES) -> list:
     """The unified diff of two texts (one line of context), at most `cap` lines, each at most DIFF_LINE_CHARS characters, then a line saying how many more."""
     lines = list(difflib.unified_diff(_text(old), _text(new), "published", "candidate", n=1, lineterm=""))
@@ -789,6 +818,7 @@ def compare(published: dict, candidate: dict, sources=(), published_archive=None
     out = {k: [] for k in ("added", "missing", "changed_binary", "changed_ja_entry", "changed_build_identity", "changed_non_binary")}
     same = 0
     changed = []
+    sanitizer_changed = SANITIZER_SOURCE in set(sources)
     for path in sorted(set(pub) | set(cand)):
         a, b = pub.get(path), cand.get(path)
         if a is None:
@@ -810,6 +840,10 @@ def compare(published: dict, candidate: dict, sources=(), published_archive=None
         if path in old_data and path in new_data:
             row["diff"] = unified_diff(old_data[path], new_data[path])
             row["build_identity"] = build_identity(old_data[path], new_data[path])
+            if sanitizer_changed and not row["build_identity"] and not row["explained"]:
+                row["sanitized_homes"] = sanitized_homes(old_data[path], new_data[path])
+                if row["sanitized_homes"]:
+                    row["explained"] = [SANITIZER_SOURCE]
         # green when the build wrote the whole difference (proved by the content) or a source of ours explains it; compiled files are only reported
         row["red"] = not compiled and not row["build_identity"] and not row["explained"]
         if "!" in path:
@@ -854,6 +888,8 @@ def summary(report: dict, limit: int = 40) -> str:
                 mark = "  (explained by %s)" % ", ".join(row["explained"])
             elif row.get("build_identity"):
                 mark = "  (build identity: %s)" % ", ".join(row["build_identity"])
+            elif row.get("sanitized_homes"):
+                mark = "  (explained by %s: the build home of %d lines is rewritten to its template)" % (SANITIZER_SOURCE, row["sanitized_homes"])
             elif row["explained"]:
                 mark = "  (explained by %s)" % ", ".join(row["explained"])
             elif row["red"]:
