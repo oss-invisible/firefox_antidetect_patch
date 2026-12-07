@@ -1568,8 +1568,9 @@ def test_every_declared_row_of_scripts_ci_ab_intended_imports_json_finds_its_cal
     rows = ab_package.load_intended()
     failing = ["%s %s %s (%s): %s" % (r["os"], r["library"] or "(unversioned)", r["symbol"], r["source"], ab_package.check_row(r)) for r in rows if ab_package.check_row(r)]
     assert not failing, "; ".join(failing)
-    assert {(r["os"], r["library"], r["symbol"]) for r in rows} == {("linux", "", "FcConfigCreate"), ("linux", "", "FcConfigSetRescanInterval"),
-                                                                    ("linux", "", "FcConfigSetCurrent"), ("windows", "user32.dll", "IsZoomed")}, rows
+    # The exact set the file declares today: none. The 72's four (FcConfigCreate, FcConfigSetRescanInterval, FcConfigSetCurrent on Linux, IsZoomed on
+    # Windows) are imported by the published firefox-72, so their rows are stale (series run 47691111689); a release that adds a host import adds its row here.
+    assert {(r["os"], r["library"], r["symbol"]) for r in rows} == set(), rows
     assert all(r["why"].strip() for r in rows), rows
 
 
