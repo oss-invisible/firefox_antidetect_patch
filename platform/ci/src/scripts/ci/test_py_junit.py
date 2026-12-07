@@ -12,6 +12,7 @@ import contextlib
 import io
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -86,6 +87,81 @@ def cases() -> list:
         add("ran: one passed test among the errors is green", run(err + passed)[0] == 0)
         add("ran: a failed test is green, it ran (its verdict is the judge's)", run(failed)[0] == 0 and run(err + failed)[0] == 0)
         add("ran: a missing file is red", run(None)[0] == 1)
+
+    # --- the plan's own tests (scripts/ci/test_ci.py --junit): one testcase per case, named so that a registry row finds it
+    FLAGS = "test_the_flags_page_is_explained_by_a_changed_mozconfig_or_the_ci_layer_of_it"
+
+    def green():
+        pass
+
+    def red():
+        assert 1 == 2, "the flags page is not explained"
+
+    ns = {FLAGS: green, "test_a_red_one": red, "helper_not_a_test": green, "ROOT": 1}
+    got = pj.cases_of(ns, "package A/B: ")
+    add("cases_of: the test_* functions, in name order, as (title, ok) pairs (what every cases() returns: `for title, ok in found` still works) that also carry the function's name; "
+        "the title is the label + the name without test_, underscores as spaces",
+        [tuple(c) for c in got] == [("package A/B: a red one", False), ("package A/B: the flags page is explained by a changed mozconfig or the ci layer of it", True)]
+        and [c.name for c in got] == ["test_a_red_one", FLAGS] and all(isinstance(c, tuple) and len(c) == 2 for c in got))
+    add("cases_of: a failed assertion is a red case with its traceback as the detail, a green one has none",
+        "the flags page is not explained" in got[0].detail and "AssertionError" in got[0].detail and got[1].detail == "")
+
+    def root_of(path: Path) -> ET.Element:
+        return ET.parse(path).getroot()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / "junit-py" / "checks" / "plan-tests.xml"  # the folder does not exist yet: the writer makes it
+        entries = [("test_ab_package", c) for c in got] + [("test_ci", ("asset names as the release has always published them", True)),
+                                                         ("test_ci", ("a hand-written case that fails", False))]
+        pj.write_cases(target, entries)
+        found = list(root_of(target).iter("testcase"))
+        by = {(c.get("classname"), c.get("name")): c for c in found}
+        add("write_cases: one testcase per case, classname the module's dotted path in the tree (scripts.ci.<module>), name the test function; a hand-written case, which has no function, is named by its title",
+            len(found) == len(entries) == 4 and set(by) == {("scripts.ci.test_ab_package", "test_a_red_one"), ("scripts.ci.test_ab_package", FLAGS),
+                                                            ("scripts.ci.test_ci", "asset names as the release has always published them"),
+                                                            ("scripts.ci.test_ci", "a hand-written case that fails")})
+        red_case = by[("scripts.ci.test_ab_package", "test_a_red_one")]
+        suite = root_of(target).find("testsuite")
+        add("write_cases: a case that failed is a <failure> carrying its text, one that passed has no child, and the suite counts them (the file is there although cases failed)",
+            red_case.find("failure") is not None and "the flags page is not explained" in red_case.find("failure").text and red_case.find("error") is None
+            and list(by[("scripts.ci.test_ab_package", FLAGS)]) == [] and by[("scripts.ci.test_ci", "a hand-written case that fails")].find("failure") is not None
+            and suite.get("tests") == "4" and suite.get("failures") == "2" and suite.get("errors") == "0")
+
+        # a module that stops (an exception out of its cases()) is an <error>, whatever the other modules did
+        try:
+            raise RuntimeError("boom in cases()")
+        except RuntimeError:
+            stopped = pj.stopped("test_gate_legs")
+        pj.write_cases(target, [("test_gate_legs", c) for c in stopped])
+        err = list(root_of(target).iter("testcase"))
+        add("write_cases: a module that stopped is one <error> testcase of its classname, with the traceback, not a <failure>",
+            len(err) == 1 and err[0].get("classname") == "scripts.ci.test_gate_legs" and err[0].find("error") is not None and err[0].find("failure") is None
+            and "boom in cases()" in err[0].find("error").text and root_of(target).find("testsuite").get("errors") == "1")
+        pj.write_cases(target, [("test_ci", ("a title with a control character \x01 and è", False))])
+        add("write_cases: a character XML cannot hold does not make the junit unreadable (it would be a missing junit: every row of it without a result)",
+            len(list(root_of(target).iter("testcase"))) == 1)
+
+        # the id the regression checker builds: core main's ci_skips.Case takes the classname's path up to the first module named test_* (or the longest prefix that is a file under the
+        # root) as the file, the rest of the classname as the class, then the name: `<path>.py::<name>`; the registry row `tree:<that>` is matched after the prefix is cut
+        pj.write_cases(target, [("test_ab_package", c) for c in got])
+        case = next(c for c in root_of(target).iter("testcase") if c.get("name") == FLAGS)
+        parts = case.get("classname").split(".")
+        first = next(i for i, part in enumerate(parts) if part.startswith("test_"))
+        node = "::".join(x for x in ("/".join(parts[:first + 1]) + ".py", "::".join(parts[first + 1:]), case.get("name")) if x)
+        add("the node id of the flags-page test in this junit is scripts/ci/test_ab_package.py::" + FLAGS + " (the row `tree:` + that, os linux)",
+            node == "scripts/ci/test_ab_package.py::" + FLAGS)
+
+    import test_ab_package
+    ab_source = (HERE / "test_ab_package.py").read_text(encoding="utf-8")
+    add("test_ab_package: the flags-page test exists under that very name, and its cases() takes (title, name) from the function through py_junit.cases_of, not from a title turned back into a name",
+        callable(getattr(test_ab_package, FLAGS, None)) and 'return py_junit.cases_of(globals(), "package A/B: ")' in ab_source and 'replace("_", " ")' not in ab_source)
+    ci_source = (HERE / "test_ci.py").read_text(encoding="utf-8")
+    add("test_ci.py: --junit writes the junit of every case (its own, each module's, the floors') before the verdict is printed, whatever the cases said; no module's cases() is called outside `safe`, "
+        "which turns a module that raises into one errored case, so one module that stops neither hides the others nor ends the file with no junit",
+        'if "--junit" in sys.argv:' in ci_source and 'py_junit.write_cases(sys.argv[sys.argv.index("--junit") + 1], entries)' in ci_source
+        and ci_source.index("py_junit.write_cases(") < ci_source.index('print(("ok    "') and ".cases()" not in ci_source.replace("def cases()", "")
+        and "py_junit.stopped(module)" in ci_source and ci_source.count('entries.append(("test_ci", cases[-1]))') == 2
+        and "entries += [(module, case) for case in found]" in ci_source)
     return out
 
 

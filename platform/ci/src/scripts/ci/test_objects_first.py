@@ -7,14 +7,19 @@
      a parent's moz.build lists belongs to the parent, a directory this build does not configure is not a target, and the top of the tree never is;
   3. mach stops at the first directory that fails: the step then runs each directory on its own, and every error of every directory is reported;
   4. the whole step on a real git history (a tag commit and the series on it): the list, the summary, the exit code, the events;
-  5. every suite of the series (tools/gtest-suites.json) is in the gtest filter, and the suites that exist on one platform only are known to gtest_run.py.
+  5. the gtest suites come from ONE list, the series' tools/gtest-suites.json (a fixture of its shape here): the plan's default filter names every suite of it, a
+     suite added to it is in the filter with no other change, gtest_run.py takes the suites of the other platform from it (a Linux-only suite is no loss on the
+     Windows leg and the other way round, also for a suite no hand list ever held), the series' judge reads the same table from `NOT_ON`, and a missing or wrong
+     file is red with the reason.
 
     python3 scripts/ci/test_objects_first.py        (or python -m pytest scripts/ci/test_objects_first.py)
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,6 +30,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 
 import gtest_run  # noqa: E402
+import gtest_suites  # noqa: E402
 import objects_first as o  # noqa: E402
 import phase  # noqa: E402
 import release_plan  # noqa: E402
@@ -34,14 +40,8 @@ CLANG = " 0:45.12 %s/dom/base/Foo.cpp:12:3: error: use of undeclared identifier 
 CLANG_CL = "gfx/thebes/Bar.cpp(7,2): error: no member named 'baz' in 'Qux'"
 FATAL = "%s/netwerk/test/gtest/TestStealthX.cpp:3:10: fatal error: 'Missing.h' file not found" % ROOT
 
-# Every suite the series defines, with its platform: tools/gtest-suites.json, which the export writes from the sources (tools/gtest_list.py) and which
-# checks.yml puts at .series in the tree this runs from. A list written here by hand missed three suites of the 72 and only the candidate saw it.
-SERIES_SUITES = HERE.parent.parent / ".series" / "tools" / "gtest-suites.json"
-
-
-def series_suites() -> list:
-    assert SERIES_SUITES.is_file(), "%s is not there: this test reads the suites of the series from it" % SERIES_SUITES
-    return json.loads(SERIES_SUITES.read_text(encoding="utf-8"))
+#: The series' tools/gtest-suites.json as the series writes it (a fixture of the same shape): the one list of suites and of the platform each one is on.
+SUITES_FILE = HERE / "testdata" / "gtest-suites.json"
 
 
 # ── 1. the errors ───────────────────────────────────────────────────────────────────────────
@@ -277,25 +277,103 @@ def test_annotations_are_warnings_when_the_step_does_not_fail():
 
 # ── 5. the gtest filter and the platforms ───────────────────────────────────────────────────
 
-def test_every_suite_of_ours_is_in_the_candidates_filter():
-    named = set(release_plan.DEFAULT_GTEST_FILTER.split(":"))
-    suites = series_suites()
-    assert len(suites) > 50, "%d suites in %s" % (len(suites), SERIES_SUITES)
-    assert [r["suite"] for r in suites if "%s.*" % r["suite"] not in named] == []
-    # a suite of one platform is not missing on the other: gtest_run.py knows it
-    assert [r["suite"] for r in suites if r["windows_only"] and r["suite"] not in gtest_run.NOT_ON["linux"]] == []
-    assert [r["suite"] for r in suites if r["linux_only"] and r["suite"] not in gtest_run.NOT_ON["win"]] == []
-    assert "StealthStartupCache.*" in named and "StartupCache.WritesNeverLowerIOPriority" not in named
+def _rows():
+    return gtest_suites.load(SUITES_FILE)
 
 
-def test_suites_of_one_platform_are_not_missing_on_the_other():
-    listing = ["StealthFcFontList", "StealthFontMetrics", "StealthMediaDeclaration"]
-    on_linux = gtest_run.missing_suites(release_plan.DEFAULT_GTEST_FILTER, listing + ["Idwr"], "linux")
-    assert "StealthFcFontList" not in on_linux and "StealthBundledCollection" not in on_linux and "StealthOwnBinaries" not in on_linux
-    assert "StealthExclusivePort" not in on_linux  # Windows only: TestStealthExclusivePort.cpp is built there only
-    on_win = gtest_run.missing_suites(release_plan.DEFAULT_GTEST_FILTER, ["StealthBundledCollection", "StealthOwnBinaries"], "win")
-    assert "StealthFcFontList" not in on_win and "StealthFontMetrics" not in on_win and "StealthBundledCollection" not in on_win
-    assert "StealthMediaDeclaration" in on_win               # a suite both platforms build, absent: that is the error
+def _series_with(tmp: Path, rows: list) -> Path:
+    """A series' tree as the jobs have it: tools/gtest-suites.json at the root and the CI scripts under platform/ci/src/scripts/ci/. -> the copy of gtest_run.py."""
+    (tmp / "tools").mkdir(parents=True)
+    (tmp / "tools" / "gtest-suites.json").write_text(json.dumps(rows, indent=1) + "\n", encoding="utf-8")
+    scripts = tmp / "platform" / "ci" / "src" / "scripts" / "ci"
+    scripts.mkdir(parents=True)
+    for name in ("gtest_run.py", "gtest_suites.py"):
+        shutil.copy(HERE / name, scripts / name)
+    return scripts / "gtest_run.py"
+
+
+def _load_as_the_judge_does(path: Path):
+    """tools/hook_tests_judge.py loads the gtest_run.py a job ran by its path, for its NOT_ON and NOT_ON_TESTS."""
+    spec = importlib.util.spec_from_file_location("gtest_run_for_judge", str(path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_default_filter_names_every_suite_of_the_series_list_and_nothing_else():
+    rows = _rows()
+    named = release_plan.suites_json.default_filter(rows).split(":")
+    assert named == ["%s.*" % row["suite"] for row in rows]
+    assert "StealthBundleFTFace.*" in named and "StealthStartupCache.*" not in named
+    grown = rows + [{"suite": "StealthANewSuite", "windows_only": False, "linux_only": False}]
+    assert gtest_suites.default_filter(grown).split(":")[-1] == "StealthANewSuite.*" and gtest_suites.default_filter(grown).count(":") == len(rows)
+
+
+def test_a_suite_of_one_platform_is_not_missing_on_the_other_and_the_real_case_is_in_it():
+    rows = _rows()
+    default = gtest_suites.default_filter(rows)
+    absent = gtest_run.not_on(rows)
+    # the real case: StealthBundleFTFace is Linux-only, and a Windows leg that named it said "the filter names suites that are not there"
+    assert "StealthBundleFTFace" in absent["win"] and "StealthBundleFTFace" not in absent["linux"]
+    on_win = ["StealthBundledCollection", "StealthFontList", "StealthWebGPUAdapter", "StealthMediaDeclaration"]
+    on_linux = ["StealthFcFontList", "StealthFontMetrics", "StealthMediaDeclaration"]
+    missing_on_win = gtest_run.missing_suites(default, on_win, absent["win"])
+    missing_on_linux = gtest_run.missing_suites(default, on_linux, absent["linux"])
+    assert "StealthBundleFTFace" not in missing_on_win and "StealthFcFontList" not in missing_on_win and "StealthFontMetrics" not in missing_on_win
+    assert "StealthBundledCollection" not in missing_on_linux and "StealthBundleDWrite" not in missing_on_linux and "StealthWebGPUAdapter" not in missing_on_linux
+    assert "StealthBundleFTFace" in missing_on_linux          # a suite this platform has, absent: that is the error
+    assert "StealthAudioNoise" in missing_on_win and "StealthAudioNoise" in missing_on_linux       # a suite both platforms have, absent
+    # a suite that no hand list ever held, marked for one platform: the other platform does not ask for it
+    rows = rows + [{"suite": "StealthANewLinuxSuite", "windows_only": False, "linux_only": True}, {"suite": "StealthANewWindowsSuite", "windows_only": True, "linux_only": False}]
+    absent = gtest_run.not_on(rows)
+    assert gtest_run.missing_suites(gtest_suites.default_filter(rows), on_win, absent["win"]).count("StealthANewLinuxSuite") == 0
+    assert gtest_run.missing_suites(gtest_suites.default_filter(rows), on_linux, absent["linux"]).count("StealthANewWindowsSuite") == 0
+    assert "StealthANewWindowsSuite" in gtest_run.missing_suites(gtest_suites.default_filter(rows), on_win, absent["win"])
+
+
+def test_the_series_judge_reads_the_same_table_from_NOT_ON():
+    with tempfile.TemporaryDirectory() as tmp:
+        rows = _rows() + [{"suite": "StealthANewLinuxSuite", "windows_only": False, "linux_only": True}]
+        module = _load_as_the_judge_does(_series_with(Path(tmp), rows))
+        assert module.NOT_ON["win"] == {"StealthBundleFTFace", "StealthFcBundleFonts", "StealthFcFontList", "StealthFontMetrics", "StealthGlyphCoverage",
+                                        "StealthWebGPUBundledVulkan", "StealthANewLinuxSuite"}
+        assert module.NOT_ON["linux"] == {"StealthBundleDWrite", "StealthBundledCollection", "StealthFontList", "StealthTextQuality", "StealthWebGPUAdapter",
+                                          "StealthWindowInputDesktop"}
+        assert "StealthGLMultisample.BasicRenderDriverBlendsIntoAMultisampledTarget" in module.NOT_ON_TESTS["linux"]    # the single tests are still its own
+
+
+def test_a_gtest_run_that_cannot_read_the_series_list_is_red_with_the_reason():
+    with tempfile.TemporaryDirectory() as tmp:
+        deep = Path(tmp) / "a" / "b" / "c" / "d" / "e" / "f"
+        deep.mkdir(parents=True)
+        shutil.copy(HERE / "gtest_run.py", deep / "gtest_run.py")
+        shutil.copy(HERE / "gtest_suites.py", deep / "gtest_suites.py")
+        module = _load_as_the_judge_does(deep / "gtest_run.py")
+        try:
+            module.NOT_ON
+        except AttributeError as exc:
+            assert "tools/gtest-suites.json" in str(exc)
+        else:
+            raise AssertionError("a gtest_run.py outside a series had a NOT_ON")
+        assert not hasattr(module, "WINDOWS_ONLY") and not hasattr(module, "LINUX_ONLY")
+    said = []
+    assert gtest_run.run(Path(tmp) / "nothing", "StealthA.*", out=said.append) == 2 and "tools/gtest-suites.json" in said[0]
+    for text, reason in (("", "not JSON"), ("[]", "non-empty array"), ('[{"suite": "A"}]', "record 0"),
+                         ('[{"suite": "A", "windows_only": true, "linux_only": true}]', "on no platform"),
+                         ('[{"suite": "A", "windows_only": false, "linux_only": false}, {"suite": "A", "windows_only": false, "linux_only": false}]', "twice")):
+        try:
+            gtest_suites.parse(text)
+        except gtest_suites.Unavailable as exc:
+            assert reason in str(exc)
+        else:
+            raise AssertionError("%r was taken as the series' list" % text)
+    for missing in (None, "", str(SUITES_FILE) + ".gone"):
+        try:
+            gtest_suites.load(missing)
+        except gtest_suites.Unavailable as exc:
+            assert "tools/gtest-suites.json" in str(exc) or "gone" in str(exc)
+        else:
+            raise AssertionError("a list that is not there was taken")
 
 
 def main() -> int:

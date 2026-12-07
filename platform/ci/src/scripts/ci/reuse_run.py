@@ -8,7 +8,7 @@ again, with the refs of today, on the bytes that exist. republish.yml does that 
 It reuses a run only when ALL of this holds, and otherwise the run builds as it always did:
   * the event is a PUSH to MAIN and the plan says it is a candidate. Never the weekly run (the compile cache is per branch and dies after seven days
     unused: Monday's run must really compile, to keep main's warm: a release is 43 minutes with the cache and 75 without), never a dispatch, never a
-    release, never a re-launch;
+    release;
   * the run was green (the whole run: its gate, its gtests), is less than MAX_AGE_DAYS old, and is not this one;
   * its artifacts still exist: `asset-linux-x86_64`, `asset-win-x86_64` and `source-commit` (retention 7 days) are not expired;
   * its gtests ran, when this run's would: the reports of BOTH legs exist (`gtest-reports-linux-x86_64`, `gtest-reports-win-x86_64`) and each one counts

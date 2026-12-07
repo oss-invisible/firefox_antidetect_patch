@@ -333,7 +333,8 @@ def test_the_scan_is_a_step_of_the_checks_workflow_right_after_the_materialize_s
     text = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
     materialize = text.index("engine.py materialize --into source")
     step = text.index("python .series/tools/births.py --tree source")
-    assert materialize < step < text.index("repository: oss-invisible/core")
+    # the core's checkout of the SAME job comes after the scan; another job of the file (the registry check) may check the core out earlier
+    assert materialize < step < text.index("repository: oss-invisible/core", materialize)
     assert text[:step].count("- name:") - text[:materialize].count("- name:") == 1       # the step that follows the materialize step
 
 

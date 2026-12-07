@@ -10,7 +10,7 @@
        changes is a decision and changes this test;
     4. the repository's sccache lines go, case-insensitive (SCCACHE_CACHE_SIZE
        too), its comments stay;
-    5. compile_cache=gha without the pinned sccache's path is refused;
+    5. compile_cache=disk without the pinned sccache's path is refused;
     5b. parallelism: 4 by default with GitHub's file unchanged, on the node
         min(CPU, RAM GB / 2);
     6. every layer writes its reason into the file;
@@ -28,7 +28,10 @@
    11. a build input that moves is logged with who was running, and one whose
        content changed is refused.
 
-    python3 scripts/ci/test_ci.py
+    python3 scripts/ci/test_ci.py [--titles FILE] [--junit FILE]
+
+  --junit FILE: the junit of every case this file runs, its own and each module's (py_junit.write_cases: one testcase per case, classname `scripts.ci.<module>`, name the
+  test function, so a registry row `tree:scripts/ci/<module>.py::<test function>` has its result), written whether cases failed or not; the exit code is the cases'.
 """
 from __future__ import annotations
 
@@ -43,9 +46,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import floors_judge  # noqa: E402
 import legs  # noqa: E402
 import mozconfig  # noqa: E402
 import phase  # noqa: E402
+import py_junit  # noqa: E402
 import report  # noqa: E402
 import test_red_on_old as red_on_old  # noqa: E402
 
@@ -73,7 +78,7 @@ def expected(leg, cache):
     lines = ["ac_add_options --enable-release", "ac_add_options --disable-debug-symbols",
              'export CFLAGS="${CFLAGS:+$CFLAGS }-Werror=thread-safety-analysis"',
              'export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-Werror=thread-safety-analysis"']
-    if cache == "gha":
+    if cache == "disk":
         lines += ["ac_add_options --with-ccache=/s/sccache", "mk_add_options 'export RUSTC_WRAPPER=/s/sccache'"]
     lines += ["ac_add_options --enable-debug-symbols=-gline-tables-only",
               "mk_add_options 'export RUSTFLAGS=-Cdebuginfo=line-tables-only'"]
@@ -126,7 +131,7 @@ def main() -> int:
     cases.append(("asset names as the release has always published them", names == {
         "linux-x86_64": "firefox-157.0.1-stealth-linux-x86_64.tar.gz",
         "win-x86_64": "firefox-157.0.1-stealth-win-x86_64.zip"}))
-    # Federico, 2026-11-04: no linux-arm64 from firefox-56 on, and always both legs.
+    # No linux-arm64 from firefox-56 on, and always both legs.
     cases.append(("two legs, Linux and Windows x86_64, both on the node, no arm64",
                   [l.leg for l in legs.LEGS] == ["linux-x86_64", "win-x86_64"] and all(l.node and not l.runner for l in legs.LEGS)))
     inc = json.loads(legs.matrix("157.0.1"))["include"]
@@ -135,7 +140,7 @@ def main() -> int:
                   len(inc) == 2 and all(need <= set(e) for e in inc)))
 
     for leg in ("linux-x86_64", "win-x86_64"):
-        for cache in ("gha", "off"):
+        for cache in ("disk", "off"):
             got = mozconfig.active(compose(leg, cache))
             cases.append(("the decided flags, %s, compile_cache=%s" % (leg, cache), got == expected(leg, cache)))
     # The thread-safety analysis is an error for all our code: the base file sets it
@@ -166,11 +171,11 @@ def main() -> int:
 
     def gha_without_path():
         try:
-            compose("linux-x86_64", "gha", sccache="")
+            compose("linux-x86_64", "disk", sccache="")
         except ValueError:
             return True
         return False
-    cases.append(("compile_cache=gha without the sccache path is refused", gha_without_path()))
+    cases.append(("compile_cache=disk without the sccache path is refused", gha_without_path()))
     plain = mozconfig.compose(BASE, legs.by_name("linux-x86_64"), mozconfig.Plan("off", "", Path("pgo"), fake_pgo))
     wide = mozconfig.compose(BASE, legs.by_name("linux-x86_64"), mozconfig.Plan("off", "", Path("pgo"), fake_pgo, 30))
     cases.append(("parallelism: 4 unless the plan says otherwise, and only that line and its reason change",
@@ -508,7 +513,7 @@ def main() -> int:
         cases.append(("gtests: the workflow can be read (PyYAML is missing)", False))
     else:
         doc = yaml.safe_load(rel)
-        gt_input = doc[True]["workflow_dispatch"]["inputs"]["gtests"]
+        gt_inputs = doc[True]["workflow_dispatch"]["inputs"]
         gt_step = [s for s in doc["jobs"]["build"]["steps"] if s.get("name", "").startswith("Engine gtests")]
         steps = {s.get("name", ""): s for s in doc["jobs"]["build"]["steps"]}
         again = steps.get("Compile cache - restore again if the first brought nothing", {})
@@ -517,9 +522,9 @@ def main() -> int:
                       "steps.cache-restore.outputs.cache-matched-key == ''" in again.get("if", "")
                       and again.get("with", {}).get("restore-keys") == "sccache-${{ matrix.leg }}-"
                       and "builds cold" in said.get("run", "") and "GITHUB_STEP_SUMMARY" in said.get("run", "")))
-        cases.append(("gtests: an input, off by default; the build job has no gtest step of its own (both legs compile on the node, which only builds them: a step gated to a "
+        cases.append(("gtests: no input (a candidate always runs them); the build job has no gtest step of its own (both legs compile on the node, which only builds them: a step gated to a "
                       "GitHub runner could never run), the gtests run in the jobs gtest-linux and gtest-cross",
-                      gt_input["type"] == "boolean" and gt_input["default"] is False and not gt_step
+                      "gtests" not in gt_inputs and not gt_step
                       and all(j in doc["jobs"] for j in ("gtest-linux", "gtest-cross"))))
         # A cross-compiled leg's runner cannot execute what it builds (run 41232307511:
         # "Exec format error" on firefox.exe): its gtests are built there and run by a
@@ -562,7 +567,7 @@ def main() -> int:
                       and 0 <= lvp_at < names.index("Package + validate")
                       and lvp_at < min(i for i, n in enumerate(names) if n.startswith("The node - its gtest binaries"))
                       and "lavapipe_build.py --key" in key.get("run", "")
-                      and len(kept) == 2 and all("compile_cache == 'gha'" in st.get("if", "") for st in kept)
+                      and len(kept) == 2 and all("compile_cache == 'disk'" in st.get("if", "") for st in kept)
                       and '"$STAGING/lavapipe/"' in pkg and "linux-x86_64" in pkg
                       and len(pins["mesa"]["sha256"]) == 64 and len(pins["llvm"]["commit"]) == 40
                       and len(sorted((HERE / "lavapipe").glob("*.patch"))) >= 4))
@@ -785,33 +790,66 @@ def main() -> int:
     import test_py_junit
     import test_py_deps
     import test_hook_tests_judge_job
+    import test_judges_read_from_main
     import test_release_symbols
     import test_prebuild_judge
     import test_red_on_old
     import test_release_graph_unchanged
-    parts = {"test_latitude_node": test_latitude_node.cases(), "test_link_pin": test_link_pin.cases(), "test_cache_rules": test_cache_rules.cases(),
-             "test_release_builder": test_release_builder.cases(), "test_release_path": test_release_path.cases(),
-             "test_release_checks": test_release_checks.cases(), "test_gate_geoip": test_gate_geoip.cases(),
-             "test_gate_security_state": test_gate_security_state.cases(),
-             "test_gate_protocol_mirror": test_gate_protocol_mirror.cases(), "test_workflow_steps_bind": test_workflow_steps_bind.cases(),
-             "test_gate_windows_temp": test_gate_windows_temp.cases(), "test_gate_legs": test_gate_legs.cases(),
-             "test_fetch_closed": test_fetch_closed.cases(),
-             "test_xpcshell_run": test_xpcshell_run.cases(),
-             "test_ab_package": test_ab_package.cases(), "test_export_commit_names": test_export_commit_names.cases(),
-             "test_ab_package": test_ab_package.cases(),
-             "test_xpcshell_run": test_xpcshell_run.cases(),
-             "test_cargo_junit": test_cargo_junit.cases(), "test_junit_legs": test_junit_legs.cases(), "test_py_junit": test_py_junit.cases(), "test_py_deps": test_py_deps.cases(),
-             "test_gate_windows_temp": test_gate_windows_temp.cases(), "test_gate_legs": test_gate_legs.cases(), "test_hook_tests_judge_job": test_hook_tests_judge_job.cases(),
-             "test_release_symbols": test_release_symbols.cases(), "test_prebuild_judge": test_prebuild_judge.cases(),
-             "test_red_on_old": test_red_on_old.cases(), "test_release_graph_unchanged": test_release_graph_unchanged.cases()}
-    for found in parts.values():
-        cases += found
-    # A floor per module: one that returns fewer cases than it had (an emptied list, a stopped import) is red, not a shorter green. Raise a floor by
-    # hand when a case is added; lower it never.
-    floors = {"test_release_checks": 110, "test_export_commit_names": 16, "test_gate_geoip": 5, "test_gate_security_state": 10, "test_gate_protocol_mirror": 4, "test_workflow_steps_bind": 18, "test_gate_windows_temp": 21, "test_gate_legs": 140, "test_latitude_node": 385, "test_xpcshell_run": 174, "test_ab_package": 81, "test_cargo_junit": 12, "test_junit_legs": 25, "test_py_junit": 11, "test_py_deps": 133, "test_hook_tests_judge_job": 16, "test_release_builder": 118, "test_release_symbols": 23, "test_prebuild_judge": 8, "test_red_on_old": 58, "test_release_graph_unchanged": 4, "test_fetch_closed": 38}
-    short = {name: (len(parts[name]), floor) for name, floor in floors.items() if len(parts[name]) < floor}
-    cases.append(("the modules this file runs still bring their cases (a floor each)%s" % ("" if not short else ": fewer than the floor: %s" % short), not short))
+    import test_regressions_rounds
+    import test_supersede
+    import test_core_e2e_in_gate
+    import test_floors_judge
+    import test_known_defects
+    def safe(module, brings):
+        """A module whose cases() raises does not take this file down with a traceback and no junit: it brings one errored case, red, and the others run."""
+        try:
+            return brings()
+        except (Exception, SystemExit):  # noqa: BLE001  (a module that ends its process with a code, as export_commit_names does without the series beside it, has stopped too)
+            return py_junit.stopped(module)
 
+    entries = [("test_ci", case) for case in cases]  # (module, case) of every case this file runs, for the junit
+    parts = {"test_latitude_node": safe("test_latitude_node", test_latitude_node.cases), "test_link_pin": safe("test_link_pin", test_link_pin.cases), "test_cache_rules": safe("test_cache_rules", test_cache_rules.cases),
+             "test_release_builder": safe("test_release_builder", test_release_builder.cases), "test_release_path": safe("test_release_path", test_release_path.cases),
+             "test_release_checks": safe("test_release_checks", test_release_checks.cases), "test_gate_geoip": safe("test_gate_geoip", test_gate_geoip.cases),
+             "test_gate_security_state": safe("test_gate_security_state", test_gate_security_state.cases),
+             "test_gate_protocol_mirror": safe("test_gate_protocol_mirror", test_gate_protocol_mirror.cases), "test_workflow_steps_bind": safe("test_workflow_steps_bind", test_workflow_steps_bind.cases),
+             "test_gate_windows_temp": safe("test_gate_windows_temp", test_gate_windows_temp.cases), "test_gate_legs": safe("test_gate_legs", test_gate_legs.cases),
+             "test_fetch_closed": safe("test_fetch_closed", test_fetch_closed.cases),
+             "test_xpcshell_run": safe("test_xpcshell_run", test_xpcshell_run.cases),
+             "test_ab_package": safe("test_ab_package", test_ab_package.cases), "test_export_commit_names": safe("test_export_commit_names", test_export_commit_names.cases),
+             "test_ab_package": safe("test_ab_package", test_ab_package.cases),
+             "test_xpcshell_run": safe("test_xpcshell_run", test_xpcshell_run.cases),
+             "test_cargo_junit": safe("test_cargo_junit", test_cargo_junit.cases), "test_junit_legs": safe("test_junit_legs", test_junit_legs.cases), "test_py_junit": safe("test_py_junit", test_py_junit.cases), "test_py_deps": safe("test_py_deps", test_py_deps.cases),
+             "test_gate_windows_temp": safe("test_gate_windows_temp", test_gate_windows_temp.cases), "test_gate_legs": safe("test_gate_legs", test_gate_legs.cases), "test_hook_tests_judge_job": safe("test_hook_tests_judge_job", test_hook_tests_judge_job.cases),
+             "test_judges_read_from_main": safe("test_judges_read_from_main", test_judges_read_from_main.cases),
+             "test_release_symbols": safe("test_release_symbols", test_release_symbols.cases), "test_prebuild_judge": safe("test_prebuild_judge", test_prebuild_judge.cases),
+             "test_red_on_old": safe("test_red_on_old", test_red_on_old.cases), "test_release_graph_unchanged": safe("test_release_graph_unchanged", test_release_graph_unchanged.cases),
+             "test_regressions_rounds": safe("test_regressions_rounds", test_regressions_rounds.cases),
+             "test_supersede": safe("test_supersede", test_supersede.cases),
+             "test_core_e2e_in_gate": safe("test_core_e2e_in_gate", test_core_e2e_in_gate.cases),
+             "test_floors_judge": safe("test_floors_judge", test_floors_judge.cases), "test_known_defects": safe("test_known_defects", test_known_defects.cases)}
+    for module, found in parts.items():
+        cases += found
+        entries += [(module, case) for case in found]
+    # A floor per module, EXACT, in scripts/ci/floors.json (one module per line): a module that brings fewer cases than its floor lost some, one that brings more has a case nobody counted, and
+    # both are red. The floors are a file and not a literal here so that a judge can hold them to main's: a branch lowers one only by an entry of main's scripts/ci/retired-cases.json
+    # (floors_judge.py, run by checks.yml). Raise a floor with the case that makes it rise; the message says the count a module brings.
+    floors, floors_problems = floors_judge.read_floors(HERE / "floors.json")
+    wrong = floors_judge.exact(floors, {name: len(found) for name, found in parts.items()})
+    cases.append(("the modules this file runs bring exactly the cases of their floor, scripts/ci/floors.json%s" % ("" if not (wrong or floors_problems) else ": %s" % (wrong + floors_problems)),
+                  not wrong and not floors_problems))
+    entries.append(("test_ci", cases[-1]))
+    retired, retired_problems = floors_judge.read_retired(HERE / "retired-cases.json")
+    still = [(e["module"], e["case"]) for e in retired if e["case"] in [title for title, _ in parts.get(e["module"], [])]]
+    cases.append(("no case that scripts/ci/retired-cases.json retires is still run%s" % ("" if not (still or retired_problems) else ": %s" % (still + retired_problems)), not still and not retired_problems))
+    entries.append(("test_ci", cases[-1]))
+    if "--titles" in sys.argv:
+        # the titles of the cases each module runs, for floors_judge.py: which retired case does the branch still run
+        Path(sys.argv[sys.argv.index("--titles") + 1]).write_text(json.dumps({name: [title for title, _ in found] for name, found in parts.items()}, indent=1), encoding="utf-8")
+
+    if "--junit" in sys.argv:
+        # before the verdict is printed and whatever the cases said: a registry row names one of them and needs its result, red or green
+        py_junit.write_cases(sys.argv[sys.argv.index("--junit") + 1], entries)
     failures = 0
     for name, ok in cases:
         print(("ok    " if ok else "FAIL  ") + name)

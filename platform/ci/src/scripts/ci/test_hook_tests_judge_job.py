@@ -2,7 +2,9 @@
 """The job that runs the named hook tests judge (.github/workflows/hook-tests-judge.yml, called by release.yml) binds: it comes after the gate and the gtests, the
 publish needs it, its judge is MAIN's (`.series-main/tools/hook_tests_judge.py`, the second checkout at ref main) and a main without it fails closed, and the
 `checks` job keeps the junit of Juggler's tests that the judge reads. The judge and its own cases are the series' (tools/hook_tests_judge.py,
-tools/tests/test_hook_tests_judge.py).
+tools/tests/test_hook_tests_judge.py). The job `wrapper-refs` of release.yml, which resolves every `wrapper:` test a hook names in the wrapper at the plan's
+commit in the first minutes, binds here too: after the plan and beside the build, the checker is main's and a main without it fails closed, the wrapper is read
+at the plan's wrapper_commit with the job's token, and the publish needs it.
 
     python3 scripts/ci/test_hook_tests_judge_job.py
 """
@@ -60,10 +62,40 @@ def cases() -> list:
     add("hook-tests-judge: both calls hand over the plan's gtests and filter, and ask for read access to actions only",
         all(c["with"]["gtests"] == "${{ needs.plan.outputs.gtests }}" and c["with"]["gtest_filter"] == "${{ needs.plan.outputs.gtest_filter }}"
             and c["permissions"] == {"actions": "read", "contents": "read"} for c in (call, reuse)))
+    # THE WRAPPER TESTS THE HOOKS NAME EXIST, checked in the first minutes (the job `wrapper-refs`), not 40 minutes in by the judge above
+    refs = jobs.get("wrapper-refs", {})
+    ref_steps = refs.get("steps", [])
+    ref_run = next((s["run"] for s in ref_steps if "hooks_list.py" in s.get("run", "")), "")
+    order = list(jobs)
+    add("wrapper-refs: the job comes right after the plan and needs the plan only, so it runs beside the build and waits for no gate, node or build",
+        "wrapper-refs" in jobs and refs.get("needs") == "plan" and order.index("wrapper-refs") == order.index("plan") + 1
+        and "build" not in str(refs.get("needs")) and str(refs.get("runs-on")) == "ubuntu-24.04" and refs.get("permissions") == {"contents": "read"})
+    ref_checkouts = [s["with"] for s in ref_steps if str(s.get("uses", "")).startswith("actions/checkout")]
+    ref_main = [w for w in ref_checkouts if w.get("ref") == "main"]
+    add("wrapper-refs: the checker is main's (a checkout of this repository at main into .series-main, sparse: tools and the decisions its messages cite), the list is the candidate's "
+        "(.series, this commit), and the run calls main's tools/hooks_list.py wrapper-refs on the candidate's list, never the candidate's copy",
+        len(ref_checkouts) == 3 and len(ref_main) == 1 and ref_main[0].get("repository") == "${{ github.repository }}" and ref_main[0].get("path") == ".series-main"
+        and "tools" in str(ref_main[0].get("sparse-checkout")).split() and "docs/decisions" in str(ref_main[0].get("sparse-checkout")).split()
+        and any(w.get("path") == ".series" and "ref" not in w and "repository" not in w for w in ref_checkouts)
+        and "TOOL=.series-main/tools/hooks_list.py" in ref_run and 'python3 "$TOOL" wrapper-refs' in ref_run and "--root .series" in ref_run
+        and ".series/tools/hooks_list.py" not in ref_run.replace(".series-main/tools", ""))
+    wrapper = [w for w in ref_checkouts if w.get("path") == ".wrapper"]
+    add("wrapper-refs: the wrapper is oss-invisible/playwright at the plan's wrapper_commit (the commit the gate uses), sparse: tests and scripts, read with the job's token and not anonymously",
+        len(wrapper) == 1 and wrapper[0].get("repository") == "oss-invisible/playwright" and wrapper[0].get("ref") == "${{ needs.plan.outputs.wrapper_commit }}"
+        and str(wrapper[0].get("sparse-checkout")).split() == ["tests", "scripts"] and wrapper[0].get("token") == "${{ github.token }}"
+        and "--wrapper .wrapper" in ref_run)
+    add("wrapper-refs: a main without the command fails closed (an error and exit 1 before the call, for a missing tool and for a tool that does not know wrapper-refs), and the job is a check that kind=red-on-old does not run",
+        '[ ! -f "$TOOL" ]' in ref_run and "grep -q -e 'wrapper-refs' \"$TOOL\"" in ref_run and "::error::" in ref_run and 0 <= ref_run.find("exit 1") < ref_run.find("python3 ")
+        and "continue-on-error" not in str(refs) and "|| true" not in ref_run and not any("if" in s for s in ref_steps)
+        and refs.get("if") == "needs.plan.outputs.kind != 'red-on-old'")
+    add("wrapper-refs: the publish needs it and names its result in its `if` (every verdict the run lists it among the jobs the publish waits for), and it is not among the reuse judge's needs",
+        "wrapper-refs" in jobs["publish"]["needs"] and "needs.wrapper-refs.result == 'success'" in pub_if and "wrapper-refs" not in reuse.get("needs", []))
     checkouts = [s["with"] for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout")]
-    main = [w for w in checkouts if w.get("ref") == "main"]
-    add("hook-tests-judge: the judge is main's (a checkout of this repository at main), the list is the candidate's",
-        len(checkouts) == 2 and len(main) == 1 and main[0].get("repository") == "${{ github.repository }}" and main[0].get("path") == ".series-main" and main[0].get("sparse-checkout") == "tools"
+    main = [w for w in checkouts if w.get("ref") == "main" and w.get("repository") == "${{ github.repository }}"]
+    add("hook-tests-judge: the judge is main's (a checkout of this repository at main), the list is the candidate's; the others are the core's and the wrapper's main and the three histories the rows are due in "
+        "(the checker of the regression registries and their registries: ci-14)",
+        len(checkouts) == 7 and len(main) == 1 and sorted(w.get("path") for w in checkouts if w.get("ref") == "main") == [".core-main", ".series-main", ".wrapper-main"]
+        and main[0].get("repository") == "${{ github.repository }}" and main[0].get("path") == ".series-main" and main[0].get("sparse-checkout") == "tools"
         and ".series-main/tools/hook_tests_judge.py" in run and "--series .series " in run)
     add("hook-tests-judge: a main without the judge fails closed (an error and exit 1), and the candidate's copy never runs in its place",
         '[ ! -f "$JUDGE" ]' in run and "::error::" in run and 0 <= run.find("exit 1") < run.find("python3 ")
@@ -75,8 +107,10 @@ def cases() -> list:
     import legs
 
     reports = [w for w in dl if str(w.get("name", "")).startswith("gtest-reports-")]
-    add("hook-tests-judge: it downloads the wrapper results, the gtest reports (of the run a reuse found, else this one) and the junit of the run",
-        [w.get("pattern") for w in dl if "pattern" in w] == ["result-*", "junit-*"] and len(dl) == 2 + len(reports)
+    add("hook-tests-judge: it downloads the wrapper results, the gtest reports (of the run a reuse found, else this one), the junit of the run, the core's regression parts, "
+        "the series' regression parts (checks.yml, one per system) and the core's e2e parts",
+        [w.get("pattern") for w in dl if "pattern" in w] == ["result-*", "junit-*", "junitpart-regressions-core-*", "junitpart-regressions-series-*", "junitpart-core-e2e-*"]
+        and len(dl) == 5 + len(reports)
         and all("inputs.reuse_run_id || github.run_id" in str(w.get("run-id", "")) for w in reports) and job.get("permissions", {}).get("actions") == "read")
     add("hook-tests-judge: each gtest report is downloaded by its artifact's name, gtest-reports-<leg> for every leg of the tree, into the folder the judge reads "
         "(a pattern with a run-id saw one page of 100 artifacts: run 45381665911 lost the win report)",

@@ -2,7 +2,7 @@
 
   matrix                          the build matrix (JSON), for the plan job
   asset --leg L                   the asset name of leg L for this tree
-  mozconfig --leg L --compile-cache gha|off [--sccache PATH] [--pgo-dir DIR] [--parallel N]
+  mozconfig --leg L --compile-cache disk|off [--sccache PATH] [--pgo-dir DIR] [--parallel N]
                                   extend ./.mozconfig with the CI layers, print it
   node-parallel                   the compile jobs this machine's limits allow (the node)
   linker-shim --out DIR           the Linux node's linker, asking for huge pages; prints what the job's environment takes
@@ -65,7 +65,7 @@ def main(argv) -> int:
     a.add_argument("--leg", required=True)
     m = sub.add_parser("mozconfig")
     m.add_argument("--leg", required=True)
-    m.add_argument("--compile-cache", required=True, choices=("gha", "off"))
+    m.add_argument("--compile-cache", required=True, choices=("disk", "off"))
     m.add_argument("--sccache", default=os.environ.get("SCCACHE_PATH", ""))
     m.add_argument("--pgo-dir", type=Path, default=Path.home() / "pgo")
     # The node's job writes CI_PARALLEL; GitHub's runners never have it.

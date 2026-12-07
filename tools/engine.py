@@ -93,7 +93,8 @@ hooks list (tools/hooks_list.py): each non-backport folder has a HOOKS.json gene
 folders  (tools/folders.py, series-02) every SERIES folder without a BACKPORT.json has one FOLDER.json, by hand: relation product,
          or defect with upstream not-filed or a Mozilla bug URL, and for a defect an optional fixed_in release; `check` fails a
          missing file, another shape, a backport that has one, a FOLDER.json outside SERIES and a fixed_in at or before the tag;
-         `port` stops, before it merges, when a fixed_in is at or before the new tag.
+         `port` stops, before it merges, when a fixed_in is at or before the new tag. Against origin/main (port-08) `check` also judges
+         only what is new: a defect folder carries a cost (memory, cpu or broken), a backport carries purpose feature and a reason.
 
 check    needs no Firefox: SERIES lists exactly the folders that exist, every folder has
          its MANIFEST and FEATURE.md, every file of ours is listed and present, each
@@ -1730,14 +1731,34 @@ def cxx_byte_problems(text: str) -> list:
     return hits
 
 
+def git_ignored(paths) -> set:
+    """The paths of ``paths`` that git ignores in this checkout (`git check-ignore`): the byte-code pytest writes under a folder of ours, a build's leftovers. A
+    tracked file is never reported (a file in the series is judged whatever a pattern says), and outside a git work tree nothing is ignored."""
+    paths = [Path(p) for p in paths]
+    if not paths:
+        return set()
+    done = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "--stdin", "-z"], input="\0".join(str(p) for p in paths),
+                          capture_output=True, text=True)
+    if done.returncode not in (0, 1):      # 128: not a git work tree (a test's temporary folder)
+        return set()
+    return {Path(name) for name in done.stdout.split("\0") if name}
+
+
+def src_files(src: Path) -> list:
+    """The files under ``src`` that the series judges: every file, less what git ignores (a __pycache__ is not part of the series)."""
+    files = [p for p in sorted(src.rglob("*")) if p.is_file()]
+    ignored = git_ignored(files)
+    return [p for p in files if p not in ignored]
+
+
 def own_cxx_problems() -> list:
     found = []
     for folder in existing_folders():
         src = ROOT / folder / "src"
         if not src.is_dir():
             continue
-        for p in sorted(src.rglob("*")):
-            if p.suffix not in (".cpp", ".h", ".mm") or not p.is_file():
+        for p in src_files(src):
+            if p.suffix not in (".cpp", ".h", ".mm"):
                 continue
             try:
                 text = p.read_bytes().decode("utf-8")
@@ -1766,9 +1787,9 @@ def own_cr_problems() -> list:
             continue
         manifest = json.loads((ROOT / folder / "MANIFEST.json").read_text(encoding="utf-8"))
         upstream_code = {r["file"] for r in manifest.get("inventory", []) if r["category"] == "backport"}
-        for p in sorted(src.rglob("*")):
+        for p in src_files(src):
             rel = p.relative_to(src).as_posix()
-            if not p.is_file() or rel in upstream_code:
+            if rel in upstream_code:
                 continue
             data = p.read_bytes()
             if b"\r" not in data or b"\0" in data:
@@ -1843,8 +1864,7 @@ def problems(closed_dirs: dict | None = None, tree=None) -> list:
                 found.append(fail("%s/MANIFEST.json" % folder, "it lists %s, src/ does not have it" % path,
                                       "export the series again: the manifest and src/ are written together", R_SERIES))
         if (d / "src").exists():
-            on_disk = {str(p.relative_to(d / "src")).replace("\\", "/")
-                       for p in (d / "src").rglob("*") if p.is_file()}
+            on_disk = {str(p.relative_to(d / "src")).replace("\\", "/") for p in src_files(d / "src")}
             for extra in sorted(on_disk - set(manifest["added"])):
                 found.append(fail("%s/src/%s" % (folder, extra), "it is not in the MANIFEST of its folder",
                                       "export the series again: the manifest lists every file under src/", R_SERIES))
@@ -2206,7 +2226,8 @@ def check(source: Path | None = None, tag: str | None = None, against_main: bool
     found = problems(closed_dirs, tree) if closed_dirs or tree is not None else problems()
     found += folders.problems(ROOT)       # series-02: every folder states its relation to Mozilla (tools/folders.py)
     if against_main:      # the CLI does; it needs git and origin/main, problems() and the tests' fakes do not
-        main_hook, main_removed = load_main_budgets()
+        main_hook, main_removed = load_main_budgets()       # origin/main resolves from here on, or this stopped (fail-closed)
+        found += folders.main_problems(ROOT)               # port-08: what is new against main (a backport's purpose, a defect's cost)
         main_raises = load_main_raises()
         raises = json.loads(RAISES.read_text(encoding="utf-8")) if RAISES.is_file() else []
         found += raises_list_problems(raises, main_raises)

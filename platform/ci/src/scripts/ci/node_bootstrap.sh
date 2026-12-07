@@ -7,7 +7,7 @@
 # What a job on ubuntu-24.04 finds already installed, this installs: the apt packages
 # from the closure resolved against THIS node's own image (scripts/ci/node_deps_resolve.sh
 # on the GitHub runner, sent by latitude_node.py prepare into /opt/node-deps/debs before
-# this runs), glslang and the rest by version and sha256, all checked by sha256. A user `runner` with
+# this runs; glslang-tools among them, at the version of Ubuntu 24.04's release pocket), the rest by version and sha256, all checked by sha256. A user `runner` with
 # home /home/runner, as on GitHub's runners, so the job's paths (HOME, ~/pgo,
 # ~/.mozbuild) are the same; the runner itself in ~/actions-runner, jobs in ~/work,
 # Python's in /opt/hostedtoolcache. Unlike GitHub's, this user has no sudo: what a job
@@ -31,12 +31,10 @@ flock -w 1500 9 || { echo "node_bootstrap: ERROR: another bootstrap on this node
 # candidates lost their node to it. The API's address of a file is never written
 # here: it is derived at run time from the release's tag and the file's name
 # (asset_api_url below), since an asset id is a number GitHub gives, not one to keep.
-# glslang, Ubuntu 24.04's at a version of our own choosing (lavapipe's shaders need 12.2 or later): one fixed
-# release asset of this repository, a tar of glslang-root/usr/local.
+# glslang (lavapipe's shaders need 12.2 or later): Ubuntu 24.04's own package glslang-tools, in PACKAGES at the exact version of the release
+# pocket (14.0.0-2: noble-updates has 15.1.0, so only the exact version is this one), through the closure like every other package. No asset of
+# ours; the version check at the end reads glslangValidator in /usr/bin.
 GLSLANG_VERSION=14.0.0
-GLSLANG=glslang-14.0.0-5e10b724aba0
-GLSLANG_SHA256=5e10b724aba0426efa763694675e1d4a39bab1fe4a99c9d1f2b17d0571712cbf
-GLSLANG_WEB_URL="https://github.com/oss-invisible/firefox_antidetect_patch/releases/download/$GLSLANG/$GLSLANG.tar"
 RUNNER_VERSION=2.338.2
 RUNNER_FILE="actions-runner-linux-x64-$RUNNER_VERSION.tar.gz"
 RUNNER_SHA256=baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40
@@ -63,8 +61,8 @@ PACKAGES=(
   # the win-x86_64 leg (extra_pkgs in scripts/ci/legs.py)
   # (libc6-i386: Mozilla's wine, which runs fxc.exe, opens /lib/ld-linux.so.2; the hosted image has it)
   msitools p7zip-full libc6-i386 lib32gcc-s1 lib32stdc++6
-  # lavapipe (scripts/ci/lavapipe_build.py)
-  cmake ninja-build bison flex patchelf
+  # lavapipe (scripts/ci/lavapipe_build.py); glslang-tools is Ubuntu's noble release pocket's 14.0.0-2, pinned (updates has 15.1.0)
+  cmake ninja-build bison flex patchelf glslang-tools=14.0.0-2
   # what the runner links against
   libicu74 libkrb5-3 liblttng-ust1t64 libssl3t64 zlib1g
   # what `mach package` starts: xpcshell loads a libxul linked against these
@@ -219,14 +217,6 @@ for entry in "${CPYTHON[@]}"; do
   install_cpython $entry
 done
 
-echo "== glslang $GLSLANG_VERSION, in /usr/local/bin"
-GLSLANG_URL="${GLSLANG_URL:-$(asset_api_url oss-invisible/firefox_antidetect_patch "$GLSLANG" "$GLSLANG.tar")}"
-fetch "$GLSLANG_URL" "$GLSLANG_SHA256" /tmp/glslang.tar "$GLSLANG_WEB_URL"
-rm -rf "$DEPS/glslang" && mkdir -p "$DEPS/glslang"
-tar -xf /tmp/glslang.tar -C "$DEPS/glslang"
-rm -f /tmp/glslang.tar
-cp -a "$DEPS/glslang/glslang-root/usr/local/." /usr/local/
-
 echo "== actions-runner $RUNNER_VERSION"
 R=/home/runner/actions-runner
 if [ "$(as_runner "$R/bin/Runner.Listener" --version 2>/dev/null)" != "$RUNNER_VERSION" ]; then
@@ -266,7 +256,7 @@ for entry in "${CPYTHON[@]}"; do
     && as_runner "$cache/x64/bin/python" -c 'import ssl, zlib, venv, ensurepip' 2>/dev/null \
     || missing+=("CPython $version in the tool cache")
 done
-/usr/local/bin/glslangValidator --version | grep -q ":$GLSLANG_VERSION\$" || missing+=("glslang $GLSLANG_VERSION")
+/usr/bin/glslangValidator --version | grep -q ":$GLSLANG_VERSION\$" || missing+=("glslang $GLSLANG_VERSION")
 # What node_runner.sh runs each leg in, as root.
 for tool in systemd-run unshare mount runuser useradd; do
   command -v "$tool" >/dev/null || missing+=("$tool")
