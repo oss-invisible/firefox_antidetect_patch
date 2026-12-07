@@ -76,6 +76,8 @@ TOKEN = re.compile(r"\s*(defined|&&|\|\||!|\(|\)|[A-Za-z_]\w*|\d+)")
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 BUILD_FILES = ("moz.build", "*.mozbuild", "*.build")      # the build files of ours under src/: moz.build, and the files a moz.build includes
 PATCH_FILE = re.compile(r"^diff --git a/(\S+) b/")
+#: The header of a hunk, and the line at column 0 git names after it (the context of the hunk).
+HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@ ?(.*)$")
 CLOSED_TEST = "*"       # the test name of a suite a CLOSED.json lists: its tests are not read here, only the suite and its platforms
 CLOSED_FOLDER = "closed"
 
@@ -270,14 +272,24 @@ def build_listings(root: Path) -> dict:
             texts += [p.read_text(encoding="utf-8", errors="replace") for p in sorted(found)]
         patch = d / "hooks.patch"
         if patch.is_file():
-            current = None
+            # One text per HUNK, never one per file: the lines between two hunks are not in the patch, so a line of the second hunk read after the
+            # first one's would sit in a block that does not hold it (in widget/tests/gtest/moz.build the Windows-only test under
+            # `if CONFIG["OS_ARCH"] == "WINNT":` came after the first hunk's `if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":` and was built on no
+            # platform, so its suite was listed for both). A hunk starts with what git names after its `@@`: the last line at column 0 before it,
+            # which is the statement that opens the block an indented first line of the hunk sits in.
+            moz, current = False, None
             for line in patch.read_text(encoding="utf-8", errors="replace").splitlines():
                 m = PATCH_FILE.match(line)
                 if m:
-                    current = [] if m.group(1).endswith("moz.build") else None
-                    if current is not None:
+                    moz, current = m.group(1).endswith("moz.build"), None
+                    continue
+                hunk = HUNK.match(line)
+                if hunk:
+                    current = None
+                    if moz:
+                        current = [hunk.group(1)] if hunk.group(1).strip() else []
                         texts.append(current)
-                elif current is not None and line[:1] in (" ", "+") and not line.startswith(("+++", "---")):
+                elif current is not None and line[:1] in (" ", "+"):
                     current.append(line[1:])
     listings = {}
     for text in texts:
