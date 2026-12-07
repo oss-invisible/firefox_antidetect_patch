@@ -52,7 +52,7 @@
   "test": "wrapper:tests/test_context_locale_e2e.py::test_text_without_lang_takes_the_language_group_of_the_session_language",
   "anchor": "if (!mLocaleLanguage) {",
   "why": "",
-  "exception": "mid-function branch inside Mozilla's lazy init under the write lock: no guard or wrap of the function expresses it without running Mozilla's init first (G31 analysed, G35 approved by the pm in PM-VERDICT)",
+  "exception": "mid-function branch inside Mozilla's lazy init under the write lock: no guard or wrap of the function expresses it without running Mozilla's init first (G31 analysed, G35 approved by the pm)",
   "pm": "approvato"
  },
  {

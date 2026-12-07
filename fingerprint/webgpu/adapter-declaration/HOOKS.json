@@ -131,7 +131,7 @@
   "test": "gtest:StealthWebGPUBundledVulkan.AllowWebGPUFollowsTheBundledVulkan",
   "anchor": "if (!IsGfxInfoStatusOkay(nsIGfxInfo::FEATURE_WEBGPU_EXTERNAL_TEXTURE, ...)) { ... }",
   "why": "the preload fails if a host Vulkan loader is already mapped, and gfxInfo of the external texture may open one: moving it higher (wrapping SetAllowWebGPU) could change the outcome (G18); it must stay before the force-disable #if",
-  "exception": "same hunk as the approved `#if ... && 0` line (PM-DECISIONS fingerprint/webgpu/adapter-declaration, 2b, G35): the pair is one rewrite of Mozilla's `#if` line, which stays as it is today",
+  "exception": "same hunk as the approved `#if ... && 0` line (G35, approved by the pm: fingerprint/webgpu/adapter-declaration, 2b): the pair is one rewrite of Mozilla's `#if` line, which stays as it is today",
   "reason_kind": "macro",
   "pm": "approvato"
  },

@@ -39,7 +39,7 @@
   "line": "               if (auto d = StealthDeclaredDecodingInfoFor(aConfiguration)) return promise->MaybeResolve(std::move(*d));  // STEALTH-HOOK(fingerprint/media/decode-declaration)",
   "test": "gtest:StealthMediaDeclaration.DecodingInfoOfAFileAnswersFromTheDeclaration",
   "anchor": "NS_ENSURE_TRUE_VOID(global); (inside the lambda of CreateNonWebRTCDecodingInfo)",
-  "why": "it sits inside a lambda of Mozilla's function, after holder->Complete() and the global check and before the reject test, where `promise` and `aConfiguration` are in scope; the lambda has no head of its own to guard (PM-DECISIONS media/decode-declaration 1: one line added after NS_ENSURE_TRUE_VOID(global))"
+  "why": "it sits inside a lambda of Mozilla's function, after holder->Complete() and the global check and before the reject test, where `promise` and `aConfiguration` are in scope; the lambda has no head of its own to guard (approved by the pm, media/decode-declaration 1: one line added after NS_ENSURE_TRUE_VOID(global))"
  },
  {
   "file": "dom/media/moz.build",

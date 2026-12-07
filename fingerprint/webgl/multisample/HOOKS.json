@@ -15,7 +15,7 @@
   "line": "  StealthNoteReportedMultisample(this, mStealthReportedMultisample);  // STEALTH-HOOK(fingerprint/webgl/multisample)",
   "test": "gtest:StealthGLMultisample.BasicRenderDriverBlendsIntoAMultisampledTarget",
   "anchor": "InitFeatures();",
-  "why": "the hook needs the feature as the driver reports it, which InitFeatures() has just computed and the workarounds below may clear; no guard or wrap at the head of the function or around an expression can see that value. The pm ruled (PM-DECISIONS, 13 small folders) the fused wrap does not keep the four extension bits of MarkUnsupported, so both hooks stay anchors"
+  "why": "the hook needs the feature as the driver reports it, which InitFeatures() has just computed and the workarounds below may clear; no guard or wrap at the head of the function or around an expression can see that value. The pm ruled (13 small folders) the fused wrap does not keep the four extension bits of MarkUnsupported, so both hooks stay anchors"
  },
  {
   "file": "gfx/gl/GLContext.cpp",

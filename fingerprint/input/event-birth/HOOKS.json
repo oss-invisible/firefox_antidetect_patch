@@ -31,7 +31,7 @@
   "line": "  StealthKeyBirthScope::Stamp(keyEvent);  // STEALTH-HOOK(fingerprint/input/event-birth)",
   "test": "node:juggler/tests/key_event_is_born_in_the_past_not_delayed.test.mjs#the processor stamps the copy of the key before it is dispatched, and setNextKeyLatency has one definition, in our file",
   "anchor": "keyEvent.mMessage = eKeyUp;",
-  "why": "The hook changes the local copy keyEvent (the parameter is const), which PrepareKeyboardEventToDispatch and DispatchKeyboardEvent use afterwards; a guard or notice cannot reach it and the copy is built by a constructor call, so a wrap would have to return a modified copy of a WidgetKeyboardEvent (pm: accepted, PM-DECISIONS event-birth 2)."
+  "why": "The hook changes the local copy keyEvent (the parameter is const), which PrepareKeyboardEventToDispatch and DispatchKeyboardEvent use afterwards; a guard or notice cannot reach it and the copy is built by a constructor call, so a wrap would have to return a modified copy of a WidgetKeyboardEvent (accepted by the pm, event-birth 2)."
  },
  {
   "file": "dom/base/TextInputProcessor.cpp",
@@ -49,7 +49,7 @@
   "line": "  StealthKeyBirthScope::Stamp(keyEvent);  // STEALTH-HOOK(fingerprint/input/event-birth)",
   "test": "node:juggler/tests/key_event_is_born_in_the_past_not_delayed.test.mjs#the processor stamps the copy of the key before it is dispatched, and setNextKeyLatency has one definition, in our file",
   "anchor": "keyEvent.mMessage = eKeyUp;",
-  "why": "The hook changes the local copy keyEvent (the parameter is const), which PrepareKeyboardEventToDispatch and DispatchKeyboardEvent use afterwards; a guard or notice cannot reach it and the copy is built by a constructor call, so a wrap would have to return a modified copy of a WidgetKeyboardEvent (pm: accepted, PM-DECISIONS event-birth 2)."
+  "why": "The hook changes the local copy keyEvent (the parameter is const), which PrepareKeyboardEventToDispatch and DispatchKeyboardEvent use afterwards; a guard or notice cannot reach it and the copy is built by a constructor call, so a wrap would have to return a modified copy of a WidgetKeyboardEvent (accepted by the pm, event-birth 2)."
  },
  {
   "file": "dom/base/TextInputProcessor.h",
@@ -101,7 +101,7 @@
   "line": "                                 nsISynthesizedEventCallback* aCallback,",
   "removed": "                                 nsISynthesizedEventCallback* aCallback) {",
   "test": "wrapper:tests/test_input_is_born_before_the_page_sees_it_e2e.py::test_every_key_and_move_is_born_before_its_handler_runs",
-  "exception": "G35, approved in PM-DECISIONS (automation/input): aLatency is a parameter of ours in the signature of a Mozilla method; the C++ signature of an XPIDL method is generated from the IDL, so the IDL line and this one are one change; it is the interface that Juggler and the minimal driver use the C++ signature is generated from the XPIDL line; a side state cannot change a generated signature.",
+  "exception": "G35, approved by the pm (automation/input): aLatency is a parameter of ours in the signature of a Mozilla method; the C++ signature of an XPIDL method is generated from the IDL, so the IDL line and this one are one change; it is the interface that Juggler and the minimal driver use the C++ signature is generated from the XPIDL line; a side state cannot change a generated signature.",
   "reason_kind": "declaration",
   "pm": "approvato"
  },
@@ -112,7 +112,7 @@
   "form": "parameter",
   "line": "                                 double aLatency) {  // STEALTH-HOOK(fingerprint/input/event-birth)",
   "test": "wrapper:tests/test_input_is_born_before_the_page_sees_it_e2e.py::test_every_key_and_move_is_born_before_its_handler_runs",
-  "exception": "G35, approved in PM-DECISIONS (automation/input): aLatency is a parameter of ours in the signature of a Mozilla method; the C++ signature of an XPIDL method is generated from the IDL, so the IDL line and this one are one change; it is the interface that Juggler and the minimal driver use the C++ signature is generated from the XPIDL line; a side state cannot change a generated signature.",
+  "exception": "G35, approved by the pm (automation/input): aLatency is a parameter of ours in the signature of a Mozilla method; the C++ signature of an XPIDL method is generated from the IDL, so the IDL line and this one are one change; it is the interface that Juggler and the minimal driver use the C++ signature is generated from the XPIDL line; a side state cannot change a generated signature.",
   "reason_kind": "declaration",
   "pm": "approvato"
  },
@@ -142,7 +142,7 @@
   "line": "                      [optional] in nsISynthesizedEventCallback aCallback,",
   "removed": "                      [optional] in nsISynthesizedEventCallback aCallback);",
   "test": "wrapper:tests/test_input_is_born_before_the_page_sees_it_e2e.py::test_every_key_and_move_is_born_before_its_handler_runs",
-  "exception": "G35, approved in PM-DECISIONS (automation/input): aLatency is a parameter of ours in the signature of a Mozilla method; the C++ signature of an XPIDL method is generated from the IDL, so the IDL line and this one are one change; it is the interface that Juggler and the minimal driver use the C++ signature is generated from the XPIDL line; a side state cannot change a generated signature.",
+  "exception": "G35, approved by the pm (automation/input): aLatency is a parameter of ours in the signature of a Mozilla method; the C++ signature of an XPIDL method is generated from the IDL, so the IDL line and this one are one change; it is the interface that Juggler and the minimal driver use the C++ signature is generated from the XPIDL line; a side state cannot change a generated signature.",
   "reason_kind": "declaration",
   "pm": "approvato"
  },
@@ -153,7 +153,7 @@
   "form": "parameter",
   "line": "                      [optional] in double aLatency);  // STEALTH-HOOK(fingerprint/input/event-birth)",
   "test": "wrapper:tests/test_input_is_born_before_the_page_sees_it_e2e.py::test_every_key_and_move_is_born_before_its_handler_runs",
-  "exception": "G35, approved in PM-DECISIONS (automation/input): aLatency is a parameter of ours in the signature of a Mozilla method; the C++ signature of an XPIDL method is generated from the IDL, so the IDL line and this one are one change; it is the interface that Juggler and the minimal driver use the C++ signature is generated from the XPIDL line; a side state cannot change a generated signature.",
+  "exception": "G35, approved by the pm (automation/input): aLatency is a parameter of ours in the signature of a Mozilla method; the C++ signature of an XPIDL method is generated from the IDL, so the IDL line and this one are one change; it is the interface that Juggler and the minimal driver use the C++ signature is generated from the XPIDL line; a side state cannot change a generated signature.",
   "reason_kind": "declaration",
   "pm": "approvato"
  },

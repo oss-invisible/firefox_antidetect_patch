@@ -1,4 +1,4 @@
-"""port-08 (docs/decisions/port-08-a-defect-is-a-cost-a-backport-is-a-feature.md): `check` against origin/main judges what is NEW.
+"""port-08 (docs/decisions/port-08-a-mozilla-defect-waits-for-the-port.md): `check` against origin/main judges what is NEW.
 
 A new BACKPORT.json has "purpose": "feature" and a non-empty "reason"; a defect FOLDER.json that is new, or changed to defect, has a "cost" of
 memory, cpu or broken. A folder that main already has is not judged. Each case runs on a temporary git repository whose origin/main is the

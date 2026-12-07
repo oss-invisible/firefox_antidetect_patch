@@ -269,7 +269,7 @@ def test_check_refuses_a_new_violation_and_a_stale_entry(tmp_path, monkeypatch, 
 
 
 
-# --------------------------------------------------------------------------- the pm's forms (PM-DECISIONS.md)
+# --------------------------------------------------------------------------- the forms the pm approved (G35)
 def rewrite(removed, added, file="dom/Foo.cpp", section=FN):
     """One Mozilla line rewritten, with context on both sides."""
     return patch(file, ["   // lead", " ", " " + section, "   int x = 1;", "-" + removed, "+" + added + MARK,
