@@ -1221,6 +1221,77 @@ def test_a_mozconfig_explains_no_other_file():
     assert compare(old, new, sources=sources)["red"] == {"changed_ja_entry_unexplained": 1}
 
 
+RFP_TARGETS = "modules/RFPTargetConstants.sys.mjs"
+SANITIZER = "scripts/linux_sanitize.py"
+INC = "/work/firefox_antidetect_patch/firefox_antidetect_patch/toolkit/components/resistfingerprinting/RFPTargets.inc"
+
+
+def rfp_line(first, second=None):
+    """The comment line of the generated RFPTargetConstants.sys.mjs of the S1 candidate (the shape of its published and candidate lines): the build home is on it twice."""
+    second = first if second is None else second
+    return "// See extract_rfp_targets.py, %s%s, %s%s\n" % (first, INC, second, INC)
+
+
+def rfp_ab(old_line, new_line, sources=(SANITIZER,), tail=b""):
+    head = b"// This is a generated file. Please do not edit.\n"
+    old = package(ja=dict(JA_FILES, **{RFP_TARGETS: head + old_line.encode() + tail}))
+    new = package(ja=dict(JA_FILES, **{RFP_TARGETS: head + new_line.encode() + tail}))
+    return compare(old, new, sources=set(sources))
+
+
+def test_a_build_home_that_the_changed_sanitizer_rewrote_is_explained_and_reported():
+    report = rfp_ab(rfp_line("/home/runner"), rfp_line("/home/build_"))
+    assert report["verdict"] == "green" and not report["red"], report["red"]
+    row = report["changed_ja_entry"][0]
+    assert row["path"] == "omni.ja!" + RFP_TARGETS and row["explained"] == [SANITIZER] and row["sanitized_homes"] == 1 and not row["red"], row
+    mark = "omni.ja!%s [text]  (explained by %s: the build home of 1 lines is rewritten to its template)" % (RFP_TARGETS, SANITIZER)
+    assert mark in ab_package.summary(report)
+    # the template is the sanitizer's own, padded as it pads: any length of home, and the shorter ones cut
+    for home in ("/home/runner", "/home/a-very-long-user-name", "/home/ab"):
+        template = ab_package.linux_sanitize._same_length(ab_package.linux_sanitize._HOME_TEMPLATE, len(home)).decode()
+        assert rfp_ab(rfp_line(home), rfp_line(template))["verdict"] == "green", home
+
+
+def test_a_build_home_rewritten_on_a_line_that_differs_in_anything_else_is_red():
+    other_name = rfp_line("/home/build_").replace("extract_rfp_targets.py", "extract_rfp_other.py")
+    for new_line in (other_name, rfp_line("/home/build_").rstrip("\n") + " x\n"):
+        report = rfp_ab(rfp_line("/home/runner"), new_line)
+        assert report["verdict"] == "red" and report["red"] == {"changed_ja_entry_unexplained": 1}, report["red"]
+    assert rfp_ab(rfp_line("/home/runner"), rfp_line("/home/build_"), tail=b"// one\n")["verdict"] == "green"  # a second line, the same on both sides
+    old = package(ja=dict(JA_FILES, **{RFP_TARGETS: rfp_line("/home/runner").encode() + b"// one\n"}))
+    new = package(ja=dict(JA_FILES, **{RFP_TARGETS: rfp_line("/home/build_").encode() + b"// two\n"}))
+    assert compare(old, new, sources={SANITIZER})["red"] == {"changed_ja_entry_unexplained": 1}
+
+
+def test_a_line_of_the_candidate_that_keeps_a_host_home_is_red():
+    for new_line in (rfp_line("/home/alice_"), rfp_line("/home/build_", "/home/runner"), rfp_line("/home/runner", "/home/build_")):
+        report = rfp_ab(rfp_line("/home/runner"), new_line)
+        assert report["verdict"] == "red" and report["red"] == {"changed_ja_entry_unexplained": 1}, (new_line, report["red"])
+    # a published line that is not a home of the same length as the template's padded one is no home that was rewritten either
+    assert rfp_ab(rfp_line("/home/runner"), rfp_line("/home/build"))["verdict"] == "red"
+
+
+def test_the_same_pair_with_no_change_of_the_sanitizer_is_red():
+    for sources in ((), ("scripts/ci/ab_package.py",), ("platform/ci/src/scripts/linux_sanitize.py",), ("other/scripts/linux_sanitize.py",), ("linux_sanitize.py",)):
+        report = rfp_ab(rfp_line("/home/runner"), rfp_line("/home/build_"), sources=sources)
+        assert report["verdict"] == "red" and report["red"] == {"changed_ja_entry_unexplained": 1}, (sources, report["red"])
+        assert not report["changed_ja_entry"][0]["explained"] and "sanitized_homes" not in report["changed_ja_entry"][0]
+    # a plain text file of the package follows the same rule
+    old = package(**{"defaults/pref/channel-prefs.js": rfp_line("/home/runner").encode()})
+    new = package(**{"defaults/pref/channel-prefs.js": rfp_line("/home/build_").encode()})
+    assert compare(old, new, sources={SANITIZER})["verdict"] == "green"
+    assert compare(old, new, sources={"scripts/ci/other.py"})["verdict"] == "red"
+
+
+def test_a_build_home_rewritten_with_a_different_number_of_lines_is_red():
+    old = package(ja=dict(JA_FILES, **{RFP_TARGETS: rfp_line("/home/runner").encode()}))
+    for extra in (b"// one more\n", b"\n"):
+        new = package(ja=dict(JA_FILES, **{RFP_TARGETS: rfp_line("/home/build_").encode() + extra}))
+        for pair in ((old, new), (new, old)):
+            report = compare(*pair, sources={SANITIZER})
+            assert report["verdict"] == "red" and report["red"] == {"changed_ja_entry_unexplained": 1}, report["red"]
+
+
 def lavapipe_tree(root):
     """A tree with every file lavapipe_build.INPUTS names (a glob: two files), plus files next to them that no input names."""
     paths = [p for p in lavapipe_build.INPUTS if "*" not in p] + [
@@ -1637,6 +1708,7 @@ def series_repo(tmp, rows=None):
     ci.mkdir(parents=True)
     shutil.copy(ab_package.__file__, ci / "ab_package.py")
     (ci / "lavapipe_build.py").write_text("INPUTS = ()\n", encoding="utf-8")  # the sibling the script imports; these A/Bs read no lavapipe record
+    shutil.copy(Path(ab_package.__file__).resolve().parent.parent / "linux_sanitize.py", ci.parent / "linux_sanitize.py")  # the module it imports from scripts/: its home template
     series_git(repo, "init", "-q")
     series_git(repo, "add", "-A")
     series_git(repo, "commit", "-q", "-m", "no rows yet")
