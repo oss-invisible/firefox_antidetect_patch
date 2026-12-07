@@ -926,6 +926,21 @@ jobs:
           ref: main
           path: wrapper-main
           fetch-depth: 1
+      # The wrapper's tests of its own regression registry (tests/test_the_regression_registry_is_checked_in_the_pr_round.py) run the checker of the CORE's
+      # main, named by INVISIBLE_CORE_MAIN_CHECKER, as the wrapper's own PR round gives it; without it they are red by design (they never skip). Read from main,
+      # never from core_ref: the judge is main's (ci-14). Candidates 47724309750 and 47731017444 had every wrapper.unit.all leg red on it.
+      - name: Core's main (the regression checker the wrapper's registry tests run)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: core-main
+          fetch-depth: 1
+          sparse-checkout: |
+            scripts/ci_regressions.py
+            scripts/ci_skips.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       # A leg comes first in this file and its row in the wrapper's ci/required-suites.json second: a leg whose suite the list of wrapper_ref does
       # not have yet is SAID (a warning on the run) and does not run its suite or its verdict, instead of failing. Once the row is in the list the
       # leg is bound like every other, and a row can never leave the list (the judge compares it with main's).
@@ -967,6 +982,18 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
+      # The checker of the core's main (checked out above, core-main/) named for the wrapper's tests, as an absolute path of this system (a Windows path on Windows).
+      - name: The wrapper's tests name the checker of the core's main
+        shell: bash
+        run: |
+          set -euo pipefail
+          for needed in core-main/scripts/ci_regressions.py core-main/scripts/ci_skips.py; do
+            if [ ! -f "$needed" ]; then
+              echo "::error::main of oss-invisible/core has no ${needed#core-main/}: the wrapper's tests of its regression registry cannot run"
+              exit 1
+            fi
+          done
+          echo "INVISIBLE_CORE_MAIN_CHECKER=$(python -c 'import pathlib; print(pathlib.Path("core-main/scripts/ci_regressions.py").resolve())')" >> "$GITHUB_ENV"
       # The runner's screen (1024x768 by default) is smaller than the browser window the e2e open (1936x1048 for a 1920x1080 identity), so the
       # OS cursor cannot be parked outside it (tests/_os_cursor.py) and a native move for it reaches the page. 1920x1080 is the largest mode the
       # runner's video device accepts (run 45730213378 of oss-invisible/playwright): it leaves the strip below the window free. Declared here, read back.

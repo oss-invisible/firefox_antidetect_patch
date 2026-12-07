@@ -343,6 +343,56 @@ def cases() -> list:
                 and any(s.get("with", {}).get("name") == "py-deps-tools-checks-" + os_name for s in psteps)
                 and pcore in psteps and pstep in psteps and psteps.index(pcore) < psteps.index(pstep))
 
+    # the wrapper's own registry tests (tests/test_the_regression_registry_is_checked_in_the_pr_round.py) run core MAIN's checker, which INVISIBLE_CORE_MAIN_CHECKER
+    # names; without it every wrapper.unit.all leg is red (candidates 47724309750 and 47731017444)
+    wjob = gate["jobs"]["wrapper-e2e"]
+    wsteps = wjob["steps"]
+    cmain = next((s for s in wsteps if str(s.get("uses", "")).startswith("actions/checkout") and (s.get("with") or {}).get("path") == "core-main"), {})
+    cw = cmain.get("with") or {}
+    names = step_named(wjob, "The wrapper's tests name the checker of the core's main")
+    nrun = names.get("run", "")
+    suite = step_named(wjob, "The suite - every listed test runs and passes")
+    add("regressions, gate: every leg of the wrapper's suites names core MAIN's checker for the wrapper's registry tests: a sparse checkout of oss-invisible/core at main "
+        "(scripts/ci_regressions.py and scripts/ci_skips.py, no credentials), a missing file is an error, and INVISIBLE_CORE_MAIN_CHECKER, its absolute path, is set before the suite runs",
+        bool(cmain) and cw.get("repository") == "oss-invisible/core" and cw.get("ref") == "main" and cw.get("persist-credentials") is False
+        and sorted(str(cw.get("sparse-checkout", "")).split()) == ["scripts/ci_regressions.py", "scripts/ci_skips.py"]
+        and "set -euo pipefail" in nrun and "exit 1" in nrun and 'INVISIBLE_CORE_MAIN_CHECKER=' in nrun and '>> "$GITHUB_ENV"' in nrun
+        and "core-main/scripts/ci_regressions.py" in nrun and ".resolve()" in nrun and "if" not in names and "continue-on-error" not in names
+        and bool(suite) and wsteps.index(cmain) < wsteps.index(names) < wsteps.index(suite))
+
+    # the series' rows at this commit, on each system: the candidate's verdict needs a result of every row on each system its `os` names, with the row's own node id
+    # (candidate 47724309750: the Windows rows of tools/tests and every row of platform/ci had none)
+    checks_jobs = load("checks.yml")["jobs"]
+
+    def rows_ok(os_name):
+        rjob = checks_jobs.get("regressions-prove-" + os_name) or {}
+        rsteps = rjob.get("steps") or []
+        rstep = step_named(rjob, "The series' rows at this commit, on this system")
+        rrun = rstep.get("run", "")
+        keep = next((s for s in rsteps if str(s.get("uses", "")).startswith("actions/upload-artifact")
+                     and (s.get("with") or {}).get("name") == "junitpart-regressions-series-" + os_name), {})
+        return (bool(rstep) and rstep.get("env", {}).get("ROWS_OS") == os_name and "if" not in rstep and "continue-on-error" not in rstep
+                and "set -euo pipefail" in rrun and 'json.load(open("tools/regressions.json"' in rrun and 'sys.argv[1] in (row.get("os") or ["linux", "windows"])' in rrun
+                and 'python -m pytest "${ids[@]}"' in rrun and '--junitxml "$d/$ROWS_OS.xml"' in rrun and "-p no:rerunfailures" in rrun
+                and rrun.index('if [ "${#ids[@]}" = 0 ]') < rrun.index("python -m pytest") and "::test_" not in rrun
+                and keep.get("if") == "always()" and (keep.get("with") or {}).get("path") == "${{ runner.temp }}/regressions-series/%s.xml" % os_name
+                and rsteps.index(rstep) < rsteps.index(keep))
+
+    add("regressions, checks: each `regressions-prove-*` job also runs, from the series' root, every pytest row of tools/regressions.json at this commit whose `os` holds its system "
+        "(the ids read from the file, none written here; no row, no pytest) and keeps the junit as the part junitpart-regressions-series-<os>, whatever pytest said",
+        rows_ok("linux") and rows_ok("windows"))
+    judge = load("hook-tests-judge.yml")["jobs"]["judge"]
+    jsteps = judge["steps"]
+    jget = step_named(judge, "The junit of the series' regression rows, one part per system")
+    jrun = step_named(judge, "Every regression test of every registry ran in this candidate and passed, on each system").get("run", "")
+    add("regressions, judge: the candidate's verdict reads the series' rows of each system: the parts junitpart-regressions-series-* downloaded into one folder, and <os>.xml put in that "
+        "system's folder before `ci_regressions.py candidate` runs",
+        (jget.get("with") or {}).get("pattern") == "junitpart-regressions-series-*" and (jget.get("with") or {}).get("merge-multiple") is True
+        and "cp regressions-series/linux.xml regressions/linux/series-regressions.xml" in jrun
+        and "cp regressions-series/windows.xml regressions/windows/series-regressions.xml" in jrun
+        and jrun.index("regressions-series/windows.xml") < jrun.index('python3 "$checker" candidate')
+        and bool(jget) and jsteps.index(jget) < jsteps.index(step_named(judge, "Every regression test of every registry ran in this candidate and passed, on each system")))
+
     release = load("release.yml")["jobs"]
     add("regressions, checks: the jobs `regressions-prove-linux` (ubuntu-24.04) and `regressions-prove-windows` (windows-latest) of checks.yml run ALWAYS (no `if`, no continue-on-error, so "
         "the verdict can require `success` and a skip is never a pass), read the Actions API (actions: read, for the gtest rows) and have the whole history, so the fixes are reachable",
@@ -355,6 +405,24 @@ def cases() -> list:
         release["checks"]["uses"] == "./.github/workflows/checks.yml" and release["checks"].get("permissions") == {"actions": "read", "contents": "read"}
         and "needs.checks.result == 'success'" in str(release["node"].get("if", "")) and "checks" in release["node"]["needs"])
     return out
+
+
+
+# The regression rows of tools/regressions.json name these (pytest from the series' root runs them; test_ci.py runs cases() above):
+def _the_case(start: str) -> None:
+    found = [(name, ok) for name, ok in cases() if name.startswith(start)]
+    assert len(found) == 1 and found[0][1], "the case %r: %r" % (start, found)
+
+
+def test_the_wrapper_legs_name_the_checker_of_the_cores_main():
+    """Candidates 47724309750 and 47731017444: every wrapper.unit.all leg red, INVISIBLE_CORE_MAIN_CHECKER named no file."""
+    _the_case("regressions, gate: every leg of the wrapper's suites names core MAIN's checker")
+
+
+def test_the_series_rows_run_on_each_system_and_reach_the_candidates_verdict():
+    """Candidate 47724309750: the series' Windows rows and the rows of platform/ci had no result in the candidate's verdict."""
+    _the_case("regressions, checks: each `regressions-prove-*` job also runs")
+    _the_case("regressions, judge: the candidate's verdict reads the series' rows of each system")
 
 
 def verdict_runs(vrun: str) -> bool:

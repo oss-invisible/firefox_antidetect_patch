@@ -98,6 +98,13 @@ jobs:
           pattern: junitpart-regressions-core-*
           path: regressions-core
           merge-multiple: true
+      # The series' own rows ran in checks.yml, one part per system (jobs regressions-prove-<os>: junitpart-regressions-series-<os>, <os>.xml), node ids the rows' own.
+      - name: The junit of the series' regression rows, one part per system
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: junitpart-regressions-series-*
+          path: regressions-series
+          merge-multiple: true
       # The core's own e2e tests ran in the gate on the candidate binary, one part per leg: <leg>.xml and <leg>.collected (the node ids the leg collected; gate.yml, junitpart-core-e2e-<leg>).
       - name: The junit of the core's e2e tests on the candidate binary, one part per leg
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -219,6 +226,9 @@ jobs:
           # the core's part of each leg
           [ ! -f regressions-core/linux-x86_64.xml ] || cp regressions-core/linux-x86_64.xml regressions/linux/core-regressions.xml
           [ ! -f regressions-core/win-x86_64.xml ] || cp regressions-core/win-x86_64.xml regressions/windows/core-regressions.xml
+          # the series' rows, run from the series' root on each system by checks.yml
+          [ ! -f regressions-series/linux.xml ] || cp regressions-series/linux.xml regressions/linux/series-regressions.xml
+          [ ! -f regressions-series/windows.xml ] || cp regressions-series/windows.xml regressions/windows/series-regressions.xml
           rc=0
           for os in linux windows; do
             python3 "$checker" candidate "${registries[@]}" "${due[@]}" --junit-dir "regressions/$os" --os "$os" || rc=1

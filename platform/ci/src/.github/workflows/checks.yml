@@ -262,6 +262,38 @@ jobs:
           path: ${{ runner.temp }}/ci14-prove/prove-*.xml
           if-no-files-found: ignore
           retention-days: 14
+      # THE SERIES' ROWS AT THIS COMMIT, ON THIS SYSTEM: every pytest row of tools/regressions.json whose `os` holds this system, run from the series' root, so
+      # each junit node id is the row's id. The candidate's verdict (hook-tests-judge.yml, `ci_regressions.py candidate`) needs a result for every row on
+      # each system its `os` names; tools/tests and the plan's cases run on Linux only elsewhere, so without this part the series' Windows rows, and the
+      # rows of platform/ci (whose tree junit names tree paths), had none (candidate 47724309750). A part, `junitpart-regressions-series-<os>`.
+      - name: The series' rows at this commit, on this system
+        shell: bash
+        env:
+          ROWS_OS: linux
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/regressions-series"
+          mkdir -p "$d"
+          python - "$ROWS_OS" > "$d/ids.txt" <<'PY'
+          import json, re, sys
+          for row in json.load(open("tools/regressions.json", encoding="utf-8")):
+              test = str(row.get("test", ""))
+              if re.match(r"^[\w./-]+\.py::\S+$", test) and sys.argv[1] in (row.get("os") or ["linux", "windows"]):
+                  print(test)
+          PY
+          mapfile -t ids < <(tr -d '\r' < "$d/ids.txt")
+          if [ "${#ids[@]}" = 0 ]; then
+            echo "no pytest row of tools/regressions.json is for $ROWS_OS"
+            exit 0
+          fi
+          python -m pytest "${ids[@]}" -q -p no:cacheprovider -o addopts= -p no:rerunfailures -o junit_family=xunit2 --junitxml "$d/$ROWS_OS.xml"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: junitpart-regressions-series-linux
+          path: ${{ runner.temp }}/regressions-series/linux.xml
+          if-no-files-found: ignore
+          retention-days: 14
 
   regressions-prove-windows:
     needs: py-deps-tools
@@ -336,6 +368,38 @@ jobs:
         with:
           name: regressions-prove-windows
           path: ${{ runner.temp }}/ci14-prove/prove-*.xml
+          if-no-files-found: ignore
+          retention-days: 14
+      # THE SERIES' ROWS AT THIS COMMIT, ON THIS SYSTEM: every pytest row of tools/regressions.json whose `os` holds this system, run from the series' root, so
+      # each junit node id is the row's id. The candidate's verdict (hook-tests-judge.yml, `ci_regressions.py candidate`) needs a result for every row on
+      # each system its `os` names; tools/tests and the plan's cases run on Linux only elsewhere, so without this part the series' Windows rows, and the
+      # rows of platform/ci (whose tree junit names tree paths), had none (candidate 47724309750). A part, `junitpart-regressions-series-<os>`.
+      - name: The series' rows at this commit, on this system
+        shell: bash
+        env:
+          ROWS_OS: windows
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/regressions-series"
+          mkdir -p "$d"
+          python - "$ROWS_OS" > "$d/ids.txt" <<'PY'
+          import json, re, sys
+          for row in json.load(open("tools/regressions.json", encoding="utf-8")):
+              test = str(row.get("test", ""))
+              if re.match(r"^[\w./-]+\.py::\S+$", test) and sys.argv[1] in (row.get("os") or ["linux", "windows"]):
+                  print(test)
+          PY
+          mapfile -t ids < <(tr -d '\r' < "$d/ids.txt")
+          if [ "${#ids[@]}" = 0 ]; then
+            echo "no pytest row of tools/regressions.json is for $ROWS_OS"
+            exit 0
+          fi
+          python -m pytest "${ids[@]}" -q -p no:cacheprovider -o addopts= -p no:rerunfailures -o junit_family=xunit2 --junitxml "$d/$ROWS_OS.xml"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: junitpart-regressions-series-windows
+          path: ${{ runner.temp }}/regressions-series/windows.xml
           if-no-files-found: ignore
           retention-days: 14
 
