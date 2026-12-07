@@ -107,8 +107,10 @@ def cases() -> list:
     import legs
 
     reports = [w for w in dl if str(w.get("name", "")).startswith("gtest-reports-")]
-    add("hook-tests-judge: it downloads the wrapper results, the gtest reports (of the run a reuse found, else this one) and the junit of the run",
-        [w.get("pattern") for w in dl if "pattern" in w] == ["result-*", "junit-*", "junitpart-regressions-core-*", "junitpart-core-e2e-*"] and len(dl) == 4 + len(reports)
+    add("hook-tests-judge: it downloads the wrapper results, the gtest reports (of the run a reuse found, else this one), the junit of the run, the core's regression parts, "
+        "the series' regression parts (checks.yml, one per system) and the core's e2e parts",
+        [w.get("pattern") for w in dl if "pattern" in w] == ["result-*", "junit-*", "junitpart-regressions-core-*", "junitpart-regressions-series-*", "junitpart-core-e2e-*"]
+        and len(dl) == 5 + len(reports)
         and all("inputs.reuse_run_id || github.run_id" in str(w.get("run-id", "")) for w in reports) and job.get("permissions", {}).get("actions") == "read")
     add("hook-tests-judge: each gtest report is downloaded by its artifact's name, gtest-reports-<leg> for every leg of the tree, into the folder the judge reads "
         "(a pattern with a run-id saw one page of 100 artifacts: run 45381665911 lost the win report)",
