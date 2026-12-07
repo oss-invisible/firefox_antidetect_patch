@@ -103,5 +103,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@819792665e934044e2efebbc970d719f90415bc6",
   "pr": "oss-invisible/firefox_antidetect_patch#109",
   "added": "2026-12-06"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_ab_package.py::test_a_build_home_that_the_changed_sanitizer_rewrote_is_explained_and_reported",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a candidate carrying the newer scripts/linux_sanitize.py, which rewrites the build home to its template, was red on package-ab: main's judge had no rule for a text line whose only difference is that home (omni.ja!modules/RFPTargetConstants.sys.mjs, /home/runner published, /home/build_ candidate, candidate 47797059567)",
+  "fix": "oss-invisible/firefox_antidetect_patch@9766b198f2ee8d847a4f9e2f833d9986bf40335d",
+  "pr": "oss-invisible/firefox_antidetect_patch#112",
+  "added": "2026-12-07"
  }
 ]
