@@ -354,7 +354,8 @@ class Latitude:
         list and saying who holds them, until `until` (a time of `clock`, CAPACITY_WAIT_CAP_S from
         now when None), then orders again; past it, NodeError naming the holders."""
         until = clock() + CAPACITY_WAIT_CAP_S if until is None else until
-        sites = self.sites()
+        sleep = sleep or self.http.sleep
+        sites = answered(self.sites, "the locations of the plan", until, clock, sleep)
         if not sites:
             raise NodeError("no location has the plan %s now" % PLAN)
         body, _ = self.http.call("POST", "/projects/%s/ssh_keys" % self.project, {
@@ -395,7 +396,7 @@ class Latitude:
             if full is None:
                 raise NodeError("no location took the order for %s: %s" % (PLAN, "; ".join(refused)))
             self.wait_for_room(full, until, clock, sleep, wall)
-            sites = self.sites()
+            sites = answered(self.sites, "the locations of the plan", until, clock, sleep)
             if not sites:
                 raise NodeError("no location has the plan %s now" % PLAN)
 
@@ -607,6 +608,22 @@ def remaining(deadline, clock):
     return left
 
 
+def answered(look, what, until, clock=time.monotonic, sleep=time.sleep):
+    """What `look()` returns once the API answers it. A look the API does not answer (NoAnswer: a 5xx, a 429, a lost connection, after the
+    Client's own tries) said nothing, as in wait_for_room: it is asked again every CAPACITY_POLL_S until `until` (a time of `clock`), then
+    NodeError with how long it waited and the last silence. Candidate 47849026635 failed at its first look, `GET /servers` answering
+    503 "no available server" for the Client's 30 s, while the same run would have waited 70 minutes for a slot."""
+    start = clock()
+    while True:
+        try:
+            return look()
+        except NoAnswer as exc:
+            if clock() + CAPACITY_POLL_S > until:
+                raise NodeError("the API did not answer %s for the %.0f s this run could wait before its order: %s" % (what, clock() - start, exc))
+            say("the API did not answer %s: %s; asking again in %d s" % (what, exc, CAPACITY_POLL_S))
+            sleep(CAPACITY_POLL_S)
+
+
 def wait_up(latitude, node_id, make_ssh, clock=time.monotonic, sleep=time.sleep, limit=UP_LIMIT_S):
     start = clock()
     last = "the API gives no address yet"
@@ -694,13 +711,14 @@ def off_now(latitude, name) -> bool:
         return False
 
 
-def clear_leftovers(latitude, github, run, attempt):
+def clear_leftovers(latitude, github, run, attempt, listed=None):
     """What no run needs any more goes. That covers an earlier attempt of this run, a node
     of this one a failed up or prepare left, and a run that has finished, whose watch has
     deleted the node, whatever the list still says. Another run's live node is that run's:
     there is no fixed machine to share, so two runs do not get in each other's way. A node
-    made by hand has another name and is never touched."""
-    for node in latitude.nodes():
+    made by hand has another name and is never touched. `listed`: the list already read, or
+    None to read it."""
+    for node in (latitude.nodes() if listed is None else listed):
         name = node.get("name") or ""
         ours = NAME.match(name)
         if ours and ours.group(1) == str(run):
@@ -937,16 +955,19 @@ def closed_args(series) -> str:
 def bring_up(latitude, github, run, attempt, make_ssh, make_key, work, clock=time.monotonic, sleep=time.sleep, wall=time.time) -> str:
     """The run's node made and answering, its package state read into `work`, and the key of the closure to resolve against it (closure_key).
     The state file carries what prepare() needs from here, with the deadline as a time of the wall clock: the steps between the two take their
-    share of it. Any failure: the node off, and the error."""
-    clear_leftovers(latitude, github, run, attempt)
+    share of it. Any failure: the node off, and the error. The reads before the order (the list, the locations) wait for an API that does not
+    answer within the same time as the wait for a slot (answered): one budget, from the start of up."""
+    start = clock()
+    deadline = start + PROVISION_DEADLINE_S
+    until = min(start + CAPACITY_WAIT_CAP_S, deadline - PROVISION_RESERVE_S)
+    clear_leftovers(latitude, github, run, attempt, listed=answered(latitude.nodes, "the list of the servers", until, clock, sleep))
     name = node_name(run, attempt)
     key = make_key()
     public_key = Path(str(key) + ".pub").read_text(encoding="utf-8").strip()
-    deadline = clock() + PROVISION_DEADLINE_S
     # The create inside the try: a lost answer can mean a node exists, and the
     # delete goes by name.
     try:
-        node_id = latitude.create(name, public_key, clock, sleep, wall, until=min(clock() + CAPACITY_WAIT_CAP_S, deadline - PROVISION_RESERVE_S))
+        node_id = latitude.create(name, public_key, clock, sleep, wall, until=until)
         ssh = wait_up(latitude, node_id, make_ssh, clock, sleep, limit=min(UP_LIMIT_S, remaining(deadline, clock)))
         drop_key_of(latitude, name)
         status = node_status(ssh)

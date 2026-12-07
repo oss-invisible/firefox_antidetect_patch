@@ -2952,6 +2952,47 @@ def bring_up_crowded(api, clock, tmp):
     return found, error, said, json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else None, latitude
 
 
+def test_an_api_that_does_not_answer_the_first_look_of_up_is_waited_and_the_node_comes_up():
+    """Candidate 47849026635: `GET /servers` answered 503 "no available server" for the Client's 30 s at the first look of up (clear_leftovers),
+    and the run failed there, while the same run waits 70 minutes for a slot. The look is asked again; the node comes up when the API answers."""
+    with tempfile.TemporaryDirectory() as tmp:
+        clock = Clock()
+        api = FakeLatitude()
+        api.outage = lambda: clock.now < 300
+        found, error, said, state, _ = bring_up_crowded(api, clock, tmp)
+    assert found is not None and not error, error
+    assert [n["name"] for n in api.nodes] == ["ci5a1x"] and 300 <= clock.now < 300 + 2 * t.CAPACITY_POLL_S
+    assert "the API did not answer the list of the servers" in said and "HTTP 503" in said
+    assert state["deadline_at"] - (WALL0 + clock.now) >= t.PROVISION_RESERVE_S
+
+
+def test_an_api_that_does_not_answer_the_locations_of_the_plan_is_waited_too():
+    class PlansDown(FakeLatitude):
+        def __call__(self, method, url, headers, body):
+            if "/plans" in url and clock.now < 300:
+                return 503, b"no available server"
+            return super().__call__(method, url, headers, body)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        clock = Clock()
+        api = PlansDown()
+        found, error, said, _, _ = bring_up_crowded(api, clock, tmp)
+    assert found is not None and not error, error
+    assert [c["site"] for c in api.created] == ["DAL"] and 300 <= clock.now < 300 + 2 * t.CAPACITY_POLL_S
+    assert "the API did not answer the locations of the plan" in said
+
+
+def test_an_api_that_never_answers_before_the_order_fails_at_the_cap_and_says_so():
+    with tempfile.TemporaryDirectory() as tmp:
+        clock = Clock()
+        api = FakeLatitude()
+        api.outage = lambda: True
+        found, error, _, state, _ = bring_up_crowded(api, clock, tmp)
+    assert found is None and state is None and api.created == [] and api.deleted == []
+    assert "the API did not answer the list of the servers" in error and "HTTP 503" in error
+    assert t.CAPACITY_WAIT_CAP_S - 2 * t.CAPACITY_POLL_S <= clock.now <= t.CAPACITY_WAIT_CAP_S + 30  # + the Client's own tries of the last look
+
+
 def group_capacity_wait():
     """The team's capacity: a 422 that every location gives alike is a wait for another run's node to end, not a refusal of each location in turn (run
     45536415264 failed at the node job with the account's two servers held by other runs)."""
