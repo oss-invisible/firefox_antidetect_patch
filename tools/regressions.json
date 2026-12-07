@@ -147,5 +147,27 @@
   "fix": "oss-invisible/firefox_antidetect_patch@f019b29492e1813cb344612cd5e85cef410600eb",
   "pr": "oss-invisible/firefox_antidetect_patch#110",
   "added": "2026-12-07"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_latitude_node.py::test_an_api_that_does_not_answer_the_first_look_of_up_is_waited_and_the_node_comes_up",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "candidate 47849026635 failed at its node job: GET /servers answered 503 'no available server' for the Client's 30 s at the first look of up (clear_leftovers), and up gave up, while the same run waits 70 minutes for a slot",
+  "fix": "oss-invisible/firefox_antidetect_patch@b2057d73106c45bd2bde8c81c47097b1fc354c32",
+  "pr": "oss-invisible/firefox_antidetect_patch#113",
+  "added": "2026-12-07"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_latitude_node.py::test_an_api_that_does_not_answer_the_locations_of_the_plan_is_waited_too",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the same 30 s outage on GET /plans (the locations of the plan, read before the order) failed up as well, while the same run waits 70 minutes for a slot",
+  "fix": "oss-invisible/firefox_antidetect_patch@b2057d73106c45bd2bde8c81c47097b1fc354c32",
+  "pr": "oss-invisible/firefox_antidetect_patch#113",
+  "added": "2026-12-07"
  }
 ]
