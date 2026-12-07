@@ -120,7 +120,7 @@ def the_plans_gtests(kind="candidate") -> str:
 
     tag = "firefox-49" if kind == "release" else ""
     return release_plan.plan("workflow_dispatch", kind, tag, "main", "", "branch", last_release="48",
-                             core_ref_resolver=lambda wrapper_commit, core_ref: "v1.0.0", wrapper_commit_resolver=lambda ref: "0" * 40,
+                             core_ref_resolver=lambda wrapper_commit, core_ref, **kw: "v1.0.0", wrapper_commit_resolver=lambda ref: "0" * 40,
                              ref_lister=lambda repository, *refs: "0" * 40 + "\t" + refs[0] + "\n",
                              gtest_suites=[{"suite": "StealthA", "windows_only": False, "linux_only": False}])["gtests"]
 

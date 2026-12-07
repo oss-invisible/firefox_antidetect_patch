@@ -1710,6 +1710,7 @@ def series_repo(tmp, rows=None):
     ci.mkdir(parents=True)
     shutil.copy(ab_package.__file__, ci / "ab_package.py")
     (ci / "lavapipe_build.py").write_text("INPUTS = ()\n", encoding="utf-8")  # the sibling the script imports; these A/Bs read no lavapipe record
+    shutil.copy(Path(ab_package.__file__).resolve().parent.parent / "linux_sanitize.py", ci.parent / "linux_sanitize.py")  # the module it imports from scripts/: its home template
     series_git(repo, "init", "-q")
     series_git(repo, "add", "-A")
     series_git(repo, "commit", "-q", "-m", "no rows yet")
