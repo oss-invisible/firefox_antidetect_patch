@@ -232,7 +232,7 @@
   "scripts/ci/stage_package.sh": "33fc7f15705437139a1a5823a4a1f4b7df34e0fdf8cb65ef438f959e92dfd7bc",
   "scripts/ci/still_head.py": "c223019fd29c5ce93b1f29dbd6edd1566b9bee905393e2d05ee98d19267f8ce9",
   "scripts/ci/symbols_match.py": "bd6e00c47243ac3b82de716e8e5b749a28d0904fc643d8716c4cea1eb743b590",
-  "scripts/ci/test_ab_package.py": "7bf12c8120e602ff80fe92cf845aa9cb5e49944545dd81daf53b726549390458",
+  "scripts/ci/test_ab_package.py": "d1ba2c8a21fabd9bde6773455e5caf90e92d1c798b3573c40478b11e6f118689",
   "scripts/ci/test_cache_rules.py": "58fb514b725a67228a62c1dd93cdcc72f3a6e3e326aa80f4bdf122ef74999266",
   "scripts/ci/test_cargo_junit.py": "65161575e7e443b5962848f2454742efed7456975e77f85baf2ac2438a01bb8e",
   "scripts/ci/test_ci.py": "ca0ea78426feafb2558e583ad99d65e97f8c68096205d47bf51c3a3c67f28098",
