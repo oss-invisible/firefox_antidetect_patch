@@ -450,6 +450,7 @@ jobs:
       # them to the node (latitude_node.py send_closed), which never holds the key: the build reads them from NODE_CLOSED. The key is in this step's env only.
       - name: The closed directories of the series, fetched here for the node
         id: closed
+        if: vars.NODE_PROVIDER != 'local'
         env:
           CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
         run: python3 .series/platform/ci/src/scripts/ci/fetch_closed.py --series .series --into "$RUNNER_TEMP/closed-source" --require-key
@@ -462,6 +463,8 @@ jobs:
         env:
           LATITUDE_API_KEY: ${{ secrets.LATITUDE_API_KEY }}
           LATITUDE_PROJECT: ${{ secrets.LATITUDE_PROJECT }}
+          # local: the run's node is a container on the owner's machine (latitude_node.py, "the local node"); empty: the rented one
+          NODE_PROVIDER: ${{ vars.NODE_PROVIDER }}
           # Sites not to take for now (latitude_node.py): a variable of the environment, empty normally.
           LATITUDE_EXCLUDE_SITES: ${{ vars.LATITUDE_EXCLUDE_SITES }}
           RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
@@ -471,16 +474,17 @@ jobs:
             --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --work "$RUNNER_TEMP/build-node"
       - name: The node's closure of packages, from the cache
         id: closure
+        if: vars.NODE_PROVIDER != 'local'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/node-debs
           key: node-debs-${{ steps.up.outputs.key }}
       - name: Resolve the closure against the node's own image
-        if: steps.closure.outputs.cache-hit != 'true'
+        if: vars.NODE_PROVIDER != 'local' && steps.closure.outputs.cache-hit != 'true'
         timeout-minutes: 15
         run: bash .series/platform/ci/src/scripts/ci/node_deps_resolve.sh "$RUNNER_TEMP/build-node/dpkg-status" "$RUNNER_TEMP/node-debs"
       - name: Keep the closure
-        if: steps.closure.outputs.cache-hit != 'true'
+        if: vars.NODE_PROVIDER != 'local' && steps.closure.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/node-debs
@@ -489,6 +493,8 @@ jobs:
         env:
           LATITUDE_API_KEY: ${{ secrets.LATITUDE_API_KEY }}
           LATITUDE_PROJECT: ${{ secrets.LATITUDE_PROJECT }}
+          # local: the run's node is a container on the owner's machine (latitude_node.py, "the local node"); empty: the rented one
+          NODE_PROVIDER: ${{ vars.NODE_PROVIDER }}
           RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           # `--closed <dest>=<directory>` of each directory the fetch step left (never a file name), sent to the node beside the closure of packages.
@@ -1617,6 +1623,8 @@ jobs:
         env:
           LATITUDE_API_KEY: ${{ secrets.LATITUDE_API_KEY }}
           LATITUDE_PROJECT: ${{ secrets.LATITUDE_PROJECT }}
+          # local: the run's node is a container on the owner's machine (latitude_node.py, "the local node"); empty: the rented one
+          NODE_PROVIDER: ${{ vars.NODE_PROVIDER }}
           RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -1642,6 +1650,8 @@ jobs:
         env:
           LATITUDE_API_KEY: ${{ secrets.LATITUDE_API_KEY }}
           LATITUDE_PROJECT: ${{ secrets.LATITUDE_PROJECT }}
+          # local: the run's node is a container on the owner's machine (latitude_node.py, "the local node"); empty: the rented one
+          NODE_PROVIDER: ${{ vars.NODE_PROVIDER }}
           RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -1671,6 +1681,8 @@ jobs:
         env:
           LATITUDE_API_KEY: ${{ secrets.LATITUDE_API_KEY }}
           LATITUDE_PROJECT: ${{ secrets.LATITUDE_PROJECT }}
+          # local: the run's node is a container on the owner's machine (latitude_node.py, "the local node"); empty: the rented one
+          NODE_PROVIDER: ${{ vars.NODE_PROVIDER }}
           RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           ONLY_IF: ${{ needs.node.result == 'success' && '--if-legs-done' || '' }}
