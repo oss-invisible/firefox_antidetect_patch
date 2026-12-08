@@ -466,11 +466,18 @@ class NetworkRequest {
 
   // What a channel that is not the current one says reaches the listener this request inherited, as it would through the
   // chain without us. Its stop ends this request (see `onStopRequest`): nothing else follows that channel.
+  // The listener's answer goes back to the channel, as it would without us. A start the listener refuses is the channel's
+  // cancel: nsBaseParentChannel::OnStartRequest answers NS_BINDING_ABORTED for a redirect to a resource the child loads
+  // itself, and a channel that was not told went on and handed its data to nsBaseParentChannel::OnDataAvailable, which is a
+  // MOZ_CRASH (playwright issue #644: an add-on redirecting an image to its bundled resource). Only the answer to a stop is
+  // dropped: no channel reads it.
   _forwardToOriginalListener(method, ...args) {
+    if (method !== 'onStopRequest')
+      return this._originalListener[method](...args);
     try {
       this._originalListener[method](...args);
     } catch (e) {
-      // Be ready to original listener exceptions.
+      // No channel reads the answer to a stop.
     }
   }
 

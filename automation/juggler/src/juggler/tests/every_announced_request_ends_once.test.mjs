@@ -182,6 +182,31 @@ test('S2b: a redirect to a channel that is not HTTP that fails: the request fail
   assert.deepEqual(kinds(ends(events, '1')), ['failed']);
 });
 
+test('S2c: a redirect to a channel that is not HTTP whose listener refuses the start: the refusal reaches the channel, nothing more is forwarded', () => {
+  // playwright issue #644: an add-on redirects an image to its bundled resource. The listener of the channel the redirect
+  // arrives on is nsBaseParentChannel: its OnStartRequest answers NS_BINDING_ABORTED (cancel me: the child loads the
+  // resource itself) and its OnDataAvailable is a MOZ_CRASH. Swallowing the refusal let the channel go on and its data
+  // reached that OnDataAvailable: the parent died.
+  const { events, observer, calls } = world();
+  const parentChannel = {
+    onStartRequest: r => { calls.push(['start', r.channelId]); throw Object.assign(new Error('NS_BINDING_ABORTED'), { result: Cr.NS_BINDING_ABORTED }); },
+    onDataAvailable: r => { calls.push(['data', r.channelId]); throw new Error('MOZ_CRASH: Should never be called unless overridden'); },
+    onStopRequest: (r, status) => calls.push(['stop', r.channelId, status]),
+  };
+  const c1 = channel(1, parentChannel);
+  const request = started(observer, c1);
+  const resource = { channelId: 'moz-extension:' };   // not an nsIHttpChannel
+  observer._onRedirect(c1, resource, 0);
+  assert.throws(() => request.onStartRequest(resource), e => e.result === Cr.NS_BINDING_ABORTED,
+      'the start the listener refused is refused to the channel too, which then cancels itself');
+  assert.throws(() => request.onDataAvailable(resource, { stream: true }, 0, 3), /MOZ_CRASH/,
+      'a failure of the data is the channel\'s too: never swallowed');
+  request.onStopRequest(resource, Cr.NS_BINDING_ABORTED);
+  assert.deepEqual(calls.filter(call => call[1] === 'moz-extension:').map(call => call[0]), ['start', 'data', 'stop'],
+      'each call of that channel reaches the listener once, as the chain would');
+  assert.deepEqual(kinds(ends(events, '1')), ['failed'], 'the cancelled channel ends the request once');
+});
+
 test('S4: the end does not depend on responseEndTime: not a number is 0', () => {
   for (const responseEndTime of [undefined, null, NaN, 'x']) {
     const { events, observer, listener } = world();
