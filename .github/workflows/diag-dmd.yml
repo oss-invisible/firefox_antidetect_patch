@@ -1,0 +1,263 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# diag-dmd.yml: a DIAGNOSTIC build of the engine of the tag firefox-67, Linux x86_64 only, with DMD (the heap profiler that names
+# heap-unclassified) and the XPCOM refcount log. It publishes nothing: no seal, no draft, no release, no asset-* archive; one artifact,
+# diag-dmd-linux-x86_64, kept 7 days. It lives only on the branch latitude/diag-67-dmd and is never merged.
+#
+# The engine is the tag's, byte for byte: `materialize` refuses a tree other than the one UPSTREAM.json declares (tools/engine.py), and
+# nothing of the series is changed on this branch. What differs is the build's configuration, composed here at build time on top of the
+# tree's own .mozconfig with the tree's own layers (scripts/ci/mozconfig.py: cache off, symbols, platform, machine), the way the coverage
+# build of latitude/firefox-69-diag did it:
+#   --enable-dmd             DMD, statically linked into the allocator (memory.configure: replace-malloc is static for the browser);
+#                            implies --enable-profiling, hence frame pointers (js/moz.configure), so its stacks are whole in an opt build
+#   --enable-logrefcnt       NS_BUILD_REFCNT_LOGGING in an opt build (toolkit/moz.configure): XPCOM_MEM_REFCNT_LOG / XPCOM_MEM_LOG_CLASSES
+#   --disable-lto            and no PGO (the release's `toolchain` layer is left out): a faster build, and allocation stacks with fewer
+#                            inlined frames; what is allocated, and how much, is the same code
+#   --disable-install-strip  the packaged libraries keep their symbols and line tables, so fix_stacks.py can name every frame
+#
+# The node: the local one only (vars.NODE_PROVIDER=local). The tag's latitude_node.py has no local provider, so the node and stop-node
+# jobs run the one of latitude/fix-644 at a pinned commit (.ci below); the build itself runs the tag's own scripts.
+# Trigger: a push to this branch (a workflow that only has workflow_dispatch answers 404 until it is on main).
+# ─────────────────────────────────────────────────────────────────────────────
+name: diag-dmd
+run-name: diag-dmd, firefox-67 with DMD and the refcount log, on ${{ github.ref_name }}
+
+on:
+  push:
+    branches: ['latitude/diag-67-dmd']
+  workflow_dispatch:
+
+permissions: { contents: read }
+
+concurrency:
+  group: diag-dmd-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # latitude/fix-644: the first commit whose latitude_node.py has the local provider (export of e73/local-node-provider)
+  CI_NODE_COMMIT: f3b3536b76db8e3e3fbc4348d4e94b90413dffa8
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      build_date: ${{ steps.build_date.outputs.build_date }}
+    steps:
+      - name: The node is the local one, or nothing is turned on
+        env:
+          NODE_PROVIDER: ${{ vars.NODE_PROVIDER }}
+        run: |
+          [ "$NODE_PROVIDER" = local ] || { echo "ERROR: NODE_PROVIDER='$NODE_PROVIDER': this diagnostic build runs on the local node only"; exit 1; }
+      - name: One build date
+        id: build_date
+        run: echo "build_date=$(date -u +%Y%m%d%H%M%S)" | tee -a "$GITHUB_OUTPUT"
+
+  node:
+    name: node
+    needs: [plan]
+    runs-on: ubuntu-24.04
+    environment: latitude-builder
+    timeout-minutes: 85
+    permissions: { actions: read, contents: read }
+    steps:
+      - name: The series (this repository, this commit)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { path: .series, fetch-depth: 1 }
+      - name: The node's scripts (latitude/fix-644, pinned)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { path: .ci, fetch-depth: 1, ref: '${{ env.CI_NODE_COMMIT }}' }
+      - name: The local node - nothing is ordered
+        env:
+          NODE_PROVIDER: ${{ vars.NODE_PROVIDER }}
+          RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .ci/platform/ci/src/scripts/ci/latitude_node.py up \
+            --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --work "$RUNNER_TEMP/build-node"
+      - name: The local node - wait for the run's runners
+        env:
+          NODE_PROVIDER: ${{ vars.NODE_PROVIDER }}
+          RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/node-debs"
+          python3 .ci/platform/ci/src/scripts/ci/latitude_node.py prepare \
+            --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --work "$RUNNER_TEMP/build-node" \
+            --debs "$RUNNER_TEMP/node-debs" --upstream .series/UPSTREAM.json
+
+  build:
+    name: build-linux-x86_64-dmd
+    needs: [plan, node]
+    # The label latitude_node.leg_label gives the Linux leg's runner of this run and attempt; the Windows runner stays idle.
+    runs-on: latitude-${{ github.run_id }}-${{ github.run_attempt }}-linux-x86_64
+    timeout-minutes: 300
+    permissions: { contents: read }
+    env:
+      MOZ_BUILD_DATE: ${{ needs.plan.outputs.build_date }}
+      CI_LEG: linux-x86_64
+      CARGO_HOME: /home/runner/.cargo
+    steps:
+      - name: Python for the series tool (the node's CPython 3.12.16, in its tool cache)
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.12.16', check-latest: false }
+      - name: The series (this repository, this commit)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { path: .series, fetch-depth: 1 }
+      - name: The source tree, the Mozilla tag with the series of firefox-67 applied (refuses any other tree)
+        shell: bash
+        env:
+          GIT_CONFIG_COUNT: '2'
+          GIT_CONFIG_KEY_0: core.splitIndex
+          GIT_CONFIG_VALUE_0: 'true'
+          GIT_CONFIG_KEY_1: checkout.workers
+          GIT_CONFIG_VALUE_1: '0'
+        run: python .series/tools/engine.py materialize --into .
+      - name: Python for mach (the node's CPython 3.11.18)
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11.18', check-latest: false }
+      - name: Toolchains - their versions
+        id: toolchains-key
+        shell: bash
+        run: |
+          RUST="$(python3 scripts/upstream_toolchain.py --leg linux-x86_64 rust-version)"
+          echo "rust=$RUST" >> "$GITHUB_OUTPUT"
+          echo "key=toolchains-linux-x86_64-rust$RUST-${{ hashFiles('taskcluster/kinds/toolchain/*.yml', 'build/vs/*.yaml', 'build/moz.configure/bootstrap.configure') }}" | tee -a "$GITHUB_OUTPUT"
+      - name: Toolchains - restore (release's entry, read only)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.mozbuild
+            !~/.mozbuild/srcdirs
+            ~/.rustup/toolchains/${{ steps.toolchains-key.outputs.rust }}-x86_64-unknown-linux-gnu
+          key: ${{ steps.toolchains-key.outputs.key }}
+      - name: Rust, the retail's release for this tree
+        run: |
+          RUST="$(python3 scripts/upstream_toolchain.py --leg linux-x86_64 rust-version)"
+          rustup toolchain install "$RUST" --profile minimal --target x86_64-unknown-linux-gnu
+          rustup default "$RUST"
+          rustc --version
+      - name: The node - compile jobs from its limits
+        run: |
+          PARALLEL="$(python3 scripts/ci node-parallel)"
+          [ "$PARALLEL" -ge 1 ] || { echo "ERROR: no compile jobs from the node's limits: '$PARALLEL'"; exit 1; }
+          echo "CI_PARALLEL=$PARALLEL" | tee -a "$GITHUB_ENV"
+      - name: The .mozconfig of the diagnostic build, in layers
+        run: |
+          rm -f mozconfig
+          python3 - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts/ci")
+          import legs, mozconfig, os
+
+          def dmd(leg, plan):
+              return mozconfig.Layer("dmd", (
+                  "DMD and the XPCOM refcount log, for a diagnosis only and never shipped: an opt build without LTO and without PGO "
+                  "(the release's toolchain layer is left out), packaged unstripped so that fix_stacks.py names every frame."), [
+                  "ac_add_options --enable-dmd",
+                  "ac_add_options --enable-logrefcnt",
+                  "ac_add_options --disable-lto",
+                  "ac_add_options --disable-install-strip"])
+
+          leg = legs.by_name("linux-x86_64")
+          plan = mozconfig.Plan("off", parallel=int(os.environ["CI_PARALLEL"]))
+          path = Path(".mozconfig")
+          kept = [l for l in path.read_text(encoding="utf-8").splitlines() if not mozconfig._SCCACHE_ACTIVE.match(l)]
+          out = kept + ["", "# --- diag-dmd layers for %s (never published) ---" % leg.leg]
+          for make in (mozconfig.cache, mozconfig.symbols, dmd, mozconfig.platform, mozconfig.machine):
+              layer = make(leg, plan)
+              out.append("# [%s] %s" % (layer.name, layer.why))
+              out.extend(layer.lines)
+          text = "\n".join(out) + "\n"
+          path.write_text(text, encoding="utf-8", newline="\n")
+          print("----- final .mozconfig (diag-dmd) -----")
+          print(text)
+          PY
+      - name: Build
+        id: build
+        timeout-minutes: 240
+        run: |
+          python3 -u scripts/memory_watch.py --log memwatch.log &
+          python3 scripts/ci phase build -- ./mach build --keep-going
+      - name: The build is what was asked (DMD, the refcount log, no LTO, no PGO)
+        run: |
+          python3 - obj-rel/config.status.json <<'PY'
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          substs, defines = s["substs"], dict(s["defines"])
+          bad = []
+          if not substs.get("MOZ_DMD"): bad.append("MOZ_DMD is not set")
+          if not substs.get("MOZ_REPLACE_MALLOC_STATIC"): bad.append("DMD is not linked statically")
+          if not defines.get("NS_BUILD_REFCNT_LOGGING"): bad.append("NS_BUILD_REFCNT_LOGGING is not defined")
+          if substs.get("MOZ_LTO"): bad.append("LTO is on: %r" % substs.get("MOZ_LTO"))
+          if substs.get("MOZ_PGO_USE") or substs.get("MOZ_PROFILE_USE"): bad.append("PGO is on")
+          if substs.get("PKG_STRIP"): bad.append("the package would be stripped")
+          for key in ("MOZ_DMD", "MOZ_REPLACE_MALLOC_STATIC", "MOZ_LTO", "MOZ_PROFILE_USE", "PKG_STRIP"):
+              print("%s = %r" % (key, substs.get(key)))
+          print("NS_BUILD_REFCNT_LOGGING = %r" % defines.get("NS_BUILD_REFCNT_LOGGING"))
+          if bad:
+              sys.exit("ERROR: " + "; ".join(bad))
+          PY
+      - name: Package (dist/firefox unstripped, with dmd.py, fix_stacks.py and fix-stacks)
+        timeout-minutes: 40
+        run: |
+          set -euo pipefail
+          bash scripts/ci/stage_package.sh
+          [ -x obj-rel/dist/firefox/firefox ] || { echo "ERROR: stage-package made no obj-rel/dist/firefox/firefox"; exit 1; }
+          rm -rf staging out && mkdir -p staging out
+          cp -aL obj-rel/dist/firefox/. staging/
+          [ "$(find staging -type l | wc -l)" -eq 0 ] || { echo "ERROR: symlinks remain after cp -aL"; exit 1; }
+          readelf -S staging/libxul.so | grep -q '\.debug_line' || { echo "ERROR: libxul.so has no line tables"; exit 1; }
+          mkdir -p staging/dmd-tools
+          cp memory/replace/dmd/dmd.py tools/rb/fix_stacks.py staging/dmd-tools/
+          ./mach python -c "import sys; sys.path.insert(0, 'tools/rb'); import fix_stacks; fix_stacks.autobootstrap()" \
+            || echo "::warning::fix-stacks could not be bootstrapped: dmd.py then needs --no-fix-stacks, or a fix-stacks of its own"
+          if [ -x "$HOME/.mozbuild/fix-stacks/fix-stacks" ]; then
+            mkdir -p staging/dmd-tools/fix-stacks && cp "$HOME/.mozbuild/fix-stacks/fix-stacks" staging/dmd-tools/fix-stacks/
+          fi
+          {
+            echo "engine source commit: $(git rev-parse HEAD)"
+            echo "engine source tree:   $(git rev-parse 'HEAD^{tree}')"
+            echo "series commit:        $(git -C .series rev-parse HEAD)"
+            echo "run:                  $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo; echo "----- .mozconfig -----"; cat .mozconfig
+          } > staging/dmd-tools/BUILD.txt
+          tar --owner=0 --group=0 --numeric-owner -czf out/firefox-67-dmd-linux-x86_64.tar.gz -C staging .
+          ls -la out/
+      - name: Upload the diagnostic build (never a release asset)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: diag-dmd-linux-x86_64
+          path: out/firefox-67-dmd-linux-x86_64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Upload the logs of a failed build
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: diag-dmd-buildlog
+          path: |
+            logs/
+            memwatch.log
+            .mozconfig
+            obj-rel/config.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  stop-node:
+    needs: [plan, node, build]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-24.04
+    environment: latitude-builder
+    timeout-minutes: 15
+    permissions: { actions: read, contents: read }
+    steps:
+      - name: The node's scripts (latitude/fix-644, pinned)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { path: .ci, fetch-depth: 1, ref: '${{ env.CI_NODE_COMMIT }}' }
+      - name: Remove the run's runners (the local node)
+        env:
+          NODE_PROVIDER: ${{ vars.NODE_PROVIDER }}
+          RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .ci/platform/ci/src/scripts/ci/latitude_node.py off --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
