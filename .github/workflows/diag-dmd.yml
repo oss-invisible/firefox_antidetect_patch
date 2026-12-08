@@ -209,7 +209,8 @@ jobs:
           readelf -S staging/libxul.so | grep -q '\.debug_line' || { echo "ERROR: libxul.so has no line tables"; exit 1; }
           mkdir -p staging/dmd-tools
           cp memory/replace/dmd/dmd.py tools/rb/fix_stacks.py staging/dmd-tools/
-          ./mach python -c "import sys; sys.path.insert(0, 'tools/rb'); import fix_stacks; fix_stacks.autobootstrap()" \
+          printf '%s\n' "import sys" "sys.path.insert(0, 'tools/rb')" "import fix_stacks" "fix_stacks.autobootstrap()" > "$RUNNER_TEMP/fix_stacks_bootstrap.py"
+          ./mach python --exec-file "$RUNNER_TEMP/fix_stacks_bootstrap.py" \
             || echo "::warning::fix-stacks could not be bootstrapped: dmd.py then needs --no-fix-stacks, or a fix-stacks of its own"
           if [ -x "$HOME/.mozbuild/fix-stacks/fix-stacks" ]; then
             mkdir -p staging/dmd-tools/fix-stacks && cp "$HOME/.mozbuild/fix-stacks/fix-stacks" staging/dmd-tools/fix-stacks/
