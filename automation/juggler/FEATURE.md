@@ -2,7 +2,7 @@
 
 Category: build
 Prefs: none read directly
-Test: wrapper:tests/test_fission_iframe_crash_e2e.py::test_the_crash_of_an_iframe_s_process_leaves_the_tab (the tab stays open after an iframe's process crashes; without the data the observer closes it); node `juggler/tests/crashed_iframe_keeps_the_tab.test.mjs`; gtest `StealthFrameCrash.*`; every wrapper e2e for the `/juggler` directory (without it the engine has no automation: all red); node `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`, `a_wheel_a_popup_consumed_is_not_sent.test.mjs`, `a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`, `a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs` (the popups of the browser window)
+Test: wrapper:tests/test_fission_iframe_crash_e2e.py::test_the_crash_of_an_iframe_s_process_leaves_the_tab (the tab stays open after an iframe's process crashes; without the data the observer closes it); node `juggler/tests/crashed_iframe_keeps_the_tab.test.mjs`; gtest `StealthFrameCrash.*`; every wrapper e2e for the `/juggler` directory (without it the engine has no automation: all red); node `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`, `a_wheel_a_popup_consumed_is_not_sent.test.mjs`, `a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`, `a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs` (the popups of the browser window); node `juggler/tests/request_gc_releases_the_memory_of_the_browser.test.mjs` (`Heap.collectGarbage`, the command of `page.requestGC()`: the collection, then `nsIMemoryReporterManager.minimizeMemoryUsage`, and the answer when the release is done)
 
 ## What it does
 
@@ -162,6 +162,7 @@ Tests (node, no browser): `juggler/tests/content_mux.test.mjs`, `content_mux_fra
 - `juggler/tests/page_handler_wires_the_frame_lifecycle.test.mjs`
 - `juggler/tests/page_target_location_filter.test.mjs`
 - `juggler/tests/request_body_is_always_read.test.mjs`
+- `juggler/tests/request_gc_releases_the_memory_of_the_browser.test.mjs`
 - `juggler/tests/response_bodies_follow_the_navigation.test.mjs`
 - `juggler/tests/response_tells_its_security_and_service_worker.test.mjs`
 - `juggler/tests/review_findings_workers.test.mjs`
