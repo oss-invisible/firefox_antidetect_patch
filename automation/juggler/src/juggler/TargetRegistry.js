@@ -1129,7 +1129,14 @@ export class PageTarget {
     (browsingContext || this._linkedBrowser.browsingContext).prefersColorSchemeOverride = this.colorScheme || this._browserContext.colorScheme || 'none';
   }
 
+  // A page that was closed refuses what writes its key: dispose() deleted it, and the browserId is never used again.
+  _refuseAfterDispose(what) {
+    if (this._disposed)
+      throw new Error(`ERROR: page ${this._targetId} is already disposed! Cannot ${what}`);
+  }
+
   async setInterceptFileChooserDialog(enabled) {
+    this._refuseAfterDispose('setInterceptFileChooserDialog');
     this.crossProcessCookie.interceptFileChooserDialog = enabled;
     this._updateCrossProcessCookie();
     await this._contentMux.connect('').send('setInterceptFileChooserDialog', enabled).catch(e => {});
@@ -1230,6 +1237,7 @@ export class PageTarget {
   }
 
   async setInitScripts(scripts) {
+    this._refuseAfterDispose('setInitScripts');
     this.crossProcessCookie.initScripts = scripts;
     this._updateCrossProcessCookie();
     await this.pushInitScripts();
@@ -1240,6 +1248,7 @@ export class PageTarget {
   }
 
   async addBinding(worldName, name, script) {
+    this._refuseAfterDispose('addBinding');
     this.crossProcessCookie.bindings.push({ worldName, name, script });
     this._updateCrossProcessCookie();
     await this._contentMux.connect('').send('addBinding', { worldName, name, script }).catch(e => void e);
@@ -1508,6 +1517,16 @@ class BrowserContext {
           }
         }
         await this._waitForProcessesToExit(PROCESS_KILL_WAIT_MS);
+      }
+    }
+    // What the context set on the engine's certificate service for its container is undone with the container.
+    // The engine answers NS_ERROR_NOT_AVAILABLE outside a test build, as it does to the setter; the rest of destroy still runs.
+    if (this.ignoreHTTPSErrors !== undefined) {
+      try {
+        Cc["@mozilla.org/security/certoverride;1"].getService(Ci.nsICertOverrideService)
+            .resetDisableAllSecurityChecksAndLetAttackersInterceptMyDataForUserContext(this.userContextId);
+      } catch (e) {
+        Components.utils.reportError(e);
       }
     }
     // Before the maps forget it: a request of this context still in flight asks the proxy filter after this point.

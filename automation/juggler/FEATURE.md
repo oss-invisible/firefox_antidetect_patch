@@ -2,7 +2,7 @@
 
 Category: build
 Prefs: none read directly
-Test: wrapper:tests/test_fission_iframe_crash_e2e.py::test_the_crash_of_an_iframe_s_process_leaves_the_tab (the tab stays open after an iframe's process crashes; without the data the observer closes it); node `juggler/tests/crashed_iframe_keeps_the_tab.test.mjs`; gtest `StealthFrameCrash.*`; every wrapper e2e for the `/juggler` directory (without it the engine has no automation: all red); node `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`, `a_wheel_a_popup_consumed_is_not_sent.test.mjs`, `a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`, `a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs` (the popups of the browser window); node `juggler/tests/request_gc_releases_the_memory_of_the_browser.test.mjs` (`Heap.collectGarbage`, the command of `page.requestGC()`: the collection, then `nsIMemoryReporterManager.minimizeMemoryUsage`, and the answer when the release is done)
+Test: wrapper:tests/test_fission_iframe_crash_e2e.py::test_the_crash_of_an_iframe_s_process_leaves_the_tab (the tab stays open after an iframe's process crashes; without the data the observer closes it); node `juggler/tests/crashed_iframe_keeps_the_tab.test.mjs`; gtest `StealthFrameCrash.*`; every wrapper e2e for the `/juggler` directory (without it the engine has no automation: all red); node `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`, `a_wheel_a_popup_consumed_is_not_sent.test.mjs`, `a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`, `a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs` (the popups of the browser window); node `juggler/tests/request_gc_releases_the_memory_of_the_browser.test.mjs` (`Heap.collectGarbage`, the command of `page.requestGC()`: the collection, then `nsIMemoryReporterManager.minimizeMemoryUsage`, and the answer when the release is done); node `juggler/tests/every_registry_is_back_to_its_start_when_pages_and_contexts_close.test.mjs` (every registry of the parent process is back to its start once pages and contexts close; a setter for a closed page is refused), `every_announced_request_ends_once.test.mjs` (a request ends with its channel and with its page)
 
 ## What it does
 
@@ -30,6 +30,18 @@ preemptive Basic `Proxy-Authorization` for the DoH CONNECT, and an isolation key
 ## The popups of the browser window
 
 Juggler closes no popup of the browser window (`TargetRegistry.ensureContextMenuClosed` and its callers are gone): the door of the mouse and of the wheel does the rollup of an open popup, as the platform's own window procedure does (folder automation/input). `PageHandler` takes an event id 0 from the door as "nothing was sent": a press the door consumed is answered `{}` at once, with no gesture watcher, no landing wait and no ack wait, the release that follows is still sent and awaited, and a wheel the door consumes (`jugglerRollupForWheel`) is not sent. Tests (node): `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`, `a_wheel_a_popup_consumed_is_not_sent.test.mjs`, `a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`, `a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs`.
+
+## What a page and a context own
+
+A page owns its network: `PageNetwork.forPageTarget` puts the page network's teardown in the page target's `_eventListeners`, so `PageTarget.dispose` ends it with the rest of the page. Every request of the page that has not ended ends then (a request held by interception is first cancelled with `NS_BINDING_ABORTED`, as the engine cancels the channels of a tab it closes), the stored response bodies go, and the target no longer carries its page network.
+
+A request ends with its channel: the engine's `http-on-stop-request` (sent for every HTTP channel after its listener's `OnStopRequest`) ends the request keyed by that channel, and the one that expected that channel as its redirect, whether or not the listener's stop reached Juggler. A request whose redirect is under way does not end with the channel it leaves: its end is the redirect target's. The end is said once.
+
+An ended request holds neither its page nor a channel. The engine may keep the request object as the listener of a channel that is still running: its channels are then told apart by their ids (a channel that is not HTTP, the one a redirect out of HTTP arrives on, by having none), so that channel still reaches the listener it inherited and any other channel is dropped.
+
+A closed page refuses what would write its state again: `setInitScripts`, `addBinding`, `setInterceptFileChooserDialog` and a command that would make a new endpoint of its `ContentMux` throw instead of re-creating a key for a page that is gone. A context that set `ignoreHTTPSErrors` undoes it on the engine's certificate service for its container when it is destroyed.
+
+Tests (node, no browser): `juggler/tests/every_registry_is_back_to_its_start_when_pages_and_contexts_close.test.mjs` (one real TargetRegistry and NetworkObserver on the engine fakes of `juggler/tests/_engine.mjs`: three contexts, a page each, held, in-flight and completed requests, then every page and context closed; every registry is back to its starting size), `every_announced_request_ends_once.test.mjs`.
 
 ## One process per site (Fission)
 
@@ -115,6 +127,7 @@ Tests (node, no browser): `juggler/tests/content_mux.test.mjs`, `content_mux_fra
 - `juggler/screencast/nsScreencastService.cpp`
 - `juggler/screencast/nsScreencastService.h`
 - `juggler/tests/_content_main.mjs`
+- `juggler/tests/_engine.mjs`
 - `juggler/tests/a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`
 - `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`
 - `juggler/tests/a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs`
@@ -135,6 +148,7 @@ Tests (node, no browser): `juggler/tests/content_mux.test.mjs`, `content_mux_fra
 - `juggler/tests/dispose_leaves_nothing_of_the_documents.test.mjs`
 - `juggler/tests/docshell_settings_follow_every_local_docshell.test.mjs`
 - `juggler/tests/download_complete_follows_the_idl.test.mjs`
+- `juggler/tests/every_registry_is_back_to_its_start_when_pages_and_contexts_close.test.mjs`
 - `juggler/tests/explicit_size_flag_is_free.test.mjs`
 - `juggler/tests/fission_3_review.test.mjs`
 - `juggler/tests/fragment_root_agents.test.mjs`

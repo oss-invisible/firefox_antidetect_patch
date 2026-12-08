@@ -278,6 +278,10 @@ export class ContentMux {
         endpoint.isMain = true;
       return endpoint;
     }
+    // A page that was disposed makes no endpoint again (disposeRoot deleted them): a late command is refused, as a send
+    // on a disposed connector or channel is.
+    if (this._pageTarget._disposed)
+      throw new Error(`ERROR: ${this._name} is already disposed! Cannot make an endpoint for root ${rootId}`);
     endpoint = {
       rootId,
       bc: null,

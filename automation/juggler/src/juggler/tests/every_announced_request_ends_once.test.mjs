@@ -207,6 +207,46 @@ test('S2c: a redirect to a channel that is not HTTP whose listener refuses the s
   assert.deepEqual(kinds(ends(events, '1')), ['failed'], 'the cancelled channel ends the request once');
 });
 
+test('S2d: the page goes while a redirect to a channel that is not HTTP is under way: that channel still reaches the listener it inherited', () => {
+  // The request ends with its page and holds no channel after it. The channel the redirect arrives on is still running and
+  // this request is still its listener: its start reaches nsBaseParentChannel, whose refusal is the channel's cancel (S2c),
+  // and its stop reaches it too, as the chain would without us. A channel that is not HTTP has no id to be told by.
+  const { events, observer, calls } = world();
+  const parentChannel = {
+    onStartRequest: r => { calls.push(['start', r.name]); throw Object.assign(new Error('NS_BINDING_ABORTED'), { result: Cr.NS_BINDING_ABORTED }); },
+    onDataAvailable: r => calls.push(['data', r.name]),
+    onStopRequest: (r, status) => calls.push(['stop', r.name, status]),
+  };
+  const c1 = channel(1, parentChannel, { name: 'http' });
+  const request = started(observer, c1);
+  const resource = { name: 'moz-extension:' };        // not an nsIHttpChannel: no channelId
+  observer._onRedirect(c1, resource, 0);
+  request._endWithItsPage();
+  assert.deepEqual(kinds(ends(events, '1')), ['failed'], 'the request ended with its page');
+  assert.equal(request.httpChannel, undefined, 'and holds no channel');
+  assert.equal(request._hopChannel, undefined, 'nor the one the redirect arrives on');
+  assert.throws(() => request.onStartRequest(resource), e => e.result === Cr.NS_BINDING_ABORTED,
+      'the start the listener refused is refused to the channel, after the end as before it');
+  request.onStopRequest(resource, Cr.NS_BINDING_ABORTED);
+  assert.deepEqual(calls.filter(call => call[1] === 'moz-extension:').map(call => call[0]), ['start', 'stop'],
+      'each call of that channel reaches the listener once');
+  assert.deepEqual(kinds(ends(events, '1')), ['failed'], 'and the request does not end again');
+});
+
+test('guard: after the end, a channel that is not HTTP is not forwarded for a request no redirect out of HTTP left', () => {
+  const { events, observer, listener, calls } = world();
+  const c1 = channel(1, listener);
+  const request = started(observer, c1);
+  request._endWithItsPage();
+  const before = calls.length;
+  const stranger = { name: 'data:' };
+  request.onStartRequest(stranger);
+  request.onDataAvailable(stranger, { stream: true }, 0, 3);
+  request.onStopRequest(stranger, 0);
+  assert.equal(calls.length, before, 'nothing reached the page listener');
+  assert.deepEqual(kinds(ends(events, '1')), ['failed'], 'one end, with its page');
+});
+
 test('S4: the end does not depend on responseEndTime: not a number is 0', () => {
   for (const responseEndTime of [undefined, null, NaN, 'x']) {
     const { events, observer, listener } = world();
