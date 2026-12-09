@@ -99,9 +99,11 @@ def __getattr__(name):
 # Single tests that exist on one platform only inside a suite that exists on both ("Suite.Name"), read by the named hook tests judge
 # (tools/hook_tests_judge.py) and by nothing else here: NOT_ON stays the table of suites. Each is under a platform condition in its source:
 # TheHostIsNotProbedWhileDeclared under #ifdef MOZ_WIDGET_GTK (gfx/thebes/gtest/TestStealthGfxFeatureStatus.cpp), SandboxPolicyAllowsTheDeclaredArchive
-# in security/sandbox/linux/gtest (built only where security/sandbox/moz.build has OS_ARCH == "Linux"), the multisample one under #ifdef XP_WIN
+# in security/sandbox/linux/gtest (built only where security/sandbox/moz.build has OS_ARCH == "Linux"), TheHostsVariablesDoNotReachTheInstance under #ifdef XP_WIN
+# (gfx/tests/gtest/TestStealthWebGPUDeclaration.cpp), the multisample one under #ifdef XP_WIN
 # (gfx/gl/gtest/TestStealthGLMultisample.cpp). An entry for a test that ran on that platform makes the judge red.
-NOT_ON_TESTS = {"linux": {"StealthGLMultisample.BasicRenderDriverBlendsIntoAMultisampledTarget"},
+NOT_ON_TESTS = {"linux": {"StealthGLMultisample.BasicRenderDriverBlendsIntoAMultisampledTarget",
+                          "StealthWebGPUInstanceEnv.TheHostsVariablesDoNotReachTheInstance"},
                 "win": {"StealthGfxFeatureStatus.TheHostIsNotProbedWhileDeclared", "StealthGfxFeatureStatus.NothingProbesTheHostBeforeTheProfilePrefsAreRead",
                          "StealthGfxFeatureStatus.TheHostProbeIsLaunchedAsSoonAsThePrefsAreReadWithTheEngineOff",
                          "StealthGfxFeatureStatus.TheHostProbeIsNotLaunchedWithTheEngineOnOrBeforeThePrefsAreRead",
