@@ -1,0 +1,428 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# hunt-hdx.yml: a HUNT for an intermittent red, not a gate. It publishes nothing and judges nothing; it lives only on the branch
+# latitude/hunt-hdx-73, which is never merged.
+#
+# THE RED: tests/test_a_page_that_moves_on_e2e.py::test_networkidle_is_reached_only_on_the_page_that_replaced_a_document_still_arriving[/hdx]
+# of oss-invisible/playwright said `Page.goto: NS_BINDING_ABORTED` once on Linux, in the candidate run 48257879159 (job 148231282083, the part
+# wrapper.e2e.suite.linux.2). This workflow runs that one case again and again on two engines, with the same core and the same wrapper:
+#   candidate   the Linux build of run 48257879159 (its artifact asset-linux-x86_64), sealed firefox-73-candidate as gate.yml seals it
+#   firefox-72  the published firefox-72, the engine the core of v72.86.0 pins, fetched as the wrapper's e2e.yml fetches it
+# and keeps the Juggler's own trace (juggler/Trace.js) of every invocation that failed and of the first three that passed, for comparison.
+#
+# THE SETUP of a leg is gate.yml's wrapper-e2e leg, step for step where it applies: the run's linux-deps repository (no mirror), the run's
+# wheelhouse (py-deps.yml: the wrapper's gate lock, the core at v72.86.0 and the wrapper at 8dd67a0b built there), the GeoIP database and the
+# security state of the wrapper's pins, and for the candidate the substituted seal (INVISIBLE_SEAL_FILE).
+# THE LOAD: the red came in the first pass of the suite, four browsers at once (invisible_core.testing.e2e: -n 4 --dist loadfile). A leg here
+# runs four invocations at once too: each one pytest process, the module's one browser, the case's five rounds, and its close.
+# THE COMMAND of an invocation is the core's (invisible_core.testing.e2e.command at v72.86.0): -m e2e, -o addopts=, -p no:rerunfailures, junit
+# xunit2, --timeout 420 --timeout-method thread, the stack watchdog, -v --tb=short; INVISIBLE_CORE_PIN is not set (run_e2e strips it) and
+# MOZ_LOG is the suite leg's. Nothing of the wrapper is changed, and no wait, deadline or assertion of the test is touched.
+# THE TRACE: the module arms the trace itself. Its `evidence` fixture sets INVISIBLE_JUGGLER_TRACE_DIR to a temporary folder before the
+# browser starts and deletes that folder when the module ends, and this case saves nothing when it fails. The plugin of this hunt
+# (hunt_keep_trace, written by the leg) points that folder, and the Juggler wire log of the same helper, at the folder of the invocation, and
+# writes the module's client log and its server's record there at the end. It only listens.
+# A leg is green when none of its invocations failed, red when one did (the red came back) or when the hunt could not run.
+# ─────────────────────────────────────────────────────────────────────────────
+name: hunt-hdx
+run-name: hunt-hdx, the /hdx case on the candidate of run 48257879159 and on firefox-72, on ${{ github.ref_name }}
+
+on:
+  push:
+    branches: ['latitude/hunt-hdx-73']
+
+permissions: { contents: read, actions: read }
+
+concurrency:
+  group: hunt-hdx-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CANDIDATE_RUN: '48257879159'
+  SEAL_TAG: firefox-73-candidate
+  # the build the red leg sealed ("wrote gate.seal.json: firefox-73-candidate Firefox 159.0 build 20261209081102")
+  CANDIDATE_BUILD: '20261209081102'
+  # v72.86.0 of oss-invisible/core, peeled (the core the candidate's plan resolved)
+  CORE_SHA: e6898b8f34722d19ff1b73eedee8cf5ae468dbdb
+  WRAPPER_REF: 8dd67a0bc44f38f1702e05fed588108ae920ebc4
+
+jobs:
+  linux-deps:
+    name: linux-deps
+    uses: ./.github/workflows/linux-deps.yml
+    with:
+      name: hunt
+      packages: xvfb strace gdb elfutils
+      playwright_wrapper_ref: 8dd67a0bc44f38f1702e05fed588108ae920ebc4
+
+  py-deps:
+    name: py-deps
+    uses: ./.github/workflows/py-deps.yml
+    with:
+      name: hunt
+      python: "3.11"
+      lock_repository: oss-invisible/playwright
+      lock_ref: 8dd67a0bc44f38f1702e05fed588108ae920ebc4
+      lock: ci/py-lock/gate.txt
+      core_ref: v72.86.0
+      wrapper_ref: 8dd67a0bc44f38f1702e05fed588108ae920ebc4
+      wrapper_extras: dev
+      runners: '["ubuntu-24.04"]'
+
+  hunt:
+    name: hunt-${{ matrix.engine }}-${{ matrix.shard }}
+    needs: [linux-deps, py-deps]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      TEMP: /tmp
+      TMP: /tmp
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { engine: candidate, shard: 1, tag: firefox-73-candidate }
+          - { engine: candidate, shard: 2, tag: firefox-73-candidate }
+          - { engine: candidate, shard: 3, tag: firefox-73-candidate }
+          - { engine: firefox-72, shard: 1, tag: firefox-72 }
+          - { engine: firefox-72, shard: 2, tag: firefox-72 }
+    steps:
+      - name: Checkout wrapper (the test, at the candidate's wrapper_ref)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/playwright
+          ref: ${{ env.WRAPPER_REF }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: Download asset (the candidate run's Linux build)
+        if: matrix.engine == 'candidate'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: asset-linux-x86_64
+          path: art
+          run-id: ${{ env.CANDIDATE_RUN }}
+          github-token: ${{ github.token }}
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build --pin ci/geoip.json
+      - name: The security state (set by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The Linux packages (the run's linux-deps job, no mirror)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: Linux system deps (Firefox runtime libs, a virtual display)
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: Extract + locate firefox binary (candidate)
+        if: matrix.engine == 'candidate'
+        shell: bash
+        run: |
+          set -e
+          mkdir -p ff
+          set -- art/firefox-*-stealth-linux-x86_64.*
+          [ "$#" -eq 1 ] && [ -e "$1" ] || { echo "ERROR: expected one firefox-*-stealth-linux-x86_64 archive in art/, found: $*"; exit 1; }
+          sha256sum "$1"
+          tar xzf "$1" -C ff
+          [ -e ff/firefox ] || { echo "ERROR: firefox binary not found at ff/firefox"; exit 1; }
+          echo "FF_EXE=$PWD/ff/firefox" >> "$GITHUB_ENV"
+      - name: The wheelhouse of the run's py-deps job
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: py-deps-hunt-linux
+          path: ${{ runner.temp }}/py-deps
+      - name: The Python packages, from the wheelhouse alone (no index)
+        shell: bash
+        run: python -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps" --require-hashes -r "$RUNNER_TEMP/py-deps/lock.txt"
+      - name: The core (v72.86.0) and the wrapper with its dev extra, from the wheelhouse
+        shell: bash
+        run: |
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          python -m pip install --quiet --no-index --no-deps --find-links "$RUNNER_TEMP/py-deps" invisible_core invisible_playwright
+          python - <<'PY'
+          import json, os, subprocess, sys
+          from importlib.metadata import version
+          refs = json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "py-deps", "refs.json"), encoding="utf-8"))
+          head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+          import invisible_playwright  # noqa: F401 - the import-time pin repair runs here, as under pytest
+          print("core under test: %s from %s" % (version("invisible-core"), refs["core"]["commit"]))
+          print("wrapper under test: %s from %s" % (version("invisible-playwright"), refs["wrapper"]["commit"]))
+          if refs["core"]["commit"] != os.environ["CORE_SHA"]:
+              sys.exit("THE CORE IS NOT v72.86.0: the wheelhouse's core was built from %s" % refs["core"]["commit"])
+          if refs["wrapper"]["commit"] != head or head != os.environ["WRAPPER_REF"]:
+              sys.exit("THE WRAPPER IS NOT %s: wheel from %s, checkout %s" % (os.environ["WRAPPER_REF"], refs["wrapper"]["commit"], head))
+          PY
+      - name: Seal of the binary under test (candidate)
+        if: matrix.engine == 'candidate'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          python -m invisible_core seal --binary "$FF_EXE" --tag "$SEAL_TAG" -o gate.seal.json | tee "$RUNNER_TEMP/seal.out"
+          grep -q "build $CANDIDATE_BUILD" "$RUNNER_TEMP/seal.out" || { echo "::error::this asset is not the build the red leg sealed ($CANDIDATE_BUILD)"; exit 1; }
+          echo "INVISIBLE_SEAL_FILE=$PWD/gate.seal.json" >> "$GITHUB_ENV"
+      - name: The published firefox-72, fetched as the wrapper's e2e.yml fetches it (firefox-72)
+        if: matrix.engine == 'firefox-72'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export INVISIBLE_CORE_AUTOFIX=off
+          FF="$(python -m invisible_playwright fetch | tail -1)"
+          [ -x "$FF" ] || { echo "ERROR: the fetch printed no binary: '$FF'"; exit 1; }
+          echo "FF_EXE=$FF" >> "$GITHUB_ENV"
+      - name: The hunt - the /hdx case, again and again, four invocations at once
+        shell: bash
+        env:
+          ENGINE: ${{ matrix.engine }}
+          SHARD: ${{ matrix.shard }}
+          EXPECT_TAG: ${{ matrix.tag }}
+        run: |
+          set -euo pipefail
+          TOOLS="$RUNNER_TEMP/hunt-tools"
+          mkdir -p "$TOOLS" hunt-out
+          cat > "$TOOLS/hunt_keep_trace.py" <<'PY'
+          """A plugin of the hunt only (hunt-hdx.yml). The module's FailureEvidence writes the engine's trace and the Juggler wire log into the
+          folder of this invocation (HUNT_KEEP_DIR) instead of its temporary folder, which it deletes when the module ends; at the end of the
+          session the module's client log and its server's record are written there too. It only listens: no wait, deadline or assertion of
+          the test is touched, and the trace is on exactly as in the suite (the module arms it)."""
+          import json
+          import os
+          import pathlib
+          import sys
+
+          _KEEP = os.environ.get("HUNT_KEEP_DIR")
+
+
+          def pytest_collection_finish(session):
+              if not _KEEP:
+                  return
+              module = sys.modules.get("_evidence_on_failure")
+              if module is None:
+                  raise RuntimeError("hunt_keep_trace: the collection did not import _evidence_on_failure")
+              cls = module.FailureEvidence
+              if getattr(cls, "_hunt_keep", False):
+                  return
+              original = cls.__init__
+              keep = pathlib.Path(_KEEP)
+
+              def __init__(self, *args, **kwargs):
+                  original(self, *args, **kwargs)
+                  self.trace_dir = keep / "juggler-engine-trace"
+                  self.wire_path = keep / "juggler-wire.jsonl"
+
+              cls.__init__ = __init__
+              cls._hunt_keep = True
+
+
+          def _jsonl(path, records):
+              with open(path, "w", encoding="utf-8") as out:
+                  for record in records:
+                      out.write(json.dumps(record, default=str) + "\n")
+
+
+          def pytest_sessionfinish(session, exitstatus):
+              if not _KEEP:
+                  return
+              keep = pathlib.Path(_KEEP)
+              for item in getattr(session, "items", []):
+                  module = getattr(item, "module", None)
+                  if module is None:
+                      continue
+                  log = getattr(module, "_CLIENT_LOG", None)
+                  if log is not None:
+                      _jsonl(keep / "client-log.jsonl", list(log))
+                  record = getattr(module, "RECORD", None)
+                  if record is not None:
+                      with record.lock:
+                          _jsonl(keep / "server-record.jsonl", list(record.records))
+                  break
+          PY
+          cat > "$TOOLS/drive.py" <<'PY'
+          """The driver of the hunt: WORKERS invocations of the case at once, PER_WORKER each, one folder per invocation (runs/<name>/:
+          junit.xml, pytest.log, and for a kept one juggler-engine-trace/, juggler-wire.jsonl, client-log.jsonl, server-record.jsonl, moz-log/).
+          Kept: every invocation that did not pass, and the first KEEP_PASSING that passed. summary.json and runs.jsonl say what happened."""
+          import argparse
+          import collections
+          import json
+          import os
+          import shutil
+          import signal
+          import subprocess
+          import sys
+          import threading
+          import time
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          CASE_FILE = "tests/test_a_page_that_moves_on_e2e.py"
+          CASE_K = "replaced_a_document_still_arriving and hdx"
+          MOZ_LOG = "timestamp,sync,SOCKS-UDP:5,JugglerRollup:3"
+          DEADLINE_S = 420
+
+
+          def junit_outcome(path):
+              if not path.is_file():
+                  return "no-junit", ""
+              cases = list(ET.parse(path).getroot().iter("testcase"))
+              if len(cases) != 1:
+                  return "collected-%d" % len(cases), ""
+              for tag, name in (("error", "error"), ("failure", "failed"), ("skipped", "skipped")):
+                  found = cases[0].find(tag)
+                  if found is not None:
+                      return name, (found.get("message") or "")[:600]
+              return "passed", ""
+
+
+          def main():
+              parser = argparse.ArgumentParser()
+              parser.add_argument("--out", required=True)
+              parser.add_argument("--plugin-dir", required=True)
+              parser.add_argument("--expect-tag", required=True)
+              parser.add_argument("--workers", type=int, default=4)
+              parser.add_argument("--per-worker", type=int, default=34)
+              parser.add_argument("--keep-passing", type=int, default=3)
+              parser.add_argument("--budget-s", type=int, default=1680)
+              ns = parser.parse_args()
+              out = Path(ns.out)
+              (out / "runs").mkdir(parents=True, exist_ok=True)
+              binary = os.environ["FF_EXE"]
+              env0 = {k: v for k, v in os.environ.items() if k not in ("INVISIBLE_CORE_PIN", "PYTEST_ADDOPTS")}
+              env0.update({"INVISIBLE_CORE_AUTOFIX": "off", "PYTHONUNBUFFERED": "1", "INVPW_BINARY_PATH": binary, "STEALTHFOX_E2E_BINARY": binary})
+              env0["PYTHONPATH"] = ns.plugin_dir + (os.pathsep + env0["PYTHONPATH"] if env0.get("PYTHONPATH") else "")
+              tag = subprocess.run([sys.executable, "-c", "from invisible_core.seal import active_seal; print(active_seal().tag)"],
+                                   env=env0, capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1]
+              print("engine: %s, seal tag %s, binary %s" % (os.environ.get("ENGINE"), tag, binary), flush=True)
+              if tag != ns.expect_tag:
+                  sys.exit("the seal in effect is %r, not %r: this is not the engine of the leg" % (tag, ns.expect_tag))
+              lock = threading.Lock()
+              rows, kept_passing, stopped = [], [0], [False]
+              t0 = time.monotonic()
+
+              def one(worker, index):
+                  name = "w%d-%03d" % (worker, index)
+                  folder = out / "runs" / name
+                  (folder / "juggler-engine-trace").mkdir(parents=True)
+                  (folder / "moz-log").mkdir()
+                  env = dict(env0)
+                  env.update({"HUNT_KEEP_DIR": str(folder), "INVISIBLE_JUGGLER_TRACE_DIR": str(folder / "juggler-engine-trace"),
+                              "MOZ_LOG": MOZ_LOG, "MOZ_LOG_FILE": str(folder / "moz-log" / "moz-%PID.log")})
+                  command = [sys.executable, "-m", "pytest", CASE_FILE, "-k", CASE_K, "-m", "e2e", "-o", "addopts=", "-p", "no:rerunfailures",
+                             "-o", "junit_family=xunit2", "--junitxml=%s" % (folder / "junit.xml"),
+                             "--timeout", str(DEADLINE_S), "--timeout-method", "thread",
+                             "-p", "invisible_core.testing.stack_watchdog", "-o", "stack_watchdog_after=%d" % (DEADLINE_S - max(1, DEADLINE_S // 20)),
+                             "-p", "no:cacheprovider", "-v", "--tb=short", "-p", "hunt_keep_trace"]
+                  wall, start = time.time(), time.monotonic()
+                  with open(folder / "pytest.log", "wb") as log:
+                      proc = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+                      try:
+                          code = proc.wait(timeout=DEADLINE_S + 180)
+                      except subprocess.TimeoutExpired:
+                          os.killpg(proc.pid, signal.SIGKILL)
+                          proc.wait()
+                          code = "killed after %d s" % (DEADLINE_S + 180)
+                  try:
+                      os.killpg(proc.pid, signal.SIGKILL)
+                  except (ProcessLookupError, PermissionError):
+                      pass
+                  outcome, message = junit_outcome(folder / "junit.xml")
+                  traces = sorted((folder / "juggler-engine-trace").glob("*.jsonl"))
+                  trace_lines = sum(sum(1 for _ in open(t, "rb")) for t in traces)
+                  with lock:
+                      keep = outcome != "passed"
+                      if not keep and kept_passing[0] < ns.keep_passing:
+                          kept_passing[0] += 1
+                          keep = True
+                  if not keep:
+                      for sub in ("juggler-engine-trace", "moz-log"):
+                          shutil.rmtree(folder / sub, ignore_errors=True)
+                      for file in ("juggler-wire.jsonl", "client-log.jsonl", "server-record.jsonl"):
+                          (folder / file).unlink(missing_ok=True)
+                  row = {"name": name, "worker": worker, "index": index, "outcome": outcome, "message": message, "exit": code,
+                         "start": round(wall, 3), "seconds": round(time.monotonic() - start, 2), "kept": keep,
+                         "trace_files": len(traces), "trace_lines": trace_lines}
+                  with lock:
+                      rows.append(row)
+                      print("%s %-8s %6.1fs trace %d lines%s" % (name, outcome, row["seconds"], trace_lines,
+                                                               (" :: " + message.splitlines()[0][:200]) if message else ""), flush=True)
+
+              def worker(w):
+                  for i in range(ns.per_worker):
+                      if time.monotonic() - t0 > ns.budget_s:
+                          with lock:
+                              stopped[0] = True
+                          return
+                      one(w, i)
+
+              threads = [threading.Thread(target=worker, args=(w,)) for w in range(ns.workers)]
+              for thread in threads:
+                  thread.start()
+              for thread in threads:
+                  thread.join()
+              rows.sort(key=lambda r: r["start"])
+              counts = collections.Counter(r["outcome"] for r in rows)
+              kept_traced = [r for r in rows if r["kept"]]
+              summary = {
+                  "hunt": "hdx-73", "case": CASE_FILE + "::" + CASE_K, "engine": os.environ.get("ENGINE"), "shard": os.environ.get("SHARD"),
+                  "seal_tag": tag, "binary": binary, "workers": ns.workers, "per_worker": ns.per_worker, "rounds_per_invocation": 5,
+                  "budget_s": ns.budget_s, "stopped_by_budget": stopped[0], "seconds": round(time.monotonic() - t0, 1),
+                  "invocations": len(rows), "counts": dict(counts),
+                  "trace_on_every_kept_invocation": bool(kept_traced) and all(r["trace_lines"] > 0 for r in kept_traced),
+                  "not_passed": [r for r in rows if r["outcome"] != "passed"],
+                  "kept": [r["name"] for r in kept_traced],
+              }
+              (out / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+              with open(out / "runs.jsonl", "w", encoding="utf-8") as handle:
+                  for r in rows:
+                      handle.write(json.dumps(r) + "\n")
+              lines = ["### hunt-hdx %s-%s: %d invocations (%d rounds each), %s" % (summary["engine"], summary["shard"], len(rows), 5,
+                                                                                ", ".join("%s %d" % kv for kv in sorted(counts.items())))]
+              for r in summary["not_passed"]:
+                  lines.append("- %s %s: %s" % (r["name"], r["outcome"], (r["message"].splitlines() or [""])[0][:300]))
+              print("\n".join(lines), flush=True)
+              if os.environ.get("GITHUB_STEP_SUMMARY"):
+                  with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
+                      handle.write("\n".join(lines) + "\n")
+              if not rows or counts.get("passed", 0) + counts.get("failed", 0) == 0:
+                  sys.exit("the hunt did not run the case: %s" % dict(counts))
+
+
+          if __name__ == "__main__":
+              main()
+          PY
+          export PYTHONUNBUFFERED=1
+          xvfb-run -a python -u "$TOOLS/drive.py" --out "$PWD/hunt-out" --plugin-dir "$TOOLS" --expect-tag "$EXPECT_TAG"
+          echo "firefox processes left: $(pgrep -c firefox || true)"
+      - name: Keep the hunt
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hunt-hdx-${{ matrix.engine }}-${{ matrix.shard }}
+          path: hunt-out
+          if-no-files-found: warn
+          retention-days: 14
+      - name: The leg's outcome (red when an invocation did not pass)
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, sys
+          s = json.load(open("hunt-out/summary.json", encoding="utf-8"))
+          print("invocations %d, %s; trace on every kept invocation: %s" % (s["invocations"], s["counts"], s["trace_on_every_kept_invocation"]))
+          if not s["trace_on_every_kept_invocation"]:
+              print("::warning::a kept invocation has no Juggler trace")
+          sys.exit(1 if s["not_passed"] else 0)
+          PY
