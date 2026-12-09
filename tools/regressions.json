@@ -169,5 +169,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@b2057d73106c45bd2bde8c81c47097b1fc354c32",
   "pr": "oss-invisible/firefox_antidetect_patch#113",
   "added": "2026-12-07"
+ },
+ {
+  "test": "tools/tests/test_not_on_tests_follows_the_sources.py::test_every_named_gtest_a_leg_does_not_build_is_in_not_on_tests_of_that_leg",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "NOT_ON_TESTS['linux'] of gtest_run.py did not list StealthWebGPUInstanceEnv.TheHostsVariablesDoNotReachTheInstance, a test under #ifdef XP_WIN in a suite of both platforms (the export that derived NOT_ON from tools/gtest-suites.json dropped the hand row that excused the whole suite on Linux), so the named hook tests judge of candidate 48257879159 was red: in no gtest report of the linux leg",
+  "fix": "oss-invisible/firefox_antidetect_patch@d12fb082543aaf2f2e355dfed60c4601915bca2c",
+  "pr": "oss-invisible/firefox_antidetect_patch#116",
+  "added": "2026-12-09"
  }
 ]
