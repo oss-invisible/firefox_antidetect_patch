@@ -4,16 +4,22 @@
 #
 # THE RED: tests/test_a_page_that_moves_on_e2e.py::test_networkidle_is_reached_only_on_the_page_that_replaced_a_document_still_arriving[/hdx]
 # of oss-invisible/playwright said `Page.goto: NS_BINDING_ABORTED` once on Linux, in the candidate run 48257879159 (job 148231282083, the part
-# wrapper.e2e.suite.linux.2). This workflow runs that one case again and again on two engines, with the same core and the same wrapper:
+# wrapper.e2e.suite.linux.2), on the module's browser after the module's earlier cases. This workflow runs that WHOLE MODULE again and again,
+# in its order, on one browser per invocation, on two engines, with the same core and the same wrapper:
 #   candidate   the Linux build of run 48257879159 (its artifact asset-linux-x86_64), sealed firefox-73-candidate as gate.yml seals it
 #   firefox-72  the published firefox-72, the engine the core of v72.86.0 pins, fetched as the wrapper's e2e.yml fetches it
 # and keeps the Juggler's own trace (juggler/Trace.js) of every invocation that failed and of the first three that passed, for comparison.
+# The trace is one file per browser session: a kept invocation keeps the trace of every case of the module, the ones before /hdx included.
+# (Run 48292635410 ran the /hdx case alone, -k, on a fresh browser: 0 failed in 408 invocations on the candidate and in 272 on firefox-72.)
 #
 # THE SETUP of a leg is gate.yml's wrapper-e2e leg, step for step where it applies: the run's linux-deps repository (no mirror), the run's
 # wheelhouse (py-deps.yml: the wrapper's gate lock, the core at v72.86.0 and the wrapper at 8dd67a0b built there), the GeoIP database and the
 # security state of the wrapper's pins, and for the candidate the substituted seal (INVISIBLE_SEAL_FILE).
 # THE LOAD: the red came in the first pass of the suite, four browsers at once (invisible_core.testing.e2e: -n 4 --dist loadfile). A leg here
-# runs four invocations at once too: each one pytest process, the module's one browser, the case's five rounds, and its close.
+# runs four invocations at once too: each one pytest process, the module's one browser, its 16 cases in their order, and its close.
+# THE SIZE: the module took 57.9 s of test time in the red leg (its junit; 10:52:22 to 10:53:20 under the suite's load), and an invocation of
+# run 48292635410 added 1.2 to 1.6 s (median) of process around its tests: about 60 s an invocation, 18 per worker (19 minutes; 23 at +20%)
+# inside the budget of 28 minutes, after which no invocation is started.
 # THE COMMAND of an invocation is the core's (invisible_core.testing.e2e.command at v72.86.0): -m e2e, -o addopts=, -p no:rerunfailures, junit
 # xunit2, --timeout 420 --timeout-method thread, the stack watchdog, -v --tb=short; INVISIBLE_CORE_PIN is not set (run_e2e strips it) and
 # MOZ_LOG is the suite leg's. Nothing of the wrapper is changed, and no wait, deadline or assertion of the test is touched.
@@ -21,10 +27,10 @@
 # browser starts and deletes that folder when the module ends, and this case saves nothing when it fails. The plugin of this hunt
 # (hunt_keep_trace, written by the leg) points that folder, and the Juggler wire log of the same helper, at the folder of the invocation, and
 # writes the module's client log and its server's record there at the end. It only listens.
-# A leg is green when none of its invocations failed, red when one did (the red came back) or when the hunt could not run.
+# A leg is green when every case of every invocation passed, red when one did not (the /hdx red or another) or when the hunt could not run.
 # ─────────────────────────────────────────────────────────────────────────────
 name: hunt-hdx
-run-name: hunt-hdx, the /hdx case on the candidate of run 48257879159 and on firefox-72, on ${{ github.ref_name }}
+run-name: hunt-hdx, the whole moving-page module on the candidate of run 48257879159 and on firefox-72, on ${{ github.ref_name }}
 
 on:
   push:
@@ -72,7 +78,7 @@ jobs:
     name: hunt-${{ matrix.engine }}-${{ matrix.shard }}
     needs: [linux-deps, py-deps]
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 55
     env:
       TEMP: /tmp
       TMP: /tmp
@@ -185,7 +191,7 @@ jobs:
           FF="$(python -m invisible_playwright fetch | tail -1)"
           [ -x "$FF" ] || { echo "ERROR: the fetch printed no binary: '$FF'"; exit 1; }
           echo "FF_EXE=$FF" >> "$GITHUB_ENV"
-      - name: The hunt - the /hdx case, again and again, four invocations at once
+      - name: The hunt - the whole module, again and again, four invocations at once
         shell: bash
         env:
           ENGINE: ${{ matrix.engine }}
@@ -253,9 +259,11 @@ jobs:
                   break
           PY
           cat > "$TOOLS/drive.py" <<'PY'
-          """The driver of the hunt: WORKERS invocations of the case at once, PER_WORKER each, one folder per invocation (runs/<name>/:
-          junit.xml, pytest.log, and for a kept one juggler-engine-trace/, juggler-wire.jsonl, client-log.jsonl, server-record.jsonl, moz-log/).
-          Kept: every invocation that did not pass, and the first KEEP_PASSING that passed. summary.json and runs.jsonl say what happened."""
+          """The driver of the hunt: WORKERS invocations of the WHOLE module at once, PER_WORKER each, one folder per invocation (runs/<name>/:
+          junit.xml, pytest.log, and for a kept one juggler-engine-trace/, juggler-wire.jsonl, client-log.jsonl, server-record.jsonl, moz-log/,
+          each of the whole module: the trace is one file per browser session). Kept: every invocation in which a case did not pass, and the
+          first KEEP_PASSING in which every case passed. summary.json and runs.jsonl say what happened; `hdx` is the outcome of the case the hunt
+          is for, the other cases are told by name when they do not pass."""
           import argparse
           import collections
           import json
@@ -269,23 +277,29 @@ jobs:
           import xml.etree.ElementTree as ET
           from pathlib import Path
 
-          CASE_FILE = "tests/test_a_page_that_moves_on_e2e.py"
-          CASE_K = "replaced_a_document_still_arriving and hdx"
+          MODULE = "tests/test_a_page_that_moves_on_e2e.py"
+          HDX = "test_networkidle_is_reached_only_on_the_page_that_replaced_a_document_still_arriving[/hdx]"
+          EXPECTED_CASES = 16
           MOZ_LOG = "timestamp,sync,SOCKS-UDP:5,JugglerRollup:3"
           DEADLINE_S = 420
+          # the hunt's own end of an invocation that never ends; each case keeps its deadline of 420 s (pytest-timeout)
+          GUARD_S = 900
 
 
-          def junit_outcome(path):
+          def junit_cases(path):
+              """-> [(name, outcome, message)] of every testcase of the junit, or None when there is none."""
               if not path.is_file():
-                  return "no-junit", ""
-              cases = list(ET.parse(path).getroot().iter("testcase"))
-              if len(cases) != 1:
-                  return "collected-%d" % len(cases), ""
-              for tag, name in (("error", "error"), ("failure", "failed"), ("skipped", "skipped")):
-                  found = cases[0].find(tag)
-                  if found is not None:
-                      return name, (found.get("message") or "")[:600]
-              return "passed", ""
+                  return None
+              out = []
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  outcome, message = "passed", ""
+                  for tag, name in (("failure", "failed"), ("error", "error"), ("skipped", "skipped")):
+                      found = case.find(tag)
+                      if found is not None:
+                          outcome, message = name, (found.get("message") or "")[:600]
+                          break
+                  out.append((case.get("name"), outcome, message))
+              return out
 
 
           def main():
@@ -294,7 +308,7 @@ jobs:
               parser.add_argument("--plugin-dir", required=True)
               parser.add_argument("--expect-tag", required=True)
               parser.add_argument("--workers", type=int, default=4)
-              parser.add_argument("--per-worker", type=int, default=34)
+              parser.add_argument("--per-worker", type=int, default=18)
               parser.add_argument("--keep-passing", type=int, default=3)
               parser.add_argument("--budget-s", type=int, default=1680)
               ns = parser.parse_args()
@@ -321,7 +335,7 @@ jobs:
                   env = dict(env0)
                   env.update({"HUNT_KEEP_DIR": str(folder), "INVISIBLE_JUGGLER_TRACE_DIR": str(folder / "juggler-engine-trace"),
                               "MOZ_LOG": MOZ_LOG, "MOZ_LOG_FILE": str(folder / "moz-log" / "moz-%PID.log")})
-                  command = [sys.executable, "-m", "pytest", CASE_FILE, "-k", CASE_K, "-m", "e2e", "-o", "addopts=", "-p", "no:rerunfailures",
+                  command = [sys.executable, "-m", "pytest", MODULE, "-m", "e2e", "-o", "addopts=", "-p", "no:rerunfailures",
                              "-o", "junit_family=xunit2", "--junitxml=%s" % (folder / "junit.xml"),
                              "--timeout", str(DEADLINE_S), "--timeout-method", "thread",
                              "-p", "invisible_core.testing.stack_watchdog", "-o", "stack_watchdog_after=%d" % (DEADLINE_S - max(1, DEADLINE_S // 20)),
@@ -330,16 +344,23 @@ jobs:
                   with open(folder / "pytest.log", "wb") as log:
                       proc = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
                       try:
-                          code = proc.wait(timeout=DEADLINE_S + 180)
+                          code = proc.wait(timeout=GUARD_S)
                       except subprocess.TimeoutExpired:
                           os.killpg(proc.pid, signal.SIGKILL)
                           proc.wait()
-                          code = "killed after %d s" % (DEADLINE_S + 180)
+                          code = "killed after %d s" % GUARD_S
                   try:
                       os.killpg(proc.pid, signal.SIGKILL)
                   except (ProcessLookupError, PermissionError):
                       pass
-                  outcome, message = junit_outcome(folder / "junit.xml")
+                  cases = junit_cases(folder / "junit.xml")
+                  if cases is None:
+                      outcome, hdx, hdx_message, not_passed = "no-junit", "no-junit", "", []
+                  else:
+                      found = [c for c in cases if c[0] == HDX]
+                      hdx, hdx_message = (found[0][1], found[0][2]) if found else ("not-run", "")
+                      not_passed = [{"test": n, "outcome": o, "message": m} for n, o, m in cases if o != "passed"]
+                      outcome = "failed" if not_passed else ("passed" if len(cases) == EXPECTED_CASES else "collected-%d" % len(cases))
                   traces = sorted((folder / "juggler-engine-trace").glob("*.jsonl"))
                   trace_lines = sum(sum(1 for _ in open(t, "rb")) for t in traces)
                   with lock:
@@ -352,13 +373,15 @@ jobs:
                           shutil.rmtree(folder / sub, ignore_errors=True)
                       for file in ("juggler-wire.jsonl", "client-log.jsonl", "server-record.jsonl"):
                           (folder / file).unlink(missing_ok=True)
-                  row = {"name": name, "worker": worker, "index": index, "outcome": outcome, "message": message, "exit": code,
+                  row = {"name": name, "worker": worker, "index": index, "outcome": outcome, "hdx": hdx, "hdx_message": hdx_message,
+                         "cases": None if cases is None else len(cases), "not_passed": not_passed, "exit": code,
                          "start": round(wall, 3), "seconds": round(time.monotonic() - start, 2), "kept": keep,
                          "trace_files": len(traces), "trace_lines": trace_lines}
                   with lock:
                       rows.append(row)
-                      print("%s %-8s %6.1fs trace %d lines%s" % (name, outcome, row["seconds"], trace_lines,
-                                                               (" :: " + message.splitlines()[0][:200]) if message else ""), flush=True)
+                      print("%s %-8s hdx %-7s %6.1fs trace %d lines%s" % (
+                          name, outcome, hdx, row["seconds"], trace_lines,
+                          "".join(" :: %s %s" % (p["test"], (p["message"].splitlines() or [""])[0][:160]) for p in not_passed)), flush=True)
 
               def worker(w):
                   for i in range(ns.per_worker):
@@ -374,13 +397,15 @@ jobs:
               for thread in threads:
                   thread.join()
               rows.sort(key=lambda r: r["start"])
-              counts = collections.Counter(r["outcome"] for r in rows)
+              outcomes = collections.Counter(r["outcome"] for r in rows)
+              hdx_counts = collections.Counter(r["hdx"] for r in rows)
+              cases_not_passed = collections.Counter("%s %s" % (p["test"], p["outcome"]) for r in rows for p in r["not_passed"])
               kept_traced = [r for r in rows if r["kept"]]
               summary = {
-                  "hunt": "hdx-73", "case": CASE_FILE + "::" + CASE_K, "engine": os.environ.get("ENGINE"), "shard": os.environ.get("SHARD"),
-                  "seal_tag": tag, "binary": binary, "workers": ns.workers, "per_worker": ns.per_worker, "rounds_per_invocation": 5,
-                  "budget_s": ns.budget_s, "stopped_by_budget": stopped[0], "seconds": round(time.monotonic() - t0, 1),
-                  "invocations": len(rows), "counts": dict(counts),
+                  "hunt": "hdx-73", "module": MODULE, "case": HDX, "engine": os.environ.get("ENGINE"), "shard": os.environ.get("SHARD"),
+                  "seal_tag": tag, "binary": binary, "workers": ns.workers, "per_worker": ns.per_worker, "module_cases": EXPECTED_CASES,
+                  "hdx_rounds_per_invocation": 5, "budget_s": ns.budget_s, "stopped_by_budget": stopped[0], "seconds": round(time.monotonic() - t0, 1),
+                  "invocations": len(rows), "outcomes": dict(outcomes), "hdx": dict(hdx_counts), "cases_not_passed": dict(cases_not_passed),
                   "trace_on_every_kept_invocation": bool(kept_traced) and all(r["trace_lines"] > 0 for r in kept_traced),
                   "not_passed": [r for r in rows if r["outcome"] != "passed"],
                   "kept": [r["name"] for r in kept_traced],
@@ -389,16 +414,18 @@ jobs:
               with open(out / "runs.jsonl", "w", encoding="utf-8") as handle:
                   for r in rows:
                       handle.write(json.dumps(r) + "\n")
-              lines = ["### hunt-hdx %s-%s: %d invocations (%d rounds each), %s" % (summary["engine"], summary["shard"], len(rows), 5,
-                                                                                ", ".join("%s %d" % kv for kv in sorted(counts.items())))]
+              lines = ["### hunt-hdx %s-%s: %d invocations of the whole module; /hdx %s; invocations %s" % (
+                  summary["engine"], summary["shard"], len(rows), ", ".join("%s %d" % kv for kv in sorted(hdx_counts.items())),
+                  ", ".join("%s %d" % kv for kv in sorted(outcomes.items())))]
               for r in summary["not_passed"]:
-                  lines.append("- %s %s: %s" % (r["name"], r["outcome"], (r["message"].splitlines() or [""])[0][:300]))
+                  for p in r["not_passed"] or [{"test": "-", "outcome": r["outcome"], "message": ""}]:
+                      lines.append("- %s %s %s: %s" % (r["name"], p["outcome"], p["test"], (p["message"].splitlines() or [""])[0][:300]))
               print("\n".join(lines), flush=True)
               if os.environ.get("GITHUB_STEP_SUMMARY"):
                   with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
                       handle.write("\n".join(lines) + "\n")
-              if not rows or counts.get("passed", 0) + counts.get("failed", 0) == 0:
-                  sys.exit("the hunt did not run the case: %s" % dict(counts))
+              if not rows or hdx_counts.get("passed", 0) + hdx_counts.get("failed", 0) == 0:
+                  sys.exit("the hunt did not run the /hdx case: %s" % dict(hdx_counts))
 
 
           if __name__ == "__main__":
@@ -415,13 +442,13 @@ jobs:
           path: hunt-out
           if-no-files-found: warn
           retention-days: 14
-      - name: The leg's outcome (red when an invocation did not pass)
+      - name: The leg's outcome (red when a case of an invocation did not pass)
         shell: bash
         run: |
           python - <<'PY'
           import json, sys
           s = json.load(open("hunt-out/summary.json", encoding="utf-8"))
-          print("invocations %d, %s; trace on every kept invocation: %s" % (s["invocations"], s["counts"], s["trace_on_every_kept_invocation"]))
+          print("invocations %d, %s; /hdx %s; trace on every kept invocation: %s" % (s["invocations"], s["outcomes"], s["hdx"], s["trace_on_every_kept_invocation"]))
           if not s["trace_on_every_kept_invocation"]:
               print("::warning::a kept invocation has no Juggler trace")
           sys.exit(1 if s["not_passed"] else 0)
