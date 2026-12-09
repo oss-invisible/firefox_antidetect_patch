@@ -23,6 +23,7 @@ private, derived from them by `closed_rows` when the directory was pinned. `suit
 closed. `problems` derives them again from the directory of every entry it is given (`closed_dirs`), and trusts the pinned rows of the others,
 saying once per entry that it did not verify them.
 
+    built_platforms(root, tree) -> dict       (suite, name) -> the platforms that build the test, the one formula `suites` applies
     suites(root, tree)    -> list[dict]       the records, from the series at `root`
     render(rows)          -> str              the bytes of the file
     write(root, tree)     -> str              writes tools/gtest-suites.json, returns one line saying what it holds
@@ -434,9 +435,11 @@ def _added_text(patch: str) -> dict:
     return {path: "\n".join(lines) for path, lines in out.items()}
 
 
-def suites(root: Path, tree=None) -> list:
-    """The records of tools/gtest-suites.json: one per suite the series defines, sorted by suite name. `tree` is a reader of the Firefox tree the
-    series writes (`git_tree`); without it the moz.build files above a directory are not seen."""
+def built_platforms(root: Path, tree=None) -> dict:
+    """(suite, name) -> the set of platforms ("windows", "linux") that build the test: the formula `suites` applies to every place that defines it,
+    `compiled & keeps(filename, directory)` (the #if of the file, the moz.build that lists it and, with `tree`, the moz.build files above). A suite a
+    CLOSED.json lists is the key (suite, CLOSED_TEST). `tree` is a reader of the Firefox tree the series writes (`git_tree`); without it the moz.build
+    files above a directory are not seen."""
     root = Path(root)
     defined, listings = definitions(root), build_listings(root)
     memo = {}
@@ -451,10 +454,20 @@ def suites(root: Path, tree=None) -> list:
             memo[(filename, directory)] = kept
         return memo[(filename, directory)]
 
-    built = {}                    # suite -> platforms where some test of it is built
-    for (suite, _), places in defined.items():
+    built = {}
+    for key, places in defined.items():
         for filename, compiled, directory, _ in places:
-            built.setdefault(suite, set()).update(compiled & keeps(filename, directory))
+            built.setdefault(key, set()).update(compiled & keeps(filename, directory))
+    return built
+
+
+def suites(root: Path, tree=None) -> list:
+    """The records of tools/gtest-suites.json: one per suite the series defines, sorted by suite name, each on the platforms where some test of it
+    is built (`built_platforms`). `tree` is a reader of the Firefox tree the series writes (`git_tree`); without it the moz.build files above a
+    directory are not seen."""
+    built = {}                    # suite -> platforms where some test of it is built
+    for (suite, _), platforms in built_platforms(root, tree).items():
+        built.setdefault(suite, set()).update(platforms)
     return [{"suite": suite, "windows_only": built[suite] == {"windows"}, "linux_only": built[suite] == {"linux"}} for suite in sorted(built)]
 
 
