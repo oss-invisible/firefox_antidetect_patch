@@ -9,6 +9,8 @@
 # build of latitude/firefox-69-diag did it:
 #   --enable-dmd             DMD, statically linked into the allocator (memory.configure: replace-malloc is static for the browser);
 #                            implies --enable-profiling, hence frame pointers (js/moz.configure), so its stacks are whole in an opt build
+#   --enable-replace-malloc  what --enable-dmd implies, named: off by default on a release milestone, and configure then refuses
+#                            the implied value ("implied by '--enable-dmd' conflicts with '--disable-replace-malloc' from the default")
 #   --enable-logrefcnt       NS_BUILD_REFCNT_LOGGING in an opt build (toolkit/moz.configure): XPCOM_MEM_REFCNT_LOG / XPCOM_MEM_LOG_CLASSES
 #   --disable-lto            and no PGO (the release's `toolchain` layer is left out): a faster build, and allocation stacks with fewer
 #                            inlined frames; what is allocated, and how much, is the same code
@@ -154,6 +156,9 @@ jobs:
                   "DMD and the XPCOM refcount log, for a diagnosis only and never shipped: an opt build without LTO and without PGO "
                   "(the release's toolchain layer is left out), packaged unstripped so that fix_stacks.py names every frame."), [
                   "ac_add_options --enable-dmd",
+                  # Named, not left to the implication of --enable-dmd: on a release milestone the default is off
+                  # (memory.configure, replace_malloc_default) and configure refuses the implied value against it.
+                  "ac_add_options --enable-replace-malloc",
                   "ac_add_options --enable-logrefcnt",
                   "ac_add_options --disable-lto",
                   "ac_add_options --disable-install-strip"])
