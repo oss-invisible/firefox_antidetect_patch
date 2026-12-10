@@ -7,6 +7,7 @@
 # not one line each in Mozilla's file.
 
 SOURCES += [
+    "TestStealthExitOfAContext.cpp",
     "TestStealthIPv6Literal.cpp",
     "TestStealthSessionResolver.cpp",
     "TestStealthSocksCredentials.cpp",

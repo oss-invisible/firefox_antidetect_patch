@@ -432,3 +432,54 @@ TEST(StealthDeclaredNetwork, TheDeclaredIPFamilyIsNotWrittenToTheProfile)
   EXPECT_FALSE(mozilla::Preferences::HasUserValue(IPFamilyPref::kName));
   EXPECT_TRUE(mozilla::Preferences::GetBool(IPFamilyPref::kName, false, mozilla::PrefValueKind::Default));
 }
+
+// Regression: the IPv6 host address of the interface list was made up by the engine (the prefix of a declared p6 and an interface
+// identifier it drew), where a retail Windows PC has the public address of its exit. The list the interface enumeration returns
+// (nr_stealth_declared_addrs, read from the environment each time) holds no IPv6 address but the placeholder `::` that the exit's
+// address replaces, whatever the declaration says. The declaration of the two fields is accepted with that placeholder; the one with a
+// p6, which asked for a composed address, gives no address of IPv6 that is not the placeholder.
+TEST(StealthDeclaredNetwork, TheIPv6HostAddressIsNeverComposedFromTheDeclaration)
+{
+  auto declare = [](const char* aDecl) {
+#ifdef XP_WIN
+    _putenv_s("STEALTHFOX_WEBRTC_NETWORK", aDecl);
+#else
+    setenv("STEALTHFOX_WEBRTC_NETWORK", aDecl, 1);
+#endif
+  };
+  // The environment as it was, put back when the test ends, even when an assertion stops it.
+  struct EnvRestore {
+    std::string mBefore;
+    explicit EnvRestore(const char* aBefore) : mBefore(aBefore ? aBefore : "") {}
+    ~EnvRestore() {
+#ifdef XP_WIN
+      _putenv_s("STEALTHFOX_WEBRTC_NETWORK", mBefore.c_str());
+#else
+      setenv("STEALTHFOX_WEBRTC_NETWORK", mBefore.c_str(), 1);
+#endif
+    }
+  } restore(getenv("STEALTHFOX_WEBRTC_NETWORK"));
+  nr_local_addr addrs[16];
+  int count = -1;
+
+  // With a prefix the declaration asks for an address the engine would compose: no entry of the list may be one.
+  declare("v4=192.168.44.9;v6=1;p6=2a01:e0a:1f2:3450::/64");
+  memset(addrs, 0, sizeof(addrs));
+  nr_stealth_declared_addrs(addrs, 16, &count);
+  for (int i = 0; i < count; ++i) {
+    if (addrs[i].addr.ip_version == NR_IPV6) {
+      EXPECT_EQ("::", Ip(addrs[i].addr)) << "a composed IPv6 address in the list";
+    }
+  }
+
+  // The declaration of the two fields has the IPv4 address and, for the exit's IPv6 address, the placeholder.
+  declare("v4=192.168.44.9;v6=1");
+  memset(addrs, 0, sizeof(addrs));
+  count = -1;
+  ASSERT_EQ(0, nr_stealth_declared_addrs(addrs, 16, &count));
+  ASSERT_EQ(2, count);
+  EXPECT_EQ(NR_IPV4, addrs[0].addr.ip_version);
+  EXPECT_EQ("192.168.44.9", Ip(addrs[0].addr));
+  EXPECT_EQ(NR_IPV6, addrs[1].addr.ip_version);
+  EXPECT_EQ("::", Ip(addrs[1].addr));
+}

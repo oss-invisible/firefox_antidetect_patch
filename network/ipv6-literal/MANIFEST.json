@@ -9,12 +9,14 @@
   "juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs": "100644",
   "netwerk/base/StealthIPv6Literal.cpp": "100644",
   "netwerk/base/StealthIPv6Literal.h": "100644",
+  "netwerk/test/gtest/TestStealthExitOfAContext.cpp": "100644",
   "netwerk/test/gtest/TestStealthIPv6Literal.cpp": "100644"
  },
  "sha256": {
   "juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs": "20bccebf3cce9f79d0359641f8dfee0feefc7c8cfe7bc13b3b232d856684c8de",
   "netwerk/base/StealthIPv6Literal.cpp": "ff07a89df5cf53ad1e643a7f318878716950b64d6b42166673a65421e9d0d2c5",
   "netwerk/base/StealthIPv6Literal.h": "3a8c0a227cb4e7395bed931f8898394dd2be8500ff1365c99d2f9290a3ba6cdf",
+  "netwerk/test/gtest/TestStealthExitOfAContext.cpp": "af80da0ee5a274c925b58480876dfa5fd1ff35b1b0f41e063e941dc6b1fc862d",
   "netwerk/test/gtest/TestStealthIPv6Literal.cpp": "044221f677581e3254728901a46ef2a66e9c4dafd22a34011f9dc7cb53a32e24"
  },
  "inventory": [
