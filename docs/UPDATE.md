@@ -195,10 +195,10 @@ The series is the retail of the new version. Each of these is a value measured o
 
 ## 11. Full candidate, release, merge
 
-On the `latitude/<name>` branch, the whole run, with the gtests:
+On the `latitude/<name>` branch, the whole run. It always runs the gtests: `release.yml` has no `gtests` input, and GitHub refuses a dispatch that passes one.
 
 ```
-gh workflow run release.yml --ref latitude/<name> -f kind=candidate -f core_ref=<core branch> -f wrapper_ref=<wrapper ref> -f gtests=true
+gh workflow run release.yml --ref latitude/<name> -f kind=candidate -f core_ref=<core branch> -f wrapper_ref=<wrapper ref>
 ```
 
 It builds both legs, runs the gtests (the default `gtest_filter` is every suite of ours), the retail parity checks of step 10, the drive gate with the core and the wrapper you named, and the named hook tests. It publishes nothing: the gate seals the binary with a local seal named `firefox-<R>-candidate`. Every red is read; a red that depends on the binary is fixed in the engine, one that does not, where it is. The run id is in the run's URL. Its `asset-*` archives are kept 7 days.
@@ -238,7 +238,7 @@ The other path is `kind=release`, which builds again and does not reuse the cand
 gh workflow run release.yml --ref main -f kind=release -f release_tag=firefox-<R>
 ```
 
-It builds, gates, runs the gtests and the named hook tests when they are on, and makes `seal.json` and the draft `firefox-<R>`, as above.
+It builds, gates, runs the gtests and the named hook tests, and makes `seal.json` and the draft `firefox-<R>`, as above.
 
 ## 12. Close
 
