@@ -6455,6 +6455,24 @@
    "which": []
   },
   {
+   "key": "H|network/doh|netwerk/protocol/http/Http2StreamTunnel.cpp||216f602847a2",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/Http2StreamTunnel.cpp|nsresult Http2StreamTunnel::CallToWriteData(uint32_t count,|912228e47ecb",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|network/doh|netwerk/protocol/http/TLSTransportLayer.cpp||ae72e56074d0",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/TLSTransportLayer.cpp",
@@ -6524,6 +6542,16 @@
    "which": []
   },
   {
+   "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|f441dff4a69e",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
+  },
+  {
    "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp||ae72e56074d0",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpChannel.cpp",
@@ -6543,6 +6571,85 @@
    "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsHttpChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,|233999158592",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp||216f602847a2",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp|nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,|b67d0bfb9faf",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionInfo.cpp|already_AddRefed<nsHttpConnectionInfo> nsHttpConnectionInfo::Clone() const {|f6550dd48a60",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionInfo.cpp",
+   "hunk": 1,
+   "churn": 2,
+   "which": [
+    "154",
+    "157"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionInfo.h||216f602847a2",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionInfo.h|class nsHttpConnectionInfo final : public ARefBase {|76dec5923737",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "155"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionInfo.h|class nsHttpConnectionInfo final : public ARefBase {|16f41cd98f87",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp||216f602847a2",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::DispatchAbstractTransaction(|8bcf49fd3c87",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|void nsHttpConnectionMgr::DoSpeculativeConnection(|819dc08adad5",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 3,
    "churn": 0,
    "which": []
