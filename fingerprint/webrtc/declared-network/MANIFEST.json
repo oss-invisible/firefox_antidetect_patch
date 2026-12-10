@@ -71,7 +71,7 @@
   "juggler/exitreflex/nsIJugglerExitReflex.idl": "ddc157768d37793a70693e5640c9c700c6931b4c4e56903af448e3616fb6cfb3",
   "juggler/exitreflex/nsJugglerExitReflex.cpp": "097caed8e878b9587c42dd64162eb347abe5498c6a3e39d7692f712e6ec6f56b",
   "juggler/exitreflex/nsJugglerExitReflex.h": "ae52227f9047ad0bc011c6ea6c3dc9dd02e2a2ca144e36540dbfb02d49e2d0c8",
-  "juggler/tests/ipv6_is_one_fact_of_the_declared_network.test.mjs": "03fa170e684abaff52ba2db32ab67668da2b46824959b9dc8d52342423da3682",
+  "juggler/tests/ipv6_is_one_fact_of_the_declared_network.test.mjs": "bca22580f2ff2e571fa21c1d90a76c6dd0da6f818f73ee8a95e3184d11b09239",
   "juggler/tests/the_exit_is_observed_before_its_command_answers.test.mjs": "c9919484bad992c0ad8d617b63687a65267ad71918f12cd88563616ac8bd1538",
   "juggler/tests/the_host_network_is_read_nowhere_and_ports_are_the_connections.test.mjs": "0420440edef614bdc5dda8d1fe65641752560c751cce54dda687c92e1965cf95",
   "netwerk/test/gtest/TestStealthExitStun.cpp": "55454fc4dec45f58cb52a3313c29589c5894a229d428b2e9b475044eaff51d34",

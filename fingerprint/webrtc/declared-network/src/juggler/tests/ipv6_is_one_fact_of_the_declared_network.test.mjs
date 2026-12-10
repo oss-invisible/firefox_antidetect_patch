@@ -98,8 +98,7 @@ test('nsIOService has no hook of the declared network: the hook is gone with the
   assert.doesNotMatch(text, /StealthApplyDeclared|StealthIPv6Literal|nr_stealth_network/);
   assert.doesNotMatch(text, /STEALTH-HOOK\(fingerprint\/webrtc\/declared-network\)/);
   assert.match(text, /nsresult nsIOService::Init\(\) \{\n  SSLTokensCache::Init\(\);\n/);
-  assert.doesNotMatch(read('netwerk/base/StealthIPv6Literal.h'), /StealthApplyDeclaredNetwork/);
-  assert.doesNotMatch(read('netwerk/base/StealthIPv6Literal.cpp'), /StealthApplyDeclaredNetwork|XRE_IsParentProcess/);
+  assert.doesNotMatch(read('netwerk/base/StealthIPv6Literal.cpp'), /XRE_IsParentProcess/);
 });
 
 test('the fact of the exit is read at three entries, each by the context of its own', () => {

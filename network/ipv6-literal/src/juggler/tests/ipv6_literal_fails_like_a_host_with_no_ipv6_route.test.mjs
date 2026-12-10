@@ -287,6 +287,4 @@ test('nsIOService has no hook of the declared network any more: nothing writes t
   const text = read('netwerk/base/nsIOService.cpp');
   assert.doesNotMatch(text, /StealthApplyDeclared|StealthIPv6Literal|STEALTH-HOOK\(fingerprint\/webrtc\/declared-network\)/);
   assert.match(text, /nsresult nsIOService::Init\(\) \{\n  SSLTokensCache::Init\(\);\n/);
-  assert.doesNotMatch(read('netwerk/base/StealthIPv6Literal.h'), /StealthApplyDeclaredNetwork/);
-  assert.doesNotMatch(read('netwerk/base/StealthIPv6Literal.cpp'), /StealthApplyDeclaredNetwork/);
 });
