@@ -5894,7 +5894,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/build/moz.build|EXPORTS.transport += [|f4c62dde28b8",
+   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/build/moz.build|EXPORTS.transport += [|85295f070b13",
    "folder": "fingerprint/webrtc/declared-network",
    "file": "dom/media/webrtc/transport/build/moz.build",
    "hunk": 1,
@@ -5902,7 +5902,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/common.build|transport_lcppsrcs = [|0fadb4c10344",
+   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/common.build|transport_lcppsrcs = [|c3e1c464c748",
    "folder": "fingerprint/webrtc/declared-network",
    "file": "dom/media/webrtc/transport/common.build",
    "hunk": 1,
@@ -6110,6 +6110,22 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp|OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.|69c70aaaa17e",
+   "folder": "fingerprint/webrtc/declared-network",
+   "file": "dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp|static void nr_ice_srvrflx_stun_finished_cb(NR_SOCKET sock, int how, void *cb_ar|1738fabdbf5a",
+   "folder": "fingerprint/webrtc/declared-network",
+   "file": "dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp|OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.|69c70aaaa17e",
    "folder": "fingerprint/webrtc/declared-network",
    "file": "dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp",
@@ -6118,10 +6134,18 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp|static int nr_ice_get_default_local_address(nr_ice_ctx *ctx, int ip_version, nr_|a595b6c577c9",
+   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp|static int nr_ice_get_default_local_address(nr_ice_ctx *ctx, int ip_version, nr_|06cdf2aed7f2",
    "folder": "fingerprint/webrtc/declared-network",
    "file": "dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp",
    "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp|int nr_ice_set_local_addresses(nr_ice_ctx *ctx,|dec872238b9a",
+   "folder": "fingerprint/webrtc/declared-network",
+   "file": "dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp",
+   "hunk": 3,
    "churn": 0,
    "which": []
   },
@@ -6142,20 +6166,18 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webrtc/declared-network|netwerk/base/nsIOService.cpp||2329d81f6463",
+   "key": "H|fingerprint/webrtc/declared-network|netwerk/ipc/PSocketProcess.ipdl|child:|d43c59f4978a",
    "folder": "fingerprint/webrtc/declared-network",
-   "file": "netwerk/base/nsIOService.cpp",
+   "file": "netwerk/ipc/PSocketProcess.ipdl",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|fingerprint/webrtc/declared-network|netwerk/base/nsIOService.cpp|static const char* gCallbackSecurityPrefs[] = {|cd54b59b1244",
+   "key": "H|fingerprint/webrtc/declared-network|netwerk/ipc/SocketProcessChild.h|class SocketProcessChild final : public PSocketProcessChild {|f4d56a9c22b0",
    "folder": "fingerprint/webrtc/declared-network",
-   "file": "netwerk/base/nsIOService.cpp",
-   "hunk": 2,
+   "file": "netwerk/ipc/SocketProcessChild.h",
+   "hunk": 1,
    "churn": 0,
    "which": []
   },
@@ -6315,7 +6337,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|nsresult nsHostResolver::ResolveHost(const nsACString& aHost,|84a3c008dab8",
+   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|nsresult nsHostResolver::ResolveHost(const nsACString& aHost,|b7e51f972709",
    "folder": "network/doh",
    "file": "netwerk/dns/nsHostResolver.cpp",
    "hunk": 2,
@@ -6323,7 +6345,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|void nsHostResolver::DetachCallback(|0b8a51bb00d1",
+   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|void nsHostResolver::DetachCallback(|394034bf24cf",
    "folder": "network/doh",
    "file": "netwerk/dns/nsHostResolver.cpp",
    "hunk": 3,
@@ -6641,7 +6663,7 @@
    "which": []
   },
   {
-   "key": "H|network/ipv6-literal|netwerk/base/moz.build|UNIFIED_SOURCES += [|1fdbe5925d59",
+   "key": "H|network/ipv6-literal|netwerk/base/moz.build|UNIFIED_SOURCES += [|4628478a26fd",
    "folder": "network/ipv6-literal",
    "file": "netwerk/base/moz.build",
    "hunk": 1,
@@ -6671,6 +6693,25 @@
    "folder": "network/ipv6-literal",
    "file": "netwerk/base/nsSocketTransport2.h",
    "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/ipv6-literal|netwerk/protocol/http/HttpConnectionUDP.cpp||1c6a890ae564",
+   "folder": "network/ipv6-literal",
+   "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+   "hunk": 1,
+   "churn": 2,
+   "which": [
+    "154",
+    "156"
+   ]
+  },
+  {
+   "key": "H|network/ipv6-literal|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|f6e51009c175",
+   "folder": "network/ipv6-literal",
+   "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -6912,7 +6953,7 @@
    ]
   },
   {
-   "key": "H|network/proxy-udp|netwerk/ipc/PSocketProcess.ipdl|child:|d2e671b21ad8",
+   "key": "H|network/proxy-udp|netwerk/ipc/PSocketProcess.ipdl|child:|7f5cf4e6e575",
    "folder": "network/proxy-udp",
    "file": "netwerk/ipc/PSocketProcess.ipdl",
    "hunk": 2,
@@ -6968,7 +7009,7 @@
    ]
   },
   {
-   "key": "H|network/proxy-udp|netwerk/ipc/SocketProcessChild.h|class SocketProcessChild final : public PSocketProcessChild {|8e185afa9a67",
+   "key": "H|network/proxy-udp|netwerk/ipc/SocketProcessChild.h|class SocketProcessChild final : public PSocketProcessChild {|687f477d2d88",
    "folder": "network/proxy-udp",
    "file": "netwerk/ipc/SocketProcessChild.h",
    "hunk": 1,
@@ -7103,7 +7144,7 @@
    "which": []
   },
   {
-   "key": "H|network/proxy-udp|netwerk/protocol/http/HttpConnectionUDP.cpp||d9f74c5eac5f",
+   "key": "H|network/proxy-udp|netwerk/protocol/http/HttpConnectionUDP.cpp||ab5301840334",
    "folder": "network/proxy-udp",
    "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
    "hunk": 1,
@@ -7674,7 +7715,7 @@
    "which": []
   },
   {
-   "key": "H|platform/prefs|modules/libpref/moz.build|pref_groups = [|3d72980b22d1",
+   "key": "H|platform/prefs|modules/libpref/moz.build|pref_groups = [|bb57b2541291",
    "folder": "platform/prefs",
    "file": "modules/libpref/moz.build",
    "hunk": 1,

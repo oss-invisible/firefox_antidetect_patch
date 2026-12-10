@@ -263,7 +263,6 @@
  "netwerk/base/moz.build|network/socks": 1,
  "netwerk/base/nsILoadInfo.idl|automation/navigation": 1,
  "netwerk/base/nsINetworkInterceptController.idl|automation/network-interception": 2,
- "netwerk/base/nsIOService.cpp|fingerprint/webrtc/declared-network": 4,
  "netwerk/base/nsIProxyInfo.idl|network/proxy-udp": 1,
  "netwerk/base/nsIUDPSocket.idl|network/proxy-udp": 4,
  "netwerk/base/nsProtocolProxyService.cpp|network/socks": 4,
