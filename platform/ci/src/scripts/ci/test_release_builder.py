@@ -305,18 +305,11 @@ def group_no_fallback(doc, jobs, build, steps) -> list:
                 "continue-on-error" not in node and "node" in build["needs"] and build["if"] == red_on_old.BUILD_IF))
     out.append(("node: a rerun of failed jobs turns nothing on: it could not run on it",
                 node["if"] == red_on_old.NODE_IF and "needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''" in node["if"]))
-    # The conditions a step of the node job has: the resolver and the cache's save run when the cache has no closure for this image; and the four
-    # steps that serve a RENTED node (the fetch of the closed directories, the closure's restore, resolve and save) are skipped when the node is a
-    # container on the owner's machine (vars.NODE_PROVIDER == 'local', latitude_node.py "the local node"). No condition reads a result: no step of
-    # the node can be left out because something before it failed.
-    rented = "vars.NODE_PROVIDER != 'local'"
-    out.append(("no fallback: the node job's steps always run, but the two that make and keep the closure on a cache miss, and the four of a rented "
-                "node when the node is local",
-                [s["name"] for s in node["steps"] if "if" in s] == ["The closed directories of the series, fetched here for the node",
-                                                                    "The node's closure of packages, from the cache",
-                                                                    "Resolve the closure against the node's own image", "Keep the closure"]
-                and [s["if"] for s in node["steps"] if "if" in s] == [rented, rented, rented + " && steps.closure.outputs.cache-hit != 'true'",
-                                                                      rented + " && steps.closure.outputs.cache-hit != 'true'"]))
+    # The conditions a step of the node job has: the resolver and the cache's save run when the cache has no closure for this image. No condition reads
+    # a result: no step of the node can be left out because something before it failed.
+    out.append(("no fallback: the node job's steps always run, but the two that make and keep the closure on a cache miss",
+                [s["name"] for s in node["steps"] if "if" in s] == ["Resolve the closure against the node's own image", "Keep the closure"]
+                and [s["if"] for s in node["steps"] if "if" in s] == ["steps.closure.outputs.cache-hit != 'true'"] * 2))
     source = (HERE / "latitude_node.py").read_text(encoding="utf-8")
     out.append(("no fallback: nor does the re-launch ask for one", "builder" not in source.replace("test_release_builder", "")))
     gate = jobs["gate"]
@@ -628,10 +621,9 @@ def group_watch_and_stop(doc, jobs, build, steps) -> list:
     step = next(s for s in jobs["watch-1"]["steps"] if s.get("id") == "watch")
     out.append(("watch: its verdict survives its failure, and a crash is not swallowed", step.get("shell") == "bash" and 'tee -a "$GITHUB_OUTPUT"' in step["run"]))
     env = step["env"]
-    out.append(("lost node: the watch carries its tokens and the provider of the node, and nothing else (no input by value for a re-launch: nothing "
+    out.append(("lost node: the watch carries its tokens, and nothing else (no input by value for a re-launch: nothing "
                 "re-launches a run), and no --ref",
-                set(env) == {"LATITUDE_API_KEY", "LATITUDE_PROJECT", "NODE_PROVIDER", "RUNNER_ADMIN_TOKEN", "GH_TOKEN"}
-                and env["NODE_PROVIDER"] == "${{ vars.NODE_PROVIDER }}" and "--ref" not in step["run"]))
+                set(env) == {"LATITUDE_API_KEY", "LATITUDE_PROJECT", "RUNNER_ADMIN_TOKEN", "GH_TOKEN"} and "--ref" not in step["run"]))
     out.append(("refs: the gate reads the plan's core and the wrapper commit", jobs["gate"]["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}"
                 and jobs["gate"]["with"]["wrapper_ref"] == "${{ needs.plan.outputs.wrapper_commit }}"))
     # The wrapper the gate checks out is the commit the plan resolved and recorded, never the ref the plan was given (a branch moves).

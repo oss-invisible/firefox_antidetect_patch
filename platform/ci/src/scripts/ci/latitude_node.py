@@ -1420,57 +1420,6 @@ def cancel_stuck(github, now, dry_run=False, limit=SWEEP_STUCK_S) -> list:
     return cancelled
 
 
-# --- the local node (TEMPORARY: to remove with the variable NODE_PROVIDER when the rented provider is back) -----------------------------------------
-#
-# NODE_PROVIDER=local, a variable of the repository that release.yml hands to the node, watch and stop-node jobs: the run's node is a container on
-# the owner's machine, made, prepared (the same node_bootstrap.sh and node_runner.sh) and removed THERE, by a program that is not in this
-# repository. Nothing of it can be reached from a GitHub runner, so here: `up` orders nothing, `prepare` waits for the run's two runners to be
-# online, `watch` judges the legs with a machine that is always there, `off` removes the runners. Without the variable nothing below is reached.
-LOCAL = "local"
-
-
-def local_provider() -> bool:
-    return os.environ.get("NODE_PROVIDER", "").strip().lower() == LOCAL
-
-
-class LocalNode:
-    """The run's node as a GitHub runner sees it when it is a container on the owner's machine: listed as on until `delete`, with an address
-    nobody connects to (the watch's probe is told it answers), never ordered and never billed."""
-    capacity = None
-
-    def __init__(self, run, attempt):
-        self.name, self.gone = node_name(run, attempt), False
-
-    def nodes(self):
-        return [] if self.gone else [{"id": LOCAL, "name": self.name, "status": RUNNING, "created_at": None}]
-
-    def address(self, node_id):
-        return None if self.gone else (LOCAL, 0)
-
-    def delete(self, node_id):
-        self.gone = True
-
-    def drop_keys(self, wanted) -> list:
-        return []
-
-    def keep_quiet_about(self, node_id):
-        pass
-
-
-def provider_for(a):
-    """The provider of the run's node: the local one when NODE_PROVIDER says so, else the rented one of the environment."""
-    return LocalNode(a.run, a.attempt) if local_provider() else from_env()
-
-
-def await_local_runners(github, run, attempt, clock=time.monotonic, sleep=time.sleep, limit=None) -> None:
-    """Returns when the runner of every leg is online (the owner's machine registers them for this run and attempt), NodeError when the
-    time `prepare` has for a rented node (PROVISION_DEADLINE_S) ends first, naming the runner that did not come."""
-    end = clock() + (PROVISION_DEADLINE_S if limit is None else limit)
-    for leg in node_legs():
-        wait_online(github, runner_name(run, attempt, leg), clock, sleep, limit=max(0, end - clock()))
-        say("the local node's runner of %s is online" % leg)
-
-
 def from_env():
     missing = [v for v in ("LATITUDE_API_KEY", "LATITUDE_PROJECT") if not os.environ.get(v)]
     if missing:
@@ -1497,12 +1446,6 @@ def node_ssh(work: Path, clamp=clamp_path):
 
 def run_up(a) -> int:
     work = Path(a.work)
-    if local_provider():
-        # nothing to order: the closure's key says so, and the steps that resolve a closure are skipped by the same variable
-        say("NODE_PROVIDER=local: no node is ordered; the owner's machine prepares the run's node")
-        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
-            handle.write("key=%s\n" % LOCAL)
-        return 0
     try:
         latitude, github = from_env(), github_from_env()
         if github is None:
@@ -1528,17 +1471,6 @@ def run_up(a) -> int:
 
 def run_prepare(a) -> int:
     work = Path(a.work)
-    if local_provider():
-        try:
-            github = github_from_env()
-            if github is None:
-                raise NodeError("GITHUB_REPOSITORY is not set")
-            await_local_runners(github, a.run, a.attempt)
-        except NodeError as exc:
-            print("::error::no node for %s, the run fails: the local node's runners did not come online: %s" % (" and ".join(node_legs()), exc),
-                  file=sys.stderr)
-            return 1
-        return 0
     try:
         latitude, github = from_env(), github_from_env()
         if github is None:
@@ -1563,13 +1495,11 @@ def run_prepare(a) -> int:
 
 
 def run_watch(a) -> int:
-    latitude, github = provider_for(a), github_from_env()
+    latitude, github = from_env(), github_from_env()
     if github is None:
         raise NodeError("GITHUB_REPOSITORY is not set")
     try:
-        # a local node cannot be probed from here: the machine is taken as answering, and the legs' jobs alone say stuck or ended
-        verdict = (watch(latitude, github, a.run, a.attempt, probe=lambda host, port: True) if local_provider()
-                   else watch(latitude, github, a.run, a.attempt))
+        verdict = watch(latitude, github, a.run, a.attempt)
     except WatchBlind as exc:
         # No verdict: the legs may be running, so nothing here deletes a node. The
         # next watch job takes over, and the sweeper is behind it.
@@ -1580,7 +1510,7 @@ def run_watch(a) -> int:
 
 
 def run_off(a) -> int:
-    latitude, github = provider_for(a), github_from_env()
+    latitude, github = from_env(), github_from_env()
     going = node_legs()
     if a.if_legs_done:
         # The watch has ended, in whatever way; only this says a leg has too. An
