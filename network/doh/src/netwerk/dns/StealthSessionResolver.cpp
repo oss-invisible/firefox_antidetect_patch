@@ -5,6 +5,7 @@
 #include "StealthSessionResolver.h"
 
 #include "TRRService.h"
+#include "StealthExitFamily.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/StaticPrefs_network.h"
 #include "mozilla/net/StealthTRRContext.h"
@@ -19,6 +20,7 @@
 #include "nsNetCID.h"
 #include "nsNetUtil.h"
 #include "nsString.h"
+#include "prnetdb.h"
 
 namespace mozilla::net {
 
@@ -43,18 +45,28 @@ static bool ParseContextId(const nsACString& aToken, uint32_t* aId) {
   return true;
 }
 
-bool StealthContextHasProxy(uint32_t aUserContextId, const nsACString& aList) {
-  // Whitespace around a token is dropped, whitespace inside one is kept: "6 7"
-  // is one token, which is no id.
+// Whitespace around a token is dropped, whitespace inside one is kept: "6 7"
+// is one token, which is no id. aStarCounts: the token "*" matches every
+// context.
+static bool ListHasContext(uint32_t aUserContextId, const nsACString& aList,
+                           bool aStarCounts) {
   for (const nsACString& token :
        nsCCharSeparatedTokenizer(aList, ',').ToRange()) {
     uint32_t id;
-    if (token.EqualsLiteral("*") ||
+    if ((aStarCounts && token.EqualsLiteral("*")) ||
         (ParseContextId(token, &id) && id == aUserContextId)) {
       return true;
     }
   }
   return false;
+}
+
+bool StealthContextHasProxy(uint32_t aUserContextId, const nsACString& aList) {
+  return ListHasContext(aUserContextId, aList, true);
+}
+
+bool StealthContextIsListed(uint32_t aUserContextId, const nsACString& aList) {
+  return ListHasContext(aUserContextId, aList, false);
 }
 
 nsIDNSService::DNSFlags StealthResolverFlags(nsIDNSService::DNSFlags aFlags,
@@ -119,10 +131,28 @@ nsIDNSService::DNSFlags StealthFlagsFollowSession(
       hostIsTRRServer);
 }
 
+uint16_t StealthLookupFamily(uint16_t aAf, uint16_t aType, bool aExitHasIPv6) {
+  // Every family but IPv4 becomes IPv4, the unspecified one and the IPv6 one of
+  // the AAAA lookup of Happy Eyeballs (RESOLVE_DISABLE_IPV4): a lookup for IPv4
+  // gives A records, and the AAAA request of Happy Eyeballs filters them to
+  // nothing, as it does with the pref.
+  if (!aExitHasIPv6 && aType == nsIDNSService::RESOLVE_TYPE_DEFAULT &&
+      aAf != PR_AF_INET) {
+    return PR_AF_INET;
+  }
+  return aAf;
+}
+
 void StealthApplySessionFlags(const nsACString& aHost,
-                              const OriginAttributes& aAttrs,
-                              nsIDNSService::DNSFlags* aFlags) {
+                              const OriginAttributes& aAttrs, uint16_t aType,
+                              nsIDNSService::DNSFlags* aFlags, uint16_t* aAf) {
   *aFlags = StealthFlagsFollowSession(aHost, aAttrs, *aFlags);
+  // Only a standard lookup has a family to give, and the exit is read only
+  // for the lookup that has one.
+  if (aType == nsIDNSService::RESOLVE_TYPE_DEFAULT && *aAf != PR_AF_INET) {
+    *aAf = StealthLookupFamily(*aAf, aType,
+                               StealthContextHasIPv6(aAttrs.mUserContextId));
+  }
 }
 
 bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, uint32_t aUserContextId,

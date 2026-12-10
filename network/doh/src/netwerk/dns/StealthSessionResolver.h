@@ -61,6 +61,14 @@ namespace mozilla::net {
 bool StealthContextHasProxy(uint32_t aUserContextId, const nsACString& aList);
 
 /**
+ * True when the decimal id aUserContextId is a token of aList, the same
+ * tokenizer as StealthContextHasProxy but "*" matches nothing: the list is a
+ * list of ids (the contexts that have a proxy of their own), the star of the
+ * first list being the browser-wide proxy, which is no context's own. Pure.
+ */
+bool StealthContextIsListed(uint32_t aUserContextId, const nsACString& aList);
+
+/**
  * The flags a lookup enters the host resolver with, pure: its TRR mode bits
  * are TRR_ONLY when aContextHasProxy and "TRR disabled" otherwise, every other
  * flag stays. When aHostIsTRRServer says the name is the DoH server's own, the
@@ -81,13 +89,28 @@ nsIDNSService::DNSFlags StealthFlagsFollowSession(
 
 
 /**
+ * The address family a lookup is made for, pure. nsDNSService::GetAFForLookup
+ * gives PR_AF_INET to every standard (A/AAAA) lookup when the machine has no
+ * IPv6 (the DNS IPv6 switch, a pref), and leaves the family of any other
+ * kind of lookup alone (it is 0 there); the answer here is the same, with the
+ * fact of the context's exit in place of the pref: a standard lookup of any
+ * family but IPv4 (PR_AF_UNSPEC, and PR_AF_INET6 of the AAAA lookup of Happy
+ * Eyeballs, which finds the A records a filter then drops) is PR_AF_INET when
+ * the exit has no IPv6 (aExitHasIPv6 false), and every other lookup keeps aAf.
+ */
+uint16_t StealthLookupFamily(uint16_t aAf, uint16_t aType, bool aExitHasIPv6);
+
+/**
  * What nsHostResolver::ResolveHost and DetachCallback do first with the flags
- * they were given: the lookup resolves by the proxy of its context
- * (aFlags = StealthFlagsFollowSession(aHost, aAttrs, *aFlags)).
+ * and the family they were given: the lookup resolves by the proxy of its
+ * context (aFlags = StealthFlagsFollowSession(aHost, aAttrs, *aFlags)), and
+ * for the family the exit of its context has (*aAf = StealthLookupFamily(*aAf,
+ * aType, StealthContextHasIPv6(context))). aType is the record type the
+ * lookup asks for.
  */
 void StealthApplySessionFlags(const nsACString& aHost,
-                              const OriginAttributes& aAttrs,
-                              nsIDNSService::DNSFlags* aFlags);
+                              const OriginAttributes& aAttrs, uint16_t aType,
+                              nsIDNSService::DNSFlags* aFlags, uint16_t* aAf);
 
 }  // namespace mozilla::net
 

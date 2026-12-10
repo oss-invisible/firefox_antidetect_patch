@@ -89,9 +89,9 @@ test('the resolver hook: two calls at the top of the functions that build the re
   const text = read('netwerk/dns/nsHostResolver.cpp');
   assert.match(text, /\n#include "DNSLogging\.h"\n\n#include "StealthSessionResolver\.h"  \/\/ STEALTH-HOOK\(network\/doh\)\n\n/);
   const resolve = body(text, 'nsresult nsHostResolver::ResolveHost(', 'nsAutoCString host(aHost);');
-  assert.match(resolve, /nsResolveHostCallback\* aCallback\) \{\n  StealthApplySessionFlags\(aHost, aOriginAttributes, &flags\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
+  assert.match(resolve, /nsResolveHostCallback\* aCallback\) \{\n  StealthApplySessionFlags\(aHost, aOriginAttributes, type, &flags, &af\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
   const detach = body(text, 'void nsHostResolver::DetachCallback(', 'RefPtr<nsHostRecord> rec;');
-  assert.match(detach, /nsresult status\) \{\n  StealthApplySessionFlags\(host, aOriginAttributes, &flags\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
+  assert.match(detach, /nsresult status\) \{\n  StealthApplySessionFlags\(host, aOriginAttributes, aType, &flags, &af\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
   // These two are the only entries: a lookup and its cancellation build the key from the same function.
   assert.equal((text.match(/StealthApplySessionFlags\(/g) || []).length, 2);
   assert.doesNotMatch(text, /StealthFlagsFollowSession\(/);
@@ -118,7 +118,7 @@ test('the resolver hook: only the two mode bits, per context, never the name of 
   assert.match(cpp, /nsCaseInsensitiveCStringComparator/);
   assert.match(h, /StealthFlagsFollowSession\(\s*const nsACString& aHost, const OriginAttributes& aAttrs,\s*nsIDNSService::DNSFlags aFlags\)/);
   // The function the two hooks call applies it to the flags they hold, from the address.
-  assert.match(cpp, /void StealthApplySessionFlags\(const nsACString& aHost,\s+const OriginAttributes& aAttrs,\s+nsIDNSService::DNSFlags\* aFlags\) \{\n  \*aFlags = StealthFlagsFollowSession\(aHost, aAttrs, \*aFlags\);\n\}/);
+  assert.match(cpp, /void StealthApplySessionFlags\(const nsACString& aHost,\s+const OriginAttributes& aAttrs, uint16_t aType,\s+nsIDNSService::DNSFlags\* aFlags, uint16_t\* aAf\) \{\n  \*aFlags = StealthFlagsFollowSession\(aHost, aAttrs, \*aFlags\);/);
   // Built in the DNS library, and with its gtest.
   assert.match(read('netwerk/dns/moz.build'), /\]\nUNIFIED_SOURCES \+= \["StealthSessionResolver\.cpp", "StealthTRRRequest\.cpp"\]  # STEALTH-HOOK\(network\/doh\)\n/);
   assert.match(read('netwerk/test/gtest/moz.build'), /include\("stealth\.build"\)  # STEALTH-HOOK\(network\/socks\)/);

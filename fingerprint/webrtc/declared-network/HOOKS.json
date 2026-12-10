@@ -4,15 +4,15 @@
   "function": "EXPORTS.transport += [",
   "kind": "add",
   "form": "registration",
-  "line": "EXPORTS.transport += [\"../nr_stealth_network.h\"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthDeclaredNetwork.TheHostSocketsOfAConnectionTakeItsPortsInOrderAndSkipARefusedOne"
+  "line": "EXPORTS.transport += [\"../nr_stealth_network.h\", \"../StealthExitStun.h\"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "test": "gtest:StealthDeclaredNetwork.OnlyAnExitWithIPv6AndAWayForUDPIsObserved"
  },
  {
   "file": "dom/media/webrtc/transport/common.build",
   "function": "transport_lcppsrcs = [",
   "kind": "add",
   "form": "registration",
-  "line": "transport_lcppsrcs += [\"nr_stealth_network.cpp\"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "line": "include(\"/dom/media/webrtc/transport/stealth.build\")  # STEALTH-HOOK(fingerprint/webrtc/declared-network)",
   "test": "gtest:StealthDeclaredNetwork.TheInterfaceListIsTheDeclarationOfTheEnvironment"
  },
  {
@@ -239,6 +239,23 @@
   "why": "the declared test network is set after the registry is initialised and before the environment of the test is read; nothing before it reads STEALTHFOX_WEBRTC_NETWORK, which is read only at gather"
  },
  {
+  "file": "dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp",
+  "function": "OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"nr_stealth_addrs.h\"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "test": "gtest:StealthDeclaredNetwork.TheIPv6AddressTheBindingOfARealGatheringAnsweredIsTheExitsAndTheNextGatheringsHostAddress"
+ },
+ {
+  "file": "dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp",
+  "function": "static void nr_ice_srvrflx_stun_finished_cb(NR_SOCKET sock, int how, void *cb_ar",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "        nr_transport_addr_copy(&cand->addr, nr_stealth_exit_reflex_observed(cb_arg, &cand->u.srvrflx.stun->results.stun_binding_response.mapped_addr));  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "removed": "        nr_transport_addr_copy(&cand->addr, &cand->u.srvrflx.stun->results.stun_binding_response.mapped_addr);",
+  "test": "gtest:StealthDeclaredNetwork.TheIPv6AddressTheBindingOfARealGatheringAnsweredIsTheExitsAndTheNextGatheringsHostAddress"
+ },
+ {
   "file": "dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp",
   "function": "OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
   "kind": "add",
@@ -255,6 +272,16 @@
   "test": "gtest:StealthDeclaredNetwork.TheDefaultAddressesAreTheDeclaredOnesAndNoRouteIsProbed",
   "anchor": "int i; (the last local declaration of nr_ice_get_default_local_address)",
   "why": "this is C: the guard has to follow Mozilla's declarations; it takes its result through its own out-parameter (G15) and never a Mozilla local, and it returns before the probe of the route (G49: before the host is read)"
+ },
+ {
+  "file": "dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp",
+  "function": "int nr_ice_set_local_addresses(nr_ice_ctx *ctx,",
+  "kind": "add",
+  "form": "anchor",
+  "line": "    if (int rv; nr_stealth_exit_addrs_guard(ctx, stun_addrs, stun_addr_ct, &rv)) return rv;  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "test": "gtest:StealthExitReflex.TheHostIPv6AddressIsTheOneObservedOnTheExitOfTheConnection",
+  "anchor": "int default_addr_ct = 0; (the last local declaration of nr_ice_set_local_addresses)",
+  "why": "this is C: the guard has to follow Mozilla's declarations; it takes its result through its own out-parameter (G15) and never a Mozilla local, and it returns before Mozilla's check of the list and before nr_stun_filter_addrs, so the filter judges the true address of the exit and Mozilla's body runs once, on the list the guard made (the guard calls nr_ice_set_local_addresses on it; that list has no placeholder, so the second entry finds nothing to replace and returns 0)"
  },
  {
   "file": "dom/media/webrtc/transport/third_party/nICEr/src/stun/addrs.cpp",
@@ -274,19 +301,19 @@
   "test": "gtest:StealthDeclaredNetwork.TheInterfaceListIsTheDeclarationOfTheEnvironment"
  },
  {
-  "file": "netwerk/base/nsIOService.cpp",
-  "function": "",
+  "file": "netwerk/ipc/PSocketProcess.ipdl",
+  "function": "child:",
   "kind": "add",
   "form": "registration",
-  "line": "#include \"StealthIPv6Literal.h\"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "node:juggler/tests/ipv6_is_one_fact_of_the_declared_network.test.mjs#the hook is one call at the top of nsIOService::Init, tagged; the parent-only rule lives in our file"
+  "line": "  async StealthObserveExit(nsCString aServers, bool aRelay, nsCString aHost, int32_t aPort, nsCString aUser, nsCString aPass) returns (bool aObserved);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "test": "wrapper:tests/_dualstack_matrix.py::case:e1-permission"
  },
  {
-  "file": "netwerk/base/nsIOService.cpp",
-  "function": "nsresult nsIOService::Init() {",
+  "file": "netwerk/ipc/SocketProcessChild.h",
+  "function": "class SocketProcessChild final : public PSocketProcessChild {",
   "kind": "add",
-  "form": "notice",
-  "line": "  StealthApplyDeclaredNetwork();  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthDeclaredNetwork.NoIPv6InTheDeclarationIsNoIPv6NameLookup"
+  "form": "member",
+  "line": "  mozilla::ipc::IPCResult RecvStealthObserveExit(const nsACString& aServers, const bool& aRelay, const nsACString& aHost, const int32_t& aPort, const nsACString& aUser, const nsACString& aPass, StealthObserveExitResolver&& aResolve);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "test": "wrapper:tests/_dualstack_matrix.py::case:e1-permission"
  }
 ]

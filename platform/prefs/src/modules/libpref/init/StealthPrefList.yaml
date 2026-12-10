@@ -57,6 +57,38 @@
   value: ""
   mirror: always
 
+# The user contexts whose proxy exit has no IPv6, written by Juggler: a
+# comma-separated list of decimal userContextIds (a "*" here means nothing).
+# Only a context that has a proxy of its own (its id is a token of
+# network.trr.stealth.contexts; the "*" of that list is no context's own) is
+# looked up here: any other context takes the fact of the launch
+# (STEALTHFOX_WEBRTC_NETWORK). Empty = every proxied exit has IPv6. The readers are netwerk/base/StealthExitFamily.cpp
+# (the connect of a socket, the UDP socket of HTTP/3, the DNS lookup family).
+#
+# DataMutexString with a mirror, as the list above, and the same "network.trr."
+# prefix, so a change in the parent reaches the socket process.
+- name: network.trr.stealth.contexts-without-ipv6
+  type: DataMutexString
+  value: ""
+  mirror: always
+
+#---------------------------------------------------------------------------
+# Prefs starting with "stealthfox."
+#---------------------------------------------------------------------------
+
+# The STUN servers the engine asks, once per exit, which IPv6 address that exit has (dom/media/webrtc/transport/StealthExitStun.cpp;
+# the answer is the IPv6 host address of the PeerConnections of that exit, StealthExitReflex.h). A comma-separated list of
+# "ip:port" entries written by the core, an IPv6 literal in square brackets ("[2001:db8::1]:3478"); an IPv4 entry, a name and
+# a malformed entry are ignored, and the IPv6 literals are all asked at once: the first answer wins. Empty, or with no IPv6 literal,
+# means no binding: the exits have no observed IPv6 address and the PeerConnections gather on IPv4 alone.
+#
+# DataMutexString with a mirror, so that any thread reads it. The parent reads it and sends the list to the socket process with
+# the request (a change after the start of that process is not forwarded to it).
+- name: stealthfox.network.exit_stun_servers
+  type: DataMutexString
+  value: ""
+  mirror: always
+
 #---------------------------------------------------------------------------
 # Prefs starting with "zoom."
 #---------------------------------------------------------------------------

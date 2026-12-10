@@ -170,16 +170,16 @@
   "function": "nsresult nsHostResolver::ResolveHost(const nsACString& aHost,",
   "kind": "add",
   "form": "notice",
-  "line": "  StealthApplySessionFlags(aHost, aOriginAttributes, &flags);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthSessionResolver.TheHookAppliesTheFlagsThroughTheirAddress"
+  "line": "  StealthApplySessionFlags(aHost, aOriginAttributes, type, &flags, &af);  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
   "function": "void nsHostResolver::DetachCallback(",
   "kind": "add",
   "form": "notice",
-  "line": "  StealthApplySessionFlags(host, aOriginAttributes, &flags);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthSessionResolver.TheHookAppliesTheFlagsThroughTheirAddress"
+  "line": "  StealthApplySessionFlags(host, aOriginAttributes, aType, &flags, &af);  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthSessionResolver.ACancelledLookupOfAContextWithoutIPv6IsFoundByItsKeyAndAnsweredOnce"
  },
  {
   "file": "netwerk/ipc/PSocketProcess.ipdl",

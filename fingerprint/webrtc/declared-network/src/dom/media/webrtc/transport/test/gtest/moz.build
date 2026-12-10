@@ -8,6 +8,8 @@ include("/dom/media/webrtc/transport/common.build")
 # STEALTH-HOOK(fingerprint/webrtc/declared-network)
 SOURCES += ["TestStealthDeclaredNetwork.cpp"]
 SOURCES += ["TestStealthDeclaredNetworkBirth.cpp"]
+SOURCES += ["TestStealthExitReflex.cpp"]
+SOURCES += ["TestStealthExitStunBinding.cpp"]
 SOURCES += ["TestStealthIceResolverContext.cpp"]  # STEALTH-HOOK(network/doh)
 
 # STEALTH-HOOK(network/proxy-udp)

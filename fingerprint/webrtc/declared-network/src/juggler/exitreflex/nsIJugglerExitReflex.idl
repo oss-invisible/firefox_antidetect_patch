@@ -1,0 +1,37 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+interface nsIProxyInfo;
+
+/**
+ * The first observation of an exit.
+ *
+ * The IPv6 host address of a PeerConnection is the IPv6 address a STUN binding answered on its exit (the direct road of this
+ * machine, or a SOCKS5 relay), and the first PeerConnection finds it there already: the engine asks once per exit, when Juggler
+ * decides the exit (Browser.setBrowserProxy, Browser.setNoBrowserProxy, Browser.setContextProxy). The command answers when the
+ * promise settles, so no page starts before the answer or the end of the wait of nICEr's STUN client
+ * (dom/media/webrtc/transport/StealthExitStun.h, which holds the rules).
+ *
+ * Nothing is observed for an exit that has no IPv6 and for a proxy that is not a SOCKS5 proxy the session measured coherent for UDP
+ * (nsIProxyInfo.CARRIES_COHERENT_UDP): the promise is then resolved at once. A binding that fails is no error: the exit keeps no
+ * address and its PeerConnections gather on IPv4 alone. Parent process, main thread.
+ */
+[scriptable, uuid(845ae27e-1a0f-4bc9-ab45-ea0c19cd4610)]
+interface nsIJugglerExitReflex : nsISupports
+{
+  /**
+   * The exit of the launch: aProxy is the browser-wide proxy, null for none (this machine's own road). Whether the launch has IPv6
+   * is the engine's own fact (STEALTHFOX_WEBRTC_NETWORK). Resolves with whether an IPv6 address was observed.
+   */
+  [implicit_jscontext]
+  Promise observeLaunchExit(in nsIProxyInfo aProxy);
+
+  /**
+   * The exit of a context that has a proxy of its own: aHasIPv6 is the `v6` of its command (the core measured it).
+   */
+  [implicit_jscontext]
+  Promise observeContextExit(in nsIProxyInfo aProxy, in boolean aHasIPv6);
+};

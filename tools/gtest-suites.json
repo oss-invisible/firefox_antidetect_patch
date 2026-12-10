@@ -129,6 +129,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthExitReflex",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthFallbackNames",
   "windows_only": true,
   "linux_only": false

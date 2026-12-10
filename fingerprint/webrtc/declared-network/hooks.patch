@@ -1,24 +1,24 @@
 diff --git a/dom/media/webrtc/transport/build/moz.build b/dom/media/webrtc/transport/build/moz.build
-index b85d03a786b52a0598280a9b4da8b006edc59b8e..a3a7630aa54e58e78791cf75fd588273ad5738b8 100644
+index b85d03a786b52a0598280a9b4da8b006edc59b8e..179265b7456245b94110d866fa5cead262be571e 100644
 --- a/dom/media/webrtc/transport/build/moz.build
 +++ b/dom/media/webrtc/transport/build/moz.build
 @@ -27,6 +27,7 @@ EXPORTS.transport += [
      "../transportlayerloopback.h",
      "../transportlayersrtp.h",
  ]
-+EXPORTS.transport += ["../nr_stealth_network.h"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)
++EXPORTS.transport += ["../nr_stealth_network.h", "../StealthExitStun.h"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)
  
  include("../common.build")
  
 diff --git a/dom/media/webrtc/transport/common.build b/dom/media/webrtc/transport/common.build
-index 016f3d776db38668fbca860106cae1ea1860de8e..571252e084d04932e704bf769bf6acc61ba21826 100644
+index 016f3d776db38668fbca860106cae1ea1860de8e..4c9293a96bd7cb6394b0150bf7c19f0e51acf387 100644
 --- a/dom/media/webrtc/transport/common.build
 +++ b/dom/media/webrtc/transport/common.build
 @@ -31,6 +31,7 @@ transport_lcppsrcs = [
      "WebrtcTCPSocketWrapper.cpp",
  ]
  transport_lcppsrcs += ["StealthIceResolverContext.cpp"]  # STEALTH-HOOK(network/doh)
-+transport_lcppsrcs += ["nr_stealth_network.cpp"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)
++include("/dom/media/webrtc/transport/stealth.build")  # STEALTH-HOOK(fingerprint/webrtc/declared-network)
  
  transport_cppsrcs = [
      "/dom/media/webrtc/transport/%s" % s for s in sorted(transport_lcppsrcs)
@@ -264,8 +264,30 @@ index 0aaaf799af83322a42ef9f3ef5a9a9c8844b016e..6710eb1a8a020ff7432875d3ba718293
      // Attempt to load env vars used by tests.
      GetEnvironment("TURN_SERVER_ADDRESS", turn_server_);
      GetEnvironment("TURN_SERVER_USER", turn_user_);
+diff --git a/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp b/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp
+index 5f250a5158eb9c55241801e4f08d3fb7bc5a42a7..d48aff90197c2ecf57658d9d8f61848375ad0c48 100644
+--- a/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp
++++ b/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp
+@@ -60,6 +60,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ #include "nr_socket.h"
+ #include "nr_socket_multi_tcp.h"
+ 
++#include "nr_stealth_addrs.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
++
+ static int next_automatic_preference = 127;
+ 
+ static int nr_ice_candidate_initialize2(nr_ice_candidate *cand);
+@@ -946,7 +948,7 @@ static void nr_ice_srvrflx_stun_finished_cb(NR_SOCKET sock, int how, void *cb_ar
+       /* OK, we should have a mapped address */
+       case NR_STUN_CLIENT_STATE_DONE:
+         /* Copy the address */
+-        nr_transport_addr_copy(&cand->addr, &cand->u.srvrflx.stun->results.stun_binding_response.mapped_addr);
++        nr_transport_addr_copy(&cand->addr, nr_stealth_exit_reflex_observed(cb_arg, &cand->u.srvrflx.stun->results.stun_binding_response.mapped_addr));  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+         cand->addr.protocol=cand->base.protocol;
+         nr_transport_addr_fmt_addr_string(&cand->addr);
+         nr_stun_client_ctx_destroy(&cand->u.srvrflx.stun);
 diff --git a/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp b/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp
-index 04c91642dc06ae1d0f2551bb0fd305e802c3e745..df1773d9edae6f168c59794462e73266d4f1d48b 100644
+index 04c91642dc06ae1d0f2551bb0fd305e802c3e745..cfca0d0962e01f19694a94ad06d4028a284c18f9 100644
 --- a/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp
 +++ b/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp
 @@ -53,6 +53,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
@@ -277,15 +299,22 @@ index 04c91642dc06ae1d0f2551bb0fd305e802c3e745..df1773d9edae6f168c59794462e73266
  #define ICE_UFRAG_LEN 8
  #define ICE_PWD_LEN 32
  
-@@ -631,6 +633,8 @@ static int nr_ice_get_default_local_address(nr_ice_ctx *ctx, int ip_version, nr_
+@@ -631,6 +633,7 @@ static int nr_ice_get_default_local_address(nr_ice_ctx *ctx, int ip_version, nr_
      nr_transport_addr default_addr;
      int i;
  
 +    if (int rv; nr_stealth_default_local_address_guard(ctx, ip_version, addrs, addr_ct, addrp, &rv)) return rv;  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
-+
      if ((r=nr_ice_get_default_address(ctx, ip_version, &default_addr)))
          ABORT(r);
  
+@@ -707,6 +710,7 @@ int nr_ice_set_local_addresses(nr_ice_ctx *ctx,
+     nr_local_addr default_addrs[2];
+     int default_addr_ct = 0;
+ 
++    if (int rv; nr_stealth_exit_addrs_guard(ctx, stun_addrs, stun_addr_ct, &rv)) return rv;  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+     if (!stun_addrs || !stun_addr_ct) {
+       r_log(LOG_ICE,LOG_ERR,"ICE(%s): no stun addrs provided",ctx->label);
+       ABORT(R_BAD_ARGS);
 diff --git a/dom/media/webrtc/transport/third_party/nICEr/src/stun/addrs.cpp b/dom/media/webrtc/transport/third_party/nICEr/src/stun/addrs.cpp
 index 9449432365c9b0371c1f13ebf20f50cd18ed1dbe..a26e287b661f77ddf6ed502b1cb014db0e4dbcf1 100644
 --- a/dom/media/webrtc/transport/third_party/nICEr/src/stun/addrs.cpp
@@ -308,25 +337,29 @@ index 9449432365c9b0371c1f13ebf20f50cd18ed1dbe..a26e287b661f77ddf6ed502b1cb014db
  
      for (i = 0; i < *count; ++i) {
        nr_local_addr_fmt_info_string(addrs+i,typestr,sizeof(typestr));
-diff --git a/netwerk/base/nsIOService.cpp b/netwerk/base/nsIOService.cpp
-index 31b794135b1e02e35dab6dc6714402ee699f1d69..5aee66146872f3e608eeafdc594322a4b0a4a6eb 100644
---- a/netwerk/base/nsIOService.cpp
-+++ b/netwerk/base/nsIOService.cpp
-@@ -70,6 +70,8 @@
- #include "prprf.h"
- #include "ssl.h"
+diff --git a/netwerk/ipc/PSocketProcess.ipdl b/netwerk/ipc/PSocketProcess.ipdl
+index 089c7e444ef9047493ee0ad95c14a4e10d4f6d99..3835dba6f44083e28176d1740d9a9e97fc5e7405 100644
+--- a/netwerk/ipc/PSocketProcess.ipdl
++++ b/netwerk/ipc/PSocketProcess.ipdl
+@@ -194,6 +194,8 @@ child:
+   async NotifyObserver(nsCString aTopic, nsString aData);
  
-+#include "StealthIPv6Literal.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+   async StealthWarmSocksUdp(nsCString aHost, int32_t aPort, nsCString aUser, nsCString aPass);  // STEALTH-HOOK(network/proxy-udp)
++  async StealthObserveExit(nsCString aServers, bool aRelay, nsCString aHost, int32_t aPort, nsCString aUser, nsCString aPass) returns (bool aObserved);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 +
- #ifdef MOZ_WIDGET_ANDROID
- #  include <regex>
+   async GetSocketData()
+     returns (SocketDataArgs data);
+   async GetDNSCacheEntries()
+diff --git a/netwerk/ipc/SocketProcessChild.h b/netwerk/ipc/SocketProcessChild.h
+index 9a11c76c62d71b32e16bb9735c15bec9e97232c2..c3c72e5cc9d69ede7ae687dcee79e5d3a9e8b07b 100644
+--- a/netwerk/ipc/SocketProcessChild.h
++++ b/netwerk/ipc/SocketProcessChild.h
+@@ -129,6 +129,8 @@ class SocketProcessChild final : public PSocketProcessChild {
+                                              const nsAString& aData);
  
-@@ -286,6 +288,8 @@ static const char* gCallbackSecurityPrefs[] = {
- };
- 
- nsresult nsIOService::Init() {
-+  StealthApplyDeclaredNetwork();  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+   mozilla::ipc::IPCResult RecvStealthWarmSocksUdp(const nsACString& aHost, const int32_t& aPort, const nsACString& aUser, const nsACString& aPass);  // STEALTH-HOOK(network/proxy-udp)
++  mozilla::ipc::IPCResult RecvStealthObserveExit(const nsACString& aServers, const bool& aRelay, const nsACString& aHost, const int32_t& aPort, const nsACString& aUser, const nsACString& aPass, StealthObserveExitResolver&& aResolve);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 +
-   SSLTokensCache::Init();
- 
-   InitializeCaptivePortalService();
+   mozilla::ipc::IPCResult RecvGetSocketData(GetSocketDataResolver&& aResolve);
+   mozilla::ipc::IPCResult RecvGetDNSCacheEntries(
+       GetDNSCacheEntriesResolver&& aResolve);

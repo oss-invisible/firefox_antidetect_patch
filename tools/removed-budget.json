@@ -29,6 +29,7 @@
  "dom/media/webrtc/transport/nr_socket_prsock.cpp|fingerprint/webrtc/declared-network": 1,
  "dom/media/webrtc/transport/nr_socket_prsock.cpp|network/proxy-udp": 3,
  "dom/media/webrtc/transport/nricectx.cpp|fingerprint/webrtc/declared-network": 1,
+ "dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp|fingerprint/webrtc/declared-network": 1,
  "dom/media/webrtc/transport/third_party/nICEr/src/stun/addrs.cpp|fingerprint/webrtc/declared-network": 1,
  "dom/quota/OriginOperations.cpp|fingerprint/hardware/storage-quota": 1,
  "dom/serializers/nsPlainTextSerializer.cpp|fingerprint/js-surface/line-endings": 1,

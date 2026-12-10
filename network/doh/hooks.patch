@@ -182,7 +182,7 @@ index 513f9476b1db6a19fd3b4a5163e91af2e55e36fe..8f0a2ad1a34f9b27298634590f3ad7e5
  IPDL_SOURCES = [
      "PDNSRequest.ipdl",
 diff --git a/netwerk/dns/nsHostResolver.cpp b/netwerk/dns/nsHostResolver.cpp
-index 6ce08c2b016e757f30402b325dd615c332abd76f..c31762947ab83d886e1ef839b9a264a689d5ebf8 100644
+index 6ce08c2b016e757f30402b325dd615c332abd76f..3767fb8f7a54401f38c4cae0ff09a710b99685a5 100644
 --- a/netwerk/dns/nsHostResolver.cpp
 +++ b/netwerk/dns/nsHostResolver.cpp
 @@ -49,6 +49,8 @@
@@ -198,7 +198,7 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..c31762947ab83d886e1ef839b9a264a6
                                       const OriginAttributes& aOriginAttributes,
                                       nsIDNSService::DNSFlags flags, uint16_t af,
                                       nsResolveHostCallback* aCallback) {
-+  StealthApplySessionFlags(aHost, aOriginAttributes, &flags);  // STEALTH-HOOK(network/doh)
++  StealthApplySessionFlags(aHost, aOriginAttributes, type, &flags, &af);  // STEALTH-HOOK(network/doh)
    nsAutoCString host(aHost);
    NS_ENSURE_TRUE(!host.IsEmpty(), NS_ERROR_UNEXPECTED);
  
@@ -206,7 +206,7 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..c31762947ab83d886e1ef839b9a264a6
      const nsACString& host, const nsACString& aTrrServer, uint16_t aType,
      const OriginAttributes& aOriginAttributes, nsIDNSService::DNSFlags flags,
      uint16_t af, nsResolveHostCallback* aCallback, nsresult status) {
-+  StealthApplySessionFlags(host, aOriginAttributes, &flags);  // STEALTH-HOOK(network/doh)
++  StealthApplySessionFlags(host, aOriginAttributes, aType, &flags, &af);  // STEALTH-HOOK(network/doh)
    RefPtr<nsHostRecord> rec;
    RefPtr<nsResolveHostCallback> callback(aCallback);
  

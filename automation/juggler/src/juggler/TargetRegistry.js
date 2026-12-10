@@ -26,6 +26,36 @@ const Cr = Components.results;
 
 const helper = new Helper();
 
+// The first observation of an exit: the IPv6 address a STUN binding answers on the exit of a road, taken once when the road is decided
+// (nsIJugglerExitReflex; the rules, which exits and where it runs, are in dom/media/webrtc/transport/StealthExitStun.h). The promise
+// settles when the observation is over, by an answer or by the end of the wait of nICEr's STUN client, and the command that decided the
+// road answers then: no page starts before. It never rejects, and a binding that fails is no failure of the command (the road is
+// decided and stays): that exit keeps no address and its PeerConnections gather on IPv4 alone.
+//   `proxy` is the record of the road, null for the direct road of this machine (the exit of the launch).
+//   `forContext` is true for the proxy of a context: its `v6` (the field of its command, absent is no IPv6) says whether the exit has
+//   IPv6; the exit of the launch has the fact the launch declared, which only the engine knows.
+function observeExit(proxy, forContext) {
+  let service = null;
+  try {
+    // A build with no WebRTC has no such service, and no PeerConnection to give an address to: nothing is observed.
+    const factory = Cc['@mozilla.org/juggler/exit-reflex;1'];
+    service = factory ? factory.getService(Ci.nsIJugglerExitReflex) : null;
+  } catch (e) {
+    service = null;
+  }
+  if (!service)
+    return Promise.resolve();
+  let observed;
+  try {
+    const info = proxy ? newProxyInfoFor(proxy) : null;
+    observed = forContext ? service.observeContextExit(info, proxy.v6 === true) : service.observeLaunchExit(info);
+  } catch (e) {
+    Components.utils.reportError(e);
+    return Promise.resolve();
+  }
+  return Promise.resolve(observed).then(() => {}, e => Components.utils.reportError(e));
+}
+
 // A root is told apart by its page and by its browsing context.
 function rootKey(browserId, rootId) {
   return browserId + '/' + rootId;
@@ -509,6 +539,9 @@ export class TargetRegistry {
       throw e;
     }
     this._decideBrowserProxy();
+    // What a refusal or a rollback does is done above, in this turn and with a throw, as it always was. What follows is the first
+    // observation of the exit just decided: the promise settles when it is over, and the command answers then.
+    return observeExit(proxy, false);
   }
 
   // The session goes out with no proxy: an explicit decision, so that the
@@ -525,6 +558,8 @@ export class TargetRegistry {
       throw e;
     }
     this._decideBrowserProxy();
+    // The direct road of this machine is the exit of the session now: observed like the exit of a proxy, and answered after.
+    return observeExit(null, false);
   }
 
   // The proxy records present: the browser-wide one and those of every live
@@ -1602,6 +1637,8 @@ class BrowserContext {
     newProxyInfoFor(proxy);
     // Clear AuthCache.
     Services.obs.notifyObservers(null, "net:clear-active-logins");
+    // The record is kept whole, `v6` (does the exit of this proxy have IPv6) with it: TrrPrefs.js publishes it with the list of the
+    // contexts that have a proxy, and GoneContexts keeps it when the context ends.
     const previous = this._proxy;
     this._proxy = proxy;
     try {
@@ -1614,6 +1651,8 @@ class BrowserContext {
       throw e;
     }
     this._registry._updateProxiesWithSameAuthCacheAndDifferentCredentials();
+    // The first observation of the exit of this proxy (its `v6` says whether it has IPv6): the promise settles when it is over.
+    return observeExit(proxy, true);
   }
 
   setIgnoreHTTPSErrors(ignoreHTTPSErrors) {

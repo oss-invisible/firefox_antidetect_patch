@@ -100,14 +100,14 @@ index 26753001966ab944c524b4ede79d58afe3b4f4de..15ce93f214584925c2030095eb4beab7
    pref("font.name-list.serif.zh-CN", "serif");
    pref("font.name-list.sans-serif.zh-CN", "sans-serif");
 diff --git a/modules/libpref/moz.build b/modules/libpref/moz.build
-index 2c8b218c618f8fa73ab4b21f4155d5f063bc1bb4..6d2097721b47abb9a683d252d9d96d73404b3292 100644
+index 2c8b218c618f8fa73ab4b21f4155d5f063bc1bb4..09a46ebc998116edeb77072bee7bae2dd1cfe10d 100644
 --- a/modules/libpref/moz.build
 +++ b/modules/libpref/moz.build
 @@ -92,6 +92,7 @@ pref_groups = [
      "widget",
      "zoom",
  ]
-+pref_groups += ["juggler"]  # STEALTH-HOOK(platform/prefs)
++pref_groups += ["juggler", "stealthfox"]  # STEALTH-HOOK(platform/prefs)
  if CONFIG["OS_TARGET"] == "Android":
      pref_groups += [
          "android",
