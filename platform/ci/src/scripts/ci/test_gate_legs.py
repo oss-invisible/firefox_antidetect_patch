@@ -231,6 +231,8 @@ def cases() -> list:
     out.extend(display_cases(gate))
     # the package manifest A/B: the published engine's archives against a build's, a reusable workflow like the cargo one
     out.extend(package_cases(gate))
+    # the dual-stack matrix: four Linux legs of two parts each (two labs at the same time), three Windows legs of one part
+    out.extend(dualstack_cases(gate))
     # ci-03: no leg of the gate (nor verify-assets, nor linux-deps) reads the index, a mirror or an unchecked archive
     out.extend(ci03_cases())
     return out
@@ -603,6 +605,118 @@ def ci03_cases() -> list:
         "a line that is not a hash, or a stanza that does not end",
         got["good"].returncode == 0 and got["good"].stdout.strip() == "1.61.0" and stanza == "playwright==1.61.0 \\\n    --hash=sha256:" + "2" * 64 + " \\\n    --hash=sha256:" + "3" * 64 + "\n"
         and all(got[k].returncode != 0 for k in ("none", "nohash", "badhash", "open")))
+    return out
+
+
+def dualstack_cases(gate: dict) -> list:
+    """The dual-stack legs of wrapper-e2e: the matrix has the rows .linux.1 to .4 (root, 15 minutes) and .windows.1 to .3; the step that writes each leg's parts gives the eight Linux
+    parts 1 to 8 once each, two distinct prefixes to a leg, and the Windows parts i/3 (run, on the lists of the wrapper); the step that makes one junit of the two parts of a Linux leg
+    keeps the count of the row (3 + 3 = 6), and is red on a part of another size or a part with no junit."""
+    import os
+    import shutil
+
+    out = []
+
+    def add(name, ok):
+        out.append((name, bool(ok)))
+
+    job = gate["jobs"]["wrapper-e2e"]
+    steps = job["steps"]
+    legs = [leg for leg in job["strategy"]["matrix"]["include"] if str(leg.get("suite", "")).startswith("wrapper.e2e.dualstack.")]
+    linux = sorted(leg["suite"] for leg in legs if leg.get("os") == "linux")
+    windows = sorted(leg["suite"] for leg in legs if leg.get("os") == "windows")
+    add("dual-stack: the matrix has the Linux legs .linux.1 to .4 (root, 15 minutes, ubuntu-24.04) and the Windows legs .windows.1 to .3 (15 minutes), and no other",
+        linux == ["wrapper.e2e.dualstack.linux.%d" % i for i in (1, 2, 3, 4)] and windows == ["wrapper.e2e.dualstack.windows.%d" % i for i in (1, 2, 3)]
+        and all(leg.get("root") is True and leg.get("timeout") == 15 and leg.get("runner") == "ubuntu-24.04" for leg in legs if leg.get("os") == "linux")
+        and all(not leg.get("root") and leg.get("timeout") == 15 for leg in legs if leg.get("os") == "windows"))
+
+    rows_step = [s for s in steps if str(s.get("name", "")).startswith("The dual-stack rows - the parts")]
+    merge_step = [s for s in steps if str(s.get("name", "")).startswith("The dual-stack leg - the junits of its parts")]
+    add("dual-stack: one step writes the parts of a leg and one step makes the junit of its parts, in this order after the suite and before the verdict",
+        len(rows_step) == 1 and len(merge_step) == 1
+        and [s.get("name") for s in steps].index(rows_step[0]["name"]) < [s.get("name") for s in steps].index(SUITE_STEP) < [s.get("name") for s in steps].index(merge_step[0]["name"]) < [s.get("name") for s in steps].index(VERDICT_STEP))
+    if len(rows_step) != 1 or len(merge_step) != 1:
+        return out
+    rows_run = str(rows_step[0]["run"])
+    merge_run = str(merge_step[0]["run"])
+    py_line = 'PY="$(command -v python3 || command -v python)"'
+    py = sys.executable.replace("\\", "/")
+    bash = shutil.which("bash") or "bash"
+    ids = ["wrapper.e2e.dualstack.linux.%d" % i for i in (1, 2, 3, 4)] + ["wrapper.e2e.dualstack.windows.%d" % i for i in (1, 2, 3)] + ["wrapper.e2e.other"]
+
+    def parts_of(run: str, suite: str) -> dict:
+        """The variables the rows step writes for one leg, run against the list of the wrapper (the four Linux rows, the three Windows rows)."""
+        with tempfile.TemporaryDirectory() as raw:
+            tmp = Path(raw)
+            (tmp / "ci").mkdir()
+            (tmp / "ci" / "required-suites.json").write_text(json.dumps([{"id": i} for i in ids]), encoding="utf-8")
+            (tmp / "temp").mkdir()
+            env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_ENV", "DUALSTACK_PREFIXES")}
+            env.update({"SUITE": suite, "WRAPPER_REF": "x", "LISTED": "1", "RUNNER_TEMP": str(tmp / "temp"), "GITHUB_ENV": str(tmp / "github.env")})
+            done = subprocess.run([bash, "-c", run.replace(py_line, 'PY="%s"' % py)], cwd=tmp, env=env, capture_output=True, text=True)
+            written = {}
+            if (tmp / "github.env").exists():
+                for line in (tmp / "github.env").read_text(encoding="utf-8").splitlines():
+                    key, _, value = line.partition("=")
+                    written[key] = value
+            written["rc"] = done.returncode
+            return written
+
+    def linux_cover(run: str):
+        """-> (parts 1..8 each exactly once, two distinct prefixes on every leg, DUALSTACK_PARTS = 8)."""
+        envs = [parts_of(run, "wrapper.e2e.dualstack.linux.%d" % i) for i in (1, 2, 3, 4)]
+        if any(e["rc"] != 0 or "DUALSTACK_LEG_PARTS" not in e for e in envs):
+            return False, False, False
+        every = sorted(int(p) for e in envs for p in e["DUALSTACK_LEG_PARTS"].split())
+        distinct = all(len(e["DUALSTACK_PREFIXES"].split()) == 2 and len(set(e["DUALSTACK_PREFIXES"].split())) == 2 and len(e["DUALSTACK_LEG_PARTS"].split()) == 2 for e in envs)
+        return every == [1, 2, 3, 4, 5, 6, 7, 8], distinct, all(e.get("DUALSTACK_PARTS") == "8" for e in envs)
+
+    covered, distinct, total = linux_cover(rows_run)
+    add("dual-stack: the parts of the four Linux legs, as the step writes them against the wrapper's four rows, are 1 to 8 of 8, each once (DUALSTACK_PARTS=8)", covered and total)
+    add("dual-stack: every Linux leg has two distinct prefixes, one per part, for two labs on the machine", distinct)
+    wins = [parts_of(rows_run, "wrapper.e2e.dualstack.windows.%d" % i) for i in (1, 2, 3)]
+    add("dual-stack: the Windows legs are one part each, 1/3, 2/3 and 3/3, with no prefixes and no leg parts",
+        [w.get("DUALSTACK_PART") for w in wins] == ["1/3", "2/3", "3/3"] and all("DUALSTACK_LEG_PARTS" not in w and "DUALSTACK_PREFIXES" not in w for w in wins))
+    overlap = rows_run.replace("$(( (I - 1) * PER_LEG + SLOT ))", "$(( I + SLOT - 1 ))")
+    add("dual-stack, known red: a formula whose legs overlap (leg i runs the parts i and i+1) does not cover the parts 1 to 8 once each", overlap != rows_run and not linux_cover(overlap)[0])
+    same_prefix = rows_run.replace('PREFIXES="d1 d2"', 'PREFIXES="d1 d1"')
+    add("dual-stack, known red: a leg whose two parts share a prefix (one lab for both) is not accepted", same_prefix != rows_run and not linux_cover(same_prefix)[1])
+    bad_leg = parts_of(rows_run, "wrapper.e2e.dualstack.linux.5")
+    add("dual-stack: a Linux leg above the rows of the list (.linux.5 of four) is red", bad_leg["rc"] != 0)
+
+    def merged(counts, missing=()):
+        """The merge step against fake junits of the parts of leg .linux.2 (the parts 3 and 4): -> (exit code, testcases in the junit it wrote, or None)."""
+        with tempfile.TemporaryDirectory() as raw:
+            tmp = Path(raw)
+            (tmp / "ci").mkdir()
+            (tmp / "scripts").mkdir()
+            (tmp / "ci" / "required-suites.json").write_text(json.dumps([{"id": "wrapper.e2e.dualstack.linux.2", "os": ["linux"], "min_tests": 6}]), encoding="utf-8")
+            (tmp / "scripts" / "ci_verdict.py").write_text(
+                "import json\n\ndef effective_rows(path):\n    return json.load(open(path, encoding='utf-8'))\n\n\n"
+                "def find_suite(rows, suite, os_name):\n    return next(r for r in rows if r['id'] == suite and os_name in r['os'])\n", encoding="utf-8")
+            (tmp / "temp").mkdir()
+            (tmp / "report").mkdir()
+            for part, count in zip(("3", "4"), counts):
+                if part in missing:
+                    continue
+                cases_xml = "".join('<testcase classname="tests.test_dualstack_matrix_e2e" name="test_%d" time="1"/>' % i for i in range(count))
+                (tmp / "temp" / ("dualstack-e2e-%s.xml" % part)).write_text('<?xml version="1.0"?><testsuites><testsuite name="pytest" tests="%d">%s</testsuite></testsuites>' % (count, cases_xml), encoding="utf-8")
+            env = {k: v for k, v in os.environ.items()}
+            env.update({"SUITE": "wrapper.e2e.dualstack.linux.2", "OS": "linux", "RUNNER_TEMP": str(tmp / "temp"), "DUALSTACK_LEG_PARTS": "3 4", "DUALSTACK_REPORT_DIR": str(tmp / "report")})
+            done = subprocess.run([bash, "-c", merge_run.replace(py_line, 'PY="%s"' % py)], cwd=tmp, env=env, capture_output=True, text=True)
+            junit = tmp / "result" / "wrapper.e2e.dualstack.linux.2.linux.xml"
+            import xml.etree.ElementTree as ET
+            count = len(list(ET.parse(junit).getroot().iter("testcase"))) if junit.exists() else None
+            kept = sorted(p.name for p in (tmp / "report").glob("part-*/*.xml"))
+            return done.returncode, count, kept
+
+    rc, count, kept = merged((3, 3))
+    add("dual-stack: the junits of the two parts (3 + 3) make ONE junit of the row's 6 testcases, whole, and the parts' junits are kept with their reports",
+        rc == 0 and count == 6 and kept == ["dualstack-e2e-3.xml", "dualstack-e2e-4.xml"])
+    rc, count, _ = merged((4, 2))
+    add("dual-stack, known red: two parts of 4 and 2 tests (6 in all) are red, as the wrapper's job reads them", rc != 0)
+    rc, count, _ = merged((3, 3), missing=("4",))
+    add("dual-stack, known red: a part with no junit is red, and the junit that is written holds only the 3 tests that ran", rc != 0 and count == 3)
     return out
 
 
