@@ -44,6 +44,15 @@ const MAX_NAVIGATION_STARTS = 100;
 
 const pageNetworkSymbol = Symbol('PageNetwork');
 
+// What tells a channel once the request that followed it holds no channel (NetworkRequest._ended): its id, or that it has
+// none. Only an HTTP channel has an id, and the one channel that is not HTTP a request's listener is ever on is the one a
+// redirect of it arrives on (NetworkObserver._onRedirect). `instanceof` asks the engine's object for the interface: the
+// object a notification brings knows `channelId` only after it.
+const NOT_HTTP = Symbol('a channel that is not HTTP');
+function channelIdOrNotHttp(channel) {
+  return channel instanceof Ci.nsIHttpChannel ? channel.channelId : NOT_HTTP;
+}
+
 export class PageNetwork {
   static forPageTarget(target) {
     if (!target)
@@ -52,6 +61,9 @@ export class PageNetwork {
     if (!result) {
       result = new PageNetwork(target);
       target[pageNetworkSymbol] = result;
+      // The page owns the teardown of what is registered on it: `PageTarget.dispose` runs its `_eventListeners`
+      // through `helper.removeListeners`, and this closure is one of them.
+      target._eventListeners.push(() => result.dispose());
     }
     return result;
   }
@@ -59,6 +71,8 @@ export class PageNetwork {
   constructor(target) {
     helper.decorateAsEventEmitter(this);
     this._target = target;
+    // The requests of this page that have not ended (a request adds itself when it gets its page and leaves in `_ended`).
+    this._requests = new Set();
     this._extraHTTPHeaders = null;
     // Stealthfox 2026-08-30: put back. It costs memory - up to 100 MB per tab,
     // 10 MB per single response, with eviction - and these are the limits of upstream,
@@ -136,6 +150,17 @@ export class PageNetwork {
     this._interceptedRequests.delete(requestId);
     return intercepted;
   }
+
+  // The page target is disposed: nothing of this page's network is kept. Every request that did not end ends (through the
+  // end every request has, which also takes it out of `_requests`, the held map and the observer's maps), the stored
+  // bodies go, and the target no longer carries this object.
+  dispose() {
+    for (const request of [...this._requests])
+      request._endWithItsPage();
+    this._responseStorage.dispose();
+    if (this._target[pageNetworkSymbol] === this)
+      delete this._target[pageNetworkSymbol];
+  }
 }
 
 class NetworkRequest {
@@ -161,6 +186,8 @@ class NetworkRequest {
     this._fulfilledByServiceWorker = false;
 
     this._redirectedIndex = 0;
+    // The request a redirect continues is ended just below, and an ended request holds no page: what is wanted of it is read first.
+    const redirectedFromPageNetwork = redirectedFrom?._pageNetwork;
     if (redirectedFrom) {
       this.redirectedFromId = redirectedFrom.requestId;
       this._redirectedIndex = redirectedFrom._redirectedIndex + 1;
@@ -187,11 +214,15 @@ class NetworkRequest {
     this._networkObserver._channelToRequest.set(this.httpChannel, this);
 
     if (redirectedFrom) {
-      this._pageNetwork = redirectedFrom._pageNetwork;
+      this._pageNetwork = redirectedFromPageNetwork;
     } else if (browsingContext) {
       const target = this._networkObserver._targetRegistry.targetForBrowserId(browsingContext.browserId);
       this._pageNetwork = PageNetwork.forPageTarget(target);
     }
+    if (this._pageNetwork)
+      (this._pageNetwork._requests ||= new Set()).add(this);
+    // Kept as a number: the request is asked about service workers after its channel was let go (see `_ended`).
+    this._userContextId = loadInfo?.originAttributes?.userContextId;
     this._shouldYieldInterceptionToServiceWorker = false;
     this._expectingResumedRequest = undefined;  // { method, headers, postData }
     this._overriddenHeadersForRedirect = redirectedFrom?._overriddenHeadersForRedirect;
@@ -455,6 +486,18 @@ class NetworkRequest {
   // (`replaced`), the one a redirect of it arrives on and nobody adopted yet (`hop`), or none of them (`foreign`: a
   // webcompat shim redirects to a SimpleChannel, see https://github.com/microsoft/playwright/issues/9418#issuecomment-944836244).
   _whichChannel(aRequest) {
+    // A request that ended holds no channel (see `_ended`): its channels are told apart by their ids, as before the end, so that
+    // the channel that is still running goes on reaching the chain it owns (a page that goes while a redirect to an add-on's
+    // resource is under way: that channel's start still reaches the listener that refuses it, see
+    // `_forwardToOriginalListener`), and one that is none of ours is still dropped.
+    if (this._channelIdsAtEnd) {
+      const id = aRequest ? channelIdOrNotHttp(aRequest) : undefined;
+      for (const [which, known] of Object.entries(this._channelIdsAtEnd)) {
+        if (id !== undefined && id === known)
+          return which;
+      }
+      return 'foreign';
+    }
     if (aRequest === this.httpChannel)
       return 'current';
     if (aRequest && aRequest === this._hopChannel)
@@ -466,11 +509,18 @@ class NetworkRequest {
 
   // What a channel that is not the current one says reaches the listener this request inherited, as it would through the
   // chain without us. Its stop ends this request (see `onStopRequest`): nothing else follows that channel.
+  // The listener's answer goes back to the channel, as it would without us. A start the listener refuses is the channel's
+  // cancel: nsBaseParentChannel::OnStartRequest answers NS_BINDING_ABORTED for a redirect to a resource the child loads
+  // itself, and a channel that was not told went on and handed its data to nsBaseParentChannel::OnDataAvailable, which is a
+  // MOZ_CRASH (playwright issue #644: an add-on redirecting an image to its bundled resource). Only the answer to a stop is
+  // dropped: no channel reads it.
   _forwardToOriginalListener(method, ...args) {
+    if (method !== 'onStopRequest')
+      return this._originalListener[method](...args);
     try {
       this._originalListener[method](...args);
     } catch (e) {
-      // Be ready to original listener exceptions.
+      // No channel reads the answer to a stop.
     }
   }
 
@@ -586,7 +636,7 @@ class NetworkRequest {
 
   _fallThroughInterceptController() {
     const context = this._networkObserver._targetRegistry.browserContextForUserContextId(
-        this.httpChannel.loadInfo.originAttributes.userContextId);
+        this._userContextId);
     if (context?.serviceWorkersBlocked)
       return undefined;
     try {
@@ -754,13 +804,51 @@ class NetworkRequest {
   // channel that is gone.
   _ended() {
     const pageNetwork = this._pageNetwork;
-    if (pageNetwork?._interceptedRequests.get(this.requestId) === this)
-      pageNetwork._interceptedRequests.delete(this.requestId);
-    this._interceptedChannel = undefined;
+    if (pageNetwork) {
+      if (pageNetwork._interceptedRequests.get(this.requestId) === this)
+        pageNetwork._interceptedRequests.delete(this.requestId);
+      pageNetwork._requests?.delete(this);
+    }
     this._networkObserver._channelToRequest.delete(this.httpChannel);
     // A redirect that was expected of this request and never came (the new channel did not reach
     // http-on-modify-request) would keep it, with its channel and load info, for as long as the browser lives.
     this._networkObserver._forgetExpectedRedirects(this);
+    // The engine may keep this object (the listener and the callbacks of a channel that is still running) long after the
+    // end: it holds neither the page nor a channel (as upstream's `_releaseReferences`). `_originalListener` and
+    // `_previousCallbacks` stay: they are the chain the channel owns, which a channel that is still running goes on calling.
+    this._channelIdsAtEnd = {
+      current: this.httpChannel?.channelId,
+      hop: this._hopChannel ? channelIdOrNotHttp(this._hopChannel) : undefined,
+      replaced: this._replacedChannel?.channelId,
+    };
+    this.httpChannel = undefined;
+    this._replacedChannel = undefined;
+    this._hopChannel = undefined;
+    this._interceptedChannel = undefined;
+    this._pageNetwork = undefined;
+  }
+
+  // The page of this request is gone (PageNetwork.dispose). A request held by interception is let go as the engine lets go
+  // of the channels of a tab it closes: its intercepted channel is cancelled with NS_BINDING_ABORTED
+  // (nsDocShell::Destroy -> nsDocLoader::Stop -> load group CancelWithReason(NS_BINDING_ABORTED)). Then it ends.
+  _endWithItsPage() {
+    if (this._interceptedChannel) {
+      try {
+        this._interceptedChannel.cancelInterception(Cr.NS_BINDING_ABORTED);
+      } catch (e) {
+        // A channel that can no longer be answered (see disableRequestInterception).
+      }
+    }
+    this._sendOnRequestFailed(Cr.NS_BINDING_ABORTED);
+  }
+
+  // The engine says the channel of this request stopped (http-on-stop-request), as the channel says: a request whose
+  // listener stop did not reach it ends here (the stop is idempotent, see _end).
+  _endWithItsChannel(status) {
+    if (status)
+      this._sendOnRequestFailed(status);
+    else
+      this._sendOnRequestFinished();
   }
 
   // `hop`: a redirect hop of the request finishes; the request goes on. Only the last request of a document says its
@@ -847,6 +935,9 @@ export class NetworkObserver {
       // Gecko's own notification, the one the devtools read, sent before the
       // synthesized response reaches http-on-examine-response.
       helper.addObserver(this._onServiceWorkerResponse.bind(this), 'service-worker-synthesized-response'),
+      // Gecko notifies it for every http channel right after its listener's OnStopRequest, whether the listener got
+      // one or not (nsIHttpProtocolHandler.idl, HttpBaseChannel::DoNotifyListener).
+      helper.addObserver(this._onStopRequest.bind(this), 'http-on-stop-request'),
     ];
   }
 
@@ -1004,6 +1095,20 @@ export class NetworkObserver {
       else
         new NetworkRequest(this, httpChannel);
     }
+  }
+
+  // A request ends where its channel ends: the one keyed by this channel, and the one that expected it as its redirect.
+  // A request whose redirect is under way (`_hopChannel`) does not end with the channel it leaves (Gecko cancels it with
+  // NS_BINDING_REDIRECTED after the new channel was opened, maybe before that one reaches http-on-modify-request): its end is
+  // the redirect target's, the lookup below.
+  _onStopRequest(channel, topic) {
+    if (!(channel instanceof Ci.nsIHttpChannel))
+      return;
+    const httpChannel = channel.QueryInterface(Ci.nsIHttpChannel);
+    const request = this._channelToRequest.get(httpChannel);
+    if (request && !request._hopChannel)
+      request._endWithItsChannel(httpChannel.status);
+    this._expectedRedirect.get(httpChannel.channelId + '')?._endWithItsChannel(httpChannel.status);
   }
 
   _onResponse(fromCache, httpChannel, topic) {
@@ -1286,6 +1391,13 @@ class ResponseStorage {
     // navigation id of their own).
     this._sequence = 0;
     this._navigationStarts = new Map();
+  }
+
+  // The page is gone: nothing is kept.
+  dispose() {
+    this._responses.clear();
+    this._navigationStarts.clear();
+    this._totalSize = 0;
   }
 
   // The main document of a navigation was requested.

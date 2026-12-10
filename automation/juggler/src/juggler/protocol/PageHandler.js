@@ -1174,11 +1174,19 @@ export class PageHandler {
     return await this._contentPage.send('disposeObject', options);
   }
 
+  // page.requestGC(): the collection Playwright asks for, then the release about:memory's "Minimize memory usage" does
+  // (nsIMemoryReporterManager.minimizeMemoryUsage: three rounds of the `memory-pressure` / `heap-minimize` notification, which
+  // the content processes are told too, then the allocator gives its freed pages back). The command answers when the release
+  // is done. It is the whole browser's, not one page's: the pages kept for Back and Forward and the processes started ahead of
+  // need go with it, as they do in a Firefox short of memory.
   async ['Heap.collectGarbage']() {
     Services.obs.notifyObservers(null, "child-gc-request");
     Cu.forceGC();
     Services.obs.notifyObservers(null, "child-cc-request");
     Cu.forceCC();
+    await new Promise(released => {
+      Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager).minimizeMemoryUsage(released);
+    });
   }
 
   async ['Network.setExtraHTTPHeaders']({headers}) {

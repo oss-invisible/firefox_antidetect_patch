@@ -1794,8 +1794,15 @@ def group_node_job():
     out.append(("node job: restore and save take the same key, which is the one up gives, and the same directory the resolver fills and prepare sends",
                 restore["with"]["key"] == save["with"]["key"] == "node-debs-${{ steps.up.outputs.key }}" and restore["with"]["path"] == save["with"]["path"] == "${{ runner.temp }}/node-debs"
                 and '"$RUNNER_TEMP/node-debs"' in resolve["run"] and '--debs "$RUNNER_TEMP/node-debs"' in steps[-1]["run"]))
-    out.append(("node job: the resolver and the save run on a miss and on nothing else, and no other step of the job has a condition",
-                resolve["if"] == save["if"] == "steps.closure.outputs.cache-hit != 'true'" and [s for s in steps if "if" in s] == [resolve, save]))
+    rented = "vars.NODE_PROVIDER != 'local'"
+    out.append(("node job: the resolver and the save run on a miss and on nothing else; with a local node (NODE_PROVIDER) the fetch of the closed "
+                "directories and the three closure steps are skipped, and no other step of the job has a condition",
+                resolve["if"] == save["if"] == rented + " && steps.closure.outputs.cache-hit != 'true'" and closed["if"] == restore["if"] == rented
+                and [s for s in steps if "if" in s] == [closed, restore, resolve, save]))
+    told = [j for j in ("node", "watch-1", "watch-2", "stop-node")
+            if all(s["env"].get("NODE_PROVIDER") == "${{ vars.NODE_PROVIDER }}" for s in workflow()["jobs"][j]["steps"] if "latitude_node.py" in s.get("run", ""))]
+    out.append(("node job: every step that runs latitude_node.py in the node, watch and stop-node jobs is told the provider of the node",
+                told == ["node", "watch-1", "watch-2", "stop-node"]))
     out.append(("node job: up and prepare name the same work directory, and the resolver reads the status file up leaves there",
                 '--work "$RUNNER_TEMP/build-node"' in up["run"] and '--work "$RUNNER_TEMP/build-node"' in steps[-1]["run"]
                 and '"$RUNNER_TEMP/build-node/%s"' % t.STATUS_FILE in resolve["run"]))
@@ -2307,7 +2314,7 @@ RUNNER_ENV = {"GITHUB_RUN_ID": "5", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_REF_NAME"
 STEP_VALUES = {"LATITUDE_API_KEY": KEY, "LATITUDE_PROJECT": PROJECT, "RUNNER_ADMIN_TOKEN": "ADMIN", "GH_TOKEN": "TOKEN", "KIND": "release",
                "TAG": "firefox-99", "COMPILE_CACHE": "disk", "CORE_REF": "core-x", "WRAPPER_REF": "wrap-y", "GTESTS": "true",
                "GTEST_FILTER_INPUT": "X*", "STOP_AFTER": "", "ONLY_IF": "--if-legs-done", "LATITUDE_EXCLUDE_SITES": "",
-               "CLOSED_ARGS": ""}
+               "CLOSED_ARGS": "", "NODE_PROVIDER": ""}   # NODE_PROVIDER empty: the rented provider, which these steps are run with
 
 
 def workflow():
@@ -2991,6 +2998,70 @@ def test_an_api_that_never_answers_before_the_order_fails_at_the_cap_and_says_so
     assert found is None and state is None and api.created == [] and api.deleted == []
     assert "the API did not answer the list of the servers" in error and "HTTP 503" in error
     assert t.CAPACITY_WAIT_CAP_S - 2 * t.CAPACITY_POLL_S <= clock.now <= t.CAPACITY_WAIT_CAP_S + 30  # + the Client's own tries of the last look
+
+
+# --- the local node (NODE_PROVIDER=local): TEMPORARY, to remove with the code it tests ---
+def _local(monkeypatch):
+    monkeypatch.setenv("NODE_PROVIDER", "local")
+    for name in ("LATITUDE_API_KEY", "LATITUDE_PROJECT"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_with_a_local_node_up_orders_nothing_and_gives_the_key_local(tmp_path, monkeypatch):
+    """With NODE_PROVIDER=local `up` asks the rented provider for nothing (its key and project are not even in the environment) and writes the
+    closure's key `local`; without the variable the same call needs the provider's key."""
+    _local(monkeypatch)
+    output = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    args = SimpleNamespace(run="5", attempt="1", work=str(tmp_path / "work"))
+    assert t.run_up(args) == 0 and output.read_text(encoding="utf-8") == "key=local\n"
+    monkeypatch.delenv("NODE_PROVIDER")
+    with contextlib.redirect_stderr(io.StringIO()) as said:
+        assert t.run_up(args) == 1
+    assert "LATITUDE_API_KEY" in said.getvalue()
+
+
+def test_with_a_local_node_prepare_waits_for_the_runner_of_every_leg_and_names_the_one_that_did_not_come():
+    clock = Clock()
+    fake = FakeGitHub()
+    fake.runners = [{"id": 1, "name": t.runner_name(5, 1, L), "status": "online", "busy": False, "labels": []}]
+    github = t.GitHub("o/r", "TOKEN", "ADMIN", fake, clock.sleep)
+    try:
+        quiet(t.await_local_runners, github, 5, 1, clock, clock.sleep)
+        error = ""
+    except t.NodeError as exc:
+        error = str(exc)
+    assert t.runner_name(5, 1, W) in error and t.PROVISION_DEADLINE_S <= clock.now <= t.PROVISION_DEADLINE_S + 60, (error, clock.now)
+    clock = Clock()
+    fake.runners.append({"id": 2, "name": t.runner_name(5, 1, W), "status": "online", "busy": False, "labels": []})
+    quiet(t.await_local_runners, t.GitHub("o/r", "TOKEN", "ADMIN", fake, clock.sleep), 5, 1, clock, clock.sleep)
+    assert clock.now < 60
+
+
+def test_a_local_node_is_never_read_as_a_lost_machine_and_goes_when_it_is_turned_off():
+    """From a GitHub runner the container cannot be probed: it is listed as on, the probe is told it answers, so a leg that runs for longer than
+    DOWN_LIMIT_S is not `lost`; `off` (turn_off) sees it gone at once, with no call to a provider."""
+    node = t.LocalNode(5, 1)
+    machines = {leg: t.Machine() for leg in t.node_legs()}
+    by_leg = {L: RUN_L, W: RUN_W}
+    for now in (NOW, NOW + 2 * t.DOWN_LIMIT_S):
+        quiet(t.look_at_machines, node, 5, 1, machines, by_leg, lambda host, port: True, now)
+    assert all(m.down_since is None and m.listed is True and m.answers is True for m in machines.values())
+    assert [t.leg_state(by_leg[leg], machines[leg], NOW + 2 * t.DOWN_LIMIT_S) for leg in t.node_legs()] == [None, None]
+    clock = Clock()
+    deleted, _ = quiet(t.turn_off, node, t.node_names(5, 1), clock, clock.sleep)
+    assert deleted == [t.LOCAL] and node.nodes() == [] and node.address(t.LOCAL) is None
+
+
+def test_the_provider_is_the_rented_one_unless_the_variable_says_local(monkeypatch):
+    args = SimpleNamespace(run="5", attempt="1")
+    monkeypatch.setenv("LATITUDE_API_KEY", KEY)
+    monkeypatch.setenv("LATITUDE_PROJECT", PROJECT)
+    for value, kind in (("", t.Latitude), ("latitude", t.Latitude), ("LOCAL", t.LocalNode), (" local ", t.LocalNode)):
+        monkeypatch.setenv("NODE_PROVIDER", value)
+        assert isinstance(quiet(t.provider_for, args)[0], kind), value
+    monkeypatch.delenv("NODE_PROVIDER")
+    assert isinstance(quiet(t.provider_for, args)[0], t.Latitude)
 
 
 def group_capacity_wait():

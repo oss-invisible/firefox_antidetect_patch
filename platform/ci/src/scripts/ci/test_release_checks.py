@@ -496,7 +496,8 @@ def _cases() -> list:
                 '[ "$CODE" = 1 ]' in run and run.rstrip().endswith("exit 0") and "set +e" in run))
     out.append(("node: still turned on only by the plan's attempt, and the permissions and steps the other tests hold it to are untouched",
                 " && needs.plan.outputs.attempt == github.run_attempt && " in node["if"] and node["permissions"] == {"actions": "read", "contents": "read"}
-                and all(s["if"] == "steps.closure.outputs.cache-hit != 'true'" for s in node["steps"] if "if" in s)))
+                and all(s["if"] in ("vars.NODE_PROVIDER != 'local'", "vars.NODE_PROVIDER != 'local' && steps.closure.outputs.cache-hit != 'true'")
+                        for s in node["steps"] if "if" in s)))
 
     # --- the concurrency --------------------------------------------------------------------------------------------------------------------------
     out.append(("concurrency: release.yml has none: a group cancels the whole older run, and a run whose legs are compiling would lose the compile cache only the end of a compile "
