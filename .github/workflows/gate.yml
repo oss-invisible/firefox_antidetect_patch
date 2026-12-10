@@ -1019,6 +1019,13 @@ jobs:
       - name: The security state (set by the repository, same bytes every run)
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The add-on of the redirect e2e (pinned by sha256)
+        # The signed add-on of the wrapper's e2e of an add-on redirect (playwright issue #644): downloaded by the lab, never by a test, refused unless
+        # it has the sha256 of the wrapper's ci/addon-redirect.pin.json; INVPW_LAB_ADDON_XPI reaches every later step. A wrapper_ref without the
+        # script has no test that needs it, and says so. (The comment is inside the step: the step before ends with its command.)
+        shell: bash
+        run: |
+          if [ -f scripts/ci_lab_addon.py ]; then python scripts/ci_lab_addon.py fetch; else echo "this wrapper_ref has no scripts/ci_lab_addon.py: no test of it to run"; fi
       - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
         if: matrix.kind == 'linux'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
