@@ -84,6 +84,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthConnectTarget",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthCoreOwnedDisplay",
   "windows_only": false,
   "linux_only": false

@@ -274,6 +274,23 @@
   "test": "wrapper:tests/test_webrtc_realness.py::test_a_gateway_with_coherent_udp_gives_the_page_a_srflx_born_through_its_relay"
  },
  {
+  "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthConnectTarget.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/_dualstack_matrix.py::case:d-h2-authority-of-an-ipv6-literal"
+ },
+ {
+  "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
+  "function": "nsresult Http2StreamTunnel::GenerateHeaders(nsCString& aCompressedData,",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "  authorityHeader = StealthConnectHost(this, mConnectionInfo->GetOrigin());  // STEALTH-HOOK(network/doh)",
+  "removed": "  authorityHeader = mConnectionInfo->GetOrigin();",
+  "test": "wrapper:tests/_dualstack_matrix.py::case:d-h2-authority-of-an-ipv6-literal"
+ },
+ {
   "file": "netwerk/protocol/http/TLSTransportLayer.cpp",
   "function": "",
   "kind": "add",
@@ -350,6 +367,14 @@
   "test": "gtest:TestStealthTRRContext.TheConnectionInfoOfAChannelCarriesTheContextOfItsLoadInfo"
  },
  {
+  "file": "netwerk/protocol/http/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"StealthConnectTarget.cpp\"]  # STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.TheConnectNamesTheLiteralTheNameStaysEverywhereElse"
+ },
+ {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
   "function": "",
   "kind": "add",
@@ -375,6 +400,85 @@
   "test": "gtest:TestStealthTRRContext.ADirectAnswerEndsADoHHttpChannelAndNotAPageChannel",
   "anchor": "nsresult rv;",
   "why": "a guard above `mProxyRequest = nullptr` would leave the reference to the finished lookup after AsyncAbort, visible to a later Cancel"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthConnectTarget.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.TheConnectNamesTheLiteralTheNameStaysEverywhereElse"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+  "function": "nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "      nsDependentCString(StealthConnectHost(trans, trans->ConnectionInfo()->Origin())),  // STEALTH-HOOK(network/doh)",
+  "removed": "      nsDependentCString(trans->ConnectionInfo()->Origin()),",
+  "test": "gtest:StealthConnectTarget.TheConnectNamesTheLiteralTheNameStaysEverywhereElse"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionInfo.cpp",
+  "function": "already_AddRefed<nsHttpConnectionInfo> nsHttpConnectionInfo::Clone() const {",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  StealthConnectCarryLiteral(this, clone);  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.ACloneKeepsTheLiteralOfAFinishedLookupOnly",
+  "anchor": "clone->SetHappyEyeballsEnabled(GetHappyEyeballsEnabled());  (the last of Mozilla's copies of a flag into the clone, in nsHttpConnectionInfo::Clone)",
+  "why": "the call takes the local `clone`, which Mozilla builds in one of two branches and fills field by field only up to this line; at the head of Clone there is no clone yet, and a guard or a wrap would have to rewrite Mozilla's `return clone.forget();`. After the last copy and before MOZ_ASSERT(clone->Equals(this)) every clone path (Mutate()...Finalize(), DisableSpdy) carries the literal of a finished lookup",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "The hook carries the literal into the clone that nsHttpConnectionInfo::Clone builds in a local of its own (`clone`): the local exists only after Mozilla made it and set its fields, and the function returns it right after, so the only place is between the last field Mozilla copies and the return; the copies above it are the lines Mozilla changes (releases 154 and 157)."
+  }
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthConnectTarget.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.ACloneKeepsTheLiteralOfAFinishedLookupOnly"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
+  "function": "class nsHttpConnectionInfo final : public ARefBase {",
+  "kind": "add",
+  "form": "member",
+  "line": "  StealthConnectLiteral& StealthConnectLiteralOf() { return mStealthConnectLiteral; }  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.TheHostOfAConnectIsTheOriginUnlessALiteralIsSettled"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
+  "function": "class nsHttpConnectionInfo final : public ARefBase {",
+  "kind": "add",
+  "form": "member",
+  "line": "  StealthConnectLiteral mStealthConnectLiteral;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.ACloneKeepsTheLiteralOfAFinishedLookupOnly"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthConnectTarget.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+  "function": "nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthConnectTargetPending(this, trans)) return NS_OK;  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+  "function": "void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthConnectSpeculationPending(this, aTrans, aFetchHTTPSRR)) return;  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/_dualstack_matrix.py::case:preconnect-http-proxy"
  },
  {
   "file": "security/manager/ssl/nsNSSCallbacks.cpp",

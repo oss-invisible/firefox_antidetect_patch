@@ -2,10 +2,10 @@
 
 Category: build, other
 Prefs: network.trr.stealth.contexts and network.trr.stealth.contexts-without-ipv6 (ours: declared by platform/prefs, written by juggler/TrrPrefs.js, read in the socket process too); the other network.trr.* are Firefox's own (the build keeps network.trr.async_connInfo off and network.trr.exclude-etc-hosts false)
-Test: TestStealthTRRContext.*, TestStealthSessionResolver.* (the flags of a lookup by the proxy of its context, and its family by the exit of its context: TheFamilyOfALookupIsTheExitsWhenItHasNoIPv6, TheHookGivesTheFamilyOfTheContextsExit) and StealthIceResolverContext.* (netwerk/test/gtest and dom/media/webrtc/transport/test/gtest, in the default gtest filter of the candidate): they run the functions the hooks call, with fake channels; the clone of a TRR load info keeps the context: gtest `TestStealthTRRContext.TheCloneOfATRRLoadInfoKeepsTheContext` and node `juggler/tests/doh_request_carries_the_context_of_its_lookup.test.mjs`
+Test: TestStealthTRRContext.*, TestStealthSessionResolver.* (the flags of a lookup by the proxy of its context, and its family by the exit of its context: TheFamilyOfALookupIsTheExitsWhenItHasNoIPv6, TheHookGivesTheFamilyOfTheContextsExit) StealthIceResolverContext.* and StealthConnectTarget.* (netwerk/test/gtest and dom/media/webrtc/transport/test/gtest, in the default gtest filter of the candidate; StealthConnectTarget runs the real writer of the HTTP/1.1 CONNECT on a connection info that carries the literal, read back as the proxy reads it, the lookup on the real DNS service and the list of held transactions, each case with its control without the literal): they run the functions the hooks call, with fake channels; the clone of a TRR load info keeps the context: gtest `TestStealthTRRContext.TheCloneOfATRRLoadInfoKeepsTheContext` and node `juggler/tests/doh_request_carries_the_context_of_its_lookup.test.mjs`
 for the templates of the two channel classes (a failed lookup, a refused answer, a cancellation, a context with a proxy), a real channel for the context of a DoH request, a real socket transport for the TLS over a tunnel, and the socket process and the parent replayed in the order of sending for the message of the context (with the control: a constructor without its message has no context); the node
 tests of juggler/tests (HOOKS.json declares the hooks, and these tests assert the only entry and the order against Mozilla's statements): dns_has_no_gate_of_ours, doh_never_goes_direct_when_its_proxy_is_lost,
-doh_request_carries_the_context_of_its_lookup, proxy_info_leaves_name_resolution_to_the_browser,
+doh_request_carries_the_context_of_its_lookup, the_connect_of_a_proxied_tunnel_names_the_address_the_browser_resolved (the hooks of the HTTP/1.1 and HTTP/2 tunnels and of the manager, and the reason the HTTP/3 tunnel has none), proxy_info_leaves_name_resolution_to_the_browser,
 trr_connection_info_is_not_cached_in_this_build, etc_hosts_exclusion_is_off, http_proxy_credentials_are_sent_preemptively_for_doh,
 parental_controls_are_declared_off_where_the_os_is_read, doh_tunnel_is_not_shared_between_credentials,
 doh_request_on_the_main_thread_fails_closed, no_channel_leaves_before_the_session_proxy_is_decided,
@@ -33,6 +33,30 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
   (`SocketProcessParent::RecvStealthProxyLookupOrigin`) and the first statement of `RecvPProxyConfigLookupConstructor` takes it
   (`StealthTakeParkedTRRLookupContext`). The messages of one protocol arrive in the order they were sent, the take empties the slot and the next
   message overwrites it, so a lookup made in the parent process in between never reads it.
+- Behind an http or https proxy the tunnel goes to the address the browser resolved. A name is resolved by DoH through the proxy of the
+  context (as a SOCKS proxy is already sent the address), and the CONNECT of the two tunnels a session has (HTTP/1.1, HTTP/2) names that address
+  instead of the name, so the proxy resolves nothing of its own and the page's connection cannot end on an address the DoH answer does not
+  have. The address is kept in the connection info (`StealthConnectLiteral` in `nsHttpConnectionInfo`: state, address, the transactions held),
+  outside the hash key and the IPC; a clone made after a finished lookup keeps it (`StealthConnectCarryLiteral` in `nsHttpConnectionInfo::Clone`,
+  one anchor: a transaction told to leave HTTP/2 replaces its connection info by a clone). The first statement of
+  `nsHttpConnectionMgr::ProcessNewTransaction` (`StealthConnectTargetPending`) holds a transaction whose CONNECT must name an address until the
+  lookup is over; every transaction that meets the same connection info meanwhile waits on the same list, and the end of the lookup gives the whole list its
+  answer, once: each transaction goes through the manager again, or is closed with the error of the lookup (a name that does not resolve ends the
+  transaction; the CONNECT never falls back to the name). The lookup is the browser's own: `AsyncResolveNative` with the attributes of the
+  connection info and the flags of `DnsAndConnectSocket::SetupDnsFlags` (refresh, family, the TRR mode of the transaction, ignore SOCKS DNS), and its
+  answer is the first address of the record, with no retry on another. An IPv6 address is written between brackets in the authority of every
+  tunnel (RFC 3986), whether the name resolved to it or the origin of the URL already is one; the HTTP/2 `:authority` is joined by hand by Mozilla,
+  so its hook line chooses the host and `StealthConnectAuthorityHost` brackets it, HTTP/1.1 gives the host to `GenerateHostPort`, which
+  brackets it itself. The HTTP/3 tunnel (`Http3StreamTunnel::TryActivating`) is not hooked: only a proxy of the type `masque` opens one
+  (`mIsHttp3ProxyConnection` is true only for it, `nsHttpConnectionInfo.cpp`), and a session never has one, because the protocol of Juggler admits
+  only `http`, `https`, `socks` and `socks4` for `setBrowserProxy` and `setContextProxy`; a node test fixes that reason and is red the day it changes.
+  A speculative connection to a name behind such a proxy waits for the same lookup
+  (`StealthConnectSpeculationPending`, first statement of `DoSpeculativeConnectionInternal`) and is made again through `DoSpeculativeConnection`
+  once the address is in the connection info; a lookup that fails lets it drop. The DoH server is not resolved by DoH (it would wait for itself): its
+  CONNECT goes to `network.trr.bootstrapAddr` when `TRRService::MaybeBootstrap` has one for it and the value is an address, and names the server
+  otherwise. What stays the name: the origin of the connection info (`Origin()`), the SNI and the certificate check, the Host of the request
+  inside the tunnel, the port; the plain-text http request through an http proxy is no CONNECT and keeps its absolute URI. A SOCKS proxy, no proxy,
+  the wildcard connection info of an HTTP/2 proxy, an HTTP/3 origin and an origin that is already an address need no lookup and are untouched.
 - Fail closed. A DoH request whose proxy lookup fails or cannot start ends with an error (`StealthTRRProxyFailure`) instead of
   failing over to DIRECT, which would send the name from the machine's own address. A cancellation keeps its own code.
 - Fail closed on the main thread too. With no socket process, or after a proxy 401/407, the DoH request is sent from the main thread by a
@@ -131,6 +155,13 @@ Every hook is one line with the marker, in a form of the contract; HOOKS.json li
   argument is added to Mozilla's call).
 - `netwerk/protocol/http/nsHttpChannel.cpp`: an include; `NS_SUCCEEDED(StealthChannelProxyLookup(this, ResolveProxy()))` (one line rewritten) and an
   anchor `if (StealthChannelOnProxyAnswer(this, status, pi)) return NS_OK;` after `nsresult rv;` in `OnProxyAvailable`.
+- `netwerk/protocol/http/` (the tunnel to the resolved address): `Http2StreamTunnel.cpp` and `nsHttpConnection.cpp` each have an
+  include of ours in a block after Mozilla's and one rewritten line where the host of the CONNECT is chosen (`GenerateHeaders`,
+  `MakeConnectString`): `StealthConnectHost(...)` wraps Mozilla's own expression, which it returns as it is when the connection info holds no literal;
+  `nsHttpConnectionInfo.h` has the include, the accessor `StealthConnectLiteralOf()` and the member `mStealthConnectLiteral`;
+  `nsHttpConnectionInfo.cpp` has one anchor in `Clone`, `StealthConnectCarryLiteral(this, clone);`, after Mozilla's last copy of a field and before its
+  `MOZ_ASSERT(clone->Equals(this))`; `nsHttpConnectionMgr.cpp` has an include and two guards, the first statement of `ProcessNewTransaction` and of
+  `DoSpeculativeConnectionInternal`; `moz.build` lists `StealthConnectTarget.cpp`. Our source is `netwerk/protocol/http/StealthConnectTarget.{h,cpp}`.
 - `dom/media/webrtc/transport/nriceresolver.{h,cpp}`, `dom/media/webrtc/jsapi/MediaTransportHandler.cpp`: the resolver's origin attributes (the member after `vtbl_`, the two
   declarations of its accessors, defined in our file) and `StealthIceResolverSetContext(mDNSResolver, aProxyConfig);` after Mozilla's check of the ICE context in `SetProxyConfig`; the
   attributes of `resolve` are filled by `StealthIceResolverLookupAttributes(this, &attrs);` right after Mozilla's `OriginAttributes attrs;` (no Mozilla line rewritten);
@@ -168,5 +199,5 @@ Every hook is one line with the marker, in a form of the contract; HOOKS.json li
 ## Our own files
 
 - `netwerk/ipc/StealthTRRContext.{h,cpp}`, `toolkit/components/parentalcontrols/StealthParentalControls.h`,
-  `netwerk/dns/StealthSessionResolver.{h,cpp}`, `netwerk/dns/StealthTRRRequest.{h,cpp}`, `netwerk/test/gtest/{TestStealthTRRContext,TestStealthSessionResolver}.cpp`,
+  `netwerk/dns/StealthSessionResolver.{h,cpp}`, `netwerk/dns/StealthTRRRequest.{h,cpp}`, `netwerk/protocol/http/StealthConnectTarget.{h,cpp}`, `netwerk/test/gtest/{TestStealthTRRContext,TestStealthSessionResolver,TestStealthConnectTarget}.cpp`,
   `dom/media/webrtc/transport/StealthIceResolverContext.{h,cpp}`, `dom/media/webrtc/transport/test/gtest/TestStealthIceResolverContext.cpp`, `juggler/EarlyProxyHold.js`, `juggler/TrrPrefs.js`, and the node tests above.

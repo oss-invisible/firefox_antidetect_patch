@@ -325,6 +325,28 @@ index 15d732e2af42a195d94e3a5c11c28db94ec0e451..1526f2bee3e105ecdd9c648955a6a4e4
  
  SOURCES += [
      "ProxyAutoConfigChild.cpp",
+diff --git a/netwerk/protocol/http/Http2StreamTunnel.cpp b/netwerk/protocol/http/Http2StreamTunnel.cpp
+index bd08af53b44633bb82c2d766ed50b4ee20276496..52c7c3646a7969ec05443de8d22d6f3bd0c5a528 100644
+--- a/netwerk/protocol/http/Http2StreamTunnel.cpp
++++ b/netwerk/protocol/http/Http2StreamTunnel.cpp
+@@ -20,6 +20,8 @@
+ #include "nsProxyRelease.h"
+ #include "nsQueryObject.h"
+ 
++#include "StealthConnectTarget.h"  // STEALTH-HOOK(network/doh)
++
+ namespace mozilla::net {
+ 
+ NS_IMPL_ADDREF_INHERITED(Http2StreamTunnel, Http2StreamBase)
+@@ -307,7 +309,7 @@ nsresult Http2StreamTunnel::CallToWriteData(uint32_t count,
+ nsresult Http2StreamTunnel::GenerateHeaders(nsCString& aCompressedData,
+                                             uint8_t& firstFrameFlags) {
+   nsAutoCString authorityHeader;
+-  authorityHeader = mConnectionInfo->GetOrigin();
++  authorityHeader = StealthConnectHost(this, mConnectionInfo->GetOrigin());  // STEALTH-HOOK(network/doh)
+   authorityHeader.Append(':');
+   authorityHeader.AppendInt(mConnectionInfo->OriginPort());
+ 
 diff --git a/netwerk/protocol/http/TLSTransportLayer.cpp b/netwerk/protocol/http/TLSTransportLayer.cpp
 index 67a27ab0551a2999fad921c321844884e4fdc143..8fa5282159394b16a2e52d01200f211f4cd82841 100644
 --- a/netwerk/protocol/http/TLSTransportLayer.cpp
@@ -403,6 +425,18 @@ index 376ae9120226120b8a0f7c2335b9207e2b985a97..b0cd1c3c0ee3f5c62637acb462f5438c
      glean::http::transaction_use_altsvc
          .EnumGet(glean::http::TransactionUseAltsvcLabel::eTrue)
          .Add();
+diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
+index 1b8068f235e421e97fc316f218efc14e551a07a5..ab93ef8d8bcdd236956fbea34d34878f1660af35 100644
+--- a/netwerk/protocol/http/moz.build
++++ b/netwerk/protocol/http/moz.build
+@@ -190,6 +190,7 @@ UNIFIED_SOURCES += [
+     "WebTransportStreamBase.cpp",
+     "ZeroRttHandle.cpp",
+ ]
++UNIFIED_SOURCES += ["StealthConnectTarget.cpp"]  # STEALTH-HOOK(network/doh)
+ 
+ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
+     UNIFIED_SOURCES += [
 diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsHttpChannel.cpp
 index d17a57fd8b96d618a1452c95d4d5e27bc0cd88db..35b3f2f1a25a392c12648f69fc531cdeb1453692 100644
 --- a/netwerk/protocol/http/nsHttpChannel.cpp
@@ -433,6 +467,98 @@ index d17a57fd8b96d618a1452c95d4d5e27bc0cd88db..35b3f2f1a25a392c12648f69fc531cde
  
    // If status is a failure code, then it means that we failed to resolve
    // proxy info.  That is a non-fatal error assuming it wasn't because the
+diff --git a/netwerk/protocol/http/nsHttpConnection.cpp b/netwerk/protocol/http/nsHttpConnection.cpp
+index 33d5659b50abe3e40eb90da8c1fca72c0ce62694..bd57db7149199116489b3ea18474026e8db0dc8d 100644
+--- a/netwerk/protocol/http/nsHttpConnection.cpp
++++ b/netwerk/protocol/http/nsHttpConnection.cpp
+@@ -41,6 +41,8 @@
+ #include "sslerr.h"
+ #include "sslt.h"
+ 
++#include "StealthConnectTarget.h"  // STEALTH-HOOK(network/doh)
++
+ namespace mozilla::net {
+ extern const nsCString& TRRProviderKey();
+ }
+@@ -2064,7 +2066,7 @@ nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,
+   DebugOnly<nsresult> rv{};
+ 
+   rv = nsHttpHandler::GenerateHostPort(
+-      nsDependentCString(trans->ConnectionInfo()->Origin()),
++      nsDependentCString(StealthConnectHost(trans, trans->ConnectionInfo()->Origin())),  // STEALTH-HOOK(network/doh)
+       trans->ConnectionInfo()->OriginPort(), result);
+   MOZ_ASSERT(NS_SUCCEEDED(rv));
+ 
+diff --git a/netwerk/protocol/http/nsHttpConnectionInfo.cpp b/netwerk/protocol/http/nsHttpConnectionInfo.cpp
+index cf3ccd7190b78cc52da56dfb1e98308a36920f64..cad3f884238c3f38de79fe4400551c12db48d094 100644
+--- a/netwerk/protocol/http/nsHttpConnectionInfo.cpp
++++ b/netwerk/protocol/http/nsHttpConnectionInfo.cpp
+@@ -363,6 +363,7 @@ already_AddRefed<nsHttpConnectionInfo> nsHttpConnectionInfo::Clone() const {
+   clone->SetEchConfig(GetEchConfig());
+   clone->SetWebTransportId(GetWebTransportId());
+   clone->SetHappyEyeballsEnabled(GetHappyEyeballsEnabled());
++  StealthConnectCarryLiteral(this, clone);  // STEALTH-HOOK(network/doh)
+ 
+   MOZ_ASSERT(clone->Equals(this));
+ 
+diff --git a/netwerk/protocol/http/nsHttpConnectionInfo.h b/netwerk/protocol/http/nsHttpConnectionInfo.h
+index 2c272acae938cd0b1cf0218a0dba16b36890f78b..32eed896725415ebe942e4e0e0e65d72639c2697 100644
+--- a/netwerk/protocol/http/nsHttpConnectionInfo.h
++++ b/netwerk/protocol/http/nsHttpConnectionInfo.h
+@@ -16,6 +16,8 @@
+ #include "nsProxyInfo.h"
+ #include "nsStringFwd.h"
+ 
++#include "StealthConnectTarget.h"  // STEALTH-HOOK(network/doh)
++
+ //-----------------------------------------------------------------------------
+ // nsHttpConnectionInfo - holds the properties of a connection
+ //-----------------------------------------------------------------------------
+@@ -88,6 +90,7 @@ class nsHttpConnectionInfo final : public ARefBase {
+   static already_AddRefed<nsHttpConnectionInfo>
+   DeserializeHttpConnectionInfoCloneArgs(
+       const HttpConnectionInfoCloneArgs& aInfoArgs);
++  StealthConnectLiteral& StealthConnectLiteralOf() { return mStealthConnectLiteral; }  // STEALTH-HOOK(network/doh)
+ 
+   static CoalescingKey BuildOriginFrameHashKey(nsHttpConnectionInfo* ci,
+                                                const nsACString& host,
+@@ -101,6 +104,7 @@ class nsHttpConnectionInfo final : public ARefBase {
+ 
+   void BuildHashKey();
+   void RebuildHashKey();
++  StealthConnectLiteral mStealthConnectLiteral;  // STEALTH-HOOK(network/doh)
+ 
+   // See comments in nsHttpConnectionInfo::BuildHashKey for the meaning of each
+   // field.
+diff --git a/netwerk/protocol/http/nsHttpConnectionMgr.cpp b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
+index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..4db524cf2c134722e4af706fff9695c62236e960 100644
+--- a/netwerk/protocol/http/nsHttpConnectionMgr.cpp
++++ b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
+@@ -51,6 +51,8 @@
+ #include "nsSocketTransportService2.h"
+ #include "nsStreamUtils.h"
+ 
++#include "StealthConnectTarget.h"  // STEALTH-HOOK(network/doh)
++
+ using namespace mozilla;
+ 
+ namespace geckoprofiler::markers {
+@@ -2017,6 +2019,7 @@ nsresult nsHttpConnectionMgr::DispatchAbstractTransaction(
+ }
+ 
+ nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {
++  if (StealthConnectTargetPending(this, trans)) return NS_OK;  // STEALTH-HOOK(network/doh)
+   MOZ_ASSERT(OnSocketThread(), "not on socket thread");
+ 
+   // since "adds" and "cancels" are processed asynchronously and because
+@@ -3784,6 +3787,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnection(
+ 
+ void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
+     ConnectionEntry* aEnt, SpeculativeTransaction* aTrans, bool aFetchHTTPSRR) {
++  if (StealthConnectSpeculationPending(this, aTrans, aFetchHTTPSRR)) return;  // STEALTH-HOOK(network/doh)
+   MOZ_ASSERT(OnSocketThread(), "not on socket thread");
+   MOZ_ASSERT(aTrans);
+   MOZ_ASSERT(aEnt);
 diff --git a/security/manager/ssl/nsNSSCallbacks.cpp b/security/manager/ssl/nsNSSCallbacks.cpp
 index 3602ab2a31330263af2c8d4b5a2e7d635dc80486..d6c78f94c33309927adc939867d7fec15cd590d8 100644
 --- a/security/manager/ssl/nsNSSCallbacks.cpp
