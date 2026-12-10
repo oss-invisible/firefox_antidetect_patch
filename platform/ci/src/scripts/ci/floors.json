@@ -25,5 +25,6 @@
   "test_prebuild_judge": 8,
   "test_red_on_old": 58,
   "test_release_graph_unchanged": 4,
-  "test_known_defects": 53
+  "test_known_defects": 53,
+  "test_github_lists_are_whole": 9
 }

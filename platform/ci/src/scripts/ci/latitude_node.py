@@ -431,6 +431,10 @@ class Latitude:
         return dropped
 
 
+#: GitHub's largest page of a list: a page with fewer items is the last one (GitHub.pages).
+GITHUB_PAGE = 100
+
+
 class GitHub:
     def __init__(self, repo, token="", admin_token="", transport=urllib_transport, sleep=time.sleep):
         self.repo = repo
@@ -450,9 +454,20 @@ class GitHub:
             raise NoAnswer("the runner's registration came without its configuration")
         return body["encoded_jit_config"]
 
+    def pages(self, client, path_of, key):
+        """Every item of a GitHub list: `path_of(page)` is the request for one page (per_page=GITHUB_PAGE, page=N), read until a page holds fewer than GITHUB_PAGE
+        items. A list read from its first page alone drops what the API puts later: a run has 123 jobs, a repository more runners than 100."""
+        items, page = [], 1
+        while True:
+            body, _ = client.call("GET", path_of(page))
+            found = body.get(key, [])
+            items += found
+            if len(found) < GITHUB_PAGE:
+                return items
+            page += 1
+
     def runners(self):
-        body, _ = self.admin.call("GET", "/repos/%s/actions/runners?per_page=100" % self.repo)
-        return body.get("runners", [])
+        return self.pages(self.admin, lambda page: "/repos/%s/actions/runners?per_page=%d&page=%d" % (self.repo, GITHUB_PAGE, page), "runners")
 
     def runner_status(self, name):
         """online, offline, or None if no runner has that name."""
@@ -475,8 +490,7 @@ class GitHub:
         return removed
 
     def jobs(self, run, attempt):
-        body, _ = self.http.call("GET", "/repos/%s/actions/runs/%s/attempts/%s/jobs?per_page=100" % (self.repo, run, attempt))
-        return body.get("jobs", [])
+        return self.pages(self.http, lambda page: "/repos/%s/actions/runs/%s/attempts/%s/jobs?per_page=%d&page=%d" % (self.repo, run, attempt, GITHUB_PAGE, page), "jobs")
 
     def run_finished(self, run):
         """Whether a run needs nothing any more. A run GitHub does not know needs nothing."""
@@ -486,8 +500,8 @@ class GitHub:
     def active_runs(self):
         found = []
         for status in ("in_progress", "queued"):
-            body, _ = self.http.call("GET", "/repos/%s/actions/workflows/release.yml/runs?status=%s&per_page=30" % (self.repo, status))
-            found += body.get("workflow_runs", [])
+            found += self.pages(self.http, lambda page: "/repos/%s/actions/workflows/release.yml/runs?status=%s&per_page=%d&page=%d" % (self.repo, status, GITHUB_PAGE, page),
+                                "workflow_runs")
         return found
 
     def cancel(self, run):

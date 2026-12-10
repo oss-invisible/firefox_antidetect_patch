@@ -800,6 +800,7 @@ def main() -> int:
     import test_core_e2e_in_gate
     import test_floors_judge
     import test_known_defects
+    import test_github_lists_are_whole
     def safe(module, brings):
         """A module whose cases() raises does not take this file down with a traceback and no junit: it brings one errored case, red, and the others run."""
         try:
@@ -827,7 +828,8 @@ def main() -> int:
              "test_regressions_rounds": safe("test_regressions_rounds", test_regressions_rounds.cases),
              "test_supersede": safe("test_supersede", test_supersede.cases),
              "test_core_e2e_in_gate": safe("test_core_e2e_in_gate", test_core_e2e_in_gate.cases),
-             "test_floors_judge": safe("test_floors_judge", test_floors_judge.cases), "test_known_defects": safe("test_known_defects", test_known_defects.cases)}
+             "test_floors_judge": safe("test_floors_judge", test_floors_judge.cases), "test_known_defects": safe("test_known_defects", test_known_defects.cases),
+             "test_github_lists_are_whole": safe("test_github_lists_are_whole", test_github_lists_are_whole.cases)}
     for module, found in parts.items():
         cases += found
         entries += [(module, case) for case in found]
