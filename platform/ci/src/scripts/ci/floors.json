@@ -17,15 +17,17 @@
   "test_judges_read_from_main": 23,
   "test_release_builder": 105,
   "test_release_symbols": 23,
-  "test_regressions_rounds": 31,
+  "test_regressions_rounds": 32,
   "test_supersede": 18,
   "test_core_e2e_in_gate": 17,
-  "test_floors_judge": 40,
+  "test_floors_judge": 44,
   "test_prebuild_judge": 8,
   "test_red_on_old": 54,
   "test_release_graph_unchanged": 6,
   "test_known_defects": 53,
   "test_github_lists_are_whole": 6,
   "test_leg_scripts": 59,
-  "test_no_rented_node": 6
+  "test_no_rented_node": 6,
+  "test_xvfb_noreset": 3,
+  "test_titles_are_constant": 8
 }
