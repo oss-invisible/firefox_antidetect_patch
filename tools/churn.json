@@ -4899,7 +4899,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|use windows::Win32::{Foundation, Graphics::Direct3D12};|be3be6328461",
+   "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|use windows::Win32::{Foundation, Graphics::Direct3D12};|c5205e342078",
    "folder": "fingerprint/webgpu/adapter-declaration",
    "file": "gfx/wgpu_bindings/src/server.rs",
    "hunk": 1,
@@ -4909,7 +4909,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|pub extern \"C\" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {|e25249aed0f7",
+   "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|pub extern \"C\" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {|e188c536d863",
    "folder": "fingerprint/webgpu/adapter-declaration",
    "file": "gfx/wgpu_bindings/src/server.rs",
    "hunk": 2,
