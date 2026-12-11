@@ -290,7 +290,7 @@
   "scripts/ci/test_release_path.py": "5c70e667e2eabd1e2e205153680faa018e51771dc6e78baa4cb31d603612860b",
   "scripts/ci/test_release_symbols.py": "a1415d967b02c753422ac09b7e030c78e526d2023009b037874bbe50ec95064b",
   "scripts/ci/test_supersede.py": "8b0442ca72e994d64e23926065c0e903002247ea39f65f9004ff8872a2ca0249",
-  "scripts/ci/test_titles_are_constant.py": "00104bb4af1227a249d3a199b76cbf88de0bdbbe22a2af22213777047e652b3c",
+  "scripts/ci/test_titles_are_constant.py": "cf5184ffbfbc963ea49a1771ccd1567c3e55b1502af0f51facb08f5dd815e4e4",
   "scripts/ci/test_workflow_steps_bind.py": "54694ac655cfb6bf646634813f5c685d7fe5f79e6faf877cc1fd4e35ce536794",
   "scripts/ci/test_xpcshell_run.py": "9b98121c9a949e18627378a2afddeb1b11dc221ab8196629a99359c9beaa57d4",
   "scripts/ci/test_xvfb_noreset.py": "19e32cb03b0f7993a2c3daa7f59d78380d95e401753d67c7e912c0b8ea3680da",

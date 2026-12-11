@@ -148,13 +148,19 @@ ConnectOutcome ConnectOfContext(uint32_t aUserContextId) {
         if (NS_FAILED(transport->SetOriginAttributes(attrs))) {
           return;
         }
-        // The transport that is already connected to the destination: its address is the one the connect is asked about.
-        PRFileDesc* held = PR_OpenTCPSocket(PR_AF_INET6);
-        if (!held) {
+        // The transport that is already connected to the destination: its address is the one the connect is asked about. The
+        // descriptor it holds is one end of a connected pair whose other end (peer) stays open until the checks below are done,
+        // so nsSocketTransport::IsAlive finds the descriptor alive (a peek that would block) and a false answer can only come from
+        // the transport's own condition.
+        PRFileDesc* pair[2] = {nullptr, nullptr};
+        if (PR_NewTCPSocketPair(pair) != PR_SUCCESS) {
           return;
         }
+        PRFileDesc* held = pair[0];
+        PRFileDesc* peer = pair[1];
         if (NS_FAILED(transport->InitWithConnectedSocket(held, &addr))) {
           PR_Close(held);
+          PR_Close(peer);
           return;
         }
 
@@ -171,8 +177,20 @@ ConnectOutcome ConnectOfContext(uint32_t aUserContextId) {
         }
         // InitWithConnectedSocket posted MSG_RETRY_INIT_SOCKET, which runs on this thread after this runnable and would attach
         // the transport's descriptor (held) to the poll list. The transport is closed first: its failed condition blocks that
-        // event (nsSocketTransport::OnSocketEvent), so nothing reads held once it is closed here.
+        // event (nsSocketTransport::OnSocketEvent), so nothing reads held once it is closed here. The condition is read before
+        // held is closed, and a transport that does not have it leaves held open (the assertion returns from this runnable): the
+        // event then attaches a descriptor that is still valid, and the test fails on the assertion instead of crashing.
+        bool alive = false;
+        (void)transport->IsAlive(&alive);
+        ASSERT_TRUE(alive) << "the transport is not alive before Close: IsAlive peeks held, whose peer is open, so the check "
+                              "after Close would pass for any transport";
         (void)transport->Close(NS_ERROR_ABORT);
+        alive = true;
+        (void)transport->IsAlive(&alive);
+        PR_Close(peer);
+        ASSERT_FALSE(alive) << "the transport is still alive after Close(NS_ERROR_ABORT): its condition did not fail, so "
+                               "the MSG_RETRY_INIT_SOCKET that InitWithConnectedSocket posted is not blocked "
+                               "(nsSocketTransport::OnSocketEvent) and would attach held after it is closed; held is left open";
         PR_Close(held);
       }));
   return out;

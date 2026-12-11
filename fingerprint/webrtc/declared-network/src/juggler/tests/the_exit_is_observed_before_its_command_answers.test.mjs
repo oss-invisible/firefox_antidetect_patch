@@ -323,7 +323,9 @@ test('no pref of the PeerConnections is named or copied: the ICE globals come fr
   const ipc = readTree('dom/media/webrtc/jsapi/StealthExitStunIceGlobals.cpp');
   assert.match(ipc, /sHandler = MediaTransportHandler::Create\(\);/);
   assert.ok(ipc.indexOf('MediaTransportHandler::Create()') < ipc.indexOf('StealthExitStunAfterInit'), 'the dispatch to the socket transport service is behind the init');
-  assert.doesNotMatch(readTree('dom/media/webrtc/transport/StealthExitStunIpc.cpp'), /MediaTransportHandler/, 'the transport sources do not see libwebrtc: the handler is asked for in jsapi');
+  assert.doesNotMatch(readTree('dom/media/webrtc/transport/StealthExitStunIpc.cpp'), /MediaTransportHandler/, 'dom/media/webrtc/transport/StealthExitStunIpc.cpp names MediaTransportHandler, and transport/ is compiled without the include paths of libwebrtc, so the build breaks. '
+    + 'Fix: ask for the ICE globals through dom/media/webrtc/jsapi/StealthExitStunIceGlobals.cpp, the only unit that sees libwebrtc, and keep this file free of the name. '
+    + 'Rule: docs/decisions/repo-04-every-failure-says-where-what-fix-rule.md (the form of this message: where, what, fix, rule; no decision of the series names the include paths of transport/)');
   const mozilla = readTree('dom/media/webrtc/jsapi/MediaTransportHandler.cpp');
   assert.ok(mozilla.indexOf('InitMain(target)') > 0 && mozilla.indexOf('InitSts(shutdownHandler, config, target)') > 0, 'the init of Mozilla is as the order says');
   assert.match(mozilla, /NrIceCtx::InitializeGlobals\(aConfig\);/);

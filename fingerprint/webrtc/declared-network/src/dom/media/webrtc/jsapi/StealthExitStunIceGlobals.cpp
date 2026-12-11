@@ -25,9 +25,9 @@ namespace mozilla {
 void StealthExitStunWhenIceIsReady(std::function<void()>&& aOnSts) {
   (void)NS_DispatchToMainThread(NS_NewRunnableFunction("StealthExitStunIceGlobals", [onSts = std::move(aOnSts)] {
     // The ICE globals of a process (nICEr's registry and crypto) are made by Mozilla's own path: the init of a transport handler
-    // (MediaTransportImplNicer::Init, jsapi/MediaTransportHandler.cpp) dispatches InitMain to the main thread (:761), InitMain
-    // dispatches InitSts to the socket transport service (:827), and InitSts calls NrIceCtx::InitializeGlobals with the configuration
-    // of the prefs (:848). One handler is kept for the life of the process; it holds no ICE context until a PeerConnection asks.
+    // (MediaTransportImplNicer::Init, jsapi/MediaTransportHandler.cpp) dispatches InitMain to the main thread, InitMain
+    // dispatches InitSts to the socket transport service, and InitSts calls NrIceCtx::InitializeGlobals with the configuration
+    // of the prefs. One handler is kept for the life of the process; it holds no ICE context until a PeerConnection asks.
     static StaticRefPtr<MediaTransportHandler> sHandler;
     if (!sHandler) {
       sHandler = MediaTransportHandler::Create();

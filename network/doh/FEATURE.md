@@ -44,10 +44,11 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
   answer, once: each transaction goes through the manager again, or is closed with the error of the lookup (a name that does not resolve ends the
   transaction; the CONNECT never falls back to the name). The lookup is the browser's own: `AsyncResolveNative` with the attributes of the
   connection info and the flags of `DnsAndConnectSocket::SetupDnsFlags` (refresh, family, the TRR mode of the transaction, ignore SOCKS DNS), and its
-  answer is the first address of the record, with no retry on another. An IPv6 address is written between brackets in the authority of every
-  tunnel (RFC 3986), whether the name resolved to it or the origin of the URL already is one; the HTTP/2 `:authority` is joined by hand by Mozilla,
-  so its hook line chooses the host and `StealthConnectAuthorityHost` brackets it, HTTP/1.1 gives the host to `GenerateHostPort`, which
-  brackets it itself. The HTTP/3 tunnel (`Http3StreamTunnel::TryActivating`) is not hooked: only a proxy of the type `masque` opens one
+  answer is the first address of the record, with no retry on another. The IPv6 address a name resolved to is written between brackets in the
+  authority of every tunnel (RFC 3986): the HTTP/2 `:authority` is joined by hand by Mozilla, so its hook line chooses the host and
+  `StealthConnectAuthorityHost` brackets it, and HTTP/1.1 gives the host to `GenerateHostPort`, which brackets it itself. An origin the
+  browser does not replace (the URL already holds the address) keeps Mozilla's string: `StealthConnectAuthorityOf` returns it unchanged, so
+  its HTTP/2 `:authority` has no brackets, as in Mozilla's Firefox (Mozilla's own defect, not ours to fix: port-08). The HTTP/3 tunnel (`Http3StreamTunnel::TryActivating`) is not hooked: only a proxy of the type `masque` opens one
   (`mIsHttp3ProxyConnection` is true only for it, `nsHttpConnectionInfo.cpp`), and a session never has one, because the protocol of Juggler admits
   only `http`, `https`, `socks` and `socks4` for `setBrowserProxy` and `setContextProxy`; a node test fixes that reason and is red the day it changes.
   A speculative connection to a name behind such a proxy waits for the same lookup
