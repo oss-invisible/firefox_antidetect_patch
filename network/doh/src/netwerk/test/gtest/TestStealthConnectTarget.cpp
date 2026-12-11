@@ -32,6 +32,7 @@
 #include "nsIProtocolProxyService.h"
 #include "nsIRequest.h"
 #include "nsNetCID.h"
+#include "nsNetUtil.h"
 #include "nsProxyInfo.h"
 #include "nsReadableUtils.h"
 #include "nsServiceManagerUtils.h"
@@ -182,13 +183,6 @@ TEST(StealthConnectTarget, ALiteralIsAnIPv4OrIPv6AddressWithoutBrackets)
   EXPECT_FALSE(StealthConnectIsLiteral("origin.test"_ns));
   EXPECT_FALSE(StealthConnectIsLiteral("[2001:db8::7]"_ns));
   EXPECT_FALSE(StealthConnectIsLiteral(""_ns));
-}
-
-TEST(StealthConnectTarget, TheAuthorityBracketsOnlyAnIPv6Literal)
-{
-  EXPECT_STREQ(StealthConnectAuthorityHost("203.0.113.7"_ns).get(), "203.0.113.7");
-  EXPECT_STREQ(StealthConnectAuthorityHost("origin.test"_ns).get(), "origin.test");
-  EXPECT_STREQ(StealthConnectAuthorityHost("2001:db8::7"_ns).get(), "[2001:db8::7]");
 }
 
 TEST(StealthConnectTarget, TheLookupAsksWhatTheConnectionAsksOfTheHostResolver)
@@ -472,10 +466,43 @@ TEST(StealthConnectTarget, TheHttp2AuthorityOfAnOriginWeDoNotReplaceIsMozillasSt
   EXPECT_STREQ(H2Authority(k.Conn(k.Proxy("https"), "198.51.100.4")).get(), "198.51.100.4:443");
 }
 
-TEST(StealthConnectTarget, TheAuthorityHostBracketsOnceAndDropsTheZone)
+// The authority of the address we put is not written here: it is what NS_GenerateHostPort writes for the same text, the function
+// Mozilla writes every host of a request with and the HTTP/1.1 CONNECT line calls on it (nsHttpConnection::MakeConnectString). So for
+// any text, brackets, zone, a text that is already bracketed and the error of a zone that starts the host included, the HTTP/2
+// authority is Mozilla's own, and where the function succeeds the HTTP/2 ":authority" and the HTTP/1.1 line name the same host and port.
+// (An error leaves the function's output as it wrote it up to there, and the HTTP/1.1 line is written from it the same way.)
+TEST(StealthConnectTarget, TheAuthorityOfTheAddressWePutIsWhatNSGenerateHostPortWritesForTheSameHost)
 {
-  EXPECT_STREQ(StealthConnectAuthorityHost("[2001:db8::7]"_ns).get(), "[2001:db8::7]");
-  EXPECT_STREQ(StealthConnectAuthorityHost("fe80::1%eth0"_ns).get(), "[fe80::1]");
+  struct Case {
+    const char* mHost;
+    const char* mAuthority;  // what NS_GenerateHostPort writes for it without a port, for the reader of this test
+  };
+  const Case cases[] = {
+      {"203.0.113.7", "203.0.113.7"},         // IPv4
+      {"origin.test", "origin.test"},         // a name
+      {"2001:db8::7", "[2001:db8::7]"},       // IPv6, no zone
+      {"fe80::1%eth0", "[fe80::1]"},          // IPv6 with a zone: the zone is dropped
+      {"[2001:db8::7]", "[[2001:db8::7]]"},   // a text that starts with "[": it holds a ':' and is bracketed again
+      {"%eth0::1", "["},                      // "%" at position 0: the function fails after writing "["
+  };
+  Kit k;
+  for (const Case& c : cases) {
+    nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+    StealthConnectSettle(ci, nsDependentCString(c.mHost));
+    nsCString mozilla;
+    const nsresult rv = NS_GenerateHostPort(nsDependentCString(c.mHost), -1, mozilla);
+    EXPECT_STREQ(mozilla.get(), c.mAuthority) << c.mHost;
+    EXPECT_STREQ(StealthConnectAuthorityOf(ci, ci->GetOrigin()).get(), mozilla.get()) << c.mHost;
+    if (NS_FAILED(rv)) {
+      continue;
+    }
+    nsCString withPort;
+    EXPECT_EQ(NS_GenerateHostPort(nsDependentCString(c.mHost), ci->OriginPort(), withPort), NS_OK);
+    EXPECT_STREQ(H2Authority(ci).get(), withPort.get()) << c.mHost;
+    nsCString line = ConnectOf(ci).mLine;
+    nsCString expected = "CONNECT "_ns + withPort + " HTTP/"_ns;
+    EXPECT_TRUE(StringBeginsWith(line, expected)) << c.mHost << ": " << line.get();
+  }
 }
 
 // Two transactions meet the same connection info while its lookup runs: the first starts it, the second only waits. Both are given
