@@ -211,7 +211,7 @@ FORMS_TABLE = (
     ("scope", "First statement of a function", "One local of a Stealth-named type, built by its arguments, that lives to the end of the function: "
      "`StealthXScope s(this, aArg);`, `const StealthXAnswer a(*this, aArg);` (G60); mid-function the same line is an anchor"),
     ("rewire", "A new line after the line where the value is born", "One line of ours that passes a variable through one call of ours and assigns "
-     "it back: `x = StealthX(this, x);`, `out = stealth_long_path(out)` (G61); a line that replaces a Mozilla line is no rewire, it is a rewrite (C12)"),
+     "it back: `x = StealthX(this, x);`, `out = stealth_long_path(out)`, in Rust only `let backends = stealth_x(backends);` (one call of ours, `stealth_` prefix, whose one argument is the variable it shadows; never `let mut`, a type or more than the call) (G61); a line that replaces a Mozilla line is no rewire, it is a rewrite (C12)"),
     ("parameter", "A declaration of a chain: definition, declaration, `.idl`, `.webidl`", "Exactly one trailing parameter of ours added to Mozilla's "
      "parameter list on its line (`(nsIPrincipal& aSubject)`, `, double aLatency`), or the extended attribute `[NeedsSubjectPrincipal]` that makes the "
      "binding add it (G62); the recogniser is the one of rule C15, and the rewrite is judged by C12 and C15 as before"),
@@ -257,7 +257,7 @@ EXPLAIN = {
     "G50": "In a preprocessed pref file or a JSON file, where a trailing comment is impossible, a marker comment alone on the line before a directive is the marker of the directive: one hook.",
     "G51": "Per Mozilla file, the lines the head removes or rewrites (the `-` lines of the diff against the tag) are not more than the base's, unless a HOOKS.json entry of the file carries `replaces` (one rewritten line standing for several hooks); prebuild check 8.",
     "G60": "A scope: the first statement of a function is one local of a Stealth-named type built by its arguments (`StealthXScope s(this, aArg);`); the same line mid-function is an anchor (it carries its `anchor` and `why`, rule T2).",
-    "G61": "A rewire: an added line of ours (never a rewrite of a Mozilla line) that assigns a variable the result of one call of ours that takes the variable itself (`x = StealthX(this, x);`, `out = stealth_long_path(out)`); it names the variable it reassigns, so rule C16 does not read it as a local passed by a hook.",
+    "G61": "A rewire: an added line of ours (never a rewrite of a Mozilla line) that assigns a variable the result of one call of ours that takes the variable itself (`x = StealthX(this, x);`, `out = stealth_long_path(out)`); in Rust, where a `let` variable is not mutable, only the shadowing `let backends = stealth_x(backends);`: one call of ours (last component `stealth_...`, qualifiers `stealth_...`, `crate`, `super` or `self`, no turbofish) whose one argument is the variable, nothing else on the line, never `let mut` or a type; it names the variable it reassigns, so rule C16 does not read it as a local passed by a hook.",
     "G62": "A parameter: one trailing parameter of ours is added to Mozilla's parameter list on its line, or the extended attribute `NeedsSubjectPrincipal` is added to a WebIDL member; rule C15 finds the parameter (the same insertion), and C12 and C15 judge the rewrite as before, so it still needs its exception row.",
     "G63": "An excepted line: a line that no form takes and whose HOOKS.json entry has `exception`, `reason_kind` (one of expression, declaration, macro, skip) and `pm: \"approvato\"`; the form is written `excepted` by the tool, and C12 to C15 judge the exception itself.",
     "G64": "Registrations of ours: a moz.build `include()` of a file named stealth (`.mozbuild` or `.build`), a test manifest `.toml` line that names a test with stealth in its name, a Rust module declaration of a module named stealth_*, and one `.md` line that imports or links a file named STEALTH_*.",
@@ -477,6 +477,8 @@ DOC_IMPORT_OURS = re.compile(r"^(?:@STEALTH_\w+\.md|\[[^\]\n]+\]\((?:\./)?STEALT
 # G65: a data member of ours, a one-line accessor of ours, a Rust field of ours.
 SCOPE_LOCAL = re.compile(r"^(?:const\s+)?(?:[A-Za-z_]\w*::)*Stealth\w*(?:<[^;()]*>)?\s+[A-Za-z_]\w*\s*(\(.*\))\s*;$")
 REWIRE_LHS = re.compile(r"^([A-Za-z_]\w*)\s*=\s*")
+# Rust (G61): `let x = stealth_f(x);` shadows an immutable variable; the qualifiers are modules of ours or crate/super/self, no turbofish, no `mut`, no type
+REWIRE_RUST = re.compile(r"^let\s+(?P<x>[A-Za-z_]\w*)\s*=\s*(?:(?:stealth_\w*|crate|super|self)::)*stealth_\w+\s*(?P<args>\(\s*(?P=x)\s*\))\s*;$")
 DATA_MEMBER = re.compile(r"^(?:(?:static|mutable|const|constexpr|inline)\s+)*(?P<type>[A-Za-z_][\w:]*(?:<[^;=()]*>)?(?:\s*[*&]+\s*|\s+))"
                          r"(?P<name>[A-Za-z_]\w*)\s*(?:=\s*(?P<init>.+?))?;$")
 OUR_MEMBER_NAME = re.compile(r"^(?:[ms]?Stealth\w*|stealth(?:_|(?=[A-Z]))\w*)$")
@@ -984,9 +986,14 @@ def scope_arguments(ft: str, code: str):
     return m.group(1) if m and _close_paren(m.group(1), 0) == len(m.group(1)) - 1 else None
 
 
-def rewire_arguments(code: str):
+def rewire_arguments(code: str, ft: str = ""):
     """G61: the argument list of a line `x = StealthF(..., x, ...);` (the `;` may be absent: Python), a variable assigned the result of one
-    call of ours that takes the variable itself, else None."""
+    call of ours that takes the variable itself, else None. In Rust (`ft == "rs"`) the line is exactly `let x = stealth_f(x);`: the `let`
+    binding is not mutable and the new one shadows it; the one argument is the variable, the call is ours (`stealth_` last component, qualifiers
+    `stealth_*`, `crate`, `super` or `self`, no turbofish); `let mut`, a type, another argument or more than the call is none."""
+    if ft == "rs" and re.match(r"let\s", code):
+        m = REWIRE_RUST.match(code)
+        return m.group("args") if m else None
     m = REWIRE_LHS.match(code)
     if not m:
         return None
@@ -1069,7 +1076,7 @@ def line_form(ft: str, base: str, code: str, removed: str, kind: str, placement:
     args = scope_arguments(ft, code)
     if args is not None:
         return ("scope" if placement == "function_top" else "anchor"), args       # G60; the remainder is the arguments: the logic rule reads them
-    args = rewire_arguments(code) if ft in CLIKE or ft == "py" else None
+    args = rewire_arguments(code, ft) if ft in CLIKE or ft == "py" else None
     if args is not None:
         return "rewire", args       # G61
     guard = GUARD_PY.match(code) if ft == "py" else (GUARD_C.match(code) or (ft in JS_TYPES and GUARD_JS.match(code)))
