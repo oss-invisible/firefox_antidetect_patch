@@ -5,8 +5,8 @@ with no row in tools/churn.json yet). It finds those tests by `@pytest.mark.rest
 list in the gate can be forgotten. This file finds, in the syntax tree of every test of tools/tests, the tests that run that rule over the real series
 and are red until the mark is there.
 
-A test runs the churn rule over the real series when the test, the module-level helpers it calls and the fixtures it takes (by name, followed
-transitively) hold both:
+A test runs the churn rule over the real series when the test, the module-level helpers it calls and the fixtures it takes (by name, in its module or in
+tools/tests/conftest.py, followed transitively) hold both:
   * an entry into the rule: a call of `churn_violations`, a call of `run_series_check`, `engine.check(...)` or `engine.contract_problems(...)` with
     `against_main` true (what the pull request's `check` runs; the default of `engine.check()` leaves C18 out), or a command line of `engine.py check`;
   * the real root: `engine.ROOT`, `ROOT`, `REPO` or `TOOLS.parent`, which is where a test names the series it reads or copies;
@@ -51,16 +51,32 @@ def _names(node: ast.AST) -> set:
     return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)} | {a.arg for n in ast.walk(node) if isinstance(n, ast.arguments) for a in n.args + n.kwonlyargs}
 
 
+def _conftest_functions() -> dict:
+    """The module-level functions of tools/tests/conftest.py: a test takes its fixtures from there when its own module does not define them."""
+    tree = ast.parse((TOOLS / "tests" / "conftest.py").read_text(encoding="utf-8"))
+    return {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+
+
+def _requests(node: ast.FunctionDef) -> set:
+    """The fixtures a test or a fixture asks for: its own arguments (the argument of a plain helper is no request)."""
+    asks = node.name.startswith("test") or any("fixture" in ast.unparse(d) for d in node.decorator_list)
+    return {a.arg for a in node.args.args + node.args.kwonlyargs} if asks else set()
+
+
 def _reach(module: ast.Module, test: ast.FunctionDef) -> list:
-    """The test and every module-level function it names (a helper it calls, a fixture it takes), followed transitively."""
-    functions = {n.name: n for n in module.body if isinstance(n, ast.FunctionDef)}
+    """The test and every module-level function it names (a helper it calls, a fixture it takes), followed transitively. A fixture the module does not
+    define is taken from tools/tests/conftest.py when a reached test or fixture asks for it by an argument of that name (a local variable or the argument of a
+    helper called `series` is not a request); the module's own function wins, as in pytest."""
+    own = {n.name: n for n in module.body if isinstance(n, ast.FunctionDef)}
+    shared = {name: n for name, n in _conftest_functions().items() if name not in own}
     seen, todo = {}, [test]
     while todo:
         node = todo.pop()
         if node.name in seen:
             continue
         seen[node.name] = node
-        todo += [functions[name] for name in _names(node) if name in functions and name != node.name]
+        todo += [own[name] for name in _names(node) if name in own and name != node.name]
+        todo += [shared[name] for name in _requests(node) if name in shared and name != node.name]
     return list(seen.values())
 
 
@@ -189,4 +205,12 @@ def test_check_with_the_default_leaves_c18_out():
 def test_the_finder_sees_a_test_that_reruns_check_by_a_helper_and_a_fixture_and_skips_a_toy_a_stub_and_the_default(decorator, expected):
     found = restating_tests(ast.parse(SOURCE.replace("{decorator}", decorator)))
     assert found == expected
+    assert "test_check_of_the_series_is_expected_red" not in [name for name, _ in found]
+
+
+def test_a_fixture_of_conftest_counts_as_a_fixture_of_the_module():
+    source = SOURCE.replace("{decorator}", "").replace("@pytest.fixture\ndef series(tmp_path):\n    return REPO\n", "")
+    assert "def series" not in source
+    found = restating_tests(ast.parse(source))
+    assert ("test_the_series_passes_check", False) in found, found      # `series` is the fixture of conftest.py: it copies REPO
     assert "test_check_of_the_series_is_expected_red" not in [name for name, _ in found]
