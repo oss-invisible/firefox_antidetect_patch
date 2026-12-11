@@ -180,5 +180,71 @@
   "fix": "oss-invisible/firefox_antidetect_patch@d12fb082543aaf2f2e355dfed60c4601915bca2c",
   "pr": "oss-invisible/firefox_antidetect_patch#116",
   "added": "2026-12-09"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_floors_judge.py::test_a_pending_entry_does_not_block_another_branch",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the floors judge refused any branch that ran a case an entry of main's retired-cases.json retires, even while main ran it too: an entry that entered main before its removal blocked every other branch",
+  "fix": "oss-invisible/firefox_antidetect_patch@4b64861c29ad49d0e42ea4f1fad80035a21e539e",
+  "pr": "oss-invisible/firefox_antidetect_patch#120",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_floors_judge.py::test_a_branch_that_removes_the_case_of_a_pending_entry_is_green",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the branch that removes the case of one pending entry was red because it still ran the case of another pending entry, which main runs too",
+  "fix": "oss-invisible/firefox_antidetect_patch@4b64861c29ad49d0e42ea4f1fad80035a21e539e",
+  "pr": "oss-invisible/firefox_antidetect_patch#120",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_floors_judge.py::test_a_retired_case_that_came_back_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the floors judge did not tell a retired case that came back (an inert entry, main no longer runs the case, the branch runs it) from a case whose entry is pending",
+  "fix": "oss-invisible/firefox_antidetect_patch@4b64861c29ad49d0e42ea4f1fad80035a21e539e",
+  "pr": "oss-invisible/firefox_antidetect_patch#120",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_floors_judge.py::test_a_pending_entry_keeps_mains_test_ci_green",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "test_ci.py had a case red for any entry whose case it still ran, so the first step of a retirement (the entry on main, the removal after) made main's own test_ci.py red",
+  "fix": "oss-invisible/firefox_antidetect_patch@4b64861c29ad49d0e42ea4f1fad80035a21e539e",
+  "pr": "oss-invisible/firefox_antidetect_patch#120",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_regressions_rounds.py::test_the_checker_is_given_the_renames_of_each_registry",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the named hook tests judge gave main's checker only main's registries, so a regression row that a branch renames or moves had no result under its old name and the candidate was red by construction",
+  "fix": "oss-invisible/firefox_antidetect_patch@4b64861c29ad49d0e42ea4f1fad80035a21e539e",
+  "pr": "oss-invisible/firefox_antidetect_patch#120",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_xvfb_noreset.py::test_every_xvfb_run_of_the_workflows_keeps_its_server_when_the_last_client_leaves",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the xvfb-run of gate.yml, release.yml and xpcshell.yml started Xvfb without -noreset, so it regenerated when its last client left and closed a browser it had just accepted, which printed only 'cannot open display' (wrapper e2e 48680630126, probe 48692536402)",
+  "fix": "oss-invisible/firefox_antidetect_patch@4b64861c29ad49d0e42ea4f1fad80035a21e539e",
+  "pr": "oss-invisible/firefox_antidetect_patch#120",
+  "added": "2026-12-11"
  }
 ]
