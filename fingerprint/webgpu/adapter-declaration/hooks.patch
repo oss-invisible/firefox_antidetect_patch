@@ -139,22 +139,26 @@ index 9385c82abed17b64c4dd7a45f15d1d0a26cc791c..27b4c0bbda0cef5c8fed9b59feac7bc8
        FeatureStatus::Blocked,
        "WebGPU external textures are not supported on this Operating System",
 diff --git a/gfx/wgpu_bindings/src/server.rs b/gfx/wgpu_bindings/src/server.rs
-index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..4bd83ca4cbe664da4d1ac014a7d78a01f8b63b16 100644
+index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..5eb7740e6ee79eb7ee3d93bc61ede272aa39b261 100644
 --- a/gfx/wgpu_bindings/src/server.rs
 +++ b/gfx/wgpu_bindings/src/server.rs
-@@ -48,6 +48,11 @@ use windows::Win32::{Foundation, Graphics::Direct3D12};
+@@ -48,6 +48,10 @@ use windows::Win32::{Foundation, Graphics::Direct3D12};
  #[cfg(target_os = "linux")]
  use ash::{khr, vk};
  
 +#[path = "stealth_webgpu_env.rs"] mod stealth_webgpu_env; // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
 +use stealth_webgpu_env::StealthInstanceFlagsEnv as _; // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
-+
 +#[path = "stealth_webgpu_adapter.rs"] mod stealth_webgpu_adapter; // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
 +
  // The seemingly redundant u64 suffix helps cbindgen with generating the right C++ code.
  // See https://github.com/mozilla/cbindgen/issues/849#issuecomment-4759987548.
  
-@@ -338,7 +343,7 @@ pub extern "C" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {
+@@ -334,11 +338,12 @@ pub extern "C" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {
+         );
+         wgt::Backends::from_comma_list(&backends_pref)
+     };
++    let backends = stealth_webgpu_adapter::stealth_bundled_vulkan(backends); // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
+ 
      let mut instance_flags = (wgt::InstanceFlags::from_build_config()
          | wgt::InstanceFlags::AUTOMATIC_TIMESTAMP_NORMALIZATION
          | wgt::InstanceFlags::STRICT_WEBGPU_COMPLIANCE)

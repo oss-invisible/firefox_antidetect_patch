@@ -44,6 +44,95 @@ const MAX_NAVIGATION_STARTS = 100;
 
 const pageNetworkSymbol = Symbol('PageNetwork');
 
+// Stealthfox 2026-12-11: the bodies of the responses live on disk, not in the JS heap of the parent process. A page
+// held up to 100 MiB of them (MAX_RESPONSE_STORAGE_SIZE) as strings; now it holds one small entry per response and the
+// bytes are in `<local profile dir>/juggler-bodies/<page id>/<request id>`, outside cache2 and storage/ (the quota
+// manager and the HTTP cache never see them). The caps, the evictions and the markers are those they always were.
+const BODIES_DIR_NAME = 'juggler-bodies';
+
+function bodiesRoot() {
+  return PathUtils.join(PathUtils.localProfileDir, BODIES_DIR_NAME);
+}
+
+// A removal that never fails the caller: the files are the store of what the client may ask for, not a result.
+function removeDirectory(path) {
+  try {
+    return IOUtils.remove(path, {recursive: true, ignoreAbsent: true}).catch(() => {});
+  } catch (e) {
+    return Promise.resolve();
+  }
+}
+
+// What every write waits for: the leftovers of a crashed run are gone before the first byte of this run is written
+// (set by the NetworkObserver, the one start of Juggler's network).
+let bodiesRootReady = Promise.resolve();
+
+// The file of one response body. Bytes are appended in the order they arrive: every append is a step of one chain
+// (`ready` is its last step), and a step holds its bytes only until it ran. Nothing here is ever awaited by the
+// delivery of the bytes to the page.
+class BodyFile {
+  // `owner` is the set of the page's files that are not removed yet (PageNetwork._bodyFiles): the folder of the
+  // page is removed once the last of them has settled.
+  constructor(directory, name, owner) {
+    this.directory = directory;
+    this.path = PathUtils.join(directory, name);
+    this.ready = bodiesRootReady;
+    this.failed = false;
+    this._directoryMade = false;
+    this._removed = false;
+    this._reads = new Set();
+    this._owner = owner;
+    owner?.add(this);
+  }
+
+  append(bytes) {
+    this.ready = this.ready.then(async () => {
+      if (this._removed || this.failed)
+        return;
+      if (!this._directoryMade) {
+        await IOUtils.makeDirectory(this.directory, {createAncestors: true, ignoreExisting: true});
+        this._directoryMade = true;
+      }
+      // Mode "append" refuses to create the file: the first chunk creates it.
+      await IOUtils.write(this.path, bytes, {mode: 'appendOrCreate'});
+    }).catch(() => {
+      this.failed = true;
+    });
+  }
+
+  // The bytes, after the last write. A read under way holds the removal back.
+  read() {
+    const read = this.ready.then(() => {
+      if (this.failed)
+        throw new Error('The body of the response could not be written to disk');
+      return IOUtils.read(this.path);
+    });
+    const tracked = read.catch(() => {}).then(() => this._reads.delete(tracked));
+    this._reads.add(tracked);
+    return read;
+  }
+
+  // The file goes once its queued writes and the reads under way are done. Said once.
+  remove() {
+    if (this._removed)
+      return;
+    this._removed = true;
+    this.ready = this.ready
+        .then(() => Promise.all([...this._reads]))
+        .then(() => IOUtils.remove(this.path, {ignoreAbsent: true}))
+        .catch(() => {})
+        .then(() => this._owner?.delete(this));
+  }
+}
+
+// The bytes of a file as the binary string they always were (one char per byte).
+function toBinaryString(bytes) {
+  const parts = [];
+  for (let at = 0; at < bytes.length; at += 32768)
+    parts.push(String.fromCharCode.apply(null, bytes.subarray(at, at + 32768)));
+  return parts.join('');
+}
+
 // What tells a channel once the request that followed it holds no channel (NetworkRequest._ended): its id, or that it has
 // none. Only an HTTP channel has an id, and the one channel that is not HTTP a request's listener is ever on is the one a
 // redirect of it arrives on (NetworkObserver._onRedirect). `instanceof` asks the engine's object for the interface: the
@@ -80,6 +169,9 @@ export class PageNetwork {
     // response.text() is refused, and the traces and the HARs come out with empty bodies
     // without telling anyone.
     this._responseStorage = new ResponseStorage(MAX_RESPONSE_STORAGE_SIZE, MAX_RESPONSE_STORAGE_SIZE / 10);
+    // Stealthfox 2026-12-11: the files of this page's bodies that are not removed yet (BodyFile).
+    this._bodyFiles = new Set();
+    this._bodiesWritten = false;
     this._requestInterceptionEnabled = false;
     // This is requestId => NetworkRequest map, only contains requests that are
     // awaiting interception action (abort, resume, fulfill) over the protocol.
@@ -97,10 +189,16 @@ export class PageNetwork {
     this._responseStorage?.evictBeforeNavigation(navigationId);
   }
 
+  // Stealthfox 2026-12-11: a promise, the bytes are read from the file (Network.getResponseBody awaits it).
   getResponseBody(requestId) {
     if (!this._responseStorage)
       throw new Error('Responses are not tracked for the given browser');
     return this._responseStorage.getBase64EncodedResponse(requestId);
+  }
+
+  // The folder of the bodies of this page: one per page, inside the root Juggler cleans at its start and at quit.
+  _bodiesDirectory() {
+    return PathUtils.join(bodiesRoot(), this._target.id());
   }
 
   combinedExtraHTTPHeaders() {
@@ -160,6 +258,19 @@ export class PageNetwork {
     this._responseStorage.dispose();
     if (this._target[pageNetworkSymbol] === this)
       delete this._target[pageNetworkSymbol];
+    // Stealthfox 2026-12-11: the folder of the page goes once the writes in flight have settled (a write that lands
+    // after the removal of its folder would leave a file nobody owns until the next start).
+    if (this._bodiesWritten) {
+      const files = [...this._bodyFiles];
+      this._bodyFiles.clear();
+      Promise.allSettled(files.map(file => file.ready)).then(() => {
+        try {
+          return removeDirectory(this._bodiesDirectory());
+        } catch (e) {
+          return undefined;
+        }
+      });
+    }
   }
 }
 
@@ -179,8 +290,14 @@ class NetworkRequest {
     this.requestId = httpChannel.channelId + '';
     this.navigationId = httpChannel.isMainDocumentChannel && loadInfo ? helper.toProtocolNavigationId(loadInfo.jugglerLoadIdentifier) : undefined;
 
-    // Stealthfox 2026-08-30: put back with the reading of the bodies.
-    this._responseBodyChunks = [];
+    // Stealthfox 2026-08-30: put back with the reading of the bodies. Stealthfox 2026-12-11: no chunk is kept here:
+    // the bytes go to the file of the request (BodyFile, made at its first chunk), and only the length is counted.
+    this._responseBodySize = 0;
+    this._bodyFile = null;
+    // The file was given up (the response passed the cap, or the request ended without storing its body): no byte
+    // after that is written.
+    this._bodyGivenUp = false;
+    this._bodyLost = false;
     // Set by NetworkObserver._onServiceWorkerResponse when a service worker
     // answered this request; read once, when the response is reported.
     this._fulfilledByServiceWorker = false;
@@ -545,16 +662,56 @@ class NetworkRequest {
     const sStream = new StorageStream(8192, aCount, null);
     const oStream = new BinaryOutputStream(sStream.getOutputStream(0));
 
-    // Copy received data as they come.
-    const data = iStream.readBytes(aCount);
-    this._responseBodyChunks.push(data);
-
-    oStream.writeBytes(data, aCount);
+    // Stealthfox 2026-12-11: the bytes are read as they are (an ArrayBuffer), not as a string. They go to the listener
+    // first, as they always did; the copy for the client is queued after that, and nothing here waits for it.
+    const buffer = new ArrayBuffer(aCount);
+    const bytesRead = iStream.readArrayBuffer(aCount, buffer);
+    const bytes = new Uint8Array(buffer, 0, bytesRead);
+    oStream.writeByteArray(bytes);
     try {
       this._originalListener.onDataAvailable(aRequest, sStream.newInputStream(0), aOffset, aCount);
     } catch (e) {
       // Be ready to original listener exceptions.
     }
+    try {
+      this._keepBody(bytes);
+    } catch (e) {
+      // The copy for the client is lost, never the delivery.
+      // Stealthfox 2026-12-11: the loss is remembered, so that the entry made at the stop is answered as evicted: a body
+      // that was never kept must not come back as an empty one.
+      this._bodyLost = true;
+      this._giveUpBodyFile();
+    }
+  }
+
+  // The chunk joins the file of the request, behind the ones before it. Over the cap of one response (the same
+  // number as ever: ResponseStorage._maxResponseSize) the file is deleted and nothing more is written: the response is
+  // stored as an "evicted" marker, only its length goes on counting.
+  _keepBody(bytes) {
+    this._responseBodySize += bytes.length;
+    if (this._bodyGivenUp)
+      return;
+    const pageNetwork = this._pageNetwork;
+    if (!pageNetwork) {
+      this._giveUpBodyFile();
+      return;
+    }
+    if (this._responseBodySize > pageNetwork._responseStorage._maxResponseSize) {
+      this._giveUpBodyFile();
+      return;
+    }
+    if (!this._bodyFile) {
+      pageNetwork._bodiesWritten = true;
+      this._bodyFile = new BodyFile(pageNetwork._bodiesDirectory(), this.requestId, pageNetwork._bodyFiles);
+    }
+    this._bodyFile.append(bytes);
+  }
+
+  _giveUpBodyFile() {
+    this._bodyGivenUp = true;
+    const file = this._bodyFile;
+    this._bodyFile = null;
+    file?.remove();
   }
 
   // nsIStreamListener
@@ -605,17 +762,19 @@ class NetworkRequest {
       // For requests with internal redirect (e.g. intercepted by Service Worker),
       // we do not get onResponse normally, but we do get nsIRequestObserver notifications.
       this._sendOnResponse(false);
-      // Stealthfox 2026-08-30: put back.
-      const body = this._responseBodyChunks.join('');
+      // Stealthfox 2026-08-30: put back. Stealthfox 2026-12-11: the entry holds the file of the body and its length.
       const pageNetwork = this._pageNetwork;
-      if (pageNetwork)
-        pageNetwork._responseStorage.addResponseBody(this, body);
+      if (pageNetwork) {
+        const file = this._bodyFile;
+        // The entry owns the file from here (a request that ends later does not remove it).
+        this._bodyFile = null;
+        this._bodyGivenUp = true;
+        pageNetwork._responseStorage.addResponseBody(this, file, this._responseBodySize, this._bodyLost);
+      }
       this._sendOnRequestFinished();
     } else {
       this._sendOnRequestFailed(aStatusCode);
     }
-
-    delete this._responseBodyChunks;
   }
 
   _shouldIntercept() {
@@ -816,6 +975,8 @@ class NetworkRequest {
     // The engine may keep this object (the listener and the callbacks of a channel that is still running) long after the
     // end: it holds neither the page nor a channel (as upstream's `_releaseReferences`). `_originalListener` and
     // `_previousCallbacks` stay: they are the chain the channel owns, which a channel that is still running goes on calling.
+    // Stealthfox 2026-12-11: a body that was not stored (a failed request, a hop of a redirect, a page that went) is not kept.
+    this._giveUpBodyFile();
     this._channelIdsAtEnd = {
       current: this.httpChannel?.channelId,
       hop: this._hopChannel ? channelIdOrNotHttp(this._hopChannel) : undefined,
@@ -938,7 +1099,23 @@ export class NetworkObserver {
       // Gecko notifies it for every http channel right after its listener's OnStopRequest, whether the listener got
       // one or not (nsIHttpProtocolHandler.idl, HttpBaseChannel::DoNotifyListener).
       helper.addObserver(this._onStopRequest.bind(this), 'http-on-stop-request'),
+      // Stealthfox 2026-12-11: nothing of the bodies on disk outlives the browser.
+      helper.addObserver(() => {
+        try {
+          removeDirectory(bodiesRoot());
+        } catch (e) {
+          // No profile folder to ask for: nothing was written.
+        }
+      }, 'quit-application'),
     ];
+
+    // Stealthfox 2026-12-11: the leftovers of a run that crashed go before this run writes its first body (the profile
+    // is locked by one process, so nothing under the root belongs to anyone else). Every file waits for this.
+    try {
+      bodiesRootReady = removeDirectory(bodiesRoot());
+    } catch (e) {
+      bodiesRootReady = Promise.resolve();
+    }
   }
 
   // The one line that says why channels wait (see EarlyProxyHold.noteHeld, which
@@ -1393,7 +1570,19 @@ class ResponseStorage {
     this._navigationStarts = new Map();
   }
 
-  // The page is gone: nothing is kept.
+  // Stealthfox 2026-12-11: an entry is {file, size, encodings, navigationId, sequence}: `file` is the BodyFile (its `path` and
+  // `ready`, the promise of the last write), `size` the length of the body in bytes: every sum below is made of sizes. An
+  // evicted entry holds no file and a size of 0, and its file is removed in the background.
+  _evict(response) {
+    this._totalSize -= response.size;
+    response.size = 0;
+    response.encodings = [];
+    response.evicted = true;
+    response.file?.remove();
+    response.file = null;
+  }
+
+  // The page is gone: nothing is kept (the files go with the folder of the page, PageNetwork.dispose).
   dispose() {
     this._responses.clear();
     this._navigationStarts.clear();
@@ -1426,10 +1615,7 @@ class ResponseStorage {
         continue;
       if (response.navigationId === navigationId || response.sequence > boundary)
         continue;
-      this._totalSize -= response.body.length;
-      response.body = '';
-      response.encodings = [];
-      response.evicted = true;
+      this._evict(response);
     }
     this._trimEntries();
   }
@@ -1446,16 +1632,21 @@ class ResponseStorage {
     for (const [requestId, response] of this._responses) {
       if (this._responses.size <= this._maxEntries)
         return;
-      this._totalSize -= response.body.length;
+      this._totalSize -= response.size;
+      response.file?.remove();
       this._responses.delete(requestId);
     }
   }
 
-  addResponseBody(request, body) {
-    if (body.length > this._maxResponseSize) {
+  // `file` is the BodyFile of the response (null for a body of no bytes, or one that was given up) and `size` its length.
+  // Stealthfox 2026-12-11: `lost` says the copy of the bytes was lost while they arrived (not that the body was over the cap): the
+  // entry counts its size as any body, as the body held in memory would, and answers as an evicted one.
+  addResponseBody(request, file, size, lost = false) {
+    if (size > this._maxResponseSize) {
+      file?.remove();
       this._responses.set(request.requestId, {
         evicted: true,
-        body: '',
+        size: 0,
         sequence: ++this._sequence,
       });
       this._trimEntries();
@@ -1467,13 +1658,11 @@ class ResponseStorage {
       const encodingHeader = request.httpChannel.getResponseHeader("Content-Encoding");
       encodings = encodingHeader.split(/\s*\t*,\s*\t*/);
     }
-    this._responses.set(request.requestId, {body, encodings, navigationId: request.navigationId, sequence: ++this._sequence});
-    this._totalSize += body.length;
+    this._responses.set(request.requestId, {file, size, encodings, lost, navigationId: request.navigationId, sequence: ++this._sequence});
+    this._totalSize += size;
     if (this._totalSize > this._maxTotalSize) {
       for (let [requestId, response] of this._responses) {
-        this._totalSize -= response.body.length;
-        response.body = '';
-        response.evicted = true;
+        this._evict(response);
         if (this._totalSize < this._maxTotalSize)
           break;
       }
@@ -1481,13 +1670,23 @@ class ResponseStorage {
     this._trimEntries();
   }
 
-  getBase64EncodedResponse(requestId) {
+  async getBase64EncodedResponse(requestId) {
     const response = this._responses.get(requestId);
     if (!response)
       throw new Error(`Request "${requestId}" is not found`);
     if (response.evicted)
       return {base64body: '', evicted: true};
-    let result = response.body;
+    // Stealthfox 2026-12-11: a copy that could not be written, was lost, or was taken from the disk is an evicted body, never an error
+    // and never an empty body: the client asked for what the browser no longer holds.
+    if (response.lost)
+      return {base64body: '', evicted: true};
+    let result;
+    try {
+      // The file is asked for before anything is awaited: an eviction that comes while the bytes are read waits for the read.
+      result = response.file ? toBinaryString(await response.file.read()) : '';
+    } catch (e) {
+      return {base64body: '', evicted: true};
+    }
     if (response.encodings && response.encodings.length) {
       for (const encoding of response.encodings)
         result = convertString(result, encoding, 'uncompressed');

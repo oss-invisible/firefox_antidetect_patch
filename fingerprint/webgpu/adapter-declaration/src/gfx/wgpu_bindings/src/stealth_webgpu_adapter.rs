@@ -18,9 +18,34 @@
 //! the page asked for. A compositor adapter that was found is left alone, and
 //! so is a page that asked for the fallback itself (it takes the generic path).
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 extern "C" {
     fn stealth_webgpu_engine_active() -> bool;
+}
+
+#[cfg(target_os = "linux")]
+extern "C" {
+    fn stealth_webgpu_bundled_vulkan() -> bool;
+}
+
+/// Runs in `wgpu_server_new` on the backends it chose, before wgpu looks for a
+/// Vulkan loader. On Linux with the engine on, the bundled Vulkan driver is
+/// mapped here, under the loader's name (dom/webgpu StealthWebGPUDeclaration),
+/// so that wgpu-hal's `dlopen("libvulkan.so.1")` is answered by it. When it
+/// cannot be mapped, Vulkan leaves the backends: no adapter rather than the
+/// host's. Engine off, or another OS: the backends are returned as they came.
+pub(super) fn stealth_bundled_vulkan(backends: wgt::Backends) -> wgt::Backends {
+    #[cfg(target_os = "linux")]
+    {
+        if backends.contains(wgt::Backends::VULKAN)
+            && unsafe { stealth_webgpu_engine_active() }
+            && !unsafe { stealth_webgpu_bundled_vulkan() }
+        {
+            log::warn!("The bundled Vulkan driver cannot be mapped: no Vulkan adapter");
+            return backends.difference(wgt::Backends::VULKAN);
+        }
+    }
+    backends
 }
 
 /// Runs after the server's compositor search in `RequestAdapter`. `result`

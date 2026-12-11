@@ -130,7 +130,7 @@
   "removed": "#if !defined(XP_WIN) && !defined(XP_MACOSX)",
   "test": "gtest:StealthWebGPUBundledVulkan.AllowWebGPUFollowsTheBundledVulkan",
   "anchor": "if (!IsGfxInfoStatusOkay(nsIGfxInfo::FEATURE_WEBGPU_EXTERNAL_TEXTURE, ...)) { ... }",
-  "why": "the preload fails if a host Vulkan loader is already mapped, and gfxInfo of the external texture may open one: moving it higher (wrapping SetAllowWebGPU) could change the outcome (G18); it must stay before the force-disable #if",
+  "why": "the decision answers false when a host Vulkan loader is already mapped, and gfxInfo of the external texture may open one: moving it higher (wrapping SetAllowWebGPU) could change the outcome (G18); it must stay before the force-disable #if",
   "exception": "same hunk as the approved `#if ... && 0` line (G35, approved by the pm: fingerprint/webgpu/adapter-declaration, 2b): the pair is one rewrite of Mozilla's `#if` line, which stays as it is today",
   "reason_kind": "macro",
   "pm": "approvato"
@@ -169,6 +169,14 @@
   "form": "registration",
   "line": "#[path = \"stealth_webgpu_adapter.rs\"] mod stealth_webgpu_adapter; // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
   "test": "gtest:StealthWebGPUAdapter.NoCompositorAdapterIsTheSoftwareOne"
+ },
+ {
+  "file": "gfx/wgpu_bindings/src/server.rs",
+  "function": "pub extern \"C\" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {",
+  "kind": "add",
+  "form": "rewire",
+  "line": "    let backends = stealth_webgpu_adapter::stealth_bundled_vulkan(backends); // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
+  "test": "gtest:StealthWebGPUBundledVulkan.StartupLeavesTheDriverToTheFirstServer"
  },
  {
   "file": "gfx/wgpu_bindings/src/server.rs",
