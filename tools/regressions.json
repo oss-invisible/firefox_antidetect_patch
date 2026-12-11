@@ -257,5 +257,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@d0fc6a3cab9a3cf129d7732860f32d5df5f75665",
   "pr": "oss-invisible/firefox_antidetect_patch#120",
   "added": "2026-12-11"
+ },
+ {
+  "test": "tools/tests/test_hook_forms.py::test_rewire_in_rust_a_let_that_shadows_the_variable_with_a_call_of_ours_that_takes_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the hook contract had no form for a Rust rewire: a let binding is not mutable, so the one line of ours that passes a variable through a call of ours is the shadowing let x = stealth_f(x);, which the contract called unknown (rule C21)",
+  "fix": "oss-invisible/firefox_antidetect_patch@5df3a5c4cb0e27322bbabc33fdd79b7e54ed870f",
+  "pr": "oss-invisible/firefox_antidetect_patch#121",
+  "added": "2026-12-11"
  }
 ]
