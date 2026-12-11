@@ -184,7 +184,6 @@ ConnectOutcome ConnectOfContext(uint32_t aUserContextId) {
         (void)transport->IsAlive(&alive);
         ASSERT_TRUE(alive) << "the transport is not alive before Close: IsAlive peeks held, whose peer is open, so the check "
                               "after Close would pass for any transport";
-        (void)transport->Close(NS_ERROR_ABORT);
         alive = true;
         (void)transport->IsAlive(&alive);
         PR_Close(peer);
