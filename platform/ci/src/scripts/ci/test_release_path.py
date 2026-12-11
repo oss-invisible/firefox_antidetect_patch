@@ -916,8 +916,8 @@ def group_stage_package(doc) -> list:
         print("skip  stage_package.sh: bash, Linux only")
         return out
     code, said, ran = stage_case(differ=False, prove=False)
-    out.append(("package: it runs stage-package in the objdir, and nothing else (%s)" % ran,
-                code == 0 and ran == ["make -C %s stage-package" % ran[0].split()[2]] if ran else False))
+    ok = code == 0 and ran == ["make -C %s stage-package" % ran[0].split()[2]] if ran else False
+    out.append(("package: it runs stage-package in the objdir, and nothing else" + ("" if ok else " (%s)" % ran), ok))
     code, said, ran = stage_case(differ=False, prove=True)
     out.append(("package: the proof runs mach package after it and passes on the same tree, file for file and link for link",
                 code == 0 and [r.split()[0] for r in ran] == ["make", "mach"] and "proved" in said and "3 entries" in said))

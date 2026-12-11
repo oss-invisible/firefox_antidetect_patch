@@ -1357,9 +1357,10 @@ def group_node_deps():
         asked = (tmp / "asked").read_text(encoding="utf-8") if (tmp / "asked").is_file() else ""
         manifest = (tmp / "out" / "MANIFEST").read_text(encoding="utf-8") if (tmp / "out" / "MANIFEST").is_file() else ""
     install = next((line for line in asked.splitlines() if "[install]" in line), "")
-    out.append(("node deps: a package=version entry of the list reaches apt-get as one word, comments out, and the MANIFEST names it (%s)" % (done.stderr.strip()[-200:] or install),
-                done.returncode == 0 and install.endswith("[curl][glslang-tools=14.0.0-2][cmake]") and "[glslang-tools=0]" not in install
-                and "packages curl glslang-tools=14.0.0-2 cmake" in manifest))
+    ok = (done.returncode == 0 and install.endswith("[curl][glslang-tools=14.0.0-2][cmake]") and "[glslang-tools=0]" not in install
+          and "packages curl glslang-tools=14.0.0-2 cmake" in manifest)
+    out.append(("node deps: a package=version entry of the list reaches apt-get as one word, comments out, and the MANIFEST names it"
+                + ("" if ok else " (%s)" % (done.stderr.strip()[-200:] or install)), ok))
     # The bootstrap's own fetch, against a file that is not the pinned one: it stops, by name.
     begin = bootstrap.index("fetch() {")
     fetch = bootstrap[begin:bootstrap.index("\n}\n", begin) + 3]
@@ -1904,13 +1905,14 @@ def group_node_deps_sources():
                     done.returncode == 0 and uris == ["http://one.example/ubuntu", "http://two.example/ubuntu", "http://three.example/ubuntu"]))
         gone = (tmp / "absent" / "nowhere.sources").as_posix() + " " + (tmp / "absent" / "nowhere.list").as_posix()
         done, cap, _ = run(tmp, "absent", {}, sources=gone)
-        out.append(("node deps, sources: configuration that cannot be read is a red naming what was looked for, with no archive taken from anywhere else and apt never run (%s)"
-                    % done.stderr.strip()[-250:],
-                    done.returncode != 0 and "no apt configuration to take the archive from" in done.stderr and "nowhere.sources" in done.stderr and "nowhere.list" in done.stderr
-                    and cap == "" and "ubuntu.com" not in done.stdout + done.stderr and "packages from" not in done.stdout))
+        ok = (done.returncode != 0 and "no apt configuration to take the archive from" in done.stderr and "nowhere.sources" in done.stderr and "nowhere.list" in done.stderr
+              and cap == "" and "ubuntu.com" not in done.stdout + done.stderr and "packages from" not in done.stdout)
+        out.append(("node deps, sources: configuration that cannot be read is a red naming what was looked for, with no archive taken from anywhere else and apt never run"
+                    + ("" if ok else " (%s)" % done.stderr.strip()[-250:]), ok))
         done, cap, _ = run(tmp, "nosecurity", {"ubuntu.sources": deb822.replace("noble-security", "noble-other")})
-        out.append(("node deps, sources: a pocket that no enabled deb entry names is a red naming the pocket and the files, with apt never run (%s)" % done.stderr.strip()[-250:],
-                    done.returncode != 0 and "no enabled deb entry for the pocket(s) noble-security" in done.stderr and "ubuntu.sources" in done.stderr and cap == ""))
+        ok = done.returncode != 0 and "no enabled deb entry for the pocket(s) noble-security" in done.stderr and "ubuntu.sources" in done.stderr and cap == ""
+        out.append(("node deps, sources: a pocket that no enabled deb entry names is a red naming the pocket and the files, with apt never run"
+                    + ("" if ok else " (%s)" % done.stderr.strip()[-250:]), ok))
         done, cap, manifest = run(tmp, "override", {"ubuntu.sources": deb822}, env_extra={"NODE_DEPS_ARCHIVE": "file:/srv/archive"})
         out.append(("node deps, sources: NODE_DEPS_ARCHIVE stays an explicit override, one archive for the three pockets, the configuration not read (%s)"
                     % (done.stderr.strip()[-200:] or cap.splitlines()),

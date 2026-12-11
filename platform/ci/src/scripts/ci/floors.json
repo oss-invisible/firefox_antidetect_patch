@@ -26,5 +26,6 @@
   "test_red_on_old": 58,
   "test_release_graph_unchanged": 4,
   "test_known_defects": 53,
-  "test_xvfb_noreset": 3
+  "test_xvfb_noreset": 3,
+  "test_titles_are_constant": 8
 }

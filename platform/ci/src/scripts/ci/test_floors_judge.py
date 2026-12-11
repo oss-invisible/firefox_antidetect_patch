@@ -126,7 +126,8 @@ def cases() -> list:
     add("floors judge: of two entries only the live one counts: down 2 is green, down 5 (the inert 3 added) is red",
         run({"test_a": 8, "test_b": 5}, main, [entry(case="gone", count=2), entry(case="old", count=3)], {}, main_titles={"test_a": ["gone"]})[0] == 0 and code == 1)
     code, said = run({"test_a": 8, "test_b": 5}, main, live, {}, main_titles=None)
-    add("floors judge: a --main-titles that is not there is red (%s)" % said.strip()[:90], code == 1 and "the titles main runs cannot be read" in said)
+    ok = code == 1 and "the titles main runs cannot be read" in said
+    add("floors judge: a --main-titles that is not there is red" + ("" if ok else " (%s)" % said.strip()[:90]), ok)
     code, said = run({"test_a": 8, "test_b": 5}, main, live, {}, main_titles="{not json")
     add("floors judge: a --main-titles that cannot be read is red, and so is one that is not an object", code == 1 and "the titles main runs cannot be read" in said
         and run({"test_a": 8, "test_b": 5}, main, live, {}, main_titles="[]")[0] == 1)
