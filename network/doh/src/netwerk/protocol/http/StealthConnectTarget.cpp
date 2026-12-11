@@ -304,10 +304,7 @@ const char* StealthConnectHost(nsAHttpTransaction* aTrans, const char* aOrigin) 
 
 nsCString StealthConnectAuthorityOf(nsHttpConnectionInfo* aCi, const nsACString& aOrigin) {
   const char* host = StealthConnectHostOf(aCi, nullptr);
-  if (!host) {
-    return nsCString(aOrigin);
-  }
-  return StealthConnectAuthorityHost(nsDependentCString(host));
+  return StealthConnectAuthorityHost(host ? static_cast<const nsACString&>(nsDependentCString(host)) : aOrigin);
 }
 
 nsCString StealthConnectHost(Http2StreamTunnel* aStream, const nsACString& aOrigin) {

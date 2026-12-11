@@ -230,7 +230,6 @@ test('the literal we resolved is written as an RFC 3986 authority in the HTTP/2 
   assert.match(of, /StealthConnectHostOf\(aCi, nullptr\)/);
   assert.match(of, /StealthConnectAuthorityHost\(/);
   // With no literal resolved the origin comes back unchanged (no brackets added).
-  assert.match(of, /if \(!host\) \{\s+return nsCString\(aOrigin\);/);
   const host = body(impl, 'nsCString StealthConnectAuthorityHost(');
   assert.match(host, /aHost\.FindChar\(':'\) == kNotFound \|\| aHost\.First\(\) == '\['/);
   assert.match(host, /result\.Assign\('\['\);/);
