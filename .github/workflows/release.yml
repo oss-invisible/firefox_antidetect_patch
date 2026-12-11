@@ -31,13 +31,12 @@
 # Its verdict is `red-on-old-verdict`: green when the build ended and each leg produced its gtest reports, whatever they say. Its plan is the artifact
 # `release-plan` (release-plan.json: the plan's outputs, series_commit and run_id), read with the `gtest-reports-*` artifacts by a registry tool.
 #
-# WHO COMPILES: the two x86_64 legs ONLY on Latitude.sh servers, at the same time, each on its
-# own, on a single-job runner with a label of its own. No linux-arm64 from firefox-56 on
-# (owner's decision, 2026-11-04): always both legs, no choice. Gates and tests stay on GitHub's runners, with the
-# binaries from the artifacts. `node` turns the nodes on: if either cannot, the run fails.
-# `watch-*` turn each node off as its leg ends, and fail the run (`infrastructure: node lost (<legs>, <reason>)`) if a machine is
-# lost, which nothing re-launches; `stop-node` makes sure both are off. All on GitHub's runners with the API key, which
-# never reaches a node (scripts/ci/latitude_node.py, scripts/ci/test_release_builder.py).
+# WHO COMPILES: the two x86_64 legs ONLY on Ubicloud's managed runners (scripts/ci/legs.py: 30 vCPU, 120 GB of RAM, 400 GB of disk, Ubuntu 24.04), at the same
+# time, one VM per leg and one job per VM. No linux-arm64 from firefox-56 on (owner's decision, 2026-11-04): always both legs, no choice. Gates and tests stay
+# on GitHub's runners, with the binaries from the artifacts. What a leg needs of its machine, the leg does itself, in its own steps: its apt packages (resolved
+# against its own image), its toolchains by version and sha256, the closed directories of the series, and a memory ceiling that makes an out-of-memory kill take
+# the build and not the VM (scripts/ci/leg_apt_closure.sh, leg_toolchain.sh, leg_memcap.sh, scripts/ci/test_release_builder.py). A VM that is lost is a build job
+# that fails, and a failed leg is re-run alone, with a re-run of failed jobs.
 # ─────────────────────────────────────────────────────────────────────────────
 name: release
 run-name: ${{ github.event_name == 'workflow_dispatch' && format('{0} (by hand)', inputs.kind) || format('candidate on {0} ({1})', github.ref_name, github.event_name) }}
@@ -150,10 +149,6 @@ jobs:
       # The green run whose build is this tree, when there is one (scripts/ci/reuse_run.py): empty, the run builds.
       reuse_run_id: ${{ steps.reuse.outputs.reuse_run_id }}
       matrix: ${{ steps.matrix.outputs.matrix }}
-      # What a leg's runs-on needs, known here so that it reads no matrix job's output, which
-      # overwrite each other. A rerun of failed jobs reuses it: it no longer matches.
-      attempt: ${{ github.run_attempt }}
-      node_label: latitude-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: The series (this repository, this commit)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -302,11 +297,11 @@ jobs:
           fi
           python3 "$TOOL" wrapper-refs --wrapper .wrapper --root .series
 
-  # Every check that guards main, BEFORE a node is turned on (a server is an hour paid whatever it does): checks.yml, the same file series.yml
+  # Every check that guards main, BEFORE a leg starts (a machine is an hour paid whatever it does): checks.yml, the same file series.yml
   # calls on every pull request and every push to main. Nothing is first run on main (docs/decisions/ci-07 of the series). It holds the series'
   # rules, the proof that the series gives the declared tree, the births, the core's checks, the noreply identity, the plan's own tests and what does not
   # read the binary (asset names, upstream source, build files, Juggler's tests, the release scripts). A candidate on a latitude/* branch, a push to
-  # main, the weekly run and a release all run it: no `if` skips it. It starts after the `plan` (it takes the core the plan resolved); the node waits for both.
+  # main, the weekly run and a release all run it: no `if` skips it. It starts after the `plan` (it takes the core the plan resolved); the legs wait for both.
   checks:
     needs: plan
     # A red-on-old run proves tests red on old code and merges nothing: the checks guard main, and a never-merged branch fails some of them by design.
@@ -347,9 +342,9 @@ jobs:
           REF: ${{ github.ref }}
         run: python3 .series/platform/ci/src/scripts/ci/supersede.py --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --ref "$REF"
 
-  # The guard that a newer push has not replaced this run (scripts/ci/still_head.py): after the checks, before the node, as the last step of
+  # The guard that a newer push has not replaced this run (scripts/ci/still_head.py): after the checks, before the legs, as the last step of
   # `checks` used to be. It is here and not in checks.yml: it needs `actions: write` to cancel this very run (a called workflow cannot hold more
-  # permissions than its caller gives it, and this job is the only one that has them), the node must wait for it, and it means nothing for a pull request.
+  # permissions than its caller gives it, and this job is the only one that has them), the legs must wait for it, and it means nothing for a pull request.
   still-head:
     name: still-head
     needs: [checks]
@@ -368,8 +363,8 @@ jobs:
           sparse-checkout: platform/ci/src/scripts/ci/still_head.py
           sparse-checkout-cone-mode: false
       # A newer push to the branch has replaced this candidate (the rule is "a new push cancels the old proof"; the job `supersede` of
-      # the newer run cancels the older ones that hold no compile, this catches the one that started in the seconds between). Cancelled HERE, before `node` starts:
-      # the sleep keeps this job running until the cancel has landed, because a job that ended would let the node start. Exit 2 (the head could
+      # the newer run cancels the older ones that hold no compile, this catches the one that started in the seconds between). Cancelled HERE, before the legs start:
+      # the sleep keeps this job running until the cancel has landed, because a job that ended would let them start. Exit 2 (the head could
       # not be read) goes on.
       - name: Still the head of the branch
         shell: bash
@@ -419,89 +414,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Turns each leg's node on, on its own machine (scripts/ci/latitude_node.py). If either
-  # cannot, the run fails: nothing else compiles a leg, the build is skipped, and
-  # stop-node turns off what did come up. fail-fast is off so that
-  # the run names every machine it could not have. The legs are test_release_builder.py's
-  # to hold to scripts/ci/legs.py.
-  node:
-    name: node
-    needs: [plan, checks, still-head]
-    # A rerun of failed jobs has no watch and no label to run on: nothing to turn on for it. Whatever its ancestors did, named here: a red-on-old run skips the checks and
-    # the guard (a skipped ancestor skips a job with no status function), every other run needs both green, as success() asked.
-    if: >-
-      !cancelled() && needs.plan.result == 'success'
-      && (needs.checks.result == 'success' && needs.still-head.result == 'success'
-      || needs.plan.outputs.kind == 'red-on-old' && needs.checks.result == 'skipped' && needs.still-head.result == 'skipped')
-      && needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''
-    runs-on: ubuntu-24.04
-    environment: latitude-builder
-    # 85 minutes = latitude_node.PROVISION_DEADLINE_S (4800 s: the capacity wait of 4200 s, which is the longest hold of a node by a full run measured, 66.8 min in run
-    # 45499190667, with margin, plus the 600 s reserve) + 5 minutes for the steps of this job around it. A run waiting for a node holds none: only these runner minutes.
-    # test_latitude_node.py holds the relation between this number and the constants.
-    timeout-minutes: 85
-    permissions: { actions: read, contents: read }
-    steps:
-      - name: The series (this repository, this commit)
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { path: .series, fetch-depth: 1 }
-      # The closed directories of the series (CLOSED.json: files that live in a private repository), fetched on this GitHub runner with a read-only deploy key and
-      # checked against the pinned tree_sha256, BEFORE a node is ordered: a missing key or a tree that is not the pinned one costs no paid hour. `prepare` sends
-      # them to the node (latitude_node.py send_closed), which never holds the key: the build reads them from NODE_CLOSED. The key is in this step's env only.
-      - name: The closed directories of the series, fetched here for the node
-        id: closed
-        env:
-          CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
-        run: python3 .series/platform/ci/src/scripts/ci/fetch_closed.py --series .series --into "$RUNNER_TEMP/closed-source" --require-key
-      # The node's apt packages are resolved against the node's OWN image, at its start, and kept per image state and list: a closure fixed once
-      # (as if nothing were installed) failed on a provider image newer than it, where libpam-systemd asked for systemd (= 8.18) and 8.19 was
-      # installed. `up` reads the node's dpkg database and names the closure; a miss is resolved here, on this runner, and kept; `prepare` sends it.
-      # A failure in any step fails the job, and stop-node turns the node off.
-      - name: Turn the run's node on and read its package state
-        id: up
-        env:
-          LATITUDE_API_KEY: ${{ secrets.LATITUDE_API_KEY }}
-          LATITUDE_PROJECT: ${{ secrets.LATITUDE_PROJECT }}
-          # Sites not to take for now (latitude_node.py): a variable of the environment, empty normally.
-          LATITUDE_EXCLUDE_SITES: ${{ vars.LATITUDE_EXCLUDE_SITES }}
-          RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 .series/platform/ci/src/scripts/ci/latitude_node.py up \
-            --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --work "$RUNNER_TEMP/build-node"
-      - name: The node's closure of packages, from the cache
-        id: closure
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/node-debs
-          key: node-debs-${{ steps.up.outputs.key }}
-      - name: Resolve the closure against the node's own image
-        if: steps.closure.outputs.cache-hit != 'true'
-        timeout-minutes: 15
-        run: bash .series/platform/ci/src/scripts/ci/node_deps_resolve.sh "$RUNNER_TEMP/build-node/dpkg-status" "$RUNNER_TEMP/node-debs"
-      - name: Keep the closure
-        if: steps.closure.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/node-debs
-          key: node-debs-${{ steps.up.outputs.key }}
-      - name: Prepare the node, start one runner per leg
-        env:
-          LATITUDE_API_KEY: ${{ secrets.LATITUDE_API_KEY }}
-          LATITUDE_PROJECT: ${{ secrets.LATITUDE_PROJECT }}
-          RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
-          GH_TOKEN: ${{ github.token }}
-          # `--closed <dest>=<directory>` of each directory the fetch step left (never a file name), sent to the node beside the closure of packages.
-          CLOSED_ARGS: ${{ steps.closed.outputs.closed_args }}
-        run: |
-          python3 .series/platform/ci/src/scripts/ci/latitude_node.py prepare \
-            --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --work "$RUNNER_TEMP/build-node" \
-            --debs "$RUNNER_TEMP/node-debs" --upstream .series/UPSTREAM.json $CLOSED_ARGS
-
-  # The Python packages of the build job, from the index ONCE per runner image, Python and lock (py-deps.yml, ci-03), never by the leg: the node reads no index.
-  # Ubuntu 24.04, Python 3.11 (the node's CPython 3.11, scripts/ci/node_bootstrap.sh): the node IS Ubuntu 24.04 like the hosted image, and a wheel is chosen
-  # by the Python's minor, the CPU and the glibc floor, not by the image's build, so what the resolver's pip downloads there installs on the node, and the
-  # leg proves it before the build (`pip install --dry-run`, below). They start with the node and are skipped as it is (a rerun, a reused build).
+  # The Python packages of the build job, from the index ONCE per runner image, Python and lock (py-deps.yml, ci-03), never by the leg: a leg reads no index.
+  # Ubuntu 24.04, Python 3.11 (the leg's CPython 3.11, scripts/ci/leg_toolchain.sh): the leg's runner IS Ubuntu 24.04 like the hosted image (the suffix of its
+  # runner type fixes it), and a wheel is chosen by the Python's minor, the CPU and the glibc floor, not by the image's build, so what the resolver's pip
+  # downloads there installs on the leg, and the leg proves it before the build (`pip install --dry-run`, below). They start when the checks and the guard
+  # are done and are skipped in a reused build.
   #   core:     the core at core_ref (the page-surface gate's branding) with the dependencies and the dev set of the lock core-checks
   #   mach:     what ./mach build installs from the index, for every site it creates (python/sites/mach.txt and build.txt through the lock mach, and the
   #             site `taskgraph`, which configure's `mach taskgraph` creates from taskcluster/requirements.txt, through the lock taskgraph, taken as it is
@@ -510,12 +427,12 @@ jobs:
   #   lavapipe: Mesa's build tools (scripts/ci/lavapipe/VERSIONS.json "pip")
   py-deps-build-core:
     needs: [plan, checks, still-head]
-    # As `node`: the checks and the guard green, or skipped in a red-on-old run.
+    # The checks and the guard green, or skipped in a red-on-old run (a skipped ancestor skips a job with no status function), and nothing to build in a reused run.
     if: >-
       !cancelled() && needs.plan.result == 'success'
       && (needs.checks.result == 'success' && needs.still-head.result == 'success'
       || needs.plan.outputs.kind == 'red-on-old' && needs.checks.result == 'skipped' && needs.still-head.result == 'skipped')
-      && needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''
+      && needs.plan.outputs.reuse_run_id == ''
     uses: ./.github/workflows/py-deps.yml
     permissions: { contents: read }
     with:
@@ -525,12 +442,12 @@ jobs:
       core_ref: ${{ needs.plan.outputs.core_ref }}
   py-deps-build-mach:
     needs: [plan, checks, still-head]
-    # As `node`: the checks and the guard green, or skipped in a red-on-old run.
+    # The checks and the guard green, or skipped in a red-on-old run (a skipped ancestor skips a job with no status function), and nothing to build in a reused run.
     if: >-
       !cancelled() && needs.plan.result == 'success'
       && (needs.checks.result == 'success' && needs.still-head.result == 'success'
       || needs.plan.outputs.kind == 'red-on-old' && needs.checks.result == 'skipped' && needs.still-head.result == 'skipped')
-      && needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''
+      && needs.plan.outputs.reuse_run_id == ''
     uses: ./.github/workflows/py-deps.yml
     permissions: { contents: read }
     with:
@@ -540,12 +457,12 @@ jobs:
       extra_locks: scripts/ci/locks/taskgraph.txt
   py-deps-build-lavapipe:
     needs: [plan, checks, still-head]
-    # As `node`: the checks and the guard green, or skipped in a red-on-old run.
+    # The checks and the guard green, or skipped in a red-on-old run (a skipped ancestor skips a job with no status function), and nothing to build in a reused run.
     if: >-
       !cancelled() && needs.plan.result == 'success'
       && (needs.checks.result == 'success' && needs.still-head.result == 'success'
       || needs.plan.outputs.kind == 'red-on-old' && needs.checks.result == 'skipped' && needs.still-head.result == 'skipped')
-      && needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''
+      && needs.plan.outputs.reuse_run_id == ''
     uses: ./.github/workflows/py-deps.yml
     permissions: { contents: read }
     with:
@@ -555,19 +472,16 @@ jobs:
 
   build:
     name: build-${{ matrix.leg }}
-    needs: [plan, node, py-deps-build-core, py-deps-build-mach, py-deps-build-lavapipe]
+    needs: [plan, py-deps-build-core, py-deps-build-mach, py-deps-build-lavapipe]
     # Every need green, as success() asked of every ancestor, named here because the checks and the guard (skipped ancestors in a red-on-old run) would skip it.
     if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.node.result == 'success' && needs.py-deps-build-core.result == 'success'
+      !cancelled() && needs.plan.result == 'success' && needs.py-deps-build-core.result == 'success'
       && needs.py-deps-build-mach.result == 'success' && needs.py-deps-build-lavapipe.result == 'success'
-    # The label of this run and attempt, one per leg. A leg names no runner
-    # (scripts/ci/legs.py), so there is nothing else for it to run on. A rerun of failed
-    # jobs reuses the plan's outputs, with the nodes deleted: empty, and GitHub drops the
-    # whole matrix, the legs that were green too. `rerun-refused` says so. A leg that failed is run again with a
-    # full re-run, which turns new nodes on.
-    runs-on: ${{ matrix.runner || (needs.plan.outputs.attempt == github.run_attempt && format('{0}-{1}', needs.plan.outputs.node_label, matrix.leg)) || '' }}
+    # The leg's own managed runner (scripts/ci/legs.py, which the plan turns into the matrix): one VM per leg, one job per VM, sudo available. The runner exists
+    # for as long as the job does, so a re-run of failed jobs brings a failed leg back alone, with the green one kept.
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 350
-    # What the job's token may do, on a node a stranger owns: read this repository.
+    # What the job's token may do: read this repository.
     permissions: { contents: read }
     env:
       MOZ_BUILD_DATE: ${{ needs.plan.outputs.build_date }}
@@ -583,26 +497,82 @@ jobs:
       # written here by hand, one per entry, with the version in each.
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
-      # The node's CPython is installed by scripts/ci/node_bootstrap.sh (CPYTHON there: version, release and sha256 of the tarball actions/python-versions
+      - name: The series (this repository, this commit)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { path: .series, fetch-depth: 1 }
+      # THE MEMORY CEILING of the leg: RAM less 4 GiB and no swap, for every step that runs the build (those with `shell: bash .../leg_shell.sh {0}`), in one systemd
+      # slice, so that an out-of-memory kill takes the build and not the VM (scripts/ci/leg_memcap.sh). The memory watch of the build (scripts/memory_watch.py)
+      # still judges the machine and kills the largest process before the kernel has to.
+      - name: The leg - its memory ceiling
+        run: bash .series/platform/ci/src/scripts/ci/leg_memcap.sh set
+      # THE APT PACKAGES of the leg, resolved against the leg's OWN image and kept per image state and list (scripts/ci/leg_apt_closure.sh): `key` reads the machine's
+      # dpkg database and the list and names the closure; a miss is resolved here, against the leg's own archive, and kept; the install reads the closure and no
+      # mirror. A closure fixed once failed on an image newer than it (libpam-systemd asked for systemd 8.18 and 8.19 was installed). The leg's own packages
+      # (scripts/ci/legs.py extra_pkgs) join the list, and so the key.
+      - name: The leg - the key of its closure of packages
+        id: apt-key
+        env:
+          EXTRA_PKGS: ${{ matrix.extra_pkgs }}
+        run: bash .series/platform/ci/src/scripts/ci/leg_apt_closure.sh key $EXTRA_PKGS | tee -a "$GITHUB_OUTPUT"
+      - name: The leg - its closure of packages, from the cache
+        id: apt-closure
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/leg-debs
+          key: leg-debs-${{ matrix.leg }}-${{ steps.apt-key.outputs.key }}
+      - name: The leg - resolve the closure against its own image
+        if: steps.apt-closure.outputs.cache-hit != 'true'
+        timeout-minutes: 15
+        env:
+          EXTRA_PKGS: ${{ matrix.extra_pkgs }}
+        run: bash .series/platform/ci/src/scripts/ci/leg_apt_closure.sh resolve "$RUNNER_TEMP/leg-debs" $EXTRA_PKGS
+      - name: The leg - keep the closure
+        if: steps.apt-closure.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/leg-debs
+          key: leg-debs-${{ matrix.leg }}-${{ steps.apt-key.outputs.key }}
+      - name: The leg - install its packages from the closure
+        timeout-minutes: 20
+        env:
+          EXTRA_PKGS: ${{ matrix.extra_pkgs }}
+        run: bash .series/platform/ci/src/scripts/ci/leg_apt_closure.sh install "$RUNNER_TEMP/leg-debs" $EXTRA_PKGS
+      # THE TOOLCHAINS of the leg by version and sha256 (scripts/ci/leg_toolchain.sh): CPython in the tool cache, Node.js, rustup. Then everything the job counts on is
+      # looked for, by name, before an hour of build is spent.
+      - name: The leg - its CPython, Node.js and rustup, by version and sha256
+        timeout-minutes: 20
+        run: bash .series/platform/ci/src/scripts/ci/leg_toolchain.sh install
+      - name: The leg - everything the job counts on is there
+        env:
+          EXTRA_TOOLS: ${{ matrix.family == 'win' && '7z msiextract' || '' }}
+        run: bash .series/platform/ci/src/scripts/ci/leg_toolchain.sh check $EXTRA_TOOLS
+      # The leg's CPython is installed by scripts/ci/leg_toolchain.sh (CPYTHON there: version, release and sha256 of the tarball actions/python-versions
       # publishes) into the tool cache, and setup-python finds it there and downloads nothing. setup-python has no switch that says "never download":
-      # a version missing from the cache it would fetch from the net, and run `pip install pip` after it (both unpinned). So the exact version is asked for, and a node
-      # without it stops HERE, by name, before setup-python could reach for it (scripts/ci/test_release_builder.py holds these versions to the bootstrap's).
-      - name: The node's CPython 3.12.16 is in the tool cache, never downloaded
+      # a version missing from the cache it would fetch from the net, and run `pip install pip` after it (both unpinned). So the exact version is asked for, and a leg
+      # without it stops HERE, by name, before setup-python could reach for it (scripts/ci/test_release_builder.py holds these versions to that script's).
+      - name: The leg's CPython 3.12.16 is in the tool cache, never downloaded
         shell: bash
         run: |
           PY="${RUNNER_TOOL_CACHE:?}/Python/3.12.16"
           if [ ! -f "$PY/x64.complete" ] || [ "$("$PY/x64/bin/python" --version 2>&1)" != "Python 3.12.16" ]; then
-            echo "ERROR: no CPython 3.12.16 in the node's tool cache ($PY): scripts/ci/node_bootstrap.sh installs it, and the job never downloads one"
+            echo "ERROR: no CPython 3.12.16 in the leg's tool cache ($PY): scripts/ci/leg_toolchain.sh installs it, and the job never downloads one"
             exit 1
           fi
       - name: Python for the series tool
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.12.16', check-latest: false }
-      - name: The series (this repository, this commit)
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { path: .series, fetch-depth: 1 }
+      # THE CLOSED DIRECTORIES of the series (CLOSED.json: files that live in a private repository), fetched here with a read-only deploy key and checked against the
+      # pinned tree_sha256, into a folder of the leg that this job's user owns. The key is in this step's env only: the step ends, the key's file is removed by
+      # the script, and no later step, no artifact and no cache sees it (this repository is public). The build asks for every one of them (`--require-closed`).
+      - name: The closed directories of the series, fetched for the build
+        id: closed
+        env:
+          CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
+        run: |
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /var/lib/ci-node/closed
+          python3 .series/platform/ci/src/scripts/ci/fetch_closed.py --series .series --into /var/lib/ci-node/closed --require-key
       - name: The source tree, the Mozilla tag with our series applied (tools/engine.py)
-        shell: bash
+        shell: bash .series/platform/ci/src/scripts/ci/leg_shell.sh {0}
         # 497 `git update-index` and 70 `git apply`, each reading and rewriting an index
         # of 400,000 entries. Split, each rewrites only what changed: same objects, same
         # commit, and materialize refuses a tree other than the one UPSTREAM.json declares.
@@ -613,18 +583,10 @@ jobs:
           GIT_CONFIG_VALUE_0: 'true'
           GIT_CONFIG_KEY_1: checkout.workers
           GIT_CONFIG_VALUE_1: '0'
-        run: |
-          # The closed directories the node was sent (NODE_CLOSED/<dest>): every one is required and checked against its pinned tree_sha256 again, here.
-          CLOSED="$(python3 .series/platform/ci/src/scripts/ci/latitude_node.py closed-args --series .series)"
-          MATERIALIZE="python .series/tools/engine.py materialize --into . $CLOSED --require-closed"
-          # On a node the two legs fetch and apply once, in NODE_SHARED (node_runner.sh).
-          [ -z "${NODE_SHARED:-}" ] || MATERIALIZE="$MATERIALIZE --shared $NODE_SHARED"
-          if [ "${{ matrix.node }}" = "true" ]; then
-            python3 .series/platform/ci/src/scripts/ci/background.py start materialize -- $MATERIALIZE
-          else
-            $MATERIALIZE
-          fi
-      # What needs no source tree comes down beside it on the node. The toolchains cannot:
+          CLOSED_ARGS: ${{ steps.closed.outputs.closed_args }}
+        # The tree is made in the background, beside the cache restores below. Each leg is a machine of its own: it fetches the tag and applies the series itself.
+        run: python3 .series/platform/ci/src/scripts/ci/background.py start materialize -- python .series/tools/engine.py materialize --into . $CLOSED_ARGS --require-closed
+      # What needs no source tree comes down beside it on the leg. The toolchains cannot:
       # their key hashes files of the tree.
       - name: Compile cache - restore this leg's last one
         id: cache-restore
@@ -649,7 +611,6 @@ jobs:
           key: sccache-${{ matrix.leg }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: sccache-${{ matrix.leg }}-
       - name: The source tree - materialized
-        if: matrix.node
         run: python3 .series/platform/ci/src/scripts/ci/background.py wait materialize
 
       # Record what this build came from: source-commit.txt is the engine commit (the
@@ -686,23 +647,23 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: The node's CPython 3.11.18 is in the tool cache, never downloaded
+      - name: The leg's CPython 3.11.18 is in the tool cache, never downloaded
         shell: bash
         run: |
           PY="${RUNNER_TOOL_CACHE:?}/Python/3.11.18"
           if [ ! -f "$PY/x64.complete" ] || [ "$("$PY/x64/bin/python" --version 2>&1)" != "Python 3.11.18" ]; then
-            echo "ERROR: no CPython 3.11.18 in the node's tool cache ($PY): scripts/ci/node_bootstrap.sh installs it, and the job never downloads one"
+            echo "ERROR: no CPython 3.11.18 in the leg's tool cache ($PY): scripts/ci/leg_toolchain.sh installs it, and the job never downloads one"
             exit 1
           fi
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11.18', check-latest: false }
 
-      # The packages of this job, by name, from the three wheelhouses of the py-deps jobs above (py-deps.yml): the node never reads the index. The wheelhouse
+      # The packages of this job, by name, from the three wheelhouses of the py-deps jobs above (py-deps.yml): the leg never reads the index. The wheelhouse
       # is proved installable on THIS Python first (`--dry-run`: a wheel its tags do not fit is named here, in the first minutes, not by mach in the build), then
       # pip is told, for every command of the job that follows (mach's own `pip install` into its venvs, which inherits the environment: python/mach/mach/site.py
       # pip_install passes os.environ and no --isolated), to read no index and the mach wheelhouse: an `orjson>=3.10` or a `pyyaml==6.0.3` that mach asks for is
-      # the file the lock names and its resolver hashed. uv (mach prefers it when it is on the PATH; the node has none) reads the same two variables under its names.
+      # the file the lock names and its resolver hashed. uv (mach prefers it when it is on the PATH; the leg has none) reads the same two variables under its names.
       - name: The wheelhouse of the run's py-deps-build-core job
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -764,10 +725,9 @@ jobs:
       # The toolchains in an entry of their own, by their versions, on the x86_64
       # legs wherever they run: ~/.mozbuild (clang, the MSVC of the win leg, what
       # --enable-bootstrap fetches) and the retail's Rust. The CDNs have stopped us
-      # twice (runs 41205185526, 41302586484), and the node starts empty every time.
+      # twice (runs 41205185526, 41302586484), and a leg's machine starts empty every time.
       - name: Toolchains - their versions
         id: toolchains-key
-        if: matrix.node
         shell: bash
         run: |
           RUST="$(python3 scripts/upstream_toolchain.py --leg ${{ matrix.leg }} rust-version)"
@@ -775,7 +735,6 @@ jobs:
           echo "key=toolchains-${{ matrix.leg }}-rust$RUST-${{ hashFiles('taskcluster/kinds/toolchain/*.yml', 'build/vs/*.yaml', 'build/moz.configure/bootstrap.configure') }}" | tee -a "$GITHUB_OUTPUT"
       - name: Toolchains - restore
         id: toolchains
-        if: matrix.node
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -850,12 +809,12 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/sccache-bin
-          # The node's binary has an entry of its own, even on the same Ubuntu as GitHub's runners. Compile hits do not depend on it: neither sccache's version nor
-          # its path enters their key.
-          key: sccache-bin-${{ runner.os }}-${{ runner.arch }}${{ runner.environment != 'github-hosted' && '-node' || '' }}-v0.18.0-${{ hashFiles('scripts/ci/sccache/*.patch', 'scripts/ci/sccache_build.py') }}
+          # The binary has an entry of its own, by the image it was built on (a binary built on Ubuntu 24.04 does not run on an older glibc). Compile hits do not
+          # depend on it: neither sccache's version nor its path enters their key.
+          key: sccache-bin-${{ runner.os }}-${{ runner.arch }}-ubuntu-24.04-v0.18.0-${{ hashFiles('scripts/ci/sccache/*.patch', 'scripts/ci/sccache_build.py') }}
       - name: Compile cache - build the one sccache this build uses
         if: needs.plan.outputs.compile_cache == 'disk'
-        shell: bash
+        shell: bash .series/platform/ci/src/scripts/ci/leg_shell.sh {0}
         run: |
           SCCACHE_PATH="$(python3 scripts/ci sccache-build --tag v0.18.0 --patches scripts/ci/sccache --out "$HOME/.cache/sccache-bin")"
           "$SCCACHE_PATH" --version
@@ -890,29 +849,28 @@ jobs:
             echo "::warning::compile cache: ${{ matrix.leg }} restored nothing and builds cold"
             echo "compile cache: ${{ matrix.leg }} restored NOTHING, this build is cold" >> "$GITHUB_STEP_SUMMARY"
           fi
-      # For the node's first runs: which objects miss on every run, by name (about 55 on
+      # Which objects miss on every run, by name (about 55 on
       # Linux). The server alone: every client logs to stderr under SCCACHE_LOG, and that
       # would go into the build's log and into what configure's compiler checks read. Only
-      # the server has SCCACHE_ERROR_LOG, out of the tree; only the names leave the node.
-      - name: Compile cache - the node's server, which alone logs
-        if: needs.plan.outputs.compile_cache == 'disk' && matrix.node
+      # the server has SCCACHE_ERROR_LOG, out of the tree; only the names leave the leg.
+      - name: Compile cache - the leg's server, which alone logs
+        if: needs.plan.outputs.compile_cache == 'disk'
         run: SCCACHE_LOG=debug SCCACHE_ERROR_LOG="$RUNNER_TEMP/sccache-debug.log" "$SCCACHE_PATH" --start-server
 
       # The .mozconfig in layers (scripts/ci/mozconfig.py): compile cache,
       # symbols, the retail's PGO and LTO, platform, machine. Each layer writes
       # its reason into the file, and the flags are fixed by scripts/ci/test_ci.py.
-      - name: The node - compile jobs from its limits
-        if: runner.environment != 'github-hosted'
+      - name: The leg - compile jobs from its limits
         run: |
           PARALLEL="$(python3 scripts/ci node-parallel)"
-          [ "$PARALLEL" -ge 1 ] || { echo "ERROR: no compile jobs from the node's limits: '$PARALLEL'"; exit 1; }
+          [ "$PARALLEL" -ge 1 ] || { echo "ERROR: no compile jobs from the leg's limits: '$PARALLEL'"; exit 1; }
           echo "CI_PARALLEL=$PARALLEL" | tee -a "$GITHUB_ENV"
       # The link of a full-LTO libxul is one thread for 29 minutes on 24 GB. Huge pages for
-      # that heap, on the Linux node's links only: `mach build` runs them through this linker.
+      # that heap, on the Linux leg's links only: `mach build` runs them through this linker.
       # Not on Windows: there the only way to the linker is LINKER, a configure option, which
       # about:buildconfig would print (see the Build step).
-      - name: The node - its linker asks for huge pages
-        if: matrix.node && matrix.family == 'linux'
+      - name: The leg - its linker asks for huge pages
+        if: matrix.family == 'linux'
         run: python3 scripts/ci linker-shim --out "$HOME/.cache/ci-linker" | tee -a "$GITHUB_ENV"
       - name: The CI's .mozconfig, in layers
         env:
@@ -935,13 +893,12 @@ jobs:
       # ("was ignored", candidate 43203723323): it compiled nothing.
       - name: Our objects first - every directory the series touches, compile only
         id: objects
-        if: runner.environment != 'github-hosted'
         timeout-minutes: 60
         # A whole candidate never loses a leg to this step: it reports in the summary and the real build runs next (its errors would be the same).
         # Only the compile-only run (stop_after=objects) fails on an error, which is all it is for. continue-on-error covers a crash of the step itself.
         # continue-on-error: a compile step, not a test (it lists compile errors in the summary; the build after it reports the same errors)
         continue-on-error: ${{ needs.plan.outputs.stop_after != 'objects' }}
-        shell: bash
+        shell: bash .series/platform/ci/src/scripts/ci/leg_shell.sh {0}
         env:
           STRICT: ${{ needs.plan.outputs.stop_after == 'objects' && '--strict' || '' }}
         run: python3 scripts/ci objects --upstream .series/UPSTREAM.json $STRICT
@@ -950,15 +907,16 @@ jobs:
         id: build
         # Not on a compile-only run (stop_after=objects): it stops after the step above.
         if: needs.plan.outputs.stop_after != 'objects'
+        shell: bash .series/platform/ci/src/scripts/ci/leg_shell.sh {0}
         env:
           # Windows's link cannot be reached alone, so its whole build asks for huge pages.
           # No configure option reads this (scripts/ci/test_release_path.py).
-          GLIBC_TUNABLES: ${{ matrix.node && matrix.family == 'win' && 'glibc.malloc.hugetlb=1' || '' }}
+          GLIBC_TUNABLES: ${{ matrix.family == 'win' && 'glibc.malloc.hugetlb=1' || '' }}
           # Which objects miss, by name: sccache compiles in its clients here (configure's
           # SCCACHE_CLIENT_SIDE without MOZ_AUTOMATION), so the server's debug log never saw a
           # compile and sccache-misses.txt came out empty on every run. The one module that
           # says hit or miss, into this step's log; nothing else of sccache's debug.
-          SCCACHE_LOG: ${{ matrix.node && 'sccache::compiler::compiler=debug' || '' }}
+          SCCACHE_LOG: sccache::compiler::compiler=debug
         # A ceiling on the STEP, not only on the job. On 2026-08-26 the
         # win-x86_64 leg hung on the download of the Microsoft toolchain that
         # `--enable-bootstrap` does at the start of the build: no line emitted for over
@@ -969,8 +927,8 @@ jobs:
         # 180 minutes are 48% above the slowest successful build ever
         # observed on this leg (121 min on 2026-08-26; 105 and 106 on
         # 2026-08-17), so it does not kill a slow but real build. When it fires,
-        # the job is FAILED instead of hung. A new run turns on a new node:
-        # `rerun-failed-jobs` cannot (see `rerun-refused`).
+        # the job is FAILED instead of hung. A re-run of failed jobs brings
+        # the leg back on a new machine.
         #
         # --keep-going: a run that fails reports ALL the compilation errors of
         # the leg, not only the first ones. Without it, make stops at the
@@ -1001,13 +959,10 @@ jobs:
           # lines and the watch's kills in the step summary (scripts/ci/phase.py);
           # its whole output goes to logs/build.log.
           python3 -u scripts/memory_watch.py --log memwatch.log &
-          # The libxul link on one group of cores (scripts/ci/link_pin.py), the two legs on
-          # the two groups, and the machine's topology and frequency policy in its log. The
-          # large L3 to the Windows leg, which usually ends last: on it a link took 13.8 min,
-          # on the small one 14.8, both on the node at once (run 41819266470).
-          if [ "${{ matrix.node }}" = "true" ]; then
-            python3 -u scripts/ci/link_pin.py --mode "${{ matrix.leg == 'win-x86_64' && 'large-l3' || 'small-l3' }}" --log linkpin.log &
-          fi
+          # The libxul link on one group of cores (scripts/ci/link_pin.py), and the machine's topology and frequency policy in its log. The
+          # large L3 to the Windows leg, which usually ends last: on it a link took 13.8 min, on the small one 14.8, both on one machine at once
+          # (run 41819266470). A VM of its own per leg has what its runner type gives it: the tool says what it found, and pins only a group it finds.
+          python3 -u scripts/ci/link_pin.py --mode "${{ matrix.leg == 'win-x86_64' && 'large-l3' || 'small-l3' }}" --log linkpin.log &
           # The PGO profile is an input and nothing may move it (scripts/ci/input_watch.py):
           # run 40619608072 found its mtime 18 minutes into this step, and cargo
           # rebuilt gkrust for it in the symbols step. EVERY leg of this job compiles with Mozilla's PGO profile, a candidate and a release alike
@@ -1016,21 +971,15 @@ jobs:
           PROFILE="$HOME/pgo/merged.profdata"
           [ -f "$PROFILE" ] || { echo "::error::the PGO profile $PROFILE is not there: every leg compiles with it (the toolchain layer of the mozconfig), so a leg without it is red, not unwatched"; exit 1; }
           python3 scripts/ci input-watch --file "$PROFILE" --log inputwatch.log &
-          # On the node the link goes on while the steps below use the machine: this step
+          # The link goes on while the steps below use the machine: this step
           # ends with the compiles, the next ones save, `Build - the link` takes the result.
-          if [ "${{ matrix.node }}" = "true" ]; then
-            python3 scripts/ci/background.py start build -- python3 scripts/ci phase build -- ./mach build --keep-going
-            python3 scripts/ci/background.py until-compiled build
-            # The link of the gtests' libxul (one thread, full LTO, 20 min on Windows) is independent of the browser's
-            # (one thread, 12 min): beside it, not after the package. Measured on 43176569993: 12.3 + 19.7 min in a row on a
-            # node of 24 cores that was 88% idle. The two meet in `Build - the link`; the package waits for both.
-            if [ "${{ needs.plan.outputs.gtests }}" = "true" ]; then
-              python3 scripts/ci/background.py start gtest -- python3 scripts/ci phase gtest -- ./mach build --keep-going recurse_gtest
-            fi
-          else
-            python3 scripts/ci phase build -- ./mach build --keep-going
-            [ -f "$PROFILE" ] || { echo "::error::the PGO profile $PROFILE is not there: every leg compiles with it (the toolchain layer of the mozconfig), so a leg without it is red, not unwatched"; exit 1; }
-            python3 scripts/ci input-watch --file "$PROFILE" --log inputwatch.log --verify --strict
+          python3 scripts/ci/background.py start build -- python3 scripts/ci phase build -- ./mach build --keep-going
+          python3 scripts/ci/background.py until-compiled build
+          # The link of the gtests' libxul (one thread, full LTO, 20 min on Windows) is independent of the browser's
+          # (one thread, 12 min): beside it, not after the package. Measured on 43176569993: 12.3 + 19.7 min in a row on a
+          # machine of 24 cores that was 88% idle. The two meet in `Build - the link`; the package waits for both.
+          if [ "${{ needs.plan.outputs.gtests }}" = "true" ]; then
+            python3 scripts/ci/background.py start gtest -- python3 scripts/ci phase gtest -- ./mach build --keep-going recurse_gtest
           fi
       # WebGPU's Vulkan driver on Linux is ours (scripts/ci/lavapipe_build.py):
       # without one requestAdapter() answered null, and with the host's Mesa its
@@ -1055,11 +1004,12 @@ jobs:
           key: ${{ steps.lavapipe-key.outputs.key }}
       - name: WebGPU's Vulkan driver (linux-x86_64) - build
         if: matrix.leg == 'linux-x86_64' && steps.build.outputs.compiled == 'true'
+        shell: bash .series/platform/ci/src/scripts/ci/leg_shell.sh {0}
         run: |
           python3 scripts/ci/background.py start lavapipe --nice 19 -- \
             python3 scripts/ci phase lavapipe -- python3 scripts/ci/lavapipe_build.py --out "$HOME/.cache/lavapipe" --pip-house "$RUNNER_TEMP/py-deps-lavapipe" --jobs "${CI_PARALLEL:-4}"
-      # On every leg: the newest entry is the one the next run restores, and the node
-      # uploads at about 5 MB/s. A build that added little leaves the last entry as it is
+      # On every leg: the newest entry is the one the next run restores, and the upload
+      # took about 5 MB/s on the machine this was measured on. A build that added little leaves the last entry as it is
       # (scripts/ci/cache_rules.py).
       - name: Compile cache - is this leg's upload worth it
         id: cache-worth
@@ -1071,7 +1021,7 @@ jobs:
           "$SCCACHE_PATH" --show-stats > sccache-stats-now.txt || true
           python3 scripts/ci/cache_rules.py worth --stats sccache-stats-now.txt \
             --dir ~/.cache/sccache-ci --restored "$RUNNER_TEMP/sccache-restored.json" | tee -a "$GITHUB_OUTPUT"
-      # Before the link's end on the node: the objects are complete and whole (sccache writes
+      # Before the link's end: the objects are complete and whole (sccache writes
       # a temporary file and renames it), the upload has 47 idle cores beside it, and a link
       # that fails or a machine lost later no longer costs them.
       - name: Compile cache - save this leg's
@@ -1085,7 +1035,7 @@ jobs:
         # checkout, saved an empty arm64 entry, and the next run would have
         # restored that one - the newest of its leg - and compiled cold.
         # Never on a cancel: GitHub cuts this job 5:00 after it, always() steps included,
-        # and the node's upload takes 15. Not starting frees the node at once; an upload
+        # and the upload takes 15. Not starting frees the machine at once; an upload
         # that is cut is never committed, and its key holds this run and attempt.
         # The objects step compiled with the build's flags: what it made is worth keeping when the build after it never ran (it failed, or
         # stop_after=objects). Skipped, it did not start, and nothing is saved, as before.
@@ -1100,7 +1050,7 @@ jobs:
         # continue-on-error: a cache upload, not a test (a failed save costs a download next time, never a verdict)
         continue-on-error: true
         timeout-minutes: 30
-        if: "!cancelled() && matrix.node && steps.build.outputs.compiled == 'true' && steps.toolchains.outputs.cache-hit != 'true'"
+        if: "!cancelled() && steps.build.outputs.compiled == 'true' && steps.toolchains.outputs.cache-hit != 'true'"
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1111,7 +1061,7 @@ jobs:
 
       - name: Build - the link
         id: build-end
-        if: "!cancelled() && matrix.node && steps.build.outcome == 'success'"
+        if: "!cancelled() && steps.build.outcome == 'success'"
         timeout-minutes: 300
         env:
           EVENT: ${{ github.event_name }}
@@ -1121,7 +1071,7 @@ jobs:
         run: |
           # THE LINK BOUNDARY. This leg's compiles are done and its compile cache is saved (the steps above); the link (about half an hour, one thread) only matters to a
           # run that can still be the proof. If a newer commit is the head of the branch, this leg stops HERE, with its cache kept, and the run gives no verdict (the
-          # gate, the gtests and the judges need the build to succeed): the failure of this step ends the link (`The node - a cancel or a failure ends what runs
+          # gate, the gtests and the judges need the build to succeed): the failure of this step ends the link (`The leg - a cancel or a failure ends what runs
           # beside the steps`). Exit 2 (the head could not be read) goes on. A release is never judged.
           CODE=0
           python3 scripts/ci/still_head.py --event "$EVENT" --ref "$REF" --sha "$SHA" --kind "$KIND" --repository "$GITHUB_REPOSITORY" || CODE=$?
@@ -1136,11 +1086,11 @@ jobs:
           python3 scripts/ci input-watch --file "$PROFILE" --log inputwatch.log --verify --strict
           # The gtests' build was started beside the link (the Build step): its errors (--keep-going shows every one) fail the leg here.
           if [ "${{ needs.plan.outputs.gtests }}" = "true" ]; then python3 scripts/ci/background.py wait gtest; fi
-      # Nothing of a leg outlives its job: the node is deleted as soon as the job ends. The
+      # Nothing of a leg outlives its job: its VM is deleted as soon as the job ends. The
       # runner's signals reach a step's shell and no further, so this is what stops a build
       # on a cancel, about 41 s after it and well inside the 5:00 cut.
-      - name: The node - a cancel or a failure ends what runs beside the steps
-        if: (cancelled() || failure()) && matrix.node
+      - name: The leg - a cancel or a failure ends what runs beside the steps
+        if: cancelled() || failure()
         timeout-minutes: 2
         run: python3 scripts/ci/background.py stop build lavapipe gtest
       # What enters the compile's key and can move by itself: two runs that miss for no
@@ -1188,7 +1138,7 @@ jobs:
         if: always() && needs.plan.outputs.compile_cache == 'disk' && steps.build.outcome != 'skipped'
         run: python3 scripts/ci/cache_rules.py heat --leg "$CI_LEG" --stats sccache-stats.txt | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Compile cache - which objects missed, by name
-        if: always() && matrix.node && needs.plan.outputs.compile_cache == 'disk'
+        if: always() && needs.plan.outputs.compile_cache == 'disk'
         run: |
           grep -hF 'Cache miss in' "$RUNNER_TEMP/sccache-debug.log" logs/build.log > sccache-misses.txt 2>/dev/null || true
           echo "compile cache: $(wc -l < sccache-misses.txt) objects missed, by name in this leg's events artifact" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -1216,12 +1166,13 @@ jobs:
       # the same gates, the archive layout each platform ships.
       - name: Package + validate
         if: needs.plan.outputs.stop_after != 'objects'
+        shell: bash .series/platform/ci/src/scripts/ci/leg_shell.sh {0}
         env:
           ASSET: ${{ matrix.asset }}
           # `mach package` compresses a tar.xz nothing reads: the leg ships its own tar.gz
           # of dist/firefox. With PGO its command line says -9e, 192 MiB blocks: too few for
           # threads to matter. xz reads this, and counts 12.3 GiB for it, with the build over.
-          XZ_OPT: ${{ matrix.node && '-T16 --block-size=32MiB --memlimit-compress=16GiB' || '' }}
+          XZ_OPT: -T16 --block-size=32MiB --memlimit-compress=16GiB
           # '1' runs mach package after stage_package.sh and compares dist/firefox byte for byte.
           # Proved on 04/11: Linux 166 entries (candidate 41913592515), Windows 191 (41917575322).
           CI_PACKAGE_PROVE: ''
@@ -1275,6 +1226,7 @@ jobs:
         # (621 crates, 35 minutes against 2 the run before) and nothing bounded
         # it below the job's 350.
         timeout-minutes: 60
+        shell: bash .series/platform/ci/src/scripts/ci/leg_shell.sh {0}
         env:
           # Why cargo finds a crate dirty here, in the log: the build had just
           # compiled it (run 40593659072), so something between the two steps
@@ -1309,11 +1261,11 @@ jobs:
 
       # The engine's own tests, of every run that links (the plan's gtests; no input): the stealth hooks each have one (StealthStartupCache, the bundled-font and own-binary rules)
       # and nothing else runs them. They run in the jobs gtest-linux and gtest-cross, on GitHub's runners, from the binaries this job builds (the step below).
-      # The node only compiles, on both legs: a hosted job runs what it built.
-      - name: The node - its gtest binaries, for a job on GitHub's runners
-        if: needs.plan.outputs.gtests == 'true' && runner.environment != 'github-hosted'
+      # The leg only compiles, on both legs: a hosted job runs what it built.
+      - name: The leg - its gtest binaries, for a job on GitHub's runners
+        if: needs.plan.outputs.gtests == 'true'
         timeout-minutes: 180
-        shell: bash
+        shell: bash .series/platform/ci/src/scripts/ci/leg_shell.sh {0}
         run: |
           # Built beside the browser's link (the Build step, waited for in `Build - the link`); this run finds everything made, so
           # it is the check that nothing was left to build, and it costs seconds. --keep-going: make goes on after the first error,
@@ -1322,8 +1274,8 @@ jobs:
           # And _tests/gtest, the directory mach runs them from: what they read at run time.
           mkdir -p obj-rel/_tests/gtest
           tar -chf gtest-bin.tar -C obj-rel/dist bin -C ../_tests gtest
-      - name: The node - the memory of the two links
-        if: always() && matrix.node && needs.plan.outputs.gtests == 'true' && runner.environment != 'github-hosted'
+      - name: The leg - the memory of the two links
+        if: always() && needs.plan.outputs.gtests == 'true'
         # continue-on-error: a diagnostic, not a test (it prints the least memory the two links left)
         continue-on-error: true
         shell: bash
@@ -1343,10 +1295,10 @@ jobs:
           else:
               print("memory at the two links: memwatch.log has no [mem] line")
           PY
-      - name: The node - keep them
+      - name: The leg - keep them
         # dist/bin at 5 MB/s is minutes. A stalled upload must not take the job's 350.
         timeout-minutes: 60
-        if: needs.plan.outputs.gtests == 'true' && runner.environment != 'github-hosted'
+        if: needs.plan.outputs.gtests == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: gtest-bin-${{ matrix.leg }}
@@ -1356,7 +1308,7 @@ jobs:
       # Whether the build used the CPU well, phase by phase (scripts/cpu_watch.py). At
       # most a warning, so it can never cost a build what it has already done.
       - name: CPU use, by phase
-        if: always() && matrix.node
+        if: always()
         # continue-on-error: a diagnostic, not a test (a report of the CPU use by phase)
         continue-on-error: true
         run: python3 scripts/ci cpu-report
@@ -1380,7 +1332,7 @@ jobs:
           retention-days: 14
 
   # The Windows leg's gtests, run where its binary runs. Its build job compiled them
-  # on the node; here they run as the Linux leg's do (scripts/ci/gtest_run.py).
+  # on its leg; here they run as the Linux leg's do (scripts/ci/gtest_run.py).
   # The job always runs and its steps ask for gtests=true, because the gate needs it. A
   # skipped job would count against every job below it, at any distance, and whether
   # that reaches the jobs inside gate.yml is not established.
@@ -1461,7 +1413,7 @@ jobs:
           retention-days: 14
 
   # THE UBUNTU PACKAGES OF gtest-linux (xvfb with its recommends, gdb), from Ubuntu's archive once per runner image and list (linux-deps.yml), never by the leg.
-  # No `needs`: it starts with the run, long before the node's build is done, and its entry is almost always in the cache.
+  # No `needs`: it starts with the run, long before the legs' build is done, and its entry is almost always in the cache.
   linux-deps-gtest:
     name: linux-deps-gtest
     uses: ./.github/workflows/linux-deps.yml
@@ -1471,9 +1423,9 @@ jobs:
 
   # The Linux leg's gtests, as `mach gtest` ran them on the green candidate
   # (scripts/ci/gtest_run.py), and always running for the reason gtest-cross does:
-  # the node's machine has a GPU and GitHub's runners, where they are judged, do not.
+  # the leg's machine may have a GPU and GitHub's runners, where they are judged, do not.
   # The limit is the old step's, which held the link too: * is unproven, and time here
-  # is a runner of GitHub's, not the node.
+  # is a runner of GitHub's, not the leg's.
   gtest-linux:
     name: gtest-linux-x86_64
     needs: [plan, build, linux-deps-gtest]
@@ -1572,112 +1524,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # GitHub drops the build matrix on a rerun of failed jobs, with an error only the run's
-  # page shows (`runs-on` above). This job is re-run with it, and says what to do.
-  rerun-refused:
-    needs: [plan, build]
-    if: always() && needs.plan.result == 'success' && needs.plan.outputs.attempt != github.run_attempt
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: A failed leg comes back with a full re-run
-        env:
-          SAID: >-
-            A re-run of failed jobs cannot bring a leg back: its node is gone, so the
-            build matrix vanished, the green legs too. Re-run ALL jobs, which
-            turns a new node on and rebuilds from the cache:
-            gh run rerun ${{ github.run_id }}
-        run: |
-          echo "::error::$SAID"
-          echo "**$SAID**" >> "$GITHUB_STEP_SUMMARY"
-          exit 1
-
-  # Follows both legs. It needs `node` only, so it does not wait for the gates, and
-  # survives a cancel. It turns each node off as its leg ends. A machine lost mid-build
-  # leaves the other leg to finish and save its cache, then the run FAILS with `infrastructure: node lost (<legs>, <reason>)` in the log and the step summary; nothing re-launches it.
-  # Two jobs in a row, each stopping by itself in time: GitHub ends one of its jobs at 6
-  # hours, a leg has nearly that from when its runner takes it, and one that dies leaves the
-  # next to go on.
-  watch-1:
-    needs: [plan, node]
-    if: always() && needs.plan.result == 'success' && needs.node.result == 'success' && needs.plan.outputs.attempt == github.run_attempt
-    runs-on: ubuntu-24.04
-    environment: latitude-builder
-    timeout-minutes: 345
-    permissions: { actions: write, contents: read }
-    outputs:
-      verdict: ${{ steps.watch.outputs.verdict }}
-    steps:
-      - name: The series (this repository, this commit)
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { path: .series, fetch-depth: 1 }
-      - name: Watch both legs, turn each node off as its leg ends, fail the run if a machine is lost
-        id: watch
-        shell: bash
-        env:
-          LATITUDE_API_KEY: ${{ secrets.LATITUDE_API_KEY }}
-          LATITUDE_PROJECT: ${{ secrets.LATITUDE_PROJECT }}
-          RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 .series/platform/ci/src/scripts/ci/latitude_node.py watch --run "$GITHUB_RUN_ID" \
-            --attempt "$GITHUB_RUN_ATTEMPT" | tee -a "$GITHUB_OUTPUT"
-
-  watch-2:
-    needs: [plan, node, watch-1]
-    if: always() && needs.plan.result == 'success' && needs.node.result == 'success' && needs.plan.outputs.attempt == github.run_attempt && !contains(fromJSON('["done","failed"]'), needs.watch-1.outputs.verdict)
-    runs-on: ubuntu-24.04
-    environment: latitude-builder
-    timeout-minutes: 345
-    permissions: { actions: write, contents: read }
-    outputs:
-      verdict: ${{ steps.watch.outputs.verdict }}
-    steps:
-      - name: The series (this repository, this commit)
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { path: .series, fetch-depth: 1 }
-      - name: Watch both legs, turn each node off as its leg ends, fail the run if a machine is lost
-        id: watch
-        shell: bash
-        env:
-          LATITUDE_API_KEY: ${{ secrets.LATITUDE_API_KEY }}
-          LATITUDE_PROJECT: ${{ secrets.LATITUDE_PROJECT }}
-          RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 .series/platform/ci/src/scripts/ci/latitude_node.py watch --run "$GITHUB_RUN_ID" \
-            --attempt "$GITHUB_RUN_ATTEMPT" | tee -a "$GITHUB_OUTPUT"
-
-  # Makes sure both nodes are off once the watch is over, not when the whole run is: the
-  # gates and tests on GitHub's runners take longer, and a node is paid by the hour. Each
-  # goes whatever happens to the other. When the node job did its work this asks GitHub
-  # first: a watch that crashed says nothing about a leg, and a healthy build is not deleted
-  # for that. A node it leaves on, the sweeper deletes as soon as its leg has finished.
-  stop-node:
-    needs: [plan, node, watch-1, watch-2]
-    if: always() && needs.plan.result == 'success'
-    runs-on: ubuntu-24.04
-    environment: latitude-builder
-    timeout-minutes: 15
-    permissions: { actions: read, contents: read }
-    steps:
-      - name: The series (this repository, this commit)
-        if: always()
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { path: .series, fetch-depth: 1 }
-      - name: Turn both nodes off and see them gone
-        if: always()
-        timeout-minutes: 12
-        env:
-          LATITUDE_API_KEY: ${{ secrets.LATITUDE_API_KEY }}
-          LATITUDE_PROJECT: ${{ secrets.LATITUDE_PROJECT }}
-          RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
-          GH_TOKEN: ${{ github.token }}
-          ONLY_IF: ${{ needs.node.result == 'success' && '--if-legs-done' || '' }}
-        run: python3 .series/platform/ci/src/scripts/ci/latitude_node.py off --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" $ONLY_IF
-
   # After a save, this ref's older entries of the same leg go: the repository is over
-  # its cache quota. Deleting needs actions: write, so never in a job on the node.
+  # its cache quota. Deleting needs actions: write, so never in a job of a leg.
   cache-trim:
     needs: [plan, build]
     if: always() && needs.build.result != 'skipped'
@@ -1816,12 +1664,12 @@ jobs:
       wrapper_ref: ${{ needs.plan.outputs.wrapper_commit }}
 
   # THE VERDICT OF kind=red-on-old (scripts/ci/red_on_old_verdict.py). The gtests of this run are red on purpose, so the run's verdict is whether it PROVED
-  # anything: the build ended, no node was lost, and each leg produced its gtest reports (the artifacts `gtest-reports-*`, which the gtest jobs keep whatever
-  # the tests said). Green on red gtests, red on a build that failed, a leg with no reports or a lost node; never green on a missing report. After stop-node, so
-  # that the nodes are off when the run ends. No other kind has it.
+  # anything: the build ended, and each leg produced its gtest reports (the artifacts `gtest-reports-*`, which the gtest jobs keep whatever
+  # the tests said). Green on red gtests, red on a build that failed (a lost machine is that), a leg with no reports; never green on a missing report.
+  # No other kind has it.
   red-on-old-verdict:
     name: red-on-old-verdict
-    needs: [plan, node, build, gtest-cross, gtest-linux, watch-1, watch-2, stop-node]
+    needs: [plan, build, gtest-cross, gtest-linux]
     if: always() && needs.plan.result == 'success' && needs.plan.outputs.kind == 'red-on-old'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -1849,12 +1697,9 @@ jobs:
           BUILD: ${{ needs.build.result }}
           GTEST_WIN: ${{ needs.gtest-cross.result }}
           GTEST_LINUX: ${{ needs.gtest-linux.result }}
-          NODE: ${{ needs.node.result }}
-          WATCH_1: ${{ needs.watch-1.outputs.verdict }}
-          WATCH_2: ${{ needs.watch-2.outputs.verdict }}
         run: |
           python3 .series/platform/ci/src/scripts/ci/red_on_old_verdict.py --reports gtest-reports --build "$BUILD" --gtest-win "$GTEST_WIN" \
-            --gtest-linux "$GTEST_LINUX" --node "$NODE" --junit-out junit --judge .series-main/tools/hook_tests_judge.py --watch "$WATCH_1" "$WATCH_2" | tee -a "$GITHUB_STEP_SUMMARY"
+            --gtest-linux "$GTEST_LINUX" --junit-out junit --judge .series-main/tools/hook_tests_judge.py | tee -a "$GITHUB_STEP_SUMMARY"
       # The registry prover reads artifacts named junitpart-* or junit-* (a part: the hook tests judge reads junit-* by kind and refuses others): each leg's gtest reports as junit XML (a failed test has a <failure>), kept whatever the verdict said.
       - name: The junit of the Windows leg
         if: always()

@@ -400,10 +400,11 @@ def cases() -> list:
     add("regressions, checks: each `regressions-prove-*` job runs core MAIN's `ci_regressions.py prove` (read as `rules` reads it: sparse checkout of oss-invisible/core at main; a missing checker, "
         "or one with no prove, is an error) over tools/regressions.json against origin/main's registry (`[]` when main has none), for its own system, with gh's token, and keeps the junit",
         prove_ok("linux") and prove_ok("windows"))
-    add("regressions, checks: the verdict requires it: the call of checks.yml in release.yml gives `actions: read` and the `node` job (and so the build and the publish) needs the call's "
+    add("regressions, checks: the verdict requires it: the call of checks.yml in release.yml gives `actions: read` and the py-deps jobs (and so the build and the publish) need the call's "
         "result to be `success`, which a job of checks.yml that is red or skipped by an `if` cannot give",
         release["checks"]["uses"] == "./.github/workflows/checks.yml" and release["checks"].get("permissions") == {"actions": "read", "contents": "read"}
-        and "needs.checks.result == 'success'" in str(release["node"].get("if", "")) and "checks" in release["node"]["needs"])
+        and all("needs.checks.result == 'success'" in str(release["py-deps-build-" + n].get("if", "")) and "checks" in release["py-deps-build-" + n]["needs"]
+                for n in ("core", "mach", "lavapipe")))
     return out
 
 

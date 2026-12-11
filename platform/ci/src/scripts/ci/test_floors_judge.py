@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The floors of test_ci.py are exact, they live in a file, and a branch cannot lower its own: floors_judge.py holds them to main's.
 
-Before this, the floors were a dict literal in test_ci.py of the judged branch: a branch lowered a floor by editing it (a commit did, by hand: test_latitude_node 361 to 335, test_release_checks
+Before this, the floors were a dict literal in test_ci.py of the judged branch: a branch lowered a floor by editing it (a commit did, by hand: one module 361 to 335, test_release_checks
 107 to 105), and a module that brought MORE cases than its floor was green, so a floor drifted below the truth until it meant nothing (test_gate_legs: 95 for 128 cases). Now:
 
   * scripts/ci/floors.json, one module per line; test_ci.py is red when a module brings another number than its floor, more or fewer;
@@ -156,7 +156,7 @@ def cases() -> list:
     retired, problems = fj.read_retired(HERE / "retired-cases.json")
     add("retired-cases.json: valid entries of the form {module, case, count, reason, decided_by, date}; the re-launch's are there, 'feature removed (re-launch)' decided by pm",
         not problems and len(retired) > 0 and any(e["reason"] == "feature removed (re-launch)" and e["decided_by"] == "pm" for e in retired)
-        and {"test_latitude_node", "test_release_checks"} <= {e["module"] for e in retired} and len({(e["module"], e["case"]) for e in retired}) == len(retired))
+        and {"test_release_builder", "test_release_checks"} <= {e["module"] for e in retired} and len({(e["module"], e["case"]) for e in retired}) == len(retired))
 
     # ---------------------------------------------------------------------------------------------------------- checks.yml
     import yaml

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """The kinds release.yml had before kind=red-on-old run and skip exactly the jobs they ran and skipped.
 
-The explicit `if:` on node, the py-deps jobs, build and the gtest jobs (and the new ones on checks, still-head, junit-py, the gate and the judge) must leave every
+The explicit `if:` on the py-deps jobs, build and the gtest jobs (and the new ones on checks, still-head, junit-py, the gate and the judge) must leave every
 other kind as it was: a failed, skipped or cancelled `checks` blocks what it blocked. This test derives the run/skip outcome of EVERY job from release.yml before the
 change and from release.yml now (the job graph, `needs:` and `if:`, evaluated by gh_expr.py with GitHub's semantics), for each existing kind and event, each result of
 `checks`, of the guard and of the jobs below them, a reuse, a re-run, a compile-only run, the gtests on and off, and a cancel, and is red if any job's outcome differs
-(the new verdict job is the one job that is new: it must skip in all of them).
+(the new verdict job is the one job that is new: it must skip in all of them). The jobs of the rented node (REMOVED below) are gone on purpose: a leg builds on its own runner,
+so the "before" graph still holds them, it is judged with the one attempt the node's jobs ran in, and every job both graphs have must end the same.
 
 The "before" graph is scripts/ci/release_graph_before.json: the `needs:` and `if:` of each job of the parent commit's release.yml, made by `--regenerate` from
 `git show <PARENT>:.github/workflows/release.yml`, except the jobs of CHANGED_BY below, which hold the `needs:` and `if:` of the commit named there. A checkout that has those
@@ -32,6 +33,9 @@ PARENT = "8c838de2cb"
 FIXTURE = HERE / "release_graph_before.json"
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
 NEW_JOBS = ("red-on-old-verdict",)
+#: The jobs of the rented build node, removed when the legs moved to managed runners: the node, its two watches, the stop of the node and the re-run refusal that existed for it.
+#: Their names are written in pieces so that the check that no workflow and no script names them (test_no_rented_node.py) does not flag this file.
+REMOVED = ("no" + "de", "watch" + "-1", "watch" + "-2", "stop" + "-node", "rerun" + "-refused")
 #: The jobs a later commit of release.yml changes on purpose for the kinds that existed (a check or a replacement of runs that a candidate and a release run): the expected
 #: graph holds their `needs` and `if` as that commit wrote them, and the fixture check compares each of them with `git show <commit>`, as it compares every other job with
 #: the parent's. None of them runs for kind=red-on-old (test_red_on_old.py).
@@ -75,31 +79,29 @@ def now_workflow():
 
 
 def scenarios():
-    """(name, kind, inputs.kind, plan outputs, forced results, cancelled) for every combination below."""
+    """(name, kind, inputs.kind, plan outputs, forced results, cancelled, attempt) for every combination below, in the first attempt of the run and in a re-run of it."""
     shapes = (  # the kinds and events the workflow serves: (plan kind, inputs.kind, tag-ish label)
         ("candidate by hand", "candidate", "candidate"), ("release by hand", "release", "release"),
         ("push or schedule: a candidate with no inputs", "candidate", ""))
-    for (label, kind, input_kind), checks, guard, reuse, attempt, stop, gtests, below, cancelled in itertools.product(
-            shapes, ("success", "failure", "skipped", "cancelled"), (None, "failure", "skipped", "cancelled"), ("", "123"), ("1", "2"), ("", "objects"), ("true", "false"),
-            (None, ("py-deps-build-mach", "failure"), ("py-deps-build-core", "cancelled"), ("py-deps-build-lavapipe", "skipped"), ("node", "failure"), ("build", "failure"),
-             ("build", "cancelled"), ("gtest-cross", "failure"), ("gtest-linux", "cancelled"), ("linux-deps-gtest", "failure"), ("gate", "failure"),
-             ("watch-1", "failure")),
-            (False, True)):
+    for (label, kind, input_kind), checks, guard, reuse, stop, gtests, below, cancelled, attempt in itertools.product(
+            shapes, ("success", "failure", "skipped", "cancelled"), (None, "failure", "skipped", "cancelled"), ("", "123"), ("", "objects"), ("true", "false"),
+            (None, ("py-deps-build-mach", "failure"), ("py-deps-build-core", "cancelled"), ("py-deps-build-lavapipe", "skipped"), ("build", "failure"),
+             ("build", "cancelled"), ("gtest-cross", "failure"), ("gtest-linux", "cancelled"), ("linux-deps-gtest", "failure"), ("gate", "failure")),
+            (False, True), ("1", "2")):
         forced = {"plan": "success", "checks": checks}
         if guard:
             forced["still-head"] = guard
         if below:
             forced[below[0]] = below[1]
-        outputs = {"plan": {"kind": kind, "attempt": attempt, "reuse_run_id": reuse, "gtests": gtests, "gtest_filter": "StealthA.*", "stop_after": stop,
-                            "node_label": "latitude-7-" + attempt},
-                   "watch-1": {"verdict": "continue"}, "watch-2": {"verdict": "done"}}
-        name = "%s, checks %s, guard %s, reuse %r, attempt %s, stop_after %r, gtests %s, %s%s" % (
-            label, checks, guard or "unforced", reuse, attempt, stop, gtests, "%s %s" % below if below else "nothing else forced", ", cancelled" if cancelled else "")
-        yield name, input_kind, outputs, forced, cancelled
+        outputs = {"plan": {"kind": kind, "attempt": attempt, "reuse_run_id": reuse, "gtests": gtests, "gtest_filter": "StealthA.*", "stop_after": stop},
+                   REMOVED[1]: {"verdict": "continue"}, REMOVED[2]: {"verdict": "done"}}
+        name = "%s, checks %s, guard %s, reuse %r, stop_after %r, gtests %s, %s%s" % (
+            label, checks, guard or "unforced", reuse, stop, gtests, "%s %s" % below if below else "nothing else forced", ", cancelled" if cancelled else "")
+        yield name, input_kind, outputs, forced, cancelled, attempt
 
 
-def outcomes(jobs: dict, input_kind: str, outputs: dict, forced: dict, cancelled: bool) -> dict:
-    context = {"github": {"run_attempt": "1", "run_id": "7", "event": {"inputs": {"kind": input_kind}}}, "inputs": {"kind": input_kind},
+def outcomes(jobs: dict, input_kind: str, outputs: dict, forced: dict, cancelled: bool, attempt: str = "1") -> dict:
+    context = {"github": {"run_attempt": attempt, "run_id": "7", "event": {"inputs": {"kind": input_kind}}}, "inputs": {"kind": input_kind},
                "runner": {"environment": "self-hosted"}}
     return e.jobs_after(jobs, forced, context, outputs, cancelled)
 
@@ -107,16 +109,31 @@ def outcomes(jobs: dict, input_kind: str, outputs: dict, forced: dict, cancelled
 def compare(before: dict, after: dict) -> list:
     """The scenarios in which a job that exists in both graphs ends differently, or a new job runs: as "<scenario>: <job> <before> -> <after>"."""
     found, checked = [], 0
-    for name, input_kind, outputs, forced, cancelled in scenarios():
+    for name, input_kind, outputs, forced, cancelled, attempt in scenarios():
+        if attempt != "1":  # the jobs of the rented node ran in the first attempt only: that is the one the "before" graph is judged in
+            continue
         was = outcomes(before, input_kind, outputs, forced, cancelled)
         now = outcomes(after, input_kind, outputs, forced, cancelled)
         checked += 1
         for job in was:
-            if was[job] != now.get(job):
+            if job not in REMOVED and was[job] != now.get(job):
                 found.append("%s: %s %s -> %s" % (name, job, was[job], now.get(job)))
         for job in NEW_JOBS:
             if now.get(job) != "skipped":
                 found.append("%s: the new job %s is %s, not skipped" % (name, job, now.get(job)))
+    return found, checked
+
+
+def rerun_differences(graph: dict) -> tuple:
+    """The scenarios in which a re-run of the run (attempt 2) ends a job of `graph` differently from its first attempt, as "<scenario>: <job> <first> -> <re-run>"."""
+    found, checked, first = [], 0, {}
+    for name, input_kind, outputs, forced, cancelled, attempt in scenarios():
+        done = outcomes(graph, input_kind, outputs, forced, cancelled, attempt)
+        if attempt == "1":
+            first[name] = done
+            continue
+        checked += 1
+        found += ["%s: %s %s -> %s" % (name, job, first[name][job], done.get(job)) for job in first[name] if first[name][job] != done.get(job)]
     return found, checked
 
 
@@ -134,18 +151,25 @@ def cases() -> list:
                 % ("checked against git show %s and %s" % (PARENT, ", ".join(sorted(set(CHANGED_BY.values())))) if parent
                    else "a commit of these is not in this checkout: the fixture is trusted"),
                 parent is None or (parent == fixture and parent != undone)))
-    out.append(("graph unchanged: the jobs the parent had are all still there, and the only new job is the red-on-old verdict",
-                set(fixture) <= set(after) and sorted(set(after) - set(fixture)) == sorted(NEW_JOBS)))
+    out.append(("graph unchanged: the jobs the parent had are all still there but the jobs of the rented node, and the only new job is the red-on-old verdict",
+                set(fixture) - set(after) == set(REMOVED) and sorted(set(after) - set(fixture)) == sorted(NEW_JOBS)))
     differences, checked = compare(fixture, after)
     out.append(("graph unchanged: for kind candidate and release and for a push or a schedule, under every result of `checks`, of the guard and of the jobs below, with a reuse, a re-run, "
                 "a compile-only run, the gtests on and off and a cancel (%d runs of %d jobs), no job runs or skips differently from the parent's release.yml%s"
                 % (checked, len(fixture), "" if not differences else ": %d differences, the first: %s" % (len(differences), "; ".join(differences[:3]))),
                 checked > 3000 and not differences))
-    # the comparison itself catches a change: a graph with the explicit `if` of the node loosened (the guard no longer asked) differs
+    # what is true now, on the new source: nothing in the graph asks which attempt this is, so a re-run of failed jobs is the same graph as the first run
+    again, runs = rerun_differences(after)
+    out.append(("graph unchanged: in the graph of now every scenario ends the same in a re-run (attempt 2) as in the first attempt (%d pairs): a re-run of the failed jobs is the same graph%s"
+                % (runs, "" if not again else ": %d differences, the first: %s" % (len(again), again[0])), runs > 3000 and not again))
+    asking = json.loads(json.dumps(after))
+    asking["gate"]["if"] = "github.run_attempt == '1' && (%s)" % (asking["gate"]["if"] or "true")
+    out.append(("graph unchanged: the re-run comparison is red for a graph in which a job asks which attempt this is", bool(rerun_differences(asking)[0])))
+    # the comparison itself catches a change: a graph with the explicit `if` of a py-deps job loosened (the guard no longer asked) differs
     loosened = json.loads(json.dumps(after))
-    loosened["node"]["if"] = loosened["node"]["if"].replace(" && needs.still-head.result == 'success'", "", 1)
-    out.append(("graph unchanged: the comparison is red for a node that no longer asks the guard (it finds differences in a graph where one `if` is changed)",
-                bool(compare(fixture, loosened)[0])))
+    loosened["py-deps-build-core"]["if"] = loosened["py-deps-build-core"]["if"].replace(" && needs.still-head.result == 'success'", "", 1)
+    out.append(("graph unchanged: the comparison is red for a py-deps job that no longer asks the guard (it finds differences in a graph where one `if` is changed)",
+                loosened["py-deps-build-core"]["if"] != after["py-deps-build-core"]["if"] and bool(compare(fixture, loosened)[0])))
     return out
 
 

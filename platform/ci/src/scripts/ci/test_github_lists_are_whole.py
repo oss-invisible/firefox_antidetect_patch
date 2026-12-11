@@ -7,7 +7,7 @@ first page alone is missing the items that come after the 100th. Measured: `sour
 
 The fake below answers like GitHub: it pages, filters artifacts by `name=` and runs by `status=`, and refuses a path it does not know. Each test puts the item the
 decision needs AFTER the first page (or after the 30th run) and calls the public boundary that uses the list: reuse_run.main, reuse_run.Github.green_runs,
-latitude_node.GitHub.runners / jobs / active_runs, supersede.going_runs and supersede.main. Each test is a plain function with no fixture.
+supersede.going_runs and supersede.main. Each test is a plain function with no fixture.
 
     python -m pytest scripts/ci/test_github_lists_are_whole.py
 """
@@ -27,7 +27,6 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-import latitude_node as t  # noqa: E402
 import py_junit  # noqa: E402
 import reuse_run  # noqa: E402
 import supersede  # noqa: E402
@@ -60,11 +59,6 @@ class Pages:
     def pages_asked(self) -> list:
         """The `page` of each request, 1 when the request has none."""
         return [int(q.get("page", 1)) for _, q in self.requests]
-
-    def transport(self, method, url, headers, body):
-        """What latitude_node.GitHub takes as its transport: (status, bytes)."""
-        assert method == "GET", "the fake GitHub only lists: %s %s" % (method, url)
-        return 200, json.dumps(self.get(url.split("api.github.com", 1)[1])).encode()
 
 
 def stamp(hours_ago: float) -> str:
@@ -157,43 +151,6 @@ def test_green_runs_stops_at_the_first_page_with_a_run_older_than_the_limit():
         found = reuse_run.Github("o/r").green_runs()
     assert github.pages_asked() == [1, 2], "scripts/ci/reuse_run.py: Github.green_runs must read pages 1 and 2 and stop at the old run of page 2, it asked pages %s" % github.pages_asked()
     assert len(found) == 200 and found[120]["id"] == 4000, "Github.green_runs must hand over the runs of every page it read, in the API's order (%d)" % len(found)
-
-
-# --- latitude_node.py --------------------------------------------------------------------------------------------------------------------------------------
-
-def hub(routes) -> tuple:
-    github = Pages(routes)
-    return t.GitHub("o/r", "TOKEN", "ADMIN", github.transport, lambda s: None), github
-
-
-def test_latitude_runners_lists_every_runner_and_finds_the_one_after_the_100th():
-    runners = [{"id": i, "name": "old%03d" % i, "status": "offline", "busy": False, "labels": []} for i in range(120)]
-    runners.append({"id": 500, "name": "ci5a1l", "status": "online", "busy": False, "labels": []})
-    github, pages = hub([(r"repos/o/r/actions/runners", "runners", runners, {})])
-    assert len(github.runners()) == 121, "scripts/ci/latitude_node.py: GitHub.runners must read every page (`&per_page=100&page=N`): it listed %d of 121 runners" % len(github.runners())
-    assert github.runner_status("ci5a1l") == "online", "GitHub.runner_status must find the runner of the run on page 2: wait_online would give up on a runner that is online"
-    assert github.runner_status("nobody") is None
-
-
-def test_latitude_jobs_lists_the_123_jobs_of_a_candidate():
-    jobs = [{"id": i, "name": "test-%03d" % i, "status": "completed"} for i in range(110)]
-    jobs += [{"id": 900 + i, "name": "build-%s" % leg, "status": "in_progress"} for i, leg in enumerate(t.node_legs())]
-    jobs += [{"id": 950 + i, "name": "later-%02d" % i, "status": "queued"} for i in range(123 - len(jobs))]
-    assert len(jobs) == 123
-    github, _ = hub([(r"repos/o/r/actions/runs/5/attempts/1/jobs", "jobs", jobs, {})])
-    got = github.jobs(5, 1)
-    assert len(got) == 123, "scripts/ci/latitude_node.py: GitHub.jobs must read every page (`&per_page=100&page=N`): it listed %d of 123 jobs" % len(got)
-    assert sorted(t.jobs_by_leg(got)) == sorted(t.node_legs()), "the legs' jobs are on page 2: jobs_by_leg must see them, or the watch counts the run as having no leg"
-
-
-def test_latitude_active_runs_lists_every_run_going_and_queued():
-    going = [{"id": 1000 + i, "status": "in_progress"} for i in range(70)]
-    queued = [{"id": 2000 + i, "status": "queued"} for i in range(35)]
-    github, pages = hub([(r"repos/o/r/actions/workflows/release\.yml/runs", "workflow_runs", going + queued, {"status": "status"})])
-    ids = [r["id"] for r in github.active_runs()]
-    assert len(ids) == 105 and 2034 in ids and 1069 in ids, (
-        "scripts/ci/latitude_node.py: GitHub.active_runs must read every page of each status (`&per_page=100&page=N`), 70 going and 35 queued: it listed %d, so cancel_stuck "
-        "never looks at the rest" % len(ids))
 
 
 # --- supersede.py -----------------------------------------------------------------------------------------------------------------------------------------
