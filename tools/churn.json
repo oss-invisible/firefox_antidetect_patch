@@ -5894,6 +5894,14 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/jsapi/moz.build|UNIFIED_SOURCES += [|25b5fe17817f",
+   "folder": "fingerprint/webrtc/declared-network",
+   "file": "dom/media/webrtc/jsapi/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/build/moz.build|EXPORTS.transport += [|85295f070b13",
    "folder": "fingerprint/webrtc/declared-network",
    "file": "dom/media/webrtc/transport/build/moz.build",
