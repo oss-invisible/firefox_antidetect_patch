@@ -274,11 +274,17 @@ TEST(StealthWebGPUInstanceEnv, TheHostsVariablesDoNotReachTheInstance)
 #if defined(XP_LINUX) && !defined(ANDROID) && defined(__x86_64__)
 
 #  include <dlfcn.h>
+#  include <spawn.h>
+#  include <sys/wait.h>
+#  include <unistd.h>
 
+#  include <cerrno>
+#  include <cstdlib>
 #  include <fstream>
 #  include <iterator>
 #  include <set>
 #  include <string>
+#  include <vector>
 
 // WebGPU's Vulkan driver on Linux is ours (scripts/ci/lavapipe_build.py), in
 // dist/bin/lavapipe/ next to the executable, mapped under the loader's name
@@ -391,6 +397,182 @@ TEST(StealthWebGPUBundledVulkan, AllowWebGPUFollowsTheBundledVulkan)
   EXPECT_NE(std::string(info.dli_fname).find("/lavapipe/libvulkan_lvp.so"),
             std::string::npos)
       << info.dli_fname;
+}
+
+// Startup only decides, it maps nothing: with the engine on, the bundled
+// driver is still unmapped after gfxPlatform::InitWebGPUConfig has run, and the
+// first WebGPU server maps it right before wgpu opens "libvulkan.so.1", so the
+// adapter is ours. The check runs in a fresh process because the tests above
+// have already mapped the library in this one; the test starts the same binary
+// again, filtered to this case, and reads the verdict from a state file (a
+// filter that runs nothing leaves it empty, and the parent fails on that).
+// What it avoids: about 20 MiB of resident memory in the main process of a
+// browser whose pages never use WebGPU (run 48675080932 of
+// oss-invisible/ProcessModel, host-gl).
+extern char** environ;
+
+namespace {
+
+constexpr char kLavapipeChildVar[] = "STEALTH_GTEST_LAVAPIPE_CHILD";
+
+// <dir of the executable>/lavapipe/libvulkan_lvp.so, empty when unknown.
+std::string BundledLavapipePath() {
+  char exe[4096];
+  const ssize_t len = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+  if (len <= 0) {
+    return std::string();
+  }
+  std::string path(exe, size_t(len));
+  const auto slash = path.rfind('/');
+  if (slash == std::string::npos) {
+    return std::string();
+  }
+  path.replace(slash, std::string::npos, "/lavapipe/libvulkan_lvp.so");
+  return path;
+}
+
+// The fresh process: startup with the engine on maps nothing, then the first
+// server does.
+void StartupLeavesTheDriverChild(const char* aStatePath) {
+  auto restore = MakeScopeExit([] { Preferences::ClearUser(kSeedPref); });
+  Preferences::ClearUser(kSeedPref);
+  gfxPlatform::GetPlatform();
+
+  Preferences::SetInt(kSeedPref, 7);
+  gfx::gfxVars::SetAllowWebGPU(true);
+  StealthWebGPUPlatformInit();
+  EXPECT_TRUE(gfx::gfxVars::AllowWebGPU());
+  const std::string ours = BundledLavapipePath();
+  ASSERT_FALSE(ours.empty());
+  void* mapped = dlopen(ours.c_str(), RTLD_NOW | RTLD_NOLOAD);
+  EXPECT_FALSE(mapped) << "startup mapped the bundled Vulkan driver: " << ours;
+  if (mapped) {
+    dlclose(mapped);
+  }
+
+  // The first server: it maps the driver, and the adapter is ours.
+  ffi::WGPULimits declared = {};
+  ASSERT_TRUE(
+      StealthParseWebGPULimits(nsLiteralCString(kRetail), Key, declared));
+  uint8_t name[256] = {};
+  uint32_t badLimits = 0xffffffff;
+  uint8_t badNames[2048] = {};
+  EXPECT_EQ(stealth_wgpu_vulkan_adapter(name, sizeof(name), &declared,
+                                        &badLimits, badNames, sizeof(badNames)),
+            1u);
+  const std::string adapter(reinterpret_cast<const char*>(name));
+  EXPECT_NE(adapter.find("llvmpipe"), std::string::npos) << adapter;
+  void* byName = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_NOLOAD);
+  ASSERT_TRUE(byName);
+  Dl_info info = {};
+  ASSERT_TRUE(dladdr(dlsym(byName, "vkGetInstanceProcAddr"), &info));
+  dlclose(byName);
+  ASSERT_TRUE(info.dli_fname);
+  EXPECT_NE(std::string(info.dli_fname).find("/lavapipe/libvulkan_lvp.so"),
+            std::string::npos)
+      << info.dli_fname;
+
+  if (!::testing::Test::HasFailure()) {
+    std::ofstream(aStatePath) << "passed";
+  }
+}
+
+// The parent: this binary again, with the same arguments and environment
+// except for the filter, which selects this case, and the state file.
+void StartupLeavesTheDriverParent() {
+  const char* tmpDir = getenv("TMPDIR");
+  std::string statePath =
+      std::string(tmpDir && *tmpDir ? tmpDir : "/tmp") +
+      "/stealth_lavapipe_child_XXXXXX";
+  const int fd = mkstemp(&statePath[0]);
+  ASSERT_NE(fd, -1);
+  close(fd);
+  auto removeState = MakeScopeExit([&] { unlink(statePath.c_str()); });
+
+  std::vector<std::string> args;
+  {
+    std::ifstream cmdline("/proc/self/cmdline", std::ios::binary);
+    ASSERT_TRUE(cmdline.is_open());
+    const std::string all((std::istreambuf_iterator<char>(cmdline)),
+                          std::istreambuf_iterator<char>());
+    size_t start = 0;
+    while (start < all.size()) {
+      size_t end = all.find('\0', start);
+      if (end == std::string::npos) {
+        end = all.size();
+      }
+      const std::string arg = all.substr(start, end - start);
+      start = end + 1;
+      if (arg.rfind("--gtest_filter", 0) == 0 ||
+          arg.rfind("--gtest_output", 0) == 0) {
+        continue;
+      }
+      args.push_back(arg);
+    }
+  }
+  ASSERT_FALSE(args.empty());
+  std::vector<char*> argv;
+  for (std::string& arg : args) {
+    argv.push_back(arg.data());
+  }
+  argv.push_back(nullptr);
+
+  // The child writes no report of its own: GTEST_OUTPUT and
+  // MOZ_GTEST_LOG_PATH (GTestRunner.cpp opens it with "w") name the parent's.
+  std::vector<std::string> env;
+  for (char** e = environ; e && *e; e++) {
+    const std::string entry(*e);
+    if (entry.rfind("GTEST_FILTER=", 0) == 0 ||
+        entry.rfind("GTEST_OUTPUT=", 0) == 0 ||
+        entry.rfind("MOZ_GTEST_LOG_PATH=", 0) == 0 ||
+        entry.rfind(std::string(kLavapipeChildVar) + "=", 0) == 0) {
+      continue;
+    }
+    env.push_back(entry);
+  }
+  env.push_back(
+      "GTEST_FILTER=StealthWebGPUBundledVulkan."
+      "StartupLeavesTheDriverToTheFirstServer");
+  env.push_back(std::string(kLavapipeChildVar) + "=" + statePath);
+  std::vector<char*> envp;
+  for (std::string& entry : env) {
+    envp.push_back(entry.data());
+  }
+  envp.push_back(nullptr);
+
+  pid_t pid = 0;
+  ASSERT_EQ(posix_spawn(&pid, "/proc/self/exe", nullptr, nullptr, argv.data(),
+                        envp.data()),
+            0);
+  int status = 0;
+  pid_t waited;
+  do {
+    waited = waitpid(pid, &status, 0);
+  } while (waited == -1 && errno == EINTR);
+  ASSERT_EQ(waited, pid);
+  ASSERT_TRUE(WIFEXITED(status) && WEXITSTATUS(status) == 0)
+      << "the new process failed, its output is above: "
+      << (WIFSIGNALED(status) ? "signal " + std::to_string(WTERMSIG(status))
+                              : "exit status " +
+                                    std::to_string(WEXITSTATUS(status)));
+
+  // A filter that ran nothing exits 0 too: the child writes this only when it
+  // ran the case and nothing failed.
+  std::ifstream state(statePath);
+  const std::string verdict((std::istreambuf_iterator<char>(state)),
+                            std::istreambuf_iterator<char>());
+  EXPECT_EQ(verdict, "passed");
+}
+
+}  // namespace
+
+TEST(StealthWebGPUBundledVulkan, StartupLeavesTheDriverToTheFirstServer)
+{
+  if (const char* statePath = getenv(kLavapipeChildVar)) {
+    StartupLeavesTheDriverChild(statePath);
+  } else {
+    StartupLeavesTheDriverParent();
+  }
 }
 
 // No library of the host's Vulkan stack is mapped in this process: the only
