@@ -246,5 +246,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@4b64861c29ad49d0e42ea4f1fad80035a21e539e",
   "pr": "oss-invisible/firefox_antidetect_patch#120",
   "added": "2026-12-11"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_titles_are_constant.py::test_no_case_title_of_any_module_holds_a_temporary_path_of_the_run",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the titles a judge reads are those test_ci.py writes on Linux (the tree job of checks.yml runs it there only); on Windows the modules whose cases need bash and Linux tools skip them, so a run there is not the one the titles come from",
+  "defect": "case titles embedded the output of their run with random temporary paths in it (/tmp/tmpgcirgjtx/status), so a title differed on every run and retired-cases.json, which names a case by the title of main's run, could not name it in the next run",
+  "fix": "oss-invisible/firefox_antidetect_patch@d0fc6a3cab9a3cf129d7732860f32d5df5f75665",
+  "pr": "oss-invisible/firefox_antidetect_patch#120",
+  "added": "2026-12-11"
  }
 ]
