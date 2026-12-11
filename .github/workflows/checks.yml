@@ -617,7 +617,7 @@ jobs:
 
   # Every commit, annotated tag and tagger this event makes public must carry a GitHub
   # noreply address. Inline, not `uses:` of another repository's workflow: no job of a workflow a pull request
-  # starts may call one (test_node_jobs_find_their_scripts.py). The steps
+  # starts may call one (test_leg_jobs_find_their_scripts.py). The steps
   # are those of oss-invisible/core's reusable workflow; the judge is read from main of
   # the core, never from the judged branch, and its absence there is an error. On a candidate the event is
   # push, schedule or workflow_dispatch: the judge takes the last of them as `other` and judges the commits the branch adds to main.

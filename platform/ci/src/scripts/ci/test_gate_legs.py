@@ -209,8 +209,8 @@ def cases() -> list:
     add("gate legs: the checks job checks out the wrapper's list at wrapper_ref (main by default) before the check",
         len(co) == 1 and len(check) == 1 and co[0] < check[0] and w.get("repository") == "oss-invisible/playwright"
         and "inputs.wrapper_ref || 'main'" in w.get("ref", "") and "ci/required-suites.json" in w.get("sparse-checkout", ""))
-    add("gate legs: the node waits for the checks job, which calls checks.yml with the run's wrapper_ref",
-        "checks" in (release["jobs"]["node"].get("needs") or []) and release["jobs"]["checks"]["uses"] == "./.github/workflows/checks.yml"
+    add("gate legs: the py-deps jobs, which the build needs, wait for the checks job, which calls checks.yml with the run's wrapper_ref",
+        all("checks" in (release["jobs"]["py-deps-build-" + n].get("needs") or []) for n in ("core", "mach", "lavapipe")) and release["jobs"]["checks"]["uses"] == "./.github/workflows/checks.yml"
         and release["jobs"]["checks"]["with"]["wrapper_ref"] == "${{ inputs.wrapper_ref || 'main' }}")
 
     # the command, on a gate without the fake web's legs (what the commit before this one had): red there, green with them
@@ -678,7 +678,7 @@ def cargo_cases(gate: dict) -> list:
         set(on) == {"workflow_call", "push"} and on["push"].get("branches") == ["latitude/*-oracles"])
     # 18 minutes: the old max of 12m22s plus the glean-core step (2m03 on win, run 45718525016: job 9m41s win, 6m02s linux) is about 14.5 minutes, plus 25%; to be set
     # again to the largest measured time plus 25% when three runs have the third run
-    add("cargo: the job has 18 minutes a leg (15 before the glean-core run: its worst case is about 14.5 minutes, plus 25%), on a GitHub runner of each system (the Latitude node is for compiling)",
+    add("cargo: the job has 18 minutes a leg (15 before the glean-core run: its worst case is about 14.5 minutes, plus 25%), on a GitHub runner of each system (the legs' own runners are for compiling)",
         job.get("timeout-minutes") == 18 and {r["runner"] for r in job["strategy"]["matrix"]["include"]} == {"ubuntu-24.04", "windows-latest"}
         and "latitude-" not in str(job.get("runs-on")) and "self-hosted" not in text)
     add("cargo: no cache is written (a target/ entry would evict release.yml's compile cache) and none is restored",
@@ -900,7 +900,7 @@ def package_cases(gate: dict) -> list:
         len(latest) == 1 and latest[0].get("if") == "inputs.published_tag == ''" and 'echo "TAG=$BASE" >> "$GITHUB_ENV"' in latest[0]["run"]
         and 'echo "CAND_TAG=$LATEST" >> "$GITHUB_ENV"' in latest[0]["run"] and "--rank 2" in latest[0]["run"] and latest[0]["env"].get("GH_TOKEN") == "${{ github.token }}"
         and "engine-series/platform/ci/src/scripts/ci/published_release.py" in latest[0]["run"])
-    add("package-ab: 15 minutes on a GitHub runner, never the Latitude node",
+    add("package-ab: 15 minutes on a GitHub runner, never a runner of a leg",
         job.get("timeout-minutes") == 15 and job.get("runs-on") == "ubuntu-24.04" and "latitude-" not in text and "self-hosted" not in text)
     # the candidate's artifacts, of the run named by BUILD_RUN_ID (the wheelhouse of the job's py-deps call is this run's own: no run-id)
     down = [s for s in steps if str(s.get("uses", "")).startswith("actions/download-artifact") and "run-id" in (s.get("with") or {})]

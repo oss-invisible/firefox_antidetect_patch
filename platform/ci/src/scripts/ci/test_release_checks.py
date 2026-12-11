@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""release.yml: what does not depend on the binary is checked BEFORE a node is turned on, a newer run does not pay for a server it cannot use,
+"""release.yml: what does not depend on the binary is checked BEFORE a leg starts, a newer run does not pay for a build it cannot use,
 and a newer push replaces the old candidate (and never a release).
 
 Three things, each red on the workflow as it was:
 
   * the job `checks`, a call of checks.yml (every check that guards main, the same file series.yml calls on a pull request): asset names, declared upstream
-    source, Juggler's tests without a browser and the release scripts' known-bad inputs. They used to run in the build job, on the node, minutes after it
-    had been ordered (run 43156862361: 7.9 minutes of a paid hour for «Juggler's tests without a browser»). The node needs `checks` as well as `plan`;
+    source, Juggler's tests without a browser and the release scripts' known-bad inputs. They used to run in the build job, minutes after its machine had been
+    ordered (run 43156862361: 7.9 minutes of a paid hour for «Juggler's tests without a browser»). The py-deps jobs, which the build needs, need `checks` as well as `plan`;
   * no `concurrency` (release.yml and republish.yml have none): the newer candidate replaces the older through its job `supersede`, which leaves the legs that
     are compiling to the link (scripts/ci/test_supersede.py);
-  * the guard `scripts/ci/still_head.py`, last step of the job `still-head` (after `checks`, before the node): a candidate that was queued behind a newer push is cancelled before the node starts.
+  * the guard `scripts/ci/still_head.py`, last step of the job `still-head` (after `checks`, before the legs): a candidate that was queued behind a newer push is cancelled before a leg starts.
 
     python3 scripts/ci/test_release_checks.py
 """
@@ -184,7 +184,7 @@ def count_continue_on_error(text: str) -> int:
 
 #: ci-03 (a list of packages is resolved once per state, by one job; the legs install from its result, offline, by name; no leg reads a mirror). The jobs it is
 #: held over so far, by file: every job of checks.yml, package-ab.yml, gate.yml and verify-assets.yml, and the Linux gtest and build jobs of release.yml. The rule over every
-#: workflow comes with the conversion of the node. A third-party download is checked by a hash pinned in a repository.
+#: workflow comes later. A third-party download is checked by a hash pinned in a repository.
 CI03_SCOPE = {"checks.yml": None, "package-ab.yml": None, "gate.yml": None, "verify-assets.yml": None, "release.yml": ("gtest-linux", "build")}
 PIP_COMMAND = re.compile(r"\bpip3?\s+(install|download|wheel)\b|\buv\s+pip\b")
 PLAYWRIGHT_INSTALL = re.compile(r"\bplaywright\s+install(-deps)?\b")
@@ -413,23 +413,23 @@ def _cases() -> list:
     out = []
     doc = load("release.yml")
     jobs = doc["jobs"]
-    checks, node, build, guard_job = jobs["checks"], jobs["node"], jobs["build"], jobs["still-head"]
+    checks, build, guard_job = jobs["checks"], jobs["build"], jobs["still-head"]
     called = load("checks.yml")
     tree = called["jobs"]["tree"]
     names = [s.get("name") for s in tree["steps"]]
 
     # --- the job `checks`: a call of checks.yml, which holds every check ------------------------------------------------------------------------------
     out.append(("checks: a job of its own that CALLS checks.yml (its one `if` leaves out kind=red-on-old: every candidate, a release, the weekly run and a dispatch from a latitude/* branch run it), "
-                "after the plan, whose core it takes; the node waits for the plan, the checks and the guard",
+                "after the plan, whose core it takes; the py-deps jobs wait for the plan, the checks and the guard, and the build for the py-deps jobs",
                 checks.get("uses") == "./.github/workflows/checks.yml" and checks.get("needs") == "plan" and checks.get("if") == red_on_old.CHECKS_IF
-                and node["needs"] == ["plan", "checks", "still-head"]
-                and build["needs"] == ["plan", "node", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe"]))
+                and all(jobs["py-deps-build-" + n]["needs"] == ["plan", "checks", "still-head"] for n in ("core", "mach", "lavapipe"))
+                and build["needs"] == ["plan", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe"]))
     out.append(("checks: the call hands over the wrapper_ref the run has (main by default) and the core_ref the plan resolved, reads and nothing else (actions: read is for regressions-prove)",
                 checks["with"] == {"wrapper_ref": "${{ inputs.wrapper_ref || 'main' }}", "core_ref": "${{ needs.plan.outputs.core_ref }}"} and checks["permissions"] == {"actions": "read", "contents": "read"}
                 and called[True]["workflow_call"]["inputs"]["wrapper_ref"]["default"] == "main"))
     out.append(("checks: the four checks that do not read the binary are in the job `tree` of checks.yml, in this order, none conditioned on a leg",
                 [n for n in names if n in CHECKS] == list(CHECKS) and not any("matrix" in str(s.get("if", "")) for s in tree["steps"])))
-    out.append(("checks: none of them is left in the build job, on the node, nor in the plan",
+    out.append(("checks: none of them is left in the build job, nor in the plan",
                 not any(s.get("name") in CHECKS for s in build["steps"] + jobs["plan"]["steps"])))
     text = " ".join(s.get("run", "") for s in tree["steps"])
     out.append(("checks: what they run is what the build used to run",
@@ -444,12 +444,12 @@ def _cases() -> list:
                 "engine.py materialize --into ." in str(next(st for st in tree["steps"] if "engine.py materialize" in str(st.get("run", ""))).get("run"))
                 and tree["runs-on"] == "ubuntu-24.04"
                 and names.index(CHECKS[0]) > names.index("The source tree, the Mozilla tag with our series applied (tools/engine.py)")))
-    out.append(("checks: no secret and no environment in any job of checks.yml (the node job alone has them; the closed-source key has its own rule in test_release_builder.py), and a token that only reads",
+    out.append(("checks: no secret and no environment in any job of checks.yml (no job of release.yml holds one but the closed-source key's, which has its own rule in test_release_builder.py), and a token that only reads",
                 not holds_a_secret(called) and not any("environment" in j for j in called["jobs"].values()) and called["permissions"] == {"contents": "read"}
                 and {n: j["permissions"] for n, j in called["jobs"].items() if "permissions" in j} == {"regressions-prove-linux": {"actions": "read", "contents": "read"}, "regressions-prove-windows": {"actions": "read", "contents": "read"}}))
     toy = {"jobs": {"tree": {"steps": [{"env": {"A": "${{ secrets.%s }}" % fetch_closed.KEY_ENV}}]}}}
     out.append(("checks: RED on any other secret in checks.yml (the closed-source key alone is left out of the scan), and not on the key",
-                not holds_a_secret(toy) and holds_a_secret({"jobs": {"tree": {"steps": [{"env": {"A": "${{ secrets.LATITUDE_API_KEY }}"}}]}}})
+                not holds_a_secret(toy) and holds_a_secret({"jobs": {"tree": {"steps": [{"env": {"A": "${{ secrets.SOME_OTHER_API_KEY }}"}}]}}})
                 and holds_a_secret({"jobs": {"tree": {"steps": [{"env": {"A": "${{ secrets.%s_X }}" % fetch_closed.KEY_ENV}}]}}})
                 and holds_a_secret({"on": {"workflow_call": {"secrets": {"OTHER": {"required": False}}}}, "x": "${{ secrets.OTHER }}"})))
     out.append(("checks: the job `tree` has a limit", 0 < tree.get("timeout-minutes", 0) <= 30))
@@ -494,10 +494,6 @@ def _cases() -> list:
     run = guard["run"]
     out.append(("guard: only an exit of 1 cancels; the head that cannot be read (2) goes on",
                 '[ "$CODE" = 1 ]' in run and run.rstrip().endswith("exit 0") and "set +e" in run))
-    out.append(("node: still turned on only by the plan's attempt, and the permissions and steps the other tests hold it to are untouched",
-                " && needs.plan.outputs.attempt == github.run_attempt && " in node["if"] and node["permissions"] == {"actions": "read", "contents": "read"}
-                and all(s["if"] in ("vars.NODE_PROVIDER != 'local'", "vars.NODE_PROVIDER != 'local' && steps.closure.outputs.cache-hit != 'true'")
-                        for s in node["steps"] if "if" in s)))
 
     # --- the concurrency --------------------------------------------------------------------------------------------------------------------------
     out.append(("concurrency: release.yml has none: a group cancels the whole older run, and a run whose legs are compiling would lose the compile cache only the end of a compile "
@@ -914,7 +910,7 @@ def _cases() -> list:
 
 
 def _reuse_cases(doc) -> list:
-    """A push to main whose tree a green run has already built does not turn a node on: the gate runs again on those bytes."""
+    """A push to main whose tree a green run has already built does not start a leg: the gate runs again on those bytes."""
     out = []
     jobs = doc["jobs"]
     plan_names = [s.get("name") for s in jobs["plan"]["steps"]]
@@ -926,8 +922,9 @@ def _reuse_cases(doc) -> list:
                 step["env"]["KIND"] == "${{ steps.plan.outputs.kind }}" and step["env"]["GTESTS"] == "${{ steps.plan.outputs.gtests }}"
                 and step["env"]["EVENT"] == "${{ github.event_name }}" and step["env"]["REF"] == "${{ github.ref }}"
                 and "HEAD^{tree}" in step["run"] and "rev-parse HEAD" in step["run"] and '"$GITHUB_OUTPUT"' in step["run"]))
-    out.append(("reuse: no node when a run is reused, and nothing else about the node's condition changed (but the checks and the guard it names, for red-on-old)",
-                jobs["node"]["if"] == red_on_old.NODE_IF and jobs["node"]["if"].endswith("&& needs.plan.outputs.attempt == github.run_attempt && needs.plan.outputs.reuse_run_id == ''")))
+    out.append(("reuse: no leg when a run is reused: the py-deps jobs, which the build needs, do not run, and nothing else about their condition changed (but the checks and the guard they name, for red-on-old)",
+                all(jobs["py-deps-build-" + n]["if"] == red_on_old.PY_DEPS_IF and jobs["py-deps-build-" + n]["if"].endswith("&& needs.plan.outputs.reuse_run_id == ''")
+                    for n in ("core", "mach", "lavapipe"))))
     reuse_gate = jobs["gate-reuse"]
     out.append(("reuse: the gate runs again on the reused run's archives with the refs of today, and only when there is one",
                 reuse_gate["if"] == "needs.plan.outputs.reuse_run_id != ''" and reuse_gate["uses"] == "./.github/workflows/gate.yml"
@@ -1071,82 +1068,10 @@ def _reuse_cases(doc) -> list:
     return out
 
 
-#: What orders or touches a Latitude server, read from a step's commands (comment lines left out): the API's address, its command line, a server order, or a
-#: call of latitude_node's own functions from a snippet. Only `latitude_node.py up` may order a node, and it is the one that waits for the team's capacity.
-LATITUDE_CALL = re.compile(r"api\.latitude\.sh|latitude\.sh/|\blatitude\s+servers\b|\bservers\s+create\b|\bLATITUDE_API_KEY\b.*\bcurl\b|\bcurl\b.*\bLATITUDE_API_KEY\b|"
-                           r"\bimport\s+latitude_node\b|\bfrom\s+latitude_node\b|\blatitude_node\.(?:Latitude|bring_up|create)\b")
-NODE_COMMAND = re.compile(r"latitude_node\.py\s+([a-z-]+)")
-#: The subcommands of latitude_node.py a workflow may run; of them `up` alone orders a server (`closed-args` only prints arguments).
-NODE_COMMANDS = ("up", "prepare", "watch", "off", "sweep", "status", "closed-args")
-#: Files outside latitude_node.py that may name the API's address: its cases.
-LATITUDE_API_FILES = ("latitude_node.py", "test_latitude_node.py", "test_release_checks.py")
-
-
-def node_provisioning_problems(docs: dict, scripts: dict) -> list:
-    """Every place that orders a Latitude node outside `latitude_node.py up`, as "<file> / <job> / <step>: <why>". `docs` are the parsed workflows by file name,
-    `scripts` the text of the scripts the workflows may call, by path. The rule (a run cannot fail for a third party's reason): the node job gets its server
-    only through `up`, which waits for the team's capacity instead of asking every location in turn; a step that orders one another way (the API from curl, a
-    CLI, a snippet that imports the module) would fail the run the day another run holds the account's servers."""
-    found = []
-    for name, doc in docs.items():
-        for job_name, job in (doc.get("jobs") or {}).items():
-            for step in job.get("steps") or []:
-                where = "%s / %s / %s" % (name, job_name, step.get("name", step.get("id", "?")))
-                run = re.sub(r"\\\n\s*", " ", str(step.get("run", "")))
-                text = "\n".join(l for l in run.splitlines() if not l.strip().startswith("#"))
-                for command in NODE_COMMAND.findall(text):
-                    if command not in NODE_COMMANDS:
-                        found.append("%s: `latitude_node.py %s` is no command of it" % (where, command))
-                if LATITUDE_CALL.search(text):
-                    found.append("%s: it reaches Latitude other than through `latitude_node.py`: a server ordered there does not wait for the team's capacity" % where)
-                if "latitude" in str(step.get("uses", "")).lower():
-                    found.append("%s: it uses an action of Latitude's: a server ordered there does not wait for the team's capacity" % where)
-    for path, text in scripts.items():
-        if Path(path).name not in LATITUDE_API_FILES and re.search(r"api\.latitude\.sh|latitude_node\.(?:Latitude|bring_up|create)\b", text):
-            found.append("%s: it reaches Latitude other than through `latitude_node.py`" % path)
-    return found
-
-
-def node_orders_only_through_up(docs: dict) -> list:
-    """The jobs of `docs` whose steps run `latitude_node.py up`, as "<file> / <job>": the ones that provision."""
-    return ["%s / %s" % (name, job_name) for name, doc in docs.items() for job_name, job in (doc.get("jobs") or {}).items()
-            if any(re.search(r"latitude_node\.py\s+up\b", str(step.get("run", ""))) for step in job.get("steps") or [])]
-
-
-def _provisioning_cases() -> list:
-    import yaml
-
-    out = []
-    docs = {p.name: yaml.safe_load(p.read_text(encoding="utf-8")) for p in sorted(WORKFLOWS.glob("*.yml"))}
-    scripts = {str(p.relative_to(HERE.parent.parent)): p.read_text(encoding="utf-8", errors="replace")
-               for pattern in ("*.py", "*.sh") for folder in (HERE, HERE.parent) for p in sorted(folder.glob(pattern))}
-    out.append(("provisioning: no workflow step and no script orders a Latitude node except through `latitude_node.py up` (the capacity wait); every command of it a workflow runs exists",
-                node_provisioning_problems(docs, scripts) == []))
-    out.append(("provisioning: the node job of release.yml is the one that provisions, through `up`, and the scan has read the workflows (not an empty rule)",
-                node_orders_only_through_up(docs) == ["release.yml / node"] and len(docs) >= 10 and len(scripts) >= 20))
-    bypass = {"bad.yml": {"jobs": {"node": {"steps": [
-        {"name": "order", "run": "curl -s -X POST https://api.latitude.sh/servers -H \"Authorization: Bearer $LATITUDE_API_KEY\" -d @server.json"},
-        {"name": "snippet", "run": "python3 -c \"import latitude_node; latitude_node.Latitude('p', 'k').create('n', 'k')\""},
-        {"name": "cli", "run": "latitude servers create --plan f4-metal-small"},
-        {"name": "action", "uses": "someone/latitude-server@v1"},
-        {"name": "typo", "run": "python3 scripts/ci/latitude_node.py create --run 1 --attempt 1"}]}}}}
-    problems = node_provisioning_problems(bypass, {})
-    out.append(("provisioning: red on a step that orders a node by the API's address, a snippet, a CLI, an action or a command `latitude_node.py` does not have: one problem each",
-                len(problems) == 5 and all(p.startswith("bad.yml / node / ") for p in problems)))
-    fine = {"ok.yml": {"jobs": {"node": {"steps": [
-        {"name": "up", "run": "python3 .series/scripts/ci/latitude_node.py up \\\n  --run \"$GITHUB_RUN_ID\" --attempt 1 --work w"},
-        {"name": "a comment about the API", "run": "# curl https://api.latitude.sh/servers is not run\npython3 scripts/ci/latitude_node.py off --run 1 --attempt 1"}]}}}}
-    out.append(("provisioning: green on `up` (a line continued with a backslash too), `off` and a comment that names the API", node_provisioning_problems(fine, {}) == []))
-    out.append(("provisioning: a script that reaches the API outside latitude_node.py is found",
-                node_provisioning_problems({}, {"scripts/ci/order.py": "import urllib.request\nurllib.request.urlopen('https://api.latitude.sh/servers')"})
-                == ["scripts/ci/order.py: it reaches Latitude other than through `latitude_node.py`"]))
-    return out
-
-
 def cases() -> list:
     """The cases; a workflow that does not have what they read is a FAIL that names it, not a crash of the caller."""
     try:
-        return _cases() + _provisioning_cases()
+        return _cases()
     except (KeyError, IndexError, TypeError, AttributeError, StopIteration) as exc:
         return [("release checks: stopped on %s: %s (the workflow lacks what these cases read)" % (type(exc).__name__, exc), False)]
 
