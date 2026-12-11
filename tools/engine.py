@@ -1035,81 +1035,15 @@ def _fetch_tag(into: Path, up: dict, sleep=time.sleep) -> None:
             sleep(FETCH_WAITS[attempt])
 
 
-def _fetch_and_apply(into: Path, up: dict, branch: str, closed_dirs: dict | None = None) -> str:
-    _fetch_tag(into, up)
-    return apply(into, up["mozilla_tag"], branch, force=True, closed_dirs=closed_dirs)
-
-
-def shared_key(up: dict, dirs: dict) -> str:
-    """The name of a shared tree: the tree it holds, so a leg never borrows one made the other way. A directory for every closed dest (or no closed
-    dest in the series): exported_tree. None given: exported_tree_open. Some given: exported_tree_open and a digest of the dests given, for a tree that has
-    those closed files and not the others."""
-    full = up.get("exported_tree") or up["mozilla_tag"]
-    entries = closed_entries()
-    given = sorted(e["dest"] for e in entries if e["dest"] in dirs)
-    if len(given) == len(entries):
-        return full[:12]
-    opened = (up.get("exported_tree_open") or full)[:12]
-    return "%s-%s" % (opened, hashlib.sha256(",".join(given).encode("utf-8")).hexdigest()[:8]) if given else opened
-
-
-def _open_lock(path: Path) -> int:
-    """The lock, read-only and world-readable: the other leg is another user, and flock
-    needs no write access. Never O_CREAT on a file that exists: in a sticky, world-writable
-    directory Linux refuses that on another user's file (fs.protected_regular), even to
-    read it, and the second leg of candidate 41892772401 fetched its own tree for it."""
-    try:
-        return os.open(str(path), os.O_RDONLY)
-    except FileNotFoundError:
-        try:
-            return os.open(str(path), os.O_RDONLY | os.O_CREAT | os.O_EXCL, 0o644)
-        except FileExistsError:  # the other leg made it in between
-            return os.open(str(path), os.O_RDONLY)
-
-
-def _shared_commit(shared: Path, up: dict, branch: str, closed_dirs: dict | None = None) -> Path:
-    """The series applied once per machine, in `shared`, by whichever leg comes first;
-    the others wait on the lock and take it. Returns the repository that holds it. A
-    leg that dies holding the lock frees it with its process (flock), and the next one
-    starts over: the commit is marked only once whole. `closed_dirs` ({dest: directory}) are laid in
-    with their folders, and the tree is named by what it holds (shared_key)."""
-    import fcntl  # the build nodes only, which are Linux
-    key = shared_key(up, closed_dirs or {})
-    repo, mark = shared / key, shared / ("%s.commit" % key)
-    shared.mkdir(parents=True, exist_ok=True)
-    fd = _open_lock(shared / ("%s.lock" % key))
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        if not mark.exists():
-            shutil.rmtree(repo, ignore_errors=True)
-            _init_repo(repo)
-            _fetch_and_apply(repo, up, branch, closed_dirs=closed_dirs)
-            commit = git(repo, "rev-parse", branch).decode().strip()
-            mark.write_text(commit + "\n", encoding="utf-8")
-            print("materialize: the series applied in %s, for every leg on this machine" % repo)
-        else:
-            print("materialize: the series was applied in %s by another leg" % repo)
-    finally:
-        os.close(fd)
-    return repo
-
-
-def materialize(into: Path, branch: str = "engine", shared: Path | None = None, closed_dirs: dict | None = None, require_closed: bool = False) -> str:
+def materialize(into: Path, branch: str = "engine", closed_dirs: dict | None = None, require_closed: bool = False) -> str:
     """For CI: makes `into` the engine's source tree, exactly as a checkout of the old
     full-tree branch was. Fetches the Mozilla tag one commit deep from Mozilla's
     repository, applies the series as `branch`, checks it out, and requires the tree to
     be the one UPSTREAM.json declares. Prints the built commit.
 
-    With `shared`, a directory every leg of the machine can reach: the fetch and the
-    series happen once there, and `into` borrows its objects (git alternates) and checks
-    out its own files. Both legs of a build node fetched the same tag from GitHub at the
-    same time and applied the same series, 3 min each and 6.6 when GitHub was slow
-    (04/11).
-
     `closed_dirs` ({dest: directory}, `--closed`) lays the closed files in with their folders, and the tree is the one UPSTREAM.json's exported_tree
     declares; with a closed dest that has no directory the tree is compared without every closed dest, against exported_tree_open, and a line per
-    missing dest says it was not verified. `require_closed` makes a missing directory a red stop. The shared tree is made with the directories the
-    first leg gives and is named by what it holds (shared_key): a leg with other directories applies its own."""
+    missing dest says it was not verified. `require_closed` makes a missing directory a red stop."""
     up = upstream()
     dirs = closed_dirs or {}
     entries, missing = closed_view(dirs, require_closed, command("materialize", "--into", str(into), "--require-closed", "--closed", "<dest>=<dir>"))
@@ -1118,36 +1052,10 @@ def materialize(into: Path, branch: str = "engine", shared: Path | None = None, 
     # Each phase timed: on a build node the Linux leg took 5.8 min here twice, Windows
     # 2.4, both starting together (04/11), and nothing said which phase it was.
     began = time.monotonic()
-    repo = None
-    if shared is not None:
-        try:
-            repo = _shared_commit(shared, up, branch, dirs)
-        except (OSError, subprocess.CalledProcessError) as exc:
-            # A leg that cannot use the shared tree builds its own, as before: slower,
-            # never wrong.
-            print("materialize: the shared tree in %s failed (%s): this leg fetches its own" % (shared, exc))
-            shared = None
-    if shared is None:
-        _fetch_tag(into, up)
-        fetched = time.monotonic()
-        tree = apply(into, tag, branch, force=True, closed_dirs=dirs)
-        applied = time.monotonic()
-    else:
-        fetched = time.monotonic()
-        alternates = into / ".git" / "objects" / "info" / "alternates"
-        alternates.parent.mkdir(parents=True, exist_ok=True)
-        alternates.write_text(str((repo / ".git" / "objects").resolve()) + "\n", encoding="utf-8", newline="\n")
-        # The tag came one commit deep: the borrowing repository must know where history
-        # stops too, or `git log` looks for the tag's parent. The build asks for one
-        # (config/milestone.txt's date, for the .rc files) and the Windows leg of
-        # candidate 41912498170 died on "Could not read" that commit.
-        shallow = repo / ".git" / "shallow"
-        if shallow.exists():
-            shutil.copyfile(shallow, into / ".git" / "shallow")
-        commit = (shared / ("%s.commit" % repo.name)).read_text(encoding="utf-8").strip()
-        git(into, "update-ref", "refs/heads/%s" % branch, commit)
-        tree = git(into, "rev-parse", "%s^{tree}" % branch).decode().strip()
-        applied = time.monotonic()
+    _fetch_tag(into, up)
+    fetched = time.monotonic()
+    tree = apply(into, tag, branch, force=True, closed_dirs=dirs)
+    applied = time.monotonic()
     key = "exported_tree_open" if missing else "exported_tree"
     expected = up.get(key)
     if missing and not expected:
@@ -1168,9 +1076,7 @@ def materialize(into: Path, branch: str = "engine", shared: Path | None = None, 
     git(into, "checkout", "-q", "-f", branch)
     head = git(into, "rev-parse", "HEAD").decode().strip()
     done = time.monotonic()
-    print("materialize: %s %.0f s, apply %.0f s, checkout %.0f s"
-          % ("fetch" if shared is None else "shared (fetch and apply, or wait for them)",
-             fetched - began, applied - fetched, done - applied))
+    print("materialize: fetch %.0f s, apply %.0f s, checkout %.0f s" % (fetched - began, applied - fetched, done - applied))
     print("materialized %s: %s (tree %s)" % (into, head, tree[:12]))
     return head
 
@@ -2308,9 +2214,6 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("-h", "--help", action="store_true", help="the front door: the state of the series, every command, the next one")
     ap.add_argument("--to", help="drift/port: the Mozilla tag to move to (a stable release, never a beta)")
     ap.add_argument("--into", type=Path, default=Path("."), help="materialize: the directory to make the tree")
-    ap.add_argument("--shared", type=Path, default=None,
-                    help="materialize: a directory every leg of this machine reaches; the tag is fetched "
-                         "and the series applied there once, and each leg borrows the objects")
     ap.add_argument("--source", type=Path, default=Path(os.environ["FIREFOX_SOURCE"]) if os.environ.get("FIREFOX_SOURCE") else None,
                     help="the Firefox source repository (or the environment variable FIREFOX_SOURCE); no default")
     ap.add_argument("--against", help="check: also try the backports of Mozilla commits against this tag, "
@@ -2452,7 +2355,7 @@ def main() -> int:
             return drift(a.source, base, a.to)
         return port(a.source, base, a.to, a.head if a.head else "port/%s" % a.to, a.force, check_births=True, record_upstream=UPSTREAM, closed_dirs=dirs)
     if a.command == "materialize":
-        materialize(a.into, shared=a.shared, closed_dirs=dirs, require_closed=a.require_closed)
+        materialize(a.into, closed_dirs=dirs, require_closed=a.require_closed)
         return 0
     if a.command == "apply":
         apply(a.source, base, head, a.force, closed_dirs=dirs, require_closed=a.require_closed)
