@@ -58,6 +58,7 @@ CHECK_COMMANDS = {
              "scripts/ci/test_stealth_download_watchdog.py", "scripts/ci/test_objects_first.py", "scripts/ci/test_stealth_build_tools.py",
              "scripts/check_release_naming.py", "scripts/check_upstream_source.py --online", "build/stealth_check_sources.py",
              "build/stealth_check_build_files.py", "node --test", "juggler/tests/*.test.mjs", "scripts/ci/gate_legs.py --required",
+             "scripts/ci/juggler_union.py --series", "scripts/ci/test_juggler_union.py",
              "scripts/validate_release.py --selftest", "scripts/test_make_seal.py", "scripts/test_check_upstream_source.py",
              "scripts/test_toolchain_parity.py", "scripts/test_upstream_toolchain.py", "scripts/test_memory_watch.py", "scripts/test_cpu_watch.py",
              "scripts/test_workflow_cache_rules.py"],
