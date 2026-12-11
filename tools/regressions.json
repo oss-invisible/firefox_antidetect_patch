@@ -452,5 +452,18 @@
   "fix": "oss-invisible/firefox_antidetect_patch@bf89059f49e1fb8a31c18da33c4c20110a76206d",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-11"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheHttp2AuthorityOfAnOriginWeDoNotReplaceIsMozillasString",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the HTTP/2 :authority of an origin the browser does not replace was bracketed as an IPv6 literal, where Mozilla's string has no brackets",
+  "fix": "oss-invisible/firefox_antidetect_patch@2b5cd7c69d09d77442cce46203eb4f1c95b9a883",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/48873885748",
+  "red_kind": "test-on-base"
  }
 ]
