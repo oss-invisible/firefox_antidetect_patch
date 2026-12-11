@@ -1,5 +1,13 @@
 [
  {
+  "file": "dom/media/webrtc/jsapi/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "SOURCES += [\"StealthExitStunIceGlobals.cpp\"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "test": "gtest:StealthDeclaredNetwork.AnAnswerToTheFirstRequestIsInTimeAndTheCommandAnswersTrue"
+ },
+ {
   "file": "dom/media/webrtc/transport/build/moz.build",
   "function": "EXPORTS.transport += [",
   "kind": "add",

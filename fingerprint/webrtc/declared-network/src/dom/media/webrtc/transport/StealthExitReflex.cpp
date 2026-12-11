@@ -98,8 +98,10 @@ bool ReflexOfTheExit(nr_ice_ctx* aCtx, nr_transport_addr* aReflex) {
     return false;
   }
   if (!StealthExitReflexGet(key, aReflex)) {
-    // A declared difference: the connection started before the observation of its exit answered (or none did), so it takes the IPv4
-    // address alone. At the level the neighbouring session facts are written at (nr_stealth_network.cpp, Fail), so a diagnosis log has it.
+    // An OPEN DEFECT, not a declared difference: the connection started before the observation of its exit answered (or none did), so
+    // it takes the IPv4 address alone. No cell of the lab measures this against retail; the cell it needs is "IPv6 STUN unreachable,
+    // IPv6 TCP working", and the design that removes it at birth comes later. At the level the neighbouring session facts are written
+    // at (nr_stealth_network.cpp, Fail), so a diagnosis log has it.
     r_log(NR_LOG_STUN, LOG_ERR,
           "Stealth: no IPv6 address observed yet on the exit of this connection: it gathers on IPv4 alone, no IPv6 host address");
     return false;

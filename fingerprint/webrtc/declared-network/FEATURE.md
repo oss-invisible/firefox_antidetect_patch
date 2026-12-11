@@ -121,6 +121,8 @@ Each is one line with the marker; the forms are those of STRUCTURE.md.
   bracket (`EXPORTS.transport += ["../nr_stealth_network.h", "../StealthExitStun.h"]` in build/moz.build, `TEST_DIRS += [...]`, and in common.build the one line
   `include("/dom/media/webrtc/transport/stealth.build")`, which lists our sources (`nr_stealth_network.cpp`, `StealthExitReflex.cpp`, `StealthExitStun.cpp`, `StealthExitStunIpc.cpp`) and their include paths, so
   the PeerConnection build and the gtest build see the same list). The `common.build` line of network/doh is next to ours.
+  In `dom/media/webrtc/jsapi/moz.build` one line after the closing bracket of its UNIFIED_SOURCES, `SOURCES += ["StealthExitStunIceGlobals.cpp"]`:
+  the one unit of ours that asks for a MediaTransportHandler, whose header needs libwebrtc's headers, which only jsapi's build sees.
 - The mDNS responder on the loopback. `ipc/StunAddrsRequestParent.cpp`: our include (registration); Mozilla's block that builds the list
   of the IPv4 addresses of the adapters is Mozilla's, and two one-line wraps decide what it feeds: the condition of
   `SendStunAddrs` is `if (StealthMdnsResponderWanted(!addrstring.empty()))` (true: the responder starts whatever list Mozilla built;
@@ -156,7 +158,8 @@ Each is one line with the marker; the forms are those of STRUCTURE.md.
   and `nr_socket_local_create`, the own-port rewrite, the default family and the two wraps of the mDNS responder),
   `dom/media/webrtc/transport/StealthExitReflex.{h,cpp}` (the deposit of the IPv6 address observed on each exit, the guard of `nr_ice_set_local_addresses` and the wrap of the mapped address),
   `dom/media/webrtc/transport/StealthExitStun.{h,cpp}` (the STUN binding of an exit on nICEr's own client: the servers of the pref, the road of an exit, the key, the wait) and
-  `dom/media/webrtc/transport/StealthExitStunIpc.cpp` (which process observes, the request to the socket process, the promise of the parent, the ICE globals of a process),
+  `dom/media/webrtc/transport/StealthExitStunIpc.cpp` (which process observes, the request to the socket process, the promise of the parent),
+  `dom/media/webrtc/jsapi/StealthExitStunIceGlobals.cpp` (the ICE globals of a process, made by a MediaTransportHandler: in jsapi, whose build alone sees libwebrtc),
   `dom/media/webrtc/transport/stealth.build` (the list of those sources, included by common.build),
   `dom/media/webrtc/transport/third_party/nICEr/src/stun/nr_stealth_addrs.h` (the C prototypes nICEr's own sources call, with
   nothing but struct names: no path out of nICEr's include directories, so `nicer.gyp` is Mozilla's),

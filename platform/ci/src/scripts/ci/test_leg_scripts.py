@@ -167,10 +167,10 @@ def bash_cases() -> list:
         asked = (tmp / "asked").read_text(encoding="utf-8") if (tmp / "asked").is_file() else ""
         manifest = (tmp / "out" / "MANIFEST").read_text(encoding="utf-8") if (tmp / "out" / "MANIFEST").is_file() else ""
         download = next((line for line in asked.splitlines() if "[install]" in line), "")
-        out.append(("leg deps: a package=version entry and the leg's extras reach apt-get as one word each, in the order of the list, and the MANIFEST names them (%s)"
-                    % (done.stderr.strip()[-200:] or download),
-                    done.returncode == 0 and download.endswith("[curl][glslang-tools=14.0.0-2][cmake][msitools][p7zip-full]")
-                    and "packages curl glslang-tools=14.0.0-2 cmake msitools p7zip-full" in manifest))
+        ok = (done.returncode == 0 and download.endswith("[curl][glslang-tools=14.0.0-2][cmake][msitools][p7zip-full]")
+              and "packages curl glslang-tools=14.0.0-2 cmake msitools p7zip-full" in manifest)
+        out.append(("leg deps: a package=version entry and the leg's extras reach apt-get as one word each, in the order of the list, and the MANIFEST names them"
+                    + ("" if ok else " (%s)" % (done.stderr.strip()[-200:] or download)), ok))
         # --- the key ----------------------------------------------------------------------------------------------------------------------------
         def key(status_text, *extra, name="k"):
             (tmp / name).write_text(status_text, encoding="utf-8")
@@ -310,14 +310,16 @@ def bash_cases() -> list:
         done = subprocess.run(["bash", str(MEMCAP), "run", "--", "sh", "-c", 'echo "[$MARK] [$HOME] [$PATH]"'], capture_output=True, text=True,
                               env=dict(env, MARK="kept", HOME="/home/someone"))
         logged = (tmp / "log").read_text()
-        out.append(("leg memory: `run` runs the command in a scope of the slice, as the same user, with its environment, HOME and PATH handed on (%s)" % (done.stderr.strip()[-200:] or done.stdout.strip()[:80]),
-                    done.returncode == 0 and done.stdout.startswith("[kept] [/home/someone] [%s" % (tmp / "fakebin").as_posix())
-                    and "systemd-run --scope --quiet --collect --slice=leg-build.slice --" in logged and "runuser -u %s --" % subprocess.run(["id", "-un"], capture_output=True, text=True).stdout.strip() in logged))
+        ok = (done.returncode == 0 and done.stdout.startswith("[kept] [/home/someone] [%s" % (tmp / "fakebin").as_posix())
+              and "systemd-run --scope --quiet --collect --slice=leg-build.slice --" in logged and "runuser -u %s --" % subprocess.run(["id", "-un"], capture_output=True, text=True).stdout.strip() in logged)
+        out.append(("leg memory: `run` runs the command in a scope of the slice, as the same user, with its environment, HOME and PATH handed on"
+                    + ("" if ok else " (%s)" % (done.stderr.strip()[-200:] or done.stdout.strip()[:80])), ok))
         done = subprocess.run(["bash", str(MEMCAP), "run", "--", "sh", "-c", "exit 7"], capture_output=True, text=True, env=env)
         out.append(("leg memory: the command's exit code is the step's", done.returncode == 7))
         done = subprocess.run(["bash", str(MEMCAP), "run", "--", "true"], capture_output=True, text=True, env=dict(env, LEG_SYSTEMD_DIR=(tmp / "none").as_posix()))
-        out.append(("leg memory: a ceiling that was not set stops the step by name and runs nothing (%s)" % done.stderr.strip()[-120:],
-                    done.returncode != 0 and "the ceiling is not set" in done.stderr))
+        ok = done.returncode != 0 and "the ceiling is not set" in done.stderr
+        out.append(("leg memory: a ceiling that was not set stops the step by name and runs nothing"
+                    + ("" if ok else " (%s)" % done.stderr.strip()[-120:]), ok))
         (tmp / "small").write_text("MemTotal: 4000000 kB\n", encoding="utf-8")
         done = subprocess.run(["bash", str(MEMCAP), "set"], capture_output=True, text=True, env=dict(env, LEG_MEMINFO=(tmp / "small").as_posix(), LEG_SYSTEMD_DIR=(tmp / "u2").as_posix()))
         out.append(("leg memory: a machine with less than 4 GiB plus 1 GB for the build is a red that says how much it has, and writes no ceiling",
@@ -404,18 +406,21 @@ def apt_cases() -> list:
                     done.returncode == 0 and uris == ["http://one.example/ubuntu", "http://two.example/ubuntu", "http://three.example/ubuntu"]))
         gone = (tmp / "absent" / "nowhere.sources").as_posix() + " " + (tmp / "absent" / "nowhere.list").as_posix()
         done, cap, _ = run(tmp, "absent", {}, sources=gone)
-        out.append(("leg deps, sources: configuration that cannot be read is a red naming what was looked for, with no archive taken from anywhere else and apt never run (%s)" % done.stderr.strip()[-250:],
-                    done.returncode != 0 and "no apt configuration to take the archive from" in done.stderr and "nowhere.sources" in done.stderr and "nowhere.list" in done.stderr
-                    and cap == "" and "ubuntu.com" not in done.stdout + done.stderr and "packages from" not in done.stdout))
+        ok = (done.returncode != 0 and "no apt configuration to take the archive from" in done.stderr and "nowhere.sources" in done.stderr and "nowhere.list" in done.stderr
+              and cap == "" and "ubuntu.com" not in done.stdout + done.stderr and "packages from" not in done.stdout)
+        out.append(("leg deps, sources: configuration that cannot be read is a red naming what was looked for, with no archive taken from anywhere else and apt never run"
+                    + ("" if ok else " (%s)" % done.stderr.strip()[-250:]), ok))
         done, cap, _ = run(tmp, "nosecurity", {"ubuntu.sources": deb822.replace("noble-security", "noble-other")})
-        out.append(("leg deps, sources: a pocket that no enabled deb entry names is a red naming the pocket and the files, with apt never run (%s)" % done.stderr.strip()[-250:],
-                    done.returncode != 0 and "no enabled deb entry for the pocket(s) noble-security" in done.stderr and "ubuntu.sources" in done.stderr and cap == ""))
+        ok = done.returncode != 0 and "no enabled deb entry for the pocket(s) noble-security" in done.stderr and "ubuntu.sources" in done.stderr and cap == ""
+        out.append(("leg deps, sources: a pocket that no enabled deb entry names is a red naming the pocket and the files, with apt never run"
+                    + ("" if ok else " (%s)" % done.stderr.strip()[-250:]), ok))
         done, cap, manifest = run(tmp, "override", {"ubuntu.sources": deb822}, env_extra={"LEG_APT_ARCHIVE": "file:/srv/archive"})
         out.append(("leg deps, sources: LEG_APT_ARCHIVE stays an explicit override, one archive for the three pockets, the configuration not read (%s)" % (done.stderr.strip()[-200:] or cap.splitlines()),
                     done.returncode == 0 and cap.splitlines() == [line("file:/srv/archive", p) for p in pockets] and "archive file:/srv/archive\n" in manifest))
         done, cap, _ = run(tmp, "down", {"ubuntu.sources": deb822}, apt_body="exit 100")
-        out.append(("leg deps, sources: indexes that do not download are a red that names the archive it used (%s)" % done.stderr.strip()[-250:],
-                    done.returncode != 0 and "the indexes of %s http://security.example/ubuntu did not download in 1 tries" % mirror in done.stderr))
+        ok = done.returncode != 0 and "the indexes of %s http://security.example/ubuntu did not download in 1 tries" % mirror in done.stderr
+        out.append(("leg deps, sources: indexes that do not download are a red that names the archive it used"
+                    + ("" if ok else " (%s)" % done.stderr.strip()[-250:]), ok))
         done, cap, _ = run(tmp, "slow", {"ubuntu.sources": deb822}, apt_body="exec sleep 20", env_extra={"LEG_APT_DEADLINE_S": "2"})
         out.append(("leg deps, sources: an archive that does not answer inside the deadline is a red that names it, from the script and not from the step's time limit (%s)" % done.stderr.strip()[-250:],
                     done.returncode != 0 and "%s http://security.example/ubuntu did not answer in time" % mirror in done.stderr))

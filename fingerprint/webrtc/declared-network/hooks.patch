@@ -1,3 +1,15 @@
+diff --git a/dom/media/webrtc/jsapi/moz.build b/dom/media/webrtc/jsapi/moz.build
+index 37b2fa6fa950ee0e4bf7d3c5b373c780ac4d1d13..8d13757815544bbdc1add21a3896d0a50436138a 100644
+--- a/dom/media/webrtc/jsapi/moz.build
++++ b/dom/media/webrtc/jsapi/moz.build
+@@ -50,6 +50,7 @@ UNIFIED_SOURCES += [
+     "WebrtcGlobalInformation.cpp",
+     "WebrtcGlobalStatsHistory.cpp",
+ ]
++SOURCES += ["StealthExitStunIceGlobals.cpp"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)
+ 
+ EXPORTS.mozilla.dom += [
+     "RTCDataChannel.h",
 diff --git a/dom/media/webrtc/transport/build/moz.build b/dom/media/webrtc/transport/build/moz.build
 index b85d03a786b52a0598280a9b4da8b006edc59b8e..179265b7456245b94110d866fa5cead262be571e 100644
 --- a/dom/media/webrtc/transport/build/moz.build

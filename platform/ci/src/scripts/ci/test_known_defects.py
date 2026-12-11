@@ -532,7 +532,7 @@ def _run_step(script: str, files: dict, env_extra: dict | None = None) -> tuple:
         bindir = base / "bin"
         bindir.mkdir()
         py = Path(sys.executable).as_posix()
-        for name, body in (("sudo", "exit 0"), ("xvfb-run", 'shift\nexec "$@"'), ("python3", 'exec "%s" "$@"' % py), ("python", 'exec "%s" "$@"' % py)):
+        for name, body in (("sudo", "exit 0"), ("xvfb-run", 'while [ "$1" = -a ] || [ "$1" = -s ]; do [ "$1" = -s ] && shift; shift; done\nexec "$@"'), ("python3", 'exec "%s" "$@"' % py), ("python", 'exec "%s" "$@"' % py)):
             (bindir / name).write_bytes(("#!/bin/sh\n" + body + "\n").encode())
         work = base / "work"
         work.mkdir()

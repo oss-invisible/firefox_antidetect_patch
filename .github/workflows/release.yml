@@ -1514,7 +1514,7 @@ jobs:
           # thread's backtrace in the log and in the reports (candidate 42473169415: -11, no more).
           mkdir -p gtest-cores
           sudo sysctl -q -w kernel.core_pattern="$PWD/gtest-cores/core.%e.%p.%t"
-          xvfb-run -a python3 .series/platform/ci/src/scripts/ci/gtest_run.py --root gtest-run --reports gtest-reports --cores gtest-cores $RED_FLAG --upstream .series/UPSTREAM.json --defects-checker .core-main/scripts/ci_mozilla_defects.py --defects .defects-main/tools/mozilla-defects.json --crash-record .core-main/scripts/ci_crash_record.py --gtest-suites .series/tools/gtest-suites.json
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python3 .series/platform/ci/src/scripts/ci/gtest_run.py --root gtest-run --reports gtest-reports --cores gtest-cores $RED_FLAG --upstream .series/UPSTREAM.json --defects-checker .core-main/scripts/ci_mozilla_defects.py --defects .defects-main/tools/mozilla-defects.json --crash-record .core-main/scripts/ci_crash_record.py --gtest-suites .series/tools/gtest-suites.json
       - name: What each suite did
         if: always() && needs.plan.outputs.gtests == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

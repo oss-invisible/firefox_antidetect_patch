@@ -126,6 +126,40 @@ def cases() -> list:
     return out
 
 
+# The regression rows of tools/regressions.json name these (pytest from the series' root runs them; test_ci.py runs cases() above):
+def _the_case(start: str) -> None:
+    found = [(name, ok) for name, ok in cases() if name.startswith(start)]
+    assert len(found) == 1 and found[0][1], "the case %r: %r" % (start, found)
+
+
+def test_the_closed_directories_go_down_no_connection_to_a_rented_node():
+    """The closed directories went down on the first ssh connection to the rented node, which accepted any key of the host."""
+    _the_case("no rented node: no workflow and no script names")
+    _the_case("no rented node: it is red on the environment")
+    _the_case("no rented node: release.yml with `environment:")
+
+
+def test_no_node_job_is_left_to_send_the_closed_directories_before_its_key_is_pinned():
+    """The job of the rented node pinned the key of the host only after the bootstrap."""
+    _the_case("no rented node: no workflow and no script names")
+    _the_case("no rented node: it is red on the environment")
+    _the_case("no rented node: release.yml with `environment:")
+
+
+def test_no_rented_node_is_ordered_so_no_outage_of_its_api_fails_a_leg():
+    """Candidate 47849026635: the API of the provider answered 503 at the first look of the turning on, and the turning on gave up."""
+    _the_case("no rented node: no workflow and no script names")
+    _the_case("no rented node: every `runs-on`")
+    _the_case("no rented node: release.yml with `environment:")
+
+
+def test_no_plan_of_a_rented_node_is_read_so_no_outage_of_its_locations_fails_a_leg():
+    """The same outage of the provider, on the read of the locations of the plan of the rented node."""
+    _the_case("no rented node: no workflow and no script names")
+    _the_case("no rented node: every `runs-on`")
+    _the_case("no rented node: release.yml with `environment:")
+
+
 def main() -> int:
     failures = 0
     found = cases()

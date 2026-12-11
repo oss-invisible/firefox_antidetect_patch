@@ -18,6 +18,8 @@
  * for it (v6=1): the unspecified address, flag TEMPORARY, the adapter's name, type and speed. The context that gathers
  * replaces the placeholder with the address observed on the exit of its PeerConnection before nICEr's filter judges the
  * list, or drops it when the context has no IPv6 or the exit has not been observed (the PeerConnection is IPv4 only).
+ * An exit with IPv6 that has not been observed is an OPEN DEFECT, not a declared difference: no cell of the lab measures
+ * it against retail; the cell it needs is "IPv6 STUN unreachable, IPv6 TCP working" (StealthExitStun.h).
  * Under the default (no camera or microphone permission) a page sees only the number of host names and their ranks;
  * the addresses are <uuid>.local names. Nothing of the host's adapters is read: the OS enumerators are not built.
  *

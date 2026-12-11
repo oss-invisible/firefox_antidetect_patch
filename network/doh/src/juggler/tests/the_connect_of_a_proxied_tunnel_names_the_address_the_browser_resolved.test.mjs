@@ -201,8 +201,8 @@ test('the build lists the source, and the gtest runs in a suite the candidate fi
   const test = read('netwerk/test/gtest/TestStealthConnectTarget.cpp');
   for (const name of ['OnlyANameThroughAnHttpOrHttpsProxyNeedsATarget', 'TheConnectNamesTheLiteralTheNameStaysEverywhereElse', 'AnIPv6LiteralIsBracketedInTheConnect',
     'TheLookupSettlesTheAddressOfTheName', 'EveryTransactionWaitingForTheLookupIsResumedOnce', 'ALookupThatFailsClosesEveryWaitingTransactionOnceWithItsError', 'ACloneKeepsTheLiteralOfAFinishedLookupOnly', 'ANameThatDoesNotResolveSettlesNothing', 'TheDohServerGoesToTheBootstrapAddress', 'ASpeculativeTunnelToANameIsHeldForTheLookupAndRepeated',
-    'ASpeculativeTunnelWhoseLookupFailsIsAnsweredWithTheError', 'ASpeculativeConnectionThatNeedsNoLiteralGoesOnAtOnce', 'TheAuthorityOfEveryTunnelIsRfc3986',
-    'WithoutTheHookTheHttp2AuthorityOfAnIPv6OriginHasNoBrackets'])
+    'ASpeculativeTunnelWhoseLookupFailsIsAnsweredWithTheError', 'ASpeculativeConnectionThatNeedsNoLiteralGoesOnAtOnce', 'TheAuthorityOfEveryTunnelIsRfc3986ExceptTheHttp2OneOfAnUnreplacedOrigin',
+    'TheHttp2AuthorityOfAnOriginWeDoNotReplaceIsMozillasString'])
     assert.match(test, new RegExp(`TEST\\(StealthConnectTarget, ${name}\\)`), name);
   // The red case on the old code: with no literal the line is the name.
   assert.match(test, /CONNECT origin\.test:443 HTTP\//);
@@ -211,7 +211,7 @@ test('the build lists the source, and the gtest runs in a suite the candidate fi
   // The candidate runs every suite of tools/gtest-suites.json, which the series' `check` holds to every suite the source defines.
 });
 
-test('the authority of the HTTP/2 tunnel is RFC 3986 for an IPv6 host, the origin of the URL or the resolved literal, from the one hook line', () => {
+test('the literal we resolved is written as an RFC 3986 authority in the HTTP/2 tunnel, and an origin we do not replace is Mozilla\'s string, from the one hook line', () => {
   // The origin of a connection info never has brackets: the URL's host is read without them (nsStandardURL::Host drops "[" and "]"),
   // the channel builds the connection info from it, and NS_GenerateHostPort adds them wherever Mozilla writes a host and a port.
   const url = read('netwerk/base/nsStandardURL.h');
@@ -219,8 +219,9 @@ test('the authority of the HTTP/2 tunnel is RFC 3986 for an IPv6 host, the origi
   assert.match(read('netwerk/base/nsStandardURL.cpp'), /nsStandardURL::GetAsciiHost\(nsACString& result\) \{\s+result = Host\(\);/);
   assert.match(read(`${HTTP}nsHttpChannel.cpp`), /rv = mURI->GetAsciiHost\(host\);/);
   assert.match(read('netwerk/base/nsNetUtil.cpp'), /if \(strchr\(host\.get\(\), ':'\)\) \{\s+\/\/ host is an IPv6 address literal and must be encapsulated in \[\]'s\s+hostLine\.Assign\('\['\);/);
-  // Mozilla's HTTP/2 line joins the origin, ":" and the port with no brackets: the hook line is where the host is chosen, and it gives
-  // an authority host (brackets on an IPv6 address) whether the literal was resolved or the origin already is one.
+  // Mozilla's HTTP/2 line joins the origin, ":" and the port with no brackets: the hook line is where the host is chosen. The literal we
+  // resolved and put is written as an RFC 3986 authority host (brackets on an IPv6 address); an origin we do not replace is returned
+  // unchanged, so the line is Mozilla's string, exactly as without the hook.
   const h2 = body(read(`${HTTP}Http2StreamTunnel.cpp`), 'nsresult Http2StreamTunnel::GenerateHeaders(');
   assert.match(h2, /authorityHeader = StealthConnectHost\(this, mConnectionInfo->GetOrigin\(\)\);  \/\/ STEALTH-HOOK\(network\/doh\)\s+authorityHeader\.Append\(':'\);/);
   const impl = read(`${HTTP}StealthConnectTarget.cpp`);
@@ -228,6 +229,7 @@ test('the authority of the HTTP/2 tunnel is RFC 3986 for an IPv6 host, the origi
   const of = body(impl, 'nsCString StealthConnectAuthorityOf(');
   assert.match(of, /StealthConnectHostOf\(aCi, nullptr\)/);
   assert.match(of, /StealthConnectAuthorityHost\(/);
+  // With no literal resolved the origin comes back unchanged (no brackets added).
   const host = body(impl, 'nsCString StealthConnectAuthorityHost(');
   assert.match(host, /aHost\.FindChar\(':'\) == kNotFound \|\| aHost\.First\(\) == '\['/);
   assert.match(host, /result\.Assign\('\['\);/);

@@ -134,7 +134,8 @@ bool StealthConnectHoldSpeculation(nsHttpConnectionInfo* aCi, uint32_t aCaps, st
 const char* StealthConnectHostOf(nsHttpConnectionInfo* aCi, const char* aOrigin);
 const char* StealthConnectHost(nsAHttpTransaction* aTrans, const char* aOrigin);
 // The HTTP/2 tunnel writes ":authority" by hand (Mozilla joins the origin, ":" and the port): the host is returned as an authority
-// writes it (RFC 3986), whether it is the literal or the origin Mozilla's expression gives: an IPv6 address between brackets.
+// writes it (RFC 3986): the literal we put, an IPv6 address between brackets. The origin of a connection info with no literal is returned
+// as Mozilla's expression gives it, without brackets.
 nsCString StealthConnectHost(Http2StreamTunnel* aStream, const nsACString& aOrigin);
 nsCString StealthConnectAuthorityOf(nsHttpConnectionInfo* aCi, const nsACString& aOrigin);
 

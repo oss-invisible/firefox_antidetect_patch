@@ -27,9 +27,12 @@
  * whenever it comes, but the command that decided the exit answers when the client makes its fifth transmit toward a server, which is
  * the end of its first four waits: an event of the client, so it follows the schedule of nICEr's registry by itself. The parent also
  * settles its promise false after the limit of the client (a guard) if the process that observes never answers: a socket process that
- * does not start or dies. A PeerConnection that starts before the answer gathers on IPv4 alone, a declared difference that the ICE
- * guard writes in the log (StealthExitReflex.cpp).
- * A binding that fails leaves that exit without an observed address: its PeerConnections gather on IPv4 alone.
+ * does not start or dies. A PeerConnection that starts before the answer gathers on IPv4 alone, and the ICE guard writes that in the
+ * log (StealthExitReflex.cpp). That is an OPEN DEFECT, not a declared difference: no cell of the lab measures it against retail.
+ * The cell it needs is "IPv6 STUN unreachable, IPv6 TCP working"; the design that removes it at birth comes later.
+ * A binding that fails leaves that exit without an observed address: its PeerConnections gather on IPv4 alone. That is an OPEN
+ * DEFECT too, not a declared difference: no cell of the lab measures it against retail; the cell it needs is the same,
+ * "IPv6 STUN unreachable, IPv6 TCP working".
  */
 
 #ifndef mozilla_StealthExitStun_h

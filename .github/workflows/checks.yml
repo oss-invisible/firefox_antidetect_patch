@@ -778,7 +778,7 @@ jobs:
       # (python/mozbuild), through the host line of jar.py.
       # THE FLOORS OF THE PLAN'S OWN TESTS ARE HELD TO MAIN'S. scripts/ci/floors.json is the exact number of cases each module of test_ci.py brings; a branch that edits its own floors would judge
       # itself, so main's checkout (floors.json, retired-cases.json and the judge, floors_judge.py) is the other side: a floor goes down only by the entries of main's retired-cases.json, by
-      # exactly their counts, and a case an entry retires does not run. An entry lowers a floor only while MAIN still runs the case it names: main's own test_ci.py, run from main's own tree
+      # exactly their counts, and a case an entry retires that main no longer runs does not come back. An entry lowers a floor only while MAIN still runs the case it names: main's own test_ci.py, run from main's own tree
       # (the series of main materialized, the way this job's tree is), writes the titles main runs, and an entry whose case is no longer among them is inert. The checkout of main is a step
       # of its own: a checkout that fails fails the job, it is never an absent main.
       - name: The series on main (the floors, the entries that retire cases, and the judge of both)

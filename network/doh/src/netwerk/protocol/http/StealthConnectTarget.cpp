@@ -61,7 +61,7 @@ nsCString StealthConnectAuthorityHost(const nsACString& aHost) {
   }
   const int32_t zone = aHost.FindChar('%');
   result.Assign('[');
-  result.Append(zone == kNotFound ? aHost : Substring(aHost, 0, zone));
+  result.Append(Substring(aHost, 0, zone == kNotFound ? aHost.Length() : static_cast<uint32_t>(zone)));
   result.Append(']');
   return result;
 }
