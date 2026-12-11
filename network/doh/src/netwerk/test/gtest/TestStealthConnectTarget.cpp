@@ -463,6 +463,27 @@ TEST(StealthConnectTarget, WithoutTheHookTheHttp2AuthorityOfAnIPv6OriginHasNoBra
   EXPECT_STREQ(H2Authority(ci).get(), "[2001:db8::1]:443");
 }
 
+// The HTTP/2 authority of an origin we do not replace is Mozilla's string, even when a proxy refuses it (as the retail does): the brackets are only on the address we replace.
+TEST(StealthConnectTarget, TheHttp2AuthorityOfAnOriginWeDoNotReplaceIsMozillasString)
+{
+  Kit k;
+  // (a) an IPv6 origin, nothing replaced: Mozilla's expression, GetOrigin() + ":" + OriginPort(); the HTTP/1.1 line is Mozilla's, brackets included.
+  nsHttpConnectionInfo* literal = k.Conn(k.Proxy("https"), "2001:db8::1");
+  nsCString mozilla(literal->GetOrigin());
+  mozilla.Append(':');
+  mozilla.AppendInt(literal->OriginPort());
+  EXPECT_STREQ(mozilla.get(), "2001:db8::1:443") << "Mozilla's expression";
+  EXPECT_STREQ(H2Authority(literal).get(), mozilla.get());
+  nsCString line = ConnectOf(literal).mLine;
+  EXPECT_TRUE(StringBeginsWith(line, "CONNECT [2001:db8::1]:443 HTTP/"_ns)) << line.get();
+  // (b) a name replaced by an IPv6 address: the address we put is written as an authority.
+  nsHttpConnectionInfo* replaced = k.Conn(k.Proxy("https"), "origin.test");
+  StealthConnectSettle(replaced, "2001:db8::7"_ns);
+  EXPECT_STREQ(H2Authority(replaced).get(), "[2001:db8::7]:443");
+  // (c) an IPv4 origin, nothing replaced.
+  EXPECT_STREQ(H2Authority(k.Conn(k.Proxy("https"), "198.51.100.4")).get(), "198.51.100.4:443");
+}
+
 TEST(StealthConnectTarget, TheAuthorityHostBracketsOnceAndDropsTheZone)
 {
   EXPECT_STREQ(StealthConnectAuthorityHost("[2001:db8::7]"_ns).get(), "[2001:db8::7]");
