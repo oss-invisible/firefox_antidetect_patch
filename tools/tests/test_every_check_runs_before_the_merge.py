@@ -4,7 +4,7 @@ The checks are ONE reusable workflow, checks.yml (written in the source reposito
 run no check of their own:
 
     series.yml    pull_request and push to main
-    release.yml   every candidate (a push to main, the weekly run, a dispatch from a latitude/* branch) and every release; the build node needs it
+    release.yml   every candidate (a push to main, the weekly run, a dispatch from a latitude/* branch) and every release; the jobs that resolve the packages of the build need it, and the build needs them
 
 so a check is never first run on main: births.py ran first on the release pull request of firefox-69 and was red there.
 
@@ -12,7 +12,7 @@ This file reads the three workflows and fails when
   (a) series.yml or release.yml runs a check itself (any command of checks.yml, or a test script, pytest or `node --test`, in any step);
   (b) series.yml does not call checks.yml on a pull request and on a push to main, or release.yml does not call it for every candidate with no `if`
       but the one that leaves out a run of kind red-on-old (RED_ON_OLD_ONLY),
-      or the node does not wait for it, or a job of checks.yml can be skipped;
+      or a job that the build needs first (the py-deps jobs) does not wait for it, or the build does not wait for them, or a job of checks.yml can be skipped;
   (c) checks.yml lacks a job, or a command, of the checks series.yml and release.yml's plan and checks jobs ran before it existed.
 
     python -m pytest tools/tests
@@ -62,6 +62,8 @@ CHECK_COMMANDS = {
              "scripts/test_toolchain_parity.py", "scripts/test_upstream_toolchain.py", "scripts/test_memory_watch.py", "scripts/test_cpu_watch.py",
              "scripts/test_workflow_cache_rules.py"],
 }
+# The jobs of release.yml that come first after the checks, and that the build waits for: the packages of the build, resolved on GitHub's runners.
+BEFORE_THE_BUILD = ("py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe")
 # What series.yml and release.yml may run themselves: `materialize --into .` is the plan's (it needs the tree to plan), the guard is the release's.
 NOT_CHECKS = {"engine.py materialize --into ."}
 # A check by its shape: a test script, pytest, `node --test`. In the two callers it is a check first run in the wrong place.
@@ -99,7 +101,7 @@ def problems(series, release, checks):
     if set(series["jobs"]) != {"checks", "gate"}:
         out.append("series.yml has the jobs %s; it is the call of checks.yml and the gate, nothing else" % sorted(series["jobs"]))
 
-    # (b) series.yml calls it on the pull request and on a push to main; release.yml for every candidate; the node waits; nothing inside is skipped
+    # (b) series.yml calls it on the pull request and on a push to main; release.yml for every candidate; the jobs before the build wait; nothing inside is skipped
     events = _events(series)
     if "pull_request" not in events:
         out.append("series.yml does not run on pull_request")
@@ -119,10 +121,11 @@ def problems(series, release, checks):
         out.append("release.yml: the job `checks` is not a call of %s" % CALL)
     if "if" in call and call["if"] != RED_ON_OLD_ONLY:
         out.append("release.yml: the call of checks.yml has an `if` (%r): a candidate it skips is first checked on main" % call["if"])
-    if "checks" not in (release["jobs"].get("node") or {}).get("needs", []):
-        out.append("release.yml: the node does not wait for `checks`: a server would be rented before the checks are green")
-    if "node" not in (release["jobs"].get("build") or {}).get("needs", []):
-        out.append("release.yml: the build does not wait for the node")
+    for first in BEFORE_THE_BUILD:
+        if "checks" not in (release["jobs"].get(first) or {}).get("needs", []):
+            out.append("release.yml: %s does not wait for `checks`: a build would start before the checks are green" % first)
+    if not set(BEFORE_THE_BUILD) <= set((release["jobs"].get("build") or {}).get("needs", [])):
+        out.append("release.yml: the build does not wait for %s" % ", ".join(BEFORE_THE_BUILD))
     if set(_events(checks)) != {"workflow_call"}:
         out.append("checks.yml runs on %s; it is called, never started" % sorted(_events(checks)))
     for job_name, job in checks["jobs"].items():
@@ -180,8 +183,11 @@ def test_a_call_that_skips_a_candidate_is_red():
     release["jobs"]["checks"]["if"] = "github.event_name == 'pull_request'"
     assert any("a candidate it skips is first checked on main" in p for p in problems(series, release, checks))
     series, release, checks = _real()
-    release["jobs"]["node"]["needs"] = ["plan"]
-    assert any("the node does not wait for `checks`" in p for p in problems(series, release, checks))
+    release["jobs"]["py-deps-build-core"]["needs"] = ["plan"]
+    assert any("py-deps-build-core does not wait for `checks`" in p for p in problems(series, release, checks))
+    series, release, checks = _real()
+    release["jobs"]["build"]["needs"] = ["plan", "py-deps-build-core"]
+    assert any("the build does not wait for" in p for p in problems(series, release, checks))
     series, release, checks = _real()
     checks["jobs"]["rebuilds"]["if"] = "github.event_name == 'pull_request'"
     assert any("the job rebuilds can be skipped" in p for p in problems(series, release, checks))
@@ -244,7 +250,7 @@ def test_the_workflows_as_they_were_before_checks_yml_are_red():
     old_release = {"on": release["on"] if "on" in release else release[True],
                    "jobs": {"plan": {"steps": [{"run": "python3 scripts/test_release_plan.py"}]},
                             "checks": {"steps": [{"run": "python3 scripts/check_release_naming.py"}, {"run": "node --test juggler/tests/*.test.mjs"}]},
-                            "node": {"needs": ["plan", "checks"]}, "build": {"needs": ["plan", "node"]}}}
+                            "py-deps-build-core": {"needs": ["plan", "checks"]}, "build": {"needs": ["plan", "py-deps-build-core"]}}}
     found = problems(series, old_release, checks)
     assert any("release.yml: job checks runs 'scripts/check_release_naming.py' itself" in p for p in found)
     assert any("release.yml: the job `checks` is not a call" in p for p in found)

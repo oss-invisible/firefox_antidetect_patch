@@ -182,7 +182,6 @@ R_HOOK = "hook-02-shape-and-contract"
 R_BUDGET = "hook-03-budgets-and-debt-only-go-down"
 R_ONE_FACT = "repo-07-one-fact-one-place"
 R_TOOL_WRITES = "repo-06-what-a-tool-can-write-a-tool-writes"
-R_BUILD = "ci-01-builds-from-main-or-latitude-branches"
 
 
 
@@ -1036,33 +1035,8 @@ def _fetch_tag(into: Path, up: dict, sleep=time.sleep) -> None:
             sleep(FETCH_WAITS[attempt])
 
 
-def _borrow_tag(into: Path, mirror: Path, tag: str) -> None:
-    """The tag from the node's own fetch without running git in it: the mirror is root's,
-    and git refuses another user's repository ("dubious ownership"), even to fetch from,
-    whatever -c safe.directory says (candidate 42004989128: the leg fell back to GitHub,
-    418 s). Its objects by alternates, its ref and its shallow file read as files."""
-    ref = mirror / "refs" / "tags" / tag
-    sha = ref.read_text(encoding="utf-8").strip() if ref.exists() else ""
-    if not sha:
-        packed = (mirror / "packed-refs").read_text(encoding="utf-8") if (mirror / "packed-refs").exists() else ""
-        sha = next((l.split()[0] for l in packed.splitlines() if l.endswith(" refs/tags/%s" % tag)), "")
-    if not re.fullmatch(r"[0-9a-f]{40}", sha):
-        raise OSError(fail(
-            "refs/tags/%s in the node's mirror" % tag, "the node's fetch has no commit for it",
-            "nothing to do: the leg fetches the tag from GitHub itself (a mirror that is always empty is a node to look at)", R_BUILD))
-    alternates = into / ".git" / "objects" / "info" / "alternates"
-    alternates.parent.mkdir(parents=True, exist_ok=True)
-    alternates.write_text(str((mirror / "objects").resolve()) + "\n", encoding="utf-8")
-    if (mirror / "shallow").exists():
-        shutil.copyfile(mirror / "shallow", into / ".git" / "shallow")
-    git(into, "update-ref", "refs/tags/%s" % tag, sha)
-
-
-def _fetch_and_apply(into: Path, up: dict, branch: str, mirror: Path | None = None, closed_dirs: dict | None = None) -> str:
-    if mirror is not None:
-        _borrow_tag(into, mirror, up["mozilla_tag"])
-    else:
-        _fetch_tag(into, up)
+def _fetch_and_apply(into: Path, up: dict, branch: str, closed_dirs: dict | None = None) -> str:
+    _fetch_tag(into, up)
     return apply(into, up["mozilla_tag"], branch, force=True, closed_dirs=closed_dirs)
 
 
@@ -1077,29 +1051,6 @@ def shared_key(up: dict, dirs: dict) -> str:
         return full[:12]
     opened = (up.get("exported_tree_open") or full)[:12]
     return "%s-%s" % (opened, hashlib.sha256(",".join(given).encode("utf-8")).hexdigest()[:8]) if given else opened
-
-
-#: How long the first leg waits for the node's own fetch of the tag before going to
-#: GitHub itself. That fetch starts as soon as the node is prepared, before the runners
-#: (latitude_node.py, prefetch), and took 110-180 s on 04/11.
-MIRROR_WAIT_S = 20 * 60
-
-
-def _wait_for_mirror(mirror: Path, tag: str, clock=time.monotonic, sleep=time.sleep) -> str | None:
-    """The node's mirror of the tag once it is whole, or None: no mirror, its fetch
-    failed, or it took longer than MIRROR_WAIT_S. None means GitHub, as before."""
-    if not mirror.is_dir():
-        return None
-    began = clock()
-    while clock() - began < MIRROR_WAIT_S:
-        if (mirror / ("fetched-%s" % tag)).exists():
-            return str(mirror)
-        if (mirror / ("failed-%s" % tag)).exists():
-            print("materialize: the node's own fetch of %s failed: from GitHub" % tag)
-            return None
-        sleep(5)
-    print("materialize: the node's own fetch of %s took over %d s: from GitHub" % (tag, MIRROR_WAIT_S))
-    return None
 
 
 def _open_lock(path: Path) -> int:
@@ -1132,18 +1083,7 @@ def _shared_commit(shared: Path, up: dict, branch: str, closed_dirs: dict | None
         if not mark.exists():
             shutil.rmtree(repo, ignore_errors=True)
             _init_repo(repo)
-            mirror = _wait_for_mirror(shared / "mozilla.git", up["mozilla_tag"])
-            if mirror:
-                print("materialize: the tag from the node's own fetch, %s" % mirror)
-                try:
-                    _fetch_and_apply(repo, up, branch, mirror=Path(mirror), closed_dirs=closed_dirs)
-                except (OSError, subprocess.CalledProcessError) as exc:
-                    print("materialize: the node's fetch could not be borrowed (%s): from GitHub" % exc)
-                    shutil.rmtree(repo, ignore_errors=True)
-                    _init_repo(repo)
-                    _fetch_and_apply(repo, up, branch, closed_dirs=closed_dirs)
-            else:
-                _fetch_and_apply(repo, up, branch, closed_dirs=closed_dirs)
+            _fetch_and_apply(repo, up, branch, closed_dirs=closed_dirs)
             commit = git(repo, "rev-parse", branch).decode().strip()
             mark.write_text(commit + "\n", encoding="utf-8")
             print("materialize: the series applied in %s, for every leg on this machine" % repo)
