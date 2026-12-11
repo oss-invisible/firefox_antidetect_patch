@@ -46,7 +46,8 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
   connection info and the flags of `DnsAndConnectSocket::SetupDnsFlags` (refresh, family, the TRR mode of the transaction, ignore SOCKS DNS), and its
   answer is the first address of the record, with no retry on another. The IPv6 address a name resolved to is written between brackets in the
   authority of every tunnel (RFC 3986): the HTTP/2 `:authority` is joined by hand by Mozilla, so its hook line chooses the host and
-  `StealthConnectAuthorityHost` brackets it, and HTTP/1.1 gives the host to `GenerateHostPort`, which brackets it itself. An origin the
+  Mozilla's `NS_GenerateHostPort` writes it, called as it is with no port (the same function HTTP/1.1 gives the host to through
+  `GenerateHostPort`): no copy of its brackets or of its zone cut is ours. An origin the
   browser does not replace (the URL already holds the address) keeps Mozilla's string: `StealthConnectAuthorityOf` returns it unchanged, so
   its HTTP/2 `:authority` has no brackets, as in Mozilla's Firefox (Mozilla's own defect, not ours to fix: port-08). The HTTP/3 tunnel (`Http3StreamTunnel::TryActivating`) is not hooked: only a proxy of the type `masque` opens one
   (`mIsHttp3ProxyConnection` is true only for it, `nsHttpConnectionInfo.cpp`), and a session never has one, because the protocol of Juggler admits

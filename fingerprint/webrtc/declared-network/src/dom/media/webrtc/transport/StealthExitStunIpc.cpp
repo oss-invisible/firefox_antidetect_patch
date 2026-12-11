@@ -92,7 +92,7 @@ void StealthExitStunLimitGuard(std::function<void()>&& aFire) {
   nsCOMPtr<nsITimer> timer;
   NS_NewTimerWithCallback(
       getter_AddRefs(timer), [fire = std::move(aFire)](nsITimer*) { fire(); }, StealthExitStunLimitMs(), nsITimer::TYPE_ONE_SHOT,
-      "StealthExitStunLimit");
+      "StealthExitStunLimit"_ns);
 }
 
 RefPtr<GenericPromise> StealthExitObserveVia(const StealthExitPlan& aPlan, const nsACString& aServers,

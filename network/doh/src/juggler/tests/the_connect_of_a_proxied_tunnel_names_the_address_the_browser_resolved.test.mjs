@@ -202,7 +202,7 @@ test('the build lists the source, and the gtest runs in a suite the candidate fi
   for (const name of ['OnlyANameThroughAnHttpOrHttpsProxyNeedsATarget', 'TheConnectNamesTheLiteralTheNameStaysEverywhereElse', 'AnIPv6LiteralIsBracketedInTheConnect',
     'TheLookupSettlesTheAddressOfTheName', 'EveryTransactionWaitingForTheLookupIsResumedOnce', 'ALookupThatFailsClosesEveryWaitingTransactionOnceWithItsError', 'ACloneKeepsTheLiteralOfAFinishedLookupOnly', 'ANameThatDoesNotResolveSettlesNothing', 'TheDohServerGoesToTheBootstrapAddress', 'ASpeculativeTunnelToANameIsHeldForTheLookupAndRepeated',
     'ASpeculativeTunnelWhoseLookupFailsIsAnsweredWithTheError', 'ASpeculativeConnectionThatNeedsNoLiteralGoesOnAtOnce', 'TheAuthorityOfEveryTunnelIsRfc3986ExceptTheHttp2OneOfAnUnreplacedOrigin',
-    'TheHttp2AuthorityOfAnOriginWeDoNotReplaceIsMozillasString'])
+    'TheHttp2AuthorityOfAnOriginWeDoNotReplaceIsMozillasString', 'TheAuthorityOfTheAddressWePutIsWhatNSGenerateHostPortWritesForTheSameHost'])
     assert.match(test, new RegExp(`TEST\\(StealthConnectTarget, ${name}\\)`), name);
   // The red case on the old code: with no literal the line is the name.
   assert.match(test, /CONNECT origin\.test:443 HTTP\//);
@@ -211,7 +211,7 @@ test('the build lists the source, and the gtest runs in a suite the candidate fi
   // The candidate runs every suite of tools/gtest-suites.json, which the series' `check` holds to every suite the source defines.
 });
 
-test('the literal we resolved is written as an RFC 3986 authority in the HTTP/2 tunnel, and an origin we do not replace is Mozilla\'s string, from the one hook line', () => {
+test('the literal we resolved is written by NS_GenerateHostPort in the HTTP/2 tunnel, and an origin we do not replace is Mozilla\'s string, from the one hook line', () => {
   // The origin of a connection info never has brackets: the URL's host is read without them (nsStandardURL::Host drops "[" and "]"),
   // the channel builds the connection info from it, and NS_GenerateHostPort adds them wherever Mozilla writes a host and a port.
   const url = read('netwerk/base/nsStandardURL.h');
@@ -228,12 +228,17 @@ test('the literal we resolved is written as an RFC 3986 authority in the HTTP/2 
   assert.match(body(impl, 'nsCString StealthConnectHost(Http2StreamTunnel* aStream, const nsACString& aOrigin) {'), /return StealthConnectAuthorityOf\(aStream->ConnectionInfo\(\), aOrigin\);/);
   const of = body(impl, 'nsCString StealthConnectAuthorityOf(');
   assert.match(of, /StealthConnectHostOf\(aCi, nullptr\)/);
-  assert.match(of, /StealthConnectAuthorityHost\(/);
   // With no literal resolved the origin comes back unchanged (no brackets added).
   assert.match(of, /if \(!host\) \{\s+return nsCString\(aOrigin\);/);
-  const host = body(impl, 'nsCString StealthConnectAuthorityHost(');
-  assert.match(host, /aHost\.FindChar\(':'\) == kNotFound \|\| aHost\.First\(\) == '\['/);
-  assert.match(host, /result\.Assign\('\['\);/);
+  // The literal we put is written by Mozilla's NS_GenerateHostPort, called as it is on the host with no port (the caller joins ":" and the
+  // port): the writer of the HTTP/1.1 CONNECT line, which brackets an IPv6 address and drops its zone (asserted above). No copy of its
+  // logic is kept here: no function of ours that brackets or cuts a zone, and no reading of the text in the function that calls it.
+  assert.match(of, /NS_GenerateHostPort\(nsDependentCString\(host\), -1, authority\);\s+return authority;/);
+  assert.doesNotMatch(of, /FindChar|Assign\('\['\)|Append\(']'\)/);
+  assert.doesNotMatch(impl, /StealthConnectAuthorityHost/);
+  assert.doesNotMatch(read(`${HTTP}StealthConnectTarget.h`), /StealthConnectAuthorityHost/);
+  // Mozilla's function cuts the zone and refuses a host that starts with one, the two cases the gtest compares with our authority.
+  assert.match(read('netwerk/base/nsNetUtil.cpp'), /if \(scopeIdPos == -1\) \{\s+hostLine\.Append\(host\);\s+\} else if \(scopeIdPos > 0\) \{\s+hostLine\.Append\(Substring\(host, 0, scopeIdPos\)\);\s+\} else \{\s+return NS_ERROR_MALFORMED_URI;/);
   // HTTP/1.1 gives the host to GenerateHostPort, which brackets it itself: it needs nothing more.
   assert.match(read(`${HTTP}nsHttpConnection.cpp`), /rv = nsHttpHandler::GenerateHostPort\(\s+nsDependentCString\(StealthConnectHost\(trans, /);
 });

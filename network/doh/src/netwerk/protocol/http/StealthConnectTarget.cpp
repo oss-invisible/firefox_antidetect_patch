@@ -24,6 +24,7 @@
 #include "nsIDNSListener.h"
 #include "nsIDNSRecord.h"
 #include "nsIDNSService.h"
+#include "nsNetUtil.h"
 #include "nsThreadUtils.h"
 
 namespace mozilla::net {
@@ -51,19 +52,6 @@ nsIDNSService::DNSFlags StealthConnectDnsFlags(uint32_t aCaps, bool aIPv4Disable
   flags |= nsIDNSService::GetFlagsFromTRRMode(NS_HTTP_TRR_MODE_FROM_FLAGS(aCaps));
   flags |= nsIDNSService::RESOLVE_IGNORE_SOCKS_DNS;
   return flags;
-}
-
-nsCString StealthConnectAuthorityHost(const nsACString& aHost) {
-  nsCString result;
-  if (aHost.FindChar(':') == kNotFound || aHost.First() == '[') {
-    result.Assign(aHost);
-    return result;
-  }
-  const int32_t zone = aHost.FindChar('%');
-  result.Assign('[');
-  result.Append(Substring(aHost, 0, zone == kNotFound ? aHost.Length() : static_cast<uint32_t>(zone)));
-  result.Append(']');
-  return result;
 }
 
 nsCString StealthConnectTrrLiteral(bool aFound, const nsACString& aBootstrap) {
@@ -307,7 +295,12 @@ nsCString StealthConnectAuthorityOf(nsHttpConnectionInfo* aCi, const nsACString&
   if (!host) {
     return nsCString(aOrigin);
   }
-  return StealthConnectAuthorityHost(nsDependentCString(host));
+  // The authority of the address we put is written by the function Mozilla writes every host of a request with (the HTTP/1.1 CONNECT
+  // line, nsHttpConnection::MakeConnectString, calls it on the same text): no port, the caller joins it. Its error (a zone that starts
+  // the host) is left as that line leaves it, with what it wrote.
+  nsCString authority;
+  NS_GenerateHostPort(nsDependentCString(host), -1, authority);
+  return authority;
 }
 
 nsCString StealthConnectHost(Http2StreamTunnel* aStream, const nsACString& aOrigin) {

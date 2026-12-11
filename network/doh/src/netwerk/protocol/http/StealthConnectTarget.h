@@ -77,10 +77,6 @@ bool StealthConnectNeedsTarget(nsHttpConnectionInfo* aCi);
 // transaction caps (refresh, family, TRR mode of the transaction) and the same RESOLVE_IGNORE_SOCKS_DNS. aCaps are the transaction's.
 nsIDNSService::DNSFlags StealthConnectDnsFlags(uint32_t aCaps, bool aIPv4Disabled, bool aIPv6Disabled);
 
-// Pure. The host as an authority writes it: an IPv6 literal between brackets (without its zone, as NS_GenerateHostPort writes it),
-// anything else as it is.
-nsCString StealthConnectAuthorityHost(const nsACString& aHost);
-
 // Pure. The literal the CONNECT of the DoH server names, from the answer of TRRService::MaybeBootstrap (aFound, aBootstrap: the value
 // of network.trr.bootstrapAddr): the address when the service has one for the server and it is an address, empty otherwise.
 nsCString StealthConnectTrrLiteral(bool aFound, const nsACString& aBootstrap);
@@ -133,9 +129,9 @@ bool StealthConnectHoldSpeculation(nsHttpConnectionInfo* aCi, uint32_t aCaps, st
 // An IPv6 literal is returned without brackets, as Origin() would be: NS_GenerateHostPort brackets it.
 const char* StealthConnectHostOf(nsHttpConnectionInfo* aCi, const char* aOrigin);
 const char* StealthConnectHost(nsAHttpTransaction* aTrans, const char* aOrigin);
-// The HTTP/2 tunnel writes ":authority" by hand (Mozilla joins the origin, ":" and the port): the host is returned as an authority
-// writes it (RFC 3986): the literal we put, an IPv6 address between brackets. The origin of a connection info with no literal is returned
-// as Mozilla's expression gives it, without brackets.
+// The HTTP/2 tunnel writes ":authority" by hand (Mozilla joins the origin, ":" and the port): the literal we put is returned as
+// NS_GenerateHostPort writes a host without a port (an IPv6 address between brackets, its zone dropped), the function the HTTP/1.1 CONNECT
+// line writes it with. The origin of a connection info with no literal is returned as Mozilla's expression gives it, without brackets.
 nsCString StealthConnectHost(Http2StreamTunnel* aStream, const nsACString& aOrigin);
 nsCString StealthConnectAuthorityOf(nsHttpConnectionInfo* aCi, const nsACString& aOrigin);
 
