@@ -258,7 +258,7 @@ def group_gtest(doc) -> list:
                 and "actions/checkout" in window["The series (this repository, this commit)"]["uses"]))
     script = re.search(r"\.series/platform/ci/src/scripts/ci/(\S+)", run)
     out.append(("gtests: Linux runs gtest_run.py under a display, from the series' copy, which needs no tree",
-                "xvfb-run -a python3 " in run and script and (HERE / script.group(1)).is_file()
+                'xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python3 ' in run and script and (HERE / script.group(1)).is_file()
                 and "actions/checkout" in steps["The series (this repository, this commit)"]["uses"]))
     names = list(steps)
     display = steps["A display"]["run"]
@@ -916,8 +916,8 @@ def group_stage_package(doc) -> list:
         print("skip  stage_package.sh: bash, Linux only")
         return out
     code, said, ran = stage_case(differ=False, prove=False)
-    out.append(("package: it runs stage-package in the objdir, and nothing else (%s)" % ran,
-                code == 0 and ran == ["make -C %s stage-package" % ran[0].split()[2]] if ran else False))
+    ok = code == 0 and ran == ["make -C %s stage-package" % ran[0].split()[2]] if ran else False
+    out.append(("package: it runs stage-package in the objdir, and nothing else" + ("" if ok else " (%s)" % ran), ok))
     code, said, ran = stage_case(differ=False, prove=True)
     out.append(("package: the proof runs mach package after it and passes on the same tree, file for file and link for link",
                 code == 0 and [r.split()[0] for r in ran] == ["make", "mach"] and "proved" in said and "3 entries" in said))

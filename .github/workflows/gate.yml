@@ -763,14 +763,14 @@ jobs:
           if [ "${#files[@]}" = 0 ]; then echo "::error::no test file of the core under test is given the binary (INVPW_BINARY_PATH)"; exit 1; fi
           echo "the core's test files that are given the binary: ${files[*]}"
           export PYTHONPATH="$home/core/src" INVPW_BINARY_PATH="$ff" STEALTHFOX_E2E_BINARY="$ff" INVISIBLE_SEAL_FILE="$seal"
-          PREFIX=""; [ "$RUNNER_OS" = Linux ] && PREFIX="xvfb-run -a"
+          PREFIX=(); [ "$RUNNER_OS" = Linux ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
           opts=(-m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures)
           python -m pytest "${opts[@]}" --collect-only -q "${files[@]}" > "$home/collected.txt"
           cat "$home/collected.txt"
           n="$(python -c 'import sys; ids = [l.rstrip("\r\n") for l in open(sys.argv[1], encoding="utf-8", errors="replace") if l.startswith("tests/") and "::" in l]; open(sys.argv[2], "w", encoding="utf-8", newline="\n").write("".join(i + "\n" for i in ids)); print(len(ids))' "$home/collected.txt" "$home/junit/$LEG.collected")"
           echo "the core's e2e tests collected: $n"
           if [ "$n" -lt 1 ]; then echo "::error::the selection collected no e2e test of the core"; exit 1; fi
-          $PREFIX python -m pytest "${opts[@]}" -v -rs --junitxml="$home/junit/$LEG.xml" "${files[@]}"
+          "${PREFIX[@]}" python -m pytest "${opts[@]}" -v -rs --junitxml="$home/junit/$LEG.xml" "${files[@]}"
       - name: THE CORE'S E2E TESTS - keep the junit and the collection (the part of this leg)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -1434,8 +1434,8 @@ jobs:
               # THE WHOLE e2e SUITE of the wrapper, a part of it: the files of the row, run by scripts/ci_suite_run.py the way scripts/run_e2e.py runs
               # them (two passes, no rerun) and written as ONE junit at the path the judge reads. On Linux under a virtual display, as e2e.yml does
               # (the browser is headed). The script exits 0 when the passes reached the end; the verdict is the judge's, below.
-              PREFIX=""; [ "$RUNNER_OS" = Linux ] && PREFIX="xvfb-run -a"
-              $PREFIX env -u PYTEST_ADDOPTS python -u scripts/ci_suite_run.py --required ci/required-suites.json --suite "${{ matrix.suite }}" --os "${{ matrix.os }}" --binary "$FF_EXE" --junit "result/${{ matrix.suite }}.${{ matrix.os }}.xml" || true
+              PREFIX=(); [ "$RUNNER_OS" = Linux ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
+              "${PREFIX[@]}" env -u PYTEST_ADDOPTS python -u scripts/ci_suite_run.py --required ci/required-suites.json --suite "${{ matrix.suite }}" --os "${{ matrix.os }}" --binary "$FF_EXE" --junit "result/${{ matrix.suite }}.${{ matrix.os }}.xml" || true
             else
               env -u PYTEST_ADDOPTS "${PYTEST[@]}" || true
             fi
@@ -1490,8 +1490,8 @@ jobs:
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
           export INVISIBLE_SEAL_FILE="$PWD/gate.seal.json" INVPW_BINARY_PATH="$FF_EXE" STEALTHFOX_E2E_BINARY="$FF_EXE"
           mkdir -p fakeweb
-          PREFIX=""; [ "$RUNNER_OS" = Linux ] && PREFIX="xvfb-run -a"
-          $PREFIX python -u scripts/run_fakeweb.py --profile p2 --binary "$FF_EXE" --repetitions 10 --out fakeweb/fakeweb-p2.json
+          PREFIX=(); [ "$RUNNER_OS" = Linux ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
+          "${PREFIX[@]}" python -u scripts/run_fakeweb.py --profile p2 --binary "$FF_EXE" --repetitions 10 --out fakeweb/fakeweb-p2.json
       - name: Fake web profile P4, stock first and ours second, three walks of the journey
         if: always() && matrix.suite == 'wrapper.e2e.fakeweb'
         shell: bash
@@ -1499,9 +1499,9 @@ jobs:
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
           export INVISIBLE_SEAL_FILE="$PWD/gate.seal.json" INVPW_BINARY_PATH="$FF_EXE" STEALTHFOX_E2E_BINARY="$FF_EXE"
           mkdir -p fakeweb
-          PREFIX=""; [ "$RUNNER_OS" = Linux ] && PREFIX="xvfb-run -a"
+          PREFIX=(); [ "$RUNNER_OS" = Linux ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
           set +e
-          $PREFIX python -u scripts/run_fakeweb.py --profile p4 --binary "$FF_EXE" --repetitions 3 --out fakeweb/fakeweb-p4.json 2>&1 | tee fakeweb/fakeweb-p4.log
+          "${PREFIX[@]}" python -u scripts/run_fakeweb.py --profile p4 --binary "$FF_EXE" --repetitions 3 --out fakeweb/fakeweb-p4.json 2>&1 | tee fakeweb/fakeweb-p4.log
           python scripts/fakeweb_p4_report.py journey fakeweb/fakeweb-p4.json > fakeweb/fakeweb-p4-summary.md
           rc=$?
           cat fakeweb/fakeweb-p4-summary.md >> "$GITHUB_STEP_SUMMARY"
@@ -1522,9 +1522,9 @@ jobs:
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
           export INVISIBLE_SEAL_FILE="$PWD/gate.seal.json" INVPW_BINARY_PATH="$FF_EXE" STEALTHFOX_E2E_BINARY="$FF_EXE"
           mkdir -p fakeweb
-          PREFIX=""; [ "$RUNNER_OS" = Linux ] && PREFIX="xvfb-run -a"
+          PREFIX=(); [ "$RUNNER_OS" = Linux ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
           set +e
-          $PREFIX python -u scripts/run_fakeweb.py --profile p4 --binary "$FF_EXE" --repetitions 1 --trace --out fakeweb/fakeweb-p4-trace.json 2>&1 | tee fakeweb/fakeweb-p4-trace.log
+          "${PREFIX[@]}" python -u scripts/run_fakeweb.py --profile p4 --binary "$FF_EXE" --repetitions 1 --trace --out fakeweb/fakeweb-p4-trace.json 2>&1 | tee fakeweb/fakeweb-p4-trace.log
           python scripts/fakeweb_p4_report.py trace fakeweb/fakeweb-p4-trace.json > fakeweb/fakeweb-p4-trace-summary.md
           rc=$?
           cat fakeweb/fakeweb-p4-trace-summary.md >> "$GITHUB_STEP_SUMMARY"

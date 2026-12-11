@@ -12,6 +12,8 @@
 # result is red; a row that is not due is listed by name and not counted; an ancestry that cannot be read, and a fix commit that does not exist, are red. Main's checker
 # that does not know `--due-in` yet cannot say which rows are due: the step says so and is RED (without the option the core's rows are red by construction), until the core
 # branch that adds it is merged.
+# A row that the branch renames or moves is found under its new name: the checker is given, for each registry of main it reads, the same registry at the commit of its repository this run uses
+# (`--renames MAIN=BRANCH`), and a main's checker that does not know `--renames` yet is RED like one that does not know `--due-in`.
 #
 # THE JUDGE IS MAIN'S, not the candidate's: a candidate that edits tools/hook_tests_judge.py does not judge itself. Main has no judge yet: the job says so and
 # FAILS (closed), and the candidate's own copy never runs in its place. Only the list (the HOOKS.json of the series, this commit) and the table of suites
@@ -189,11 +191,17 @@ jobs:
             echo "::error::the checker of main of oss-invisible/core does not know --due-in yet: the rows cannot be judged as due in the core, the wrapper and the series this run uses, and without it the core's rows are red by construction (the first merge of the core branch that adds the option ends this)"
             exit 1
           fi
+          if ! grep -q -e '--renames' "$checker"; then
+            echo "::error::the checker of main of oss-invisible/core does not know --renames yet: a row that the branch renames or moves cannot be found under its new name in the registry of the branch, and the rows would be judged by their names in main's registry alone (the first merge of the core branch that adds the option ends this)"
+            exit 1
+          fi
           due=(--due-in oss-invisible/core=.due/core --due-in oss-invisible/playwright=.due/playwright --due-in oss-invisible/firefox_antidetect_patch=.due/series)
           registries=()
-          add() { # the repository, the registry's file, the prefix its ids are looked up under (with the =), and `required` or `debt`
+          renames=()
+          add() { # the repository, the registry's file on main, the prefix its ids are looked up under (with the =), `required` or `debt`, and the same registry at the branch of this run
             if [ -f "$2" ]; then
               registries+=(--registry "$2$3")
+              renames+=(--renames "$2=$5")
             elif [ "$4" = "debt" ]; then
               # A repository that has no registry yet is a named debt, not a pass: it is said on every run until its registry exists, and then its word becomes `required`.
               echo "::warning::the wrapper has no regression registry yet ($1: $2): BACKLOG, first wrapper PR after the unfreeze"
@@ -205,9 +213,9 @@ jobs:
               exit 1
             fi
           }
-          add oss-invisible/core .core-main/ci/regressions.json =core/ required
-          add oss-invisible/playwright .wrapper-main/ci/regressions.json "" debt
-          add "$GITHUB_REPOSITORY" .series-main/tools/regressions.json "" required
+          add oss-invisible/core .core-main/ci/regressions.json =core/ required .due/core/ci/regressions.json
+          add oss-invisible/playwright .wrapper-main/ci/regressions.json "" debt .due/playwright/ci/regressions.json
+          add "$GITHUB_REPOSITORY" .series-main/tools/regressions.json "" required .due/series/tools/regressions.json
           rm -rf regressions
           for os in linux windows; do mkdir -p "regressions/$os"; done
           # the wrapper's legs, by the system in the artifact's name
@@ -231,7 +239,7 @@ jobs:
           [ ! -f regressions-series/windows.xml ] || cp regressions-series/windows.xml regressions/windows/series-regressions.xml
           rc=0
           for os in linux windows; do
-            python3 "$checker" candidate "${registries[@]}" "${due[@]}" --junit-dir "regressions/$os" --os "$os" || rc=1
+            python3 "$checker" candidate "${registries[@]}" "${renames[@]}" "${due[@]}" --junit-dir "regressions/$os" --os "$os" || rc=1
           done
           exit "$rc"
       # THE CORE'S E2E TESTS ON THE CANDIDATE BINARY, judged by the core's own skip judge (ci-13: nothing counts as passed that did not pass), the judge and the list of main: scripts/ci_skips.py

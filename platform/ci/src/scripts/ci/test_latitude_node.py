@@ -1357,9 +1357,10 @@ def group_node_deps():
         asked = (tmp / "asked").read_text(encoding="utf-8") if (tmp / "asked").is_file() else ""
         manifest = (tmp / "out" / "MANIFEST").read_text(encoding="utf-8") if (tmp / "out" / "MANIFEST").is_file() else ""
     install = next((line for line in asked.splitlines() if "[install]" in line), "")
-    out.append(("node deps: a package=version entry of the list reaches apt-get as one word, comments out, and the MANIFEST names it (%s)" % (done.stderr.strip()[-200:] or install),
-                done.returncode == 0 and install.endswith("[curl][glslang-tools=14.0.0-2][cmake]") and "[glslang-tools=0]" not in install
-                and "packages curl glslang-tools=14.0.0-2 cmake" in manifest))
+    ok = (done.returncode == 0 and install.endswith("[curl][glslang-tools=14.0.0-2][cmake]") and "[glslang-tools=0]" not in install
+          and "packages curl glslang-tools=14.0.0-2 cmake" in manifest)
+    out.append(("node deps: a package=version entry of the list reaches apt-get as one word, comments out, and the MANIFEST names it"
+                + ("" if ok else " (%s)" % (done.stderr.strip()[-200:] or install)), ok))
     # The bootstrap's own fetch, against a file that is not the pinned one: it stops, by name.
     begin = bootstrap.index("fetch() {")
     fetch = bootstrap[begin:bootstrap.index("\n}\n", begin) + 3]
@@ -1475,15 +1476,15 @@ def group_node_deps():
     out.append(("node deps: the install never goes down: the closure holds the versions of this image's day, so no --allow-downgrades and no pin (%s)" % calls["0"],
                 len(calls["0"]) == 1 and calls["0"][0].startswith("install ") and "--allow-downgrades" not in calls["0"][0].split()
                 and calls["0"][0].endswith(" sudo git") and all("--allow-downgrades" not in c for c in calls["100"])))
+    ok = (refused.returncode == 100 and "went-on" not in refused.stdout
+          and " libpam-systemd : Depends: systemd (= 255.4-1ubuntu8.18) but 255.4-1ubuntu8.19 is to be installed" in refused.stderr
+          and "Investigating (0) libpam-systemd" in refused.stderr
+          and re.search(r"^dpkg-query -W .* libpam-systemd systemd$", refused.stderr, re.M) is not None
+          and re.search(r"^apt-cache policy libpam-systemd systemd$", refused.stderr, re.M) is not None
+          and refused.stderr.rstrip().endswith("E: Unable to correct problems, you have held broken packages."))
     out.append(("node deps: apt refuses the closure: the bootstrap says the unmet dependency, the solver's account, the version of each "
-                "package apt named installed and in the closure, and exits with apt's code, its E: line last (%d: %s)"
-                % (refused.returncode, refused.stderr.strip()[-300:]),
-                refused.returncode == 100 and "went-on" not in refused.stdout
-                and " libpam-systemd : Depends: systemd (= 255.4-1ubuntu8.18) but 255.4-1ubuntu8.19 is to be installed" in refused.stderr
-                and "Investigating (0) libpam-systemd" in refused.stderr
-                and re.search(r"^dpkg-query -W .* libpam-systemd systemd$", refused.stderr, re.M) is not None
-                and re.search(r"^apt-cache policy libpam-systemd systemd$", refused.stderr, re.M) is not None
-                and refused.stderr.rstrip().endswith("E: Unable to correct problems, you have held broken packages.")))
+                "package apt named installed and in the closure, and exits with apt's code, its E: line last"
+                + ("" if ok else " (%d: %s)" % (refused.returncode, refused.stderr.strip()[-300:])), ok))
     out.append(("node deps: an install that works says nothing and the bootstrap goes on (%d)" % fine.returncode,
                 fine.returncode == 0 and fine.stdout == "went-on\n" and fine.stderr == ""))
     return out
@@ -1904,20 +1905,22 @@ def group_node_deps_sources():
                     done.returncode == 0 and uris == ["http://one.example/ubuntu", "http://two.example/ubuntu", "http://three.example/ubuntu"]))
         gone = (tmp / "absent" / "nowhere.sources").as_posix() + " " + (tmp / "absent" / "nowhere.list").as_posix()
         done, cap, _ = run(tmp, "absent", {}, sources=gone)
-        out.append(("node deps, sources: configuration that cannot be read is a red naming what was looked for, with no archive taken from anywhere else and apt never run (%s)"
-                    % done.stderr.strip()[-250:],
-                    done.returncode != 0 and "no apt configuration to take the archive from" in done.stderr and "nowhere.sources" in done.stderr and "nowhere.list" in done.stderr
-                    and cap == "" and "ubuntu.com" not in done.stdout + done.stderr and "packages from" not in done.stdout))
+        ok = (done.returncode != 0 and "no apt configuration to take the archive from" in done.stderr and "nowhere.sources" in done.stderr and "nowhere.list" in done.stderr
+              and cap == "" and "ubuntu.com" not in done.stdout + done.stderr and "packages from" not in done.stdout)
+        out.append(("node deps, sources: configuration that cannot be read is a red naming what was looked for, with no archive taken from anywhere else and apt never run"
+                    + ("" if ok else " (%s)" % done.stderr.strip()[-250:]), ok))
         done, cap, _ = run(tmp, "nosecurity", {"ubuntu.sources": deb822.replace("noble-security", "noble-other")})
-        out.append(("node deps, sources: a pocket that no enabled deb entry names is a red naming the pocket and the files, with apt never run (%s)" % done.stderr.strip()[-250:],
-                    done.returncode != 0 and "no enabled deb entry for the pocket(s) noble-security" in done.stderr and "ubuntu.sources" in done.stderr and cap == ""))
+        ok = done.returncode != 0 and "no enabled deb entry for the pocket(s) noble-security" in done.stderr and "ubuntu.sources" in done.stderr and cap == ""
+        out.append(("node deps, sources: a pocket that no enabled deb entry names is a red naming the pocket and the files, with apt never run"
+                    + ("" if ok else " (%s)" % done.stderr.strip()[-250:]), ok))
         done, cap, manifest = run(tmp, "override", {"ubuntu.sources": deb822}, env_extra={"NODE_DEPS_ARCHIVE": "file:/srv/archive"})
         out.append(("node deps, sources: NODE_DEPS_ARCHIVE stays an explicit override, one archive for the three pockets, the configuration not read (%s)"
                     % (done.stderr.strip()[-200:] or cap.splitlines()),
                     done.returncode == 0 and cap.splitlines() == [line("file:/srv/archive", p) for p in pockets] and "archive file:/srv/archive\n" in manifest))
         done, cap, _ = run(tmp, "down", {"ubuntu.sources": deb822}, apt_body="exit 100")
-        out.append(("node deps, sources: indexes that do not download are a red that names the archive it used (%s)" % done.stderr.strip()[-250:],
-                    done.returncode != 0 and "the indexes of %s http://security.example/ubuntu did not download in 1 tries" % mirror in done.stderr))
+        ok = done.returncode != 0 and "the indexes of %s http://security.example/ubuntu did not download in 1 tries" % mirror in done.stderr
+        out.append(("node deps, sources: indexes that do not download are a red that names the archive it used"
+                    + ("" if ok else " (%s)" % done.stderr.strip()[-250:]), ok))
         done, cap, _ = run(tmp, "slow", {"ubuntu.sources": deb822}, apt_body="exec sleep 20", env_extra={"NODE_DEPS_DEADLINE_S": "2"})
         out.append(("node deps, sources: an archive that does not answer inside the deadline is a red that names it, from the script and not from the step's time limit (%s)"
                     % done.stderr.strip()[-250:],
@@ -2078,10 +2081,11 @@ def group_node_deps_apt():
             server.server_close()
         index = (closure / "Packages").read_text(encoding="utf-8") if (closure / "Packages").is_file() else ""
         found = re.findall(r"^Package: (.*)\nVersion: (.*)$", index, re.M)
+        ok = (resolved.returncode == 0 and ("libpam-systemd", new) in found and not any(v == old for _, v in found)
+              and {p for p, _ in found} == {p for p, _, _ in chain} | {"libpam-systemd"})
         out.append(("node deps, apt: the resolver, run against the newer image and an archive holding both revisions, picks libpam-systemd %s and the rest "
-                    "of the chain, and no %s of anything (%s)" % (new, old, resolved.stderr.strip()[-300:] or found),
-                    resolved.returncode == 0 and ("libpam-systemd", new) in found and not any(v == old for _, v in found)
-                    and {p for p, _ in found} == {p for p, _, _ in chain} | {"libpam-systemd"}))
+                    "of the chain, and no %s of anything" % (new, old)
+                    + ("" if ok else " (%s)" % (resolved.stderr.strip()[-300:] or found)), ok))
         files = sorted(p.name for p in closure.glob("*.deb"))
         out.append(("node deps, apt: it keeps what the image lacks and nothing it has: the systemd family already installed is not downloaded, and the .debs are the index's",
                     files == sorted("%s_%s_%s.deb" % (p, v, arch) for p, v in found) and not any(f.startswith(("systemd", "libsystemd")) for f in files)))

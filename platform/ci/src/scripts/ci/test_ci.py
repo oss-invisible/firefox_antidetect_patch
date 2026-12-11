@@ -800,6 +800,8 @@ def main() -> int:
     import test_core_e2e_in_gate
     import test_floors_judge
     import test_known_defects
+    import test_xvfb_noreset
+    import test_titles_are_constant
     def safe(module, brings):
         """A module whose cases() raises does not take this file down with a traceback and no junit: it brings one errored case, red, and the others run."""
         try:
@@ -827,7 +829,9 @@ def main() -> int:
              "test_regressions_rounds": safe("test_regressions_rounds", test_regressions_rounds.cases),
              "test_supersede": safe("test_supersede", test_supersede.cases),
              "test_core_e2e_in_gate": safe("test_core_e2e_in_gate", test_core_e2e_in_gate.cases),
-             "test_floors_judge": safe("test_floors_judge", test_floors_judge.cases), "test_known_defects": safe("test_known_defects", test_known_defects.cases)}
+             "test_floors_judge": safe("test_floors_judge", test_floors_judge.cases), "test_known_defects": safe("test_known_defects", test_known_defects.cases),
+             "test_xvfb_noreset": safe("test_xvfb_noreset", test_xvfb_noreset.cases),
+             "test_titles_are_constant": safe("test_titles_are_constant", test_titles_are_constant.cases)}
     for module, found in parts.items():
         cases += found
         entries += [(module, case) for case in found]
@@ -839,9 +843,10 @@ def main() -> int:
     cases.append(("the modules this file runs bring exactly the cases of their floor, scripts/ci/floors.json%s" % ("" if not (wrong or floors_problems) else ": %s" % (wrong + floors_problems)),
                   not wrong and not floors_problems))
     entries.append(("test_ci", cases[-1]))
-    retired, retired_problems = floors_judge.read_retired(HERE / "retired-cases.json")
-    still = [(e["module"], e["case"]) for e in retired if e["case"] in [title for title, _ in parts.get(e["module"], [])]]
-    cases.append(("no case that scripts/ci/retired-cases.json retires is still run%s" % ("" if not (still or retired_problems) else ": %s" % (still + retired_problems)), not still and not retired_problems))
+    # a title that holds a temporary path of the run differs on every run: a list that names a case by its title (retired-cases.json) could not name it in the next run
+    found = test_titles_are_constant.temporary_paths({name: [title for title, _ in got] for name, got in parts.items()})
+    cases.append(("titles: no case title of any module holds a temporary path of the run (a list that names a case by its title, as the entries of a retirement do, could not name it in the next run)"
+                  + ("" if not found else ": %s" % ["%s: %s" % (module, title) for module, title in found]), not found))
     entries.append(("test_ci", cases[-1]))
     if "--titles" in sys.argv:
         # the titles of the cases each module runs, for floors_judge.py: which retired case does the branch still run
