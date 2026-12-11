@@ -122,6 +122,9 @@ struct ConnectOutcome {
   PRErrorCode mError = 0;
   int mReached = -1;
   bool mMade = false;
+  // The condition of the transport read around its Close; the defaults fail the test of the close when nothing was recorded.
+  bool mAliveBeforeClose = false;
+  bool mAliveAfterClose = true;
 };
 
 // The connect of the transport of a user context to a routable IPv6 address, on the socket thread.
@@ -177,21 +180,17 @@ ConnectOutcome ConnectOfContext(uint32_t aUserContextId) {
         }
         // InitWithConnectedSocket posted MSG_RETRY_INIT_SOCKET, which runs on this thread after this runnable and would attach
         // the transport's descriptor (held) to the poll list. The transport is closed first: its failed condition blocks that
-        // event (nsSocketTransport::OnSocketEvent), so nothing reads held once it is closed here. The condition is read before
-        // held is closed, and a transport that does not have it leaves held open (the assertion returns from this runnable): the
-        // event then attaches a descriptor that is still valid, and the test fails on the assertion instead of crashing.
-        bool alive = false;
-        (void)transport->IsAlive(&alive);
-        ASSERT_TRUE(alive) << "the transport is not alive before Close: IsAlive peeks held, whose peer is open, so the check "
-                              "after Close would pass for any transport";
+        // event (nsSocketTransport::OnSocketEvent), so nothing reads held once it is closed here. The condition is recorded
+        // before and after the Close, and the test of the close judges the two values. held is closed only when the transport
+        // is no longer alive: a transport that stays alive leaves held open, so the event attaches a descriptor that is still
+        // valid and that test fails on its assertion instead of crashing.
+        (void)transport->IsAlive(&out.mAliveBeforeClose);
         (void)transport->Close(NS_ERROR_ABORT);
-        alive = true;
-        (void)transport->IsAlive(&alive);
+        (void)transport->IsAlive(&out.mAliveAfterClose);
         PR_Close(peer);
-        ASSERT_FALSE(alive) << "the transport is still alive after Close(NS_ERROR_ABORT): its condition did not fail, so "
-                               "the MSG_RETRY_INIT_SOCKET that InitWithConnectedSocket posted is not blocked "
-                               "(nsSocketTransport::OnSocketEvent) and would attach held after it is closed; held is left open";
-        PR_Close(held);
+        if (!out.mAliveAfterClose) {
+          PR_Close(held);
+        }
       }));
   return out;
 }
@@ -224,6 +223,29 @@ TEST(StealthDeclaredNetwork, AContextWithAProxyOfItsOwnTakesTheExitOfItsProxyNot
   EXPECT_EQ(eight.mReached, 0);
   EXPECT_EQ(eight.mStatus, PR_FAILURE);
   EXPECT_EQ(eight.mError, PR_NETWORK_UNREACHABLE_ERROR);
+}
+
+TEST(StealthDeclaredNetwork, AContextsTransportIsClosedBeforeTheDescriptorItWasGivenSoTheRetriedInitNeverAttachesIt)
+{
+  BoolPrefRestore launch("network.dns.disableIPv6");
+  StringPrefRestore withProxy("network.trr.stealth.contexts");
+  StringPrefRestore withoutIPv6("network.trr.stealth.contexts-without-ipv6");
+  ASSERT_TRUE(NS_SUCCEEDED(
+      Preferences::SetBool("network.dns.disableIPv6", true)));
+  ASSERT_TRUE(NS_SUCCEEDED(
+      Preferences::SetCString("network.trr.stealth.contexts", "7,8"_ns)));
+  ASSERT_TRUE(NS_SUCCEEDED(Preferences::SetCString(
+      "network.trr.stealth.contexts-without-ipv6", "8"_ns)));
+
+  ConnectOutcome seven = ConnectOfContext(7);
+  ASSERT_TRUE(seven.mMade);
+  EXPECT_TRUE(seven.mAliveBeforeClose)
+      << "the transport is not alive before Close: IsAlive peeks held, whose peer is open, so the check after Close would pass "
+         "for any transport";
+  EXPECT_FALSE(seven.mAliveAfterClose)
+      << "the transport is still alive after Close(NS_ERROR_ABORT): its condition did not fail, so the MSG_RETRY_INIT_SOCKET "
+         "that InitWithConnectedSocket posted is not blocked (nsSocketTransport::OnSocketEvent) and would attach held after it "
+         "is closed; held is left open";
 }
 
 }  // namespace mozilla::net
