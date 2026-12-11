@@ -169,6 +169,10 @@ ConnectOutcome ConnectOfContext(uint32_t aUserContextId) {
           out.mMade = true;
           PR_Close(fd);
         }
+        // InitWithConnectedSocket posted MSG_RETRY_INIT_SOCKET, which runs on this thread after this runnable and would attach
+        // the transport's descriptor (held) to the poll list. The transport is closed first: its failed condition blocks that
+        // event (nsSocketTransport::OnSocketEvent), so nothing reads held once it is closed here.
+        (void)transport->Close(NS_ERROR_ABORT);
         PR_Close(held);
       }));
   return out;

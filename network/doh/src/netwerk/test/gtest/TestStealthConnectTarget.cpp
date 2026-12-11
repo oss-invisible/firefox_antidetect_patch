@@ -411,9 +411,9 @@ TEST(StealthConnectTarget, ASpeculativeConnectionThatNeedsNoLiteralGoesOnAtOnce)
   EXPECT_FALSE(StealthConnectHoldSpeculation(settled, 0, never, none));
 }
 
-// The authority of the two CONNECT writers of a session (HTTP/1.1 and the HTTP/2 tunnel), RFC 3986: an IPv6 address between brackets, whether the name resolved to it or the
-// origin of the URL is already the literal (https://[2001:db8::1]/); IPv4 and names as they are. The HTTP/1.1 line is the real writer.
-// The HTTP/2 writer joins the host Mozilla's expression gives, ":" and the port.
+// The authority of the two CONNECT writers of a session (HTTP/1.1 and the HTTP/2 tunnel): RFC 3986 on the address we put (an IPv6 address
+// between brackets) and in the HTTP/1.1 line, which is the real writer (it brackets the origin literal of the URL, https://[2001:db8::1]/);
+// in the HTTP/2 tunnel the origin we do not replace is Mozilla's string, joined to ":" and the port. IPv4 and names as they are.
 // (A connection info of an HTTP/2 tunnel cannot be made here without a session: both lines are rebuilt from the same function.)
 nsCString H2Authority(nsHttpConnectionInfo* aCi) {
   nsCString authority = StealthConnectAuthorityOf(aCi, aCi->GetOrigin());
@@ -422,20 +422,21 @@ nsCString H2Authority(nsHttpConnectionInfo* aCi) {
   return authority;
 }
 
-TEST(StealthConnectTarget, TheAuthorityOfEveryTunnelIsRfc3986)
+TEST(StealthConnectTarget, TheAuthorityOfEveryTunnelIsRfc3986ExceptTheHttp2OneOfAnUnreplacedOrigin)
 {
   Kit k;
   struct Case {
     const char* mOrigin;
     const char* mSettled;  // the literal the lookup gave, or null
-    const char* mAuthority;
+    const char* mAuthority;    // the HTTP/2 authority
+    const char* mLineAuthority;  // the one of the HTTP/1.1 line
   };
   const Case cases[] = {
-      {"origin.test", "2001:db8::7", "[2001:db8::7]:443"},     // a name resolved to IPv6
-      {"2001:db8::1", nullptr, "[2001:db8::1]:443"},           // https://[2001:db8::1]/
-      {"origin.test", "203.0.113.7", "203.0.113.7:443"},       // a name resolved to IPv4
-      {"198.51.100.4", nullptr, "198.51.100.4:443"},           // an IPv4 origin
-      {"origin.test", nullptr, "origin.test:443"},             // nothing settled: the name, as Mozilla writes it
+      {"origin.test", "2001:db8::7", "[2001:db8::7]:443", "[2001:db8::7]:443"},  // a name resolved to IPv6
+      {"2001:db8::1", nullptr, "2001:db8::1:443", "[2001:db8::1]:443"},          // https://[2001:db8::1]/: Mozilla's string in h2
+      {"origin.test", "203.0.113.7", "203.0.113.7:443", "203.0.113.7:443"},      // a name resolved to IPv4
+      {"198.51.100.4", nullptr, "198.51.100.4:443", "198.51.100.4:443"},         // an IPv4 origin
+      {"origin.test", nullptr, "origin.test:443", "origin.test:443"},            // nothing settled: the name, as Mozilla writes it
   };
   for (const Case& c : cases) {
     nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), c.mOrigin);
@@ -444,23 +445,31 @@ TEST(StealthConnectTarget, TheAuthorityOfEveryTunnelIsRfc3986)
     }
     EXPECT_STREQ(H2Authority(ci).get(), c.mAuthority) << c.mOrigin;
     nsCString line = ConnectOf(ci).mLine;
-    nsCString expected = "CONNECT "_ns + nsDependentCString(c.mAuthority) + " HTTP/"_ns;
+    nsCString expected = "CONNECT "_ns + nsDependentCString(c.mLineAuthority) + " HTTP/"_ns;
     EXPECT_TRUE(StringBeginsWith(line, expected)) << c.mOrigin << ": " << line.get();
     EXPECT_STREQ(ci->Origin(), c.mOrigin) << "the origin stays what it is";
   }
 }
 
-// Without the hook the HTTP/2 writer joins the origin and the port as they are: the IPv6 literal comes out without its brackets.
-TEST(StealthConnectTarget, WithoutTheHookTheHttp2AuthorityOfAnIPv6OriginHasNoBrackets)
+// The HTTP/2 authority of an origin we do not replace is Mozilla's string, even when a proxy refuses it (as the retail does): the brackets are only on the address we replace.
+TEST(StealthConnectTarget, TheHttp2AuthorityOfAnOriginWeDoNotReplaceIsMozillasString)
 {
   Kit k;
-  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "2001:db8::1");
-  nsCString mozilla(ci->GetOrigin());
+  // (a) an IPv6 origin, nothing replaced: Mozilla's expression, GetOrigin() + ":" + OriginPort(); the HTTP/1.1 line is Mozilla's, brackets included.
+  nsHttpConnectionInfo* literal = k.Conn(k.Proxy("https"), "2001:db8::1");
+  nsCString mozilla(literal->GetOrigin());
   mozilla.Append(':');
-  mozilla.AppendInt(ci->OriginPort());
+  mozilla.AppendInt(literal->OriginPort());
   EXPECT_STREQ(mozilla.get(), "2001:db8::1:443") << "Mozilla's expression";
-  EXPECT_STRNE(H2Authority(ci).get(), mozilla.get());
-  EXPECT_STREQ(H2Authority(ci).get(), "[2001:db8::1]:443");
+  EXPECT_STREQ(H2Authority(literal).get(), mozilla.get());
+  nsCString line = ConnectOf(literal).mLine;
+  EXPECT_TRUE(StringBeginsWith(line, "CONNECT [2001:db8::1]:443 HTTP/"_ns)) << line.get();
+  // (b) a name replaced by an IPv6 address: the address we put is written as an authority.
+  nsHttpConnectionInfo* replaced = k.Conn(k.Proxy("https"), "origin.test");
+  StealthConnectSettle(replaced, "2001:db8::7"_ns);
+  EXPECT_STREQ(H2Authority(replaced).get(), "[2001:db8::7]:443");
+  // (c) an IPv4 origin, nothing replaced.
+  EXPECT_STREQ(H2Authority(k.Conn(k.Proxy("https"), "198.51.100.4")).get(), "198.51.100.4:443");
 }
 
 TEST(StealthConnectTarget, TheAuthorityHostBracketsOnceAndDropsTheZone)
