@@ -261,12 +261,19 @@ def cases() -> list:
     add("regressions, verdict: the checker is asked with --due-in for the three repositories, and a main whose checker does not know --due-in is an error before any call (red)",
         "--due-in oss-invisible/core=.due/core --due-in oss-invisible/playwright=.due/playwright --due-in oss-invisible/firefox_antidetect_patch=.due/series" in vrun
         and "grep -q -e '--due-in' \"$checker\"" in vrun and "does not know --due-in yet" in vrun and vrun.index("does not know --due-in yet") < vrun.index('python3 "$checker"')
-        and 'candidate "${registries[@]}" "${due[@]}" --junit-dir' in vrun)
+        and 'candidate "${registries[@]}" "${renames[@]}" "${due[@]}" --junit-dir' in vrun)
     add("regressions, verdict: the checker runs once per system over the three registries (the core's under the prefix core/), from main's checkout, and the job is red if either is",
         'checker=.core-main/scripts/ci_regressions.py' in vrun and "for os in linux windows; do" in vrun
-        and 'python3 "$checker" candidate "${registries[@]}" "${due[@]}" --junit-dir "regressions/$os" --os "$os" || rc=1' in vrun and vrun.rstrip().endswith('exit "$rc"')
+        and 'python3 "$checker" candidate "${registries[@]}" "${renames[@]}" "${due[@]}" --junit-dir "regressions/$os" --os "$os" || rc=1' in vrun and vrun.rstrip().endswith('exit "$rc"')
         and "add oss-invisible/core .core-main/ci/regressions.json =core/ required" in vrun and 'add oss-invisible/playwright .wrapper-main/ci/regressions.json "" debt' in vrun
         and 'add "$GITHUB_REPOSITORY" .series-main/tools/regressions.json "" required' in vrun and ".series/tools" not in vrun)
+    add("regressions, verdict: THE CHECKER IS GIVEN `--renames MAIN=BRANCH` FOR EACH REGISTRY add() ADDED (MAIN is the path of its --registry, BRANCH the same registry in the clone of the commit the run uses: "
+        "the core's at core_ref, the wrapper's at wrapper_commit, the series' at this commit), and a main whose checker does not know --renames is an error before any call (red)",
+        'renames+=(--renames "$2=$5")' in vrun and vrun.index('registries+=(--registry "$2$3")') < vrun.index('renames+=(--renames "$2=$5")') < vrun.index('elif [ "$4" = "debt" ]; then')
+        and "add oss-invisible/core .core-main/ci/regressions.json =core/ required .due/core/ci/regressions.json" in vrun
+        and 'add oss-invisible/playwright .wrapper-main/ci/regressions.json "" debt .due/playwright/ci/regressions.json' in vrun
+        and 'add "$GITHUB_REPOSITORY" .series-main/tools/regressions.json "" required .due/series/tools/regressions.json' in vrun
+        and "grep -q -e '--renames' \"$checker\"" in vrun and "does not know --renames yet" in vrun and vrun.index("does not know --renames yet") < vrun.index('python3 "$checker"'))
     add("regressions, verdict: a checker that main does not have is an error and exit 1; no checkout, download or step of the job is allowed to fail quietly",
         '::error::main of oss-invisible/core has no $needed' in vrun and vrun.index("::error::") < vrun.index('python3 "$checker"')
         and "continue-on-error" not in str(judge) and "|| true" not in vrun and "if" not in verdict
@@ -277,7 +284,7 @@ def cases() -> list:
         missing_at >= 0 and '::error::main of $1 has no registry of regression tests ($2): the candidate cannot be judged' in vrun
         and 'registries+=(--registry "$2$3")' in vrun and "::warning::main of $1 has no registry" not in vrun and "not judged" not in vrun
         and 'elif [ "$4" = "debt" ]; then' in vrun and "::warning::the wrapper has no regression registry yet ($1: $2): BACKLOG, first wrapper PR after the unfreeze" in vrun
-        and vrun.count(" debt\n") == 1 and vrun.count(" required\n") == 2
+        and vrun.count(' "" debt .due/') == 1 and vrun.count(" required .due/") == 2
         and "no repository has a registry" not in vrun and "nothing to judge" not in vrun
         and missing_at < vrun.find("exit 1", missing_at) < vrun.find('python3 "$checker" candidate'))
     downloads = [s["with"] for s in steps if str(s.get("uses", "")).startswith("actions/download-artifact")]
@@ -425,6 +432,11 @@ def test_the_series_rows_run_on_each_system_and_reach_the_candidates_verdict():
     _the_case("regressions, judge: the candidate's verdict reads the series' rows of each system")
 
 
+def test_the_checker_is_given_the_renames_of_each_registry():
+    """The checker of main judged each row by its name in main's registry alone: a row that a branch renames or moves was a row without a result, red."""
+    _the_case("regressions, verdict: THE CHECKER IS GIVEN `--renames MAIN=BRANCH` FOR EACH REGISTRY add() ADDED")
+
+
 def verdict_runs(vrun: str) -> bool:
     """The verdict step, as bash runs it, over a workspace with every kind of junit and a stand-in checker that prints its arguments and exits as told."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -440,7 +452,7 @@ def verdict_runs(vrun: str) -> bool:
             (base / rel).write_text("<testsuite/>", encoding="utf-8")
         (base / ".core-main" / "scripts" / "ci_skips.py").write_text("", encoding="utf-8")
         (base / ".core-main" / "scripts" / "ci_regressions.py").write_text(
-            "import sys, pathlib  # the option --due-in is known\nprint('CHECKER ' + ' '.join(sys.argv[1:]))\n"
+            "import sys, pathlib  # the options --due-in and --renames are known\nprint('CHECKER ' + ' '.join(sys.argv[1:]))\n"
             "folder = pathlib.Path(sys.argv[sys.argv.index('--junit-dir') + 1])\n"
             "print('FILES ' + ' '.join(sorted(p.relative_to(folder).as_posix() for p in folder.rglob('*.xml'))))\n"
             "sys.exit(int(__import__('os').environ.get('CHECKER_EXIT', '0')))\n", encoding="utf-8")
@@ -454,7 +466,9 @@ def verdict_runs(vrun: str) -> bool:
         absent = go()          # the wrapper's registry is not on main (its word is `debt`): a warning naming the debt, the others judged
         ok_absent = (absent.returncode == 0 and "::warning::the wrapper has no regression registry yet (oss-invisible/playwright: .wrapper-main/ci/regressions.json)" in absent.stdout
                      and "::error::" not in absent.stdout and absent.stdout.count("CHECKER") == 2
-                     and "--registry .core-main/ci/regressions.json=core/ --registry .series-main/tools/regressions.json --due-in" in absent.stdout)
+                     and "--registry .core-main/ci/regressions.json=core/ --registry .series-main/tools/regressions.json --renames .core-main/ci/regressions.json=.due/core/ci/regressions.json "
+                     "--renames .series-main/tools/regressions.json=.due/series/tools/regressions.json --due-in" in absent.stdout and ".wrapper-main" not in absent.stdout.replace(
+                         "the wrapper has no regression registry yet (oss-invisible/playwright: .wrapper-main/ci/regressions.json)", ""))
         # the word is a parameter: once the wrapper's registry exists on main its line says `required`, and its absence is red like the others'
         flipped = subprocess.run(["bash", "-c", vrun.replace('.wrapper-main/ci/regressions.json "" debt', '.wrapper-main/ci/regressions.json "" required')],
                                  cwd=base, capture_output=True, text=True, env=env)
@@ -467,10 +481,12 @@ def verdict_runs(vrun: str) -> bool:
         linux = next((l for l in lines if l.startswith("CHECKER") and "--os linux" in l), "")
         windows = next((l for l in lines if l.startswith("CHECKER") and "--os windows" in l), "")
         files = [l for l in lines if l.startswith("FILES")]
+        renames = ("--renames .core-main/ci/regressions.json=.due/core/ci/regressions.json --renames .wrapper-main/ci/regressions.json=.due/playwright/ci/regressions.json "
+                   "--renames .series-main/tools/regressions.json=.due/series/tools/regressions.json")
         due = "--due-in oss-invisible/core=.due/core --due-in oss-invisible/playwright=.due/playwright --due-in oss-invisible/firefox_antidetect_patch=.due/series"
         ok = (ok_absent and first.returncode == 0
-              and "--registry .core-main/ci/regressions.json=core/ --registry .wrapper-main/ci/regressions.json --registry .series-main/tools/regressions.json %s --junit-dir regressions/linux" % due in linux
-              and "--registry .core-main/ci/regressions.json=core/ --registry .wrapper-main/ci/regressions.json --registry .series-main/tools/regressions.json %s --junit-dir regressions/windows" % due in windows
+              and "--registry .core-main/ci/regressions.json=core/ --registry .wrapper-main/ci/regressions.json --registry .series-main/tools/regressions.json %s %s --junit-dir regressions/linux" % (renames, due) in linux
+              and "--registry .core-main/ci/regressions.json=core/ --registry .wrapper-main/ci/regressions.json --registry .series-main/tools/regressions.json %s %s --junit-dir regressions/windows" % (renames, due) in windows
               and "::warning" not in first.stdout
               and len(files) == 2 and "core-regressions.xml" in files[0] and "core-regressions.xml" in files[1]
               and "junit-py/package-ab/p.xml" in files[0] and "junit-py" not in files[1] and "junit-cargo/c.xml" in files[0] and "junit-cargo" not in files[1]
@@ -486,6 +502,9 @@ def verdict_runs(vrun: str) -> bool:
         checker.write_text(keep.replace("--due-in", "--due"), encoding="utf-8")                 # a main that has not the option yet
         old_main = go()
         ok = ok and old_main.returncode == 1 and "does not know --due-in yet" in old_main.stdout and "CHECKER" not in old_main.stdout
+        checker.write_text(keep.replace("--renames", "--rename"), encoding="utf-8")             # a main that knows --due-in and has not --renames yet
+        no_renames = go()
+        ok = ok and no_renames.returncode == 1 and "does not know --renames yet" in no_renames.stdout and "CHECKER" not in no_renames.stdout
         checker.unlink()
         missing = go()
         ok = ok and missing.returncode == 1 and "::error::main of oss-invisible/core has no .core-main/scripts/ci_regressions.py" in missing.stdout

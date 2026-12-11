@@ -160,7 +160,7 @@ def cases() -> list:
         "which turns a module that raises into one errored case, so one module that stops neither hides the others nor ends the file with no junit",
         'if "--junit" in sys.argv:' in ci_source and 'py_junit.write_cases(sys.argv[sys.argv.index("--junit") + 1], entries)' in ci_source
         and ci_source.index("py_junit.write_cases(") < ci_source.index('print(("ok    "') and ".cases()" not in ci_source.replace("def cases()", "")
-        and "py_junit.stopped(module)" in ci_source and ci_source.count('entries.append(("test_ci", cases[-1]))') == 2
+        and "py_junit.stopped(module)" in ci_source and ci_source.count('entries.append(("test_ci", cases[-1]))') == 1
         and "entries += [(module, case) for case in found]" in ci_source)
     return out
 

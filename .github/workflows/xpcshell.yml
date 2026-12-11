@@ -295,7 +295,7 @@ jobs:
       - name: Our xpcshell tests on the packaged binary - every listed test runs and passes
         shell: bash
         run: |
-          PREFIX=""; [ "${{ matrix.kind }}" = linux ] && PREFIX="xvfb-run -a"
+          PREFIX=(); [ "${{ matrix.kind }}" = linux ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
           # The judge is main's copy. The known defects are handed to it only when main's runner takes the flags (it is told apart by its text, as the step
           # above inspects main's files); one that does not judges every crash red, as main does, and an unknown flag would stop it (argparse, exit 2).
           J=.series-main/platform/ci/src/scripts/ci/xpcshell_run.py
@@ -312,7 +312,7 @@ jobs:
           else
             echo "main's xpcshell_run.py does not judge known defects yet: every crash is red, as main judges it"
           fi
-          $PREFIX python .series-main/platform/ci/src/scripts/ci/xpcshell_run.py run --binary "$FF_EXE" --series engine-series --support xpc-support --list engine-series/platform/ci/src/scripts/ci/xpcshell_tests.json --lock engine-series/platform/ci/src/scripts/ci/xpcshell_support.json --out xpcshell-result $DEFECT_FLAGS
+          "${PREFIX[@]}" python .series-main/platform/ci/src/scripts/ci/xpcshell_run.py run --binary "$FF_EXE" --series engine-series --support xpc-support --list engine-series/platform/ci/src/scripts/ci/xpcshell_tests.json --lock engine-series/platform/ci/src/scripts/ci/xpcshell_support.json --out xpcshell-result $DEFECT_FLAGS
       - name: The seconds of every file and test
         if: always()
         shell: bash
@@ -523,9 +523,9 @@ jobs:
           esac
           [ -e "$EXE" ] || { echo "ERROR: firefox binary not found at $EXE"; exit 1; }
           chmod +x "$EXE" 2>/dev/null || true
-          PREFIX=""; [ "${{ matrix.kind }}" = linux ] && PREFIX="xvfb-run -a"
-          $PREFIX python "$PREFS_PY" prefs --binary "$EXE" --out prefs-out/published-1.json --root prefs-profile
-          $PREFIX python "$PREFS_PY" prefs --binary "$EXE" --out prefs-out/published-2.json --root prefs-profile
+          PREFIX=(); [ "${{ matrix.kind }}" = linux ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
+          "${PREFIX[@]}" python "$PREFS_PY" prefs --binary "$EXE" --out prefs-out/published-1.json --root prefs-profile
+          "${PREFIX[@]}" python "$PREFS_PY" prefs --binary "$EXE" --out prefs-out/published-2.json --root prefs-profile
           python "$PREFS_PY" prefs-compare prefs-out/published-1.json prefs-out/published-2.json --control --out prefs-out/control-diff.json
       - name: Candidate - dumped with the same command, folders and profile path
         shell: bash
@@ -540,8 +540,8 @@ jobs:
           esac
           [ -e "$EXE" ] || { echo "ERROR: firefox binary not found at $EXE"; exit 1; }
           chmod +x "$EXE" 2>/dev/null || true
-          PREFIX=""; [ "${{ matrix.kind }}" = linux ] && PREFIX="xvfb-run -a"
-          $PREFIX python "$PREFS_PY" prefs --binary "$EXE" --out prefs-out/candidate.json --root prefs-profile
+          PREFIX=(); [ "${{ matrix.kind }}" = linux ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
+          "${PREFIX[@]}" python "$PREFS_PY" prefs --binary "$EXE" --out prefs-out/candidate.json --root prefs-profile
       - name: Published against candidate - zero differences after the declared rows
         shell: bash
         run: python "$PREFS_PY" prefs-compare prefs-out/published-1.json prefs-out/candidate.json --declared engine-series/tools/prefs-declared.json --out prefs-out/diff.json

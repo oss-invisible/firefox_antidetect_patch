@@ -800,6 +800,7 @@ def main() -> int:
     import test_core_e2e_in_gate
     import test_floors_judge
     import test_known_defects
+    import test_xvfb_noreset
     def safe(module, brings):
         """A module whose cases() raises does not take this file down with a traceback and no junit: it brings one errored case, red, and the others run."""
         try:
@@ -827,7 +828,8 @@ def main() -> int:
              "test_regressions_rounds": safe("test_regressions_rounds", test_regressions_rounds.cases),
              "test_supersede": safe("test_supersede", test_supersede.cases),
              "test_core_e2e_in_gate": safe("test_core_e2e_in_gate", test_core_e2e_in_gate.cases),
-             "test_floors_judge": safe("test_floors_judge", test_floors_judge.cases), "test_known_defects": safe("test_known_defects", test_known_defects.cases)}
+             "test_floors_judge": safe("test_floors_judge", test_floors_judge.cases), "test_known_defects": safe("test_known_defects", test_known_defects.cases),
+             "test_xvfb_noreset": safe("test_xvfb_noreset", test_xvfb_noreset.cases)}
     for module, found in parts.items():
         cases += found
         entries += [(module, case) for case in found]
@@ -838,10 +840,6 @@ def main() -> int:
     wrong = floors_judge.exact(floors, {name: len(found) for name, found in parts.items()})
     cases.append(("the modules this file runs bring exactly the cases of their floor, scripts/ci/floors.json%s" % ("" if not (wrong or floors_problems) else ": %s" % (wrong + floors_problems)),
                   not wrong and not floors_problems))
-    entries.append(("test_ci", cases[-1]))
-    retired, retired_problems = floors_judge.read_retired(HERE / "retired-cases.json")
-    still = [(e["module"], e["case"]) for e in retired if e["case"] in [title for title, _ in parts.get(e["module"], [])]]
-    cases.append(("no case that scripts/ci/retired-cases.json retires is still run%s" % ("" if not (still or retired_problems) else ": %s" % (still + retired_problems)), not still and not retired_problems))
     entries.append(("test_ci", cases[-1]))
     if "--titles" in sys.argv:
         # the titles of the cases each module runs, for floors_judge.py: which retired case does the branch still run

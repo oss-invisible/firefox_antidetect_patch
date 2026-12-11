@@ -134,14 +134,14 @@ def cases() -> list:
         and not any(word in run for word in ("--deselect", "-k ", "--ignore", "pytest_collection_modifyitems", "core_e2e_this_os", "deselect", "-p core_", "skipif", "<<'PY'"))
         and 'opts=(-m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures)' in run)
     add("core e2e, gate: Linux runs under xvfb-run like the other legs, Windows without it, and the run itself (not the collection) carries the prefix",
-        'PREFIX=""; [ "$RUNNER_OS" = Linux ] && PREFIX="xvfb-run -a"' in run and pytests[-1].startswith("$PREFIX python -m pytest") and not pytests[0].startswith("$PREFIX")
-        and run.index("--collect-only") < run.index("$PREFIX python -m pytest"))
+        'PREFIX=(); [ "$RUNNER_OS" = Linux ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")' in run and pytests[-1].startswith('"${PREFIX[@]}" python -m pytest') and not pytests[0].startswith('"${PREFIX[@]}"')
+        and run.index("--collect-only") < run.index('"${PREFIX[@]}" python -m pytest'))
     add("core e2e, gate: pytest runs from the core's own root (node ids and junit classnames are tests/..., as the rows of the core's list write them), and the junit is written outside the core",
         'cd "$home/core"' in run and 'home="$RUNNER_TEMP/core-e2e"' in run and "--rootdir" not in run and "-c core/" not in run and "core/tests" not in run
         and '--junitxml="$home/junit/$LEG.xml"' in run and "-o junit_family=xunit2" in run and "$GITHUB_WORKSPACE" not in run)
     add("core e2e, gate: what the collection found is kept as <leg>.collected (the node ids, one per line) beside the junit, and an empty selection is red before anything runs",
         '"$home/junit/$LEG.collected"' in run and "ids = [" in run and 'if [ "$n" -lt 1 ]' in run and ".floor" not in run
-        and run.index('if [ "$n" -lt 1 ]') < run.index("$LEG.collected") + 400 and run.index('if [ "$n" -lt 1 ]') < run.index("$PREFIX python -m pytest"))
+        and run.index('if [ "$n" -lt 1 ]') < run.index("$LEG.collected") + 400 and run.index('if [ "$n" -lt 1 ]') < run.index('"${PREFIX[@]}" python -m pytest'))
     add("core e2e, gate: the junit and the collection are kept whatever pytest said, as the part junitpart-core-e2e-<leg> (a part, not junit-*: the named hook tests judge refuses a junit-* "
         "kind it does not know), right after the step",
         keep.get("if") == "always()" and keep.get("with", {}).get("name") == "junitpart-core-e2e-${{ matrix.leg }}"

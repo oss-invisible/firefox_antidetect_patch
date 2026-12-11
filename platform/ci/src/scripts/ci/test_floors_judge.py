@@ -7,7 +7,9 @@ Before this, the floors were a dict literal in test_ci.py of the judged branch: 
   * scripts/ci/floors.json, one module per line; test_ci.py is red when a module brings another number than its floor, more or fewer;
   * scripts/ci/floors_judge.py compares the branch's floors with MAIN's, in the job `tree` of checks.yml, from a checkout of main (the judge, floors.json and retired-cases.json are main's): a
     floor goes down only by exactly the counts of LIVE entries of main's retired-cases.json (the case is one MAIN still runs, from the titles of main's own test_ci.py, and the branch does
-    not: an entry whose case main no longer runs is inert, so it cannot excuse a later drop), and a case an entry retires that the branch still runs is red; main without floors.json is said;
+    not: an entry whose case main no longer runs is inert, so it cannot excuse a later drop). An entry enters main BEFORE the removal it excuses: it is PENDING while main runs the case (a
+    branch that runs it too is no problem, it does not do the removal; test_ci.py does not refuse it either), and INERT once main does not; a case an inert entry names that the branch runs
+    again is red (it came back); main without floors.json is said;
   * the entries that retire the cases of the re-launch (feature removed) are in scripts/ci/retired-cases.json.
 
     python3 scripts/ci/test_floors_judge.py
@@ -15,6 +17,7 @@ Before this, the floors were a dict literal in test_ci.py of the judged branch: 
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -85,10 +88,11 @@ def cases() -> list:
         run({"test_a": 274, "test_b": 5}, big, many, {})[0] == 0 and run({"test_a": 239, "test_b": 5}, big, many, {})[0] == 1)
     code, said = run({"test_a": 5, "test_b": 5}, main, [entry(case="one", count=1), entry(case="two", count=3)], {})
     add("floors judge: ... and down 5 for entries of 1 and 3 is red", code == 1)
-    code, said = run({"test_a": 10, "test_b": 5}, main, [entry(case="gone")], {"test_a": ["gone", "other"]})
-    add("floors judge: A NAMED CASE THE BRANCH STILL RUNS IS RED, even when no floor moved (%s)" % said.strip()[:100], code == 1 and "'gone'" in said and "still runs it" in said)
+    code, said = run({"test_a": 10, "test_b": 5}, main, [entry(case="gone")], {"test_a": ["gone", "other"]}, main_titles={"test_a": ["other"]})
+    add("floors judge: A NAMED CASE THAT MAIN NO LONGER RUNS AND THE BRANCH RUNS IS RED, even when no floor moved (%s)" % said.strip()[:100], code == 1 and "'gone'" in said and "came back" in said)
     code, said = run({"test_a": 8, "test_b": 5}, main, [entry(case="gone", count=2)], {"test_a": ["gone"]})
-    add("floors judge: ... and an entry that excuses a drop does not excuse a branch that still runs its case", code == 1 and "still runs it" in said)
+    add("floors judge: ... and a pending entry does not excuse the drop of a branch that still runs its case: its count is no drop it makes (%s)" % said.strip()[:90],
+        code == 1 and "went from 10 to 8" in said and "no live entry" in said and "came back" not in said)
     code, said = run({"test_b": 5}, main, [entry(count=10)], {})
     add("floors judge: a module that left the floors is a drop to zero, judged by entries like any other", code == 0 and run({"test_b": 5}, main, [], {})[0] == 1)
     code, said = run({"test_a": 10, "test_b": 5}, None, None, {}, main_exists=False)
@@ -117,7 +121,7 @@ def cases() -> list:
     code, said = run({"test_a": 8, "test_b": 5}, main, live, {}, main_titles={})
     add("floors judge: ... also when main's titles do not hold the module at all", code == 1 and "no live entry" in said)
     code, said = run({"test_a": 10, "test_b": 5}, main, live, {"test_a": ["gone"]}, main_titles={})
-    add("floors judge: an entry whose case main no longer runs, and the branch runs again, is still red (a retired case does not run)", code == 1 and "still runs it" in said)
+    add("floors judge: an entry whose case main no longer runs, and the branch runs again, is still red (a retired case does not come back)", code == 1 and "came back" in said)
     code, said = run({"test_a": 7, "test_b": 5}, main, [entry(case="gone", count=2), entry(case="old", count=3)], {}, main_titles={"test_a": ["gone"]})
     add("floors judge: of two entries only the live one counts: down 2 is green, down 5 (the inert 3 added) is red",
         run({"test_a": 8, "test_b": 5}, main, [entry(case="gone", count=2), entry(case="old", count=3)], {}, main_titles={"test_a": ["gone"]})[0] == 0 and code == 1)
@@ -132,6 +136,19 @@ def cases() -> list:
     add("floors judge: ... the one exception: main without a floors.json is only said, whatever --main-titles is", code == 0 and "main has no floors.json yet" in said)
     done = subprocess.run([sys.executable, str(JUDGE), "check", "--branch", "b", "--main", "m", "--retired", "r", "--titles", "t"], capture_output=True, text=True)
     add("floors judge: --main-titles is a required argument (usage error, exit 2)", done.returncode == 2 and "--main-titles" in done.stderr)
+
+    # ------------------------------------------------------------------------------------- an entry enters main before the removal: pending while main runs the case
+    pending = [entry(case="gone", count=2)]
+    code, said = run({"test_a": 10, "test_b": 5}, main, pending, {"test_a": ["gone", "other"]}, main_titles={"test_a": ["gone", "other"]})
+    add("floors judge: A PENDING ENTRY DOES NOT BLOCK ANOTHER BRANCH: main runs the case and so does the branch, no floor moved: green (%s)" % said.strip()[:80], code == 0 and said.startswith("OK"))
+    two = [entry(case="gone", count=2), entry(case="later", count=3)]
+    code, said = run({"test_a": 8, "test_b": 5}, main, two, {"test_a": ["later", "other"]}, main_titles={"test_a": ["gone", "later", "other"]})
+    add("floors judge: A BRANCH THAT REMOVES THE CASE OF ONE PENDING ENTRY IS GREEN while another pending entry's case, still run by main and by the branch, stays: down 2 is its entry's count, and down 3 (the entry of the case the branch still runs) is red (%s)"
+        % said.strip()[:60], code == 0 and said.startswith("OK")
+        and run({"test_a": 7, "test_b": 5}, main, two, {"test_a": ["later", "other"]}, main_titles={"test_a": ["gone", "later", "other"]})[0] == 1)
+    code, said = run({"test_a": 8, "test_b": 5}, main, [entry(case="old", count=3), entry(case="gone", count=2)], {"test_a": ["old", "other"]}, main_titles={"test_a": ["gone", "other"]})
+    add("floors judge: A RETIRED CASE THAT CAME BACK IS RED: the entry is inert (main no longer runs the case), the branch runs it, and only that is said (the pending entry's drop of 2 is fine) (%s)"
+        % said.strip()[:60], code == 1 and said.count("FAIL") == 1 and "came back" in said and "'old'" in said and "went from" not in said)
 
     add("floors judge: the floors file of the branch must be whole numbers per module (a string or a negative is red)",
         fj.read_floors(_write({"test_a": "10"}))[1] != [] and fj.read_floors(_write({"test_a": -1}))[1] != [] and fj.read_floors(_write({"test_a": True}))[1] != []
@@ -153,6 +170,9 @@ def cases() -> list:
     add("test_ci.py: the floors come from floors.json and are held EXACT (no dict literal of floors, no `<` against a floor), the titles it runs can be written for the judge",
         "floors_judge.read_floors(HERE / \"floors.json\")" in ci and "floors_judge.exact(" in ci and "floors = {" not in ci and "if len(parts[name]) < floor" not in ci
         and '"--titles" in sys.argv' in ci)
+    add("test_ci.py: A PENDING ENTRY KEEPS MAIN'S test_ci.py GREEN: it has no case that refuses a case an entry retires (the entry enters main before the removal; the judge, which has main's titles and the branch's, is the only one that tells a retired case that came back)",
+        "read_retired" not in ci and "retires is still run" not in ci and "retired-cases.json" not in re.sub(r"#[^\n]*", "", ci)
+        and fj.check({"test_a": 10}, {"test_a": 10}, [entry(case="gone")], {"test_a": ["gone", "other"]}, {"test_a": ["gone", "other"]}) == [])
     retired, problems = fj.read_retired(HERE / "retired-cases.json")
     add("retired-cases.json: valid entries of the form {module, case, count, reason, decided_by, date}; the re-launch's are there, 'feature removed (re-launch)' decided by pm",
         not problems and len(retired) > 0 and any(e["reason"] == "feature removed (re-launch)" and e["decided_by"] == "pm" for e in retired)
@@ -186,6 +206,32 @@ def cases() -> list:
         '[ ! -f .series-main/platform/ci/src/scripts/ci/floors.json ]' in jrun and "the first merge ends this" in jrun and "exit 0" in jrun
         and jrun.index("exit 0") < jrun.index("floors_judge.py check") and "cp " not in jrun)
     return out
+
+
+# The regression rows of tools/regressions.json name these (pytest from the series' root runs them; test_ci.py runs cases() above):
+def _the_case(start: str) -> None:
+    found = [(name, ok) for name, ok in cases() if name.startswith(start)]
+    assert len(found) == 1 and found[0][1], "the case %r: %r" % (start, found)
+
+
+def test_a_pending_entry_does_not_block_another_branch():
+    """The floors judge refused any branch that ran the case an entry retires, even while main ran it too: a retirement that entered main before its removal blocked every other branch."""
+    _the_case("floors judge: A PENDING ENTRY DOES NOT BLOCK ANOTHER BRANCH")
+
+
+def test_a_branch_that_removes_the_case_of_a_pending_entry_is_green():
+    """The branch that removes one case, with its entry pending on main, was red when another pending entry's case was still run by it."""
+    _the_case("floors judge: A BRANCH THAT REMOVES THE CASE OF ONE PENDING ENTRY IS GREEN")
+
+
+def test_a_retired_case_that_came_back_is_red():
+    """An inert entry (main no longer runs the case) whose case the branch runs is said as a case that came back, and nothing else is said of the pending entries beside it."""
+    _the_case("floors judge: A RETIRED CASE THAT CAME BACK IS RED")
+
+
+def test_a_pending_entry_keeps_mains_test_ci_green():
+    """test_ci.py had a case that was red for any entry whose case it still ran: the first cycle of a retirement (entry first, removal after) made main's own test_ci.py red."""
+    _the_case("test_ci.py: A PENDING ENTRY KEEPS MAIN'S test_ci.py GREEN")
 
 
 def _write(data) -> Path:

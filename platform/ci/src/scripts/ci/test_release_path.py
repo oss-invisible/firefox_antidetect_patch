@@ -258,7 +258,7 @@ def group_gtest(doc) -> list:
                 and "actions/checkout" in window["The series (this repository, this commit)"]["uses"]))
     script = re.search(r"\.series/platform/ci/src/scripts/ci/(\S+)", run)
     out.append(("gtests: Linux runs gtest_run.py under a display, from the series' copy, which needs no tree",
-                "xvfb-run -a python3 " in run and script and (HERE / script.group(1)).is_file()
+                'xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python3 ' in run and script and (HERE / script.group(1)).is_file()
                 and "actions/checkout" in steps["The series (this repository, this commit)"]["uses"]))
     names = list(steps)
     display = steps["A display"]["run"]
