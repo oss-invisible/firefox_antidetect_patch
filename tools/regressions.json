@@ -46,7 +46,7 @@
   "added": "2026-12-01"
  },
  {
-  "test": "platform/ci/src/scripts/ci/test_latitude_node.py::test_send_closed_refuses_an_unpinned_connection",
+  "test": "platform/ci/src/scripts/ci/test_no_rented_node.py::test_the_closed_directories_go_down_no_connection_to_a_rented_node",
   "os": [
    "linux",
    "windows"
@@ -54,10 +54,15 @@
   "defect": "the closed directories (source files of the build) were sent down the first ssh connection to the node, which takes any host key and is pinned only after the bootstrap, so they could go to an unverified host",
   "fix": "oss-invisible/firefox_antidetect_patch@0523ab7f42c6a7bf7435c91e11504cce4f6eb905",
   "pr": "oss-invisible/firefox_antidetect_patch#108",
-  "added": "2026-12-03"
+  "added": "2026-12-03",
+  "replaced": {
+   "old": "platform/ci/src/scripts/ci/test_latitude_node.py::test_send_closed_refuses_an_unpinned_connection",
+   "why": "the rented node is gone (the build legs run on Ubicloud's managed runners): the test that held its fix becomes the test that refuses its machinery back",
+   "pr": "oss-invisible/firefox_antidetect_patch#119"
+  }
  },
  {
-  "test": "platform/ci/src/scripts/ci/test_latitude_node.py::test_the_node_job_pins_the_host_key_before_any_send_closed",
+  "test": "platform/ci/src/scripts/ci/test_no_rented_node.py::test_no_node_job_is_left_to_send_the_closed_directories_before_its_key_is_pinned",
   "os": [
    "linux",
    "windows"
@@ -65,7 +70,12 @@
   "defect": "the closed directories (source files of the build) were sent down the first ssh connection to the node, which takes any host key and is pinned only after the bootstrap, so they could go to an unverified host",
   "fix": "oss-invisible/firefox_antidetect_patch@0523ab7f42c6a7bf7435c91e11504cce4f6eb905",
   "pr": "oss-invisible/firefox_antidetect_patch#108",
-  "added": "2026-12-03"
+  "added": "2026-12-03",
+  "replaced": {
+   "old": "platform/ci/src/scripts/ci/test_latitude_node.py::test_the_node_job_pins_the_host_key_before_any_send_closed",
+   "why": "the rented node is gone (the build legs run on Ubicloud's managed runners): the test that held its fix becomes the test that refuses its machinery back",
+   "pr": "oss-invisible/firefox_antidetect_patch#119"
+  }
  },
  {
   "test": "gtest:StealthGzipHeader.HelloIsTheBytesOfRetailWindows",
@@ -149,7 +159,7 @@
   "added": "2026-12-07"
  },
  {
-  "test": "platform/ci/src/scripts/ci/test_latitude_node.py::test_an_api_that_does_not_answer_the_first_look_of_up_is_waited_and_the_node_comes_up",
+  "test": "platform/ci/src/scripts/ci/test_no_rented_node.py::test_no_rented_node_is_ordered_so_no_outage_of_its_api_fails_a_leg",
   "os": [
    "linux",
    "windows"
@@ -157,10 +167,15 @@
   "defect": "candidate 47849026635 failed at its node job: GET /servers answered 503 'no available server' for the Client's 30 s at the first look of up (clear_leftovers), and up gave up, while the same run waits 70 minutes for a slot",
   "fix": "oss-invisible/firefox_antidetect_patch@b2057d73106c45bd2bde8c81c47097b1fc354c32",
   "pr": "oss-invisible/firefox_antidetect_patch#113",
-  "added": "2026-12-07"
+  "added": "2026-12-07",
+  "replaced": {
+   "old": "platform/ci/src/scripts/ci/test_latitude_node.py::test_an_api_that_does_not_answer_the_first_look_of_up_is_waited_and_the_node_comes_up",
+   "why": "the rented node is gone (the build legs run on Ubicloud's managed runners): the test that held its fix becomes the test that refuses its machinery back",
+   "pr": "oss-invisible/firefox_antidetect_patch#119"
+  }
  },
  {
-  "test": "platform/ci/src/scripts/ci/test_latitude_node.py::test_an_api_that_does_not_answer_the_locations_of_the_plan_is_waited_too",
+  "test": "platform/ci/src/scripts/ci/test_no_rented_node.py::test_no_plan_of_a_rented_node_is_read_so_no_outage_of_its_locations_fails_a_leg",
   "os": [
    "linux",
    "windows"
@@ -168,7 +183,12 @@
   "defect": "the same 30 s outage on GET /plans (the locations of the plan, read before the order) failed up as well, while the same run waits 70 minutes for a slot",
   "fix": "oss-invisible/firefox_antidetect_patch@b2057d73106c45bd2bde8c81c47097b1fc354c32",
   "pr": "oss-invisible/firefox_antidetect_patch#113",
-  "added": "2026-12-07"
+  "added": "2026-12-07",
+  "replaced": {
+   "old": "platform/ci/src/scripts/ci/test_latitude_node.py::test_an_api_that_does_not_answer_the_locations_of_the_plan_is_waited_too",
+   "why": "the rented node is gone (the build legs run on Ubicloud's managed runners): the test that held its fix becomes the test that refuses its machinery back",
+   "pr": "oss-invisible/firefox_antidetect_patch#119"
+  }
  },
  {
   "test": "tools/tests/test_not_on_tests_follows_the_sources.py::test_every_named_gtest_a_leg_does_not_build_is_in_not_on_tests_of_that_leg",
