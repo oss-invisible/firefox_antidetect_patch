@@ -845,7 +845,7 @@ def main() -> int:
     entries.append(("test_ci", cases[-1]))
     # a title that holds a temporary path of the run differs on every run: a list that names a case by its title (retired-cases.json) could not name it in the next run
     found = test_titles_are_constant.temporary_paths({name: [title for title, _ in got] for name, got in parts.items()})
-    cases.append(("titles: no case title of any module holds a temporary path of the run (a list that names a case by its title, as retired-cases.json does, could not name it in the next run)"
+    cases.append(("titles: no case title of any module holds a temporary path of the run (a list that names a case by its title, as the entries of a retirement do, could not name it in the next run)"
                   + ("" if not found else ": %s" % ["%s: %s" % (module, title) for module, title in found]), not found))
     entries.append(("test_ci", cases[-1]))
     if "--titles" in sys.argv:

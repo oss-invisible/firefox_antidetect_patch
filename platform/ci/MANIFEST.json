@@ -260,7 +260,7 @@
   "scripts/ci/test_ab_package.py": "50af34112556d309f2649f66548d84d520b1057bace99b1ecf99506127703b37",
   "scripts/ci/test_cache_rules.py": "58fb514b725a67228a62c1dd93cdcc72f3a6e3e326aa80f4bdf122ef74999266",
   "scripts/ci/test_cargo_junit.py": "65161575e7e443b5962848f2454742efed7456975e77f85baf2ac2438a01bb8e",
-  "scripts/ci/test_ci.py": "9788adc0517a043cfc04739a5a9379d82a8705c647824a3bd63808c4713fa079",
+  "scripts/ci/test_ci.py": "bb7be70fe22b6c624ab9c71d850c6bf4efc2c0e599f9856180054a155be5b280",
   "scripts/ci/test_core_e2e_in_gate.py": "51cca4557aad6411550566537ab786532d507bc287e47627b08115db4c98f06b",
   "scripts/ci/test_export_commit_names.py": "c1bd37224e4f72425985a4ca62c9fa86080c9cb9114e2c44c9f2f9134701d30e",
   "scripts/ci/test_fetch_closed.py": "e6798492f1f90b1345e2302b1158dbed8203974105e8008a1e77a83ded1f92e5",
