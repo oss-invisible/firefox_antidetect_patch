@@ -314,15 +314,16 @@ test('no pref of the PeerConnections is named or copied: the ICE globals come fr
   // Every file of ours that holds the observation: none names a media.peerconnection.ice.* pref, so none can drift from the values
   // jsapi/MediaTransportHandler.cpp (GetGlobalConfig) gives nICEr.
   const files = ['dom/media/webrtc/transport/StealthExitStun.h', 'dom/media/webrtc/transport/StealthExitStun.cpp',
-    'dom/media/webrtc/transport/StealthExitStunIpc.cpp', 'netwerk/socket/nsSOCKSUDPIOLayer.cpp', 'juggler/exitreflex/nsJugglerExitReflex.cpp',
-    'juggler/TargetRegistry.js'];
+    'dom/media/webrtc/transport/StealthExitStunIpc.cpp', 'dom/media/webrtc/jsapi/StealthExitStunIceGlobals.cpp', 'netwerk/socket/nsSOCKSUDPIOLayer.cpp',
+    'juggler/exitreflex/nsJugglerExitReflex.cpp', 'juggler/TargetRegistry.js'];
   for (const file of files)
     assert.doesNotMatch(readTree(file), /media\.peerconnection\.ice\./, file);
   assert.doesNotMatch(readTree('dom/media/webrtc/transport/StealthExitStun.cpp'), /InitializeGlobals|GlobalConfig/, 'nothing here makes the globals');
   // They are made by the init of a transport handler, and the binding is queued behind it.
-  const ipc = readTree('dom/media/webrtc/transport/StealthExitStunIpc.cpp');
+  const ipc = readTree('dom/media/webrtc/jsapi/StealthExitStunIceGlobals.cpp');
   assert.match(ipc, /sHandler = MediaTransportHandler::Create\(\);/);
   assert.ok(ipc.indexOf('MediaTransportHandler::Create()') < ipc.indexOf('StealthExitStunAfterInit'), 'the dispatch to the socket transport service is behind the init');
+  assert.doesNotMatch(readTree('dom/media/webrtc/transport/StealthExitStunIpc.cpp'), /MediaTransportHandler/, 'the transport sources do not see libwebrtc: the handler is asked for in jsapi');
   const mozilla = readTree('dom/media/webrtc/jsapi/MediaTransportHandler.cpp');
   assert.ok(mozilla.indexOf('InitMain(target)') > 0 && mozilla.indexOf('InitSts(shutdownHandler, config, target)') > 0, 'the init of Mozilla is as the order says');
   assert.match(mozilla, /NrIceCtx::InitializeGlobals\(aConfig\);/);

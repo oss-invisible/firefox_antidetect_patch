@@ -278,9 +278,9 @@ const char kOtherExit[] = "socks5:7:gw.test|0:|0:|1080";
 
 // One command: the promise the parent gives it, asked as the parent asks (StealthExitObserveVia over the observation in this process),
 // with a guard the test holds and does not fire. It records what the engine said, and ends the binding it started.
-class Command {
+class ExitCommand {
  public:
-  explicit Command(const std::string& aList) {
+  explicit ExitCommand(const std::string& aList) {
     StealthExitPlan plan;
     plan.mRoad = StealthExitRoad::Direct;
     const nsCString servers(aList.c_str());
@@ -300,7 +300,7 @@ class Command {
         [this](nsresult) { mSettled = true; });
   }
 
-  ~Command() {
+  ~ExitCommand() {
     if (mAsked) {
       StealthExitStunEndAllForTests();
       WaitEnded();
@@ -505,7 +505,7 @@ TEST(StealthDeclaredNetwork, TheCommandAnswersFalseAtTheFifthTransmitOfTheClient
   Observation observation(kNeverRuns);
   StunServer server;  // never answers
   ASSERT_TRUE(server);
-  Command command(server.Entry());
+  ExitCommand command(server.Entry());
   server.WaitForRequests(1);
   Drain();
   EXPECT_FALSE(command.Settled()) << "the command answered after the first transmit";
@@ -531,7 +531,7 @@ TEST(StealthDeclaredNetwork, AnAnswerThatComesAfterTheFifthTransmitIsKeptInTheDe
   Observation observation(kNeverRuns);
   StunServer server(6);  // answers the sixth request
   ASSERT_TRUE(server);
-  Command command(server.Entry());
+  ExitCommand command(server.Entry());
   server.WaitForRequests(1);
   std::string ip;
   for (uint32_t made = 2; made <= 5; ++made) {
@@ -556,7 +556,7 @@ TEST(StealthDeclaredNetwork, AnAnswerToTheFirstRequestIsInTimeAndTheCommandAnswe
   Observation observation(kNeverRuns);
   StunServer server(1);
   ASSERT_TRUE(server);
-  Command command(server.Entry());
+  ExitCommand command(server.Entry());
   command.WaitSettled();
   EXPECT_TRUE(command.Value());
   command.WaitEnded();
@@ -574,7 +574,7 @@ TEST(StealthDeclaredNetwork, ASilentServerGetsExactlyTheTransmitsOfTheClientAndG
   StunServer second;
   ASSERT_TRUE(first);
   ASSERT_TRUE(second);
-  Command command(first.Entry() + "," + second.Entry());
+  ExitCommand command(first.Entry() + "," + second.Entry());
   command.WaitEnded();
   command.WaitSettled();
   EXPECT_FALSE(command.Value());
@@ -595,7 +595,7 @@ TEST(StealthDeclaredNetwork, EveryServerIsAskedFromTheStartAndOneAnswerIsEnoughW
     ASSERT_TRUE(answering);
     ASSERT_TRUE(silent);
     const std::string list = answeringFirst ? answering.Entry() + "," + silent.Entry() : silent.Entry() + "," + answering.Entry();
-    Command command(list);
+    ExitCommand command(list);
     command.WaitSettled();
     EXPECT_TRUE(command.Value()) << (answeringFirst ? "answering server first" : "silent server first");
     command.WaitEnded();
@@ -613,7 +613,7 @@ TEST(StealthDeclaredNetwork, AnAnswerThatIsNotIPv6IsNotAnObservationOfTheIPv6Add
   Observation observation(kNeverRuns);
   StunServer server(1, Reply::MappedV4);
   ASSERT_TRUE(server);
-  Command command(server.Entry());
+  ExitCommand command(server.Entry());
   command.WaitSettled();
   EXPECT_FALSE(command.Value());
   command.WaitEnded();
@@ -670,7 +670,7 @@ TEST(StealthDeclaredNetwork, ALoopbackServerIsRefusedAsItIsForICEAndNothingIsSen
   StealthExitStunAllowLoopbackForTests(false);
   StunServer server(1);
   ASSERT_TRUE(server);
-  Command command(server.Entry());
+  ExitCommand command(server.Entry());
   command.WaitSettled();
   EXPECT_FALSE(command.Value());
   command.WaitEnded();

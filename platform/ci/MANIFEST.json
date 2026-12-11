@@ -273,7 +273,7 @@
   "scripts/ci/test_judges_read_from_main.py": "24f03fc00dfbde15bc1c024cda9c703ac9d350adc686486b9b4837503e435433",
   "scripts/ci/test_junit_legs.py": "080c2c338413c50c1992c431b8f8c4f778468d617d0719029fde1e7b2ed5e9b4",
   "scripts/ci/test_known_defects.py": "403590ad0b7f53e0ffff9dc7d0336ff82d776cebf031f15012b92f0d1fc001ef",
-  "scripts/ci/test_leg_scripts.py": "5a02de250ec92be267e9e18b6e6c7db6fca70189b86924dce223fb58c247a960",
+  "scripts/ci/test_leg_scripts.py": "a5397bc1190877e409b1fd614dd2c746567bd47a801e2cfdd1b57f8d1f25de9a",
   "scripts/ci/test_link_pin.py": "85fbdb7d53436a678eca075f4bf7d1af4cdcf77f60c0dc837bb73a50f18bd849",
   "scripts/ci/test_no_rented_node.py": "8b00ce6d4ab6b2985fc5b0355b7257748a2abb2c6ca28553217f0f674b113ef6",
   "scripts/ci/test_objects_first.py": "0c267277966312c22d5b2799fc30f6d45cabab9b7d0201205f221b43bdde7d6b",

@@ -484,7 +484,7 @@ NS_IMPL_ISUPPORTS0(RecordingResolveCallback)
 class PrefRestorer {
  public:
   explicit PrefRestorer(const char* aName)
-      : mName(aName), mHadUserValue(Preferences::HasUserValue(aName)), mOld(Preferences::GetUint(aName, 0)) {}
+      : mName(aName), mHadUserValue(Preferences::HasUserValue(aName)), mOld(Preferences::GetUint(aName)) {}
   ~PrefRestorer() {
     if (mHadUserValue) {
       Preferences::SetUint(mName, mOld);

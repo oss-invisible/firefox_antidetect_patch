@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /* STEALTH-HOOK(fingerprint/webrtc/declared-network): see StealthExitStun.h. The half that is not nICEr's: it decides which process
- * observes the exit and asks it, it settles the promise of the parent, and it makes the ICE globals of a process by Mozilla's own path.
+ * observes the exit and asks it, and it settles the promise of the parent.
  * A unit of its own because IPDL's headers and nICEr's do not mix (the binding is StealthExitStun.cpp). */
 
 #include <functional>
@@ -11,7 +11,6 @@
 
 #include "StealthExitFamily.h"
 #include "StealthExitStun.h"
-#include "jsapi/MediaTransportHandler.h"
 #include "mozilla/ClearOnShutdown.h"
 #include "mozilla/MozPromise.h"
 #include "mozilla/StaticPtr.h"
@@ -110,28 +109,6 @@ RefPtr<GenericPromise> StealthExitObserveVia(const StealthExitPlan& aPlan, const
   aGuard([settle] { settle->Resolve(false); });
   aAsk([settle](bool aObserved) { settle->Resolve(aObserved); });
   return settle->Promise();
-}
-
-void StealthExitStunWhenIceIsReady(std::function<void()>&& aOnSts) {
-  (void)NS_DispatchToMainThread(NS_NewRunnableFunction("StealthExitStunIceGlobals", [onSts = std::move(aOnSts)] {
-    // The ICE globals of a process (nICEr's registry and crypto) are made by Mozilla's own path: the init of a transport handler
-    // (MediaTransportImplNicer::Init, jsapi/MediaTransportHandler.cpp) dispatches InitMain to the main thread (:761), InitMain
-    // dispatches InitSts to the socket transport service (:827), and InitSts calls NrIceCtx::InitializeGlobals with the configuration
-    // of the prefs (:848). One handler is kept for the life of the process; it holds no ICE context until a PeerConnection asks.
-    static StaticRefPtr<MediaTransportHandler> sHandler;
-    if (!sHandler) {
-      sHandler = MediaTransportHandler::Create();
-      ClearOnShutdown(&sHandler);
-    }
-    // This task is running, so InitMain (queued by Create above, or long ago) is queued behind it on the main thread; the task queued
-    // now runs after InitMain, and what it dispatches to the socket transport service goes behind InitSts, in the order of the queue.
-    (void)NS_DispatchToMainThread(NS_NewRunnableFunction("StealthExitStunAfterInit", [onSts] {
-      nsCOMPtr<nsIEventTarget> sts = do_GetService(NS_SOCKETTRANSPORTSERVICE_CONTRACTID);
-      if (sts) {
-        (void)sts->Dispatch(NS_NewRunnableFunction("StealthExitStunBegin", [onSts] { onSts(); }), NS_DISPATCH_NORMAL);
-      }
-    }));
-  }));
 }
 
 RefPtr<GenericPromise> StealthObserveLaunchExit(nsIProxyInfo* aProxy) {
