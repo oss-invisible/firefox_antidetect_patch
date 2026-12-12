@@ -59,7 +59,7 @@ function handler(code, ids) {
     DEFAULT_MOUSE_POINTER_ID: 1,
     jugglerSendMouseEvent: (...args) => { sent.push(args[0]); return ids.length ? ids.shift() : 0; },
   };
-  const page = {contains: () => true, inWindow: (x, y) => ({x, y})};
+  const page = {contains: () => true, browser: {}, inBrowser: (x, y) => ({x, y})};
   Object.assign(object, {
     _ownEventIds: new Set(),
     _dragGestureWatcher: null,

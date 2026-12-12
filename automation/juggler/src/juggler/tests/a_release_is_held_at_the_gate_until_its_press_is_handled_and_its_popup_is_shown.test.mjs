@@ -80,7 +80,7 @@ function handler(code) {
     DEFAULT_MOUSE_POINTER_ID: 1,
     jugglerSendMouseEvent: (...args) => { sent.push(args[0]); return ids.shift(); },
   };
-  const page = {contains: () => true, inWindow: (x, y) => ({x, y})};
+  const page = {contains: () => true, browser: {}, inBrowser: (x, y) => ({x, y})};
   // The activation of the page: one chain, in the order of the calls.
   let chain = Promise.resolve();
   Object.assign(object, {

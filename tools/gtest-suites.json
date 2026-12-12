@@ -265,6 +265,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthJugglerPoint",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthJugglerRollup",
   "windows_only": false,
   "linux_only": false
