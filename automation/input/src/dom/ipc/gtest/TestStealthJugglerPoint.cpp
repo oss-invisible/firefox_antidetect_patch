@@ -28,6 +28,11 @@
 
 using namespace mozilla;
 
+// The names of this file live in a namespace of their own: a unified build puts
+// the files of this directory in one unit, where an anonymous namespace does not
+// keep them apart from those of the other files.
+namespace stealth_juggler_point {
+
 namespace {
 
 // The app units per device pixel of the scales 1, 1.25, 1.5, 1.75, 2, and of two
@@ -190,3 +195,5 @@ TEST(StealthJugglerPoint, NegativeControlAPointMadeWithAnotherTranslationThanThe
   EXPECT_EQ(child.y.value + 20, back->y.value);
   EXPECT_NE(child.y.value, back->y.value);
 }
+
+}  // namespace stealth_juggler_point
