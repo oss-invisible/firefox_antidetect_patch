@@ -364,7 +364,7 @@
   "juggler/tests/the_message_and_the_stack_of_an_error_are_read_without_running_page_code.test.mjs": "239a352f0f3347ad6aed76302b2c63c24d5e2383e09e8be456841b43eca92900",
   "juggler/tests/the_ocsp_request_keeps_the_context_of_the_page.test.mjs": "76c57bf4205bde4897e593a735f4a5064ce2c55b1fb54eb9538d526dd14591f6",
   "juggler/tests/the_page_is_said_ready_after_its_document.test.mjs": "aea49c8e6c50b3a86246122fe563ea2246410aa47a09804e85f2dd55fd1b5c79",
-  "juggler/tests/the_point_of_an_input_event_is_made_by_the_door_from_the_parents_matrix.test.mjs": "e5b551a1ce731b5b7dc809df61c4a47b9aec177097b0ed5251899e70c0e53823",
+  "juggler/tests/the_point_of_an_input_event_is_made_by_the_door_from_the_parents_matrix.test.mjs": "9fe0dd578868f2f312fcc45613e4dde5acbb565ab590b662143b673202fe6dd7",
   "juggler/tests/the_profile_lock_looks_up_no_host_name.test.mjs": "bd5253d8eb76b9a1a43960dd306dab5cd8836be0249ce61a8a01256324c608b8",
   "juggler/tests/the_proxy_of_a_context_answers_the_lookup.test.mjs": "23df41d079f9489d542342d8db653d3920ca015a3157bde790d68a3341479d73",
   "juggler/tests/the_ready_a_page_owes_is_told_once_whatever_ends_its_navigation.test.mjs": "6ce30a797ba667b4ecbf45b05f8edcae74e83b9e3530b23c382227d15003dc4e",

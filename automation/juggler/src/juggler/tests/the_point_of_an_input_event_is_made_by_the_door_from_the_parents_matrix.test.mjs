@@ -105,7 +105,7 @@ const pointOf = call => ({browser: call.args[1], x: call.args[2], y: call.args[3
 const STEPS = [0, 7, 20, 33, 40];
 const SETTINGS = [{zoom: 1, dpr: 1}, {zoom: 1.0909, dpr: 1.25}, {zoom: 1, dpr: 1.5}, {zoom: 1.0909, dpr: 2}];
 
-test('a mouse event is given the page\'s point times the zoom and its <browser>, at every step of the <browser>\'s move', async () => {
+test('a mouse event is given the page\'s point times the zoom and the browser element, at every step of the browser element\'s move', async () => {
   for (const {zoom, dpr} of SETTINGS) {
     for (const type of ['mousemove', 'mousedown', 'mouseup']) {
       const {h, placed, calls, browser} = handler(source, {zoom, dpr});
@@ -148,7 +148,7 @@ test('the intermediate moves of the humanized trajectory are given the same way'
   ]);
 });
 
-test('a wheel is given the page\'s point times the zoom and its <browser>, and answers when the page has it', async () => {
+test('a wheel is given the page\'s point times the zoom and the browser element, and answers when the page has it', async () => {
   for (const {zoom, dpr} of SETTINGS) {
     const {h, placed, calls, browser} = handler(source, {zoom, dpr});
     for (const top of STEPS) {
@@ -163,7 +163,7 @@ test('a wheel is given the page\'s point times the zoom and its <browser>, and a
   }
 });
 
-test('a drag event is given the point and the <browser> it is sent with', () => {
+test('a drag event is given the point and the browser element it is sent with', () => {
   const {h, calls, browser} = handler(source);
   h._sendDragMove(h._pageTarget._window, browser, {x: 11, y: 22}, 0, 1);
   h._sendDragMove(h._pageTarget._window, browser, {x: 12, y: 23}, 0, 1);
