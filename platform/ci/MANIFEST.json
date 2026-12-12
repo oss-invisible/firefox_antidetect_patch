@@ -269,7 +269,7 @@
   "scripts/ci/test_fetch_closed.py": "f2eee72d788b770884396b947b72eee44aa37a52026478f99c6a30c868454f86",
   "scripts/ci/test_floors_judge.py": "b4b489c72eb41be507c9a7162cb2d3832f04676444d2866cd089e4d774dbcc59",
   "scripts/ci/test_gate_geoip.py": "919229d023d72559d4c1cc82eafd6b8ee4ce2b66690db1d16ce00980f8f44f0c",
-  "scripts/ci/test_gate_legs.py": "70a6872308c7e7007c748504539bbad88da000c7b86d64fece2b75783db60700",
+  "scripts/ci/test_gate_legs.py": "6f4a67b64bcbeb77baa7cbebcb1162c499fa2e14caa69488bd4d2ade103cf4ef",
   "scripts/ci/test_gate_protocol_mirror.py": "99fc9e95c5b4c8dedaf0770c48ae174f274919683750b959f754c036ed4c889d",
   "scripts/ci/test_gate_security_state.py": "cead76741e7aa028244e626962bd2e5abc7ac720088037734c0d1a6cef0497fd",
   "scripts/ci/test_gate_windows_temp.py": "256650e097782a17545f960f7613382a021a4e393608a09785d57966295a85e6",
