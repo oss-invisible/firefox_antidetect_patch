@@ -465,5 +465,60 @@
   "added": "2026-12-11",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/48873885748",
   "red_kind": "test-on-base"
+ },
+ {
+  "test": "tools/tests/test_gate_wrapper_checkout_has_main.py::test_the_wrapper_checkout_of_a_leg_is_followed_by_the_fetch_of_main_into_origin_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wrapper-e2e legs of the gate checked the wrapper out one commit deep with no main, so the wrapper's tests that read origin/main (tests/test_differences_have_a_stock_test.py) were red on every wrapper.unit.* leg (candidate 48882421045, job 150370461030)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b4ed96ed9f127bb733fe16159139423e57f12964",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-12"
+ },
+ {
+  "test": "tools/tests/test_gate_wrapper_checkout_has_main.py::test_every_leg_of_the_job_runs_the_fetch_and_the_checkout_stays_one_commit_deep",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wrapper-e2e legs of the gate checked the wrapper out one commit deep with no main, so the wrapper's tests that read origin/main (tests/test_differences_have_a_stock_test.py) were red on every wrapper.unit.* leg (candidate 48882421045, job 150370461030)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b4ed96ed9f127bb733fe16159139423e57f12964",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-12"
+ },
+ {
+  "test": "tools/tests/test_package_ab_checkout_fetches_only_what_it_reads.py::test_the_series_checkout_is_one_commit_deep_without_tags",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "package-ab checked out the series with fetch-depth 0 (every branch and tag) though it reads two commits by sha, main and the checkout's tree: 10 min 38 s, and the job was cancelled at its 15 minutes (run 48882421045, job 150369918065)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b4ed96ed9f127bb733fe16159139423e57f12964",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-12"
+ },
+ {
+  "test": "tools/tests/test_package_ab_checkout_fetches_only_what_it_reads.py::test_main_is_fetched_one_commit_deep_before_the_series_tests_read_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "package-ab checked out the series with fetch-depth 0 (every branch and tag) though it reads two commits by sha, main and the checkout's tree: 10 min 38 s, and the job was cancelled at its 15 minutes (run 48882421045, job 150369918065)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b4ed96ed9f127bb733fe16159139423e57f12964",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-12"
+ },
+ {
+  "test": "tools/tests/test_package_ab_checkout_fetches_only_what_it_reads.py::test_a_commit_the_checkout_lacks_is_fetched_one_commit_deep",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "package-ab checked out the series with fetch-depth 0 (every branch and tag) though it reads two commits by sha, main and the checkout's tree: 10 min 38 s, and the job was cancelled at its 15 minutes (run 48882421045, job 150369918065)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b4ed96ed9f127bb733fe16159139423e57f12964",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-12"
  }
 ]
