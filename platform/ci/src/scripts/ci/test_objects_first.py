@@ -334,12 +334,104 @@ def test_a_suite_of_one_platform_is_not_missing_on_the_other_and_the_real_case_i
 def test_the_series_judge_reads_the_same_table_from_NOT_ON():
     with tempfile.TemporaryDirectory() as tmp:
         rows = _rows() + [{"suite": "StealthANewLinuxSuite", "windows_only": False, "linux_only": True}]
+        for row in rows:
+            if row["suite"] == "StealthGLMultisample":
+                row["windows_only_tests"] = ["BasicRenderDriverBlendsIntoAMultisampledTarget"]
         module = _load_as_the_judge_does(_series_with(Path(tmp), rows))
         assert module.NOT_ON["win"] == {"StealthBundleFTFace", "StealthFcBundleFonts", "StealthFcFontList", "StealthFontMetrics", "StealthGlyphCoverage",
                                         "StealthWebGPUBundledVulkan", "StealthANewLinuxSuite"}
         assert module.NOT_ON["linux"] == {"StealthBundleDWrite", "StealthBundledCollection", "StealthFontList", "StealthTextQuality", "StealthWebGPUAdapter",
                                           "StealthWindowInputDesktop"}
-        assert "StealthGLMultisample.BasicRenderDriverBlendsIntoAMultisampledTarget" in module.NOT_ON_TESTS["linux"]    # the single tests are still its own
+        assert "StealthGLMultisample.BasicRenderDriverBlendsIntoAMultisampledTarget" in module.NOT_ON_TESTS["linux"]    # the single tests are the file's too
+
+
+def _suite(name: str, **extra) -> dict:
+    return dict({"suite": name, "windows_only": False, "linux_only": False}, **extra)
+
+
+def test_NOT_ON_TESTS_is_what_the_series_list_says_and_no_table_of_the_file():
+    rows = [_suite("StealthANewSuite", windows_only_tests=["OnlyOnWindows", "ThenAnotherOnWindows"], linux_only_tests=["OnlyOnLinux"]),
+            _suite("StealthAnotherNewSuite", linux_only_tests=["AlsoOnlyOnLinux"]), _suite("StealthAWindowsSuite", windows_only=True), _suite("StealthAPlainSuite")]
+    expected = {"linux": {"StealthANewSuite.OnlyOnWindows", "StealthANewSuite.ThenAnotherOnWindows"},
+                "win": {"StealthANewSuite.OnlyOnLinux", "StealthAnotherNewSuite.AlsoOnlyOnLinux"}}
+    with tempfile.TemporaryDirectory() as tmp:
+        module = _load_as_the_judge_does(_series_with(Path(tmp), rows))
+        assert module.NOT_ON_TESTS == expected
+        assert module.NOT_ON == {"linux": {"StealthAWindowsSuite"}, "win": set()}
+    with tempfile.TemporaryDirectory() as tmp:
+        module = _load_as_the_judge_does(_series_with(Path(tmp), [_suite("StealthAPlainSuite")]))
+        assert module.NOT_ON_TESTS == {"linux": set(), "win": set()}
+    with tempfile.TemporaryDirectory() as tmp:        # outside a series: the same AttributeError as NOT_ON's, with the reason
+        deep = Path(tmp) / "a" / "b" / "c" / "d" / "e" / "f"
+        deep.mkdir(parents=True)
+        for name in ("gtest_run.py", "gtest_suites.py"):
+            shutil.copy(HERE / name, deep / name)
+        module = _load_as_the_judge_does(deep / "gtest_run.py")
+        try:
+            module.NOT_ON_TESTS
+        except AttributeError as exc:
+            assert "NOT_ON_TESTS" in str(exc) and "tools/gtest-suites.json" in str(exc)
+        else:
+            raise AssertionError("a gtest_run.py outside a series had a NOT_ON_TESTS")
+
+
+def test_absent_tests_are_the_tests_the_other_platform_builds_alone():
+    rows = [_suite("StealthASuite", windows_only_tests=["OnWindows"], linux_only_tests=["OnLinux", "OnLinuxToo"]), _suite("StealthBSuite", windows_only_tests=["AlsoOnWindows"]),
+            _suite("StealthCSuite")]
+    assert gtest_suites.absent_tests(rows, "linux") == {"StealthASuite.OnWindows", "StealthBSuite.AlsoOnWindows"}
+    assert gtest_suites.absent_tests(rows, "win") == {"StealthASuite.OnLinux", "StealthASuite.OnLinuxToo"}
+    assert gtest_suites.absent_tests([_suite("StealthCSuite")], "win") == set()
+    assert gtest_suites.absent_tests(gtest_suites.parse(json.dumps(rows)), "linux") == gtest_suites.absent_tests(rows, "linux")
+    try:
+        gtest_suites.absent_tests(rows, "mac")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a platform that is neither linux nor win was taken")
+
+
+def test_a_record_with_tests_that_are_not_what_the_series_writes_is_refused_with_the_reason():
+    one = _suite("StealthASuite", windows_only_tests=["B", "C"], linux_only_tests=["D"])
+    assert gtest_suites.parse(json.dumps([one])) == [one]       # the shape that is accepted
+    cases = (("a key that is not the series'", _suite("StealthASuite", mac_only_tests=["A"]), "has a key that is not one of the series'"),
+             ("a key for a test list that is not a list", _suite("StealthASuite", windows_only_tests="A"), "not a list of test names"),
+             ("a test name that is not a string", _suite("StealthASuite", windows_only_tests=[1]), "not a list of test names"),
+             ("a name with the suite in it", _suite("StealthASuite", windows_only_tests=["StealthASuite.A"]), "not a list of test names"),
+             ("an empty list", _suite("StealthASuite", linux_only_tests=[]), "is empty"),
+             ("a list that is not sorted", _suite("StealthASuite", windows_only_tests=["B", "A"]), "is not sorted"),
+             ("a name twice", _suite("StealthASuite", linux_only_tests=["A", "A"]), "names a test twice"),
+             ("a name in both lists", _suite("StealthASuite", windows_only_tests=["A", "B"], linux_only_tests=["B", "C"]), "on no platform"),
+             ("tests on a Windows-only suite", _suite("StealthASuite", windows_only=True, windows_only_tests=["A"]), "one platform only"),
+             ("tests on a Linux-only suite", _suite("StealthASuite", linux_only=True, linux_only_tests=["A"]), "one platform only"))
+    for what, row, reason in cases:
+        try:
+            gtest_suites.parse(json.dumps([row]))
+        except gtest_suites.Unavailable as exc:
+            assert reason in str(exc) and "StealthASuite" in str(exc), "%s: %s" % (what, exc)
+        else:
+            raise AssertionError("%s was taken as the series' list" % what)
+    try:      # the keys a suite must have are still all of {suite, windows_only, linux_only}
+        gtest_suites.parse(json.dumps([{"suite": "StealthASuite", "windows_only_tests": ["A"]}]))
+    except gtest_suites.Unavailable as exc:
+        assert "record 0" in str(exc)
+    else:
+        raise AssertionError("a record with no windows_only and linux_only was taken")
+
+
+def test_no_module_docstring_of_scripts_ci_says_a_paragraph_twice():
+    import ast
+    import warnings
+    repeated = []
+    for path in sorted(HERE.glob("*.py")):
+        with warnings.catch_warnings():       # another file's escapes are not this case's business
+            warnings.simplefilter("ignore")
+            doc = ast.get_docstring(ast.parse(path.read_text(encoding="utf-8")))
+        seen = set()
+        for paragraph in (" ".join(p.split()) for p in (doc or "").split(chr(10) * 2)):
+            if len(paragraph) >= 80 and paragraph in seen:
+                repeated.append("%s: %s..." % (path.name, paragraph[:60]))
+            seen.add(paragraph)
+    assert not repeated, "a docstring that says a paragraph twice: %s" % repeated
 
 
 def test_a_gtest_run_that_cannot_read_the_series_list_is_red_with_the_reason():

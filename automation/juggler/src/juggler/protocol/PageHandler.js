@@ -1581,8 +1581,8 @@ export class PageHandler {
         const session = this._parentDragSession();
         if (session) {
           const page = await this._pagePixels();
-          const point = page.inWindow(this._lastMousePosition.x, this._lastMousePosition.y);
-          this._sendDragEvent(this._pageTarget._window, 'dragcancel', point.x, point.y, 0, this._dragButtons);
+          const point = page.inBrowser(this._lastMousePosition.x, this._lastMousePosition.y);
+          this._sendDragEvent(this._pageTarget._window, 'dragcancel', page.browser, point.x, point.y, 0, this._dragButtons);
         }
         // Escape ends the gesture as surely as the release does, and the
         // watcher goes with it: it still holds the `dragstart` that started
@@ -1763,23 +1763,24 @@ export class PageHandler {
   }
 
   /**
-   * A drag event through the drag door of the parent (`windowUtils.jugglerSendDragEvent`), at a point of the window
-   * that `page.inWindow` gave, its id kept as this page's own like a mouse event's.
+   * A drag event through the drag door of the parent (`windowUtils.jugglerSendDragEvent`), at a point of the page that
+   * `page.inBrowser` gave, with the <browser> it is relative to (the door makes the point of the window from the
+   * parent's own matrix of that <browser>), its id kept as this page's own like a mouse event's.
    */
-  _sendDragEvent(win, type, x, y, modifiers, buttons) {
-    return this._keepOwnEventId(win.windowUtils.jugglerSendDragEvent(type, x, y, modifiers, buttons));
+  _sendDragEvent(win, type, browser, x, y, modifiers, buttons) {
+    return this._keepOwnEventId(win.windowUtils.jugglerSendDragEvent(type, browser, x, y, modifiers, buttons));
   }
 
   /**
    * The drag events of a move while the parent has its session: the `dragenter` once, then the `dragover`. The id of
    * the last one is what the command waits for.
    */
-  _sendDragMove(win, point, modifiers, buttons) {
+  _sendDragMove(win, browser, point, modifiers, buttons) {
     if (!this._dragEntered) {
       this._dragEntered = true;
-      this._sendDragEvent(win, 'dragenter', point.x, point.y, modifiers, buttons);
+      this._sendDragEvent(win, 'dragenter', browser, point.x, point.y, modifiers, buttons);
     }
-    return this._sendDragEvent(win, 'dragover', point.x, point.y, modifiers, buttons);
+    return this._sendDragEvent(win, 'dragover', browser, point.x, point.y, modifiers, buttons);
   }
 
   /**
@@ -2167,53 +2168,33 @@ export class PageHandler {
   /**
    * The page's CSS pixels, as this window counts them.
    *
-   * Points on this protocol are in the page's CSS pixels, while the mouse and
-   * the wheel are dispatched through this chrome window (jugglerSendMouseEvent,
-   * sendWheelEvent), which take chrome CSS pixels. THE ONLY PLACE THAT CONVERSION IS WRITTEN. Device
-   * scaling needs nothing here, the native dispatch applies it; browser zoom
-   * does, and the factor is the zoom IN EFFECT in the content process, not the
-   * requested `BrowsingContext.fullZoom`: Firefox rounds it to whole app units
-   * per device pixel, so a site saved at 110% (the first Ctrl++ step) is
-   * 1.0909 there. Multiplying by 1.1 put a click 15 px off at x = 1740;
-   * without any factor, 145 px.
+   * Points on this protocol are in the page's CSS pixels, while the mouse, the drag and the wheel are dispatched through
+   * this chrome window (jugglerSendMouseEvent, jugglerSendDragEvent, jugglerSendWheelEvent), which take chrome CSS
+   * pixels. THE ONLY PLACE THAT CONVERSION IS WRITTEN. Device scaling needs nothing here, the native dispatch applies
+   * it; browser zoom does, and the factor is the zoom IN EFFECT in the content process, not the requested
+   * `BrowsingContext.fullZoom`: Firefox rounds it to whole app units per device pixel, so a site saved at 110% (the
+   * first Ctrl++ step) is 1.0909 there. Multiplying by 1.1 put a click 15 px off at x = 1740; without any factor, 145 px.
+   *
+   * The point stays relative to the <browser>: WHERE THE <browser> IS IN THE WINDOW IS NOT READ HERE. The doors make the
+   * point of the window in C++, in the call that sends the event, from the matrix the parent hands the event to the
+   * page with (BrowserParent::TransformChildToParent, whose inverse is TransformParentToChild): the layout of the chrome
+   * read here (getBoundingClientRect) is of another instant than that matrix, which follows the last paint, and while
+   * the <browser> moves in the chrome (a notification bar slides in above it) the page received a point other than the
+   * one asked for.
    */
   async _pagePixels() {
     const browser = this._pageTarget._linkedBrowser;
     const { zoom } = await this._contentPage.send('effectiveZoom');
     return {
-      // Whether the point is inside the page's viewport.
+      // The <browser> the points of `inBrowser` are relative to: what the doors take with them.
+      browser,
+      // Whether the point is inside the page's viewport (the size of the <browser>, not its place).
       contains: (x, y) => {
         const rect = browser.getBoundingClientRect();
         return x >= 0 && y >= 0 && x * zoom <= rect.width && y * zoom <= rect.height;
       },
-      // The point in the window. Read when asked, so after any scroll of the
-      // <browser> itself. The <browser> starts at a whole number of device
-      // pixels: see _browserOrigin.
-      inWindow: (x, y) => {
-        const origin = this._browserOrigin();
-        return { x: x * zoom + origin.left, y: y * zoom + origin.top };
-      },
-    };
-  }
-
-  /**
-   * Where the <browser> starts in this window, in CSS pixels, snapped to a WHOLE number of device pixels.
-   *
-   * The parent converts every input event for the page with the offset of the <browser>, and that offset is whole at its birth
-   * (nsDisplayRemote's offset is rounded to device pixels, layout/generic/StealthRemoteLayerOffset.h, the same rounding as
-   * BrowserParent::GetChildProcessOffset). The layout rect of the <browser> is not whole where the chrome above it is not: a
-   * fractional origin added here made the page see R(R(x * s + T) - T), one pixel off for some x. With the whole origin the page
-   * sees R(x * s), as for a real mouse. The rounding is Gecko's: the origin in app units (60 per CSS pixel), divided by the
-   * window's app units per device pixel (60 / devicePixelRatio, a whole number), rounded half up.
-   */
-  _browserOrigin() {
-    const AU_PER_CSS_PX = 60;
-    const rect = this._pageTarget._linkedBrowser.getBoundingClientRect();
-    const appUnitsPerDevicePixel = Math.round(AU_PER_CSS_PX / this._pageTarget._window.devicePixelRatio);
-    const wholeDevicePixels = css => Math.round(Math.round(css * AU_PER_CSS_PX) / appUnitsPerDevicePixel);
-    return {
-      left: wholeDevicePixels(rect.left) * appUnitsPerDevicePixel / AU_PER_CSS_PX,
-      top: wholeDevicePixels(rect.top) * appUnitsPerDevicePixel / AU_PER_CSS_PX,
+      // The point in chrome CSS pixels relative to the <browser>.
+      inBrowser: (x, y) => ({ x: x * zoom, y: y * zoom }),
     };
   }
 
@@ -2301,17 +2282,17 @@ export class PageHandler {
       // activation chain, and with it the input of every tab, for good. The
       // page's own scrolling lives in its process, which this window's flush
       // never touched.
-      const point = page.inWindow(x, y);
+      const point = page.inBrowser(x, y);
 
       for (const type of types) {
         lastEventId = this._sendMouseEvent(win,
           type,
+          page.browser /* the point is relative to it: the door makes the point of the window */,
           point.x,
           point.y,
           button,
           clickCount,
           modifiers,
-          false /* aIgnoreRootScrollFrame */,
           (buttons ? 0.5 : 0.0) /* pressure: real mouse = 0.5 while a button is down */,
           1 /* inputSource: real mouse = MOZ_SOURCE_MOUSE (synthetic was 0 = automation tell) */,
           true /* isDOMEventSynthesized */,
@@ -2349,12 +2330,12 @@ export class PageHandler {
         landsInPage = false;
         lastEventId = this._sendMouseEvent(win,
           'mousemove',
+          null /* no <browser>: the point is one of the chrome itself */,
           0 /* x */,
           0 /* y */,
           button,
           clickCount,
           modifiers,
-          false /* aIgnoreRootScrollFrame */,
           (buttons ? 0.5 : 0.0) /* pressure: real mouse = 0.5 while a button is down */,
           1 /* inputSource: real mouse = MOZ_SOURCE_MOUSE (synthetic was 0 = automation tell) */,
           true /* isDOMEventSynthesized */,
@@ -2406,7 +2387,7 @@ export class PageHandler {
           if (this._parentDragSession()) {
             // The buttons the gesture holds, which the platform reads at each event of the drag.
             this._dragButtons = buttons;
-            lastEventId = this._sendDragMove(win, page.inWindow(x, y), modifiers, buttons);
+            lastEventId = this._sendDragMove(win, page.browser, page.inBrowser(x, y), modifiers, buttons);
           }
           return;
         }
@@ -2420,11 +2401,11 @@ export class PageHandler {
           for (let i = 1; i < path.length - 1; i++) {
             const [px, py] = path[i];
             if (!page.contains(px, py)) continue;
-            const point = page.inWindow(px, py);
+            const point = page.inBrowser(px, py);
             try {
-              lastEventId = this._sendMouseEvent(win, 'mousemove',
+              lastEventId = this._sendMouseEvent(win, 'mousemove', page.browser,
                   point.x, point.y, button, clickCount, modifiers,
-                  false, (buttons ? 0.5 : 0.0) /* pressure */, 1 /* inputSource: real mouse */, true, false, buttons,
+                  (buttons ? 0.5 : 0.0) /* pressure */, 1 /* inputSource: real mouse */, true, false, buttons,
                   win.windowUtils.DEFAULT_MOUSE_POINTER_ID, latency || 0);
             } catch (e) { /* ignore per-step errors */ }
             // Jittered inter-sample delay: a real human's pointer dt is non-uniform;
@@ -2476,19 +2457,19 @@ export class PageHandler {
             if (this._parentDragSession()) {
               // The last `dragover`, at the release point, handled by the page before the answer is read: the
               // drop effect the page chose comes from the page's own process to the parent session.
-              const point = page.inWindow(x, y);
+              const point = page.inBrowser(x, y);
               // The platform reads the buttons at each event: the last `dragover` is before the release, and holds
               // the button the command releases; the drop and the exit come after it and do not.
               const released = [1, 4, 2, 8, 16][button] || 0;
-              const overId = this._sendDragMove(win, point, modifiers, (buttons || 0) | released);
+              const overId = this._sendDragMove(win, page.browser, point, modifiers, (buttons || 0) | released);
               lastEventId = overId;
               await this._awaitInputHandled(overId, 'dragover', 0);
               // As the platform's drag loop: a drop when the target accepted (a drop effect), the exit of the
               // target when it did not. Each ends the session, and the session ends the drag of the source
               // in its own process.
               const dropEffect = this._parentDragSession()?.dataTransfer?.dropEffect;
-              lastEventId = this._sendDragEvent(win, dropEffect !== 'none' ? 'drop' : 'dragexit', point.x, point.y, modifiers,
-                  (buttons || 0) & ~released);
+              lastEventId = this._sendDragEvent(win, dropEffect !== 'none' ? 'drop' : 'dragexit', page.browser, point.x, point.y,
+                  modifiers, (buttons || 0) & ~released);
               // NOTE:
               // - 'drop' event might not be dispatched at all, depending on dropAction.
               // - 'dragend' reaches the source from the session's end, in the source's process, and
@@ -2550,21 +2531,18 @@ export class PageHandler {
     const deliveredP = new Promise(resolve => { delivered = resolve; });
     let consumed = false;
     await this._pageTarget.activateAndRun(async () => {
-      // Where the point is in the window. No scroll and no APZ flush before
-      // it: see Page.dispatchMouseEvent.
-      const point = page.inWindow(x, y);
+      // The point relative to the <browser>; the door makes the point of the window. No scroll and no APZ flush
+      // before it: see Page.dispatchMouseEvent.
+      const point = page.inBrowser(x, y);
 
       const win = this._pageTarget._window;
 
-      // The wheel with a select dropdown or a context menu open is consumed, as the platform's rollup consumes it
-      // (nsWindow::DealWithPopups): the page sees no event, nothing scrolls, and the popup stays (the autocomplete list
-      // rolls up on it). Nothing is sent, so no delivery will be called.
-      if (win.windowUtils.jugglerRollupForWheel(point.x, point.y)) {
-        consumed = true;
-        return;
-      }
-
-      win.windowUtils.sendWheelEvent(
+      // The door decides the rollup and sends the wheel (Mozilla's sendWheelEvent) in one call. The wheel with a select
+      // dropdown or a context menu open is consumed, as the platform's rollup consumes it (nsWindow::DealWithPopups):
+      // the page sees no event, nothing scrolls, and the popup stays (the autocomplete list rolls up on it). Nothing
+      // is sent then, so no delivery will be called.
+      consumed = win.windowUtils.jugglerSendWheelEvent(
+        page.browser,
         point.x,
         point.y,
         deltaX,

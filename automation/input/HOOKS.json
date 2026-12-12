@@ -84,24 +84,24 @@
   "function": "interface nsIDOMWindowUtils : nsISupports {",
   "kind": "add",
   "form": "member",
-  "line": "  boolean jugglerRollupForWheel(in float aX, in float aY);  // STEALTH-HOOK(automation/input)",
-  "test": "gtest:StealthJugglerRollup.AWheelOutsideIsConsumedAndRollsNothingUpWhenThePopupDoesNotRollUpOnIt"
+  "line": "  boolean jugglerSendWheelEvent(in Element aBrowser, in float aX, in float aY, in double aDeltaX, in double aDeltaY, in double aDeltaZ, in unsigned long aDeltaMode, in long aModifiers, in long aLineOrPageDeltaX, in long aLineOrPageDeltaY, in unsigned long aOptions, [optional] in nsISynthesizedEventCallback aCallback, [optional] in double aLatency);  // STEALTH-HOOK(automation/input)",
+  "test": "node:juggler/tests/the_point_of_an_input_event_is_made_by_the_door_from_the_parents_matrix.test.mjs#a wheel is given the page's point times the zoom and the browser element, and answers when the page has it"
  },
  {
   "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
   "function": "interface nsIDOMWindowUtils : nsISupports {",
   "kind": "add",
   "form": "member",
-  "line": "  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in boolean aIgnoreRootScrollFrame, in float aPressure, in unsigned short aInputSourceArg, in boolean aIsDOMEventSynthesized, in boolean aIsWidgetEventSynthesized, in long aButtons, in unsigned long aIdentifier, in double aLatency);  // STEALTH-HOOK(automation/input)",
-  "test": "wrapper:tests/test_a_pointer_event_is_handled_before_the_call_returns_e2e.py::test_each_pointer_call_answers_after_the_page_handled_its_event"
+  "line": "  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in float aPressure, in unsigned short aInputSourceArg, in boolean aIsDOMEventSynthesized, in boolean aIsWidgetEventSynthesized, in long aButtons, in unsigned long aIdentifier, in double aLatency);  // STEALTH-HOOK(automation/input)",
+  "test": "node:juggler/tests/the_point_of_an_input_event_is_made_by_the_door_from_the_parents_matrix.test.mjs#a mouse event is given the page's point times the zoom and the browser element, at every step of the browser element's move"
  },
  {
   "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
   "function": "interface nsIDOMWindowUtils : nsISupports {",
   "kind": "add",
   "form": "member",
-  "line": "  [can_run_script] unsigned long jugglerSendDragEvent(in AString aType, in float aX, in float aY, in long aModifiers, in long aButtons);  // STEALTH-HOOK(automation/input)",
-  "test": "node:juggler/tests/a_juggler_drag_is_one_session_owned_by_the_parent.test.mjs#the idl declares the door with an id to return, and the drag service attribute exists"
+  "line": "  [can_run_script] unsigned long jugglerSendDragEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aModifiers, in long aButtons);  // STEALTH-HOOK(automation/input)",
+  "test": "node:juggler/tests/the_point_of_an_input_event_is_made_by_the_door_from_the_parents_matrix.test.mjs#a drag event is given the point and the browser element it is sent with"
  },
  {
   "file": "dom/ipc/CoalescedMouseData.cpp",
@@ -138,7 +138,7 @@
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthJugglerRollup.cpp\"]  # STEALTH-HOOK(automation/input)",
+  "line": "UNIFIED_SOURCES += [\"TestStealthJugglerPoint.cpp\", \"TestStealthJugglerRollup.cpp\"]  # STEALTH-HOOK(automation/input)",
   "test": "gtest:StealthJugglerRollup.ALeftPressOutsideRollsUpWithItsPointAndTheConsumeIsHonoured",
   "quiet_anchor_why": {
    "kind": "only-place",

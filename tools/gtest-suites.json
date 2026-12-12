@@ -22,7 +22,11 @@
  {
   "suite": "StealthBranding",
   "windows_only": false,
-  "linux_only": false
+  "linux_only": false,
+  "linux_only_tests": [
+   "SandboxPolicyAddsNothingForAnUnusableDeclaration",
+   "SandboxPolicyAllowsTheDeclaredArchive"
+  ]
  },
  {
   "suite": "StealthBundleDWrite",
@@ -80,6 +84,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthConnectTarget",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthCoreOwnedDisplay",
   "windows_only": false,
   "linux_only": false
@@ -122,6 +131,11 @@
  {
   "suite": "StealthExclusivePort",
   "windows_only": true,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthExitReflex",
+  "windows_only": false,
   "linux_only": false
  },
  {
@@ -187,12 +201,23 @@
  {
   "suite": "StealthGLMultisample",
   "windows_only": false,
-  "linux_only": false
+  "linux_only": false,
+  "windows_only_tests": [
+   "BasicRenderDriverBlendsIntoAMultisampledTarget",
+   "BasicRenderDriverDropsMultisampleWhenNothingIsDeclared"
+  ]
  },
  {
   "suite": "StealthGfxFeatureStatus",
   "windows_only": false,
-  "linux_only": false
+  "linux_only": false,
+  "linux_only_tests": [
+   "NothingProbesTheHostBeforeTheProfilePrefsAreRead",
+   "TheHostIsNotProbedWhileDeclared",
+   "TheHostIsProbedAsStockWhenNothingIsDeclared",
+   "TheHostProbeIsLaunchedAsSoonAsThePrefsAreReadWithTheEngineOff",
+   "TheHostProbeIsNotLaunchedWithTheEngineOnOrBeforeThePrefsAreRead"
+  ]
  },
  {
   "suite": "StealthGlyphCoverage",
@@ -236,6 +261,11 @@
  },
  {
   "suite": "StealthJugglerMouseAck",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthJugglerPoint",
   "windows_only": false,
   "linux_only": false
  },
@@ -407,12 +437,18 @@
  {
   "suite": "StealthWebGPUInstanceEnv",
   "windows_only": false,
-  "linux_only": false
+  "linux_only": false,
+  "windows_only_tests": [
+   "TheHostsVariablesDoNotReachTheInstance"
+  ]
  },
  {
   "suite": "StealthWindowGeometry",
   "windows_only": false,
-  "linux_only": false
+  "linux_only": false,
+  "windows_only_tests": [
+   "ARealWindowsDesktopPixelIsItsDevicePixelAndTheRealPopupPositionIsTheConversion"
+  ]
  },
  {
   "suite": "StealthWindowInputDesktop",

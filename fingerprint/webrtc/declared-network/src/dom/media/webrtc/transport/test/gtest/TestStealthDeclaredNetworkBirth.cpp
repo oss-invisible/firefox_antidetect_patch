@@ -9,10 +9,10 @@
 // however the hooks that reach them are written.
 //
 //   R2  the default address of a family (nr_ice_set_local_addresses with ONLY_DEFAULT_ADDRS) is the declared address of
-//       that family, and no socket is made to find it: the route probe of Mozilla (a UDP socket connected to a public
-//       address, then getsockname) is never run. The context's socket factory counts what is asked of it; a control
-//       asks it directly, so a count of zero is a count that works. The three ways nr_ice_get_default_local_address is
-//       called are fixed: with a target (the family of the page's server, which a machine declared without IPv6 does
+//       that family (for IPv6, the address of the exit that took the place of the placeholder), and no socket is made to
+//       find it: the route probe of Mozilla (a UDP socket connected to a public address, then getsockname) is never run.
+//       The context's socket factory counts what is asked of it; a control asks it directly, so a count of zero is a
+//       count that works. The three ways nr_ice_get_default_local_address is called are fixed: with a target (the family of the page's server, which a machine declared without IPv6 does
 //       not have: it asks for the family it has) and the two without one (IPv4 and IPv6, each as asked: a request for
 //       IPv6 on a machine without IPv6 has no answer, never the IPv4 address).
 //   .local  the parent's mDNS responder, started on the loopback as the parent starts it (nr_stealth_mdns_interfaces), answers a
@@ -65,8 +65,6 @@
 
 namespace mozilla {
 namespace {
-
-const uint8_t kIid[8] = {0x1c, 0x5a, 0x37, 0x90, 0xe2, 0x4b, 0x08, 0xd1};
 
 // Runs aFn on the socket transport thread and returns when it has run.
 template <typename F>
@@ -124,10 +122,10 @@ int CountedCreateSocket(void* aObj, nr_transport_addr*, nr_socket**) {
 int CountedDestroy(void**) { return 0; }
 nr_socket_factory_vtbl sCountingFactory = {CountedCreateSocket, CountedDestroy};
 
-const char kDual[] = "v4=192.168.1.23;v6=1;p6=2a01:e0a:1f2:3450::/64";
-const char kV4Only[] = "v4=192.168.1.23;v6=0;p6=";
+const char kDual[] = "v4=192.168.1.23;v6=1";
+const char kV4Only[] = "v4=192.168.1.23;v6=0";
 const char kV4[] = "192.168.1.23";
-const char kV6[] = "2a01:e0a:1f2:3450:1c5a:3790:e24b:8d1";  // the prefix and kIid
+const char kV6[] = "2a01:e0a:1f2:3450:1c5a:3790:e24b:8d1";  // the address the exit gave (the placeholder's place)
 
 struct DefaultAddresses {
   int mStatus = -1;
@@ -164,7 +162,15 @@ DefaultAddresses GatherTheDefaultAddresses(const char* aDecl, const char* aTarge
   nr_local_addr declared[4];
   memset(declared, 0, sizeof(declared));
   int count = 0;
-  EXPECT_EQ(0, nr_stealth_parse_network(aDecl, kIid, declared, 4, &count));
+  EXPECT_EQ(0, nr_stealth_parse_network(aDecl, declared, 4, &count));
+  // The list the context gathers on has the address of the exit where the declaration has its placeholder (the substitution is
+  // the guard's, TestStealthExitReflex.cpp): this test is about the default address a list gives, so it is given that list.
+  for (int i = 0; i < count; ++i) {
+    if (nr_stealth_addr_is_wildcard_ip(&declared[i].addr)) {
+      nr_transport_addr exitAddr = UdpAddr(kV6, 0);
+      EXPECT_EQ(0, nr_transport_addr_copy_keep_ifname(&declared[i].addr, &exitAddr));
+    }
+  }
 
   out.mStatus = nr_ice_set_local_addresses(ctx, declared, count);
   out.mSocketsAsked = counter;

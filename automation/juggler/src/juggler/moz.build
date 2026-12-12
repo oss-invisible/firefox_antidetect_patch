@@ -11,6 +11,9 @@ DIRS += ["components", "pipe"]
 # this list, so it was never compiled, and the contract id always threw.
 if CONFIG["MOZ_WEBRTC"]:
     DIRS += ["screencast"]
+    # The first observation of an exit rests on the WebRTC transport (StealthExitStun). Without the directory the contract id is not
+    # registered, and TargetRegistry.js goes on without observing: a build without WebRTC has no PeerConnection to give an address to.
+    DIRS += ["exitreflex"]
 
 # Juggler is served from resource://gre/modules/juggler/, never from a chrome
 # package. The parent sends every registered chrome package to each content

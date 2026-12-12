@@ -9,21 +9,26 @@
  * The declaration is the environment variable STEALTHFOX_WEBRTC_NETWORK, read where the interfaces are enumerated
  * (the parent: StunAddrsRequestParent::RecvGetStunAddrs -> nr_stun_get_addrs):
  *
- *     v4=<private IPv4>;v6=<0|1>;p6=<the /64 prefix of the exit, empty without IPv6>
+ *     v4=<private IPv4>;v6=<0|1>
  *
- * One adapter, as the modal Windows PC has: one private IPv4 address (RFC 1918), and when the machine has IPv6 the
- * temporary global IPv6 address of that adapter: the exit's /64 prefix and a temporary interface identifier drawn at
- * random (RFC 4941, as Windows does). v6=1 without a prefix is no IPv6, never a fallback. Under the default (no camera
- * or microphone permission) a page sees only the number of host names and their ranks; the addresses are
- * <uuid>.local names. Nothing of the host's adapters is read: the OS enumerators are not built.
+ * Exactly two fields: a p6, or a third field, is malformed. One adapter, as the modal Windows PC has: one private IPv4
+ * address (RFC 1918), and when the exit has IPv6 the temporary global IPv6 address of that adapter, which is the public
+ * address of the exit, as it is on a retail Windows PC. That address is not declared and not drawn: the engine observes
+ * it (a STUN binding on the exit of the PeerConnection, StealthExitReflex.cpp). The interface list carries a placeholder
+ * for it (v6=1): the unspecified address, flag TEMPORARY, the adapter's name, type and speed. The context that gathers
+ * replaces the placeholder with the address observed on the exit of its PeerConnection before nICEr's filter judges the
+ * list, or drops it when the context has no IPv6 or the exit has not been observed (the PeerConnection is IPv4 only).
+ * An exit with IPv6 that has not been observed is an OPEN DEFECT, not a declared difference: no cell of the lab measures
+ * it against retail; the cell it needs is "IPv6 STUN unreachable, IPv6 TCP working" (StealthExitStun.h).
+ * Under the default (no camera or microphone permission) a page sees only the number of host names and their ranks;
+ * the addresses are <uuid>.local names. Nothing of the host's adapters is read: the OS enumerators are not built.
  *
  * Without a declaration, or with one that does not parse, there is no interface: no host candidate, and an error in
  * the log. Never a fallback to the host.
  *
- * IPv6 is one fact for the whole browser. The same declaration decides network.dns.disableIPv6 in the parent
- * (StealthApplyDeclaredIPFamily, called once from nsIOService::Init): no IPv6 interface declared (v6=0, or v6=1 without
- * a prefix) means no AAAA lookup in any process, so a page is never loaded over an IPv6 address while ICE says there is
- * none. The answer is the parser's own (nr_stealth_declared_has_ipv6), never a second reading of the string.
+ * IPv6 is one fact for the whole browser: no IPv6 interface declared (v6=0) means no IPv6 route on the launch's exit
+ * (netwerk/base/StealthExitFamily). The answer is the parser's own (nr_stealth_declared_has_ipv6), never a second
+ * reading of the string.
  *
  * The declared address is the identity of this machine (R3, nr_socket_prsock.cpp): a host socket is bound to the
  * wildcard of its family on a port of the connection and reports the declared address with that port, and a datagram
@@ -44,17 +49,17 @@ struct nr_local_addr_;
 struct nr_transport_addr_;
 struct nr_socket_;
 
-/* Parses a declaration into at most `maxaddrs` entries; `iid` is the temporary interface identifier of the IPv6
- * address (8 bytes). 0 and *count = 1 or 2 on success; an error and *count = 0 for a missing or malformed one. */
-int nr_stealth_parse_network(const char* decl, const uint8_t iid[8], struct nr_local_addr_* addrs, int maxaddrs,
-                             int* count);
+/* Parses a declaration into at most `maxaddrs` entries: the IPv4 entry and, with v6=1, the IPv6 placeholder (the
+ * unspecified address `::`, flag NR_ADDR_FLAG_TEMPORARY, the same interface name, type and speed). 0 and *count = 1 or 2
+ * on success; an error and *count = 0 for a missing or malformed one (a p6 or a third field is malformed). */
+int nr_stealth_parse_network(const char* decl, struct nr_local_addr_* addrs, int maxaddrs, int* count);
 
 /* The IPv6 fact of a declaration, from the parser's own answer: 0 and *has = 1 when nr_stealth_parse_network accepts
  * `decl` and returns an IPv6 interface, *has = 0 when it accepts it and returns none; an error and *has = 0 for a
  * missing or malformed one. Quiet: it writes no log (the interface list is the one that reports a bad declaration). */
 int nr_stealth_declared_has_ipv6(const char* decl, int* has);
 
-/* R1: the interface list, from STEALTHFOX_WEBRTC_NETWORK, with this process's temporary identifier. */
+/* R1: the interface list, from STEALTHFOX_WEBRTC_NETWORK. */
 int nr_stealth_declared_addrs(struct nr_local_addr_* addrs, int maxaddrs, int* count);
 
 /* R2: the default address of `ip_version` is the first declared entry of that family among `addrs`; R_NOT_FOUND when
@@ -91,15 +96,6 @@ class nsISocketTransport;
 class nsIProxyInfo;
 
 namespace mozilla {
-
-/* Parent process, once, before any lookup: sets network.dns.disableIPv6 from the IPv6 fact of `aDecl` (the value of
- * STEALTHFOX_WEBRTC_NETWORK). As a DEFAULT value (never written to the profile) and the user value is cleared, so the
- * declaration is the only source. Returns true when it applied; false, and nothing touched, when there is no
- * declaration or it does not parse (a build run by hand keeps Firefox's behaviour). */
-bool StealthApplyDeclaredIPFamily(const char* aDecl);
-
-/* The same, for the declaration of this process's environment (STEALTHFOX_WEBRTC_NETWORK). */
-bool StealthApplyDeclaredIPFamilyFromEnvironment();
 
 /* The parent's mDNS responder (StunAddrsRequestParent::SendStunAddrs). Mozilla builds a list of the IPv4 addresses of the
  * adapters it was given, and starts the responder when the list is not empty. The responder here is started on the

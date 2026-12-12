@@ -4,14 +4,13 @@
 
 #include "StealthIPv6Literal.h"
 
-#include "mozilla/StaticPrefs_network.h"
+#include "HttpConnectionBase.h"
+#include "StealthExitFamily.h"
+#include "mozilla/OriginAttributes.h"
+#include "nsHttpConnectionInfo.h"
 #include "nsSocketTransport2.h"
 #include "nsString.h"
-#include "nsXULAppAPI.h"
 #include "prerr.h"
-#ifdef MOZ_WEBRTC
-#  include "transport/nr_stealth_network.h"
-#endif
 
 namespace mozilla::net {
 
@@ -56,10 +55,9 @@ PRErrorCode StealthConnectError(const NetAddr& aAddr,
 }
 
 PRStatus StealthConnect(PRFileDesc* aFd, const NetAddr& aAddr,
-                        StealthConnectTarget aTarget, const PRNetAddr* aPrAddr,
-                        PRIntervalTime aTimeout) {
-  PRErrorCode error = StealthConnectError(
-      aAddr, aTarget, StaticPrefs::network_dns_disableIPv6());
+                        StealthConnectTarget aTarget, bool aExitHasIPv6,
+                        const PRNetAddr* aPrAddr, PRIntervalTime aTimeout) {
+  PRErrorCode error = StealthConnectError(aAddr, aTarget, !aExitHasIPv6);
   if (error) {
     PR_SetError(error, 0);
     return PR_FAILURE;
@@ -68,20 +66,25 @@ PRStatus StealthConnect(PRFileDesc* aFd, const NetAddr& aAddr,
 }
 
 PRStatus StealthConnect(const NetAddr& aAddr, bool aProxyTransparent,
-                        const nsACString& aProxyHost, PRFileDesc* aFd,
-                        const PRNetAddr* aPrAddr, PRIntervalTime aTimeout) {
+                        const nsACString& aProxyHost, bool aExitHasIPv6,
+                        PRFileDesc* aFd, const PRNetAddr* aPrAddr,
+                        PRIntervalTime aTimeout) {
   // Behind a SOCKS proxy mNetAddr is the destination, which the proxy reaches.
   StealthConnectTarget target = aProxyTransparent && !aProxyHost.IsEmpty()
                                     ? StealthConnectTarget::kBehindSocksProxy
                                     : StealthConnectTarget::kDirect;
-  return StealthConnect(aFd, aAddr, target, aPrAddr, aTimeout);
+  return StealthConnect(aFd, aAddr, target, aExitHasIPv6, aPrAddr, aTimeout);
 }
 
 struct StealthSocketTransportAccess {
   static PRStatus Connect(nsSocketTransport* aTransport, PRFileDesc* aFd,
                           const PRNetAddr* aPrAddr, PRIntervalTime aTimeout) {
-    return StealthConnect(aTransport->mNetAddr, aTransport->mProxyTransparent,
-                          aTransport->mProxyHost, aFd, aPrAddr, aTimeout);
+    // The exit is the one of the transport's user context.
+    return StealthConnect(
+        aTransport->mNetAddr, aTransport->mProxyTransparent,
+        aTransport->mProxyHost,
+        StealthContextHasIPv6(aTransport->mOriginAttributes.mUserContextId),
+        aFd, aPrAddr, aTimeout);
   }
 };
 
@@ -93,21 +96,38 @@ PRStatus StealthConnect(nsSocketTransport* aTransport, PRFileDesc* aFd,
 
 static PRStatus StealthHopConnectCall(PRFileDesc* aFd, const PRNetAddr* aPrAddr,
                                       PRIntervalTime aTimeout) {
+  // The hop has no context: the exit is the launch's.
   return StealthConnect(aFd, NetAddr(aPrAddr),
-                        StealthConnectTarget::kSocksProxyHop, aPrAddr,
-                        aTimeout);
+                        StealthConnectTarget::kSocksProxyHop,
+                        StealthLaunchExitHasIPv6(), aPrAddr, aTimeout);
 }
 
 PRConnectFN StealthHopConnect(nsSOCKSSocketInfo*, PRConnectFN) {
   return StealthHopConnectCall;
 }
 
-void StealthApplyDeclaredNetwork() {
-#ifdef MOZ_WEBRTC
-  if (XRE_IsParentProcess()) {
-    StealthApplyDeclaredIPFamilyFromEnvironment();
+bool StealthUdpPeerIsUnreachable(const NetAddr& aPeer, bool aDirect,
+                                 bool aExitHasIPv6) {
+  // Only what the OS answers with "no route" is refused: the multicast and the
+  // unspecified address answer something else, and the bind does not ask.
+  return aDirect && !aExitHasIPv6 &&
+         StealthIPv6ConnectError(aPeer, true) == PR_NETWORK_UNREACHABLE_ERROR;
+}
+
+bool StealthUdpPeerRefused(HttpConnectionBase* aConn, const NetAddr& aPeer,
+                           bool aIsInTunnel) {
+  nsHttpConnectionInfo* info = aConn ? aConn->ConnectionInfo() : nullptr;
+  if (!info) {
+    return false;
   }
-#endif
+  // Behind a proxy, or inside a tunnel, the peer is reached by the proxy; and
+  // only an IPv6 peer is a question of the exit.
+  if (aIsInTunnel || info->UsingProxy() || aPeer.raw.family != AF_INET6) {
+    return false;
+  }
+  return StealthUdpPeerIsUnreachable(
+      aPeer, true,
+      StealthContextHasIPv6(info->GetOriginAttributes().mUserContextId));
 }
 
 }  // namespace mozilla::net

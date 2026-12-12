@@ -304,6 +304,9 @@ const Browser = {
         username: t.Optional(t.String),
         password: t.Optional(t.String),
         udp: t.Optional(t.Enum(['coherent', 'no', 'unmeasured'])),
+        // Whether the exit of this proxy has IPv6. The core measures it. Absent is false: the exit has no IPv6, as an absent
+        // `udp` is no UDP. (The browser-wide proxy has no such field: the exit of the launch is the declared network.)
+        v6: t.Optional(t.Boolean),
       },
     },
     'setHTTPCredentials': {

@@ -209,8 +209,8 @@ def cases() -> list:
     add("gate legs: the checks job checks out the wrapper's list at wrapper_ref (main by default) before the check",
         len(co) == 1 and len(check) == 1 and co[0] < check[0] and w.get("repository") == "oss-invisible/playwright"
         and "inputs.wrapper_ref || 'main'" in w.get("ref", "") and "ci/required-suites.json" in w.get("sparse-checkout", ""))
-    add("gate legs: the node waits for the checks job, which calls checks.yml with the run's wrapper_ref",
-        "checks" in (release["jobs"]["node"].get("needs") or []) and release["jobs"]["checks"]["uses"] == "./.github/workflows/checks.yml"
+    add("gate legs: the py-deps jobs, which the build needs, wait for the checks job, which calls checks.yml with the run's wrapper_ref",
+        all("checks" in (release["jobs"]["py-deps-build-" + n].get("needs") or []) for n in ("core", "mach", "lavapipe")) and release["jobs"]["checks"]["uses"] == "./.github/workflows/checks.yml"
         and release["jobs"]["checks"]["with"]["wrapper_ref"] == "${{ inputs.wrapper_ref || 'main' }}")
 
     # the command, on a gate without the fake web's legs (what the commit before this one had): red there, green with them
@@ -231,6 +231,8 @@ def cases() -> list:
     out.extend(display_cases(gate))
     # the package manifest A/B: the published engine's archives against a build's, a reusable workflow like the cargo one
     out.extend(package_cases(gate))
+    # the dual-stack matrix: four Linux legs of two parts each (two labs at the same time), three Windows legs of one part
+    out.extend(dualstack_cases(gate))
     # ci-03: no leg of the gate (nor verify-assets, nor linux-deps) reads the index, a mirror or an unchecked archive
     out.extend(ci03_cases())
     return out
@@ -454,25 +456,36 @@ def ci03_cases() -> list:
     add("ci-03 gate.yml: no comment of the gate names a fixed engine of the A/B control (dump-68, firefox-68): the published one is the latest, whatever its number",
         "dump-68" not in gate_text and "firefox-68" not in gate_text)
     flag_step = [s for s in e2e_steps if s.get("name") == "The row says whether the suite needs Playwright's own Firefox"]
-    twin_rows = ("wrapper.e2e.stock_twin.dnd", "wrapper.e2e.stock_twin.select", "wrapper.e2e.stock_twin.tooltip", "wrapper.e2e.stock_twin.intersection")
+    twin_rows = ("wrapper.e2e.stock_twin.dnd", "wrapper.e2e.stock_twin.select", "wrapper.e2e.stock_twin.tooltip", "wrapper.e2e.stock_twin.intersection",
+                 "wrapper.e2e.stock_twin.bodies")
     all_legs = {(r.get("suite"), r.get("os")) for r in gate_legs.legs(gate)}
-    add("ci-03 gate.yml: the stock twin is four rows (dnd, select, tooltip, intersection), each with a Linux and a Windows leg, and no leg of the one row it was",
+    add("ci-03 gate.yml: the stock twin is five rows (dnd, select, tooltip, intersection, bodies), each with a Linux and a Windows leg, and no leg of the one row it was",
         all_legs >= {(row, os_) for row in twin_rows for os_ in ("linux", "windows")} and not any(suite_id == "wrapper.e2e.stock_twin" for suite_id, _ in all_legs)
-        and len([r for r in gate_legs.legs(gate) if str(r.get("suite", "")).startswith("wrapper.e2e.stock_twin")]) == 8)
+        and len([r for r in gate_legs.legs(gate) if str(r.get("suite", "")).startswith("wrapper.e2e.stock_twin")]) == 10)
     add("ci-03 gate.yml: the step before the install reads the row's stock_firefox into STOCK_FIREFOX (every row of the twin says it in the wrapper's list: the legs of .dnd and .intersection get Playwright's Firefox from it alone)",
         len(flag_step) == 1 and "stock_firefox" in str(flag_step[0].get("run", "")) and "STOCK_FIREFOX" in str(flag_step[0].get("run", ""))
         and names.index(flag_step[0]["name"]) < fetch[0])
     retail = [s for s in e2e_steps if str(s.get("name", "")).startswith("Retail Firefox reference")]
     retail_run = "\n".join(str(s.get("run", "")) for s in retail)
-    # only the rows whose tests read INVPW_RETAIL_FIREFOX (tests/_retail_reference.py: select and tooltip); dnd and intersection use Playwright's own Firefox (stock_firefox)
-    only_twin = "matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip'"
+    # only the rows whose tests read INVPW_RETAIL_FIREFOX: the stock twin's .select, .tooltip and .bodies (tests/_retail_reference.py) and the dual-stack rows (the wrapper's scripts/dualstack_probe.py retail-env); dnd and intersection use Playwright's own Firefox (stock_firefox)
+    only_twin = "matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies'"
+    retail_if = only_twin + " || env.DUALSTACK == '1'"
+    dual_if = "startsWith(matrix.suite, 'wrapper.e2e.dualstack.')"
+
+    def retail_condition_binds(steps):
+        # every "Retail Firefox reference" step has exactly retail_if, and ONE step writes DUALSTACK=1, with exactly dual_if, before the first retail step and before the suite
+        rt = [i for i, st in enumerate(steps) if str(st.get("name", "")).startswith("Retail Firefox reference")]
+        dual = [i for i, st in enumerate(steps) if 'echo "DUALSTACK=1"' in str(st.get("run", ""))]
+        suite_at = [i for i, st in enumerate(steps) if st.get("name") == SUITE_STEP]
+        return (bool(rt) and all(steps[i].get("if") == retail_if for i in rt) and len(dual) == 1 and steps[dual[0]].get("if") == dual_if
+                and len(suite_at) == 1 and dual[0] < rt[0] and rt[-1] < suite_at[0])
     r_down = [s for s in retail if str(s.get("uses", "")).startswith("actions/download-artifact@")]
     r_core = [s for s in retail if (s.get("with") or {}).get("repository") == "oss-invisible/core"]
     r_ci = [s for s in retail if (s.get("with") or {}).get("repository") == "${{ github.repository }}"]
     r_verify = [s for s in retail if "retail_ref.py verify" in str(s.get("run", ""))]
-    add("ci-03 gate.yml: the stock twin legs of the rows that read it (.select and .tooltip), and only they, get the retail Firefox reference before the suite as an artifact of the run's py-deps-gate job, verified again by "
+    add("ci-03 gate.yml: the stock twin legs of the rows that read it (.select, .tooltip and .bodies) and the dual-stack legs, and only they, get the retail Firefox reference before the suite as an artifact of the run's py-deps-gate job, verified again by "
         "retail_ref.py verify (red as \"reference unavailable\", no continue-on-error, no skip), with INVPW_RETAIL_FIREFOX; the leg reads no archive and gate.yml has no actions/cache",
-        len(retail) == 4 and all(s.get("if") == only_twin for s in retail) and all(not s.get("continue-on-error") for s in retail)
+        len(retail) == 4 and all(s.get("if") == retail_if for s in retail) and all(not s.get("continue-on-error") for s in retail)
         and names.index(retail[-1]["name"]) < suite and "actions/cache" not in gate_text and "archive.mozilla.org" not in gate_text
         and "py-deps-gate" in e2e["needs"]
         and len(r_down) == 1 and r_down[0]["with"]["name"] == "${{ needs.py-deps-gate.outputs.retail_artifact_prefix }}-${{ matrix.os }}"
@@ -485,6 +498,18 @@ def ci03_cases() -> list:
         and "engine-ci/platform/ci/src/scripts/ci/retail_ref.py verify --core core-retail" in retail_run and "--env INVPW_RETAIL_FIREFOX" in retail_run
         and '--house "$RUNNER_TEMP/retail-house"' in retail_run and retail_run.count("reference unavailable") == 1 and "firefox_build.py" not in retail_run
         and "win64" in str(r_verify[0]["env"]["PLATFORM"]) and "linux-x86_64" in str(r_verify[0]["env"]["PLATFORM"]))
+    add("ci-03 gate.yml: the retail steps' condition is exactly the twin's .select and .tooltip rows or DUALSTACK=1, and ONE step writes DUALSTACK=1, with `startsWith(matrix.suite, 'wrapper.e2e.dualstack.')`, before the retail steps and the suite",
+        retail_condition_binds(e2e_steps))
+    import copy as _copy
+    wide = _copy.deepcopy(e2e_steps)
+    next(st for st in wide if str(st.get("name", "")).startswith("Retail Firefox reference - the house of the run's")).update({"if": "env.DUALSTACK == '1' || matrix.os == 'linux'"})
+    add("ci-03 gate.yml, known red: a retail step with a wider condition (every Linux leg) is not accepted", not retail_condition_binds(wide))
+    nodual = _copy.deepcopy(e2e_steps)
+    next(st for st in nodual if 'echo "DUALSTACK=1"' in str(st.get("run", ""))).pop("if")
+    add("ci-03 gate.yml, known red: DUALSTACK=1 written by a step with no `if` (on every leg) is not accepted", not retail_condition_binds(nodual))
+    twice = _copy.deepcopy(e2e_steps)
+    twice.insert(0, {"name": "a second writer", "run": 'echo "DUALSTACK=1" >> "$GITHUB_ENV"', "if": dual_if})
+    add("ci-03 gate.yml, known red: a second step that writes DUALSTACK=1 is not accepted", not retail_condition_binds(twice))
     resolver = yaml.safe_load((WORKFLOWS / "py-deps.yml").read_text(encoding="utf-8"))
     r_outputs = (resolver.get("on") or resolver.get(True))["workflow_call"]["outputs"]
     add("ci-03 gate.yml: py-deps-gate asks py-deps.yml for the retail Firefox 159.0, and the legs name the artifact and the version from its outputs, which py-deps.yml's retail-ref job uploads",
@@ -584,6 +609,118 @@ def ci03_cases() -> list:
     return out
 
 
+def dualstack_cases(gate: dict) -> list:
+    """The dual-stack legs of wrapper-e2e: the matrix has the rows .linux.1 to .4 (root, 15 minutes) and .windows.1 to .3; the step that writes each leg's parts gives the eight Linux
+    parts 1 to 8 once each, two distinct prefixes to a leg, and the Windows parts i/3 (run, on the lists of the wrapper); the step that makes one junit of the two parts of a Linux leg
+    keeps the count of the row (3 + 3 = 6), and is red on a part of another size or a part with no junit."""
+    import os
+    import shutil
+
+    out = []
+
+    def add(name, ok):
+        out.append((name, bool(ok)))
+
+    job = gate["jobs"]["wrapper-e2e"]
+    steps = job["steps"]
+    legs = [leg for leg in job["strategy"]["matrix"]["include"] if str(leg.get("suite", "")).startswith("wrapper.e2e.dualstack.")]
+    linux = sorted(leg["suite"] for leg in legs if leg.get("os") == "linux")
+    windows = sorted(leg["suite"] for leg in legs if leg.get("os") == "windows")
+    add("dual-stack: the matrix has the Linux legs .linux.1 to .4 (root, 15 minutes, ubuntu-24.04) and the Windows legs .windows.1 to .3 (15 minutes), and no other",
+        linux == ["wrapper.e2e.dualstack.linux.%d" % i for i in (1, 2, 3, 4)] and windows == ["wrapper.e2e.dualstack.windows.%d" % i for i in (1, 2, 3)]
+        and all(leg.get("root") is True and leg.get("timeout") == 15 and leg.get("runner") == "ubuntu-24.04" for leg in legs if leg.get("os") == "linux")
+        and all(not leg.get("root") and leg.get("timeout") == 15 for leg in legs if leg.get("os") == "windows"))
+
+    rows_step = [s for s in steps if str(s.get("name", "")).startswith("The dual-stack rows - the parts")]
+    merge_step = [s for s in steps if str(s.get("name", "")).startswith("The dual-stack leg - the junits of its parts")]
+    add("dual-stack: one step writes the parts of a leg and one step makes the junit of its parts, in this order after the suite and before the verdict",
+        len(rows_step) == 1 and len(merge_step) == 1
+        and [s.get("name") for s in steps].index(rows_step[0]["name"]) < [s.get("name") for s in steps].index(SUITE_STEP) < [s.get("name") for s in steps].index(merge_step[0]["name"]) < [s.get("name") for s in steps].index(VERDICT_STEP))
+    if len(rows_step) != 1 or len(merge_step) != 1:
+        return out
+    rows_run = str(rows_step[0]["run"])
+    merge_run = str(merge_step[0]["run"])
+    py_line = 'PY="$(command -v python3 || command -v python)"'
+    py = sys.executable.replace("\\", "/")
+    bash = shutil.which("bash") or "bash"
+    ids = ["wrapper.e2e.dualstack.linux.%d" % i for i in (1, 2, 3, 4)] + ["wrapper.e2e.dualstack.windows.%d" % i for i in (1, 2, 3)] + ["wrapper.e2e.other"]
+
+    def parts_of(run: str, suite: str) -> dict:
+        """The variables the rows step writes for one leg, run against the list of the wrapper (the four Linux rows, the three Windows rows)."""
+        with tempfile.TemporaryDirectory() as raw:
+            tmp = Path(raw)
+            (tmp / "ci").mkdir()
+            (tmp / "ci" / "required-suites.json").write_text(json.dumps([{"id": i} for i in ids]), encoding="utf-8")
+            (tmp / "temp").mkdir()
+            env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_ENV", "DUALSTACK_PREFIXES")}
+            env.update({"SUITE": suite, "WRAPPER_REF": "x", "LISTED": "1", "RUNNER_TEMP": str(tmp / "temp"), "GITHUB_ENV": str(tmp / "github.env")})
+            done = subprocess.run([bash, "-c", run.replace(py_line, 'PY="%s"' % py)], cwd=tmp, env=env, capture_output=True, text=True)
+            written = {}
+            if (tmp / "github.env").exists():
+                for line in (tmp / "github.env").read_text(encoding="utf-8").splitlines():
+                    key, _, value = line.partition("=")
+                    written[key] = value
+            written["rc"] = done.returncode
+            return written
+
+    def linux_cover(run: str):
+        """-> (parts 1..8 each exactly once, two distinct prefixes on every leg, DUALSTACK_PARTS = 8)."""
+        envs = [parts_of(run, "wrapper.e2e.dualstack.linux.%d" % i) for i in (1, 2, 3, 4)]
+        if any(e["rc"] != 0 or "DUALSTACK_LEG_PARTS" not in e for e in envs):
+            return False, False, False
+        every = sorted(int(p) for e in envs for p in e["DUALSTACK_LEG_PARTS"].split())
+        distinct = all(len(e["DUALSTACK_PREFIXES"].split()) == 2 and len(set(e["DUALSTACK_PREFIXES"].split())) == 2 and len(e["DUALSTACK_LEG_PARTS"].split()) == 2 for e in envs)
+        return every == [1, 2, 3, 4, 5, 6, 7, 8], distinct, all(e.get("DUALSTACK_PARTS") == "8" for e in envs)
+
+    covered, distinct, total = linux_cover(rows_run)
+    add("dual-stack: the parts of the four Linux legs, as the step writes them against the wrapper's four rows, are 1 to 8 of 8, each once (DUALSTACK_PARTS=8)", covered and total)
+    add("dual-stack: every Linux leg has two distinct prefixes, one per part, for two labs on the machine", distinct)
+    wins = [parts_of(rows_run, "wrapper.e2e.dualstack.windows.%d" % i) for i in (1, 2, 3)]
+    add("dual-stack: the Windows legs are one part each, 1/3, 2/3 and 3/3, with no prefixes and no leg parts",
+        [w.get("DUALSTACK_PART") for w in wins] == ["1/3", "2/3", "3/3"] and all("DUALSTACK_LEG_PARTS" not in w and "DUALSTACK_PREFIXES" not in w for w in wins))
+    overlap = rows_run.replace("$(( (I - 1) * PER_LEG + SLOT ))", "$(( I + SLOT - 1 ))")
+    add("dual-stack, known red: a formula whose legs overlap (leg i runs the parts i and i+1) does not cover the parts 1 to 8 once each", overlap != rows_run and not linux_cover(overlap)[0])
+    same_prefix = rows_run.replace('PREFIXES="d1 d2"', 'PREFIXES="d1 d1"')
+    add("dual-stack, known red: a leg whose two parts share a prefix (one lab for both) is not accepted", same_prefix != rows_run and not linux_cover(same_prefix)[1])
+    bad_leg = parts_of(rows_run, "wrapper.e2e.dualstack.linux.5")
+    add("dual-stack: a Linux leg above the rows of the list (.linux.5 of four) is red", bad_leg["rc"] != 0)
+
+    def merged(counts, missing=()):
+        """The merge step against fake junits of the parts of leg .linux.2 (the parts 3 and 4): -> (exit code, testcases in the junit it wrote, or None)."""
+        with tempfile.TemporaryDirectory() as raw:
+            tmp = Path(raw)
+            (tmp / "ci").mkdir()
+            (tmp / "scripts").mkdir()
+            (tmp / "ci" / "required-suites.json").write_text(json.dumps([{"id": "wrapper.e2e.dualstack.linux.2", "os": ["linux"], "min_tests": 6}]), encoding="utf-8")
+            (tmp / "scripts" / "ci_verdict.py").write_text(
+                "import json\n\ndef effective_rows(path):\n    return json.load(open(path, encoding='utf-8'))\n\n\n"
+                "def find_suite(rows, suite, os_name):\n    return next(r for r in rows if r['id'] == suite and os_name in r['os'])\n", encoding="utf-8")
+            (tmp / "temp").mkdir()
+            (tmp / "report").mkdir()
+            for part, count in zip(("3", "4"), counts):
+                if part in missing:
+                    continue
+                cases_xml = "".join('<testcase classname="tests.test_dualstack_matrix_e2e" name="test_%d" time="1"/>' % i for i in range(count))
+                (tmp / "temp" / ("dualstack-e2e-%s.xml" % part)).write_text('<?xml version="1.0"?><testsuites><testsuite name="pytest" tests="%d">%s</testsuite></testsuites>' % (count, cases_xml), encoding="utf-8")
+            env = {k: v for k, v in os.environ.items()}
+            env.update({"SUITE": "wrapper.e2e.dualstack.linux.2", "OS": "linux", "RUNNER_TEMP": str(tmp / "temp"), "DUALSTACK_LEG_PARTS": "3 4", "DUALSTACK_REPORT_DIR": str(tmp / "report")})
+            done = subprocess.run([bash, "-c", merge_run.replace(py_line, 'PY="%s"' % py)], cwd=tmp, env=env, capture_output=True, text=True)
+            junit = tmp / "result" / "wrapper.e2e.dualstack.linux.2.linux.xml"
+            import xml.etree.ElementTree as ET
+            count = len(list(ET.parse(junit).getroot().iter("testcase"))) if junit.exists() else None
+            kept = sorted(p.name for p in (tmp / "report").glob("part-*/*.xml"))
+            return done.returncode, count, kept
+
+    rc, count, kept = merged((3, 3))
+    add("dual-stack: the junits of the two parts (3 + 3) make ONE junit of the row's 6 testcases, whole, and the parts' junits are kept with their reports",
+        rc == 0 and count == 6 and kept == ["dualstack-e2e-3.xml", "dualstack-e2e-4.xml"])
+    rc, count, _ = merged((4, 2))
+    add("dual-stack, known red: two parts of 4 and 2 tests (6 in all) are red, as the wrapper's job reads them", rc != 0)
+    rc, count, _ = merged((3, 3), missing=("4",))
+    add("dual-stack, known red: a part with no junit is red, and the junit that is written holds only the 3 tests that ran", rc != 0 and count == 3)
+    return out
+
+
 def _log(*rows) -> str:
     """What libtest prints for a run: one line per test and the closing line, whose counts follow the rows."""
     passed = sum(1 for _, how in rows if how == "ok")
@@ -678,7 +815,7 @@ def cargo_cases(gate: dict) -> list:
         set(on) == {"workflow_call", "push"} and on["push"].get("branches") == ["latitude/*-oracles"])
     # 18 minutes: the old max of 12m22s plus the glean-core step (2m03 on win, run 45718525016: job 9m41s win, 6m02s linux) is about 14.5 minutes, plus 25%; to be set
     # again to the largest measured time plus 25% when three runs have the third run
-    add("cargo: the job has 18 minutes a leg (15 before the glean-core run: its worst case is about 14.5 minutes, plus 25%), on a GitHub runner of each system (the Latitude node is for compiling)",
+    add("cargo: the job has 18 minutes a leg (15 before the glean-core run: its worst case is about 14.5 minutes, plus 25%), on a GitHub runner of each system (the legs' own runners are for compiling)",
         job.get("timeout-minutes") == 18 and {r["runner"] for r in job["strategy"]["matrix"]["include"]} == {"ubuntu-24.04", "windows-latest"}
         and "latitude-" not in str(job.get("runs-on")) and "self-hosted" not in text)
     add("cargo: no cache is written (a target/ entry would evict release.yml's compile cache) and none is restored",
@@ -900,7 +1037,7 @@ def package_cases(gate: dict) -> list:
         len(latest) == 1 and latest[0].get("if") == "inputs.published_tag == ''" and 'echo "TAG=$BASE" >> "$GITHUB_ENV"' in latest[0]["run"]
         and 'echo "CAND_TAG=$LATEST" >> "$GITHUB_ENV"' in latest[0]["run"] and "--rank 2" in latest[0]["run"] and latest[0]["env"].get("GH_TOKEN") == "${{ github.token }}"
         and "engine-series/platform/ci/src/scripts/ci/published_release.py" in latest[0]["run"])
-    add("package-ab: 15 minutes on a GitHub runner, never the Latitude node",
+    add("package-ab: 15 minutes on a GitHub runner, never a runner of a leg",
         job.get("timeout-minutes") == 15 and job.get("runs-on") == "ubuntu-24.04" and "latitude-" not in text and "self-hosted" not in text)
     # the candidate's artifacts, of the run named by BUILD_RUN_ID (the wheelhouse of the job's py-deps call is this run's own: no run-id)
     down = [s for s in steps if str(s.get("uses", "")).startswith("actions/download-artifact") and "run-id" in (s.get("with") or {})]
@@ -924,7 +1061,7 @@ def package_cases(gate: dict) -> list:
     ab = [s for s in steps if ' compare "out/published' in str(s.get("run", ""))]
     cmd = str(ab[0]["run"]) if len(ab) == 1 else ""
     add("package-ab: the commits of the diff are fetched when this checkout lacks them, then explain, and one compare per leg whose red makes the step red",
-        len(ab) == 1 and cmd.index("fetch --no-tags origin") < cmd.index(" explain ") < cmd.index(" compare ") and "FROM: ${{ steps.published.outputs.series_commit }}" in text
+        len(ab) == 1 and cmd.index("fetch --no-tags --depth=1 origin") < cmd.index(" explain ") < cmd.index(" compare ") and "FROM: ${{ steps.published.outputs.series_commit }}" in text
         and "|| RED=1" in cmd and 'exit "$RED"' in cmd and "continue-on-error" not in ab[0] and "if" not in ab[0] and "linux-x86_64 win-x86_64" in cmd)
     add("package-ab: the compare reads the content of both archives (the diff and the proof of build identity), and the A/A, a release with itself, expects that nothing changed",
         '--published-archive "$PUB" --candidate-archive "$1" $EXPECT' in cmd and 'EXPECT="--expect-identical"' in cmd and '[ "$CAND_TAG" = "$TAG" ]' in cmd

@@ -82,7 +82,7 @@ index 24bd0f5c5a37d74c6199fea58c0d6f537813d90e..e25176704061718872a14a4ddc7f7097
    LastMouseButtonPressInfo mLastPrimaryButtonPressInfo;
    LastMouseButtonPressInfo mLastMiddleButtonPressInfo;
 diff --git a/dom/interfaces/base/nsIDOMWindowUtils.idl b/dom/interfaces/base/nsIDOMWindowUtils.idl
-index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..f756ba24095c2700c97192beb46eee90bd71d122 100644
+index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..8a6c207aff0feaafacd1c187f2f16277345ec60b 100644
 --- a/dom/interfaces/base/nsIDOMWindowUtils.idl
 +++ b/dom/interfaces/base/nsIDOMWindowUtils.idl
 @@ -119,6 +119,8 @@ interface nsIDOMWindowUtils : nsISupports {
@@ -90,7 +90,7 @@ index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..f756ba24095c2700c97192beb46eee90
     */
    readonly attribute unsigned long long lastTransactionId;
 +  readonly attribute boolean stealthEngineActive;  // STEALTH-HOOK(automation/input)
-+  boolean jugglerRollupForWheel(in float aX, in float aY);  // STEALTH-HOOK(automation/input)
++  boolean jugglerSendWheelEvent(in Element aBrowser, in float aX, in float aY, in double aDeltaX, in double aDeltaY, in double aDeltaZ, in unsigned long aDeltaMode, in long aModifiers, in long aLineOrPageDeltaX, in long aLineOrPageDeltaY, in unsigned long aOptions, [optional] in nsISynthesizedEventCallback aCallback, [optional] in double aLatency);  // STEALTH-HOOK(automation/input)
  
    /**
     * Information retrieved from the <meta name="viewport"> tag.
@@ -98,14 +98,14 @@ index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..f756ba24095c2700c97192beb46eee90
                              in Element aElementOnWidget,
                              [optional] in nsISynthesizedEventCallback aCallback);
  
-+  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in boolean aIgnoreRootScrollFrame, in float aPressure, in unsigned short aInputSourceArg, in boolean aIsDOMEventSynthesized, in boolean aIsWidgetEventSynthesized, in long aButtons, in unsigned long aIdentifier, in double aLatency);  // STEALTH-HOOK(automation/input)
++  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in float aPressure, in unsigned short aInputSourceArg, in boolean aIsDOMEventSynthesized, in boolean aIsWidgetEventSynthesized, in long aButtons, in unsigned long aIdentifier, in double aLatency);  // STEALTH-HOOK(automation/input)
 +
    /**
     * Suppress animations that are applied to a window by OS when
     * resizing, moving, changing size mode, ...
     */
    void suppressAnimation(in boolean aSuppress);
-+  [can_run_script] unsigned long jugglerSendDragEvent(in AString aType, in float aX, in float aY, in long aModifiers, in long aButtons);  // STEALTH-HOOK(automation/input)
++  [can_run_script] unsigned long jugglerSendDragEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aModifiers, in long aButtons);  // STEALTH-HOOK(automation/input)
  
    /**
     * The values for sendNativeMouseScrollEvent's aAdditionalFlags.
@@ -131,7 +131,7 @@ index ac5a2b05026352ad1d6a4cb7c80c6e65e88e7b45..f884d73917e038cfb86123f1c2e1907a
      // Accumulate motion across coalesced events. Without this,
      // the dispatched event would report only the first motion,
 diff --git a/dom/ipc/gtest/moz.build b/dom/ipc/gtest/moz.build
-index da147bc747b8672d8af11e8b5881f24e798eb819..1a9a4b9321b26382148a17900a5dc678e704db7b 100644
+index da147bc747b8672d8af11e8b5881f24e798eb819..ee009617bbeb47e4196c41b3cb753f1a168ed260 100644
 --- a/dom/ipc/gtest/moz.build
 +++ b/dom/ipc/gtest/moz.build
 @@ -7,6 +7,8 @@ UNIFIED_SOURCES += [
@@ -139,7 +139,7 @@ index da147bc747b8672d8af11e8b5881f24e798eb819..1a9a4b9321b26382148a17900a5dc678
      "RemoteTypeTest.cpp",
  ]
 +UNIFIED_SOURCES += ["TestStealthDragGesture.cpp", "TestStealthJugglerCoalesce.cpp", "TestStealthMouseEventIPC.cpp"]  # STEALTH-HOOK(automation/input)
-+UNIFIED_SOURCES += ["TestStealthJugglerRollup.cpp"]  # STEALTH-HOOK(automation/input)
++UNIFIED_SOURCES += ["TestStealthJugglerPoint.cpp", "TestStealthJugglerRollup.cpp"]  # STEALTH-HOOK(automation/input)
  
  include("/ipc/chromium/chromium-config.mozbuild")
  

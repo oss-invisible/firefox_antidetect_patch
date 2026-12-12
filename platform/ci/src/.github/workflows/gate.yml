@@ -54,13 +54,14 @@ jobs:
       name: gate
       playwright_wrapper_ref: ${{ inputs.wrapper_ref }}
   # The e2e legs: xvfb (with xauth, its recommend, for xvfb-run), strace (the fontconfig suite, the host oracle and its recorder), gdb and elfutils (the cores of
-  # a browser that did not end with 0), and what Playwright's install-deps names for Firefox.
+  # a browser that did not end with 0), iproute2 and nftables (the dual-stack lab builds its networks with `ip netns` and `nft`, as the wrapper's e2e.yml list does), and
+  # what Playwright's install-deps names for Firefox.
   linux-deps-e2e:
     name: linux-deps-e2e
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: e2e
-      packages: xvfb strace gdb elfutils
+      packages: xvfb strace gdb elfutils iproute2 nftables
       playwright_wrapper_ref: ${{ inputs.wrapper_ref }}
   # THE PYTHON PACKAGES OF EVERY LEG (ci-03), from the index once per runner image, Python and lock (py-deps.yml), never by a leg. The lock is the wrapper's
   # (ci/py-lock/gate.txt at wrapper_ref: the wrapper's dependencies and its `dev` extra, the core's, the stock client of the pin, the lab's PKI) and the wheelhouse
@@ -862,9 +863,9 @@ jobs:
           # the fake web (two local sites, no request leaves the runner): the four e2e tests of its profiles P2 and P4, with the stock Firefox control below
           - { suite: wrapper.e2e.fakeweb, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
-          # the stock twin, one row and one file per test (dnd, select, tooltip, intersection): Playwright's own Firefox driven by stock Playwright as the reference, next
-          # to ours, in the same tests; each row says so ("stock_firefox": true), and the two steps that install Playwright's Firefox read that flag. The retail Firefox
-          # reference (INVPW_RETAIL_FIREFOX) is read by .select and .tooltip only
+          # the stock twin, one row and one file per test (dnd, select, tooltip, intersection, bodies): Playwright's own Firefox driven by stock Playwright as the
+          # reference, next to ours, in the same tests; each row that needs it says so ("stock_firefox": true), and the two steps that install Playwright's Firefox read
+          # that flag. The retail Firefox reference (INVPW_RETAIL_FIREFOX) is read by .select, .tooltip and .bodies only (.bodies has no other reference)
           - { suite: wrapper.e2e.stock_twin.dnd, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.dnd, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.stock_twin.select, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
@@ -873,6 +874,8 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.tooltip, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.stock_twin.intersection, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.intersection, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.stock_twin.bodies, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.stock_twin.bodies, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # EVERY e2e TEST OF THE WRAPPER on the candidate's binary (the wrapper's e2e.yml runs them on the published engine; these rows are the same tests
           # on the engine under test, so that the candidate is judged by what the published one is). The files of a row are the wrapper's list
           # (ci/required-suites.json, rows wrapper.e2e.suite.*), run by scripts/ci_suite_run.py in the two passes of scripts/run_e2e.py. Linux has three
@@ -910,6 +913,19 @@ jobs:
           # strace's signal line have no counterpart on Windows). A leg of its own: the suite id, the junit and the verdict are the row's. One test, whose own guard is 17
           # minutes (a launch, the signal, the close and gdb over a core), so 35 with the setup. Its evidence is kept with the oracles' files, as <suite>-<os>.
           - { suite: wrapper.e2e.ab_host_crash, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 35 }
+          # THE DUAL-STACK NETWORK MATRIX (tests/test_dualstack_matrix_e2e.py of the wrapper): our browser, this candidate's, and RETAIL Firefox 159 read the same cells in the same
+          # lab, and the verdict is "the same outcome as retail" or a difference declared in the wrapper's tests/gates/dualstack_known_differences.json. The file is split by
+          # DUALSTACK_PART (i/n). Linux: four legs of two parts each, eight parts in all (the parts 2*i-1 and 2*i of leg i, two root processes at the same time on the machine, each with
+          # a lab of its own: network namespaces, `ip netns`, `nft`, a prefix of its own, d1 and d2; the engine and the retail build under /opt, where root reads them). Windows: three
+          # legs of one part each (administrator: a loopback adapter, a name-resolution policy rule), alone on the machine. A leg is a quarter of an hour at most (timeout 15). The
+          # retail build is the stock twin's (the run's py-deps-gate house, verified again by the leg); Windows is on windows-2022, the image of the wrapper's own e2e.yml jobs of this matrix.
+          - { suite: wrapper.e2e.dualstack.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.linux.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.1, leg: win-x86_64, runner: windows-2022, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.2, leg: win-x86_64, runner: windows-2022, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.3, leg: win-x86_64, runner: windows-2022, kind: win, os: windows, timeout: 15 }
     steps:
       - name: Checkout wrapper (its tests, ci/required-suites.json and scripts/ci_verdict.py)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -917,6 +933,11 @@ jobs:
           repository: oss-invisible/playwright
           ref: ${{ inputs.wrapper_ref }}
           fetch-depth: 1
+      # main of the wrapper, one commit deep, as its own tests.yml fetches it: the wrapper's tests that compare a list of the change with main's read origin/main
+      # (tests/test_differences_have_a_stock_test.py: "origin/main cannot be read"), and the checkout above is one commit of wrapper_ref (candidate 48882421045).
+      - name: Main of the wrapper, to compare the lists that may only shorten
+        shell: bash
+        run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       # The judge and the list it compares against are MAIN's, not the candidate's: a candidate that edits ci_verdict.py or
       # shortens its own list does not judge itself. (Until main has the judge the candidate's own copy runs, said loudly.)
       - name: Checkout wrapper main (the judge and the list that bind the candidate)
@@ -972,6 +993,73 @@ jobs:
         run: |
           PY="$(command -v python3 || command -v python)"
           "$PY" -c "import json,os; rows = [r for r in json.load(open('ci/required-suites.json', encoding='utf-8')) if r.get('id') == os.environ['SUITE']]; open(os.environ['GITHUB_ENV'], 'a').write('STOCK_FIREFOX=%d\n' % (1 if rows and rows[0].get('stock_firefox') is True else 0))"
+      # THE DUAL-STACK ROWS' ENVIRONMENT, for the steps below that read DUALSTACK=1 (a leg whose suite the list does not have yet sets nothing, and none of them runs).
+      # N is the number of rows of the leg's system in the wrapper's ci/required-suites.json, counted by the step, so the leg never writes the number of parts by hand.
+      # A Windows leg is one part, i/N (i is the last field of the id of the row): today .windows.1 to .3 are 1/3 to 3/3. A Linux leg runs TWO parts at the same time, one per prefix of
+      # DUALSTACK_PREFIXES (d1 and d2, each a lab of its own), out of 2*N: leg i runs the parts 2*i-1 and 2*i (DUALSTACK_LEG_PARTS), so the rows .linux.1 to .4 are the parts 1 to 8 of 8,
+      # each once (the wrapper's e2e.yml job e2e-dualstack-linux, `pair` and DUALSTACK_PARTS, as it counts them). Also written: the folder of the report (a folder of the runner's temp,
+      # never result/: the completeness judge reads every JSON there as a verdict) and the wrapper MAIN's file of known differences, which the test compares the checkout's file
+      # with (it may only shorten against main): a copy of the file of the wrapper-main checkout above, or `absent` when main has none yet.
+      - name: The dual-stack rows - the parts, the folder of the report, main's file of known differences
+        if: startsWith(matrix.suite, 'wrapper.e2e.dualstack.')
+        shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+          WRAPPER_REF: ${{ inputs.wrapper_ref }}
+        run: |
+          set -euo pipefail
+          [ "$LISTED" = 1 ] || { echo "this suite is not in the wrapper's list yet: said, not run"; exit 0; }
+          # N: the rows of this suite's system in ci/required-suites.json (prefix wrapper.e2e.dualstack.linux. or .windows.); a row of the family with another prefix, or a part
+          # number above the count, is red and says where, what and how to correct it.
+          PY="$(command -v python3 || command -v python)"
+          COUNT="$("$PY" - <<'PYEOF'
+          import json, os, sys
+          suite = os.environ['SUITE']
+          ref = os.environ['WRAPPER_REF']
+          family = 'wrapper.e2e.dualstack.'
+          prefixes = (family + 'linux.', family + 'windows.')
+          ids = [r.get('id', '') for r in json.load(open('ci/required-suites.json', encoding='utf-8'))]
+          def fail(what, how):
+              print('::error::ci/required-suites.json of wrapper_ref %s: %s. %s' % (ref, what, how), file=sys.stderr)
+              sys.exit(1)
+          for i in ids:
+              if i.startswith(family) and not i.startswith(prefixes):
+                  fail('the row %s has no known system prefix' % i, 'name it %slinux.<n> or %swindows.<n>, or teach this step (gate.yml, the dual-stack rows step) the new prefix' % (family, family))
+          prefix = next((p for p in prefixes if suite.startswith(p)), None)
+          if prefix is None:
+              fail('the suite %s has no known system prefix' % suite, 'name the leg %slinux.<n> or %swindows.<n>' % (family, family))
+          n = sum(1 for i in ids if i.startswith(prefix))
+          part = suite.rsplit('.', 1)[1]
+          if not part.isdigit() or not 1 <= int(part) <= n:
+              fail('the part %s of %s is outside 1..%d, the rows of the system' % (part, suite, n), 'make the rows %s1 to %s%d match the legs of the matrix in gate.yml (a leg per row, a row per leg)' % (prefix, prefix, n))
+          print(n, int(part))
+          PYEOF
+          )"
+          read -r N I <<< "$COUNT"
+          {
+            echo "DUALSTACK=1"
+            echo "DUALSTACK_REPORT_DIR=$RUNNER_TEMP/dualstack-report"
+            case "$SUITE" in
+              wrapper.e2e.dualstack.linux.*)
+                PREFIXES="d1 d2"
+                set -- $PREFIXES
+                PER_LEG=$#
+                LEG_PARTS=""
+                for SLOT in $(seq 1 "$PER_LEG"); do LEG_PARTS="$LEG_PARTS $(( (I - 1) * PER_LEG + SLOT ))"; done
+                echo "DUALSTACK_PREFIXES=$PREFIXES"
+                echo "DUALSTACK_PARTS=$(( N * PER_LEG ))"
+                echo "DUALSTACK_LEG_PARTS=${LEG_PARTS# }" ;;
+              *)
+                echo "DUALSTACK_PART=$I/$N" ;;
+            esac
+            if [ -f wrapper-main/tests/gates/dualstack_known_differences.json ]; then
+              cp wrapper-main/tests/gates/dualstack_known_differences.json "$RUNNER_TEMP/known-main.json"
+              echo "DUALSTACK_MAIN_KNOWN=$RUNNER_TEMP/known-main.json"
+            else
+              echo "DUALSTACK_MAIN_KNOWN=absent"
+            fi
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/dualstack-report"
       - name: Download asset
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -1320,9 +1408,9 @@ jobs:
       # its house as artifact retail-firefox-159.0-<os> (the three downloads, nothing extracted). The leg proves it again with the same check (scripts/ci/retail_ref.py
       # verify: the core's firefox_build.fetch with the network replaced by the house: the signature, the signed sha256 of the build, the extraction, the version in
       # application.ini) and writes the binary's path to INVPW_RETAIL_FIREFOX. A house that does not verify is a red step, "reference unavailable": no
-      # continue-on-error and no skip. Only the legs of the rows that read it: wrapper.e2e.stock_twin.select and .tooltip.
+      # continue-on-error and no skip. Only the legs of the rows that read it: wrapper.e2e.stock_twin.select, .tooltip and .bodies, and the dual-stack rows (DUALSTACK=1, set above).
       - name: Retail Firefox reference - the resolver's code and the core's retail scripts at core_ref
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || env.DUALSTACK == '1'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
@@ -1333,7 +1421,7 @@ jobs:
           sparse-checkout: /platform/ci/src/scripts/ci/retail_ref.py
           sparse-checkout-cone-mode: false
       - name: Retail Firefox reference - the core's retail scripts at core_ref
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || env.DUALSTACK == '1'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/core
@@ -1346,13 +1434,13 @@ jobs:
             captures/runner/
           sparse-checkout-cone-mode: false
       - name: Retail Firefox reference - the house of the run's py-deps-gate job
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || env.DUALSTACK == '1'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.py-deps-gate.outputs.retail_artifact_prefix }}-${{ matrix.os }}
           path: ${{ runner.temp }}/retail-house
       - name: Retail Firefox reference - verified again, the executable (INVPW_RETAIL_FIREFOX; red when unavailable)
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || env.DUALSTACK == '1'
         shell: bash
         env:
           VERSION: ${{ needs.py-deps-gate.outputs.retail_firefox }}
@@ -1364,6 +1452,24 @@ jobs:
             echo "::error::reference unavailable: the official Firefox $VERSION ($PLATFORM) from the run's py-deps-gate job does not verify (retail_ref.py verify)"
             exit 1
           }
+      # The dual-stack rows read the retail build through the wrapper's scripts/dualstack_probe.py retail-env (the path of build.json's binary under the work folder). On Linux the
+      # lab runs as root and the browsers are born with CLONE_NEWUSER (see the step of the engine above): the retail build goes, like the engine, where root reads it (/opt/retail,
+      # the way the wrapper's e2e.yml does), and the variable is written again from there.
+      - name: The retail Firefox of the dual-stack rows (where root reads it on Linux; INVPW_RETAIL_FIREFOX from the wrapper's retail-env)
+        if: env.DUALSTACK == '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/retail"
+          if [ "${{ matrix.kind }}" = linux ]; then
+            sudo rm -rf /opt/retail
+            sudo mkdir -p /opt/retail
+            sudo chown "$(id -u):$(id -g)" /opt/retail
+            cp -a "$WORK/." /opt/retail/
+            chmod -R go+rX /opt/retail
+            WORK=/opt/retail
+          fi
+          python scripts/dualstack_probe.py retail-env --work "$WORK" >> "$GITHUB_ENV"
       - name: The suite - every listed test runs and passes
         shell: bash
         run: |
@@ -1379,6 +1485,8 @@ jobs:
           # The engine's log of the UDP layer, a file per process, kept with the result: what the browser said is the only way
           # to tell a product that was slow from a test that was wrong (the e2e of run 43164943499 could not be told apart).
           case "${{ matrix.suite }}" in
+            # the dual-stack matrix compares the outcomes of two browsers in a lab of its own: neither of them gets a log setting (the wrapper's e2e.yml sets none)
+            wrapper.e2e.dualstack.*) ;;
             *e2e*)
               LOGDIR="$(python -c "import os; os.makedirs('result/moz-logs', exist_ok=True); print(os.path.abspath('result/moz-logs'))")"
               # `timestamp`: a time on every line (the logs of run 43188313516 had none, and a red on Windows could not be read against the test's own times)
@@ -1426,7 +1534,38 @@ jobs:
               > result/root-diag/ps.log 2>&1 &
             # What the environment of THIS launch says about the GeoIP database (the judge reads it): through the same sudo as pytest.
             sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" python scripts/ci_lab_geoip.py evidence --out geoip-evidence.json > /dev/null
-            sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" "${PYTEST[@]}" || true
+            if [ "${DUALSTACK:-}" = 1 ]; then
+              # THE DUAL-STACK LINUX LEG: its parts (DUALSTACK_LEG_PARTS, two) as two root processes at the same time, as the wrapper's e2e.yml job e2e-dualstack-linux runs them, each with
+              # a lab of its own and nothing in common: the prefix of its namespaces (DUALSTACK_NS_PREFIX, one of DUALSTACK_PREFIXES), its folder of work (--basetemp), its report folder, its
+              # junit and its GeoIP record (GEOIP_USED_OUT). What both read and neither writes is the engine in /opt/ff, the retail build in /opt/retail, the GeoIP database and the security
+              # state. No resolver trap (INVPW_REQUIRE_TRAP): the lab is in namespaces and the wrapper's job sets none. The leg waits for both and says the outcome of each; the verdict is
+              # the judge's, on the junit of the row that the step after this one makes of the two (the judge reads one file).
+              PYTEST_PART=(python -u -m pytest "${SELECT[@]}" -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs)
+              set +e
+              LEG_PARTS=($DUALSTACK_LEG_PARTS)
+              PIDS=()
+              PARTS=()
+              SLOT=0
+              for PREFIX in $DUALSTACK_PREFIXES; do
+                PART="${LEG_PARTS[$SLOT]}"
+                SLOT=$((SLOT + 1))
+                PARTS+=("$PART")
+                mkdir -p "$DUALSTACK_REPORT_DIR/part-$PART"
+                ( sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR "PATH=$PATH" \
+                    DUALSTACK_NS_PREFIX="$PREFIX" DUALSTACK_PART="$PART/$DUALSTACK_PARTS" DUALSTACK_REPORT_DIR="$DUALSTACK_REPORT_DIR/part-$PART" \
+                    GEOIP_USED_OUT="$(dirname "$GEOIP_USED_OUT")/geoip-used-$PART.json" \
+                    "${PYTEST_PART[@]}" --basetemp="/tmp/dualstack-work-$PREFIX" --junitxml="$RUNNER_TEMP/dualstack-e2e-$PART.xml"
+                  echo "$?" > "$RUNNER_TEMP/dualstack-exit-$PART" ) 2>&1 | sed -u "s/^/[part $PART, $PREFIX] /" &
+                PIDS+=("$!")
+              done
+              for I in "${!PIDS[@]}"; do
+                wait "${PIDS[$I]}"
+                echo "part ${PARTS[$I]}: pytest exit $(cat "$RUNNER_TEMP/dualstack-exit-${PARTS[$I]}" 2>/dev/null || echo missing)"
+              done
+              set -e
+            else
+              sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" "${PYTEST[@]}" || true
+            fi
             sudo dmesg 2>&1 | grep -i -E "apparmor|DENIED|seccomp|userns" | tail -80 > result/root-diag/dmesg.txt || true
           else
             env -u PYTEST_ADDOPTS python scripts/ci_lab_geoip.py evidence --out geoip-evidence.json > /dev/null
@@ -1440,6 +1579,56 @@ jobs:
               env -u PYTEST_ADDOPTS "${PYTEST[@]}" || true
             fi
           fi
+      # THE ONE JUNIT OF A DUAL-STACK LINUX LEG. The judge reads ONE junit per row and counts every testcase of it against the row's min_tests (exact): the row .linux.i is the
+      # tests of its two parts together (6 = two parts of 3). So the two junits of the parts are put, whole and unchanged, under one <testsuites> at the path the judge reads
+      # (result/<suite>.<os>.xml), and the judge's count, its exactness and its refusal of a failed, errored or skipped test are the row's, none loosened. This step adds one
+      # check of its own, the wrapper job's: each part is exactly min_tests / parts tests (a part of 4 and a part of 2 do not make a 6), and a part with no readable junit
+      # is red here as well as by the count; a red here ends the leg before the verdict, and wrapper-e2e-complete says that the leg did not report. The junits of the parts are
+      # kept beside the report of each part.
+      - name: The dual-stack leg - the junits of its parts, one junit for the row
+        if: always() && env.DUALSTACK == '1' && matrix.kind == 'linux'
+        shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+          OS: ${{ matrix.os }}
+        run: |
+          PY="$(command -v python3 || command -v python)"
+          "$PY" - <<'PYEOF'
+          import os, shutil, sys
+          import xml.etree.ElementTree as ET
+          sys.path.insert(0, "scripts")
+          import ci_verdict
+          suite, os_name, temp = os.environ["SUITE"], os.environ["OS"], os.environ["RUNNER_TEMP"]
+          parts = os.environ["DUALSTACK_LEG_PARTS"].split()
+          row = ci_verdict.find_suite(ci_verdict.effective_rows("ci/required-suites.json"), suite, os_name)
+          per_part, bad = row["min_tests"] // len(parts), []
+          if row["min_tests"] % len(parts):
+              bad.append("%s wants %d tests, which %d parts do not share equally" % (suite, row["min_tests"], len(parts)))
+          merged, total = ET.Element("testsuites"), 0
+          for part in parts:
+              path = "%s/dualstack-e2e-%s.xml" % (temp, part)
+              try:
+                  root = ET.parse(path).getroot()
+              except (OSError, ET.ParseError) as failure:
+                  bad.append("part %s: no readable junit (%s)" % (part, failure))
+                  continue
+              suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+              count = sum(len(s.findall("testcase")) for s in suites)
+              print("part %s: %d tests" % (part, count))
+              total += count
+              if count != per_part:
+                  bad.append("part %s has %d tests, %s wants %d for each of its %d parts" % (part, count, suite, per_part, len(parts)))
+              merged.extend(suites)
+              folder = os.path.join(os.environ["DUALSTACK_REPORT_DIR"], "part-" + part)
+              os.makedirs(folder, exist_ok=True)
+              shutil.copy(path, folder)
+          os.makedirs("result", exist_ok=True)
+          ET.ElementTree(merged).write("result/%s.%s.xml" % (suite, os_name), encoding="utf-8", xml_declaration=True)
+          print("%s: %d tests in the junits of the parts %s, the row wants %d" % (suite, total, " ".join(parts), row["min_tests"]))
+          for line in bad:
+              print("RED " + line)
+          sys.exit(1 if bad else 0)
+          PYEOF
       # The verdict, whatever pytest said: a skipped test, a missing file or a list that shrank is red here.
       # The leg ran with the pinned GeoIP database and the core never went past it to GitHub: checked HERE, with the script of the wrapper, whatever the
       # judge below knows (a judge of main that does not read the evidence yet is a window until the first merge; this step is not).
@@ -1450,6 +1639,14 @@ jobs:
           [ "$LISTED" = 1 ] || { echo "this suite is not in the wrapper's list yet: said, not run"; exit 0; }
           GEOIP_PIN=ci/geoip.json
           [ -f wrapper-main/ci/geoip.json ] && GEOIP_PIN=wrapper-main/ci/geoip.json
+          if [ -n "${DUALSTACK_LEG_PARTS:-}" ]; then
+            # a dual-stack Linux leg: each of its parts wrote a record of use of its own (geoip-used-<part>.json), and each is verified
+            RED=0
+            for PART in $DUALSTACK_LEG_PARTS; do
+              python scripts/ci_lab_geoip.py verify --pin "$GEOIP_PIN" --evidence geoip-evidence.json --used "$(dirname "$GEOIP_USED_OUT")/geoip-used-$PART.json" || RED=1
+            done
+            exit "$RED"
+          fi
           python scripts/ci_lab_geoip.py verify --pin "$GEOIP_PIN" --evidence geoip-evidence.json --used "$GEOIP_USED_OUT"
       - name: Verdict - required suite
         shell: bash
@@ -1551,6 +1748,29 @@ jobs:
           name: ${{ matrix.suite == 'wrapper.e2e.ab_oracle' && 'ab-oracle' || matrix.suite }}-${{ matrix.os }}
           path: ab-oracle
           if-no-files-found: ignore
+          retention-days: 14
+      # THE DUAL-STACK LAB torn down (the namespaces, the servers and the browsers it left; on Windows the policy rule and the adapter; on Linux each of the leg's two labs by its
+      # prefix), whatever the suite said, and the report of the parts (JSON and Markdown, DUALSTACK_REPORT_DIR, a folder per part with its junit) kept.
+      - name: The dual-stack lab torn down and what it left closed
+        if: always() && env.DUALSTACK == '1'
+        shell: bash
+        run: |
+          if [ "${{ matrix.kind }}" = linux ]; then
+            # each lab by its prefix: the leg's two labs (DUALSTACK_PREFIXES), and nothing of another lab of the machine
+            for PREFIX in $DUALSTACK_PREFIXES; do
+              sudo -H -E env -u XDG_RUNTIME_DIR "PATH=$PATH" python scripts/dualstack_probe.py cleanup --prefix "$PREFIX"
+            done
+            sudo chown -R "$(id -u):$(id -g)" "$DUALSTACK_REPORT_DIR"
+          else
+            python scripts/dualstack_probe.py cleanup
+          fi
+      - name: Keep the report of the dual-stack parts (JSON and Markdown)
+        if: always() && env.DUALSTACK == '1'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dualstack-report-${{ matrix.suite }}
+          path: ${{ runner.temp }}/dualstack-report
+          if-no-files-found: warn
           retention-days: 14
       - name: Upload the crash dumps of python.exe
         if: always()

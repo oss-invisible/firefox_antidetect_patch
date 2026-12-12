@@ -59,6 +59,10 @@
 #include "nsIOService.h"
 #include "mozilla/net/SocketProcessParent.h"
 #include "mozilla/net/SocketProcessChild.h"
+#ifdef MOZ_WEBRTC
+#  include <memory>
+#  include "transport/StealthExitStun.h"
+#endif
 
 namespace mozilla {
 namespace net {
@@ -134,7 +138,31 @@ struct ProxyKey {
   bool operator==(const ProxyKey& aOther) const {
     return mPort == aOther.mPort && mHost == aOther.mHost && mUser == aOther.mUser && mPass == aOther.mPass;
   }
+  // The key as one string: two keys are equal exactly when their strings are (every field is length-prefixed). In memory only, it
+  // holds the credentials: never logged.
+  nsCString ToString() const {
+    nsCString out;
+    out.AppendLiteral("socks5:");
+    for (const nsCString* field : {&mHost, &mUser, &mPass}) {
+      out.AppendInt(static_cast<uint64_t>(field->Length()));
+      out.Append(':');
+      out.Append(*field);
+      out.Append('|');
+    }
+    out.AppendInt(mPort);
+    return out;
+  }
 };
+
+// The key of the pool of a proxy as the lookup of a PeerConnection answers it: the four strings of the answer.
+ProxyKey KeyOfSocks5Info(const PcUdpProxy::Socks5Info& aInfo) {
+  ProxyKey key;
+  key.mHost = aInfo.mHost;
+  key.mPort = aInfo.mPort;
+  key.mUser = aInfo.mUser;
+  key.mPass = aInfo.mPass;
+  return key;
+}
 
 // The pool of associations (below the association): what the association tells it.
 class SocksUdpPool {
@@ -1091,11 +1119,7 @@ void BindSocket(SocksUdpShared* aShared, PcUdpProxy* aProxy) {
     case PcUdpProxy::Kind::Socks5:
       break;
   }
-  ProxyKey key;
-  key.mHost = info.mHost;
-  key.mPort = info.mPort;
-  key.mUser = info.mUser;
-  key.mPass = info.mPass;
+  ProxyKey key = KeyOfSocks5Info(info);
   if (aShared->IsDetached()) {
     return;  // the socket was closed meanwhile: it does not use one up
   }
@@ -1536,6 +1560,8 @@ nsresult nsSOCKSUDPIOLayerAddToSocket(PRFileDesc* aFd, PcUdpProxy* aProxy) {
 
 uint32_t nsSOCKSUDPIOLayerPoolReady() { return static_cast<uint32_t>(kPoolReady); }
 
+nsCString StealthSocksUdpPoolKey(const PcUdpSocks5Info& aInfo) { return KeyOfSocks5Info(aInfo).ToString(); }
+
 void nsSOCKSUDPIOLayerShutDownPoolForTests(bool aShutDown) {
   if (aShutDown) {
     ShutDownPool();
@@ -1812,6 +1838,34 @@ bool StealthSocksUdpHasNoHandle(PRFileDesc* aFd) { return nsSOCKSUDPIOLayerIsOn(
 mozilla::ipc::IPCResult SocketProcessChild::RecvStealthWarmSocksUdp(const nsACString& aHost, const int32_t& aPort,
                                                                     const nsACString& aUser, const nsACString& aPass) {
   nsSOCKSUDPIOLayerWarm(aHost, aPort, aUser, aPass);
+  return IPC_OK();
+}
+
+// The first observation of an exit (dom/media/webrtc/transport/StealthExitStun.h): the ICE contexts of the PeerConnections live in THIS
+// process, so the deposit of what an exit's STUN binding answered has to be filled here. The parent says which exit (the direct road,
+// or the SOCKS5 relay, endpoint and credentials in this message only) and which servers to ask; the answer says whether an IPv6
+// address was observed: true at the address, false when nICEr's client makes its fifth transmit with none (the command waits that
+// far and no farther) or has ended. The observation goes on after a false and keeps a late address. The resolver is called on the
+// main thread, the thread of this actor.
+mozilla::ipc::IPCResult SocketProcessChild::RecvStealthObserveExit(const nsACString& aServers, const bool& aRelay,
+                                                                   const nsACString& aHost, const int32_t& aPort,
+                                                                   const nsACString& aUser, const nsACString& aPass,
+                                                                   StealthObserveExitResolver&& aResolve) {
+#ifdef MOZ_WEBRTC
+  StealthExitPlan plan;
+  plan.mRoad = aRelay ? StealthExitRoad::Relay : StealthExitRoad::Direct;
+  if (aRelay) {
+    plan.mHost = aHost;
+    plan.mPort = aPort;
+    plan.mUser = aUser;
+    plan.mPass = aPass;
+  }
+  // The resolver can be moved but not copied, and the callback is a std::function: it travels in a shared pointer.
+  auto resolve = std::make_shared<StealthObserveExitResolver>(std::move(aResolve));
+  StealthExitObserveHere(plan, aServers, [resolve](bool aObserved) { (*resolve)(std::move(aObserved)); });
+#else
+  aResolve(false);
+#endif
   return IPC_OK();
 }
 

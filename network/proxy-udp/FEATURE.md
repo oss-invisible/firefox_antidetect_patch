@@ -104,7 +104,7 @@ Every hook is one line with the marker, in a form of the contract; the explanati
 - `netwerk/socket/nsSOCKSIOLayer.cpp`: one call that warms the pool (`nsSOCKSUDPIOLayerWarm`: it could go to the top of the function, but it stays where it is, because it is one
   line with a condition); the include block of ours; and the rewritten connect of the IPv6-literal gate (marker network/ipv6-literal, a declared exception).
 - `netwerk/ipc/PSocketProcess.ipdl`, `SocketProcessChild.h`: the message `StealthWarmSocksUdp` and its receiver (defined in `netwerk/socket/nsSOCKSUDPIOLayer.cpp`);
-  `SocketProcessChild.cpp` is Mozilla's.
+  `SocketProcessChild.cpp` is Mozilla's. Next to them stands the message `StealthObserveExit` (fingerprint/webrtc/declared-network) and its receiver, also defined in `netwerk/socket/nsSOCKSUDPIOLayer.cpp`.
 - The load info of the lookup (and, tagged network/doh, the origin attributes of a DoH request) goes with the lookup in two messages of ours, with no parameter in a Mozilla signature
   and no Mozilla line rewritten. `PSocketProcess.ipdl`: `StealthProxyLookupLoadInfo` (this folder) and `StealthProxyLookupOrigin` (network/doh), parent-bound, declared after
   `PProxyConfigLookup`; one message per folder, so that each marker names its owner. `ProxyConfigLookup.cpp`: `StealthEnterLookupLoadInfo();` as the first statement of `Create`
@@ -119,7 +119,9 @@ Every hook is one line with the marker, in a form of the contract; the explanati
 
 ## Our own files
 
-- `netwerk/socket/nsSOCKSUDPIOLayer.{h,cpp}` (the layer, its pool, and the three functions of the HTTP/3 socket), `netwerk/socket/StealthPcUdpProxy.{h,cpp}` (the proxy of a
+- `netwerk/socket/nsSOCKSUDPIOLayer.{h,cpp}` (the layer, its pool, and the three functions of the HTTP/3 socket; `StealthSocksUdpPoolKey`, the identity of the pool of a SOCKS5 proxy as one string of its host, port, user and
+  password, in memory only and never logged, made by the one function that makes the key of the pool, which is also the key of the exit of a relay in the engine's deposit of observed IPv6 addresses; and `SocketProcessChild::RecvStealthObserveExit`,
+  the receiver of the message of fingerprint/webrtc/declared-network, which runs the first observation of an exit in the process where the ICE contexts of the PeerConnections live), `netwerk/socket/StealthPcUdpProxy.{h,cpp}` (the proxy of a
   PeerConnection, `nsProxyInfo::IsSOCKS5`, `nsUDPSocket::SetSocksProxy`, the lookup of `NrSocketProxyConfig`), `netwerk/ipc/StealthDocumentChannel.{h,cpp}` (the channel of a
   document's load info), `dom/media/webrtc/transport/nr_stealth_proxy_udp.h` (the rule at the birth of a socket), `dom/media/webrtc/transport/ipc/StealthWebrtcTcpSocket.h` (the
   three functions of the TCP socket and their friend), `netwerk/protocol/http/StealthHttp3Socks.{h,cpp}` (HTTP/3 through SOCKS5), `toolkit/xre/StealthIcePrefs.{h,cpp}` (the lock of the two ICE prefs `network.process.enabled` and

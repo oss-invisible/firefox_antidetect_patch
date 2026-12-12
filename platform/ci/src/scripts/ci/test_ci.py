@@ -11,7 +11,7 @@
     4. the repository's sccache lines go, case-insensitive (SCCACHE_CACHE_SIZE
        too), its comments stay;
     5. compile_cache=disk without the pinned sccache's path is refused;
-    5b. parallelism: 4 by default with GitHub's file unchanged, on the node
+    5b. parallelism: 4 by default with GitHub's file unchanged, on a leg's machine
         min(CPU, RAM GB / 2);
     6. every layer writes its reason into the file;
   phase
@@ -132,8 +132,8 @@ def main() -> int:
         "linux-x86_64": "firefox-157.0.1-stealth-linux-x86_64.tar.gz",
         "win-x86_64": "firefox-157.0.1-stealth-win-x86_64.zip"}))
     # No linux-arm64 from firefox-56 on, and always both legs.
-    cases.append(("two legs, Linux and Windows x86_64, both on the node, no arm64",
-                  [l.leg for l in legs.LEGS] == ["linux-x86_64", "win-x86_64"] and all(l.node and not l.runner for l in legs.LEGS)))
+    cases.append(("two legs, Linux and Windows x86_64, each on a managed runner of its own (Ubicloud's, scripts/ci/legs.py), no arm64",
+                  [l.leg for l in legs.LEGS] == ["linux-x86_64", "win-x86_64"] and all(l.runner == legs.RUNNER and l.runner.startswith(("ubicloud-standard-", "ubicloud-premium-")) for l in legs.LEGS)))
     inc = json.loads(legs.matrix("157.0.1"))["include"]
     need = {"leg", "runner", "family", "host", "target", "rust_target", "extra_pkgs", "asset"}
     cases.append(("the matrix carries every field release.yml reads",
@@ -184,20 +184,20 @@ def main() -> int:
                   and "no swap" in wide and "no swap" not in plain))
     node_ram = 67177832448
     gib = 2**30
-    cases.append(("parallelism on the node: min(CPU, (RAM GB - 27) / 0.7), measured values 48 CPU and 62.5 GB give 48",
+    cases.append(("parallelism on a leg: min(CPU, (RAM GB - 27) / 0.7), measured values 48 CPU and 62.5 GB give 48",
                   mozconfig.node_parallel(48, node_ram) == 48
                   and mozconfig.node_parallel(24, node_ram) == 24
                   and mozconfig.node_parallel(64, node_ram) == 50
                   and mozconfig.node_parallel(48, 41 * gib) == 20
                   and mozconfig.node_parallel(48, 1) == 1))
     jobs = mozconfig.node_parallel(48, node_ram)
-    cases.append(("parallelism on the node: its compiles and the link's start fit together, and the Windows link's 37 GB fits by itself",
+    cases.append(("parallelism on a leg: its compiles and the link's start fit together, and the Windows link's 37 GB fits by itself",
                   jobs * mozconfig.GB_PER_JOB + mozconfig.LINK_DURING_COMPILE_GB + mozconfig.MARGIN_GB <= node_ram / gib
                   and 37 + mozconfig.MARGIN_GB <= node_ram / gib))
     lavapipe_gb = 9.5
-    cases.append(("parallelism on the node: lavapipe's 9.5 GB fits beside the link's 24 GB on the Linux leg's own machine, under memory_watch's kill",
+    cases.append(("parallelism on a leg: lavapipe's 9.5 GB fits beside the link's 24 GB on the Linux leg's own machine, under memory_watch's kill",
                   24 + lavapipe_gb + mozconfig.MARGIN_GB <= node_ram / gib))
-    cases.append(("parallelism on GitHub's runners: 4, as it was, whatever the node's limits are",
+    cases.append(("parallelism on GitHub's runners: 4, as it was, whatever a leg's limits are",
                   mozconfig.Plan("off").parallel == 4 and "MOZ_PARALLEL_BUILD=4" in plain))
     cases.append(("every layer writes its reason",
                   all(("# [%s] " % f.__name__) in text for f in mozconfig.LAYERS)))
@@ -522,7 +522,7 @@ def main() -> int:
                       "steps.cache-restore.outputs.cache-matched-key == ''" in again.get("if", "")
                       and again.get("with", {}).get("restore-keys") == "sccache-${{ matrix.leg }}-"
                       and "builds cold" in said.get("run", "") and "GITHUB_STEP_SUMMARY" in said.get("run", "")))
-        cases.append(("gtests: no input (a candidate always runs them); the build job has no gtest step of its own (both legs compile on the node, which only builds them: a step gated to a "
+        cases.append(("gtests: no input (a candidate always runs them); the build job has no gtest step of its own (both legs compile on their own runner, which only builds them: a step gated to a "
                       "GitHub runner could never run), the gtests run in the jobs gtest-linux and gtest-cross",
                       "gtests" not in gt_inputs and not gt_step
                       and all(j in doc["jobs"] for j in ("gtest-linux", "gtest-cross"))))
@@ -540,13 +540,13 @@ def main() -> int:
                    and any("gtest_run.py" in st.get("run", "") for st in j.get("steps", []))]
             cross_ok = (cross_ok and len(ran) == 1 and ran[0].get("if") == red_on_old.GTEST_CROSS_IF
                         and all("needs.plan.outputs.gtests == 'true'" in st.get("if", "") for st in ran[0]["steps"]))
-        kept = steps.get("The node - keep them", {})
-        built = steps.get("The node - its gtest binaries, for a job on GitHub's runners", {})
+        kept = steps.get("The leg - keep them", {})
+        built = steps.get("The leg - its gtest binaries, for a job on GitHub's runners", {})
         cross_ok = (cross_ok and "recurse_gtest" in built.get("run", "")
                     and kept.get("with", {}).get("name") == "gtest-bin-${{ matrix.leg }}")
         cases.append(("gtests: a cross-compiled leg's run on its target's OS (run 41232307511)", cross_ok))
-        # The build job reads no apt mirror (run 41248997155 lost a leg to `apt-get update` for 5h40, until the job's limit): both legs run on the node, whose
-        # packages its bootstrap installs from a repository kept by image state (test_release_builder.py), and no step of the job is for a GitHub runner.
+        # The build job's own steps read no apt mirror (run 41248997155 lost a leg to `apt-get update` for 5h40, until the job's limit): a leg's packages are installed by
+        # scripts/ci/leg_apt_closure.sh from a closure kept by image state, which a step runs with no apt-get of its own (test_release_builder.py).
         build_steps = doc["jobs"]["build"]["steps"]
         net = [i for i, st in enumerate(build_steps) if "80-ci-network" in st.get("run", "")]
         apt_at = [i for i, st in enumerate(build_steps) if "apt-get" in st.get("run", "")]
@@ -565,7 +565,7 @@ def main() -> int:
                       and "lavapipe_build.py --out" in lvp.get("run", "")
                       and "obj-rel/dist/bin/lavapipe" in steps.get("WebGPU's Vulkan driver (linux-x86_64) - done", {}).get("run", "")
                       and 0 <= lvp_at < names.index("Package + validate")
-                      and lvp_at < min(i for i, n in enumerate(names) if n.startswith("The node - its gtest binaries"))
+                      and lvp_at < min(i for i, n in enumerate(names) if n.startswith("The leg - its gtest binaries"))
                       and "lavapipe_build.py --key" in key.get("run", "")
                       and len(kept) == 2 and all("compile_cache == 'disk'" in st.get("if", "") for st in kept)
                       and '"$STAGING/lavapipe/"' in pkg and "linux-x86_64" in pkg
@@ -751,7 +751,7 @@ def main() -> int:
                       and "+  files('dri_target.c', 'dri_glibc_floor.c'),\n" in gl_floor
                       and "-Wl,-z,nodelete" in gl_floor
                       and '+__attribute__((visibility("hidden"))) int\n+__cxa_thread_atexit_impl(' in gl_floor))
-        cases.append(("apt: the build job has no apt-get, no apt timeouts file and no install of build tools (the node's bootstrap has them: run 41248997155)",
+        cases.append(("apt: the build job has no apt-get, no apt timeouts file and no install of build tools in its own steps (the leg's closure has them: run 41248997155)",
                       not net and not apt_at and "Install Linux build tools" not in steps))
         # The repository holds the patch series only: a job that needs the source makes
         # it with tools/engine.py materialize (the Mozilla tag + the series), and no
@@ -773,7 +773,8 @@ def main() -> int:
     import test_link_pin
     import test_release_builder
     import test_release_path
-    import test_latitude_node
+    import test_leg_scripts
+    import test_no_rented_node
     import test_release_checks
     import test_gate_geoip
     import test_gate_security_state
@@ -800,6 +801,7 @@ def main() -> int:
     import test_core_e2e_in_gate
     import test_floors_judge
     import test_known_defects
+    import test_github_lists_are_whole
     import test_xvfb_noreset
     import test_titles_are_constant
     def safe(module, brings):
@@ -810,7 +812,7 @@ def main() -> int:
             return py_junit.stopped(module)
 
     entries = [("test_ci", case) for case in cases]  # (module, case) of every case this file runs, for the junit
-    parts = {"test_latitude_node": safe("test_latitude_node", test_latitude_node.cases), "test_link_pin": safe("test_link_pin", test_link_pin.cases), "test_cache_rules": safe("test_cache_rules", test_cache_rules.cases),
+    parts = {"test_leg_scripts": safe("test_leg_scripts", test_leg_scripts.cases), "test_no_rented_node": safe("test_no_rented_node", test_no_rented_node.cases), "test_link_pin": safe("test_link_pin", test_link_pin.cases), "test_cache_rules": safe("test_cache_rules", test_cache_rules.cases),
              "test_release_builder": safe("test_release_builder", test_release_builder.cases), "test_release_path": safe("test_release_path", test_release_path.cases),
              "test_release_checks": safe("test_release_checks", test_release_checks.cases), "test_gate_geoip": safe("test_gate_geoip", test_gate_geoip.cases),
              "test_gate_security_state": safe("test_gate_security_state", test_gate_security_state.cases),
@@ -830,6 +832,7 @@ def main() -> int:
              "test_supersede": safe("test_supersede", test_supersede.cases),
              "test_core_e2e_in_gate": safe("test_core_e2e_in_gate", test_core_e2e_in_gate.cases),
              "test_floors_judge": safe("test_floors_judge", test_floors_judge.cases), "test_known_defects": safe("test_known_defects", test_known_defects.cases),
+             "test_github_lists_are_whole": safe("test_github_lists_are_whole", test_github_lists_are_whole.cases),
              "test_xvfb_noreset": safe("test_xvfb_noreset", test_xvfb_noreset.cases),
              "test_titles_are_constant": safe("test_titles_are_constant", test_titles_are_constant.cases)}
     for module, found in parts.items():

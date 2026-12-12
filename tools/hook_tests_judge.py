@@ -32,7 +32,7 @@ folder's HOOKS.json and the hook as the `where` of a test row. The verdict line 
 stays as it is. The judge is main's and runs from a sparse checkout of tools/ alone, so the decision files are read from the series it judges
 (failure.use_decisions_of).
 
-Its cases: tools/tests/test_hook_tests_judge.py. Stdlib only; it imports nothing of the Firefox tree (the one file it loads, gtest_run.py, is read for its NOT_ON and NOT_ON_TESTS tables only).
+Its cases: tools/tests/test_hook_tests_judge.py. Stdlib only; it imports nothing of the Firefox tree (the one file it loads, gtest_run.py, is read for its NOT_ON and NOT_ON_TESTS tables only; both come from tools/gtest-suites.json, written by `gtest-list --write`, and none is edited by hand).
 """
 from __future__ import annotations
 
@@ -260,7 +260,8 @@ def filter_matches(gtest_filter: str, full_name: str) -> bool:
 
 def load_not_on(path):
     """-> (NOT_ON, NOT_ON_TESTS) of gtest_run.py: the suites that do not exist on a platform, and the single tests that do not exist there inside a suite that does.
-    From the copy the gtest jobs ran (--gtest-run), else the one of the series this script lives in. A gtest_run.py with no NOT_ON_TESTS (an older line) has none."""
+    Both are derived from tools/gtest-suites.json (`python tools/engine.py gtest-list --write` writes it from the sources of the series): `windows_only` and
+    `linux_only` of a record give NOT_ON, its `windows_only_tests` and `linux_only_tests` give NOT_ON_TESTS. From the copy the gtest jobs ran (--gtest-run), else the one of the series this script lives in. A gtest_run.py with no NOT_ON_TESTS (an older line) has none."""
     path = Path(path) if path else Path(__file__).resolve().parents[1] / "platform" / "ci" / "src" / "scripts" / "ci" / "gtest_run.py"
     spec = importlib.util.spec_from_file_location("gtest_run_for_judge", str(path))
     module = importlib.util.module_from_spec(spec)
@@ -295,19 +296,20 @@ def judge_gtest(rest: str, res: Results, ctx: dict):
     legs = [p for p in PLATFORMS if suite not in ctx["not_on"].get(p, ())]
     if not legs:
         return fail(ref, "the suite %s exists on no platform (NOT_ON of gtest_run.py)" % suite,
-                    "delete %s from NOT_ON in platform/ci/src/scripts/ci/gtest_run.py if it is built on a platform, or name a suite that exists" % suite, RULE)
+                    "do not edit NOT_ON of gtest_run.py: the sources decide (tools/gtest-suites.json, written by `python tools/engine.py gtest-list --write`); name a suite that is built on a platform, or make the sources build %s" % suite, RULE)
     reports = res.gtest.get((suite, name), {})
     judged = []
     for platform in legs:
         if "%s.%s" % (suite, name) in ctx["not_on_tests"].get(platform, ()):
             if reports.get(platform):  # the table cannot excuse a test that ran: a stale entry hides a test that exists
                 return fail(ref, "%s.%s is listed as not on the %s leg (NOT_ON_TESTS of gtest_run.py) but ran there" % (suite, name, platform),
-                            "delete %s.%s from NOT_ON_TESTS[%r] in platform/ci/src/scripts/ci/gtest_run.py: the test exists on that leg" % (suite, name, platform), RULE)
+                            "do not edit NOT_ON_TESTS of gtest_run.py: the sources decide (tools/gtest-suites.json, written by `python tools/engine.py gtest-list --write`); %s.%s ran on the %s leg, so make "
+                            "the #if or the moz.build condition of its source build it there, and write the file again" % (suite, name, platform), RULE)
             continue
         judged.append(platform)
     if not judged:
         return fail(ref, "the test %s.%s exists on no platform (NOT_ON_TESTS of gtest_run.py)" % (suite, name),
-                    "name a test that exists on a platform, or delete the stale entry of NOT_ON_TESTS in platform/ci/src/scripts/ci/gtest_run.py", RULE)
+                    "name a test that exists on a platform; NOT_ON_TESTS is not edited by hand, the sources decide (tools/gtest-suites.json, written by `python tools/engine.py gtest-list --write`)", RULE)
     for platform in judged:
         if platform not in res.gtest_legs:
             return fail(ref, "the gtest report of the %s leg is not in the run" % platform,

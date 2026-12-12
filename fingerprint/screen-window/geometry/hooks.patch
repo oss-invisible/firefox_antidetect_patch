@@ -171,13 +171,13 @@ index df6377896eccf210e2cb67620df0b4828c62d46d..30b47a016c2566fd10ab2b7fa3d27337
    void SetBrowserBridgeParent(BrowserBridgeParent* aBrowser);
    void SetBrowserHost(BrowserHost* aBrowser);
 diff --git a/dom/ipc/gtest/moz.build b/dom/ipc/gtest/moz.build
-index 1a9a4b9321b26382148a17900a5dc678e704db7b..a8556e5ecb25249b3731b74b418f0ffc33757bf3 100644
+index ee009617bbeb47e4196c41b3cb753f1a168ed260..f1c0b85bb2ef394323308ef0ffb2e2c994e12b0f 100644
 --- a/dom/ipc/gtest/moz.build
 +++ b/dom/ipc/gtest/moz.build
 @@ -9,6 +9,8 @@ UNIFIED_SOURCES += [
  ]
  UNIFIED_SOURCES += ["TestStealthDragGesture.cpp", "TestStealthJugglerCoalesce.cpp", "TestStealthMouseEventIPC.cpp"]  # STEALTH-HOOK(automation/input)
- UNIFIED_SOURCES += ["TestStealthJugglerRollup.cpp"]  # STEALTH-HOOK(automation/input)
+ UNIFIED_SOURCES += ["TestStealthJugglerPoint.cpp", "TestStealthJugglerRollup.cpp"]  # STEALTH-HOOK(automation/input)
 +UNIFIED_SOURCES += ["TestStealthScreenToReal.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
 +UNIFIED_SOURCES += ["TestStealthChromeOffset.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
  

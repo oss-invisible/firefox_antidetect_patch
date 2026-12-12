@@ -282,7 +282,7 @@ index 33deecc4b4c4d8e46c2bedf1261aeafd6541b47b..e9b0f9aafa86c911aeec05189bf0a583
    nsCOMPtr<nsIUDPSocketListener> mListener MOZ_GUARDED_BY(mLock);
    nsCOMPtr<nsIUDPSocketSyncListener> mSyncListener;
 diff --git a/netwerk/ipc/PSocketProcess.ipdl b/netwerk/ipc/PSocketProcess.ipdl
-index 6ac1b2cde50a3482216b9130872c4186cbff27e9..0fdf75f95cc03cc9e4b8c397a4ab3fc71671e9fd 100644
+index 6ac1b2cde50a3482216b9130872c4186cbff27e9..089c7e444ef9047493ee0ad95c14a4e10d4f6d99 100644
 --- a/netwerk/ipc/PSocketProcess.ipdl
 +++ b/netwerk/ipc/PSocketProcess.ipdl
 @@ -129,6 +129,7 @@ parent:
@@ -293,12 +293,11 @@ index 6ac1b2cde50a3482216b9130872c4186cbff27e9..0fdf75f95cc03cc9e4b8c397a4ab3fc7
    async StealthProxyLookupOrigin(OriginAttributes? aOriginAttributes);  // STEALTH-HOOK(network/doh)
  
    async ExcludeHttp2OrHttp3(HttpConnectionInfoCloneArgs aArgs);
-@@ -192,6 +193,8 @@ child:
+@@ -192,6 +193,7 @@ child:
    async PNativeDNSResolverOverride();
    async NotifyObserver(nsCString aTopic, nsString aData);
  
 +  async StealthWarmSocksUdp(nsCString aHost, int32_t aPort, nsCString aUser, nsCString aPass);  // STEALTH-HOOK(network/proxy-udp)
-+
    async GetSocketData()
      returns (SocketDataArgs data);
    async GetDNSCacheEntries()
@@ -351,15 +350,14 @@ index 58dd366d0a053cb451a58713ba2f1c8fca440eca..d13c075443faeca4c8f868b1af658c90
    return socketChild->SendPProxyConfigLookupConstructor(
        child, aURI, aProxyResolveFlags, aIsTRRServiceChannel);
 diff --git a/netwerk/ipc/SocketProcessChild.h b/netwerk/ipc/SocketProcessChild.h
-index 026db9b3016a0eb0f8fbbd6298ad6dc88156eaa5..fc5ab441c152899918326a4f0f651b28044edbc8 100644
+index 026db9b3016a0eb0f8fbbd6298ad6dc88156eaa5..9a11c76c62d71b32e16bb9735c15bec9e97232c2 100644
 --- a/netwerk/ipc/SocketProcessChild.h
 +++ b/netwerk/ipc/SocketProcessChild.h
-@@ -128,6 +128,8 @@ class SocketProcessChild final : public PSocketProcessChild {
+@@ -128,6 +128,7 @@ class SocketProcessChild final : public PSocketProcessChild {
    mozilla::ipc::IPCResult RecvNotifyObserver(const nsACString& aTopic,
                                               const nsAString& aData);
  
 +  mozilla::ipc::IPCResult RecvStealthWarmSocksUdp(const nsACString& aHost, const int32_t& aPort, const nsACString& aUser, const nsACString& aPass);  // STEALTH-HOOK(network/proxy-udp)
-+
    mozilla::ipc::IPCResult RecvGetSocketData(GetSocketDataResolver&& aResolve);
    mozilla::ipc::IPCResult RecvGetDNSCacheEntries(
        GetDNSCacheEntriesResolver&& aResolve);
@@ -513,19 +511,18 @@ index 2d53f5deee9d2dbaf55f6e4fbf4ba4ff2f97f1b8..1b7e7074e12554a17e8c2d7d3585192f
    // TODO: When mUpgradeProtocolCallback is not null, we should allow HTTP/3 for
    // connect-udp.
 diff --git a/netwerk/protocol/http/HttpConnectionUDP.cpp b/netwerk/protocol/http/HttpConnectionUDP.cpp
-index db77675dde60519f368e358f524da8fa0344d666..87afd5c60a8b406a333e2a3a90a1f2c2329df3f9 100644
+index d3dc6cc989a7bf0369c2de04ec2dd5d27387542a..dd3d7986d19f6f4a99bab765bb3636a46d1b5643 100644
 --- a/netwerk/protocol/http/HttpConnectionUDP.cpp
 +++ b/netwerk/protocol/http/HttpConnectionUDP.cpp
-@@ -34,6 +34,8 @@
+@@ -34,6 +34,7 @@
  #include "nsStringStream.h"
  #include "nsThreadUtils.h"
  
 +#include "StealthHttp3Socks.h"  // STEALTH-HOOK(network/proxy-udp)
-+
- namespace mozilla {
- namespace net {
+ #include "StealthIPv6Literal.h"  // STEALTH-HOOK(network/ipv6-literal)
  
-@@ -309,6 +311,8 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
+ namespace mozilla {
+@@ -312,6 +313,8 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
      mSocket->MarkAsTRRServiceChannel();
    }
  
@@ -535,7 +532,7 @@ index db77675dde60519f368e358f524da8fa0344d666..87afd5c60a8b406a333e2a3a90a1f2c2
    local.raw.family = aPeerAddr.raw.family;
    nsresult rv = mSocket->InitWithAddress(&local, nullptr, false, 1);
 diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
-index 1b8068f235e421e97fc316f218efc14e551a07a5..47e73c7e162c8e35fa5752e8fda7d264c1f80604 100644
+index ab93ef8d8bcdd236956fbea34d34878f1660af35..aba4154a32dd5ab05bb343da84c6b2fc1add2de8 100644
 --- a/netwerk/protocol/http/moz.build
 +++ b/netwerk/protocol/http/moz.build
 @@ -190,6 +190,7 @@ UNIFIED_SOURCES += [
@@ -543,9 +540,9 @@ index 1b8068f235e421e97fc316f218efc14e551a07a5..47e73c7e162c8e35fa5752e8fda7d264
      "ZeroRttHandle.cpp",
  ]
 +UNIFIED_SOURCES += ["StealthHttp3Socks.cpp"]  # STEALTH-HOOK(network/proxy-udp)
+ UNIFIED_SOURCES += ["StealthConnectTarget.cpp"]  # STEALTH-HOOK(network/doh)
  
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
-     UNIFIED_SOURCES += [
 diff --git a/netwerk/socket/moz.build b/netwerk/socket/moz.build
 index 97b6d04e2c3d3e689b32daa848b9a7774106f885..e3ac0a2e87ad6dc3b859e02bf6c37b5bcc4a5c84 100644
 --- a/netwerk/socket/moz.build

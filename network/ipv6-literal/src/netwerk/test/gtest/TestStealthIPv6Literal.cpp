@@ -2,14 +2,17 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// With IPv6 declared off, a literal IPv6 destination fails the way connect()
-// fails on a Windows machine with the IPv6 stack and no IPv6 route. The table
-// is the predicate's: which NSPR error (0 = connect as usual) each address gets.
-// The suite is StealthDeclaredNetwork, which the candidate's gtest filter runs.
+// When the exit of a context has no IPv6, a literal IPv6 destination fails the
+// way connect() fails on a Windows machine with the IPv6 stack and no IPv6
+// route, and so does the UDP socket of HTTP/3 to an IPv6 peer. The table is the
+// predicate's: which NSPR error (0 = connect as usual) each address gets. The
+// exit is a fact of the context (StealthExitHasIPv6), never a pref the DNS code
+// shares. The suite is StealthDeclaredNetwork, which the candidate's gtest
+// filter runs.
 
+#include "../../base/StealthExitFamily.h"
 #include "../../base/StealthIPv6Literal.h"
 #include "gtest/gtest.h"
-#include "mozilla/Preferences.h"
 #include "mozilla/net/DNS.h"
 #include "nsString.h"
 #include "prerr.h"
@@ -74,21 +77,6 @@ NetAddr Parse(const char* aText) {
   return addr;
 }
 
-// The declaration the engine derives, restored as it was.
-struct DisableIPv6Pref {
-  static constexpr const char* kName = "network.dns.disableIPv6";
-  bool mHadUser = mozilla::Preferences::HasUserValue(kName);
-  bool mUser = mozilla::Preferences::GetBool(kName, false,
-                                             mozilla::PrefValueKind::User);
-  ~DisableIPv6Pref() {
-    if (mHadUser) {
-      mozilla::Preferences::SetBool(kName, mUser);
-    } else {
-      mozilla::Preferences::ClearUser(kName);
-    }
-  }
-};
-
 }  // namespace
 
 TEST(StealthDeclaredNetwork, AnIPv6LiteralFailsLikeAHostWithNoIPv6Route)
@@ -117,9 +105,10 @@ TEST(StealthDeclaredNetwork, AnAddressThatIsNotIPv6OrIPIsLeftAlone)
 
 TEST(StealthDeclaredNetwork, TheConnectFailsWithTheRealErrorAndSendsNothing)
 {
-  DisableIPv6Pref restore;
-  ASSERT_TRUE(NS_SUCCEEDED(
-      mozilla::Preferences::SetBool("network.dns.disableIPv6", true)));
+  // The exit of context 7 has no IPv6: it has a proxy of its own, and its exit
+  // is on the list of the ones without.
+  const bool exitHasIPv6 = StealthExitHasIPv6(7, "7"_ns, "7"_ns, true);
+  ASSERT_FALSE(exitHasIPv6);
   NetAddr addr = Parse("2001:db8::1");
   PRNetAddr prAddr;
   NetAddrToPRNetAddr(&addr, &prAddr);
@@ -129,11 +118,31 @@ TEST(StealthDeclaredNetwork, TheConnectFailsWithTheRealErrorAndSendsNothing)
   // Refused before the system is asked: the socket is never connected, so no
   // SYN leaves for the documentation prefix. (The exemption of a destination
   // behind a proxy would be a real connect(): the source test guards it.)
-  EXPECT_EQ(StealthConnect(fd, addr, StealthConnectTarget::kDirect, &prAddr,
-                           PR_INTERVAL_NO_WAIT),
+  EXPECT_EQ(StealthConnect(fd, addr, StealthConnectTarget::kDirect,
+                           exitHasIPv6, &prAddr, PR_INTERVAL_NO_WAIT),
             PR_FAILURE);
   EXPECT_EQ(PR_GetError(), PR_NETWORK_UNREACHABLE_ERROR);
   PR_Close(fd);
+}
+
+// The negative control of the one above: the same addresses, for a context
+// whose exit has IPv6, are not refused by us (the system is asked, as in
+// retail). It would be red without the hook's fact being the context's: a
+// refusal that ignored the exit would fail every row here.
+TEST(StealthDeclaredNetwork, TheSameConnectIsNotRefusedWhileTheExitHasIPv6)
+{
+  for (const Row& row : kRows) {
+    NetAddr addr = Parse(row.text);
+    if (addr.raw.family != AF_INET6 || addr.IsIPAddrV4Mapped()) {
+      continue;
+    }
+    const bool exitHasIPv6 = StealthExitHasIPv6(7, "7"_ns, ""_ns, false);
+    ASSERT_TRUE(exitHasIPv6);
+    EXPECT_EQ(StealthConnectError(addr, StealthConnectTarget::kDirect,
+                                  !exitHasIPv6),
+              0)
+        << row.text;
+  }
 }
 
 TEST(StealthDeclaredNetwork, AnIPv4MappedLiteralFailsLikeWindowsWhateverTheDeclaration)
@@ -210,19 +219,46 @@ TEST(StealthDeclaredNetwork, AnIPv4MappedAddressIsLeftAloneBehindAProxyAndOnTheP
 
 TEST(StealthDeclaredNetwork, ADirectConnectToAMappedLiteralFailsAndSendsNothing)
 {
-  DisableIPv6Pref restore;
-  // IPv6 not declared off: the mapped literal is refused all the same.
-  ASSERT_TRUE(NS_SUCCEEDED(
-      mozilla::Preferences::SetBool("network.dns.disableIPv6", false)));
+  // The exit has IPv6: the mapped literal is refused all the same.
   NetAddr addr = Parse("::ffff:127.0.0.1");
   PRNetAddr prAddr;
   NetAddrToPRNetAddr(&addr, &prAddr);
   PRFileDesc* fd = PR_OpenTCPSocket(PR_AF_INET6);
   ASSERT_TRUE(fd);
   PR_SetError(0, 0);
-  EXPECT_EQ(StealthConnect(fd, addr, StealthConnectTarget::kDirect, &prAddr,
-                           PR_INTERVAL_NO_WAIT),
+  EXPECT_EQ(StealthConnect(fd, addr, StealthConnectTarget::kDirect, true,
+                           &prAddr, PR_INTERVAL_NO_WAIT),
             PR_FAILURE);
   EXPECT_EQ(PR_GetError(), PR_ADDRESS_NOT_AVAILABLE_ERROR);
   PR_Close(fd);
+}
+
+// The UDP socket of HTTP/3. A direct socket to an IPv6 peer that has a route
+// question (the rows that are PR_NETWORK_UNREACHABLE_ERROR above) is refused
+// when the exit has no IPv6; the class the bind does not ask about (loopback,
+// link-local, IPv4-mapped, multicast, the unspecified address) and IPv4 are
+// not; behind a proxy and inside a tunnel the peer is the proxy's to reach.
+TEST(StealthDeclaredNetwork, AnHttp3PeerOnIPv6IsRefusedWhenTheExitHasNoIPv6)
+{
+  for (const Row& row : kRows) {
+    NetAddr peer = Parse(row.text);
+    const bool refused = row.ifDisabled == PR_NETWORK_UNREACHABLE_ERROR;
+    // Direct, no IPv6 at the exit: refused for a routable IPv6 peer.
+    EXPECT_EQ(StealthUdpPeerIsUnreachable(peer, true, false), refused)
+        << row.text;
+    // The negative control: the same peer, the exit has IPv6.
+    EXPECT_FALSE(StealthUdpPeerIsUnreachable(peer, true, true)) << row.text;
+    // Behind a proxy, or inside a tunnel (not direct): never refused here.
+    EXPECT_FALSE(StealthUdpPeerIsUnreachable(peer, false, false)) << row.text;
+    EXPECT_FALSE(StealthUdpPeerIsUnreachable(peer, false, true)) << row.text;
+  }
+  // The classes that stay out, spelled: they are the ones the TCP rule
+  // answers with something else than "no route".
+  for (const char* text : {"::1", "fe80::1", "ff02::1", "::",
+                           "::ffff:192.0.2.4", "192.0.2.4", "127.0.0.1"}) {
+    EXPECT_FALSE(StealthUdpPeerIsUnreachable(Parse(text), true, false)) << text;
+  }
+  // A routable one is the case the pref could not catch.
+  EXPECT_TRUE(StealthUdpPeerIsUnreachable(Parse("2606:4700:4700::1111"), true,
+                                          false));
 }

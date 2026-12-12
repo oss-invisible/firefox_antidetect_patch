@@ -145,11 +145,12 @@ def _cases() -> list:
     swallowing["run"] += "\n  gh run cancel x || true\n"
     add("guard: the step is red when its script swallows a failure (`|| true` after a command); `swallows` sees no space, many spaces and a `;` after, and not `trueish`",
         not guard_binds(swallowing) and guard_binds(guard) and all(swallows(s) for s in ("a ||true", "a ||   true;", "a || true\n")) and not swallows("a || trueish"))
-    add("guard: a superseded run (exit code 1) cancels itself, waits for the cancellation, and then FAILS: `still-head` is never green for it, and the node needs it",
+    add("guard: a superseded run (exit code 1) cancels itself, waits for the cancellation, and then FAILS: `still-head` is never green for it, and the py-deps jobs, which the build needs, need it",
         re.search(r'if \[ "\$CODE" = 1 \]; then\s+gh run cancel "\$GITHUB_RUN_ID".*\n\s+sleep \d+\s+exit 1\s+fi', run) is not None)
     add("guard: any other code (go on, could not read) ends in exit 0", run.rstrip().endswith("exit 0"))
     add("guard: it is the LAST step of `still-head`", release["jobs"]["still-head"]["steps"][-1] is guard)
-    add("guard: the node still needs `checks` and `still-head`", {"checks", "still-head"} <= set(release["jobs"]["node"]["needs"]))
+    add("guard: the py-deps jobs, which the build needs, still need `checks` and `still-head`",
+        all({"checks", "still-head"} <= set(release["jobs"]["py-deps-build-" + n]["needs"]) for n in ("core", "mach", "lavapipe")))
     add("checks: release.yml's `checks` is a call of checks.yml with no `continue-on-error` and no `if` but the one that leaves out kind=red-on-old",
         release["jobs"]["checks"].get("uses") == "./.github/workflows/checks.yml"
         and release["jobs"]["checks"].get("if") == red_on_old.CHECKS_IF and "continue-on-error" not in release["jobs"]["checks"])

@@ -86,7 +86,7 @@ function handler(code, {dropdownOpen, consumed}) {
     },
   };
   Object.assign(win, {windowUtils, document});
-  const page = {contains: () => true, inWindow: (x, y) => ({x, y})};
+  const page = {contains: () => true, browser: {}, inBrowser: (x, y) => ({x, y})};
   let chain = Promise.resolve();
   Object.assign(object, {
     _ownEventIds: new Set(),

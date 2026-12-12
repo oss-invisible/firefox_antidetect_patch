@@ -1,17 +1,17 @@
 # network/doh
 
 Category: build, other
-Prefs: none (network.trr.* are Firefox's own; the build keeps network.trr.async_connInfo off and network.trr.exclude-etc-hosts false)
-Test: TestStealthTRRContext.*, TestStealthSessionResolver.* and StealthIceResolverContext.* (netwerk/test/gtest and dom/media/webrtc/transport/test/gtest, in the default gtest filter of the candidate): they run the functions the hooks call, with fake channels; the clone of a TRR load info keeps the context: gtest `TestStealthTRRContext.TheCloneOfATRRLoadInfoKeepsTheContext` and node `juggler/tests/doh_request_carries_the_context_of_its_lookup.test.mjs`
+Prefs: network.trr.stealth.contexts and network.trr.stealth.contexts-without-ipv6 (ours: declared by platform/prefs, written by juggler/TrrPrefs.js, read in the socket process too); the other network.trr.* are Firefox's own (the build keeps network.trr.async_connInfo off and network.trr.exclude-etc-hosts false)
+Test: TestStealthTRRContext.*, TestStealthSessionResolver.* (the flags of a lookup by the proxy of its context, and its family by the exit of its context: TheFamilyOfALookupIsTheExitsWhenItHasNoIPv6, TheHookGivesTheFamilyOfTheContextsExit) StealthIceResolverContext.* and StealthConnectTarget.* (netwerk/test/gtest and dom/media/webrtc/transport/test/gtest, in the default gtest filter of the candidate; StealthConnectTarget runs the real writer of the HTTP/1.1 CONNECT on a connection info that carries the literal, read back as the proxy reads it, the lookup on the real DNS service and the list of held transactions, each case with its control without the literal): they run the functions the hooks call, with fake channels; the clone of a TRR load info keeps the context: gtest `TestStealthTRRContext.TheCloneOfATRRLoadInfoKeepsTheContext` and node `juggler/tests/doh_request_carries_the_context_of_its_lookup.test.mjs`
 for the templates of the two channel classes (a failed lookup, a refused answer, a cancellation, a context with a proxy), a real channel for the context of a DoH request, a real socket transport for the TLS over a tunnel, and the socket process and the parent replayed in the order of sending for the message of the context (with the control: a constructor without its message has no context); the node
 tests of juggler/tests (HOOKS.json declares the hooks, and these tests assert the only entry and the order against Mozilla's statements): dns_has_no_gate_of_ours, doh_never_goes_direct_when_its_proxy_is_lost,
-doh_request_carries_the_context_of_its_lookup, proxy_info_leaves_name_resolution_to_the_browser,
+doh_request_carries_the_context_of_its_lookup, the_connect_of_a_proxied_tunnel_names_the_address_the_browser_resolved (the hooks of the HTTP/1.1 and HTTP/2 tunnels and of the manager, and the reason the HTTP/3 tunnel has none), proxy_info_leaves_name_resolution_to_the_browser,
 trr_connection_info_is_not_cached_in_this_build, etc_hosts_exclusion_is_off, http_proxy_credentials_are_sent_preemptively_for_doh,
 parental_controls_are_declared_off_where_the_os_is_read, doh_tunnel_is_not_shared_between_credentials,
 doh_request_on_the_main_thread_fails_closed, no_channel_leaves_before_the_session_proxy_is_decided,
 no_channel_leaves_before_the_network_observer_exists, no_ping_leaves_before_the_session_proxy_is_decided, no_lookup_asks_for_the_system_resolver, trr_follows_the_proxies_present,
 warnings_reach_a_sink_that_is_not_gated, the_ice_name_is_resolved_in_the_context_of_the_peer_connection, the_ocsp_request_keeps_the_context_of_the_page,
-the_profile_lock_looks_up_no_host_name, the_resolver_chooses_by_context, the_safebrowsing_completion_keeps_the_context_of_the_page, a_doh_request_answered_direct_is_ended,
+the_profile_lock_looks_up_no_host_name, the_resolver_chooses_by_context, the_context_list_matches_the_registry (both lists of contexts are what the registry says), an_ipv6_destination_has_one_entry_per_road (network/ipv6-literal; its DNS entry asserts the two lines of the resolver hook), the_safebrowsing_completion_keeps_the_context_of_the_page, a_doh_request_answered_direct_is_ended,
 a_channel_of_a_proxied_context_is_ended_when_its_proxy_lookup_fails
 
 ## What it does
@@ -33,6 +33,32 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
   (`SocketProcessParent::RecvStealthProxyLookupOrigin`) and the first statement of `RecvPProxyConfigLookupConstructor` takes it
   (`StealthTakeParkedTRRLookupContext`). The messages of one protocol arrive in the order they were sent, the take empties the slot and the next
   message overwrites it, so a lookup made in the parent process in between never reads it.
+- Behind an http or https proxy the tunnel goes to the address the browser resolved. A name is resolved by DoH through the proxy of the
+  context (as a SOCKS proxy is already sent the address), and the CONNECT of the two tunnels a session has (HTTP/1.1, HTTP/2) names that address
+  instead of the name, so the proxy resolves nothing of its own and the page's connection cannot end on an address the DoH answer does not
+  have. The address is kept in the connection info (`StealthConnectLiteral` in `nsHttpConnectionInfo`: state, address, the transactions held),
+  outside the hash key and the IPC; a clone made after a finished lookup keeps it (`StealthConnectCarryLiteral` in `nsHttpConnectionInfo::Clone`,
+  one anchor: a transaction told to leave HTTP/2 replaces its connection info by a clone). The first statement of
+  `nsHttpConnectionMgr::ProcessNewTransaction` (`StealthConnectTargetPending`) holds a transaction whose CONNECT must name an address until the
+  lookup is over; every transaction that meets the same connection info meanwhile waits on the same list, and the end of the lookup gives the whole list its
+  answer, once: each transaction goes through the manager again, or is closed with the error of the lookup (a name that does not resolve ends the
+  transaction; the CONNECT never falls back to the name). The lookup is the browser's own: `AsyncResolveNative` with the attributes of the
+  connection info and the flags of `DnsAndConnectSocket::SetupDnsFlags` (refresh, family, the TRR mode of the transaction, ignore SOCKS DNS), and its
+  answer is the first address of the record, with no retry on another. The IPv6 address a name resolved to is written between brackets in the
+  authority of every tunnel (RFC 3986): the HTTP/2 `:authority` is joined by hand by Mozilla, so its hook line chooses the host and
+  Mozilla's `NS_GenerateHostPort` writes it, called as it is with no port (the same function HTTP/1.1 gives the host to through
+  `GenerateHostPort`): no copy of its brackets or of its zone cut is ours. An origin the
+  browser does not replace (the URL already holds the address) keeps Mozilla's string: `StealthConnectAuthorityOf` returns it unchanged, so
+  its HTTP/2 `:authority` has no brackets, as in Mozilla's Firefox (Mozilla's own defect, not ours to fix: port-08). The HTTP/3 tunnel (`Http3StreamTunnel::TryActivating`) is not hooked: only a proxy of the type `masque` opens one
+  (`mIsHttp3ProxyConnection` is true only for it, `nsHttpConnectionInfo.cpp`), and a session never has one, because the protocol of Juggler admits
+  only `http`, `https`, `socks` and `socks4` for `setBrowserProxy` and `setContextProxy`; a node test fixes that reason and is red the day it changes.
+  A speculative connection to a name behind such a proxy waits for the same lookup
+  (`StealthConnectSpeculationPending`, first statement of `DoSpeculativeConnectionInternal`) and is made again through `DoSpeculativeConnection`
+  once the address is in the connection info; a lookup that fails lets it drop. The DoH server is not resolved by DoH (it would wait for itself): its
+  CONNECT goes to `network.trr.bootstrapAddr` when `TRRService::MaybeBootstrap` has one for it and the value is an address, and names the server
+  otherwise. What stays the name: the origin of the connection info (`Origin()`), the SNI and the certificate check, the Host of the request
+  inside the tunnel, the port; the plain-text http request through an http proxy is no CONNECT and keeps its absolute URI. A SOCKS proxy, no proxy,
+  the wildcard connection info of an HTTP/2 proxy, an HTTP/3 origin and an origin that is already an address need no lookup and are untouched.
 - Fail closed. A DoH request whose proxy lookup fails or cannot start ends with an error (`StealthTRRProxyFailure`) instead of
   failing over to DIRECT, which would send the name from the machine's own address. A cancellation keeps its own code.
 - Fail closed on the main thread too. With no socket process, or after a proxy 401/407, the DoH request is sent from the main thread by a
@@ -55,13 +81,20 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
   `network.trr.exclude-etc-hosts` is false (guarded by a test).
 - No lookup asks for the system resolver. Under TRR mode 3 a lookup that asks for the request mode "TRR disabled" is answered by the
   host's resolver anyway, so the request is resolved once, where every lookup enters the host resolver: `nsHostResolver::ResolveHost`
-  and `DetachCallback` (the two functions that build the key of a record from the caller's flags) call `StealthApplySessionFlags`
-  first (netwerk/dns/StealthSessionResolver: it puts the flags through `StealthFlagsFollowSession` from their address), which sets the two TRR mode bits by the proxy of the lookup's context. Only those bits:
+  and `DetachCallback` (the two functions that build the key of a record from the caller's flags and family) call `StealthApplySessionFlags`
+  first (netwerk/dns/StealthSessionResolver: it puts the flags through `StealthFlagsFollowSession` from their address, and gives the family, below), which sets the two TRR mode bits by the proxy of the lookup's context. Only those bits:
   `RESOLVE_DISABLE_TRR` and every other flag stay. The one request that keeps its mode is the DoH request's own lookup of its
   server's name (resolving it through DoH would wait for itself). Without a proxy the mode is 0 and nothing changes. The services
   that stay on as in retail (`NetworkConnectivityService`, the captive portal detection and its tab, the OCSP channels) are
   Mozilla's, byte for byte. The test pins the central hook, that those files carry no change from the release, and an allowlist of
   every remaining TRR-disabling occurrence in non-test source, each with its verdict.
+- The family of a lookup is the exit's. A lookup of a context whose exit has no IPv6 asks for IPv4 only, as the retail browser does on a machine with no IPv6 route; a context whose exit has IPv6 keeps both. The same two
+  lines of the hook give the family along with the flags: `StealthApplySessionFlags(aHost, aOriginAttributes, type, &flags, &af)` in `ResolveHost` and `StealthApplySessionFlags(host, aOriginAttributes, aType, &flags, &af)` in
+  `DetachCallback`, so `af` (a parameter of both) is the family the record key is built from after the hook, and a lookup and its cancellation build the same key. `StealthLookupFamily` (pure) is
+  what `nsDNSService::GetAFForLookup` gives with its IPv6 switch, with the fact of the exit in place of the pref: a standard lookup (the type is the default one) of any family but IPv4 (the unspecified one, and the
+  IPv6 one of the AAAA lookup of Happy Eyeballs, whose A records its filter then drops) becomes IPv4 when the exit has no IPv6; the lookup of another kind of record (HTTPS, TXT) has no family and keeps it; a
+  family the caller already chose as IPv4 stays. The fact is `StealthContextHasIPv6` of the lookup's user context (netwerk/base/StealthExitFamily, network/ipv6-literal): the exit of the proxy of a context
+  that has one, the launch's otherwise. The fact is read only for a standard lookup that has a family to give. No DNS pref is written for it: nothing in the engine writes `network.dns.disableIPv6`.
 - The name of an ICE server is resolved in the context of its PeerConnection. Without it `NrIceResolver` would hold default origin attributes, so the DoH
   request of the lookup of a `stun:` or `turn:` name would be left in the default user context. The resolver holds the attributes of the
   PeerConnection (`SetOriginAttributes` / `GetOriginAttributes`, defined in our file, and the member after `vtbl_`), given by `StealthIceResolverSetContext`, an
@@ -86,9 +119,13 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
   says the same for every channel whose user context is in the declared list of contexts with a proxy. A context with no proxy
   keeps Mozilla's behaviour.
 - The DoH prefs follow the proxies present. `juggler/TrrPrefs.js` derives them from the set of proxies the engine received (the
-  browser-wide one plus every live context's): with at least one, mode 3, `network.trr.exclude-etc-hosts` false and
-  `network.trr.excluded-domains` are set as user values; with none, exactly those three are cleared. The provider
-  (`network.trr.uri`, `network.trr.bootstrapAddr`) is the core's: the engine neither writes nor clears it, and turning DoH on while
+  browser-wide one plus every live context's): with at least one, four prefs are set as user values: `network.trr.exclude-etc-hosts` false, `network.trr.excluded-domains`,
+  `network.trr.stealth.contexts-without-ipv6` and the list `network.trr.stealth.contexts`; with none, exactly those four are cleared. The engine never writes `network.trr.mode` (the DoH service stays in mode 0, the
+  hook above decides per lookup); a user value of exactly 3 that an earlier version left is cleared when the provider is the core's. The list `network.trr.stealth.contexts-without-ipv6` is the second transport pref: the
+  decimal ids, ascending and once each, of the contexts with a proxy of their own whose record does not say `v6 === true` (the core measures the exit and sends `v6` with `Browser.setContextProxy`; absent means no IPv6;
+  the browser-wide proxy is never in it, the exit of the launch is the declaration's), which `StealthExitFamily` reads; a context that ended stays in it as its record said. The write order: turning on or changing, the list of the
+  proxied contexts goes last and the one without IPv6 just before it, so the engine knows the family of a context before the first list says the context is proxied; turning off, the list goes first, then the one without IPv6. The
+  provider (`network.trr.uri`, `network.trr.bootstrapAddr`) is the core's: the engine neither writes nor clears it, and turning DoH on while
   `network.trr.uri` is empty throws before any write, so the proxy command is refused and the previous proxy restored.
   `TargetRegistry` recomputes them at `Browser.setBrowserProxy` / `setNoBrowserProxy` (before the held channels are released),
   `BrowserContext.setProxy` and the end of a context.
@@ -120,6 +157,13 @@ Every hook is one line with the marker, in a form of the contract; HOOKS.json li
   argument is added to Mozilla's call).
 - `netwerk/protocol/http/nsHttpChannel.cpp`: an include; `NS_SUCCEEDED(StealthChannelProxyLookup(this, ResolveProxy()))` (one line rewritten) and an
   anchor `if (StealthChannelOnProxyAnswer(this, status, pi)) return NS_OK;` after `nsresult rv;` in `OnProxyAvailable`.
+- `netwerk/protocol/http/` (the tunnel to the resolved address): `Http2StreamTunnel.cpp` and `nsHttpConnection.cpp` each have an
+  include of ours in a block after Mozilla's and one rewritten line where the host of the CONNECT is chosen (`GenerateHeaders`,
+  `MakeConnectString`): `StealthConnectHost(...)` wraps Mozilla's own expression, which it returns as it is when the connection info holds no literal;
+  `nsHttpConnectionInfo.h` has the include, the accessor `StealthConnectLiteralOf()` and the member `mStealthConnectLiteral`;
+  `nsHttpConnectionInfo.cpp` has one anchor in `Clone`, `StealthConnectCarryLiteral(this, clone);`, after Mozilla's last copy of a field and before its
+  `MOZ_ASSERT(clone->Equals(this))`; `nsHttpConnectionMgr.cpp` has an include and two guards, the first statement of `ProcessNewTransaction` and of
+  `DoSpeculativeConnectionInternal`; `moz.build` lists `StealthConnectTarget.cpp`. Our source is `netwerk/protocol/http/StealthConnectTarget.{h,cpp}`.
 - `dom/media/webrtc/transport/nriceresolver.{h,cpp}`, `dom/media/webrtc/jsapi/MediaTransportHandler.cpp`: the resolver's origin attributes (the member after `vtbl_`, the two
   declarations of its accessors, defined in our file) and `StealthIceResolverSetContext(mDNSResolver, aProxyConfig);` after Mozilla's check of the ICE context in `SetProxyConfig`; the
   attributes of `resolve` are filled by `StealthIceResolverLookupAttributes(this, &attrs);` right after Mozilla's `OriginAttributes attrs;` (no Mozilla line rewritten);
@@ -140,7 +184,7 @@ Every hook is one line with the marker, in a form of the contract; HOOKS.json li
 - `toolkit/profile/moz.build`: one line, `DEFINES["MOZ_PROXY_BYPASS_PROTECTION"] = True`, after the list of sources. `nsProfileLock.cpp` is Mozilla's: the lookup of the machine's own
   host name in the Unix symlink lock (made at start-up, before any proxy is decided, through the system resolver) is already under that symbol, so the signature keeps 127.0.0.1.
   Only `nsProfileLock.cpp` reads the symbol in that directory (guarded by a test); the global option, which also changes a pref and the file picker, is not taken.
-- `netwerk/dns/nsHostResolver.cpp`: an include and the two first statements `StealthApplySessionFlags(..., &flags);`; `netwerk/dns/moz.build`: our sources.
+- `netwerk/dns/nsHostResolver.cpp`: an include and the two first statements `StealthApplySessionFlags(..., type, &flags, &af);` (a notice each: the flags and the family are the lookup's own `flags` and `af`, passed by address); `netwerk/dns/moz.build`: our sources.
 - `toolkit/components/parentalcontrols/nsParentalControlsServiceWin.cpp`: an include and the guard `if (StealthParentalControlsDeclared()) return;` as the first statement of the constructor
   (the Default, Cocoa and Android files are Mozilla's: those OSes are never the persona, or read no host).
 - `modules/libpref/init/StaticPrefList.yaml` (the file is owned by fingerprint/webgpu/adapter-declaration), `network.trr.request_timeout_ms`: the value line carries the TRR-only timeout (30000); a proxied lookup is TRR_ONLY per request in global mode 0.
@@ -151,11 +195,11 @@ Every hook is one line with the marker, in a form of the contract; HOOKS.json li
   `StealthEnterTRRLookupContext();` first in `Create`, `StealthApplyTRRLookupContext(channel, &rv)` after Mozilla's channel creation in `DoProxyResolve`,
   `StealthSendTRRLookupContext(socketChild);` right before the constructor in `ProxyConfigLookupChild::Create`, the declaration of `RecvStealthProxyLookupOrigin`
   (defined in `StealthTRRContext.cpp`) and `StealthTakeParkedTRRLookupContext(this);` first in `RecvPProxyConfigLookupConstructor`),
-  `netwerk/test/gtest/moz.build` (network/socks). Their lines are tagged `STEALTH-HOOK(network/doh)`. The Juggler files of the pending
+  `netwerk/test/gtest/moz.build` (network/socks). Their lines are tagged `STEALTH-HOOK(network/doh)`. `Browser.setContextProxy` carries the field `v6` (Protocol.js, BrowserHandler.js, TargetRegistry.js, which automation/juggler owns). The Juggler files of the pending
   filter (NetworkObserver.js, TargetRegistry.js, Protocol.js, BrowserHandler.js, Juggler.js, SessionRoute.js) belong to automation/juggler.
 
 ## Our own files
 
 - `netwerk/ipc/StealthTRRContext.{h,cpp}`, `toolkit/components/parentalcontrols/StealthParentalControls.h`,
-  `netwerk/dns/StealthSessionResolver.{h,cpp}`, `netwerk/dns/StealthTRRRequest.{h,cpp}`, `netwerk/test/gtest/{TestStealthTRRContext,TestStealthSessionResolver}.cpp`,
+  `netwerk/dns/StealthSessionResolver.{h,cpp}`, `netwerk/dns/StealthTRRRequest.{h,cpp}`, `netwerk/protocol/http/StealthConnectTarget.{h,cpp}`, `netwerk/test/gtest/{TestStealthTRRContext,TestStealthSessionResolver,TestStealthConnectTarget}.cpp`,
   `dom/media/webrtc/transport/StealthIceResolverContext.{h,cpp}`, `dom/media/webrtc/transport/test/gtest/TestStealthIceResolverContext.cpp`, `juggler/EarlyProxyHold.js`, `juggler/TrrPrefs.js`, and the node tests above.

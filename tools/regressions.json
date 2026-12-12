@@ -46,7 +46,7 @@
   "added": "2026-12-01"
  },
  {
-  "test": "platform/ci/src/scripts/ci/test_latitude_node.py::test_send_closed_refuses_an_unpinned_connection",
+  "test": "platform/ci/src/scripts/ci/test_no_rented_node.py::test_the_closed_directories_go_down_no_connection_to_a_rented_node",
   "os": [
    "linux",
    "windows"
@@ -54,10 +54,15 @@
   "defect": "the closed directories (source files of the build) were sent down the first ssh connection to the node, which takes any host key and is pinned only after the bootstrap, so they could go to an unverified host",
   "fix": "oss-invisible/firefox_antidetect_patch@0523ab7f42c6a7bf7435c91e11504cce4f6eb905",
   "pr": "oss-invisible/firefox_antidetect_patch#108",
-  "added": "2026-12-03"
+  "added": "2026-12-03",
+  "replaced": {
+   "old": "platform/ci/src/scripts/ci/test_latitude_node.py::test_send_closed_refuses_an_unpinned_connection",
+   "why": "the rented node is gone (the build legs run on Ubicloud's managed runners): the test that held its fix becomes the test that refuses its machinery back",
+   "pr": "oss-invisible/firefox_antidetect_patch#119"
+  }
  },
  {
-  "test": "platform/ci/src/scripts/ci/test_latitude_node.py::test_the_node_job_pins_the_host_key_before_any_send_closed",
+  "test": "platform/ci/src/scripts/ci/test_no_rented_node.py::test_no_node_job_is_left_to_send_the_closed_directories_before_its_key_is_pinned",
   "os": [
    "linux",
    "windows"
@@ -65,7 +70,12 @@
   "defect": "the closed directories (source files of the build) were sent down the first ssh connection to the node, which takes any host key and is pinned only after the bootstrap, so they could go to an unverified host",
   "fix": "oss-invisible/firefox_antidetect_patch@0523ab7f42c6a7bf7435c91e11504cce4f6eb905",
   "pr": "oss-invisible/firefox_antidetect_patch#108",
-  "added": "2026-12-03"
+  "added": "2026-12-03",
+  "replaced": {
+   "old": "platform/ci/src/scripts/ci/test_latitude_node.py::test_the_node_job_pins_the_host_key_before_any_send_closed",
+   "why": "the rented node is gone (the build legs run on Ubicloud's managed runners): the test that held its fix becomes the test that refuses its machinery back",
+   "pr": "oss-invisible/firefox_antidetect_patch#119"
+  }
  },
  {
   "test": "gtest:StealthGzipHeader.HelloIsTheBytesOfRetailWindows",
@@ -149,7 +159,7 @@
   "added": "2026-12-07"
  },
  {
-  "test": "platform/ci/src/scripts/ci/test_latitude_node.py::test_an_api_that_does_not_answer_the_first_look_of_up_is_waited_and_the_node_comes_up",
+  "test": "platform/ci/src/scripts/ci/test_no_rented_node.py::test_no_rented_node_is_ordered_so_no_outage_of_its_api_fails_a_leg",
   "os": [
    "linux",
    "windows"
@@ -157,10 +167,15 @@
   "defect": "candidate 47849026635 failed at its node job: GET /servers answered 503 'no available server' for the Client's 30 s at the first look of up (clear_leftovers), and up gave up, while the same run waits 70 minutes for a slot",
   "fix": "oss-invisible/firefox_antidetect_patch@b2057d73106c45bd2bde8c81c47097b1fc354c32",
   "pr": "oss-invisible/firefox_antidetect_patch#113",
-  "added": "2026-12-07"
+  "added": "2026-12-07",
+  "replaced": {
+   "old": "platform/ci/src/scripts/ci/test_latitude_node.py::test_an_api_that_does_not_answer_the_first_look_of_up_is_waited_and_the_node_comes_up",
+   "why": "the rented node is gone (the build legs run on Ubicloud's managed runners): the test that held its fix becomes the test that refuses its machinery back",
+   "pr": "oss-invisible/firefox_antidetect_patch#119"
+  }
  },
  {
-  "test": "platform/ci/src/scripts/ci/test_latitude_node.py::test_an_api_that_does_not_answer_the_locations_of_the_plan_is_waited_too",
+  "test": "platform/ci/src/scripts/ci/test_no_rented_node.py::test_no_plan_of_a_rented_node_is_read_so_no_outage_of_its_locations_fails_a_leg",
   "os": [
    "linux",
    "windows"
@@ -168,7 +183,12 @@
   "defect": "the same 30 s outage on GET /plans (the locations of the plan, read before the order) failed up as well, while the same run waits 70 minutes for a slot",
   "fix": "oss-invisible/firefox_antidetect_patch@b2057d73106c45bd2bde8c81c47097b1fc354c32",
   "pr": "oss-invisible/firefox_antidetect_patch#113",
-  "added": "2026-12-07"
+  "added": "2026-12-07",
+  "replaced": {
+   "old": "platform/ci/src/scripts/ci/test_latitude_node.py::test_an_api_that_does_not_answer_the_locations_of_the_plan_is_waited_too",
+   "why": "the rented node is gone (the build legs run on Ubicloud's managed runners): the test that held its fix becomes the test that refuses its machinery back",
+   "pr": "oss-invisible/firefox_antidetect_patch#119"
+  }
  },
  {
   "test": "tools/tests/test_not_on_tests_follows_the_sources.py::test_every_named_gtest_a_leg_does_not_build_is_in_not_on_tests_of_that_leg",
@@ -268,5 +288,237 @@
   "fix": "oss-invisible/firefox_antidetect_patch@5df3a5c4cb0e27322bbabc33fdd79b7e54ed870f",
   "pr": "oss-invisible/firefox_antidetect_patch#121",
   "added": "2026-12-11"
+ },
+ {
+  "test": "gtest:StealthDeclaredNetwork.TheIPv6HostAddressIsNeverComposedFromTheDeclaration",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the IPv6 host address of WebRTC was composed from the declaration, not the address the engine observed on the exit by STUN (E1)",
+  "fix": "oss-invisible/firefox_antidetect_patch@2d97f6809025dfc2cd5230213bfd031f121b605c",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/48710380649",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthDeclaredNetwork.AContextWithAProxyOfItsOwnTakesTheExitOfItsProxyNotTheLaunchs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a context with a proxy of its own took the exit of the launch's proxy, not its own (E3; the same test is the subject of the Close row, see notes)",
+  "fix": "oss-invisible/firefox_antidetect_patch@2d97f6809025dfc2cd5230213bfd031f121b605c",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/48710380649",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthDeclaredNetwork.AContextsTransportIsClosedBeforeTheDescriptorItWasGivenSoTheRetriedInitNeverAttachesIt",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the gtest of a context's exit closed the descriptor it handed to InitWithConnectedSocket before it closed the transport, so the MSG_RETRY_INIT_SOCKET that call posted attached a closed descriptor and the gtest crashed (SIGSEGV in PR_GetIdentitiesLayer from nsSocketTransport::InitiateSocket -> AttachSocket); the transport is now closed first, and a closed transport is no longer alive",
+  "fix": "oss-invisible/firefox_antidetect_patch@b1736d9650d2aaa72720a7c41d3463c698c1030f",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/48855031059",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheAuthorityOfTheAddressWePutIsWhatNSGenerateHostPortWritesForTheSameHost",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the HTTP/2 CONNECT :authority of the address we put was written by our own bracket and zone cut (StealthConnectAuthorityHost), not by Mozilla's NS_GenerateHostPort",
+  "fix": "oss-invisible/firefox_antidetect_patch@d7a23ec9ba203362d142265f081bf35efcdafd11",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/48825479853",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthWebGPUBundledVulkan.StartupLeavesTheDriverToTheFirstServer",
+  "os": [
+   "linux"
+  ],
+  "defect": "startup mapped the bundled Vulkan driver into the main process, about 20 MiB of resident memory for a browser whose pages never use WebGPU; Firefox loads Vulkan at the first adapter request",
+  "fix": "oss-invisible/firefox_antidetect_patch@b6434130b63ccd17dd2e1683849b992a7f39b9a4",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/48824408396",
+  "red_kind": "test-on-base",
+  "why_os": "the bundled Vulkan driver (lavapipe) is WebGPU's driver on Linux only; Windows answers with D3D12 or WARP and bundles no Vulkan"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_github_lists_are_whole.py::test_reuse_run_finds_source_commit_on_the_second_page_of_a_run_with_176_artifacts",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "reuse_run.py read only the first page (100) of a run's artifacts; a candidate has 176 and source-commit and asset-linux-x86_64 were on page 2, so a push to main never reused a green candidate's build (run 48447100097 compiled again the tree e5ef0a40 of candidate 48417027834)",
+  "fix": "oss-invisible/firefox_antidetect_patch@7009abfb441790c1c3447ae0e7735ecad1ae45d5",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_github_lists_are_whole.py::test_green_runs_reads_past_the_30th_green_run",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "reuse_run.py looked at the 30 most recent green runs only, so a green run within MAX_AGE_DAYS that built the tree but was older than the 30th was never reused",
+  "fix": "oss-invisible/firefox_antidetect_patch@7009abfb441790c1c3447ae0e7735ecad1ae45d5",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_github_lists_are_whole.py::test_supersede_going_runs_lists_every_run_going",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "supersede.py going_runs read one page of 100 runs per status, so an older candidate past the 100th was never superseded",
+  "fix": "oss-invisible/firefox_antidetect_patch@7009abfb441790c1c3447ae0e7735ecad1ae45d5",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_github_lists_are_whole.py::test_supersede_reads_all_the_jobs_of_the_older_run_before_it_cancels_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "supersede.py read one page of 100 jobs of an older run; a candidate has 123, so a leg compiling after the 100th job was not seen and the run was cancelled with its compile cache unsaved",
+  "fix": "oss-invisible/firefox_antidetect_patch@7009abfb441790c1c3447ae0e7735ecad1ae45d5",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "tools/tests/test_github_lists_are_whole_or_named.py::test_the_series_reads_every_github_list_whole_or_by_name",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "nothing checked that a script or workflow of the series reads a GitHub list whole or by exact name: seven reads of one page (reuse_run.py, latitude_node.py, supersede.py) went unseen until run 48447100097",
+  "fix": "oss-invisible/firefox_antidetect_patch@7009abfb441790c1c3447ae0e7735ecad1ae45d5",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_objects_first.py::test_NOT_ON_TESTS_is_what_the_series_list_says_and_no_table_of_the_file",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "NOT_ON_TESTS of gtest_run.py was a table written by hand (one row justified by a comment), so a new test built on one platform in a suite of both needed a hand row and nothing derived it (candidate 48257879159)",
+  "fix": "oss-invisible/firefox_antidetect_patch@7009abfb441790c1c3447ae0e7735ecad1ae45d5",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_objects_first.py::test_no_module_docstring_of_scripts_ci_says_a_paragraph_twice",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the docstring of gtest_run.py said the --red-is-data paragraph twice",
+  "fix": "oss-invisible/firefox_antidetect_patch@7009abfb441790c1c3447ae0e7735ecad1ae45d5",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "tools/tests/test_gtest_list_every_suite.py::test_a_test_under_ifdef_xp_win_in_a_suite_of_both_platforms_is_a_windows_only_test",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "gtest-list --write did not write the tests a suite of both platforms builds on one platform only, so NOT_ON_TESTS of gtest_run.py could not be derived and was a hand table",
+  "fix": "oss-invisible/firefox_antidetect_patch@bf89059f49e1fb8a31c18da33c4c20110a76206d",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "tools/tests/test_gtest_list_every_suite.py::test_a_test_in_a_directory_a_moz_build_above_it_builds_on_linux_only_is_a_list_entry_with_the_tree",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a test kept off a platform only by a Mozilla moz.build above its directory (StealthBranding.SandboxPolicyAllowsTheDeclaredArchive, security/sandbox/moz.build) was excused by a comment above the hand table, not derived",
+  "fix": "oss-invisible/firefox_antidetect_patch@bf89059f49e1fb8a31c18da33c4c20110a76206d",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheHttp2AuthorityOfAnOriginWeDoNotReplaceIsMozillasString",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the HTTP/2 :authority of an origin the browser does not replace was bracketed as an IPv6 literal, where Mozilla's string has no brackets",
+  "fix": "oss-invisible/firefox_antidetect_patch@2b5cd7c69d09d77442cce46203eb4f1c95b9a883",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-11",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/48873885748",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "tools/tests/test_gate_wrapper_checkout_has_main.py::test_the_wrapper_checkout_of_a_leg_is_followed_by_the_fetch_of_main_into_origin_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wrapper-e2e legs of the gate checked the wrapper out one commit deep with no main, so the wrapper's tests that read origin/main (tests/test_differences_have_a_stock_test.py) were red on every wrapper.unit.* leg (candidate 48882421045, job 150370461030)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b4ed96ed9f127bb733fe16159139423e57f12964",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-12"
+ },
+ {
+  "test": "tools/tests/test_gate_wrapper_checkout_has_main.py::test_every_leg_of_the_job_runs_the_fetch_and_the_checkout_stays_one_commit_deep",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the wrapper-e2e legs of the gate checked the wrapper out one commit deep with no main, so the wrapper's tests that read origin/main (tests/test_differences_have_a_stock_test.py) were red on every wrapper.unit.* leg (candidate 48882421045, job 150370461030)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b4ed96ed9f127bb733fe16159139423e57f12964",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-12"
+ },
+ {
+  "test": "tools/tests/test_package_ab_checkout_fetches_only_what_it_reads.py::test_the_series_checkout_is_one_commit_deep_without_tags",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "package-ab checked out the series with fetch-depth 0 (every branch and tag) though it reads two commits by sha, main and the checkout's tree: 10 min 38 s, and the job was cancelled at its 15 minutes (run 48882421045, job 150369918065)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b4ed96ed9f127bb733fe16159139423e57f12964",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-12"
+ },
+ {
+  "test": "tools/tests/test_package_ab_checkout_fetches_only_what_it_reads.py::test_main_is_fetched_one_commit_deep_before_the_series_tests_read_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "package-ab checked out the series with fetch-depth 0 (every branch and tag) though it reads two commits by sha, main and the checkout's tree: 10 min 38 s, and the job was cancelled at its 15 minutes (run 48882421045, job 150369918065)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b4ed96ed9f127bb733fe16159139423e57f12964",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-12"
+ },
+ {
+  "test": "tools/tests/test_package_ab_checkout_fetches_only_what_it_reads.py::test_a_commit_the_checkout_lacks_is_fetched_one_commit_deep",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "package-ab checked out the series with fetch-depth 0 (every branch and tag) though it reads two commits by sha, main and the checkout's tree: 10 min 38 s, and the job was cancelled at its 15 minutes (run 48882421045, job 150369918065)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b4ed96ed9f127bb733fe16159139423e57f12964",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-12"
  }
 ]

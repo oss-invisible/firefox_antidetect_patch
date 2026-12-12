@@ -245,8 +245,10 @@ function networkReach() {
     for (const nr of page.pageNetwork._interceptedRequests.values())
       held.push(`${pageOf(page.pageNetwork)} request ${nr.requestId}`);
     for (const [requestId, response] of page.pageNetwork._responseStorage._responses) {
-      if (response.body && response.body.length)
-        bodies.push(`${pageOf(page.pageNetwork)} request ${requestId} (${response.body.length} chars)`);
+      // An entry holds the length of its body on disk (`size`); before the bodies went to disk it held the string itself.
+      const held = response.size || (response.body && response.body.length);
+      if (held)
+        bodies.push(`${pageOf(page.pageNetwork)} request ${requestId} (${held} bytes)`);
     }
   }
   // The roots that outlive a page: the observer's two maps, then everything else a registry or a service of the
@@ -263,7 +265,7 @@ function networkReach() {
   const pageNetworks = new Set(run.pages.map(p => p.pageNetwork));
   const heldRequests = new Set(run.pages.flatMap(p => [...p.pageNetwork._interceptedRequests.values()]));
   const storagesWithBodies = new Set(run.pages.map(p => p.pageNetwork._responseStorage)
-      .filter(storage => [...storage._responses.values()].some(response => response.body && response.body.length)));
+      .filter(storage => [...storage._responses.values()].some(response => response.size || (response.body && response.body.length))));
   return {
     networks: networks.map(pageOf),
     networksChain: chain(object => pageNetworks.has(object)),

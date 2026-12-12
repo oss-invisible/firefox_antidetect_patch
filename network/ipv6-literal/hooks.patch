@@ -1,12 +1,12 @@
 diff --git a/netwerk/base/moz.build b/netwerk/base/moz.build
-index dde0f0da60377e61b8987663f87304ebd63b4958..806f98c386c85dc439725b36af300bc7e417066e 100644
+index dde0f0da60377e61b8987663f87304ebd63b4958..f0952a3c483b46f33981fa94edac6a798bc83474 100644
 --- a/netwerk/base/moz.build
 +++ b/netwerk/base/moz.build
 @@ -257,6 +257,7 @@ UNIFIED_SOURCES += [
      "TLSServerSocket.cpp",
      "TRRLoadInfo.cpp",
  ]
-+UNIFIED_SOURCES += ["StealthIPv6Literal.cpp"]  # STEALTH-HOOK(network/ipv6-literal)
++UNIFIED_SOURCES += ["StealthExitFamily.cpp", "StealthIPv6Literal.cpp"]  # STEALTH-HOOK(network/ipv6-literal)
  
  if CONFIG["FUZZING"]:
      SOURCES += [
@@ -44,6 +44,27 @@ index ed81b052e28a78315dfc21115e2f794e11c5b146..47461bf28529609f80c0788fa317a97a
    friend class nsSocketOutputStream;
    friend class TLSServerSocket;
  
+diff --git a/netwerk/protocol/http/HttpConnectionUDP.cpp b/netwerk/protocol/http/HttpConnectionUDP.cpp
+index db77675dde60519f368e358f524da8fa0344d666..d3dc6cc989a7bf0369c2de04ec2dd5d27387542a 100644
+--- a/netwerk/protocol/http/HttpConnectionUDP.cpp
++++ b/netwerk/protocol/http/HttpConnectionUDP.cpp
+@@ -34,6 +34,8 @@
+ #include "nsStringStream.h"
+ #include "nsThreadUtils.h"
+ 
++#include "StealthIPv6Literal.h"  // STEALTH-HOOK(network/ipv6-literal)
++
+ namespace mozilla {
+ namespace net {
+ 
+@@ -303,6 +305,7 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
+                                        const NetAddr& aPeerAddr,
+                                        nsIInterfaceRequestor* callbacks,
+                                        uint32_t caps, bool isInTunnel) {
++  if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return NS_ERROR_CONNECTION_REFUSED;  // STEALTH-HOOK(network/ipv6-literal)
+   mSocket = aSocket;
+ 
+   if (mConnInfo && mConnInfo->GetIsTrrServiceChannel()) {
 diff --git a/netwerk/socket/nsSOCKSIOLayer.cpp b/netwerk/socket/nsSOCKSIOLayer.cpp
 index de33c4c1c0344437db3e6041bbb5c461a7cc0be9..74d705860f2021ada0044a9d1c90425ec3607162 100644
 --- a/netwerk/socket/nsSOCKSIOLayer.cpp

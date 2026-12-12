@@ -9,25 +9,35 @@
 // the host resolver with. The suite is TestStealthSessionResolver, which the
 // candidate's gtest filter runs.
 
+#include "../../base/StealthExitFamily.h"
 #include "StealthSessionResolver.h"
 #include "TRRLoadInfo.h"
 #include "TRRService.h"
 #include "gtest/gtest.h"
+#include "mozilla/Monitor.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/gtest/MozAssertions.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsCOMPtr.h"
+#include "nsHostRecord.h"
+#include "nsHostResolver.h"
 #include "nsIContentPolicy.h"
 #include "nsIDNSService.h"
 #include "nsILoadInfo.h"
+#include "nsINativeDNSResolverOverride.h"
 #include "nsIProtocolProxyService.h"
 #include "nsIProxyInfo.h"
 #include "nsIRequest.h"
 #include "nsNetCID.h"
 #include "nsServiceManagerUtils.h"
 #include "nsString.h"
+#include "nsTArray.h"
+#include "nsThreadUtils.h"
+#include "prnetdb.h"
 
 using namespace mozilla::net;
+using mozilla::MonitorAutoLock;
 using mozilla::OriginAttributes;
 using mozilla::Preferences;
 
@@ -311,10 +321,12 @@ TEST(TestStealthSessionResolver, TheHookAppliesTheFlagsThroughTheirAddress)
   plain.mUserContextId = 3;
 
   nsIDNSService::DNSFlags flags = given;
-  StealthApplySessionFlags("a.test"_ns, proxied, &flags);
+  uint16_t af = PR_AF_UNSPEC;
+  StealthApplySessionFlags("a.test"_ns, proxied, nsIDNSService::RESOLVE_TYPE_DEFAULT, &flags, &af);
   EXPECT_EQ(flags, StealthFlagsFollowSession("a.test"_ns, proxied, given));
   nsIDNSService::DNSFlags other = given;
-  StealthApplySessionFlags("a.test"_ns, plain, &other);
+  uint16_t otherAf = PR_AF_UNSPEC;
+  StealthApplySessionFlags("a.test"_ns, plain, nsIDNSService::RESOLVE_TYPE_DEFAULT, &other, &otherAf);
   EXPECT_EQ(other, StealthFlagsFollowSession("a.test"_ns, plain, given));
   if (TRRService::Get()) {
     EXPECT_EQ(flags, WithMode(nsIRequest::TRR_ONLY_MODE, nsIDNSService::RESOLVE_BYPASS_CACHE))
@@ -331,4 +343,279 @@ TEST(TestStealthSessionResolver, TheHookAppliesTheFlagsThroughTheirAddress)
   } else {
     Preferences::ClearUser("network.trr.stealth.contexts");
   }
+}
+
+// The family of a lookup, pure: what GetAFForLookup gives with the pref, with the
+// fact of the exit in its place. A standard lookup of any family but IPv4 (no
+// family, or the IPv6 one of the AAAA lookup of Happy Eyeballs) is IPv4 when the
+// exit has no IPv6; the lookup of another kind of record has no
+// family (0) and keeps it; and the negative control, an exit that has IPv6,
+// changes nothing.
+TEST(TestStealthSessionResolver, TheFamilyOfALookupIsTheExitsWhenItHasNoIPv6)
+{
+  EXPECT_EQ(StealthLookupFamily(PR_AF_UNSPEC, nsIDNSService::RESOLVE_TYPE_DEFAULT, false), PR_AF_INET);
+  EXPECT_EQ(StealthLookupFamily(PR_AF_UNSPEC, nsIDNSService::RESOLVE_TYPE_DEFAULT, true), PR_AF_UNSPEC);
+  for (uint16_t type : {nsIDNSService::RESOLVE_TYPE_TXT, nsIDNSService::RESOLVE_TYPE_HTTPSSVC}) {
+    EXPECT_EQ(StealthLookupFamily(PR_AF_UNSPEC, type, false), PR_AF_UNSPEC) << "type " << type;
+    EXPECT_EQ(StealthLookupFamily(PR_AF_UNSPEC, type, true), PR_AF_UNSPEC) << "type " << type;
+  }
+  // A family the caller already chose is not widened or narrowed.
+  EXPECT_EQ(StealthLookupFamily(PR_AF_INET, nsIDNSService::RESOLVE_TYPE_DEFAULT, true), PR_AF_INET);
+  EXPECT_EQ(StealthLookupFamily(PR_AF_INET, nsIDNSService::RESOLVE_TYPE_DEFAULT, false), PR_AF_INET);
+  // The AAAA lookup of Happy Eyeballs (af = IPv6) looks up IPv4 when the exit has no IPv6, and stays IPv6 when it has.
+  EXPECT_EQ(StealthLookupFamily(PR_AF_INET6, nsIDNSService::RESOLVE_TYPE_DEFAULT, false), PR_AF_INET);
+  EXPECT_EQ(StealthLookupFamily(PR_AF_INET6, nsIDNSService::RESOLVE_TYPE_DEFAULT, true), PR_AF_INET6);
+  // Another kind of record has no family and keeps whatever it has.
+  EXPECT_EQ(StealthLookupFamily(PR_AF_INET6, nsIDNSService::RESOLVE_TYPE_HTTPSSVC, false), PR_AF_INET6);
+}
+
+// The hook of nsHostResolver::ResolveHost and DetachCallback gives the family by
+// context: the context whose proxy has no IPv6 looks up IPv4 only, the one whose
+// proxy has it keeps both, and the two lines of the hook answer the same.
+TEST(TestStealthSessionResolver, TheHookGivesTheFamilyOfTheContextsExit)
+{
+  nsAutoCString oldProxied, oldWithout;
+  const bool hadProxied = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.contexts", oldProxied));
+  const bool hadWithout = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.contexts-without-ipv6", oldWithout));
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", "6"_ns), NS_OK);
+
+  const nsIDNSService::DNSFlags given = nsIDNSService::RESOLVE_DEFAULT_FLAGS;
+  auto familyOf = [&](uint32_t aContext, uint16_t aType) {
+    OriginAttributes attrs;
+    attrs.mUserContextId = aContext;
+    nsIDNSService::DNSFlags flags = given;
+    uint16_t af = PR_AF_UNSPEC;
+    StealthApplySessionFlags("a.test"_ns, attrs, aType, &flags, &af);
+    return af;
+  };
+  // Context 6: a proxy whose exit has no IPv6. Context 7: a proxy that has it.
+  EXPECT_EQ(familyOf(6, nsIDNSService::RESOLVE_TYPE_DEFAULT), PR_AF_INET);
+  EXPECT_EQ(familyOf(7, nsIDNSService::RESOLVE_TYPE_DEFAULT), PR_AF_UNSPEC);
+  // The lookup of an HTTPS record has no family in either.
+  EXPECT_EQ(familyOf(6, nsIDNSService::RESOLVE_TYPE_HTTPSSVC), PR_AF_UNSPEC);
+  EXPECT_EQ(familyOf(7, nsIDNSService::RESOLVE_TYPE_HTTPSSVC), PR_AF_UNSPEC);
+  // A context with no proxy takes the launch's fact.
+  EXPECT_EQ(familyOf(3, nsIDNSService::RESOLVE_TYPE_DEFAULT),
+            StealthLaunchExitHasIPv6() ? PR_AF_UNSPEC : PR_AF_INET);
+  // The AAAA lookup of Happy Eyeballs: IPv4 for the exit without IPv6, IPv6 for the one with.
+  auto aaaaFamilyOf = [&](uint32_t aContext) {
+    OriginAttributes attrs;
+    attrs.mUserContextId = aContext;
+    nsIDNSService::DNSFlags flags = given;
+    uint16_t af = PR_AF_INET6;
+    StealthApplySessionFlags("a.test"_ns, attrs, nsIDNSService::RESOLVE_TYPE_DEFAULT, &flags, &af);
+    return af;
+  };
+  EXPECT_EQ(aaaaFamilyOf(6), PR_AF_INET);
+  EXPECT_EQ(aaaaFamilyOf(7), PR_AF_INET6);
+
+  if (hadProxied) {
+    Preferences::SetCString("network.trr.stealth.contexts", oldProxied);
+  } else {
+    Preferences::ClearUser("network.trr.stealth.contexts");
+  }
+  if (hadWithout) {
+    Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", oldWithout);
+  } else {
+    Preferences::ClearUser("network.trr.stealth.contexts-without-ipv6");
+  }
+}
+
+namespace {
+
+// A listener of a lookup that keeps every answer it gets. One that holds the thread (aHoldsTheThread) does not return from its
+// first answer on a resolver thread until the test lets it: the resolver of the test has one thread, so a lookup queued behind it
+// stays queued, whatever the machine does meanwhile (a state the test makes, no wait for a time).
+class RecordingResolveCallback final : public nsResolveHostCallback {
+ public:
+  NS_DECL_THREADSAFE_ISUPPORTS
+
+  explicit RecordingResolveCallback(bool aHoldsTheThread)
+      : mMonitor("TestStealthSessionResolver.RecordingResolveCallback"), mHoldsTheThread(aHoldsTheThread) {}
+
+  void OnResolveHostComplete(nsHostResolver* aResolver, nsHostRecord* aRecord, nsresult aStatus, bool aFromStaleCache) override {
+    MonitorAutoLock lock(mMonitor);
+    mStatuses.AppendElement(aStatus);
+    mMonitor.NotifyAll();
+    // Never on the main thread: an answer given there (a cache hit) must not block the test that would let it go.
+    if (mHoldsTheThread && !NS_IsMainThread()) {
+      while (!mReleased) {
+        lock.Wait();
+      }
+    }
+  }
+
+  bool EqualsAsyncListener(nsIDNSListener* aListener) override { return false; }
+
+  size_t SizeOfIncludingThis(mozilla::MallocSizeOf aMallocSizeOf) const override { return aMallocSizeOf(this); }
+
+  // Blocks until the first answer has come: the resolver's thread is then inside this callback.
+  void WaitForTheFirstAnswer() {
+    MonitorAutoLock lock(mMonitor);
+    while (mStatuses.IsEmpty()) {
+      lock.Wait();
+    }
+  }
+
+  void LetTheThreadGo() {
+    MonitorAutoLock lock(mMonitor);
+    mReleased = true;
+    mMonitor.NotifyAll();
+  }
+
+  nsTArray<nsresult> Statuses() {
+    MonitorAutoLock lock(mMonitor);
+    return mStatuses.Clone();
+  }
+
+ private:
+  ~RecordingResolveCallback() = default;
+
+  mozilla::Monitor mMonitor;
+  const bool mHoldsTheThread;
+  nsTArray<nsresult> mStatuses MOZ_GUARDED_BY(mMonitor);
+  bool mReleased MOZ_GUARDED_BY(mMonitor) = false;
+};
+
+NS_IMPL_ISUPPORTS0(RecordingResolveCallback)
+
+// An unsigned pref put back as it was.
+class PrefRestorer {
+ public:
+  explicit PrefRestorer(const char* aName)
+      : mName(aName), mHadUserValue(Preferences::HasUserValue(aName)), mOld(Preferences::GetUint(aName)) {}
+  ~PrefRestorer() {
+    if (mHadUserValue) {
+      Preferences::SetUint(mName, mOld);
+    } else {
+      Preferences::ClearUser(mName);
+    }
+  }
+
+ private:
+  const char* mName;
+  const bool mHadUserValue;
+  const uint32_t mOld;
+};
+
+// A string pref put back as it was.
+class CStringPrefRestorer {
+ public:
+  explicit CStringPrefRestorer(const char* aName) : mName(aName), mHadValue(NS_SUCCEEDED(Preferences::GetCString(aName, mOld))) {}
+  ~CStringPrefRestorer() {
+    if (mHadValue) {
+      Preferences::SetCString(mName, mOld);
+    } else {
+      Preferences::ClearUser(mName);
+    }
+  }
+
+ private:
+  const char* mName;
+  nsAutoCString mOld;
+  const bool mHadValue;
+};
+
+// The resolver of the test and the listener that holds its only thread. However the test ends, the thread is let go and the resolver
+// shut down before the resolver is released: an assertion that fails must not leave a thread inside a callback.
+struct ResolverWithItsThreadHeld {
+  RefPtr<nsHostResolver> mResolver;
+  RefPtr<RecordingResolveCallback> mHeld = new RecordingResolveCallback(true);
+  bool mShutDown = false;
+
+  ~ResolverWithItsThreadHeld() { Finish(); }
+
+  void Finish() {
+    if (mResolver && !mShutDown) {
+      mShutDown = true;
+      mHeld->LetTheThreadGo();
+      mResolver->Shutdown();
+    }
+  }
+};
+
+bool IsTheCancellationOnly(const nsTArray<nsresult>& aStatuses) { return aStatuses.Length() == 1 && aStatuses[0] == NS_ERROR_ABORT; }
+
+}  // namespace
+
+// The hook of nsHostResolver::DetachCallback (STEALTH-HOOK(network/doh)): a lookup of a context whose exit has no IPv6 is made for
+// IPv4 by the hook of ResolveHost, and the cancellation, which nsDNSAsyncRequest::Cancel makes with the flags and the family the lookup
+// was asked with (before the hook), must find the record of that lookup, so it computes the same key. The lookup is made pending by
+// the state of the resolver, not by a time: the resolver has one thread, and that thread is inside the callback of a first lookup, so
+// the second one is queued and cannot be answered until the test lets the first go; the names are answered by the DNS override, so
+// nothing leaves the machine. Then the cancellation of the lookup of the context without IPv6 gives its listener exactly one answer,
+// the cancellation's own (NS_ERROR_ABORT), before DetachCallback returns, and the record has no callback left that could answer later.
+// Without the hook the key of the cancellation has the family the caller gave (the unspecified one), no record has it, the listener
+// has no answer from the cancellation, and the answer of the lookup would come later: the first assertion on the statuses of the
+// context without IPv6 fails (none where the cancellation's was due). The control, a context whose exit has IPv6, keeps the family the
+// caller gave and is found with the hook and without it.
+TEST(TestStealthSessionResolver, ACancelledLookupOfAContextWithoutIPv6IsFoundByItsKeyAndAnsweredOnce)
+{
+  constexpr auto kHeldHost = "held.stealth-detach.example"_ns;
+  constexpr auto kHost = "cancelled.stealth-detach.example"_ns;
+  constexpr uint32_t kContextWithoutIPv6 = 6;
+  constexpr uint32_t kContextWithIPv6 = 7;
+
+  // Two proxied contexts, one of them with an exit that has no IPv6 (the lists the hook of ResolveHost and DetachCallback reads).
+  CStringPrefRestorer proxied("network.trr.stealth.contexts");
+  CStringPrefRestorer withoutIPv6Pref("network.trr.stealth.contexts-without-ipv6");
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", "6"_ns), NS_OK);
+  // One resolver thread (read when the resolver is made), and the lookups native: with the DoH service in the process a proxied
+  // context asks for DoH only, and the mode "off" turns every lookup native in the resolver.
+  PrefRestorer anyPriorityThreads("network.dns.max_any_priority_threads");
+  PrefRestorer highPriorityThreads("network.dns.max_high_priority_threads");
+  PrefRestorer trrMode("network.trr.mode");
+  ASSERT_EQ(Preferences::SetUint("network.dns.max_any_priority_threads", 1), NS_OK);
+  ASSERT_EQ(Preferences::SetUint("network.dns.max_high_priority_threads", 0), NS_OK);
+  ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_TRROFF)), NS_OK);
+
+  nsCOMPtr<nsINativeDNSResolverOverride> dnsOverride = do_GetService("@mozilla.org/network/native-dns-override;1");
+  ASSERT_TRUE(dnsOverride);
+  ASSERT_NS_SUCCEEDED(dnsOverride->AddIPOverride(kHeldHost, "127.0.0.1"_ns));
+  ASSERT_NS_SUCCEEDED(dnsOverride->AddIPOverride(kHost, "127.0.0.1"_ns));
+
+  ResolverWithItsThreadHeld fixture;
+  ASSERT_NS_SUCCEEDED(nsHostResolver::Create(getter_AddRefs(fixture.mResolver)));
+  nsHostResolver* resolver = fixture.mResolver;
+  RecordingResolveCallback* held = fixture.mHeld;
+  RefPtr<RecordingResolveCallback> withoutIPv6 = new RecordingResolveCallback(false);
+  RefPtr<RecordingResolveCallback> withIPv6 = new RecordingResolveCallback(false);
+
+  // The arguments of the lookups and of their cancellations: those nsDNSAsyncRequest keeps from the call of its caller.
+  const nsIDNSService::DNSFlags flags = nsIDNSService::RESOLVE_TRR_DISABLED_MODE;
+  const uint16_t type = nsIDNSService::RESOLVE_TYPE_DEFAULT;
+  OriginAttributes firstContext;
+  OriginAttributes noIPv6;
+  noIPv6.mUserContextId = kContextWithoutIPv6;
+  OriginAttributes hasIPv6;
+  hasIPv6.mUserContextId = kContextWithIPv6;
+
+  // The first lookup holds the only thread of the resolver inside its callback; the next two are queued behind it.
+  ASSERT_NS_SUCCEEDED(resolver->ResolveHost(kHeldHost, ""_ns, -1, type, firstContext, flags, PR_AF_UNSPEC, held));
+  held->WaitForTheFirstAnswer();
+  EXPECT_NS_SUCCEEDED(resolver->ResolveHost(kHost, ""_ns, -1, type, noIPv6, flags, PR_AF_UNSPEC, withoutIPv6))
+      << "the lookup of the context without IPv6 was not left pending";
+  EXPECT_NS_SUCCEEDED(resolver->ResolveHost(kHost, ""_ns, -1, type, hasIPv6, flags, PR_AF_UNSPEC, withIPv6))
+      << "the lookup of the context with IPv6 was not left pending";
+  EXPECT_TRUE(withoutIPv6->Statuses().IsEmpty()) << "answered before it was cancelled";
+  EXPECT_TRUE(withIPv6->Statuses().IsEmpty()) << "answered before it was cancelled";
+
+  // The cancellations, with the arguments of the lookups: each answers its listener before DetachCallback returns.
+  resolver->DetachCallback(kHost, ""_ns, type, noIPv6, flags, PR_AF_UNSPEC, withoutIPv6, NS_ERROR_ABORT);
+  resolver->DetachCallback(kHost, ""_ns, type, hasIPv6, flags, PR_AF_UNSPEC, withIPv6, NS_ERROR_ABORT);
+  EXPECT_TRUE(IsTheCancellationOnly(withoutIPv6->Statuses()))
+      << "the cancellation of the lookup of a context without IPv6 did not find its record: its key does not carry the family the "
+         "lookup was made for";
+  EXPECT_TRUE(IsTheCancellationOnly(withIPv6->Statuses())) << "the cancellation of the lookup of a context with IPv6 did not find its record";
+
+  // The thread goes and the resolver ends what it had queued: a record whose callback was detached answers nobody, so each listener
+  // has the one answer of its cancellation and no other.
+  fixture.Finish();
+  EXPECT_TRUE(IsTheCancellationOnly(withoutIPv6->Statuses())) << "a cancelled lookup answered again";
+  EXPECT_TRUE(IsTheCancellationOnly(withIPv6->Statuses())) << "a cancelled lookup answered again";
+
+  dnsOverride->ClearHostOverride(kHeldHost);
+  dnsOverride->ClearHostOverride(kHost);
 }

@@ -4,8 +4,8 @@
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"StealthIPv6Literal.cpp\"]  # STEALTH-HOOK(network/ipv6-literal)",
-  "test": "gtest:StealthDeclaredNetwork.NothingIsBlockedWhileIPv6IsDeclared"
+  "line": "UNIFIED_SOURCES += [\"StealthExitFamily.cpp\", \"StealthIPv6Literal.cpp\"]  # STEALTH-HOOK(network/ipv6-literal)",
+  "test": "gtest:StealthDeclaredNetwork.TheContextIsReadFromTheTwoPrefs"
  },
  {
   "file": "netwerk/base/nsSocketTransport2.cpp",
@@ -31,6 +31,26 @@
   "form": "member",
   "line": "  friend struct StealthSocketTransportAccess;  // STEALTH-HOOK(network/ipv6-literal)",
   "test": "wrapper:tests/test_ipv6_literal_connect_e2e.py::test_a_direct_ipv6_literal_is_refused_and_one_behind_socks_is_left_to_the_proxy"
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthIPv6Literal.h\"  // STEALTH-HOOK(network/ipv6-literal)",
+  "test": "wrapper:tests/_dualstack_matrix.py::case:e4-v6off",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "An include of ours goes in the block of ours right after Mozilla's include block (rule C8), and that block is the churning one: Mozilla edits the includes of HttpConnectionUDP.cpp in releases 154 and 156. The block of ours there already holds the include of network/proxy-udp; there is no other place in the file for an include."
+  }
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return NS_ERROR_CONNECTION_REFUSED;  // STEALTH-HOOK(network/ipv6-literal)",
+  "test": "wrapper:tests/_dualstack_matrix.py::case:e4-v6off"
  },
  {
   "file": "netwerk/socket/nsSOCKSIOLayer.cpp",

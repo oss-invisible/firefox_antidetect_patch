@@ -6,13 +6,11 @@
 
 #include "nr_stealth_network.h"
 
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "mozilla/Atomics.h"
 #include "mozilla/Logging.h"
-#include "mozilla/Preferences.h"
 #include "mozilla/RandomNum.h"
 #include "nsError.h"
 #include "prerror.h"
@@ -43,6 +41,10 @@ constexpr int kMaxDeclared = 2;
  * of the other family (nr_ice_get_assoc_interface_address), never readable by a page. */
 constexpr char kIfname[] = "declared0";
 
+/* The IPv6 entry of an exit that has IPv6 (v6=1): the unspecified address, a placeholder for the address the exit gives the machine
+ * (the engine observes it, StealthExitReflex.cpp). Nothing of it reaches a page: the context that gathers replaces it, or drops it. */
+constexpr char kUnspecifiedV6[] = "::";
+
 /* A wired gigabit adapter: with one adapter, type and speed change no order a page can read
  * (nrinterfaceprioritizer.cpp), so they are the same for everyone. */
 constexpr int kIfType = NR_INTERFACE_TYPE_WIRED;
@@ -69,32 +71,6 @@ bool IsPlausiblePrivateV4(const nr_transport_addr& aAddr) {
   const uint8_t* b = reinterpret_cast<const uint8_t*>(&aAddr.u.addr4.sin_addr.s_addr);
   bool rfc1918 = b[0] == 10 || (b[0] == 172 && (b[1] & 0xf0) == 16) || (b[0] == 192 && b[1] == 168);
   return rfc1918 && b[3] != 0 && b[3] != 255;
-}
-
-/* The /64 prefix of a global unicast IPv6 address (2000::/3), not Teredo (2001::/32), 6to4 (2002::/16) nor
- * documentation (2001:db8::/32): the exit's prefix the core measured, written "<address>/64" or "<address>". */
-bool PrefixOf(const char* aP6, uint8_t aOut[8]) {
-  char buf[64];
-  size_t len = strcspn(aP6, "/");
-  if (len == 0 || len >= sizeof(buf)) {
-    return false;
-  }
-  memcpy(buf, aP6, len);
-  buf[len] = '\0';
-  if (aP6[len] && strcmp(aP6 + len, "/64") != 0) {
-    return false;
-  }
-  nr_transport_addr a;
-  if (nr_str_port_to_transport_addr(buf, nullptr, 0, IPPROTO_UDP, &a) || a.ip_version != NR_IPV6) {
-    return false;
-  }
-  const uint8_t* s = a.u.addr6.sin6_addr.s6_addr;
-  if ((s[0] & 0xe0) != 0x20) return false;                                         // not global unicast
-  if (s[0] == 0x20 && s[1] == 0x01 && s[2] == 0x00 && s[3] == 0x00) return false;  // Teredo
-  if (s[0] == 0x20 && s[1] == 0x02) return false;                                  // 6to4
-  if (s[0] == 0x20 && s[1] == 0x01 && s[2] == 0x0d && s[3] == 0xb8) return false;  // documentation
-  memcpy(aOut, s, 8);
-  return true;
 }
 
 int Fail(bool aLog, const char* aDecl, const char* aWhy, int* aCount) {
@@ -129,36 +105,20 @@ bool Field(const char* aDecl, const char* aKey, char* aOut, size_t aLen) {
   return found == 1;
 }
 
-/* This process's temporary interface identifier (RFC 4941, what Windows uses): random, universal/local bit clear, never
- * an EUI-64 one (no ff:fe in the middle, which nICEr filters as MAC-based). Drawn once: the adapter keeps its address
- * while the browser runs. */
-const uint8_t* ProcessIid() {
-  static const struct Iid {
-    uint8_t b[8];
-    Iid() {
-      uint64_t r = mozilla::RandomUint64OrDie();
-      memcpy(b, &r, 8);
-      b[0] &= ~0x02;
-      if (b[3] == 0xff && b[4] == 0xfe) b[4] = 0xfd;
-    }
-  } sIid;
-  return sIid.b;
-}
-
 }  // namespace
 
 /* The one parser. `aLog`: the interface list reports a bad declaration; the IPv6 fact asks quietly. */
-static int ParseNetwork(const char* aDecl, const uint8_t aIid[8], nr_local_addr* aAddrs, int aMaxAddrs, int* aCount,
-                        bool aLog) {
+static int ParseNetwork(const char* aDecl, nr_local_addr* aAddrs, int aMaxAddrs, int* aCount, bool aLog) {
   *aCount = 0;
   if (!aDecl || !*aDecl) {
     return Fail(aLog, nullptr, "missing", aCount);
   }
   int fields = 1;
   for (const char* p = aDecl; *p; ++p) fields += *p == ';';
-  char v4[64], v6[8], p6[64];
-  if (fields != 3 || !Field(aDecl, "v4", v4, sizeof(v4)) || !Field(aDecl, "v6", v6, sizeof(v6)) ||
-      !Field(aDecl, "p6", p6, sizeof(p6)) || (strcmp(v6, "0") && strcmp(v6, "1"))) {
+  char v4[64], v6[8];
+  // Exactly two fields: a p6, a third field, or a missing one is malformed.
+  if (fields != 2 || !Field(aDecl, "v4", v4, sizeof(v4)) || !Field(aDecl, "v6", v6, sizeof(v6)) ||
+      (strcmp(v6, "0") && strcmp(v6, "1"))) {
     return Fail(aLog, aDecl, "malformed", aCount);
   }
   nr_local_addr entries[kMaxDeclared];
@@ -166,17 +126,10 @@ static int ParseNetwork(const char* aDecl, const uint8_t aIid[8], nr_local_addr*
     return Fail(aLog, aDecl, "not a private IPv4 address of a LAN", aCount);
   }
   int n = 1;
-  if (!strcmp(v6, "1") && *p6) {
-    uint8_t prefix[8];
-    if (!PrefixOf(p6, prefix)) {
-      return Fail(aLog, aDecl, "p6 is not the /64 prefix of a global IPv6 address", aCount);
-    }
-    char ip6[64];
-    snprintf(ip6, sizeof(ip6), "%x:%x:%x:%x:%x:%x:%x:%x", (prefix[0] << 8) | prefix[1], (prefix[2] << 8) | prefix[3],
-             (prefix[4] << 8) | prefix[5], (prefix[6] << 8) | prefix[7], (aIid[0] << 8) | aIid[1],
-             (aIid[2] << 8) | aIid[3], (aIid[4] << 8) | aIid[5], (aIid[6] << 8) | aIid[7]);
-    if (Fill(ip6, NR_ADDR_FLAG_TEMPORARY, &entries[1])) {
-      return Fail(aLog, aDecl, "IPv6 address", aCount);
+  if (!strcmp(v6, "1")) {
+    // The address is not declared: the exit has it, and the context that gathers takes it from the exit (StealthExitReflex.cpp).
+    if (Fill(kUnspecifiedV6, NR_ADDR_FLAG_TEMPORARY, &entries[1])) {
+      return Fail(aLog, aDecl, "IPv6 placeholder", aCount);
     }
     n = 2;
   }
@@ -192,17 +145,15 @@ static int ParseNetwork(const char* aDecl, const uint8_t aIid[8], nr_local_addr*
   return 0;
 }
 
-extern "C" int nr_stealth_parse_network(const char* aDecl, const uint8_t aIid[8], nr_local_addr* aAddrs,
-                                        int aMaxAddrs, int* aCount) {
-  return ParseNetwork(aDecl, aIid, aAddrs, aMaxAddrs, aCount, true);
+extern "C" int nr_stealth_parse_network(const char* aDecl, nr_local_addr* aAddrs, int aMaxAddrs, int* aCount) {
+  return ParseNetwork(aDecl, aAddrs, aMaxAddrs, aCount, true);
 }
 
 extern "C" int nr_stealth_declared_has_ipv6(const char* aDecl, int* aHas) {
-  static const uint8_t kIid[8] = {0x1c, 0x5a, 0x37, 0x90, 0xe2, 0x4b, 0x08, 0xd1};  // any: only the count is read
   nr_local_addr addrs[kMaxDeclared];
   int count = 0;
   *aHas = 0;
-  if (ParseNetwork(aDecl, kIid, addrs, kMaxDeclared, &count, false)) {
+  if (ParseNetwork(aDecl, addrs, kMaxDeclared, &count, false)) {
     return R_NOT_FOUND;
   }
   *aHas = count == 2;  // the IPv4 entry and the IPv6 one
@@ -210,7 +161,7 @@ extern "C" int nr_stealth_declared_has_ipv6(const char* aDecl, int* aHas) {
 }
 
 extern "C" int nr_stealth_declared_addrs(nr_local_addr* aAddrs, int aMaxAddrs, int* aCount) {
-  return nr_stealth_parse_network(getenv("STEALTHFOX_WEBRTC_NETWORK"), ProcessIid(), aAddrs, aMaxAddrs, aCount);
+  return nr_stealth_parse_network(getenv("STEALTHFOX_WEBRTC_NETWORK"), aAddrs, aMaxAddrs, aCount);
 }
 
 extern "C" int nr_stealth_default_local_address(int aIpVersion, nr_local_addr* aAddrs, int aAddrCt,
@@ -460,23 +411,6 @@ void mozilla::StealthOwnPortReleased(const nr_transport_addr* aMyAddr, uint16_t*
 }
 
 namespace mozilla {
-
-bool StealthApplyDeclaredIPFamily(const char* aDecl) {
-  static const char kPref[] = "network.dns.disableIPv6";
-  int has = 0;
-  if (nr_stealth_declared_has_ipv6(aDecl, &has)) {
-    return false;
-  }
-  // A default value: nothing is written to the profile, so a later launch without a declaration is retail again.
-  // The user value is cleared so that no other source can contradict the declaration.
-  Preferences::SetBool(kPref, !has, PrefValueKind::Default);
-  Preferences::ClearUser(kPref);
-  return true;
-}
-
-bool StealthApplyDeclaredIPFamilyFromEnvironment() {
-  return StealthApplyDeclaredIPFamily(getenv("STEALTHFOX_WEBRTC_NETWORK"));
-}
 
 bool StealthMdnsResponderWanted(bool aMozilla) {
   (void)aMozilla;
