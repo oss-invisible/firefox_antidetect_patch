@@ -469,7 +469,7 @@
    ]
   },
   {
-   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|740efdef0f70",
+   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|4366313f97f9",
    "folder": "automation/input",
    "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
    "hunk": 1,
@@ -477,7 +477,7 @@
    "which": []
   },
   {
-   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|6262e1b30f09",
+   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|ec56f22145fb",
    "folder": "automation/input",
    "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
    "hunk": 2,
@@ -505,7 +505,7 @@
    ]
   },
   {
-   "key": "H|automation/input|dom/ipc/gtest/moz.build|UNIFIED_SOURCES += [|7ffcc6d44cbb",
+   "key": "H|automation/input|dom/ipc/gtest/moz.build|UNIFIED_SOURCES += [|063df4feee48",
    "folder": "automation/input",
    "file": "dom/ipc/gtest/moz.build",
    "hunk": 1,
