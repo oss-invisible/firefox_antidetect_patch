@@ -131,7 +131,7 @@ index ac5a2b05026352ad1d6a4cb7c80c6e65e88e7b45..f884d73917e038cfb86123f1c2e1907a
      // Accumulate motion across coalesced events. Without this,
      // the dispatched event would report only the first motion,
 diff --git a/dom/ipc/gtest/moz.build b/dom/ipc/gtest/moz.build
-index da147bc747b8672d8af11e8b5881f24e798eb819..680185cac9c4fd178da1079210cc229c2fcf036e 100644
+index da147bc747b8672d8af11e8b5881f24e798eb819..ee009617bbeb47e4196c41b3cb753f1a168ed260 100644
 --- a/dom/ipc/gtest/moz.build
 +++ b/dom/ipc/gtest/moz.build
 @@ -7,6 +7,8 @@ UNIFIED_SOURCES += [
@@ -139,7 +139,7 @@ index da147bc747b8672d8af11e8b5881f24e798eb819..680185cac9c4fd178da1079210cc229c
      "RemoteTypeTest.cpp",
  ]
 +UNIFIED_SOURCES += ["TestStealthDragGesture.cpp", "TestStealthJugglerCoalesce.cpp", "TestStealthMouseEventIPC.cpp"]  # STEALTH-HOOK(automation/input)
-+UNIFIED_SOURCES += ["TestStealthJugglerRollup.cpp", "TestStealthJugglerPoint.cpp"]  # STEALTH-HOOK(automation/input)
++UNIFIED_SOURCES += ["TestStealthJugglerPoint.cpp", "TestStealthJugglerRollup.cpp"]  # STEALTH-HOOK(automation/input)
  
  include("/ipc/chromium/chromium-config.mozbuild")
  
