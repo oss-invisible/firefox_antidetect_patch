@@ -610,5 +610,60 @@
   "fix": "oss-invisible/firefox_antidetect_patch@5c4ca827689a0c22ef54ca7d355679fb4a96bc88",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-13"
+ },
+ {
+  "test": "tools/tests/test_prebuild_check_17_member_init_order.py::test_prebuild_is_red_with_the_rule_of_check_17_on_the_pref_saved_struct_that_reads_a_member_declared_after_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the PrefSaved helpers of three gtests of ours (TestStealthExitReflex, TestStealthExitStunBinding, TestStealthExitStun) initialised mHad with a read of the pref into mOld, a member the struct declares after mHad and so not constructed yet (undefined behaviour): the gtest jobs of candidate 49106034642 died with SIGSEGV on Linux and exit 1 on Windows, and no check caught a member initializer of a gtest class of ours that reads a member declared later (here: the PrefSaved struct itself: the initializer of mHad reads mOld, declared after it)",
+  "fix": "oss-invisible/firefox_antidetect_patch@eebe16a82144abb72ef7c7f38ca6fa0789e33ca1",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
+ },
+ {
+  "test": "tools/tests/test_prebuild_check_17_member_init_order.py::test_prebuild_is_red_on_a_member_read_as_this_arrow_or_by_its_address",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the PrefSaved helpers of three gtests of ours (TestStealthExitReflex, TestStealthExitStunBinding, TestStealthExitStun) initialised mHad with a read of the pref into mOld, a member the struct declares after mHad and so not constructed yet (undefined behaviour): the gtest jobs of candidate 49106034642 died with SIGSEGV on Linux and exit 1 on Windows, and no check caught a member initializer of a gtest class of ours that reads a member declared later (here: a later member read as this->m or by its address)",
+  "fix": "oss-invisible/firefox_antidetect_patch@eebe16a82144abb72ef7c7f38ca6fa0789e33ca1",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
+ },
+ {
+  "test": "tools/tests/test_prebuild_check_17_member_init_order.py::test_prebuild_is_red_on_a_brace_initializer_and_on_members_declared_after_the_constructor",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the PrefSaved helpers of three gtests of ours (TestStealthExitReflex, TestStealthExitStunBinding, TestStealthExitStun) initialised mHad with a read of the pref into mOld, a member the struct declares after mHad and so not constructed yet (undefined behaviour): the gtest jobs of candidate 49106034642 died with SIGSEGV on Linux and exit 1 on Windows, and no check caught a member initializer of a gtest class of ours that reads a member declared later (here: a brace initializer, and members declared after the constructor)",
+  "fix": "oss-invisible/firefox_antidetect_patch@eebe16a82144abb72ef7c7f38ca6fa0789e33ca1",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
+ },
+ {
+  "test": "tools/tests/test_prebuild_check_17_member_init_order.py::test_prebuild_is_red_on_a_constructor_defined_outside_its_class_and_on_a_struct_local_to_a_test",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the PrefSaved helpers of three gtests of ours (TestStealthExitReflex, TestStealthExitStunBinding, TestStealthExitStun) initialised mHad with a read of the pref into mOld, a member the struct declares after mHad and so not constructed yet (undefined behaviour): the gtest jobs of candidate 49106034642 died with SIGSEGV on Linux and exit 1 on Windows, and no check caught a member initializer of a gtest class of ours that reads a member declared later (here: a constructor defined outside its class, and a struct local to a test body)",
+  "fix": "oss-invisible/firefox_antidetect_patch@eebe16a82144abb72ef7c7f38ca6fa0789e33ca1",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
+ },
+ {
+  "test": "node:juggler/tests/a_late_announcement_of_the_root_a_frame_left_ends_nothing_in_the_root_that_holds_it.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the about:blank of a cross-site iframe whose first process was busy announced its contexts after the process that holds the frame announced its own, and Juggler's mux took the order of arrival for the owner of the frame: it ended the contexts of the root that holds the frame and kept the dead worlds of the about:blank, so evaluate in the frame failed or never answered",
+  "fix": "oss-invisible/firefox_antidetect_patch@c7c1884bae2ddb131e491a7d5ee73f5406e45e8e",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
  }
 ]
