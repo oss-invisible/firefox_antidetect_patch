@@ -49,6 +49,8 @@ renamed body that is allowed).
     15 NICER CONFIG     a unit of ours (outside dom/media/webrtc/transport/third_party/) that includes a header of nICEr without
                         nr_stealth_nicer_config.h on an earlier line; and that header's #define USE_* lines are not the USE_* the `nicer`
                         target of nicer.gyp compiles the library with
+    16 GTEST MAIN WAIT  a blocking wait (`.wait(`, `.Wait(`, `PR_Sleep(`, `sleep_for(`, `Sleep(`...) in a gtest source of ours, in a function or lambda
+                        that neither starts with `MOZ_RELEASE_ASSERT(!NS_IsMainThread())` nor holds the call in an `if (... !NS_IsMainThread() ...)` block
 
 The checks are textual (no preprocessor, no templates, no overload resolution): where the text does not
 decide, the check says WARN and does not guess.
@@ -97,6 +99,7 @@ RULE_CONST_THIS = "hook-02-shape-and-contract"              # check 10: the call
 RULE_STACK = "hook-02-shape-and-contract"                   # check 11: a class of Mozilla's is used the way its header allows
 RULE_HOST = "product-01-no-value-from-the-host"             # checks 12 and 13: a value a page reads is not read from the host (the GL, the environment)
 RULE_NICER = "hook-02-shape-and-contract"                   # check 15: our unit sees the structures of nICEr as the library is compiled (its USE_* definitions)
+RULE_GTEST_WAIT = "test-01-no-seconds-in-tests"                 # check 16: a gtest of ours waits with the event loop, a blocking primitive only under a proof of the thread
 RULE_TOOL = "repo-04-every-failure-says-where-what-fix-rule"    # the tool itself: a bad call, a git error
 
 
@@ -2321,15 +2324,189 @@ def check_nicer_config(proj: Project) -> list:
     return out
 
 
+# ============================================================================================ 16. blocking waits in our gtests
+GTEST_DIRS = {"gtest", "test", "tests"}
+# A blocking primitive: a member call (`.wait(`, `->Wait(`) or a free function. The name is the group `name`; a free function that is declared or defined is not a call.
+WAIT_MEMBER = re.compile(r"(?:\.|->)\s*(?P<name>wait|wait_for|wait_until|Wait)\s*\(")
+WAIT_FREE = re.compile(r"(?<![\w.>])(?P<name>PR_WaitCondVar|PR_Wait|PR_Sleep|sleep_for|sleep_until|usleep|Sleep)\s*\(")
+OFF_MAIN_PROOF = re.compile(r"MOZ_RELEASE_ASSERT\s*\(\s*!\s*NS_IsMainThread\s*\(\s*\)\s*(?:,[^;]*)?\)")
+OFF_MAIN_COND = re.compile(r"!\s*NS_IsMainThread\s*\(\s*\)")
+CONTROL_WORDS = {"if", "for", "while", "switch", "catch"}
+FN_QUALIFIERS = {"const", "noexcept", "override", "final", "mutable", "volatile", "constexpr", "&", "&&"}
+
+
+def is_gtest_source(path: str) -> bool:
+    """A source under a directory called gtest, test or tests, or a directory whose name ends in -gtest."""
+    return any(d in GTEST_DIRS or d.endswith("-gtest") for d in dir_of(path).split("/"))
+
+
+def _open_paren_of(c: str, close: int):
+    """c[close] is ')': the index of its '(' (None when unbalanced)."""
+    d = 0
+    for j in range(close, -1, -1):
+        if c[j] == ")":
+            d += 1
+        elif c[j] == "(":
+            d -= 1
+            if d == 0:
+                return j
+    return None
+
+
+def _brace_kind(c: str, i: int, in_body: bool):
+    """c[i] is '{': (kind, condition) where kind is `body` (a function or lambda body), `block` (an if, for, while, switch, else, a plain scope, an
+    initialiser) or `container` (a class, namespace, enum or extern block); condition is the text of the parentheses of an `if`, else ''."""
+    tail = c[:i].rstrip()
+    while True:
+        m = re.search(r"(\w+|&&|&)$", tail)
+        if m and m.group(1) in FN_QUALIFIERS:
+            tail = tail[:m.start()].rstrip()
+            continue
+        m = re.search(r"\)\s*->\s*[\w:<>,*&\s]+$", tail)
+        if m:
+            tail = tail[:m.start() + 1]
+        if tail.endswith(")"):
+            o = _open_paren_of(tail, len(tail) - 1)
+            if o is not None:
+                w = re.search(r"(\w+)\s*$", tail[:o])
+                if w and w.group(1) in ("noexcept", "alignas"):
+                    tail = tail[:w.start()].rstrip()
+                    continue
+        break
+    if tail.endswith(")"):
+        o = _open_paren_of(tail, len(tail) - 1)
+        if o is not None:
+            w = re.search(r"(\w+)\s*$", tail[:o])
+            if w and w.group(1) == "constexpr":
+                w = re.search(r"(\w+)\s*$", tail[:w.start()])
+            word = w.group(1) if w else ""
+            if word in CONTROL_WORDS:
+                return "block", tail[o + 1:-1] if word == "if" else ""
+        return "body", ""
+    if tail.endswith("]"):
+        return "body", ""
+    word = re.search(r"(\w+)\s*$", tail)
+    if word and word.group(1) in ("else", "do", "try"):
+        return "block", ""
+    head = c[max(c.rfind(";", 0, i), c.rfind("{", 0, i), c.rfind("}", 0, i)) + 1:i]
+    if re.search(r"\b(?:class|struct|union|namespace|enum|extern)\b", head):
+        return "container", ""
+    if not head.strip() and not in_body:
+        return "body", ""
+    return "block", ""
+
+
+def _braces(c: str) -> list:
+    """The braces of the blanked text: [open, close, kind, condition, parent index] in order of opening."""
+    out, stack = [], []
+    for m in re.finditer(r"[{}]", c):
+        if m.group() == "{":
+            in_body = any(out[k][2] == "body" for k in stack)
+            kind, cond = _brace_kind(c, m.start(), in_body)
+            out.append([m.start(), len(c), kind, cond, stack[-1] if stack else -1])
+            stack.append(len(out) - 1)
+        elif stack:
+            out[stack.pop()][1] = m.start()
+    return out
+
+
+def _innermost(braces: list, off: int) -> int:
+    k = -1
+    for n, b in enumerate(braces):
+        if b[0] < off < b[1]:
+            k = n
+        elif b[0] > off:
+            break
+    return k
+
+
+def _is_declaration(c: str, off: int) -> bool:
+    """The free function named at c[off] is declared or defined there (a type before it), not called."""
+    j = off
+    while True:
+        m = re.search(r"(?:\w+\s*::\s*)+$|::\s*$", c[:j])
+        if not m:
+            break
+        j = m.start()
+    w = re.search(r"([\w*&>]+)\s*$", c[:j])
+    return bool(w) and not (w.group(1) in KEYWORDS)
+
+
+def gtest_waits(path: str, text: str) -> list:
+    """[(line, form, proved)] for each blocking wait of a gtest source: proved when the innermost function or lambda body that holds the call starts
+    with `MOZ_RELEASE_ASSERT(!NS_IsMainThread())` at its own level before the call, or the call sits in an `if` block (inside that body) whose condition
+    holds `!NS_IsMainThread()` and has no `||` outside parentheses."""
+    c = blank_for(path, text)
+    starts = line_starts(text)
+    calls = [(m.start("name"), m.group("name") + "(", m) for m in WAIT_MEMBER.finditer(c)]
+    calls += [(m.start("name"), m.group("name") + "(", m) for m in WAIT_FREE.finditer(c) if not _is_declaration(c, m.start("name"))]
+    if not calls:
+        return []
+    braces = _braces(c)
+    out = []
+    for off, form, _m in sorted(calls, key=lambda x: x[0]):
+        proved, k = False, _innermost(braces, off)
+        while k >= 0 and braces[k][2] == "block":
+            if braces[k][3] and OFF_MAIN_COND.search(braces[k][3]) and not _has_top_level_or(braces[k][3]):
+                proved = True
+            k = braces[k][4]
+        if k >= 0 and braces[k][2] == "body" and not proved:
+            for m in OFF_MAIN_PROOF.finditer(c, braces[k][0] + 1, off):
+                if _innermost(braces, m.start()) == k:
+                    proved = True
+                    break
+        if k < 0 or braces[k][2] != "body":
+            proved = False
+        out.append((bisect.bisect_right(starts, off), form, proved))
+    return out
+
+
+def _has_top_level_or(cond: str) -> bool:
+    d = 0
+    for n, ch in enumerate(cond):
+        if ch in "([{":
+            d += 1
+        elif ch in ")]}":
+            d -= 1
+        elif ch == "|" and d == 0 and cond.startswith("||", n):
+            return True
+    return False
+
+
+def check_gtest_main_thread_waits(proj: Project) -> list:
+    """Check 16: in a gtest source of ours, a blocking wait is proved to run off the main thread: its function or lambda starts with
+    MOZ_RELEASE_ASSERT(!NS_IsMainThread()), or the call sits in an `if` block whose condition has `!NS_IsMainThread()`. A wait that is not proved can
+    hang the job on the main thread, where the product runs the runnables the wait would need."""
+    out, files, waits, proved = [], 0, 0, 0
+    for p in _own_c_files(proj):
+        if not is_gtest_source(p):
+            continue
+        files += 1
+        for line, form, ok in gtest_waits(p, proj.read(p) or ""):
+            waits += 1
+            if ok:
+                proved += 1
+                continue
+            out.append(Finding.failed(16, fail("%s:%d" % (p, line),
+                                               "`%s` blocks, and the function or lambda that holds it does not prove it runs off the main thread: on the main thread it blocks the "
+                                               "event loop the product needs to run its runnables, so the test hangs instead of failing" % form,
+                                               "wait with SpinEventLoopUntil on a condition that always arrives (the event, or the end that excludes it) and ASSERT with what was seen; "
+                                               "off the main thread put `MOZ_RELEASE_ASSERT(!NS_IsMainThread());` first in that function or lambda",
+                                               RULE_GTEST_WAIT)))
+    proj.stats[16] = "%d blocking waits in %d gtest sources of ours, %d proved off the main thread" % (waits, files, proved)
+    return out
+
+
 # ============================================================================================ run
 CHECK_NAMES = {1: "hook link", 2: "rename consistency", 3: "Mozilla tokens untouched", 4: "mechanical equivalence",
                5: "restored files", 6: "our files built and unique", 7: "gtest suites", 8: "removed lines not more than the base",
                9: "binding headers exist", 10: "this from a const member", 11: "refcounted class on the stack",
                12: "no host GL read of a declared value", 13: "no host environment read in the WebGPU sources",
-               14: "mirrored regions of Mozilla's code unchanged", 15: "nICEr's definitions in our units"}
+               14: "mirrored regions of Mozilla's code unchanged", 15: "nICEr's definitions in our units",
+               16: "no blocking wait on the main thread in our gtests"}
 
 
-def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15), tree_path: str | None = None) -> dict:
+def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16), tree_path: str | None = None) -> dict:
     res = {"findings": [], "times": {}, "equivalence": [], "mozilla_lines": None}
     for n in checks:
         t0 = time.time()
@@ -2370,6 +2547,8 @@ def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15), 
             f = check_mirrors(proj)
         elif n == 15:
             f = check_nicer_config(proj)
+        elif n == 16:
+            f = check_gtest_main_thread_waits(proj)
         else:
             f = check_gtest_suites(proj)
         res["findings"] += f
@@ -2429,7 +2608,7 @@ def main(argv=None) -> int:
     ap.add_argument("--series", type=Path, default=ROOT, help="the series repository whose HOOKS.json and MANIFEST.json to read")
     ap.add_argument("--folder", action="append", default=[], help="only the files of this series folder (repeatable)")
     ap.add_argument("--tree", help="a full checkout: also run its build/stealth_check_build_files.py (check 6)")
-    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13,14,15", help="which checks, e.g. 1,3 (8 is only run when asked for)")
+    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13,14,15,16", help="which checks, e.g. 1,3 (8 is only run when asked for)")
     ap.add_argument("--json", type=Path, help="write the findings, the Mozilla lines and the per-file classes here")
     a = ap.parse_args(argv)
     if not a.source:
