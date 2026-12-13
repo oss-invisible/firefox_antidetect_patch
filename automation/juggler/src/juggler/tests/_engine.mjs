@@ -83,13 +83,19 @@ export class FakeEventTarget {
   }
 }
 
-// An XPCOM interface as `instanceof` and `iid.equals(...)` see it.
+// An XPCOM interface as `instanceof`, `iid.equals(...)` and `iid.number` see it: the number is the nsID string, one per interface
+// (js/xpconnect/src/XPCJSID.cpp, ID_GetNumber).
+let nextInterfaceNumber = 1;
 function iface(name, constants = {}) {
   const klass = class { QueryInterface() { return this; } };
   Object.defineProperty(klass, 'name', { value: name });
   klass.equals = other => other === klass;
+  klass.number = `{${(nextInterfaceNumber++).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000}`;
   return Object.assign(klass, constants);
 }
+
+// `Components.isSuccessCode`: an nsresult is a failure when its high bit is set.
+export const isSuccessCode = code => (code >>> 0) < 0x80000000;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The engine's services.
@@ -179,17 +185,26 @@ export function fakeIO() {
   return { IOUtils, PathUtils, profile, hooks, calls, whenIdle };
 }
 
-// The copy service of the bodies (juggler/bodytee, nsIJugglerBodyTee), as far as NetworkObserver.js asks of it. Source:
-// juggler/bodytee/nsJugglerBodyTee.cpp and Mozilla's nsStreamListenerTee. ONE serial queue (a task starts when the one before it ended);
-// a tee that hands the stream the channel gave, as it is, to the original listener and queues the bytes the listener read (the fake streams
-// of the tests are read whole, as the listener of a channel reads its stream); a finish that settles on the queue, after the writes before
-// it; a giveUp that stops the writes and deletes the file on the queue; a folder removal on the same queue. The disk is the IOUtils of
-// fakeIO(), so its hooks (a write that is refused, a folder that never answers, a slow remove) stand for what the disk does to the real
-// queue. `opened` is every copy, with the chunks its tee received, for the tests that ask about them; `reading` is true while the tee
-// reads a stream, so that a test can tell the bytes the product read itself from the ones the tee read. `hooks.beforeListener(request, stream,
-// offset, count)` runs in the tee before it gives the chunk to the original listener, as the steps of nsStreamListenerTee::OnDataAvailable
-// that can fail do (the tee of the stream); a hook that throws leaves the chunk unreached. `reached` of a copy is the one of the real one
-// (nsJugglerBodyTee.cpp, the forwarder): the last chunk, after startChunk(), that was given to the original listener, whatever it did.
+// The service of the bodies (juggler/bodytee, nsIJugglerBodyTee), as far as NetworkObserver.js asks of it. Source: juggler/bodytee/
+// nsIJugglerBodyTee.idl and nsJugglerBodyTee.cpp (JugglerTracedListener). `trace(channel, observer, original)` puts a traced listener on
+// the channel (`channel.setNewListener`, as SetNewListener) and returns it: it is the stream listener of the channel, and it is the only one
+// that has OnDataAvailable, so no chunk reaches the observer. Its start and its stop go to `observer.onTracedStart/onTracedStop` (what the
+// observer throws goes back to the caller, as the answer goes back to the channel); the mode of each request (FORWARD 0, KEEP 1, DROP 2) is
+// kept by the identity of the request, FORWARD when it was never started here, set by `route` inside the start only (NS_ERROR_UNEXPECTED
+// elsewhere, NS_ERROR_INVALID_ARG for an unknown mode). FORWARD gives the chunk to the original listener and its answer goes back; KEEP
+// counts the bytes, copies them while `keepBody` was said and the count is not over its cap, and gives the chunk to the original listener,
+// swallowing what it throws; DROP gives it to nobody. The original listener is the one given to `trace`, else the one the channel had.
+// The copy: ONE serial queue (a task starts when the one before it ended); the file is made at the first chunk (no chunk, no file); the
+// listener reads the stream of the channel as it is (the fake streams of the tests are read whole, as the listener of a channel reads its
+// stream) and the bytes it read are queued for the file; a finish that settles on the queue, after the writes before it; a giveUp that stops
+// the writes and deletes the file on the queue; a folder removal on the same queue. The disk is the IOUtils of fakeIO(), so its hooks (a
+// write that is refused, a folder that never answers, a slow remove) stand for what the disk does to the real queue. `takeBody` hands the
+// copy over once, null when there is none; a copy nobody took is not given up by a destructor here (no garbage collector in this fake).
+// `opened` is every copy made, with the chunks its tee received; `traced` every traced listener; `reading` is true while the bytes of a
+// stream are read for the file, so that a test can tell the bytes the product read itself from the ones the service read.
+// `hooks.beforeListener(request, stream, offset, count)` runs as the tee of the chunk is made: a hook that throws is a tee that cannot be
+// made (the copy is lost and given up, the original listener gets the stream as the channel gave it). `hooks.keepBody()` runs at keepBody,
+// a hook that throws is a keepBody the service refuses.
 export function fakeBodyTee(io) {
   let queue = Promise.resolve();
   const enqueue = task => {
@@ -201,68 +216,183 @@ export function fakeBodyTee(io) {
     const data = stream.data;
     return (typeof data === 'string' ? Buffer.from(data, 'latin1') : Buffer.from(data)).subarray(0, count);
   };
+  const FORWARD = 0, KEEP = 1, DROP = 2;
+  const failure = name => Object.assign(new Error(name), { result: name });
+
+  // One copy of a body: what nsIJugglerBodyCopy is (finish, giveUp), and what the tests ask about it (`copy`).
+  const newCopy = filePath => {
+    const copy = { path: filePath, received: [], stopped: false, failed: false, closed: false, directoryMade: false, finished: null, gone: null };
+    const handle = {
+      copy,
+      finish() {
+        copy.finished ||= enqueue(async () => {
+          copy.closed = true;
+          return !copy.failed && !copy.stopped;
+        });
+        return copy.finished;
+      },
+      giveUp() {
+        copy.stopped = true;
+        copy.gone ||= enqueue(async () => {
+          copy.closed = true;
+          await io.IOUtils.remove(filePath, { ignoreAbsent: true }).catch(() => {});
+          return true;
+        });
+        return copy.gone;
+      },
+    };
+    service.opened.push(handle);
+    return handle;
+  };
+  const queueBytes = (handle, bytes) => {
+    const { copy } = handle;
+    enqueue(async () => {
+      if (copy.stopped || copy.failed || copy.closed)
+        return;
+      try {
+        if (!copy.directoryMade) {
+          await io.IOUtils.makeDirectory(path.dirname(copy.path), { createAncestors: true, ignoreExisting: true });
+          copy.directoryMade = true;
+        }
+        await io.IOUtils.write(copy.path, bytes, { mode: 'appendOrCreate' });
+      } catch (e) {
+        copy.failed = true;
+      }
+    });
+  };
+
   const service = {
     opened: [],
+    traced: [],
     reading: false,
     hooks: {},
-    open(filePath, original) {
-      const copy = { path: filePath, received: [], reached: false, stopped: false, failed: false, closed: false, directoryMade: false, finished: null, gone: null };
-      const tee = {
-        onDataAvailable(request, stream, offset, count) {
-          copy.received.push({ request, stream, offset, count });
-          service.hooks.beforeListener?.(request, stream, offset, count);
+    trace(channel, observer, original) {
+      const modes = new Map();
+      let inStart = false;
+      let starting = null;
+      let originalListener = original || null;
+      let wantCopy = false;
+      let copyEnded = false;
+      let copyPath = null;
+      let maxSize = 0;
+      let size = 0;
+      let lost = false;
+      let sink = null;
+      const listener = {
+        get originalListener() { return originalListener; },
+        route(mode) {
+          if (!inStart)
+            throw failure('NS_ERROR_UNEXPECTED');
+          if (mode !== FORWARD && mode !== KEEP && mode !== DROP)
+            throw failure('NS_ERROR_INVALID_ARG');
+          modes.set(starting, mode);
+        },
+        keepBody(directory, name, cap) {
+          service.hooks.keepBody?.();
+          if (wantCopy || copyEnded)
+            throw failure('NS_ERROR_UNEXPECTED');
+          copyPath = directory + path.sep + name;
+          maxSize = cap;
+          wantCopy = true;
+        },
+        get bodySize() { return size; },
+        get bodyLost() { return lost; },
+        takeBody() {
+          copyEnded = true;
+          const taken = sink;
+          sink = null;
+          return taken;
+        },
+        giveUpBody() {
+          copyEnded = true;
+          const given = sink;
+          sink = null;
+          given?.giveUp();
+        },
+        onStartRequest(request) {
+          modes.set(request, FORWARD);
+          const wasInStart = inStart;
+          const wasStarting = starting;
+          inStart = true;
+          starting = request;
           try {
-            copy.reached = true;
-            return original.onDataAvailable(request, stream, offset, count);
+            return observer.onTracedStart(listener, request);
           } finally {
-            service.reading = true;
-            let bytes;
-            try {
-              bytes = bytesOf(stream, count);
-            } finally {
-              service.reading = false;
-            }
-            enqueue(async () => {
-              if (copy.stopped || copy.failed || copy.closed)
-                return;
-              try {
-                if (!copy.directoryMade) {
-                  await io.IOUtils.makeDirectory(path.dirname(filePath), { createAncestors: true, ignoreExisting: true });
-                  copy.directoryMade = true;
-                }
-                await io.IOUtils.write(filePath, bytes, { mode: 'appendOrCreate' });
-              } catch (e) {
-                copy.failed = true;
-              }
-            });
+            inStart = wasInStart;
+            starting = wasStarting;
           }
         },
-      };
-      const handle = {
-        copy,
-        // Null once the copy was finished or given up: the original listener is not held any longer.
-        get listener() { return copy.finished || copy.gone ? null : tee; },
-        startChunk() { copy.reached = false; },
-        get reached() { return !copy.finished && !copy.gone && copy.reached; },
-        finish() {
-          copy.finished ||= enqueue(async () => {
-            copy.closed = true;
-            return !copy.failed && !copy.stopped;
-          });
-          return copy.finished;
+        onStopRequest(request, status) {
+          try {
+            return observer.onTracedStop(listener, request, status);
+          } finally {
+            modes.delete(request);
+          }
         },
-        giveUp() {
-          copy.stopped = true;
-          copy.gone ||= enqueue(async () => {
-            copy.closed = true;
-            await io.IOUtils.remove(filePath, { ignoreAbsent: true }).catch(() => {});
-            return true;
-          });
-          return copy.gone;
+        onDataAvailable(request, stream, offset, count) {
+          const mode = modes.has(request) ? modes.get(request) : FORWARD;
+          if (mode === DROP)
+            return undefined;
+          if (mode !== KEEP) {
+            if (!originalListener)
+              throw failure('NS_ERROR_NOT_INITIALIZED');
+            return originalListener.onDataAvailable(request, stream, offset, count);
+          }
+          size += count;
+          let copyTo = null;
+          if (wantCopy && !copyEnded) {
+            if (size > maxSize) {
+              // Over the cap: the copy is given up (not lost), and only the length goes on counting.
+              copyEnded = true;
+              const over = sink;
+              sink = null;
+              over?.giveUp();
+            } else {
+              sink ||= newCopy(copyPath);
+              copyTo = sink;
+            }
+          }
+          let teeMade = false;
+          if (copyTo) {
+            try {
+              service.hooks.beforeListener?.(request, stream, offset, count);
+              copyTo.copy.received.push({ request, stream, offset, count });
+              teeMade = true;
+            } catch (e) {
+              // The copy is lost for good; the original listener gets the stream as the channel gave it.
+              if (!copyEnded) {
+                lost = true;
+                copyEnded = true;
+                const given = sink;
+                sink = null;
+                given?.giveUp();
+              }
+            }
+          }
+          try {
+            originalListener?.onDataAvailable(request, stream, offset, count);
+          } catch (e) {
+            // The failure of the original listener is not the channel's here.
+          } finally {
+            if (teeMade) {
+              service.reading = true;
+              let bytes;
+              try {
+                bytes = bytesOf(stream, count);
+              } finally {
+                service.reading = false;
+              }
+              queueBytes(copyTo, bytes);
+            }
+          }
+          return undefined;
         },
       };
-      service.opened.push(handle);
-      return handle;
+      const previous = channel.setNewListener(listener);
+      if (!originalListener)
+        originalListener = previous || null;
+      service.traced.push(listener);
+      return listener;
     },
     removeFolder(folder) {
       return enqueue(() => io.IOUtils.remove(folder, { recursive: true, ignoreAbsent: true }).then(() => true, () => false));
@@ -540,6 +670,8 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
     nsIAuthPromptProvider: iface('nsIAuthPromptProvider'),
     nsIInterfaceRequestor: iface('nsIInterfaceRequestor'),
     nsIStreamListener: iface('nsIStreamListener'),
+    nsIJugglerTracedListener: iface('nsIJugglerTracedListener', { FORWARD: 0, KEEP: 1, DROP: 2 }),
+    nsIJugglerTracedObserver: iface('nsIJugglerTracedObserver'),
     nsIAuthInformation: iface('nsIAuthInformation', { AUTH_PROXY: 1, PREVIOUS_FAILED: 2 }),
     nsIProtocolProxyChannelFilter: iface('nsIProtocolProxyChannelFilter'),
     nsITransportSecurityInfo: iface('nsITransportSecurityInfo', { TLS_VERSION_1: 1, TLS_VERSION_1_1: 2, TLS_VERSION_1_2: 3, TLS_VERSION_1_3: 4 }),
@@ -602,7 +734,7 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
   };
 
   const Components = {
-    classes: Cc, interfaces: Ci, results: Cr, utils: { reportError() {}, printStderr() {} }, manager: {},
+    classes: Cc, interfaces: Ci, results: Cr, utils: { reportError() {}, printStderr() {} }, manager: {}, isSuccessCode,
   };
 
   // ---- the modules, in dependency order ----
@@ -738,6 +870,7 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
         visitRequestHeaders() {},
         visitResponseHeaders() {},
         setRequestHeader() {},
+        status: 0,
         responseStatus: 200,
         responseStatusText: 'OK',
         responseEndTime: 1000,
