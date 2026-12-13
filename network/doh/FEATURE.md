@@ -104,7 +104,12 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
   that stay on as in retail (`NetworkConnectivityService`, the captive portal detection and its tab, the OCSP channels) are
   Mozilla's, byte for byte. The test pins the central hook, that those files carry no change from the release, and an allowlist of
   every remaining TRR-disabling occurrence in non-test source, each with its verdict.
-- The family of a lookup is the exit's. A lookup of a context whose exit has no IPv6 asks for IPv4 only, as the retail browser does on a machine with no IPv6 route; a context whose exit has IPv6 keeps both. The same two
+- The family of a lookup is the exit's. A lookup of a context whose exit has no IPv6 asks for IPv4 only; a context whose exit has IPv6 keeps both.
+  This is a difference from the retail browser, to be closed in firefox-75: on a Windows machine with no IPv6 it asks for the A and the AAAA of every name that
+  has an A record (with the resolver of the system the AAAA comes from the second lookup, the one for the TTL, `nsHostResolver.cpp`; read from the DNS server in
+  run 49156100056 of this repository), and over DoH it asks for both unless `network.dns.disableIPv6` is set (`TRRQuery::DispatchLookup`). The server that
+  answers the name sees it. The wrapper's dual-stack matrix measures it (`doh.types` and `preconnect.dns`: A and AAAA expected whatever the exit; the cells where
+  ours asks for A only are declared in its `tests/gates/dualstack_known_differences.json`). The same two
   lines of the hook give the family along with the flags: `StealthApplySessionFlags(aHost, aOriginAttributes, type, &flags, &af)` in `ResolveHost` and `StealthApplySessionFlags(host, aOriginAttributes, aType, &flags, &af)` in
   `DetachCallback`, so `af` (a parameter of both) is the family the record key is built from after the hook, and a lookup and its cancellation build the same key. `StealthLookupFamily` (pure) is
   what `nsDNSService::GetAFForLookup` gives with its IPv6 switch, with the fact of the exit in place of the pref: a standard lookup (the type is the default one) of any family but IPv4 (the unspecified one, and the
