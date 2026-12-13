@@ -122,3 +122,32 @@ def test_prebuild_is_red_with_the_rule_of_check_15_when_nicer_gyp_adds_or_drops_
         assert len(fails) == 1 and word in fails[0], out
         assert "Rule: docs/decisions/hook-02-shape-and-contract.md" in out, out
         assert "prebuild 15 nICEr's definitions in our units: 1 FAIL" in out, out
+
+
+def replace_gyp_on_work(repo, text):
+    """On the head of the fixture, delete nicer.gyp (text None) or replace it with `text`; the tag keeps the good file."""
+    if text is None:
+        git(repo, "rm", "-q", NICER + "nicer.gyp")
+    else:
+        write(repo, NICER + "nicer.gyp", text)
+        git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "gyp")
+
+
+GYP_WITHOUT_TARGET_NICER = "{\n  'targets': [\n    {\n      'target_name' : 'other',\n      'defines' : %r,\n    },\n  ],\n}\n" % USES
+GYP_NOT_A_GYP_FILE = "{\n  'targets': [\n    {\n      'target_name' : 'nicer',\n      'defines' : [\n"
+
+
+def test_prebuild_is_red_with_the_rule_of_check_15_when_nicer_gyp_is_missing_has_no_target_nicer_or_cannot_be_read(tmp_path):
+    green = prebuild(fixture(tmp_path / "green", USER_FIRST))
+    assert green.returncode == 0, green.stdout + green.stderr
+    for name, text in (("missing", None), ("no_target", GYP_WITHOUT_TARGET_NICER), ("unreadable", GYP_NOT_A_GYP_FILE)):
+        repo = fixture(tmp_path / name, USER_FIRST)
+        replace_gyp_on_work(repo, text)
+        red = prebuild(repo)
+        out = red.stdout + red.stderr
+        assert red.returncode != 0, out
+        fails = [ln for ln in out.splitlines() if ln.startswith("FAIL %s: " % (NICER + "nicer.gyp"))]
+        assert len(fails) == 1 and "is missing, cannot be read as a gyp file or has no target `nicer`" in fails[0], out
+        assert "Rule: docs/decisions/hook-02-shape-and-contract.md" in out, out
+        assert "prebuild 15 nICEr's definitions in our units: 1 FAIL" in out, out
