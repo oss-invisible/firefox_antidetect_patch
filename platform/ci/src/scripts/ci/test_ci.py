@@ -770,6 +770,7 @@ def main() -> int:
                       and "series-commit.txt" in every and "--series-commit-file" in every))
 
     import test_cache_rules
+    import test_cache_save_still
     import test_link_pin
     import test_release_builder
     import test_release_path
@@ -813,6 +814,7 @@ def main() -> int:
 
     entries = [("test_ci", case) for case in cases]  # (module, case) of every case this file runs, for the junit
     parts = {"test_leg_scripts": safe("test_leg_scripts", test_leg_scripts.cases), "test_no_rented_node": safe("test_no_rented_node", test_no_rented_node.cases), "test_link_pin": safe("test_link_pin", test_link_pin.cases), "test_cache_rules": safe("test_cache_rules", test_cache_rules.cases),
+             "test_cache_save_still": safe("test_cache_save_still", test_cache_save_still.cases),
              "test_release_builder": safe("test_release_builder", test_release_builder.cases), "test_release_path": safe("test_release_path", test_release_path.cases),
              "test_release_checks": safe("test_release_checks", test_release_checks.cases), "test_gate_geoip": safe("test_gate_geoip", test_gate_geoip.cases),
              "test_gate_security_state": safe("test_gate_security_state", test_gate_security_state.cases),

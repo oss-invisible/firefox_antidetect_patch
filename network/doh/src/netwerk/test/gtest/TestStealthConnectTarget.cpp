@@ -10,7 +10,9 @@
 // reads it; the control of every case is the same call without the literal, where the line is the name, as in Firefox. The HTTP/2
 // tunnel writes the same host from the same function (StealthConnectHostOf) and is checked by its source in
 // juggler/tests/the_connect_of_a_proxied_tunnel_names_the_address_the_browser_resolved.test.mjs. The lookup runs on the real DNS
-// service, with network.dns.forceResolve standing for the DoH answer.
+// service, with network.dns.forceResolve standing for the DoH answer. The RFC1918 ban of the speculative
+// connection judges the site, never the proxy (StealthConnectSiteHost, StealthConnectDisablesRfc1918, StealthConnectLiteralIsRefused and
+// the guard that calls it): run here on connection infos and a speculative transaction made with no network.
 
 #include <initializer_list>
 
@@ -18,6 +20,7 @@
 
 #include "AlternateServices.h"
 #include "NullHttpTransaction.h"
+#include "SpeculativeTransaction.h"
 #include "StealthConnectTarget.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/OriginAttributes.h"
@@ -55,13 +58,13 @@ struct Kit {
   nsTArray<RefPtr<nsProxyInfo>> mProxies;
   nsTArray<RefPtr<nsHttpConnectionInfo>> mConnections;
 
-  nsProxyInfo* Proxy(const char* aType) {
+  nsProxyInfo* Proxy(const char* aType, const char* aHost = "gw.test") {
     nsCOMPtr<nsIProtocolProxyService> ps = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
     if (!ps) {
       return nullptr;
     }
     nsCOMPtr<nsIProxyInfo> info;
-    nsresult rv = ps->NewProxyInfoWithAuth(nsDependentCString(aType), "gw.test"_ns, 8080, ""_ns, ""_ns, ""_ns, ""_ns, 0,
+    nsresult rv = ps->NewProxyInfoWithAuth(nsDependentCString(aType), nsDependentCString(aHost), 8080, ""_ns, ""_ns, ""_ns, ""_ns, 0,
                                            UINT32_MAX, nullptr, getter_AddRefs(info));
     if (NS_FAILED(rv) || !info) {
       return nullptr;
@@ -1079,4 +1082,106 @@ TEST(StealthConnectTarget, ASpeculativeConnectionOfNoUserAtTheExitIsLeftToMozill
   EXPECT_TRUE(HasNoConnectionInfo(StealthSpeculativeConnectionOfTheProxy(plain, k.Proxy("https"), NS_OK, nullptr, none)));
   EXPECT_FALSE(StealthSpeculativeThroughProxy(plain, k.Proxy("http"), NS_OK, nullptr, none));
   EXPECT_FALSE(StealthSpeculativeThroughProxy(plain, k.Proxy("https"), NS_OK, nullptr, none));
+}
+
+// The RFC1918 ban of a speculative connection judges the site, never the proxy. Mozilla read the host of the proxy when there is one
+// (HostIsLocalIPLiteral), and a proxy at a private address dropped every connection ahead, to any site.
+const char* const kProxyTypes[] = {"http", "https", "socks", "socks4"};
+
+TEST(StealthConnectTarget, ALocalProxyDoesNotMakeTheSiteALocalLiteral)
+{
+  Kit k;
+  for (const char* type : kProxyTypes) {
+    for (const char* site : {"198.51.100.4", "2001:db8::4", "origin.test"}) {
+      EXPECT_FALSE(k.Conn(k.Proxy(type, "192.168.200.1"), site)->HostIsLocalIPLiteral()) << type << " " << site;
+    }
+  }
+}
+
+TEST(StealthConnectTarget, ALocalSiteIsALocalLiteralWhateverTheProxy)
+{
+  Kit k;
+  for (const char* type : kProxyTypes) {
+    for (const char* site : {"192.168.1.10", "fd00::1"}) {
+      EXPECT_TRUE(k.Conn(k.Proxy(type, "198.51.100.65"), site)->HostIsLocalIPLiteral()) << type << " " << site;
+    }
+  }
+}
+
+// The controls: with no proxy the host is the origin, as before.
+TEST(StealthConnectTarget, WithNoProxyTheLocalLiteralIsTheOrigin)
+{
+  Kit k;
+  EXPECT_TRUE(k.Conn(nullptr, "192.168.1.10")->HostIsLocalIPLiteral());
+  EXPECT_TRUE(k.Conn(nullptr, "fd00::1")->HostIsLocalIPLiteral());
+  EXPECT_FALSE(k.Conn(nullptr, "198.51.100.4")->HostIsLocalIPLiteral());
+  EXPECT_FALSE(k.Conn(nullptr, "origin.test")->HostIsLocalIPLiteral());
+  EXPECT_STREQ(StealthConnectSiteHost(k.Conn(nullptr, "192.168.1.10"), "mozilla"), "mozilla");
+}
+
+// The socket of an HTTP or HTTPS proxy has the proxy for peer: it is not refused for the address of the proxy. A SOCKS socket has the
+// site for peer, and a connection with no proxy the site: both keep the flag. The argument is Mozilla's (!Allow1918()); false: never.
+TEST(StealthConnectTarget, TheSocketIsRefusedALocalPeerExceptWhenItsPeerIsAnHttpOrHttpsProxy)
+{
+  Kit k;
+  EXPECT_TRUE(StealthConnectDisablesRfc1918(k.Conn(nullptr, "origin.test"), true));
+  EXPECT_TRUE(StealthConnectDisablesRfc1918(k.Conn(k.Proxy("socks", "192.168.200.1"), "origin.test"), true));
+  EXPECT_TRUE(StealthConnectDisablesRfc1918(k.Conn(k.Proxy("socks4", "192.168.200.1"), "origin.test"), true));
+  EXPECT_FALSE(StealthConnectDisablesRfc1918(k.Conn(k.Proxy("http", "192.168.200.1"), "origin.test"), true));
+  EXPECT_FALSE(StealthConnectDisablesRfc1918(k.Conn(k.Proxy("https", "192.168.200.1"), "origin.test"), true));
+  for (nsHttpConnectionInfo* ci :
+       {k.Conn(nullptr, "origin.test"), k.Conn(k.Proxy("socks"), "origin.test"), k.Conn(k.Proxy("socks4"), "origin.test"),
+        k.Conn(k.Proxy("http"), "origin.test"), k.Conn(k.Proxy("https"), "origin.test")}) {
+    EXPECT_FALSE(StealthConnectDisablesRfc1918(ci, false)) << ci->HashKey().get();
+  }
+}
+
+// A tunnel whose resolved literal is a local address drops, unless the transaction allows it; no literal, a public one and a lookup
+// not done pass.
+TEST(StealthConnectTarget, ATunnelToALocalLiteralDropsUnlessTheTransactionAllowsRfc1918)
+{
+  Kit k;
+  for (const char* type : {"http", "https"}) {
+    for (const char* local : {"192.168.1.10", "10.0.0.7", "fd00::1"}) {
+      nsHttpConnectionInfo* ci = k.Conn(k.Proxy(type, "198.51.100.65"), "origin.test");
+      StealthConnectSettle(ci, nsDependentCString(local));
+      EXPECT_TRUE(StealthConnectLiteralIsRefused(ci, false)) << type << " " << local;
+      EXPECT_FALSE(StealthConnectLiteralIsRefused(ci, true)) << type << " " << local;
+    }
+    for (const char* pub : {"203.0.113.7", "2001:db8::1"}) {
+      nsHttpConnectionInfo* ci = k.Conn(k.Proxy(type, "198.51.100.65"), "origin.test");
+      StealthConnectSettle(ci, nsDependentCString(pub));
+      EXPECT_FALSE(StealthConnectLiteralIsRefused(ci, false)) << type << " " << pub;
+    }
+    nsHttpConnectionInfo* none = k.Conn(k.Proxy(type, "198.51.100.65"), "origin.test");
+    StealthConnectSettle(none, ""_ns);  // settled with no literal: the CONNECT names the origin
+    EXPECT_FALSE(StealthConnectLiteralIsRefused(none, false)) << type;
+    nsHttpConnectionInfo* notYet = k.Conn(k.Proxy(type, "198.51.100.65"), "origin.test");
+    EXPECT_EQ(notYet->StealthConnectLiteralOf().mState, StealthConnectState::kNone);
+    EXPECT_FALSE(StealthConnectLiteralIsRefused(notYet, false)) << type;
+  }
+}
+
+// The guard itself, with no manager (a connection info with its literal settled or none needed never reaches it), and a speculative
+// transaction made with no network: the absent allow1918 is false, as in DoSpeculativeConnectionInternal.
+TEST(StealthConnectTarget, TheGuardDropsASpeculativeTunnelToALocalLiteralAndGivesTheRestToMozillasCode)
+{
+  Kit k;
+  auto pending = [](nsHttpConnectionInfo* aCi, Maybe<bool> aAllow) {
+    RefPtr<SpeculativeTransaction> trans = new SpeculativeTransaction(aCi, nullptr, 0, nullptr, false);
+    if (aAllow) {
+      trans->SetAllow1918(*aAllow);
+    }
+    return StealthConnectSpeculationPending(nullptr, trans.get(), false);
+  };
+  nsHttpConnectionInfo* local = k.Conn(k.Proxy("https", "198.51.100.65"), "origin.test");
+  StealthConnectSettle(local, "192.168.1.10"_ns);
+  EXPECT_TRUE(pending(local, Nothing()));
+  EXPECT_TRUE(pending(local, Some(false)));
+  EXPECT_FALSE(pending(local, Some(true)));
+  nsHttpConnectionInfo* pub = k.Conn(k.Proxy("https", "192.168.200.1"), "origin.test");
+  StealthConnectSettle(pub, "203.0.113.7"_ns);
+  EXPECT_FALSE(pending(pub, Nothing()));
+  // No literal and nothing to look up (a SOCKS proxy): Mozilla's code goes on.
+  EXPECT_FALSE(pending(k.Conn(k.Proxy("socks", "192.168.200.1"), "origin.test"), Nothing()));
 }

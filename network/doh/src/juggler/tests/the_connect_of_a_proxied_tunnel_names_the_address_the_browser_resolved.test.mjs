@@ -69,8 +69,14 @@ test('the port, the SNI, the certificate name and the Host of the request are no
   assert.match(h1, /rv = request->SetHeader\(nsHttp::Host, result\);/);
   // The origin of the connection info is read the same everywhere else, from Origin(): the TLS layer, the socket transport, the SNI.
   assert.equal(read(`${HTTP}nsHttpConnection.cpp`).match(/StealthConnect/g).length, 2, 'the include and the one call');
-  for (const rel of ['TLSTransportLayer.cpp', 'ConnectionEntry.cpp', 'nsHttpTransaction.cpp', 'nsHttpHandler.cpp', 'DnsAndConnectSocket.cpp', 'ConnectionEstablisher.cpp'])
+  for (const rel of ['TLSTransportLayer.cpp', 'ConnectionEntry.cpp', 'nsHttpTransaction.cpp', 'nsHttpHandler.cpp', 'ConnectionEstablisher.cpp'])
     assert.doesNotMatch(read(HTTP + rel), /StealthConnect/, rel);
+  // DnsAndConnectSocket.cpp does not read the literal: it only decides the ban on local addresses (the socket to an HTTP or HTTPS
+  // proxy is not refused for the address of the proxy), through the include and the one condition.
+  const socket = read(`${HTTP}DnsAndConnectSocket.cpp`);
+  assert.equal(socket.match(/StealthConnect/g).length, 2, 'the include and the condition');
+  assert.match(socket, /\n#include "StealthConnectTarget\.h"  \/\/ STEALTH-HOOK\(network\/doh\)\n/);
+  assert.ok(socket.includes('  if (StealthConnectDisablesRfc1918(ci, !dnsAndSock->Allow1918())) {  // STEALTH-HOOK(network/doh)\n    tmpFlags |= nsISocketTransport::DISABLE_RFC1918;'));
   // The plain-text request through an HTTP proxy keeps its absolute URI, and the channel does not take part.
   const channel = read(`${HTTP}nsHttpChannel.cpp`);
   assert.doesNotMatch(channel, /StealthConnect/);
@@ -103,6 +109,7 @@ test('the connection manager holds a transaction whose CONNECT must name an addr
   const pending = body(read(`${HTTP}StealthConnectTarget.cpp`), 'bool StealthConnectSpeculationPending(');
   assert.match(pending, /mgr->DoSpeculativeConnection\(trans, aFetchHTTPSRR\);/);
   assert.match(pending, /if \(NS_SUCCEEDED\(aStatus\)\) \{/);
+  assert.ok(pending.trimEnd().endsWith('  return StealthConnectLiteralIsRefused(ci, aTrans->Allow1918().valueOr(false));\n}'));
   // Nothing else of the manager is hooked by this line of work.
   assert.equal(mgr.match(/StealthConnect/g).length, 3, 'the include and the two guards');
 });
@@ -181,10 +188,12 @@ test('the literal lives in the connection info, which is neither in the hash key
   assert.equal(header.match(/StealthConnect/g).length, 6, 'the include, the accessor and the member');
   // Not in the key (two transactions of one key share their connections whatever address each resolved), not copied by a clone or
   // by the serialization to the socket process: a connection info that did not pass the manager's guard has no literal.
-  // The one line in the cpp is the clone: a transaction told to leave HTTP/2 replaces its connection info by a Mutate() clone after the
-  // guard (nsHttpTransaction::DisableSpdy), and the clone keeps a finished lookup.
+  // The two lines in the cpp are the clone and the host the ban on local addresses tests. The clone: a transaction told to leave HTTP/2
+  // replaces its connection info by a Mutate() clone after the guard (nsHttpTransaction::DisableSpdy), and the clone keeps a finished
+  // lookup. The ban: HostIsLocalIPLiteral reads the origin of the site, never the host of the proxy.
   const infoCpp = read(`${HTTP}nsHttpConnectionInfo.cpp`);
-  assert.equal(infoCpp.match(/StealthConnect/g).length, 1);
+  assert.equal(infoCpp.match(/StealthConnect/g).length, 2, 'the clone and the host of the ban');
+  assert.ok(infoCpp.includes('  nsAutoCString host(StealthConnectSiteHost(this, ProxyHost() ? ProxyHost() : Origin()));  // STEALTH-HOOK(network/doh)\n'));
   assert.match(infoCpp, /clone->SetHappyEyeballsEnabled\(GetHappyEyeballsEnabled\(\)\);\n  StealthConnectCarryLiteral\(this, clone\);  \/\/ STEALTH-HOOK\(network\/doh\)\n\n  MOZ_ASSERT\(clone->Equals\(this\)\);/);
   assert.match(read(`${HTTP}nsHttpTransaction.cpp`), /mConnInfo = mConnInfo->Mutate\(\)\.SetNoSpdy\(true\)\.Finalize\(\);/);
   for (const rel of ['netwerk/protocol/http/PHttpTransaction.ipdl', 'netwerk/ipc/NeckoChannelParams.ipdlh', 'netwerk/protocol/http/PHttpConnectionMgr.ipdl'])

@@ -10,6 +10,8 @@
 
 #ifdef MOZ_WEBRTC
 
+#  include <string.h>
+
 #  include <string>
 #  include <vector>
 
@@ -38,11 +40,14 @@ std::vector<std::string> Servers(const char* aList) {
 }
 
 // The proxy info the proxy service of the browser builds for a proxy (what Juggler gives, SessionRoute.js).
+// Only SOCKS and SOCKS4 take credentials: for the other types the service refuses them (NS_ERROR_NOT_IMPLEMENTED) and gives no info.
 nsCOMPtr<nsIProxyInfo> ProxyInfo(const char* aType, uint32_t aFlags) {
+  const bool auth = !strcmp(aType, "socks") || !strcmp(aType, "socks4");
   nsCOMPtr<nsIProtocolProxyService> service = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
   nsCOMPtr<nsIProxyInfo> info;
-  if (!service || NS_FAILED(service->NewProxyInfoWithAuth(nsDependentCString(aType), "gw.test"_ns, 1080, "alice"_ns, "secret"_ns, ""_ns,
-                                                         ""_ns, aFlags, UINT32_MAX, nullptr, getter_AddRefs(info)))) {
+  if (!service || NS_FAILED(service->NewProxyInfoWithAuth(nsDependentCString(aType), "gw.test"_ns, 1080, auth ? "alice"_ns : ""_ns,
+                                                         auth ? "secret"_ns : ""_ns, ""_ns, ""_ns, aFlags, UINT32_MAX, nullptr,
+                                                         getter_AddRefs(info)))) {
     ADD_FAILURE() << "no proxy info for " << aType;
   }
   return info;

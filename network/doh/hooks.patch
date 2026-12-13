@@ -346,6 +346,27 @@ index 15d732e2af42a195d94e3a5c11c28db94ec0e451..1526f2bee3e105ecdd9c648955a6a4e4
  
  SOURCES += [
      "ProxyAutoConfigChild.cpp",
+diff --git a/netwerk/protocol/http/DnsAndConnectSocket.cpp b/netwerk/protocol/http/DnsAndConnectSocket.cpp
+index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..7df9d72161752c11f42908869d3ee99a7d37846e 100644
+--- a/netwerk/protocol/http/DnsAndConnectSocket.cpp
++++ b/netwerk/protocol/http/DnsAndConnectSocket.cpp
+@@ -28,6 +28,7 @@
+ #include "nsSocketTransportService2.h"
+ #include "nsURLHelper.h"
+ 
++#include "StealthConnectTarget.h"  // STEALTH-HOOK(network/doh)
+ // Log on level :5, instead of default :4.
+ #undef LOG
+ #define LOG(args) LOG5(args)
+@@ -1314,7 +1315,7 @@ nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(
+     }
+   }
+ 
+-  if (!dnsAndSock->Allow1918()) {
++  if (StealthConnectDisablesRfc1918(ci, !dnsAndSock->Allow1918())) {  // STEALTH-HOOK(network/doh)
+     tmpFlags |= nsISocketTransport::DISABLE_RFC1918;
+   }
+ 
 diff --git a/netwerk/protocol/http/Http2StreamTunnel.cpp b/netwerk/protocol/http/Http2StreamTunnel.cpp
 index bd08af53b44633bb82c2d766ed50b4ee20276496..52c7c3646a7969ec05443de8d22d6f3bd0c5a528 100644
 --- a/netwerk/protocol/http/Http2StreamTunnel.cpp
@@ -511,7 +532,7 @@ index 33d5659b50abe3e40eb90da8c1fca72c0ce62694..bd57db7149199116489b3ea18474026e
    MOZ_ASSERT(NS_SUCCEEDED(rv));
  
 diff --git a/netwerk/protocol/http/nsHttpConnectionInfo.cpp b/netwerk/protocol/http/nsHttpConnectionInfo.cpp
-index cf3ccd7190b78cc52da56dfb1e98308a36920f64..cad3f884238c3f38de79fe4400551c12db48d094 100644
+index cf3ccd7190b78cc52da56dfb1e98308a36920f64..a1c64440c9097f0f98d0b08b428fdbe3e35c9252 100644
 --- a/netwerk/protocol/http/nsHttpConnectionInfo.cpp
 +++ b/netwerk/protocol/http/nsHttpConnectionInfo.cpp
 @@ -363,6 +363,7 @@ already_AddRefed<nsHttpConnectionInfo> nsHttpConnectionInfo::Clone() const {
@@ -522,6 +543,15 @@ index cf3ccd7190b78cc52da56dfb1e98308a36920f64..cad3f884238c3f38de79fe4400551c12
  
    MOZ_ASSERT(clone->Equals(this));
  
+@@ -696,7 +697,7 @@ bool nsHttpConnectionInfo::UsingProxy() const {
+ bool nsHttpConnectionInfo::HostIsLocalIPLiteral() const {
+   NetAddr netAddr;
+   // If the host/proxy host is not an IP address literal, return false.
+-  nsAutoCString host(ProxyHost() ? ProxyHost() : Origin());
++  nsAutoCString host(StealthConnectSiteHost(this, ProxyHost() ? ProxyHost() : Origin()));  // STEALTH-HOOK(network/doh)
+   if (NS_FAILED(netAddr.InitFromString(host))) {
+     return false;
+   }
 diff --git a/netwerk/protocol/http/nsHttpConnectionInfo.h b/netwerk/protocol/http/nsHttpConnectionInfo.h
 index 2c272acae938cd0b1cf0218a0dba16b36890f78b..32eed896725415ebe942e4e0e0e65d72639c2697 100644
 --- a/netwerk/protocol/http/nsHttpConnectionInfo.h

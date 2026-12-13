@@ -593,7 +593,7 @@ jobs:
         if: needs.plan.outputs.compile_cache == 'disk'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/sccache-ci
+          path: ~/.cache/sccache-save
           key: sccache-${{ matrix.leg }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: sccache-${{ matrix.leg }}-
       # Once more when the first restore brought nothing. In run 40647970370
@@ -607,7 +607,7 @@ jobs:
         if: needs.plan.outputs.compile_cache == 'disk' && steps.cache-restore.outputs.cache-matched-key == ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/sccache-ci
+          path: ~/.cache/sccache-save
           key: sccache-${{ matrix.leg }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: sccache-${{ matrix.leg }}-
       - name: The source tree - materialized
@@ -762,8 +762,9 @@ jobs:
       # only what the fix touches: a port to a new version of
       # Firefox takes many runs, and each one cold costs 1-2 hours per leg.
       #
-      # HOW: sccache with the cache on the runner's DISK (SCCACHE_DIR), and that
-      # folder saved and restored by actions/cache as ONE entry per leg.
+      # HOW: sccache with the cache on the runner's DISK (SCCACHE_DIR), and a
+      # still copy of that folder (~/.cache/sccache-save) saved and restored by
+      # actions/cache as ONE entry per leg.
       #
       # NOT sccache's GitHub-Actions-cache backend (the one a test refuses by its variable names), which is how
       # this cache was born on 2026-10-26 and was measured wrong: it creates
@@ -831,6 +832,15 @@ jobs:
             # statistics step read a fresh server's zeros (run 40593659072).
             echo "SCCACHE_IDLE_TIMEOUT=0"
           } >> "$GITHUB_ENV"
+      # An entry is restored into the folder it was saved from (its path is part of its identity): ~/.cache/sccache-save, never the folder sccache writes
+      # to. Here it moves to ~/.cache/sccache-ci (SCCACHE_DIR, same disk); a leg that restored nothing has nothing to move.
+      - name: Compile cache - the restored entry into sccache's folder
+        if: needs.plan.outputs.compile_cache == 'disk'
+        run: |
+          if [ -d "$HOME/.cache/sccache-save" ]; then
+            rm -rf "$HOME/.cache/sccache-ci"
+            mv "$HOME/.cache/sccache-save" "$HOME/.cache/sccache-ci"
+          fi
       # What this build starts from, said where it is read: a cold candidate is
       # a fact of the run, not something to infer from its length.
       - name: Compile cache - what this build starts from
@@ -1021,10 +1031,25 @@ jobs:
           "$SCCACHE_PATH" --show-stats > sccache-stats-now.txt || true
           python3 scripts/ci/cache_rules.py worth --stats sccache-stats-now.txt \
             --dir ~/.cache/sccache-ci --restored "$RUNNER_TEMP/sccache-restored.json" | tee -a "$GITHUB_OUTPUT"
-      # Before the link's end: the objects are complete and whole (sccache writes
-      # a temporary file and renames it), the upload has 47 idle cores beside it, and a link
-      # that fails or a machine lost later no longer costs them.
+      # The folder sccache writes to is never archived: mach build and the gtests' build are still compiling while this runs, and sccache sets the times of
+      # a file on every hit. In run 49106034642, on both legs, tar read a file that changed ("file changed as we read it") and exited 1, the action only
+      # warned ("Failed to save") and the entry was not saved, so the next run started cold. The save archives a copy that nothing writes to: real files, not links (a link shares the
+      # file's inode and its times). A file that vanishes while it is copied (sccache's temporary file, renamed; an object it evicted) is counted and left
+      # out. The copy does not start unless the disk has twice the folder's size and 16 GB free (the copy, and the archive that actions/cache writes beside it
+      # before it uploads it); any other error (a permission, a full disk) is said with ::error:: and the save does not start. A copy that failed half way is removed
+      # by the script; the step after the lookup removes the copy in every case, so the disk is free again for the rest of the job.
+      - name: Compile cache - a still copy of this leg's, to save
+        id: cache-copy
+        # continue-on-error: a cache copy, not a test (a failed copy costs a cold compile next time, never a verdict)
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: bash
+        if: "!cancelled() && needs.plan.outputs.compile_cache == 'disk' && (steps.build.outcome == 'success' || steps.build.outcome == 'failure' || steps.objects.outcome == 'success' || steps.objects.outcome == 'failure') && steps.cache-worth.outputs.save != 'false'"
+        run: python3 scripts/ci/cache_rules.py still-copy --from "$HOME/.cache/sccache-ci" --to "$HOME/.cache/sccache-save" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Before the link's end: the upload has 47 idle cores beside it, and a link
+      # that fails or a machine lost later no longer costs the objects.
       - name: Compile cache - save this leg's
+        id: cache-save
         # continue-on-error: a cache upload, not a test (a failed save costs a cold compile next time, never a verdict)
         continue-on-error: true
         # 5 GB at half the measured 5 MB/s. A stalled upload must not hold a finished link.
@@ -1039,11 +1064,40 @@ jobs:
         # that is cut is never committed, and its key holds this run and attempt.
         # The objects step compiled with the build's flags: what it made is worth keeping when the build after it never ran (it failed, or
         # stop_after=objects). Skipped, it did not start, and nothing is saved, as before.
-        if: "!cancelled() && needs.plan.outputs.compile_cache == 'disk' && (steps.build.outcome == 'success' || steps.build.outcome == 'failure' || steps.objects.outcome == 'success' || steps.objects.outcome == 'failure') && steps.cache-worth.outputs.save != 'false'"
+        # Never after a copy that failed: there is nothing whole to archive.
+        if: "!cancelled() && needs.plan.outputs.compile_cache == 'disk' && (steps.build.outcome == 'success' || steps.build.outcome == 'failure' || steps.objects.outcome == 'success' || steps.objects.outcome == 'failure') && steps.cache-worth.outputs.save != 'false' && steps.cache-copy.outcome != 'failure'"
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/sccache-ci
+          path: ~/.cache/sccache-save
           key: sccache-${{ matrix.leg }}-${{ github.run_id }}-${{ github.run_attempt }}
+      # The action only warns when an upload fails, so the entry is asked for by its exact key: a lost entry is said where it is read, and never turns the job red.
+      - name: Compile cache - is this leg's entry there
+        id: cache-lookup
+        # continue-on-error: a cache lookup, not a test (a lost entry is said in the next step, never a verdict)
+        continue-on-error: true
+        timeout-minutes: 5
+        if: "!cancelled() && (steps.cache-save.outcome == 'success' || steps.cache-save.outcome == 'failure')"
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/sccache-save
+          key: sccache-${{ matrix.leg }}-${{ github.run_id }}-${{ github.run_attempt }}
+          lookup-only: true
+      - name: Compile cache - say it when the entry is not there
+        if: "!cancelled() && (steps.cache-save.outcome == 'success' || steps.cache-save.outcome == 'failure') && steps.cache-lookup.outputs.cache-hit != 'true'"
+        env:
+          ENTRY: sccache-${{ matrix.leg }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          echo "::error::compile cache: the entry $ENTRY is not in the cache after the save of leg ${{ matrix.leg }} (step 'Compile cache - save this leg's'), so the next run of this leg compiles cold. Read that step's log for the action's 'Failed to save' line; re-run the leg once, or start a candidate to save it again"
+          echo "compile cache: ${{ matrix.leg }} is NOT saved ($ENTRY missing after the save): the next run compiles cold" >> "$GITHUB_STEP_SUMMARY"
+      # The copy has done its work once the save and the lookup are over, and what is left of the job needs the disk: it goes also when the copy or the save failed.
+      - name: Compile cache - remove the copy that was saved
+        id: cache-clean
+        # continue-on-error: a cleanup, not a test (a copy that stays only holds the disk, never a verdict)
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: bash
+        if: "!cancelled() && needs.plan.outputs.compile_cache == 'disk'"
+        run: rm -rf "$HOME/.cache/sccache-save"
       # Only after they have compiled the whole build: a download cut off half way must not
       # become the entry every later run starts from.
       - name: Toolchains - save

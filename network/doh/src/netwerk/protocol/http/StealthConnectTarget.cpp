@@ -282,15 +282,38 @@ bool StealthConnectSpeculationPending(nsHttpConnectionMgr* aMgr, SpeculativeTran
   RefPtr<nsHttpConnectionMgr> mgr(aMgr);
   RefPtr<SpeculativeTransaction> trans(aTrans);
   RefPtr<nsHttpConnectionInfo> ci(aTrans->ConnectionInfo());
-  return StealthConnectHoldSpeculation(
-      ci, aTrans->Caps(),
-      [mgr, trans, aFetchHTTPSRR](nsresult aStatus) {
-        // The lookup failed: the speculative connection drops, as one that fails does. Otherwise it is made again, from the top.
-        if (NS_SUCCEEDED(aStatus)) {
-          mgr->DoSpeculativeConnection(trans, aFetchHTTPSRR);
-        }
-      },
-      [mgr, ci](nsresult aStatus) { FinishForManager(mgr, ci, aStatus); });
+  if (StealthConnectHoldSpeculation(
+          ci, aTrans->Caps(),
+          [mgr, trans, aFetchHTTPSRR](nsresult aStatus) {
+            // The lookup failed: the speculative connection drops, as one that fails does. Otherwise it is made again, from the top.
+            if (NS_SUCCEEDED(aStatus)) {
+              mgr->DoSpeculativeConnection(trans, aFetchHTTPSRR);
+            }
+          },
+          [mgr, ci](nsresult aStatus) { FinishForManager(mgr, ci, aStatus); })) {
+    return true;
+  }
+  // The literal is there: the ban on a local address judges it, the site's address, as it judges a connection with no proxy. The
+  // connection made again after a lookup comes back through here.
+  return StealthConnectLiteralIsRefused(ci, aTrans->Allow1918().valueOr(false));
+}
+
+const char* StealthConnectSiteHost(const nsHttpConnectionInfo* aCi, const char* aMozillaHost) {
+  return aCi && aCi->UsingProxy() ? aCi->Origin() : aMozillaHost;
+}
+
+bool StealthConnectDisablesRfc1918(const nsHttpConnectionInfo* aCi, bool aMozillaDisables) {
+  return aMozillaDisables && !(aCi && aCi->UsingHttpProxy());
+}
+
+bool StealthConnectLiteralIsRefused(nsHttpConnectionInfo* aCi, bool aAllow1918) {
+  if (!aCi || aAllow1918) {
+    return false;
+  }
+  const StealthConnectLiteral& target = aCi->StealthConnectLiteralOf();
+  NetAddr addr;
+  return target.mState == StealthConnectState::kDone && !target.mHost.IsEmpty() && NS_SUCCEEDED(addr.InitFromString(target.mHost)) &&
+         addr.IsIPAddrLocal();
 }
 
 bool StealthSpeculativeProxyConnects(nsIProxyInfo* aProxyInfo, nsresult aStatus) {

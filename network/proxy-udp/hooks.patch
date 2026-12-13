@@ -459,19 +459,19 @@ index 91cc428d47b2e389e6fb0db437db4c5e3d3152b5..f7da48798eed2ab997dc2150d3ee9591
        LOG(
            ("AltSvcCache::UpdateAltServiceMapping %p map %p ignored h3 because "
 diff --git a/netwerk/protocol/http/DnsAndConnectSocket.cpp b/netwerk/protocol/http/DnsAndConnectSocket.cpp
-index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..34d6a4b11035fefae211cac4e5f113785e9ff046 100644
+index 7df9d72161752c11f42908869d3ee99a7d37846e..52e791879bdd62d668eba37f626234902e5447e3 100644
 --- a/netwerk/protocol/http/DnsAndConnectSocket.cpp
 +++ b/netwerk/protocol/http/DnsAndConnectSocket.cpp
-@@ -28,6 +28,8 @@
- #include "nsSocketTransportService2.h"
+@@ -29,6 +29,8 @@
  #include "nsURLHelper.h"
  
+ #include "StealthConnectTarget.h"  // STEALTH-HOOK(network/doh)
 +#include "StealthHttp3Socks.h"  // STEALTH-HOOK(network/proxy-udp)
 +
  // Log on level :5, instead of default :4.
  #undef LOG
  #define LOG(args) LOG5(args)
-@@ -71,7 +73,7 @@ DnsAndConnectSocket::DnsAndConnectSocket(nsHttpConnectionInfo* ci,
+@@ -72,7 +74,7 @@ DnsAndConnectSocket::DnsAndConnectSocket(nsHttpConnectionInfo* ci,
         trans, mConnInfo->Origin(), mConnInfo->HashKey().get()));
  
    if (mConnInfo->UsingProxy()) {
@@ -480,7 +480,7 @@ index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..34d6a4b11035fefae211cac4e5f11378
    } else {
      mIsHttp3 = mConnInfo->IsHttp3();
    }
-@@ -135,7 +137,7 @@ void DnsAndConnectSocket::CheckProxyConfig() {
+@@ -136,7 +138,7 @@ void DnsAndConnectSocket::CheckProxyConfig() {
        }
      }
  

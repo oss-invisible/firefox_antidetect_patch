@@ -44,6 +44,14 @@
  * flags), and hands it to the connection manager: a tunnel to a name is held there by the guard above for the lookup, a tunnel to an
  * address is not held, and a connection through a SOCKS proxy is resolved by its socket transport, as the request's is. It never goes through nsHttpHandler::SpeculativeConnectInternal:
  * that one builds a connection info with no proxy, a connection from this host to the site itself.
+ *
+ * Mozilla refuses a speculative connection to a local address (RFC1918, link local, unique local): the origin of the connection info
+ * when it is a literal (nsHttpConnectionInfo::HostIsLocalIPLiteral) and the socket (the DISABLE_RFC1918 flag of DnsAndConnectSocket).
+ * Behind a proxy both judged the proxy, not the site: a proxy at a private address dropped every connection ahead, to any site, and a
+ * proxy at a public address let one to a private site go. Here the ban judges the site: HostIsLocalIPLiteral reads the origin, the
+ * socket to an HTTP or HTTPS proxy is no longer refused for the address of the proxy (the peer of that socket is the proxy, not the
+ * site), and a tunnel whose resolved literal is a local address drops, as a connection with no proxy to that address does. A SOCKS
+ * socket keeps the flag: its peer is the site. allow1918 is never raised for anyone.
  */
 
 class nsIChannel;
@@ -137,8 +145,10 @@ bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* a
 // the way of a transaction: with no literal yet the origin is resolved (StealthConnectResolve: the attributes and the flags of the
 // connection) and the connection is made again when the lookup is over, through the public DoSpeculativeConnection with the same
 // arguments, the way SpeculativeTransaction::OnHTTPSRRAvailable repeats it (SpeculativeTransaction.cpp:61). A lookup that fails lets the
-// speculative connection drop. True: the connection is held, the caller returns. False: it goes on now (the literal is there, or none
-// is needed, or it is the DoH server, whose literal is settled here from the pref).
+// speculative connection drop. True: the connection is held, the caller returns, or it drops because its literal is a local address
+// and the transaction does not allow RFC1918 (StealthConnectLiteralIsRefused; the connection made again after the lookup comes back
+// through here, so this is the one place). False: it goes on now (the literal is there, or none is needed, or it is the DoH server,
+// whose literal is settled here from the pref).
 bool StealthConnectSpeculationPending(nsHttpConnectionMgr* aMgr, SpeculativeTransaction* aTrans, bool aFetchHTTPSRR);
 
 // The same for a connection info: aResume(status) runs when the lookup is over (at once, with the result of the call, if the lookup
@@ -190,6 +200,21 @@ already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionOfTheProxy(ns
 // those of StealthSpeculativeConnectionOfTheProxy.
 bool StealthSpeculativeThroughProxy(nsIChannel* aChannel, nsIProxyInfo* aProxyInfo, nsresult aStatus, nsIInterfaceRequestor* aCallbacks,
                                     const mozilla::Maybe<mozilla::OriginAttributes>& aOriginAttributes);
+
+// Pure. nsHttpConnectionInfo::HostIsLocalIPLiteral, the host it tests: the origin of the site, never the host of the proxy. aMozillaHost
+// is Mozilla's expression (the host of the proxy when there is one, the origin otherwise), returned as it is when aCi has no proxy.
+const char* StealthConnectSiteHost(const nsHttpConnectionInfo* aCi, const char* aMozillaHost);
+
+// Pure. DnsAndConnectSocket::TransportSetup::SetupStreams, the condition that gives the socket DISABLE_RFC1918. aMozillaDisables is
+// Mozilla's expression (!Allow1918(): the socket refuses a local peer), returned as it is except when the peer of the socket is the
+// proxy (an HTTP or HTTPS proxy): the ban judges the site there (StealthConnectLiteralIsRefused), never the address of the proxy.
+// Through a SOCKS proxy the address of the socket is the site's and the flag stays. aMozillaDisables false: false, always.
+bool StealthConnectDisablesRfc1918(const nsHttpConnectionInfo* aCi, bool aMozillaDisables);
+
+// Pure. True when a speculative connection through the tunnel of aCi drops: its literal is settled (kDone, not empty), it is a local
+// address (NetAddr::IsIPAddrLocal) and aAllow1918 is false (the absent value of the speculative transaction is false, as in
+// nsHttpConnectionMgr::DoSpeculativeConnectionInternal). A literal that is public, no literal and no lookup done are false.
+bool StealthConnectLiteralIsRefused(nsHttpConnectionInfo* aCi, bool aAllow1918);
 
 // The host a CONNECT names, in place of the origin Mozilla writes. aOrigin is Mozilla's expression, returned as it is when the
 // connection info has no literal. The returned text lives as long as the connection info (the transaction holds it).

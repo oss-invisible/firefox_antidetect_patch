@@ -296,6 +296,7 @@
  "netwerk/ipc/moz.build|network/doh": 2,
  "netwerk/ipc/moz.build|network/proxy-udp": 2,
  "netwerk/protocol/http/AlternateServices.cpp|network/proxy-udp": 3,
+ "netwerk/protocol/http/DnsAndConnectSocket.cpp|network/doh": 2,
  "netwerk/protocol/http/DnsAndConnectSocket.cpp|network/proxy-udp": 4,
  "netwerk/protocol/http/Http2StreamTunnel.cpp|network/doh": 3,
  "netwerk/protocol/http/Http3Session.cpp|network/proxy-udp": 3,
