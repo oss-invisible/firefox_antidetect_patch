@@ -46,6 +46,9 @@ renamed body that is allowed).
                         Stealth-named function or carries a STEALTH-HOOK marker is not a read
     14 MIRRORS          a region of Mozilla's code that a file of ours copies on purpose (tools/mirror-ledger.json) changed at the tag (its sha), moved
                         (the lines our STEALTH-MIRROR comment cites), lost its function or an anchor, or our marker is gone from the head
+    15 NICER CONFIG     a unit of ours (outside dom/media/webrtc/transport/third_party/) that includes a header of nICEr without
+                        nr_stealth_nicer_config.h on an earlier line; and that header's #define USE_* lines are not the USE_* the `nicer`
+                        target of nicer.gyp compiles the library with
 
 The checks are textual (no preprocessor, no templates, no overload resolution): where the text does not
 decide, the check says WARN and does not guess.
@@ -93,6 +96,7 @@ RULE_BINDING = "hook-02-shape-and-contract"                 # check 9: an includ
 RULE_CONST_THIS = "hook-02-shape-and-contract"              # check 10: the call a hook makes must compile from where the hook stands
 RULE_STACK = "hook-02-shape-and-contract"                   # check 11: a class of Mozilla's is used the way its header allows
 RULE_HOST = "product-01-no-value-from-the-host"             # checks 12 and 13: a value a page reads is not read from the host (the GL, the environment)
+RULE_NICER = "hook-02-shape-and-contract"                   # check 15: our unit sees the structures of nICEr as the library is compiled (its USE_* definitions)
 RULE_TOOL = "repo-04-every-failure-says-where-what-fix-rule"    # the tool itself: a bad call, a git error
 
 
@@ -2210,15 +2214,122 @@ def check_mirrors(proj: Project) -> list:
     return [Finding.failed(14, f) for f in mirrors.check(proj.tag, proj.head, rows, proj.tag.name)]
 
 
+# ============================================================================================ 15. nICEr's definitions in our units
+NICER_THIRD_PARTY = "dom/media/webrtc/transport/third_party/"        # the gyp targets compile these files with their own definitions: outside the check
+NICER_SRC = NICER_THIRD_PARTY + "nICEr/src/"
+NICER_GYP = NICER_THIRD_PARTY + "nICEr/nicer.gyp"
+NICER_CONFIG = "nr_stealth_nicer_config.h"
+INCLUDE_LINE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*["<]([^">]+)[">]')
+DEFINE_USE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(USE_\w+)", re.M)
+USE_NAME = re.compile(r"USE_\w+")
+COMMENTS_ONLY = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"', re.S)
+
+
+def without_comments(text: str) -> str:
+    """The text with the comments turned to spaces (strings and preprocessor lines kept), every offset and newline where it was."""
+    return COMMENTS_ONLY.sub(lambda m: m.group(0) if m.group(0)[0] == '"' else _blank_match(m), text)
+
+
+def is_nicer_include(x: str, headers: list) -> bool:
+    """Does `#include "x"` name a header of nICEr: the basename is one of theirs, and x has no directory or ends the whole path of one."""
+    return any(base_of(h) == base_of(x) and ("/" not in x or h.endswith("/" + x)) for h in headers)
+
+
+def nicer_include_lines(text: str, headers: list):
+    """(line of the first include of a header of nICEr, the file name as written there, line of the first include of the configuration header); 0 when none."""
+    first, name, config = 0, "", 0
+    for i, line in enumerate(without_comments(text).split("\n"), 1):
+        m = INCLUDE_LINE.match(line)
+        if not m:
+            continue
+        x = m.group(1)
+        if base_of(x) == NICER_CONFIG:
+            config = config or i
+        elif not first and is_nicer_include(x, headers):
+            first, name = i, x
+    return first, name, config
+
+
+def gyp_uses(text: str):
+    """The set of USE_* names in every `defines` list (at any depth) of the target `nicer` of the gyp text, or None when it cannot be read or has no such target."""
+    import ast
+    try:
+        data = ast.literal_eval(text)
+    except (ValueError, SyntaxError, MemoryError, RecursionError):
+        return None
+    targets = [t for t in data.get("targets", []) if isinstance(t, dict) and t.get("target_name") == "nicer"] if isinstance(data, dict) else []
+    if not targets:
+        return None
+    found: set = set()
+
+    def walk(v):
+        if isinstance(v, dict):
+            for k, x in v.items():
+                if k == "defines" and isinstance(x, list):
+                    for d in x:
+                        if isinstance(d, str) and USE_NAME.fullmatch(d.split("=", 1)[0].strip()):
+                            found.add(d.split("=", 1)[0].strip())
+                walk(x)
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                walk(x)
+    walk(targets[0])
+    return found
+
+
+def check_nicer_config(proj: Project) -> list:
+    """Check 15: (a) a unit of ours that includes a header of nICEr includes nr_stealth_nicer_config.h on an earlier line; (b) that header defines
+    the USE_* of the target `nicer` of nicer.gyp, no more and no less."""
+    out, users, configs = [], 0, []
+    headers = [q for q in proj.head.all_paths() if q.startswith(NICER_SRC) and ext_of(q) == "h"]
+    for p in _own_c_files(proj):
+        if p.startswith(NICER_THIRD_PARTY):
+            continue
+        if base_of(p) == NICER_CONFIG:
+            configs.append(p)
+            continue
+        first, x, config = nicer_include_lines(proj.read(p) or "", headers)
+        if not first:
+            continue
+        users += 1
+        if config and config < first:
+            continue
+        out.append(Finding.failed(15, fail("%s:%d" % (p, first),
+                                           "includes `%s`, a header of nICEr, %s: the unit reads the structures of nICEr without the USE_* definitions nicer.gyp compiles the library "
+                                           "with, and a field after a union that grows with them (`results` after `params` in nr_stun_client_ctx) is read at another offset"
+                                           % (x, "and `%s` only after it" % NICER_CONFIG if config else "without `%s` before it" % NICER_CONFIG),
+                                           "add `#include \"%s\"` above the first include of a header of nICEr (the first line of the block of nICEr's headers)" % NICER_CONFIG,
+                                           RULE_NICER)))
+    gyp = proj.head.read(NICER_GYP)
+    wanted = gyp_uses(gyp) if gyp is not None else None
+    proj.stats[15] = "%d files of ours include a header of nICEr; the target nicer defines %s" % (users, ", ".join(sorted(wanted)) if wanted else "?")
+    for p in configs:
+        if wanted is None:
+            out.append(Finding.failed(15, fail(NICER_GYP, "is missing, cannot be read as a gyp file or has no target `nicer`, so the USE_* of %s cannot be compared with it" % p,
+                                               "restore %s (a file of Mozilla's, as the tag has it) with its target `nicer`" % NICER_GYP, RULE_NICER)))
+            continue
+        have = set(DEFINE_USE.findall(without_comments(proj.read(p) or "")))
+        if have == wanted:
+            continue
+        add, drop = sorted(wanted - have), sorted(have - wanted)
+        out.append(Finding.failed(15, fail(p, "#define lines are {%s}, the target `nicer` of nicer.gyp compiles with {%s}%s%s: our units must see the library as it is built"
+                                           % (", ".join(sorted(have)), ", ".join(sorted(wanted)),
+                                              "; missing: %s" % ", ".join(add) if add else "", "; not in the target: %s" % ", ".join(drop) if drop else ""),
+                                           "make the #define lines of the header the USE_* of the target nicer in nicer.gyp:%s%s"
+                                           % (" add %s" % ", ".join(add) if add else "", " remove %s" % ", ".join(drop) if drop else ""),
+                                           RULE_NICER)))
+    return out
+
+
 # ============================================================================================ run
 CHECK_NAMES = {1: "hook link", 2: "rename consistency", 3: "Mozilla tokens untouched", 4: "mechanical equivalence",
                5: "restored files", 6: "our files built and unique", 7: "gtest suites", 8: "removed lines not more than the base",
                9: "binding headers exist", 10: "this from a const member", 11: "refcounted class on the stack",
                12: "no host GL read of a declared value", 13: "no host environment read in the WebGPU sources",
-               14: "mirrored regions of Mozilla's code unchanged"}
+               14: "mirrored regions of Mozilla's code unchanged", 15: "nICEr's definitions in our units"}
 
 
-def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14), tree_path: str | None = None) -> dict:
+def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15), tree_path: str | None = None) -> dict:
     res = {"findings": [], "times": {}, "equivalence": [], "mozilla_lines": None}
     for n in checks:
         t0 = time.time()
@@ -2257,6 +2368,8 @@ def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14), tree
             f = check_host_env_reads(proj)
         elif n == 14:
             f = check_mirrors(proj)
+        elif n == 15:
+            f = check_nicer_config(proj)
         else:
             f = check_gtest_suites(proj)
         res["findings"] += f
@@ -2316,7 +2429,7 @@ def main(argv=None) -> int:
     ap.add_argument("--series", type=Path, default=ROOT, help="the series repository whose HOOKS.json and MANIFEST.json to read")
     ap.add_argument("--folder", action="append", default=[], help="only the files of this series folder (repeatable)")
     ap.add_argument("--tree", help="a full checkout: also run its build/stealth_check_build_files.py (check 6)")
-    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13,14", help="which checks, e.g. 1,3 (8 is only run when asked for)")
+    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13,14,15", help="which checks, e.g. 1,3 (8 is only run when asked for)")
     ap.add_argument("--json", type=Path, help="write the findings, the Mozilla lines and the per-file classes here")
     a = ap.parse_args(argv)
     if not a.source:
