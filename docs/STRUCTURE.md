@@ -155,7 +155,7 @@ No other key, no other value, no path and no other URL. A backport is derived fr
 
 ## BACKPORT.json
 
-One per backport folder, by hand. Besides the fields of its kind ([backport-01](decisions/backport-01-upstream-code-as-is.md), [port-04](decisions/port-04-backport-as-commits.md)) it carries `purpose` and `reason`: `purpose` is `feature` (code a feature of ours needs, the `reason` names the feature) or `legacy-defect` (a backport of a defect of Mozilla's that main already carried, the `reason` names the defect; red on a `BACKPORT.json` that is new against `origin/main`). Rule: [port-08](decisions/port-08-a-mozilla-defect-waits-for-the-port.md).
+One per backport folder, by hand. Besides the fields of its kind ([backport-01](decisions/backport-01-upstream-code-as-is.md), [port-04](decisions/port-04-backport-as-commits.md)) it carries `purpose` and `reason`: `purpose` is `feature` (code a feature of ours needs, the `reason` names the feature), `legacy-defect` (a backport of a defect of Mozilla's that main already carried, the `reason` names the defect; red on a `BACKPORT.json` that is new against `origin/main`) or `broken-defect` (the backport of a bug of `BROKEN_DEFECTS` in `tools/folders.py`, with `bug`, `"cost": "broken"`, the `reason` and `fixed_in`; red once `mozilla_tag` is at `fixed_in` or after it). Rule: [port-08](decisions/port-08-a-mozilla-defect-waits-for-the-port.md).
 
 ## Budgets and debt
 
