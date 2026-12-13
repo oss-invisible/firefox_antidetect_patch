@@ -797,5 +797,18 @@
   "fix": "oss-invisible/firefox_antidetect_patch@b928f9262b03baffc5c3e6e14c85d2d3601c043a",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-13"
+ },
+ {
+  "test": "gtest:StealthHandshakeDonePriority.TheCompletionOfADoHConnectionIsServedWhileHighPriorityEventsKeepComing",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "Mozilla bug 2096698: the end of the TLS handshake of a DoH connection was queued with the normal priority while the forced reads of the same connection kept arriving with the high one, so the socket thread never served it: behind an HTTPS proxy, where the product sends its DoH, the navigation stopped and the thread span (HandshakeDone with no HandshakeDoneInternal, then ForceRecv without end)",
+  "fix": "oss-invisible/firefox_antidetect_patch@85d38195683ccc61d64bcc0a0dc3768804363f70",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49166019111",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
  }
 ]
