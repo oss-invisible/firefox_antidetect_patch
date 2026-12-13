@@ -314,7 +314,7 @@
   "kind": "add",
   "form": "registration",
   "line": "  async StealthObserveExit(nsCString aServers, bool aRelay, nsCString aHost, int32_t aPort, nsCString aUser, nsCString aPass) returns (bool aObserved);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "wrapper:tests/_dualstack_matrix.py::case:e1-permission"
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
  {
   "file": "netwerk/ipc/SocketProcessChild.h",
@@ -322,6 +322,6 @@
   "kind": "add",
   "form": "member",
   "line": "  mozilla::ipc::IPCResult RecvStealthObserveExit(const nsACString& aServers, const bool& aRelay, const nsACString& aHost, const int32_t& aPort, const nsACString& aUser, const nsACString& aPass, StealthObserveExitResolver&& aResolve);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "wrapper:tests/_dualstack_matrix.py::case:e1-permission"
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  }
 ]

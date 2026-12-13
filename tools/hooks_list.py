@@ -51,8 +51,10 @@ Test references (the grammar of `test`; '' is allowed and is debt):
                                     round runs xpcshell yet, so it is debt until a gate leg does)
     cargo:<crate>::<test path>      a rust test of a crate of ours (`cargo:stealth_x::tests::it_works`): only the format is
                                     checked here; a round must run `cargo test` for the crate (rule T3)
-    wrapper:<path>::<test>          a test of the wrapper repository; <test> may be invariant:<name> or case:<name> for a check of a
-                                    script that is not a test function. `check` has no wrapper and checks only the format; `python
+    wrapper:<path>::<test>          a test of the wrapper repository; under tests/ <test> is a test function (test_x, <Class>::test_x,
+                                    test_x[<params>]), because the junit of pytest holds nothing else; under scripts/ it may also be
+                                    invariant:<name> or case:<name> for a check of a script that writes its own junit. `check` has no
+                                    wrapper and checks only the format (and, under tests/, that the name is a test function); `python
                                     tools/hooks_list.py wrapper-refs --wrapper <dir>` resolves every one against a wrapper checkout
                                     the way py: does: <dir>/<path> exists, and `::<test>` is a def of the file, `::<Class>::<test>`
                                     a class that defines the method, a parametrized id `<test>[<params>]` is the function `<test>`
@@ -109,6 +111,7 @@ TREE_PY_TESTS = "modules/libpref/test/test_stealth_*.py"       # run by the expo
 GTEST_RE = re.compile(r"\bTEST(?:_[FP])?\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
 GTEST_SUFFIXES = {".cpp", ".cc", ".cxx", ".h", ".hpp"}
 WRAPPER_RE = re.compile(r"^wrapper:[^\s:#]+::\S+$")
+WRAPPER_TEST_FUNCTION_RE = re.compile(r"^(?:\w+::)*test_\w*(?:\[.*\])?$")
 CARGO_RE = re.compile(r"^cargo:([A-Za-z0-9_\-]+)::(\w+(?:::\w+)*)$")
 
 
@@ -473,6 +476,9 @@ def reference_problem(root: Path, ref: str, index: _Index | None = None, where: 
         label, colon, bare = name.partition(":")
         if colon and label in ("invariant", "case") and not bare:
             return _ref_failure(where, ref, "it is not wrapper:<path>::%s:<name>" % label, "write the name of the %s after the colon" % label)
+        if path.startswith("tests/") and not WRAPPER_TEST_FUNCTION_RE.match(name):
+            return _ref_failure(where, ref, "%r is not a test function, and the junit of pytest holds test functions only, so the hook tests judge never finds it" % name,
+                                "name the test function that runs the case (test_x, <Class>::test_x, test_x[<params>]) and write the case in the folder's FEATURE.md (docs/STRUCTURE.md, test references)")
         if wrapper is None:
             return None                     # the format only: `check` has no wrapper checkout (`wrapper-refs` has)
         base = Path(wrapper).resolve()

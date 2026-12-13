@@ -128,7 +128,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthConnectTarget.h\"  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/_dualstack_matrix.py::case:preconnect-http-proxy"
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
  {
   "file": "netwerk/base/nsIOService.cpp",
@@ -136,7 +136,7 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthSpeculativeThroughProxy(channel, pi, status, mCallbacks, mOriginAttributes)) return NS_OK;  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/_dualstack_matrix.py::case:preconnect-http-proxy"
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
  {
   "file": "netwerk/dns/TRR.cpp",
@@ -295,7 +295,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthConnectTarget.h\"  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/_dualstack_matrix.py::case:d-h2-authority-of-an-ipv6-literal"
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
  {
   "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
@@ -304,7 +304,7 @@
   "form": "wrap-expression",
   "line": "  authorityHeader = StealthConnectHost(this, mConnectionInfo->GetOrigin());  // STEALTH-HOOK(network/doh)",
   "removed": "  authorityHeader = mConnectionInfo->GetOrigin();",
-  "test": "wrapper:tests/_dualstack_matrix.py::case:d-h2-authority-of-an-ipv6-literal"
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
  {
   "file": "netwerk/protocol/http/TLSTransportLayer.cpp",
@@ -494,7 +494,7 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthConnectSpeculationPending(this, aTrans, aFetchHTTPSRR)) return;  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/_dualstack_matrix.py::case:preconnect-http-proxy"
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
  {
   "file": "security/manager/ssl/nsNSSCallbacks.cpp",

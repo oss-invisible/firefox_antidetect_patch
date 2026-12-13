@@ -7,6 +7,7 @@ tmp_path, then the committed lists are checked against the real series.
 """
 import inspect
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -1040,6 +1041,36 @@ def test_a_wrapper_reference_that_does_not_resolve_says_where_what_fix_and_the_r
         got = hl.reference_problem(root, ref, wrapper=wrapper, where="x/HOOKS.json")
         assert got and got.where == "x/HOOKS.json" and why in got.what and "docs/STRUCTURE.md" in got.fix and got.rule == hl.D_HOOK04, ref
         assert hl.reference_problem(root, ref) is None, "without a wrapper only the format is checked: " + ref
+
+
+def test_a_wrapper_test_is_a_test_function_because_the_junit_holds_nothing_else(tmp_path):
+    root = series(tmp_path / "s", top(G1))
+    for ref in ("wrapper:tests/_matrix.py::case:e1-permission", "wrapper:tests/test_a.py::invariant:seed-zero",
+                "wrapper:tests/test_a.py::case:dpr-2", "wrapper:tests/test_a.py::plain_name",
+                "wrapper:tests/test_a.py::TestOne::helper", "wrapper:tests/e2e/test_a.py::case:x"):
+        got = hl.reference_problem(root, ref, where="x/HOOKS.json")
+        assert got and got.where == "x/HOOKS.json" and "not a test function" in got.what and "junit" in got.what, ref
+        assert "test function" in got.fix and "FEATURE.md" in got.fix and got.rule == hl.D_HOOK04, ref
+    for ref in ("wrapper:tests/test_a.py::test_plain", "wrapper:tests/test_a.py::TestOne::test_m", "wrapper:tests/test_a.py::test_plain[1920x1080-dpr1.25]",
+                "wrapper:tests/test_a.py::TestOne::test_m[p-1]", "wrapper:tests/e2e/test_a.py::test_x",
+                "wrapper:scripts/gate.py::invariant:host-free", "wrapper:scripts/gate.py::case:clean"):
+        assert hl.reference_problem(root, ref) is None, ref
+
+
+def test_no_hook_of_the_series_names_a_wrapper_case_that_no_junit_holds():
+    series_root = Path(__file__).resolve().parents[2]
+    rows = []
+    for hooks_json in sorted(series_root.glob("**/HOOKS.json")):
+        if any(part in (".git", "node_modules") for part in hooks_json.relative_to(series_root).parts):
+            continue
+        for e in json.loads(hooks_json.read_text(encoding="utf-8")):
+            ref = e.get("test", "") if isinstance(e, dict) else ""
+            if not ref.startswith("wrapper:tests/"):
+                continue
+            name = ref.partition("::")[2]
+            if not re.fullmatch(r"(?:\w+::)*test_\w*(?:\[.*\])?", name):
+                rows.append("%s: %s" % (hooks_json.relative_to(series_root).as_posix(), ref))
+    assert rows == []
 
 
 def test_the_wrapper_references_command_exits_0_when_all_resolve_and_1_on_a_miss(tmp_path, capsys):

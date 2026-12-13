@@ -133,7 +133,7 @@ A hook is identified by file, function, kind and normalized text. A hook whose t
 | `gtest:<Suite>.<Name>` | A `TEST` or `TEST_F` under some folder's `src/` | It exists |
 | `node:<path>[#<title>]` | A node test of the tree, with its title | The file exists, the title is in it |
 | `py:<path>::<name>` | A python test of ours (`::invariant:<name>` and `::case:<name>` for a check that is not a function) | The file exists and defines the name |
-| `wrapper:<path>::<test>` | A test of the wrapper (`::<Class>::<test>`, `::invariant:<name>` and `::case:<name>` as for `py:`; a parametrized id `<test>[<params>]` is the function) | `check`: the format. `python tools/hooks_list.py wrapper-refs --wrapper <dir>`, the candidate's first minutes, against the wrapper at the plan's `wrapper_commit`: the file exists and defines the name (exit 0 all resolve, 1 a miss, 2 cannot run) |
+| `wrapper:<path>::<test>` | A test of the wrapper (`::<Class>::<test>`; a parametrized id `<test>[<params>]` is the function). Under `tests/` the name is a test function, because the junit of pytest holds nothing else (a case of a matrix is named by the function that runs it and written on the `Test:` line); `::invariant:<name>` and `::case:<name>` are for `wrapper:scripts/...` only | `check`: the format, and under `tests/` that the name is a test function. `python tools/hooks_list.py wrapper-refs --wrapper <dir>`, the candidate's first minutes, against the wrapper at the plan's `wrapper_commit`: the file exists and defines the name (exit 0 all resolve, 1 a miss, 2 cannot run) |
 | `cargo:<crate>::<test path>` | A rust test of a crate of ours | The format only |
 | `xpcshell:<path>#<test>` | An xpcshell test | The file exists, the title is in it |
 

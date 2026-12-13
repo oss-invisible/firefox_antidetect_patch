@@ -15,7 +15,7 @@ mdns_service::stealth_tests::stealth_responder_on_the_loopback_hears_its_own_que
 itself); the mtransport unit tests gather on a declared adapter (test/gtest_utils.h, test/nr_stealth_test_network.h); the node tests
 juggler/tests/ipv6_is_one_fact_of_the_declared_network.test.mjs,
 juggler/tests/the_host_network_is_read_nowhere_and_ports_are_the_connections.test.mjs (the only entries of the host reads, the guard of the IPv6 host address and the hook of the observed address) and
-juggler/tests/the_exit_is_observed_before_its_command_answers.test.mjs (the three Juggler commands that decide an exit answer after its first observation; the request to the socket process)
+juggler/tests/the_exit_is_observed_before_its_command_answers.test.mjs (the three Juggler commands that decide an exit answer after its first observation; the request to the socket process); the wrapper's dual-stack case `e1-permission` (`tests/_dualstack_matrix.py`, run by `wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared`): a page asks for the permission of the camera and reads, through the STUN binding of the exit, the same addresses as retail; it proves the hooks `StealthObserveExit` of `PSocketProcess.ipdl` and `SocketProcessChild.h`
 
 ## What it does
 

@@ -10,7 +10,7 @@ TheContextIsReadFromTheTwoPrefs; TestStealthExitOfAContext.cpp: AContextWithAPro
 the suite name is the one already in the default gtest filter of the candidate); the node tests
 juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs (the only entries of the connect and of the UDP socket, the one reader of the fact) and
 juggler/tests/an_ipv6_destination_has_one_entry_per_road.test.mjs (every site that opens a socket is judged: a new one fails there); the wrapper e2e
-invisible_playwright/tests/test_ipv6_literal_connect_e2e.py::test_a_direct_ipv6_literal_is_refused_and_one_behind_socks_is_left_to_the_proxy
+invisible_playwright/tests/test_ipv6_literal_connect_e2e.py::test_a_direct_ipv6_literal_is_refused_and_one_behind_socks_is_left_to_the_proxy; the wrapper's dual-stack case `e4-v6off` (`tests/_dualstack_matrix.py`, run by `wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared`): a client declared without IPv6 visits a name with an IPv6 hint and connects as the retail client does on an IPv4-only network; it proves the hook `StealthUdpPeerRefused` of `HttpConnectionUDP.cpp`
 
 ## What it does
 
