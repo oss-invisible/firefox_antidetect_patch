@@ -243,7 +243,7 @@
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "include of StealthConnectTarget.h (a block of ours after Mozilla's includes); IOServiceProxyCallback::OnProxyAvailable (first statement)",
-   "notes": "The speculative connection of a page (<link rel=preconnect>) whose proxy lookup answered with a proxy is opened through that proxy, as a user at the exit of the proxy opens it, where Mozilla's code drops it (proxies dont do speculative connect): StealthSpeculativeThroughProxy builds the connection info with the proxy and the attributes of the request, as nsHttpChannel does, and hands it to the connection manager; a connection info with no proxy is never made. A failed answer of the proxy service connects nothing for a context that must have a proxy, where Mozilla's code would connect direct. Any other case goes on to Mozilla's code. One guard."
+   "notes": "The speculative connection of a page (<link rel=preconnect>) whose proxy lookup answered with a proxy is started through that proxy, where Mozilla's code drops it (proxies dont do speculative connect): StealthSpeculativeThroughProxy builds the connection info with the proxy and the attributes of the request, as nsHttpChannel does, and hands it to the connection manager; a connection info with no proxy is never made. Expected to reach the site ahead of the request through a SOCKS5 proxy; through an HTTP or HTTPS proxy only the connection to the proxy opens, with no CONNECT ahead of the request yet. A failed answer of the proxy service connects nothing for a context that must have a proxy, where Mozilla's code would connect direct. Any other case goes on to Mozilla's code. One guard."
   },
   {
    "file": "netwerk/dns/TRR.cpp",

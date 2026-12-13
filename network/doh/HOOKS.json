@@ -302,7 +302,7 @@
   "function": "nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(",
   "kind": "rewrite",
   "form": "wrap-expression",
-  "line": "  if (StealthConnectDisablesRfc1918(ci, !dnsAndSock->Allow1918())) {  // STEALTH-HOOK(network/doh)",
+  "line": "  if (StealthConnectDisablesRfc1918(dnsAndSock->mConnInfo, !dnsAndSock->Allow1918())) {  // STEALTH-HOOK(network/doh)",
   "removed": "  if (!dnsAndSock->Allow1918()) {",
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
