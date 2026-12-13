@@ -34,7 +34,9 @@
 
 // nICEr is C++: its headers are not wrapped in extern "C". After Mozilla's headers: csi_platform.h defines strlcpy and the
 // log levels as macros (nr_socket_prsock.cpp keeps them away from Mozilla's includes), as StealthExitReflex.cpp does.
+// The config header first: the definitions nICEr is built with.
 // clang-format off
+#include "nr_stealth_nicer_config.h"
 #include <csi_platform.h>
 #include "nr_api.h"
 #include "registry.h"

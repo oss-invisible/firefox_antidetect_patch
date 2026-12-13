@@ -33,6 +33,7 @@
 
 // nICEr is C++: its headers are not wrapped in extern "C".
 // clang-format off
+#include "nr_stealth_nicer_config.h"
 #include <csi_platform.h>
 #include "nr_api.h"
 #include "transport_addr.h"

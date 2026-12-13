@@ -18,8 +18,9 @@
 #include "prnetdb.h"
 #include "private/pprio.h"  // PROsfd, PR_FileDesc2NativeHandle (StealthMakePortExclusive)
 
-// nICEr is C++: its headers are not wrapped in extern "C".
+// nICEr is C++: its headers are not wrapped in extern "C". The config header first: the definitions nICEr is built with.
 // clang-format off
+#include "nr_stealth_nicer_config.h"
 #include <csi_platform.h>
 #include "nr_api.h"
 #include "transport_addr.h"
