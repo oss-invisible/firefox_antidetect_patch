@@ -542,5 +542,38 @@
   "fix": "oss-invisible/firefox_antidetect_patch@49758dea7f7bb680c45e1d9d2cf61823ebc62a61",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-13"
+ },
+ {
+  "test": "tools/tests/test_prebuild_check_16_main_thread_waits.py::test_prebuild_is_red_with_the_rule_of_check_16_on_a_condition_variable_wait_in_a_helper_called_from_a_test",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the gtest StealthDeclaredNetwork.TheCommandAnswersFalseAtTheFifthTransmitOfTheClientAndNotBefore blocked the main thread on a std::condition_variable (StunServer::WaitForRequests) while the binding it waited for starts only after two runnables on the main thread (StealthExitStunWhenIceIsReady): the gtest jobs of candidate 49061443448 hung to their limit on Linux and Windows, and no check caught a blocking wait on the main thread in a gtest of ours (here: a condition variable wait in a helper called from a test)",
+  "fix": "oss-invisible/firefox_antidetect_patch@93c56948964900fb72f65ea9906c6a551c698006",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
+ },
+ {
+  "test": "tools/tests/test_prebuild_check_16_main_thread_waits.py::test_prebuild_is_red_with_the_rule_of_check_16_on_pr_sleep_directly_in_a_test_body",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the gtest StealthDeclaredNetwork.TheCommandAnswersFalseAtTheFifthTransmitOfTheClientAndNotBefore blocked the main thread on a std::condition_variable (StunServer::WaitForRequests) while the binding it waited for starts only after two runnables on the main thread (StealthExitStunWhenIceIsReady): the gtest jobs of candidate 49061443448 hung to their limit on Linux and Windows, and no check caught a blocking wait on the main thread in a gtest of ours (here: PR_Sleep in a test body)",
+  "fix": "oss-invisible/firefox_antidetect_patch@93c56948964900fb72f65ea9906c6a551c698006",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
+ },
+ {
+  "test": "tools/tests/test_prebuild_check_16_main_thread_waits.py::test_prebuild_is_red_with_the_rule_of_check_16_on_a_monitor_wait_in_a_lambda_without_the_proof",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the gtest StealthDeclaredNetwork.TheCommandAnswersFalseAtTheFifthTransmitOfTheClientAndNotBefore blocked the main thread on a std::condition_variable (StunServer::WaitForRequests) while the binding it waited for starts only after two runnables on the main thread (StealthExitStunWhenIceIsReady): the gtest jobs of candidate 49061443448 hung to their limit on Linux and Windows, and no check caught a blocking wait on the main thread in a gtest of ours (here: a Monitor wait in a lambda without a proof of the thread)",
+  "fix": "oss-invisible/firefox_antidetect_patch@93c56948964900fb72f65ea9906c6a551c698006",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
  }
 ]
