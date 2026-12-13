@@ -665,5 +665,27 @@
   "fix": "oss-invisible/firefox_antidetect_patch@c7c1884bae2ddb131e491a7d5ee73f5406e45e8e",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-13"
+ },
+ {
+  "test": "tools/tests/test_hooks_list.py::test_a_wrapper_test_is_a_test_function_because_the_junit_holds_nothing_else",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "nine hooks named their test as a case of the wrapper's dual-stack matrix (wrapper:tests/_dualstack_matrix.py::case:<cell>), a name the junit of pytest never holds because it has test functions only: the job hook-tests-judge of candidate 49106034642 was red on them (job 151089599276) and would have been with every test green, and check accepted the names (here: the rule of check on the form of the name)",
+  "fix": "oss-invisible/firefox_antidetect_patch@75a6d48472b87ca8c31a1ee233d46b6101572c74",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
+ },
+ {
+  "test": "tools/tests/test_hooks_list.py::test_no_hook_of_the_series_names_a_wrapper_case_that_no_junit_holds",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "nine hooks named their test as a case of the wrapper's dual-stack matrix (wrapper:tests/_dualstack_matrix.py::case:<cell>), a name the junit of pytest never holds because it has test functions only: the job hook-tests-judge of candidate 49106034642 was red on them (job 151089599276) and would have been with every test green, and check accepted the names (here: the nine names in the HOOKS.json of the series)",
+  "fix": "oss-invisible/firefox_antidetect_patch@75a6d48472b87ca8c31a1ee233d46b6101572c74",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
  }
 ]
