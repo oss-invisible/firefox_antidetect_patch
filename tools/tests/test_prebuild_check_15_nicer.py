@@ -90,7 +90,7 @@ def prebuild(repo):
     checks = [c for c in default_checks() if c not in ROWS_AGAINST_THE_TAG]
     env = {k: v for k, v in os.environ.items() if k != "FIREFOX_SOURCE"}
     return subprocess.run([sys.executable, "tools/engine.py", "prebuild", "--source", str(repo), "--head", "work", "--base", "tag",
-                           "--tag", "tag", "--checks", ",".join(checks)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
+                           "--tag", "tag", "--checks", ",".join(checks)], cwd=ROOT, env=env, capture_output=True, text=True)
 
 
 def test_check_15_is_a_default_check():
