@@ -13,8 +13,11 @@
 #include "nsComponentManagerUtils.h"
 #include "nsIFile.h"
 #include "nsIFileStreams.h"
+#include "nsIInputStream.h"
+#include "nsIInputStreamTee.h"
 #include "nsIOutputStream.h"
-#include "nsIStreamListenerTee.h"
+#include "nsIRequest.h"
+#include "nsITraceableChannel.h"
 #include "nsNetCID.h"
 #include "nsThreadUtils.h"
 #include "nsXPCOM.h"
@@ -23,10 +26,11 @@
 
 namespace mozilla {
 
-// What the nsStreamListenerTee of a copy writes to. The tee hands it every byte the original listener read, in the order the listener read
-// them, as events dispatched to the queue; so Write, CloseOnQueue and GiveUpOnQueue run on the queue (one thread at a time, in the order
-// of dispatch) and the file is only ever touched there. Stop is the one call from the main thread, and an atomic. The file is opened by the
-// first write: the folder is made when it is not there.
+// What the input stream tee of a copy (NS_NewInputStreamTeeAsync, made for each chunk by the traced listener) writes to. The tee hands it
+// every byte the original listener read from the stream, in the order the listener read them, as events dispatched to the queue; so
+// Write, CloseOnQueue and GiveUpOnQueue run on the queue (one thread at a time, in the order of dispatch) and the file is only ever touched
+// there. Stop is the one call from the main thread, and an atomic. The file is opened by the first write: the folder is made when it is
+// not there.
 class JugglerBodySink final : public nsIOutputStream {
  public:
   NS_DECL_THREADSAFE_ISUPPORTS
@@ -147,46 +151,6 @@ NS_IMETHODIMP JugglerBodySink::IsNonBlocking(bool* aNonBlocking) {
   return NS_OK;
 }
 
-// What the nsStreamListenerTee of a copy hands the chunks to, in place of the original listener: it notes that the chunk reached it, and
-// calls the original listener with what the tee gave, answering what the listener answered, as it is. So the caller can tell a tee that
-// failed before the listener (a chunk that did not reach it: the page has to get it some other way) from a listener that failed. Main
-// thread only, as the tee is. Nothing else is done to the chunk: the stream is the tee's, which is the channel's.
-class JugglerListenerForwarder final : public nsIStreamListener {
- public:
-  NS_DECL_ISUPPORTS
-  NS_DECL_NSIREQUESTOBSERVER
-  NS_DECL_NSISTREAMLISTENER
-
-  explicit JugglerListenerForwarder(nsIStreamListener* aOriginal) : mOriginal(aOriginal) {}
-
-  void StartChunk() { mReached = false; }
-  bool Reached() const { return mReached; }
-
- private:
-  ~JugglerListenerForwarder() = default;
-
-  nsCOMPtr<nsIStreamListener> mOriginal;
-  bool mReached = false;
-};
-
-NS_IMPL_ISUPPORTS(JugglerListenerForwarder, nsIStreamListener, nsIRequestObserver)
-
-// The tee is never asked for the start and the stop of the request (the original listener gets them from the channel as it always did),
-// but its interface asks for them: they go to the original listener all the same.
-NS_IMETHODIMP JugglerListenerForwarder::OnStartRequest(nsIRequest* aRequest) { return mOriginal->OnStartRequest(aRequest); }
-
-NS_IMETHODIMP JugglerListenerForwarder::OnStopRequest(nsIRequest* aRequest, nsresult aStatus) {
-  return mOriginal->OnStopRequest(aRequest, aStatus);
-}
-
-// Noted before the call: a listener that throws has been reached all the same.
-NS_IMETHODIMP JugglerListenerForwarder::OnDataAvailable(nsIRequest* aRequest, nsIInputStream* aInputStream, uint64_t aOffset,
-                                                        uint32_t aCount) {
-  MOZ_ASSERT(NS_IsMainThread());
-  mReached = true;
-  return mOriginal->OnDataAvailable(aRequest, aInputStream, aOffset, aCount);
-}
-
 namespace {
 
 StaticRefPtr<nsJugglerBodyTee> sService;
@@ -210,8 +174,7 @@ nsresult SettleWith(JSContext* aCx, const RefPtr<JugglerBodyPromise>& aBody, dom
 
 NS_IMPL_ISUPPORTS(JugglerBodyCopy, nsIJugglerBodyCopy)
 
-JugglerBodyCopy::JugglerBodyCopy(nsIStreamListener* aTee, JugglerListenerForwarder* aForwarder, JugglerBodySink* aSink)
-    : mTee(aTee), mForwarder(aForwarder), mSink(aSink) {}
+JugglerBodyCopy::JugglerBodyCopy(JugglerBodySink* aSink) : mSink(aSink) {}
 
 // A copy nobody finished or gave up (its owner went without saying) is given up here: the file is closed and deleted on the queue all the same.
 JugglerBodyCopy::~JugglerBodyCopy() {
@@ -220,20 +183,12 @@ JugglerBodyCopy::~JugglerBodyCopy() {
   }
 }
 
-already_AddRefed<nsIStreamListener> JugglerBodyCopy::Listener() const {
-  nsCOMPtr<nsIStreamListener> listener = mTee;
-  return listener.forget();
-}
-
-// The tee is let go here, and with it the original listener: nothing after the end of the request is called on it, and the file's owner can
-// live as long as the entry of the body does. The writes already queued hold what they need (the sink, the bytes).
+// The close is queued after the writes already queued, which hold what they need (the sink, the bytes).
 RefPtr<JugglerBodyPromise> JugglerBodyCopy::FinishCopy() {
   MOZ_ASSERT(NS_IsMainThread());
   if (mFinished) {
     return mFinished;
   }
-  mTee = nullptr;
-  mForwarder = nullptr;
   nsCOMPtr<nsISerialEventTarget> queue = nsJugglerBodyTee::Queue();
   if (!queue) {
     mFinished = JugglerBodyPromise::CreateAndResolve(false, __func__);
@@ -251,8 +206,6 @@ RefPtr<JugglerBodyPromise> JugglerBodyCopy::GiveUpCopy() {
   }
   // From here no write adds a byte, whichever of them was queued already.
   mSink->Stop();
-  mTee = nullptr;
-  mForwarder = nullptr;
   nsCOMPtr<nsISerialEventTarget> queue = nsJugglerBodyTee::Queue();
   if (!queue) {
     mGone = JugglerBodyPromise::CreateAndResolve(false, __func__);
@@ -266,25 +219,6 @@ RefPtr<JugglerBodyPromise> JugglerBodyCopy::GiveUpCopy() {
   return mGone;
 }
 
-NS_IMETHODIMP JugglerBodyCopy::GetListener(nsIStreamListener** aListener) {
-  *aListener = Listener().take();
-  return NS_OK;
-}
-
-NS_IMETHODIMP JugglerBodyCopy::StartChunk() {
-  MOZ_ASSERT(NS_IsMainThread());
-  if (mForwarder) {
-    mForwarder->StartChunk();
-  }
-  return NS_OK;
-}
-
-NS_IMETHODIMP JugglerBodyCopy::GetReached(bool* aReached) {
-  MOZ_ASSERT(NS_IsMainThread());
-  *aReached = mForwarder && mForwarder->Reached();
-  return NS_OK;
-}
-
 NS_IMETHODIMP JugglerBodyCopy::Finish(JSContext* aCx, dom::Promise** aPromise) {
   MOZ_ASSERT(NS_IsMainThread());
   return SettleWith(aCx, FinishCopy(), aPromise);
@@ -293,6 +227,313 @@ NS_IMETHODIMP JugglerBodyCopy::Finish(JSContext* aCx, dom::Promise** aPromise) {
 NS_IMETHODIMP JugglerBodyCopy::GiveUp(JSContext* aCx, dom::Promise** aPromise) {
   MOZ_ASSERT(NS_IsMainThread());
   return SettleWith(aCx, GiveUpCopy(), aPromise);
+}
+
+// ---- JugglerTracedListener ----
+
+namespace {
+
+#ifdef XP_WIN
+constexpr char16_t kPathSeparator = u'\\';
+#else
+constexpr char16_t kPathSeparator = u'/';
+#endif
+
+bool IsPathSeparator(char16_t aChar) {
+#ifdef XP_WIN
+  return aChar == u'\\' || aChar == u'/';
+#else
+  return aChar == u'/';
+#endif
+}
+
+}  // namespace
+
+NS_IMPL_ISUPPORTS(JugglerTracedListener, nsIJugglerTracedListener, nsIThreadRetargetableStreamListener, nsIStreamListener,
+                  nsIRequestObserver)
+
+void JugglerTracedListener::HoldOriginal(nsIStreamListener* aOriginal, nsMainThreadPtrHandle<nsIStreamListener>& aHandle,
+                                         nsMainThreadPtrHandle<nsIThreadRetargetableStreamListener>& aRetargetable) {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (!aOriginal) {
+    return;
+  }
+  // Not strict: the chunks reach the original listener on the thread the channel delivers them on. The last reference is released on the
+  // main thread whichever thread lets go of it.
+  aHandle = new nsMainThreadPtrHolder<nsIStreamListener>("JugglerTracedListener::mOriginal", aOriginal, false);
+  nsCOMPtr<nsIThreadRetargetableStreamListener> retargetable = do_QueryInterface(aOriginal);
+  if (retargetable) {
+    aRetargetable = new nsMainThreadPtrHolder<nsIThreadRetargetableStreamListener>("JugglerTracedListener::mOriginalRetargetable",
+                                                                                   retargetable.get(), false);
+  }
+}
+
+JugglerTracedListener::JugglerTracedListener(nsIJugglerTracedObserver* aObserver, nsIStreamListener* aOriginal)
+    : mObserver(new nsMainThreadPtrHolder<nsIJugglerTracedObserver>("JugglerTracedListener::mObserver", aObserver)),
+      mMutex("JugglerTracedListener::mMutex") {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (aOriginal) {
+    nsMainThreadPtrHandle<nsIStreamListener> handle;
+    nsMainThreadPtrHandle<nsIThreadRetargetableStreamListener> retargetable;
+    HoldOriginal(aOriginal, handle, retargetable);
+    mOriginal = handle;
+    mOriginalRetargetable = retargetable;
+    mHasOriginal = true;
+  }
+}
+
+// A copy nobody took is given up here, on the queue, whichever thread lets go of the last reference. The references to the observer and to the
+// original listener are released on the main thread by their handles.
+JugglerTracedListener::~JugglerTracedListener() { GiveUpSink(mSink); }
+
+void JugglerTracedListener::SetOriginal(nsIStreamListener* aOriginal) {
+  MOZ_ASSERT(NS_IsMainThread());
+  nsMainThreadPtrHandle<nsIStreamListener> handle;
+  nsMainThreadPtrHandle<nsIThreadRetargetableStreamListener> retargetable;
+  HoldOriginal(aOriginal, handle, retargetable);
+  MutexAutoLock lock(mMutex);
+  if (mHasOriginal) {
+    return;
+  }
+  mHasOriginal = true;
+  mOriginal = handle;
+  mOriginalRetargetable = retargetable;
+}
+
+nsMainThreadPtrHandle<nsIStreamListener> JugglerTracedListener::Original() {
+  MutexAutoLock lock(mMutex);
+  return mOriginal;
+}
+
+nsMainThreadPtrHandle<nsIThreadRetargetableStreamListener> JugglerTracedListener::OriginalRetargetable() {
+  MutexAutoLock lock(mMutex);
+  return mOriginalRetargetable;
+}
+
+JugglerTracedListener::Entry* JugglerTracedListener::FindLocked(const nsIRequest* aRequest) {
+  for (Entry& entry : mRequests) {
+    if (entry.mRequest == aRequest) {
+      return &entry;
+    }
+  }
+  return nullptr;
+}
+
+// The writes of the sink are stopped before the delete is queued, so that none of those queued before it makes the file again.
+void JugglerTracedListener::GiveUpSink(JugglerBodySink* aSink) {
+  if (!aSink) {
+    return;
+  }
+  aSink->Stop();
+  nsCOMPtr<nsISerialEventTarget> queue = nsJugglerBodyTee::Queue();
+  if (!queue) {
+    return;
+  }
+  RefPtr<JugglerBodySink> sink(aSink);
+  (void)queue->Dispatch(NS_NewRunnableFunction("JugglerTracedListener::GiveUpSink", [sink] { sink->GiveUpOnQueue(); }),
+                        NS_DISPATCH_NORMAL);
+}
+
+NS_IMETHODIMP JugglerTracedListener::OnStartRequest(nsIRequest* aRequest) {
+  MOZ_ASSERT(NS_IsMainThread());
+  RefPtr<JugglerTracedListener> kungFuDeathGrip(this);
+  bool wasInStart;
+  const nsIRequest* wasStarting;
+  {
+    MutexAutoLock lock(mMutex);
+    if (Entry* entry = FindLocked(aRequest)) {
+      entry->mMode = nsIJugglerTracedListener::FORWARD;
+    } else {
+      mRequests.AppendElement(Entry{aRequest, nsIJugglerTracedListener::FORWARD});
+    }
+    wasInStart = mInStart;
+    wasStarting = mStarting;
+    mInStart = true;
+    mStarting = aRequest;
+  }
+  nsresult rv = mObserver->OnTracedStart(this, aRequest);
+  {
+    MutexAutoLock lock(mMutex);
+    mInStart = wasInStart;
+    mStarting = wasStarting;
+  }
+  return rv;
+}
+
+NS_IMETHODIMP JugglerTracedListener::OnStopRequest(nsIRequest* aRequest, nsresult aStatus) {
+  MOZ_ASSERT(NS_IsMainThread());
+  RefPtr<JugglerTracedListener> kungFuDeathGrip(this);
+  nsresult rv = mObserver->OnTracedStop(this, aRequest, aStatus);
+  {
+    MutexAutoLock lock(mMutex);
+    if (Entry* entry = FindLocked(aRequest)) {
+      mRequests.RemoveElementAt(static_cast<size_t>(entry - mRequests.Elements()));
+    }
+  }
+  return rv;
+}
+
+NS_IMETHODIMP JugglerTracedListener::OnDataAvailable(nsIRequest* aRequest, nsIInputStream* aInputStream, uint64_t aOffset,
+                                                     uint32_t aCount) {
+  uint32_t mode = nsIJugglerTracedListener::FORWARD;
+  nsMainThreadPtrHandle<nsIStreamListener> original;
+  RefPtr<JugglerBodySink> sink;
+  RefPtr<JugglerBodySink> overCap;
+  {
+    MutexAutoLock lock(mMutex);
+    original = mOriginal;
+    if (const Entry* entry = FindLocked(aRequest)) {
+      mode = entry->mMode;
+    }
+    if (mode == nsIJugglerTracedListener::KEEP) {
+      mSize += aCount;
+      if (mWantCopy && !mCopyEnded) {
+        if (mSize > mMaxSize) {
+          // Over the cap: the copy is given up (not lost), and only the length goes on counting.
+          mCopyEnded = true;
+          overCap = std::move(mSink);
+        } else {
+          if (!mSink) {
+            mSink = new JugglerBodySink(mPath);
+          }
+          sink = mSink;
+        }
+      }
+    }
+  }
+
+  if (mode == nsIJugglerTracedListener::DROP) {
+    return NS_OK;
+  }
+  if (mode != nsIJugglerTracedListener::KEEP) {
+    // The answer of the original listener goes back to the channel as it is.
+    return original ? original->OnDataAvailable(aRequest, aInputStream, aOffset, aCount) : NS_ERROR_NOT_INITIALIZED;
+  }
+
+  GiveUpSink(overCap);
+  // A tee for this chunk, made and let go of inside this call: what the original listener reads from it goes to the file, on the queue.
+  nsCOMPtr<nsIInputStream> tee;
+  if (sink) {
+    nsCOMPtr<nsISerialEventTarget> queue = nsJugglerBodyTee::Queue();
+    nsresult rv = NS_ERROR_NOT_AVAILABLE;
+    if (queue) {
+      rv = NS_NewInputStreamTeeAsync(getter_AddRefs(tee), aInputStream, sink.get(), queue.get());
+    }
+    if (NS_FAILED(rv) || !tee) {
+      // The copy is lost for good; the original listener gets the stream as the channel gave it.
+      tee = nullptr;
+      RefPtr<JugglerBodySink> lost;
+      {
+        MutexAutoLock lock(mMutex);
+        if (!mCopyEnded) {
+          mLost = true;
+          mCopyEnded = true;
+          lost = std::move(mSink);
+        }
+      }
+      GiveUpSink(lost);
+    }
+  }
+  if (original) {
+    // The failure of the original listener is not the channel's here.
+    (void)original->OnDataAvailable(aRequest, tee ? tee.get() : aInputStream, aOffset, aCount);
+  }
+  return NS_OK;
+}
+
+NS_IMETHODIMP JugglerTracedListener::CheckListenerChain() {
+  nsMainThreadPtrHandle<nsIThreadRetargetableStreamListener> retargetable = OriginalRetargetable();
+  if (!retargetable) {
+    return NS_ERROR_NO_INTERFACE;
+  }
+  return retargetable->CheckListenerChain();
+}
+
+NS_IMETHODIMP JugglerTracedListener::OnDataFinished(nsresult aStatus) {
+  nsMainThreadPtrHandle<nsIThreadRetargetableStreamListener> retargetable = OriginalRetargetable();
+  if (!retargetable) {
+    return NS_OK;
+  }
+  return retargetable->OnDataFinished(aStatus);
+}
+
+NS_IMETHODIMP JugglerTracedListener::GetOriginalListener(nsIStreamListener** aListener) {
+  nsMainThreadPtrHandle<nsIStreamListener> original = Original();
+  nsCOMPtr<nsIStreamListener> listener = original ? original.get() : nullptr;
+  listener.forget(aListener);
+  return NS_OK;
+}
+
+NS_IMETHODIMP JugglerTracedListener::Route(uint32_t aMode) {
+  MutexAutoLock lock(mMutex);
+  if (!mInStart) {
+    return NS_ERROR_UNEXPECTED;
+  }
+  if (aMode != nsIJugglerTracedListener::FORWARD && aMode != nsIJugglerTracedListener::KEEP &&
+      aMode != nsIJugglerTracedListener::DROP) {
+    return NS_ERROR_INVALID_ARG;
+  }
+  Entry* entry = FindLocked(mStarting);
+  NS_ENSURE_TRUE(entry, NS_ERROR_UNEXPECTED);
+  entry->mMode = aMode;
+  return NS_OK;
+}
+
+NS_IMETHODIMP JugglerTracedListener::KeepBody(const nsAString& aDirectory, const nsAString& aName, uint64_t aMaxSize) {
+  MutexAutoLock lock(mMutex);
+  if (mWantCopy || mCopyEnded) {
+    return NS_ERROR_UNEXPECTED;
+  }
+  nsString path(aDirectory);
+  if (!path.IsEmpty() && !IsPathSeparator(path.Last())) {
+    path.Append(kPathSeparator);
+  }
+  path.Append(aName);
+  mPath = path;
+  mMaxSize = aMaxSize;
+  mWantCopy = true;
+  return NS_OK;
+}
+
+NS_IMETHODIMP JugglerTracedListener::GetBodySize(uint64_t* aSize) {
+  MutexAutoLock lock(mMutex);
+  *aSize = mSize;
+  return NS_OK;
+}
+
+NS_IMETHODIMP JugglerTracedListener::GetBodyLost(bool* aLost) {
+  MutexAutoLock lock(mMutex);
+  *aLost = mLost;
+  return NS_OK;
+}
+
+NS_IMETHODIMP JugglerTracedListener::TakeBody(nsIJugglerBodyCopy** aBody) {
+  MOZ_ASSERT(NS_IsMainThread());
+  *aBody = nullptr;
+  RefPtr<JugglerBodySink> sink;
+  {
+    MutexAutoLock lock(mMutex);
+    // Nothing is copied after this, whether or not there is a copy to hand over.
+    mCopyEnded = true;
+    sink = std::move(mSink);
+  }
+  if (!sink) {
+    return NS_OK;
+  }
+  RefPtr<JugglerBodyCopy> copy = new JugglerBodyCopy(sink);
+  copy.forget(aBody);
+  return NS_OK;
+}
+
+NS_IMETHODIMP JugglerTracedListener::GiveUpBody() {
+  RefPtr<JugglerBodySink> sink;
+  {
+    MutexAutoLock lock(mMutex);
+    mCopyEnded = true;
+    sink = std::move(mSink);
+  }
+  GiveUpSink(sink);
+  return NS_OK;
 }
 
 NS_IMPL_ISUPPORTS(nsJugglerBodyTee, nsIJugglerBodyTee)
@@ -313,22 +554,14 @@ already_AddRefed<nsISerialEventTarget> nsJugglerBodyTee::Queue() {
   return sQueue.Get();
 }
 
-nsresult nsJugglerBodyTee::OpenCopy(const nsAString& aPath, nsIStreamListener* aOriginalListener, JugglerBodyCopy** aCopy) {
+nsresult nsJugglerBodyTee::MakeTracedListener(nsIJugglerTracedObserver* aObserver, nsIStreamListener* aOriginal,
+                                              JugglerTracedListener** aListener) {
   MOZ_ASSERT(NS_IsMainThread());
-  NS_ENSURE_ARG_POINTER(aOriginalListener);
-  NS_ENSURE_ARG_POINTER(aCopy);
-  nsCOMPtr<nsISerialEventTarget> queue = Queue();
-  NS_ENSURE_TRUE(queue, NS_ERROR_NOT_AVAILABLE);
-  nsresult rv;
-  nsCOMPtr<nsIStreamListenerTee> tee = do_CreateInstance(NS_STREAMLISTENERTEE_CONTRACTID, &rv);
-  NS_ENSURE_SUCCESS(rv, rv);
-  RefPtr<JugglerBodySink> sink = new JugglerBodySink(aPath);
-  RefPtr<JugglerListenerForwarder> forwarder = new JugglerListenerForwarder(aOriginalListener);
-  rv = tee->InitAsync(forwarder, queue, sink, nullptr);
-  NS_ENSURE_SUCCESS(rv, rv);
-  nsCOMPtr<nsIStreamListener> listener = tee;
-  RefPtr<JugglerBodyCopy> copy = new JugglerBodyCopy(listener, forwarder, sink);
-  copy.forget(aCopy);
+  NS_ENSURE_ARG_POINTER(aObserver);
+  NS_ENSURE_ARG_POINTER(aOriginal);
+  NS_ENSURE_ARG_POINTER(aListener);
+  RefPtr<JugglerTracedListener> listener = new JugglerTracedListener(aObserver, aOriginal);
+  listener.forget(aListener);
   return NS_OK;
 }
 
@@ -349,11 +582,20 @@ RefPtr<JugglerBodyPromise> nsJugglerBodyTee::RemoveFolderOnQueue(const nsAString
   });
 }
 
-NS_IMETHODIMP nsJugglerBodyTee::Open(const nsAString& aPath, nsIStreamListener* aOriginalListener, nsIJugglerBodyCopy** aCopy) {
-  RefPtr<JugglerBodyCopy> copy;
-  nsresult rv = OpenCopy(aPath, aOriginalListener, getter_AddRefs(copy));
+NS_IMETHODIMP nsJugglerBodyTee::Trace(nsITraceableChannel* aChannel, nsIJugglerTracedObserver* aObserver, nsIStreamListener* aOriginal,
+                                      nsIJugglerTracedListener** aListener) {
+  MOZ_ASSERT(NS_IsMainThread());
+  NS_ENSURE_ARG_POINTER(aChannel);
+  NS_ENSURE_ARG_POINTER(aObserver);
+  NS_ENSURE_ARG_POINTER(aListener);
+  RefPtr<JugglerTracedListener> listener = new JugglerTracedListener(aObserver, aOriginal);
+  nsCOMPtr<nsIStreamListener> previous;
+  nsresult rv = aChannel->SetNewListener(static_cast<nsIStreamListener*>(listener.get()), false, getter_AddRefs(previous));
   NS_ENSURE_SUCCESS(rv, rv);
-  copy.forget(aCopy);
+  if (!aOriginal) {
+    listener->SetOriginal(previous);
+  }
+  listener.forget(aListener);
   return NS_OK;
 }
 

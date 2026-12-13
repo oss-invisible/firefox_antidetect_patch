@@ -29,10 +29,10 @@
  * settles its promise false after the limit of the client (a guard) if the process that observes never answers: a socket process that
  * does not start or dies. A PeerConnection that starts before the answer gathers on IPv4 alone, and the ICE guard writes that in the
  * log (StealthExitReflex.cpp). That is an OPEN DEFECT, not a declared difference: no cell of the lab measures it against retail.
- * The cell it needs is "IPv6 STUN unreachable, IPv6 TCP working"; the design that removes it at birth comes later.
+ * The design that removes it at birth comes later.
  * A binding that fails leaves that exit without an observed address: its PeerConnections gather on IPv4 alone. That is an OPEN
- * DEFECT too, not a declared difference: no cell of the lab measures it against retail; the cell it needs is the same,
- * "IPv6 STUN unreachable, IPv6 TCP working".
+ * DEFECT too, not a declared difference. On an exit with IPv6 that carries no UDP, the cells direct-cli46u and e1e-permission-no-udp of
+ * the wrapper's matrix measure it against retail. To close it: observe the IPv6 address of the exit without UDP (STUN over TCP).
  */
 
 #ifndef mozilla_StealthExitStun_h

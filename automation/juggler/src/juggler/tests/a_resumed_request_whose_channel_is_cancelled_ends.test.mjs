@@ -3,7 +3,7 @@
 //
 // Resuming an intercepted request replaces its channel by an internal redirect (`_onInternalRedirect`): the request follows the new
 // channel and waits for it to reach http-on-modify-request (`_onInternalRedirectReady`). A beacon sent while its document is
-// being left is cancelled with the document: the old channel's onStopRequest comes with NS_BINDING_ABORTED, the new channel never
+// being left is cancelled with the document: the old channel's stop comes with NS_BINDING_ABORTED, the new channel never
 // starts, and that stop was dropped because `aRequest` was no longer the request's channel. Nothing ever ended the request: no
 // requestFinished and no requestFailed, so a client that waits for the network to be idle waited for it for ever (measured with a
 // log in the engine: 33 of 196 beacons of a page that sends beacons from a frame it leaves, under a load of other browsers).
@@ -52,6 +52,10 @@ const { PageNetwork, NetworkRequest } = load('NetworkObserver.js', {
 }, ['PageNetwork', 'NetworkRequest']);
 
 
+// The stop of a channel reaches the request through the traced listener of the channel (nsIJugglerTracedObserver.onTracedStop), which is
+// asked for nothing by a stop that is not the current channel's.
+const traced = null;
+
 function resumedRequest(events) {
   const request = Object.create(NetworkRequest.prototype);
   const oldChannel = { responseEndTime: undefined };
@@ -63,7 +67,6 @@ function resumedRequest(events) {
   request.httpChannel = oldChannel;
   request._pageNetwork = pageNetwork;
   request._frameId = 'frame-1';
-  request._responseBodyChunks = [];
   request._originalListener = { onStopRequest() {} };
   request._networkObserver = {
     _channelToRequest: new Map([[oldChannel, request]]),
@@ -77,7 +80,7 @@ test('the channel a resumed request replaced is cancelled before the replacement
   const events = [];
   const { request, oldChannel } = resumedRequest(events);
   request._onInternalRedirect({ responseEndTime: undefined });           // resume(): the new channel is not ready yet
-  request.onStopRequest(oldChannel, Cr.NS_BINDING_ABORTED);              // the document went away
+  request.onTracedStop(traced, oldChannel, Cr.NS_BINDING_ABORTED);              // the document went away
   assert.equal(events.length, 1, JSON.stringify(events));
   assert.equal(events[0][0], PageNetwork.Events.RequestFailed);
   assert.equal(events[0][1].requestId, '42');
@@ -87,13 +90,13 @@ test('a clean stop of the replaced channel, or a replacement that started, is no
   const events = [];
   const { request, oldChannel } = resumedRequest(events);
   request._onInternalRedirect({ responseEndTime: undefined });
-  request.onStopRequest(oldChannel, 0);                                  // a clean end of the old channel: nothing to report
+  request.onTracedStop(traced, oldChannel, 0);                                  // a clean end of the old channel: nothing to report
   assert.equal(events.length, 0);
 
   const started = [];
   const second = resumedRequest(started);
   second.request._onInternalRedirect({ responseEndTime: undefined });
   second.request._expectingResumedRequest = undefined;                   // _onInternalRedirectReady ran: the replacement is on its way
-  second.request.onStopRequest(second.oldChannel, Cr.NS_BINDING_ABORTED);
+  second.request.onTracedStop(traced, second.oldChannel, Cr.NS_BINDING_ABORTED);
   assert.equal(started.length, 0);
 });

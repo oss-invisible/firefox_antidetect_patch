@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { fakeBodyTee, fakeIO, isSuccessCode } from './_engine.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -40,6 +41,7 @@ const Ci = {
   nsIHttpChannel: HttpChannel,
   nsIUploadChannel: UploadChannel,
   nsIContentPolicy: { TYPE_OTHER: 1 },
+  nsIJugglerTracedListener: { FORWARD: 0, KEEP: 1, DROP: 2 },
   nsIChannelEventSink: { REDIRECT_INTERNAL: 4, REDIRECT_STS_UPGRADE: 8 },
 };
 
@@ -56,10 +58,14 @@ const { Helper } = load('Helper.js', {
   ChromeUtils: { importESModule: () => ({ EventEmitter }) },
 }, ['Helper']);
 
+// The service that puts its traced listener on every channel (juggler/bodytee): what a channel says reaches the request through it.
+const io = fakeIO();
+const bodyTee = fakeBodyTee(io);
+
 const traced = [];
 const { NetworkObserver, PageNetwork, NetworkRequest } = load('NetworkObserver.js', {
-  Components: { classes: {}, interfaces: Ci, utils: {}, results: Cr, manager: {},
-                Constructor: () => function () {} },
+  Components: { classes: { '@mozilla.org/juggler/body-tee;1': { getService: () => bodyTee } }, interfaces: Ci, utils: {}, results: Cr,
+                manager: {}, isSuccessCode, Constructor: () => function () {} },
   ChromeUtils: {
     generateQI: () => function () {},
     importESModule: url => /Trace\.js$/.test(url)
@@ -80,7 +86,9 @@ function world() {
     emit: (event, payload) => events.push([event, payload]),
     combinedExtraHTTPHeaders: () => [],
     _interceptedRequests: new Map(),
-    _responseStorage: { noteNavigationStart() {}, addResponseBody() {} },
+    _responseStorage: { _maxResponseSize: 1024, noteNavigationStart() {}, addResponseBody() {} },
+    _bodiesDirectory: () => io.PathUtils.join(io.profile, 'page'),
+    _bodyFiles: new Set(),
     _requestInterceptionEnabled: false,
     _target: { browserContext: () => ({ requestInterceptionEnabled: false }) },
   };
@@ -115,6 +123,7 @@ function channel(id, listener, extra = {}) {
     },
     visitRequestHeaders() {},
     visitResponseHeaders() {},
+    status: 0,
     responseStatus: 200,
     responseStatusText: 'OK',
     responseEndTime: 1000,
@@ -132,9 +141,14 @@ function channel(id, listener, extra = {}) {
 function started(observer, c) {
   observer._onRequest(c);
   const request = observer._channelToRequest.get(c);
-  request.onStartRequest(c);
+  listeners.set(request, c.listener);
+  listenerOf(request).onStartRequest(c);
   return request;
 }
+
+// The stream listener of the channel of a request: the traced listener the request put on it. A channel a redirect arrives on inherits it.
+const listeners = new WeakMap();
+const listenerOf = request => listeners.get(request);
 
 const ends = (events, requestId) => events.filter(([event, payload]) =>
   (event === Events.RequestFinished || event === Events.RequestFailed) && payload.requestId === requestId);
@@ -145,9 +159,9 @@ test('S1: the channel a redirect arrives on dies before it is adopted: the reque
   const c1 = channel(1, listener);
   const c2 = channel(2, undefined);
   const request = started(observer, c1);
-  observer._onRedirect(c1, c2, 0);                 // a redirect; the new channel inherits the listener, which is `request`
-  c2.listener = request;
-  request.onStopRequest(c2, Cr.NS_BINDING_ABORTED);   // it never reached http-on-modify-request
+  observer._onRedirect(c1, c2, 0);                 // a redirect; the new channel inherits the listener of the old one
+  c2.listener = listenerOf(request);
+  listenerOf(request).onStopRequest(c2, Cr.NS_BINDING_ABORTED);   // it never reached http-on-modify-request
   const mine = ends(events, '1');
   assert.deepEqual(kinds(mine), ['failed'], 'one failed for the old id');
   assert.equal(mine[0][1].errorCode, 'NS_BINDING_ABORTED');
@@ -163,9 +177,9 @@ test('S2: a redirect to a channel that is not HTTP: what it says reaches the pag
   const data = { channelId: 'data:' };             // not an nsIHttpChannel
   const stream = { stream: true };
   observer._onRedirect(c1, data, 0);
-  request.onStartRequest(data);
-  request.onDataAvailable(data, stream, 0, 3);
-  request.onStopRequest(data, 0);
+  listenerOf(request).onStartRequest(data);
+  listenerOf(request).onDataAvailable(data, stream, 0, 3);
+  listenerOf(request).onStopRequest(data, 0);
   assert.deepEqual(calls.map(call => call[0]), ['start', 'start', 'data', 'stop'], 'start of the page request, then the three calls for the new channel');
   assert.equal(calls[2][2], stream, 'the stream is handed over as it came');
   const mine = ends(events, '1');
@@ -178,7 +192,7 @@ test('S2b: a redirect to a channel that is not HTTP that fails: the request fail
   const request = started(observer, c1);
   const data = { channelId: 'data:' };
   observer._onRedirect(c1, data, 0);
-  request.onStopRequest(data, Cr.NS_ERROR_NET_RESET);
+  listenerOf(request).onStopRequest(data, Cr.NS_ERROR_NET_RESET);
   assert.deepEqual(kinds(ends(events, '1')), ['failed']);
 });
 
@@ -197,11 +211,11 @@ test('S2c: a redirect to a channel that is not HTTP whose listener refuses the s
   const request = started(observer, c1);
   const resource = { channelId: 'moz-extension:' };   // not an nsIHttpChannel
   observer._onRedirect(c1, resource, 0);
-  assert.throws(() => request.onStartRequest(resource), e => e.result === Cr.NS_BINDING_ABORTED,
+  assert.throws(() => listenerOf(request).onStartRequest(resource), e => e.result === Cr.NS_BINDING_ABORTED,
       'the start the listener refused is refused to the channel too, which then cancels itself');
-  assert.throws(() => request.onDataAvailable(resource, { stream: true }, 0, 3), /MOZ_CRASH/,
+  assert.throws(() => listenerOf(request).onDataAvailable(resource, { stream: true }, 0, 3), /MOZ_CRASH/,
       'a failure of the data is the channel\'s too: never swallowed');
-  request.onStopRequest(resource, Cr.NS_BINDING_ABORTED);
+  listenerOf(request).onStopRequest(resource, Cr.NS_BINDING_ABORTED);
   assert.deepEqual(calls.filter(call => call[1] === 'moz-extension:').map(call => call[0]), ['start', 'data', 'stop'],
       'each call of that channel reaches the listener once, as the chain would');
   assert.deepEqual(kinds(ends(events, '1')), ['failed'], 'the cancelled channel ends the request once');
@@ -225,9 +239,9 @@ test('S2d: the page goes while a redirect to a channel that is not HTTP is under
   assert.deepEqual(kinds(ends(events, '1')), ['failed'], 'the request ended with its page');
   assert.equal(request.httpChannel, undefined, 'and holds no channel');
   assert.equal(request._hopChannel, undefined, 'nor the one the redirect arrives on');
-  assert.throws(() => request.onStartRequest(resource), e => e.result === Cr.NS_BINDING_ABORTED,
+  assert.throws(() => listenerOf(request).onStartRequest(resource), e => e.result === Cr.NS_BINDING_ABORTED,
       'the start the listener refused is refused to the channel, after the end as before it');
-  request.onStopRequest(resource, Cr.NS_BINDING_ABORTED);
+  listenerOf(request).onStopRequest(resource, Cr.NS_BINDING_ABORTED);
   assert.deepEqual(calls.filter(call => call[1] === 'moz-extension:').map(call => call[0]), ['start', 'stop'],
       'each call of that channel reaches the listener once');
   assert.deepEqual(kinds(ends(events, '1')), ['failed'], 'and the request does not end again');
@@ -240,9 +254,9 @@ test('guard: after the end, a channel that is not HTTP is not forwarded for a re
   request._endWithItsPage();
   const before = calls.length;
   const stranger = { name: 'data:' };
-  request.onStartRequest(stranger);
-  request.onDataAvailable(stranger, { stream: true }, 0, 3);
-  request.onStopRequest(stranger, 0);
+  listenerOf(request).onStartRequest(stranger);
+  listenerOf(request).onDataAvailable(stranger, { stream: true }, 0, 3);
+  listenerOf(request).onStopRequest(stranger, 0);
   assert.equal(calls.length, before, 'nothing reached the page listener');
   assert.deepEqual(kinds(ends(events, '1')), ['failed'], 'one end, with its page');
 });
@@ -252,7 +266,7 @@ test('S4: the end does not depend on responseEndTime: not a number is 0', () => 
     const { events, observer, listener } = world();
     const c1 = channel(1, listener, { responseEndTime });
     const request = started(observer, c1);
-    request.onStopRequest(c1, 0);
+    listenerOf(request).onStopRequest(c1, 0);
     const mine = ends(events, '1');
     assert.deepEqual(kinds(mine), ['finished'], String(responseEndTime));
     assert.equal(mine[0][1].responseEndTime, 0, String(responseEndTime));
@@ -266,7 +280,7 @@ test('S3: the channel an internal redirect replaced is stopped while the replace
   const request = started(observer, c1);
   assert.equal(request._expectingResumedRequest, undefined, 'nothing resumed this request');
   observer._onRedirect(c1, c3, Ci.nsIChannelEventSink.REDIRECT_INTERNAL);   // a service worker, say
-  request.onStopRequest(c1, Cr.NS_BINDING_ABORTED);                          // the document went away
+  listenerOf(request).onStopRequest(c1, Cr.NS_BINDING_ABORTED);                          // the document went away
   assert.deepEqual(kinds(ends(events, '1')), ['failed']);
   assert.deepEqual(calls.filter(call => call[0] === 'stop').map(call => call[1]), [1], 'the page listener is told');
 });
@@ -278,9 +292,9 @@ test('S3b: the replacement started: the stop of the replaced channel does not en
   const request = started(observer, c1);
   observer._onRedirect(c1, c3, Ci.nsIChannelEventSink.REDIRECT_INTERNAL);
   observer._onRequest(c3);                          // the replacement reached http-on-modify-request
-  request.onStopRequest(c1, Cr.NS_BINDING_ABORTED);
+  listenerOf(request).onStopRequest(c1, Cr.NS_BINDING_ABORTED);
   assert.deepEqual(ends(events, '1'), [], 'the request goes on with the new channel');
-  request.onStopRequest(c3, 0);
+  listenerOf(request).onStopRequest(c3, 0);
   assert.deepEqual(kinds(ends(events, '1')), ['finished']);
   assert.equal(calls.filter(call => call[0] === 'stop').length, 2, 'each stop reached the listener once');
 });
@@ -289,9 +303,9 @@ test('guard: a request that was announced ends once, whatever stops come after i
   const { events, observer, listener } = world();
   const c1 = channel(1, listener);
   const request = started(observer, c1);
-  request.onStopRequest(c1, 0);
-  request.onStopRequest(c1, 0);                     // a second stop
-  request.onStopRequest(c1, Cr.NS_BINDING_ABORTED); // and a failed one
+  listenerOf(request).onStopRequest(c1, 0);
+  listenerOf(request).onStopRequest(c1, 0);                     // a second stop
+  listenerOf(request).onStopRequest(c1, Cr.NS_BINDING_ABORTED); // and a failed one
   assert.deepEqual(kinds(ends(events, '1')), ['finished']);
 });
 
@@ -301,11 +315,11 @@ test('guard: a hop ends the request it left, and a stop that comes for it after 
   const c2 = channel(2, undefined);
   const request = started(observer, c1);
   observer._onRedirect(c1, c2, 0);
-  c2.listener = request;
+  c2.listener = listenerOf(request);
   observer._onRequest(c2);                          // adopted: the old request finished (a hop), the new one is announced
   assert.deepEqual(kinds(ends(events, '1')), ['finished']);
-  request.onStopRequest(c1, 0);
-  request.onStopRequest(c2, 0);                     // the old request is not its channel's listener any more
+  listenerOf(request).onStopRequest(c1, 0);
+  listenerOf(request).onStopRequest(c2, 0);                     // the old request is not its channel's listener any more
   assert.deepEqual(kinds(ends(events, '1')), ['finished'], 'still once');
   assert.deepEqual(ends(events, '2-redirect1'), [], 'and the request that went on is not ended by it');
 });
@@ -314,8 +328,7 @@ test('guard: a request whose start was never told does not end', () => {
   const { events, observer, listener } = world();
   const c1 = channel(1, listener);
   observer._onRequest(c1);                          // created, never started
-  const request = observer._channelToRequest.get(c1);
-  request.onStopRequest(c1, Cr.NS_BINDING_ABORTED);
+  c1.listener.onStopRequest(c1, Cr.NS_BINDING_ABORTED);
   assert.deepEqual(events, [], 'an end with no start is not told');
   assert.equal(observer._channelToRequest.has(c1), false, 'but the request is let go');
 });
@@ -325,7 +338,7 @@ test('guard: a channel the request does not own, and does not follow, is not for
   const c1 = channel(1, listener);
   const request = started(observer, c1);
   const stranger = channel(9, undefined);
-  request.onStopRequest(stranger, 0);
+  listenerOf(request).onStopRequest(stranger, 0);
   assert.deepEqual(ends(events, '1'), []);
   assert.deepEqual(calls.filter(call => call[0] === 'stop'), []);
 });
@@ -336,9 +349,9 @@ test('the trace says what the engine did: announce, redirect, stop with its chan
   const c2 = channel(2, undefined);
   const request = started(observer, c1);
   observer._onRedirect(c1, c2, 0);
-  c2.listener = request;
-  request.onStopRequest(c2, Cr.NS_BINDING_ABORTED);                    // hop
-  request.onStopRequest(channel(9, undefined), 0);                     // foreign
+  c2.listener = listenerOf(request);
+  listenerOf(request).onStopRequest(c2, Cr.NS_BINDING_ABORTED);                    // hop
+  listenerOf(request).onStopRequest(channel(9, undefined), 0);                     // foreign
   assert.ok(traced.every(line => line.where === 'network'), JSON.stringify(traced));
   const whats = traced.map(line => line.what);
   assert.ok(whats.includes('announce'), whats.join());
@@ -348,7 +361,7 @@ test('the trace says what the engine did: announce, redirect, stop with its chan
   const second = world();
   const c5 = channel(5, second.listener, { responseEndTime: undefined });
   const r5 = started(second.observer, c5);
-  r5.onStopRequest(c5, 0);
+  listenerOf(r5).onStopRequest(c5, 0);
   const lines = traced.map(line => line.what);
   assert.ok(lines.includes('finish-mute'), lines.join());
   assert.deepEqual(traced.filter(line => line.what === 'stop').map(line => line.detail.which), ['current']);
