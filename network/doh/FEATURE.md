@@ -12,7 +12,7 @@ doh_request_on_the_main_thread_fails_closed, no_channel_leaves_before_the_sessio
 no_channel_leaves_before_the_network_observer_exists, no_ping_leaves_before_the_session_proxy_is_decided, no_lookup_asks_for_the_system_resolver, trr_follows_the_proxies_present,
 warnings_reach_a_sink_that_is_not_gated, the_ice_name_is_resolved_in_the_context_of_the_peer_connection, the_ocsp_request_keeps_the_context_of_the_page,
 the_profile_lock_looks_up_no_host_name, the_resolver_chooses_by_context, the_context_list_matches_the_registry (both lists of contexts are what the registry says), an_ipv6_destination_has_one_entry_per_road (network/ipv6-literal; its DNS entry asserts the two lines of the resolver hook), the_safebrowsing_completion_keeps_the_context_of_the_page, a_doh_request_answered_direct_is_ended,
-a_channel_of_a_proxied_context_is_ended_when_its_proxy_lookup_fails
+a_channel_of_a_proxied_context_is_ended_when_its_proxy_lookup_fails; the speculative connection through a proxy (the guard of `OnProxyAvailable`): the wrapper's dual-stack case `preconnect-http-proxy` (`tests/_dualstack_matrix.py`: the connection a page's `<link rel=preconnect>` asks for arrives as it does for retail), and gtest `StealthConnectTarget.*` for its connection info (the hash key of the request that follows through every kind of proxy, with the controls Mozilla's code keeps)
 
 ## What it does
 
@@ -59,6 +59,14 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
   otherwise. What stays the name: the origin of the connection info (`Origin()`), the SNI and the certificate check, the Host of the request
   inside the tunnel, the port; the plain-text http request through an http proxy is no CONNECT and keeps its absolute URI. A SOCKS proxy, no proxy,
   the wildcard connection info of an HTTP/2 proxy, an HTTP/3 origin and an origin that is already an address need no lookup and are untouched.
+  A page's speculative connection (`<link rel=preconnect>`) whose proxy lookup answers with a proxy is opened through that proxy, as a user at the
+  exit of the proxy opens it, where Mozilla's code drops it once a proxy is set (`IOServiceProxyCallback::OnProxyAvailable`, "proxies dont do
+  speculative connect"): `StealthSpeculativeThroughProxy` builds the connection info as `nsHttpChannel` builds the request's (the proxy, the origin
+  attributes, the anonymous and private flags, the HTTP/3 policy, the Alt-Svc mapping behind a SOCKS proxy: the hash key of the request that follows)
+  and hands it to the connection manager, never to `nsHttpHandler::SpeculativeConnectInternal`, whose connection info has no proxy. Through an HTTP
+  or HTTPS proxy only a tunnel is a connection ahead of the request (an https origin, a name or an address); a plain-text origin through such a
+  proxy stays Mozilla's. Through a SOCKS proxy every origin is connected, and the socket transport resolves the name as it does for the request.
+  No proxy and a MASQUE proxy stay Mozilla's; a failed answer of the proxy service connects nothing for a context whose proxy is mandatory.
 - Fail closed. A DoH request whose proxy lookup fails or cannot start ends with an error (`StealthTRRProxyFailure`) instead of
   failing over to DIRECT, which would send the name from the machine's own address. A cancellation keeps its own code.
 - Fail closed on the main thread too. With no socket process, or after a proxy 401/407, the DoH request is sent from the main thread by a
@@ -157,6 +165,8 @@ Every hook is one line with the marker, in a form of the contract; HOOKS.json li
   argument is added to Mozilla's call).
 - `netwerk/protocol/http/nsHttpChannel.cpp`: an include; `NS_SUCCEEDED(StealthChannelProxyLookup(this, ResolveProxy()))` (one line rewritten) and an
   anchor `if (StealthChannelOnProxyAnswer(this, status, pi)) return NS_OK;` after `nsresult rv;` in `OnProxyAvailable`.
+- `netwerk/base/nsIOService.cpp`: an include of ours in a block after Mozilla's and a guard, the first statement of
+  `IOServiceProxyCallback::OnProxyAvailable`: `if (StealthSpeculativeThroughProxy(channel, pi, status, mCallbacks, mOriginAttributes)) return NS_OK;`.
 - `netwerk/protocol/http/` (the tunnel to the resolved address): `Http2StreamTunnel.cpp` and `nsHttpConnection.cpp` each have an
   include of ours in a block after Mozilla's and one rewritten line where the host of the CONNECT is chosen (`GenerateHeaders`,
   `MakeConnectString`): `StealthConnectHost(...)` wraps Mozilla's own expression, which it returns as it is when the connection info holds no literal;

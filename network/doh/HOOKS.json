@@ -123,6 +123,22 @@
   "test": "gtest:TestStealthTRRContext.TheCloneOfATRRLoadInfoKeepsTheContext"
  },
  {
+  "file": "netwerk/base/nsIOService.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthConnectTarget.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/_dualstack_matrix.py::case:preconnect-http-proxy"
+ },
+ {
+  "file": "netwerk/base/nsIOService.cpp",
+  "function": "IOServiceProxyCallback::OnProxyAvailable(nsICancelable* request,",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthSpeculativeThroughProxy(channel, pi, status, mCallbacks, mOriginAttributes)) return NS_OK;  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/_dualstack_matrix.py::case:preconnect-http-proxy"
+ },
+ {
   "file": "netwerk/dns/TRR.cpp",
   "function": "",
   "kind": "add",
