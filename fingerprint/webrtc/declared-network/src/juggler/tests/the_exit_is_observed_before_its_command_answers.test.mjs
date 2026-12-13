@@ -66,6 +66,10 @@ function fakeService(answer) {
   const service = {
     observeLaunchExit(info) { calls.push(['launch', info]); return answer(); },
     observeContextExit(info, hasIPv6) { calls.push(['context', info, hasIPv6]); return answer(); },
+    // The road of the UDP of a PeerConnection (the_udp_road_is_declared_where_juggler_decides_it.test.mjs asks about it): not what this
+    // file is about, so it is delivered at once and not counted in `calls`.
+    declareLaunchUdpRoad() { return Promise.resolve(true); },
+    declareContextUdpRoad() { return Promise.resolve(true); },
   };
   return { calls, Cc: { [CONTRACT]: { getService: iface => { assert.equal(iface, Ci.nsIJugglerExitReflex); return service; } } } };
 }
@@ -235,11 +239,11 @@ test('the registry asks the service in the commands that decide an exit, after t
   assert.equal(text.match(/observeExit\(/g).length, 4, 'the definition and the three calls');
   const between = (from, to) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
   const browser = between('  setBrowserProxy(proxy) {', '  setNoBrowserProxy() {');
-  assert.ok(browser.indexOf('this._decideBrowserProxy()') < browser.indexOf('return observeExit(proxy, false);'));
+  assert.ok(browser.indexOf('this._decideBrowserProxy()') < browser.indexOf('return Promise.all([observeExit(proxy, false), declared])'));
   const none = between('  setNoBrowserProxy() {', '  // The proxy records present');
-  assert.ok(none.indexOf('this._decideBrowserProxy()') < none.indexOf('return observeExit(null, false);'));
+  assert.ok(none.indexOf('this._decideBrowserProxy()') < none.indexOf('return Promise.all([observeExit(null, false), declared])'));
   const context = between('  setProxy(proxy) {', '  setIgnoreHTTPSErrors(');
-  assert.ok(context.indexOf('_updateProxiesWithSameAuthCacheAndDifferentCredentials()') < context.indexOf('return observeExit(proxy, true);'));
+  assert.ok(context.indexOf('_updateProxiesWithSameAuthCacheAndDifferentCredentials()') < context.indexOf('return Promise.all([observeExit(proxy, true), declared])'));
   assert.equal(text.match(/@mozilla\.org\/juggler\/exit-reflex;1/g).length, 1, 'the contract is written once');
 });
 

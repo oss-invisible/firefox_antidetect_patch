@@ -80,6 +80,8 @@ class PcUdpProxy final {
  * document), asked when the config is made, before the ICE gather asks for the first socket. The sockets of the gather are made in
  * the socket process (or in the parent), so only there is a lookup started; in a content process no UDP socket of the PeerConnection
  * is made (NrSocketBase::CreateSocket refuses it), and aProxy stays null. Read back by NrSocketProxyConfig::UdpProxy.
+ * The road Juggler declared for the browser context of the document (StealthPcUdpRoad.h) is the answer, known at once; with none declared
+ * the lookup is started and the kind is Resolving until it answers (WhenKnown).
  */
 void StealthPcUdpProxyLookup(RefPtr<PcUdpProxy>& aProxy, const WebrtcProxyConfig& aConfig);
 

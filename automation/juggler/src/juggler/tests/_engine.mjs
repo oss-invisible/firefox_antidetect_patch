@@ -179,6 +179,98 @@ export function fakeIO() {
   return { IOUtils, PathUtils, profile, hooks, calls, whenIdle };
 }
 
+// The copy service of the bodies (juggler/bodytee, nsIJugglerBodyTee), as far as NetworkObserver.js asks of it. Source:
+// juggler/bodytee/nsJugglerBodyTee.cpp and Mozilla's nsStreamListenerTee. ONE serial queue (a task starts when the one before it ended);
+// a tee that hands the stream the channel gave, as it is, to the original listener and queues the bytes the listener read (the fake streams
+// of the tests are read whole, as the listener of a channel reads its stream); a finish that settles on the queue, after the writes before
+// it; a giveUp that stops the writes and deletes the file on the queue; a folder removal on the same queue. The disk is the IOUtils of
+// fakeIO(), so its hooks (a write that is refused, a folder that never answers, a slow remove) stand for what the disk does to the real
+// queue. `opened` is every copy, with the chunks its tee received, for the tests that ask about them; `reading` is true while the tee
+// reads a stream, so that a test can tell the bytes the product read itself from the ones the tee read. `hooks.beforeListener(request, stream,
+// offset, count)` runs in the tee before it gives the chunk to the original listener, as the steps of nsStreamListenerTee::OnDataAvailable
+// that can fail do (the tee of the stream); a hook that throws leaves the chunk unreached. `reached` of a copy is the one of the real one
+// (nsJugglerBodyTee.cpp, the forwarder): the last chunk, after startChunk(), that was given to the original listener, whatever it did.
+export function fakeBodyTee(io) {
+  let queue = Promise.resolve();
+  const enqueue = task => {
+    const run = queue.then(task);
+    queue = run.then(() => {}, () => {});
+    return run;
+  };
+  const bytesOf = (stream, count) => {
+    const data = stream.data;
+    return (typeof data === 'string' ? Buffer.from(data, 'latin1') : Buffer.from(data)).subarray(0, count);
+  };
+  const service = {
+    opened: [],
+    reading: false,
+    hooks: {},
+    open(filePath, original) {
+      const copy = { path: filePath, received: [], reached: false, stopped: false, failed: false, closed: false, directoryMade: false, finished: null, gone: null };
+      const tee = {
+        onDataAvailable(request, stream, offset, count) {
+          copy.received.push({ request, stream, offset, count });
+          service.hooks.beforeListener?.(request, stream, offset, count);
+          try {
+            copy.reached = true;
+            return original.onDataAvailable(request, stream, offset, count);
+          } finally {
+            service.reading = true;
+            let bytes;
+            try {
+              bytes = bytesOf(stream, count);
+            } finally {
+              service.reading = false;
+            }
+            enqueue(async () => {
+              if (copy.stopped || copy.failed || copy.closed)
+                return;
+              try {
+                if (!copy.directoryMade) {
+                  await io.IOUtils.makeDirectory(path.dirname(filePath), { createAncestors: true, ignoreExisting: true });
+                  copy.directoryMade = true;
+                }
+                await io.IOUtils.write(filePath, bytes, { mode: 'appendOrCreate' });
+              } catch (e) {
+                copy.failed = true;
+              }
+            });
+          }
+        },
+      };
+      const handle = {
+        copy,
+        // Null once the copy was finished or given up: the original listener is not held any longer.
+        get listener() { return copy.finished || copy.gone ? null : tee; },
+        startChunk() { copy.reached = false; },
+        get reached() { return !copy.finished && !copy.gone && copy.reached; },
+        finish() {
+          copy.finished ||= enqueue(async () => {
+            copy.closed = true;
+            return !copy.failed && !copy.stopped;
+          });
+          return copy.finished;
+        },
+        giveUp() {
+          copy.stopped = true;
+          copy.gone ||= enqueue(async () => {
+            copy.closed = true;
+            await io.IOUtils.remove(filePath, { ignoreAbsent: true }).catch(() => {});
+            return true;
+          });
+          return copy.gone;
+        },
+      };
+      service.opened.push(handle);
+      return handle;
+    },
+    removeFolder(folder) {
+      return enqueue(() => io.IOUtils.remove(folder, { recursive: true, ignoreAbsent: true }).then(() => true, () => false));
+    },
+  };
+  return service;
+}
+
 // nsIPermissionManager, as far as the Juggler uses it. A permission is keyed by the principal's origin WITH its
 // userContextId (permissions are isolated by user context) and the type; addFromPrincipal on the same key replaces it.
 // removePermissionsWithAttributes(pattern JSON, includeTypes, excludeTypes) removes the permissions whose origin
@@ -426,6 +518,7 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
 
   const io = fakeIO();
   beforeJugglerStarts?.(io);
+  const bodyTee = fakeBodyTee(io);
   const NetUtil = { newURI: spec => ({ spec, host: new URL(spec).hostname }) };
 
   const Ci = {
@@ -461,6 +554,7 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
     nsIPermissionManager: iface('nsIPermissionManager', { ALLOW_ACTION: 1, DENY_ACTION: 2, EXPIRE_NEVER: 0 }),
     nsICertOverrideService: iface('nsICertOverrideService'),
     nsIProxyInfo: iface('nsIProxyInfo', { CARRIES_COHERENT_UDP: 1 }),
+    nsIJugglerBodyTee: iface('nsIJugglerBodyTee'),
     nsIScreencastServiceClient: iface('nsIScreencastServiceClient'),
     nsIUUIDGenerator: iface('nsIUUIDGenerator'),
     nsICookie: iface('nsICookie', { SAMESITE_UNSET: 0, SAMESITE_NONE: 1, SAMESITE_LAX: 2, SAMESITE_STRICT: 3, SCHEME_UNSET: 0 }),
@@ -478,6 +572,7 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
   const Cc = {
     '@mozilla.org/uuid-generator;1': { getService: () => ({ generateUUID: () => ({ toString: () => '{' + crypto.randomUUID() + '}' }) }) },
     '@mozilla.org/security/certoverride;1': { getService: () => certOverride },
+    '@mozilla.org/juggler/body-tee;1': { getService: () => bodyTee },
     '@mozilla.org/network/protocol-proxy-service;1': { getService: () => proxyService },
     '@mozilla.org/uriloader/external-helper-app-service;1': { getService: () => ({ setDownloadInterceptor() {} }) },
     // convertString (NetworkObserver.js): a string input stream, a stream loader and the stream converter service. The converter
@@ -506,38 +601,8 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
     // (a build with no screencast service); no page here starts a screencast.
   };
 
-  // XPCOM stream classes that NetworkObserver builds with Components.Constructor to copy a body: plumbing only,
-  // bytes in, the same bytes out.
-  const constructors = {
-    // A stream's `data` is a binary string (one char per byte), as the tests hand it.
-    '@mozilla.org/binaryinputstream;1': function (stream) {
-      return {
-        readBytes: count => stream.data.slice(0, count),
-        // nsIBinaryInputStream.readArrayBuffer(aLength, aArrayBuffer): fills the buffer, answers how many bytes it read.
-        readArrayBuffer(count, buffer) {
-          const view = new Uint8Array(buffer);
-          const read = Math.min(count, stream.data.length);
-          for (let i = 0; i < read; i++)
-            view[i] = typeof stream.data === 'string' ? stream.data.charCodeAt(i) : stream.data[i];
-          return read;
-        },
-      };
-    },
-    '@mozilla.org/binaryoutputstream;1': function (out) {
-      return {
-        writeBytes: data => { out.data = data; },
-        // nsIBinaryOutputStream.writeByteArray(bytes): the same bytes, as the binary string the stream hands on.
-        writeByteArray: bytes => { out.data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('latin1'); },
-      };
-    },
-    '@mozilla.org/storagestream;1': function () {
-      const out = { data: '' };
-      return { getOutputStream: () => out, newInputStream: () => ({ data: out.data }) };
-    },
-  };
   const Components = {
     classes: Cc, interfaces: Ci, results: Cr, utils: { reportError() {}, printStderr() {} }, manager: {},
-    Constructor: contract => constructors[contract],
   };
 
   // ---- the modules, in dependency order ----
@@ -716,5 +781,5 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
   const observer = new NetworkObserver(registry, null);
   registry.setNoBrowserProxy();   // Browser.setNoBrowserProxy: the session's road is decided (a real command's effect)
 
-  return { engine, registry, observer, PageNetwork, PageTarget, BrowserContext, GoneContexts, SimpleChannel, Services, modules, Ci, Cr, io };
+  return { engine, registry, observer, PageNetwork, PageTarget, BrowserContext, GoneContexts, SimpleChannel, Services, modules, Ci, Cr, io, bodyTee };
 }

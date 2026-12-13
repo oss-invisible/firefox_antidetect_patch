@@ -19,6 +19,7 @@ SOURCES += ["TestStealthNrSocketBirth.cpp"]
 SOURCES += ["TestStealthPcUdpProxyKinds.cpp"]
 SOURCES += ["TestStealthTcpProxyRoad.cpp"]
 SOURCES += ["TestStealthPcProxyConfig.cpp"]
+SOURCES += ["TestStealthPcUdpRoadDeclared.cpp"]
 
 if CONFIG["OS_TARGET"] == "WINNT":  # STEALTH-HOOK(fingerprint/webrtc/declared-network)
     # The port a declared host socket draws is its alone (SO_EXCLUSIVEADDRUSE): a rule of Windows, Linux refuses the second bind.

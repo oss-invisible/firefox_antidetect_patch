@@ -7,6 +7,7 @@
 # not one line each in Mozilla's file.
 
 SOURCES += [
+    "TestJugglerBodyTee.cpp",
     "TestStealthExitFamily.cpp",
     "TestStealthExitOfAContext.cpp",
     "TestStealthExitStun.cpp",
@@ -18,3 +19,6 @@ SOURCES += [
 SOURCES += ["TestStealthHttp3Socks.cpp"]  # STEALTH-HOOK(network/proxy-udp)
 SOURCES += ["TestStealthLookupLoadInfo.cpp"]  # STEALTH-HOOK(network/proxy-udp)
 SOURCES += ["TestStealthConnectTarget.cpp"]  # STEALTH-HOOK(network/doh)
+
+# TestJugglerBodyTee.cpp: the copy of a response body Juggler keeps (juggler/bodytee), through its C++ side.
+LOCAL_INCLUDES += ["/juggler/bodytee"]

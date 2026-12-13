@@ -130,6 +130,7 @@
  "dom/media/webrtc/transport/nr_socket_prsock.h|fingerprint/webrtc/declared-network": 1,
  "dom/media/webrtc/transport/nr_socket_prsock.h|network/proxy-udp": 2,
  "dom/media/webrtc/transport/nricectx.cpp|fingerprint/webrtc/declared-network": 1,
+ "dom/media/webrtc/transport/nricectx.cpp|network/proxy-udp": 3,
  "dom/media/webrtc/transport/nricectx.h|fingerprint/webrtc/declared-network": 4,
  "dom/media/webrtc/transport/nriceresolver.cpp|network/doh": 1,
  "dom/media/webrtc/transport/nriceresolver.h|network/doh": 5,

@@ -2,7 +2,7 @@
 
 Category: other, spoof
 Prefs: none
-Test: gtest StealthPcProxyConfig.*, StealthTcpProxyRoad.*, StealthPcUdpProxyKinds.*, StealthUdpProxyBirth.*, StealthNrSocketBirth.* (dom/media/webrtc/transport/test/gtest), StealthSessionUdpProxy.* (netwerk/test/gtest/TestStealthSocksCredentials.cpp); TestStealthLookupLoadInfo.* (netwerk/test/gtest/TestStealthLookupLoadInfo.cpp, the socket process and the parent replayed in the order of sending, with the control: a constructor without its message has no load info), and TestStealthTRRContext.* (network/doh) for the message of the origin attributes; StealthHttp3Socks.*, StealthNsProxyInfoKinds.*, StealthSocksUdpLayer.* (netwerk/test/gtest/TestStealthHttp3Socks.cpp, the HTTP/3 truth tables and the layer of an HTTP/3 socket, each with its control); the node tests the_udp_of_a_socks5_proxy_is_a_flag_of_its_proxy_info, the_flag_of_the_coherent_udp_has_a_bit_of_its_own, a_peer_connection_of_a_torn_down_window_keeps_its_proxy_config, a_tcp_socket_of_a_peer_connection_is_refused_when_its_proxy_lookup_fails, the_ice_name_is_resolved_in_the_context_of_the_peer_connection (the last three assert the only entry; the second of them also asserts that the channel the swap drops is never opened and that both lookups swap through one function); modules/libpref/test/test_stealth_ice_prefs_locked.py (the only call of the lock); the e2e of invisible_playwright (srflx through the relay, proxy without UDP, TURN over TCP per context, two contexts, HTTP/3)
+Test: gtest StealthPcProxyConfig.*, StealthTcpProxyRoad.*, StealthPcUdpProxyKinds.*, StealthUdpProxyBirth.*, StealthNrSocketBirth.* (dom/media/webrtc/transport/test/gtest), StealthSessionUdpProxy.* (netwerk/test/gtest/TestStealthSocksCredentials.cpp); TestStealthLookupLoadInfo.* (netwerk/test/gtest/TestStealthLookupLoadInfo.cpp, the socket process and the parent replayed in the order of sending, with the control: a constructor without its message has no load info), and TestStealthTRRContext.* (network/doh) for the message of the origin attributes; StealthHttp3Socks.*, StealthNsProxyInfoKinds.*, StealthSocksUdpLayer.* (netwerk/test/gtest/TestStealthHttp3Socks.cpp, the HTTP/3 truth tables and the layer of an HTTP/3 socket, each with its control); the node tests the_udp_of_a_socks5_proxy_is_a_flag_of_its_proxy_info, the_flag_of_the_coherent_udp_has_a_bit_of_its_own, a_peer_connection_of_a_torn_down_window_keeps_its_proxy_config, a_tcp_socket_of_a_peer_connection_is_refused_when_its_proxy_lookup_fails, the_ice_name_is_resolved_in_the_context_of_the_peer_connection (the last three assert the only entry; the second of them also asserts that the channel the swap drops is never opened and that both lookups swap through one function); modules/libpref/test/test_stealth_ice_prefs_locked.py (the only call of the lock); the e2e of invisible_playwright (srflx through the relay, proxy without UDP, TURN over TCP per context, two contexts, HTTP/3); StealthPcUdpRoadDeclared.* (dom/media/webrtc/transport/test/gtest/TestStealthPcUdpRoadDeclared.cpp: the kind of the road is known at the birth of the PeerConnection and equals the kind the lookup makes of the same nsIProxyInfo, in every case, each with its control on the old code, where it is Resolving; the fallback stays Resolving until the lookup answers and its gather waits for the event; the two keys of the exit deposit are one); node `juggler/tests/the_udp_road_is_declared_where_juggler_decides_it.test.mjs` (the road is declared with the nsIProxyInfo the filter gives a channel to stun.invalid, bypass judged on that name, for the launch and for every context, and the commands answer after the delivery)
 
 ## What it does
 
@@ -65,6 +65,25 @@ allows a destination of any family), and a plain socket asked whether the layer 
 start (no socket transport service) is not a refusal of the proxy: it does not tell the pool, which would take the lock the caller
 holds. The proxy of a PeerConnection is the context's, not the page address's: the lookup asks about a public https address with the
 document's load info, so a page on the loopback, a `file:`, a `data:` or a document with no address follows the context's proxy.
+
+The kind of a PeerConnection's road is known when the PeerConnection is born (netwerk/socket/StealthPcUdpRoad). It is decided where Juggler
+decides the proxy of a road: `Browser.setBrowserProxy` and `Browser.setNoBrowserProxy` for the launch (the road of context 0 and of every
+context with no proxy of its own), and `setProxy` of a context that has a proxy of its own. The answer is the one the lookup above gave:
+the record that applies to `stun.invalid` (its bypass list judged on that name, as the lookup judged it), as the same nsIProxyInfo the
+filter gives a channel (`newProxyInfoFor`), or no record, which is no proxy while `network.proxy.type` is the engine's own 0. The parent
+makes the kind of it with the same `PcUdpProxy::KindFor` and hands it to the process that makes the ICE sockets (the message
+`PSocketProcess::StealthDeclareUdpRoad`, or a table of the parent when the parent makes them); the command answers after the delivery, in
+one `Promise.all` with the observation of the exit. A PeerConnection born after it takes the entry of its context, else the entry of the
+launch (`StealthPcUdpProxyLookup`), so its kind is never Resolving and the key of the exit deposit it reads comes from the same source as
+the key the observation wrote. The promise of the delivery has the last resort the observation of the exit already has, the end of
+nICEr's STUN client (`StealthExitStunLimitMs`), for a socket process that never answers; a refused message resolves it at once, and the
+two waits stand in the same `Promise.all` of the command, so it adds no wait.
+
+The fallback: a road whose proxy does not come as a record (no record while `network.proxy.type` is not 0: the system's settings, a PAC,
+a manual list, WPAD), or a socket process born after the declarations (it crashed), has no entry. Its PeerConnection asks the lookup above
+as before, and only then, when the gather starts while the kind is still Resolving, the gather waits for the event that the kind is known
+(`PcUdpProxy::WhenKnown`), never for a time: the guard of `NrIceCtx::StartGathering` (dom/media/webrtc/transport/StealthIceGatherWait.h)
+puts it off and starts it again on the socket thread. A declared road never waits.
 
 ## Hooks in Mozilla files
 

@@ -6,6 +6,7 @@
 
 #include "StealthExitReflex.h"
 
+#include <stdio.h>  // M74-TEMP-LOG: temporary diagnosis, removed after the run (snprintf)
 #include <string.h>
 
 #include <map>
@@ -15,6 +16,8 @@
 #include "StealthExitFamily.h"
 #include "StealthIceResolverContext.h"
 #include "StealthPcUdpProxy.h"
+#include "mozilla/BaseProfilerUtils.h"  // M74-TEMP-LOG: temporary diagnosis, removed after the run
+#include "mozilla/HashFunctions.h"  // M74-TEMP-LOG: temporary diagnosis, removed after the run
 #include "mozilla/RefPtr.h"
 #include "mozilla/StaticMutex.h"
 #include "nr_socket_proxy_config.h"
@@ -54,6 +57,23 @@ std::map<std::string, nr_transport_addr>& Deposit() {
 }
 
 std::string Key(const nsACString& aExitKey) { return std::string(aExitKey.BeginReading(), aExitKey.Length()); }
+
+// M74-TEMP-LOG: temporary diagnosis, removed after the run. The key holds the proxy's credentials: a log gets only its short hash.
+uint32_t TempLogKeyHash(const std::string& aKey) { return HashString(aKey.data(), aKey.length()); }
+
+// M74-TEMP-LOG: temporary diagnosis, removed after the run.
+const char* TempLogKeyKind(const std::string& aKey) { return aKey.empty() ? "direct" : "socks5"; }
+
+// M74-TEMP-LOG: temporary diagnosis, removed after the run. The number of keys of the deposit and the short hash of each.
+std::string TempLogDepositKeys(const std::map<std::string, nr_transport_addr>& aDeposit) {
+  std::string out;
+  for (const auto& entry : aDeposit) {
+    char one[16];
+    snprintf(one, sizeof(one), " %08x", static_cast<unsigned>(TempLogKeyHash(entry.first)));
+    out += one;
+  }
+  return out;
+}
 
 // The IPv6 entry nr_stealth_declared_addrs puts in the list of an exit that has IPv6: the unspecified address.
 bool IsPlaceholder(const nr_local_addr& aAddr) {
@@ -158,15 +178,27 @@ void StealthExitReflexSet(const nsACString& aExitKey, const nr_transport_addr& a
     deposit.erase(deposit.begin());
   }
   deposit[key] = aReflex;
+  // M74-TEMP-LOG: temporary diagnosis, removed after the run
+  r_log(NR_LOG_STUN, LOG_DEBUG, "Stealth (M74-TEMP-LOG): deposit set pid=%d kind=%s key-hash=%08x keys=%u",
+        static_cast<int>(baseprofiler::profiler_current_process_id().ToNumber()), TempLogKeyKind(key), static_cast<unsigned>(TempLogKeyHash(key)),
+        static_cast<unsigned>(deposit.size()));
 }
 
 bool StealthExitReflexGet(const nsACString& aExitKey, nr_transport_addr* aOut) {
   StaticMutexAutoLock lock(sMutex);
   auto& deposit = Deposit();
-  auto found = deposit.find(Key(aExitKey));
+  const std::string key = Key(aExitKey);  // M74-TEMP-LOG: temporary diagnosis, removed after the run (the key was a temporary)
+  auto found = deposit.find(key);
   if (found == deposit.end()) {
+    // M74-TEMP-LOG: temporary diagnosis, removed after the run
+    r_log(NR_LOG_STUN, LOG_DEBUG, "Stealth (M74-TEMP-LOG): deposit get pid=%d kind=%s key-hash=%08x miss keys=%u hashes:%s",
+          static_cast<int>(baseprofiler::profiler_current_process_id().ToNumber()), TempLogKeyKind(key), static_cast<unsigned>(TempLogKeyHash(key)),
+          static_cast<unsigned>(deposit.size()), TempLogDepositKeys(deposit).c_str());
     return false;
   }
+  // M74-TEMP-LOG: temporary diagnosis, removed after the run
+  r_log(NR_LOG_STUN, LOG_DEBUG, "Stealth (M74-TEMP-LOG): deposit get pid=%d kind=%s key-hash=%08x hit",
+        static_cast<int>(baseprofiler::profiler_current_process_id().ToNumber()), TempLogKeyKind(key), static_cast<unsigned>(TempLogKeyHash(key)));
   *aOut = found->second;
   return true;
 }

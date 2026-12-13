@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { fakeIO } from './_engine.mjs';
+import { fakeIO, fakeBodyTee } from './_engine.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -51,12 +51,12 @@ const { Helper } = load('Helper.js', {
   ChromeUtils: { importESModule: () => ({ EventEmitter }) },
 }, ['Helper']);
 
-// The bodies are files: IOUtils and PathUtils of the engine, over real files in a folder of their own.
+// The bodies are files: IOUtils and PathUtils of the engine, over real files in a folder of their own, written by the copy service.
 const io = fakeIO();
+const bodyTee = fakeBodyTee(io);
 
 const { PageNetwork, NetworkObserver, NetworkRequest, ResponseStorage, BodyFile } = load('NetworkObserver.js', {
-  Components: { classes: {}, interfaces: Ci, utils: {}, results: Cr, manager: {},
-                Constructor: () => function () {} },
+  Components: { classes: { '@mozilla.org/juggler/body-tee;1': { getService: () => bodyTee } }, interfaces: Ci, utils: {}, results: Cr, manager: {} },
   ChromeUtils: { importESModule: () => ({ Helper, NetUtil: {}, ChannelEventSinkFactory: {}, newProxyInfoFor: () => null }) },
   Services: {},
   btoa: text => Buffer.from(text, 'binary').toString('base64'),
@@ -74,11 +74,11 @@ function request(requestId, navigationId) {
   return { requestId, navigationId, httpChannel: {}, _fulfilled: false };
 }
 
-// The body is written to the file of its request, as NetworkRequest does, then handed to the storage with its length.
+// The body goes through the tee of the file of its request, as NetworkRequest does, then is handed to the storage with its length.
 let fileCount = 0;
 function stored(storage, requestId, navigationId, body) {
-  const file = new BodyFile(io.PathUtils.join(io.profile, 'page'), `${requestId}-${++fileCount}`, null);
-  file.append(new Uint8Array(Buffer.from(body, 'latin1')));
+  const file = new BodyFile(io.PathUtils.join(io.profile, 'page'), `${requestId}-${++fileCount}`, null, { onDataAvailable() {} });
+  file.listener.onDataAvailable(null, { data: body }, 0, body.length);
   storage.addResponseBody(request(requestId, navigationId), file, body.length);
 }
 

@@ -26,13 +26,6 @@ const Ci = Components.interfaces;
 const Cu = Components.utils;
 const Cr = Components.results;
 const Cm = Components.manager;
-const CC = Components.Constructor;
-// Stealthfox 2026-08-30: put back with the copy of the bodies. They are used to read the
-// bytes as they arrive and to put an identical copy of them back into the stream, so that the
-// real consumer does not notice anything.
-const BinaryInputStream = CC('@mozilla.org/binaryinputstream;1', 'nsIBinaryInputStream', 'setInputStream');
-const BinaryOutputStream = CC('@mozilla.org/binaryoutputstream;1', 'nsIBinaryOutputStream', 'setOutputStream');
-const StorageStream = CC('@mozilla.org/storagestream;1', 'nsIStorageStream', 'init');
 const helper = new Helper();
 
 // Cap response storage with 100Mb per tracked tab.
@@ -54,56 +47,92 @@ function bodiesRoot() {
   return PathUtils.join(PathUtils.localProfileDir, BODIES_DIR_NAME);
 }
 
-// A removal that never fails the caller: the files are the store of what the client may ask for, not a result.
+// Stealthfox 2026-12-13: the service that writes the bodies (juggler/bodytee). The JS of the parent process does not copy a chunk: the
+// channel's own stream goes to Mozilla's stream listener tee, which writes the copy on one serial queue of the engine. A build without the
+// service has no copy: every body is then answered as evicted, as one that was lost, and the bytes still reach the page.
+let bodyTee;
+
+function bodyTeeService() {
+  if (bodyTee === undefined) {
+    try {
+      const factory = Cc['@mozilla.org/juggler/body-tee;1'];
+      bodyTee = factory ? factory.getService(Ci.nsIJugglerBodyTee) : null;
+    } catch (e) {
+      bodyTee = null;
+    }
+  }
+  return bodyTee;
+}
+
+// A removal that never fails the caller: the files are the store of what the client may ask for, not a result. It goes through the
+// queue of the writes, so that every write that comes after it is after it by the order of the queue (the cleanup of the start, the
+// folder of a page that closed), never by a time.
 function removeDirectory(path) {
   try {
+    const service = bodyTeeService();
+    if (service)
+      return service.removeFolder(path).catch(() => {});
     return IOUtils.remove(path, {recursive: true, ignoreAbsent: true}).catch(() => {});
   } catch (e) {
     return Promise.resolve();
   }
 }
 
-// What every write waits for: the leftovers of a crashed run are gone before the first byte of this run is written
-// (set by the NetworkObserver, the one start of Juggler's network).
-let bodiesRootReady = Promise.resolve();
-
-// The file of one response body. Bytes are appended in the order they arrive: every append is a step of one chain
-// (`ready` is its last step), and a step holds its bytes only until it ran. Nothing here is ever awaited by the
-// delivery of the bytes to the page.
+// The file of one response body: the wrapper of its copy (nsIJugglerBodyCopy). Its `listener` is the tee the chunks of the channel go
+// to, and the bytes go on to `originalListener` with the stream the channel gave. Nothing here is ever awaited by the delivery of the
+// bytes to the page.
 class BodyFile {
   // `owner` is the set of the page's files that are not removed yet (PageNetwork._bodyFiles): the folder of the
-  // page is removed once the last of them has settled.
-  constructor(directory, name, owner) {
+  // page is removed once the last of them has settled. Throws when there is no service to write the copy.
+  constructor(directory, name, owner, originalListener) {
     this.directory = directory;
     this.path = PathUtils.join(directory, name);
-    this.ready = bodiesRootReady;
-    this.failed = false;
-    this._directoryMade = false;
+    const service = bodyTeeService();
+    if (!service)
+      throw new Error('There is no service to copy the body of a response');
+    this._copy = service.open(this.path, originalListener);
+    this.listener = this._copy.listener;
+    this._finished = null;
+    this._gone = null;
     this._removed = false;
     this._reads = new Set();
     this._owner = owner;
     owner?.add(this);
   }
 
-  append(bytes) {
-    this.ready = this.ready.then(async () => {
-      if (this._removed || this.failed)
-        return;
-      if (!this._directoryMade) {
-        await IOUtils.makeDirectory(this.directory, {createAncestors: true, ignoreExisting: true});
-        this._directoryMade = true;
+  // Said before a chunk goes to `listener`, and asked after it: whether the chunk reached the listener of the channel through the tee.
+  // A tee that fails before it (Mozilla's nsStreamListenerTee makes the tee of the stream first) leaves the chunk undelivered.
+  startChunk() {
+    this._copy.startChunk();
+  }
+
+  get reached() {
+    return this._copy.reached;
+  }
+
+  // The last byte came: the promise of whether every byte is on disk (false: a write failed, or the copy was given up). It settles
+  // on the queue, after the writes before it and the close of the file. Said once, the same promise after that.
+  finish() {
+    if (!this._finished) {
+      try {
+        this._finished = this._copy.finish().then(written => written === true, () => false);
+      } catch (e) {
+        // A copy that cannot say it is finished is a copy that was lost: the body is answered as evicted, the request still ends.
+        this._finished = Promise.resolve(false);
       }
-      // Mode "append" refuses to create the file: the first chunk creates it.
-      await IOUtils.write(this.path, bytes, {mode: 'appendOrCreate'});
-    }).catch(() => {
-      this.failed = true;
-    });
+    }
+    return this._finished;
+  }
+
+  // The file once the writes of the copy are done, or gone: what the folder of the page waits for before it is removed.
+  get ready() {
+    return this._gone || this._finished || Promise.resolve();
   }
 
   // The bytes, after the last write. A read under way holds the removal back.
   read() {
-    const read = this.ready.then(() => {
-      if (this.failed)
+    const read = this.finish().then(written => {
+      if (!written)
         throw new Error('The body of the response could not be written to disk');
       return IOUtils.read(this.path);
     });
@@ -112,14 +141,21 @@ class BodyFile {
     return read;
   }
 
-  // The file goes once its queued writes and the reads under way are done. Said once.
+  // No byte is written from here, and the file goes once the reads under way are done (the queue deletes it after the writes it
+  // has already). Said once.
   remove() {
     if (this._removed)
       return;
     this._removed = true;
-    this.ready = this.ready
-        .then(() => Promise.all([...this._reads]))
-        .then(() => IOUtils.remove(this.path, {ignoreAbsent: true}))
+    this.listener = null;
+    const giveUp = () => {
+      try {
+        return this._copy.giveUp();
+      } catch (e) {
+        return undefined;
+      }
+    };
+    this._gone = (this._reads.size ? Promise.all([...this._reads]).then(giveUp) : Promise.resolve(giveUp()))
         .catch(() => {})
         .then(() => this._owner?.delete(this));
   }
@@ -654,27 +690,17 @@ class NetworkRequest {
     // we do not get onResponse normally, but we do get nsIStreamListener notifications.
     this._sendOnResponse(false);
 
-    // Stealthfox 2026-08-30: the copy is BACK. From 2026-08-24 to 2026-08-30
-    // there was a direct pass-through here, because with Network.getResponseBody
-    // removed nobody read the body any more. Somebody did: response.text(),
-    // and also the traces and the HARs, which however did not complain.
-    const iStream = new BinaryInputStream(aInputStream);
-    const sStream = new StorageStream(8192, aCount, null);
-    const oStream = new BinaryOutputStream(sStream.getOutputStream(0));
-
-    // Stealthfox 2026-12-11: the bytes are read as they are (an ArrayBuffer), not as a string. They go to the listener
-    // first, as they always did; the copy for the client is queued after that, and nothing here waits for it.
-    const buffer = new ArrayBuffer(aCount);
-    const bytesRead = iStream.readArrayBuffer(aCount, buffer);
-    const bytes = new Uint8Array(buffer, 0, bytesRead);
-    oStream.writeByteArray(bytes);
+    // Stealthfox 2026-12-13: the copy for the client is made without this code touching a byte. Stealthfox 2026-08-30: the copy
+    // is back (from 2026-08-24 to 2026-08-30 there was a direct pass-through here, and nobody read the body any more; somebody did:
+    // response.text(), and also the traces and the HARs). The bytes were read here into an ArrayBuffer, put back into a storage stream
+    // and written to a file by one IOUtils call per chunk: +21 ms on `responseEnd - responseStart` of a script of 1 MiB. Now the
+    // stream of the channel goes as it is to Mozilla's stream listener tee (juggler/bodytee), which hands it to the listener of the
+    // channel and writes what the listener reads, on one queue of the engine. Over the cap of a response, or with no copy, the stream
+    // goes straight to the listener, as it would without us.
+    this._responseBodySize += aCount;
+    let file = null;
     try {
-      this._originalListener.onDataAvailable(aRequest, sStream.newInputStream(0), aOffset, aCount);
-    } catch (e) {
-      // Be ready to original listener exceptions.
-    }
-    try {
-      this._keepBody(bytes);
+      file = this._keepBody();
     } catch (e) {
       // The copy for the client is lost, never the delivery.
       // Stealthfox 2026-12-11: the loss is remembered, so that the entry made at the stop is answered as evicted: a body
@@ -682,29 +708,57 @@ class NetworkRequest {
       this._bodyLost = true;
       this._giveUpBodyFile();
     }
+    if (file) {
+      try {
+        file.startChunk();
+        file.listener.onDataAvailable(aRequest, aInputStream, aOffset, aCount);
+        return;
+      } catch (e) {
+        // An exception of the listener of the channel is its own, taken as ever: the chunk was given to it, and goes no more.
+        if (this._reached(file))
+          return;
+      }
+      // The tee failed before the listener (or could not be asked): the copy is lost, the page still gets the chunk.
+      this._bodyLost = true;
+      this._giveUpBodyFile();
+    }
+    try {
+      this._originalListener.onDataAvailable(aRequest, aInputStream, aOffset, aCount);
+    } catch (e) {
+      // Be ready to original listener exceptions.
+    }
   }
 
-  // The chunk joins the file of the request, behind the ones before it. Over the cap of one response (the same
+  // Whether the chunk the tee was given reached the listener of the channel. A copy that cannot say is a chunk that did not.
+  _reached(file) {
+    try {
+      return file.reached === true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // The file the chunk goes to when the body is kept (its `listener` is the tee, behind the chunks before it). Nothing when it is
+  // not (null): the caller goes straight to the listener of the channel. Over the cap of one response (the same
   // number as ever: ResponseStorage._maxResponseSize) the file is deleted and nothing more is written: the response is
-  // stored as an "evicted" marker, only its length goes on counting.
-  _keepBody(bytes) {
-    this._responseBodySize += bytes.length;
+  // stored as an "evicted" marker, only its length goes on counting (`_responseBodySize`, which the caller has added to).
+  _keepBody() {
     if (this._bodyGivenUp)
-      return;
+      return null;
     const pageNetwork = this._pageNetwork;
     if (!pageNetwork) {
       this._giveUpBodyFile();
-      return;
+      return null;
     }
     if (this._responseBodySize > pageNetwork._responseStorage._maxResponseSize) {
       this._giveUpBodyFile();
-      return;
+      return null;
     }
     if (!this._bodyFile) {
       pageNetwork._bodiesWritten = true;
-      this._bodyFile = new BodyFile(pageNetwork._bodiesDirectory(), this.requestId, pageNetwork._bodyFiles);
+      this._bodyFile = new BodyFile(pageNetwork._bodiesDirectory(), this.requestId, pageNetwork._bodyFiles, this._originalListener);
     }
-    this._bodyFile.append(bytes);
+    return this._bodyFile;
   }
 
   _giveUpBodyFile() {
@@ -769,6 +823,8 @@ class NetworkRequest {
         // The entry owns the file from here (a request that ends later does not remove it).
         this._bodyFile = null;
         this._bodyGivenUp = true;
+        // Stealthfox 2026-12-13: the copy is closed on its queue; nothing here waits for it. The entry is read through `finish()`.
+        file?.finish();
         pageNetwork._responseStorage.addResponseBody(this, file, this._responseBodySize, this._bodyLost);
       }
       this._sendOnRequestFinished();
@@ -1110,11 +1166,12 @@ export class NetworkObserver {
     ];
 
     // Stealthfox 2026-12-11: the leftovers of a run that crashed go before this run writes its first body (the profile
-    // is locked by one process, so nothing under the root belongs to anyone else). Every file waits for this.
+    // is locked by one process, so nothing under the root belongs to anyone else). Stealthfox 2026-12-13: the removal is the first
+    // task of the queue the bodies are written on, so every write is after it by the order of that queue, and nothing waits for it.
     try {
-      bodiesRootReady = removeDirectory(bodiesRoot());
+      removeDirectory(bodiesRoot());
     } catch (e) {
-      bodiesRootReady = Promise.resolve();
+      // No profile folder to ask for: nothing will be written.
     }
   }
 

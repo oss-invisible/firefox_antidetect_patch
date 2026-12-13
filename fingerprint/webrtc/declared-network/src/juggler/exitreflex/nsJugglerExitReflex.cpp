@@ -4,6 +4,7 @@
 
 #include "nsJugglerExitReflex.h"
 
+#include "StealthPcUdpRoad.h"
 #include "mozilla/ClearOnShutdown.h"
 #include "mozilla/ErrorResult.h"
 #include "mozilla/MozPromise.h"
@@ -63,6 +64,31 @@ NS_IMETHODIMP nsJugglerExitReflex::ObserveContextExit(nsIProxyInfo* aProxy, bool
   RefPtr<dom::Promise> promise = NewPromise(aCx, &rv);
   NS_ENSURE_SUCCESS(rv, rv);
   Settle(StealthObserveContextExit(aProxy, aHasIPv6), promise);
+  promise.forget(aPromise);
+  return NS_OK;
+}
+
+// The road of the UDP of a PeerConnection: the process that makes the ICE sockets has it when the promise settles (true), or when the last
+// resort ends the wait for a process that never answers (false). The last resort is the end of nICEr's STUN client, as for an exit
+// (StealthExitStunLimitMs), the one already accepted there: a rejection of the message already resolves the promise, and this wait and the
+// one for the exit are in the same Promise.all of the command, so the timer adds no wait.
+NS_IMETHODIMP nsJugglerExitReflex::DeclareLaunchUdpRoad(nsIProxyInfo* aProxy, JSContext* aCx, dom::Promise** aPromise) {
+  MOZ_ASSERT(NS_IsMainThread());
+  nsresult rv;
+  RefPtr<dom::Promise> promise = NewPromise(aCx, &rv);
+  NS_ENSURE_SUCCESS(rv, rv);
+  Settle(net::StealthPcUdpRoadDeclare(false, 0, true, aProxy, StealthExitStunLimitMs()), promise);
+  promise.forget(aPromise);
+  return NS_OK;
+}
+
+NS_IMETHODIMP nsJugglerExitReflex::DeclareContextUdpRoad(uint32_t aUserContextId, bool aHasOwn, nsIProxyInfo* aProxy, JSContext* aCx,
+                                                         dom::Promise** aPromise) {
+  MOZ_ASSERT(NS_IsMainThread());
+  nsresult rv;
+  RefPtr<dom::Promise> promise = NewPromise(aCx, &rv);
+  NS_ENSURE_SUCCESS(rv, rv);
+  Settle(net::StealthPcUdpRoadDeclare(true, aUserContextId, aHasOwn, aProxy, StealthExitStunLimitMs()), promise);
   promise.forget(aPromise);
   return NS_OK;
 }
