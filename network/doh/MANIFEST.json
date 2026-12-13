@@ -374,6 +374,19 @@
    "notes": "Exports StealthTRRContext.h and builds StealthTRRContext.cpp, the carrying of the DoH request's browser context to the proxy lookup it causes."
   },
   {
+   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+   "category": "other",
+   "feature": "doh-trr-context",
+   "prefs": [],
+   "added": 2,
+   "removed": 1,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "DnsAndConnectSocket::TransportSetup::SetupStreams (the condition of DISABLE_RFC1918)",
+   "notes": "The socket to an HTTP or HTTPS proxy is not refused for the address of the proxy: the ban on local addresses of a speculative connection judges the site (StealthConnectDisablesRfc1918 wraps Mozilla's condition). Through a SOCKS proxy the flag stays, because the address of the socket is the site's."
+  },
+  {
    "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
    "category": "other",
    "feature": "doh-trr-context",
@@ -473,8 +486,8 @@
    "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "nsHttpConnectionInfo::Clone (before the clone is returned)",
-   "notes": "A clone of the connection info keeps the address of a finished lookup (StealthConnectCarryLiteral): DisableSpdy and the other clones made after the guard would otherwise send the CONNECT to the name. One call."
+   "anchor": "nsHttpConnectionInfo::Clone (before the clone is returned); nsHttpConnectionInfo::HostIsLocalIPLiteral (the host it tests)",
+   "notes": "A clone of the connection info keeps the address of a finished lookup (StealthConnectCarryLiteral): DisableSpdy and the other clones made after the guard would otherwise send the CONNECT to the name. One call. The ban on local addresses of a speculative connection tests the origin, never the host of the proxy (StealthConnectSiteHost wraps Mozilla's expression)."
   },
   {
    "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
