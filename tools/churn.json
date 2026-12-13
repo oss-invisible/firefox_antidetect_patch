@@ -6491,7 +6491,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|40bf0eb7156d",
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|dc2d76a7faf1",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
    "hunk": 2,
@@ -7616,6 +7616,24 @@
    "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/lib.rs|fn collect_directory_info(path: &Path) -> Option<serde_json::Value> {|1797df2ee3bf",
    "folder": "platform/backports/glean-init-shutdown-race",
    "file": "third_party/rust/glean-core/src/lib.rs",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/tls-handshake-done-priority|netwerk/protocol/http/TlsHandshaker.cpp||4789ca654c67",
+   "folder": "platform/backports/tls-handshake-done-priority",
+   "file": "netwerk/protocol/http/TlsHandshaker.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|platform/backports/tls-handshake-done-priority|netwerk/protocol/http/TlsHandshaker.cpp|TlsHandshaker::HandshakeDone() {|1a60b9fc05a0",
+   "folder": "platform/backports/tls-handshake-done-priority",
+   "file": "netwerk/protocol/http/TlsHandshaker.cpp",
    "hunk": 2,
    "churn": 0,
    "which": []
