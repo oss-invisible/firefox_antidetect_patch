@@ -16,6 +16,7 @@
 #include <algorithm>
 
 #include "gtest/gtest.h"
+#include "mozilla/Assertions.h"
 #include "mozilla/Monitor.h"
 #include "mozilla/SpinEventLoopUntil.h"
 #include "mozilla/gtest/MozAssertions.h"
@@ -81,6 +82,8 @@ class Gate final {
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(Gate)
 
   void Wait() {
+    // Runs on the background queue of the tee, never on the main thread, which would block its event loop.
+    MOZ_RELEASE_ASSERT(!NS_IsMainThread());
     MonitorAutoLock lock(mMonitor);
     while (!mOpen) {
       lock.Wait();
@@ -259,7 +262,10 @@ TEST_F(StealthJugglerBodyTee, FinishSettlesOnTheQueueAfterTheFileIsClosed) {
 
   // The gate comes after the 200 writes and before the close.
   RefPtr<Gate> gate = new Gate();
-  ASSERT_NS_SUCCEEDED(queue->Dispatch(NS_NewRunnableFunction("TestJugglerBodyTee gate", [gate] { gate->Wait(); })));
+  ASSERT_NS_SUCCEEDED(queue->Dispatch(NS_NewRunnableFunction("TestJugglerBodyTee gate", [gate] {
+    MOZ_RELEASE_ASSERT(!NS_IsMainThread());
+    gate->Wait();
+  })));
   bool gateOpened = false;
   bool openedWhenSettled = false;
   Settled finished;
@@ -340,7 +346,10 @@ TEST_F(StealthJugglerBodyTee, GiveUpStopsTheWritesAndTheFileGoesOnTheQueue) {
     ASSERT_TRUE(tee);
 
     RefPtr<Gate> gate = new Gate();
-    ASSERT_NS_SUCCEEDED(queue->Dispatch(NS_NewRunnableFunction("TestJugglerBodyTee gate", [gate] { gate->Wait(); })));
+    ASSERT_NS_SUCCEEDED(queue->Dispatch(NS_NewRunnableFunction("TestJugglerBodyTee gate", [gate] {
+      MOZ_RELEASE_ASSERT(!NS_IsMainThread());
+      gate->Wait();
+    })));
     nsCString expected;
     uint64_t offset = 0;
     for (uint32_t i = 0; i < 50; i++) {

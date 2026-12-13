@@ -33,7 +33,6 @@
 #include <string.h>
 
 #include <atomic>
-#include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -142,12 +141,16 @@ class StunServer {
   uint16_t Port() const { return mPort; }
   std::string Entry() const { return "[::1]:" + std::to_string(mPort); }
 
-  // Blocks until the server has received aCount requests (a request the client does not make is a test that does not end: the
-  // product is wrong).
-  void WaitForRequests(uint32_t aCount) {
-    std::unique_lock<std::mutex> lock(mMutex);
-    mArrived.wait(lock, [&] { return mCount >= aCount; });
+  // How many requests the server has received so far (read from the main thread, which spins the event loop and re-reads it: the
+  // server thread wakes the loop, see Wake).
+  uint32_t Count() {
+    std::lock_guard<std::mutex> lock(mMutex);
+    return mCount;
   }
+
+  // How many answers the server has sent: counted right after PR_SendTo of an answer returns, so that the answer is in the socket of
+  // the client (the loopback queues a datagram when it is sent).
+  uint32_t Answered() const { return mAnswered; }
 
   // Stops the server after it has read every request already in its socket (a datagram on the loopback is queued when it is sent),
   // and says how many it received in all.
@@ -164,6 +167,11 @@ class StunServer {
       mThread.join();
     }
   }
+
+  // SpinEventLoopUntil sleeps in NS_ProcessNextEvent until an event of the main thread comes: a state that changed on another thread
+  // (the count of requests, the count of answers) is read again only after such an event. The server thread sends an empty one after
+  // every state it changes, and the main thread's condition is read after it.
+  static void Wake() { (void)NS_DispatchToMainThread(NS_NewRunnableFunction("TestStealthExitStunServerWake", [] {})); }
 
   // Reads until told to stop (the read gives up now and then only to look at the flag), and then drains what is queued.
   void Serve() {
@@ -184,10 +192,11 @@ class StunServer {
         std::lock_guard<std::mutex> lock(mMutex);
         number = ++mCount;
       }
+      Wake();
       if (number == mAnswerOn) {
         Answer(buffer, length, from);
+        Wake();
       }
-      mArrived.notify_all();
     }
   }
 
@@ -200,6 +209,7 @@ class StunServer {
         !nr_str_port_to_transport_addr(MappedOf(mReply), nullptr, 40000, IPPROTO_UDP, &mapped) &&
         !nr_stun_form_success_response(request, &mapped, nullptr, response) && !nr_stun_encode_message(response)) {
       (void)PR_SendTo(mFd, response->buffer, static_cast<int32_t>(response->length), 0, &aFrom, PR_INTERVAL_NO_TIMEOUT);
+      ++mAnswered;
     }
     nr_stun_message_destroy(&request);
     nr_stun_message_destroy(&response);
@@ -211,8 +221,8 @@ class StunServer {
   uint16_t mPort = 0;
   std::atomic<bool> mStop{false};
   std::mutex mMutex;
-  std::condition_variable mArrived;
   uint32_t mCount = 0;
+  std::atomic<uint32_t> mAnswered{0};
   std::thread mThread;
 };
 
@@ -311,6 +321,7 @@ class ExitCommand {
 
   bool Settled() const { return mSettled; }
   bool Value() const { return mValue; }
+  bool Ended() const { return mEnded; }
 
   void WaitSettled() { EXPECT_TRUE(SpinEventLoopUntil("TestStealthExitStunSettled"_ns, [&] { return mSettled; })); }
   void WaitEnded() { EXPECT_TRUE(SpinEventLoopUntil("TestStealthExitStunEnded"_ns, [&] { return mEnded; })); }
@@ -323,6 +334,18 @@ class ExitCommand {
   bool mValue = false;
   bool mEnded = false;
 };
+
+// Spins the event loop until the server has received aCount requests or the binding of the command has ended (a request the client does
+// not make after its end never comes): both conditions arrive on the main thread, the first by the wake of the server thread, the second
+// by the end callback of the command. Says whether the server has received aCount requests.
+bool ServerReceived(StunServer& aServer, uint32_t aCount, const ExitCommand& aCommand) {
+  (void)SpinEventLoopUntil("TestStealthExitStunRequests"_ns, [&] { return aServer.Count() >= aCount || aCommand.Ended(); });
+  return aServer.Count() >= aCount;
+}
+
+// The transmit of nICEr's client that ends the wait of the command: its fifth toward one server (StealthExitStun.cpp:126,
+// kTransmitThatEndsTheCommandWait).
+constexpr uint32_t kTransmitThatEndsTheCommandWait = 5;
 
 // A pref put back as it was.
 struct PrefSaved {
@@ -507,19 +530,23 @@ TEST(StealthDeclaredNetwork, TheCommandAnswersFalseAtTheFifthTransmitOfTheClient
   StunServer server;  // never answers
   ASSERT_TRUE(server);
   ExitCommand command(server.Entry());
-  server.WaitForRequests(1);
+  ASSERT_TRUE(ServerReceived(server, 1, command)) << "the server received " << server.Count() << " of " << 1
+                                                  << " requests and the binding had ended";
   Drain();
   EXPECT_FALSE(command.Settled()) << "the command answered after the first transmit";
   // The transmits of nICEr's client, one at a time: the command has not answered after any of the first four.
-  for (uint32_t made = 2; made <= 4; ++made) {
+  for (uint32_t made = 2; made < kTransmitThatEndsTheCommandWait; ++made) {
     StealthExitStunForceTransmitForTests();
-    server.WaitForRequests(made);
+    ASSERT_TRUE(ServerReceived(server, made, command)) << "the server received " << server.Count() << " of " << made
+                                                       << " requests and the binding had ended";
     Drain();
     EXPECT_FALSE(command.Settled()) << "the command answered after transmit " << made << " of the client";
   }
   // The fifth ends the wait of the command: false, and no address.
   StealthExitStunForceTransmitForTests();
-  server.WaitForRequests(5);
+  ASSERT_TRUE(ServerReceived(server, kTransmitThatEndsTheCommandWait, command))
+      << "the server received " << server.Count() << " of " << kTransmitThatEndsTheCommandWait
+      << " requests and the binding had ended";
   Drain();
   ASSERT_TRUE(command.Settled()) << "the command had not answered after the fifth transmit of the client";
   EXPECT_FALSE(command.Value());
@@ -533,11 +560,13 @@ TEST(StealthDeclaredNetwork, AnAnswerThatComesAfterTheFifthTransmitIsKeptInTheDe
   StunServer server(6);  // answers the sixth request
   ASSERT_TRUE(server);
   ExitCommand command(server.Entry());
-  server.WaitForRequests(1);
+  ASSERT_TRUE(ServerReceived(server, 1, command)) << "the server received " << server.Count() << " of " << 1
+                                                  << " requests and the binding had ended";
   std::string ip;
-  for (uint32_t made = 2; made <= 5; ++made) {
+  for (uint32_t made = 2; made <= kTransmitThatEndsTheCommandWait; ++made) {
     StealthExitStunForceTransmitForTests();
-    server.WaitForRequests(made);
+    ASSERT_TRUE(ServerReceived(server, made, command)) << "the server received " << server.Count() << " of " << made
+                                                       << " requests and the binding had ended";
   }
   Drain();
   ASSERT_TRUE(command.Settled());
@@ -597,7 +626,26 @@ TEST(StealthDeclaredNetwork, EveryServerIsAskedFromTheStartAndOneAnswerIsEnoughW
     ASSERT_TRUE(silent);
     const std::string list = answeringFirst ? answering.Entry() + "," + silent.Entry() : silent.Entry() + "," + answering.Entry();
     ExitCommand command(list);
-    command.WaitSettled();
+    // Until the command settled or the answering server has sent its answer: the first by the promise's main-thread hop, the second by
+    // the wake of the server thread.
+    ASSERT_TRUE(SpinEventLoopUntil("TestStealthExitStunSettledOrAnswered"_ns,
+                                   [&] { return command.Settled() || answering.Answered() >= 1; }))
+        << "the command had not settled and the answering server had not answered";
+    // The fence: the answer is in the client's socket when PR_SendTo returns (loopback), and two synchronous round trips to the socket
+    // transport service have a DoPollIteration between them (netwerk/base/nsSocketTransportService2.cpp:1233-1282,
+    // MarkTheLastElementOfPendingQueue), so the answer has been read; each Drain then runs the main-thread hops of what it did.
+    Drain();
+    Drain();
+    // Only if the answer was read and did not settle the command (a broken product): the silent server's client is forced up to its fifth
+    // transmit, the end of the wait the command has (StealthExitStun.cpp:121-126), so that the command ends by its own rule. Never before
+    // the fence: on a correct product a forced transmit before the answer is read sends a second request to the silent server.
+    for (uint32_t made = silent.Count() + 1; !command.Settled() && made <= kTransmitThatEndsTheCommandWait; ++made) {
+      StealthExitStunForceTransmitForTests();
+      ASSERT_TRUE(ServerReceived(silent, made, command)) << "the server received " << silent.Count() << " of " << made
+                                                         << " requests and the binding had ended";
+      Drain();
+    }
+    ASSERT_TRUE(command.Settled()) << "the command had not answered after the fifth transmit of the silent server's client";
     EXPECT_TRUE(command.Value()) << (answeringFirst ? "answering server first" : "silent server first");
     command.WaitEnded();
     std::string ip;

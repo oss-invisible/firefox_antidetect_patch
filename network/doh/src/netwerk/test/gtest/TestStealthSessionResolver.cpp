@@ -17,6 +17,7 @@
 #include "mozilla/Monitor.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/SpinEventLoopUntil.h"
 #include "mozilla/gtest/MozAssertions.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsCOMPtr.h"
@@ -438,6 +439,11 @@ class RecordingResolveCallback final : public nsResolveHostCallback {
     MonitorAutoLock lock(mMonitor);
     mStatuses.AppendElement(aStatus);
     mMonitor.NotifyAll();
+    // The main thread of the test spins in WaitForTheFirstAnswer and re-reads the statuses only after an event of its own: this wakes
+    // it, after the status is recorded and before this thread may hold itself below. An answer given on the main thread needs none.
+    if (!NS_IsMainThread()) {
+      NS_DispatchToMainThread(NS_NewRunnableFunction("TestStealthSessionResolver first answer", [] {}));
+    }
     // Never on the main thread: an answer given there (a cache hit) must not block the test that would let it go.
     if (mHoldsTheThread && !NS_IsMainThread()) {
       while (!mReleased) {
@@ -450,12 +456,11 @@ class RecordingResolveCallback final : public nsResolveHostCallback {
 
   size_t SizeOfIncludingThis(mozilla::MallocSizeOf aMallocSizeOf) const override { return aMallocSizeOf(this); }
 
-  // Blocks until the first answer has come: the resolver's thread is then inside this callback.
-  void WaitForTheFirstAnswer() {
-    MonitorAutoLock lock(mMonitor);
-    while (mStatuses.IsEmpty()) {
-      lock.Wait();
-    }
+  // Spins the main thread's event loop until the first answer has come (the resolver answers every lookup, with an address or an
+  // error; OnResolveHostComplete wakes this thread after recording it): the resolver's thread is then inside this callback. False if
+  // the loop ended before an answer came.
+  bool WaitForTheFirstAnswer() {
+    return mozilla::SpinEventLoopUntil("TestStealthSessionResolver::WaitForTheFirstAnswer"_ns, [&]() { return !Statuses().IsEmpty(); });
   }
 
   void LetTheThreadGo() {
@@ -594,7 +599,8 @@ TEST(TestStealthSessionResolver, ACancelledLookupOfAContextWithoutIPv6IsFoundByI
 
   // The first lookup holds the only thread of the resolver inside its callback; the next two are queued behind it.
   ASSERT_NS_SUCCEEDED(resolver->ResolveHost(kHeldHost, ""_ns, -1, type, firstContext, flags, PR_AF_UNSPEC, held));
-  held->WaitForTheFirstAnswer();
+  ASSERT_TRUE(held->WaitForTheFirstAnswer()) << "the event loop ended before the first lookup was answered (answers seen: "
+                                             << held->Statuses().Length() << ")";
   EXPECT_NS_SUCCEEDED(resolver->ResolveHost(kHost, ""_ns, -1, type, noIPv6, flags, PR_AF_UNSPEC, withoutIPv6))
       << "the lookup of the context without IPv6 was not left pending";
   EXPECT_NS_SUCCEEDED(resolver->ResolveHost(kHost, ""_ns, -1, type, hasIPv6, flags, PR_AF_UNSPEC, withIPv6))

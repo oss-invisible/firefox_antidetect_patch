@@ -106,7 +106,7 @@
   "netwerk/protocol/http/StealthConnectTarget.cpp": "64e4c95db3b667b5d2bd351d067e62f13e34bdac351125c051d6d63928b7edb9",
   "netwerk/protocol/http/StealthConnectTarget.h": "8e93303e11625c8196e63a59eecb8992fcaf3c0c2b2e17830fb993361f3b5bd8",
   "netwerk/test/gtest/TestStealthConnectTarget.cpp": "74ea1f45c4742eb988494a9b7937979011284d9b49ba3ef93b9aaa7cf16c29ed",
-  "netwerk/test/gtest/TestStealthSessionResolver.cpp": "540ea675388940a373e31f21bdeaaf44331d47fa5818bbfba22646f14395ae48",
+  "netwerk/test/gtest/TestStealthSessionResolver.cpp": "bb569ea2ef445bd5a53433a0205116875d573a64c7f4277c0726bd384af3e185",
   "netwerk/test/gtest/TestStealthTRRContext.cpp": "d62d56615692aaff27acb46ec9fcd98a0930397d0584ae8c6a1582148c850a1b",
   "toolkit/components/parentalcontrols/StealthParentalControls.h": "4e62c95f972c0986b97b9da4bc59d02caa262d87de701ba176ab9153f816e266",
   "toolkit/components/url-classifier/StealthHashCompleterContext.inc.h": "48468ad07358b4fa9ff897943c15ab646bd16fb0cf8d84ef8d0d566c74987131",

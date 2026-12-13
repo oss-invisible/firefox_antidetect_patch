@@ -168,9 +168,10 @@ bool nsSOCKSUDPIOLayerHasFailed(PRFileDesc* aFd);
 bool nsSOCKSUDPIOLayerIsReady(PRFileDesc* aFd);
 
 // Test only: how many associations of this process began their handshake with the proxy (not counting one cancelled before it began),
-// and how many were made (the proxy answered their ASSOCIATE).
+// how many were made (the proxy answered their ASSOCIATE), and how many failed (moved to Failed from another state, once each).
 uint32_t nsSOCKSUDPIOLayerAssociationsBegunForTests();
 uint32_t nsSOCKSUDPIOLayerAssociationsMadeForTests();
+uint32_t nsSOCKSUDPIOLayerAssociationsFailedForTests();
 
 }  // namespace net
 }  // namespace mozilla

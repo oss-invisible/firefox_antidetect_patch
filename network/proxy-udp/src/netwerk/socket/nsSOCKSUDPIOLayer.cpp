@@ -86,9 +86,10 @@ Atomic<bool> sNoSocketThreadForTests{false};
 // Test only: the next nsSOCKSUDPIOLayerAddToSocket is refused (the layer could not be pushed), once.
 Atomic<bool> sFailNextPushForTests{false};
 // Test only: how many associations began their handshake (Begin, not cancelled before it), and how many were made (the proxy
-// answered the ASSOCIATE), in this process.
+// answered the ASSOCIATE), and how many failed (moved to Failed from another state), in this process.
 Atomic<uint32_t> sBegunForTests{0};
 Atomic<uint32_t> sMadeForTests{0};
+Atomic<uint32_t> sFailedForTests{0};
 PRIOMethods gMethods;
 
 // ── The association ─────────────────────────────────────────────────────────
@@ -834,6 +835,9 @@ void SocksUdpAssociation::Failed(bool aProxyRefused) {
     before = mState;
     mState = State::Failed;
     shared = mShared;
+  }
+  if (before != State::Failed) {
+    ++sFailedForTests;
   }
   if (shared) {
     shared->Fail();
@@ -1810,6 +1814,8 @@ bool nsSOCKSUDPIOLayerIsReady(PRFileDesc* aFd) {
 uint32_t nsSOCKSUDPIOLayerAssociationsBegunForTests() { return sBegunForTests; }
 
 uint32_t nsSOCKSUDPIOLayerAssociationsMadeForTests() { return sMadeForTests; }
+
+uint32_t nsSOCKSUDPIOLayerAssociationsFailedForTests() { return sFailedForTests; }
 
 bool nsSOCKSUDPIOLayerHasFailed(PRFileDesc* aFd) {
   SocksUdpShared* shared = aFd ? SharedOf(PR_GetIdentitiesLayer(aFd, gIdentity)) : nullptr;

@@ -51,6 +51,7 @@
 #include "nricectx.h"
 #include "mozilla/RefPtr.h"
 #include "nss.h"
+#include "mozilla/SpinEventLoopUntil.h"
 #include "mozilla/SyncRunnable.h"
 #include "nsCOMPtr.h"
 #include "nsIEventTarget.h"
@@ -311,13 +312,21 @@ struct MdnsAnswer {
   std::string mAddress;
 };
 
+// The main thread of the test spins until the state changes and re-reads it only after an event of its own: each callback, run on the
+// responder's thread, wakes it after setting the state.
+void WakeTheMainThread() { NS_DispatchToMainThread(NS_NewRunnableFunction("TestStealthDeclaredNetwork mdns answer", [] {})); }
+
 void MdnsResolved(void* aData, const char*, const char* aAddress) {
   MdnsAnswer* answer = static_cast<MdnsAnswer*>(aData);
   answer->mAddress = aAddress;
   answer->mState = 1;
+  WakeTheMainThread();
 }
 
-void MdnsTimedOut(void* aData, const char*) { static_cast<MdnsAnswer*>(aData)->mState = 2; }
+void MdnsTimedOut(void* aData, const char*) {
+  static_cast<MdnsAnswer*>(aData)->mState = 2;
+  WakeTheMainThread();
+}
 
 }  // namespace
 
@@ -331,11 +340,14 @@ TEST(StealthDeclaredNetwork, TheResponderOnTheLoopbackAnswersAQueryForANameItReg
   mdns_service_register_hostname(service, "6f1c2a3e-8b4d-4e7a-9c15-2d3b4a5f6e70.local", "192.168.44.9");
   MdnsAnswer answer;
   mdns_service_query_hostname(service, &answer, MdnsResolved, MdnsTimedOut, "6f1c2a3e-8b4d-4e7a-9c15-2d3b4a5f6e70.local");
-  for (int waited = 0; answer.mState == 0 && waited < 15000; waited += 20) {
-    PR_Sleep(PR_MillisecondsToInterval(20));
-  }
+  // The query always ends in one of the two callbacks: a query sent waits 3 s for an answer, is sent again twice, and then the
+  // responder's thread calls MdnsTimedOut (mdns_service/src/lib.rs:213-228, the callback at :226; :204 for a send refused with
+  // PermissionDenied). So the state is never left at 0 and no time bound is needed here.
+  const bool ended = mozilla::SpinEventLoopUntil("TestStealthDeclaredNetwork::TheResponderAnswersItsQuery"_ns, [&]() { return answer.mState != 0; });
   mdns_service_stop(service);  // the responder's thread is done: no callback runs after this
-  EXPECT_EQ(1, answer.mState.load()) << "the query of the responder did not come back to its own socket";
+  ASSERT_TRUE(ended) << "the event loop ended before the query got an answer or its own timeout (state seen: " << answer.mState.load() << ")";
+  ASSERT_EQ(1, answer.mState.load()) << "the query of the responder did not come back to its own socket (state seen: " << answer.mState.load()
+                                     << ", 2 is its own timeout)";
   EXPECT_EQ("192.168.44.9", answer.mAddress);
 }
 
