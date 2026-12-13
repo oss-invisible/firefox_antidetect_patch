@@ -6481,6 +6481,24 @@
    "which": []
   },
   {
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp||b4b300d5cea7",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|40bf0eb7156d",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|network/doh|netwerk/protocol/http/Http2StreamTunnel.cpp||216f602847a2",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
@@ -6627,6 +6645,14 @@
     "154",
     "157"
    ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionInfo.cpp|bool nsHttpConnectionInfo::UsingProxy() const {|382bf5086acd",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionInfo.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionInfo.h||216f602847a2",
