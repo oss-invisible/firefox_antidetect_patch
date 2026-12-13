@@ -326,8 +326,7 @@ nsresult nsJugglerBodyTee::OpenCopy(const nsAString& aPath, nsIStreamListener* a
   RefPtr<JugglerListenerForwarder> forwarder = new JugglerListenerForwarder(aOriginalListener);
   rv = tee->InitAsync(forwarder, queue, sink, nullptr);
   NS_ENSURE_SUCCESS(rv, rv);
-  nsCOMPtr<nsIStreamListener> listener = do_QueryInterface(tee, &rv);
-  NS_ENSURE_SUCCESS(rv, rv);
+  nsCOMPtr<nsIStreamListener> listener = tee;
   RefPtr<JugglerBodyCopy> copy = new JugglerBodyCopy(listener, forwarder, sink);
   copy.forget(aCopy);
   return NS_OK;
