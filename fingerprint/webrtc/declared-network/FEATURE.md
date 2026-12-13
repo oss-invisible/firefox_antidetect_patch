@@ -39,7 +39,9 @@ The network WebRTC gathers on is declared by the core, never read from the host.
   would be; the second call finds no placeholder and the guard returns 0). The placeholder becomes the address observed on the exit of this PeerConnection (its proxy config, as `MediaTransportImplNicer::SetProxyConfig` gave it), flag
   TEMPORARY kept; it is dropped, and the connection gathers on IPv4 alone, when the context of the connection has no IPv6 (`StealthContextHasIPv6`, network/ipv6-literal), when the exit carries no
   UDP or is not known yet (a proxy without UDP, a lookup that has not answered), or when nothing was observed on that exit. The last case says so in the log at the level a diagnosis log keeps (a
-  connection that starts before the exit is observed). Every IPv6 address a STUN binding of a PeerConnection maps is kept for the exit of that PeerConnection
+  connection that starts before the exit is observed). An exit with IPv6 that has no observed address is an open defect, not a declared difference: retail reads the address from its own interface. The cells `direct-cli46u` and
+  `e1e-permission-no-udp` of the wrapper's matrix (tests/_dualstack_matrix.py) measure the exit that carries no UDP against retail; no cell measures the connection that starts before the answer. To close it: observe the
+  IPv6 address of the exit without UDP (STUN over TCP). Every IPv6 address a STUN binding of a PeerConnection maps is kept for the exit of that PeerConnection
   (`nr_stealth_exit_reflex_observed`, the wrap of the mapped address Mozilla copies into the srflx candidate in `nr_ice_srvrflx_stun_finished_cb`; it returns the address unchanged), an IPv4 one never.
 - The first observation of an exit. The first PeerConnection has to find the address already there, so the engine asks once per exit, when the exit is decided: `Browser.setBrowserProxy`,
   `Browser.setNoBrowserProxy` and `Browser.setContextProxy` (Juggler, `TargetRegistry.observeExit` through the service `nsIJugglerExitReflex`, `juggler/exitreflex/`) return the promise of the observation and answer
