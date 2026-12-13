@@ -588,5 +588,27 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-13"
+ },
+ {
+  "test": "node:juggler/tests/a_response_chunk_goes_to_the_tee_as_the_channel_gave_it.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "Juggler's JavaScript in the parent made the copy of a response body itself: each chunk read into an ArrayBuffer, put back into a storage stream that the page's listener got instead of the channel's, and written by one IOUtils call per chunk, so on a script of 1 MiB responseEnd - responseStart grew by about 21 ms, which a page measures with Resource Timing",
+  "fix": "oss-invisible/firefox_antidetect_patch@5c4ca827689a0c22ef54ca7d355679fb4a96bc88",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
+ },
+ {
+  "test": "node:juggler/tests/the_udp_road_is_declared_where_juggler_decides_it.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "a PeerConnection that started its ICE gather before its proxy lookup answered could not tell which exit it left by, and the guard of the host addresses left the IPv6 host address out: Juggler decided the road (the launch proxy, a context's own proxy) without declaring to the engine the proxy that PeerConnection's lookup would get, and its command answered without waiting for that declaration",
+  "fix": "oss-invisible/firefox_antidetect_patch@5c4ca827689a0c22ef54ca7d355679fb4a96bc88",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
  }
 ]
