@@ -52,8 +52,8 @@ constexpr const char* kPref = "stealthfox.network.exit_stun_servers";
 
 // The pref as it was, put back at the end of a test.
 struct PrefSaved {
-  bool mHad;
   nsAutoCString mOld;
+  bool mHad;
   PrefSaved() : mHad(NS_SUCCEEDED(Preferences::GetCString(kPref, mOld))) {}
   ~PrefSaved() {
     if (mHad) {

@@ -11,6 +11,8 @@
 #include <functional>
 
 #include "ARefBase.h"
+#include "mozilla/AlreadyAddRefed.h"
+#include "mozilla/Maybe.h"
 #include "mozilla/RefPtr.h"
 #include "nsError.h"
 #include "nsIDNSService.h"
@@ -33,7 +35,25 @@
  *
  * The DoH server itself (a connection info of a TRR service channel) is not resolved by DoH, it would wait for itself: its CONNECT
  * goes to network.trr.bootstrapAddr when that is set (TRRService::MaybeBootstrap), and names the server otherwise, as before.
+ *
+ * The connection a page asks for in advance (<link rel=preconnect>, a speculative connection of the network service) is the same
+ * request. Mozilla drops it when a proxy is configured (nsIOService.cpp, IOServiceProxyCallback::OnProxyAvailable: "proxies dont do
+ * speculative connect"): a browser behind a proxy, as Mozilla sees it, has nothing to gain from a connection opened ahead. The model
+ * here is a user at the exit of the proxy, who opens it. StealthSpeculativeThroughProxy gives the speculative connection of an HTTP,
+ * HTTPS, SOCKS5 or SOCKS4 proxy the connection info nsHttpChannel gives the request that follows (the proxy, the attributes, the
+ * flags), and hands it to the connection manager: a tunnel to a name is held there by the guard above for the lookup, a tunnel to an
+ * address is not held, and a connection through a SOCKS proxy is resolved by its socket transport, as the request's is. It never goes through nsHttpHandler::SpeculativeConnectInternal:
+ * that one builds a connection info with no proxy, a connection from this host to the site itself.
  */
+
+class nsIChannel;
+class nsIInterfaceRequestor;
+class nsIProxyInfo;
+class nsIURI;
+
+namespace mozilla {
+class OriginAttributes;
+}
 
 namespace mozilla::net {
 
@@ -41,7 +61,9 @@ class Http2StreamTunnel;
 class nsAHttpTransaction;
 class nsHttpConnectionInfo;
 class nsHttpConnectionMgr;
+class nsHttpHandler;
 class nsHttpTransaction;
+class nsProxyInfo;
 class SpeculativeTransaction;
 
 enum class StealthConnectState : uint8_t {
@@ -123,6 +145,51 @@ bool StealthConnectSpeculationPending(nsHttpConnectionMgr* aMgr, SpeculativeTran
 // could not start); aOnLookupEnd(status) is what the lookup does when it ends (the caller's StealthConnectFinish). True: held.
 bool StealthConnectHoldSpeculation(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::function<void(nsresult)>&& aResume,
                                    const std::function<void(nsresult)>& aOnLookupEnd);
+
+// Pure. True when the speculative connection through aProxyInfo is the one of a user at the exit, who opens it: the lookup succeeded
+// (aStatus), the proxy is not "direct", and it is an HTTP, HTTPS, SOCKS5 or SOCKS4 proxy. A MASQUE proxy and no proxy are false:
+// Mozilla's code goes on.
+bool StealthSpeculativeProxyConnects(nsIProxyInfo* aProxyInfo, nsresult aStatus);
+
+// Pure. The origin attributes of the connection info of a speculative connection through a proxy. nsHttpChannel gives the request that
+// follows the attributes of the regular principal when a proxy is set (nsHttpChannel.cpp:8188-8197, unless
+// privacy.partition.network_state.connection_with_proxy is true): no partition key. The attributes a page hands the network service
+// (Document::MaybePreconnect) are those of the partitioned principal, so the key is taken out, or the connection would sit under a hash
+// key no request asks for. With the pref true the request keeps the network-state attributes, and so does this one (aGivenByCaller: they
+// came with the call; otherwise the key is made from aURI, as nsHttpHandler::SpeculativeConnectInternal makes it).
+OriginAttributes StealthSpeculativeProxyAttributes(const OriginAttributes& aAttributes, bool aGivenByCaller, nsIURI* aURI);
+
+// The connection info of a speculative connection through aProxy to the origin of aURI, as nsHttpChannel::BeginConnect and the
+// "Finalize ConnectionInfo flags" of nsHttpChannel.cpp:1245-1263 make it for the request that follows: the same constructor (the proxy,
+// the user name of the URI, the attributes, https or not), anonymous, private, no HTTP/2 when the handler excludes the origin, and
+// HTTP/3 as HttpBaseChannel::Http3Allowed has it for the proxy (allowed behind a SOCKS5 proxy, off behind an HTTP, HTTPS or SOCKS4
+// proxy: "[!h3]" in the key). Behind a proxy Alt-Svc accepts (a SOCKS one) and for an https origin the handler has a mapping for, the
+// connection info is the one of the mapping (the alternate route and the protocol token in the key), as the request takes it. With
+// these the hash key is the one of the request, and it finds the connection. aHandler may be null: no exclusion and no mapping. Null
+// when the URI has no host or port.
+already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionInfo(nsIURI* aURI, nsProxyInfo* aProxy,
+                                                                        const OriginAttributes& aAttributes, bool aAnonymous,
+                                                                        nsHttpHandler* aHandler);
+
+// The connection info StealthSpeculativeThroughProxy hands to the connection manager, for the channel the network service made for the
+// URI (its URI is the origin after the HTTPS-only upgrade, its flags say anonymous), the callbacks of the caller and the attributes the
+// caller gave (none: those of the principal of the channel, else of the load context of the callbacks). It always has aProxyInfo as its
+// proxy. Null: Mozilla's code goes on (no proxy that connects, no host, a plain-text origin through an HTTP or HTTPS proxy).
+already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionOfTheProxy(nsIChannel* aChannel, nsIProxyInfo* aProxyInfo,
+                                                                              nsresult aStatus, nsIInterfaceRequestor* aCallbacks,
+                                                                              const mozilla::Maybe<mozilla::OriginAttributes>& aOriginAttributes);
+
+// IOServiceProxyCallback::OnProxyAvailable, first statement (the proxy of the speculative connection of the network service is known).
+// True: the speculative connection is a connection of a user at the exit and it has been handed to the connection manager (or
+// there is nothing to do: the handler is not active), the caller returns. That is a tunnel (https) through an HTTP or HTTPS proxy, to a
+// name or to an address, and any origin through a SOCKS5 or SOCKS4 proxy. False: Mozilla's code goes on, a direct connection as
+// before, a plain-text origin through an HTTP or HTTPS proxy and a MASQUE proxy as Mozilla drops them. A failed answer of the proxy
+// service (aStatus) is true, with nothing connected, for a context whose proxy is mandatory (StealthProxyIsMandatory, the context of
+// the load info of aChannel): its request aborts then (StealthChannelOnProxyAnswer, StealthTRRFailClosed), and the connection Mozilla's
+// code would open there is a direct one. For any other context a failed answer is false, Mozilla's code goes on. The arguments are
+// those of StealthSpeculativeConnectionOfTheProxy.
+bool StealthSpeculativeThroughProxy(nsIChannel* aChannel, nsIProxyInfo* aProxyInfo, nsresult aStatus, nsIInterfaceRequestor* aCallbacks,
+                                    const mozilla::Maybe<mozilla::OriginAttributes>& aOriginAttributes);
 
 // The host a CONNECT names, in place of the origin Mozilla writes. aOrigin is Mozilla's expression, returned as it is when the
 // connection info has no literal. The returned text lives as long as the connection info (the transaction holds it).

@@ -350,8 +350,8 @@ constexpr uint32_t kTransmitThatEndsTheCommandWait = 5;
 // A pref put back as it was.
 struct PrefSaved {
   const char* mName;
-  bool mHad;
   nsCString mOld;
+  bool mHad;
   explicit PrefSaved(const char* aName) : mName(aName), mHad(NS_SUCCEEDED(Preferences::GetCString(aName, mOld))) {}
   ~PrefSaved() {
     if (mHad) {

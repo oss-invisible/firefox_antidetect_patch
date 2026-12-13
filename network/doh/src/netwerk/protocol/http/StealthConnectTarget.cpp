@@ -8,24 +8,42 @@
 
 #include <utility>
 
+#include "AlternateServices.h"
 #include "Http2StreamTunnel.h"
 #include "TRRService.h"
 #include "mozilla/Components.h"
+#include "mozilla/OriginAttributes.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/StaticPrefs_privacy.h"
+#include "mozilla/StoragePrincipalHelper.h"
 #include "mozilla/net/DNS.h"
+#include "mozilla/net/StealthTRRContext.h"
 #include "nsAHttpTransaction.h"
 #include "nsCOMPtr.h"
 #include "nsHttp.h"
 #include "nsHttpConnectionInfo.h"
 #include "nsHttpConnectionMgr.h"
+#include "nsHttpHandler.h"
 #include "nsHttpTransaction.h"
 #include "SpeculativeTransaction.h"
+#include "nsIChannel.h"
 #include "nsICancelable.h"
 #include "nsIDNSListener.h"
 #include "nsIDNSRecord.h"
 #include "nsIDNSService.h"
+#include "nsIInterfaceRequestor.h"
+#include "nsIInterfaceRequestorUtils.h"
+#include "nsILoadContext.h"
+#include "nsILoadInfo.h"
+#include "nsIPrincipal.h"
+#include "nsIProxyInfo.h"
+#include "nsIRequest.h"
+#include "nsISiteSecurityService.h"
+#include "nsIURI.h"
 #include "nsNetUtil.h"
+#include "nsProxyInfo.h"
 #include "nsThreadUtils.h"
+#include "StealthHttp3Socks.h"
 
 namespace mozilla::net {
 
@@ -273,6 +291,173 @@ bool StealthConnectSpeculationPending(nsHttpConnectionMgr* aMgr, SpeculativeTran
         }
       },
       [mgr, ci](nsresult aStatus) { FinishForManager(mgr, ci, aStatus); });
+}
+
+bool StealthSpeculativeProxyConnects(nsIProxyInfo* aProxyInfo, nsresult aStatus) {
+  nsAutoCString type;
+  if (NS_FAILED(aStatus) || !aProxyInfo || NS_FAILED(aProxyInfo->GetType(type)) || type.EqualsLiteral("direct")) {
+    return false;
+  }
+  // nsProxyInfo::IsHTTPS is true for a MASQUE proxy too (nsProxyInfo.cpp:175-177), the HTTP/3 one, whose tunnel is another: it is left
+  // out by itself.
+  nsCOMPtr<nsProxyInfo> proxy = do_QueryInterface(aProxyInfo);
+  return proxy && (proxy->IsHTTP() || proxy->IsHTTPS() || proxy->IsSOCKS()) && !proxy->IsHttp3Proxy();
+}
+
+OriginAttributes StealthSpeculativeProxyAttributes(const OriginAttributes& aAttributes, bool aGivenByCaller, nsIURI* aURI) {
+  OriginAttributes attributes(aAttributes);
+  if (!StaticPrefs::privacy_partition_network_state_connection_with_proxy()) {
+    attributes.StripAttributes(OriginAttributes::STRIP_PARTITION_KEY);
+  } else if (!aGivenByCaller) {
+    StoragePrincipalHelper::UpdateOriginAttributesForNetworkState(aURI, attributes);
+  }
+  return attributes;
+}
+
+already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionInfo(nsIURI* aURI, nsProxyInfo* aProxy,
+                                                                        const OriginAttributes& aAttributes, bool aAnonymous,
+                                                                        nsHttpHandler* aHandler) {
+  nsAutoCString host;
+  int32_t port = -1;
+  if (NS_FAILED(aURI->GetAsciiHost(host)) || host.IsEmpty() || NS_FAILED(aURI->GetPort(&port))) {
+    return nullptr;
+  }
+  nsAutoCString username;
+  (void)aURI->GetUsername(username);
+
+  // The constructor call of nsHttpChannel::BeginConnect, with the proxy (nsHttpChannel.cpp:8246-8247).
+  RefPtr<nsHttpConnectionInfo> ci =
+      new nsHttpConnectionInfo(host, port, ""_ns, username, aProxy, aAttributes, aURI->SchemeIs("https"));
+
+  // HTTP/3 as HttpBaseChannel::Http3Allowed has it for the proxy (HttpBaseChannel.cpp:6752-6761, the same predicate: only a SOCKS5 proxy,
+  // or none, lets it through); the channel sets NS_HTTP_DISALLOW_HTTP3 otherwise (nsHttpChannel.cpp:8255-8258), which is
+  // Http3Policy::Disabled and "[!h3]" in the key.
+  const bool http3 = StealthSocksProxyIsHttp3Capable(aProxy, aProxy->IsHttp3Proxy());
+
+  // The Alt-Svc mapping of the origin, when the request that follows takes one (nsHttpChannel.cpp:8261-8268). The conditions of that
+  // expression that a request with nothing special meets: no connection info of its own (!mConnectionInfo: it has none, :8261), the
+  // channel allows Alt-Svc (LoadAllowAltSvc, :8261, true by default, HttpBaseChannel.cpp:230), it is no WebTransport (:8262), HTTP/2 or HTTP/3
+  // is allowed (:8262; HTTP/2 unless the handler excludes the origin, :8253, HTTP/3 as above), the proxy is one Alt-Svc accepts
+  // (AcceptableProxy, :8264: a SOCKS proxy, never an HTTP or HTTPS one), the scheme is http or https (:8265), and the mapping the
+  // cache has for the origin under these attributes (:8266-8268; AltSvcCache::GetAltServiceMapping only looks for an https origin and
+  // for one the handler allows, AlternateServices.cpp:985-994). Not taken: a fresh connection (LOAD_FRESH_CONNECTION, :8263), a flag
+  // of the request the preconnect does not have, and the user name: the channel does not look at it (the connection info of the
+  // mapping has the user name the mapping was made with), where nsHttpHandler::SpeculativeConnectInternal asks for none (:2555).
+  RefPtr<nsHttpConnectionInfo> plain = ci;
+  const bool http2 = !(aHandler && aHandler->IsHttp2Excluded(plain));
+  nsAutoCString scheme;
+  if (aHandler && (http2 || http3) && AltSvcMapping::AcceptableProxy(aProxy) && NS_SUCCEEDED(aURI->GetScheme(scheme)) &&
+      (scheme.EqualsLiteral("http") || scheme.EqualsLiteral("https"))) {
+    RefPtr<AltSvcMapping> mapping =
+        aHandler->GetAltServiceMapping(scheme, host, port, aAttributes.IsPrivateBrowsing(), aAttributes, http2, http3);
+    if (mapping) {
+      // :8311-8312, with the proxy and the attributes of the request. The connection info has the proxy, as the one above.
+      ci = nullptr;
+      mapping->GetConnectionInfo(getter_AddRefs(ci), aProxy, aAttributes);
+    }
+  }
+
+  // The flags nsHttpChannel gives it before it hands it on, those that are in the hash key and are not the default of a request that
+  // asks nothing more: anonymous, private, no HTTP/2 for an origin the handler excludes (a connection that is not HTTP/3, :8397-8402),
+  // and the HTTP/3 policy above (:1258).
+  const bool noSpdy = aHandler && !ci->IsHttp3() && aHandler->IsHttp2Excluded(ci);
+  ci = ci->Mutate()
+           .SetAnonymous(aAnonymous)
+           .SetPrivate(aAttributes.IsPrivateBrowsing())
+           .SetNoSpdy(noSpdy)
+           .SetHttp3Policy(http3 ? Http3Policy::Allowed : Http3Policy::Disabled)
+           .Finalize();
+  return ci.forget();
+}
+
+already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionOfTheProxy(nsIChannel* aChannel, nsIProxyInfo* aProxyInfo,
+                                                                              nsresult aStatus, nsIInterfaceRequestor* aCallbacks,
+                                                                              const Maybe<OriginAttributes>& aOriginAttributes) {
+  if (!aChannel || !gHttpHandler || !StealthSpeculativeProxyConnects(aProxyInfo, aStatus)) {
+    return nullptr;
+  }
+  nsCOMPtr<nsProxyInfo> proxy = do_QueryInterface(aProxyInfo);
+  nsCOMPtr<nsIURI> uri;
+  if (!proxy || NS_FAILED(aChannel->GetURI(getter_AddRefs(uri))) || !uri) {
+    return nullptr;
+  }
+
+  // The attributes nsHttpHandler::SpeculativeConnectInternal picks: the ones the caller gave, else those of the principal, else those of
+  // the load context of the callbacks.
+  OriginAttributes attributes;
+  nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
+  nsCOMPtr<nsIPrincipal> principal = loadInfo->GetLoadingPrincipal();
+  nsCOMPtr<nsILoadContext> loadContext = do_GetInterface(aCallbacks);
+  if (aOriginAttributes) {
+    attributes = *aOriginAttributes;
+  } else if (principal) {
+    attributes = principal->OriginAttributesRef();
+  } else if (loadContext) {
+    loadContext->GetOriginAttributes(attributes);
+  }
+
+  // A host the user's browser has pinned to HTTPS is asked for over HTTPS (the same upgrade as in SpeculativeConnectInternal; an https URI
+  // has nothing to upgrade). With no security service Mozilla's code goes on, as it does when it finds none.
+  if (uri->SchemeIs("http")) {
+    nsISiteSecurityService* sss = gHttpHandler->GetSSService();
+    if (!sss) {
+      return nullptr;
+    }
+    bool isStsHost = false;
+    nsCOMPtr<nsIURI> upgraded;
+    if (NS_SUCCEEDED(sss->IsSecureURI(uri, attributes, &isStsHost)) && isStsHost &&
+        NS_SUCCEEDED(NS_GetSecureUpgradedURI(uri, getter_AddRefs(upgraded)))) {
+      uri = upgraded;
+    }
+  }
+
+  nsLoadFlags loadFlags = 0;
+  aChannel->GetLoadFlags(&loadFlags);
+  RefPtr<nsHttpConnectionInfo> ci = StealthSpeculativeConnectionInfo(
+      uri, proxy, StealthSpeculativeProxyAttributes(attributes, aOriginAttributes.isSome(), uri),
+      !!(loadFlags & nsIRequest::LOAD_ANONYMOUS), gHttpHandler);
+  // Through an HTTP or HTTPS proxy only a tunnel is a connection ahead of the request (CONNECT); a plain-text origin is asked the
+  // absolute URI on the connection to the proxy, and Mozilla's code goes on with it, as before. A SOCKS proxy is asked for any origin.
+  // A connection info with no proxy is never returned: it would be a connection from this host to the site.
+  if (!ci || !ci->ProxyInfo() || (ci->UsingHttpProxy() && !ci->UsingConnect())) {
+    return nullptr;
+  }
+  return ci.forget();
+}
+
+bool StealthSpeculativeThroughProxy(nsIChannel* aChannel, nsIProxyInfo* aProxyInfo, nsresult aStatus, nsIInterfaceRequestor* aCallbacks,
+                                    const Maybe<OriginAttributes>& aOriginAttributes) {
+  if (!aChannel) {
+    return false;
+  }
+  // The answer of the proxy service failed. A request of a context that must have a proxy aborts then and goes nowhere
+  // (StealthChannelOnProxyAnswer, StealthTRRFailClosed: netwerk/ipc/StealthTRRContext.h), where Mozilla's code opens the speculative
+  // connection direct (nsIOService.cpp, OnProxyAvailable): from this host to the site. So nothing is connected for such a context.
+  // Any other context keeps Mozilla's behaviour.
+  if (NS_FAILED(aStatus)) {
+    nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
+    return StealthProxyIsMandatory(false, loadInfo.get());
+  }
+  if (!StealthSpeculativeProxyConnects(aProxyInfo, aStatus)) {
+    return false;
+  }
+  if (!gHttpHandler || !gHttpHandler->Active()) {
+    return true;  // shutting down: there is nothing to connect, and Mozilla's code would have dropped it
+  }
+  RefPtr<nsHttpConnectionInfo> ci =
+      StealthSpeculativeConnectionOfTheProxy(aChannel, aProxyInfo, aStatus, aCallbacks, aOriginAttributes);
+  if (!ci) {
+    return false;
+  }
+  // The connection manager, never nsHttpHandler::SpeculativeConnectInternal (a connection info of a request with no proxy: a
+  // connection from this host to the site): the connection info above has the proxy, and it is the only one this function makes.
+  // Through an HTTP or HTTPS proxy the guard at the head of DoSpeculativeConnectionInternal holds a tunnel to a name for the lookup
+  // (StealthConnectNeedsTarget), and a tunnel to an address needs none. Through a SOCKS proxy the socket transport of the connection
+  // does the lookup, as it does for the request: the speculative connection is a DnsAndConnectSocket too (nsHttpConnectionMgr.cpp:3833),
+  // and its CheckProxyConfig (DnsAndConnectSocket.cpp:128-158, SOCKS at :133, StealthSocksResolvesHost at :140) and SetupDnsFlags
+  // (:161, RESOLVE_IGNORE_SOCKS_DNS at :218) are the request's, so there is nothing to hold.
+  (void)gHttpHandler->SpeculativeConnect(ci.get(), aCallbacks, 0, nullptr);
+  return true;
 }
 
 const char* StealthConnectHostOf(nsHttpConnectionInfo* aCi, const char* aOrigin) {

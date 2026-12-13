@@ -139,6 +139,27 @@ index de6b2757ebc1f5f914008353c2f402f9140594c8..9f638d0627bca1bfd2d48ce579b3fe1b
  
    already_AddRefed<nsILoadInfo> Clone() const;
  
+diff --git a/netwerk/base/nsIOService.cpp b/netwerk/base/nsIOService.cpp
+index 31b794135b1e02e35dab6dc6714402ee699f1d69..38e56e67ce51aeb259628497e7e4f0193744da34 100644
+--- a/netwerk/base/nsIOService.cpp
++++ b/netwerk/base/nsIOService.cpp
+@@ -70,6 +70,8 @@
+ #include "prprf.h"
+ #include "ssl.h"
+ 
++#include "StealthConnectTarget.h"  // STEALTH-HOOK(network/doh)
++
+ #ifdef MOZ_WIDGET_ANDROID
+ #  include <regex>
+ 
+@@ -2195,6 +2197,7 @@ NS_IMETHODIMP
+ IOServiceProxyCallback::OnProxyAvailable(nsICancelable* request,
+                                          nsIChannel* channel, nsIProxyInfo* pi,
+                                          nsresult status) {
++  if (StealthSpeculativeThroughProxy(channel, pi, status, mCallbacks, mOriginAttributes)) return NS_OK;  // STEALTH-HOOK(network/doh)
+   // Checking proxy status for speculative connect
+   nsAutoCString type;
+   if (NS_SUCCEEDED(status) && pi && NS_SUCCEEDED(pi->GetType(type)) &&
 diff --git a/netwerk/dns/TRR.cpp b/netwerk/dns/TRR.cpp
 index a960b375a00d55f8dc4baee1049b4af6859ff360..649c3e1e43ea7f17ab89b4d8621142b0f2d1c5f5 100644
 --- a/netwerk/dns/TRR.cpp

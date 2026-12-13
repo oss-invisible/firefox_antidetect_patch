@@ -16,18 +16,24 @@
 
 #include "gtest/gtest.h"
 
+#include "AlternateServices.h"
 #include "NullHttpTransaction.h"
 #include "StealthConnectTarget.h"
+#include "mozilla/Maybe.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/SpinEventLoopUntil.h"
 #include "nsComponentManagerUtils.h"
+#include "nsContentUtils.h"
 #include "nsHttp.h"
 #include "nsHttpConnection.h"
 #include "nsHttpConnectionInfo.h"
 #include "nsHttpHandler.h"
 #include "nsHttpRequestHead.h"
+#include "nsIChannel.h"
+#include "nsIContentPolicy.h"
 #include "nsIDNSService.h"
+#include "nsILoadInfo.h"
 #include "nsIProtocolHandler.h"
 #include "nsIProtocolProxyService.h"
 #include "nsIRequest.h"
@@ -57,6 +63,22 @@ struct Kit {
     nsCOMPtr<nsIProxyInfo> info;
     nsresult rv = ps->NewProxyInfoWithAuth(nsDependentCString(aType), "gw.test"_ns, 8080, ""_ns, ""_ns, ""_ns, ""_ns, 0,
                                            UINT32_MAX, nullptr, getter_AddRefs(info));
+    if (NS_FAILED(rv) || !info) {
+      return nullptr;
+    }
+    mProxies.AppendElement(static_cast<nsProxyInfo*>(info.get()));
+    return mProxies.LastElement();
+  }
+
+  // A MASQUE (HTTP/3) proxy, the type only NewMASQUEProxyInfo makes.
+  nsProxyInfo* Masque() {
+    nsCOMPtr<nsIProtocolProxyService> ps = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
+    if (!ps) {
+      return nullptr;
+    }
+    nsCOMPtr<nsIProxyInfo> info;
+    nsresult rv = ps->NewMASQUEProxyInfo("gw.test"_ns, 8443, "https://gw.test:8443/.well-known/masque/udp/{target_host}/{target_port}/"_ns,
+                                         ""_ns, ""_ns, 0, UINT32_MAX, nullptr, getter_AddRefs(info));
     if (NS_FAILED(rv) || !info) {
       return nullptr;
     }
@@ -608,4 +630,447 @@ TEST(StealthConnectTarget, ACloneKeepsTheLiteralOfAFinishedLookupOnly)
   fresh->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
   RefPtr<nsHttpConnectionInfo> runningClone = fresh->Mutate().SetNoSpdy(true).Finalize();
   EXPECT_EQ(runningClone->StealthConnectLiteralOf().mState, StealthConnectState::kNone);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The speculative connection of a user at the exit: a page's <link rel=preconnect> through an HTTP or HTTPS proxy.
+
+namespace {
+
+// A boolean pref set for the length of a test and given back to what it was.
+class BoolPrefGuard {
+ public:
+  BoolPrefGuard(const char* aName, bool aValue)
+      : mName(aName), mHadUserValue(Preferences::HasUserValue(aName)), mOld(Preferences::GetBool(aName, false)) {
+    EXPECT_EQ(Preferences::SetBool(aName, aValue), NS_OK);
+  }
+  ~BoolPrefGuard() {
+    if (mHadUserValue) {
+      Preferences::SetBool(mName, mOld);
+    } else {
+      Preferences::ClearUser(mName);
+    }
+  }
+
+ private:
+  const char* mName;
+  bool mHadUserValue;
+  bool mOld;
+};
+
+const char kPartitionWithProxyPref[] = "privacy.partition.network_state.connection_with_proxy";
+
+already_AddRefed<nsIURI> UriOf(const char* aSpec) {
+  nsCOMPtr<nsIURI> uri;
+  EXPECT_EQ(NS_NewURI(getter_AddRefs(uri), nsDependentCString(aSpec)), NS_OK);
+  return uri.forget();
+}
+
+// The channel the network service makes for a speculative connection (nsIOService::SpeculativeConnectInternal).
+already_AddRefed<nsIChannel> SpeculativeChannelTo(const char* aSpec) {
+  nsCOMPtr<nsIURI> uri = UriOf(aSpec);
+  nsCOMPtr<nsIChannel> channel;
+  EXPECT_EQ(NS_NewChannel(getter_AddRefs(channel), uri, nsContentUtils::GetSystemPrincipal(),
+                          nsILoadInfo::SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL, nsIContentPolicy::TYPE_SPECULATIVE),
+            NS_OK);
+  return channel.forget();
+}
+
+// The connection info nsHttpChannel makes for the request that follows the preconnect, written out from nsHttpChannel.cpp and not from the
+// function under test: the constructor call of BeginConnect (:8246-8247, the proxy, the user name, the attributes, https) and the flags it
+// finalizes before the connection (:1245-1263) for a request with nothing special: anonymous or not, private or not, TLS flags 0, the default
+// TRR mode, both address families on, no client certificate on an anonymous channel, and HTTP/3 as the channel has it: Http3Allowed
+// (HttpBaseChannel.cpp:6752-6761) is false behind an HTTP, an HTTPS or a SOCKS4 proxy, and the channel sets NS_HTTP_DISALLOW_HTTP3
+// then (nsHttpChannel.cpp:8255-8258, the policy Disabled at :1258); it is true behind a SOCKS5 proxy and the channel leaves the policy
+// Allowed. The caller says which (aHttp3Allowed), from the type of the proxy, not from the function under test.
+RefPtr<nsHttpConnectionInfo> TheRequestsConnectionInfo(nsProxyInfo* aProxy, const char* aHost, int32_t aPort, const char* aUser,
+                                                       const OriginAttributes& aAttributes, bool aAnonymous, bool aHttp3Allowed = false,
+                                                       bool aHttps = true) {
+  RefPtr<nsHttpConnectionInfo> ci = new nsHttpConnectionInfo(nsDependentCString(aHost), aPort, ""_ns, nsDependentCString(aUser), aProxy,
+                                                             aAttributes, aHttps);
+  ci = ci->Mutate()
+           .SetAnonymous(aAnonymous)
+           .SetPrivate(aAttributes.IsPrivateBrowsing())
+           .SetNoSpdy(false)
+           .SetBeConservative(false)
+           .SetTlsFlags(0)
+           .SetIsTrrServiceChannel(false)
+           .SetTRRMode(nsIRequest::TRR_DEFAULT_MODE)
+           .SetIPv4Disabled(false)
+           .SetIPv6Disabled(false)
+           .SetHttp3Policy(aHttp3Allowed ? Http3Policy::Allowed : Http3Policy::Disabled)
+           .SetAnonymousAllowClientCert(false)
+           .Finalize();
+  return ci;
+}
+
+// The connection info nsHttpChannel makes for the request that follows when the cache has an Alt-Svc mapping for the origin
+// (nsHttpChannel.cpp:8311-8312, mapping->GetConnectionInfo with the proxy and the attributes) and the flags it finalizes (:1245-1263),
+// written out from there as in TheRequestsConnectionInfo.
+RefPtr<nsHttpConnectionInfo> TheRequestsConnectionInfoOfTheMapping(AltSvcMapping* aMapping, nsProxyInfo* aProxy,
+                                                                   const OriginAttributes& aAttributes, bool aAnonymous,
+                                                                   bool aHttp3Allowed) {
+  RefPtr<nsHttpConnectionInfo> ci;
+  aMapping->GetConnectionInfo(getter_AddRefs(ci), aProxy, aAttributes);
+  return ci->Mutate()
+      .SetAnonymous(aAnonymous)
+      .SetPrivate(aAttributes.IsPrivateBrowsing())
+      .SetNoSpdy(false)
+      .SetBeConservative(false)
+      .SetTlsFlags(0)
+      .SetIsTrrServiceChannel(false)
+      .SetTRRMode(nsIRequest::TRR_DEFAULT_MODE)
+      .SetIPv4Disabled(false)
+      .SetIPv6Disabled(false)
+      .SetHttp3Policy(aHttp3Allowed ? Http3Policy::Allowed : Http3Policy::Disabled)
+      .SetAnonymousAllowClientCert(false)
+      .Finalize();
+}
+
+// The value of network.trr.stealth.contexts (the contexts that must have a proxy) for the length of a test, put back as it was.
+class ContextsWithProxyGuard {
+ public:
+  explicit ContextsWithProxyGuard(const nsACString& aValue) {
+    mHad = NS_SUCCEEDED(Preferences::GetCString(kPref, mOld));
+    EXPECT_EQ(Preferences::SetCString(kPref, aValue), NS_OK);
+  }
+  ~ContextsWithProxyGuard() {
+    if (mHad) {
+      Preferences::SetCString(kPref, mOld);
+    } else {
+      Preferences::ClearUser(kPref);
+    }
+  }
+
+ private:
+  static constexpr const char* kPref = "network.trr.stealth.contexts";
+  nsAutoCString mOld;
+  bool mHad = false;
+};
+
+// An HTTP/3 alternate service of an origin, in the cache of the handler as the one a response of the origin leaves there (the same
+// way MaybeAddAltSvcForTesting puts one: ProcessHeader with no validation, which needs no network), and out of it at the end.
+class AltSvcOfTheOrigin {
+ public:
+  AltSvcOfTheOrigin(const char* aHost, int32_t aPort, int32_t aAlternatePort) : mHost(aHost), mPort(aPort) {
+    nsAutoCString header;
+    header.AppendPrintf("h3=\":%d\"; ma=3600", aAlternatePort);
+    AltSvcMapping::ProcessHeader(header, "https"_ns, mHost, aPort, ""_ns, false, nullptr, nullptr, 0, OriginAttributes(), nullptr, true);
+  }
+  ~AltSvcOfTheOrigin() { gHttpHandler->AltServiceCache()->ClearHostMapping(mHost, mPort, OriginAttributes()); }
+
+ private:
+  nsCString mHost;
+  int32_t mPort;
+};
+
+void EnsureTheHttpHandler() {
+  nsresult rv;
+  nsCOMPtr<nsIProtocolHandler> http = do_GetService(NS_NETWORK_PROTOCOL_CONTRACTID_PREFIX "http", &rv);
+  EXPECT_TRUE(NS_SUCCEEDED(rv) && http);
+}
+
+}  // namespace
+
+// The proxies a speculative connection goes through as a user at the exit opens it, and whether the request that follows may use HTTP/3
+// behind each (HttpBaseChannel::Http3Allowed: a SOCKS5 proxy only; the types are those NewProxyInfoWithAuth makes, "socks" is SOCKS5).
+namespace {
+struct ProxyKind {
+  const char* mType;
+  bool mHttp3Allowed;
+  bool mHttpProxy;  // the proxy of an HTTP tunnel (UsingHttpProxy), not a transparent one
+};
+const ProxyKind kProxyKinds[] = {{"http", false, true}, {"https", false, true}, {"socks", true, false}, {"socks4", false, false}};
+
+bool HasNoConnectionInfo(already_AddRefed<nsHttpConnectionInfo> aCi) {
+  RefPtr<nsHttpConnectionInfo> ci = aCi;
+  return !ci;
+}
+}  // namespace
+
+TEST(StealthConnectTarget, OnlyAnHttpHttpsOrSocksProxyIsTheExitOfASpeculativeConnection)
+{
+  Kit k;
+  for (const ProxyKind& kind : kProxyKinds) {
+    EXPECT_TRUE(StealthSpeculativeProxyConnects(k.Proxy(kind.mType), NS_OK)) << kind.mType;
+    // The same proxy after a failed answer of the proxy service is no proxy.
+    EXPECT_FALSE(StealthSpeculativeProxyConnects(k.Proxy(kind.mType), NS_ERROR_FAILURE)) << kind.mType;
+  }
+  // The controls: no proxy, a "direct" one, and a MASQUE proxy (HTTP/3: its tunnel is another one) are connections Mozilla's code handles.
+  EXPECT_FALSE(StealthSpeculativeProxyConnects(nullptr, NS_OK));
+  EXPECT_FALSE(StealthSpeculativeProxyConnects(k.Proxy("direct"), NS_OK));
+  nsProxyInfo* masque = k.Masque();
+  ASSERT_TRUE(masque);
+  EXPECT_TRUE(masque->IsHttp3Proxy());
+  EXPECT_FALSE(StealthSpeculativeProxyConnects(masque, NS_OK));
+}
+
+TEST(StealthConnectTarget, ASpeculativeConnectionThroughAProxyHasTheProxyAndTheHashKeyOfTheRequestThatFollows)
+{
+  Kit k;
+  nsCOMPtr<nsIURI> uri = UriOf("https://origin.test/");
+  for (const ProxyKind& kind : kProxyKinds) {
+    nsProxyInfo* proxy = k.Proxy(kind.mType);
+    ASSERT_TRUE(proxy);
+    for (bool anonymous : {false, true}) {
+      RefPtr<nsHttpConnectionInfo> ci = StealthSpeculativeConnectionInfo(uri, proxy, OriginAttributes(), anonymous, nullptr);
+      ASSERT_TRUE(ci.get());
+      // Never a connection info with no proxy: it would be a connection from this host to the site.
+      EXPECT_EQ(ci->ProxyInfo(), proxy) << kind.mType;
+      EXPECT_EQ(ci->UsingHttpProxy(), kind.mHttpProxy) << kind.mType;
+      EXPECT_EQ(ci->UsingConnect(), kind.mHttpProxy) << kind.mType;
+      EXPECT_TRUE(ci->EndToEndSSL());
+      EXPECT_STREQ(ci->Origin(), "origin.test");
+      EXPECT_EQ(ci->OriginPort(), 443);
+      EXPECT_EQ(ci->GetHttp3Disabled(), !kind.mHttp3Allowed) << kind.mType;
+      RefPtr<nsHttpConnectionInfo> request =
+          TheRequestsConnectionInfo(proxy, "origin.test", -1, "", OriginAttributes(), anonymous, kind.mHttp3Allowed);
+      EXPECT_TRUE(ci->HashKey().Equals(request->HashKey())) << ci->HashKey().get() << " against " << request->HashKey().get();
+      // A tunnel through an HTTP or HTTPS proxy is one the guard of the connection manager holds for the lookup; through a SOCKS proxy
+      // the socket transport resolves, and nothing is held.
+      EXPECT_EQ(StealthConnectNeedsTarget(ci), kind.mHttpProxy) << kind.mType;
+    }
+  }
+
+  // The key itself (nsHttpConnectionInfo::BuildHashKey): the proxy byte (P plain, T TLS, none for a transparent one), TLS to the origin, the
+  // anonymous byte, the proxy and its (empty) credentials after the origin, and HTTP/3 off except behind SOCKS5.
+  EXPECT_STREQ(StealthSpeculativeConnectionInfo(uri, k.Proxy("http"), OriginAttributes(), false, nullptr)->HashKey().get(),
+               "PS.........[tlsflags0x00000000]origin.test:443 (http:gw.test:8080)[:][!h3]");
+  EXPECT_STREQ(StealthSpeculativeConnectionInfo(uri, k.Proxy("https"), OriginAttributes(), true, nullptr)->HashKey().get(),
+               "TSA........[tlsflags0x00000000]origin.test:443 (https:gw.test:8080)[:][!h3]");
+  EXPECT_STREQ(StealthSpeculativeConnectionInfo(uri, k.Proxy("socks"), OriginAttributes(), false, nullptr)->HashKey().get(),
+               ".S.........[tlsflags0x00000000]origin.test:443 (socks:gw.test:8080)[:]");
+  EXPECT_STREQ(StealthSpeculativeConnectionInfo(uri, k.Proxy("socks4"), OriginAttributes(), true, nullptr)->HashKey().get(),
+               ".SA........[tlsflags0x00000000]origin.test:443 (socks4:gw.test:8080)[:][!h3]");
+}
+
+TEST(StealthConnectTarget, TheHashKeyOfASpeculativeConnectionFollowsThePrivateWindowTheContainerAndTheUserOfTheRequest)
+{
+  Kit k;
+  nsProxyInfo* proxy = k.Proxy("http");
+  nsCOMPtr<nsIURI> uri = UriOf("https://user@origin.test:8443/");
+  OriginAttributes attributes;
+  attributes.mPrivateBrowsingId = 1;
+  attributes.mUserContextId = 6;
+  RefPtr<nsHttpConnectionInfo> ci = StealthSpeculativeConnectionInfo(uri, proxy, attributes, false, nullptr);
+  ASSERT_TRUE(ci.get());
+  EXPECT_TRUE(ci->GetPrivate());
+  RefPtr<nsHttpConnectionInfo> request = TheRequestsConnectionInfo(proxy, "origin.test", 8443, "user", attributes, false);
+  EXPECT_TRUE(ci->HashKey().Equals(request->HashKey())) << ci->HashKey().get() << " against " << request->HashKey().get();
+  // The same through a SOCKS5 proxy, where HTTP/3 stays allowed.
+  nsProxyInfo* socks = k.Proxy("socks");
+  RefPtr<nsHttpConnectionInfo> viaSocks = StealthSpeculativeConnectionInfo(uri, socks, attributes, false, nullptr);
+  ASSERT_TRUE(viaSocks.get());
+  EXPECT_TRUE(viaSocks->HashKey().Equals(TheRequestsConnectionInfo(socks, "origin.test", 8443, "user", attributes, false, true)->HashKey()))
+      << viaSocks->HashKey().get();
+  // The controls: another container, another user and another port are other connections.
+  OriginAttributes other = attributes;
+  other.mUserContextId = 7;
+  EXPECT_FALSE(ci->HashKey().Equals(TheRequestsConnectionInfo(proxy, "origin.test", 8443, "user", other, false)->HashKey()));
+  EXPECT_FALSE(ci->HashKey().Equals(TheRequestsConnectionInfo(proxy, "origin.test", 8443, "", attributes, false)->HashKey()));
+  EXPECT_FALSE(ci->HashKey().Equals(TheRequestsConnectionInfo(proxy, "origin.test", 443, "user", attributes, false)->HashKey()));
+}
+
+TEST(StealthConnectTarget, ASpeculativeConnectionToAnOriginWithNoHostHasNoConnectionInfo)
+{
+  Kit k;
+  nsCOMPtr<nsIURI> uri = UriOf("about:blank");
+  RefPtr<nsHttpConnectionInfo> ci = StealthSpeculativeConnectionInfo(uri, k.Proxy("http"), OriginAttributes(), false, nullptr);
+  EXPECT_FALSE(ci.get());
+}
+
+TEST(StealthConnectTarget, TheConnectionOfAProxyIsNotUnderThePartitionKeyOfThePageUnlessThePrefAsksForIt)
+{
+  nsCOMPtr<nsIURI> uri = UriOf("https://origin.test/");
+  OriginAttributes partitioned;
+  partitioned.mUserContextId = 6;
+  partitioned.SetPartitionKey(u"(https,site.test)"_ns);
+  {
+    // The default: nsHttpChannel gives the request the attributes of the regular principal when a proxy is set (nsHttpChannel.cpp:8188-8197).
+    BoolPrefGuard off(kPartitionWithProxyPref, false);
+    OriginAttributes attributes = StealthSpeculativeProxyAttributes(partitioned, true, uri);
+    EXPECT_TRUE(attributes.mPartitionKey.IsEmpty());
+    EXPECT_EQ(attributes.mUserContextId, 6u);
+    // The same with attributes that came from a principal, not from the call.
+    EXPECT_TRUE(StealthSpeculativeProxyAttributes(partitioned, false, uri).mPartitionKey.IsEmpty());
+  }
+  {
+    // The control: with the pref true the request keeps the network-state attributes, and so does the connection.
+    BoolPrefGuard on(kPartitionWithProxyPref, true);
+    EXPECT_TRUE(StealthSpeculativeProxyAttributes(partitioned, true, uri).mPartitionKey.Equals(u"(https,site.test)"_ns));
+    // Attributes that came with no key are given the one of the URI, as nsHttpHandler::SpeculativeConnectInternal gives them.
+    OriginAttributes plain;
+    EXPECT_FALSE(StealthSpeculativeProxyAttributes(plain, false, uri).mPartitionKey.IsEmpty());
+    EXPECT_TRUE(StealthSpeculativeProxyAttributes(plain, true, uri).mPartitionKey.IsEmpty());
+  }
+}
+
+TEST(StealthConnectTarget, TheChannelOfASpeculativeConnectionGivesTheConnectionInfoOfTheRequestThroughEveryKindOfProxy)
+{
+  EnsureTheHttpHandler();
+  Kit k;
+  Maybe<OriginAttributes> none;
+  nsCOMPtr<nsIChannel> named = SpeculativeChannelTo("https://origin.test/");
+  nsCOMPtr<nsIChannel> literal = SpeculativeChannelTo("https://198.51.100.4/");
+  for (const ProxyKind& kind : kProxyKinds) {
+    nsProxyInfo* proxy = k.Proxy(kind.mType);
+    ASSERT_TRUE(proxy);
+    // A name: through an HTTP or HTTPS proxy a tunnel the guard holds for the lookup, through a SOCKS proxy the connection the socket
+    // transport resolves. The key is the one of the request, and the proxy is the proxy.
+    RefPtr<nsHttpConnectionInfo> ci = StealthSpeculativeConnectionOfTheProxy(named, proxy, NS_OK, nullptr, none);
+    ASSERT_TRUE(ci.get()) << kind.mType;
+    EXPECT_EQ(ci->ProxyInfo(), proxy) << kind.mType;
+    EXPECT_TRUE(ci->HashKey().Equals(TheRequestsConnectionInfo(proxy, "origin.test", -1, "", OriginAttributes(), false, kind.mHttp3Allowed)->HashKey()))
+        << ci->HashKey().get();
+    EXPECT_EQ(StealthConnectNeedsTarget(ci), kind.mHttpProxy) << kind.mType;
+    // An address: the tunnel of an HTTP or HTTPS proxy needs no lookup (the guard holds nothing) and the connection through a SOCKS proxy
+    // is handed to the socket transport, as a request to the address is.
+    RefPtr<nsHttpConnectionInfo> toAddress = StealthSpeculativeConnectionOfTheProxy(literal, proxy, NS_OK, nullptr, none);
+    ASSERT_TRUE(toAddress.get()) << kind.mType;
+    EXPECT_EQ(toAddress->ProxyInfo(), proxy) << kind.mType;
+    EXPECT_STREQ(toAddress->Origin(), "198.51.100.4");
+    EXPECT_FALSE(StealthConnectNeedsTarget(toAddress)) << kind.mType;
+    EXPECT_EQ(toAddress->UsingConnect(), kind.mHttpProxy) << kind.mType;
+    EXPECT_TRUE(toAddress->HashKey().Equals(
+        TheRequestsConnectionInfo(proxy, "198.51.100.4", -1, "", OriginAttributes(), false, kind.mHttp3Allowed)->HashKey()))
+        << toAddress->HashKey().get();
+  }
+  // A plain-text origin through a SOCKS proxy: the TCP connection to the origin on its port, as the request opens it (no TLS to the
+  // origin, no tunnel). Through an HTTP or HTTPS proxy it is not a connection ahead of the request, see the controls below.
+  nsCOMPtr<nsIChannel> plainText = SpeculativeChannelTo("http://origin.test/");
+  for (const ProxyKind& kind : kProxyKinds) {
+    if (kind.mHttpProxy) {
+      continue;
+    }
+    nsProxyInfo* proxy = k.Proxy(kind.mType);
+    RefPtr<nsHttpConnectionInfo> ci = StealthSpeculativeConnectionOfTheProxy(plainText, proxy, NS_OK, nullptr, none);
+    ASSERT_TRUE(ci.get()) << kind.mType;
+    EXPECT_EQ(ci->ProxyInfo(), proxy) << kind.mType;
+    EXPECT_FALSE(ci->EndToEndSSL()) << kind.mType;
+    EXPECT_FALSE(ci->UsingHttpProxy()) << kind.mType;
+    EXPECT_STREQ(ci->Origin(), "origin.test");
+    EXPECT_EQ(ci->OriginPort(), 80);
+    EXPECT_TRUE(ci->HashKey().Equals(
+        TheRequestsConnectionInfo(proxy, "origin.test", 80, "", OriginAttributes(), false, kind.mHttp3Allowed, false)->HashKey()))
+        << ci->HashKey().get();
+  }
+  EXPECT_STREQ(StealthSpeculativeConnectionOfTheProxy(literal, k.Proxy("http"), NS_OK, nullptr, none)->HashKey().get(),
+               "PS.........[tlsflags0x00000000]198.51.100.4:443 (http:gw.test:8080)[:][!h3]");
+  EXPECT_STREQ(StealthSpeculativeConnectionOfTheProxy(literal, k.Proxy("socks"), NS_OK, nullptr, none)->HashKey().get(),
+               ".S.........[tlsflags0x00000000]198.51.100.4:443 (socks:gw.test:8080)[:]");
+}
+
+TEST(StealthConnectTarget, ASpeculativeConnectionBehindASocksProxyTakesTheAltSvcMappingOfTheOriginAsTheRequestDoes)
+{
+  EnsureTheHttpHandler();
+  BoolPrefGuard http3("network.http.http3.enable", true);
+  Kit k;
+  // A host no other test asks for: the mapping is in the cache of the process for as long as this object lives.
+  AltSvcOfTheOrigin altSvc("alt.test", 443, 8443);
+  RefPtr<AltSvcMapping> mapping = gHttpHandler->GetAltServiceMapping("https"_ns, "alt.test"_ns, 443, false, OriginAttributes(), true, true);
+  ASSERT_TRUE(mapping.get()) << "the cache of the handler holds no mapping for alt.test";
+  nsCOMPtr<nsIURI> uri = UriOf("https://alt.test/");
+
+  // SOCKS5: HttpBaseChannel::Http3Allowed is true, so the request takes the HTTP/3 mapping (the alternate route and the token in the
+  // key), and so does the speculative connection, with the proxy.
+  nsProxyInfo* socks5 = k.Proxy("socks");
+  ASSERT_TRUE(socks5);
+  for (bool anonymous : {false, true}) {
+    RefPtr<nsHttpConnectionInfo> ci = StealthSpeculativeConnectionInfo(uri, socks5, OriginAttributes(), anonymous, gHttpHandler);
+    ASSERT_TRUE(ci.get());
+    EXPECT_EQ(ci->ProxyInfo(), socks5);
+    EXPECT_TRUE(ci->IsHttp3());
+    EXPECT_FALSE(ci->GetHttp3Disabled());
+    RefPtr<nsHttpConnectionInfo> request = TheRequestsConnectionInfoOfTheMapping(mapping, socks5, OriginAttributes(), anonymous, true);
+    EXPECT_TRUE(ci->HashKey().Equals(request->HashKey())) << ci->HashKey().get() << " against " << request->HashKey().get();
+    EXPECT_NE(ci->HashKey().Find(" <ROUTE-via alt.test:8443>"_ns), kNotFound) << ci->HashKey().get();
+    EXPECT_NE(ci->HashKey().Find(" {NPN-TOKEN h3}"_ns), kNotFound) << ci->HashKey().get();
+    // The control: it is not the connection of an origin with no mapping.
+    EXPECT_FALSE(ci->HashKey().Equals(
+        TheRequestsConnectionInfo(socks5, "alt.test", -1, "", OriginAttributes(), anonymous, true)->HashKey()));
+  }
+
+  // SOCKS4: Http3Allowed is false, so the request asks the cache for no HTTP/3 mapping (the cache has only that one) and has the
+  // connection info of an origin with no mapping, HTTP/3 off, and so has the speculative connection.
+  nsProxyInfo* socks4 = k.Proxy("socks4");
+  RefPtr<nsHttpConnectionInfo> viaSocks4 = StealthSpeculativeConnectionInfo(uri, socks4, OriginAttributes(), false, gHttpHandler);
+  ASSERT_TRUE(viaSocks4.get());
+  EXPECT_FALSE(viaSocks4->IsHttp3());
+  EXPECT_TRUE(viaSocks4->GetHttp3Disabled());
+  EXPECT_TRUE(viaSocks4->HashKey().Equals(
+      TheRequestsConnectionInfo(socks4, "alt.test", -1, "", OriginAttributes(), false, false)->HashKey()))
+      << viaSocks4->HashKey().get();
+
+  // HTTP and HTTPS proxies: Alt-Svc does not accept them (AltSvcMapping::AcceptableProxy), so no mapping, as the request.
+  for (const char* type : {"http", "https"}) {
+    nsProxyInfo* proxy = k.Proxy(type);
+    RefPtr<nsHttpConnectionInfo> ci = StealthSpeculativeConnectionInfo(uri, proxy, OriginAttributes(), false, gHttpHandler);
+    ASSERT_TRUE(ci.get());
+    EXPECT_FALSE(ci->IsHttp3()) << type;
+    EXPECT_TRUE(ci->HashKey().Equals(TheRequestsConnectionInfo(proxy, "alt.test", -1, "", OriginAttributes(), false, false)->HashKey()))
+        << ci->HashKey().get();
+  }
+}
+
+TEST(StealthConnectTarget, AFailedAnswerOfTheProxyServiceConnectsNothingForAContextWhoseProxyIsMandatory)
+{
+  EnsureTheHttpHandler();
+  Kit k;
+  Maybe<OriginAttributes> none;
+  nsCOMPtr<nsIChannel> named = SpeculativeChannelTo("https://origin.test/");  // the default context, user context 0
+  for (const char* type : {"http", "socks"}) {
+    {
+      // A context with a mandatory proxy ("*": every one, the default included): the request aborts, so no connection is opened and no
+      // connection info is made, where Mozilla's code would open a direct one.
+      ContextsWithProxyGuard mandatory("*"_ns);
+      EXPECT_TRUE(StealthSpeculativeThroughProxy(named, k.Proxy(type), NS_ERROR_FAILURE, nullptr, none)) << type;
+      EXPECT_TRUE(StealthSpeculativeThroughProxy(named, nullptr, NS_ERROR_FAILURE, nullptr, none)) << type;
+      EXPECT_TRUE(HasNoConnectionInfo(StealthSpeculativeConnectionOfTheProxy(named, k.Proxy(type), NS_ERROR_FAILURE, nullptr, none)))
+          << type;
+    }
+    {
+      // The default context only, by its id: the same.
+      ContextsWithProxyGuard byId("0"_ns);
+      EXPECT_TRUE(StealthSpeculativeThroughProxy(named, k.Proxy(type), NS_ERROR_FAILURE, nullptr, none)) << type;
+    }
+    {
+      // The controls: no context has a proxy, or only another one, and a failed answer is Mozilla's to handle.
+      ContextsWithProxyGuard empty(""_ns);
+      EXPECT_FALSE(StealthSpeculativeThroughProxy(named, k.Proxy(type), NS_ERROR_FAILURE, nullptr, none)) << type;
+      ContextsWithProxyGuard other("7"_ns);
+      EXPECT_FALSE(StealthSpeculativeThroughProxy(named, k.Proxy(type), NS_ERROR_FAILURE, nullptr, none)) << type;
+      EXPECT_TRUE(HasNoConnectionInfo(StealthSpeculativeConnectionOfTheProxy(named, k.Proxy(type), NS_ERROR_FAILURE, nullptr, none)))
+          << type;
+    }
+  }
+}
+
+TEST(StealthConnectTarget, ASpeculativeConnectionOfNoUserAtTheExitIsLeftToMozillasCode)
+{
+  EnsureTheHttpHandler();
+  Kit k;
+  Maybe<OriginAttributes> none;
+  nsCOMPtr<nsIChannel> named = SpeculativeChannelTo("https://origin.test/");
+  nsCOMPtr<nsIChannel> plain = SpeculativeChannelTo("http://origin.test/");
+  nsProxyInfo* masque = k.Masque();
+  ASSERT_TRUE(masque);
+  // No connection info and no call to the connection manager: no proxy, a "direct" one, a MASQUE proxy, a failed answer of the proxy
+  // service and no channel.
+  EXPECT_TRUE(HasNoConnectionInfo(StealthSpeculativeConnectionOfTheProxy(named, nullptr, NS_OK, nullptr, none)));
+  EXPECT_TRUE(HasNoConnectionInfo(StealthSpeculativeConnectionOfTheProxy(named, k.Proxy("direct"), NS_OK, nullptr, none)));
+  EXPECT_TRUE(HasNoConnectionInfo(StealthSpeculativeConnectionOfTheProxy(named, masque, NS_OK, nullptr, none)));
+  EXPECT_TRUE(HasNoConnectionInfo(StealthSpeculativeConnectionOfTheProxy(named, k.Proxy("http"), NS_ERROR_FAILURE, nullptr, none)));
+  EXPECT_TRUE(HasNoConnectionInfo(StealthSpeculativeConnectionOfTheProxy(nullptr, k.Proxy("http"), NS_OK, nullptr, none)));
+  EXPECT_FALSE(StealthSpeculativeThroughProxy(named, nullptr, NS_OK, nullptr, none));
+  EXPECT_FALSE(StealthSpeculativeThroughProxy(named, k.Proxy("direct"), NS_OK, nullptr, none));
+  EXPECT_FALSE(StealthSpeculativeThroughProxy(named, masque, NS_OK, nullptr, none));
+  EXPECT_FALSE(StealthSpeculativeThroughProxy(named, k.Proxy("http"), NS_ERROR_FAILURE, nullptr, none));
+  EXPECT_FALSE(StealthSpeculativeThroughProxy(named, k.Proxy("socks"), NS_ERROR_FAILURE, nullptr, none));
+  EXPECT_FALSE(StealthSpeculativeThroughProxy(nullptr, k.Proxy("http"), NS_OK, nullptr, none));
+  // A plain-text origin through an HTTP or HTTPS proxy is no tunnel: the request is the absolute URI on the connection to the proxy,
+  // and Mozilla's code goes on with it.
+  EXPECT_TRUE(HasNoConnectionInfo(StealthSpeculativeConnectionOfTheProxy(plain, k.Proxy("http"), NS_OK, nullptr, none)));
+  EXPECT_TRUE(HasNoConnectionInfo(StealthSpeculativeConnectionOfTheProxy(plain, k.Proxy("https"), NS_OK, nullptr, none)));
+  EXPECT_FALSE(StealthSpeculativeThroughProxy(plain, k.Proxy("http"), NS_OK, nullptr, none));
+  EXPECT_FALSE(StealthSpeculativeThroughProxy(plain, k.Proxy("https"), NS_OK, nullptr, none));
 }
