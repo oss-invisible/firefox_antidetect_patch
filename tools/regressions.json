@@ -786,5 +786,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@5c5c47afa8faf59ce13476ed53dd3fc79af2e191",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-13"
+ },
+ {
+  "test": "tools/tests/test_export_gate_runs_hook_locals.py::test_the_gate_refuses_a_hook_that_passes_a_local_and_leaves_the_checkout_as_it_was",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the export gate did not run `engine.py hook-locals`: a hook that passed a local of Mozilla's function (C16: StealthConnectDisablesRfc1918(ci, ...) in DnsAndConnectSocket.cpp) left a green export and was refused only by the job rebuilds of the candidate (run 49151618710, job 151201201783)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b928f9262b03baffc5c3e6e14c85d2d3601c043a",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
  }
 ]
