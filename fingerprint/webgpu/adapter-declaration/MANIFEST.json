@@ -123,7 +123,7 @@
    "inline_logic_lines": 2,
    "hookable": "already-hook",
    "anchor": "after #include \"gfxPlatform.h\"; gfxPlatform::InitWebGPUConfig, before the WEBGPU_EXTERNAL_TEXTURE force-disable",
-   "notes": "StealthWebGPUPlatformInit maps the bundled lavapipe (<exe dir>/lavapipe/libvulkan_lvp.so) under the Vulkan loader's name before wgpu opens it, and turns WebGPU off when it cannot (fail closed, never a host driver). The force-disable of WebGPU external textures off Windows and macOS is compiled out: the engine presents Windows on every OS, where the feature is on, and the import runs on the shared-memory buffer path."
+   "notes": "StealthWebGPUPlatformInit only decides at startup: it maps nothing. The first WebGPU server maps the bundled lavapipe (<exe dir>/lavapipe/libvulkan_lvp.so) under the Vulkan loader's name before wgpu opens it (gfx/wgpu_bindings/src/server.rs, stealth_bundled_vulkan), and when it cannot, Vulkan leaves the backends (fail closed, never a host driver). The force-disable of WebGPU external textures off Windows and macOS is compiled out: the engine presents Windows on every OS, where the feature is on, and the import runs on the shared-memory buffer path."
   },
   {
    "file": "gfx/wgpu_bindings/src/server.rs",
