@@ -775,5 +775,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@b6434130b63ccd17dd2e1683849b992a7f39b9a4",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-13"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_cache_save_still.py::test_no_cache_step_saves_or_restores_the_folder_sccache_writes_to",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the compile cache of a build leg was saved from the folder sccache writes to while the build compiled: sccache sets the times of a file on every hit, tar read a file that changed and exited 1, the action only warned (Failed to save) and the entry was not saved, on both legs of candidate 49106034642 (jobs 151060476409 and 151060476453), so the next run started cold",
+  "fix": "oss-invisible/firefox_antidetect_patch@5c5c47afa8faf59ce13476ed53dd3fc79af2e191",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
  }
 ]
