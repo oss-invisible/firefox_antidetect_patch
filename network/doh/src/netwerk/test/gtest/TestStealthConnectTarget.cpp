@@ -786,6 +786,12 @@ bool HasNoConnectionInfo(already_AddRefed<nsHttpConnectionInfo> aCi) {
   RefPtr<nsHttpConnectionInfo> ci = aCi;
   return !ci;
 }
+
+// The hash key of a connection info a function returns: already_AddRefed has no operator->, so a RefPtr holds it first.
+nsCString KeyOf(already_AddRefed<nsHttpConnectionInfo> aCi) {
+  RefPtr<nsHttpConnectionInfo> ci = aCi;
+  return ci ? nsCString(ci->HashKey()) : nsCString("no connection info"_ns);
+}
 }  // namespace
 
 TEST(StealthConnectTarget, OnlyAnHttpHttpsOrSocksProxyIsTheExitOfASpeculativeConnection)
@@ -834,13 +840,13 @@ TEST(StealthConnectTarget, ASpeculativeConnectionThroughAProxyHasTheProxyAndTheH
 
   // The key itself (nsHttpConnectionInfo::BuildHashKey): the proxy byte (P plain, T TLS, none for a transparent one), TLS to the origin, the
   // anonymous byte, the proxy and its (empty) credentials after the origin, and HTTP/3 off except behind SOCKS5.
-  EXPECT_STREQ(StealthSpeculativeConnectionInfo(uri, k.Proxy("http"), OriginAttributes(), false, nullptr)->HashKey().get(),
+  EXPECT_STREQ(KeyOf(StealthSpeculativeConnectionInfo(uri, k.Proxy("http"), OriginAttributes(), false, nullptr)).get(),
                "PS.........[tlsflags0x00000000]origin.test:443 (http:gw.test:8080)[:][!h3]");
-  EXPECT_STREQ(StealthSpeculativeConnectionInfo(uri, k.Proxy("https"), OriginAttributes(), true, nullptr)->HashKey().get(),
+  EXPECT_STREQ(KeyOf(StealthSpeculativeConnectionInfo(uri, k.Proxy("https"), OriginAttributes(), true, nullptr)).get(),
                "TSA........[tlsflags0x00000000]origin.test:443 (https:gw.test:8080)[:][!h3]");
-  EXPECT_STREQ(StealthSpeculativeConnectionInfo(uri, k.Proxy("socks"), OriginAttributes(), false, nullptr)->HashKey().get(),
+  EXPECT_STREQ(KeyOf(StealthSpeculativeConnectionInfo(uri, k.Proxy("socks"), OriginAttributes(), false, nullptr)).get(),
                ".S.........[tlsflags0x00000000]origin.test:443 (socks:gw.test:8080)[:]");
-  EXPECT_STREQ(StealthSpeculativeConnectionInfo(uri, k.Proxy("socks4"), OriginAttributes(), true, nullptr)->HashKey().get(),
+  EXPECT_STREQ(KeyOf(StealthSpeculativeConnectionInfo(uri, k.Proxy("socks4"), OriginAttributes(), true, nullptr)).get(),
                ".SA........[tlsflags0x00000000]origin.test:443 (socks4:gw.test:8080)[:][!h3]");
 }
 
@@ -954,9 +960,9 @@ TEST(StealthConnectTarget, TheChannelOfASpeculativeConnectionGivesTheConnectionI
         TheRequestsConnectionInfo(proxy, "origin.test", 80, "", OriginAttributes(), false, kind.mHttp3Allowed, false)->HashKey()))
         << ci->HashKey().get();
   }
-  EXPECT_STREQ(StealthSpeculativeConnectionOfTheProxy(literal, k.Proxy("http"), NS_OK, nullptr, none)->HashKey().get(),
+  EXPECT_STREQ(KeyOf(StealthSpeculativeConnectionOfTheProxy(literal, k.Proxy("http"), NS_OK, nullptr, none)).get(),
                "PS.........[tlsflags0x00000000]198.51.100.4:443 (http:gw.test:8080)[:][!h3]");
-  EXPECT_STREQ(StealthSpeculativeConnectionOfTheProxy(literal, k.Proxy("socks"), NS_OK, nullptr, none)->HashKey().get(),
+  EXPECT_STREQ(KeyOf(StealthSpeculativeConnectionOfTheProxy(literal, k.Proxy("socks"), NS_OK, nullptr, none)).get(),
                ".S.........[tlsflags0x00000000]198.51.100.4:443 (socks:gw.test:8080)[:]");
 }
 
