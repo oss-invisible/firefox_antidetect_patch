@@ -520,5 +520,27 @@
   "fix": "oss-invisible/firefox_antidetect_patch@b4ed96ed9f127bb733fe16159139423e57f12964",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-12"
+ },
+ {
+  "test": "tools/tests/test_prebuild_check_15_nicer.py::test_prebuild_is_red_with_the_rule_of_check_15_when_a_unit_of_ours_includes_nicer_without_its_definitions_first",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a unit of ours (StealthExitStun.cpp) included nICEr's headers without the USE_ICE and USE_TURN that nicer.gyp builds the library with, so it read nr_stun_client_ctx.results at another offset and the IPv6 address the exit's STUN binding observed never reached the deposit (candidate 49061443448: the wrapper e2e test_a_declared_ipv6_gives_two_host_names_ranked_127_and_126 red), and no check caught a unit of ours that includes nICEr without its definitions first",
+  "fix": "oss-invisible/firefox_antidetect_patch@49758dea7f7bb680c45e1d9d2cf61823ebc62a61",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
+ },
+ {
+  "test": "tools/tests/test_prebuild_check_15_nicer.py::test_prebuild_is_red_with_the_rule_of_check_15_when_nicer_gyp_adds_or_drops_a_use_definition",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the USE_* definitions our units give nICEr's headers are a copy of the defines of the target nicer in nicer.gyp, and no check caught a nicer.gyp that adds or drops one (the layout of nr_stun_client_ctx follows them)",
+  "fix": "oss-invisible/firefox_antidetect_patch@49758dea7f7bb680c45e1d9d2cf61823ebc62a61",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-13"
  }
 ]
