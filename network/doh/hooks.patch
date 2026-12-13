@@ -347,7 +347,7 @@ index 15d732e2af42a195d94e3a5c11c28db94ec0e451..1526f2bee3e105ecdd9c648955a6a4e4
  SOURCES += [
      "ProxyAutoConfigChild.cpp",
 diff --git a/netwerk/protocol/http/DnsAndConnectSocket.cpp b/netwerk/protocol/http/DnsAndConnectSocket.cpp
-index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..7df9d72161752c11f42908869d3ee99a7d37846e 100644
+index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..97fee37be650ca70aaf0fde022494ed928d13230 100644
 --- a/netwerk/protocol/http/DnsAndConnectSocket.cpp
 +++ b/netwerk/protocol/http/DnsAndConnectSocket.cpp
 @@ -28,6 +28,7 @@
@@ -363,7 +363,7 @@ index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..7df9d72161752c11f42908869d3ee99a
    }
  
 -  if (!dnsAndSock->Allow1918()) {
-+  if (StealthConnectDisablesRfc1918(ci, !dnsAndSock->Allow1918())) {  // STEALTH-HOOK(network/doh)
++  if (StealthConnectDisablesRfc1918(dnsAndSock->mConnInfo, !dnsAndSock->Allow1918())) {  // STEALTH-HOOK(network/doh)
      tmpFlags |= nsISocketTransport::DISABLE_RFC1918;
    }
  

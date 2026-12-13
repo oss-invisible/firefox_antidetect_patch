@@ -230,6 +230,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthHandshakeDonePriority",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthHardwareConcurrency",
   "windows_only": false,
   "linux_only": false
