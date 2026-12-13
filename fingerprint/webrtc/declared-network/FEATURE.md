@@ -161,6 +161,8 @@ Each is one line with the marker; the forms are those of STRUCTURE.md.
   `dom/media/webrtc/transport/StealthExitStunIpc.cpp` (which process observes, the request to the socket process, the promise of the parent),
   `dom/media/webrtc/jsapi/StealthExitStunIceGlobals.cpp` (the ICE globals of a process, made by a MediaTransportHandler: in jsapi, whose build alone sees libwebrtc),
   `dom/media/webrtc/transport/stealth.build` (the list of those sources, included by common.build),
+  `dom/media/webrtc/transport/nr_stealth_nicer_config.h` (the USE_* definitions of the target `nicer` of `nicer.gyp`, included first by every unit of ours that includes a header of nICEr,
+  so the unit sees nICEr's structures as the library is built; prebuild check 15 of the series is red when a unit misses it or when `nicer.gyp` changes its USE_*),
   `dom/media/webrtc/transport/third_party/nICEr/src/stun/nr_stealth_addrs.h` (the C prototypes nICEr's own sources call, with
   nothing but struct names: no path out of nICEr's include directories, so `nicer.gyp` is Mozilla's),
   `juggler/exitreflex/` (`nsIJugglerExitReflex.idl`, `nsJugglerExitReflex.{h,cpp}`, `components.conf`, `moz.build`: the service Juggler asks for the first observation of an exit; built with WebRTC only),
