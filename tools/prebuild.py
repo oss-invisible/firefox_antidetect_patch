@@ -100,6 +100,7 @@ RULE_STACK = "hook-02-shape-and-contract"                   # check 11: a class 
 RULE_HOST = "product-01-no-value-from-the-host"             # checks 12 and 13: a value a page reads is not read from the host (the GL, the environment)
 RULE_NICER = "hook-02-shape-and-contract"                   # check 15: our unit sees the structures of nICEr as the library is compiled (its USE_* definitions)
 RULE_GTEST_WAIT = "test-01-no-seconds-in-tests"                 # check 16: a gtest of ours waits with the event loop, a blocking primitive only under a proof of the thread
+RULE_GTEST_INIT = "test-01-no-seconds-in-tests"                 # check 17: a member initializer of a gtest class of ours reads only members declared before it
 RULE_TOOL = "repo-04-every-failure-says-where-what-fix-rule"    # the tool itself: a bad call, a git error
 
 
@@ -2497,16 +2498,266 @@ def check_gtest_main_thread_waits(proj: Project) -> list:
     return out
 
 
+# ============================================================================================ 17. member initializers that read a later member
+CLASS_HEAD = re.compile(r"\b(?:class|struct|union)\b")
+CTOR_TAIL_SKIP = re.compile(r"\s*(?:noexcept\b(?:\s*\()?)?")
+
+
+def _class_name(head: str):
+    """The name of the class or struct whose head is `head` (the text between the previous `;`, `{` or `}` and its `{`), None when it is not one."""
+    if re.search(r"\benum\b", head):
+        return None
+    ks = list(CLASS_HEAD.finditer(head))
+    if not ks:
+        return None
+    rest = head[ks[-1].end():]
+    m = re.search(r"(?<!:):(?!:)", rest)
+    if m:
+        rest = rest[:m.start()]
+    rest = re.sub(r"<[^<>]*(?:<[^<>]*>[^<>]*)*>", "", rest)
+    rest = re.sub(r"\[\[[^\]]*\]\]|\bfinal\b|\balignas\s*\([^)]*\)", "", rest)
+    w = re.findall(r"\w+", rest)
+    return w[-1] if w else None
+
+
+def _top_commas(t: str) -> list:
+    """The offsets of the commas of `t` outside parentheses, brackets, braces and angle brackets."""
+    out, d, a = [], 0, 0
+    for n, ch in enumerate(t):
+        if ch in "([{":
+            d += 1
+        elif ch in ")]}":
+            d -= 1
+        elif ch == "<":
+            a += 1
+        elif ch == ">" and (n == 0 or t[n - 1] != "-"):
+            a = max(0, a - 1)
+        elif ch == "," and d == 0 and a == 0:
+            out.append(n)
+    return out
+
+
+def _class_statements(c: str, braces: list, k: int) -> list:
+    """[(start, end)] of the statements at the level of the class body braces[k]: a statement ends at `;` or at the close of a function body or a nested class."""
+    o, e = braces[k][0], braces[k][1]
+    kids = {b[0]: (b[1], b[2]) for b in braces if b[4] == k}
+    out, i, start = [], o + 1, o + 1
+    while i < e:
+        if i in kids:
+            close, kind = kids[i]
+            i = close + 1
+            if kind in ("body", "container"):
+                out.append((start, i))
+                start = i
+            continue
+        if c[i] == ";":
+            out.append((start, i))
+            start = i + 1
+        i += 1
+    return out
+
+
+def _data_members(c: str, braces: list, k: int) -> list:
+    """[(name, offset)] of the non-static data members of the class body braces[k], in the order of their declaration. A declaration the text does not
+    show as a data member (a function, a type, a using, a macro call) is not listed."""
+    out = []
+    for s, t in _class_statements(c, braces, k):
+        m = re.match(r"\s*(?:(?:public|private|protected)\s*:\s*)*", c[s:t])
+        s += m.end()
+        txt = c[s:t]
+        if not txt.strip() or re.match(r"(?:using|typedef|friend|template|enum|namespace|class|struct|union|static_assert|extern)\b", txt):
+            continue
+        stop, a = None, 0
+        for n, ch in enumerate(txt):
+            if ch == "<":
+                a += 1
+            elif ch == ">" and (n == 0 or txt[n - 1] != "-"):
+                a = max(0, a - 1)
+            elif a == 0 and (ch in "(={[" or (ch == ":" and txt[n - 1:n] != ":" and txt[n + 1:n + 2] != ":")):
+                stop = n
+                break
+        if stop is not None and txt[stop] == "(":
+            continue
+        if stop is None:
+            stop = len(txt)
+        head = txt[:stop]
+        if re.search(r"\b(?:static|thread_local|operator)\b", head):
+            continue
+        m = re.search(r"(\w+)\s*$", head)
+        if not m or not head[:m.start()].strip() or m.group(1)[0].isdigit() or m.group(1) in KEYWORDS:
+            continue
+        out.append((m.group(1), s + m.start(1)))
+        rest = txt[stop:]
+        for cm in _top_commas(rest):
+            m2 = re.match(r"[\s*&]*(\w+)", rest[cm + 1:])
+            if m2:
+                out.append((m2.group(1), s + stop + cm + 1 + m2.start(1)))
+    return out
+
+
+def _param_names(params: str) -> set:
+    """The names of the parameters of a constructor (the last word of each parameter before its default value)."""
+    names = set()
+    cuts = [-1] + _top_commas(params) + [len(params)]
+    for a, b in zip(cuts, cuts[1:]):
+        p = params[a + 1:b]
+        p = re.split(r"(?<![=!<>])=(?!=)", p, 1)[0]
+        p = re.sub(r"\[[^\]]*\]\s*$", "", p)
+        w = re.search(r"(\w+)\s*$", p)
+        if w and re.search(r"[\w>*&]\s*[*&]*\s*\w+\s*$", p) and p[:w.start()].strip():
+            names.add(w.group(1))
+    return names
+
+
+def _ctor_init_items(c: str, open_paren: int):
+    """(params, [(name, args_start, args_end)]) for the constructor whose parameter list opens at c[open_paren]: the member initializers of its list, or None
+    when it has no initializer list (a declaration, `= default`, a delegating form the text does not show)."""
+    close = _close_of(c, open_paren)
+    if close is None:
+        return None
+    params = c[open_paren + 1:close]
+    j = close + 1
+    m = CTOR_TAIL_SKIP.match(c, j)
+    j = m.end()
+    if m.group().rstrip().endswith("("):
+        cl = _close_of(c, j - 1)
+        if cl is None:
+            return None
+        j = cl + 1
+    while j < len(c) and c[j].isspace():
+        j += 1
+    if not (j < len(c) and c[j] == ":" and c[j + 1:j + 2] != ":"):
+        return None
+    j += 1
+    items = []
+    while True:
+        m = re.compile(r"\s*(?:::)?\s*(\w+(?:\s*::\s*\w+)*)").match(c, j)
+        if not m:
+            break
+        j, name = m.end(), re.split(r"\s*::\s*", m.group(1))[-1]
+        k = j
+        while k < len(c) and c[k].isspace():
+            k += 1
+        if k < len(c) and c[k] == "<":
+            t = skip_template(c, k)
+            if t is None:
+                break
+            j = t
+        while j < len(c) and c[j].isspace():
+            j += 1
+        if j >= len(c) or c[j] not in "({":
+            break
+        end = _close_of(c, j)
+        if end is None:
+            break
+        items.append((name, j + 1, end))
+        j = end + 1
+        while j < len(c) and (c[j].isspace() or c[j] == "."):
+            j += 1
+        if j < len(c) and c[j] == ",":
+            j += 1
+            continue
+        break
+    return params, items
+
+
+def _member_reads(c: str, braces: list, a: int, b: int) -> list:
+    """[(name, offset)] of the identifiers c[a:b] reads as a name of the class: not after `.` or `->` (unless `this->`), not after or before `::`, not a number,
+    not inside the body of a lambda (it does not run at the initialisation)."""
+    out = []
+    for m in re.finditer(r"(?<![\w$])[A-Za-z_]\w*", c[a:b]):
+        off = a + m.start()
+        before = c[a:off].rstrip()
+        if before.endswith(".") and not before.endswith("..."):
+            continue
+        if before.endswith("->") and not re.search(r"(?<![\w.>])this\s*->$", before):
+            continue
+        if before.endswith("::") or c[a + m.end():b].lstrip().startswith("::"):
+            continue
+        k = _innermost(braces, off)
+        if k >= 0 and braces[k][0] >= a and braces[k][2] == "body":
+            continue
+        out.append((m.group(), off))
+    return out
+
+
+def gtest_member_init_order(path: str, text: str) -> tuple:
+    """([(line, class, member, later_member, line of the later one)], number of constructors with an initializer list) for a gtest source: a member
+    initializer whose arguments name a member that the class declares after the initialised one (a name that is a parameter of the constructor is the
+    parameter). A constructor defined outside its class (`Class::Class(...) : ...`) is read when the class is in the same source."""
+    c = blank_for(path, text)
+    starts = line_starts(text)
+    braces = _braces(c)
+    classes = {}
+    for k, b in enumerate(braces):
+        if b[2] != "container":
+            continue
+        head = c[max(c.rfind(";", 0, b[0]), c.rfind("{", 0, b[0]), c.rfind("}", 0, b[0])) + 1:b[0]]
+        name = _class_name(head)
+        if name:
+            classes.setdefault(name, []).append((k, _data_members(c, braces, k)))
+    ctors = []
+    for name, kinds in classes.items():
+        for k, members in kinds:
+            for m in re.finditer(r"(?<![\w:~.>])%s\s*\(" % re.escape(name), c[braces[k][0] + 1:braces[k][1]]):
+                off = braces[k][0] + 1 + m.start()
+                if _innermost(braces, off) == k:
+                    ctors.append((name, members, c.index("(", off)))
+    for m in re.finditer(r"(?<![\w:])(\w+)\s*::\s*\1\s*\(", c):
+        kinds = classes.get(m.group(1), [])
+        if len(kinds) == 1:
+            ctors.append((m.group(1), kinds[0][1], c.index("(", m.start())))
+    out, with_list = [], 0
+    for name, members, op in sorted(ctors, key=lambda x: x[2]):
+        got = _ctor_init_items(c, op)
+        if not got or not got[1]:
+            continue
+        with_list += 1
+        params, items = got
+        shadow = _param_names(params)
+        order = {n: i for i, (n, _o) in reversed(list(enumerate(members)))}
+        for init, a, b in items:
+            at = order.get(init, -1 if (init == name or not init[0].islower()) else None)
+            if at is None:
+                continue
+            for read, off in _member_reads(c, braces, a, b):
+                if read in shadow or read not in order or order[read] <= at:
+                    continue
+                out.append((bisect.bisect_right(starts, off), name, init, read, bisect.bisect_right(starts, members[order[read]][1])))
+    return sorted(set(out)), with_list
+
+
+def check_gtest_member_init_order(proj: Project) -> list:
+    """Check 17: in a gtest source of ours, a member initializer of a constructor does not read a member that the class declares after the initialised one:
+    members are constructed in the order of their declaration, so the read member is not constructed yet (undefined behaviour; a SIGSEGV of the gtests on Linux)."""
+    out, files, ctors = [], 0, 0
+    for p in _own_c_files(proj):
+        if not is_gtest_source(p):
+            continue
+        files += 1
+        found, n = gtest_member_init_order(p, proj.read(p) or "")
+        ctors += n
+        for line, cls, init, read, decl in found:
+            out.append(Finding.failed(17, fail("%s:%d" % (p, line),
+                                               "in `%s`, the initializer of the member `%s` reads `%s`, which the class declares later (line %d): members are constructed in the order of their "
+                                               "declaration, so `%s` is not constructed when `%s` is initialised, which is undefined behaviour" % (cls, init, read, decl, read, init),
+                                               "declare `%s` before `%s` in the class, or assign `%s` in the body of the constructor (a member initializer reads only members declared before it, "
+                                               "or the parameters)" % (read, init, init),
+                                               RULE_GTEST_INIT)))
+    proj.stats[17] = "%d constructors with an initializer list in %d gtest sources of ours, %d read a member declared later" % (ctors, files, len(out))
+    return out
+
+
 # ============================================================================================ run
 CHECK_NAMES = {1: "hook link", 2: "rename consistency", 3: "Mozilla tokens untouched", 4: "mechanical equivalence",
                5: "restored files", 6: "our files built and unique", 7: "gtest suites", 8: "removed lines not more than the base",
                9: "binding headers exist", 10: "this from a const member", 11: "refcounted class on the stack",
                12: "no host GL read of a declared value", 13: "no host environment read in the WebGPU sources",
                14: "mirrored regions of Mozilla's code unchanged", 15: "nICEr's definitions in our units",
-               16: "no blocking wait on the main thread in our gtests"}
+               16: "no blocking wait on the main thread in our gtests", 17: "no member initializer reads a later member in our gtests"}
 
 
-def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16), tree_path: str | None = None) -> dict:
+def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17), tree_path: str | None = None) -> dict:
     res = {"findings": [], "times": {}, "equivalence": [], "mozilla_lines": None}
     for n in checks:
         t0 = time.time()
@@ -2549,6 +2800,8 @@ def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 1
             f = check_nicer_config(proj)
         elif n == 16:
             f = check_gtest_main_thread_waits(proj)
+        elif n == 17:
+            f = check_gtest_member_init_order(proj)
         else:
             f = check_gtest_suites(proj)
         res["findings"] += f
@@ -2608,7 +2861,7 @@ def main(argv=None) -> int:
     ap.add_argument("--series", type=Path, default=ROOT, help="the series repository whose HOOKS.json and MANIFEST.json to read")
     ap.add_argument("--folder", action="append", default=[], help="only the files of this series folder (repeatable)")
     ap.add_argument("--tree", help="a full checkout: also run its build/stealth_check_build_files.py (check 6)")
-    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13,14,15,16", help="which checks, e.g. 1,3 (8 is only run when asked for)")
+    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13,14,15,16,17", help="which checks, e.g. 1,3 (8 is only run when asked for)")
     ap.add_argument("--json", type=Path, help="write the findings, the Mozilla lines and the per-file classes here")
     a = ap.parse_args(argv)
     if not a.source:
