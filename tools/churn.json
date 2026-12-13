@@ -6301,6 +6301,24 @@
    "which": []
   },
   {
+   "key": "H|network/doh|netwerk/base/nsIOService.cpp||216f602847a2",
+   "folder": "network/doh",
+   "file": "netwerk/base/nsIOService.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/base/nsIOService.cpp|NS_IMETHODIMP|b45fd0e3c10a",
+   "folder": "network/doh",
+   "file": "netwerk/base/nsIOService.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|network/doh|netwerk/dns/TRR.cpp||50074a7af8ce",
    "folder": "network/doh",
    "file": "netwerk/dns/TRR.cpp",
