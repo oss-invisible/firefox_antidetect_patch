@@ -47,10 +47,9 @@ function bodiesRoot() {
   return PathUtils.join(PathUtils.localProfileDir, BODIES_DIR_NAME);
 }
 
-// Stealthfox 2026-12-13: the service of the bodies (juggler/bodytee). It makes the stream listener of every request (`trace`), in C++:
-// no chunk of a response reaches the JavaScript of the parent process, which runs only at the start and at the stop of a request. The copy
-// of a body is written by the service, on one serial queue of the engine. `null` here is a build without the service: nothing of the
-// bodies can be removed through it (`removeDirectory`), and a request cannot be made.
+// Stealthfox 2026-12-13: the service that writes the bodies (juggler/bodytee). The JS of the parent process does not copy a chunk: the
+// channel's own stream goes to Mozilla's stream listener tee, which writes the copy on one serial queue of the engine. A build without the
+// service has no copy: every body is then answered as evicted, as one that was lost, and the bytes still reach the page.
 let bodyTee;
 
 function bodyTeeService() {
@@ -79,22 +78,36 @@ function removeDirectory(path) {
   }
 }
 
-// The file of one response body: the wrapper of the copy the traced listener of its request handed over (nsIJugglerTracedListener.takeBody,
-// an nsIJugglerBodyCopy), whose bytes the service has been writing to `directory/name` while the body went to the page. Nothing here is
-// ever awaited by the delivery of the bytes to the page.
+// The file of one response body: the wrapper of its copy (nsIJugglerBodyCopy). Its `listener` is the tee the chunks of the channel go
+// to, and the bytes go on to `originalListener` with the stream the channel gave. Nothing here is ever awaited by the delivery of the
+// bytes to the page.
 class BodyFile {
   // `owner` is the set of the page's files that are not removed yet (PageNetwork._bodyFiles): the folder of the
-  // page is removed once the last of them has settled.
-  constructor(copy, directory, name, owner) {
+  // page is removed once the last of them has settled. Throws when there is no service to write the copy.
+  constructor(directory, name, owner, originalListener) {
     this.directory = directory;
-    this.name = name;
-    this._copy = copy;
+    this.path = PathUtils.join(directory, name);
+    const service = bodyTeeService();
+    if (!service)
+      throw new Error('There is no service to copy the body of a response');
+    this._copy = service.open(this.path, originalListener);
+    this.listener = this._copy.listener;
     this._finished = null;
     this._gone = null;
     this._removed = false;
     this._reads = new Set();
     this._owner = owner;
     owner?.add(this);
+  }
+
+  // Said before a chunk goes to `listener`, and asked after it: whether the chunk reached the listener of the channel through the tee.
+  // A tee that fails before it (Mozilla's nsStreamListenerTee makes the tee of the stream first) leaves the chunk undelivered.
+  startChunk() {
+    this._copy.startChunk();
+  }
+
+  get reached() {
+    return this._copy.reached;
   }
 
   // The last byte came: the promise of whether every byte is on disk (false: a write failed, or the copy was given up). It settles
@@ -116,11 +129,6 @@ class BodyFile {
     return this._gone || this._finished || Promise.resolve();
   }
 
-  // The file, joined when it is asked for (a body nobody reads never has its path made).
-  get path() {
-    return PathUtils.join(this.directory, this.name);
-  }
-
   // The bytes, after the last write. A read under way holds the removal back.
   read() {
     const read = this.finish().then(written => {
@@ -139,6 +147,7 @@ class BodyFile {
     if (this._removed)
       return;
     this._removed = true;
+    this.listener = null;
     const giveUp = () => {
       try {
         return this._copy.giveUp();
@@ -199,7 +208,6 @@ export class PageNetwork {
     // Stealthfox 2026-12-11: the files of this page's bodies that are not removed yet (BodyFile).
     this._bodyFiles = new Set();
     this._bodiesWritten = false;
-    this._bodiesDirectoryPath = undefined;
     this._requestInterceptionEnabled = false;
     // This is requestId => NetworkRequest map, only contains requests that are
     // awaiting interception action (abort, resume, fulfill) over the protocol.
@@ -225,9 +233,8 @@ export class PageNetwork {
   }
 
   // The folder of the bodies of this page: one per page, inside the root Juggler cleans at its start and at quit.
-  // Joined once: the root and the id of the page do not change while the page lives.
   _bodiesDirectory() {
-    return this._bodiesDirectoryPath ??= PathUtils.join(bodiesRoot(), this._target.id());
+    return PathUtils.join(bodiesRoot(), this._target.id());
   }
 
   combinedExtraHTTPHeaders() {
@@ -303,43 +310,12 @@ export class PageNetwork {
   }
 }
 
-// What getInterface says to an interface (nsIInterfaceRequestor of a NetworkRequest): served by the request, refused, or left to the
-// callbacks it replaced. An IID object of XPConnect (js/xpconnect/src/XPCJSID.cpp) has `number` on the prototype shared by all of
-// them (line 121, ID_GetNumber at 322): the nsID as `{xxxxxxxx-xxxx-...}`, from JSValue2ID (line 189), which reads the raw bytes of an
-// ID object (the argument of a call from C++ is one, XPCConvert.cpp:150) and the nsIID of an interface object (`Ci.nsIX`) alike. So
-// the same string stands for `Ci.nsIX` and for the argument, one read tells it, and the table is made once.
-const SERVED_INTERFACE = 1;
-const BLOCKED_INTERFACE = 2;
-const OTHER_INTERFACE = 3;
-let interfaceKinds;
-
-function interfaceKind(iid) {
-  const number = iid.number;
-  if (!interfaceKinds) {
-    interfaceKinds = new Map();
-    // Block nsIAuthPrompt: we want nsIAuthPrompt2 to be used instead. A served interface comes after, so it wins as it did.
-    for (const [wanted, kind] of [
-      [Ci.nsIAuthPrompt, BLOCKED_INTERFACE],
-      [Ci.nsIAuthPrompt2, SERVED_INTERFACE],
-      [Ci.nsIAuthPromptProvider, SERVED_INTERFACE],
-      [Ci.nsINetworkInterceptController, SERVED_INTERFACE],
-    ]) {
-      interfaceKinds.set(wanted.number, kind);
-    }
-  }
-  return interfaceKinds.get(number) || OTHER_INTERFACE;
-}
-
 class NetworkRequest {
-  // `loadInfo`, `userContextId` and `channelId` are what NetworkObserver._onRequest read from `httpChannel` just before: each is read once
-  // per request and channel, and kept (`_loadInfo`, `_channelId`) until the request follows another channel or ends.
-  constructor(networkObserver, httpChannel, redirectedFrom, loadInfo, userContextId, channelId) {
+  constructor(networkObserver, httpChannel, redirectedFrom) {
     this._networkObserver = networkObserver;
     this.httpChannel = httpChannel;
-    this._loadInfo = loadInfo;
-    this._channelId = channelId;
-    // The id of the channel an internal redirect replaced (`_onInternalRedirect`), when it was known.
-    this._replacedChannelId = undefined;
+
+    const loadInfo = this.httpChannel.loadInfo;
     // A request the parent makes for a page (a fetch with keepalive, which FetchService runs in the parent process) has no
     // browsingContext in its loadInfo: Gecko names the page in `associatedBrowsingContext`. Without it the request belonged to
     // no page, and the client heard no `request` event for it (stock Playwright's Firefox reports it).
@@ -347,11 +323,16 @@ class NetworkRequest {
 
     this._frameId = helper.browsingContextToFrameId(browsingContext);
 
-    this.requestId = channelId + '';
+    this.requestId = httpChannel.channelId + '';
     this.navigationId = httpChannel.isMainDocumentChannel && loadInfo ? helper.toProtocolNavigationId(loadInfo.jugglerLoadIdentifier) : undefined;
 
-    // The copy of the body could not be asked for (the traced listener refused it at the start): the entry made at the stop is answered
-    // as evicted, never as an empty body.
+    // Stealthfox 2026-08-30: put back with the reading of the bodies. Stealthfox 2026-12-11: no chunk is kept here:
+    // the bytes go to the file of the request (BodyFile, made at its first chunk), and only the length is counted.
+    this._responseBodySize = 0;
+    this._bodyFile = null;
+    // The file was given up (the response passed the cap, or the request ended without storing its body): no byte
+    // after that is written.
+    this._bodyGivenUp = false;
     this._bodyLost = false;
     // Set by NetworkObserver._onServiceWorkerResponse when a service worker
     // answered this request; read once, when the response is reported.
@@ -394,7 +375,7 @@ class NetworkRequest {
     if (this._pageNetwork)
       (this._pageNetwork._requests ||= new Set()).add(this);
     // Kept as a number: the request is asked about service workers after its channel was let go (see `_ended`).
-    this._userContextId = userContextId;
+    this._userContextId = loadInfo?.originAttributes?.userContextId;
     this._shouldYieldInterceptionToServiceWorker = false;
     this._expectingResumedRequest = undefined;  // { method, headers, postData }
     this._overriddenHeadersForRedirect = redirectedFrom?._overriddenHeadersForRedirect;
@@ -417,12 +398,13 @@ class NetworkRequest {
     else if (this._pageNetwork)
       appendExtraHTTPHeaders(httpChannel, this._pageNetwork.combinedExtraHTTPHeaders());
 
-    // The stream listener of the channel is the traced listener of the service: the start and the stop of the request come to this object,
-    // the chunks go on in C++ and never reach JavaScript. Listener is inherited for regular redirects, so the original listener is the
-    // one of the previous request: this one does not go through it.
     httpChannel.QueryInterface(Ci.nsITraceableChannel);
-    this._traced = bodyTeeService().trace(httpChannel, this, redirectedFrom ? redirectedFrom._originalListener : null);
-    this._originalListener = this._traced.originalListener;
+    this._originalListener = httpChannel.setNewListener(this);
+    if (redirectedFrom) {
+      // Listener is inherited for regular redirects, so we'd like to avoid
+      // calling into previous NetworkRequest.
+      this._originalListener = redirectedFrom._originalListener;
+    }
 
     this._previousCallbacks = httpChannel.notificationCallbacks;
     httpChannel.notificationCallbacks = this;
@@ -432,7 +414,7 @@ class NetworkRequest {
       Ci.nsIAuthPromptProvider,
       Ci.nsIInterfaceRequestor,
       Ci.nsINetworkInterceptController,
-      Ci.nsIJugglerTracedObserver,
+      Ci.nsIStreamListener,
     ]);
 
     if (this.redirectedFromId) {
@@ -477,8 +459,7 @@ class NetworkRequest {
   }
 
   // Instrumentation called by NetworkObserver.
-  // `channelId` is the id of `newChannel`, when the caller has read it.
-  _onInternalRedirect(newChannel, channelId) {
+  _onInternalRedirect(newChannel) {
     // Intercepted requests produce "internal redirects" - this is both for our own
     // interception and service workers.
     // An internal redirect does not necessarily have the same channelId,
@@ -486,25 +467,14 @@ class NetworkRequest {
     // and should be used instead of an old channel.
     this._networkObserver._channelToRequest.delete(this.httpChannel);
     this._replacedChannel = this.httpChannel;
-    this._replacedChannelId = this._channelId;
     this.httpChannel = newChannel;
-    // What was read from the channel it leaves is not the new channel's: the load info is read from the new channel when it is first
-    // asked (or handed over by `_onInternalRedirectReady`), and its id is the one given, or read when it is first asked.
-    this._loadInfo = undefined;
-    this._channelId = channelId;
     this._networkObserver._channelToRequest.set(this.httpChannel, this);
     if (!this._expectingResumedRequest)
       this._replacementPending = true;
   }
 
   // Instrumentation called by NetworkObserver.
-  _onInternalRedirectReady(loadInfo, channelId) {
-    // `loadInfo` and `channelId` are what _onRequest read from this request's channel, which is the replacement: they are the ones
-    // `_currentLoadInfo` and `_currentChannelId` would read.
-    if (this._loadInfo === undefined)
-      this._loadInfo = loadInfo;
-    if (this._channelId === undefined)
-      this._channelId = channelId;
+  _onInternalRedirectReady() {
     // The replacement started: the channel it replaced is not the one to wait for any more.
     this._replacementPending = false;
     // Resumed request is first internally redirected to a new request,
@@ -532,10 +502,9 @@ class NetworkRequest {
 
   // nsIInterfaceRequestor
   getInterface(iid) {
-    const kind = interfaceKind(iid);
-    if (kind === SERVED_INTERFACE)
+    if (iid.equals(Ci.nsIAuthPrompt2) || iid.equals(Ci.nsIAuthPromptProvider) || iid.equals(Ci.nsINetworkInterceptController))
       return this;
-    if (kind === BLOCKED_INTERFACE)  // Block nsIAuthPrompt - we want nsIAuthPrompt2 to be used instead.
+    if (iid.equals(Ci.nsIAuthPrompt))  // Block nsIAuthPrompt - we want nsIAuthPrompt2 to be used instead.
       throw Cr.NS_ERROR_NO_INTERFACE;
     if (this._previousCallbacks)
       return this._previousCallbacks.getInterface(iid);
@@ -592,7 +561,7 @@ class NetworkRequest {
     // This will produce a new request with respective auth header set.
     // It will have the same id as ours. We expect it to arrive as new request and
     // will treat it as our own redirect.
-    this._networkObserver._expectRedirect(this._currentChannelId() + '', this);
+    this._networkObserver._expectRedirect(this.httpChannel.channelId + '', this);
     return true;
   }
 
@@ -692,7 +661,7 @@ class NetworkRequest {
   }
 
   // What a channel that is not the current one says reaches the listener this request inherited, as it would through the
-  // chain without us. Its stop ends this request (see `onTracedStop`): nothing else follows that channel.
+  // chain without us. Its stop ends this request (see `onStopRequest`): nothing else follows that channel.
   // The listener's answer goes back to the channel, as it would without us. A start the listener refuses is the channel's
   // cancel: nsBaseParentChannel::OnStartRequest answers NS_BINDING_ABORTED for a redirect to a resource the child loads
   // itself, and a channel that was not told went on and handed its data to nsBaseParentChannel::OnDataAvailable, which is a
@@ -708,46 +677,116 @@ class NetworkRequest {
     }
   }
 
-  // nsIJugglerTracedObserver. The start of a request of the channel: how its chunks go is said here (`route`), and no chunk comes to
-  // JavaScript after it. Whatever is thrown here is the answer of the traced listener to the channel, which cancels the request.
-  onTracedStart(traced, aRequest) {
+  // nsIStreamListener
+  onDataAvailable(aRequest, aInputStream, aOffset, aCount) {
     const which = this._whichChannel(aRequest);
-    if (which === 'foreign') {
-      traced.route(Ci.nsIJugglerTracedListener.DROP);
+    if (which === 'foreign')
+      return;
+    if (which !== 'current') {
+      this._forwardToOriginalListener('onDataAvailable', aRequest, aInputStream, aOffset, aCount);
       return;
     }
+    // For requests with internal redirect (e.g. intercepted by Service Worker),
+    // we do not get onResponse normally, but we do get nsIStreamListener notifications.
+    this._sendOnResponse(false);
+
+    // Stealthfox 2026-12-13: the copy for the client is made without this code touching a byte. Stealthfox 2026-08-30: the copy
+    // is back (from 2026-08-24 to 2026-08-30 there was a direct pass-through here, and nobody read the body any more; somebody did:
+    // response.text(), and also the traces and the HARs). The bytes were read here into an ArrayBuffer, put back into a storage stream
+    // and written to a file by one IOUtils call per chunk: +21 ms on `responseEnd - responseStart` of a script of 1 MiB. Now the
+    // stream of the channel goes as it is to Mozilla's stream listener tee (juggler/bodytee), which hands it to the listener of the
+    // channel and writes what the listener reads, on one queue of the engine. Over the cap of a response, or with no copy, the stream
+    // goes straight to the listener, as it would without us.
+    this._responseBodySize += aCount;
+    let file = null;
+    try {
+      file = this._keepBody();
+    } catch (e) {
+      // The copy for the client is lost, never the delivery.
+      // Stealthfox 2026-12-11: the loss is remembered, so that the entry made at the stop is answered as evicted: a body
+      // that was never kept must not come back as an empty one.
+      this._bodyLost = true;
+      this._giveUpBodyFile();
+    }
+    if (file) {
+      try {
+        file.startChunk();
+        file.listener.onDataAvailable(aRequest, aInputStream, aOffset, aCount);
+        return;
+      } catch (e) {
+        // An exception of the listener of the channel is its own, taken as ever: the chunk was given to it, and goes no more.
+        if (this._reached(file))
+          return;
+      }
+      // The tee failed before the listener (or could not be asked): the copy is lost, the page still gets the chunk.
+      this._bodyLost = true;
+      this._giveUpBodyFile();
+    }
+    try {
+      this._originalListener.onDataAvailable(aRequest, aInputStream, aOffset, aCount);
+    } catch (e) {
+      // Be ready to original listener exceptions.
+    }
+  }
+
+  // Whether the chunk the tee was given reached the listener of the channel. A copy that cannot say is a chunk that did not.
+  _reached(file) {
+    try {
+      return file.reached === true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // The file the chunk goes to when the body is kept (its `listener` is the tee, behind the chunks before it). Nothing when it is
+  // not (null): the caller goes straight to the listener of the channel. Over the cap of one response (the same
+  // number as ever: ResponseStorage._maxResponseSize) the file is deleted and nothing more is written: the response is
+  // stored as an "evicted" marker, only its length goes on counting (`_responseBodySize`, which the caller has added to).
+  _keepBody() {
+    if (this._bodyGivenUp)
+      return null;
+    const pageNetwork = this._pageNetwork;
+    if (!pageNetwork) {
+      this._giveUpBodyFile();
+      return null;
+    }
+    if (this._responseBodySize > pageNetwork._responseStorage._maxResponseSize) {
+      this._giveUpBodyFile();
+      return null;
+    }
+    if (!this._bodyFile) {
+      pageNetwork._bodiesWritten = true;
+      this._bodyFile = new BodyFile(pageNetwork._bodiesDirectory(), this.requestId, pageNetwork._bodyFiles, this._originalListener);
+    }
+    return this._bodyFile;
+  }
+
+  _giveUpBodyFile() {
+    this._bodyGivenUp = true;
+    const file = this._bodyFile;
+    this._bodyFile = null;
+    file?.remove();
+  }
+
+  // nsIStreamListener
+  onStartRequest(aRequest) {
+    const which = this._whichChannel(aRequest);
+    if (which === 'foreign')
+      return;
     if (which !== 'current') {
-      traced.route(Ci.nsIJugglerTracedListener.FORWARD);
       this._forwardToOriginalListener('onStartRequest', aRequest);
       return;
     }
-    traced.route(Ci.nsIJugglerTracedListener.KEEP);
     this._sendOnRequest(false);
     try {
       this._originalListener.onStartRequest(aRequest);
     } catch (e) {
       // Be ready to original listener exceptions.
     }
-    // For requests with internal redirect (e.g. intercepted by Service Worker), there is no http-on-examine-response: the response is
-    // told by its start. After the original listener, whose refusal of the start is a response that does not begin.
-    if (!this._sentOnResponse && Components.isSuccessCode(aRequest.status))
-      this._sendOnResponse(false);
-    // The body is copied while it goes to the page (the copy is the traced listener's, written by the service on its queue). The loss of
-    // the copy is the loss of the body, never an exception to the channel.
-    const pageNetwork = this._pageNetwork;
-    if (pageNetwork) {
-      pageNetwork._bodiesWritten = true;
-      try {
-        traced.keepBody(pageNetwork._bodiesDirectory(), this.requestId, pageNetwork._responseStorage._maxResponseSize);
-      } catch (e) {
-        this._bodyLost = true;
-      }
-    }
   }
 
-  // nsIJugglerTracedObserver. `traced` is the listener this stop came through: `this._traced` is null after the end of the request, and
-  // a channel goes on after it.
-  onTracedStop(traced, aRequest, aStatusCode) {
+  // nsIStreamListener
+  onStopRequest(aRequest, aStatusCode) {
     const which = this._whichChannel(aRequest);
     traceNetwork('network', 'stop', {requestId: this.requestId, which, status: aStatusCode, ended: this._endSaid});
     if (which === 'foreign')
@@ -777,56 +816,21 @@ class NetworkRequest {
       // For requests with internal redirect (e.g. intercepted by Service Worker),
       // we do not get onResponse normally, but we do get nsIRequestObserver notifications.
       this._sendOnResponse(false);
-      // The entry holds the file of the body and its length.
+      // Stealthfox 2026-08-30: put back. Stealthfox 2026-12-11: the entry holds the file of the body and its length.
       const pageNetwork = this._pageNetwork;
-      if (pageNetwork)
-        this._storeBody(traced, pageNetwork);
+      if (pageNetwork) {
+        const file = this._bodyFile;
+        // The entry owns the file from here (a request that ends later does not remove it).
+        this._bodyFile = null;
+        this._bodyGivenUp = true;
+        // Stealthfox 2026-12-13: the copy is closed on its queue; nothing here waits for it. The entry is read through `finish()`.
+        file?.finish();
+        pageNetwork._responseStorage.addResponseBody(this, file, this._responseBodySize, this._bodyLost);
+      }
       this._sendOnRequestFinished();
     } else {
       this._sendOnRequestFailed(aStatusCode);
     }
-  }
-
-  // The body of a response that ended well: the copy the traced listener holds is taken (once, here) and the entry owns the file from
-  // here (a request that ends later does not remove it). Nothing here may stop the end of the request from being said: whatever the
-  // listener or the wrapper throws, the body is lost.
-  _storeBody(traced, pageNetwork) {
-    let file = null;
-    let size = 0;
-    let lost = true;
-    let copy = null;
-    try {
-      copy = traced.takeBody();
-      // Taken: nothing is left to give up (_ended).
-      this._traced = null;
-      if (copy)
-        file = new BodyFile(copy, pageNetwork._bodiesDirectory(), this.requestId, pageNetwork._bodyFiles);
-      // Stealthfox 2026-12-13: the copy is closed on its queue; nothing here waits for it. The entry is read through `finish()`.
-      file?.finish();
-      size = traced.bodySize;
-      lost = this._bodyLost || traced.bodyLost;
-    } catch (e) {
-      lost = true;
-      try {
-        if (file)
-          file.remove();
-        else
-          copy?.giveUp();
-      } catch (e2) {
-        // A copy that cannot be given up is on its queue, and goes with the folder of its page.
-      }
-      file = null;
-    }
-    pageNetwork._responseStorage.addResponseBody(this, file, size, lost);
-  }
-
-  // The load info and the id of the channel this request follows, read from it the first time they are asked.
-  _currentLoadInfo() {
-    return this._loadInfo ??= this.httpChannel.loadInfo;
-  }
-
-  _currentChannelId() {
-    return this._channelId ??= this.httpChannel.channelId;
   }
 
   _shouldIntercept() {
@@ -861,7 +865,7 @@ class NetworkRequest {
     if (this._sentOnRequest) {
       // We can come here twice because:
       // - Redirects call _sendOnRequest in the constructor and from inside interception.
-      // - All other requests might call _sendOnRequest from onTracedStart and from inside interception.
+      // - All other requests might call _sendOnRequest from onStartRequest and from inside interception.
       // - All requests call _sendOnRequest from _sendOnResponse to avoid responses without requests.
       return;
     }
@@ -877,7 +881,7 @@ class NetworkRequest {
     traceNetwork('network', 'announce', {requestId: this.requestId, frameId: this._frameId, redirectedFrom: this.redirectedFromId, isIntercepted});
     if (this.navigationId && !this.redirectedFromId)
       pageNetwork._responseStorage?.noteNavigationStart(this.navigationId);
-    const loadInfo = this._currentLoadInfo();
+    const loadInfo = this.httpChannel.loadInfo;
     const causeType = loadInfo?.externalContentPolicyType || Ci.nsIContentPolicy.TYPE_OTHER;
     const internalCauseType = loadInfo?.internalContentPolicyType || Ci.nsIContentPolicy.TYPE_OTHER;
     pageNetwork.emit(PageNetwork.Events.Request, {
@@ -1028,24 +1032,13 @@ class NetworkRequest {
     // end: it holds neither the page nor a channel (as upstream's `_releaseReferences`). `_originalListener` and
     // `_previousCallbacks` stay: they are the chain the channel owns, which a channel that is still running goes on calling.
     // Stealthfox 2026-12-11: a body that was not stored (a failed request, a hop of a redirect, a page that went) is not kept.
-    // The traced listener holds this object and this object holds it, and no cycle collector sees the pair: every way a request ends
-    // lets go of it. The copy of a body that was taken is the entry's (`_storeBody` made `_traced` null).
-    try {
-      this._traced?.giveUpBody();
-    } catch (e) {
-      // A copy that cannot be given up is on its queue, and goes with the folder of its page.
-    }
-    this._traced = null;
+    this._giveUpBodyFile();
     this._channelIdsAtEnd = {
-      current: this._channelId ?? this.httpChannel?.channelId,
+      current: this.httpChannel?.channelId,
       hop: this._hopChannel ? channelIdOrNotHttp(this._hopChannel) : undefined,
-      replaced: this._replacedChannelId ?? this._replacedChannel?.channelId,
+      replaced: this._replacedChannel?.channelId,
     };
     this.httpChannel = undefined;
-    // What was read from the channels goes with them.
-    this._loadInfo = undefined;
-    this._channelId = undefined;
-    this._replacedChannelId = undefined;
     this._replacedChannel = undefined;
     this._hopChannel = undefined;
     this._interceptedChannel = undefined;
@@ -1266,7 +1259,7 @@ export class NetworkObserver {
     const request = this._channelToRequest.get(oldHttpChannel);
     if (!(newChannel instanceof Ci.nsIHttpChannel)) {
       // A redirect to a channel that is not HTTP: no request will ever follow it, so what it says reaches this request
-      // (the listener it inherited) and its stop ends it (NetworkRequest.onTracedStop).
+      // (the listener it inherited) and its stop ends it (NetworkRequest.onStopRequest).
       if (request && !(flags & Ci.nsIChannelEventSink.REDIRECT_INTERNAL)) {
         request._hopChannel = newChannel;
         traceNetwork('network', 'redirect', {requestId: request.requestId, http: false, flags});
@@ -1274,13 +1267,11 @@ export class NetworkObserver {
       return;
     }
     const newHttpChannel = newChannel.QueryInterface(Ci.nsIHttpChannel);
-    // Read once, from the new channel: the trace, the request that follows it and the redirect that is expected on it use it.
-    const newChannelId = request ? newHttpChannel.channelId : undefined;
     if (request)
-      traceNetwork('network', 'redirect', {requestId: request.requestId, to: newChannelId + '', http: true, flags});
+      traceNetwork('network', 'redirect', {requestId: request.requestId, to: newHttpChannel.channelId + '', http: true, flags});
     if (flags & Ci.nsIChannelEventSink.REDIRECT_INTERNAL) {
       if (request)
-        request._onInternalRedirect(newHttpChannel, newChannelId);
+        request._onInternalRedirect(newHttpChannel);
     } else if (flags & Ci.nsIChannelEventSink.REDIRECT_STS_UPGRADE) {
       if (request) {
         // This is an internal HSTS upgrade. The original http request is canceled, and a new
@@ -1288,14 +1279,14 @@ export class NetworkObserver {
         // https://source.chromium.org/chromium/chromium/src/+/main:net/url_request/url_request_http_job.cc;l=211
         request._sendOnResponse(false, 307, 'Temporary Redirect');
         request._hopChannel = newHttpChannel;
-        this._expectRedirect(newChannelId + '', request);
+        this._expectRedirect(newHttpChannel.channelId + '', request);
       }
     } else {
       if (request) {
         // The channel the redirect arrives on is remembered until a request adopts it: if it dies before it reaches
         // http-on-modify-request, its stop reaches this request and ends it.
         request._hopChannel = newHttpChannel;
-        this._expectRedirect(newChannelId + '', request);
+        this._expectRedirect(newHttpChannel.channelId + '', request);
       }
     }
   }
@@ -1311,13 +1302,8 @@ export class NetworkObserver {
     if (!(channel instanceof Ci.nsIHttpChannel))
       return;
     const httpChannel = channel.QueryInterface(Ci.nsIHttpChannel);
-    // Read once here and handed to the request: the request keeps them as the channel's (see NetworkRequest).
     const loadInfo = httpChannel.loadInfo;
-    const userContextId = loadInfo.originAttributes.userContextId;
-    // A request that follows this channel (an internal redirect brought it here) has its id already.
-    const following = this._channelToRequest.get(httpChannel);
-    const channelId = following?._channelId ?? httpChannel.channelId;
-    const context = this._targetRegistry.browserContextForUserContextId(userContextId);
+    const context = this._targetRegistry.browserContextForUserContextId(loadInfo.originAttributes.userContextId);
     if (context?.serviceWorkersBlocked) {
       const type = loadInfo.internalContentPolicyType;
       // The import type is shared with ordinary workers. Only SW update
@@ -1326,21 +1312,22 @@ export class NetworkObserver {
           requestHeaders(httpChannel).some(header => header.name.toLowerCase() === 'service-worker' && header.value === 'script');
       if (type === Ci.nsIContentPolicy.TYPE_INTERNAL_SERVICE_WORKER || serviceWorkerImport) {
         // This channel is cancelled before a request is made for it: the redirect that was expected for it is not.
-        this._expectedRedirect.delete(channelId + '');
+        this._expectedRedirect.delete(httpChannel.channelId + '');
         httpChannel.cancel(Cr.NS_ERROR_NET_RESET);
         return;
       }
     }
-    const channelKey = channelId + '';
-    const redirectedFrom = this._expectedRedirect.get(channelKey);
+    const channelId = httpChannel.channelId + '';
+    const redirectedFrom = this._expectedRedirect.get(channelId);
     if (redirectedFrom) {
-      this._expectedRedirect.delete(channelKey);
-      new NetworkRequest(this, httpChannel, redirectedFrom, loadInfo, userContextId, channelId);
+      this._expectedRedirect.delete(channelId);
+      new NetworkRequest(this, httpChannel, redirectedFrom);
     } else {
-      if (following)
-        following._onInternalRedirectReady(loadInfo, channelId);
+      const redirectedRequest = this._channelToRequest.get(httpChannel);
+      if (redirectedRequest)
+        redirectedRequest._onInternalRedirectReady();
       else
-        new NetworkRequest(this, httpChannel, undefined, loadInfo, userContextId, channelId);
+        new NetworkRequest(this, httpChannel);
     }
   }
 
@@ -1353,13 +1340,9 @@ export class NetworkObserver {
       return;
     const httpChannel = channel.QueryInterface(Ci.nsIHttpChannel);
     const request = this._channelToRequest.get(httpChannel);
-    // The channel of a request is the one it follows: its id is the request's own, taken before the request ends and lets it go.
-    const channelId = request ? request._currentChannelId() : undefined;
     if (request && !request._hopChannel)
       request._endWithItsChannel(httpChannel.status);
-    // Nothing is expected to arrive on a channel when no redirect is under way: its id is not read for that.
-    if (this._expectedRedirect.size)
-      this._expectedRedirect.get((channelId ?? httpChannel.channelId) + '')?._endWithItsChannel(httpChannel.status);
+    this._expectedRedirect.get(httpChannel.channelId + '')?._endWithItsChannel(httpChannel.status);
   }
 
   _onResponse(fromCache, httpChannel, topic) {
@@ -1480,20 +1463,12 @@ function filterHeadersForRedirect(headers, requestMethod, status) {
   return headers;
 }
 
-// The constants of nsIContentPolicy by value, made at the first use: what `for...in` over the interface finds, in its order, and the
-// first name of a value wins (as the walk this replaces returned the first). NaN is left out: `===` never matched it.
-let causeTypeNames;
-
 function causeTypeToString(causeType) {
-  if (!causeTypeNames) {
-    causeTypeNames = new Map();
-    for (const key in Ci.nsIContentPolicy) {
-      const value = Ci.nsIContentPolicy[key];
-      if (value === value && !causeTypeNames.has(value))
-        causeTypeNames.set(value, key);
-    }
+  for (let key in Ci.nsIContentPolicy) {
+    if (Ci.nsIContentPolicy[key] === causeType)
+      return key;
   }
-  return causeTypeNames.get(causeType) ?? 'TYPE_OTHER';
+  return 'TYPE_OTHER';
 }
 
 // Extra headers are the caller's explicit values and go out verbatim, as
@@ -1652,7 +1627,7 @@ class ResponseStorage {
     this._navigationStarts = new Map();
   }
 
-  // Stealthfox 2026-12-11: an entry is {file, size, encodings, navigationId, sequence}: `file` is the BodyFile (its `read` and
+  // Stealthfox 2026-12-11: an entry is {file, size, encodings, navigationId, sequence}: `file` is the BodyFile (its `path` and
   // `ready`, the promise of the last write), `size` the length of the body in bytes: every sum below is made of sizes. An
   // evicted entry holds no file and a size of 0, and its file is removed in the background.
   _evict(response) {

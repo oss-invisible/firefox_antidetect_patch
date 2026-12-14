@@ -5,20 +5,40 @@
 #include "nsISupports.idl"
 
 interface nsIStreamListener;
-interface nsIRequest;
-interface nsITraceableChannel;
-interface nsIJugglerTracedListener;
 
 /**
- * The copy of one response body, handed over by nsIJugglerTracedListener.takeBody: the file the body was written to, on the one queue of
- * this component (never on the main thread, never in the JavaScript heap), while the body went on to the original listener. The copy is
- * to be finished or given up, once.
+ * The copy of one response body, written to a file while the body goes on to its listener.
+ *
+ * `listener` is Mozilla's nsStreamListenerTee over the listener the channel had (the one handed to `open`): what the channel gives
+ * it goes on to that listener with the very stream the channel gave, and every byte the listener reads is written to the file, on
+ * the one queue of this component (never on the main thread, never in the JavaScript heap). Only onDataAvailable is meant to be
+ * called on it: the start and the stop of the request go to the original listener as they always did.
+ *
+ * The tee does not hold the original listener itself: it holds a small forwarder of this component, which says whether a chunk reached
+ * the original listener (`reached`) and calls it, handing back its answer as it is. A tee that fails before the listener (the stream
+ * it needs for the copy cannot be made) is told apart from a listener that fails by that.
  *
  * Parent process, main thread.
  */
 [scriptable, uuid(f1b6c0a4-7d52-4e0b-9a3e-2c8d5e91b7a6)]
 interface nsIJugglerBodyCopy : nsISupports
 {
+  /**
+   * The tee. Null once the copy was finished or given up: the original listener is not held any longer.
+   */
+  readonly attribute nsIStreamListener listener;
+
+  /**
+   * To be said before each chunk is given to `listener`: `reached` is then false until the chunk is given to the original listener.
+   */
+  void startChunk();
+
+  /**
+   * True when the last chunk given to `listener` (after startChunk) was given to the original listener, whatever the listener answered,
+   * an exception included. False before any chunk, when the tee failed before the listener, and once the copy was finished or given up.
+   */
+  readonly attribute boolean reached;
+
   /**
    * No more bytes come. The promise is resolved from the queue, after the writes already queued and the close of the file: with true when every
    * byte is on disk, with false when a write failed or the copy was given up. Said once; the same promise answers a second call.
@@ -35,105 +55,17 @@ interface nsIJugglerBodyCopy : nsISupports
 };
 
 /**
- * What Juggler is told of a request that goes through a traced listener: its start and its stop, and nothing else. The chunks of the
- * response never come to JavaScript. Main thread. The listener (aListener) is the one that is told; the observer calls `route` on it
- * during onTracedStart, and calls what the original listener has to be told itself (the traced listener does not call it for the start and
- * the stop of a request).
- */
-[scriptable, uuid(a33b0ff3-0e4d-470f-99a3-ae073af67701)]
-interface nsIJugglerTracedObserver : nsISupports
-{
-  /**
-   * A request starts. Whatever the observer answers is what OnStartRequest of the traced listener answers, as it is.
-   */
-  void onTracedStart(in nsIJugglerTracedListener aListener, in nsIRequest aRequest);
-
-  /**
-   * A request stops. Whatever the observer answers is what OnStopRequest of the traced listener answers, as it is. The request is forgotten
-   * by the traced listener afterwards.
-   */
-  void onTracedStop(in nsIJugglerTracedListener aListener, in nsIRequest aRequest, in nsresult aStatus);
-};
-
-/**
- * The stream listener of a channel, in C++: only the start and the stop of a request go to the observer (JavaScript); the chunks go on
- * from the thread they arrive on, to the original listener, to nobody, or to the original listener with a copy of them written to a file
- * on the one queue of this component, as the mode of their request says. Made by nsIJugglerBodyTee.trace.
- *
- * Which mode applies to a request is said by the observer in onTracedStart (`route`). A request that was never started here goes
- * FORWARD. The mode is found by the identity of the request (never dereferenced, never held).
- */
-[scriptable, builtinclass, uuid(c2ebc4d4-18d4-4d8e-b81b-d89bd1fb0eed)]
-interface nsIJugglerTracedListener : nsISupports
-{
-  /**
-   * The chunks go to the original listener, whose answer goes back to the channel (a failure that did not reach the channel ended in a crash once).
-   */
-  const unsigned long FORWARD = 0;
-
-  /**
-   * The chunks of the request's own channel: counted, copied (see keepBody) while the body is under its cap, and given to the original
-   * listener, whose failure is NOT told to the channel.
-   */
-  const unsigned long KEEP = 1;
-
-  /**
-   * The chunks go nowhere.
-   */
-  const unsigned long DROP = 2;
-
-  /**
-   * The listener the traced listener goes on to: the one the channel had, or the one trace() was given.
-   */
-  readonly attribute nsIStreamListener originalListener;
-
-  /**
-   * Only inside onTracedStart: how the chunks of the request that is starting go. NS_ERROR_UNEXPECTED anywhere else; an unknown mode is
-   * NS_ERROR_INVALID_ARG.
-   */
-  void route(in unsigned long aMode);
-
-  /**
-   * The KEEP chunks are copied to the file aDirectory/aName (the platform's separator between them) while the bytes counted so far
-   * are not over aMaxSize. The file is made at the first chunk; no chunk, no file. Said once.
-   */
-  void keepBody(in AString aDirectory, in AString aName, in unsigned long long aMaxSize);
-
-  /**
-   * The bytes of all the KEEP chunks, those over the cap too.
-   */
-  readonly attribute unsigned long long bodySize;
-
-  /**
-   * The copy could not be made for a chunk (the tee or the queue was not there). Not: the body went over the cap, nor: it was given up.
-   */
-  readonly attribute boolean bodyLost;
-
-  /**
-   * The copy, handed over once: null when no chunk was copied, or the copy was lost, given up, over its cap, or already taken. Nothing is
-   * copied after it is taken.
-   */
-  nsIJugglerBodyCopy takeBody();
-
-  /**
-   * Nothing is copied from here on. A copy that was not taken is stopped and its file is deleted, on the queue.
-   */
-  void giveUpBody();
-};
-
-/**
  * The bodies of the responses Juggler holds for Network.getResponseBody are files, written without the JavaScript of the parent process
- * copying every chunk: this is the service that puts the traced listener on a channel and cleans up after the files. One serial queue
- * serves the whole browser, so a write is always after the cleanup that came before it.
+ * copying every chunk: this is the service that opens them and cleans up after them. One serial queue serves the whole browser, so a
+ * write is always after the cleanup that came before it.
  */
 [scriptable, uuid(bcc2294e-03c2-47fc-a29e-0ea85067e4f9)]
 interface nsIJugglerBodyTee : nsISupports
 {
   /**
-   * Puts a listener of this component on aChannel (SetNewListener, with no content conversion asked). The listener's original listener is
-   * aOriginal when given, else the listener the channel gave back.
+   * A copy that writes to aPath (the folder is made when it is not there) and goes on to aOriginalListener.
    */
-  nsIJugglerTracedListener trace(in nsITraceableChannel aChannel, in nsIJugglerTracedObserver aObserver, [optional] in nsIStreamListener aOriginal);
+  nsIJugglerBodyCopy open(in AString aPath, in nsIStreamListener aOriginalListener);
 
   /**
    * Removes a folder with everything in it, on the queue, after what was queued before it. Never rejected: the promise says with a boolean

@@ -58,8 +58,7 @@ after(async () => {
 const chunks = Array.from({ length: 12 }, (_, i) => Buffer.from(Array.from({ length: 700 + i }, (_, j) => (i * 31 + j * 7) & 255)).toString('latin1'));
 const whole = Buffer.from(chunks.join(''), 'latin1');
 
-// A response of the page, from its start to its stop; `before` runs just before it starts (the folder of its body is named at its
-// start), `afterFirstChunk` after its first chunk.
+// A response of the page, from its start to its stop; `before` runs once it started, `afterFirstChunk` after its first chunk.
 // What the page's listener saw, and what the client heard, come back with the request.
 async function respond(page, name, { before = () => {}, afterFirstChunk = () => {} } = {}) {
   const events = [];
@@ -78,8 +77,8 @@ async function respond(page, name, { before = () => {}, afterFirstChunk = () => 
   page.pageNetwork.on(PageNetwork.Events.RequestFinished, (event, payload) => finished.push(payload));
   Services.obs.notifyObservers(channel, 'http-on-modify-request');
   engine.offerToInterceptController(channel);
-  before();
   channel.listener.onStartRequest(channel);
+  before();
   let offset = 0;
   chunks.forEach((chunk, i) => {
     channel.listener.onDataAvailable(channel, { data: chunk }, offset, chunk.length);

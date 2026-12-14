@@ -4,6 +4,7 @@
 
 #include "StealthSessionResolver.h"
 
+#include "TRRQuery.h"
 #include "TRRService.h"
 #include "StealthExitFamily.h"
 #include "mozilla/Maybe.h"
@@ -156,24 +157,30 @@ void StealthApplySessionFlags(const nsACString& aHost,
   }
 }
 
+// The reason is a connection failure that the server did not answer and the
+// time did not cut short.
+static bool IsRetriedConnectionFailure(TRRSkippedReason aReason) {
+  return IsConnectionFailedTRRSkipReason(aReason) &&
+         aReason != TRRSkippedReason::TRR_TIMEOUT &&
+         aReason != TRRSkippedReason::TRR_NET_TIMEOUT &&
+         aReason != TRRSkippedReason::TRR_SERVER_RESPONSE_ERR;
+}
+
 bool StealthSessionShouldRetryTRR(nsIRequest::TRRMode aMode,
                                   bool aTrrServerEmpty, bool aContextHasProxy,
                                   int32_t aTrrAttempts,
                                   nsresult aFirstAttemptStatus,
-                                  nsresult aChannelStatus,
-                                  TRRSkippedReason aSkipReason) {
+                                  nsresult aChannelStatus, uint16_t aAf,
+                                  TRRSkippedReason aAReason,
+                                  TRRSkippedReason aAAAAReason) {
   // The lookup of the session, on its first attempt.
   if (aMode != nsIRequest::TRR_ONLY_MODE || !aTrrServerEmpty ||
       !aContextHasProxy || aTrrAttempts != 1) {
     return false;
   }
-  // The name is resolved, even when one of the two TRR requests of a lookup
-  // has its channel failed.
-  if (NS_SUCCEEDED(aFirstAttemptStatus)) {
-    return false;
-  }
-  // The DoH request got no answer from the server.
-  if (NS_SUCCEEDED(aChannelStatus)) {
+  // A lookup that failed, and not for a name the server answered for.
+  if (NS_SUCCEEDED(aFirstAttemptStatus) ||
+      aFirstAttemptStatus == NS_ERROR_DEFINITIVE_UNKNOWN_HOST) {
     return false;
   }
   // Authentication of the proxy is Mozilla's own retry, right after the hook.
@@ -181,32 +188,38 @@ bool StealthSessionShouldRetryTRR(nsIRequest::TRRMode aMode,
       aChannelStatus == NS_ERROR_PROXY_AUTHENTICATION_FAILED) {
     return false;
   }
-  // A cancellation, and the timeout of the request, are not retried.
-  if (aChannelStatus == NS_BINDING_ABORTED || aChannelStatus == NS_ERROR_ABORT ||
-      aChannelStatus == NS_ERROR_NET_TIMEOUT_EXTERNAL ||
-      aSkipReason == TRRSkippedReason::TRR_REQ_CANCELLED ||
-      aSkipReason == TRRSkippedReason::TRR_TIMEOUT) {
-    return false;
-  }
-  // The server answered: not asked again.
-  switch (aSkipReason) {
-    case TRRSkippedReason::TRR_NXDOMAIN:
-    case TRRSkippedReason::TRR_NO_ANSWERS:
-    case TRRSkippedReason::TRR_RCODE_FAIL:
-    case TRRSkippedReason::TRR_DECODE_FAILED:
-    case TRRSkippedReason::TRR_SERVER_RESPONSE_ERR:
-      return false;
+  // The reason that decides the lookup, by family, as TRRQuery decides it.
+  switch (aAf) {
+    case PR_AF_INET:
+      return IsRetriedConnectionFailure(aAReason);
+    case PR_AF_INET6:
+      return IsRetriedConnectionFailure(aAAAAReason);
+    case PR_AF_UNSPEC:
+      return IsRetriedConnectionFailure(aAReason) ||
+             IsRetriedConnectionFailure(aAAAAReason);
     default:
-      return true;
+      return false;
+  }
+}
+
+void StealthTRRQueryReasons(DataMutex<RefPtr<TRRQuery>>& aQuery,
+                            TRRSkippedReason* aAReason,
+                            TRRSkippedReason* aAAAAReason) {
+  *aAReason = TRRSkippedReason::TRR_UNSET;
+  *aAAAAReason = TRRSkippedReason::TRR_UNSET;
+  auto query = aQuery.Lock();
+  if (query.ref()) {
+    *aAReason = query.ref()->mTRRAFailReason;
+    *aAAAAReason = query.ref()->mTRRAAAAFailReason;
   }
 }
 
 bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
                             const nsACString& aTrrServer,
                             const nsACString& aOriginSuffix,
-                            int32_t aTrrAttempts,
+                            int32_t aTrrAttempts, uint16_t aAf,
+                            DataMutex<RefPtr<TRRQuery>>& aQuery,
                             nsresult aFirstAttemptStatus,
-                            TRRSkippedReason aFirstAttemptSkipReason,
                             nsresult aChannelStatus) {
   nsAutoCString contexts;
   {
@@ -216,10 +229,13 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
   const Maybe<OriginAttributes> context =
       StealthTRRContextOfSuffix(aOriginSuffix);
   const uint32_t contextId = context ? context->mUserContextId : 0;
+  TRRSkippedReason reasonA;
+  TRRSkippedReason reasonAAAA;
+  StealthTRRQueryReasons(aQuery, &reasonA, &reasonAAAA);
   return StealthSessionShouldRetryTRR(
       aMode, aTrrServer.IsEmpty(), StealthContextHasProxy(contextId, contexts),
-      aTrrAttempts, aFirstAttemptStatus, aChannelStatus,
-      aFirstAttemptSkipReason);
+      aTrrAttempts, aFirstAttemptStatus, aChannelStatus, aAf, reasonA,
+      reasonAAAA);
 }
 
 bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, uint32_t aUserContextId,

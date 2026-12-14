@@ -12,8 +12,10 @@
 #include "../../base/StealthExitFamily.h"
 #include "StealthSessionResolver.h"
 #include "TRRLoadInfo.h"
+#include "TRRQuery.h"
 #include "TRRService.h"
 #include "gtest/gtest.h"
+#include "mozilla/DataMutex.h"
 #include "mozilla/Monitor.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
@@ -626,18 +628,24 @@ TEST(TestStealthSessionResolver, ACancelledLookupOfAContextWithoutIPv6IsFoundByI
   dnsOverride->ClearHostOverride(kHost);
 }
 
-// A lookup of a context with a proxy whose DoH request got no answer from the server is tried once more, and a lookup
-// the server answered is not. The first status of the lookup (NS_ERROR_UNKNOWN_HOST for NXDOMAIN and for a failed
-// channel alike) tells them apart no better than the pair of the skip reason and the status of the channel does, so the
-// function reads those two.
+// A lookup of a context with a proxy whose DoH request failed to connect is tried once more, and a lookup the server
+// answered, or that ran out of time, is not. The lookup decides by the reason TRRQuery keeps for each type it asked for
+// (the A request and the AAAA request), by the family of the lookup, never by the channel of the last request that
+// completed: after a failed A request TRRQuery sends an AAAA request that closes last with a channel in order.
 namespace {
 
-// The lookup of the session on its first attempt, the way the resolver passes it: the answer of the function for one
-// channel status and one skip reason.
-bool Retries(nsresult aChannelStatus, TRRSkippedReason aSkipReason) {
-  return StealthSessionShouldRetryTRR(nsIRequest::TRR_ONLY_MODE, true, true, 1,
-                                      NS_ERROR_UNKNOWN_HOST, aChannelStatus,
-                                      aSkipReason);
+// The lookup of the session on its first attempt, the way the hook passes it: the answer of the pure function for one
+// family, one pair of reasons, one status of the lookup and the channel of the last request.
+bool Retries(uint16_t aAf, TRRSkippedReason aAReason, TRRSkippedReason aAAAAReason,
+             nsresult aStatus = NS_ERROR_UNKNOWN_HOST, nsresult aChannelStatus = NS_OK) {
+  return StealthSessionShouldRetryTRR(nsIRequest::TRR_ONLY_MODE, true, true, 1, aStatus, aChannelStatus, aAf,
+                                      aAReason, aAAAAReason);
+}
+
+// A lookup for IPv4 whose A request has this reason and whose AAAA request answered with no answers.
+bool RetriesForA(TRRSkippedReason aAReason, nsresult aStatus = NS_ERROR_UNKNOWN_HOST,
+                 nsresult aChannelStatus = NS_OK) {
+  return Retries(PR_AF_INET, aAReason, TRRSkippedReason::TRR_NO_ANSWERS, aStatus, aChannelStatus);
 }
 
 struct FailureCase {
@@ -646,11 +654,137 @@ struct FailureCase {
   TRRSkippedReason mSkipReason;
 };
 
+// The hook function with the TRRQuery of the record: a DataMutex holding a TRRQuery whose two reasons are set.
+void WithQuery(TRRSkippedReason aAReason, TRRSkippedReason aAAAAReason,
+               mozilla::DataMutex<RefPtr<TRRQuery>>& aOut) {
+  RefPtr<TRRQuery> query = new TRRQuery(nullptr, nullptr);
+  query->mTRRAFailReason = aAReason;
+  query->mTRRAAAAFailReason = aAAAAReason;
+  auto lock = aOut.Lock();
+  lock.ref() = query;
+}
+
 }  // namespace
 
+// The case that was lost: an IPv4 lookup whose A request failed on the proxy's CONNECT (502), then the AAAA check that
+// TRRQuery sends closed last with the channel in order. The channel of the last request is NS_OK and says nothing;
+// the A request's reason says the connection failed.
+TEST(TestStealthSessionResolver, AnIPv4LookupWhoseARequestFailedToConnectIsRetriedAlthoughTheAAAACheckClosedLastWithAChannelInOrder)
+{
+  EXPECT_TRUE(Retries(PR_AF_INET, TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE, TRRSkippedReason::TRR_NO_ANSWERS,
+                      NS_ERROR_UNKNOWN_HOST, NS_OK));
+}
+
+// The deciding reason is the one of the family of the lookup, as TRRQuery decides it.
+TEST(TestStealthSessionResolver, TheReasonThatDecidesIsTheOneOfTheFamilyOfTheLookup)
+{
+  const TRRSkippedReason refused = TRRSkippedReason::TRR_NET_REFUSED;
+  const TRRSkippedReason none = TRRSkippedReason::TRR_NO_ANSWERS;
+  // Either of the two decides an unspecified family.
+  EXPECT_TRUE(Retries(PR_AF_UNSPEC, refused, none)) << "A refused, AAAA no answers";
+  EXPECT_TRUE(Retries(PR_AF_UNSPEC, none, refused)) << "A no answers, AAAA refused";
+  EXPECT_FALSE(Retries(PR_AF_UNSPEC, none, none));
+  // IPv4: the A request.
+  EXPECT_TRUE(Retries(PR_AF_INET, refused, none));
+  EXPECT_FALSE(Retries(PR_AF_INET, none, refused)) << "the AAAA request is not the one that decides IPv4";
+  // IPv6: the AAAA request.
+  EXPECT_TRUE(Retries(PR_AF_INET6, none, refused));
+  EXPECT_FALSE(Retries(PR_AF_INET6, refused, none)) << "the A request is not the one that decides IPv6";
+  // Any other family decides nothing.
+  EXPECT_FALSE(Retries(0xffff, refused, refused));
+}
+
+// The SOCKS refusal of the proxy is a connection failure.
+TEST(TestStealthSessionResolver, ARefusalOfTheSocksProxyIsRetried)
+{
+  EXPECT_TRUE(RetriesForA(TRRSkippedReason::TRR_NET_REFUSED));
+}
+
+// The time ran out, or the server answered: not asked again.
+TEST(TestStealthSessionResolver, ATimeoutAndAnAnswerOfTheServerAreNotRetried)
+{
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_TIMEOUT));
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_NET_TIMEOUT));
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_SERVER_RESPONSE_ERR));
+  // The same in a failed channel: the reason decides, not the channel.
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_TIMEOUT, NS_ERROR_UNKNOWN_HOST, NS_ERROR_NET_TIMEOUT_EXTERNAL));
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_SERVER_RESPONSE_ERR, NS_ERROR_UNKNOWN_HOST, NS_ERROR_NET_RESET));
+  // The control: the same call with a connection failure is retried.
+  EXPECT_TRUE(RetriesForA(TRRSkippedReason::TRR_NET_RESET, NS_ERROR_UNKNOWN_HOST, NS_ERROR_NET_RESET));
+}
+
+// A name the server answered for (TRRQuery gives it NS_ERROR_DEFINITIVE_UNKNOWN_HOST) is not asked again, whatever the
+// reason of the A request.
+TEST(TestStealthSessionResolver, ADefinitiveUnknownHostIsNotRetried)
+{
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE, NS_ERROR_DEFINITIVE_UNKNOWN_HOST));
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_NET_REFUSED, NS_ERROR_DEFINITIVE_UNKNOWN_HOST));
+  EXPECT_TRUE(RetriesForA(TRRSkippedReason::TRR_NET_REFUSED, NS_ERROR_UNKNOWN_HOST)) << "the control";
+}
+
+// The authentication errors of the proxy are the retry of Mozilla's, which follows the hook.
+TEST(TestStealthSessionResolver, TheAuthenticationOfTheProxyIsLeftToMozilla)
+{
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE, NS_ERROR_UNKNOWN_HOST, NS_ERROR_PROXY_UNAUTHORIZED));
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE, NS_ERROR_UNKNOWN_HOST, NS_ERROR_PROXY_AUTHENTICATION_FAILED));
+  EXPECT_TRUE(RetriesForA(TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE, NS_ERROR_UNKNOWN_HOST, NS_ERROR_PROXY_BAD_GATEWAY))
+      << "the control: another channel error with the same reason";
+}
+
+// A name that resolved is not retried, whatever the reasons.
+TEST(TestStealthSessionResolver, ANameThatResolvedIsNotRetriedWhateverTheReasons)
+{
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_NET_RESET, NS_OK));
+  EXPECT_FALSE(Retries(PR_AF_UNSPEC, TRRSkippedReason::TRR_NET_REFUSED, TRRSkippedReason::TRR_NET_REFUSED, NS_OK, NS_ERROR_NET_RESET));
+  EXPECT_FALSE(Retries(PR_AF_INET6, TRRSkippedReason::TRR_UNSET, TRRSkippedReason::TRR_FAILED, NS_OK));
+}
+
+// A cancellation is TRR_REQ_CANCELLED, recorded by TRR::Cancel before the channel reports anything: it is no connection
+// failure, whatever the channel.
+TEST(TestStealthSessionResolver, ACancellationIsNotRetried)
+{
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_REQ_CANCELLED));
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_REQ_CANCELLED, NS_ERROR_UNKNOWN_HOST, NS_ERROR_ABORT));
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_REQ_CANCELLED, NS_ERROR_UNKNOWN_HOST, NS_BINDING_ABORTED));
+}
+
+// A request that was not made, or that has no reason, is not a connection failure.
+TEST(TestStealthSessionResolver, ALookupWithNoReasonIsNotRetried)
+{
+  EXPECT_FALSE(Retries(PR_AF_INET, TRRSkippedReason::TRR_UNSET, TRRSkippedReason::TRR_UNSET));
+  EXPECT_FALSE(Retries(PR_AF_UNSPEC, TRRSkippedReason::TRR_UNSET, TRRSkippedReason::TRR_UNSET));
+}
+
+// The A request's reason decides an IPv4 lookup for every value of the enum: exactly the connection failures that are
+// not a timeout and not an answer of the server.
+TEST(TestStealthSessionResolver, OnlyTheEightConnectionFailuresOfTheARequestAreRetried)
+{
+  const TRRSkippedReason retried[] = {
+      TRRSkippedReason::TRR_FAILED,
+      TRRSkippedReason::TRR_CHANNEL_DNS_FAIL,
+      TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE,
+      TRRSkippedReason::TRR_SEND_FAILED,
+      TRRSkippedReason::TRR_NET_RESET,
+      TRRSkippedReason::TRR_NET_REFUSED,
+      TRRSkippedReason::TRR_NET_INTERRUPT,
+      TRRSkippedReason::TRR_NET_INADEQ_SEQURITY,
+  };
+  for (uint32_t value = 0; value <= static_cast<uint32_t>(TRRSkippedReason::eLAST_VALUE); value++) {
+    const TRRSkippedReason reason = static_cast<TRRSkippedReason>(value);
+    bool expected = false;
+    for (TRRSkippedReason r : retried) {
+      if (r == reason) {
+        expected = true;
+      }
+    }
+    EXPECT_EQ(RetriesForA(reason), expected) << "reason " << value;
+  }
+}
+
 // The cases of the map of the failures of the channel: what the proxy or the connection did, the status the channel
-// reports and the skip reason TRR::OnStartRequest or TRR::OnStopRequest gave it.
-TEST(TestStealthSessionResolver, AFailureOfTheChannelIsRetried)
+// reports and the reason TRR::OnStartRequest or TRR::OnStopRequest gave it. Each is retried when the failed request is
+// the last (its channel is the last channel) and when the AAAA check closed after it (the last channel is in order).
+TEST(TestStealthSessionResolver, AFailureOfTheChannelIsRetriedWhicheverRequestClosedLast)
 {
   const FailureCase cases[] = {
       {"CONNECT answered 502", NS_ERROR_PROXY_BAD_GATEWAY,
@@ -681,102 +815,86 @@ TEST(TestStealthSessionResolver, AFailureOfTheChannelIsRetried)
        TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE},
   };
   for (const FailureCase& c : cases) {
-    EXPECT_TRUE(Retries(c.mChannelStatus, c.mSkipReason)) << c.mName;
+    EXPECT_TRUE(RetriesForA(c.mSkipReason, NS_ERROR_UNKNOWN_HOST, NS_OK)) << c.mName << ": the AAAA check closed last";
+    EXPECT_TRUE(RetriesForA(c.mSkipReason, NS_ERROR_UNKNOWN_HOST, c.mChannelStatus)) << c.mName << ": the failure closed last";
   }
-}
-
-// The channel went well: the server answered, with an answer that says no. None of its answers is asked again.
-TEST(TestStealthSessionResolver, AnAnswerOfTheServerIsNotRetried)
-{
-  const TRRSkippedReason answers[] = {
-      TRRSkippedReason::TRR_NXDOMAIN,
-      TRRSkippedReason::TRR_NO_ANSWERS,
-      TRRSkippedReason::TRR_RCODE_FAIL,
-      TRRSkippedReason::TRR_DECODE_FAILED,
-      TRRSkippedReason::TRR_SERVER_RESPONSE_ERR,
-      // A content type that is not DNS: TRR::FailData names it TRR_FAILED.
-      TRRSkippedReason::TRR_FAILED,
-  };
-  for (TRRSkippedReason reason : answers) {
-    EXPECT_FALSE(Retries(NS_OK, reason)) << "skip reason " << static_cast<int>(reason);
-  }
-}
-
-// An answer of the server is not asked again even when the channel reports a failure beside it.
-TEST(TestStealthSessionResolver, AServerAnswerWinsOverAChannelFailureThatComesWithIt)
-{
-  const TRRSkippedReason answers[] = {
-      TRRSkippedReason::TRR_NXDOMAIN,
-      TRRSkippedReason::TRR_NO_ANSWERS,
-      TRRSkippedReason::TRR_RCODE_FAIL,
-      TRRSkippedReason::TRR_DECODE_FAILED,
-      TRRSkippedReason::TRR_SERVER_RESPONSE_ERR,
-  };
-  for (TRRSkippedReason reason : answers) {
-    EXPECT_FALSE(Retries(NS_ERROR_NET_RESET, reason)) << "skip reason " << static_cast<int>(reason);
-  }
-}
-
-// The authentication errors of the proxy are the retry of Mozilla's, which follows the hook.
-TEST(TestStealthSessionResolver, TheAuthenticationOfTheProxyIsLeftToMozilla)
-{
-  EXPECT_FALSE(Retries(NS_ERROR_PROXY_UNAUTHORIZED, TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE));
-  EXPECT_FALSE(Retries(NS_ERROR_PROXY_AUTHENTICATION_FAILED, TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE));
-}
-
-TEST(TestStealthSessionResolver, ACancellationIsNotRetried)
-{
-  EXPECT_FALSE(Retries(NS_ERROR_ABORT, TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE));
-  EXPECT_FALSE(Retries(NS_BINDING_ABORTED, TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE));
-  // The resolver cancels the request: TRR::Cancel records this reason first, whatever status the channel then reports.
-  EXPECT_FALSE(Retries(NS_ERROR_NET_RESET, TRRSkippedReason::TRR_REQ_CANCELLED));
-  EXPECT_FALSE(Retries(NS_ERROR_ABORT, TRRSkippedReason::TRR_REQ_CANCELLED));
-}
-
-TEST(TestStealthSessionResolver, TheTimeoutOfTheRequestIsNotRetried)
-{
-  EXPECT_FALSE(Retries(NS_ERROR_NET_TIMEOUT_EXTERNAL, TRRSkippedReason::TRR_TIMEOUT));
-  EXPECT_FALSE(Retries(NS_ERROR_NET_TIMEOUT_EXTERNAL, TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE));
-  EXPECT_FALSE(Retries(NS_ERROR_NET_RESET, TRRSkippedReason::TRR_TIMEOUT));
 }
 
 // One retry, on the first attempt only.
 TEST(TestStealthSessionResolver, OnlyTheFirstAttemptIsRetried)
 {
-  const nsresult status = NS_ERROR_NET_RESET;
   const TRRSkippedReason reason = TRRSkippedReason::TRR_NET_RESET;
-  EXPECT_TRUE(StealthSessionShouldRetryTRR(nsIRequest::TRR_ONLY_MODE, true, true, 1, NS_ERROR_UNKNOWN_HOST, status, reason));
-  EXPECT_FALSE(StealthSessionShouldRetryTRR(nsIRequest::TRR_ONLY_MODE, true, true, 2, NS_ERROR_UNKNOWN_HOST, status, reason)) << "the retry is not retried";
-  EXPECT_FALSE(StealthSessionShouldRetryTRR(nsIRequest::TRR_ONLY_MODE, true, true, 3, NS_ERROR_UNKNOWN_HOST, status, reason));
-  EXPECT_FALSE(StealthSessionShouldRetryTRR(nsIRequest::TRR_ONLY_MODE, true, true, 0, NS_ERROR_UNKNOWN_HOST, status, reason)) << "no attempt was made";
+  auto attempt = [&](int32_t aAttempts) {
+    return StealthSessionShouldRetryTRR(nsIRequest::TRR_ONLY_MODE, true, true, aAttempts, NS_ERROR_UNKNOWN_HOST, NS_OK,
+                                        PR_AF_INET, reason, TRRSkippedReason::TRR_NO_ANSWERS);
+  };
+  EXPECT_TRUE(attempt(1));
+  EXPECT_FALSE(attempt(2)) << "the retry is not retried";
+  EXPECT_FALSE(attempt(3));
+  EXPECT_FALSE(attempt(0)) << "no attempt was made";
 }
 
-// The lookups that are not the session's are left to Mozilla: the function says no for each of them, with the channel
-// failing in the same way as the case that is retried.
+// The lookups that are not the session's are left to Mozilla: the function says no for each of them, with the reasons of
+// the case that is retried.
 TEST(TestStealthSessionResolver, ALookupThatIsNotTheSessionsIsNotTouched)
 {
-  const nsresult status = NS_ERROR_NET_RESET;
   const TRRSkippedReason reason = TRRSkippedReason::TRR_NET_RESET;
-  ASSERT_TRUE(StealthSessionShouldRetryTRR(nsIRequest::TRR_ONLY_MODE, true, true, 1, NS_ERROR_UNKNOWN_HOST, status, reason)) << "the control: this one is retried";
-  EXPECT_FALSE(StealthSessionShouldRetryTRR(nsIRequest::TRR_ONLY_MODE, true, false, 1, NS_ERROR_UNKNOWN_HOST, status, reason)) << "a context without a proxy";
-  EXPECT_FALSE(StealthSessionShouldRetryTRR(nsIRequest::TRR_ONLY_MODE, false, true, 1, NS_ERROR_UNKNOWN_HOST, status, reason)) << "a TRR server of its own";
-  EXPECT_FALSE(StealthSessionShouldRetryTRR(nsIRequest::TRR_FIRST_MODE, true, true, 1, NS_ERROR_UNKNOWN_HOST, status, reason));
-  EXPECT_FALSE(StealthSessionShouldRetryTRR(nsIRequest::TRR_DEFAULT_MODE, true, true, 1, NS_ERROR_UNKNOWN_HOST, status, reason));
-  EXPECT_FALSE(StealthSessionShouldRetryTRR(nsIRequest::TRR_DISABLED_MODE, true, true, 1, NS_ERROR_UNKNOWN_HOST, status, reason));
+  const TRRSkippedReason other = TRRSkippedReason::TRR_NO_ANSWERS;
+  auto lookup = [&](nsIRequest::TRRMode aMode, bool aServerEmpty, bool aHasProxy) {
+    return StealthSessionShouldRetryTRR(aMode, aServerEmpty, aHasProxy, 1, NS_ERROR_UNKNOWN_HOST, NS_OK, PR_AF_INET,
+                                        reason, other);
+  };
+  ASSERT_TRUE(lookup(nsIRequest::TRR_ONLY_MODE, true, true)) << "the control: this one is retried";
+  EXPECT_FALSE(lookup(nsIRequest::TRR_ONLY_MODE, true, false)) << "a context without a proxy";
+  EXPECT_FALSE(lookup(nsIRequest::TRR_ONLY_MODE, false, true)) << "a TRR server of its own";
+  EXPECT_FALSE(lookup(nsIRequest::TRR_FIRST_MODE, true, true));
+  EXPECT_FALSE(lookup(nsIRequest::TRR_DEFAULT_MODE, true, true));
+  EXPECT_FALSE(lookup(nsIRequest::TRR_DISABLED_MODE, true, true));
 }
 
-// The function the hook calls reads the context from the origin suffix and the list from the pref: the same lookup, with
-// the same failed channel, is retried for a context with a proxy and not for one without.
-TEST(TestStealthSessionResolver, TheHookReadsTheContextOfTheLookupFromItsSuffixAndThePref)
+// The reader gives back the two reasons of a TRRQuery, and TRR_UNSET twice when the record has none.
+TEST(TestStealthSessionResolver, TheReaderGivesBackTheTwoReasonsOfTheTRRQueryAndUnsetWhenThereIsNone)
+{
+  mozilla::DataMutex<RefPtr<TRRQuery>> held("TestStealthSessionResolver.held");
+  WithQuery(TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE, TRRSkippedReason::TRR_NO_ANSWERS, held);
+  TRRSkippedReason a = TRRSkippedReason::TRR_OK;
+  TRRSkippedReason aaaa = TRRSkippedReason::TRR_OK;
+  StealthTRRQueryReasons(held, &a, &aaaa);
+  EXPECT_EQ(a, TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE);
+  EXPECT_EQ(aaaa, TRRSkippedReason::TRR_NO_ANSWERS);
+
+  // The lock is released: a second read, and the swap of the query as DoRetryTRR does it, go through.
+  StealthTRRQueryReasons(held, &a, &aaaa);
+  EXPECT_EQ(a, TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE);
+  {
+    auto lock = held.Lock();
+    lock.ref() = nullptr;
+  }
+  StealthTRRQueryReasons(held, &a, &aaaa);
+  EXPECT_EQ(a, TRRSkippedReason::TRR_UNSET);
+  EXPECT_EQ(aaaa, TRRSkippedReason::TRR_UNSET);
+
+  mozilla::DataMutex<RefPtr<TRRQuery>> empty("TestStealthSessionResolver.empty");
+  a = aaaa = TRRSkippedReason::TRR_OK;
+  StealthTRRQueryReasons(empty, &a, &aaaa);
+  EXPECT_EQ(a, TRRSkippedReason::TRR_UNSET);
+  EXPECT_EQ(aaaa, TRRSkippedReason::TRR_UNSET);
+}
+
+// The function the hook calls reads the context from the origin suffix, the list from the pref and the reasons from the
+// TRRQuery of the record: the same lookup, with the case that was lost, is retried for a context with a proxy and not
+// for one without.
+TEST(TestStealthSessionResolver, TheHookReadsTheContextOfTheLookupFromItsSuffixAndThePrefAndTheReasonsFromItsTRRQuery)
 {
   nsAutoCString old;
   const bool hadValue = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.contexts", old));
-  const nsresult status = NS_ERROR_NET_RESET;
-  const TRRSkippedReason reason = TRRSkippedReason::TRR_NET_RESET;
   const nsCString noServer;
+  mozilla::DataMutex<RefPtr<TRRQuery>> query("TestStealthSessionResolver.query");
+  WithQuery(TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE, TRRSkippedReason::TRR_NO_ANSWERS, query);
 
   auto retried = [&](const nsACString& aSuffix, int32_t aAttempts = 1) {
-    return StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, noServer, aSuffix, aAttempts, NS_ERROR_UNKNOWN_HOST, reason, status);
+    return StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, noServer, aSuffix, aAttempts, PR_AF_INET, query,
+                                  NS_ERROR_UNKNOWN_HOST, NS_OK);
   };
 
   ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
@@ -802,33 +920,19 @@ TEST(TestStealthSessionResolver, TheHookReadsTheContextOfTheLookupFromItsSuffixA
   EXPECT_FALSE(retried("^userContextId=6"_ns));
 
   // A TRR server of its own is not the session's, in whatever context.
-  EXPECT_FALSE(StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, "https://doh.example/dns-query"_ns, "^userContextId=8"_ns, 1, NS_ERROR_UNKNOWN_HOST, reason, status));
-  // A server that answered is not asked again, whatever the context.
-  EXPECT_FALSE(StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, noServer, "^userContextId=8"_ns, 1, NS_ERROR_UNKNOWN_HOST, TRRSkippedReason::TRR_NXDOMAIN, NS_OK));
+  EXPECT_FALSE(StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, "https://doh.example/dns-query"_ns, "^userContextId=8"_ns, 1,
+                                      PR_AF_INET, query, NS_ERROR_UNKNOWN_HOST, NS_OK));
+  // A lookup that resolved is not retried, whatever the reasons.
+  EXPECT_FALSE(StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, noServer, "^userContextId=8"_ns, 1, PR_AF_INET, query,
+                                      NS_OK, NS_OK));
+  // The family decides which reason counts: the AAAA reason of this query is no connection failure.
+  EXPECT_FALSE(StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, noServer, "^userContextId=8"_ns, 1, PR_AF_INET6, query,
+                                      NS_ERROR_UNKNOWN_HOST, NS_OK));
+  // The same call with no TRRQuery on the record has no reason and is not retried.
+  mozilla::DataMutex<RefPtr<TRRQuery>> empty("TestStealthSessionResolver.emptyquery");
+  EXPECT_FALSE(StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, noServer, "^userContextId=8"_ns, 1, PR_AF_INET, empty,
+                                      NS_ERROR_UNKNOWN_HOST, NS_OK));
 
-  if (hadValue) {
-    Preferences::SetCString("network.trr.stealth.contexts", old);
-  } else {
-    Preferences::ClearUser("network.trr.stealth.contexts");
-  }
-}
-
-// MaybeRetryTRRLookup is called also for a lookup that succeeded: with A and AAAA the status of the lookup can be OK
-// while the channel status and the skip reason are those of the last of the two requests, failed.
-TEST(TestStealthSessionResolver, ANameThatResolvedIsNotRetriedWhateverTheChannelOfTheOtherFamily)
-{
-  const nsresult channel = NS_ERROR_NET_RESET;
-  const TRRSkippedReason reason = TRRSkippedReason::TRR_NET_RESET;
-  EXPECT_FALSE(StealthSessionShouldRetryTRR(nsIRequest::TRR_ONLY_MODE, true, true, 1, NS_OK, channel, reason));
-  // The control: the same channel, with the lookup failed, is retried.
-  EXPECT_TRUE(StealthSessionShouldRetryTRR(nsIRequest::TRR_ONLY_MODE, true, true, 1, NS_ERROR_UNKNOWN_HOST, channel, reason));
-
-  nsAutoCString old;
-  const bool hadValue = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.contexts", old));
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6"_ns), NS_OK);
-  const nsCString noServer;
-  EXPECT_FALSE(StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, noServer, "^userContextId=6"_ns, 1, NS_OK, reason, channel));
-  EXPECT_TRUE(StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, noServer, "^userContextId=6"_ns, 1, NS_ERROR_UNKNOWN_HOST, reason, channel));
   if (hadValue) {
     Preferences::SetCString("network.trr.stealth.contexts", old);
   } else {

@@ -5,6 +5,8 @@
 #ifndef mozilla_net_StealthSessionResolver_h
 #define mozilla_net_StealthSessionResolver_h
 
+#include "mozilla/DataMutex.h"
+#include "mozilla/RefPtr.h"
 #include "nsError.h"
 #include "nsIDNSService.h"
 #include "nsIRequest.h"
@@ -16,6 +18,8 @@ class OriginAttributes;
 }
 
 namespace mozilla::net {
+
+class TRRQuery;
 
 /**
  * A lookup is answered by DoH or by the host's resolver according to the user
@@ -117,56 +121,75 @@ void StealthApplySessionFlags(const nsACString& aHost,
 
 /**
  * Whether the host resolver tries once more a lookup of a context with a proxy
- * whose DoH request failed, pure. Its answer is true when ALL of these hold:
+ * whose DoH request failed to connect, pure. Its answer is true when ALL of
+ * these hold:
  *  - the lookup is the session's: its effective mode is TRR_ONLY (aMode), it
  *    asks for no TRR server of its own (aTrrServerEmpty) and its context has a
  *    proxy (aContextHasProxy);
  *  - it is the first attempt (aTrrAttempts is 1): one retry, never a second;
- *  - the lookup failed (NS_FAILED(aFirstAttemptStatus)): the resolver asks
- *    also when the lookup succeeded, and with A and AAAA the status of the
- *    lookup can be OK while the channel status is the one of the last request,
- *    failed: a name that resolved is not tried again;
- *  - the channel failed, which is the DoH request getting no answer from the
- *    server (NS_FAILED(aChannelStatus)): a refused or reset connection, a proxy
- *    that answers the CONNECT with an error, a connection closed before or in
- *    the middle of the response, or the proxy's own error such as a 400, 404 or
- *    500 that the channel reports as a host that is not found;
- *  - the channel status is none of the proxy authentication errors (Mozilla's
- *    own retry follows the hook), none of the cancellations (NS_ERROR_ABORT,
- *    NS_BINDING_ABORTED, the skip reason TRR_REQ_CANCELLED) and not the timeout
- *    of the request (NS_ERROR_NET_TIMEOUT_EXTERNAL, TRR_TIMEOUT);
- *  - the skip reason is none of the answers of the server (TRR_NXDOMAIN,
- *    TRR_NO_ANSWERS, TRR_RCODE_FAIL, TRR_DECODE_FAILED, TRR_SERVER_RESPONSE_ERR):
- *    a server that answered is not asked again, whatever the channel says.
- * The first status of the lookup tells only whether the lookup failed: NXDOMAIN
- * and a failed channel share NS_ERROR_UNKNOWN_HOST, so the pair of the skip
- * reason and the status of the channel is what tells them apart.
+ *  - the lookup failed (NS_FAILED(aFirstAttemptStatus)) and its status is not
+ *    NS_ERROR_DEFINITIVE_UNKNOWN_HOST, which TRRQuery gives to a name the
+ *    server answered for;
+ *  - the channel of the last request that completed (aChannelStatus) is none
+ *    of the proxy authentication errors (NS_ERROR_PROXY_UNAUTHORIZED,
+ *    NS_ERROR_PROXY_AUTHENTICATION_FAILED): Mozilla's own retry follows the
+ *    hook;
+ *  - the reason that decides the lookup is a connection failure. TRRQuery
+ *    decides by the family of the lookup with the reason of each type it asked
+ *    for: PR_AF_INET reads the reason of the A request (aAReason), PR_AF_INET6
+ *    the one of the AAAA request (aAAAAReason), PR_AF_UNSPEC either of the two,
+ *    and any other family decides nothing. A reason is a connection failure
+ *    when IsConnectionFailedTRRSkipReason says so, except TRR_TIMEOUT and
+ *    TRR_NET_TIMEOUT (the time ran out) and TRR_SERVER_RESPONSE_ERR (the server
+ *    answered). A cancellation is TRR_REQ_CANCELLED, which is none of them.
+ * The reasons are per type, so the AAAA request that TRRQuery sends after a
+ * failed A request, and that closes last with a channel in order, does not
+ * hide the failure of the A request.
  */
 bool StealthSessionShouldRetryTRR(nsIRequest::TRRMode aMode,
                                   bool aTrrServerEmpty, bool aContextHasProxy,
                                   int32_t aTrrAttempts,
                                   nsresult aFirstAttemptStatus,
-                                  nsresult aChannelStatus,
-                                  TRRSkippedReason aSkipReason);
+                                  nsresult aChannelStatus, uint16_t aAf,
+                                  TRRSkippedReason aAReason,
+                                  TRRSkippedReason aAAAAReason);
+
+/**
+ * The reasons a TRRQuery keeps for its two types: the A request in aAReason
+ * and the AAAA request in aAAAAReason, both TRR_UNSET when the record has no
+ * TRRQuery (nullptr) or the request was not made. Locks the DataMutex of the
+ * record and releases it before returning.
+ * The two members are read without the TRRQuery's own lock (mTrrLock). The
+ * caller is the hook in the host resolver, which runs inside the last
+ * TRRQuery::CompleteLookup, after the count of outstanding requests reached 0:
+ * every write of the two members has happened, and no other request of the
+ * query is left to write them. Mozilla reads them the same way in
+ * TRRQuery::CompleteLookup.
+ */
+void StealthTRRQueryReasons(DataMutex<RefPtr<TRRQuery>>& aQuery,
+                            TRRSkippedReason* aAReason,
+                            TRRSkippedReason* aAAAAReason);
 
 /**
  * The hook of nsHostResolver::MaybeRetryTRRLookup: the fields of the record of
  * the lookup (its effective mode, its TRR server, its origin suffix, its
- * attempts) and the three values the resolver was given about the first
- * attempt (its status, its skip reason, the status of its channel), in the
- * order of MaybeRetryTRRLookup.
+ * attempts, its family, its TRRQuery) and the two values the resolver was given
+ * about the attempt (the status of the lookup and the status of the channel of
+ * the last request), in the order of MaybeRetryTRRLookup.
  * The context comes from the origin suffix as StealthTRRContextOfSuffix reads it
- * (the default context has the id 0), and the list from the pref
- * network.trr.stealth.contexts, as the resolver reads it. Takes no lock, makes
- * no call outside the process: it runs with the lock of the resolver's queue
- * held. Any thread.
+ * (the default context has the id 0), the list from the pref
+ * network.trr.stealth.contexts as the resolver reads it, and the reasons from
+ * StealthTRRQueryReasons. Makes no call outside the process. Takes the lock of
+ * the record's TRRQuery and releases it before returning, in the order of
+ * DoRetryTRR right after the hook: the resolver's queue lock, then the record's
+ * TRRQuery lock. Any thread.
  */
 bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
                             const nsACString& aTrrServer,
                             const nsACString& aOriginSuffix,
-                            int32_t aTrrAttempts,
+                            int32_t aTrrAttempts, uint16_t aAf,
+                            DataMutex<RefPtr<TRRQuery>>& aQuery,
                             nsresult aFirstAttemptStatus,
-                            TRRSkippedReason aFirstAttemptSkipReason,
                             nsresult aChannelStatus);
 
 }  // namespace mozilla::net

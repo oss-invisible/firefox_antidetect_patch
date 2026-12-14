@@ -1,6 +1,6 @@
-// What happens to a chunk of a response body: the traced listener of the request (juggler/bodytee, the stream listener of the channel)
-// hands the stream of the CHANNEL, as it is, to the tee of the copy, and the listener the channel had reads it through the tee. The
-// JavaScript of the parent process reads no byte of it, copies none, and writes none: the copy is written by the service on its queue.
+// What NetworkRequest.onDataAvailable does with a chunk of a response body: it hands the stream of the CHANNEL, as it is, to the tee of
+// the copy (juggler/bodytee), and the tee hands it on to the listener the channel had. The JavaScript of the parent process reads no byte
+// of it, copies none, and writes none: the copy is Mozilla's stream listener tee writing on the queue of the engine.
 //
 // The bytes were read here into an ArrayBuffer, put back into a storage stream (the listener got that one, not the channel's) and
 // written by one IOUtils call per chunk: on a script of 1 MiB, +21 ms on `responseEnd - responseStart`, which a page measures. A site
@@ -10,7 +10,7 @@
 //   b  many chunks: one copy for the response, every chunk goes through its tee, in order, with its offset and count
 //   c  over the cap of one response: the stream goes straight to the listener of the channel, the tee gets no more, the copy is given up
 //   d  a listener that throws takes nothing from the next chunks (the exception is taken as ever)
-//   e  a copy that cannot be asked for (the service refuses keepBody): the stream goes straight to the listener and the body is answered as evicted
+//   e  a copy that cannot be opened (no service, no queue): the stream goes straight to the listener and the body is answered as evicted
 //   f  a tee that fails before it reaches the listener of the channel (the tee of the stream cannot be made): the page still gets every
 //      byte of every chunk, the chunk the tee lost included, and the body is answered as evicted
 //   g  a listener that throws through the tee: the chunk reached it once, and is not given again; the body is kept
@@ -19,7 +19,6 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { buildWorld } from './_engine.mjs';
 
 const world = buildWorld();
@@ -123,13 +122,13 @@ test('a: the tee gets the stream the channel gave, the listener gets it through 
   const { received } = copies[0].copy;
   assert.equal(received.length, 1, 'the tee of the copy is given the chunk');
   assert.equal(received[0].stream, stream, 'the tee is given the stream of the channel itself, not a copy of it');
-  assert.ok(received[0].request === request.channel, 'with the request the channel gave');
+  assert.equal(received[0].request, request.channel);
   assert.equal(received[0].offset, 7);
   assert.equal(received[0].count, 10);
 
   assert.equal(request.seen.length, 1, 'the listener of the page gets the chunk');
   assert.equal(request.seen[0].stream, stream, 'and gets the stream of the channel, not one the product made');
-  assert.ok(request.seen[0].request === request.channel, 'with the request the channel gave');
+  assert.equal(request.seen[0].request, request.channel);
   assert.equal(request.seen[0].offset, 7);
   assert.equal(request.seen[0].count, 10);
 
@@ -182,11 +181,11 @@ test('c: over the cap of a response the stream goes straight to the listener and
   assert.deepEqual(copies[0].copy.received.map(chunk => chunk.stream), [first],
       'the tee got the chunk under the cap and none after it');
   assert.equal(copies[0].copy.stopped, true, 'the copy was given up when the response passed the cap');
+  assert.equal(copies[0].listener, null, 'and its tee is not handed out any more');
   assert.ok([first, second, third].every(stream => stream.productReads === 0), 'the product read none of them');
 
   request.stop();
   await io.whenIdle();
-  assert.equal(fs.existsSync(copies[0].copy.path), false, 'and its file is gone');
   assert.deepEqual(plain(await page.pageNetwork.getResponseBody(request.requestId)), { base64body: '', evicted: true });
 });
 
@@ -202,9 +201,10 @@ test('d: a listener that throws takes nothing from the next chunks', async () =>
   await io.whenIdle();
 });
 
-test('e: a copy that cannot be asked for: the stream goes straight to the listener and the body is answered as evicted', async () => {
+test('e: a copy that cannot be opened: the stream goes straight to the listener and the body is answered as evicted', async () => {
   const page = await newPage('e');
-  bodyTee.hooks.keepBody = () => { throw new Error('NS_ERROR_NOT_AVAILABLE'); };
+  const open_ = bodyTee.open;
+  bodyTee.open = () => { throw new Error('NS_ERROR_NOT_AVAILABLE'); };
   try {
     const request = open(page, 'no-copy');
     const streams = ['one', 'two', 'three'].map(channelStream);
@@ -216,7 +216,7 @@ test('e: a copy that cannot be asked for: the stream goes straight to the listen
     await io.whenIdle();
     assert.deepEqual(plain(await page.pageNetwork.getResponseBody(request.requestId)), { base64body: '', evicted: true });
   } finally {
-    delete bodyTee.hooks.keepBody;
+    bodyTee.open = open_;
   }
 });
 
@@ -235,9 +235,8 @@ test('f: a tee that fails before the listener: the page gets every chunk all the
   }
   assert.deepEqual(request.thrown, [], 'the failure of the tee is taken, never the delivery');
   assert.deepEqual(request.seen.map(chunk => chunk.stream), streams, 'every chunk reached the listener of the page, once, in order');
-  assert.ok(request.seen.every(chunk => chunk.request === request.channel), 'with the request the channel gave');
-  assert.deepEqual(request.seen.map(chunk => [chunk.offset, chunk.count]),
-      streams.map((stream, i) => [i * 5, stream.length]), 'with the offset and the count the channel gave');
+  assert.deepEqual(request.seen.map(chunk => [chunk.request, chunk.offset, chunk.count]),
+      streams.map((stream, i) => [request.channel, i * 5, stream.length]), 'with the request, the offset and the count the channel gave');
   assert.ok(streams.every(stream => stream.productReads === 0), 'the product read none of them');
   assert.equal(copyOf(request)[0].copy.stopped, true, 'the copy was given up');
   request.stop();

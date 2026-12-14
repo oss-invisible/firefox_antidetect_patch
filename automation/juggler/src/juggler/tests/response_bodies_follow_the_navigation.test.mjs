@@ -74,23 +74,11 @@ function request(requestId, navigationId) {
   return { requestId, navigationId, httpChannel: {}, _fulfilled: false };
 }
 
-// The body goes through the traced listener of a channel, which copies it to the file of its request; the copy it hands over goes to the
-// storage with its length, as NetworkRequest does.
-const KEEP = 1;
+// The body goes through the tee of the file of its request, as NetworkRequest does, then is handed to the storage with its length.
 let fileCount = 0;
 function stored(storage, requestId, navigationId, body) {
-  const directory = io.PathUtils.join(io.profile, 'page');
-  const name = `${requestId}-${++fileCount}`;
-  const channel = { listener: { onDataAvailable() {} }, setNewListener(l) { const previous = this.listener; this.listener = l; return previous; } };
-  const traced = bodyTee.trace(channel, {
-    onTracedStart(listener) {
-      listener.route(KEEP);
-      listener.keepBody(directory, name, 10 * MB);
-    },
-  }, null);
-  channel.listener.onStartRequest(channel);
-  channel.listener.onDataAvailable(channel, { data: body }, 0, body.length);
-  const file = new BodyFile(traced.takeBody(), directory, name, null);
+  const file = new BodyFile(io.PathUtils.join(io.profile, 'page'), `${requestId}-${++fileCount}`, null, { onDataAvailable() {} });
+  file.listener.onDataAvailable(null, { data: body }, 0, body.length);
   storage.addResponseBody(request(requestId, navigationId), file, body.length);
 }
 
