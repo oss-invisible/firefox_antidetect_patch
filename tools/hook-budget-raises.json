@@ -490,5 +490,16 @@
   "date": "2026-12-01",
   "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
   "budget": "removed"
+ },
+ {
+  "file": "netwerk/dns/nsHostResolver.cpp",
+  "from": 4,
+  "to": 5,
+  "folder": "network/doh",
+  "reason": "the retry of a failed DoH channel of a session lookup (nsHostResolver::MaybeRetryTRRLookup): the line is the guard of the retry, which calls Mozilla's DoRetryTRR, and the decision is ours (StealthSessionRetryTRR, StealthSessionResolver.cpp); no existing hook of the file runs after the first attempt",
+  "decided_by": "the pm, hook line and diff read and approved 2026-12-14 (source 0b4d812567)",
+  "date": "2026-12-14",
+  "test": "wrapper:tests/test_a_refused_first_doh_connect_is_retried_e2e.py::test_a_refused_first_doh_connect_is_retried",
+  "budget": "hook"
  }
 ]

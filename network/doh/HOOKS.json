@@ -198,6 +198,14 @@
   "test": "gtest:TestStealthSessionResolver.ACancelledLookupOfAContextWithoutIPv6IsFoundByItsKeyAndAnsweredOnce"
  },
  {
+  "file": "netwerk/dns/nsHostResolver.cpp",
+  "function": "bool nsHostResolver::MaybeRetryTRRLookup(",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthSessionRetryTRR(aAddrRec->mEffectiveTRRMode, aAddrRec->mTrrServer, aAddrRec->originSuffix, aAddrRec->mTrrAttempts, aFirstAttemptStatus, aFirstAttemptSkipReason, aChannelStatus)) return DoRetryTRR(aAddrRec);  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/test_a_refused_first_doh_connect_is_retried_e2e.py::test_a_refused_first_doh_connect_is_retried"
+ },
+ {
   "file": "netwerk/ipc/PSocketProcess.ipdl",
   "function": "parent:",
   "kind": "add",
@@ -521,6 +529,42 @@
   "form": "guard",
   "line": "  if (StealthConnectSpeculationPending(this, aTrans, aFetchHTTPSRR)) return;  // STEALTH-HOOK(network/doh)",
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpTransaction.cpp",
+  "function": "void nsHttpTransaction::BootstrapTimings(TimingStruct times) {",
+  "kind": "add",
+  "form": "rewire",
+  "line": "  times = StealthConnectKeepOriginDns(this, times);  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "A transaction is given the timings of its connection in one function only: nsHttpTransaction::BootstrapTimings, called by HttpConnectionBase::HandOffConnectPhase when the connection hands it the connect phase. The call rewrites the argument before Mozilla's body copies it into mTimings; the connection does not know the transaction was held for the lookup of its origin, and any place after the copy would let the DNS of the proxy's name land first. The body of BootstrapTimings is the copy itself: there is no quieter line in it."
+  }
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpTransaction.h",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthConnectTarget.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpTransaction.h",
+  "function": "class nsHttpTransaction final : public nsAHttpTransaction,",
+  "kind": "add",
+  "form": "member",
+  "line": "  StealthConnectTiming& StealthConnectTimingOf() { return mStealthConnectTiming; }  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpTransaction.h",
+  "function": "class nsHttpTransaction final : public nsAHttpTransaction,",
+  "kind": "add",
+  "form": "member",
+  "line": "  StealthConnectTiming mStealthConnectTiming;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy"
  },
  {
   "file": "security/manager/ssl/nsNSSCallbacks.cpp",

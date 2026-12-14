@@ -278,7 +278,7 @@
  "netwerk/base/nsUDPSocket.h|network/proxy-udp": 1,
  "netwerk/dns/TRR.cpp|network/doh": 4,
  "netwerk/dns/moz.build|network/doh": 1,
- "netwerk/dns/nsHostResolver.cpp|network/doh": 4,
+ "netwerk/dns/nsHostResolver.cpp|network/doh": 5,
  "netwerk/ipc/DocumentLoadListener.cpp|automation/navigation": 4,
  "netwerk/ipc/PSocketProcess.ipdl|fingerprint/webrtc/declared-network": 2,
  "netwerk/ipc/PSocketProcess.ipdl|network/doh": 1,

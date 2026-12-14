@@ -6379,6 +6379,14 @@
    "which": []
   },
   {
+   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|void nsHostResolver::AddToEvictionQ(nsHostRecord* rec) {|6e0c33a5186e",
+   "folder": "network/doh",
+   "file": "netwerk/dns/nsHostResolver.cpp",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|network/doh|netwerk/ipc/PSocketProcess.ipdl|parent:|69a0141a902b",
    "folder": "network/doh",
    "file": "netwerk/ipc/PSocketProcess.ipdl",
@@ -6705,6 +6713,45 @@
    "hunk": 3,
    "churn": 0,
    "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpTransaction.cpp|TimingStruct nsHttpTransaction::Timings() {|6063d727f6a3",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpTransaction.cpp",
+   "hunk": 1,
+   "churn": 2,
+   "which": [
+    "152",
+    "158"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpTransaction.h||216f602847a2",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpTransaction.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpTransaction.h|class nsHttpTransaction final : public nsAHttpTransaction,|dba9216a810d",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpTransaction.h",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "158"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpTransaction.h|class nsHttpTransaction final : public nsAHttpTransaction,|9d3af69772c3",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpTransaction.h",
+   "hunk": 3,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
   },
   {
    "key": "H|network/doh|security/manager/ssl/nsNSSCallbacks.cpp||ae72e56074d0",
