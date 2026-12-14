@@ -4,9 +4,12 @@
 
 #include "nsJugglerBodyTee.h"
 
+#include <algorithm>
+
 #include "mozilla/Atomics.h"
 #include "mozilla/ClearOnShutdown.h"
 #include "mozilla/ErrorResult.h"
+#include "mozilla/Mutex.h"
 #include "mozilla/StaticBackgroundTaskQueue.h"
 #include "mozilla/StaticPtr.h"
 #include "mozilla/dom/Promise.h"
@@ -16,6 +19,7 @@
 #include "nsIOutputStream.h"
 #include "nsIStreamListenerTee.h"
 #include "nsNetCID.h"
+#include "nsTArray.h"
 #include "nsThreadUtils.h"
 #include "nsXPCOM.h"
 #include "prio.h"
@@ -23,19 +27,65 @@
 
 namespace mozilla {
 
-// What the nsStreamListenerTee of a copy writes to. The tee hands it every byte the original listener read, in the order the listener read
-// them, as events dispatched to the queue; so Write, CloseOnQueue and GiveUpOnQueue run on the queue (one thread at a time, in the order
-// of dispatch) and the file is only ever touched there. Stop is the one call from the main thread, and an atomic. The file is opened by the
-// first write: the folder is made when it is not there.
+// What the nsStreamListenerTee of a copy writes to. The tee is Mozilla's synchronous one: it calls Write on the thread that reads the
+// stream (in practice the main thread), once per Read of the listener, with the bytes that Read gave. Write only appends them to a buffer
+// of the sink (room for a block is made once per block, when the bytes pass 64 KiB); no allocation per piece, no event per piece, no write
+// to the file. When the buffer holds a block (1 MiB) the whole buffer goes to the queue, moved and not copied, in one event; so the work is
+// per MiB and not per piece. WriteBlockOnQueue, CloseOnQueue and GiveUpOnQueue run on the queue (one thread at a time, in the order of
+// dispatch) and the file is only ever touched there. FinishOnMain and Stop are the calls from the main thread, and the flag of Stop is an
+// atomic; the buffer is guarded by a mutex, as Write can come from the thread that reads and the other two from the main thread. The file
+// is opened by the first block: the folder is made when it is not there.
 class JugglerBodySink final : public nsIOutputStream {
  public:
   NS_DECL_THREADSAFE_ISUPPORTS
   NS_DECL_NSIOUTPUTSTREAM
 
+  // The bytes of a block, queued to the file when the buffer reaches this size.
+  static constexpr size_t kBlockSize = 1 << 20;
+  // A buffer that grows past this size is given room for the whole block at once.
+  static constexpr size_t kReserveFrom = 64 * 1024;
+
   explicit JugglerBodySink(const nsAString& aPath) : mPath(aPath), mStopped(false), mFailed(false) {}
 
-  // Main thread. No byte after this call reaches the file, those already queued included.
-  void Stop() { mStopped = true; }
+  // Main thread. No byte after this call reaches the file, those already queued included; what the buffer holds is let go.
+  void Stop() {
+    mStopped = true;
+    MutexAutoLock lock(mMutex);
+    ReleaseBufferLocked();
+  }
+
+  // Main thread. No more bytes come: what the buffer holds goes to the queue (unless the copy was stopped or failed), and a Write after this
+  // call drops its bytes. To be called before CloseOnQueue is queued, so that the last block is before the close on the queue.
+  void FinishOnMain() {
+    MutexAutoLock lock(mMutex);
+    if (!mStopped && !mFailed) {
+      (void)FlushLocked();
+    }
+    mFinished = true;
+    ReleaseBufferLocked();
+  }
+
+  // Queue only. Writes one block to the file, whole: a partial write of the file is written again from where it stopped.
+  void WriteBlockOnQueue(const nsTArray<char>& aBlock) {
+    if (mStopped || mFailed || mClosed) {
+      return;
+    }
+    if (NS_FAILED(EnsureOpen())) {
+      mFailed = true;
+      return;
+    }
+    size_t done = 0;
+    while (done < aBlock.Length()) {
+      uint32_t written = 0;
+      const uint32_t count = static_cast<uint32_t>(std::min<size_t>(aBlock.Length() - done, UINT32_MAX));
+      nsresult rv = mFile->Write(aBlock.Elements() + done, count, &written);
+      if (NS_FAILED(rv) || written == 0) {
+        mFailed = true;
+        return;
+      }
+      done += written;
+    }
+  }
 
   // Queue only. Closes the file; true when every byte is on it.
   bool CloseOnQueue() {
@@ -70,6 +120,32 @@ class JugglerBodySink final : public nsIOutputStream {
  private:
   ~JugglerBodySink() = default;
 
+  void ReleaseBufferLocked() MOZ_REQUIRES(mMutex) {
+    mBuffer.Clear();
+    mBuffer.Compact();
+  }
+
+  // Sends the whole buffer to the queue as one block, moved. A dispatch that fails fails the copy: the bytes are lost, and no later byte is
+  // kept for a file that cannot be whole.
+  nsresult FlushLocked() MOZ_REQUIRES(mMutex) {
+    if (mBuffer.IsEmpty()) {
+      return NS_OK;
+    }
+    nsCOMPtr<nsISerialEventTarget> queue = nsJugglerBodyTee::Queue();
+    nsresult rv = NS_ERROR_NOT_AVAILABLE;
+    if (queue) {
+      nsTArray<char> block = std::move(mBuffer);
+      RefPtr<JugglerBodySink> self(this);
+      rv = queue->Dispatch(NS_NewRunnableFunction("JugglerBodySink::WriteBlock",
+                                                  [self, block = std::move(block)]() { self->WriteBlockOnQueue(block); }));
+    }
+    if (NS_FAILED(rv)) {
+      mFailed = true;
+      ReleaseBufferLocked();
+    }
+    return rv;
+  }
+
   nsresult EnsureOpen() {
     if (mFile) {
       return NS_OK;
@@ -98,6 +174,10 @@ class JugglerBodySink final : public nsIOutputStream {
   // Queue only.
   nsCOMPtr<nsIOutputStream> mFile;
   bool mClosed = false;
+  // Any thread, under the mutex: the bytes that did not make a block yet, and whether the end of the body came.
+  Mutex mMutex{"JugglerBodySink::mMutex"};
+  nsTArray<char> mBuffer MOZ_GUARDED_BY(mMutex);
+  bool mFinished MOZ_GUARDED_BY(mMutex) = false;
   // Any thread.
   Atomic<bool> mStopped;
   Atomic<bool> mFailed;
@@ -105,27 +185,31 @@ class JugglerBodySink final : public nsIOutputStream {
 
 NS_IMPL_ISUPPORTS(JugglerBodySink, nsIOutputStream)
 
-// The tee says what it read as many bytes as it wrote: a write that is dropped (the copy was given up or failed) takes them all, or the
-// tee's loop would offer them again.
+// The tee says what it read as many bytes as it wrote: a write that is dropped (the copy was given up, finished or failed) takes them all, or
+// the tee's loop would offer them again. The bytes are copied once, into the buffer; the block goes to the queue when the buffer is full.
 NS_IMETHODIMP JugglerBodySink::Write(const char* aBuf, uint32_t aCount, uint32_t* aWritten) {
   *aWritten = aCount;
-  if (mStopped || mFailed || mClosed) {
+  if (mStopped || mFailed) {
     return NS_OK;
   }
-  nsresult rv = EnsureOpen();
-  if (NS_FAILED(rv)) {
-    mFailed = true;
-    return rv;
+  MutexAutoLock lock(mMutex);
+  // Said again under the mutex: Stop frees the buffer after it set the flag, and nothing is added to it after that.
+  if (mStopped || mFailed || mFinished) {
+    return NS_OK;
   }
-  uint32_t done = 0;
-  while (done < aCount) {
-    uint32_t written = 0;
-    rv = mFile->Write(aBuf + done, aCount - done, &written);
-    if (NS_FAILED(rv) || written == 0) {
-      mFailed = true;
-      return NS_FAILED(rv) ? rv : NS_ERROR_FAILURE;
-    }
-    done += written;
+  // Growth by doubling copies about 2 MiB for each block of 1 MiB (32K + 64K + ... + 1M), on the thread that reads. One reserve per block,
+  // made when the bytes pass 64 KiB, leaves a copy of at most the 64 KiB that are already in the buffer; a response under 64 KiB never
+  // reserves. When the reserve fails the buffer grows as it would have, and the append below decides, as before.
+  if (mBuffer.Length() <= kReserveFrom && mBuffer.Length() + aCount > kReserveFrom && mBuffer.Capacity() < kBlockSize) {
+    (void)mBuffer.SetCapacity(kBlockSize + kReserveFrom, fallible);
+  }
+  if (!mBuffer.AppendElements(aBuf, aCount, fallible)) {
+    mFailed = true;
+    ReleaseBufferLocked();
+    return NS_ERROR_OUT_OF_MEMORY;
+  }
+  if (mBuffer.Length() >= kBlockSize) {
+    return FlushLocked();
   }
   return NS_OK;
 }
@@ -141,7 +225,7 @@ NS_IMETHODIMP JugglerBodySink::WriteFrom(nsIInputStream*, uint32_t, uint32_t*) {
 
 NS_IMETHODIMP JugglerBodySink::WriteSegments(nsReadSegmentFun, void*, uint32_t, uint32_t*) { return NS_ERROR_NOT_IMPLEMENTED; }
 
-// The tee needs a blocking sink: its events block on the queue's own thread.
+// The tee needs a blocking sink: it writes it on the thread that reads, and a Write that answers less than the count is offered the rest.
 NS_IMETHODIMP JugglerBodySink::IsNonBlocking(bool* aNonBlocking) {
   *aNonBlocking = false;
   return NS_OK;
@@ -234,6 +318,8 @@ RefPtr<JugglerBodyPromise> JugglerBodyCopy::FinishCopy() {
   }
   mTee = nullptr;
   mForwarder = nullptr;
+  // The last block (what the buffer holds) is queued before the close.
+  mSink->FinishOnMain();
   nsCOMPtr<nsISerialEventTarget> queue = nsJugglerBodyTee::Queue();
   if (!queue) {
     mFinished = JugglerBodyPromise::CreateAndResolve(false, __func__);
@@ -317,6 +403,7 @@ nsresult nsJugglerBodyTee::OpenCopy(const nsAString& aPath, nsIStreamListener* a
   MOZ_ASSERT(NS_IsMainThread());
   NS_ENSURE_ARG_POINTER(aOriginalListener);
   NS_ENSURE_ARG_POINTER(aCopy);
+  // The queue is checked here so that a copy is not opened after the shutdown; the sink asks for it again when it has a block.
   nsCOMPtr<nsISerialEventTarget> queue = Queue();
   NS_ENSURE_TRUE(queue, NS_ERROR_NOT_AVAILABLE);
   nsresult rv;
@@ -324,7 +411,8 @@ nsresult nsJugglerBodyTee::OpenCopy(const nsAString& aPath, nsIStreamListener* a
   NS_ENSURE_SUCCESS(rv, rv);
   RefPtr<JugglerBodySink> sink = new JugglerBodySink(aPath);
   RefPtr<JugglerListenerForwarder> forwarder = new JugglerListenerForwarder(aOriginalListener);
-  rv = tee->InitAsync(forwarder, queue, sink, nullptr);
+  // The synchronous tee: the sink is written on the thread that reads, and it only fills its buffer there (see JugglerBodySink).
+  rv = tee->Init(forwarder, sink, nullptr);
   NS_ENSURE_SUCCESS(rv, rv);
   nsCOMPtr<nsIStreamListener> listener = tee;
   RefPtr<JugglerBodyCopy> copy = new JugglerBodyCopy(listener, forwarder, sink);
