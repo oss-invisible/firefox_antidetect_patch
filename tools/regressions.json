@@ -810,5 +810,31 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-13"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind an HTTP or HTTPS proxy a transaction held for the lookup of its origin (the CONNECT names the resolved address) reported as its DNS the lookup of the proxy's name that the new connection to the proxy handed over (nsHttpTransaction::BootstrapTimings), or nothing, so a page read domainLookupStart and domainLookupEnd with no lookup of the origin in them while the origin was resolved before the connection",
+  "fix": "oss-invisible/firefox_antidetect_patch@c3aa48af7bf092cb643ccc0c2471034e431a46ce",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49244299046",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ATransactionArrivingWhileTheLookupRunsCountsItsDnsFromItsArrival",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind an HTTP or HTTPS proxy a transaction held for the lookup of its origin (the CONNECT names the resolved address) reported as its DNS the lookup of the proxy's name that the new connection to the proxy handed over (nsHttpTransaction::BootstrapTimings), or nothing, so a page read domainLookupStart and domainLookupEnd with no lookup of the origin in them while the origin was resolved before the connection",
+  "fix": "oss-invisible/firefox_antidetect_patch@c3aa48af7bf092cb643ccc0c2471034e431a46ce",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49244299046",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-14"
  }
 ]
