@@ -203,7 +203,7 @@ index 513f9476b1db6a19fd3b4a5163e91af2e55e36fe..8f0a2ad1a34f9b27298634590f3ad7e5
  IPDL_SOURCES = [
      "PDNSRequest.ipdl",
 diff --git a/netwerk/dns/nsHostResolver.cpp b/netwerk/dns/nsHostResolver.cpp
-index 6ce08c2b016e757f30402b325dd615c332abd76f..3767fb8f7a54401f38c4cae0ff09a710b99685a5 100644
+index 6ce08c2b016e757f30402b325dd615c332abd76f..fc0053aa4488ab906a0ae845bed455336b975a24 100644
 --- a/netwerk/dns/nsHostResolver.cpp
 +++ b/netwerk/dns/nsHostResolver.cpp
 @@ -49,6 +49,8 @@
@@ -231,6 +231,14 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..3767fb8f7a54401f38c4cae0ff09a710
    RefPtr<nsHostRecord> rec;
    RefPtr<nsResolveHostCallback> callback(aCallback);
  
+@@ -1404,6 +1408,7 @@ void nsHostResolver::AddToEvictionQ(nsHostRecord* rec) {
+ bool nsHostResolver::MaybeRetryTRRLookup(
+     AddrHostRecord* aAddrRec, nsresult aFirstAttemptStatus,
+     TRRSkippedReason aFirstAttemptSkipReason, nsresult aChannelStatus) {
++  if (StealthSessionRetryTRR(aAddrRec->mEffectiveTRRMode, aAddrRec->mTrrServer, aAddrRec->originSuffix, aAddrRec->mTrrAttempts, aFirstAttemptStatus, aFirstAttemptSkipReason, aChannelStatus)) return DoRetryTRR(aAddrRec);  // STEALTH-HOOK(network/doh)
+   if (NS_FAILED(aFirstAttemptStatus) &&
+       (aChannelStatus == NS_ERROR_PROXY_UNAUTHORIZED ||
+        aChannelStatus == NS_ERROR_PROXY_AUTHENTICATION_FAILED) &&
 diff --git a/netwerk/ipc/PSocketProcess.ipdl b/netwerk/ipc/PSocketProcess.ipdl
 index 8168d164d782847642aabcda232c3081389290bf..6ac1b2cde50a3482216b9130872c4186cbff27e9 100644
 --- a/netwerk/ipc/PSocketProcess.ipdl
@@ -610,6 +618,47 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..4db524cf2c134722e4af706fff9695c6
    MOZ_ASSERT(OnSocketThread(), "not on socket thread");
    MOZ_ASSERT(aTrans);
    MOZ_ASSERT(aEnt);
+diff --git a/netwerk/protocol/http/nsHttpTransaction.cpp b/netwerk/protocol/http/nsHttpTransaction.cpp
+index 25e215ddff6e9cae61ace5cd5a69198af74e2b38..d872df2577c34749a15b6403571752914aa508e3 100644
+--- a/netwerk/protocol/http/nsHttpTransaction.cpp
++++ b/netwerk/protocol/http/nsHttpTransaction.cpp
+@@ -3166,6 +3166,7 @@ TimingStruct nsHttpTransaction::Timings() {
+ }
+ 
+ void nsHttpTransaction::BootstrapTimings(TimingStruct times) {
++  times = StealthConnectKeepOriginDns(this, times);  // STEALTH-HOOK(network/doh)
+   mozilla::MutexAutoLock lock(mLock);
+   // Only the connection phase is bootstrapped: it is owned by whoever
+   // established the connection this transaction runs on. The request and
+diff --git a/netwerk/protocol/http/nsHttpTransaction.h b/netwerk/protocol/http/nsHttpTransaction.h
+index f64b29316e08d04472e4005e9adfe7131f687534..ac9435c430ccbb047149e203232ed4070807d023 100644
+--- a/netwerk/protocol/http/nsHttpTransaction.h
++++ b/netwerk/protocol/http/nsHttpTransaction.h
+@@ -28,6 +28,8 @@
+ #include "nsTHashMap.h"
+ #include "nsThreadUtils.h"
+ 
++#include "StealthConnectTarget.h"  // STEALTH-HOOK(network/doh)
++
+ //-----------------------------------------------------------------------------
+ 
+ class nsIDNSHTTPSSVCRecord;
+@@ -149,6 +151,7 @@ class nsHttpTransaction final : public nsAHttpTransaction,
+ 
+   uint32_t InitialRwin() const { return mInitialRwin; };
+   bool ChannelPipeFull() { return mWaitingOnPipeOut; }
++  StealthConnectTiming& StealthConnectTimingOf() { return mStealthConnectTiming; }  // STEALTH-HOOK(network/doh)
+ 
+   // Locked methods to get and set timing info
+   // Replaces the domainLookup, connect and TLS timings with aTimes, which is
+@@ -491,6 +494,7 @@ class nsHttpTransaction final : public nsAHttpTransaction,
+   nsHttpChunkedDecoder* mChunkedDecoder{nullptr};
+ 
+   TimingStruct mTimings MOZ_GUARDED_BY(mLock);
++  StealthConnectTiming mStealthConnectTiming;  // STEALTH-HOOK(network/doh)
+ 
+   nsresult mStatus{NS_OK};
+ 
 diff --git a/security/manager/ssl/nsNSSCallbacks.cpp b/security/manager/ssl/nsNSSCallbacks.cpp
 index 3602ab2a31330263af2c8d4b5a2e7d635dc80486..d6c78f94c33309927adc939867d7fec15cd590d8 100644
 --- a/security/manager/ssl/nsNSSCallbacks.cpp

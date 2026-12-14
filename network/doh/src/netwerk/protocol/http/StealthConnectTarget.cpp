@@ -196,6 +196,51 @@ void StealthConnectFinish(nsHttpConnectionInfo* aCi, nsresult aStatus, const std
   }
 }
 
+void StealthConnectBeginOriginDns(nsHttpTransaction* aTrans) {
+  if (!aTrans->GetRequestStart().IsNull()) {
+    return;
+  }
+  aTrans->SetDomainLookupStart(TimeStamp::Now(), true);
+  aTrans->StealthConnectTimingOf().mOriginDnsMeasured = true;
+}
+
+void StealthConnectEndOriginDns(nsHttpTransaction* aTrans) {
+  if (aTrans->StealthConnectTimingOf().mOriginDnsMeasured) {
+    aTrans->SetDomainLookupEnd(TimeStamp::Now());
+  }
+}
+
+size_t StealthConnectHoldTransaction(StealthConnectLiteral& aTarget, nsHttpTransaction* aTrans) {
+  StealthConnectBeginOriginDns(aTrans);
+  return StealthConnectHold(aTarget, aTrans);
+}
+
+TimingStruct StealthConnectKeepOriginDns(nsHttpTransaction* aTrans, TimingStruct aTimes) {
+  if (aTrans->StealthConnectTimingOf().mOriginDnsMeasured) {
+    // The getters take the lock of the transaction themselves: the caller has not taken it yet.
+    aTimes.domainLookupStart = aTrans->GetDomainLookupStart();
+    aTimes.domainLookupEnd = aTrans->GetDomainLookupEnd();
+  }
+  return aTimes;
+}
+
+void StealthConnectFinishTransactions(nsHttpConnectionInfo* aCi, nsresult aStatus,
+                                      const std::function<nsresult(nsHttpTransaction*)>& aProcess,
+                                      const std::function<void(nsHttpTransaction*, nsresult)>& aClose) {
+  StealthConnectFinish(
+      aCi, aStatus,
+      [&aProcess](ARefBase* aTransaction) {
+        auto* trans = static_cast<nsHttpTransaction*>(aTransaction);
+        StealthConnectEndOriginDns(trans);
+        return aProcess(trans);
+      },
+      [&aClose](ARefBase* aTransaction, nsresult aError) {
+        auto* trans = static_cast<nsHttpTransaction*>(aTransaction);
+        StealthConnectEndOriginDns(trans);
+        aClose(trans, aError);
+      });
+}
+
 void StealthConnectCarryLiteral(const nsHttpConnectionInfo* aFrom, nsHttpConnectionInfo* aTo) {
   const StealthConnectLiteral& from = const_cast<nsHttpConnectionInfo*>(aFrom)->StealthConnectLiteralOf();
   if (from.mState == StealthConnectState::kDone) {
@@ -208,10 +253,9 @@ void StealthConnectCarryLiteral(const nsHttpConnectionInfo* aFrom, nsHttpConnect
 // take it; a lookup that failed closes them all with its error.
 static void FinishForManager(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi, nsresult aStatus) {
   RefPtr<nsHttpConnectionMgr> mgr(aMgr);
-  StealthConnectFinish(
-      aCi, aStatus,
-      [mgr](ARefBase* aTransaction) { return mgr->ProcessNewTransaction(static_cast<nsHttpTransaction*>(aTransaction)); },
-      [](ARefBase* aTransaction, nsresult aError) { static_cast<nsHttpTransaction*>(aTransaction)->Close(aError); });
+  StealthConnectFinishTransactions(
+      aCi, aStatus, [mgr](nsHttpTransaction* aTransaction) { return mgr->ProcessNewTransaction(aTransaction); },
+      [](nsHttpTransaction* aTransaction, nsresult aError) { aTransaction->Close(aError); });
 }
 
 static void StartLookup(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi, uint32_t aCaps) {
@@ -234,8 +278,9 @@ bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* a
     return false;
   }
   if (target.mState == StealthConnectState::kResolving) {
-    // Another transaction on the same connection info: it waits for the same lookup and is given its answer with the first.
-    StealthConnectHold(target, aTrans);
+    // Another transaction on the same connection info: it waits for the same lookup and is given its answer with the first. Its DNS
+    // is counted from now to the end of that lookup.
+    StealthConnectHoldTransaction(target, aTrans);
     return true;
   }
   if (!StealthConnectNeedsTarget(ci)) {
@@ -247,7 +292,7 @@ bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* a
     return false;
   }
 
-  StealthConnectHold(target, aTrans);
+  StealthConnectHoldTransaction(target, aTrans);
   StartLookup(aMgr, ci, aTrans->Caps());
   return true;
 }

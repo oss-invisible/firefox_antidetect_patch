@@ -69,8 +69,14 @@ test('the port, the SNI, the certificate name and the Host of the request are no
   assert.match(h1, /rv = request->SetHeader\(nsHttp::Host, result\);/);
   // The origin of the connection info is read the same everywhere else, from Origin(): the TLS layer, the socket transport, the SNI.
   assert.equal(read(`${HTTP}nsHttpConnection.cpp`).match(/StealthConnect/g).length, 2, 'the include and the one call');
-  for (const rel of ['TLSTransportLayer.cpp', 'ConnectionEntry.cpp', 'nsHttpTransaction.cpp', 'nsHttpHandler.cpp', 'ConnectionEstablisher.cpp'])
+  for (const rel of ['TLSTransportLayer.cpp', 'ConnectionEntry.cpp', 'nsHttpHandler.cpp', 'ConnectionEstablisher.cpp'])
     assert.doesNotMatch(read(HTTP + rel), /StealthConnect/, rel);
+  // The transaction reads no literal and no host: its one line of ours is the first statement of BootstrapTimings, which keeps the DNS
+  // of the lookup of the origin (a timing, not the host of a CONNECT).
+  const transaction = read(`${HTTP}nsHttpTransaction.cpp`);
+  assert.equal(transaction.match(/StealthConnect/g).length, 1, 'the one line of BootstrapTimings');
+  assert.match(transaction, /void nsHttpTransaction::BootstrapTimings\(TimingStruct times\) \{\n  times = StealthConnectKeepOriginDns\(this, times\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  mozilla::MutexAutoLock lock\(mLock\);\n/);
+  assert.doesNotMatch(transaction, /StealthConnectHost|StealthConnectLiteralOf/);
   // DnsAndConnectSocket.cpp does not read the literal: it only decides the ban on local addresses (the socket to an HTTP or HTTPS
   // proxy is not refused for the address of the proxy), through the include and the one condition.
   const socket = read(`${HTTP}DnsAndConnectSocket.cpp`);
@@ -135,14 +141,23 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   // The end of the lookup answers a transaction through the manager again, and closes it when the manager cannot take it; the lookup
   // of a transaction ends there, with its answer or with the error of a lookup that could not start.
   const forManager = body(impl, 'static void FinishForManager(');
-  assert.match(forManager, /mgr->ProcessNewTransaction\(static_cast<nsHttpTransaction\*>\(aTransaction\)\)/);
-  assert.match(forManager, /static_cast<nsHttpTransaction\*>\(aTransaction\)->Close\(aError\)/);
+  assert.match(forManager, /StealthConnectFinishTransactions\(/);
+  assert.match(forManager, /\[mgr\]\(nsHttpTransaction\* aTransaction\) \{ return mgr->ProcessNewTransaction\(aTransaction\); \}/);
+  assert.match(forManager, /\[\]\(nsHttpTransaction\* aTransaction, nsresult aError\) \{ aTransaction->Close\(aError\); \}/);
+  // StealthConnectFinishTransactions is StealthConnectFinish for transactions: the end of the lookup of each is marked first, then the
+  // same answer goes to the manager or closes it.
+  const forTransactions = body(impl, 'void StealthConnectFinishTransactions(');
+  assert.match(forTransactions, /StealthConnectFinish\(/);
+  assert.match(forTransactions, /StealthConnectEndOriginDns\(trans\);\s+return aProcess\(trans\);/);
+  assert.match(forTransactions, /StealthConnectEndOriginDns\(trans\);\s+aClose\(trans, aError\);/);
   const startLookup = body(impl, 'static void StartLookup(');
   assert.match(startLookup, /StealthConnectResolve\(aCi, aCaps, \[mgr, keep\]\(nsresult aStatus\) \{ FinishForManager\(mgr, keep, aStatus\); \}\);\n  if \(NS_FAILED\(rv\)\) \{\n    FinishForManager\(mgr, aCi, rv\);/);
   // Every transaction that meets the connection info during the lookup is held on its list, the first and the ones that come later;
   // the end of the lookup answers the whole list, once.
-  assert.match(gate, /kResolving\) \{[^}]*StealthConnectHold\(target, aTrans\);\s+return true;/);
-  assert.match(gate, /StealthConnectHold\(target, aTrans\);\s+StartLookup\(aMgr, ci, aTrans->Caps\(\)\);\s+return true;/);
+  assert.match(gate, /kResolving\) \{[^}]*StealthConnectHoldTransaction\(target, aTrans\);\s+return true;/);
+  assert.match(gate, /StealthConnectHoldTransaction\(target, aTrans\);\s+StartLookup\(aMgr, ci, aTrans->Caps\(\)\);\s+return true;/);
+  // A transaction held is a StealthConnectHold, with the start of its DNS marked first.
+  assert.match(body(impl, 'size_t StealthConnectHoldTransaction('), /StealthConnectBeginOriginDns\(aTrans\);\s+return StealthConnectHold\(aTarget, aTrans\);/);
   const finish = body(impl, 'void StealthConnectFinish(');
   assert.match(finish, /nsTArray<RefPtr<ARefBase>> waiters = std::move\(aCi->StealthConnectLiteralOf\(\)\.mWaiters\);/);
   assert.match(finish, /if \(NS_FAILED\(aStatus\)\) \{\s+aClose\(waiter, aStatus\);\s+continue;/);

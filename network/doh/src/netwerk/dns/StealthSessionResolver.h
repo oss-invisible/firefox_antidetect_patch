@@ -5,7 +5,10 @@
 #ifndef mozilla_net_StealthSessionResolver_h
 #define mozilla_net_StealthSessionResolver_h
 
+#include "nsError.h"
 #include "nsIDNSService.h"
+#include "nsIRequest.h"
+#include "nsITRRSkipReason.h"
 #include "nsStringFwd.h"
 
 namespace mozilla {
@@ -111,6 +114,60 @@ uint16_t StealthLookupFamily(uint16_t aAf, uint16_t aType, bool aExitHasIPv6);
 void StealthApplySessionFlags(const nsACString& aHost,
                               const OriginAttributes& aAttrs, uint16_t aType,
                               nsIDNSService::DNSFlags* aFlags, uint16_t* aAf);
+
+/**
+ * Whether the host resolver tries once more a lookup of a context with a proxy
+ * whose DoH request failed, pure. Its answer is true when ALL of these hold:
+ *  - the lookup is the session's: its effective mode is TRR_ONLY (aMode), it
+ *    asks for no TRR server of its own (aTrrServerEmpty) and its context has a
+ *    proxy (aContextHasProxy);
+ *  - it is the first attempt (aTrrAttempts is 1): one retry, never a second;
+ *  - the lookup failed (NS_FAILED(aFirstAttemptStatus)): the resolver asks
+ *    also when the lookup succeeded, and with A and AAAA the status of the
+ *    lookup can be OK while the channel status is the one of the last request,
+ *    failed: a name that resolved is not tried again;
+ *  - the channel failed, which is the DoH request getting no answer from the
+ *    server (NS_FAILED(aChannelStatus)): a refused or reset connection, a proxy
+ *    that answers the CONNECT with an error, a connection closed before or in
+ *    the middle of the response, or the proxy's own error such as a 400, 404 or
+ *    500 that the channel reports as a host that is not found;
+ *  - the channel status is none of the proxy authentication errors (Mozilla's
+ *    own retry follows the hook), none of the cancellations (NS_ERROR_ABORT,
+ *    NS_BINDING_ABORTED, the skip reason TRR_REQ_CANCELLED) and not the timeout
+ *    of the request (NS_ERROR_NET_TIMEOUT_EXTERNAL, TRR_TIMEOUT);
+ *  - the skip reason is none of the answers of the server (TRR_NXDOMAIN,
+ *    TRR_NO_ANSWERS, TRR_RCODE_FAIL, TRR_DECODE_FAILED, TRR_SERVER_RESPONSE_ERR):
+ *    a server that answered is not asked again, whatever the channel says.
+ * The first status of the lookup tells only whether the lookup failed: NXDOMAIN
+ * and a failed channel share NS_ERROR_UNKNOWN_HOST, so the pair of the skip
+ * reason and the status of the channel is what tells them apart.
+ */
+bool StealthSessionShouldRetryTRR(nsIRequest::TRRMode aMode,
+                                  bool aTrrServerEmpty, bool aContextHasProxy,
+                                  int32_t aTrrAttempts,
+                                  nsresult aFirstAttemptStatus,
+                                  nsresult aChannelStatus,
+                                  TRRSkippedReason aSkipReason);
+
+/**
+ * The hook of nsHostResolver::MaybeRetryTRRLookup: the fields of the record of
+ * the lookup (its effective mode, its TRR server, its origin suffix, its
+ * attempts) and the three values the resolver was given about the first
+ * attempt (its status, its skip reason, the status of its channel), in the
+ * order of MaybeRetryTRRLookup.
+ * The context comes from the origin suffix as StealthTRRContextOfSuffix reads it
+ * (the default context has the id 0), and the list from the pref
+ * network.trr.stealth.contexts, as the resolver reads it. Takes no lock, makes
+ * no call outside the process: it runs with the lock of the resolver's queue
+ * held. Any thread.
+ */
+bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
+                            const nsACString& aTrrServer,
+                            const nsACString& aOriginSuffix,
+                            int32_t aTrrAttempts,
+                            nsresult aFirstAttemptStatus,
+                            TRRSkippedReason aFirstAttemptSkipReason,
+                            nsresult aChannelStatus);
 
 }  // namespace mozilla::net
 

@@ -19,6 +19,7 @@
 #include "gtest/gtest.h"
 
 #include "AlternateServices.h"
+#include "HttpTrafficAnalyzer.h"
 #include "NullHttpTransaction.h"
 #include "SpeculativeTransaction.h"
 #include "StealthConnectTarget.h"
@@ -26,6 +27,8 @@
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/SpinEventLoopUntil.h"
+#include "mozilla/TimeStamp.h"
+#include "mozilla/net/ClassOfService.h"
 #include "nsComponentManagerUtils.h"
 #include "nsContentUtils.h"
 #include "nsHttp.h"
@@ -33,6 +36,7 @@
 #include "nsHttpConnectionInfo.h"
 #include "nsHttpHandler.h"
 #include "nsHttpRequestHead.h"
+#include "nsHttpTransaction.h"
 #include "nsIChannel.h"
 #include "nsIContentPolicy.h"
 #include "nsIDNSService.h"
@@ -45,6 +49,7 @@
 #include "nsProxyInfo.h"
 #include "nsReadableUtils.h"
 #include "nsServiceManagerUtils.h"
+#include "nsSocketTransportService2.h"
 #include "nsString.h"
 #include "nsTArray.h"
 
@@ -1184,4 +1189,266 @@ TEST(StealthConnectTarget, TheGuardDropsASpeculativeTunnelToALocalLiteralAndGive
   EXPECT_FALSE(pending(pub, Nothing()));
   // No literal and nothing to look up (a SOCKS proxy): Mozilla's code goes on.
   EXPECT_FALSE(pending(k.Conn(k.Proxy("socks", "192.168.200.1"), "origin.test"), Nothing()));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The DNS of a transaction held for the lookup of its origin (StealthConnectBeginOriginDns and the rest): the time of the lookup is
+// the domainLookupStart/End of the transaction, and the phase of the socket to the proxy, which a new connection hands to the
+// transaction when it is activated (nsHttpTransaction::BootstrapTimings), does not replace them. Real transactions, the same
+// functions the connection manager calls; the manager's two answers are the only stand-ins.
+
+namespace {
+
+// A real transaction, as TestHappyEyeballsConnectionAttempt makes one. The request head is held by pointer: it outlives the transaction.
+already_AddRefed<nsHttpTransaction> MakeTransaction(nsHttpConnectionInfo* aCi, nsHttpRequestHead* aHead) {
+  aHead->SetMethod("GET"_ns);
+  aHead->SetVersion(HttpVersion::v1_1);
+  aHead->SetRequestURI("/"_ns);
+  RefPtr<nsHttpTransaction> trans = new nsHttpTransaction();
+  nsresult rv = trans->Init(0, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0, /*target*/ gSocketTransportService,
+                            /*callbacks*/ nullptr, /*eventsink*/ nullptr, /*browserId*/ 0, HttpTrafficCategory::eInvalid,
+                            /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0, /*responseTimeoutEnabled*/ false,
+                            /*channelId*/ 0, /*transactionObserver*/ nullptr, nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
+  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
+  return trans.forget();
+}
+
+// Runs aFn on the socket thread, where the connection manager works with the transactions, and waits for it.
+void RunOnSts(std::function<void()>&& aFn) {
+  nsresult rv;
+  nsCOMPtr<nsIProtocolHandler> http = do_GetService(NS_NETWORK_PROTOCOL_CONTRACTID_PREFIX "http", &rv);
+  ASSERT_TRUE(NS_SUCCEEDED(rv) && http);
+  nsCOMPtr<nsIEventTarget> sts = gSocketTransportService;
+  ASSERT_TRUE(sts);
+  NS_DispatchAndSpinEventLoopUntilComplete("TestStealthConnectTarget"_ns, sts,
+                                           NS_NewRunnableFunction("TestStealthConnectTarget", std::move(aFn)));
+}
+
+// The end of a lookup for real transactions: the manager's answers are recorded, the marking of the end is the production code.
+struct Outcome {
+  int mProcessed = 0;
+  int mClosed = 0;
+  nsresult mCloseError = NS_OK;
+  TimeStamp mEndWhenAnswered;  // domainLookupEnd of the last transaction answered, read at the moment of the answer
+};
+
+void Finish(nsHttpConnectionInfo* aCi, nsresult aStatus, Outcome& aOutcome) {
+  StealthConnectFinishTransactions(
+      aCi, aStatus,
+      [&aOutcome](nsHttpTransaction* aTrans) {
+        ++aOutcome.mProcessed;
+        aOutcome.mEndWhenAnswered = aTrans->GetDomainLookupEnd();
+        return NS_OK;
+      },
+      [&aOutcome](nsHttpTransaction* aTrans, nsresult aError) {
+        ++aOutcome.mClosed;
+        aOutcome.mCloseError = aError;
+        aOutcome.mEndWhenAnswered = aTrans->GetDomainLookupEnd();
+      });
+}
+
+// What the old code does at the end of a lookup, for the cases that run on it: nobody is answered, the transactions are let go.
+void Release(nsHttpConnectionInfo* aCi) {
+  StealthConnectFinish(
+      aCi, NS_ERROR_FAILURE, [](ARefBase*) { return NS_OK; }, [](ARefBase*, nsresult) {});
+}
+
+// The timings a new connection to the proxy hands to the transaction it is activated with: the lookup of the proxy, then the connect
+// phase. They are given as offsets from now, never equal to what the lookup of the origin measured.
+TimingStruct ProxyTimings() {
+  const TimeStamp base = TimeStamp::Now();
+  TimingStruct times;
+  times.domainLookupStart = base + TimeDuration::FromMilliseconds(5);
+  times.domainLookupEnd = base + TimeDuration::FromMilliseconds(6);
+  times.connectStart = base + TimeDuration::FromMilliseconds(7);
+  times.tcpConnectEnd = base + TimeDuration::FromMilliseconds(8);
+  times.secureConnectionStart = base + TimeDuration::FromMilliseconds(9);
+  times.connectEnd = base + TimeDuration::FromMilliseconds(10);
+  return times;
+}
+
+}  // namespace
+
+// A transaction that arrives while the lookup of its name runs waits for it, and its DNS is counted from its arrival. (Old code: the
+// transaction is held and domainLookupStart stays null, the first EXPECT_FALSE fails.)
+TEST(StealthConnectTarget, ATransactionArrivingWhileTheLookupRunsCountsItsDnsFromItsArrival)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    nsHttpRequestHead head;
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+    const TimeStamp before = TimeStamp::Now();
+
+    EXPECT_TRUE(StealthConnectTargetPending(nullptr, trans));
+    EXPECT_FALSE(trans->GetDomainLookupStart().IsNull());
+    EXPECT_TRUE(trans->GetDomainLookupStart() >= before);
+    EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull()) << "the end is the end of the lookup";
+    EXPECT_TRUE(trans->StealthConnectTimingOf().mOriginDnsMeasured);
+    Release(ci);
+  });
+}
+
+// The first transaction of a name: the lookup starts with it and its DNS is counted from the moment it is held. (Old code: the
+// function does not exist, the test does not build.)
+TEST(StealthConnectTarget, ATransactionHeldForTheLookupCountsItsDnsFromTheMomentItIsHeld)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    nsHttpRequestHead head;
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+    EXPECT_TRUE(trans->GetDomainLookupStart().IsNull());
+    const TimeStamp before = TimeStamp::Now();
+
+    EXPECT_EQ(StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), trans), 1u);
+    EXPECT_FALSE(trans->GetDomainLookupStart().IsNull());
+    EXPECT_TRUE(trans->GetDomainLookupStart() >= before);
+    EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull());
+    EXPECT_TRUE(trans->StealthConnectTimingOf().mOriginDnsMeasured);
+    Release(ci);
+  });
+}
+
+// The end of the lookup, answered: domainLookupEnd is set for every transaction held, before the manager gets it again. (Old code: the
+// function does not exist, the test does not build.)
+TEST(StealthConnectTarget, TheEndOfTheLookupSetsTheDomainLookupEndBeforeTheTransactionGoesBackToTheManager)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    nsHttpRequestHead head1, head2;
+    RefPtr<nsHttpTransaction> first = MakeTransaction(ci, &head1);
+    RefPtr<nsHttpTransaction> second = MakeTransaction(ci, &head2);
+    StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), first);
+    StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), second);
+
+    Outcome outcome;
+    Finish(ci, NS_OK, outcome);
+    EXPECT_EQ(outcome.mProcessed, 2);
+    EXPECT_EQ(outcome.mClosed, 0);
+    EXPECT_FALSE(outcome.mEndWhenAnswered.IsNull()) << "set before the manager is given the transaction";
+    for (nsHttpTransaction* trans : {first.get(), second.get()}) {
+      EXPECT_FALSE(trans->GetDomainLookupEnd().IsNull());
+      EXPECT_TRUE(trans->GetDomainLookupEnd() >= trans->GetDomainLookupStart());
+    }
+  });
+}
+
+// The end of the lookup, failed: the same, before the transaction is closed with the error.
+TEST(StealthConnectTarget, ALookupThatFailsSetsTheDomainLookupEndBeforeTheTransactionIsClosed)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "hidden.onion");
+  RunOnSts([&] {
+    nsHttpRequestHead head;
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+    StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), trans);
+
+    Outcome outcome;
+    Finish(ci, NS_ERROR_UNKNOWN_HOST, outcome);
+    EXPECT_EQ(outcome.mProcessed, 0);
+    EXPECT_EQ(outcome.mClosed, 1);
+    EXPECT_EQ(outcome.mCloseError, NS_ERROR_UNKNOWN_HOST);
+    EXPECT_FALSE(outcome.mEndWhenAnswered.IsNull()) << "set before the transaction is closed";
+    EXPECT_FALSE(trans->GetDomainLookupEnd().IsNull());
+  });
+}
+
+// The decisive case: a new connection to the proxy hands the transaction the lookup of the proxy (nsHttpTransaction::BootstrapTimings,
+// from HttpConnectionBase::HandOffConnectPhase), and it does not replace the lookup of the origin; the connect phase is the connection's,
+// as before. (Old code, start only: BootstrapTimings assigns the start of the proxy and the first EXPECT_FALSE of the lookup fails.)
+TEST(StealthConnectTarget, TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    nsHttpRequestHead head;
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+    EXPECT_TRUE(StealthConnectTargetPending(nullptr, trans));
+    const TimeStamp start = trans->GetDomainLookupStart();
+    EXPECT_FALSE(start.IsNull()) << "the transaction is timed";
+    Release(ci);
+
+    const TimingStruct proxy = ProxyTimings();
+    trans->BootstrapTimings(proxy);
+    EXPECT_TRUE(trans->GetDomainLookupStart() == start) << "the lookup of the origin, not the one of the proxy";
+    EXPECT_TRUE(trans->GetDomainLookupStart() != proxy.domainLookupStart);
+    EXPECT_TRUE(trans->GetConnectStart() == proxy.connectStart);
+  });
+}
+
+// The same with the end, after the lookup is over. (Old code: the function does not exist, the test does not build.)
+TEST(StealthConnectTarget, TheEndOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    nsHttpRequestHead head;
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+    StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), trans);
+    Outcome outcome;
+    Finish(ci, NS_OK, outcome);
+    const TimeStamp start = trans->GetDomainLookupStart();
+    const TimeStamp end = trans->GetDomainLookupEnd();
+    ASSERT_FALSE(end.IsNull());
+
+    const TimingStruct proxy = ProxyTimings();
+    trans->BootstrapTimings(proxy);
+    EXPECT_TRUE(trans->GetDomainLookupStart() == start);
+    EXPECT_TRUE(trans->GetDomainLookupEnd() == end);
+    EXPECT_TRUE(trans->GetDomainLookupEnd() != proxy.domainLookupEnd);
+    EXPECT_TRUE(trans->GetConnectStart() == proxy.connectStart);
+    EXPECT_TRUE(trans->GetTcpConnectEnd() == proxy.tcpConnectEnd);
+    EXPECT_TRUE(trans->GetSecureConnectionStart() == proxy.secureConnectionStart);
+    EXPECT_TRUE(trans->GetConnectEnd() == proxy.connectEnd);
+  });
+}
+
+// Controls, as before the change: a transaction that has sent its request (it runs on a connection already) is not timed and takes the
+// timings of the connection as they come; so does a transaction that was never held. (Old code: green except for the accessor, which
+// does not exist: the test does not build.)
+TEST(StealthConnectTarget, ATransactionThatSentItsRequestOrWasNeverHeldTakesTheTimingsOfTheConnectionAsTheyCome)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    nsHttpRequestHead head1, head2;
+    RefPtr<nsHttpTransaction> sent = MakeTransaction(ci, &head1);
+    RefPtr<nsHttpTransaction> never = MakeTransaction(ci, &head2);
+    sent->SetRequestStart(TimeStamp::Now());
+    StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), sent);
+    Outcome outcome;
+    Finish(ci, NS_OK, outcome);
+    EXPECT_TRUE(sent->GetDomainLookupStart().IsNull());
+    EXPECT_TRUE(sent->GetDomainLookupEnd().IsNull());
+    EXPECT_FALSE(sent->StealthConnectTimingOf().mOriginDnsMeasured);
+    EXPECT_FALSE(never->StealthConnectTimingOf().mOriginDnsMeasured);
+
+    const TimingStruct proxy = ProxyTimings();
+    sent->BootstrapTimings(proxy);
+    never->BootstrapTimings(proxy);
+    for (nsHttpTransaction* trans : {sent.get(), never.get()}) {
+      EXPECT_TRUE(trans->GetDomainLookupStart() == proxy.domainLookupStart);
+      EXPECT_TRUE(trans->GetDomainLookupEnd() == proxy.domainLookupEnd);
+    }
+  });
+}
+
+// A name already resolved is not waited for and not timed: the transaction goes on at once, as before.
+TEST(StealthConnectTarget, ATransactionToAnAlreadyResolvedNameIsNotHeldNorTimed)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    StealthConnectSettle(ci, "203.0.113.7"_ns);
+    nsHttpRequestHead head;
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+    EXPECT_FALSE(StealthConnectTargetPending(nullptr, trans));
+    EXPECT_TRUE(trans->GetDomainLookupStart().IsNull());
+    EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull());
+    EXPECT_FALSE(trans->StealthConnectTimingOf().mOriginDnsMeasured);
+  });
 }

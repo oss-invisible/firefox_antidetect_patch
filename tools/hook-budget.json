@@ -316,6 +316,8 @@
  "netwerk/protocol/http/nsHttpConnectionInfo.h|network/doh": 4,
  "netwerk/protocol/http/nsHttpConnectionMgr.cpp|network/doh": 4,
  "netwerk/protocol/http/nsHttpHandler.cpp|fingerprint/locale-time/accept-language": 3,
+ "netwerk/protocol/http/nsHttpTransaction.cpp|network/doh": 1,
+ "netwerk/protocol/http/nsHttpTransaction.h|network/doh": 4,
  "netwerk/protocol/res/SubstitutingProtocolHandler.cpp|fingerprint/js-surface/branding": 1,
  "netwerk/protocol/res/SubstitutingProtocolHandler.h|fingerprint/js-surface/branding": 1,
  "netwerk/protocol/res/moz.build|fingerprint/js-surface/branding": 4,

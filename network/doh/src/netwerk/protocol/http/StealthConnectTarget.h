@@ -11,6 +11,7 @@
 #include <functional>
 
 #include "ARefBase.h"
+#include "TimingStruct.h"
 #include "mozilla/AlreadyAddRefed.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/RefPtr.h"
@@ -95,6 +96,14 @@ struct StealthConnectLiteral {
   nsTArray<std::function<void(nsresult)>> mSpeculative;
 };
 
+// What a transaction keeps of the lookup of its origin (nsHttpTransaction::StealthConnectTimingOf). Read and written on the socket
+// thread.
+struct StealthConnectTiming {
+  // The lookup of the origin was timed on this transaction (StealthConnectBeginOriginDns): its domainLookupStart/End are the
+  // lookup of the origin, and the phase of the socket to the proxy does not replace them (StealthConnectKeepOriginDns).
+  bool mOriginDnsMeasured = false;
+};
+
 // Pure. True when aHost is an IPv4 or IPv6 literal (no brackets): such an origin has no name to resolve.
 bool StealthConnectIsLiteral(const nsACString& aHost);
 
@@ -126,6 +135,29 @@ nsresult StealthConnectResolve(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::f
 
 // Puts aTrans (an nsHttpTransaction) on the list of those waiting for the lookup of aTarget. Returns the length of the list.
 size_t StealthConnectHold(StealthConnectLiteral& aTarget, ARefBase* aTrans);
+
+// The lookup of the origin of aTrans starts to count as its DNS: domainLookupStart is the time the transaction starts to wait for it (set
+// once), and the transaction is marked as timed. A transaction that has sent its request (a requestStart that is not null: it runs
+// on a connection already) is not touched.
+void StealthConnectBeginOriginDns(nsHttpTransaction* aTrans);
+
+// The lookup of the origin of aTrans is over (answered or failed): domainLookupEnd is now. Only for a transaction marked by
+// StealthConnectBeginOriginDns.
+void StealthConnectEndOriginDns(nsHttpTransaction* aTrans);
+
+// StealthConnectHold for a transaction: it also starts to count the lookup as its DNS (StealthConnectBeginOriginDns).
+size_t StealthConnectHoldTransaction(StealthConnectLiteral& aTarget, nsHttpTransaction* aTrans);
+
+// nsHttpTransaction::BootstrapTimings, first statement: aTimes are the timings of the connection the transaction is activated on, with
+// the domainLookupStart/End of the socket to the proxy. For a transaction marked by StealthConnectBeginOriginDns the two are the ones
+// the transaction has (the lookup of the origin); all the other timings, and every other transaction, are aTimes as they come.
+TimingStruct StealthConnectKeepOriginDns(nsHttpTransaction* aTrans, TimingStruct aTimes);
+
+// StealthConnectFinish for transactions (nsHttpTransaction): the same answers, and domainLookupEnd of each is set first
+// (StealthConnectEndOriginDns), before aProcess(transaction) (the transaction goes back to the manager) or aClose(transaction, error).
+void StealthConnectFinishTransactions(nsHttpConnectionInfo* aCi, nsresult aStatus,
+                                      const std::function<nsresult(nsHttpTransaction*)>& aProcess,
+                                      const std::function<void(nsHttpTransaction*, nsresult)>& aClose);
 
 // The lookup of aCi is over with aStatus (NS_OK: the literal is in aCi). Takes the list of waiting transactions and gives every one
 // its answer once: on success aResume(transaction) and, when it fails, aClose(transaction, that error); on failure of the lookup
