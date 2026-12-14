@@ -291,8 +291,8 @@
    "hunks": 3,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "nsHostResolver",
-   "notes": "One-line hook: the session resolver decides the request.",
+   "anchor": "nsHostResolver; nsHostResolver::MaybeRetryTRRLookup (first statement)",
+   "notes": "One-line hooks: the session resolver decides the request, and a lookup of the session whose DoH request failed at the channel is retried once (StealthSessionRetryTRR, first statement of MaybeRetryTRRLookup).",
    "verifier": {
     "changed": [],
     "why": "Written from the diff against the tag."
@@ -517,6 +517,32 @@
    "hookable": "already-hook",
    "anchor": "include of StealthConnectTarget.h; nsHttpConnectionMgr::ProcessNewTransaction (first statement after the checks); nsHttpConnectionMgr::DoSpeculativeConnectionInternal",
    "notes": "A transaction behind an http or https proxy to a name is held until the browser has resolved the name over DoH through that proxy, then given back to the manager (StealthConnectTargetPending); a speculative connection to a name waits for the same lookup and is made again to the address (StealthConnectSpeculationPending). Two guards."
+  },
+  {
+   "file": "netwerk/protocol/http/nsHttpTransaction.cpp",
+   "category": "other",
+   "feature": "doh-trr-context",
+   "prefs": [],
+   "added": 0,
+   "removed": 0,
+   "hunks": 0,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "nsHttpTransaction::BootstrapTimings (first statement, before the lock)",
+   "notes": "A transaction held for the lookup of its origin behind an HTTP or HTTPS proxy keeps the domainLookupStart/End of that lookup when it is activated on a new connection to the proxy: StealthConnectKeepOriginDns puts them back in the timings the connection hands over, which carry the lookup of the name of the proxy. The connect phase is the connection's, as before."
+  },
+  {
+   "file": "netwerk/protocol/http/nsHttpTransaction.h",
+   "category": "other",
+   "feature": "doh-trr-context",
+   "prefs": [],
+   "added": 0,
+   "removed": 0,
+   "hunks": 0,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "include of StealthConnectTarget.h (a block of ours after Mozilla's includes); class nsHttpTransaction (public accessor, private member next to mTimings)",
+   "notes": "The transaction holds the mark of a DNS timed on the lookup of its origin (StealthConnectTiming): one accessor and one member, read and written on the socket thread."
   },
   {
    "file": "security/manager/ssl/nsNSSCallbacks.cpp",
