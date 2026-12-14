@@ -99,8 +99,9 @@ struct StealthConnectLiteral {
 // What a transaction keeps of the lookup of its origin (nsHttpTransaction::StealthConnectTimingOf). Read and written on the socket
 // thread.
 struct StealthConnectTiming {
-  // The lookup of the origin was timed on this transaction (StealthConnectBeginOriginDns): its domainLookupStart/End are the
-  // lookup of the origin, and the phase of the socket to the proxy does not replace them (StealthConnectKeepOriginDns).
+  // The lookup of the origin was timed on this transaction (StealthConnectBeginOriginDns), behind an HTTP or HTTPS proxy: its
+  // domainLookupStart/End are the lookup of the origin, and the phase of the socket to the proxy does not replace them
+  // (StealthConnectKeepOriginDns).
   bool mOriginDnsMeasured = false;
 };
 
@@ -149,8 +150,10 @@ void StealthConnectEndOriginDns(nsHttpTransaction* aTrans);
 size_t StealthConnectHoldTransaction(StealthConnectLiteral& aTarget, nsHttpTransaction* aTrans);
 
 // nsHttpTransaction::BootstrapTimings, first statement: aTimes are the timings of the connection the transaction is activated on, with
-// the domainLookupStart/End of the socket to the proxy. For a transaction marked by StealthConnectBeginOriginDns the two are the ones
-// the transaction has (the lookup of the origin); all the other timings, and every other transaction, are aTimes as they come.
+// the domainLookupStart/End of the socket to the proxy. For a transaction marked by StealthConnectBeginOriginDns (behind an HTTP or HTTPS
+// proxy) the two are the ones the transaction has (the lookup of the origin), provided the connection brings a connect phase
+// (aTimes.connectStart is not null: a connection already used hands over an empty TimingStruct) and the lookup is whole (start and end not
+// null, start not after end). All the other timings, and every other case, are aTimes as they come.
 TimingStruct StealthConnectKeepOriginDns(nsHttpTransaction* aTrans, TimingStruct aTimes);
 
 // StealthConnectFinish for transactions (nsHttpTransaction): the same answers, and domainLookupEnd of each is set first

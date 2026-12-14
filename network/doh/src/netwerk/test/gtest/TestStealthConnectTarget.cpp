@@ -1267,6 +1267,23 @@ TimingStruct ProxyTimings() {
   return times;
 }
 
+// A lookup of the origin that the transaction timed itself: from its own socket (RESOLVING_HOST and RESOLVED_HOST, as
+// nsHttpTransaction::OnTransportStatus writes them, for a transaction that nothing of ours marks) or from StealthConnectBeginOriginDns and
+// StealthConnectEndOriginDns. It is before the timings of the connections of these tests and never equal to them, so that the clamp of
+// BootstrapTimings (connectStart is not before domainLookupEnd) does not change what is read back.
+struct OwnLookup {
+  TimeStamp mStart;
+  TimeStamp mEnd;
+};
+
+OwnLookup SetOwnLookup(nsHttpTransaction* aTrans) {
+  const TimeStamp now = TimeStamp::Now();
+  OwnLookup own{now - TimeDuration::FromMilliseconds(120), now - TimeDuration::FromMilliseconds(1)};
+  aTrans->SetDomainLookupStart(own.mStart, false);
+  aTrans->SetDomainLookupEnd(own.mEnd, false);
+  return own;
+}
+
 }  // namespace
 
 // A transaction that arrives while the lookup of its name runs waits for it, and its DNS is counted from its arrival. (Old code: the
@@ -1371,6 +1388,11 @@ TEST(StealthConnectTarget, TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfThe
     const TimeStamp start = trans->GetDomainLookupStart();
     EXPECT_FALSE(start.IsNull()) << "the transaction is timed";
     Release(ci);
+    // As in production: a held transaction is given back to the manager only once the lookup is over, and
+    // StealthConnectFinishTransactions (StealthConnectTarget.cpp) calls StealthConnectEndOriginDns first, before it gives the transaction
+    // back (aProcess) and before it closes it (aClose), so it is never activated with the lookup still running.
+    // The end is what the lookup of the origin would have put.
+    trans->SetDomainLookupEnd(TimeStamp::Now());
 
     const TimingStruct proxy = ProxyTimings();
     trans->BootstrapTimings(proxy);
@@ -1451,4 +1473,94 @@ TEST(StealthConnectTarget, ATransactionToAnAlreadyResolvedNameIsNotHeldNorTimed)
     EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull());
     EXPECT_FALSE(trans->StealthConnectTimingOf().mOriginDnsMeasured);
   });
+}
+
+// Case A2: a transaction that runs on a connection already used. HandOffConnectPhase gives it BootstrapTimings(TimingStruct()), no
+// connect phase (HttpConnectionBase.cpp:76-79), and it reports no lookup either, as in Firefox: a reused connection has neither DNS nor
+// connect. Behind an HTTP or HTTPS proxy the transaction was held for the lookup of its origin and keeps it as its own; behind a SOCKS
+// proxy nothing of ours marks it, and it keeps the timings Mozilla gives it.
+// Red on the old code: the HTTP branch keeps the own lookup of a marked transaction with no connect phase at all, so the first
+// EXPECT_TRUE (domainLookupStart is null) fails for "https" and "http".
+TEST(StealthConnectTarget, ATransactionOnAConnectionAlreadyUsedReportsNoLookupBehindAProxy)
+{
+  Kit k;
+  for (const char* type : {"https", "http"}) {
+    nsHttpConnectionInfo* ci = k.Conn(k.Proxy(type), "origin.test", /* aTls */ true);
+    RunOnSts([&] {
+      nsHttpRequestHead head;
+      RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+      StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), trans);
+      Outcome outcome;
+      Finish(ci, NS_OK, outcome);
+      ASSERT_TRUE(trans->StealthConnectTimingOf().mOriginDnsMeasured);
+      ASSERT_FALSE(trans->GetDomainLookupStart().IsNull()) << "the lookup of the origin was timed";
+      ASSERT_FALSE(trans->GetDomainLookupEnd().IsNull());
+
+      trans->BootstrapTimings(TimingStruct());
+      EXPECT_TRUE(trans->GetDomainLookupStart().IsNull()) << type;
+      EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull()) << type;
+      EXPECT_TRUE(trans->GetConnectStart().IsNull()) << type;
+    });
+  }
+
+  // Control: the same behind a SOCKS proxy, with a transaction that nothing of ours marks and that has a lookup of its own socket: it
+  // keeps the timings Mozilla gives it, here none.
+  nsHttpConnectionInfo* socks = k.Conn(k.Proxy("socks"), "origin.test");
+  RunOnSts([&] {
+    nsHttpRequestHead head;
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(socks, &head);
+    SetOwnLookup(trans);
+    trans->BootstrapTimings(TimingStruct());
+    EXPECT_TRUE(trans->GetDomainLookupStart().IsNull());
+    EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull());
+    EXPECT_TRUE(trans->GetConnectStart().IsNull());
+  });
+}
+
+// A lookup of the transaction that is no lookup leaves the timings of the connection: (i) start and end null, the state Restart leaves
+// (nsHttpTransaction.cpp:2148-2153 clears mTimings, the mark of StealthConnectBeginOriginDns stays); (ii) a start and no end, the lookup
+// is not over; (iii) a start after the end. Behind an HTTPS proxy with a marked transaction (the guard of the function); behind a SOCKS
+// proxy, as a control, with an unmarked transaction, which keeps the timings of the connection whatever its own lookup is.
+// Red on the old code: the HTTP branch keeps the own timings of a marked transaction whatever they are, so the DNS of the marked
+// transaction is null (i), the open start with a null end (ii) or the reversed pair (iii) and the first EXPECT_TRUE of each case fails.
+TEST(StealthConnectTarget, OwnLookupTimesThatAreMissingOrReversedLeaveTheTimesOfTheConnection)
+{
+  Kit k;
+  nsHttpConnectionInfo* https = k.Conn(k.Proxy("https"), "origin.test");
+  nsHttpConnectionInfo* socks = k.Conn(k.Proxy("socks"), "origin.test");
+  for (nsHttpConnectionInfo* ci : {https, socks}) {
+    RunOnSts([&] {
+      nsHttpRequestHead head;
+      RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+      if (ci == https) {
+        // The real mark: held for the lookup, then let go with nobody answered, so the end is not set by the function.
+        StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), trans);
+        Release(ci);
+        ASSERT_TRUE(trans->StealthConnectTimingOf().mOriginDnsMeasured);
+      }
+      const TimeStamp now = TimeStamp::Now();
+      const TimeStamp earlier = now - TimeDuration::FromMilliseconds(120);
+      const TimeStamp later = now - TimeDuration::FromMilliseconds(1);
+      struct Lookup {
+        const char* mCase;
+        TimeStamp mStart;
+        TimeStamp mEnd;
+      };
+      for (const Lookup& own : {Lookup{"i: none", TimeStamp(), TimeStamp()}, Lookup{"ii: not over", earlier, TimeStamp()},
+                                Lookup{"iii: reversed", later, earlier}}) {
+        const TimingStruct proxy = ProxyTimings();
+        trans->SetDomainLookupStart(own.mStart, false);
+        trans->SetDomainLookupEnd(own.mEnd, false);
+
+        const TimingStruct kept = StealthConnectKeepOriginDns(trans, proxy);
+        EXPECT_TRUE(kept.domainLookupStart == proxy.domainLookupStart) << own.mCase;
+        EXPECT_TRUE(kept.domainLookupEnd == proxy.domainLookupEnd) << own.mCase;
+
+        trans->BootstrapTimings(proxy);
+        EXPECT_TRUE(trans->GetDomainLookupStart() == proxy.domainLookupStart) << own.mCase;
+        EXPECT_TRUE(trans->GetDomainLookupEnd() == proxy.domainLookupEnd) << own.mCase;
+        EXPECT_TRUE(trans->GetConnectStart() == proxy.connectStart) << own.mCase;
+      }
+    });
+  }
 }

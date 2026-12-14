@@ -216,11 +216,24 @@ size_t StealthConnectHoldTransaction(StealthConnectLiteral& aTarget, nsHttpTrans
 }
 
 TimingStruct StealthConnectKeepOriginDns(nsHttpTransaction* aTrans, TimingStruct aTimes) {
-  if (aTrans->StealthConnectTimingOf().mOriginDnsMeasured) {
-    // The getters take the lock of the transaction themselves: the caller has not taken it yet.
-    aTimes.domainLookupStart = aTrans->GetDomainLookupStart();
-    aTimes.domainLookupEnd = aTrans->GetDomainLookupEnd();
+  if (!aTrans->StealthConnectTimingOf().mOriginDnsMeasured) {
+    return aTimes;
   }
+  // The connection brings a connect phase: a connection already used hands over an empty TimingStruct (HttpConnectionBase.cpp:76-79), and
+  // the transaction then reports no connect phase and no lookup, as in Firefox.
+  if (aTimes.connectStart.IsNull()) {
+    return aTimes;
+  }
+  // The getters take the lock of the transaction themselves: the caller has not taken it yet.
+  const TimeStamp start = aTrans->GetDomainLookupStart();
+  const TimeStamp end = aTrans->GetDomainLookupEnd();
+  // A lookup that was not timed (nsHttpTransaction::Restart clears the timings and the mark stays, nsHttpTransaction.cpp:2148-2153), one
+  // that is not over, or one whose end is before its start is no lookup: the timings of the connection stay.
+  if (start.IsNull() || end.IsNull() || end < start) {
+    return aTimes;
+  }
+  aTimes.domainLookupStart = start;
+  aTimes.domainLookupEnd = end;
   return aTimes;
 }
 
