@@ -759,5 +759,44 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-14"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ATransactionOnAConnectionAlreadyUsedReportsNoLookupBehindAProxy",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind an HTTP or HTTPS proxy a transaction held for the lookup of its origin kept that lookup as its DNS phase also when it ran on a connection already used, which hands it no connect phase (HandOffConnectPhase gives BootstrapTimings an empty TimingStruct), so a page read DNS time with a connect time of 0 on a fetch over a reused connection, a pair that retail Firefox 159 never gives (a reused connection has neither DNS nor connect)",
+  "fix": "oss-invisible/firefox_antidetect_patch@bb58a988cf48d290c9d026105badb06b774925e8",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49316210191",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.OwnLookupTimesThatAreMissingOrReversedLeaveTheTimesOfTheConnection",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind an HTTP or HTTPS proxy a transaction held for the lookup of its origin kept its own lookup times whatever they were: null after nsHttpTransaction::Restart (the timings are cleared and the mark stays), a start with no end, or a start after the end, so a page could read no DNS phase, an open one or a reversed one where the times of the connection were valid",
+  "fix": "oss-invisible/firefox_antidetect_patch@bb58a988cf48d290c9d026105badb06b774925e8",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49316210191",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-14"
+ },
+ {
+  "test": "gtest:StealthJugglerBodyTee.ABodyIsWrittenOnTheQueueInBlocksOfOneMiB",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the copy of a kept response body for the automation client was taken by Mozilla's asynchronous tee with one event and one unbuffered disk write per read of the listener (about 32 KiB), some 3200 writes per 100 MiB, so on Linux a page that loads 100 scripts of 1 MiB finished later than on retail Firefox 159 (+34 ms in a local measure, +51 and +83 ms in CI)",
+  "fix": "oss-invisible/firefox_antidetect_patch@ff22e3fbf3a71a0597ccb3cbb988a1ac9c6710fe",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49316210191",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#119",
+  "added": "2026-12-14"
  }
 ]
