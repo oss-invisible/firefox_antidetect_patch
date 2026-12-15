@@ -6,7 +6,7 @@ real release; the archives are a few bytes, with their digests computed), two ru
 release, 49421197366 is another build of the same commit with other archives), their jobs and artifacts. Every red case changes ONE thing of the green world and
 asks for the refusal that names it (exit code 1, `FAIL <where>: saw ..., expected .... Fix: ...`).
 
-    a. the event and the ref;   b. the tag, the core and the wrapper;   c. the release (draft, prerelease, not immutable, no tag ref);
+    a. the event and the ref;   b. the tag, the core and the wrapper;   c. the release (draft, not immutable, no tag ref; no field that can change after publication is read);
     d. the bytes of every asset against the digest, and checksums.txt;   e. the seal;   f. the core's seal;   g. the base (the releases);
     h. the build (exactly one run of release.yml);   i. its gtests (the jobs at every attempt, the reports alive);   the gtest filter;   fetch;   plan.
 
@@ -14,6 +14,7 @@ asks for the refusal that names it (exit code 1, `FAIL <where>: saw ..., expecte
 """
 from __future__ import annotations
 
+import ast
 import contextlib
 import copy
 import hashlib
@@ -212,7 +213,8 @@ def test_green_world_gives_every_output_and_writes_the_assets():
 def test_the_api_is_read_by_the_whole_list_or_by_name_and_every_attempt_of_a_job():
     world = World()
     fake = world.fake()
-    pg.verify(fake, REPO, TAG, CORE, WRAPPER, "workflow_dispatch", "refs/heads/main", tempfile.mkdtemp(prefix="pg-"))
+    with tempfile.TemporaryDirectory(prefix="pg-") as folder:
+        pg.verify(fake, REPO, TAG, CORE, WRAPPER, "workflow_dispatch", "refs/heads/main", folder)
     lists = [(p, q) for p, q, a in fake.calls if p in fake.lists]
     assert lists and all("page" in q and q["per_page"] == pg.PER_PAGE for _, q in lists), "a list was read without a page: %s" % lists
     assert all(q.get("filter") == "all" for p, q in lists if p.endswith("/jobs")), "the jobs of a run were not read with every attempt (filter=all)"
@@ -250,7 +252,8 @@ def base_of_world(world: World):
 def test_the_base_is_read_from_the_releases_and_not_from_the_tag_refs():
     world = World()
     fake = world.fake()
-    pg.verify(fake, REPO, TAG, CORE, WRAPPER, "workflow_dispatch", "refs/heads/main", tempfile.mkdtemp(prefix="pg-"))
+    with tempfile.TemporaryDirectory(prefix="pg-") as folder:
+        pg.verify(fake, REPO, TAG, CORE, WRAPPER, "workflow_dispatch", "refs/heads/main", folder)
     paths = [p for p, _, _ in fake.calls]
     assert "repos/%s/releases" % REPO in paths, "the releases were not read: %s" % sorted(set(paths))
     assert not [p for p in paths if "matching-refs" in p], "the base was read from the tag refs: %s" % [p for p in paths if "matching-refs" in p]
@@ -279,11 +282,13 @@ def test_the_base_is_not_a_draft():
     assert code == 0 and outputs["base_tag"] == "firefox-70", "a draft was taken as the base: " + err + str(outputs)
 
 
-def test_the_base_is_not_a_prerelease():
-    world = World()
-    world.releases = [release_row("firefox-70"), release_row("firefox-73", prerelease=True), release_row(TAG)]
-    code, err, outputs = base_of_world(world)
-    assert code == 0 and outputs["base_tag"] == "firefox-70", "a prerelease was taken as the base: " + err + str(outputs)
+def test_the_prerelease_flag_does_not_move_the_base():
+    for flag in (True, False):  # GitHub lets the flag change on an immutable release: it moves neither the base nor the exit code
+        world = World()
+        world.releases = [release_row("firefox-70"), release_row("firefox-73", prerelease=flag), release_row(TAG)]
+        code, err, outputs = base_of_world(world)
+        assert code == 0 and outputs["base_tag"] == "firefox-73", "prerelease=%r moved the base: %s%s" % (flag, err, outputs)
+        assert pg.base_of(world.fake(), REPO, 74) == "firefox-73", "prerelease=%r moved the base read by base_of" % (flag,)
 
 
 def test_the_base_is_the_highest_release_that_qualifies_as_the_real_ones_are():
@@ -329,10 +334,67 @@ def test_c_a_draft_is_refused():
     refused(world, "draft=true")
 
 
-def test_c_a_prerelease_is_refused():
-    world = World()
-    world.release["prerelease"] = True
-    refused(world, "prerelease=true")
+def test_c_the_prerelease_flag_does_not_change_the_verdict():
+    plain = World()
+    code, err, outputs, _ = run_verify(plain)
+    assert code == 0, err
+    flagged = World()
+    flagged.release["prerelease"] = True
+    code_flagged, err_flagged, outputs_flagged, _ = run_verify(flagged)
+    assert code_flagged == 0, "prerelease=True changed the verdict: " + err_flagged
+    assert outputs_flagged == outputs, "prerelease=True changed the outputs: %s against %s" % (outputs_flagged, outputs)
+
+
+def test_no_field_of_a_release_that_can_change_is_read():
+    """GitHub lets prerelease, make_latest, name and body change on an immutable release: the gate reads draft, immutable, tag_name, id, the assets with their digest and the tag ref."""
+    mutable = {"prerelease", "make_latest", "latest", "name", "body"}
+    allowed = {"draft", "immutable", "tag_name", "id"}
+    source = Path(pg.__file__)
+    tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+
+    def called(node, name):
+        return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == name
+
+    def endpoint(node, constant):  # `<CONSTANT>.format(...)`
+        return isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format" and isinstance(node.func.value, ast.Name) and node.func.value.id == constant
+
+    def inside(function):  # the nodes of one function, not those of the functions nested in it
+        todo = list(function.body)
+        while todo:
+            node = todo.pop()
+            yield node
+            todo.extend(c for c in ast.iter_child_nodes(node) if not isinstance(c, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)))
+
+    reads = []  # (line, key or None, receiver, function)
+    for function in [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+        releases = {a.arg for a in function.args.args + function.args.kwonlyargs if a.arg == "release"}
+        for node in inside(function):
+            if isinstance(node, ast.Assign) and (called(node.value, "read_release") or (called(node.value, "api") and node.value.args and endpoint(node.value.args[0], "RELEASE_BY_TAG"))):
+                releases |= {t.id for t in node.targets if isinstance(t, ast.Name)}
+            if isinstance(node, ast.For) and called(node.iter, "pages") and len(node.iter.args) > 1 and endpoint(node.iter.args[1], "RELEASES") and isinstance(node.target, ast.Name):
+                releases.add(node.target.id)
+        for node in inside(function):
+            receiver = key = None
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get" and isinstance(node.func.value, ast.Name) and node.args:
+                receiver, key = node.func.value.id, node.args[0]
+            elif isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
+                receiver, key = node.value.id, node.slice
+            if receiver in releases:
+                reads.append((node.lineno, key.value if isinstance(key, ast.Constant) and isinstance(key.value, str) else None, receiver, function.name))
+    rule = "GitHub lets it change on an immutable release; the gate reads only draft, immutable, tag_name, id, the assets with their digest and the tag ref"
+    for line, key, receiver, function in reads:
+        where = "%s:%d reads %s of a release (%s in %s)" % (source.name, line, repr(key) if key else "a key that is not a string constant", receiver, function)
+        assert key is not None, "%s: %s" % (where, rule)
+        assert key not in mutable, "%s: %s" % (where, rule)
+        assert key in allowed, "%s: %s" % (where, rule)
+    assert {"draft", "immutable", "tag_name"} <= {key for _, key, _, _ in reads}, "the case found too little to judge: %s" % reads
+    seen = {(receiver, function) for _, _, receiver, function in reads}
+    assert {("release", "read_release"), ("row", "base_of"), ("release", "download_assets")} <= seen, "the case does not see the release objects it must: %s" % sorted(seen)
+    # a key held in a variable is a read too: no such name appears as a string of the code (the docstrings say what the gate does not read)
+    docstrings = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.body
+                  and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant) and isinstance(n.body[0].value.value, str)}
+    named = [(n.lineno, n.value) for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docstrings and n.value in {"prerelease", "make_latest", "latest", "body"}]
+    assert not named, "%s: the string %s is in the code: a key of a release that can change, %s" % (source.name, ", ".join("%r at line %d" % (v, l) for l, v in named), rule)
 
 
 def test_c_a_release_that_is_not_immutable_is_refused_and_so_is_one_that_does_not_say():
@@ -444,7 +506,7 @@ def test_g_no_earlier_published_release_is_refused_and_a_later_one_is_not_a_base
 
 def test_g_when_no_release_qualifies_the_refusal_says_so_whatever_is_below():
     world = World()
-    world.releases = [release_row("firefox-70", immutable=False), release_row("firefox-71", draft=True), release_row("firefox-72", prerelease=True), release_row(TAG)]
+    world.releases = [release_row("firefox-70", immutable=False), release_row("firefox-71", draft=True), release_row("firefox-72", immutable=None), release_row(TAG)]
     world.bare_tags = ["firefox-73"]
     refused(world, "no immutable published release below 74")
 
