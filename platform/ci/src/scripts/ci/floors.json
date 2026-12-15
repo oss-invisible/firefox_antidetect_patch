@@ -32,6 +32,6 @@
   "test_titles_are_constant": 8,
   "test_cache_save_still": 12,
   "test_published_gate": 65,
-  "test_published_mode_is_apart": 8,
+  "test_published_mode_is_apart": 9,
   "test_published_gate_workflow": 6
 }

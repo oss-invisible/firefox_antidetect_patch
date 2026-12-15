@@ -190,9 +190,12 @@ def cases() -> list:
     xjob = gate["jobs"].get("xpcshell") or {}
     xdoc = yaml.safe_load((WORKFLOWS / "xpcshell.yml").read_text(encoding="utf-8"))
     xlegs = {(l["runner"], l["kind"]) for l in xdoc["jobs"]["xpcshell"]["strategy"]["matrix"]["include"]}
+    # (the gate passes no published tag of its own: the one it passes is the published mode's release_tag, empty in a candidate's gate, which then tests the candidate's artifacts;
+    # test_published_mode_is_apart.py evaluates the call with the new inputs empty)
     add("gate legs: the real gate.yml has an xpcshell job that calls xpcshell.yml with the gate's build_run_id (the candidate's artifacts)",
-        xjob.get("uses") == "./.github/workflows/xpcshell.yml" and xjob.get("with", {}).get("build_run_id") == "${{ inputs.build_run_id }}"
-        and "published_tag" not in xjob.get("with", {}))
+        xjob.get("uses") == "./.github/workflows/xpcshell.yml"
+        and xjob.get("with", {}) == {"build_run_id": "${{ inputs.build_run_id }}", "wrapper_ref": "${{ inputs.wrapper_ref }}",
+                                     "published_tag": "${{ inputs.release_tag }}", "release_tag": "${{ inputs.release_tag }}", "base_tag": "${{ inputs.base_tag }}"})
     add("gate legs: the xpcshell job runs on Linux and on Windows, 15 minutes each, and has the read permissions the called workflow needs",
         xlegs == {("ubuntu-24.04", "linux"), ("windows-latest", "win")} and xdoc["jobs"]["xpcshell"]["timeout-minutes"] == 15
         and xjob.get("permissions") == {"actions": "read", "contents": "read"})
@@ -1018,7 +1021,8 @@ def package_cases(gate: dict) -> list:
     add("package-ab: gate.yml has one job that calls package-ab.yml, with no `needs` and no runner of its own, passing the build's run and the published tag",
         call.get("uses") == "./.github/workflows/package-ab.yml" and "needs" not in call and "runs-on" not in call and "steps" not in call
         and sum(1 for j in gate["jobs"].values() if "package-ab.yml" in str(j.get("uses", ""))) == 1
-        and (call.get("with") or {}) == {"build_run_id": "${{ inputs.build_run_id }}", "published_tag": "${{ inputs.published_tag }}"})
+        # (the published mode's base, base_tag, is empty in a candidate's gate: the published tag is then the gate's own, as it was)
+        and (call.get("with") or {}) == {"build_run_id": "${{ inputs.build_run_id }}", "published_tag": "${{ inputs.published_tag || inputs.base_tag }}"})
     add("package-ab: the call can read the other run's artifacts and the release (actions: read, contents: read), and writes nothing",
         call.get("permissions") == {"actions": "read", "contents": "read"} and wf.get("permissions") == {"actions": "read", "contents": "read"})
     inputs = (on.get("workflow_call") or {}).get("inputs") or {}

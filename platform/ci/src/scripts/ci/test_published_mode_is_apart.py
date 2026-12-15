@@ -11,6 +11,8 @@ mechanical and is held here for the four workflows that a candidate's gate runs 
   4. with every new input empty, a step of 1 does not run, a step of 2 runs as before, and each `with:` of a call evaluates to what it was (the added keys, to the
      default of the called workflow's input); with the input set, the two kinds swap;
   5. the new inputs are strings that default to '' and are never required.
+  6. only published-gate.yml sets them: no other workflow that calls gate.yml or xpcshell.yml passes `release_tag` or `base_tag` (gate.yml hands xpcshell.yml its own
+     two inputs as they came), and gate.yml has callers besides published-gate.yml, so a candidate's gate always runs with them empty.
 
 Run: python scripts/ci/test_published_mode_is_apart.py (or pytest). Cases for scripts/ci/test_ci.py: cases().
 """
@@ -221,6 +223,34 @@ def test_the_published_twin_of_a_step_is_beside_it_and_has_its_own_step_id():
         for job_id, job in load(file)["jobs"].items():
             ids = [s["id"] for s in job.get("steps") or [] if "id" in s]
             assert len(ids) == len(set(ids)), (file, job_id, ids)
+
+
+#: the workflow that runs the published mode, the only one that sets its inputs
+PUBLISHED_CALLER = "published-gate.yml"
+
+
+def test_only_published_gate_sets_the_published_mode_of_the_gate_every_other_caller_leaves_it_empty():
+    """A candidate's xpcshell leg never takes a published tag because no caller but published-gate.yml gives gate.yml a `release_tag` or a `base_tag`, and gate.yml hands
+    xpcshell.yml only its own two inputs as they came: read here from every workflow that calls either, so a caller that starts passing one is red, by file and key."""
+    import yaml
+    callers, wrong = [], []
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        for job_id, job in (doc.get("jobs") or {}).items():
+            target = str((job or {}).get("uses", "")).rsplit("/", 1)[-1]
+            if str((job or {}).get("uses", "")) not in ("./.github/workflows/gate.yml", "./.github/workflows/xpcshell.yml"):
+                continue
+            given = (job.get("with") or {})
+            if target == "gate.yml" and path.name != PUBLISHED_CALLER:
+                callers.append("%s / %s" % (path.name, job_id))
+            for key in ("release_tag", "base_tag"):
+                if key not in given or path.name == PUBLISHED_CALLER:
+                    continue
+                if path.name == "gate.yml" and target == "xpcshell.yml" and given[key] == "${{ inputs.%s }}" % key:
+                    continue
+                wrong.append("%s, job %s, passes %s: %r to %s" % (path.name, job_id, key, given[key], target))
+    assert not wrong, "only %s sets the published mode; these callers set it too, and a candidate's gate would take a published tag: %s" % (PUBLISHED_CALLER, "; ".join(wrong))
+    assert callers, "gate.yml has no caller besides %s: the candidate's gate that this file keeps apart from the published mode is not found" % PUBLISHED_CALLER
 
 
 def cases() -> list:
