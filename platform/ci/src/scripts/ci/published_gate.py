@@ -37,17 +37,24 @@ Every asset, in `verify`, `fetch` and `seal`, is read by ONE function, `download
 The fields of a release that GitHub lets change after its publication (prerelease, make_latest, name, body) are never read: the script reads draft, immutable,
 tag_name, id, the assets with their digest and the tag ref.
 Every read of a list is whole (page by page until a page is short) or by exact name (rule ci-06). The GitHub API goes through ONE function, `api(path, query,
-accept, dest)`, which the tests replace. Exit codes: 0 green, 1 a refusal (the line starts with FAIL and says where, what it saw, what it expected, how to fix),
-2 a read that could not be made (never a pass).
+accept, dest)` (`gh_api`, which the tests replace), and `gh_api` asks `gh_once`, the only place that runs `gh`. Exit codes: 0 green, 1 a refusal (the line starts
+with FAIL and says where, what it saw, what it expected, how to fix), 2 a read that could not be made (never a pass). A read that GitHub answers with 500, 502, 503
+or 504, or that gets no answer, is tried 4 times in all, waiting 5, 15 and 45 s, or the Retry-After of GitHub (at most 60 s; a longer one is not waited); a 4xx is
+never tried again; exit 2 comes only after the last attempt.
 """
 from __future__ import annotations
 
 import argparse
+import datetime
+import email.utils
 import hashlib
 import json
+import math
 import re
+import shutil
 import subprocess
 import sys
+import time
 import urllib.parse
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -57,6 +64,12 @@ PER_PAGE = 100  # GitHub's largest page: a page shorter than this is the last on
 LEGS = ("linux-x86_64", "win-x86_64")
 BUILD_WORKFLOW_PATH = ".github/workflows/release.yml"
 JSON, RAW, ASSET, ZIP = "json", "raw", "asset", "zip"  # what an api() call asks for
+ATTEMPTS = 4  # a read GitHub answers with a status of RETRIED, or that gets no answer, is made this many times in all
+WAITS = (5, 15, 45)  # seconds before attempts 2, 3 and 4
+RETRY_AFTER_MOST = 60  # the most seconds a read waits when GitHub gives a Retry-After: more is not waited
+RETRIED = (500, 502, 503, 504)
+HEADER_END = re.compile(rb"\r?\n\r?\n")  # the end of the status line and headers that `gh api --include` prints before the body
+HEAD_MOST = 1 << 16  # the most bytes of a file that are searched for the end of the headers
 
 TAG = re.compile(r"firefox-(\d+)")
 SHA40 = re.compile(r"[0-9a-f]{40}")
@@ -85,33 +98,107 @@ class Refusal(Exception):
 
 
 class ApiError(Exception):
-    """The API answered with an error status (404 for a name that is not there)."""
+    """The API answered with an error status (404 for a name that is not there); status 0 is no answer at all (a connection error). `retry_after` is the
+    seconds GitHub asked to wait (its Retry-After header), or None."""
 
-    def __init__(self, path: str, status: int, message: str = ""):
+    def __init__(self, path: str, status: int, message: str = "", retry_after=None):
         super().__init__("%s answered %s %s" % (path, status, message))
-        self.path, self.status = path, status
+        self.path, self.status, self.message, self.retry_after = path, status, message, retry_after
 
 
 # ------------------------------------------------------------------------------------------------------------------------ the access to GitHub
 
-def gh_api(path: str, query=None, accept: str = JSON, dest=None):
-    """The real access: `gh api` (GH_TOKEN from the environment). JSON: the parsed answer. RAW: the bytes of a file of the contents API. ASSET and ZIP: the
-    bytes written to `dest` (a release asset is asked as application/octet-stream, which `gh` follows to the storage without sending the token on)."""
+def split_head(raw: bytes):
+    """(status, headers, start of the body) of what `gh api --include` printed: the status line, the headers (names in lower case), a blank line, the body.
+    (0, {}, None) when there is no header block."""
+    found = HEADER_END.search(raw)
+    if not found:
+        return 0, {}, None
+    lines = raw[:found.start()].decode("latin-1").splitlines()
+    status = re.match(r"HTTP/\S+ (\d{3})", lines[0])
+    headers = {}
+    for line in lines[1:]:
+        name, colon, value = line.partition(":")
+        if colon:
+            headers[name.strip().lower()] = value.strip()
+    return int(status.group(1)) if status else 0, headers, found.end()
+
+
+def retry_after_of(value, now=None):
+    """The seconds of a Retry-After header: its digits, or the seconds from `now` (an aware datetime; the present when None) to its HTTP date (at least 0); None
+    when it is neither."""
+    if value is None:
+        return None
+    if re.fullmatch(r"[0-9]+", value):
+        return int(value)
+    try:
+        when = email.utils.parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=datetime.timezone.utc)
+    return max(0, math.ceil((when - (now or datetime.datetime.now(datetime.timezone.utc))).total_seconds()))
+
+
+def failure(path: str, done, status: int, headers: dict) -> ApiError:
+    """The error of a `gh api` that exited with an error, or that printed no header block."""
+    said = done.stderr.decode("utf-8", "replace").strip()
+    if not status:
+        found = re.search(r"HTTP (\d{3})", said)
+        status = int(found.group(1)) if found else 0
+    return ApiError(path, status, said[-300:] or "gh printed no answer", retry_after_of(headers.get("retry-after")))
+
+
+def gh_once(path: str, query=None, accept: str = JSON, dest=None):
+    """One try of a read, the only place that runs `gh` (GH_TOKEN from the environment; `--include` prints the status line and headers before the body). JSON:
+    the parsed answer. RAW: the bytes of a file of the contents API. ASSET and ZIP: the bytes written to `dest` (a release asset is asked as
+    application/octet-stream, which `gh` follows to the storage without sending the token on); `gh` writes to `<dest>.part`, and `dest` gets the body alone.
+    An error exit is an ApiError (status 0: no HTTP answer reached us) with the Retry-After of the answer."""
     url = path + ("?" + urllib.parse.urlencode(query) if query else "")
     header = {JSON: "application/vnd.github+json", RAW: "application/vnd.github.raw+json", ASSET: "application/octet-stream", ZIP: "application/vnd.github+json"}[accept]
-    command = ["gh", "api", url, "-H", "Accept: " + header]
+    command = ["gh", "api", "--include", url, "-H", "Accept: " + header]
     if accept in (ASSET, ZIP):
-        with open(dest, "wb") as out:
-            done = subprocess.run(command, stdout=out, stderr=subprocess.PIPE, timeout=1800)
-    else:
-        done = subprocess.run(command, capture_output=True, timeout=300)
-    if done.returncode != 0:
-        said = done.stderr.decode("utf-8", "replace").strip()
-        found = re.search(r"HTTP (\d{3})", said)
-        raise ApiError(path, int(found.group(1)) if found else 0, said[-300:])
-    if accept == JSON:
-        return json.loads(done.stdout.decode("utf-8"))
-    return done.stdout if accept == RAW else None
+        part = Path(str(dest) + ".part")
+        try:
+            with open(part, "wb") as out:
+                done = subprocess.run(command, stdout=out, stderr=subprocess.PIPE, timeout=1800)
+            with open(part, "rb") as written:
+                status, headers, start = split_head(written.read(HEAD_MOST))
+                if done.returncode != 0 or start is None:
+                    raise failure(path, done, status, headers)
+                written.seek(start)
+                with open(dest, "wb") as out:
+                    shutil.copyfileobj(written, out, 1 << 20)
+        finally:
+            part.unlink(missing_ok=True)
+        return None
+    done = subprocess.run(command, capture_output=True, timeout=300)
+    status, headers, start = split_head(done.stdout)
+    if done.returncode != 0 or start is None:
+        raise failure(path, done, status, headers)
+    body = done.stdout[start:]
+    return json.loads(body.decode("utf-8")) if accept == JSON else body
+
+
+def gh_api(path: str, query=None, accept: str = JSON, dest=None, once=gh_once, sleep=None):
+    """The real access: `once` (gh_once), tried again when GitHub answers 500, 502, 503 or 504, or gives no answer (status 0): ATTEMPTS tries in all, with WAITS
+    between them, or the Retry-After of GitHub when it is at most RETRY_AFTER_MOST. Any other status is raised at once. Each wait is told on stderr, and made by
+    `sleep` (`time.sleep`, looked up when it waits, when None)."""
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            return once(path, query, accept, dest)
+        except ApiError as error:
+            if error.status not in RETRIED and error.status != 0:
+                raise
+            if error.retry_after is not None and error.retry_after > RETRY_AFTER_MOST:
+                raise ApiError(path, error.status, "GitHub asks to wait %d s (Retry-After), more than the %d s a read may wait" % (error.retry_after, RETRY_AFTER_MOST), error.retry_after)
+            if attempt == ATTEMPTS:
+                raise ApiError(path, error.status, "after %d attempts (%s)" % (ATTEMPTS, error.message), error.retry_after)
+            wait = error.retry_after if error.retry_after is not None else WAITS[attempt - 1]
+            print("published-gate: %s %s at attempt %d of %d; attempt %d in %d s%s" % (
+                path, "answered %d" % error.status if error.status else "got no answer", attempt, ATTEMPTS, attempt + 1, wait,
+                " (Retry-After)" if error.retry_after is not None else ""), file=sys.stderr)
+            (sleep or time.sleep)(wait)
 
 
 def pages(api, path: str, key: str = "", query=None) -> list:

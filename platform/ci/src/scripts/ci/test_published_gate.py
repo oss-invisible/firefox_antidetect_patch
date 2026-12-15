@@ -17,11 +17,15 @@ from __future__ import annotations
 import ast
 import contextlib
 import copy
+import datetime
+import email.utils
 import hashlib
 import io
 import json
 import sys
 import tempfile
+import time
+import urllib.parse
 import zipfile
 from pathlib import Path
 
@@ -168,8 +172,9 @@ class World:
         return f
 
 
-def run_verify(world: World, **change):
-    """(exit code, what it said on stderr, the outputs, the folder's files) of `published_gate.py verify` on the world."""
+def run_verify(world: World, gh=None, **change):
+    """(exit code, what it said on stderr, the outputs, the folder's files) of `published_gate.py verify` on the world. With `gh` (a GhBoundary) main runs with its
+    default api, the real gh_api, over the fake `gh` of that boundary."""
     args = {"repo": REPO, "release-tag": TAG, "core-ref": CORE, "wrapper-ref": WRAPPER, "event": "workflow_dispatch", "ref": "refs/heads/main"}
     args.update({k.replace("_", "-"): v for k, v in change.items()})
     with tempfile.TemporaryDirectory() as folder:
@@ -179,14 +184,18 @@ def run_verify(world: World, **change):
             argv += ["--" + key, value]
         err, said = io.StringIO(), io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(said):
-            code = pg.main(argv, api=world.fake())
+            if gh is None:
+                code = pg.main(argv, api=world.fake())
+            else:
+                with gh:
+                    code = pg.main(argv)
         outputs = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines()) if out.exists() else {}
         files = {p.name: p.read_bytes() for p in (Path(folder) / "d").glob("*")} if (Path(folder) / "d").exists() else {}
     return code, err.getvalue(), outputs, files
 
 
-def refused(world: World, *fragments, **change):
-    code, err, outputs, _ = run_verify(world, **change)
+def refused(world: World, *fragments, gh=None, **change):
+    code, err, outputs, _ = run_verify(world, gh, **change)
     assert code == 1, "exit code %s, not 1 (a refusal); it said: %s" % (code, err)
     assert err.startswith("FAIL ") and ": saw " in err and ", expected " in err and ". Fix: " in err, "the refusal does not say where, what it saw, what it expected and how to fix: %r" % err
     for fragment in fragments:
@@ -929,6 +938,305 @@ def test_a_read_that_cannot_be_made_is_exit_2_and_never_a_pass():
         code = pg.main(["verify", "--repo", REPO, "--release-tag", TAG, "--core-ref", CORE, "--wrapper-ref", WRAPPER, "--event", "workflow_dispatch",
                         "--ref", "refs/heads/main", "--dir", folder], api=Down())
     assert code == 2 and err.getvalue().startswith("FAIL could not read the proof") and "Fix:" in err.getvalue(), err.getvalue()
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------- a read GitHub answers badly is tried again, and only that
+
+class Reads:
+    """The `once` and the `sleep` of gh_api for a unit case: `fake` answers, except the paths of `plan` ({path: n -> an ApiError, or None to let `fake` answer},
+    n counting the asks of that path from 1); the clock only records the waits."""
+
+    def __init__(self, plan=None):
+        self.plan, self.asked, self.waits, self.fake = plan or {}, {}, [], Fake()
+
+    def once(self, path, query=None, accept=pg.JSON, dest=None):
+        n = self.asked[path] = self.asked.get(path, 0) + 1
+        error = self.plan[path](n) if path in self.plan else None
+        if error is not None:
+            raise error
+        return self.fake(path, query, accept, dest)
+
+    def sleep(self, seconds):
+        self.waits.append(seconds)
+
+
+class GhBoundary:
+    """The world seen from the two places where the code meets the outside: `subprocess.run` running `gh`, and `time.sleep`. Both are replaced inside `with`, and
+    restored when it ends. The fake `gh` reads its command as gh does (the URL, `--include` or not, the Accept header), asks the world's fake, and prints what gh
+    prints: the body, and with `--include` the status line and the headers before it. `plan` is {path: n -> None (the world answers) | (status, retry_after or None)
+    | 0 (no answer at all)}, n counting the asks of that path from 1. `asked` counts the asks of every path, `waits` is what `time.sleep` was asked."""
+
+    def __init__(self, world: World, plan=None):
+        self.fake, self.plan, self.asked, self.waits = world.fake(), plan or {}, {}, []
+
+    def __enter__(self):
+        self.real = pg.subprocess.run, time.sleep
+        pg.subprocess.run, time.sleep = self.run, self.waits.append
+        return self
+
+    def __exit__(self, *exc):
+        pg.subprocess.run, time.sleep = self.real
+
+    def run(self, command, **kwargs):
+        assert command[:2] == ["gh", "api"], "a process other than `gh api` was run: %s" % command
+        args = command[2:]
+        include = "--include" in args
+        url = next(a for a in args if a != "--include")
+        accept = args[args.index("-H") + 1][len("Accept: "):]
+        split = urllib.parse.urlsplit(url)
+        path = split.path
+        query = {k: v[0] for k, v in urllib.parse.parse_qs(split.query).items()}
+        for key in ("per_page", "page"):
+            if key in query:
+                query[key] = int(query[key])
+        if accept == "application/octet-stream":
+            kind = pg.ASSET
+        elif accept == "application/vnd.github.raw+json":
+            kind = pg.RAW
+        else:
+            kind = pg.ZIP if path.endswith("/zip") and "/artifacts/" in path else pg.JSON
+        n = self.asked[path] = self.asked.get(path, 0) + 1
+        outcome = self.plan[path](n) if path in self.plan else None
+        body = b""
+        if outcome is None:
+            try:
+                with tempfile.TemporaryDirectory() as folder:
+                    answer = self.fake(path, query, kind, Path(folder) / "blob")
+                    if kind in (pg.ASSET, pg.ZIP):
+                        body = (Path(folder) / "blob").read_bytes()
+                    elif kind == pg.RAW:
+                        body = answer
+                    else:
+                        body = json.dumps(answer).encode()
+            except pg.ApiError as error:
+                outcome = (error.status, None)
+        if outcome is None:
+            head, code, stderr = (b"HTTP/2.0 200 OK\nContent-Type: x\r\n\r\n" if include else b""), 0, b""
+        elif isinstance(outcome, int):  # no answer at all
+            head, body, code, stderr = b"", b"", 1, b"error connecting to api.github.com"
+        else:
+            status, after = outcome
+            head = b"HTTP/2.0 %d X\n" % status + (b"Retry-After: %d\r\n" % after if after is not None else b"") + b"\r\n{}" if include else b""
+            body, code, stderr = b"", 1, b"gh: X (HTTP %d)" % status
+        printed = head + body
+        out = kwargs.get("stdout")
+        if out not in (None, pg.subprocess.PIPE):
+            out.write(printed)
+            return pg.subprocess.CompletedProcess(command, code, None, stderr)
+        return pg.subprocess.CompletedProcess(command, code, printed, stderr)
+
+
+JOBS_OF_BUILD = pg.RUN_JOBS.format(repo=REPO, id=GOOD_RUN)
+
+
+def retry_lines(err: str) -> list:
+    return [line for line in err.splitlines() if line.startswith("published-gate: ") and "attempt" in line]
+
+
+def test_a_502_and_then_the_answer_is_green_and_tells_the_wait():
+    world = World()
+    gh = GhBoundary(world, {JOBS_OF_BUILD: lambda n: (502, None) if n == 1 else None})
+    code, err, outputs, _ = run_verify(world, gh)
+    assert code == 0, "exit code %s, not 0: %s" % (code, err)
+    assert outputs["build_run_id"] == str(GOOD_RUN), outputs
+    lines = retry_lines(err)
+    assert len(lines) == 1 and JOBS_OF_BUILD in lines[0] and "502" in lines[0] and "attempt 1 of 4" in lines[0], "the retry line: %r (stderr %r)" % (lines, err)
+    assert gh.waits == [5], "the clock recorded %s, not [5]" % gh.waits
+    assert gh.asked[JOBS_OF_BUILD] >= 2, gh.asked
+
+
+def test_a_502_four_times_is_exit_2_after_4_attempts_and_the_waits_are_5_15_45():
+    world = World()
+    gh = GhBoundary(world, {JOBS_OF_BUILD: lambda n: (502, None)})
+    code, err, outputs, _ = run_verify(world, gh)
+    assert code == 2 and not outputs, "exit code %s, not 2: %s" % (code, err)
+    last = err.splitlines()[-1]  # the retry lines come first, the verdict is the last line
+    assert last.startswith("FAIL could not read the proof") and JOBS_OF_BUILD in last and "502" in last and "after 4 attempts" in last, err
+    assert gh.asked[JOBS_OF_BUILD] == 4, "the endpoint was asked %s times, not 4" % gh.asked[JOBS_OF_BUILD]
+    assert gh.waits == [5, 15, 45], "the clock recorded %s, not [5, 15, 45]" % gh.waits
+    assert len(retry_lines(err)) == 3, err
+
+
+def test_a_status_that_is_not_a_server_error_is_never_tried_again():
+    for status in (403, 404, 410, 422):
+        reads = Reads({"x": lambda n, s=status: pg.ApiError("x", s, "no")})
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            try:
+                pg.gh_api("x", once=reads.once, sleep=reads.sleep)
+            except pg.ApiError as error:
+                assert error.status == status, "the error has status %s, not %s" % (error.status, status)
+            else:
+                raise AssertionError("status %s did not raise" % status)
+        assert reads.asked == {"x": 1}, "status %s: the endpoint was asked %s" % (status, reads.asked)
+        assert reads.waits == [] and err.getvalue() == "", "status %s: waited %s, said %r" % (status, reads.waits, err.getvalue())
+
+
+def test_a_release_that_answers_404_is_refused_at_once_and_asked_once():
+    path = pg.RELEASE_BY_TAG.format(repo=REPO, tag=TAG)
+    world = World()
+    gh = GhBoundary(world, {path: lambda n: (404, None)})
+    refused(world, "no release", gh=gh)
+    assert gh.asked[path] == 1 and gh.waits == [], "the release was asked %s times, waited %s" % (gh.asked[path], gh.waits)
+
+
+def test_the_retry_after_of_github_is_the_wait_and_more_than_a_minute_is_not_waited():
+    for after in (7, 60):
+        world = World()
+        gh = GhBoundary(world, {JOBS_OF_BUILD: lambda n, a=after: (503, a) if n == 1 else None})
+        code, err, outputs, _ = run_verify(world, gh)
+        assert code == 0, "Retry-After %d: exit code %s, not 0: %s" % (after, code, err)
+        lines = retry_lines(err)
+        assert gh.waits == [after] and len(lines) == 1 and "(Retry-After)" in lines[0] and "503" in lines[0], "Retry-After %d: waited %s, said %r" % (after, gh.waits, err)
+    world = World()
+    gh = GhBoundary(world, {JOBS_OF_BUILD: lambda n: (503, 61)})
+    code, err, outputs, _ = run_verify(world, gh)
+    last = err.splitlines()[-1]
+    assert code == 2 and last.startswith("FAIL could not read the proof") and "Retry-After" in last and "61" in last, "exit code %s: %s" % (code, err)
+    assert gh.asked[JOBS_OF_BUILD] == 1 and gh.waits == [] and not retry_lines(err), "asked %s, waited %s, said %r" % (gh.asked[JOBS_OF_BUILD], gh.waits, err)
+
+
+def test_no_answer_at_all_is_tried_again():
+    world = World()
+    gh = GhBoundary(world, {JOBS_OF_BUILD: lambda n: 0 if n == 1 else None})
+    code, err, outputs, _ = run_verify(world, gh)
+    assert code == 0, "exit code %s, not 0: %s" % (code, err)
+    lines = retry_lines(err)
+    assert gh.waits == [5] and len(lines) == 1 and "no answer" in lines[0] and "attempt 1 of 4" in lines[0], "waited %s, said %r" % (gh.waits, err)
+
+
+HEAD = b"HTTP/2.0 200 OK\n" + b"Retry-After: 3\r\nX-A: b\r\n" + b"\r\n"
+
+
+class Gh:
+    """`subprocess.run` of gh_once, replaced for a case: it prints `stdout` (to the file of `stdout=` or as the capture) and exits with `code`."""
+
+    def __init__(self, stdout: bytes, code: int = 0, stderr: bytes = b""):
+        self.stdout, self.code, self.stderr, self.commands, self.timeouts = stdout, code, stderr, [], []
+
+    def __call__(self, command, **kwargs):
+        self.commands.append(command)
+        self.timeouts.append(kwargs.get("timeout"))
+        if kwargs.get("stdout") not in (None, pg.subprocess.PIPE):
+            kwargs["stdout"].write(self.stdout)
+            return pg.subprocess.CompletedProcess(command, self.code, None, self.stderr)
+        return pg.subprocess.CompletedProcess(command, self.code, self.stdout, self.stderr)
+
+
+@contextlib.contextmanager
+def gh_says(stdout: bytes, code: int = 0, stderr: bytes = b""):
+    real, fake = pg.subprocess.run, Gh(stdout, code, stderr)
+    pg.subprocess.run = fake
+    try:
+        yield fake
+    finally:
+        pg.subprocess.run = real
+
+
+def once_error(accept=pg.JSON, dest=None):
+    try:
+        pg.gh_once("repos/x/y", accept=accept, dest=dest)
+    except pg.ApiError as error:
+        return error
+    raise AssertionError("gh_once did not raise")
+
+
+def test_the_transport_splits_the_headers_from_the_body_of_json_and_raw():
+    with gh_says(HEAD + b'{"a": [1, 2]}') as gh:
+        assert pg.gh_once("repos/x/y", {"page": 2}) == {"a": [1, 2]}
+    command = gh.commands[0]
+    assert command[:3] == ["gh", "api", "--include"] and "repos/x/y?page=2" in command and "Accept: application/vnd.github+json" in command, command
+    assert gh.timeouts == [300], gh.timeouts
+    with gh_says(HEAD + b"raw\r\n\r\nbytes") as gh:
+        assert pg.gh_once("repos/x/y", accept=pg.RAW) == b"raw\r\n\r\nbytes"
+    assert "Accept: application/vnd.github.raw+json" in gh.commands[0] and "--include" in gh.commands[0], gh.commands[0]
+
+
+def test_the_transport_writes_only_the_body_of_an_asset_and_leaves_no_part_file():
+    body = (b"\x00\x01\r\n\r\nbytes of an archive\n\n" * 50000) + b"end"
+    for accept in (pg.ASSET, pg.ZIP):
+        with tempfile.TemporaryDirectory() as folder:
+            dest = Path(folder) / "archive.bin"
+            with gh_says(HEAD + body) as gh:
+                assert pg.gh_once("repos/x/assets/1", accept=accept, dest=dest) is None
+            assert dest.read_bytes() == body, "%s: dest does not hold exactly the body (%d bytes, not %d)" % (accept, dest.stat().st_size, len(body))
+            assert sorted(p.name for p in Path(folder).iterdir()) == ["archive.bin"], "a .part file was left: %s" % sorted(p.name for p in Path(folder).iterdir())
+            assert "--include" in gh.commands[0] and gh.timeouts == [1800], (gh.commands, gh.timeouts)
+            with gh_says(b"HTTP/2.0 502 Bad Gateway\nRetry-After: 4\r\n\r\n<html>", 1, b"gh: Bad Gateway (HTTP 502)"):
+                error = once_error(accept, Path(folder) / "other.bin")
+            assert error.status == 502 and error.retry_after == 4, (error.status, error.retry_after)
+            assert sorted(p.name for p in Path(folder).iterdir()) == ["archive.bin"], "after an error: %s" % sorted(p.name for p in Path(folder).iterdir())
+
+
+def test_the_transport_gives_the_status_and_the_retry_after_of_an_error():
+    with gh_says(b"HTTP/2.0 503 Service Unavailable\nRetry-After: 3\r\n\r\n{}", 1, b"gh: Service Unavailable (HTTP 503)"):
+        error = once_error()
+    assert error.status == 503 and error.retry_after == 3 and error.path == "repos/x/y", (error.status, error.retry_after, error.path)
+    with gh_says(b"", 1, b"error connecting to api.github.com"):
+        assert once_error().status == 0, "no answer is status 0"
+    with gh_says(b"", 1, b"gh: Not Found (HTTP 404)"):
+        error = once_error()
+    assert error.status == 404 and error.retry_after is None, "the status comes from stderr when there is no status line: %s" % error.status
+    with gh_says(b"HTTP/2.0 200 OK\n\r\n{}", 0):
+        assert pg.gh_once("repos/x/y") == {}, "an answer with no header besides the status line"
+
+
+def test_the_retry_after_is_the_seconds_or_the_seconds_to_its_date():
+    def after(value):
+        with gh_says(b"HTTP/2.0 429 Too Many\nRetry-After: %s\r\n\r\n{}" % value.encode(), 1, b"gh: x (HTTP 429)"):
+            return once_error().retry_after
+
+    assert after("120") == 120 and after("0") == 0
+    now = datetime.datetime(2026, 12, 15, 12, 0, tzinfo=datetime.timezone.utc)
+    at = lambda seconds: email.utils.format_datetime(now + datetime.timedelta(seconds=seconds), usegmt=True)  # noqa: E731
+    assert pg.retry_after_of(at(30), now=now) == 30, "a date 30 s after now"
+    assert pg.retry_after_of(at(-500), now=now) == 0, "a date before now is 0, not negative"
+    assert pg.retry_after_of(at(0), now=now) == 0 and pg.retry_after_of("120", now=now) == 120 and pg.retry_after_of("soon", now=now) is None
+    assert after("soon") is None and after("12 s") is None and after("-5") is None, "something that is neither digits nor a date is None"
+
+
+def test_every_read_of_github_goes_through_gh_api_and_gh_api_through_gh_once():
+    source = Path(pg.__file__)
+    tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+    where = lambda node: "%s:%d" % (source.name, node.lineno)  # noqa: E731
+    functions = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+    for name in ("gh_once", "gh_api", "main"):
+        assert name in functions, "%s has no function %s" % (source.name, name)
+    inside = lambda function: {id(n) for n in ast.walk(function)}  # noqa: E731
+    once, api, main = inside(functions["gh_once"]), inside(functions["gh_api"]), inside(functions["main"])
+    defaults = lambda function: {id(n) for d in function.args.defaults for n in ast.walk(d)}  # noqa: E731
+    in_gh_api_defaults, in_main_defaults = defaults(functions["gh_api"]), defaults(functions["main"])
+    subprocess_calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id == "subprocess"]
+    for node in subprocess_calls:
+        assert id(node) in once, "%s: a call of subprocess.%s outside gh_once" % (where(node), node.func.attr)
+    assert any(id(n) in once for n in subprocess_calls), "gh_once has no call of subprocess: the case would pass with nothing to see"
+    named = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "gh_once"]
+    for node in named:
+        assert id(node) in in_gh_api_defaults, "%s: the name gh_once used outside the default of gh_api" % where(node)
+    assert named, "gh_api does not take gh_once as the default of `once`"
+    named = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "gh_api"]
+    for node in named:
+        assert id(node) in in_main_defaults, "%s: the name gh_api used outside the default of the `api` parameter of main" % where(node)
+    assert named, "main does not take gh_api as the default of `api`"
+    forbidden = ("urllib.request", "http.client", "requests", "socket")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            seen = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            seen = [(node.module or "") + "." + a.name for a in node.names] + [node.module or ""]
+        else:
+            continue
+        for name in seen:
+            assert not any(name == f or name.startswith(f + ".") for f in forbidden), "%s: imports %s, a way to read GitHub that does not go through gh_once" % (where(node), name)
+        if isinstance(node, ast.ImportFrom):
+            assert node.module != "subprocess", "%s: `from subprocess import ...` hides the calls of subprocess" % where(node)
+    gh = [n for n in ast.walk(tree) if isinstance(n, ast.Constant) and n.value == "gh"]
+    for node in gh:
+        assert id(node) in once, "%s: the string 'gh' outside gh_once" % where(node)
+    assert any(id(n) in once for n in gh), "gh_once does not name the command gh"
+    takes = [f.name for f in functions.values() if any(a.arg == "api" for a in f.args.args)]
+    calls = [f.name for f in functions.values() if any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "api" for n in ast.walk(f))]
+    assert len(takes) >= 10 and len(calls) >= 5, "%d functions take the `api` parameter (%s) and %d call api( (%s): too few to be the whole reading of the module" % (len(takes), takes, len(calls), calls)
 
 
 def cases() -> list:

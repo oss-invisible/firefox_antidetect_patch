@@ -798,5 +798,16 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-14"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_published_gate.py::test_a_502_and_then_the_answer_is_green_and_tells_the_wait",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the published proof (published-gate.yml, run 49525423384, job published) exited 2 on one 502 of GitHub on repos/oss-invisible/firefox_antidetect_patch/actions/runs/49398936541/jobs: published_gate.py read GitHub once per call, and one transient answer of the server ended the whole proof",
+  "fix": "oss-invisible/firefox_antidetect_patch@4ae9923fd4779c309e3eac787b6b19e58cf31f2e",
+  "pr": "oss-invisible/firefox_antidetect_patch#124",
+  "added": "2026-12-15"
  }
 ]

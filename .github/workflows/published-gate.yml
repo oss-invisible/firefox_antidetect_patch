@@ -47,7 +47,9 @@ jobs:
     # The worst case of the downloads, measured (the numbers are not measured again): the 9 assets of the release are 989 MB. The series commit has 6 runs of release.yml,
     # 5 with both build jobs green; their asset-linux is 302 MB and asset-win 266 MB. find_build downloads asset-linux of each candidate run and asset-win only when linux
     # matches, so the worst case has both legs of all 5: 989 + 5 x 568 (302 + 266) = 3829 MB (about 3.83 GB). The slowest artifact download seen on these runners is 302 MB in 23 s
-    # (13 MB/s), release assets of 300 MB take 3 to 5 s: 3829 MB / 13 MB/s = 295 s, plus the hashing, under 7 minutes. Twice that is under 15: the limit stays.
+    # (13 MB/s), release assets of 300 MB take 3 to 5 s: 3829 MB / 13 MB/s = 295 s, plus the hashing, under 7 minutes. A read GitHub answers 500-504, or that gets no answer, is tried
+    # 4 times (published_gate.py gh_api): its waits are 5 + 15 + 45 = 65 s, or GitHub's Retry-After at most 60 s each, so 3 x 60 = 180 s at most (more is exit 2). With 3 more attempts of the
+    # largest read (302 MB in 23 s, so 69 s) one read retried to its end costs at most 249 s: 7 minutes plus one such read is about 11 minutes, under 15: the limit stays.
     timeout-minutes: 15
     permissions: { actions: read, contents: read }
     outputs:
