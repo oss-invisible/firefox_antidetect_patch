@@ -9,25 +9,38 @@
 // the host resolver with. The suite is TestStealthSessionResolver, which the
 // candidate's gtest filter runs.
 
+#include "../../base/StealthExitFamily.h"
 #include "StealthSessionResolver.h"
 #include "TRRLoadInfo.h"
+#include "TRRQuery.h"
 #include "TRRService.h"
 #include "gtest/gtest.h"
+#include "mozilla/DataMutex.h"
+#include "mozilla/Monitor.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/SpinEventLoopUntil.h"
+#include "mozilla/gtest/MozAssertions.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsCOMPtr.h"
+#include "nsHostRecord.h"
+#include "nsHostResolver.h"
 #include "nsIContentPolicy.h"
 #include "nsIDNSService.h"
 #include "nsILoadInfo.h"
+#include "nsINativeDNSResolverOverride.h"
 #include "nsIProtocolProxyService.h"
 #include "nsIProxyInfo.h"
 #include "nsIRequest.h"
 #include "nsNetCID.h"
 #include "nsServiceManagerUtils.h"
 #include "nsString.h"
+#include "nsTArray.h"
+#include "nsThreadUtils.h"
+#include "prnetdb.h"
 
 using namespace mozilla::net;
+using mozilla::MonitorAutoLock;
 using mozilla::OriginAttributes;
 using mozilla::Preferences;
 
@@ -311,10 +324,12 @@ TEST(TestStealthSessionResolver, TheHookAppliesTheFlagsThroughTheirAddress)
   plain.mUserContextId = 3;
 
   nsIDNSService::DNSFlags flags = given;
-  StealthApplySessionFlags("a.test"_ns, proxied, &flags);
+  uint16_t af = PR_AF_UNSPEC;
+  StealthApplySessionFlags("a.test"_ns, proxied, nsIDNSService::RESOLVE_TYPE_DEFAULT, &flags, &af);
   EXPECT_EQ(flags, StealthFlagsFollowSession("a.test"_ns, proxied, given));
   nsIDNSService::DNSFlags other = given;
-  StealthApplySessionFlags("a.test"_ns, plain, &other);
+  uint16_t otherAf = PR_AF_UNSPEC;
+  StealthApplySessionFlags("a.test"_ns, plain, nsIDNSService::RESOLVE_TYPE_DEFAULT, &other, &otherAf);
   EXPECT_EQ(other, StealthFlagsFollowSession("a.test"_ns, plain, given));
   if (TRRService::Get()) {
     EXPECT_EQ(flags, WithMode(nsIRequest::TRR_ONLY_MODE, nsIDNSService::RESOLVE_BYPASS_CACHE))
@@ -325,6 +340,598 @@ TEST(TestStealthSessionResolver, TheHookAppliesTheFlagsThroughTheirAddress)
     EXPECT_EQ(flags, given);
     EXPECT_EQ(other, given);
   }
+
+  if (hadValue) {
+    Preferences::SetCString("network.trr.stealth.contexts", old);
+  } else {
+    Preferences::ClearUser("network.trr.stealth.contexts");
+  }
+}
+
+// The family of a lookup, pure: what GetAFForLookup gives with the pref, with the
+// fact of the exit in its place. A standard lookup of any family but IPv4 (no
+// family, or the IPv6 one of the AAAA lookup of Happy Eyeballs) is IPv4 when the
+// exit has no IPv6; the lookup of another kind of record has no
+// family (0) and keeps it; and the negative control, an exit that has IPv6,
+// changes nothing.
+TEST(TestStealthSessionResolver, TheFamilyOfALookupIsTheExitsWhenItHasNoIPv6)
+{
+  EXPECT_EQ(StealthLookupFamily(PR_AF_UNSPEC, nsIDNSService::RESOLVE_TYPE_DEFAULT, false), PR_AF_INET);
+  EXPECT_EQ(StealthLookupFamily(PR_AF_UNSPEC, nsIDNSService::RESOLVE_TYPE_DEFAULT, true), PR_AF_UNSPEC);
+  for (uint16_t type : {nsIDNSService::RESOLVE_TYPE_TXT, nsIDNSService::RESOLVE_TYPE_HTTPSSVC}) {
+    EXPECT_EQ(StealthLookupFamily(PR_AF_UNSPEC, type, false), PR_AF_UNSPEC) << "type " << type;
+    EXPECT_EQ(StealthLookupFamily(PR_AF_UNSPEC, type, true), PR_AF_UNSPEC) << "type " << type;
+  }
+  // A family the caller already chose is not widened or narrowed.
+  EXPECT_EQ(StealthLookupFamily(PR_AF_INET, nsIDNSService::RESOLVE_TYPE_DEFAULT, true), PR_AF_INET);
+  EXPECT_EQ(StealthLookupFamily(PR_AF_INET, nsIDNSService::RESOLVE_TYPE_DEFAULT, false), PR_AF_INET);
+  // The AAAA lookup of Happy Eyeballs (af = IPv6) looks up IPv4 when the exit has no IPv6, and stays IPv6 when it has.
+  EXPECT_EQ(StealthLookupFamily(PR_AF_INET6, nsIDNSService::RESOLVE_TYPE_DEFAULT, false), PR_AF_INET);
+  EXPECT_EQ(StealthLookupFamily(PR_AF_INET6, nsIDNSService::RESOLVE_TYPE_DEFAULT, true), PR_AF_INET6);
+  // Another kind of record has no family and keeps whatever it has.
+  EXPECT_EQ(StealthLookupFamily(PR_AF_INET6, nsIDNSService::RESOLVE_TYPE_HTTPSSVC, false), PR_AF_INET6);
+}
+
+// The hook of nsHostResolver::ResolveHost and DetachCallback gives the family by
+// context: the context whose proxy has no IPv6 looks up IPv4 only, the one whose
+// proxy has it keeps both, and the two lines of the hook answer the same.
+TEST(TestStealthSessionResolver, TheHookGivesTheFamilyOfTheContextsExit)
+{
+  nsAutoCString oldProxied, oldWithout;
+  const bool hadProxied = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.contexts", oldProxied));
+  const bool hadWithout = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.contexts-without-ipv6", oldWithout));
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", "6"_ns), NS_OK);
+
+  const nsIDNSService::DNSFlags given = nsIDNSService::RESOLVE_DEFAULT_FLAGS;
+  auto familyOf = [&](uint32_t aContext, uint16_t aType) {
+    OriginAttributes attrs;
+    attrs.mUserContextId = aContext;
+    nsIDNSService::DNSFlags flags = given;
+    uint16_t af = PR_AF_UNSPEC;
+    StealthApplySessionFlags("a.test"_ns, attrs, aType, &flags, &af);
+    return af;
+  };
+  // Context 6: a proxy whose exit has no IPv6. Context 7: a proxy that has it.
+  EXPECT_EQ(familyOf(6, nsIDNSService::RESOLVE_TYPE_DEFAULT), PR_AF_INET);
+  EXPECT_EQ(familyOf(7, nsIDNSService::RESOLVE_TYPE_DEFAULT), PR_AF_UNSPEC);
+  // The lookup of an HTTPS record has no family in either.
+  EXPECT_EQ(familyOf(6, nsIDNSService::RESOLVE_TYPE_HTTPSSVC), PR_AF_UNSPEC);
+  EXPECT_EQ(familyOf(7, nsIDNSService::RESOLVE_TYPE_HTTPSSVC), PR_AF_UNSPEC);
+  // A context with no proxy takes the launch's fact.
+  EXPECT_EQ(familyOf(3, nsIDNSService::RESOLVE_TYPE_DEFAULT),
+            StealthLaunchExitHasIPv6() ? PR_AF_UNSPEC : PR_AF_INET);
+  // The AAAA lookup of Happy Eyeballs: IPv4 for the exit without IPv6, IPv6 for the one with.
+  auto aaaaFamilyOf = [&](uint32_t aContext) {
+    OriginAttributes attrs;
+    attrs.mUserContextId = aContext;
+    nsIDNSService::DNSFlags flags = given;
+    uint16_t af = PR_AF_INET6;
+    StealthApplySessionFlags("a.test"_ns, attrs, nsIDNSService::RESOLVE_TYPE_DEFAULT, &flags, &af);
+    return af;
+  };
+  EXPECT_EQ(aaaaFamilyOf(6), PR_AF_INET);
+  EXPECT_EQ(aaaaFamilyOf(7), PR_AF_INET6);
+
+  if (hadProxied) {
+    Preferences::SetCString("network.trr.stealth.contexts", oldProxied);
+  } else {
+    Preferences::ClearUser("network.trr.stealth.contexts");
+  }
+  if (hadWithout) {
+    Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", oldWithout);
+  } else {
+    Preferences::ClearUser("network.trr.stealth.contexts-without-ipv6");
+  }
+}
+
+namespace {
+
+// A listener of a lookup that keeps every answer it gets. One that holds the thread (aHoldsTheThread) does not return from its
+// first answer on a resolver thread until the test lets it: the resolver of the test has one thread, so a lookup queued behind it
+// stays queued, whatever the machine does meanwhile (a state the test makes, no wait for a time).
+class RecordingResolveCallback final : public nsResolveHostCallback {
+ public:
+  NS_DECL_THREADSAFE_ISUPPORTS
+
+  explicit RecordingResolveCallback(bool aHoldsTheThread)
+      : mMonitor("TestStealthSessionResolver.RecordingResolveCallback"), mHoldsTheThread(aHoldsTheThread) {}
+
+  void OnResolveHostComplete(nsHostResolver* aResolver, nsHostRecord* aRecord, nsresult aStatus, bool aFromStaleCache) override {
+    MonitorAutoLock lock(mMonitor);
+    mStatuses.AppendElement(aStatus);
+    mMonitor.NotifyAll();
+    // The main thread of the test spins in WaitForTheFirstAnswer and re-reads the statuses only after an event of its own: this wakes
+    // it, after the status is recorded and before this thread may hold itself below. An answer given on the main thread needs none.
+    if (!NS_IsMainThread()) {
+      NS_DispatchToMainThread(NS_NewRunnableFunction("TestStealthSessionResolver first answer", [] {}));
+    }
+    // Never on the main thread: an answer given there (a cache hit) must not block the test that would let it go.
+    if (mHoldsTheThread && !NS_IsMainThread()) {
+      while (!mReleased) {
+        lock.Wait();
+      }
+    }
+  }
+
+  bool EqualsAsyncListener(nsIDNSListener* aListener) override { return false; }
+
+  size_t SizeOfIncludingThis(mozilla::MallocSizeOf aMallocSizeOf) const override { return aMallocSizeOf(this); }
+
+  // Spins the main thread's event loop until the first answer has come (the resolver answers every lookup, with an address or an
+  // error; OnResolveHostComplete wakes this thread after recording it): the resolver's thread is then inside this callback. False if
+  // the loop ended before an answer came.
+  bool WaitForTheFirstAnswer() {
+    return mozilla::SpinEventLoopUntil("TestStealthSessionResolver::WaitForTheFirstAnswer"_ns, [&]() { return !Statuses().IsEmpty(); });
+  }
+
+  void LetTheThreadGo() {
+    MonitorAutoLock lock(mMonitor);
+    mReleased = true;
+    mMonitor.NotifyAll();
+  }
+
+  nsTArray<nsresult> Statuses() {
+    MonitorAutoLock lock(mMonitor);
+    return mStatuses.Clone();
+  }
+
+ private:
+  ~RecordingResolveCallback() = default;
+
+  mozilla::Monitor mMonitor;
+  const bool mHoldsTheThread;
+  nsTArray<nsresult> mStatuses MOZ_GUARDED_BY(mMonitor);
+  bool mReleased MOZ_GUARDED_BY(mMonitor) = false;
+};
+
+NS_IMPL_ISUPPORTS0(RecordingResolveCallback)
+
+// An unsigned pref put back as it was.
+class PrefRestorer {
+ public:
+  explicit PrefRestorer(const char* aName)
+      : mName(aName), mHadUserValue(Preferences::HasUserValue(aName)), mOld(Preferences::GetUint(aName)) {}
+  ~PrefRestorer() {
+    if (mHadUserValue) {
+      Preferences::SetUint(mName, mOld);
+    } else {
+      Preferences::ClearUser(mName);
+    }
+  }
+
+ private:
+  const char* mName;
+  const bool mHadUserValue;
+  const uint32_t mOld;
+};
+
+// A string pref put back as it was.
+class CStringPrefRestorer {
+ public:
+  explicit CStringPrefRestorer(const char* aName) : mName(aName), mHadValue(NS_SUCCEEDED(Preferences::GetCString(aName, mOld))) {}
+  ~CStringPrefRestorer() {
+    if (mHadValue) {
+      Preferences::SetCString(mName, mOld);
+    } else {
+      Preferences::ClearUser(mName);
+    }
+  }
+
+ private:
+  const char* mName;
+  nsAutoCString mOld;
+  const bool mHadValue;
+};
+
+// The resolver of the test and the listener that holds its only thread. However the test ends, the thread is let go and the resolver
+// shut down before the resolver is released: an assertion that fails must not leave a thread inside a callback.
+struct ResolverWithItsThreadHeld {
+  RefPtr<nsHostResolver> mResolver;
+  RefPtr<RecordingResolveCallback> mHeld = new RecordingResolveCallback(true);
+  bool mShutDown = false;
+
+  ~ResolverWithItsThreadHeld() { Finish(); }
+
+  void Finish() {
+    if (mResolver && !mShutDown) {
+      mShutDown = true;
+      mHeld->LetTheThreadGo();
+      mResolver->Shutdown();
+    }
+  }
+};
+
+bool IsTheCancellationOnly(const nsTArray<nsresult>& aStatuses) { return aStatuses.Length() == 1 && aStatuses[0] == NS_ERROR_ABORT; }
+
+}  // namespace
+
+// The hook of nsHostResolver::DetachCallback (STEALTH-HOOK(network/doh)): a lookup of a context whose exit has no IPv6 is made for
+// IPv4 by the hook of ResolveHost, and the cancellation, which nsDNSAsyncRequest::Cancel makes with the flags and the family the lookup
+// was asked with (before the hook), must find the record of that lookup, so it computes the same key. The lookup is made pending by
+// the state of the resolver, not by a time: the resolver has one thread, and that thread is inside the callback of a first lookup, so
+// the second one is queued and cannot be answered until the test lets the first go; the names are answered by the DNS override, so
+// nothing leaves the machine. Then the cancellation of the lookup of the context without IPv6 gives its listener exactly one answer,
+// the cancellation's own (NS_ERROR_ABORT), before DetachCallback returns, and the record has no callback left that could answer later.
+// Without the hook the key of the cancellation has the family the caller gave (the unspecified one), no record has it, the listener
+// has no answer from the cancellation, and the answer of the lookup would come later: the first assertion on the statuses of the
+// context without IPv6 fails (none where the cancellation's was due). The control, a context whose exit has IPv6, keeps the family the
+// caller gave and is found with the hook and without it.
+TEST(TestStealthSessionResolver, ACancelledLookupOfAContextWithoutIPv6IsFoundByItsKeyAndAnsweredOnce)
+{
+  constexpr auto kHeldHost = "held.stealth-detach.example"_ns;
+  constexpr auto kHost = "cancelled.stealth-detach.example"_ns;
+  constexpr uint32_t kContextWithoutIPv6 = 6;
+  constexpr uint32_t kContextWithIPv6 = 7;
+
+  // Two proxied contexts, one of them with an exit that has no IPv6 (the lists the hook of ResolveHost and DetachCallback reads).
+  CStringPrefRestorer proxied("network.trr.stealth.contexts");
+  CStringPrefRestorer withoutIPv6Pref("network.trr.stealth.contexts-without-ipv6");
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", "6"_ns), NS_OK);
+  // One resolver thread (read when the resolver is made), and the lookups native: with the DoH service in the process a proxied
+  // context asks for DoH only, and the mode "off" turns every lookup native in the resolver.
+  PrefRestorer anyPriorityThreads("network.dns.max_any_priority_threads");
+  PrefRestorer highPriorityThreads("network.dns.max_high_priority_threads");
+  PrefRestorer trrMode("network.trr.mode");
+  ASSERT_EQ(Preferences::SetUint("network.dns.max_any_priority_threads", 1), NS_OK);
+  ASSERT_EQ(Preferences::SetUint("network.dns.max_high_priority_threads", 0), NS_OK);
+  ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_TRROFF)), NS_OK);
+
+  nsCOMPtr<nsINativeDNSResolverOverride> dnsOverride = do_GetService("@mozilla.org/network/native-dns-override;1");
+  ASSERT_TRUE(dnsOverride);
+  ASSERT_NS_SUCCEEDED(dnsOverride->AddIPOverride(kHeldHost, "127.0.0.1"_ns));
+  ASSERT_NS_SUCCEEDED(dnsOverride->AddIPOverride(kHost, "127.0.0.1"_ns));
+
+  ResolverWithItsThreadHeld fixture;
+  ASSERT_NS_SUCCEEDED(nsHostResolver::Create(getter_AddRefs(fixture.mResolver)));
+  nsHostResolver* resolver = fixture.mResolver;
+  RecordingResolveCallback* held = fixture.mHeld;
+  RefPtr<RecordingResolveCallback> withoutIPv6 = new RecordingResolveCallback(false);
+  RefPtr<RecordingResolveCallback> withIPv6 = new RecordingResolveCallback(false);
+
+  // The arguments of the lookups and of their cancellations: those nsDNSAsyncRequest keeps from the call of its caller.
+  const nsIDNSService::DNSFlags flags = nsIDNSService::RESOLVE_TRR_DISABLED_MODE;
+  const uint16_t type = nsIDNSService::RESOLVE_TYPE_DEFAULT;
+  OriginAttributes firstContext;
+  OriginAttributes noIPv6;
+  noIPv6.mUserContextId = kContextWithoutIPv6;
+  OriginAttributes hasIPv6;
+  hasIPv6.mUserContextId = kContextWithIPv6;
+
+  // The first lookup holds the only thread of the resolver inside its callback; the next two are queued behind it.
+  ASSERT_NS_SUCCEEDED(resolver->ResolveHost(kHeldHost, ""_ns, -1, type, firstContext, flags, PR_AF_UNSPEC, held));
+  ASSERT_TRUE(held->WaitForTheFirstAnswer()) << "the event loop ended before the first lookup was answered (answers seen: "
+                                             << held->Statuses().Length() << ")";
+  EXPECT_NS_SUCCEEDED(resolver->ResolveHost(kHost, ""_ns, -1, type, noIPv6, flags, PR_AF_UNSPEC, withoutIPv6))
+      << "the lookup of the context without IPv6 was not left pending";
+  EXPECT_NS_SUCCEEDED(resolver->ResolveHost(kHost, ""_ns, -1, type, hasIPv6, flags, PR_AF_UNSPEC, withIPv6))
+      << "the lookup of the context with IPv6 was not left pending";
+  EXPECT_TRUE(withoutIPv6->Statuses().IsEmpty()) << "answered before it was cancelled";
+  EXPECT_TRUE(withIPv6->Statuses().IsEmpty()) << "answered before it was cancelled";
+
+  // The cancellations, with the arguments of the lookups: each answers its listener before DetachCallback returns.
+  resolver->DetachCallback(kHost, ""_ns, type, noIPv6, flags, PR_AF_UNSPEC, withoutIPv6, NS_ERROR_ABORT);
+  resolver->DetachCallback(kHost, ""_ns, type, hasIPv6, flags, PR_AF_UNSPEC, withIPv6, NS_ERROR_ABORT);
+  EXPECT_TRUE(IsTheCancellationOnly(withoutIPv6->Statuses()))
+      << "the cancellation of the lookup of a context without IPv6 did not find its record: its key does not carry the family the "
+         "lookup was made for";
+  EXPECT_TRUE(IsTheCancellationOnly(withIPv6->Statuses())) << "the cancellation of the lookup of a context with IPv6 did not find its record";
+
+  // The thread goes and the resolver ends what it had queued: a record whose callback was detached answers nobody, so each listener
+  // has the one answer of its cancellation and no other.
+  fixture.Finish();
+  EXPECT_TRUE(IsTheCancellationOnly(withoutIPv6->Statuses())) << "a cancelled lookup answered again";
+  EXPECT_TRUE(IsTheCancellationOnly(withIPv6->Statuses())) << "a cancelled lookup answered again";
+
+  dnsOverride->ClearHostOverride(kHeldHost);
+  dnsOverride->ClearHostOverride(kHost);
+}
+
+// A lookup of a context with a proxy whose DoH request failed to connect is tried once more, and a lookup the server
+// answered, or that ran out of time, is not. The lookup decides by the reason TRRQuery keeps for each type it asked for
+// (the A request and the AAAA request), by the family of the lookup, never by the channel of the last request that
+// completed: after a failed A request TRRQuery sends an AAAA request that closes last with a channel in order.
+namespace {
+
+// The lookup of the session on its first attempt, the way the hook passes it: the answer of the pure function for one
+// family, one pair of reasons, one status of the lookup and the channel of the last request.
+bool Retries(uint16_t aAf, TRRSkippedReason aAReason, TRRSkippedReason aAAAAReason,
+             nsresult aStatus = NS_ERROR_UNKNOWN_HOST, nsresult aChannelStatus = NS_OK) {
+  return StealthSessionShouldRetryTRR(nsIRequest::TRR_ONLY_MODE, true, true, 1, aStatus, aChannelStatus, aAf,
+                                      aAReason, aAAAAReason);
+}
+
+// A lookup for IPv4 whose A request has this reason and whose AAAA request answered with no answers.
+bool RetriesForA(TRRSkippedReason aAReason, nsresult aStatus = NS_ERROR_UNKNOWN_HOST,
+                 nsresult aChannelStatus = NS_OK) {
+  return Retries(PR_AF_INET, aAReason, TRRSkippedReason::TRR_NO_ANSWERS, aStatus, aChannelStatus);
+}
+
+struct FailureCase {
+  const char* mName;
+  nsresult mChannelStatus;
+  TRRSkippedReason mSkipReason;
+};
+
+// The hook function with the TRRQuery of the record: a DataMutex holding a TRRQuery whose two reasons are set.
+void WithQuery(TRRSkippedReason aAReason, TRRSkippedReason aAAAAReason,
+               mozilla::DataMutex<RefPtr<TRRQuery>>& aOut) {
+  RefPtr<TRRQuery> query = new TRRQuery(nullptr, nullptr);
+  query->mTRRAFailReason = aAReason;
+  query->mTRRAAAAFailReason = aAAAAReason;
+  auto lock = aOut.Lock();
+  lock.ref() = query;
+}
+
+}  // namespace
+
+// The case that was lost: an IPv4 lookup whose A request failed on the proxy's CONNECT (502), then the AAAA check that
+// TRRQuery sends closed last with the channel in order. The channel of the last request is NS_OK and says nothing;
+// the A request's reason says the connection failed.
+TEST(TestStealthSessionResolver, AnIPv4LookupWhoseARequestFailedToConnectIsRetriedAlthoughTheAAAACheckClosedLastWithAChannelInOrder)
+{
+  EXPECT_TRUE(Retries(PR_AF_INET, TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE, TRRSkippedReason::TRR_NO_ANSWERS,
+                      NS_ERROR_UNKNOWN_HOST, NS_OK));
+}
+
+// The deciding reason is the one of the family of the lookup, as TRRQuery decides it.
+TEST(TestStealthSessionResolver, TheReasonThatDecidesIsTheOneOfTheFamilyOfTheLookup)
+{
+  const TRRSkippedReason refused = TRRSkippedReason::TRR_NET_REFUSED;
+  const TRRSkippedReason none = TRRSkippedReason::TRR_NO_ANSWERS;
+  // Either of the two decides an unspecified family.
+  EXPECT_TRUE(Retries(PR_AF_UNSPEC, refused, none)) << "A refused, AAAA no answers";
+  EXPECT_TRUE(Retries(PR_AF_UNSPEC, none, refused)) << "A no answers, AAAA refused";
+  EXPECT_FALSE(Retries(PR_AF_UNSPEC, none, none));
+  // IPv4: the A request.
+  EXPECT_TRUE(Retries(PR_AF_INET, refused, none));
+  EXPECT_FALSE(Retries(PR_AF_INET, none, refused)) << "the AAAA request is not the one that decides IPv4";
+  // IPv6: the AAAA request.
+  EXPECT_TRUE(Retries(PR_AF_INET6, none, refused));
+  EXPECT_FALSE(Retries(PR_AF_INET6, refused, none)) << "the A request is not the one that decides IPv6";
+  // Any other family decides nothing.
+  EXPECT_FALSE(Retries(0xffff, refused, refused));
+}
+
+// The SOCKS refusal of the proxy is a connection failure.
+TEST(TestStealthSessionResolver, ARefusalOfTheSocksProxyIsRetried)
+{
+  EXPECT_TRUE(RetriesForA(TRRSkippedReason::TRR_NET_REFUSED));
+}
+
+// The time ran out, or the server answered: not asked again.
+TEST(TestStealthSessionResolver, ATimeoutAndAnAnswerOfTheServerAreNotRetried)
+{
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_TIMEOUT));
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_NET_TIMEOUT));
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_SERVER_RESPONSE_ERR));
+  // The same in a failed channel: the reason decides, not the channel.
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_TIMEOUT, NS_ERROR_UNKNOWN_HOST, NS_ERROR_NET_TIMEOUT_EXTERNAL));
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_SERVER_RESPONSE_ERR, NS_ERROR_UNKNOWN_HOST, NS_ERROR_NET_RESET));
+  // The control: the same call with a connection failure is retried.
+  EXPECT_TRUE(RetriesForA(TRRSkippedReason::TRR_NET_RESET, NS_ERROR_UNKNOWN_HOST, NS_ERROR_NET_RESET));
+}
+
+// A name the server answered for (TRRQuery gives it NS_ERROR_DEFINITIVE_UNKNOWN_HOST) is not asked again, whatever the
+// reason of the A request.
+TEST(TestStealthSessionResolver, ADefinitiveUnknownHostIsNotRetried)
+{
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE, NS_ERROR_DEFINITIVE_UNKNOWN_HOST));
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_NET_REFUSED, NS_ERROR_DEFINITIVE_UNKNOWN_HOST));
+  EXPECT_TRUE(RetriesForA(TRRSkippedReason::TRR_NET_REFUSED, NS_ERROR_UNKNOWN_HOST)) << "the control";
+}
+
+// The authentication errors of the proxy are the retry of Mozilla's, which follows the hook.
+TEST(TestStealthSessionResolver, TheAuthenticationOfTheProxyIsLeftToMozilla)
+{
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE, NS_ERROR_UNKNOWN_HOST, NS_ERROR_PROXY_UNAUTHORIZED));
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE, NS_ERROR_UNKNOWN_HOST, NS_ERROR_PROXY_AUTHENTICATION_FAILED));
+  EXPECT_TRUE(RetriesForA(TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE, NS_ERROR_UNKNOWN_HOST, NS_ERROR_PROXY_BAD_GATEWAY))
+      << "the control: another channel error with the same reason";
+}
+
+// A name that resolved is not retried, whatever the reasons.
+TEST(TestStealthSessionResolver, ANameThatResolvedIsNotRetriedWhateverTheReasons)
+{
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_NET_RESET, NS_OK));
+  EXPECT_FALSE(Retries(PR_AF_UNSPEC, TRRSkippedReason::TRR_NET_REFUSED, TRRSkippedReason::TRR_NET_REFUSED, NS_OK, NS_ERROR_NET_RESET));
+  EXPECT_FALSE(Retries(PR_AF_INET6, TRRSkippedReason::TRR_UNSET, TRRSkippedReason::TRR_FAILED, NS_OK));
+}
+
+// A cancellation is TRR_REQ_CANCELLED, recorded by TRR::Cancel before the channel reports anything: it is no connection
+// failure, whatever the channel.
+TEST(TestStealthSessionResolver, ACancellationIsNotRetried)
+{
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_REQ_CANCELLED));
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_REQ_CANCELLED, NS_ERROR_UNKNOWN_HOST, NS_ERROR_ABORT));
+  EXPECT_FALSE(RetriesForA(TRRSkippedReason::TRR_REQ_CANCELLED, NS_ERROR_UNKNOWN_HOST, NS_BINDING_ABORTED));
+}
+
+// A request that was not made, or that has no reason, is not a connection failure.
+TEST(TestStealthSessionResolver, ALookupWithNoReasonIsNotRetried)
+{
+  EXPECT_FALSE(Retries(PR_AF_INET, TRRSkippedReason::TRR_UNSET, TRRSkippedReason::TRR_UNSET));
+  EXPECT_FALSE(Retries(PR_AF_UNSPEC, TRRSkippedReason::TRR_UNSET, TRRSkippedReason::TRR_UNSET));
+}
+
+// The A request's reason decides an IPv4 lookup for every value of the enum: exactly the connection failures that are
+// not a timeout and not an answer of the server.
+TEST(TestStealthSessionResolver, OnlyTheEightConnectionFailuresOfTheARequestAreRetried)
+{
+  const TRRSkippedReason retried[] = {
+      TRRSkippedReason::TRR_FAILED,
+      TRRSkippedReason::TRR_CHANNEL_DNS_FAIL,
+      TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE,
+      TRRSkippedReason::TRR_SEND_FAILED,
+      TRRSkippedReason::TRR_NET_RESET,
+      TRRSkippedReason::TRR_NET_REFUSED,
+      TRRSkippedReason::TRR_NET_INTERRUPT,
+      TRRSkippedReason::TRR_NET_INADEQ_SEQURITY,
+  };
+  for (uint32_t value = 0; value <= static_cast<uint32_t>(TRRSkippedReason::eLAST_VALUE); value++) {
+    const TRRSkippedReason reason = static_cast<TRRSkippedReason>(value);
+    bool expected = false;
+    for (TRRSkippedReason r : retried) {
+      if (r == reason) {
+        expected = true;
+      }
+    }
+    EXPECT_EQ(RetriesForA(reason), expected) << "reason " << value;
+  }
+}
+
+// The cases of the map of the failures of the channel: what the proxy or the connection did, the status the channel
+// reports and the reason TRR::OnStartRequest or TRR::OnStopRequest gave it. Each is retried when the failed request is
+// the last (its channel is the last channel) and when the AAAA check closed after it (the last channel is in order).
+TEST(TestStealthSessionResolver, AFailureOfTheChannelIsRetriedWhicheverRequestClosedLast)
+{
+  const FailureCase cases[] = {
+      {"CONNECT answered 502", NS_ERROR_PROXY_BAD_GATEWAY,
+       TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE},
+      {"CONNECT answered 503", NS_ERROR_CONNECTION_REFUSED,
+       TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE},
+      {"CONNECT answered 504", NS_ERROR_PROXY_GATEWAY_TIMEOUT,
+       TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE},
+      {"CONNECT answered 403", NS_ERROR_PROXY_FORBIDDEN,
+       TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE},
+      {"CONNECT answered 400, 404 or 500", NS_ERROR_UNKNOWN_HOST,
+       TRRSkippedReason::TRR_CHANNEL_DNS_FAIL},
+      {"TCP refused by the proxy", NS_ERROR_PROXY_CONNECTION_REFUSED,
+       TRRSkippedReason::TRR_NET_REFUSED},
+      {"SOCKS rejected the request", NS_ERROR_CONNECTION_REFUSED,
+       TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE},
+      {"connection reset before a response", NS_ERROR_NET_RESET,
+       TRRSkippedReason::TRR_NET_RESET},
+      {"connection dropped inside the tunnel", NS_ERROR_NET_UNCLEAN_SHUTDOWN,
+       TRRSkippedReason::TRR_FAILED},
+      {"connection closed in the middle of the response",
+       NS_ERROR_NET_PARTIAL_TRANSFER, TRRSkippedReason::TRR_FAILED},
+      {"a failure the channel does not name", NS_ERROR_FAILURE,
+       TRRSkippedReason::TRR_FAILED},
+      {"interrupted", NS_ERROR_NET_INTERRUPT,
+       TRRSkippedReason::TRR_NET_INTERRUPT},
+      {"the name of the proxy does not resolve", NS_ERROR_UNKNOWN_PROXY_HOST,
+       TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE},
+  };
+  for (const FailureCase& c : cases) {
+    EXPECT_TRUE(RetriesForA(c.mSkipReason, NS_ERROR_UNKNOWN_HOST, NS_OK)) << c.mName << ": the AAAA check closed last";
+    EXPECT_TRUE(RetriesForA(c.mSkipReason, NS_ERROR_UNKNOWN_HOST, c.mChannelStatus)) << c.mName << ": the failure closed last";
+  }
+}
+
+// One retry, on the first attempt only.
+TEST(TestStealthSessionResolver, OnlyTheFirstAttemptIsRetried)
+{
+  const TRRSkippedReason reason = TRRSkippedReason::TRR_NET_RESET;
+  auto attempt = [&](int32_t aAttempts) {
+    return StealthSessionShouldRetryTRR(nsIRequest::TRR_ONLY_MODE, true, true, aAttempts, NS_ERROR_UNKNOWN_HOST, NS_OK,
+                                        PR_AF_INET, reason, TRRSkippedReason::TRR_NO_ANSWERS);
+  };
+  EXPECT_TRUE(attempt(1));
+  EXPECT_FALSE(attempt(2)) << "the retry is not retried";
+  EXPECT_FALSE(attempt(3));
+  EXPECT_FALSE(attempt(0)) << "no attempt was made";
+}
+
+// The lookups that are not the session's are left to Mozilla: the function says no for each of them, with the reasons of
+// the case that is retried.
+TEST(TestStealthSessionResolver, ALookupThatIsNotTheSessionsIsNotTouched)
+{
+  const TRRSkippedReason reason = TRRSkippedReason::TRR_NET_RESET;
+  const TRRSkippedReason other = TRRSkippedReason::TRR_NO_ANSWERS;
+  auto lookup = [&](nsIRequest::TRRMode aMode, bool aServerEmpty, bool aHasProxy) {
+    return StealthSessionShouldRetryTRR(aMode, aServerEmpty, aHasProxy, 1, NS_ERROR_UNKNOWN_HOST, NS_OK, PR_AF_INET,
+                                        reason, other);
+  };
+  ASSERT_TRUE(lookup(nsIRequest::TRR_ONLY_MODE, true, true)) << "the control: this one is retried";
+  EXPECT_FALSE(lookup(nsIRequest::TRR_ONLY_MODE, true, false)) << "a context without a proxy";
+  EXPECT_FALSE(lookup(nsIRequest::TRR_ONLY_MODE, false, true)) << "a TRR server of its own";
+  EXPECT_FALSE(lookup(nsIRequest::TRR_FIRST_MODE, true, true));
+  EXPECT_FALSE(lookup(nsIRequest::TRR_DEFAULT_MODE, true, true));
+  EXPECT_FALSE(lookup(nsIRequest::TRR_DISABLED_MODE, true, true));
+}
+
+// The reader gives back the two reasons of a TRRQuery, and TRR_UNSET twice when the record has none.
+TEST(TestStealthSessionResolver, TheReaderGivesBackTheTwoReasonsOfTheTRRQueryAndUnsetWhenThereIsNone)
+{
+  mozilla::DataMutex<RefPtr<TRRQuery>> held("TestStealthSessionResolver.held");
+  WithQuery(TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE, TRRSkippedReason::TRR_NO_ANSWERS, held);
+  TRRSkippedReason a = TRRSkippedReason::TRR_OK;
+  TRRSkippedReason aaaa = TRRSkippedReason::TRR_OK;
+  StealthTRRQueryReasons(held, &a, &aaaa);
+  EXPECT_EQ(a, TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE);
+  EXPECT_EQ(aaaa, TRRSkippedReason::TRR_NO_ANSWERS);
+
+  // The lock is released: a second read, and the swap of the query as DoRetryTRR does it, go through.
+  StealthTRRQueryReasons(held, &a, &aaaa);
+  EXPECT_EQ(a, TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE);
+  {
+    auto lock = held.Lock();
+    lock.ref() = nullptr;
+  }
+  StealthTRRQueryReasons(held, &a, &aaaa);
+  EXPECT_EQ(a, TRRSkippedReason::TRR_UNSET);
+  EXPECT_EQ(aaaa, TRRSkippedReason::TRR_UNSET);
+
+  mozilla::DataMutex<RefPtr<TRRQuery>> empty("TestStealthSessionResolver.empty");
+  a = aaaa = TRRSkippedReason::TRR_OK;
+  StealthTRRQueryReasons(empty, &a, &aaaa);
+  EXPECT_EQ(a, TRRSkippedReason::TRR_UNSET);
+  EXPECT_EQ(aaaa, TRRSkippedReason::TRR_UNSET);
+}
+
+// The function the hook calls reads the context from the origin suffix, the list from the pref and the reasons from the
+// TRRQuery of the record: the same lookup, with the case that was lost, is retried for a context with a proxy and not
+// for one without.
+TEST(TestStealthSessionResolver, TheHookReadsTheContextOfTheLookupFromItsSuffixAndThePrefAndTheReasonsFromItsTRRQuery)
+{
+  nsAutoCString old;
+  const bool hadValue = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.contexts", old));
+  const nsCString noServer;
+  mozilla::DataMutex<RefPtr<TRRQuery>> query("TestStealthSessionResolver.query");
+  WithQuery(TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE, TRRSkippedReason::TRR_NO_ANSWERS, query);
+
+  auto retried = [&](const nsACString& aSuffix, int32_t aAttempts = 1) {
+    return StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, noServer, aSuffix, aAttempts, PR_AF_INET, query,
+                                  NS_ERROR_UNKNOWN_HOST, NS_OK);
+  };
+
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
+  EXPECT_TRUE(retried("^userContextId=6"_ns));
+  EXPECT_TRUE(retried("^userContextId=7"_ns));
+  EXPECT_FALSE(retried("^userContextId=8"_ns)) << "a context that has no proxy";
+  EXPECT_FALSE(retried(""_ns)) << "the default context has no proxy when only 6 and 7 are listed";
+  EXPECT_FALSE(retried("^userContextId=6"_ns, 2)) << "the second attempt";
+
+  // The browser-wide proxy: every context, the default one too.
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "*"_ns), NS_OK);
+  EXPECT_TRUE(retried(""_ns));
+  EXPECT_TRUE(retried("^userContextId=8"_ns));
+
+  // Nothing declared: no proxy anywhere.
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", ""_ns), NS_OK);
+  EXPECT_FALSE(retried(""_ns));
+  EXPECT_FALSE(retried("^userContextId=6"_ns));
+
+  // The list is read at each call, not once.
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "8"_ns), NS_OK);
+  EXPECT_TRUE(retried("^userContextId=8"_ns));
+  EXPECT_FALSE(retried("^userContextId=6"_ns));
+
+  // A TRR server of its own is not the session's, in whatever context.
+  EXPECT_FALSE(StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, "https://doh.example/dns-query"_ns, "^userContextId=8"_ns, 1,
+                                      PR_AF_INET, query, NS_ERROR_UNKNOWN_HOST, NS_OK));
+  // A lookup that resolved is not retried, whatever the reasons.
+  EXPECT_FALSE(StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, noServer, "^userContextId=8"_ns, 1, PR_AF_INET, query,
+                                      NS_OK, NS_OK));
+  // The family decides which reason counts: the AAAA reason of this query is no connection failure.
+  EXPECT_FALSE(StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, noServer, "^userContextId=8"_ns, 1, PR_AF_INET6, query,
+                                      NS_ERROR_UNKNOWN_HOST, NS_OK));
+  // The same call with no TRRQuery on the record has no reason and is not retried.
+  mozilla::DataMutex<RefPtr<TRRQuery>> empty("TestStealthSessionResolver.emptyquery");
+  EXPECT_FALSE(StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, noServer, "^userContextId=8"_ns, 1, PR_AF_INET, empty,
+                                      NS_ERROR_UNKNOWN_HOST, NS_OK));
 
   if (hadValue) {
     Preferences::SetCString("network.trr.stealth.contexts", old);

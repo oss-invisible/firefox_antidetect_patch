@@ -20,7 +20,10 @@ tests the build job runs and refuses to write anything into the checkout if one 
           byte, uncommitted edits included, so the scratch tree is what the checkout is now, not what HEAD was;
        b. the export writes the series into the scratch tree (the callable `write` that engine.py gives: the same `export`, with the
           paths of engine.py moved to the scratch root);
-       c. in the scratch tree: `tools/engine.py check` (as the command line does) and
+       c. in the scratch tree: `tools/engine.py check` (as the command line does), `tools/engine.py hook-locals --against <mozilla_tag of
+          the scratch UPSTREAM.json> --source <source>` (C16 and C17 on the whole function, read from the tag's objects in the source: a
+          hook that passes a local of Mozilla's function; about 7 s; a tag the source does not have, or a run that does not end in its
+          `ok:` line, is red, never a pass) and
           `python -m pytest -q -n auto -rfE --tb=long tools/tests` (pytest-xdist). The tests find their root from their own file, so they read
           the scratch tree, never the checkout;
        d. only if all are green the checkout takes the result (replace_series): every file the export wrote or changed is copied,
@@ -410,6 +413,43 @@ NAMED_RED = re.compile(r"^(?:FAILED|ERROR) (\S+)", re.MULTILINE)
 SUMMARY_FAILED = re.compile(r"\b(\d+) (failed|error)")
 
 
+HOOK_LOCALS_OK = "ok: "
+
+
+def run_hook_locals(tree: Path, source: Path, compare_base: str | None = None) -> list:
+    """`engine.py hook-locals --against <tag> --source <source>` on the scratch tree, the series just written: a hook that passes a local of Mozilla's
+    function (C16, hook-02 point 3), or names a function of ours outside the `mozilla` namespace (C17), read from the whole function at the tag. The tag is
+    the `mozilla_tag` of the scratch tree's UPSTREAM.json, and its objects are the source's. A red is the failure lines the command prints, whole. A run
+    that cannot happen is red: a tag the source does not have (the command would read nothing and pass), a tag that is unreadable, an exit that is not 0
+    or 1, a green exit that does not print its `ok:` line."""
+    started = time.time()
+    try:
+        tag = json.loads((tree / "UPSTREAM.json").read_text(encoding="utf-8")).get("mozilla_tag")
+    except (OSError, ValueError, AttributeError):
+        tag = None
+    where = "tools/engine.py hook-locals --source %s" % source
+    fix = "run `python tools/engine.py hook-locals --against <mozilla_tag> --source <source>` on the series and fix what it says, then run the export again"
+    if not (isinstance(tag, str) and tag):
+        print("export gate: hook-locals: not run, no mozilla_tag in UPSTREAM.json")
+        return [fail(where, "hook-locals cannot run: UPSTREAM.json of the series written has no mozilla_tag to read the functions from, and a rule that cannot run is not a pass",
+                     "set mozilla_tag in UPSTREAM.json to the release the series is on, then run the export again", RULE)]
+    have = subprocess.run(["git", "-C", str(source), "rev-parse", "--verify", "--quiet", "%s^{commit}" % tag], capture_output=True)
+    if have.returncode:
+        print("export gate: hook-locals: not run, %s is not in the source" % tag)
+        return [fail(where, "hook-locals cannot run: the tag %s of UPSTREAM.json is not in the source repository, so the functions of Mozilla could not be read and "
+                     "every hook would pass; a rule that cannot run is not a pass" % tag,
+                     "fetch the tag into the source (git -C %s fetch --no-tags origin tag %s), then run the export again" % (source, tag), RULE)]
+    done = _run([sys.executable, "-B", "tools/engine.py", "hook-locals", "--against", tag, "--source", str(source)], tree, compare_base)
+    lines = done.stdout.strip().splitlines()
+    found = [line for line in lines if FAILURE_LINE.match(line)]
+    print("export gate: hook-locals: %s in %.1f s" % ("%d red" % len(found) if found else (lines or ["no output"])[0], time.time() - started))
+    if done.returncode == 0 and not found and any(line.startswith(HOOK_LOCALS_OK) for line in lines):
+        return []
+    if found:
+        return found
+    return [fail(where, "hook-locals did not run to its verdict (exit %d): %s" % (done.returncode, (done.stdout + done.stderr).strip() or "no output"), fix, RULE)]
+
+
 def run_series_tests(tree: Path, tolerate: dict | None = None, todo: list | None = None, compare_base: str | None = None) -> list:
     """The series' own tests, `python -m pytest -q -n auto -rfE --tb=long tools/tests`, in the scratch tree: their root is the scratch tree.
     A red run (not tolerated) keeps its whole stdout and stderr in a file of the system temp dir, outside the scratch tree, so it outlives
@@ -598,7 +638,7 @@ def run_engine_tree_tests(source: Path, head: str, root: Path = ROOT) -> list:
 
 def gate(source: Path, head: str, write: Callable[[Path], None], root: Path = ROOT, compare_base: str | None = None) -> list:
     """The whole export: the engine tree's tests, then `write(scratch)` writes the series into a scratch copy of the checkout, the
-    copy is checked and tested, and only if all is green does the checkout take what was written. Exits (SystemExit) on a red, with
+    copy is checked (`check`, `hook-locals`) and tested, and only if all is green does the checkout take what was written. Exits (SystemExit) on a red, with
     the checkout untouched, and ends with `next:` (repo-05).
 
     Green is green except for what only a step after the export can close, and only what this export made (News): an empty hand field
@@ -630,6 +670,7 @@ def gate(source: Path, head: str, write: Callable[[Path], None], root: Path = RO
         problems, todo = run_series_check(tree, News.of(root, tree), compare_base)
         # a test that restates a tolerated class is let through only when check's own failure of that class was (and no other C18 is red)
         mine = restating_churn(tree) if any("no churn row" in t for t in todo) and not any("C18" in str(p) for p in problems) else None
+        problems += run_hook_locals(tree, source, compare_base)
         problems += run_series_tests(tree, mine, todo, compare_base) + run_ci_script_tests(tree, written, removed)
         if problems:
             raise SystemExit(_with_next(fail(

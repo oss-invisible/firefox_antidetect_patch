@@ -190,17 +190,19 @@ export class BrowserHandler {
     this._targetRegistry.browserContextForId(browserContextId).httpCredentials = nullToUndefined(credentials);
   }
 
+  // The three commands that decide an exit answer when the first observation of that exit is over (TargetRegistry.observeExit): they
+  // return its promise, which settles with no value, so that no page starts before.
   async ['Browser.setBrowserProxy']({type, host, port, bypass, username, password, udp}) {
-    this._targetRegistry.setBrowserProxy({ type, host, port, bypass, username, password, udp });
+    return this._targetRegistry.setBrowserProxy({ type, host, port, bypass, username, password, udp });
   }
 
   async ['Browser.setNoBrowserProxy']() {
-    this._targetRegistry.setNoBrowserProxy();
+    return this._targetRegistry.setNoBrowserProxy();
   }
 
-  async ['Browser.setContextProxy']({browserContextId, type, host, port, bypass, username, password, udp}) {
+  async ['Browser.setContextProxy']({browserContextId, type, host, port, bypass, username, password, udp, v6}) {
     const browserContext = this._targetRegistry.browserContextForId(browserContextId);
-    browserContext.setProxy({ type, host, port, bypass, username, password, udp });
+    return browserContext.setProxy({ type, host, port, bypass, username, password, udp, v6 });
   }
 
   ['Browser.setRequestInterception']({browserContextId, enabled}) {

@@ -4,7 +4,10 @@
 
 #include "StealthSessionResolver.h"
 
+#include "TRRQuery.h"
 #include "TRRService.h"
+#include "StealthExitFamily.h"
+#include "mozilla/Maybe.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/StaticPrefs_network.h"
 #include "mozilla/net/StealthTRRContext.h"
@@ -19,6 +22,7 @@
 #include "nsNetCID.h"
 #include "nsNetUtil.h"
 #include "nsString.h"
+#include "prnetdb.h"
 
 namespace mozilla::net {
 
@@ -43,18 +47,28 @@ static bool ParseContextId(const nsACString& aToken, uint32_t* aId) {
   return true;
 }
 
-bool StealthContextHasProxy(uint32_t aUserContextId, const nsACString& aList) {
-  // Whitespace around a token is dropped, whitespace inside one is kept: "6 7"
-  // is one token, which is no id.
+// Whitespace around a token is dropped, whitespace inside one is kept: "6 7"
+// is one token, which is no id. aStarCounts: the token "*" matches every
+// context.
+static bool ListHasContext(uint32_t aUserContextId, const nsACString& aList,
+                           bool aStarCounts) {
   for (const nsACString& token :
        nsCCharSeparatedTokenizer(aList, ',').ToRange()) {
     uint32_t id;
-    if (token.EqualsLiteral("*") ||
+    if ((aStarCounts && token.EqualsLiteral("*")) ||
         (ParseContextId(token, &id) && id == aUserContextId)) {
       return true;
     }
   }
   return false;
+}
+
+bool StealthContextHasProxy(uint32_t aUserContextId, const nsACString& aList) {
+  return ListHasContext(aUserContextId, aList, true);
+}
+
+bool StealthContextIsListed(uint32_t aUserContextId, const nsACString& aList) {
+  return ListHasContext(aUserContextId, aList, false);
 }
 
 nsIDNSService::DNSFlags StealthResolverFlags(nsIDNSService::DNSFlags aFlags,
@@ -119,10 +133,109 @@ nsIDNSService::DNSFlags StealthFlagsFollowSession(
       hostIsTRRServer);
 }
 
+uint16_t StealthLookupFamily(uint16_t aAf, uint16_t aType, bool aExitHasIPv6) {
+  // Every family but IPv4 becomes IPv4, the unspecified one and the IPv6 one of
+  // the AAAA lookup of Happy Eyeballs (RESOLVE_DISABLE_IPV4): a lookup for IPv4
+  // gives A records, and the AAAA request of Happy Eyeballs filters them to
+  // nothing, as it does with the pref.
+  if (!aExitHasIPv6 && aType == nsIDNSService::RESOLVE_TYPE_DEFAULT &&
+      aAf != PR_AF_INET) {
+    return PR_AF_INET;
+  }
+  return aAf;
+}
+
 void StealthApplySessionFlags(const nsACString& aHost,
-                              const OriginAttributes& aAttrs,
-                              nsIDNSService::DNSFlags* aFlags) {
+                              const OriginAttributes& aAttrs, uint16_t aType,
+                              nsIDNSService::DNSFlags* aFlags, uint16_t* aAf) {
   *aFlags = StealthFlagsFollowSession(aHost, aAttrs, *aFlags);
+  // Only a standard lookup has a family to give, and the exit is read only
+  // for the lookup that has one.
+  if (aType == nsIDNSService::RESOLVE_TYPE_DEFAULT && *aAf != PR_AF_INET) {
+    *aAf = StealthLookupFamily(*aAf, aType,
+                               StealthContextHasIPv6(aAttrs.mUserContextId));
+  }
+}
+
+// The reason is a connection failure that the server did not answer and the
+// time did not cut short.
+static bool IsRetriedConnectionFailure(TRRSkippedReason aReason) {
+  return IsConnectionFailedTRRSkipReason(aReason) &&
+         aReason != TRRSkippedReason::TRR_TIMEOUT &&
+         aReason != TRRSkippedReason::TRR_NET_TIMEOUT &&
+         aReason != TRRSkippedReason::TRR_SERVER_RESPONSE_ERR;
+}
+
+bool StealthSessionShouldRetryTRR(nsIRequest::TRRMode aMode,
+                                  bool aTrrServerEmpty, bool aContextHasProxy,
+                                  int32_t aTrrAttempts,
+                                  nsresult aFirstAttemptStatus,
+                                  nsresult aChannelStatus, uint16_t aAf,
+                                  TRRSkippedReason aAReason,
+                                  TRRSkippedReason aAAAAReason) {
+  // The lookup of the session, on its first attempt.
+  if (aMode != nsIRequest::TRR_ONLY_MODE || !aTrrServerEmpty ||
+      !aContextHasProxy || aTrrAttempts != 1) {
+    return false;
+  }
+  // A lookup that failed, and not for a name the server answered for.
+  if (NS_SUCCEEDED(aFirstAttemptStatus) ||
+      aFirstAttemptStatus == NS_ERROR_DEFINITIVE_UNKNOWN_HOST) {
+    return false;
+  }
+  // Authentication of the proxy is Mozilla's own retry, right after the hook.
+  if (aChannelStatus == NS_ERROR_PROXY_UNAUTHORIZED ||
+      aChannelStatus == NS_ERROR_PROXY_AUTHENTICATION_FAILED) {
+    return false;
+  }
+  // The reason that decides the lookup, by family, as TRRQuery decides it.
+  switch (aAf) {
+    case PR_AF_INET:
+      return IsRetriedConnectionFailure(aAReason);
+    case PR_AF_INET6:
+      return IsRetriedConnectionFailure(aAAAAReason);
+    case PR_AF_UNSPEC:
+      return IsRetriedConnectionFailure(aAReason) ||
+             IsRetriedConnectionFailure(aAAAAReason);
+    default:
+      return false;
+  }
+}
+
+void StealthTRRQueryReasons(DataMutex<RefPtr<TRRQuery>>& aQuery,
+                            TRRSkippedReason* aAReason,
+                            TRRSkippedReason* aAAAAReason) {
+  *aAReason = TRRSkippedReason::TRR_UNSET;
+  *aAAAAReason = TRRSkippedReason::TRR_UNSET;
+  auto query = aQuery.Lock();
+  if (query.ref()) {
+    *aAReason = query.ref()->mTRRAFailReason;
+    *aAAAAReason = query.ref()->mTRRAAAAFailReason;
+  }
+}
+
+bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
+                            const nsACString& aTrrServer,
+                            const nsACString& aOriginSuffix,
+                            int32_t aTrrAttempts, uint16_t aAf,
+                            DataMutex<RefPtr<TRRQuery>>& aQuery,
+                            nsresult aFirstAttemptStatus,
+                            nsresult aChannelStatus) {
+  nsAutoCString contexts;
+  {
+    auto declared = StaticPrefs::network_trr_stealth_contexts();
+    contexts = *declared;
+  }
+  const Maybe<OriginAttributes> context =
+      StealthTRRContextOfSuffix(aOriginSuffix);
+  const uint32_t contextId = context ? context->mUserContextId : 0;
+  TRRSkippedReason reasonA;
+  TRRSkippedReason reasonAAAA;
+  StealthTRRQueryReasons(aQuery, &reasonA, &reasonAAAA);
+  return StealthSessionShouldRetryTRR(
+      aMode, aTrrServer.IsEmpty(), StealthContextHasProxy(contextId, contexts),
+      aTrrAttempts, aFirstAttemptStatus, aChannelStatus, aAf, reasonA,
+      reasonAAAA);
 }
 
 bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, uint32_t aUserContextId,

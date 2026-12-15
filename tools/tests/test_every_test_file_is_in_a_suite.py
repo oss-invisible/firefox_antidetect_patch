@@ -263,7 +263,7 @@ def test_the_set_is_not_empty_and_has_each_kind_of_round():
 
 @pytest.mark.parametrize("dropped, victim", [
     (r"pytest[^\n]*\btools/tests\b(?!/)", "tools/tests/test_export_gate.py"),
-    (r"scripts/ci/test_ci\.py", "platform/ci/src/scripts/ci/test_latitude_node.py"),
+    (r"scripts/ci/test_ci\.py", "platform/ci/src/scripts/ci/test_leg_scripts.py"),
     (r"xpcshell_run\.py run", "platform/launch-counter/src/browser/components/tests/unit/test_stealth_launch_counter.js"),
     (r"py_junit\.py list", "platform/ci/src/scripts/test_gen_bundle_font_manifest.py"),
 ])

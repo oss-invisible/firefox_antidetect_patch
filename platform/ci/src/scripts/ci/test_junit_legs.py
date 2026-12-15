@@ -181,7 +181,7 @@ def cases() -> list:
     run_lines = [l.strip() for l in plan_step[0]["run"].splitlines() if l.strip()] if len(plan_step) == 1 else []
     add("checks: test_ci.py writes the junit of every case it runs (--junit junit-py/checks/plan-tests.xml, the folder the part uploads, beside tree-tests.xml), is the first command of the "
         "step (no other script's failure keeps the junit from being written), and the step keeps every script's exit code: bash -e, no `|| true`, no `set +e`, no `if: always()` or continue-on-error on it",
-        len(run_lines) == 5 and run_lines[0] == 'python3 scripts/ci/test_ci.py --titles "$RUNNER_TEMP/titles.json" --junit junit-py/checks/plan-tests.xml'
+        len(run_lines) == 6 and run_lines[-1] == "python3 scripts/ci/test_juggler_union.py" and run_lines[0] == 'python3 scripts/ci/test_ci.py --titles "$RUNNER_TEMP/titles.json" --junit junit-py/checks/plan-tests.xml'
         and plan_step[0].get("shell") == "bash" and "continue-on-error" not in plan_step[0] and "if" not in plan_step[0]
         and not any(w in plan_step[0]["run"] for w in ("|| true", "set +e", "; true")))
     add("checks: the pytest line names the plan's four tests that hooks name (scripts/ci/ is left out of py_junit's list), in the same session as the tree's tests",

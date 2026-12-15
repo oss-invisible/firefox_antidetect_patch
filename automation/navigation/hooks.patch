@@ -150,13 +150,13 @@ index a6a44ac715a637ddf1cc5c23ff0dd8440dd45eaf..c484cfb3a4ac79deac613c8c711b8b71
    bool mSkipHTTPSUpgrade = false;
  };
 diff --git a/netwerk/base/moz.build b/netwerk/base/moz.build
-index 55fd5a35e3ca508fe805649f39f2cea47239fa6a..30e745c90cfcaf80d9469bb02dd07ee1b641be1f 100644
+index 16e0d87e96b2705e04050d06c7b50fcc079bc40a..fc943325318f3d814723efa4f0151a9c7543cb66 100644
 --- a/netwerk/base/moz.build
 +++ b/netwerk/base/moz.build
 @@ -258,6 +258,7 @@ UNIFIED_SOURCES += [
      "TRRLoadInfo.cpp",
  ]
- UNIFIED_SOURCES += ["StealthIPv6Literal.cpp"]  # STEALTH-HOOK(network/ipv6-literal)
+ UNIFIED_SOURCES += ["StealthExitFamily.cpp", "StealthIPv6Literal.cpp"]  # STEALTH-HOOK(network/ipv6-literal)
 +UNIFIED_SOURCES += ["StealthLoadInfo.cpp"]  # STEALTH-HOOK(automation/navigation)
  UNIFIED_SOURCES += ["StealthSocksCredentials.cpp"]  # STEALTH-HOOK(network/socks)
  

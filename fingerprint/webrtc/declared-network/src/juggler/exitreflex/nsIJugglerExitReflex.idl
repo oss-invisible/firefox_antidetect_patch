@@ -1,0 +1,60 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+interface nsIProxyInfo;
+
+/**
+ * The first observation of an exit.
+ *
+ * The IPv6 host address of a PeerConnection is the IPv6 address a STUN binding answered on its exit (the direct road of this
+ * machine, or a SOCKS5 relay), and the first PeerConnection finds it there already: the engine asks once per exit, when Juggler
+ * decides the exit (Browser.setBrowserProxy, Browser.setNoBrowserProxy, Browser.setContextProxy). The command answers when the
+ * promise settles, so no page starts before the answer or the end of the wait of nICEr's STUN client
+ * (dom/media/webrtc/transport/StealthExitStun.h, which holds the rules).
+ *
+ * Nothing is observed for an exit that has no IPv6 and for a proxy that is not a SOCKS5 proxy the session measured coherent for UDP
+ * (nsIProxyInfo.CARRIES_COHERENT_UDP): the promise is then resolved at once. A binding that fails is no error: the exit keeps no
+ * address and its PeerConnections gather on IPv4 alone. Parent process, main thread.
+ *
+ * The same commands also declare the road of the UDP of a PeerConnection (netwerk/socket/StealthPcUdpRoad.h): Juggler decides the road
+ * of a PeerConnection's UDP (direct, a SOCKS5 proxy, or none because the proxy carries no UDP) and the process that makes the ICE
+ * sockets has it before a PeerConnection is born. The kind is computed here, from the nsIProxyInfo the filter of Juggler gives a
+ * channel, by the rule of the PeerConnection's own lookup (PcUdpProxy::KindFor).
+ */
+[scriptable, uuid(e7e28eba-6a7f-4b49-a09d-cec4f72671a2)]
+interface nsIJugglerExitReflex : nsISupports
+{
+  /**
+   * The exit of the launch: aProxy is the browser-wide proxy, null for none (this machine's own road). Whether the launch has IPv6
+   * is the engine's own fact (STEALTHFOX_WEBRTC_NETWORK). Resolves with whether an IPv6 address was observed.
+   */
+  [implicit_jscontext]
+  Promise observeLaunchExit(in nsIProxyInfo aProxy);
+
+  /**
+   * The exit of a context that has a proxy of its own: aHasIPv6 is the `v6` of its command (the core measured it).
+   */
+  [implicit_jscontext]
+  Promise observeContextExit(in nsIProxyInfo aProxy, in boolean aHasIPv6);
+
+  /**
+   * The road of the UDP of the launch (the proxy of the browser, or none): the road of every context that has none of its own.
+   * aProxy is what the filter gives a channel of the lookup of a PeerConnection's UDP (https://stun.invalid/) for this road, null when no
+   * record applies. Null is no proxy when the proxy type of the session is the engine's own (network.proxy.type 0); with another type it is
+   * a proxy that does not come as a record (the system's, a PAC, the manual or the WPAD of the preferences): nothing is declared and the
+   * PeerConnection asks for it. Resolves, with whether the process that makes the ICE sockets has it, when it has it (or when its answer
+   * is lost).
+   */
+  [implicit_jscontext]
+  Promise declareLaunchUdpRoad(in nsIProxyInfo aProxy);
+
+  /**
+   * The same for a browser context. aHasOwn false: the context has no proxy of its own and takes the road of the launch (aProxy is
+   * ignored).
+   */
+  [implicit_jscontext]
+  Promise declareContextUdpRoad(in unsigned long aUserContextId, in boolean aHasOwn, in nsIProxyInfo aProxy);
+};

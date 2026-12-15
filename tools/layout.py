@@ -51,6 +51,7 @@ FEATURES = {
     "fontconfig-face-index": "platform/backports/fontconfig-face-index",
     # platform: commits of mozilla/glean carried before the glean-core Mozilla vendors has them
     "glean-init-shutdown-race": "platform/backports/glean-init-shutdown-race",
+    "tls-handshake-done-priority": "platform/backports/tls-handshake-done-priority",
     # stillborn
     "updater-refuses": "stillborn/updater",
     "pingsender-session-route": "stillborn/telemetry",

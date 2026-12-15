@@ -18,10 +18,6 @@ for comparing runs.
 dies on a signal are the result, not a red job. The job is red only when the run proves nothing: an empty filter, a listing that fails, no test that ran,
 a named suite that is not there, or a suite that left no report (a process killed before it could write one).
 
---red-is-data (kind=red-on-old of release.yml, whose run exists to show tests red on old code): a failed test, a suite that exits non-zero and a suite that
-dies on a signal are the result, not a red job. The job is red only when the run proves nothing: an empty filter, a listing that fails, no test that ran,
-a named suite that is not there, or a suite that left no report (a process killed before it could write one).
-
 On Windows firefox.exe is the launcher: --wait-for-browser, as the green candidate ran it.
 A suite whose process dies on a signal says which, and with --cores (Linux, where the job
 points the kernel's core_pattern there) its core is read with gdb: every thread's
@@ -82,32 +78,26 @@ def not_on(rows: list) -> dict:
     return {platform: module.absent(rows, platform) for platform in module.PLATFORMS}
 
 
+def not_on_tests(rows: list) -> dict:
+    """The single tests ("Suite.Name") that do not exist on each platform inside a suite of both platforms, from the records of tools/gtest-suites.json:
+    {"linux": the windows_only_tests, "win": the linux_only_tests}."""
+    module = suites_module()
+    return {platform: module.absent_tests(rows, platform) for platform in module.PLATFORMS}
+
+
 def __getattr__(name):
-    """NOT_ON, for the series' hook tests judge (tools/hook_tests_judge.py reads `NOT_ON` and `NOT_ON_TESTS` of the gtest_run.py the jobs ran): the table of suites
-    that are not on a platform, read from tools/gtest-suites.json of the series this file sits in (platform/ci/src/scripts/ci/ -> the series' root). Outside a
-    series, or with no such file, it is an AttributeError that says why: there is no copy to fall back on."""
-    if name != "NOT_ON":
+    """NOT_ON and NOT_ON_TESTS, for the series' hook tests judge (tools/hook_tests_judge.py reads both of the gtest_run.py the jobs ran): the suites that are not on a
+    platform, and the single tests that are not on a platform inside a suite of both ("Suite.Name"), read from tools/gtest-suites.json of the series this file sits in
+    (platform/ci/src/scripts/ci/ -> the series' root). Outside a series, or with no such file, it is an AttributeError that says why: there is no copy to fall back on."""
+    if name not in ("NOT_ON", "NOT_ON_TESTS"):
         raise AttributeError("module %r has no attribute %r" % (__name__, name))
     module = suites_module()
     parents = Path(__file__).resolve().parents
     try:
-        return not_on(module.load(parents[5] / module.FILE if len(parents) > 5 else None))
+        rows = module.load(parents[5] / module.FILE if len(parents) > 5 else None)
     except module.Unavailable as exc:
-        raise AttributeError("NOT_ON is read from the series' %s: %s" % (module.FILE, exc)) from None
-
-
-# Single tests that exist on one platform only inside a suite that exists on both ("Suite.Name"), read by the named hook tests judge
-# (tools/hook_tests_judge.py) and by nothing else here: NOT_ON stays the table of suites. Each is under a platform condition in its source:
-# TheHostIsNotProbedWhileDeclared under #ifdef MOZ_WIDGET_GTK (gfx/thebes/gtest/TestStealthGfxFeatureStatus.cpp), SandboxPolicyAllowsTheDeclaredArchive
-# in security/sandbox/linux/gtest (built only where security/sandbox/moz.build has OS_ARCH == "Linux"), TheHostsVariablesDoNotReachTheInstance under #ifdef XP_WIN
-# (gfx/tests/gtest/TestStealthWebGPUDeclaration.cpp), the multisample one under #ifdef XP_WIN
-# (gfx/gl/gtest/TestStealthGLMultisample.cpp). An entry for a test that ran on that platform makes the judge red.
-NOT_ON_TESTS = {"linux": {"StealthGLMultisample.BasicRenderDriverBlendsIntoAMultisampledTarget",
-                          "StealthWebGPUInstanceEnv.TheHostsVariablesDoNotReachTheInstance"},
-                "win": {"StealthGfxFeatureStatus.TheHostIsNotProbedWhileDeclared", "StealthGfxFeatureStatus.NothingProbesTheHostBeforeTheProfilePrefsAreRead",
-                         "StealthGfxFeatureStatus.TheHostProbeIsLaunchedAsSoonAsThePrefsAreReadWithTheEngineOff",
-                         "StealthGfxFeatureStatus.TheHostProbeIsNotLaunchedWithTheEngineOnOrBeforeThePrefsAreRead",
-                         "StealthBranding.SandboxPolicyAllowsTheDeclaredArchive"}}
+        raise AttributeError("%s is read from the series' %s: %s" % (name, module.FILE, exc)) from None
+    return not_on(rows) if name == "NOT_ON" else not_on_tests(rows)
 
 
 def suite_names(listing: str) -> list:

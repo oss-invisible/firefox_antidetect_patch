@@ -1,7 +1,7 @@
 """The rules job of checks.yml (the one workflow both rounds call) installs every module the repository's tools and tests
 import that Python does not ship.
 
-On 2026-11-05 test_node_jobs_find_their_scripts.py started reading the workflows with
+On 2026-11-05 the test of the jobs' scripts (now test_leg_jobs_find_their_scripts.py) started reading the workflows with
 yaml, and the job still installed pytest alone: `rules` went red on every push to main
 with "No module named 'yaml'", which reads as a broken rule, not a missing package.
 

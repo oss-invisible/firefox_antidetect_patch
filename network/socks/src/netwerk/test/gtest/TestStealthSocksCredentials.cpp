@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cstring>
+#include <memory>
 #include <thread>
 #include <vector>
 
@@ -230,6 +231,80 @@ class UdpSession {
   RefPtr<PcUdpProxy> mProxy;
 };
 
+// The main thread never waits with a call that blocks it: it spins its event loop on a condition that arrives (WaitFor,
+// WaitForSts). What the fake proxies keep (counters, flags) changes on their own threads, and a spinning loop reads a state
+// again only after an event of its thread: so a proxy that changes what a test reads says so with WakeMainThread (an empty
+// event), after the change. What the layer does on the socket transport service (STS) is read again by WaitForSts and
+// SocketThreadSettles, which ask STS for an event that comes back to the main thread. Time is only ever an INPUT of a fake
+// proxy (mDelayMs, the pieces of one byte, "ended 100 ms after"), on the proxy's thread.
+void WakeMainThread() {
+  NS_DispatchToMainThread(NS_NewRunnableFunction("StealthSocksTestWake", [] {}));
+}
+
+// Main thread: spins the event loop until aCondition holds. The condition reads what a fake proxy changed (and said so).
+template <typename F>
+bool WaitFor(F aCondition) {
+  return SpinEventLoopUntil("TestStealthSocksCredentials"_ns, aCondition);
+}
+
+// Main thread: spins the event loop until aCondition holds, for a condition on what the layer does on the socket transport
+// service (a failure of the association, a Ready association): STS changes it and tells no one, so every turn of the loop
+// asks STS for an event of its own (it runs after the loop of STS went round once, a DoPollIteration between the events) and
+// reads the condition again when that event is back. No timer and no sleep: the loop is paced by the round trips.
+template <typename F>
+bool WaitForSts(F aCondition) {
+  nsCOMPtr<nsIEventTarget> sts = do_GetService(NS_SOCKETTRANSPORTSERVICE_CONTRACTID);
+  if (!sts) {
+    return aCondition();
+  }
+  auto back = std::make_shared<std::atomic<bool>>(true);
+  return SpinEventLoopUntil("TestStealthSocksCredentials"_ns, [&] {
+    if (aCondition()) {
+      return true;
+    }
+    if (back->exchange(false)) {
+      (void)sts->Dispatch(NS_NewRunnableFunction("StealthSocksTestFence", [back] {
+        back->store(true);
+        WakeMainThread();
+      }));
+    }
+    return false;
+  });
+}
+
+// Main thread: two round trips to the socket transport service, each answered by an event of the main thread. A DoPollIteration
+// runs between them, so what the layer had to read from a socket (an answer of a proxy that was sent, a control connection that
+// was closed) and what it queued for itself (a Begin of an association) has been dealt with when this returns.
+void SocketThreadSettles() {
+  nsCOMPtr<nsIEventTarget> sts = do_GetService(NS_SOCKETTRANSPORTSERVICE_CONTRACTID);
+  ASSERT_TRUE(sts);
+  for (int i = 0; i < 2; ++i) {
+    auto back = std::make_shared<std::atomic<bool>>(false);
+    ASSERT_EQ(NS_OK, sts->Dispatch(NS_NewRunnableFunction("StealthSocksTestFence", [back] {
+                back->store(true);
+                WakeMainThread();
+              })));
+    WaitFor([&] { return back->load(); });
+  }
+}
+
+// The number of associations begun, once what the tests before left on the socket thread is over (an association replaced
+// because its proxy went away, for one): the tests count the ones begun from here.
+uint32_t BegunFromHere() {
+  SocketThreadSettles();
+  return nsSOCKSUDPIOLayerAssociationsBegunForTests();
+}
+
+// What a socket with the layer hands to the application, waited for in the socket (a call with a timeout, as FirstDatagram does).
+// The layer answers WOULD_BLOCK for a datagram it drops (one that is not the relay's): the one that is wanted is the next.
+int32_t RecvHandedOver(PRFileDesc* aFd, char* aBuf, int32_t aLen, PRNetAddr* aFrom) {
+  int32_t n;
+  do {
+    n = PR_RecvFrom(aFd, aBuf, aLen, 0, aFrom, PR_SecondsToInterval(2));
+  } while (n < 0 && PR_GetError() == PR_WOULD_BLOCK_ERROR);
+  return n;
+}
+
 bool NativeSocketIsOpen(PROsfd aFd) {
 #ifdef XP_WIN
   int type = 0;
@@ -378,6 +453,8 @@ class FakeSocks {
   }
 
   void Answer(PRFileDesc* aClient, const uint8_t* aBytes, int32_t aLen) {
+    // The proxy's own thread: the pace of its answers is what the proxy does, never something the test thread sleeps for.
+    MOZ_RELEASE_ASSERT(!NS_IsMainThread());
     if (mOptions.mDelayMs) {
       PR_Sleep(PR_MillisecondsToInterval(mOptions.mDelayMs));
     }
@@ -411,6 +488,7 @@ class FakeSocks {
   }
 
   void Serve() {
+    MOZ_RELEASE_ASSERT(!NS_IsMainThread());  // the proxy's own thread (it sleeps below)
     PRNetAddr peer;
     // Waits for the client for a few seconds, and for no longer than the test.
     PRFileDesc* client = nullptr;
@@ -419,9 +497,11 @@ class FakeSocks {
     }
     if (!client) {
       mClosed = true;
+      WakeMainThread();
       return;
     }
     mConnected = true;
+    WakeMainThread();
     uint8_t greeting[2];
     uint8_t methods[255];
     if (ReadAll(client, greeting, sizeof(greeting)) &&
@@ -441,6 +521,7 @@ class FakeSocks {
             }
             std::memcpy(reply + 8, &mRelayPort, 2);  // already network order
             mAssociated = associate[1] == 0x03;
+            WakeMainThread();
             Answer(client, reply, sizeof(reply));
             // The control connection stays open for as long as the client keeps it.
             uint8_t b;
@@ -458,6 +539,7 @@ class FakeSocks {
     }
     PR_Close(client);
     mClosed = true;
+    WakeMainThread();
   }
 
   ProxyOptions mOptions;
@@ -514,18 +596,6 @@ uint32_t ElapsedMs(PRIntervalTime aStart) {
   return PR_IntervalToMilliseconds(PR_IntervalNow() - aStart);
 }
 
-// Waits up to aMs for aCondition: the association is made on the socket
-// thread, not on the caller's.
-template <typename F>
-bool WaitFor(F aCondition, uint32_t aMs) {
-  PRIntervalTime start = PR_IntervalNow();
-  while (!aCondition()) {
-    if (ElapsedMs(start) > aMs) return false;
-    PR_Sleep(PR_MillisecondsToInterval(10));
-  }
-  return true;
-}
-
 PRNetAddr StunServer() {
   PRNetAddr stun;
   PR_InitializeNetAddr(PR_IpAddrNull, 19302, &stun);
@@ -580,7 +650,7 @@ TEST(StealthSessionUdpProxy, AProxyThatCarriesNoUdpIsARouterThatDropsIt)
   PRFileDesc* fd = PR_NewUDPSocket();
   ASSERT_TRUE(fd);
   ASSERT_EQ(NS_OK, prefs.Attach(fd));
-  EXPECT_TRUE(WaitFor([&] { return nsSOCKSUDPIOLayerHasFailed(fd); }, 2000));
+  EXPECT_TRUE(WaitForSts([&] { return nsSOCKSUDPIOLayerHasFailed(fd); })) << "the socket of a proxy that carries no UDP did not fail";
   EXPECT_EQ(4, PR_SendTo(fd, "ping", 4, 0, &where, PR_INTERVAL_NO_WAIT));
   char buf[64];
   PRNetAddr from;
@@ -689,11 +759,15 @@ TEST(StealthSessionUdpProxy, ClosingASocketBeforeTheAssociationIsMadeLetsTheProx
   ASSERT_TRUE(fd);
   ASSERT_EQ(NS_OK, prefs.Attach(fd));
   // The proxy is being talked to (its first answer is 300 ms away) when the
-  // socket is closed.
-  ASSERT_TRUE(WaitFor([&] { return proxy.Connected(); }, 2000));
+  // socket is closed. The proxy gives up on a client that never comes (ControlClosed), so this always ends.
+  ASSERT_TRUE(WaitFor([&] { return proxy.Connected() || proxy.ControlClosed(); }));
+  ASSERT_TRUE(proxy.Connected()) << "the socket never connected to the proxy";
   ASSERT_EQ(PR_SUCCESS, PR_Close(fd));
-  EXPECT_TRUE(WaitFor([&] { return proxy.ControlClosed(); }, 2000))
-      << "the control connection of a socket that was closed stayed open";
+  // The socket closed the control connection before it sent its ASSOCIATE: the proxy reads the end of the connection where it
+  // waits for the request, and says it is over (ControlClosed). A control connection that stayed open sends the request
+  // (AssociateSeen), and that is the end of the wait too: the proxy then holds the connection for as long as the client does.
+  EXPECT_TRUE(WaitFor([&] { return proxy.ControlClosed() || proxy.AssociateSeen(); }));
+  EXPECT_TRUE(proxy.ControlClosed()) << "the control connection of a socket that was closed stayed open";
 }
 
 TEST(StealthSessionUdpProxy, AnArmedSessionWhoseProxyRefusesFailsTheSocket)
@@ -706,9 +780,7 @@ TEST(StealthSessionUdpProxy, AnArmedSessionWhoseProxyRefusesFailsTheSocket)
   // proxy said no is dropped, as behind a router that blocks UDP. It is never sent direct.
   EXPECT_EQ(NS_OK, prefs.Attach(fd));
   EXPECT_TRUE(nsSOCKSUDPIOLayerIsOn(fd));
-  EXPECT_TRUE(WaitFor(
-      [&] { return nsSOCKSUDPIOLayerHasFailed(fd); },
-      3000))
+  EXPECT_TRUE(WaitForSts([&] { return nsSOCKSUDPIOLayerHasFailed(fd); }))
       << "an armed session must not go on with a plain, direct socket";
   PR_Close(fd);
 }
@@ -721,9 +793,8 @@ TEST(StealthSessionUdpProxy, TheFailureOfOneProxyDoesNotHoldBackAnother)
   ASSERT_TRUE(first);
   EXPECT_EQ(NS_OK, prefs.Attach(first));
   PRNetAddr stun = StunServer();
-  EXPECT_TRUE(WaitFor(
-      [&] { return nsSOCKSUDPIOLayerHasFailed(first); },
-      3000));
+  EXPECT_TRUE(WaitForSts([&] { return nsSOCKSUDPIOLayerHasFailed(first); }))
+      << "the socket of a proxy that refuses did not fail";
   PR_Close(first);
 
   // The Juggler swaps the proxy. A failure belongs to its socket, not to the
@@ -787,8 +858,7 @@ TEST(StealthSessionUdpProxy, AWrongPasswordFailsTheSocketAndSendsNothing)
   PRFileDesc* fd = PR_NewUDPSocket();
   ASSERT_TRUE(fd);
   ASSERT_EQ(NS_OK, prefs.Attach(fd));
-  EXPECT_TRUE(WaitFor(
-      [&] { return nsSOCKSUDPIOLayerHasFailed(fd); }, 3000));
+  EXPECT_TRUE(WaitForSts([&] { return nsSOCKSUDPIOLayerHasFailed(fd); })) << "a wrong password did not fail the socket";
   PR_Close(fd);
 }
 
@@ -843,8 +913,7 @@ TEST(StealthSessionUdpProxy, AProxyThatDoesNotAnswerFailsTheSocketAtTheTimeOfACo
   PRFileDesc* fd = PR_NewUDPSocket();
   ASSERT_TRUE(fd);
   ASSERT_EQ(NS_OK, prefs.Attach(fd));
-  EXPECT_TRUE(WaitFor(
-      [&] { return nsSOCKSUDPIOLayerHasFailed(fd); }, 4000))
+  EXPECT_TRUE(WaitForSts([&] { return nsSOCKSUDPIOLayerHasFailed(fd); }))
       << "a proxy that never answers kept the socket waiting";
   PR_Close(fd);
   Preferences::ClearUser("network.http.connection-timeout");
@@ -869,8 +938,7 @@ TEST(StealthSessionUdpProxy, ASocketReadsNothingBeforeTheAssociationAndFailsAfte
   PRFileDesc* fd = NonBlockingUdpSocket();
   ASSERT_TRUE(fd);
   ASSERT_EQ(NS_OK, prefs.Attach(fd));
-  ASSERT_TRUE(WaitFor(
-      [&] { return nsSOCKSUDPIOLayerHasFailed(fd); }, 3000));
+  ASSERT_TRUE(WaitForSts([&] { return nsSOCKSUDPIOLayerHasFailed(fd); })) << "the socket of a proxy that refuses did not fail";
   char buf[64];
   PRNetAddr from;
   EXPECT_EQ(-1, PR_RecvFrom(fd, buf, sizeof(buf), 0, &from, PR_INTERVAL_NO_WAIT));
@@ -893,15 +961,14 @@ TEST(StealthSessionUdpProxy, OnlyTheDatagramsOfTheRelayAreHandedToTheApplication
   ASSERT_TRUE(proxy.SendToClient("evil", /* aFromTheRelay = */ false));
   ASSERT_TRUE(proxy.SendToClient("good", /* aFromTheRelay = */ true));
   nsCString got;
-  EXPECT_TRUE(WaitFor(
-      [&] {
-        char buf[64];
-        PRNetAddr from;
-        int32_t n = PR_RecvFrom(fd, buf, sizeof(buf), 0, &from, PR_INTERVAL_NO_WAIT);
-        if (n > 0) got.Assign(buf, n);
-        return n > 0;
-      },
-      2000));
+  {
+    // Both datagrams are in the socket (the relay knows the client): the layer drops the one that is not the relay's.
+    char buf[64];
+    PRNetAddr from;
+    int32_t n = RecvHandedOver(fd, buf, sizeof(buf), &from);
+    if (n > 0) got.Assign(buf, n);
+    EXPECT_GT(n, 0) << "nothing was handed to the application";
+  }
   EXPECT_TRUE(got.EqualsLiteral("good")) << "got '" << got.get() << "'";
   PR_Close(fd);
 }
@@ -933,7 +1000,7 @@ TEST(StealthSessionUdpProxy, NothingIsEverSentDirect)
   PRFileDesc* fd = PR_NewUDPSocket();
   ASSERT_EQ(NS_OK, prefs.Attach(fd));
   (void)PR_SendTo(fd, "ping", 4, 0, &where, PR_INTERVAL_NO_WAIT);
-  ASSERT_TRUE(WaitFor([&] { return nsSOCKSUDPIOLayerHasFailed(fd); }, 3000));
+  ASSERT_TRUE(WaitForSts([&] { return nsSOCKSUDPIOLayerHasFailed(fd); })) << "the socket of a proxy that refuses did not fail";
   // After the failure a send succeeds and the datagram goes nowhere: no error, no answer.
   EXPECT_EQ(4, PR_SendTo(fd, "ping", 4, 0, &where, PR_INTERVAL_NO_WAIT));
   PR_Close(fd);
@@ -972,14 +1039,12 @@ TEST(StealthSessionUdpProxy, TheMachineItselfIsReachedDirectAndTheRestByTheRelay
   mine.inet.ip = PR_htonl(0x7F000001);
   ASSERT_EQ(2, PR_SendTo(receiver, "ok", 2, 0, &mine, PR_INTERVAL_NO_WAIT));
   nsCString got;
-  EXPECT_TRUE(WaitFor(
-      [&] {
-        PRNetAddr src;
-        int32_t n = PR_RecvFrom(fd, buf, sizeof(buf), 0, &src, PR_INTERVAL_NO_WAIT);
-        if (n > 0) got.Assign(buf, n);
-        return n > 0;
-      },
-      2000));
+  {
+    PRNetAddr src;
+    int32_t n = RecvHandedOver(fd, buf, sizeof(buf), &src);
+    if (n > 0) got.Assign(buf, n);
+    EXPECT_GT(n, 0) << "nothing was handed to the application";
+  }
   EXPECT_TRUE(got.EqualsLiteral("ok")) << "got '" << got.get() << "'";
   PR_Close(fd);
   PR_Close(receiver);
@@ -1035,6 +1100,8 @@ class PoolSocks {
   uint32_t Connections() const { return mConnections; }
   uint32_t Associates() const { return mAssociates; }  // UDP ASSOCIATE requests read
   uint32_t Answered() const { return mAnswered; }      // the ones answered with a relay
+  uint32_t Refusals() const { return mRefusals; }      // the ones answered "command not supported" (the reply is sent)
+  uint32_t Ended() const { return mEnded; }            // the control connections the proxy closed itself (mCloseFirst)
 
   // The first datagram the relay gets within aMs, or the empty string. Returns when it arrived.
   nsCString NextDatagram(uint32_t aMs, PRIntervalTime* aAt = nullptr) {
@@ -1060,6 +1127,7 @@ class PoolSocks {
   }
 
   void Answer(PRFileDesc* aClient, const uint8_t* aBytes, int32_t aLen, uint32_t aIndex) {
+    MOZ_RELEASE_ASSERT(!NS_IsMainThread());  // the proxy's own thread: its delay is its pace, not a wait of the test
     uint32_t delay = mOptions.mDelayMs + (static_cast<int32_t>(aIndex) == mOptions.mSlowIndex ? mOptions.mSlowMs : 0);
     if (delay) PR_Sleep(PR_MillisecondsToInterval(delay));
     PR_Send(aClient, aBytes, aLen, 0, PR_INTERVAL_NO_TIMEOUT);
@@ -1076,6 +1144,8 @@ class PoolSocks {
   }
 
   void Serve(PRFileDesc* aClient, uint32_t aIndex) {
+    MOZ_RELEASE_ASSERT(!NS_IsMainThread());  // the proxy's own thread (it sleeps below)
+    bool endedByTheProxy = false;
     uint8_t greeting[2];
     uint8_t methods[255];
     if (ReadAll(aClient, greeting, 2) && ReadAll(aClient, methods, greeting[1])) {
@@ -1084,13 +1154,19 @@ class PoolSocks {
       uint8_t associate[10];
       if (ReadAll(aClient, associate, sizeof(associate))) {
         ++mAssociates;
+        WakeMainThread();
         uint8_t reply[10] = {0x05, static_cast<uint8_t>(mOptions.mRefuse ? 0x07 : 0x00), 0x00, 0x01, 127, 0, 0, 1, 0, 0};
         std::memcpy(reply + 8, &mRelayPort, 2);  // already in network order
         Answer(aClient, reply, sizeof(reply), aIndex);
-        if (!mOptions.mRefuse) {
+        if (mOptions.mRefuse) {
+          ++mRefusals;
+          WakeMainThread();
+        } else {
           ++mAnswered;
+          WakeMainThread();
           if (aIndex < mOptions.mCloseFirst) {
             PR_Sleep(PR_MillisecondsToInterval(100));  // the relay is up for a moment, then the proxy ends it
+            endedByTheProxy = true;
           } else {
             uint8_t b;
             while (!mStop) {
@@ -1103,6 +1179,10 @@ class PoolSocks {
       }
     }
     PR_Close(aClient);
+    if (endedByTheProxy) {
+      ++mEnded;
+      WakeMainThread();
+    }
   }
 
   PoolProxyOptions mOptions;
@@ -1117,6 +1197,8 @@ class PoolSocks {
   std::atomic<uint32_t> mConnections{0};
   std::atomic<uint32_t> mAssociates{0};
   std::atomic<uint32_t> mAnswered{0};
+  std::atomic<uint32_t> mRefusals{0};
+  std::atomic<uint32_t> mEnded{0};
 };
 
 const uint32_t kReady = nsSOCKSUDPIOLayerPoolReady();   // what the pool keeps ready (measured, see the code)
@@ -1137,15 +1219,22 @@ RefPtr<PcUdpProxy> Socks5(uint16_t aPort) {
 TEST(StealthSocksUdpPool, WarmingMakesTheReadyAssociationsBeforeAnySocketAsksForOne)
 {
   PoolSocks proxy;
+  const uint32_t begun0 = BegunFromHere();
   Warm(proxy.Port());
-  EXPECT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }, 3000)) << "answered " << proxy.Answered();
-  PR_Sleep(PR_MillisecondsToInterval(300));
+  EXPECT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; })) << "answered " << proxy.Answered();
+  // Warm decides under the pool lock, before it returns: what it starts is a Begin queued on the socket thread. Once the
+  // socket thread has run its queue (the round trips) the associations begun are all there will be: nothing else starts one
+  // here (no socket takes one, no association ends). The count of the layer is the one that decides; the proxy's own count
+  // is read too, but a proxy asked later than this point would not show in it yet.
+  SocketThreadSettles();
   EXPECT_EQ(kReady, proxy.Associates()) << "warming asks the proxy for exactly the ones it keeps";
+  EXPECT_EQ(kReady, nsSOCKSUDPIOLayerAssociationsBegunForTests() - begun0) << "warming begins exactly the ones it keeps";
   // Warming again (every SOCKS5 connection of the context does) asks for nothing while the two are there.
   Warm(proxy.Port());
   Warm(proxy.Port());
-  PR_Sleep(PR_MillisecondsToInterval(300));
+  SocketThreadSettles();  // both Warm calls are over, and so is what they queued
   EXPECT_EQ(kReady, proxy.Associates());
+  EXPECT_EQ(kReady, nsSOCKSUDPIOLayerAssociationsBegunForTests() - begun0) << "warming again begun another association";
 }
 
 TEST(StealthSocksUdpPool, ASocketTakesAnAssociationThatIsAlreadyMade)
@@ -1154,7 +1243,8 @@ TEST(StealthSocksUdpPool, ASocketTakesAnAssociationThatIsAlreadyMade)
   slow.mDelayMs = 300;  // the greeting and the ASSOCIATE each wait 300 ms: 600 ms for an association made on demand
   PoolSocks proxy(slow);
   Warm(proxy.Port());
-  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }, 4000));
+  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }));
+  SocketThreadSettles();  // the socket thread has read the answers: both associations are made
 
   PRFileDesc* fd = PR_NewUDPSocket();
   ASSERT_TRUE(fd);
@@ -1173,13 +1263,17 @@ TEST(StealthSocksUdpPool, ASocketTakesAnAssociationThatIsAlreadyMade)
 TEST(StealthSocksUdpPool, WhatIsTakenIsReplacedSoTheNextSocketFindsOneToo)
 {
   PoolSocks proxy;
+  const uint32_t begun0 = BegunFromHere();
   Warm(proxy.Port());
-  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }, 3000));
+  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }));
   PRFileDesc* fd = PR_NewUDPSocket();
   ASSERT_EQ(NS_OK, nsSOCKSUDPIOLayerAddToSocket(fd, Socks5(proxy.Port()).get()));
-  EXPECT_TRUE(WaitFor([&] { return proxy.Answered() == kReady + 1; }, 3000)) << "the one taken was not made again";
-  PR_Sleep(PR_MillisecondsToInterval(300));
+  EXPECT_TRUE(WaitFor([&] { return proxy.Answered() == kReady + 1; })) << "the one taken was not made again; answered " << proxy.Answered();
+  // The take refills the pool under its lock, inside AddToSocket: the one replacement is a Begin queued there. Once the socket
+  // thread has run its queue, the associations begun are all there will be (no other take, no association ends).
+  SocketThreadSettles();
   EXPECT_EQ(kReady + 1, proxy.Associates()) << "the ready ones are kept, not more";
+  EXPECT_EQ(kReady + 1, nsSOCKSUDPIOLayerAssociationsBegunForTests() - begun0) << "the ready ones are kept, not more";
   PR_Close(fd);
 }
 
@@ -1187,13 +1281,17 @@ TEST(StealthSocksUdpPool, ASocketThatFindsNoneMakesItself)
 {
   // Nothing warmed this proxy: the socket asks for its association, and only one is made.
   PoolSocks proxy;
+  const uint32_t begun0 = BegunFromHere();
   PRFileDesc* fd = PR_NewUDPSocket();
   ASSERT_EQ(NS_OK, nsSOCKSUDPIOLayerAddToSocket(fd, Socks5(proxy.Port()).get()));
   PRNetAddr stun = StunServer();
   EXPECT_EQ(4, PR_SendTo(fd, "ping", 4, 0, &stun, PR_INTERVAL_NO_WAIT));
   EXPECT_EQ(proxy.NextDatagram(3000).Length(), 14u);
-  PR_Sleep(PR_MillisecondsToInterval(300));
+  // The proxy was never warmed: Take starts the socket's own association and nothing else, inside AddToSocket. The datagram
+  // arrived, so that association is made; once the socket thread has run its queue nothing else was begun and nothing will be.
+  SocketThreadSettles();
   EXPECT_EQ(1u, proxy.Associates());
+  EXPECT_EQ(1u, nsSOCKSUDPIOLayerAssociationsBegunForTests() - begun0) << "the socket's own association is the only one begun";
   PR_Close(fd);
 }
 
@@ -1202,7 +1300,7 @@ TEST(StealthSocksUdpPool, AssociationsOfOneProxyAreNotHandedToAnother)
   PoolSocks a;
   PoolSocks b;
   Warm(a.Port());
-  ASSERT_TRUE(WaitFor([&] { return a.Answered() == kReady; }, 3000));
+  ASSERT_TRUE(WaitFor([&] { return a.Answered() == kReady; }));
   PRFileDesc* fd = PR_NewUDPSocket();
   ASSERT_EQ(NS_OK, nsSOCKSUDPIOLayerAddToSocket(fd, Socks5(b.Port()).get()));
   PRNetAddr stun = StunServer();
@@ -1217,20 +1315,25 @@ TEST(StealthSocksUdpPool, AProxyThatRefusedIsNotAskedAgainByWarmingOnlyBySockets
   PoolProxyOptions refuse;
   refuse.mRefuse = true;
   PoolSocks proxy(refuse);
+  const uint32_t begun0 = BegunFromHere();
   Warm(proxy.Port());
-  ASSERT_TRUE(WaitFor([&] { return proxy.Associates() == kReady; }, 3000));
-  PR_Sleep(PR_MillisecondsToInterval(300));
+  // The proxy asked for both associations and its refusals are sent (Refusals counts after the reply is sent).
+  ASSERT_TRUE(WaitFor([&] { return proxy.Associates() == kReady && proxy.Refusals() == kReady; })) << "asked " << proxy.Associates() << ", refused " << proxy.Refusals();
+  SocketThreadSettles();  // the socket thread has read both refusals: the pool knows the proxy said no
   uint32_t asked = proxy.Associates();
   Warm(proxy.Port());  // the next SOCKS5 connection of the context
   Warm(proxy.Port());
-  PR_Sleep(PR_MillisecondsToInterval(300));
+  // A proxy that refused is not filled by Warm: both calls end at once with nothing begun and nothing queued, so after the
+  // round trips the associations begun are the first two.
+  SocketThreadSettles();
   EXPECT_EQ(asked, proxy.Associates()) << "warming asks a proxy that said no again and again";
+  EXPECT_EQ(kReady, nsSOCKSUDPIOLayerAssociationsBegunForTests() - begun0) << "warming begun an association of a proxy that said no";
 
   // A socket that needs one asks, finds the proxy still says no, and fails: nothing is sent, nothing direct.
   PRFileDesc* fd = PR_NewUDPSocket();
   ASSERT_EQ(NS_OK, nsSOCKSUDPIOLayerAddToSocket(fd, Socks5(proxy.Port()).get()));
   PRNetAddr stun = StunServer();
-  EXPECT_TRUE(WaitFor([&] { return nsSOCKSUDPIOLayerHasFailed(fd); }, 3000));
+  EXPECT_TRUE(WaitForSts([&] { return nsSOCKSUDPIOLayerHasFailed(fd); })) << "the socket of a proxy that said no did not fail";
   EXPECT_EQ(asked + 1, proxy.Associates()) << "a socket's own need is one ASSOCIATE, not a retry loop";
   EXPECT_EQ(4, PR_SendTo(fd, "ping", 4, 0, &stun, PR_INTERVAL_NO_WAIT));
   PR_Close(fd);
@@ -1242,8 +1345,11 @@ TEST(StealthSocksUdpPool, AnAssociationWhoseControlConnectionWasClosedIsNotHande
   closing.mCloseFirst = kReady;  // the proxy ends the warmed ones while they wait (an idle timeout)
   PoolSocks proxy(closing);
   Warm(proxy.Port());
-  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }, 3000));
-  PR_Sleep(PR_MillisecondsToInterval(500));  // closed by now; the control connection is watched
+  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; })) << "answered " << proxy.Answered();
+  // The proxy ends both control connections 100 ms after it made them; its thread says so once they are closed. The socket
+  // thread watches the control connections: after the round trips it has read both ends, so the pool has dropped them.
+  ASSERT_TRUE(WaitFor([&] { return proxy.Ended() == kReady; })) << "ended " << proxy.Ended();
+  SocketThreadSettles();
 
   PRFileDesc* fd = PR_NewUDPSocket();
   ASSERT_EQ(NS_OK, nsSOCKSUDPIOLayerAddToSocket(fd, Socks5(proxy.Port()).get()));
@@ -1262,11 +1368,17 @@ TEST(StealthSocksUdpPool, AnAssociationTheProxyClosesWhileItWaitsIsReplacedUnsee
   PoolProxyOptions closing;
   closing.mCloseFirst = kReady;  // the proxy ends the warmed ones 100 ms after it made them
   PoolSocks proxy(closing);
+  const uint32_t begun0 = BegunFromHere();
   Warm(proxy.Port());
-  EXPECT_TRUE(WaitFor([&] { return proxy.Answered() == 2 * kReady; }, 4000))
+  EXPECT_TRUE(WaitFor([&] { return proxy.Answered() == 2 * kReady; }))
       << "the ones the proxy ended were not replaced without a socket asking: answered " << proxy.Answered();
-  PR_Sleep(PR_MillisecondsToInterval(500));
+  // A replacement is begun only when a warmed association that waits in the pool ends, and the socket thread begins it in the
+  // same step that reads the end. The replacements are made (Answered) only after both warmed ones ended and were replaced,
+  // and the proxy does not end the replacements: once the socket thread has run its queue nothing else was begun, and nothing
+  // will be.
+  SocketThreadSettles();
   EXPECT_EQ(2 * kReady, proxy.Associates()) << "the warmed ended, as many replacements, and the replacements are not ended: no more are made";
+  EXPECT_EQ(2 * kReady, nsSOCKSUDPIOLayerAssociationsBegunForTests() - begun0) << "the warmed ended, as many replacements: no more are begun";
 }
 
 // A pool is useful when the PeerConnection is born long after it was filled: the proxy dropped the idle associations in between, the
@@ -1278,7 +1390,8 @@ TEST(StealthSocksUdpPool, ASocketAfterALongIdleStillFindsAnAssociationReady)
   closing.mCloseFirst = kReady;  // the proxy ends the first ones while idle
   PoolSocks proxy(closing);
   Warm(proxy.Port());
-  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == 2 * kReady; }, 8000)) << "answered " << proxy.Answered();
+  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == 2 * kReady; })) << "answered " << proxy.Answered();
+  SocketThreadSettles();  // the socket thread has read the answers: the replacements are made
 
   PRFileDesc* fd = PR_NewUDPSocket();
   PRNetAddr stun = StunServer();
@@ -1298,11 +1411,12 @@ TEST(StealthSocksUdpPool, FourSocketsInARowEachSendWithin250msOfTheirBirth)
   slow.mDelayMs = 300;  // 600 ms for an association made on demand
   PoolSocks proxy(slow);
   Warm(proxy.Port());
-  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }, 4000));
+  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }));
   PRNetAddr stun = StunServer();
   PRFileDesc* fds[4];
   for (uint32_t i = 0; i < 4; ++i) {
-    ASSERT_TRUE(WaitFor([&] { return proxy.Answered() >= kReady + i; }, 4000)) << "the pool did not replace the one taken before socket " << i;
+    ASSERT_TRUE(WaitFor([&] { return proxy.Answered() >= kReady + i; })) << "the pool did not replace the one taken before socket " << i;
+    SocketThreadSettles();  // the socket thread has read the answers: the replacement is made, not still being made
     fds[i] = PR_NewUDPSocket();
     PRIntervalTime start = PR_IntervalNow();
     ASSERT_EQ(NS_OK, nsSOCKSUDPIOLayerAddToSocket(fds[i], Socks5(proxy.Port()).get()));
@@ -1323,7 +1437,8 @@ TEST(StealthSocksUdpPool, AReadyAssociationIsGivenBeforeOneThatIsStillBeingMade)
   options.mSlowMs = 750;    // two answers, 750 ms each
   PoolSocks proxy(options);
   Warm(proxy.Port());
-  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() >= 1; }, 3000));  // the fast one is ready, the slow one is not
+  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() >= 1; }));  // the fast one is answered, the slow one is not
+  SocketThreadSettles();  // the socket thread has read that answer: the fast one is ready, the slow one is not
 
   PRFileDesc* fd = PR_NewUDPSocket();
   PRNetAddr stun = StunServer();
@@ -1344,7 +1459,8 @@ TEST(StealthSocksUdpPool, AGatherFindsTheReadyOnesAtOnceAndTheNextOneIsMadeWhile
   slow.mDelayMs = 300;  // 600 ms for an association made on demand
   PoolSocks proxy(slow);
   Warm(proxy.Port());
-  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }, 6000)) << "answered " << proxy.Answered();
+  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; })) << "answered " << proxy.Answered();
+  SocketThreadSettles();  // the socket thread has read the answers: the ready ones are ready
   PRNetAddr stun = StunServer();
   std::vector<PRFileDesc*> fds;
   PRIntervalTime start = PR_IntervalNow();
@@ -1373,24 +1489,35 @@ TEST(StealthSocksUdpPool, ShuttingDownWithReadyOnesAndOneEndingTouchesNothingAft
   PoolProxyOptions closing;
   closing.mCloseFirst = 1;  // the first association is ended by the proxy 100 ms after it is made: it ends while the pool shuts down
   PoolSocks proxy(closing);
+  const uint32_t begun0 = BegunFromHere();
   Warm(proxy.Port());
-  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }, 3000)) << "answered " << proxy.Answered();
+  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; })) << "answered " << proxy.Answered();
 
   nsSOCKSUDPIOLayerShutDownPoolForTests(true);
-  PR_Sleep(PR_MillisecondsToInterval(600));  // the proxy's close reaches the association after the pool is gone
+  // The proxy's close reaches the association after the pool is gone: its thread says it closed the first association (Ended,
+  // 100 ms after it made it), and after the round trips the socket thread has dealt with that end (whatever it does with it).
+  // A replacement is begun in the step that reads an end, so none is left to come.
+  ASSERT_TRUE(WaitFor([&] { return proxy.Ended() == 1; })) << "ended " << proxy.Ended();
+  SocketThreadSettles();
   EXPECT_EQ(kReady, proxy.Associates()) << "something was replaced or made after the shutdown";
+  EXPECT_EQ(kReady, nsSOCKSUDPIOLayerAssociationsBegunForTests() - begun0) << "something was replaced or made after the shutdown";
 
+  // The pool is shut down: Warm finds no entry and returns with nothing begun and nothing queued.
   Warm(proxy.Port());
-  PR_Sleep(PR_MillisecondsToInterval(300));
+  SocketThreadSettles();
   EXPECT_EQ(kReady, proxy.Associates()) << "warming made associations after the shutdown";
+  EXPECT_EQ(kReady, nsSOCKSUDPIOLayerAssociationsBegunForTests() - begun0) << "warming made associations after the shutdown";
 
   PRFileDesc* fd = PR_NewUDPSocket();
   ASSERT_EQ(NS_OK, nsSOCKSUDPIOLayerAddToSocket(fd, Socks5(proxy.Port()).get()));
   PRNetAddr stun = StunServer();
   EXPECT_EQ(4, PR_SendTo(fd, "ping", 4, 0, &stun, PR_INTERVAL_NO_WAIT));
   EXPECT_EQ(proxy.NextDatagram(3000).Length(), 14u) << "a socket must still get its own association once the pool is shut down";
-  PR_Sleep(PR_MillisecondsToInterval(300));
+  // Take with no pool starts the socket's own association inside AddToSocket and keeps nothing; its datagram arrived, so it is
+  // made, and after the round trips nothing else was begun.
+  SocketThreadSettles();
   EXPECT_EQ(kReady + 1, proxy.Associates()) << "the socket's own association, and no refill kept after the shutdown";
+  EXPECT_EQ(kReady + 1, nsSOCKSUDPIOLayerAssociationsBegunForTests() - begun0) << "the socket's own association, and no refill kept after the shutdown";
   PR_Close(fd);
 }
 
@@ -1401,10 +1528,17 @@ TEST(StealthSocksUdpPool, AProxyThatEndsEveryAssociationIsNotReplacedForEver)
   PoolProxyOptions closing;
   closing.mCloseFirst = 1000;  // every association is ended 100 ms after it is made
   PoolSocks proxy(closing);
+  const uint32_t begun0 = BegunFromHere();
   Warm(proxy.Port());
-  ASSERT_TRUE(WaitFor([&] { return proxy.Associates() >= kReady + 8; }, 8000)) << "asked " << proxy.Associates();
-  PR_Sleep(PR_MillisecondsToInterval(800));
+  // The proxy ends every association it makes: the last one the pool may ask for (the ones warmed and eight replacements) ends
+  // too, and the proxy's thread says so (Ended). That end is the last thing that could make the pool ask again: a replacement is
+  // begun in the step of the socket thread that reads an end, so after the round trips (which read it) the associations begun
+  // are all there will be.
+  ASSERT_TRUE(WaitFor([&] { return proxy.Ended() >= kReady + 8; })) << "ended " << proxy.Ended() << ", asked " << proxy.Associates();
+  ASSERT_GE(proxy.Associates(), kReady + 8) << "asked " << proxy.Associates();
+  SocketThreadSettles();
   EXPECT_EQ(kReady + 8, proxy.Associates()) << "the ones warmed and eight replacements, then the pool stops asking";
+  EXPECT_EQ(kReady + 8, nsSOCKSUDPIOLayerAssociationsBegunForTests() - begun0) << "the ones warmed and eight replacements, then the pool stops beginning more";
 
   PRFileDesc* fd = PR_NewUDPSocket();
   ASSERT_EQ(NS_OK, nsSOCKSUDPIOLayerAddToSocket(fd, Socks5(proxy.Port()).get()));
@@ -1424,21 +1558,30 @@ TEST(StealthSocksUdpPool, AStartThatCannotBeMadeDoesNotTakeThePoolLockTwice)
     ~Restore() { nsSOCKSUDPIOLayerNoSocketThreadForTests(false); }
   } restore;
   std::atomic<bool> done{false};
+  std::atomic<PRFileDesc*> socketFd{nullptr};
+  // The worker is no XPCOM thread: it cannot spin an event loop, and it waits for nothing. It does what could take the lock
+  // twice and says when it is through; the main thread waits for that (the worker's wake is the event).
   std::thread worker([&] {
     Warm(proxy.Port());                         // PoolFill starts two associations under the lock
     PRFileDesc* fd = PR_NewUDPSocket();         // Take starts one under the lock
     EXPECT_EQ(NS_OK, nsSOCKSUDPIOLayerAddToSocket(fd, Socks5(proxy.Port()).get()));
-    EXPECT_TRUE(WaitFor([&] { return nsSOCKSUDPIOLayerHasFailed(fd); }, 2000)) << "the socket of an association that cannot start fails";
-    PR_Close(fd);
+    socketFd = fd;
     done = true;
+    WakeMainThread();
   });
-  bool finished = WaitFor([&] { return done.load(); }, 5000);
+  bool finished = WaitFor([&] { return done.load(); });
   if (!finished) {
     worker.detach();  // it is waiting for a lock it holds: the test cannot join it
   } else {
     worker.join();
   }
   EXPECT_TRUE(finished) << "the pool lock was taken twice by one thread";
+  if (PRFileDesc* fd = socketFd.load()) {
+    // A start that cannot be made fails the association inside Start, on the calling thread: the socket is bound to a failed
+    // association before AddToSocket returns.
+    EXPECT_TRUE(WaitForSts([&] { return nsSOCKSUDPIOLayerHasFailed(fd); })) << "the socket of an association that cannot start fails";
+    PR_Close(fd);
+  }
   EXPECT_EQ(0u, proxy.Associates());
 }
 
@@ -1446,7 +1589,7 @@ TEST(StealthSocksUdpPool, SixSocketsAtOnceEachGetAnAssociation)
 {
   PoolSocks proxy;
   Warm(proxy.Port());
-  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }, 3000));
+  ASSERT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }));
   PRFileDesc* fds[6];
   PRNetAddr stun = StunServer();
   for (PRFileDesc*& fd : fds) {
@@ -1475,7 +1618,7 @@ TEST(StealthSocksUdpPool, TheSocks5ConnectionOfAContextWarmsThePool)
   PRFileDesc* tcp = PR_OpenTCPSocket(PR_AF_INET);
   ASSERT_TRUE(tcp);
   ASSERT_EQ(NS_OK, nsSOCKSIOLayerAddToSocket(PR_AF_INET, "example.test", 443, info, 5, 0, 0, tcp));
-  EXPECT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }, 3000))
+  EXPECT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }))
       << "the SOCKS5 connection of the context did not make the associations: answered " << proxy.Answered();
   PR_Close(tcp);
   Preferences::ClearUser("media.peerconnection.mtransport_process");
@@ -1533,8 +1676,12 @@ TEST(StealthSessionUdpProxy, AnHttp3SocketBehindAProxyThatRefusesSendsNothing)
   NetAddr to(&where);
   uint32_t sent = 0;
   const uint8_t ping[4] = {'p', 'i', 'n', 'g'};
+  const uint32_t failedBefore = nsSOCKSUDPIOLayerAssociationsFailedForTests();
   (void)socket->SendWithAddress(&to, ping, 4, &sent);
-  PR_Sleep(PR_MillisecondsToInterval(500));
+  // The connection to a dead port always ends refused, or at the connection timeout: the failure of the association always
+  // arrives, and the layer counts it.
+  ASSERT_TRUE(WaitForSts([&] { return nsSOCKSUDPIOLayerAssociationsFailedForTests() - failedBefore >= 1; }))
+      << "the association of the socket behind the dead port did not fail";
   (void)socket->SendWithAddress(&to, ping, 4, &sent);
   char buf[64];
   PRNetAddr from;
@@ -1702,7 +1849,9 @@ TEST(StealthSessionUdpProxy, AnIpv6SocketSendsThroughAnIpv4RelayOnceTheAssociati
   PR_SetNetAddr(PR_IpAddrAny, PR_AF_INET6, 0, &any);
   ASSERT_EQ(PR_SUCCESS, PR_Bind(fd, &any));
   // Nothing has been sent: the association is made on the socket thread, and the first datagram is sent only once it is Ready.
-  ASSERT_TRUE(WaitFor([&] { return nsSOCKSUDPIOLayerIsReady(fd); }, 3000)) << "the association did not become Ready";
+  // The association ends in Ready or in a failure: the wait ends either way.
+  ASSERT_TRUE(WaitForSts([&] { return nsSOCKSUDPIOLayerIsReady(fd) || nsSOCKSUDPIOLayerHasFailed(fd); }));
+  ASSERT_TRUE(nsSOCKSUDPIOLayerIsReady(fd)) << "the association did not become Ready" << (nsSOCKSUDPIOLayerHasFailed(fd) ? " (it failed)" : "");
   PRNetAddr to;
   ASSERT_EQ(PR_SUCCESS, PR_StringToNetAddr("2001:db8::1", &to));
   to.ipv6.port = PR_htons(3478);
@@ -1762,14 +1911,12 @@ TEST(StealthSessionUdpProxy, AnIpv6SocketReadsWhatTheIpv4RelaySends)
   nsCString got;
   PRNetAddr from;
   std::memset(&from, 0, sizeof(from));
-  EXPECT_TRUE(WaitFor(
-      [&] {
-        char buf[64];
-        int32_t n = PR_RecvFrom(fd, buf, sizeof(buf), 0, &from, PR_INTERVAL_NO_WAIT);
-        if (n > 0) got.Assign(buf, n);
-        return n > 0;
-      },
-      2000));
+  {
+    char buf[64];
+    int32_t n = RecvHandedOver(fd, buf, sizeof(buf), &from);
+    if (n > 0) got.Assign(buf, n);
+    EXPECT_GT(n, 0) << "nothing was handed to the application";
+  }
   EXPECT_TRUE(got.EqualsLiteral("good")) << "got '" << got.get() << "'";
   PR_Close(fd);
 }
@@ -1824,6 +1971,7 @@ TEST(StealthSessionUdpProxy, AnHttp3SocketBehindASocks5WithoutTheFlagSendsNothin
   nsCOMPtr<nsIProxyInfo> info;
   ASSERT_EQ(NS_OK, ps->NewProxyInfoWithAuth("socks"_ns, "127.0.0.1"_ns, proxy.Port(), ""_ns, ""_ns, ""_ns, ""_ns, 0,
                                             UINT32_MAX, nullptr, getter_AddRefs(info)));
+  const uint32_t begun0 = BegunFromHere();
   nsCOMPtr<nsIUDPSocket> socket = do_CreateInstance("@mozilla.org/network/udp-socket;1");
   ASSERT_EQ(NS_OK, socket->SetSocksProxy(info));
   NetAddr local;
@@ -1833,7 +1981,11 @@ TEST(StealthSessionUdpProxy, AnHttp3SocketBehindASocks5WithoutTheFlagSendsNothin
   uint32_t sent = 0;
   const uint8_t ping[4] = {'p', 'i', 'n', 'g'};
   (void)socket->SendWithAddress(&to, ping, 4, &sent);
-  PR_Sleep(PR_MillisecondsToInterval(500));
+  // A proxy not measured coherent is a router that drops UDP: the socket takes that road (a failed layer) inside
+  // InitWithAddress, on this thread, and asks no association of anyone. Once the socket thread has run its queue nothing was
+  // begun for it and nothing will be: from here every send is dropped by the layer itself.
+  SocketThreadSettles();
+  EXPECT_EQ(begun0, nsSOCKSUDPIOLayerAssociationsBegunForTests()) << "an association was begun for a proxy not measured coherent";
   (void)socket->SendWithAddress(&to, ping, 4, &sent);
   char buf[64];
   PRNetAddr from;
@@ -1906,8 +2058,12 @@ TEST(StealthSessionUdpProxy, AProxyThatIsNotMeasuredCoherentIsNotWarmed)
   nsCOMPtr<nsIProxyInfo> info;
   ASSERT_EQ(NS_OK, ps->NewProxyInfoWithAuth("socks"_ns, "127.0.0.1"_ns, proxy.Port(), ""_ns, ""_ns, ""_ns, ""_ns, 0, UINT32_MAX,
                                             nullptr, getter_AddRefs(info)));
+  const uint32_t begun0 = BegunFromHere();
   nsSOCKSUDPIOLayerWarm(info);
-  PR_Sleep(PR_MillisecondsToInterval(700));
+  // Without the flag Warm returns at once, before it asks anyone and before anything is queued; the round trips run whatever
+  // an earlier call had queued, so after them nothing was begun and nothing will be.
+  SocketThreadSettles();
+  EXPECT_EQ(begun0, nsSOCKSUDPIOLayerAssociationsBegunForTests()) << "an association was begun for a proxy without the coherent-UDP flag";
   EXPECT_FALSE(proxy.AssociateSeen()) << "a proxy without the coherent-UDP flag was asked for an association";
 }
 // CARRIES_COHERENT_UDP is a value of ours in a numbered space of Mozilla's (the Proxy Flags of nsIProxyInfo.idl). Bit 2 is free

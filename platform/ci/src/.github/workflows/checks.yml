@@ -617,7 +617,7 @@ jobs:
 
   # Every commit, annotated tag and tagger this event makes public must carry a GitHub
   # noreply address. Inline, not `uses:` of another repository's workflow: no job of a workflow a pull request
-  # starts may call one (test_node_jobs_find_their_scripts.py). The steps
+  # starts may call one (test_leg_jobs_find_their_scripts.py). The steps
   # are those of oss-invisible/core's reusable workflow; the judge is read from main of
   # the core, never from the judged branch, and its absence there is an error. On a candidate the event is
   # push, schedule or workflow_dispatch: the judge takes the last of them as `other` and judges the commits the branch adds to main.
@@ -772,6 +772,13 @@ jobs:
       # of missing tests. The upload below runs whatever this said.
       - name: The junit holds a test that ran
         run: python3 scripts/ci/py_junit.py ran junit-py/checks/tree-tests.xml
+      # THE TREE'S juggler/ IS THE UNION OF THE SERIES' <folder>/src/juggler/, byte for byte. The core's `prove` of the `node:` rows builds juggler/ as that union and
+      # `materialize` builds the tree's juggler/ from the tag, the patches and the same files: two constructions of one directory, which a hooks.patch that edits a folder's
+      # file, a file one folder drops or a path two folders share would pull apart in silence (the core's tests would run on a juggler/ the build does not compile).
+      # After the junit of the tree's tests and its guard, which stay first after the materialize (a red here must not keep that junit from being written), and before
+      # everything else (scripts/ci/juggler_union.py).
+      - name: The tree's juggler/ is the union of the series' <folder>/src/juggler, file for file and byte for byte
+        run: python3 scripts/ci/juggler_union.py --series .series --tree .
       # What the release plan stands on, refused here and not in the plan (it plans, it does not test): the plan's known-bad inputs, the legs and their
       # asset names (scripts/ci/test_ci.py), the SDK downloader's hook (run 41205185526 idled 5 hours on a download error the pool could not carry
       # back), the compile-only step's list of directories, its errors and its fallback to one directory at a time, and the build tools' hooks
@@ -801,6 +808,7 @@ jobs:
           python3 scripts/ci/test_stealth_download_watchdog.py
           python3 scripts/ci/test_objects_first.py
           python3 scripts/ci/test_stealth_build_tools.py
+          python3 scripts/ci/test_juggler_union.py
       - name: Keep the junit (the part of this job, junitpart-py-checks)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

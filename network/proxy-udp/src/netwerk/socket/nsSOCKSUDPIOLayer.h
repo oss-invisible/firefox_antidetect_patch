@@ -42,6 +42,7 @@ namespace net {
 
 class nsProxyInfo;
 class PcUdpProxy;
+struct PcUdpSocks5Info;
 
 /*
  * Push the SOCKS5 UDP layer onto `aFd` and return at once. The proxy is the one
@@ -85,6 +86,13 @@ void nsSOCKSUDPIOLayerSocketBorn(PRFileDesc* aFd);
  */
 void nsSOCKSUDPIOLayerWarm(const nsACString& aHost, int32_t aPort, const nsACString& aUser, const nsACString& aPass);
 void nsSOCKSUDPIOLayerWarm(nsIProxyInfo* aProxy);
+
+/*
+ * The identity of the pool of associations of a SOCKS5 proxy, as one string: the key SocksUdpPool keys its entries with (host, port,
+ * user and password of the answer of the lookup of a PeerConnection), so two proxies have the same string exactly when they share a
+ * pool. It holds the credentials: kept in memory, never logged. Any thread.
+ */
+nsCString StealthSocksUdpPoolKey(const PcUdpSocks5Info& aInfo);
 
 /* How many associations the pool of a proxy keeps ready (the tests follow the code, not a copy of the number). */
 uint32_t nsSOCKSUDPIOLayerPoolReady();
@@ -160,9 +168,10 @@ bool nsSOCKSUDPIOLayerHasFailed(PRFileDesc* aFd);
 bool nsSOCKSUDPIOLayerIsReady(PRFileDesc* aFd);
 
 // Test only: how many associations of this process began their handshake with the proxy (not counting one cancelled before it began),
-// and how many were made (the proxy answered their ASSOCIATE).
+// how many were made (the proxy answered their ASSOCIATE), and how many failed (moved to Failed from another state, once each).
 uint32_t nsSOCKSUDPIOLayerAssociationsBegunForTests();
 uint32_t nsSOCKSUDPIOLayerAssociationsMadeForTests();
+uint32_t nsSOCKSUDPIOLayerAssociationsFailedForTests();
 
 }  // namespace net
 }  // namespace mozilla

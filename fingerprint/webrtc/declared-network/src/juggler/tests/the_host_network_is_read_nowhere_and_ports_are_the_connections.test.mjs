@@ -9,7 +9,12 @@
 //   * the default address: the route probe (nr_ice_get_default_address) has one caller, nr_ice_get_default_local_address,
 //     whose first statement is the guard that answers; that function is called only by nr_ice_set_local_addresses;
 //   * the host UDP ports: the socket factory of every NrIceCtx calls nr_socket_local_create, which is ours; the body of
-//     Mozilla's function, renamed, is called by it alone.
+//     Mozilla's function, renamed, is called by it alone;
+//   * the IPv6 host address: the declaration is two fields (v4, v6) and has no address of the machine's IPv6 (no prefix, no
+//     identifier drawn at random); the list has a placeholder for it, which one guard, the first statement of
+//     nr_ice_set_local_addresses, replaces with the address the engine observed on the exit of the PeerConnection, before
+//     Mozilla's filter; one hook around the mapped address of a STUN binding keeps that address, and the key of a relay's
+//     exit is the key of its pool of UDP associations.
 //
 // Run: node --test juggler/tests/*.test.mjs
 
@@ -24,6 +29,10 @@ const TRANSPORT = 'dom/media/webrtc/transport';
 const STUN = TRANSPORT + '/third_party/nICEr/src/stun/';
 const read = rel => fs.readFileSync(path.join(TREE, rel), 'utf8');
 const MARK = '// STEALTH-HOOK(fingerprint/webrtc/declared-network)';
+// The guard of the IPv6 host address, as it is in ice_ctx.cpp (the line, with its end of line).
+const GUARD = '    if (int rv; nr_stealth_exit_addrs_guard(ctx, stun_addrs, stun_addr_ct, &rv)) return rv;  ' + MARK + '\n';
+// The hook around the mapped address of a STUN binding, as it is in ice_candidate.cpp.
+const OBSERVED = '        nr_transport_addr_copy(&cand->addr, nr_stealth_exit_reflex_observed(cb_arg, &cand->u.srvrflx.stun->results.stun_binding_response.mapped_addr));  ' + MARK;
 
 // Every C and C++ source and header of the transport tree that exists in this checkout.
 const sources = [];
@@ -70,7 +79,7 @@ test('the route probe has one caller, whose first statement is the guard; that c
   assert.equal(text.match(/\bnr_ice_get_default_address\s*\(/g).length, 2, 'the definition and one call');
   const fn = text.match(/static int nr_ice_get_default_local_address\([^)]*\)\n  \{\n([\s\S]*?)\n  \}\n/)[1];
   assert.match(fn,
-    /^    int r,_status;\n    nr_transport_addr default_addr;\n    int i;\n\n    if \(int rv; nr_stealth_default_local_address_guard\(ctx, ip_version, addrs, addr_ct, addrp, &rv\)\) return rv;  \/\/ STEALTH-HOOK\(fingerprint\/webrtc\/declared-network\)\n\n    if \(\(r=nr_ice_get_default_address\(ctx, ip_version, &default_addr\)\)\)/);
+    /^    int r,_status;\n    nr_transport_addr default_addr;\n    int i;\n\n    if \(int rv; nr_stealth_default_local_address_guard\(ctx, ip_version, addrs, addr_ct, addrp, &rv\)\) return rv;  \/\/ STEALTH-HOOK\(fingerprint\/webrtc\/declared-network\)\n    if \(\(r=nr_ice_get_default_address\(ctx, ip_version, &default_addr\)\)\)/);
   // Its callers: the three of nr_ice_set_local_addresses, none elsewhere.
   const setter = text.slice(text.indexOf('int nr_ice_set_local_addresses('), text.indexOf('int nr_ice_set_target_for_default_local_address_lookup('));
   const total = text.match(/\bnr_ice_get_default_local_address\s*\(/g).length;
@@ -79,7 +88,9 @@ test('the route probe has one caller, whose first statement is the guard; that c
   assert.equal(total, inSetter + 1, 'the definition and the three calls of nr_ice_set_local_addresses');
   // The family of the page's server is chosen in the guard, so the argument at the call is Mozilla's.
   assert.match(setter, /ctx, ctx->target_for_default_local_address_lookup->ip_version,\n/);
-  assert.doesNotMatch(setter, /nr_stealth_/);
+  // The one thing of ours in the setter is the guard of the exit's IPv6 address (the test below).
+  assert.ok(setter.includes(GUARD), 'the guard of the IPv6 host address is in nr_ice_set_local_addresses');
+  assert.doesNotMatch(setter.replace(GUARD, ''), /nr_stealth_/);
 });
 
 test('nr_socket_local_create is ours, and the body of Mozilla\'s function is called by it alone', () => {
@@ -96,4 +107,64 @@ test('nr_socket_local_create is ours, and the body of Mozilla\'s function is cal
   // Nobody else takes a port of the connection: the one entry is the wrapper.
   assert.deepEqual(filesMentioning(/\bStealthPorts\s*\(/).filter(rel => !rel.startsWith(TRANSPORT + '/test/')),
     [TRANSPORT + '/nr_stealth_network.cpp', TRANSPORT + '/nricectx.h']);
+});
+
+test('the declaration is two fields: no prefix is read, no identifier is drawn, no p6 is parsed', () => {
+  const own = read(TRANSPORT + '/nr_stealth_network.cpp');
+  for (const gone of [/\bPrefixOf\b/, /\bProcessIid\b/, /\bkIid\b/, /\baIid\b/, /Field\(aDecl, "p6"/, /StealthApplyDeclaredIPFamily/]) {
+    assert.doesNotMatch(own, gone);
+  }
+  assert.match(own, /if \(fields != 2 \|\| !Field\(aDecl, "v4", v4, sizeof\(v4\)\) \|\| !Field\(aDecl, "v6", v6, sizeof\(v6\)\) \|\|/);
+  // The IPv6 entry is the unspecified address, a placeholder that is never an address of the machine.
+  assert.match(own, /constexpr char kUnspecifiedV6\[\] = "::";/);
+  assert.match(own, /Fill\(kUnspecifiedV6, NR_ADDR_FLAG_TEMPORARY, &entries\[1\]\)/);
+  // No source of the transport tree names what is gone.
+  assert.deepEqual(filesMentioning(/\b(ProcessIid|PrefixOf|StealthApplyDeclaredIPFamily(FromEnvironment)?)\b/), []);
+});
+
+test('the IPv6 host address is born in one guard, the first statement of nr_ice_set_local_addresses, before the filter of Mozilla', () => {
+  const text = read(TRANSPORT + '/third_party/nICEr/src/ice/ice_ctx.cpp');
+  const start = text.indexOf('int nr_ice_set_local_addresses(');
+  const body = text.slice(start, text.indexOf('int nr_ice_set_target_for_default_local_address_lookup('));
+  assert.equal(text.split('\n').filter(l => l + '\n' === GUARD).length, 1, 'one guard in ice_ctx.cpp');
+  assert.ok(body.includes('    int default_addr_ct = 0;\n\n' + GUARD + '    if (!stun_addrs || !stun_addr_ct) {'),
+    'the guard is the first statement, after the declarations');
+  // Before Mozilla's filter: the filter judges the true address.
+  assert.ok(body.indexOf(GUARD) < body.indexOf('nr_stun_filter_addrs('));
+  // The definition is ours and in one place; the declaration the guard has is the one of nr_stealth_addrs.h.
+  assert.deepEqual(filesMentioning(/\bnr_stealth_exit_addrs_guard\s*\(/).filter(rel => !rel.startsWith(TRANSPORT + '/test/')),
+    [TRANSPORT + '/third_party/nICEr/src/ice/ice_ctx.cpp', STUN + 'nr_stealth_addrs.h', TRANSPORT + '/StealthExitReflex.cpp'].sort());
+  const reflex = read(TRANSPORT + '/StealthExitReflex.cpp');
+  assert.match(reflex, /\nextern "C" int nr_stealth_exit_addrs_guard\(nr_ice_ctx\* aCtx, nr_local_addr\* aAddrs, int aCount, int\* aStatus\) \{/);
+  // It makes the list and gives it to Mozilla's own function: the second call has no placeholder.
+  assert.match(reflex, /\*aStatus = nr_ice_set_local_addresses\(aCtx, out\.data\(\), static_cast<int>\(out\.size\(\)\)\);/);
+  // The exit is the one of the PeerConnection's proxy config, and its IPv6 is the one fact of the context.
+  assert.match(reflex, /net::StealthContextHasIPv6\(userContextId\)/);
+  assert.match(reflex, /StealthIceResolverAttributes\(\*config\)\.mUserContextId/);
+});
+
+test('an IPv6 address a STUN binding observed is kept for its exit by one hook around the mapped address', () => {
+  const text = read(TRANSPORT + '/third_party/nICEr/src/ice/ice_candidate.cpp');
+  const fn = text.match(/static void nr_ice_srvrflx_stun_finished_cb\(NR_SOCKET sock, int how, void \*cb_arg\)\n  \{\n([\s\S]*?)\n  \}\n/)[1];
+  assert.equal(fn.split('\n').filter(l => l === OBSERVED).length, 1, 'the hook is in the callback that copies the mapped address');
+  assert.equal(text.split('\n').filter(l => l === OBSERVED).length, 1);
+  // Mozilla's expression is inside it, unchanged, and no bare copy of the mapped address is left.
+  assert.doesNotMatch(text, /nr_transport_addr_copy\(&cand->addr, &cand->u\.srvrflx\.stun->results\.stun_binding_response\.mapped_addr\)/);
+  assert.equal(text.split('\n').filter(l => l === '#include "nr_stealth_addrs.h"  ' + MARK).length, 1);
+  const reflex = read(TRANSPORT + '/StealthExitReflex.cpp');
+  assert.match(reflex, /\nextern "C" nr_transport_addr\* nr_stealth_exit_reflex_observed\(void\* aCand, nr_transport_addr\* aMapped\) \{/);
+  assert.match(reflex, /\n  return aMapped;\n\}\n$/);
+  assert.match(read(TRANSPORT + '/common.build'), /\ninclude\("\/dom\/media\/webrtc\/transport\/stealth\.build"\)  # STEALTH-HOOK\(fingerprint\/webrtc\/declared-network\)\n/);
+  assert.match(read(TRANSPORT + '/stealth.build'), /\ntransport_lcppsrcs \+= \[[^\]]*"StealthExitReflex\.cpp",/);
+});
+
+test('the exit of a relay is the key of its pool of UDP associations: one function makes the key for the pool and for the exit', () => {
+  const layer = read('netwerk/socket/nsSOCKSUDPIOLayer.cpp');
+  assert.equal(layer.split('\n').filter(l => l === '  ProxyKey key = KeyOfSocks5Info(info);').length, 1, 'the pool of a socket is keyed by it');
+  assert.match(layer, /\nnsCString StealthSocksUdpPoolKey\(const PcUdpSocks5Info& aInfo\) \{ return KeyOfSocks5Info\(aInfo\)\.ToString\(\); \}\n/);
+  const reflex = read(TRANSPORT + '/StealthExitReflex.cpp');
+  assert.match(reflex, /\*aKey = net::StealthSocksUdpPoolKey\(info\);/);
+  // No second way to make the key: the exit never reads the fields of the proxy itself.
+  // (.mUserContextId is the user context of the resolver's attributes, not a field of the proxy: the word boundary keeps it out.)
+  assert.doesNotMatch(reflex, /\.mHost\b|\.mUser\b|\.mPass\b|\.mPort\b/);
 });

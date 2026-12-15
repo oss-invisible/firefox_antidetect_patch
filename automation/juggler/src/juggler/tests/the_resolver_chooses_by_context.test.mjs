@@ -43,9 +43,9 @@ const withoutComments = text => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\
 test('both call sites pass the attributes of the lookup', () => {
   const text = read('netwerk/dns/nsHostResolver.cpp');
   const resolve = body(text, 'nsresult nsHostResolver::ResolveHost(', 'nsAutoCString host(aHost);');
-  assert.match(resolve, /nsResolveHostCallback\* aCallback\) \{\n  StealthApplySessionFlags\(aHost, aOriginAttributes, &flags\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
+  assert.match(resolve, /nsResolveHostCallback\* aCallback\) \{\n  StealthApplySessionFlags\(aHost, aOriginAttributes, type, &flags, &af\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
   const detach = body(text, 'void nsHostResolver::DetachCallback(', 'RefPtr<nsHostRecord> rec;');
-  assert.match(detach, /nsresult status\) \{\n  StealthApplySessionFlags\(host, aOriginAttributes, &flags\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
+  assert.match(detach, /nsresult status\) \{\n  StealthApplySessionFlags\(host, aOriginAttributes, aType, &flags, &af\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
   // The parameters those names refer to are the attributes of the lookup.
   assert.match(resolve, /const OriginAttributes& aOriginAttributes,/);
   assert.match(detach, /const OriginAttributes& aOriginAttributes,/);
@@ -72,7 +72,10 @@ test(`${PREF} is declared once, as a thread-safe static string`, () => {
   ]) {
     assert.ok(!read(file).includes(PREF), `${file} declares ${PREF} a second time`);
   }
-  assert.equal(yaml.split(`name: ${PREF}`).length - 1, 1);
+  // The exact name: network.trr.stealth.contexts-without-ipv6 begins with it and is another pref, declared once as well.
+  const declarations = name => yaml.split('\n').filter(line => line === `- name: ${name}`).length;
+  assert.equal(declarations(PREF), 1);
+  assert.equal(declarations(`${PREF}-without-ipv6`), 1);
 });
 
 test('the pref is read through the static pref API, on any thread', () => {

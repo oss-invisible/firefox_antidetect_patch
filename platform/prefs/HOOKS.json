@@ -102,7 +102,7 @@
   "function": "pref_groups = [",
   "kind": "add",
   "form": "registration",
-  "line": "pref_groups += [\"juggler\"]  # STEALTH-HOOK(platform/prefs)",
+  "line": "pref_groups += [\"juggler\", \"stealthfox\"]  # STEALTH-HOOK(platform/prefs)",
   "test": "py:modules/libpref/test/test_stealth_prefs_final_values.py::test_the_generator_gets_our_pref_list_and_groups"
  },
  {

@@ -3,7 +3,7 @@
 
 A judge names a case by its title, taken from main's run (retired-cases.json names the cases of a retirement that way). A title that embeds the output of its run, with a temporary path of
 that run in it (`/tmp/tmpgcirgjtx/status`, `/tmp/tmp.xlM7VAHajT/lists`), differs on every run, so a list taken from one run cannot name the case in the next. The run's output goes in a title
-only when the case fails (`"constant text" + ("" if ok else " (%s)" % detail)`, as in the titles of test_latitude_node).
+only when the case fails (`"constant text" + ("" if ok else " (%s)" % detail)`, as in the titles of test_leg_scripts).
 
 A temporary path of the run has a random component: a Python tempfile name, a mktemp name, a UUID (RUNNER_TEMP and many tools put one under _temp), or a directory under the Windows temp directory. A fixed path under /tmp with no random
 component (`/tmp/linux-deps`) is not one: it is the same in every run. The check runs `test_ci.py --titles FILE`, which writes {module: [titles]} of every module, and reads the file; the

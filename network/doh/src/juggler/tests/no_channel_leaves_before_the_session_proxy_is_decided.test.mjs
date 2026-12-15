@@ -200,7 +200,7 @@ test('the registry starts undecided, and the protocol has the command', () => {
   assert.match(ctor, /this\._browserProxyListeners = \[\];/);
   assert.match(read('protocol/Protocol.js'), /'setNoBrowserProxy': \{\},/);
   assert.match(read('protocol/BrowserHandler.js'),
-      /async \['Browser\.setNoBrowserProxy'\]\(\) \{\n\s+this\._targetRegistry\.setNoBrowserProxy\(\);\n\s+\}/);
+      /async \['Browser\.setNoBrowserProxy'\]\(\) \{\n\s+return this\._targetRegistry\.setNoBrowserProxy\(\);\n\s+\}/);
 });
 
 test('the command that decides needs neither Browser.enable nor a network', () => {

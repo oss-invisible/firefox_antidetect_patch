@@ -186,6 +186,126 @@ def test_the_list_without_the_tree_may_be_narrower_than_the_series_says_and_neve
     assert len(found) == 1 and "StealthW" in found[0]
 
 
+# --------------------------------------------------------------------------------------------------------------------------- the tests built on one platform only
+WIN = "windows_only_tests"
+LIN = "linux_only_tests"
+SOURCE = "dom/TestStealthA.cpp"
+WIN_ONE = "TEST(StealthA, Both) {}\n#ifdef XP_WIN\nTEST(StealthA, WinOnly) {}\n#endif\n"
+GTK_ONE = "TEST(StealthA, Both) {}\n#ifdef MOZ_WIDGET_GTK\nTEST(StealthA, LinuxOnly) {}\n#endif\n"
+
+
+def row_of(root, tree=None, suite="StealthA"):
+    return next(r for r in gtest_list.suites(root, tree) if r["suite"] == suite)
+
+
+def test_a_test_under_ifdef_xp_win_in_a_suite_of_both_platforms_is_a_windows_only_test(tmp_path):
+    row = row_of(make_series(tmp_path, {SOURCE: WIN_ONE}))
+    assert row == {"suite": "StealthA", "windows_only": False, "linux_only": False, WIN: ["WinOnly"]}, row
+
+
+def test_a_test_under_ifdef_gtk_in_a_suite_of_both_platforms_is_a_linux_only_test(tmp_path):
+    row = row_of(make_series(tmp_path, {SOURCE: GTK_ONE}))
+    assert row == {"suite": "StealthA", "windows_only": False, "linux_only": False, LIN: ["LinuxOnly"]}, row
+
+
+def test_a_suite_with_a_test_of_each_platform_has_both_lists_sorted(tmp_path):
+    cpp = ("TEST(StealthA, Both) {}\n#ifdef XP_WIN\nTEST(StealthA, WinB) {}\nTEST(StealthA, WinA) {}\n#endif\n"
+           "#ifdef MOZ_WIDGET_GTK\nTEST_F(StealthA, LinuxOnly) {}\n#endif\n")
+    row = row_of(make_series(tmp_path, {SOURCE: cpp}))
+    assert row[WIN] == ["WinA", "WinB"] and row[LIN] == ["LinuxOnly"], row
+    assert list(row) == ["suite", "windows_only", "linux_only", WIN, LIN], "the order of the keys in the file"
+
+
+def test_a_condition_that_builds_the_test_on_both_platforms_gives_no_list(tmp_path):
+    cpp = "TEST(StealthA, Both) {}\n#if defined(XP_WIN) || (defined(XP_LINUX) && defined(__x86_64__))\nTEST(StealthA, Compound) {}\n#endif\n"
+    assert row_of(make_series(tmp_path, {SOURCE: cpp})) == {"suite": "StealthA", "windows_only": False, "linux_only": False}
+
+
+def test_a_suite_that_is_on_one_platform_only_has_no_list(tmp_path):
+    row = row_of(make_series(tmp_path, {SOURCE: "#ifdef XP_WIN\nTEST(StealthA, One) {}\nTEST(StealthA, Two) {}\n#endif\n"}))
+    assert row == {"suite": "StealthA", "windows_only": True, "linux_only": False}, row
+
+
+def test_a_test_of_a_file_a_moz_build_of_the_series_builds_on_one_platform_is_a_list_entry(tmp_path):
+    root = make_series(tmp_path, {SOURCE: "TEST(StealthA, Both) {}\n", "dom/TestStealthA2.cpp": "TEST(StealthA, WinOnly) {}\n",
+                                  "dom/moz.build": 'UNIFIED_SOURCES += ["TestStealthA.cpp"]\nif CONFIG["OS_TARGET"] == "WINNT":\n    UNIFIED_SOURCES += ["TestStealthA2.cpp"]\n'})
+    assert row_of(root)[WIN] == ["WinOnly"] and LIN not in row_of(root)
+
+
+def test_a_test_in_a_directory_a_moz_build_above_it_builds_on_linux_only_is_a_list_entry_with_the_tree(tmp_path):
+    root = make_series(tmp_path, {"widget/gtest/TestStealthBoth.cpp": "TEST(StealthA, Both) {}\n",
+                                  "security/sandbox/linux/gtest/TestStealthLinux.cpp": "TEST(StealthA, LinuxOnly) {}\n"})
+    assert LIN not in row_of(root), "the series alone does not see Mozilla's moz.build"
+    tree = tree_of({"security/sandbox/moz.build": 'if CONFIG["OS_ARCH"] == "Linux":\n    TEST_DIRS += ["linux/gtest"]\n'})
+    assert row_of(root, tree) == {"suite": "StealthA", "windows_only": False, "linux_only": False, LIN: ["LinuxOnly"]}
+
+
+def test_a_moz_build_that_is_not_above_the_directory_gives_no_list(tmp_path):
+    root = make_series(tmp_path, {"widget/gtest/TestStealthBoth.cpp": "TEST(StealthA, Both) {}\n",
+                                  "security/sandbox/linux/gtest/TestStealthLinux.cpp": "TEST(StealthA, Other) {}\n"})
+    tree = tree_of({"widget/moz.build": 'if CONFIG["OS_ARCH"] == "Linux":\n    TEST_DIRS += ["linux/gtest"]\n'})
+    assert row_of(root, tree) == {"suite": "StealthA", "windows_only": False, "linux_only": False}
+
+
+def test_the_lists_are_written_and_the_file_with_them_is_green(tmp_path):
+    root = make_series(tmp_path, {SOURCE: WIN_ONE})
+    summary = gtest_list.write(root)
+    assert "1 tests built on one platform" in summary, summary
+    assert json.loads((root / gtest_list.FILE).read_text(encoding="utf-8")) == [{"suite": "StealthA", "windows_only": False, "linux_only": False, WIN: ["WinOnly"]}]
+    assert gtest_list.problems(root) == [] and gtest_list.problems(root, tree_of({})) == []
+
+
+def test_the_check_is_red_for_a_file_that_lacks_the_list_the_sources_need(tmp_path):
+    root = make_series(tmp_path, {SOURCE: WIN_ONE})
+    put(root, [{"suite": "StealthA", "windows_only": False, "linux_only": False}])
+    for tree in (None, tree_of({})):
+        found = gtest_list.problems(root, tree)
+        assert len(found) == 1 and "StealthA" in found[0] and "WinOnly" in found[0] and WRITE in found[0], (tree, found)
+
+
+def test_the_check_is_red_for_a_list_that_names_a_test_the_sources_build_on_the_other_platform(tmp_path):
+    root = make_series(tmp_path, {SOURCE: WIN_ONE + GTK_ONE.replace("StealthA, Both", "StealthA, Both2")})
+    put(root, [{"suite": "StealthA", "windows_only": False, "linux_only": False, WIN: ["LinuxOnly", "WinOnly"]}])
+    for tree in (None, tree_of({})):
+        found = gtest_list.problems(root, tree)
+        assert len(found) == 1 and WIN in found[0] and "LinuxOnly" in found[0] and WRITE in found[0], (tree, found)
+
+
+def test_the_check_is_red_for_a_list_that_names_a_test_no_source_defines(tmp_path):
+    root = make_series(tmp_path, {SOURCE: WIN_ONE})
+    put(root, [{"suite": "StealthA", "windows_only": False, "linux_only": False, WIN: ["Gone", "WinOnly"]}])
+    for tree in (None, tree_of({})):
+        found = gtest_list.problems(root, tree)
+        assert len(found) == 1 and "Gone" in found[0] and WRITE in found[0], (tree, found)
+
+
+def test_without_the_tree_a_test_may_be_listed_on_fewer_platforms_than_the_sources_say_and_with_it_the_list_is_exact(tmp_path):
+    """dom/ is built on both platforms as far as the series says, and a moz.build of Mozilla's keeps StealthA.Narrow out of Linux: the list says so."""
+    root = make_series(tmp_path, {SOURCE: "TEST(StealthA, Both) {}\nTEST(StealthA, Narrow) {}\n"})
+    put(root, [{"suite": "StealthA", "windows_only": False, "linux_only": False, WIN: ["Narrow"]}])
+    assert gtest_list.problems(root) == [], "a moz.build above the directory may narrow a test: the series cannot tell"
+    found = gtest_list.problems(root, tree_of({}))
+    assert len(found) == 1 and WIN in found[0] and "Narrow" in found[0] and WRITE in found[0], found
+    tree = tree_of({"moz.build": 'if CONFIG["OS_ARCH"] == "Linux":\n    DIRS += ["dom"]\n'})
+    assert gtest_list.problems(root, tree) != [], "with the tree the whole suite is on Linux: the list is wrong"
+
+
+def test_the_lists_in_the_wrong_shape_are_red(tmp_path):
+    root = make_series(tmp_path, {SOURCE: "TEST(StealthA, Both) {}\n#ifdef XP_WIN\nTEST(StealthA, A) {}\nTEST(StealthA, B) {}\n#endif\n"
+                                         "#ifdef MOZ_WIDGET_GTK\nTEST(StealthA, C) {}\n#endif\n"})
+    base = {"suite": "StealthA", "windows_only": False, "linux_only": False}
+    wrong = {"unsorted": {WIN: ["B", "A"], LIN: ["C"]}, "a duplicate": {WIN: ["A", "A", "B"], LIN: ["C"]}, "a name in both lists": {WIN: ["A", "B", "C"], LIN: ["C"]},
+             "an empty list": {WIN: ["A", "B"], LIN: []}, "not a list": {WIN: "A", LIN: ["C"]}, "an unknown key": {WIN: ["A", "B"], LIN: ["C"], "tests": ["A"]}}
+    for what, extra in wrong.items():
+        put(root, [dict(base, **extra)])
+        found = gtest_list.problems(root)
+        assert len(found) == 1 and "windows_only_tests" in found[0] and WRITE in found[0], (what, found)
+    put(root, [dict(base, windows_only=True, **{WIN: ["A", "B"]})])
+    assert len(gtest_list.problems(root)) == 1, "the lists are for a suite of both platforms"
+    put(root, [dict(base, **{WIN: ["A", "B"], LIN: ["C"]})])
+    assert gtest_list.problems(root) == []
+
+
 def test_git_tree_reads_a_tree_of_a_repository(tmp_path):
     repo = tmp_path / "firefox"
     repo.mkdir()

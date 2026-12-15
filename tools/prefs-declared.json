@@ -1,1 +1,18 @@
-[]
+[
+ {
+  "name": "network.trr.stealth.contexts-without-ipv6",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "reason": "born with the declared network of #651 (export 2d97f6809025); not readable by a page",
+  "decided_by": "pm 12/12"
+ },
+ {
+  "name": "stealthfox.network.exit_stun_servers",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "reason": "born with the declared network of #651 (export 2d97f6809025); not readable by a page",
+  "decided_by": "pm 12/12"
+ }
+]

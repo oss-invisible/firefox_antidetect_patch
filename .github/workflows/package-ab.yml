@@ -86,13 +86,20 @@ jobs:
       # The comparator: main's (the step "The comparator, from main" puts it there).
       AB: .series-main/platform/ci/src/scripts/ci/ab_package.py
     steps:
-      - name: Checkout the series (its history is the diff of the sources; its scripts are the comparator)
+      # One commit deep: the job reads this tree (tools/tests, published_release.py), the trees of two commits fetched by sha below (the diff of the sources, `explain`
+      # and `--rows-at` of ab_package.py) and main's copy of one file; never the history, a tag or another branch. fetch-depth 0 took 10 min 38 s (run 48882421045).
+      - name: Checkout the series (its tree at the pushed commit; the commits of the diff of the sources are fetched by sha below)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
           ref: ${{ github.sha }}
           path: engine-series
-          fetch-depth: 0
+          fetch-depth: 1
+      # origin/main is read by tools/tests (engine.compare_ref, as the `rules` job of checks.yml fetches it) and by ab_package.py (the list "declared by this branch").
+      - name: Main of the series, one commit deep
+        shell: bash
+        working-directory: engine-series
+        run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
@@ -104,7 +111,7 @@ jobs:
           path: ${{ runner.temp }}/py-deps
       # THE JUNIT OF THE SERIES' OWN PYTHON TESTS (tools/tests, the ones `series.yml` runs on the series' own push), for the named hook tests judge: the part
       # `junitpart-py-package-ab` of the artifact `junit-py` (put together with the `checks` job's part by the job `junit-py` of release.yml), a testcase per test
-      # named `py:tools/tests/<file>::<test>` there. This job has the series checkout whole, with its history. It comes first, before anything that can stop the
+      # named `py:tools/tests/<file>::<test>` there. This job has the series checkout (one commit deep). It comes first, before anything that can stop the
       # job; a failed test turns this job red now (the judge is red for a named test that did not pass as well), and its upload runs whatever happened. `--rootdir=.` so
       # the classname is the path in the series. The A/B leg only: the A/A leg of a push would upload the same name twice.
       - name: The series' own python tests, as junit
@@ -253,9 +260,9 @@ jobs:
             TO="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" --jq .head_sha)"
           fi
           [ -n "$TO" ] || { echo "ERROR: no series commit for run $BUILD_RUN_ID"; exit 1; }
-          # a commit of another branch is not in this checkout's history: fetch what is missing, by its sha
+          # a commit the shallow checkout lacks (the published release's, another branch's): fetch it by its sha, one commit deep (its tree is all that is read)
           for C in "$FROM" "$TO"; do
-            git -C engine-series cat-file -e "${C}^{commit}" 2>/dev/null || git -C engine-series fetch --no-tags origin "$C"
+            git -C engine-series cat-file -e "${C}^{commit}" 2>/dev/null || git -C engine-series fetch --no-tags --depth=1 origin "$C"
           done
           if [ -n "$CAND_TAG" ]; then WHAT="release $CAND_TAG"; else WHAT="run $BUILD_RUN_ID"; fi
           echo "package A/B: published $TAG (series $FROM) against $WHAT (series $TO) ${EXPECT:+(A/A: nothing may change)}" | tee -a "$GITHUB_STEP_SUMMARY"

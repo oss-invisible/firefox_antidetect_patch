@@ -4,8 +4,10 @@
 // proxy), never by the host's resolver. The core declares the provider
 // (network.trr.uri and network.trr.bootstrapAddr, user prefs); the engine
 // publishes the excluded names and the list of the contexts that have a proxy
-// (network.trr.stealth.contexts, read by the resolver hook per lookup) from the
-// proxies it receives (TrrPrefs.js), at each event that changes the set: the
+// (network.trr.stealth.contexts, read by the resolver hook per lookup) and, next
+// to it, the list of those whose exit has no IPv6
+// (network.trr.stealth.contexts-without-ipv6, read by StealthExitFamily.cpp)
+// from the proxies it receives (TrrPrefs.js), at each event that changes the set: the
 // browser proxy, a context proxy, a context that ends. No global
 // network.trr.mode is written. A session whose proxy comes per context
 // (Browser.setContextProxy, launch without proxy) is covered too.
@@ -77,6 +79,9 @@ const BOOTSTRAP = '162.159.61.4';
 // The provider is the core's; the other three prefs are the engine's.
 const DECLARED = ['network.trr.uri', 'network.trr.bootstrapAddr'];
 
+const LIST = 'network.trr.stealth.contexts';
+const NO_V6 = 'network.trr.stealth.contexts-without-ipv6';
+
 function trr(prefs) {
   return Object.fromEntries([...prefs.user]
       .filter(([k]) => k.startsWith('network.trr.') && !DECLARED.includes(k)));
@@ -138,11 +143,12 @@ function session({ declared = true } = {}) {
   return { registry, prefs, newContext };
 }
 
-test('launch proxy only: the three prefs are user values and the proxy name is excluded', () => {
+test('launch proxy only: the four prefs are user values and the proxy name is excluded', () => {
   const { registry, prefs } = session();
   registry.setBrowserProxy(proxy('gw.example'));
   assert.deepEqual(trr(prefs), {
     'network.trr.stealth.contexts': '*',
+    'network.trr.stealth.contexts-without-ipv6': '',
     'network.trr.exclude-etc-hosts': false,
     'network.trr.excluded-domains': 'gw.example',
   });
@@ -156,6 +162,7 @@ test('context proxy only (launch without proxy): the session resolves by DoH too
   const context = newContext('ctx-1');
   context.setProxy(proxy('ctx.example'));
   assert.equal(prefs.user.get('network.trr.stealth.contexts'), String(context.userContextId));
+  assert.equal(prefs.user.get(NO_V6), String(context.userContextId), 'a proxy that does not say v6 has no IPv6 exit');
   assert.equal(prefs.user.get('network.trr.exclude-etc-hosts'), false);
   assert.equal(prefs.user.get('network.trr.excluded-domains'), 'ctx.example');
   assert.equal(prefs.user.has('network.trr.mode'), false, 'no global mode');
@@ -242,18 +249,19 @@ test('a name the URL parser refuses keeps its lowercased form', () => {
 // A profile restarted with the previous session's engine-owned prefs.
 const STALE = () => ({
   'network.trr.stealth.contexts': '*',
+  'network.trr.stealth.contexts-without-ipv6': '',
   'network.trr.exclude-etc-hosts': false,
   'network.trr.excluded-domains': 'old.example',
 });
 
-test("a profile that still has the previous session's TRR prefs and a launch that sends setNoBrowserProxy first: the three are cleared, the provider is untouched", () => {
+test("a profile that still has the previous session's TRR prefs and a launch that sends setNoBrowserProxy first: the four are cleared, the provider is untouched", () => {
   const { registry, prefs } = session();
   for (const [name, value] of Object.entries(STALE()))
     prefs.user.set(name, value);
   prefs.log.length = 0;
   registry.setNoBrowserProxy();
   assert.deepEqual(trr(prefs), {});
-  assert.deepEqual(prefs.log.map(e => e[0]), ['clear', 'clear', 'clear']);
+  assert.deepEqual(prefs.log.map(e => e[0]), ['clear', 'clear', 'clear', 'clear']);
   assert.deepEqual(prefs.log.filter(([, name]) => DECLARED.includes(name)), []);
   assert.equal(prefs.user.get('network.trr.uri'), URI);
   assert.equal(prefs.user.get('network.trr.bootstrapAddr'), BOOTSTRAP);
@@ -267,6 +275,7 @@ test("a profile with the previous session's TRR prefs and a first setBrowserProx
   registry.setBrowserProxy(proxy('new.example'));
   assert.deepEqual(trr(prefs), {
     'network.trr.stealth.contexts': '*',
+    'network.trr.stealth.contexts-without-ipv6': '',
     'network.trr.exclude-etc-hosts': false,
     'network.trr.excluded-domains': 'new.example',
   });
@@ -373,8 +382,10 @@ test('the sync is idempotent: it writes only the prefs whose value changes', () 
   assert.equal(prefs.log.length, written, 'same state, no write');
   const one = newContext('ctx-1');
   one.setProxy(proxy('gw.example'));
-  assert.deepEqual(prefs.log.slice(written), [['set', 'network.trr.stealth.contexts', '*,' + one.userContextId]],
-      'the same name, a new context: only the list changes');
+  assert.deepEqual(prefs.log.slice(written), [
+    ['set', NO_V6, String(one.userContextId)],
+    ['set', 'network.trr.stealth.contexts', '*,' + one.userContextId],
+  ], 'the same name, a new context: only the two lists change, the one without IPv6 first');
   const again = prefs.log.length;
   one.setProxy(proxy('gw.example', { port: 9999 }));
   assert.equal(prefs.log.length, again, 'same state, no write');
@@ -382,19 +393,22 @@ test('the sync is idempotent: it writes only the prefs whose value changes', () 
   two.setProxy(proxy('other.example'));
   assert.deepEqual(prefs.log.slice(again), [
     ['set', 'network.trr.excluded-domains', 'gw.example,other.example'],
+    ['set', NO_V6, `${one.userContextId},${two.userContextId}`],
     ['set', 'network.trr.stealth.contexts', `*,${one.userContextId},${two.userContextId}`],
-  ], 'the names first, the list last');
+  ], 'the names first, then the list without IPv6, the list last');
 });
 
 test('the list is the last pref written when DoH turns on and the first cleared when it turns off', () => {
   const { registry, prefs } = session();
   registry.setBrowserProxy(proxy('gw.example'));
   assert.equal(prefs.log.at(-1)[1], 'network.trr.stealth.contexts');
-  assert.equal(prefs.log.length, 3);
+  assert.equal(prefs.log.at(-2)[1], NO_V6, 'the one without IPv6 just before the list');
+  assert.equal(prefs.log.length, 4);
   prefs.log.length = 0;
   registry.setNoBrowserProxy();
   assert.equal(prefs.log[0][1], 'network.trr.stealth.contexts');
-  assert.deepEqual(prefs.log.map(e => e[0]), ['clear', 'clear', 'clear']);
+  assert.equal(prefs.log[1][1], NO_V6, 'the one without IPv6 right after the list');
+  assert.deepEqual(prefs.log.map(e => e[0]), ['clear', 'clear', 'clear', 'clear']);
 });
 
 // network.trr.mode is nobody's but the user's: the DoH service stays in mode 0
@@ -454,7 +468,7 @@ test('the engine never writes or clears the provider the core declared', () => {
   assert.equal(prefs.user.get('network.trr.bootstrapAddr'), BOOTSTRAP);
 });
 
-test('with every proxy gone the three are cleared and the provider stays', () => {
+test('with every proxy gone the four are cleared and the provider stays', () => {
   const { registry, prefs } = session();
   registry.setBrowserProxy(proxy('gw.example'));
   registry.setNoBrowserProxy();
@@ -503,6 +517,178 @@ test('TrrPrefs.js holds no provider: no constant, no address, no name', () => {
   for (const file of ['TargetRegistry.js', 'SessionRoute.js', 'EarlyProxyHold.js', 'NetworkObserver.js',
     'protocol/BrowserHandler.js'])
     assert.doesNotMatch(read(file), /162\.159\.61\.4|cloudflare-dns/, file);
+});
+
+// What the core measures about the exit of a context's own proxy (`v6`, Browser.setContextProxy) reaches the engine in the list
+// network.trr.stealth.contexts-without-ipv6: the contexts with a proxy of their own whose exit does not have IPv6.
+test('a context whose exit has IPv6 is not in the list without IPv6; one that has none, or does not say, is', () => {
+  const { registry, prefs, newContext } = session();
+  registry.setNoBrowserProxy();
+  const yes = newContext('yes');
+  yes.setProxy(proxy('yes.example', { v6: true }));
+  assert.equal(yes._proxy.v6, true, 'the record keeps what the core said');
+  assert.equal(prefs.user.get(NO_V6), '', 'the only context has IPv6: the list is there and empty');
+  assert.equal(prefs.user.get(LIST), String(yes.userContextId), 'v6 does not change who is proxied');
+  const no = newContext('no');
+  no.setProxy(proxy('no.example', { v6: false }));
+  assert.equal(prefs.user.get(NO_V6), String(no.userContextId));
+  const silent = newContext('silent');
+  silent.setProxy(proxy('silent.example'));
+  assert.equal(silent._proxy.v6, undefined);
+  assert.equal(prefs.user.get(NO_V6), `${no.userContextId},${silent.userContextId}`, 'v6 absent is: no IPv6');
+  const yes2 = newContext('yes2');
+  yes2.setProxy(proxy('yes2.example', { v6: true }));
+  assert.equal(prefs.user.get(NO_V6), `${no.userContextId},${silent.userContextId}`, 'a second context with IPv6 is not listed');
+  assert.equal(prefs.user.get(LIST), [yes, no, silent, yes2].map(c => c.userContextId).join(','), 'all four are proxied');
+});
+
+test('the list without IPv6 holds two contexts, ascending, and a context once', () => {
+  const { registry, prefs, newContext } = session();
+  registry.setNoBrowserProxy();
+  const a = newContext('a');
+  const b = newContext('b');
+  b.setProxy(proxy('b.example', { v6: false }));
+  a.setProxy(proxy('a.example', { v6: false }));
+  assert.equal(prefs.user.get(NO_V6), `${a.userContextId},${b.userContextId}`);
+  a.setProxy(proxy('a.example', { v6: false, port: 1081 }));
+  assert.equal(prefs.user.get(NO_V6), `${a.userContextId},${b.userContextId}`, 'replaced: still once');
+});
+
+test('a context whose measure changes rewrites the list without IPv6, and only that list', () => {
+  const { registry, prefs, newContext } = session();
+  registry.setNoBrowserProxy();
+  const context = newContext('ctx');
+  context.setProxy(proxy('c.example', { v6: true }));
+  assert.equal(prefs.user.get(NO_V6), '');
+  prefs.log.length = 0;
+  context.setProxy(proxy('c.example', { v6: false }));
+  assert.equal(context._proxy.v6, false);
+  assert.deepEqual(prefs.log, [['set', NO_V6, String(context.userContextId)]], 'true to false: listed, nothing else written');
+  prefs.log.length = 0;
+  context.setProxy(proxy('c.example', { v6: true }));
+  assert.deepEqual(prefs.log, [['set', NO_V6, '']], 'false to true: gone from the list, nothing else written');
+  prefs.log.length = 0;
+  context.setProxy(proxy('c.example', { v6: true, port: 1081 }));
+  assert.deepEqual(prefs.log, [], 'the same measure: silent');
+  context.setProxy(proxy('c.example'));
+  assert.equal(prefs.user.get(NO_V6), String(context.userContextId), 'a measure that is no longer said is: no IPv6');
+});
+
+test('the browser-wide proxy is never in the list without IPv6, and a context without a proxy of its own is not', () => {
+  const { registry, prefs, newContext } = session();
+  registry.setBrowserProxy(proxy('gw.example', { v6: false }));
+  newContext('plain');
+  assert.equal(prefs.user.get(NO_V6), '', 'the exit of the launch is the declared network, read in C++');
+  assert.equal(prefs.user.get(LIST), '*');
+  const own = newContext('own');
+  own.setProxy(proxy('own.example'));
+  assert.equal(prefs.user.get(NO_V6), String(own.userContextId));
+  assert.equal(prefs.user.get(LIST), `*,${own.userContextId}`);
+});
+
+test('a context that ended stays in the list without IPv6, or out of it, as its record said', async () => {
+  const { registry, prefs, newContext } = session();
+  registry.setNoBrowserProxy();
+  const yes = newContext('yes');
+  yes.setProxy(proxy('yes.example', { v6: true }));
+  const no = newContext('no');
+  no.setProxy(proxy('no.example', { v6: false }));
+  const plain = newContext('plain');
+  await no.destroy();
+  await yes.destroy();
+  await plain.destroy();
+  assert.equal(prefs.user.get(LIST), `${yes.userContextId},${no.userContextId}`, 'both ended contexts are still proxied');
+  assert.equal(prefs.user.get(NO_V6), String(no.userContextId),
+      'its lookups in flight still know the family of its exit; the one with IPv6 is still not listed');
+  const later = newContext('later');
+  later.setProxy(proxy('later.example', { v6: true }));
+  assert.equal(prefs.user.get(NO_V6), String(no.userContextId), 'a new context does not inherit an ended one');
+});
+
+test('the list without IPv6 goes before the list of the proxied contexts when it turns on, after it when it turns off', () => {
+  const { registry, prefs, newContext } = session();
+  // What the one without IPv6 says at the instant the list of the proxied contexts is written.
+  const seen = [];
+  const set = prefs.setStringPref;
+  prefs.setStringPref = (name, value) => {
+    if (name === LIST)
+      seen.push([value, prefs.user.get(NO_V6)]);
+    set(name, value);
+  };
+  registry.setNoBrowserProxy();
+  const one = newContext('one');
+  one.setProxy(proxy('one.example'));
+  assert.deepEqual(seen, [[String(one.userContextId), String(one.userContextId)]],
+      'the family of the context is known before the list says it is proxied');
+  seen.length = 0;
+  const two = newContext('two');
+  two.setProxy(proxy('two.example', { v6: false }));
+  assert.deepEqual(seen, [[`${one.userContextId},${two.userContextId}`, `${one.userContextId},${two.userContextId}`]]);
+  assert.deepEqual(prefs.log.slice(-2).map(e => e[1]), [NO_V6, LIST]);
+  // Turning off: the list of the proxied contexts is cleared first, the one without IPv6 after it.
+  const { registry: other, prefs: otherPrefs } = session();
+  other.setBrowserProxy(proxy('gw.example'));
+  otherPrefs.log.length = 0;
+  other.setNoBrowserProxy();
+  assert.deepEqual(otherPrefs.log.map(e => e[1]), [LIST, NO_V6, 'network.trr.exclude-etc-hosts', 'network.trr.excluded-domains']);
+});
+
+test('a write that throws puts the list without IPv6 back too', () => {
+  for (const target of [LIST, NO_V6]) {
+    const { registry, prefs, newContext } = session();
+    registry.setNoBrowserProxy();
+    const a = newContext('a');
+    a.setProxy(proxy('a.example', { v6: true }));
+    const before = new Map(prefs.user);
+    const b = newContext('b');
+    const set = prefs.setStringPref;
+    prefs.setStringPref = (name, value) => {
+      if (name === target)
+        throw new Error('NS_ERROR_FAILURE ' + name);
+      set(name, value);
+    };
+    assert.throws(() => b.setProxy(proxy('b.example', { v6: false })), /NS_ERROR_FAILURE/, target);
+    assert.equal(b._proxy, null);
+    assert.equal(prefs.user.get(NO_V6), '', `${target}: the list without IPv6 is what the restored registry says`);
+    assert.equal(prefs.user.get(LIST), String(a.userContextId), target);
+    assert.deepEqual([...prefs.user].sort(), [...before].sort(), target);
+    // The very first proxy: nothing is left behind.
+    const fresh = session();
+    fresh.registry.setNoBrowserProxy();
+    const setFresh = fresh.prefs.setStringPref;
+    fresh.prefs.setStringPref = (name, value) => {
+      if (name === target)
+        throw new Error('NS_ERROR_FAILURE ' + name);
+      setFresh(name, value);
+    };
+    assert.throws(() => fresh.newContext('c').setProxy(proxy('c.example')), /NS_ERROR_FAILURE/, target);
+    assert.deepEqual(trr(fresh.prefs), {}, `${target}: no list is left behind`);
+  }
+});
+
+test('the list without IPv6 is cleared with the others when the last proxy leaves, and written empty for a launch proxy', () => {
+  const { registry, prefs } = session();
+  registry.setBrowserProxy(proxy('gw.example'));
+  assert.equal(prefs.user.has(NO_V6), true);
+  assert.equal(prefs.user.get(NO_V6), '');
+  registry.setNoBrowserProxy();
+  assert.equal(prefs.user.has(NO_V6), false);
+  const fresh = session();
+  fresh.registry.setNoBrowserProxy();
+  assert.equal(fresh.prefs.user.has(NO_V6), false, 'no proxy ever: absent');
+});
+
+// The field travels from the protocol to the record of the context, and only for a context.
+test('v6 is a field of Browser.setContextProxy, passed on to the record of the context, and of nothing else', () => {
+  const protocol = read('protocol/Protocol.js');
+  const between = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
+  assert.match(between(protocol, "'setContextProxy': {", "'setHTTPCredentials': {"), /\bv6: t\.Optional\(t\.Boolean\)/);
+  assert.doesNotMatch(between(protocol, "'setBrowserProxy': {", "'setContextProxy': {"), /\bv6\b/);
+  assert.equal((protocol.match(/\bv6: t\.Optional\(t\.Boolean\)/g) || []).length, 1);
+  const handler = read('protocol/BrowserHandler.js');
+  assert.match(handler, /\['Browser\.setContextProxy'\]\(\{[^}]*\bv6\b[^}]*\}\)[\s\S]*?setProxy\(\{[^}]*\bv6\b[^}]*\}\)/);
+  assert.doesNotMatch(between(handler, "['Browser.setBrowserProxy']", "['Browser.setNoBrowserProxy']"), /\bv6\b/);
+  assert.equal(read('TrrPrefs.js').match(/'network\.trr\.stealth\.contexts-without-ipv6'/g).length, 1, 'the name is written once');
 });
 
 test('the registry calls the one function at each event, before the hold lifts', () => {

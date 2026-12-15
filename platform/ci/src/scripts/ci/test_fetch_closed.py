@@ -111,7 +111,7 @@ ARGS_OUTPUT = "${{ steps.closed.outputs.closed_args }}"
 
 
 def workflow_cases() -> list:
-    """The workflows, read as data: each step that materializes the engine tree gets the closed directories (or none, or the node's) as the policy says."""
+    """The workflows, read as data: each step that materializes the engine tree gets the closed directories (or none) as the policy says."""
     import yaml
 
     out = []
@@ -153,10 +153,14 @@ def workflow_cases() -> list:
                 len(mat) == 1 and "--closed" not in mat[0]["run"] and "--require-closed" not in mat[0]["run"]
                 and "fetch_closed" not in json.dumps(wf["cargo-tests.yml"]) and fetch_closed.KEY_ENV not in json.dumps(wf["cargo-tests.yml"])))
     build = steps("release.yml", "build")
-    mat = [st for st in build if "engine.py materialize" in str(st.get("run", ""))]
-    out.append(("release.yml: the build job (on the node) reads the closed directories the node was sent, requires them, and has no fetch and no key",
-                len(mat) == 1 and "latitude_node.py closed-args --series .series" in mat[0]["run"] and "--require-closed" in mat[0]["run"]
-                and "fetch_closed" not in json.dumps(build) and "secrets." not in json.dumps(build)))
+    fetch, mat = at(build, "fetch_closed.py"), at(build, "engine.py materialize")
+    ok = len(fetch) == 1 and len(mat) == 1 and fetch[0] < mat[0]
+    fetch_step, mat_step = (build[fetch[0]], build[mat[0]]) if ok else ({}, {})
+    out.append(("release.yml: the build job fetches the closed directories on its own runner, once, with the key only in that step's env and --require-key, and the materialize takes the fetch's closed_args and requires them",
+                ok and fetch_step.get("id") == "closed" and fetch_step.get("env") == {fetch_closed.KEY_ENV: KEY_MAPPED} and "--require-key" in fetch_step["run"]
+                and "--series .series" in fetch_step["run"] and mat_step.get("env", {}).get("CLOSED_ARGS") == ARGS_OUTPUT and "$CLOSED_ARGS" in mat_step["run"]
+                and "--require-closed" in mat_step["run"] and "secrets." not in json.dumps(mat_step)
+                and json.dumps(build).count("secrets.") == 1))
     return out
 
 
@@ -209,7 +213,7 @@ def cases() -> list:
         code, said, values, temp = run(base, series, "  \n", private)
         add("a blank key is no key", code == 0 and values == [""] and not (base / "closed-out").exists())
         code, said, values, temp = run(base, series, None, private, ("--require-key",))
-        add("--require-key: no key is red, in one line that names the variable, with no closed_args (the job that sends the files to a node)",
+        add("--require-key: no key is red, in one line that names the variable, with no closed_args (the build job, which needs the files)",
             code == 1 and len([l for l in said.splitlines() if l.strip()]) == 1 and fetch_closed.KEY_ENV in said and values == [] and not (base / "closed-out").exists())
 
         # a key: fetched at the pinned commit (the first, though the repository has a second), verified, and quiet
@@ -230,15 +234,6 @@ def cases() -> list:
         add("fetch: the directory is the one tools/closed.py hashes to the pinned value (the pinned commit, not the repository's head)",
             directory is not None and tree_sha256(tools, directory) == tree)
         add("fetch: the key file and the host file are removed at the end", leftovers(temp) == [])
-
-        # the arguments the build node's materialize takes: the directories the node was sent
-        import latitude_node
-        add("node: closed-args names every CLOSED.json's dest at the node's fixed path",
-            latitude_node.NODE_CLOSED == "/var/lib/ci-node/closed" and latitude_node.closed_args(series) == "--closed %s=/var/lib/ci-node/closed/%s" % (DEST, DEST))
-        empty = base / "empty-series"
-        shutil.copytree(series, empty)
-        (empty / "toy" / "folder" / "CLOSED.json").unlink()
-        add("node: a series with no CLOSED.json gives no --closed argument", latitude_node.closed_args(empty) == "")
 
         # the pin is not the files
         (base / "bad").mkdir()

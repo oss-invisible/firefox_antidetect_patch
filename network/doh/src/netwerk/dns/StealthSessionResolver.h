@@ -5,7 +5,12 @@
 #ifndef mozilla_net_StealthSessionResolver_h
 #define mozilla_net_StealthSessionResolver_h
 
+#include "mozilla/DataMutex.h"
+#include "mozilla/RefPtr.h"
+#include "nsError.h"
 #include "nsIDNSService.h"
+#include "nsIRequest.h"
+#include "nsITRRSkipReason.h"
 #include "nsStringFwd.h"
 
 namespace mozilla {
@@ -13,6 +18,8 @@ class OriginAttributes;
 }
 
 namespace mozilla::net {
+
+class TRRQuery;
 
 /**
  * A lookup is answered by DoH or by the host's resolver according to the user
@@ -61,6 +68,14 @@ namespace mozilla::net {
 bool StealthContextHasProxy(uint32_t aUserContextId, const nsACString& aList);
 
 /**
+ * True when the decimal id aUserContextId is a token of aList, the same
+ * tokenizer as StealthContextHasProxy but "*" matches nothing: the list is a
+ * list of ids (the contexts that have a proxy of their own), the star of the
+ * first list being the browser-wide proxy, which is no context's own. Pure.
+ */
+bool StealthContextIsListed(uint32_t aUserContextId, const nsACString& aList);
+
+/**
  * The flags a lookup enters the host resolver with, pure: its TRR mode bits
  * are TRR_ONLY when aContextHasProxy and "TRR disabled" otherwise, every other
  * flag stays. When aHostIsTRRServer says the name is the DoH server's own, the
@@ -81,13 +96,101 @@ nsIDNSService::DNSFlags StealthFlagsFollowSession(
 
 
 /**
+ * The address family a lookup is made for, pure. nsDNSService::GetAFForLookup
+ * gives PR_AF_INET to every standard (A/AAAA) lookup when the machine has no
+ * IPv6 (the DNS IPv6 switch, a pref), and leaves the family of any other
+ * kind of lookup alone (it is 0 there); the answer here is the same, with the
+ * fact of the context's exit in place of the pref: a standard lookup of any
+ * family but IPv4 (PR_AF_UNSPEC, and PR_AF_INET6 of the AAAA lookup of Happy
+ * Eyeballs, which finds the A records a filter then drops) is PR_AF_INET when
+ * the exit has no IPv6 (aExitHasIPv6 false), and every other lookup keeps aAf.
+ */
+uint16_t StealthLookupFamily(uint16_t aAf, uint16_t aType, bool aExitHasIPv6);
+
+/**
  * What nsHostResolver::ResolveHost and DetachCallback do first with the flags
- * they were given: the lookup resolves by the proxy of its context
- * (aFlags = StealthFlagsFollowSession(aHost, aAttrs, *aFlags)).
+ * and the family they were given: the lookup resolves by the proxy of its
+ * context (aFlags = StealthFlagsFollowSession(aHost, aAttrs, *aFlags)), and
+ * for the family the exit of its context has (*aAf = StealthLookupFamily(*aAf,
+ * aType, StealthContextHasIPv6(context))). aType is the record type the
+ * lookup asks for.
  */
 void StealthApplySessionFlags(const nsACString& aHost,
-                              const OriginAttributes& aAttrs,
-                              nsIDNSService::DNSFlags* aFlags);
+                              const OriginAttributes& aAttrs, uint16_t aType,
+                              nsIDNSService::DNSFlags* aFlags, uint16_t* aAf);
+
+/**
+ * Whether the host resolver tries once more a lookup of a context with a proxy
+ * whose DoH request failed to connect, pure. Its answer is true when ALL of
+ * these hold:
+ *  - the lookup is the session's: its effective mode is TRR_ONLY (aMode), it
+ *    asks for no TRR server of its own (aTrrServerEmpty) and its context has a
+ *    proxy (aContextHasProxy);
+ *  - it is the first attempt (aTrrAttempts is 1): one retry, never a second;
+ *  - the lookup failed (NS_FAILED(aFirstAttemptStatus)) and its status is not
+ *    NS_ERROR_DEFINITIVE_UNKNOWN_HOST, which TRRQuery gives to a name the
+ *    server answered for;
+ *  - the channel of the last request that completed (aChannelStatus) is none
+ *    of the proxy authentication errors (NS_ERROR_PROXY_UNAUTHORIZED,
+ *    NS_ERROR_PROXY_AUTHENTICATION_FAILED): Mozilla's own retry follows the
+ *    hook;
+ *  - the reason that decides the lookup is a connection failure. TRRQuery
+ *    decides by the family of the lookup with the reason of each type it asked
+ *    for: PR_AF_INET reads the reason of the A request (aAReason), PR_AF_INET6
+ *    the one of the AAAA request (aAAAAReason), PR_AF_UNSPEC either of the two,
+ *    and any other family decides nothing. A reason is a connection failure
+ *    when IsConnectionFailedTRRSkipReason says so, except TRR_TIMEOUT and
+ *    TRR_NET_TIMEOUT (the time ran out) and TRR_SERVER_RESPONSE_ERR (the server
+ *    answered). A cancellation is TRR_REQ_CANCELLED, which is none of them.
+ * The reasons are per type, so the AAAA request that TRRQuery sends after a
+ * failed A request, and that closes last with a channel in order, does not
+ * hide the failure of the A request.
+ */
+bool StealthSessionShouldRetryTRR(nsIRequest::TRRMode aMode,
+                                  bool aTrrServerEmpty, bool aContextHasProxy,
+                                  int32_t aTrrAttempts,
+                                  nsresult aFirstAttemptStatus,
+                                  nsresult aChannelStatus, uint16_t aAf,
+                                  TRRSkippedReason aAReason,
+                                  TRRSkippedReason aAAAAReason);
+
+/**
+ * The reasons a TRRQuery keeps for its two types: the A request in aAReason
+ * and the AAAA request in aAAAAReason, both TRR_UNSET when the record has no
+ * TRRQuery (nullptr) or the request was not made. Locks the DataMutex of the
+ * record and releases it before returning.
+ * The two members are read without the TRRQuery's own lock (mTrrLock). The
+ * caller is the hook in the host resolver, which runs inside the last
+ * TRRQuery::CompleteLookup, after the count of outstanding requests reached 0:
+ * every write of the two members has happened, and no other request of the
+ * query is left to write them. Mozilla reads them the same way in
+ * TRRQuery::CompleteLookup.
+ */
+void StealthTRRQueryReasons(DataMutex<RefPtr<TRRQuery>>& aQuery,
+                            TRRSkippedReason* aAReason,
+                            TRRSkippedReason* aAAAAReason);
+
+/**
+ * The hook of nsHostResolver::MaybeRetryTRRLookup: the fields of the record of
+ * the lookup (its effective mode, its TRR server, its origin suffix, its
+ * attempts, its family, its TRRQuery) and the two values the resolver was given
+ * about the attempt (the status of the lookup and the status of the channel of
+ * the last request), in the order of MaybeRetryTRRLookup.
+ * The context comes from the origin suffix as StealthTRRContextOfSuffix reads it
+ * (the default context has the id 0), the list from the pref
+ * network.trr.stealth.contexts as the resolver reads it, and the reasons from
+ * StealthTRRQueryReasons. Makes no call outside the process. Takes the lock of
+ * the record's TRRQuery and releases it before returning, in the order of
+ * DoRetryTRR right after the hook: the resolver's queue lock, then the record's
+ * TRRQuery lock. Any thread.
+ */
+bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
+                            const nsACString& aTrrServer,
+                            const nsACString& aOriginSuffix,
+                            int32_t aTrrAttempts, uint16_t aAf,
+                            DataMutex<RefPtr<TRRQuery>>& aQuery,
+                            nsresult aFirstAttemptStatus,
+                            nsresult aChannelStatus);
 
 }  // namespace mozilla::net
 

@@ -26,6 +26,72 @@ const Cr = Components.results;
 
 const helper = new Helper();
 
+// The first observation of an exit: the IPv6 address a STUN binding answers on the exit of a road, taken once when the road is decided
+// (nsIJugglerExitReflex; the rules, which exits and where it runs, are in dom/media/webrtc/transport/StealthExitStun.h). The promise
+// settles when the observation is over, by an answer or by the end of the wait of nICEr's STUN client, and the command that decided the
+// road answers then: no page starts before. It never rejects, and a binding that fails is no failure of the command (the road is
+// decided and stays): that exit keeps no address and its PeerConnections gather on IPv4 alone.
+//   `proxy` is the record of the road, null for the direct road of this machine (the exit of the launch).
+//   `forContext` is true for the proxy of a context: its `v6` (the field of its command, absent is no IPv6) says whether the exit has
+//   IPv6; the exit of the launch has the fact the launch declared, which only the engine knows.
+function observeExit(proxy, forContext) {
+  const service = exitReflexService();
+  if (!service)
+    return Promise.resolve();
+  let observed;
+  try {
+    const info = proxy ? newProxyInfoFor(proxy) : null;
+    observed = forContext ? service.observeContextExit(info, proxy.v6 === true) : service.observeLaunchExit(info);
+  } catch (e) {
+    Components.utils.reportError(e);
+    return Promise.resolve();
+  }
+  return Promise.resolve(observed).then(() => {}, e => Components.utils.reportError(e));
+}
+
+// The service of the engine for the exits and the roads of the UDP of a PeerConnection, or null: a build with no WebRTC has no such
+// service, and no PeerConnection to give an address or a road to.
+function exitReflexService() {
+  try {
+    const factory = Cc['@mozilla.org/juggler/exit-reflex;1'];
+    return factory ? factory.getService(Ci.nsIJugglerExitReflex) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// The name PcUdpProxy asks the proxy filters about (netwerk/socket/StealthPcUdpProxy.cpp, DoLookup): a public https name, not the
+// address of the page. The bypass list of a proxy is judged on it, as the filter judges it for that lookup.
+const UDP_LOOKUP_HOST = 'stun.invalid';
+
+// The type of the road of the UDP of a PeerConnection (direct, a SOCKS5 proxy, or none because the proxy carries no UDP), born here, where
+// Juggler decides the road, and handed to the process that makes the ICE sockets: a PeerConnection finds it there when it is born, and
+// its gather needs no lookup of its own to know it (netwerk/socket/StealthPcUdpRoad.h, which holds the rules).
+//   `road` is the record that governs the road: the proxy of the browser for the launch (`userContextId` undefined), the proxy of a
+//   context for a context (null: the context has none of its own and takes the road of the launch).
+// The answer is the one the lookup gave: the record that applies to `stun.invalid` (its bypass list included) as an nsIProxyInfo, the
+// same object the filter gives a channel, or null when no record applies. What null means is the engine's to say, where the kind is
+// made: no proxy when the proxy type of the session is the engine's own, else a proxy that does not come as a record (the system's, a
+// PAC, the manual or the WPAD of the preferences), which is not declared: the PeerConnection asks for it, as it did.
+// The promise settles when the process that makes the sockets has the answer, and never rejects.
+function declareUdpRoad(road, userContextId) {
+  const service = exitReflexService();
+  if (!service)
+    return Promise.resolve();
+  let declared;
+  try {
+    const record = proxyForHost(road, UDP_LOOKUP_HOST);
+    const info = record ? newProxyInfoFor(record) : null;
+    declared = userContextId === undefined
+      ? service.declareLaunchUdpRoad(info)
+      : service.declareContextUdpRoad(userContextId, !!road, info);
+  } catch (e) {
+    Components.utils.reportError(e);
+    return Promise.resolve();
+  }
+  return Promise.resolve(declared).then(() => {}, e => Components.utils.reportError(e));
+}
+
 // A root is told apart by its page and by its browsing context.
 function rootKey(browserId, rootId) {
   return browserId + '/' + rootId;
@@ -509,6 +575,11 @@ export class TargetRegistry {
       throw e;
     }
     this._decideBrowserProxy();
+    // What a refusal or a rollback does is done above, in this turn and with a throw, as it always was. What follows is the first
+    // observation of the exit just decided: the promise settles when it is over, and the command answers then.
+    // The type of the road of the UDP of a PeerConnection is declared with it, in the same turn, and the command answers after both.
+    const declared = declareUdpRoad(proxy, undefined);
+    return Promise.all([observeExit(proxy, false), declared]).then(() => {});
   }
 
   // The session goes out with no proxy: an explicit decision, so that the
@@ -525,6 +596,9 @@ export class TargetRegistry {
       throw e;
     }
     this._decideBrowserProxy();
+    // The direct road of this machine is the exit of the session now: observed like the exit of a proxy, and answered after.
+    const declared = declareUdpRoad(null, undefined);
+    return Promise.all([observeExit(null, false), declared]).then(() => {});
   }
 
   // The proxy records present: the browser-wide one and those of every live
@@ -1602,6 +1676,8 @@ class BrowserContext {
     newProxyInfoFor(proxy);
     // Clear AuthCache.
     Services.obs.notifyObservers(null, "net:clear-active-logins");
+    // The record is kept whole, `v6` (does the exit of this proxy have IPv6) with it: TrrPrefs.js publishes it with the list of the
+    // contexts that have a proxy, and GoneContexts keeps it when the context ends.
     const previous = this._proxy;
     this._proxy = proxy;
     try {
@@ -1614,6 +1690,10 @@ class BrowserContext {
       throw e;
     }
     this._registry._updateProxiesWithSameAuthCacheAndDifferentCredentials();
+    // The first observation of the exit of this proxy (its `v6` says whether it has IPv6): the promise settles when it is over.
+    // The road of the UDP of its PeerConnections is declared with it: the command answers after both.
+    const declared = declareUdpRoad(proxy, this.userContextId);
+    return Promise.all([observeExit(proxy, true), declared]).then(() => {});
   }
 
   setIgnoreHTTPSErrors(ignoreHTTPSErrors) {

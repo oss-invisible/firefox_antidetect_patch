@@ -33,6 +33,7 @@
 
 // nICEr is C++: its headers are not wrapped in extern "C".
 // clang-format off
+#include "nr_stealth_nicer_config.h"
 #include <csi_platform.h>
 #include "nr_api.h"
 #include "transport_addr.h"
@@ -43,6 +44,7 @@
 #include "nr_stealth_proxy_udp.h"
 #include "nsSOCKSUDPIOLayer.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/SpinEventLoopUntil.h"
 #include "mozilla/SyncRunnable.h"
 #include "nr_socket_prsock.h"
 #include "nr_socket_proxy_config.h"
@@ -223,8 +225,14 @@ class UdpCarryingSocks final {
   }
   uint16_t Port() const { return mPort; }
   uint32_t Answered() const { return mAnswered; }
+  // The clients whose handshake ended without an answer from this proxy: an end state that excludes a further answer.
+  uint32_t Unanswered() const { return mUnanswered; }
 
  private:
+  // The main thread of a test spins on Answered() and Unanswered() and re-reads them only after an event of its own: each change
+  // of either, made on a thread of the proxy, wakes it.
+  static void WakeTheMainThread() { NS_DispatchToMainThread(NS_NewRunnableFunction("StealthNrSocketBirth proxy", [] {})); }
+
   void Accept() {
     while (!mStop) {
       PRNetAddr from;
@@ -239,12 +247,15 @@ class UdpCarryingSocks final {
     uint8_t methods[255];
     uint8_t associate[10];
     const uint8_t chosen[2] = {0x05, 0x00};
+    bool answered = false;
     if (RecvAll(aClient, greeting, 2) && RecvAll(aClient, methods, greeting[1]) &&
         PR_Send(aClient, chosen, 2, 0, PR_SecondsToInterval(5)) == 2 && RecvAll(aClient, associate, sizeof(associate))) {
       uint8_t reply[10] = {0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 0};
       std::memcpy(reply + 8, &mRelayPort, 2);
       if (PR_Send(aClient, reply, sizeof(reply), 0, PR_SecondsToInterval(5)) == static_cast<int32_t>(sizeof(reply))) {
+        answered = true;
         ++mAnswered;
+        WakeTheMainThread();
         uint8_t b;
         while (!mStop) {
           int32_t n = PR_Recv(aClient, &b, 1, 0, PR_MillisecondsToInterval(20));
@@ -253,6 +264,10 @@ class UdpCarryingSocks final {
           }
         }
       }
+    }
+    if (!answered) {
+      ++mUnanswered;
+      WakeTheMainThread();
     }
     PR_Close(aClient);
   }
@@ -265,19 +280,8 @@ class UdpCarryingSocks final {
   std::vector<std::thread> mClients;  // only the acceptor adds; the destructor joins them after the acceptor is gone
   std::atomic<bool> mStop{false};
   std::atomic<uint32_t> mAnswered{0};
+  std::atomic<uint32_t> mUnanswered{0};
 };
-
-// Setup only (never a verdict): until aDone, at most aMs.
-template <typename F>
-bool WaitFor(F&& aDone, uint32_t aMs) {
-  for (uint32_t waited = 0; !aDone(); waited += 10) {
-    if (waited >= aMs) {
-      return false;
-    }
-    PR_Sleep(PR_MillisecondsToInterval(10));
-  }
-  return true;
-}
 
 }  // namespace
 
@@ -474,19 +478,17 @@ TEST(StealthNrSocketBirth, ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind
   int sentToHeard = -1;
   OnSocketThread([&] { sentToHeard = sender->sendto("ping", 4, 0, &heardAddr); });
   EXPECT_EQ(0, sentToHeard);
-  bool heardIt = false;
-  for (int attempt = 0; attempt < 50 && !heardIt; ++attempt) {
+  // The datagram was sent by PR_SendTo on the socket thread (NrSocket::sendto), and the dispatch above returned after it: to the loopback
+  // a datagram is queued in the receiving socket by the time sendto returns, so one read finds it; there is nothing to wait for.
+  {
     char buf[16];
     size_t len = 0;
     nr_transport_addr from;
     int r = -1;
     OnSocketThread([&] { r = heard->recvfrom(buf, sizeof(buf), &len, 0, &from); });
-    heardIt = (r == 0 && len == 4);
-    if (!heardIt) {
-      PR_Sleep(PR_MillisecondsToInterval(20));
-    }
+    const bool heardIt = (r == 0 && len == 4);
+    EXPECT_TRUE(heardIt) << "the datagram to a port of ours did not go to the loopback: the test below would prove nothing";
   }
-  EXPECT_TRUE(heardIt) << "the datagram to a port of ours did not go to the loopback: the test below would prove nothing";
 
   // A create whose last step fails.
   const uint16_t refusedPort = ports[2];
@@ -535,8 +537,18 @@ TEST(StealthNrSocketBirth, TwoRefusedPortsLeaveTheReadyAssociationsToTheSocketTh
   const uint32_t begunBefore = net::nsSOCKSUDPIOLayerAssociationsBegunForTests();
   const uint32_t madeBefore = net::nsSOCKSUDPIOLayerAssociationsMadeForTests();
   net::nsSOCKSUDPIOLayerWarm("127.0.0.1"_ns, proxy.Port(), ""_ns, ""_ns);
-  ASSERT_TRUE(WaitFor([&] { return net::nsSOCKSUDPIOLayerAssociationsMadeForTests() - madeBefore >= ready; }, 5000))
-      << "the pool did not make its associations (the proxy answered " << proxy.Answered() << ")";
+  // The proxy answers an association on its own thread and wakes this one. The layer counts it as made on the socket thread, after it
+  // reads the answer. So: spin until the proxy has answered the ready ones (or a client ended without an answer, which excludes
+  // them; the layer exposes no counter of ended associations, so this is the end state the proxy has), then two round trips to the
+  // socket thread (a poll iteration runs between them), then the counter of the layer is read.
+  const bool proxyDone = mozilla::SpinEventLoopUntil("StealthNrSocketBirth: the proxy answered the pool's associations"_ns,
+                                                     [&]() { return proxy.Answered() >= ready || proxy.Unanswered() > 0; });
+  OnSocketThread([] {});
+  OnSocketThread([] {});
+  ASSERT_TRUE(net::nsSOCKSUDPIOLayerAssociationsMadeForTests() - madeBefore >= ready)
+      << "the pool did not make its associations (" << (net::nsSOCKSUDPIOLayerAssociationsMadeForTests() - madeBefore) << " made of " << ready
+      << "; the proxy answered " << proxy.Answered() << " and ended " << proxy.Unanswered() << " clients without an answer"
+      << (proxyDone ? "" : "; the event loop ended first") << ")";
   ASSERT_EQ(ready, net::nsSOCKSUDPIOLayerAssociationsBegunForTests() - begunBefore);
 
   nr_transport_addr any = UdpAddr("0.0.0.0", 0);

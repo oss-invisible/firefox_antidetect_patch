@@ -667,7 +667,7 @@ def test_the_rule_detector_on_a_shell_script_checks_what_runs_and_not_the_commen
 def test_the_rule_reads_every_workflow_and_every_script_but_the_tests():
     names = [path.relative_to(ROOT).as_posix() for path, _ in rule_files()]
     assert len([n for n in names if n.startswith(".github/workflows/")]) >= 12 and len(names) >= 50, names
-    assert ".github/workflows/package-ab.yml" in names and "scripts/ci/node_bootstrap.sh" in names and "scripts/stock_parity.py" in names
+    assert ".github/workflows/package-ab.yml" in names and "scripts/ci/leg_toolchain.sh" in names and "scripts/stock_parity.py" in names
     assert "scripts/ci/published_release.py" in names and "scripts/make_release.sh" in names
     assert not any("/test_" in n or "/tests/" in n or "__pycache__" in n for n in names), names
 

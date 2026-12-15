@@ -1,0 +1,576 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// STEALTH-HOOK(network/doh): see StealthConnectTarget.h.
+
+#include "StealthConnectTarget.h"
+
+#include <utility>
+
+#include "AlternateServices.h"
+#include "Http2StreamTunnel.h"
+#include "TRRService.h"
+#include "mozilla/Components.h"
+#include "mozilla/OriginAttributes.h"
+#include "mozilla/RefPtr.h"
+#include "mozilla/StaticPrefs_privacy.h"
+#include "mozilla/StoragePrincipalHelper.h"
+#include "mozilla/net/DNS.h"
+#include "mozilla/net/StealthTRRContext.h"
+#include "nsAHttpTransaction.h"
+#include "nsCOMPtr.h"
+#include "nsHttp.h"
+#include "nsHttpConnectionInfo.h"
+#include "nsHttpConnectionMgr.h"
+#include "nsHttpHandler.h"
+#include "nsHttpTransaction.h"
+#include "SpeculativeTransaction.h"
+#include "nsIChannel.h"
+#include "nsICancelable.h"
+#include "nsIDNSListener.h"
+#include "nsIDNSRecord.h"
+#include "nsIDNSService.h"
+#include "nsIInterfaceRequestor.h"
+#include "nsIInterfaceRequestorUtils.h"
+#include "nsILoadContext.h"
+#include "nsILoadInfo.h"
+#include "nsIPrincipal.h"
+#include "nsIProxyInfo.h"
+#include "nsIRequest.h"
+#include "nsISiteSecurityService.h"
+#include "nsIURI.h"
+#include "nsNetUtil.h"
+#include "nsProxyInfo.h"
+#include "nsThreadUtils.h"
+#include "StealthHttp3Socks.h"
+
+namespace mozilla::net {
+
+bool StealthConnectIsLiteral(const nsACString& aHost) {
+  NetAddr addr;
+  return !aHost.IsEmpty() && NS_SUCCEEDED(addr.InitFromString(aHost));
+}
+
+bool StealthConnectNeedsTarget(nsHttpConnectionInfo* aCi) {
+  return aCi && aCi->UsingHttpProxy() && aCi->UsingConnect() && !aCi->IsWildCard() && !aCi->IsHttp3() &&
+         !StealthConnectIsLiteral(aCi->GetOrigin());
+}
+
+nsIDNSService::DNSFlags StealthConnectDnsFlags(uint32_t aCaps, bool aIPv4Disabled, bool aIPv6Disabled) {
+  nsIDNSService::DNSFlags flags = nsIDNSService::RESOLVE_DEFAULT_FLAGS;
+  if (aCaps & NS_HTTP_REFRESH_DNS) {
+    flags = nsIDNSService::RESOLVE_BYPASS_CACHE;
+  }
+  if ((aCaps & NS_HTTP_DISABLE_IPV4) || aIPv4Disabled) {
+    flags |= nsIDNSService::RESOLVE_DISABLE_IPV4;
+  } else if ((aCaps & NS_HTTP_DISABLE_IPV6) || aIPv6Disabled) {
+    flags |= nsIDNSService::RESOLVE_DISABLE_IPV6;
+  }
+  flags |= nsIDNSService::GetFlagsFromTRRMode(NS_HTTP_TRR_MODE_FROM_FLAGS(aCaps));
+  flags |= nsIDNSService::RESOLVE_IGNORE_SOCKS_DNS;
+  return flags;
+}
+
+nsCString StealthConnectTrrLiteral(bool aFound, const nsACString& aBootstrap) {
+  // The pref is the address of the server: anything that is not one is no address, and the CONNECT names the server.
+  return aFound && StealthConnectIsLiteral(aBootstrap) ? nsCString(aBootstrap) : nsCString();
+}
+
+void StealthConnectSettle(nsHttpConnectionInfo* aCi, const nsACString& aLiteral) {
+  StealthConnectLiteral& target = aCi->StealthConnectLiteralOf();
+  target.mHost = aLiteral;
+  target.mState = StealthConnectState::kDone;
+}
+
+bool StealthConnectSettleTrrServer(nsHttpConnectionInfo* aCi) {
+  nsAutoCString bootstrap;
+  TRRService* service = TRRService::Get();
+  const bool found = service && service->MaybeBootstrap(aCi->GetOrigin(), bootstrap);
+  StealthConnectSettle(aCi, StealthConnectTrrLiteral(found, bootstrap));
+  return !aCi->StealthConnectLiteralOf().mHost.IsEmpty();
+}
+
+namespace {
+
+// The listener of one lookup of the origin. It lives while the DNS service holds it; its answer goes into the connection info and
+// then to the function the caller gave.
+class StealthConnectLookup final : public nsIDNSListener {
+ public:
+  NS_DECL_THREADSAFE_ISUPPORTS
+  NS_DECL_NSIDNSLISTENER
+
+  StealthConnectLookup(nsHttpConnectionInfo* aCi, std::function<void(nsresult)>&& aDone)
+      : mCi(aCi), mDone(std::move(aDone)) {}
+
+  nsresult Start(uint32_t aCaps) {
+    nsresult rv;
+    nsCOMPtr<nsIDNSService> dns = mozilla::components::DNS::Service(&rv);
+    NS_ENSURE_SUCCESS(rv, rv);
+    StealthConnectLiteral& target = mCi->StealthConnectLiteralOf();
+    target.mState = StealthConnectState::kResolving;
+    rv = dns->AsyncResolveNative(mCi->GetOrigin(), nsIDNSService::RESOLVE_TYPE_DEFAULT,
+                                 StealthConnectDnsFlags(aCaps, mCi->GetIPv4Disabled(), mCi->GetIPv6Disabled()), nullptr,
+                                 this, GetCurrentSerialEventTarget(), mCi->GetOriginAttributes(), getter_AddRefs(mRequest));
+    if (NS_FAILED(rv)) {
+      mRequest = nullptr;
+      target.mState = StealthConnectState::kNone;
+    }
+    return rv;
+  }
+
+ private:
+  ~StealthConnectLookup() = default;
+
+  RefPtr<nsHttpConnectionInfo> mCi;
+  std::function<void(nsresult)> mDone;
+  nsCOMPtr<nsICancelable> mRequest;
+};
+
+NS_IMPL_ISUPPORTS(StealthConnectLookup, nsIDNSListener)
+
+NS_IMETHODIMP
+StealthConnectLookup::OnLookupComplete(nsICancelable* aRequest, nsIDNSRecord* aRec, nsresult aStatus) {
+  RefPtr<StealthConnectLookup> keepAlive(this);
+  mRequest = nullptr;
+
+  nsresult rv = aStatus;
+  nsAutoCString host;
+  if (NS_SUCCEEDED(rv)) {
+    nsCOMPtr<nsIDNSAddrRecord> addrRecord = do_QueryInterface(aRec);
+    rv = addrRecord ? addrRecord->GetNextAddrAsString(host) : NS_ERROR_UNKNOWN_HOST;
+  }
+  // A record without an address is a name that does not resolve, whatever the service called it.
+  if (NS_SUCCEEDED(rv) && !StealthConnectIsLiteral(host)) {
+    rv = NS_ERROR_UNKNOWN_HOST;
+  }
+
+  StealthConnectLiteral& target = mCi->StealthConnectLiteralOf();
+  if (NS_SUCCEEDED(rv)) {
+    target.mHost = host;
+    target.mState = StealthConnectState::kDone;
+  } else {
+    target.mHost.Truncate();
+    target.mState = StealthConnectState::kNone;
+  }
+
+  std::function<void(nsresult)> done = std::move(mDone);
+  mDone = nullptr;
+  if (done) {
+    done(rv);
+  }
+  return NS_OK;
+}
+
+}  // namespace
+
+nsresult StealthConnectResolve(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::function<void(nsresult)>&& aDone) {
+  RefPtr<StealthConnectLookup> lookup = new StealthConnectLookup(aCi, std::move(aDone));
+  return lookup->Start(aCaps);
+}
+
+size_t StealthConnectHold(StealthConnectLiteral& aTarget, ARefBase* aTrans) {
+  aTarget.mWaiters.AppendElement(aTrans);
+  return aTarget.mWaiters.Length();
+}
+
+void StealthConnectFinish(nsHttpConnectionInfo* aCi, nsresult aStatus, const std::function<nsresult(ARefBase*)>& aResume,
+                          const std::function<void(ARefBase*, nsresult)>& aClose) {
+  // The lists are taken first: a transaction that is resumed may reach the guard again, and none is answered twice.
+  nsTArray<RefPtr<ARefBase>> waiters = std::move(aCi->StealthConnectLiteralOf().mWaiters);
+  aCi->StealthConnectLiteralOf().mWaiters.Clear();
+  nsTArray<std::function<void(nsresult)>> speculative = std::move(aCi->StealthConnectLiteralOf().mSpeculative);
+  aCi->StealthConnectLiteralOf().mSpeculative.Clear();
+  for (const RefPtr<ARefBase>& waiter : waiters) {
+    if (NS_FAILED(aStatus)) {
+      aClose(waiter, aStatus);
+      continue;
+    }
+    nsresult rv = aResume(waiter);
+    if (NS_FAILED(rv)) {
+      aClose(waiter, rv);
+    }
+  }
+  for (const std::function<void(nsresult)>& resume : speculative) {
+    resume(aStatus);
+  }
+}
+
+void StealthConnectBeginOriginDns(nsHttpTransaction* aTrans) {
+  if (!aTrans->GetRequestStart().IsNull()) {
+    return;
+  }
+  aTrans->SetDomainLookupStart(TimeStamp::Now(), true);
+  aTrans->StealthConnectTimingOf().mOriginDnsMeasured = true;
+}
+
+void StealthConnectEndOriginDns(nsHttpTransaction* aTrans) {
+  if (aTrans->StealthConnectTimingOf().mOriginDnsMeasured) {
+    aTrans->SetDomainLookupEnd(TimeStamp::Now());
+  }
+}
+
+size_t StealthConnectHoldTransaction(StealthConnectLiteral& aTarget, nsHttpTransaction* aTrans) {
+  StealthConnectBeginOriginDns(aTrans);
+  return StealthConnectHold(aTarget, aTrans);
+}
+
+TimingStruct StealthConnectKeepOriginDns(nsHttpTransaction* aTrans, TimingStruct aTimes) {
+  if (!aTrans->StealthConnectTimingOf().mOriginDnsMeasured) {
+    return aTimes;
+  }
+  // The connection brings a connect phase: a connection already used hands over an empty TimingStruct (HttpConnectionBase.cpp:76-79), and
+  // the transaction then reports no connect phase and no lookup, as in Firefox.
+  if (aTimes.connectStart.IsNull()) {
+    return aTimes;
+  }
+  // The getters take the lock of the transaction themselves: the caller has not taken it yet.
+  const TimeStamp start = aTrans->GetDomainLookupStart();
+  const TimeStamp end = aTrans->GetDomainLookupEnd();
+  // A lookup that was not timed (nsHttpTransaction::Restart clears the timings and the mark stays, nsHttpTransaction.cpp:2148-2153), one
+  // that is not over, or one whose end is before its start is no lookup: the timings of the connection stay.
+  if (start.IsNull() || end.IsNull() || end < start) {
+    return aTimes;
+  }
+  aTimes.domainLookupStart = start;
+  aTimes.domainLookupEnd = end;
+  return aTimes;
+}
+
+void StealthConnectFinishTransactions(nsHttpConnectionInfo* aCi, nsresult aStatus,
+                                      const std::function<nsresult(nsHttpTransaction*)>& aProcess,
+                                      const std::function<void(nsHttpTransaction*, nsresult)>& aClose) {
+  StealthConnectFinish(
+      aCi, aStatus,
+      [&aProcess](ARefBase* aTransaction) {
+        auto* trans = static_cast<nsHttpTransaction*>(aTransaction);
+        StealthConnectEndOriginDns(trans);
+        return aProcess(trans);
+      },
+      [&aClose](ARefBase* aTransaction, nsresult aError) {
+        auto* trans = static_cast<nsHttpTransaction*>(aTransaction);
+        StealthConnectEndOriginDns(trans);
+        aClose(trans, aError);
+      });
+}
+
+void StealthConnectCarryLiteral(const nsHttpConnectionInfo* aFrom, nsHttpConnectionInfo* aTo) {
+  const StealthConnectLiteral& from = const_cast<nsHttpConnectionInfo*>(aFrom)->StealthConnectLiteralOf();
+  if (from.mState == StealthConnectState::kDone) {
+    StealthConnectSettle(aTo, from.mHost);
+  }
+}
+
+// The end of a lookup, for the transactions and the speculative connections that wait on a connection info: a transaction is given to
+// the manager again (a cancelled one is dropped at its first lines, nsHttpConnectionMgr.cpp:2029) and closed when the manager cannot
+// take it; a lookup that failed closes them all with its error.
+static void FinishForManager(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi, nsresult aStatus) {
+  RefPtr<nsHttpConnectionMgr> mgr(aMgr);
+  StealthConnectFinishTransactions(
+      aCi, aStatus, [mgr](nsHttpTransaction* aTransaction) { return mgr->ProcessNewTransaction(aTransaction); },
+      [](nsHttpTransaction* aTransaction, nsresult aError) { aTransaction->Close(aError); });
+}
+
+static void StartLookup(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi, uint32_t aCaps) {
+  RefPtr<nsHttpConnectionMgr> mgr(aMgr);
+  RefPtr<nsHttpConnectionInfo> keep(aCi);
+  nsresult rv = StealthConnectResolve(aCi, aCaps, [mgr, keep](nsresult aStatus) { FinishForManager(mgr, keep, aStatus); });
+  if (NS_FAILED(rv)) {
+    FinishForManager(mgr, aCi, rv);
+  }
+}
+
+bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* aTrans) {
+  nsHttpConnectionInfo* ci = aTrans->ConnectionInfo();
+  // A cancelled transaction is dropped by the manager itself.
+  if (!ci || NS_FAILED(aTrans->Status())) {
+    return false;
+  }
+  StealthConnectLiteral& target = ci->StealthConnectLiteralOf();
+  if (target.mState == StealthConnectState::kDone) {
+    return false;
+  }
+  if (target.mState == StealthConnectState::kResolving) {
+    // Another transaction on the same connection info: it waits for the same lookup and is given its answer with the first. Its DNS
+    // is counted from now to the end of that lookup.
+    StealthConnectHoldTransaction(target, aTrans);
+    return true;
+  }
+  if (!StealthConnectNeedsTarget(ci)) {
+    return false;
+  }
+  if (ci->GetIsTrrServiceChannel()) {
+    // The DoH server is not resolved by DoH (it would wait for itself): the pref, or its name as before.
+    StealthConnectSettleTrrServer(ci);
+    return false;
+  }
+
+  StealthConnectHoldTransaction(target, aTrans);
+  StartLookup(aMgr, ci, aTrans->Caps());
+  return true;
+}
+
+bool StealthConnectHoldSpeculation(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::function<void(nsresult)>&& aResume,
+                                   const std::function<void(nsresult)>& aOnLookupEnd) {
+  if (!StealthConnectNeedsTarget(aCi)) {
+    return false;
+  }
+  StealthConnectLiteral& target = aCi->StealthConnectLiteralOf();
+  if (target.mState == StealthConnectState::kDone) {
+    return false;
+  }
+  if (aCi->GetIsTrrServiceChannel()) {
+    // The DoH server is not resolved by DoH: its literal is the pref, or nothing, with no lookup.
+    StealthConnectSettleTrrServer(aCi);
+    return false;
+  }
+  target.mSpeculative.AppendElement(std::move(aResume));
+  if (target.mState == StealthConnectState::kResolving) {
+    return true;  // a lookup of the same connection info is on its way: this one is answered with it
+  }
+  std::function<void(nsresult)> onEnd = aOnLookupEnd;
+  nsresult rv = StealthConnectResolve(aCi, aCaps, [onEnd](nsresult aStatus) { onEnd(aStatus); });
+  if (NS_FAILED(rv)) {
+    onEnd(rv);
+  }
+  return true;
+}
+
+bool StealthConnectSpeculationPending(nsHttpConnectionMgr* aMgr, SpeculativeTransaction* aTrans, bool aFetchHTTPSRR) {
+  RefPtr<nsHttpConnectionMgr> mgr(aMgr);
+  RefPtr<SpeculativeTransaction> trans(aTrans);
+  RefPtr<nsHttpConnectionInfo> ci(aTrans->ConnectionInfo());
+  if (StealthConnectHoldSpeculation(
+          ci, aTrans->Caps(),
+          [mgr, trans, aFetchHTTPSRR](nsresult aStatus) {
+            // The lookup failed: the speculative connection drops, as one that fails does. Otherwise it is made again, from the top.
+            if (NS_SUCCEEDED(aStatus)) {
+              mgr->DoSpeculativeConnection(trans, aFetchHTTPSRR);
+            }
+          },
+          [mgr, ci](nsresult aStatus) { FinishForManager(mgr, ci, aStatus); })) {
+    return true;
+  }
+  // The literal is there: the ban on a local address judges it, the site's address, as it judges a connection with no proxy. The
+  // connection made again after a lookup comes back through here.
+  return StealthConnectLiteralIsRefused(ci, aTrans->Allow1918().valueOr(false));
+}
+
+const char* StealthConnectSiteHost(const nsHttpConnectionInfo* aCi, const char* aMozillaHost) {
+  return aCi && aCi->UsingProxy() ? aCi->Origin() : aMozillaHost;
+}
+
+bool StealthConnectDisablesRfc1918(const nsHttpConnectionInfo* aCi, bool aMozillaDisables) {
+  return aMozillaDisables && !(aCi && aCi->UsingHttpProxy());
+}
+
+bool StealthConnectLiteralIsRefused(nsHttpConnectionInfo* aCi, bool aAllow1918) {
+  if (!aCi || aAllow1918) {
+    return false;
+  }
+  const StealthConnectLiteral& target = aCi->StealthConnectLiteralOf();
+  NetAddr addr;
+  return target.mState == StealthConnectState::kDone && !target.mHost.IsEmpty() && NS_SUCCEEDED(addr.InitFromString(target.mHost)) &&
+         addr.IsIPAddrLocal();
+}
+
+bool StealthSpeculativeProxyConnects(nsIProxyInfo* aProxyInfo, nsresult aStatus) {
+  nsAutoCString type;
+  if (NS_FAILED(aStatus) || !aProxyInfo || NS_FAILED(aProxyInfo->GetType(type)) || type.EqualsLiteral("direct")) {
+    return false;
+  }
+  // nsProxyInfo::IsHTTPS is true for a MASQUE proxy too (nsProxyInfo.cpp:175-177), the HTTP/3 one, whose tunnel is another: it is left
+  // out by itself.
+  nsCOMPtr<nsProxyInfo> proxy = do_QueryInterface(aProxyInfo);
+  return proxy && (proxy->IsHTTP() || proxy->IsHTTPS() || proxy->IsSOCKS()) && !proxy->IsHttp3Proxy();
+}
+
+OriginAttributes StealthSpeculativeProxyAttributes(const OriginAttributes& aAttributes, bool aGivenByCaller, nsIURI* aURI) {
+  OriginAttributes attributes(aAttributes);
+  if (!StaticPrefs::privacy_partition_network_state_connection_with_proxy()) {
+    attributes.StripAttributes(OriginAttributes::STRIP_PARTITION_KEY);
+  } else if (!aGivenByCaller) {
+    StoragePrincipalHelper::UpdateOriginAttributesForNetworkState(aURI, attributes);
+  }
+  return attributes;
+}
+
+already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionInfo(nsIURI* aURI, nsProxyInfo* aProxy,
+                                                                        const OriginAttributes& aAttributes, bool aAnonymous,
+                                                                        nsHttpHandler* aHandler) {
+  nsAutoCString host;
+  int32_t port = -1;
+  if (NS_FAILED(aURI->GetAsciiHost(host)) || host.IsEmpty() || NS_FAILED(aURI->GetPort(&port))) {
+    return nullptr;
+  }
+  nsAutoCString username;
+  (void)aURI->GetUsername(username);
+
+  // The constructor call of nsHttpChannel::BeginConnect, with the proxy (nsHttpChannel.cpp:8246-8247).
+  RefPtr<nsHttpConnectionInfo> ci =
+      new nsHttpConnectionInfo(host, port, ""_ns, username, aProxy, aAttributes, aURI->SchemeIs("https"));
+
+  // HTTP/3 as HttpBaseChannel::Http3Allowed has it for the proxy (HttpBaseChannel.cpp:6752-6761, the same predicate: only a SOCKS5 proxy,
+  // or none, lets it through); the channel sets NS_HTTP_DISALLOW_HTTP3 otherwise (nsHttpChannel.cpp:8255-8258), which is
+  // Http3Policy::Disabled and "[!h3]" in the key.
+  const bool http3 = StealthSocksProxyIsHttp3Capable(aProxy, aProxy->IsHttp3Proxy());
+
+  // The Alt-Svc mapping of the origin, when the request that follows takes one (nsHttpChannel.cpp:8261-8268). The conditions of that
+  // expression that a request with nothing special meets: no connection info of its own (!mConnectionInfo: it has none, :8261), the
+  // channel allows Alt-Svc (LoadAllowAltSvc, :8261, true by default, HttpBaseChannel.cpp:230), it is no WebTransport (:8262), HTTP/2 or HTTP/3
+  // is allowed (:8262; HTTP/2 unless the handler excludes the origin, :8253, HTTP/3 as above), the proxy is one Alt-Svc accepts
+  // (AcceptableProxy, :8264: a SOCKS proxy, never an HTTP or HTTPS one), the scheme is http or https (:8265), and the mapping the
+  // cache has for the origin under these attributes (:8266-8268; AltSvcCache::GetAltServiceMapping only looks for an https origin and
+  // for one the handler allows, AlternateServices.cpp:985-994). Not taken: a fresh connection (LOAD_FRESH_CONNECTION, :8263), a flag
+  // of the request the preconnect does not have, and the user name: the channel does not look at it (the connection info of the
+  // mapping has the user name the mapping was made with), where nsHttpHandler::SpeculativeConnectInternal asks for none (:2555).
+  RefPtr<nsHttpConnectionInfo> plain = ci;
+  const bool http2 = !(aHandler && aHandler->IsHttp2Excluded(plain));
+  nsAutoCString scheme;
+  if (aHandler && (http2 || http3) && AltSvcMapping::AcceptableProxy(aProxy) && NS_SUCCEEDED(aURI->GetScheme(scheme)) &&
+      (scheme.EqualsLiteral("http") || scheme.EqualsLiteral("https"))) {
+    RefPtr<AltSvcMapping> mapping =
+        aHandler->GetAltServiceMapping(scheme, host, port, aAttributes.IsPrivateBrowsing(), aAttributes, http2, http3);
+    if (mapping) {
+      // :8311-8312, with the proxy and the attributes of the request. The connection info has the proxy, as the one above.
+      ci = nullptr;
+      mapping->GetConnectionInfo(getter_AddRefs(ci), aProxy, aAttributes);
+    }
+  }
+
+  // The flags nsHttpChannel gives it before it hands it on, those that are in the hash key and are not the default of a request that
+  // asks nothing more: anonymous, private, no HTTP/2 for an origin the handler excludes (a connection that is not HTTP/3, :8397-8402),
+  // and the HTTP/3 policy above (:1258).
+  const bool noSpdy = aHandler && !ci->IsHttp3() && aHandler->IsHttp2Excluded(ci);
+  ci = ci->Mutate()
+           .SetAnonymous(aAnonymous)
+           .SetPrivate(aAttributes.IsPrivateBrowsing())
+           .SetNoSpdy(noSpdy)
+           .SetHttp3Policy(http3 ? Http3Policy::Allowed : Http3Policy::Disabled)
+           .Finalize();
+  return ci.forget();
+}
+
+already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionOfTheProxy(nsIChannel* aChannel, nsIProxyInfo* aProxyInfo,
+                                                                              nsresult aStatus, nsIInterfaceRequestor* aCallbacks,
+                                                                              const Maybe<OriginAttributes>& aOriginAttributes) {
+  if (!aChannel || !gHttpHandler || !StealthSpeculativeProxyConnects(aProxyInfo, aStatus)) {
+    return nullptr;
+  }
+  nsCOMPtr<nsProxyInfo> proxy = do_QueryInterface(aProxyInfo);
+  nsCOMPtr<nsIURI> uri;
+  if (!proxy || NS_FAILED(aChannel->GetURI(getter_AddRefs(uri))) || !uri) {
+    return nullptr;
+  }
+
+  // The attributes nsHttpHandler::SpeculativeConnectInternal picks: the ones the caller gave, else those of the principal, else those of
+  // the load context of the callbacks.
+  OriginAttributes attributes;
+  nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
+  nsCOMPtr<nsIPrincipal> principal = loadInfo->GetLoadingPrincipal();
+  nsCOMPtr<nsILoadContext> loadContext = do_GetInterface(aCallbacks);
+  if (aOriginAttributes) {
+    attributes = *aOriginAttributes;
+  } else if (principal) {
+    attributes = principal->OriginAttributesRef();
+  } else if (loadContext) {
+    loadContext->GetOriginAttributes(attributes);
+  }
+
+  // A host the user's browser has pinned to HTTPS is asked for over HTTPS (the same upgrade as in SpeculativeConnectInternal; an https URI
+  // has nothing to upgrade). With no security service Mozilla's code goes on, as it does when it finds none.
+  if (uri->SchemeIs("http")) {
+    nsISiteSecurityService* sss = gHttpHandler->GetSSService();
+    if (!sss) {
+      return nullptr;
+    }
+    bool isStsHost = false;
+    nsCOMPtr<nsIURI> upgraded;
+    if (NS_SUCCEEDED(sss->IsSecureURI(uri, attributes, &isStsHost)) && isStsHost &&
+        NS_SUCCEEDED(NS_GetSecureUpgradedURI(uri, getter_AddRefs(upgraded)))) {
+      uri = upgraded;
+    }
+  }
+
+  nsLoadFlags loadFlags = 0;
+  aChannel->GetLoadFlags(&loadFlags);
+  RefPtr<nsHttpConnectionInfo> ci = StealthSpeculativeConnectionInfo(
+      uri, proxy, StealthSpeculativeProxyAttributes(attributes, aOriginAttributes.isSome(), uri),
+      !!(loadFlags & nsIRequest::LOAD_ANONYMOUS), gHttpHandler);
+  // Through an HTTP or HTTPS proxy only a tunnel is a connection ahead of the request (CONNECT); a plain-text origin is asked the
+  // absolute URI on the connection to the proxy, and Mozilla's code goes on with it, as before. A SOCKS proxy is asked for any origin.
+  // A connection info with no proxy is never returned: it would be a connection from this host to the site.
+  if (!ci || !ci->ProxyInfo() || (ci->UsingHttpProxy() && !ci->UsingConnect())) {
+    return nullptr;
+  }
+  return ci.forget();
+}
+
+bool StealthSpeculativeThroughProxy(nsIChannel* aChannel, nsIProxyInfo* aProxyInfo, nsresult aStatus, nsIInterfaceRequestor* aCallbacks,
+                                    const Maybe<OriginAttributes>& aOriginAttributes) {
+  if (!aChannel) {
+    return false;
+  }
+  // The answer of the proxy service failed. A request of a context that must have a proxy aborts then and goes nowhere
+  // (StealthChannelOnProxyAnswer, StealthTRRFailClosed: netwerk/ipc/StealthTRRContext.h), where Mozilla's code opens the speculative
+  // connection direct (nsIOService.cpp, OnProxyAvailable): from this host to the site. So nothing is connected for such a context.
+  // Any other context keeps Mozilla's behaviour.
+  if (NS_FAILED(aStatus)) {
+    nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
+    return StealthProxyIsMandatory(false, loadInfo.get());
+  }
+  if (!StealthSpeculativeProxyConnects(aProxyInfo, aStatus)) {
+    return false;
+  }
+  if (!gHttpHandler || !gHttpHandler->Active()) {
+    return true;  // shutting down: there is nothing to connect, and Mozilla's code would have dropped it
+  }
+  RefPtr<nsHttpConnectionInfo> ci =
+      StealthSpeculativeConnectionOfTheProxy(aChannel, aProxyInfo, aStatus, aCallbacks, aOriginAttributes);
+  if (!ci) {
+    return false;
+  }
+  // The connection manager, never nsHttpHandler::SpeculativeConnectInternal (a connection info of a request with no proxy: a
+  // connection from this host to the site): the connection info above has the proxy, and it is the only one this function makes.
+  // Through an HTTP or HTTPS proxy the guard at the head of DoSpeculativeConnectionInternal holds a tunnel to a name for the lookup
+  // (StealthConnectNeedsTarget), and a tunnel to an address needs none. Through a SOCKS proxy the socket transport of the connection
+  // does the lookup, as it does for the request: the speculative connection is a DnsAndConnectSocket too (nsHttpConnectionMgr.cpp:3833),
+  // and its CheckProxyConfig (DnsAndConnectSocket.cpp:128-158, SOCKS at :133, StealthSocksResolvesHost at :140) and SetupDnsFlags
+  // (:161, RESOLVE_IGNORE_SOCKS_DNS at :218) are the request's, so there is nothing to hold.
+  (void)gHttpHandler->SpeculativeConnect(ci.get(), aCallbacks, 0, nullptr);
+  return true;
+}
+
+const char* StealthConnectHostOf(nsHttpConnectionInfo* aCi, const char* aOrigin) {
+  if (!aCi) {
+    return aOrigin;
+  }
+  const StealthConnectLiteral& target = aCi->StealthConnectLiteralOf();
+  if (target.mState != StealthConnectState::kDone || target.mHost.IsEmpty()) {
+    return aOrigin;
+  }
+  return target.mHost.get();
+}
+
+const char* StealthConnectHost(nsAHttpTransaction* aTrans, const char* aOrigin) {
+  return StealthConnectHostOf(aTrans->ConnectionInfo(), aOrigin);
+}
+
+nsCString StealthConnectAuthorityOf(nsHttpConnectionInfo* aCi, const nsACString& aOrigin) {
+  const char* host = StealthConnectHostOf(aCi, nullptr);
+  if (!host) {
+    return nsCString(aOrigin);
+  }
+  // The authority of the address we put is written by the function Mozilla writes every host of a request with (the HTTP/1.1 CONNECT
+  // line, nsHttpConnection::MakeConnectString, calls it on the same text): no port, the caller joins it. Its error (a zone that starts
+  // the host) is left as that line leaves it, with what it wrote.
+  nsCString authority;
+  NS_GenerateHostPort(nsDependentCString(host), -1, authority);
+  return authority;
+}
+
+nsCString StealthConnectHost(Http2StreamTunnel* aStream, const nsACString& aOrigin) {
+  return StealthConnectAuthorityOf(aStream->ConnectionInfo(), aOrigin);
+}
+
+}  // namespace mozilla::net

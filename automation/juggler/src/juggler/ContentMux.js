@@ -289,6 +289,8 @@ export class ContentMux {
       isMain: !!isMain,
       channel: this._createChannel(`${this._name}/root-${rootId}`, this._uid),
       contexts: new Set(),
+      // The contexts this root announced for a frame it no longer holds: they were never forwarded, so their end is not either.
+      staleContexts: new Set(),
       workers: new Set(),
       gone: false,
     };
@@ -529,6 +531,29 @@ export class ContentMux {
     endpoint.channel.register(namespace, wrapped);
   }
 
+  // The root that holds a frame now, read from the parent: the window global of the frame's browsing context is the one
+  // the parent has committed, whatever order the channels of the roots delivered their messages in. Null while it is not
+  // known (no browsing context, no window global yet): the caller then goes by the order of arrival.
+  _trueRootOfFrame(frameId) {
+    try {
+      const browsingContext = this._pageTarget.frameIdToBrowsingContext(frameId);
+      return browsingContext ? this.frameRootOf(browsingContext) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // True when `rootId` says something about a frame that the parent has in another root: what a root announced between
+  // two actors stays in its buffer until the thread of that process takes READY, so an announcement of the process the
+  // frame left (the about:blank of an iframe that went to a site of its own) can come after the ones of the process that
+  // holds it now, and the order of arrival says the wrong root.
+  _isStaleFor(frameId, rootId) {
+    if (frameId === undefined)
+      return false;
+    const trueRoot = this._trueRootOfFrame(frameId);
+    return trueRoot !== null && trueRoot !== rootId;
+  }
+
   _onEvent(name, payload, rootId, handlers) {
     const endpoint = this._endpoints.get(rootId);
     if (endpoint && name === 'frameKnown') {
@@ -536,14 +561,26 @@ export class ContentMux {
       // document reaches the client: the contexts the frame has in the other roots are of the document it leaves, and
       // end first. The client keeps the context it was told of until it is told it ended, so one left alive here is
       // one it may evaluate in. They end through the handlers of the page, not through the ones of the frames.
+      // A root that does not hold the frame any more (its message came late) ends nothing: the contexts of the root that
+      // holds it are the live ones.
       const pageHandlers = this._registrations.get('page');
-      if (pageHandlers && payload && payload.frameId !== undefined)
+      if (pageHandlers && payload && payload.frameId !== undefined && !this._isStaleFor(payload.frameId, rootId))
         this._endContextsOfTheFrameInOtherRoots({auxData: {frameId: payload.frameId}}, rootId, pageHandlers);
     } else if (endpoint && name === 'runtimeExecutionContextCreated') {
+      // A context announced for a frame the parent has in another root is an old one: it is neither kept nor forwarded, and
+      // it does not end the contexts of the root that holds the frame.
+      if (this._isStaleFor(payload.auxData && payload.auxData.frameId, rootId)) {
+        endpoint.staleContexts.add(payload.executionContextId);
+        return undefined;
+      }
       this._endContextsOfTheFrameInOtherRoots(payload, rootId, handlers);
       this._contexts.set(payload.executionContextId, {id: payload.executionContextId, auxData: payload.auxData, rootId});
       endpoint.contexts.add(payload.executionContextId);
     } else if (endpoint && name === 'runtimeExecutionContextDestroyed') {
+      // The end of a context that was not forwarded is not forwarded. It is decided by what this root announced, never by
+      // the root of the frame at the moment of the end: that one can have changed again by then.
+      if (endpoint.staleContexts.delete(payload.executionContextId))
+        return undefined;
       this._forgetContext(payload.executionContextId);
     } else if (endpoint && name === 'runtimeExecutionContextsCleared') {
       return this._onContextsCleared(endpoint, payload, handlers);
