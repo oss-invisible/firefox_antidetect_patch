@@ -809,5 +809,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@4ae9923fd4779c309e3eac787b6b19e58cf31f2e",
   "pr": "oss-invisible/firefox_antidetect_patch#124",
   "added": "2026-12-15"
+ },
+ {
+  "test": "tools/tests/test_juggler_is_built_only_with_webdriver.py::test_every_build_file_of_the_series_names_juggler_only_under_webdriver",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "netwerk/test/gtest/stealth.build (network/socks) compiled TestJugglerBodyTee.cpp and added LOCAL_INCLUDES += [\"/juggler/bodytee\"] with no condition, while toolkit/toolkit.mozbuild adds /juggler to DIRS only under if CONFIG[\"ENABLE_WEBDRIVER\"]:: a build configured with --disable-webdriver did not find nsIJugglerBodyTee.h, the header generated from juggler/bodytee/nsIJugglerBodyTee.idl only where juggler/ is built, and stopped",
+  "fix": "oss-invisible/firefox_antidetect_patch@9a42b81af670d407cab641cd5e7e04218feff21f",
+  "pr": "oss-invisible/firefox_antidetect_patch#125",
+  "added": "2026-12-15"
  }
 ]
