@@ -246,7 +246,7 @@ def test_published_runs_in_15_minutes_and_says_why_at_its_line():
     at = [i for i, line in enumerate(lines) if line.strip() == "timeout-minutes: 15"]
     assert load("published-gate.yml")["jobs"]["published"]["timeout-minutes"] == 15 and at, "the job `published` has not 15 minutes"
     comment = " ".join(line.strip() for line in lines[max(0, at[0] - 6):at[0]] if line.strip().startswith("#"))
-    for number in ("989", "302", "266", "568", "3.83 GB", "23 s", "13 MB/s", "295 s", "7 minutes", "15"):
+    for number in ("989", "302", "266", "568", "3.83 GB", "23 s", "13 MB/s", "295 s", "7 minutes", "15", "65 s", "180 s", "249 s", "11 minutes"):
         assert number in comment, "the comment above timeout-minutes of `published` does not give %r: %s" % (number, comment)
 
 
