@@ -659,12 +659,15 @@ def _cases() -> list:
     # whose published baseline already holds a row is red until the row is removed (xpcshell_run.py prefs-compare, its cases in test_xpcshell_run.py)
     prefs_steps = load("xpcshell.yml")["jobs"]["prefs"]["steps"]
     compare_runs = [str(st.get("run", "")) for st in prefs_steps if "prefs-compare prefs-out/published-1.json prefs-out/candidate.json" in str(st.get("run", ""))]
-    series_checkout = [st.get("with") or {} for st in prefs_steps if str((st.get("with") or {}).get("path", "")) == "engine-series"]
+    # (the published mode, release_tag set, has a twin of the checkout whose ref is the series commit of the release's seal, the same sparse list: its rows are those of the binary, ci-09)
+    series_checkout = [st.get("with") or {} for st in prefs_steps if str((st.get("with") or {}).get("path", "")) == "engine-series" and st.get("if") != "inputs.release_tag != ''"]
+    series_twin = [st.get("with") or {} for st in prefs_steps if str((st.get("with") or {}).get("path", "")) == "engine-series" and st.get("if") == "inputs.release_tag != ''"]
     out.append(("release path: the gate calls xpcshell.yml, whose prefs job compares the published engine with the candidate after the rows of tools/prefs-declared.json of the run's own "
                 "checkout of the series (a stale row, one the published baseline already holds, is red there until it is removed)",
                 any(j.get("uses") == "./.github/workflows/xpcshell.yml" for j in load("gate.yml")["jobs"].values())
                 and len(compare_runs) == 1 and "--declared engine-series/tools/prefs-declared.json" in compare_runs[0]
-                and len(series_checkout) == 1 and series_checkout[0].get("ref") == "${{ github.sha }}" and "/tools/prefs-declared.json" in str(series_checkout[0].get("sparse-checkout"))))
+                and len(series_checkout) == 1 and series_checkout[0].get("ref") == "${{ github.sha }}" and "/tools/prefs-declared.json" in str(series_checkout[0].get("sparse-checkout"))
+                and [(w.get("ref"), w.get("sparse-checkout")) for w in series_twin] == [("${{ steps.sealed.outputs.series_commit }}", series_checkout[0].get("sparse-checkout"))]))
     # --- ... and a RELEASE cannot publish with a stale row: the rows are judged against the engines' dumps (the published baseline and the candidate), so the one judgment is
     # prefs-compare's (xpcshell_run.py, --declared: no second implementation, nothing is judged from the series' tree alone), and it is a job that publish waits for in every kind
     # that publishes. Each condition is red on a copy that lacks it.

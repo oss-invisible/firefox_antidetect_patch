@@ -805,6 +805,9 @@ def main() -> int:
     import test_github_lists_are_whole
     import test_xvfb_noreset
     import test_titles_are_constant
+    import test_published_gate
+    import test_published_mode_is_apart
+    import test_published_gate_workflow
     def safe(module, brings):
         """A module whose cases() raises does not take this file down with a traceback and no junit: it brings one errored case, red, and the others run."""
         try:
@@ -836,7 +839,10 @@ def main() -> int:
              "test_floors_judge": safe("test_floors_judge", test_floors_judge.cases), "test_known_defects": safe("test_known_defects", test_known_defects.cases),
              "test_github_lists_are_whole": safe("test_github_lists_are_whole", test_github_lists_are_whole.cases),
              "test_xvfb_noreset": safe("test_xvfb_noreset", test_xvfb_noreset.cases),
-             "test_titles_are_constant": safe("test_titles_are_constant", test_titles_are_constant.cases)}
+             "test_titles_are_constant": safe("test_titles_are_constant", test_titles_are_constant.cases),
+             "test_published_gate": safe("test_published_gate", test_published_gate.cases),
+             "test_published_mode_is_apart": safe("test_published_mode_is_apart", test_published_mode_is_apart.cases),
+             "test_published_gate_workflow": safe("test_published_gate_workflow", test_published_gate_workflow.cases)}
     for module, found in parts.items():
         cases += found
         entries += [(module, case) for case in found]

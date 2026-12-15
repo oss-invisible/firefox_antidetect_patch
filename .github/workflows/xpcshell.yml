@@ -27,6 +27,9 @@
 # an xpcshell folder of a feature's src/) and compares them with scripts/ci/xpcshell_tests.json: a test of ours that the list does not run is red, so
 # is a listed file that the series does not have. `run` makes the same comparison again, so the verdict carries it.
 #
+# THE PUBLISHED MODE (release_tag set, by gate.yml for published-gate.yml): the engine of the legs is the release (gate.yml passes it as `published_tag` too: the legs above
+# already take a release's archives, checked against its seal), and the job `prefs` takes the release as its candidate, base_tag as its baseline (in place of the latest
+# published engine) and the declared rows (tools/prefs-declared.json) at the series commit of the release's seal, not at the pushed commit (ci-09). Judges and runners stay main's.
 # THE JUDGE IS MAIN'S, not the candidate's: every call of scripts/ci/xpcshell_run.py that decides or measures (check, verify-asset, run, prefs, prefs-compare,
 # prefs-summary) runs from a checkout of the series at `ref: main` (.series-main); a branch that edits the runner is not judged by its own edit. Main has no
 # xpcshell_run.py yet: the job says so and FAILS (closed); the branch's copy never runs in its place. Only `fetch` (it downloads Mozilla's files, and `run` checks
@@ -52,6 +55,14 @@ on:
         default: main
       published_tag:
         description: a release tag whose archives to test instead of the run's (empty - the candidate's own, and on this workflow's own push or dispatch with no build_run_id the latest published firefox-<N>, resolved at run time)
+        type: string
+        default: ''
+      release_tag:
+        description: THE PUBLISHED MODE (gate.yml, called by published-gate.yml) - the release whose archives are the candidate of the job `prefs`, and whose seal says the series commit of the declared rows; empty - the candidate's, as this file had it without it
+        type: string
+        default: ''
+      base_tag:
+        description: the published mode's baseline of the job `prefs`, the highest published firefox-<K> below the release; read only with release_tag
         type: string
         default: ''
   push:
@@ -417,6 +428,7 @@ jobs:
           - { leg: win-x86_64, runner: windows-latest, kind: win }
     steps:
       - name: Checkout the series (the resolver and the declared rows)
+        if: inputs.release_tag == ''
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
@@ -450,6 +462,7 @@ jobs:
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
       - name: The latest published engine
+        if: inputs.release_tag == ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -461,6 +474,44 @@ jobs:
           echo "PREFS_BASE_TAG=$LATEST" >> "$GITHUB_ENV"
           # this workflow's own push or dispatch names no run: its candidate is that release too
           if [ -n "$OWN_RUN" ]; then echo "PREFS_CAND_TAG=$LATEST" >> "$GITHUB_ENV"; fi
+      # THE PUBLISHED MODE (it replaces the resolver above, which waits for an empty release_tag: one of the two writes PREFS_BASE_TAG and PREFS_CAND_TAG): the release's seal says which commit of the series its binary was built from, and the declared rows are read there (ci-09); the release is the
+      # candidate and base_tag the baseline of the comparison.
+      - name: The seal of the release (published mode - the series commit of its binary)
+        id: sealed
+        if: inputs.release_tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -e
+          # the same road as the legs of gate.yml: the seal by API URL, red unless its bytes are the digest GitHub gives the asset (published_gate.py, main's)
+          python .series-main/platform/ci/src/scripts/ci/published_gate.py seal --repo "$GITHUB_REPOSITORY" --release-tag "$RELEASE_TAG" --dir art-seal
+          python .series-main/platform/ci/src/scripts/ci/binary_series.py seal --dir art-seal --github-output "$GITHUB_OUTPUT"
+      - name: Checkout the series at the binary's commit (published mode - the declared rows)
+        if: inputs.release_tag != ''
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ steps.sealed.outputs.series_commit }}
+          path: engine-series
+          fetch-depth: 1
+          sparse-checkout: |
+            /UPSTREAM.json
+            /platform/ci/src/scripts/ci/published_release.py
+            /tools/prefs-declared.json
+          sparse-checkout-cone-mode: false
+      - name: The release is the candidate and base_tag the baseline (published mode)
+        if: inputs.release_tag != ''
+        shell: bash
+        env:
+          BASE_TAG: ${{ inputs.base_tag }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          [ -n "$BASE_TAG" ] || { echo "::error::the published mode has no base_tag: the preferences of $RELEASE_TAG are compared with the engine published before it"; exit 1; }
+          echo "PREFS_BASE_TAG=$BASE_TAG" >> "$GITHUB_ENV"
+          echo "PREFS_CAND_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
       - name: Download the candidate (the run's asset)
         if: env.PREFS_CAND_TAG == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4

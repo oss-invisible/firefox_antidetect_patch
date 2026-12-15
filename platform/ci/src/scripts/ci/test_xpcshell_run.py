@@ -1171,8 +1171,9 @@ def cases() -> list:
         on = doc.get(True, doc.get("on", {}))
         legs = doc["jobs"]["xpcshell"]["strategy"]["matrix"]["include"]
         steps = doc["jobs"]["xpcshell"]["steps"]
-        add("xpcshell.yml: a workflow_call with build_run_id, wrapper_ref and published_tag, a push on latitude/*-oracles, no schedule, the dispatch's run empty by default (no run id written in the workflow)",
-            set(on["workflow_call"]["inputs"]) == {"build_run_id", "wrapper_ref", "published_tag"} and on["push"]["branches"] == ["latitude/*-oracles"] and "schedule" not in on
+        add("xpcshell.yml: a workflow_call with build_run_id, wrapper_ref, published_tag and the published mode's release_tag and base_tag, a push on latitude/*-oracles, no schedule, the dispatch's run empty by default (no run id written in the workflow)",
+            set(on["workflow_call"]["inputs"]) == {"build_run_id", "wrapper_ref", "published_tag", "release_tag", "base_tag"}
+            and all(on["workflow_call"]["inputs"][k]["default"] == "" for k in ("release_tag", "base_tag")) and on["push"]["branches"] == ["latitude/*-oracles"] and "schedule" not in on
             and on["workflow_dispatch"]["inputs"]["build_run_id"]["default"] == "")
         env = doc["jobs"]["xpcshell"]["env"]
         run_dl = [st for st in steps if st.get("name", "").startswith("Download asset (the run's)")]
