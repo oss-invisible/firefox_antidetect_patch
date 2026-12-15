@@ -90,18 +90,23 @@ def cases() -> list:
         and refs.get("if") == "needs.plan.outputs.kind != 'red-on-old'")
     add("wrapper-refs: the publish needs it and names its result in its `if` (every verdict the run lists it among the jobs the publish waits for), and it is not among the reuse judge's needs",
         "wrapper-refs" in jobs["publish"]["needs"] and "needs.wrapper-refs.result == 'success'" in pub_if and "wrapper-refs" not in reuse.get("needs", []))
-    checkouts = [s["with"] for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout")]
+    # (the published mode, series_ref set, has a twin of each of the two checkouts of the series at that commit; the twins are checked here too, and left out of the count of the rest)
+    twins = [s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout") and s.get("if") == "inputs.series_ref != ''"]
+    checkouts = [s["with"] for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout") and s.get("if") != "inputs.series_ref != ''"]
     main = [w for w in checkouts if w.get("ref") == "main" and w.get("repository") == "${{ github.repository }}"]
     add("hook-tests-judge: the judge is main's (a checkout of this repository at main), the list is the candidate's; the others are the core's and the wrapper's main and the three histories the rows are due in "
         "(the checker of the regression registries and their registries: ci-14)",
         len(checkouts) == 7 and len(main) == 1 and sorted(w.get("path") for w in checkouts if w.get("ref") == "main") == [".core-main", ".series-main", ".wrapper-main"]
         and main[0].get("repository") == "${{ github.repository }}" and main[0].get("path") == ".series-main" and main[0].get("sparse-checkout") == "tools"
-        and ".series-main/tools/hook_tests_judge.py" in run and "--series .series " in run)
+        and ".series-main/tools/hook_tests_judge.py" in run and "--series .series " in run
+        and sorted((s["with"].get("path"), s["with"].get("ref")) for s in twins) == [(".due/series", "${{ inputs.series_ref }}"), (".series", "${{ inputs.series_ref }}")]
+        and all(s["with"].get("fetch-depth") == (0 if s["with"]["path"] == ".due/series" else 1) for s in twins))
     add("hook-tests-judge: a main without the judge fails closed (an error and exit 1), and the candidate's copy never runs in its place",
         '[ ! -f "$JUDGE" ]' in run and "::error::" in run and 0 <= run.find("exit 1") < run.find("python3 ")
         and ".series/tools/hook_tests_judge.py" not in run.replace(".series-main/tools", ""))
     add("hook-tests-judge: it binds (no continue-on-error, no `|| true`, no `if` on its steps)",
-        "continue-on-error" not in str(job) and "|| true" not in run and not any("if" in s for s in job["steps"]))
+        "continue-on-error" not in str(job) and "|| true" not in run
+        and all(s.get("if") in (None, "inputs.series_ref == ''", "inputs.series_ref != ''") for s in job["steps"]))
     dl = [s["with"] for s in job["steps"] if str(s.get("uses", "")).startswith("actions/download-artifact")]
     sys.path.insert(0, str(HERE))
     import legs

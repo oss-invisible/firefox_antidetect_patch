@@ -5,7 +5,7 @@
   "test_gate_security_state": 10,
   "test_gate_protocol_mirror": 4,
   "test_workflow_steps_bind": 30,
-  "test_gate_windows_temp": 26,
+  "test_gate_windows_temp": 27,
   "test_gate_legs": 155,
   "test_xpcshell_run": 198,
   "test_ab_package": 86,
@@ -30,5 +30,8 @@
   "test_no_rented_node": 6,
   "test_xvfb_noreset": 3,
   "test_titles_are_constant": 8,
-  "test_cache_save_still": 12
+  "test_cache_save_still": 12,
+  "test_published_gate": 65,
+  "test_published_mode_is_apart": 9,
+  "test_published_gate_workflow": 6
 }

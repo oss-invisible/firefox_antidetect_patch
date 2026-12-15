@@ -8,6 +8,13 @@
 # instead of the one from git and no seal, so it could not gate a new engine
 # at all (EngineMismatch), which is exactly when it is needed. Two copies of a
 # gate are two gates, and the one that runs less goes stale first.
+#
+# THE PUBLISHED MODE (release_tag set; published-gate.yml): the same gate on the bytes of a release that is already published. The jobs `gate` and `wrapper-e2e`
+# take the archive of their leg and seal.json from the release by API URL, check the archive against the digest of the asset and against the seal
+# (scripts/ci/published_gate.py fetch), take the series commit of the binary from that seal (binary_series.py seal), and use the seal of the release as the seal of the
+# binary (no `invisible_core seal`). xpcshell.yml gets the release as its candidate and base_tag as the base of its preferences, package-ab.yml gets base_tag
+# as the engine published before. With release_tag empty none of that exists: every step it adds waits for it, and every step it replaces keeps its text and
+# adds `inputs.release_tag == ''` to its condition (scripts/ci/test_published_mode_is_apart.py holds both).
 # ─────────────────────────────────────────────────────────────────────────────
 name: gate
 
@@ -30,6 +37,14 @@ on:
         default: main
       published_tag:
         description: the engine published before, whose archives the package-ab job compares the candidate's with (its seal names the series commit it came from); empty - the latest published firefox-<N>, resolved at run time (scripts/ci/published_release.py)
+        type: string
+        default: ''
+      release_tag:
+        description: THE PUBLISHED MODE (published-gate.yml, scripts/ci/published_gate.py) - the release firefox-<N> whose own bytes are gated, in place of the artifacts of build_run_id; empty - a candidate's gate, whose steps are all that this file had without it
+        type: string
+        default: ''
+      base_tag:
+        description: the published mode's base, the highest published firefox-<K> below the release (the baseline of the preferences, the engine the package A/B compares with); read only with release_tag
         type: string
         default: ''
 
@@ -249,6 +264,7 @@ jobs:
           ref: ${{ inputs.wrapper_ref }}
           fetch-depth: 1
       - name: Download asset
+        if: inputs.release_tag == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: asset-${{ matrix.leg }}
@@ -259,6 +275,26 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
+      # THE PUBLISHED MODE (release_tag set): the archive of this leg and the seal come from the release, by API URL (scripts/ci/published_gate.py fetch is red unless the bytes
+      # of the archive are the digest GitHub gives the asset and the sha256 the seal names), in place of the artifact of a build.
+      - name: The CI code of the published proof (the pushed commit - published_gate.py)
+        if: inputs.release_tag != ''
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: engine-published
+          fetch-depth: 1
+          sparse-checkout: /platform/ci/src/scripts/ci/published_gate.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: The release's archive of this leg and its seal, by API URL (the digest of the asset, the seal and the bytes agree)
+        if: inputs.release_tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python engine-published/platform/ci/src/scripts/ci/published_gate.py fetch --repo "$GITHUB_REPOSITORY" --release-tag "$RELEASE_TAG" --leg ${{ matrix.leg }} --dir art
       # The GeoIP database is made by the wrapper (scripts/ci_lab_geoip.py: the same bytes every run, the sha256 in its ci/geoip.json), never a site: without STEALTHFOX_GEOIP_MMDB the core asks GitHub
       # which database is the latest on every call, from the python of the test (run 43211837926: a resolver trap counted github.com and
       # api.github.com as the browser's). The variable reaches every later step of the job, `sudo -E` carries it to a root leg, and the judge
@@ -338,6 +374,7 @@ jobs:
           sparse-checkout: /platform/ci/src/scripts/ci/binary_series.py
           sparse-checkout-cone-mode: false
       - name: The series commit the build recorded
+        if: inputs.release_tag == ''
         # continue-on-error: an optional download (a build from before the artifact existed has none; the next step falls back to the head_sha of its run)
         continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -348,11 +385,18 @@ jobs:
           github-token: ${{ inputs.build_run_id != github.run_id && github.token || '' }}
       - name: The series commit of the binary (this run's own is proved equal to the pushed commit)
         id: binary
+        if: inputs.release_tag == ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_RUN_ID: ${{ inputs.build_run_id }}
         run: python engine-ci/platform/ci/src/scripts/ci/binary_series.py run --repo "$GITHUB_REPOSITORY" --run-id "$BUILD_RUN_ID" --source-commit-dir source-commit --own-run-id "$GITHUB_RUN_ID" --own-sha "$GITHUB_SHA" --github-output "$GITHUB_OUTPUT"
+      # The published mode: the series commit of the binary is the seal's, the seal fetched above (and proved to be the release's).
+      - name: The series commit of the binary (the seal of the release)
+        id: sealed
+        if: inputs.release_tag != ''
+        shell: bash
+        run: python engine-ci/platform/ci/src/scripts/ci/binary_series.py seal --dir art --github-output "$GITHUB_OUTPUT"
       # THE SECURITY STATE THE CORE DECLARES COMES FROM ITS FILES AND FROM NOWHERE ELSE, ON THIS BINARY. A retail Firefox syncs three collections of
       # the Remote Settings bucket security-state (the intermediate certificates, the CRLite filters and OneCRL) into <profile>/security_state/. The
       # engine is a full Firefox, but RemoteSecuritySettings.init() creates none of the three clients (the hook asks ownsSync()), so it never syncs
@@ -369,10 +413,20 @@ jobs:
       # of the process redirected: exit 0 and ok, the engine's version and BuildID, the hashes, the bytes of security_state/, no window, nothing printed,
       # no connection, no file outside the profile, and 66 deltas (the real list size) with the quit after the end.
       - name: Checkout the series at the binary's commit (the tests of the declared security state live in it)
+        if: inputs.release_tag == ''
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
           ref: ${{ steps.binary.outputs.series_commit }}
+          path: engine-series
+          sparse-checkout: stillborn/security-state/src/security/manager/ssl/stealth/test
+          fetch-depth: 1
+      - name: Checkout the series at the binary's commit (published mode, the series commit of the seal)
+        if: inputs.release_tag != ''
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ steps.sealed.outputs.series_commit }}
           path: engine-series
           sparse-checkout: stillborn/security-state/src/security/manager/ssl/stealth/test
           fetch-depth: 1
@@ -402,11 +456,10 @@ jobs:
       # py-deps-gate built from that commit of git: no index, no wrapper pin involved), the assertion that it is the core under test (refs.json of the
       # wheelhouse names the commit it was built from and its sha256, and the installed files are that wheel's), and the seal of the binary; the guards
       # below reuse them. The reasons for each switch are written at the guards.
-      - name: The core under test (core_ref, from the wheelhouse), the wrapper, and the seal of the binary
+      - name: The core under test (core_ref, from the wheelhouse) and the wrapper
         shell: bash
         env:
           CORE_REF: ${{ inputs.core_ref }}
-          SEAL_TAG: ${{ inputs.seal_tag }}
         run: |
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
           # The wheels of the run's wheelhouse, by name, offline and without a dependency of their own (the lock's packages went in above): the core built from
@@ -455,9 +508,21 @@ jobs:
           if refs["wrapper"]["commit"] != head:
               sys.exit("THE WRAPPER UNDER TEST IS NOT THIS CHECKOUT: the wheelhouse's wrapper was built from %s, this job checked out %s" % (refs["wrapper"]["commit"], head))
           PY
+      # THE SEAL OF THE BINARY (a candidate's), made by the core under test just installed; the published mode takes the release's own seal.json instead.
+      - name: The seal of the binary
+        if: inputs.release_tag == ''
+        shell: bash
+        env:
+          SEAL_TAG: ${{ inputs.seal_tag }}
+        run: |
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
           python -m invisible_core seal --binary "$FF_EXE" \
             --tag "$SEAL_TAG" \
             -o gate.seal.json
+      - name: The seal of the binary (the seal of the release, as it is)
+        if: inputs.release_tag != ''
+        shell: bash
+        run: cp art/seal.json gate.seal.json
       # THE PROTOCOL MIRROR OF THE CORE UNDER TEST AGREES WITH THE Protocol.js OF THIS BINARY, BEFORE THAT CORE IS PUBLISHED. The mirror
       # (invisible_core/juggler/protocol.py) is generated from the Protocol.js inside the shipped engine and nothing else holds it to it: the
       # wrapper's e2e checks it (`_gen_protocol --check`) only with the core from the index, i.e. after the core is out (core 63.66.0 went out
@@ -1064,6 +1129,7 @@ jobs:
           } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/dualstack-report"
       - name: Download asset
+        if: inputs.release_tag == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: asset-${{ matrix.leg }}
@@ -1073,6 +1139,26 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
+      # THE PUBLISHED MODE (release_tag set): the archive of this leg and the seal come from the release, by API URL (scripts/ci/published_gate.py fetch is red unless the bytes
+      # of the archive are the digest GitHub gives the asset and the sha256 the seal names), in place of the artifact of a build.
+      - name: The CI code of the published proof (the pushed commit - published_gate.py)
+        if: inputs.release_tag != ''
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: engine-published
+          fetch-depth: 1
+          sparse-checkout: /platform/ci/src/scripts/ci/published_gate.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: The release's archive of this leg and its seal, by API URL (the digest of the asset, the seal and the bytes agree)
+        if: inputs.release_tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python engine-published/platform/ci/src/scripts/ci/published_gate.py fetch --repo "$GITHUB_REPOSITORY" --release-tag "$RELEASE_TAG" --leg ${{ matrix.leg }} --dir art
       # The checker of the core's main (checked out above, core-main/) named for the wrapper's tests, as an absolute path of this system (a Windows path on Windows).
       - name: The wrapper's tests name the checker of the core's main
         shell: bash
@@ -1256,12 +1342,17 @@ jobs:
           echo "the published set's python: $PUB"
           echo "INVPW_PUBLISHED_PYTHON=$PUB" >> "$GITHUB_ENV"
       - name: Seal of the binary under test
+        if: inputs.release_tag == ''
         shell: bash
         env:
           SEAL_TAG: ${{ inputs.seal_tag }}
         run: |
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
           python -m invisible_core seal --binary "$FF_EXE" --tag "$SEAL_TAG" -o gate.seal.json
+      - name: Seal of the binary under test (the seal of the release, as it is)
+        if: inputs.release_tag != ''
+        shell: bash
+        run: cp art/seal.json gate.seal.json
       # The sandbox leg: the restriction of AppArmor on user namespaces is turned off, as on any Linux where a user may have them, and the runner
       # user shows that it has one now. The first test of the suite fails if the socket process still has no seccomp filter.
       - name: User namespaces for a normal user (the sandbox leg)
@@ -1888,6 +1979,11 @@ jobs:
     with:
       build_run_id: ${{ inputs.build_run_id }}
       wrapper_ref: ${{ inputs.wrapper_ref }}
+      # The published mode: the release is the engine the legs test (xpcshell.yml's own `published_tag`: its archives, checked against the seal) and the candidate of the
+      # preferences; base_tag is their baseline. Empty in a candidate's gate, which is what these three inputs default to.
+      published_tag: ${{ inputs.release_tag }}
+      release_tag: ${{ inputs.release_tag }}
+      base_tag: ${{ inputs.base_tag }}
 
   # CARGO TESTS: the unit tests of OUR Rust code in WebRender (gfx/wr), which no other round runs. Beside the rest of the gate (no `needs`), on GitHub's
   # runners, 15 minutes a leg (the timeout is on the job of cargo-tests.yml: a job that calls a workflow takes none). Red when none of ours ran.
@@ -1904,4 +2000,6 @@ jobs:
     uses: ./.github/workflows/package-ab.yml
     with:
       build_run_id: ${{ inputs.build_run_id }}
-      published_tag: ${{ inputs.published_tag }}
+      # The published mode compares the engine published before the release (base_tag) with the build's archives, which are the release's bytes (published_gate.py proved it):
+      # the same `ab` leg as a candidate's, with the junit of the series' own tests that the named hook tests read.
+      published_tag: ${{ inputs.published_tag || inputs.base_tag }}

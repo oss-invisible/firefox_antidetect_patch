@@ -435,17 +435,20 @@ def test_an_explicit_published_tag_wins_and_the_resolver_runs_only_when_it_is_em
     steps = [s for s in xp["xpcshell"]["steps"] if "published_release.py" in str(s.get("run", ""))]
     assert len(steps) == 1 and steps[0]["if"].startswith("inputs.published_tag == '' &&") and "--name PUBLISHED_TAG" in steps[0]["run"]
     steps = [s for s in xp["prefs"]["steps"] if "published_release.py" in str(s.get("run", ""))]
-    assert len(steps) == 1 and "if" not in steps[0] and 'echo "PREFS_BASE_TAG=$LATEST" >> "$GITHUB_ENV"' in steps[0]["run"] and xp["prefs"]["env"]["PREFS_BASE_TAG"] == ""
+    # (the published mode of published-gate.yml names the base itself, in a step of its own: the resolver waits for `inputs.release_tag == ''`, nothing else)
+    assert len(steps) == 1 and steps[0].get("if") == "inputs.release_tag == ''" and 'echo "PREFS_BASE_TAG=$LATEST" >> "$GITHUB_ENV"' in steps[0]["run"] and xp["prefs"]["env"]["PREFS_BASE_TAG"] == ""
     # gate.yml: the input goes to the called workflow as it came, and its default is empty
     gate = _workflow("gate.yml")
-    assert gate["jobs"]["package-ab"]["with"]["published_tag"] == "${{ inputs.published_tag }}"
+    # (the published mode of published-gate.yml has no published_tag: its base is base_tag, which is empty in a candidate's gate)
+    assert gate["jobs"]["package-ab"]["with"]["published_tag"] == "${{ inputs.published_tag || inputs.base_tag }}"
     assert (gate.get(True) or gate["on"])["workflow_call"]["inputs"]["published_tag"]["default"] == ""
     # every call of the resolver has the token and the checkout that holds the script
     # (xpcshell.yml's main job takes it from engine-ci, the pushed commit's CI code, because its engine-series is the series at the binary's commit)
     for name in ("package-ab.yml", "xpcshell.yml"):
         text = (WORKFLOWS / name).read_text(encoding="utf-8")
         assert text.count("engine-series/platform/ci/src/scripts/ci/published_release.py") + text.count("engine-ci/platform/ci/src/scripts/ci/published_release.py") == text.count("published_release.py --repo")
-    assert (WORKFLOWS / "xpcshell.yml").read_text(encoding="utf-8").count("/platform/ci/src/scripts/ci/published_release.py\n") == 2
+    # (the sparse lists that hold the resolver: the main job's, the prefs job's, and the published mode's twin of the prefs job's, which is that list as it is)
+    assert (WORKFLOWS / "xpcshell.yml").read_text(encoding="utf-8").count("/platform/ci/src/scripts/ci/published_release.py\n") == 3
 
 
 # ---------------------------------------------------------------- RULE (decision ci-02, "derived, never written"), over every workflow and every CI script
@@ -858,7 +861,14 @@ def test_tests_and_binary_come_from_the_same_commit():
     for name, job_id in (("gate.yml", "gate"), ("xpcshell.yml", "xpcshell")):
         steps = docs[name]["jobs"][job_id]["steps"]
         series = [s for s in steps if str(s.get("uses", "")).startswith("actions/checkout") and (s["with"].get("path") == "engine-series")]
-        assert len(series) == 1 and SERIES_REF.fullmatch(series[0]["with"]["ref"]), (name, series)
+        # one checkout per mode: a candidate's, and, in gate.yml, the published mode's twin (`inputs.release_tag != ''`), whose commit is the seal's
+        published = [s for s in series if "inputs.release_tag != ''" in str(s.get("if", ""))]
+        assert len(series) - len(published) == 1 and len(published) == (1 if name == "gate.yml" else 0), (name, series)
+        for step in series:
+            assert SERIES_REF.fullmatch(step["with"]["ref"]), (name, step)
+        for step in published:
+            sealed = [s for s in steps if s.get("id") == SERIES_REF.fullmatch(step["with"]["ref"]).group(1)]
+            assert len(sealed) == 1 and "binary_series.py seal --dir art" in sealed[0]["run"] and sealed[0]["if"] == "inputs.release_tag != ''", (name, sealed)
         resolve = [s for s in steps if s.get("id") == "binary"]
         assert len(resolve) == 1 and "binary_series.py" in resolve[0]["run"] and '--own-run-id "$GITHUB_RUN_ID" --own-sha "$GITHUB_SHA"' in resolve[0]["run"], name
     xp_resolve = [s for s in docs["xpcshell.yml"]["jobs"]["xpcshell"]["steps"] if s.get("id") == "binary"][0]["run"]

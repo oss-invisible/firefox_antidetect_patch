@@ -243,7 +243,10 @@ def cases() -> list:
         and checkouts[".wrapper-main"].get("sparse-checkout") == "ci/regressions.json"
         and checkouts.get(".series-main", {}).get("ref") == "main" and ".series-main/tools/regressions.json" in vrun)
     inputs = load("hook-tests-judge.yml")[True]["workflow_call"]["inputs"]
-    due = {w.get("path"): w for w in (s["with"] for s in steps if str(s.get("uses", "")).startswith("actions/checkout")) if str(w.get("path", "")).startswith(".due/")}
+    # (the published mode of published-gate.yml has a twin of the series' checkout, at `inputs.series_ref` - the series commit of the binary - and only with it; the others are this commit's)
+    twins = [s["with"] for s in steps if str(s.get("uses", "")).startswith("actions/checkout") and s.get("if") == "inputs.series_ref != ''"]
+    due = {w.get("path"): w for w in (s["with"] for s in steps if str(s.get("uses", "")).startswith("actions/checkout") and s.get("if") != "inputs.series_ref != ''")
+           if str(w.get("path", "")).startswith(".due/")}
     release = load("release.yml")["jobs"]
     add("regressions, verdict: a row is due in the commit of its repository that the run uses: the core at core_ref, the wrapper at the plan's wrapper_commit, the series at this commit, "
         "each with its whole history (fetch-depth 0, no blobs), and release.yml hands the judge the plan's core_ref and wrapper_commit on both its calls",
@@ -251,6 +254,8 @@ def cases() -> list:
         and due[".due/core"].get("repository") == "oss-invisible/core" and due[".due/core"].get("ref") == "${{ inputs.core_ref }}"
         and due[".due/playwright"].get("repository") == "oss-invisible/playwright" and due[".due/playwright"].get("ref") == "${{ inputs.wrapper_commit }}"
         and "repository" not in due[".due/series"] and "ref" not in due[".due/series"]
+        and [(w.get("path"), w.get("ref"), w.get("fetch-depth"), w.get("filter"), w.get("persist-credentials")) for w in twins if str(w.get("path", "")).startswith(".due/")]
+        == [(".due/series", "${{ inputs.series_ref }}", 0, "blob:none", False)]
         and all(w.get("fetch-depth") == 0 and w.get("persist-credentials") is False for w in due.values())
         and {"core_ref", "wrapper_commit"} <= set(inputs) and all(inputs[k].get("required") is True for k in ("core_ref", "wrapper_commit"))
         and all(release[n]["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}" and release[n]["with"]["wrapper_commit"] == "${{ needs.plan.outputs.wrapper_commit }}"
