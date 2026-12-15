@@ -13,13 +13,13 @@ given (a 40-character sha each). This script is the part of it that reads GitHub
 `verify` is red, in this order, when:
   a. the event is not workflow_dispatch or the ref is not refs/heads/main;
   b. the tag is not firefox-<digits>, or the core or the wrapper is not 40 lower-case hex characters;
-  c. the release by tag is a draft or a prerelease, is not immutable, or its tag is not a ref;
+  c. the release by tag is a draft, is not immutable, or its tag is not a ref;
   d. an asset, downloaded by its API URL, has another sha256 than the `digest` GitHub gives it (or has none), or a line of checksums.txt names an absent asset or
      another sha256;
   e. the seal.json of the release has another `tag`, a `series_commit` that series-commit.txt does not say, or an archive whose sha256 is not the asset's;
   f. src/invisible_core/seal.json of the core at the given commit is not, byte for byte, the seal.json of the release;
-  g. no RELEASE firefox-K with K below N is published (draft false, prerelease false, immutable true): the base of the preferences is the highest such K; a tag with
-     no release, or a release that is mutable, a draft or a prerelease, is not a base (the list of releases, never the tag refs);
+  g. no RELEASE firefox-K with K below N is published (draft false, immutable true): the base of the preferences is the highest such K; a tag with no release, or a
+     release that is mutable or a draft, is not a base (the list of releases, never the tag refs);
   h. THE BUILD: among the runs of release.yml at the seal's series commit (the whole list) not exactly ONE satisfies all of: the path of release.yml, its build
      jobs of both legs `success` (every attempt), and its artifacts `asset-<leg>` (by name, not expired) holding the archive of the release with the digest
      of the release. Zero or several is red, with every run seen and the reason it was left out;
@@ -34,6 +34,8 @@ Every asset, in `verify`, `fetch` and `seal`, is read by ONE function, `download
 `plan` writes the record of the run (the artifact `release-plan`) that the core reads: {"run_id", "kind": "published", "release_tag", "series_commit",
 "wrapper_commit", "core_ref", "assets"}.
 
+The fields of a release that GitHub lets change after its publication (prerelease, make_latest, name, body) are never read: the script reads draft, immutable,
+tag_name, id, the assets with their digest and the tag ref.
 Every read of a list is whole (page by page until a page is short) or by exact name (rule ci-06). The GitHub API goes through ONE function, `api(path, query,
 accept, dest)`, which the tests replace. Exit codes: 0 green, 1 a refusal (the line starts with FAIL and says where, what it saw, what it expected, how to fix),
 2 a read that could not be made (never a pass).
@@ -181,8 +183,6 @@ def read_release(api, repo: str, tag: str) -> dict:
         raise
     if release.get("draft"):
         raise Refusal(where, "draft=true", "a published release (draft=false)", "publish the release before proving it")
-    if release.get("prerelease"):
-        raise Refusal(where, "prerelease=true", "a release that is not a prerelease", "a prerelease is not what users download: prove the release that is")
     if release.get("immutable") is not True:
         raise Refusal(where, "immutable=%r" % (release.get("immutable"),), "immutable=true", "the bytes of a release that can change prove nothing: publish it as an immutable release")
     where = "repos/%s/git/ref/tags/%s" % (repo, tag)
@@ -288,15 +288,15 @@ def check_core_seal(api, core_repo: str, core_ref: str, directory: Path) -> None
 # ------------------------------------------------------------------------------------------------------------------------ g: the base
 
 def base_of(api, repo: str, num: int) -> str:
-    """The tag of the highest RELEASE firefox-K, K below `num`, that users can download as it is: draft false, prerelease false, immutable true."""
+    """The tag of the highest RELEASE firefox-K, K below `num`, that is published and immutable: draft false, immutable true (no other field of the release is read)."""
     found = {}
     for row in pages(api, RELEASES.format(repo=repo)):
         match = TAG.fullmatch(row.get("tag_name") or "")
-        if match and int(match.group(1)) < num and row.get("draft") is False and row.get("prerelease") is False and row.get("immutable") is True:
+        if match and int(match.group(1)) < num and row.get("draft") is False and row.get("immutable") is True:
             found[int(match.group(1))] = row["tag_name"]
     if not found:
         raise Refusal("the releases firefox-<K> of %s" % repo, "no immutable published release below %d" % num,
-                      "a release firefox-K with K < %d, draft=false, prerelease=false, immutable=true (the base of the preferences)" % num,
+                      "a release firefox-K with K < %d, draft=false, immutable=true (the base of the preferences)" % num,
                       "an engine with no earlier immutable release has no base to compare with: it is proved by its candidate")
     return found[max(found)]
 
@@ -443,7 +443,7 @@ def verify(api, repo: str, release_tag: str, core_ref: str, wrapper_ref: str, ev
 
 
 def take_seal(api, repo: str, release_tag: str, directory: Path):
-    """The release (draft, prerelease, immutable and its tag ref read), its assets by name, and its seal.json taken by `download_asset` into `directory`: (listed, seal)."""
+    """The release (draft, immutable and its tag ref read), its assets by name, and its seal.json taken by `download_asset` into `directory`: (listed, seal)."""
     if not TAG.fullmatch(release_tag):
         raise Refusal("input release_tag", repr(release_tag), "firefox-<digits>", "give the tag of the published release")
     directory.mkdir(parents=True, exist_ok=True)
