@@ -820,5 +820,49 @@
   "fix": "oss-invisible/firefox_antidetect_patch@d8b8e9a0bb9726db0d2e41b3e52fb717ce16f905",
   "pr": "oss-invisible/firefox_antidetect_patch#127",
   "added": "2026-12-16"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_published_gate.py::test_an_answer_that_breaks_off_after_its_200_is_tried_again",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the published proof (published-gate.yml, run 49815677010, job published) exited 2 on a read that GitHub had answered with 200: on repos/oss-invisible/firefox_antidetect_patch/actions/runs/49398936541/jobs the stream of HTTP/2 dropped while the body was read ('stream error: stream ID 1; CANCEL; received from peer'), gh exited with an error after printing the 200 status line, failure() took the status from that line, and a 200 is neither 0 nor one of the statuses that are tried again, so the read was raised at once instead of being tried 4 times",
+  "fix": "oss-invisible/firefox_antidetect_patch@bbfb35bfb90fb14c9f7c7b37cfe87a0ee722b803",
+  "pr": "oss-invisible/firefox_antidetect_patch#130",
+  "added": "2026-12-16"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_published_gate.py::test_an_answer_that_breaks_off_after_its_200_four_times_is_exit_2_with_what_gh_said",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the published proof (published-gate.yml, run 49815677010, job published) exited 2 on a read that GitHub had answered with 200: on repos/oss-invisible/firefox_antidetect_patch/actions/runs/49398936541/jobs the stream of HTTP/2 dropped while the body was read ('stream error: stream ID 1; CANCEL; received from peer'), gh exited with an error after printing the 200 status line, failure() took the status from that line, and a 200 is neither 0 nor one of the statuses that are tried again, so the read was raised at once instead of being tried 4 times",
+  "fix": "oss-invisible/firefox_antidetect_patch@bbfb35bfb90fb14c9f7c7b37cfe87a0ee722b803",
+  "pr": "oss-invisible/firefox_antidetect_patch#130",
+  "added": "2026-12-16"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_published_gate.py::test_a_file_that_breaks_off_after_its_200_is_tried_again_and_dest_gets_the_whole_body_only",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the published proof (published-gate.yml, run 49815677010, job published) exited 2 on a read that GitHub had answered with 200: on repos/oss-invisible/firefox_antidetect_patch/actions/runs/49398936541/jobs the stream of HTTP/2 dropped while the body was read ('stream error: stream ID 1; CANCEL; received from peer'), gh exited with an error after printing the 200 status line, failure() took the status from that line, and a 200 is neither 0 nor one of the statuses that are tried again, so the read was raised at once instead of being tried 4 times",
+  "fix": "oss-invisible/firefox_antidetect_patch@bbfb35bfb90fb14c9f7c7b37cfe87a0ee722b803",
+  "pr": "oss-invisible/firefox_antidetect_patch#130",
+  "added": "2026-12-16"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_published_gate.py::test_the_transport_gives_status_0_to_a_200_whose_stream_broke_off_and_keeps_what_gh_said",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the published proof (published-gate.yml, run 49815677010, job published) exited 2 on a read that GitHub had answered with 200: on repos/oss-invisible/firefox_antidetect_patch/actions/runs/49398936541/jobs the stream of HTTP/2 dropped while the body was read ('stream error: stream ID 1; CANCEL; received from peer'), gh exited with an error after printing the 200 status line, failure() took the status from that line, and a 200 is neither 0 nor one of the statuses that are tried again, so the read was raised at once instead of being tried 4 times",
+  "fix": "oss-invisible/firefox_antidetect_patch@bbfb35bfb90fb14c9f7c7b37cfe87a0ee722b803",
+  "pr": "oss-invisible/firefox_antidetect_patch#130",
+  "added": "2026-12-16"
  }
 ]
