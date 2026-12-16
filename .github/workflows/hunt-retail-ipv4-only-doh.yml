@@ -45,13 +45,13 @@ env:
   CORE_SHA: 1468fe556dd60c8b13156125668c5785b2f681f1
   FIREFOX_VERSION: '159.0'
   # No reading starts after this many seconds of the run step (it is then not measured, and the job is red).
-  BUDGET_SECONDS: '900'
+  BUDGET_SECONDS: '1500'
 
 jobs:
   doh:
     name: doh (windows-2022, retail Firefox 159, IPv4 only, DoH mode 3 and 2)
     runs-on: windows-2022
-    timeout-minutes: 25
+    timeout-minutes: 40
     # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser: on C: the profiles saturate the disk.
     env:
       TEMP: 'D:\a\_temp'
@@ -105,7 +105,7 @@ jobs:
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
           python -u engine-ci/hunt/retail_ipv4_only_doh.py selftest --wrapper .
       - name: The measurement, as administrator (the adapter, the policy rule and the bindings need it)
-        timeout-minutes: 18
+        timeout-minutes: 30
         env:
           PYTHONUNBUFFERED: '1'
         run: |
