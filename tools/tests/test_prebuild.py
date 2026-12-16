@@ -591,6 +591,50 @@ def test_restored_check_5_only_names_of_ours_never_a_name_the_tag_has():
     assert not pb.OURS_NAME.match("nsPresContext") and not pb.OURS_NAME.match("mStealthFlag")
 
 
+def test_restored_check_5_a_name_only_inside_a_js_regular_expression_is_not_a_use():
+    base_f = "class F {\n  int mA;\n  int StealthConnectTiming;\n};\n"
+    f_h = "class F {\n  int mA;\n};\n"
+    path = "dom/tests/the_name_is_gone.test.mjs"
+
+    def found(js):
+        return pb.check_restored(restored_project(f_h, {path: js}, base_f))
+    regex = "assert.doesNotMatch(target, /OriginDns|StealthConnectTiming/);\n"
+    assert found(regex) == []
+    # the same name as code stays a use: a call in an expression, and in the middle of a division
+    for code in ("assert.ok(StealthConnectTiming(x) > 0);\n", "const r = total / StealthConnectTiming(x) / 2;\n"):
+        red = found(regex + code)
+        assert len(red) == 1 and "StealthConnectTiming" in red[0].what, code
+        red = found(code)
+        assert len(red) == 1 and "StealthConnectTiming" in red[0].what, code
+
+
+def test_blank_for_js_blanks_regular_expression_literals_and_keeps_divisions():
+    def gap(text):
+        return " " * len(text)
+
+    def blanked(text):
+        out = pb.blank_for("x.mjs", text)
+        assert len(out) == len(text) and [i for i, c in enumerate(out) if c == "\n"] == [i for i, c in enumerate(text) if c == "\n"]
+        return out
+    # a regex after an operator, a keyword or at the start of a line is blanked, flags and slashes with it
+    for text in ("f(/Name/g);", "f(a, /Name/);", "x = /Name/i;", "return /Name/;", "typeof /Name/;", "/Name/.test(x);", "a;\n/Name/.test(x);"):
+        assert "Name" not in blanked(text) and "/" not in blanked(text), text
+    assert blanked("a + /Name/.source;") == "a + " + gap("/Name/") + ".source;"
+    assert blanked("x = /Name/gi.test(y);") == "x = " + gap("/Name/gi") + ".test(y);"
+    # a slash after a value divides: identifier, number, `)` and `]`, so the names around it stay code
+    for text in ("a / Name / 2;", "5 / Name / 2;", "(a) / Name / 2;", "a[1] / Name / 2;", "a++ / Name / 2;", "a-- / Name / 2;"):
+        assert blanked(text) == text, text
+    # a regex with a slash in a class or an escaped slash ends where the regex ends
+    assert blanked("x = /[/]Name/; code") == "x = " + gap("/[/]Name/") + "; code"
+    assert blanked(r"x = /a\/Name/; code") == "x = " + gap(r"/a\/Name/") + "; code"
+    # a quote inside a regex opens no string that would eat the code after it
+    assert blanked('x = /"/; Name("a"); y = /"/;') == 'x = ' + gap('/"/') + '; Name(' + gap('"a"') + '); y = ' + gap('/"/') + ';'
+    # comments and strings are blanked as before
+    assert blanked("a // Name\nb") == "a " + gap("// Name") + "\nb"
+    assert blanked("a /* N\nM */ b") == "a " + gap("/* N") + "\n" + gap("M */") + " b"
+    assert blanked("'Name' + `Name` + \"Name\"") == gap("'Name'") + " + " + gap("`Name`") + " + " + gap('"Name"')
+
+
 # ============================================================================================ 6. our files
 def own_project(head, tag=None):
     return pb.Project(pb.MemTree(tag or {"dom/Other.cpp": "int o;\n"}), pb.MemTree(dict(head, **{"dom/Other.cpp": "int o;\n"})))
