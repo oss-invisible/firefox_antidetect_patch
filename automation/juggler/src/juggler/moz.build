@@ -40,6 +40,7 @@ FINAL_TARGET_FILES.modules.juggler += [
     "SimpleChannel.js",
     "StealthAtoms.sys.mjs",
     "StealthCursor.js",
+    "StealthFirstPage.sys.mjs",
     "StrokeBirth.js",
     "TargetRegistry.js",
     "Trace.js",

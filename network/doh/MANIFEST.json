@@ -113,7 +113,7 @@
   "juggler/tests/the_connect_of_a_proxied_tunnel_names_the_address_the_browser_resolved.test.mjs": "7c2677ddf936af6688ede1a6e44e2f4a848456669d105a7e608f067a9e3ef3eb",
   "juggler/tests/the_mode_of_a_request_is_read_where_mozilla_reads_it.test.mjs": "7a9c025233a9e773c7d18c2c993f26c8b603297e30a22f370c6cb526aa563ff9",
   "juggler/tests/trr_connection_info_is_not_cached_in_this_build.test.mjs": "a0b496055e7bc2a146a1f4fcbba2266acf5e802ffdb2727fec7cda2c61c19b2e",
-  "juggler/tests/trr_follows_the_proxies_present.test.mjs": "3906f90d820d721693a87c22713bbc48aafeae70962b73c43569dcc296f5284b",
+  "juggler/tests/trr_follows_the_proxies_present.test.mjs": "fefd454d386d6517a40cc9babcb1ef95d08e8f061b3b138d29e99128dbdeeefa",
   "juggler/tests/warnings_reach_a_sink_that_is_not_gated.test.mjs": "dc2ef150d5f9b5958221ee9cd3cfdc9b1fa290315f88d00d99b16981f46e4df4",
   "netwerk/dns/StealthRequestTRRMode.cpp": "d43fa37acd812b088f0a50c5f7ebd352760846a38b18be6023505e9b04b024bf",
   "netwerk/dns/StealthRequestTRRMode.h": "91506f7fa7839c04a4c113166e068f4bdcd80811387df4ad72a78b436c990393",

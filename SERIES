@@ -29,6 +29,7 @@ automation/docshell-attrs
 automation/downloads
 automation/element-atoms
 automation/file-chooser
+automation/first-page-after-nimbus
 automation/hybrid-xrays
 automation/ignore-https-errors
 automation/input

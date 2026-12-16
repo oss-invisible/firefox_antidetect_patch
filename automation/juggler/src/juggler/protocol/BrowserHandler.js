@@ -10,6 +10,7 @@ const {TargetRegistry} = ChromeUtils.importESModule("resource://gre/modules/jugg
 const {Helper} = ChromeUtils.importESModule('resource://gre/modules/juggler/Helper.js');
 const {PageHandler} = ChromeUtils.importESModule("resource://gre/modules/juggler/protocol/PageHandler.js");
 const {AppConstants} = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
+const {stealthBeforeFirstWindow, stealthAfterWindow} = ChromeUtils.importESModule("resource://gre/modules/juggler/StealthFirstPage.sys.mjs");
 
 const helper = new Helper();
 
@@ -141,7 +142,11 @@ export class BrowserHandler {
   }
 
   async ['Browser.newPage']({browserContextId}) {
+    // A page of a retail Firefox loads after FirstStartup has ended (first launch of a profile) and after Nimbus has
+    // restored its prefs: StealthFirstPage.sys.mjs waits for both, by event.
+    await stealthBeforeFirstWindow();
     const targetId = await this._targetRegistry.newPage({browserContextId});
+    await stealthAfterWindow();
     return {targetId};
   }
 
