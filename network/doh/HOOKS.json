@@ -72,15 +72,6 @@
   "function": "",
   "kind": "rewrite",
   "form": "declared-value",
-  "line": "  value: 30000  # STEALTH-HOOK(network/doh)",
-  "removed": "  value: 1500",
-  "test": "node:juggler/tests/a_proxied_doh_lookup_has_the_trr_only_timeout.test.mjs#the hook is on the value line of the pref of Mozilla, which is declared nowhere else"
- },
- {
-  "file": "modules/libpref/init/StaticPrefList.yaml",
-  "function": "",
-  "kind": "rewrite",
-  "form": "declared-value",
   "line": "  value: false  # STEALTH-HOOK(network/doh)",
   "removed": "  value: true",
   "test": "node:juggler/tests/etc_hosts_exclusion_is_off.test.mjs#with network.trr.exclude-etc-hosts=false the hosts file is never read"
@@ -150,6 +141,14 @@
   "file": "netwerk/dns/TRR.cpp",
   "function": "nsresult TRR::SendHTTPRequest() {",
   "kind": "add",
+  "form": "scope",
+  "line": "  StealthRequestTRRModeScope trrScope(mRec);  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthRequestTRRMode.TheTimeoutOfTheDoHRequestOfARecordOfTheSessionIsTheOneOfTheModeTRROnly"
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "nsresult TRR::SendHTTPRequest() {",
+  "kind": "add",
   "form": "anchor",
   "line": "  if (StealthTRRApplyContext(mOriginSuffix, channel, &rv)) return rv;  // STEALTH-HOOK(network/doh)",
   "test": "gtest:TestStealthTRRContext.TheRequestOfAContextGivesItsChannelTheContext",
@@ -166,12 +165,53 @@
   "test": "gtest:TestStealthTRRContext.TheCachedConnectionInfoServesOnlyTheDefaultContextBehindThePref"
  },
  {
+  "file": "netwerk/dns/TRRService.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthRequestTRRMode.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthRequestTRRMode.TheTimeoutOfTheDoHRequestOfARecordOfTheSessionIsTheOneOfTheModeTRROnly"
+ },
+ {
+  "file": "netwerk/dns/TRRService.cpp",
+  "function": "uint32_t TRRService::GetRequestTimeout() {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "  if (StealthRequestResolverMode(mMode) == nsIDNSService::MODE_TRRONLY) {  // STEALTH-HOOK(network/doh)",
+  "removed": "  if (mMode == nsIDNSService::MODE_TRRONLY) {",
+  "test": "gtest:TestStealthRequestTRRMode.TheTimeoutOfTheDoHRequestOfARecordOfTheSessionIsTheOneOfTheModeTRROnly"
+ },
+ {
+  "file": "netwerk/dns/moz.build",
+  "function": "EXPORTS.mozilla.net += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "EXPORTS.mozilla.net += [\"StealthRequestTRRMode.h\"]  # STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
+ },
+ {
   "file": "netwerk/dns/moz.build",
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"StealthSessionResolver.cpp\", \"StealthTRRRequest.cpp\"]  # STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.TheRequestOfAContextGivesItsChannelTheContext"
+  "line": "UNIFIED_SOURCES += [\"StealthRequestTRRMode.cpp\", \"StealthSessionResolver.cpp\", \"StealthTRRRequest.cpp\"]  # STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
+ },
+ {
+  "file": "netwerk/dns/nsDNSService2.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthRequestTRRMode.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
+ },
+ {
+  "file": "netwerk/dns/nsDNSService2.cpp",
+  "function": "nsDNSService::GetCurrentTrrMode(nsIDNSService::ResolverMode* aMode) {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthRequestTRRMode(aMode)) return NS_OK;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
@@ -434,6 +474,14 @@
  },
  {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "function": "nsresult nsHttpChannel::MaybeUseHTTPSRRForUpgrade(bool aShouldUpgrade,",
+  "kind": "add",
+  "form": "scope",
+  "line": "  StealthRequestTRRModeScope trrScope(this);  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/test_a_proxied_request_is_upgraded_by_the_https_record_as_retail_in_trr_mode_3_e2e.py::test_a_navigation_to_an_http_origin_with_an_https_record_is_upgraded_behind_a_proxy_as_retail_does"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
   "function": "void nsHttpChannel::MaybeResolveProxyAndBeginConnect() {",
   "kind": "rewrite",
   "form": "wrap-expression",
@@ -452,11 +500,27 @@
  {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
   "function": "nsresult nsHttpChannel::BeginConnect() {",
+  "kind": "add",
+  "form": "scope",
+  "line": "  StealthRequestTRRModeScope trrScope(this);  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_e2e.py::test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_does"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "function": "nsresult nsHttpChannel::BeginConnect() {",
   "kind": "rewrite",
   "form": "wrap-expression",
   "line": "      StealthChannelAsksForTheRecordInATunnel(this, mConnectionInfo, !mConnectionInfo->UsingConnect()) && canUseHTTPSRRonNetwork(trrEnabled) &&  // STEALTH-HOOK(network/doh)",
   "removed": "      !mConnectionInfo->UsingConnect() && canUseHTTPSRRonNetwork(trrEnabled) &&",
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "function": "void nsHttpChannel::MaybeStartDNSPrefetch() {",
+  "kind": "add",
+  "form": "scope",
+  "line": "  StealthRequestTRRModeScope trrScope(this);  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
  },
  {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
