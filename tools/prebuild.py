@@ -496,9 +496,42 @@ def blank(text: str, rx=CLEAN_C) -> str:
 CLEAN_RS = re.compile(r'//[^\n]*|/\*.*?\*/|r(#*)".*?"\1|"(?:\\.|[^"\\])*"', re.S)
 
 
+# A `/` opens a regular expression unless the token before it ends an operand (then it divides).
+JS_REGEX = re.compile(r"/(?![*/])(?:\\[^\n]|\[(?:\\[^\n]|[^\]\\\n])*\]|[^/\\\[\n])+/[A-Za-z]*")
+JS_TOKEN = re.compile(r"[\w$]+|\s+|.", re.S)
+JS_REGEX_KEYWORDS = frozenset(("return typeof instanceof in of new delete void throw case do else yield await").split())
+
+
+def blank_js(text: str) -> str:
+    """The text with JS comments, strings, templates and regular expression literals turned to spaces,
+    every offset and every newline where it was."""
+    out, i, operand = [], 0, False          # operand: the last token ends a value, so a `/` divides
+    while i < len(text):
+        c = text[i]
+        m = CLEAN_JS.match(text, i) if c in "/\"'`" else None
+        if m:                               # a comment keeps `operand`; a string or template ends a value
+            operand = operand if c == "/" else True
+        elif c == "/" and not operand:
+            m = JS_REGEX.match(text, i)
+            operand = bool(m)
+        if m:
+            out.append(_blank_match(m))
+            i = m.end()
+            continue
+        tok = JS_TOKEN.match(text, i).group(0)
+        if not tok.isspace():
+            word = tok[0].isalnum() or tok[0] in "_$"
+            operand = tok not in JS_REGEX_KEYWORDS if word else tok in ")]}" or (tok in "+-" and text[i - 1:i] == tok)    # `)`, `++`
+        out.append(tok)
+        i += len(tok)
+    return "".join(out)
+
+
 def blank_for(path: str, text: str) -> str:
     e = ext_of(path)
-    return blank(text, CLEAN_JS if e in JS_EXT else (CLEAN_RS if e in RS_EXT else CLEAN_C))
+    if e in JS_EXT:
+        return blank_js(text)
+    return blank(text, CLEAN_RS if e in RS_EXT else CLEAN_C)
 
 
 def line_starts(text: str) -> list:
@@ -845,7 +878,7 @@ JS_DECL = [
 
 
 def js_decls(path: str, text: str, names) -> list:
-    clean = blank(text, CLEAN_JS)
+    clean = blank_js(text)
     alt = "|".join(re.escape(n) for n in names)
     out = []
     for pat in JS_DECL:
@@ -1209,7 +1242,7 @@ def _check_js_links(proj: Project, hosts: list, extra: set) -> list:
         text = proj.read(p)
         if text is None:
             continue
-        clean = blank(text, CLEAN_JS)
+        clean = blank_js(text)
         ls = line_starts(text)
         for ln, raw in proj.added_lines(p):
             if not re.search(r"[Ss]tealth", raw):
