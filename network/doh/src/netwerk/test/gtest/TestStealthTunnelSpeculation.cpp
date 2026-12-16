@@ -40,6 +40,7 @@
 #include "nsIProtocolProxyService.h"
 #include "nsNetCID.h"
 #include "nsProxyInfo.h"
+#include "nsQueryObject.h"
 #include "nsServiceManagerUtils.h"
 #include "nsString.h"
 #include "nsTArray.h"
@@ -473,9 +474,11 @@ TEST(StealthTunnelSpeculation, TheGuardMakesTheTransactionOnlyForTheTunnelOfAnHt
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
   RefPtr<SpeculativeTransaction> first = made(ci);
   ASSERT_TRUE(first);
-  EXPECT_FALSE(StealthTunnelSpeculationFor(first.get()));
+  RefPtr<SpeculativeTransaction> madeOverFirst = StealthTunnelSpeculationFor(first.get());
+  EXPECT_FALSE(madeOverFirst);
   RefPtr<FallbackTransaction> fallback = new FallbackTransaction(ci, nullptr, 0, nullptr);
-  EXPECT_FALSE(StealthTunnelSpeculationFor(fallback.get()));
+  RefPtr<SpeculativeTransaction> madeOverFallback = StealthTunnelSpeculationFor(fallback.get());
+  EXPECT_FALSE(madeOverFallback);
 
   // It stands for the transaction it replaces: the connection info, the caps, and the limits that came with it.
   RefPtr<SpeculativeTransaction> source =

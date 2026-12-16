@@ -127,12 +127,12 @@
   "netwerk/protocol/http/StealthConnectTarget.h": "7c8ffb282d7391ba89aa791136ce7eda7e0f1d216ab496d69bbbf6390e3027aa",
   "netwerk/protocol/http/StealthTunnelSpeculation.cpp": "0b247e1bf6ec9d319efbd0ddc3e91926487b65a32b46bce4980c6c9178464e6b",
   "netwerk/protocol/http/StealthTunnelSpeculation.h": "c962013c3edd1141f485204ea392b082563fe163fd5034f80f8309aaf57ed397",
-  "netwerk/test/gtest/TestStealthConnectTarget.cpp": "b7d5af1df39acf9e60ec53b64690c5a43dba3b8f79597ac865d1d26a10242aca",
+  "netwerk/test/gtest/TestStealthConnectTarget.cpp": "0b4ea658056d587e2d8889c3a67c2b17ad353fbe6c9ca907d8beb0a31fd80a74",
   "netwerk/test/gtest/TestStealthHandshakeDonePriority.cpp": "02ec44f6cd0ab03e9dd8c35473f70489af0fce2510af699423916a9fe1a07fde",
-  "netwerk/test/gtest/TestStealthRequestTRRMode.cpp": "3c5976837a182f85edd8624f1e5beb28a74127c19e24d764325e535cd3a1e901",
+  "netwerk/test/gtest/TestStealthRequestTRRMode.cpp": "4ffa10ac37db1f0c9b87a7c6895e6c361575334fbe26930a0a2d8db93c8d6d02",
   "netwerk/test/gtest/TestStealthSessionResolver.cpp": "38c49a177e81eaed7f5d257dde951cafeab36b8a7a341737ed75ca8d51cb5fa0",
   "netwerk/test/gtest/TestStealthTRRContext.cpp": "d62d56615692aaff27acb46ec9fcd98a0930397d0584ae8c6a1582148c850a1b",
-  "netwerk/test/gtest/TestStealthTunnelSpeculation.cpp": "556939206a5d539d8c83cef5c829cb70233bc75b0a08c88c52cfcb324291d825",
+  "netwerk/test/gtest/TestStealthTunnelSpeculation.cpp": "746ee12fd40dcfabce0fcd5be0444aab506d6f22e4e36c49ca791f3519ba7ac5",
   "netwerk/test/unit/test_stealth_speculative_connect_dns_strategy.js": "01e5bb57d6999e17ed8964d2f2031fc3f6d08cebac80ab5d9713769430969bbd",
   "netwerk/test/unit/xpcshell-stealth.toml": "699d99bc6f7ed98c41686f656f36bb5288762ef2fcf2f0bd7c07b8c56ce597be",
   "toolkit/components/parentalcontrols/StealthParentalControls.h": "4e62c95f972c0986b97b9da4bc59d02caa262d87de701ba176ab9153f816e266",
@@ -295,14 +295,14 @@
    "added": 3,
    "removed": 1,
    "hunks": 2,
+   "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "include of StealthRequestTRRMode.h; TRRService::GetRequestTimeout (the mode compared with MODE_TRRONLY)",
    "notes": "A DoH request of a record whose lookup goes to the session's DoH takes the timeout of the TRR-only mode: TRRService::GetRequestTimeout compares the mode of the request in hand (StealthRequestResolverMode, StealthRequestTRRMode.cpp) where Mozilla compares the global one; any other request keeps Mozilla's value.",
    "verifier": {
     "changed": [],
     "why": "Written from the diff against the tag."
-   },
-   "inline_logic_lines": 0
+   }
   },
   {
    "file": "netwerk/dns/moz.build",
@@ -329,14 +329,14 @@
    "added": 3,
    "removed": 0,
    "hunks": 2,
+   "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "include of StealthRequestTRRMode.h; nsDNSService::GetCurrentTrrMode (first statement)",
    "notes": "Inside the scope of a request whose lookup goes to the session's DoH (StealthRequestTRRModeScope) nsDNSService::GetCurrentTrrMode answers MODE_TRRONLY, the mode of the request in hand, where Mozilla answers the global one; outside a scope, and in the scope of a request that is not the session's, Mozilla's answer stands.",
    "verifier": {
     "changed": [],
     "why": "Written from the diff against the tag."
-   },
-   "inline_logic_lines": 0
+   }
   },
   {
    "file": "netwerk/dns/nsHostResolver.cpp",

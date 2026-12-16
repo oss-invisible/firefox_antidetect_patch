@@ -33,6 +33,7 @@
 #include "mozilla/SpinEventLoopUntil.h"
 #include "mozilla/gtest/MozAssertions.h"
 #include "mozilla/net/ClassOfService.h"
+#include "mozilla/net/StealthTRRContext.h"
 #include "nsComponentManagerUtils.h"
 #include "nsContentUtils.h"
 #include "nsHttp.h"
@@ -1319,13 +1320,15 @@ TEST(StealthConnectTarget, TheGuardDropsASpeculativeTunnelToALocalLiteralAndGive
   RefPtr<SpeculativeTransaction> allowed = new SpeculativeTransaction(local, nullptr, 0, nullptr, false);
   allowed->SetAllow1918(true);
   EXPECT_FALSE(StealthConnectLiteralIsRefused(local, true));
-  EXPECT_TRUE(StealthTunnelSpeculationFor(allowed.get()));
+  RefPtr<SpeculativeTransaction> tunnelOfAllowed = StealthTunnelSpeculationFor(allowed.get());
+  EXPECT_TRUE(tunnelOfAllowed);
   nsHttpConnectionInfo* pub = k.Conn(k.Proxy("https", "192.168.200.1"), "origin.test");
   StealthConnectSettle(pub, "203.0.113.7"_ns);
   // A public literal is not dropped by the ban. The tunnel to it is given to the transaction that drives it (StealthTunnelSpeculationFor),
   // which the guard hands to the manager: that call needs a manager, and TestStealthTunnelSpeculation.cpp runs it with the real one.
   RefPtr<SpeculativeTransaction> pubTrans = new SpeculativeTransaction(pub, nullptr, 0, nullptr, false);
-  EXPECT_TRUE(StealthTunnelSpeculationFor(pubTrans.get()));
+  RefPtr<SpeculativeTransaction> tunnelOfPub = StealthTunnelSpeculationFor(pubTrans.get());
+  EXPECT_TRUE(tunnelOfPub);
   // No literal and nothing to look up (a SOCKS proxy): Mozilla's code goes on.
   EXPECT_FALSE(pending(k.Conn(k.Proxy("socks", "192.168.200.1"), "origin.test"), Nothing()));
 }

@@ -137,7 +137,8 @@ already_AddRefed<nsIChannel> ChannelOfContext(uint32_t aUserContextId) {
   }
   OriginAttributes attrs;
   attrs.mUserContextId = aUserContextId;
-  EXPECT_NS_SUCCEEDED(channel->LoadInfo()->SetOriginAttributes(attrs));
+  nsCOMPtr<nsILoadInfo> loadInfo = channel->LoadInfo();
+  EXPECT_NS_SUCCEEDED(loadInfo->SetOriginAttributes(attrs));
   return channel.forget();
 }
 
