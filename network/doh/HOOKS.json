@@ -195,7 +195,7 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"StealthRequestTRRMode.cpp\", \"StealthSessionResolver.cpp\", \"StealthTRRRequest.cpp\"]  # STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
+  "test": "gtest:TestStealthTRRContext.TheRequestOfAContextGivesItsChannelTheContext"
  },
  {
   "file": "netwerk/dns/nsDNSService2.cpp",
