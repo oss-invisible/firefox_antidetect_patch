@@ -259,8 +259,21 @@
    "hunks": 3,
    "inline_logic_lines": 0,
    "hookable": "movable",
-   "anchor": "include of StealthTRRContext.h; TRR::SendHTTPRequest (the channel's load info; the cached connection info)",
-   "notes": "The DoH request leaves by the proxy of the context of the lookup that caused it: the channel's load info carries that context, and the cached default connection info (network.trr.async_connInfo, off in a release) is not used for another context.",
+   "anchor": "include of StealthTRRContext.h; TRR::SendHTTPRequest (the scope of the TRR mode of the request, first statement; the channel's load info; the cached connection info)",
+   "notes": "The DoH request leaves by the proxy of the context of the lookup that caused it: the channel's load info carries that context, and the cached default connection info (network.trr.async_connInfo, off in a release) is not used for another context. The request of a record whose lookup goes to the session's DoH opens the scope of its TRR mode at the head of TRR::SendHTTPRequest (StealthRequestTRRModeScope, StealthRequestTRRMode.cpp), so the timeout of its DoH request is the TRR-only one.",
+   "verifier": {
+    "changed": [],
+    "why": "Written from the diff against the tag."
+   }
+  },
+  {
+   "file": "netwerk/dns/TRRService.cpp",
+   "category": "other",
+   "feature": "doh-trr-context",
+   "prefs": [],
+   "hookable": "already-hook",
+   "anchor": "include of StealthRequestTRRMode.h; TRRService::GetRequestTimeout (the mode compared with MODE_TRRONLY)",
+   "notes": "A DoH request of a record whose lookup goes to the session's DoH takes the timeout of the TRR-only mode: TRRService::GetRequestTimeout compares the mode of the request in hand (StealthRequestResolverMode, StealthRequestTRRMode.cpp) where Mozilla compares the global one; any other request keeps Mozilla's value.",
    "verifier": {
     "changed": [],
     "why": "Written from the diff against the tag."
@@ -276,8 +289,21 @@
    "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "moz.build after the closing bracket",
-   "notes": "Compiles StealthSessionResolver.cpp.",
+   "anchor": "moz.build after the closing bracket of EXPORTS.mozilla.net and of UNIFIED_SOURCES",
+   "notes": "Compiles StealthRequestTRRMode.cpp, StealthSessionResolver.cpp and StealthTRRRequest.cpp, and exports StealthRequestTRRMode.h (netwerk/ipc/StealthTRRContext.h, which nsHttpChannel.cpp includes, reaches it as mozilla/net/StealthRequestTRRMode.h).",
+   "verifier": {
+    "changed": [],
+    "why": "Written from the diff against the tag."
+   }
+  },
+  {
+   "file": "netwerk/dns/nsDNSService2.cpp",
+   "category": "other",
+   "feature": "doh-trr-context",
+   "prefs": [],
+   "hookable": "already-hook",
+   "anchor": "include of StealthRequestTRRMode.h; nsDNSService::GetCurrentTrrMode (first statement)",
+   "notes": "Inside the scope of a request whose lookup goes to the session's DoH (StealthRequestTRRModeScope) nsDNSService::GetCurrentTrrMode answers MODE_TRRONLY, the mode of the request in hand, where Mozilla answers the global one; outside a scope, and in the scope of a request that is not the session's, Mozilla's answer stands.",
    "verifier": {
     "changed": [],
     "why": "Written from the diff against the tag."
