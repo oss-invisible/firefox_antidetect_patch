@@ -960,11 +960,15 @@ class Reads:
         self.waits.append(seconds)
 
 
+BROKEN = "broken"  # an outcome of GhBoundary: the answer starts (200) and the stream drops before the body is whole
+STREAM_ERROR = b"stream error: stream ID 1; CANCEL; received from peer"
+
+
 class GhBoundary:
     """The world seen from the two places where the code meets the outside: `subprocess.run` running `gh`, and `time.sleep`. Both are replaced inside `with`, and
     restored when it ends. The fake `gh` reads its command as gh does (the URL, `--include` or not, the Accept header), asks the world's fake, and prints what gh
     prints: the body, and with `--include` the status line and the headers before it. `plan` is {path: n -> None (the world answers) | (status, retry_after or None)
-    | 0 (no answer at all)}, n counting the asks of that path from 1. `asked` counts the asks of every path, `waits` is what `time.sleep` was asked."""
+    | 0 (no answer at all) | BROKEN (a 200 status line and half of the body, then the stream drops and `gh` exits with an error)}, n counting the asks of that path from 1. `asked` counts the asks of every path, `waits` is what `time.sleep` was asked."""
 
     def __init__(self, world: World, plan=None):
         self.fake, self.plan, self.asked, self.waits = world.fake(), plan or {}, {}, []
@@ -997,6 +1001,9 @@ class GhBoundary:
             kind = pg.ZIP if path.endswith("/zip") and "/artifacts/" in path else pg.JSON
         n = self.asked[path] = self.asked.get(path, 0) + 1
         outcome = self.plan[path](n) if path in self.plan else None
+        broken = outcome == BROKEN
+        if broken:
+            outcome = None
         body = b""
         if outcome is None:
             try:
@@ -1012,6 +1019,8 @@ class GhBoundary:
                 outcome = (error.status, None)
         if outcome is None:
             head, code, stderr = (b"HTTP/2.0 200 OK\nContent-Type: x\r\n\r\n" if include else b""), 0, b""
+            if broken:
+                body, code, stderr = body[:len(body) // 2], 1, STREAM_ERROR
         elif isinstance(outcome, int):  # no answer at all
             head, body, code, stderr = b"", b"", 1, b"error connecting to api.github.com"
         else:
@@ -1105,6 +1114,52 @@ def test_no_answer_at_all_is_tried_again():
     assert gh.waits == [5] and len(lines) == 1 and "no answer" in lines[0] and "attempt 1 of 4" in lines[0], "waited %s, said %r" % (gh.waits, err)
 
 
+def test_an_answer_that_breaks_off_after_its_200_is_tried_again():
+    world = World()
+    gh = GhBoundary(world, {JOBS_OF_BUILD: lambda n: BROKEN if n == 1 else None})
+    code, err, outputs, _ = run_verify(world, gh)
+    assert code == 0, "exit code %s, not 0: %s" % (code, err)
+    assert outputs["build_run_id"] == str(GOOD_RUN), outputs
+    lines = retry_lines(err)
+    assert len(lines) == 1 and JOBS_OF_BUILD in lines[0] and "no answer" in lines[0] and "attempt 1 of 4" in lines[0], "the retry line: %r (stderr %r)" % (lines, err)
+    assert gh.waits == [5], "the clock recorded %s, not [5]" % gh.waits
+    assert gh.asked[JOBS_OF_BUILD] >= 2, gh.asked
+
+
+def test_an_answer_that_breaks_off_after_its_200_four_times_is_exit_2_with_what_gh_said():
+    world = World()
+    gh = GhBoundary(world, {JOBS_OF_BUILD: lambda n: BROKEN})
+    code, err, outputs, _ = run_verify(world, gh)
+    assert code == 2 and not outputs, "exit code %s, not 2: %s" % (code, err)
+    last = err.splitlines()[-1]
+    assert last.startswith("FAIL could not read the proof") and JOBS_OF_BUILD in last and "after 4 attempts" in last and STREAM_ERROR.decode() in last, err
+    assert gh.asked[JOBS_OF_BUILD] == 4, "the endpoint was asked %s times, not 4" % gh.asked[JOBS_OF_BUILD]
+    assert gh.waits == [5, 15, 45], "the clock recorded %s, not [5, 15, 45]" % gh.waits
+
+
+def test_a_file_that_breaks_off_after_its_200_is_tried_again_and_dest_gets_the_whole_body_only():
+    for accept, path in ((pg.ASSET, pg.ASSET_BYTES.format(repo=REPO, id=882470000)), (pg.ZIP, pg.ARTIFACT_ZIP.format(repo=REPO, id=GOOD_RUN * 100))):
+        world = World()
+        whole = world.fake().blobs[path]
+        with tempfile.TemporaryDirectory() as folder:
+            dest = Path(folder) / "archive.bin"
+            with GhBoundary(world, {path: lambda n: BROKEN if n == 1 else None}) as gh:
+                assert pg.gh_api(path, accept=accept, dest=dest) is None
+            assert gh.asked[path] == 2 and gh.waits == [5], "%s: asked %s, waited %s" % (accept, gh.asked[path], gh.waits)
+            assert dest.read_bytes() == whole, "%s: dest holds %d bytes, not the whole body of %d" % (accept, dest.stat().st_size, len(whole))
+            assert sorted(p.name for p in Path(folder).iterdir()) == ["archive.bin"], "%s: a .part file was left" % accept
+        with tempfile.TemporaryDirectory() as folder:
+            dest = Path(folder) / "archive.bin"
+            with GhBoundary(world, {path: lambda n: BROKEN}) as gh:
+                try:
+                    pg.gh_api(path, accept=accept, dest=dest)
+                except pg.ApiError as error:
+                    assert error.status == 0 and "after 4 attempts" in error.message, (error.status, error.message)
+                else:
+                    raise AssertionError("%s: four broken bodies did not raise" % accept)
+            assert gh.asked[path] == 4 and not dest.exists(), "%s: asked %s, dest exists %s" % (accept, gh.asked[path], dest.exists())
+
+
 HEAD = b"HTTP/2.0 200 OK\n" + b"Retry-After: 3\r\nX-A: b\r\n" + b"\r\n"
 
 
@@ -1179,6 +1234,14 @@ def test_the_transport_gives_the_status_and_the_retry_after_of_an_error():
     assert error.status == 404 and error.retry_after is None, "the status comes from stderr when there is no status line: %s" % error.status
     with gh_says(b"HTTP/2.0 200 OK\n\r\n{}", 0):
         assert pg.gh_once("repos/x/y") == {}, "an answer with no header besides the status line"
+
+
+def test_the_transport_gives_status_0_to_a_200_whose_stream_broke_off_and_keeps_what_gh_said():
+    for accept, name in ((pg.JSON, None), (pg.ASSET, "archive.bin")):
+        with tempfile.TemporaryDirectory() as folder:
+            with gh_says(b"HTTP/2.0 200 OK\nRetry-After: 3\r\n\r\n{\"a\"", 1, STREAM_ERROR):
+                error = once_error(accept, Path(folder) / name if name else None)
+        assert error.status == 0 and error.retry_after == 3 and STREAM_ERROR.decode() in error.message, "%s: a 200 whose stream broke off is no answer: %s %s" % (accept, error.status, error.message)
 
 
 def test_the_retry_after_is_the_seconds_or_the_seconds_to_its_date():

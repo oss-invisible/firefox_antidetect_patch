@@ -40,7 +40,8 @@ Every read of a list is whole (page by page until a page is short) or by exact n
 accept, dest)` (`gh_api`, which the tests replace), and `gh_api` asks `gh_once`, the only place that runs `gh`. Exit codes: 0 green, 1 a refusal (the line starts
 with FAIL and says where, what it saw, what it expected, how to fix), 2 a read that could not be made (never a pass). A read that GitHub answers with 500, 502, 503
 or 504, or that gets no answer, is tried 4 times in all, waiting 5, 15 and 45 s, or the Retry-After of GitHub (at most 60 s; a longer one is not waited); a 4xx is
-never tried again; exit 2 comes only after the last attempt.
+never tried again; exit 2 comes only after the last attempt. An answer that did not arrive whole is no answer: a status line of 2xx followed by a `gh` that exits with an
+error (the stream dropped while the body was read) counts as status 0 and is tried again like it.
 """
 from __future__ import annotations
 
@@ -141,19 +142,23 @@ def retry_after_of(value, now=None):
 
 
 def failure(path: str, done, status: int, headers: dict) -> ApiError:
-    """The error of a `gh api` that exited with an error, or that printed no header block."""
+    """The error of a `gh api` that exited with an error, or that printed no header block. A 2xx status line is not an answer when `gh` then failed (the stream
+    broke off while the body was read): the status is 0, no answer, and the message keeps what `gh` said."""
     said = done.stderr.decode("utf-8", "replace").strip()
     if not status:
         found = re.search(r"HTTP (\d{3})", said)
         status = int(found.group(1)) if found else 0
-    return ApiError(path, status, said[-300:] or "gh printed no answer", retry_after_of(headers.get("retry-after")))
+    message = said[-300:] or "gh printed no answer"
+    if 200 <= status < 300:
+        message, status = "the answer broke off after its %d status line (%s)" % (status, message), 0
+    return ApiError(path, status, message, retry_after_of(headers.get("retry-after")))
 
 
 def gh_once(path: str, query=None, accept: str = JSON, dest=None):
     """One try of a read, the only place that runs `gh` (GH_TOKEN from the environment; `--include` prints the status line and headers before the body). JSON:
     the parsed answer. RAW: the bytes of a file of the contents API. ASSET and ZIP: the bytes written to `dest` (a release asset is asked as
     application/octet-stream, which `gh` follows to the storage without sending the token on); `gh` writes to `<dest>.part`, and `dest` gets the body alone.
-    An error exit is an ApiError (status 0: no HTTP answer reached us) with the Retry-After of the answer."""
+    An error exit is an ApiError (status 0: no HTTP answer reached us, which includes a 2xx status line whose body broke off) with the Retry-After of the answer."""
     url = path + ("?" + urllib.parse.urlencode(query) if query else "")
     header = {JSON: "application/vnd.github+json", RAW: "application/vnd.github.raw+json", ASSET: "application/octet-stream", ZIP: "application/vnd.github+json"}[accept]
     command = ["gh", "api", "--include", url, "-H", "Accept: " + header]
