@@ -132,7 +132,7 @@
   "netwerk/test/gtest/TestStealthRequestTRRMode.cpp": "4ffa10ac37db1f0c9b87a7c6895e6c361575334fbe26930a0a2d8db93c8d6d02",
   "netwerk/test/gtest/TestStealthSessionResolver.cpp": "38c49a177e81eaed7f5d257dde951cafeab36b8a7a341737ed75ca8d51cb5fa0",
   "netwerk/test/gtest/TestStealthTRRContext.cpp": "d62d56615692aaff27acb46ec9fcd98a0930397d0584ae8c6a1582148c850a1b",
-  "netwerk/test/gtest/TestStealthTunnelSpeculation.cpp": "746ee12fd40dcfabce0fcd5be0444aab506d6f22e4e36c49ca791f3519ba7ac5",
+  "netwerk/test/gtest/TestStealthTunnelSpeculation.cpp": "f1931f98c7bd8085b95708fa01091e55f9fe81e6f15c3949045c8f356f05c1ad",
   "netwerk/test/unit/test_stealth_speculative_connect_dns_strategy.js": "01e5bb57d6999e17ed8964d2f2031fc3f6d08cebac80ab5d9713769430969bbd",
   "netwerk/test/unit/xpcshell-stealth.toml": "699d99bc6f7ed98c41686f656f36bb5288762ef2fcf2f0bd7c07b8c56ce597be",
   "toolkit/components/parentalcontrols/StealthParentalControls.h": "4e62c95f972c0986b97b9da4bc59d02caa262d87de701ba176ab9153f816e266",

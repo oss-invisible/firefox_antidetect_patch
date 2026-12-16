@@ -25,6 +25,7 @@
 #include "SpeculativeTransaction.h"
 #include "StealthConnectTarget.h"
 #include "StealthTunnelSpeculation.h"
+#include "mozilla/Components.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
 #include "nsAHttpConnection.h"
@@ -36,8 +37,10 @@
 #include "nsHttpHandler.h"
 #include "nsHttpRequestHead.h"
 #include "nsHttpResponseHead.h"
+#include "nsIDNSService.h"
 #include "nsIProtocolHandler.h"
 #include "nsIProtocolProxyService.h"
+#include "nsIProxyInfo.h"
 #include "nsNetCID.h"
 #include "nsProxyInfo.h"
 #include "nsQueryObject.h"
@@ -301,6 +304,15 @@ Exchange SpeculateThroughALoopbackProxy(const nsACString& aAuthorization, const 
   Exchange out;
   InitHttp();
   PrefGuard force("network.dns.forceResolve", "203.0.113.7"_ns);
+  // The browser has the DNS service, created on the main thread before any speculative connection. Off the main thread
+  // nsDNSService::GetSingleton does not create it and gives null (nsDNSService2.cpp:823-825), and the lookup of the origin
+  // (StealthConnectLookup::Start, StealthConnectTarget.cpp) asks for it on the socket thread, as Mozilla does in
+  // DnsAndConnectSocket.cpp: here nothing has created it yet, so it is created first, as the browser does.
+  nsCOMPtr<nsIDNSService> dns = mozilla::components::DNS::Service();
+  if (!dns) {
+    ADD_FAILURE() << "the DNS service was not created on the main thread";
+    return out;
+  }
   LoopbackProxy proxy;
   if (!proxy.Listen()) {
     ADD_FAILURE() << "no socket to listen on";
@@ -411,10 +423,12 @@ TEST(StealthTunnelSpeculation, TheHookSaysATunnelSpeculationDrivesTheConnectAndG
   }
 
   // The argument of the hook is Mozilla's expression of the branch of the idle connections, `FirstHopSSL() && !UsingConnect()`. For a
-  // tunnel to a plain-text origin behind an HTTP proxy that is asked to tunnel every scheme (RESOLVE_ALWAYS_TUNNEL) FirstHopSSL is false,
-  // so Mozilla's value is false and nothing but the hook can say that the transaction drives the CONNECT; for every transaction of Mozilla
-  // it stays false.
-  nsProxyInfo* alwaysTunnel = k.Proxy("http", "gw.test", 8080, ""_ns, nsIProtocolProxyService::RESOLVE_ALWAYS_TUNNEL);
+  // tunnel to a plain-text origin behind an HTTP proxy FirstHopSSL is false, so Mozilla's value is false and nothing but the hook can say
+  // that the transaction drives the CONNECT; for every transaction of Mozilla it stays false. The proxy carries the nsIProxyInfo flag
+  // ALWAYS_TUNNEL_VIA_PROXY, as the browser gives it to every http/https proxy of the session (juggler/SessionRoute.js, tunnelFlagFor);
+  // necko turns it into the resolve flag RESOLVE_ALWAYS_TUNNEL (nsProtocolProxyService.cpp, NewProxyInfo_Internal), which makes
+  // UsingConnect() true (nsHttpConnectionInfo.cpp).
+  nsProxyInfo* alwaysTunnel = k.Proxy("http", "gw.test", 8080, ""_ns, nsIProxyInfo::ALWAYS_TUNNEL_VIA_PROXY);
   nsHttpConnectionInfo* plainTunnel = k.Conn(alwaysTunnel, "origin.test", false);
   ASSERT_TRUE(plainTunnel->UsingConnect());
   ASSERT_FALSE(plainTunnel->FirstHopSSL());
@@ -457,8 +471,9 @@ TEST(StealthTunnelSpeculation, TheGuardMakesTheTransactionOnlyForTheTunnelOfAnHt
     // The tunnel is the request of an https origin; a plain-text one through an HTTP proxy is the absolute URI, no tunnel.
     EXPECT_FALSE(made(k.Conn(k.Proxy(type), "origin.test", false))) << type;
   }
-  // Behind an HTTP proxy the resolve flags ask for a tunnel whatever the scheme (RESOLVE_ALWAYS_TUNNEL): it is one.
-  nsProxyInfo* alwaysTunnel = k.Proxy("http", "gw.test", 8080, ""_ns, nsIProtocolProxyService::RESOLVE_ALWAYS_TUNNEL);
+  // An HTTP proxy that carries the nsIProxyInfo flag ALWAYS_TUNNEL_VIA_PROXY (necko turns it into the resolve flag RESOLVE_ALWAYS_TUNNEL)
+  // tunnels whatever the scheme of the origin: it is one.
+  nsProxyInfo* alwaysTunnel = k.Proxy("http", "gw.test", 8080, ""_ns, nsIProxyInfo::ALWAYS_TUNNEL_VIA_PROXY);
   EXPECT_TRUE(made(k.Conn(alwaysTunnel, "origin.test", false)));
   // No proxy, SOCKS, a MASQUE proxy, and the origin with a plain-text request: Mozilla's transaction stays.
   EXPECT_FALSE(made(k.Conn(nullptr, "origin.test")));

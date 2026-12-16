@@ -24,14 +24,14 @@
    "added": 1,
    "removed": 0,
    "hunks": 1,
+   "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "right after the try/catch around `await this.manager.onStartup(extraContext);` in ExperimentAPI #init, before `if (this.#firstStartupTimestamps) {`",
    "notes": "The end of ExperimentManager.onStartup, where Nimbus has put back the prefs of the enrolled experiments, is told to Juggler (StealthFirstPage.sys.mjs, stealthExperimentManagerStarted), whether onStartup succeeded or failed: the reply to the first Browser.newPage waits for it. Mozilla's line is unchanged.",
    "verifier": {
     "changed": [],
     "why": "Written from the diff against the tag."
-   },
-   "inline_logic_lines": 0
+   }
   },
   {
    "file": "toolkit/modules/FirstStartup.sys.mjs",
@@ -41,14 +41,14 @@
    "added": 1,
    "removed": 0,
    "hunks": 1,
+   "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "right after the if/else that ends the spin of the event loop in FirstStartup.init, before `if (AppConstants.MOZ_NORMANDY) {`",
    "notes": "The end of FirstStartup.init, with its final state, is told to Juggler (StealthFirstPage.sys.mjs, stealthFirstStartupEnded): on the first launch of a profile Browser.newPage opens no window before it, as the retail first window is opened after init has returned.",
    "verifier": {
     "changed": [],
     "why": "Written from the diff against the tag."
-   },
-   "inline_logic_lines": 0
+   }
   }
  ]
 }
