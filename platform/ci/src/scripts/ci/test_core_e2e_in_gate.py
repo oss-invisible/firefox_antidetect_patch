@@ -158,7 +158,7 @@ def cases() -> list:
     add("core e2e, verdict: the part of each leg is downloaded into core-e2e (one folder, <leg>.xml and <leg>.collected), of this run, and the core's main holds the skip judge, its list and "
         "the tests the rows name (a row's file has to exist under --root)",
         download.get("with", {}).get("path") == "core-e2e" and download["with"].get("merge-multiple") is True and "run-id" not in download["with"]
-        and core_main.get("repository") == "oss-invisible/core" and core_main.get("ref") == "main"
+        and core_main.get("repository") == "oss-invisible/core" and core_main.get("ref") == "${{ inputs.core_main }}"
         and {"scripts/ci_skips.py", "ci/allowed-skips.json", "/tests/"} <= set(core_main["sparse-checkout"].split())
         and jsteps.index(download) < jsteps.index(jstep))
     add("core e2e, verdict: each leg is judged by ci_skips.py of the core's MAIN with the list of main and the tests of main as the root (the branch's copy never judges), for its own system",

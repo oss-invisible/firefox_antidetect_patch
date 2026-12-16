@@ -32,6 +32,9 @@ import py_junit  # noqa: E402
 
 JOBS = ["published", "checks", "gate", "junit-py", "hook-tests-judge", "verdict"]
 OUTPUTS = ["series_commit", "num", "base_tag", "build_run_id", "gtest_filter", "assets"]
+# the three mains the run reads, pinned once by a step of `published` (scripts/ci/main_pins.py), and what every call is given
+PIN_OUTPUTS = ["series_main", "core_main", "wrapper_main"]
+PINS_GIVEN = {name: "${{ needs.published.outputs.%s }}" % name for name in PIN_OUTPUTS}
 # what release.yml's reuse path runs after the build, and the job of published-gate.yml that does it (the job that calls the same workflow, or has the same steps)
 MAPPED = {"checks": "checks", "gate-reuse": "gate", "junit-py": "junit-py", "hook-tests-judge-reuse": "hook-tests-judge"}
 # the jobs of that path that the proof has no use for, each with its reason
@@ -93,8 +96,12 @@ def problems(doc: dict, release: dict) -> list:
     verify = [s for s in published["steps"] if "published_gate.py verify" in str(s.get("run", ""))]
     if len(verify) != 1 or verify[0].get("id") != "verify" or "continue-on-error" in verify[0] or "|| true" in str(verify[0]["run"]) or "--event \"$EVENT\" --ref \"$REF\"" not in str(verify[0]["run"]):
         say("`published` does not run published_gate.py verify once, as the step `verify`, binding, with the event and the ref")
-    if published.get("outputs") != {name: "${{ steps.verify.outputs.%s }}" % name for name in OUTPUTS}:
-        say("the outputs of `published` are not %s, each from the step verify" % OUTPUTS)
+    if published.get("outputs") != {**{name: "${{ steps.verify.outputs.%s }}" % name for name in OUTPUTS}, **{name: "${{ steps.pins.outputs.%s }}" % name for name in PIN_OUTPUTS}}:
+        say("the outputs of `published` are not %s, each from the step verify, and %s, each from the step pins" % (OUTPUTS, PIN_OUTPUTS))
+    pins = [s for s in published["steps"] if "main_pins.py" in str(s.get("run", ""))]
+    if len(pins) != 1 or pins[0].get("id") != "pins" or "continue-on-error" in pins[0] or "|| true" in str(pins[0]["run"]) or "if" in pins[0] \
+            or '--series "$GITHUB_REPOSITORY"' not in str(pins[0]["run"]) or published["steps"].index(pins[0]) < 1:
+        say("`published` does not pin the three mains once, as the step `pins` (main_pins.py --series \"$GITHUB_REPOSITORY\"), binding, after the refusal of a run that is not a dispatch on main")
     # 3. the jobs of release.yml's reuse path
     reuse = reuse_path(release)
     for name in MAPPED:
@@ -122,16 +129,18 @@ def problems(doc: dict, release: dict) -> list:
             if sorted((theirs.get("secrets") or {})) != sorted((ours.get("secrets") or {})):
                 say("%s hands other secrets than release.yml's %s" % (target, source))
     # what each job is given
-    if (jobs["checks"].get("with") or {}) != {"wrapper_ref": "${{ inputs.wrapper_ref }}", "core_ref": "${{ inputs.core_ref }}"}:
-        say("checks is not given the wrapper_ref and core_ref of the run")
+    if (jobs["checks"].get("with") or {}) != {"wrapper_ref": "${{ inputs.wrapper_ref }}", "core_ref": "${{ inputs.core_ref }}", **PINS_GIVEN}:
+        say("checks is not given the wrapper_ref and core_ref of the run and the three mains `published` pinned")
     gate = jobs["gate"].get("with") or {}
     if gate.get("build_run_id") != "${{ needs.published.outputs.build_run_id }}" or gate.get("release_tag") != "${{ inputs.release_tag }}" or gate.get("seal_tag") != "${{ inputs.release_tag }}" \
-            or gate.get("base_tag") != "${{ needs.published.outputs.base_tag }}" or gate.get("core_ref") != "${{ inputs.core_ref }}" or gate.get("wrapper_ref") != "${{ inputs.wrapper_ref }}":
-        say("gate is not given the found build, the release as its seal and as release_tag, the base from `published`, and the core and wrapper of the run")
+            or gate.get("base_tag") != "${{ needs.published.outputs.base_tag }}" or gate.get("core_ref") != "${{ inputs.core_ref }}" or gate.get("wrapper_ref") != "${{ inputs.wrapper_ref }}" \
+            or any(gate.get(name) != value for name, value in PINS_GIVEN.items()):
+        say("gate is not given the found build, the release as its seal and as release_tag, the base from `published`, the core and wrapper of the run and the three mains `published` pinned")
     judge = jobs["hook-tests-judge"].get("with") or {}
     if judge.get("gtests") != "true" or judge.get("gtest_filter") != "${{ needs.published.outputs.gtest_filter }}" or judge.get("reuse_run_id") != "${{ needs.published.outputs.build_run_id }}" \
-            or judge.get("core_ref") != "${{ inputs.core_ref }}" or judge.get("wrapper_commit") != "${{ inputs.wrapper_ref }}" or judge.get("series_ref") != "${{ needs.published.outputs.series_commit }}":
-        say("hook-tests-judge is not given the gtests of the build run (reuse_run_id), its filter, the core and wrapper of the run and the series commit of the seal")
+            or judge.get("core_ref") != "${{ inputs.core_ref }}" or judge.get("wrapper_commit") != "${{ inputs.wrapper_ref }}" or judge.get("series_ref") != "${{ needs.published.outputs.series_commit }}" \
+            or any(judge.get(name) != value for name, value in PINS_GIVEN.items()):
+        say("hook-tests-judge is not given the gtests of the build run (reuse_run_id), its filter, the core and wrapper of the run, the series commit of the seal and the three mains `published` pinned")
     # 4. the graph
     for name in JOBS[1:]:
         if "published" not in ancestors(jobs, name):
@@ -195,6 +204,13 @@ def test_the_check_is_red_on_a_copy_that_lacks_each_condition():
     red(lambda d: d["jobs"]["gate"]["with"].pop("release_tag"), "gate is not given")
     red(lambda d: d["jobs"]["gate"].pop("needs"), "does not wait for `published`")
     red(lambda d: d["jobs"]["hook-tests-judge"]["with"].pop("series_ref"), "hook-tests-judge is not given")
+    # the three mains are pinned once, in `published`, and every call is given them: a call without one, a pin step that is gone or does not bind, an output that is gone
+    red(lambda d: d["jobs"]["checks"]["with"].pop("core_main"), "checks is not given")
+    red(lambda d: d["jobs"]["gate"]["with"].pop("series_main"), "gate is not given")
+    red(lambda d: d["jobs"]["hook-tests-judge"]["with"].update({"wrapper_main": "main"}), "hook-tests-judge is not given")
+    red(lambda d: d["jobs"]["published"]["steps"].pop(2), "pin the three mains")
+    red(lambda d: d["jobs"]["published"]["steps"][2].update({"continue-on-error": True}), "pin the three mains")
+    red(lambda d: d["jobs"]["published"]["outputs"].pop("wrapper_main"), "outputs of `published`")
     red(lambda d: d["jobs"]["verdict"].update({"needs": ["published", "checks"]}), "verdict does not wait")
     red(lambda d: d["jobs"]["verdict"].update({"if": "success()"}), "verdict does not wait")
     red(lambda d: d["jobs"]["verdict"]["steps"][0].update({"run": "echo fine"}), "first step of verdict")

@@ -71,7 +71,7 @@ def cases() -> list:
         "wrapper-refs" in jobs and refs.get("needs") == "plan" and order.index("wrapper-refs") == order.index("plan") + 1
         and "build" not in str(refs.get("needs")) and str(refs.get("runs-on")) == "ubuntu-24.04" and refs.get("permissions") == {"contents": "read"})
     ref_checkouts = [s["with"] for s in ref_steps if str(s.get("uses", "")).startswith("actions/checkout")]
-    ref_main = [w for w in ref_checkouts if w.get("ref") == "main"]
+    ref_main = [w for w in ref_checkouts if w.get("ref") == "${{ needs.plan.outputs.series_main }}"]
     add("wrapper-refs: the checker is main's (a checkout of this repository at main into .series-main, sparse: tools and the decisions its messages cite), the list is the candidate's "
         "(.series, this commit), and the run calls main's tools/hooks_list.py wrapper-refs on the candidate's list, never the candidate's copy",
         len(ref_checkouts) == 3 and len(ref_main) == 1 and ref_main[0].get("repository") == "${{ github.repository }}" and ref_main[0].get("path") == ".series-main"
@@ -93,10 +93,12 @@ def cases() -> list:
     # (the published mode, series_ref set, has a twin of each of the two checkouts of the series at that commit; the twins are checked here too, and left out of the count of the rest)
     twins = [s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout") and s.get("if") == "inputs.series_ref != ''"]
     checkouts = [s["with"] for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout") and s.get("if") != "inputs.series_ref != ''"]
-    main = [w for w in checkouts if w.get("ref") == "main" and w.get("repository") == "${{ github.repository }}"]
+    PINS = {"${{ inputs.series_main }}": ".series-main", "${{ inputs.core_main }}": ".core-main", "${{ inputs.wrapper_main }}": ".wrapper-main"}
+    main = [w for w in checkouts if w.get("ref") == "${{ inputs.series_main }}" and w.get("repository") == "${{ github.repository }}"]
     add("hook-tests-judge: the judge is main's (a checkout of this repository at main), the list is the candidate's; the others are the core's and the wrapper's main and the three histories the rows are due in "
         "(the checker of the regression registries and their registries: ci-14)",
-        len(checkouts) == 7 and len(main) == 1 and sorted(w.get("path") for w in checkouts if w.get("ref") == "main") == [".core-main", ".series-main", ".wrapper-main"]
+        len(checkouts) == 7 and len(main) == 1 and sorted(w.get("path") for w in checkouts if w.get("ref") in PINS) == [".core-main", ".series-main", ".wrapper-main"]
+        and all(PINS[w["ref"]] == w["path"] for w in checkouts if w.get("ref") in PINS) and not any(w.get("ref") == "main" for w in checkouts)
         and main[0].get("repository") == "${{ github.repository }}" and main[0].get("path") == ".series-main" and main[0].get("sparse-checkout") == "tools"
         and ".series-main/tools/hook_tests_judge.py" in run and "--series .series " in run
         and sorted((s["with"].get("path"), s["with"].get("ref")) for s in twins) == [(".due/series", "${{ inputs.series_ref }}"), (".series", "${{ inputs.series_ref }}")]

@@ -189,7 +189,7 @@ def cases() -> list:
     judge = next((s for s in steps if str(s.get("name", "")).startswith("The floors of the plan's own tests")), {})
     jrun = judge.get("run", "")
     add("checks: the floors are held to main's in the job `tree`: a checkout of this repository at main (whole: main's tree is materialized from it), a failed checkout is a failed job",
-        main_checkout.get("uses", "").startswith("actions/checkout") and main_checkout["with"].get("ref") == "main" and "github.repository" in main_checkout["with"].get("repository", "")
+        main_checkout.get("uses", "").startswith("actions/checkout") and main_checkout["with"].get("ref") == "${{ needs.core-ref.outputs.series_main }}" and "core-ref" in tree["needs"] and "github.repository" in main_checkout["with"].get("repository", "")
         and "sparse-checkout" not in main_checkout["with"]
         and "continue-on-error" not in main_checkout and "if" not in main_checkout and steps.index(main_checkout) < steps.index(judge))
     add("checks: test_ci.py writes the titles it runs (--titles) in the step of the plan's own tests, and the judge step comes after it",

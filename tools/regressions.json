@@ -809,5 +809,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@4ae9923fd4779c309e3eac787b6b19e58cf31f2e",
   "pr": "oss-invisible/firefox_antidetect_patch#124",
   "added": "2026-12-15"
+ },
+ {
+  "test": "tools/tests/test_one_main_per_run.py::test_no_job_reads_a_moving_main",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "every job of the series' CI read main of the series, the core and the wrapper by its name when the job started (ref: main, git fetch +refs/heads/main, git show origin/main:...), so one run read as many mains as main moved during it: published-gate run 49747734753 judged one core with two registries of the core, 66 rows in gate-linux and 89 in gate-win and the judge",
+  "fix": "oss-invisible/firefox_antidetect_patch@d8b8e9a0bb9726db0d2e41b3e52fb717ce16f905",
+  "pr": "oss-invisible/firefox_antidetect_patch#127",
+  "added": "2026-12-16"
  }
 ]

@@ -14,7 +14,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 RULE = "ci-14 (a comparison with main reads main: the wrapper's tests/test_differences_have_a_stock_test.py)"
-FETCH_MAIN = re.compile(r"git fetch\b(?=[^\n]*--depth[ =]1)(?=[^\n]*\borigin\b)[^\n]*\+?(?:refs/heads/)?main:refs/remotes/origin/main")
+# main of the wrapper is the commit this run pinned (WRAPPER_MAIN, the input wrapper_main), never the branch name: the branch moves during a run
+FETCH_MAIN = re.compile(r'git fetch\b(?=[^\n]*--depth[ =]1)(?=[^\n]*\borigin\b)[^\n]*"\+\$\{?WRAPPER_MAIN\}?:refs/remotes/origin/main"')
 
 
 def wrapper_e2e_steps():
@@ -36,10 +37,11 @@ def test_the_wrapper_checkout_of_a_leg_is_followed_by_the_fetch_of_main_into_ori
     at = wrapper_checkout_index(steps)
     fetches = [i for i, s in enumerate(steps) if i > at and FETCH_MAIN.search(str(s.get("run", "")))]
     assert fetches, ("FAIL gate.yml / wrapper-e2e: no step after the checkout of the wrapper fetches main one commit deep into refs/remotes/origin/main, so the wrapper's "
-                     "tests that read origin/main say 'origin/main cannot be read'. Fix: add a step `git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main` "
-                     "(shell: bash) right after that checkout, as the wrapper's tests.yml does. Rule: %s" % RULE)
+                     "tests that read origin/main say 'origin/main cannot be read'. Fix: add a step `git fetch --no-tags --depth=1 origin \"+$WRAPPER_MAIN:refs/remotes/origin/main\"` "
+                     "(shell: bash, env WRAPPER_MAIN: ${{ inputs.wrapper_main }}) right after that checkout. Rule: %s" % RULE)
     first = fetches[0]
     step = steps[first]
+    assert step.get("env", {}).get("WRAPPER_MAIN") == "${{ inputs.wrapper_main }}", "the fetch reads the wrapper's main this run pinned, not the branch name"
     assert step.get("shell") == "bash" and "working-directory" not in step, "the fetch runs with bash in the workspace root, where the wrapper is checked out (Windows legs too)"
     for i in range(at + 1, first):
         assert "pytest" not in str(steps[i].get("run", "")), "FAIL gate.yml / wrapper-e2e: step %r runs the tests before main is fetched. Rule: %s" % (steps[i].get("name"), RULE)

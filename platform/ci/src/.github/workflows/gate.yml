@@ -35,6 +35,18 @@ on:
       core_ref:
         type: string
         default: main
+      series_main:
+        description: the commit of main of this repository that this run reads, pinned once by the first job of the run (scripts/ci/main_pins.py); never the name main
+        type: string
+        required: true
+      core_main:
+        description: the commit of main of oss-invisible/core that this run reads (the registry of the core), pinned once by the first job of the run
+        type: string
+        required: true
+      wrapper_main:
+        description: the commit of main of oss-invisible/playwright that this run reads (the judge and the lists of the wrapper), pinned once by the first job of the run
+        type: string
+        required: true
       published_tag:
         description: the engine published before, whose archives the package-ab job compares the candidate's with (its seal names the series commit it came from); empty - the latest published firefox-<N>, resolved at run time (scripts/ci/published_release.py)
         type: string
@@ -724,6 +736,7 @@ jobs:
         env:
           LEG_OS: ${{ matrix.kind == 'linux' && 'linux' || 'windows' }}
           LEG: ${{ matrix.leg }}
+          CORE_MAIN: ${{ inputs.core_main }}
         run: |
           set -euo pipefail
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
@@ -742,7 +755,10 @@ jobs:
             sleep 10
           done
           git -C "$home/core" checkout -q "$commit"
-          git -C "$home/core" show origin/main:ci/regressions.json > "$home/regressions.json"
+          # The registry of the core's main this run pinned. The clone holds the whole history of the core (a fetch one commit deep would cut the ancestry the rows are asked about
+          # below), and the pinned commit is in it: main only moves forward.
+          git -C "$home/core" cat-file -e "$CORE_MAIN^{commit}"
+          git -C "$home/core" show "$CORE_MAIN:ci/regressions.json" > "$home/regressions.json"
           python - "$home/regressions.json" "$home/core" "$commit" > "$home/ids.txt" <<'PY'
           import json, os, re, subprocess, sys
           registry, core, commit = sys.argv[1:4]
@@ -1001,18 +1017,20 @@ jobs:
           repository: oss-invisible/playwright
           ref: ${{ inputs.wrapper_ref }}
           fetch-depth: 1
-      # main of the wrapper, one commit deep, as its own tests.yml fetches it: the wrapper's tests that compare a list of the change with main's read origin/main
-      # (tests/test_differences_have_a_stock_test.py: "origin/main cannot be read"), and the checkout above is one commit of wrapper_ref (candidate 48882421045).
+      # main of the wrapper this run pinned, one commit deep, as its own tests.yml fetches it: the wrapper's tests that compare a list of the change with main's read the remote-tracking
+      # ref this fetch makes (tests/test_differences_have_a_stock_test.py), and the checkout above is one commit of wrapper_ref (candidate 48882421045).
       - name: Main of the wrapper, to compare the lists that may only shorten
         shell: bash
-        run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+        env:
+          WRAPPER_MAIN: ${{ inputs.wrapper_main }}
+        run: git fetch --no-tags --depth=1 origin "+$WRAPPER_MAIN:refs/remotes/origin/main"
       # The judge and the list it compares against are MAIN's, not the candidate's: a candidate that edits ci_verdict.py or
       # shortens its own list does not judge itself. (Until main has the judge the candidate's own copy runs, said loudly.)
       - name: Checkout wrapper main (the judge and the list that bind the candidate)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/playwright
-          ref: main
+          ref: ${{ inputs.wrapper_main }}
           path: wrapper-main
           fetch-depth: 1
       # The wrapper's tests of its own regression registry (tests/test_the_regression_registry_is_checked_in_the_pr_round.py) run the checker of the CORE's
@@ -1022,7 +1040,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/core
-          ref: main
+          ref: ${{ inputs.core_main }}
           path: core-main
           fetch-depth: 1
           sparse-checkout: |
@@ -1909,7 +1927,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/playwright
-          ref: main
+          ref: ${{ inputs.wrapper_main }}
           path: wrapper-main
           fetch-depth: 1
       - name: Every verdict of the run
@@ -1979,6 +1997,9 @@ jobs:
     with:
       build_run_id: ${{ inputs.build_run_id }}
       wrapper_ref: ${{ inputs.wrapper_ref }}
+      series_main: ${{ inputs.series_main }}
+      core_main: ${{ inputs.core_main }}
+      wrapper_main: ${{ inputs.wrapper_main }}
       # The published mode: the release is the engine the legs test (xpcshell.yml's own `published_tag`: its archives, checked against the seal) and the candidate of the
       # preferences; base_tag is their baseline. Empty in a candidate's gate, which is what these three inputs default to.
       published_tag: ${{ inputs.release_tag }}
@@ -2000,6 +2021,9 @@ jobs:
     uses: ./.github/workflows/package-ab.yml
     with:
       build_run_id: ${{ inputs.build_run_id }}
+      series_main: ${{ inputs.series_main }}
+      core_main: ${{ inputs.core_main }}
+      wrapper_main: ${{ inputs.wrapper_main }}
       # The published mode compares the engine published before the release (base_tag) with the build's archives, which are the release's bytes (published_gate.py proved it):
       # the same `ab` leg as a candidate's, with the junit of the series' own tests that the named hook tests read.
       published_tag: ${{ inputs.published_tag || inputs.base_tag }}

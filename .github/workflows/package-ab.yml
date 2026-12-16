@@ -15,7 +15,7 @@
 # that run recorded (series-commit.txt of its artifact source-commit), else the head_sha of that run; the commit is fetched when this checkout's history does
 # not hold it (a run of another branch).
 # THE COMPARATOR IS MAIN'S, not the candidate's: every call of scripts/ci/ab_package.py (seal-check, explain, list, compare) runs from a checkout of the series at
-# `ref: main` (.series-main), so a branch that edits the comparator is not compared by its own edit. Main has no ab_package.py yet: the job says so and FAILS
+# the commit of main this run pinned (.series-main), so a branch that edits the comparator is not compared by its own edit. Main has no ab_package.py yet: the job says so and FAILS
 # (closed); the branch's copy never runs in its place. What is judged stays the judged commit's: the series checkout (the diff of sources), the archives. The rule is
 # held by scripts/ci/test_judges_read_from_main.py.
 # Called by gate.yml (so it runs beside the rest of the gate, on the build's own archives) and on a push to latitude/*-oracles, which has no inputs and no run
@@ -41,6 +41,18 @@ on:
         description: the A/A, or an A/B of two releases - when set, the candidate is the archives of this release instead of the artifacts of build_run_id (the A/A when it is published_tag)
         type: string
         default: ''
+      series_main:
+        description: the commit of main of this repository that this run reads (the comparator), pinned once by the first job of the run (scripts/ci/main_pins.py); never the name main
+        type: string
+        required: true
+      core_main:
+        description: the commit of main of oss-invisible/core that this run reads, pinned once by the first job of the run
+        type: string
+        required: true
+      wrapper_main:
+        description: the commit of main of oss-invisible/playwright that this run reads, pinned once by the first job of the run
+        type: string
+        required: true
   push:
     branches: ['latitude/*-oracles']
     paths-ignore: ['**.md']
@@ -53,6 +65,41 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' && github.workflow == 'package-ab' }}
 
 jobs:
+  # THE MAINS THIS RUN READS, pinned once, by the first job (scripts/ci/main_pins.py): every job below reads these commits and never the name `main` when it starts (main moves
+  # during a run: run 49747734753 read two registries of the core). The gate hands the three over, all of them, and they pass through; this workflow's own push gives none and
+  # they are resolved here, once.
+  mains:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { contents: read }
+    outputs:
+      series_main: ${{ steps.pins.outputs.series_main }}
+      core_main: ${{ steps.pins.outputs.core_main }}
+      wrapper_main: ${{ steps.pins.outputs.wrapper_main }}
+    steps:
+      - name: The script, from the series (this repository, this commit)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          path: .series
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: platform/ci/src/scripts/ci/main_pins.py
+          sparse-checkout-cone-mode: false
+      - name: The mains this run reads, pinned once
+        id: pins
+        shell: bash
+        env:
+          SERIES_MAIN: ${{ inputs.series_main }}
+          CORE_MAIN: ${{ inputs.core_main }}
+          WRAPPER_MAIN: ${{ inputs.wrapper_main }}
+        run: |
+          set -euo pipefail
+          args=(--series "$GITHUB_REPOSITORY")
+          if [ -n "$SERIES_MAIN" ]; then args+=(--series-main "$SERIES_MAIN"); fi
+          if [ -n "$CORE_MAIN" ]; then args+=(--core-main "$CORE_MAIN"); fi
+          if [ -n "$WRAPPER_MAIN" ]; then args+=(--wrapper-main "$WRAPPER_MAIN"); fi
+          python3 .series/platform/ci/src/scripts/ci/main_pins.py "${args[@]}" | tee -a "$GITHUB_OUTPUT"
+
   # The series' own tests' packages (pytest, pyyaml: scripts/ci/locks/tools.txt) from the index ONCE per runner image, Python and lock (py-deps.yml); the job
   # installs from the wheelhouse, offline, by name. Python 3.11, as the job's. A name of its own: checks.yml, in the same run, has a wheelhouse of Python 3.12.
   py-deps:
@@ -64,7 +111,7 @@ jobs:
 
   package-ab:
     name: package-ab${{ matrix.mode == 'tag' && ' (A/A)' || '' }}
-    needs: py-deps
+    needs: [py-deps, mains]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -85,6 +132,9 @@ jobs:
       CAND_TAG: ${{ matrix.mode == 'tag' && (inputs.candidate_tag || inputs.published_tag) || '' }}
       # The comparator: main's (the step "The comparator, from main" puts it there).
       AB: .series-main/platform/ci/src/scripts/ci/ab_package.py
+      # The commit of main this run pinned: the comparator is read at it, and so is the copy of the declared imports that ab_package.py compares with. The comparator reads it
+      # from this variable (the default of its --main-commit), so a comparator of main that does not know the flag yet is given no argument it does not know.
+      SERIES_MAIN: ${{ needs.mains.outputs.series_main }}
     steps:
       # One commit deep: the job reads this tree (tools/tests, published_release.py), the trees of two commits fetched by sha below (the diff of the sources, `explain`
       # and `--rows-at` of ab_package.py) and main's copy of one file; never the history, a tag or another branch. fetch-depth 0 took 10 min 38 s (run 48882421045).
@@ -95,11 +145,12 @@ jobs:
           ref: ${{ github.sha }}
           path: engine-series
           fetch-depth: 1
-      # origin/main is read by tools/tests (engine.compare_ref, as the `rules` job of checks.yml fetches it) and by ab_package.py (the list "declared by this branch").
+      # Main is read by tools/tests (engine.compare_ref, through the remote-tracking ref this fetch makes, as the `rules` job of checks.yml fetches it) and by ab_package.py
+      # (the list "declared by this branch", at the commit in the environment variable SERIES_MAIN of this job). It is the commit this run pinned.
       - name: Main of the series, one commit deep
         shell: bash
         working-directory: engine-series
-        run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+        run: git fetch --no-tags --depth=1 origin "+$SERIES_MAIN:refs/remotes/origin/main"
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
@@ -131,13 +182,13 @@ jobs:
           path: junit-py
           if-no-files-found: ignore
           retention-days: 14
-      # The comparator is main's: a second checkout at ref main, only the folder of the scripts, and a main that has no ab_package.py yet is a red, never the
+      # The comparator is main's: a second checkout at the commit of main this run pinned, only the folder of the scripts, and a main that has no ab_package.py yet is a red, never the
       # branch's copy (the first merge to main ends this).
       - name: The series on main (the comparator)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
-          ref: main
+          ref: ${{ needs.mains.outputs.series_main }}
           path: .series-main
           fetch-depth: 1
           sparse-checkout: |

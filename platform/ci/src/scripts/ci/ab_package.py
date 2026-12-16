@@ -43,11 +43,13 @@ symbol, then "(", "::" before it allowed). The file is read from where this scri
 (and its import stays red); a row is STALE, RED too, when its import is new in no binary of the candidate (new: in a binary whose bytes changed, an import its published version lacks) while the
 PUBLISHED package already has it (in any binary of that OS): the declaration accepts nothing any more, the row goes. An import that is new in one binary keeps its row
 even when another published binary already imports the same symbol.
-Every `compare` run from the command line also lists, for the pm's read, the rows of the file in use that origin/main's copy of the file lacks (same os, library,
+Every `compare` run from the command line also lists, for the pm's read, the rows of the file in use that main's copy of the file lacks (same os, library,
 symbol): a GitHub "::notice title=declared by this branch" header (the count, 0 included) and one "::notice" line per row (os, library, symbol, source, why), and
-the same list in the --summary file under "declared by this branch". origin/main's copy is read with git from the repository that holds the file in use; with
---intended naming another file, the comparison is against origin/main's copy of the DEFAULT file's path. Where origin/main is not in that checkout, or has no such
-file, every row counts and the header says why. It is information only: it changes neither the verdict nor the exit code.
+the same list in the --summary file under "declared by this branch". Main is the commit given by --main-commit, whose default is the environment variable SERIES_MAIN
+(a full lower-case 40-hex sha either way, else exit 2; empty or absent = no main commit): the commit of main the run pinned once, never the name main read when this
+step runs. Its copy is read with git (`<sha>:<path>`) from the repository that holds the file in use; with --intended naming another file, the comparison is against
+main's copy of the DEFAULT file's path. Without --main-commit and SERIES_MAIN, where that commit is not in the checkout, or where it has no such file, every row counts
+and the header says why. It is information only: it changes neither the verdict nor the exit code.
 The rows and the lines they cite belong to the NEWER side of a comparison: --rows-at <commit> (the series commit of the newer side) reads the rows with git, from
 the series checkout this script lies in, as <commit>:platform/ci/src/scripts/ci/ab_intended_imports.json, and each cited file as <commit>:<folder>/src/<tree path>,
 never from the working tree (the call is searched on any line of that file, rows cite the file only); a commit that is not in that checkout, or a commit without the rows file, exits 2 (never an empty list); a cited file the commit lacks
@@ -956,12 +958,13 @@ def _repo_path(file: str):
     return None if prefix is None else prefix.strip() + os.path.basename(file)
 
 
-def declared_by_branch(rows: list, used: str = None, at: tuple = None) -> tuple:
-    """(new_rows, header, label): the rows of `rows` (read from the file `used`, INTENDED_FILE by default) that origin/main's copy of the file lacks (same os,
-    library, symbol), and the header line. The copy is read with git from the repository that holds `used`, at the path of the DEFAULT file relative to
-    the root of its own repository (the path of `used` itself when it is the default). Without origin/main in that checkout, or without the file there,
-    every row counts and the header says why. `at` = (root, rel): the rows were read with git at a series commit (--rows-at), so origin/main's copy is read from
-    the series checkout `root` at `rel`. Never raises: this is information, not a check."""
+def declared_by_branch(rows: list, used: str = None, at: tuple = None, main_commit: str = None) -> tuple:
+    """(new_rows, header, label): the rows of `rows` (read from the file `used`, INTENDED_FILE by default) that main's copy of the file lacks (same os,
+    library, symbol), and the header line. Main is `main_commit`, the full sha of the commit of main the run pinned (--main-commit, default the environment variable SERIES_MAIN): its copy is read with git
+    (`<sha>:<path>`) from the repository that holds `used`, at the path of the DEFAULT file relative to the root of its own repository (the path of `used` itself
+    when it is the default). Without a main commit, without that commit in the checkout, or without the file there, every row counts and the header says why.
+    `at` = (root, rel): the rows were read with git at a series commit (--rows-at), so main's copy is read from the series checkout `root` at `rel`.
+    Never raises: this is information, not a check."""
     used = os.path.abspath(used or INTENDED_FILE)
     default = os.path.abspath(INTENDED_FILE)
     rel = _repo_path(default) or INTENDED_NAME
@@ -973,19 +976,21 @@ def declared_by_branch(rows: list, used: str = None, at: tuple = None) -> tuple:
     reason, known = None, set()
     if _git_out(where, "rev-parse", "--show-toplevel") is None:
         reason = "%s is in no git checkout" % label
-    elif _git_out(where, "rev-parse", "--verify", "--quiet", "origin/main^{commit}") is None:
-        reason = "origin/main is not in this checkout"
+    elif not main_commit:
+        reason = "no main commit was given (--main-commit, or SERIES_MAIN in the environment)"
+    elif _git_out(where, "rev-parse", "--verify", "--quiet", main_commit + "^{commit}") is None:
+        reason = "main's commit %s is not in this checkout" % main_commit
     else:
-        text = _git_out(where, "show", "origin/main:" + rel)
+        text = _git_out(where, "show", main_commit + ":" + rel)
         if text is None:
-            reason = "origin/main has no %s" % rel
+            reason = "main has no %s" % rel
         else:
             try:
                 known = {(r["os"], r["library"], r["symbol"]) for r in json.loads(text)}
             except (ValueError, KeyError, TypeError):
-                reason = "origin/main's %s is not a list of rows" % rel
+                reason = "main's %s is not a list of rows" % rel
     new = [r for r in rows if (r["os"], r["library"], r["symbol"]) not in known]
-    header = "%d rows of %s that origin/main lacks" % (len(new), label)
+    header = "%d rows of %s that main lacks" % (len(new), label)
     return new, header + (" (%s: every row counts)" % reason if reason else ""), label
 
 
@@ -994,9 +999,9 @@ def _notice_text(text: str) -> str:
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
-def declared_by_branch_lines(rows: list, used: str = None, at: tuple = None) -> tuple:
+def declared_by_branch_lines(rows: list, used: str = None, at: tuple = None, main_commit: str = None) -> tuple:
     """(notices, plain): the `::notice` lines for the log and the same list as plain lines for the summary file."""
-    new, header, _ = declared_by_branch(rows, used, at)
+    new, header, _ = declared_by_branch(rows, used, at, main_commit)
     items = ["%s %s %s; source %s; why: %s" % (r["os"], r["library"] or "(unversioned)", r["symbol"], r["source"], r["why"]) for r in new]
     notices = ["::notice title=declared by this branch::" + _notice_text(header)] + ["::notice::" + _notice_text(i) for i in items]
     plain = ["declared by this branch: " + header] + ["  - " + i for i in items]
@@ -1048,8 +1053,11 @@ def main(argv=None) -> int:
     p.add_argument("--newer-is-release", action="store_true", help="the newer side is a sealed release: a stale declared import is reported, not red")
     p.add_argument("--rows-at", help="the series commit of the newer side: the declared imports and the lines they cite are read with git at that commit "
                    "from the series checkout this script lies in (excludes --intended)")
-    p.add_argument("--intended", help="the declared host imports (default: %s next to this script); the list of the rows that origin/main lacks "
-                   "compares against origin/main's copy of the DEFAULT file's path, whichever file this names" % os.path.basename(INTENDED_FILE))
+    p.add_argument("--intended", help="the declared host imports (default: %s next to this script); the list of the rows that main lacks "
+                   "compares against main's copy of the DEFAULT file's path, whichever file this names" % os.path.basename(INTENDED_FILE))
+    p.add_argument("--main-commit", help="the commit of main (a full lower-case 40-hex sha, the one the run pinned) whose copy of the declared imports the list of the rows "
+                   "that main lacks is made against; the default is the environment variable SERIES_MAIN (empty or absent: none), checked the same way; "
+                   "with neither, every row counts and the header says why")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "seal-check":
@@ -1075,6 +1083,11 @@ def main(argv=None) -> int:
                 with open(a.explained, encoding="utf-8") as f:
                     sources = json.load(f)["sources"]
             source, at = None, None
+            main_commit, from_env = a.main_commit, False
+            if main_commit is None and os.environ.get("SERIES_MAIN"):
+                main_commit, from_env = os.environ["SERIES_MAIN"], True
+            if main_commit is not None and not re.fullmatch(r"[0-9a-f]{40}", main_commit):
+                raise ValueError("%s must be a full lower-case 40-hex sha, got %r" % ("SERIES_MAIN" if from_env else "--main-commit", main_commit))
             if a.rows_at:
                 if a.intended:
                     raise ValueError("--rows-at and --intended exclude each other")
@@ -1091,7 +1104,7 @@ def main(argv=None) -> int:
                              intended=rows, source=source, newer_is_release=a.newer_is_release)
             text = json.dumps(result, indent=1)
             print(summary(result))
-            notices, plain = declared_by_branch_lines(rows, a.intended, at)
+            notices, plain = declared_by_branch_lines(rows, a.intended, at, main_commit)
             stale_notices, stale_plain = stale_lines(result)
             print("\n".join(notices + stale_notices))
             if a.summary:

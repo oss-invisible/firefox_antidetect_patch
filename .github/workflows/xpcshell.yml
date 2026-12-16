@@ -31,7 +31,7 @@
 # already take a release's archives, checked against its seal), and the job `prefs` takes the release as its candidate, base_tag as its baseline (in place of the latest
 # published engine) and the declared rows (tools/prefs-declared.json) at the series commit of the release's seal, not at the pushed commit (ci-09). Judges and runners stay main's.
 # THE JUDGE IS MAIN'S, not the candidate's: every call of scripts/ci/xpcshell_run.py that decides or measures (check, verify-asset, run, prefs, prefs-compare,
-# prefs-summary) runs from a checkout of the series at `ref: main` (.series-main); a branch that edits the runner is not judged by its own edit. Main has no
+# prefs-summary) runs from a checkout of the series at the commit of main this run pinned (.series-main); a branch that edits the runner is not judged by its own edit. Main has no
 # xpcshell_run.py yet: the job says so and FAILS (closed); the branch's copy never runs in its place. Only `fetch` (it downloads Mozilla's files, and `run` checks
 # every one against the lock again) and the resolvers (published_release.py, binary_series.py) come from the pushed commit. What is judged stays the judged
 # commit's: the tests, xpcshell_tests.json and xpcshell_support.json, tools/prefs-declared.json, the binaries. Held by scripts/ci/test_judges_read_from_main.py.
@@ -53,6 +53,18 @@ on:
         description: unused here; the gate passes it to every workflow it calls
         type: string
         default: main
+      series_main:
+        description: the commit of main of this repository that this run reads (the judge), pinned once by the first job of the run (scripts/ci/main_pins.py); never the name main
+        type: string
+        required: true
+      core_main:
+        description: the commit of main of oss-invisible/core that this run reads, pinned once by the first job of the run
+        type: string
+        required: true
+      wrapper_main:
+        description: the commit of main of oss-invisible/playwright that this run reads, pinned once by the first job of the run
+        type: string
+        required: true
       published_tag:
         description: a release tag whose archives to test instead of the run's (empty - the candidate's own, and on this workflow's own push or dispatch with no build_run_id the latest published firefox-<N>, resolved at run time)
         type: string
@@ -81,6 +93,41 @@ on:
 permissions: { actions: read, contents: read }
 
 jobs:
+  # THE MAINS THIS RUN READS, pinned once, by the first job (scripts/ci/main_pins.py): every job below reads these commits and never the name `main` when it starts (main moves
+  # during a run: run 49747734753 read two registries of the core). The gate hands the three over, all of them, and they pass through; this workflow's own push or dispatch
+  # gives none and they are resolved here, once.
+  mains:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { contents: read }
+    outputs:
+      series_main: ${{ steps.pins.outputs.series_main }}
+      core_main: ${{ steps.pins.outputs.core_main }}
+      wrapper_main: ${{ steps.pins.outputs.wrapper_main }}
+    steps:
+      - name: The script, from the series (this repository, this commit)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          path: .series
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: platform/ci/src/scripts/ci/main_pins.py
+          sparse-checkout-cone-mode: false
+      - name: The mains this run reads, pinned once
+        id: pins
+        shell: bash
+        env:
+          SERIES_MAIN: ${{ inputs.series_main }}
+          CORE_MAIN: ${{ inputs.core_main }}
+          WRAPPER_MAIN: ${{ inputs.wrapper_main }}
+        run: |
+          set -euo pipefail
+          args=(--series "$GITHUB_REPOSITORY")
+          if [ -n "$SERIES_MAIN" ]; then args+=(--series-main "$SERIES_MAIN"); fi
+          if [ -n "$CORE_MAIN" ]; then args+=(--core-main "$CORE_MAIN"); fi
+          if [ -n "$WRAPPER_MAIN" ]; then args+=(--wrapper-main "$WRAPPER_MAIN"); fi
+          python3 .series/platform/ci/src/scripts/ci/main_pins.py "${args[@]}" | tee -a "$GITHUB_OUTPUT"
+
   # The Ubuntu packages of the Linux legs, from Ubuntu's archive once per runner image and list (linux-deps.yml), never by a leg.
   linux-deps:
     name: linux-deps-xpcshell
@@ -91,7 +138,7 @@ jobs:
 
   xpcshell:
     name: xpcshell-${{ matrix.leg }}
-    needs: linux-deps
+    needs: [linux-deps, mains]
     runs-on: ${{ matrix.runner }}
     # TEMP and TMP on D:\a\_temp (see gate.yml): every run makes a profile in TEMP and on C: they saturate the disk.
     env:
@@ -132,7 +179,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
-          ref: main
+          ref: ${{ needs.mains.outputs.series_main }}
           path: .series-main
           fetch-depth: 1
           sparse-checkout: platform/ci/src/scripts/ci
@@ -213,7 +260,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/core
-          ref: main
+          ref: ${{ needs.mains.outputs.core_main }}
           path: .core-main
           fetch-depth: 1
           sparse-checkout: scripts/ci_mozilla_defects.py
@@ -223,7 +270,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
-          ref: main
+          ref: ${{ needs.mains.outputs.series_main }}
           path: .defects-main
           fetch-depth: 1
           sparse-checkout: /tools/mozilla-defects.json
@@ -408,7 +455,7 @@ jobs:
   # ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   prefs:
     name: prefs-${{ matrix.leg }}
-    needs: linux-deps
+    needs: [linux-deps, mains]
     runs-on: ${{ matrix.runner }}
     env:
       TEMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -445,7 +492,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
-          ref: main
+          ref: ${{ needs.mains.outputs.series_main }}
           path: .series-main
           fetch-depth: 1
           sparse-checkout: platform/ci/src/scripts/ci

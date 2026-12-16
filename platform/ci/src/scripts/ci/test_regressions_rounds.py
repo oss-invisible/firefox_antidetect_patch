@@ -73,7 +73,7 @@ def cases() -> list:
         and "continue-on-error" not in step and "if" not in step and "|| true" not in run and "set -euo pipefail" in run)
     add("regressions, gate: the ids are read from core MAIN's registry (ci/regressions.json fetched from main of the core), for this system, and no test id is written in the "
         "workflow",
-        'git -C "$home/core" show origin/main:ci/regressions.json' in run
+        'git -C "$home/core" show "$CORE_MAIN:ci/regressions.json"' in run and step.get("env", {}).get("CORE_MAIN") == "${{ inputs.core_main }}" and "origin/main" not in run
         and 'os.environ["LEG_OS"]' in run and 'print("core/" + test)' in run and not re.search(r"tests/test_\w+\.py", run) and "::test_" not in run)
     add("regressions, gate: the core is the commit of the wheel the job installed (refs.json of the wheelhouse), fetched by git (no index)",
         '"py-deps", "refs.json"' in run and '["core"]["commit"]' in run and "git clone -q --filter=blob:none --no-checkout https://github.com/oss-invisible/core" in run
@@ -237,11 +237,11 @@ def cases() -> list:
     vrun = verdict.get("run", "")
     checkouts = {s["with"].get("path"): s["with"] for s in steps if str(s.get("uses", "")).startswith("actions/checkout")}
     add("regressions, verdict: the checker is the core's MAIN (sparse: its scripts and its registry), the wrapper's registry is its main's, the series' is the judge's main checkout",
-        checkouts.get(".core-main", {}).get("repository") == "oss-invisible/core" and checkouts[".core-main"].get("ref") == "main"
+        checkouts.get(".core-main", {}).get("repository") == "oss-invisible/core" and checkouts[".core-main"].get("ref") == "${{ inputs.core_main }}"
         and set(checkouts[".core-main"]["sparse-checkout"].split()) == {"scripts/ci_regressions.py", "scripts/ci_skips.py", "ci/regressions.json", "ci/allowed-skips.json", "/tests/"}
-        and checkouts.get(".wrapper-main", {}).get("repository") == "oss-invisible/playwright" and checkouts[".wrapper-main"].get("ref") == "main"
+        and checkouts.get(".wrapper-main", {}).get("repository") == "oss-invisible/playwright" and checkouts[".wrapper-main"].get("ref") == "${{ inputs.wrapper_main }}"
         and checkouts[".wrapper-main"].get("sparse-checkout") == "ci/regressions.json"
-        and checkouts.get(".series-main", {}).get("ref") == "main" and ".series-main/tools/regressions.json" in vrun)
+        and checkouts.get(".series-main", {}).get("ref") == "${{ inputs.series_main }}" and ".series-main/tools/regressions.json" in vrun)
     inputs = load("hook-tests-judge.yml")[True]["workflow_call"]["inputs"]
     # (the published mode of published-gate.yml has a twin of the series' checkout, at `inputs.series_ref` - the series commit of the binary - and only with it; the others are this commit's)
     twins = [s["with"] for s in steps if str(s.get("uses", "")).startswith("actions/checkout") and s.get("if") == "inputs.series_ref != ''"]
@@ -315,14 +315,15 @@ def cases() -> list:
     names = [s.get("name") for s in rules["steps"]]
     add("regressions, checks: the rules job reads the checker from the core's main (sparse: ci_regressions.py and ci_skips.py) and runs `check` on tools/regressions.json against main's, "
         "after the series' own tests",
-        core.get("with", {}).get("repository") == "oss-invisible/core" and core["with"].get("ref") == "main"
+        core.get("with", {}).get("repository") == "oss-invisible/core" and core["with"].get("ref") == "${{ needs.core-ref.outputs.core_main }}"
         and set(core["with"]["sparse-checkout"].split()) == {"scripts/ci_regressions.py", "scripts/ci_skips.py"}
         and 'python3 "$checker" check --registry tools/regressions.json --main-registry "$main_registry"' in crun
-        and "git show origin/main:tools/regressions.json" in crun and rules["steps"].index(check) > rules["steps"].index(core) > names.index("The repo's tests"))
+        and 'git show "$SERIES_MAIN:tools/regressions.json"' in crun and check.get("env", {}).get("SERIES_MAIN") == "${{ needs.core-ref.outputs.series_main }}" and "origin/main" not in crun
+        and "core-ref" in rules["needs"] and rules["steps"].index(check) > rules["steps"].index(core) > names.index("The repo's tests"))
     add("regressions, checks: a main with no registry is a warning (the checker says `no registry on main yet`), a checker that main does not have, a missing origin/main and a failed "
         "checkout are red",
         "::warning::main of this repository has no tools/regressions.json yet" in crun and '::error::main of oss-invisible/core has no $needed' in crun
-        and "git rev-parse --verify -q origin/main" in crun and "set -euo pipefail" in crun and "continue-on-error" not in core and "continue-on-error" not in check
+        and 'git rev-parse --verify -q "$SERIES_MAIN^{commit}"' in crun and "set -euo pipefail" in crun and "continue-on-error" not in core and "continue-on-error" not in check
         and "|| true" not in crun)
     jobs = load("checks.yml")["jobs"]
     legs = {"linux": ("regressions-prove-linux", "ubuntu-24.04", "/tmp"), "windows": ("regressions-prove-windows", "windows-latest", "D:" + chr(92) + "a" + chr(92) + "_temp")}
@@ -340,15 +341,16 @@ def cases() -> list:
         psteps, pcore, pstep, prun, pjudge = parts(job)
         return (job.get("runs-on") == label and "strategy" not in job and "if" not in job and "continue-on-error" not in str(job) and "|| true" not in prun
                 and job.get("env") == {"TEMP": temp, "TMP": temp}
-                and job.get("permissions") == {"actions": "read", "contents": "read"} and pjudge.get("with", {}).get("fetch-depth") == 0 and job.get("needs") == "py-deps-tools")
+                and job.get("permissions") == {"actions": "read", "contents": "read"} and pjudge.get("with", {}).get("fetch-depth") == 0 and job.get("needs") == ["py-deps-tools", "core-ref"])
 
     def prove_ok(os_name):
         name = legs[os_name][0]
         psteps, pcore, pstep, prun, pjudge = parts(jobs.get(name, {}))
-        return (pcore.get("with", {}).get("repository") == "oss-invisible/core" and pcore.get("with", {}).get("ref") == "main"
+        return (pcore.get("with", {}).get("repository") == "oss-invisible/core" and pcore.get("with", {}).get("ref") == "${{ needs.core-ref.outputs.core_main }}"
                 and set(pcore.get("with", {}).get("sparse-checkout", "").split()) == {"scripts/ci_regressions.py", "scripts/ci_skips.py"}
                 and 'python "$checker" prove --registry tools/regressions.json --main-registry "$d/main-regressions.json" --repo "$GITHUB_REPOSITORY" --root . --os "$PROVE_OS" --junit "$d/prove-$PROVE_OS.xml"' in prun
-                and "git show origin/main:tools/regressions.json" in prun and "echo '[]' > \"$d/main-regressions.json\"" in prun and 'checker=.regressions-judge/scripts/ci_regressions.py' in prun
+                and 'git show "$SERIES_MAIN:tools/regressions.json"' in prun and pstep.get("env", {}).get("SERIES_MAIN") == "${{ needs.core-ref.outputs.series_main }}" and "origin/main" not in prun
+                and 'git rev-parse --verify -q "$SERIES_MAIN^{commit}"' in prun and "echo '[]' > \"$d/main-regressions.json\"" in prun and 'checker=.regressions-judge/scripts/ci_regressions.py' in prun
                 and '::error::main of oss-invisible/core has no $needed' in prun and 'grep -q "def prove(" "$checker"' in prun and "set -euo pipefail" in prun
                 and pstep.get("env", {}).get("GH_TOKEN") == "${{ github.token }}" and pstep.get("env", {}).get("PROVE_OS") == os_name
                 and any(str(s.get("uses", "")).startswith("actions/upload-artifact") and s.get("if") == "always()" and s.get("with", {}).get("name") == name for s in psteps)
@@ -366,7 +368,7 @@ def cases() -> list:
     suite = step_named(wjob, "The suite - every listed test runs and passes")
     add("regressions, gate: every leg of the wrapper's suites names core MAIN's checker for the wrapper's registry tests: a sparse checkout of oss-invisible/core at main "
         "(scripts/ci_regressions.py and scripts/ci_skips.py, no credentials), a missing file is an error, and INVISIBLE_CORE_MAIN_CHECKER, its absolute path, is set before the suite runs",
-        bool(cmain) and cw.get("repository") == "oss-invisible/core" and cw.get("ref") == "main" and cw.get("persist-credentials") is False
+        bool(cmain) and cw.get("repository") == "oss-invisible/core" and cw.get("ref") == "${{ inputs.core_main }}" and cw.get("persist-credentials") is False
         and sorted(str(cw.get("sparse-checkout", "")).split()) == ["scripts/ci_regressions.py", "scripts/ci_skips.py"]
         and "set -euo pipefail" in nrun and "exit 1" in nrun and 'INVISIBLE_CORE_MAIN_CHECKER=' in nrun and '>> "$GITHUB_ENV"' in nrun
         and "core-main/scripts/ci_regressions.py" in nrun and ".resolve()" in nrun and "if" not in names and "continue-on-error" not in names

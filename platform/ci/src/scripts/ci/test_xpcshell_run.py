@@ -1172,8 +1172,9 @@ def cases() -> list:
         legs = doc["jobs"]["xpcshell"]["strategy"]["matrix"]["include"]
         steps = doc["jobs"]["xpcshell"]["steps"]
         add("xpcshell.yml: a workflow_call with build_run_id, wrapper_ref, published_tag and the published mode's release_tag and base_tag, a push on latitude/*-oracles, no schedule, the dispatch's run empty by default (no run id written in the workflow)",
-            set(on["workflow_call"]["inputs"]) == {"build_run_id", "wrapper_ref", "published_tag", "release_tag", "base_tag"}
-            and all(on["workflow_call"]["inputs"][k]["default"] == "" for k in ("release_tag", "base_tag")) and on["push"]["branches"] == ["latitude/*-oracles"] and "schedule" not in on
+            set(on["workflow_call"]["inputs"]) == {"build_run_id", "wrapper_ref", "published_tag", "release_tag", "base_tag", "series_main", "core_main", "wrapper_main"}
+            and all(on["workflow_call"]["inputs"][k]["default"] == "" for k in ("release_tag", "base_tag"))
+            and all(on["workflow_call"]["inputs"][k].get("required") is True for k in ("series_main", "core_main", "wrapper_main")) and on["push"]["branches"] == ["latitude/*-oracles"] and "schedule" not in on
             and on["workflow_dispatch"]["inputs"]["build_run_id"]["default"] == "")
         env = doc["jobs"]["xpcshell"]["env"]
         run_dl = [st for st in steps if st.get("name", "").startswith("Download asset (the run's)")]
@@ -1248,9 +1249,9 @@ def cases() -> list:
             "tools/prefs-declared.json" in text and "STALE row" in text and "there is no list of expected differences" not in text)
         add("xpcshell.yml prefs: the runner and the dump script are main's (PREFS_PY in the checkout at ref main, whole folder of the scripts, so prefs_dump.js is main's too)",
             pj["env"]["PREFS_PY"] == ".series-main/platform/ci/src/scripts/ci/xpcshell_run.py"
-            and any((st.get("with") or {}).get("ref") == "main" and (st.get("with") or {}).get("path") == ".series-main"
+            and any((st.get("with") or {}).get("ref") == "${{ needs.mains.outputs.series_main }}" and (st.get("with") or {}).get("path") == ".series-main"
                     and (st.get("with") or {}).get("sparse-checkout") == "platform/ci/src/scripts/ci" for st in ps))
-        add("xpcshell.yml prefs: the existing xpcshell job is still the one the cases above read (three jobs: the prefs job does not replace it, and the junit job only puts the legs' junit together)", set(doc["jobs"]) == {"xpcshell", "prefs", "junit", "linux-deps"})
+        add("xpcshell.yml prefs: the existing xpcshell job is still the one the cases above read (three jobs: the prefs job does not replace it, and the junit job only puts the legs' junit together)", set(doc["jobs"]) == {"xpcshell", "prefs", "junit", "linux-deps", "mains"})
     except Exception as exc:  # noqa: BLE001
         add("xpcshell.yml reads as the cases above expect: %s" % exc, False)
     return out

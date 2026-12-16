@@ -49,6 +49,20 @@ on:
           wrapper pins.
         type: string
         default: ""
+      series_main:
+        description: >
+          The commit of main of this repository that the whole run reads, a full 40-hex sha, pinned once by the first job of the run (scripts/ci/main_pins.py). The three pins
+          (series_main, core_main, wrapper_main) are given together or not at all: a caller that gives none (series.yml's rounds) has them pinned by `core-ref` below, once.
+        type: string
+        default: ""
+      core_main:
+        description: The commit of main of oss-invisible/core that the whole run reads (the checker of the regression registries, the judge of the noreply identity). See series_main.
+        type: string
+        default: ""
+      wrapper_main:
+        description: The commit of main of oss-invisible/playwright that the whole run reads (the wrapper's main, when wrapper_ref is empty or main). See series_main.
+        type: string
+        default: ""
     secrets:
       CLOSED_SOURCE_DEPLOY_KEY:
         description: >
@@ -75,11 +89,20 @@ jobs:
   # The resolver is the one release.yml uses for the core of a candidate (platform/ci/src/scripts/release_plan.py): it reads the core version the wrapper
   # pins and finds the core commit of that version, and stops, naming what it found, when it cannot. The wrapper is the caller's wrapper_ref (main for
   # the series' rounds); when the caller gives a core_ref (release.yml: the core its plan resolved) the resolver checks that one instead of the pin. Its answer is the core of the wheelhouse (`py-deps-core`) and of the checkout `rebuilds` runs the core's checks from.
+  #
+  # THE MAINS THIS RUN READS, PINNED ONCE: every job of this workflow that reads main of the series, of the core or of the wrapper reads the commit this job pins (outputs
+  # series_main, core_main, wrapper_main), never the name `main` when it starts: main moves while a run is going (run 49747734753: two jobs read two registries of the core).
+  # A caller that pinned them (release.yml, published-gate.yml) hands them over, all three, and they pass through; series.yml's rounds give none and they are resolved here,
+  # once (scripts/ci/main_pins.py). wrapper_commit is the wrapper this run reads: wrapper_ref as given, and the pinned wrapper_main when it is empty or main.
   core-ref:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       core_ref: ${{ steps.core.outputs.core_ref }}
+      series_main: ${{ steps.pins.outputs.series_main }}
+      core_main: ${{ steps.pins.outputs.core_main }}
+      wrapper_main: ${{ steps.pins.outputs.wrapper_main }}
+      wrapper_commit: ${{ steps.wrapper.outputs.wrapper_commit }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -90,13 +113,38 @@ jobs:
             platform/ci/src/scripts/release_plan.py
             platform/ci/src/scripts/make_seal.py
             platform/ci/src/scripts/ci/gtest_suites.py
+            platform/ci/src/scripts/ci/main_pins.py
           sparse-checkout-cone-mode: false
+      - name: The mains this run reads, pinned once
+        id: pins
+        shell: bash
+        env:
+          SERIES_MAIN: ${{ inputs.series_main }}
+          CORE_MAIN: ${{ inputs.core_main }}
+          WRAPPER_MAIN: ${{ inputs.wrapper_main }}
+        run: |
+          set -euo pipefail
+          args=(--series "$GITHUB_REPOSITORY")
+          if [ -n "$SERIES_MAIN" ]; then args+=(--series-main "$SERIES_MAIN"); fi
+          if [ -n "$CORE_MAIN" ]; then args+=(--core-main "$CORE_MAIN"); fi
+          if [ -n "$WRAPPER_MAIN" ]; then args+=(--wrapper-main "$WRAPPER_MAIN"); fi
+          python3 .series/platform/ci/src/scripts/ci/main_pins.py "${args[@]}" | tee -a "$GITHUB_OUTPUT"
+      - name: The wrapper this run reads
+        id: wrapper
+        shell: bash
+        env:
+          WRAPPER_REF: ${{ inputs.wrapper_ref }}
+          WRAPPER_MAIN: ${{ steps.pins.outputs.wrapper_main }}
+        run: |
+          set -euo pipefail
+          if [ -z "$WRAPPER_REF" ] || [ "$WRAPPER_REF" = main ]; then wrapper_commit="$WRAPPER_MAIN"; else wrapper_commit="$WRAPPER_REF"; fi
+          echo "wrapper_commit=$wrapper_commit" | tee -a "$GITHUB_OUTPUT"
       - name: The core the wrapper pins
         id: core
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          WRAPPER_REF: ${{ inputs.wrapper_ref || 'main' }}
+          WRAPPER_REF: ${{ steps.wrapper.outputs.wrapper_commit }}
           CORE_REF: ${{ inputs.core_ref }}
         run: |
           set -euo pipefail
@@ -122,7 +170,7 @@ jobs:
       core_extras: dev
 
   rules:
-    needs: py-deps-tools
+    needs: [py-deps-tools, core-ref]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -136,9 +184,12 @@ jobs:
           path: ${{ runner.temp }}/py-deps
       - name: The packages, from the wheelhouse alone (no index)
         run: python -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps" --require-hashes -r "$RUNNER_TEMP/py-deps/lock.txt"
-      # The budget rule compares with main's budgets: origin/main must exist on pull requests and on a candidate's branch too.
+      # The budget rule compares with main's budgets: the pinned main must exist on pull requests and on a candidate's branch too. tools/engine.py reads main through the
+      # local remote-tracking ref this fetch makes, so that ref is made here, at the commit this run pinned.
       - name: Main's budgets
-        run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+        env:
+          SERIES_MAIN: ${{ needs.core-ref.outputs.series_main }}
+        run: git fetch --no-tags --depth=1 origin "+$SERIES_MAIN:refs/remotes/origin/main"
       - name: The repo's tests
         run: python -m pytest -q tools/tests
       - name: The series' rules (folders, manifests, hook budgets, workflow copies)
@@ -151,7 +202,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/core
-          ref: main
+          ref: ${{ needs.core-ref.outputs.core_main }}
           path: .regressions-judge
           fetch-depth: 1
           sparse-checkout: |
@@ -161,6 +212,8 @@ jobs:
           persist-credentials: false
       - name: The series' registry of regression tests only grows (ci-14), against main's
         shell: bash
+        env:
+          SERIES_MAIN: ${{ needs.core-ref.outputs.series_main }}
         run: |
           set -euo pipefail
           checker=.regressions-judge/scripts/ci_regressions.py
@@ -170,11 +223,11 @@ jobs:
               exit 1
             fi
           done
-          git rev-parse --verify -q origin/main > /dev/null
+          git rev-parse --verify -q "$SERIES_MAIN^{commit}" > /dev/null
           main_registry="$RUNNER_TEMP/main-regressions.json"
           rm -f "$main_registry"
-          if git cat-file -e origin/main:tools/regressions.json 2> /dev/null; then
-            git show origin/main:tools/regressions.json > "$main_registry"
+          if git cat-file -e "$SERIES_MAIN:tools/regressions.json" 2> /dev/null; then
+            git show "$SERIES_MAIN:tools/regressions.json" > "$main_registry"
           else
             echo "::warning::main of this repository has no tools/regressions.json yet: nothing to grow from (the first merge ends this)"
           fi
@@ -183,12 +236,12 @@ jobs:
   # ci-14: A NEW ROW OF tools/regressions.json IS PROVED RED ON OLD BY GITHUB, NOT BY A PERSON (the core's job of the same name, `regressions-prove`). For every row this
   # branch adds against main's registry, `ci_regressions.py prove` runs only that row's test on the parent of the row's `fix` commit (the test file from the head, over the old
   # code) and requires it to FAIL; a gtest: or xpcshell: row is proved through the GitHub API (`gh`, hence `actions: read` and GH_TOKEN). The checker is core MAIN's
-  # (scripts/ci_regressions.py and ci_skips.py, the same read as `rules`) and the registry to compare with is `git show origin/main:tools/regressions.json` (`[]` when main
+  # (scripts/ci_regressions.py and ci_skips.py, the same read as `rules`) and the registry to compare with is `git show <main's pinned commit>:tools/regressions.json` (`[]` when main
   # has none: every row is new): the judge is never the branch being judged. History is fetched whole so the fixes are reachable. The job runs on both systems and ALWAYS:
   # a leg whose system no new row names prints "no new row" and is green, so the verdict can require `success` and a skip is never a pass. A main whose checker has no
   # `prove` yet is red here whatever the branch adds (a row cannot be proved by a judge that cannot prove it).
   regressions-prove-linux:
-    needs: py-deps-tools
+    needs: [py-deps-tools, core-ref]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -218,7 +271,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/core
-          ref: main
+          ref: ${{ needs.core-ref.outputs.core_main }}
           path: .regressions-judge
           fetch-depth: 1
           sparse-checkout: |
@@ -231,6 +284,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PROVE_OS: linux
+          SERIES_MAIN: ${{ needs.core-ref.outputs.series_main }}
         run: |
           set -euo pipefail
           checker=.regressions-judge/scripts/ci_regressions.py
@@ -244,14 +298,14 @@ jobs:
             echo "::error::the checker of main of oss-invisible/core has no prove: a row of tools/regressions.json cannot be proved red on old before it can (the first merge of the core branch that adds prove ends this)"
             exit 1
           fi
-          git rev-parse --verify -q origin/main > /dev/null
+          git rev-parse --verify -q "$SERIES_MAIN^{commit}" > /dev/null
           d="$RUNNER_TEMP/ci14-prove"
           mkdir -p "$d"
-          if git cat-file -e origin/main:tools/regressions.json 2> /dev/null; then
-            git show origin/main:tools/regressions.json > "$d/main-regressions.json"
-            echo "regression registry of main: read from origin/main"
+          if git cat-file -e "$SERIES_MAIN:tools/regressions.json" 2> /dev/null; then
+            git show "$SERIES_MAIN:tools/regressions.json" > "$d/main-regressions.json"
+            echo "regression registry of main: read from $SERIES_MAIN"
           else
-            echo "tools/regressions.json is not on origin/main yet: every row is new"
+            echo "tools/regressions.json is not on main ($SERIES_MAIN) yet: every row is new"
             echo '[]' > "$d/main-regressions.json"
           fi
           python "$checker" prove --registry tools/regressions.json --main-registry "$d/main-regressions.json" --repo "$GITHUB_REPOSITORY" --root . --os "$PROVE_OS" --junit "$d/prove-$PROVE_OS.xml"
@@ -296,7 +350,7 @@ jobs:
           retention-days: 14
 
   regressions-prove-windows:
-    needs: py-deps-tools
+    needs: [py-deps-tools, core-ref]
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -326,7 +380,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/core
-          ref: main
+          ref: ${{ needs.core-ref.outputs.core_main }}
           path: .regressions-judge
           fetch-depth: 1
           sparse-checkout: |
@@ -339,6 +393,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PROVE_OS: windows
+          SERIES_MAIN: ${{ needs.core-ref.outputs.series_main }}
         run: |
           set -euo pipefail
           checker=.regressions-judge/scripts/ci_regressions.py
@@ -352,14 +407,14 @@ jobs:
             echo "::error::the checker of main of oss-invisible/core has no prove: a row of tools/regressions.json cannot be proved red on old before it can (the first merge of the core branch that adds prove ends this)"
             exit 1
           fi
-          git rev-parse --verify -q origin/main > /dev/null
+          git rev-parse --verify -q "$SERIES_MAIN^{commit}" > /dev/null
           d="$RUNNER_TEMP/ci14-prove"
           mkdir -p "$d"
-          if git cat-file -e origin/main:tools/regressions.json 2> /dev/null; then
-            git show origin/main:tools/regressions.json > "$d/main-regressions.json"
-            echo "regression registry of main: read from origin/main"
+          if git cat-file -e "$SERIES_MAIN:tools/regressions.json" 2> /dev/null; then
+            git show "$SERIES_MAIN:tools/regressions.json" > "$d/main-regressions.json"
+            echo "regression registry of main: read from $SERIES_MAIN"
           else
-            echo "tools/regressions.json is not on origin/main yet: every row is new"
+            echo "tools/regressions.json is not on main ($SERIES_MAIN) yet: every row is new"
             echo '[]' > "$d/main-regressions.json"
           fi
           python "$checker" prove --registry tools/regressions.json --main-registry "$d/main-regressions.json" --repo "$GITHUB_REPOSITORY" --root . --os "$PROVE_OS" --junit "$d/prove-$PROVE_OS.xml"
@@ -471,7 +526,7 @@ jobs:
   # fetch of tools/churn.py) and the content of the files the two series patch (and the `.gitattributes` above them), builds the layer stack of main's series
   # on main's tag and of this one on its tag from those objects alone (GIT_NO_LAZY_FETCH, so nothing else is fetched), regenerates ports/range-diff.txt and
   # compares it with the committed file: red when it is missing, stale, or its first line is not `<main's tag>..<this tag>`. Main's series is read from
-  # git, origin/main, never from the branch. It reads no tree and needs no package (git and the standard library), so it does not wait for the
+  # git, the commit of main this run pinned, never from the branch. It reads no tree and needs no package (git and the standard library), so it does not wait for the
   # wheelhouse; it is a job of its own, parallel to the others, because it is slow where `rules` is not (ci-08), and a red that needs no binary shows within
   # the first 3 minutes.
   # TIMING (to be measured on the first port PR, cold; nothing is cached). Measured on a development PC (Windows, the tags already fetched): the two stacks 60 s
@@ -479,6 +534,7 @@ jobs:
   # fetch of main and the decision, about 20 s; a port adds the two tags (about 15 s), the files of the two series (about 30 s each, tens of megabytes), the two
   # stacks (about 40 s each) and the range-diff (about 10 s), about 3 minutes in all. Neither is behind `rules` or `rebuilds`, so the round stays within 8 minutes.
   range-diff:
+    needs: core-ref
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -488,18 +544,24 @@ jobs:
           python-version: "3.12"
       # main's series is the old series of the range-diff: it must exist on pull requests and on a candidate's branch too.
       - name: Main's series
-        run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+        env:
+          SERIES_MAIN: ${{ needs.core-ref.outputs.series_main }}
+        run: git fetch --no-tags --depth=1 origin "+$SERIES_MAIN:refs/remotes/origin/main"
       - name: Is this a port (mozilla_tag moved away from main's)?
         id: decide
         shell: bash
-        run: python tools/engine.py range-diff --decide --old-series origin/main | tee -a "$GITHUB_OUTPUT"
+        env:
+          SERIES_MAIN: ${{ needs.core-ref.outputs.series_main }}
+        run: python tools/engine.py range-diff --decide --old-series "$SERIES_MAIN" | tee -a "$GITHUB_OUTPUT"
       - name: Not a port, nothing to compare
         if: steps.decide.outputs.port != 'true'
         run: echo "range-diff - not a port, this run does not move mozilla_tag, so ports/range-diff.txt is not checked (the decision is above)"
       - name: The two tags and the files of the two series, from Mozilla's repository, and ports/range-diff.txt is what they give (byte for byte)
         if: steps.decide.outputs.port == 'true'
         shell: bash
-        run: python tools/engine.py range-diff --source "$RUNNER_TEMP/range-diff-tags.git" --old-series origin/main --fetch --check
+        env:
+          SERIES_MAIN: ${{ needs.core-ref.outputs.series_main }}
+        run: python tools/engine.py range-diff --source "$RUNNER_TEMP/range-diff-tags.git" --old-series "$SERIES_MAIN" --fetch --check
 
   rebuilds:
     needs: [core-ref, py-deps-core]
@@ -620,8 +682,10 @@ jobs:
   # starts may call one (test_leg_jobs_find_their_scripts.py). The steps
   # are those of oss-invisible/core's reusable workflow; the judge is read from main of
   # the core, never from the judged branch, and its absence there is an error. On a candidate the event is
-  # push, schedule or workflow_dispatch: the judge takes the last of them as `other` and judges the commits the branch adds to main.
+  # push, schedule or workflow_dispatch: the judge takes the last of them as `other` and judges the commits the branch adds to main. That main is the commit this run
+  # pinned (the step before the judge puts it where the judge reads main), never the name main read when the job runs.
   noreply-identity:
+    needs: core-ref
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -641,11 +705,19 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/core
-          ref: main
+          ref: ${{ needs.core-ref.outputs.core_main }}
           path: .noreply-judge
           sparse-checkout: scripts/ci_noreply_identity.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      # The judge reads main from the remote-tracking refs of this clone (refs/remotes/origin/<default branch> and the other remote refs), and the clone has the
+      # main of the moment the checkout ran. A run reads ONE main: the commit it pinned (SERIES_MAIN, the same one the step after the judge ranges from). This fetch sets
+      # refs/remotes/origin/main to it, so the judge and that step agree. With a main older than the moment, the judge checks more commits, never fewer.
+      - name: main of the series, as this run pinned it
+        env:
+          SERIES_MAIN: ${{ needs.core-ref.outputs.series_main }}
+        shell: bash
+        run: git fetch --no-tags origin "+$SERIES_MAIN:refs/remotes/origin/main"
       - name: every address is a GitHub noreply one
         env:
           EVENT: ${{ github.event_name }}
@@ -680,7 +752,7 @@ jobs:
       # UPSTREAM.json, the budget files, gtest-suites.json, the workflow copies) has a subject that starts with `export: `, and a commit whose subject starts with `export:`
       # touches only pure paths or mixed ones, the files the export writes and a hand adds to (HOOKS.json, MANIFEST.json, FEATURE.md) (scripts/ci/export_commit_names.py,
       # called by its exported path: the series' own copy of this file is the same one; the classes are tools/export_paths.py, which the sparse checkout above holds). The range is the commits THIS event adds: a pull request, base..head; a push, before..after (the
-      # last commit when the branch is new); a schedule or a dispatch, what the ref adds to the default branch, as the judge above takes `other`. A merge and
+      # last commit when the branch is new); a schedule or a dispatch, what the ref adds to the main this run pinned (the default branch), as the judge above takes `other`. A merge and
       # a commit with no file are not judged; a range that cannot be read is red, never a pass.
       - name: export commits are named export:, and only they
         env:
@@ -690,7 +762,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.after }}
           SHA: ${{ github.sha }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
+          SERIES_MAIN: ${{ needs.core-ref.outputs.series_main }}
         shell: bash
         run: |
           set -euo pipefail
@@ -711,7 +783,7 @@ jobs:
               fi
               ;;
             *)
-              range="origin/$DEFAULT_BRANCH..$SHA"
+              range="$SERIES_MAIN..$SHA"
               ;;
           esac
           echo "judging $range"
@@ -724,7 +796,7 @@ jobs:
   # runner's minutes and no later start.
   tree:
     name: tree
-    needs: py-deps-tools
+    needs: [py-deps-tools, core-ref]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -792,7 +864,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
-          ref: main
+          ref: ${{ needs.core-ref.outputs.series_main }}
           path: .series-main
           fetch-depth: 1
           persist-credentials: false
@@ -885,7 +957,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/playwright
-          ref: ${{ inputs.wrapper_ref || 'main' }}
+          ref: ${{ needs.core-ref.outputs.wrapper_commit }}
           path: .wrapper
           fetch-depth: 1
           sparse-checkout: ci/required-suites.json

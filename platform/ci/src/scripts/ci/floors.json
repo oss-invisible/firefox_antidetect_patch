@@ -1,5 +1,5 @@
 {
-  "test_release_checks": 126,
+  "test_release_checks": 128,
   "test_export_commit_names": 16,
   "test_gate_geoip": 6,
   "test_gate_security_state": 10,
@@ -8,13 +8,13 @@
   "test_gate_windows_temp": 27,
   "test_gate_legs": 155,
   "test_xpcshell_run": 198,
-  "test_ab_package": 86,
+  "test_ab_package": 88,
   "test_cargo_junit": 12,
   "test_junit_legs": 27,
   "test_py_junit": 20,
   "test_py_deps": 133,
   "test_hook_tests_judge_job": 21,
-  "test_judges_read_from_main": 23,
+  "test_judges_read_from_main": 28,
   "test_release_builder": 105,
   "test_release_symbols": 23,
   "test_regressions_rounds": 32,
@@ -33,5 +33,6 @@
   "test_cache_save_still": 12,
   "test_published_gate": 77,
   "test_published_mode_is_apart": 9,
-  "test_published_gate_workflow": 6
+  "test_published_gate_workflow": 6,
+  "test_main_pins": 51
 }
