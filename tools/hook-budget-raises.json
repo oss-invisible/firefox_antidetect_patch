@@ -501,5 +501,25 @@
   "date": "2026-12-14",
   "test": "wrapper:tests/test_a_refused_first_doh_connect_is_retried_e2e.py::test_a_refused_first_doh_connect_is_retried",
   "budget": "hook"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "from": 4,
+  "to": 5,
+  "folder": "network/doh",
+  "reason": "the DNS strategy of the origin is born where Mozilla decides it, in the two only callers of GetProxyDNSStrategyHelper (nsHttpChannel::ComputeProxyDNSStrategy and nsHttpConnectionMgr::DoSpeculativeConnectionInternal); the helper receives only the proxy type and flags, not the nsHttpConnectionInfo, so one hook inside it cannot see whether the lookup goes to the session's DoH, and another shape would change the signature of a Mozilla function or copy it. The line is the guard at the head of nsHttpChannel::ComputeProxyDNSStrategy: ORIGIN where the lookup of the request goes to the session's DoH through a tunnel (StealthChannelResolvesTheOrigin, StealthConnectTarget.cpp, which reads the one decision RouteOfLookup of StealthSessionResolver)",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-16 (source db91d8014f)",
+  "date": "2026-12-16",
+  "test": "gtest:StealthConnectTarget.TheDnsStrategyOfAProxyTheBrowserResolvesForIsTheOrigins"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+  "from": 4,
+  "to": 5,
+  "folder": "network/doh",
+  "reason": "the DNS strategy of the origin is born where Mozilla decides it, in the two only callers of GetProxyDNSStrategyHelper (nsHttpChannel::ComputeProxyDNSStrategy and nsHttpConnectionMgr::DoSpeculativeConnectionInternal); the helper receives only the proxy type and flags, not the nsHttpConnectionInfo, so one hook inside it cannot see whether the lookup goes to the session's DoH, and another shape would change the signature of a Mozilla function or copy it. The line rewires `strategy` right after its birth in nsHttpConnectionMgr::DoSpeculativeConnectionInternal, with the same decision read from the connection info of the entry (StealthSpeculationDNSStrategy, StealthConnectTarget.cpp)",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-16 (source db91d8014f)",
+  "date": "2026-12-16",
+  "test": "gtest:StealthConnectTarget.TheStrategyOfASpeculativeConnectionIsTheOriginsWhereTheLookupGoesToTheSessionsDoH"
  }
 ]

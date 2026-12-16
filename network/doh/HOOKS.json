@@ -434,6 +434,14 @@
  },
  {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "function": "nsHttpChannel::ComputeProxyDNSStrategy() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthChannelResolvesTheOrigin(this, mConnectionInfo)) return nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.TheDnsStrategyOfAProxyTheBrowserResolvesForIsTheOrigins"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
   "function": "nsHttpChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,",
   "kind": "add",
   "form": "anchor",
@@ -529,6 +537,14 @@
   "form": "guard",
   "line": "  if (StealthConnectSpeculationPending(this, aTrans, aFetchHTTPSRR)) return;  // STEALTH-HOOK(network/doh)",
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+  "function": "void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(",
+  "kind": "add",
+  "form": "rewire",
+  "line": "  strategy = StealthSpeculationDNSStrategy(aEnt->mConnInfo, strategy);  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.TheStrategyOfASpeculativeConnectionIsTheOriginsWhereTheLookupGoesToTheSessionsDoH"
  },
  {
   "file": "netwerk/protocol/http/nsHttpTransaction.cpp",
