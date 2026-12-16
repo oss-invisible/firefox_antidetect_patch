@@ -23,6 +23,8 @@
 #include "NullHttpTransaction.h"
 #include "SpeculativeTransaction.h"
 #include "StealthConnectTarget.h"
+#include "TRRService.h"
+#include "mozilla/BasePrincipal.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
@@ -40,9 +42,12 @@
 #include "nsIChannel.h"
 #include "nsIContentPolicy.h"
 #include "nsIDNSService.h"
+#include "nsIHttpChannelInternal.h"
 #include "nsILoadInfo.h"
 #include "nsIProtocolHandler.h"
 #include "nsIProtocolProxyService.h"
+#include "nsIProxiedChannel.h"
+#include "nsIProxiedProtocolHandler.h"
 #include "nsIRequest.h"
 #include "nsNetCID.h"
 #include "nsNetUtil.h"
@@ -1557,6 +1562,294 @@ TEST(StealthConnectTarget, OwnLookupTimesThatAreMissingOrReversedLeaveTheTimesOf
         EXPECT_TRUE(kept.domainLookupEnd == proxy.domainLookupEnd) << own.mCase;
 
         trans->BootstrapTimings(proxy);
+        EXPECT_TRUE(trans->GetDomainLookupStart() == proxy.domainLookupStart) << own.mCase;
+        EXPECT_TRUE(trans->GetDomainLookupEnd() == proxy.domainLookupEnd) << own.mCase;
+        EXPECT_TRUE(trans->GetConnectStart() == proxy.connectStart) << own.mCase;
+      }
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// doh: the DNS strategy of a request is the origin's where its lookup goes to the session's DoH. Mozilla gives the browser the DNS of the
+// origin (PROXY_DNS_STRATEGY_ORIGIN) only behind a "socks" proxy (GetProxyDNSStrategyHelper); behind socks4, http and https it leaves the name
+// to the proxy and the prefetch of the channel does not start. The session resolves every name by DoH through the proxy of the context, so the
+// strategy is ORIGIN wherever StealthLookupGoesToSessionDoH says the lookup of the origin goes there, and Mozilla's value everywhere else.
+// The real course: a channel the http protocol handler makes for a proxy (NewProxiedChannel), whose strategy nsHttpChannel gives to its
+// prefetch, to the HTTPS-only upgrade and to the speculative connection.
+
+namespace {
+
+// The channel the network service makes after the proxy answer: the http protocol handler's NewProxiedChannel with the proxy (flags 0,
+// as the proxy of a session has them) and the load info of a document of the container aUserContextId. aProxy null: no proxy. The request
+// is https:// (aTls) or http://; aWithConnectionInfo: the connection info nsHttpChannel::BeginConnect gives the channel before it reads the
+// strategy (the host, the port of the scheme, the attributes, the proxy, the end-to-end TLS of an https:// request); false: the channel
+// as it is before BeginConnect has chosen. aConnectionInfo, when given, gets the connection info the channel was given (null without one).
+already_AddRefed<nsIChannel> ChannelThrough(nsProxyInfo* aProxy, uint32_t aUserContextId, bool aTls = true, bool aWithConnectionInfo = true,
+                                            RefPtr<nsHttpConnectionInfo>* aConnectionInfo = nullptr) {
+  nsCOMPtr<nsIURI> uri = UriOf(aTls ? "https://origin.test/" : "http://origin.test/");
+  OriginAttributes attributes;
+  attributes.mUserContextId = aUserContextId;
+  RefPtr<BasePrincipal> principal = BasePrincipal::CreateContentPrincipal(uri, attributes);
+  nsCOMPtr<nsIChannel> seed;
+  EXPECT_EQ(NS_NewChannel(getter_AddRefs(seed), uri, principal.get(), nsILoadInfo::SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
+                          nsIContentPolicy::TYPE_OTHER),
+            NS_OK);
+  nsCOMPtr<nsILoadInfo> loadInfo = seed ? seed->LoadInfo() : nullptr;
+  nsresult rv;
+  nsCOMPtr<nsIProxiedProtocolHandler> handler = do_GetService(NS_NETWORK_PROTOCOL_CONTRACTID_PREFIX "http", &rv);
+  EXPECT_TRUE(NS_SUCCEEDED(rv) && handler);
+  nsCOMPtr<nsIChannel> channel;
+  if (handler && loadInfo) {
+    EXPECT_EQ(handler->NewProxiedChannel(uri, aProxy, 0, nullptr, loadInfo, getter_AddRefs(channel)), NS_OK);
+  }
+  nsCOMPtr<nsIHttpChannelInternal> internal = do_QueryInterface(channel);
+  if (aWithConnectionInfo && internal) {
+    RefPtr<nsHttpConnectionInfo> ci =
+        new nsHttpConnectionInfo("origin.test"_ns, aTls ? 443 : 80, ""_ns, ""_ns, aProxy, attributes, aTls);
+    internal->SetConnectionInfo(ci);
+    if (aConnectionInfo) {
+      *aConnectionInfo = ci;
+    }
+  }
+  return channel.forget();
+}
+
+nsIHttpChannelInternal::ProxyDNSStrategy StrategyOf(nsIChannel* aChannel) {
+  nsCOMPtr<nsIHttpChannelInternal> internal = do_QueryInterface(aChannel);
+  EXPECT_TRUE(internal);
+  nsIHttpChannelInternal::ProxyDNSStrategy strategy = nsIHttpChannelInternal::PROXY_DNS_STRATEGY_PROXY;
+  if (internal) {
+    EXPECT_EQ(internal->GetProxyDNSStrategy(&strategy), NS_OK);
+  }
+  return strategy;
+}
+
+// The DNS service creates the TRR service when it starts, and the decision of the session reads that service: a test that asserts a
+// strategy asserts first that the service exists, so that it does not pass because the decision had nothing to read.
+void StartTheDNSServiceWithItsTRRService() {
+  nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
+  ASSERT_TRUE(dns) << "no DNS service";
+  ASSERT_TRUE(TRRService::Get()) << "the DNS service did not create the TRR service";
+}
+
+}  // namespace
+
+// Red on the old code: a channel through a socks4, an HTTP or an HTTPS proxy of a context the session proxies has the strategy PROXY
+// (GetProxyDNSStrategyHelper, nsHttp.cpp:1181), so its origin is not prefetched and not asked for the HTTPS record; with the decision of
+// the session it is ORIGIN, as it is through "socks". Context 6 and 7 are on the list network.trr.stealth.contexts.
+TEST(StealthConnectTarget, TheDnsStrategyOfAProxyTheBrowserResolvesForIsTheOrigins)
+{
+  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  StartTheDNSServiceWithItsTRRService();
+  Kit k;
+  for (uint32_t context : {6u, 7u}) {
+    for (const char* type : {"socks4", "http", "https"}) {
+      nsCOMPtr<nsIChannel> channel = ChannelThrough(k.Proxy(type), context);
+      ASSERT_TRUE(channel) << type;
+      nsCOMPtr<nsIProxiedChannel> proxied = do_QueryInterface(channel);
+      nsCOMPtr<nsIProxyInfo> proxyInfo;
+      ASSERT_TRUE(proxied && NS_SUCCEEDED(proxied->GetProxyInfo(getter_AddRefs(proxyInfo))) && proxyInfo) << type << ": the premise, a proxy";
+      EXPECT_EQ(StrategyOf(channel), nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN) << type << " in context " << context;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The DNS timings of a transaction held for the lookup of its origin. A page reads them as domainLookupStart and domainLookupEnd of the
+// resource timing, and behind an HTTP or an HTTPS proxy they are Mozilla's: the transaction gets the ones the connection to the proxy
+// hands over (nsHttpTransaction::BootstrapTimings, from HttpConnectionBase::HandOffConnectPhase), and the prefetch of the channel gives
+// the DNS of the page. Holding a transaction for the lookup, and the end of that lookup, write no DNS time on it. Each test below runs the
+// same real transaction beside a control that is never held, and what Mozilla gives the control is what the held one must have.
+
+namespace {
+
+// The DNS and connect timings of aGot are the ones of aWant, field by field.
+void ExpectSameConnectionTimings(const TimingStruct& aGot, const TimingStruct& aWant, const char* aWhat) {
+  EXPECT_TRUE(aGot.domainLookupStart == aWant.domainLookupStart) << aWhat << ": domainLookupStart";
+  EXPECT_TRUE(aGot.domainLookupEnd == aWant.domainLookupEnd) << aWhat << ": domainLookupEnd";
+  EXPECT_TRUE(aGot.connectStart == aWant.connectStart) << aWhat << ": connectStart";
+  EXPECT_TRUE(aGot.tcpConnectEnd == aWant.tcpConnectEnd) << aWhat << ": tcpConnectEnd";
+  EXPECT_TRUE(aGot.secureConnectionStart == aWant.secureConnectionStart) << aWhat << ": secureConnectionStart";
+  EXPECT_TRUE(aGot.connectEnd == aWant.connectEnd) << aWhat << ": connectEnd";
+}
+
+}  // namespace
+
+// A page reads domainLookupStart and domainLookupEnd of a request behind an HTTPS proxy, and the connection to the proxy hands them to
+// the transaction when it is activated (nsHttpTransaction::BootstrapTimings): they are the lookup of the proxy, the connect phase is the
+// connection's. A transaction that waited for the lookup of its origin has the same times as one that did not wait: the hold and the end
+// of the lookup write no DNS time on it, so nothing of ours is left for BootstrapTimings to replace or to keep.
+// Red on 8098a22eab: the guard timed the hold (StealthConnectBeginOriginDns, StealthConnectTarget.cpp:203, through
+// StealthConnectHoldTransaction at :296) and the end (StealthConnectEndOriginDns, :209, called by StealthConnectFinishTransactions at
+// :247), so the first EXPECT_TRUE (domainLookupStart is null after the hold) fails, and the start and the end after BootstrapTimings
+// were the own ones (StealthConnectKeepOriginDns, :218, called by BootstrapTimings at nsHttpTransaction.cpp:3169), not the proxy's.
+TEST(StealthConnectTarget, TheHoldForTheLookupAndItsEndWriteNoDnsTimeAndBootstrapTimingsGivesTheTimesOfTheConnectionToTheProxy)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    nsHttpRequestHead head, controlHead;
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+    RefPtr<nsHttpTransaction> control = MakeTransaction(ci, &controlHead);
+
+    EXPECT_TRUE(StealthConnectTargetPending(nullptr, trans));
+    EXPECT_TRUE(trans->GetDomainLookupStart().IsNull()) << "the hold writes no start";
+    EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull());
+    // As in production, the held transaction goes back to the manager once the lookup is over, and is activated after that.
+    Outcome outcome;
+    Finish(ci, NS_OK, outcome);
+    ASSERT_EQ(outcome.mProcessed, 1);
+    EXPECT_TRUE(trans->GetDomainLookupStart().IsNull()) << "the end of the lookup writes no start";
+    EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull()) << "the end of the lookup writes no end";
+
+    const TimingStruct proxy = ProxyTimings();
+    trans->BootstrapTimings(proxy);
+    control->BootstrapTimings(proxy);
+    ExpectSameConnectionTimings(control->Timings(), proxy, "the control, as Mozilla gives it");
+    ExpectSameConnectionTimings(trans->Timings(), control->Timings(), "the held transaction");
+    EXPECT_TRUE(trans->GetDomainLookupStart() == proxy.domainLookupStart) << "the lookup of the proxy, not one of ours";
+    EXPECT_TRUE(trans->GetDomainLookupEnd() == proxy.domainLookupEnd);
+    EXPECT_TRUE(trans->GetConnectStart() == proxy.connectStart);
+  });
+}
+
+// A second transaction to the same name arrives while the lookup runs, and waits for it with the first. A page reads its DNS times as
+// those of any request: none, until the connection to the proxy hands them over. The arrival writes no time on it, neither the start nor
+// the end, and the same holds for the first one and for what the end of the lookup does to both.
+// Red on 8098a22eab: the arrival timed the transaction (StealthConnectHoldTransaction, StealthConnectTarget.cpp:296, which calls
+// StealthConnectBeginOriginDns, :203), so the EXPECT_TRUE that the start of the second is null fails, and after the end of the lookup
+// StealthConnectEndOriginDns (:209, from :247) had written an end, so the EXPECT_TRUE on the end after Finish fails.
+TEST(StealthConnectTarget, ATransactionArrivingWhileTheLookupRunsIsHeldWithNoDnsTimeOfItsOwn)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    nsHttpRequestHead firstHead, secondHead, controlHead;
+    RefPtr<nsHttpTransaction> first = MakeTransaction(ci, &firstHead);
+    RefPtr<nsHttpTransaction> second = MakeTransaction(ci, &secondHead);
+    RefPtr<nsHttpTransaction> control = MakeTransaction(ci, &controlHead);
+
+    EXPECT_TRUE(StealthConnectTargetPending(nullptr, first));
+    EXPECT_TRUE(StealthConnectTargetPending(nullptr, second));
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mWaiters.Length(), 2u) << "both wait for the one lookup";
+    for (nsHttpTransaction* trans : {first.get(), second.get()}) {
+      ExpectSameConnectionTimings(trans->Timings(), control->Timings(), "held while the lookup runs");
+      EXPECT_TRUE(trans->GetDomainLookupStart().IsNull()) << "the arrival writes no start";
+      EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull()) << "nothing writes an end while the lookup runs";
+    }
+
+    Outcome outcome;
+    Finish(ci, NS_OK, outcome);
+    ASSERT_EQ(outcome.mProcessed, 2);
+    for (nsHttpTransaction* trans : {first.get(), second.get()}) {
+      ExpectSameConnectionTimings(trans->Timings(), control->Timings(), "after the end of the lookup");
+      EXPECT_TRUE(trans->GetDomainLookupStart().IsNull());
+      EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull()) << "the end of the lookup writes no end";
+    }
+  });
+}
+
+// A transaction on a connection already used is handed an empty TimingStruct (HttpConnectionBase::HandOffConnectPhase,
+// HttpConnectionBase.cpp:76-79), so a page reads no lookup and no connect phase for it, as for any request on a reused connection. That
+// holds behind an HTTP and an HTTPS proxy for a transaction that waited for the lookup of its origin, because the wait wrote no DNS time on
+// it: before the connection hands anything over it has none, and BootstrapTimings gives it what it gives the control, which is nothing.
+// Behind a SOCKS proxy the transaction is never held, and the control of the case is a transaction with a lookup of its own socket.
+// Red on 8098a22eab: the wait wrote a start (StealthConnectBeginOriginDns, StealthConnectTarget.cpp:203, through
+// StealthConnectHoldTransaction at :296) and an end (StealthConnectEndOriginDns, :209, from StealthConnectFinishTransactions at :247), so
+// the EXPECT_TRUE that the start is null before the connection hands over its timings fails, for "https" and for "http".
+TEST(StealthConnectTarget, ATransactionHeldForTheLookupHasNoDnsTimeBeforeAndNoneFromAConnectionAlreadyUsed)
+{
+  Kit k;
+  for (const char* type : {"https", "http"}) {
+    nsHttpConnectionInfo* ci = k.Conn(k.Proxy(type), "origin.test", /* aTls */ true);
+    RunOnSts([&] {
+      ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+      nsHttpRequestHead head, controlHead;
+      RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+      RefPtr<nsHttpTransaction> control = MakeTransaction(ci, &controlHead);
+      EXPECT_TRUE(StealthConnectTargetPending(nullptr, trans)) << type;
+      Outcome outcome;
+      Finish(ci, NS_OK, outcome);
+      ASSERT_EQ(outcome.mProcessed, 1) << type;
+      EXPECT_TRUE(trans->GetDomainLookupStart().IsNull()) << type << ": the wait writes no start";
+      EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull()) << type << ": the wait writes no end";
+
+      trans->BootstrapTimings(TimingStruct());
+      control->BootstrapTimings(TimingStruct());
+      EXPECT_TRUE(control->GetDomainLookupStart().IsNull()) << type << ": Mozilla reports no lookup on a reused connection";
+      EXPECT_TRUE(control->GetConnectStart().IsNull()) << type;
+      ExpectSameConnectionTimings(trans->Timings(), control->Timings(), type);
+      EXPECT_TRUE(trans->GetDomainLookupStart().IsNull()) << type;
+      EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull()) << type;
+      EXPECT_TRUE(trans->GetConnectStart().IsNull()) << type;
+    });
+  }
+
+  // Control: the same behind a SOCKS proxy, with a transaction that was not held and has a lookup of its own socket
+  // (nsHttpTransaction::OnTransportStatus writes it): the empty timings of the connection replace it, as Mozilla does.
+  nsHttpConnectionInfo* socks = k.Conn(k.Proxy("socks"), "origin.test");
+  RunOnSts([&] {
+    nsHttpRequestHead head;
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(socks, &head);
+    const TimeStamp now = TimeStamp::Now();
+    trans->SetDomainLookupStart(now - TimeDuration::FromMilliseconds(120), false);
+    trans->SetDomainLookupEnd(now - TimeDuration::FromMilliseconds(1), false);
+    trans->BootstrapTimings(TimingStruct());
+    EXPECT_TRUE(trans->GetDomainLookupStart().IsNull());
+    EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull());
+    EXPECT_TRUE(trans->GetConnectStart().IsNull());
+  });
+}
+
+// Whatever DNS times a transaction has of its own when the connection hands over its timings (none, as after nsHttpTransaction::Restart,
+// which clears mTimings; a start and no end; a start after the end; or a whole lookup), BootstrapTimings gives it the ones of the
+// connection, as it gives them to every transaction: the times a page reads are Mozilla's, never a choice of ours. The transaction that
+// waited for the lookup of its origin and a transaction behind a SOCKS proxy get the same as a control that was never held.
+// Red on 8098a22eab: the hold wrote a start (StealthConnectBeginOriginDns, StealthConnectTarget.cpp:203, through
+// StealthConnectHoldTransaction at :296), so the first EXPECT_TRUE (domainLookupStart is null after the hold) fails; and for a whole own
+// lookup StealthConnectKeepOriginDns (:218, :235-236, called by BootstrapTimings at nsHttpTransaction.cpp:3169) kept the own start and end
+// over the connection's, so the comparison with the control fails for that case. The other three cases were already the connection's.
+TEST(StealthConnectTarget, OwnLookupTimesWhateverTheyAreAreReplacedByTheTimesOfTheConnectionAsMozillaDoes)
+{
+  Kit k;
+  nsHttpConnectionInfo* https = k.Conn(k.Proxy("https"), "origin.test");
+  nsHttpConnectionInfo* socks = k.Conn(k.Proxy("socks"), "origin.test");
+  for (nsHttpConnectionInfo* ci : {https, socks}) {
+    RunOnSts([&] {
+      nsHttpRequestHead head, controlHead;
+      RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+      RefPtr<nsHttpTransaction> control = MakeTransaction(ci, &controlHead);
+      if (ci == https) {
+        // The real hold, then the end of the lookup.
+        ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+        ASSERT_TRUE(StealthConnectTargetPending(nullptr, trans));
+        Outcome outcome;
+        Finish(ci, NS_OK, outcome);
+        ASSERT_EQ(outcome.mProcessed, 1);
+        EXPECT_TRUE(trans->GetDomainLookupStart().IsNull()) << "the hold and the end of the lookup write no DNS time";
+        EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull());
+      }
+      const TimeStamp now = TimeStamp::Now();
+      const TimeStamp earlier = now - TimeDuration::FromMilliseconds(120);
+      const TimeStamp later = now - TimeDuration::FromMilliseconds(1);
+      struct Lookup {
+        const char* mCase;
+        TimeStamp mStart;
+        TimeStamp mEnd;
+      };
+      for (const Lookup& own : {Lookup{"i: none", TimeStamp(), TimeStamp()}, Lookup{"ii: not over", earlier, TimeStamp()},
+                                Lookup{"iii: reversed", later, earlier}, Lookup{"iv: whole", earlier, later}}) {
+        const TimingStruct proxy = ProxyTimings();
+        trans->SetDomainLookupStart(own.mStart, false);
+        trans->SetDomainLookupEnd(own.mEnd, false);
+        trans->BootstrapTimings(proxy);
+        control->BootstrapTimings(proxy);
+
+        ExpectSameConnectionTimings(control->Timings(), proxy, own.mCase);
+        ExpectSameConnectionTimings(trans->Timings(), control->Timings(), own.mCase);
         EXPECT_TRUE(trans->GetDomainLookupStart() == proxy.domainLookupStart) << own.mCase;
         EXPECT_TRUE(trans->GetDomainLookupEnd() == proxy.domainLookupEnd) << own.mCase;
         EXPECT_TRUE(trans->GetConnectStart() == proxy.connectStart) << own.mCase;

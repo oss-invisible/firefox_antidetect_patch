@@ -546,6 +546,51 @@ bool IsTheCancellationOnly(const nsTArray<nsresult>& aStatuses) { return aStatus
 
 }  // namespace
 
+// The DNS service creates the TRR service when it starts, and the hook of the resolver reads that service: a test that asserts a
+// mode asserts first that the service it reads exists, so that it does not pass because the hook had nothing to read.
+static nsCOMPtr<nsIDNSService> StartTheDNSServiceWithItsTRRService() {
+  nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
+  EXPECT_TRUE(dns) << "no DNS service";
+  EXPECT_TRUE(TRRService::Get()) << "the DNS service did not create the TRR service";
+  return dns;
+}
+
+// A standard lookup of a context whose exit has no IPv6 keeps the family its caller gave, as the retail asks for A and AAAA
+// (TRRQuery asks for both): the session sets the request mode only, and the fact that the exit has no IPv6 is met at the
+// connection. The lookup is the one of the hook of ResolveHost and DetachCallback, for the three families a caller gives (none,
+// IPv6 of the AAAA lookup of Happy Eyeballs, IPv4) and for a record of another type, and its flags stay the session's (DoH only).
+// The control is a context whose exit has IPv6, which gives the same families. A hook that gives the family of the exit turns the
+// family of the context without IPv6 into PR_AF_INET for the first two, and the assertion on the family fails.
+TEST(TestStealthSessionResolver, AStandardLookupOfAContextWithoutIPv6KeepsItsFamily)
+{
+  CStringPrefRestorer proxied("network.trr.stealth.contexts");
+  CStringPrefRestorer withoutIPv6Pref("network.trr.stealth.contexts-without-ipv6");
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", "6"_ns), NS_OK);
+  nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
+  ASSERT_TRUE(dns);
+  ASSERT_TRUE(TRRService::Get());
+  // The premise: the exit of context 6 has no IPv6 and the exit of context 7 has it.
+  ASSERT_FALSE(StealthContextHasIPv6(6));
+  ASSERT_TRUE(StealthContextHasIPv6(7));
+
+  const nsIDNSService::DNSFlags given = WithMode(nsIRequest::TRR_DEFAULT_MODE, nsIDNSService::RESOLVE_BYPASS_CACHE);
+  for (uint32_t context : {6u, 7u}) {
+    OriginAttributes attrs;
+    attrs.mUserContextId = context;
+    for (uint16_t type : {nsIDNSService::RESOLVE_TYPE_DEFAULT, nsIDNSService::RESOLVE_TYPE_HTTPSSVC}) {
+      for (uint16_t af : {PR_AF_UNSPEC, PR_AF_INET6, PR_AF_INET}) {
+        nsIDNSService::DNSFlags flags = given;
+        uint16_t family = af;
+        StealthApplySessionFlags("a.test"_ns, attrs, type, &flags, &family);
+        EXPECT_EQ(family, af) << "context " << context << " type " << type << " family " << af;
+        EXPECT_EQ(flags, WithMode(nsIRequest::TRR_ONLY_MODE, nsIDNSService::RESOLVE_BYPASS_CACHE))
+            << "the flags of a lookup of a context with a proxy are the session's, context " << context;
+      }
+    }
+  }
+}
+
 // The hook of nsHostResolver::DetachCallback (STEALTH-HOOK(network/doh)): a lookup of a context whose exit has no IPv6 is made for
 // IPv4 by the hook of ResolveHost, and the cancellation, which nsDNSAsyncRequest::Cancel makes with the flags and the family the lookup
 // was asked with (before the hook), must find the record of that lookup, so it computes the same key. The lookup is made pending by
