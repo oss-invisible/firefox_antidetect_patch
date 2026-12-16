@@ -761,7 +761,7 @@
   "added": "2026-12-14"
  },
  {
-  "test": "gtest:StealthConnectTarget.ATransactionOnAConnectionAlreadyUsedReportsNoLookupBehindAProxy",
+  "test": "gtest:StealthConnectTarget.ATransactionHeldForTheLookupHasNoDnsTimeBeforeAndNoneFromAConnectionAlreadyUsed",
   "os": [
    "linux",
    "windows"
@@ -771,10 +771,15 @@
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49316210191",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
-  "added": "2026-12-14"
+  "added": "2026-12-14",
+  "replaced": {
+   "old": "gtest:StealthConnectTarget.ATransactionOnAConnectionAlreadyUsedReportsNoLookupBehindAProxy",
+   "why": "renamed when the stamp of the DNS time of a held transaction was removed (cbbdf7f73a): the same asserts after BootstrapTimings of an empty TimingStruct (no lookup, no connect start) behind an HTTP and an HTTPS proxy, with the SOCKS control, now also against a control transaction that was never held",
+   "pr": "oss-invisible/firefox_antidetect_patch#131"
+  }
  },
  {
-  "test": "gtest:StealthConnectTarget.OwnLookupTimesThatAreMissingOrReversedLeaveTheTimesOfTheConnection",
+  "test": "gtest:StealthConnectTarget.OwnLookupTimesWhateverTheyAreAreReplacedByTheTimesOfTheConnectionAsMozillaDoes",
   "os": [
    "linux",
    "windows"
@@ -784,7 +789,12 @@
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49316210191",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
-  "added": "2026-12-14"
+  "added": "2026-12-14",
+  "replaced": {
+   "old": "gtest:StealthConnectTarget.OwnLookupTimesThatAreMissingOrReversedLeaveTheTimesOfTheConnection",
+   "why": "renamed when the stamp of the DNS time of a held transaction was removed (cbbdf7f73a): the same three cases (none, not over, reversed) and the same asserts on the DNS start, DNS end and connect start after BootstrapTimings, now also a fourth case (a whole own lookup) and a control transaction",
+   "pr": "oss-invisible/firefox_antidetect_patch#131"
+  }
  },
  {
   "test": "gtest:StealthJugglerBodyTee.ABodyIsWrittenOnTheQueueInBlocksOfOneMiB",
