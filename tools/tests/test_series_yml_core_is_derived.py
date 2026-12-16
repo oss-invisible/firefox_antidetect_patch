@@ -46,12 +46,18 @@ def check(text):
     resolver = [s for s in core["steps"] if s.get("id") == "core"]
     assert len(resolver) == 1, "the resolver step `core` in the job core-ref"
     step = resolver[0]
+    i_core_step = core["steps"].index(step)
     run = step["run"]
     assert 'args=(--resolve-core-ref --wrapper-ref "$WRAPPER_REF")' in run
     assert 'platform/ci/src/scripts/release_plan.py "${args[@]}"' in run
     assert 'args+=(--core-ref "$CORE_REF")' in run, "a core_ref the caller gives (release.yml: the plan's) is the one resolved"
     assert step["env"]["CORE_REF"] == "${{ inputs.core_ref }}", "the caller's core_ref, empty for the series' rounds"
-    assert step["env"]["WRAPPER_REF"] == "${{ inputs.wrapper_ref || 'main' }}", "the wrapper is the caller's wrapper_ref, main by default"
+    assert step["env"]["WRAPPER_REF"] == "${{ steps.wrapper.outputs.wrapper_commit }}", "the wrapper is the caller's wrapper_ref, as one commit (main by default: the wrapper's main this run pinned)"
+    wrapper = [s for s in core["steps"] if s.get("id") == "wrapper"]
+    assert len(wrapper) == 1 and wrapper[0]["env"]["WRAPPER_REF"] == "${{ inputs.wrapper_ref }}" and wrapper[0]["env"]["WRAPPER_MAIN"] == "${{ steps.pins.outputs.wrapper_main }}"
+    assert 'wrapper_commit="$WRAPPER_MAIN"' in wrapper[0]["run"] and 'wrapper_commit="$WRAPPER_REF"' in wrapper[0]["run"], "main, or empty, is the pinned commit; any other ref is itself"
+    assert core["steps"].index(wrapper[0]) < i_core_step, "the wrapper commit is resolved before the core is derived from it"
+    assert core["outputs"]["wrapper_commit"] == "${{ steps.wrapper.outputs.wrapper_commit }}"
     assert '>> "$GITHUB_OUTPUT"' in run, "its core_ref= line goes to the step's output"
     assert "set -euo pipefail" in run, "a resolver that fails fails the job"
     assert step["env"]["GH_TOKEN"] == "${{ github.token }}", "the resolver reads the wrapper through gh api"

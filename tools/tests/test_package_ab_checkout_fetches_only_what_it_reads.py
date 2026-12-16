@@ -18,7 +18,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 RULE = "ci-14 (package-ab fetches what it reads: two commits by sha and main, not the history of every branch and tag)"
-FETCH_MAIN = re.compile(r"git fetch\b(?=[^\n]*--depth[ =]1)(?=[^\n]*\borigin\b)[^\n]*\+?(?:refs/heads/)?main:refs/remotes/origin/main")
+# main of the series is the commit this run pinned (SERIES_MAIN, the output series_main of the job `mains`), never the branch name: the branch moves during a run
+FETCH_MAIN = re.compile(r'git fetch\b(?=[^\n]*--depth[ =]1)(?=[^\n]*\borigin\b)[^\n]*"\+\$\{?SERIES_MAIN\}?:refs/remotes/origin/main"')
 
 
 def steps():
@@ -46,10 +47,13 @@ def test_main_is_fetched_one_commit_deep_before_the_series_tests_read_it():
     at = series_checkout_index(all_steps)
     fetch = [i for i, s in enumerate(all_steps) if i > at and FETCH_MAIN.search(str(s.get("run", "")))]
     assert fetch, ("FAIL package-ab.yml / package-ab: no step fetches main one commit deep into refs/remotes/origin/main after the checkout; tools/tests (engine.compare_ref) "
-                   "and the 'declared by this branch' list of ab_package.py read origin/main. Fix: `git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main` "
-                   "in engine-series. Rule: %s" % RULE)
+                   "and the 'declared by this branch' list of ab_package.py read origin/main. Fix: `git fetch --no-tags --depth=1 origin \"+$SERIES_MAIN:refs/remotes/origin/main\"` "
+                   "in engine-series, with SERIES_MAIN: ${{ needs.mains.outputs.series_main }}. Rule: %s" % RULE)
     first = fetch[0]
     assert all_steps[first].get("working-directory") == "engine-series" and all_steps[first].get("shell") == "bash"
+    doc = yaml.safe_load((ROOT / ".github" / "workflows" / "package-ab.yml").read_text(encoding="utf-8"))["jobs"]["package-ab"]
+    pinned = (doc.get("env") or {}).get("SERIES_MAIN") or all_steps[first].get("env", {}).get("SERIES_MAIN")
+    assert pinned == "${{ needs.mains.outputs.series_main }}", "the fetch reads the series' main this run pinned, not the branch name (got %r)" % pinned
     for i in range(at + 1, first):
         assert "pytest" not in str(all_steps[i].get("run", "")), "step %r runs the series' tests before main is fetched. Rule: %s" % (all_steps[i].get("name"), RULE)
 
