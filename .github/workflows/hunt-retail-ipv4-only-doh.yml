@@ -1,0 +1,128 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# hunt-retail-ipv4-only-doh.yml — a hunt, on a service branch: never merged, publishes nothing, judges no product.
+#
+# THE QUESTION. Which DNS questions (A, AAAA, HTTPS) does the official retail Firefox 159.0 put on the wire, to its DoH and to the system's resolver, on a Windows machine that has only IPv4, with DoH on in
+# mode 3 (TRR only) and in mode 2 (TRR first)? Three gestures (a navigation to a name with A and AAAA, a <link rel=preconnect> to another name with A and AAAA, a navigation to a name that has AAAA only) in three
+# states of one machine:
+#   S1  IPv4 only, the link-local fe80:: addresses still on;
+#   S2  IPv6 taken off the adapters (Disable-NetAdapterBinding ms_tcpip6 on all of them);
+#   S3  the CONTROL: one global IPv6 address on the lab adapter, a default route, and the site on its IPv6 address too. In both modes the page of the AAAA-only name must load and the AAAA question about the name
+#       with A and AAAA must reach the DoH; if not, the measurement is not valid and the job is red.
+# What the table says per mode, state and gesture: the types asked of the DoH, the types asked of the system's resolver, what the navigation ends in (the page, or the code of the error page), and the connections
+# the browser tries (address and result, from the log of nsSocketTransport). Firefox hands the name to the system with AF_UNSPEC and AI_ADDRCONFIG (netwerk/dns/GetAddrInfo.cpp:236) and does not drop the AAAA
+# itself (network.dns.skip_ipv6_when_no_addresses is false in 159): Windows decides. No pref of the hunt touches the family.
+#
+# THE SETUP is the Windows lab of the wrapper's dual-stack matrix at WRAPPER_SHA (one KM-TEST loopback adapter made with devcon, a name-resolution policy rule that sends .test to the lab's DNS), the retail build
+# fetched and verified by the core's scripts/retail/firefox_build.py (signature and sha256), never installed; no proxy, no engine of ours. The lab's DoH (tests/_dualstack_services.py LabDoh) and the lab's DNS
+# answer on an IPv4 address from the same zone and record every question with its transport (doh, udp). The retail browser trusts the lab's CA from its profile before it starts (_dualstack_cells
+# prepare_trust_model, trust_model=: the way the wrapper's DoH tests start retail), and has network.trr.mode, network.trr.uri and network.trr.bootstrapAddr on top of the prefs of the matrix's retail side. In mode 2
+# the DoH answers the NS question of network.trr.confirmationNS (example.com, a name of the DoH's zone only) with NOERROR, which is what confirms it. Before every reading ipconfig /flushdns and a new profile.
+# 2 rounds, the three states in a rotated order in each, both modes in each state. MOZ_LOG of every reading: timestamp,sync,nsHostResolver:5,TRR:5,nsSocketTransport:5.
+# THE VERDICT (hunt/retail_ipv4_only_doh.py): green when the three states were what they claim (proof of each: IPv6 addresses of the adapters, routes, getaddrinfo from Python) and the control held in both modes;
+# red (exit 1) when a state was not what it claims or the control failed; red (exit 2) when a reading could not be made or the DNS log is empty. A cell of the table that is not measured says n/m, never "no
+# question"; a mode-2 reading in which the DoH was not used says "TRR not used" and is not counted as a reading of the DoH.
+# Only on the branch of this work: no pull request, no schedule, no manual start. This branch is never merged.
+# ─────────────────────────────────────────────────────────────────────────────
+name: hunt-retail-ipv4-only-doh
+run-name: hunt-retail-ipv4-only-doh, retail Firefox 159 on a Windows machine with only IPv4, DoH in mode 3 and 2 (${{ github.ref_name }})
+
+on:
+  push:
+    branches: ['hunt/retail-ipv4-only-doh']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hunt-retail-ipv4-only-doh-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The main of the wrapper: the lab's DoH (LabDoh over FakeDoh) and the trust of the lab's CA in the profile of retail before it starts (CellRetailSession trust_model=, prepare_trust_model) are there;
+  # at 16ed6a02 the roots could only be imported after the start, which a browser with DoH at the start must not do (the note of CellRetailSession).
+  WRAPPER_SHA: 4961eb9203b8166bbb8386a2e767c24753205616
+  # Unchanged: scripts/retail/ and captures/runner/, the only paths the job takes from the core, are the same at this commit and at the main of the core (e216f202).
+  CORE_SHA: 1468fe556dd60c8b13156125668c5785b2f681f1
+  FIREFOX_VERSION: '159.0'
+  # No reading starts after this many seconds of the run step (it is then not measured, and the job is red).
+  BUDGET_SECONDS: '900'
+
+jobs:
+  doh:
+    name: doh (windows-2022, retail Firefox 159, IPv4 only, DoH mode 3 and 2)
+    runs-on: windows-2022
+    timeout-minutes: 25
+    # TEMP and TMP on D:\a\_temp, as every Windows job that launches a browser: on C: the profiles saturate the disk.
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout wrapper (the lab of the dual-stack matrix and the DoH, at its pinned commit)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/playwright
+          ref: ${{ env.WRAPPER_SHA }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: The hunt's own files
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          path: engine-ci
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            /hunt/
+          sparse-checkout-cone-mode: false
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: Install the wrapper and its test dependencies (the lab's modules import them; h2 and cryptography are the DoH's)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: The core's retail scripts (firefox_build.py and the release key)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: ${{ env.CORE_SHA }}
+          path: core
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - name: The retail Firefox (fetched, signature and sha256 verified, never installed)
+        run: |
+          set -euo pipefail
+          python core/scripts/retail/firefox_build.py fetch --version "$FIREFOX_VERSION" --work "$RUNNER_TEMP/retail"
+          python scripts/dualstack_probe.py retail-env --work "$RUNNER_TEMP/retail" >> "$GITHUB_ENV"
+      - name: The pure part proved on invented logs, and every name taken from the lab proved to exist
+        run: |
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          python -u engine-ci/hunt/retail_ipv4_only_doh.py selftest --wrapper .
+      - name: The measurement, as administrator (the adapter, the policy rule and the bindings need it)
+        timeout-minutes: 18
+        env:
+          PYTHONUNBUFFERED: '1'
+        run: |
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          mkdir -p result/doh
+          python -u engine-ci/hunt/retail_ipv4_only_doh.py run --wrapper . --out result/doh --budget-seconds "$BUDGET_SECONDS"
+      - name: The adapters as they were, the policy rule and the lab adapter removed
+        if: always()
+        run: |
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          mkdir -p result/doh
+          python engine-ci/hunt/retail_ipv4_only_doh.py cleanup --wrapper . --out result/doh
+      - name: Keep what the run wrote (result.json, the whole DNS and DoH log, the browser's resolver and socket logs, the proofs)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hunt-retail-ipv4-only-doh-${{ github.run_id }}-${{ github.run_attempt }}
+          path: result/doh
+          if-no-files-found: warn
+          retention-days: 14
