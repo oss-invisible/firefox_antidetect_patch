@@ -109,7 +109,7 @@ test('the pure functions: list parsing, flags, and the signature of the hook', (
   assert.match(flags, /nsIDNSService::RESOLVE_TRR_DISABLED_MODE/);
   assert.doesNotMatch(flags, /RESOLVE_DISABLE_TRR/);
   // The context id comes from the attributes of the lookup.
-  const hook = body(cpp, 'nsIDNSService::DNSFlags StealthFlagsFollowSession(', '}  // namespace mozilla::net');
+  const hook = body(cpp, 'static StealthLookupRoute RouteOfLookup(', '}  // namespace mozilla::net');
   assert.match(hook, /aAttrs\.mUserContextId/);
 });
 
@@ -118,5 +118,6 @@ test('the gtest covers the list, the contexts, the flags and the DoH server', ()
   for (const name of ['ListParsing', 'ContextAgainstList', 'ProxiedLookupIsDoHOnly',
     'UnproxiedLookupIsNative', 'OtherFlagsStay', 'TheDoHServerKeepsItsRequest'])
     assert.match(gtest, new RegExp(`TEST\\(TestStealthSessionResolver,\\s*${name}\\)`));
+  assert.match(gtest, /TEST\(TestStealthSessionResolver,\s*OneDecisionSaysWhetherALookupGoesToTheSessionsDoH\)/);
   assert.doesNotMatch(gtest, /MODE_TRRONLY|ResolverMode|NeedsHost/);
 });

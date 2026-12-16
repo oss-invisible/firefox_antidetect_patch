@@ -1,10 +1,12 @@
-// An IPv6 destination reaches the network by three roads, and each has ONE entry where the fact of the exit
-// (StealthContextHasIPv6, StealthExitFamily.cpp) is read, as the retail Firefox receives the answer from the OS:
+// An IPv6 destination reaches the network by two roads that read the fact of the exit (StealthContextHasIPv6,
+// StealthExitFamily.cpp), each at ONE entry, as the retail Firefox receives the answer from the OS. Behind a SOCKS
+// proxy the destination fails locally, as on a host with no IPv6 route, the same as a direct one:
 //
 //   TCP  every PR_Connect of a transport is StealthConnect (nsSocketTransport2.cpp, the hop of the SOCKS layer);
 //   UDP  the one UDP socket a page's HTTP/3 opens is HttpConnectionUDP's, and its guard is the first statement
 //        of InitCommon (before any bind);
-//   DNS  the two lines of nsHostResolver.cpp that give the lookup its flags give it its family too (`&af`).
+//
+// A lookup reads no fact of the exit: it asks for the family its caller gave (A and AAAA, as in retail).
 //
 // A second road is the fault this test keeps out: a socket opened elsewhere would go to an IPv6 address the exit
 // does not have, while the rest of the browser says it has none. So every site of netwerk/, dom/ and
@@ -75,7 +77,7 @@ const OPEN_SITES = {
   'netwerk/base/nsUDPSocket.cpp': [1, 'udp', 'the implementation of nsIUDPSocket; it is reached by the creators below only (HttpConnectionUDP: guarded; the chrome UDPSocket; the proxied UDP layers)'],
   'netwerk/socket/nsUDPSocketProvider.cpp': [1, 'none', 'the plain UDP socket provider of a socket transport with the "udp" type; a page cannot ask for one (no transport type reaches it from a page)'],
   'netwerk/socket/nsSOCKSIOLayer.cpp': [2, 'none', 'a probe socket (the family of the proxy, the system\'s IPv6 support) that is closed at once; the hop to the proxy is StealthHopConnect'],
-  'netwerk/socket/nsSOCKSSocketProvider.cpp': [3, 'tcp', 'the socket of a SOCKS transport: the socket the transport connects with StealthConnect (the destination behind the proxy is the proxy\'s to reach)'],
+  'netwerk/socket/nsSOCKSSocketProvider.cpp': [3, 'tcp', 'the socket of a SOCKS transport: the socket the transport connects with StealthConnect (the destination behind the proxy is judged by the route rule, and fails locally when the exit has no IPv6)'],
   'netwerk/socket/nsSOCKSUDPIOLayer.cpp': [1, 'none', 'the TCP control connection of a SOCKS5 UDP association to the proxy the context is given, never a destination a page chooses'],
   'security/manager/ssl/nsNSSIOLayer.cpp': [1, 'tcp', 'the TLS socket of a transport (type "ssl"): the transport connects it with StealthConnect'],
   'netwerk/base/nsServerSocket.cpp': [1, 'none', 'a listening socket (a server on this machine): no destination'],
@@ -180,12 +182,12 @@ test('DNS: the two lines of the hook give the family along with the flags', () =
   }
 });
 
-test('the three entries ask the one fact', () => {
+test('the two sockets ask the one fact; the lookup asks none (it keeps the family its caller gave)', () => {
   const impl = read('netwerk/base/StealthIPv6Literal.cpp');
   const dns = read('netwerk/dns/StealthSessionResolver.cpp');
   const fact = read('netwerk/base/StealthExitFamily.cpp');
   const readers = [impl, dns].map(text => (codeLines(text).join('\n').match(/StealthContextHasIPv6\(/g) || []).length);
-  assert.deepEqual(readers, [2, 1]);
+  assert.deepEqual(readers, [2, 0]);
   // The fact is defined once; the SOCKS hop has no context and takes the launch's.
   assert.equal((fact.match(/\bbool StealthContextHasIPv6\(/g) || []).length, 1);
   assert.match(impl, /StealthConnectTarget::kSocksProxyHop,\s+StealthLaunchExitHasIPv6\(\), aPrAddr, aTimeout\)/);

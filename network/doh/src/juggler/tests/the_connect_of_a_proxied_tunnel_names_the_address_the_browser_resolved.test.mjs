@@ -71,12 +71,13 @@ test('the port, the SNI, the certificate name and the Host of the request are no
   assert.equal(read(`${HTTP}nsHttpConnection.cpp`).match(/StealthConnect/g).length, 2, 'the include and the one call');
   for (const rel of ['TLSTransportLayer.cpp', 'ConnectionEntry.cpp', 'nsHttpHandler.cpp', 'ConnectionEstablisher.cpp'])
     assert.doesNotMatch(read(HTTP + rel), /StealthConnect/, rel);
-  // The transaction reads no literal and no host: its one line of ours is the first statement of BootstrapTimings, which keeps the DNS
-  // of the lookup of the origin (a timing, not the host of a CONNECT).
-  const transaction = read(`${HTTP}nsHttpTransaction.cpp`);
-  assert.equal(transaction.match(/StealthConnect/g).length, 1, 'the one line of BootstrapTimings');
-  assert.match(transaction, /void nsHttpTransaction::BootstrapTimings\(TimingStruct times\) \{\n  times = StealthConnectKeepOriginDns\(this, times\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  mozilla::MutexAutoLock lock\(mLock\);\n/);
-  assert.doesNotMatch(transaction, /StealthConnectHost|StealthConnectLiteralOf/);
+  // The transaction is Mozilla's, with no line of ours: the DNS timings (domainLookupStart/End) of a request behind a proxy are born where
+  // Mozilla sets them, the prefetch of the channel (nsHttpChannel.cpp) and the socket transport, and nothing of ours stamps them.
+  for (const rel of ['nsHttpTransaction.cpp', 'nsHttpTransaction.h']) {
+    assert.doesNotMatch(read(HTTP + rel), /STEALTH-HOOK|StealthConnect/, rel);
+  }
+  const target = read(`${HTTP}StealthConnectTarget.cpp`) + read(`${HTTP}StealthConnectTarget.h`);
+  assert.doesNotMatch(target, /OriginDns|StealthConnectTiming|StealthConnectHoldTransaction|SetDomainLookup|TimingStruct/);
   // DnsAndConnectSocket.cpp does not read the literal: it only decides the ban on local addresses (the socket to an HTTP or HTTPS
   // proxy is not refused for the address of the proxy), through the include and the one condition.
   const socket = read(`${HTTP}DnsAndConnectSocket.cpp`);
@@ -134,7 +135,13 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   assert.match(sock, /dnsFlags \|= nsIDNSService::RESOLVE_IGNORE_SOCKS_DNS;/);
   // The answer is the literal of the connection info; an answer without an address, or an error, settles nothing and the transaction ends.
   const done = body(impl, 'StealthConnectLookup::OnLookupComplete(');
-  assert.match(done, /GetNextAddrAsString\(host\)/);
+  // The address is the first of the record, in its order, of a family the exit of the context has (StealthContextHasIPv6, read with the
+  // user context of the connection info); the gtest runs it on records of both families.
+  assert.match(done, /ChooseConnectAddress\(addrRecord, StealthContextHasIPv6\(mCi->GetOriginAttributes\(\)\.mUserContextId\), host\)/);
+  const choose = body(impl, 'nsresult ChooseConnectAddress(');
+  assert.match(choose, /while \(NS_SUCCEEDED\(aRecord->GetNextAddrAsString\(address\)\)\)/);
+  assert.match(choose, /aExitHasIPv6 \|\| \(NS_SUCCEEDED\(addr\.InitFromString\(address\)\) && addr\.raw\.family == AF_INET\)/);
+  assert.match(choose, /return any \? NS_ERROR_CONNECTION_REFUSED : NS_ERROR_UNKNOWN_HOST;/);
   assert.match(done, /target\.mHost = host;\s+target\.mState = StealthConnectState::kDone;/);
   assert.match(done, /target\.mHost\.Truncate\(\);\s+target\.mState = StealthConnectState::kNone;/);
   const gate = body(impl, 'bool StealthConnectTargetPending(');
@@ -144,20 +151,20 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   assert.match(forManager, /StealthConnectFinishTransactions\(/);
   assert.match(forManager, /\[mgr\]\(nsHttpTransaction\* aTransaction\) \{ return mgr->ProcessNewTransaction\(aTransaction\); \}/);
   assert.match(forManager, /\[\]\(nsHttpTransaction\* aTransaction, nsresult aError\) \{ aTransaction->Close\(aError\); \}/);
-  // StealthConnectFinishTransactions is StealthConnectFinish for transactions: the end of the lookup of each is marked first, then the
-  // same answer goes to the manager or closes it.
+  // StealthConnectFinishTransactions is StealthConnectFinish for transactions: the same answer goes to the manager or closes it, and
+  // nothing is stamped on the transaction.
   const forTransactions = body(impl, 'void StealthConnectFinishTransactions(');
   assert.match(forTransactions, /StealthConnectFinish\(/);
-  assert.match(forTransactions, /StealthConnectEndOriginDns\(trans\);\s+return aProcess\(trans\);/);
-  assert.match(forTransactions, /StealthConnectEndOriginDns\(trans\);\s+aClose\(trans, aError\);/);
+  assert.match(forTransactions, /return aProcess\(static_cast<nsHttpTransaction\*>\(aTransaction\)\);/);
+  assert.match(forTransactions, /aClose\(static_cast<nsHttpTransaction\*>\(aTransaction\), aError\);/);
   const startLookup = body(impl, 'static void StartLookup(');
   assert.match(startLookup, /StealthConnectResolve\(aCi, aCaps, \[mgr, keep\]\(nsresult aStatus\) \{ FinishForManager\(mgr, keep, aStatus\); \}\);\n  if \(NS_FAILED\(rv\)\) \{\n    FinishForManager\(mgr, aCi, rv\);/);
   // Every transaction that meets the connection info during the lookup is held on its list, the first and the ones that come later;
   // the end of the lookup answers the whole list, once.
-  assert.match(gate, /kResolving\) \{[^}]*StealthConnectHoldTransaction\(target, aTrans\);\s+return true;/);
-  assert.match(gate, /StealthConnectHoldTransaction\(target, aTrans\);\s+StartLookup\(aMgr, ci, aTrans->Caps\(\)\);\s+return true;/);
-  // A transaction held is a StealthConnectHold, with the start of its DNS marked first.
-  assert.match(body(impl, 'size_t StealthConnectHoldTransaction('), /StealthConnectBeginOriginDns\(aTrans\);\s+return StealthConnectHold\(aTarget, aTrans\);/);
+  // A transaction held is a StealthConnectHold, nothing more: its timings are Mozilla's.
+  assert.match(gate, /kResolving\) \{[^}]*StealthConnectHold\(target, aTrans\);\s+return true;/);
+  assert.match(gate, /StealthConnectHold\(target, aTrans\);\s+StartLookup\(aMgr, ci, aTrans->Caps\(\)\);\s+return true;/);
+  assert.match(body(impl, 'size_t StealthConnectHold('), /aTarget\.mWaiters\.AppendElement\(aTrans\);\s+return aTarget\.mWaiters\.Length\(\);/);
   const finish = body(impl, 'void StealthConnectFinish(');
   assert.match(finish, /nsTArray<RefPtr<ARefBase>> waiters = std::move\(aCi->StealthConnectLiteralOf\(\)\.mWaiters\);/);
   assert.match(finish, /if \(NS_FAILED\(aStatus\)\) \{\s+aClose\(waiter, aStatus\);\s+continue;/);
@@ -224,7 +231,7 @@ test('the build lists the source, and the gtest runs in a suite the candidate fi
   assert.match(read('netwerk/test/gtest/stealth.build'), /SOURCES \+= \["TestStealthConnectTarget\.cpp"\]  # STEALTH-HOOK\(network\/doh\)/);
   const test = read('netwerk/test/gtest/TestStealthConnectTarget.cpp');
   for (const name of ['OnlyANameThroughAnHttpOrHttpsProxyNeedsATarget', 'TheConnectNamesTheLiteralTheNameStaysEverywhereElse', 'AnIPv6LiteralIsBracketedInTheConnect',
-    'TheLookupSettlesTheAddressOfTheName', 'EveryTransactionWaitingForTheLookupIsResumedOnce', 'ALookupThatFailsClosesEveryWaitingTransactionOnceWithItsError', 'ACloneKeepsTheLiteralOfAFinishedLookupOnly', 'ANameThatDoesNotResolveSettlesNothing', 'TheDohServerGoesToTheBootstrapAddress', 'ASpeculativeTunnelToANameIsHeldForTheLookupAndRepeated',
+    'TheLookupSettlesTheAddressOfTheName', 'EveryTransactionWaitingForTheLookupIsResumedOnce', 'ALookupThatFailsClosesEveryWaitingTransactionOnceWithItsError', 'TheEndOfTheLookupGivesEveryHeldTransactionBackToTheManagerOnce', 'ALookupThatFailsClosesTheHeldTransactionWithItsError', 'ATransactionToAnAlreadyResolvedNameIsNotHeld', 'TheConnectOfATunnelNamesAnAddressOfAFamilyTheExitHas', 'ACloneKeepsTheLiteralOfAFinishedLookupOnly', 'ANameThatDoesNotResolveSettlesNothing', 'TheDohServerGoesToTheBootstrapAddress', 'ASpeculativeTunnelToANameIsHeldForTheLookupAndRepeated',
     'ASpeculativeTunnelWhoseLookupFailsIsAnsweredWithTheError', 'ASpeculativeConnectionThatNeedsNoLiteralGoesOnAtOnce', 'TheAuthorityOfEveryTunnelIsRfc3986ExceptTheHttp2OneOfAnUnreplacedOrigin',
     'TheHttp2AuthorityOfAnOriginWeDoNotReplaceIsMozillasString', 'TheAuthorityOfTheAddressWePutIsWhatNSGenerateHostPortWritesForTheSameHost'])
     assert.match(test, new RegExp(`TEST\\(StealthConnectTarget, ${name}\\)`), name);
@@ -265,6 +272,78 @@ test('the literal we resolved is written by NS_GenerateHostPort in the HTTP/2 tu
   assert.match(read('netwerk/base/nsNetUtil.cpp'), /if \(scopeIdPos == -1\) \{\s+hostLine\.Append\(host\);\s+\} else if \(scopeIdPos > 0\) \{\s+hostLine\.Append\(Substring\(host, 0, scopeIdPos\)\);\s+\} else \{\s+return NS_ERROR_MALFORMED_URI;/);
   // HTTP/1.1 gives the host to GenerateHostPort, which brackets it itself: it needs nothing more.
   assert.match(read(`${HTTP}nsHttpConnection.cpp`), /rv = nsHttpHandler::GenerateHostPort\(\s+nsDependentCString\(StealthConnectHost\(trans, /);
+});
+
+
+test('the preconnect through a proxy is Mozilla\'s speculative connect with the HTTPS record, kept off inside a tunnel as the channel keeps it', () => {
+  const impl = read(`${HTTP}StealthConnectTarget.cpp`);
+  // The call is the one of nsHttpHandler::SpeculativeConnectInternal (it ticks the Wi-Fi and carries fetchHTTPSRR), no more the plain
+  // SpeculativeConnect, which asks for no record. Happy Eyeballs is not copied: Mozilla keeps it away from a request with a proxy.
+  const through = body(impl, 'bool StealthSpeculativeThroughProxy(');
+  assert.match(through, /\(void\)gHttpHandler->MaybeSpeculativeConnectWithHTTPSRR\(ci\.get\(\), aCallbacks, 0, StealthSpeculativeAsksForHTTPSRR\(ci\)\);/);
+  assert.doesNotMatch(through, /gHttpHandler->SpeculativeConnect\(/);
+  assert.doesNotMatch(impl, /network_http_happy_eyeballs_enabled|SetHappyEyeballsEnabled/);
+  const handler = read(`${HTTP}nsHttpHandler.h`);
+  assert.match(handler, /MaybeSpeculativeConnectWithHTTPSRR\(\s+nsHttpConnectionInfo\* ci, nsIInterfaceRequestor\* callbacks, uint32_t caps,\s+bool aFetchHTTPSRR\) \{\s+TickleWifi\(callbacks\);/);
+  // The value: ECH on, as Mozilla\'s EchConfigEnabled, and no tunnel (the mirror of httpsRRAllowed of the channel, with its ledger marker).
+  const asks = body(impl, 'bool StealthSpeculativeAsksForHTTPSRR(');
+  assert.match(asks, /STEALTH-MIRROR\(httpsrr-off-in-a-tunnel\) nsHttpChannel::BeginConnect, nsHttpChannel\.cpp:8335-8342 at FIREFOX_159_0_RELEASE/);
+  // The ECH condition is a copy of SpeculativeConnectInternal too, with its own row of the ledger.
+  assert.match(asks, /STEALTH-MIRROR\(speculative-httpsrr-when-ech\) nsHttpHandler::SpeculativeConnectInternal, nsHttpHandler\.cpp:2595-2606 at FIREFOX_159_0_RELEASE/);
+  assert.match(asks, /return nsHttpHandler::EchConfigEnabled\(\) && !aCi->UsingConnect\(\);/);
+  // The condition it mirrors is in the channel, unchanged by us.
+  const channel = read(`${HTTP}nsHttpChannel.cpp`);
+  assert.match(channel, /dnsStrategy == nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN &&\s+!mConnectionInfo->UsingConnect\(\) && canUseHTTPSRRonNetwork\(trrEnabled\) &&/);
+  assert.match(channel, /if \(mProxyInfo\) \{\s+return false;/);
+  assert.match(read(`${HTTP}nsHttpHandler.cpp`), /bool nsHttpHandler::EchConfigEnabled\(bool aIsHttp3\) \{\s+if \(sParentalControlsEnabled\) \{\s+return false;\s+\}\s+if \(!aIsHttp3\) \{\s+return StaticPrefs::network_dns_echconfig_enabled\(\);/);
+  // The behaviour is run in the gtest of the suite.
+  assert.match(read('netwerk/test/gtest/TestStealthConnectTarget.cpp'), /TEST\(StealthConnectTarget, ThePreconnectThroughAProxyAsksForTheHttpsRecordAsMozillasSpeculativeConnectDoes\)/);
+});
+
+
+test('the strategy of the DNS of the origin is the origin\'s where the lookup goes to the session\'s DoH, behind an HTTP or an HTTPS proxy only for a tunnel: two hook lines, one decision, one rule of the tunnel, Mozilla\'s helper untouched', () => {
+  // The decision is StealthLookupGoesToSessionDoH (the list of the session, read once): no flag of the proxy info is read, and the helper
+  // that gives a strategy for a type and a flag has no line of ours. Behind an HTTP or an HTTPS proxy the browser resolves the origin only for
+  // a tunnel (CONNECT), which the connection info says (UsingConnect, born in nsHttpConnectionInfo::Init): the rule is written once, in a
+  // static function of the file, and the channel and the speculative connection (and the preconnect) read it from there.
+  assert.doesNotMatch(read(`${HTTP}nsHttp.cpp`), /Stealth/);
+  const impl = read(`${HTTP}StealthConnectTarget.cpp`);
+  const rule = body(impl, 'static bool NameIsLeftToTheHttpProxy(');
+  assert.match(rule, /^static bool NameIsLeftToTheHttpProxy\(const nsHttpConnectionInfo\* aCi\) \{\n  return aCi->UsingHttpProxy\(\) && !aCi->UsingConnect\(\);\n\}\n$/);
+  assert.equal(impl.match(/UsingHttpProxy\(\) && !\w+->UsingConnect\(\)/g).length, 1, 'the rule of the tunnel is written once');
+  const channelFn = body(impl, 'bool StealthChannelResolvesTheOrigin(');
+  assert.match(channelFn, /^bool StealthChannelResolvesTheOrigin\(nsIChannel\* aChannel, const nsHttpConnectionInfo\* aConnInfo\) \{/);
+  // With the connection info the rule decides; with none (the channel has not chosen yet) an HTTP or an HTTPS proxy keeps Mozilla's value.
+  assert.match(channelFn, /if \(aConnInfo\) \{\s+if \(NameIsLeftToTheHttpProxy\(aConnInfo\)\) \{\s+return false;\s+\}\s+\} else \{\s+nsCOMPtr<nsProxyInfo> proxy = do_QueryInterface\(proxyInfo\);\s+if \(proxy && \(proxy->IsHTTP\(\) \|\| \(proxy->IsHTTPS\(\) && !proxy->IsHttp3Proxy\(\)\)\)\) \{\s+return false;/);
+  assert.match(channelFn, /do_QueryInterface\(aChannel\);\s+nsCOMPtr<nsIProxyInfo> proxyInfo;\s+if \(!proxied \|\| NS_FAILED\(proxied->GetProxyInfo\(getter_AddRefs\(proxyInfo\)\)\) \|\| !proxyInfo\) \{\s+return false;/);
+  assert.match(channelFn, /uri->GetAsciiHost\(host\)/);
+  assert.match(channelFn, /StoragePrincipalHelper::GetOriginAttributesForNetworkState\(aChannel, attributes\)/);
+  assert.match(channelFn, /return StealthLookupGoesToSessionDoH\(host, attributes, nsIDNSService::GetFlagsFromTRRMode\(aChannel->GetTRRMode\(\)\)\);/);
+  assert.doesNotMatch(channelFn, /TRANSPARENT_PROXY_RESOLVES_HOST|Flags\(\)/);
+  const specFn = body(impl, 'nsIHttpChannelInternal::ProxyDNSStrategy StealthSpeculationDNSStrategy(');
+  assert.match(specFn, /StealthLookupGoesToSessionDoH\(aCi->GetOrigin\(\), aCi->GetOriginAttributes\(\),\s+nsIDNSService::GetFlagsFromTRRMode\(aCi->GetTRRMode\(\)\)\)/);
+  assert.match(specFn, /if \(aCi && !NameIsLeftToTheHttpProxy\(aCi\) && StealthLookupGoesToSessionDoH\(/);
+  assert.match(specFn, /return nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN;[\s\S]*return aStrategy;/);
+  // The preconnect reads the same rule, not a copy of it.
+  assert.match(impl, /!ci->ProxyInfo\(\) \|\| NameIsLeftToTheHttpProxy\(ci\)\) \{\s+return nullptr;/);
+  assert.doesNotMatch(specFn, /ProxyFlag|TRANSPARENT_PROXY_RESOLVES_HOST/);
+  // The declaration of the first is where the other functions of the file of the session\'s proxy context are (the header nsHttpChannel includes).
+  assert.match(read('netwerk/ipc/StealthTRRContext.h'), /\nbool StealthChannelResolvesTheOrigin\(nsIChannel\* aChannel, const nsHttpConnectionInfo\* aConnInfo\);\n/);
+  assert.match(read('netwerk/ipc/StealthTRRContext.h'), /namespace mozilla::net \{\n\nclass nsHttpConnectionInfo;\n/);
+  // The two readers of the strategy that a hook reaches: the channel (nsHttpChannel.cpp, which the prefetch, the HTTPS-only upgrade and the
+  // preconnect read through GetProxyDNSStrategy) and the connection manager. One line each, and no other line of Mozilla\'s code moves.
+  const channel = read(`${HTTP}nsHttpChannel.cpp`);
+  const compute = body(channel, 'nsHttpChannel::ComputeProxyDNSStrategy() {');
+  assert.match(compute, /^nsHttpChannel::ComputeProxyDNSStrategy\(\) \{\n  if \(StealthChannelResolvesTheOrigin\(this, mConnectionInfo\)\) return nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN;  \/\/ STEALTH-HOOK\(network\/doh\)\n  \/\/ When network_dns_force_use_https_rr is true/);
+  assert.equal(channel.match(/StealthChannelResolvesTheOrigin/g).length, 1);
+  assert.match(channel, /#include "mozilla\/net\/StealthTRRContext\.h"  \/\/ STEALTH-HOOK\(network\/doh\)/);
+  const mgr = read(`${HTTP}nsHttpConnectionMgr.cpp`);
+  assert.match(mgr, /ProxyDNSStrategy strategy = GetProxyDNSStrategyHelper\(\s+aEnt->mConnInfo->ProxyType\(\), aEnt->mConnInfo->ProxyFlag\(\)\);\n  strategy = StealthSpeculationDNSStrategy\(aEnt->mConnInfo, strategy\);  \/\/ STEALTH-HOOK\(network\/doh\)\n/);
+  assert.equal(mgr.match(/StealthSpeculationDNSStrategy/g).length, 1);
+  // The behaviour runs in the gtest of the suite, the strategy of a real channel in a context of the list and outside it.
+  const test = read('netwerk/test/gtest/TestStealthConnectTarget.cpp');
+  for (const name of ['TheDnsStrategyOfAProxyTheBrowserResolvesForIsTheOrigins', 'TheDnsStrategyOfAContextOutsideTheListStaysTheProxys', 'TheStrategyOfASpeculativeConnectionIsTheOriginsWhereTheLookupGoesToTheSessionsDoH', 'APlainTextRequestThroughAnHttpProxyLeavesTheNameToTheProxy'])
+    assert.match(test, new RegExp(`TEST\\(StealthConnectTarget, ${name}\\)`), name);
 });
 
 

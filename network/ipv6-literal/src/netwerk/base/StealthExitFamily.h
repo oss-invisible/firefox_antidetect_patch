@@ -15,10 +15,12 @@ namespace mozilla::net {
  * Whether the exit of a context has IPv6 is one fact, and it is read where the
  * retail Firefox receives the answer from the OS: the connect of a TCP socket
  * (StealthConnect), the bind of the UDP socket of HTTP/3
- * (StealthUdpPeerRefused) and the family of a DNS lookup
- * (StealthApplySessionFlags). It is never a pref the DNS code and the sockets
- * share: a pref is read by the DNS family only, and Happy Eyeballs, which takes
- * the IPv6 addresses from the ipv6hint of an HTTPS record, would still try one.
+ * (StealthUdpPeerRefused) and the choice of the address of the CONNECT through
+ * a proxy (StealthConnectTarget). A DNS lookup does not read it: it asks for A
+ * and AAAA as the retail does, and the fact meets the answer when the browser
+ * connects. It is never a pref the DNS code and the sockets share: Happy
+ * Eyeballs, which takes the IPv6 addresses from the ipv6hint of an HTTPS record,
+ * would still try one.
  *
  * Two sources, by what the context is:
  *  - A context with a proxy of its own (its decimal id is a token of the list

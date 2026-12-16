@@ -488,7 +488,7 @@ index 1b8068f235e421e97fc316f218efc14e551a07a5..ab93ef8d8bcdd236956fbea34d34878f
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
      UNIFIED_SOURCES += [
 diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsHttpChannel.cpp
-index d17a57fd8b96d618a1452c95d4d5e27bc0cd88db..35b3f2f1a25a392c12648f69fc531cdeb1453692 100644
+index d17a57fd8b96d618a1452c95d4d5e27bc0cd88db..a98c350478eb5b9ce4d54404f585dea6f9173629 100644
 --- a/netwerk/protocol/http/nsHttpChannel.cpp
 +++ b/netwerk/protocol/http/nsHttpChannel.cpp
 @@ -159,6 +159,8 @@
@@ -509,7 +509,15 @@ index d17a57fd8b96d618a1452c95d4d5e27bc0cd88db..35b3f2f1a25a392c12648f69fc531cde
        return;
      }
    }
-@@ -8830,6 +8832,7 @@ nsHttpChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,
+@@ -8102,6 +8104,7 @@ nsHttpChannel::GetOrCreateChannelClassifier() {
+ 
+ nsIHttpChannelInternal::ProxyDNSStrategy
+ nsHttpChannel::ComputeProxyDNSStrategy() {
++  if (StealthChannelResolvesTheOrigin(this, mConnectionInfo)) return nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN;  // STEALTH-HOOK(network/doh)
+   // When network_dns_force_use_https_rr is true, return DNS_PREFETCH_ORIGIN.
+   // This ensures that we always perform HTTPS RR query.
+   nsCOMPtr<nsProxyInfo> proxyInfo(static_cast<nsProxyInfo*>(mProxyInfo.get()));
+@@ -8830,6 +8833,7 @@ nsHttpChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,
    mProxyRequest = nullptr;
  
    nsresult rv;
@@ -590,7 +598,7 @@ index 2c272acae938cd0b1cf0218a0dba16b36890f78b..32eed896725415ebe942e4e0e0e65d72
    // See comments in nsHttpConnectionInfo::BuildHashKey for the meaning of each
    // field.
 diff --git a/netwerk/protocol/http/nsHttpConnectionMgr.cpp b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
-index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..4db524cf2c134722e4af706fff9695c62236e960 100644
+index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..4d121c374d2835ce2873ed5c6018bae814e55f5e 100644
 --- a/netwerk/protocol/http/nsHttpConnectionMgr.cpp
 +++ b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
 @@ -51,6 +51,8 @@
@@ -618,47 +626,14 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..4db524cf2c134722e4af706fff9695c6
    MOZ_ASSERT(OnSocketThread(), "not on socket thread");
    MOZ_ASSERT(aTrans);
    MOZ_ASSERT(aEnt);
-diff --git a/netwerk/protocol/http/nsHttpTransaction.cpp b/netwerk/protocol/http/nsHttpTransaction.cpp
-index 25e215ddff6e9cae61ace5cd5a69198af74e2b38..d872df2577c34749a15b6403571752914aa508e3 100644
---- a/netwerk/protocol/http/nsHttpTransaction.cpp
-+++ b/netwerk/protocol/http/nsHttpTransaction.cpp
-@@ -3166,6 +3166,7 @@ TimingStruct nsHttpTransaction::Timings() {
- }
+@@ -3794,6 +3798,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
  
- void nsHttpTransaction::BootstrapTimings(TimingStruct times) {
-+  times = StealthConnectKeepOriginDns(this, times);  // STEALTH-HOOK(network/doh)
-   mozilla::MutexAutoLock lock(mLock);
-   // Only the connection phase is bootstrapped: it is owned by whoever
-   // established the connection this transaction runs on. The request and
-diff --git a/netwerk/protocol/http/nsHttpTransaction.h b/netwerk/protocol/http/nsHttpTransaction.h
-index f64b29316e08d04472e4005e9adfe7131f687534..ac9435c430ccbb047149e203232ed4070807d023 100644
---- a/netwerk/protocol/http/nsHttpTransaction.h
-+++ b/netwerk/protocol/http/nsHttpTransaction.h
-@@ -28,6 +28,8 @@
- #include "nsTHashMap.h"
- #include "nsThreadUtils.h"
- 
-+#include "StealthConnectTarget.h"  // STEALTH-HOOK(network/doh)
-+
- //-----------------------------------------------------------------------------
- 
- class nsIDNSHTTPSSVCRecord;
-@@ -149,6 +151,7 @@ class nsHttpTransaction final : public nsAHttpTransaction,
- 
-   uint32_t InitialRwin() const { return mInitialRwin; };
-   bool ChannelPipeFull() { return mWaitingOnPipeOut; }
-+  StealthConnectTiming& StealthConnectTimingOf() { return mStealthConnectTiming; }  // STEALTH-HOOK(network/doh)
- 
-   // Locked methods to get and set timing info
-   // Replaces the domainLookup, connect and TLS timings with aTimes, which is
-@@ -491,6 +494,7 @@ class nsHttpTransaction final : public nsAHttpTransaction,
-   nsHttpChunkedDecoder* mChunkedDecoder{nullptr};
- 
-   TimingStruct mTimings MOZ_GUARDED_BY(mLock);
-+  StealthConnectTiming mStealthConnectTiming;  // STEALTH-HOOK(network/doh)
- 
-   nsresult mStatus{NS_OK};
- 
+   nsIHttpChannelInternal::ProxyDNSStrategy strategy = GetProxyDNSStrategyHelper(
+       aEnt->mConnInfo->ProxyType(), aEnt->mConnInfo->ProxyFlag());
++  strategy = StealthSpeculationDNSStrategy(aEnt->mConnInfo, strategy);  // STEALTH-HOOK(network/doh)
+   // Speculative connections can be triggered by non-Necko consumers,
+   // so add an extra check to ensure HTTPS RR isn't fetched when a proxy is
+   // used.
 diff --git a/security/manager/ssl/nsNSSCallbacks.cpp b/security/manager/ssl/nsNSSCallbacks.cpp
 index 3602ab2a31330263af2c8d4b5a2e7d635dc80486..d6c78f94c33309927adc939867d7fec15cd590d8 100644
 --- a/security/manager/ssl/nsNSSCallbacks.cpp
