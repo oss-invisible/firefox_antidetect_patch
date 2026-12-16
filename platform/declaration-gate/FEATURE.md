@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: zoom.stealth.gfx.feature_status (and the gate's list of required declarations in StealthDeclarationGate.cpp)
-Test: gfx/thebes/gtest/TestStealthGfxFeatureStatus.cpp (StealthGfxFeatureStatus.TheMeasuredRetailDeclarationsParse, EveryBrokenRuleIsRefused, WebglOpenglGatesTheWebglPathOfThisPlatform, EveryLiveFeatureAnswersFromTheDeclaration, TheDownloadedBlocklistLeavesTheProfileAlone, NoSuggestedDriverVersionWhileDeclared, ARetiredFeatureIsRefusedAndALiveOneAnswers, TheHostIsNotProbedWhileDeclared on GTK); gtest filter StealthGfxFeatureStatus.* gfx/thebes/gtest/TestStealthScaleDeclaration.cpp (StealthScaleDeclaration.TheScaleTheDeclarationWasMadeAt, StealthScaleDeclaration.AnyOtherScaleIsAnIdentityNoMachineHas).
+Test: gfx/thebes/gtest/TestStealthGfxFeatureStatus.cpp (StealthGfxFeatureStatus.TheMeasuredRetailDeclarationsParse, EveryBrokenRuleIsRefused, WebglOpenglGatesTheWebglPathOfThisPlatform, EveryLiveFeatureAnswersFromTheDeclaration, TheDownloadedBlocklistLeavesTheProfileAlone, NoSuggestedDriverVersionWhileDeclared, ARetiredFeatureIsRefusedAndALiveOneAnswers, TheHostIsNotProbedWhileDeclared on GTK); gtest filter StealthGfxFeatureStatus.* gfx/thebes/gtest/TestStealthScaleDeclaration.cpp (StealthScaleDeclaration.TheScaleTheDeclarationWasMadeAt, StealthScaleDeclaration.AnyOtherScaleIsAnIdentityNoMachineHas). toolkit/xre/test/gtest/TestStealthWindowsVersionGrammar.cpp (StealthWindowsVersionGrammar.AMissingValueIsMissing, AMalformedValueIsMalformed, AVersionTheProcessDoesNotRunIsNotRunning, AVersionTheProcessRunsIsDeclared: the classification the gate refuses on) and toolkit/xre/test/gtest/TestStealthWindowsVersion.cpp (StealthWindowsVersion.TheGateReadsTheDeclaredVersionAsDeclared: the reader the gate calls, with the declared variable).
 
 ## What it does
 
@@ -23,6 +23,14 @@ prefs do not outrank the declaration, and the suggested driver version is
 empty. On GTK, WEBGL_OPENGL answers the declared WEBGL entry when the GL probe
 succeeded: there it gates the only WebGL path, on Windows a path retail never
 takes. The gate also requires the WebGL renderer and vendor strings.
+
+On Windows the gate also requires the declaration of the version of Windows
+(STEALTHFOX_WINDOWS_VERSION, "10.0.<build>.<ubr>", platform/windows-version):
+with the engine on, a variable that is missing, malformed, or well formed but
+not applied to this process (RtlGetVersion says another version) refuses with a
+sentence that says which of the three it is, and the version of the host never
+stands in for it. It is the last check of StealthAssertDeclarationsComplete,
+after the scale. A binary with no seed does not reach it.
 
 ## One scale for the window geometry
 
