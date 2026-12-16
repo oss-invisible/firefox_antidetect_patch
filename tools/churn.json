@@ -215,6 +215,24 @@
    "which": []
   },
   {
+   "key": "H|automation/first-page-after-nimbus|toolkit/components/nimbus/ExperimentAPI.sys.mjs|export const ExperimentAPI = new (class {|6522a2bdb6d3",
+   "folder": "automation/first-page-after-nimbus",
+   "file": "toolkit/components/nimbus/ExperimentAPI.sys.mjs",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "153"
+   ]
+  },
+  {
+   "key": "H|automation/first-page-after-nimbus|toolkit/modules/FirstStartup.sys.mjs|export var FirstStartup = {|0af8482ab530",
+   "folder": "automation/first-page-after-nimbus",
+   "file": "toolkit/modules/FirstStartup.sys.mjs",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|automation/hybrid-xrays|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [|d0d15e28a2f3",
    "folder": "automation/hybrid-xrays",
    "file": "dom/base/test/gtest/moz.build",
