@@ -544,7 +544,15 @@
   "kind": "add",
   "form": "rewire",
   "line": "  strategy = StealthSpeculationDNSStrategy(aEnt->mConnInfo, strategy);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthConnectTarget.TheStrategyOfASpeculativeConnectionIsTheOriginsWhereTheLookupGoesToTheSessionsDoH"
+  "test": "xpcshell:netwerk/test/unit/test_stealth_speculative_connect_dns_strategy.js#test_a_context_on_the_list_asks_the_dns_for_its_origin"
+ },
+ {
+  "file": "netwerk/test/moz.build",
+  "function": "XPCSHELL_TESTS_MANIFESTS += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "XPCSHELL_TESTS_MANIFESTS += [\"unit/xpcshell-stealth.toml\"]  # STEALTH-HOOK(network/doh)",
+  "test": "xpcshell:netwerk/test/unit/test_stealth_speculative_connect_dns_strategy.js#test_a_context_on_the_list_asks_the_dns_for_its_origin"
  },
  {
   "file": "netwerk/protocol/http/nsHttpTransaction.cpp",
