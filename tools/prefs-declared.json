@@ -1,1 +1,10 @@
-[]
+[
+ {
+  "name": "network.trr.request_timeout_ms",
+  "branch": "default",
+  "type": "int",
+  "value": 1500,
+  "reason": "Mozilla's value again (1500, StaticPrefList.yaml of the tag; firefox-74 hooked it to 30000): network/doh no longer hooks it, and a DoH request of the session takes the TRR-only timeout by its mode, network/doh/FEATURE.md (the line on network.trr.request_timeout_ms)",
+  "decided_by": "pm 16/12"
+ }
+]
