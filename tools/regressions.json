@@ -864,5 +864,27 @@
   "fix": "oss-invisible/firefox_antidetect_patch@bbfb35bfb90fb14c9f7c7b37cfe87a0ee722b803",
   "pr": "oss-invisible/firefox_antidetect_patch#130",
   "added": "2026-12-16"
+ },
+ {
+  "test": "tools/tests/test_prebuild.py::test_restored_check_5_a_name_only_inside_a_js_regular_expression_is_not_a_use",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "prebuild check 5 (restored files) counted a name written inside a JS regular expression literal as a use: on #131 (checks / rebuilds, run 49891534085, job 153753804804) it failed on juggler/tests/the_connect_of_a_proxied_tunnel_names_the_address_the_browser_resolved.test.mjs:80, assert.doesNotMatch(target, /OriginDns|StealthConnectTiming|...), because the blanked text of JS dropped comments, strings and templates but not regular expression literals",
+  "fix": "oss-invisible/firefox_antidetect_patch@02ba8424190466f26435dfb518a14ffa4db7809e",
+  "pr": "oss-invisible/firefox_antidetect_patch#132",
+  "added": "2026-12-16"
+ },
+ {
+  "test": "tools/tests/test_prebuild.py::test_blank_for_js_blanks_regular_expression_literals_and_keeps_divisions",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "prebuild check 5 (restored files) counted a name written inside a JS regular expression literal as a use: on #131 (checks / rebuilds, run 49891534085, job 153753804804) it failed on juggler/tests/the_connect_of_a_proxied_tunnel_names_the_address_the_browser_resolved.test.mjs:80, assert.doesNotMatch(target, /OriginDns|StealthConnectTiming|...), because the blanked text of JS dropped comments, strings and templates but not regular expression literals",
+  "fix": "oss-invisible/firefox_antidetect_patch@02ba8424190466f26435dfb518a14ffa4db7809e",
+  "pr": "oss-invisible/firefox_antidetect_patch#132",
+  "added": "2026-12-16"
  }
 ]
