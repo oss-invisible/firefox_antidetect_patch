@@ -129,5 +129,37 @@
   },
   "lines_at_tag": "30-39",
   "sha": "b593255cc6fc"
+ },
+ {
+  "id": "httpsrr-off-in-a-tunnel",
+  "folder": "network/doh",
+  "ours": {
+   "file": "netwerk/protocol/http/StealthConnectTarget.cpp",
+   "marker": "STEALTH-MIRROR(httpsrr-off-in-a-tunnel)"
+  },
+  "mozilla": {
+   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+   "function": "nsresult nsHttpChannel::BeginConnect(",
+   "from": "bool httpsRRAllowed =",
+   "to": "if (!httpsRRAllowed) {"
+  },
+  "lines_at_tag": "8335-8342",
+  "sha": "61f1ac019186"
+ },
+ {
+  "id": "speculative-httpsrr-when-ech",
+  "folder": "network/doh",
+  "ours": {
+   "file": "netwerk/protocol/http/StealthConnectTarget.cpp",
+   "marker": "STEALTH-MIRROR(speculative-httpsrr-when-ech)"
+  },
+  "mozilla": {
+   "file": "netwerk/protocol/http/nsHttpHandler.cpp",
+   "function": "nsresult nsHttpHandler::SpeculativeConnectInternal(",
+   "from": "bool fetchHTTPSRR = EchConfigEnabled();",
+   "to": null
+  },
+  "lines_at_tag": "2595-2606",
+  "sha": "854e26f154d6"
  }
 ]
