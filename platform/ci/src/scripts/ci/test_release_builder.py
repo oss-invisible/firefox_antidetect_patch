@@ -548,9 +548,9 @@ def group_refs_and_publish(doc, jobs, build, steps) -> list:
     checkouts = [(name, step) for name, job in gate["jobs"].items() for step in job.get("steps", [])
                  if str(step.get("uses", "")).startswith("actions/checkout@") and (step.get("with") or {}).get("repository") == "oss-invisible/playwright"]
     refs = sorted({str(step["with"].get("ref")) for _, step in checkouts})
-    out.append(("wrapper commit: every checkout of the wrapper in gate.yml is at inputs.wrapper_ref (the commit release.yml hands over), or main when it is the judge (%s)" % refs,
-                len(checkouts) >= 5 and set(refs) == {"${{ inputs.wrapper_ref }}", "main"}
-                and all("main" not in str(step.get("name", "")) or step["with"]["ref"] == "main" for _, step in checkouts)
+    out.append(("wrapper commit: every checkout of the wrapper in gate.yml is at inputs.wrapper_ref (the commit release.yml hands over), or the wrapper's main the run pinned when it is the judge (%s)" % refs,
+                len(checkouts) >= 5 and set(refs) == {"${{ inputs.wrapper_ref }}", "${{ inputs.wrapper_main }}"}
+                and all("main" not in str(step.get("name", "")) or step["with"]["ref"] == "${{ inputs.wrapper_main }}" for _, step in checkouts)
                 and all(step["with"]["ref"] == "${{ inputs.wrapper_ref }}" for _, step in checkouts if "main" not in str(step.get("name", "")))))
     plan_step = next(s_ for s_ in jobs["plan"]["steps"] if s_.get("id") == "plan")
     keep = [s_ for s_ in jobs["plan"]["steps"] if str(s_.get("uses", "")).startswith("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02")]

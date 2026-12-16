@@ -45,6 +45,18 @@ def holds_a_secret(doc) -> bool:
     return "secrets." in str(doc).replace("${{ secrets.%s }}" % fetch_closed.KEY_ENV, "")
 
 
+PIN_FETCH = 'git fetch --no-tags origin "+$SERIES_MAIN:refs/remotes/origin/main"'
+
+
+def pins_main_before_the_judge(steps) -> bool:
+    """The steps of the job `noreply-identity` put the main this run pinned where the judge reads main (refs/remotes/origin/main) before the judge runs: one step that
+    runs exactly PIN_FETCH, in bash, with SERIES_MAIN from the job core-ref, placed before the step that runs ci_noreply_identity.py."""
+    fetches = [i for i, st in enumerate(steps) if "git fetch" in str(st.get("run", ""))]
+    judge = next((i for i, st in enumerate(steps) if "ci_noreply_identity.py" in str(st.get("run", ""))), -1)
+    return (len(fetches) == 1 and 0 <= fetches[0] < judge and steps[fetches[0]]["run"].strip() == PIN_FETCH and steps[fetches[0]].get("shell") == "bash"
+            and steps[fetches[0]].get("env") == {"SERIES_MAIN": "${{ needs.core-ref.outputs.series_main }}"})
+
+
 def load(name):
     import yaml
 
@@ -424,8 +436,10 @@ def _cases() -> list:
                 checks.get("uses") == "./.github/workflows/checks.yml" and checks.get("needs") == "plan" and checks.get("if") == red_on_old.CHECKS_IF
                 and all(jobs["py-deps-build-" + n]["needs"] == ["plan", "checks", "still-head"] for n in ("core", "mach", "lavapipe"))
                 and build["needs"] == ["plan", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe"]))
-    out.append(("checks: the call hands over the wrapper_ref the run has (main by default) and the core_ref the plan resolved, reads and nothing else (actions: read is for regressions-prove)",
-                checks["with"] == {"wrapper_ref": "${{ inputs.wrapper_ref || 'main' }}", "core_ref": "${{ needs.plan.outputs.core_ref }}"} and checks["permissions"] == {"actions": "read", "contents": "read"}
+    out.append(("checks: the call hands over the wrapper_ref the run has (the commit the plan resolved: the pinned main of the wrapper by default) and the core_ref the plan resolved, and the three mains the plan pinned, reads and nothing else (actions: read is for regressions-prove)",
+                checks["with"] == {"wrapper_ref": "${{ needs.plan.outputs.wrapper_commit }}", "core_ref": "${{ needs.plan.outputs.core_ref }}",
+                                   "series_main": "${{ needs.plan.outputs.series_main }}", "core_main": "${{ needs.plan.outputs.core_main }}",
+                                   "wrapper_main": "${{ needs.plan.outputs.wrapper_main }}"} and checks["permissions"] == {"actions": "read", "contents": "read"}
                 and called[True]["workflow_call"]["inputs"]["wrapper_ref"]["default"] == "main"))
     out.append(("checks: the four checks that do not read the binary are in the job `tree` of checks.yml, in this order, none conditioned on a leg",
                 [n for n in names if n in CHECKS] == list(CHECKS) and not any("matrix" in str(s.get("if", "")) for s in tree["steps"])))
@@ -472,10 +486,20 @@ def _cases() -> list:
                 and noreply_steps[0]["with"]["fetch-depth"] == 0))
     out.append(("export rule: a pull request judges base..head, a push before..after (HEAD~1..HEAD when before is all zeros), a schedule or a dispatch what the ref adds to the default branch",
                 '$BASE_SHA..$HEAD_SHA' in rule_run and '$BEFORE..$AFTER' in rule_run and "0000000000000000000000000000000000000000" in rule_run
-                and "HEAD~1..HEAD" in rule_run and 'origin/$DEFAULT_BRANCH..$SHA' in rule_run
+                and "HEAD~1..HEAD" in rule_run and '"$SERIES_MAIN..$SHA"' in rule_run and "origin/" not in rule_run
+                and rule_env.get("SERIES_MAIN") == "${{ needs.core-ref.outputs.series_main }}"
                 and rule_env.get("BASE_SHA") == "${{ github.event.pull_request.base.sha }}" and rule_env.get("HEAD_SHA") == "${{ github.event.pull_request.head.sha }}"
                 and rule_env.get("BEFORE") == "${{ github.event.before }}" and rule_env.get("AFTER") == "${{ github.event.after }}"
                 and rule_env.get("SHA") == "${{ github.sha }}" and rule_env.get("EVENT") == "${{ github.event_name }}"))
+    out.append(("noreply judge: the main it reads is the one this run pinned: a step before the judge fetches SERIES_MAIN (from core-ref) into refs/remotes/origin/main, and nothing else fetches",
+                pins_main_before_the_judge(noreply_steps)))
+    pin_step = next((st for st in noreply_steps if "git fetch" in str(st.get("run", ""))), {"run": PIN_FETCH, "shell": "bash", "env": {"SERIES_MAIN": "${{ needs.core-ref.outputs.series_main }}"}})
+    out.append(("noreply judge: RED without the step that fetches the pinned main, with it after the judge, with another sha or ref, or with a SERIES_MAIN from elsewhere",
+                not pins_main_before_the_judge([st for st in noreply_steps if st is not pin_step])
+                and not pins_main_before_the_judge([st for st in noreply_steps if st is not pin_step] + [pin_step])
+                and not pins_main_before_the_judge([dict(pin_step, run='git fetch --no-tags origin "+main:refs/remotes/origin/main"') if st is pin_step else st for st in noreply_steps])
+                and not pins_main_before_the_judge([dict(pin_step, env={"SERIES_MAIN": "main"}) if st is pin_step else st for st in noreply_steps])
+                and not pins_main_before_the_judge([dict(pin_step, env={"SERIES_MAIN": "${{ github.sha }}"}) if st is pin_step else st for st in noreply_steps])))
     out.append(("export rule: a script that is missing is an error, not a pass, and the rule is written beside the step",
                 'exit 1' in rule_run and "[ ! -f" in rule_run and "set -euo pipefail" in rule_run
                 and "# RULE export commits are named export:" in (WORKFLOWS / "checks.yml").read_text(encoding="utf-8")))

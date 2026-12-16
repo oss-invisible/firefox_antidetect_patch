@@ -195,6 +195,7 @@ def cases() -> list:
     add("gate legs: the real gate.yml has an xpcshell job that calls xpcshell.yml with the gate's build_run_id (the candidate's artifacts)",
         xjob.get("uses") == "./.github/workflows/xpcshell.yml"
         and xjob.get("with", {}) == {"build_run_id": "${{ inputs.build_run_id }}", "wrapper_ref": "${{ inputs.wrapper_ref }}",
+                                     "series_main": "${{ inputs.series_main }}", "core_main": "${{ inputs.core_main }}", "wrapper_main": "${{ inputs.wrapper_main }}",
                                      "published_tag": "${{ inputs.release_tag }}", "release_tag": "${{ inputs.release_tag }}", "base_tag": "${{ inputs.base_tag }}"})
     add("gate legs: the xpcshell job runs on Linux and on Windows, 15 minutes each, and has the read permissions the called workflow needs",
         xlegs == {("ubuntu-24.04", "linux"), ("windows-latest", "win")} and xdoc["jobs"]["xpcshell"]["timeout-minutes"] == 15
@@ -211,10 +212,10 @@ def cases() -> list:
     w = rsteps[co[0]]["with"] if len(co) == 1 else {}
     add("gate legs: the checks job checks out the wrapper's list at wrapper_ref (main by default) before the check",
         len(co) == 1 and len(check) == 1 and co[0] < check[0] and w.get("repository") == "oss-invisible/playwright"
-        and "inputs.wrapper_ref || 'main'" in w.get("ref", "") and "ci/required-suites.json" in w.get("sparse-checkout", ""))
+        and w.get("ref") == "${{ needs.core-ref.outputs.wrapper_commit }}" and "ci/required-suites.json" in w.get("sparse-checkout", ""))
     add("gate legs: the py-deps jobs, which the build needs, wait for the checks job, which calls checks.yml with the run's wrapper_ref",
         all("checks" in (release["jobs"]["py-deps-build-" + n].get("needs") or []) for n in ("core", "mach", "lavapipe")) and release["jobs"]["checks"]["uses"] == "./.github/workflows/checks.yml"
-        and release["jobs"]["checks"]["with"]["wrapper_ref"] == "${{ inputs.wrapper_ref || 'main' }}")
+        and release["jobs"]["checks"]["with"]["wrapper_ref"] == "${{ needs.plan.outputs.wrapper_commit }}")
 
     # the command, on a gate without the fake web's legs (what the commit before this one had): red there, green with them
     with tempfile.TemporaryDirectory() as tmp:
@@ -573,12 +574,12 @@ def ci03_cases() -> list:
     vrun = "\n".join(str(s.get("run", "")) for s in vsteps)
     add("ci-03 verify-assets.yml: the Python packages come from the gate lock's wheelhouse (py-deps.yml, the wrapper's ci/py-lock/gate.txt at main, which is the wrapper it checks out), "
         "installed offline with their hashes",
-        vcall.get("uses") == "./.github/workflows/py-deps.yml" and vcall["with"].get("lock_repository") == "oss-invisible/playwright" and vcall["with"].get("lock_ref") == "main"
+        vcall.get("uses") == "./.github/workflows/py-deps.yml" and vcall["with"].get("lock_repository") == "oss-invisible/playwright" and vcall["with"].get("lock_ref") == "${{ needs.mains.outputs.wrapper_main }}"
         and vcall["with"].get("lock") == "ci/py-lock/gate.txt" and "py-deps-assets" in drive["needs"] and LOCK_INSTALL in vrun
         and any((s.get("with") or {}).get("name") == "py-deps-assets-${{ matrix.kind == 'win' && 'windows' || 'linux' }}" for s in vsteps)
         and not re.search(r"\bpip3?\s+install\b(?!.*--no-index)", vrun) and "playwright==" not in vtext)
     add("ci-03 verify-assets.yml: the Ubuntu packages of Firefox's runtime come from linux-deps.yml (the roots of install-deps from the locked Playwright's table), by name with --no-download; no install-deps",
-        vdeps.get("uses") == "./.github/workflows/linux-deps.yml" and vdeps["with"].get("playwright_wrapper_ref") == "main" and "linux-deps-assets" in drive["needs"]
+        vdeps.get("uses") == "./.github/workflows/linux-deps.yml" and vdeps["with"].get("playwright_wrapper_ref") == "${{ needs.mains.outputs.wrapper_main }}" and "linux-deps-assets" in drive["needs"]
         and "install-deps" not in vrun and "sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)" in vrun
         and "sudo apt-get $APT update" in vrun and "sudo apt-get update" not in vrun
         and any((s.get("with") or {}).get("name") == "${{ needs.linux-deps-assets.outputs.artifact }}" and (s.get("with") or {}).get("path") == "/tmp/linux-deps" for s in vsteps))
@@ -1022,13 +1023,16 @@ def package_cases(gate: dict) -> list:
         call.get("uses") == "./.github/workflows/package-ab.yml" and "needs" not in call and "runs-on" not in call and "steps" not in call
         and sum(1 for j in gate["jobs"].values() if "package-ab.yml" in str(j.get("uses", ""))) == 1
         # (the published mode's base, base_tag, is empty in a candidate's gate: the published tag is then the gate's own, as it was)
-        and (call.get("with") or {}) == {"build_run_id": "${{ inputs.build_run_id }}", "published_tag": "${{ inputs.published_tag || inputs.base_tag }}"})
+        and (call.get("with") or {}) == {"build_run_id": "${{ inputs.build_run_id }}", "published_tag": "${{ inputs.published_tag || inputs.base_tag }}",
+                                                 "series_main": "${{ inputs.series_main }}", "core_main": "${{ inputs.core_main }}", "wrapper_main": "${{ inputs.wrapper_main }}"})
     add("package-ab: the call can read the other run's artifacts and the release (actions: read, contents: read), and writes nothing",
         call.get("permissions") == {"actions": "read", "contents": "read"} and wf.get("permissions") == {"actions": "read", "contents": "read"})
     inputs = (on.get("workflow_call") or {}).get("inputs") or {}
     add("package-ab: package-ab.yml is a reusable workflow (build_run_id, published_tag empty - the latest published, candidate_tag empty), and runs on its own only for a push to latitude/*-oracles",
-        set(on) == {"workflow_call", "push"} and on["push"].get("branches") == ["latitude/*-oracles"] and set(inputs) == {"build_run_id", "published_tag", "candidate_tag"}
-        and inputs["published_tag"].get("default") == "" and inputs["candidate_tag"].get("default") == "" and not any("required" in i for i in inputs.values()))
+        set(on) == {"workflow_call", "push"} and on["push"].get("branches") == ["latitude/*-oracles"] and set(inputs) == {"build_run_id", "published_tag", "candidate_tag", "series_main", "core_main", "wrapper_main"}
+        and inputs["published_tag"].get("default") == "" and inputs["candidate_tag"].get("default") == ""
+        # the three mains the run pinned are required from a caller (a push has none: the job `mains` resolves them); no other input is
+        and not any("required" in i for n, i in inputs.items() if not n.endswith("_main")) and all(inputs[n].get("required") is True for n in ("series_main", "core_main", "wrapper_main")))
     mode = ((job.get("strategy") or {}).get("matrix") or {}).get("mode", "")
     add("package-ab: a push runs two legs of the job, the A/B of two releases (the latest against the one before it) and the A/A of the latest with itself; a call with candidate_tag is the A/A alone; the gate's call is the A/B alone",
         (job["strategy"].get("fail-fast") is False) and '["ab","tag"]' in mode and "github.event_name == 'push'" in mode and "inputs.candidate_tag != '' && '[\"tag\"]'" in mode

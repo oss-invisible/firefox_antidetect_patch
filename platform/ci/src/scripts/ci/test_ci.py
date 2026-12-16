@@ -275,7 +275,8 @@ def main() -> int:
     vhd_core = yaml.safe_load(vhd_text)[True]["workflow_dispatch"]["inputs"]["core_ref"]
     cases.append(("verify-hidden-desktop: core_ref has no branch by default, empty is main where it is read",
                   vhd_core["default"] == "" and "inputs.core_ref" in vhd_text
-                  and vhd_text.count("inputs.core_ref") == vhd_text.count("inputs.core_ref || 'main'")))
+                  and vhd_text.count("inputs.core_ref") == vhd_text.count("inputs.core_ref || needs.mains.outputs.core_main")
+                  and "inputs.core_ref ||" in vhd_text and "'main'" not in vhd_text.replace("== 'main'", "").replace("default: 'main'", "")))
 
     # An edit made on Windows wrote CRLF into 13 files at once, package_linux.sh and
     # node_deps_build.sh among them (2026-11-04): bash stops at the first line, "set:
@@ -808,6 +809,7 @@ def main() -> int:
     import test_published_gate
     import test_published_mode_is_apart
     import test_published_gate_workflow
+    import test_main_pins
     def safe(module, brings):
         """A module whose cases() raises does not take this file down with a traceback and no junit: it brings one errored case, red, and the others run."""
         try:
@@ -842,7 +844,8 @@ def main() -> int:
              "test_titles_are_constant": safe("test_titles_are_constant", test_titles_are_constant.cases),
              "test_published_gate": safe("test_published_gate", test_published_gate.cases),
              "test_published_mode_is_apart": safe("test_published_mode_is_apart", test_published_mode_is_apart.cases),
-             "test_published_gate_workflow": safe("test_published_gate_workflow", test_published_gate_workflow.cases)}
+             "test_published_gate_workflow": safe("test_published_gate_workflow", test_published_gate_workflow.cases),
+             "test_main_pins": safe("test_main_pins", test_main_pins.cases)}
     for module, found in parts.items():
         cases += found
         entries += [(module, case) for case in found]

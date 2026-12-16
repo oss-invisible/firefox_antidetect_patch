@@ -46,6 +46,18 @@ on:
         description: the wrapper commit the run uses (the plan's), the commit of the wrapper that a regression row is due in (ci-14)
         type: string
         required: true
+      series_main:
+        description: the commit of main of this repository that this run reads (the judge, the lists), pinned once by the first job of the run (scripts/ci/main_pins.py); never the name main
+        type: string
+        required: true
+      core_main:
+        description: the commit of main of oss-invisible/core that this run reads (the checker and the registry of the core), pinned once by the first job of the run
+        type: string
+        required: true
+      wrapper_main:
+        description: the commit of main of oss-invisible/playwright that this run reads (the registry of the wrapper), pinned once by the first job of the run
+        type: string
+        required: true
       series_ref:
         description: THE PUBLISHED MODE (published-gate.yml) - the series commit of the binary under judgment (the release's seal), where the list of named tests (HOOKS.json) and the commit the series' rows are due in are read (ci-09); empty - this commit, as this file had it without it
         type: string
@@ -71,7 +83,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
-          ref: main
+          ref: ${{ inputs.series_main }}
           path: .series-main
           fetch-depth: 1
           sparse-checkout: tools
@@ -129,7 +141,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/core
-          ref: main
+          ref: ${{ inputs.core_main }}
           path: .core-main
           fetch-depth: 1
           sparse-checkout: |
@@ -189,7 +201,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/playwright
-          ref: main
+          ref: ${{ inputs.wrapper_main }}
           path: .wrapper-main
           fetch-depth: 1
           sparse-checkout: ci/regressions.json

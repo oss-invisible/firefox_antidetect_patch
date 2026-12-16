@@ -177,7 +177,7 @@ def wiring_cases() -> list:
                 and all(u.get("if") == "always()" and u["with"].get("path") == "junit/" + u["with"]["name"] for u in uploads)
                 and [s.get("name") for s in verdict.get("steps", [])].index("The verdict") < [s.get("name") for s in verdict.get("steps", [])].index(uploads[0]["name"])
                 and "--junit-out junit --judge .series-main/tools/hook_tests_judge.py " in script
-                and any(s.get("with", {}).get("ref") == "main" and s["with"].get("path") == ".series-main" and s["with"].get("sparse-checkout") == "tools"
+                and any(s.get("with", {}).get("ref") == "${{ needs.plan.outputs.series_main }}" and s["with"].get("path") == ".series-main" and s["with"].get("sparse-checkout") == "tools"
                         for s in verdict.get("steps", []) if str(s.get("uses", "")).startswith("actions/checkout@"))))
     return out
 

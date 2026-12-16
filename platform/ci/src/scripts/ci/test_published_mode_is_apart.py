@@ -56,13 +56,17 @@ PREVIOUS = {
     "hook-tests-judge.yml": {"judge": {"The series (this repository, this commit), with the list of named tests": None,
                                        "The series at this commit (its history, for the rows that are due)": None}},
 }
+# the three mains a run pins once (scripts/ci/main_pins.py): the gate hands them to every workflow it calls, as they came, in a candidate's run and in the published mode alike
+PINS = {"series_main": "${{ inputs.series_main }}", "core_main": "${{ inputs.core_main }}", "wrapper_main": "${{ inputs.wrapper_main }}"}
 # the jobs that call a workflow and the `with:` they pass: key -> (what the candidate passed before, or None for a key the published mode added)
 CALLS = {
     "gate.yml": {
-        "xpcshell": {"build_run_id": "${{ inputs.build_run_id }}", "wrapper_ref": "${{ inputs.wrapper_ref }}", "published_tag": None, "release_tag": None, "base_tag": None},
-        "package-ab": {"build_run_id": "${{ inputs.build_run_id }}", "published_tag": "${{ inputs.published_tag }}"},
+        "xpcshell": {"build_run_id": "${{ inputs.build_run_id }}", "wrapper_ref": "${{ inputs.wrapper_ref }}", **PINS, "published_tag": None, "release_tag": None, "base_tag": None},
+        "package-ab": {"build_run_id": "${{ inputs.build_run_id }}", **PINS, "published_tag": "${{ inputs.published_tag }}"},
     },
 }
+# the jobs added to pin the mains of a run that no caller pinned (a push to latitude/*-oracles, a dispatch): their steps are the pin and nothing the published mode reads
+PIN_JOBS = {"xpcshell.yml": {"mains": 2}, "package-ab.yml": {"mains": 2}}
 # the steps of each job before the published mode (dd524fc729, the last export of main before it): a step that is added is a published-only step (`!= ''`), or the candidate half
 # of a step that had to be split in two (ADDED_FOR_THE_CANDIDATE), and nothing else; a published-only step that lost its condition would be one more step here
 STEPS_BEFORE = {
@@ -211,6 +215,9 @@ def test_every_step_that_was_added_is_a_published_only_step_or_the_declared_half
         for job_id, job in doc["jobs"].items():
             if not job.get("steps"):
                 assert job_id not in before, (file, job_id)
+                continue
+            if job_id in PIN_JOBS.get(file, {}):
+                assert len(job["steps"]) == PIN_JOBS[file][job_id] and "main_pins.py" in str(job["steps"]), (file, job_id, "the job that pins the mains is a checkout and the pin")
                 continue
             here = len([1 for j, _ in published if j == job_id])
             added = ADDED_FOR_THE_CANDIDATE.get(file, {}).get(job_id, 0)
