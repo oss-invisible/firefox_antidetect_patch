@@ -41,6 +41,7 @@ FEATURES = {
     "wr-shared-fonts-cleared-with-namespace": "platform/webrender-memory",
     "untrusted-modules-own-binaries": "platform/untrusted-modules",
     "gfx-feature-status-declared": "platform/declaration-gate",
+    "windows-version-declared": "platform/windows-version",
     "stealth-prefs-content-sync": "platform/prefs",
     "firefox-js-stealth-defaults": "platform/prefs",
     "stealth-pref-declarations": "platform/prefs",
