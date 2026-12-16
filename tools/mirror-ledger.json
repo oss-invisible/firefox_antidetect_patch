@@ -161,5 +161,21 @@
   },
   "lines_at_tag": "2595-2606",
   "sha": "854e26f154d6"
+ },
+ {
+  "id": "interim-1xx-dropped",
+  "folder": "network/doh",
+  "ours": {
+   "file": "netwerk/protocol/http/StealthTunnelSpeculation.cpp",
+   "marker": "STEALTH-MIRROR(interim-1xx-dropped)"
+  },
+  "mozilla": {
+   "file": "netwerk/protocol/http/nsHttpTransaction.cpp",
+   "function": "nsresult nsHttpTransaction::ParseLineSegment(",
+   "from": "if ((status != 101) && (status / 100 == 1)) {",
+   "to": "if (!mConnection->IsProxyConnectInProgress()) {"
+  },
+  "lines_at_tag": "2406-2413",
+  "sha": "30c7ef5fa226"
  }
 ]

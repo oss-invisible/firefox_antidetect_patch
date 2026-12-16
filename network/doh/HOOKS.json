@@ -307,6 +307,15 @@
  },
  {
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+  "function": "nsresult DnsAndConnectSocket::SetupConn(bool isPrimary, nsresult status) {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "      if (StealthTunnelDrivesConnect(mTransaction, ent->mConnInfo->FirstHopSSL() && !ent->mConnInfo->UsingConnect())) {  // STEALTH-HOOK(network/doh)",
+  "removed": "      if (ent->mConnInfo->FirstHopSSL() && !ent->mConnInfo->UsingConnect()) {",
+  "test": "gtest:StealthTunnelSpeculation.ASpeculativeConnectionThroughAnHttpProxyWritesTheConnectAndTheClientHelloFollowsThe200"
+ },
+ {
+  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
   "function": "nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(",
   "kind": "rewrite",
   "form": "wrap-expression",
@@ -412,7 +421,7 @@
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"StealthConnectTarget.cpp\"]  # STEALTH-HOOK(network/doh)",
+  "line": "UNIFIED_SOURCES += [\"StealthConnectTarget.cpp\", \"StealthTunnelSpeculation.cpp\"]  # STEALTH-HOOK(network/doh)",
   "test": "gtest:StealthConnectTarget.TheConnectNamesTheLiteralTheNameStaysEverywhereElse"
  },
  {
@@ -439,6 +448,15 @@
   "form": "guard",
   "line": "  if (StealthChannelResolvesTheOrigin(this, mConnectionInfo)) return nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN;  // STEALTH-HOOK(network/doh)",
   "test": "gtest:StealthConnectTarget.TheDnsStrategyOfAProxyTheBrowserResolvesForIsTheOrigins"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "function": "nsresult nsHttpChannel::BeginConnect() {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "      StealthChannelAsksForTheRecordInATunnel(this, mConnectionInfo, !mConnectionInfo->UsingConnect()) && canUseHTTPSRRonNetwork(trrEnabled) &&  // STEALTH-HOOK(network/doh)",
+  "removed": "      !mConnectionInfo->UsingConnect() && canUseHTTPSRRonNetwork(trrEnabled) &&",
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
  {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",

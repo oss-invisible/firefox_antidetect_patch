@@ -505,10 +505,10 @@
  {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
   "from": 4,
-  "to": 5,
+  "to": 6,
   "folder": "network/doh",
-  "reason": "the DNS strategy of the origin is born where Mozilla decides it, in the two only callers of GetProxyDNSStrategyHelper (nsHttpChannel::ComputeProxyDNSStrategy and nsHttpConnectionMgr::DoSpeculativeConnectionInternal); the helper receives only the proxy type and flags, not the nsHttpConnectionInfo, so one hook inside it cannot see whether the lookup goes to the session's DoH, and another shape would change the signature of a Mozilla function or copy it. The line is the guard at the head of nsHttpChannel::ComputeProxyDNSStrategy: ORIGIN where the lookup of the request goes to the session's DoH through a tunnel (StealthChannelResolvesTheOrigin, StealthConnectTarget.cpp, which reads the one decision RouteOfLookup of StealthSessionResolver)",
-  "decided_by": "the pm, hook lines and diff read and approved 2026-12-16 (source db91d8014f)",
+  "reason": "the DNS strategy of the origin is born where Mozilla decides it, in the two only callers of GetProxyDNSStrategyHelper (nsHttpChannel::ComputeProxyDNSStrategy and nsHttpConnectionMgr::DoSpeculativeConnectionInternal); the helper receives only the proxy type and flags, not the nsHttpConnectionInfo, so one hook inside it cannot see whether the lookup goes to the session's DoH, and another shape would change the signature of a Mozilla function or copy it. The line is the guard at the head of nsHttpChannel::ComputeProxyDNSStrategy: ORIGIN where the lookup of the request goes to the session's DoH through a tunnel (StealthChannelResolvesTheOrigin, StealthConnectTarget.cpp, which reads the one decision RouteOfLookup of StealthSessionResolver); part C of G2 A: the wrap-expression on `!mConnectionInfo->UsingConnect()` in nsHttpChannel::BeginConnect, StealthChannelAsksForTheRecordInATunnel = Mozilla's value or StealthChannelResolvesTheOrigin, so a channel in a tunnel of a proxy of the session asks for the HTTPS record where the session's DoH resolves the origin; Mozilla's value is never taken away",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-16 (source db91d8014f); the line of part C by the pm, diff read and approved 2026-12-16 (source 77a67d23a8)",
   "date": "2026-12-16",
   "test": "gtest:StealthConnectTarget.TheDnsStrategyOfAProxyTheBrowserResolvesForIsTheOrigins"
  },
@@ -521,5 +521,37 @@
   "decided_by": "the pm, hook lines and diff read and approved 2026-12-16 (source db91d8014f)",
   "date": "2026-12-16",
   "test": "xpcshell:netwerk/test/unit/test_stealth_speculative_connect_dns_strategy.js#test_a_context_on_the_list_asks_the_dns_for_its_origin_and_one_outside_it_does_not"
+ },
+ {
+  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+  "from": 2,
+  "to": 3,
+  "folder": "network/doh",
+  "reason": "the one hook of the tunnel speculation (G2 A): a wrap-expression on Mozilla's branch of the idle connections in DnsAndConnectSocket::SetupConn (`FirstHopSSL() && !UsingConnect()`); StealthTunnelDrivesConnect gives Mozilla's value to every transaction that is not a StealthTunnelSpeculation (no transaction too) and true for ours, so a speculative connection through an HTTP or an HTTPS proxy sends its CONNECT ahead of the request; the other branch (:697) stays Mozilla's",
+  "decided_by": "the pm, hook line and diff read and approved 2026-12-16 (source a93c14d3a5, one hook at SetupConn)",
+  "date": "2026-12-16",
+  "test": "gtest:StealthTunnelSpeculation.ASpeculativeConnectionThroughAnHttpProxyWritesTheConnectAndTheClientHelloFollowsThe200"
+ },
+ {
+  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+  "from": 1,
+  "to": 2,
+  "folder": "network/doh",
+  "reason": "the line of Mozilla's `FirstHopSSL() && !UsingConnect()` branch of the idle connections in DnsAndConnectSocket::SetupConn is rewritten by the one hook of the tunnel speculation (G2 A)",
+  "decided_by": "the pm, hook line and diff read and approved 2026-12-16 (source a93c14d3a5, one hook at SetupConn)",
+  "date": "2026-12-16",
+  "test": "gtest:StealthTunnelSpeculation.ASpeculativeConnectionThroughAnHttpProxyWritesTheConnectAndTheClientHelloFollowsThe200",
+  "budget": "removed"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "from": 1,
+  "to": 2,
+  "folder": "network/doh",
+  "reason": "the line of Mozilla's `!mConnectionInfo->UsingConnect() && canUseHTTPSRRonNetwork(trrEnabled) &&` in nsHttpChannel::BeginConnect is rewritten by the hook of part C",
+  "decided_by": "the pm, 2026-12-16 (source 77a67d23a8): the Mozilla line rewritten by the hook of part C",
+  "date": "2026-12-16",
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared",
+  "budget": "removed"
  }
 ]
