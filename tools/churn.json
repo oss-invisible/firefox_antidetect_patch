@@ -920,7 +920,7 @@
    "which": []
   },
   {
-   "key": "H|automation/pipe|toolkit/xre/nsWindowsWMain.cpp||edeb44e37a4a",
+   "key": "H|automation/pipe|toolkit/xre/nsWindowsWMain.cpp||f28b17609047",
    "folder": "automation/pipe",
    "file": "toolkit/xre/nsWindowsWMain.cpp",
    "hunk": 1,
@@ -928,7 +928,7 @@
    "which": []
   },
   {
-   "key": "H|automation/pipe|toolkit/xre/nsWindowsWMain.cpp|static void FreeAllocStrings(int argc, char** argv) {|07f4bb0e1c0d",
+   "key": "H|automation/pipe|toolkit/xre/nsWindowsWMain.cpp|int wmain(int argc, WCHAR** argv) {|07f4bb0e1c0d",
    "folder": "automation/pipe",
    "file": "toolkit/xre/nsWindowsWMain.cpp",
    "hunk": 2,
@@ -6250,18 +6250,10 @@
    "which": []
   },
   {
-   "key": "H|network/doh|modules/libpref/init/StaticPrefList.yaml||bf6a1d26b659",
-   "folder": "network/doh",
-   "file": "modules/libpref/init/StaticPrefList.yaml",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|network/doh|modules/libpref/init/StaticPrefList.yaml||8050473018e9",
    "folder": "network/doh",
    "file": "modules/libpref/init/StaticPrefList.yaml",
-   "hunk": 2,
+   "hunk": 1,
    "churn": 0,
    "which": []
   },
@@ -6329,7 +6321,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/dns/TRR.cpp|nsresult TRR::SendHTTPRequest() {|71da30b1de57",
+   "key": "H|network/doh|netwerk/dns/TRR.cpp|bool TRR::MaybeBlockRequest() {|9e3ae1919cb3",
    "folder": "network/doh",
    "file": "netwerk/dns/TRR.cpp",
    "hunk": 2,
@@ -6337,7 +6329,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/dns/TRR.cpp|nsresult TRR::SendHTTPRequest() {|b5c1bbecf26e",
+   "key": "H|network/doh|netwerk/dns/TRR.cpp|nsresult TRR::SendHTTPRequest() {|71da30b1de57",
    "folder": "network/doh",
    "file": "netwerk/dns/TRR.cpp",
    "hunk": 3,
@@ -6345,10 +6337,62 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/dns/moz.build|UNIFIED_SOURCES += [|c0a158df7a47",
+   "key": "H|network/doh|netwerk/dns/TRR.cpp|nsresult TRR::SendHTTPRequest() {|b5c1bbecf26e",
+   "folder": "network/doh",
+   "file": "netwerk/dns/TRR.cpp",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/dns/TRRService.cpp||93b1ffdf3ae9",
+   "folder": "network/doh",
+   "file": "netwerk/dns/TRRService.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/dns/TRRService.cpp|nsresult TRRService::GetCredentials(nsCString& result) {|e2217d1bc183",
+   "folder": "network/doh",
+   "file": "netwerk/dns/TRRService.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/dns/moz.build|EXPORTS.mozilla.net += [|ab1d750c6236",
    "folder": "network/doh",
    "file": "netwerk/dns/moz.build",
    "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/dns/moz.build|UNIFIED_SOURCES += [|b0fdfe63fb9d",
+   "folder": "network/doh",
+   "file": "netwerk/dns/moz.build",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/dns/nsDNSService2.cpp||93b1ffdf3ae9",
+   "folder": "network/doh",
+   "file": "netwerk/dns/nsDNSService2.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/dns/nsDNSService2.cpp|nsDNSService::GetCurrentTrrURI(nsACString& aURI) {|b7872cbeea6c",
+   "folder": "network/doh",
+   "file": "netwerk/dns/nsDNSService2.cpp",
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -6499,10 +6543,18 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|dc2d76a7faf1",
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::SetupConn(bool isPrimary, nsresult status) {|725f4fad3ec6",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
    "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|dc2d76a7faf1",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+   "hunk": 3,
    "churn": 0,
    "which": []
   },
@@ -6594,7 +6646,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|f441dff4a69e",
+   "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|9be15e795ddb",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/moz.build",
    "hunk": 1,
@@ -6612,7 +6664,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|void nsHttpChannel::MaybeResolveProxyAndBeginConnect() {|158d2413f4a7",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|static bool canUseHTTPSRRonNetwork(bool& aTRREnabled) {|79df24c05dd6",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpChannel.cpp",
    "hunk": 2,
@@ -6620,10 +6672,54 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsHttpChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,|233999158592",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|void nsHttpChannel::MaybeResolveProxyAndBeginConnect() {|158d2413f4a7",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpChannel.cpp",
    "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsHttpChannel::GetOrCreateChannelClassifier() {|39a10b803546",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+   "hunk": 4,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsHttpChannel::GetProxyDNSStrategy(|79df24c05dd6",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+   "hunk": 5,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsresult nsHttpChannel::BeginConnect() {|b4547e132f3c",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+   "hunk": 6,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsresult nsHttpChannel::BeginConnect() {|79df24c05dd6",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+   "hunk": 7,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsHttpChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,|233999158592",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+   "hunk": 8,
    "churn": 0,
    "which": []
   },
@@ -6715,43 +6811,22 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpTransaction.cpp|TimingStruct nsHttpTransaction::Timings() {|6063d727f6a3",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(|c73444a34c90",
    "folder": "network/doh",
-   "file": "netwerk/protocol/http/nsHttpTransaction.cpp",
-   "hunk": 1,
-   "churn": 2,
-   "which": [
-    "152",
-    "158"
-   ]
-  },
-  {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpTransaction.h||216f602847a2",
-   "folder": "network/doh",
-   "file": "netwerk/protocol/http/nsHttpTransaction.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpTransaction.h|class nsHttpTransaction final : public nsAHttpTransaction,|dba9216a810d",
-   "folder": "network/doh",
-   "file": "netwerk/protocol/http/nsHttpTransaction.h",
-   "hunk": 2,
-   "churn": 1,
-   "which": [
-    "158"
-   ]
-  },
-  {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpTransaction.h|class nsHttpTransaction final : public nsAHttpTransaction,|9d3af69772c3",
-   "folder": "network/doh",
-   "file": "netwerk/protocol/http/nsHttpTransaction.h",
-   "hunk": 3,
+   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+   "hunk": 4,
    "churn": 1,
    "which": [
     "152"
    ]
+  },
+  {
+   "key": "H|network/doh|netwerk/test/moz.build|XPCSHELL_TESTS_MANIFESTS += [|44d46030d734",
+   "folder": "network/doh",
+   "file": "netwerk/test/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|security/manager/ssl/nsNSSCallbacks.cpp||ae72e56074d0",
@@ -8165,6 +8240,58 @@
    "churn": 1,
    "which": [
     "155"
+   ]
+  },
+  {
+   "key": "H|platform/windows-version|toolkit/modules/WindowsRegistry.sys.mjs||9d1972737db3",
+   "folder": "platform/windows-version",
+   "file": "toolkit/modules/WindowsRegistry.sys.mjs",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|toolkit/modules/WindowsRegistry.sys.mjs|export var WindowsRegistry = {|8a829b0eb939",
+   "folder": "platform/windows-version",
+   "file": "toolkit/modules/WindowsRegistry.sys.mjs",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|toolkit/modules/moz.build|EXTRA_JS_MODULES += [|916c14588b8b",
+   "folder": "platform/windows-version",
+   "file": "toolkit/modules/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "156"
+   ]
+  },
+  {
+   "key": "H|platform/windows-version|toolkit/xre/nsWindowsWMain.cpp||e872e5186dc9",
+   "folder": "platform/windows-version",
+   "file": "toolkit/xre/nsWindowsWMain.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|toolkit/xre/nsWindowsWMain.cpp|static void FreeAllocStrings(int argc, char** argv) {|bc45c433f4b7",
+   "folder": "platform/windows-version",
+   "file": "toolkit/xre/nsWindowsWMain.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|toolkit/xre/test/gtest/moz.build|if CONFIG[\"OS_TARGET\"] == \"WINNT\":|6c0547fdd253",
+   "folder": "platform/windows-version",
+   "file": "toolkit/xre/test/gtest/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "157"
    ]
   },
   {
