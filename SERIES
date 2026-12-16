@@ -14,6 +14,7 @@ platform/script-cache
 platform/startup-cache
 platform/untrusted-modules
 platform/webrender-memory
+platform/windows-version
 stillborn/api-keys
 stillborn/security-state
 stillborn/telemetry

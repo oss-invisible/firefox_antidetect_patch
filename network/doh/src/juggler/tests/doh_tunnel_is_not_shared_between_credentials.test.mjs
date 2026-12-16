@@ -26,7 +26,7 @@ function load(calls) {
       '\nthis.newProxyInfoFor = newProxyInfoFor;';
   const context = {
     Math, TextEncoder, btoa, String, Uint8Array, Array,
-    Ci: { nsICryptoHash: { SHA256: 3 } },
+    Ci: { nsIProxyInfo: { ALWAYS_TUNNEL_VIA_PROXY: 2 }, nsICryptoHash: { SHA256: 3 } },  // ALWAYS_TUNNEL_VIA_PROXY: nsIProxyInfo.idl, 1 << 1
     Cc: {
       '@mozilla.org/network/protocol-proxy-service;1': { getService: () => ({
         newProxyInfoWithAuth: (...args) => { calls.push(args); return { args }; },

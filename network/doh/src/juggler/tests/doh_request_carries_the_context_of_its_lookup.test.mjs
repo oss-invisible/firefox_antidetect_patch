@@ -93,7 +93,7 @@ test('the cached connection info of the default context never serves another con
 });
 
 test('the file of the two TRR.cpp functions is registered next to the resolver\'s, and TRR.cpp reaches it through one include of ours after Mozilla\'s', () => {
-  assert.match(read('netwerk/dns/moz.build'), /\]\nUNIFIED_SOURCES \+= \["StealthSessionResolver\.cpp", "StealthTRRRequest\.cpp"\]  # STEALTH-HOOK\(network\/doh\)\n/);
+  assert.match(read('netwerk/dns/moz.build'), /\]\nUNIFIED_SOURCES \+= \["StealthRequestTRRMode\.cpp", "StealthSessionResolver\.cpp", "StealthTRRRequest\.cpp"\]  # STEALTH-HOOK\(network\/doh\)\n/);
   assert.match(read('netwerk/dns/TRR.cpp'), /\n#include "mozilla\/glean\/NetwerkMetrics\.h"\n\n#include "StealthTRRRequest\.h"  \/\/ STEALTH-HOOK\(network\/doh\)\n\nnamespace mozilla \{/);
   const code = read('netwerk/dns/StealthTRRRequest.cpp');
   assert.match(code, /StealthApplyTRRContextToChannel\(\s*aChannel, StealthTRRContextOfSuffix\(aOriginSuffix\)\)/);

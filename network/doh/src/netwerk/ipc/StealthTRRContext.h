@@ -9,6 +9,7 @@
 
 #include "mozilla/Maybe.h"
 #include "mozilla/OriginAttributes.h"
+#include "mozilla/net/StealthRequestTRRMode.h"
 #include "nsCOMPtr.h"
 #include "nsError.h"
 #include "nsILoadInfo.h"
@@ -21,6 +22,8 @@ class nsIPrincipal;
 class nsISocketTransport;
 
 namespace mozilla::net {
+
+class nsHttpConnectionInfo;
 
 /**
  * Behind a proxy the DNS-over-HTTPS request leaves by the proxy of the browser
@@ -293,6 +296,46 @@ bool StealthChannelOnProxyAnswer(ChannelT* aChannel, nsresult aStatus,
       aChannel, StealthTRRProxyAnswer(aStatus, aProxyInfo, isTRR),
       StealthProxyIsMandatory(isTRR, loadInfo.get()), canceled);
 }
+
+/**
+ * The strategy of a request through a proxy for the DNS of its origin
+ * (nsHttpChannel::ComputeProxyDNSStrategy): Mozilla gives PROXY, the proxy
+ * resolves, to every proxy but "socks" (GetProxyDNSStrategyHelper, which has
+ * no context to read). Where the lookup of the origin goes to the DoH of the
+ * session, the browser resolves the origin itself, so the strategy is ORIGIN,
+ * and the prefetch of the channel (nsHttpChannel::MaybeStartDNSPrefetch) and
+ * the speculative connection ask for it as they do for a "socks" proxy. Behind
+ * an HTTP or an HTTPS proxy the browser resolves the origin only for a tunnel
+ * (CONNECT), which the connection info of the channel says
+ * (nsHttpConnectionInfo::UsingConnect, born in nsHttpConnectionInfo::Init):
+ * every request behind a proxy of the session is one, a plain-text request
+ * too (the Juggler sets ALWAYS_TUNNEL_VIA_PROXY); a plain-text request through
+ * a proxy that is not the session's sends the absolute URI to the proxy, which
+ * resolves the name, so its strategy stays PROXY. A channel with
+ * an HTTP or an HTTPS proxy and no connection info has not chosen yet, and
+ * keeps Mozilla's value. True when the channel has a proxy that is not one of
+ * those, or whose connection info is a tunnel, and the lookup the prefetch of
+ * the channel makes (its host, the attributes of its network state and the
+ * request mode of the channel) is the one StealthLookupGoesToSessionDoH says
+ * goes to the session's DoH: the caller returns ORIGIN. False for a channel
+ * with no proxy (Mozilla gives ORIGIN there), for a plain-text request behind
+ * an HTTP or an HTTPS proxy that is not a tunnel, and for a lookup that stays native: Mozilla's code
+ * goes on. aConnInfo is the connection info of the channel
+ * (HttpBaseChannel::mConnectionInfo), null before BeginConnect has made it.
+ * Defined in netwerk/protocol/http/StealthConnectTarget.cpp. Main thread.
+ */
+bool StealthChannelResolvesTheOrigin(nsIChannel* aChannel, const nsHttpConnectionInfo* aConnInfo);
+
+/**
+ * nsHttpChannel::BeginConnect, the line of httpsRRAllowed that asks `!mConnectionInfo->UsingConnect()`: whether the channel asks for
+ * the HTTPS record of its origin. aMozillaAsks is Mozilla's value (`!UsingConnect()`). True when that is true, or when
+ * StealthChannelResolvesTheOrigin says the browser resolves the origin: inside a tunnel (CONNECT) of a proxy of the session the
+ * session resolves the name with its DoH, and the page sees a direct road, so the record is asked as Firefox retail asks it with no
+ * proxy. Never false where Mozilla says true. aChannel and aConnInfo are those of StealthChannelResolvesTheOrigin (aConnInfo is
+ * HttpBaseChannel::mConnectionInfo, made by that line of BeginConnect). Defined in netwerk/protocol/http/StealthConnectTarget.cpp.
+ * Main thread.
+ */
+bool StealthChannelAsksForTheRecordInATunnel(nsIChannel* aChannel, const nsHttpConnectionInfo* aConnInfo, bool aMozillaAsks);
 
 /**
  * The Safe Browsing completion (gethash) of a page load is requested in the

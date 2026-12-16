@@ -67,6 +67,7 @@
  "netwerk/base/nsProtocolProxyService.cpp|network/socks": 1,
  "netwerk/base/nsSocketTransport2.cpp|network/ipv6-literal": 1,
  "netwerk/dns/TRR.cpp|network/doh": 1,
+ "netwerk/dns/TRRService.cpp|network/doh": 1,
  "netwerk/protocol/http/AlternateServices.cpp|network/proxy-udp": 1,
  "netwerk/protocol/http/DnsAndConnectSocket.cpp|network/doh": 2,
  "netwerk/protocol/http/DnsAndConnectSocket.cpp|network/proxy-udp": 2,

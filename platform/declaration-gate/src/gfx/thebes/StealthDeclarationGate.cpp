@@ -20,6 +20,10 @@
 #include "nsIFile.h"
 #include "nsString.h"
 
+#ifdef XP_WIN
+#  include "../../toolkit/xre/StealthWindowsVersion.h"
+#endif
+
 namespace mozilla {
 namespace gfx {
 
@@ -346,6 +350,48 @@ void StealthAssertDeclarationsComplete() {
         "pin screen.dpr instead of overriding the pref.",
         double(dpr), screenWidth, availDeviceWidth);
   }
+
+#ifdef XP_WIN
+  // page-02-1: with the engine on, the version of Windows is a declaration
+  // like the others (STEALTHFOX_WINDOWS_VERSION). Missing or malformed refuses,
+  // and the version of the host never stands in for it. A binary with no seed
+  // never gets here.
+  const StealthWindowsVersionReading version =
+      StealthWindowsVersionOfThisProcess();
+  switch (version.mState) {
+    case StealthWindowsVersionState::Declared:
+      break;
+    case StealthWindowsVersionState::Missing:
+      RefuseUndeclared("STEALTHFOX_WINDOWS_VERSION");
+    case StealthWindowsVersionState::Malformed:
+      if (version.mLength >= ARRAYSIZE(version.mValue)) {
+        StealthRefuse(
+            "stealth: STEALTHFOX_WINDOWS_VERSION is %lu characters long, not "
+            "10.0.<build>.<ubr> (decimal digits, build 1 to 65535, ubr 0 to "
+            "4294967295). Launch through invisible_core, which declares it "
+            "for every seed, or clear zoom.stealth.fpp.hw_seed to run as "
+            "stock Firefox.",
+            static_cast<unsigned long>(version.mLength));
+      }
+      StealthRefuse(
+          "stealth: STEALTHFOX_WINDOWS_VERSION is \"%s\", not "
+          "10.0.<build>.<ubr> (decimal digits, build 1 to 65535, ubr 0 to "
+          "4294967295). Launch through invisible_core, which declares it for "
+          "every seed, or clear zoom.stealth.fpp.hw_seed to run as stock "
+          "Firefox.",
+          NS_ConvertUTF16toUTF8(version.mValue).get());
+    case StealthWindowsVersionState::NotRunning:
+      StealthRefuse(
+          "stealth: STEALTHFOX_WINDOWS_VERSION declares 10.0.%u, but this "
+          "process runs %lu.%lu.%lu. Every process writes the declared "
+          "version at the start of wmain (toolkit/xre/StealthWindowsVersion.h); "
+          "a process that runs another version did not start there.",
+          static_cast<unsigned>(version.mDeclaredBuild),
+          static_cast<unsigned long>(version.mMajor),
+          static_cast<unsigned long>(version.mMinor),
+          static_cast<unsigned long>(version.mBuild));
+  }
+#endif  // XP_WIN
 }
 
 bool StealthScaleMatchesDeclaration(float aDevPixelsPerPx,

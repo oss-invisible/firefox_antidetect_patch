@@ -18,14 +18,18 @@
 // socket (IPV6_V6ONLY on) connecting to it fails on Windows with WSAEADDRNOTAVAIL,
 // while Linux's dual-stack socket would connect over IPv4. Every OS now fails the
 // Windows way (PR_ADDRESS_NOT_AVAILABLE_ERROR, nothing sent). Only a direct
-// connection is judged: a destination behind a SOCKS proxy travels to the proxy,
-// and the mapped addresses the SOCKS layer builds for its own IPv4 proxy
-// (FixupAddressFamily, NSPR's IPv6-to-IPv4 emulation) are not a page's literal.
+// connection is judged by that rule: the mapped addresses the SOCKS layer builds
+// for its own IPv4 proxy (FixupAddressFamily, NSPR's IPv6-to-IPv4 emulation)
+// are not a page's literal. A destination behind a SOCKS proxy is judged by the
+// route rule like a direct one (the exit is the proxy's), and its error is set
+// the way the SOCKS layer of Mozilla reports a destination its proxy rejects
+// (PR_UNKNOWN_ERROR, the real error in the OS error), which InitiateSocket reads
+// as NS_ERROR_CONNECTION_REFUSED, with no proxy failover.
 //
 // The error is the real one: connect() gives WSAENETUNREACH, NSPR maps it to
 // PR_NETWORK_UNREACHABLE_ERROR (win32_errors.c), ErrorAccordingToNSPR to
 // NS_ERROR_CONNECTION_REFUSED (NS_ERROR_PROXY_CONNECTION_REFUSED when the
-// socket goes to a proxy): about:neterror "connectionFailure", a TypeError in
+// socket goes to an HTTP proxy): about:neterror "connectionFailure", a TypeError in
 // fetch, an error event in XHR and WebSocket. No delay and no new error.
 //
 // Source guards (the predicate and its table run in the candidate's gtest
@@ -94,12 +98,12 @@ test('the IPv4-mapped rule is pure, independent of the declaration, direct-only,
   assert.doesNotMatch(impl, /IPv4's, not ours/);
   const fn = body(impl, 'PRErrorCode StealthConnectError(');
   assert.doesNotMatch(fn, /StaticPrefs|Preferences::|getenv|PR_Connect|PR_SetError|PR_GetError/);
-  // Only the direct connection to a page-chosen literal: both exemptions come first.
-  const behind = fn.indexOf('StealthConnectTarget::kBehindSocksProxy');
+  // Only the direct connection to a page-chosen literal: the gate comes first. A destination behind a proxy is judged by
+  // the route rule like a direct one: the function names no exemption for it.
   const direct = fn.indexOf('aTarget == StealthConnectTarget::kDirect');
   const mappedAt = fn.indexOf('IPv6ADDR_IS_V4MAPPED(&ip)');
-  assert.ok(behind >= 0 && direct >= 0 && mappedAt >= 0);
-  assert.ok(behind < mappedAt, 'a destination behind a proxy is never judged');
+  assert.ok(direct >= 0 && mappedAt >= 0);
+  assert.doesNotMatch(fn, /kBehindSocksProxy|return 0;/, 'a destination behind a proxy is not exempt');
   assert.ok(direct < mappedAt, 'only a direct connection is judged as a mapped literal: the proxy hop of the SOCKS layer is not');
   // The mapped rule does not look at the declaration: it sits before the pref-gated route rule.
   assert.ok(mappedAt < fn.indexOf('StealthIPv6ConnectError('), 'mapped is judged before the route rule');
@@ -152,13 +156,20 @@ test('the connect wrapper takes the fact of the exit, fails without touching the
   const fn = body(impl, 'PRStatus StealthConnect(PRFileDesc* aFd, const NetAddr& aAddr,');
   // The target (behind a proxy, the SOCKS hop, direct) and the fact of the exit are the predicate's inputs.
   assert.match(fn, /StealthConnectError\(aAddr, aTarget, !aExitHasIPv6\)/);
-  assert.match(fn, /PR_SetError\(error, 0\);\s+return PR_FAILURE;/);
+  // A destination behind a SOCKS proxy gets the error as the SOCKS layer of Mozilla sets a rejection by its proxy
+  // (PR_UNKNOWN_ERROR, the real error in the OS error); any other target gets it as the code of the call.
+  assert.match(fn, /if \(aTarget == StealthConnectTarget::kBehindSocksProxy\) \{(?:\s*\/\/[^\n]*)*\s+PR_SetError\(PR_UNKNOWN_ERROR, error\);\s+\} else \{\s+PR_SetError\(error, 0\);\s+\}\s+return PR_FAILURE;/);
+  const socks = read('netwerk/socket/nsSOCKSIOLayer.cpp');
+  assert.match(body(socks, 'void nsSOCKSSocketInfo::HandshakeFinished(PRErrorCode err) {'), /PR_SetError\(PR_UNKNOWN_ERROR, err\);/);
+  // The transport reads it from the OS error, on the very condition that makes the target kBehindSocksProxy.
+  const sock = read('netwerk/base/nsSocketTransport2.cpp');
+  assert.match(sock, /else if \(PR_UNKNOWN_ERROR == code && mProxyTransparent &&\s+!mProxyHost\.IsEmpty\(\)\) \{\s+code = PR_GetOSError\(\);\s+rv = ErrorAccordingToNSPR\(code\);/);
   assert.match(fn, /return PR_Connect\(aFd, aPrAddr, aTimeout\);/);
   // No pref: the DNS pref is not the fact, and nothing of ours reads it.
   assert.doesNotMatch(impl, /StaticPrefs|disableIPv6/);
 });
 
-test('nsSocketTransport::InitiateSocket connects only through the wrapper; a SOCKS destination is exempt', () => {
+test('nsSocketTransport::InitiateSocket connects only through the wrapper; a SOCKS destination is its own target', () => {
   const sock = read('netwerk/base/nsSocketTransport2.cpp');
   assert.match(sock, /#include "StealthIPv6Literal\.h"\s+\/\/ STEALTH-HOOK\(network\/ipv6-literal\)/);
   const init = body(sock, 'nsresult nsSocketTransport::InitiateSocket() {');
@@ -181,8 +192,8 @@ test('nsSocketTransport::InitiateSocket connects only through the wrapper; a SOC
   // The failure is read like a connect() failure, on the very next line.
   const at = init.indexOf('StealthConnect(');
   assert.match(init.slice(at, at + 400), /PRErrorCode code = PR_GetError\(\);/);
-  // Behind a SOCKS proxy mNetAddr is the destination, which the proxy reaches, not this host: neither the IPv6
-  // route rule nor the IPv4-mapped rule applies to it. The decision is made in our function, on those fields.
+  // Behind a SOCKS proxy mNetAddr is the destination, which the proxy reaches: the IPv6 route rule applies to it, the
+  // IPv4-mapped rule does not. The decision is made in our function, on those fields.
   const impl = read('netwerk/base/StealthIPv6Literal.cpp');
   const fn = body(impl, 'PRStatus StealthConnect(const NetAddr& aAddr, bool aProxyTransparent,');
   assert.match(fn, /aProxyTransparent && !aProxyHost\.IsEmpty\(\)\s*\?\s*StealthConnectTarget::kBehindSocksProxy\s*:\s*StealthConnectTarget::kDirect/);
@@ -226,9 +237,13 @@ test('the build lists the source, and the gtest runs in a suite the candidate fi
   assert.match(test, /TEST\(StealthDeclaredNetwork, AnIPv4MappedAddressIsLeftAloneBehindAProxyAndOnTheProxyHop\)/);
   assert.match(test, /TEST\(StealthDeclaredNetwork, TheSameConnectIsNotRefusedWhileTheExitHasIPv6\)/);
   assert.match(test, /TEST\(StealthDeclaredNetwork, AnHttp3PeerOnIPv6IsRefusedWhenTheExitHasNoIPv6\)/);
+  assert.match(test, /TEST\(StealthDeclaredNetwork, AnIPv6DestinationBehindASocksProxyIsUnreachableWhenTheExitHasNoIPv6\)/);
+  assert.match(test, /TEST\(StealthDeclaredNetwork, ARefusedDestinationBehindASocksProxyFailsAsWhenTheProxyRefusesIt\)/);
   assert.match(read('netwerk/test/gtest/stealth.build'), /SOURCES \+= \[[^\]]*"TestStealthExitFamily\.cpp",/);
   const family = read('netwerk/test/gtest/TestStealthExitFamily.cpp');
   assert.match(family, /TEST\(StealthDeclaredNetwork, TheExitOfAContextIsTheProxysOrTheLaunchs\)/);
+  // The UDP test of the connection behind a SOCKS5 proxy sets the two lists of the contexts, so it lives with the tests that do.
+  assert.match(family, /TEST\(StealthDeclaredNetwork, AnHttp3PeerBehindASocksProxyIsUnreachableWhenTheExitHasNoIPv6\)/);
   assert.match(family, /TEST\(StealthDeclaredNetwork, TheFactOfTheLaunchIsTheDeclarationsAndRetailWithout\)/);
   assert.match(family, /TEST\(StealthDeclaredNetwork, TheContextIsReadFromTheTwoPrefs\)/);
   assert.doesNotMatch(test, /disableIPv6|Preferences::/);
@@ -250,14 +265,19 @@ test('the UDP socket of HTTP/3 is refused before its bind, as the first statemen
   const sock = read('netwerk/base/nsSocketTransport2.cpp');
   const map = body(sock, 'nsresult ErrorAccordingToNSPR(PRErrorCode errorCode) {');
   assert.match(map, /case PR_NETWORK_UNREACHABLE_ERROR:[\s\S]*rv = NS_ERROR_CONNECTION_REFUSED;/);
-  // The function: a direct socket (no proxy, not in a tunnel), the user context of the connection's own attributes.
+  // The function: not in a tunnel, with a SOCKS5 proxy or none (the peer is judged like a direct one), the user context of
+  // the connection's own attributes.
   const impl = read('netwerk/base/StealthIPv6Literal.cpp');
   const fn = body(impl, 'bool StealthUdpPeerRefused(HttpConnectionBase* aConn, const NetAddr& aPeer,');
   assert.match(fn, /aConn->ConnectionInfo\(\)/);
-  assert.match(fn, /aIsInTunnel \|\| info->UsingProxy\(\)/);
+  assert.match(fn, /if \(aIsInTunnel \|\| info->IsHttp3ProxyConnection\(\) \|\|\s+aPeer\.raw\.family != AF_INET6\) \{\s+return false;/);
+  assert.doesNotMatch(fn, /UsingProxy/);
+  // The peer of a connection to an HTTP/3 proxy (MASQUE) is the proxy, not the destination: the one exemption left.
+  assert.match(read('netwerk/protocol/http/HttpConnectionUDP.cpp'), /mConnInfo->IsHttp3ProxyConnection\(\)\s+\? mConnInfo->ProxyPort\(\)/);
   assert.match(fn, /StealthContextHasIPv6\(info->GetOriginAttributes\(\)\.mUserContextId\)/);
   // The predicate's class is the TCP one's: StealthIPv6ConnectError says "no route", and only that is refused.
-  const pure = body(impl, 'bool StealthUdpPeerIsUnreachable(const NetAddr& aPeer, bool aDirect,');
+  const pure = body(impl, 'bool StealthUdpPeerIsUnreachable(const NetAddr& aPeer, bool aExitHasIPv6) {');
+  assert.doesNotMatch(pure, /aDirect/);
   assert.match(pure, /StealthIPv6ConnectError\(aPeer, true\) == PR_NETWORK_UNREACHABLE_ERROR/);
   assert.doesNotMatch(pure, /StaticPrefs|Preferences::|getenv/);
 });

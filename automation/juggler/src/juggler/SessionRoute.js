@@ -126,6 +126,15 @@ function udpFlagFor(proxy) {
   return proxy.type === 'socks' && proxy.udp === 'coherent' ? Ci.nsIProxyInfo.CARRIES_COHERENT_UDP : 0;
 }
 
+// An http or https proxy of the session gets a tunnel for every request, a plain-text http:// one too (ALWAYS_TUNNEL_VIA_PROXY, which
+// necko turns into RESOLVE_ALWAYS_TUNNEL and the connection info into a CONNECT). The browser resolves the name itself (DoH) and asks the
+// proxy for a tunnel to the address it chose, as it connects to the exit of a direct user; the site sees the bytes of the browser and not
+// the absolute-URI GET of a proxy that resolves the name itself. A proxy that refuses the CONNECT to port 80 ends the request with the
+// proxy's error, and nothing falls back to the absolute-URI GET. SOCKS tunnels by nature and takes no flag.
+function tunnelFlagFor(proxy) {
+  return proxy.type === 'http' || proxy.type === 'https' ? Ci.nsIProxyInfo.ALWAYS_TUNNEL_VIA_PROXY : 0;
+}
+
 function buildProxyInfo(proxy) {
   const carriesOwnCredentials = PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type);
   const protocolProxyService = Cc['@mozilla.org/network/protocol-proxy-service;1'].getService();
@@ -137,7 +146,7 @@ function buildProxyInfo(proxy) {
       carriesOwnCredentials ? (proxy.password || '') : '',
       proxyAuthorizationHeaderFor(proxy), /* aProxyAuthorizationHeader */
       connectionIsolationKeyFor(proxy), /* aConnectionIsolationKey */
-      udpFlagFor(proxy), /* aFlags: the browser resolves names itself (DoH) and connects to the IP; the UDP flag only */
+      udpFlagFor(proxy) | tunnelFlagFor(proxy), /* aFlags: the browser resolves names itself (DoH) and connects to the IP; the UDP flag of a SOCKS5, the tunnel flag of an http/https proxy */
       UINT32_MAX, /* aFailoverTimeout */
       null, /* failover proxy */
   );

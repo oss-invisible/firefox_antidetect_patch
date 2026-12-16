@@ -62,6 +62,10 @@ SUITE = re.compile(r"(\S+)\.(  # .*)?")
 # --reports next to the suite's json. StealthSessionUdpProxy: the SOCKS UDP layer and the host resolver, for a test red
 # on one platform whose cause the sources do not say.
 LOGGED = {"StealthSessionUdpProxy": "sync,SOCKS-UDP:5,nsHostResolver:5"}
+# Suites that run with variables in their environment that the others do not have. StealthWindowsVersion: the version the core declares to seed 3
+# (invisible_core windows_version_to_declare(3)); the suite proves that the process reads the declaration its launcher gave it, so it must have one,
+# and the build is not the one of a runner (windows-2022 runs 20348, windows-2025 26100).
+ENVIRONMENT_OF = {"StealthWindowsVersion": {"STEALTHFOX_WINDOWS_VERSION": "10.0.26200.9711"}}
 
 def suites_module():
     """scripts/ci/gtest_suites.py (the reader of tools/gtest-suites.json), loaded by path from beside this file: the series' judge loads this file by path
@@ -136,6 +140,11 @@ def logging_for(suite: str, where: Path) -> dict:
     folder = where / ("%s.moz-log" % suite.replace("/", "_"))
     folder.mkdir(parents=True, exist_ok=True)
     return {"MOZ_LOG": modules, "MOZ_LOG_FILE": str(folder / "moz-%PID.log")}
+
+
+def environment_for(suite: str) -> dict:
+    """The variables of a suite that has its own, nothing for the others."""
+    return dict(ENVIRONMENT_OF.get(suite, {}))
 
 
 def signal_name(status: int) -> str:
@@ -250,6 +259,7 @@ def run(root: Path, gtest_filter: str, reports=None, out=print, cores=None, debu
             one = dict(env, GTEST_FILTER=only_suite(gtest_filter, suites, suite),
                        GTEST_OUTPUT="json:%s" % (where / ("%s.json" % suite.replace("/", "_"))))
             one.update(logging_for(suite, where))
+            one.update(environment_for(suite))
             out("%s: running" % suite)
             before = cores_before(Path(cores)) if cores and not windows else set()
             child = subprocess.Popen(args, cwd=cwd, env=one,

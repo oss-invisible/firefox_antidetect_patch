@@ -11,12 +11,12 @@
 #include <functional>
 
 #include "ARefBase.h"
-#include "TimingStruct.h"
 #include "mozilla/AlreadyAddRefed.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/RefPtr.h"
 #include "nsError.h"
 #include "nsIDNSService.h"
+#include "nsIHttpChannelInternal.h"
 #include "nsString.h"
 #include "nsTArray.h"
 
@@ -28,11 +28,14 @@
  * its own resolver and the page's connection could end on an address the DoH answer does not have: two answers for one name. Here
  * the name is resolved before the transaction reaches a connection, the answer is kept in the connection info of the transaction, and
  * the two places where Mozilla writes the name of the origin into a CONNECT of a proxy of the session (the HTTP/1.1 request and the
- * HTTP/2 tunnel) write it from there. The HTTP/3 tunnel (Http3StreamTunnel::TryActivating) writes it too, but only a MASQUE proxy opens
+ * HTTP/2 tunnel) write it from there. The address is the first one of the answer, in its order, of a family the exit of the context has
+ * (StealthContextHasIPv6): the first IPv4 address when the exit has no IPv6, and the connection is refused when the answer has none.
+ * The HTTP/3 tunnel (Http3StreamTunnel::TryActivating) writes it too, but only a MASQUE proxy opens
  * one (nsHttpConnectionInfo::mIsHttp3ProxyConnection is true only for the proxy type "masque"), and Juggler's setBrowserProxy and
  * setContextProxy do not admit that type: no session has one, so that place is not hooked. Nothing else changes: the SNI, the certificate name, the Host header of the request inside the tunnel and the
- * origin of the connection info are the name, as Origin() says. The plain-text request through an HTTP proxy (absolute URI) is not
- * a CONNECT and is not touched.
+ * origin of the connection info are the name, as Origin() says. Behind a proxy of the session a plain-text request is a CONNECT too
+ * (the Juggler sets ALWAYS_TUNNEL_VIA_PROXY); the request that is not one, through a proxy that is not the session's, sends the
+ * absolute URI and is not touched.
  *
  * The DoH server itself (a connection info of a TRR service channel) is not resolved by DoH, it would wait for itself: its CONNECT
  * goes to network.trr.bootstrapAddr when that is set (TRRService::MaybeBootstrap), and names the server otherwise, as before.
@@ -96,15 +99,6 @@ struct StealthConnectLiteral {
   nsTArray<std::function<void(nsresult)>> mSpeculative;
 };
 
-// What a transaction keeps of the lookup of its origin (nsHttpTransaction::StealthConnectTimingOf). Read and written on the socket
-// thread.
-struct StealthConnectTiming {
-  // The lookup of the origin was timed on this transaction (StealthConnectBeginOriginDns), behind an HTTP or HTTPS proxy: its
-  // domainLookupStart/End are the lookup of the origin, and the phase of the socket to the proxy does not replace them
-  // (StealthConnectKeepOriginDns).
-  bool mOriginDnsMeasured = false;
-};
-
 // Pure. True when aHost is an IPv4 or IPv6 literal (no brackets): such an origin has no name to resolve.
 bool StealthConnectIsLiteral(const nsACString& aHost);
 
@@ -137,27 +131,8 @@ nsresult StealthConnectResolve(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::f
 // Puts aTrans (an nsHttpTransaction) on the list of those waiting for the lookup of aTarget. Returns the length of the list.
 size_t StealthConnectHold(StealthConnectLiteral& aTarget, ARefBase* aTrans);
 
-// The lookup of the origin of aTrans starts to count as its DNS: domainLookupStart is the time the transaction starts to wait for it (set
-// once), and the transaction is marked as timed. A transaction that has sent its request (a requestStart that is not null: it runs
-// on a connection already) is not touched.
-void StealthConnectBeginOriginDns(nsHttpTransaction* aTrans);
-
-// The lookup of the origin of aTrans is over (answered or failed): domainLookupEnd is now. Only for a transaction marked by
-// StealthConnectBeginOriginDns.
-void StealthConnectEndOriginDns(nsHttpTransaction* aTrans);
-
-// StealthConnectHold for a transaction: it also starts to count the lookup as its DNS (StealthConnectBeginOriginDns).
-size_t StealthConnectHoldTransaction(StealthConnectLiteral& aTarget, nsHttpTransaction* aTrans);
-
-// nsHttpTransaction::BootstrapTimings, first statement: aTimes are the timings of the connection the transaction is activated on, with
-// the domainLookupStart/End of the socket to the proxy. For a transaction marked by StealthConnectBeginOriginDns (behind an HTTP or HTTPS
-// proxy) the two are the ones the transaction has (the lookup of the origin), provided the connection brings a connect phase
-// (aTimes.connectStart is not null: a connection already used hands over an empty TimingStruct) and the lookup is whole (start and end not
-// null, start not after end). All the other timings, and every other case, are aTimes as they come.
-TimingStruct StealthConnectKeepOriginDns(nsHttpTransaction* aTrans, TimingStruct aTimes);
-
-// StealthConnectFinish for transactions (nsHttpTransaction): the same answers, and domainLookupEnd of each is set first
-// (StealthConnectEndOriginDns), before aProcess(transaction) (the transaction goes back to the manager) or aClose(transaction, error).
+// StealthConnectFinish for transactions (nsHttpTransaction): the same answers, aProcess(transaction) (the transaction goes back to the
+// manager) or aClose(transaction, error).
 void StealthConnectFinishTransactions(nsHttpConnectionInfo* aCi, nsresult aStatus,
                                       const std::function<nsresult(nsHttpTransaction*)>& aProcess,
                                       const std::function<void(nsHttpTransaction*, nsresult)>& aClose);
@@ -182,14 +157,36 @@ bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* a
 // arguments, the way SpeculativeTransaction::OnHTTPSRRAvailable repeats it (SpeculativeTransaction.cpp:61). A lookup that fails lets the
 // speculative connection drop. True: the connection is held, the caller returns, or it drops because its literal is a local address
 // and the transaction does not allow RFC1918 (StealthConnectLiteralIsRefused; the connection made again after the lookup comes back
-// through here, so this is the one place). False: it goes on now (the literal is there, or none is needed, or it is the DoH server,
+// through here, so this is the one place). A tunnel of an HTTP or HTTPS proxy whose literal is there (or none is needed) is made by a
+// StealthTunnelSpeculation in place of aTrans, once (StealthTunnelSpeculationFor): the manager is given it again and the call is true.
+// False: it goes on now (it is no such tunnel, or it already is that transaction, or it is the DoH server of a direct connection,
 // whose literal is settled here from the pref).
 bool StealthConnectSpeculationPending(nsHttpConnectionMgr* aMgr, SpeculativeTransaction* aTrans, bool aFetchHTTPSRR);
+
+// DnsAndConnectSocket::SetupConn, the branch of the idle connections: Mozilla's `FirstHopSSL() && !UsingConnect()` says that a null
+// transaction can drive the connection to its end (the handshake with the site). It cannot drive a CONNECT (UsingConnect is true for every
+// tunnel), so for the tunnel of a proxy the connection stays in the pool, and FirstHopSSL is false for a tunnel to a plain-text origin, where
+// there is no handshake but the CONNECT. A StealthTunnelSpeculation can drive both (StealthTunnelSpeculation.h): true for it,
+// aMozillaDrives (Mozilla's expression, as it is) for every other transaction, a null transaction of Mozilla's among them, and for no
+// transaction at all.
+bool StealthTunnelDrivesConnect(nsAHttpTransaction* aTransaction, bool aMozillaDrives);
 
 // The same for a connection info: aResume(status) runs when the lookup is over (at once, with the result of the call, if the lookup
 // could not start); aOnLookupEnd(status) is what the lookup does when it ends (the caller's StealthConnectFinish). True: held.
 bool StealthConnectHoldSpeculation(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::function<void(nsresult)>&& aResume,
                                    const std::function<void(nsresult)>& aOnLookupEnd);
+
+// nsHttpConnectionMgr::DoSpeculativeConnectionInternal, the line after the declaration of `strategy` (aStrategy is what Mozilla's
+// GetProxyDNSStrategyHelper gave for the proxy of aCi). The strategy is ORIGIN where the lookup of the origin of aCi goes to the DoH of the
+// session: the browser resolves the origin itself there, as the channel that follows does (StealthChannelResolvesTheOrigin), so the
+// speculative connection asks for the HTTPS record and the connection manager does not leave the name to the proxy. Behind an HTTP or an
+// HTTPS proxy it does so only for a tunnel (aCi->UsingConnect(), born in nsHttpConnectionInfo::Init), which every request behind a proxy of
+// the session is; a plain-text request through a proxy that is not the session's sends the absolute URI to the proxy, which resolves the
+// name, and aStrategy stays. It is the decision
+// StealthLookupGoesToSessionDoH takes for the lookup the connection makes (the origin, the attributes and the TRR mode of aCi); any
+// other connection keeps aStrategy.
+nsIHttpChannelInternal::ProxyDNSStrategy StealthSpeculationDNSStrategy(const nsHttpConnectionInfo* aCi,
+                                                                       nsIHttpChannelInternal::ProxyDNSStrategy aStrategy);
 
 // Pure. True when the speculative connection through aProxyInfo is the one of a user at the exit, who opens it: the lookup succeeded
 // (aStatus), the proxy is not "direct", and it is an HTTP, HTTPS, SOCKS5 or SOCKS4 proxy. A MASQUE proxy and no proxy are false:
@@ -219,16 +216,25 @@ already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionInfo(nsIURI* 
 // The connection info StealthSpeculativeThroughProxy hands to the connection manager, for the channel the network service made for the
 // URI (its URI is the origin after the HTTPS-only upgrade, its flags say anonymous), the callbacks of the caller and the attributes the
 // caller gave (none: those of the principal of the channel, else of the load context of the callbacks). It always has aProxyInfo as its
-// proxy. Null: Mozilla's code goes on (no proxy that connects, no host, a plain-text origin through an HTTP or HTTPS proxy).
+// proxy. Null: Mozilla's code goes on (no proxy that connects, no host, a plain-text origin through an HTTP or HTTPS proxy that is not a tunnel, which a proxy of the session
+// never is).
 already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionOfTheProxy(nsIChannel* aChannel, nsIProxyInfo* aProxyInfo,
                                                                               nsresult aStatus, nsIInterfaceRequestor* aCallbacks,
                                                                               const mozilla::Maybe<mozilla::OriginAttributes>& aOriginAttributes);
+
+// Pure. Whether the speculative connection through a proxy asks the connection manager for the HTTPS record of the origin: ECH is on
+// (nsHttpHandler::EchConfigEnabled, as nsHttpHandler::SpeculativeConnectInternal has it) and the connection info is no tunnel (CONNECT) or
+// is a tunnel where the browser resolves the origin with the DoH of the session (the rule of StealthSpeculationDNSStrategy): there the
+// channel that follows asks for the record too (StealthChannelAsksForTheRecordInATunnel), so both sit under the same key. Any other
+// tunnel keeps the record off, as httpsRRAllowed of nsHttpChannel::BeginConnect does. aCi is the connection info
+// StealthSpeculativeConnectionOfTheProxy made.
+bool StealthSpeculativeAsksForHTTPSRR(const nsHttpConnectionInfo* aCi);
 
 // IOServiceProxyCallback::OnProxyAvailable, first statement (the proxy of the speculative connection of the network service is known).
 // True: the speculative connection is a connection of a user at the exit and it has been handed to the connection manager (or
 // there is nothing to do: the handler is not active), the caller returns. That is a tunnel (https) through an HTTP or HTTPS proxy, to a
 // name or to an address, and any origin through a SOCKS5 or SOCKS4 proxy. False: Mozilla's code goes on, a direct connection as
-// before, a plain-text origin through an HTTP or HTTPS proxy and a MASQUE proxy as Mozilla drops them. A failed answer of the proxy
+// before, a plain-text origin through an HTTP or HTTPS proxy that is not a tunnel (none of the session's) and a MASQUE proxy as Mozilla drops them. A failed answer of the proxy
 // service (aStatus) is true, with nothing connected, for a context whose proxy is mandatory (StealthProxyIsMandatory, the context of
 // the load info of aChannel): its request aborts then (StealthChannelOnProxyAnswer, StealthTRRFailClosed), and the connection Mozilla's
 // code would open there is a direct one. For any other context a failed answer is false, Mozilla's code goes on. The arguments are

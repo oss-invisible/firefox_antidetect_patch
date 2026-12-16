@@ -1,0 +1,66 @@
+diff --git a/toolkit/modules/WindowsRegistry.sys.mjs b/toolkit/modules/WindowsRegistry.sys.mjs
+index 2fec66202c860edbb15d1c3a7162ff7c210b4927..2521f8bb1b801d4f414b32a7a24e474413a355d4 100644
+--- a/toolkit/modules/WindowsRegistry.sys.mjs
++++ b/toolkit/modules/WindowsRegistry.sys.mjs
+@@ -2,6 +2,7 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++import { stealthDeclaresWindowsVersionValue, stealthWindowsVersionValue } from "resource://gre/modules/StealthWindowsVersion.sys.mjs";  // STEALTH-HOOK(platform/windows-version)
+ export var WindowsRegistry = {
+   /**
+    * Safely reads a value from the registry.
+@@ -19,6 +20,7 @@ export var WindowsRegistry = {
+    *         a REG_MULTI_SZ, an array is returned.
+    */
+   readRegKey(aRoot, aPath, aKey, aRegistryNode = 0) {
++    if (stealthDeclaresWindowsVersionValue(aRoot, aPath, aKey)) { return stealthWindowsVersionValue(aKey); }  // STEALTH-HOOK(platform/windows-version)
+     const kRegMultiSz = 7;
+     const kMode = Ci.nsIWindowsRegKey.ACCESS_READ | aRegistryNode;
+     let registry = Cc["@mozilla.org/windows-registry-key;1"].createInstance(
+diff --git a/toolkit/modules/moz.build b/toolkit/modules/moz.build
+index 852e9b0bb590e8376ebda3fd6b49d5c3fa374994..abdcf62c0b12f2d6f9970dce21c62a997fd8e605 100644
+--- a/toolkit/modules/moz.build
++++ b/toolkit/modules/moz.build
+@@ -217,6 +217,7 @@ EXTRA_JS_MODULES += [
+     "UrlUtils.sys.mjs",
+     "WebChannel.sys.mjs",
+ ]
++EXTRA_JS_MODULES += ["StealthWindowsVersion.sys.mjs"]  # STEALTH-HOOK(platform/windows-version)
+ 
+ MOZ_SRC_FILES += [
+     "ColorPickerPanel.sys.mjs",
+diff --git a/toolkit/xre/nsWindowsWMain.cpp b/toolkit/xre/nsWindowsWMain.cpp
+index b7c376eadc1460b0f4e378ca3047eb82a079c19c..d0e7edffdf59fc21f5d1fa28df8f5d8b3d10a40b 100644
+--- a/toolkit/xre/nsWindowsWMain.cpp
++++ b/toolkit/xre/nsWindowsWMain.cpp
+@@ -18,6 +18,8 @@
+ 
+ #include <windows.h>
+ 
++#include "StealthWindowsVersion.h"  // STEALTH-HOOK(platform/windows-version)
++
+ #ifdef __MINGW32__
+ 
+ /* MingW currently does not implement a wide version of the
+@@ -112,6 +114,7 @@ static void FreeAllocStrings(int argc, char** argv) {
+ }
+ 
+ int wmain(int argc, WCHAR** argv) {
++  StealthDeclareWindowsVersion();  // STEALTH-HOOK(platform/windows-version)
+   SanitizeEnvironmentVariables();
+   SetDllDirectoryW(L"");
+ 
+diff --git a/toolkit/xre/test/gtest/moz.build b/toolkit/xre/test/gtest/moz.build
+index dc33bca3c9c4be17b6b2410140db46a2f4cda777..eb3bda863b179a290737b88229d5501d6948d90b 100644
+--- a/toolkit/xre/test/gtest/moz.build
++++ b/toolkit/xre/test/gtest/moz.build
+@@ -20,6 +20,8 @@ if CONFIG["OS_TARGET"] == "WINNT":
+     UNIFIED_SOURCES += [
+         "TestAssembleCommandLineWin.cpp",
+     ]
++    UNIFIED_SOURCES += ["TestStealthWindowsVersion.cpp"]  # STEALTH-HOOK(platform/windows-version)
++    UNIFIED_SOURCES += ["TestStealthWindowsVersionGrammar.cpp"]  # STEALTH-HOOK(platform/windows-version)
+ 
+ if CONFIG["MOZ_BLOCK_PROFILE_DOWNGRADE"]:
+     UNIFIED_SOURCES += [
