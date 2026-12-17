@@ -182,12 +182,19 @@ test('DNS: the two lines of the hook give the family along with the flags', () =
   }
 });
 
-test('the two sockets ask the one fact; the lookup asks none (it keeps the family its caller gave)', () => {
+test('the two sockets ask the one fact; the order of the record of a lookup of the session asks it once; the lookup itself asks none', () => {
   const impl = read('netwerk/base/StealthIPv6Literal.cpp');
   const dns = read('netwerk/dns/StealthSessionResolver.cpp');
   const fact = read('netwerk/base/StealthExitFamily.cpp');
   const readers = [impl, dns].map(text => (codeLines(text).join('\n').match(/StealthContextHasIPv6\(/g) || []).length);
-  assert.deepEqual(readers, [2, 0]);
+  // Two reads in the socket file (the TCP connect and the refusal of the UDP peer) and one in the resolver of the session. The one in the
+  // resolver is inside StealthSessionOrderOfTheExit: the answer of a lookup of the session is ordered by the fact of its exit where it enters
+  // the resolver (the IPv4 addresses first on an exit with no IPv6), and the family the lookup asks for stays the caller's. The fact is still the one function.
+  assert.deepEqual(readers, [2, 1]);
+  const order = body(dns, 'already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(');
+  assert.equal((codeLines(order).join('\n').match(/StealthContextHasIPv6\(/g) || []).length, 1);
+  for (const lookup of ['void StealthApplySessionFlags(', 'nsIDNSService::DNSFlags StealthFlagsFollowSession(', 'bool StealthLookupGoesToSessionDoH('])
+    assert.doesNotMatch(body(dns, lookup), /StealthContextHasIPv6\(/, lookup);
   // The fact is defined once; the SOCKS hop has no context and takes the launch's.
   assert.equal((fact.match(/\bbool StealthContextHasIPv6\(/g) || []).length, 1);
   assert.match(impl, /StealthConnectTarget::kSocksProxyHop,\s+StealthLaunchExitHasIPv6\(\), aPrAddr, aTimeout\)/);

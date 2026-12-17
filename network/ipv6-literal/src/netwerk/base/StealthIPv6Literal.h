@@ -131,11 +131,14 @@ PRConnectFN StealthHopConnect(nsSOCKSSocketInfo* aSocksSocketInfo,
  * routable IPv6 address, when the exit has no IPv6, whether the connection
  * goes out directly or through a SOCKS5 proxy (the peer is then the
  * destination the proxy would reach). The OS of a machine with no IPv6 route
- * refuses it (WSAENETUNREACH), and Happy Eyeballs takes the IPv4 address; the
- * bind of a socket of that family is where a host that has IPv6 would let it
- * through. Pure. The address class is the one of StealthIPv6ConnectError that
- * has no route: loopback, link-local, IPv4-mapped, multicast and the
- * unspecified address are not refused.
+ * refuses it (WSAENETUNREACH); the bind of a socket of that family is where a
+ * host that has IPv6 would let it through. For a lookup of the session the
+ * record puts the addresses of the family of the exit first
+ * (StealthSessionOrderOfTheExit), so the first address Init takes is IPv6 on
+ * an exit with no IPv6 only when the record has no IPv4 address (an IPv6
+ * literal, a name with only an AAAA record). Pure. The address class is the one
+ * of StealthIPv6ConnectError that has no route: loopback, link-local,
+ * IPv4-mapped, multicast and the unspecified address are not refused.
  */
 bool StealthUdpPeerIsUnreachable(const NetAddr& aPeer, bool aExitHasIPv6);
 

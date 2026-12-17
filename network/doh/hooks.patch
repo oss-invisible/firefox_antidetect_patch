@@ -253,7 +253,7 @@ index b3d05f1bb29708f3d3b5b69c9f7a5e61c421a14b..2774c7b3557244313e1e5776b25224f5
    if (mTrrService) {
      *aMode = mTrrService->Mode();
 diff --git a/netwerk/dns/nsHostResolver.cpp b/netwerk/dns/nsHostResolver.cpp
-index 6ce08c2b016e757f30402b325dd615c332abd76f..5fcf45fd1e2f3989d3743507e62150ad38ce5669 100644
+index 6ce08c2b016e757f30402b325dd615c332abd76f..e636045dc6478aa6f350ad3b5085ff67635eef91 100644
 --- a/netwerk/dns/nsHostResolver.cpp
 +++ b/netwerk/dns/nsHostResolver.cpp
 @@ -49,6 +49,8 @@
@@ -289,6 +289,14 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..5fcf45fd1e2f3989d3743507e62150ad
    if (NS_FAILED(aFirstAttemptStatus) &&
        (aChannelStatus == NS_ERROR_PROXY_UNAUTHORIZED ||
         aChannelStatus == NS_ERROR_PROXY_AUTHENTICATION_FAILED) &&
+@@ -1512,6 +1517,7 @@ nsHostResolver::LookupStatus nsHostResolver::CompleteLookupLocked(
+   MOZ_ASSERT(addrRec);
+ 
+   RefPtr<AddrInfo> newRRSet(aNewRRSet);
++  newRRSet = StealthSessionOrderOfTheExit(rec->mEffectiveTRRMode, rec->mTrrServer, rec->originSuffix, newRRSet);  // STEALTH-HOOK(network/doh)
+   MOZ_ASSERT(NS_FAILED(status) || newRRSet->Addresses().Length() > 0);
+ 
+   DNSResolverType type =
 diff --git a/netwerk/ipc/PSocketProcess.ipdl b/netwerk/ipc/PSocketProcess.ipdl
 index 8168d164d782847642aabcda232c3081389290bf..6ac1b2cde50a3482216b9130872c4186cbff27e9 100644
 --- a/netwerk/ipc/PSocketProcess.ipdl
@@ -404,6 +412,37 @@ index 15d732e2af42a195d94e3a5c11c28db94ec0e451..1526f2bee3e105ecdd9c648955a6a4e4
  
  SOURCES += [
      "ProxyAutoConfigChild.cpp",
+diff --git a/netwerk/protocol/http/AlternateServices.cpp b/netwerk/protocol/http/AlternateServices.cpp
+index 91cc428d47b2e389e6fb0db437db4c5e3d3152b5..71ed55ff48208316178529c12d7ec3cb5b8afaca 100644
+--- a/netwerk/protocol/http/AlternateServices.cpp
++++ b/netwerk/protocol/http/AlternateServices.cpp
+@@ -458,7 +458,7 @@ void AltSvcMapping::GetConnectionInfo(
+   ci = ci->Mutate()
+            .SetInsecureScheme(!mHttps && !mMixedScheme)
+            .SetHappyEyeballsEnabled(
+-               StaticPrefs::network_http_happy_eyeballs_enabled() && !pi)
++               StealthHappyEyeballsWithProxy(pi, originAttributes, StaticPrefs::network_http_happy_eyeballs_enabled() && !pi))  // STEALTH-HOOK(network/doh)
+            .SetPrivate(mPrivate)
+            .Finalize();
+   ci.forget(outCI);
+@@ -934,7 +934,7 @@ void AltSvcCache::UpdateAltServiceMapping(
+   // validation would resolve the host client-side and leak it outside a SOCKS
+   // remote-DNS proxy. TODO: handle this in the Happy Eyeballs code once it
+   // supports establishing proxy connections.
+-  if (StaticPrefs::network_http_happy_eyeballs_enabled() && !pi) {
++  if (StealthHappyEyeballsWithProxy(pi, originAttributes, StaticPrefs::network_http_happy_eyeballs_enabled() && !pi)) {  // STEALTH-HOOK(network/doh)
+     // Validating an h3 alternate must establish an h3 connection; don't let
+     // Happy Eyeballs race h1/h2 and settle on a non-h3 connection.
+     ci = ci->Mutate()
+@@ -1183,7 +1183,7 @@ void Http3FirstAltSvcMapping::GetConnectionInfo(
+       mAlternateHost, mAlternatePort, mIsHttp3, false);
+   ci = ci->Mutate()
+            .SetHappyEyeballsEnabled(
+-               StaticPrefs::network_http_happy_eyeballs_enabled() && !pi)
++               StealthHappyEyeballsWithProxy(pi, originAttributes, StaticPrefs::network_http_happy_eyeballs_enabled() && !pi))  // STEALTH-HOOK(network/doh)
+            .SetPrivate(mPrivate)
+            .Finalize();
+   ci.forget(outCI);
 diff --git a/netwerk/protocol/http/DnsAndConnectSocket.cpp b/netwerk/protocol/http/DnsAndConnectSocket.cpp
 index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..6ad989c3134eb1c209a7d9fee2af67d3e1e8bc01 100644
 --- a/netwerk/protocol/http/DnsAndConnectSocket.cpp
@@ -432,6 +471,19 @@ index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..6ad989c3134eb1c209a7d9fee2af67d3
 -  if (!dnsAndSock->Allow1918()) {
 +  if (StealthConnectDisablesRfc1918(dnsAndSock->mConnInfo, !dnsAndSock->Allow1918())) {  // STEALTH-HOOK(network/doh)
      tmpFlags |= nsISocketTransport::DISABLE_RFC1918;
+   }
+ 
+diff --git a/netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp b/netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp
+index e499817a90e7ffaf9aa98ed184e04e5bf5fb18b4..8680f2fe1fe1268abd4f9ebf00234d84523e038b 100644
+--- a/netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp
++++ b/netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp
+@@ -187,7 +187,7 @@ nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(
+   } else if (ent->PreferenceKnown() && ent->mPreferIPv4) {
+     ipPref = happy_eyeballs::IpPreference::DualStackPreferV4;
+   } else if (!ent->PreferenceKnown() &&
+-             ShouldPreferIPv4DueToNoIPv6Connectivity()) {
++             StealthPreferIPv4ForTheExit(mConnInfo, ShouldPreferIPv4DueToNoIPv6Connectivity())) {  // STEALTH-HOOK(network/doh)
+     ipPref = happy_eyeballs::IpPreference::DualStackPreferV4;
    }
  
 diff --git a/netwerk/protocol/http/Http2StreamTunnel.cpp b/netwerk/protocol/http/Http2StreamTunnel.cpp
@@ -547,7 +599,7 @@ index 1b8068f235e421e97fc316f218efc14e551a07a5..388f2aa1be4b4fd0349432adde39ad31
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
      UNIFIED_SOURCES += [
 diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsHttpChannel.cpp
-index d17a57fd8b96d618a1452c95d4d5e27bc0cd88db..02645baedd790aec247d1a950a2fd094e4aa8bfe 100644
+index d17a57fd8b96d618a1452c95d4d5e27bc0cd88db..421c1eff7cf34a4fe8d3216fdd35c1c79589633b 100644
 --- a/netwerk/protocol/http/nsHttpChannel.cpp
 +++ b/netwerk/protocol/http/nsHttpChannel.cpp
 @@ -159,6 +159,8 @@
@@ -601,6 +653,15 @@ index d17a57fd8b96d618a1452c95d4d5e27bc0cd88db..02645baedd790aec247d1a950a2fd094
        StaticPrefs::network_dns_use_https_rr_as_altsvc();
    if (!httpsRRAllowed) {
      DisallowHTTPSRR(mCaps);
+@@ -8357,7 +8362,7 @@ nsresult nsHttpChannel::BeginConnect() {
+       return false;
+     }
+ 
+-    if (mProxyInfo) {
++    if (StealthProxyTurnsHappyEyeballsOff(mConnectionInfo, mProxyInfo)) {  // STEALTH-HOOK(network/doh)
+       return false;
+     }
+ 
 @@ -8523,6 +8528,7 @@ nsresult nsHttpChannel::BeginConnect() {
  }
  

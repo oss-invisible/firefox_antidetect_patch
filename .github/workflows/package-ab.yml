@@ -177,11 +177,23 @@ jobs:
       - name: Keep the junit (the part of this job, junitpart-py-package-ab)
         if: always() && matrix.mode == 'ab'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: junitpart-py-package-ab
           path: junit-py
           if-no-files-found: ignore
           retention-days: 14
+      - name: Keep the junit (the part of this job, junitpart-py-package-ab) (second attempt)
+        if: always() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junitpart-py-package-ab
+          path: junit-py
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
       # The comparator is main's: a second checkout at the commit of main this run pinned, only the folder of the scripts, and a main that has no ab_package.py yet is a red, never the
       # branch's copy (the first merge to main ends this).
       - name: The series on main (the comparator)
@@ -337,8 +349,20 @@ jobs:
       - name: Keep the lists and the reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_2
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: package-ab${{ matrix.mode == 'tag' && '-aa' || '' }}
           path: out
           if-no-files-found: ignore
           retention-days: 14
+      - name: Keep the lists and the reports (second attempt)
+        if: always() && steps.upload_2.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: package-ab${{ matrix.mode == 'tag' && '-aa' || '' }}
+          path: out
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true

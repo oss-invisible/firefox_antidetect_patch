@@ -246,6 +246,14 @@
   "test": "wrapper:tests/test_a_refused_first_doh_connect_is_retried_e2e.py::test_a_refused_first_doh_connect_is_retried"
  },
  {
+  "file": "netwerk/dns/nsHostResolver.cpp",
+  "function": "nsHostResolver::LookupStatus nsHostResolver::CompleteLookupLocked(",
+  "kind": "add",
+  "form": "rewire",
+  "line": "  newRRSet = StealthSessionOrderOfTheExit(rec->mEffectiveTRRMode, rec->mTrrServer, rec->originSuffix, newRRSet);  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+ },
+ {
   "file": "netwerk/ipc/PSocketProcess.ipdl",
   "function": "parent:",
   "kind": "add",
@@ -338,6 +346,37 @@
   "test": "wrapper:tests/test_webrtc_realness.py::test_a_gateway_with_coherent_udp_gives_the_page_a_srflx_born_through_its_relay"
  },
  {
+  "file": "netwerk/protocol/http/AlternateServices.cpp",
+  "function": "void AltSvcMapping::GetConnectionInfo(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "               StealthHappyEyeballsWithProxy(pi, originAttributes, StaticPrefs::network_http_happy_eyeballs_enabled() && !pi))  // STEALTH-HOOK(network/doh)",
+  "removed": "               StaticPrefs::network_http_happy_eyeballs_enabled() && !pi)",
+  "test": "wrapper:tests/test_http3_through_the_proxy_e2e.py::test_a_page_behind_a_gateway_that_relays_udp_starts_on_h2_reaches_h3_within_five_visits_and_the_quic_goes_by_the_relay"
+ },
+ {
+  "file": "netwerk/protocol/http/AlternateServices.cpp",
+  "function": "void AltSvcCache::UpdateAltServiceMapping(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "  if (StealthHappyEyeballsWithProxy(pi, originAttributes, StaticPrefs::network_http_happy_eyeballs_enabled() && !pi)) {  // STEALTH-HOOK(network/doh)",
+  "removed": "  if (StaticPrefs::network_http_happy_eyeballs_enabled() && !pi) {",
+  "test": "wrapper:tests/test_http3_through_the_proxy_e2e.py::test_a_page_behind_a_gateway_that_relays_udp_starts_on_h2_reaches_h3_within_five_visits_and_the_quic_goes_by_the_relay",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "The value is born on this line: the condition of the `if` is Mozilla's decision whether the validation connection of an alternate service gets Happy Eyeballs and, for an h3 alternate, the h3-only policy, and the hook wraps that expression, so the decision stays one. The churn is the body of that `if` (releases 154, 157 and 159) and the comment and `&& !pi` above it (155), reached through the padding; the line has not been rewritten by Mozilla since 155. The quieter places, the lines from `RefPtr<nsHttpConnectionInfo> ci;` to `caps |= NS_HTTP_ERROR_SOFTLY;` above the comment, cannot decide it: `pi` is a parameter the connection info is built from, so a line there that makes `!pi` true would drop the proxy from the connection info and let the validation leave outside the proxy; a line after `map->GetConnectionInfo(` that sets Happy Eyeballs and the policy for the proxy of the session would copy the body of the `if`, which Mozilla changed in 154, 157 and 159, and decide a second time after Mozilla's `if` has chosen. AltSvcMapping::GetConnectionInfo cannot take the h3-only policy: the channels also build their connection of normal use from it (nsHttpChannel.cpp, TRRServiceChannel.cpp)."
+  }
+ },
+ {
+  "file": "netwerk/protocol/http/AlternateServices.cpp",
+  "function": "void Http3FirstAltSvcMapping::GetConnectionInfo(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "               StealthHappyEyeballsWithProxy(pi, originAttributes, StaticPrefs::network_http_happy_eyeballs_enabled() && !pi))  // STEALTH-HOOK(network/doh)",
+  "removed": "               StaticPrefs::network_http_happy_eyeballs_enabled() && !pi)",
+  "test": "gtest:StealthConnectTarget.TheConnectionInfoOfAnAltSvcMappingHasHappyEyeballsBehindTheSocks5ProxyOfTheSessionOnly"
+ },
+ {
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
   "function": "",
   "kind": "add",
@@ -362,6 +401,19 @@
   "line": "  if (StealthConnectDisablesRfc1918(dnsAndSock->mConnInfo, !dnsAndSock->Allow1918())) {  // STEALTH-HOOK(network/doh)",
   "removed": "  if (!dnsAndSock->Allow1918()) {",
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+ },
+ {
+  "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
+  "function": "nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "             StealthPreferIPv4ForTheExit(mConnInfo, ShouldPreferIPv4DueToNoIPv6Connectivity())) {  // STEALTH-HOOK(network/doh)",
+  "removed": "             ShouldPreferIPv4DueToNoIPv6Connectivity()) {",
+  "test": "wrapper:tests/test_nothing_of_a_context_leaves_but_through_its_proxy_e2e.py::test_a_probe_of_a_context_leaves_only_through_its_proxy[fetch-name-socks5-he]",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "The value is born on this line: `ShouldPreferIPv4DueToNoIPv6Connectivity()` is Mozilla's decision of the IPv4 preference from the connectivity of this host, and the hook wraps that expression with the connection info, so that behind the SOCKS5 proxy of the session the family of the exit of the context decides and any other connection keeps Mozilla's value. The churn is from releases 152, 153 and 154, when Mozilla wrote this function (the IPv6Disabled branch, the protocol versions, and this call in 154); nothing near the line changed in 155 to 159. The quieter places cannot serve: the function `ShouldPreferIPv4DueToNoIPv6Connectivity` (called only here) takes no connection info and reads the NetworkConnectivityService of the whole process, so a hook there cannot tell which context asks, and nsHostResolver and nsHttpChannel read the same service; a line that assigns `ipPref` above the chain is overwritten by the chain, and one below it, or at the three `HappyEyeballs::Init` calls, replaces the value of the host after Mozilla chose it and has to repeat the order of Mozilla's chain (`GetIPv6Disabled()`, `PreferenceKnown()`)."
+  }
  },
  {
   "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
@@ -513,6 +565,15 @@
   "line": "      StealthChannelAsksForTheRecordInATunnel(this, mConnectionInfo, !mConnectionInfo->UsingConnect()) && canUseHTTPSRRonNetwork(trrEnabled) &&  // STEALTH-HOOK(network/doh)",
   "removed": "      !mConnectionInfo->UsingConnect() && canUseHTTPSRRonNetwork(trrEnabled) &&",
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "function": "nsresult nsHttpChannel::BeginConnect() {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "    if (StealthProxyTurnsHappyEyeballsOff(mConnectionInfo, mProxyInfo)) {  // STEALTH-HOOK(network/doh)",
+  "removed": "    if (mProxyInfo) {",
+  "test": "wrapper:tests/test_nothing_of_a_context_leaves_but_through_its_proxy_e2e.py::test_a_probe_of_a_context_leaves_only_through_its_proxy[fetch-name-socks5-he]"
  },
  {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
@@ -763,58 +824,5 @@
   "form": "registration",
   "line": "include(\"StealthProfile.mozbuild\")  # STEALTH-HOOK(network/doh)",
   "test": "node:juggler/tests/the_profile_lock_looks_up_no_host_name.test.mjs#the lookup of the host name in the symlink lock is compiled out for the directory by the define of its moz.build, and the only reader of the symbol is that block"
- },
- {
-  "file": "netwerk/dns/nsHostResolver.cpp",
-  "function": "nsHostResolver::LookupStatus nsHostResolver::CompleteLookupLocked(",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  newRRSet = StealthSessionOrderOfTheExit(rec->mEffectiveTRRMode, rec->mTrrServer, rec->originSuffix, newRRSet);  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
- },
- {
-  "file": "netwerk/protocol/http/AlternateServices.cpp",
-  "function": "void AltSvcMapping::GetConnectionInfo(",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "               StealthHappyEyeballsWithProxy(pi, originAttributes, StaticPrefs::network_http_happy_eyeballs_enabled() && !pi))  // STEALTH-HOOK(network/doh)",
-  "removed": "               StaticPrefs::network_http_happy_eyeballs_enabled() && !pi)",
-  "test": "wrapper:tests/test_http3_through_the_proxy_e2e.py::test_a_page_behind_a_gateway_that_relays_udp_starts_on_h2_reaches_h3_within_five_visits_and_the_quic_goes_by_the_relay"
- },
- {
-  "file": "netwerk/protocol/http/AlternateServices.cpp",
-  "function": "void AltSvcCache::UpdateAltServiceMapping(",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "  if (StealthHappyEyeballsWithProxy(pi, originAttributes, StaticPrefs::network_http_happy_eyeballs_enabled() && !pi)) {  // STEALTH-HOOK(network/doh)",
-  "removed": "  if (StaticPrefs::network_http_happy_eyeballs_enabled() && !pi) {",
-  "test": "wrapper:tests/test_http3_through_the_proxy_e2e.py::test_a_page_behind_a_gateway_that_relays_udp_starts_on_h2_reaches_h3_within_five_visits_and_the_quic_goes_by_the_relay"
- },
- {
-  "file": "netwerk/protocol/http/AlternateServices.cpp",
-  "function": "void Http3FirstAltSvcMapping::GetConnectionInfo(",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "               StealthHappyEyeballsWithProxy(pi, originAttributes, StaticPrefs::network_http_happy_eyeballs_enabled() && !pi))  // STEALTH-HOOK(network/doh)",
-  "removed": "               StaticPrefs::network_http_happy_eyeballs_enabled() && !pi)",
-  "test": "gtest:StealthConnectTarget.TheConnectionInfoOfAnAltSvcMappingHasHappyEyeballsBehindTheSocks5ProxyOfTheSessionOnly"
- },
- {
-  "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
-  "function": "nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "             StealthPreferIPv4ForTheExit(mConnInfo, ShouldPreferIPv4DueToNoIPv6Connectivity())) {  // STEALTH-HOOK(network/doh)",
-  "removed": "             ShouldPreferIPv4DueToNoIPv6Connectivity()) {",
-  "test": "wrapper:tests/test_nothing_of_a_context_leaves_but_through_its_proxy_e2e.py::test_a_probe_of_a_context_leaves_only_through_its_proxy[fetch-name-socks5-he]"
- },
- {
-  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
-  "function": "nsresult nsHttpChannel::BeginConnect() {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "    if (StealthProxyTurnsHappyEyeballsOff(mConnectionInfo, mProxyInfo)) {  // STEALTH-HOOK(network/doh)",
-  "removed": "    if (mProxyInfo) {",
-  "test": "wrapper:tests/test_nothing_of_a_context_leaves_but_through_its_proxy_e2e.py::test_a_probe_of_a_context_leaves_only_through_its_proxy[fetch-name-socks5-he]"
  }
 ]

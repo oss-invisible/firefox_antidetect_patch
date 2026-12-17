@@ -7,20 +7,30 @@
 
 #include <stdint.h>
 
+#include "nsError.h"
 #include "nsStringFwd.h"
+#include "nsTArrayForwardDeclare.h"
+
+class nsIDNSAddrRecord;
 
 namespace mozilla::net {
+
+union NetAddr;
 
 /**
  * Whether the exit of a context has IPv6 is one fact, and it is read where the
  * retail Firefox receives the answer from the OS: the connect of a TCP socket
  * (StealthConnect), the bind of the UDP socket of HTTP/3
- * (StealthUdpPeerRefused) and the choice of the address of the CONNECT through
- * a proxy (StealthConnectTarget). A DNS lookup does not read it: it asks for A
- * and AAAA as the retail does, and the fact meets the answer when the browser
+ * (StealthUdpPeerRefused) and the address a connection takes from a DNS record:
+ * the CONNECT through a proxy (StealthConnectTarget) takes it by one rule,
+ * StealthNextAddrOfTheExit. A DNS lookup does not read it to choose what it
+ * asks: it asks for A and AAAA as the retail does. The record a lookup of the
+ * session finishes with is ordered by it (StealthSessionOrderOfTheExit, by
+ * StealthExitFamilyFirst), as the resolver of the OS orders the answer of a
+ * host with no IPv6 route, and the fact meets the answer when the browser
  * connects. It is never a pref the DNS code and the sockets share: Happy
- * Eyeballs, which takes the IPv6 addresses from the ipv6hint of an HTTPS record,
- * would still try one.
+ * Eyeballs, which takes the IPv6 addresses from the ipv6hint of an HTTPS
+ * record, would still try one.
  *
  * Two sources, by what the context is:
  *  - A context with a proxy of its own (its decimal id is a token of the list
@@ -65,6 +75,42 @@ bool StealthExitHasIPv6(uint32_t aUserContextId,
  * The fact for one context, from the two prefs and the launch. Any thread.
  */
 bool StealthContextHasIPv6(uint32_t aUserContextId);
+
+/**
+ * The one rule of the address a connection takes from a DNS record, pure: an
+ * address is one the exit can reach when the exit has IPv6 or the address is
+ * IPv4. The retail connects to the first address its host can reach, and a host
+ * with no IPv6 route reaches no IPv6 address.
+ */
+bool StealthExitHasFamilyOf(const NetAddr& aAddr, bool aExitHasIPv6);
+
+/**
+ * The order of a finished record on an exit, by the same rule: the addresses
+ * the exit has the family of (StealthExitHasFamilyOf) first, the others after
+ * them, each in the order it came in (a stable partition). The retail on a
+ * host with no IPv6 route receives the IPv4 addresses first from the resolver
+ * of the OS. Writes *aOut and returns true only when the order changes;
+ * otherwise returns false and leaves *aOut alone. Pure.
+ */
+bool StealthExitFamilyFirst(const nsTArray<NetAddr>& aAddrs, bool aExitHasIPv6,
+                            nsTArray<NetAddr>* aOut);
+
+/**
+ * The address a connection takes from a DNS record, by the rule above: the
+ * first address of the record, from where its iterator stands and in the order
+ * of the record, that StealthExitHasFamilyOf accepts, with the port aPort
+ * (GetNextAddr sets it). The retail connects to the first address its host can
+ * reach: through an exit with IPv6 that is the first address, through one with
+ * no IPv6 route the first IPv4 address. The order of the record and the
+ * iteration of Mozilla, its blocklist included, are kept because the addresses
+ * come from GetNextAddr. NS_OK with the address; when the record gave addresses
+ * and none is of a family the exit has, NS_ERROR_CONNECTION_REFUSED, as the
+ * retail refuses a name that has only an AAAA record on a host with no IPv6;
+ * when it gave none, the error GetNextAddr returned (NS_ERROR_NOT_AVAILABLE for
+ * a record with no address left).
+ */
+nsresult StealthNextAddrOfTheExit(nsIDNSAddrRecord* aRecord, uint16_t aPort,
+                                  bool aExitHasIPv6, NetAddr* aAddr);
 
 }  // namespace mozilla::net
 

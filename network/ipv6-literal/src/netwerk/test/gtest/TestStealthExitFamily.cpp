@@ -9,14 +9,20 @@
 // StealthDeclaredNetwork, which the candidate's gtest filter runs.
 
 #include "../../base/StealthExitFamily.h"
+#include <initializer_list>
+
 #include "../../base/StealthIPv6Literal.h"
+#include "DNSPacket.h"
 #include "HttpConnectionBase.h"
 #include "gtest/gtest.h"
 #include "StealthSessionResolver.h"
+#include "mozilla/Maybe.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/TimeStamp.h"
 #include "mozilla/net/DNS.h"
 #include "nsHttpConnectionInfo.h"
+#include "nsIDNSRecord.h"
 #include "nsIProtocolProxyService.h"
 #include "nsNetCID.h"
 #include "nsProxyInfo.h"
@@ -297,6 +303,155 @@ NetAddr PeerAt(const char* aText) {
   return addr;
 }
 
+// A DNS record that holds the addresses of the test, in order, and gives them as
+// nsDNSRecord does (a port-less address in the array, the port set by
+// GetNextAddr, NS_ERROR_NOT_AVAILABLE when it has no more). Its other methods
+// are those of SingleDNSAddrRecord (ConnectionEstablisher.cpp).
+class FakeAddrRecord final : public nsIDNSAddrRecord {
+ public:
+  NS_DECL_THREADSAFE_ISUPPORTS
+  NS_DECL_NSIDNSRECORD
+  NS_DECL_NSIDNSADDRRECORD
+
+  explicit FakeAddrRecord(std::initializer_list<const char*> aTexts) {
+    for (const char* text : aTexts) {
+      NetAddr addr;
+      EXPECT_TRUE(NS_SUCCEEDED(addr.InitFromString(nsDependentCString(text), 0)))
+          << text;
+      mAddrs.AppendElement(addr);
+    }
+  }
+
+ private:
+  ~FakeAddrRecord() = default;
+
+  nsTArray<NetAddr> mAddrs;
+  size_t mIndex = 0;
+};
+
+NS_IMPL_ISUPPORTS(FakeAddrRecord, nsIDNSRecord, nsIDNSAddrRecord)
+
+NS_IMETHODIMP
+FakeAddrRecord::GetCanonicalName(nsACString& aResult) {
+  aResult.Truncate();
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::IsTRR(bool* aRetval) {
+  *aRetval = false;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::ResolvedInSocketProcess(bool* aRetval) {
+  *aRetval = false;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::GetTrrFetchDuration(double* aTime) {
+  *aTime = 0.0;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::GetTrrFetchDurationNetworkOnly(double* aTime) {
+  *aTime = 0.0;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::GetScriptableNextAddr(uint16_t aPort, nsINetAddr** aResult) {
+  return NS_ERROR_NOT_IMPLEMENTED;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::GetNextAddrAsString(nsACString& aResult) {
+  return NS_ERROR_NOT_IMPLEMENTED;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::HasMore(bool* aResult) {
+  *aResult = mIndex < mAddrs.Length();
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::Rewind() {
+  mIndex = 0;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::ReportUnusable(uint16_t aPort) {
+  return NS_ERROR_NOT_IMPLEMENTED;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::GetEffectiveTRRMode(nsIRequest::TRRMode* aMode) {
+  *aMode = nsIRequest::TRR_DEFAULT_MODE;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::GetTrrSkipReason(nsITRRSkipReason::value* aReason) {
+  *aReason = nsITRRSkipReason::TRR_UNSET;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::GetTtl(uint32_t* aTtl) {
+  *aTtl = 60;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::GetLastUpdate(mozilla::TimeStamp* aLastUpdate) {
+  *aLastUpdate = mozilla::TimeStamp::Now();
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::GetFromStaleCache(bool* aResult) {
+  *aResult = false;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::GetNextAddr(uint16_t aPort, NetAddr* aAddr) {
+  if (mIndex >= mAddrs.Length()) {
+    return NS_ERROR_NOT_AVAILABLE;
+  }
+  *aAddr = mAddrs[mIndex++];
+  uint16_t port = htons(aPort);
+  if (aAddr->raw.family == AF_INET) {
+    aAddr->inet.port = port;
+  } else if (aAddr->raw.family == AF_INET6) {
+    aAddr->inet6.port = port;
+  }
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+FakeAddrRecord::GetAddresses(nsTArray<NetAddr>& aAddressArray) {
+  aAddressArray = mAddrs.Clone();
+  return NS_OK;
+}
+
+// The text of an address, as the CONNECT writes it into its target.
+nsCString TextOf(const NetAddr& aAddr) {
+  char buf[kIPv6CStrBufSize];
+  EXPECT_TRUE(aAddr.ToStringBuffer(buf, sizeof(buf)));
+  return nsCString(buf);
+}
+
+uint16_t PortOf(const NetAddr& aAddr) {
+  uint16_t port = 0;
+  EXPECT_TRUE(NS_SUCCEEDED(aAddr.GetPort(&port)));
+  return port;
+}
+
 }  // namespace
 
 // The hook of HttpConnectionUDP::InitCommon. The context 7 has a proxy of its
@@ -343,6 +498,307 @@ TEST(StealthDeclaredNetwork, AnHttp3PeerBehindASocksProxyIsUnreachableWhenTheExi
   ASSERT_TRUE(StealthContextHasIPv6(7));
   EXPECT_FALSE(StealthUdpPeerRefused(socks, v6, false));
   EXPECT_FALSE(StealthUdpPeerRefused(direct, v6, false));
+}
+
+// The one rule of the address a connection takes from a record: the CONNECT of a
+// tunnel takes it from StealthNextAddrOfTheExit.
+// The retail connects to the first address its host can reach, in the order of
+// the record: a host with no IPv6 route reaches no IPv6 address, so it takes the
+// first IPv4 address; a name with only AAAA records is refused there, and a name
+// with no address does not resolve.
+TEST(StealthDeclaredNetwork, TheAddressAConnectionTakesIsTheFirstOfTheRecordOfAFamilyTheExitHas)
+{
+  NetAddr v4 = PeerAt("203.0.113.7");
+  NetAddr v6 = PeerAt("2001:db8::7");
+  // The family a host can reach: IPv4 always, IPv6 only where the exit has it.
+  EXPECT_TRUE(StealthExitHasFamilyOf(v4, true));
+  EXPECT_TRUE(StealthExitHasFamilyOf(v4, false));
+  EXPECT_TRUE(StealthExitHasFamilyOf(v6, true));
+  EXPECT_FALSE(StealthExitHasFamilyOf(v6, false));
+
+  NetAddr got;
+  // IPv6 first in the record, an exit with no IPv6: the first IPv4 address, with
+  // the port asked for.
+  {
+    RefPtr<FakeAddrRecord> record =
+        new FakeAddrRecord({"2001:db8::7", "203.0.113.7"});
+    ASSERT_EQ(StealthNextAddrOfTheExit(record, 443, false, &got), NS_OK);
+    EXPECT_EQ(got.raw.family, AF_INET);
+    EXPECT_STREQ(TextOf(got).get(), "203.0.113.7");
+    EXPECT_EQ(PortOf(got), 443);
+  }
+  // The same record through an exit with IPv6: the first address, as it is.
+  {
+    RefPtr<FakeAddrRecord> record =
+        new FakeAddrRecord({"2001:db8::7", "203.0.113.7"});
+    ASSERT_EQ(StealthNextAddrOfTheExit(record, 443, true, &got), NS_OK);
+    EXPECT_EQ(got.raw.family, AF_INET6);
+    EXPECT_STREQ(TextOf(got).get(), "2001:db8::7");
+    EXPECT_EQ(PortOf(got), 443);
+  }
+  // IPv4 first: the first address, whatever the exit has.
+  {
+    RefPtr<FakeAddrRecord> record =
+        new FakeAddrRecord({"203.0.113.8", "2001:db8::8"});
+    ASSERT_EQ(StealthNextAddrOfTheExit(record, 443, false, &got), NS_OK);
+    EXPECT_STREQ(TextOf(got).get(), "203.0.113.8");
+  }
+  // Only IPv6 in the record: an exit with no IPv6 refuses it (the retail host
+  // has no route to it), an exit with IPv6 takes it.
+  {
+    RefPtr<FakeAddrRecord> record = new FakeAddrRecord({"2001:db8::9"});
+    EXPECT_EQ(StealthNextAddrOfTheExit(record, 443, false, &got),
+              NS_ERROR_CONNECTION_REFUSED);
+  }
+  {
+    RefPtr<FakeAddrRecord> record = new FakeAddrRecord({"2001:db8::9"});
+    ASSERT_EQ(StealthNextAddrOfTheExit(record, 443, true, &got), NS_OK);
+    EXPECT_STREQ(TextOf(got).get(), "2001:db8::9");
+  }
+  // A record with no address is no refusal: the name does not resolve.
+  {
+    RefPtr<FakeAddrRecord> record =
+        new FakeAddrRecord(std::initializer_list<const char*>{});
+    nsresult rv = StealthNextAddrOfTheExit(record, 443, false, &got);
+    EXPECT_TRUE(NS_FAILED(rv));
+    EXPECT_NE(rv, NS_ERROR_CONNECTION_REFUSED);
+  }
+}
+
+// The helper of the tests of the order of a record: an AddrInfo of the TRR
+// type with the addresses given, as TRR.cpp builds the one of an HTTPS record.
+static already_AddRefed<AddrInfo> MakeAddrInfo(
+    std::initializer_list<const char*> aTexts) {
+  nsTArray<NetAddr> addresses;
+  for (const char* text : aTexts) {
+    NetAddr addr;
+    EXPECT_TRUE(NS_SUCCEEDED(addr.InitFromString(nsDependentCString(text), 0)))
+        << text;
+    addresses.AppendElement(addr);
+  }
+  return do_AddRef(new AddrInfo("h3hint.test"_ns, DNSResolverType::TRR,
+                                TRRTYPE_A, std::move(addresses), 60));
+}
+
+// The texts of the addresses of a record, in its order.
+static nsTArray<nsCString> TextsOf(AddrInfo* aInfo) {
+  nsTArray<nsCString> texts;
+  for (const NetAddr& addr : aInfo->Addresses()) {
+    texts.AppendElement(TextOf(addr));
+  }
+  return texts;
+}
+
+static bool TextsAre(AddrInfo* aInfo,
+                     std::initializer_list<const char*> aExpected) {
+  nsTArray<nsCString> texts = TextsOf(aInfo);
+  if (texts.Length() != aExpected.size()) {
+    return false;
+  }
+  size_t i = 0;
+  for (const char* expected : aExpected) {
+    if (!texts[i++].EqualsASCII(expected)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The rule of the order, pure: a stable partition, the addresses of the family
+// the exit has first and each family in the order it came in.
+TEST(StealthDeclaredNetwork, TheExitFamilyFirstIsAStablePartition)
+{
+  NetAddr v6a = PeerAt("2001:db8::a");
+  NetAddr v6b = PeerAt("2001:db8::b");
+  NetAddr v4a = PeerAt("192.0.2.1");
+  NetAddr v4b = PeerAt("192.0.2.2");
+  auto listOf = [](std::initializer_list<NetAddr> aAddrs) {
+    nsTArray<NetAddr> list;
+    for (const NetAddr& addr : aAddrs) {
+      list.AppendElement(addr);
+    }
+    return list;
+  };
+
+  // An exit with no IPv6: the IPv4 addresses first, each family in its order.
+  {
+    nsTArray<NetAddr> in = listOf({v6a, v4a, v6b, v4b});
+    nsTArray<NetAddr> out;
+    ASSERT_TRUE(StealthExitFamilyFirst(in, false, &out));
+    ASSERT_EQ(out.Length(), 4u);
+    EXPECT_TRUE(out[0] == v4a);
+    EXPECT_TRUE(out[1] == v4b);
+    EXPECT_TRUE(out[2] == v6a);
+    EXPECT_TRUE(out[3] == v6b);
+    // The input is not touched.
+    ASSERT_EQ(in.Length(), 4u);
+    EXPECT_TRUE(in[0] == v6a);
+    EXPECT_TRUE(in[1] == v4a);
+  }
+  // An exit with IPv6 has the family of every address: the order stays.
+  {
+    nsTArray<NetAddr> in = listOf({v6a, v4a, v6b, v4b});
+    nsTArray<NetAddr> out;
+    out.AppendElement(v4a);
+    EXPECT_FALSE(StealthExitFamilyFirst(in, true, &out));
+    ASSERT_EQ(out.Length(), 1u) << "*aOut is left alone when the order stays";
+    EXPECT_TRUE(out[0] == v4a);
+  }
+  // Already in the order: false.
+  {
+    nsTArray<NetAddr> in = listOf({v4a, v6a});
+    nsTArray<NetAddr> out;
+    EXPECT_FALSE(StealthExitFamilyFirst(in, false, &out));
+    EXPECT_TRUE(out.IsEmpty());
+  }
+  // Only IPv6, only IPv4, and nothing: false.
+  {
+    nsTArray<NetAddr> out;
+    EXPECT_FALSE(StealthExitFamilyFirst(listOf({v6a, v6b}), false, &out));
+    EXPECT_FALSE(StealthExitFamilyFirst(listOf({v4a, v4b}), false, &out));
+    EXPECT_FALSE(StealthExitFamilyFirst(listOf({}), false, &out));
+    EXPECT_TRUE(out.IsEmpty());
+  }
+}
+
+// The lookup of the session on an exit with no IPv6 ends with the IPv4
+// addresses first. The context 7 has a proxy of its own whose exit has none.
+TEST(StealthDeclaredNetwork, ALookupOfTheSessionOnAnExitWithoutIPv6FinishesWithTheIPv4AddressesFirst)
+{
+  ContextLists restore;
+  ASSERT_EQ(Preferences::SetCString(::kWithProxy, "7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString(::kWithoutIPv6, "7"_ns), NS_OK);
+  ASSERT_FALSE(StealthContextHasIPv6(7));
+
+  RefPtr<AddrInfo> before = MakeAddrInfo({"2606:4700:4700::1111", "192.0.2.4"});
+  RefPtr<AddrInfo> info = StealthSessionOrderOfTheExit(
+      nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=7"_ns, before);
+  ASSERT_TRUE(info);
+  EXPECT_NE(info.get(), before.get()) << "a new AddrInfo, as preferIPv6 builds it";
+  EXPECT_TRUE(TextsAre(info, {"192.0.2.4", "2606:4700:4700::1111"}));
+  EXPECT_TRUE(info->Hostname().EqualsLiteral("h3hint.test"));
+  EXPECT_TRUE(info->IsTRR());
+  // The record that was replaced is as it was.
+  EXPECT_TRUE(TextsAre(before, {"2606:4700:4700::1111", "192.0.2.4"}));
+
+  // A record already in that order is left as it is.
+  RefPtr<AddrInfo> ordered =
+      MakeAddrInfo({"192.0.2.4", "2606:4700:4700::1111"});
+  RefPtr<AddrInfo> orderedAfter = StealthSessionOrderOfTheExit(
+      nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=7"_ns, ordered);
+  EXPECT_EQ(orderedAfter.get(), ordered.get());
+
+  // A record that is gone, and one of a single address, are left as they are.
+  RefPtr<AddrInfo> noneAfter = StealthSessionOrderOfTheExit(
+      nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=7"_ns, nullptr);
+  EXPECT_FALSE(noneAfter);
+  RefPtr<AddrInfo> one = MakeAddrInfo({"2606:4700:4700::1111"});
+  RefPtr<AddrInfo> oneAfter = StealthSessionOrderOfTheExit(
+      nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=7"_ns, one);
+  EXPECT_EQ(oneAfter.get(), one.get());
+}
+
+// On an exit with IPv6 the record is the one the DoH merged.
+TEST(StealthDeclaredNetwork, OnAnExitWithIPv6TheOrderOfTheRecordStays)
+{
+  ContextLists restore;
+  ASSERT_EQ(Preferences::SetCString(::kWithProxy, "7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString(::kWithoutIPv6, ""_ns), NS_OK);
+  ASSERT_TRUE(StealthContextHasIPv6(7));
+
+  RefPtr<AddrInfo> before = MakeAddrInfo({"2606:4700:4700::1111", "192.0.2.4"});
+  RefPtr<AddrInfo> info = StealthSessionOrderOfTheExit(
+      nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=7"_ns, before);
+  EXPECT_EQ(info.get(), before.get());
+  EXPECT_TRUE(TextsAre(info, {"2606:4700:4700::1111", "192.0.2.4"}));
+}
+
+// What is the session's lookup, and the lookups that are not.
+TEST(StealthDeclaredNetwork, ALookupThatIsNotTheSessionsKeepsItsOrder)
+{
+  ContextLists restore;
+  ASSERT_EQ(Preferences::SetCString(::kWithProxy, "7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString(::kWithoutIPv6, "7,8"_ns), NS_OK);
+  ASSERT_FALSE(StealthContextHasIPv6(7));
+
+  auto keeps = [](nsIRequest::TRRMode aMode, const nsACString& aServer,
+                  const nsACString& aSuffix) {
+    RefPtr<AddrInfo> before =
+        MakeAddrInfo({"2606:4700:4700::1111", "192.0.2.4"});
+    RefPtr<AddrInfo> info =
+        StealthSessionOrderOfTheExit(aMode, aServer, aSuffix, before);
+    return info.get() == before.get() &&
+           TextsAre(info, {"2606:4700:4700::1111", "192.0.2.4"});
+  };
+  // The control: the session's lookup of the context 7 is ordered.
+  EXPECT_FALSE(keeps(nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=7"_ns));
+  // (a) A context with no proxy, whatever its list of exits says.
+  EXPECT_TRUE(keeps(nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=8"_ns));
+  // (b) A TRR server of its own is not the session's.
+  EXPECT_TRUE(keeps(nsIRequest::TRR_ONLY_MODE, "https://doh.example/dns-query"_ns,
+                    "^userContextId=7"_ns));
+  // (c) A lookup that is not TRR_ONLY is not the session's.
+  EXPECT_TRUE(keeps(nsIRequest::TRR_DISABLED_MODE, ""_ns,
+                    "^userContextId=7"_ns));
+
+  // The table of the context of a lookup.
+  auto contextOf = [](nsIRequest::TRRMode aMode, const nsACString& aServer,
+                      const nsACString& aSuffix) {
+    return StealthSessionContextOfLookup(aMode, aServer, aSuffix);
+  };
+  Maybe<uint32_t> session =
+      contextOf(nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=7"_ns);
+  ASSERT_TRUE(session.isSome());
+  EXPECT_EQ(*session, 7u);
+  EXPECT_TRUE(contextOf(nsIRequest::TRR_ONLY_MODE, ""_ns,
+                        "^userContextId=8"_ns).isNothing());
+  EXPECT_TRUE(contextOf(nsIRequest::TRR_ONLY_MODE,
+                        "https://doh.example/dns-query"_ns,
+                        "^userContextId=7"_ns).isNothing());
+  EXPECT_TRUE(contextOf(nsIRequest::TRR_DISABLED_MODE, ""_ns,
+                        "^userContextId=7"_ns).isNothing());
+  EXPECT_TRUE(contextOf(nsIRequest::TRR_DEFAULT_MODE, ""_ns,
+                        "^userContextId=7"_ns).isNothing());
+  // The default context has the id 0: the session's when the list has "0" or
+  // "*", and not when it has neither.
+  EXPECT_TRUE(contextOf(nsIRequest::TRR_ONLY_MODE, ""_ns, ""_ns).isNothing());
+  ASSERT_EQ(Preferences::SetCString(::kWithProxy, "0"_ns), NS_OK);
+  Maybe<uint32_t> byZero = contextOf(nsIRequest::TRR_ONLY_MODE, ""_ns, ""_ns);
+  ASSERT_TRUE(byZero.isSome());
+  EXPECT_EQ(*byZero, 0u);
+  ASSERT_EQ(Preferences::SetCString(::kWithProxy, "*"_ns), NS_OK);
+  Maybe<uint32_t> byStar = contextOf(nsIRequest::TRR_ONLY_MODE, ""_ns, ""_ns);
+  ASSERT_TRUE(byStar.isSome());
+  EXPECT_EQ(*byStar, 0u);
+  // The star is every context, with its own id.
+  Maybe<uint32_t> byStarOf8 =
+      contextOf(nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=8"_ns);
+  ASSERT_TRUE(byStarOf8.isSome());
+  EXPECT_EQ(*byStarOf8, 8u);
+}
+
+// A record with only IPv6 addresses has no IPv4 address to put first: its order
+// stays, and the UDP socket of HTTP/3 refuses the first address, as the OS of a
+// host with no IPv6 route does.
+TEST(StealthDeclaredNetwork, ARecordOfOnlyIPv6AddressesKeepsItsOrderAndTheUdpSocketRefusesItsFirstAddress)
+{
+  ContextLists restore;
+  ASSERT_EQ(Preferences::SetCString(::kWithProxy, "7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString(::kWithoutIPv6, "7"_ns), NS_OK);
+  ASSERT_FALSE(StealthContextHasIPv6(7));
+
+  RefPtr<AddrInfo> before = MakeAddrInfo({"2001:db8::9", "2001:db8::a"});
+  RefPtr<AddrInfo> info = StealthSessionOrderOfTheExit(
+      nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=7"_ns, before);
+  EXPECT_EQ(info.get(), before.get());
+  EXPECT_TRUE(TextsAre(info, {"2001:db8::9", "2001:db8::a"}));
+
+  // What InitCommon does with the first address, with the port.
+  NetAddr peer = PeerAt("2001:db8::9");
+  EXPECT_EQ(PortOf(peer), 443);
+  RefPtr<HttpConnectionBase> socks = MakeConnection("socks");
+  ASSERT_TRUE(socks);
+  EXPECT_TRUE(StealthUdpPeerRefused(socks, peer, false));
 }
 
 }  // namespace mozilla::net

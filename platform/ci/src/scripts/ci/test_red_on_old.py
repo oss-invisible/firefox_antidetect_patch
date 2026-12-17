@@ -28,6 +28,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
 import gh_expr as e  # noqa: E402
+import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
 
 WORKFLOWS = ROOT / ".github" / "workflows"
 
@@ -134,7 +135,7 @@ def wiring_cases() -> list:
     out.append(("wiring: the plan keeps release-plan.json as the artifact release-plan, for every kind (a red-on-old run included), after the step that decides the reuse, failing if the file is not there",
                 upload.get("uses", "").startswith("actions/upload-artifact@") and upload.get("with", {}).get("name") == "release-plan"
                 and upload.get("with", {}).get("path") == "release-plan.json" and upload.get("with", {}).get("if-no-files-found") == "error"
-                and "if" not in upload and "continue-on-error" not in upload
+                and "if" not in upload and not upload_rule.pair_problems_of(jobs["plan"]["steps"], upload)   # its `continue-on-error` is the first attempt's: the second attempt, right after, has none and fails the job
                 and upload.get("name") in names and names.index(upload["name"]) == names.index("A green run built this tree already (a push to main only)") + 1))
     out.append(("wiring: each job's condition is the one the graph tests hold it to",
                 jobs["checks"].get("if") == CHECKS_IF and jobs["still-head"].get("if") == STILL_HEAD_IF and jobs["build"].get("if") == BUILD_IF
@@ -154,7 +155,8 @@ def wiring_cases() -> list:
                     flagged in step["run"] and "continue-on-error" not in step and "|| true" not in step["run"]
                     and e.evaluate(expression, {"needs": {"plan": {"outputs": {"kind": "red-on-old"}}}}) == "--red-is-data"
                     and all(e.evaluate(expression, {"needs": {"plan": {"outputs": {"kind": k}}}}) == "" for k in ("candidate", "release"))
-                    and keep["with"]["name"] == "gtest-reports-" + leg and keep["if"] == "always() && needs.plan.outputs.gtests == 'true'"))
+                    and keep["with"]["name"] == "gtest-reports-" + leg and keep["if"] == "always() && needs.plan.outputs.gtests == 'true'"
+                    and not upload_rule.pair_problems_of(jobs[job]["steps"], keep)))
     verdict = jobs.get("red-on-old-verdict", {})
     step = next((s for s in verdict.get("steps", []) if s.get("name") == "The verdict"), {})
     download = next((s for s in verdict.get("steps", []) if str(s.get("uses", "")).startswith("actions/download-artifact@")), {})
@@ -169,12 +171,12 @@ def wiring_cases() -> list:
                 and step.get("env") == {"BUILD": "${{ needs.build.result }}", "GTEST_WIN": "${{ needs.gtest-cross.result }}", "GTEST_LINUX": "${{ needs.gtest-linux.result }}"}
                 and '--build "$BUILD"' in script and '--gtest-win "$GTEST_WIN"' in script and '--gtest-linux "$GTEST_LINUX"' in script
                 and "--node" not in script and "--watch" not in script))
-    uploads = [s for s in verdict.get("steps", []) if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    uploads = [s for s in verdict.get("steps", []) if str(s.get("uses", "")).startswith("actions/upload-artifact@") and not upload_rule.is_second_attempt(s)]
     wanted = ["junitpart-gtest-red-on-old-win-x86_64", "junitpart-gtest-red-on-old-linux-x86_64"]
     out.append(("wiring: the verdict job's steps upload one junit artifact per leg, named junitpart-gtest-red-on-old-<leg> (the registry prover reads names that start with junit- or junitpart-; a part, as the judge reads junit-* by kind and a junit-gtest... would be a problem), "
                 "after the verdict step and whatever it said (always)",
                 [u.get("with", {}).get("name") for u in uploads] == wanted and all(n.startswith("junitpart-") for n in wanted)
-                and all(u.get("if") == "always()" and u["with"].get("path") == "junit/" + u["with"]["name"] for u in uploads)
+                and all(u.get("if") == "always()" and u["with"].get("path") == "junit/" + u["with"]["name"] and not upload_rule.pair_problems_of(verdict["steps"], u) for u in uploads)
                 and [s.get("name") for s in verdict.get("steps", [])].index("The verdict") < [s.get("name") for s in verdict.get("steps", [])].index(uploads[0]["name"])
                 and "--junit-out junit --judge .series-main/tools/hook_tests_judge.py " in script
                 and any(s.get("with", {}).get("ref") == "${{ needs.plan.outputs.series_main }}" and s["with"].get("path") == ".series-main" and s["with"].get("sparse-checkout") == "tools"

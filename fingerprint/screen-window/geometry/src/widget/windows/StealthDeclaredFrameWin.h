@@ -92,6 +92,14 @@ void StealthDeclaredMaximizedTrackSize(nsIWidget& aWidget, LPARAM aLParam);
 // when aPos has SWP_NOMOVE or SWP_NOSIZE. aPos is the message's lParam.
 void StealthHoldDeclaredMaximized(nsIWidget& aWidget, WINDOWPOS* aPos);
 
+// Whether the window manager replaces the rectangle aPos of a maximized window
+// with a caption by the work area aWork of its monitor inflated by the frame
+// (win32kfull CheckFullScreen): true when the position is at or before the top
+// left of the work area and the width and height are at least its width and
+// height. A pure function of the two rectangles, never of the host.
+bool StealthWindowManagerTakesMaximizedRect(const WINDOWPOS& aPos,
+                                            const RECT& aWork);
+
 }  // namespace mozilla::widget
 
 #endif  // mozilla_widget_StealthDeclaredFrameWin_h

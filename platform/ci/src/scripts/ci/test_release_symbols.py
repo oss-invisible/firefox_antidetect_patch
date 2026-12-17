@@ -31,6 +31,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 
+import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
+
 WORKFLOWS = HERE.parent.parent / ".github" / "workflows"
 BUILD = "20261126101112"
 LEG_NAMES = ("win-x86_64", "linux-x86_64")
@@ -43,7 +45,8 @@ def load(name):
 
 
 def step(doc, job, name):
-    found = [s for s in doc["jobs"][job]["steps"] if str(s.get("name", "")).startswith(name)]
+    # the first attempt of an upload: its second attempt (test_every_upload_is_tried_a_second_time.py) has the same name and ` (second attempt)`
+    found = [s for s in doc["jobs"][job]["steps"] if str(s.get("name", "")).startswith(name) and not upload_rule.is_second_attempt(s)]
     if len(found) != 1:
         raise KeyError("%s: %d steps start with %r" % (job, len(found), name))
     return found[0]
@@ -407,7 +410,7 @@ def _cases() -> list:
     def retention():
         s = step(rel, "build", "Upload crash symbols")
         return (str(s["with"]["retention-days"]).replace(" ", "") == "${{needs.plan.outputs.kind=='release'&&30||2}}" and s["with"]["name"] == "symbols-${{ matrix.leg }}"
-                and s["with"]["if-no-files-found"] == "error")
+                and s["with"]["if-no-files-found"] == "error" and not upload_rule.pair_problems_of(rel["jobs"]["build"]["steps"], s))
     add("release.yml: a release's symbols artifact is kept 30 days so publish can fetch it, a candidate's 2", retention)
 
     def package_ab_takes_the_engine_only():

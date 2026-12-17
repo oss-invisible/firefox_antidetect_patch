@@ -29,6 +29,7 @@ import fetch_closed  # noqa: E402
 import gh_expr  # noqa: E402
 import reuse_run  # noqa: E402
 import test_red_on_old as red_on_old  # noqa: E402
+import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
 import still_head  # noqa: E402
 
 WORKFLOWS = HERE.parent.parent / ".github" / "workflows"
@@ -407,10 +408,13 @@ def crash_dump_problems(doc: dict, jobs=("gate", "wrapper-e2e")) -> list:
         first_test = [k for k, st in enumerate(steps) if any(PYTHON_TEST_STEP.search(l) for l in str(st.get("run", "")).splitlines() if not l.lstrip().startswith("#"))]
         if first_test and i > first_test[0]:
             out.append("%s comes after the first step that runs a test (%r)" % (what, steps[first_test[0]].get("name")))
-        ups = [st for st in steps if str(st.get("uses", "")).startswith("actions/upload-artifact@") and str((st.get("with") or {}).get("name", "")).startswith("crash-dumps-")]
+        ups = [st for st in steps if str(st.get("uses", "")).startswith("actions/upload-artifact@") and str((st.get("with") or {}).get("name", "")).startswith("crash-dumps-")
+               and not upload_rule.is_second_attempt(st)]
         if len(ups) != 1:
-            out.append("%s: %d crash-dumps upload steps, not one" % (job_id, len(ups)))
+            out.append("%s: %d crash-dumps upload steps (first attempts), not one" % (job_id, len(ups)))
         else:
+            if upload_rule.pair_problems_of(steps, ups[0]):
+                out.append("%s: the crash-dumps upload has no second attempt right after it (test_every_upload_is_tried_a_second_time.py)" % job_id)
             w = ups[0].get("with") or {}
             if str(ups[0].get("if", "")).replace(" ", "") != "always()":
                 out.append("%s: the crash-dumps upload is not on `if: always()`" % job_id)
@@ -931,6 +935,7 @@ def _cases() -> list:
                 and any("DumpType" in p for p in crash_dump_problems(edited(gate_doc, "wrapper-e2e", lambda st: st.update(run=str(st.get("run", "")).replace("-Name DumpType -PropertyType DWord -Value 2 ", "-Name DumpType -PropertyType DWord -Value 1 ")))))
                 and any("comes after the first step that runs a test" in p for p in crash_dump_problems(move_last(gate_doc, "wrapper-e2e")))
                 and any("comes after the first step that runs a test" in p for p in crash_dump_problems(move_last(gate_doc, "gate")))
+                and any("no second attempt" in p for p in crash_dump_problems(without(gate_doc, lambda st: not (upload_rule.is_second_attempt(st) and str((st.get("with") or {}).get("name", "")).startswith("crash-dumps-")))))
                 and any("not on `if: always()`" in p for p in crash_dump_problems(edited(gate_doc, "gate", lambda st: st.pop("if", None) if str((st.get("with") or {}).get("name", "")).startswith("crash-dumps-") else None)))
                 and any("is not on `if: runner.os == 'Windows'`" in p for p in crash_dump_problems(edited(gate_doc, "gate", lambda st: st.pop("if", None) if "LocalDumps" in str(st.get("run", "")) else None)))))
     return out

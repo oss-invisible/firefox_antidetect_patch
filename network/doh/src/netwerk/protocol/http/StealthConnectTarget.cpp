@@ -14,6 +14,7 @@
 #include "mozilla/Components.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/StaticPrefs_network.h"
 #include "mozilla/StaticPrefs_privacy.h"
 #include "mozilla/StoragePrincipalHelper.h"
 #include "mozilla/net/DNS.h"
@@ -134,22 +135,25 @@ class StealthConnectLookup final : public nsIDNSListener {
 NS_IMPL_ISUPPORTS(StealthConnectLookup, nsIDNSListener)
 
 // The address the CONNECT names: the first one of the record, in the order of the record, of a family the exit of the context has
-// (StealthContextHasIPv6). The lookup asks for A and AAAA as the retail does, so the record can hold both, and the retail connects
-// to the first address its host can reach: through an exit with IPv6 that is the first address, through one without it the first
-// IPv4 address. A record with no address is a name that does not resolve; a record whose addresses are all of a family the exit does
-// not have is a connection that is refused, as the retail refuses a name that has only an AAAA record on a host with no IPv6.
+// (StealthContextHasIPv6). The rule is StealthNextAddrOfTheExit's: the lookup asks for A and AAAA as the retail does, so the record
+// can hold both, and the retail connects to the first address its host can reach. A record with no address is a name that does not
+// resolve; a record whose addresses are all of a family the exit does not have is a connection that is refused
+// (StealthNextAddrOfTheExit says it), as the retail refuses a name that has only an AAAA record on a host with no IPv6.
 nsresult ChooseConnectAddress(nsIDNSAddrRecord* aRecord, bool aExitHasIPv6, nsACString& aHost) {
-  bool any = false;
-  nsAutoCString address;
-  while (NS_SUCCEEDED(aRecord->GetNextAddrAsString(address))) {
-    any = true;
-    NetAddr addr;
-    if (aExitHasIPv6 || (NS_SUCCEEDED(addr.InitFromString(address)) && addr.raw.family == AF_INET)) {
-      aHost = address;
-      return NS_OK;
-    }
+  NetAddr addr;
+  nsresult rv = StealthNextAddrOfTheExit(aRecord, 0, aExitHasIPv6, &addr);
+  if (rv == NS_ERROR_CONNECTION_REFUSED) {
+    return rv;
   }
-  return any ? NS_ERROR_CONNECTION_REFUSED : NS_ERROR_UNKNOWN_HOST;
+  if (NS_FAILED(rv)) {
+    return NS_ERROR_UNKNOWN_HOST;
+  }
+  char buf[kIPv6CStrBufSize];
+  if (!addr.ToStringBuffer(buf, sizeof(buf))) {
+    return NS_ERROR_UNKNOWN_HOST;
+  }
+  aHost.Assign(buf);
+  return NS_OK;
 }
 
 NS_IMETHODIMP
@@ -199,12 +203,61 @@ static bool NameIsLeftToTheHttpProxy(const nsHttpConnectionInfo* aCi) {
   return aCi->UsingHttpProxy() && !aCi->UsingConnect();
 }
 
-// The one place of the rule for a connection info: the browser resolves the origin of aCi itself, and the lookup it makes (the origin, the
-// attributes and the TRR mode of aCi) goes to the DoH of the session. The strategy of the speculative connection and the HTTPS record of the
-// preconnect read it here, so they judge one lookup by one rule.
+// The one place of the rule of a lookup: whether the lookup of aOrigin with the attributes aAttrs and the TRR mode aMode goes to the DoH of the
+// session (the list of the session is read there, once, and nowhere else). Every other function of the file asks it, with what its caller has.
+static bool SessionDoHResolves(const nsACString& aOrigin, const OriginAttributes& aAttrs, nsIRequest::TRRMode aMode) {
+  return StealthLookupGoesToSessionDoH(aOrigin, aAttrs, nsIDNSService::GetFlagsFromTRRMode(aMode));
+}
+
+// The rule for a connection info: the browser resolves the origin of aCi itself, and the lookup it makes (the origin, the attributes and the
+// TRR mode of aCi) goes to the DoH of the session. The strategy of the speculative connection and the HTTPS record of the preconnect read it
+// here, so they judge one lookup by one rule.
 static bool SessionDoHResolvesTheOriginOf(const nsHttpConnectionInfo* aCi) {
-  return aCi && !NameIsLeftToTheHttpProxy(aCi) &&
-         StealthLookupGoesToSessionDoH(aCi->GetOrigin(), aCi->GetOriginAttributes(), nsIDNSService::GetFlagsFromTRRMode(aCi->GetTRRMode()));
+  return aCi && !NameIsLeftToTheHttpProxy(aCi) && SessionDoHResolves(aCi->GetOrigin(), aCi->GetOriginAttributes(), aCi->GetTRRMode());
+}
+
+// The one decision of the speculative connection of a tunnel of the session: it asks for the HTTPS record where the retail browser at the exit
+// asks, which is where the browser resolves the origin with the DoH of the session and the origin is https. Mozilla lets the record be asked
+// where FirstHopSSL() is true (HTTPSRecordResolver.cpp:60-63), and FirstHopSSL() is EndToEndSSL() || mUsingHttpsProxy
+// (nsHttpConnectionInfo.h:274): at the exit with no proxy it is EndToEndSSL(), so an http:// origin asks for nothing, but behind an HTTPS proxy
+// it is the TLS to the proxy, and the record of a plain-text origin would be asked, and waited for, before the connection that follows. The
+// strategy that the connection manager reads (StealthSpeculationDNSStrategy) and the preconnect (StealthSpeculativeAsksForHTTPSRR) read it here.
+static bool SessionTunnelAsksForHTTPSRR(const nsHttpConnectionInfo* aCi) {
+  return SessionDoHResolvesTheOriginOf(aCi) && aCi->EndToEndSSL();
+}
+
+// The one place of the rule of Happy Eyeballs behind the proxy of the session: the proxy is SOCKS5, it does not leave the name to the proxy
+// (TRANSPARENT_PROXY_RESOLVES_HOST), and the lookup of the origin (its name, the attributes and the TRR mode) goes to the DoH of the
+// session, which SessionDoHResolves says. The functions below and the speculative connection read it from here, with the proxy, the
+// attributes, the name and the TRR mode of the connection info they have, or of the one that is about to be built.
+static bool HappyEyeballsThroughTheSessionProxy(nsProxyInfo* aProxy, const OriginAttributes& aAttrs, const nsACString& aOrigin,
+                                                nsIRequest::TRRMode aMode) {
+  return aProxy && aProxy->IsSOCKS5() && !(aProxy->Flags() & nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST) &&
+         SessionDoHResolves(aOrigin, aAttrs, aMode);
+}
+
+bool StealthHappyEyeballsThroughTheSessionProxy(const nsHttpConnectionInfo* aCi) {
+  return aCi && HappyEyeballsThroughTheSessionProxy(aCi->ProxyInfo(), aCi->GetOriginAttributes(), aCi->GetOrigin(), aCi->GetTRRMode());
+}
+
+// The three hooks of Alt-Svc call it before the connection info is built, with aProxy and aAttrs it is built from (nsHttpConnectionInfo::Init
+// keeps them as they are). That connection info has TRR_DEFAULT_MODE (Init), and in that mode the rule of a lookup does not read the name
+// (RouteOfLookup, StealthSessionResolver.cpp, reads it only with TRR disabled): for that reason no name is passed.
+bool StealthHappyEyeballsWithProxy(nsProxyInfo* aProxy, const OriginAttributes& aAttrs, bool aMozilla) {
+  return aMozilla || (StaticPrefs::network_http_happy_eyeballs_enabled() &&
+                      HappyEyeballsThroughTheSessionProxy(aProxy, aAttrs, EmptyCString(), nsIRequest::TRR_DEFAULT_MODE));
+}
+
+bool StealthProxyTurnsHappyEyeballsOff(const nsHttpConnectionInfo* aCi, nsIProxyInfo* aMozilla) {
+  return aMozilla && !StealthHappyEyeballsThroughTheSessionProxy(aCi);
+}
+
+bool StealthPreferIPv4ForTheExit(const nsHttpConnectionInfo* aCi, bool aMozilla) {
+  if (StealthHappyEyeballsThroughTheSessionProxy(aCi)) {
+    // The connection leaves from the exit of the context, so it is the family of that exit that decides, never the connectivity of this host.
+    return !StealthContextHasIPv6(aCi->GetOriginAttributes().mUserContextId);
+  }
+  return aMozilla;
 }
 
 nsresult StealthConnectResolve(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::function<void(nsresult)>&& aDone) {
@@ -213,29 +266,29 @@ nsresult StealthConnectResolve(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::f
 }
 
 size_t StealthConnectHold(StealthConnectLiteral& aTarget, ARefBase* aTrans) {
-  aTarget.mWaiters.AppendElement(aTrans);
-  return aTarget.mWaiters.Length();
+  aTarget.mHeld.AppendElement(StealthConnectHeld{RefPtr<ARefBase>(aTrans), nullptr});
+  return aTarget.mHeld.Length();
 }
 
 void StealthConnectFinish(nsHttpConnectionInfo* aCi, nsresult aStatus, const std::function<nsresult(ARefBase*)>& aResume,
                           const std::function<void(ARefBase*, nsresult)>& aClose) {
-  // The lists are taken first: a transaction that is resumed may reach the guard again, and none is answered twice.
-  nsTArray<RefPtr<ARefBase>> waiters = std::move(aCi->StealthConnectLiteralOf().mWaiters);
-  aCi->StealthConnectLiteralOf().mWaiters.Clear();
-  nsTArray<std::function<void(nsresult)>> speculative = std::move(aCi->StealthConnectLiteralOf().mSpeculative);
-  aCi->StealthConnectLiteralOf().mSpeculative.Clear();
-  for (const RefPtr<ARefBase>& waiter : waiters) {
-    if (NS_FAILED(aStatus)) {
-      aClose(waiter, aStatus);
+  // The list is taken first: a transaction that is resumed may reach the guard again, and none is answered twice.
+  nsTArray<StealthConnectHeld> held = std::move(aCi->StealthConnectLiteralOf().mHeld);
+  aCi->StealthConnectLiteralOf().mHeld.Clear();
+  // In the order they reached the guard, the transactions and the speculative connections alike.
+  for (const StealthConnectHeld& one : held) {
+    if (!one.mTransaction) {
+      one.mSpeculative(aStatus);
       continue;
     }
-    nsresult rv = aResume(waiter);
-    if (NS_FAILED(rv)) {
-      aClose(waiter, rv);
+    if (NS_FAILED(aStatus)) {
+      aClose(one.mTransaction, aStatus);
+      continue;
     }
-  }
-  for (const std::function<void(nsresult)>& resume : speculative) {
-    resume(aStatus);
+    nsresult rv = aResume(one.mTransaction);
+    if (NS_FAILED(rv)) {
+      aClose(one.mTransaction, rv);
+    }
   }
 }
 
@@ -317,7 +370,7 @@ bool StealthConnectHoldSpeculation(nsHttpConnectionInfo* aCi, uint32_t aCaps, st
     StealthConnectSettleTrrServer(aCi);
     return false;
   }
-  target.mSpeculative.AppendElement(std::move(aResume));
+  target.mHeld.AppendElement(StealthConnectHeld{nullptr, std::move(aResume)});
   if (target.mState == StealthConnectState::kResolving) {
     return true;  // a lookup of the same connection info is on its way: this one is answered with it
   }
@@ -420,7 +473,8 @@ bool StealthChannelAsksForTheRecordInATunnel(nsIChannel* aChannel, const nsHttpC
 
 nsIHttpChannelInternal::ProxyDNSStrategy StealthSpeculationDNSStrategy(const nsHttpConnectionInfo* aCi,
                                                                        nsIHttpChannelInternal::ProxyDNSStrategy aStrategy) {
-  if (SessionDoHResolvesTheOriginOf(aCi)) {
+  // The one thing the connection manager does with it is the condition of the HTTPS record (nsHttpConnectionMgr.cpp:3805).
+  if (SessionTunnelAsksForHTTPSRR(aCi)) {
     return nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN;
   }
   return aStrategy;
@@ -556,6 +610,12 @@ already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionOfTheProxy(ns
   if (!ci || !ci->ProxyInfo() || NameIsLeftToTheHttpProxy(ci)) {
     return nullptr;
   }
+  // The request that follows has Happy Eyeballs where its proxy is the SOCKS5 proxy of the session (the hook of nsHttpChannel::BeginConnect, with
+  // the same decision), and the preconnect is that request: the same flag, so the same key.
+  // The connection info of the preconnect is built in StealthSpeculativeConnectionInfo, which gives no TRR mode (the default one).
+  if (StealthHappyEyeballsWithProxy(ci->ProxyInfo(), ci->GetOriginAttributes(), false)) {
+    ci = ci->Mutate().SetHappyEyeballsEnabled(true).Finalize();
+  }
   return ci.forget();
 }
 
@@ -563,13 +623,14 @@ bool StealthSpeculativeAsksForHTTPSRR(const nsHttpConnectionInfo* aCi) {
   // The preconnect asks for the HTTPS record when ECH is on, as nsHttpHandler::SpeculativeConnectInternal does (EchConfigEnabled),
   // except inside a tunnel (CONNECT) that is not one of the session: there the channel that follows keeps the record off, as Mozilla's
   // httpsRRAllowed does. Inside a tunnel of the session, where the browser resolves the origin with the DoH of the session, the channel
-  // asks for the record (StealthChannelAsksForTheRecordInATunnel), so the preconnect asks for it too, and both sit under the same key.
-  // The tunnel part is the rule of SessionDoHResolvesTheOriginOf, the one the strategy of the speculative connection reads.
+  // asks for the record (StealthChannelAsksForTheRecordInATunnel), so the preconnect asks for it too, and both sit under the same key,
+  // where the retail browser at the exit asks: an https origin. The tunnel part is SessionTunnelAsksForHTTPSRR, the one the strategy of the
+  // speculative connection reads.
+  // A connection info with Happy Eyeballs does not ask: the attempt of Happy Eyeballs asks for the record itself, as
+  // nsHttpHandler.cpp:2597-2603 has it (fetchHTTPSRR is false there).
   // STEALTH-MIRROR(httpsrr-off-in-a-tunnel) nsHttpChannel::BeginConnect, nsHttpChannel.cpp:8335-8342 at FIREFOX_159_0_RELEASE
   // STEALTH-MIRROR(speculative-httpsrr-when-ech) nsHttpHandler::SpeculativeConnectInternal, nsHttpHandler.cpp:2595-2606 at FIREFOX_159_0_RELEASE
-  // The Happy Eyeballs part of that region is not copied: Mozilla gives no Happy Eyeballs to a request through a proxy (the connection info
-  // of the channel, AlternateServices.cpp and nsHttpChannel::BeginConnect), and the preconnect is the one of such a request.
-  return nsHttpHandler::EchConfigEnabled() && (!aCi->UsingConnect() || SessionDoHResolvesTheOriginOf(aCi));
+  return nsHttpHandler::EchConfigEnabled() && !aCi->GetHappyEyeballsEnabled() && (!aCi->UsingConnect() || SessionTunnelAsksForHTTPSRR(aCi));
 }
 
 bool StealthSpeculativeThroughProxy(nsIChannel* aChannel, nsIProxyInfo* aProxyInfo, nsresult aStatus, nsIInterfaceRequestor* aCallbacks,
@@ -600,8 +661,8 @@ bool StealthSpeculativeThroughProxy(nsIChannel* aChannel, nsIProxyInfo* aProxyIn
   // connection from this host to the site): the connection info above has the proxy, and it is the only one this function makes.
   // The call is Mozilla's own speculative connection with the HTTPS record (nsHttpHandler::MaybeSpeculativeConnectWithHTTPSRR, the
   // one nsHttpHandler::SpeculativeConnectInternal and nsHttpChannel::SpeculativeConnect make): it ticks the Wi-Fi as they do and asks
-  // the connection manager for the record as StealthSpeculativeAsksForHTTPSRR says. Happy Eyeballs is not asked for: Mozilla keeps it
-  // away from a request with a proxy (nsHttpChannel::BeginConnect), and the preconnect of that request is the one this is.
+  // the connection manager for the record as StealthSpeculativeAsksForHTTPSRR says. The connection info has Happy Eyeballs where the request
+  // that follows has it (StealthSpeculativeConnectionOfTheProxy): through the SOCKS5 proxy of the session, and nowhere else.
   // Through an HTTP or HTTPS proxy the guard at the head of DoSpeculativeConnectionInternal holds a tunnel to a name for the lookup
   // (StealthConnectNeedsTarget), and a tunnel to an address needs none. Through a SOCKS proxy the socket transport of the connection
   // does the lookup, as it does for the request: the speculative connection is a DnsAndConnectSocket too (nsHttpConnectionMgr.cpp:3833),

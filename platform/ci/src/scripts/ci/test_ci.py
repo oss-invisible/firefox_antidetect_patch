@@ -784,6 +784,7 @@ def main() -> int:
     import test_workflow_steps_bind
     import test_gate_windows_temp
     import test_gate_legs
+    import test_every_upload_is_tried_a_second_time
     import test_fetch_closed
     import test_xpcshell_run
     import test_ab_package
@@ -825,6 +826,7 @@ def main() -> int:
              "test_gate_security_state": safe("test_gate_security_state", test_gate_security_state.cases),
              "test_gate_protocol_mirror": safe("test_gate_protocol_mirror", test_gate_protocol_mirror.cases), "test_workflow_steps_bind": safe("test_workflow_steps_bind", test_workflow_steps_bind.cases),
              "test_gate_windows_temp": safe("test_gate_windows_temp", test_gate_windows_temp.cases), "test_gate_legs": safe("test_gate_legs", test_gate_legs.cases),
+             "test_every_upload_is_tried_a_second_time": safe("test_every_upload_is_tried_a_second_time", test_every_upload_is_tried_a_second_time.cases),
              "test_fetch_closed": safe("test_fetch_closed", test_fetch_closed.cases),
              "test_xpcshell_run": safe("test_xpcshell_run", test_xpcshell_run.cases),
              "test_ab_package": safe("test_ab_package", test_ab_package.cases), "test_export_commit_names": safe("test_export_commit_names", test_export_commit_names.cases),

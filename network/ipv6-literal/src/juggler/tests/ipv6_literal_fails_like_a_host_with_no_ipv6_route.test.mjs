@@ -303,6 +303,59 @@ test('the fact of the exit is read by one file, from the two lists and the launc
   assert.match(read('netwerk/base/nsIOService.cpp'), /static const char\* gCallbackPrefsForSocketProcess\[\] = \{[\s\S]*?"network\.trr\.",/);
 });
 
+test('the order of the answer of a lookup of the session is made where the answer enters the resolver, before preferIPv6: the IPv4 addresses first on an exit with no IPv6, and every consumer reads it from there', () => {
+  // The UDP peer of HTTP/3 is Mozilla's: the hook of Init is gone, and the failure check of GetNextAddr follows its line.
+  const udp = read('netwerk/protocol/http/HttpConnectionUDP.cpp');
+  assert.doesNotMatch(udp, /StealthUdpPeerOfTheExit/);
+  assert.match(udp, /  nsresult rv = dnsAddrRecord->GetNextAddr\(port, &peerAddr\);\n  if \(NS_FAILED\(rv\)\) \{\n/);
+  assert.doesNotMatch(read('netwerk/base/StealthIPv6Literal.cpp'), /StealthUdpPeerOfTheExit/);
+  assert.doesNotMatch(read('netwerk/base/StealthIPv6Literal.h'), /StealthUdpPeerOfTheExit/);
+  // One hook line in CompleteLookupLocked, right after `RefPtr<AddrInfo> newRRSet(aNewRRSet);`, where the answer of a lookup enters the resolver,
+  // with the exact text, and the only call in the file. It comes before Mozilla compares the answer with the record (different_rrset) and
+  // before the block of network.dns.preferIPv6, so Mozilla stores the answer, increments the generation and orders it by its own pref.
+  const resolver = read('netwerk/dns/nsHostResolver.cpp');
+  assert.match(resolver, /  RefPtr<AddrInfo> newRRSet\(aNewRRSet\);\n  newRRSet = StealthSessionOrderOfTheExit\(rec->mEffectiveTRRMode, rec->mTrrServer, rec->originSuffix, newRRSet\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  MOZ_ASSERT\(NS_FAILED\(status\) \|\| newRRSet->Addresses\(\)\.Length\(\) > 0\);/);
+  assert.equal((resolver.match(/StealthSessionOrderOfTheExit\(/g) || []).length, 1);
+  const hookAt = resolver.indexOf('StealthSessionOrderOfTheExit(');
+  assert.ok(hookAt < resolver.indexOf('different_rrset(rawPtr->addr_info, newRRSet)', hookAt - 1));
+  assert.ok(hookAt < resolver.indexOf('StaticPrefs::network_dns_preferIPv6()', hookAt));
+  assert.doesNotMatch(resolver, /StealthSessionOrderOfTheExit\([^)]*addr_info_gencnt/);
+  // The function: the context of the session's lookup, the fact of the exit, the one rule, and the record rebuilt as preferIPv6 does.
+  const dns = read('netwerk/dns/StealthSessionResolver.cpp');
+  const hook = body(dns, 'already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(');
+  assert.match(hook, /StealthSessionContextOfLookup\(/);
+  assert.match(hook, /StealthContextHasIPv6\(/);
+  assert.match(hook, /StealthExitFamilyFirst\(/);
+  assert.match(hook, /aInfo->Build\(\)/);
+  assert.match(hook, /builder\.SetAddresses\(/);
+  assert.doesNotMatch(hook, /GenCnt/);
+  // The session's lookup is read once: the retry of the TRR query and the order of the record take the same function.
+  assert.equal((dns.match(/StealthSessionContextOfLookup\(/g) || []).length, 3);
+  assert.match(body(dns, 'bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,'), /StealthSessionContextOfLookup\(aMode, aTrrServer, aOriginSuffix\)/);
+  assert.match(body(dns, 'Maybe<uint32_t> StealthSessionContextOfLookup(nsIRequest::TRRMode aMode,'), /StealthContextHasProxy\(contextId, contexts\)/);
+  // The family rule is written once, in the file of the fact; the CONNECT and the order of the record both call it.
+  const family = read('netwerk/base/StealthExitFamily.cpp');
+  const impl = read('netwerk/base/StealthIPv6Literal.cpp');
+  assert.equal((family.match(/raw\.family == AF_INET\b/g) || []).length, 1);
+  assert.doesNotMatch(read('netwerk/protocol/http/StealthConnectTarget.cpp'), /raw\.family == AF_INET\b/);
+  assert.doesNotMatch(impl, /raw\.family == AF_INET\b/);
+  assert.match(read('netwerk/protocol/http/StealthConnectTarget.cpp'), /StealthNextAddrOfTheExit\(aRecord, 0, aExitHasIPv6, &addr\)/);
+  assert.match(body(family, 'nsresult StealthNextAddrOfTheExit('), /StealthExitHasFamilyOf\(addr, aExitHasIPv6\)/);
+  assert.match(body(family, 'bool StealthExitFamilyFirst('), /StealthExitHasFamilyOf\(addr, aExitHasIPv6\)/);
+  // The header of the rule does not include DNS.h (it comes after the nICEr headers in StealthExitReflex.cpp).
+  assert.doesNotMatch(read('netwerk/base/StealthExitFamily.h'), /#include "mozilla\/net\/DNS\.h"/);
+  // The gtest runs them in the suite the candidate selects.
+  const family_test = read('netwerk/test/gtest/TestStealthExitFamily.cpp');
+  for (const name of ['TheAddressAConnectionTakesIsTheFirstOfTheRecordOfAFamilyTheExitHas',
+    'TheExitFamilyFirstIsAStablePartition',
+    'ALookupOfTheSessionOnAnExitWithoutIPv6FinishesWithTheIPv4AddressesFirst',
+    'OnAnExitWithIPv6TheOrderOfTheRecordStays',
+    'ALookupThatIsNotTheSessionsKeepsItsOrder',
+    'ARecordOfOnlyIPv6AddressesKeepsItsOrderAndTheUdpSocketRefusesItsFirstAddress'])
+    assert.match(family_test, new RegExp(`TEST\\(StealthDeclaredNetwork, ${name}\\)`), name);
+  assert.doesNotMatch(family_test, /StealthUdpPeerOfTheExit|AnHttp3PeerIsTheFirstAddress|ADirectHttp3PeerIsTheFirstAddress/);
+});
+
 test('nsIOService has no hook of the declared network any more: nothing writes the DNS pref', () => {
   const text = read('netwerk/base/nsIOService.cpp');
   assert.doesNotMatch(text, /StealthApplyDeclared|StealthIPv6Literal|STEALTH-HOOK\(fingerprint\/webrtc\/declared-network\)/);

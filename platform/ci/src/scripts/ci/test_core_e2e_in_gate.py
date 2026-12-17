@@ -23,6 +23,9 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
+
 ROOT = HERE.parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 STEP = "THE CORE'S E2E TESTS - the core's browser tests"
@@ -109,9 +112,11 @@ def cases() -> list:
     legs = {row["leg"]: row["kind"] for row in job["strategy"]["matrix"]["include"]}
 
     # --------------------------------------------------------------------------------------------------------------------------- the gate
-    add("core e2e, gate: the core's e2e tests run in the job `gate`, whose legs are both systems, after the core under test is installed and next to the core's regression rows",
+    add("core e2e, gate: the core's e2e tests run in the job `gate`, whose legs are both systems, after the core under test is installed and next to the core's regression rows "
+        "(right after the second attempt of the regression rows' upload, which follows the first attempt: test_every_upload_is_tried_a_second_time.py)",
         bool(step) and legs == {"linux-x86_64": "linux", "win-x86_64": "win"}
-        and job["steps"].index(step) == job["steps"].index(regress) + 1
+        and not upload_rule.pair_problems_of(job["steps"], regress)
+        and job["steps"].index(step) == job["steps"].index(regress) + 2
         and job["steps"].index(step_named(job, "The core under test (core_ref, from the wheelhouse)")) < job["steps"].index(step))
     add("core e2e, gate: the step binds on EVERY leg (no `if`, no continue-on-error, no `|| true`, `set -euo pipefail`)",
         bool(step) and "if" not in step and "continue-on-error" not in step and "|| true" not in run and "set -euo pipefail" in run and step.get("shell") == "bash")

@@ -379,11 +379,23 @@ jobs:
       - name: Keep the result
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: xpcshell-${{ matrix.leg }}
           path: xpcshell-result
           if-no-files-found: warn
           retention-days: 14
+      - name: Keep the result (second attempt)
+        if: always() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: xpcshell-${{ matrix.leg }}
+          path: xpcshell-result
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
       # THE JUNIT for the named hook tests judge (the artifact `junit-xpcshell`, put together by the `junit` job below): one file per xpcshell test file,
       # written by xpcshell_run.py at xpcshell-result/junit-xpcshell/<path>.xml, here under this leg's name. It runs whatever the tests said and does not
       # change the verdict.
@@ -396,11 +408,23 @@ jobs:
       - name: Keep the junit (this leg's part of junit-xpcshell)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_2
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: junitpart-xpcshell-${{ matrix.leg }}
           path: junit-xpcshell
           if-no-files-found: ignore
           retention-days: 14
+      - name: Keep the junit (this leg's part of junit-xpcshell) (second attempt)
+        if: always() && steps.upload_2.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junitpart-xpcshell-${{ matrix.leg }}
+          path: junit-xpcshell
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
   # THE ARTIFACT `junit-xpcshell`, one for the run (an artifact name is one per run, and the two legs cannot both write it): the legs' parts, put together
   # as junit-xpcshell/<leg>/<path of the test file>.xml. The judge reads `junit-*` folders by their name, so a part is named `junitpart-*`, which it does not
@@ -423,11 +447,23 @@ jobs:
       - name: Keep junit-xpcshell
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: junit-xpcshell
           path: junit-xpcshell
           if-no-files-found: ignore
           retention-days: 14
+      - name: Keep junit-xpcshell (second attempt)
+        if: always() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junit-xpcshell
+          path: junit-xpcshell
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
   # ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   # prefs: EVERY preference the packaged engine has, the latest published firefox-<N> against the candidate, ZERO differences allowed after the declared rows.
@@ -650,8 +686,20 @@ jobs:
       - name: Keep the dumps and the diff
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: prefs-${{ matrix.leg }}
           path: prefs-out
           if-no-files-found: warn
           retention-days: 14
+      - name: Keep the dumps and the diff (second attempt)
+        if: always() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: prefs-${{ matrix.leg }}
+          path: prefs-out
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true

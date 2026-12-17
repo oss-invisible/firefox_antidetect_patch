@@ -33,6 +33,9 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
+
 ROOT = HERE.parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 
@@ -335,11 +338,18 @@ def cases() -> list:
         pjudge = next((s for s in psteps if str(s.get("uses", "")).startswith("actions/checkout") and "path" not in s.get("with", {})), {})
         return psteps, pcore, pstep, pstep.get("run", ""), pjudge
 
+    def without_the_first_attempts(job):
+        """The job as a dict whose steps lack the one `continue-on-error` that is allowed: the first attempt of an upload whose second attempt is right after it (it has none and fails the job)."""
+        steps = job.get("steps") or []
+        kept = [{k: v for k, v in s.items() if k != "continue-on-error"} if s.get("uses", "").startswith("actions/upload-artifact") and not upload_rule.is_second_attempt(s)
+                and not upload_rule.pair_problems_of(steps, s) else s for s in steps]
+        return dict(job, steps=kept)
+
     def leg_ok(os_name):
         name, label, temp = legs[os_name]
         job = jobs.get(name, {})
         psteps, pcore, pstep, prun, pjudge = parts(job)
-        return (job.get("runs-on") == label and "strategy" not in job and "if" not in job and "continue-on-error" not in str(job) and "|| true" not in prun
+        return (job.get("runs-on") == label and "strategy" not in job and "if" not in job and "continue-on-error" not in str(without_the_first_attempts(job)) and "|| true" not in prun
                 and job.get("env") == {"TEMP": temp, "TMP": temp}
                 and job.get("permissions") == {"actions": "read", "contents": "read"} and pjudge.get("with", {}).get("fetch-depth") == 0 and job.get("needs") == ["py-deps-tools", "core-ref"])
 
@@ -353,7 +363,8 @@ def cases() -> list:
                 and 'git rev-parse --verify -q "$SERIES_MAIN^{commit}"' in prun and "echo '[]' > \"$d/main-regressions.json\"" in prun and 'checker=.regressions-judge/scripts/ci_regressions.py' in prun
                 and '::error::main of oss-invisible/core has no $needed' in prun and 'grep -q "def prove(" "$checker"' in prun and "set -euo pipefail" in prun
                 and pstep.get("env", {}).get("GH_TOKEN") == "${{ github.token }}" and pstep.get("env", {}).get("PROVE_OS") == os_name
-                and any(str(s.get("uses", "")).startswith("actions/upload-artifact") and s.get("if") == "always()" and s.get("with", {}).get("name") == name for s in psteps)
+                and any(str(s.get("uses", "")).startswith("actions/upload-artifact") and s.get("if") == "always()" and s.get("with", {}).get("name") == name
+                        and not upload_rule.pair_problems_of(psteps, s) for s in psteps)
                 and any(s.get("with", {}).get("name") == "py-deps-tools-checks-" + os_name for s in psteps)
                 and pcore in psteps and pstep in psteps and psteps.index(pcore) < psteps.index(pstep))
 
@@ -386,6 +397,7 @@ def cases() -> list:
         keep = next((s for s in rsteps if str(s.get("uses", "")).startswith("actions/upload-artifact")
                      and (s.get("with") or {}).get("name") == "junitpart-regressions-series-" + os_name), {})
         return (bool(rstep) and rstep.get("env", {}).get("ROWS_OS") == os_name and "if" not in rstep and "continue-on-error" not in rstep
+                and not upload_rule.pair_problems_of(rsteps, next((s for s in rsteps if (s.get("with") or {}).get("name") == "junitpart-regressions-series-" + os_name), {}))
                 and "set -euo pipefail" in rrun and 'json.load(open("tools/regressions.json"' in rrun and 'sys.argv[1] in (row.get("os") or ["linux", "windows"])' in rrun
                 and 'python -m pytest "${ids[@]}"' in rrun and '--junitxml "$d/$ROWS_OS.xml"' in rrun and "-p no:rerunfailures" in rrun
                 and rrun.index('if [ "${#ids[@]}" = 0 ]') < rrun.index("python -m pytest") and "::test_" not in rrun

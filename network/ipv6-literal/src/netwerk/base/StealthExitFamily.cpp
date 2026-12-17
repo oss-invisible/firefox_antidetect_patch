@@ -8,7 +8,10 @@
 
 #include "StealthSessionResolver.h"
 #include "mozilla/StaticPrefs_network.h"
+#include "mozilla/net/DNS.h"
+#include "nsIDNSRecord.h"
 #include "nsString.h"
+#include "nsTArray.h"
 #ifdef MOZ_WEBRTC
 #  include "transport/nr_stealth_network.h"
 #endif
@@ -61,6 +64,50 @@ bool StealthContextHasIPv6(uint32_t aUserContextId) {
   }
   return StealthExitHasIPv6(aUserContextId, withProxy, withoutIPv6,
                             StealthLaunchExitHasIPv6());
+}
+
+bool StealthExitHasFamilyOf(const NetAddr& aAddr, bool aExitHasIPv6) {
+  return aExitHasIPv6 || aAddr.raw.family == AF_INET;
+}
+
+bool StealthExitFamilyFirst(const nsTArray<NetAddr>& aAddrs, bool aExitHasIPv6,
+                            nsTArray<NetAddr>* aOut) {
+  nsTArray<NetAddr> ordered(aAddrs.Length());
+  bool changed = false;
+  bool sawOther = false;
+  for (const NetAddr& addr : aAddrs) {
+    if (StealthExitHasFamilyOf(addr, aExitHasIPv6)) {
+      ordered.AppendElement(addr);
+      changed = changed || sawOther;
+    } else {
+      sawOther = true;
+    }
+  }
+  if (!changed) {
+    return false;
+  }
+  for (const NetAddr& addr : aAddrs) {
+    if (!StealthExitHasFamilyOf(addr, aExitHasIPv6)) {
+      ordered.AppendElement(addr);
+    }
+  }
+  *aOut = std::move(ordered);
+  return true;
+}
+
+nsresult StealthNextAddrOfTheExit(nsIDNSAddrRecord* aRecord, uint16_t aPort,
+                                  bool aExitHasIPv6, NetAddr* aAddr) {
+  bool any = false;
+  nsresult rv = NS_ERROR_NOT_AVAILABLE;
+  NetAddr addr;
+  while (NS_SUCCEEDED(rv = aRecord->GetNextAddr(aPort, &addr))) {
+    any = true;
+    if (StealthExitHasFamilyOf(addr, aExitHasIPv6)) {
+      *aAddr = addr;
+      return NS_OK;
+    }
+  }
+  return any ? NS_ERROR_CONNECTION_REFUSED : rv;
 }
 
 }  // namespace mozilla::net

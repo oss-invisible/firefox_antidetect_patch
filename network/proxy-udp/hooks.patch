@@ -437,7 +437,7 @@ index 1526f2bee3e105ecdd9c648955a6a4e4230892d8..7225c1bfc81a26ad9016794852b10c42
  
  SOURCES += [
 diff --git a/netwerk/protocol/http/AlternateServices.cpp b/netwerk/protocol/http/AlternateServices.cpp
-index 91cc428d47b2e389e6fb0db437db4c5e3d3152b5..f7da48798eed2ab997dc2150d3ee959120bb5e91 100644
+index 71ed55ff48208316178529c12d7ec3cb5b8afaca..3c6178256c289c3bd7dc3a0d1659d3665d65cbdf 100644
 --- a/netwerk/protocol/http/AlternateServices.cpp
 +++ b/netwerk/protocol/http/AlternateServices.cpp
 @@ -24,6 +24,8 @@

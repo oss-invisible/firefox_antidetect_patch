@@ -4,11 +4,13 @@
 
 #include "StealthSessionResolver.h"
 
+#include "StealthExitFamily.h"
 #include "TRRQuery.h"
 #include "TRRService.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/StaticPrefs_network.h"
+#include "mozilla/net/DNS.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsCOMPtr.h"
 #include "nsCharSeparatedTokenizer.h"
@@ -21,6 +23,7 @@
 #include "nsNetCID.h"
 #include "nsNetUtil.h"
 #include "nsString.h"
+#include "nsTArray.h"
 #include "prnetdb.h"
 
 namespace mozilla::net {
@@ -232,13 +235,12 @@ void StealthTRRQueryReasons(DataMutex<RefPtr<TRRQuery>>& aQuery,
   }
 }
 
-bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
-                            const nsACString& aTrrServer,
-                            const nsACString& aOriginSuffix,
-                            int32_t aTrrAttempts, uint16_t aAf,
-                            DataMutex<RefPtr<TRRQuery>>& aQuery,
-                            nsresult aFirstAttemptStatus,
-                            nsresult aChannelStatus) {
+Maybe<uint32_t> StealthSessionContextOfLookup(nsIRequest::TRRMode aMode,
+                                              const nsACString& aTrrServer,
+                                              const nsACString& aOriginSuffix) {
+  if (aMode != nsIRequest::TRR_ONLY_MODE || !aTrrServer.IsEmpty()) {
+    return Nothing();
+  }
   nsAutoCString contexts;
   {
     auto declared = StaticPrefs::network_trr_stealth_contexts();
@@ -247,13 +249,49 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
   const Maybe<OriginAttributes> context =
       StealthTRRContextOfSuffix(aOriginSuffix);
   const uint32_t contextId = context ? context->mUserContextId : 0;
+  if (!StealthContextHasProxy(contextId, contexts)) {
+    return Nothing();
+  }
+  return Some(contextId);
+}
+
+already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(
+    nsIRequest::TRRMode aMode, const nsACString& aTrrServer,
+    const nsACString& aOriginSuffix, AddrInfo* aInfo) {
+  RefPtr<AddrInfo> same(aInfo);
+  if (!aInfo || aInfo->Addresses().Length() < 2) {
+    return same.forget();
+  }
+  const Maybe<uint32_t> context =
+      StealthSessionContextOfLookup(aMode, aTrrServer, aOriginSuffix);
+  if (!context || StealthContextHasIPv6(*context)) {
+    return same.forget();
+  }
+  nsTArray<NetAddr> ordered;
+  if (!StealthExitFamilyFirst(aInfo->Addresses(), false, &ordered)) {
+    return same.forget();
+  }
+  auto builder = aInfo->Build();
+  builder.SetAddresses(std::move(ordered));
+  return builder.Finish();
+}
+
+bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
+                            const nsACString& aTrrServer,
+                            const nsACString& aOriginSuffix,
+                            int32_t aTrrAttempts, uint16_t aAf,
+                            DataMutex<RefPtr<TRRQuery>>& aQuery,
+                            nsresult aFirstAttemptStatus,
+                            nsresult aChannelStatus) {
+  const Maybe<uint32_t> context =
+      StealthSessionContextOfLookup(aMode, aTrrServer, aOriginSuffix);
   TRRSkippedReason reasonA;
   TRRSkippedReason reasonAAAA;
   StealthTRRQueryReasons(aQuery, &reasonA, &reasonAAAA);
-  return StealthSessionShouldRetryTRR(
-      aMode, aTrrServer.IsEmpty(), StealthContextHasProxy(contextId, contexts),
-      aTrrAttempts, aFirstAttemptStatus, aChannelStatus, aAf, reasonA,
-      reasonAAAA);
+  return StealthSessionShouldRetryTRR(aMode, aTrrServer.IsEmpty(),
+                                      context.isSome(), aTrrAttempts,
+                                      aFirstAttemptStatus, aChannelStatus, aAf,
+                                      reasonA, reasonAAAA);
 }
 
 bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, uint32_t aUserContextId,

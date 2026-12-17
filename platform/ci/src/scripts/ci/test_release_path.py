@@ -36,6 +36,7 @@ import gh_expr as e  # noqa: E402
 import gtest_run  # noqa: E402
 import gtest_suites  # noqa: E402
 import legs  # noqa: E402
+import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
 import linker_shim  # noqa: E402
 import test_red_on_old as red_on_old  # noqa: E402
 
@@ -84,6 +85,23 @@ def group_expressions() -> list:
              and e.condition(None) == "success()")]
 
 
+def every_step_runs(steps: list, ctx: dict) -> bool:
+    """Every step of a gtest job runs under `ctx`, but the second attempt of an upload (test_every_upload_is_tried_a_second_time.py): that one runs when the first attempt
+    failed (`steps.<id>.outcome == 'failure'`), not when it succeeded, and its first attempt is followed by it."""
+    for step in steps:
+        if not upload_rule.is_second_attempt(step):
+            if not e.step_runs(step, ctx) or (str(step.get("uses", "")).startswith("actions/upload-artifact@") and upload_rule.pair_problems_of(steps, step)):
+                return False
+            continue
+        found = re.search(r"steps\.(\w+)\.outcome", str(step.get("if", "")))
+        if not found:
+            return False
+        for outcome_, runs in (("failure", True), ("success", False), ("skipped", False)):
+            if e.step_runs(step, dict(ctx, steps={found.group(1): {"outcome": outcome_}})) is not runs:
+                return False
+    return True
+
+
 def group_gate(doc) -> list:
     jobs = doc["jobs"]
     out = []
@@ -98,7 +116,7 @@ def group_gate(doc) -> list:
     out.append(("gate: gtests=false stops neither", off["gate"] == "success" and off["publish"] == "success"))
     out.append(("gate: gtests=false runs no gtest step, and the jobs are there for the gate to need",
                 all(off[j] == "success" and not any(e.step_runs(s, context("false")) for s in jobs[j]["steps"]) for j in GTEST_JOBS)))
-    out.append(("gate: gtests=true runs every gtest step", all(all(e.step_runs(s, context("true")) for s in jobs[j]["steps"]) for j in GTEST_JOBS)))
+    out.append(("gate: gtests=true runs every gtest step", all(every_step_runs(jobs[j]["steps"], context("true")) for j in GTEST_JOBS)))
     out.append(("gate: no gtest job can skip by itself: a skip reaches every job below it (actions/runner#2205); its one `if` asks for nothing but the results of its needs (the build green, "
                 "as success() asked of every ancestor: a red-on-old run skips the checks and the guard)",
                 jobs["gtest-cross"].get("if") == red_on_old.GTEST_CROSS_IF and jobs["gtest-linux"].get("if") == red_on_old.GTEST_LINUX_IF
@@ -174,6 +192,8 @@ def group_compile_only(doc) -> list:
                 and order.index("The CI's .mozconfig, in layers") < order.index(OBJECTS_STEP)))
     out.append(("compile-only: every step of the browser's build and package is off with stop_after=objects, and on without it",
                 all(n in steps and not e.step_runs(steps[n], on) for n in AFTER_THE_OBJECTS)
+                and all(n + upload_rule.SECOND in steps and not e.step_runs(steps[n + upload_rule.SECOND], dict(on, steps={steps[n]["id"]: {"outcome": "skipped"}}))
+                        for n in AFTER_THE_OBJECTS if n.startswith("Upload "))   # the second attempt of an upload that was skipped is skipped with it
                 and all(e.step_runs(steps[n], context("false", leg="linux-x86_64")) for n in ("Build", "Package + validate", "Upload build artifact"))))
     step = steps[OBJECTS_STEP]
     strict = "${{ needs.plan.outputs.stop_after == 'objects' && '--strict' || '' }}"
@@ -250,6 +270,7 @@ def group_gtest(doc) -> list:
         reports = next((s for s in jobs[job]["steps"] if s.get("name") == "What each suite did"), {})
         out.append(("gtests: %s keeps each suite's report as an artifact, also when it is red" % job,
                     reports.get("with", {}).get("name") == "gtest-reports-%s" % leg and "always()" in reports.get("if", "")
+                    and not upload_rule.pair_problems_of(jobs[job]["steps"], reports)
                     and any("--reports gtest-reports" in s.get("run", "") and "gtest_run.py" in s.get("run", "") for s in jobs[job]["steps"])))
     window = {s.get("name", ""): s for s in jobs["gtest-cross"]["steps"]}
     out.append(("gtests: Windows runs gtest_run.py, from the series' copy", "gtest_run.py --root gtest-run" in window["Engine gtests (gtests=true only)"]["run"]

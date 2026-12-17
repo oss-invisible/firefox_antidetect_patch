@@ -101,18 +101,24 @@ test('nsIOService has no hook of the declared network: the hook is gone with the
   assert.doesNotMatch(read('netwerk/base/StealthIPv6Literal.cpp'), /XRE_IsParentProcess/);
 });
 
-test('the fact of the exit is read at the sockets, each by the context of its own, and never by a lookup', () => {
+test('the fact of the exit is read at the sockets, each by the context of its own, and by the resolver only to order the record of a lookup of the session, never to choose what a lookup asks', () => {
   // TCP: the friend of the transport reads the transport's user context.
   assert.match(read('netwerk/base/StealthIPv6Literal.cpp'), /StealthContextHasIPv6\(aTransport->mOriginAttributes\.mUserContextId\)/);
   // UDP: the connection's own attributes.
   assert.match(read('netwerk/base/StealthIPv6Literal.cpp'), /StealthContextHasIPv6\(info->GetOriginAttributes\(\)\.mUserContextId\)/);
-  // DNS: a lookup asks for the family its caller gave (retail: A and AAAA), so the resolver reads no fact of the exit. The
-  // function the two hooks call writes the flags only and never *aAf; the function that narrowed the family does not exist.
+  // DNS: a lookup asks for the family its caller gave (retail: A and AAAA). The function the two hooks call writes the flags only
+  // and never *aAf; the function that narrowed the family does not exist.
   const dns = read('netwerk/dns/StealthSessionResolver.cpp');
   const apply = body(dns, 'void StealthApplySessionFlags(const nsACString& aHost,');
   assert.match(apply, /\*aFlags = StealthFlagsFollowSession\(aHost, aAttrs, \*aFlags\);/);
   assert.doesNotMatch(apply, /\*aAf\s*=|StealthContextHasIPv6|StealthLookupFamily/);
-  const dnsCode = withoutComments(dns);
+  // The one reading of the fact in the resolver orders the record a lookup of the session finishes with, the IPv4 addresses first on
+  // an exit with no IPv6, as the resolver of the OS of a retail on such a network orders its answer (RFC 6724). Source of this
+  // expectation: the design of the pm, disegno-pm.md, «h3peer RIVISTO dal pm, alla nascita», point 1. Nowhere else in the file.
+  const order = body(dns, 'already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(');
+  assert.equal((withoutComments(order).match(/StealthContextHasIPv6\(/g) || []).length, 1);
+  assert.match(order, /StealthExitFamilyFirst\(/);
+  const dnsCode = withoutComments(dns.replace(order, '')).replace(/#include "StealthExitFamily\.h"\n/, '');
   assert.doesNotMatch(dnsCode, /StealthLookupFamily|StealthContextHasIPv6|StealthExitFamily/);
   assert.doesNotMatch(withoutComments(read('netwerk/dns/StealthSessionResolver.h')), /StealthLookupFamily|StealthContextHasIPv6/);
   assert.doesNotMatch(read('netwerk/dns/nsHostResolver.cpp'), /StealthLookupFamily|StealthContextHasIPv6/);

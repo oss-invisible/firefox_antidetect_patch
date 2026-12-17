@@ -139,9 +139,20 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   // user context of the connection info); the gtest runs it on records of both families.
   assert.match(done, /ChooseConnectAddress\(addrRecord, StealthContextHasIPv6\(mCi->GetOriginAttributes\(\)\.mUserContextId\), host\)/);
   const choose = body(impl, 'nsresult ChooseConnectAddress(');
-  assert.match(choose, /while \(NS_SUCCEEDED\(aRecord->GetNextAddrAsString\(address\)\)\)/);
-  assert.match(choose, /aExitHasIPv6 \|\| \(NS_SUCCEEDED\(addr\.InitFromString\(address\)\) && addr\.raw\.family == AF_INET\)/);
-  assert.match(choose, /return any \? NS_ERROR_CONNECTION_REFUSED : NS_ERROR_UNKNOWN_HOST;/);
+  // The rule is not here: ChooseConnectAddress takes the address by StealthNextAddrOfTheExit, which the UDP peer of HTTP/3 uses too, and
+  // gives the refusal as it is and any other failure as a name that does not resolve.
+  assert.match(choose, /StealthNextAddrOfTheExit\(aRecord, 0, aExitHasIPv6, &addr\)/);
+  assert.match(choose, /if \(rv == NS_ERROR_CONNECTION_REFUSED\) \{\s+return rv;\s+\}/);
+  assert.match(choose, /if \(NS_FAILED\(rv\)\) \{\s+return NS_ERROR_UNKNOWN_HOST;\s+\}/);
+  assert.match(choose, /addr\.ToStringBuffer\(buf, sizeof\(buf\)\)/);
+  // The rule itself: the record is walked with GetNextAddr (the order and the iteration of Mozilla), the first address of a family the exit
+  // has is the one, and a record that gave addresses and none of that family is the refusal.
+  const family = read('netwerk/base/StealthExitFamily.cpp');
+  const rule = body(family, 'nsresult StealthNextAddrOfTheExit(');
+  assert.match(rule, /while \(NS_SUCCEEDED\(rv = aRecord->GetNextAddr\(aPort, &addr\)\)\)/);
+  assert.match(rule, /if \(StealthExitHasFamilyOf\(addr, aExitHasIPv6\)\) \{\s+\*aAddr = addr;\s+return NS_OK;/);
+  assert.match(rule, /return any \? NS_ERROR_CONNECTION_REFUSED : rv;/);
+  assert.match(body(family, 'bool StealthExitHasFamilyOf('), /return aExitHasIPv6 \|\| aAddr\.raw\.family == AF_INET;/);
   assert.match(done, /target\.mHost = host;\s+target\.mState = StealthConnectState::kDone;/);
   assert.match(done, /target\.mHost\.Truncate\(\);\s+target\.mState = StealthConnectState::kNone;/);
   const gate = body(impl, 'bool StealthConnectTargetPending(');
@@ -164,10 +175,17 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   // A transaction held is a StealthConnectHold, nothing more: its timings are Mozilla's.
   assert.match(gate, /kResolving\) \{[^}]*StealthConnectHold\(target, aTrans\);\s+return true;/);
   assert.match(gate, /StealthConnectHold\(target, aTrans\);\s+StartLookup\(aMgr, ci, aTrans->Caps\(\)\);\s+return true;/);
-  assert.match(body(impl, 'size_t StealthConnectHold('), /aTarget\.mWaiters\.AppendElement\(aTrans\);\s+return aTarget\.mWaiters\.Length\(\);/);
+  assert.match(body(impl, 'size_t StealthConnectHold('), /aTarget\.mHeld\.AppendElement\(StealthConnectHeld\{RefPtr<ARefBase>\(aTrans\), nullptr\}\);\s+return aTarget\.mHeld\.Length\(\);/);
   const finish = body(impl, 'void StealthConnectFinish(');
-  assert.match(finish, /nsTArray<RefPtr<ARefBase>> waiters = std::move\(aCi->StealthConnectLiteralOf\(\)\.mWaiters\);/);
-  assert.match(finish, /if \(NS_FAILED\(aStatus\)\) \{\s+aClose\(waiter, aStatus\);\s+continue;/);
+  assert.match(finish, /nsTArray<StealthConnectHeld> held = std::move\(aCi->StealthConnectLiteralOf\(\)\.mHeld\);/);
+  assert.match(finish, /if \(NS_FAILED\(aStatus\)\) \{\s+aClose\(one\.mTransaction, aStatus\);\s+continue;/);
+  // The transactions and the speculative connections wait on one list, and the end of the lookup gives each its answer in the order they
+  // reached the guard (the socket thread of Mozilla runs its events in that order): the two hold functions append to the same list, and the
+  // end takes it once, before it resumes any.
+  assert.match(finish, /for \(const StealthConnectHeld& one : held\) \{\s+if \(!one\.mTransaction\) \{\s+one\.mSpeculative\(aStatus\);\s+continue;/);
+  assert.doesNotMatch(finish, /mSpeculative\.|mWaiters/);
+  assert.match(body(impl, 'bool StealthConnectHoldSpeculation('), /target\.mHeld\.AppendElement\(StealthConnectHeld\{nullptr, std::move\(aResume\)\}\);/);
+  assert.doesNotMatch(read(`${HTTP}StealthConnectTarget.h`), /mWaiters|nsTArray<std::function<void\(nsresult\)>> mSpeculative/);
   // A cancelled transaction is dropped by the manager's own check, at the first lines of ProcessNewTransaction.
   assert.match(read(`${HTTP}nsHttpConnectionMgr.cpp`), /if \(NS_FAILED\(trans->Status\(\)\)\) \{\s+LOG\(\("  transaction was canceled\.\.\. dropping event!\\n"\)\);\s+return NS_OK;/);
   // A transaction already cancelled is left to the manager, which drops it.
@@ -279,11 +297,16 @@ test('the literal we resolved is written by NS_GenerateHostPort in the HTTP/2 tu
 test('the preconnect through a proxy is Mozilla\'s speculative connect with the HTTPS record, kept off inside a tunnel that is not the session\'s and asked inside the session\'s as the channel asks', () => {
   const impl = read(`${HTTP}StealthConnectTarget.cpp`);
   // The call is the one of nsHttpHandler::SpeculativeConnectInternal (it ticks the Wi-Fi and carries fetchHTTPSRR), no more the plain
-  // SpeculativeConnect, which asks for no record. Happy Eyeballs is not copied: Mozilla keeps it away from a request with a proxy.
+  // SpeculativeConnect, which asks for no record. Happy Eyeballs is the request's: the connection info has it where the request has it (StealthHappyEyeballsWithProxy), and then it asks for no record.
   const through = body(impl, 'bool StealthSpeculativeThroughProxy(');
   assert.match(through, /\(void\)gHttpHandler->MaybeSpeculativeConnectWithHTTPSRR\(ci\.get\(\), aCallbacks, 0, StealthSpeculativeAsksForHTTPSRR\(ci\)\);/);
   assert.doesNotMatch(through, /gHttpHandler->SpeculativeConnect\(/);
-  assert.doesNotMatch(impl, /network_http_happy_eyeballs_enabled|SetHappyEyeballsEnabled/);
+  // The pref is read once in this file, in the function that gives the connection info of a proxy of the session its Happy Eyeballs, and the
+  // flag is set once, in the connection info of the preconnect, under the same decision (the one the request has: the hook of nsHttpChannel).
+  assert.equal(impl.match(/network_http_happy_eyeballs_enabled/g).length, 1);
+  assert.match(body(impl, 'bool StealthHappyEyeballsWithProxy('), /network_http_happy_eyeballs_enabled\(\)/);
+  assert.equal(impl.match(/SetHappyEyeballsEnabled\(true\)/g).length, 1);
+  assert.match(body(impl, 'already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionOfTheProxy('), /if \(StealthHappyEyeballsWithProxy\(ci->ProxyInfo\(\), ci->GetOriginAttributes\(\), false\)\) \{\n    ci = ci->Mutate\(\)\.SetHappyEyeballsEnabled\(true\)\.Finalize\(\);\n  \}\n  return ci\.forget\(\);\n\}\n$/);
   const handler = read(`${HTTP}nsHttpHandler.h`);
   assert.match(handler, /MaybeSpeculativeConnectWithHTTPSRR\(\s+nsHttpConnectionInfo\* ci, nsIInterfaceRequestor\* callbacks, uint32_t caps,\s+bool aFetchHTTPSRR\) \{\s+TickleWifi\(callbacks\);/);
   // The value: ECH on, as Mozilla\'s EchConfigEnabled, and no tunnel (the mirror of httpsRRAllowed of the channel, with its ledger marker),
@@ -293,7 +316,7 @@ test('the preconnect through a proxy is Mozilla\'s speculative connect with the 
   assert.match(asks, /STEALTH-MIRROR\(httpsrr-off-in-a-tunnel\) nsHttpChannel::BeginConnect, nsHttpChannel\.cpp:8335-8342 at FIREFOX_159_0_RELEASE/);
   // The ECH condition is a copy of SpeculativeConnectInternal too, with its own row of the ledger.
   assert.match(asks, /STEALTH-MIRROR\(speculative-httpsrr-when-ech\) nsHttpHandler::SpeculativeConnectInternal, nsHttpHandler\.cpp:2595-2606 at FIREFOX_159_0_RELEASE/);
-  assert.match(asks, /return nsHttpHandler::EchConfigEnabled\(\) && \(!aCi->UsingConnect\(\) \|\| SessionDoHResolvesTheOriginOf\(aCi\)\);/);
+  assert.match(asks, /return nsHttpHandler::EchConfigEnabled\(\) && !aCi->GetHappyEyeballsEnabled\(\) && \(!aCi->UsingConnect\(\) \|\| SessionTunnelAsksForHTTPSRR\(aCi\)\);/);
   assert.doesNotMatch(asks, /StealthLookupGoesToSessionDoH|NameIsLeftToTheHttpProxy/);
   // The condition it mirrors is in the channel: Mozilla\'s expression, unchanged, is the third argument of the one hook line, which keeps it
   // where it is true and adds the tunnels of the session (the line, its marker, and the name once in the file).
@@ -314,10 +337,20 @@ test('the preconnect through a proxy is Mozilla\'s speculative connect with the 
   assert.match(read('netwerk/ipc/StealthTRRContext.h'), /\nbool StealthChannelResolvesTheOrigin\(nsIChannel\* aChannel, const nsHttpConnectionInfo\* aConnInfo\);\n[\s\S]*\nbool StealthChannelAsksForTheRecordInATunnel\(nsIChannel\* aChannel, const nsHttpConnectionInfo\* aConnInfo, bool aMozillaAsks\);\n/);
   // The rule of the preconnect and of the strategy is written once, in a static function, and both read it.
   const shared = body(impl, 'static bool SessionDoHResolvesTheOriginOf(');
-  assert.match(shared, /return aCi && !NameIsLeftToTheHttpProxy\(aCi\) &&\s+StealthLookupGoesToSessionDoH\(aCi->GetOrigin\(\), aCi->GetOriginAttributes\(\), nsIDNSService::GetFlagsFromTRRMode\(aCi->GetTRRMode\(\)\)\);/);
-  assert.equal(impl.match(/StealthLookupGoesToSessionDoH\(aCi->GetOrigin\(\)/g).length, 1, 'the lookup of a connection info is judged in one place');
-  assert.equal(impl.match(/SessionDoHResolvesTheOriginOf\(/g).length, 3, 'the definition and its two readers');
-  assert.match(channel, /if \(mProxyInfo\) \{\s+return false;/);
+  assert.match(shared, /return aCi && !NameIsLeftToTheHttpProxy\(aCi\) &&\s+SessionDoHResolves\(aCi->GetOrigin\(\), aCi->GetOriginAttributes\(\), aCi->GetTRRMode\(\)\);/);
+  assert.match(body(impl, 'static bool SessionDoHResolves('), /return StealthLookupGoesToSessionDoH\(aOrigin, aAttrs, nsIDNSService::GetFlagsFromTRRMode\(aMode\)\);/);
+  assert.equal(impl.match(/StealthLookupGoesToSessionDoH\(/g).length, 1, 'the lookup of a connection info is judged in one place');
+  assert.equal(impl.match(/\bSessionDoHResolves\(/g).length, 3, 'the definition and its two readers: the rule of a connection info and the decision of Happy Eyeballs');
+  assert.equal(impl.match(/SessionDoHResolvesTheOriginOf\(/g).length, 2, 'the definition and its one reader: the rule of the tunnel of the speculative connection');
+  // The speculative connection of a tunnel of the session asks for the HTTPS record where the retail browser at the exit asks: where the
+  // browser resolves the origin and the origin is https (HTTPSRecordResolver.cpp:60-63 reads FirstHopSSL, which is EndToEndSSL at the exit).
+  // One decision, read by the strategy of the connection manager and by the preconnect.
+  assert.match(body(impl, 'static bool SessionTunnelAsksForHTTPSRR('), /return SessionDoHResolvesTheOriginOf\(aCi\) && aCi->EndToEndSSL\(\);/);
+  assert.equal(impl.match(/SessionTunnelAsksForHTTPSRR\(/g).length, 3, 'the definition and its two readers');
+  assert.match(read(`${HTTP}HTTPSRecordResolver.cpp`), /Only fetch HTTPS RR for https\.\n  if \(!mConnInfo->FirstHopSSL\(\)\) \{/);
+  assert.match(read(`${HTTP}nsHttpConnectionInfo.h`), /bool FirstHopSSL\(\) const \{ return mEndToEndSSL \|\| mUsingHttpsProxy; \}/);
+  // The proxy of the request turns Happy Eyeballs off unless it is the SOCKS5 proxy of the session: Mozilla's `mProxyInfo` is the second argument of the hook.
+  assert.match(channel, /if \(StealthProxyTurnsHappyEyeballsOff\(mConnectionInfo, mProxyInfo\)\) \{  \/\/ STEALTH-HOOK\(network\/doh\)\n      return false;/);
   assert.match(read(`${HTTP}nsHttpHandler.cpp`), /bool nsHttpHandler::EchConfigEnabled\(bool aIsHttp3\) \{\s+if \(sParentalControlsEnabled\) \{\s+return false;\s+\}\s+if \(!aIsHttp3\) \{\s+return StaticPrefs::network_dns_echconfig_enabled\(\);/);
   // The behaviour is run in the gtest of the suite.
   const gtest = read('netwerk/test/gtest/TestStealthConnectTarget.cpp');
@@ -351,7 +384,7 @@ test('the strategy of the DNS of the origin is the origin\'s where the lookup go
   assert.doesNotMatch(lookupFn, /TRANSPARENT_PROXY_RESOLVES_HOST|Flags\(\)/);
   const specFn = body(impl, 'nsIHttpChannelInternal::ProxyDNSStrategy StealthSpeculationDNSStrategy(');
   // The decision for a connection info is the static function the preconnect reads too (checked in the test of the preconnect above).
-  assert.match(specFn, /if \(SessionDoHResolvesTheOriginOf\(aCi\)\) \{/);
+  assert.match(specFn, /if \(SessionTunnelAsksForHTTPSRR\(aCi\)\) \{/);
   assert.doesNotMatch(specFn, /StealthLookupGoesToSessionDoH|NameIsLeftToTheHttpProxy/);
   assert.match(specFn, /return nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN;[\s\S]*return aStrategy;/);
   // The preconnect reads the same rule, not a copy of it.

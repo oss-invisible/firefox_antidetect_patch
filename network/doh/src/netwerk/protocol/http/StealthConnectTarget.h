@@ -84,6 +84,14 @@ enum class StealthConnectState : uint8_t {
   kDone,       // asked and settled: mHost is the literal, or empty when the CONNECT names the origin
 };
 
+// One of those that wait for the lookup of a connection info: a transaction (nsHttpTransaction, held by its ARefBase: this header cannot
+// see the class) or, when mTransaction is null, a speculative connection (a speculative transaction is no ARefBase): a function that gets
+// the answer of the lookup and repeats the connection, or lets it drop.
+struct StealthConnectHeld {
+  RefPtr<ARefBase> mTransaction;
+  std::function<void(nsresult)> mSpeculative;
+};
+
 // What a connection info keeps of the lookup (nsHttpConnectionInfo::StealthConnectLiteralOf). Read and written on the socket
 // thread, in the process that owns the connection manager. It is not part of the hash key and not serialized: a connection info
 // made in the other process, or by a clone, starts at kNone and is settled before its transaction is dispatched.
@@ -91,12 +99,10 @@ struct StealthConnectLiteral {
   StealthConnectState mState = StealthConnectState::kNone;
   // The address as Origin() would hold it: IPv4 dotted, IPv6 without brackets. Empty = the CONNECT names the origin.
   nsCString mHost;
-  // The transactions held while the lookup runs, every one of them, in the order they came. They are nsHttpTransaction, held by their
-  // ARefBase (this header cannot see the class). The end of the lookup takes the list and gives each its answer, once.
-  nsTArray<RefPtr<ARefBase>> mWaiters;
-  // The speculative connections held for the same lookup (a speculative transaction is no ARefBase): each is a function that gets the
-  // answer of the lookup and repeats the connection, or lets it drop. Taken and answered with the transactions.
-  nsTArray<std::function<void(nsresult)>> mSpeculative;
+  // The transactions and the speculative connections held while the lookup runs, every one of them, in the order they reached the guard.
+  // The end of the lookup takes the list and gives each its answer, once, in that order: the socket thread of Mozilla runs first what
+  // reached it first, and a speculative connection that came before a transaction is not made after it.
+  nsTArray<StealthConnectHeld> mHeld;
 };
 
 // Pure. True when aHost is an IPv4 or IPv6 literal (no brackets): such an origin has no name to resolve.
@@ -128,7 +134,7 @@ bool StealthConnectSettleTrrServer(nsHttpConnectionInfo* aCi);
 // not run.
 nsresult StealthConnectResolve(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::function<void(nsresult)>&& aDone);
 
-// Puts aTrans (an nsHttpTransaction) on the list of those waiting for the lookup of aTarget. Returns the length of the list.
+// Puts aTrans (an nsHttpTransaction) at the end of the list of those waiting for the lookup of aTarget. Returns the length of the list.
 size_t StealthConnectHold(StealthConnectLiteral& aTarget, ARefBase* aTrans);
 
 // StealthConnectFinish for transactions (nsHttpTransaction): the same answers, aProcess(transaction) (the transaction goes back to the
@@ -137,9 +143,10 @@ void StealthConnectFinishTransactions(nsHttpConnectionInfo* aCi, nsresult aStatu
                                       const std::function<nsresult(nsHttpTransaction*)>& aProcess,
                                       const std::function<void(nsHttpTransaction*, nsresult)>& aClose);
 
-// The lookup of aCi is over with aStatus (NS_OK: the literal is in aCi). Takes the list of waiting transactions and gives every one
-// its answer once: on success aResume(transaction) and, when it fails, aClose(transaction, that error); on failure of the lookup
-// aClose(transaction, aStatus). Then every held speculative connection is given aStatus. The lists are empty afterwards.
+// The lookup of aCi is over with aStatus (NS_OK: the literal is in aCi). Takes the list of those that wait, transactions and speculative
+// connections together, and gives every one its answer once, in the order they reached the guard. A transaction: on success
+// aResume(transaction) and, when that fails, aClose(transaction, that error); on failure of the lookup aClose(transaction, aStatus).
+// A speculative connection: its function is given aStatus. The list is empty afterwards.
 void StealthConnectFinish(nsHttpConnectionInfo* aCi, nsresult aStatus, const std::function<nsresult(ARefBase*)>& aResume,
                           const std::function<void(ARefBase*, nsresult)>& aClose);
 
@@ -177,16 +184,45 @@ bool StealthConnectHoldSpeculation(nsHttpConnectionInfo* aCi, uint32_t aCaps, st
                                    const std::function<void(nsresult)>& aOnLookupEnd);
 
 // nsHttpConnectionMgr::DoSpeculativeConnectionInternal, the line after the declaration of `strategy` (aStrategy is what Mozilla's
-// GetProxyDNSStrategyHelper gave for the proxy of aCi). The strategy is ORIGIN where the lookup of the origin of aCi goes to the DoH of the
-// session: the browser resolves the origin itself there, as the channel that follows does (StealthChannelResolvesTheOrigin), so the
-// speculative connection asks for the HTTPS record and the connection manager does not leave the name to the proxy. Behind an HTTP or an
-// HTTPS proxy it does so only for a tunnel (aCi->UsingConnect(), born in nsHttpConnectionInfo::Init), which every request behind a proxy of
-// the session is; a plain-text request through a proxy that is not the session's sends the absolute URI to the proxy, which resolves the
-// name, and aStrategy stays. It is the decision
-// StealthLookupGoesToSessionDoH takes for the lookup the connection makes (the origin, the attributes and the TRR mode of aCi); any
-// other connection keeps aStrategy.
+// GetProxyDNSStrategyHelper gave for the proxy of aCi). The one thing the connection manager does with the strategy there is to ask for the
+// HTTPS record of the origin (the condition at :3805), so the strategy is ORIGIN where the speculative connection of a tunnel of the session
+// asks for it (the decision StealthSpeculativeAsksForHTTPSRR shares: the browser resolves the origin with the DoH of the session, as the
+// channel that follows does, StealthChannelResolvesTheOrigin, and the origin is https, where the retail browser at the exit asks for the
+// record) and aStrategy otherwise. Behind an HTTP or an HTTPS proxy a plain-text origin does not ask: HTTPSRecordResolver.cpp:60-63 lets the
+// record be asked where FirstHopSSL() is true, which is the TLS to the HTTPS proxy there and EndToEndSSL() at the exit with no proxy.
+// Behind an HTTP or an HTTPS proxy only a tunnel (aCi->UsingConnect(), born in nsHttpConnectionInfo::Init) is resolved by the browser, which
+// every request behind a proxy of the session is; a plain-text request through a proxy that is not the session's sends the absolute URI to the
+// proxy, which resolves the name. Any other connection keeps aStrategy.
 nsIHttpChannelInternal::ProxyDNSStrategy StealthSpeculationDNSStrategy(const nsHttpConnectionInfo* aCi,
                                                                        nsIHttpChannelInternal::ProxyDNSStrategy aStrategy);
+
+// Any thread. True when a request through aCi is the SOCKS5 proxy of the session, with the lookup of its origin going to the DoH of the session: aCi
+// has a proxy, the proxy is SOCKS5 (nsProxyInfo::IsSOCKS5), its flags do not leave the name to the proxy
+// (nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST), and the browser resolves the origin with the DoH of the session
+// (SessionDoHResolves, the one judgement of a lookup, given the name, the attributes and the TRR mode of aCi: the list of the session is read there and nowhere else). There the
+// connection is made by Happy Eyeballs, which resolves the origin by the DoH of the session and connects through the SOCKS5 proxy to the address
+// of the answer, as a request with no proxy does. Null aCi, any other proxy (HTTP, HTTPS, SOCKS4, MASQUE, none) and any other lookup are false:
+// Mozilla's value stands.
+bool StealthHappyEyeballsThroughTheSessionProxy(const nsHttpConnectionInfo* aCi);
+
+// AltSvcMapping::GetConnectionInfo (AlternateServices.cpp:463), AltSvcCache::UpdateAltServiceMapping (:939) and
+// Http3FirstAltSvcMapping::GetConnectionInfo (:1188): whether the connection info they build has Happy Eyeballs. aProxy and aAttrs are the
+// parameters of the function, the ones the connection info is built from (nsHttpConnectionInfo::Init keeps them as they are); it has the default
+// TRR mode, where the rule of the lookup does not read the name. aMozilla is Mozilla's expression (the pref network.http.happy_eyeballs_enabled
+// and no proxy), returned as it is when it is true; otherwise true when the pref is on and aProxy is the SOCKS5 proxy of the session, with the
+// lookup of the origin going to the DoH of the session (the same decision as StealthHappyEyeballsThroughTheSessionProxy of that connection info).
+bool StealthHappyEyeballsWithProxy(nsProxyInfo* aProxy, const OriginAttributes& aAttrs, bool aMozilla);
+
+// nsHttpChannel::BeginConnect, canUseHappyEyeballs (nsHttpChannel.cpp:8365): whether the proxy of the request turns Happy Eyeballs off.
+// aMozilla is Mozilla's mProxyInfo, the proxy the request has (null: none). Mozilla's proxy turns it off except when it is the SOCKS5 proxy of
+// the session (StealthHappyEyeballsThroughTheSessionProxy of aCi, the connection info the request has). The rest of canUseHappyEyeballs is Mozilla's.
+bool StealthProxyTurnsHappyEyeballsOff(const nsHttpConnectionInfo* aCi, nsIProxyInfo* aMozilla);
+
+// HappyEyeballsConnectionAttempt::CreateHappyEyeballs (HappyEyeballsConnectionAttempt.cpp:190): whether the attempt prefers IPv4. aMozilla is Mozilla's
+// ShouldPreferIPv4DueToNoIPv6Connectivity() (the connectivity of this host). Through the SOCKS5 proxy of the session the connection leaves from
+// the exit, so the answer is that of the exit of the context: IPv4 is preferred when the exit has no IPv6 (StealthContextHasIPv6). Any other
+// connection keeps aMozilla.
+bool StealthPreferIPv4ForTheExit(const nsHttpConnectionInfo* aCi, bool aMozilla);
 
 // Pure. True when the speculative connection through aProxyInfo is the one of a user at the exit, who opens it: the lookup succeeded
 // (aStatus), the proxy is not "direct", and it is an HTTP, HTTPS, SOCKS5 or SOCKS4 proxy. A MASQUE proxy and no proxy are false:
@@ -223,11 +259,12 @@ already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionOfTheProxy(ns
                                                                               const mozilla::Maybe<mozilla::OriginAttributes>& aOriginAttributes);
 
 // Pure. Whether the speculative connection through a proxy asks the connection manager for the HTTPS record of the origin: ECH is on
-// (nsHttpHandler::EchConfigEnabled, as nsHttpHandler::SpeculativeConnectInternal has it) and the connection info is no tunnel (CONNECT) or
-// is a tunnel where the browser resolves the origin with the DoH of the session (the rule of StealthSpeculationDNSStrategy): there the
-// channel that follows asks for the record too (StealthChannelAsksForTheRecordInATunnel), so both sit under the same key. Any other
-// tunnel keeps the record off, as httpsRRAllowed of nsHttpChannel::BeginConnect does. aCi is the connection info
-// StealthSpeculativeConnectionOfTheProxy made.
+// (nsHttpHandler::EchConfigEnabled, as nsHttpHandler::SpeculativeConnectInternal has it), the connection info has no Happy Eyeballs (with it the
+// attempt of Happy Eyeballs asks for the record itself) and it is no tunnel (CONNECT) or
+// is a tunnel of the session that asks where the retail browser at the exit asks: the browser resolves the origin with the DoH of the session
+// and the origin is https (the same decision as StealthSpeculationDNSStrategy). There the channel that follows asks for the record too
+// (StealthChannelAsksForTheRecordInATunnel), so both sit under the same key. Any other tunnel keeps the record off, as httpsRRAllowed of
+// nsHttpChannel::BeginConnect does. aCi is the connection info StealthSpeculativeConnectionOfTheProxy made.
 bool StealthSpeculativeAsksForHTTPSRR(const nsHttpConnectionInfo* aCi);
 
 // IOServiceProxyCallback::OnProxyAvailable, first statement (the proxy of the speculative connection of the network service is known).
