@@ -72,6 +72,19 @@
   value: ""
   mirror: always
 
+# The user contexts whose proxy exit has no IPv4, written by Juggler: the twin
+# of the list above, with the same form and the same rules (decimal ids only,
+# "*" means nothing, only a context with a proxy of its own is looked up here,
+# any other takes the fact of the launch). A context is on at most one of the
+# two lists: an exit with neither family is no network. Empty = every proxied
+# exit has IPv4. The readers are netwerk/base/StealthExitFamily.cpp (the order
+# of a DNS record, the address of a CONNECT) and the server name of the DoH
+# (netwerk/dns/StealthSessionResolver.cpp).
+- name: network.trr.stealth.contexts-without-ipv4
+  type: DataMutexString
+  value: ""
+  mirror: always
+
 #---------------------------------------------------------------------------
 # Prefs starting with "stealthfox."
 #---------------------------------------------------------------------------

@@ -89,6 +89,11 @@ void StealthConnectSettle(nsHttpConnectionInfo* aCi, const nsACString& aLiteral)
 }
 
 bool StealthConnectSettleTrrServer(nsHttpConnectionInfo* aCi) {
+  // An exit with no IPv4 cannot reach the IPv4 address of the bootstrap pref: the CONNECT names the server.
+  if (StealthTrrServerNameGoesToTheExit(aCi->GetOrigin(), aCi->GetOriginAttributes().mUserContextId)) {
+    StealthConnectSettle(aCi, EmptyCString());
+    return false;
+  }
   nsAutoCString bootstrap;
   TRRService* service = TRRService::Get();
   const bool found = service && service->MaybeBootstrap(aCi->GetOrigin(), bootstrap);
@@ -135,13 +140,13 @@ class StealthConnectLookup final : public nsIDNSListener {
 NS_IMPL_ISUPPORTS(StealthConnectLookup, nsIDNSListener)
 
 // The address the CONNECT names: the first one of the record, in the order of the record, of a family the exit of the context has
-// (StealthContextHasIPv6). The rule is StealthNextAddrOfTheExit's: the lookup asks for A and AAAA as the retail does, so the record
+// (StealthContextHasIPv4, StealthContextHasIPv6). The rule is StealthNextAddrOfTheExit's: the lookup asks for A and AAAA as the retail does, so the record
 // can hold both, and the retail connects to the first address its host can reach. A record with no address is a name that does not
 // resolve; a record whose addresses are all of a family the exit does not have is a connection that is refused
 // (StealthNextAddrOfTheExit says it), as the retail refuses a name that has only an AAAA record on a host with no IPv6.
-nsresult ChooseConnectAddress(nsIDNSAddrRecord* aRecord, bool aExitHasIPv6, nsACString& aHost) {
+nsresult ChooseConnectAddress(nsIDNSAddrRecord* aRecord, bool aExitHasIPv4, bool aExitHasIPv6, nsACString& aHost) {
   NetAddr addr;
-  nsresult rv = StealthNextAddrOfTheExit(aRecord, 0, aExitHasIPv6, &addr);
+  nsresult rv = StealthNextAddrOfTheExit(aRecord, 0, aExitHasIPv4, aExitHasIPv6, &addr);
   if (rv == NS_ERROR_CONNECTION_REFUSED) {
     return rv;
   }
@@ -165,7 +170,8 @@ StealthConnectLookup::OnLookupComplete(nsICancelable* aRequest, nsIDNSRecord* aR
   nsAutoCString host;
   if (NS_SUCCEEDED(rv)) {
     nsCOMPtr<nsIDNSAddrRecord> addrRecord = do_QueryInterface(aRec);
-    rv = addrRecord ? ChooseConnectAddress(addrRecord, StealthContextHasIPv6(mCi->GetOriginAttributes().mUserContextId), host)
+    const uint32_t contextId = mCi->GetOriginAttributes().mUserContextId;
+    rv = addrRecord ? ChooseConnectAddress(addrRecord, StealthContextHasIPv4(contextId), StealthContextHasIPv6(contextId), host)
                     : NS_ERROR_UNKNOWN_HOST;
   }
   // A record without an address is a name that does not resolve, whatever the service called it.

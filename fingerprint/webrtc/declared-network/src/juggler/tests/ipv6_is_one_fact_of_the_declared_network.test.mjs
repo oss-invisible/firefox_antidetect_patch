@@ -90,7 +90,15 @@ test('the accessor of the launch is the parser\'s own answer, with no second rea
   const launch = body(impl, 'bool StealthLaunchHasIPv6From(const char* aDeclaration) {');
   assert.match(launch, /nr_stealth_declared_has_ipv6\(aDeclaration, &has\)/);
   assert.doesNotMatch(launch, /strstr|strcmp|strchr|"v6"/);
-  assert.equal((impl.match(/getenv\(/g) || []).length, 1);
+  // Each fact has its one variable, read once: the IPv6 of the exit from the declared network, the IPv4 from its own, and no other
+  // getenv in the file.
+  assert.equal((impl.match(/getenv\("STEALTHFOX_WEBRTC_NETWORK"\)/g) || []).length, 1);
+  assert.equal((impl.match(/getenv\("STEALTHFOX_EXIT_HAS_NO_IPV4"\)/g) || []).length, 1);
+  assert.equal((impl.match(/getenv\(/g) || []).length, 2);
+  // The IPv4 of the launch is the value of its own variable: the function reads no declaration of the network.
+  const ipv4 = body(impl, 'bool StealthLaunchHasIPv4From(const char* aHasNoIPv4) {');
+  assert.doesNotMatch(ipv4, /nr_stealth_declared|STEALTHFOX_WEBRTC_NETWORK/);
+  assert.doesNotMatch(read(NETWORK + '.cpp') + read(NETWORK + '.h'), /nr_stealth_declared_has_ipv4/);
 });
 
 test('nsIOService has no hook of the declared network: the hook is gone with the pref it wrote', () => {

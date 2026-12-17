@@ -22,7 +22,7 @@ const HOOK = 'STEALTH-HOOK(network/doh)';
 test('the filter answers per userContextId of the load info of the channel', () => {
   const text = read('juggler/TargetRegistry.js');
   assert.match(text, /const originAttributes = channel\.loadInfo && channel\.loadInfo\.originAttributes;/);
-  assert.match(text, /originAttributes \? originAttributes\.userContextId : undefined/);
+  assert.match(text, /originAttributes \? originAttributes\.userContextId : 0;/);
 });
 
 test('the context of the lookup travels in a message of ours; the message of Mozilla keeps its parameters', () => {

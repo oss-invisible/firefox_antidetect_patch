@@ -325,6 +325,7 @@ test('the order of the answer of a lookup of the session is made where the answe
   const hook = body(dns, 'already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(');
   assert.match(hook, /StealthSessionContextOfLookup\(/);
   assert.match(hook, /StealthContextHasIPv6\(/);
+  assert.match(hook, /StealthContextHasIPv4\(/);
   assert.match(hook, /StealthExitFamilyFirst\(/);
   assert.match(hook, /aInfo->Build\(\)/);
   assert.match(hook, /builder\.SetAddresses\(/);
@@ -339,9 +340,9 @@ test('the order of the answer of a lookup of the session is made where the answe
   assert.equal((family.match(/raw\.family == AF_INET\b/g) || []).length, 1);
   assert.doesNotMatch(read('netwerk/protocol/http/StealthConnectTarget.cpp'), /raw\.family == AF_INET\b/);
   assert.doesNotMatch(impl, /raw\.family == AF_INET\b/);
-  assert.match(read('netwerk/protocol/http/StealthConnectTarget.cpp'), /StealthNextAddrOfTheExit\(aRecord, 0, aExitHasIPv6, &addr\)/);
-  assert.match(body(family, 'nsresult StealthNextAddrOfTheExit('), /StealthExitHasFamilyOf\(addr, aExitHasIPv6\)/);
-  assert.match(body(family, 'bool StealthExitFamilyFirst('), /StealthExitHasFamilyOf\(addr, aExitHasIPv6\)/);
+  assert.match(read('netwerk/protocol/http/StealthConnectTarget.cpp'), /StealthNextAddrOfTheExit\(aRecord, 0, aExitHasIPv4, aExitHasIPv6, &addr\)/);
+  assert.match(body(family, 'nsresult StealthNextAddrOfTheExit('), /StealthExitHasFamilyOf\(addr, aExitHasIPv4, aExitHasIPv6\)/);
+  assert.match(body(family, 'bool StealthExitFamilyFirst('), /StealthExitHasFamilyOf\(addr, aExitHasIPv4, aExitHasIPv6\)/);
   // The header of the rule does not include DNS.h (it comes after the nICEr headers in StealthExitReflex.cpp).
   assert.doesNotMatch(read('netwerk/base/StealthExitFamily.h'), /#include "mozilla\/net\/DNS\.h"/);
   // The gtest runs them in the suite the candidate selects.

@@ -10,6 +10,8 @@
 // candidate's gtest filter runs.
 
 #include "../../base/StealthExitFamily.h"
+#include <initializer_list>
+
 #include "StealthSessionResolver.h"
 #include "TRRLoadInfo.h"
 #include "TRRQuery.h"
@@ -21,6 +23,7 @@
 #include "mozilla/Preferences.h"
 #include "mozilla/SpinEventLoopUntil.h"
 #include "mozilla/gtest/MozAssertions.h"
+#include "mozilla/net/DNS.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsCOMPtr.h"
 #include "nsHostRecord.h"
@@ -574,6 +577,90 @@ TEST(TestStealthSessionResolver, OneDecisionSaysWhetherALookupGoesToTheSessionsD
   EXPECT_TRUE(goesToDoH("doh.stealth-session.example"_ns, listed, byDefault))
       << "the same name asked for in the default mode is the session's";
   EXPECT_FALSE(goesToDoH("doh.stealth-session.example"_ns, unlisted, disabled));
+}
+
+namespace {
+
+// An AddrInfo of the TRR type with the addresses given, as TRR.cpp builds the one of an answer of the DoH.
+already_AddRefed<AddrInfo> AddrInfoOf(std::initializer_list<const char*> aTexts) {
+  nsTArray<NetAddr> addresses;
+  for (const char* text : aTexts) {
+    NetAddr addr;
+    EXPECT_TRUE(NS_SUCCEEDED(addr.InitFromString(nsDependentCString(text), 0))) << text;
+    addresses.AppendElement(addr);
+  }
+  return do_AddRef(new AddrInfo("order.test"_ns, DNSResolverType::TRR, TRRTYPE_A, std::move(addresses), 60));
+}
+
+// The family of each address of a record, in its order: 4 for IPv4 and 6 for IPv6.
+nsCString FamiliesOf(AddrInfo* aInfo) {
+  nsCString families;
+  for (const NetAddr& addr : aInfo->Addresses()) {
+    families.Append(addr.raw.family == AF_INET6 ? '6' : '4');
+  }
+  return families;
+}
+
+}  // namespace
+
+// The record a lookup of the session finishes with is ordered by the two facts of the exit of its context: an exit with no IPv6 puts the
+// IPv4 addresses first, and an exit with no IPv4 puts the IPv6 addresses first, as the resolver of the OS of a host with a single family
+// gives the addresses it can reach first. Context 6 has a proxy of its own and is on the list of the exits without IPv4, context 7 has a
+// proxy of its own and both families. The record of 6, [IPv4, IPv6], ends as [IPv6, IPv4] (red on the code that does not know the list,
+// which leaves it as it came); the record of 7 is the same AddrInfo, untouched (the negative control, green on the old code too).
+TEST(TestStealthSessionResolver, AnExitWithoutIPv4FinishesALookupWithTheIPv6AddressesFirst)
+{
+  CStringPrefRestorer proxied("network.trr.stealth.contexts");
+  CStringPrefRestorer withoutIPv6Pref("network.trr.stealth.contexts-without-ipv6");
+  CStringPrefRestorer withoutIPv4Pref("network.trr.stealth.contexts-without-ipv4");
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", ""_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv4", "6"_ns), NS_OK);
+
+  RefPtr<AddrInfo> before = AddrInfoOf({"192.0.2.4", "2606:4700:4700::1111"});
+  RefPtr<AddrInfo> without =
+      StealthSessionOrderOfTheExit(nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=6"_ns, before);
+  ASSERT_TRUE(without);
+  EXPECT_STREQ(FamiliesOf(without).get(), "64") << "the IPv6 address of the record of an exit with no IPv4 comes first";
+  // The record that was replaced is as it was.
+  EXPECT_STREQ(FamiliesOf(before).get(), "46");
+
+  // The negative control: an exit with both families keeps the record as it came.
+  RefPtr<AddrInfo> with = StealthSessionOrderOfTheExit(nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=7"_ns, before);
+  EXPECT_EQ(with.get(), before.get());
+  EXPECT_STREQ(FamiliesOf(with).get(), "46");
+  // A record already in the order of the exit with no IPv4 is left as it is.
+  RefPtr<AddrInfo> ordered = AddrInfoOf({"2606:4700:4700::1111", "192.0.2.4"});
+  RefPtr<AddrInfo> orderedAfter =
+      StealthSessionOrderOfTheExit(nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=6"_ns, ordered);
+  EXPECT_EQ(orderedAfter.get(), ordered.get());
+}
+
+// The name of the DoH server goes to the exit when the exit of the context has no IPv4 (StealthTrrServerNameGoesToTheExit): the one rule
+// the CONNECT of the browser and the proxy filter of Juggler ask. It is true for the host of the server of the DoH, compared without
+// case, of a context with a proxy of its own whose exit has no IPv4; false for any other host and for a context whose exit has IPv4.
+// A context with no proxy of its own takes the fact of the launch, and the list of the exits without IPv4 says nothing
+// for it.
+TEST(TestStealthSessionResolver, TheNameOfTheDohServerGoesToTheExitOnlyWhenTheExitHasNoIPv4)
+{
+  CStringPrefRestorer proxied("network.trr.stealth.contexts");
+  CStringPrefRestorer withoutIPv4Pref("network.trr.stealth.contexts-without-ipv4");
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv4", "6,3"_ns), NS_OK);
+  nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
+  ASSERT_TRUE(dns);
+  TRRServerURIRestorer serverURI(dns);
+  ASSERT_NS_SUCCEEDED(dns->SetDetectedTrrURI("https://doh.stealth-session.example/dns-query"_ns));
+
+  EXPECT_TRUE(StealthTrrServerNameGoesToTheExit("doh.stealth-session.example"_ns, 6));
+  EXPECT_TRUE(StealthTrrServerNameGoesToTheExit("DOH.stealth-session.example"_ns, 6)) << "compared without case";
+  EXPECT_FALSE(StealthTrrServerNameGoesToTheExit("a.test"_ns, 6)) << "only the server of the DoH";
+  EXPECT_FALSE(StealthTrrServerNameGoesToTheExit("doh.stealth-session.example"_ns, 7)) << "an exit with IPv4";
+  // Context 3 is on the second list only: it has no proxy of its own, so the launch decides.
+  EXPECT_EQ(StealthTrrServerNameGoesToTheExit("doh.stealth-session.example"_ns, 3), !StealthLaunchExitHasIPv4());
+  // The premise of the rows above: the fact of the exit of each context, as the rule reads it.
+  EXPECT_FALSE(StealthContextHasIPv4(6));
+  EXPECT_TRUE(StealthContextHasIPv4(7));
 }
 
 // The hook of nsHostResolver::DetachCallback (STEALTH-HOOK(network/doh)): a lookup of a context whose exit has no IPv6 is made with

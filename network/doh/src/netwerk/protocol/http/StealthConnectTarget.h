@@ -134,7 +134,8 @@ nsCString StealthConnectTrrLiteral(bool aFound, const nsACString& aBootstrap);
 void StealthConnectSettle(nsHttpConnectionInfo* aCi, const nsACString& aLiteral);
 
 // Settles the connection info of a DoH server connection with network.trr.bootstrapAddr when the service has it for the server,
-// with nothing otherwise. No lookup. Returns true when a literal was found.
+// with nothing otherwise, and with nothing when the exit of the context has no IPv4 and the origin is the server
+// (StealthTrrServerNameGoesToTheExit: the CONNECT names it). No lookup. Returns true when a literal was found.
 bool StealthConnectSettleTrrServer(nsHttpConnectionInfo* aCi);
 
 // Starts the lookup of the origin of aCi, with the attributes of the connection info and StealthConnectDnsFlags(aCaps, ...). When

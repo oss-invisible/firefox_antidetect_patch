@@ -78,6 +78,20 @@ bool StealthContextHasProxy(uint32_t aUserContextId, const nsACString& aList);
 bool StealthContextIsListed(uint32_t aUserContextId, const nsACString& aList);
 
 /**
+ * The one rule of the name of the DoH server on an exit with no IPv4: true when
+ * aHost is the host of the DoH server (the one TRRService::MaybeBootstrap reads
+ * from the service's URI) and the exit of the context aUserContextId has no
+ * IPv4 (StealthContextHasIPv4). The address the server has in the
+ * network.trr.bootstrapAddr pref is an IPv4 address, which such an exit cannot
+ * reach, so the name goes to the exit: the CONNECT names the server
+ * (StealthConnectSettleTrrServer) and the proxy filter of Juggler leaves the
+ * name to the proxy (nsIJugglerExitReflex.trrServerNameGoesToTheExit). False
+ * with no TRR service in this process. Any thread.
+ */
+bool StealthTrrServerNameGoesToTheExit(const nsACString& aHost,
+                                       uint32_t aUserContextId);
+
+/**
  * The flags a lookup enters the host resolver with, pure: its TRR mode bits
  * are TRR_ONLY when aContextHasProxy and "TRR disabled" otherwise, every other
  * flag stays. When aHostIsTRRServer says the name is the DoH server's own, the
@@ -118,8 +132,8 @@ bool StealthLookupGoesToSessionDoH(const nsACString& aHost,
  * StealthFlagsFollowSession(aHost, aAttrs, *aFlags)). The session never
  * narrows the family of a lookup: *aAf is never written, and a lookup asks for
  * the family its caller gave, as the retail does (TRRQuery asks for A and AAAA).
- * Whether the exit of the context has IPv6 orders only the finished record of a
- * lookup of the session (StealthSessionOrderOfTheExit), never what the lookup
+ * Whether the exit of the context has IPv6, or IPv4, orders only the finished
+ * record of a lookup of the session (StealthSessionOrderOfTheExit), never what the lookup
  * asks. aType and aAf stay in the signature as the contract of the two lines of
  * the hook, which pass them.
  */
@@ -154,7 +168,7 @@ Maybe<uint32_t> StealthSessionContextOfLookup(nsIRequest::TRRMode aMode,
  * Every consumer of the record reads the order from here: the UDP socket of
  * HTTP/3 (HttpConnectionUDP::Init takes the first address), the TCP connect
  * and the CONNECT through a proxy. aInfo is the answer as it came.
- * A lookup that is not the session's, an exit with IPv6, an answer of fewer
+ * A lookup that is not the session's, an exit with both families, an answer of fewer
  * than two addresses or one already in that order is returned as it is, the
  * same AddrInfo (nullptr for nullptr). When the order changes, the result is a
  * new AddrInfo with the addresses in the new order, as the resolver does for

@@ -122,17 +122,26 @@ static int ParseNetwork(const char* aDecl, nr_local_addr* aAddrs, int aMaxAddrs,
       (strcmp(v6, "0") && strcmp(v6, "1"))) {
     return Fail(aLog, aDecl, "malformed", aCount);
   }
-  nr_local_addr entries[kMaxDeclared];
-  if (Fill(v4, 0, &entries[0]) || !IsPlausiblePrivateV4(entries[0].addr)) {
-    return Fail(aLog, aDecl, "not a private IPv4 address of a LAN", aCount);
+  // "v4=none" declares an exit with no IPv4: no IPv4 entry. An exit with neither family is no network.
+  bool hasV4 = strcmp(v4, "none") != 0;
+  bool hasV6 = !strcmp(v6, "1");
+  if (!hasV4 && !hasV6) {
+    return Fail(aLog, aDecl, "no address family", aCount);
   }
-  int n = 1;
-  if (!strcmp(v6, "1")) {
+  nr_local_addr entries[kMaxDeclared];
+  int n = 0;
+  if (hasV4) {
+    if (Fill(v4, 0, &entries[0]) || !IsPlausiblePrivateV4(entries[0].addr)) {
+      return Fail(aLog, aDecl, "not a private IPv4 address of a LAN", aCount);
+    }
+    n = 1;
+  }
+  if (hasV6) {
     // The address is not declared: the exit has it, and the context that gathers takes it from the exit (StealthExitReflex.cpp).
-    if (Fill(kUnspecifiedV6, NR_ADDR_FLAG_TEMPORARY, &entries[1])) {
+    if (Fill(kUnspecifiedV6, NR_ADDR_FLAG_TEMPORARY, &entries[n])) {
       return Fail(aLog, aDecl, "IPv6 placeholder", aCount);
     }
-    n = 2;
+    ++n;
   }
   if (aMaxAddrs < n) {
     return Fail(aLog, aDecl, "no room", aCount);
@@ -157,7 +166,10 @@ extern "C" int nr_stealth_declared_has_ipv6(const char* aDecl, int* aHas) {
   if (ParseNetwork(aDecl, addrs, kMaxDeclared, &count, false)) {
     return R_NOT_FOUND;
   }
-  *aHas = count == 2;  // the IPv4 entry and the IPv6 one
+  *aHas = 0;
+  for (int i = 0; i < count; ++i) {
+    *aHas = *aHas || addrs[i].addr.ip_version == NR_IPV6;
+  }
   return 0;
 }
 

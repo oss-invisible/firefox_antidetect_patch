@@ -15,7 +15,7 @@ const {setTimeout} = ChromeUtils.importESModule('resource://gre/modules/Timer.sy
 const {StealthCursor} = ChromeUtils.importESModule('resource://gre/modules/juggler/StealthCursor.js');
 const {ContentMux} = ChromeUtils.importESModule('resource://gre/modules/juggler/ContentMux.js');
 const {GoneContexts} = ChromeUtils.importESModule('resource://gre/modules/juggler/GoneContexts.js');
-const {newProxyInfoFor, proxyForHost} = ChromeUtils.importESModule('resource://gre/modules/juggler/SessionRoute.js');
+const {newProxyInfoFor, proxyForHost, proxyLeavesNamesToTheExit} = ChromeUtils.importESModule('resource://gre/modules/juggler/SessionRoute.js');
 const {syncTrrPrefs} = ChromeUtils.importESModule('resource://gre/modules/juggler/TrrPrefs.js');
 const {Preferences} = ChromeUtils.importESModule("resource://gre/modules/Preferences.sys.mjs");
 const {ContextualIdentityService} = ChromeUtils.importESModule("moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs");
@@ -90,6 +90,14 @@ function declareUdpRoad(road, userContextId) {
     return Promise.resolve();
   }
   return Promise.resolve(declared).then(() => {}, e => Components.utils.reportError(e));
+}
+
+// The user context of the request of a channel: the one in its origin attributes, 0 when it has none. A channel always has a loadInfo
+// (netwerk/base/nsIChannel.idl) and the default OriginAttributes are context 0, Gecko's default context; so the filter (getProxyInfo)
+// and the engine (dohNameGoesToTheExit) read ONE context for a request, from this one function.
+function userContextIdOf(channel) {
+  const originAttributes = channel.loadInfo && channel.loadInfo.originAttributes;
+  return originAttributes ? originAttributes.userContextId : 0;
 }
 
 // A root is told apart by its page and by its browsing context.
@@ -642,8 +650,32 @@ export class TargetRegistry {
   }
 
   getProxyInfo(channel) {
-    const originAttributes = channel.loadInfo && channel.loadInfo.originAttributes;
-    return this.proxyFor(channel.URI.host, originAttributes ? originAttributes.userContextId : undefined);
+    return this.proxyFor(channel.URI.host, userContextIdOf(channel));
+  }
+
+  /**
+   * Whether `channel` is a request for the name of the DoH server of a context whose exit has no IPv4, and `record` (what
+   * `getProxyInfo` answered for it) is a SOCKS proxy: then the filter answers with the proxy info that leaves the name to the
+   * proxy (SessionRoute.newProxyInfoForTheName), because the literal necko would connect to by itself is an IPv4 one and that exit
+   * refuses it. Whether the channel is that request is the engine's to say (nsIJugglerExitReflex.trrServerNameGoesToTheExit: the
+   * single decision of the resolver, RouteOfLookup in StealthSessionResolver.cpp, where the DoH request asks for the name of its
+   * server with TRR disabled and HostIsTRRServer compares the ASCII host of the URI without case; and the family of the exit of
+   * the context or of the launch); nothing here names the server or reads a pref for it. An http or https proxy is never asked:
+   * the engine tunnels by name there. A service that is missing, or throws, is no: the request keeps the answer it always had,
+   * and never turns DIRECT.
+   */
+  dohNameGoesToTheExit(channel, record) {
+    const service = exitReflexService();
+    if (!service)
+      return false;
+    try {
+      if (!proxyLeavesNamesToTheExit(record))
+        return false;
+      return service.trrServerNameGoesToTheExit(channel.URI.host, userContextIdOf(channel)) === true;
+    } catch (e) {
+      Components.utils.reportError(e);
+      return false;
+    }
   }
 
   /**
@@ -652,8 +684,9 @@ export class TargetRegistry {
    * `getProxyInfo`, for every request of the session, and TelemetrySend for
    * the pingsender background task it starts at exit (B266), which must leave
    * by the road the browser's own request to that host would have taken. A
-   * request with no origin attributes has no context and takes the browser's
-   * proxy, as it always did.
+   * caller that has no context to give (TelemetrySend, which passes `undefined`)
+   * takes the browser's proxy, as it always did; a channel always has one
+   * (`userContextIdOf`: 0, the default context, when it has no origin attributes).
    */
   proxyFor(host, userContextId) {
     return proxyForHost(this.proxyRecordFor(userContextId), host);
@@ -1676,8 +1709,8 @@ class BrowserContext {
     newProxyInfoFor(proxy);
     // Clear AuthCache.
     Services.obs.notifyObservers(null, "net:clear-active-logins");
-    // The record is kept whole, `v6` (does the exit of this proxy have IPv6) with it: TrrPrefs.js publishes it with the list of the
-    // contexts that have a proxy, and GoneContexts keeps it when the context ends.
+    // The record is kept whole, `v6` (does the exit of this proxy have IPv6) and `v4` (IPv4; absent means it has) with it: TrrPrefs.js
+    // publishes both with the list of the contexts that have a proxy, and GoneContexts keeps them when the context ends.
     const previous = this._proxy;
     this._proxy = proxy;
     try {

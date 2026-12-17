@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Whether the exit of a context has IPv6 is one fact: the launch's for a
+// Whether the exit of a context has IPv6, and whether it has IPv4, are two facts: the launch's for a
 // context that goes out of this machine, the proxy's for a context that has one.
 // The tables are those of the pure functions (the lists as strings, the fact of
 // the launch as a bool) and of the pref reader around them. The suite is
@@ -37,20 +37,27 @@ namespace {
 constexpr const char* kWithProxy = "network.trr.stealth.contexts";
 constexpr const char* kWithoutIPv6 =
     "network.trr.stealth.contexts-without-ipv6";
+constexpr const char* kWithoutIPv4 =
+    "network.trr.stealth.contexts-without-ipv4";
 
-// The two lists as they were, put back at the end of a test.
+// The three lists as they were, put back at the end of a test.
 struct ContextLists {
   nsAutoCString mWithProxy;
   nsAutoCString mWithoutIPv6;
+  nsAutoCString mWithoutIPv4;
   bool mHadWithProxy;
   bool mHadWithoutIPv6;
+  bool mHadWithoutIPv4;
   ContextLists()
       : mHadWithProxy(NS_SUCCEEDED(Preferences::GetCString(kWithProxy, mWithProxy))),
         mHadWithoutIPv6(
-            NS_SUCCEEDED(Preferences::GetCString(kWithoutIPv6, mWithoutIPv6))) {}
+            NS_SUCCEEDED(Preferences::GetCString(kWithoutIPv6, mWithoutIPv6))),
+        mHadWithoutIPv4(
+            NS_SUCCEEDED(Preferences::GetCString(kWithoutIPv4, mWithoutIPv4))) {}
   ~ContextLists() {
     Put(kWithProxy, mHadWithProxy, mWithProxy);
     Put(kWithoutIPv6, mHadWithoutIPv6, mWithoutIPv6);
+    Put(kWithoutIPv4, mHadWithoutIPv4, mWithoutIPv4);
   }
   static void Put(const char* aName, bool aHad, const nsACString& aValue) {
     if (aHad) {
@@ -134,6 +141,102 @@ TEST(StealthDeclaredNetwork, TheExitOfAContextIsTheProxysOrTheLaunchs)
         << "] without IPv6 [" << row.mWithoutIPv6 << "] launch "
         << row.mLaunchHasIPv6;
   }
+}
+
+namespace {
+
+// The twin of the table above, for IPv4: the rows of the same shape, with the list of the exits without IPv4.
+const Row kRows4[] = {
+    // Nothing declared in the lists: the launch decides, for every context.
+    {0, "", "", true, true},
+    {0, "", "", false, false},
+    {7, "", "", false, false},
+    // The list of the contexts without IPv4 says nothing for a context that has no proxy.
+    {7, "", "7", true, true},
+    {7, "", "7", false, false},
+    {7, "", "*", true, true},
+    // A proxied context: IPv4 unless it is on the second list, whatever the launch has.
+    {7, "7", "", true, true},
+    {7, "7", "", false, true},
+    {7, "7", "7", true, false},
+    {7, "7", "7", false, false},
+    {8, "7", "7", true, true},
+    {8, "7", "7", false, false},
+    {7, "7,8", "8", false, true},
+    {8, "7,8", "8", true, false},
+    // "*" is the proxy of the launch, no context's own: the launch's fact, whatever the star and the second list say.
+    {7, "*", "", false, false},
+    {7, "*", "7", false, false},
+    {7, "*", "*", true, true},
+    {7, "*,7", "7", true, false},
+    {7, "*,7", "*", false, true},
+    {8, "*,7", "7", false, false},
+    // The default context is "0" in a list; garbage is ignored.
+    {0, "0", "0", true, false},
+    {7, "7", "x,y,07", true, true},
+};
+
+}  // namespace
+
+TEST(StealthDeclaredNetwork, TheIPv4OfTheExitOfAContextIsTheProxysOrTheLaunchs)
+{
+  for (const Row& row : kRows4) {
+    EXPECT_EQ(StealthExitHasIPv4(row.mContext, nsDependentCString(row.mWithProxy),
+                                 nsDependentCString(row.mWithoutIPv6),
+                                 row.mLaunchHasIPv6),
+              row.mExpected)
+        << "context " << row.mContext << " proxies [" << row.mWithProxy
+        << "] without IPv4 [" << row.mWithoutIPv6 << "] launch "
+        << row.mLaunchHasIPv6;
+  }
+}
+
+// The IPv4 of the launch's exit is a fact of its own: the value of STEALTHFOX_EXIT_HAS_NO_IPV4 is the only input
+// (StealthLaunchHasIPv4From takes it, nullptr when the variable is absent), and the declared network of WebRTC, which says
+// only what the interface list of WebRTC holds, is not. Red on the old code, which took the argument for a declaration of the
+// network and parsed it: "1" is no declaration, so it answered true and the first assertion below failed.
+TEST(StealthDeclaredNetwork, TheFactOfTheLaunchHasIPv4IsItsOwnVariableAndNotTheDeclaration)
+{
+  // The variable at "1" (exactly): the exit has no IPv4, whatever the declaration of the network holds. "v4=10.0.0.5;v6=1" is a
+  // declaration the parser accepts with an IPv4 interface; it is not an input of the fact, and the fact of IPv6 reads it alone.
+  EXPECT_FALSE(StealthLaunchHasIPv4From("1"));
+#ifdef MOZ_WEBRTC
+  EXPECT_TRUE(StealthLaunchHasIPv6From("v4=10.0.0.5;v6=1"));
+  // The declaration of a house with IPv6 only ("v4=none") does not say the exit has no IPv4: only the variable does.
+  EXPECT_TRUE(StealthLaunchHasIPv6From("v4=none;v6=1"));
+#endif
+  // Without the variable the exit has IPv4: a browser run by hand, or by a client that does not know the field, is a retail one.
+  EXPECT_TRUE(StealthLaunchHasIPv4From(nullptr));
+  // Only the one word "1" says it: an empty value, "0" and any other text are an exit with IPv4.
+  EXPECT_TRUE(StealthLaunchHasIPv4From(""));
+  EXPECT_TRUE(StealthLaunchHasIPv4From("0"));
+  EXPECT_TRUE(StealthLaunchHasIPv4From("true"));
+  EXPECT_TRUE(StealthLaunchHasIPv4From("11"));
+  EXPECT_TRUE(StealthLaunchHasIPv4From(" 1"));
+  EXPECT_TRUE(StealthLaunchHasIPv4From("v4=none;v6=1"));
+}
+
+TEST(StealthDeclaredNetwork, TheContextHasIPv4IsReadFromTheTwoPrefs)
+{
+  ContextLists restore;
+  ASSERT_EQ(Preferences::SetCString(kWithProxy, "7,8"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString(kWithoutIPv4, "8"_ns), NS_OK);
+  EXPECT_TRUE(StealthContextHasIPv4(7));
+  EXPECT_FALSE(StealthContextHasIPv4(8));
+  // A context with no proxy of its own goes out with the launch.
+  EXPECT_EQ(StealthContextHasIPv4(3), StealthLaunchExitHasIPv4());
+  // The list of the exits without IPv4 is read per call, and the IPv6 list says nothing about IPv4.
+  ASSERT_EQ(Preferences::SetCString(kWithoutIPv4, "7,8"_ns), NS_OK);
+  EXPECT_FALSE(StealthContextHasIPv4(7));
+  ASSERT_EQ(Preferences::SetCString(kWithoutIPv6, "7"_ns), NS_OK);
+  EXPECT_FALSE(StealthContextHasIPv4(7));
+  ASSERT_EQ(Preferences::SetCString(kWithoutIPv4, ""_ns), NS_OK);
+  EXPECT_TRUE(StealthContextHasIPv4(7));
+  EXPECT_FALSE(StealthContextHasIPv6(7));
+  // With no list of proxies the second list says nothing.
+  ASSERT_EQ(Preferences::SetCString(kWithoutIPv4, "7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString(kWithProxy, ""_ns), NS_OK);
+  EXPECT_EQ(StealthContextHasIPv4(7), StealthLaunchExitHasIPv4());
 }
 
 TEST(StealthDeclaredNetwork, OnlyAnIdIsAContextsOwnProxy)
@@ -511,10 +614,10 @@ TEST(StealthDeclaredNetwork, TheAddressAConnectionTakesIsTheFirstOfTheRecordOfAF
   NetAddr v4 = PeerAt("203.0.113.7");
   NetAddr v6 = PeerAt("2001:db8::7");
   // The family a host can reach: IPv4 always, IPv6 only where the exit has it.
-  EXPECT_TRUE(StealthExitHasFamilyOf(v4, true));
-  EXPECT_TRUE(StealthExitHasFamilyOf(v4, false));
-  EXPECT_TRUE(StealthExitHasFamilyOf(v6, true));
-  EXPECT_FALSE(StealthExitHasFamilyOf(v6, false));
+  EXPECT_TRUE(StealthExitHasFamilyOf(v4, true, true));
+  EXPECT_TRUE(StealthExitHasFamilyOf(v4, true, false));
+  EXPECT_TRUE(StealthExitHasFamilyOf(v6, true, true));
+  EXPECT_FALSE(StealthExitHasFamilyOf(v6, true, false));
 
   NetAddr got;
   // IPv6 first in the record, an exit with no IPv6: the first IPv4 address, with
@@ -522,7 +625,7 @@ TEST(StealthDeclaredNetwork, TheAddressAConnectionTakesIsTheFirstOfTheRecordOfAF
   {
     RefPtr<FakeAddrRecord> record =
         new FakeAddrRecord({"2001:db8::7", "203.0.113.7"});
-    ASSERT_EQ(StealthNextAddrOfTheExit(record, 443, false, &got), NS_OK);
+    ASSERT_EQ(StealthNextAddrOfTheExit(record, 443, true, false, &got), NS_OK);
     EXPECT_EQ(got.raw.family, AF_INET);
     EXPECT_STREQ(TextOf(got).get(), "203.0.113.7");
     EXPECT_EQ(PortOf(got), 443);
@@ -531,7 +634,7 @@ TEST(StealthDeclaredNetwork, TheAddressAConnectionTakesIsTheFirstOfTheRecordOfAF
   {
     RefPtr<FakeAddrRecord> record =
         new FakeAddrRecord({"2001:db8::7", "203.0.113.7"});
-    ASSERT_EQ(StealthNextAddrOfTheExit(record, 443, true, &got), NS_OK);
+    ASSERT_EQ(StealthNextAddrOfTheExit(record, 443, true, true, &got), NS_OK);
     EXPECT_EQ(got.raw.family, AF_INET6);
     EXPECT_STREQ(TextOf(got).get(), "2001:db8::7");
     EXPECT_EQ(PortOf(got), 443);
@@ -540,26 +643,26 @@ TEST(StealthDeclaredNetwork, TheAddressAConnectionTakesIsTheFirstOfTheRecordOfAF
   {
     RefPtr<FakeAddrRecord> record =
         new FakeAddrRecord({"203.0.113.8", "2001:db8::8"});
-    ASSERT_EQ(StealthNextAddrOfTheExit(record, 443, false, &got), NS_OK);
+    ASSERT_EQ(StealthNextAddrOfTheExit(record, 443, true, false, &got), NS_OK);
     EXPECT_STREQ(TextOf(got).get(), "203.0.113.8");
   }
   // Only IPv6 in the record: an exit with no IPv6 refuses it (the retail host
   // has no route to it), an exit with IPv6 takes it.
   {
     RefPtr<FakeAddrRecord> record = new FakeAddrRecord({"2001:db8::9"});
-    EXPECT_EQ(StealthNextAddrOfTheExit(record, 443, false, &got),
+    EXPECT_EQ(StealthNextAddrOfTheExit(record, 443, true, false, &got),
               NS_ERROR_CONNECTION_REFUSED);
   }
   {
     RefPtr<FakeAddrRecord> record = new FakeAddrRecord({"2001:db8::9"});
-    ASSERT_EQ(StealthNextAddrOfTheExit(record, 443, true, &got), NS_OK);
+    ASSERT_EQ(StealthNextAddrOfTheExit(record, 443, true, true, &got), NS_OK);
     EXPECT_STREQ(TextOf(got).get(), "2001:db8::9");
   }
   // A record with no address is no refusal: the name does not resolve.
   {
     RefPtr<FakeAddrRecord> record =
         new FakeAddrRecord(std::initializer_list<const char*>{});
-    nsresult rv = StealthNextAddrOfTheExit(record, 443, false, &got);
+    nsresult rv = StealthNextAddrOfTheExit(record, 443, true, false, &got);
     EXPECT_TRUE(NS_FAILED(rv));
     EXPECT_NE(rv, NS_ERROR_CONNECTION_REFUSED);
   }
@@ -624,7 +727,7 @@ TEST(StealthDeclaredNetwork, TheExitFamilyFirstIsAStablePartition)
   {
     nsTArray<NetAddr> in = listOf({v6a, v4a, v6b, v4b});
     nsTArray<NetAddr> out;
-    ASSERT_TRUE(StealthExitFamilyFirst(in, false, &out));
+    ASSERT_TRUE(StealthExitFamilyFirst(in, true, false, &out));
     ASSERT_EQ(out.Length(), 4u);
     EXPECT_TRUE(out[0] == v4a);
     EXPECT_TRUE(out[1] == v4b);
@@ -640,7 +743,7 @@ TEST(StealthDeclaredNetwork, TheExitFamilyFirstIsAStablePartition)
     nsTArray<NetAddr> in = listOf({v6a, v4a, v6b, v4b});
     nsTArray<NetAddr> out;
     out.AppendElement(v4a);
-    EXPECT_FALSE(StealthExitFamilyFirst(in, true, &out));
+    EXPECT_FALSE(StealthExitFamilyFirst(in, true, true, &out));
     ASSERT_EQ(out.Length(), 1u) << "*aOut is left alone when the order stays";
     EXPECT_TRUE(out[0] == v4a);
   }
@@ -648,16 +751,90 @@ TEST(StealthDeclaredNetwork, TheExitFamilyFirstIsAStablePartition)
   {
     nsTArray<NetAddr> in = listOf({v4a, v6a});
     nsTArray<NetAddr> out;
-    EXPECT_FALSE(StealthExitFamilyFirst(in, false, &out));
+    EXPECT_FALSE(StealthExitFamilyFirst(in, true, false, &out));
     EXPECT_TRUE(out.IsEmpty());
   }
   // Only IPv6, only IPv4, and nothing: false.
   {
     nsTArray<NetAddr> out;
-    EXPECT_FALSE(StealthExitFamilyFirst(listOf({v6a, v6b}), false, &out));
-    EXPECT_FALSE(StealthExitFamilyFirst(listOf({v4a, v4b}), false, &out));
-    EXPECT_FALSE(StealthExitFamilyFirst(listOf({}), false, &out));
+    EXPECT_FALSE(StealthExitFamilyFirst(listOf({v6a, v6b}), true, false, &out));
+    EXPECT_FALSE(StealthExitFamilyFirst(listOf({v4a, v4b}), true, false, &out));
+    EXPECT_FALSE(StealthExitFamilyFirst(listOf({}), true, false, &out));
     EXPECT_TRUE(out.IsEmpty());
+  }
+}
+
+// The rule takes the pair of facts: an address is one the exit can reach when the exit has the family of the address. The IPv6 first
+// for an exit with no IPv4 is the same stable partition, and an exit with neither family reaches nothing (the launch's parser and
+// Juggler never make one, but the rule stays total).
+TEST(StealthDeclaredNetwork, TheRuleOfTheFamilyTakesTheTwoFactsOfTheExit)
+{
+  NetAddr v4 = PeerAt("203.0.113.7");
+  NetAddr v6 = PeerAt("2001:db8::7");
+  EXPECT_TRUE(StealthExitHasFamilyOf(v4, true, true));
+  EXPECT_TRUE(StealthExitHasFamilyOf(v6, true, true));
+  EXPECT_TRUE(StealthExitHasFamilyOf(v4, true, false));
+  EXPECT_FALSE(StealthExitHasFamilyOf(v6, true, false));
+  EXPECT_FALSE(StealthExitHasFamilyOf(v4, false, true));
+  EXPECT_TRUE(StealthExitHasFamilyOf(v6, false, true));
+  EXPECT_FALSE(StealthExitHasFamilyOf(v4, false, false));
+  EXPECT_FALSE(StealthExitHasFamilyOf(v6, false, false));
+
+  NetAddr v6a = PeerAt("2001:db8::a");
+  NetAddr v6b = PeerAt("2001:db8::b");
+  NetAddr v4a = PeerAt("192.0.2.1");
+  NetAddr v4b = PeerAt("192.0.2.2");
+  auto listOf = [](std::initializer_list<NetAddr> aAddrs) {
+    nsTArray<NetAddr> list;
+    for (const NetAddr& addr : aAddrs) {
+      list.AppendElement(addr);
+    }
+    return list;
+  };
+  // An exit with no IPv4: the IPv6 addresses first, each family in its order.
+  {
+    nsTArray<NetAddr> in = listOf({v4a, v6a, v4b, v6b});
+    nsTArray<NetAddr> out;
+    ASSERT_TRUE(StealthExitFamilyFirst(in, false, true, &out));
+    ASSERT_EQ(out.Length(), 4u);
+    EXPECT_TRUE(out[0] == v6a);
+    EXPECT_TRUE(out[1] == v6b);
+    EXPECT_TRUE(out[2] == v4a);
+    EXPECT_TRUE(out[3] == v4b);
+    ASSERT_EQ(in.Length(), 4u);
+    EXPECT_TRUE(in[0] == v4a);
+  }
+  // Already in that order: false, and *aOut is left alone.
+  {
+    nsTArray<NetAddr> out;
+    EXPECT_FALSE(StealthExitFamilyFirst(listOf({v6a, v4a}), false, true, &out));
+    EXPECT_TRUE(out.IsEmpty());
+  }
+  // The exit with both families keeps every order.
+  {
+    nsTArray<NetAddr> out;
+    EXPECT_FALSE(StealthExitFamilyFirst(listOf({v4a, v6a, v4b}), true, true, &out));
+    EXPECT_TRUE(out.IsEmpty());
+  }
+
+  // The address a connection takes: an exit with no IPv4 takes the first IPv6 address of the record, and refuses a name that has only
+  // A records, as a host with no IPv4 route does.
+  NetAddr got;
+  {
+    RefPtr<FakeAddrRecord> record = new FakeAddrRecord({"203.0.113.7", "2001:db8::7"});
+    ASSERT_EQ(StealthNextAddrOfTheExit(record, 443, false, true, &got), NS_OK);
+    EXPECT_EQ(got.raw.family, AF_INET6);
+    EXPECT_STREQ(TextOf(got).get(), "2001:db8::7");
+    EXPECT_EQ(PortOf(got), 443);
+  }
+  {
+    RefPtr<FakeAddrRecord> record = new FakeAddrRecord({"203.0.113.9"});
+    EXPECT_EQ(StealthNextAddrOfTheExit(record, 443, false, true, &got), NS_ERROR_CONNECTION_REFUSED);
+  }
+  {
+    RefPtr<FakeAddrRecord> record = new FakeAddrRecord({"203.0.113.9"});
+    ASSERT_EQ(StealthNextAddrOfTheExit(record, 443, true, true, &got), NS_OK);
+    EXPECT_STREQ(TextOf(got).get(), "203.0.113.9");
   }
 }
 
