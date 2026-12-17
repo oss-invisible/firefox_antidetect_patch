@@ -135,13 +135,14 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   assert.match(sock, /dnsFlags \|= nsIDNSService::RESOLVE_IGNORE_SOCKS_DNS;/);
   // The answer is the literal of the connection info; an answer without an address, or an error, settles nothing and the transaction ends.
   const done = body(impl, 'StealthConnectLookup::OnLookupComplete(');
-  // The address is the first of the record, in its order, of a family the exit of the context has (StealthContextHasIPv6, read with the
+  // The address is the first of the record, in its order, of a family the exit of the context has (StealthContextHasIPv4 and StealthContextHasIPv6, read with the
   // user context of the connection info); the gtest runs it on records of both families.
-  assert.match(done, /ChooseConnectAddress\(addrRecord, StealthContextHasIPv6\(mCi->GetOriginAttributes\(\)\.mUserContextId\), host\)/);
+  assert.match(done, /const uint32_t contextId = mCi->GetOriginAttributes\(\)\.mUserContextId;/);
+  assert.match(done, /ChooseConnectAddress\(addrRecord, StealthContextHasIPv4\(contextId\), StealthContextHasIPv6\(contextId\), host\)/);
   const choose = body(impl, 'nsresult ChooseConnectAddress(');
   // The rule is not here: ChooseConnectAddress takes the address by StealthNextAddrOfTheExit, which the UDP peer of HTTP/3 uses too, and
   // gives the refusal as it is and any other failure as a name that does not resolve.
-  assert.match(choose, /StealthNextAddrOfTheExit\(aRecord, 0, aExitHasIPv6, &addr\)/);
+  assert.match(choose, /StealthNextAddrOfTheExit\(aRecord, 0, aExitHasIPv4, aExitHasIPv6, &addr\)/);
   assert.match(choose, /if \(rv == NS_ERROR_CONNECTION_REFUSED\) \{\s+return rv;\s+\}/);
   assert.match(choose, /if \(NS_FAILED\(rv\)\) \{\s+return NS_ERROR_UNKNOWN_HOST;\s+\}/);
   assert.match(choose, /addr\.ToStringBuffer\(buf, sizeof\(buf\)\)/);
@@ -150,9 +151,9 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   const family = read('netwerk/base/StealthExitFamily.cpp');
   const rule = body(family, 'nsresult StealthNextAddrOfTheExit(');
   assert.match(rule, /while \(NS_SUCCEEDED\(rv = aRecord->GetNextAddr\(aPort, &addr\)\)\)/);
-  assert.match(rule, /if \(StealthExitHasFamilyOf\(addr, aExitHasIPv6\)\) \{\s+\*aAddr = addr;\s+return NS_OK;/);
+  assert.match(rule, /if \(StealthExitHasFamilyOf\(addr, aExitHasIPv4, aExitHasIPv6\)\) \{\s+\*aAddr = addr;\s+return NS_OK;/);
   assert.match(rule, /return any \? NS_ERROR_CONNECTION_REFUSED : rv;/);
-  assert.match(body(family, 'bool StealthExitHasFamilyOf('), /return aExitHasIPv6 \|\| aAddr\.raw\.family == AF_INET;/);
+  assert.match(body(family, 'bool StealthExitHasFamilyOf('), /return \(aAddr\.raw\.family == AF_INET && aExitHasIPv4\) \|\|\s+\(aAddr\.raw\.family == AF_INET6 && aExitHasIPv6\);/);
   assert.match(done, /target\.mHost = host;\s+target\.mState = StealthConnectState::kDone;/);
   assert.match(done, /target\.mHost\.Truncate\(\);\s+target\.mState = StealthConnectState::kNone;/);
   const gate = body(impl, 'bool StealthConnectTargetPending(');

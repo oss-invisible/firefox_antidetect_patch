@@ -10,7 +10,9 @@
 // resolver.
 //
 // Next to it, network.trr.stealth.contexts-without-ipv6 is the list of the contexts with a proxy of their own whose record does not
-// say `v6: true`, published the same way (the exit family, read by StealthExitFamily.cpp).
+// say `v6: true`, published the same way (the exit family, read by StealthExitFamily.cpp). And
+// network.trr.stealth.contexts-without-ipv4 is the list of the contexts with a proxy of their own whose record says `v4: false`
+// (an absent `v4` is an exit with IPv4: the opposite of `v6`).
 //
 // The real TargetRegistry, BrowserContext and TrrPrefs run here on stubs.
 //
@@ -26,10 +28,11 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
+// A name the file does not define is undefined, so a test that needs it fails on its own assertion, not on a ReferenceError.
 function load(file, scope, names) {
   const source = read(file).replace(/^export /gm, '');
   vm.createContext(scope);
-  vm.runInContext(source + `\n;globalThis.__names = { ${names.join(', ')} };`, scope);
+  vm.runInContext(source + `\n;globalThis.__names = { ${names.map(n => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(', ')} };`, scope);
   return scope.__names;
 }
 
@@ -52,6 +55,7 @@ const { Helper } = load('Helper.js', {
 
 const LIST = 'network.trr.stealth.contexts';
 const NO_V6 = 'network.trr.stealth.contexts-without-ipv6';
+const NO_V4 = 'network.trr.stealth.contexts-without-ipv4';
 const NAMES = 'network.trr.excluded-domains';
 const ETC_HOSTS = 'network.trr.exclude-etc-hosts';
 
@@ -87,7 +91,7 @@ function fakePrefs() {
 }
 
 const trrModule = prefs => load('TrrPrefs.js', { Services: { prefs }, URL },
-    ['syncTrrPrefs', 'contextsWithProxy', 'contextsWithoutIpv6', 'trrStateFor']);
+    ['syncTrrPrefs', 'contextsWithProxy', 'contextsWithoutIpv6', 'contextsWithoutIpv4', 'trrStateFor']);
 
 // The user values, in a fixed order (a rolled back pref is re-inserted last).
 const values = map => [...map].sort(([a], [b]) => a < b ? -1 : 1);
@@ -172,6 +176,11 @@ function assertMatches(registry, prefs, label, ended = []) {
       .sort((a, b) => a - b).join(',');
   assert.equal(prefs.user.get(NO_V6) ?? '', expectedNoV6, `${label}: the list without IPv6`);
   assert.equal(prefs.user.has(NO_V6), expected !== '', `${label}: the list without IPv6 is absent when no proxy`);
+  // The list without IPv4: only a record that says `v4: false` is listed (an absent v4 is an exit with IPv4), written with the others.
+  const expectedNoV4 = [...new Set(records.filter(r => r.proxy.v4 === false).map(r => r.userContextId))]
+      .sort((a, b) => a - b).join(',');
+  assert.equal(prefs.user.get(NO_V4) ?? '', expectedNoV4, `${label}: the list without IPv4`);
+  assert.equal(prefs.user.has(NO_V4), expected !== '', `${label}: the list without IPv4 is absent when no proxy`);
   assert.equal(prefs.user.has('network.trr.mode'), false, `${label}: no global mode`);
 }
 
@@ -209,6 +218,59 @@ test('contextsWithoutIpv6: the pure function', () => {
   assert.equal(contextsWithoutIpv6(new Set([ctx(1, none)])), '1', 'any iterable');
   assert.equal(contextsWithoutIpv6([ctx(4, none), ctx(2, none), ctx(9, none)]),
       contextsWithoutIpv6([ctx(9, none), ctx(4, none), ctx(2, none)]), 'equal states, equal strings');
+});
+
+test('contextsWithoutIpv4: the pure function', () => {
+  const { contextsWithoutIpv4 } = trrModule(fakePrefs());
+  assert.equal(typeof contextsWithoutIpv4, 'function', 'TrrPrefs.js has no contextsWithoutIpv4: no list of the contexts whose exit has no IPv4');
+  const ctx = (userContextId, proxy) => ({ userContextId, proxy });
+  const has = { host: 'a', v4: true };
+  const none = { host: 'b', v4: false };
+  const silent = { host: 'c' };
+  assert.equal(contextsWithoutIpv4([]), '');
+  assert.equal(contextsWithoutIpv4([ctx(7, has)]), '', 'IPv4: not listed');
+  assert.equal(contextsWithoutIpv4([ctx(7, none)]), '7', 'v4 false: listed');
+  assert.equal(contextsWithoutIpv4([ctx(7, silent)]), '', 'v4 absent: an exit with IPv4, not listed (the opposite of v6)');
+  assert.equal(contextsWithoutIpv4([ctx(7, null)]), '', 'no proxy of its own: not listed');
+  assert.equal(contextsWithoutIpv4([ctx(7, { host: 'd', v4: 'false' })]), '', 'only the boolean false says no IPv4');
+  assert.equal(contextsWithoutIpv4([ctx(7, { host: 'd', v4: 0 })]), '', 'a falsy value that is not false says nothing');
+  assert.equal(contextsWithoutIpv4([ctx(10, none), ctx(2, none), ctx(5, has), ctx(2, none), ctx(3, silent)]), '2,10', 'numeric, once each');
+  assert.equal(contextsWithoutIpv4(new Set([ctx(1, none)])), '1', 'any iterable');
+  assert.equal(contextsWithoutIpv4([ctx(4, none), ctx(2, none), ctx(9, none)]),
+      contextsWithoutIpv4([ctx(9, none), ctx(4, none), ctx(2, none)]), 'equal states, equal strings');
+});
+
+test('after every event the list without IPv4 is what the records say, ended contexts included', async () => {
+  const { registry, prefs, newContext } = session();
+  registry.setNoBrowserProxy();
+  assertMatches(registry, prefs, 'start');
+  const a = newContext('a');
+  a.setProxy(proxy('a.example', { v4: true }));
+  assertMatches(registry, prefs, 'a has IPv4');
+  const b = newContext('b');
+  b.setProxy(proxy('b.example', { v4: false }));
+  assertMatches(registry, prefs, 'b has none');
+  assert.equal(prefs.user.get(NO_V4), String(b.userContextId));
+  const c = newContext('c');
+  c.setProxy(proxy('c.example'));
+  assertMatches(registry, prefs, 'c says nothing: it has IPv4');
+  assert.equal(prefs.user.get(NO_V4), String(b.userContextId), 'a client that does not send v4 changes nothing');
+  registry.setBrowserProxy(proxy('gw.example', { v4: false }));
+  assertMatches(registry, prefs, 'launch proxy: not in the list without IPv4');
+  a.setProxy(proxy('a.example', { v4: false }));
+  assertMatches(registry, prefs, 'a lost its IPv4');
+  assert.equal(prefs.user.get(NO_V4), `${a.userContextId},${b.userContextId}`);
+  b.setProxy(proxy('b.example', { v4: true }));
+  assertMatches(registry, prefs, 'b gained IPv4');
+  assert.equal(prefs.user.get(NO_V4), String(a.userContextId));
+  await a.destroy();
+  assertMatches(registry, prefs, 'a ended without IPv4', [a.userContextId]);
+  assert.equal(prefs.user.get(NO_V4), String(a.userContextId), 'an ended context keeps the family its record said');
+  await b.destroy();
+  assertMatches(registry, prefs, 'b ended with IPv4', [a.userContextId, b.userContextId]);
+  assert.equal(prefs.user.get(NO_V4), String(a.userContextId));
+  registry.setNoBrowserProxy();
+  assertMatches(registry, prefs, 'launch proxy removed, two ended contexts remain', [a.userContextId, b.userContextId]);
 });
 
 test('after every event the list without IPv6 is what the records say, ended contexts included', async () => {
@@ -337,15 +399,15 @@ test('the list is written in the turn that stores the proxy: no lookup can fall 
   assert.equal(atWrite, true);
   assertMatches(registry, prefs, 'after');
   // The names that a proxied context must not send over DoH are written before the list.
-  // Then the list without IPv6, so the engine knows the family of the context before the list says the context is proxied.
-  assert.deepEqual(prefs.log.map(e => e[1]), [ETC_HOSTS, NAMES, NO_V6, LIST]);
+  // Then the lists of the family of its exit, so the engine knows it before the list says the context is proxied.
+  assert.deepEqual(prefs.log.map(e => e[1]), [ETC_HOSTS, NAMES, NO_V4, NO_V6, LIST]);
 });
 
-// A write that throws refuses the command and the registry goes back; the four
+// A write that throws refuses the command and the registry goes back; the five
 // prefs go back with it, whichever one failed.
 test('a pref write that throws: the proxy is refused and the list is what the restored registry says', async () => {
-  // exclude-etc-hosts is already false by then, so only the three prefs that change are written.
-  for (const target of [NAMES, NO_V6, LIST]) {
+  // exclude-etc-hosts is already false by then, so only the four prefs that change are written.
+  for (const target of [NAMES, NO_V4, NO_V6, LIST]) {
     const { registry, prefs, newContext } = session();
     registry.setNoBrowserProxy();
     const a = newContext('a');
@@ -356,7 +418,8 @@ test('a pref write that throws: the proxy is refused and the list is what the re
     const before = new Map(prefs.user);
 
     prefs.fail.on = (kind, name) => kind === 'set' && name === target;
-    assert.throws(() => b.setProxy(proxy('b.example')), /NS_ERROR_FAILURE/, target);
+    // v4 false: the proxy of b changes the list without IPv4 too, so a write of that list is among the ones that can fail.
+    assert.throws(() => b.setProxy(proxy('b.example', { v4: false })), /NS_ERROR_FAILURE/, target);
     assert.equal(b._proxy, null);
     assert.deepEqual(values(prefs.user), values(before), `${target}: prefs rolled back after a refused context proxy`);
     assertMatches(registry, prefs, `${target}: after refused context proxy`);
@@ -374,7 +437,7 @@ test('a pref write that throws: the proxy is refused and the list is what the re
 });
 
 test('a pref write that throws on the first proxy leaves no list behind', () => {
-  for (const target of [ETC_HOSTS, NAMES, NO_V6, LIST]) {
+  for (const target of [ETC_HOSTS, NAMES, NO_V4, NO_V6, LIST]) {
     const { registry, prefs, newContext } = session();
     registry.setNoBrowserProxy();
     const context = newContext('a');
@@ -387,7 +450,7 @@ test('a pref write that throws on the first proxy leaves no list behind', () => 
 });
 
 test('a clear that throws while the last proxy leaves: the proxy stays and so does the list', () => {
-  for (const target of [ETC_HOSTS, NAMES, NO_V6, LIST]) {
+  for (const target of [ETC_HOSTS, NAMES, NO_V4, NO_V6, LIST]) {
     const { registry, prefs } = session();
     registry.setBrowserProxy(proxy('gw.example'));
     const before = new Map(prefs.user);

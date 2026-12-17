@@ -23,8 +23,11 @@ interface nsIProxyInfo;
  * of a PeerConnection's UDP (direct, a SOCKS5 proxy, or none because the proxy carries no UDP) and the process that makes the ICE
  * sockets has it before a PeerConnection is born. The kind is computed here, from the nsIProxyInfo the filter of Juggler gives a
  * channel, by the rule of the PeerConnection's own lookup (PcUdpProxy::KindFor).
+ *
+ * The filter of Juggler's proxies also asks one fact about the DoH server (trrServerNameGoesToTheExit), which the engine decides by one
+ * rule shared with the CONNECT of the browser (netwerk/dns/StealthSessionResolver.h).
  */
-[scriptable, uuid(e7e28eba-6a7f-4b49-a09d-cec4f72671a2)]
+[scriptable, uuid(9c9f0868-f6b1-4e10-8bf4-34b617e1bfe7)]
 interface nsIJugglerExitReflex : nsISupports
 {
   /**
@@ -57,4 +60,12 @@ interface nsIJugglerExitReflex : nsISupports
    */
   [implicit_jscontext]
   Promise declareContextUdpRoad(in unsigned long aUserContextId, in boolean aHasOwn, in nsIProxyInfo aProxy);
+
+  /**
+   * Whether the name of the DoH server goes to the exit of the context: aHost is the host of the DoH server and the exit of the context
+   * has no IPv4, so the address of network.trr.bootstrapAddr (an IPv4 one) is not one that exit reaches and the proxy resolves the name
+   * (StealthTrrServerNameGoesToTheExit). False for any other host, for an exit with IPv4 and when there is no DoH server. Parent
+   * process, main thread, synchronous.
+   */
+  boolean trrServerNameGoesToTheExit(in AUTF8String aHost, in unsigned long aUserContextId);
 };

@@ -31,13 +31,40 @@ bool StealthLaunchHasIPv6From(const char* aDeclaration) {
 #endif
 }
 
-bool StealthLaunchExitHasIPv6() {
+bool StealthLaunchHasIPv4From(const char* aDeclaration) {
+#ifdef MOZ_WEBRTC
+  int has = 0;
+  if (nr_stealth_declared_has_ipv4(aDeclaration, &has)) {
+    return true;
+  }
+  return has != 0;
+#else
+  (void)aDeclaration;
+  return true;
+#endif
+}
+
+namespace {
+
+struct StealthLaunchFacts {
+  bool mHasIPv4;
+  bool mHasIPv6;
+};
+
+const StealthLaunchFacts& StealthLaunchExit() {
   // The environment of a process does not change after its start, and the
   // child processes of the browser inherit it.
-  static const bool sHasIPv6 =
-      StealthLaunchHasIPv6From(getenv("STEALTHFOX_WEBRTC_NETWORK"));
-  return sHasIPv6;
+  static const StealthLaunchFacts sFacts = [] {
+    const char* declaration = getenv("STEALTHFOX_WEBRTC_NETWORK");
+    return StealthLaunchFacts{StealthLaunchHasIPv4From(declaration),
+                              StealthLaunchHasIPv6From(declaration)};
+  }();
+  return sFacts;
 }
+
+}  // namespace
+
+bool StealthLaunchExitHasIPv6() { return StealthLaunchExit().mHasIPv6; }
 
 bool StealthExitHasIPv6(uint32_t aUserContextId,
                         const nsACString& aContextsWithProxy,
@@ -66,17 +93,46 @@ bool StealthContextHasIPv6(uint32_t aUserContextId) {
                             StealthLaunchExitHasIPv6());
 }
 
-bool StealthExitHasFamilyOf(const NetAddr& aAddr, bool aExitHasIPv6) {
-  return aExitHasIPv6 || aAddr.raw.family == AF_INET;
+bool StealthLaunchExitHasIPv4() { return StealthLaunchExit().mHasIPv4; }
+
+bool StealthExitHasIPv4(uint32_t aUserContextId,
+                        const nsACString& aContextsWithProxy,
+                        const nsACString& aContextsWithoutIPv4,
+                        bool aLaunchHasIPv4) {
+  if (StealthContextIsListed(aUserContextId, aContextsWithProxy)) {
+    return !StealthContextIsListed(aUserContextId, aContextsWithoutIPv4);
+  }
+  return aLaunchHasIPv4;
 }
 
-bool StealthExitFamilyFirst(const nsTArray<NetAddr>& aAddrs, bool aExitHasIPv6,
-                            nsTArray<NetAddr>* aOut) {
+bool StealthContextHasIPv4(uint32_t aUserContextId) {
+  nsAutoCString withProxy;
+  {
+    auto declared = StaticPrefs::network_trr_stealth_contexts();
+    withProxy = *declared;
+  }
+  nsAutoCString withoutIPv4;
+  {
+    auto declared = StaticPrefs::network_trr_stealth_contexts_without_ipv4();
+    withoutIPv4 = *declared;
+  }
+  return StealthExitHasIPv4(aUserContextId, withProxy, withoutIPv4,
+                            StealthLaunchExitHasIPv4());
+}
+
+bool StealthExitHasFamilyOf(const NetAddr& aAddr, bool aExitHasIPv4,
+                            bool aExitHasIPv6) {
+  return (aAddr.raw.family == AF_INET && aExitHasIPv4) ||
+         (aAddr.raw.family == AF_INET6 && aExitHasIPv6);
+}
+
+bool StealthExitFamilyFirst(const nsTArray<NetAddr>& aAddrs, bool aExitHasIPv4,
+                            bool aExitHasIPv6, nsTArray<NetAddr>* aOut) {
   nsTArray<NetAddr> ordered(aAddrs.Length());
   bool changed = false;
   bool sawOther = false;
   for (const NetAddr& addr : aAddrs) {
-    if (StealthExitHasFamilyOf(addr, aExitHasIPv6)) {
+    if (StealthExitHasFamilyOf(addr, aExitHasIPv4, aExitHasIPv6)) {
       ordered.AppendElement(addr);
       changed = changed || sawOther;
     } else {
@@ -87,7 +143,7 @@ bool StealthExitFamilyFirst(const nsTArray<NetAddr>& aAddrs, bool aExitHasIPv6,
     return false;
   }
   for (const NetAddr& addr : aAddrs) {
-    if (!StealthExitHasFamilyOf(addr, aExitHasIPv6)) {
+    if (!StealthExitHasFamilyOf(addr, aExitHasIPv4, aExitHasIPv6)) {
       ordered.AppendElement(addr);
     }
   }
@@ -96,13 +152,14 @@ bool StealthExitFamilyFirst(const nsTArray<NetAddr>& aAddrs, bool aExitHasIPv6,
 }
 
 nsresult StealthNextAddrOfTheExit(nsIDNSAddrRecord* aRecord, uint16_t aPort,
-                                  bool aExitHasIPv6, NetAddr* aAddr) {
+                                  bool aExitHasIPv4, bool aExitHasIPv6,
+                                  NetAddr* aAddr) {
   bool any = false;
   nsresult rv = NS_ERROR_NOT_AVAILABLE;
   NetAddr addr;
   while (NS_SUCCEEDED(rv = aRecord->GetNextAddr(aPort, &addr))) {
     any = true;
-    if (StealthExitHasFamilyOf(addr, aExitHasIPv6)) {
+    if (StealthExitHasFamilyOf(addr, aExitHasIPv4, aExitHasIPv6)) {
       *aAddr = addr;
       return NS_OK;
     }

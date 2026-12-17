@@ -117,7 +117,8 @@ test('the declaration is two fields: no prefix is read, no identifier is drawn, 
   assert.match(own, /if \(fields != 2 \|\| !Field\(aDecl, "v4", v4, sizeof\(v4\)\) \|\| !Field\(aDecl, "v6", v6, sizeof\(v6\)\) \|\|/);
   // The IPv6 entry is the unspecified address, a placeholder that is never an address of the machine.
   assert.match(own, /constexpr char kUnspecifiedV6\[\] = "::";/);
-  assert.match(own, /Fill\(kUnspecifiedV6, NR_ADDR_FLAG_TEMPORARY, &entries\[1\]\)/);
+  assert.match(own, /bool hasV4 = strcmp\(v4, "none"\) != 0;/);
+  assert.match(own, /Fill\(kUnspecifiedV6, NR_ADDR_FLAG_TEMPORARY, &entries\[n\]\)/);
   // No source of the transport tree names what is gone.
   assert.deepEqual(filesMentioning(/\b(ProcessIid|PrefixOf|StealthApplyDeclaredIPFamily(FromEnvironment)?)\b/), []);
 });

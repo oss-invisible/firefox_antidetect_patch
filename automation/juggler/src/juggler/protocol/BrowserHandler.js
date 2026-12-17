@@ -205,9 +205,9 @@ export class BrowserHandler {
     return this._targetRegistry.setNoBrowserProxy();
   }
 
-  async ['Browser.setContextProxy']({browserContextId, type, host, port, bypass, username, password, udp, v6}) {
+  async ['Browser.setContextProxy']({browserContextId, type, host, port, bypass, username, password, udp, v6, v4}) {
     const browserContext = this._targetRegistry.browserContextForId(browserContextId);
-    return browserContext.setProxy({ type, host, port, bypass, username, password, udp, v6 });
+    return browserContext.setProxy({ type, host, port, bypass, username, password, udp, v6, v4 });
   }
 
   ['Browser.setRequestInterception']({browserContextId, enabled}) {

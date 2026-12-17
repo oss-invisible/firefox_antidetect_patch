@@ -9,9 +9,10 @@
  * The declaration is the environment variable STEALTHFOX_WEBRTC_NETWORK, read where the interfaces are enumerated
  * (the parent: StunAddrsRequestParent::RecvGetStunAddrs -> nr_stun_get_addrs):
  *
- *     v4=<private IPv4>;v6=<0|1>
+ *     v4=<private IPv4 | none>;v6=<0|1>
  *
- * Exactly two fields: a p6, or a third field, is malformed. One adapter, as the modal Windows PC has: one private IPv4
+ * Exactly two fields: a p6, or a third field, is malformed. "v4=none" is an exit with no IPv4: no IPv4 entry, so
+ * "v4=none;v6=1" declares the IPv6 placeholder alone, and "v4=none;v6=0" is malformed (no family is no network). One adapter, as the modal Windows PC has: one private IPv4
  * address (RFC 1918), and when the exit has IPv6 the temporary global IPv6 address of that adapter, which is the public
  * address of the exit, as it is on a retail Windows PC. That address is not declared and not drawn: the engine observes
  * it (a STUN binding on the exit of the PeerConnection, StealthExitReflex.cpp). The interface list carries a placeholder
@@ -26,9 +27,10 @@
  * Without a declaration, or with one that does not parse, there is no interface: no host candidate, and an error in
  * the log. Never a fallback to the host.
  *
- * IPv6 is one fact for the whole browser: no IPv6 interface declared (v6=0) means no IPv6 route on the launch's exit
- * (netwerk/base/StealthExitFamily). The answer is the parser's own (nr_stealth_declared_has_ipv6), never a second
- * reading of the string.
+ * IPv6 and IPv4 are each one fact for the whole browser: no IPv6 interface declared (v6=0) means no IPv6 route on the
+ * launch's exit, no IPv4 interface declared (v4=none) means no IPv4 route (netwerk/base/StealthExitFamily). The answers
+ * are the parser's own (nr_stealth_declared_has_ipv6, nr_stealth_declared_has_ipv4), never a second reading of the
+ * string.
  *
  * The declared address is the identity of this machine (R3, nr_socket_prsock.cpp): a host socket is bound to the
  * wildcard of its family on a port of the connection and reports the declared address with that port, and a datagram
@@ -49,15 +51,20 @@ struct nr_local_addr_;
 struct nr_transport_addr_;
 struct nr_socket_;
 
-/* Parses a declaration into at most `maxaddrs` entries: the IPv4 entry and, with v6=1, the IPv6 placeholder (the
- * unspecified address `::`, flag NR_ADDR_FLAG_TEMPORARY, the same interface name, type and speed). 0 and *count = 1 or 2
- * on success; an error and *count = 0 for a missing or malformed one (a p6 or a third field is malformed). */
+/* Parses a declaration into at most `maxaddrs` entries: the IPv4 entry (none with v4=none) and, with v6=1, the IPv6
+ * placeholder (the unspecified address `::`, flag NR_ADDR_FLAG_TEMPORARY, the same interface name, type and speed). 0 and
+ * *count = 1 or 2 on success; an error and *count = 0 for a missing or malformed one (a p6 or a third field is malformed). */
 int nr_stealth_parse_network(const char* decl, struct nr_local_addr_* addrs, int maxaddrs, int* count);
 
 /* The IPv6 fact of a declaration, from the parser's own answer: 0 and *has = 1 when nr_stealth_parse_network accepts
  * `decl` and returns an IPv6 interface, *has = 0 when it accepts it and returns none; an error and *has = 0 for a
  * missing or malformed one. Quiet: it writes no log (the interface list is the one that reports a bad declaration). */
 int nr_stealth_declared_has_ipv6(const char* decl, int* has);
+
+/* The IPv4 fact of a declaration, the twin of nr_stealth_declared_has_ipv6: *has = 1 when nr_stealth_parse_network accepts
+ * `decl` and returns an IPv4 interface (v4 is not "none"), 0 when it accepts it and returns none; an error and *has = 0 for
+ * a missing or malformed one. Quiet. */
+int nr_stealth_declared_has_ipv4(const char* decl, int* has);
 
 /* R1: the interface list, from STEALTHFOX_WEBRTC_NETWORK. */
 int nr_stealth_declared_addrs(struct nr_local_addr_* addrs, int maxaddrs, int* count);

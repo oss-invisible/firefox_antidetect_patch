@@ -499,6 +499,54 @@ TEST(StealthConnectTarget, TheDohServerGoesToTheBootstrapAddress)
   EXPECT_EQ(speculative->StealthConnectLiteralOf().mState, StealthConnectState::kDone);
 }
 
+// The address of network.trr.bootstrapAddr is an IPv4 address (the DoH server is reached by it before any name resolves), and an exit
+// with no IPv4 cannot reach it: the CONNECT to the server of the DoH of a context whose exit has no IPv4 names the server, and the
+// proxy resolves it. Context 6 has a proxy of its own and is on the list of the exits without IPv4, context 7 has a proxy of its own and
+// an exit with both families. The two settle the connection to the DoH server (StealthConnectSettleTrrServer): 7 takes the bootstrap
+// address as before, 6 has no literal, and the state is kDone for both (nothing is left to look up). The assertions on context 7 are the
+// negative control, green on the code that does not know the list; those on context 6 (no literal, false) are red on it, which takes
+// the bootstrap address for the exit with no IPv4 too.
+TEST(StealthConnectTarget, TheDohServerOfAnExitWithoutIPv4IsNamedInTheConnectNotTakenFromTheBootstrapAddress)
+{
+  nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
+  ASSERT_TRUE(dns);
+  ASSERT_TRUE(TRRService::Get()) << "the DNS service did not create the TRR service";
+  PrefGuard proxied("network.trr.stealth.contexts", "6,7"_ns);
+  PrefGuard withoutIPv6("network.trr.stealth.contexts-without-ipv6", ""_ns);
+  PrefGuard withoutIPv4("network.trr.stealth.contexts-without-ipv4", "6"_ns);
+  PrefGuard bootstrap("network.trr.bootstrapAddr", "203.0.113.9"_ns);
+  // TRR-only: MaybeBootstrap wants any mode but off, and the confirmation of
+  // the server, which TRR-first would start on the change of the pref and of the
+  // URI, is disabled, so no request goes to the address of the bootstrap.
+  UintPrefGuard trrMode("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_TRRONLY));
+  nsAutoCString oldUri;
+  dns->GetCurrentTrrURI(oldUri);
+  ASSERT_NS_SUCCEEDED(dns->SetDetectedTrrURI("https://doh.stealth-connect.example/dns-query"_ns));
+
+  Kit k;
+  // The control: the exit with both families takes the bootstrap address, as before.
+  nsHttpConnectionInfo* with = k.ConnInContext(k.Proxy("https"), "doh.stealth-connect.example", 7);
+  EXPECT_TRUE(StealthConnectSettleTrrServer(with));
+  EXPECT_STREQ(with->StealthConnectLiteralOf().mHost.get(), "203.0.113.9");
+  EXPECT_EQ(with->StealthConnectLiteralOf().mState, StealthConnectState::kDone);
+
+  // The exit with no IPv4: no literal, the CONNECT names the server.
+  nsHttpConnectionInfo* without = k.ConnInContext(k.Proxy("https"), "doh.stealth-connect.example", 6);
+  EXPECT_FALSE(StealthConnectSettleTrrServer(without));
+  EXPECT_TRUE(without->StealthConnectLiteralOf().mHost.IsEmpty());
+  EXPECT_EQ(without->StealthConnectLiteralOf().mState, StealthConnectState::kDone);
+  EXPECT_TRUE(StringBeginsWith(ConnectOf(without).mLine, "CONNECT doh.stealth-connect.example:443 HTTP/"_ns))
+      << ConnectOf(without).mLine.get();
+
+  // The same context with no entry on the list is the control again: the bootstrap address.
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv4", ""_ns), NS_OK);
+  nsHttpConnectionInfo* back = k.ConnInContext(k.Proxy("https"), "doh.stealth-connect.example", 6);
+  EXPECT_TRUE(StealthConnectSettleTrrServer(back));
+  EXPECT_STREQ(back->StealthConnectLiteralOf().mHost.get(), "203.0.113.9");
+
+  dns->SetDetectedTrrURI(oldUri);
+}
+
 // A speculative connection to a name behind an HTTP or HTTPS proxy takes the way of a transaction: it waits for the lookup of the
 // origin, and is made again (the guard calls DoSpeculativeConnection) once the literal is in the connection info.
 TEST(StealthConnectTarget, ASpeculativeTunnelToANameIsHeldForTheLookupAndRepeated)

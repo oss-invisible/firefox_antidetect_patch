@@ -121,6 +121,11 @@ test('the resolver hook: only the two mode bits, per context, never the name of 
   assert.match(h, /StealthFlagsFollowSession\(\s*const nsACString& aHost, const OriginAttributes& aAttrs,\s*nsIDNSService::DNSFlags aFlags\)/);
   assert.equal((cpp.match(/RouteOfLookup\(aHost, aAttrs, aFlags\)/g) || []).length, 2, 'the hook and StealthLookupGoesToSessionDoH call the one decision');
   assert.equal((cpp.match(/TRRService::Get\(\)/g) || []).length, 1, 'one reading of the TRR service');
+  // The engine's answer for the filter (StealthTrrServerNameGoesToTheExit) is the same decision: it asks RouteOfLookup, and reads no TRR service of its own.
+  const goes = body(cpp, 'bool StealthTrrServerNameGoesToTheExit(', 'nsIDNSService::DNSFlags StealthFlagsFollowSession(');
+  assert.match(goes, /RouteOfLookup\(/);
+  assert.match(goes, /StealthLookupRoute::kTheDoHServer/);
+  assert.doesNotMatch(goes, /TRRService::Get\(\)/);
   assert.equal((cpp.match(/StaticPrefs::network_trr_stealth_contexts\(\)/g) || []).length, 3, 'RouteOfLookup, the retry hook and the mandatory proxy: no copy of the condition');
   assert.match(h, /bool StealthLookupGoesToSessionDoH\(const nsACString& aHost,\s+const OriginAttributes& aAttrs,\s+nsIDNSService::DNSFlags aFlags\);/);
   // The function the two hooks call applies it to the flags they hold, from the address.

@@ -116,9 +116,11 @@ static bool HostIsTRRServer(TRRService* aService, const nsACString& aHost) {
 // pref and decides; the flags of the host resolver and the choice of the
 // strategy of a channel both follow it.
 enum class StealthLookupRoute {
-  // Not the session's: there is no TRR service in this process, or the name is
-  // the DoH server's own, asked for with "TRR disabled". The flags stay.
+  // Not the session's: there is no TRR service in this process. The flags stay.
   kNotOurs,
+  // The name is the DoH server's own, asked for with "TRR disabled". The flags
+  // stay.
+  kTheDoHServer,
   // The context has a proxy: DoH only, through its proxy.
   kSessionDoH,
   // The context has none: the native resolver, as in retail.
@@ -142,18 +144,33 @@ static StealthLookupRoute RouteOfLookup(const nsACString& aHost,
   if ((aFlags & nsIDNSService::RESOLVE_TRR_MODE_MASK) ==
           nsIDNSService::RESOLVE_TRR_DISABLED_MODE &&
       HostIsTRRServer(service, aHost)) {
-    return StealthLookupRoute::kNotOurs;
+    return StealthLookupRoute::kTheDoHServer;
   }
   return StealthContextHasProxy(aAttrs.mUserContextId, contexts)
              ? StealthLookupRoute::kSessionDoH
              : StealthLookupRoute::kNativeResolver;
 }
 
+bool StealthTrrServerNameGoesToTheExit(const nsACString& aHost,
+                                       uint32_t aUserContextId) {
+  OriginAttributes attrs;
+  attrs.mUserContextId = aUserContextId;
+  // The request of the DoH asks for the name of its server with "TRR disabled"
+  // (the flags the resolver builds for a name not its own), and the one
+  // decision of the route recognizes it.
+  const StealthLookupRoute route = RouteOfLookup(
+      aHost, attrs,
+      StealthResolverFlags(nsIDNSService::RESOLVE_DEFAULT_FLAGS, false, false));
+  return route == StealthLookupRoute::kTheDoHServer &&
+         !StealthContextHasIPv4(aUserContextId);
+}
+
 nsIDNSService::DNSFlags StealthFlagsFollowSession(
     const nsACString& aHost, const OriginAttributes& aAttrs,
     nsIDNSService::DNSFlags aFlags) {
   const StealthLookupRoute route = RouteOfLookup(aHost, aAttrs, aFlags);
-  if (route == StealthLookupRoute::kNotOurs) {
+  if (route == StealthLookupRoute::kNotOurs ||
+      route == StealthLookupRoute::kTheDoHServer) {
     return aFlags;
   }
   return StealthResolverFlags(aFlags, route == StealthLookupRoute::kSessionDoH,
@@ -264,11 +281,16 @@ already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(
   }
   const Maybe<uint32_t> context =
       StealthSessionContextOfLookup(aMode, aTrrServer, aOriginSuffix);
-  if (!context || StealthContextHasIPv6(*context)) {
+  if (!context) {
+    return same.forget();
+  }
+  const bool hasIPv4 = StealthContextHasIPv4(*context);
+  const bool hasIPv6 = StealthContextHasIPv6(*context);
+  if (hasIPv4 && hasIPv6) {
     return same.forget();
   }
   nsTArray<NetAddr> ordered;
-  if (!StealthExitFamilyFirst(aInfo->Addresses(), false, &ordered)) {
+  if (!StealthExitFamilyFirst(aInfo->Addresses(), hasIPv4, hasIPv6, &ordered)) {
     return same.forget();
   }
   auto builder = aInfo->Build();

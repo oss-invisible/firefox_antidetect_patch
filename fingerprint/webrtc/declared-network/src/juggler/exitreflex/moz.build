@@ -18,6 +18,11 @@ SOURCES = [
     "nsJugglerExitReflex.cpp",
 ]
 
+# StealthSessionResolver.h (the rule of the name of the DoH server) is not exported: it is read from where it is.
+LOCAL_INCLUDES += [
+    "/netwerk/dns",
+]
+
 XPCOM_MANIFESTS = [
     "components.conf",
 ]
