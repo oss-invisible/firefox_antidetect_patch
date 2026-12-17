@@ -6,5 +6,13 @@
   "value": 1500,
   "reason": "Mozilla's value again (1500, StaticPrefList.yaml of the tag; firefox-74 hooked it to 30000): network/doh no longer hooks it, and a DoH request of the session takes the TRR-only timeout by its mode, network/doh/FEATURE.md (the line on network.trr.request_timeout_ms)",
   "decided_by": "pm 16/12"
+ },
+ {
+  "name": "network.trr.stealth.contexts-without-ipv4",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "reason": "the list of the user contexts with a proxy of their own whose exit has no IPv4, the twin of network.trr.stealth.contexts-without-ipv6: network/doh writes it (juggler/TrrPrefs.js, the third transport pref), and it is empty by default (platform/prefs, StealthPrefList.yaml)",
+  "decided_by": "pm 17/12"
  }
 ]
