@@ -906,5 +906,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@02ba8424190466f26435dfb518a14ffa4db7809e",
   "pr": "oss-invisible/firefox_antidetect_patch#132",
   "added": "2026-12-16"
+ },
+ {
+  "test": "tools/tests/test_the_export_gate_runs_tools_tests_in_one_process.py::test_no_pytest_command_line_of_tools_asks_for_workers",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the export gate ran tools/tests with pytest-xdist workers (`python -m pytest -q -n auto ... tools/tests`, tools/export_gate.py), one process per core of the machine that exports, where the series' tests run in one process",
+  "fix": "oss-invisible/firefox_antidetect_patch@f2fc304697a18f69570fdfa91f7fe7d9b894d1e8",
+  "pr": "oss-invisible/firefox_antidetect_patch#131",
+  "added": "2026-12-17"
  }
 ]
