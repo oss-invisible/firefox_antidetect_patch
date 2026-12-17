@@ -72,13 +72,14 @@ struct Kit {
   nsTArray<RefPtr<nsProxyInfo>> mProxies;
   nsTArray<RefPtr<nsHttpConnectionInfo>> mConnections;
 
-  nsProxyInfo* Proxy(const char* aType, const char* aHost = "gw.test") {
+  // aFlags are the flags of the proxy info (nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST, for one), 0 as the proxy of a session has them.
+  nsProxyInfo* Proxy(const char* aType, const char* aHost = "gw.test", uint32_t aFlags = 0) {
     nsCOMPtr<nsIProtocolProxyService> ps = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
     if (!ps) {
       return nullptr;
     }
     nsCOMPtr<nsIProxyInfo> info;
-    nsresult rv = ps->NewProxyInfoWithAuth(nsDependentCString(aType), nsDependentCString(aHost), 8080, ""_ns, ""_ns, ""_ns, ""_ns, 0,
+    nsresult rv = ps->NewProxyInfoWithAuth(nsDependentCString(aType), nsDependentCString(aHost), 8080, ""_ns, ""_ns, ""_ns, ""_ns, aFlags,
                                            UINT32_MAX, nullptr, getter_AddRefs(info));
     if (NS_FAILED(rv) || !info) {
       return nullptr;
@@ -2038,6 +2039,119 @@ TEST(StealthConnectTarget, AChannelInATunnelOfTheSessionAsksForTheHttpsRecordAnd
       ASSERT_TRUE(channel && ci) << c.mWhat;
       ASSERT_FALSE(ci->UsingConnect()) << c.mWhat << " in context " << context << ": the premise, no tunnel";
       EXPECT_TRUE(StealthChannelAsksForTheRecordInATunnel(channel, ci, !ci->UsingConnect())) << c.mWhat << " in context " << context;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Happy Eyeballs behind the SOCKS5 proxy of the session. Mozilla gives Happy Eyeballs only to a request with no proxy (nsHttpChannel.cpp:8365,
+// AlternateServices.cpp:463, :939 and :1188). The SOCKS5 proxy of a context the session proxies, which leaves the name to the browser, has it
+// as well (StealthHappyEyeballsThroughTheSessionProxy): the browser resolves the origin with the DoH of the session and the connection goes
+// through the proxy to the address of the answer. Every other proxy keeps Mozilla's value. The pref is always set by a guard: its default is
+// the one of the build (@IS_NIGHTLY_BUILD@).
+
+namespace {
+
+const char kHappyEyeballsPref[] = "network.http.happy_eyeballs_enabled";
+// A context of the list network.trr.stealth.contexts ("6,7" in these tests) and one outside it.
+const uint32_t kContextOfTheList = 6;
+const uint32_t kContextOutsideTheList = 9;
+
+// A proxy as a request can have it, and whether it is the SOCKS5 proxy of the session in a context of the list.
+struct HappyEyeballsProxy {
+  const char* mWhat;
+  const char* mType;
+  uint32_t mFlags;
+  bool mSocks5OfTheSession;
+  bool mHttp3Allowed;  // HttpBaseChannel::Http3Allowed behind this proxy (a SOCKS5 proxy only)
+};
+const HappyEyeballsProxy kHappyEyeballsProxies[] = {
+    {"socks", "socks", 0, true, true},
+    {"socks4", "socks4", 0, false, false},
+    {"http", "http", 0, false, false},
+    {"https", "https", 0, false, false},
+    {"socks that resolves the host", "socks", nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST, false, true},
+};
+
+}  // namespace
+
+// Red on the old code (7e64d363c8): AltSvcMapping::GetConnectionInfo and Http3FirstAltSvcMapping::GetConnectionInfo gave Happy Eyeballs
+// to a connection info with no proxy only (`pref && !pi`, AlternateServices.cpp:463 and :1188), so the connection info of a mapping behind
+// the SOCKS5 proxy of a context of the list had none, and the first assertion of the SOCKS5 case fails there. The controls are the proxies
+// that are not the SOCKS5 proxy of the session (HTTP, HTTPS, SOCKS4, a SOCKS proxy that resolves the host), a context outside the list, the
+// pref off, and no proxy with the pref on, which has it as before.
+TEST(StealthConnectTarget, TheConnectionInfoOfAnAltSvcMappingHasHappyEyeballsBehindTheSocks5ProxyOfTheSessionOnly)
+{
+  EnsureTheHttpHandler();
+  StartTheDNSServiceWithItsTRRService();
+  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  BoolPrefGuard http3("network.http.http3.enable", true);
+  AltSvcOfTheOrigin altSvc("he-alt.test", 443, 8443);
+  RefPtr<AltSvcMapping> cached =
+      gHttpHandler->GetAltServiceMapping("https"_ns, "he-alt.test"_ns, 443, false, OriginAttributes(), true, true);
+  ASSERT_TRUE(cached.get()) << "the cache of the handler holds no mapping for he-alt.test";
+  RefPtr<AltSvcMapping> http3First = new Http3FirstAltSvcMapping("https"_ns, "he-alt.test"_ns, 443, ""_ns, false, "he-alt.test"_ns, 443,
+                                                                "h3"_ns, OriginAttributes(), true, SupportedAlpnRank::HTTP_3_VER_1);
+  AltSvcMapping* mappings[] = {cached.get(), http3First.get()};
+  Kit k;
+  for (bool pref : {true, false}) {
+    BoolPrefGuard happyEyeballs(kHappyEyeballsPref, pref);
+    for (AltSvcMapping* mapping : mappings) {
+      for (uint32_t context : {kContextOfTheList, kContextOutsideTheList}) {
+        OriginAttributes attributes;
+        attributes.mUserContextId = context;
+        for (const HappyEyeballsProxy& proxy : kHappyEyeballsProxies) {
+          RefPtr<nsHttpConnectionInfo> ci;
+          mapping->GetConnectionInfo(getter_AddRefs(ci), k.Proxy(proxy.mType, "gw.test", proxy.mFlags), attributes);
+          ASSERT_TRUE(ci.get());
+          EXPECT_EQ(ci->GetHappyEyeballsEnabled(), pref && proxy.mSocks5OfTheSession && context == kContextOfTheList)
+              << proxy.mWhat << " in context " << context << ", pref " << pref << ", mapping " << (mapping == cached.get() ? "cached" : "h3-first");
+        }
+        // No proxy: Mozilla's value, the pref, in every context.
+        RefPtr<nsHttpConnectionInfo> direct;
+        mapping->GetConnectionInfo(getter_AddRefs(direct), nullptr, attributes);
+        ASSERT_TRUE(direct.get());
+        EXPECT_EQ(direct->GetHappyEyeballsEnabled(), pref) << "no proxy in context " << context << ", pref " << pref;
+      }
+    }
+  }
+}
+
+// Red on the old code (7e64d363c8): StealthSpeculativeConnectionOfTheProxy made a connection info with no Happy Eyeballs for every proxy,
+// and StealthSpeculativeAsksForHTTPSRR was `EchConfigEnabled() && (!UsingConnect() || SessionDoHResolvesTheOriginOf)`, so the preconnect
+// behind the SOCKS5 proxy of a context of the list had no Happy Eyeballs and asked for the HTTPS record: the first assertion of the SOCKS5
+// case fails there. With the new code it has Happy Eyeballs, as the request that follows, and the attempt of Happy Eyeballs asks for the
+// record, so the connection manager is not asked. The controls are the same as above.
+TEST(StealthConnectTarget, ThePreconnectBehindTheSocks5ProxyOfTheSessionHasHappyEyeballsAndLeavesTheHttpsRecordToIt)
+{
+  EnsureTheHttpHandler();
+  StartTheDNSServiceWithItsTRRService();
+  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  BoolPrefGuard echOn("network.dns.echconfig.enabled", true);
+  ASSERT_TRUE(nsHttpHandler::EchConfigEnabled());
+  nsCOMPtr<nsIChannel> channel = SpeculativeChannelTo("https://origin.test/");
+  ASSERT_TRUE(channel);
+  Kit k;
+  for (bool pref : {true, false}) {
+    BoolPrefGuard happyEyeballs(kHappyEyeballsPref, pref);
+    for (uint32_t context : {kContextOfTheList, kContextOutsideTheList}) {
+      Maybe<OriginAttributes> attributes;
+      attributes.emplace();
+      attributes->mUserContextId = context;
+      for (const HappyEyeballsProxy& proxy : kHappyEyeballsProxies) {
+        RefPtr<nsHttpConnectionInfo> ci = StealthSpeculativeConnectionOfTheProxy(
+            channel, k.Proxy(proxy.mType, "gw.test", proxy.mFlags), NS_OK, nullptr, attributes);
+        ASSERT_TRUE(ci.get()) << proxy.mWhat;
+        const bool happyEyeballs = pref && proxy.mSocks5OfTheSession && context == kContextOfTheList;
+        EXPECT_EQ(ci->GetHappyEyeballsEnabled(), happyEyeballs) << proxy.mWhat << " in context " << context << ", pref " << pref;
+        if (happyEyeballs) {
+          EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(ci)) << proxy.mWhat << " in context " << context << ": the attempt asks for the record";
+        } else {
+          // The controls keep the rule they had: no tunnel, or a tunnel of a context of the list.
+          EXPECT_EQ(StealthSpeculativeAsksForHTTPSRR(ci), !ci->UsingConnect() || context == kContextOfTheList)
+              << proxy.mWhat << " in context " << context << ", pref " << pref;
+        }
+      }
     }
   }
 }
