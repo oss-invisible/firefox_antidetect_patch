@@ -917,5 +917,27 @@
   "fix": "oss-invisible/firefox_antidetect_patch@f2fc304697a18f69570fdfa91f7fe7d9b894d1e8",
   "pr": "oss-invisible/firefox_antidetect_patch#131",
   "added": "2026-12-17"
+ },
+ {
+  "test": "node:juggler/tests/trr_follows_the_proxies_present.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the v4 the core measures for the exit of a context's own proxy (Browser.setContextProxy) reached no pref, so the engine could not tell a context whose exit has no IPv4: network.trr.stealth.contexts-without-ipv4 was not written, put back on a failed write or cleared with the other TRR prefs",
+  "fix": "oss-invisible/firefox_antidetect_patch@410ea446d2ea6a9cd62b549f48d827adac7ce625",
+  "pr": "oss-invisible/firefox_antidetect_patch#131",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "node:juggler/tests/the_context_list_matches_the_registry.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the TRR context lists published from the registry had no list of the contexts whose own proxy has an exit without IPv4 (records with v4 false), so after an event of the registry the engine could not read which contexts lack IPv4",
+  "fix": "oss-invisible/firefox_antidetect_patch@410ea446d2ea6a9cd62b549f48d827adac7ce625",
+  "pr": "oss-invisible/firefox_antidetect_patch#131",
+  "added": "2026-12-17"
  }
 ]
