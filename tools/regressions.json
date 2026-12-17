@@ -735,7 +735,7 @@
   "added": "2026-12-13"
  },
  {
-  "test": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy",
+  "test": "tree:tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_costs_dns_time_behind_a_proxy[http]",
   "os": [
    "linux",
    "windows"
@@ -745,10 +745,15 @@
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49244299046",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
-  "added": "2026-12-14"
+  "added": "2026-12-14",
+  "replaced": {
+   "old": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy",
+   "why": "the stamp of the DNS time of a held transaction was removed (cbbdf7f73a) and the gtest now asserts that the hold writes no DNS time: behind a proxy the DNS phase a page reads is the times of Mozilla's DNS prefetch of the channel (nsHttpChannel.cpp:10430-10437), so the row goes to the test that reads it from a page, the wrapper's e2e behind the HTTP proxy, red when none of 8 visits to a new name whose answer is held 60 ms reads the prefetch's times (dns >= 59 ms and gap < 60 ms), as on the engine of candidate 49174639260 (gap 123 ms, dns 0: oss-invisible/playwright#686)",
+   "pr": "oss-invisible/firefox_antidetect_patch#131"
+  }
  },
  {
-  "test": "gtest:StealthConnectTarget.ATransactionArrivingWhileTheLookupRunsCountsItsDnsFromItsArrival",
+  "test": "tree:tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_costs_dns_time_behind_a_proxy[https]",
   "os": [
    "linux",
    "windows"
@@ -758,7 +763,12 @@
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49244299046",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
-  "added": "2026-12-14"
+  "added": "2026-12-14",
+  "replaced": {
+   "old": "gtest:StealthConnectTarget.ATransactionArrivingWhileTheLookupRunsCountsItsDnsFromItsArrival",
+   "why": "the stamp of the DNS time of a held transaction was removed (cbbdf7f73a) and the gtest now asserts that a transaction arriving while the lookup runs is held with no DNS time of its own: behind a proxy the DNS phase a page reads is the times of Mozilla's DNS prefetch of each channel, from its own start (nsHttpChannel.cpp:10430-10437, nsDNSPrefetch.cpp:63-64), so the row goes to the test that reads it from a page, the wrapper's e2e behind the HTTPS proxy, red when none of 8 visits to a new name whose answer is held 60 ms reads the prefetch's times (dns >= 59 ms and gap < 60 ms), as on the engine of candidate 49174639260 (gap 110 ms, dns 0: oss-invisible/playwright#686)",
+   "pr": "oss-invisible/firefox_antidetect_patch#131"
+  }
  },
  {
   "test": "gtest:StealthConnectTarget.ATransactionHeldForTheLookupHasNoDnsTimeBeforeAndNoneFromAConnectionAlreadyUsed",
