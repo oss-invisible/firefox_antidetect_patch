@@ -60,6 +60,20 @@ const char* const kPrefs[] = {
     "zoom.stealth.fpp.hw_seed",
 };
 
+// The declared screen, in device pixels, and the scale it is declared at: the
+// panel (device), the work area (avail) and layout.css.devPixelsPerPx. The
+// defaults are the 125% persona the tests below share; a test about the real
+// window of a host of any size passes its own. A valid declaration has the
+// panel at least as large as the work area, and the work area at least 320x240
+// (StealthDeclaredAvailDeviceRect, StealthDeclaredScreenDeviceRect).
+struct DeclaredScreen {
+  int32_t mAvailWidth = 1920;
+  int32_t mAvailHeight = 1020;
+  int32_t mDeviceWidth = 1920;
+  int32_t mDeviceHeight = 1080;
+  float mScale = 1.25f;
+};
+
 // The engine on, declaring everything the path a shown window takes reads. Show
 // of a top-level window paints at once (WM_PAINT is sent synchronously), the
 // paint creates the compositor (nsWindow::GetWindowRenderer, CreateCompositor),
@@ -75,17 +89,18 @@ const char* const kPrefs[] = {
 //    ClearType parameters beside it (gfxDWriteFont::UpdateClearTypeVars), as
 //    invisible_core declares them for an untuned Windows 11 machine: ClearType
 //    quality, gamma 1.8, contrast 1.0, level 1.0, RGB, rendering mode DEFAULT;
-//  - the screen (ScreenHelperWin::RefreshScreens -> StealthDeclaredScreens): a
-//    1920x1080 panel at 24 bits, a 1920x1020 work area at 125%, and the window
-//    frame (StealthDeclaredWindowFrame), border aBorder and popup client top
-//    aPopupClientTop.
+//  - the screen (ScreenHelperWin::RefreshScreens -> StealthDeclaredScreens): by
+//    default a 1920x1080 panel at 24 bits, a 1920x1020 work area at 125%
+//    (aScreen), and the window frame (StealthDeclaredWindowFrame), border
+//    aBorder and popup client top aPopupClientTop.
 // The graphics table is dropped when this is made and when it ends, so the next
 // reader parses the pref as it then stands; every pref is back as it was at the
 // end. The seed is set last and cleared first: no reader sees the engine on with
 // part of the declaration missing.
 class Declared {
  public:
-  Declared(int32_t aBorder, int32_t aPopupClientTop) {
+  Declared(int32_t aBorder, int32_t aPopupClientTop,
+           const DeclaredScreen& aScreen = DeclaredScreen()) {
     gfx::StealthResetGfxFeatureStatusForTesting();
     Preferences::SetCString("zoom.stealth.gfx.feature_status",
                             nsDependentCString(stealth_test::kUhd620));
@@ -105,11 +120,15 @@ class Declared {
     Preferences::SetInt("zoom.stealth.screen.popup_ui", 89);
     Preferences::SetInt("zoom.stealth.screen.popup_client_top",
                         aPopupClientTop);
-    Preferences::SetInt("zoom.stealth.screen.avail_device_width", 1920);
-    Preferences::SetInt("zoom.stealth.screen.avail_device_height", 1020);
-    Preferences::SetInt("zoom.stealth.screen.device_width", 1920);
-    Preferences::SetInt("zoom.stealth.screen.device_height", 1080);
-    Preferences::SetFloat("layout.css.devPixelsPerPx", 1.25f);
+    Preferences::SetInt("zoom.stealth.screen.avail_device_width",
+                        aScreen.mAvailWidth);
+    Preferences::SetInt("zoom.stealth.screen.avail_device_height",
+                        aScreen.mAvailHeight);
+    Preferences::SetInt("zoom.stealth.screen.device_width",
+                        aScreen.mDeviceWidth);
+    Preferences::SetInt("zoom.stealth.screen.device_height",
+                        aScreen.mDeviceHeight);
+    Preferences::SetFloat("layout.css.devPixelsPerPx", aScreen.mScale);
     Preferences::SetInt("zoom.stealth.fpp.hw_seed", 7);
   }
   ~Declared() {
@@ -177,6 +196,27 @@ already_AddRefed<nsIWidget> StealthHoldMaxZoomedWindow() {
   return window.forget();
 }
 
+// Whether Windows replaces a maximized window's rectangle (x, y, cx, cy) with
+// the work area aWork inflated by the frame. This is the rule of win32kfull
+// CheckFullScreen transcribed from the decompilation, written here on its own
+// so that the test does not call the product's copy of it: the rectangle is
+// kept when work.left < x || work.top < y || cx < work.width ||
+// cy < work.height, and replaced otherwise. Source: win32kfull.sys
+// 10.0.26100.9974, sha256
+// 0bac0db1c1e79880770bfcce4379799855f2fca47f04c042203a1823aad6700c,
+// CheckFullScreen at 0x1401fe830, called by xxxCalcValidRects
+// (invisible_WindowMaximize,
+// analysis/win32kfull-10.0.26100.9974/CheckFullScreen-0x1401fe830.c and
+// notes/maximized-rect-fixup.md). It compares the position and the SIZE; the
+// edges (right = x + cx, bottom = y + cy) are not what it reads.
+bool WindowsReplacesTheMaximizedRect(int aX, int aY, int aCx, int aCy,
+                                     const RECT& aWork) {
+  const bool kept = aWork.left < aX || aWork.top < aY ||
+                    aCx < aWork.right - aWork.left ||
+                    aCy < aWork.bottom - aWork.top;
+  return !kept;
+}
+
 }  // namespace
 
 // A popup-style window (no custom titlebar) at the 1.25 frame: resized to
@@ -213,11 +253,12 @@ TEST(StealthDeclaredFrameWin, APopupStyleWindowHasTheDeclaredClientAndMargin)
 // area inflated by the host's frame (run 47209890618: 1040x736 on a 1024x720
 // work area).
 // Its real position is not (-border, -border): Windows replaces the rectangle of
-// a maximized window with a caption that contains the work area of its monitor
-// (win32kfull CheckFullScreen: invisible_WindowMaximize,
-// notes/maximized-rect-fixup.md), so the real window is placed to not contain
-// the host's work area. A page reads the declared origin, not this one
-// (dom/ipc/StealthWindowOrigin.h).
+// a maximized window with a caption that reaches the work area of its monitor
+// by position and size (win32kfull CheckFullScreen: invisible_WindowMaximize,
+// notes/maximized-rect-fixup.md), so the real window is placed not to reach the
+// host's work area. The assertion about it compares by that rule and no longer
+// by LayoutDeviceIntRect::Contains, which compares the edges. A page reads the
+// declared origin, not this one (dom/ipc/StealthWindowOrigin.h).
 TEST(StealthDeclaredFrameWin, AMaximizedWindowIsTheDeclaredWorkAreaInflated)
 {
   const Declared declared(9, 38);
@@ -238,7 +279,15 @@ TEST(StealthDeclaredFrameWin, AMaximizedWindowIsTheDeclaredWorkAreaInflated)
       monitor.rcWork.left, monitor.rcWork.top,
       monitor.rcWork.right - monitor.rcWork.left,
       monitor.rcWork.bottom - monitor.rcWork.top);
-  EXPECT_FALSE(bounds.Contains(work)) << "the host's work area " << work;
+  // The assertion changes from LayoutDeviceIntRect::Contains, which compares
+  // the edges, to the rule of Windows, which compares the position and the
+  // size: the two disagree for the declared 1938x1038 at (-9, -9) over a
+  // 1920x1032 work area (bottom edge 1029 < 1032, height 1038 >= 1032).
+  // Source: win32kfull CheckFullScreen, see WindowsReplacesTheMaximizedRect.
+  EXPECT_FALSE(WindowsReplacesTheMaximizedRect(bounds.X(), bounds.Y(),
+                                               bounds.Width(), bounds.Height(),
+                                               monitor.rcWork))
+      << "the host's work area " << work;
   EXPECT_EQ(window->GetClientBounds().Size(),
             LayoutDeviceIntSize(1938 - 18, 1038 - 38 - 9));
   // The margin the widget answers for sizing is still the normal one.
@@ -317,7 +366,7 @@ TEST(StealthDeclaredFrameWin, TheFrameDoesNotDependOnTheHostDpi)
 // hold: WINDOWPOS kept the host's work area height. Not changed when the message
 // moves or sizes nothing (SWP_NOMOVE, SWP_NOSIZE), when the window is not zoomed
 // and with the engine off (stock Firefox).
-// On a host whose work area that rectangle contains (the 1024x768 gtest runner
+// On a host whose work area that rectangle reaches (the 1024x768 gtest runner
 // of run 47365181687), Windows would replace it with the host's work area
 // (win32kfull CheckFullScreen: invisible_WindowMaximize,
 // notes/maximized-rect-fixup.md), so the hold places its top one pixel below
@@ -341,14 +390,22 @@ TEST(StealthDeclaredFrameWin, TheWindowPositionOfAZoomedWindowIsTheDeclaredMaxim
       monitor.rcWork.left, monitor.rcWork.top,
       monitor.rcWork.right - monitor.rcWork.left,
       monitor.rcWork.bottom - monitor.rcWork.top);
-  const bool declaredContainsWork =
-      LayoutDeviceIntRect(-9, -9, 1938, 1038).Contains(work);
+  const bool declaredReachesWork =
+      WindowsReplacesTheMaximizedRect(-9, -9, 1938, 1038, monitor.rcWork);
   EXPECT_EQ(pos.x, -9);
-  EXPECT_EQ(pos.y, declaredContainsWork ? monitor.rcWork.top + 1 : -9)
+  EXPECT_EQ(pos.y, declaredReachesWork ? monitor.rcWork.top + 1 : -9)
       << "the host's work area " << work;
   EXPECT_EQ(pos.cx, 1938);
   EXPECT_EQ(pos.cy, 1038);
-  EXPECT_FALSE(LayoutDeviceIntRect(pos.x, pos.y, pos.cx, pos.cy).Contains(work))
+  // The assertion changes from LayoutDeviceIntRect::Contains, which compares
+  // the edges, to the rule of Windows, which compares the position and the
+  // size: Contains was false for a 1938x1038 rectangle at (-9, -9) over a
+  // 1920x1032 work area (bottom edge 1029 < 1032) which Windows replaces
+  // (1038 >= 1032). Source: win32kfull CheckFullScreen, see
+  // WindowsReplacesTheMaximizedRect.
+  EXPECT_FALSE(
+      WindowsReplacesTheMaximizedRect(pos.x, pos.y, pos.cx, pos.cy,
+                                      monitor.rcWork))
       << "the host's work area " << work;
 
   // A message that does not size, or does not move, is the window manager's.
@@ -362,6 +419,50 @@ TEST(StealthDeclaredFrameWin, TheWindowPositionOfAZoomedWindowIsTheDeclaredMaxim
     EXPECT_EQ(kept.cx, host.cx);
     EXPECT_EQ(kept.cy, host.cy);
   }
+
+  window->Destroy();
+}
+
+// The real window: a maximized window whose declared rectangle reaches the
+// work area of the host's monitor by SIZE and not by edge is kept by Windows,
+// because the hold moves it one pixel below the top of the work area. The
+// declared work area is the host's work width by its height less 18 and the
+// border is 9, so the declared maximized window is (-9, -9, W + 18, H): its
+// height is the work area's (Windows takes it by size) and its bottom edge is
+// H - 9 (the edges miss it). The test reads W and H from the host, so it holds
+// for every host.
+// RED on the old code, which tested the edges: the hold did not move the
+// window, Windows replaced the rectangle with the work area plus the host's
+// frame, and the window was not (W + 18) x H at x = -9 (on the runner a
+// 1920x1032 work area gave 1534 for innerWidth where 1536 was declared).
+TEST(StealthDeclaredFrameWin, ARealMaximizedWindowThatReachesTheWorkAreaBySizeIsKept)
+{
+  MONITORINFO monitor = {sizeof(monitor)};
+  ASSERT_TRUE(::GetMonitorInfoW(
+      ::MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), &monitor));
+  const int workWidth = monitor.rcWork.right - monitor.rcWork.left;
+  const int workHeight = monitor.rcWork.bottom - monitor.rcWork.top;
+  const int panelWidth = monitor.rcMonitor.right - monitor.rcMonitor.left;
+  const int panelHeight = monitor.rcMonitor.bottom - monitor.rcMonitor.top;
+  ASSERT_GE(workWidth, 320);
+  ASSERT_GE(workHeight - 18, 240);
+
+  DeclaredScreen screen;
+  screen.mAvailWidth = workWidth;
+  screen.mAvailHeight = workHeight - 18;
+  screen.mDeviceWidth = panelWidth;
+  screen.mDeviceHeight = panelHeight;
+  const Declared declared(9, 38, screen);
+  nsCOMPtr<nsIWidget> window = StealthHoldMaxZoomedWindow();
+  ASSERT_TRUE(window);
+  ASSERT_TRUE(::IsZoomed(NativeWindow(window)));
+
+  RECT real = {};
+  ASSERT_TRUE(::GetWindowRect(NativeWindow(window), &real));
+  EXPECT_EQ(real.right - real.left, workWidth + 18)
+      << "the host's work area " << workWidth << "x" << workHeight;
+  EXPECT_EQ(real.bottom - real.top, workHeight);
+  EXPECT_EQ(real.left, -9);
 
   window->Destroy();
 }
