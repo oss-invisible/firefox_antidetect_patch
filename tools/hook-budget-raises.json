@@ -503,13 +503,24 @@
   "budget": "hook"
  },
  {
+  "file": "netwerk/dns/nsHostResolver.cpp",
+  "from": 5,
+  "to": 6,
+  "folder": "network/doh",
+  "reason": "the order of the record of a lookup of the session is born in the resolver, where the complete answer of a lookup enters it (nsHostResolver::CompleteLookupLocked, the line after `RefPtr<AddrInfo> newRRSet(aNewRRSet);`, before Mozilla compares, stores and orders the record): the line hands Mozilla's newRRSet to StealthSessionOrderOfTheExit (StealthSessionResolver.cpp), which puts the IPv4 addresses first for a lookup of the session whose exit has no IPv6, as the resolver of the OS gives them to the retail on a network with no IPv6, and returns the record as it is for any other lookup; every consumer of the record (the UDP socket of HTTP/3, the TCP connect, the CONNECT through a proxy) reads that one order, so the UDP peer of HTTP/3 is Mozilla's again; no existing hook of the file runs where the answer is complete; budget 5 of main (the include, the blank line after it, the two StealthApplySessionFlags lines, the guard of MaybeRetryTRRLookup), +1 this line",
+  "decided_by": "the pm, 2026-12-17: the raise 5 -> 6 decided for the integration of the 75 (D1), a new place of birth of the order and not a copy (source c5eb7ca597, merged in e75/r75-int-he 9274e17df2)",
+  "date": "2026-12-17",
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared",
+  "budget": "hook"
+ },
+ {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
   "from": 4,
-  "to": 9,
+  "to": 10,
   "folder": "network/doh",
-  "reason": "the DNS strategy of the origin is born where Mozilla decides it, in the two only callers of GetProxyDNSStrategyHelper (nsHttpChannel::ComputeProxyDNSStrategy and nsHttpConnectionMgr::DoSpeculativeConnectionInternal); the helper receives only the proxy type and flags, not the nsHttpConnectionInfo, so one hook inside it cannot see whether the lookup goes to the session's DoH, and another shape would change the signature of a Mozilla function or copy it. The line is the guard at the head of nsHttpChannel::ComputeProxyDNSStrategy: ORIGIN where the lookup of the request goes to the session's DoH through a tunnel (StealthChannelResolvesTheOrigin, StealthConnectTarget.cpp, which reads the one decision RouteOfLookup of StealthSessionResolver); part C of G2 A: the wrap-expression on `!mConnectionInfo->UsingConnect()` in nsHttpChannel::BeginConnect, StealthChannelAsksForTheRecordInATunnel = Mozilla's value or StealthChannelResolvesTheOrigin, so a channel in a tunnel of a proxy of the session asks for the HTTPS record where the session's DoH resolves the origin; Mozilla's value is never taken away; the three scopes of D7-A: one line StealthRequestTRRModeScope at the head of nsHttpChannel::MaybeUseHTTPSRRForUpgrade, nsHttpChannel::BeginConnect and nsHttpChannel::MaybeStartDNSPrefetch, so that where Mozilla asks the global TRR mode it gets the mode of the request in hand (TRR-only for a request whose lookup goes to the session's DoH, the global mode for any other; StealthRequestTRRMode.cpp): the upgrade by the HTTPS record, the connect and the prefetch read the mode in several places of each function, and one scope line per function covers them all with no copy of Mozilla's code; budget 4 of main, +1 the strategy of the DNS of the origin, +1 part C of G2 A, +3 the scopes of D7-A",
-  "decided_by": "the pm, hook lines and diff read and approved 2026-12-16 (source db91d8014f); the line of part C by the pm, diff read and approved 2026-12-16 (source 77a67d23a8); the three scopes of D7-A by the pm, hook lines and diff read and approved 2026-12-16 (source 6de5171986), raise granted with the integration of the 75",
-  "date": "2026-12-16",
+  "reason": "the DNS strategy of the origin is born where Mozilla decides it, in the two only callers of GetProxyDNSStrategyHelper (nsHttpChannel::ComputeProxyDNSStrategy and nsHttpConnectionMgr::DoSpeculativeConnectionInternal); the helper receives only the proxy type and flags, not the nsHttpConnectionInfo, so one hook inside it cannot see whether the lookup goes to the session's DoH, and another shape would change the signature of a Mozilla function or copy it. The line is the guard at the head of nsHttpChannel::ComputeProxyDNSStrategy: ORIGIN where the lookup of the request goes to the session's DoH through a tunnel (StealthChannelResolvesTheOrigin, StealthConnectTarget.cpp, which reads the one decision RouteOfLookup of StealthSessionResolver); part C of G2 A: the wrap-expression on `!mConnectionInfo->UsingConnect()` in nsHttpChannel::BeginConnect, StealthChannelAsksForTheRecordInATunnel = Mozilla's value or StealthChannelResolvesTheOrigin, so a channel in a tunnel of a proxy of the session asks for the HTTPS record where the session's DoH resolves the origin; Mozilla's value is never taken away; the three scopes of D7-A: one line StealthRequestTRRModeScope at the head of nsHttpChannel::MaybeUseHTTPSRRForUpgrade, nsHttpChannel::BeginConnect and nsHttpChannel::MaybeStartDNSPrefetch, so that where Mozilla asks the global TRR mode it gets the mode of the request in hand (TRR-only for a request whose lookup goes to the session's DoH, the global mode for any other; StealthRequestTRRMode.cpp): the upgrade by the HTTPS record, the connect and the prefetch read the mode in several places of each function, and one scope line per function covers them all with no copy of Mozilla's code; budget 4 of main, +1 the strategy of the DNS of the origin, +1 part C of G2 A, +3 the scopes of D7-A, +1 Happy Eyeballs through the SOCKS5 proxy of the session: the wrap-expression on Mozilla's `mProxyInfo` in the canUseHappyEyeballs of nsHttpChannel::BeginConnect, StealthProxyTurnsHappyEyeballsOff = Mozilla's proxy turns Happy Eyeballs off except the SOCKS5 proxy of the session, where the browser resolves the origin with the DoH of the session and Happy Eyeballs connects through the proxy to the address of the answer (the one decision StealthHappyEyeballsThroughTheSessionProxy, StealthConnectTarget.cpp, read by the five hooks of the feature); the rest of canUseHappyEyeballs is Mozilla's",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-16 (source db91d8014f); the line of part C by the pm, diff read and approved 2026-12-16 (source 77a67d23a8); the three scopes of D7-A by the pm, hook lines and diff read and approved 2026-12-16 (source 6de5171986), raise granted with the integration of the 75; the line of Happy Eyeballs by the pm, design approved before the code and the source approved for the integration of the 75 2026-12-17 (source 16e66ba026, merged in e75/r75-int-he 9274e17df2)",
+  "date": "2026-12-17",
   "test": "gtest:StealthConnectTarget.TheDnsStrategyOfAProxyTheBrowserResolvesForIsTheOrigins"
  },
  {
@@ -546,11 +557,11 @@
  {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
   "from": 1,
-  "to": 2,
+  "to": 3,
   "folder": "network/doh",
-  "reason": "the line of Mozilla's `!mConnectionInfo->UsingConnect() && canUseHTTPSRRonNetwork(trrEnabled) &&` in nsHttpChannel::BeginConnect is rewritten by the hook of part C",
-  "decided_by": "the pm, 2026-12-16 (source 77a67d23a8): the Mozilla line rewritten by the hook of part C",
-  "date": "2026-12-16",
+  "reason": "the line of Mozilla's `!mConnectionInfo->UsingConnect() && canUseHTTPSRRonNetwork(trrEnabled) &&` in nsHttpChannel::BeginConnect is rewritten by the hook of part C; the line of Mozilla's `if (mProxyInfo) {` in the canUseHappyEyeballs of nsHttpChannel::BeginConnect is rewritten by the hook of Happy Eyeballs through the SOCKS5 proxy of the session (StealthProxyTurnsHappyEyeballsOff wraps Mozilla's mProxyInfo)",
+  "decided_by": "the pm, 2026-12-16 (source 77a67d23a8): the Mozilla line rewritten by the hook of part C; the pm, 2026-12-17 (source 16e66ba026, merged in e75/r75-int-he 9274e17df2): the Mozilla line rewritten by the hook of Happy Eyeballs",
+  "date": "2026-12-17",
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared",
   "budget": "removed"
  },

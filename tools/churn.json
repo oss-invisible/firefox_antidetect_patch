@@ -6449,6 +6449,16 @@
    "which": []
   },
   {
+   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|nsHostResolver::LookupStatus nsHostResolver::CompleteLookupLocked(|4978974b526b",
+   "folder": "network/doh",
+   "file": "netwerk/dns/nsHostResolver.cpp",
+   "hunk": 5,
+   "churn": 1,
+   "which": [
+    "158"
+   ]
+  },
+  {
    "key": "H|network/doh|netwerk/ipc/PSocketProcess.ipdl|parent:|69a0141a902b",
    "folder": "network/doh",
    "file": "netwerk/ipc/PSocketProcess.ipdl",
@@ -6551,6 +6561,39 @@
    "which": []
   },
   {
+   "key": "H|network/doh|netwerk/protocol/http/AlternateServices.cpp|void AltSvcMapping::GetConnectionInfo(|27d3a095a437",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/AlternateServices.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "159"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/AlternateServices.cpp|void AltSvcCache::UpdateAltServiceMapping(|bff7bf7d38e2",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/AlternateServices.cpp",
+   "hunk": 2,
+   "churn": 4,
+   "which": [
+    "154",
+    "155",
+    "157",
+    "159"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/AlternateServices.cpp|void Http3FirstAltSvcMapping::GetConnectionInfo(|27d3a095a437",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/AlternateServices.cpp",
+   "hunk": 3,
+   "churn": 1,
+   "which": [
+    "159"
+   ]
+  },
+  {
    "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp||b4b300d5cea7",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
@@ -6575,6 +6618,18 @@
    "hunk": 3,
    "churn": 0,
    "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp|nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(|969cd8d42135",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
+   "hunk": 1,
+   "churn": 3,
+   "which": [
+    "152",
+    "153",
+    "154"
+   ]
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/Http2StreamTunnel.cpp||216f602847a2",
@@ -6726,10 +6781,20 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsresult nsHttpChannel::BeginConnect() {|79df24c05dd6",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsresult nsHttpChannel::BeginConnect() {|12cb61b9cab5",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpChannel.cpp",
    "hunk": 7,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsresult nsHttpChannel::BeginConnect() {|79df24c05dd6",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+   "hunk": 8,
    "churn": 0,
    "which": []
   },
@@ -6737,7 +6802,7 @@
    "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsHttpChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,|233999158592",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpChannel.cpp",
-   "hunk": 8,
+   "hunk": 9,
    "churn": 0,
    "which": []
   },
