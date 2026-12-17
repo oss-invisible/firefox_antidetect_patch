@@ -390,6 +390,17 @@ void StealthAssertDeclarationsComplete() {
           static_cast<unsigned long>(version.mMajor),
           static_cast<unsigned long>(version.mMinor),
           static_cast<unsigned long>(version.mBuild));
+    case StealthWindowsVersionState::HostTooOld:
+      StealthRefuse(
+          "stealth: STEALTHFOX_WINDOWS_VERSION declares 10.0.%u, but this host "
+          "runs Windows 10.0.%u, below 10.0.%u, the lowest build the core "
+          "declares. Firefox calls into Windows by the version it reads, and on "
+          "an older host those calls reach code that is not there. Run on "
+          "Windows 10.0.%u or later.",
+          static_cast<unsigned>(version.mDeclaredBuild),
+          static_cast<unsigned>(version.mHostBuild),
+          static_cast<unsigned>(kStealthLowestHostBuild),
+          static_cast<unsigned>(kStealthLowestHostBuild));
   }
 #endif  // XP_WIN
 }

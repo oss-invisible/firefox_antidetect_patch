@@ -933,9 +933,9 @@ jobs:
           # software compositing declared by the core: the compositor read from a privileged context, the CPU of the GPU process
           # (Windows) or of the parent (Linux, no GPU process) on a fixed scene, and the page bytes against the wrapper's reference
           - { suite: wrapper.e2e.compositing, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          # the reference bytes of the compositing suite were recorded on windows-2022; the same image here, so the leg asks whether
-          # compositing changed a byte, not whether two Windows builds rasterize text alike (that is the text suite, with idwr)
-          - { suite: wrapper.e2e.compositing, leg: win-x86_64, runner: windows-2022, kind: win, os: windows }
+          # this leg runs on windows-latest (build 26100) because the engine refuses a host below build 26100. The reference bytes it compares were recorded
+          # on windows-2022 (the wrapper's tests/data/page_bytes_windows.json, run 43661728392): whether they still hold on 26100 is what this leg's first run measures
+          - { suite: wrapper.e2e.compositing, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.unit.compositing, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.unit.compositing, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # the parent shows the bundle to fontconfig: a warm start reads fontconfig's cache of <GRE>/fonts and does not scan the
@@ -967,10 +967,10 @@ jobs:
           - { suite: wrapper.e2e.suite.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.suite.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.suite.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.suite.windows.1, leg: win-x86_64, runner: windows-2022, kind: win, os: windows }
-          - { suite: wrapper.e2e.suite.windows.2, leg: win-x86_64, runner: windows-2022, kind: win, os: windows }
-          - { suite: wrapper.e2e.suite.windows.3, leg: win-x86_64, runner: windows-2022, kind: win, os: windows }
-          - { suite: wrapper.e2e.suite.windows.4, leg: win-x86_64, runner: windows-2022, kind: win, os: windows }
+          - { suite: wrapper.e2e.suite.windows.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.suite.windows.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.suite.windows.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.suite.windows.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.suite.windows.control_a, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # THE A/B ORACLE: same seed, same bytes, the engine published before (the latest firefox-<N>) against this candidate, on the leg's own runner. The test downloads the
           # published engine as the core does (the release's seal.json, then the archive under that seal), runs the host gate's dump with each (three seeds at
@@ -990,9 +990,12 @@ jobs:
           - { suite: wrapper.e2e.ab_network, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 75 }
           - { suite: wrapper.e2e.ab_network, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 75 }
           - { suite: wrapper.e2e.ab_host, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 50 }
-          # The host oracle on Windows runs on windows-2022, the image of the wrapper's own host job: there stock Firefox reaches the Windows location provider (runs 45165805370
-          # and 45170547415); on windows-2025 (windows-latest) it did not (runs 45206303882 and 45206310347). Only this leg; windows-2025 is on the list for after the 69.
-          - { suite: wrapper.e2e.ab_host, leg: win-x86_64, runner: windows-2022, kind: win, os: windows, timeout: 50 }
+          # The host oracle on Windows runs on windows-latest (build 26100, the host the engine accepts). The stock control reads the first read of the host for the position
+          # (capabilityaccessmanagerclient.dll), which every stock footprint measured has, windows-2025 included (run 45206303882; the wrapper's tests/data/ab_host_geo/SOURCES.md).
+          - { suite: wrapper.e2e.ab_host, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 50 }
+          # The only leg on windows-2022 (build 20348): the engine must refuse the launch there, with a stealth: line naming the host build and the declared build, and never
+          # end at the first page (the wrapper's tests/test_a_windows_host_below_the_declared_builds_is_refused_e2e.py). One test, two launches at most: the default budget.
+          - { suite: wrapper.e2e.host_floor, leg: win-x86_64, runner: windows-2022, kind: win, os: windows }
           # THE HOST ORACLE'S RECORDER, tested on a launch that dies on purpose (Linux only: the signal sent to the parent, the core the kernel writes and gdb reads, and
           # strace's signal line have no counterpart on Windows). A leg of its own: the suite id, the junit and the verdict are the row's. One test, whose own guard is 17
           # minutes (a launch, the signal, the close and gdb over a core), so 35 with the setup. Its evidence is kept with the oracles' files, as <suite>-<os>.
@@ -1002,14 +1005,14 @@ jobs:
           # DUALSTACK_PART (i/n). Linux: four legs of two parts each, eight parts in all (the parts 2*i-1 and 2*i of leg i, two root processes at the same time on the machine, each with
           # a lab of its own: network namespaces, `ip netns`, `nft`, a prefix of its own, d1 and d2; the engine and the retail build under /opt, where root reads them). Windows: three
           # legs of one part each (administrator: a loopback adapter, a name-resolution policy rule), alone on the machine. A leg is a quarter of an hour at most (timeout 15). The
-          # retail build is the stock twin's (the run's py-deps-gate house, verified again by the leg); Windows is on windows-2022, the image of the wrapper's own e2e.yml jobs of this matrix.
+          # retail build is the stock twin's (the run's py-deps-gate house, verified again by the leg); Windows is on windows-latest, where retail reads Windows 11 from the host as ours declares it.
           - { suite: wrapper.e2e.dualstack.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.linux.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.windows.1, leg: win-x86_64, runner: windows-2022, kind: win, os: windows, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.windows.2, leg: win-x86_64, runner: windows-2022, kind: win, os: windows, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.windows.3, leg: win-x86_64, runner: windows-2022, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
     steps:
       - name: Checkout wrapper (its tests, ci/required-suites.json and scripts/ci_verdict.py)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4

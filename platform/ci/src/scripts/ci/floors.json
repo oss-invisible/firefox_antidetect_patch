@@ -6,7 +6,7 @@
   "test_gate_protocol_mirror": 4,
   "test_workflow_steps_bind": 30,
   "test_gate_windows_temp": 27,
-  "test_gate_legs": 155,
+  "test_gate_legs": 156,
   "test_xpcshell_run": 198,
   "test_ab_package": 88,
   "test_cargo_junit": 12,

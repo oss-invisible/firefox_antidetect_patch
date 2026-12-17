@@ -114,18 +114,46 @@ inline void StealthDeclareWindowsVersion() {
   StealthDeclareWindowsVersionFrom(value);
 }
 
+// The lowest build of Windows a host can have for the browser to run with a
+// declared version. It is the lowest build in the data the core draws the
+// declaration from (invisible_core/_fpforge/data/windows_version.json: rows of
+// builds 26100, 26200 and 26300, the Windows 11 builds that share one set of
+// system files). Firefox chooses what it calls in Windows from the version it
+// reads (for example, when MicaAvailable() reads build 22621 or later, the
+// first top-level window loads the Windows App SDK), and on a host below this
+// build those calls reach code that is not there: on Windows Server 2022,
+// build 20348, the process ends with 0xE0464645. So a host below it is
+// refused. It is used only to refuse, never to declare.
+constexpr uint32_t kStealthLowestHostBuild = 26100;
+
+// The build of the kernel of this host, from KUSER_SHARED_DATA: the page the
+// kernel owns and maps read-only in every process, at 0x7FFE0000 (NtBuildNumber
+// is at offset 0x260). The write into the PEB does not change it (measured:
+// after a write of build 20348 into the PEB of a process on a 26300 host,
+// KUSER_SHARED_DATA still reads 26300, while RtlGetVersion,
+// RtlGetNtVersionNumbers, VerifyVersionInfoW and RtlGetDeviceFamilyInfoEnum
+// follow the PEB).
+inline uint32_t StealthHostKernelBuild() {
+  const volatile unsigned char* page =
+      reinterpret_cast<const volatile unsigned char*>(0x7FFE0000);
+  return *reinterpret_cast<const volatile uint32_t*>(page + 0x260) & 0xFFFF;
+}
+
 // What the declaration of the version of Windows is, seen by the gate that
 // refuses a launch with the engine on (gfx/thebes/StealthDeclarationGate.cpp):
 //   Declared   - well formed, and this process runs exactly that version;
 //   Missing    - no variable, or an empty one;
 //   Malformed  - not exactly "10.0.<build>.<ubr>" (grammar above);
 //   NotRunning - well formed, but this process runs another version, so the
-//                write at the start of wmain did not happen in it.
+//                write at the start of wmain did not happen in it;
+//   HostTooOld - well formed and applied, but the kernel of the host is older
+//                than kStealthLowestHostBuild.
 enum class StealthWindowsVersionState {
   Declared,
   Missing,
   Malformed,
-  NotRunning
+  NotRunning,
+  HostTooOld
 };
 
 // The pure part: classifies aValue against the version the process runs
@@ -149,6 +177,18 @@ inline StealthWindowsVersionState StealthWindowsVersionStateOf(
   return StealthWindowsVersionState::Declared;
 }
 
+// The pure part that looks at the host: a declaration that is applied
+// (Declared) on a host whose kernel is older than kStealthLowestHostBuild is
+// HostTooOld; every other state keeps its own refusal.
+inline StealthWindowsVersionState StealthWindowsVersionStateOnHost(
+    StealthWindowsVersionState aState, uint32_t aHostBuild) {
+  if (aState == StealthWindowsVersionState::Declared &&
+      aHostBuild < kStealthLowestHostBuild) {
+    return StealthWindowsVersionState::HostTooOld;
+  }
+  return aState;
+}
+
 // What StealthWindowsVersionOfThisProcess read, with what the message of a
 // refusal says.
 struct StealthWindowsVersionReading {
@@ -163,6 +203,9 @@ struct StealthWindowsVersionReading {
   uint32_t mMajor = 0;
   uint32_t mMinor = 0;
   uint32_t mBuild = 0;
+  // The build of the kernel of the host (StealthHostKernelBuild), set on every
+  // reading.
+  uint32_t mHostBuild = 0;
 };
 
 // Reads STEALTHFOX_WINDOWS_VERSION the way StealthDeclareWindowsVersion does (a
@@ -170,6 +213,7 @@ struct StealthWindowsVersionReading {
 // process the way every reader of it does (RtlGetVersion), then classifies.
 inline StealthWindowsVersionReading StealthWindowsVersionOfThisProcess() {
   StealthWindowsVersionReading reading;
+  reading.mHostBuild = StealthHostKernelBuild();
   reading.mLength = GetEnvironmentVariableW(L"STEALTHFOX_WINDOWS_VERSION",
                                             reading.mValue,
                                             ARRAYSIZE(reading.mValue));
@@ -195,9 +239,11 @@ inline StealthWindowsVersionReading StealthWindowsVersionOfThisProcess() {
     reading.mMinor = info.dwMinorVersion;
     reading.mBuild = info.dwBuildNumber;
   }
-  reading.mState = StealthWindowsVersionStateOf(
-      reading.mValue, reading.mMajor, reading.mMinor, reading.mBuild,
-      &reading.mDeclaredBuild);
+  reading.mState = StealthWindowsVersionStateOnHost(
+      StealthWindowsVersionStateOf(reading.mValue, reading.mMajor,
+                                   reading.mMinor, reading.mBuild,
+                                   &reading.mDeclaredBuild),
+      reading.mHostBuild);
   if (reading.mState == StealthWindowsVersionState::NotRunning) {
     // For the message of the refusal: the build the variable declares.
     uint32_t ubr = 0;

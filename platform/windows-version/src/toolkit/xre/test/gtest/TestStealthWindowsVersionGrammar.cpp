@@ -9,9 +9,11 @@
 // the kernel gave it; with a well-formed value the APIs that read the block
 // follow it; and StealthWindowsVersionStateOf, the classification the gate
 // refuses a launch on, tells a missing, a malformed, a not applied and a
-// declared version apart. The suite runs with no STEALTHFOX_WINDOWS_VERSION in its
-// environment (the one that has it is StealthWindowsVersion). Every test that
-// writes the block restores the kernel's version before it ends.
+// declared version apart; StealthWindowsVersionStateOnHost refuses a host
+// whose kernel is older than the lowest declared build. The suite runs with no
+// STEALTHFOX_WINDOWS_VERSION in its environment (the one that has it is
+// StealthWindowsVersion). Every test that writes the block restores the
+// kernel's version before it ends.
 
 #include "gtest/gtest.h"
 
@@ -253,6 +255,55 @@ TEST(StealthWindowsVersionGrammar, AVersionTheProcessRunsIsDeclared) {
                                          65535, &declared),
             StealthWindowsVersionState::Declared);
   EXPECT_EQ(declared, 65535u);
+}
+
+TEST(StealthWindowsVersionGrammar, AHostBelowTheLowestDeclaredBuildIsRefused) {
+  using State = StealthWindowsVersionState;
+  EXPECT_EQ(StealthWindowsVersionStateOnHost(State::Declared, 20348),
+            State::HostTooOld);
+  EXPECT_EQ(StealthWindowsVersionStateOnHost(State::Declared, 22631),
+            State::HostTooOld);
+  EXPECT_EQ(StealthWindowsVersionStateOnHost(State::Declared,
+                                             kStealthLowestHostBuild - 1),
+            State::HostTooOld);
+  EXPECT_EQ(StealthWindowsVersionStateOnHost(State::Declared,
+                                             kStealthLowestHostBuild),
+            State::Declared);
+  EXPECT_EQ(StealthWindowsVersionStateOnHost(State::Declared, 26300),
+            State::Declared);
+  // The source of the floor is the data the core draws the declaration from
+  // (invisible_core/_fpforge/data/windows_version.json): its lowest build is
+  // 26100.
+  EXPECT_EQ(kStealthLowestHostBuild, 26100u);
+}
+
+TEST(StealthWindowsVersionGrammar, TheOtherStatesKeepTheirRefusalOnAnyHost) {
+  using State = StealthWindowsVersionState;
+  for (uint32_t host : {20348u, 26300u}) {
+    EXPECT_EQ(StealthWindowsVersionStateOnHost(State::Missing, host),
+              State::Missing)
+        << host;
+    EXPECT_EQ(StealthWindowsVersionStateOnHost(State::Malformed, host),
+              State::Malformed)
+        << host;
+    EXPECT_EQ(StealthWindowsVersionStateOnHost(State::NotRunning, host),
+              State::NotRunning)
+        << host;
+  }
+}
+
+TEST(StealthWindowsVersionGrammar, TheHostBuildIsTheKernelsNotTheDeclaration) {
+  StealthWinGramRestore restore;
+  ASSERT_TRUE(StealthDeclareWindowsVersionFrom(L"10.0.20348.1"));
+  // The process follows the declaration; the kernel's page does not.
+  EXPECT_EQ(StealthWinGramRtl().mBuild, 20348u);
+  EXPECT_EQ(StealthHostKernelBuild(), StealthWinGramKernel().mBuild);
+  // Negative control: unless the host itself is build 20348, the host build
+  // differs from what the process now reads (the gtest runner is a 26100
+  // host).
+  if (StealthWinGramKernel().mBuild != 20348) {
+    EXPECT_NE(StealthHostKernelBuild(), StealthWinGramRtl().mBuild);
+  }
 }
 
 TEST(StealthWindowsVersionGrammar, AWellFormedValueMakesTheApisFollowIt) {
