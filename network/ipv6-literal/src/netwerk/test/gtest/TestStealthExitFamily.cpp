@@ -191,23 +191,29 @@ TEST(StealthDeclaredNetwork, TheIPv4OfTheExitOfAContextIsTheProxysOrTheLaunchs)
   }
 }
 
-TEST(StealthDeclaredNetwork, TheFactOfTheLaunchHasIPv4IsTheDeclarationsAndRetailWithout)
+// The IPv4 of the launch's exit is a fact of its own: the value of STEALTHFOX_EXIT_HAS_NO_IPV4 is the only input
+// (StealthLaunchHasIPv4From takes it, nullptr when the variable is absent), and the declared network of WebRTC, which says
+// only what the interface list of WebRTC holds, is not. Red on the old code, which took the argument for a declaration of the
+// network and parsed it: "1" is no declaration, so it answered true and the first assertion below failed.
+TEST(StealthDeclaredNetwork, TheFactOfTheLaunchHasIPv4IsItsOwnVariableAndNotTheDeclaration)
 {
-  // No declaration, or one that does not parse: a browser run by hand is a retail one.
-  EXPECT_TRUE(StealthLaunchHasIPv4From(nullptr));
-  EXPECT_TRUE(StealthLaunchHasIPv4From(""));
-  EXPECT_TRUE(StealthLaunchHasIPv4From("no network"));
-  EXPECT_TRUE(StealthLaunchHasIPv4From("v4=none;v6=2"));
-  EXPECT_TRUE(StealthLaunchHasIPv4From("v4=none;v6=0"));
+  // The variable at "1" (exactly): the exit has no IPv4, whatever the declaration of the network holds. "v4=10.0.0.5;v6=1" is a
+  // declaration the parser accepts with an IPv4 interface; it is not an input of the fact, and the fact of IPv6 reads it alone.
+  EXPECT_FALSE(StealthLaunchHasIPv4From("1"));
 #ifdef MOZ_WEBRTC
-  // The one parser of the declared network: "none" is no IPv4, an address is.
-  EXPECT_FALSE(StealthLaunchHasIPv4From("v4=none;v6=1"));
-  EXPECT_TRUE(StealthLaunchHasIPv4From("v4=10.1.2.3;v6=0"));
-  EXPECT_TRUE(StealthLaunchHasIPv4From("v4=10.1.2.3;v6=1"));
-  // And the two facts together are never both false for a declaration that parses.
+  EXPECT_TRUE(StealthLaunchHasIPv6From("v4=10.0.0.5;v6=1"));
+  // The declaration of a house with IPv6 only ("v4=none") does not say the exit has no IPv4: only the variable does.
   EXPECT_TRUE(StealthLaunchHasIPv6From("v4=none;v6=1"));
-  EXPECT_FALSE(StealthLaunchHasIPv6From("v4=10.1.2.3;v6=0"));
 #endif
+  // Without the variable the exit has IPv4: a browser run by hand, or by a client that does not know the field, is a retail one.
+  EXPECT_TRUE(StealthLaunchHasIPv4From(nullptr));
+  // Only the one word "1" says it: an empty value, "0" and any other text are an exit with IPv4.
+  EXPECT_TRUE(StealthLaunchHasIPv4From(""));
+  EXPECT_TRUE(StealthLaunchHasIPv4From("0"));
+  EXPECT_TRUE(StealthLaunchHasIPv4From("true"));
+  EXPECT_TRUE(StealthLaunchHasIPv4From("11"));
+  EXPECT_TRUE(StealthLaunchHasIPv4From(" 1"));
+  EXPECT_TRUE(StealthLaunchHasIPv4From("v4=none;v6=1"));
 }
 
 TEST(StealthDeclaredNetwork, TheContextHasIPv4IsReadFromTheTwoPrefs)
