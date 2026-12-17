@@ -158,13 +158,14 @@ def cases() -> list:
     add("gate legs: the oracles' artifact is kept before the result",
         len(oracle_kept) == 1 and keep >= 0 and steps.index(oracle_kept[0]) < keep and steps.index(oracle_kept[0]) > verdict >= 0)
 
-    # the Linux legs of the oracles and of the recorder: gdb, elfutils and the kernel's core pattern pointed at INVPW_CORE_DIR, before the suite; strace for the host ones
+    # every Linux leg of wrapper-e2e, no list of suites (candidate 50132130413, wrapper.e2e.suite.linux.2: the parent of our browser exited with -11 and no core was left, because the step held only for the four oracles' suites):
+    # gdb, elfutils and the kernel's core pattern pointed at INVPW_CORE_DIR, before the suite; strace for the host ones (the case below)
     cores = [s for s in steps if "$RUNNER_TEMP/cores" in str(s.get("run", ""))]
     cond = str(cores[0].get("if", "")) if len(cores) == 1 else ""
     e2e_deps = ((gate["jobs"].get("linux-deps-e2e") or {}).get("with") or {})
     e2e_list = str(e2e_deps.get("packages", "")).split()
-    add("gate legs: the cores step of the oracles' legs has gdb and elfutils (the linux-deps-e2e list), sets the pattern to $RUNNER_TEMP/cores, exports INVPW_CORE_DIR, on Linux, for the four suites, before the suite",
-        len(cores) == 1 and "matrix.kind == 'linux'" in cond and all("matrix.suite == '%s'" % o in cond for o in ORACLES + (CRASH,))
+    add("gate legs: the cores step of every Linux leg has gdb and elfutils (the linux-deps-e2e list), sets the pattern to $RUNNER_TEMP/cores, exports INVPW_CORE_DIR, on Linux, for every suite (no list of suites), before the suite",
+        len(cores) == 1 and cond.strip() == "matrix.kind == 'linux'"
         and {"gdb", "elfutils"} <= set(e2e_list) and "apt-get" not in cores[0]["run"]
         and 'mkdir -p "$RUNNER_TEMP/cores"' in cores[0]["run"] and 'chmod 1777 "$RUNNER_TEMP/cores"' in cores[0]["run"]
         and 'kernel.core_pattern="$RUNNER_TEMP/cores/core.%e.%p.%t"' in cores[0]["run"]

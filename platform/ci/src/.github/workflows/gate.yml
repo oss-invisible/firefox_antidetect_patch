@@ -1326,11 +1326,13 @@ jobs:
             sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/invpw-cores/core.%e.%p"
             echo "INVPW_CORE_DIR=$RUNNER_TEMP/invpw-cores" >> "$GITHUB_ENV";;
           esac
-      # What a browser that did not end with 0 leaves is read with gdb (every thread's backtrace, the libraries with their build ids from elfutils). The kernel writes the core
-      # where its pattern says, so the pattern points at a folder of the job (INVPW_CORE_DIR). Nothing here reaches a launch that does not crash: no environment variable of the
-      # browser, no pref. The recorder's own test (ab_host_crash) needs it as much as the oracles.
+      # What a browser that did not end with 0 leaves is read with gdb (every thread's backtrace, the libraries with their build ids from elfutils), on every Linux leg of
+      # this job. The kernel writes the core where its pattern says, so the pattern points at a folder of the job (INVPW_CORE_DIR). The wrapper's conftest reads the cores
+      # (tests/conftest.py with tests/_crash_cores.py: gdb's text in invpw-evidence/cores/<nodeid>/, after a phase that failed and after a test that passed), and on the ab_*
+      # legs the oracles' recorders read them too (the wrapper's scripts/ci_crash_evidence.py). The step comes after the system deps step, so on the securitystate leg too the
+      # pattern and INVPW_CORE_DIR are the ones set here, together. Nothing here reaches a launch that does not crash: no environment variable of the browser, no pref.
       - name: Cores of a browser that did not end with 0 (gdb, elfutils, where the kernel writes them)
-        if: matrix.kind == 'linux' && (matrix.suite == 'wrapper.e2e.ab_oracle' || matrix.suite == 'wrapper.e2e.ab_network' || matrix.suite == 'wrapper.e2e.ab_host' || matrix.suite == 'wrapper.e2e.ab_host_crash')
+        if: matrix.kind == 'linux'
         run: |
           mkdir -p "$RUNNER_TEMP/cores"
           chmod 1777 "$RUNNER_TEMP/cores"
