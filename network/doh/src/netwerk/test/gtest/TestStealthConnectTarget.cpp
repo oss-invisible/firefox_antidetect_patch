@@ -752,6 +752,62 @@ TEST(StealthConnectTarget, ATransactionTheManagerRefusesIsClosedAndTheOthersAreN
   EXPECT_EQ(refused->mCloseError, NS_ERROR_NOT_AVAILABLE);
 }
 
+// What waits for the lookup of one connection info is resumed in the order it reached the guard, the transactions and the speculative
+// connections on one list. Red on the old code (9274e17df2): StealthConnectFinish took the transactions first and the speculative
+// connections after, so S1, T, S2 came back as T, S1, S2, and the first assertion fails there with "T,S1,S2" where "S1,T,S2" is expected;
+// the socket thread of Mozilla runs the events in the order they came, and a speculative connection that reached the guard first made its
+// connection first. The state is set to "resolving" as the guard does when the lookup runs, with no lookup and no network. The controls: a
+// failed lookup answers all three, in the same order, with its error (the transaction is closed, the speculative connections are given
+// it), and the list is empty after.
+TEST(StealthConnectTarget, TheEndOfTheLookupResumesWhatWaitsInTheOrderItReachedTheGuard)
+{
+  Kit k;
+  for (nsresult lookup : {NS_OK, NS_ERROR_UNKNOWN_HOST}) {
+    nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    RefPtr<Waiter> transaction = new Waiter();
+    nsCString order;
+    nsTArray<nsresult> errors;
+    auto speculative = [&](const char* aName) {
+      return [&order, &errors, aName](nsresult aStatus) {
+        order.Append(aName);
+        order.Append(',');
+        errors.AppendElement(aStatus);
+      };
+    };
+    auto never = [](nsresult) { FAIL() << "the lookup is on its way: nothing starts another"; };
+
+    EXPECT_TRUE(StealthConnectHoldSpeculation(ci, 0, speculative("S1"), never));
+    EXPECT_EQ(StealthConnectHold(ci->StealthConnectLiteralOf(), transaction), 2u);
+    EXPECT_TRUE(StealthConnectHoldSpeculation(ci, 0, speculative("S2"), never));
+
+    StealthConnectFinish(
+        ci, lookup,
+        [&](ARefBase* aWaiter) {
+          EXPECT_EQ(aWaiter, transaction.get());
+          order.Append("T,");
+          return NS_OK;
+        },
+        [&](ARefBase* aWaiter, nsresult aError) {
+          EXPECT_EQ(aWaiter, transaction.get());
+          order.Append("T,");
+          errors.AppendElement(aError);
+        });
+    EXPECT_STREQ(order.get(), "S1,T,S2,") << "the order they reached the guard, lookup " << static_cast<uint32_t>(lookup);
+    if (NS_SUCCEEDED(lookup)) {
+      EXPECT_EQ(errors.Length(), 2u);
+      for (nsresult status : errors) {
+        EXPECT_EQ(status, NS_OK);
+      }
+    } else {
+      EXPECT_EQ(errors.Length(), 3u) << "the two speculative connections and the closed transaction";
+      for (nsresult status : errors) {
+        EXPECT_EQ(status, lookup);
+      }
+    }
+  }
+}
+
 // A transaction that is told to leave HTTP/2 replaces its connection info by a clone (nsHttpTransaction::DisableSpdy), after the
 // guard: the clone keeps the literal, so its CONNECT still names the address.
 TEST(StealthConnectTarget, ACloneKeepsTheLiteralOfAFinishedLookupOnly)
@@ -891,9 +947,20 @@ class ContextsWithProxyGuard {
 
 // An HTTP/3 alternate service of an origin, in the cache of the handler as the one a response of the origin leaves there (the same
 // way MaybeAddAltSvcForTesting puts one: ProcessHeader with no validation, which needs no network), and out of it at the end.
+//
+// The cache has a storage only after its first lookup (AltSvcCache::EnsureStorageInited, called by GetAltServiceMapping only,
+// AlternateServices.cpp:983); with none, UpdateAltServiceMappingWithoutValidation returns at once (:842) and the mapping ProcessHeader
+// made is never kept. A response that leaves a mapping follows a request that asked the cache for one, so the cache has its storage then;
+// the first lookup here is that request, for the same origin, and it is in the object so that no test depends on the tests that ran
+// before it in the process (a filter, or a suite run apart, makes it the first). The storage of the cache is ready when ProcessHeader
+// writes: DataStorage::Put waits for it (data_storage/src/lib.rs, wait_for_ready), and the later lookups find it ready.
 class AltSvcOfTheOrigin {
  public:
   AltSvcOfTheOrigin(const char* aHost, int32_t aPort, int32_t aAlternatePort) : mHost(aHost), mPort(aPort) {
+    RefPtr<AltSvcMapping> theRequestsLookup =
+        gHttpHandler->GetAltServiceMapping("https"_ns, mHost, aPort, false, OriginAttributes(), true, true);
+    EXPECT_TRUE(gHttpHandler->AltServiceCache()->GetStoragePtr()) << "the cache of the handler has no storage: the mapping of " << aHost
+                                                                  << " would not be kept";
     nsAutoCString header;
     header.AppendPrintf("h3=\":%d\"; ma=3600", aAlternatePort);
     AltSvcMapping::ProcessHeader(header, "https"_ns, mHost, aPort, ""_ns, false, nullptr, nullptr, 0, OriginAttributes(), nullptr, true);
@@ -1986,6 +2053,53 @@ TEST(StealthConnectTarget, ThePreconnectInATunnelOfTheSessionAsksForTheHttpsReco
         EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(k.ConnInContext(k.Proxy(type), "origin.test", context))) << type << " in context " << context;
       }
     }
+  }
+}
+
+// Red on the old code (9274e17df2): in a tunnel of the session the speculative connection asked for the HTTPS record whatever the scheme of
+// the origin (StealthSpeculationDNSStrategy gave ORIGIN, the rule SessionDoHResolvesTheOriginOf, and StealthSpeculativeAsksForHTTPSRR was
+// `... (!UsingConnect() || SessionDoHResolvesTheOriginOf)`). Behind the HTTPS proxy of the session FirstHopSSL() is the TLS to the proxy, so
+// HTTPSRecordResolver.cpp:60-63 let the record of an http:// origin be asked, and the wait for it put the check of the idle connections
+// after the transaction of the request and made a second tunnel; the retail browser at the exit asks for no record for an http:// origin
+// (FirstHopSSL() == EndToEndSSL() with no proxy). Now the record is asked in a tunnel of the session for an https:// origin only. On the old
+// code the first two assertions of the http:// origin fail for each proxy: the strategy is ORIGIN where PROXY is expected (Mozilla's value
+// given), and StealthSpeculativeAsksForHTTPSRR is true where false is expected. The controls are the https:// origin through the same
+// proxy (ORIGIN, true), a context outside the list (Mozilla's value, false), and an http:// origin through the HTTP proxy of the session,
+// where FirstHopSSL() is false and nothing was asked either way: Mozilla's value as well.
+TEST(StealthConnectTarget, ThePreconnectBehindAProxyOfTheSessionAsksForTheHttpsRecordOnlyWhereTheRetailExitAsksForIt)
+{
+  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  StartTheDNSServiceWithItsTRRService();
+  BoolPrefGuard echOn("network.dns.echconfig.enabled", true);
+  ASSERT_TRUE(nsHttpHandler::EchConfigEnabled());
+  const auto kProxy = nsIHttpChannelInternal::PROXY_DNS_STRATEGY_PROXY;
+  const auto kOrigin = nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN;
+  Kit k;
+  for (const char* type : {"http", "https"}) {
+    const bool httpsProxy = nsDependentCString(type).EqualsLiteral("https");
+    // The proxy as the browser gives it to the session: it tunnels every scheme (ALWAYS_TUNNEL_VIA_PROXY).
+    nsProxyInfo* proxy = k.Proxy(type, "gw.test", nsIProxyInfo::ALWAYS_TUNNEL_VIA_PROXY);
+    ASSERT_TRUE(proxy) << type;
+
+    nsHttpConnectionInfo* plain = k.ConnInContext(proxy, "origin.test", 6, false);
+    ASSERT_TRUE(plain->UsingConnect()) << type << ": the premise, a tunnel to an http:// origin";
+    ASSERT_FALSE(plain->EndToEndSSL()) << type << ": the premise, no TLS to the origin";
+    ASSERT_EQ(plain->FirstHopSSL(), httpsProxy) << type << ": the premise, the TLS to an HTTPS proxy is what HTTPSRecordResolver reads";
+    EXPECT_EQ(StealthSpeculationDNSStrategy(plain, kProxy), kProxy) << type << " http:// origin: Mozilla's value";
+    EXPECT_EQ(StealthSpeculationDNSStrategy(plain, kOrigin), kOrigin) << type << " http:// origin: Mozilla's value is kept";
+    EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(plain)) << type << " http:// origin: the retail exit asks for no record";
+
+    // The control: an https:// origin through the same proxy is asked for, as before.
+    nsHttpConnectionInfo* tls = k.ConnInContext(proxy, "origin.test", 6, true);
+    ASSERT_TRUE(tls->UsingConnect()) << type;
+    ASSERT_TRUE(tls->EndToEndSSL()) << type;
+    EXPECT_EQ(StealthSpeculationDNSStrategy(tls, kProxy), kOrigin) << type << " https:// origin";
+    EXPECT_TRUE(StealthSpeculativeAsksForHTTPSRR(tls)) << type << " https:// origin";
+
+    // The control: outside the list the browser does not resolve the origin, whatever the scheme.
+    nsHttpConnectionInfo* outside = k.ConnInContext(proxy, "origin.test", 9, true);
+    EXPECT_EQ(StealthSpeculationDNSStrategy(outside, kProxy), kProxy) << type << " https:// origin, context outside the list";
+    EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(outside)) << type << " https:// origin, context outside the list";
   }
 }
 
