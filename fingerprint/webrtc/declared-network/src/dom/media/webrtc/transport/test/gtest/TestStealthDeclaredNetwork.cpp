@@ -92,6 +92,33 @@ TEST(StealthDeclaredNetwork, IPv6IsAPlaceholderOnTheSameAdapterWhichTheExitFills
   EXPECT_EQ(0, nr_stealth_addr_is_wildcard_ip(&addrs[0].addr));
 }
 
+// "v4=none" declares an exit with no IPv4: the list is the IPv6 placeholder alone. Red on the old code, which takes "none" for the
+// IPv4 address and refuses the declaration. The negative control is a declaration with an address, which gives both entries as ever.
+TEST(StealthDeclaredNetwork, AnExitWithoutIPv4IsDeclaredByNoneAndHasOnlyTheIPv6Placeholder)
+{
+  nr_local_addr addrs[4];
+  int count = -1;
+  ASSERT_EQ(0, Parse("v4=none;v6=1", addrs, &count));
+  ASSERT_EQ(1, count);
+  EXPECT_EQ(NR_IPV6, addrs[0].addr.ip_version);
+  EXPECT_EQ(1, nr_stealth_addr_is_wildcard_ip(&addrs[0].addr));
+  EXPECT_TRUE(addrs[0].flags & NR_ADDR_FLAG_TEMPORARY);
+  EXPECT_STRNE("", addrs[0].addr.ifname);
+  EXPECT_EQ(IPPROTO_UDP, addrs[0].addr.protocol);
+  // Negative control: with an IPv4 address the list is the two entries, the IPv4 one first.
+  ASSERT_EQ(0, Parse("v4=10.1.2.3;v6=1", addrs, &count));
+  ASSERT_EQ(2, count);
+  EXPECT_EQ(NR_IPV4, addrs[0].addr.ip_version);
+  EXPECT_EQ(NR_IPV6, addrs[1].addr.ip_version);
+  // No family is no network: refused as a broken declaration is, with no entry.
+  EXPECT_NE(0, Parse("v4=none;v6=0", addrs, &count));
+  EXPECT_EQ(0, count);
+  // "none" is the one word: any other text that is no private address is still refused.
+  EXPECT_NE(0, Parse("v4=None;v6=1", addrs, &count));
+  EXPECT_NE(0, Parse("v4=;v6=1", addrs, &count));
+  EXPECT_NE(0, Parse("v4=none;v6=1;x=1", addrs, &count));
+}
+
 TEST(StealthDeclaredNetwork, AP6FieldOrAThirdFieldIsMalformed)
 {
   nr_local_addr addrs[4];
