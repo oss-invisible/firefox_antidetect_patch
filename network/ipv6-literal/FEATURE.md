@@ -20,7 +20,9 @@ Whether the exit of a browser context has IPv6 is one fact, read where the retai
 address a connection takes from a DNS record (`netwerk/base/StealthExitFamily.{h,cpp}`). Two sources, by what the context is. A context with a proxy of its own (its decimal id is a token of
 `network.trr.stealth.contexts`, the list Juggler writes; the `*` of that list is the proxy of the launch, no context's own) has the fact of the exit of that proxy: IPv6 unless its id is a token of
 `network.trr.stealth.contexts-without-ipv6` (the core measures the exit; Juggler writes the list). Any other context goes out with the launch, and the fact of the launch is the `v6` of the declaration
-(`StealthLaunchExitHasIPv6`: the parser's own answer, `nr_stealth_declared_has_ipv6`; true without a declaration, so a browser run by hand is a retail one, and in a build without WebRTC). No pref is the
+(`StealthLaunchExitHasIPv6`: the parser's own answer, `nr_stealth_declared_has_ipv6`; true without a declaration, so a browser run by hand is a retail one, and in a build without WebRTC). The IPv4 of the exit of the
+launch is a fact of its own, apart from the declared network of WebRTC (`STEALTHFOX_WEBRTC_NETWORK`): the variable `STEALTHFOX_EXIT_HAS_NO_IPV4`, which the core writes, is `1` when that exit has
+no IPv4, and absent or any other value means it has IPv4; it is read once for the process (`StealthLaunchExitHasIPv4`, `StealthLaunchHasIPv4From` of the environment). No pref is the
 shared fact: a pref is read by the DNS family only, and Happy Eyeballs takes IPv6 addresses from the `ipv6hint` of an HTTPS record, so only the refusal at the connect and at the bind covers every road.
 
 A DNS lookup asks for A and AAAA as the retail does, whatever the exit has (it reads no fact of the exit to choose what it asks); the fact meets the answer: the record a lookup of the session finishes with is ordered by it and the connection takes its address by it (below). But `nsHostResolver::FromIPLiteral` hands `http://[2001:db8::1]/` straight to the
