@@ -15,6 +15,7 @@
 // the guard that calls it): run here on connection infos and a speculative transaction made with no network.
 
 #include <initializer_list>
+#include <type_traits>
 
 #include "gtest/gtest.h"
 
@@ -807,6 +808,57 @@ TEST(StealthConnectTarget, TheEndOfTheLookupResumesWhatWaitsInTheOrderItReachedT
       }
     }
   }
+}
+
+// What waits for the lookup is kept in an nsTArray<StealthConnectHeld>, and a StealthConnectHeld holds a std::function. nsTArray moves
+// its elements with memmove unless nsTArray_RelocationStrategy says otherwise, and the std::function of MSVC keeps a pointer to its own
+// inline buffer: after a memmove the pointer is left on the buffer the array freed. Mozilla declares the std::function itself to be
+// relocated by its move constructor, a struct that holds one does not inherit that, so it is declared for the struct
+// (MOZ_DECLARE_RELOCATE_USING_MOVE_CONSTRUCTOR in StealthConnectTarget.h). Red on the old code on Linux and on Windows: the first
+// assertion fails by value, the strategy of StealthConnectHeld is nsTArray_RelocateUsingMemutils, the default; the test compiles there
+// too, it uses nothing new. The controls: the strategy of std::function is the one Mozilla declared (the test reads the strategy as nsTArray
+// does), and a type that can be moved with memmove, a RefPtr, stays on the default.
+TEST(StealthConnectTarget, WhatWaitsForTheLookupIsRelocatedByItsMoveConstructor)
+{
+  EXPECT_TRUE((std::is_same_v<nsTArray_RelocationStrategy<StealthConnectHeld>::Type, nsTArray_RelocateUsingMoveConstructor<StealthConnectHeld>>));
+  EXPECT_TRUE((std::is_same_v<nsTArray_RelocationStrategy<std::function<void(nsresult)>>::Type,
+                              nsTArray_RelocateUsingMoveConstructor<std::function<void(nsresult)>>>));
+  EXPECT_TRUE((std::is_same_v<nsTArray_RelocationStrategy<RefPtr<ARefBase>>::Type, nsTArray_RelocateUsingMemutils>));
+}
+
+// The effect of the same declaration: five speculative connections wait for one lookup, so the list grows more than once, and each
+// function is called once, in the order it was held, with the answer of the lookup, after the list has grown. The state is set to
+// "resolving" as the guard does when the lookup runs, with no lookup and no network. Each function captures an index and a pointer, small
+// enough to sit in the buffer of the std::function, which is the case of the crash. On the old code on Windows the call of the first
+// function after the growth is an access violation (SEH 0xc0000005): the pointer inside it points to the freed buffer. On Linux
+// (libstdc++ keeps no such pointer) it is green on the old code too: the row of the registry of regressions is the test above, this one
+// proves the effect.
+TEST(StealthConnectTarget, FiveSpeculativeConnectionsHeldForOneLookupAreEachAnsweredOnceInOrderAfterTheListGrew)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+  nsTArray<std::pair<size_t, nsresult>> calls;
+  auto never = [](nsresult) { FAIL() << "the lookup is on its way: nothing starts another"; };
+
+  for (size_t i = 0; i < 5; ++i) {
+    EXPECT_TRUE(StealthConnectHoldSpeculation(
+        ci, 0, [i, record = &calls](nsresult aStatus) { record->AppendElement(std::make_pair(i, aStatus)); }, never));
+  }
+
+  StealthConnectFinish(
+      ci, NS_OK,
+      [](ARefBase*) {
+        ADD_FAILURE() << "no transaction is on the list";
+        return NS_OK;
+      },
+      [](ARefBase*, nsresult) { ADD_FAILURE() << "no transaction is on the list"; });
+  ASSERT_EQ(calls.Length(), 5u);
+  for (size_t n = 0; n < 5; ++n) {
+    EXPECT_EQ(calls[n].first, n) << "answer " << n << " was for the connection held at " << calls[n].first;
+    EXPECT_EQ(calls[n].second, NS_OK) << "answer " << n << " got " << static_cast<uint32_t>(calls[n].second);
+  }
+  EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
 }
 
 // A transaction that is told to leave HTTP/2 replaces its connection info by a clone (nsHttpTransaction::DisableSpdy), after the

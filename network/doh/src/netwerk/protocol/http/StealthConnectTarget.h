@@ -91,6 +91,15 @@ struct StealthConnectHeld {
   RefPtr<ARefBase> mTransaction;
   std::function<void(nsresult)> mSpeculative;
 };
+}  // namespace mozilla::net
+
+// nsTArray relocates its elements with memmove unless a type says otherwise (nsTArray_RelocationStrategy, xpcom/ds/nsTArray.h). The
+// std::function of MSVC keeps a pointer to its own inline buffer, so Mozilla declares it to be relocated by its move constructor
+// (nsTArray.h:732, MOZ_DECLARE_RELOCATE_USING_MOVE_CONSTRUCTOR_FOR_TEMPLATE(std::function)). A struct that holds one does not inherit that
+// declaration: it is made here, and has to come before StealthConnectLiteral instantiates nsTArray<StealthConnectHeld>.
+MOZ_DECLARE_RELOCATE_USING_MOVE_CONSTRUCTOR(mozilla::net::StealthConnectHeld)
+
+namespace mozilla::net {
 
 // What a connection info keeps of the lookup (nsHttpConnectionInfo::StealthConnectLiteralOf). Read and written on the socket
 // thread, in the process that owns the connection manager. It is not part of the hash key and not serialized: a connection info
