@@ -248,7 +248,7 @@ jobs:
           overwrite: true
           retention-days: 14
       - name: Keep the record of the plan (release-plan.json) (second attempt)
-        if: always() && steps.upload_1.outcome == 'failure'
+        if: success() && steps.upload_1.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-plan
@@ -690,7 +690,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload source-commit artifact (second attempt)
-        if: always() && steps.upload_1.outcome == 'failure'
+        if: matrix.leg == 'linux-x86_64' && steps.upload_1.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: source-commit
@@ -1222,7 +1222,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Upload the logs of a failed build (second attempt)
-        if: always() && steps.upload_2.outcome == 'failure'
+        if: (failure() || cancelled()) && steps.upload_2.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: buildlog-${{ matrix.leg }}
@@ -1314,7 +1314,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload build artifact (second attempt)
-        if: always() && steps.upload_3.outcome == 'failure'
+        if: needs.plan.outputs.stop_after != 'objects' && steps.upload_3.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: asset-${{ matrix.leg }}
@@ -1354,7 +1354,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - name: Upload build configuration (second attempt)
-        if: always() && steps.upload_4.outcome == 'failure'
+        if: needs.plan.outputs.stop_after != 'objects' && steps.upload_4.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: buildconfig-${{ matrix.leg }}
@@ -1410,7 +1410,7 @@ jobs:
           # on a republish a few weeks later: 30 days.
           retention-days: ${{ needs.plan.outputs.kind == 'release' && 30 || 2 }}
       - name: Upload crash symbols (second attempt)
-        if: always() && steps.upload_5.outcome == 'failure'
+        if: needs.plan.outputs.stop_after != 'objects' && steps.upload_5.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: symbols-${{ matrix.leg }}
@@ -1469,7 +1469,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - name: The leg - keep them (second attempt)
-        if: always() && steps.upload_6.outcome == 'failure'
+        if: needs.plan.outputs.gtests == 'true' && steps.upload_6.outcome == 'failure'
         timeout-minutes: 60
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -1608,7 +1608,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: What each suite did (second attempt)
-        if: always() && steps.upload_1.outcome == 'failure'
+        if: always() && needs.plan.outputs.gtests == 'true' && steps.upload_1.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: gtest-reports-win-x86_64
@@ -1732,7 +1732,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: What each suite did (second attempt)
-        if: always() && steps.upload_1.outcome == 'failure'
+        if: always() && needs.plan.outputs.gtests == 'true' && steps.upload_1.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: gtest-reports-linux-x86_64

@@ -186,7 +186,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep the junit (the part of this job, junitpart-py-package-ab) (second attempt)
-        if: always() && steps.upload_1.outcome == 'failure'
+        if: always() && matrix.mode == 'ab' && steps.upload_1.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: junitpart-py-package-ab

@@ -302,7 +302,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - name: The wheelhouse for the jobs of this run (second attempt)
-        if: always() && steps.upload_1.outcome == 'failure'
+        if: success() && steps.upload_1.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: py-deps-${{ inputs.name }}-${{ steps.spec.outputs.os }}
@@ -410,7 +410,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - name: The house for the legs of this run (second attempt)
-        if: always() && steps.upload_1.outcome == 'failure'
+        if: success() && steps.upload_1.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: retail-firefox-${{ inputs.retail_firefox }}-${{ startsWith(matrix.runner, 'windows') && 'windows' || 'linux' }}

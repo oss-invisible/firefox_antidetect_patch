@@ -10,11 +10,13 @@ The rule, for every upload step of every `*.yml` in the workflows folder (derive
   1. the FIRST attempt has an `id` unique in its job and `continue-on-error: true` (its own failure does not fail the job);
   2. the step RIGHT AFTER it is the SECOND attempt: the same `uses:` pin, the same `with:` plus `overwrite: true` (a first attempt that created part
      of the artifact must not make the second one fail on the name), the name `<first name> (second attempt)`, the condition
-     `always() && steps.<id>.outcome == 'failure'`, and NO `continue-on-error` (its failure fails the job: a real failure is still red);
+     `<the first attempt's if> && steps.<id>.outcome == 'failure'`, and NO `continue-on-error` (its failure fails the job: a real failure is still red);
   3. nothing else differs between the two (a `timeout-minutes`, an `env`, a `working-directory` is the same on both).
 
-The original `if:` of the first attempt is not touched by the rule (it says when the artifact is wanted); the second attempt runs only when the first
-attempt ran and failed.
+The original `if:` of the first attempt is not touched by the rule (it says when the artifact is wanted). The second attempt runs exactly when the first
+attempt ran and failed, so its condition is the first attempt's, written the same (`${{ }}` and spaces aside), then `&& steps.<id>.outcome == 'failure'`:
+a first attempt with no `if:` has GitHub's default, `success()`, and one with an `||` outside parentheses is put in parentheses (`&&` binds before `||`).
+A job whose every step carries a gate (gtest-cross: `needs.plan.outputs.gtests == 'true'`, test_ci.py) keeps it on the second attempt too.
 
 A step that is neither such a first attempt nor such a second attempt is a failure here, named by file, job and step.
 
@@ -44,6 +46,31 @@ def _norm(expr) -> str:
     return " ".join((m.group(1) if m else text).split())
 
 
+def _condition(expr) -> str:
+    """The first attempt's condition as the left side of `&& steps.<id>.outcome == 'failure'`: normalized, GitHub's default `success()` when there is none,
+    and in parentheses when it has an `||` outside parentheses and quotes (`a || b && c` is `a || (b && c)`)."""
+    text = _norm(expr) if expr is not None else ""
+    if not text:
+        return "success()"
+    depth, quoted, i = 0, False, 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "'":
+            quoted = not quoted
+        elif not quoted and ch in "()":
+            depth += 1 if ch == "(" else -1
+        elif not quoted and depth == 0 and text.startswith("||", i):
+            return "(%s)" % text
+        i += 1
+    return text
+
+
+def want_if(first: dict):
+    """The `if` the second attempt of `first` must have (None when `first` has no usable `id`)."""
+    sid = first.get("id")
+    return "%s && steps.%s.outcome == 'failure'" % (_condition(first.get("if")), sid) if isinstance(sid, str) and sid else None
+
+
 def _label(index: int, step: dict) -> str:
     return "step #%d `%s`" % (index + 1, step.get("name") or step.get("uses"))
 
@@ -65,9 +92,9 @@ def pair_problems(job: dict, index: int) -> list:
     if not claims:
         out.append("the step right after it is not its second attempt (an `actions/upload-artifact` step named `%s%s`)" % (first.get("name") or "<the first name>", SECOND))
         return out
-    want_if = "always() && steps.%s.outcome == 'failure'" % sid if isinstance(sid, str) else None
-    if want_if is None or _norm(nxt.get("if", "")) != want_if:
-        out.append("the second attempt's `if` is `%s`, not `%s`" % (nxt.get("if"), want_if))
+    want = want_if(first)
+    if want is None or _norm(nxt.get("if", "")) != want:
+        out.append("the second attempt's `if` is `%s`, not `%s` (the first attempt's `if`, then `&& steps.<id>.outcome == 'failure'`)" % (nxt.get("if"), want))
     if "continue-on-error" in nxt:
         out.append("the second attempt has `continue-on-error`: its failure must fail the job")
     if nxt.get("uses") != first.get("uses"):
@@ -130,7 +157,7 @@ def problems(name: str, doc: dict) -> list:
                 consumed.add(i + 1)  # its second attempt is judged with it, not a second time as an orphan
             if found:
                 out.append("%s: is an upload with one attempt only: %s. Fix: the first attempt gets `id: <unique>` and `continue-on-error: true`, "
-                           "and the next step is the same upload with `overwrite: true`, named `<name>%s`, `if: always() && steps.<id>.outcome == 'failure'`, "
+                           "and the next step is the same upload with `overwrite: true`, named `<name>%s`, `if: <the first attempt's if> && steps.<id>.outcome == 'failure'`, "
                            "and no `continue-on-error` (see this file's docstring)." % (where, "; ".join(found), SECOND))
     return out
 
@@ -188,6 +215,19 @@ def cases() -> list:
     add("uploads: a first attempt with no id is refused", problems("x.yml", _doc({k: v for k, v in _first().items() if k != "id"}, _second())))
     add("uploads: two uploads with the same id are refused", len(problems("x.yml", _doc(_first(), _second(), _first(), _second()))) == 2)
     add("uploads: a second attempt with another timeout is refused", len(problems("x.yml", _doc(_first(), _second(**{"timeout-minutes": 3})))) == 1)
+    # The second attempt's condition is the first attempt's plus the outcome: a job whose steps carry a gate (gtest-cross, test_ci.py) keeps it on both.
+    gated = "always() && needs.plan.outputs.gtests == 'true'"
+    add("uploads: in a job with a gate, a second attempt with the first attempt's gate and the outcome is accepted",
+        problems("x.yml", _doc(_first(**{"if": gated}), _second(**{"if": gated + " && steps.up.outcome == 'failure'"}))) == [])
+    add("uploads: in a job with a gate, a second attempt without the first attempt's gate is refused",
+        len(problems("x.yml", _doc(_first(**{"if": gated}), _second(**{"if": "always() && steps.up.outcome == 'failure'"})))) == 1)
+    add("uploads: the old shape, in a job with no gate (a first attempt with `always()`), is still accepted",
+        problems("x.yml", _doc(_first(**{"if": "always()"}), _second(**{"if": "always() && steps.up.outcome == 'failure'"}))) == [])
+    add("uploads: a first attempt with no `if` (GitHub's default) has a second attempt with `success()` and the outcome",
+        problems("x.yml", _doc({k: v for k, v in _first().items() if k != "if"}, _second(**{"if": "success() && steps.up.outcome == 'failure'"}))) == [])
+    add("uploads: a first attempt with an `||` outside parentheses has its condition in parentheses on the second attempt (without them it reads `a || (b && outcome)`)",
+        problems("x.yml", _doc(_first(**{"if": "failure() || cancelled()"}), _second(**{"if": "(failure() || cancelled()) && steps.up.outcome == 'failure'"}))) == []
+        and len(problems("x.yml", _doc(_first(**{"if": "failure() || cancelled()"}), _second(**{"if": "failure() || cancelled() && steps.up.outcome == 'failure'"})))) == 1)
     return out
 
 
