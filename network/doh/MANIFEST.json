@@ -547,6 +547,23 @@
    "notes": "The transaction holds the mark of a DNS timed on the lookup of its origin (StealthConnectTiming): one accessor and one member, read and written on the socket thread."
   },
   {
+   "file": "netwerk/test/moz.build",
+   "category": "other",
+   "feature": "doh-trr-context",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "after the XPCSHELL_TESTS_MANIFESTS list of netwerk/test (unit_ipc/xpcshell.toml)",
+   "notes": "Registers our xpcshell manifest of netwerk/test/unit (xpcshell-stealth.toml): the test that a speculative connection of a context whose lookup goes to the session's DoH asks the DNS for its origin behind a proxy that resolves names itself, on the packaged binary.",
+   "verifier": {
+    "changed": [],
+    "why": "Written from the diff against the tag."
+   }
+  },
+  {
    "file": "security/manager/ssl/nsNSSCallbacks.cpp",
    "category": "other",
    "feature": "doh-trr-context",
