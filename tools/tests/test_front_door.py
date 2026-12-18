@@ -265,6 +265,7 @@ def test_the_hook_debt_and_locals_stops_end_with_next(monkeypatch, tmp_path, cap
     text = stop_text(lambda: engine.hook_debt())
     assert "tools/hook-debt.json" in text and assert_next(text) == "hook-debt"
     found = [hook_contract.Violation("C16", "fingerprint/a", "mozilla.txt", "void F() {", "Use(local);", "key", detail="passes a local")]
+    monkeypatch.setattr(engine.hook_contract, "tag_in_source", lambda source, tag: True)
     monkeypatch.setattr(engine.hook_contract, "git_base_reader", lambda source, tag: None)
     monkeypatch.setattr(engine.hook_contract, "locals_violations", lambda root, base: found)
     monkeypatch.setattr(engine.hook_contract, "namespace_violations", lambda root, unqualified=False: [])
