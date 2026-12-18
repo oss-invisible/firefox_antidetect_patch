@@ -5,7 +5,7 @@
 - the hand fields of the `inventory` in each `<folder>/MANIFEST.json` (the one place the inventory lives; `export` keeps them); *Question:* does the diff of each `MANIFEST.json` touch only the hand fields of the `inventory`?
 - `tools/layout.py`, `tools/hook-names.json`, `tools/birth-ledger.json`; *Question:* which of `tools/layout.py`, `tools/hook-names.json` and `tools/birth-ledger.json` did the change edit by hand, and why?
 - `tools/hook-budget.json` and `tools/removed-budget.json`, downward only; `tools/hook-budget-raises.json`; *Question:* does `git diff origin/main` of the two budget files show values going down only, with raises only in `tools/hook-budget-raises.json`?
-- `BACKPORT.json` with the upstream diff beside it, `AGENTS.md`, `docs/`, `tools/`, `series.yml`, `noreply-identity.yml`. *Question:* which of `BACKPORT.json`, `AGENTS.md`, `docs/`, `tools/`, `series.yml` and `noreply-identity.yml` did the change edit by hand?
+- `BACKPORT.json` with the upstream diff beside it, `AGENTS.md`, `docs/`, `tools/`, `series.yml`, `branch.yml`, `noreply-identity.yml`. *Question:* which of `BACKPORT.json`, `AGENTS.md`, `docs/`, `tools/`, `series.yml`, `branch.yml` and `noreply-identity.yml` did the change edit by hand?
 
 **Why.** A patch edited here and not in the source is erased by the next `export`, and the two trees then differ without anyone noticing. `verify` rebuilds the tree in a throwaway git index and compares it with the source head: "identical" is the proof that the series is the engine. The workflows at the root are copies of `platform/ci/src/.github/workflows/`, and `check` fails when a copy differs.
 

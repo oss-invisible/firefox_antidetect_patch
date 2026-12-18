@@ -166,7 +166,7 @@ HOOK_DEBT = ROOT / "tools" / "hook-debt.json"
 RAISES = ROOT / "tools" / "hook-budget-raises.json"
 # The workflows live in the series (the tree's tests read them beside scripts/), and
 # GitHub runs them from this repository's root: export copies them there and check
-# requires the two identical. series.yml and noreply-identity.yml are the root's own.
+# requires the two identical. series.yml, branch.yml and noreply-identity.yml are the root's own.
 WORKFLOWS_SERIES = ROOT / export_paths.WORKFLOWS_SERIES
 WORKFLOWS_ROOT = ROOT / export_paths.WORKFLOWS_ROOT
 ROOT_ONLY_WORKFLOWS = set(export_paths.ROOT_ONLY_WORKFLOWS)
