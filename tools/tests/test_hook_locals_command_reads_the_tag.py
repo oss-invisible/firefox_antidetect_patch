@@ -6,7 +6,8 @@ source repository whose tag has one Mozilla file with one function, and on a ser
 
   * a hook that passes a local of the function, outside an anchor, is a failure line of the judge and exit 1;
   * a hook that passes a parameter is green, and the `ok:` line names the tag it read;
-  * the local is found from the whole function at the tag, not from the lines the hunk shows.
+  * the local is found from the whole function at the tag, not from the lines the hunk shows;
+  * a tag the source does not have is red (a failure line, exit 1, a `next:` line, no `ok:` line): a rule that cannot run is not a pass.
 
     python -m pytest -q tools/tests/test_hook_locals_command_reads_the_tag.py
 """
@@ -84,3 +85,14 @@ def test_the_local_is_found_from_the_whole_function_at_the_tag_not_from_the_line
     narrow = patch(MOZILLA_FILE, hunk(3, 3, ["+  if (StealthSkip(local)) {" + MARK, "+    return;", "+  }", "   Use(local);", " }"], FUNCTION))
     done, found = hook_locals(series, source, narrow)
     assert done.returncode == 1 and len(found) == 1 and "C16" in found[0], done.stdout + done.stderr
+
+
+def test_a_tag_the_source_does_not_have_is_red_not_a_pass(world):
+    """The tag is not a commit of the source: no function of Mozilla can be read, so every hook would pass. The command says so and is red."""
+    series, source = world
+    git(source, "tag", "-d", TAG)
+    done, found = hook_locals(series, source, GREEN_PATCH)
+    assert done.returncode == 1 and len(found) == 1, done.stdout + done.stderr
+    assert TAG in found[0] and "is not in the source repository" in found[0], found[0]
+    assert not any(line.startswith("ok: ") for line in done.stdout.splitlines()), done.stdout
+    assert done.stdout.rstrip().splitlines()[-1].startswith("next: "), done.stdout

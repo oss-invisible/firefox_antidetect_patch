@@ -2131,6 +2131,14 @@ def hook_locals(source: Path, tag: str) -> int:
     """C16 (hook-02 point 3) and C17 (point 7) with the whole function and the enclosing namespaces read from the Mozilla tag in
     `source`, not only from the lines a hunk shows: a hook that is not an anchor and passes a local of Mozilla's function, or that
     names a function of ours in a top-level namespace that is not `mozilla`, is red. Reads the tag's objects only."""
+    have = subprocess.run(["git", "-C", str(source), "rev-parse", "--verify", "--quiet", "%s^{commit}" % tag], capture_output=True) if tag else None
+    if have is None or have.returncode:
+        print(fail("tools/engine.py hook-locals --source %s" % source,
+                   "hook-locals cannot run: the tag %s is not in the source repository, so the functions of Mozilla could not be read and every hook would "
+                   "pass; a rule that cannot run is not a pass" % (tag or "(none)"),
+                   "fetch the tag into the source (git -C <source> fetch --no-tags origin tag %s), then run hook-locals again" % (tag or "<tag>"), R_HOOK))
+        print("next: %s" % command("hook-locals", "--source", "<source>"))
+        return 1
     base = hook_contract.git_base_reader(source, tag)
     found = hook_contract.locals_violations(ROOT, base) + hook_contract.namespace_violations(ROOT, unqualified=True)
     for v in found:
