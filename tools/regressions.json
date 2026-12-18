@@ -939,5 +939,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@410ea446d2ea6a9cd62b549f48d827adac7ce625",
   "pr": "oss-invisible/firefox_antidetect_patch#131",
   "added": "2026-12-17"
+ },
+ {
+  "test": "tools/tests/test_branch_round.py::test_the_route_reads_pull_requests_and_the_checks_are_called_behind_it",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a push of a branch without an open pull request with base main ran no round of the series: series.yml runs on pull requests and on main only, so a branch was judged only once someone opened a pull request",
+  "fix": "oss-invisible/firefox_antidetect_patch@8fe67dee28e5ca389e6746dd53ec58cd930d0ccf",
+  "pr": "oss-invisible/firefox_antidetect_patch#134",
+  "added": "2026-12-18"
  }
 ]
