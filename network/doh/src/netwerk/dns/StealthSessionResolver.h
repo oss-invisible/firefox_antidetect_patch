@@ -38,13 +38,18 @@ class TRRQuery;
  * Every other flag stays. A context without a proxy is therefore not coupled to
  * the proxied ones, which a global mode of 3 would do.
  *
- * Which contexts have a proxy is the transport pref
- * network.trr.stealth.contexts (StealthPrefList.yaml), written by Juggler: "*"
- * when the browser-wide proxy exists (every context without a proxy of its own
- * is proxied) and the decimal ids of the contexts that have their own. The
- * services that stay on as in retail and ask for "TRR disabled" (connectivity
- * checks, captive portal, OCSP) follow the context of their lookup this way
- * without being edited.
+ * Which contexts have a proxy is the registry of the roads, the transport pref
+ * network.trr.stealth.roads (StealthPrefList.yaml, read with StealthRoadFrom),
+ * written by Juggler: the entry "*" is the road of the browser as a whole
+ * (every context without an entry of its own has it) and the entry of a decimal
+ * id is the road of a context that has its own. A context has a proxy when its
+ * road has a kind of proxy (http, socks4, socks5), and every context has one
+ * when the value is malformed: a malformed value is a fault of the writer, so
+ * it never sends a lookup to the host's resolver. The empty value is not
+ * malformed: nothing is declared yet, and no context has a proxy. The services
+ * that stay on as in retail and ask for "TRR disabled" (connectivity checks,
+ * captive portal, OCSP) follow the context of their lookup this way without
+ * being edited.
  *
  * Not touched:
  *  - the flag RESOLVE_DISABLE_TRR (a different bit): the main-thread
@@ -60,22 +65,16 @@ class TRRQuery;
  */
 
 /**
- * True when the context aUserContextId has a proxy according to aList, the
- * value of network.trr.stealth.contexts: comma-separated tokens, spaces around
- * a token ignored. The token "*" matches every context, a token of decimal
- * digits matches the context with that id. Any other token (garbage, a sign, a
- * number with leading zeros such as "06", a number that does not fit 32 bits)
- * is ignored. The default context has the id 0. Pure.
+ * True when the context aUserContextId has a proxy according to aRoads, the
+ * value of network.trr.stealth.roads: StealthRoadFrom gives it a road (its own
+ * entry, else the entry "*") and that road has a kind of proxy; or the value is
+ * malformed, which is a fault of the writer and counts as a proxy for every
+ * context, so that no lookup goes to the system resolver and no context is left
+ * without its proxy. The empty value, no entry for the context, and an entry
+ * with no kind (the direct line) are false. The default context has the id 0.
+ * Pure.
  */
-bool StealthContextHasProxy(uint32_t aUserContextId, const nsACString& aList);
-
-/**
- * True when the decimal id aUserContextId is a token of aList, the same
- * tokenizer as StealthContextHasProxy but "*" matches nothing: the list is a
- * list of ids (the contexts that have a proxy of their own), the star of the
- * first list being the browser-wide proxy, which is no context's own. Pure.
- */
-bool StealthContextIsListed(uint32_t aUserContextId, const nsACString& aList);
+bool StealthContextHasProxy(uint32_t aUserContextId, const nsACString& aRoads);
 
 /**
  * The one rule of the name of the DoH server on an exit with no IPv4: true when
@@ -115,12 +114,13 @@ nsIDNSService::DNSFlags StealthFlagsFollowSession(
  * Whether the host resolver sends this lookup to the DoH of the session: true
  * if and only if the hook (StealthFlagsFollowSession) sets the request mode
  * TRR_ONLY on it as the session's own decision. That holds when there is a TRR
- * service in the process, the user context of aAttrs is in the list
- * network.trr.stealth.contexts (StealthContextHasProxy), and the name is not
- * the DoH server's own asked for with "TRR disabled" (aFlags are the flags of
- * the lookup). The hook and this function take the decision from one internal
- * function, so there is one reading of the list. For the code that has to
- * choose a strategy for a lookup before it enters the resolver. Any thread.
+ * service in the process, the user context of aAttrs has a proxy in the
+ * registry network.trr.stealth.roads (StealthContextHasProxy), and the name is
+ * not the DoH server's own asked for with "TRR disabled" (aFlags are the flags
+ * of the lookup). The hook and this function take the decision from one
+ * internal function, so there is one reading of the registry. For the code that
+ * has to choose a strategy for a lookup before it enters the resolver. Any
+ * thread.
  */
 bool StealthLookupGoesToSessionDoH(const nsACString& aHost,
                                    const OriginAttributes& aAttrs,
@@ -146,7 +146,7 @@ void StealthApplySessionFlags(const nsACString& aHost,
  * session's, Nothing otherwise. A lookup is the session's when its effective
  * mode is TRR_ONLY (aMode), it asks for no TRR server of its own (aTrrServer
  * is empty) and its context has a proxy according to the pref
- * network.trr.stealth.contexts (StealthContextHasProxy). The context comes from
+ * network.trr.stealth.roads (StealthContextHasProxy). The context comes from
  * the origin suffix of the record as StealthTRRContextOfSuffix reads it (the
  * default context has the id 0). Any thread.
  */
@@ -237,8 +237,8 @@ void StealthTRRQueryReasons(DataMutex<RefPtr<TRRQuery>>& aQuery,
  * about the attempt (the status of the lookup and the status of the channel of
  * the last request), in the order of MaybeRetryTRRLookup.
  * The context comes from the origin suffix as StealthTRRContextOfSuffix reads it
- * (the default context has the id 0), the list from the pref
- * network.trr.stealth.contexts as the resolver reads it, and the reasons from
+ * (the default context has the id 0), the registry of the roads from the pref
+ * network.trr.stealth.roads as the resolver reads it, and the reasons from
  * StealthTRRQueryReasons. Makes no call outside the process. Takes the lock of
  * the record's TRRQuery and releases it before returning, in the order of
  * DoRetryTRR right after the hook: the resolver's queue lock, then the record's

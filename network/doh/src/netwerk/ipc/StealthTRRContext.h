@@ -202,18 +202,20 @@ bool StealthTRRServiceFailClosed(ServiceChannelT* aChannel,
  * A channel of a context that has a proxy never goes out DIRECT because the
  * lookup of its proxy failed. aIsTRRServiceChannel is what the hook of
  * nsHttpChannel passed alone before: a DoH request is always mandatory. Any
- * other channel is when the user context of its load info is in the declared
- * list of contexts with a proxy (network.trr.stealth.contexts: "*" or decimal
- * ids), the list the resolver already follows for the names. A channel of a
- * context without a proxy keeps upstream's behaviour (a failed lookup goes on
- * DIRECT). Defined in netwerk/dns/StealthSessionResolver.cpp, next to the parser
- * of that list.
+ * other channel is when the user context of its load info has a proxy in the
+ * declared registry of the roads (network.trr.stealth.roads: its own entry or
+ * the entry "*", with a kind of proxy; StealthContextHasProxy), the registry
+ * the resolver already follows for the names, or when that registry is
+ * malformed (a fault of the writer: every context is taken as one with a
+ * proxy). A channel of a context without a proxy keeps upstream's behaviour (a
+ * failed lookup goes on DIRECT). Defined in
+ * netwerk/dns/StealthSessionResolver.cpp.
  *
- * The first form is pure (the list is a parameter), the second reads the pref
- * and the context of aLoadInfo (null: the default context). Any thread.
+ * The first form is pure (the registry is a parameter), the second reads the
+ * pref and the context of aLoadInfo (null: the default context). Any thread.
  */
 bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, uint32_t aUserContextId,
-                             const nsACString& aContextsWithProxy);
+                             const nsACString& aRoads);
 bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, nsILoadInfo* aLoadInfo);
 
 /**

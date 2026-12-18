@@ -146,11 +146,11 @@ function connectionIsolationKeyFor(proxy) {
   return Array.from(hasher.finish(false), c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
 }
 
-// The one flag the session sets: a SOCKS5 proxy whose UDP the core measured coherent with its TCP exit carries the UDP of a
-// PeerConnection and of HTTP/3 (the engine reads it, PcUdpProxy). Absent, 'no' and 'unmeasured' are the same: no flag, and
-// the engine treats the proxy as a router that drops UDP, never as a way out around it.
+// The one flag the session sets: a SOCKS5 proxy whose road says the UDP of its exit is the one of its TCP (`exit.udp` is `whole`)
+// carries the UDP of a PeerConnection and of HTTP/3 (the engine reads it, PcUdpProxy). `none` is no flag, and the engine treats
+// the proxy as a router that drops UDP, never as a way out around it.
 function udpFlagFor(proxy) {
-  return proxy.type === 'socks' && proxy.udp === 'coherent' ? Ci.nsIProxyInfo.CARRIES_COHERENT_UDP : 0;
+  return proxy.type === 'socks' && proxy.road.exit.udp === 'whole' ? Ci.nsIProxyInfo.CARRIES_COHERENT_UDP : 0;
 }
 
 // An http or https proxy of the session gets a tunnel for every request, a plain-text http:// one too (ALWAYS_TUNNEL_VIA_PROXY, which
@@ -178,6 +178,46 @@ function buildProxyInfo(proxy, extraFlags = 0) {
       UINT32_MAX, /* aFailoverTimeout */
       null, /* failover proxy */
   );
+}
+
+/**
+ * Whether `road` is a road the engine accepts, and the throw that refuses the command that brought it when it is not: the same
+ * rule as the reader of the roads pref (StealthRoadFrom, netwerk/base/StealthRoute.h), so the pref never carries an entry that
+ * reader calls malformed. A road has at least one family (`exit.v4` or `exit.v6`); a road of a proxy (`proxied`) has a form that
+ * reaches the exit, a name or an address `accepted`. The forms of the direct line count for nothing.
+ */
+function assertRoad(road, proxied) {
+  if (!road || !road.forms || !road.exit)
+    throw new Error('the road is missing');
+  if (!road.exit.v4 && !road.exit.v6)
+    throw new Error('a road with no family: the exit has neither IPv4 nor IPv6');
+  if (proxied && road.forms.name !== 'accepted' && road.forms.address !== 'accepted')
+    throw new Error('a road of a proxy with neither a name nor an address accepted: the proxy has no way to reach the exit');
+}
+
+/**
+ * The ONE place where a road becomes what the engine runs on. From the road of a record it takes both the proxy info (the flags
+ * of newProxyInfoFor come from `proxy.road`) and the roads pref (TrrPrefs.js, from the same `proxy.road`), so the two never say
+ * different things.
+ *
+ * `browserProxy` is the proxy record of the browser or null, and `browserRoad` its road (the direct line when there is no proxy;
+ * null before the first command has decided it). `contexts` is every context with a proxy of its own, live or ended, as
+ * {userContextId, proxy}. A road that is refused (assertRoad), or a proxy that cannot be expressed, throws before any pref is
+ * written; a pref that cannot be written throws with the prefs back as they were. The caller then restores what it stored.
+ */
+export function deriveRoad(browserProxy, browserRoad, contexts, prefs = Services.prefs) {
+  // Loaded here and not on top: the pingsender background task loads this module and never derives a road.
+  const { syncTrrPrefs } = ChromeUtils.importESModule('resource://gre/modules/juggler/TrrPrefs.js');
+  if (browserRoad)
+    assertRoad(browserRoad, !!browserProxy);
+  if (browserProxy)
+    newProxyInfoFor(browserProxy);
+  const own = [...contexts].filter(context => context && context.proxy);
+  for (const { proxy } of own) {
+    assertRoad(proxy.road, true);
+    newProxyInfoFor(proxy);
+  }
+  syncTrrPrefs(browserProxy, browserRoad, own, prefs);
 }
 
 /**

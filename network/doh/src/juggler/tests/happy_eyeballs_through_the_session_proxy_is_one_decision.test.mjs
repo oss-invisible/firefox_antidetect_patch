@@ -95,8 +95,8 @@ test('the decision reads the SOCKS5 type, the flag that leaves the name to the p
   const decision = body(impl, 'bool StealthHappyEyeballsThroughTheSessionProxy(');
   assert.match(decision, /^bool StealthHappyEyeballsThroughTheSessionProxy\(const nsHttpConnectionInfo\* aCi\) \{\n  return aCi && HappyEyeballsThroughTheSessionProxy\(aCi->ProxyInfo\(\), aCi->GetOriginAttributes\(\), aCi->GetOrigin\(\), aCi->GetTRRMode\(\)\);\n\}\n$/);
   // The list of the session is read once, in SessionDoHResolves: not here, and not in any other function of the four.
-  for (const fn of [core, decision]) assert.doesNotMatch(fn, /StealthLookupGoesToSessionDoH|network_trr_stealth_contexts|StealthContextHasProxy|network_http_happy_eyeballs_enabled/);
-  assert.doesNotMatch(impl, /network_trr_stealth_contexts/);
+  for (const fn of [core, decision]) assert.doesNotMatch(fn, /StealthLookupGoesToSessionDoH|network_trr_stealth_roads|StealthContextHasProxy|network_http_happy_eyeballs_enabled/);
+  assert.doesNotMatch(impl, /network_trr_stealth_roads/);
   assert.equal(impl.match(/StealthLookupGoesToSessionDoH\(/g).length, 1);
   assert.match(body(impl, 'static bool SessionDoHResolves('), /^static bool SessionDoHResolves\(const nsACString& aOrigin, const OriginAttributes& aAttrs, nsIRequest::TRRMode aMode\) \{\n  return StealthLookupGoesToSessionDoH\(aOrigin, aAttrs, nsIDNSService::GetFlagsFromTRRMode\(aMode\)\);\n\}\n$/);
   // Declared once, in the header, each with a comment above it.
@@ -113,7 +113,7 @@ test('the decision reads the SOCKS5 type, the flag that leaves the name to the p
 
 test('the three functions of the hooks call the decision and read nothing else of the state of the session', () => {
   const impl = read(`${HTTP}StealthConnectTarget.cpp`);
-  const SESSION = /IsSOCKS5|Flags\(\)|TRANSPARENT_PROXY|SessionDoHResolvesTheOriginOf|StealthLookupGoesToSessionDoH|network_trr_stealth_contexts|StealthContextHasProxy|UsingHttpProxy|UsingConnect|ProxyInfo\(\)/;
+  const SESSION = /IsSOCKS5|Flags\(\)|TRANSPARENT_PROXY|SessionDoHResolvesTheOriginOf|StealthLookupGoesToSessionDoH|network_trr_stealth_roads|StealthContextHasProxy|UsingHttpProxy|UsingConnect|ProxyInfo\(\)/;
 
   const withProxy = body(impl, 'bool StealthHappyEyeballsWithProxy(');
   assert.match(withProxy, /^bool StealthHappyEyeballsWithProxy\(nsProxyInfo\* aProxy, const OriginAttributes& aAttrs, bool aMozilla\) \{\n  return aMozilla \|\| \(StaticPrefs::network_http_happy_eyeballs_enabled\(\) &&\n +HappyEyeballsThroughTheSessionProxy\(aProxy, aAttrs, EmptyCString\(\), nsIRequest::TRR_DEFAULT_MODE\)\);\n\}\n$/);
@@ -129,7 +129,7 @@ test('the three functions of the hooks call the decision and read nothing else o
   assert.match(prefer, /if \(StealthHappyEyeballsThroughTheSessionProxy\(aCi\)\) \{/);
   assert.match(prefer, /return !StealthContextHasIPv6\(aCi->GetOriginAttributes\(\)\.mUserContextId\);/);
   assert.match(prefer, /\n  return aMozilla;\n\}\n$/);
-  assert.doesNotMatch(prefer, /IsSOCKS5|Flags\(\)|TRANSPARENT_PROXY|SessionDoHResolvesTheOriginOf|StealthLookupGoesToSessionDoH|network_trr_stealth_contexts|network_http_happy_eyeballs_enabled|NetworkConnectivityService/);
+  assert.doesNotMatch(prefer, /IsSOCKS5|Flags\(\)|TRANSPARENT_PROXY|SessionDoHResolvesTheOriginOf|StealthLookupGoesToSessionDoH|network_trr_stealth_roads|network_http_happy_eyeballs_enabled|NetworkConnectivityService/);
 
   // The preconnect and the three Alt-Svc/channel hooks read the decision through these functions, and no other function of the file does.
   assert.equal(impl.match(/StealthHappyEyeballsThroughTheSessionProxy\(/g).length, 3, 'the definition and the two functions of the connection info');

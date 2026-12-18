@@ -1,8 +1,9 @@
 // IPv6 is ONE fact, and it is the exit's: the fact of the context a connection belongs to.
 //
 // The core declares the host network in STEALTHFOX_WEBRTC_NETWORK (the launch's
-// fact, read with the one parser nr_stealth_declared_has_ipv6); Juggler lists
-// the contexts whose proxy exit has no IPv6 (network.trr.stealth.contexts-without-ipv6).
+// fact, read with the one parser nr_stealth_declared_has_ipv6); Juggler writes
+// the road of every context that has a proxy, with the families of its exit
+// (the v4 and v6 tokens of network.trr.stealth.roads).
 // StealthContextHasIPv6 (StealthExitFamily.cpp) is the fact, and it is read where
 // the retail Firefox receives the answer from the OS: the connect of a TCP socket,
 // the bind of the UDP socket of HTTP/3 and the family of a DNS lookup. A pref

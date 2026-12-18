@@ -111,9 +111,10 @@ TEST(StealthDeclaredNetwork, AnAddressThatIsNotIPv6OrIPIsLeftAlone)
 
 TEST(StealthDeclaredNetwork, TheConnectFailsWithTheRealErrorAndSendsNothing)
 {
-  // The exit of context 7 has no IPv6: it has a proxy of its own, and its exit
-  // is on the list of the ones without.
-  const bool exitHasIPv6 = StealthExitHasIPv6(7, "7"_ns, "7"_ns, true);
+  // The exit of context 7 has no IPv6: it has a proxy of its own, and its entry
+  // in the roads has no token v6.
+  const bool exitHasIPv6 =
+      StealthExitHasIPv6(7, "7=socks5,name,address,port80,v4"_ns, true);
   ASSERT_FALSE(exitHasIPv6);
   NetAddr addr = Parse("2001:db8::1");
   PRNetAddr prAddr;
@@ -141,7 +142,8 @@ TEST(StealthDeclaredNetwork, TheSameConnectIsNotRefusedWhileTheExitHasIPv6)
     if (addr.raw.family != AF_INET6 || addr.IsIPAddrV4Mapped()) {
       continue;
     }
-    const bool exitHasIPv6 = StealthExitHasIPv6(7, "7"_ns, ""_ns, false);
+    const bool exitHasIPv6 =
+        StealthExitHasIPv6(7, "7=socks5,name,address,port80,v4,v6"_ns, false);
     ASSERT_TRUE(exitHasIPv6);
     EXPECT_EQ(StealthConnectError(addr, StealthConnectTarget::kDirect,
                                   !exitHasIPv6),

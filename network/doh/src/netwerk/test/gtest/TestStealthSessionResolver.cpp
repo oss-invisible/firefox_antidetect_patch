@@ -5,7 +5,7 @@
 // A lookup is answered by DoH or by the host's resolver according to the user
 // context it belongs to, with the global mode left at 0. The tables are those
 // of the two pure functions: which contexts a value of
-// network.trr.stealth.contexts marks as proxied, and which flags a lookup enters
+// network.trr.stealth.roads marks as proxied, and which flags a lookup enters
 // the host resolver with. The suite is TestStealthSessionResolver, which the
 // candidate's gtest filter runs.
 
@@ -56,7 +56,7 @@ nsIDNSService::DNSFlags WithMode(nsIRequest::TRRMode aMode,
       nsIDNSService::GetFlagsFromTRRMode(aMode) | aOther);
 }
 
-// The ids a list marks as proxied, among the ones the test asks about.
+// The ids the roads mark as proxied, among the ones the test asks about.
 const uint32_t kIds[] = {0, 1, 6, 7, 60, 4294967295u};
 
 struct ListCase {
@@ -70,40 +70,63 @@ struct ListCase {
 TEST(TestStealthSessionResolver, ListParsing)
 {
   const ListCase cases[] = {
-      // Nothing declared: no proxy anywhere.
+      // Every entry here has a kind of proxy (socks5), the three forms and both families, which
+      // these rows do not distinguish; the kinds are told apart by the rows at the end.
+      // Nothing declared yet (the empty value, not malformed): no proxy anywhere. A malformed value
+      // is a fault of the writer, so every context has a proxy: the rows that follow marked
+      // malformed are true for all six ids.
       {"", {false, false, false, false, false, false}},
-      {" ", {false, false, false, false, false, false}},
+      {" ", {true, true, true, true, true, true}},
       // The browser-wide proxy: every context without a proxy of its own.
-      {"*", {true, true, true, true, true, true}},
-      {" * ", {true, true, true, true, true, true}},
-      {"*,6", {true, true, true, true, true, true}},
-      {"6,*", {true, true, true, true, true, true}},
+      {"*=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      // Spaces around the key or the tokens make the value malformed: every context has a proxy
+      // (TestStealthRoute.cpp, AMalformedListGivesNoRoadToAnyContext, "A space, anywhere").
+      {" *=socks5,name,address,port80,v4,v6 ", {true, true, true, true, true, true}},
+      {"*=socks5,name,address,port80,v4,v6;6=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      {"6=socks5,name,address,port80,v4,v6;*=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
       // Contexts with their own proxy: exactly those ids.
-      {"6", {false, false, true, false, false, false}},
-      {"0", {true, false, false, false, false, false}},
-      {"6,7", {false, false, true, true, false, false}},
-      {" 6 , 7", {false, false, true, true, false, false}},
-      {"\t6,\n7 ", {false, false, true, true, false, false}},
-      {",,6,", {false, false, true, false, false, false}},
-      {"4294967295", {false, false, false, false, false, true}},
-      // Garbage is ignored and does not hide the ids around it.
-      {"x,6", {false, false, true, false, false, false}},
-      {"6,x,7", {false, false, true, true, false, false}},
-      {"x", {false, false, false, false, false, false}},
-      {"**", {false, false, false, false, false, false}},
-      {"*6", {false, false, false, false, false, false}},
-      {"6 7", {false, false, false, false, false, false}},
-      {"+6", {false, false, false, false, false, false}},
-      {"-6", {false, false, false, false, false, false}},
-      {"6.0", {false, false, false, false, false, false}},
-      {"0x6", {false, false, false, false, false, false}},
-      // Leading zeros are not an id: "06" is neither 6 nor 0.
-      {"06", {false, false, false, false, false, false}},
-      {"00", {false, false, false, false, false, false}},
-      {"007", {false, false, false, false, false, false}},
-      // An id must fit 32 bits.
-      {"4294967296", {false, false, false, false, false, false}},
-      {"99999999999", {false, false, false, false, false, false}},
+      {"6=socks5,name,address,port80,v4,v6", {false, false, true, false, false, false}},
+      {"0=socks5,name,address,port80,v4,v6", {true, false, false, false, false, false}},
+      {"6=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6", {false, false, true, true, false, false}},
+      {"4294967295=socks5,name,address,port80,v4,v6", {false, false, false, false, false, true}},
+      // Whitespace around an entry or a separator, the tab and the newline too: malformed, so a
+      // proxy for every id, the well-formed entries beside it included ("A space, anywhere").
+      {" 6=socks5,name,address,port80,v4,v6 ; 7=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      {"\t6=socks5,name,address,port80,v4,v6;\n7=socks5,name,address,port80,v4,v6 ", {true, true, true, true, true, true}},
+      // Spurious separators are malformed: an empty entry (";" leading, doubled or trailing:
+      // "An empty entry") and an empty token ("," doubled or trailing: "An empty token").
+      {";;6=socks5,name,address,port80,v4,v6;", {true, true, true, true, true, true}},
+      {"6=socks5,,name,address,port80,v4,v6,", {true, true, true, true, true, true}},
+      // Garbage is not ignored: it makes the whole value malformed, and every context has a proxy,
+      // the ids around it included ("A key that is not an id", "A token that is not a known word").
+      {"x=socks5,name,address,port80,v4,v6;6=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      {"6=socks5,name,address,port80,v4,v6;x=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      {"6=socks5,name,address,port80,v4,v6,x", {true, true, true, true, true, true}},
+      {"x=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      {"**=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      {"*6=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      {"6 7=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      {"+6=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      {"-6=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      {"6.0=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      {"0x6=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      // Leading zeros are not an id: "06" is neither 6 nor 0, the value is malformed.
+      {"06=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      {"00=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      {"007=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      // An id must fit 32 bits; one that does not makes the value malformed.
+      {"4294967296=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      {"99999999999=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      // The kind of proxy: http, socks4 and socks5 each make a proxy (the entry of 6 here).
+      {"6=http,name,v4", {false, false, true, false, false, false}},
+      {"6=socks4,address,v6", {false, false, true, false, false, false}},
+      // An entry with no kind of proxy is the direct line: no proxy, and as the entry of its own id
+      // it hides the browser-wide proxy (the control is the row of "*" alone above: 6 is proxied there).
+      {"*=v4,v6", {false, false, false, false, false, false}},
+      {"*=socks5,name,address,port80,v4,v6;6=v4", {true, true, false, true, true, true}},
+      // A road with a kind of proxy and no form is malformed: every context has a proxy ("A road
+      // with a proxy that accepts no form").
+      {"6=socks5,v4;7=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
   };
   for (const ListCase& c : cases) {
     for (size_t i = 0; i < sizeof(kIds) / sizeof(kIds[0]); i++) {
@@ -117,19 +140,19 @@ TEST(TestStealthSessionResolver, ListParsing)
 TEST(TestStealthSessionResolver, ContextAgainstList)
 {
   // The default context has the id 0 and is proxied by "*" or by "0" only.
-  EXPECT_TRUE(StealthContextHasProxy(0, "*"_ns));
-  EXPECT_TRUE(StealthContextHasProxy(0, "0"_ns));
-  EXPECT_FALSE(StealthContextHasProxy(0, "6"_ns));
+  EXPECT_TRUE(StealthContextHasProxy(0, "*=socks5,name,address,port80,v4,v6"_ns));
+  EXPECT_TRUE(StealthContextHasProxy(0, "0=socks5,name,address,port80,v4,v6"_ns));
+  EXPECT_FALSE(StealthContextHasProxy(0, "6=socks5,name,address,port80,v4,v6"_ns));
   EXPECT_FALSE(StealthContextHasProxy(0, ""_ns));
-  // A context without a proxy of its own, next to one that has: the list names
-  // the second only.
-  EXPECT_TRUE(StealthContextHasProxy(6, "6"_ns));
-  EXPECT_FALSE(StealthContextHasProxy(7, "6"_ns));
-  EXPECT_FALSE(StealthContextHasProxy(0, "6"_ns));
+  // A context without a proxy of its own, next to one that has: the roads have
+  // an entry for the second only.
+  EXPECT_TRUE(StealthContextHasProxy(6, "6=socks5,name,address,port80,v4,v6"_ns));
+  EXPECT_FALSE(StealthContextHasProxy(7, "6=socks5,name,address,port80,v4,v6"_ns));
+  EXPECT_FALSE(StealthContextHasProxy(0, "6=socks5,name,address,port80,v4,v6"_ns));
   // With the browser-wide proxy every context is proxied, one with its own
   // proxy included.
-  EXPECT_TRUE(StealthContextHasProxy(7, "*,6"_ns));
-  EXPECT_TRUE(StealthContextHasProxy(6, "*,6"_ns));
+  EXPECT_TRUE(StealthContextHasProxy(7, "*=socks5,name,address,port80,v4,v6;6=socks5,name,address,port80,v4,v6"_ns));
+  EXPECT_TRUE(StealthContextHasProxy(6, "*=socks5,name,address,port80,v4,v6;6=socks5,name,address,port80,v4,v6"_ns));
 }
 
 TEST(TestStealthSessionResolver, ProxiedLookupIsDoHOnly)
@@ -214,52 +237,51 @@ TEST(TestStealthSessionResolver, TheDoHServerKeepsItsRequest)
 
 // A channel of a context that has a proxy never goes out DIRECT because the lookup of its proxy failed: nsHttpChannel asks
 // StealthProxyIsMandatory whether a failed lookup must end the channel. A DoH request always; any other channel when its
-// user context is in the declared list; a channel of a context without a proxy keeps upstream's failover.
+// user context has a proxy in the declared roads; a channel of a context without a proxy keeps upstream's failover.
 TEST(TestStealthSessionResolver, ADoHChannelIsAlwaysMandatory)
 {
   EXPECT_TRUE(StealthProxyIsMandatory(true, 0, ""_ns));
-  EXPECT_TRUE(StealthProxyIsMandatory(true, 6, "7"_ns));
+  EXPECT_TRUE(StealthProxyIsMandatory(true, 6, "7=socks5,name,address,port80,v4,v6"_ns));
 }
 
 TEST(TestStealthSessionResolver, AChannelOfAContextWithAProxyIsMandatory)
 {
-  EXPECT_TRUE(StealthProxyIsMandatory(false, 6, "6"_ns)) << "a page of a proxied context failed over to DIRECT";
-  EXPECT_TRUE(StealthProxyIsMandatory(false, 7, "*,6"_ns));
-  EXPECT_TRUE(StealthProxyIsMandatory(false, 0, "*"_ns)) << "the browser-wide proxy covers the default context";
-  EXPECT_TRUE(StealthProxyIsMandatory(false, 0, "0, 6"_ns));
+  EXPECT_TRUE(StealthProxyIsMandatory(false, 6, "6=socks5,name,address,port80,v4,v6"_ns)) << "a page of a proxied context failed over to DIRECT";
+  EXPECT_TRUE(StealthProxyIsMandatory(false, 7, "*=socks5,name,address,port80,v4,v6;6=socks5,name,address,port80,v4,v6"_ns));
+  EXPECT_TRUE(StealthProxyIsMandatory(false, 0, "*=socks5,name,address,port80,v4,v6"_ns)) << "the browser-wide proxy covers the default context";
+  EXPECT_TRUE(StealthProxyIsMandatory(false, 0, "0=socks5,name,address,port80,v4,v6;6=socks5,name,address,port80,v4,v6"_ns));
 }
 
 TEST(TestStealthSessionResolver, AChannelOfAContextWithoutAProxyKeepsUpstream)
 {
-  EXPECT_FALSE(StealthProxyIsMandatory(false, 7, "6"_ns));
-  EXPECT_FALSE(StealthProxyIsMandatory(false, 0, "6"_ns));
+  EXPECT_FALSE(StealthProxyIsMandatory(false, 7, "6=socks5,name,address,port80,v4,v6"_ns));
+  EXPECT_FALSE(StealthProxyIsMandatory(false, 0, "6=socks5,name,address,port80,v4,v6"_ns));
   EXPECT_FALSE(StealthProxyIsMandatory(false, 0, ""_ns));
-  EXPECT_FALSE(StealthProxyIsMandatory(false, 6, "garbage, 06"_ns));
 }
 
 TEST(TestStealthSessionResolver, TheContextAndTheListAreReadFromTheLoadInfoAndThePref)
 {
   nsAutoCString old;
-  const bool hadValue = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.contexts", old));
+  const bool hadValue = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.roads", old));
   RefPtr<TRRLoadInfo> loadInfo = new TRRLoadInfo(nullptr, nsIContentPolicy::TYPE_OTHER);
   OriginAttributes attrs;
   attrs.mUserContextId = 7;
   nsCOMPtr<nsILoadInfo> asLoadInfo = loadInfo.get();
   ASSERT_EQ(asLoadInfo->SetOriginAttributes(attrs), NS_OK);
 
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   EXPECT_TRUE(StealthProxyIsMandatory(false, asLoadInfo));
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   EXPECT_FALSE(StealthProxyIsMandatory(false, asLoadInfo));
-  EXPECT_TRUE(StealthProxyIsMandatory(true, asLoadInfo)) << "a DoH request does not depend on the list";
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "0"_ns), NS_OK);
+  EXPECT_TRUE(StealthProxyIsMandatory(true, asLoadInfo)) << "a DoH request does not depend on the roads";
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "0=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   EXPECT_TRUE(StealthProxyIsMandatory(false, nullptr)) << "no load info is the default context";
   EXPECT_FALSE(StealthProxyIsMandatory(false, asLoadInfo));
 
   if (hadValue) {
-    Preferences::SetCString("network.trr.stealth.contexts", old);
+    Preferences::SetCString("network.trr.stealth.roads", old);
   } else {
-    Preferences::ClearUser("network.trr.stealth.contexts");
+    Preferences::ClearUser("network.trr.stealth.roads");
   }
 }
 
@@ -317,8 +339,8 @@ TEST(TestStealthSessionResolver, OnlyADoHRequestIsRefusedAndAFailureKeepsItsStat
 TEST(TestStealthSessionResolver, TheHookAppliesTheFlagsThroughTheirAddress)
 {
   nsAutoCString old;
-  const bool hadValue = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.contexts", old));
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "7"_ns), NS_OK);
+  const bool hadValue = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.roads", old));
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
 
   const nsIDNSService::DNSFlags given = WithMode(nsIRequest::TRR_DEFAULT_MODE, nsIDNSService::RESOLVE_BYPASS_CACHE);
   OriginAttributes proxied;
@@ -345,9 +367,9 @@ TEST(TestStealthSessionResolver, TheHookAppliesTheFlagsThroughTheirAddress)
   }
 
   if (hadValue) {
-    Preferences::SetCString("network.trr.stealth.contexts", old);
+    Preferences::SetCString("network.trr.stealth.roads", old);
   } else {
-    Preferences::ClearUser("network.trr.stealth.contexts");
+    Preferences::ClearUser("network.trr.stealth.roads");
   }
 }
 
@@ -489,10 +511,8 @@ static nsCOMPtr<nsIDNSService> StartTheDNSServiceWithItsTRRService() {
 // family of the context without IPv6 into PR_AF_INET for the first two, and the assertion on the family fails.
 TEST(TestStealthSessionResolver, AStandardLookupOfAContextWithoutIPv6KeepsItsFamily)
 {
-  CStringPrefRestorer proxied("network.trr.stealth.contexts");
-  CStringPrefRestorer withoutIPv6Pref("network.trr.stealth.contexts-without-ipv6");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", "6"_ns), NS_OK);
+  CStringPrefRestorer roads("network.trr.stealth.roads");
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v4;7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
   ASSERT_TRUE(dns);
   ASSERT_TRUE(TRRService::Get());
@@ -539,8 +559,8 @@ class TRRServerURIRestorer {
 // TRR_ONLY.
 TEST(TestStealthSessionResolver, OneDecisionSaysWhetherALookupGoesToTheSessionsDoH)
 {
-  CStringPrefRestorer proxied("network.trr.stealth.contexts");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "7"_ns), NS_OK);
+  CStringPrefRestorer roads("network.trr.stealth.roads");
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
   ASSERT_TRUE(dns);
   ASSERT_TRUE(TRRService::Get());
@@ -579,6 +599,92 @@ TEST(TestStealthSessionResolver, OneDecisionSaysWhetherALookupGoesToTheSessionsD
   EXPECT_FALSE(goesToDoH("doh.stealth-session.example"_ns, unlisted, disabled));
 }
 
+// A malformed registry is a fault of the writer, never "no proxy": every context is taken as one with a proxy, so no lookup
+// goes to the system resolver and no channel goes out DIRECT. The empty value is not malformed: nothing is declared yet, and
+// no context has a proxy. The exit families read a malformed value as no entry, the families of the launch.
+TEST(TestStealthSessionResolver, AMalformedRegistrySendsNoLookupToTheSystemResolverAndLeavesNoContextWithoutItsProxy)
+{
+  const nsIDNSService::DNSFlags onlyTRR = nsIDNSService::GetFlagsFromTRRMode(nsIRequest::TRR_ONLY_MODE);
+  const nsIDNSService::DNSFlags byDefault = WithMode(nsIRequest::TRR_DEFAULT_MODE, nsIDNSService::RESOLVE_BYPASS_CACHE);
+  const nsIDNSService::DNSFlags disabled = WithMode(nsIRequest::TRR_DISABLED_MODE, nsIDNSService::RESOLVE_BYPASS_CACHE);
+
+  // The pure functions: a malformed value, for every id.
+  const char* const malformed[] = {
+      " ",
+      "x",
+      "06=socks5,name,address,port80,v4,v6",
+      "6=socks5,name,address,port80,v4,v6,x",
+      ";;6=socks5,name,address,port80,v4,v6;",
+      "6=socks5,v4;7=socks5,name,address,port80,v4,v6",
+      "6=socks5,name,address,port80,v4,v6;6=socks5,name,address,port80,v4,v6",
+      "garbage;06=socks5,name,address,port80,v4,v6",
+      "0=socks5,name,address,port80,v4,v6; 6=socks5,name,address,port80,v4,v6",
+  };
+  for (const char* value : malformed) {
+    for (uint32_t id : kIds) {
+      EXPECT_TRUE(StealthContextHasProxy(id, nsDependentCString(value))) << "[" << value << "] context " << id;
+      EXPECT_TRUE(StealthProxyIsMandatory(false, id, nsDependentCString(value))) << "[" << value << "] context " << id;
+      const nsIDNSService::DNSFlags flags = StealthResolverFlags(byDefault, StealthContextHasProxy(id, nsDependentCString(value)), false);
+      EXPECT_EQ(flags & nsIDNSService::RESOLVE_TRR_MODE_MASK, onlyTRR) << "[" << value << "] context " << id;
+    }
+  }
+  // The two channels that were not mandatory when the value was read as "no proxy".
+  EXPECT_TRUE(StealthProxyIsMandatory(false, 6, "garbage;06=socks5,name,address,port80,v4,v6"_ns));
+  EXPECT_TRUE(StealthProxyIsMandatory(false, 0, "0=socks5,name,address,port80,v4,v6; 6=socks5,name,address,port80,v4,v6"_ns));
+  // The control: the empty value is no road yet, and no context has a proxy.
+  for (uint32_t id : kIds) {
+    EXPECT_FALSE(StealthContextHasProxy(id, ""_ns)) << "context " << id;
+    EXPECT_FALSE(StealthProxyIsMandatory(false, id, ""_ns)) << "context " << id;
+    const nsIDNSService::DNSFlags flags = StealthResolverFlags(byDefault, StealthContextHasProxy(id, ""_ns), false);
+    EXPECT_NE(flags & nsIDNSService::RESOLVE_TRR_MODE_MASK, onlyTRR) << "context " << id;
+  }
+
+  // Through the pref and the hook: a value with a fault and a well-formed entry for context 6.
+  CStringPrefRestorer roads("network.trr.stealth.roads");
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6;x=socks5,name,address,port80,v4,v6"_ns), NS_OK);
+  nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
+  ASSERT_TRUE(dns);
+  ASSERT_TRUE(TRRService::Get());
+  TRRServerURIRestorer serverURI(dns);
+  ASSERT_NS_SUCCEEDED(dns->SetDetectedTrrURI("https://doh.stealth-session.example/dns-query"_ns));
+
+  auto goesToDoH = [&](const nsACString& aHost, const OriginAttributes& aAttrs, nsIDNSService::DNSFlags aFlags) {
+    const bool answer = StealthLookupGoesToSessionDoH(aHost, aAttrs, aFlags);
+    const nsIDNSService::DNSFlags given = StealthFlagsFollowSession(aHost, aAttrs, aFlags);
+    EXPECT_EQ(answer, (given & nsIDNSService::RESOLVE_TRR_MODE_MASK) == onlyTRR)
+        << aHost.BeginReading() << " context " << aAttrs.mUserContextId << " flags " << aFlags;
+    return answer;
+  };
+  auto loadInfoOf = [](uint32_t aContext) {
+    RefPtr<TRRLoadInfo> loadInfo = new TRRLoadInfo(nullptr, nsIContentPolicy::TYPE_OTHER);
+    OriginAttributes attrs;
+    attrs.mUserContextId = aContext;
+    nsCOMPtr<nsILoadInfo> asLoadInfo = loadInfo.get();
+    EXPECT_EQ(asLoadInfo->SetOriginAttributes(attrs), NS_OK);
+    return asLoadInfo;
+  };
+
+  for (uint32_t context : {0u, 3u, 6u}) {
+    OriginAttributes attrs;
+    attrs.mUserContextId = context;
+    EXPECT_TRUE(goesToDoH("a.test"_ns, attrs, byDefault)) << "a lookup of context " << context << " goes to the session's DoH";
+    EXPECT_TRUE(goesToDoH("a.test"_ns, attrs, disabled)) << "a lookup for \"TRR disabled\" of context " << context << " goes to the session's DoH";
+  }
+  nsCOMPtr<nsILoadInfo> ofThree = loadInfoOf(3);
+  EXPECT_TRUE(StealthProxyIsMandatory(false, ofThree)) << "a channel of context 3 never goes out DIRECT";
+  // The exit families read no entry: the families of the launch.
+  EXPECT_EQ(StealthContextHasIPv4(3), StealthLaunchExitHasIPv4());
+  EXPECT_EQ(StealthContextHasIPv6(3), StealthLaunchExitHasIPv6());
+
+  // The negative control: the empty value is no road yet, so the lookups of context 3 are native and its channel is not mandatory.
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", ""_ns), NS_OK);
+  OriginAttributes third;
+  third.mUserContextId = 3;
+  EXPECT_FALSE(goesToDoH("a.test"_ns, third, byDefault));
+  EXPECT_FALSE(goesToDoH("a.test"_ns, third, disabled));
+  EXPECT_FALSE(StealthProxyIsMandatory(false, ofThree));
+}
+
 namespace {
 
 // An AddrInfo of the TRR type with the addresses given, as TRR.cpp builds the one of an answer of the DoH.
@@ -605,17 +711,13 @@ nsCString FamiliesOf(AddrInfo* aInfo) {
 
 // The record a lookup of the session finishes with is ordered by the two facts of the exit of its context: an exit with no IPv6 puts the
 // IPv4 addresses first, and an exit with no IPv4 puts the IPv6 addresses first, as the resolver of the OS of a host with a single family
-// gives the addresses it can reach first. Context 6 has a proxy of its own and is on the list of the exits without IPv4, context 7 has a
-// proxy of its own and both families. The record of 6, [IPv4, IPv6], ends as [IPv6, IPv4] (red on the code that does not know the list,
+// gives the addresses it can reach first. Context 6 has a proxy of its own and has an entry without the token v4, context 7 has a
+// proxy of its own and both families. The record of 6, [IPv4, IPv6], ends as [IPv6, IPv4] (red on the code that does not know the roads,
 // which leaves it as it came); the record of 7 is the same AddrInfo, untouched (the negative control, green on the old code too).
 TEST(TestStealthSessionResolver, AnExitWithoutIPv4FinishesALookupWithTheIPv6AddressesFirst)
 {
-  CStringPrefRestorer proxied("network.trr.stealth.contexts");
-  CStringPrefRestorer withoutIPv6Pref("network.trr.stealth.contexts-without-ipv6");
-  CStringPrefRestorer withoutIPv4Pref("network.trr.stealth.contexts-without-ipv4");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", ""_ns), NS_OK);
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv4", "6"_ns), NS_OK);
+  CStringPrefRestorer roads("network.trr.stealth.roads");
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v6;7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
 
   RefPtr<AddrInfo> before = AddrInfoOf({"192.0.2.4", "2606:4700:4700::1111"});
   RefPtr<AddrInfo> without =
@@ -639,14 +741,12 @@ TEST(TestStealthSessionResolver, AnExitWithoutIPv4FinishesALookupWithTheIPv6Addr
 // The name of the DoH server goes to the exit when the exit of the context has no IPv4 (StealthTrrServerNameGoesToTheExit): the one rule
 // the CONNECT of the browser and the proxy filter of Juggler ask. It is true for the host of the server of the DoH, compared without
 // case, of a context with a proxy of its own whose exit has no IPv4; false for any other host and for a context whose exit has IPv4.
-// A context with no proxy of its own takes the fact of the launch, and the list of the exits without IPv4 says nothing
-// for it.
+// A context with no proxy of its own (no entry, or an entry with no kind of proxy) takes the fact of the launch.
 TEST(TestStealthSessionResolver, TheNameOfTheDohServerGoesToTheExitOnlyWhenTheExitHasNoIPv4)
 {
-  CStringPrefRestorer proxied("network.trr.stealth.contexts");
-  CStringPrefRestorer withoutIPv4Pref("network.trr.stealth.contexts-without-ipv4");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv4", "6,3"_ns), NS_OK);
+  CStringPrefRestorer roads("network.trr.stealth.roads");
+  // Context 3 has an entry with no kind of proxy and no IPv4 (the direct line): an entry of its own that is no proxy.
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "3=v6;6=socks5,name,address,port80,v6;7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
   ASSERT_TRUE(dns);
   TRRServerURIRestorer serverURI(dns);
@@ -656,7 +756,7 @@ TEST(TestStealthSessionResolver, TheNameOfTheDohServerGoesToTheExitOnlyWhenTheEx
   EXPECT_TRUE(StealthTrrServerNameGoesToTheExit("DOH.stealth-session.example"_ns, 6)) << "compared without case";
   EXPECT_FALSE(StealthTrrServerNameGoesToTheExit("a.test"_ns, 6)) << "only the server of the DoH";
   EXPECT_FALSE(StealthTrrServerNameGoesToTheExit("doh.stealth-session.example"_ns, 7)) << "an exit with IPv4";
-  // Context 3 is on the second list only: it has no proxy of its own, so the launch decides.
+  // Context 3 has an entry with no kind of proxy: it has no proxy of its own, so the launch decides.
   EXPECT_EQ(StealthTrrServerNameGoesToTheExit("doh.stealth-session.example"_ns, 3), !StealthLaunchExitHasIPv4());
   // The premise of the rows above: the fact of the exit of each context, as the rule reads it.
   EXPECT_FALSE(StealthContextHasIPv4(6));
@@ -681,11 +781,9 @@ TEST(TestStealthSessionResolver, ACancelledLookupOfAContextWithoutIPv6IsFoundByI
   constexpr uint32_t kContextWithoutIPv6 = 6;
   constexpr uint32_t kContextWithIPv6 = 7;
 
-  // Two proxied contexts, one of them with an exit that has no IPv6 (the lists the hook of ResolveHost and DetachCallback reads).
-  CStringPrefRestorer proxied("network.trr.stealth.contexts");
-  CStringPrefRestorer withoutIPv6Pref("network.trr.stealth.contexts-without-ipv6");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", "6"_ns), NS_OK);
+  // Two proxied contexts, one of them with an exit that has no IPv6 (the roads the hook of ResolveHost and DetachCallback reads).
+  CStringPrefRestorer roads("network.trr.stealth.roads");
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v4;7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   // One resolver thread (read when the resolver is made), and the lookups native: with the DoH service in the process a proxied
   // context asks for DoH only, and the mode "off" turns every lookup native in the resolver.
   PrefRestorer anyPriorityThreads("network.dns.max_any_priority_threads");
@@ -997,13 +1095,13 @@ TEST(TestStealthSessionResolver, TheReaderGivesBackTheTwoReasonsOfTheTRRQueryAnd
   EXPECT_EQ(aaaa, TRRSkippedReason::TRR_UNSET);
 }
 
-// The function the hook calls reads the context from the origin suffix, the list from the pref and the reasons from the
+// The function the hook calls reads the context from the origin suffix, the roads from the pref and the reasons from the
 // TRRQuery of the record: the same lookup, with the case that was lost, is retried for a context with a proxy and not
 // for one without.
 TEST(TestStealthSessionResolver, TheHookReadsTheContextOfTheLookupFromItsSuffixAndThePrefAndTheReasonsFromItsTRRQuery)
 {
   nsAutoCString old;
-  const bool hadValue = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.contexts", old));
+  const bool hadValue = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.roads", old));
   const nsCString noServer;
   mozilla::DataMutex<RefPtr<TRRQuery>> query("TestStealthSessionResolver.query");
   WithQuery(TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE, TRRSkippedReason::TRR_NO_ANSWERS, query);
@@ -1013,7 +1111,7 @@ TEST(TestStealthSessionResolver, TheHookReadsTheContextOfTheLookupFromItsSuffixA
                                   NS_ERROR_UNKNOWN_HOST, NS_OK);
   };
 
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   EXPECT_TRUE(retried("^userContextId=6"_ns));
   EXPECT_TRUE(retried("^userContextId=7"_ns));
   EXPECT_FALSE(retried("^userContextId=8"_ns)) << "a context that has no proxy";
@@ -1021,17 +1119,17 @@ TEST(TestStealthSessionResolver, TheHookReadsTheContextOfTheLookupFromItsSuffixA
   EXPECT_FALSE(retried("^userContextId=6"_ns, 2)) << "the second attempt";
 
   // The browser-wide proxy: every context, the default one too.
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "*"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "*=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   EXPECT_TRUE(retried(""_ns));
   EXPECT_TRUE(retried("^userContextId=8"_ns));
 
   // Nothing declared: no proxy anywhere.
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", ""_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", ""_ns), NS_OK);
   EXPECT_FALSE(retried(""_ns));
   EXPECT_FALSE(retried("^userContextId=6"_ns));
 
-  // The list is read at each call, not once.
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "8"_ns), NS_OK);
+  // The roads are read at each call, not once.
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "8=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   EXPECT_TRUE(retried("^userContextId=8"_ns));
   EXPECT_FALSE(retried("^userContextId=6"_ns));
 
@@ -1050,8 +1148,8 @@ TEST(TestStealthSessionResolver, TheHookReadsTheContextOfTheLookupFromItsSuffixA
                                       NS_ERROR_UNKNOWN_HOST, NS_OK));
 
   if (hadValue) {
-    Preferences::SetCString("network.trr.stealth.contexts", old);
+    Preferences::SetCString("network.trr.stealth.roads", old);
   } else {
-    Preferences::ClearUser("network.trr.stealth.contexts");
+    Preferences::ClearUser("network.trr.stealth.roads");
   }
 }

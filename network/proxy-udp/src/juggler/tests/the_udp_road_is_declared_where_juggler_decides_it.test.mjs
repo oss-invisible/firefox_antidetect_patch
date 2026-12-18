@@ -67,8 +67,20 @@ async function settled(promise) {
   return done;
 }
 
-const socks = (host, extra = {}) => ({ type: 'socks', host, port: 1080, bypass: [], udp: 'coherent', username: 'u', password: 'p', ...extra });
-const http = (host, extra = {}) => ({ type: 'http', host, port: 3128, bypass: [], ...extra });
+// The road of a command, as the three carry it: the forms all accepted; `v6` and `udp` ('coherent' is `whole`) are the families and the UDP
+// of the exit, as the tests of this file say them.
+const roadOf = ({ v6, udp } = {}) => ({
+  forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
+  exit: { v4: true, v6: v6 === undefined ? false : v6, udp: udp === 'coherent' ? 'whole' : 'none' },
+});
+const socks = (host, extra = {}) => {
+  const { v6, udp, ...rest } = { udp: 'coherent', ...extra };
+  return { type: 'socks', host, port: 1080, bypass: [], road: roadOf({ v6, udp }), username: 'u', password: 'p', ...rest };
+};
+const http = (host, extra = {}) => {
+  const { v6, udp, ...rest } = extra;
+  return { type: 'http', host, port: 3128, bypass: [], road: roadOf({ v6, udp }), ...rest };
+};
 
 // The service of the engine: records what it is asked to declare, and delivers what `delivery()` gives (a promise a test settles).
 // The observation of the exit is not what is asked about here: it is delivered at once.
@@ -105,7 +117,7 @@ function session(Cc) {
   let nextUserContextId = 20;
   const modules = {
     Helper,
-    syncTrrPrefs() {},
+    deriveRoad() {},
     GoneContexts: load('GoneContexts.js', {}, ['GoneContexts']).GoneContexts,
     ContextualIdentityService: { create: () => ({ userContextId: nextUserContextId++ }), remove() {}, getPublicIdentities: () => [] },
     newProxyInfoFor: route.newProxyInfoFor,
@@ -144,7 +156,7 @@ function session(Cc) {
 
 test('the road of the launch is declared with the nsIProxyInfo the filter gives a channel of the lookup: a proxy, or none', async () => {
   for (const [label, decide, expectProxy] of [
-    ['no proxy', registry => registry.setNoBrowserProxy(), false],
+    ['no proxy', registry => registry.setNoBrowserProxy(roadOf()), false],
     ['a SOCKS5 proxy', registry => registry.setBrowserProxy(socks('gw.example')), true],
     ['an HTTP proxy', registry => registry.setBrowserProxy(http('gw.example')), true],
     ['a proxy whose bypass list covers another name', registry => registry.setBrowserProxy(socks('gw.example', { bypass: ['.corp.example'] })), true],
@@ -173,7 +185,7 @@ test('a road that no record applies to is declared with no proxy info, and what 
   // no source of Juggler names it (system_proxy_is_off_by_default.test.mjs).
   const { declared, Cc } = fakeService();
   const { registry, newContext } = session(Cc);
-  await registry.setNoBrowserProxy();
+  await registry.setNoBrowserProxy(roadOf());
   const context = newContext('context-1');
   await context.setProxy(socks('ctx.example', { bypass: ['.invalid'] }));
   assert.deepEqual(declared, [['launch', null], ['context', context.userContextId, true, null]]);
@@ -220,7 +232,7 @@ test('a context is declared with no `v6` as well as with it: the road does not d
 test('the commands answer only after the service delivered the declaration, for the launch and for a context', async () => {
   for (const [label, command] of [
     ['Browser.setBrowserProxy', ({ registry }) => registry.setBrowserProxy(socks('gw.example'))],
-    ['Browser.setNoBrowserProxy', ({ registry }) => registry.setNoBrowserProxy()],
+    ['Browser.setNoBrowserProxy', ({ registry }) => registry.setNoBrowserProxy(roadOf())],
     ['Browser.setContextProxy', ({ newContext }) => newContext('context-1').setProxy(socks('ctx.example'))],
     ['Browser.setContextProxy, with IPv6', ({ newContext }) => newContext('context-1').setProxy(socks('ctx.example', { v6: true }))],
   ]) {
@@ -253,7 +265,7 @@ test('a declaration that fails or is refused is no failure of the command: it is
     const { Cc } = fakeService(delivery);
     const { registry, newContext, reported } = session(Cc);
     await registry.setBrowserProxy(socks('gw.example'));
-    await registry.setNoBrowserProxy();
+    await registry.setNoBrowserProxy(roadOf());
     await newContext('context-1').setProxy(socks('ctx.example'));
     assert.equal(registry._browserProxy, null, 'the road stays decided');
     assert.equal(reported.length, 3, 'each failure is reported, not swallowed');
@@ -264,7 +276,7 @@ test('a build with no such service declares nothing, and the commands answer at 
   for (const Cc of [{}, { [CONTRACT]: undefined }, { [CONTRACT]: { getService() { throw new Error('NS_ERROR_NO_INTERFACE'); } } }]) {
     const { registry, newContext, reported } = session(Cc);
     const context = newContext('context-1');
-    for (const answer of [registry.setBrowserProxy(socks('gw.example')), registry.setNoBrowserProxy(), context.setProxy(socks('ctx.example'))])
+    for (const answer of [registry.setBrowserProxy(socks('gw.example')), registry.setNoBrowserProxy(roadOf()), context.setProxy(socks('ctx.example'))])
       assert.equal(await settled(answer), true);
     assert.equal(reported.length, 0);
   }

@@ -60,7 +60,7 @@ bool StealthRecordGoesToSessionDoH(nsHostRecord* aRecord);
  * asked, for the life of the scope. The constructor decides at once, with
  * StealthChannelLookupGoesToSessionDoH or StealthRecordGoesToSessionDoH (so
  * with the decision of StealthLookupGoesToSessionDoH, and no other reading of
- * the pref network.trr.stealth.contexts), whether the request is the session's,
+ * the pref network.trr.stealth.roads), whether the request is the session's,
  * and keeps the answer in a thread-local flag; the destructor restores the flag
  * it found. Scopes nest: the innermost one decides. The flag belongs to the
  * thread, so the scope opens and closes on one thread; in a debug build a scope

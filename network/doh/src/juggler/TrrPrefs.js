@@ -3,7 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * The DoH state of the session, derived from the proxies the engine received.
+ * The DoH state of the session and the registry of its roads, derived from the
+ * proxies and the roads the engine received.
  *
  * Behind a proxy the browser resolves names itself, over DoH through the same
  * proxy as the page, and the host's resolver is never asked. WHICH lookups take
@@ -11,64 +12,56 @@
  * context of the lookup: a context with a proxy resolves over DoH (fail-closed),
  * a context without resolves natively. The DoH service itself stays in mode 0:
  * no global network.trr.mode is written for a proxy (see below for a value left
- * by an older version). The Juggler only publishes WHICH contexts have a proxy,
- * in the transport pref network.trr.stealth.contexts: comma-separated tokens,
- * `*` = the browser-wide (launch) proxy exists (every context without a proxy
- * of its own is proxied), decimal userContextIds = contexts with a proxy of
- * their own (0 is the default context). Absent = no proxy anywhere. The list is
- * sorted (`*` first, then ids ascending) and without duplicates, so equal
- * states give equal strings. The PROVIDER is not the engine's: the core
- * declares network.trr.uri and network.trr.bootstrapAddr as user prefs, and the
- * engine neither writes nor clears them.
+ * by an older version). The PROVIDER is not the engine's: the core declares
+ * network.trr.uri and network.trr.bootstrapAddr as user prefs, and the engine
+ * neither writes nor clears them.
  *
- * The second transport pref, network.trr.stealth.contexts-without-ipv6, says
- * which of those contexts have an exit WITHOUT IPv6: the decimal userContextIds,
- * ascending, without duplicates, of the contexts with a proxy of their own whose
- * record does not say `v6 === true` (the core measures the exit and sends `v6`
- * with Browser.setContextProxy; absent means the exit has no IPv6). The
- * browser-wide proxy is not in it: the exit of the launch is the declared
- * network (STEALTHFOX_WEBRTC_NETWORK), which the engine reads in C++. Its reader
- * is netwerk/base/StealthExitFamily.cpp, which takes the family of the exit of
- * a context from it. A context that ended is listed as the list above lists
- * it, by the record GoneContexts kept.
+ * The Juggler publishes the roads in ONE transport pref, network.trr.stealth.roads
+ * (its reader is StealthRoadFrom, netwerk/base/StealthRoute.h):
  *
- * The third transport pref, network.trr.stealth.contexts-without-ipv4, says which
- * of those contexts have an exit WITHOUT IPv4: the decimal userContextIds,
- * ascending, without duplicates, of the contexts with a proxy of their own whose
- * record says `v4 === false` (the core measures the exit and sends `v4` with
- * Browser.setContextProxy). It is NOT the mirror of the one without IPv6: an
- * ABSENT `v4` means the exit has IPv4, which is what a client that does not know
- * the field has always meant, so a record without it is not listed. The
- * browser-wide proxy is not in it, as it is not in the other (the IPv4 of the
- * exit of the launch is the variable STEALTHFOX_EXIT_HAS_NO_IPV4, which the
- * engine reads in C++). Its reader is the engine
- * (nsIJugglerExitReflex.trrServerNameGoesToTheExit): the request for the name of
- * the DoH server of such a context leaves that name to the proxy (SessionRoute.js,
- * newProxyInfoForTheName). A context that ended is listed by the record
- * GoneContexts kept, as in the other.
+ *     value = entry *(";" entry)
+ *     entry = key "=" token *("," token)
+ *     key   = "*" | the userContextId, decimal
+ *     token = http | socks4 | socks5      the TYPE of the proxy, at most one per entry
+ *           | name | address | port80     the forms the proxy accepts
+ *           | v4 | v6                     the families of the exit
+ *           | udp                         the UDP of the exit is the one of its TCP
+ *
+ * `*` is the road of the browser (the launch), every context without a proxy of
+ * its own takes it; a decimal id is the road of a context with a proxy of its
+ * own (0 is the default context). An entry WITH a type is a proxied road; one
+ * WITHOUT a type is the direct line (Browser.setNoBrowserProxy). The type comes
+ * from the proxy (http and https: http; socks: socks5; socks4: socks4); the forms
+ * come from `road.forms` (a token for `accepted`, none for `refused` and
+ * `unmeasured`); `v4` and `v6` from `road.exit`, `udp` when `road.exit.udp` is
+ * `whole`. The order is fixed (`*` first, then the ids ascending; in an entry:
+ * type, name, address, port80, v4, v6, udp), so equal states give equal strings.
+ * An entry exists for the browser once a command decided its road, and for every
+ * context with a proxy of its own, live or ended (GoneContexts keeps the record
+ * of an ended context, and its entry stays). No entry at all: the pref has no
+ * user value.
  *
  * ONE function, syncTrrPrefs, recomputes the whole state from the registry
- * (the browser-wide proxy plus every live context's, with its userContextId) and
- * TargetRegistry calls it at each event that changes it. At least one proxy:
- * user values for the five prefs below (exclude-etc-hosts, excluded-domains,
- * contexts-without-ipv4, contexts-without-ipv6, contexts; the two lists of the
- * exits may be empty). None: those five user values are cleared and the browser
- * is retail without proxy.
+ * (the road of the browser and the proxy of every context, live or ended, with its
+ * userContextId) and SessionRoute.deriveRoad calls it, as TargetRegistry asks
+ * it at each event that changes the registry. At least one proxy: user values
+ * for the three prefs below (exclude-etc-hosts, excluded-domains, roads). No
+ * proxy: exclude-etc-hosts and excluded-domains are cleared and the browser
+ * is retail without proxy; roads still carries the direct entry of the browser
+ * once its road is decided.
  *
  * Turning DoH on while network.trr.uri is empty (a build run by hand, no
  * declaration from the core) throws before any write, and the command that
  * changed the set is refused. A write that fails half way is rolled back to the
- * values the five prefs had, then the error is rethrown: the caller restores
- * the previous proxy, and the list still says what the registry says.
+ * values the three prefs had, then the error is rethrown: the caller restores
+ * the previous state, and the pref still says what the registry says.
  *
- * Order of the writes: turning on or changing, the list goes LAST (the names
- * that lookups of a proxied context must not send over DoH are in place before
- * the list says the context is proxied, and so is the family of its exit: the
- * contexts-without-ipv4 and contexts-without-ipv6 lists go just before it, so the
- * engine knows the family of a context before the list says the context is
- * proxied); turning off, the list goes FIRST, then the one without IPv6, then the
- * one without IPv4. Only a pref whose value changes
- * is written, so a call with the same state is silent.
+ * Order of the writes: turning on or changing (at least one proxy), roads goes
+ * LAST (the names that lookups of a proxied context must not send over DoH are in
+ * place before the pref says the context is proxied, and so is the family of its
+ * exit, which the same entry carries); with no proxy, roads goes FIRST, then the
+ * rest is cleared. Only a pref whose value changes is written, so a call with
+ * the same state is silent.
  *
  * A leftover network.trr.mode: earlier versions of the engine wrote mode 3 as a
  * user value while a proxy existed. A profile that carries it from such a
@@ -97,9 +90,7 @@
 // The value earlier versions wrote to network.trr.mode while a proxy existed.
 const LEGACY_MODE = 3;
 const MODE_PREF = 'network.trr.mode';
-const CONTEXTS_PREF = 'network.trr.stealth.contexts';
-const WITHOUT_IPV6_PREF = 'network.trr.stealth.contexts-without-ipv6';
-const WITHOUT_IPV4_PREF = 'network.trr.stealth.contexts-without-ipv4';
+const ROADS_PREF = 'network.trr.stealth.roads';
 
 // The ASCII (punycode, lowercase) form of a host name, the form the DNS suffix
 // match of the excluded-domains list compares against. The platform's URL
@@ -130,78 +121,84 @@ function nameOf(host) {
   return name;
 }
 
+// The proxy type of the Juggler protocol, and the type token of the pref it gives.
+const TYPE_TOKENS = { http: 'http', https: 'http', socks: 'socks5', socks4: 'socks4' };
+
 /**
- * The list of the contexts that have a proxy, as the string of the transport
- * pref: `*` when the browser-wide proxy exists, then the userContextId of every
- * context with a proxy of its own, ascending, once each. `contexts` is any
- * iterable of {userContextId, proxy}. Empty string: no proxy anywhere.
+ * The entry of one road, without its key: the tokens in the fixed order. `proxy`
+ * is the proxy record of the road, null for the direct line; `road` is the road
+ * of the protocol (forms, exit).
  */
-export function contextsWithProxy(browserProxy, contexts) {
-  const ids = [...new Set([...contexts]
-      .filter(context => context && context.proxy)
-      .map(context => context.userContextId))]
-      .sort((a, b) => a - b);
-  return (browserProxy ? ['*'] : []).concat(ids.map(String)).join(',');
+export function roadEntry(proxy, road) {
+  const tokens = [];
+  if (proxy) {
+    const type = TYPE_TOKENS[proxy.type];
+    if (!type)
+      throw new Error(`proxy type ${proxy.type} has no road`);
+    tokens.push(type);
+  }
+  if (road.forms.name === 'accepted')
+    tokens.push('name');
+  if (road.forms.address === 'accepted')
+    tokens.push('address');
+  if (road.forms.port_80 === 'accepted')
+    tokens.push('port80');
+  if (road.exit.v4)
+    tokens.push('v4');
+  if (road.exit.v6)
+    tokens.push('v6');
+  if (road.exit.udp === 'whole')
+    tokens.push('udp');
+  return tokens.join(',');
 }
 
 /**
- * The contexts whose own proxy has an exit without IPv6, as the string of the
- * transport pref: the userContextId of every context with a proxy of its own
- * whose record does not say `v6 === true`, ascending, once each. Empty string:
- * none. The browser-wide proxy is not here (see the note on top).
+ * The value of the roads pref: the entry `*` of the browser once its road is
+ * known (`browserRoad`; `browserProxy` is its proxy, null for the direct line),
+ * then one entry per context with a proxy of its own, ascending, once each.
+ * `contexts` is any iterable of {userContextId, proxy}, the proxy carrying its
+ * `road`. Empty string: no entry.
  */
-export function contextsWithoutIpv6(contexts) {
-  return [...new Set([...contexts]
-      .filter(context => context && context.proxy && context.proxy.v6 !== true)
-      .map(context => context.userContextId))]
-      .sort((a, b) => a - b)
-      .map(String)
-      .join(',');
+export function roadsFor(browserProxy, browserRoad, contexts) {
+  const entries = new Map();
+  for (const context of contexts) {
+    if (context && context.proxy && !entries.has(context.userContextId))
+      entries.set(context.userContextId, roadEntry(context.proxy, context.proxy.road));
+  }
+  const ids = [...entries.keys()].sort((a, b) => a - b);
+  return (browserRoad ? [`*=${roadEntry(browserProxy, browserRoad)}`] : [])
+      .concat(ids.map(id => `${id}=${entries.get(id)}`))
+      .join(';');
 }
 
 /**
- * The contexts whose own proxy has an exit without IPv4, as the string of the
- * transport pref: the userContextId of every context with a proxy of its own
- * whose record says `v4 === false`, ascending, once each. Empty string: none.
- * An absent `v4` is an exit WITH IPv4 (the opposite of `v6`, whose absence is an
- * exit without IPv6): a client that does not send the field changes nothing.
- * The browser-wide proxy is not here (see the note on top).
+ * The state for the roads of the registry: {proxied, roads, writes}. `proxied` is
+ * true when at least one proxy is present (the browser's or a context's); `roads`
+ * is the value of the roads pref, empty when no road is known; `writes` is
+ * [name, value] of the prefs to hold while a proxy is present, in the order they
+ * are written (exclude-etc-hosts, excluded-domains, roads last), and empty with
+ * no proxy.
  */
-export function contextsWithoutIpv4(contexts) {
-  return [...new Set([...contexts]
-      .filter(context => context && context.proxy && context.proxy.v4 === false)
-      .map(context => context.userContextId))]
-      .sort((a, b) => a - b)
-      .map(String)
-      .join(',');
-}
-
-/**
- * The state for the proxies of the registry: null when there is none,
- * otherwise [name, value] of the five prefs, in the order they are written
- * (the list last, the two of the exits just before it).
- */
-export function trrStateFor(browserProxy, contexts) {
-  const list = contextsWithProxy(browserProxy, contexts);
-  if (!list)
-    return null;
+export function trrStateFor(browserProxy, browserRoad, contexts) {
+  const roads = roadsFor(browserProxy, browserRoad, contexts);
   const present = [browserProxy, ...[...contexts].map(context => context && context.proxy)].filter(Boolean);
+  if (!present.length)
+    return { proxied: false, roads, writes: [] };
   const names = [...new Set(present.map(proxy => nameOf(proxy.host)).filter(Boolean))].sort();
-  return [
-    ['network.trr.exclude-etc-hosts', false],
-    ['network.trr.excluded-domains', names.join(',')],
-    [WITHOUT_IPV4_PREF, contextsWithoutIpv4(contexts)],
-    [WITHOUT_IPV6_PREF, contextsWithoutIpv6(contexts)],
-    [CONTEXTS_PREF, list],
-  ];
+  return {
+    proxied: true,
+    roads,
+    writes: [
+      ['network.trr.exclude-etc-hosts', false],
+      ['network.trr.excluded-domains', names.join(',')],
+      [ROADS_PREF, roads],
+    ],
+  };
 }
 
-// The five prefs of the engine, the list first and the two of the exits next
-// (the order a turn-off clears them in), each with a value of the kind it holds.
+// The three prefs of the engine, roads first (the order a turn-off clears them in), each with a value of the kind it holds.
 const ALL_PREFS = [
-  [CONTEXTS_PREF, ''],
-  [WITHOUT_IPV6_PREF, ''],
-  [WITHOUT_IPV4_PREF, ''],
+  [ROADS_PREF, ''],
   ['network.trr.exclude-etc-hosts', false],
   ['network.trr.excluded-domains', ''],
 ];
@@ -225,7 +222,12 @@ function writeUserValue(prefs, name, value) {
     prefs.setStringPref(name, value);
 }
 
-// Back to the values the five prefs had (undefined = no user value), the list
+function writeIfChanged(prefs, name, value) {
+  if (readUserValue(prefs, name, value) !== value)
+    writeUserValue(prefs, name, value);
+}
+
+// Back to the values the three prefs had (undefined = no user value), roads
 // first. Best effort: the error that matters is the one that started the roll
 // back.
 function rollBack(prefs, before) {
@@ -248,34 +250,39 @@ function providerDeclared(prefs) {
 
 /**
  * Brings the prefs to the state of the registry: `browserProxy` (the
- * browser-wide record or null) and `contexts` (iterable of {userContextId,
- * proxy}, one per live context). Idempotent. Throws when a pref cannot be
- * written; the five prefs are then back at their values before the call, and
+ * browser-wide record or null), `browserRoad` (its road, null before the first
+ * command) and `contexts` (iterable of {userContextId, proxy}, one per context
+ * with a proxy, live or ended). Idempotent. Throws when a pref cannot be
+ * written; the three prefs are then back at their values before the call, and
  * the caller refuses the command that changed the set.
  */
-export function syncTrrPrefs(browserProxy, contexts, prefs = Services.prefs) {
+export function syncTrrPrefs(browserProxy, browserRoad, contexts, prefs = Services.prefs) {
   // A mode 3 left by an earlier version of the engine: see the note on top.
   if (providerDeclared(prefs) && prefs.prefHasUserValue(MODE_PREF) &&
       prefs.getIntPref(MODE_PREF) === LEGACY_MODE)
     prefs.clearUserPref(MODE_PREF);
-  const state = trrStateFor(browserProxy, contexts);
+  const { proxied, roads, writes } = trrStateFor(browserProxy, browserRoad, contexts);
   // The provider is the core's declaration. Without it DoH resolves nothing.
-  if (state && !providerDeclared(prefs))
+  if (proxied && !providerDeclared(prefs))
     throw new Error('DoH needs a resolver: network.trr.uri is empty, and the core declares it in the profile');
   const before = ALL_PREFS.map(([name, kind]) => [name, kind, readUserValue(prefs, name, kind)]);
+  const clear = name => {
+    if (prefs.prefHasUserValue(name))
+      prefs.clearUserPref(name);
+  };
   try {
-    if (!state) {
-      // The list first: lookups go native before the rest is taken away. The provider stays.
-      for (const [name] of ALL_PREFS) {
-        if (prefs.prefHasUserValue(name))
-          prefs.clearUserPref(name);
-      }
+    if (!proxied) {
+      // Roads first: lookups go native before the rest is taken away. The provider stays.
+      if (roads)
+        writeIfChanged(prefs, ROADS_PREF, roads);
+      else
+        clear(ROADS_PREF);
+      clear('network.trr.exclude-etc-hosts');
+      clear('network.trr.excluded-domains');
       return;
     }
-    for (const [name, value] of state) {
-      if (readUserValue(prefs, name, value) !== value)
-        writeUserValue(prefs, name, value);
-    }
+    for (const [name, value] of writes)
+      writeIfChanged(prefs, name, value);
   } catch (e) {
     rollBack(prefs, before);
     throw e;

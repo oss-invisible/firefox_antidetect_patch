@@ -385,14 +385,13 @@ static nsresult RunTheLookupOf(nsHttpConnectionInfo* aCi) {
 // name can hold both, and the tunnel goes to the first address, in the order of the record, of a family the exit of the context has.
 // The record is the answer of the native resolver (the resolver override of the tests, which gives the addresses in the order they are
 // added; network.trr.mode off makes every lookup native, also the one of a context the session proxies). Context 6 has an exit without
-// IPv6 (it is on both lists), context 7 has one with it.
+// IPv6 (its entry has no v6 token), context 7 has one with it.
 TEST(StealthConnectTarget, TheConnectOfATunnelNamesAnAddressOfAFamilyTheExitHas)
 {
   nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
   ASSERT_TRUE(dns);
   ASSERT_TRUE(TRRService::Get()) << "the DNS service did not create the TRR service";
-  PrefGuard proxied("network.trr.stealth.contexts", "6,7"_ns);
-  PrefGuard withoutIPv6("network.trr.stealth.contexts-without-ipv6", "6"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "6=socks5,name,address,port80,v4;7=socks5,name,address,port80,v4,v6"_ns);
   UintPrefGuard trrMode("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_TRROFF));
   const uint32_t kContextWithoutIPv6 = 6;
   const uint32_t kContextWithIPv6 = 7;
@@ -511,9 +510,7 @@ TEST(StealthConnectTarget, TheDohServerOfAnExitWithoutIPv4IsNamedInTheConnectNot
   nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
   ASSERT_TRUE(dns);
   ASSERT_TRUE(TRRService::Get()) << "the DNS service did not create the TRR service";
-  PrefGuard proxied("network.trr.stealth.contexts", "6,7"_ns);
-  PrefGuard withoutIPv6("network.trr.stealth.contexts-without-ipv6", ""_ns);
-  PrefGuard withoutIPv4("network.trr.stealth.contexts-without-ipv4", "6"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "6=socks5,name,address,port80,v6;7=socks5,name,address,port80,v4,v6"_ns);
   PrefGuard bootstrap("network.trr.bootstrapAddr", "203.0.113.9"_ns);
   // TRR-only: MaybeBootstrap wants any mode but off, and the confirmation of
   // the server, which TRR-first would start on the change of the pref and of the
@@ -538,8 +535,8 @@ TEST(StealthConnectTarget, TheDohServerOfAnExitWithoutIPv4IsNamedInTheConnectNot
   EXPECT_TRUE(StringBeginsWith(ConnectOf(without).mLine, "CONNECT doh.stealth-connect.example:443 HTTP/"_ns))
       << ConnectOf(without).mLine.get();
 
-  // The same context with no entry on the list is the control again: the bootstrap address.
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv4", ""_ns), NS_OK);
+  // The same context with IPv4 in its entry is the control again: the bootstrap address.
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   nsHttpConnectionInfo* back = k.ConnInContext(k.Proxy("https"), "doh.stealth-connect.example", 6);
   EXPECT_TRUE(StealthConnectSettleTrrServer(back));
   EXPECT_STREQ(back->StealthConnectLiteralOf().mHost.get(), "203.0.113.9");
@@ -1025,7 +1022,7 @@ RefPtr<nsHttpConnectionInfo> TheRequestsConnectionInfoOfTheMapping(AltSvcMapping
       .Finalize();
 }
 
-// The value of network.trr.stealth.contexts (the contexts that must have a proxy) for the length of a test, put back as it was.
+// The value of network.trr.stealth.roads (the roads of the contexts that must have a proxy) for the length of a test, put back as it was.
 class ContextsWithProxyGuard {
  public:
   explicit ContextsWithProxyGuard(const nsACString& aValue) {
@@ -1041,7 +1038,7 @@ class ContextsWithProxyGuard {
   }
 
  private:
-  static constexpr const char* kPref = "network.trr.stealth.contexts";
+  static constexpr const char* kPref = "network.trr.stealth.roads";
   nsAutoCString mOld;
   bool mHad = false;
 };
@@ -1337,7 +1334,7 @@ TEST(StealthConnectTarget, AFailedAnswerOfTheProxyServiceConnectsNothingForACont
     {
       // A context with a mandatory proxy ("*": every one, the default included): the request aborts, so no connection is opened and no
       // connection info is made, where Mozilla's code would open a direct one.
-      ContextsWithProxyGuard mandatory("*"_ns);
+      ContextsWithProxyGuard mandatory("*=socks5,name,address,port80,v4,v6"_ns);
       EXPECT_TRUE(StealthSpeculativeThroughProxy(named, k.Proxy(type), NS_ERROR_FAILURE, nullptr, none)) << type;
       EXPECT_TRUE(StealthSpeculativeThroughProxy(named, nullptr, NS_ERROR_FAILURE, nullptr, none)) << type;
       EXPECT_TRUE(HasNoConnectionInfo(StealthSpeculativeConnectionOfTheProxy(named, k.Proxy(type), NS_ERROR_FAILURE, nullptr, none)))
@@ -1345,14 +1342,14 @@ TEST(StealthConnectTarget, AFailedAnswerOfTheProxyServiceConnectsNothingForACont
     }
     {
       // The default context only, by its id: the same.
-      ContextsWithProxyGuard byId("0"_ns);
+      ContextsWithProxyGuard byId("0=socks5,name,address,port80,v4,v6"_ns);
       EXPECT_TRUE(StealthSpeculativeThroughProxy(named, k.Proxy(type), NS_ERROR_FAILURE, nullptr, none)) << type;
     }
     {
       // The controls: no context has a proxy, or only another one, and a failed answer is Mozilla's to handle.
       ContextsWithProxyGuard empty(""_ns);
       EXPECT_FALSE(StealthSpeculativeThroughProxy(named, k.Proxy(type), NS_ERROR_FAILURE, nullptr, none)) << type;
-      ContextsWithProxyGuard other("7"_ns);
+      ContextsWithProxyGuard other("7=socks5,name,address,port80,v4,v6"_ns);
       EXPECT_FALSE(StealthSpeculativeThroughProxy(named, k.Proxy(type), NS_ERROR_FAILURE, nullptr, none)) << type;
       EXPECT_TRUE(HasNoConnectionInfo(StealthSpeculativeConnectionOfTheProxy(named, k.Proxy(type), NS_ERROR_FAILURE, nullptr, none)))
           << type;
@@ -1507,7 +1504,7 @@ TEST(StealthConnectTarget, TheGuardDropsASpeculativeTunnelToALocalLiteralAndGive
 // (EchConfigEnabled, the value of SpeculativeConnectInternal) and no tunnel, because the channel that follows keeps the record off inside a
 // CONNECT. A SOCKS proxy has none (SOCKS5 and SOCKS4), and the tunnel of an HTTP or HTTPS proxy is the case that does not ask. The old call
 // (gHttpHandler->SpeculativeConnect with no record) is held by the node test in juggler/tests; the value is run here.
-// The proxies and the connection infos here are of context 0, which is outside the list of the session (network.trr.stealth.contexts has no
+// The proxies and the connection infos here are of context 0, which is outside the roads of the session (network.trr.stealth.roads has no
 // value by default: StealthPrefList.yaml), so the tunnels keep the record off here; the tunnels of the session are the next test's.
 TEST(StealthConnectTarget, ThePreconnectThroughAProxyAsksForTheHttpsRecordAsMozillasSpeculativeConnectDoes)
 {
@@ -1954,10 +1951,10 @@ class DohServerGuard {
 
 // Red on the old code: a channel through a socks4, an HTTP or an HTTPS proxy of a context the session proxies has the strategy PROXY
 // (GetProxyDNSStrategyHelper, nsHttp.cpp:1181), so its origin is not prefetched and not asked for the HTTPS record; with the decision of
-// the session it is ORIGIN, as it is through "socks". Context 6 and 7 are on the list network.trr.stealth.contexts.
+// the session it is ORIGIN, as it is through "socks". Context 6 and 7 have an entry in network.trr.stealth.roads.
 TEST(StealthConnectTarget, TheDnsStrategyOfAProxyTheBrowserResolvesForIsTheOrigins)
 {
-  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  PrefGuard contexts("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6"_ns);
   StartTheDNSServiceWithItsTRRService();
   Kit k;
   for (uint32_t context : {6u, 7u}) {
@@ -1977,7 +1974,7 @@ TEST(StealthConnectTarget, TheDnsStrategyOfAProxyTheBrowserResolvesForIsTheOrigi
 // is ORIGIN in a context of the list as well.
 TEST(StealthConnectTarget, TheDnsStrategyOfAContextOutsideTheListStaysTheProxys)
 {
-  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  PrefGuard contexts("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6"_ns);
   StartTheDNSServiceWithItsTRRService();
   Kit k;
   for (const char* type : {"socks4", "http", "https"}) {
@@ -2002,7 +1999,7 @@ TEST(StealthConnectTarget, TheDnsStrategyOfAContextOutsideTheListStaysTheProxys)
 // The speculative connection takes the same decision for its connection info: the origin, the attributes and the TRR mode of the connection.
 TEST(StealthConnectTarget, TheStrategyOfASpeculativeConnectionIsTheOriginsWhereTheLookupGoesToTheSessionsDoH)
 {
-  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  PrefGuard contexts("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6"_ns);
   StartTheDNSServiceWithItsTRRService();
   nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
   ASSERT_TRUE(dns);
@@ -2041,7 +2038,7 @@ TEST(StealthConnectTarget, TheStrategyOfASpeculativeConnectionIsTheOriginsWhereT
 // http:// there, so the connection info decides, not the scheme), an HTTP/3 (MASQUE) proxy, and a socks4 proxy, which has no CONNECT.
 TEST(StealthConnectTarget, APlainTextRequestThroughAnHttpProxyLeavesTheNameToTheProxy)
 {
-  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  PrefGuard contexts("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6"_ns);
   StartTheDNSServiceWithItsTRRService();
   nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
   ASSERT_TRUE(dns);
@@ -2113,7 +2110,7 @@ TEST(StealthConnectTarget, APlainTextRequestThroughAnHttpProxyLeavesTheNameToThe
 // the list keeps the record off, as Mozilla's httpsRRAllowed does; a SOCKS proxy has no CONNECT and asks in every context.
 TEST(StealthConnectTarget, ThePreconnectInATunnelOfTheSessionAsksForTheHttpsRecordAndAnyOtherTunnelDoesNot)
 {
-  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  PrefGuard contexts("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6"_ns);
   StartTheDNSServiceWithItsTRRService();
   nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
   ASSERT_TRUE(dns);
@@ -2177,7 +2174,7 @@ TEST(StealthConnectTarget, ThePreconnectInATunnelOfTheSessionAsksForTheHttpsReco
 // where FirstHopSSL() is false and nothing was asked either way: Mozilla's value as well.
 TEST(StealthConnectTarget, ThePreconnectBehindAProxyOfTheSessionAsksForTheHttpsRecordOnlyWhereTheRetailExitAsksForIt)
 {
-  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  PrefGuard contexts("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6"_ns);
   StartTheDNSServiceWithItsTRRService();
   BoolPrefGuard echOn("network.dns.echconfig.enabled", true);
   ASSERT_TRUE(nsHttpHandler::EchConfigEnabled());
@@ -2218,7 +2215,7 @@ TEST(StealthConnectTarget, ThePreconnectBehindAProxyOfTheSessionAsksForTheHttpsR
 // is never false where Mozilla's value is true. The old code had no such function: the node test in juggler/tests holds the line that calls it.
 TEST(StealthConnectTarget, AChannelInATunnelOfTheSessionAsksForTheHttpsRecordAndMozillasValueIsNeverTakenAway)
 {
-  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  PrefGuard contexts("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6"_ns);
   StartTheDNSServiceWithItsTRRService();
   Kit k;
   // A tunnel of an HTTP or an HTTPS proxy in a context of the list: the record is asked, with the value Mozilla has for it (false) and
@@ -2276,7 +2273,7 @@ TEST(StealthConnectTarget, AChannelInATunnelOfTheSessionAsksForTheHttpsRecordAnd
 namespace {
 
 const char kHappyEyeballsPref[] = "network.http.happy_eyeballs_enabled";
-// A context of the list network.trr.stealth.contexts ("6,7" in these tests) and one outside it.
+// A context with an entry in network.trr.stealth.roads (6 and 7 in these tests) and one outside it.
 const uint32_t kContextOfTheList = 6;
 const uint32_t kContextOutsideTheList = 9;
 
@@ -2307,7 +2304,7 @@ TEST(StealthConnectTarget, TheConnectionInfoOfAnAltSvcMappingHasHappyEyeballsBeh
 {
   EnsureTheHttpHandler();
   StartTheDNSServiceWithItsTRRService();
-  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  PrefGuard contexts("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6"_ns);
   BoolPrefGuard http3("network.http.http3.enable", true);
   AltSvcOfTheOrigin altSvc("he-alt.test", 443, 8443);
   RefPtr<AltSvcMapping> cached =
@@ -2349,7 +2346,7 @@ TEST(StealthConnectTarget, ThePreconnectBehindTheSocks5ProxyOfTheSessionHasHappy
 {
   EnsureTheHttpHandler();
   StartTheDNSServiceWithItsTRRService();
-  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  PrefGuard contexts("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6"_ns);
   BoolPrefGuard echOn("network.dns.echconfig.enabled", true);
   ASSERT_TRUE(nsHttpHandler::EchConfigEnabled());
   nsCOMPtr<nsIChannel> channel = SpeculativeChannelTo("https://origin.test/");
@@ -2386,8 +2383,7 @@ TEST(StealthConnectTarget, HappyEyeballsThroughAProxyIsOneDecisionTheSocks5Proxy
   nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
   ASSERT_TRUE(dns);
   DohServerGuard server(dns, "https://doh.strategy.test/dns-query"_ns);
-  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
-  PrefGuard withoutIPv6("network.trr.stealth.contexts-without-ipv6", "6"_ns);
+  PrefGuard contexts("network.trr.stealth.roads", "6=socks5,name,address,port80,v4;7=socks5,name,address,port80,v4,v6"_ns);
   Kit k;
 
   // True: "socks" in a context of the list, for an https:// and for an http:// origin; the default context when the list is "*".
@@ -2395,7 +2391,7 @@ TEST(StealthConnectTarget, HappyEyeballsThroughAProxyIsOneDecisionTheSocks5Proxy
   EXPECT_TRUE(StealthHappyEyeballsThroughTheSessionProxy(socks));
   EXPECT_TRUE(StealthHappyEyeballsThroughTheSessionProxy(k.ConnInContext(k.Proxy("socks"), "origin.test", 6, false)));
   {
-    PrefGuard everyContext("network.trr.stealth.contexts", "*"_ns);
+    PrefGuard everyContext("network.trr.stealth.roads", "*=socks5,name,address,port80,v4,v6"_ns);
     EXPECT_TRUE(StealthHappyEyeballsThroughTheSessionProxy(k.ConnInContext(k.Proxy("socks"), "origin.test", 0)));
   }
   // False: every other proxy of a context of the list, the SOCKS5 proxy that leaves the name to the proxy, a context outside the list
@@ -2506,7 +2502,7 @@ TEST(StealthConnectTarget, ThePreconnectHasTheHashKeyOfTheRequestWithAndWithoutH
 {
   EnsureTheHttpHandler();
   StartTheDNSServiceWithItsTRRService();
-  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  PrefGuard contexts("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6"_ns);
   nsCOMPtr<nsIChannel> channel = SpeculativeChannelTo("https://origin.test/");
   ASSERT_TRUE(channel);
   Kit k;

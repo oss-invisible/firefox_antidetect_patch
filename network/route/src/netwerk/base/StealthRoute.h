@@ -19,17 +19,18 @@ namespace mozilla::net {
  * part of it from a pref, a proxy type or a family.
  *
  * A ROAD is the record the core measures for one proxy, or for the direct line
- * of the machine: which forms of destination the proxy accepts in a tunnel (a
- * name, an address, the port 80) and what the exit behind it has (IPv4, IPv6,
- * UDP). The roads of a browser travel in one value, the registry of the roads
- * (StealthRoadFrom): one entry for the browser as a whole and one for each
- * context that has a proxy of its own. A road is a fact of the proxy, measured
- * once; nothing here guesses it from the destination that happens to be asked
- * for.
+ * of the machine: the kind of the proxy (HTTP, SOCKS4, SOCKS5, or none), which
+ * forms of destination the proxy accepts in a tunnel (a name, an address, the
+ * port 80) and what the exit behind it has (IPv4, IPv6, UDP). The roads of a
+ * browser travel in one value, the registry of the roads (StealthRoadFrom): one
+ * entry for the browser as a whole and one for each context that has a proxy of
+ * its own. A road is a fact of the proxy, measured once; nothing here guesses
+ * it from the destination that happens to be asked for.
  *
  * THE RULE. With no proxy (the direct line, as the retail Firefox) the system
  * resolves, nothing waits for a lookup of ours, the proxy receives nothing,
- * the families are those of the line, and datagrams go. With a proxy:
+ * the families are those of the line, and datagrams go. With a proxy (the kind
+ * the road carries):
  *  - The names are resolved by the session's own resolver (DNS over HTTPS), so
  *    the lookup is the one the declared line makes and not one of the host.
  *  - The proxy may receive an address of a family only when the road accepts
@@ -44,11 +45,15 @@ namespace mozilla::net {
  *    tunnel to port 80, and in a tunnel to port 80 when the road accepts it.
  *    SOCKS has no such form: it always tunnels.
  *  - By what is asked for:
- *      A name: the connection waits for our own lookup of the name to finish.
- *        The proxy then receives the name, not an address, when the road does
- *        not accept an address (the lookup is made and its answer is kept for
- *        the page, but the proxy is told the name); when the road accepts
- *        addresses, it receives the address the lookup gave.
+ *      A name: through an HTTP proxy the connection waits for our own lookup of
+ *        the name to finish. Through SOCKS it waits only when the proxy
+ *        receives the name (the road does not accept an address); on a SOCKS
+ *        road that accepts addresses nothing waits, the address comes from the
+ *        lookup the transport itself makes. The proxy receives the name, not an
+ *        address, when the road does not accept an address (the lookup is made
+ *        and its answer is kept for the page, but the proxy is told the name);
+ *        when the road accepts addresses, it receives the address the lookup
+ *        gave.
  *      A literal address written in the URL: nothing is looked up and nothing
  *        waits. The literal goes as it is written. On a road that accepts only
  *        names the proxy refuses it, and Mozilla's own error stays, as it does
@@ -76,9 +81,14 @@ namespace mozilla::net {
  * cannot, the name is sent, as it would be for any other name.
  */
 
+// The kind of the proxy of a road, from the type token of its entry.
+enum class StealthRouteProxy : uint8_t { kNone, kHttp, kSocks4, kSocks5 };
+
 // One road = the record the core measures for one proxy (or the direct line):
-// the forms the proxy accepts, and the exit.
+// the kind of the proxy, the forms the proxy accepts, and the exit.
 struct StealthRoad {
+  // The kind of the proxy; kNone is the direct line of the machine.
+  StealthRouteProxy mProxy = StealthRouteProxy::kNone;
   // The proxy accepts a tunnel to a NAME (SOCKS ATYP 3; HTTP CONNECT host:port).
   bool mName = false;
   // The proxy accepts a tunnel to an ADDRESS (SOCKS ATYP 1/4; CONNECT 1.2.3.4:443
@@ -100,36 +110,57 @@ struct StealthRoad {
  *
  * The grammar is strict, because one writer produces it exactly, so anything
  * else is malformed:
- *   value = entry *( ";" entry )   no whitespace anywhere, no empty entry (so
- *                                  no leading or trailing ";"), and an empty
- *                                  value is malformed
+ *   value = [ entry *( ";" entry ) ]
+ *           no whitespace anywhere, no empty entry (so no leading or trailing
+ *           ";"); the empty value is no road yet, not a malformed one
  *   entry = key "=" token *( "," token )
  *   key   = "*" (the road of the browser as a whole: every context with no
  *           entry of its own) or a decimal uint32 user context id: digits
  *           only, no sign, no leading zero except "0" itself, at most
  *           4294967295
- *   token = name | address | port80 | v4 | v6 | udp, each at most once in an
- *           entry; each sets the field of the same name (port80 sets mPort80)
- * An entry has at least one of v4 and v6 (an exit has a family) and at least
- * one of name and address (a road accepts a form). A key appears at most once
- * in the value. If any entry is malformed the whole value is malformed and the
- * answer is Nothing for every id: a value is never read in part.
+ *   token = http | socks4 | socks5 (the kind of the proxy, at most one in an
+ *           entry, sets mProxy), or name | address | port80 | v4 | v6 | udp
+ *           (each at most once in an entry; each sets the field of the same
+ *           name, port80 sets mPort80)
+ * An entry has at least one of v4 and v6 (an exit has a family). An entry with
+ * a kind of proxy also has at least one of name and address (a road with a
+ * proxy accepts a form). An entry with no kind is the direct line: the forms it
+ * lists are neither required nor forbidden. A key appears at most once in the
+ * value. If any entry is malformed the whole value is malformed and the answer
+ * is Nothing for every id: a value is never read in part. The empty value is
+ * no road for any id (Nothing) and is NOT malformed.
  *
  * Otherwise the answer is the entry whose key is the decimal id of the context;
- * if there is none, the entry "*"; if there is none either, Nothing.
+ * if there is none, the entry "*"; if there is none either, Nothing. When
+ * aOwnEntry is given, it is set to true when the answer is the entry of the id
+ * and to false otherwise (the entry "*", or Nothing).
+ *
+ * aMalformed, when given, tells a malformed value from the two other ways to
+ * get Nothing: it is set to true when the value breaks the grammar (Nothing for
+ * every id) and to false otherwise (the empty value, or a well-formed value
+ * with no entry for the id and no "*").
+ *
+ * The rule for the readers. A malformed value is a fault of the writer, never
+ * a road. The reader that decides whether a context has a proxy
+ * (StealthContextHasProxy) takes a malformed value as a proxy for every
+ * context, so that a fault of the writer never sends a lookup to the system
+ * resolver nor leaves a context without its proxy. The exit families
+ * (StealthExitFamily.cpp) read it as no entry: the families of the launch.
  */
 mozilla::Maybe<StealthRoad> StealthRoadFrom(const nsACString& aRoads,
-                                            uint32_t aUserContextId);
-
-enum class StealthRouteProxy : uint8_t { kNone, kHttp, kSocks4, kSocks5 };
+                                            uint32_t aUserContextId,
+                                            bool* aOwnEntry = nullptr,
+                                            bool* aMalformed = nullptr);
 
 /**
- * The kind of a proxy from Mozilla's proxy type string
- * (nsIProxyInfo::GetType): "http" and "https" are kHttp, "socks" is kSocks5,
- * "socks4" is kSocks4, and anything else ("direct", "", unknown) is kNone. The
- * comparison is exact and case-sensitive. Pure, any thread.
+ * The road of a context from the pref network.trr.stealth.roads (read under the
+ * lock of its DataMutex, copied, and handed to StealthRoadFrom). aOwnEntry as
+ * in StealthRoadFrom. Any thread. The session resolver does not use it: it
+ * reads the same pref itself and hands the copy to StealthRoadFrom through
+ * StealthContextHasProxy (netwerk/dns/StealthSessionResolver.cpp).
  */
-StealthRouteProxy StealthRouteProxyOf(const nsACString& aProxyType);
+mozilla::Maybe<StealthRoad> StealthRoadOf(uint32_t aUserContextId,
+                                          bool* aOwnEntry = nullptr);
 
 enum class StealthRouteDestination : uint8_t {
   kName,          // a host name
@@ -167,7 +198,7 @@ struct StealthRoute {
  * The one rule of how a destination is reached through a road, as described at
  * the top of this file. Pure, any thread.
  */
-StealthRoute StealthRouteFor(StealthRouteProxy aProxy, const StealthRoad& aRoad,
+StealthRoute StealthRouteFor(const StealthRoad& aRoad,
                              StealthRouteDestination aDestination);
 
 }  // namespace mozilla::net

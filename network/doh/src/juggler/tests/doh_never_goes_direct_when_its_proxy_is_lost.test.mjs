@@ -53,6 +53,12 @@ test('the Mozilla comment that says failover to DIRECT stays, and the hook is ab
   assert.match(text, /We just failover to DIRECT when proxy resolution\n\s+\/\/ fails/);
 });
 
+// The road of a proxy record, as the commands carry it: the forms all accepted, IPv4 and no IPv6, no UDP.
+const ROAD = {
+  forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
+  exit: { v4: true, v6: false, udp: 'none' },
+};
+
 function loadSessionRoute(newProxyInfoWithAuth) {
   const code = read('juggler/SessionRoute.js').replace(/^export function /gm, 'function ') +
       '\nthis.newProxyInfoFor = newProxyInfoFor;';
@@ -74,7 +80,7 @@ test('the filter asks the same proxy info the command that set the proxy built, 
       throw new Error('the proxy service is gone');
     return { id: ++builds };
   });
-  const record = { type: 'socks', host: 'gw', port: 1080, bypass: [] };
+  const record = { type: 'socks', host: 'gw', port: 1080, bypass: [], road: ROAD };
   const atSet = newProxyInfoFor(record);
   broken = true;
   assert.equal(newProxyInfoFor(record), atSet);
@@ -83,5 +89,5 @@ test('the filter asks the same proxy info the command that set the proxy built, 
 
 test('a record that cannot be expressed still throws, when it is set', () => {
   const newProxyInfoFor = loadSessionRoute(() => { throw new Error('refused'); });
-  assert.throws(() => newProxyInfoFor({ type: 'http', host: 'gw', port: 3128 }), /refused/);
+  assert.throws(() => newProxyInfoFor({ type: 'http', host: 'gw', port: 3128, road: ROAD }), /refused/);
 });

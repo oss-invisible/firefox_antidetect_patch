@@ -32,6 +32,12 @@ function load(file, scope, names) {
   return scope.__names;
 }
 
+// The road of a command, as the commands carry it: the forms all accepted, the exit with IPv4 and no IPv6, no UDP.
+const ROAD = {
+  forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
+  exit: { v4: true, v6: false, udp: 'none' },
+};
+
 const Cr = { NS_BINDING_ABORTED: 0x804b0002, NS_ERROR_FAILURE: 0x80004005 };
 const Ci = {
   nsIProtocolProxyChannelFilter: {},
@@ -119,7 +125,7 @@ function browser({ flag = true, failFirstRegistration = false } = {}) {
 
   const { TargetRegistry: RealRegistry } = load('TargetRegistry.js', {
     Ci, Cc: {}, Components: { results: Cr },
-    ChromeUtils: { importESModule: () => ({ Helper, newProxyInfoFor, proxyForHost, syncTrrPrefs() {}, GoneContexts: { recordFor: () => null, entries: () => [] } }) },
+    ChromeUtils: { importESModule: () => ({ Helper, newProxyInfoFor, proxyForHost, deriveRoad() {}, GoneContexts: { recordFor: () => null, entries: () => [] } }) },
     Services: {}, NetUtil: {}, dump: noDump,
   }, ['TargetRegistry']);
   // The registry as the constructor leaves it (the constructor is checked in
@@ -239,7 +245,7 @@ test('the decision answers the channels that waited, in the order they asked', a
   b.ask('second');
   await b.finalUi();
   b.ask('third');
-  b.registry().setBrowserProxy({ type: 'socks', host: 'gw', port: 1080, bypass: [] });
+  b.registry().setBrowserProxy({ type: 'socks', host: 'gw', port: 1080, bypass: [], road: ROAD });
   assert.deepEqual(b.log.map(([label]) => label), ['first', 'second', 'third']);
   assert.deepEqual(b.log.map(([, info]) => info), Array(3).fill({ proxyInfoOf: 'gw' }));
   // Decided: the same filter now answers at once.
@@ -252,7 +258,7 @@ test('setNoBrowserProxy answers them with the default info', async () => {
   await b.start();
   const early = b.ask('early');
   await b.finalUi();
-  b.registry().setNoBrowserProxy();
+  b.registry().setNoBrowserProxy(ROAD);
   assert.deepEqual(early, [DEFAULT]);
   assert.deepEqual(b.ask('late'), [DEFAULT]);
 });
@@ -262,11 +268,11 @@ test('a proxy that fails validation leaves the early channels held until a good 
   await b.start();
   const early = b.ask('early');
   await b.finalUi();
-  assert.throws(() => b.registry().setBrowserProxy({ type: 'refused', host: 'gw', port: 1, bypass: [] }),
+  assert.throws(() => b.registry().setBrowserProxy({ type: 'refused', host: 'gw', port: 1, bypass: [], road: ROAD }),
       /NS_ERROR_NOT_IMPLEMENTED/);
   assert.deepEqual(early, []);
   assert.equal(b.registry().browserProxyDecided, false);
-  b.registry().setBrowserProxy({ type: 'http', host: 'gw2', port: 3128, bypass: [] });
+  b.registry().setBrowserProxy({ type: 'http', host: 'gw2', port: 3128, bypass: [], road: ROAD });
   assert.deepEqual(early, [{ proxyInfoOf: 'gw2' }]);
 });
 
@@ -287,7 +293,7 @@ test('a hold that could not be registered early is registered by the NetworkObse
   assert.equal(b.registered.length, 1);
   const a = b.ask('late');
   assert.deepEqual(a, [], 'the fallback filter is pending too');
-  b.registry().setNoBrowserProxy();
+  b.registry().setNoBrowserProxy(ROAD);
   assert.deepEqual(a, [DEFAULT]);
 });
 
@@ -377,7 +383,7 @@ test('the line changes nothing: the channels stay held, no timer lets one go', a
   assert.deepEqual([early, late], [[], []], 'held after the line as before it');
   assert.deepEqual(b.log, []);
   assert.deepEqual(b.timers, [], 'the look re-arms nothing');
-  b.registry().setNoBrowserProxy();
+  b.registry().setNoBrowserProxy(ROAD);
   assert.deepEqual([early, late], [[DEFAULT], [DEFAULT]], 'the decision still answers them, in order');
 });
 
@@ -398,7 +404,7 @@ test('a session that decides within 5 s writes nothing (every core/wrapper sessi
   b.ask('early');
   await b.finalUi();
   b.ask('late');
-  b.registry().setNoBrowserProxy();
+  b.registry().setNoBrowserProxy(ROAD);
   b.letTimePass();
   assert.deepEqual(heldLines(b), []);
 });
@@ -408,7 +414,7 @@ test('the same with a proxy, and the line never carries a secret', async () => {
   await b.start();
   b.ask('early');
   await b.finalUi();
-  b.registry().setBrowserProxy({ type: 'http', host: 'gw', port: 3128, username: 'u', password: 'secret', bypass: [] });
+  b.registry().setBrowserProxy({ type: 'http', host: 'gw', port: 3128, username: 'u', password: 'secret', bypass: [], road: ROAD });
   b.letTimePass();
   assert.deepEqual(heldLines(b), []);
   assert.ok(!b.dumped.join('').includes('secret'));
@@ -418,7 +424,7 @@ test('no look at all when the decision already exists', async () => {
   const b = browser();
   await b.start();
   await b.finalUi();
-  b.registry().setNoBrowserProxy();
+  b.registry().setNoBrowserProxy(ROAD);
   for (let i = 0; i < 3; i++)
     b.ask('late' + i);
   assert.deepEqual(b.timers, []);
@@ -429,7 +435,7 @@ test('a decision that comes before any channel is held writes no line, and a pro
   const b = browser();
   await b.start();
   await b.finalUi();
-  b.registry().setBrowserProxy({ type: 'http', host: 'gw', port: 3128, username: 'u', password: 'secret', bypass: [] });
+  b.registry().setBrowserProxy({ type: 'http', host: 'gw', port: 3128, username: 'u', password: 'secret', bypass: [], road: ROAD });
   b.ask('late');
   b.letTimePass();
   assert.deepEqual(heldLines(b), []);

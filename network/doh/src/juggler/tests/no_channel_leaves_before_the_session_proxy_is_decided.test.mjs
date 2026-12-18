@@ -27,6 +27,12 @@ function load(file, scope, names) {
   return scope.__names;
 }
 
+// The road of a command, as the commands carry it: the forms all accepted, the exit with IPv4 and no IPv6, no UDP.
+const ROAD = {
+  forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
+  exit: { v4: true, v6: false, udp: 'none' },
+};
+
 const Cr = { NS_BINDING_ABORTED: 0x804b0002, NS_ERROR_FAILURE: 0x80004005 };
 const Ci = {
   nsIProtocolProxyChannelFilter: {},
@@ -57,7 +63,7 @@ const newProxyInfoFor = proxy => {
 const proxyForHost = (record, host) =>
   !record || record.bypass.some(suffix => host.endsWith(suffix)) ? null : record;
 
-const modules = { Helper, newProxyInfoFor, proxyForHost, syncTrrPrefs() {}, GoneContexts: { recordFor: () => null, entries: () => [] } };
+const modules = { Helper, newProxyInfoFor, proxyForHost, deriveRoad() {}, GoneContexts: { recordFor: () => null, entries: () => [] } };
 
 const { TargetRegistry } = load('TargetRegistry.js', {
   Ci, Cc: {}, Components: { results: Cr },
@@ -130,7 +136,7 @@ test('Browser.setBrowserProxy answers them with the proxy, and later ones too', 
   const filter = observe(registry);
   const a = ask(filter);
   const b = ask(filter, 'page.example');
-  registry.setBrowserProxy({ type: 'socks', host: 'gw', port: 1080, bypass: [] });
+  registry.setBrowserProxy({ type: 'socks', host: 'gw', port: 1080, bypass: [], road: ROAD });
   assert.deepEqual(a, [{ proxyInfoOf: 'gw' }]);
   assert.deepEqual(b, [{ proxyInfoOf: 'gw' }]);
   assert.deepEqual(ask(filter), [{ proxyInfoOf: 'gw' }]);
@@ -140,7 +146,7 @@ test('Browser.setNoBrowserProxy answers them with the default info', () => {
   const { registry } = session();
   const filter = observe(registry);
   const a = ask(filter);
-  registry.setNoBrowserProxy();
+  registry.setNoBrowserProxy(ROAD);
   assert.deepEqual(a, [DEFAULT]);
   assert.deepEqual(ask(filter), [DEFAULT]);
 });
@@ -149,13 +155,13 @@ test('a proxy that fails validation leaves them pending, and the decision stays 
   const { registry } = session();
   const filter = observe(registry);
   const a = ask(filter);
-  assert.throws(() => registry.setBrowserProxy({ type: 'refused', host: 'gw', port: 1, bypass: [] }),
+  assert.throws(() => registry.setBrowserProxy({ type: 'refused', host: 'gw', port: 1, bypass: [], road: ROAD }),
       /NS_ERROR_NOT_IMPLEMENTED/);
   assert.equal(a.length, 0);
   assert.equal(ask(filter).length, 0);
   assert.equal(registry.browserProxyDecided, false);
   // A good proxy afterwards decides, and answers every channel that waited.
-  registry.setBrowserProxy({ type: 'http', host: 'gw2', port: 3128, bypass: [] });
+  registry.setBrowserProxy({ type: 'http', host: 'gw2', port: 3128, bypass: [], road: ROAD });
   assert.deepEqual(a, [{ proxyInfoOf: 'gw2' }]);
 });
 
@@ -163,18 +169,18 @@ test('the bypass list still sends a host the default way once decided', () => {
   const { registry } = session();
   const filter = observe(registry);
   const a = ask(filter, 'local.test');
-  registry.setBrowserProxy({ type: 'socks', host: 'gw', port: 1080, bypass: ['.test'] });
+  registry.setBrowserProxy({ type: 'socks', host: 'gw', port: 1080, bypass: ['.test'], road: ROAD });
   assert.deepEqual(a, [DEFAULT]);
 });
 
 test('a decision, once made, is changed by Browser.setBrowserProxy as before', () => {
   const { registry } = session();
   const filter = observe(registry);
-  registry.setNoBrowserProxy();
+  registry.setNoBrowserProxy(ROAD);
   assert.deepEqual(ask(filter), [DEFAULT]);
-  registry.setBrowserProxy({ type: 'socks', host: 'gw', port: 1080, bypass: [] });
+  registry.setBrowserProxy({ type: 'socks', host: 'gw', port: 1080, bypass: [], road: ROAD });
   assert.deepEqual(ask(filter), [{ proxyInfoOf: 'gw' }]);
-  registry.setNoBrowserProxy();
+  registry.setNoBrowserProxy(ROAD);
   assert.deepEqual(ask(filter), [DEFAULT]);
 });
 
@@ -186,7 +192,7 @@ test('every waiting channel is answered even when one answer throws', () => {
   filter.applyFilter(channel, DEFAULT, { onProxyFilterResult() { throw new Error('gone'); } });
   filter.applyFilter(channel, DEFAULT, { onProxyFilterResult: info => answers.push(info) });
   said.length = 0;
-  registry.setNoBrowserProxy();
+  registry.setNoBrowserProxy(ROAD);
   assert.deepEqual(answers, [DEFAULT]);
   // The failed answer is told through say(), not a dump that is off in an official build.
   assert.equal(said.filter(t => /a proxy answer failed: gone/.test(t)).length, 1);
@@ -198,9 +204,9 @@ test('the registry starts undecided, and the protocol has the command', () => {
   const ctor = registry.slice(from, registry.indexOf('  // Firefox uses nsHttpAuthCache', from));
   assert.match(ctor, /this\._browserProxyDecided = false;/);
   assert.match(ctor, /this\._browserProxyListeners = \[\];/);
-  assert.match(read('protocol/Protocol.js'), /'setNoBrowserProxy': \{\},/);
+  assert.match(read('protocol/Protocol.js'), /'setNoBrowserProxy': \{\n      params: \{\n        road: browserTypes\.Road,\n      \},\n    \},/);
   assert.match(read('protocol/BrowserHandler.js'),
-      /async \['Browser\.setNoBrowserProxy'\]\(\) \{\n\s+return this\._targetRegistry\.setNoBrowserProxy\(\);\n\s+\}/);
+      /async \['Browser\.setNoBrowserProxy'\]\(\{road\}\) \{\n\s+return this\._targetRegistry\.setNoBrowserProxy\(road\);\n\s+\}/);
 });
 
 test('the command that decides needs neither Browser.enable nor a network', () => {

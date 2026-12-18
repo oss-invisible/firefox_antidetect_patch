@@ -8,6 +8,7 @@
 
 #include <iterator>
 
+#include "mozilla/StaticPrefs_network.h"
 #include "nsString.h"
 #include "nsTArray.h"
 
@@ -25,6 +26,18 @@ constexpr StealthRoadToken kStealthRoadTokens[] = {
     {"name", &StealthRoad::mName},   {"address", &StealthRoad::mAddress},
     {"port80", &StealthRoad::mPort80}, {"v4", &StealthRoad::mV4},
     {"v6", &StealthRoad::mV6},       {"udp", &StealthRoad::mUdp},
+};
+
+// One token of an entry that names the kind of the proxy.
+struct StealthRoadKind {
+  const char* mWord;
+  StealthRouteProxy mProxy;
+};
+
+constexpr StealthRoadKind kStealthRoadKinds[] = {
+    {"http", StealthRouteProxy::kHttp},
+    {"socks4", StealthRouteProxy::kSocks4},
+    {"socks5", StealthRouteProxy::kSocks5},
 };
 
 // The key of an entry: "*", or a decimal uint32 in its one canonical spelling
@@ -59,7 +72,7 @@ bool StealthRoadParseKey(const char* aBegin, const char* aEnd, bool* aStar,
 }
 
 // The tokens of an entry, split on ",": each one a known word, none twice, none
-// empty. Sets the fields of *aRoad.
+// empty, at most one of them the kind of the proxy. Sets the fields of *aRoad.
 bool StealthRoadParseTokens(const char* aBegin, const char* aEnd,
                             StealthRoad* aRoad) {
   bool seen[std::size(kStealthRoadTokens)] = {};
@@ -69,7 +82,17 @@ bool StealthRoadParseTokens(const char* aBegin, const char* aEnd,
     const char* tokenEnd = comma ? comma : aEnd;
     size_t length = tokenEnd - p;
     bool known = false;
-    for (size_t i = 0; i < std::size(kStealthRoadTokens); ++i) {
+    for (const StealthRoadKind& kind : kStealthRoadKinds) {
+      if (length == strlen(kind.mWord) && !memcmp(p, kind.mWord, length)) {
+        if (aRoad->mProxy != StealthRouteProxy::kNone) {
+          return false;
+        }
+        aRoad->mProxy = kind.mProxy;
+        known = true;
+        break;
+      }
+    }
+    for (size_t i = 0; !known && i < std::size(kStealthRoadTokens); ++i) {
       const char* word = kStealthRoadTokens[i].mWord;
       if (length == strlen(word) && !memcmp(p, word, length)) {
         if (seen[i]) {
@@ -91,7 +114,8 @@ bool StealthRoadParseTokens(const char* aBegin, const char* aEnd,
   }
 }
 
-// One entry: key "=" tokens. An exit has a family and a road accepts a form.
+// One entry: key "=" tokens. An exit has a family; a road with a proxy accepts
+// a form; the direct line has no form to accept, so its forms are not asked.
 bool StealthRoadParseEntry(const char* aBegin, const char* aEnd, bool* aStar,
                            uint32_t* aId, StealthRoad* aRoad) {
   const char* equals =
@@ -103,13 +127,35 @@ bool StealthRoadParseEntry(const char* aBegin, const char* aEnd, bool* aStar,
       !StealthRoadParseTokens(equals + 1, aEnd, aRoad)) {
     return false;
   }
-  return (aRoad->mV4 || aRoad->mV6) && (aRoad->mName || aRoad->mAddress);
+  return (aRoad->mV4 || aRoad->mV6) &&
+         (aRoad->mProxy == StealthRouteProxy::kNone || aRoad->mName ||
+          aRoad->mAddress);
+}
+
+// The answer of a malformed value: Nothing, and *aMalformed set when given.
+mozilla::Maybe<StealthRoad> StealthRoadMalformed(bool* aMalformed) {
+  if (aMalformed) {
+    *aMalformed = true;
+  }
+  return mozilla::Nothing();
 }
 
 }  // namespace
 
 mozilla::Maybe<StealthRoad> StealthRoadFrom(const nsACString& aRoads,
-                                            uint32_t aUserContextId) {
+                                            uint32_t aUserContextId,
+                                            bool* aOwnEntry,
+                                            bool* aMalformed) {
+  if (aOwnEntry) {
+    *aOwnEntry = false;
+  }
+  if (aMalformed) {
+    *aMalformed = false;
+  }
+  // The empty value is no road yet, not a malformed one.
+  if (aRoads.IsEmpty()) {
+    return mozilla::Nothing();
+  }
   const char* p = aRoads.BeginReading();
   const char* end = p + aRoads.Length();
   mozilla::Maybe<StealthRoad> own;
@@ -117,7 +163,7 @@ mozilla::Maybe<StealthRoad> StealthRoadFrom(const nsACString& aRoads,
   bool seenBrowserWide = false;
   AutoTArray<uint32_t, 8> seenIds;
   // The whole value is read before anything is answered: one malformed entry,
-  // wherever it is, gives no road to any context.
+  // wherever it is, gives no road to any context and marks the value malformed.
   for (;;) {
     const char* semicolon =
         static_cast<const char*>(memchr(p, ';', end - p));
@@ -126,17 +172,17 @@ mozilla::Maybe<StealthRoad> StealthRoadFrom(const nsACString& aRoads,
     uint32_t id = 0;
     StealthRoad road;
     if (!StealthRoadParseEntry(p, entryEnd, &star, &id, &road)) {
-      return mozilla::Nothing();
+      return StealthRoadMalformed(aMalformed);
     }
     if (star) {
       if (seenBrowserWide) {
-        return mozilla::Nothing();
+        return StealthRoadMalformed(aMalformed);
       }
       seenBrowserWide = true;
       browserWide = mozilla::Some(road);
     } else {
       if (seenIds.Contains(id)) {
-        return mozilla::Nothing();
+        return StealthRoadMalformed(aMalformed);
       }
       seenIds.AppendElement(id);
       if (id == aUserContextId) {
@@ -148,28 +194,32 @@ mozilla::Maybe<StealthRoad> StealthRoadFrom(const nsACString& aRoads,
     }
     p = semicolon + 1;
   }
-  return own.isSome() ? own : browserWide;
+  if (own.isSome()) {
+    if (aOwnEntry) {
+      *aOwnEntry = true;
+    }
+    return own;
+  }
+  return browserWide;
 }
 
-StealthRouteProxy StealthRouteProxyOf(const nsACString& aProxyType) {
-  if (aProxyType.EqualsLiteral("http") || aProxyType.EqualsLiteral("https")) {
-    return StealthRouteProxy::kHttp;
+mozilla::Maybe<StealthRoad> StealthRoadOf(uint32_t aUserContextId,
+                                          bool* aOwnEntry) {
+  nsAutoCString roads;
+  {
+    auto declared = StaticPrefs::network_trr_stealth_roads();
+    roads = *declared;
   }
-  if (aProxyType.EqualsLiteral("socks")) {
-    return StealthRouteProxy::kSocks5;
-  }
-  if (aProxyType.EqualsLiteral("socks4")) {
-    return StealthRouteProxy::kSocks4;
-  }
-  return StealthRouteProxy::kNone;
+  return StealthRoadFrom(roads, aUserContextId, aOwnEntry);
 }
 
-StealthRoute StealthRouteFor(StealthRouteProxy aProxy, const StealthRoad& aRoad,
+StealthRoute StealthRouteFor(const StealthRoad& aRoad,
                              StealthRouteDestination aDestination) {
+  const StealthRouteProxy proxy = aRoad.mProxy;
   StealthRoute route;
   route.mFamilyV4 = aRoad.mV4;
   route.mFamilyV6 = aRoad.mV6;
-  if (aProxy == StealthRouteProxy::kNone) {
+  if (proxy == StealthRouteProxy::kNone) {
     // The direct line, as the retail: the system resolves, nothing waits, the
     // proxy receives nothing, datagrams go. The destination does not matter.
     route.mUdp = true;
@@ -178,13 +228,17 @@ StealthRoute StealthRouteFor(StealthRouteProxy aProxy, const StealthRoad& aRoad,
   route.mResolver = StealthRouteResolver::kSessionDoH;
   route.mAddressV4 = aRoad.mAddress && aRoad.mV4;
   route.mAddressV6 = aRoad.mAddress && aRoad.mV6;
-  route.mUdp = aProxy == StealthRouteProxy::kSocks5 && aRoad.mUdp;
-  route.mHttpAbsoluteForm = aProxy == StealthRouteProxy::kHttp && !aRoad.mPort80;
+  route.mUdp = proxy == StealthRouteProxy::kSocks5 && aRoad.mUdp;
+  route.mHttpAbsoluteForm = proxy == StealthRouteProxy::kHttp && !aRoad.mPort80;
   switch (aDestination) {
     case StealthRouteDestination::kName:
-      // Decided per road, never per destination, on SOCKS and HTTP alike.
-      route.mHoldForLookup = true;
+      // Decided per road, never per destination. Through an HTTP proxy the
+      // connection waits for the lookup; through SOCKS only when the proxy
+      // receives the name, because a SOCKS road that accepts addresses takes
+      // its address from the lookup of the transport.
       route.mNameToProxy = !aRoad.mAddress;
+      route.mHoldForLookup =
+          proxy == StealthRouteProxy::kHttp || route.mNameToProxy;
       break;
     case StealthRouteDestination::kAddress:
       // The literal goes as written; on a names-only road the proxy refuses it

@@ -8,8 +8,8 @@
 //
 // The real NetworkObserver, TargetRegistry, BrowserContext and SessionRoute run here on stubs, with a model of the engine that applies
 // ITS rule: trrServerNameGoesToTheExit(host, id) = the host is the DoH server and the exit of context `id` has no IPv4, where the exit
-// of a context has IPv4 by StealthExitHasIPv4 (netwerk/base/StealthExitFamily.h): a context listed in network.trr.stealth.contexts has
-// it unless it is listed in network.trr.stealth.contexts-without-ipv4, any other has the fact of the launch. The two lists are the ones
+// of a context has IPv4 by StealthExitHasIPv4 (netwerk/base/StealthExitFamily.h): a context with an entry of its own with a proxy type
+// in network.trr.stealth.roads has it when that entry has the token `v4`, any other has the fact of the launch. The roads are the ones
 // the real TrrPrefs.js publishes for the state of the registry at the time of the question.
 //
 // Run: node --test juggler/tests/*.test.mjs
@@ -71,21 +71,34 @@ const { Helper } = load('Helper.js', {
   ChromeUtils: { importESModule: () => ({ EventEmitter }) },
 }, ['Helper']);
 
-// The real list-builder of the engine's prefs; the model of the engine below reads its two lists.
+// The real builder of the roads of the engine's prefs; the model of the engine below reads the entry of a context in them.
 const { trrStateFor } = load('TrrPrefs.js', { Services: { prefs: {} }, URL }, ['trrStateFor']);
-const WITH_PROXY_PREF = 'network.trr.stealth.contexts';
-const WITHOUT_IPV4_PREF = 'network.trr.stealth.contexts-without-ipv4';
 
-// StealthContextIsListed: tokens split on ',', whitespace around a token dropped, a token is an id when it is decimal digits with no
-// leading zero ("0" alone) that fit 32 bits; "*" is not an id, nor is anything else.
-function isListed(userContextId, list) {
-  return String(list).split(',').map(token => token.trim())
-      .some(token => /^(0|[1-9][0-9]{0,9})$/.test(token) && Number(token) <= 0xFFFFFFFF && Number(token) === userContextId);
+// The entry of the context in the roads (StealthRoadFrom with the own entry): its tokens when the key is the decimal id and the entry has
+// a proxy type, null for any other context (a context without an entry of its own, the key `*` is not an id).
+function ownEntryOf(userContextId, roads) {
+  for (const entry of String(roads).split(';').filter(Boolean)) {
+    const [key, tokens] = entry.split('=');
+    if (key === String(userContextId) && tokens.split(',').some(token => ['http', 'socks4', 'socks5'].includes(token)))
+      return tokens.split(',');
+  }
+  return null;
 }
 
-const socks = (host, extra = {}) => ({ type: 'socks', host, port: 1080, bypass: [], username: 'u', password: 'p', udp: 'coherent', ...extra });
-const socks4 = (host, extra = {}) => ({ type: 'socks4', host, port: 1080, bypass: [], ...extra });
-const http = (host, extra = {}) => ({ type: 'http', host, port: 3128, bypass: [], ...extra });
+// The road of a command, as the commands carry it: the forms all accepted; the exit has IPv4 unless `v4` is false and IPv6 only when
+// `v6` is true, or when it has no IPv4 (a road has a family: Juggler refuses one with none); `udp` 'coherent' is `whole`, anything else
+// is `none`.
+const roadOf = ({ v4, v6, udp } = {}) => ({
+  forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
+  exit: { v4: v4 !== false, v6: v6 === true || v4 === false, udp: udp === 'coherent' ? 'whole' : 'none' },
+});
+const withRoad = (record, extra) => {
+  const { v4, v6, udp, ...rest } = extra;
+  return { ...record, road: roadOf({ v4, v6, udp }), ...rest };
+};
+const socks = (host, extra = {}) => withRoad({ type: 'socks', host, port: 1080, bypass: [], username: 'u', password: 'p' }, { udp: 'coherent', ...extra });
+const socks4 = (host, extra = {}) => withRoad({ type: 'socks4', host, port: 1080, bypass: [] }, extra);
+const http = (host, extra = {}) => withRoad({ type: 'http', host, port: 3128, bypass: [] }, extra);
 
 // The session: the real SessionRoute on a proxy service that records every proxy info it builds, the real TargetRegistry with the
 // service of the engine (`engine` says what it answers: a function of the host and the context asked, or a way to be missing/throw),
@@ -117,11 +130,9 @@ function session({ engine = 'present', launchHasIPv4 = true } = {}) {
       asked.push([host, userContextId]);
       if (engine === 'throws')
         throw new Error('NS_ERROR_NOT_IMPLEMENTED');
-      const { browserProxy, contexts } = registry._proxiesPresent();
-      const published = new Map(trrStateFor(browserProxy, contexts) || []);
-      const hasIPv4 = isListed(userContextId, published.get(WITH_PROXY_PREF) ?? '')
-          ? !isListed(userContextId, published.get(WITHOUT_IPV4_PREF) ?? '')
-          : launchHasIPv4;
+      const { browserProxy, browserRoad, contexts } = registry._proxiesPresent();
+      const own = ownEntryOf(userContextId, trrStateFor(browserProxy, browserRoad, contexts).roads);
+      const hasIPv4 = own ? own.includes('v4') : launchHasIPv4;
       const goes = host === DOH_HOST && !hasIPv4;
       said.push(goes);
       return goes;
@@ -131,7 +142,7 @@ function session({ engine = 'present', launchHasIPv4 = true } = {}) {
   const modules = {
     Helper,
     ...route,
-    syncTrrPrefs() {},
+    deriveRoad() {},
     GoneContexts: load('GoneContexts.js', {}, ['GoneContexts']).GoneContexts,
     ContextualIdentityService: { create: () => ({ userContextId: nextUserContextId++ }), remove() {}, getPublicIdentities: () => [] },
     ChannelEventSinkFactory: { getService: () => ({ registerCollector() {} }) },
@@ -156,6 +167,7 @@ function session({ engine = 'present', launchHasIPv4 = true } = {}) {
   }, ['TargetRegistry', 'BrowserContext']);
   registry = Object.create(TargetRegistry.prototype);
   registry._browserProxy = null;
+  registry._browserRoad = null;
   registry._browserProxyDecided = false;
   registry._browserProxyListeners = [];
   registry._proxiesWithClashingAuthCacheKeys = new Set();
@@ -172,7 +184,7 @@ function session({ engine = 'present', launchHasIPv4 = true } = {}) {
     dump: () => {},
   }, ['NetworkObserver']);
   new NetworkObserver(registry);
-  registry.setNoBrowserProxy();
+  registry.setNoBrowserProxy(roadOf());
   const newContext = (proxy) => {
     const context = new BrowserContext(registry, 'ctx-' + nextUserContextId, false);
     if (proxy)

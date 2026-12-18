@@ -362,18 +362,16 @@ struct PrefSaved {
   }
 };
 
-// The browser context of a PeerConnection with no proxy of its own (the default one, id 0) has IPv6 on its exit: its id is on the list of
-// the contexts with a proxy and not on the list of those without IPv6 (netwerk/base/StealthExitFamily.h), whatever the launch says.
+// The browser context of a PeerConnection with no proxy of its own (the default one, id 0) has IPv6 on its exit: its entry in
+// network.trr.stealth.roads has the token v6 (netwerk/base/StealthExitFamily.h), whatever the launch says.
 class ContextWithIPv6 {
  public:
   ContextWithIPv6() {
-    EXPECT_EQ(NS_OK, Preferences::SetCString("network.trr.stealth.contexts", "0"_ns));
-    EXPECT_EQ(NS_OK, Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", ""_ns));
+    EXPECT_EQ(NS_OK, Preferences::SetCString("network.trr.stealth.roads", "0=socks5,name,address,port80,v4,v6"_ns));
   }
 
  private:
-  PrefSaved mProxied{"network.trr.stealth.contexts"};
-  PrefSaved mWithout{"network.trr.stealth.contexts-without-ipv6"};
+  PrefSaved mRoads{"network.trr.stealth.roads"};
 };
 
 // ICE TCP candidates are off (nICEr's registry value) and put back: the test is about the UDP binding.

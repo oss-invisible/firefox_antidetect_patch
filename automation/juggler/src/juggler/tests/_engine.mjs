@@ -638,8 +638,8 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
   modules['Say.js'] = load('Say.js', { Components }, ['say']);
   const { SimpleChannel } = load('SimpleChannel.js', { dump: () => {} }, ['SimpleChannel']);
   modules['GoneContexts.js'] = load('GoneContexts.js', {}, ['GoneContexts']);
-  modules['TrrPrefs.js'] = load('TrrPrefs.js', { Services, URL }, ['syncTrrPrefs']);
-  modules['SessionRoute.js'] = load('SessionRoute.js', { Cc, Ci, Cr, Components, ChromeUtils, TextEncoder, btoa }, ['newProxyInfoFor', 'proxyForHost']);
+  modules['TrrPrefs.js'] = load('TrrPrefs.js', { Services, URL }, ['roadEntry', 'roadsFor', 'syncTrrPrefs', 'trrStateFor']);
+  modules['SessionRoute.js'] = load('SessionRoute.js', { Cc, Ci, Cr, Components, ChromeUtils, Services, TextEncoder, btoa }, ['deriveRoad', 'newProxyInfoFor', 'proxyForHost']);
   modules['ContentMux.js'] = load('ContentMux.js', { ChromeUtils }, ['ContentMux']);
   modules['StealthCursor.js'] = load('StealthCursor.js', { Services }, ['StealthCursor']);
   const { NetworkObserver, PageNetwork } = load('NetworkObserver.js', { Components, ChromeUtils, Services, dump, atob, btoa, IOUtils: io.IOUtils, PathUtils: io.PathUtils }, ['NetworkObserver', 'PageNetwork']);
@@ -779,7 +779,11 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
   // ---- the real objects ----
   const registry = new TargetRegistry({ survivesLastWindow: true });
   const observer = new NetworkObserver(registry, null);
-  registry.setNoBrowserProxy();   // Browser.setNoBrowserProxy: the session's road is decided (a real command's effect)
+  // Browser.setNoBrowserProxy: the session's road is decided (a real command's effect), the direct line of the home.
+  registry.setNoBrowserProxy({
+    forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
+    exit: { v4: true, v6: true, udp: 'whole' },
+  });
 
   return { engine, registry, observer, PageNetwork, PageTarget, BrowserContext, GoneContexts, SimpleChannel, Services, modules, Ci, Cr, io, bodyTee };
 }

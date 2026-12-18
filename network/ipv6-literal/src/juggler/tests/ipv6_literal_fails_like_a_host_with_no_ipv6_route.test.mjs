@@ -242,10 +242,10 @@ test('the build lists the source, and the gtest runs in a suite the candidate fi
   assert.match(read('netwerk/test/gtest/stealth.build'), /SOURCES \+= \[[^\]]*"TestStealthExitFamily\.cpp",/);
   const family = read('netwerk/test/gtest/TestStealthExitFamily.cpp');
   assert.match(family, /TEST\(StealthDeclaredNetwork, TheExitOfAContextIsTheProxysOrTheLaunchs\)/);
-  // The UDP test of the connection behind a SOCKS5 proxy sets the two lists of the contexts, so it lives with the tests that do.
+  // The UDP test of the connection behind a SOCKS5 proxy sets the roads of the contexts, so it lives with the tests that do.
   assert.match(family, /TEST\(StealthDeclaredNetwork, AnHttp3PeerBehindASocksProxyIsUnreachableWhenTheExitHasNoIPv6\)/);
   assert.match(family, /TEST\(StealthDeclaredNetwork, TheFactOfTheLaunchIsTheDeclarationsAndRetailWithout\)/);
-  assert.match(family, /TEST\(StealthDeclaredNetwork, TheContextIsReadFromTheTwoPrefs\)/);
+  assert.match(family, /TEST\(StealthDeclaredNetwork, TheContextIsReadFromTheRoadsPref\)/);
   assert.doesNotMatch(test, /disableIPv6|Preferences::/);
   for (const row of ['2001:db8::1', '::1', 'fe80::1', 'ff02::1', '::ffff:192.0.2.4', '::ffff:127.0.0.1', '::ffff:0:192.0.2.4', '::192.0.2.4', '"::"', '192.0.2.4'])
     assert.ok(test.includes(row), row);
@@ -282,7 +282,7 @@ test('the UDP socket of HTTP/3 is refused before its bind, as the first statemen
   assert.doesNotMatch(pure, /StaticPrefs|Preferences::|getenv/);
 });
 
-test('the fact of the exit is read by one file, from the two lists and the launch, never from the DNS pref', () => {
+test('the fact of the exit is read by one file, from the roads of the registry and the launch, never from the DNS pref', () => {
   const header = read('netwerk/base/StealthExitFamily.h');
   assert.match(header, /bool StealthLaunchExitHasIPv6\(\);/);
   assert.match(header, /bool StealthContextHasIPv6\(uint32_t aUserContextId\);/);
@@ -293,13 +293,16 @@ test('the fact of the exit is read by one file, from the two lists and the launc
   assert.match(launch, /#ifdef MOZ_WEBRTC[\s\S]*nr_stealth_declared_has_ipv6\(aDeclaration, &has\)[\s\S]*return true;[\s\S]*return has != 0;[\s\S]*#else[\s\S]*return true;[\s\S]*#endif/);
   assert.match(impl, /getenv\("STEALTHFOX_WEBRTC_NETWORK"\)/);
   assert.match(impl, /#ifdef MOZ_WEBRTC\n#  include "transport\/nr_stealth_network\.h"\n#endif/);
-  // A context whose id is on the first list (the "*" is no id) takes the second list, any other the launch; one tokenizer for both lists, ids only.
+  // A context with an entry of its own with a proxy type in the roads (the "*" entry is not its own) takes the families of that entry, any other the launch.
   const fact = body(impl, 'bool StealthExitHasIPv6(uint32_t aUserContextId,');
-  assert.match(fact, /if \(StealthContextIsListed\(aUserContextId, aContextsWithProxy\)\) \{\s+return !StealthContextIsListed\(aUserContextId, aContextsWithoutIPv6\);\s+\}\s+return aLaunchHasIPv6;/);
-  assert.match(body(impl, 'bool StealthContextHasIPv6(uint32_t aUserContextId) {'), /StaticPrefs::network_trr_stealth_contexts\(\)[\s\S]*StaticPrefs::network_trr_stealth_contexts_without_ipv6\(\)/);
-  // The pref: next to the list of the proxied contexts, in the file of ours, with the prefix the socket process follows.
+  // The "*" entry and an entry with no kind of proxy are not a context's own road: one helper answers only for an own entry with a kind.
+  const own = body(impl, 'Maybe<StealthRoad> StealthOwnProxyRoad(const Maybe<StealthRoad>& aRoad,');
+  assert.match(own, /if \(aRoad && aOwnEntry && aRoad->mProxy != StealthRouteProxy::kNone\) \{\s+return aRoad;\s+\}\s+return Nothing\(\);/);
+  assert.match(fact, /StealthOwnProxyRoad\(StealthRoadFrom\(aRoads, aUserContextId, &own\), own\);\s+return road \? road->mV6 : aLaunchHasIPv6;/);
+  assert.match(body(impl, 'bool StealthContextHasIPv6(uint32_t aUserContextId) {'), /StealthOwnProxyRoad\(StealthRoadOf\(aUserContextId, &own\), own\);\s+return road \? road->mV6 : StealthLaunchExitHasIPv6\(\);/);
+  // The pref: the one registry of the roads, in the file of ours, with the prefix the socket process follows.
   const yaml = read('modules/libpref/init/StealthPrefList.yaml');
-  assert.match(yaml, /- name: network\.trr\.stealth\.contexts\n  type: DataMutexString\n  value: ""\n  mirror: always\n[\s\S]*?- name: network\.trr\.stealth\.contexts-without-ipv6\n  type: DataMutexString\n  value: ""\n  mirror: always\n/);
+  assert.match(yaml, /- name: network\.trr\.stealth\.roads\n  type: DataMutexString\n  value: ""\n  mirror: always\n/);
   assert.match(read('netwerk/base/nsIOService.cpp'), /static const char\* gCallbackPrefsForSocketProcess\[\] = \{[\s\S]*?"network\.trr\.",/);
 });
 
@@ -333,7 +336,7 @@ test('the order of the answer of a lookup of the session is made where the answe
   // The session's lookup is read once: the retry of the TRR query and the order of the record take the same function.
   assert.equal((dns.match(/StealthSessionContextOfLookup\(/g) || []).length, 3);
   assert.match(body(dns, 'bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,'), /StealthSessionContextOfLookup\(aMode, aTrrServer, aOriginSuffix\)/);
-  assert.match(body(dns, 'Maybe<uint32_t> StealthSessionContextOfLookup(nsIRequest::TRRMode aMode,'), /StealthContextHasProxy\(contextId, contexts\)/);
+  assert.match(body(dns, 'Maybe<uint32_t> StealthSessionContextOfLookup(nsIRequest::TRRMode aMode,'), /StealthContextHasProxy\(contextId, roads\)/);
   // The family rule is written once, in the file of the fact; the CONNECT and the order of the record both call it.
   const family = read('netwerk/base/StealthExitFamily.cpp');
   const impl = read('netwerk/base/StealthIPv6Literal.cpp');

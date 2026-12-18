@@ -77,5 +77,5 @@ test('our code copies no branch of canUseHTTPSRRonNetwork', () => {
 test('the scope decides by the one decision of the session', () => {
   const text = read('netwerk/dns/StealthRequestTRRMode.cpp');
   assert.match(text, /StealthLookupGoesToSessionDoH/);
-  assert.doesNotMatch(text, /network_trr_stealth_contexts/);
+  assert.doesNotMatch(text, /network_trr_stealth_roads/);
 });

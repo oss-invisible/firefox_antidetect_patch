@@ -32,6 +32,12 @@ function constant(name) {
 const TRANSPARENT_PROXY_RESOLVES_HOST = constant('TRANSPARENT_PROXY_RESOLVES_HOST');
 const ALWAYS_TUNNEL_VIA_PROXY = constant('ALWAYS_TUNNEL_VIA_PROXY');
 
+// The road of a proxy, as the commands carry it: the forms all accepted; the UDP of the exit is `whole` where the core said coherent.
+const roadOf = udp => ({
+  forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
+  exit: { v4: true, v6: false, udp: udp === 'coherent' ? 'whole' : 'none' },
+});
+
 function load(calls) {
   const code = source.replace(/^export function /gm, 'function ') +
       '\nthis.newProxyInfoFor = newProxyInfoFor;\nthis.newProxyInfoForTheName = typeof newProxyInfoForTheName === \'undefined\' ? undefined : newProxyInfoForTheName;';
@@ -80,10 +86,10 @@ function loadBoth(calls) {
 test('a SOCKS proxy is built with no flags, an HTTP or HTTPS proxy with the tunnel flag only, and none asks the proxy to resolve the host', () => {
   const calls = [];
   const newProxyInfoFor = load(calls);
-  newProxyInfoFor({ type: 'socks', host: 'gw', port: 1080, username: 'u', password: 'p' });
-  newProxyInfoFor({ type: 'socks4', host: 'gw', port: 1080 });
-  newProxyInfoFor({ type: 'http', host: 'gw', port: 3128 });
-  newProxyInfoFor({ type: 'https', host: 'gw', port: 443 });
+  newProxyInfoFor({ type: 'socks', host: 'gw', port: 1080, username: 'u', password: 'p', road: roadOf() });
+  newProxyInfoFor({ type: 'socks4', host: 'gw', port: 1080, road: roadOf() });
+  newProxyInfoFor({ type: 'http', host: 'gw', port: 3128, road: roadOf() });
+  newProxyInfoFor({ type: 'https', host: 'gw', port: 443, road: roadOf() });
   assert.equal(calls.length, 4);
   for (const args of calls) {
     assert.equal(args.length, 10, 'the signature of newProxyInfoWithAuth');
@@ -96,8 +102,8 @@ test('a SOCKS proxy is built with no flags, an HTTP or HTTPS proxy with the tunn
 test('the credentials still travel with a SOCKS endpoint only', () => {
   const calls = [];
   const newProxyInfoFor = load(calls);
-  newProxyInfoFor({ type: 'socks', host: 'gw', port: 1080, username: 'u', password: 'p' });
-  newProxyInfoFor({ type: 'http', host: 'gw', port: 3128, username: 'u', password: 'p' });
+  newProxyInfoFor({ type: 'socks', host: 'gw', port: 1080, username: 'u', password: 'p', road: roadOf() });
+  newProxyInfoFor({ type: 'http', host: 'gw', port: 3128, username: 'u', password: 'p', road: roadOf() });
   assert.deepEqual([calls[0][3], calls[0][4]], ['u', 'p']);
   assert.deepEqual([calls[1][3], calls[1][4]], ['', '']);
 });
@@ -106,10 +112,10 @@ test('only the proxy info of the DoH name of an exit without IPv4 asks the proxy
   const calls = [];
   const { newProxyInfoFor, newProxyInfoForTheName } = loadBoth(calls);
   assert.equal(typeof newProxyInfoForTheName, 'function', 'SessionRoute.js has no newProxyInfoForTheName: no proxy info that leaves the name to the proxy');
-  const socks = { type: 'socks', host: 'gw', port: 1080, username: 'u', password: 'p', udp: 'coherent' };
-  const socks4 = { type: 'socks4', host: 'gw4', port: 1080 };
-  const http = { type: 'http', host: 'gw', port: 3128, username: 'u', password: 'p' };
-  const https = { type: 'https', host: 'gw', port: 443 };
+  const socks = { type: 'socks', host: 'gw', port: 1080, username: 'u', password: 'p', road: roadOf('coherent') };
+  const socks4 = { type: 'socks4', host: 'gw4', port: 1080, road: roadOf() };
+  const http = { type: 'http', host: 'gw', port: 3128, username: 'u', password: 'p', road: roadOf() };
+  const https = { type: 'https', host: 'gw', port: 443, road: roadOf() };
   // The proxy info of a request is the one it always was, for every type, whatever was asked for the name before or after.
   for (const record of [socks, socks4, http, https]) {
     newProxyInfoForTheName(record);
@@ -130,9 +136,9 @@ test('only the proxy info of the DoH name of an exit without IPv4 asks the proxy
 
 test('the proxy info of the DoH name is the same proxy with the one flag more, built once per record', () => {
   for (const record of [
-    { type: 'socks', host: 'gw', port: 1080, username: 'u', password: 'p', udp: 'coherent' },
-    { type: 'socks', host: 'gw', port: 1080 },
-    { type: 'socks4', host: 'gw4', port: 1081 },
+    { type: 'socks', host: 'gw', port: 1080, username: 'u', password: 'p', road: roadOf('coherent') },
+    { type: 'socks', host: 'gw', port: 1080, road: roadOf() },
+    { type: 'socks4', host: 'gw4', port: 1081, road: roadOf() },
   ]) {
     const calls = [];
     const { newProxyInfoFor, newProxyInfoForTheName } = loadBoth(calls);

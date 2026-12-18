@@ -38,7 +38,7 @@ interface nsIJugglerExitReflex : nsISupports
   Promise observeLaunchExit(in nsIProxyInfo aProxy);
 
   /**
-   * The exit of a context that has a proxy of its own: aHasIPv6 is the `v6` of its command (the core measured it).
+   * The exit of a context that has a proxy of its own: aHasIPv6 is the `road.exit.v6` of its command (the core measured it).
    */
   [implicit_jscontext]
   Promise observeContextExit(in nsIProxyInfo aProxy, in boolean aHasIPv6);

@@ -56,6 +56,26 @@ browserTypes.DownloadOptions = {
   downloadsDir: t.Optional(t.String),
 };
 
+// The road of a session out: what its exit accepts and which families it has. Every field is required, none has a default: a command
+// with a missing field or a value outside the enum is refused.
+//   `forms`: whether the proxy carries a tunnel to a name (`name`), to an address of either family (`address`), to port 80 (`port_80`).
+//   `unmeasured` counts as not accepted.
+//   `exit`: the families of the exit, and whether its UDP is the one of its TCP (`whole`) or none.
+// For no proxy it is the direct road of the home line: the forms all `accepted`, the families and the UDP of the home.
+browserTypes.RoadForm = t.Enum(['accepted', 'refused', 'unmeasured']);
+browserTypes.Road = {
+  forms: {
+    name: browserTypes.RoadForm,
+    address: browserTypes.RoadForm,
+    port_80: browserTypes.RoadForm,
+  },
+  exit: {
+    v4: t.Boolean,
+    v6: t.Boolean,
+    udp: t.Enum(['whole', 'none']),
+  },
+};
+
 const pageTypes = {};
 pageTypes.DOMPoint = {
   x: t.Number,
@@ -289,11 +309,14 @@ const Browser = {
         port: t.Number,
         username: t.Optional(t.String),
         password: t.Optional(t.String),
-        // Of a SOCKS5 proxy: whether its UDP was measured coherent with its TCP exit. Absent is 'no'.
-        udp: t.Optional(t.Enum(['coherent', 'no', 'unmeasured'])),
+        road: browserTypes.Road,
       },
     },
-    'setNoBrowserProxy': {},
+    'setNoBrowserProxy': {
+      params: {
+        road: browserTypes.Road,
+      },
+    },
     'setContextProxy': {
       params: {
         browserContextId: t.Optional(t.String),
@@ -303,14 +326,7 @@ const Browser = {
         port: t.Number,
         username: t.Optional(t.String),
         password: t.Optional(t.String),
-        udp: t.Optional(t.Enum(['coherent', 'no', 'unmeasured'])),
-        // Whether the exit of this proxy has IPv6. The core measures it. Absent is false: the exit has no IPv6, as an absent
-        // `udp` is no UDP. (The browser-wide proxy has no such field: the exit of the launch is the declared network.)
-        v6: t.Optional(t.Boolean),
-        // Whether the exit of this proxy has IPv4. The core measures it. Absent is true: the exit has IPv4, which is what a client
-        // that does not say it has always meant (an absent `v6` is the opposite fact, an exit without IPv6). Only `false` says that
-        // the exit cannot take an IPv4 literal, and then the name of the DoH server is left to the exit.
-        v4: t.Optional(t.Boolean),
+        road: browserTypes.Road,
       },
     },
     'setHTTPCredentials': {

@@ -126,7 +126,7 @@ test('the resolver hook: only the two mode bits, per context, never the name of 
   assert.match(goes, /RouteOfLookup\(/);
   assert.match(goes, /StealthLookupRoute::kTheDoHServer/);
   assert.doesNotMatch(goes, /TRRService::Get\(\)/);
-  assert.equal((cpp.match(/StaticPrefs::network_trr_stealth_contexts\(\)/g) || []).length, 3, 'RouteOfLookup, the retry hook and the mandatory proxy: no copy of the condition');
+  assert.equal((cpp.match(/StaticPrefs::network_trr_stealth_roads\(\)/g) || []).length, 3, 'RouteOfLookup, the retry hook and the mandatory proxy: no copy of the condition');
   assert.match(h, /bool StealthLookupGoesToSessionDoH\(const nsACString& aHost,\s+const OriginAttributes& aAttrs,\s+nsIDNSService::DNSFlags aFlags\);/);
   // The function the two hooks call applies it to the flags they hold, from the address.
   assert.match(cpp, /void StealthApplySessionFlags\(const nsACString& aHost,\s+const OriginAttributes& aAttrs, uint16_t aType,\s+nsIDNSService::DNSFlags\* aFlags, uint16_t\* aAf\) \{\n  \*aFlags = StealthFlagsFollowSession\(aHost, aAttrs, \*aFlags\);/);

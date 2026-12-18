@@ -5,6 +5,7 @@
 #include "StealthSessionResolver.h"
 
 #include "StealthExitFamily.h"
+#include "StealthRoute.h"
 #include "TRRQuery.h"
 #include "TRRService.h"
 #include "mozilla/Maybe.h"
@@ -13,7 +14,6 @@
 #include "mozilla/net/DNS.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsCOMPtr.h"
-#include "nsCharSeparatedTokenizer.h"
 #include "nsILoadInfo.h"
 #include "nsIProxyInfo.h"
 #include "nsIRequest.h"
@@ -28,49 +28,15 @@
 
 namespace mozilla::net {
 
-// A context id written in decimal digits: no sign, no leading zero ("0" alone
-// is the default context), and small enough for 32 bits.
-static bool ParseContextId(const nsACString& aToken, uint32_t* aId) {
-  if (aToken.IsEmpty() || aToken.Length() > 10 ||
-      (aToken.Length() > 1 && aToken[0] == '0')) {
-    return false;
-  }
-  uint64_t id = 0;
-  for (uint32_t i = 0; i < aToken.Length(); i++) {
-    if (aToken[i] < '0' || aToken[i] > '9') {
-      return false;
-    }
-    id = id * 10 + (aToken[i] - '0');
-  }
-  if (id > UINT32_MAX) {
-    return false;
-  }
-  *aId = static_cast<uint32_t>(id);
-  return true;
-}
-
-// Whitespace around a token is dropped, whitespace inside one is kept: "6 7"
-// is one token, which is no id. aStarCounts: the token "*" matches every
-// context.
-static bool ListHasContext(uint32_t aUserContextId, const nsACString& aList,
-                           bool aStarCounts) {
-  for (const nsACString& token :
-       nsCCharSeparatedTokenizer(aList, ',').ToRange()) {
-    uint32_t id;
-    if ((aStarCounts && token.EqualsLiteral("*")) ||
-        (ParseContextId(token, &id) && id == aUserContextId)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-bool StealthContextHasProxy(uint32_t aUserContextId, const nsACString& aList) {
-  return ListHasContext(aUserContextId, aList, true);
-}
-
-bool StealthContextIsListed(uint32_t aUserContextId, const nsACString& aList) {
-  return ListHasContext(aUserContextId, aList, false);
+bool StealthContextHasProxy(uint32_t aUserContextId, const nsACString& aRoads) {
+  // The entry of the context, or the entry "*" when it has none of its own;
+  // an entry with no kind of proxy is the direct line. A malformed value is a
+  // fault of the writer and never "no proxy": every context has one, so no
+  // lookup goes to the system resolver and no channel goes out DIRECT.
+  bool malformed = false;
+  const Maybe<StealthRoad> road =
+      StealthRoadFrom(aRoads, aUserContextId, nullptr, &malformed);
+  return malformed || (road && road->mProxy != StealthRouteProxy::kNone);
 }
 
 nsIDNSService::DNSFlags StealthResolverFlags(nsIDNSService::DNSFlags aFlags,
@@ -134,10 +100,10 @@ static StealthLookupRoute RouteOfLookup(const nsACString& aHost,
   if (!service) {
     return StealthLookupRoute::kNotOurs;
   }
-  nsAutoCString contexts;
+  nsAutoCString roads;
   {
-    auto declared = StaticPrefs::network_trr_stealth_contexts();
-    contexts = *declared;
+    auto declared = StaticPrefs::network_trr_stealth_roads();
+    roads = *declared;
   }
   // Only the DoH request itself asks for "TRR disabled" for the name of its
   // server, so any other request is not worth reading the server's URI for.
@@ -146,7 +112,7 @@ static StealthLookupRoute RouteOfLookup(const nsACString& aHost,
       HostIsTRRServer(service, aHost)) {
     return StealthLookupRoute::kTheDoHServer;
   }
-  return StealthContextHasProxy(aAttrs.mUserContextId, contexts)
+  return StealthContextHasProxy(aAttrs.mUserContextId, roads)
              ? StealthLookupRoute::kSessionDoH
              : StealthLookupRoute::kNativeResolver;
 }
@@ -258,15 +224,15 @@ Maybe<uint32_t> StealthSessionContextOfLookup(nsIRequest::TRRMode aMode,
   if (aMode != nsIRequest::TRR_ONLY_MODE || !aTrrServer.IsEmpty()) {
     return Nothing();
   }
-  nsAutoCString contexts;
+  nsAutoCString roads;
   {
-    auto declared = StaticPrefs::network_trr_stealth_contexts();
-    contexts = *declared;
+    auto declared = StaticPrefs::network_trr_stealth_roads();
+    roads = *declared;
   }
   const Maybe<OriginAttributes> context =
       StealthTRRContextOfSuffix(aOriginSuffix);
   const uint32_t contextId = context ? context->mUserContextId : 0;
-  if (!StealthContextHasProxy(contextId, contexts)) {
+  if (!StealthContextHasProxy(contextId, roads)) {
     return Nothing();
   }
   return Some(contextId);
@@ -317,25 +283,25 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
 }
 
 bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, uint32_t aUserContextId,
-                             const nsACString& aContextsWithProxy) {
+                             const nsACString& aRoads) {
   return aIsTRRServiceChannel ||
-         StealthContextHasProxy(aUserContextId, aContextsWithProxy);
+         StealthContextHasProxy(aUserContextId, aRoads);
 }
 
 bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, nsILoadInfo* aLoadInfo) {
   if (aIsTRRServiceChannel) {
     return true;
   }
-  nsAutoCString contexts;
+  nsAutoCString roads;
   {
-    auto declared = StaticPrefs::network_trr_stealth_contexts();
-    contexts = *declared;
+    auto declared = StaticPrefs::network_trr_stealth_roads();
+    roads = *declared;
   }
   // A load info is always there for a channel; a missing one is the default
-  // context, which the list answers for ("*" or "0").
+  // context, which the registry answers for (the entry "*" or "0").
   return StealthProxyIsMandatory(
       false, aLoadInfo ? aLoadInfo->GetOriginAttributes().mUserContextId : 0,
-      contexts);
+      roads);
 }
 
 bool StealthTRRProxyAnswerRefused(nsIProxyInfo* aProxyInfo) {

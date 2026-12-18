@@ -21,7 +21,7 @@
 //
 // With Mozilla's strategy for such a proxy (PROXY, GetProxyDNSStrategyHelper) no
 // request starts: the name goes to the proxy. Where the lookup of the origin goes
-// to the session's DoH (the context is on network.trr.stealth.contexts) the
+// to the session's DoH (the context has an entry in network.trr.stealth.roads) the
 // strategy is ORIGIN, and the same code asks the DNS for the HTTPS record of the
 // origin before it connects (nsHttpHandler.cpp:2597 fetchHTTPSRR =
 // EchConfigEnabled(); nsHttpConnectionMgr.cpp:3801-3810).
@@ -239,14 +239,14 @@ add_setup(async function () {
   // (the default), and the DNS service tells every name it is asked for.
   Services.prefs.setBoolPref("network.dns.echconfig.enabled", true);
   Services.prefs.setBoolPref("network.dns.notifyResolution", true);
-  // The DoH of the session: its server, and the contexts that have a proxy.
+  // The DoH of the session: its server, and the roads of the contexts that have a proxy.
   Services.prefs.setCharPref(
     "network.trr.uri",
     "https://" + DOH_HOST + "/dns-query"
   );
   Services.prefs.setCharPref(
-    "network.trr.stealth.contexts",
-    String(CONTEXT_ON_THE_LIST)
+    "network.trr.stealth.roads",
+    String(CONTEXT_ON_THE_LIST) + "=socks5,name,address,port80,v4,v6"
   );
 
   Services.obs.addObserver(gDnsObserver, "dns-resolution-request");
@@ -255,7 +255,7 @@ add_setup(async function () {
   registerCleanupFunction(() => {
     gProxyService.unregisterChannelFilter(gFilter);
     Services.obs.removeObserver(gDnsObserver, "dns-resolution-request");
-    Services.prefs.clearUserPref("network.trr.stealth.contexts");
+    Services.prefs.clearUserPref("network.trr.stealth.roads");
     Services.prefs.clearUserPref("network.trr.uri");
     Services.prefs.clearUserPref("network.dns.notifyResolution");
     Services.prefs.clearUserPref("network.dns.echconfig.enabled");

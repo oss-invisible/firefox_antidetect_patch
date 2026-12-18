@@ -3,8 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The one rule of how a destination is reached through a road: the reading of
-// the registry of the roads, the kind of a proxy from Mozilla's type string and
-// the rule itself. All of it is pure, so the tests are tables: no pref, no
+// the registry of the roads (with the kind of the proxy of each entry) and the
+// rule itself. All of it is pure, so the tests are tables: no pref, no
 // service, no wait, no thread. Each test carries its own negative control: the
 // same input with one fact flipped, and the other outcome asserted in the same
 // test.
@@ -43,15 +43,27 @@ StealthRoad StealthTestNamesRoad() {
   return StealthTestRoad(true, false, true, true, false, false);
 }
 
+// The kind of the proxy is a field of the road: the road with the kind given.
 StealthRoute StealthTestRouteOf(StealthRouteProxy aProxy,
                                 const StealthRoad& aRoad,
                                 StealthRouteDestination aDestination) {
-  return StealthRouteFor(aProxy, aRoad, aDestination);
+  StealthRoad road = aRoad;
+  road.mProxy = aProxy;
+  return StealthRouteFor(road, aDestination);
 }
 
 mozilla::Maybe<StealthRoad> StealthTestRoadOf(const char* aRoads,
                                               uint32_t aId) {
   return StealthRoadFrom(nsDependentCString(aRoads), aId);
+}
+
+// Whether the value is malformed for the id, as StealthRoadFrom tells it apart
+// from the empty value and from a value with no entry for the id. The out
+// parameter starts true, so a reader that leaves it alone is seen.
+bool StealthTestIsMalformed(const char* aRoads, uint32_t aId) {
+  bool malformed = true;
+  StealthRoadFrom(nsDependentCString(aRoads), aId, nullptr, &malformed);
+  return malformed;
 }
 
 constexpr StealthRouteProxy kStealthTestTunnelProxies[] = {
@@ -116,8 +128,6 @@ TEST(StealthRoute, AMalformedListGivesNoRoadToAnyContext)
     uint32_t mMendedId;
   };
   const Case cases[] = {
-      // The value is empty.
-      {"", "1=name,v4", 1},
       // An entry with no "=".
       {"1;2=name,v4", "1=name,v4;2=name,v4", 1},
       // A key that is not an id.
@@ -130,9 +140,21 @@ TEST(StealthRoute, AMalformedListGivesNoRoadToAnyContext)
       {"99999999999=name,v4;2=name,v4", "1=name,v4;2=name,v4", 1},
       {"1x=name,v4;2=name,v4", "1=name,v4;2=name,v4", 1},
       {"**=name,v4;2=name,v4", "*=name,v4;2=name,v4", 7},
-      // A token that is not one of the six.
+      {"x=name,v4;2=name,v4", "1=name,v4;2=name,v4", 1},
+      {"*6=name,v4;2=name,v4", "*=name,v4;2=name,v4", 7},
+      {"6.0=name,v4;2=name,v4", "60=name,v4;2=name,v4", 60},
+      {"0x6=name,v4;2=name,v4", "6=name,v4;2=name,v4", 6},
+      // A key with an inner space.
+      {"7 8=name,v4;2=name,v4", "78=name,v4;2=name,v4", 78},
+      // A key with leading zeros: "0" itself is an id, "00" and "007" are not.
+      {"00=name,v4;2=name,v4", "0=name,v4;2=name,v4", 0},
+      {"007=name,v4;2=name,v4", "7=name,v4;2=name,v4", 7},
+      // A token that is not a known word.
       {"1=name,v4,bogus;2=name,v4", "1=name,v4,udp;2=name,v4", 1},
       {"1=Name,v4;2=name,v4", "1=name,v4;2=name,v4", 1},
+      {"1=Socks5,name,v4;2=name,v4", "1=socks5,name,v4;2=name,v4", 1},
+      {"1=socks,name,v4;2=name,v4", "1=socks5,name,v4;2=name,v4", 1},
+      {"1=https,name,v4;2=name,v4", "1=http,name,v4;2=name,v4", 1},
       // A token twice.
       {"1=name,name,v4;2=name,v4", "1=name,v4;2=name,v4", 1},
       // A key twice, the browser-wide one too.
@@ -140,11 +162,20 @@ TEST(StealthRoute, AMalformedListGivesNoRoadToAnyContext)
        1},
       {"*=name,v4;*=address,v6;2=name,v4", "*=name,v4;3=address,v6;2=name,v4",
        7},
-      // An exit with no family, a road that accepts no form.
+      // An exit with no family.
       {"1=name;2=name,v4", "1=name,v4;2=name,v4", 1},
       {"1=;2=name,v4", "1=name,v4;2=name,v4", 1},
-      {"1=v4;2=name,v4", "1=name,v4;2=name,v4", 1},
-      {"1=port80,udp,v6;2=name,v4", "1=name,port80,udp,v6;2=name,v4", 1},
+      {"1=socks5,name;2=name,v4", "1=socks5,name,v4;2=name,v4", 1},
+      {"1=udp;2=name,v4", "1=udp,v4;2=name,v4", 1},
+      // A road with a proxy that accepts no form.
+      {"1=socks5,v4;2=name,v4", "1=socks5,name,v4;2=name,v4", 1},
+      {"1=http,port80,udp,v6;2=name,v4",
+       "1=http,address,port80,udp,v6;2=name,v4", 1},
+      {"*=socks4,v4,v6;2=name,v4", "*=socks4,address,v4,v6;2=name,v4", 7},
+      // Two kinds of proxy in one entry, the same twice or two different.
+      {"1=socks5,socks5,name,v4;2=name,v4", "1=socks5,name,v4;2=name,v4", 1},
+      {"1=http,socks5,name,v4;2=name,v4", "1=http,name,v4;2=name,v4", 1},
+      {"1=name,socks4,v4,http;2=name,v4", "1=name,socks4,v4;2=name,v4", 1},
       // A space, anywhere.
       {" 1=name,v4;2=name,v4", "1=name,v4;2=name,v4", 1},
       {"1 =name,v4;2=name,v4", "1=name,v4;2=name,v4", 1},
@@ -168,16 +199,153 @@ TEST(StealthRoute, AMalformedListGivesNoRoadToAnyContext)
     for (uint32_t id : {0u, 1u, 2u, 7u, 4294967295u}) {
       EXPECT_TRUE(StealthTestRoadOf(c.mMalformed, id).isNothing())
           << "[" << c.mMalformed << "] id " << id;
+      EXPECT_TRUE(StealthTestIsMalformed(c.mMalformed, id))
+          << "[" << c.mMalformed << "] id " << id;
     }
     // Control: with the one fault mended, the value gives a road.
     EXPECT_TRUE(StealthTestRoadOf(c.mMended, c.mMendedId).isSome())
+        << "[" << c.mMended << "] id " << c.mMendedId;
+    EXPECT_FALSE(StealthTestIsMalformed(c.mMended, c.mMendedId))
         << "[" << c.mMended << "] id " << c.mMendedId;
   }
   // A well-formed browser-wide road beside a malformed entry is not read in
   // part: the context that would have had it gets none, and without the
   // malformed entry it has it.
   EXPECT_TRUE(StealthTestRoadOf("*=name,v4;2=bogus", 9).isNothing());
+  EXPECT_TRUE(StealthTestIsMalformed("*=name,v4;2=bogus", 9));
   EXPECT_TRUE(StealthTestRoadOf("*=name,v4;2=name,v6", 9).isSome());
+  EXPECT_FALSE(StealthTestIsMalformed("*=name,v4;2=name,v6", 9));
+}
+
+TEST(StealthRoute,
+     AMalformedValueIsToldApartFromNoEntryAndFromTheEmptyValue)
+{
+  // The empty value is no road for any id, and it is not malformed.
+  for (uint32_t id : {0u, 1u, 2u, 7u, 4294967295u}) {
+    bool malformed = true;
+    EXPECT_TRUE(StealthRoadFrom(""_ns, id, nullptr, &malformed).isNothing())
+        << "id " << id;
+    EXPECT_FALSE(malformed) << "id " << id;
+  }
+  // A well-formed value with no entry for the id and no "*": Nothing, and not
+  // malformed.
+  {
+    bool malformed = true;
+    EXPECT_TRUE(
+        StealthRoadFrom("5=name,v4"_ns, 6, nullptr, &malformed).isNothing());
+    EXPECT_FALSE(malformed);
+  }
+  // A malformed value: Nothing for the id that has a well-formed entry beside
+  // the fault, and malformed.
+  {
+    bool malformed = false;
+    EXPECT_TRUE(StealthRoadFrom("5=name,v4;6=bogus"_ns, 5, nullptr, &malformed)
+                    .isNothing());
+    EXPECT_TRUE(malformed);
+  }
+  // The control: the same value without the fault gives the road of the id.
+  {
+    bool malformed = true;
+    EXPECT_TRUE(
+        StealthRoadFrom("5=name,v4"_ns, 5, nullptr, &malformed).isSome());
+    EXPECT_FALSE(malformed);
+  }
+}
+
+TEST(StealthRoute, EachKindTokenGivesItsProxyAndNoTokenGivesTheDirectLine)
+{
+  struct Case {
+    const char* mRoads;
+    StealthRouteProxy mProxy;
+  };
+  const Case cases[] = {
+      {"1=http,name,v4", StealthRouteProxy::kHttp},
+      {"1=socks4,name,v4", StealthRouteProxy::kSocks4},
+      {"1=socks5,name,v4", StealthRouteProxy::kSocks5},
+      // The kind can stand anywhere in the entry.
+      {"1=name,v4,udp,socks5", StealthRouteProxy::kSocks5},
+      {"1=name,http,v4", StealthRouteProxy::kHttp},
+      // No kind: the direct line.
+      {"1=name,v4", StealthRouteProxy::kNone},
+      {"1=v4", StealthRouteProxy::kNone},
+  };
+  for (const Case& c : cases) {
+    mozilla::Maybe<StealthRoad> road = StealthTestRoadOf(c.mRoads, 1);
+    ASSERT_TRUE(road.isSome()) << c.mRoads;
+    EXPECT_EQ(road->mProxy, c.mProxy) << c.mRoads;
+  }
+  // The kind is the one of the entry that answers, not of another one.
+  const char* roads = "*=http,name,v4;5=v4;6=socks5,address,v6";
+  EXPECT_EQ(StealthTestRoadOf(roads, 5)->mProxy, StealthRouteProxy::kNone);
+  EXPECT_EQ(StealthTestRoadOf(roads, 6)->mProxy, StealthRouteProxy::kSocks5);
+  EXPECT_EQ(StealthTestRoadOf(roads, 7)->mProxy, StealthRouteProxy::kHttp);
+}
+
+TEST(StealthRoute, TheFormsOfTheDirectLineAreNeitherAskedNorForbidden)
+{
+  // No kind of proxy: a family is all an entry needs, and the forms it lists
+  // are read as they are.
+  mozilla::Maybe<StealthRoad> bare = StealthTestRoadOf("1=v6", 1);
+  ASSERT_TRUE(bare.isSome());
+  EXPECT_EQ(bare->mProxy, StealthRouteProxy::kNone);
+  EXPECT_FALSE(bare->mName);
+  EXPECT_FALSE(bare->mAddress);
+  EXPECT_TRUE(bare->mV6);
+  mozilla::Maybe<StealthRoad> forms =
+      StealthTestRoadOf("1=name,address,port80,v4,udp", 1);
+  ASSERT_TRUE(forms.isSome());
+  EXPECT_EQ(forms->mProxy, StealthRouteProxy::kNone);
+  EXPECT_TRUE(forms->mName && forms->mAddress && forms->mPort80);
+  EXPECT_TRUE(forms->mUdp);
+  // Control: a family is still needed with no kind, and with a kind the same
+  // entry needs a form.
+  EXPECT_TRUE(StealthTestRoadOf("1=name,address", 1).isNothing());
+  EXPECT_TRUE(StealthTestRoadOf("1=port80,udp", 1).isNothing());
+  EXPECT_TRUE(StealthTestRoadOf("1=v4", 1).isSome());
+  EXPECT_TRUE(StealthTestRoadOf("1=socks5,v4", 1).isNothing());
+  EXPECT_TRUE(StealthTestRoadOf("1=socks5,port80,v4", 1).isNothing());
+  EXPECT_TRUE(StealthTestRoadOf("1=socks5,name,v4", 1).isSome());
+  EXPECT_TRUE(StealthTestRoadOf("1=socks5,address,v4", 1).isSome());
+}
+
+TEST(StealthRoute, TheAnswerSaysWhetherItIsTheOwnEntryOfTheContext)
+{
+  const char* roads = "*=http,name,v4;5=socks5,address,v6";
+  bool own = false;
+  // The own entry.
+  mozilla::Maybe<StealthRoad> mine =
+      StealthRoadFrom(nsDependentCString(roads), 5, &own);
+  ASSERT_TRUE(mine.isSome());
+  EXPECT_TRUE(own);
+  EXPECT_EQ(mine->mProxy, StealthRouteProxy::kSocks5);
+  // The entry "*" answers another id, and it is not an own entry.
+  own = true;
+  mozilla::Maybe<StealthRoad> browserWide =
+      StealthRoadFrom(nsDependentCString(roads), 6, &own);
+  ASSERT_TRUE(browserWide.isSome());
+  EXPECT_FALSE(own);
+  EXPECT_EQ(browserWide->mProxy, StealthRouteProxy::kHttp);
+  // No entry at all: Nothing, not own.
+  own = true;
+  EXPECT_TRUE(
+      StealthRoadFrom(nsDependentCString("5=name,v4"), 6, &own).isNothing());
+  EXPECT_FALSE(own);
+  // A malformed value: Nothing, not own, even for the id of a good entry.
+  own = true;
+  EXPECT_TRUE(
+      StealthRoadFrom(nsDependentCString("5=name,v4;6=bogus"), 5, &own)
+          .isNothing());
+  EXPECT_FALSE(own);
+  // The id 0 is an id like the others, and "*" is never its own entry.
+  own = false;
+  ASSERT_TRUE(
+      StealthRoadFrom(nsDependentCString("0=name,v4;*=name,v6"), 0, &own)
+          .isSome());
+  EXPECT_TRUE(own);
+  own = true;
+  ASSERT_TRUE(
+      StealthRoadFrom(nsDependentCString("*=name,v6"), 0, &own).isSome());
+  EXPECT_FALSE(own);
 }
 
 TEST(StealthRoute, AFullRoadSendsTheAddress)
@@ -188,7 +356,9 @@ TEST(StealthRoute, AFullRoadSendsTheAddress)
   for (StealthRouteProxy proxy : kStealthTestTunnelProxies) {
     StealthRoute route =
         StealthTestRouteOf(proxy, road, StealthRouteDestination::kName);
-    EXPECT_TRUE(route.mHoldForLookup);
+    // Only an HTTP proxy waits for our lookup on a road that accepts
+    // addresses; SOCKS takes the address from the lookup of the transport.
+    EXPECT_EQ(route.mHoldForLookup, proxy == StealthRouteProxy::kHttp);
     EXPECT_FALSE(route.mNameToProxy);
     EXPECT_TRUE(route.mAddressV4);
     EXPECT_TRUE(route.mAddressV6);
@@ -249,10 +419,10 @@ TEST(StealthRoute, TheDoHServerGoesByItsAddressOnlyWhereTheExitHasIPv4)
         proxy, names, StealthRouteDestination::kTheDoHServer);
     EXPECT_TRUE(namesOnly.mNameToProxy);
     EXPECT_FALSE(namesOnly.mHoldForLookup);
-    // Control: a name on the same road waits for our lookup, the DoH server
-    // does not.
+    // Control: a name on a road that refuses addresses waits for our lookup,
+    // the DoH server does not.
     EXPECT_TRUE(
-        StealthTestRouteOf(proxy, full, StealthRouteDestination::kName)
+        StealthTestRouteOf(proxy, names, StealthRouteDestination::kName)
             .mHoldForLookup);
   }
 }
@@ -385,24 +555,76 @@ TEST(StealthRoute, AnAddressDestinationGoesAsWritten)
           StealthTestRouteOf(proxy, road, StealthRouteDestination::kAddress);
       EXPECT_FALSE(route.mHoldForLookup);
       EXPECT_FALSE(route.mNameToProxy);
-      // Control: a name on the same road waits for our lookup.
-      EXPECT_TRUE(
+      // Control: a name on the same road waits for our lookup when the proxy
+      // is HTTP or the road does not accept addresses.
+      EXPECT_EQ(
           StealthTestRouteOf(proxy, road, StealthRouteDestination::kName)
-              .mHoldForLookup);
+              .mHoldForLookup,
+          proxy == StealthRouteProxy::kHttp || !road.mAddress);
     }
   }
 }
 
-TEST(StealthRoute, TheProxyTypeOfMozillaNamesTheKind)
+TEST(StealthRoute, ASocksRoadThatAcceptsAddressesDoesNotWaitForOurLookup)
 {
-  EXPECT_EQ(StealthRouteProxyOf("http"_ns), StealthRouteProxy::kHttp);
-  EXPECT_EQ(StealthRouteProxyOf("https"_ns), StealthRouteProxy::kHttp);
-  EXPECT_EQ(StealthRouteProxyOf("socks"_ns), StealthRouteProxy::kSocks5);
-  EXPECT_EQ(StealthRouteProxyOf("socks4"_ns), StealthRouteProxy::kSocks4);
-  EXPECT_EQ(StealthRouteProxyOf("direct"_ns), StealthRouteProxy::kNone);
-  EXPECT_EQ(StealthRouteProxyOf(""_ns), StealthRouteProxy::kNone);
-  // Exact and case-sensitive, and "socks5" is not a type Mozilla names.
-  EXPECT_EQ(StealthRouteProxyOf("HTTP"_ns), StealthRouteProxy::kNone);
-  EXPECT_EQ(StealthRouteProxyOf("socks5"_ns), StealthRouteProxy::kNone);
-  EXPECT_EQ(StealthRouteProxyOf("Socks"_ns), StealthRouteProxy::kNone);
+  StealthRoad road = StealthTestFullRoad();
+  StealthRoad namesOnly = StealthTestNamesRoad();
+  for (StealthRouteProxy socks :
+       {StealthRouteProxy::kSocks5, StealthRouteProxy::kSocks4}) {
+    // The road accepts addresses: nothing waits, whatever is asked for.
+    for (StealthRouteDestination destination : kStealthTestDestinations) {
+      EXPECT_FALSE(StealthTestRouteOf(socks, road, destination).mHoldForLookup);
+    }
+    // Control: the same proxy on a road that refuses addresses receives the
+    // name, and a name waits for our lookup.
+    StealthRoute control =
+        StealthTestRouteOf(socks, namesOnly, StealthRouteDestination::kName);
+    EXPECT_TRUE(control.mNameToProxy);
+    EXPECT_TRUE(control.mHoldForLookup);
+  }
+  // An HTTP proxy waits for a name on both roads.
+  EXPECT_TRUE(StealthTestRouteOf(StealthRouteProxy::kHttp, road,
+                                 StealthRouteDestination::kName)
+                  .mHoldForLookup);
+  EXPECT_TRUE(StealthTestRouteOf(StealthRouteProxy::kHttp, namesOnly,
+                                 StealthRouteDestination::kName)
+                  .mHoldForLookup);
+}
+
+TEST(StealthRoute, TheKindOfTheProxyComesFromTheEntryOfTheRoad)
+{
+  // The same exit and forms, read from entries that differ only in their kind.
+  struct Case {
+    const char* mRoads;
+    bool mAbsoluteForm;
+    bool mUdp;
+    bool mHold;
+  };
+  const Case cases[] = {
+      {"1=http,address,v4,udp", true, false, true},
+      {"1=http,address,port80,v4,udp", false, false, true},
+      {"1=socks5,address,v4,udp", false, true, false},
+      {"1=socks5,address,v4", false, false, false},
+      {"1=socks4,address,v4,udp", false, false, false},
+      {"1=socks5,name,v4,udp", false, true, true},
+  };
+  for (const Case& c : cases) {
+    mozilla::Maybe<StealthRoad> road = StealthTestRoadOf(c.mRoads, 1);
+    ASSERT_TRUE(road.isSome()) << c.mRoads;
+    StealthRoute route =
+        StealthRouteFor(*road, StealthRouteDestination::kName);
+    EXPECT_EQ(route.mResolver, StealthRouteResolver::kSessionDoH) << c.mRoads;
+    EXPECT_EQ(route.mHttpAbsoluteForm, c.mAbsoluteForm) << c.mRoads;
+    EXPECT_EQ(route.mUdp, c.mUdp) << c.mRoads;
+    EXPECT_EQ(route.mHoldForLookup, c.mHold) << c.mRoads;
+  }
+  // Control: the entry with no kind is the direct line.
+  mozilla::Maybe<StealthRoad> direct =
+      StealthTestRoadOf("1=address,v4", 1);
+  ASSERT_TRUE(direct.isSome());
+  StealthRoute route =
+      StealthRouteFor(*direct, StealthRouteDestination::kName);
+  EXPECT_EQ(route.mResolver, StealthRouteResolver::kSystem);
+  EXPECT_FALSE(route.mHoldForLookup);
+  EXPECT_TRUE(route.mUdp);
 }

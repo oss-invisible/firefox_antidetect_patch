@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The mode Mozilla reads for a request of the session. The global mode stays 0 (MODE_NATIVEONLY); inside the scope of a request that
-// goes to the DoH of the session (a context of network.trr.stealth.contexts), nsDNSService::GetCurrentTrrMode and the timeout of
+// goes to the DoH of the session (a context with a proxy entry in network.trr.stealth.roads), nsDNSService::GetCurrentTrrMode and the timeout of
 // TRRService::GetRequestTimeout answer as a retail Firefox in TRR mode 3 does. The suite is TestStealthRequestTRRMode, which the
 // candidate's gtest filter runs. The tests use the scope and Mozilla's public API only, never a line of a hook.
 
@@ -162,9 +162,9 @@ already_AddRefed<nsHostRecord> RecordOfContext(nsHostResolver* aResolver, uint32
 // inside the scope and the first assertion fails.
 TEST(TestStealthRequestTRRMode, AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter)
 {
-  CStringPrefRestorer proxied("network.trr.stealth.contexts");
+  CStringPrefRestorer proxied("network.trr.stealth.roads");
   PrefRestorer globalMode("network.trr.mode");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_NATIVEONLY)), NS_OK);
   nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
   ASSERT_TRUE(dns);
@@ -185,9 +185,9 @@ TEST(TestStealthRequestTRRMode, AChannelOfTheSessionReadsTheModeTRROnlyInsideIts
 // service answers the global mode. A decision that put every channel in the session would fail here.
 TEST(TestStealthRequestTRRMode, AChannelOfAContextWithoutAProxyReadsTheGlobalModeInsideItsScope)
 {
-  CStringPrefRestorer proxied("network.trr.stealth.contexts");
+  CStringPrefRestorer proxied("network.trr.stealth.roads");
   PrefRestorer globalMode("network.trr.mode");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_NATIVEONLY)), NS_OK);
   nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
   ASSERT_TRUE(dns);
@@ -207,9 +207,9 @@ TEST(TestStealthRequestTRRMode, AChannelOfAContextWithoutAProxyReadsTheGlobalMod
 // found would fail the middle one.
 TEST(TestStealthRequestTRRMode, NestedScopesGiveTheModeOfTheInnermostAndTheOuterOneIsBackWhenItCloses)
 {
-  CStringPrefRestorer proxied("network.trr.stealth.contexts");
+  CStringPrefRestorer proxied("network.trr.stealth.roads");
   PrefRestorer globalMode("network.trr.mode");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_NATIVEONLY)), NS_OK);
   nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
   ASSERT_TRUE(dns);
@@ -238,12 +238,12 @@ TEST(TestStealthRequestTRRMode, NestedScopesGiveTheModeOfTheInnermostAndTheOuter
 // TRRService::GetRequestTimeout the service reads its global mode and answers network.trr.request_timeout_ms (1111) instead of 2222.
 TEST(TestStealthRequestTRRMode, TheTimeoutOfTheDoHRequestOfARecordOfTheSessionIsTheOneOfTheModeTRROnly)
 {
-  CStringPrefRestorer proxied("network.trr.stealth.contexts");
+  CStringPrefRestorer proxied("network.trr.stealth.roads");
   PrefRestorer globalMode("network.trr.mode");
   PrefRestorer timeout("network.trr.request_timeout_ms");
   PrefRestorer timeoutTRROnly("network.trr.request_timeout_mode_trronly_ms");
   BoolPrefRestorer strict("network.trr.strict_native_fallback");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_NATIVEONLY)), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.request_timeout_ms", 1111), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.request_timeout_mode_trronly_ms", 2222), NS_OK);
@@ -272,12 +272,12 @@ TEST(TestStealthRequestTRRMode, TheTimeoutOfTheDoHRequestOfARecordOfTheSessionIs
 // of the record and not the context would give 2222 for the first.
 TEST(TestStealthRequestTRRMode, ARecordThatIsNotTheSessionsAndNoScopeKeepTheTimeoutOfTheGlobalMode)
 {
-  CStringPrefRestorer proxied("network.trr.stealth.contexts");
+  CStringPrefRestorer proxied("network.trr.stealth.roads");
   PrefRestorer globalMode("network.trr.mode");
   PrefRestorer timeout("network.trr.request_timeout_ms");
   PrefRestorer timeoutTRROnly("network.trr.request_timeout_mode_trronly_ms");
   BoolPrefRestorer strict("network.trr.strict_native_fallback");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_NATIVEONLY)), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.request_timeout_ms", 1111), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.request_timeout_mode_trronly_ms", 2222), NS_OK);

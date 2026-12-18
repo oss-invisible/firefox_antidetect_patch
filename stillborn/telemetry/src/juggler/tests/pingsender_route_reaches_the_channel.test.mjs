@@ -135,7 +135,14 @@ function world({ env, dropHooks } = {}) {
   };
 }
 
-const PROXY = { type: 'http', host: 'gw', port: 3128, bypass: ['localhost'] };
+// The proxy record the browser puts in the environment of the task is the record of the session, its road with it.
+const PROXY = {
+  type: 'http', host: 'gw', port: 3128, bypass: ['localhost'],
+  road: {
+    forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
+    exit: { v4: true, v6: false, udp: 'none' },
+  },
+};
 const ENV_WITH_PROXY = JSON.stringify({ proxy: PROXY, prefs: 'P/prefs.js' });
 const ENV_NO_PROXY = JSON.stringify({ proxy: null, prefs: 'P/prefs.js' });
 
