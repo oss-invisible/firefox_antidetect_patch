@@ -960,5 +960,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@0ca4b7ae2e2b2786a8d0500fd702d508c5318589",
   "pr": "oss-invisible/firefox_antidetect_patch#133",
   "added": "2026-12-18"
+ },
+ {
+  "test": "tools/tests/test_export_runs_no_test.py::test_the_export_command_writes_once_and_starts_no_test_runner",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`engine.py export` ran tests and checks on the machine that exports (tools/export_gate.py: the Juggler's node tests, the series' pytest and `engine.py check`, hook-locals, births, the cargo floors, the CI scripts' tests, the export commit names) before it wrote anything, and refused to write while one was red, though every one of them runs in the round of the pushed branch or pull request: a test outside GitHub, and an export that needed a Node, a worktree of the whole tree and a quarter of an hour",
+  "fix": "oss-invisible/firefox_antidetect_patch@a74be7bbdb5a28b83da51c7a24090b151b115d82",
+  "pr": "oss-invisible/firefox_antidetect_patch#PR3",
+  "added": "2026-12-18"
  }
 ]
