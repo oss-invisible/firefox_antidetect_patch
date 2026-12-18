@@ -13,6 +13,7 @@
 
 #include "gtest/gtest.h"
 
+#include <stdint.h>
 #include <string.h>
 #include <utility>
 
@@ -25,6 +26,7 @@
 #include "nsDirectoryServiceDefs.h"
 #include "nsDirectoryServiceUtils.h"
 #include "nsIFile.h"
+#include "nsIMemoryReporter.h"
 #include "nsIObserverService.h"
 #include "nsString.h"
 #include "nsTArray.h"
@@ -34,6 +36,33 @@ namespace {
 // A multiple of 4: JS::IsTranscodingBytecodeOffsetAligned.
 constexpr size_t kStealthPayloadSize = 4096;
 }  // namespace
+
+// Keeps what the memory reporter reports for the path of the written cache: how
+// many times it is reported, and the last amount.
+class StealthReportCatcher final : public nsIHandleReportCallback {
+ public:
+  NS_DECL_ISUPPORTS
+
+  NS_IMETHOD Callback(const nsACString& aProcess, const nsACString& aPath,
+                      int32_t aKind, int32_t aUnits, int64_t aAmount,
+                      const nsACString& aDescription,
+                      nsISupports* aData) override {
+    if (aPath.EqualsLiteral(
+            "explicit/script-preloader/non-heap/memmapped-written-cache")) {
+      mCount++;
+      mAmount = aAmount;
+    }
+    return NS_OK;
+  }
+
+  uint32_t mCount = 0;
+  int64_t mAmount = -1;
+
+ private:
+  ~StealthReportCatcher() = default;
+};
+
+NS_IMPL_ISUPPORTS(StealthReportCatcher, nsIHandleReportCallback)
 
 namespace mozilla {
 
@@ -137,6 +166,18 @@ struct StealthScriptCacheTest {
     return NS_SUCCEEDED(rv) && ok;
   }
 
+  // The main-thread step of the adoption (first statement of
+  // CacheWriteComplete), for aCache and its child cache.
+  static void AdoptOnMainThread(ScriptPreloader* aCache) {
+    aCache->StealthAdoptWrittenCache();
+  }
+
+  // Marks the entry as one whose off-thread decode has not finished.
+  static void SetReadyToExecute(ScriptPreloader* aCache, const char* aCachePath,
+                                bool aReady) {
+    aCache->mScripts.Get(nsCString(aCachePath))->mReadyToExecute = aReady;
+  }
+
   // The entry of a cache path; null if there is none. Its type is private to
   // ScriptPreloader, callers name it with auto.
   static auto* Entry(ScriptPreloader* aCache, const char* aCachePath) {
@@ -146,6 +187,17 @@ struct StealthScriptCacheTest {
   // The mapping of the file this session wrote.
   static const loader::AutoMemMap& WrittenMapping(ScriptPreloader* aCache) {
     return aCache->mStealthWrittenCacheData;
+  }
+
+  // What the memory reporter says about the written cache: runs the public
+  // CollectReports of the instance, the product path through the hook. Returns
+  // how many times the path was reported; *aAmount is the last amount.
+  static uint32_t ReportedWrittenCacheSize(ScriptPreloader* aCache,
+                                           int64_t* aAmount) {
+    RefPtr<StealthReportCatcher> catcher = new StealthReportCatcher();
+    EXPECT_TRUE(NS_SUCCEEDED(aCache->CollectReports(catcher, nullptr, false)));
+    *aAmount = catcher->mAmount;
+    return catcher->mCount;
   }
 };
 
@@ -188,6 +240,7 @@ class StealthScriptCache : public ::testing::Test {
 
   // The mCacheData the constructor takes; never initialized.
   loader::AutoMemMap mCacheData;
+  loader::AutoMemMap mChildCacheData;
   nsCOMPtr<nsIFile> mDir;
   nsTArray<RefPtr<ScriptPreloader>> mInstances;
 };
@@ -221,4 +274,130 @@ TEST_F(StealthScriptCache, TheSaveThreadLeavesTheEntriesToTheMainThread) {
   EXPECT_EQ(entry->Range().length(), kStealthPayloadSize);
   EXPECT_EQ(0, memcmp(entry->Range().begin().get(), payload.Elements(),
                       kStealthPayloadSize));
+}
+
+// Whether [aBegin, aBegin + aLength) lies inside the mapping.
+static bool StealthInsideMapping(const loader::AutoMemMap& aMapping,
+                                 const uint8_t* aBegin, size_t aLength) {
+  if (!aMapping.initialized()) {
+    return false;
+  }
+  const uint8_t* begin = aMapping.get<uint8_t>().get();
+  return aBegin >= begin && aBegin + aLength <= begin + aMapping.size();
+}
+
+// The main thread adopts the written file of the parent cache and of its child
+// cache (the child has no Run of its own: Run writes both and dispatches
+// CacheWriteComplete once), leaves alone the entry whose off-thread decode is
+// pending, and a second call changes nothing. The memory reporter reports the
+// written mapping of a cache as 0 while the save thread has mapped the file but
+// the main thread has not adopted it, and as the size of that cache's own
+// mapping after the adoption, the same after a second call.
+TEST_F(StealthScriptCache, TheMainThreadAdoptsTheWrittenCacheOfBothCaches) {
+  ScriptPreloader* parent = NewCache(&mCacheData, u"scriptCache"_ns);
+  ScriptPreloader* child = NewCache(&mChildCacheData, u"scriptCache-child"_ns);
+  StealthScriptCacheTest::SetChildCache(parent, child);
+
+  nsTArray<uint8_t> payload1 = StealthScriptCacheTest::MakePayload(1);
+  nsTArray<uint8_t> payload2 = StealthScriptCacheTest::MakePayload(2);
+  nsTArray<uint8_t> payload3 = StealthScriptCacheTest::MakePayload(3);
+  StealthScriptCacheTest::AddHeapEntry(parent, "chrome://stealth/e1.js",
+                                       payload1);
+  StealthScriptCacheTest::AddHeapEntry(parent, "chrome://stealth/e2.js",
+                                       payload2);
+  StealthScriptCacheTest::AddHeapEntry(child, "chrome://stealth/e3.js",
+                                       payload3);
+  StealthScriptCacheTest::SetDataPrepared(parent);
+  StealthScriptCacheTest::SetDataPrepared(child);
+
+  EXPECT_TRUE(StealthScriptCacheTest::WriteOnSaveThread(parent, child));
+  ASSERT_TRUE(StealthScriptCacheTest::WrittenMapping(parent).initialized());
+  ASSERT_TRUE(StealthScriptCacheTest::WrittenMapping(child).initialized());
+
+  // Mapped by the save thread, not adopted yet: reported once, as 0. The
+  // mappings are not empty, so 0 is not the size of nothing.
+  const int64_t parentSize =
+      StealthScriptCacheTest::WrittenMapping(parent).size();
+  const int64_t childSize =
+      StealthScriptCacheTest::WrittenMapping(child).size();
+  ASSERT_GT(parentSize, 0);
+  ASSERT_GT(childSize, 0);
+  int64_t reported = -1;
+  EXPECT_EQ(1u,
+            StealthScriptCacheTest::ReportedWrittenCacheSize(parent, &reported));
+  EXPECT_EQ(0, reported);
+  EXPECT_EQ(1u,
+            StealthScriptCacheTest::ReportedWrittenCacheSize(child, &reported));
+  EXPECT_EQ(0, reported);
+
+  auto* e1 = StealthScriptCacheTest::Entry(parent, "chrome://stealth/e1.js");
+  auto* e2 = StealthScriptCacheTest::Entry(parent, "chrome://stealth/e2.js");
+  auto* e3 = StealthScriptCacheTest::Entry(child, "chrome://stealth/e3.js");
+  ASSERT_TRUE(e1);
+  ASSERT_TRUE(e2);
+  ASSERT_TRUE(e3);
+
+  // Before the main-thread step all three are still heap.
+  EXPECT_TRUE(e1->HasArray());
+  EXPECT_TRUE(e2->HasArray());
+  EXPECT_TRUE(e3->HasArray());
+  EXPECT_FALSE(e1->IsMemMapped());
+  EXPECT_FALSE(e2->IsMemMapped());
+  EXPECT_FALSE(e3->IsMemMapped());
+
+  // e2 has an off-thread decode still pending.
+  StealthScriptCacheTest::SetReadyToExecute(parent, "chrome://stealth/e2.js",
+                                            false);
+  StealthScriptCacheTest::AdoptOnMainThread(parent);
+
+  ASSERT_TRUE(e1->IsMemMapped());
+  ASSERT_TRUE(e1->HasRange());
+  EXPECT_TRUE(StealthInsideMapping(
+      StealthScriptCacheTest::WrittenMapping(parent),
+      e1->Range().begin().get(), e1->Range().length()));
+  EXPECT_EQ(e1->Range().length(), kStealthPayloadSize);
+  EXPECT_EQ(0, memcmp(e1->Range().begin().get(), payload1.Elements(),
+                      kStealthPayloadSize));
+  EXPECT_TRUE(e1->mStencil.get() == nullptr);
+
+  ASSERT_TRUE(e3->IsMemMapped());
+  ASSERT_TRUE(e3->HasRange());
+  EXPECT_TRUE(StealthInsideMapping(
+      StealthScriptCacheTest::WrittenMapping(child),
+      e3->Range().begin().get(), e3->Range().length()));
+  EXPECT_EQ(e3->Range().length(), kStealthPayloadSize);
+  EXPECT_EQ(0, memcmp(e3->Range().begin().get(), payload3.Elements(),
+                      kStealthPayloadSize));
+  EXPECT_TRUE(e3->mStencil.get() == nullptr);
+
+  // Adopted: each cache reports the size of its own mapping.
+  EXPECT_EQ(1u,
+            StealthScriptCacheTest::ReportedWrittenCacheSize(parent, &reported));
+  EXPECT_EQ(parentSize, reported);
+  EXPECT_EQ(1u,
+            StealthScriptCacheTest::ReportedWrittenCacheSize(child, &reported));
+  EXPECT_EQ(childSize, reported);
+
+  ASSERT_FALSE(e2->IsMemMapped());
+  ASSERT_TRUE(e2->HasArray());
+  ASSERT_TRUE(e2->HasRange());
+  EXPECT_EQ(e2->Range().begin().get(), e2->Array().Elements());
+
+  // A second call changes nothing.
+  const uint8_t* e1Begin = e1->Range().begin().get();
+  StealthScriptCacheTest::AdoptOnMainThread(parent);
+  ASSERT_TRUE(e1->IsMemMapped());
+  ASSERT_TRUE(e1->HasRange());
+  EXPECT_EQ(e1->Range().begin().get(), e1Begin);
+  ASSERT_FALSE(e2->IsMemMapped());
+  ASSERT_TRUE(e2->HasArray());
+  ASSERT_TRUE(e2->HasRange());
+  EXPECT_EQ(e2->Range().begin().get(), e2->Array().Elements());
+
+  EXPECT_EQ(1u,
+            StealthScriptCacheTest::ReportedWrittenCacheSize(parent, &reported));
+  EXPECT_EQ(parentSize, reported);
+  EXPECT_EQ(1u,
+            StealthScriptCacheTest::ReportedWrittenCacheSize(child, &reported));
+  EXPECT_EQ(childSize, reported);
 }
