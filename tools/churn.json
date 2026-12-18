@@ -928,7 +928,23 @@
    "which": []
   },
   {
+   "key": "H|automation/pipe|toolkit/xre/nsWindowsWMain.cpp||edeb44e37a4a",
+   "folder": "automation/pipe",
+   "file": "toolkit/xre/nsWindowsWMain.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|automation/pipe|toolkit/xre/nsWindowsWMain.cpp|int wmain(int argc, WCHAR** argv) {|07f4bb0e1c0d",
+   "folder": "automation/pipe",
+   "file": "toolkit/xre/nsWindowsWMain.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|automation/pipe|toolkit/xre/nsWindowsWMain.cpp|static void FreeAllocStrings(int argc, char** argv) {|07f4bb0e1c0d",
    "folder": "automation/pipe",
    "file": "toolkit/xre/nsWindowsWMain.cpp",
    "hunk": 2,
@@ -6258,6 +6274,14 @@
    "which": []
   },
   {
+   "key": "H|network/doh|modules/libpref/init/StaticPrefList.yaml||bf6a1d26b659",
+   "folder": "network/doh",
+   "file": "modules/libpref/init/StaticPrefList.yaml",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|network/doh|netwerk/base/TRRLoadInfo.cpp||a133e02b5273",
    "folder": "network/doh",
    "file": "netwerk/base/TRRLoadInfo.cpp",
@@ -6364,6 +6388,14 @@
   },
   {
    "key": "H|network/doh|netwerk/dns/moz.build|EXPORTS.mozilla.net += [|ab1d750c6236",
+   "folder": "network/doh",
+   "file": "netwerk/dns/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/dns/moz.build|UNIFIED_SOURCES += [|c0a158df7a47",
    "folder": "network/doh",
    "file": "netwerk/dns/moz.build",
    "hunk": 1,
@@ -6647,6 +6679,16 @@
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|9be15e795ddb",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|f441dff4a69e",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/moz.build",
    "hunk": 1,

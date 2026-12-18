@@ -72,6 +72,15 @@
   "function": "",
   "kind": "rewrite",
   "form": "declared-value",
+  "line": "  value: 30000  # STEALTH-HOOK(network/doh)",
+  "removed": "  value: 1500",
+  "test": "node:juggler/tests/a_proxied_doh_lookup_has_the_trr_only_timeout.test.mjs#the hook is on the value line of the pref of Mozilla, which is declared nowhere else"
+ },
+ {
+  "file": "modules/libpref/init/StaticPrefList.yaml",
+  "function": "",
+  "kind": "rewrite",
+  "form": "declared-value",
   "line": "  value: false  # STEALTH-HOOK(network/doh)",
   "removed": "  value: true",
   "test": "node:juggler/tests/etc_hosts_exclusion_is_off.test.mjs#with network.trr.exclude-etc-hosts=false the hosts file is never read"
@@ -212,6 +221,14 @@
   "form": "guard",
   "line": "  if (StealthRequestTRRMode(aMode)) return NS_OK;  // STEALTH-HOOK(network/doh)",
   "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
+ },
+ {
+  "file": "netwerk/dns/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"StealthSessionResolver.cpp\", \"StealthTRRRequest.cpp\"]  # STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthTRRContext.TheRequestOfAContextGivesItsChannelTheContext"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
@@ -462,6 +479,14 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"StealthConnectTarget.cpp\", \"StealthTunnelSpeculation.cpp\"]  # STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.TheConnectNamesTheLiteralTheNameStaysEverywhereElse"
+ },
+ {
+  "file": "netwerk/protocol/http/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"StealthConnectTarget.cpp\"]  # STEALTH-HOOK(network/doh)",
   "test": "gtest:StealthConnectTarget.TheConnectNamesTheLiteralTheNameStaysEverywhereElse"
  },
  {
