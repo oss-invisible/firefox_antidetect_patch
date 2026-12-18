@@ -325,6 +325,7 @@
  "netwerk/socket/nsSOCKSIOLayer.cpp|network/ipv6-literal": 2,
  "netwerk/socket/nsSOCKSIOLayer.cpp|network/proxy-udp": 3,
  "netwerk/test/gtest/moz.build|network/socks": 1,
+ "netwerk/test/moz.build|network/doh": 1,
  "python/mozbuild/mozbuild/backend/recursivemake.py|platform/build-tools": 3,
  "python/mozbuild/mozbuild/frontend/data.py|platform/build-tools": 2,
  "python/mozbuild/mozbuild/jar.py|platform/build-tools": 3,

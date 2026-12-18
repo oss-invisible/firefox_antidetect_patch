@@ -659,6 +659,18 @@ index f64b29316e08d04472e4005e9adfe7131f687534..ac9435c430ccbb047149e203232ed407
  
    nsresult mStatus{NS_OK};
  
+diff --git a/netwerk/test/moz.build b/netwerk/test/moz.build
+index 524e113e34f48f0a91ecc5d99bd275a639670c89..5a8a0b3a4312040e0982eb4f579edf0f1d13dd0d 100644
+--- a/netwerk/test/moz.build
++++ b/netwerk/test/moz.build
+@@ -21,6 +21,7 @@ XPCSHELL_TESTS_MANIFESTS += [
+     "unit/xpcshell.toml",
+     "unit_ipc/xpcshell.toml",
+ ]
++XPCSHELL_TESTS_MANIFESTS += ["unit/xpcshell-stealth.toml"]  # STEALTH-HOOK(network/doh)
+ 
+ TESTING_JS_MODULES += [
+     "browser/cookie_filtering_helper.sys.mjs",
 diff --git a/security/manager/ssl/nsNSSCallbacks.cpp b/security/manager/ssl/nsNSSCallbacks.cpp
 index 3602ab2a31330263af2c8d4b5a2e7d635dc80486..d6c78f94c33309927adc939867d7fec15cd590d8 100644
 --- a/security/manager/ssl/nsNSSCallbacks.cpp
