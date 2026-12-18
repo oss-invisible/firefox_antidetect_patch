@@ -23,6 +23,7 @@ network/doh
 network/ipv6-literal
 network/proxy
 network/proxy-udp
+network/route
 network/socks
 automation/bypass-csp
 automation/docshell-attrs

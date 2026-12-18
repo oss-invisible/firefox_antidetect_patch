@@ -264,6 +264,7 @@
  "netwerk/base/TRRLoadInfo.h|network/doh": 1,
  "netwerk/base/moz.build|automation/navigation": 1,
  "netwerk/base/moz.build|network/ipv6-literal": 1,
+ "netwerk/base/moz.build|network/route": 1,
  "netwerk/base/moz.build|network/socks": 1,
  "netwerk/base/nsILoadInfo.idl|automation/navigation": 1,
  "netwerk/base/nsINetworkInterceptController.idl|automation/network-interception": 2,

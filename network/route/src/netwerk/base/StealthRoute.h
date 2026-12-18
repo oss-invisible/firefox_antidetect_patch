@@ -1,0 +1,175 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#ifndef mozilla_net_StealthRoute_h
+#define mozilla_net_StealthRoute_h
+
+#include <stdint.h>
+
+#include "mozilla/Maybe.h"
+#include "nsStringFwd.h"
+
+namespace mozilla::net {
+
+/**
+ * How a destination is reached through a road. This file is the one place that
+ * says it; the code that connects, that resolves and that sends a request asks
+ * StealthRouteFor and does what it answers, and no other place re-derives a
+ * part of it from a pref, a proxy type or a family.
+ *
+ * A ROAD is the record the core measures for one proxy, or for the direct line
+ * of the machine: which forms of destination the proxy accepts in a tunnel (a
+ * name, an address, the port 80) and what the exit behind it has (IPv4, IPv6,
+ * UDP). The roads of a browser travel in one value, the registry of the roads
+ * (StealthRoadFrom): one entry for the browser as a whole and one for each
+ * context that has a proxy of its own. A road is a fact of the proxy, measured
+ * once; nothing here guesses it from the destination that happens to be asked
+ * for.
+ *
+ * THE RULE. With no proxy (the direct line, as the retail Firefox) the system
+ * resolves, nothing waits for a lookup of ours, the proxy receives nothing,
+ * the families are those of the line, and datagrams go. With a proxy:
+ *  - The names are resolved by the session's own resolver (DNS over HTTPS), so
+ *    the lookup is the one the declared line makes and not one of the host.
+ *  - The proxy may receive an address of a family only when the road accepts
+ *    addresses and the exit has that family: an IPv6 address is never sent to
+ *    an exit that has no IPv6, nor an IPv4 one to an exit that has no IPv4.
+ *  - The families are those of the exit.
+ *  - Datagrams go only through a SOCKS5 relay and only when the line has UDP
+ *    whole; any other proxy, or a line with none, carries none, and nothing
+ *    ever goes outside the proxy.
+ *  - A request to an http:// URL goes to an HTTP proxy in Mozilla's absolute
+ *    form (the request line carries the whole URL) when the road refuses a
+ *    tunnel to port 80, and in a tunnel to port 80 when the road accepts it.
+ *    SOCKS has no such form: it always tunnels.
+ *  - By what is asked for:
+ *      A name: the connection waits for our own lookup of the name to finish.
+ *        The proxy then receives the name, not an address, when the road does
+ *        not accept an address (the lookup is made and its answer is kept for
+ *        the page, but the proxy is told the name); when the road accepts
+ *        addresses, it receives the address the lookup gave.
+ *      A literal address written in the URL: nothing is looked up and nothing
+ *        waits. The literal goes as it is written. On a road that accepts only
+ *        names the proxy refuses it, and Mozilla's own error stays, as it does
+ *        for any user of such a proxy.
+ *      The DoH server itself: nothing waits, because the channel that carries
+ *        the DoH cannot wait for the DoH. Its bootstrap is one IPv4 literal,
+ *        so the proxy receives that address only when the road accepts
+ *        addresses and the exit has IPv4; an exit with no IPv4, or a road that
+ *        refuses addresses, reaches it by name.
+ *
+ * PER ROAD, NOT PER DESTINATION. Whether the proxy receives a name or an
+ * address for a name is decided by the road and by nothing else: the same
+ * answer on SOCKS and on HTTP CONNECT, for the page's hosts and for any other.
+ * A rule per destination (this host by name, that one by address, according to
+ * what the host is or what it resolved to) would make the proxy see a mix that
+ * no browser sends through that proxy, and a site on the other side of the
+ * proxy can tell. What a road accepts is measured, so the rule only follows it.
+ *
+ * THE DOH SERVER IS A DESTINATION LIKE THE OTHERS. It goes through the same
+ * road by the same rule; what is special is only what it knows about itself:
+ * the DoH has nothing to resolve it with, so it is told by one IPv4 literal
+ * and does not wait. That is why its case is a third value of the destination
+ * and not a branch around the rule: the road decides whether the literal can
+ * be used (the road accepts addresses and the exit has IPv4), and if it
+ * cannot, the name is sent, as it would be for any other name.
+ */
+
+// One road = the record the core measures for one proxy (or the direct line):
+// the forms the proxy accepts, and the exit.
+struct StealthRoad {
+  // The proxy accepts a tunnel to a NAME (SOCKS ATYP 3; HTTP CONNECT host:port).
+  bool mName = false;
+  // The proxy accepts a tunnel to an ADDRESS (SOCKS ATYP 1/4; CONNECT 1.2.3.4:443
+  // or [v6]:443).
+  bool mAddress = false;
+  // The proxy accepts a tunnel to port 80.
+  bool mPort80 = false;
+  // The exit (the line) has IPv4.
+  bool mV4 = false;
+  // The exit has IPv6.
+  bool mV6 = false;
+  // The line has UDP whole (the core's fact); false = none.
+  bool mUdp = false;
+};
+
+/**
+ * The road of a context, from the text of the registry of the roads. Pure, any
+ * thread.
+ *
+ * The grammar is strict, because one writer produces it exactly, so anything
+ * else is malformed:
+ *   value = entry *( ";" entry )   no whitespace anywhere, no empty entry (so
+ *                                  no leading or trailing ";"), and an empty
+ *                                  value is malformed
+ *   entry = key "=" token *( "," token )
+ *   key   = "*" (the road of the browser as a whole: every context with no
+ *           entry of its own) or a decimal uint32 user context id: digits
+ *           only, no sign, no leading zero except "0" itself, at most
+ *           4294967295
+ *   token = name | address | port80 | v4 | v6 | udp, each at most once in an
+ *           entry; each sets the field of the same name (port80 sets mPort80)
+ * An entry has at least one of v4 and v6 (an exit has a family) and at least
+ * one of name and address (a road accepts a form). A key appears at most once
+ * in the value. If any entry is malformed the whole value is malformed and the
+ * answer is Nothing for every id: a value is never read in part.
+ *
+ * Otherwise the answer is the entry whose key is the decimal id of the context;
+ * if there is none, the entry "*"; if there is none either, Nothing.
+ */
+mozilla::Maybe<StealthRoad> StealthRoadFrom(const nsACString& aRoads,
+                                            uint32_t aUserContextId);
+
+enum class StealthRouteProxy : uint8_t { kNone, kHttp, kSocks4, kSocks5 };
+
+/**
+ * The kind of a proxy from Mozilla's proxy type string
+ * (nsIProxyInfo::GetType): "http" and "https" are kHttp, "socks" is kSocks5,
+ * "socks4" is kSocks4, and anything else ("direct", "", unknown) is kNone. The
+ * comparison is exact and case-sensitive. Pure, any thread.
+ */
+StealthRouteProxy StealthRouteProxyOf(const nsACString& aProxyType);
+
+enum class StealthRouteDestination : uint8_t {
+  kName,          // a host name
+  kAddress,       // a literal address written in the URL
+  kTheDoHServer,  // the server of the DoH of the session
+};
+
+enum class StealthRouteResolver : uint8_t {
+  kSystem,      // the resolver of the system, as the retail
+  kSessionDoH,  // the DoH of the session
+};
+
+struct StealthRoute {
+  StealthRouteResolver mResolver = StealthRouteResolver::kSystem;
+  // The connection waits for our own lookup to finish.
+  bool mHoldForLookup = false;
+  // The proxy receives the name (after our lookup), not an address.
+  bool mNameToProxy = false;
+  // The proxy may receive an IPv4 address.
+  bool mAddressV4 = false;
+  // The proxy may receive an IPv6 address.
+  bool mAddressV6 = false;
+  // The families of the line the machine declares.
+  bool mFamilyV4 = false;
+  bool mFamilyV6 = false;
+  // Datagrams go (directly without a proxy, through the SOCKS5 relay with
+  // one); false = none, and never outside the proxy.
+  bool mUdp = false;
+  // An http:// request goes to an HTTP proxy in Mozilla's absolute form
+  // instead of a tunnel to port 80.
+  bool mHttpAbsoluteForm = false;
+};
+
+/**
+ * The one rule of how a destination is reached through a road, as described at
+ * the top of this file. Pure, any thread.
+ */
+StealthRoute StealthRouteFor(StealthRouteProxy aProxy, const StealthRoad& aRoad,
+                             StealthRouteDestination aDestination);
+
+}  // namespace mozilla::net
+
+#endif  // mozilla_net_StealthRoute_h

@@ -1,0 +1,12 @@
+diff --git a/netwerk/base/moz.build b/netwerk/base/moz.build
+index f0952a3c483b46f33981fa94edac6a798bc83474..519903618cb4d7861ab8ab749999cf25d26e7062 100644
+--- a/netwerk/base/moz.build
++++ b/netwerk/base/moz.build
+@@ -258,6 +258,7 @@ UNIFIED_SOURCES += [
+     "TRRLoadInfo.cpp",
+ ]
+ UNIFIED_SOURCES += ["StealthExitFamily.cpp", "StealthIPv6Literal.cpp"]  # STEALTH-HOOK(network/ipv6-literal)
++UNIFIED_SOURCES += ["StealthRoute.cpp"]  # STEALTH-HOOK(network/route)
+ 
+ if CONFIG["FUZZING"]:
+     SOURCES += [

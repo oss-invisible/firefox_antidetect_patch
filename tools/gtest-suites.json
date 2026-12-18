@@ -360,6 +360,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthRoute",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthScaleDeclaration",
   "windows_only": false,
   "linux_only": false

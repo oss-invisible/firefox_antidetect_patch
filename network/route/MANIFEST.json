@@ -1,0 +1,30 @@
+{
+ "modified": [
+  "netwerk/base/moz.build"
+ ],
+ "added": {
+  "netwerk/base/StealthRoute.cpp": "100644",
+  "netwerk/base/StealthRoute.h": "100644",
+  "netwerk/test/gtest/TestStealthRoute.cpp": "100644"
+ },
+ "sha256": {
+  "netwerk/base/StealthRoute.cpp": "469a39410b7e150377c517e009d99b58ac2b9701ef94768be28debabc62d5cc8",
+  "netwerk/base/StealthRoute.h": "bd4f9734578e9e90e5ec9ae5046af3617f6ac31e8d32e8f8d611168ad9353985",
+  "netwerk/test/gtest/TestStealthRoute.cpp": "98e1189ec5d1f5ca351821aa27b45dde58b89a8603fa59d3c72f9ecbf896eecf"
+ },
+ "inventory": [
+  {
+   "file": "netwerk/base/moz.build",
+   "category": "build",
+   "feature": "stealth-route",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "UNIFIED_SOURCES of netwerk/base (StealthRoute.cpp, after the StealthSocksCredentials.cpp line of network/socks)",
+   "notes": "Registers StealthRoute.cpp, which holds the one rule of how a destination is reached through a road: who resolves, whether the connection waits for our lookup, whether the proxy receives a name or an address, the families of the line, UDP whole or none, and the absolute form of http:// on an HTTP proxy."
+  }
+ ]
+}
