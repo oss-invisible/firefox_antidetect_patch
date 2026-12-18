@@ -713,7 +713,10 @@ jobs:
           python -m pytest -q -rs --junitxml=../core-checks.xml \
             tests/test_pref_types.py tests/test_prefs_surface.py \
             tests/test_juggler_contract.py tests/test_juggler_protocol_mirror.py \
-            tests/test_webgl_extensions_follow_the_engine.py
+            tests/test_webgl_extensions_follow_the_engine.py \
+            tests/test_brand_prefs_are_the_cores.py tests/test_first_run_is_declared.py \
+            tests/test_gfx_device_is_declared.py tests/test_webgpu_is_declared.py \
+            tests/test_webrtc_decode_is_declared.py
           python - <<'EOF'
           import sys, xml.etree.ElementTree as ET
           suite = ET.parse("../core-checks.xml").getroot().iter("testsuite")
@@ -722,6 +725,25 @@ jobs:
           print("core checks: %d tests, %d skipped" % (tests, skipped))
           if not tests or skipped:
               print("::error::a core check skipped or none ran: it did not read this tree")
+              sys.exit(1)
+          EOF
+      - name: The core's Xvfb e2e tests (tests/test_headless.py), against this core
+        working-directory: core
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v Xvfb >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q xvfb; }
+          python -m pytest -q -rs -o addopts= -m e2e -p no:cacheprovider --junitxml=../core-xvfb-e2e.xml tests/test_headless.py
+          python - <<'EOF'
+          import sys, xml.etree.ElementTree as ET
+          suite = list(ET.parse("../core-xvfb-e2e.xml").getroot().iter("testsuite"))
+          tests = sum(int(s.get("tests")) for s in suite)
+          skipped = sum(int(s.get("skipped")) for s in suite)
+          failed = sum(int(s.get("failures")) for s in suite)
+          errors = sum(int(s.get("errors")) for s in suite)
+          print("core xvfb e2e: %d tests, %d skipped, %d failed, %d errors" % (tests, skipped, failed, errors))
+          if tests != 6 or skipped or failed or errors:
+              print("::error::the core's Xvfb e2e tests did not all run and pass (6 expected)")
               sys.exit(1)
           EOF
 

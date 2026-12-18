@@ -23,6 +23,8 @@ jobs:
       contents: read
     with:
       wrapper_ref: main
+      # Measurement branch, never merged: the core at this commit, its checks run against the engine source.
+      core_ref: 23d3f37ad8cf17ae0e961913a99666ae1f392d3a
     secrets:
       CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
 
