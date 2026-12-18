@@ -584,5 +584,15 @@
   "decided_by": "the pm, hook line and diff read and approved 2026-12-16 (source 6de5171986), raise granted with the integration of the 75",
   "date": "2026-12-16",
   "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
+ },
+ {
+  "file": "js/xpconnect/loader/ScriptPreloader.h",
+  "from": 3,
+  "to": 4,
+  "folder": "platform/script-cache",
+  "reason": "the line `friend struct StealthScriptCacheTest;` that gives the gtest of the folder the private state of ScriptPreloader, like the Stealth friends of the series; no logic",
+  "decided_by": "the pm, hook lines and diff of the source read and approved 2026-12-18 (source d4b6238c4a), raise granted with the fix of the script cache for the 75",
+  "date": "2026-12-18",
+  "test": "gtest:StealthScriptCache.TheSaveThreadLeavesTheEntriesToTheMainThread"
  }
 ]

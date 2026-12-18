@@ -8179,7 +8179,7 @@
    "which": []
   },
   {
-   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.h|class ScriptPreloader : public nsIObserver,|03fce59678c7",
+   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.h|class ScriptPreloader : public nsIObserver,|8549f486042f",
    "folder": "platform/script-cache",
    "file": "js/xpconnect/loader/ScriptPreloader.h",
    "hunk": 1,
@@ -8187,7 +8187,7 @@
    "which": []
   },
   {
-   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.h|class ScriptPreloader : public nsIObserver,|31a2c6132934",
+   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.h|class ScriptPreloader : public nsIObserver,|03fce59678c7",
    "folder": "platform/script-cache",
    "file": "js/xpconnect/loader/ScriptPreloader.h",
    "hunk": 2,
@@ -8195,10 +8195,26 @@
    "which": []
   },
   {
-   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.h|class ScriptPreloader : public nsIObserver,|c5fe66a51453",
+   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.h|class ScriptPreloader : public nsIObserver,|31a2c6132934",
    "folder": "platform/script-cache",
    "file": "js/xpconnect/loader/ScriptPreloader.h",
    "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.h|class ScriptPreloader : public nsIObserver,|c5fe66a51453",
+   "folder": "platform/script-cache",
+   "file": "js/xpconnect/loader/ScriptPreloader.h",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/script-cache|js/xpconnect/loader/moz.build|LOCAL_INCLUDES += [|f53045cd92f0",
+   "folder": "platform/script-cache",
+   "file": "js/xpconnect/loader/moz.build",
+   "hunk": 1,
    "churn": 0,
    "which": []
   },
