@@ -982,5 +982,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@dee964d9e95e6e0e67a9181415f6bad7334207fe",
   "pr": "oss-invisible/firefox_antidetect_patch#135",
   "added": "2026-12-19"
+ },
+ {
+  "test": "tools/tests/test_export_writes_the_series.py::test_an_export_that_stops_after_it_began_to_write_says_the_checkout_is_written_in_part_and_how_to_take_it_back",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`engine.py export` wrote straight into the checkout, and a stop after its first write left the folders, SERIES and UPSTREAM.json written in part without a word about it, where the gate it replaced wrote into a copy that was thrown away on a stop",
+  "fix": "oss-invisible/firefox_antidetect_patch@c12e1b3035e55735c819dbcd103b2d5a9d75db78",
+  "pr": "oss-invisible/firefox_antidetect_patch#135",
+  "added": "2026-12-19"
  }
 ]
