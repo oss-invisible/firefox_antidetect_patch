@@ -1,59 +1,30 @@
 {
- "modified": [],
- "added": [],
- "sha256": {},
+ "modified": [
+  "toolkit/xre/test/gtest/moz.build"
+ ],
+ "added": {
+  "toolkit/xre/test/gtest/TestStealthWindowsVersion.cpp": "100644"
+ },
+ "sha256": {
+  "toolkit/xre/test/gtest/TestStealthWindowsVersion.cpp": "5178360eece89efdc457fa076ffb94d94f2df34235ffd4081051c3f0c8b38f6f"
+ },
  "inventory": [
-  {
-   "file": "toolkit/modules/WindowsRegistry.sys.mjs",
-   "category": "spoof",
-   "feature": "windows-version-declared",
-   "prefs": [],
-   "hookable": "already-hook",
-   "anchor": "import of StealthWindowsVersion.sys.mjs after Mozilla's imports; WindowsRegistry.readRegKey (first statement)",
-   "notes": "A read of CurrentMajorVersionNumber, CurrentBuildNumber or UBR under HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion answers the declared version of Windows (StealthWindowsVersion.sys.mjs), the same declaration the PEB of the process carries; every other read is Mozilla's.",
-   "verifier": {
-    "changed": [],
-    "why": "Written from the diff against the tag."
-   }
-  },
-  {
-   "file": "toolkit/modules/moz.build",
-   "category": "build",
-   "feature": "windows-version-declared",
-   "prefs": [],
-   "hookable": "already-hook",
-   "anchor": "EXTRA_JS_MODULES, a line of ours after Mozilla's list",
-   "notes": "Ships StealthWindowsVersion.sys.mjs, the module WindowsRegistry.sys.mjs reads the declared version from.",
-   "verifier": {
-    "changed": [],
-    "why": "Written from the diff against the tag."
-   }
-  },
-  {
-   "file": "toolkit/xre/nsWindowsWMain.cpp",
-   "category": "spoof",
-   "feature": "windows-version-declared",
-   "prefs": [],
-   "hookable": "already-hook",
-   "anchor": "include of StealthWindowsVersion.h; wmain (first statement)",
-   "notes": "The version of Windows is born declared at wmain of every process: StealthDeclareWindowsVersion writes the declared major, minor and build into the PEB before any code reads them, so RtlGetVersion, GetVersionExW, VerifyVersionInfoW and NSPR read the declaration; with no declaration the process keeps the kernel's version, and with the engine on the declaration gate refuses that launch (platform/declaration-gate).",
-   "verifier": {
-    "changed": [],
-    "why": "Written from the diff against the tag."
-   }
-  },
   {
    "file": "toolkit/xre/test/gtest/moz.build",
    "category": "build",
    "feature": "windows-version-declared",
    "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
    "hookable": "already-hook",
    "anchor": "the Windows block of UNIFIED_SOURCES, two lines of ours",
    "notes": "Builds the gtests TestStealthWindowsVersion.cpp and TestStealthWindowsVersionGrammar.cpp (Windows only).",
    "verifier": {
     "changed": [],
     "why": "Written from the diff against the tag."
-   }
+   },
+   "inline_logic_lines": 0
   }
  ]
 }

@@ -6,7 +6,6 @@
 
 #include "TRRQuery.h"
 #include "TRRService.h"
-#include "StealthExitFamily.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/StaticPrefs_network.h"
@@ -110,12 +109,25 @@ static bool HostIsTRRServer(TRRService* aService, const nsACString& aHost) {
          aHost.Equals(serverHost, nsCaseInsensitiveCStringComparator);
 }
 
-nsIDNSService::DNSFlags StealthFlagsFollowSession(
-    const nsACString& aHost, const OriginAttributes& aAttrs,
-    nsIDNSService::DNSFlags aFlags) {
+// What the session does with a lookup. This is the one place that reads the
+// pref and decides; the flags of the host resolver and the choice of the
+// strategy of a channel both follow it.
+enum class StealthLookupRoute {
+  // Not the session's: there is no TRR service in this process, or the name is
+  // the DoH server's own, asked for with "TRR disabled". The flags stay.
+  kNotOurs,
+  // The context has a proxy: DoH only, through its proxy.
+  kSessionDoH,
+  // The context has none: the native resolver, as in retail.
+  kNativeResolver,
+};
+
+static StealthLookupRoute RouteOfLookup(const nsACString& aHost,
+                                        const OriginAttributes& aAttrs,
+                                        nsIDNSService::DNSFlags aFlags) {
   TRRService* service = TRRService::Get();
   if (!service) {
-    return aFlags;
+    return StealthLookupRoute::kNotOurs;
   }
   nsAutoCString contexts;
   {
@@ -124,37 +136,43 @@ nsIDNSService::DNSFlags StealthFlagsFollowSession(
   }
   // Only the DoH request itself asks for "TRR disabled" for the name of its
   // server, so any other request is not worth reading the server's URI for.
-  const bool hostIsTRRServer =
-      (aFlags & nsIDNSService::RESOLVE_TRR_MODE_MASK) ==
+  if ((aFlags & nsIDNSService::RESOLVE_TRR_MODE_MASK) ==
           nsIDNSService::RESOLVE_TRR_DISABLED_MODE &&
-      HostIsTRRServer(service, aHost);
-  return StealthResolverFlags(
-      aFlags, StealthContextHasProxy(aAttrs.mUserContextId, contexts),
-      hostIsTRRServer);
-}
-
-uint16_t StealthLookupFamily(uint16_t aAf, uint16_t aType, bool aExitHasIPv6) {
-  // Every family but IPv4 becomes IPv4, the unspecified one and the IPv6 one of
-  // the AAAA lookup of Happy Eyeballs (RESOLVE_DISABLE_IPV4): a lookup for IPv4
-  // gives A records, and the AAAA request of Happy Eyeballs filters them to
-  // nothing, as it does with the pref.
-  if (!aExitHasIPv6 && aType == nsIDNSService::RESOLVE_TYPE_DEFAULT &&
-      aAf != PR_AF_INET) {
-    return PR_AF_INET;
+      HostIsTRRServer(service, aHost)) {
+    return StealthLookupRoute::kNotOurs;
   }
-  return aAf;
+  return StealthContextHasProxy(aAttrs.mUserContextId, contexts)
+             ? StealthLookupRoute::kSessionDoH
+             : StealthLookupRoute::kNativeResolver;
 }
 
+nsIDNSService::DNSFlags StealthFlagsFollowSession(
+    const nsACString& aHost, const OriginAttributes& aAttrs,
+    nsIDNSService::DNSFlags aFlags) {
+  const StealthLookupRoute route = RouteOfLookup(aHost, aAttrs, aFlags);
+  if (route == StealthLookupRoute::kNotOurs) {
+    return aFlags;
+  }
+  return StealthResolverFlags(aFlags, route == StealthLookupRoute::kSessionDoH,
+                              false);
+}
+
+bool StealthLookupGoesToSessionDoH(const nsACString& aHost,
+                                   const OriginAttributes& aAttrs,
+                                   nsIDNSService::DNSFlags aFlags) {
+  return RouteOfLookup(aHost, aAttrs, aFlags) ==
+         StealthLookupRoute::kSessionDoH;
+}
+
+// The session never restricts the family of a lookup: aType and aAf are the
+// contract of the two lines of hook and are neither read nor written here. Only
+// the request mode is the session's. The gtest
+// TestStealthSessionResolver.AStandardLookupOfAContextWithoutIPv6KeepsItsFamily
+// protects this contract: it fails if the hook ever writes the family.
 void StealthApplySessionFlags(const nsACString& aHost,
                               const OriginAttributes& aAttrs, uint16_t aType,
                               nsIDNSService::DNSFlags* aFlags, uint16_t* aAf) {
   *aFlags = StealthFlagsFollowSession(aHost, aAttrs, *aFlags);
-  // Only a standard lookup has a family to give, and the exit is read only
-  // for the lookup that has one.
-  if (aType == nsIDNSService::RESOLVE_TYPE_DEFAULT && *aAf != PR_AF_INET) {
-    *aAf = StealthLookupFamily(*aAf, aType,
-                               StealthContextHasIPv6(aAttrs.mUserContextId));
-  }
 }
 
 // The reason is a connection failure that the server did not answer and the

@@ -96,24 +96,29 @@ nsIDNSService::DNSFlags StealthFlagsFollowSession(
 
 
 /**
- * The address family a lookup is made for, pure. nsDNSService::GetAFForLookup
- * gives PR_AF_INET to every standard (A/AAAA) lookup when the machine has no
- * IPv6 (the DNS IPv6 switch, a pref), and leaves the family of any other
- * kind of lookup alone (it is 0 there); the answer here is the same, with the
- * fact of the context's exit in place of the pref: a standard lookup of any
- * family but IPv4 (PR_AF_UNSPEC, and PR_AF_INET6 of the AAAA lookup of Happy
- * Eyeballs, which finds the A records a filter then drops) is PR_AF_INET when
- * the exit has no IPv6 (aExitHasIPv6 false), and every other lookup keeps aAf.
+ * Whether the host resolver sends this lookup to the DoH of the session: true
+ * if and only if the hook (StealthFlagsFollowSession) sets the request mode
+ * TRR_ONLY on it as the session's own decision. That holds when there is a TRR
+ * service in the process, the user context of aAttrs is in the list
+ * network.trr.stealth.contexts (StealthContextHasProxy), and the name is not
+ * the DoH server's own asked for with "TRR disabled" (aFlags are the flags of
+ * the lookup). The hook and this function take the decision from one internal
+ * function, so there is one reading of the list. For the code that has to
+ * choose a strategy for a lookup before it enters the resolver. Any thread.
  */
-uint16_t StealthLookupFamily(uint16_t aAf, uint16_t aType, bool aExitHasIPv6);
+bool StealthLookupGoesToSessionDoH(const nsACString& aHost,
+                                   const OriginAttributes& aAttrs,
+                                   nsIDNSService::DNSFlags aFlags);
 
 /**
  * What nsHostResolver::ResolveHost and DetachCallback do first with the flags
- * and the family they were given: the lookup resolves by the proxy of its
- * context (aFlags = StealthFlagsFollowSession(aHost, aAttrs, *aFlags)), and
- * for the family the exit of its context has (*aAf = StealthLookupFamily(*aAf,
- * aType, StealthContextHasIPv6(context))). aType is the record type the
- * lookup asks for.
+ * they were given: the lookup resolves by the proxy of its context (*aFlags =
+ * StealthFlagsFollowSession(aHost, aAttrs, *aFlags)). The session never
+ * narrows the family of a lookup: *aAf is never written, and a lookup asks for
+ * the family its caller gave, as the retail does (TRRQuery asks for A and AAAA).
+ * Whether the exit of the context has IPv6 is a fact of the connection, not of
+ * the lookup. aType and aAf stay in the signature as the contract of the two
+ * lines of the hook, which pass them.
  */
 void StealthApplySessionFlags(const nsACString& aHost,
                               const OriginAttributes& aAttrs, uint16_t aType,

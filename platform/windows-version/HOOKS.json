@@ -1,58 +1,10 @@
 [
  {
-  "file": "toolkit/modules/WindowsRegistry.sys.mjs",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "import { stealthDeclaresWindowsVersionValue, stealthWindowsVersionValue } from \"resource://gre/modules/StealthWindowsVersion.sys.mjs\";  // STEALTH-HOOK(platform/windows-version)",
-  "test": "node:juggler/tests/windows_registry_answers_the_declared_version.test.mjs#the three values of the version are the declared ones"
- },
- {
-  "file": "toolkit/modules/WindowsRegistry.sys.mjs",
-  "function": "export var WindowsRegistry = {",
-  "kind": "add",
-  "form": "guard",
-  "line": "    if (stealthDeclaresWindowsVersionValue(aRoot, aPath, aKey)) { return stealthWindowsVersionValue(aKey); }  // STEALTH-HOOK(platform/windows-version)",
-  "test": "node:juggler/tests/windows_registry_answers_the_declared_version.test.mjs#negative control: without the guard the registry's value is what comes back"
- },
- {
-  "file": "toolkit/modules/moz.build",
-  "function": "EXTRA_JS_MODULES += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "EXTRA_JS_MODULES += [\"StealthWindowsVersion.sys.mjs\"]  # STEALTH-HOOK(platform/windows-version)",
-  "test": "node:juggler/tests/windows_registry_answers_the_declared_version.test.mjs#the three values of the version are the declared ones"
- },
- {
-  "file": "toolkit/xre/nsWindowsWMain.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": "gtest:StealthWindowsVersion.RtlGetVersionGivesTheDeclaredVersion"
- },
- {
-  "file": "toolkit/xre/nsWindowsWMain.cpp",
-  "function": "int wmain(int argc, WCHAR** argv) {",
-  "kind": "add",
-  "form": "notice",
-  "line": "  StealthDeclareWindowsVersion();  // STEALTH-HOOK(platform/windows-version)",
-  "test": "gtest:StealthWindowsVersion.RtlGetVersionGivesTheDeclaredVersion"
- },
- {
   "file": "toolkit/xre/test/gtest/moz.build",
   "function": "if CONFIG[\"OS_TARGET\"] == \"WINNT\":",
   "kind": "add",
   "form": "registration",
   "line": "    UNIFIED_SOURCES += [\"TestStealthWindowsVersion.cpp\"]  # STEALTH-HOOK(platform/windows-version)",
   "test": "gtest:StealthWindowsVersion.NsprGivesTheDeclaredVersion"
- },
- {
-  "file": "toolkit/xre/test/gtest/moz.build",
-  "function": "if CONFIG[\"OS_TARGET\"] == \"WINNT\":",
-  "kind": "add",
-  "form": "registration",
-  "line": "    UNIFIED_SOURCES += [\"TestStealthWindowsVersionGrammar.cpp\"]  # STEALTH-HOOK(platform/windows-version)",
-  "test": "gtest:StealthWindowsVersionGrammar.AMalformedValueWritesNothing"
  }
 ]

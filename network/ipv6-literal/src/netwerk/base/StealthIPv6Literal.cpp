@@ -40,9 +40,6 @@ PRErrorCode StealthIPv6ConnectError(const NetAddr& aAddr, bool aIPv6Disabled) {
 PRErrorCode StealthConnectError(const NetAddr& aAddr,
                                 StealthConnectTarget aTarget,
                                 bool aIPv6Disabled) {
-  if (aTarget == StealthConnectTarget::kBehindSocksProxy) {
-    return 0;
-  }
   if (aTarget == StealthConnectTarget::kDirect &&
       aAddr.raw.family == AF_INET6) {
     const IPv6Addr& ip = aAddr.inet6.ip;
@@ -59,7 +56,17 @@ PRStatus StealthConnect(PRFileDesc* aFd, const NetAddr& aAddr,
                         const PRNetAddr* aPrAddr, PRIntervalTime aTimeout) {
   PRErrorCode error = StealthConnectError(aAddr, aTarget, !aExitHasIPv6);
   if (error) {
-    PR_SetError(error, 0);
+    if (aTarget == StealthConnectTarget::kBehindSocksProxy) {
+      // The SOCKS layer of Mozilla reports a destination its proxy cannot
+      // reach as PR_UNKNOWN_ERROR with the real error in the OS error
+      // (nsSOCKSSocketInfo::HandshakeFinished). nsSocketTransport::
+      // InitiateSocket then takes the error from the OS error and gives
+      // NS_ERROR_CONNECTION_REFUSED, as for a connection with no proxy, and
+      // the proxy is not failed over.
+      PR_SetError(PR_UNKNOWN_ERROR, error);
+    } else {
+      PR_SetError(error, 0);
+    }
     return PR_FAILURE;
   }
   return PR_Connect(aFd, aPrAddr, aTimeout);
@@ -106,11 +113,10 @@ PRConnectFN StealthHopConnect(nsSOCKSSocketInfo*, PRConnectFN) {
   return StealthHopConnectCall;
 }
 
-bool StealthUdpPeerIsUnreachable(const NetAddr& aPeer, bool aDirect,
-                                 bool aExitHasIPv6) {
+bool StealthUdpPeerIsUnreachable(const NetAddr& aPeer, bool aExitHasIPv6) {
   // Only what the OS answers with "no route" is refused: the multicast and the
   // unspecified address answer something else, and the bind does not ask.
-  return aDirect && !aExitHasIPv6 &&
+  return !aExitHasIPv6 &&
          StealthIPv6ConnectError(aPeer, true) == PR_NETWORK_UNREACHABLE_ERROR;
 }
 
@@ -120,13 +126,17 @@ bool StealthUdpPeerRefused(HttpConnectionBase* aConn, const NetAddr& aPeer,
   if (!info) {
     return false;
   }
-  // Behind a proxy, or inside a tunnel, the peer is reached by the proxy; and
-  // only an IPv6 peer is a question of the exit.
-  if (aIsInTunnel || info->UsingProxy() || aPeer.raw.family != AF_INET6) {
+  // Inside a tunnel the peer is the tunnel's, and only an IPv6 peer is a
+  // question of the exit. The peer of a connection to an HTTP/3 proxy (MASQUE)
+  // is the proxy itself (HttpConnectionUDP::Init takes its port), not the
+  // destination behind it, and is not judged. Behind a SOCKS5 proxy the peer is
+  // the destination the proxy would reach, and it is judged like a direct one.
+  if (aIsInTunnel || info->IsHttp3ProxyConnection() ||
+      aPeer.raw.family != AF_INET6) {
     return false;
   }
   return StealthUdpPeerIsUnreachable(
-      aPeer, true,
+      aPeer,
       StealthContextHasIPv6(info->GetOriginAttributes().mUserContextId));
 }
 

@@ -1,0 +1,12 @@
+diff --git a/toolkit/xre/test/gtest/moz.build b/toolkit/xre/test/gtest/moz.build
+index dc33bca3c9c4be17b6b2410140db46a2f4cda777..f554655b9ad9b39a3a74896deb16d75cb2ca904c 100644
+--- a/toolkit/xre/test/gtest/moz.build
++++ b/toolkit/xre/test/gtest/moz.build
+@@ -20,6 +20,7 @@ if CONFIG["OS_TARGET"] == "WINNT":
+     UNIFIED_SOURCES += [
+         "TestAssembleCommandLineWin.cpp",
+     ]
++    UNIFIED_SOURCES += ["TestStealthWindowsVersion.cpp"]  # STEALTH-HOOK(platform/windows-version)
+ 
+ if CONFIG["MOZ_BLOCK_PROFILE_DOWNGRADE"]:
+     UNIFIED_SOURCES += [

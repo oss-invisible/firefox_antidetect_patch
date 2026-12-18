@@ -385,7 +385,7 @@
   "juggler/tests/the_ready_a_page_owes_is_told_once_whatever_ends_its_navigation.test.mjs": "6ce30a797ba667b4ecbf45b05f8edcae74e83b9e3530b23c382227d15003dc4e",
   "juggler/tests/the_ready_of_a_page_leaves_behind_its_main_frame.test.mjs": "1ddbc4974df055a0db88cd6fd3375762e50fe6649e4395a10fb86e57d4d5260b",
   "juggler/tests/the_ready_of_a_page_waits_for_the_document_in_flight.test.mjs": "85b20c2fb130d6c24a2bad4915f2a86b3cc9dea70ca9544eae2e8990618153ad",
-  "juggler/tests/the_resolver_chooses_by_context.test.mjs": "b4aa04bbd57e659cd2dc95f1ff8cf8f19bd071b195915f8227296e0cd3a29271",
+  "juggler/tests/the_resolver_chooses_by_context.test.mjs": "b673150315b1d71a7522d28f0570c84d89f19b94f2652a59008e80d9fef2aca3",
   "juggler/tests/the_safebrowsing_completion_keeps_the_context_of_the_page.test.mjs": "fa1e08a6cc8b6a8d0991d16a4b51a78d2e73e7ddd0527a507017d4c486924700",
   "juggler/tests/the_trace_is_off_unless_asked.test.mjs": "54f03e784bfd5c13746ebb4d3b467a75dbbd2e5c453a571957609283c276d4aa",
   "juggler/tests/the_viewport_resize_puts_the_real_window_on_the_declared_origin.test.mjs": "41d75eb7018305647c4ff2fec751bcf38f5e113b66c77013b7995f9a7efa237c",

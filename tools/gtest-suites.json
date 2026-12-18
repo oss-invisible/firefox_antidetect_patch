@@ -420,6 +420,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthTunnelSpeculation",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthUdpProxyBirth",
   "windows_only": false,
   "linux_only": false
@@ -467,6 +472,11 @@
  },
  {
   "suite": "StealthWindowInputDesktop",
+  "windows_only": true,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthWindowsVersion",
   "windows_only": true,
   "linux_only": false
  },

@@ -150,14 +150,6 @@
   "file": "netwerk/dns/TRR.cpp",
   "function": "nsresult TRR::SendHTTPRequest() {",
   "kind": "add",
-  "form": "scope",
-  "line": "  StealthRequestTRRModeScope trrScope(mRec);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthRequestTRRMode.TheTimeoutOfTheDoHRequestOfARecordOfTheSessionIsTheOneOfTheModeTRROnly"
- },
- {
-  "file": "netwerk/dns/TRR.cpp",
-  "function": "nsresult TRR::SendHTTPRequest() {",
-  "kind": "add",
   "form": "anchor",
   "line": "  if (StealthTRRApplyContext(mOriginSuffix, channel, &rv)) return rv;  // STEALTH-HOOK(network/doh)",
   "test": "gtest:TestStealthTRRContext.TheRequestOfAContextGivesItsChannelTheContext",
@@ -172,55 +164,6 @@
   "line": "      StealthTRRConnInfoUsable(mOriginSuffix, StaticPrefs::network_trr_async_connInfo())) {  // STEALTH-HOOK(network/doh)",
   "removed": "      StaticPrefs::network_trr_async_connInfo()) {",
   "test": "gtest:TestStealthTRRContext.TheCachedConnectionInfoServesOnlyTheDefaultContextBehindThePref"
- },
- {
-  "file": "netwerk/dns/TRRService.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"StealthRequestTRRMode.h\"  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthRequestTRRMode.TheTimeoutOfTheDoHRequestOfARecordOfTheSessionIsTheOneOfTheModeTRROnly"
- },
- {
-  "file": "netwerk/dns/TRRService.cpp",
-  "function": "uint32_t TRRService::GetRequestTimeout() {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "  if (StealthRequestResolverMode(mMode) == nsIDNSService::MODE_TRRONLY) {  // STEALTH-HOOK(network/doh)",
-  "removed": "  if (mMode == nsIDNSService::MODE_TRRONLY) {",
-  "test": "gtest:TestStealthRequestTRRMode.TheTimeoutOfTheDoHRequestOfARecordOfTheSessionIsTheOneOfTheModeTRROnly"
- },
- {
-  "file": "netwerk/dns/moz.build",
-  "function": "EXPORTS.mozilla.net += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "EXPORTS.mozilla.net += [\"StealthRequestTRRMode.h\"]  # STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
- },
- {
-  "file": "netwerk/dns/moz.build",
-  "function": "UNIFIED_SOURCES += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"StealthRequestTRRMode.cpp\", \"StealthSessionResolver.cpp\", \"StealthTRRRequest.cpp\"]  # STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.TheRequestOfAContextGivesItsChannelTheContext"
- },
- {
-  "file": "netwerk/dns/nsDNSService2.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"StealthRequestTRRMode.h\"  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
- },
- {
-  "file": "netwerk/dns/nsDNSService2.cpp",
-  "function": "nsDNSService::GetCurrentTrrMode(nsIDNSService::ResolverMode* aMode) {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthRequestTRRMode(aMode)) return NS_OK;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
  },
  {
   "file": "netwerk/dns/moz.build",
@@ -364,15 +307,6 @@
  },
  {
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
-  "function": "nsresult DnsAndConnectSocket::SetupConn(bool isPrimary, nsresult status) {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "      if (StealthTunnelDrivesConnect(mTransaction, ent->mConnInfo->FirstHopSSL() && !ent->mConnInfo->UsingConnect())) {  // STEALTH-HOOK(network/doh)",
-  "removed": "      if (ent->mConnInfo->FirstHopSSL() && !ent->mConnInfo->UsingConnect()) {",
-  "test": "gtest:StealthTunnelSpeculation.ASpeculativeConnectionThroughAnHttpProxyWritesTheConnectAndTheClientHelloFollowsThe200"
- },
- {
-  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
   "function": "nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(",
   "kind": "rewrite",
   "form": "wrap-expression",
@@ -478,14 +412,6 @@
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"StealthConnectTarget.cpp\", \"StealthTunnelSpeculation.cpp\"]  # STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthConnectTarget.TheConnectNamesTheLiteralTheNameStaysEverywhereElse"
- },
- {
-  "file": "netwerk/protocol/http/moz.build",
-  "function": "UNIFIED_SOURCES += [",
-  "kind": "add",
-  "form": "registration",
   "line": "UNIFIED_SOURCES += [\"StealthConnectTarget.cpp\"]  # STEALTH-HOOK(network/doh)",
   "test": "gtest:StealthConnectTarget.TheConnectNamesTheLiteralTheNameStaysEverywhereElse"
  },
@@ -496,14 +422,6 @@
   "form": "registration",
   "line": "#include \"mozilla/net/StealthTRRContext.h\"  // STEALTH-HOOK(network/doh)",
   "test": "gtest:TestStealthTRRContext.AFailedLookupOfADoHHttpChannelClosesItsCacheEntryAndEndsIt"
- },
- {
-  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
-  "function": "nsresult nsHttpChannel::MaybeUseHTTPSRRForUpgrade(bool aShouldUpgrade,",
-  "kind": "add",
-  "form": "scope",
-  "line": "  StealthRequestTRRModeScope trrScope(this);  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_a_proxied_request_is_upgraded_by_the_https_record_as_retail_in_trr_mode_3_e2e.py::test_a_navigation_to_an_http_origin_with_an_https_record_is_upgraded_behind_a_proxy_as_retail_does"
  },
  {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
@@ -521,31 +439,6 @@
   "form": "guard",
   "line": "  if (StealthChannelResolvesTheOrigin(this, mConnectionInfo)) return nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN;  // STEALTH-HOOK(network/doh)",
   "test": "gtest:StealthConnectTarget.TheDnsStrategyOfAProxyTheBrowserResolvesForIsTheOrigins"
- },
- {
-  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
-  "function": "nsresult nsHttpChannel::BeginConnect() {",
-  "kind": "add",
-  "form": "scope",
-  "line": "  StealthRequestTRRModeScope trrScope(this);  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_e2e.py::test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_does"
- },
- {
-  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
-  "function": "nsresult nsHttpChannel::BeginConnect() {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "      StealthChannelAsksForTheRecordInATunnel(this, mConnectionInfo, !mConnectionInfo->UsingConnect()) && canUseHTTPSRRonNetwork(trrEnabled) &&  // STEALTH-HOOK(network/doh)",
-  "removed": "      !mConnectionInfo->UsingConnect() && canUseHTTPSRRonNetwork(trrEnabled) &&",
-  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
- },
- {
-  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
-  "function": "void nsHttpChannel::MaybeStartDNSPrefetch() {",
-  "kind": "add",
-  "form": "scope",
-  "line": "  StealthRequestTRRModeScope trrScope(this);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
  },
  {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
@@ -660,42 +553,6 @@
   "form": "registration",
   "line": "XPCSHELL_TESTS_MANIFESTS += [\"unit/xpcshell-stealth.toml\"]  # STEALTH-HOOK(network/doh)",
   "test": "xpcshell:netwerk/test/unit/test_stealth_speculative_connect_dns_strategy.js#test_a_context_on_the_list_asks_the_dns_for_its_origin_and_one_outside_it_does_not"
- },
- {
-  "file": "netwerk/protocol/http/nsHttpTransaction.cpp",
-  "function": "void nsHttpTransaction::BootstrapTimings(TimingStruct times) {",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  times = StealthConnectKeepOriginDns(this, times);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "A transaction is given the timings of its connection in one function only: nsHttpTransaction::BootstrapTimings, called by HttpConnectionBase::HandOffConnectPhase when the connection hands it the connect phase. The call rewrites the argument before Mozilla's body copies it into mTimings; the connection does not know the transaction was held for the lookup of its origin, and any place after the copy would let the DNS of the proxy's name land first. The body of BootstrapTimings is the copy itself: there is no quieter line in it."
-  }
- },
- {
-  "file": "netwerk/protocol/http/nsHttpTransaction.h",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"StealthConnectTarget.h\"  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy"
- },
- {
-  "file": "netwerk/protocol/http/nsHttpTransaction.h",
-  "function": "class nsHttpTransaction final : public nsAHttpTransaction,",
-  "kind": "add",
-  "form": "member",
-  "line": "  StealthConnectTiming& StealthConnectTimingOf() { return mStealthConnectTiming; }  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy"
- },
- {
-  "file": "netwerk/protocol/http/nsHttpTransaction.h",
-  "function": "class nsHttpTransaction final : public nsAHttpTransaction,",
-  "kind": "add",
-  "form": "member",
-  "line": "  StealthConnectTiming mStealthConnectTiming;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy"
  },
  {
   "file": "security/manager/ssl/nsNSSCallbacks.cpp",
