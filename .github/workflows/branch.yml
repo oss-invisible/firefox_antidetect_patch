@@ -1,0 +1,89 @@
+# The series' round on every push of a branch that is not main: the same ONE call of checks.yml that series.yml makes, so a branch is judged before anyone
+# opens a pull request. Written by hand and only here (root-only, like series.yml: tools/export_paths.py ROOT_ONLY_WORKFLOWS), never exported.
+#
+# Not on a branch that has an open pull request with base main: series.yml's pull_request trigger is `branches: [main]` and its round already runs on
+# that commit, so a second round would only be the same checks twice. The job `route` asks the API and names the pull request. A pull request opened
+# while this round runs starts its own round on the same commit too: that duplicate is the only one left.
+#
+# Not on a `-red-on-old` branch (latitude/<name>-red-on-old, never merged): it is born before main's newest commits, so `check` against origin/main would be
+# red by construction; its `kind=red-on-old` run of release.yml judges it.
+#
+# The required check `gate` (branch protection on main, app GitHub Actions, strict) comes from series.yml alone. The checks of a called workflow are named
+# "<caller job> / <job>", so these never mix with it; the one verdict here is `verdict`, and nothing requires it. On a push checks.yml runs its push forms:
+# prebuild without --base, and the noreply judge and the export-commit names read by before..after. Tags start nothing here (only branches are filtered).
+name: branch
+on:
+  push:
+    branches-ignore: [main, "gh-readonly-queue/**", "**-red-on-old"]
+
+permissions:
+  contents: read
+
+# A newer push of the same branch replaces the round of the older one: the old commit is not what the branch is any more.
+concurrency:
+  group: branch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Whether a pull request already runs the round on this commit. An API failure is red: it is never read as "no pull request", which would drop
+  # a round or double it without a word.
+  route:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.route.outputs.run }}
+    steps:
+      - name: look for an open pull request with base main from this branch
+        id: route
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          numbers=$(gh api -X GET --paginate "repos/$REPO/pulls" -f state=open -f base=main -f head="$OWNER:$BRANCH" --jq '.[].number' | paste -sd' ' -)
+          if [ -n "$numbers" ]; then
+            echo "the round of the pull request ($numbers) runs on this commit: no second round here"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "no open pull request with base main from this branch: the round runs here"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  checks:
+    needs: route
+    if: needs.route.outputs.run == 'true'
+    uses: ./.github/workflows/checks.yml
+    # actions: read for the job regressions-prove of checks.yml (a gtest: row is proved through the GitHub API); a called workflow holds no more than its caller gives.
+    permissions:
+      actions: read
+      contents: read
+    # No `with`: the wrapper is checks.yml's default (main), pinned once per run by its job core-ref.
+    secrets:
+      CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
+
+  # The one verdict of the workflow. Green when route succeeded and either the pull request round covers the commit (checks skipped) or the checks
+  # succeeded; anything else, a failed route included, is red.
+  verdict:
+    name: verdict
+    needs: [route, checks]
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      ROUTE: ${{ needs.route.result }}
+      RUN: ${{ needs.route.outputs.run }}
+      CHECKS: ${{ needs.checks.result }}
+    steps:
+      - name: refuse unless the round ran green or a pull request covers it
+        run: |
+          echo "route: $ROUTE (run=$RUN)"
+          echo "checks: $CHECKS"
+          test "$ROUTE" = "success"
+          if [ "$RUN" = "false" ]; then
+            test "$CHECKS" = "skipped"
+          else
+            test "$CHECKS" = "success"
+          fi

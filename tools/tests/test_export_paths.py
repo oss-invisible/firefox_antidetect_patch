@@ -45,7 +45,7 @@ def test_pure_is_what_the_export_writes_and_nobody_edits():
 
 def test_own_is_everything_else_and_the_root_only_workflows():
     for path in ("tools/engine.py", "tools/hook-budget-raises.json", "tools/churn.json", "tools/birth-ledger.json", "docs/a.md", "src/a.py", "a/src", "a/srcs/b",
-                 ".github/workflows/series.yml", ".github/workflows/noreply-identity.yml", ".github/other/x.yml", ".github/workflows/sub/x.yml", "a/MANIFEST.jsonl", "FEATURE.md",
+                 ".github/workflows/series.yml", ".github/workflows/branch.yml", ".github/workflows/noreply-identity.yml", ".github/other/x.yml", ".github/workflows/sub/x.yml", "a/MANIFEST.jsonl", "FEATURE.md",
                  "UPSTREAM.json.bak"):
         assert export_paths.kind(path) == export_paths.OWN, path
 

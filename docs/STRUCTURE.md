@@ -198,7 +198,7 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 | `UPSTREAM.json`: `exported_from`, `exported_tree`, and `exported_tree_open` (the same tree without every closed `dest`) when a folder has a `CLOSED.json` | `export` |
 | `<folder>/CLOSED.json` | `python tools/closed.py pin`, from a clean checkout of the private repository; never by hand |
 | `HOOKS.json`: machine fields | `export`, `hooks-list` |
-| `.github/workflows/*.yml` at the root | `export`: copies of `platform/ci/src/.github/workflows/`, except `series.yml` and `noreply-identity.yml`; `check` requires them identical |
+| `.github/workflows/*.yml` at the root | `export`: copies of `platform/ci/src/.github/workflows/`, except `series.yml`, `branch.yml` and `noreply-identity.yml`; `check` requires them identical |
 | `<folder>/FEATURE.md` | `export` creates it once from the inventory; then by hand |
 | `HOOKS.json`: hand fields | By hand |
 | `<folder>/FOLDER.json` | By hand (a folder without a `BACKPORT.json`); `export` never writes or edits it |
@@ -212,7 +212,7 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 | `tools/real-sites-exceptions.json` | By hand, downward only |
 | `tools/hook-budget.json`, `tools/removed-budget.json` | By hand, downward; `shrink-budget` |
 | `tools/hook-debt.json` | `hook-debt` only |
-| `.github/workflows/series.yml`, `.github/workflows/noreply-identity.yml` | By hand |
+| `.github/workflows/series.yml`, `.github/workflows/branch.yml`, `.github/workflows/noreply-identity.yml` | By hand |
 | `AGENTS.md`, `docs/` | By hand |
 
 ## Every change
