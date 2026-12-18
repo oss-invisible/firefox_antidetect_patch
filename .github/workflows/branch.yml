@@ -58,8 +58,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    with:
-      wrapper_ref: main
+    # No `with`: the wrapper is checks.yml's default (main), pinned once per run by its job core-ref.
     secrets:
       CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
 

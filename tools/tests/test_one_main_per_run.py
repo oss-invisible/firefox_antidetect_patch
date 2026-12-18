@@ -51,8 +51,6 @@ RULE = "ci-05-a-candidates-references-are-one-consistent-set"
 EXCEPTIONS: tuple[tuple[str, str, str], ...] = (
     (".github/workflows/series.yml", "wrapper_ref: main",
      "the name handed to checks.yml, whose job core-ref resolves it once to the pinned wrapper commit (wrapper_commit) that every job of checks.yml then reads"),
-    (".github/workflows/branch.yml", "wrapper_ref: main",
-     "the name handed to checks.yml, whose job core-ref resolves it once to the pinned wrapper commit (wrapper_commit) that every job of checks.yml then reads"),
     (".github/workflows/release-closed.yml", "ref: main",
      "a single job started by a release event: it reads main once, so no two jobs of the run can read two mains"),
     ("platform/ci/src/.github/workflows/release-closed.yml", "ref: main",
@@ -315,10 +313,9 @@ def test_the_declared_exceptions_are_green_in_their_own_files_and_stale_on_an_em
     assert [f.form for f in findings(tmp_path / "empty")] == ["stale"] * len(EXCEPTIONS)
 
 
-def test_the_declared_exceptions_are_exactly_the_four_the_decision_allows():
+def test_the_declared_exceptions_are_exactly_the_three_the_decision_allows():
     assert sorted((p, t) for p, t, _ in EXCEPTIONS) == sorted([
         (".github/workflows/series.yml", "wrapper_ref: main"),
-        (".github/workflows/branch.yml", "wrapper_ref: main"),
         (".github/workflows/release-closed.yml", "ref: main"),
         ("platform/ci/src/.github/workflows/release-closed.yml", "ref: main")])
     assert all(reason.strip() for _, _, reason in EXCEPTIONS)
