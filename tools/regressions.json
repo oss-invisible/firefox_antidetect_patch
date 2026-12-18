@@ -711,7 +711,7 @@
   "added": "2026-12-13"
  },
  {
-  "test": "tools/tests/test_export_gate_runs_hook_locals.py::test_the_gate_refuses_a_hook_that_passes_a_local_and_leaves_the_checkout_as_it_was",
+  "test": "tools/tests/test_the_round_runs_hook_locals_and_the_verdict_waits_for_it.py::test_the_round_of_the_real_series_runs_hook_locals_and_the_verdict_waits_for_it",
   "os": [
    "linux",
    "windows"
@@ -719,7 +719,12 @@
   "defect": "the export gate did not run `engine.py hook-locals`: a hook that passed a local of Mozilla's function (C16: StealthConnectDisablesRfc1918(ci, ...) in DnsAndConnectSocket.cpp) left a green export and was refused only by the job rebuilds of the candidate (run 49151618710, job 151201201783)",
   "fix": "oss-invisible/firefox_antidetect_patch@b928f9262b03baffc5c3e6e14c85d2d3601c043a",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
-  "added": "2026-12-13"
+  "added": "2026-12-13",
+  "replaced": {
+   "old": "tools/tests/test_export_gate_runs_hook_locals.py::test_the_gate_refuses_a_hook_that_passes_a_local_and_leaves_the_checkout_as_it_was",
+   "why": "the check moved from the export to the job rebuilds of the pull request round, which gate waits for; this test fixes it there",
+   "pr": "oss-invisible/firefox_antidetect_patch#PR3"
+  }
  },
  {
   "test": "gtest:StealthHandshakeDonePriority.TheCompletionOfADoHConnectionIsServedWhileHighPriorityEventsKeepComing",
@@ -908,7 +913,7 @@
   "added": "2026-12-16"
  },
  {
-  "test": "tools/tests/test_the_export_gate_runs_tools_tests_in_one_process.py::test_no_pytest_command_line_of_tools_asks_for_workers",
+  "test": "tools/tests/test_no_pytest_workers.py::test_no_pytest_command_line_of_tools_asks_for_workers",
   "os": [
    "linux",
    "windows"
@@ -916,7 +921,12 @@
   "defect": "the export gate ran tools/tests with pytest-xdist workers (`python -m pytest -q -n auto ... tools/tests`, tools/export_gate.py), one process per core of the machine that exports, where the series' tests run in one process",
   "fix": "oss-invisible/firefox_antidetect_patch@f2fc304697a18f69570fdfa91f7fe7d9b894d1e8",
   "pr": "oss-invisible/firefox_antidetect_patch#131",
-  "added": "2026-12-17"
+  "added": "2026-12-17",
+  "replaced": {
+   "old": "tools/tests/test_the_export_gate_runs_tools_tests_in_one_process.py::test_no_pytest_command_line_of_tools_asks_for_workers",
+   "why": "the export gate that ran tools/tests is gone; the test that no command line of tools/ asks pytest for workers stays, in a file of its own",
+   "pr": "oss-invisible/firefox_antidetect_patch#PR3"
+  }
  },
  {
   "test": "node:juggler/tests/trr_follows_the_proxies_present.test.mjs",

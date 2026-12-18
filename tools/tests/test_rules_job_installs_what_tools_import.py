@@ -8,7 +8,7 @@ with "No module named 'yaml'", which reads as a broken rule, not a missing packa
     python -m pytest tools/tests
 
 A module nothing imports can still be required: a pytest plugin that a command line asks for (pytest-xdist for `-n`) must be in the lock. The candidate
-45735957970 went red on `rules` when the gate ran `pytest -n auto tools/tests` and the lock had pytest alone, no xdist: the second test reads the pytest command
+45735957970 went red on `rules` when a tool ran `pytest -n auto tools/tests` and the lock had pytest alone, no xdist: the second test reads the pytest command
 lines of tools/ for the flags that need a plugin.
 """
 import ast
@@ -96,8 +96,6 @@ def pytest_plugins_required(lines=None):
 
 
 def test_the_pytest_plugins_the_tools_command_lines_need_are_in_the_lock():
-    gate = [where for where, words in pytest_command_lines().items() if where.startswith("tools/export_gate.py:") and "tools/tests" in words]
-    assert gate, "the scan finds no pytest command line with \"tools/tests\" among its words in tools/export_gate.py: it cannot tell what plugin the gate needs"
     required = pytest_plugins_required()
     missing = sorted((p, w) for p, w in required.items() if p not in rules_job_installs())
     assert not missing, ("the rules job of checks.yml does not install %s, which a pytest command line of tools/ needs: add it to scripts/ci/locks/tools.in, then "
