@@ -723,7 +723,7 @@
   "replaced": {
    "old": "tools/tests/test_export_gate_runs_hook_locals.py::test_the_gate_refuses_a_hook_that_passes_a_local_and_leaves_the_checkout_as_it_was",
    "why": "the check moved from the export to the job rebuilds of the pull request round, which gate waits for; this test fixes it there",
-   "pr": "oss-invisible/firefox_antidetect_patch#PR3"
+   "pr": "oss-invisible/firefox_antidetect_patch#135"
   }
  },
  {
@@ -925,7 +925,7 @@
   "replaced": {
    "old": "tools/tests/test_the_export_gate_runs_tools_tests_in_one_process.py::test_no_pytest_command_line_of_tools_asks_for_workers",
    "why": "the export gate that ran tools/tests is gone; the test that no command line of tools/ asks pytest for workers stays, in a file of its own",
-   "pr": "oss-invisible/firefox_antidetect_patch#PR3"
+   "pr": "oss-invisible/firefox_antidetect_patch#135"
   }
  },
  {
@@ -969,7 +969,7 @@
   ],
   "defect": "`engine.py export` ran tests and checks on the machine that exports (tools/export_gate.py: the Juggler's node tests, the series' pytest and `engine.py check`, hook-locals, births, the cargo floors, the CI scripts' tests, the export commit names) before it wrote anything, and refused to write while one was red, though every one of them runs in the round of the pushed branch or pull request: a test outside GitHub, and an export that needed a Node, a worktree of the whole tree and a quarter of an hour",
   "fix": "oss-invisible/firefox_antidetect_patch@a74be7bbdb5a28b83da51c7a24090b151b115d82",
-  "pr": "oss-invisible/firefox_antidetect_patch#PR3",
+  "pr": "oss-invisible/firefox_antidetect_patch#135",
   "added": "2026-12-18"
  },
  {
@@ -980,7 +980,7 @@
   ],
   "defect": "hook-locals read every function of Mozilla as absent when the tag was not in the source and passed every hook; the export gate refused that and the round's command did not",
   "fix": "oss-invisible/firefox_antidetect_patch@dee964d9e95e6e0e67a9181415f6bad7334207fe",
-  "pr": "oss-invisible/firefox_antidetect_patch#PR3",
+  "pr": "oss-invisible/firefox_antidetect_patch#135",
   "added": "2026-12-19"
  }
 ]
