@@ -971,5 +971,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@a74be7bbdb5a28b83da51c7a24090b151b115d82",
   "pr": "oss-invisible/firefox_antidetect_patch#PR3",
   "added": "2026-12-18"
+ },
+ {
+  "test": "tools/tests/test_hook_locals_command_reads_the_tag.py::test_a_tag_the_source_does_not_have_is_red_not_a_pass",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "hook-locals read every function of Mozilla as absent when the tag was not in the source and passed every hook; the export gate refused that and the round's command did not",
+  "fix": "oss-invisible/firefox_antidetect_patch@dee964d9e95e6e0e67a9181415f6bad7334207fe",
+  "pr": "oss-invisible/firefox_antidetect_patch#PR3",
+  "added": "2026-12-19"
  }
 ]
