@@ -7,6 +7,8 @@
 # would pay the node twice for nothing. This workflow takes the `asset-*` artifacts of the run that built (within the 7 days
 # artifacts are kept), installs the wrapper at wrapper_ref and the core at core_ref, and runs gate.yml: the same gate a build
 # runs, with nothing published (republish.yml, which publishes, is for a release).
+# It also runs the checks (checks.yml) and the named hook tests judge (hook-tests-judge.yml) on the gtests of that build, as published-gate.yml does:
+# the gtests and their filter are read from the `release-plan` artifact of the build run, and the judge is red for a named test that did not pass there.
 #
 # Inputs:
 #   build_run_id : the run whose `asset-*` artifacts to gate (a candidate's, e.g. the one that compiled).
@@ -41,11 +43,13 @@ jobs:
   mains:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: { contents: read }
+    permissions: { actions: read, contents: read }
     outputs:
       series_main: ${{ steps.pins.outputs.series_main }}
       core_main: ${{ steps.pins.outputs.core_main }}
       wrapper_main: ${{ steps.pins.outputs.wrapper_main }}
+      gtests: ${{ steps.plan.outputs.gtests }}
+      gtest_filter: ${{ steps.plan.outputs.gtest_filter }}
     steps:
       - name: The script, from the series (this repository, this commit)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -59,6 +63,39 @@ jobs:
         id: pins
         shell: bash
         run: python3 .series/platform/ci/src/scripts/ci/main_pins.py --series "$GITHUB_REPOSITORY" | tee -a "$GITHUB_OUTPUT"
+      - name: The plan of the build run (its gtests and their filter)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-plan
+          path: release-plan
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
+      - name: The gtests and the filter of that plan
+        id: plan
+        shell: bash
+        run: |
+          python3 - release-plan/release-plan.json <<'PY' | tee -a "$GITHUB_OUTPUT"
+          import json, sys
+          plan = json.load(open(sys.argv[1], encoding="utf-8"))
+          for key in ("gtests", "gtest_filter"):
+              if key not in plan:
+                  sys.exit("release-plan.json has no key " + key)
+              print(key + "=" + str(plan[key]))
+          PY
+
+  # The checks that guard main, as published-gate.yml runs them: the core and the wrapper the gate below uses, at the series of main.
+  checks:
+    needs: mains
+    uses: ./.github/workflows/checks.yml
+    permissions: { actions: read, contents: read }
+    secrets:
+      CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
+    with:
+      wrapper_ref: ${{ (inputs.wrapper_ref == 'main' || inputs.wrapper_ref == '') && needs.mains.outputs.wrapper_main || inputs.wrapper_ref }}
+      core_ref: ${{ (inputs.core_ref == 'main' || inputs.core_ref == '') && needs.mains.outputs.core_main || inputs.core_ref }}
+      series_main: ${{ needs.mains.outputs.series_main }}
+      core_main: ${{ needs.mains.outputs.core_main }}
+      wrapper_main: ${{ needs.mains.outputs.wrapper_main }}
 
   gate:
     needs: mains
@@ -70,6 +107,59 @@ jobs:
       # `main` (the default, or empty) is the main this run pinned, never the name: the gate's jobs check the wrapper and the core out one after another.
       wrapper_ref: ${{ (inputs.wrapper_ref == 'main' || inputs.wrapper_ref == '') && needs.mains.outputs.wrapper_main || inputs.wrapper_ref }}
       core_ref: ${{ (inputs.core_ref == 'main' || inputs.core_ref == '') && needs.mains.outputs.core_main || inputs.core_ref }}
+      series_main: ${{ needs.mains.outputs.series_main }}
+      core_main: ${{ needs.mains.outputs.core_main }}
+      wrapper_main: ${{ needs.mains.outputs.wrapper_main }}
+
+  # THE ARTIFACT `junit-py`, as published-gate.yml puts it together (the python junit of the checks, which the judge below reads).
+  junit-py:
+    name: junit-py
+    needs: [checks, gate]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job's python junit
+        # continue-on-error: an optional download (a job that never got to upload its part leaves none); the judge is red for a named test with no junit
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: junitpart-py-*
+          path: junit-py
+          merge-multiple: true
+      - name: Keep junit-py
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        with:
+          name: junit-py
+          path: junit-py
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Keep junit-py (second attempt)
+        if: always() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junit-py
+          path: junit-py
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
+
+  # THE NAMED HOOK TESTS (candidate mode, no series_ref: this commit's list) on this run's results and on the gtest reports of the build run (reuse_run_id).
+  hook-tests-judge:
+    needs: [mains, checks, gate, junit-py]
+    if: always() && needs.mains.result == 'success'
+    permissions: { actions: read, contents: read }
+    uses: ./.github/workflows/hook-tests-judge.yml
+    with:
+      gtests: ${{ needs.mains.outputs.gtests }}
+      gtest_filter: ${{ needs.mains.outputs.gtest_filter }}
+      reuse_run_id: ${{ inputs.build_run_id }}
+      core_ref: ${{ (inputs.core_ref == 'main' || inputs.core_ref == '') && needs.mains.outputs.core_main || inputs.core_ref }}
+      wrapper_commit: ${{ (inputs.wrapper_ref == 'main' || inputs.wrapper_ref == '') && needs.mains.outputs.wrapper_main || inputs.wrapper_ref }}
       series_main: ${{ needs.mains.outputs.series_main }}
       core_main: ${{ needs.mains.outputs.core_main }}
       wrapper_main: ${{ needs.mains.outputs.wrapper_main }}
