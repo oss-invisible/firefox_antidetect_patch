@@ -5,13 +5,16 @@
 # that commit, so a second round would only be the same checks twice. The job `route` asks the API and names the pull request. A pull request opened
 # while this round runs starts its own round on the same commit too: that duplicate is the only one left.
 #
+# Not on a `-red-on-old` branch (latitude/<name>-red-on-old, never merged): it is born before main's newest commits, so `check` against origin/main would be
+# red by construction; its `kind=red-on-old` run of release.yml judges it.
+#
 # The required check `gate` (branch protection on main, app GitHub Actions, strict) comes from series.yml alone. The checks of a called workflow are named
 # "<caller job> / <job>", so these never mix with it; the one verdict here is `verdict`, and nothing requires it. On a push checks.yml runs its push forms:
 # prebuild without --base, and the noreply judge and the export-commit names read by before..after. Tags start nothing here (only branches are filtered).
 name: branch
 on:
   push:
-    branches-ignore: [main, "gh-readonly-queue/**"]
+    branches-ignore: [main, "gh-readonly-queue/**", "**-red-on-old"]
 
 permissions:
   contents: read

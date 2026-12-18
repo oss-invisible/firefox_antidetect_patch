@@ -3,10 +3,12 @@ on a push of a branch that is not main and has no open pull request with base ma
 
 branch.yml is written by hand and only at the root (ROOT_ONLY_WORKFLOWS: the export neither copies nor deletes it). This test is red when it is missing, when it
 runs on anything but a push of a branch other than main, when a newer push does not replace the older round, when the call of checks.yml is not behind the
-route, or when the verdict does not wait for both.
+route, or when the verdict does not wait for both. It is also red when a push of a -red-on-old branch (born before main's newest commits, so check against
+origin/main is red by construction) is not ignored.
 
     python -m pytest tools/tests
 """
+import re
 import sys
 from pathlib import Path
 
@@ -60,3 +62,29 @@ def test_the_one_verdict_waits_for_the_route_and_the_checks_and_always_runs():
     verdict = _load()["jobs"]["verdict"]
     assert verdict["needs"] == ["route", "checks"]
     assert verdict["if"] == "always()"
+
+
+def _filter_regex(pattern):
+    """GitHub's filter rules: ** matches any characters including /, * any characters but /."""
+    out, i = [], 0
+    while i < len(pattern):
+        if pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile("".join(out) + r"\Z")
+
+
+def test_a_red_on_old_branch_starts_no_round():
+    doc = _load()
+    ignored = doc.get(True, doc.get("on"))["push"]["branches-ignore"]   # PyYAML reads the key `on` as True
+    assert "**-red-on-old" in ignored, "a -red-on-old branch is born before main's newest commits: check against origin/main is red by construction"
+    pattern = _filter_regex("**-red-on-old")
+    assert pattern.match("latitude/e76-route-red-on-old")
+    assert not pattern.match("latitude/e76-route")
+    assert not pattern.match("ci/rounds-on-every-push")
