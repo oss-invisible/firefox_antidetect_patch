@@ -1,12 +1,14 @@
 # network/route
 
 Category: build
-Prefs: none read directly
+Prefs: network.trr.stealth.roads (read by `StealthRoadOf`; declared by platform/prefs, written by juggler/TrrPrefs.js: network/doh)
 Test: StealthRoute.* (netwerk/test/gtest/TestStealthRoute.cpp: TheRoadOfAContextIsItsOwnEntryElseTheBrowserWideOne,
-AMalformedListGivesNoRoadToAnyContext, AFullRoadSendsTheAddress, ANamesOnlyRoadSendsTheNameAfterOurLookup,
+AMalformedListGivesNoRoadToAnyContext,
+AMalformedValueIsToldApartFromNoEntryAndFromTheEmptyValue, EachKindTokenGivesItsProxyAndNoTokenGivesTheDirectLine,
+TheFormsOfTheDirectLineAreNeitherAskedNorForbidden, TheAnswerSaysWhetherItIsTheOwnEntryOfTheContext, AFullRoadSendsTheAddress, ANamesOnlyRoadSendsTheNameAfterOurLookup,
 TheDoHServerGoesByItsAddressOnlyWhereTheExitHasIPv4, PlainHttpTakesTheAbsoluteFormOnlyWhereTheTunnelToPort80IsRefused,
 TheLineHasUdpWholeOrNone, TheFamiliesAreThoseOfTheExit, WithoutAProxyTheSystemResolvesAsTheRetail, AnAddressDestinationGoesAsWritten,
-TheProxyTypeOfMozillaNamesTheKind; each test carries its negative control: the same input with one fact of the road flipped gives the
+ASocksRoadThatAcceptsAddressesDoesNotWaitForOurLookup, TheKindOfTheProxyComesFromTheEntryOfTheRoad; each test carries its negative control: the same input with one fact of the road flipped gives the
 other outcome)
 
 ## What it does
@@ -19,7 +21,7 @@ the road accepts addresses and the exit has that family, and the name otherwise,
 server is a destination like the others, whose one bootstrap address is IPv4; datagrams go only through a SOCKS5 relay of a line with
 UDP whole; an http:// request takes Mozilla's absolute form on an HTTP proxy only where the road refuses a tunnel to port 80.
 `StealthRoadFrom` reads the road of a context from the text of the registry of the roads, strictly: one malformed entry gives no road
-to any context. Nothing calls the rule yet.
+to any context; `StealthRoadOf` reads the registry from the pref `network.trr.stealth.roads`. Nothing calls `StealthRouteFor` yet.
 
 ## Hooks in Mozilla files
 

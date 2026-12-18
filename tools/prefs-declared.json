@@ -1,1 +1,28 @@
-[]
+[
+ {
+  "name": "network.trr.stealth.roads",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "reason": "the registry of the roads, one entry for the browser as a whole and one for each user context with a proxy of its own (kind, forms, families, udp): network/doh writes it (juggler/TrrPrefs.js), network/route reads it (StealthRoadFrom), and it is empty by default (platform/prefs, StealthPrefList.yaml)",
+  "decided_by": "pm 18/12"
+ },
+ {
+  "kind": "removed",
+  "name": "network.trr.stealth.contexts",
+  "reason": "the list of the proxied user contexts is the registry of the roads network.trr.stealth.roads: an entry with a kind of proxy (network/route, StealthRoadFrom)",
+  "decided_by": "pm 18/12"
+ },
+ {
+  "kind": "removed",
+  "name": "network.trr.stealth.contexts-without-ipv6",
+  "reason": "the IPv6 of the exit of a context with a proxy of its own is the v6 token of its entry in network.trr.stealth.roads (network/route, StealthRoadFrom)",
+  "decided_by": "pm 18/12"
+ },
+ {
+  "kind": "removed",
+  "name": "network.trr.stealth.contexts-without-ipv4",
+  "reason": "the IPv4 of the exit of a context with a proxy of its own is the v4 token of its entry in network.trr.stealth.roads (network/route, StealthRoadFrom)",
+  "decided_by": "pm 18/12"
+ }
+]

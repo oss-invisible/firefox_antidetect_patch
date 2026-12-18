@@ -55,8 +55,8 @@ The network WebRTC gathers on is declared by the core, never read from the host.
   PeerConnections are made there (`media.peerconnection.mtransport_process`; the message `StealthObserveExit` of PSocketProcess, answered with whether an address was observed), the parent otherwise.
   The rules are in `StealthExitStun.h`.
 - IPv6 is one fact per context, read where retail receives the answer from the OS. The fact of the launch is the declaration's `v6` (`StealthLaunchExitHasIPv6`, from the parser's own answer
-  `nr_stealth_declared_has_ipv6`, quiet, never a second reading); a context with a proxy of its own has the fact of the exit of that proxy, which Juggler publishes as the list
-  `network.trr.stealth.contexts-without-ipv6` (network/doh). The connect of a TCP socket, the UDP socket of HTTP/3 and the family of a DNS lookup read it (network/ipv6-literal, network/doh); no
+  `nr_stealth_declared_has_ipv6`, quiet, never a second reading); a context with a proxy of its own has the fact of the exit of that proxy, which Juggler publishes as the `v6` token of the entry of its id in
+  `network.trr.stealth.roads` (network/doh). The connect of a TCP socket, the UDP socket of HTTP/3 and the family of a DNS lookup read it (network/ipv6-literal, network/doh); no
   pref `network.dns.disableIPv6` is written by anything: a page is never loaded over IPv6 while ICE says there is none, and Happy Eyeballs, which takes IPv6 addresses from the `ipv6hint` of an HTTPS record, finds the
   refusal at the connect, as on a Windows PC with no IPv6 route.
 - R2, the default route. The default address of a family is the declared entry of that family of the list the gathering holds after the guard of the exit and Mozilla's filter (the address of the exit stands in the IPv6 entry); there is no route probe (no socket
