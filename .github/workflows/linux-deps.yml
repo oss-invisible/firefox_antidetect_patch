@@ -217,8 +217,20 @@ jobs:
           key: ${{ steps.spec.outputs.key }}
       - name: The repository for the jobs of this run
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: linux-deps-${{ inputs.name }}
           path: /tmp/linux-deps
           retention-days: 1
           if-no-files-found: error
+      - name: The repository for the jobs of this run (second attempt)
+        if: success() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-deps-${{ inputs.name }}
+          path: /tmp/linux-deps
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true

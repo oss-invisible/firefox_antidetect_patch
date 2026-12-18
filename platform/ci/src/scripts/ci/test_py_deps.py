@@ -21,6 +21,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import py_deps as pd  # noqa: E402
+import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
 
 WORKFLOW = HERE.parent.parent / ".github" / "workflows" / "py-deps.yml"
 MISS = "steps.restore.outputs.cache-hit != 'true'"
@@ -77,9 +78,11 @@ def workflow_problems(text: str) -> list:
     builds = [s for s in steps if "py_deps.py build" in s.get("run", "")]
     if len(builds) != 1:
         problems.append("%d steps run `py_deps.py build`, not one" % len(builds))
-    uploads = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    uploads = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@") and not upload_rule.is_second_attempt(s)]
     if len(uploads) != 1 or uploads[0]["with"].get("name") != "py-deps-${{ inputs.name }}-${{ steps.spec.outputs.os }}":
         problems.append("the artifact is not py-deps-<name>-<os>")
+    elif upload_rule.pair_problems_of(steps, uploads[0]):
+        problems.append("the artifact has no second attempt right after its upload (test_every_upload_is_tried_a_second_time.py)")
     for s in steps:
         uses = str(s.get("uses", ""))
         if uses and not re.search(r"@[0-9a-f]{40}$", uses.split(" ")[0]):
@@ -532,6 +535,7 @@ def cases() -> list:
         add("py-deps.yml: %s is red (%s)" % (label, expect), any(expect in p for p in found))
 
     red("a key without ImageOS", text.replace("py-deps-$ImageOS-", "py-deps-"), "image's OS")
+    red("an artifact upload without its second attempt", re.sub(r"      - name: The wheelhouse for the jobs of this run \(second attempt\)\n(?:        .*\n)+", "", text), "no second attempt")
     red("a key without the image's release", text.replace("-$RELEASE-py", "-py"), "image's release")
     red("a key without the Python's minor", text.replace("-py$PYMINOR-", "-"), "Python's minor")
     red("a key without the spec's hash", text.replace("py$PYMINOR-$SHA\"", "py$PYMINOR\""), "spec's hash")
@@ -647,7 +651,7 @@ def retail_problems(text: str) -> list:
     fetch = find(lambda s: "firefox_build.py fetch" in run_of(s))
     verify = find(lambda s: "retail_ref.py verify" in run_of(s))
     save = find(lambda s: str(s.get("uses", "")).startswith("actions/cache/save@"))
-    upload = find(lambda s: str(s.get("uses", "")).startswith("actions/upload-artifact@"))
+    upload = find(lambda s: str(s.get("uses", "")).startswith("actions/upload-artifact@") and not upload_rule.is_second_attempt(s))
     if len(fetch) != 1 or "--platform" not in run_of(steps[fetch[0]]) or "retail_ref.py house" not in run_of(steps[fetch[0]]):
         problems.append("the fetch (firefox_build.py fetch, then retail_ref.py house) is not one step")
     if len(verify) != 1 or "if" in steps[verify[0]] or steps[verify[0]].get("continue-on-error") \
@@ -661,6 +665,8 @@ def retail_problems(text: str) -> list:
             or steps[upload[0]]["with"].get("path") != "${{ runner.temp }}/retail-house" or steps[upload[0]]["with"].get("retention-days") != 1 \
             or steps[upload[0]]["with"].get("if-no-files-found") != "error":
         problems.append("the artifact is not retail-firefox-<version>-<os> of the house, kept 1 day, red when empty")
+    elif upload_rule.pair_problems_of(steps, steps[upload[0]]):
+        problems.append("the artifact of the house has no second attempt right after its upload (test_every_upload_is_tried_a_second_time.py)")
     if restore and fetch and verify and save and upload:
         if not (restore[0] < fetch[0] < verify[0] < save[0] < upload[0]):
             problems.append("the order is not restore, fetch, verify, save, upload (the entry is saved only after it is proved)")
@@ -682,6 +688,7 @@ def retail_workflow_cases(add, text: str) -> None:
         got = retail_problems(mutated) if mutated != text else []
         add("py-deps.yml: %s is red (%s)" % (label, expect), any(expect in p for p in got))
 
+    red("an artifact upload without its second attempt", re.sub(r"      - name: The house for the legs of this run \(second attempt\)\n(?:        .*\n)+", "", text), "no second attempt")
     red("a job that also runs when retail_firefox is empty", text.replace("    if: inputs.retail_firefox != ''\n", ""), "only when retail_firefox is set")
     red("an empty core_ref that is not red", text.replace("        if: inputs.core_ref == ''\n", "        if: inputs.core_ref == 'x'\n"), "empty core_ref is not red")
     red("a cache of the house keyed by something else than the signed sha256 key", text.replace("          path: ${{ runner.temp }}/retail-house\n          key: ${{ steps.key.outputs.key }}\n      - name: A new build",

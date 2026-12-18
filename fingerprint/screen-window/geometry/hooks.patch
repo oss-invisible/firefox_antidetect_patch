@@ -332,7 +332,7 @@ index 08c6951218e325c3facf9ae1a689e1bb9d5c5d48..c71f5bb7d7502fded5cca3f140180b0e
        }
        case "PictureInPicture:UpdateEligiblePipVideoCount": {
 diff --git a/toolkit/modules/moz.build b/toolkit/modules/moz.build
-index ebbb5050eb53ecc76adfd4dae558c3da6a5f8179..58a12c8321583b07375eda3aaf62a9817aa0c6a1 100644
+index 4885051721e2f64d548f0946d37a16ffc46bfb75..c28440f834b17341fa42f4c3b440f73a871e24a0 100644
 --- a/toolkit/modules/moz.build
 +++ b/toolkit/modules/moz.build
 @@ -217,6 +217,7 @@ EXTRA_JS_MODULES += [
@@ -341,8 +341,8 @@ index ebbb5050eb53ecc76adfd4dae558c3da6a5f8179..58a12c8321583b07375eda3aaf62a981
  ]
 +EXTRA_JS_MODULES += ["StealthScreenMap.sys.mjs"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
  EXTRA_JS_MODULES += ["StealthSelectKeys.sys.mjs"]  # STEALTH-HOOK(automation/input)
+ EXTRA_JS_MODULES += ["StealthWindowsVersion.sys.mjs"]  # STEALTH-HOOK(platform/windows-version)
  
- MOZ_SRC_FILES += [
 diff --git a/widget/gtk/moz.build b/widget/gtk/moz.build
 index f9d5cbab9ce319df7bc05edcdc1772fcd276b6c1..d24ff29a9ed8df18fb403d62a56731b2d43ba3ef 100644
 --- a/widget/gtk/moz.build

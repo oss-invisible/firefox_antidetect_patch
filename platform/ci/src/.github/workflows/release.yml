@@ -238,6 +238,18 @@ jobs:
       # it resolved and the gate checks out, the filter), the series commit it builds and the run id. One small file, the artifact `release-plan`, whatever the kind.
       - name: Keep the record of the plan (release-plan.json)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        with:
+          name: release-plan
+          path: release-plan.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+      - name: Keep the record of the plan (release-plan.json) (second attempt)
+        if: success() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-plan
           path: release-plan.json
@@ -424,11 +436,23 @@ jobs:
       - name: Keep junit-py
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: junit-py
           path: junit-py
           if-no-files-found: ignore
           retention-days: 14
+      - name: Keep junit-py (second attempt)
+        if: always() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junit-py
+          path: junit-py
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
   # The Python packages of the build job, from the index ONCE per runner image, Python and lock (py-deps.yml, ci-03), never by the leg: a leg reads no index.
   # Ubuntu 24.04, Python 3.11 (the leg's CPython 3.11, scripts/ci/leg_toolchain.sh): the leg's runner IS Ubuntu 24.04 like the hosted image (the suffix of its
@@ -653,6 +677,9 @@ jobs:
       - name: Upload source-commit artifact
         if: matrix.leg == 'linux-x86_64'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: source-commit
           path: |
@@ -662,6 +689,19 @@ jobs:
             series-commit.txt
           if-no-files-found: error
           retention-days: 7
+      - name: Upload source-commit artifact (second attempt)
+        if: matrix.leg == 'linux-x86_64' && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: source-commit
+          path: |
+            source-commit.txt
+            source-tree.txt
+            gtest-filter.txt
+            series-commit.txt
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
 
       - name: The leg's CPython 3.11.18 is in the tool cache, never downloaded
         shell: bash
@@ -1171,6 +1211,9 @@ jobs:
       - name: Upload the logs of a failed build
         if: failure() || cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_2
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: buildlog-${{ matrix.leg }}
           path: |
@@ -1178,6 +1221,17 @@ jobs:
             memwatch.log
           if-no-files-found: ignore
           retention-days: 14
+      - name: Upload the logs of a failed build (second attempt)
+        if: (failure() || cancelled()) && steps.upload_2.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: buildlog-${{ matrix.leg }}
+          path: |
+            logs/
+            memwatch.log
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
       # The compile cache's own gate: the build compiled through the sccache
       # pinned above, nothing else, and every object it compiled was stored.
@@ -1251,11 +1305,23 @@ jobs:
       - name: Upload build artifact
         if: needs.plan.outputs.stop_after != 'objects'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_3
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: asset-${{ matrix.leg }}
           path: out/${{ matrix.asset }}
           if-no-files-found: error
           retention-days: 7
+      - name: Upload build artifact (second attempt)
+        if: needs.plan.outputs.stop_after != 'objects' && steps.upload_3.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: asset-${{ matrix.leg }}
+          path: out/${{ matrix.asset }}
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
 
       # What this build was compiled with, complete: every configure value
       # (compilers, CFLAGS/CXXFLAGS/LDFLAGS, optimisation, LTO, PGO, Rust flags)
@@ -1279,11 +1345,23 @@ jobs:
       - name: Upload build configuration
         if: needs.plan.outputs.stop_after != 'objects'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_4
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: buildconfig-${{ matrix.leg }}
           path: buildconfig/*.json
           if-no-files-found: error
           retention-days: 90
+      - name: Upload build configuration (second attempt)
+        if: needs.plan.outputs.stop_after != 'objects' && steps.upload_4.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: buildconfig-${{ matrix.leg }}
+          path: buildconfig/*.json
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true
 
       # Crash dumps of this build turn into file:line only with its symbols, and
       # until 2026-10-27 no build had any: a content-process crash at shutdown on
@@ -1319,6 +1397,9 @@ jobs:
       - name: Upload crash symbols
         if: needs.plan.outputs.stop_after != 'objects'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: symbols-${{ matrix.leg }}
           path: symbols/*.zip
@@ -1328,6 +1409,15 @@ jobs:
           # A release's are published by publish.yml as release assets (symbols-<os>-<arch>-<BuildID>.zip), which fetches them from this run, even
           # on a republish a few weeks later: 30 days.
           retention-days: ${{ needs.plan.outputs.kind == 'release' && 30 || 2 }}
+      - name: Upload crash symbols (second attempt)
+        if: needs.plan.outputs.stop_after != 'objects' && steps.upload_5.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: symbols-${{ matrix.leg }}
+          path: symbols/*.zip
+          if-no-files-found: error
+          retention-days: ${{ needs.plan.outputs.kind == 'release' && 30 || 2 }}
+          overwrite: true
 
       # The engine's own tests, of every run that links (the plan's gtests; no input): the stealth hooks each have one (StealthStartupCache, the bundled-font and own-binary rules)
       # and nothing else runs them. They run in the jobs gtest-linux and gtest-cross, on GitHub's runners, from the binaries this job builds (the step below).
@@ -1370,11 +1460,24 @@ jobs:
         timeout-minutes: 60
         if: needs.plan.outputs.gtests == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_6
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: gtest-bin-${{ matrix.leg }}
           path: gtest-bin.tar
           if-no-files-found: error
           retention-days: 3
+      - name: The leg - keep them (second attempt)
+        if: needs.plan.outputs.gtests == 'true' && steps.upload_6.outcome == 'failure'
+        timeout-minutes: 60
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gtest-bin-${{ matrix.leg }}
+          path: gtest-bin.tar
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
       # Whether the build used the CPU well, phase by phase (scripts/cpu_watch.py). At
       # most a warning, so it can never cost a build what it has already done.
       - name: CPU use, by phase
@@ -1386,6 +1489,25 @@ jobs:
       # failed or cancelled leg's most of all.
       - name: Upload this leg's events
         if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_7
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        with:
+          name: events-${{ matrix.leg }}
+          path: |
+            events.jsonl
+            memwatch.log
+            sccache-stats.txt
+            sccache-misses.txt
+            cpuwatch.jsonl
+            linkpin.log
+            inputwatch*
+            obj-rel/dist/bin/libxul.so.time-trace
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload this leg's events (second attempt)
+        if: always() && steps.upload_7.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: events-${{ matrix.leg }}
@@ -1400,6 +1522,7 @@ jobs:
             obj-rel/dist/bin/libxul.so.time-trace
           if-no-files-found: ignore
           retention-days: 14
+          overwrite: true
 
   # The Windows leg's gtests, run where its binary runs. Its build job compiled them
   # on its leg; here they run as the Linux leg's do (scripts/ci/gtest_run.py).
@@ -1476,11 +1599,23 @@ jobs:
       - name: What each suite did
         if: always() && needs.plan.outputs.gtests == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: gtest-reports-win-x86_64
           path: gtest-reports/
           if-no-files-found: ignore
           retention-days: 14
+      - name: What each suite did (second attempt)
+        if: always() && needs.plan.outputs.gtests == 'true' && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gtest-reports-win-x86_64
+          path: gtest-reports/
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
   # THE UBUNTU PACKAGES OF gtest-linux (xvfb with its recommends, gdb), from Ubuntu's archive once per runner image and list (linux-deps.yml), never by the leg.
   # No `needs`: it starts with the run, long before the legs' build is done, and its entry is almost always in the cache.
@@ -1588,11 +1723,23 @@ jobs:
       - name: What each suite did
         if: always() && needs.plan.outputs.gtests == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: gtest-reports-linux-x86_64
           path: gtest-reports/
           if-no-files-found: ignore
           retention-days: 14
+      - name: What each suite did (second attempt)
+        if: always() && needs.plan.outputs.gtests == 'true' && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gtest-reports-linux-x86_64
+          path: gtest-reports/
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
   # After a save, this ref's older entries of the same leg go: the repository is over
   # its cache quota. Deleting needs actions: write, so never in a job of a leg.
@@ -1786,16 +1933,40 @@ jobs:
       - name: The junit of the Windows leg
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: junitpart-gtest-red-on-old-win-x86_64
           path: junit/junitpart-gtest-red-on-old-win-x86_64
           if-no-files-found: ignore
           retention-days: 14
+      - name: The junit of the Windows leg (second attempt)
+        if: always() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junitpart-gtest-red-on-old-win-x86_64
+          path: junit/junitpart-gtest-red-on-old-win-x86_64
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
       - name: The junit of the Linux leg
         if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_2
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        with:
+          name: junitpart-gtest-red-on-old-linux-x86_64
+          path: junit/junitpart-gtest-red-on-old-linux-x86_64
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: The junit of the Linux leg (second attempt)
+        if: always() && steps.upload_2.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: junitpart-gtest-red-on-old-linux-x86_64
           path: junit/junitpart-gtest-red-on-old-linux-x86_64
           if-no-files-found: ignore
           retention-days: 14
+          overwrite: true

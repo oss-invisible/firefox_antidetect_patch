@@ -14,6 +14,7 @@ platform/script-cache
 platform/startup-cache
 platform/untrusted-modules
 platform/webrender-memory
+platform/windows-version
 stillborn/api-keys
 stillborn/security-state
 stillborn/telemetry
@@ -28,6 +29,7 @@ automation/docshell-attrs
 automation/downloads
 automation/element-atoms
 automation/file-chooser
+automation/first-page-after-nimbus
 automation/hybrid-xrays
 automation/ignore-https-errors
 automation/input

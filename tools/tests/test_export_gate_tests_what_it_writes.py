@@ -236,9 +236,9 @@ def test_a_path_constant_of_engine_follows_the_scratch_root_and_comes_back(tmp_p
         assert getattr(engine, name) == value, name
 
 
-def test_the_series_tests_run_in_parallel_and_the_gate_has_no_switch():
+def test_the_gate_runs_the_series_tests_and_has_no_switch():
     text = Path(export_gate.__file__).read_text(encoding="utf-8")
-    assert '"-n", "auto"' in text and '"tools/tests"' in text
+    assert '"tools/tests"' in text
     assert "environ" not in text[text.index("def gate("):], "nothing in the gate reads a variable that could skip it"
 
 

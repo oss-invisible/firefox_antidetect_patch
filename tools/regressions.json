@@ -735,7 +735,7 @@
   "added": "2026-12-13"
  },
  {
-  "test": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy",
+  "test": "tree:tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_costs_dns_time_behind_a_proxy[http]",
   "os": [
    "linux",
    "windows"
@@ -745,10 +745,15 @@
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49244299046",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
-  "added": "2026-12-14"
+  "added": "2026-12-14",
+  "replaced": {
+   "old": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy",
+   "why": "the stamp of the DNS time of a held transaction was removed (cbbdf7f73a) and the gtest now asserts that the hold writes no DNS time: behind a proxy the DNS phase a page reads is the times of Mozilla's DNS prefetch of the channel (nsHttpChannel.cpp:10430-10437), so the row goes to the test that reads it from a page, the wrapper's e2e behind the HTTP proxy, red when none of 8 visits to a new name whose answer is held 60 ms reads the prefetch's times (dns >= 59 ms and gap < 60 ms), as on the engine of candidate 49174639260 (gap 123 ms, dns 0: oss-invisible/playwright#686)",
+   "pr": "oss-invisible/firefox_antidetect_patch#131"
+  }
  },
  {
-  "test": "gtest:StealthConnectTarget.ATransactionArrivingWhileTheLookupRunsCountsItsDnsFromItsArrival",
+  "test": "tree:tests/test_a_new_name_costs_dns_time_behind_a_proxy_e2e.py::test_a_new_name_costs_dns_time_behind_a_proxy[https]",
   "os": [
    "linux",
    "windows"
@@ -758,10 +763,15 @@
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49244299046",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
-  "added": "2026-12-14"
+  "added": "2026-12-14",
+  "replaced": {
+   "old": "gtest:StealthConnectTarget.ATransactionArrivingWhileTheLookupRunsCountsItsDnsFromItsArrival",
+   "why": "the stamp of the DNS time of a held transaction was removed (cbbdf7f73a) and the gtest now asserts that a transaction arriving while the lookup runs is held with no DNS time of its own: behind a proxy the DNS phase a page reads is the times of Mozilla's DNS prefetch of each channel, from its own start (nsHttpChannel.cpp:10430-10437, nsDNSPrefetch.cpp:63-64), so the row goes to the test that reads it from a page, the wrapper's e2e behind the HTTPS proxy, red when none of 8 visits to a new name whose answer is held 60 ms reads the prefetch's times (dns >= 59 ms and gap < 60 ms), as on the engine of candidate 49174639260 (gap 110 ms, dns 0: oss-invisible/playwright#686)",
+   "pr": "oss-invisible/firefox_antidetect_patch#131"
+  }
  },
  {
-  "test": "gtest:StealthConnectTarget.ATransactionOnAConnectionAlreadyUsedReportsNoLookupBehindAProxy",
+  "test": "gtest:StealthConnectTarget.ATransactionHeldForTheLookupHasNoDnsTimeBeforeAndNoneFromAConnectionAlreadyUsed",
   "os": [
    "linux",
    "windows"
@@ -771,10 +781,15 @@
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49316210191",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
-  "added": "2026-12-14"
+  "added": "2026-12-14",
+  "replaced": {
+   "old": "gtest:StealthConnectTarget.ATransactionOnAConnectionAlreadyUsedReportsNoLookupBehindAProxy",
+   "why": "renamed when the stamp of the DNS time of a held transaction was removed (cbbdf7f73a): the same asserts after BootstrapTimings of an empty TimingStruct (no lookup, no connect start) behind an HTTP and an HTTPS proxy, with the SOCKS control, now also against a control transaction that was never held",
+   "pr": "oss-invisible/firefox_antidetect_patch#131"
+  }
  },
  {
-  "test": "gtest:StealthConnectTarget.OwnLookupTimesThatAreMissingOrReversedLeaveTheTimesOfTheConnection",
+  "test": "gtest:StealthConnectTarget.OwnLookupTimesWhateverTheyAreAreReplacedByTheTimesOfTheConnectionAsMozillaDoes",
   "os": [
    "linux",
    "windows"
@@ -784,7 +799,12 @@
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49316210191",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
-  "added": "2026-12-14"
+  "added": "2026-12-14",
+  "replaced": {
+   "old": "gtest:StealthConnectTarget.OwnLookupTimesThatAreMissingOrReversedLeaveTheTimesOfTheConnection",
+   "why": "renamed when the stamp of the DNS time of a held transaction was removed (cbbdf7f73a): the same three cases (none, not over, reversed) and the same asserts on the DNS start, DNS end and connect start after BootstrapTimings, now also a fourth case (a whole own lookup) and a control transaction",
+   "pr": "oss-invisible/firefox_antidetect_patch#131"
+  }
  },
  {
   "test": "gtest:StealthJugglerBodyTee.ABodyIsWrittenOnTheQueueInBlocksOfOneMiB",
@@ -886,5 +906,38 @@
   "fix": "oss-invisible/firefox_antidetect_patch@02ba8424190466f26435dfb518a14ffa4db7809e",
   "pr": "oss-invisible/firefox_antidetect_patch#132",
   "added": "2026-12-16"
+ },
+ {
+  "test": "tools/tests/test_the_export_gate_runs_tools_tests_in_one_process.py::test_no_pytest_command_line_of_tools_asks_for_workers",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the export gate ran tools/tests with pytest-xdist workers (`python -m pytest -q -n auto ... tools/tests`, tools/export_gate.py), one process per core of the machine that exports, where the series' tests run in one process",
+  "fix": "oss-invisible/firefox_antidetect_patch@f2fc304697a18f69570fdfa91f7fe7d9b894d1e8",
+  "pr": "oss-invisible/firefox_antidetect_patch#131",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "node:juggler/tests/trr_follows_the_proxies_present.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the v4 the core measures for the exit of a context's own proxy (Browser.setContextProxy) reached no pref, so the engine could not tell a context whose exit has no IPv4: network.trr.stealth.contexts-without-ipv4 was not written, put back on a failed write or cleared with the other TRR prefs",
+  "fix": "oss-invisible/firefox_antidetect_patch@410ea446d2ea6a9cd62b549f48d827adac7ce625",
+  "pr": "oss-invisible/firefox_antidetect_patch#131",
+  "added": "2026-12-17"
+ },
+ {
+  "test": "node:juggler/tests/the_context_list_matches_the_registry.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the TRR context lists published from the registry had no list of the contexts whose own proxy has an exit without IPv4 (records with v4 false), so after an event of the registry the engine could not read which contexts lack IPv4",
+  "fix": "oss-invisible/firefox_antidetect_patch@410ea446d2ea6a9cd62b549f48d827adac7ce625",
+  "pr": "oss-invisible/firefox_antidetect_patch#131",
+  "added": "2026-12-17"
  }
 ]

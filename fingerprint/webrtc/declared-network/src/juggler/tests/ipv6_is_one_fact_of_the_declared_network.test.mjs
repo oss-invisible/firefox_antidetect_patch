@@ -90,7 +90,15 @@ test('the accessor of the launch is the parser\'s own answer, with no second rea
   const launch = body(impl, 'bool StealthLaunchHasIPv6From(const char* aDeclaration) {');
   assert.match(launch, /nr_stealth_declared_has_ipv6\(aDeclaration, &has\)/);
   assert.doesNotMatch(launch, /strstr|strcmp|strchr|"v6"/);
-  assert.equal((impl.match(/getenv\(/g) || []).length, 1);
+  // Each fact has its one variable, read once: the IPv6 of the exit from the declared network, the IPv4 from its own, and no other
+  // getenv in the file.
+  assert.equal((impl.match(/getenv\("STEALTHFOX_WEBRTC_NETWORK"\)/g) || []).length, 1);
+  assert.equal((impl.match(/getenv\("STEALTHFOX_EXIT_HAS_NO_IPV4"\)/g) || []).length, 1);
+  assert.equal((impl.match(/getenv\(/g) || []).length, 2);
+  // The IPv4 of the launch is the value of its own variable: the function reads no declaration of the network.
+  const ipv4 = body(impl, 'bool StealthLaunchHasIPv4From(const char* aHasNoIPv4) {');
+  assert.doesNotMatch(ipv4, /nr_stealth_declared|STEALTHFOX_WEBRTC_NETWORK/);
+  assert.doesNotMatch(read(NETWORK + '.cpp') + read(NETWORK + '.h'), /nr_stealth_declared_has_ipv4/);
 });
 
 test('nsIOService has no hook of the declared network: the hook is gone with the pref it wrote', () => {
@@ -101,33 +109,37 @@ test('nsIOService has no hook of the declared network: the hook is gone with the
   assert.doesNotMatch(read('netwerk/base/StealthIPv6Literal.cpp'), /XRE_IsParentProcess/);
 });
 
-test('the fact of the exit is read at three entries, each by the context of its own', () => {
+test('the fact of the exit is read at the sockets, each by the context of its own, and by the resolver only to order the record of a lookup of the session, never to choose what a lookup asks', () => {
   // TCP: the friend of the transport reads the transport's user context.
   assert.match(read('netwerk/base/StealthIPv6Literal.cpp'), /StealthContextHasIPv6\(aTransport->mOriginAttributes\.mUserContextId\)/);
   // UDP: the connection's own attributes.
   assert.match(read('netwerk/base/StealthIPv6Literal.cpp'), /StealthContextHasIPv6\(info->GetOriginAttributes\(\)\.mUserContextId\)/);
-  // DNS: the attributes of the lookup, for the standard lookup that asks for no family.
+  // DNS: a lookup asks for the family its caller gave (retail: A and AAAA). The function the two hooks call writes the flags only
+  // and never *aAf; the function that narrowed the family does not exist.
   const dns = read('netwerk/dns/StealthSessionResolver.cpp');
   const apply = body(dns, 'void StealthApplySessionFlags(const nsACString& aHost,');
-  assert.match(apply, /aType == nsIDNSService::RESOLVE_TYPE_DEFAULT && \*aAf != PR_AF_INET/);
-  assert.match(apply, /StealthLookupFamily\(\*aAf, aType,\s+StealthContextHasIPv6\(aAttrs\.mUserContextId\)\)/);
-  const family = body(dns, 'uint16_t StealthLookupFamily(uint16_t aAf, uint16_t aType, bool aExitHasIPv6) {');
-  assert.match(family, /!aExitHasIPv6 && aType == nsIDNSService::RESOLVE_TYPE_DEFAULT &&\s+aAf != PR_AF_INET/);
-  assert.match(family, /return PR_AF_INET;/);
-  // The same answer as nsDNSService::GetAFForLookup gives with the pref (PR_AF_INET), for the same lookups (type default).
-  const service = read('netwerk/dns/nsDNSService2.cpp');
-  assert.match(service, /\(type != RESOLVE_TYPE_DEFAULT\) \? 0 : GetAFForLookup\(hostname, flags\)/);
-  assert.match(body(service, 'uint16_t nsDNSService::GetAFForLookup('), /disableIPv6\(\) \|\|\s+\(flags & RESOLVE_DISABLE_IPV6\)\) \{\n    return PR_AF_INET;/);
+  assert.match(apply, /\*aFlags = StealthFlagsFollowSession\(aHost, aAttrs, \*aFlags\);/);
+  assert.doesNotMatch(apply, /\*aAf\s*=|StealthContextHasIPv6|StealthLookupFamily/);
+  // The one reading of the fact in the resolver orders the record a lookup of the session finishes with, the IPv4 addresses first on
+  // an exit with no IPv6, as the resolver of the OS of a retail on such a network orders its answer (RFC 6724). Source of this
+  // expectation: the design of the pm, disegno-pm.md, «h3peer RIVISTO dal pm, alla nascita», point 1. Nowhere else in the file.
+  const order = body(dns, 'already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(');
+  assert.equal((withoutComments(order).match(/StealthContextHasIPv6\(/g) || []).length, 1);
+  assert.match(order, /StealthExitFamilyFirst\(/);
+  const dnsCode = withoutComments(dns.replace(order, '')).replace(/#include "StealthExitFamily\.h"\n/, '');
+  assert.doesNotMatch(dnsCode, /StealthLookupFamily|StealthContextHasIPv6|StealthExitFamily/);
+  assert.doesNotMatch(withoutComments(read('netwerk/dns/StealthSessionResolver.h')), /StealthLookupFamily|StealthContextHasIPv6/);
+  assert.doesNotMatch(read('netwerk/dns/nsHostResolver.cpp'), /StealthLookupFamily|StealthContextHasIPv6/);
 });
 
-test('the gtests run the table of the fact, of the connect, of the UDP peer and of the lookup family', () => {
+test('the gtests run the table of the fact, of the connect, of the UDP peer and of the lookup that keeps its family', () => {
   const lit = read('netwerk/test/gtest/TestStealthIPv6Literal.cpp');
   assert.match(lit, /TEST\(StealthDeclaredNetwork, TheConnectFailsWithTheRealErrorAndSendsNothing\)/);
   assert.match(lit, /TEST\(StealthDeclaredNetwork, AnHttp3PeerOnIPv6IsRefusedWhenTheExitHasNoIPv6\)/);
   const fact = read('netwerk/test/gtest/TestStealthExitFamily.cpp');
   assert.match(fact, /TEST\(StealthDeclaredNetwork, TheExitOfAContextIsTheProxysOrTheLaunchs\)/);
   const res = read('netwerk/test/gtest/TestStealthSessionResolver.cpp');
-  assert.match(res, /TEST\(TestStealthSessionResolver, TheFamilyOfALookupIsTheExitsWhenItHasNoIPv6\)/);
-  assert.match(res, /TEST\(TestStealthSessionResolver, TheHookGivesTheFamilyOfTheContextsExit\)/);
+  assert.match(res, /TEST\(TestStealthSessionResolver, AStandardLookupOfAContextWithoutIPv6KeepsItsFamily\)/);
+  assert.doesNotMatch(res, /StealthLookupFamily|TheFamilyOfALookupIsTheExitsWhenItHasNoIPv6|TheHookGivesTheFamilyOfTheContextsExit/);
   // The candidate runs every suite of tools/gtest-suites.json, which the series' `check` holds to every suite the source defines.
 });

@@ -370,6 +370,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthScriptCache",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthSessionUdpProxy",
   "windows_only": false,
   "linux_only": false
@@ -417,6 +422,11 @@
  {
   "suite": "StealthTtcFace",
   "windows_only": true,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthTunnelSpeculation",
+  "windows_only": false,
   "linux_only": false
  },
  {
@@ -471,6 +481,16 @@
   "linux_only": false
  },
  {
+  "suite": "StealthWindowsVersion",
+  "windows_only": true,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthWindowsVersionGrammar",
+  "windows_only": true,
+  "linux_only": false
+ },
+ {
   "suite": "TestStealthDocShellDefaults",
   "windows_only": false,
   "linux_only": false
@@ -487,6 +507,11 @@
  },
  {
   "suite": "TestStealthLookupLoadInfo",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "TestStealthRequestTRRMode",
   "windows_only": false,
   "linux_only": false
  },

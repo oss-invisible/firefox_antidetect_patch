@@ -293,11 +293,23 @@ jobs:
           [ -s "$HOUSE/spec.txt" ] && cmp "$RUNNER_TEMP/py-deps-spec.txt" "$HOUSE/spec.txt" || { echo "ERROR: the entry's spec is not this run's"; exit 1; }
       - name: The wheelhouse for the jobs of this run
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: py-deps-${{ inputs.name }}-${{ steps.spec.outputs.os }}
           path: ${{ runner.temp }}/py-deps-house
           retention-days: 1
           if-no-files-found: error
+      - name: The wheelhouse for the jobs of this run (second attempt)
+        if: success() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: py-deps-${{ inputs.name }}-${{ steps.spec.outputs.os }}
+          path: ${{ runner.temp }}/py-deps-house
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
 
   # THE RETAIL REFERENCE of the run (see the header): one job per runner, the same runners as `wheels`. Only the key step and the fetch reach archive.mozilla.org, and the
   # fetch only on a miss; the verification is the same step on a miss and on a hit.
@@ -389,8 +401,20 @@ jobs:
           key: ${{ steps.key.outputs.key }}
       - name: The house for the legs of this run
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: retail-firefox-${{ inputs.retail_firefox }}-${{ startsWith(matrix.runner, 'windows') && 'windows' || 'linux' }}
           path: ${{ runner.temp }}/retail-house
           retention-days: 1
           if-no-files-found: error
+      - name: The house for the legs of this run (second attempt)
+        if: success() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: retail-firefox-${{ inputs.retail_firefox }}-${{ startsWith(matrix.runner, 'windows') && 'windows' || 'linux' }}
+          path: ${{ runner.temp }}/retail-house
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true

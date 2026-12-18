@@ -126,6 +126,26 @@ void StealthDeclaredMaximizedTrackSize(nsIWidget& aWidget, LPARAM aLParam) {
       std::max<LONG>(mmi->ptMaxTrackSize.y, maximized->Height());
 }
 
+// The rule by which the window manager takes the rectangle of a maximized
+// window with a caption: it replaces it with the work area of its monitor
+// inflated by the frame unless one of these four tests holds, which compare the
+// position and the SIZE, not the edges:
+//   work.left < pos.x || work.top < pos.y ||
+//   pos.cx < work.right - work.left || pos.cy < work.bottom - work.top
+// ("does not contain": the rectangle is kept). Source: win32kfull.sys
+// 10.0.26100.9974, sha256
+// 0bac0db1c1e79880770bfcce4379799855f2fca47f04c042203a1823aad6700c,
+// CheckFullScreen at 0x1401fe830, called by xxxCalcValidRects
+// (invisible_WindowMaximize,
+// analysis/win32kfull-10.0.26100.9974/CheckFullScreen-0x1401fe830.c and
+// notes/maximized-rect-fixup.md).
+bool StealthWindowManagerTakesMaximizedRect(const WINDOWPOS& aPos,
+                                            const RECT& aWork) {
+  return !(aWork.left < aPos.x || aWork.top < aPos.y ||
+           aPos.cx < aWork.right - aWork.left ||
+           aPos.cy < aWork.bottom - aWork.top);
+}
+
 void StealthHoldDeclaredMaximized(nsIWidget& aWidget, WINDOWPOS* aPos) {
   if ((aPos->flags & SWP_NOMOVE) || (aPos->flags & SWP_NOSIZE) ||
       aWidget.SizeMode() == nsSizeMode_Fullscreen ||
@@ -147,21 +167,19 @@ void StealthHoldDeclaredMaximized(nsIWidget& aWidget, WINDOWPOS* aPos) {
   aPos->cy = maximized->Height();
   // After this message Windows replaces the rectangle of a maximized window
   // with a caption by the work area of its monitor inflated by the frame, the
-  // host's, whenever the rectangle contains that work area (win32kfull
-  // CheckFullScreen, called by xxxCalcValidRects for every SetWindowPos of an
-  // application: invisible_WindowMaximize, notes/maximized-rect-fixup.md). A
-  // rectangle that does not contain it is kept. So the real window starts one
-  // pixel below the top of the host's work area, with the declared size. Its
-  // position is not what a page reads: the window origin a content process gets
-  // is the declared one, and the parent maps every screen point by the
+  // host's, whenever the rectangle reaches that work area by the rule of
+  // win32kfull CheckFullScreen, which compares the position and the size and
+  // not the edges (StealthWindowManagerTakesMaximizedRect). A rectangle that
+  // does not reach it is kept. So the real window starts one pixel below the
+  // top of the host's work area, with the declared size. Its position is not
+  // what a page reads: the window origin a content process gets is the
+  // declared one, and the parent maps every screen point by the
   // difference (dom/ipc/StealthWindowOrigin.h, StealthScreenToReal.h).
   RECT rect = {aPos->x, aPos->y, aPos->x + aPos->cx, aPos->y + aPos->cy};
   MONITORINFO monitor = {sizeof(monitor)};
   if (::GetMonitorInfoW(::MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST),
                         &monitor) &&
-      rect.left <= monitor.rcWork.left && rect.top <= monitor.rcWork.top &&
-      rect.right >= monitor.rcWork.right &&
-      rect.bottom >= monitor.rcWork.bottom) {
+      StealthWindowManagerTakesMaximizedRect(*aPos, monitor.rcWork)) {
     aPos->y = monitor.rcWork.top + 1;
   }
 }

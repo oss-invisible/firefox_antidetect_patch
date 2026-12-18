@@ -307,6 +307,10 @@ const Browser = {
         // Whether the exit of this proxy has IPv6. The core measures it. Absent is false: the exit has no IPv6, as an absent
         // `udp` is no UDP. (The browser-wide proxy has no such field: the exit of the launch is the declared network.)
         v6: t.Optional(t.Boolean),
+        // Whether the exit of this proxy has IPv4. The core measures it. Absent is true: the exit has IPv4, which is what a client
+        // that does not say it has always meant (an absent `v6` is the opposite fact, an exit without IPv6). Only `false` says that
+        // the exit cannot take an IPv4 literal, and then the name of the DoH server is left to the exit.
+        v4: t.Optional(t.Boolean),
       },
     },
     'setHTTPCredentials': {

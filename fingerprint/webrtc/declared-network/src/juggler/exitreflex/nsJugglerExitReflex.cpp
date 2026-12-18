@@ -5,6 +5,7 @@
 #include "nsJugglerExitReflex.h"
 
 #include "StealthPcUdpRoad.h"
+#include "StealthSessionResolver.h"
 #include "mozilla/ClearOnShutdown.h"
 #include "mozilla/ErrorResult.h"
 #include "mozilla/MozPromise.h"
@@ -90,6 +91,12 @@ NS_IMETHODIMP nsJugglerExitReflex::DeclareContextUdpRoad(uint32_t aUserContextId
   NS_ENSURE_SUCCESS(rv, rv);
   Settle(net::StealthPcUdpRoadDeclare(true, aUserContextId, aHasOwn, aProxy, StealthExitStunLimitMs()), promise);
   promise.forget(aPromise);
+  return NS_OK;
+}
+
+NS_IMETHODIMP nsJugglerExitReflex::TrrServerNameGoesToTheExit(const nsACString& aHost, uint32_t aUserContextId, bool* aResult) {
+  MOZ_ASSERT(NS_IsMainThread());
+  *aResult = net::StealthTrrServerNameGoesToTheExit(aHost, aUserContextId);
   return NS_OK;
 }
 

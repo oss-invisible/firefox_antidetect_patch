@@ -32,6 +32,7 @@ sys.path.insert(0, str(HERE))
 import fetch_closed  # noqa: E402
 import gh_expr  # noqa: E402
 import legs  # noqa: E402
+import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
 import test_red_on_old as red_on_old  # noqa: E402
 
 WORKFLOWS = HERE.parent.parent / ".github" / "workflows"
@@ -553,15 +554,16 @@ def group_refs_and_publish(doc, jobs, build, steps) -> list:
                 and all("main" not in str(step.get("name", "")) or step["with"]["ref"] == "${{ inputs.wrapper_main }}" for _, step in checkouts)
                 and all(step["with"]["ref"] == "${{ inputs.wrapper_ref }}" for _, step in checkouts if "main" not in str(step.get("name", "")))))
     plan_step = next(s_ for s_ in jobs["plan"]["steps"] if s_.get("id") == "plan")
-    keep = [s_ for s_ in jobs["plan"]["steps"] if str(s_.get("uses", "")).startswith("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02")]
+    keep = [s_ for s_ in jobs["plan"]["steps"] if str(s_.get("uses", "")).startswith("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02")
+            and not upload_rule.is_second_attempt(s_)]
     out.append(("release-plan: the plan step writes release-plan.json (the plan's outputs, with kind, core_ref and wrapper_commit, plus series_commit and run_id), from the run and the commit",
                 '--series-commit "$(git -C .series rev-parse HEAD)"' in plan_step["run"] and '--run-id "$RUN_ID"' in plan_step["run"] and "--plan-json release-plan.json" in plan_step["run"]
                 and plan_step["env"].get("RUN_ID") == "${{ github.run_id }}"))
     out.append(("release-plan: it is kept as the artifact `release-plan` by the pinned upload-artifact, in the plan job (no job of its own), after the plan and a missing file is red",
                 len(keep) == 1 and keep[0]["with"]["name"] == "release-plan" and keep[0]["with"]["path"] == "release-plan.json"
                 and keep[0]["with"].get("if-no-files-found") == "error" and "if" not in keep[0]
-                and jobs["plan"]["steps"].index(keep[0]) > jobs["plan"]["steps"].index(plan_step)
-                and sum(1 for job in jobs.values() for x in job.get("steps", []) if (x.get("with") or {}).get("name") == "release-plan") == 1))
+                and jobs["plan"]["steps"].index(keep[0]) > jobs["plan"]["steps"].index(plan_step) and not upload_rule.pair_problems_of(jobs["plan"]["steps"], keep[0])
+                and sum(1 for job in jobs.values() for x in job.get("steps", []) if (x.get("with") or {}).get("name") == "release-plan" and not upload_rule.is_second_attempt(x)) == 1))
     backend = re.compile("SCC" + "ACHE_GHA" + r"\w*")           # written in pieces: this file is scanned too
     sources = [p for p in list(WORKFLOWS.glob("*.yml")) + list((HERE.parent).rglob("*.py")) + list(HERE.parent.rglob("*.sh")) + list(HERE.rglob("*.sh")) + list(HERE.rglob("*.json"))]
     found = sorted({"%s: %s" % (p.name, m.group(0)) for p in sources for m in backend.finditer(p.read_text(encoding="utf-8", errors="replace"))})

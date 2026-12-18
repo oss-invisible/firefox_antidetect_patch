@@ -155,11 +155,23 @@ jobs:
       - name: Keep junit-py
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: junit-py
           path: junit-py
           if-no-files-found: ignore
           retention-days: 14
+      - name: Keep junit-py (second attempt)
+        if: always() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junit-py
+          path: junit-py
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
   # THE NAMED HOOK TESTS of the series at the binary's commit (series_ref), on this run's results and on the gtest reports of the build run (reuse_run_id): the gtests
   # were run by that build, and the judge is red for a named test that did not pass there (published_gate.py verify is red when the reports are no longer alive).
@@ -227,8 +239,20 @@ jobs:
           cat release-plan.json
       - name: Keep the record of the proof
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: release-plan
           path: release-plan.json
           if-no-files-found: error
           retention-days: 90
+      - name: Keep the record of the proof (second attempt)
+        if: success() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-plan
+          path: release-plan.json
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true

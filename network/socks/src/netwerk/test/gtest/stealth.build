@@ -12,6 +12,7 @@ SOURCES += [
     "TestStealthExitOfAContext.cpp",
     "TestStealthExitStun.cpp",
     "TestStealthIPv6Literal.cpp",
+    "TestStealthRequestTRRMode.cpp",
     "TestStealthSessionResolver.cpp",
     "TestStealthSocksCredentials.cpp",
     "TestStealthTRRContext.cpp",
@@ -20,6 +21,7 @@ SOURCES += ["TestStealthHttp3Socks.cpp"]  # STEALTH-HOOK(network/proxy-udp)
 SOURCES += ["TestStealthLookupLoadInfo.cpp"]  # STEALTH-HOOK(network/proxy-udp)
 SOURCES += ["TestStealthConnectTarget.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthHandshakeDonePriority.cpp"]  # STEALTH-HOOK(network/doh)
+SOURCES += ["TestStealthTunnelSpeculation.cpp"]  # STEALTH-HOOK(network/doh)
 
 # TestJugglerBodyTee.cpp: the copy of a response body Juggler keeps (juggler/bodytee), through its C++ side.
 LOCAL_INCLUDES += ["/juggler/bodytee"]

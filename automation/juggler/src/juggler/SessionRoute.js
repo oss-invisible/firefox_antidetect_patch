@@ -58,6 +58,8 @@ const UINT32_MAX = Math.pow(2, 32) - 1;
 
 // The nsIProxyInfo of each record, built once (see newProxyInfoFor).
 const proxyInfoOfRecord = new WeakMap();
+// The one of a SOCKS record that leaves the name to the proxy, built once as well (see newProxyInfoForTheName).
+const proxyInfoWithTheNameOfRecord = new WeakMap();
 
 /**
  * ONE expression of how a stored proxy record becomes an nsIProxyInfo.
@@ -85,6 +87,31 @@ export function newProxyInfoFor(proxy) {
   if (!info) {
     info = buildProxyInfo(proxy);
     proxyInfoOfRecord.set(proxy, info);
+  }
+  return info;
+}
+
+/**
+ * The proxy types whose proxy can be handed a NAME to resolve: SOCKS5 (the address type of the request is a domain) and SOCKS4a. For
+ * an http or https proxy the engine tunnels by the name itself (the CONNECT names the host), so nothing is asked of the proxy info.
+ */
+export function proxyLeavesNamesToTheExit(proxy) {
+  return !!proxy && PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type);
+}
+
+/**
+ * The proxy info for the ONE request whose name must be resolved by the exit: the request for the DoH server of a context whose exit
+ * has no IPv4. It is the proxy info of newProxyInfoFor with TRANSPARENT_PROXY_RESOLVES_HOST more (same endpoint, credentials, UDP
+ * flag and failover), so that necko (DnsAndConnectSocket, nsSocketTransport) gives the name to the proxy and does not resolve it to
+ * the IPv4 literal the exit refuses. Built once per record, like the other. A record that is not SOCKS gets the other one.
+ */
+export function newProxyInfoForTheName(proxy) {
+  if (!proxyLeavesNamesToTheExit(proxy))
+    return newProxyInfoFor(proxy);
+  let info = proxyInfoWithTheNameOfRecord.get(proxy);
+  if (!info) {
+    info = buildProxyInfo(proxy, Ci.nsIProxyInfo.TRANSPARENT_PROXY_RESOLVES_HOST);
+    proxyInfoWithTheNameOfRecord.set(proxy, info);
   }
   return info;
 }
@@ -126,7 +153,17 @@ function udpFlagFor(proxy) {
   return proxy.type === 'socks' && proxy.udp === 'coherent' ? Ci.nsIProxyInfo.CARRIES_COHERENT_UDP : 0;
 }
 
-function buildProxyInfo(proxy) {
+// An http or https proxy of the session gets a tunnel for every request, a plain-text http:// one too (ALWAYS_TUNNEL_VIA_PROXY, which
+// necko turns into RESOLVE_ALWAYS_TUNNEL and the connection info into a CONNECT). The browser resolves the name itself (DoH) and asks the
+// proxy for a tunnel to the address it chose, as it connects to the exit of a direct user; the site sees the bytes of the browser and not
+// the absolute-URI GET of a proxy that resolves the name itself. A proxy that refuses the CONNECT to port 80 ends the request with the
+// proxy's error, and nothing falls back to the absolute-URI GET. SOCKS tunnels by nature and takes no flag.
+function tunnelFlagFor(proxy) {
+  return proxy.type === 'http' || proxy.type === 'https' ? Ci.nsIProxyInfo.ALWAYS_TUNNEL_VIA_PROXY : 0;
+}
+
+// `extraFlags` is 0 for every request but the one newProxyInfoForTheName answers.
+function buildProxyInfo(proxy, extraFlags = 0) {
   const carriesOwnCredentials = PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type);
   const protocolProxyService = Cc['@mozilla.org/network/protocol-proxy-service;1'].getService();
   return protocolProxyService.newProxyInfoWithAuth(
@@ -137,7 +174,7 @@ function buildProxyInfo(proxy) {
       carriesOwnCredentials ? (proxy.password || '') : '',
       proxyAuthorizationHeaderFor(proxy), /* aProxyAuthorizationHeader */
       connectionIsolationKeyFor(proxy), /* aConnectionIsolationKey */
-      udpFlagFor(proxy), /* aFlags: the browser resolves names itself (DoH) and connects to the IP; the UDP flag only */
+      udpFlagFor(proxy) | tunnelFlagFor(proxy) | extraFlags, /* aFlags: the browser resolves names itself (DoH) and connects to the IP; the UDP flag of a SOCKS5, the tunnel flag of an http/https proxy */
       UINT32_MAX, /* aFailoverTimeout */
       null, /* failover proxy */
   );

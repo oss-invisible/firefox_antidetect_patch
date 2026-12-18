@@ -32,25 +32,42 @@
  * a context from it. A context that ended is listed as the list above lists
  * it, by the record GoneContexts kept.
  *
+ * The third transport pref, network.trr.stealth.contexts-without-ipv4, says which
+ * of those contexts have an exit WITHOUT IPv4: the decimal userContextIds,
+ * ascending, without duplicates, of the contexts with a proxy of their own whose
+ * record says `v4 === false` (the core measures the exit and sends `v4` with
+ * Browser.setContextProxy). It is NOT the mirror of the one without IPv6: an
+ * ABSENT `v4` means the exit has IPv4, which is what a client that does not know
+ * the field has always meant, so a record without it is not listed. The
+ * browser-wide proxy is not in it, as it is not in the other (the IPv4 of the
+ * exit of the launch is the variable STEALTHFOX_EXIT_HAS_NO_IPV4, which the
+ * engine reads in C++). Its reader is the engine
+ * (nsIJugglerExitReflex.trrServerNameGoesToTheExit): the request for the name of
+ * the DoH server of such a context leaves that name to the proxy (SessionRoute.js,
+ * newProxyInfoForTheName). A context that ended is listed by the record
+ * GoneContexts kept, as in the other.
+ *
  * ONE function, syncTrrPrefs, recomputes the whole state from the registry
  * (the browser-wide proxy plus every live context's, with its userContextId) and
  * TargetRegistry calls it at each event that changes it. At least one proxy:
- * user values for the four prefs below (exclude-etc-hosts, excluded-domains,
- * contexts-without-ipv6, contexts; the one without IPv6 may be empty). None:
- * those four user values are cleared and the browser is retail without proxy.
+ * user values for the five prefs below (exclude-etc-hosts, excluded-domains,
+ * contexts-without-ipv4, contexts-without-ipv6, contexts; the two lists of the
+ * exits may be empty). None: those five user values are cleared and the browser
+ * is retail without proxy.
  *
  * Turning DoH on while network.trr.uri is empty (a build run by hand, no
  * declaration from the core) throws before any write, and the command that
  * changed the set is refused. A write that fails half way is rolled back to the
- * values the four prefs had, then the error is rethrown: the caller restores
+ * values the five prefs had, then the error is rethrown: the caller restores
  * the previous proxy, and the list still says what the registry says.
  *
  * Order of the writes: turning on or changing, the list goes LAST (the names
  * that lookups of a proxied context must not send over DoH are in place before
  * the list says the context is proxied, and so is the family of its exit: the
- * contexts-without-ipv6 list goes just before it, so the engine knows the family
- * of a context before the list says the context is proxied); turning off, the
- * list goes FIRST, then the one without IPv6. Only a pref whose value changes
+ * contexts-without-ipv4 and contexts-without-ipv6 lists go just before it, so the
+ * engine knows the family of a context before the list says the context is
+ * proxied); turning off, the list goes FIRST, then the one without IPv6, then the
+ * one without IPv4. Only a pref whose value changes
  * is written, so a call with the same state is silent.
  *
  * A leftover network.trr.mode: earlier versions of the engine wrote mode 3 as a
@@ -82,6 +99,7 @@ const LEGACY_MODE = 3;
 const MODE_PREF = 'network.trr.mode';
 const CONTEXTS_PREF = 'network.trr.stealth.contexts';
 const WITHOUT_IPV6_PREF = 'network.trr.stealth.contexts-without-ipv6';
+const WITHOUT_IPV4_PREF = 'network.trr.stealth.contexts-without-ipv4';
 
 // The ASCII (punycode, lowercase) form of a host name, the form the DNS suffix
 // match of the excluded-domains list compares against. The platform's URL
@@ -142,9 +160,26 @@ export function contextsWithoutIpv6(contexts) {
 }
 
 /**
+ * The contexts whose own proxy has an exit without IPv4, as the string of the
+ * transport pref: the userContextId of every context with a proxy of its own
+ * whose record says `v4 === false`, ascending, once each. Empty string: none.
+ * An absent `v4` is an exit WITH IPv4 (the opposite of `v6`, whose absence is an
+ * exit without IPv6): a client that does not send the field changes nothing.
+ * The browser-wide proxy is not here (see the note on top).
+ */
+export function contextsWithoutIpv4(contexts) {
+  return [...new Set([...contexts]
+      .filter(context => context && context.proxy && context.proxy.v4 === false)
+      .map(context => context.userContextId))]
+      .sort((a, b) => a - b)
+      .map(String)
+      .join(',');
+}
+
+/**
  * The state for the proxies of the registry: null when there is none,
- * otherwise [name, value] of the four prefs, in the order they are written
- * (the list last, the one without IPv6 just before it).
+ * otherwise [name, value] of the five prefs, in the order they are written
+ * (the list last, the two of the exits just before it).
  */
 export function trrStateFor(browserProxy, contexts) {
   const list = contextsWithProxy(browserProxy, contexts);
@@ -155,16 +190,18 @@ export function trrStateFor(browserProxy, contexts) {
   return [
     ['network.trr.exclude-etc-hosts', false],
     ['network.trr.excluded-domains', names.join(',')],
+    [WITHOUT_IPV4_PREF, contextsWithoutIpv4(contexts)],
     [WITHOUT_IPV6_PREF, contextsWithoutIpv6(contexts)],
     [CONTEXTS_PREF, list],
   ];
 }
 
-// The four prefs of the engine, the list first and the one without IPv6 next
+// The five prefs of the engine, the list first and the two of the exits next
 // (the order a turn-off clears them in), each with a value of the kind it holds.
 const ALL_PREFS = [
   [CONTEXTS_PREF, ''],
   [WITHOUT_IPV6_PREF, ''],
+  [WITHOUT_IPV4_PREF, ''],
   ['network.trr.exclude-etc-hosts', false],
   ['network.trr.excluded-domains', ''],
 ];
@@ -188,7 +225,7 @@ function writeUserValue(prefs, name, value) {
     prefs.setStringPref(name, value);
 }
 
-// Back to the values the four prefs had (undefined = no user value), the list
+// Back to the values the five prefs had (undefined = no user value), the list
 // first. Best effort: the error that matters is the one that started the roll
 // back.
 function rollBack(prefs, before) {
@@ -213,7 +250,7 @@ function providerDeclared(prefs) {
  * Brings the prefs to the state of the registry: `browserProxy` (the
  * browser-wide record or null) and `contexts` (iterable of {userContextId,
  * proxy}, one per live context). Idempotent. Throws when a pref cannot be
- * written; the four prefs are then back at their values before the call, and
+ * written; the five prefs are then back at their values before the call, and
  * the caller refuses the command that changed the set.
  */
 export function syncTrrPrefs(browserProxy, contexts, prefs = Services.prefs) {

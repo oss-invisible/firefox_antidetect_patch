@@ -209,11 +209,23 @@ jobs:
           PY
       - name: The archives for the legs of this run
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: playwright-firefox-${{ matrix.os }}
           path: ${{ runner.temp }}/playwright-firefox
           retention-days: 1
           if-no-files-found: error
+      - name: The archives for the legs of this run (second attempt)
+        if: success() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-firefox-${{ matrix.os }}
+          path: ${{ runner.temp }}/playwright-firefox
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
 
   gate:
     name: gate-${{ matrix.leg }}
@@ -452,11 +464,23 @@ jobs:
       - name: THE DECLARED SECURITY STATE - keep the junit (the part of this leg)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: junitpart-py-security-state-${{ matrix.leg }}
           path: junit-py
           if-no-files-found: ignore
           retention-days: 14
+      - name: THE DECLARED SECURITY STATE - keep the junit (the part of this leg) (second attempt)
+        if: always() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junitpart-py-security-state-${{ matrix.leg }}
+          path: junit-py
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
       - name: THE DECLARED SECURITY STATE - the launch of the full engine, as the core makes it
         shell: bash
         run: |
@@ -687,10 +711,21 @@ jobs:
             python scripts/ci_host_gate.py dump "$FF_EXE" --leg ${{ matrix.leg }} --out host-dump
       - name: HOST GATE - keep this leg's dump
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_2
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: host-dump-${{ matrix.leg }}
           path: host-dump
           retention-days: 14
+      - name: HOST GATE - keep this leg's dump (second attempt)
+        if: success() && steps.upload_2.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: host-dump-${{ matrix.leg }}
+          path: host-dump
+          retention-days: 14
+          overwrite: true
       # THE CORE'S REGRESSION TESTS (ci-14), on this leg. The core's registry (ci/regressions.json of the core's MAIN) lists the tests that closed a defect, and no round of
       # the candidate ran them: the core's own CI runs the core, not the candidate's pairing. The ids are read from that registry (never written here), for this system, and
       # run with pytest against the core at the commit of the wheel this job installed (refs.json of the wheelhouse: the core under test, asserted above to be core_ref's).
@@ -800,11 +835,23 @@ jobs:
       - name: THE CORE'S REGRESSION TESTS - keep the junit (the part of this leg)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_3
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: junitpart-regressions-core-${{ matrix.leg }}
           path: ${{ runner.temp }}/regressions-core/junit
           if-no-files-found: ignore
           retention-days: 14
+      - name: THE CORE'S REGRESSION TESTS - keep the junit (the part of this leg) (second attempt)
+        if: always() && steps.upload_3.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junitpart-regressions-core-${{ matrix.leg }}
+          path: ${{ runner.temp }}/regressions-core/junit
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
       # THE CORE'S OWN BROWSER TESTS, ON THE CANDIDATE BINARY (the core's `-m e2e`). The core's CI runs its e2e against the engine its seal names (the one already published), never
       # against the binary of a candidate: a change of the engine that breaks what the core's e2e assert (the engine's tree ends with its client, no crash reporter, no Run key at sign-in) was
       # seen by nobody before the release. Here the core is the commit of the wheel this job installed (refs.json, asserted above to be core_ref's) and the binary is the one this
@@ -856,19 +903,43 @@ jobs:
       - name: THE CORE'S E2E TESTS - keep the junit and the collection (the part of this leg)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_4
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: junitpart-core-e2e-${{ matrix.leg }}
           path: ${{ runner.temp }}/core-e2e/junit
           if-no-files-found: ignore
           retention-days: 14
+      - name: THE CORE'S E2E TESTS - keep the junit and the collection (the part of this leg) (second attempt)
+        if: always() && steps.upload_4.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junitpart-core-e2e-${{ matrix.leg }}
+          path: ${{ runner.temp }}/core-e2e/junit
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
       - name: Upload the crash dumps of python.exe
         if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        with:
+          name: crash-dumps-gate-${{ matrix.leg }}
+          path: ${{ runner.temp }}/crash-dumps
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload the crash dumps of python.exe (second attempt)
+        if: always() && steps.upload_5.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: crash-dumps-gate-${{ matrix.leg }}
           path: ${{ runner.temp }}/crash-dumps
           if-no-files-found: ignore
           retention-days: 14
+          overwrite: true
 
   # THE UDP LINE'S E2E, on the leg's own runner and in parallel with the gate above (not behind it): the suites the wrapper
   # lists in ci/required-suites.json, run with the leg's freshly built binary. A required suite cannot be skipped or dropped
@@ -933,9 +1004,9 @@ jobs:
           # software compositing declared by the core: the compositor read from a privileged context, the CPU of the GPU process
           # (Windows) or of the parent (Linux, no GPU process) on a fixed scene, and the page bytes against the wrapper's reference
           - { suite: wrapper.e2e.compositing, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          # the reference bytes of the compositing suite were recorded on windows-2022; the same image here, so the leg asks whether
-          # compositing changed a byte, not whether two Windows builds rasterize text alike (that is the text suite, with idwr)
-          - { suite: wrapper.e2e.compositing, leg: win-x86_64, runner: windows-2022, kind: win, os: windows }
+          # this leg runs on windows-latest (build 26100) because the engine refuses a host below build 26100. The reference bytes it compares were recorded
+          # on windows-2022 (the wrapper's tests/data/page_bytes_windows.json, run 43661728392): whether they still hold on 26100 is what this leg's first run measures
+          - { suite: wrapper.e2e.compositing, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.unit.compositing, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.unit.compositing, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # the parent shows the bundle to fontconfig: a warm start reads fontconfig's cache of <GRE>/fonts and does not scan the
@@ -949,7 +1020,7 @@ jobs:
           - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # the stock twin, one row and one file per test (dnd, select, tooltip, intersection, bodies): Playwright's own Firefox driven by stock Playwright as the
           # reference, next to ours, in the same tests; each row that needs it says so ("stock_firefox": true), and the two steps that install Playwright's Firefox read
-          # that flag. The retail Firefox reference (INVPW_RETAIL_FIREFOX) is read by .select, .tooltip and .bodies only (.bodies has no other reference), and by wrapper.e2e.doh and wrapper.e2e.doh_native
+          # that flag. The retail Firefox reference (INVPW_RETAIL_FIREFOX) is read by .select, .tooltip and .bodies only (.bodies has no other reference), by wrapper.e2e.doh and wrapper.e2e.doh_native, by the Windows leg of wrapper.e2e.compositing (it compares the host's text and WebGL bytes with retail on the same runner; the Linux leg does not read it), and by wrapper.e2e.suite.windows.4, which runs the same test file
           - { suite: wrapper.e2e.stock_twin.dnd, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.dnd, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.stock_twin.select, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
@@ -967,10 +1038,10 @@ jobs:
           - { suite: wrapper.e2e.suite.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.suite.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.suite.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.suite.windows.1, leg: win-x86_64, runner: windows-2022, kind: win, os: windows }
-          - { suite: wrapper.e2e.suite.windows.2, leg: win-x86_64, runner: windows-2022, kind: win, os: windows }
-          - { suite: wrapper.e2e.suite.windows.3, leg: win-x86_64, runner: windows-2022, kind: win, os: windows }
-          - { suite: wrapper.e2e.suite.windows.4, leg: win-x86_64, runner: windows-2022, kind: win, os: windows }
+          - { suite: wrapper.e2e.suite.windows.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.suite.windows.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.suite.windows.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.suite.windows.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.suite.windows.control_a, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # THE A/B ORACLE: same seed, same bytes, the engine published before (the latest firefox-<N>) against this candidate, on the leg's own runner. The test downloads the
           # published engine as the core does (the release's seal.json, then the archive under that seal), runs the host gate's dump with each (three seeds at
@@ -990,9 +1061,12 @@ jobs:
           - { suite: wrapper.e2e.ab_network, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 75 }
           - { suite: wrapper.e2e.ab_network, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 75 }
           - { suite: wrapper.e2e.ab_host, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 50 }
-          # The host oracle on Windows runs on windows-2022, the image of the wrapper's own host job: there stock Firefox reaches the Windows location provider (runs 45165805370
-          # and 45170547415); on windows-2025 (windows-latest) it did not (runs 45206303882 and 45206310347). Only this leg; windows-2025 is on the list for after the 69.
-          - { suite: wrapper.e2e.ab_host, leg: win-x86_64, runner: windows-2022, kind: win, os: windows, timeout: 50 }
+          # The host oracle on Windows runs on windows-latest (build 26100, the host the engine accepts). The stock control reads the first read of the host for the position
+          # (capabilityaccessmanagerclient.dll), which every stock footprint measured has, windows-2025 included (run 45206303882; the wrapper's tests/data/ab_host_geo/SOURCES.md).
+          - { suite: wrapper.e2e.ab_host, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 50 }
+          # The only leg on windows-2022 (build 20348): the engine must refuse the launch there, with a stealth: line naming the host build and the declared build, and never
+          # end at the first page (the wrapper's tests/test_a_windows_host_below_the_declared_builds_is_refused_e2e.py). One test, two launches at most: the default budget.
+          - { suite: wrapper.e2e.host_floor, leg: win-x86_64, runner: windows-2022, kind: win, os: windows }
           # THE HOST ORACLE'S RECORDER, tested on a launch that dies on purpose (Linux only: the signal sent to the parent, the core the kernel writes and gdb reads, and
           # strace's signal line have no counterpart on Windows). A leg of its own: the suite id, the junit and the verdict are the row's. One test, whose own guard is 17
           # minutes (a launch, the signal, the close and gdb over a core), so 35 with the setup. Its evidence is kept with the oracles' files, as <suite>-<os>.
@@ -1002,14 +1076,14 @@ jobs:
           # DUALSTACK_PART (i/n). Linux: four legs of two parts each, eight parts in all (the parts 2*i-1 and 2*i of leg i, two root processes at the same time on the machine, each with
           # a lab of its own: network namespaces, `ip netns`, `nft`, a prefix of its own, d1 and d2; the engine and the retail build under /opt, where root reads them). Windows: three
           # legs of one part each (administrator: a loopback adapter, a name-resolution policy rule), alone on the machine. A leg is a quarter of an hour at most (timeout 15). The
-          # retail build is the stock twin's (the run's py-deps-gate house, verified again by the leg); Windows is on windows-2022, the image of the wrapper's own e2e.yml jobs of this matrix.
+          # retail build is the stock twin's (the run's py-deps-gate house, verified again by the leg); Windows is on windows-latest, where retail reads Windows 11 from the host as ours declares it.
           - { suite: wrapper.e2e.dualstack.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.linux.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.windows.1, leg: win-x86_64, runner: windows-2022, kind: win, os: windows, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.windows.2, leg: win-x86_64, runner: windows-2022, kind: win, os: windows, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.windows.3, leg: win-x86_64, runner: windows-2022, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
     steps:
       - name: Checkout wrapper (its tests, ci/required-suites.json and scripts/ci_verdict.py)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -1252,11 +1326,13 @@ jobs:
             sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/invpw-cores/core.%e.%p"
             echo "INVPW_CORE_DIR=$RUNNER_TEMP/invpw-cores" >> "$GITHUB_ENV";;
           esac
-      # What a browser that did not end with 0 leaves is read with gdb (every thread's backtrace, the libraries with their build ids from elfutils). The kernel writes the core
-      # where its pattern says, so the pattern points at a folder of the job (INVPW_CORE_DIR). Nothing here reaches a launch that does not crash: no environment variable of the
-      # browser, no pref. The recorder's own test (ab_host_crash) needs it as much as the oracles.
+      # What a browser that did not end with 0 leaves is read with gdb (every thread's backtrace, the libraries with their build ids from elfutils), on every Linux leg of
+      # this job. The kernel writes the core where its pattern says, so the pattern points at a folder of the job (INVPW_CORE_DIR). The wrapper's conftest reads the cores
+      # (tests/conftest.py with tests/_crash_cores.py: gdb's text in invpw-evidence/cores/<nodeid>/, after a phase that failed and after a test that passed), and on the ab_*
+      # legs the oracles' recorders read them too (the wrapper's scripts/ci_crash_evidence.py). The step comes after the system deps step, so on the securitystate leg too the
+      # pattern and INVPW_CORE_DIR are the ones set here, together. Nothing here reaches a launch that does not crash: no environment variable of the browser, no pref.
       - name: Cores of a browser that did not end with 0 (gdb, elfutils, where the kernel writes them)
-        if: matrix.kind == 'linux' && (matrix.suite == 'wrapper.e2e.ab_oracle' || matrix.suite == 'wrapper.e2e.ab_network' || matrix.suite == 'wrapper.e2e.ab_host' || matrix.suite == 'wrapper.e2e.ab_host_crash')
+        if: matrix.kind == 'linux'
         run: |
           mkdir -p "$RUNNER_TEMP/cores"
           chmod 1777 "$RUNNER_TEMP/cores"
@@ -1520,9 +1596,9 @@ jobs:
       # its house as artifact retail-firefox-159.0-<os> (the three downloads, nothing extracted). The leg proves it again with the same check (scripts/ci/retail_ref.py
       # verify: the core's firefox_build.fetch with the network replaced by the house: the signature, the signed sha256 of the build, the extraction, the version in
       # application.ini) and writes the binary's path to INVPW_RETAIL_FIREFOX. A house that does not verify is a red step, "reference unavailable": no
-      # continue-on-error and no skip. Only the legs of the rows that read it: wrapper.e2e.stock_twin.select, .tooltip and .bodies, wrapper.e2e.doh and wrapper.e2e.doh_native (their tests compare with the retail browser), and the dual-stack rows (DUALSTACK=1, set above).
+      # continue-on-error and no skip. Only the legs of the rows that read it: wrapper.e2e.stock_twin.select, .tooltip and .bodies, wrapper.e2e.doh and wrapper.e2e.doh_native (their tests compare with the retail browser), the Windows leg of wrapper.e2e.compositing (it compares the host's text and WebGL bytes with retail on the same runner) and wrapper.e2e.suite.windows.4 (it runs the same test file), and the dual-stack rows (DUALSTACK=1, set above).
       - name: Retail Firefox reference - the resolver's code and the core's retail scripts at core_ref
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || env.DUALSTACK == '1'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.4' || env.DUALSTACK == '1'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
@@ -1533,7 +1609,7 @@ jobs:
           sparse-checkout: /platform/ci/src/scripts/ci/retail_ref.py
           sparse-checkout-cone-mode: false
       - name: Retail Firefox reference - the core's retail scripts at core_ref
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || env.DUALSTACK == '1'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.4' || env.DUALSTACK == '1'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/core
@@ -1546,13 +1622,13 @@ jobs:
             captures/runner/
           sparse-checkout-cone-mode: false
       - name: Retail Firefox reference - the house of the run's py-deps-gate job
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || env.DUALSTACK == '1'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.4' || env.DUALSTACK == '1'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.py-deps-gate.outputs.retail_artifact_prefix }}-${{ matrix.os }}
           path: ${{ runner.temp }}/retail-house
       - name: Retail Firefox reference - verified again, the executable (INVPW_RETAIL_FIREFOX; red when unavailable)
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || env.DUALSTACK == '1'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.4' || env.DUALSTACK == '1'
         shell: bash
         env:
           VERSION: ${{ needs.py-deps-gate.outputs.retail_firefox }}
@@ -1848,19 +1924,43 @@ jobs:
       - name: Keep what the fake web wrote
         if: always() && matrix.suite == 'wrapper.e2e.fakeweb'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: fakeweb-${{ matrix.os }}
           path: fakeweb
           if-no-files-found: ignore
           retention-days: 14
+      - name: Keep what the fake web wrote (second attempt)
+        if: always() && matrix.suite == 'wrapper.e2e.fakeweb' && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: fakeweb-${{ matrix.os }}
+          path: fakeweb
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
       - name: Keep the A/B oracles' dumps and diffs (page, network, host, and the host recorder's evidence)
         if: always() && (matrix.suite == 'wrapper.e2e.ab_oracle' || matrix.suite == 'wrapper.e2e.ab_network' || matrix.suite == 'wrapper.e2e.ab_host' || matrix.suite == 'wrapper.e2e.ab_host_crash')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_2
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        with:
+          name: ${{ matrix.suite == 'wrapper.e2e.ab_oracle' && 'ab-oracle' || matrix.suite }}-${{ matrix.os }}
+          path: ab-oracle
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Keep the A/B oracles' dumps and diffs (page, network, host, and the host recorder's evidence) (second attempt)
+        if: always() && (matrix.suite == 'wrapper.e2e.ab_oracle' || matrix.suite == 'wrapper.e2e.ab_network' || matrix.suite == 'wrapper.e2e.ab_host' || matrix.suite == 'wrapper.e2e.ab_host_crash') && steps.upload_2.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.suite == 'wrapper.e2e.ab_oracle' && 'ab-oracle' || matrix.suite }}-${{ matrix.os }}
           path: ab-oracle
           if-no-files-found: ignore
           retention-days: 14
+          overwrite: true
       # THE DUAL-STACK LAB torn down (the namespaces, the servers and the browsers it left; on Windows the policy rule and the adapter; on Linux each of the leg's two labs by its
       # prefix), whatever the suite said, and the report of the parts (JSON and Markdown, DUALSTACK_REPORT_DIR, a folder per part with its junit) kept.
       - name: The dual-stack lab torn down and what it left closed
@@ -1879,34 +1979,81 @@ jobs:
       - name: Keep the report of the dual-stack parts (JSON and Markdown)
         if: always() && env.DUALSTACK == '1'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_3
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: dualstack-report-${{ matrix.suite }}
           path: ${{ runner.temp }}/dualstack-report
           if-no-files-found: warn
           retention-days: 14
+      - name: Keep the report of the dual-stack parts (JSON and Markdown) (second attempt)
+        if: always() && env.DUALSTACK == '1' && steps.upload_3.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dualstack-report-${{ matrix.suite }}
+          path: ${{ runner.temp }}/dualstack-report
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
       - name: Upload the crash dumps of python.exe
         if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_4
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        with:
+          name: crash-dumps-${{ matrix.suite }}-${{ matrix.leg }}
+          path: ${{ runner.temp }}/crash-dumps
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload the crash dumps of python.exe (second attempt)
+        if: always() && steps.upload_4.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: crash-dumps-${{ matrix.suite }}-${{ matrix.leg }}
           path: ${{ runner.temp }}/crash-dumps
           if-no-files-found: ignore
           retention-days: 14
+          overwrite: true
       - name: Keep the result
         if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        with:
+          name: result-${{ matrix.suite }}-${{ matrix.os }}
+          path: result
+          retention-days: 14
+      - name: Keep the result (second attempt)
+        if: always() && steps.upload_5.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: result-${{ matrix.suite }}-${{ matrix.os }}
           path: result
           retention-days: 14
+          overwrite: true
       - name: Keep what the tests saved
         if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_6
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        with:
+          name: evidence-${{ matrix.suite }}-${{ matrix.os }}
+          path: ${{ runner.temp }}/invpw-evidence
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Keep what the tests saved (second attempt)
+        if: always() && steps.upload_6.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: evidence-${{ matrix.suite }}-${{ matrix.os }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
+          overwrite: true
 
   # Every row of the list, on every OS it names, has a verdict in this run, and it is green. The matrix above is written by hand;
   # a row or an OS that nobody put in it would otherwise be a suite that never ran and a job that never failed.
@@ -1979,11 +2126,23 @@ jobs:
       - name: HOST GATE - keep the junit
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: result-host-gate
           path: gate-junit
           if-no-files-found: ignore
           retention-days: 14
+      - name: HOST GATE - keep the junit (second attempt)
+        if: always() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: result-host-gate
+          path: gate-junit
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
   # OUR XPCSHELL TESTS on the candidate's packaged binary (`firefox -xpcshell`), on each leg's native runner: xpcshell.yml, called with this gate's
   # build_run_id so that it takes the candidate's asset-* artifacts as every job above does (never the published engine: that is its measurement

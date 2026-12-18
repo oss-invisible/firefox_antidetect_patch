@@ -10,6 +10,8 @@
 // candidate's gtest filter runs.
 
 #include "../../base/StealthExitFamily.h"
+#include <initializer_list>
+
 #include "StealthSessionResolver.h"
 #include "TRRLoadInfo.h"
 #include "TRRQuery.h"
@@ -21,6 +23,7 @@
 #include "mozilla/Preferences.h"
 #include "mozilla/SpinEventLoopUntil.h"
 #include "mozilla/gtest/MozAssertions.h"
+#include "mozilla/net/DNS.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsCOMPtr.h"
 #include "nsHostRecord.h"
@@ -348,83 +351,6 @@ TEST(TestStealthSessionResolver, TheHookAppliesTheFlagsThroughTheirAddress)
   }
 }
 
-// The family of a lookup, pure: what GetAFForLookup gives with the pref, with the
-// fact of the exit in its place. A standard lookup of any family but IPv4 (no
-// family, or the IPv6 one of the AAAA lookup of Happy Eyeballs) is IPv4 when the
-// exit has no IPv6; the lookup of another kind of record has no
-// family (0) and keeps it; and the negative control, an exit that has IPv6,
-// changes nothing.
-TEST(TestStealthSessionResolver, TheFamilyOfALookupIsTheExitsWhenItHasNoIPv6)
-{
-  EXPECT_EQ(StealthLookupFamily(PR_AF_UNSPEC, nsIDNSService::RESOLVE_TYPE_DEFAULT, false), PR_AF_INET);
-  EXPECT_EQ(StealthLookupFamily(PR_AF_UNSPEC, nsIDNSService::RESOLVE_TYPE_DEFAULT, true), PR_AF_UNSPEC);
-  for (uint16_t type : {nsIDNSService::RESOLVE_TYPE_TXT, nsIDNSService::RESOLVE_TYPE_HTTPSSVC}) {
-    EXPECT_EQ(StealthLookupFamily(PR_AF_UNSPEC, type, false), PR_AF_UNSPEC) << "type " << type;
-    EXPECT_EQ(StealthLookupFamily(PR_AF_UNSPEC, type, true), PR_AF_UNSPEC) << "type " << type;
-  }
-  // A family the caller already chose is not widened or narrowed.
-  EXPECT_EQ(StealthLookupFamily(PR_AF_INET, nsIDNSService::RESOLVE_TYPE_DEFAULT, true), PR_AF_INET);
-  EXPECT_EQ(StealthLookupFamily(PR_AF_INET, nsIDNSService::RESOLVE_TYPE_DEFAULT, false), PR_AF_INET);
-  // The AAAA lookup of Happy Eyeballs (af = IPv6) looks up IPv4 when the exit has no IPv6, and stays IPv6 when it has.
-  EXPECT_EQ(StealthLookupFamily(PR_AF_INET6, nsIDNSService::RESOLVE_TYPE_DEFAULT, false), PR_AF_INET);
-  EXPECT_EQ(StealthLookupFamily(PR_AF_INET6, nsIDNSService::RESOLVE_TYPE_DEFAULT, true), PR_AF_INET6);
-  // Another kind of record has no family and keeps whatever it has.
-  EXPECT_EQ(StealthLookupFamily(PR_AF_INET6, nsIDNSService::RESOLVE_TYPE_HTTPSSVC, false), PR_AF_INET6);
-}
-
-// The hook of nsHostResolver::ResolveHost and DetachCallback gives the family by
-// context: the context whose proxy has no IPv6 looks up IPv4 only, the one whose
-// proxy has it keeps both, and the two lines of the hook answer the same.
-TEST(TestStealthSessionResolver, TheHookGivesTheFamilyOfTheContextsExit)
-{
-  nsAutoCString oldProxied, oldWithout;
-  const bool hadProxied = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.contexts", oldProxied));
-  const bool hadWithout = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.contexts-without-ipv6", oldWithout));
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", "6"_ns), NS_OK);
-
-  const nsIDNSService::DNSFlags given = nsIDNSService::RESOLVE_DEFAULT_FLAGS;
-  auto familyOf = [&](uint32_t aContext, uint16_t aType) {
-    OriginAttributes attrs;
-    attrs.mUserContextId = aContext;
-    nsIDNSService::DNSFlags flags = given;
-    uint16_t af = PR_AF_UNSPEC;
-    StealthApplySessionFlags("a.test"_ns, attrs, aType, &flags, &af);
-    return af;
-  };
-  // Context 6: a proxy whose exit has no IPv6. Context 7: a proxy that has it.
-  EXPECT_EQ(familyOf(6, nsIDNSService::RESOLVE_TYPE_DEFAULT), PR_AF_INET);
-  EXPECT_EQ(familyOf(7, nsIDNSService::RESOLVE_TYPE_DEFAULT), PR_AF_UNSPEC);
-  // The lookup of an HTTPS record has no family in either.
-  EXPECT_EQ(familyOf(6, nsIDNSService::RESOLVE_TYPE_HTTPSSVC), PR_AF_UNSPEC);
-  EXPECT_EQ(familyOf(7, nsIDNSService::RESOLVE_TYPE_HTTPSSVC), PR_AF_UNSPEC);
-  // A context with no proxy takes the launch's fact.
-  EXPECT_EQ(familyOf(3, nsIDNSService::RESOLVE_TYPE_DEFAULT),
-            StealthLaunchExitHasIPv6() ? PR_AF_UNSPEC : PR_AF_INET);
-  // The AAAA lookup of Happy Eyeballs: IPv4 for the exit without IPv6, IPv6 for the one with.
-  auto aaaaFamilyOf = [&](uint32_t aContext) {
-    OriginAttributes attrs;
-    attrs.mUserContextId = aContext;
-    nsIDNSService::DNSFlags flags = given;
-    uint16_t af = PR_AF_INET6;
-    StealthApplySessionFlags("a.test"_ns, attrs, nsIDNSService::RESOLVE_TYPE_DEFAULT, &flags, &af);
-    return af;
-  };
-  EXPECT_EQ(aaaaFamilyOf(6), PR_AF_INET);
-  EXPECT_EQ(aaaaFamilyOf(7), PR_AF_INET6);
-
-  if (hadProxied) {
-    Preferences::SetCString("network.trr.stealth.contexts", oldProxied);
-  } else {
-    Preferences::ClearUser("network.trr.stealth.contexts");
-  }
-  if (hadWithout) {
-    Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", oldWithout);
-  } else {
-    Preferences::ClearUser("network.trr.stealth.contexts-without-ipv6");
-  }
-}
-
 namespace {
 
 // A listener of a lookup that keeps every answer it gets. One that holds the thread (aHoldsTheThread) does not return from its
@@ -546,17 +472,208 @@ bool IsTheCancellationOnly(const nsTArray<nsresult>& aStatuses) { return aStatus
 
 }  // namespace
 
-// The hook of nsHostResolver::DetachCallback (STEALTH-HOOK(network/doh)): a lookup of a context whose exit has no IPv6 is made for
-// IPv4 by the hook of ResolveHost, and the cancellation, which nsDNSAsyncRequest::Cancel makes with the flags and the family the lookup
-// was asked with (before the hook), must find the record of that lookup, so it computes the same key. The lookup is made pending by
-// the state of the resolver, not by a time: the resolver has one thread, and that thread is inside the callback of a first lookup, so
-// the second one is queued and cannot be answered until the test lets the first go; the names are answered by the DNS override, so
-// nothing leaves the machine. Then the cancellation of the lookup of the context without IPv6 gives its listener exactly one answer,
-// the cancellation's own (NS_ERROR_ABORT), before DetachCallback returns, and the record has no callback left that could answer later.
-// Without the hook the key of the cancellation has the family the caller gave (the unspecified one), no record has it, the listener
-// has no answer from the cancellation, and the answer of the lookup would come later: the first assertion on the statuses of the
-// context without IPv6 fails (none where the cancellation's was due). The control, a context whose exit has IPv6, keeps the family the
-// caller gave and is found with the hook and without it.
+// The DNS service creates the TRR service when it starts, and the hook of the resolver reads that service: a test that asserts a
+// mode asserts first that the service it reads exists, so that it does not pass because the hook had nothing to read.
+static nsCOMPtr<nsIDNSService> StartTheDNSServiceWithItsTRRService() {
+  nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
+  EXPECT_TRUE(dns) << "no DNS service";
+  EXPECT_TRUE(TRRService::Get()) << "the DNS service did not create the TRR service";
+  return dns;
+}
+
+// A standard lookup of a context whose exit has no IPv6 keeps the family its caller gave, as the retail asks for A and AAAA
+// (TRRQuery asks for both): the session sets the request mode only, and the fact that the exit has no IPv6 is met at the
+// connection. The lookup is the one of the hook of ResolveHost and DetachCallback, for the three families a caller gives (none,
+// IPv6 of the AAAA lookup of Happy Eyeballs, IPv4) and for a record of another type, and its flags stay the session's (DoH only).
+// The control is a context whose exit has IPv6, which gives the same families. A hook that gives the family of the exit turns the
+// family of the context without IPv6 into PR_AF_INET for the first two, and the assertion on the family fails.
+TEST(TestStealthSessionResolver, AStandardLookupOfAContextWithoutIPv6KeepsItsFamily)
+{
+  CStringPrefRestorer proxied("network.trr.stealth.contexts");
+  CStringPrefRestorer withoutIPv6Pref("network.trr.stealth.contexts-without-ipv6");
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", "6"_ns), NS_OK);
+  nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
+  ASSERT_TRUE(dns);
+  ASSERT_TRUE(TRRService::Get());
+  // The premise: the exit of context 6 has no IPv6 and the exit of context 7 has it.
+  ASSERT_FALSE(StealthContextHasIPv6(6));
+  ASSERT_TRUE(StealthContextHasIPv6(7));
+
+  const nsIDNSService::DNSFlags given = WithMode(nsIRequest::TRR_DEFAULT_MODE, nsIDNSService::RESOLVE_BYPASS_CACHE);
+  for (uint32_t context : {6u, 7u}) {
+    OriginAttributes attrs;
+    attrs.mUserContextId = context;
+    for (uint16_t type : {nsIDNSService::RESOLVE_TYPE_DEFAULT, nsIDNSService::RESOLVE_TYPE_HTTPSSVC}) {
+      for (uint16_t af : {PR_AF_UNSPEC, PR_AF_INET6, PR_AF_INET}) {
+        nsIDNSService::DNSFlags flags = given;
+        uint16_t family = af;
+        StealthApplySessionFlags("a.test"_ns, attrs, type, &flags, &family);
+        EXPECT_EQ(family, af) << "context " << context << " type " << type << " family " << af;
+        EXPECT_EQ(flags, WithMode(nsIRequest::TRR_ONLY_MODE, nsIDNSService::RESOLVE_BYPASS_CACHE))
+            << "the flags of a lookup of a context with a proxy are the session's, context " << context;
+      }
+    }
+  }
+}
+
+namespace {
+
+// The name of the DoH server of the TRR service for the length of a test, put back as it was.
+class TRRServerURIRestorer {
+ public:
+  explicit TRRServerURIRestorer(nsIDNSService* aDns) : mDns(aDns) { mDns->GetCurrentTrrURI(mOld); }
+  ~TRRServerURIRestorer() { mDns->SetDetectedTrrURI(mOld); }
+
+ private:
+  nsCOMPtr<nsIDNSService> mDns;
+  nsAutoCString mOld;
+};
+
+}  // namespace
+
+// One decision says whether a lookup goes to the DoH of the session, and the hook of the resolver follows it: a lookup of a context in
+// the list is the session's; a lookup of a context outside the list is not (it is native); the name of the DoH server asked for with
+// "TRR disabled" is not, even in a context of the list (the DoH request must not wait for itself), and the same name asked for in
+// the default mode is (the control of that rule). On every case the answer is true exactly when the flags the hook gives are
+// TRR_ONLY.
+TEST(TestStealthSessionResolver, OneDecisionSaysWhetherALookupGoesToTheSessionsDoH)
+{
+  CStringPrefRestorer proxied("network.trr.stealth.contexts");
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "7"_ns), NS_OK);
+  nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
+  ASSERT_TRUE(dns);
+  ASSERT_TRUE(TRRService::Get());
+  TRRServerURIRestorer serverURI(dns);
+  ASSERT_NS_SUCCEEDED(dns->SetDetectedTrrURI("https://doh.stealth-session.example/dns-query"_ns));
+  nsAutoCString current;
+  ASSERT_NS_SUCCEEDED(dns->GetCurrentTrrURI(current));
+  ASSERT_TRUE(current.Equals("https://doh.stealth-session.example/dns-query"_ns)) << "the DoH server was not set: " << current.get();
+
+  OriginAttributes listed;
+  listed.mUserContextId = 7;
+  OriginAttributes unlisted;
+  unlisted.mUserContextId = 3;
+  const nsIDNSService::DNSFlags byDefault = WithMode(nsIRequest::TRR_DEFAULT_MODE, nsIDNSService::RESOLVE_BYPASS_CACHE);
+  const nsIDNSService::DNSFlags disabled = WithMode(nsIRequest::TRR_DISABLED_MODE, nsIDNSService::RESOLVE_BYPASS_CACHE);
+  const nsIDNSService::DNSFlags onlyTRR = nsIDNSService::GetFlagsFromTRRMode(nsIRequest::TRR_ONLY_MODE);
+
+  // The answer, and its equivalence with the flags the hook gives the same lookup.
+  auto goesToDoH = [&](const nsACString& aHost, const OriginAttributes& aAttrs, nsIDNSService::DNSFlags aFlags) {
+    const bool answer = StealthLookupGoesToSessionDoH(aHost, aAttrs, aFlags);
+    const nsIDNSService::DNSFlags given = StealthFlagsFollowSession(aHost, aAttrs, aFlags);
+    EXPECT_EQ(answer, (given & nsIDNSService::RESOLVE_TRR_MODE_MASK) == onlyTRR)
+        << aHost.BeginReading() << " context " << aAttrs.mUserContextId << " flags " << aFlags;
+    return answer;
+  };
+
+  EXPECT_TRUE(goesToDoH("a.test"_ns, listed, byDefault)) << "a lookup of a context in the list is the session's";
+  EXPECT_TRUE(goesToDoH("a.test"_ns, listed, disabled)) << "a lookup for \"TRR disabled\" of a context in the list is the session's";
+  EXPECT_FALSE(goesToDoH("a.test"_ns, unlisted, byDefault)) << "a lookup of a context outside the list is native";
+  EXPECT_FALSE(goesToDoH("a.test"_ns, unlisted, disabled)) << "a lookup of a context outside the list is native";
+  EXPECT_FALSE(goesToDoH("doh.stealth-session.example"_ns, listed, disabled))
+      << "the name of the DoH server asked for with \"TRR disabled\" is not the session's";
+  EXPECT_FALSE(goesToDoH("DOH.stealth-session.example"_ns, listed, disabled)) << "the name of the server is compared without case";
+  EXPECT_TRUE(goesToDoH("doh.stealth-session.example"_ns, listed, byDefault))
+      << "the same name asked for in the default mode is the session's";
+  EXPECT_FALSE(goesToDoH("doh.stealth-session.example"_ns, unlisted, disabled));
+}
+
+namespace {
+
+// An AddrInfo of the TRR type with the addresses given, as TRR.cpp builds the one of an answer of the DoH.
+already_AddRefed<AddrInfo> AddrInfoOf(std::initializer_list<const char*> aTexts) {
+  nsTArray<NetAddr> addresses;
+  for (const char* text : aTexts) {
+    NetAddr addr;
+    EXPECT_TRUE(NS_SUCCEEDED(addr.InitFromString(nsDependentCString(text), 0))) << text;
+    addresses.AppendElement(addr);
+  }
+  return do_AddRef(new AddrInfo("order.test"_ns, DNSResolverType::TRR, TRRTYPE_A, std::move(addresses), 60));
+}
+
+// The family of each address of a record, in its order: 4 for IPv4 and 6 for IPv6.
+nsCString FamiliesOf(AddrInfo* aInfo) {
+  nsCString families;
+  for (const NetAddr& addr : aInfo->Addresses()) {
+    families.Append(addr.raw.family == AF_INET6 ? '6' : '4');
+  }
+  return families;
+}
+
+}  // namespace
+
+// The record a lookup of the session finishes with is ordered by the two facts of the exit of its context: an exit with no IPv6 puts the
+// IPv4 addresses first, and an exit with no IPv4 puts the IPv6 addresses first, as the resolver of the OS of a host with a single family
+// gives the addresses it can reach first. Context 6 has a proxy of its own and is on the list of the exits without IPv4, context 7 has a
+// proxy of its own and both families. The record of 6, [IPv4, IPv6], ends as [IPv6, IPv4] (red on the code that does not know the list,
+// which leaves it as it came); the record of 7 is the same AddrInfo, untouched (the negative control, green on the old code too).
+TEST(TestStealthSessionResolver, AnExitWithoutIPv4FinishesALookupWithTheIPv6AddressesFirst)
+{
+  CStringPrefRestorer proxied("network.trr.stealth.contexts");
+  CStringPrefRestorer withoutIPv6Pref("network.trr.stealth.contexts-without-ipv6");
+  CStringPrefRestorer withoutIPv4Pref("network.trr.stealth.contexts-without-ipv4");
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", ""_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv4", "6"_ns), NS_OK);
+
+  RefPtr<AddrInfo> before = AddrInfoOf({"192.0.2.4", "2606:4700:4700::1111"});
+  RefPtr<AddrInfo> without =
+      StealthSessionOrderOfTheExit(nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=6"_ns, before);
+  ASSERT_TRUE(without);
+  EXPECT_STREQ(FamiliesOf(without).get(), "64") << "the IPv6 address of the record of an exit with no IPv4 comes first";
+  // The record that was replaced is as it was.
+  EXPECT_STREQ(FamiliesOf(before).get(), "46");
+
+  // The negative control: an exit with both families keeps the record as it came.
+  RefPtr<AddrInfo> with = StealthSessionOrderOfTheExit(nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=7"_ns, before);
+  EXPECT_EQ(with.get(), before.get());
+  EXPECT_STREQ(FamiliesOf(with).get(), "46");
+  // A record already in the order of the exit with no IPv4 is left as it is.
+  RefPtr<AddrInfo> ordered = AddrInfoOf({"2606:4700:4700::1111", "192.0.2.4"});
+  RefPtr<AddrInfo> orderedAfter =
+      StealthSessionOrderOfTheExit(nsIRequest::TRR_ONLY_MODE, ""_ns, "^userContextId=6"_ns, ordered);
+  EXPECT_EQ(orderedAfter.get(), ordered.get());
+}
+
+// The name of the DoH server goes to the exit when the exit of the context has no IPv4 (StealthTrrServerNameGoesToTheExit): the one rule
+// the CONNECT of the browser and the proxy filter of Juggler ask. It is true for the host of the server of the DoH, compared without
+// case, of a context with a proxy of its own whose exit has no IPv4; false for any other host and for a context whose exit has IPv4.
+// A context with no proxy of its own takes the fact of the launch, and the list of the exits without IPv4 says nothing
+// for it.
+TEST(TestStealthSessionResolver, TheNameOfTheDohServerGoesToTheExitOnlyWhenTheExitHasNoIPv4)
+{
+  CStringPrefRestorer proxied("network.trr.stealth.contexts");
+  CStringPrefRestorer withoutIPv4Pref("network.trr.stealth.contexts-without-ipv4");
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts", "6,7"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv4", "6,3"_ns), NS_OK);
+  nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
+  ASSERT_TRUE(dns);
+  TRRServerURIRestorer serverURI(dns);
+  ASSERT_NS_SUCCEEDED(dns->SetDetectedTrrURI("https://doh.stealth-session.example/dns-query"_ns));
+
+  EXPECT_TRUE(StealthTrrServerNameGoesToTheExit("doh.stealth-session.example"_ns, 6));
+  EXPECT_TRUE(StealthTrrServerNameGoesToTheExit("DOH.stealth-session.example"_ns, 6)) << "compared without case";
+  EXPECT_FALSE(StealthTrrServerNameGoesToTheExit("a.test"_ns, 6)) << "only the server of the DoH";
+  EXPECT_FALSE(StealthTrrServerNameGoesToTheExit("doh.stealth-session.example"_ns, 7)) << "an exit with IPv4";
+  // Context 3 is on the second list only: it has no proxy of its own, so the launch decides.
+  EXPECT_EQ(StealthTrrServerNameGoesToTheExit("doh.stealth-session.example"_ns, 3), !StealthLaunchExitHasIPv4());
+  // The premise of the rows above: the fact of the exit of each context, as the rule reads it.
+  EXPECT_FALSE(StealthContextHasIPv4(6));
+  EXPECT_TRUE(StealthContextHasIPv4(7));
+}
+
+// The hook of nsHostResolver::DetachCallback (STEALTH-HOOK(network/doh)): a lookup of a context whose exit has no IPv6 is made with
+// the family its caller gave, the same family as the lookup of a context that has IPv6, and the cancellation, which
+// nsDNSAsyncRequest::Cancel makes with the flags and the family the lookup was asked with (before the hook), must find the record of
+// that lookup, so it computes the same key. The lookup is made pending by the state of the resolver, not by a time: the resolver has
+// one thread, and that thread is inside the callback of a first lookup, so the second one is queued and cannot be answered until the
+// test lets the first go; the names are answered by the DNS override, so nothing leaves the machine. Then the cancellation of the
+// lookup of the context without IPv6 gives its listener exactly one answer, the cancellation's own (NS_ERROR_ABORT), before
+// DetachCallback returns, and the record has no callback left that could answer later. If the key of the cancellation were not the
+// key of the lookup, no record would have it, the listener would have no answer from the cancellation, and the answer of the lookup
+// would come later: the first assertion on the statuses of the context without IPv6 fails (none where the cancellation's was due).
+// The control, a context whose exit has IPv6, is found the same way.
 TEST(TestStealthSessionResolver, ACancelledLookupOfAContextWithoutIPv6IsFoundByItsKeyAndAnsweredOnce)
 {
   constexpr auto kHeldHost = "held.stealth-detach.example"_ns;
@@ -614,8 +731,7 @@ TEST(TestStealthSessionResolver, ACancelledLookupOfAContextWithoutIPv6IsFoundByI
   resolver->DetachCallback(kHost, ""_ns, type, noIPv6, flags, PR_AF_UNSPEC, withoutIPv6, NS_ERROR_ABORT);
   resolver->DetachCallback(kHost, ""_ns, type, hasIPv6, flags, PR_AF_UNSPEC, withIPv6, NS_ERROR_ABORT);
   EXPECT_TRUE(IsTheCancellationOnly(withoutIPv6->Statuses()))
-      << "the cancellation of the lookup of a context without IPv6 did not find its record: its key does not carry the family the "
-         "lookup was made for";
+      << "the cancellation of the lookup of a context without IPv6 did not find its record: its key is not the key of the lookup";
   EXPECT_TRUE(IsTheCancellationOnly(withIPv6->Statuses())) << "the cancellation of the lookup of a context with IPv6 did not find its record";
 
   // The thread goes and the resolver ends what it had queued: a record whose callback was detached answers nobody, so each listener

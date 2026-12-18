@@ -10,6 +10,7 @@ const {TargetRegistry} = ChromeUtils.importESModule("resource://gre/modules/jugg
 const {Helper} = ChromeUtils.importESModule('resource://gre/modules/juggler/Helper.js');
 const {PageHandler} = ChromeUtils.importESModule("resource://gre/modules/juggler/protocol/PageHandler.js");
 const {AppConstants} = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
+const {stealthBeforeFirstWindow, stealthAfterWindow} = ChromeUtils.importESModule("resource://gre/modules/juggler/StealthFirstPage.sys.mjs");
 
 const helper = new Helper();
 
@@ -141,7 +142,11 @@ export class BrowserHandler {
   }
 
   async ['Browser.newPage']({browserContextId}) {
+    // A page of a retail Firefox loads after FirstStartup has ended (first launch of a profile) and after Nimbus has
+    // restored its prefs: StealthFirstPage.sys.mjs waits for both, by event.
+    await stealthBeforeFirstWindow();
     const targetId = await this._targetRegistry.newPage({browserContextId});
+    await stealthAfterWindow();
     return {targetId};
   }
 
@@ -200,9 +205,9 @@ export class BrowserHandler {
     return this._targetRegistry.setNoBrowserProxy();
   }
 
-  async ['Browser.setContextProxy']({browserContextId, type, host, port, bypass, username, password, udp, v6}) {
+  async ['Browser.setContextProxy']({browserContextId, type, host, port, bypass, username, password, udp, v6, v4}) {
     const browserContext = this._targetRegistry.browserContextForId(browserContextId);
-    return browserContext.setProxy({ type, host, port, bypass, username, password, udp, v6 });
+    return browserContext.setProxy({ type, host, port, bypass, username, password, udp, v6, v4 });
   }
 
   ['Browser.setRequestInterception']({browserContextId, enabled}) {

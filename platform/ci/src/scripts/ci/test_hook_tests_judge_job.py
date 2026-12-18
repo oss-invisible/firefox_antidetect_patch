@@ -134,9 +134,13 @@ def cases() -> list:
     add("checks: Juggler's tests run one file at a time with a junit each at junit-node/<tree path>.xml, and a red file is a red step",
         "juggler/tests/*.test.mjs" in node.get("run", "") and "--test-reporter=junit" in node["run"] and 'junit-node/$f.xml' in node["run"]
         and "|| rc=1" in node["run"] and node["run"].rstrip().endswith('exit "$rc"') and "if" not in node and "continue-on-error" not in node)
-    add("checks: the junit is kept whatever the tests said (always) as junit-node, after the tests, and the last step of the job `tree` of checks.yml",
+    import test_every_upload_is_tried_a_second_time as upload_rule
+
+    add("checks: the junit is kept whatever the tests said (always) as junit-node, after the tests, the first attempt the last but one step of the job `tree` of checks.yml "
+        "and its second attempt (every upload has one: test_every_upload_is_tried_a_second_time.py) the last step",
         keep.get("if") == "always()" and keep.get("with", {}).get("name") == "junit-node" and keep["with"].get("path") == "junit-node"
-        and names.index("Keep the junit of Juggler's tests") > names.index("Juggler's tests without a browser") and names[-1] == "Keep the junit of Juggler's tests")
+        and names.index("Keep the junit of Juggler's tests") > names.index("Juggler's tests without a browser")
+        and names[-2:] == ["Keep the junit of Juggler's tests", "Keep the junit of Juggler's tests" + upload_rule.SECOND] and not upload_rule.pair_problems_of(tree, keep))
     return out
 
 

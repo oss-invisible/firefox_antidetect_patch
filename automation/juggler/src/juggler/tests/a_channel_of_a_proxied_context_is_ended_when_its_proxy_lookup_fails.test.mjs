@@ -46,9 +46,9 @@ test('the one call of ResolveProxy in MaybeResolveProxyAndBeginConnect is wrappe
     'the status is used before the rule');
 });
 
-test('no Mozilla line is added to nsHttpChannel.cpp: it keeps its five tagged lines', () => {
+test('no Mozilla line is added to nsHttpChannel.cpp: it keeps its nine tagged lines', () => {
   const text = read(CHANNEL);
-  assert.ok(text.split('\n').filter(l => /STEALTH-HOOK\(/.test(l)).length <= 5);
+  assert.ok(text.split('\n').filter(l => /STEALTH-HOOK\(/.test(l)).length <= 9);
   assert.equal(text.match(/\n#include [^\n]*STEALTH-HOOK/g).length, 1, 'a new include');
   assert.doesNotMatch(text, /StealthSessionResolver\.h/);
   let diff = null;
@@ -60,7 +60,12 @@ test('no Mozilla line is added to nsHttpChannel.cpp: it keeps its five tagged li
   }
   if (diff) {
     const added = diff.split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).length;
-    assert.ok(added <= 5, `${added} lines of ours in nsHttpChannel.cpp, the ceiling is 5`);
+    // The nine tagged lines and the blank line after the include. The ceiling is the one of tools/hook-budget.json of the series for
+    // netwerk/protocol/http/nsHttpChannel.cpp|network/doh: 10, the 4 of main plus the raises of tools/hook-budget-raises.json: +1 the strategy
+    // of the DNS of the origin (ComputeProxyDNSStrategy), +1 the HTTPS record inside a tunnel of the session (BeginConnect), +3 the scopes of
+    // the TRR mode of the request (MaybeUseHTTPSRRForUpgrade, BeginConnect, MaybeStartDNSPrefetch), +1 Happy Eyeballs through the SOCKS5
+    // proxy of the session (canUseHappyEyeballs in BeginConnect).
+    assert.ok(added <= 10, `${added} lines of ours in nsHttpChannel.cpp, the ceiling is 10`);
   }
 });
 

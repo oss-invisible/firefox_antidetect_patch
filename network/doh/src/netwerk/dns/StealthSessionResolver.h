@@ -6,6 +6,7 @@
 #define mozilla_net_StealthSessionResolver_h
 
 #include "mozilla/DataMutex.h"
+#include "mozilla/Maybe.h"
 #include "mozilla/RefPtr.h"
 #include "nsError.h"
 #include "nsIDNSService.h"
@@ -19,6 +20,7 @@ class OriginAttributes;
 
 namespace mozilla::net {
 
+class AddrInfo;
 class TRRQuery;
 
 /**
@@ -76,6 +78,20 @@ bool StealthContextHasProxy(uint32_t aUserContextId, const nsACString& aList);
 bool StealthContextIsListed(uint32_t aUserContextId, const nsACString& aList);
 
 /**
+ * The one rule of the name of the DoH server on an exit with no IPv4: true when
+ * aHost is the host of the DoH server (the one TRRService::MaybeBootstrap reads
+ * from the service's URI) and the exit of the context aUserContextId has no
+ * IPv4 (StealthContextHasIPv4). The address the server has in the
+ * network.trr.bootstrapAddr pref is an IPv4 address, which such an exit cannot
+ * reach, so the name goes to the exit: the CONNECT names the server
+ * (StealthConnectSettleTrrServer) and the proxy filter of Juggler leaves the
+ * name to the proxy (nsIJugglerExitReflex.trrServerNameGoesToTheExit). False
+ * with no TRR service in this process. Any thread.
+ */
+bool StealthTrrServerNameGoesToTheExit(const nsACString& aHost,
+                                       uint32_t aUserContextId);
+
+/**
  * The flags a lookup enters the host resolver with, pure: its TRR mode bits
  * are TRR_ONLY when aContextHasProxy and "TRR disabled" otherwise, every other
  * flag stays. When aHostIsTRRServer says the name is the DoH server's own, the
@@ -96,28 +112,72 @@ nsIDNSService::DNSFlags StealthFlagsFollowSession(
 
 
 /**
- * The address family a lookup is made for, pure. nsDNSService::GetAFForLookup
- * gives PR_AF_INET to every standard (A/AAAA) lookup when the machine has no
- * IPv6 (the DNS IPv6 switch, a pref), and leaves the family of any other
- * kind of lookup alone (it is 0 there); the answer here is the same, with the
- * fact of the context's exit in place of the pref: a standard lookup of any
- * family but IPv4 (PR_AF_UNSPEC, and PR_AF_INET6 of the AAAA lookup of Happy
- * Eyeballs, which finds the A records a filter then drops) is PR_AF_INET when
- * the exit has no IPv6 (aExitHasIPv6 false), and every other lookup keeps aAf.
+ * Whether the host resolver sends this lookup to the DoH of the session: true
+ * if and only if the hook (StealthFlagsFollowSession) sets the request mode
+ * TRR_ONLY on it as the session's own decision. That holds when there is a TRR
+ * service in the process, the user context of aAttrs is in the list
+ * network.trr.stealth.contexts (StealthContextHasProxy), and the name is not
+ * the DoH server's own asked for with "TRR disabled" (aFlags are the flags of
+ * the lookup). The hook and this function take the decision from one internal
+ * function, so there is one reading of the list. For the code that has to
+ * choose a strategy for a lookup before it enters the resolver. Any thread.
  */
-uint16_t StealthLookupFamily(uint16_t aAf, uint16_t aType, bool aExitHasIPv6);
+bool StealthLookupGoesToSessionDoH(const nsACString& aHost,
+                                   const OriginAttributes& aAttrs,
+                                   nsIDNSService::DNSFlags aFlags);
 
 /**
  * What nsHostResolver::ResolveHost and DetachCallback do first with the flags
- * and the family they were given: the lookup resolves by the proxy of its
- * context (aFlags = StealthFlagsFollowSession(aHost, aAttrs, *aFlags)), and
- * for the family the exit of its context has (*aAf = StealthLookupFamily(*aAf,
- * aType, StealthContextHasIPv6(context))). aType is the record type the
- * lookup asks for.
+ * they were given: the lookup resolves by the proxy of its context (*aFlags =
+ * StealthFlagsFollowSession(aHost, aAttrs, *aFlags)). The session never
+ * narrows the family of a lookup: *aAf is never written, and a lookup asks for
+ * the family its caller gave, as the retail does (TRRQuery asks for A and AAAA).
+ * Whether the exit of the context has IPv6, or IPv4, orders only the finished
+ * record of a lookup of the session (StealthSessionOrderOfTheExit), never what the lookup
+ * asks. aType and aAf stay in the signature as the contract of the two lines of
+ * the hook, which pass them.
  */
 void StealthApplySessionFlags(const nsACString& aHost,
                               const OriginAttributes& aAttrs, uint16_t aType,
                               nsIDNSService::DNSFlags* aFlags, uint16_t* aAf);
+
+/**
+ * The context of a lookup of the session: its id when the lookup is the
+ * session's, Nothing otherwise. A lookup is the session's when its effective
+ * mode is TRR_ONLY (aMode), it asks for no TRR server of its own (aTrrServer
+ * is empty) and its context has a proxy according to the pref
+ * network.trr.stealth.contexts (StealthContextHasProxy). The context comes from
+ * the origin suffix of the record as StealthTRRContextOfSuffix reads it (the
+ * default context has the id 0). Any thread.
+ */
+Maybe<uint32_t> StealthSessionContextOfLookup(nsIRequest::TRRMode aMode,
+                                              const nsACString& aTrrServer,
+                                              const nsACString& aOriginSuffix);
+
+/**
+ * The hook of nsHostResolver::CompleteLookupLocked, on the line after
+ * `RefPtr<AddrInfo> newRRSet(aNewRRSet);`: where the complete answer of a
+ * lookup enters the resolver. TRRQuery has already merged it (merge_rrset, the
+ * IPv6 addresses first), and Mozilla has not yet compared it with the record
+ * (different_rrset), stored it or ordered it by network.dns.preferIPv6. A lookup
+ * of the session whose exit has no IPv6 ends with the IPv4 addresses first,
+ * each family in the order it had. The retail on a network with no IPv6
+ * receives the answer of the resolver of the OS with the IPv4 addresses first
+ * (RFC 6724, with AI_ADDRCONFIG as GetAddrInfo asks for it), while the DoH of
+ * the session merges its A and AAAA answers with the IPv6 addresses first.
+ * Every consumer of the record reads the order from here: the UDP socket of
+ * HTTP/3 (HttpConnectionUDP::Init takes the first address), the TCP connect
+ * and the CONNECT through a proxy. aInfo is the answer as it came.
+ * A lookup that is not the session's, an exit with both families, an answer of fewer
+ * than two addresses or one already in that order is returned as it is, the
+ * same AddrInfo (nullptr for nullptr). When the order changes, the result is a
+ * new AddrInfo with the addresses in the new order, as the resolver does for
+ * network.dns.preferIPv6, and aInfo is left as it was. Mozilla increments the
+ * generation of the record when it stores the new answer. Any thread.
+ */
+already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(
+    nsIRequest::TRRMode aMode, const nsACString& aTrrServer,
+    const nsACString& aOriginSuffix, AddrInfo* aInfo);
 
 /**
  * Whether the host resolver tries once more a lookup of a context with a proxy

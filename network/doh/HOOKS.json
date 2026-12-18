@@ -72,15 +72,6 @@
   "function": "",
   "kind": "rewrite",
   "form": "declared-value",
-  "line": "  value: 30000  # STEALTH-HOOK(network/doh)",
-  "removed": "  value: 1500",
-  "test": "node:juggler/tests/a_proxied_doh_lookup_has_the_trr_only_timeout.test.mjs#the hook is on the value line of the pref of Mozilla, which is declared nowhere else"
- },
- {
-  "file": "modules/libpref/init/StaticPrefList.yaml",
-  "function": "",
-  "kind": "rewrite",
-  "form": "declared-value",
   "line": "  value: false  # STEALTH-HOOK(network/doh)",
   "removed": "  value: true",
   "test": "node:juggler/tests/etc_hosts_exclusion_is_off.test.mjs#with network.trr.exclude-etc-hosts=false the hosts file is never read"
@@ -150,6 +141,14 @@
   "file": "netwerk/dns/TRR.cpp",
   "function": "nsresult TRR::SendHTTPRequest() {",
   "kind": "add",
+  "form": "scope",
+  "line": "  StealthRequestTRRModeScope trrScope(mRec);  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthRequestTRRMode.TheTimeoutOfTheDoHRequestOfARecordOfTheSessionIsTheOneOfTheModeTRROnly"
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "nsresult TRR::SendHTTPRequest() {",
+  "kind": "add",
   "form": "anchor",
   "line": "  if (StealthTRRApplyContext(mOriginSuffix, channel, &rv)) return rv;  // STEALTH-HOOK(network/doh)",
   "test": "gtest:TestStealthTRRContext.TheRequestOfAContextGivesItsChannelTheContext",
@@ -166,12 +165,53 @@
   "test": "gtest:TestStealthTRRContext.TheCachedConnectionInfoServesOnlyTheDefaultContextBehindThePref"
  },
  {
+  "file": "netwerk/dns/TRRService.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthRequestTRRMode.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthRequestTRRMode.TheTimeoutOfTheDoHRequestOfARecordOfTheSessionIsTheOneOfTheModeTRROnly"
+ },
+ {
+  "file": "netwerk/dns/TRRService.cpp",
+  "function": "uint32_t TRRService::GetRequestTimeout() {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "  if (StealthRequestResolverMode(mMode) == nsIDNSService::MODE_TRRONLY) {  // STEALTH-HOOK(network/doh)",
+  "removed": "  if (mMode == nsIDNSService::MODE_TRRONLY) {",
+  "test": "gtest:TestStealthRequestTRRMode.TheTimeoutOfTheDoHRequestOfARecordOfTheSessionIsTheOneOfTheModeTRROnly"
+ },
+ {
+  "file": "netwerk/dns/moz.build",
+  "function": "EXPORTS.mozilla.net += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "EXPORTS.mozilla.net += [\"StealthRequestTRRMode.h\"]  # STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
+ },
+ {
   "file": "netwerk/dns/moz.build",
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"StealthSessionResolver.cpp\", \"StealthTRRRequest.cpp\"]  # STEALTH-HOOK(network/doh)",
+  "line": "UNIFIED_SOURCES += [\"StealthRequestTRRMode.cpp\", \"StealthSessionResolver.cpp\", \"StealthTRRRequest.cpp\"]  # STEALTH-HOOK(network/doh)",
   "test": "gtest:TestStealthTRRContext.TheRequestOfAContextGivesItsChannelTheContext"
+ },
+ {
+  "file": "netwerk/dns/nsDNSService2.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthRequestTRRMode.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
+ },
+ {
+  "file": "netwerk/dns/nsDNSService2.cpp",
+  "function": "nsDNSService::GetCurrentTrrMode(nsIDNSService::ResolverMode* aMode) {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthRequestTRRMode(aMode)) return NS_OK;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
@@ -204,6 +244,14 @@
   "form": "guard",
   "line": "  if (StealthSessionRetryTRR(aAddrRec->mEffectiveTRRMode, aAddrRec->mTrrServer, aAddrRec->originSuffix, aAddrRec->mTrrAttempts, aAddrRec->af, aAddrRec->mTRRQuery, aFirstAttemptStatus, aChannelStatus)) return DoRetryTRR(aAddrRec);  // STEALTH-HOOK(network/doh)",
   "test": "wrapper:tests/test_a_refused_first_doh_connect_is_retried_e2e.py::test_a_refused_first_doh_connect_is_retried"
+ },
+ {
+  "file": "netwerk/dns/nsHostResolver.cpp",
+  "function": "nsHostResolver::LookupStatus nsHostResolver::CompleteLookupLocked(",
+  "kind": "add",
+  "form": "rewire",
+  "line": "  newRRSet = StealthSessionOrderOfTheExit(rec->mEffectiveTRRMode, rec->mTrrServer, rec->originSuffix, newRRSet);  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
  {
   "file": "netwerk/ipc/PSocketProcess.ipdl",
@@ -298,6 +346,37 @@
   "test": "wrapper:tests/test_webrtc_realness.py::test_a_gateway_with_coherent_udp_gives_the_page_a_srflx_born_through_its_relay"
  },
  {
+  "file": "netwerk/protocol/http/AlternateServices.cpp",
+  "function": "void AltSvcMapping::GetConnectionInfo(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "               StealthHappyEyeballsWithProxy(pi, originAttributes, StaticPrefs::network_http_happy_eyeballs_enabled() && !pi))  // STEALTH-HOOK(network/doh)",
+  "removed": "               StaticPrefs::network_http_happy_eyeballs_enabled() && !pi)",
+  "test": "wrapper:tests/test_http3_through_the_proxy_e2e.py::test_a_page_behind_a_gateway_that_relays_udp_starts_on_h2_reaches_h3_within_five_visits_and_the_quic_goes_by_the_relay"
+ },
+ {
+  "file": "netwerk/protocol/http/AlternateServices.cpp",
+  "function": "void AltSvcCache::UpdateAltServiceMapping(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "  if (StealthHappyEyeballsWithProxy(pi, originAttributes, StaticPrefs::network_http_happy_eyeballs_enabled() && !pi)) {  // STEALTH-HOOK(network/doh)",
+  "removed": "  if (StaticPrefs::network_http_happy_eyeballs_enabled() && !pi) {",
+  "test": "wrapper:tests/test_http3_through_the_proxy_e2e.py::test_a_page_behind_a_gateway_that_relays_udp_starts_on_h2_reaches_h3_within_five_visits_and_the_quic_goes_by_the_relay",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "The value is born on this line: the condition of the `if` is Mozilla's decision whether the validation connection of an alternate service gets Happy Eyeballs and, for an h3 alternate, the h3-only policy, and the hook wraps that expression, so the decision stays one. The churn is the body of that `if` (releases 154, 157 and 159) and the comment and `&& !pi` above it (155), reached through the padding; the line has not been rewritten by Mozilla since 155. The quieter places, the lines from `RefPtr<nsHttpConnectionInfo> ci;` to `caps |= NS_HTTP_ERROR_SOFTLY;` above the comment, cannot decide it: `pi` is a parameter the connection info is built from, so a line there that makes `!pi` true would drop the proxy from the connection info and let the validation leave outside the proxy; a line after `map->GetConnectionInfo(` that sets Happy Eyeballs and the policy for the proxy of the session would copy the body of the `if`, which Mozilla changed in 154, 157 and 159, and decide a second time after Mozilla's `if` has chosen. AltSvcMapping::GetConnectionInfo cannot take the h3-only policy: the channels also build their connection of normal use from it (nsHttpChannel.cpp, TRRServiceChannel.cpp)."
+  }
+ },
+ {
+  "file": "netwerk/protocol/http/AlternateServices.cpp",
+  "function": "void Http3FirstAltSvcMapping::GetConnectionInfo(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "               StealthHappyEyeballsWithProxy(pi, originAttributes, StaticPrefs::network_http_happy_eyeballs_enabled() && !pi))  // STEALTH-HOOK(network/doh)",
+  "removed": "               StaticPrefs::network_http_happy_eyeballs_enabled() && !pi)",
+  "test": "gtest:StealthConnectTarget.TheConnectionInfoOfAnAltSvcMappingHasHappyEyeballsBehindTheSocks5ProxyOfTheSessionOnly"
+ },
+ {
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
   "function": "",
   "kind": "add",
@@ -307,12 +386,34 @@
  },
  {
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+  "function": "nsresult DnsAndConnectSocket::SetupConn(bool isPrimary, nsresult status) {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "      if (StealthTunnelDrivesConnect(mTransaction, ent->mConnInfo->FirstHopSSL() && !ent->mConnInfo->UsingConnect())) {  // STEALTH-HOOK(network/doh)",
+  "removed": "      if (ent->mConnInfo->FirstHopSSL() && !ent->mConnInfo->UsingConnect()) {",
+  "test": "gtest:StealthTunnelSpeculation.ASpeculativeConnectionThroughAnHttpProxyWritesTheConnectAndTheClientHelloFollowsThe200"
+ },
+ {
+  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
   "function": "nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(",
   "kind": "rewrite",
   "form": "wrap-expression",
   "line": "  if (StealthConnectDisablesRfc1918(dnsAndSock->mConnInfo, !dnsAndSock->Allow1918())) {  // STEALTH-HOOK(network/doh)",
   "removed": "  if (!dnsAndSock->Allow1918()) {",
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+ },
+ {
+  "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
+  "function": "nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "             StealthPreferIPv4ForTheExit(mConnInfo, ShouldPreferIPv4DueToNoIPv6Connectivity())) {  // STEALTH-HOOK(network/doh)",
+  "removed": "             ShouldPreferIPv4DueToNoIPv6Connectivity()) {",
+  "test": "wrapper:tests/test_nothing_of_a_context_leaves_but_through_its_proxy_e2e.py::test_a_probe_of_a_context_leaves_only_through_its_proxy[fetch-name-socks5-he]",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "The value is born on this line: `ShouldPreferIPv4DueToNoIPv6Connectivity()` is Mozilla's decision of the IPv4 preference from the connectivity of this host, and the hook wraps that expression with the connection info, so that behind the SOCKS5 proxy of the session the family of the exit of the context decides and any other connection keeps Mozilla's value. The churn is from releases 152, 153 and 154, when Mozilla wrote this function (the IPv6Disabled branch, the protocol versions, and this call in 154); nothing near the line changed in 155 to 159. The quieter places cannot serve: the function `ShouldPreferIPv4DueToNoIPv6Connectivity` (called only here) takes no connection info and reads the NetworkConnectivityService of the whole process, so a hook there cannot tell which context asks, and nsHostResolver and nsHttpChannel read the same service; a line that assigns `ipPref` above the chain is overwritten by the chain, and one below it, or at the three `HappyEyeballs::Init` calls, replaces the value of the host after Mozilla chose it and has to repeat the order of Mozilla's chain (`GetIPv6Disabled()`, `PreferenceKnown()`)."
+  }
  },
  {
   "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
@@ -412,7 +513,7 @@
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"StealthConnectTarget.cpp\"]  # STEALTH-HOOK(network/doh)",
+  "line": "UNIFIED_SOURCES += [\"StealthConnectTarget.cpp\", \"StealthTunnelSpeculation.cpp\"]  # STEALTH-HOOK(network/doh)",
   "test": "gtest:StealthConnectTarget.TheConnectNamesTheLiteralTheNameStaysEverywhereElse"
  },
  {
@@ -425,12 +526,62 @@
  },
  {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "function": "nsresult nsHttpChannel::MaybeUseHTTPSRRForUpgrade(bool aShouldUpgrade,",
+  "kind": "add",
+  "form": "scope",
+  "line": "  StealthRequestTRRModeScope trrScope(this);  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/test_a_proxied_request_is_upgraded_by_the_https_record_as_retail_in_trr_mode_3_e2e.py::test_a_navigation_to_an_http_origin_with_an_https_record_is_upgraded_behind_a_proxy_as_retail_does"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
   "function": "void nsHttpChannel::MaybeResolveProxyAndBeginConnect() {",
   "kind": "rewrite",
   "form": "wrap-expression",
   "line": "    } else if (NS_SUCCEEDED(StealthChannelProxyLookup(this, ResolveProxy()))) {  // STEALTH-HOOK(network/doh)",
   "removed": "    } else if (NS_SUCCEEDED(ResolveProxy())) {",
   "test": "gtest:TestStealthTRRContext.AFailedLookupOfADoHHttpChannelClosesItsCacheEntryAndEndsIt"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "function": "nsHttpChannel::ComputeProxyDNSStrategy() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthChannelResolvesTheOrigin(this, mConnectionInfo)) return nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.TheDnsStrategyOfAProxyTheBrowserResolvesForIsTheOrigins"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "function": "nsresult nsHttpChannel::BeginConnect() {",
+  "kind": "add",
+  "form": "scope",
+  "line": "  StealthRequestTRRModeScope trrScope(this);  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_e2e.py::test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_does"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "function": "nsresult nsHttpChannel::BeginConnect() {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "      StealthChannelAsksForTheRecordInATunnel(this, mConnectionInfo, !mConnectionInfo->UsingConnect()) && canUseHTTPSRRonNetwork(trrEnabled) &&  // STEALTH-HOOK(network/doh)",
+  "removed": "      !mConnectionInfo->UsingConnect() && canUseHTTPSRRonNetwork(trrEnabled) &&",
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "function": "nsresult nsHttpChannel::BeginConnect() {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "    if (StealthProxyTurnsHappyEyeballsOff(mConnectionInfo, mProxyInfo)) {  // STEALTH-HOOK(network/doh)",
+  "removed": "    if (mProxyInfo) {",
+  "test": "wrapper:tests/test_nothing_of_a_context_leaves_but_through_its_proxy_e2e.py::test_a_probe_of_a_context_leaves_only_through_its_proxy[fetch-name-socks5-he]"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "function": "void nsHttpChannel::MaybeStartDNSPrefetch() {",
+  "kind": "add",
+  "form": "scope",
+  "line": "  StealthRequestTRRModeScope trrScope(this);  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
  },
  {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
@@ -531,40 +682,20 @@
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
  {
-  "file": "netwerk/protocol/http/nsHttpTransaction.cpp",
-  "function": "void nsHttpTransaction::BootstrapTimings(TimingStruct times) {",
+  "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+  "function": "void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(",
   "kind": "add",
   "form": "rewire",
-  "line": "  times = StealthConnectKeepOriginDns(this, times);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "A transaction is given the timings of its connection in one function only: nsHttpTransaction::BootstrapTimings, called by HttpConnectionBase::HandOffConnectPhase when the connection hands it the connect phase. The call rewrites the argument before Mozilla's body copies it into mTimings; the connection does not know the transaction was held for the lookup of its origin, and any place after the copy would let the DNS of the proxy's name land first. The body of BootstrapTimings is the copy itself: there is no quieter line in it."
-  }
+  "line": "  strategy = StealthSpeculationDNSStrategy(aEnt->mConnInfo, strategy);  // STEALTH-HOOK(network/doh)",
+  "test": "xpcshell:netwerk/test/unit/test_stealth_speculative_connect_dns_strategy.js#test_a_context_on_the_list_asks_the_dns_for_its_origin_and_one_outside_it_does_not"
  },
  {
-  "file": "netwerk/protocol/http/nsHttpTransaction.h",
-  "function": "",
+  "file": "netwerk/test/moz.build",
+  "function": "XPCSHELL_TESTS_MANIFESTS += [",
   "kind": "add",
   "form": "registration",
-  "line": "#include \"StealthConnectTarget.h\"  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy"
- },
- {
-  "file": "netwerk/protocol/http/nsHttpTransaction.h",
-  "function": "class nsHttpTransaction final : public nsAHttpTransaction,",
-  "kind": "add",
-  "form": "member",
-  "line": "  StealthConnectTiming& StealthConnectTimingOf() { return mStealthConnectTiming; }  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy"
- },
- {
-  "file": "netwerk/protocol/http/nsHttpTransaction.h",
-  "function": "class nsHttpTransaction final : public nsAHttpTransaction,",
-  "kind": "add",
-  "form": "member",
-  "line": "  StealthConnectTiming mStealthConnectTiming;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthConnectTarget.TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy"
+  "line": "XPCSHELL_TESTS_MANIFESTS += [\"unit/xpcshell-stealth.toml\"]  # STEALTH-HOOK(network/doh)",
+  "test": "xpcshell:netwerk/test/unit/test_stealth_speculative_connect_dns_strategy.js#test_a_context_on_the_list_asks_the_dns_for_its_origin_and_one_outside_it_does_not"
  },
  {
   "file": "security/manager/ssl/nsNSSCallbacks.cpp",

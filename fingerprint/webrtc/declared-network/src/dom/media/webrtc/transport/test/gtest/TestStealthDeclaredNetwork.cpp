@@ -14,7 +14,9 @@
 //       end sees the other's declared address;
 //   .local: the parent's mDNS responder joins and speaks on the loopback;
 //   IPv6 is ONE fact for the whole browser: a declaration without an IPv6 interface (v6=0) has no IPv6 on the launch's
-//   exit, derived from the SAME parse as the ICE interface list (nr_stealth_declared_has_ipv6).
+//   exit, derived from the SAME parse as the ICE interface list (nr_stealth_declared_has_ipv6); "v4=none" has no IPv4
+//   interface, and says nothing of the IPv4 of the launch's exit, which has its own variable
+//   (STEALTHFOX_EXIT_HAS_NO_IPV4, TestStealthExitFamily.cpp).
 // Red on the old code: none of this exists, and nr_stun_get_addrs returns the host's adapters.
 
 #include "gtest/gtest.h"
@@ -90,6 +92,33 @@ TEST(StealthDeclaredNetwork, IPv6IsAPlaceholderOnTheSameAdapterWhichTheExitFills
   ASSERT_EQ(0, Parse("v4=10.0.0.7;v6=0", addrs, &count));
   EXPECT_EQ(1, count);
   EXPECT_EQ(0, nr_stealth_addr_is_wildcard_ip(&addrs[0].addr));
+}
+
+// "v4=none" declares an exit with no IPv4: the list is the IPv6 placeholder alone. Red on the old code, which takes "none" for the
+// IPv4 address and refuses the declaration. The negative control is a declaration with an address, which gives both entries as ever.
+TEST(StealthDeclaredNetwork, AnExitWithoutIPv4IsDeclaredByNoneAndHasOnlyTheIPv6Placeholder)
+{
+  nr_local_addr addrs[4];
+  int count = -1;
+  ASSERT_EQ(0, Parse("v4=none;v6=1", addrs, &count));
+  ASSERT_EQ(1, count);
+  EXPECT_EQ(NR_IPV6, addrs[0].addr.ip_version);
+  EXPECT_EQ(1, nr_stealth_addr_is_wildcard_ip(&addrs[0].addr));
+  EXPECT_TRUE(addrs[0].flags & NR_ADDR_FLAG_TEMPORARY);
+  EXPECT_STRNE("", addrs[0].addr.ifname);
+  EXPECT_EQ(IPPROTO_UDP, addrs[0].addr.protocol);
+  // Negative control: with an IPv4 address the list is the two entries, the IPv4 one first.
+  ASSERT_EQ(0, Parse("v4=10.1.2.3;v6=1", addrs, &count));
+  ASSERT_EQ(2, count);
+  EXPECT_EQ(NR_IPV4, addrs[0].addr.ip_version);
+  EXPECT_EQ(NR_IPV6, addrs[1].addr.ip_version);
+  // No family is no network: refused as a broken declaration is, with no entry.
+  EXPECT_NE(0, Parse("v4=none;v6=0", addrs, &count));
+  EXPECT_EQ(0, count);
+  // "none" is the one word: any other text that is no private address is still refused.
+  EXPECT_NE(0, Parse("v4=None;v6=1", addrs, &count));
+  EXPECT_NE(0, Parse("v4=;v6=1", addrs, &count));
+  EXPECT_NE(0, Parse("v4=none;v6=1;x=1", addrs, &count));
 }
 
 TEST(StealthDeclaredNetwork, AP6FieldOrAThirdFieldIsMalformed)
@@ -353,20 +382,23 @@ struct DeclRow {
   const char* decl;
   bool parses;  // the parser accepts it
   int count;    // interfaces the parser returns (2 = IPv4 and IPv6)
+  bool hasV6;   // one of them is an IPv6 interface
 };
 
 const DeclRow kDecls[] = {
-    {"v4=192.168.1.2;v6=0", true, 1},
-    {"v4=192.168.1.2;v6=1", true, 2},
-    {"v4=192.168.1.2;v6=1;p6=", false, 0},  // a p6 is malformed, empty or not
-    {"v4=192.168.1.2;v6=0;p6=", false, 0},
-    {"v4=192.168.1.2;v6=1;p6=2606:4700:4700::/64", false, 0},
-    {nullptr, false, 0},
-    {"", false, 0},
-    {"v4=192.168.1.2", false, 0},
-    {"v4=192.168.1.2;v6=2", false, 0},
-    {"v4=8.8.8.8;v6=0", false, 0},  // not a LAN address
-    {"v4=192.168.1.2;v6=0;x=1", false, 0},
+    {"v4=192.168.1.2;v6=0", true, 1, false},
+    {"v4=192.168.1.2;v6=1", true, 2, true},
+    {"v4=none;v6=1", true, 1, true},  // an exit with no IPv4: the IPv6 placeholder alone
+    {"v4=none;v6=0", false, 0, false},  // no family is no network
+    {"v4=192.168.1.2;v6=1;p6=", false, 0, false},  // a p6 is malformed, empty or not
+    {"v4=192.168.1.2;v6=0;p6=", false, 0, false},
+    {"v4=192.168.1.2;v6=1;p6=2606:4700:4700::/64", false, 0, false},
+    {nullptr, false, 0, false},
+    {"", false, 0, false},
+    {"v4=192.168.1.2", false, 0, false},
+    {"v4=192.168.1.2;v6=2", false, 0, false},
+    {"v4=8.8.8.8;v6=0", false, 0, false},  // not a LAN address
+    {"v4=192.168.1.2;v6=0;x=1", false, 0, false},
 };
 
 const char* Show(const char* aDecl) { return aDecl ? aDecl : "(null)"; }
@@ -385,7 +417,7 @@ TEST(StealthDeclaredNetwork, TheIPv6AccessorIsTheParsersOwnAnswer)
     EXPECT_EQ(row.count, count) << Show(row.decl);
     // It accepts exactly what the parser accepts, and says IPv6 exactly when the parser returns an IPv6 interface.
     EXPECT_EQ(parsed == 0, accepted == 0) << Show(row.decl);
-    EXPECT_EQ(row.parses && row.count == 2 ? 1 : 0, has) << Show(row.decl);
+    EXPECT_EQ(row.hasV6 ? 1 : 0, has) << Show(row.decl);
   }
 }
 

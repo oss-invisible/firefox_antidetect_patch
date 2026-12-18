@@ -12,6 +12,7 @@
 #ifndef mozilla_net_StealthTRRRequest_h
 #define mozilla_net_StealthTRRRequest_h
 
+#include "StealthRequestTRRMode.h"
 #include "nsError.h"
 #include "nsStringFwd.h"
 

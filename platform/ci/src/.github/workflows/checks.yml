@@ -311,11 +311,23 @@ jobs:
           python "$checker" prove --registry tools/regressions.json --main-registry "$d/main-regressions.json" --repo "$GITHUB_REPOSITORY" --root . --os "$PROVE_OS" --junit "$d/prove-$PROVE_OS.xml"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: regressions-prove-linux
           path: ${{ runner.temp }}/ci14-prove/prove-*.xml
           if-no-files-found: ignore
           retention-days: 14
+      - name: Upload regressions-prove-linux (second attempt)
+        if: always() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: regressions-prove-linux
+          path: ${{ runner.temp }}/ci14-prove/prove-*.xml
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
       # THE SERIES' ROWS AT THIS COMMIT, ON THIS SYSTEM: every pytest row of tools/regressions.json whose `os` holds this system, run from the series' root, so
       # each junit node id is the row's id. The candidate's verdict (hook-tests-judge.yml, `ci_regressions.py candidate`) needs a result for every row on
       # each system its `os` names; tools/tests and the plan's cases run on Linux only elsewhere, so without this part the series' Windows rows, and the
@@ -343,11 +355,23 @@ jobs:
           python -m pytest "${ids[@]}" -q -p no:cacheprovider -o addopts= -p no:rerunfailures -o junit_family=xunit2 --junitxml "$d/$ROWS_OS.xml"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
+        id: upload_2
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: junitpart-regressions-series-linux
           path: ${{ runner.temp }}/regressions-series/linux.xml
           if-no-files-found: ignore
           retention-days: 14
+      - name: Upload junitpart-regressions-series-linux (second attempt)
+        if: always() && steps.upload_2.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junitpart-regressions-series-linux
+          path: ${{ runner.temp }}/regressions-series/linux.xml
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
   regressions-prove-windows:
     needs: [py-deps-tools, core-ref]
@@ -420,11 +444,23 @@ jobs:
           python "$checker" prove --registry tools/regressions.json --main-registry "$d/main-regressions.json" --repo "$GITHUB_REPOSITORY" --root . --os "$PROVE_OS" --junit "$d/prove-$PROVE_OS.xml"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: regressions-prove-windows
           path: ${{ runner.temp }}/ci14-prove/prove-*.xml
           if-no-files-found: ignore
           retention-days: 14
+      - name: Upload regressions-prove-windows (second attempt)
+        if: always() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: regressions-prove-windows
+          path: ${{ runner.temp }}/ci14-prove/prove-*.xml
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
       # THE SERIES' ROWS AT THIS COMMIT, ON THIS SYSTEM: every pytest row of tools/regressions.json whose `os` holds this system, run from the series' root, so
       # each junit node id is the row's id. The candidate's verdict (hook-tests-judge.yml, `ci_regressions.py candidate`) needs a result for every row on
       # each system its `os` names; tools/tests and the plan's cases run on Linux only elsewhere, so without this part the series' Windows rows, and the
@@ -452,11 +488,23 @@ jobs:
           python -m pytest "${ids[@]}" -q -p no:cacheprovider -o addopts= -p no:rerunfailures -o junit_family=xunit2 --junitxml "$d/$ROWS_OS.xml"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
+        id: upload_2
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: junitpart-regressions-series-windows
           path: ${{ runner.temp }}/regressions-series/windows.xml
           if-no-files-found: ignore
           retention-days: 14
+      - name: Upload junitpart-regressions-series-windows (second attempt)
+        if: always() && steps.upload_2.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junitpart-regressions-series-windows
+          path: ${{ runner.temp }}/regressions-series/windows.xml
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
   # port-07: tools/churn.json (the churn of every hunk over the eight releases before the base) is what the series and the tags give now, and the real
   # series gives the numbers of the first measurement. It reads the tags, not the tree, and of the tags only what the walk reads: the commit and the
@@ -884,11 +932,23 @@ jobs:
       - name: Keep the junit (the part of this job, junitpart-py-checks)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: junitpart-py-checks
           path: junit-py
           if-no-files-found: ignore
           retention-days: 14
+      - name: Keep the junit (the part of this job, junitpart-py-checks) (second attempt)
+        if: always() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junitpart-py-checks
+          path: junit-py
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
       - name: The floors of the plan's own tests are not lower than main's, but by an entry of main's list whose case main still runs
         shell: bash
         run: |
@@ -985,8 +1045,20 @@ jobs:
       - name: Keep the junit of Juggler's tests
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_2
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         with:
           name: junit-node
           path: junit-node
           if-no-files-found: ignore
           retention-days: 14
+      - name: Keep the junit of Juggler's tests (second attempt)
+        if: always() && steps.upload_2.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junit-node
+          path: junit-node
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true

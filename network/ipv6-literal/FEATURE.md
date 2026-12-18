@@ -6,23 +6,27 @@ Test: StealthDeclaredNetwork.* (netwerk/test/gtest/TestStealthIPv6Literal.cpp: A
 NothingIsBlockedWhileIPv6IsDeclared, AnAddressThatIsNotIPv6OrIPIsLeftAlone, TheConnectFailsWithTheRealErrorAndSendsNothing, TheSameConnectIsNotRefusedWhileTheExitHasIPv6,
 AnIPv4MappedLiteralFailsLikeWindowsWhateverTheDeclaration, AnIPv4MappedAddressIsLeftAloneBehindAProxyAndOnTheProxyHop, ADirectConnectToAMappedLiteralFailsAndSendsNothing,
 AnHttp3PeerOnIPv6IsRefusedWhenTheExitHasNoIPv6; TestStealthExitFamily.cpp: TheExitOfAContextIsTheProxysOrTheLaunchs, OnlyAnIdIsAContextsOwnProxy, TheFactOfTheLaunchIsTheDeclarationsAndRetailWithout,
-TheContextIsReadFromTheTwoPrefs; TestStealthExitOfAContext.cpp: AContextWithAProxyOfItsOwnTakesTheExitOfItsProxyNotTheLaunchs, the connect of a real socket transport: one whose proxy has an exit with IPv6 reaches the layer under the socket, one whose exit has none is refused before it;
+TheContextIsReadFromTheTwoPrefs, TheAddressAConnectionTakesIsTheFirstOfTheRecordOfAFamilyTheExitHas, TheExitFamilyFirstIsAStablePartition,
+ALookupOfTheSessionOnAnExitWithoutIPv6FinishesWithTheIPv4AddressesFirst, OnAnExitWithIPv6TheOrderOfTheRecordStays, ALookupThatIsNotTheSessionsKeepsItsOrder,
+ARecordOfOnlyIPv6AddressesKeepsItsOrderAndTheUdpSocketRefusesItsFirstAddress; TestStealthExitOfAContext.cpp: AContextWithAProxyOfItsOwnTakesTheExitOfItsProxyNotTheLaunchs, the connect of a real socket transport: one whose proxy has an exit with IPv6 reaches the layer under the socket, one whose exit has none is refused before it;
 the suite name is the one already in the default gtest filter of the candidate); the node tests
-juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs (the only entries of the connect and of the UDP socket, the one reader of the fact) and
+juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs (the only entries of the connect and of the UDP socket, the one reader of the fact, and the order of the record of a lookup of the session: the hook line, its place before `different_rrset` and `network.dns.preferIPv6`, and the one rule of the family written once and called by the order and by the CONNECT), juggler/tests/ipv6_is_one_fact_of_the_declared_network.test.mjs (the resolver reads the fact once, inside `StealthSessionOrderOfTheExit`, and never to choose what a lookup asks) and
 juggler/tests/an_ipv6_destination_has_one_entry_per_road.test.mjs (every site that opens a socket is judged: a new one fails there); the wrapper e2e
-invisible_playwright/tests/test_ipv6_literal_connect_e2e.py::test_a_direct_ipv6_literal_is_refused_and_one_behind_socks_is_left_to_the_proxy; the wrapper's dual-stack case `e4-v6off` (`tests/_dualstack_matrix.py`, run by `wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared`): a client declared without IPv6 visits a name with an IPv6 hint and connects as the retail client does on an IPv4-only network; it proves the hook `StealthUdpPeerRefused` of `HttpConnectionUDP.cpp`
+invisible_playwright/tests/test_ipv6_literal_connect_e2e.py::test_an_ipv6_literal_behind_socks_is_refused_locally_when_the_exit_has_no_ipv6; the wrapper's dual-stack case `e4-v6off` (`tests/_dualstack_matrix.py`, run by `wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared`): a client declared without IPv6 visits a name with an IPv6 hint and connects as the retail client does on an IPv4-only network; it proves the hook `StealthUdpPeerRefused` of `HttpConnectionUDP.cpp`
 
 ## What it does
 
 Whether the exit of a browser context has IPv6 is one fact, read where the retail browser gets the answer from the OS: the connect of a TCP socket, the bind of the UDP socket of HTTP/3 and the
-family of a DNS lookup (`netwerk/base/StealthExitFamily.{h,cpp}`). Two sources, by what the context is. A context with a proxy of its own (its decimal id is a token of
+address a connection takes from a DNS record (`netwerk/base/StealthExitFamily.{h,cpp}`). Two sources, by what the context is. A context with a proxy of its own (its decimal id is a token of
 `network.trr.stealth.contexts`, the list Juggler writes; the `*` of that list is the proxy of the launch, no context's own) has the fact of the exit of that proxy: IPv6 unless its id is a token of
 `network.trr.stealth.contexts-without-ipv6` (the core measures the exit; Juggler writes the list). Any other context goes out with the launch, and the fact of the launch is the `v6` of the declaration
-(`StealthLaunchExitHasIPv6`: the parser's own answer, `nr_stealth_declared_has_ipv6`; true without a declaration, so a browser run by hand is a retail one, and in a build without WebRTC). No pref is the
+(`StealthLaunchExitHasIPv6`: the parser's own answer, `nr_stealth_declared_has_ipv6`; true without a declaration, so a browser run by hand is a retail one, and in a build without WebRTC). The IPv4 of the exit of the
+launch is a fact of its own, apart from the declared network of WebRTC (`STEALTHFOX_WEBRTC_NETWORK`): the variable `STEALTHFOX_EXIT_HAS_NO_IPV4`, which the core writes, is `1` when that exit has
+no IPv4, and absent or any other value means it has IPv4; it is read once for the process (`StealthLaunchExitHasIPv4`, `StealthLaunchHasIPv4From` of the environment). No pref is the
 shared fact: a pref is read by the DNS family only, and Happy Eyeballs takes IPv6 addresses from the `ipv6hint` of an HTTPS record, so only the refusal at the connect and at the bind covers every road.
 
-With an exit that has no IPv6 a name never resolves to AAAA (network/doh gives the lookup the family IPv4), but `nsHostResolver::FromIPLiteral` hands `http://[2001:db8::1]/` straight to the
-socket and the host's own route would decide. Every direct TCP connection (pages, fetch, XHR, WebSocket, Happy Eyeballs, DoH, a
+A DNS lookup asks for A and AAAA as the retail does, whatever the exit has (it reads no fact of the exit to choose what it asks); the fact meets the answer: the record a lookup of the session finishes with is ordered by it and the connection takes its address by it (below). But `nsHostResolver::FromIPLiteral` hands `http://[2001:db8::1]/` straight to the
+socket, with no lookup, and the host's own route would decide. Every direct TCP connection (pages, fetch, XHR, WebSocket, Happy Eyeballs, DoH, a
 connection to an HTTP proxy) passes `nsSocketTransport::InitiateSocket`, and a SOCKS connection reaches its proxy in
 `nsSOCKSSocketInfo::ConnectToProxy`: the transport wraps `PR_Connect` in `StealthConnect` and the SOCKS layer wraps its layer's connect
 function pointer in `StealthHopConnect`, which chooses the function that is called. With no IPv6 at the exit, a routable IPv6
@@ -35,8 +39,25 @@ The exit is the transport's own context: the transport reads its `mOriginAttribu
 
 The UDP socket of HTTP/3 has the same rule at its own birth. `HttpConnectionUDP::InitCommon`, for both entries (`Init`, which creates the socket, and `InitWithSocket`, the adopted socket of a tunnel, never refused:
 the proxy reaches the peer), starts with the guard `StealthUdpPeerRefused`: a direct connection (no proxy, not inside a tunnel) to a routable IPv6 peer, when the exit of the user context of its connection info has no IPv6, fails
-before the socket is kept or bound with `NS_ERROR_CONNECTION_REFUSED` (the answer of `ErrorAccordingToNSPR` for the OS's refusal), and Happy Eyeballs takes the IPv4 address. The class is the one the TCP rule
+before the socket is kept or bound with `NS_ERROR_CONNECTION_REFUSED` (the answer of `ErrorAccordingToNSPR` for the OS's refusal). The class is the one the TCP rule
 answers with "no route": loopback, link-local, IPv4-mapped, multicast and the unspecified address are not refused, and IPv4 never is. With an exit that has IPv6 nothing here changes the connection.
+The peer is the first address of the record (`HttpConnectionUDP::Init`, HttpConnectionUDP.cpp:265, Mozilla's line), and the record of a lookup of the session on an exit with no IPv6 has its IPv4 addresses first (below), so
+the guard meets an IPv6 peer there only when the record has no IPv4 address (an IPv6 literal, a name with only an AAAA record), which keeps its order and is refused: the gtest
+`StealthDeclaredNetwork.ARecordOfOnlyIPv6AddressesKeepsItsOrderAndTheUdpSocketRefusesItsFirstAddress` runs that case.
+
+The rule of the family of an address is written once, in `netwerk/base/StealthExitFamily.{h,cpp}`, and everything that takes an address from a DNS record calls it:
+
+- `StealthExitHasFamilyOf(addr, exitHasIPv6)` (StealthExitFamily.cpp:69-71): an address is one the exit can reach when the exit has IPv6 or the address is IPv4, as a host with no IPv6 route reaches no IPv6 address. Pure.
+- `StealthExitFamilyFirst(addrs, exitHasIPv6, &out)` (:73-96): the addresses the rule accepts first, the others after them, each in the order it came in (a stable partition); it writes `out` and returns true only when the order changes. Pure.
+  The resolver of the OS on a host with no IPv6 route gives the IPv4 addresses first, while the DoH of the session merges its A and AAAA answers with the IPv6 addresses first (`merge_rrset`, TRRQuery.cpp:19-38). Its one caller is
+  `StealthSessionOrderOfTheExit` (netwerk/dns/StealthSessionResolver.cpp:258-277, owned by network/doh): for a lookup of the session (TRR-only, no server of its own, a context with a proxy) on an exit with no IPv6, it gives the record
+  with the IPv4 addresses first as a new `AddrInfo`, where the complete answer enters the resolver (the one line after `RefPtr<AddrInfo> newRRSet(aNewRRSet);` in `nsHostResolver::CompleteLookupLocked`, nsHostResolver.cpp:1520, before Mozilla compares the answer with the record, stores it and orders it by
+  `network.dns.preferIPv6`). A lookup that is not the session's, an exit with IPv6, a record of fewer than two addresses and a record already in that order are returned as they are. This is the one place of the resolver that reads
+  the fact (`StealthContextHasIPv6`, by the context of the lookup); the family a lookup asks for is never changed.
+- `StealthNextAddrOfTheExit(record, port, exitHasIPv6, &addr)` (:98-111): the first address of the record, from where its iterator stands and in the order of the record, that the rule accepts. The record is walked with Mozilla's `GetNextAddr`
+  (its order and its iteration, its blocklist included). `NS_OK` with the address; when the record gave addresses and none is accepted, `NS_ERROR_CONNECTION_REFUSED`, as the retail refuses a name that has only an AAAA record on a host with no IPv6;
+  when it gave none, the error `GetNextAddr` returned. Its one caller is `ChooseConnectAddress` (netwerk/protocol/http/StealthConnectTarget.cpp:142-157, the call at :144, with the user context of the connection info at :168), which names the address in the CONNECT of a tunnel
+  through an HTTP or HTTPS proxy (network/doh); the refusal is returned as it is and any other failure is `NS_ERROR_UNKNOWN_HOST`.
 
 ## Hooks in Mozilla files
 
@@ -69,7 +90,7 @@ answers with "no route": loopback, link-local, IPv4-mapped, multicast and the un
 
 ## Our own files
 
-- `netwerk/base/StealthExitFamily.{h,cpp}` (the fact of the exit of a context: the two lists, the launch, the one tokenizer of ids shared with `StealthContextHasProxy`),
+- `netwerk/base/StealthExitFamily.{h,cpp}` (the fact of the exit of a context: the two lists, the launch, the one tokenizer of ids shared with `StealthContextHasProxy`; and the rule of the family of an address: `StealthExitHasFamilyOf`, `StealthExitFamilyFirst`, `StealthNextAddrOfTheExit`),
   `netwerk/base/StealthIPv6Literal.{h,cpp}` (the connect rule, the UDP peer rule, the hooks' functions),
   `netwerk/test/gtest/{TestStealthIPv6Literal,TestStealthExitFamily,TestStealthExitOfAContext}.cpp`,
   `juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs` (it asserts the single entry: the one connect of

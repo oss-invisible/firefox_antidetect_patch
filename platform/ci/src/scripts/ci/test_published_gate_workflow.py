@@ -29,6 +29,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 
 import gh_expr  # noqa: E402
 import py_junit  # noqa: E402
+import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
 
 JOBS = ["published", "checks", "gate", "junit-py", "hook-tests-judge", "verdict"]
 OUTPUTS = ["series_commit", "num", "base_tag", "build_run_id", "gtest_filter", "assets"]
@@ -154,9 +155,10 @@ def problems(doc: dict, release: dict) -> list:
     if not steps or "toJSON(needs)" not in str((steps[0].get("env") or {}).get("RESULTS", "")) or "success" not in str(steps[0].get("run", "")) or "sys.exit" not in str(steps[0].get("run", "")):
         say("the first step of verdict is not the check that every needed job is success")
     plan = [s for s in steps if "published_gate.py plan" in str(s.get("run", ""))]
-    keep = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact")]
+    keep = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact") and not upload_rule.is_second_attempt(s)]
     if len(plan) != 1 or steps.index(plan[0]) == 0 or len(keep) != 1 or steps.index(keep[0]) < steps.index(plan[0]) or keep[0].get("with") != {
-            "name": "release-plan", "path": "release-plan.json", "if-no-files-found": "error", "retention-days": 90} or "if" in plan[0] or "if" in keep[0]:
+            "name": "release-plan", "path": "release-plan.json", "if-no-files-found": "error", "retention-days": 90} or "if" in plan[0] or "if" in keep[0] \
+            or upload_rule.pair_problems_of(steps, keep[0]) or steps[-2] is not keep[0]:
         say("verdict does not write the record `release-plan` (release-plan.json, 90 days) after its check, binding, with plan and upload")
     for name, job in jobs.items():
         if name != "verdict" and "release-plan" in str(job):
@@ -214,7 +216,8 @@ def test_the_check_is_red_on_a_copy_that_lacks_each_condition():
     red(lambda d: d["jobs"]["verdict"].update({"needs": ["published", "checks"]}), "verdict does not wait")
     red(lambda d: d["jobs"]["verdict"].update({"if": "success()"}), "verdict does not wait")
     red(lambda d: d["jobs"]["verdict"]["steps"][0].update({"run": "echo fine"}), "first step of verdict")
-    red(lambda d: d["jobs"]["verdict"]["steps"][-1]["with"].update({"retention-days": 14}), "release-plan")
+    red(lambda d: d["jobs"]["verdict"]["steps"][-2]["with"].update({"retention-days": 14}), "release-plan")
+    red(lambda d: d["jobs"]["verdict"]["steps"].pop(), "release-plan")   # no second attempt of the record's upload
     red(lambda d: d["jobs"]["junit-py"]["steps"].pop(), "steps of release.yml")
     red(lambda d: d["jobs"]["checks"].update({"permissions": {"contents": "write"}}), "permissions")
     red(lambda d: d["jobs"]["published"]["steps"][1].update({"uses": "actions/checkout@v4"}), "not pinned")

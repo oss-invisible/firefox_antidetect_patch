@@ -24,7 +24,8 @@ tests the build job runs and refuses to write anything into the checkout if one 
           the scratch UPSTREAM.json> --source <source>` (C16 and C17 on the whole function, read from the tag's objects in the source: a
           hook that passes a local of Mozilla's function; about 7 s; a tag the source does not have, or a run that does not end in its
           `ok:` line, is red, never a pass) and
-          `python -m pytest -q -n auto -rfE --tb=long tools/tests` (pytest-xdist). The tests find their root from their own file, so they read
+          `python -m pytest -q -rfE --tb=long -p no:cacheprovider tools/tests` in one process (never `-n`:
+          tools/tests/test_the_export_gate_runs_tools_tests_in_one_process.py). The tests find their root from their own file, so they read
           the scratch tree, never the checkout;
        d. only if all are green the checkout takes the result (replace_series): every file the export wrote or changed is copied,
           every file it removed is deleted, and a folder left empty goes; the set is found by comparing the scratch tree before and
@@ -59,7 +60,6 @@ from __future__ import annotations
 
 import ast
 import glob
-import importlib.util
 import json
 import os
 import re
@@ -451,16 +451,13 @@ def run_hook_locals(tree: Path, source: Path, compare_base: str | None = None) -
 
 
 def run_series_tests(tree: Path, tolerate: dict | None = None, todo: list | None = None, compare_base: str | None = None) -> list:
-    """The series' own tests, `python -m pytest -q -n auto -rfE --tb=long tools/tests`, in the scratch tree: their root is the scratch tree.
+    """The series' own tests, `python -m pytest -q -rfE --tb=long -p no:cacheprovider tools/tests` in one process (never `-n`:
+    tools/tests/test_the_export_gate_runs_tools_tests_in_one_process.py), in the scratch tree: their root is the scratch tree.
     A red run (not tolerated) keeps its whole stdout and stderr in a file of the system temp dir, outside the scratch tree, so it outlives
     the scratch tree's removal; the FAIL line names that file.
     `tolerate` {test id: (why, fix)}: when the tests that are red are all in it (and nothing else is red, no error), they are TODO lines in `todo`
     and not problems."""
-    if importlib.util.find_spec("xdist") is None:
-        raise SystemExit(_with_next(fail(
-            "python module xdist", "export refused: pytest-xdist is not installed, so tools/tests cannot run in parallel here",
-            "install it with `python -m pip install pytest-xdist`", RULE), "run the export again"))
-    done = _run([sys.executable, "-m", "pytest", "-q", "-n", "auto", "-rfE", "--tb=long", "-p", "no:cacheprovider", "tools/tests"], tree, compare_base)
+    done = _run([sys.executable, "-m", "pytest", "-q", "-rfE", "--tb=long", "-p", "no:cacheprovider", "tools/tests"], tree, compare_base)
     print("export gate: tools/tests: " + (done.stdout.strip().splitlines() or ["no output"])[-1])
     if not done.returncode:
         return []

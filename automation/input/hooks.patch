@@ -234,7 +234,7 @@ index 62ba121232c9b5c9feee94ff7aad0c0dd5ac4b81..f3186a869e2c19a62352d9fd608e0972
      let container =
        document.getElementById("mainPopupSet") ||
 diff --git a/toolkit/modules/moz.build b/toolkit/modules/moz.build
-index 852e9b0bb590e8376ebda3fd6b49d5c3fa374994..ebbb5050eb53ecc76adfd4dae558c3da6a5f8179 100644
+index abdcf62c0b12f2d6f9970dce21c62a997fd8e605..4885051721e2f64d548f0946d37a16ffc46bfb75 100644
 --- a/toolkit/modules/moz.build
 +++ b/toolkit/modules/moz.build
 @@ -217,6 +217,7 @@ EXTRA_JS_MODULES += [
@@ -242,9 +242,9 @@ index 852e9b0bb590e8376ebda3fd6b49d5c3fa374994..ebbb5050eb53ecc76adfd4dae558c3da
      "WebChannel.sys.mjs",
  ]
 +EXTRA_JS_MODULES += ["StealthSelectKeys.sys.mjs"]  # STEALTH-HOOK(automation/input)
+ EXTRA_JS_MODULES += ["StealthWindowsVersion.sys.mjs"]  # STEALTH-HOOK(platform/windows-version)
  
  MOZ_SRC_FILES += [
-     "ColorPickerPanel.sys.mjs",
 diff --git a/widget/MouseEvents.h b/widget/MouseEvents.h
 index e0e3b70f718140d313bb5d54fdc9679a42804df6..6f046cc3615773e1aa5c02d11f1823f02812d303 100644
 --- a/widget/MouseEvents.h

@@ -33,7 +33,7 @@ function load(calls) {
         return { init() {}, update(b, n) { h.update(Buffer.from(b.slice(0, n))); }, finish() { return h.digest('latin1'); } };
       } },
     },
-    Ci: { nsICryptoHash: { SHA256: 3 } },
+    Ci: { nsIProxyInfo: { ALWAYS_TUNNEL_VIA_PROXY: 2 }, nsICryptoHash: { SHA256: 3 } },  // ALWAYS_TUNNEL_VIA_PROXY: nsIProxyInfo.idl, 1 << 1
   };
   vm.createContext(context);
   vm.runInContext(code, context);

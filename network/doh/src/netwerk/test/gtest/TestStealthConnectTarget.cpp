@@ -15,6 +15,7 @@
 // the guard that calls it): run here on connection infos and a speculative transaction made with no network.
 
 #include <initializer_list>
+#include <type_traits>
 
 #include "gtest/gtest.h"
 
@@ -23,12 +24,17 @@
 #include "NullHttpTransaction.h"
 #include "SpeculativeTransaction.h"
 #include "StealthConnectTarget.h"
+#include "StealthExitFamily.h"
+#include "StealthTunnelSpeculation.h"
+#include "TRRService.h"
+#include "mozilla/BasePrincipal.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/SpinEventLoopUntil.h"
-#include "mozilla/TimeStamp.h"
+#include "mozilla/gtest/MozAssertions.h"
 #include "mozilla/net/ClassOfService.h"
+#include "mozilla/net/StealthTRRContext.h"
 #include "nsComponentManagerUtils.h"
 #include "nsContentUtils.h"
 #include "nsHttp.h"
@@ -40,9 +46,13 @@
 #include "nsIChannel.h"
 #include "nsIContentPolicy.h"
 #include "nsIDNSService.h"
+#include "nsIHttpChannelInternal.h"
 #include "nsILoadInfo.h"
+#include "nsINativeDNSResolverOverride.h"
 #include "nsIProtocolHandler.h"
 #include "nsIProtocolProxyService.h"
+#include "nsIProxiedChannel.h"
+#include "nsIProxiedProtocolHandler.h"
 #include "nsIRequest.h"
 #include "nsNetCID.h"
 #include "nsNetUtil.h"
@@ -63,13 +73,14 @@ struct Kit {
   nsTArray<RefPtr<nsProxyInfo>> mProxies;
   nsTArray<RefPtr<nsHttpConnectionInfo>> mConnections;
 
-  nsProxyInfo* Proxy(const char* aType, const char* aHost = "gw.test") {
+  // aFlags are the flags of the proxy info (nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST, for one), 0 as the proxy of a session has them.
+  nsProxyInfo* Proxy(const char* aType, const char* aHost = "gw.test", uint32_t aFlags = 0) {
     nsCOMPtr<nsIProtocolProxyService> ps = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
     if (!ps) {
       return nullptr;
     }
     nsCOMPtr<nsIProxyInfo> info;
-    nsresult rv = ps->NewProxyInfoWithAuth(nsDependentCString(aType), nsDependentCString(aHost), 8080, ""_ns, ""_ns, ""_ns, ""_ns, 0,
+    nsresult rv = ps->NewProxyInfoWithAuth(nsDependentCString(aType), nsDependentCString(aHost), 8080, ""_ns, ""_ns, ""_ns, ""_ns, aFlags,
                                            UINT32_MAX, nullptr, getter_AddRefs(info));
     if (NS_FAILED(rv) || !info) {
       return nullptr;
@@ -91,6 +102,29 @@ struct Kit {
       return nullptr;
     }
     mProxies.AppendElement(static_cast<nsProxyInfo*>(info.get()));
+    return mProxies.LastElement();
+  }
+
+  // A connection to aOrigin of the user context aUserContextId: https:// (a tunnel through an HTTP or HTTPS proxy) by default; aTls
+  // false: http:// on port 80 (the absolute URI, no tunnel).
+  nsHttpConnectionInfo* ConnInContext(nsProxyInfo* aProxy, const char* aOrigin, uint32_t aUserContextId, bool aTls = true) {
+    OriginAttributes attributes;
+    attributes.mUserContextId = aUserContextId;
+    mConnections.AppendElement(
+        new nsHttpConnectionInfo(nsDependentCString(aOrigin), aTls ? 443 : 80, ""_ns, ""_ns, aProxy, attributes, aTls, false));
+    return mConnections.LastElement();
+  }
+
+  // A copy of aProxy whose resolve flags ask for a tunnel whatever the scheme (RESOLVE_ALWAYS_TUNNEL), as the proxy service gives them.
+  nsProxyInfo* TunnelProxy(nsProxyInfo* aProxy) {
+    if (!aProxy) {
+      return nullptr;
+    }
+    RefPtr<nsProxyInfo> clone = aProxy->CloneProxyInfoWithNewResolveFlags(nsIProtocolProxyService::RESOLVE_ALWAYS_TUNNEL);
+    if (!clone) {
+      return nullptr;
+    }
+    mProxies.AppendElement(clone);
     return mProxies.LastElement();
   }
 
@@ -153,6 +187,26 @@ class PrefGuard {
   const char* mName;
   bool mHad = false;
   nsCString mOld;
+};
+
+// An unsigned pref set for the length of a test and given back to what it was.
+class UintPrefGuard {
+ public:
+  UintPrefGuard(const char* aName, uint32_t aValue) : mName(aName), mHad(Preferences::HasUserValue(aName)), mOld(Preferences::GetUint(aName)) {
+    EXPECT_EQ(Preferences::SetUint(aName, aValue), NS_OK);
+  }
+  ~UintPrefGuard() {
+    if (mHad) {
+      Preferences::SetUint(mName, mOld);
+    } else {
+      Preferences::ClearUser(mName);
+    }
+  }
+
+ private:
+  const char* mName;
+  bool mHad;
+  uint32_t mOld;
 };
 
 // A stand-in for a transaction: what the list holds is an ARefBase, and what is asked of it is to be answered once.
@@ -313,6 +367,86 @@ TEST(StealthConnectTarget, TheLookupSettlesTheAddressOfTheName)
   EXPECT_STREQ(ci->Origin(), "origin.test");
 }
 
+// The lookup of the origin of aCi, run to its end: the status it ends with.
+static nsresult RunTheLookupOf(nsHttpConnectionInfo* aCi) {
+  bool done = false;
+  nsresult status = NS_ERROR_FAILURE;
+  nsresult started = StealthConnectResolve(aCi, 0, [&](nsresult aStatus) {
+    status = aStatus;
+    done = true;
+  });
+  if (NS_FAILED(started)) {
+    return started;
+  }
+  return SpinEventLoopUntil("StealthConnectTarget"_ns, [&] { return done; }) ? status : NS_ERROR_ABORT;
+}
+
+// doh: the CONNECT names an address of a family the exit has. The lookup asks for A and AAAA as the retail does, so the record of a
+// name can hold both, and the tunnel goes to the first address, in the order of the record, of a family the exit of the context has.
+// The record is the answer of the native resolver (the resolver override of the tests, which gives the addresses in the order they are
+// added; network.trr.mode off makes every lookup native, also the one of a context the session proxies). Context 6 has an exit without
+// IPv6 (it is on both lists), context 7 has one with it.
+TEST(StealthConnectTarget, TheConnectOfATunnelNamesAnAddressOfAFamilyTheExitHas)
+{
+  nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
+  ASSERT_TRUE(dns);
+  ASSERT_TRUE(TRRService::Get()) << "the DNS service did not create the TRR service";
+  PrefGuard proxied("network.trr.stealth.contexts", "6,7"_ns);
+  PrefGuard withoutIPv6("network.trr.stealth.contexts-without-ipv6", "6"_ns);
+  UintPrefGuard trrMode("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_TRROFF));
+  const uint32_t kContextWithoutIPv6 = 6;
+  const uint32_t kContextWithIPv6 = 7;
+  ASSERT_FALSE(StealthContextHasIPv6(kContextWithoutIPv6));
+  ASSERT_TRUE(StealthContextHasIPv6(kContextWithIPv6));
+
+  nsCOMPtr<nsINativeDNSResolverOverride> dnsOverride = do_GetService("@mozilla.org/network/native-dns-override;1");
+  ASSERT_TRUE(dnsOverride);
+  // A name with an AAAA record first and an A record after it, a name with an A record first and an AAAA record after it, and a
+  // name that has only an AAAA record.
+  ASSERT_NS_SUCCEEDED(dnsOverride->AddIPOverride("six-first.family.test"_ns, "2001:db8::7"_ns));
+  ASSERT_NS_SUCCEEDED(dnsOverride->AddIPOverride("six-first.family.test"_ns, "203.0.113.7"_ns));
+  ASSERT_NS_SUCCEEDED(dnsOverride->AddIPOverride("four-first.family.test"_ns, "203.0.113.8"_ns));
+  ASSERT_NS_SUCCEEDED(dnsOverride->AddIPOverride("four-first.family.test"_ns, "2001:db8::8"_ns));
+  ASSERT_NS_SUCCEEDED(dnsOverride->AddIPOverride("six-only.family.test"_ns, "2001:db8::9"_ns));
+
+  Kit k;
+  // The exit without IPv6: the first IPv4 address, wherever it is in the record.
+  nsHttpConnectionInfo* six = k.ConnInContext(k.Proxy("http"), "six-first.family.test", kContextWithoutIPv6);
+  EXPECT_NS_SUCCEEDED(RunTheLookupOf(six));
+  EXPECT_EQ(six->StealthConnectLiteralOf().mState, StealthConnectState::kDone);
+  EXPECT_STREQ(six->StealthConnectLiteralOf().mHost.get(), "203.0.113.7");
+  EXPECT_TRUE(StringBeginsWith(ConnectOf(six).mLine, "CONNECT 203.0.113.7:443 HTTP/"_ns)) << ConnectOf(six).mLine.get();
+  EXPECT_STREQ(six->Origin(), "six-first.family.test");
+
+  nsHttpConnectionInfo* four = k.ConnInContext(k.Proxy("https"), "four-first.family.test", kContextWithoutIPv6);
+  EXPECT_NS_SUCCEEDED(RunTheLookupOf(four));
+  EXPECT_STREQ(four->StealthConnectLiteralOf().mHost.get(), "203.0.113.8");
+
+  // A name with only an AAAA record: the connection is refused, as the retail refuses it on a host with no IPv6, and no literal is
+  // settled (the CONNECT would name the origin, and the transaction is closed with the error before it is written).
+  nsHttpConnectionInfo* sixOnly = k.ConnInContext(k.Proxy("http"), "six-only.family.test", kContextWithoutIPv6);
+  EXPECT_EQ(RunTheLookupOf(sixOnly), NS_ERROR_CONNECTION_REFUSED);
+  EXPECT_EQ(sixOnly->StealthConnectLiteralOf().mState, StealthConnectState::kNone);
+  EXPECT_TRUE(sixOnly->StealthConnectLiteralOf().mHost.IsEmpty());
+
+  // The controls: the exit with IPv6 takes the first address of the record, whatever its family, and the name with only an AAAA
+  // record is not refused.
+  nsHttpConnectionInfo* sixWith = k.ConnInContext(k.Proxy("http"), "six-first.family.test", kContextWithIPv6);
+  EXPECT_NS_SUCCEEDED(RunTheLookupOf(sixWith));
+  EXPECT_STREQ(sixWith->StealthConnectLiteralOf().mHost.get(), "2001:db8::7");
+  EXPECT_TRUE(StringBeginsWith(ConnectOf(sixWith).mLine, "CONNECT [2001:db8::7]:443 HTTP/"_ns)) << ConnectOf(sixWith).mLine.get();
+  nsHttpConnectionInfo* fourWith = k.ConnInContext(k.Proxy("http"), "four-first.family.test", kContextWithIPv6);
+  EXPECT_NS_SUCCEEDED(RunTheLookupOf(fourWith));
+  EXPECT_STREQ(fourWith->StealthConnectLiteralOf().mHost.get(), "203.0.113.8");
+  nsHttpConnectionInfo* sixOnlyWith = k.ConnInContext(k.Proxy("http"), "six-only.family.test", kContextWithIPv6);
+  EXPECT_NS_SUCCEEDED(RunTheLookupOf(sixOnlyWith));
+  EXPECT_STREQ(sixOnlyWith->StealthConnectLiteralOf().mHost.get(), "2001:db8::9");
+
+  dnsOverride->ClearHostOverride("six-first.family.test"_ns);
+  dnsOverride->ClearHostOverride("four-first.family.test"_ns);
+  dnsOverride->ClearHostOverride("six-only.family.test"_ns);
+}
+
 // A name that does not resolve ends the lookup with the error and leaves nothing settled, so the transaction fails the way a
 // connection to a name that does not resolve fails, and never goes on with the name.
 TEST(StealthConnectTarget, ANameThatDoesNotResolveSettlesNothing)
@@ -365,6 +499,54 @@ TEST(StealthConnectTarget, TheDohServerGoesToTheBootstrapAddress)
   EXPECT_EQ(speculative->StealthConnectLiteralOf().mState, StealthConnectState::kDone);
 }
 
+// The address of network.trr.bootstrapAddr is an IPv4 address (the DoH server is reached by it before any name resolves), and an exit
+// with no IPv4 cannot reach it: the CONNECT to the server of the DoH of a context whose exit has no IPv4 names the server, and the
+// proxy resolves it. Context 6 has a proxy of its own and is on the list of the exits without IPv4, context 7 has a proxy of its own and
+// an exit with both families. The two settle the connection to the DoH server (StealthConnectSettleTrrServer): 7 takes the bootstrap
+// address as before, 6 has no literal, and the state is kDone for both (nothing is left to look up). The assertions on context 7 are the
+// negative control, green on the code that does not know the list; those on context 6 (no literal, false) are red on it, which takes
+// the bootstrap address for the exit with no IPv4 too.
+TEST(StealthConnectTarget, TheDohServerOfAnExitWithoutIPv4IsNamedInTheConnectNotTakenFromTheBootstrapAddress)
+{
+  nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
+  ASSERT_TRUE(dns);
+  ASSERT_TRUE(TRRService::Get()) << "the DNS service did not create the TRR service";
+  PrefGuard proxied("network.trr.stealth.contexts", "6,7"_ns);
+  PrefGuard withoutIPv6("network.trr.stealth.contexts-without-ipv6", ""_ns);
+  PrefGuard withoutIPv4("network.trr.stealth.contexts-without-ipv4", "6"_ns);
+  PrefGuard bootstrap("network.trr.bootstrapAddr", "203.0.113.9"_ns);
+  // TRR-only: MaybeBootstrap wants any mode but off, and the confirmation of
+  // the server, which TRR-first would start on the change of the pref and of the
+  // URI, is disabled, so no request goes to the address of the bootstrap.
+  UintPrefGuard trrMode("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_TRRONLY));
+  nsAutoCString oldUri;
+  dns->GetCurrentTrrURI(oldUri);
+  ASSERT_NS_SUCCEEDED(dns->SetDetectedTrrURI("https://doh.stealth-connect.example/dns-query"_ns));
+
+  Kit k;
+  // The control: the exit with both families takes the bootstrap address, as before.
+  nsHttpConnectionInfo* with = k.ConnInContext(k.Proxy("https"), "doh.stealth-connect.example", 7);
+  EXPECT_TRUE(StealthConnectSettleTrrServer(with));
+  EXPECT_STREQ(with->StealthConnectLiteralOf().mHost.get(), "203.0.113.9");
+  EXPECT_EQ(with->StealthConnectLiteralOf().mState, StealthConnectState::kDone);
+
+  // The exit with no IPv4: no literal, the CONNECT names the server.
+  nsHttpConnectionInfo* without = k.ConnInContext(k.Proxy("https"), "doh.stealth-connect.example", 6);
+  EXPECT_FALSE(StealthConnectSettleTrrServer(without));
+  EXPECT_TRUE(without->StealthConnectLiteralOf().mHost.IsEmpty());
+  EXPECT_EQ(without->StealthConnectLiteralOf().mState, StealthConnectState::kDone);
+  EXPECT_TRUE(StringBeginsWith(ConnectOf(without).mLine, "CONNECT doh.stealth-connect.example:443 HTTP/"_ns))
+      << ConnectOf(without).mLine.get();
+
+  // The same context with no entry on the list is the control again: the bootstrap address.
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.contexts-without-ipv4", ""_ns), NS_OK);
+  nsHttpConnectionInfo* back = k.ConnInContext(k.Proxy("https"), "doh.stealth-connect.example", 6);
+  EXPECT_TRUE(StealthConnectSettleTrrServer(back));
+  EXPECT_STREQ(back->StealthConnectLiteralOf().mHost.get(), "203.0.113.9");
+
+  dns->SetDetectedTrrURI(oldUri);
+}
+
 // A speculative connection to a name behind an HTTP or HTTPS proxy takes the way of a transaction: it waits for the lookup of the
 // origin, and is made again (the guard calls DoSpeculativeConnection) once the literal is in the connection info.
 TEST(StealthConnectTarget, ASpeculativeTunnelToANameIsHeldForTheLookupAndRepeated)
@@ -387,7 +569,7 @@ TEST(StealthConnectTarget, ASpeculativeTunnelToANameIsHeldForTheLookupAndRepeate
   ASSERT_TRUE(SpinEventLoopUntil("StealthConnectTarget"_ns, [&] { return resumed == 2; }));
   EXPECT_EQ(status, NS_OK);
   EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kDone);
-  EXPECT_TRUE(ci->StealthConnectLiteralOf().mSpeculative.IsEmpty());
+  EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
   // The repeated connection finds its literal and goes on at once; its CONNECT names the address and the name stays the origin.
   EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, resume, onEnd));
   EXPECT_EQ(resumed, 2);
@@ -415,7 +597,7 @@ TEST(StealthConnectTarget, ASpeculativeTunnelWhoseLookupFailsIsAnsweredWithTheEr
   EXPECT_EQ(resumed, 1);
   EXPECT_TRUE(NS_FAILED(status));
   EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kNone);
-  EXPECT_TRUE(ci->StealthConnectLiteralOf().mSpeculative.IsEmpty());
+  EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
 }
 
 // The controls: what needs no literal goes on at once, as before, and nothing is held or looked up.
@@ -428,7 +610,7 @@ TEST(StealthConnectTarget, ASpeculativeConnectionThatNeedsNoLiteralGoesOnAtOnce)
                                     k.Conn(nullptr, "origin.test"), k.Conn(k.Proxy("http"), "198.51.100.4")}) {
     EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, never, none));
     EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kNone);
-    EXPECT_TRUE(ci->StealthConnectLiteralOf().mSpeculative.IsEmpty());
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
   }
   nsHttpConnectionInfo* settled = k.Conn(k.Proxy("http"), "origin.test");
   StealthConnectSettle(settled, "203.0.113.7"_ns);
@@ -564,7 +746,7 @@ TEST(StealthConnectTarget, EveryTransactionWaitingForTheLookupIsResumedOnce)
   EXPECT_EQ(second->mResumed, 1);
   EXPECT_EQ(first->mClosed, 0);
   EXPECT_EQ(second->mClosed, 0);
-  EXPECT_TRUE(ci->StealthConnectLiteralOf().mWaiters.IsEmpty());
+  EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
   // A second end of the same lookup answers nobody again.
   FinishWith(ci, NS_OK);
   EXPECT_EQ(first->mResumed, 1);
@@ -598,7 +780,7 @@ TEST(StealthConnectTarget, ALookupThatFailsClosesEveryWaitingTransactionOnceWith
     EXPECT_TRUE(NS_FAILED(waiter->mCloseError));
   }
   EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kNone);
-  EXPECT_TRUE(ci->StealthConnectLiteralOf().mWaiters.IsEmpty());
+  EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
 }
 
 // The manager closes a transaction it cannot dispatch; the others are not touched by it.
@@ -617,6 +799,114 @@ TEST(StealthConnectTarget, ATransactionTheManagerRefusesIsClosedAndTheOthersAreN
   EXPECT_EQ(refused->mResumed, 1);
   EXPECT_EQ(refused->mClosed, 1);
   EXPECT_EQ(refused->mCloseError, NS_ERROR_NOT_AVAILABLE);
+}
+
+// What waits for the lookup of one connection info is resumed in the order it reached the guard, the transactions and the speculative
+// connections on one list. Red on the old code (9274e17df2): StealthConnectFinish took the transactions first and the speculative
+// connections after, so S1, T, S2 came back as T, S1, S2, and the first assertion fails there with "T,S1,S2" where "S1,T,S2" is expected;
+// the socket thread of Mozilla runs the events in the order they came, and a speculative connection that reached the guard first made its
+// connection first. The state is set to "resolving" as the guard does when the lookup runs, with no lookup and no network. The controls: a
+// failed lookup answers all three, in the same order, with its error (the transaction is closed, the speculative connections are given
+// it), and the list is empty after.
+TEST(StealthConnectTarget, TheEndOfTheLookupResumesWhatWaitsInTheOrderItReachedTheGuard)
+{
+  Kit k;
+  for (nsresult lookup : {NS_OK, NS_ERROR_UNKNOWN_HOST}) {
+    nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    RefPtr<Waiter> transaction = new Waiter();
+    nsCString order;
+    nsTArray<nsresult> errors;
+    auto speculative = [&](const char* aName) {
+      return [&order, &errors, aName](nsresult aStatus) {
+        order.Append(aName);
+        order.Append(',');
+        errors.AppendElement(aStatus);
+      };
+    };
+    auto never = [](nsresult) { FAIL() << "the lookup is on its way: nothing starts another"; };
+
+    EXPECT_TRUE(StealthConnectHoldSpeculation(ci, 0, speculative("S1"), never));
+    EXPECT_EQ(StealthConnectHold(ci->StealthConnectLiteralOf(), transaction), 2u);
+    EXPECT_TRUE(StealthConnectHoldSpeculation(ci, 0, speculative("S2"), never));
+
+    StealthConnectFinish(
+        ci, lookup,
+        [&](ARefBase* aWaiter) {
+          EXPECT_EQ(aWaiter, transaction.get());
+          order.Append("T,");
+          return NS_OK;
+        },
+        [&](ARefBase* aWaiter, nsresult aError) {
+          EXPECT_EQ(aWaiter, transaction.get());
+          order.Append("T,");
+          errors.AppendElement(aError);
+        });
+    EXPECT_STREQ(order.get(), "S1,T,S2,") << "the order they reached the guard, lookup " << static_cast<uint32_t>(lookup);
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
+    if (NS_SUCCEEDED(lookup)) {
+      EXPECT_EQ(errors.Length(), 2u);
+      for (nsresult status : errors) {
+        EXPECT_EQ(status, NS_OK);
+      }
+    } else {
+      EXPECT_EQ(errors.Length(), 3u) << "the two speculative connections and the closed transaction";
+      for (nsresult status : errors) {
+        EXPECT_EQ(status, lookup);
+      }
+    }
+  }
+}
+
+// What waits for the lookup is kept in an nsTArray<StealthConnectHeld>, and a StealthConnectHeld holds a std::function. nsTArray moves
+// its elements with memmove unless nsTArray_RelocationStrategy says otherwise, and the std::function of MSVC keeps a pointer to its own
+// inline buffer: after a memmove the pointer is left on the buffer the array freed. Mozilla declares the std::function itself to be
+// relocated by its move constructor, a struct that holds one does not inherit that, so it is declared for the struct
+// (MOZ_DECLARE_RELOCATE_USING_MOVE_CONSTRUCTOR in StealthConnectTarget.h). Red on the old code on Linux and on Windows: the first
+// assertion fails by value, the strategy of StealthConnectHeld is nsTArray_RelocateUsingMemutils, the default; the test compiles there
+// too, it uses nothing new. The controls: the strategy of std::function is the one Mozilla declared (the test reads the strategy as nsTArray
+// does), and a type that can be moved with memmove, a RefPtr, stays on the default.
+TEST(StealthConnectTarget, WhatWaitsForTheLookupIsRelocatedByItsMoveConstructor)
+{
+  EXPECT_TRUE((std::is_same_v<nsTArray_RelocationStrategy<StealthConnectHeld>::Type, nsTArray_RelocateUsingMoveConstructor<StealthConnectHeld>>));
+  EXPECT_TRUE((std::is_same_v<nsTArray_RelocationStrategy<std::function<void(nsresult)>>::Type,
+                              nsTArray_RelocateUsingMoveConstructor<std::function<void(nsresult)>>>));
+  EXPECT_TRUE((std::is_same_v<nsTArray_RelocationStrategy<RefPtr<ARefBase>>::Type, nsTArray_RelocateUsingMemutils>));
+}
+
+// The effect of the same declaration: five speculative connections wait for one lookup, so the list grows more than once, and each
+// function is called once, in the order it was held, with the answer of the lookup, after the list has grown. The state is set to
+// "resolving" as the guard does when the lookup runs, with no lookup and no network. Each function captures an index and a pointer, small
+// enough to sit in the buffer of the std::function, which is the case of the crash. On the old code on Windows the call of the first
+// function after the growth is an access violation (SEH 0xc0000005): the pointer inside it points to the freed buffer. On Linux
+// (libstdc++ keeps no such pointer) it is green on the old code too: the row of the registry of regressions is the test above, this one
+// proves the effect.
+TEST(StealthConnectTarget, FiveSpeculativeConnectionsHeldForOneLookupAreEachAnsweredOnceInOrderAfterTheListGrew)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+  nsTArray<std::pair<size_t, nsresult>> calls;
+  auto never = [](nsresult) { FAIL() << "the lookup is on its way: nothing starts another"; };
+
+  for (size_t i = 0; i < 5; ++i) {
+    EXPECT_TRUE(StealthConnectHoldSpeculation(
+        ci, 0, [i, record = &calls](nsresult aStatus) { record->AppendElement(std::make_pair(i, aStatus)); }, never));
+  }
+
+  StealthConnectFinish(
+      ci, NS_OK,
+      [](ARefBase*) {
+        ADD_FAILURE() << "no transaction is on the list";
+        return NS_OK;
+      },
+      [](ARefBase*, nsresult) { ADD_FAILURE() << "no transaction is on the list"; });
+  ASSERT_EQ(calls.Length(), 5u);
+  for (size_t n = 0; n < 5; ++n) {
+    EXPECT_EQ(calls[n].first, n) << "answer " << n << " was for the connection held at " << calls[n].first;
+    EXPECT_EQ(calls[n].second, NS_OK) << "answer " << n << " got " << static_cast<uint32_t>(calls[n].second);
+  }
+  EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
 }
 
 // A transaction that is told to leave HTTP/2 replaces its connection info by a clone (nsHttpTransaction::DisableSpdy), after the
@@ -758,9 +1048,20 @@ class ContextsWithProxyGuard {
 
 // An HTTP/3 alternate service of an origin, in the cache of the handler as the one a response of the origin leaves there (the same
 // way MaybeAddAltSvcForTesting puts one: ProcessHeader with no validation, which needs no network), and out of it at the end.
+//
+// The cache has a storage only after its first lookup (AltSvcCache::EnsureStorageInited, called by GetAltServiceMapping only,
+// AlternateServices.cpp:983); with none, UpdateAltServiceMappingWithoutValidation returns at once (:842) and the mapping ProcessHeader
+// made is never kept. A response that leaves a mapping follows a request that asked the cache for one, so the cache has its storage then;
+// the first lookup here is that request, for the same origin, and it is in the object so that no test depends on the tests that ran
+// before it in the process (a filter, or a suite run apart, makes it the first). The storage of the cache is ready when ProcessHeader
+// writes: DataStorage::Put waits for it (data_storage/src/lib.rs, wait_for_ready), and the later lookups find it ready.
 class AltSvcOfTheOrigin {
  public:
   AltSvcOfTheOrigin(const char* aHost, int32_t aPort, int32_t aAlternatePort) : mHost(aHost), mPort(aPort) {
+    RefPtr<AltSvcMapping> theRequestsLookup =
+        gHttpHandler->GetAltServiceMapping("https"_ns, mHost, aPort, false, OriginAttributes(), true, true);
+    EXPECT_TRUE(gHttpHandler->AltServiceCache()->GetStoragePtr()) << "the cache of the handler has no storage: the mapping of " << aHost
+                                                                  << " would not be kept";
     nsAutoCString header;
     header.AppendPrintf("h3=\":%d\"; ma=3600", aAlternatePort);
     AltSvcMapping::ProcessHeader(header, "https"_ns, mHost, aPort, ""_ns, false, nullptr, nullptr, 0, OriginAttributes(), nullptr, true);
@@ -1183,19 +1484,66 @@ TEST(StealthConnectTarget, TheGuardDropsASpeculativeTunnelToALocalLiteralAndGive
   StealthConnectSettle(local, "192.168.1.10"_ns);
   EXPECT_TRUE(pending(local, Nothing()));
   EXPECT_TRUE(pending(local, Some(false)));
-  EXPECT_FALSE(pending(local, Some(true)));
+  // allow1918 true: the ban does not drop it, and the tunnel is given to the transaction that drives it (the guard hands it to the manager,
+  // which this test has none of: TestStealthTunnelSpeculation.cpp runs that with the real one).
+  RefPtr<SpeculativeTransaction> allowed = new SpeculativeTransaction(local, nullptr, 0, nullptr, false);
+  allowed->SetAllow1918(true);
+  EXPECT_FALSE(StealthConnectLiteralIsRefused(local, true));
+  RefPtr<SpeculativeTransaction> tunnelOfAllowed = StealthTunnelSpeculationFor(allowed.get());
+  EXPECT_TRUE(tunnelOfAllowed);
   nsHttpConnectionInfo* pub = k.Conn(k.Proxy("https", "192.168.200.1"), "origin.test");
   StealthConnectSettle(pub, "203.0.113.7"_ns);
-  EXPECT_FALSE(pending(pub, Nothing()));
+  // A public literal is not dropped by the ban. The tunnel to it is given to the transaction that drives it (StealthTunnelSpeculationFor),
+  // which the guard hands to the manager: that call needs a manager, and TestStealthTunnelSpeculation.cpp runs it with the real one.
+  RefPtr<SpeculativeTransaction> pubTrans = new SpeculativeTransaction(pub, nullptr, 0, nullptr, false);
+  RefPtr<SpeculativeTransaction> tunnelOfPub = StealthTunnelSpeculationFor(pubTrans.get());
+  EXPECT_TRUE(tunnelOfPub);
   // No literal and nothing to look up (a SOCKS proxy): Mozilla's code goes on.
   EXPECT_FALSE(pending(k.Conn(k.Proxy("socks", "192.168.200.1"), "origin.test"), Nothing()));
 }
 
+// doh: the preconnect through a proxy asks for the HTTPS record as Mozilla's speculative connect does. The speculative connection of
+// a proxy goes through nsHttpHandler::MaybeSpeculativeConnectWithHTTPSRR with the value of StealthSpeculativeAsksForHTTPSRR: ECH on
+// (EchConfigEnabled, the value of SpeculativeConnectInternal) and no tunnel, because the channel that follows keeps the record off inside a
+// CONNECT. A SOCKS proxy has none (SOCKS5 and SOCKS4), and the tunnel of an HTTP or HTTPS proxy is the case that does not ask. The old call
+// (gHttpHandler->SpeculativeConnect with no record) is held by the node test in juggler/tests; the value is run here.
+// The proxies and the connection infos here are of context 0, which is outside the list of the session (network.trr.stealth.contexts has no
+// value by default: StealthPrefList.yaml), so the tunnels keep the record off here; the tunnels of the session are the next test's.
+TEST(StealthConnectTarget, ThePreconnectThroughAProxyAsksForTheHttpsRecordAsMozillasSpeculativeConnectDoes)
+{
+  Kit k;
+  nsHttpConnectionInfo* socks5 = k.Conn(k.Proxy("socks"), "origin.test");
+  nsHttpConnectionInfo* socks4 = k.Conn(k.Proxy("socks4"), "origin.test");
+  nsHttpConnectionInfo* http = k.Conn(k.Proxy("http"), "origin.test");
+  nsHttpConnectionInfo* https = k.Conn(k.Proxy("https"), "origin.test");
+  // The premise: only the tunnels are CONNECT.
+  ASSERT_FALSE(socks5->UsingConnect());
+  ASSERT_FALSE(socks4->UsingConnect());
+  ASSERT_TRUE(http->UsingConnect());
+  ASSERT_TRUE(https->UsingConnect());
+
+  {
+    BoolPrefGuard echOn("network.dns.echconfig.enabled", true);
+    EXPECT_TRUE(nsHttpHandler::EchConfigEnabled());
+    EXPECT_TRUE(StealthSpeculativeAsksForHTTPSRR(socks5)) << "SOCKS5 asks for the record";
+    EXPECT_TRUE(StealthSpeculativeAsksForHTTPSRR(socks4)) << "SOCKS4 asks for the record";
+    EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(http)) << "a tunnel through an HTTP proxy keeps the record off, as the channel does";
+    EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(https)) << "a tunnel through an HTTPS proxy keeps the record off, as the channel does";
+  }
+  {
+    // The control: with ECH off no connection asks, as in Mozilla.
+    BoolPrefGuard echOff("network.dns.echconfig.enabled", false);
+    EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(socks5));
+    EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(socks4));
+    EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(http));
+    EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(https));
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------
-// The DNS of a transaction held for the lookup of its origin (StealthConnectBeginOriginDns and the rest): the time of the lookup is
-// the domainLookupStart/End of the transaction, and the phase of the socket to the proxy, which a new connection hands to the
-// transaction when it is activated (nsHttpTransaction::BootstrapTimings), does not replace them. Real transactions, the same
-// functions the connection manager calls; the manager's two answers are the only stand-ins.
+// The transactions held for the lookup of their origin, real ones, as the connection manager gives them to the guard. The timings of a
+// transaction are Mozilla's (the prefetch of the channel gives the DNS of the page, TRRServiceChannel and nsHttpChannel); nothing here
+// reads or sets them. The manager's two answers are the only stand-ins.
 
 namespace {
 
@@ -1224,37 +1572,96 @@ void RunOnSts(std::function<void()>&& aFn) {
                                            NS_NewRunnableFunction("TestStealthConnectTarget", std::move(aFn)));
 }
 
-// The end of a lookup for real transactions: the manager's answers are recorded, the marking of the end is the production code.
+// The end of a lookup for real transactions: the manager's answers are recorded.
 struct Outcome {
   int mProcessed = 0;
   int mClosed = 0;
   nsresult mCloseError = NS_OK;
-  TimeStamp mEndWhenAnswered;  // domainLookupEnd of the last transaction answered, read at the moment of the answer
 };
 
 void Finish(nsHttpConnectionInfo* aCi, nsresult aStatus, Outcome& aOutcome) {
   StealthConnectFinishTransactions(
       aCi, aStatus,
-      [&aOutcome](nsHttpTransaction* aTrans) {
+      [&aOutcome](nsHttpTransaction*) {
         ++aOutcome.mProcessed;
-        aOutcome.mEndWhenAnswered = aTrans->GetDomainLookupEnd();
         return NS_OK;
       },
-      [&aOutcome](nsHttpTransaction* aTrans, nsresult aError) {
+      [&aOutcome](nsHttpTransaction*, nsresult aError) {
         ++aOutcome.mClosed;
         aOutcome.mCloseError = aError;
-        aOutcome.mEndWhenAnswered = aTrans->GetDomainLookupEnd();
       });
 }
 
-// What the old code does at the end of a lookup, for the cases that run on it: nobody is answered, the transactions are let go.
-void Release(nsHttpConnectionInfo* aCi) {
-  StealthConnectFinish(
-      aCi, NS_ERROR_FAILURE, [](ARefBase*) { return NS_OK; }, [](ARefBase*, nsresult) {});
+}  // namespace
+
+// The end of the lookup, answered: every transaction held while it ran goes back to the manager once, and none is closed.
+TEST(StealthConnectTarget, TheEndOfTheLookupGivesEveryHeldTransactionBackToTheManagerOnce)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    nsHttpRequestHead head1, head2;
+    RefPtr<nsHttpTransaction> first = MakeTransaction(ci, &head1);
+    RefPtr<nsHttpTransaction> second = MakeTransaction(ci, &head2);
+    EXPECT_TRUE(StealthConnectTargetPending(nullptr, first));
+    EXPECT_TRUE(StealthConnectTargetPending(nullptr, second));
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 2u);
+
+    Outcome outcome;
+    Finish(ci, NS_OK, outcome);
+    EXPECT_EQ(outcome.mProcessed, 2);
+    EXPECT_EQ(outcome.mClosed, 0);
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
+    Finish(ci, NS_OK, outcome);
+    EXPECT_EQ(outcome.mProcessed, 2) << "a second end of the lookup answers nobody";
+  });
 }
 
+// The end of the lookup, failed: the transaction held is closed with the error of the lookup, and the manager does not get it.
+TEST(StealthConnectTarget, ALookupThatFailsClosesTheHeldTransactionWithItsError)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "hidden.onion");
+  RunOnSts([&] {
+    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    nsHttpRequestHead head;
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+    EXPECT_TRUE(StealthConnectTargetPending(nullptr, trans));
+
+    Outcome outcome;
+    Finish(ci, NS_ERROR_UNKNOWN_HOST, outcome);
+    EXPECT_EQ(outcome.mProcessed, 0);
+    EXPECT_EQ(outcome.mClosed, 1);
+    EXPECT_EQ(outcome.mCloseError, NS_ERROR_UNKNOWN_HOST);
+  });
+}
+
+// A transaction to a name whose literal is settled is not held: the guard lets the manager go on with it.
+TEST(StealthConnectTarget, ATransactionToAnAlreadyResolvedNameIsNotHeld)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    StealthConnectSettle(ci, "203.0.113.7"_ns);
+    nsHttpRequestHead head;
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+    EXPECT_FALSE(StealthConnectTargetPending(nullptr, trans));
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The DNS timings of a transaction held for the lookup of its origin. A page reads them as domainLookupStart and domainLookupEnd of the
+// resource timing, and behind an HTTP or an HTTPS proxy they are Mozilla's: the transaction gets the ones the connection to the proxy
+// hands over (nsHttpTransaction::BootstrapTimings, from HttpConnectionBase::HandOffConnectPhase), and the prefetch of the channel gives
+// the DNS of the page. Holding a transaction for the lookup, and the end of that lookup, write no DNS time on it. Each test below runs the
+// same real transaction beside a control that is never held, and what Mozilla gives the control is what the held one must have.
+
+namespace {
+
 // The timings a new connection to the proxy hands to the transaction it is activated with: the lookup of the proxy, then the connect
-// phase. They are given as offsets from now, never equal to what the lookup of the origin measured.
+// phase. They are offsets from now, so that none equals a time taken by the lookup of the origin.
 TimingStruct ProxyTimings() {
   const TimeStamp base = TimeStamp::Now();
   TimingStruct times;
@@ -1267,249 +1674,139 @@ TimingStruct ProxyTimings() {
   return times;
 }
 
-// A lookup of the origin that the transaction timed itself: from its own socket (RESOLVING_HOST and RESOLVED_HOST, as
-// nsHttpTransaction::OnTransportStatus writes them, for a transaction that nothing of ours marks) or from StealthConnectBeginOriginDns and
-// StealthConnectEndOriginDns. It is before the timings of the connections of these tests and never equal to them, so that the clamp of
-// BootstrapTimings (connectStart is not before domainLookupEnd) does not change what is read back.
-struct OwnLookup {
-  TimeStamp mStart;
-  TimeStamp mEnd;
-};
-
-OwnLookup SetOwnLookup(nsHttpTransaction* aTrans) {
-  const TimeStamp now = TimeStamp::Now();
-  OwnLookup own{now - TimeDuration::FromMilliseconds(120), now - TimeDuration::FromMilliseconds(1)};
-  aTrans->SetDomainLookupStart(own.mStart, false);
-  aTrans->SetDomainLookupEnd(own.mEnd, false);
-  return own;
+// The DNS and connect timings of aGot are the ones of aWant, field by field.
+void ExpectSameConnectionTimings(const TimingStruct& aGot, const TimingStruct& aWant, const char* aWhat) {
+  EXPECT_TRUE(aGot.domainLookupStart == aWant.domainLookupStart) << aWhat << ": domainLookupStart";
+  EXPECT_TRUE(aGot.domainLookupEnd == aWant.domainLookupEnd) << aWhat << ": domainLookupEnd";
+  EXPECT_TRUE(aGot.connectStart == aWant.connectStart) << aWhat << ": connectStart";
+  EXPECT_TRUE(aGot.tcpConnectEnd == aWant.tcpConnectEnd) << aWhat << ": tcpConnectEnd";
+  EXPECT_TRUE(aGot.secureConnectionStart == aWant.secureConnectionStart) << aWhat << ": secureConnectionStart";
+  EXPECT_TRUE(aGot.connectEnd == aWant.connectEnd) << aWhat << ": connectEnd";
 }
 
 }  // namespace
 
-// A transaction that arrives while the lookup of its name runs waits for it, and its DNS is counted from its arrival. (Old code: the
-// transaction is held and domainLookupStart stays null, the first EXPECT_FALSE fails.)
-TEST(StealthConnectTarget, ATransactionArrivingWhileTheLookupRunsCountsItsDnsFromItsArrival)
+// A page reads domainLookupStart and domainLookupEnd of a request behind an HTTPS proxy, and the connection to the proxy hands them to
+// the transaction when it is activated (nsHttpTransaction::BootstrapTimings): they are the lookup of the proxy, the connect phase is the
+// connection's. A transaction that waited for the lookup of its origin has the same times as one that did not wait: the hold and the end
+// of the lookup write no DNS time on it, so nothing of ours is left for BootstrapTimings to replace or to keep.
+// Red on 8098a22eab: the guard timed the hold (StealthConnectBeginOriginDns, StealthConnectTarget.cpp:203, through
+// StealthConnectHoldTransaction at :296) and the end (StealthConnectEndOriginDns, :209, called by StealthConnectFinishTransactions at
+// :247), so the first EXPECT_TRUE (domainLookupStart is null after the hold) fails, and the start and the end after BootstrapTimings
+// were the own ones (StealthConnectKeepOriginDns, :218, called by BootstrapTimings at nsHttpTransaction.cpp:3169), not the proxy's.
+TEST(StealthConnectTarget, TheHoldForTheLookupAndItsEndWriteNoDnsTimeAndBootstrapTimingsGivesTheTimesOfTheConnectionToTheProxy)
 {
   Kit k;
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
   RunOnSts([&] {
     ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
-    nsHttpRequestHead head;
+    nsHttpRequestHead head, controlHead;
     RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
-    const TimeStamp before = TimeStamp::Now();
+    RefPtr<nsHttpTransaction> control = MakeTransaction(ci, &controlHead);
 
     EXPECT_TRUE(StealthConnectTargetPending(nullptr, trans));
-    EXPECT_FALSE(trans->GetDomainLookupStart().IsNull());
-    EXPECT_TRUE(trans->GetDomainLookupStart() >= before);
-    EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull()) << "the end is the end of the lookup";
-    EXPECT_TRUE(trans->StealthConnectTimingOf().mOriginDnsMeasured);
-    Release(ci);
-  });
-}
-
-// The first transaction of a name: the lookup starts with it and its DNS is counted from the moment it is held. (Old code: the
-// function does not exist, the test does not build.)
-TEST(StealthConnectTarget, ATransactionHeldForTheLookupCountsItsDnsFromTheMomentItIsHeld)
-{
-  Kit k;
-  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
-  RunOnSts([&] {
-    nsHttpRequestHead head;
-    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
-    EXPECT_TRUE(trans->GetDomainLookupStart().IsNull());
-    const TimeStamp before = TimeStamp::Now();
-
-    EXPECT_EQ(StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), trans), 1u);
-    EXPECT_FALSE(trans->GetDomainLookupStart().IsNull());
-    EXPECT_TRUE(trans->GetDomainLookupStart() >= before);
+    EXPECT_TRUE(trans->GetDomainLookupStart().IsNull()) << "the hold writes no start";
     EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull());
-    EXPECT_TRUE(trans->StealthConnectTimingOf().mOriginDnsMeasured);
-    Release(ci);
-  });
-}
-
-// The end of the lookup, answered: domainLookupEnd is set for every transaction held, before the manager gets it again. (Old code: the
-// function does not exist, the test does not build.)
-TEST(StealthConnectTarget, TheEndOfTheLookupSetsTheDomainLookupEndBeforeTheTransactionGoesBackToTheManager)
-{
-  Kit k;
-  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
-  RunOnSts([&] {
-    nsHttpRequestHead head1, head2;
-    RefPtr<nsHttpTransaction> first = MakeTransaction(ci, &head1);
-    RefPtr<nsHttpTransaction> second = MakeTransaction(ci, &head2);
-    StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), first);
-    StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), second);
-
+    // As in production, the held transaction goes back to the manager once the lookup is over, and is activated after that.
     Outcome outcome;
     Finish(ci, NS_OK, outcome);
-    EXPECT_EQ(outcome.mProcessed, 2);
-    EXPECT_EQ(outcome.mClosed, 0);
-    EXPECT_FALSE(outcome.mEndWhenAnswered.IsNull()) << "set before the manager is given the transaction";
+    ASSERT_EQ(outcome.mProcessed, 1);
+    EXPECT_TRUE(trans->GetDomainLookupStart().IsNull()) << "the end of the lookup writes no start";
+    EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull()) << "the end of the lookup writes no end";
+
+    const TimingStruct proxy = ProxyTimings();
+    trans->BootstrapTimings(proxy);
+    control->BootstrapTimings(proxy);
+    ExpectSameConnectionTimings(control->Timings(), proxy, "the control, as Mozilla gives it");
+    ExpectSameConnectionTimings(trans->Timings(), control->Timings(), "the held transaction");
+    EXPECT_TRUE(trans->GetDomainLookupStart() == proxy.domainLookupStart) << "the lookup of the proxy, not one of ours";
+    EXPECT_TRUE(trans->GetDomainLookupEnd() == proxy.domainLookupEnd);
+    EXPECT_TRUE(trans->GetConnectStart() == proxy.connectStart);
+  });
+}
+
+// A second transaction to the same name arrives while the lookup runs, and waits for it with the first. A page reads its DNS times as
+// those of any request: none, until the connection to the proxy hands them over. The arrival writes no time on it, neither the start nor
+// the end, and the same holds for the first one and for what the end of the lookup does to both.
+// Red on 8098a22eab: the arrival timed the transaction (StealthConnectHoldTransaction, StealthConnectTarget.cpp:296, which calls
+// StealthConnectBeginOriginDns, :203), so the EXPECT_TRUE that the start of the second is null fails, and after the end of the lookup
+// StealthConnectEndOriginDns (:209, from :247) had written an end, so the EXPECT_TRUE on the end after Finish fails.
+TEST(StealthConnectTarget, ATransactionArrivingWhileTheLookupRunsIsHeldWithNoDnsTimeOfItsOwn)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    nsHttpRequestHead firstHead, secondHead, controlHead;
+    RefPtr<nsHttpTransaction> first = MakeTransaction(ci, &firstHead);
+    RefPtr<nsHttpTransaction> second = MakeTransaction(ci, &secondHead);
+    RefPtr<nsHttpTransaction> control = MakeTransaction(ci, &controlHead);
+
+    EXPECT_TRUE(StealthConnectTargetPending(nullptr, first));
+    EXPECT_TRUE(StealthConnectTargetPending(nullptr, second));
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 2u) << "both wait for the one lookup";
     for (nsHttpTransaction* trans : {first.get(), second.get()}) {
-      EXPECT_FALSE(trans->GetDomainLookupEnd().IsNull());
-      EXPECT_TRUE(trans->GetDomainLookupEnd() >= trans->GetDomainLookupStart());
+      ExpectSameConnectionTimings(trans->Timings(), control->Timings(), "held while the lookup runs");
+      EXPECT_TRUE(trans->GetDomainLookupStart().IsNull()) << "the arrival writes no start";
+      EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull()) << "nothing writes an end while the lookup runs";
+    }
+
+    Outcome outcome;
+    Finish(ci, NS_OK, outcome);
+    ASSERT_EQ(outcome.mProcessed, 2);
+    for (nsHttpTransaction* trans : {first.get(), second.get()}) {
+      ExpectSameConnectionTimings(trans->Timings(), control->Timings(), "after the end of the lookup");
+      EXPECT_TRUE(trans->GetDomainLookupStart().IsNull());
+      EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull()) << "the end of the lookup writes no end";
     }
   });
 }
 
-// The end of the lookup, failed: the same, before the transaction is closed with the error.
-TEST(StealthConnectTarget, ALookupThatFailsSetsTheDomainLookupEndBeforeTheTransactionIsClosed)
-{
-  Kit k;
-  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "hidden.onion");
-  RunOnSts([&] {
-    nsHttpRequestHead head;
-    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
-    StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), trans);
-
-    Outcome outcome;
-    Finish(ci, NS_ERROR_UNKNOWN_HOST, outcome);
-    EXPECT_EQ(outcome.mProcessed, 0);
-    EXPECT_EQ(outcome.mClosed, 1);
-    EXPECT_EQ(outcome.mCloseError, NS_ERROR_UNKNOWN_HOST);
-    EXPECT_FALSE(outcome.mEndWhenAnswered.IsNull()) << "set before the transaction is closed";
-    EXPECT_FALSE(trans->GetDomainLookupEnd().IsNull());
-  });
-}
-
-// The decisive case: a new connection to the proxy hands the transaction the lookup of the proxy (nsHttpTransaction::BootstrapTimings,
-// from HttpConnectionBase::HandOffConnectPhase), and it does not replace the lookup of the origin; the connect phase is the connection's,
-// as before. (Old code, start only: BootstrapTimings assigns the start of the proxy and the first EXPECT_FALSE of the lookup fails.)
-TEST(StealthConnectTarget, TheStartOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy)
-{
-  Kit k;
-  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
-  RunOnSts([&] {
-    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
-    nsHttpRequestHead head;
-    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
-    EXPECT_TRUE(StealthConnectTargetPending(nullptr, trans));
-    const TimeStamp start = trans->GetDomainLookupStart();
-    EXPECT_FALSE(start.IsNull()) << "the transaction is timed";
-    Release(ci);
-    // As in production: a held transaction is given back to the manager only once the lookup is over, and
-    // StealthConnectFinishTransactions (StealthConnectTarget.cpp) calls StealthConnectEndOriginDns first, before it gives the transaction
-    // back (aProcess) and before it closes it (aClose), so it is never activated with the lookup still running.
-    // The end is what the lookup of the origin would have put.
-    trans->SetDomainLookupEnd(TimeStamp::Now());
-
-    const TimingStruct proxy = ProxyTimings();
-    trans->BootstrapTimings(proxy);
-    EXPECT_TRUE(trans->GetDomainLookupStart() == start) << "the lookup of the origin, not the one of the proxy";
-    EXPECT_TRUE(trans->GetDomainLookupStart() != proxy.domainLookupStart);
-    EXPECT_TRUE(trans->GetConnectStart() == proxy.connectStart);
-  });
-}
-
-// The same with the end, after the lookup is over. (Old code: the function does not exist, the test does not build.)
-TEST(StealthConnectTarget, TheEndOfTheLookupOfTheOriginSurvivesTheTimingsOfTheConnectionToTheProxy)
-{
-  Kit k;
-  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
-  RunOnSts([&] {
-    nsHttpRequestHead head;
-    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
-    StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), trans);
-    Outcome outcome;
-    Finish(ci, NS_OK, outcome);
-    const TimeStamp start = trans->GetDomainLookupStart();
-    const TimeStamp end = trans->GetDomainLookupEnd();
-    ASSERT_FALSE(end.IsNull());
-
-    const TimingStruct proxy = ProxyTimings();
-    trans->BootstrapTimings(proxy);
-    EXPECT_TRUE(trans->GetDomainLookupStart() == start);
-    EXPECT_TRUE(trans->GetDomainLookupEnd() == end);
-    EXPECT_TRUE(trans->GetDomainLookupEnd() != proxy.domainLookupEnd);
-    EXPECT_TRUE(trans->GetConnectStart() == proxy.connectStart);
-    EXPECT_TRUE(trans->GetTcpConnectEnd() == proxy.tcpConnectEnd);
-    EXPECT_TRUE(trans->GetSecureConnectionStart() == proxy.secureConnectionStart);
-    EXPECT_TRUE(trans->GetConnectEnd() == proxy.connectEnd);
-  });
-}
-
-// Controls, as before the change: a transaction that has sent its request (it runs on a connection already) is not timed and takes the
-// timings of the connection as they come; so does a transaction that was never held. (Old code: green except for the accessor, which
-// does not exist: the test does not build.)
-TEST(StealthConnectTarget, ATransactionThatSentItsRequestOrWasNeverHeldTakesTheTimingsOfTheConnectionAsTheyCome)
-{
-  Kit k;
-  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
-  RunOnSts([&] {
-    nsHttpRequestHead head1, head2;
-    RefPtr<nsHttpTransaction> sent = MakeTransaction(ci, &head1);
-    RefPtr<nsHttpTransaction> never = MakeTransaction(ci, &head2);
-    sent->SetRequestStart(TimeStamp::Now());
-    StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), sent);
-    Outcome outcome;
-    Finish(ci, NS_OK, outcome);
-    EXPECT_TRUE(sent->GetDomainLookupStart().IsNull());
-    EXPECT_TRUE(sent->GetDomainLookupEnd().IsNull());
-    EXPECT_FALSE(sent->StealthConnectTimingOf().mOriginDnsMeasured);
-    EXPECT_FALSE(never->StealthConnectTimingOf().mOriginDnsMeasured);
-
-    const TimingStruct proxy = ProxyTimings();
-    sent->BootstrapTimings(proxy);
-    never->BootstrapTimings(proxy);
-    for (nsHttpTransaction* trans : {sent.get(), never.get()}) {
-      EXPECT_TRUE(trans->GetDomainLookupStart() == proxy.domainLookupStart);
-      EXPECT_TRUE(trans->GetDomainLookupEnd() == proxy.domainLookupEnd);
-    }
-  });
-}
-
-// A name already resolved is not waited for and not timed: the transaction goes on at once, as before.
-TEST(StealthConnectTarget, ATransactionToAnAlreadyResolvedNameIsNotHeldNorTimed)
-{
-  Kit k;
-  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
-  RunOnSts([&] {
-    StealthConnectSettle(ci, "203.0.113.7"_ns);
-    nsHttpRequestHead head;
-    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
-    EXPECT_FALSE(StealthConnectTargetPending(nullptr, trans));
-    EXPECT_TRUE(trans->GetDomainLookupStart().IsNull());
-    EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull());
-    EXPECT_FALSE(trans->StealthConnectTimingOf().mOriginDnsMeasured);
-  });
-}
-
-// Case A2: a transaction that runs on a connection already used. HandOffConnectPhase gives it BootstrapTimings(TimingStruct()), no
-// connect phase (HttpConnectionBase.cpp:76-79), and it reports no lookup either, as in Firefox: a reused connection has neither DNS nor
-// connect. Behind an HTTP or HTTPS proxy the transaction was held for the lookup of its origin and keeps it as its own; behind a SOCKS
-// proxy nothing of ours marks it, and it keeps the timings Mozilla gives it.
-// Red on the old code: the HTTP branch keeps the own lookup of a marked transaction with no connect phase at all, so the first
-// EXPECT_TRUE (domainLookupStart is null) fails for "https" and "http".
-TEST(StealthConnectTarget, ATransactionOnAConnectionAlreadyUsedReportsNoLookupBehindAProxy)
+// A transaction on a connection already used is handed an empty TimingStruct (HttpConnectionBase::HandOffConnectPhase,
+// HttpConnectionBase.cpp:76-79), so a page reads no lookup and no connect phase for it, as for any request on a reused connection. That
+// holds behind an HTTP and an HTTPS proxy for a transaction that waited for the lookup of its origin, because the wait wrote no DNS time on
+// it: before the connection hands anything over it has none, and BootstrapTimings gives it what it gives the control, which is nothing.
+// Behind a SOCKS proxy the transaction is never held, and the control of the case is a transaction with a lookup of its own socket.
+// Red on 8098a22eab: the wait wrote a start (StealthConnectBeginOriginDns, StealthConnectTarget.cpp:203, through
+// StealthConnectHoldTransaction at :296) and an end (StealthConnectEndOriginDns, :209, from StealthConnectFinishTransactions at :247), so
+// the EXPECT_TRUE that the start is null before the connection hands over its timings fails, for "https" and for "http".
+TEST(StealthConnectTarget, ATransactionHeldForTheLookupHasNoDnsTimeBeforeAndNoneFromAConnectionAlreadyUsed)
 {
   Kit k;
   for (const char* type : {"https", "http"}) {
     nsHttpConnectionInfo* ci = k.Conn(k.Proxy(type), "origin.test", /* aTls */ true);
     RunOnSts([&] {
-      nsHttpRequestHead head;
+      ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+      nsHttpRequestHead head, controlHead;
       RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
-      StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), trans);
+      RefPtr<nsHttpTransaction> control = MakeTransaction(ci, &controlHead);
+      EXPECT_TRUE(StealthConnectTargetPending(nullptr, trans)) << type;
       Outcome outcome;
       Finish(ci, NS_OK, outcome);
-      ASSERT_TRUE(trans->StealthConnectTimingOf().mOriginDnsMeasured);
-      ASSERT_FALSE(trans->GetDomainLookupStart().IsNull()) << "the lookup of the origin was timed";
-      ASSERT_FALSE(trans->GetDomainLookupEnd().IsNull());
+      ASSERT_EQ(outcome.mProcessed, 1) << type;
+      EXPECT_TRUE(trans->GetDomainLookupStart().IsNull()) << type << ": the wait writes no start";
+      EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull()) << type << ": the wait writes no end";
 
       trans->BootstrapTimings(TimingStruct());
+      control->BootstrapTimings(TimingStruct());
+      EXPECT_TRUE(control->GetDomainLookupStart().IsNull()) << type << ": Mozilla reports no lookup on a reused connection";
+      EXPECT_TRUE(control->GetConnectStart().IsNull()) << type;
+      ExpectSameConnectionTimings(trans->Timings(), control->Timings(), type);
       EXPECT_TRUE(trans->GetDomainLookupStart().IsNull()) << type;
       EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull()) << type;
       EXPECT_TRUE(trans->GetConnectStart().IsNull()) << type;
     });
   }
 
-  // Control: the same behind a SOCKS proxy, with a transaction that nothing of ours marks and that has a lookup of its own socket: it
-  // keeps the timings Mozilla gives it, here none.
+  // Control: the same behind a SOCKS proxy, with a transaction that was not held and has a lookup of its own socket
+  // (nsHttpTransaction::OnTransportStatus writes it): the empty timings of the connection replace it, as Mozilla does.
   nsHttpConnectionInfo* socks = k.Conn(k.Proxy("socks"), "origin.test");
   RunOnSts([&] {
     nsHttpRequestHead head;
     RefPtr<nsHttpTransaction> trans = MakeTransaction(socks, &head);
-    SetOwnLookup(trans);
+    const TimeStamp now = TimeStamp::Now();
+    trans->SetDomainLookupStart(now - TimeDuration::FromMilliseconds(120), false);
+    trans->SetDomainLookupEnd(now - TimeDuration::FromMilliseconds(1), false);
     trans->BootstrapTimings(TimingStruct());
     EXPECT_TRUE(trans->GetDomainLookupStart().IsNull());
     EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull());
@@ -1517,26 +1814,33 @@ TEST(StealthConnectTarget, ATransactionOnAConnectionAlreadyUsedReportsNoLookupBe
   });
 }
 
-// A lookup of the transaction that is no lookup leaves the timings of the connection: (i) start and end null, the state Restart leaves
-// (nsHttpTransaction.cpp:2148-2153 clears mTimings, the mark of StealthConnectBeginOriginDns stays); (ii) a start and no end, the lookup
-// is not over; (iii) a start after the end. Behind an HTTPS proxy with a marked transaction (the guard of the function); behind a SOCKS
-// proxy, as a control, with an unmarked transaction, which keeps the timings of the connection whatever its own lookup is.
-// Red on the old code: the HTTP branch keeps the own timings of a marked transaction whatever they are, so the DNS of the marked
-// transaction is null (i), the open start with a null end (ii) or the reversed pair (iii) and the first EXPECT_TRUE of each case fails.
-TEST(StealthConnectTarget, OwnLookupTimesThatAreMissingOrReversedLeaveTheTimesOfTheConnection)
+// Whatever DNS times a transaction has of its own when the connection hands over its timings (none, as after nsHttpTransaction::Restart,
+// which clears mTimings; a start and no end; a start after the end; or a whole lookup), BootstrapTimings gives it the ones of the
+// connection, as it gives them to every transaction: the times a page reads are Mozilla's, never a choice of ours. The transaction that
+// waited for the lookup of its origin and a transaction behind a SOCKS proxy get the same as a control that was never held.
+// Red on 8098a22eab: the hold wrote a start (StealthConnectBeginOriginDns, StealthConnectTarget.cpp:203, through
+// StealthConnectHoldTransaction at :296), so the first EXPECT_TRUE (domainLookupStart is null after the hold) fails; and for a whole own
+// lookup StealthConnectKeepOriginDns (:218, :235-236, called by BootstrapTimings at nsHttpTransaction.cpp:3169) kept the own start and end
+// over the connection's, so the comparison with the control fails for that case. The other three cases were already the connection's.
+TEST(StealthConnectTarget, OwnLookupTimesWhateverTheyAreAreReplacedByTheTimesOfTheConnectionAsMozillaDoes)
 {
   Kit k;
   nsHttpConnectionInfo* https = k.Conn(k.Proxy("https"), "origin.test");
   nsHttpConnectionInfo* socks = k.Conn(k.Proxy("socks"), "origin.test");
   for (nsHttpConnectionInfo* ci : {https, socks}) {
     RunOnSts([&] {
-      nsHttpRequestHead head;
+      nsHttpRequestHead head, controlHead;
       RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+      RefPtr<nsHttpTransaction> control = MakeTransaction(ci, &controlHead);
       if (ci == https) {
-        // The real mark: held for the lookup, then let go with nobody answered, so the end is not set by the function.
-        StealthConnectHoldTransaction(ci->StealthConnectLiteralOf(), trans);
-        Release(ci);
-        ASSERT_TRUE(trans->StealthConnectTimingOf().mOriginDnsMeasured);
+        // The real hold, then the end of the lookup.
+        ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+        ASSERT_TRUE(StealthConnectTargetPending(nullptr, trans));
+        Outcome outcome;
+        Finish(ci, NS_OK, outcome);
+        ASSERT_EQ(outcome.mProcessed, 1);
+        EXPECT_TRUE(trans->GetDomainLookupStart().IsNull()) << "the hold and the end of the lookup write no DNS time";
+        EXPECT_TRUE(trans->GetDomainLookupEnd().IsNull());
       }
       const TimeStamp now = TimeStamp::Now();
       const TimeStamp earlier = now - TimeDuration::FromMilliseconds(120);
@@ -1547,20 +1851,691 @@ TEST(StealthConnectTarget, OwnLookupTimesThatAreMissingOrReversedLeaveTheTimesOf
         TimeStamp mEnd;
       };
       for (const Lookup& own : {Lookup{"i: none", TimeStamp(), TimeStamp()}, Lookup{"ii: not over", earlier, TimeStamp()},
-                                Lookup{"iii: reversed", later, earlier}}) {
+                                Lookup{"iii: reversed", later, earlier}, Lookup{"iv: whole", earlier, later}}) {
         const TimingStruct proxy = ProxyTimings();
         trans->SetDomainLookupStart(own.mStart, false);
         trans->SetDomainLookupEnd(own.mEnd, false);
-
-        const TimingStruct kept = StealthConnectKeepOriginDns(trans, proxy);
-        EXPECT_TRUE(kept.domainLookupStart == proxy.domainLookupStart) << own.mCase;
-        EXPECT_TRUE(kept.domainLookupEnd == proxy.domainLookupEnd) << own.mCase;
-
         trans->BootstrapTimings(proxy);
+        control->BootstrapTimings(proxy);
+
+        ExpectSameConnectionTimings(control->Timings(), proxy, own.mCase);
+        ExpectSameConnectionTimings(trans->Timings(), control->Timings(), own.mCase);
         EXPECT_TRUE(trans->GetDomainLookupStart() == proxy.domainLookupStart) << own.mCase;
         EXPECT_TRUE(trans->GetDomainLookupEnd() == proxy.domainLookupEnd) << own.mCase;
         EXPECT_TRUE(trans->GetConnectStart() == proxy.connectStart) << own.mCase;
       }
     });
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// doh: the DNS strategy of a request is the origin's where its lookup goes to the session's DoH. Mozilla gives the browser the DNS of the
+// origin (PROXY_DNS_STRATEGY_ORIGIN) only behind a "socks" proxy (GetProxyDNSStrategyHelper); behind socks4, http and https it leaves the name
+// to the proxy and the prefetch of the channel does not start. The session resolves every name by DoH through the proxy of the context, so the
+// strategy is ORIGIN wherever StealthLookupGoesToSessionDoH says the lookup of the origin goes there, and Mozilla's value everywhere else.
+// The real course: a channel the http protocol handler makes for a proxy (NewProxiedChannel), whose strategy nsHttpChannel gives to its
+// prefetch, to the HTTPS-only upgrade and to the speculative connection.
+
+namespace {
+
+// The channel the network service makes after the proxy answer: the http protocol handler's NewProxiedChannel with the proxy (flags 0,
+// as the proxy of a session has them) and the load info of a document of the container aUserContextId. aProxy null: no proxy. The request
+// is https:// (aTls) or http://; aWithConnectionInfo: the connection info nsHttpChannel::BeginConnect gives the channel before it reads the
+// strategy (the host, the port of the scheme, the attributes, the proxy, the end-to-end TLS of an https:// request); false: the channel
+// as it is before BeginConnect has chosen. aConnectionInfo, when given, gets the connection info the channel was given (null without one).
+already_AddRefed<nsIChannel> ChannelThrough(nsProxyInfo* aProxy, uint32_t aUserContextId, bool aTls = true, bool aWithConnectionInfo = true,
+                                            RefPtr<nsHttpConnectionInfo>* aConnectionInfo = nullptr) {
+  nsCOMPtr<nsIURI> uri = UriOf(aTls ? "https://origin.test/" : "http://origin.test/");
+  OriginAttributes attributes;
+  attributes.mUserContextId = aUserContextId;
+  RefPtr<BasePrincipal> principal = BasePrincipal::CreateContentPrincipal(uri, attributes);
+  nsCOMPtr<nsIChannel> seed;
+  EXPECT_EQ(NS_NewChannel(getter_AddRefs(seed), uri, principal.get(), nsILoadInfo::SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
+                          nsIContentPolicy::TYPE_OTHER),
+            NS_OK);
+  nsCOMPtr<nsILoadInfo> loadInfo = seed ? seed->LoadInfo() : nullptr;
+  nsresult rv;
+  nsCOMPtr<nsIProxiedProtocolHandler> handler = do_GetService(NS_NETWORK_PROTOCOL_CONTRACTID_PREFIX "http", &rv);
+  EXPECT_TRUE(NS_SUCCEEDED(rv) && handler);
+  nsCOMPtr<nsIChannel> channel;
+  if (handler && loadInfo) {
+    EXPECT_EQ(handler->NewProxiedChannel(uri, aProxy, 0, nullptr, loadInfo, getter_AddRefs(channel)), NS_OK);
+  }
+  nsCOMPtr<nsIHttpChannelInternal> internal = do_QueryInterface(channel);
+  if (aWithConnectionInfo && internal) {
+    RefPtr<nsHttpConnectionInfo> ci =
+        new nsHttpConnectionInfo("origin.test"_ns, aTls ? 443 : 80, ""_ns, ""_ns, aProxy, attributes, aTls);
+    internal->SetConnectionInfo(ci);
+    if (aConnectionInfo) {
+      *aConnectionInfo = ci;
+    }
+  }
+  return channel.forget();
+}
+
+nsIHttpChannelInternal::ProxyDNSStrategy StrategyOf(nsIChannel* aChannel) {
+  nsCOMPtr<nsIHttpChannelInternal> internal = do_QueryInterface(aChannel);
+  EXPECT_TRUE(internal);
+  nsIHttpChannelInternal::ProxyDNSStrategy strategy = nsIHttpChannelInternal::PROXY_DNS_STRATEGY_PROXY;
+  if (internal) {
+    EXPECT_EQ(internal->GetProxyDNSStrategy(&strategy), NS_OK);
+  }
+  return strategy;
+}
+
+// The DNS service creates the TRR service when it starts, and the decision of the session reads that service: a test that asserts a
+// strategy asserts first that the service exists, so that it does not pass because the decision had nothing to read.
+void StartTheDNSServiceWithItsTRRService() {
+  nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
+  ASSERT_TRUE(dns) << "no DNS service";
+  ASSERT_TRUE(TRRService::Get()) << "the DNS service did not create the TRR service";
+}
+
+// The name of the DoH server of the TRR service for the length of a test, put back as it was.
+class DohServerGuard {
+ public:
+  DohServerGuard(nsIDNSService* aDns, const nsACString& aUri) : mDns(aDns) {
+    mDns->GetCurrentTrrURI(mOld);
+    EXPECT_EQ(mDns->SetDetectedTrrURI(aUri), NS_OK);
+    // The service ignores the call when network.trr.uri has a value: the name of the server must be the one asked for, or the tests
+    // that read it would pass without a server to compare with.
+    nsAutoCString current;
+    EXPECT_EQ(mDns->GetCurrentTrrURI(current), NS_OK);
+    EXPECT_TRUE(current.Equals(aUri)) << "the DoH server was not set: " << current.get();
+  }
+  ~DohServerGuard() { mDns->SetDetectedTrrURI(mOld); }
+
+ private:
+  nsCOMPtr<nsIDNSService> mDns;
+  nsAutoCString mOld;
+};
+
+}  // namespace
+
+// Red on the old code: a channel through a socks4, an HTTP or an HTTPS proxy of a context the session proxies has the strategy PROXY
+// (GetProxyDNSStrategyHelper, nsHttp.cpp:1181), so its origin is not prefetched and not asked for the HTTPS record; with the decision of
+// the session it is ORIGIN, as it is through "socks". Context 6 and 7 are on the list network.trr.stealth.contexts.
+TEST(StealthConnectTarget, TheDnsStrategyOfAProxyTheBrowserResolvesForIsTheOrigins)
+{
+  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  StartTheDNSServiceWithItsTRRService();
+  Kit k;
+  for (uint32_t context : {6u, 7u}) {
+    for (const char* type : {"socks4", "http", "https"}) {
+      nsCOMPtr<nsIChannel> channel = ChannelThrough(k.Proxy(type), context);
+      ASSERT_TRUE(channel) << type;
+      nsCOMPtr<nsIProxiedChannel> proxied = do_QueryInterface(channel);
+      nsCOMPtr<nsIProxyInfo> proxyInfo;
+      ASSERT_TRUE(proxied && NS_SUCCEEDED(proxied->GetProxyInfo(getter_AddRefs(proxyInfo))) && proxyInfo) << type << ": the premise, a proxy";
+      EXPECT_EQ(StrategyOf(channel), nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN) << type << " in context " << context;
+    }
+  }
+}
+
+// The control of the decision and the rule of D3: a context outside the list does not resolve by the session's DoH, so its strategy stays
+// Mozilla's: PROXY behind socks4, an HTTP and an HTTPS proxy, ORIGIN behind "socks" (which Mozilla gives it) and with no proxy at all. "socks"
+// is ORIGIN in a context of the list as well.
+TEST(StealthConnectTarget, TheDnsStrategyOfAContextOutsideTheListStaysTheProxys)
+{
+  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  StartTheDNSServiceWithItsTRRService();
+  Kit k;
+  for (const char* type : {"socks4", "http", "https"}) {
+    nsCOMPtr<nsIChannel> channel = ChannelThrough(k.Proxy(type), 9);
+    ASSERT_TRUE(channel) << type;
+    EXPECT_EQ(StrategyOf(channel), nsIHttpChannelInternal::PROXY_DNS_STRATEGY_PROXY) << type << " in a context outside the list";
+    // The default context (0) is on the list only through "*" or "0".
+    nsCOMPtr<nsIChannel> byDefault = ChannelThrough(k.Proxy(type), 0);
+    ASSERT_TRUE(byDefault) << type;
+    EXPECT_EQ(StrategyOf(byDefault), nsIHttpChannelInternal::PROXY_DNS_STRATEGY_PROXY) << type << " in the default context";
+  }
+  for (uint32_t context : {6u, 9u}) {
+    nsCOMPtr<nsIChannel> socks = ChannelThrough(k.Proxy("socks"), context);
+    ASSERT_TRUE(socks);
+    EXPECT_EQ(StrategyOf(socks), nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN) << "socks in context " << context << ", Mozilla's value";
+    nsCOMPtr<nsIChannel> direct = ChannelThrough(nullptr, context);
+    ASSERT_TRUE(direct);
+    EXPECT_EQ(StrategyOf(direct), nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN) << "no proxy in context " << context;
+  }
+}
+
+// The speculative connection takes the same decision for its connection info: the origin, the attributes and the TRR mode of the connection.
+TEST(StealthConnectTarget, TheStrategyOfASpeculativeConnectionIsTheOriginsWhereTheLookupGoesToTheSessionsDoH)
+{
+  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  StartTheDNSServiceWithItsTRRService();
+  nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
+  ASSERT_TRUE(dns);
+  DohServerGuard server(dns, "https://doh.strategy.test/dns-query"_ns);
+
+  const auto kProxy = nsIHttpChannelInternal::PROXY_DNS_STRATEGY_PROXY;
+  const auto kOrigin = nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN;
+  Kit k;
+  // A context of the list: ORIGIN, whatever the proxy and whatever Mozilla gave.
+  for (const char* type : {"socks4", "http", "https", "socks"}) {
+    nsHttpConnectionInfo* ci = k.ConnInContext(k.Proxy(type), "origin.test", 6);
+    EXPECT_EQ(StealthSpeculationDNSStrategy(ci, kProxy), kOrigin) << type;
+    EXPECT_EQ(StealthSpeculationDNSStrategy(ci, kOrigin), kOrigin) << type;
+  }
+  // A context outside the list, and none: the value Mozilla gave, unchanged.
+  for (const char* type : {"socks4", "http", "https", "socks"}) {
+    nsHttpConnectionInfo* outside = k.ConnInContext(k.Proxy(type), "origin.test", 9);
+    EXPECT_EQ(StealthSpeculationDNSStrategy(outside, kProxy), kProxy) << type;
+    EXPECT_EQ(StealthSpeculationDNSStrategy(outside, kOrigin), kOrigin) << type;
+  }
+  EXPECT_EQ(StealthSpeculationDNSStrategy(nullptr, kProxy), kProxy);
+  // The name of the DoH server asked for with "TRR disabled" is not the session's, even in a context of the list (the request of the
+  // server must not wait for itself): the value given. The same name in the default mode is the session's (the control).
+  nsHttpConnectionInfo* serverCi = k.ConnInContext(k.Proxy("https"), "doh.strategy.test", 6);
+  RefPtr<nsHttpConnectionInfo> disabled = serverCi->Mutate().SetTRRMode(nsIRequest::TRR_DISABLED_MODE).Finalize();
+  EXPECT_EQ(StealthSpeculationDNSStrategy(disabled, kProxy), kProxy);
+  EXPECT_EQ(StealthSpeculationDNSStrategy(serverCi, kProxy), kOrigin);
+}
+
+// Red on the old code (d52d471e6a): the decision of the session reads neither the scheme of the request nor the connection info of the
+// channel (StealthChannelResolvesTheOrigin(nsIChannel*), StealthConnectTarget.cpp:350-367; StealthSpeculationDNSStrategy, :369-376), so a
+// plain-text http:// request through an HTTP or an HTTPS proxy, which sends the absolute URI to the proxy that resolves the name (no CONNECT),
+// gets ORIGIN, and the browser resolves a name the retail browser leaves to the proxy; the assertions of the plain-text request and of the
+// channel with no connection info fail there. With the rule read from the connection info (UsingConnect) the strategy is Mozilla's PROXY for
+// it, and ORIGIN stays where the request is a tunnel: https://, an HTTP proxy asked to tunnel every scheme (RESOLVE_ALWAYS_TUNNEL; the scheme is
+// http:// there, so the connection info decides, not the scheme), an HTTP/3 (MASQUE) proxy, and a socks4 proxy, which has no CONNECT.
+TEST(StealthConnectTarget, APlainTextRequestThroughAnHttpProxyLeavesTheNameToTheProxy)
+{
+  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  StartTheDNSServiceWithItsTRRService();
+  nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
+  ASSERT_TRUE(dns);
+  DohServerGuard server(dns, "https://doh.strategy.test/dns-query"_ns);
+
+  const auto kProxy = nsIHttpChannelInternal::PROXY_DNS_STRATEGY_PROXY;
+  const auto kOrigin = nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN;
+  Kit k;
+  // The strategy of a channel of context 6 with its connection info, and the premise: whether that connection info is a tunnel.
+  auto channelStrategy = [&](nsProxyInfo* aProxy, bool aTls, bool aWantsTunnel, const char* aWhat) {
+    RefPtr<nsHttpConnectionInfo> ci;
+    nsCOMPtr<nsIChannel> channel = ChannelThrough(aProxy, 6, aTls, true, &ci);
+    EXPECT_TRUE(channel && ci) << aWhat;
+    if (!channel || !ci) {
+      return kOrigin;  // not the value the plain-text cases expect, so a missing channel is a failure there
+    }
+    EXPECT_EQ(ci->UsingConnect(), aWantsTunnel) << aWhat << ": the premise, the connection info of the channel";
+    return StrategyOf(channel);
+  };
+  // The speculative connection of context 6 for a request: the connection info, with the same premise, and the decision for it.
+  auto speculativeStrategy = [&](nsProxyInfo* aProxy, bool aTls, bool aWantsTunnel, const char* aWhat) {
+    nsHttpConnectionInfo* ci = k.ConnInContext(aProxy, "origin.test", 6, aTls);
+    EXPECT_EQ(ci->UsingConnect(), aWantsTunnel) << aWhat << ": the premise, the connection info of the speculative connection";
+    EXPECT_EQ(StealthSpeculationDNSStrategy(ci, kOrigin), kOrigin) << aWhat << ": the value Mozilla gave is kept";
+    return StealthSpeculationDNSStrategy(ci, kProxy);
+  };
+
+  for (const char* type : {"http", "https"}) {
+    // The plain-text request, the absolute URI to the proxy: no tunnel, the proxy resolves, Mozilla's value.
+    EXPECT_EQ(channelStrategy(k.Proxy(type), false, false, type), kProxy) << type << " http:// request";
+    EXPECT_EQ(speculativeStrategy(k.Proxy(type), false, false, type), kProxy) << type << " http:// speculative connection";
+    // The channel that has not chosen yet (no connection info) behind an HTTP or an HTTPS proxy: Mozilla's value, whatever the scheme.
+    for (bool tls : {false, true}) {
+      nsCOMPtr<nsIChannel> before = ChannelThrough(k.Proxy(type), 6, tls, false);
+      ASSERT_TRUE(before) << type;
+      EXPECT_EQ(StrategyOf(before), kProxy) << type << (tls ? " https://" : " http://") << " channel with no connection info";
+    }
+    // Controls: the tunnels keep ORIGIN. https:// is one; so is an http:// request through a proxy asked to tunnel every scheme, which is
+    // the connection info's decision and not the scheme's.
+    EXPECT_EQ(channelStrategy(k.Proxy(type), true, true, type), kOrigin) << type << " https:// request";
+    EXPECT_EQ(speculativeStrategy(k.Proxy(type), true, true, type), kOrigin) << type << " https:// speculative connection";
+    EXPECT_EQ(channelStrategy(k.TunnelProxy(k.Proxy(type)), false, true, type), kOrigin) << type << " http:// request asked to tunnel";
+    // The speculative connection of an http:// request asked to tunnel does not ask for the HTTPS record, as the retail browser at the exit
+    // asks for none for an http:// origin (HTTPSRecordResolver.cpp:60-63, FirstHopSSL() == EndToEndSSL() there), and the one thing the
+    // connection manager does with the strategy is that condition (nsHttpConnectionMgr.cpp:3805): Mozilla's value stays.
+    EXPECT_EQ(speculativeStrategy(k.TunnelProxy(k.Proxy(type)), false, true, type), kProxy) << type << " http:// speculative connection asked to tunnel";
+  }
+  // A SOCKS proxy has no CONNECT: the origin is resolved here for any scheme, as before.
+  for (const char* type : {"socks4", "socks"}) {
+    EXPECT_EQ(channelStrategy(k.Proxy(type), false, false, type), kOrigin) << type << " http:// request";
+    // An http:// origin asks for no record (HTTPSRecordResolver.cpp:60-63, FirstHopSSL() == EndToEndSSL() with no proxy): Mozilla's value.
+    EXPECT_EQ(speculativeStrategy(k.Proxy(type), false, false, type), kProxy) << type << " http:// speculative connection";
+    nsCOMPtr<nsIChannel> before = ChannelThrough(k.Proxy(type), 6, false, false);
+    ASSERT_TRUE(before) << type;
+    EXPECT_EQ(StrategyOf(before), kOrigin) << type << " http:// channel with no connection info";
+  }
+  // An HTTP/3 (MASQUE) proxy always tunnels, with or without the connection info.
+  EXPECT_EQ(channelStrategy(k.Masque(), false, true, "masque"), kOrigin) << "masque http:// request";
+  EXPECT_EQ(speculativeStrategy(k.Masque(), false, true, "masque"), kProxy) << "masque http:// speculative connection: no record for an http:// origin";
+  nsCOMPtr<nsIChannel> masque = ChannelThrough(k.Masque(), 6, false, false);
+  ASSERT_TRUE(masque);
+  EXPECT_EQ(StrategyOf(masque), kOrigin) << "masque channel with no connection info";
+}
+
+// Red on the old code (a93c14d3a5): StealthSpeculativeAsksForHTTPSRR was `EchConfigEnabled() && !aCi->UsingConnect()`, so it gave false for
+// every tunnel through an HTTP or an HTTPS proxy, in a context of the list too. There the browser resolves the origin with the DoH of the
+// session (StealthSpeculationDNSStrategy says ORIGIN, the rule SessionDoHResolvesTheOriginOf), and the channel that follows asks for the
+// record (StealthChannelAsksForTheRecordInATunnel), so the preconnect asks for it as well and both sit under the same key. A tunnel outside
+// the list keeps the record off, as Mozilla's httpsRRAllowed does; a SOCKS proxy has no CONNECT and asks in every context.
+TEST(StealthConnectTarget, ThePreconnectInATunnelOfTheSessionAsksForTheHttpsRecordAndAnyOtherTunnelDoesNot)
+{
+  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  StartTheDNSServiceWithItsTRRService();
+  nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
+  ASSERT_TRUE(dns);
+  DohServerGuard server(dns, "https://doh.strategy.test/dns-query"_ns);
+  Kit k;
+  {
+    BoolPrefGuard echOn("network.dns.echconfig.enabled", true);
+    ASSERT_TRUE(nsHttpHandler::EchConfigEnabled());
+    for (const char* type : {"http", "https"}) {
+      nsHttpConnectionInfo* inList = k.ConnInContext(k.Proxy(type), "origin.test", 6);
+      ASSERT_TRUE(inList->UsingConnect()) << type << ": the premise, a tunnel";
+      EXPECT_TRUE(StealthSpeculativeAsksForHTTPSRR(inList)) << type << " in a context of the list";
+      nsHttpConnectionInfo* alwaysTunnel = k.ConnInContext(k.TunnelProxy(k.Proxy(type)), "origin.test", 6, false);
+      ASSERT_TRUE(alwaysTunnel->UsingConnect()) << type << ": the premise, an http:// request asked to tunnel";
+      // An http:// origin asks for no record where the retail browser at the exit asks for none (HTTPSRecordResolver.cpp:60-63 with
+      // FirstHopSSL() == EndToEndSSL()), which is the tunnel of the session too: the control is the https:// request asked to tunnel.
+      EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(alwaysTunnel)) << type << " http:// request asked to tunnel, in a context of the list";
+      EXPECT_TRUE(StealthSpeculativeAsksForHTTPSRR(k.ConnInContext(k.TunnelProxy(k.Proxy(type)), "origin.test", 6)))
+          << type << " https:// request asked to tunnel, in a context of the list";
+      // The control: a tunnel of a context outside the list keeps the record off.
+      nsHttpConnectionInfo* outside = k.ConnInContext(k.Proxy(type), "origin.test", 9);
+      ASSERT_TRUE(outside->UsingConnect()) << type << ": the premise, a tunnel";
+      EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(outside)) << type << " in a context outside the list";
+    }
+    // A SOCKS proxy has no CONNECT: the record is asked in every context.
+    for (const char* type : {"socks", "socks4"}) {
+      for (uint32_t context : {6u, 9u}) {
+        nsHttpConnectionInfo* ci = k.ConnInContext(k.Proxy(type), "origin.test", context);
+        ASSERT_FALSE(ci->UsingConnect()) << type << ": the premise, no tunnel";
+        EXPECT_TRUE(StealthSpeculativeAsksForHTTPSRR(ci)) << type << " in context " << context;
+      }
+    }
+    // The control: the DoH server asked for with "TRR disabled" is not the session's, even in a context of the list, so a tunnel to it
+    // keeps the record off; the same name in the default mode is the session's.
+    nsHttpConnectionInfo* serverCi = k.ConnInContext(k.Proxy("https"), "doh.strategy.test", 6);
+    RefPtr<nsHttpConnectionInfo> disabled = serverCi->Mutate().SetTRRMode(nsIRequest::TRR_DISABLED_MODE).Finalize();
+    ASSERT_TRUE(disabled->UsingConnect());
+    EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(disabled)) << "the DoH server of the session, asked for with TRR disabled";
+    EXPECT_TRUE(StealthSpeculativeAsksForHTTPSRR(serverCi)) << "the same name in the default mode";
+  }
+  {
+    // With ECH off no connection asks, as in Mozilla.
+    BoolPrefGuard echOff("network.dns.echconfig.enabled", false);
+    for (const char* type : {"http", "https", "socks", "socks4"}) {
+      for (uint32_t context : {6u, 9u}) {
+        EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(k.ConnInContext(k.Proxy(type), "origin.test", context))) << type << " in context " << context;
+      }
+    }
+  }
+}
+
+// Red on the old code (9274e17df2): in a tunnel of the session the speculative connection asked for the HTTPS record whatever the scheme of
+// the origin (StealthSpeculationDNSStrategy gave ORIGIN, the rule SessionDoHResolvesTheOriginOf, and StealthSpeculativeAsksForHTTPSRR was
+// `... (!UsingConnect() || SessionDoHResolvesTheOriginOf)`). Behind the HTTPS proxy of the session FirstHopSSL() is the TLS to the proxy, so
+// HTTPSRecordResolver.cpp:60-63 let the record of an http:// origin be asked, and the wait for it put the check of the idle connections
+// after the transaction of the request and made a second tunnel; the retail browser at the exit asks for no record for an http:// origin
+// (FirstHopSSL() == EndToEndSSL() with no proxy). Now the record is asked in a tunnel of the session for an https:// origin only. On the old
+// code the first two assertions of the http:// origin fail for each proxy: the strategy is ORIGIN where PROXY is expected (Mozilla's value
+// given), and StealthSpeculativeAsksForHTTPSRR is true where false is expected. The controls are the https:// origin through the same
+// proxy (ORIGIN, true), a context outside the list (Mozilla's value, false), and an http:// origin through the HTTP proxy of the session,
+// where FirstHopSSL() is false and nothing was asked either way: Mozilla's value as well.
+TEST(StealthConnectTarget, ThePreconnectBehindAProxyOfTheSessionAsksForTheHttpsRecordOnlyWhereTheRetailExitAsksForIt)
+{
+  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  StartTheDNSServiceWithItsTRRService();
+  BoolPrefGuard echOn("network.dns.echconfig.enabled", true);
+  ASSERT_TRUE(nsHttpHandler::EchConfigEnabled());
+  const auto kProxy = nsIHttpChannelInternal::PROXY_DNS_STRATEGY_PROXY;
+  const auto kOrigin = nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN;
+  Kit k;
+  for (const char* type : {"http", "https"}) {
+    const bool httpsProxy = nsDependentCString(type).EqualsLiteral("https");
+    // The proxy as the browser gives it to the session: it tunnels every scheme (ALWAYS_TUNNEL_VIA_PROXY).
+    nsProxyInfo* proxy = k.Proxy(type, "gw.test", nsIProxyInfo::ALWAYS_TUNNEL_VIA_PROXY);
+    ASSERT_TRUE(proxy) << type;
+
+    nsHttpConnectionInfo* plain = k.ConnInContext(proxy, "origin.test", 6, false);
+    ASSERT_TRUE(plain->UsingConnect()) << type << ": the premise, a tunnel to an http:// origin";
+    ASSERT_FALSE(plain->EndToEndSSL()) << type << ": the premise, no TLS to the origin";
+    ASSERT_EQ(plain->FirstHopSSL(), httpsProxy) << type << ": the premise, the TLS to an HTTPS proxy is what HTTPSRecordResolver reads";
+    EXPECT_EQ(StealthSpeculationDNSStrategy(plain, kProxy), kProxy) << type << " http:// origin: Mozilla's value";
+    EXPECT_EQ(StealthSpeculationDNSStrategy(plain, kOrigin), kOrigin) << type << " http:// origin: Mozilla's value is kept";
+    EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(plain)) << type << " http:// origin: the retail exit asks for no record";
+
+    // The control: an https:// origin through the same proxy is asked for, as before.
+    nsHttpConnectionInfo* tls = k.ConnInContext(proxy, "origin.test", 6, true);
+    ASSERT_TRUE(tls->UsingConnect()) << type;
+    ASSERT_TRUE(tls->EndToEndSSL()) << type;
+    EXPECT_EQ(StealthSpeculationDNSStrategy(tls, kProxy), kOrigin) << type << " https:// origin";
+    EXPECT_TRUE(StealthSpeculativeAsksForHTTPSRR(tls)) << type << " https:// origin";
+
+    // The control: outside the list the browser does not resolve the origin, whatever the scheme.
+    nsHttpConnectionInfo* outside = k.ConnInContext(proxy, "origin.test", 9, true);
+    EXPECT_EQ(StealthSpeculationDNSStrategy(outside, kProxy), kProxy) << type << " https:// origin, context outside the list";
+    EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(outside)) << type << " https:// origin, context outside the list";
+  }
+}
+
+// Red on the old code (a93c14d3a5): nsHttpChannel::BeginConnect asked `!mConnectionInfo->UsingConnect()` alone, so a channel in a tunnel
+// of a proxy of the session never asked for the HTTPS record, though the browser resolves its origin with the DoH of the session. The
+// decision takes Mozilla's value (aMozillaAsks, `!UsingConnect()`) and adds the tunnels where StealthChannelResolvesTheOrigin is true; it
+// is never false where Mozilla's value is true. The old code had no such function: the node test in juggler/tests holds the line that calls it.
+TEST(StealthConnectTarget, AChannelInATunnelOfTheSessionAsksForTheHttpsRecordAndMozillasValueIsNeverTakenAway)
+{
+  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  StartTheDNSServiceWithItsTRRService();
+  Kit k;
+  // A tunnel of an HTTP or an HTTPS proxy in a context of the list: the record is asked, with the value Mozilla has for it (false) and
+  // with the connection info as BeginConnect passes it. https:// is a tunnel, and so is an http:// request asked to tunnel.
+  for (const char* type : {"http", "https"}) {
+    for (bool alwaysTunnel : {false, true}) {
+      RefPtr<nsHttpConnectionInfo> ci;
+      nsCOMPtr<nsIChannel> channel = alwaysTunnel ? ChannelThrough(k.TunnelProxy(k.Proxy(type)), 6, false, true, &ci)
+                                                  : ChannelThrough(k.Proxy(type), 6, true, true, &ci);
+      ASSERT_TRUE(channel && ci) << type;
+      ASSERT_TRUE(ci->UsingConnect()) << type << ": the premise, a tunnel";
+      EXPECT_TRUE(StealthChannelAsksForTheRecordInATunnel(channel, ci, !ci->UsingConnect()))
+          << type << (alwaysTunnel ? " http:// request asked to tunnel" : " https:// request") << " in a context of the list";
+    }
+    // The control: the same tunnel in a context outside the list gives Mozilla's value, false.
+    RefPtr<nsHttpConnectionInfo> outsideCi;
+    nsCOMPtr<nsIChannel> outside = ChannelThrough(k.Proxy(type), 9, true, true, &outsideCi);
+    ASSERT_TRUE(outside && outsideCi) << type;
+    ASSERT_TRUE(outsideCi->UsingConnect()) << type << ": the premise, a tunnel";
+    EXPECT_FALSE(StealthChannelAsksForTheRecordInATunnel(outside, outsideCi, !outsideCi->UsingConnect())) << type << " in a context outside the list";
+    // The channel that has not chosen yet (no connection info) is not a tunnel the decision knows: Mozilla's value stands.
+    nsCOMPtr<nsIChannel> before = ChannelThrough(k.Proxy(type), 6, true, false);
+    ASSERT_TRUE(before) << type;
+    EXPECT_FALSE(StealthChannelAsksForTheRecordInATunnel(before, nullptr, false)) << type << " channel with no connection info";
+    // Mozilla's value is kept where it is true, in a tunnel of a context outside the list too.
+    EXPECT_TRUE(StealthChannelAsksForTheRecordInATunnel(before, nullptr, true)) << type << " channel with no connection info, Mozilla asks";
+    EXPECT_TRUE(StealthChannelAsksForTheRecordInATunnel(outside, outsideCi, true)) << type << " in a context outside the list, Mozilla asks";
+  }
+  // Where the request is no tunnel Mozilla's value is true, and it stays true in every context: a SOCKS proxy, a plain-text request through
+  // an HTTP or an HTTPS proxy that is not the session's, and no proxy at all.
+  struct NoTunnel {
+    const char* mWhat;
+    const char* mProxyType;  // null: no proxy
+    bool mTls;
+  };
+  for (uint32_t context : {6u, 9u}) {
+    for (const NoTunnel& c : {NoTunnel{"socks", "socks", true}, NoTunnel{"socks4", "socks4", true}, NoTunnel{"http, plain text", "http", false},
+                              NoTunnel{"https, plain text", "https", false}, NoTunnel{"no proxy", nullptr, true}}) {
+      RefPtr<nsHttpConnectionInfo> ci;
+      nsCOMPtr<nsIChannel> channel = ChannelThrough(c.mProxyType ? k.Proxy(c.mProxyType) : nullptr, context, c.mTls, true, &ci);
+      ASSERT_TRUE(channel && ci) << c.mWhat;
+      ASSERT_FALSE(ci->UsingConnect()) << c.mWhat << " in context " << context << ": the premise, no tunnel";
+      EXPECT_TRUE(StealthChannelAsksForTheRecordInATunnel(channel, ci, !ci->UsingConnect())) << c.mWhat << " in context " << context;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Happy Eyeballs behind the SOCKS5 proxy of the session. Mozilla gives Happy Eyeballs only to a request with no proxy (nsHttpChannel.cpp:8365,
+// AlternateServices.cpp:463, :939 and :1188). The SOCKS5 proxy of a context the session proxies, which leaves the name to the browser, has it
+// as well (StealthHappyEyeballsThroughTheSessionProxy): the browser resolves the origin with the DoH of the session and the connection goes
+// through the proxy to the address of the answer. Every other proxy keeps Mozilla's value. The pref is always set by a guard: its default is
+// the one of the build (@IS_NIGHTLY_BUILD@).
+
+namespace {
+
+const char kHappyEyeballsPref[] = "network.http.happy_eyeballs_enabled";
+// A context of the list network.trr.stealth.contexts ("6,7" in these tests) and one outside it.
+const uint32_t kContextOfTheList = 6;
+const uint32_t kContextOutsideTheList = 9;
+
+// A proxy as a request can have it, and whether it is the SOCKS5 proxy of the session in a context of the list.
+struct HappyEyeballsProxy {
+  const char* mWhat;
+  const char* mType;
+  uint32_t mFlags;
+  bool mSocks5OfTheSession;
+  bool mHttp3Allowed;  // HttpBaseChannel::Http3Allowed behind this proxy (a SOCKS5 proxy only)
+};
+const HappyEyeballsProxy kHappyEyeballsProxies[] = {
+    {"socks", "socks", 0, true, true},
+    {"socks4", "socks4", 0, false, false},
+    {"http", "http", 0, false, false},
+    {"https", "https", 0, false, false},
+    {"socks that resolves the host", "socks", nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST, false, true},
+};
+
+}  // namespace
+
+// Red on the old code (7e64d363c8): AltSvcMapping::GetConnectionInfo and Http3FirstAltSvcMapping::GetConnectionInfo gave Happy Eyeballs
+// to a connection info with no proxy only (`pref && !pi`, AlternateServices.cpp:463 and :1188), so the connection info of a mapping behind
+// the SOCKS5 proxy of a context of the list had none, and the first assertion of the SOCKS5 case fails there. The controls are the proxies
+// that are not the SOCKS5 proxy of the session (HTTP, HTTPS, SOCKS4, a SOCKS proxy that resolves the host), a context outside the list, the
+// pref off, and no proxy with the pref on, which has it as before.
+TEST(StealthConnectTarget, TheConnectionInfoOfAnAltSvcMappingHasHappyEyeballsBehindTheSocks5ProxyOfTheSessionOnly)
+{
+  EnsureTheHttpHandler();
+  StartTheDNSServiceWithItsTRRService();
+  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  BoolPrefGuard http3("network.http.http3.enable", true);
+  AltSvcOfTheOrigin altSvc("he-alt.test", 443, 8443);
+  RefPtr<AltSvcMapping> cached =
+      gHttpHandler->GetAltServiceMapping("https"_ns, "he-alt.test"_ns, 443, false, OriginAttributes(), true, true);
+  ASSERT_TRUE(cached.get()) << "the cache of the handler holds no mapping for he-alt.test";
+  RefPtr<AltSvcMapping> http3First = new Http3FirstAltSvcMapping("https"_ns, "he-alt.test"_ns, 443, ""_ns, false, "he-alt.test"_ns, 443,
+                                                                "h3"_ns, OriginAttributes(), true, SupportedAlpnRank::HTTP_3_VER_1);
+  AltSvcMapping* mappings[] = {cached.get(), http3First.get()};
+  Kit k;
+  for (bool pref : {true, false}) {
+    BoolPrefGuard happyEyeballs(kHappyEyeballsPref, pref);
+    for (AltSvcMapping* mapping : mappings) {
+      for (uint32_t context : {kContextOfTheList, kContextOutsideTheList}) {
+        OriginAttributes attributes;
+        attributes.mUserContextId = context;
+        for (const HappyEyeballsProxy& proxy : kHappyEyeballsProxies) {
+          RefPtr<nsHttpConnectionInfo> ci;
+          mapping->GetConnectionInfo(getter_AddRefs(ci), k.Proxy(proxy.mType, "gw.test", proxy.mFlags), attributes);
+          ASSERT_TRUE(ci.get());
+          EXPECT_EQ(ci->GetHappyEyeballsEnabled(), pref && proxy.mSocks5OfTheSession && context == kContextOfTheList)
+              << proxy.mWhat << " in context " << context << ", pref " << pref << ", mapping " << (mapping == cached.get() ? "cached" : "h3-first");
+        }
+        // No proxy: Mozilla's value, the pref, in every context.
+        RefPtr<nsHttpConnectionInfo> direct;
+        mapping->GetConnectionInfo(getter_AddRefs(direct), nullptr, attributes);
+        ASSERT_TRUE(direct.get());
+        EXPECT_EQ(direct->GetHappyEyeballsEnabled(), pref) << "no proxy in context " << context << ", pref " << pref;
+      }
+    }
+  }
+}
+
+// Red on the old code (7e64d363c8): StealthSpeculativeConnectionOfTheProxy made a connection info with no Happy Eyeballs for every proxy,
+// and StealthSpeculativeAsksForHTTPSRR was `EchConfigEnabled() && (!UsingConnect() || SessionDoHResolvesTheOriginOf)`, so the preconnect
+// behind the SOCKS5 proxy of a context of the list had no Happy Eyeballs and asked for the HTTPS record: the first assertion of the SOCKS5
+// case fails there. With the new code it has Happy Eyeballs, as the request that follows, and the attempt of Happy Eyeballs asks for the
+// record, so the connection manager is not asked. The controls are the same as above.
+TEST(StealthConnectTarget, ThePreconnectBehindTheSocks5ProxyOfTheSessionHasHappyEyeballsAndLeavesTheHttpsRecordToIt)
+{
+  EnsureTheHttpHandler();
+  StartTheDNSServiceWithItsTRRService();
+  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  BoolPrefGuard echOn("network.dns.echconfig.enabled", true);
+  ASSERT_TRUE(nsHttpHandler::EchConfigEnabled());
+  nsCOMPtr<nsIChannel> channel = SpeculativeChannelTo("https://origin.test/");
+  ASSERT_TRUE(channel);
+  Kit k;
+  for (bool pref : {true, false}) {
+    BoolPrefGuard happyEyeballs(kHappyEyeballsPref, pref);
+    for (uint32_t context : {kContextOfTheList, kContextOutsideTheList}) {
+      Maybe<OriginAttributes> attributes;
+      attributes.emplace();
+      attributes->mUserContextId = context;
+      for (const HappyEyeballsProxy& proxy : kHappyEyeballsProxies) {
+        RefPtr<nsHttpConnectionInfo> ci = StealthSpeculativeConnectionOfTheProxy(
+            channel, k.Proxy(proxy.mType, "gw.test", proxy.mFlags), NS_OK, nullptr, attributes);
+        ASSERT_TRUE(ci.get()) << proxy.mWhat;
+        const bool happyEyeballs = pref && proxy.mSocks5OfTheSession && context == kContextOfTheList;
+        EXPECT_EQ(ci->GetHappyEyeballsEnabled(), happyEyeballs) << proxy.mWhat << " in context " << context << ", pref " << pref;
+        if (happyEyeballs) {
+          EXPECT_FALSE(StealthSpeculativeAsksForHTTPSRR(ci)) << proxy.mWhat << " in context " << context << ": the attempt asks for the record";
+        } else {
+          // The controls keep the rule they had: no tunnel, or a tunnel of a context of the list.
+          EXPECT_EQ(StealthSpeculativeAsksForHTTPSRR(ci), !ci->UsingConnect() || context == kContextOfTheList)
+              << proxy.mWhat << " in context " << context << ", pref " << pref;
+        }
+      }
+    }
+  }
+}
+
+// The truth table of the one decision, and of the three functions that the hooks of Mozilla's files call with it.
+TEST(StealthConnectTarget, HappyEyeballsThroughAProxyIsOneDecisionTheSocks5ProxyOfTheSession)
+{
+  StartTheDNSServiceWithItsTRRService();
+  nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
+  ASSERT_TRUE(dns);
+  DohServerGuard server(dns, "https://doh.strategy.test/dns-query"_ns);
+  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  PrefGuard withoutIPv6("network.trr.stealth.contexts-without-ipv6", "6"_ns);
+  Kit k;
+
+  // True: "socks" in a context of the list, for an https:// and for an http:// origin; the default context when the list is "*".
+  nsHttpConnectionInfo* socks = k.ConnInContext(k.Proxy("socks"), "origin.test", 6);
+  EXPECT_TRUE(StealthHappyEyeballsThroughTheSessionProxy(socks));
+  EXPECT_TRUE(StealthHappyEyeballsThroughTheSessionProxy(k.ConnInContext(k.Proxy("socks"), "origin.test", 6, false)));
+  {
+    PrefGuard everyContext("network.trr.stealth.contexts", "*"_ns);
+    EXPECT_TRUE(StealthHappyEyeballsThroughTheSessionProxy(k.ConnInContext(k.Proxy("socks"), "origin.test", 0)));
+  }
+  // False: every other proxy of a context of the list, the SOCKS5 proxy that leaves the name to the proxy, a context outside the list
+  // (the default one included, with this list), no proxy, no connection info, and the name of the DoH server asked for with TRR disabled.
+  EXPECT_FALSE(StealthHappyEyeballsThroughTheSessionProxy(k.ConnInContext(k.Proxy("http"), "origin.test", 6)));
+  EXPECT_FALSE(StealthHappyEyeballsThroughTheSessionProxy(k.ConnInContext(k.Proxy("https"), "origin.test", 6)));
+  EXPECT_FALSE(StealthHappyEyeballsThroughTheSessionProxy(k.ConnInContext(k.Proxy("socks4"), "origin.test", 6)));
+  EXPECT_FALSE(StealthHappyEyeballsThroughTheSessionProxy(k.ConnInContext(k.Masque(), "origin.test", 6)));
+  EXPECT_FALSE(StealthHappyEyeballsThroughTheSessionProxy(
+      k.ConnInContext(k.Proxy("socks", "gw.test", nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST), "origin.test", 6)));
+  EXPECT_FALSE(StealthHappyEyeballsThroughTheSessionProxy(k.ConnInContext(k.Proxy("socks"), "origin.test", 9)));
+  EXPECT_FALSE(StealthHappyEyeballsThroughTheSessionProxy(k.ConnInContext(k.Proxy("socks"), "origin.test", 0)));
+  EXPECT_FALSE(StealthHappyEyeballsThroughTheSessionProxy(k.ConnInContext(nullptr, "origin.test", 6)));
+  EXPECT_FALSE(StealthHappyEyeballsThroughTheSessionProxy(nullptr));
+  nsHttpConnectionInfo* serverCi = k.ConnInContext(k.Proxy("socks"), "doh.strategy.test", 6);
+  RefPtr<nsHttpConnectionInfo> disabled = serverCi->Mutate().SetTRRMode(nsIRequest::TRR_DISABLED_MODE).Finalize();
+  EXPECT_FALSE(StealthHappyEyeballsThroughTheSessionProxy(disabled)) << "the DoH server of the session, asked for with TRR disabled";
+  EXPECT_TRUE(StealthHappyEyeballsThroughTheSessionProxy(serverCi)) << "the same name in the default mode";
+
+  // The form of the Alt-Svc hooks (StealthHappyEyeballsWithProxy) passes an empty name and TRR_DEFAULT_MODE, because the connection info of a
+  // mapping has that mode and the rule of a lookup does not read the name in it: here the name of the DoH server and any other name give one
+  // decision, and the form with the parameters gives the one the form with the connection info gives. It turns red if the name is read in this mode.
+  {
+    BoolPrefGuard defaultModePref(kHappyEyeballsPref, true);
+    for (uint32_t context : {6u, 9u}) {
+      nsHttpConnectionInfo* dohNameCi = k.ConnInContext(k.Proxy("socks"), "doh.strategy.test", context);
+      nsHttpConnectionInfo* anyNameCi = k.ConnInContext(k.Proxy("socks"), "origin.test", context);
+      ASSERT_EQ(dohNameCi->GetTRRMode(), nsIRequest::TRR_DEFAULT_MODE) << "the premise: the default mode, context " << context;
+      ASSERT_EQ(anyNameCi->GetTRRMode(), nsIRequest::TRR_DEFAULT_MODE) << "the premise: the default mode, context " << context;
+      EXPECT_EQ(StealthHappyEyeballsThroughTheSessionProxy(dohNameCi), StealthHappyEyeballsThroughTheSessionProxy(anyNameCi))
+          << "the name of the DoH server and another name, in the default mode, context " << context;
+      EXPECT_EQ(StealthHappyEyeballsWithProxy(dohNameCi->ProxyInfo(), dohNameCi->GetOriginAttributes(), false),
+                StealthHappyEyeballsThroughTheSessionProxy(dohNameCi))
+          << "the form with the parameters and the form with the connection info, the name of the DoH server, context " << context;
+    }
+  }
+
+  nsHttpConnectionInfo* http = k.ConnInContext(k.Proxy("http"), "origin.test", 6);
+  nsHttpConnectionInfo* outside = k.ConnInContext(k.Proxy("socks"), "origin.test", 9);
+
+  // AlternateServices.cpp:463, :939, :1188: Mozilla's value is kept where it is true, and the session's SOCKS5 proxy adds the pref.
+  {
+    BoolPrefGuard on(kHappyEyeballsPref, true);
+    EXPECT_TRUE(StealthHappyEyeballsWithProxy(socks->ProxyInfo(), socks->GetOriginAttributes(), false));
+    EXPECT_TRUE(StealthHappyEyeballsWithProxy(socks->ProxyInfo(), socks->GetOriginAttributes(), true));
+    EXPECT_TRUE(StealthHappyEyeballsWithProxy(http->ProxyInfo(), http->GetOriginAttributes(), true));
+    EXPECT_TRUE(StealthHappyEyeballsWithProxy(nullptr, OriginAttributes(), true));
+    EXPECT_FALSE(StealthHappyEyeballsWithProxy(http->ProxyInfo(), http->GetOriginAttributes(), false));
+    EXPECT_FALSE(StealthHappyEyeballsWithProxy(outside->ProxyInfo(), outside->GetOriginAttributes(), false));
+    EXPECT_FALSE(StealthHappyEyeballsWithProxy(nullptr, OriginAttributes(), false));
+  }
+  {
+    BoolPrefGuard off(kHappyEyeballsPref, false);
+    EXPECT_FALSE(StealthHappyEyeballsWithProxy(socks->ProxyInfo(), socks->GetOriginAttributes(), false)) << "the pref is off";
+    EXPECT_TRUE(StealthHappyEyeballsWithProxy(socks->ProxyInfo(), socks->GetOriginAttributes(), true)) << "Mozilla's value is returned as it is";
+  }
+
+  // The three hooks of Alt-Svc pass the proxy and the attributes the connection info of the mapping is built from, and the form with those
+  // parameters gives what the form with that connection info gives: for every proxy, in a context of the list and outside it, and with no proxy.
+  for (bool pref : {true, false}) {
+    BoolPrefGuard happyEyeballs(kHappyEyeballsPref, pref);
+    for (uint32_t context : {6u, 7u, 9u, 0u}) {
+      OriginAttributes attributes;
+      attributes.mUserContextId = context;
+      nsProxyInfo* proxies[] = {nullptr, k.Masque()};
+      for (nsProxyInfo* pi : proxies) {
+        RefPtr<nsHttpConnectionInfo> mapped =
+            new nsHttpConnectionInfo("origin.test"_ns, 443, ""_ns, ""_ns, pi, attributes, "origin.test"_ns, 443, false, false);
+        EXPECT_EQ(StealthHappyEyeballsWithProxy(pi, attributes, false), pref && StealthHappyEyeballsThroughTheSessionProxy(mapped))
+            << (pi ? "a MASQUE proxy" : "no proxy") << " in context " << context << ", pref " << pref;
+      }
+      for (const HappyEyeballsProxy& proxy : kHappyEyeballsProxies) {
+        nsProxyInfo* pi = k.Proxy(proxy.mType, "gw.test", proxy.mFlags);
+        RefPtr<nsHttpConnectionInfo> mapped =
+            new nsHttpConnectionInfo("origin.test"_ns, 443, ""_ns, ""_ns, pi, attributes, "origin.test"_ns, 443, false, false);
+        EXPECT_EQ(StealthHappyEyeballsWithProxy(pi, attributes, false), pref && StealthHappyEyeballsThroughTheSessionProxy(mapped))
+            << proxy.mWhat << " in context " << context << ", pref " << pref;
+      }
+    }
+  }
+
+  // nsHttpChannel.cpp:8365: no proxy never turns it off; a proxy does, except the SOCKS5 proxy of the session.
+  EXPECT_FALSE(StealthProxyTurnsHappyEyeballsOff(socks, nullptr));
+  EXPECT_FALSE(StealthProxyTurnsHappyEyeballsOff(nullptr, nullptr));
+  EXPECT_TRUE(StealthProxyTurnsHappyEyeballsOff(http, http->ProxyInfo()));
+  EXPECT_FALSE(StealthProxyTurnsHappyEyeballsOff(socks, socks->ProxyInfo()));
+  EXPECT_TRUE(StealthProxyTurnsHappyEyeballsOff(outside, outside->ProxyInfo())) << "a context outside the list";
+  EXPECT_TRUE(StealthProxyTurnsHappyEyeballsOff(nullptr, socks->ProxyInfo())) << "no connection info";
+
+  // HappyEyeballsConnectionAttempt.cpp:190: through the SOCKS5 proxy of the session the exit decides (context 6 has no IPv6, context 7 has
+  // it), whatever Mozilla's reading of this host says; any other connection keeps Mozilla's value.
+  ASSERT_FALSE(StealthContextHasIPv6(6));
+  ASSERT_TRUE(StealthContextHasIPv6(7));
+  nsHttpConnectionInfo* socksWithIPv6 = k.ConnInContext(k.Proxy("socks"), "origin.test", 7);
+  nsHttpConnectionInfo* httpWithoutIPv6 = k.ConnInContext(k.Proxy("http"), "origin.test", 6);
+  for (bool mozilla : {true, false}) {
+    EXPECT_TRUE(StealthPreferIPv4ForTheExit(socks, mozilla)) << "an exit without IPv6, Mozilla " << mozilla;
+    EXPECT_FALSE(StealthPreferIPv4ForTheExit(socksWithIPv6, mozilla)) << "an exit with IPv6, Mozilla " << mozilla;
+    EXPECT_EQ(StealthPreferIPv4ForTheExit(httpWithoutIPv6, mozilla), mozilla) << "not the SOCKS5 proxy of the session";
+    EXPECT_EQ(StealthPreferIPv4ForTheExit(outside, mozilla), mozilla) << "a context outside the list";
+    EXPECT_EQ(StealthPreferIPv4ForTheExit(nullptr, mozilla), mozilla) << "no connection info";
+  }
+}
+
+// The preconnect is the request that follows: with the pref on and off, for every proxy and in a context of the list and outside it, its
+// connection info has the hash key the request has after nsHttpChannel::BeginConnect has applied the decision of the hook of canUseHappyEyeballs.
+TEST(StealthConnectTarget, ThePreconnectHasTheHashKeyOfTheRequestWithAndWithoutHappyEyeballs)
+{
+  EnsureTheHttpHandler();
+  StartTheDNSServiceWithItsTRRService();
+  PrefGuard contexts("network.trr.stealth.contexts", "6,7"_ns);
+  nsCOMPtr<nsIChannel> channel = SpeculativeChannelTo("https://origin.test/");
+  ASSERT_TRUE(channel);
+  Kit k;
+  for (bool pref : {true, false}) {
+    BoolPrefGuard happyEyeballs(kHappyEyeballsPref, pref);
+    for (const char* type : {"socks", "socks4", "http", "https"}) {
+      for (uint32_t context : {kContextOfTheList, kContextOutsideTheList}) {
+        Maybe<OriginAttributes> attributes;
+        attributes.emplace();
+        attributes->mUserContextId = context;
+        nsProxyInfo* proxy = k.Proxy(type);
+        ASSERT_TRUE(proxy);
+        RefPtr<nsHttpConnectionInfo> preconnect = StealthSpeculativeConnectionOfTheProxy(channel, proxy, NS_OK, nullptr, attributes);
+        ASSERT_TRUE(preconnect.get()) << type;
+        const bool isSocks5 = nsDependentCString(type).EqualsLiteral("socks");
+        const bool http3Allowed = isSocks5;  // HttpBaseChannel::Http3Allowed: a SOCKS5 proxy only
+        RefPtr<nsHttpConnectionInfo> request = TheRequestsConnectionInfo(proxy, "origin.test", -1, "", *attributes, false, http3Allowed);
+        // nsHttpChannel::BeginConnect: the pref, and no proxy that turns it off.
+        if (pref && !StealthProxyTurnsHappyEyeballsOff(request, proxy)) {
+          request = request->Mutate().SetHappyEyeballsEnabled(true).Finalize();
+        }
+        EXPECT_TRUE(preconnect->HashKey().Equals(request->HashKey()))
+            << type << " in context " << context << ", pref " << pref << ": " << preconnect->HashKey().get() << " against "
+            << request->HashKey().get();
+        const bool expectHappyEyeballs = pref && isSocks5 && context == kContextOfTheList;
+        EXPECT_EQ(preconnect->GetHappyEyeballsEnabled(), expectHappyEyeballs) << type << " in context " << context << ", pref " << pref;
+        // The byte of Happy Eyeballs in the key (nsHttpConnectionInfo::BuildHashKey, byte 10).
+        EXPECT_EQ(preconnect->HashKey().CharAt(10), expectHappyEyeballs ? 'H' : '.') << preconnect->HashKey().get();
+      }
+    }
   }
 }
