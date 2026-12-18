@@ -8163,7 +8163,7 @@
    "which": []
   },
   {
-   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.cpp|Result<Ok, nsresult> ScriptPreloader::WriteCache() {|d7964b50bea5",
+   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.cpp|Result<Ok, nsresult> ScriptPreloader::WriteCache() {|16c30930db23",
    "folder": "platform/script-cache",
    "file": "js/xpconnect/loader/ScriptPreloader.cpp",
    "hunk": 2,
@@ -8171,10 +8171,18 @@
    "which": []
   },
   {
-   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.cpp|NS_IMPL_ISUPPORTS(ScriptPreloader, nsIObserver, nsIRunnable, nsIMemoryReporter,|9822d1c867b5",
+   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.cpp|nsresult ScriptPreloader::Run() {|4855cff9bed2",
    "folder": "platform/script-cache",
    "file": "js/xpconnect/loader/ScriptPreloader.cpp",
    "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.cpp|NS_IMPL_ISUPPORTS(ScriptPreloader, nsIObserver, nsIRunnable, nsIMemoryReporter,|9822d1c867b5",
+   "folder": "platform/script-cache",
+   "file": "js/xpconnect/loader/ScriptPreloader.cpp",
+   "hunk": 4,
    "churn": 0,
    "which": []
   },
@@ -8187,7 +8195,7 @@
    "which": []
   },
   {
-   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.h|class ScriptPreloader : public nsIObserver,|03fce59678c7",
+   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.h|class ScriptPreloader : public nsIObserver,|b3a932bdd6ad",
    "folder": "platform/script-cache",
    "file": "js/xpconnect/loader/ScriptPreloader.h",
    "hunk": 2,
@@ -8195,7 +8203,7 @@
    "which": []
   },
   {
-   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.h|class ScriptPreloader : public nsIObserver,|31a2c6132934",
+   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.h|class ScriptPreloader : public nsIObserver,|5d69c8918afd",
    "folder": "platform/script-cache",
    "file": "js/xpconnect/loader/ScriptPreloader.h",
    "hunk": 3,
@@ -8203,7 +8211,7 @@
    "which": []
   },
   {
-   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.h|class ScriptPreloader : public nsIObserver,|c5fe66a51453",
+   "key": "H|platform/script-cache|js/xpconnect/loader/ScriptPreloader.h|class ScriptPreloader : public nsIObserver,|562335547892",
    "folder": "platform/script-cache",
    "file": "js/xpconnect/loader/ScriptPreloader.h",
    "hunk": 4,

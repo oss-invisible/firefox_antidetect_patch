@@ -588,11 +588,21 @@
  {
   "file": "js/xpconnect/loader/ScriptPreloader.h",
   "from": 3,
-  "to": 4,
+  "to": 6,
   "folder": "platform/script-cache",
-  "reason": "the line `friend struct StealthScriptCacheTest;` that gives the gtest of the folder the private state of ScriptPreloader, like the Stealth friends of the series; no logic",
+  "reason": "three lines of ours more than the three of main: the line `friend struct StealthScriptCacheTest;` that gives the gtest of the folder the private state of ScriptPreloader, like the Stealth friends of the series; the declaration `void StealthAdoptWrittenCache();` of the step of the main thread, and the member `size_t mStealthWrittenCacheAdoptedSize = 0;` that the memory reporter reads; the declaration of the step of the save thread is the one of main renamed (`StealthMapWrittenCache`); declarations and a member, no logic",
   "decided_by": "the pm, hook lines and diff of the source read and approved 2026-12-18 (source d4b6238c4a), raise granted with the fix of the script cache for the 75",
   "date": "2026-12-18",
-  "test": "gtest:StealthScriptCache.TheSaveThreadLeavesTheEntriesToTheMainThread"
+  "test": "gtest:StealthScriptCache.TheMainThreadAdoptsTheWrittenCacheOfBothCaches"
+ },
+ {
+  "file": "js/xpconnect/loader/ScriptPreloader.cpp",
+  "from": 4,
+  "to": 5,
+  "folder": "platform/script-cache",
+  "reason": "the notice `StealthAdoptWrittenCache();` as the first statement of ScriptPreloader::CacheWriteComplete, the task of the main thread after the write: the main thread repoints the entries into the written cache; in the anchor of WriteCache the save thread only maps the file (StealthMapWrittenCache); one call, no logic",
+  "decided_by": "the pm, hook lines and diff of the source read and approved 2026-12-18 (source d4b6238c4a), raise granted with the fix of the script cache for the 75",
+  "date": "2026-12-18",
+  "test": "wrapper:tests/test_script_cache_written_is_adopted_e2e.py::test_a_fresh_profile_reports_its_written_cache_as_mapped"
  }
 ]
