@@ -2,7 +2,7 @@
 
 Category: other
 Prefs: none read directly
-Test: end to end in the wrapper (tests/test_script_cache_written_is_adopted_e2e.py: test_a_fresh_profile_reports_its_written_cache_as_mapped)
+Test: gtest StealthScriptCache (TheSaveThreadLeavesTheEntriesToTheMainThread); end to end in the wrapper (tests/test_script_cache_written_is_adopted_e2e.py: test_a_fresh_profile_reports_its_written_cache_as_mapped)
 
 ## What it does
 
@@ -44,6 +44,15 @@ state the second one starts in.
   only by ScriptPreloader.cpp, as the last thing in the file, because it uses
   the file-static MAGIC and the anonymous-namespace gLog (copying MAGIC would
   go stale silently). Not listed in moz.build.
+- `js/xpconnect/loader/StealthScriptCacheTests.mozbuild`: the one file the
+  `include` line of `js/xpconnect/loader/moz.build` reads; it adds the directory
+  `stealth-gtest` to TEST_DIRS, so the suite is built only where gtests are built.
+- `js/xpconnect/loader/stealth-gtest/moz.build`: builds `TestStealthScriptCache.cpp`
+  into the library `xul-gtest`.
+- `js/xpconnect/loader/stealth-gtest/TestStealthScriptCache.cpp`: the gtest suite
+  `StealthScriptCache`; `TheSaveThreadLeavesTheEntriesToTheMainThread` writes the
+  cache the way the save thread does and checks that the entries are the main
+  thread's to change.
 
 ## Hooks in Mozilla files
 
@@ -51,4 +60,6 @@ state the second one starts in.
   - registration: `#include "StealthScriptCache-inl.h"` at the end of the file, in a block of ours after `}  // namespace mozilla`.
   - anchor in ScriptPreloader::WriteCache: `StealthAdoptWrittenCache(cacheFile);` right after `MOZ_TRY(cacheFile->MoveTo(nullptr, mBaseName + u".bin"_ns));`: it needs the local `cacheFile`, updated by MoveTo to the final path, and only on the path that wrote a file (a wrap of WriteCache cannot tell whether a file was written; a guard at the head cannot see a file that does not exist yet).
   - anchor in ScriptPreloader::CollectReports: `StealthReportWrittenCache(aHandleReport, aData);` after the last MOZ_COLLECT_REPORT block, before `return NS_OK;`. Kept where it is: at the head it would change the order of the report callbacks.
-- `js/xpconnect/loader/ScriptPreloader.h`: members `StealthAdoptWrittenCache` (after GetCacheFile), `StealthReportWrittenCache` (after FinishContentStartup) and the field `mStealthWrittenCacheData` (after mCacheData, before mMonitor).
+- `js/xpconnect/loader/moz.build`:
+  - registration: `include("StealthScriptCacheTests.mozbuild")` at the end of the file, after Mozilla's last `include`, which builds the gtest suite of the folder.
+- `js/xpconnect/loader/ScriptPreloader.h`: the friend `friend struct StealthScriptCacheTest;` (after Mozilla's friend `ScriptCacheChild`), which gives the gtest the private state of ScriptPreloader and holds no logic; members `StealthAdoptWrittenCache` (after GetCacheFile), `StealthReportWrittenCache` (after FinishContentStartup) and the field `mStealthWrittenCacheData` (after mCacheData, before mMonitor).

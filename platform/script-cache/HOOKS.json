@@ -32,6 +32,14 @@
   "function": "class ScriptPreloader : public nsIObserver,",
   "kind": "add",
   "form": "member",
+  "line": "  friend struct StealthScriptCacheTest;  // STEALTH-HOOK(platform/script-cache)",
+  "test": "gtest:StealthScriptCache.TheSaveThreadLeavesTheEntriesToTheMainThread"
+ },
+ {
+  "file": "js/xpconnect/loader/ScriptPreloader.h",
+  "function": "class ScriptPreloader : public nsIObserver,",
+  "kind": "add",
+  "form": "member",
   "line": "  void StealthReportWrittenCache(nsIHandleReportCallback* aHandleReport, nsISupports* aData);  // STEALTH-HOOK(platform/script-cache)",
   "test": "wrapper:tests/test_script_cache_written_is_adopted_e2e.py::test_a_fresh_profile_reports_its_written_cache_as_mapped"
  },
@@ -50,5 +58,13 @@
   "form": "member",
   "line": "  AutoMemMap mStealthWrittenCacheData;  // STEALTH-HOOK(platform/script-cache)",
   "test": "wrapper:tests/test_script_cache_written_is_adopted_e2e.py::test_a_fresh_profile_reports_its_written_cache_as_mapped"
+ },
+ {
+  "file": "js/xpconnect/loader/moz.build",
+  "function": "LOCAL_INCLUDES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "include(\"StealthScriptCacheTests.mozbuild\")  # STEALTH-HOOK(platform/script-cache)",
+  "test": "gtest:StealthScriptCache.TheSaveThreadLeavesTheEntriesToTheMainThread"
  }
 ]

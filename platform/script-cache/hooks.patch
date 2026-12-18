@@ -25,10 +25,18 @@ index 1c779e72d15756239c7edae272a5d6b3485df974..55ad760dfde0d0fda76f714fb5fe39b8
 +
 +#include "StealthScriptCache-inl.h"  // STEALTH-HOOK(platform/script-cache)
 diff --git a/js/xpconnect/loader/ScriptPreloader.h b/js/xpconnect/loader/ScriptPreloader.h
-index c9da15647761b67e68ea267d58d091cb153d7adc..14bf2eae1b435af4985443f3a07b62e4b4c94f31 100644
+index c9da15647761b67e68ea267d58d091cb153d7adc..4e6dad52e08c208640e0171bf119f55ea53d3930 100644
 --- a/js/xpconnect/loader/ScriptPreloader.h
 +++ b/js/xpconnect/loader/ScriptPreloader.h
-@@ -423,6 +423,7 @@ class ScriptPreloader : public nsIObserver,
+@@ -77,6 +77,7 @@ class ScriptPreloader : public nsIObserver,
+   MOZ_DEFINE_MALLOC_SIZE_OF(MallocSizeOf)
+ 
+   friend class mozilla::loader::ScriptCacheChild;
++  friend struct StealthScriptCacheTest;  // STEALTH-HOOK(platform/script-cache)
+ 
+  public:
+   NS_DECL_THREADSAFE_ISUPPORTS
+@@ -423,6 +424,7 @@ class ScriptPreloader : public nsIObserver,
    void CacheWriteComplete();
  
    void FinishContentStartup();
@@ -36,7 +44,7 @@ index c9da15647761b67e68ea267d58d091cb153d7adc..14bf2eae1b435af4985443f3a07b62e4
  
    // Returns true if scripts added to the cache now will be encoded and
    // written to the cache. If we've already encoded scripts for the cache
-@@ -433,6 +434,7 @@ class ScriptPreloader : public nsIObserver,
+@@ -433,6 +435,7 @@ class ScriptPreloader : public nsIObserver,
    // Returns a file pointer for the cache file with the given name in the
    // current profile.
    Result<nsCOMPtr<nsIFile>, nsresult> GetCacheFile(const nsAString& suffix);
@@ -44,7 +52,7 @@ index c9da15647761b67e68ea267d58d091cb153d7adc..14bf2eae1b435af4985443f3a07b62e4
  
    // Waits for the given cached script to finish compiling off-thread, or
    // decodes it synchronously on the main thread, as appropriate.
-@@ -555,6 +557,7 @@ class ScriptPreloader : public nsIObserver,
+@@ -555,6 +558,7 @@ class ScriptPreloader : public nsIObserver,
    // fields, and its lifetime is guaranteed to be longer than ScriptPreloader
    // instance.
    AutoMemMap* mCacheData;
@@ -52,3 +60,13 @@ index c9da15647761b67e68ea267d58d091cb153d7adc..14bf2eae1b435af4985443f3a07b62e4
  
    Monitor mMonitor MOZ_ACQUIRED_AFTER(mSaveMonitor.Lock());
    MainThreadAndLockCapability<Monitor> mSaveMonitor;
+diff --git a/js/xpconnect/loader/moz.build b/js/xpconnect/loader/moz.build
+index 4eeba1da4473631bd9077e1fb0dea62d58754912..9cb9f3c3bc3580f44ae2be48ddb253cd9bd3449d 100644
+--- a/js/xpconnect/loader/moz.build
++++ b/js/xpconnect/loader/moz.build
+@@ -60,3 +60,5 @@ LOCAL_INCLUDES += [
+ ]
+ 
+ include("/ipc/chromium/chromium-config.mozbuild")
++
++include("StealthScriptCacheTests.mozbuild")  # STEALTH-HOOK(platform/script-cache)

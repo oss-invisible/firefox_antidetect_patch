@@ -1,13 +1,20 @@
 {
  "modified": [
   "js/xpconnect/loader/ScriptPreloader.cpp",
-  "js/xpconnect/loader/ScriptPreloader.h"
+  "js/xpconnect/loader/ScriptPreloader.h",
+  "js/xpconnect/loader/moz.build"
  ],
  "added": {
-  "js/xpconnect/loader/StealthScriptCache-inl.h": "100644"
+  "js/xpconnect/loader/StealthScriptCache-inl.h": "100644",
+  "js/xpconnect/loader/StealthScriptCacheTests.mozbuild": "100644",
+  "js/xpconnect/loader/stealth-gtest/TestStealthScriptCache.cpp": "100644",
+  "js/xpconnect/loader/stealth-gtest/moz.build": "100644"
  },
  "sha256": {
-  "js/xpconnect/loader/StealthScriptCache-inl.h": "f8011c85cea94f84afbfdcd73488871ba0dca1f9b3160a20c6c228ff55c5cf0b"
+  "js/xpconnect/loader/StealthScriptCache-inl.h": "f8011c85cea94f84afbfdcd73488871ba0dca1f9b3160a20c6c228ff55c5cf0b",
+  "js/xpconnect/loader/StealthScriptCacheTests.mozbuild": "e1b4298cab03afc7f05739d31c09ec72544365fe560a6adfb76221d7ccb6d533",
+  "js/xpconnect/loader/stealth-gtest/TestStealthScriptCache.cpp": "7bfa57c3dfc434315b81d2d1864e53d8477a2d4be59d20ca991339facaf7e277",
+  "js/xpconnect/loader/stealth-gtest/moz.build": "ab466d1141b2dfc3307886d81de910b0384272d145b91e9f085d8d718af999e0"
  },
  "inventory": [
   {
@@ -32,13 +39,30 @@
    "category": "other",
    "feature": "script-cache-adopt-written",
    "prefs": [],
-   "added": 3,
+   "added": 4,
    "removed": 0,
-   "hunks": 3,
+   "hunks": 4,
    "inline_logic_lines": 0,
    "hookable": "hard",
    "anchor": "ScriptPreloader::CachedStencil (AdoptMappedRange, inline); class ScriptPreloader (WalkCacheHeader and AdoptWrittenCache declarations; mWrittenCacheData member)",
    "notes": "Hard because the new data member changes ScriptPreloader's layout and the template declaration must sit in the class. Only the body of AdoptMappedRange (about 6 lines, inline) could move to a .cpp of ours. Most of the 52 added lines are Italian comments explaining the design; the comments are the rationale for the change and should travel with it.",
+   "verifier": {
+    "changed": [],
+    "why": "Checked against the diff and tree: category, feature, prefs, anchor, counts and evidence hold."
+   }
+  },
+  {
+   "file": "js/xpconnect/loader/moz.build",
+   "category": "other",
+   "feature": "script-cache-adopt-written",
+   "prefs": [],
+   "added": 2,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "include(\"/ipc/chromium/chromium-config.mozbuild\")",
+   "notes": "One `include` line of ours (G64) at the end of the file: it builds the gtest suite of the folder (StealthScriptCacheTests.mozbuild) only where the gtests are built.",
    "verifier": {
     "changed": [],
     "why": "Checked against the diff and tree: category, feature, prefs, anchor, counts and evidence hold."
