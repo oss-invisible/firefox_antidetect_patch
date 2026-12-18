@@ -59,7 +59,9 @@ browserTypes.DownloadOptions = {
 // The road of a session out: what its exit accepts and which families it has. Every field is required, none has a default: a command
 // with a missing field or a value outside the enum is refused.
 //   `forms`: whether the proxy carries a tunnel to a name (`name`), to an address of either family (`address`), to port 80 (`port_80`).
-//   `unmeasured` counts as not accepted.
+//   `unmeasured` counts as not accepted. A proxy whose forms are all not accepted (the core could not measure the exit) is a valid
+//   road: nothing was measured on it, and the engine sends the NAME to the proxy, as the retail Firefox does. Only a road with no
+//   family (`exit.v4` and `exit.v6` both false) is refused.
 //   `exit`: the families of the exit, and whether its UDP is the one of its TCP (`whole`) or none.
 // For no proxy it is the direct road of the home line: the forms all `accepted`, the families and the UDP of the home.
 browserTypes.RoadForm = t.Enum(['accepted', 'refused', 'unmeasured']);

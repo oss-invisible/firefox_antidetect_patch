@@ -8,8 +8,8 @@
 //
 //   J1  a command with no `road`, with a missing field or with a value outside the enum is refused by the schema.
 //   J2  deriveRoad writes exactly the string of the grammar and the UDP flag of the proxy info from the same `road` (change the road,
-//       both change); the entry of an ended context stays; a road with no family, and a road of a proxy that reaches the exit by
-//       neither a name nor an address, are refused before a pref is written.
+//       both change); the entry of an ended context stays; a road with no family is refused before a pref is written; a road of a
+//       proxy that no form was measured on (a name and an address both `unmeasured`) is valid, has no form token, and goes by name.
 //
 // The negative control of J1 is in the file: the schema of the commands before the `road` accepts a command without one. J2 is red on
 // the code before: there deriveRoad does not exist and no pref carries a road.
@@ -277,18 +277,30 @@ test('J2: a road with no family is refused, and no pref is written', () => {
   assert.deepEqual(prefs.log, []);
 });
 
-test('J2: a road of a proxy with neither a name nor an address accepted is refused; one of them is enough; the direct line needs none', () => {
-  const { prefs, deriveRoad } = world();
-  for (const forms of [
-    { name: 'refused', address: 'refused', port_80: 'accepted' },
-    { name: 'unmeasured', address: 'unmeasured', port_80: 'accepted' },
-  ]) {
-    const noForm = road({ forms });
-    const bad = proxy('http', 'gw.example', noForm);
-    assert.throws(() => deriveRoad(bad, noForm, [], prefs), /neither a name nor an address/);
-    assert.throws(() => deriveRoad(null, road(), [{ userContextId: 4, proxy: bad }], prefs), /neither a name nor an address/);
+test('J2: a road of a proxy with neither a name nor an address accepted is the road nothing was measured on: valid, no form token, goes by name; one of them is enough; the direct line needs none; a family is still needed', () => {
+  // The core could not measure the exit: every form is `unmeasured` (the wire need not tell it from `refused`). The engine sends the
+  // NAME to the proxy, as the retail does, so the road is not refused: the entry has the type and the families and no form token.
+  const direct = road({ forms: { name: 'refused', address: 'unmeasured', port_80: 'refused' } });
+  for (const unaccepted of ['unmeasured', 'refused']) {
+    const { prefs, deriveRoad } = world();
+    const forms = { name: unaccepted, address: unaccepted, port_80: unaccepted };
+    const noForm = proxy('socks', 'gw.example', road({ forms, exit: { v6: false, udp: 'none' } }));
+    deriveRoad(noForm, noForm.road, [], prefs);
+    assert.equal(roadsOf(prefs), '*=socks5,v4', `${unaccepted}: the browser`);
+    const inContext = proxy('http', 'ctx.example', road({ forms: { ...forms, port_80: 'accepted' }, exit: { v6: false, udp: 'none' } }));
+    deriveRoad(null, direct, [{ userContextId: 4, proxy: inContext }], prefs);
+    assert.equal(roadsOf(prefs), '*=v4,v6,udp;4=http,port80,v4', `${unaccepted}: a context`);
   }
-  assert.deepEqual(prefs.log, []);
+  // The family stays mandatory for such a road, and the refusal writes nothing.
+  {
+    const { prefs, deriveRoad } = world();
+    const noFamily = road({ forms: { name: 'unmeasured', address: 'unmeasured', port_80: 'unmeasured' }, exit: { v4: false, v6: false } });
+    const bad = proxy('socks', 'gw.example', noFamily);
+    assert.throws(() => deriveRoad(bad, noFamily, [], prefs), /no family/);
+    assert.throws(() => deriveRoad(null, direct, [{ userContextId: 4, proxy: bad }], prefs), /no family/);
+    assert.deepEqual(prefs.log, []);
+  }
+  const { prefs, deriveRoad } = world();
   for (const forms of [{ name: 'accepted', address: 'refused' }, { name: 'refused', address: 'accepted' }]) {
     const ok = proxy('socks', 'gw.example', road({ forms: { ...forms, port_80: 'refused' } }));
     deriveRoad(ok, ok.road, [], prefs);

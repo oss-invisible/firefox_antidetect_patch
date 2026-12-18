@@ -167,11 +167,6 @@ TEST(StealthRoute, AMalformedListGivesNoRoadToAnyContext)
       {"1=;2=name,v4", "1=name,v4;2=name,v4", 1},
       {"1=socks5,name;2=name,v4", "1=socks5,name,v4;2=name,v4", 1},
       {"1=udp;2=name,v4", "1=udp,v4;2=name,v4", 1},
-      // A road with a proxy that accepts no form.
-      {"1=socks5,v4;2=name,v4", "1=socks5,name,v4;2=name,v4", 1},
-      {"1=http,port80,udp,v6;2=name,v4",
-       "1=http,address,port80,udp,v6;2=name,v4", 1},
-      {"*=socks4,v4,v6;2=name,v4", "*=socks4,address,v4,v6;2=name,v4", 7},
       // Two kinds of proxy in one entry, the same twice or two different.
       {"1=socks5,socks5,name,v4;2=name,v4", "1=socks5,name,v4;2=name,v4", 1},
       {"1=http,socks5,name,v4;2=name,v4", "1=http,name,v4;2=name,v4", 1},
@@ -297,15 +292,108 @@ TEST(StealthRoute, TheFormsOfTheDirectLineAreNeitherAskedNorForbidden)
   EXPECT_EQ(forms->mProxy, StealthRouteProxy::kNone);
   EXPECT_TRUE(forms->mName && forms->mAddress && forms->mPort80);
   EXPECT_TRUE(forms->mUdp);
-  // Control: a family is still needed with no kind, and with a kind the same
-  // entry needs a form.
+  // Control: a family is still needed with no kind and with a kind, and with
+  // a kind the forms are not asked: the entry with none is the road nothing
+  // was measured on (AProxyThatWasNotMeasuredGoesByName).
   EXPECT_TRUE(StealthTestRoadOf("1=name,address", 1).isNothing());
   EXPECT_TRUE(StealthTestRoadOf("1=port80,udp", 1).isNothing());
   EXPECT_TRUE(StealthTestRoadOf("1=v4", 1).isSome());
-  EXPECT_TRUE(StealthTestRoadOf("1=socks5,v4", 1).isNothing());
-  EXPECT_TRUE(StealthTestRoadOf("1=socks5,port80,v4", 1).isNothing());
+  EXPECT_TRUE(StealthTestRoadOf("1=socks5,name,address", 1).isNothing());
+  EXPECT_TRUE(StealthTestRoadOf("1=socks5,port80,udp", 1).isNothing());
+  EXPECT_TRUE(StealthTestRoadOf("1=socks5,v4", 1).isSome());
+  EXPECT_TRUE(StealthTestRoadOf("1=socks5,port80,v4", 1).isSome());
   EXPECT_TRUE(StealthTestRoadOf("1=socks5,name,v4", 1).isSome());
   EXPECT_TRUE(StealthTestRoadOf("1=socks5,address,v4", 1).isSome());
+}
+
+// The row "a road with a proxy that accepts no form is malformed" of
+// AMalformedListGivesNoRoadToAnyContext, turned: the road of a proxy nothing
+// was measured on (the core could not measure the exit, every form is
+// unmeasured) has a kind and a family and no form token. It is a road, not a
+// malformed value. Through HTTP and SOCKS5 it goes by name, as the retail
+// sends the name to those proxies (the CONNECT of an HTTP proxy,
+// network.proxy.socks5_remote_dns true). SOCKS4 is its own case below
+// (AnUnmeasuredSocks4GoesByItsIPv4AddressAsTheRetail).
+TEST(StealthRoute, AProxyThatWasNotMeasuredGoesByName)
+{
+  struct Case {
+    const char* mRoads;
+    uint32_t mId;
+    StealthRouteProxy mProxy;
+  };
+  const Case cases[] = {
+      {"1=socks5,v4;2=name,v4", 1, StealthRouteProxy::kSocks5},
+      {"1=http,port80,udp,v6;2=name,v4", 1, StealthRouteProxy::kHttp},
+      {"*=socks5,v4,v6;2=name,v4", 7, StealthRouteProxy::kSocks5},
+  };
+  for (const Case& c : cases) {
+    EXPECT_FALSE(StealthTestIsMalformed(c.mRoads, c.mId))
+        << "[" << c.mRoads << "] id " << c.mId;
+    mozilla::Maybe<StealthRoad> road = StealthTestRoadOf(c.mRoads, c.mId);
+    ASSERT_TRUE(road.isSome()) << "[" << c.mRoads << "] id " << c.mId;
+    EXPECT_EQ(road->mProxy, c.mProxy);
+    EXPECT_FALSE(road->mName);
+    EXPECT_FALSE(road->mAddress);
+    StealthRoute route =
+        StealthRouteFor(*road, StealthRouteDestination::kName);
+    EXPECT_EQ(route.mResolver, StealthRouteResolver::kSessionDoH)
+        << "[" << c.mRoads << "]";
+    EXPECT_TRUE(route.mNameToProxy) << "[" << c.mRoads << "]";
+    EXPECT_TRUE(route.mHoldForLookup) << "[" << c.mRoads << "]";
+    EXPECT_FALSE(route.mAddressV4);
+    EXPECT_FALSE(route.mAddressV6);
+  }
+  // A family is still needed: the same kind with no family is malformed.
+  EXPECT_TRUE(StealthTestIsMalformed("1=socks5;2=name,v4", 1));
+}
+
+// A SOCKS4 proxy, measured or not, receives the IPv4 address and never the
+// name: the retail resolves itself and sends the address
+// (network.proxy.socks_remote_dns is false, StaticPrefList.yaml), so a name
+// would be SOCKS4a, which the retail never sends. Nothing waits: the transport
+// resolves, as on any SOCKS road that receives addresses. SOCKS4 has no IPv6,
+// so an exit with IPv6 alone gives no form of ours at all, and the transport
+// goes on as it does today; never a name.
+TEST(StealthRoute, AnUnmeasuredSocks4GoesByItsIPv4AddressAsTheRetail)
+{
+  for (const char* roads :
+       {"*=socks4,v4,v6;2=name,v4", "*=socks4,name,v4,v6"}) {
+    EXPECT_FALSE(StealthTestIsMalformed(roads, 7)) << roads;
+    mozilla::Maybe<StealthRoad> road = StealthTestRoadOf(roads, 7);
+    ASSERT_TRUE(road.isSome()) << roads;
+    EXPECT_EQ(road->mProxy, StealthRouteProxy::kSocks4);
+    EXPECT_FALSE(road->mAddress) << roads;
+    StealthRoute name = StealthRouteFor(*road, StealthRouteDestination::kName);
+    EXPECT_EQ(name.mResolver, StealthRouteResolver::kSessionDoH) << roads;
+    EXPECT_FALSE(name.mNameToProxy) << roads;
+    EXPECT_FALSE(name.mHoldForLookup) << roads;
+    EXPECT_TRUE(name.mAddressV4) << roads;
+    EXPECT_FALSE(name.mAddressV6) << roads;
+    // The DoH server goes by the IPv4 literal of its bootstrap, never by name.
+    StealthRoute doh =
+        StealthRouteFor(*road, StealthRouteDestination::kTheDoHServer);
+    EXPECT_FALSE(doh.mNameToProxy) << roads;
+    EXPECT_FALSE(doh.mHoldForLookup) << roads;
+  }
+  // An exit with IPv6 alone: SOCKS4 has no IPv6, and still no name.
+  mozilla::Maybe<StealthRoad> v6 = StealthTestRoadOf("1=socks4,address,v6", 1);
+  ASSERT_TRUE(v6.isSome());
+  for (StealthRouteDestination destination : kStealthTestDestinations) {
+    StealthRoute route = StealthRouteFor(*v6, destination);
+    EXPECT_FALSE(route.mNameToProxy);
+    EXPECT_FALSE(route.mHoldForLookup);
+    EXPECT_FALSE(route.mAddressV4);
+    EXPECT_FALSE(route.mAddressV6);
+  }
+  // Control: HTTP and SOCKS5 on the same unmeasured road go by name.
+  for (const char* roads : {"*=http,v4,v6", "*=socks5,v4,v6"}) {
+    mozilla::Maybe<StealthRoad> road = StealthTestRoadOf(roads, 7);
+    ASSERT_TRUE(road.isSome()) << roads;
+    StealthRoute name = StealthRouteFor(*road, StealthRouteDestination::kName);
+    EXPECT_TRUE(name.mNameToProxy) << roads;
+    EXPECT_TRUE(name.mHoldForLookup) << roads;
+    EXPECT_FALSE(name.mAddressV4) << roads;
+  }
 }
 
 TEST(StealthRoute, TheAnswerSaysWhetherItIsTheOwnEntryOfTheContext)
@@ -576,11 +664,15 @@ TEST(StealthRoute, ASocksRoadThatAcceptsAddressesDoesNotWaitForOurLookup)
       EXPECT_FALSE(StealthTestRouteOf(socks, road, destination).mHoldForLookup);
     }
     // Control: the same proxy on a road that refuses addresses receives the
-    // name, and a name waits for our lookup.
+    // name, and a name waits for our lookup; but SOCKS4, which never receives
+    // a name (AnUnmeasuredSocks4GoesByItsIPv4AddressAsTheRetail), receives the
+    // IPv4 address there too, and nothing waits.
     StealthRoute control =
         StealthTestRouteOf(socks, namesOnly, StealthRouteDestination::kName);
-    EXPECT_TRUE(control.mNameToProxy);
-    EXPECT_TRUE(control.mHoldForLookup);
+    const bool socks4 = socks == StealthRouteProxy::kSocks4;
+    EXPECT_EQ(control.mNameToProxy, !socks4);
+    EXPECT_EQ(control.mHoldForLookup, !socks4);
+    EXPECT_EQ(control.mAddressV4, socks4);
   }
   // An HTTP proxy waits for a name on both roads.
   EXPECT_TRUE(StealthTestRouteOf(StealthRouteProxy::kHttp, road,

@@ -86,6 +86,13 @@ const Row kRows[] = {
     {7, "7=socks5,name,address,port80,v4,v6", false, true},
     {7, "7=socks5,name,address,port80,v4", true, false},
     {7, "7=socks5,name,address,port80,v4", false, false},
+    // A typed entry with no form token is the road nothing was measured on:
+    // it is not malformed, so its own families are read and the launch's are
+    // not (a malformed value would have given the launch's).
+    {7, "7=socks5,v4", true, false},
+    {7, "7=socks5,v4", false, false},
+    {7, "7=http,v6", false, true},
+    {7, "7=http,v6", true, true},
     // The one next to it is not touched.
     {8, "7=socks5,name,address,port80,v4", true, true},
     {8, "7=socks5,name,address,port80,v4", false, false},
@@ -121,7 +128,7 @@ const Row kRows[] = {
     // 7, so every launch here is the one that differs from it. How severe the
     // reader is is covered in TestStealthRoute.cpp, AMalformedListGivesNoRoadToAnyContext
     // (key that is no canonical id, unknown or repeated token, two kinds of
-    // proxy, entry with no family, typed entry with no form, space, empty
+    // proxy, entry with no family, space, empty
     // entry or token, repeated key).
     {7, "7=socks5,name,address,port80,v4,v6;07=socks5,name,address,port80,v4", false, false},
     {7, "7=socks5,name,address,port80,v4;x=socks5,name,address,port80,v4,v6", true, true},
@@ -161,6 +168,12 @@ const Row kRows4[] = {
     {7, "7=socks5,name,address,port80,v4,v6", false, true},
     {7, "7=socks5,name,address,port80,v6", true, false},
     {7, "7=socks5,name,address,port80,v6", false, false},
+    // A typed entry with no form token is a road, not a malformed value: its
+    // own families are read, the launch's are not.
+    {7, "7=socks5,v6", true, false},
+    {7, "7=socks5,v6", false, false},
+    {7, "7=http,v4", false, true},
+    {7, "7=http,v4", true, true},
     {8, "7=socks5,name,address,port80,v6", true, true},
     {8, "7=socks5,name,address,port80,v6", false, false},
     {7, "7=socks5,name,address,port80,v4,v6;8=socks5,name,address,port80,v6", false, true},

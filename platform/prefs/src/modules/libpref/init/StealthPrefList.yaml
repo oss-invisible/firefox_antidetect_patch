@@ -48,15 +48,17 @@
 #   token = http | socks4 | socks5 (the kind of the proxy, at most one), or
 #           name | address | port80 (the forms the proxy accepts in a tunnel),
 #           v4 | v6 (the families of the exit), udp (the exit has UDP whole)
-# An entry has a family; an entry with a kind of proxy has a form; an entry with
-# no kind is the direct line. A malformed value is a fault of the writer and is
-# never read as "no proxy" (netwerk/base/StealthRoute.h, StealthRoadFrom): the
-# session resolver takes every context as one with a proxy (lookups by DoH
-# only, channels never DIRECT) and the exit families read no entry (the
-# families of the launch). Empty = no road yet: no proxy anywhere, the families
-# those of the launch. The readers are two. The session resolver
-# (netwerk/dns/StealthSessionResolver.cpp) copies the pref and parses the copy
-# with StealthRoadFrom through StealthContextHasProxy: the lookups of a context
+# An entry has a family; an entry with a kind of proxy needs no form (with none
+# it is the road nothing was measured on, and the proxy receives the name, as in
+# the retail); an entry with no kind is the direct line. A malformed value is a
+# fault of the writer and is never read as "no proxy" (StealthRoadFrom,
+# netwerk/base/StealthRoute.h): the session resolver takes every context as one
+# with a proxy (lookups by DoH only, channels never DIRECT) and the exit
+# families read no entry (the families of the launch). Empty = no road yet: no
+# proxy anywhere, the families those of the launch. The readers are two. The
+# session resolver (netwerk/dns/StealthSessionResolver.cpp) copies the pref and
+# parses the copy with StealthRoadFrom through StealthContextHasProxy: the
+# lookups of a context
 # with a proxy go to DoH only, the others to the native resolver, per lookup,
 # with the global network.trr.mode left at 0. The exit
 # families (netwerk/base/StealthExitFamily.cpp) read it through StealthRoadOf

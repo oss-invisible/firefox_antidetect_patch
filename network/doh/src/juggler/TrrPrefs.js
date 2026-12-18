@@ -34,8 +34,12 @@
  * from the proxy (http and https: http; socks: socks5; socks4: socks4); the forms
  * come from `road.forms` (a token for `accepted`, none for `refused` and
  * `unmeasured`); `v4` and `v6` from `road.exit`, `udp` when `road.exit.udp` is
- * `whole`. The order is fixed (`*` first, then the ids ascending; in an entry:
- * type, name, address, port80, v4, v6, udp), so equal states give equal strings.
+ * `whole`. A typed entry with no form token (every form `refused` or
+ * `unmeasured`) is valid: it is the road nothing was measured on, and the
+ * engine sends the NAME to the proxy, as the retail Firefox does. Only an entry
+ * with no family is refused. The order is fixed (`*` first, then the ids
+ * ascending; in an entry: type, name, address, port80, v4, v6, udp), so equal
+ * states give equal strings.
  * An entry exists for the browser once a command decided its road, and for every
  * context with a proxy of its own, live or ended (GoneContexts keeps the record
  * of an ended context, and its entry stays). No entry at all: the pref has no

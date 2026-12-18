@@ -114,8 +114,9 @@ bool StealthRoadParseTokens(const char* aBegin, const char* aEnd,
   }
 }
 
-// One entry: key "=" tokens. An exit has a family; a road with a proxy accepts
-// a form; the direct line has no form to accept, so its forms are not asked.
+// One entry: key "=" tokens. An exit has a family, and that is all that is
+// asked: a road with a proxy and no form token is the road nothing was
+// measured on, and it goes by name (StealthRouteFor), as the retail does.
 bool StealthRoadParseEntry(const char* aBegin, const char* aEnd, bool* aStar,
                            uint32_t* aId, StealthRoad* aRoad) {
   const char* equals =
@@ -127,9 +128,7 @@ bool StealthRoadParseEntry(const char* aBegin, const char* aEnd, bool* aStar,
       !StealthRoadParseTokens(equals + 1, aEnd, aRoad)) {
     return false;
   }
-  return (aRoad->mV4 || aRoad->mV6) &&
-         (aRoad->mProxy == StealthRouteProxy::kNone || aRoad->mName ||
-          aRoad->mAddress);
+  return aRoad->mV4 || aRoad->mV6;
 }
 
 // The answer of a malformed value: Nothing, and *aMalformed set when given.
@@ -226,8 +225,13 @@ StealthRoute StealthRouteFor(const StealthRoad& aRoad,
     return route;
   }
   route.mResolver = StealthRouteResolver::kSessionDoH;
-  route.mAddressV4 = aRoad.mAddress && aRoad.mV4;
-  route.mAddressV6 = aRoad.mAddress && aRoad.mV6;
+  // SOCKS4 carries an IPv4 address and nothing else, whatever forms were
+  // measured, as the retail sends it: network.proxy.socks_remote_dns is false
+  // (no name), and the protocol has no IPv6.
+  const bool socks4 = proxy == StealthRouteProxy::kSocks4;
+  const bool address = socks4 || aRoad.mAddress;
+  route.mAddressV4 = address && aRoad.mV4;
+  route.mAddressV6 = !socks4 && aRoad.mAddress && aRoad.mV6;
   route.mUdp = proxy == StealthRouteProxy::kSocks5 && aRoad.mUdp;
   route.mHttpAbsoluteForm = proxy == StealthRouteProxy::kHttp && !aRoad.mPort80;
   switch (aDestination) {
@@ -235,8 +239,9 @@ StealthRoute StealthRouteFor(const StealthRoad& aRoad,
       // Decided per road, never per destination. Through an HTTP proxy the
       // connection waits for the lookup; through SOCKS only when the proxy
       // receives the name, because a SOCKS road that accepts addresses takes
-      // its address from the lookup of the transport.
-      route.mNameToProxy = !aRoad.mAddress;
+      // its address from the lookup of the transport. SOCKS4 never receives
+      // a name.
+      route.mNameToProxy = !address;
       route.mHoldForLookup =
           proxy == StealthRouteProxy::kHttp || route.mNameToProxy;
       break;
@@ -249,9 +254,9 @@ StealthRoute StealthRouteFor(const StealthRoad& aRoad,
     case StealthRouteDestination::kTheDoHServer:
       // The DoH channel does not wait for the DoH. Its bootstrap is one IPv4
       // literal: an exit without IPv4, or a road that refuses addresses,
-      // reaches it by name.
+      // reaches it by name, but through SOCKS4, which never sends a name.
       route.mHoldForLookup = false;
-      route.mNameToProxy = !(aRoad.mAddress && aRoad.mV4);
+      route.mNameToProxy = !socks4 && !(aRoad.mAddress && aRoad.mV4);
       break;
   }
   return route;

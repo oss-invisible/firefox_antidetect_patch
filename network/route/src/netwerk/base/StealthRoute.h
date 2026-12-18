@@ -36,6 +36,18 @@ namespace mozilla::net {
  *  - The proxy may receive an address of a family only when the road accepts
  *    addresses and the exit has that family: an IPv6 address is never sent to
  *    an exit that has no IPv6, nor an IPv4 one to an exit that has no IPv4.
+ *  - A typed entry with no form token (the core could not measure the exit, so
+ *    every form is unmeasured) is the road nothing was measured on, not a
+ *    malformed one: the proxy receives what the retail Firefox sends to that
+ *    kind of proxy. Refusing such a road would ask the environment of the
+ *    user more than the retail does. HTTP and SOCKS5 accept no address on it,
+ *    so they receive the name (the host of the CONNECT of an HTTP proxy, and
+ *    network.proxy.socks5_remote_dns, true in the retail).
+ *  - A SOCKS4 proxy never receives a name, measured or not: the retail
+ *    resolves itself and sends the IPv4 address (network.proxy.socks_remote_dns
+ *    is false), and SOCKS4 has no IPv6. So it receives an IPv4 address when
+ *    the exit has IPv4, and no form of ours otherwise; nothing waits, the
+ *    transport resolves, as on any SOCKS road that receives addresses.
  *  - The families are those of the exit.
  *  - Datagrams go only through a SOCKS5 relay and only when the line has UDP
  *    whole; any other proxy, or a line with none, carries none, and nothing
@@ -62,7 +74,8 @@ namespace mozilla::net {
  *        the DoH cannot wait for the DoH. Its bootstrap is one IPv4 literal,
  *        so the proxy receives that address only when the road accepts
  *        addresses and the exit has IPv4; an exit with no IPv4, or a road that
- *        refuses addresses, reaches it by name.
+ *        refuses addresses, reaches it by name, except through SOCKS4, which
+ *        never sends a name.
  *
  * PER ROAD, NOT PER DESTINATION. Whether the proxy receives a name or an
  * address for a name is decided by the road and by nothing else: the same
@@ -123,12 +136,14 @@ struct StealthRoad {
  *           (each at most once in an entry; each sets the field of the same
  *           name, port80 sets mPort80)
  * An entry has at least one of v4 and v6 (an exit has a family). An entry with
- * a kind of proxy also has at least one of name and address (a road with a
- * proxy accepts a form). An entry with no kind is the direct line: the forms it
- * lists are neither required nor forbidden. A key appears at most once in the
- * value. If any entry is malformed the whole value is malformed and the answer
- * is Nothing for every id: a value is never read in part. The empty value is
- * no road for any id (Nothing) and is NOT malformed.
+ * a kind of proxy needs no form token: a typed entry with none of name,
+ * address, port80 is the road nothing was measured on (the core could not
+ * measure the exit), it is well formed, and the proxy receives the name, as the
+ * retail Firefox sends it. An entry with no kind is the direct line: the forms
+ * it lists are neither required nor forbidden. A key appears at most once in
+ * the value. If any entry is malformed the whole value is malformed and the
+ * answer is Nothing for every id: a value is never read in part. The empty
+ * value is no road for any id (Nothing) and is NOT malformed.
  *
  * Otherwise the answer is the entry whose key is the decimal id of the context;
  * if there is none, the entry "*"; if there is none either, Nothing. When

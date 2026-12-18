@@ -124,9 +124,10 @@ TEST(TestStealthSessionResolver, ListParsing)
       // it hides the browser-wide proxy (the control is the row of "*" alone above: 6 is proxied there).
       {"*=v4,v6", {false, false, false, false, false, false}},
       {"*=socks5,name,address,port80,v4,v6;6=v4", {true, true, false, true, true, true}},
-      // A road with a kind of proxy and no form is malformed: every context has a proxy ("A road
-      // with a proxy that accepts no form").
-      {"6=socks5,v4;7=socks5,name,address,port80,v4,v6", {true, true, true, true, true, true}},
+      // A road with a kind of proxy and no form token is the road nothing was measured on, not a
+      // malformed value (TestStealthRoute.cpp, AProxyThatWasNotMeasuredGoesByName): the contexts
+      // 6 and 7 have their proxy, and only they (a malformed value would give a proxy to all six).
+      {"6=socks5,v4;7=socks5,name,address,port80,v4,v6", {false, false, true, true, false, false}},
   };
   for (const ListCase& c : cases) {
     for (size_t i = 0; i < sizeof(kIds) / sizeof(kIds[0]); i++) {

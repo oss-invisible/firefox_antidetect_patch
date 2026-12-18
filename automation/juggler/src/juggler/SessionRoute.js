@@ -183,16 +183,15 @@ function buildProxyInfo(proxy, extraFlags = 0) {
 /**
  * Whether `road` is a road the engine accepts, and the throw that refuses the command that brought it when it is not: the same
  * rule as the reader of the roads pref (StealthRoadFrom, netwerk/base/StealthRoute.h), so the pref never carries an entry that
- * reader calls malformed. A road has at least one family (`exit.v4` or `exit.v6`); a road of a proxy (`proxied`) has a form that
- * reaches the exit, a name or an address `accepted`. The forms of the direct line count for nothing.
+ * reader calls malformed. A road has at least one family (`exit.v4` or `exit.v6`) and nothing else is asked: a road of a proxy
+ * whose forms are all `unmeasured` (or `refused`, which the wire need not tell apart) is the road nothing was measured on, it is
+ * valid, and the engine sends the NAME to the proxy, as the retail Firefox does. The forms of the direct line count for nothing.
  */
-function assertRoad(road, proxied) {
+function assertRoad(road) {
   if (!road || !road.forms || !road.exit)
     throw new Error('the road is missing');
   if (!road.exit.v4 && !road.exit.v6)
     throw new Error('a road with no family: the exit has neither IPv4 nor IPv6');
-  if (proxied && road.forms.name !== 'accepted' && road.forms.address !== 'accepted')
-    throw new Error('a road of a proxy with neither a name nor an address accepted: the proxy has no way to reach the exit');
 }
 
 /**
@@ -209,12 +208,12 @@ export function deriveRoad(browserProxy, browserRoad, contexts, prefs = Services
   // Loaded here and not on top: the pingsender background task loads this module and never derives a road.
   const { syncTrrPrefs } = ChromeUtils.importESModule('resource://gre/modules/juggler/TrrPrefs.js');
   if (browserRoad)
-    assertRoad(browserRoad, !!browserProxy);
+    assertRoad(browserRoad);
   if (browserProxy)
     newProxyInfoFor(browserProxy);
   const own = [...contexts].filter(context => context && context.proxy);
   for (const { proxy } of own) {
-    assertRoad(proxy.road, true);
+    assertRoad(proxy.road);
     newProxyInfoFor(proxy);
   }
   syncTrrPrefs(browserProxy, browserRoad, own, prefs);
