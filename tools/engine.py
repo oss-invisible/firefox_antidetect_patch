@@ -626,65 +626,66 @@ def export(source: Path, base: str, head: str, declared: dict | None = None) -> 
     if patches.problems:
         raise SystemExit(halt("\n".join(str(p) for p in patches.problems), command("export", "--source", "<source>", "--head", head)))
     pool = hooks_list.committed_entries(ROOT)       # the hand fields of every committed HOOKS.json, before a folder is removed or written
-    for gone in sorted(set(existing_folders()) - set(series)):
-        shutil.rmtree(ROOT / gone)
-        print("removed %s: it owns nothing any more" % gone)
-    diffs, shas = {}, {}
-    for folder in series:
-        out = ROOT / folder
-        out.mkdir(parents=True, exist_ok=True)
-        owned = plan[folder]
-        patch = out / "hooks.patch"
-        if owned["modified"]:
-            patch.write_bytes(patches[folder])
-        elif patch.exists():
-            patch.unlink()
-        if (out / "src").exists():
-            shutil.rmtree(out / "src")
-        sha256 = {}
-        for path, mode in owned["added"]:
-            target = out / "src" / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            data = git(source, "cat-file", "blob", "%s:%s" % (head, path))
-            target.write_bytes(data)
-            sha256[path] = hashlib.sha256(data).hexdigest()
-        shas[folder] = sha256
-        for path, diff in (_diffs_of(patch) if patch.exists() else {}).items():
-            diffs[(path, folder)] = diff
-    modified = defaultdict(list)
-    for folder in series:
-        for path in plan[folder]["modified"]:
-            modified[path].append(folder)
-    inventory, fresh = inventory_after(committed_inventory, modified, diffs, patches)
-    for folder in series:
-        owned = plan[folder]
-        manifest = {
-            "modified": sorted(owned["modified"]),
-            "added": {path: mode for path, mode in sorted(owned["added"])},
-            "sha256": dict(sorted(shas[folder].items())),
-            "inventory": [fresh[(p, folder)] for p in sorted(owned["modified"])],
-        }
-        write_json(ROOT / folder / "MANIFEST.json", manifest)
-        feature_md = ROOT / folder / "FEATURE.md"
-        if not feature_md.exists():
-            feature_md.write_text(describe(folder, manifest), encoding="utf-8", newline="\n")
-    hook_budget, removed_budget = new_budgets({budget_key(p, f): d for (p, f), d in diffs.items()}, {r["file"]: r for r in inventory})
-    write_json(BUDGET, hook_budget)
-    write_json(REMOVED_BUDGET, removed_budget)
-    (ROOT / "SERIES").write_text("\n".join(series) + "\n", encoding="utf-8", newline="\n")
-    print(write_hooks_list(pool))
-    print(write_gtest_list(gtest_list.git_tree(source, git(source, "rev-parse", "%s^{tree}" % head).decode().strip())))
-    sync_workflows()
-    up = upstream()
-    up["exported_from"] = git(source, "rev-parse", head).decode().strip()
-    up["exported_tree"] = git(source, "rev-parse", "%s^{tree}" % head).decode().strip()
-    if closed_dests:
-        up["exported_tree_open"] = tree_without(source, up["exported_tree"], closed_dests)
-    else:
-        up.pop("exported_tree_open", None)
-    write_json(UPSTREAM, up)
-    print("exported %d folders: %d modified files, %d added files, from %s"
-          % (len(series), len(modified), sum(len(plan[f]["added"]) for f in series), up["exported_from"][:10]))
+    with written_in_part_on_a_stop():
+        for gone in sorted(set(existing_folders()) - set(series)):
+            shutil.rmtree(ROOT / gone)
+            print("removed %s: it owns nothing any more" % gone)
+        diffs, shas = {}, {}
+        for folder in series:
+            out = ROOT / folder
+            out.mkdir(parents=True, exist_ok=True)
+            owned = plan[folder]
+            patch = out / "hooks.patch"
+            if owned["modified"]:
+                patch.write_bytes(patches[folder])
+            elif patch.exists():
+                patch.unlink()
+            if (out / "src").exists():
+                shutil.rmtree(out / "src")
+            sha256 = {}
+            for path, mode in owned["added"]:
+                target = out / "src" / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                data = git(source, "cat-file", "blob", "%s:%s" % (head, path))
+                target.write_bytes(data)
+                sha256[path] = hashlib.sha256(data).hexdigest()
+            shas[folder] = sha256
+            for path, diff in (_diffs_of(patch) if patch.exists() else {}).items():
+                diffs[(path, folder)] = diff
+        modified = defaultdict(list)
+        for folder in series:
+            for path in plan[folder]["modified"]:
+                modified[path].append(folder)
+        inventory, fresh = inventory_after(committed_inventory, modified, diffs, patches)
+        for folder in series:
+            owned = plan[folder]
+            manifest = {
+                "modified": sorted(owned["modified"]),
+                "added": {path: mode for path, mode in sorted(owned["added"])},
+                "sha256": dict(sorted(shas[folder].items())),
+                "inventory": [fresh[(p, folder)] for p in sorted(owned["modified"])],
+            }
+            write_json(ROOT / folder / "MANIFEST.json", manifest)
+            feature_md = ROOT / folder / "FEATURE.md"
+            if not feature_md.exists():
+                feature_md.write_text(describe(folder, manifest), encoding="utf-8", newline="\n")
+        hook_budget, removed_budget = new_budgets({budget_key(p, f): d for (p, f), d in diffs.items()}, {r["file"]: r for r in inventory})
+        write_json(BUDGET, hook_budget)
+        write_json(REMOVED_BUDGET, removed_budget)
+        (ROOT / "SERIES").write_text("\n".join(series) + "\n", encoding="utf-8", newline="\n")
+        print(write_hooks_list(pool))
+        print(write_gtest_list(gtest_list.git_tree(source, git(source, "rev-parse", "%s^{tree}" % head).decode().strip())))
+        sync_workflows()
+        up = upstream()
+        up["exported_from"] = git(source, "rev-parse", head).decode().strip()
+        up["exported_tree"] = git(source, "rev-parse", "%s^{tree}" % head).decode().strip()
+        if closed_dests:
+            up["exported_tree_open"] = tree_without(source, up["exported_tree"], closed_dests)
+        else:
+            up.pop("exported_tree_open", None)
+        write_json(UPSTREAM, up)
+        print("exported %d folders: %d modified files, %d added files, from %s"
+              % (len(series), len(modified), sum(len(plan[f]["added"]) for f in series), up["exported_from"][:10]))
 
 
 @contextlib.contextmanager
@@ -702,6 +703,23 @@ def rebased(root: Path):
         yield root
     finally:
         vars(module).update({name: old[name] for name in moved})
+
+
+@contextlib.contextmanager
+def written_in_part_on_a_stop():
+    """The export writes in the checkout it sits in, not in a copy: a stop after its first write leaves the folders, SERIES and UPSTREAM.json
+    written in part. Inside the block a stop of any kind prints the one failure that says so and how to take the checkout back, and is
+    raised again as it came (the same exception, nothing swallowed)."""
+    try:
+        yield
+    except BaseException:
+        print(fail("the checkout of the series at %s" % ROOT,
+                   "the export stopped after it began to write: the checkout is written in part (the export writes in this checkout, not in a copy), "
+                   "so its folders, SERIES and UPSTREAM.json may match no head",
+                   "run `git status` in the checkout to see what was written; `git stash -u` puts every change aside (the export's and any edit made "
+                   "before it) and takes the checkout back to its last commit, `git stash pop` brings them back; `git restore <path>` takes back one "
+                   "tracked file; then remove the cause of the stop above and run the export again", R_SERIES), file=sys.stderr)
+        raise
 
 
 def export_into(root: Path, source: Path, base: str, head: str, declared: dict | None = None) -> None:

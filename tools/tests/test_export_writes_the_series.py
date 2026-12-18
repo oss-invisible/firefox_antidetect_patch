@@ -5,6 +5,7 @@ that it wrote: here, on a small series (the real tools, an empty inventory, no F
 
   * the folder of a file of ours is written with the file, SERIES and UPSTREAM.json;
   * a folder the head no longer owns goes with everything in it, and a stale file of a kept folder goes too;
+  * a stop after the export began to write says that the checkout is written in part and how to take it back, and a stop before it says nothing of the kind;
   * the path constants of engine.py follow `rebased` and come back.
 
 The fixtures (`world`, `make_series`, `git`) are the ones other tests import to build a toy series.
@@ -119,3 +120,41 @@ def test_a_path_constant_of_engine_follows_the_root_it_is_rebased_to_and_comes_b
             assert getattr(engine, name) == tmp_path / value.relative_to(here), name
     for name, value in named.items():
         assert getattr(engine, name) == value, name
+
+
+WRITTEN_IN_PART = "FAIL the checkout of the series at"
+RULE_LINE = "Rule: docs/decisions/series-01-export-is-the-only-writer.md"
+
+
+def test_an_export_that_stops_after_it_began_to_write_says_the_checkout_is_written_in_part_and_how_to_take_it_back(world, monkeypatch, capsys):
+    """Proves: a stop in the write phase of the export (here the HOOKS.json step, after the folders and SERIES were written) is raised again as it
+    came, and one failure line on stderr says that the checkout is written in part, with the commands that put it back (git status, git stash -u)."""
+    series, source, head = world
+    stop = engine.halt(engine.fail("HOOKS.json", "the step failed", "fix the step and run the export again", engine.R_SERIES),
+                       engine.command("export", "--source", "<source>", "--head", head))
+    monkeypatch.setattr(engine, "write_hooks_list", lambda pool=None: (_ for _ in ()).throw(SystemExit(stop)))
+    with pytest.raises(SystemExit) as raised:
+        engine.export_into(series, source, TAG, head, {OURS: FOLDER})
+    assert raised.value.code == stop, "the stop is the one the step raised, unchanged"
+    assert (series / FOLDER / "src" / OURS).is_file(), "the export did write before it stopped"
+    said = [line for line in capsys.readouterr().err.splitlines() if line.startswith(WRITTEN_IN_PART)]
+    assert len(said) == 1, said
+    line = said[0]
+    assert str(series) in line and "written in part" in line and "git status" in line and "git stash -u" in line
+    assert line.endswith(RULE_LINE)
+
+
+def test_an_export_that_stops_before_it_wrote_anything_does_not_say_the_checkout_is_written_in_part(world, monkeypatch, capsys):
+    """Proves: a stop before the first write (the patches of the folders cannot be made) is the stop it was, with no line about a checkout
+    written in part, and the checkout is as it was."""
+    series, source, head = world
+
+    def cannot_split(*args, **kwargs):
+        raise SystemExit("the patches of the folders cannot be made")
+
+    monkeypatch.setattr(engine.split, "folder_patches", cannot_split)
+    with pytest.raises(SystemExit) as raised:
+        engine.export_into(series, source, TAG, head, {OURS: FOLDER})
+    assert raised.value.code == "the patches of the folders cannot be made"
+    assert WRITTEN_IN_PART not in capsys.readouterr().err
+    assert not (series / FOLDER / "src").exists() and (series / "SERIES").read_text(encoding="utf-8") == ""
