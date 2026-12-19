@@ -44,15 +44,10 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
   answer, once and in the order they reached the guard (`StealthConnectFinish`): each transaction goes through the manager again, or is closed with the error of the lookup (a name that does not resolve ends the
   transaction; the CONNECT never falls back to the name). The lookup is the browser's own: `AsyncResolveNative` with the attributes of the
   connection info and the flags of `DnsAndConnectSocket::SetupDnsFlags` (refresh, family, the TRR mode of the transaction, ignore SOCKS DNS), and its
-  answer is the first address of the record, with no retry on another. The DNS a held transaction reports is the lookup of its origin: it starts when the transaction is
-  held (`StealthConnectHoldTransaction`; for the transaction that starts the lookup, when the lookup starts) and ends when the lookup
-  ends (`StealthConnectFinishTransactions`), and the first statement of `nsHttpTransaction::BootstrapTimings` (`StealthConnectKeepOriginDns`)
-  keeps those two times over the connection's, which are the lookup of the proxy's name. `domainLookupStart` and `domainLookupEnd` of
-  Navigation and Resource Timing read them, as for a user at the exit of the proxy, whose resolver looks up the origin. The lookup is kept
-  only from a connection that brings a connect phase (a connection already used hands an empty one, `HttpConnectionBase::HandOffConnectPhase`,
-  and the transaction then reports no lookup and no connect, as in Firefox), and only when it is whole: start and end set, the start not
-  after the end (`nsHttpTransaction::Restart` clears them). Behind a SOCKS proxy that is sent the address (not `TRANSPARENT_PROXY_RESOLVES_HOST`)
-  nothing is held and nothing is kept: the times are Mozilla's. The IPv6 address a name resolved to is written between brackets in the
+  answer is the first address of the record, with no retry on another. A held transaction writes no DNS time of its own: `nsHttpTransaction.cpp` and `nsHttpTransaction.h` carry no line of ours, and
+  `domainLookupStart` and `domainLookupEnd` of Navigation and Resource Timing are the times Mozilla sets (the prefetch of the channel and the socket transport),
+  with `nsHttpTransaction::BootstrapTimings` handing over the times of the connection to the proxy, as in Firefox. Behind a SOCKS proxy that is sent the address
+  (not `TRANSPARENT_PROXY_RESOLVES_HOST`) nothing is held: the times are Mozilla's. The IPv6 address a name resolved to is written between brackets in the
   authority of every tunnel (RFC 3986): the HTTP/2 `:authority` is joined by hand by Mozilla, so its hook line chooses the host and
   Mozilla's `NS_GenerateHostPort` writes it, called as it is with no port (the same function HTTP/1.1 gives the host to through
   `GenerateHostPort`): no copy of its brackets or of its zone cut is ours. An origin the
@@ -245,7 +240,7 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
   one without is the direct line), the forms the proxy accepts in a tunnel (`name`, `address`, `port80`), the families of the exit (`v4`, `v6`: the core measures the exit and sends them in the `road` of the command) and `udp`; a context that ended keeps its entry as its record said.
   The session resolver reads it through `StealthContextHasProxy` (an entry of the context, or `*` when it has none of its own, with a kind of proxy), and `StealthExitFamily` reads the families of an entry of a context's own that has a kind of proxy (the browser-wide proxy is never one: the exit of the launch is the declaration's, and its IPv4 the
   variable `STEALTHFOX_EXIT_HAS_NO_IPV4`, which the core writes and the engine reads in C++): the order of a DNS record, the address of a CONNECT, and the name of the DoH server: on an exit
-  without IPv4 the CONNECT names the server and the proxy filter of Juggler leaves the name to the proxy (`StealthTrrServerNameGoesToTheExit`, `nsIJugglerExitReflex.trrServerNameGoesToTheExit`). A malformed value counts as a proxy for every context
+  without IPv4 the CONNECT names the server and the proxy filter of Juggler leaves the name to the proxy (the answer of `StealthNameGoesToTheProxy` in `netwerk/base/StealthRoute.cpp` for the DoH server, a pure function of the entry of the road, asked through `nsIJugglerExitReflex.nameGoesToTheProxy`). A malformed value counts as a proxy for every context
   in the session resolver (no lookup goes to the system resolver, no channel goes out DIRECT) and as no entry for the exit families. The write order: turning
   on or changing, `network.trr.exclude-etc-hosts` and `network.trr.excluded-domains` first and the registry last, so the names and the families of a context are in place before the pref says the context is proxied; turning off, the registry goes first, then the other two. The
   provider (`network.trr.uri`, `network.trr.bootstrapAddr`) is the core's: the engine neither writes nor clears it, and turning DoH on while

@@ -24,7 +24,7 @@ measured is valid and takes what the retail sends to that kind of proxy; the DoH
 bootstrap address is IPv4; datagrams go only through a SOCKS5 relay of a line with UDP whole; an http:// request takes Mozilla's
 absolute form on an HTTP proxy only where the road refuses a tunnel to port 80.
 `StealthRoadFrom` reads the road of a context from the text of the registry of the roads, strictly: one malformed entry gives no road
-to any context; `StealthRoadOf` reads the registry from the pref `network.trr.stealth.roads`. Nothing calls `StealthRouteFor` yet.
+to any context; `StealthRoadOf` reads the registry from the pref `network.trr.stealth.roads`. `StealthRouteOfConnection` (`netwerk/protocol/http/StealthConnectTarget.cpp`, network/doh) calls `StealthRouteFor` for the road of the user context of a connection, and `StealthNameGoesToTheProxy` calls it for the entry of one record.
 
 ## Hooks in Mozilla files
 
