@@ -9,8 +9,9 @@ lists are main's, never the branch's. Three places hold it:
   1. gate.yml, job `gate` (both systems: the legs linux-x86_64 and win-x86_64, which already have the core installed, so no job is added): the rows of the core's registry
      of MAIN for this system that are DUE in the core under test (the fix commit is an ancestor of it: `git merge-base --is-ancestor` on a clone with the whole history),
      read from the file (no list written here), run with pytest against the core at the commit of the installed wheel, from a folder that has the core at core/ so that every
-     node id and every junit classname is core/tests/...: a wrapper test with the same path cannot stand for a core id. Kept as the part `junitpart-regressions-core-<leg>`
-     (a `junit-*` name would be a kind the named hook tests judge refuses);
+     node id and every junit classname is core/tests/...: a wrapper test with the same path cannot stand for a core id. A row that the core under test renamed (a row of
+     its own registry whose `replaced.old` is the row's test) runs under its new name, by the heir rule of the checker of the core's main (`_valid_heir`), the rule the
+     verdict judges it by. Kept as the part `junitpart-regressions-core-<leg>` (a `junit-*` name would be a kind the named hook tests judge refuses);
   2. hook-tests-judge.yml, the job the publish waits for: the checkers of main (the core's `scripts/`, the core's, the wrapper's and the series' registry of main), the run's
      junit in one folder per system, the three histories a row is due in (`--due-in`: the core at core_ref, the wrapper at wrapper_commit, the series at this commit), and
      `ci_regressions.py candidate` once per system over all the registries (the core's with the prefix core/). A `required` registry that main does not have is red (the core's and
@@ -52,6 +53,33 @@ def step_named(job: dict, start: str) -> dict:
 def heredoc(run: str, tag: str) -> str:
     """The python of the `<<'PY'` block of a step, as the shell hands it to python."""
     return run.split("<<'%s'\n" % tag, 1)[1].split("\n%s\n" % tag, 1)[0] + "\n"
+
+
+# A stand-in for the checker of the core's main (scripts/ci_regressions.py), with the two names the gate's step imports and their contract: load_registry gives
+# (rows or None, problems); _valid_heir gives (heir, None) for the valid heir of a row of main, (None, reason) for a replacement the rule refuses, (None, None) when the
+# row is still there or nothing replaces it. The rule itself is the core's and is tested there; here it is the gate that is tested, on what the rule answers.
+STAND_IN_CHECKER = '''import json
+
+
+def load_registry(path, label=None):
+    try:
+        data = json.load(open(path, encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return None, ["%s: %s" % (label or path, exc)]
+    return [r for r in data if isinstance(r, dict)], []
+
+
+def _valid_heir(old, rows):
+    if any(r.get("test") == old.get("test") for r in rows):
+        return None, None
+    heir = next((r for r in rows if isinstance(r.get("replaced"), dict) and r["replaced"].get("old") == old.get("test")), None)
+    if heir is None:
+        return None, None
+    same = lambda row: {k: v for k, v in row.items() if k not in ("test", "replaced")}
+    if same(old) != same(heir):
+        return None, "the row that replaces %s also changed another field" % old.get("test")
+    return heir, None
+'''
 
 
 def cases() -> list:
@@ -166,6 +194,7 @@ def cases() -> list:
     # the ids, as the step's own python makes them, over a core of two commits (the second adds a test file) and a registry of rows with every kind of fix
     code = heredoc(run, "PY") if "<<'PY'" in run else ""
     seen, notdue, bad = {}, "", {}
+    renamed_run, renamed_bad = None, {}
     if code and shutil.which("git"):
         with tempfile.TemporaryDirectory() as tmp:
             core = Path(tmp) / "core"
@@ -206,10 +235,37 @@ def cases() -> list:
                         row("tests/test_old.py::test_y", "oss-invisible/playwright@" + "a" * 40),
                         row("tests/test_gone.py::test_x", "oss-invisible/playwright@" + "b" * 40)]
             reg = Path(tmp) / "regressions.json"
+            under = Path(tmp) / "regressions-under-test.json"
+            judge = Path(tmp) / "judge"
+            judge.mkdir()
+            (judge / "ci_regressions.py").write_text(STAND_IN_CHECKER, encoding="utf-8")
 
-            def ids(rows, system="linux"):
+            def ids(rows, system="linux", under_rows=None, judge_dir=judge):
+                # the registry of the core under test is main's own unless the case says otherwise (a core that renamed nothing)
                 reg.write_text(json.dumps(rows), encoding="utf-8")
-                return subprocess.run([sys.executable, "-c", code, str(reg), str(core), new], capture_output=True, text=True, env=dict(os.environ, LEG_OS=system))
+                under.write_text(json.dumps(rows if under_rows is None else under_rows), encoding="utf-8")
+                return subprocess.run([sys.executable, "-c", code, str(reg), str(core), new, str(under), str(judge_dir)], capture_output=True, text=True,
+                                      env=dict(os.environ, LEG_OS=system, PYTHONDONTWRITEBYTECODE="1"))
+            # A ROW THAT THE CORE UNDER TEST RENAMED (candidate 50440682521, gate-only 50449689692: four rows of main's registry that the core under test had renamed, each
+            # declared by a row with `replaced.old`, ran under their old names and were `ERROR: not found`). Main's registry has: a row the core renamed (fix in the core); a row
+            # whose fix is elsewhere that the core renamed into a file the core has while its old file is gone (due by the file of its new name); a row the core has neither
+            # under its name nor as a `replaced.old` (it runs under its own name, so pytest finds nothing and it is red); a row whose replacement also changed another field
+            # (refused by the checker's rule: it runs under its own name, and the step says why).
+            def replaced(test, old_row, **other):
+                return dict(old_row, test=test, replaced={"old": old_row["test"], "why": "renamed", "pr": "oss-invisible/core#1"}, **other)
+            moved = row("tests/test_old.py::test_x", "oss-invisible/core@" + old)
+            moved_elsewhere = row("tests/test_gone.py::test_y", "oss-invisible/playwright@" + "d" * 40)
+            vanished = row("tests/test_vanished.py::test_x", "oss-invisible/core@" + old)
+            refused_row = row("tests/test_old.py::test_z", "oss-invisible/core@" + old)
+            heir_rows = [replaced("tests/test_new.py::test_x", moved), replaced("tests/test_new.py::test_y", moved_elsewhere),
+                         replaced("tests/test_new.py::test_z", refused_row, defect="another defect")]
+            renamed_run = ids([moved, moved_elsewhere, vanished, refused_row], under_rows=heir_rows)
+            no_rule = judge.parent / "judge-without-the-rule"
+            no_rule.mkdir()
+            (no_rule / "ci_regressions.py").write_text(STAND_IN_CHECKER.replace("def _valid_heir(", "def _another_rule("), encoding="utf-8")
+            renamed_bad = {"no rule": ids([moved], under_rows=heir_rows, judge_dir=no_rule)}
+            renamed_bad["unreadable"] = subprocess.run([sys.executable, "-c", code, str(reg), str(core), new, str(Path(tmp) / "no-such-registry.json"), str(judge)],
+                                                       capture_output=True, text=True, env=dict(os.environ, LEG_OS="linux", PYTHONDONTWRITEBYTECODE="1"))
             for system in ("linux", "windows"):
                 done = ids(registry, system)
                 seen[system] = done.stdout.split() if done.returncode == 0 else None
@@ -232,6 +288,21 @@ def cases() -> list:
         and bad["not pytest"].returncode != 0 and "not a pytest id of the core" in bad["not pytest"].stderr
         and bad["no fix"].returncode != 0 and "has no fix commit" in bad["no fix"].stderr
         and bad["not in the core"].returncode == 0 and bad["not in the core"].stdout.strip() == "" and "not due" in bad["not in the core"].stderr)
+    said = renamed_run.stderr if renamed_run is not None else ""
+    add("regressions, gate: a row that the core under test renamed runs under its new name: the step reads the registry of the core under test and the checker of the core's "
+        "main, whose heir rule (`_valid_heir`, the verdict's) gives the row's new name, and says so; a row the core has neither under its name nor as a valid `replaced.old` "
+        "runs under its own name (pytest finds nothing: red); a checker without the rule, or a registry of the core under test that cannot be read, stops the step (%s)"
+        % (renamed_run.stdout.split() if renamed_run is not None else None),
+        'git -C "$home/core" show "$commit:ci/regressions.json" > "$home/regressions-under-test.json"' in run
+        and 'git -C "$home/core" show "$CORE_MAIN:scripts/$f"' in run and "for f in ci_regressions.py ci_skips.py" in run
+        and renamed_run is not None and renamed_run.returncode == 0
+        and renamed_run.stdout.split() == ["core/tests/test_new.py::test_x", "core/tests/test_new.py::test_y", "core/tests/test_vanished.py::test_x", "core/tests/test_old.py::test_z"]
+        and "tests/test_old.py::test_x: replaced by tests/test_new.py::test_x in the core under test" in said
+        and "tests/test_gone.py::test_y: replaced by tests/test_new.py::test_y in the core under test" in said
+        and "tests/test_old.py::test_z: runs under its own name: " in said and "replaced by tests/test_new.py::test_z" not in said and "test_vanished" not in said
+        and renamed_bad["no rule"].returncode != 0 and "has no _valid_heir" in renamed_bad["no rule"].stderr and renamed_bad["no rule"].stdout.strip() == ""
+        and renamed_bad["unreadable"].returncode != 0 and "the registry of the core under test cannot be read" in renamed_bad["unreadable"].stderr
+        and renamed_bad["unreadable"].stdout.strip() == "")
 
     # ------------------------------------------------------------------------------------------------------------------ 2. the final verdict
     judge = load("hook-tests-judge.yml")["jobs"]["judge"]
@@ -455,6 +526,12 @@ def test_the_series_rows_run_on_each_system_and_reach_the_candidates_verdict():
 def test_the_checker_is_given_the_renames_of_each_registry():
     """The checker of main judged each row by its name in main's registry alone: a row that a branch renames or moves was a row without a result, red."""
     _the_case("regressions, verdict: THE CHECKER IS GIVEN `--renames MAIN=BRANCH` FOR EACH REGISTRY add() ADDED")
+
+
+def test_a_row_the_core_under_test_renamed_runs_under_its_new_name_in_the_gate():
+    """Candidate 50440682521 and gate-only 50449689692: the gate ran the core's rows by their names in main's registry alone, and four rows that the core under test had
+    renamed (each declared by a row with `replaced.old`) were `ERROR: not found`, so the job `gate` was red on rows the verdict judges by their new names."""
+    _the_case("regressions, gate: a row that the core under test renamed runs under its new name")
 
 
 def verdict_runs(vrun: str) -> bool:
