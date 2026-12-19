@@ -3286,7 +3286,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/locale-time/timezone|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthDocumentLanguage.cpp\"] # STEALTH-HOOK(fingerpri|fa0131e7d93b",
+   "key": "H|fingerprint/locale-time/timezone|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [|f97a91a90bd8",
    "folder": "fingerprint/locale-time/timezone",
    "file": "dom/base/test/gtest/moz.build",
    "hunk": 1,
@@ -3374,6 +3374,38 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/locale-time/workers|dom/workers/RuntimeService.cpp||2e8f0aa2c186",
+   "folder": "fingerprint/locale-time/workers",
+   "file": "dom/workers/RuntimeService.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/locale-time/workers|dom/workers/RuntimeService.cpp|bool RuntimeService::ScheduleWorker(WorkerPrivate& aWorkerPrivate) {|63a3bf23098d",
+   "folder": "fingerprint/locale-time/workers",
+   "file": "dom/workers/RuntimeService.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/locale-time/workers|dom/workers/RuntimeService.cpp|Maybe<nsCString> RuntimeService::GetHangingWorkersInfo() {|c4ead0e297ad",
+   "folder": "fingerprint/locale-time/workers",
+   "file": "dom/workers/RuntimeService.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/locale-time/workers|dom/workers/RuntimeService.h|class RuntimeService final : public nsIObserver {|0c9af010f33d",
+   "folder": "fingerprint/locale-time/workers",
+   "file": "dom/workers/RuntimeService.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp||8d46d9b678ce",
    "folder": "fingerprint/locale-time/workers",
    "file": "dom/workers/WorkerPrivate.cpp",
@@ -3404,6 +3436,14 @@
    "folder": "fingerprint/locale-time/workers",
    "file": "dom/workers/WorkerPrivate.cpp",
    "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/locale-time/workers|dom/workers/moz.build|UNIFIED_SOURCES += [|73eaa5e62596",
+   "folder": "fingerprint/locale-time/workers",
+   "file": "dom/workers/moz.build",
+   "hunk": 1,
    "churn": 0,
    "which": []
   },
@@ -6431,6 +6471,14 @@
    "which": []
   },
   {
+   "key": "H|network/doh|netwerk/dns/nsHostRecord.h|class nsHostRecord : public mozilla::LinkedListElement<RefPtr<nsHostRecord>>,|afac01580a48",
+   "folder": "network/doh",
+   "file": "netwerk/dns/nsHostRecord.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp||5fb976a2ec69",
    "folder": "network/doh",
    "file": "netwerk/dns/nsHostResolver.cpp",
@@ -6441,7 +6489,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|nsresult nsHostResolver::ResolveHost(const nsACString& aHost,|b7e51f972709",
+   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|void nsHostResolver::FireCallbacks(const CallbackArray& aCallbacks,|017580026194",
    "folder": "network/doh",
    "file": "netwerk/dns/nsHostResolver.cpp",
    "hunk": 2,
@@ -6449,7 +6497,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|void nsHostResolver::DetachCallback(|394034bf24cf",
+   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|nsresult nsHostResolver::ResolveHost(const nsACString& aHost,|b7e51f972709",
    "folder": "network/doh",
    "file": "netwerk/dns/nsHostResolver.cpp",
    "hunk": 3,
@@ -6457,7 +6505,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|void nsHostResolver::AddToEvictionQ(nsHostRecord* rec) {|99f23c3550ce",
+   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|void nsHostResolver::DetachCallback(|394034bf24cf",
    "folder": "network/doh",
    "file": "netwerk/dns/nsHostResolver.cpp",
    "hunk": 4,
@@ -6465,14 +6513,30 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|nsHostResolver::LookupStatus nsHostResolver::CompleteLookupLocked(|4978974b526b",
+   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|void nsHostResolver::AddToEvictionQ(nsHostRecord* rec) {|99f23c3550ce",
    "folder": "network/doh",
    "file": "netwerk/dns/nsHostResolver.cpp",
    "hunk": 5,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|nsHostResolver::LookupStatus nsHostResolver::CompleteLookupLocked(|4978974b526b",
+   "folder": "network/doh",
+   "file": "netwerk/dns/nsHostResolver.cpp",
+   "hunk": 6,
    "churn": 1,
    "which": [
     "158"
    ]
+  },
+  {
+   "key": "H|network/doh|netwerk/dns/nsHostResolver.h|class nsHostResolver : public nsISupports, public AHostResolver {|afac01580a48",
+   "folder": "network/doh",
+   "file": "netwerk/dns/nsHostResolver.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/ipc/PSocketProcess.ipdl|parent:|69a0141a902b",
@@ -6925,6 +6989,16 @@
    "churn": 1,
    "which": [
     "152"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.h|class nsHttpConnectionMgr final : public HttpConnectionMgrShell,|02f37bf28197",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionMgr.h",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
    ]
   },
   {

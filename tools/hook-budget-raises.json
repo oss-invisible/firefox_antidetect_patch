@@ -614,5 +614,25 @@
   "decided_by": "the pm, hook lines and diff of the source read and approved 2026-12-19 (source 6841772c1f..e0c53103a3, rebased onto e77/h3road-c16 as 2dd999fb82..d82feeadc8), raise granted with the export of D4 for the 77",
   "date": "2026-12-19",
   "test": "gtest:StealthTRRWarm.TheMarkedChannelOnlyWarmsItsConnectionAndMakesNoTransaction"
+ },
+ {
+  "file": "dom/base/test/gtest/moz.build",
+  "from": 1,
+  "to": 3,
+  "folder": "fingerprint/locale-time/timezone",
+  "reason": "the registration of the gtest of the zone of a container: a UNIFIED_SOURCES line of ours gets TestStealthContainerTimezone.cpp and a LOCAL_INCLUDES line gets /dom/workers, where the header it tests (StealthContainerTimezone.h) lives; a gtest of ours is built only by a line of moz.build; two registration lines, no logic",
+  "decided_by": "the pm, hook lines and diff of the source read and approved 2026-12-19 (d5-77, source db717cd1fb..e921b0b04a, cherry-picked onto e77/final3 as 9c02e209e0..dd66b2bfb4), raise granted with the export of the final 3 of the 77",
+  "date": "2026-12-19",
+  "test": "gtest:StealthContainerTimezone.AnIdMatchesWholeOrNotAtAll"
+ },
+ {
+  "file": "netwerk/dns/nsHostResolver.cpp",
+  "from": 6,
+  "to": 7,
+  "folder": "network/doh",
+  "reason": "the first statement of nsHostResolver::Init hands the resolver to the observer of the containers that are removed (StealthSessionClosedObserve, StealthSessionResolver.cpp): on contextual-identity-deleted the lookups of that container end; one call, no logic",
+  "decided_by": "the pm, hook lines and diff of the source read and approved 2026-12-19 (D9, source 56e3ec3ca6..a6c3f5412a on e77/final3), three new hook lines granted, the friend of nsHostRecord.h asked by the pm in place of a derived struct",
+  "date": "2026-12-19",
+  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedDoesNotStartAndTheOneOfAContainerThatStaysDoes"
  }
 ]
