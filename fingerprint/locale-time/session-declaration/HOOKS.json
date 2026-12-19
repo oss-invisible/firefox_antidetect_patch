@@ -1,5 +1,22 @@
 [
  {
+  "file": "dom/base/Navigator.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"mozilla/dom/StealthSessionDeclaration.h\"  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)",
+  "test": "wrapper:tests/test_context_locale_e2e.py::test_a_popup_read_at_once_and_its_worker_speak_the_language_of_the_context_that_opened_it"
+ },
+ {
+  "file": "dom/base/Navigator.cpp",
+  "function": "void Navigator::GetLanguages(nsTArray<nsString>& aLanguages) {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "    const nsCString& languageOverride = StealthDeclaredLanguageOverride(this, bc->Top()->GetLanguageOverride());  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)",
+  "removed": "    const nsCString& languageOverride = bc->Top()->GetLanguageOverride();",
+  "test": "wrapper:tests/test_context_locale_e2e.py::test_a_popup_read_at_once_and_its_worker_speak_the_language_of_the_context_that_opened_it"
+ },
+ {
   "file": "dom/base/moz.build",
   "function": "EXPORTS.mozilla.dom += [",
   "kind": "add",
@@ -34,6 +51,14 @@
   "exception": "the two arguments of xpc::InitGlobalObjectOptions in CreateNativeGlobalForInner are the document's context language and zone, or the session's when the context carries none, including a document with no BrowsingContext. Mozilla's expressions dereference the context, no add-only form can substitute a value for them or stop their evaluation (arguments are evaluated before any callee of ours), and a hook before the statement cannot skip it.",
   "reason_kind": "expression",
   "pm": "approvato"
+ },
+ {
+  "file": "dom/base/test/gtest/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"TestStealthContainerLanguage.cpp\"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)",
+  "test": "gtest:StealthContainerLanguage.AWorkerWithNoOwnerLanguageTakesItsContainersLanguage"
  },
  {
   "file": "dom/base/test/gtest/moz.build",

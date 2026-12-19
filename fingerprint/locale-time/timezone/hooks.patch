@@ -114,13 +114,13 @@ index 8d5870ae7c2d09a637e5230780a8cd62fece1e2e..eb001affdb0c0f210ad2387505a3ee0a
  
    void AppendAutoFocusCandidateToTopDocument(Element* aAutoFocusCandidate);
 diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
-index 784cb675a30d1552276f5f2f7a9aae0cd2cc36b3..569289b06eb94d5a65af740c742f42496f4c0b35 100644
+index 9a2b9f8c52f43ce76502d01f833d4d0576478c02..5f298691b4d4ff8193008bb89f4f3f2c6c23fd9e 100644
 --- a/dom/base/test/gtest/moz.build
 +++ b/dom/base/test/gtest/moz.build
-@@ -14,12 +14,15 @@ UNIFIED_SOURCES += [
-     "TestXPathGenerator.cpp",
+@@ -15,12 +15,15 @@ UNIFIED_SOURCES += [
  ]
  UNIFIED_SOURCES += ["TestStealthCallerObject.cpp"]  # STEALTH-HOOK(automation/hybrid-xrays)
+ UNIFIED_SOURCES += ["TestStealthContainerLanguage.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)
 +UNIFIED_SOURCES += ["TestStealthContainerTimezone.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)
  UNIFIED_SOURCES += ["TestStealthDocumentLanguage.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)
  UNIFIED_SOURCES += ["TestStealthHardwareConcurrency.cpp"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)

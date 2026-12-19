@@ -142,6 +142,27 @@ nsIDNSService::DNSFlags StealthConnectDnsFlags(uint32_t aCaps, bool aIPv4Disable
   return flags;
 }
 
+nsTArray<StealthConnectAsk> StealthConnectAsks(uint32_t aCaps, bool aIPv4Disabled, bool aIPv6Disabled, bool aPerFamily, bool aIPv6Off) {
+  const nsIDNSService::DNSFlags flags = StealthConnectDnsFlags(aCaps, aIPv4Disabled, aIPv6Disabled);
+  nsTArray<StealthConnectAsk> asks;
+  // The families the prefetch of the channel asks for (nsHttpChannel.cpp:8588-8591, the arguments of PrefetchHighPerFamily): the A lookup
+  // unless IPv4 is disabled, the AAAA one unless IPv6 is disabled or off. StealthConnectDnsFlags never has both disabled, so flags has at
+  // most one of RESOLVE_DISABLE_IPV4 and RESOLVE_DISABLE_IPV6.
+  const bool ipv4 = !(flags & nsIDNSService::RESOLVE_DISABLE_IPV4);
+  const bool ipv6 = !(flags & nsIDNSService::RESOLVE_DISABLE_IPV6) && !aIPv6Off;
+  if (!aPerFamily || (!ipv4 && !ipv6)) {
+    asks.AppendElement(StealthConnectAsk{flags, StealthConnectFamily::kBoth});
+    return asks;
+  }
+  if (ipv4) {
+    asks.AppendElement(StealthConnectAsk{flags | nsIDNSService::RESOLVE_DISABLE_IPV6, StealthConnectFamily::kIPv4});
+  }
+  if (ipv6) {
+    asks.AppendElement(StealthConnectAsk{flags | nsIDNSService::RESOLVE_DISABLE_IPV4, StealthConnectFamily::kIPv6});
+  }
+  return asks;
+}
+
 nsCString StealthConnectTrrLiteral(bool aFound, const nsACString& aBootstrap) {
   // The pref is the address of the server: anything that is not one is no address, and the CONNECT names the server.
   return aFound && StealthConnectIsLiteral(aBootstrap) ? nsCString(aBootstrap) : nsCString();
@@ -169,81 +190,176 @@ bool StealthConnectSettleTrrServer(nsHttpConnectionInfo* aCi) {
 
 namespace {
 
-// The listener of one lookup of the origin. It lives while the DNS service holds it; its answer goes into the connection info and
-// then to the function the caller gave.
+// One lookup of the origin of a connection info, or one lookup for each family (StealthConnectAsks). Each lookup has a listener of its own
+// (StealthConnectAnswer) that says which one ended; the lookup ends, and its answer goes into the connection info and then to the function the
+// caller gave, when the last of them has ended, as the one lookup of both families ended when its A and its AAAA had ended. It lives while the
+// DNS service holds a listener of it.
 //
 // The route is taken once, at the start: the road of the proxy the connection info carries, even if the registry changes while the lookup
 // runs.
-class StealthConnectLookup final : public nsIDNSListener {
+class StealthConnectLookup final {
  public:
-  NS_DECL_THREADSAFE_ISUPPORTS
-  NS_DECL_NSIDNSLISTENER
+  NS_INLINE_DECL_THREADSAFE_REFCOUNTING(StealthConnectLookup)
 
   StealthConnectLookup(nsHttpConnectionInfo* aCi, std::function<void(nsresult)>&& aDone)
       : mCi(aCi), mDone(std::move(aDone)) {}
 
-  nsresult Start(uint32_t aCaps) {
-    nsresult rv;
-    nsCOMPtr<nsIDNSService> dns = mozilla::components::DNS::Service(&rv);
-    NS_ENSURE_SUCCESS(rv, rv);
-    mRoute = StealthRouteOfConnection(mCi);
-    StealthConnectLiteral& target = mCi->StealthConnectLiteralOf();
-    target.mState = StealthConnectState::kResolving;
-    rv = dns->AsyncResolveNative(mCi->GetOrigin(), nsIDNSService::RESOLVE_TYPE_DEFAULT,
-                                 StealthConnectDnsFlags(aCaps, mCi->GetIPv4Disabled(), mCi->GetIPv6Disabled()), nullptr,
-                                 this, GetCurrentSerialEventTarget(), mCi->GetOriginAttributes(), getter_AddRefs(mRequest));
-    if (NS_FAILED(rv)) {
-      mRequest = nullptr;
-      target.mState = StealthConnectState::kNone;
-    }
-    return rv;
-  }
+  nsresult Start(uint32_t aCaps);
+  void OnAnswer(size_t aIndex, nsIDNSRecord* aRec, nsresult aStatus);
 
  private:
   ~StealthConnectLookup() = default;
 
+  void Finish();
+
+  // One lookup: its request while it runs, and its answer once it ended.
+  struct Pending {
+    nsCOMPtr<nsICancelable> mRequest;
+    bool mEnded = false;
+    nsresult mStatus = NS_OK;
+    nsCOMPtr<nsIDNSAddrRecord> mRecord;
+  };
+  static constexpr size_t kMaxLookups = 2;
+
   RefPtr<nsHttpConnectionInfo> mCi;
   std::function<void(nsresult)> mDone;
-  nsCOMPtr<nsICancelable> mRequest;
+  Pending mPending[kMaxLookups];
+  size_t mCount = 0;
+  bool mFinished = false;
   StealthRoute mRoute;
 };
 
-NS_IMPL_ISUPPORTS(StealthConnectLookup, nsIDNSListener)
+// The listener of one lookup of a StealthConnectLookup.
+class StealthConnectAnswer final : public nsIDNSListener {
+ public:
+  NS_DECL_THREADSAFE_ISUPPORTS
+  NS_DECL_NSIDNSLISTENER
 
-// The address the CONNECT names: the first one of the record, in the order of the record, of a family the exit of the context has
-// (StealthContextHasIPv4, StealthContextHasIPv6). The rule is StealthNextAddrOfTheExit's: the lookup asks for A and AAAA as the retail does, so the record
-// can hold both, and the retail connects to the first address its host can reach. A record with no address is a name that does not
-// resolve; a record whose addresses are all of a family the exit does not have is a connection that is refused
-// (StealthNextAddrOfTheExit says it), as the retail refuses a name that has only an AAAA record on a host with no IPv6.
-nsresult ChooseConnectAddress(nsIDNSAddrRecord* aRecord, bool aExitHasIPv4, bool aExitHasIPv6, nsACString& aHost) {
-  NetAddr addr;
-  nsresult rv = StealthNextAddrOfTheExit(aRecord, 0, aExitHasIPv4, aExitHasIPv6, &addr);
-  if (rv == NS_ERROR_CONNECTION_REFUSED) {
-    return rv;
-  }
-  if (NS_FAILED(rv)) {
-    return NS_ERROR_UNKNOWN_HOST;
-  }
-  char buf[kIPv6CStrBufSize];
-  if (!addr.ToStringBuffer(buf, sizeof(buf))) {
-    return NS_ERROR_UNKNOWN_HOST;
-  }
-  aHost.Assign(buf);
+  StealthConnectAnswer(StealthConnectLookup* aLookup, size_t aIndex) : mLookup(aLookup), mIndex(aIndex) {}
+
+ private:
+  ~StealthConnectAnswer() = default;
+
+  RefPtr<StealthConnectLookup> mLookup;
+  const size_t mIndex;
+};
+
+NS_IMPL_ISUPPORTS(StealthConnectAnswer, nsIDNSListener)
+
+NS_IMETHODIMP
+StealthConnectAnswer::OnLookupComplete(nsICancelable* aRequest, nsIDNSRecord* aRec, nsresult aStatus) {
+  mLookup->OnAnswer(mIndex, aRec, aStatus);
   return NS_OK;
 }
 
-NS_IMETHODIMP
-StealthConnectLookup::OnLookupComplete(nsICancelable* aRequest, nsIDNSRecord* aRec, nsresult aStatus) {
-  RefPtr<StealthConnectLookup> keepAlive(this);
-  mRequest = nullptr;
+nsresult StealthConnectLookup::Start(uint32_t aCaps) {
+  nsresult rv;
+  nsCOMPtr<nsIDNSService> dns = mozilla::components::DNS::Service(&rv);
+  NS_ENSURE_SUCCESS(rv, rv);
+  mRoute = StealthRouteOfConnection(mCi);
+  StealthConnectLiteral& target = mCi->StealthConnectLiteralOf();
+  target.mState = StealthConnectState::kResolving;
+  const nsTArray<StealthConnectAsk> asks =
+      StealthConnectAsks(aCaps, mCi->GetIPv4Disabled(), mCi->GetIPv6Disabled(), StaticPrefs::network_http_happy_eyeballs_enabled(),
+                         StaticPrefs::network_dns_disableIPv6());
+  MOZ_ASSERT(!asks.IsEmpty() && asks.Length() <= kMaxLookups);
+  mCount = asks.Length();
+  for (size_t i = 0; i < mCount; ++i) {
+    RefPtr<StealthConnectAnswer> answer = new StealthConnectAnswer(this, i);
+    rv = dns->AsyncResolveNative(mCi->GetOrigin(), nsIDNSService::RESOLVE_TYPE_DEFAULT, asks[i].mFlags, nullptr, answer,
+                                 GetCurrentSerialEventTarget(), mCi->GetOriginAttributes(), getter_AddRefs(mPending[i].mRequest));
+    if (NS_FAILED(rv)) {
+      // The lookup did not start, and aDone will not run: the ones that did start are dropped, and their answers are not waited for.
+      mFinished = true;
+      for (size_t j = 0; j < i; ++j) {
+        if (mPending[j].mRequest) {
+          mPending[j].mRequest->Cancel(NS_ERROR_ABORT);
+        }
+        mPending[j].mRequest = nullptr;
+      }
+      mPending[i].mRequest = nullptr;
+      target.mState = StealthConnectState::kNone;
+      return rv;
+    }
+  }
+  return NS_OK;
+}
 
-  nsresult rv = aStatus;
+// The address the CONNECT names: the first one of the records, in their order, of a family the exit of the context has
+// (StealthContextHasIPv4, StealthContextHasIPv6). The rule is StealthNextAddrOfTheExit's: the lookups ask for A and AAAA as the retail does, so the
+// records can hold both, and the retail connects to the first address its host can reach. No record with an address is a name that does not
+// resolve; records whose addresses are all of a family the exit does not have are a connection that is refused
+// (StealthNextAddrOfTheExit says it), as the retail refuses a name that has only an AAAA record on a host with no IPv6.
+nsresult ChooseConnectAddress(const nsTArray<nsCOMPtr<nsIDNSAddrRecord>>& aRecords, bool aExitHasIPv4, bool aExitHasIPv6, nsACString& aHost) {
+  bool refused = false;
+  for (const nsCOMPtr<nsIDNSAddrRecord>& record : aRecords) {
+    NetAddr addr;
+    nsresult rv = StealthNextAddrOfTheExit(record.get(), 0, aExitHasIPv4, aExitHasIPv6, &addr);
+    if (rv == NS_ERROR_CONNECTION_REFUSED) {
+      refused = true;
+      continue;
+    }
+    if (NS_FAILED(rv)) {
+      continue;
+    }
+    char buf[kIPv6CStrBufSize];
+    if (!addr.ToStringBuffer(buf, sizeof(buf))) {
+      return NS_ERROR_UNKNOWN_HOST;
+    }
+    aHost.Assign(buf);
+    return NS_OK;
+  }
+  return refused ? NS_ERROR_CONNECTION_REFUSED : NS_ERROR_UNKNOWN_HOST;
+}
+
+void StealthConnectLookup::OnAnswer(size_t aIndex, nsIDNSRecord* aRec, nsresult aStatus) {
+  RefPtr<StealthConnectLookup> keepAlive(this);
+  if (mFinished || aIndex >= mCount) {
+    return;
+  }
+  Pending& pending = mPending[aIndex];
+  pending.mRequest = nullptr;
+  pending.mEnded = true;
+  pending.mStatus = aStatus;
+  if (NS_SUCCEEDED(aStatus)) {
+    pending.mRecord = do_QueryInterface(aRec);
+  }
+  for (size_t i = 0; i < mCount; ++i) {
+    if (!mPending[i].mEnded) {
+      return;
+    }
+  }
+  Finish();
+}
+
+void StealthConnectLookup::Finish() {
+  mFinished = true;
+
+  // The lookups end with what one lookup of both families ended with: success when one of the records came, and the error of the lookups
+  // otherwise (a name that the DoH server answered for is that one, the AAAA lookup's status after it, as TRRQuery::CompleteLookup has it).
+  bool succeeded = false;
+  nsresult failure = mPending[mCount - 1].mStatus;
+  for (size_t i = 0; i < mCount; ++i) {
+    if (NS_SUCCEEDED(mPending[i].mStatus)) {
+      succeeded = true;
+    } else if (mPending[i].mStatus == NS_ERROR_DEFINITIVE_UNKNOWN_HOST) {
+      failure = NS_ERROR_DEFINITIVE_UNKNOWN_HOST;
+    }
+  }
+  nsresult rv = succeeded ? NS_OK : failure;
   nsAutoCString host;
   // Where the proxy is told the name (the road sends it) the lookup served the DNS phase of the page and its answer is not used: the literal
   // stays empty and the CONNECT names the origin. Otherwise the answer is the address of the CONNECT, of a family the road gives.
   if (NS_SUCCEEDED(rv) && !mRoute.mNameToProxy) {
-    nsCOMPtr<nsIDNSAddrRecord> addrRecord = do_QueryInterface(aRec);
-    rv = addrRecord ? ChooseConnectAddress(addrRecord, mRoute.mAddressV4, mRoute.mAddressV6, host) : NS_ERROR_UNKNOWN_HOST;
+    // The order of the record of one lookup of both families: the AAAA addresses and then the A ones (merge_rrset, TRRQuery.cpp:19-36);
+    // the lookups of a family are made A first, so the last one is the first.
+    nsTArray<nsCOMPtr<nsIDNSAddrRecord>> records;
+    for (size_t i = mCount; i > 0; --i) {
+      if (mPending[i - 1].mRecord) {
+        records.AppendElement(mPending[i - 1].mRecord);
+      }
+    }
+    rv = ChooseConnectAddress(records, mRoute.mAddressV4, mRoute.mAddressV6, host);
     // A record without an address is a name that does not resolve, whatever the service called it.
     if (NS_SUCCEEDED(rv) && !StealthConnectIsLiteral(host)) {
       rv = NS_ERROR_UNKNOWN_HOST;
@@ -264,7 +380,6 @@ StealthConnectLookup::OnLookupComplete(nsICancelable* aRequest, nsIDNSRecord* aR
   if (done) {
     done(rv);
   }
-  return NS_OK;
 }
 
 }  // namespace
@@ -324,6 +439,19 @@ bool StealthPreferIPv4ForTheExit(const nsHttpConnectionInfo* aCi, bool aMozilla)
     return !StealthContextHasIPv6(aCi->GetOriginAttributes().mUserContextId);
   }
   return aMozilla;
+}
+
+bool StealthHttpsRecordChecksTheCname(const nsHttpConnectionInfo* aCi, nsAHttpTransaction* aTrans, bool aMozilla) {
+  // The pref is the one the prefetch of the channel reads (nsHttpChannel.cpp:8583) and the one of the lookups of the CONNECT
+  // (StealthConnectAsks): where it is on, the lookups of the origin are per family and the user at home has no check of the CNAME.
+  if (!aMozilla || !StaticPrefs::network_http_happy_eyeballs_enabled() || !SessionDoHResolvesTheOriginOf(aCi)) {
+    return aMozilla;
+  }
+  // The request that has no Happy Eyeballs at home with the pref on, as canUseHappyEyeballs says (nsHttpChannel.cpp:8370-8373): an upgrade or a
+  // WebTransport session with the pref of the upgrade off. The channel sets the Upgrade header of the request head (nsHttpChannel.cpp:2040-2041)
+  // and mIsForWebTransport (:2222) before it makes the transaction, and Init sets the head (nsHttpTransaction.cpp:268) before the resolver.
+  nsHttpTransaction* trans = aTrans ? aTrans->QueryHttpTransaction() : nullptr;
+  return trans && (trans->IsWebsocketUpgrade() || trans->IsForWebTransport()) && !StaticPrefs::network_http_happy_eyeballs_upgrade_enabled();
 }
 
 nsresult StealthConnectResolve(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::function<void(nsresult)>&& aDone) {

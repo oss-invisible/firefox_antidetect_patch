@@ -23,6 +23,7 @@ namespace mozilla::dom {
 
 class BrowsingContext;
 class Document;
+class Navigator;
 
 /**
  * STEALTHFOX (firefox-50): the ONE reader of the time zone and the language a
@@ -33,9 +34,18 @@ class Document;
  * LanguageOverride fields: synchronised to every process, seeded in the parent
  * from the session's `juggler.timezone.override` / `juggler.locale.override`
  * (BrowsingContext::Attach), and replaced per context when a client sets a
- * context's own zone or language. When the field is empty, or there is no
- * context to ask (a document no window owns), it is the session's declaration
+ * context's own zone or language. When there is no context to ask (a document
+ * no window owns), it is the session's declaration
  * (intl/locale/StealthSessionPrefs.h, the one reader of those prefs).
+ *
+ * WHEN THE FIELD IS EMPTY the zone and the language are, in this order: the
+ * field of the top of the context's opener (a popup read at once by its opener,
+ * before anything set its own); the value of the context's container
+ * (userContextId), which Juggler writes as `stealthfox.timezone.containers` and
+ * `stealthfox.locale.containers`; the session's. The order is written once per
+ * value, in StealthSessionDeclaration.cpp (ResolveDeclaredTimezone,
+ * ResolveDeclaredLanguage), and the readers and the seed of the fields ask
+ * there.
  *
  * WHY ONE READER. Until firefox-50 the window took the field, workers and
  * worklets took the PROCESS's zone (`TZ`, read by ICU), worklets a default
@@ -67,8 +77,23 @@ class Document;
  */
 void GetDeclaredTimezone(BrowsingContext* aContext, nsAString& aZone);
 void GetDeclaredLanguage(BrowsingContext* aContext, nsACString& aLanguage);
-// Workers carry their owner's fields in WorkerLoadInfoData and fall to the
-// session's in WorkerPrivate, through the same intl::OrSession*.
+
+// What Navigator::GetLanguages reads in place of the field of the top context
+// alone: aTopField (the top's LanguageOverride) when it holds a value, else
+// what GetDeclaredLanguage gives for aContext (its opener's, its container's,
+// the session's; the session's alone when aContext is null). So
+// navigator.languages and the Intl of the realm read the same resolver.
+// Main thread only.
+nsCString StealthDeclaredLanguageOverride(BrowsingContext* aContext,
+                                          const nsCString& aTopField);
+// The same for a Navigator: the BrowsingContext is the one of the window of the
+// Navigator (null when it has no window), then as the overload with a
+// BrowsingContext. Main thread only.
+nsCString StealthDeclaredLanguageOverride(Navigator* aNavigator,
+                                          const nsCString& aTopField);
+// Workers carry their owner's fields in WorkerLoadInfoData and fall to their
+// container's, then the session's, in WorkerPrivate, through the same
+// intl::OrContainer*.
 
 // The two values as BrowsingContext::DidSet reads them: the value of the field
 // (`aOverride`, of the top context itself) or, when it is empty, the session's

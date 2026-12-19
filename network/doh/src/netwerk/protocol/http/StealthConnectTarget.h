@@ -150,6 +150,24 @@ bool StealthConnectNeedsTarget(nsHttpConnectionInfo* aCi);
 // transaction caps (refresh, family, TRR mode of the transaction) and the same RESOLVE_IGNORE_SOCKS_DNS. aCaps are the transaction's.
 nsIDNSService::DNSFlags StealthConnectDnsFlags(uint32_t aCaps, bool aIPv4Disabled, bool aIPv6Disabled);
 
+// One lookup of the origin that StealthConnectResolve makes, and the family of the record it gets: kBoth is one lookup for A and AAAA
+// (the key of the record has af 0), kIPv4 and kIPv6 are one lookup for a family each (af INET and af INET6).
+enum class StealthConnectFamily : uint8_t { kBoth, kIPv4, kIPv6 };
+struct StealthConnectAsk {
+  nsIDNSService::DNSFlags mFlags;
+  StealthConnectFamily mFamily;
+};
+
+// Pure. The lookups of the origin of the CONNECT, each with its flags (StealthConnectDnsFlags of the same arguments, with the family of the
+// lookup). aPerFamily is the pref network.http.happy_eyeballs_enabled, which Mozilla's prefetch of the channel reads to make a lookup for
+// each family (nsHttpChannel::MaybeStartDNSPrefetch, PrefetchHighPerFamily: RESOLVE_DISABLE_IPV6 is the A lookup, RESOLVE_DISABLE_IPV4 the
+// AAAA one, and a family is left out when the transaction disables it, or, for IPv6, when aIPv6Off is true, the pref network.dns.disableIPv6).
+// The key of the record of the host resolver holds the family (nsHostRecord.cpp:46-52), so the CONNECT asks for the families the prefetch
+// asked for and joins its records, where one lookup of both would be a third record and the name would be asked again. With the pref off
+// (the prefetch is one lookup, af 0), when one family is left, and when none is (the flags of StealthConnectDnsFlags stand, as they did),
+// it is one lookup with StealthConnectDnsFlags.
+nsTArray<StealthConnectAsk> StealthConnectAsks(uint32_t aCaps, bool aIPv4Disabled, bool aIPv6Disabled, bool aPerFamily, bool aIPv6Off);
+
 // Pure. The literal the CONNECT of the DoH server names, from the answer of TRRService::MaybeBootstrap (aFound, aBootstrap: the value
 // of network.trr.bootstrapAddr): the address when the service has one for the server and it is an address, empty otherwise.
 nsCString StealthConnectTrrLiteral(bool aFound, const nsACString& aBootstrap);
@@ -162,10 +180,12 @@ void StealthConnectSettle(nsHttpConnectionInfo* aCi, const nsACString& aLiteral)
 // (StealthRouteOfConnection(aCi).mNameToProxy: the CONNECT names it). No lookup. Returns true when a literal was found.
 bool StealthConnectSettleTrrServer(nsHttpConnectionInfo* aCi);
 
-// Starts the lookup of the origin of aCi, with the attributes of the connection info and StealthConnectDnsFlags(aCaps, ...). When
-// it ends aDone runs, on the thread that called this: with NS_OK once the literal is in the connection info (state kDone), with the
-// error of the lookup otherwise (state back to kNone). An error from this function means the lookup did not start and aDone will
-// not run.
+// Starts the lookups of the origin of aCi, with the attributes of the connection info and StealthConnectAsks(aCaps, ...) (one lookup, or one
+// per family with the pref of Happy Eyeballs on). When the last of them ends aDone runs, on the thread that called this: with NS_OK once the
+// literal is in the connection info (state kDone), with the error of the lookups otherwise (state back to kNone). The address of the CONNECT
+// is the first of the records, in the order of the record of one lookup of both families (the order the DoH answer of the host resolver
+// has: the AAAA addresses and then the A ones), of a family the exit has. An error from this function means the lookups did not start
+// and aDone will not run.
 nsresult StealthConnectResolve(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::function<void(nsresult)>&& aDone);
 
 // Puts aTrans (an nsHttpTransaction) at the end of the list of those waiting for the lookup of aTarget. Returns the length of the list.
@@ -272,6 +292,21 @@ bool StealthProxyTurnsHappyEyeballsOff(const nsHttpConnectionInfo* aCi, nsIProxy
 // the exit, so the answer is that of the exit of the context: IPv4 is preferred when the exit has no IPv6 (StealthContextHasIPv6). Any other
 // connection keeps aMozilla.
 bool StealthPreferIPv4ForTheExit(const nsHttpConnectionInfo* aCi, bool aMozilla);
+
+// HTTPSRecordResolver::FetchHTTPSRRInternal (HTTPSRecordResolver.cpp:94): whether the resolver checks the HTTPS record against the canonical
+// name of the origin, with a lookup of the address of its own (af 0, the flag of the canonical name). aMozilla is Mozilla's
+// network.dns.https_rr_check_record_with_cname. A user at home with the pref of Happy Eyeballs on has no such resolver: the attempt of Happy
+// Eyeballs takes the records of the HTTPS lookup as they are (HappyEyeballsConnectionAttempt.cpp:2206, "TODO: Handle aNoHttp2, aNoHttp3, and
+// aCname") and asks for A and AAAA once, in the prefetch of the channel. So where the browser resolves the origin with the DoH of the session
+// (SessionDoHResolvesTheOriginOf, the rule of the speculative connection and of the channel) with that pref on, the check is not made: false;
+// everywhere else aMozilla stands. A request that has no Happy Eyeballs at home even with the pref on keeps the check: a WebSocket upgrade or a
+// WebTransport session while network.http.happy_eyeballs_upgrade_enabled is off (nsHttpChannel.cpp:8370-8373, canUseHappyEyeballs); there the
+// transaction has the resolver at home (nsHttpTransaction.cpp:393-405 asks for it where the caps have no Happy Eyeballs). aTrans is the
+// transaction of the resolver (mTransaction): the upgrade is read from its request head, which nsHttpTransaction::Init has set (:268) before it
+// makes the resolver (:405), and the session of WebTransport from mIsForWebTransport, which the channel sets before Init
+// (nsHttpChannel.cpp:2222). A speculative transaction is no upgrade. aCi and aTrans are the members mConnInfo and mTransaction. Any thread that
+// holds the lock of the resolver (the transaction is read under it).
+bool StealthHttpsRecordChecksTheCname(const nsHttpConnectionInfo* aCi, nsAHttpTransaction* aTrans, bool aMozilla);
 
 // Pure. True when the speculative connection through aProxyInfo is the one of a user at the exit, who opens it: the lookup succeeded
 // (aStatus), the proxy is not "direct", and it is an HTTP, HTTPS, SOCKS5 or SOCKS4 proxy. A MASQUE proxy and no proxy are false:

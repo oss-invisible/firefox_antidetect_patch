@@ -14,6 +14,7 @@
 #include "mozilla/dom/BrowsingContext.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/DocumentInlines.h"
+#include "mozilla/dom/Navigator.h"
 #include "mozilla/intl/StealthSessionPrefs.h"
 #include "mozilla/intl/TimeZone.h"
 #include "nsAtom.h"
@@ -58,13 +59,49 @@ void GetDeclaredTimezone(BrowsingContext* aContext, nsAString& aZone) {
   intl::OrSessionTimezone(aZone);
 }
 
+// The language a top-level context declares, in the order of the zone's: its
+// own field; the field of its opener's top; the language of its container
+// (userContextId), which Juggler writes as `stealthfox.locale.containers`; the
+// session's. The one place the order is written: the reading of Intl, the
+// reading of navigator.languages and the seed of the field all ask here.
+static void ResolveDeclaredLanguage(BrowsingContext* aTop,
+                                    nsACString& aLanguage) {
+  aLanguage = aTop->GetLanguageOverride();
+  if (aLanguage.IsEmpty()) {
+    if (RefPtr<BrowsingContext> opener = aTop->GetOpener()) {
+      aLanguage = opener->Top()->GetLanguageOverride();
+    }
+  }
+  intl::OrContainerLanguage(aTop->OriginAttributesRef().mUserContextId,
+                            aLanguage);
+}
+
 void GetDeclaredLanguage(BrowsingContext* aContext, nsACString& aLanguage) {
   MOZ_ASSERT(NS_IsMainThread());
   aLanguage.Truncate();
   if (aContext) {
-    aLanguage = aContext->Top()->GetLanguageOverride();
+    ResolveDeclaredLanguage(aContext->Top(), aLanguage);
+    return;
   }
   intl::OrSessionLanguage(aLanguage);
+}
+
+nsCString StealthDeclaredLanguageOverride(BrowsingContext* aContext,
+                                          const nsCString& aTopField) {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (!aTopField.IsEmpty()) {
+    return aTopField;
+  }
+  nsCString language;
+  GetDeclaredLanguage(aContext, language);
+  return language;
+}
+
+nsCString StealthDeclaredLanguageOverride(Navigator* aNavigator,
+                                          const nsCString& aTopField) {
+  nsPIDOMWindowInner* window = aNavigator ? aNavigator->GetWindow() : nullptr;
+  BrowsingContext* bc = window ? window->GetBrowsingContext() : nullptr;
+  return StealthDeclaredLanguageOverride(bc, aTopField);
 }
 
 nsCString StealthLanguageOrSession(const nsCString& aOverride) {
@@ -134,7 +171,7 @@ void SeedDeclaredTimezoneAndLanguage(BrowsingContext* aContext) {
   if (aContext->IsTop() && aContext->GetLanguageOverride().IsEmpty() &&
       XRE_IsParentProcess()) {
     nsAutoCString language;
-    intl::OrSessionLanguage(language);
+    ResolveDeclaredLanguage(aContext, language);
     if (!language.IsEmpty()) {
       (void)aContext->SetLanguageOverride(language);
     }

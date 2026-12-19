@@ -24,6 +24,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withArrival } from './_arrival.mjs';
 
 const JUGGLER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = fs.readFileSync(path.join(JUGGLER, 'protocol/PageHandler.js'), 'utf8');
@@ -48,7 +49,7 @@ function handler(code, {zoom = 1, dpr = 1, humanize = null} = {}) {
   const placed = {left: 0, top: 0};
   const calls = [];
   const names = ['_pagePixels', '_dispatchMouseEvent', '_dispatchWheelEvent', '_sendMouseEvent', '_keepOwnEventId',
-    '_disposeDragGestureWatcher', '_watchPopupOpenedByPress', '_dropPopupWatch', '_waitForPopupOfPress', '_beginPress',
+    '_disposeDragGestureWatcher', '_watchPopupOpenedByPress', '_dropPopupWatch', '_waitForPopupOfPress', '_pressOnArrival', '_endPress', '_watchRollupOfPress',
     '_pressAckOf', '_holdReleaseForItsPress', '_sendDragEvent', '_sendDragMove'];
   // The old handler read the origin in the layout of the chrome, in a method of its own.
   if (/^  _browserOrigin\(/m.test(code))
@@ -84,7 +85,7 @@ function handler(code, {zoom = 1, dpr = 1, humanize = null} = {}) {
     },
     _adoptDragSessionIfStarted: async () => {},
     _endGesture() {},
-    _pressHandled: null,
+    _lastPress: null,
     _chromeHandledEvents: new Set(),
     _whenInputHit: () => Promise.resolve(),
     _awaitBounded: async promise => { await promise; return 'done'; },
@@ -92,6 +93,7 @@ function handler(code, {zoom = 1, dpr = 1, humanize = null} = {}) {
     _parentDragSession: () => null,
     _dragStarted: () => false,
   });
+  withArrival(object);
   return {h: object, placed, calls, browser};
 }
 

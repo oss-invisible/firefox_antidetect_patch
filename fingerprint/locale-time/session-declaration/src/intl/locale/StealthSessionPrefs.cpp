@@ -32,10 +32,12 @@ void OrSessionTimezone(nsAString& aZone) {
   }
 }
 
-// One entry of the containers' zones: "<userContextId>=<IANA zone>".
-struct ContainerZone {
+// One entry of a container map: "<userContextId>=<value>", the value being the
+// IANA zone of a container's zone map or the Accept-Language list of its
+// language map.
+struct ContainerEntry {
   uint32_t mUserContextId;
-  nsCString mZone;
+  nsCString mValue;
 };
 
 // The decimal id of an entry's key: digits only, and a value that fits.
@@ -59,9 +61,12 @@ static bool ParseUserContextId(const nsACString& aKey, uint32_t* aId) {
 }
 
 // The well-formed entries of the map, in order, the first entry of an id only.
-static void ParseContainerZones(const nsACString& aMap,
-                                nsTArray<ContainerZone>& aEntries) {
-  nsCCharSeparatedTokenizer entries(aMap, ';');
+// The entries are separated by aSeparator; the value of an entry is all that
+// follows the first "=", so it may hold "=" and the other separators of the
+// kind of value.
+static void ParseContainerEntries(const nsACString& aMap, char aSeparator,
+                                  nsTArray<ContainerEntry>& aEntries) {
+  nsCCharSeparatedTokenizer entries(aMap, aSeparator);
   while (entries.hasMoreTokens()) {
     const nsDependentCSubstring entry(entries.nextToken());
     const int32_t equals = entry.FindChar('=');
@@ -73,23 +78,36 @@ static void ParseContainerZones(const nsACString& aMap,
       continue;
     }
     bool seen = false;
-    for (const ContainerZone& known : aEntries) {
+    for (const ContainerEntry& known : aEntries) {
       seen |= known.mUserContextId == id;
     }
     if (!seen) {
       aEntries.AppendElement(
-          ContainerZone{id, nsCString(Substring(entry, equals + 1))});
+          ContainerEntry{id, nsCString(Substring(entry, equals + 1))});
     }
   }
 }
 
 bool ContainerTimezone(const nsACString& aMap, uint32_t aUserContextId,
                        nsAString& aZone) {
-  nsTArray<ContainerZone> entries;
-  ParseContainerZones(aMap, entries);
-  for (const ContainerZone& entry : entries) {
+  nsTArray<ContainerEntry> entries;
+  ParseContainerEntries(aMap, ';', entries);
+  for (const ContainerEntry& entry : entries) {
     if (entry.mUserContextId == aUserContextId) {
-      CopyUTF8toUTF16(entry.mZone, aZone);
+      CopyUTF8toUTF16(entry.mValue, aZone);
+      return true;
+    }
+  }
+  return false;
+}
+
+bool ContainerLanguage(const nsACString& aMap, uint32_t aUserContextId,
+                       nsACString& aLanguage) {
+  nsTArray<ContainerEntry> entries;
+  ParseContainerEntries(aMap, '|', entries);
+  for (const ContainerEntry& entry : entries) {
+    if (entry.mUserContextId == aUserContextId) {
+      aLanguage.Assign(entry.mValue);
       return true;
     }
   }
@@ -100,25 +118,25 @@ void ContainerTimezoneChanges(const nsACString& aBefore,
                               const nsACString& aAfter,
                               nsTArray<uint32_t>& aChanged) {
   aChanged.Clear();
-  nsTArray<ContainerZone> before;
-  nsTArray<ContainerZone> after;
-  ParseContainerZones(aBefore, before);
-  ParseContainerZones(aAfter, after);
-  for (const ContainerZone& entry : before) {
-    const ContainerZone* now = nullptr;
-    for (const ContainerZone& candidate : after) {
+  nsTArray<ContainerEntry> before;
+  nsTArray<ContainerEntry> after;
+  ParseContainerEntries(aBefore, ';', before);
+  ParseContainerEntries(aAfter, ';', after);
+  for (const ContainerEntry& entry : before) {
+    const ContainerEntry* now = nullptr;
+    for (const ContainerEntry& candidate : after) {
       if (candidate.mUserContextId == entry.mUserContextId) {
         now = &candidate;
       }
     }
-    if (!now || !now->mZone.Equals(entry.mZone)) {
+    if (!now || !now->mValue.Equals(entry.mValue)) {
       aChanged.AppendElement(entry.mUserContextId);
     }
   }
-  for (const ContainerZone& entry : after) {
+  for (const ContainerEntry& entry : after) {
     if (!aChanged.Contains(entry.mUserContextId)) {
       bool inBefore = false;
-      for (const ContainerZone& candidate : before) {
+      for (const ContainerEntry& candidate : before) {
         inBefore |= candidate.mUserContextId == entry.mUserContextId;
       }
       if (!inBefore) {
@@ -134,6 +152,14 @@ void OrContainerTimezone(uint32_t aUserContextId, nsAString& aZone) {
     ContainerTimezone(*declared, aUserContextId, aZone);
   }
   OrSessionTimezone(aZone);
+}
+
+void OrContainerLanguage(uint32_t aUserContextId, nsACString& aLanguage) {
+  if (aLanguage.IsEmpty()) {
+    auto declared = StaticPrefs::stealthfox_locale_containers();
+    ContainerLanguage(*declared, aUserContextId, aLanguage);
+  }
+  OrSessionLanguage(aLanguage);
 }
 
 void SessionLanguageTag(nsACString& aTag) {

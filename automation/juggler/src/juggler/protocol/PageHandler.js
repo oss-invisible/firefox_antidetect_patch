@@ -298,9 +298,9 @@ export class PageHandler {
     // the ack ("<type> <id> chrome"), which runs inside the dispatch, before the id is known to `_ownEventIds`, so it
     // keeps every id it is told and is read by the ids this page sent.
     this._chromeHandledEvents = new Set();
-    // The promise that the press of the click in progress has been handled by the page (see _beginPress): its release waits for it.
-    this._pressHandled = null;
-    // The watch for the paint that follows the rollup of the select dropdown (see _beginPress), or null.
+    // The record of the last press that arrived (see _pressOnArrival), taken by the release that arrives after it.
+    this._lastPress = null;
+    // The watch for the paint that follows the rollup of the select dropdown (see _watchRollupOfPress), or null.
     this._rollupPaint = null;
     this._landingVerdicts = new Map();   // rootId + ':' + rootToken -> {id, perType}
     this._eventListeners = [
@@ -2015,14 +2015,47 @@ export class PageHandler {
   }
 
   /**
-   * The press of a click makes, at the gate and before it lets the command after it go, the promise that its ack has
-   * come; `_pressAckOf` fills it once the press has been handed to the widget. A client that sends a click as one
-   * stroke does not wait for the reply of the press, so the release is at the gate while the press is still on its way
-   * to the page. Returns the function that settles the promise (idempotent: the first value stays).
+   * The press of a click and its release are tied in the order they ARRIVE, not in the order they pass the gate. The
+   * press makes the record of its own ack here, on arrival, before any await: {handled, settle, rollup}. `handled` is
+   * the promise that its ack has come, `settle` fills it (idempotent: the first value stays), `rollup` is the watch of
+   * _watchRollupOfPress. The release takes the record of the press that arrived before it, and detaches it, so a second
+   * release does not wait for the same press. A client that sends a click as one stroke does not wait for the reply of
+   * the press, so the release is at the gate while the press is still on its way to the page; and in a double click the
+   * second press arrives while the first release still waits for its instant, so the release must not read "the last
+   * press" when it passes the gate: that is the second press, which waits behind the release.
+   * Any other command has no record.
    */
-  _beginPress() {
-    let settle;
-    this._pressHandled = new Promise(resolve => { settle = resolve; });
+  _pressOnArrival(type) {
+    if (type === 'mousedown') {
+      let settle;
+      const handled = new Promise(resolve => { settle = resolve; });
+      this._lastPress = {handled, settle, rollup: null};
+      return this._lastPress;
+    }
+    if (type === 'mouseup') {
+      const press = this._lastPress;
+      this._lastPress = null;
+      return press;
+    }
+    return null;
+  }
+
+  /**
+   * However the press ended (an early return, an error, a command that never got to the page): its release is not left
+   * waiting for it, and the watch of a rollup that no ack took is stopped.
+   */
+  _endPress(press) {
+    press.rollup?.stop();
+    press.rollup = null;
+    press.settle();
+  }
+
+  /**
+   * Armed when the gate has let the press go and it is about to be handed over, not when it arrived: the dropdown the
+   * press finds open is the one at its delivery, and the watch of the press before it is not taken away while that
+   * press's release still waits for it.
+   */
+  _watchRollupOfPress(press) {
     // The select dropdown is open (SelectParent gave the <browser> pointer-events none): a press on its anchor is
     // consumed by the door and rolls the dropdown up, which gives the <browser> its pointer events back. The hit test
     // of the compositor (APZ, WebRender) still has the <browser> as one that takes no event until a paint of the chrome
@@ -2061,23 +2094,24 @@ export class PageHandler {
       };
       doc.addEventListener('popuphidden', onHidden, true);
       win.addEventListener('MozAfterPaint', onPaint);
-      this._rollupPaint = {stop, whenPainted};
+      this._rollupPaint = press.rollup = {stop, whenPainted};
     }
-    return settle;
   }
 
   /**
-   * What the release of a press waits for: the ack of the event `id` the press was handed to the widget as, from the
+   * What the release of `press` waits for: the ack of the event `id` the press was handed to the widget as, from the
    * root that handled it. For a press the door consumed (id 0, no ack comes) the paint of the chrome window that follows the
    * rollup of the select dropdown, or nothing when no dropdown was open. Nothing for a press that the browser window took (a
    * popup of the window: the content process never gets it, see `_handledByTheBrowserWindow`, which is not used here
    * because it takes the id out, and the press's own answer reads it after).
    */
-  _pressAckOf(id) {
-    const rollup = this._rollupPaint;
-    this._rollupPaint = null;
+  _pressAckOf(press, id) {
+    const rollup = press.rollup;
+    press.rollup = null;
+    if (this._rollupPaint === rollup)
+      this._rollupPaint = null;
     // A press the door consumed rolled the select dropdown up: its release waits for the paint that carries the restored
-    // pointer events of the <browser> (see _beginPress). Any other press has no use for the watch.
+    // pointer events of the <browser> (see _watchRollupOfPress). Any other press has no use for the watch.
     if (!id)
       return rollup ? rollup.whenPainted : undefined;
     rollup?.stop();
@@ -2090,13 +2124,13 @@ export class PageHandler {
    * The release of a click goes to the widget only when its press has been handled by the page and the popup that press
    * opened (the select dropdown) has said `popupshown`: the content process asks the parent for the dropdown while it
    * handles the press, and a release that gets there first reaches the page as a real event (an extra pointerup, and the
-   * page forgets the press, so no click comes). Called by the release while it holds the ticket of the gate. The first
+   * page forgets the press, so no click comes). Called by the release while it holds the ticket of the gate, with the record
+   * of the press that arrived before it (null when no press did: nothing to wait for but the popup). The first
    * wait is bounded as every wait on the page's input (5 s, a dialog ends it): when it passes, the log says so and the
    * release goes on.
    */
-  async _holdReleaseForItsPress() {
-    const handled = this._pressHandled;
-    this._pressHandled = null;
+  async _holdReleaseForItsPress(press) {
+    const handled = press?.handled;
     if (handled) {
       try {
         await this._awaitBounded(handled, 'the press of this release');
@@ -2201,21 +2235,30 @@ export class PageHandler {
   async ['Page.dispatchMouseEvent'](options) {
     // [B299] The command takes its place in the order of the page's input on arrival, before any await, and its birth
     // if it carries a stroke. _dispatchMouseEvent passes the gate and releases the ticket; the finally is for a command
-    // that never gets there (an error before it), so the ones after it are never held.
+    // that never gets there (an error before it), so the ones after it are never held. The press makes its record and
+    // the release takes the one of its press in the same turn (_pressOnArrival), so they are tied in the order they
+    // arrived, whatever the gate does with them.
     const ticket = this._inputGate().enter(options);
+    const press = this._pressOnArrival(options.type);
     try {
-      // The element this event is meant for, held by the content process BEFORE
-      // anything is sent: the event's handler may take it away. [B230]
-      const armed = options.landsOn ? await this._contentPage.send('armLanding', options.landsOn) : null;
       try {
-        return await this._dispatchMouseEvent(options, armed, ticket);
+        // The element this event is meant for, held by the content process BEFORE
+        // anything is sent: the event's handler may take it away. [B230]
+        const armed = options.landsOn ? await this._contentPage.send('armLanding', options.landsOn) : null;
+        try {
+          return await this._dispatchMouseEvent(options, armed, ticket, press);
+        } finally {
+          // However the command ended (an early return, an error, a dialog, the bound): the mux keeps no landing of it.
+          if (armed)
+            this._contentChannel.takeArmed(armed.token);
+        }
       } finally {
-        // However the command ended (an early return, an error, a dialog, the bound): the mux keeps no landing of it.
-        if (armed)
-          this._contentChannel.takeArmed(armed.token);
+        ticket.release();
       }
     } finally {
-      ticket.release();
+      // A press that ended before it was handed over (armLanding or _pagePixels threw): its release waits for nothing.
+      if (options.type === 'mousedown')
+        this._endPress(press);
     }
   }
 
@@ -2241,7 +2284,7 @@ export class PageHandler {
     }
   }
 
-  async _dispatchMouseEvent({type, x, y, button, clickCount, modifiers, buttons, latency}, armed, ticket) {
+  async _dispatchMouseEvent({type, x, y, button, clickCount, modifiers, buttons, latency}, armed, ticket, press) {
     const win = this._pageTarget._window;
     const page = await this._pagePixels();
     // [B299] An event of a stroke is born where the client's plan puts it, however late it is delivered. It passes the
@@ -2252,16 +2295,18 @@ export class PageHandler {
     // that press opened has been shown (_holdReleaseForItsPress). The client sends the press and the release without
     // waiting for the reply of the press, so the gate is the only place where the release can be kept behind the press:
     // the command after the release (a double click's second press) waits behind it, as it does for any early event.
-    // The press, for its part, makes the promise of its own ack before it releases the ticket, so the release finds it.
-    const settlePress = type === 'mousedown' ? this._beginPress() : null;
+    // The record of the press was made on arrival and is the release's own (`press`): the release waits for the ack of
+    // the press that came before it, never for one that waits behind it.
     try {
       if (ticket.mustWait())
         await ticket.due();
       if (type === 'mouseup')
-        await this._holdReleaseForItsPress();
+        await this._holdReleaseForItsPress(press);
     } finally {
       ticket.release();
     }
+    if (type === 'mousedown')
+      this._watchRollupOfPress(press);
     // The id of the last mouse event handed to the widget, which the renderer
     // acks once it has handled it: the command answers after that ack. [B230]
     let lastEventId = 0;
@@ -2365,7 +2410,7 @@ export class PageHandler {
         this._watchPopupOpenedByPress(win);
         await sendEvents(['mousedown']);
         // The ack of the press is what its release waits for (_holdReleaseForItsPress).
-        settlePress(this._pressAckOf(lastEventId));
+        press.settle(this._pressAckOf(press, lastEventId));
         // A press the door consumed has no gesture: nothing reached the page, so no `dragstart` can come from it.
         if (!lastEventId)
           this._disposeDragGestureWatcher();
@@ -2491,8 +2536,8 @@ export class PageHandler {
       }
     }, { muteNotificationsPopup: true });
     // However the press's turn of the activation ended (a return, an error), its release is not left waiting for it.
-    if (settlePress)
-      activated.then(() => settlePress(), () => settlePress());
+    if (type === 'mousedown')
+      activated.then(() => this._endPress(press), () => this._endPress(press));
     await activated;
     if (!lastEventId || !landsInPage) {
       if (!armed)

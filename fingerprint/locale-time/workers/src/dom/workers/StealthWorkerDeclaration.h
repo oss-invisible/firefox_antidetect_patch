@@ -32,12 +32,12 @@ namespace mozilla::dom {
 //
 // The owner's language and zone, or, when the owner carries none (a service
 // worker spawned while no page of its context is open, a chrome worker), the
-// language of the session and the zone of the worker's container, then the
-// session's (stealthfox.timezone.containers; aLoadInfo.mOriginAttributes is
-// filled by now: from the document for a worker of a window, from the
-// principal for a remote worker, RemoteWorkerChild.cpp). From here on aLoadInfo
-// holds what this worker declares, and its nested workers copy it
-// (WorkerPrivate::GetLoadInfo).
+// language and the zone of the worker's container, then the session's
+// (stealthfox.locale.containers and stealthfox.timezone.containers;
+// aLoadInfo.mOriginAttributes is filled by now: from the document for a worker
+// of a window, from the principal for a remote worker, RemoteWorkerChild.cpp).
+// From here on aLoadInfo holds what this worker declares, and its nested
+// workers copy it (WorkerPrivate::GetLoadInfo).
 //
 // Then navigator.languages of this worker, from the same LanguageOverride its
 // owner's window reads (Navigator::GetLanguages). GetLoadInfo already resolved
@@ -66,7 +66,8 @@ namespace mozilla::dom {
 inline void StealthDeclareWorkerLanguageAndZone(WorkerLoadInfo& aLoadInfo) {
   MOZ_ASSERT(NS_IsMainThread());
 
-  intl::OrSessionLanguage(aLoadInfo.mLanguageOverrideLocale);
+  intl::OrContainerLanguage(aLoadInfo.mOriginAttributes.mUserContextId,
+                            aLoadInfo.mLanguageOverrideLocale);
   intl::OrContainerTimezone(aLoadInfo.mOriginAttributes.mUserContextId,
                             aLoadInfo.mTimezoneOverride);
 

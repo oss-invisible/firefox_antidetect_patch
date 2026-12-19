@@ -123,8 +123,18 @@ test('the connection manager holds a transaction whose CONNECT must name an addr
 
 test('the lookup is the browser\'s own: the flags and the attributes of the connection, the resumed transaction goes through the manager again', () => {
   const impl = read(`${HTTP}StealthConnectTarget.cpp`);
-  const start = body(impl, '  nsresult Start(uint32_t aCaps) {').replace(/\n  \}\n[\s\S]*$/, '\n  }\n');
-  assert.match(start, /AsyncResolveNative\(mCi->GetOrigin\(\), nsIDNSService::RESOLVE_TYPE_DEFAULT,\s+StealthConnectDnsFlags\(aCaps, mCi->GetIPv4Disabled\(\), mCi->GetIPv6Disabled\(\)\), nullptr,\s+this, GetCurrentSerialEventTarget\(\), mCi->GetOriginAttributes\(\)/);
+  // The lookups are the ones StealthConnectAsks gives (one, or one per family where the prefetch of the channel asks per family): each is
+  // asked with the flags of its ask, the origin and the attributes of the connection info, and its own listener (StealthConnectAnswer).
+  const start = body(impl, 'nsresult StealthConnectLookup::Start(uint32_t aCaps) {');
+  assert.match(start, /StealthConnectAsks\(aCaps, mCi->GetIPv4Disabled\(\), mCi->GetIPv6Disabled\(\), StaticPrefs::network_http_happy_eyeballs_enabled\(\),\s+StaticPrefs::network_dns_disableIPv6\(\)\);/);
+  assert.match(start, /AsyncResolveNative\(mCi->GetOrigin\(\), nsIDNSService::RESOLVE_TYPE_DEFAULT, asks\[i\]\.mFlags, nullptr, answer,\s+GetCurrentSerialEventTarget\(\), mCi->GetOriginAttributes\(\)/);
+  // Every ask has the flags of StealthConnectDnsFlags of the same arguments (the transaction caps, the families the connection info disables),
+  // with the family of the lookup added: the one lookup of both families keeps them as they were.
+  const asks = body(impl, 'nsTArray<StealthConnectAsk> StealthConnectAsks(');
+  assert.match(asks, /const nsIDNSService::DNSFlags flags = StealthConnectDnsFlags\(aCaps, aIPv4Disabled, aIPv6Disabled\);/);
+  assert.match(asks, /if \(!aPerFamily \|\| \(!ipv4 && !ipv6\)\) \{\s+asks\.AppendElement\(StealthConnectAsk\{flags, StealthConnectFamily::kBoth\}\);\s+return asks;/);
+  assert.match(asks, /asks\.AppendElement\(StealthConnectAsk\{flags \| nsIDNSService::RESOLVE_DISABLE_IPV6, StealthConnectFamily::kIPv4\}\);/);
+  assert.match(asks, /asks\.AppendElement\(StealthConnectAsk\{flags \| nsIDNSService::RESOLVE_DISABLE_IPV4, StealthConnectFamily::kIPv6\}\);/);
   const flags = body(impl, 'nsIDNSService::DNSFlags StealthConnectDnsFlags(');
   assert.match(flags, /RESOLVE_IGNORE_SOCKS_DNS/);
   assert.match(flags, /NS_HTTP_REFRESH_DNS[\s\S]*RESOLVE_BYPASS_CACHE/);
@@ -138,13 +148,17 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   assert.match(start, /mRoute = StealthRouteOfConnection\(mCi\);[\s\S]*AsyncResolveNative\(/);
   assert.equal(impl.match(/mRoute = /g).length, 1, 'the route of the lookup is taken in one place');
   // The answer is the literal of the connection info; an answer without an address, or an error, settles nothing and the transaction ends.
-  const done = body(impl, 'StealthConnectLookup::OnLookupComplete(');
-  // The address is the first of the record, in its order, of a family the road of the connection gives (mAddressV4 and mAddressV6 of the route
+  // The end of the lookups is Finish, which OnAnswer calls when the last of them has ended.
+  const done = body(impl, 'void StealthConnectLookup::Finish() {');
+  const answer = body(impl, 'void StealthConnectLookup::OnAnswer(');
+  assert.match(answer, /for \(size_t i = 0; i < mCount; \+\+i\) \{\s+if \(!mPending\[i\]\.mEnded\) \{\s+return;\s+\}\s+\}\s+Finish\(\);/);
+  // The address is the first of the records, in their order, of a family the road of the connection gives (mAddressV4 and mAddressV6 of the route
   // taken at the start); where the road sends the name to the proxy the answer is not used and the CONNECT names the origin. The answer reads
   // nothing else: no road, no registry, no exit family of its own. The gtest runs it on records of both families.
   assert.match(done, /if \(NS_SUCCEEDED\(rv\) && !mRoute\.mNameToProxy\) \{/);
-  assert.match(done, /ChooseConnectAddress\(addrRecord, mRoute\.mAddressV4, mRoute\.mAddressV6, host\)/);
+  assert.match(done, /ChooseConnectAddress\(records, mRoute\.mAddressV4, mRoute\.mAddressV6, host\)/);
   assert.doesNotMatch(done, /StealthRouteOfConnection|StealthRoadOf|StealthContextHas|GetOriginAttributes/);
+  assert.doesNotMatch(answer, /StealthRouteOfConnection|StealthRoadOf|StealthContextHas|GetOriginAttributes/);
   // The route of a connection is read with the user context of its connection info: the road of that context in the registry, and with no road
   // (or a malformed registry) the families of the exit of the context (StealthContextHasIPv4 and StealthContextHasIPv6). The families of the route
   // are those of its road (StealthRouteFor).
@@ -157,10 +171,13 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   assert.match(routeFor, /route\.mAddressV6 = [^;]*aRoad\.mV6;/);
   const choose = body(impl, 'nsresult ChooseConnectAddress(');
   // The rule is not here: ChooseConnectAddress takes the address by StealthNextAddrOfTheExit, which the UDP peer of HTTP/3 uses too, and
-  // gives the refusal as it is and any other failure as a name that does not resolve.
-  assert.match(choose, /StealthNextAddrOfTheExit\(aRecord, 0, aExitHasIPv4, aExitHasIPv6, &addr\)/);
-  assert.match(choose, /if \(rv == NS_ERROR_CONNECTION_REFUSED\) \{\s+return rv;\s+\}/);
-  assert.match(choose, /if \(NS_FAILED\(rv\)\) \{\s+return NS_ERROR_UNKNOWN_HOST;\s+\}/);
+  // gives the refusal as it is and any other failure as a name that does not resolve. It is made for each record of the lookups, in their
+  // order: a record that is refused is noted and the next one is tried, a record that fails otherwise is passed over, and when no record gave an
+  // address the refusal is the answer if any record was refused, and a name that does not resolve otherwise.
+  assert.match(choose, /StealthNextAddrOfTheExit\(record\.get\(\), 0, aExitHasIPv4, aExitHasIPv6, &addr\)/);
+  assert.match(choose, /if \(rv == NS_ERROR_CONNECTION_REFUSED\) \{\s+refused = true;\s+continue;\s+\}/);
+  assert.match(choose, /if \(NS_FAILED\(rv\)\) \{\s+continue;\s+\}/);
+  assert.match(choose, /return refused \? NS_ERROR_CONNECTION_REFUSED : NS_ERROR_UNKNOWN_HOST;\n\}\n$/);
   assert.match(choose, /addr\.ToStringBuffer\(buf, sizeof\(buf\)\)/);
   // The rule itself: the record is walked with GetNextAddr (the order and the iteration of Mozilla), the first address of a family the exit
   // has is the one, and a record that gave addresses and none of that family is the refusal.
@@ -333,10 +350,15 @@ test('the preconnect through a proxy is Mozilla\'s speculative connect with the 
   const through = body(impl, 'bool StealthSpeculativeThroughProxy(');
   assert.match(through, /\(void\)gHttpHandler->MaybeSpeculativeConnectWithHTTPSRR\(ci\.get\(\), aCallbacks, 0, StealthSpeculativeAsksForHTTPSRR\(ci\)\);/);
   assert.doesNotMatch(through, /gHttpHandler->SpeculativeConnect\(/);
-  // The pref is read once in this file, in the function that gives the connection info of a proxy of the session its Happy Eyeballs, and the
-  // flag is set once, in the connection info of the preconnect, under the same decision (the one the request has: the hook of nsHttpChannel).
-  assert.equal(impl.match(/network_http_happy_eyeballs_enabled/g).length, 1);
+  // The pref is read in three places of this file, each in its own function: the one that gives the connection info of a proxy of the session its
+  // Happy Eyeballs (StealthHappyEyeballsWithProxy), and the two that read the pref the prefetch of the channel reads (nsHttpChannel.cpp:8583) to
+  // ask for a name as the prefetch does: the lookups of the CONNECT (Start, per family) and the check of the CNAME of the HTTPS record
+  // (StealthHttpsRecordChecksTheCname). The flag is set once, in the connection info of the preconnect, under the same decision (the one the
+  // request has: the hook of nsHttpChannel).
+  assert.equal(impl.match(/network_http_happy_eyeballs_enabled/g).length, 3);
   assert.match(body(impl, 'bool StealthHappyEyeballsWithProxy('), /network_http_happy_eyeballs_enabled\(\)/);
+  assert.match(body(impl, 'nsresult StealthConnectLookup::Start('), /StaticPrefs::network_http_happy_eyeballs_enabled\(\)/);
+  assert.match(body(impl, 'bool StealthHttpsRecordChecksTheCname('), /!StaticPrefs::network_http_happy_eyeballs_enabled\(\)/);
   assert.equal(impl.match(/SetHappyEyeballsEnabled\(true\)/g).length, 1);
   assert.match(body(impl, 'already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionOfTheProxy('), /if \(StealthHappyEyeballsWithProxy\(ci->ProxyInfo\(\), ci->GetOriginAttributes\(\), false\)\) \{\n    ci = ci->Mutate\(\)\.SetHappyEyeballsEnabled\(true\)\.Finalize\(\);\n  \}\n  return ci\.forget\(\);\n\}\n$/);
   const handler = read(`${HTTP}nsHttpHandler.h`);
@@ -373,7 +395,8 @@ test('the preconnect through a proxy is Mozilla\'s speculative connect with the 
   assert.match(body(impl, 'static bool SessionDoHResolves('), /return StealthLookupGoesToSessionDoH\(aOrigin, aAttrs, nsIDNSService::GetFlagsFromTRRMode\(aMode\)\);/);
   assert.equal(impl.match(/StealthLookupGoesToSessionDoH\(/g).length, 1, 'the lookup of a connection info is judged in one place');
   assert.equal(impl.match(/\bSessionDoHResolves\(/g).length, 3, 'the definition and its two readers: the rule of a connection info and the decision of Happy Eyeballs');
-  assert.equal(impl.match(/SessionDoHResolvesTheOriginOf\(/g).length, 2, 'the definition and its one reader: the rule of the tunnel of the speculative connection');
+  assert.equal(impl.match(/SessionDoHResolvesTheOriginOf\(/g).length, 3, 'the definition and its two readers: the rule of the tunnel of the speculative connection and the check of the CNAME of the HTTPS record');
+  assert.match(body(impl, 'bool StealthHttpsRecordChecksTheCname('), /!SessionDoHResolvesTheOriginOf\(aCi\)/);
   // The speculative connection of a tunnel of the session asks for the HTTPS record where the retail browser at the exit asks: where the
   // browser resolves the origin and the origin is https (HTTPSRecordResolver.cpp:60-63 reads FirstHopSSL, which is EndToEndSSL at the exit).
   // One decision, read by the strategy of the connection manager and by the preconnect.

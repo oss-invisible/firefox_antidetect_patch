@@ -12,15 +12,19 @@
 // socket on this host: a speculative connection to a name through an HTTP proxy writes the CONNECT, and the ClientHello of the site
 // follows the 200 on the same socket; a proxy that refuses is left in silence. Each case has its control: Mozilla's own transactions
 // (the plain speculative one, the null one) give Mozilla's values, and the CONNECT of the transaction has no Proxy-Authorization, as the
-// CONNECT of Mozilla's own transactions has none.
+// CONNECT of Mozilla's own transactions has none, except where the first CONNECT of Mozilla's request has one: an https proxy with
+// credentials (nsHttpChannelAuthProvider.cpp:1597-1608), and the DoH server. An http proxy with credentials gets no transaction of ours.
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
+#include <functional>
 #include <initializer_list>
 
 #include "gtest/gtest.h"
 
 #include "HttpConnectionBase.h"
+#include "HttpTrafficAnalyzer.h"
 #include "NullHttpTransaction.h"
 #include "SpeculativeTransaction.h"
 #include "StealthConnectTarget.h"
@@ -28,25 +32,39 @@
 #include "mozilla/Components.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/SpinEventLoopUntil.h"
+#include "mozilla/TimeStamp.h"
+#include "mozilla/net/ClassOfService.h"
+#include "mozilla/net/DashboardTypes.h"
 #include "nsAHttpConnection.h"
 #include "nsAHttpTransaction.h"
 #include "nsCOMPtr.h"
 #include "nsHttp.h"
 #include "nsHttpConnection.h"
 #include "nsHttpConnectionInfo.h"
+#include "nsHttpConnectionMgr.h"
 #include "nsHttpHandler.h"
 #include "nsHttpRequestHead.h"
 #include "nsHttpResponseHead.h"
+#include "nsHttpTransaction.h"
 #include "nsIDNSService.h"
+#include "nsIInputStream.h"
+#include "nsILoadInfo.h"
 #include "nsIProtocolHandler.h"
 #include "nsIProtocolProxyService.h"
 #include "nsIProxyInfo.h"
+#include "nsIRequest.h"
+#include "nsIStreamListener.h"
+#include "nsISupportsPriority.h"
 #include "nsNetCID.h"
 #include "nsProxyInfo.h"
 #include "nsQueryObject.h"
 #include "nsServiceManagerUtils.h"
+#include "nsSocketTransportService2.h"
+#include "nsStreamUtils.h"
 #include "nsString.h"
 #include "nsTArray.h"
+#include "nsThreadUtils.h"
 #include "prerror.h"
 #include "prinrval.h"
 #include "prio.h"
@@ -339,6 +357,218 @@ Exchange SpeculateThroughALoopbackProxy(const nsACString& aAuthorization, const 
   return out;
 }
 
+// Runs aFn on the socket thread, where the transactions and the connections work, and waits for it. The thread takes its events one after
+// the other, and the status of the socket (SENDING_TO) is given inside the event that wrote the bytes: what is run here after the proxy has
+// read them runs after the transaction was given that status or was not.
+void OnSts(std::function<void()>&& aFn) {
+  nsCOMPtr<nsIEventTarget> sts = gSocketTransportService;
+  ASSERT_TRUE(sts);
+  NS_DispatchAndSpinEventLoopUntilComplete("TestStealthTunnelSpeculation"_ns, sts,
+                                           NS_NewRunnableFunction("TestStealthTunnelSpeculation", std::move(aFn)));
+}
+
+// A real transaction, as the channel makes one (the request head is held by pointer and outlives the transaction): the timings of a page are
+// the ones nsHttpTransaction::OnTransportStatus writes on it.
+already_AddRefed<nsHttpTransaction> MakeRequest(nsHttpConnectionInfo* aCi, nsHttpRequestHead* aHead) {
+  aHead->SetMethod("GET"_ns);
+  aHead->SetVersion(HttpVersion::v1_1);
+  aHead->SetRequestURI("/"_ns);
+  RefPtr<nsHttpTransaction> trans = new nsHttpTransaction();
+  nsresult rv = trans->Init(0, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0, /*target*/ gSocketTransportService,
+                            /*callbacks*/ nullptr, /*eventsink*/ nullptr, /*browserId*/ 0, HttpTrafficCategory::eInvalid,
+                            /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0, /*responseTimeoutEnabled*/ false,
+                            /*channelId*/ 0, /*transactionObserver*/ nullptr, nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
+  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
+  return trans.forget();
+}
+
+// Takes what a response gives and says when it is over: the request that reads it is done.
+class DrainListener final : public nsIStreamListener {
+ public:
+  NS_DECL_ISUPPORTS
+  NS_DECL_NSIREQUESTOBSERVER
+  NS_DECL_NSISTREAMLISTENER
+
+  bool mStopped = false;  // main thread
+
+ private:
+  ~DrainListener() = default;
+};
+
+NS_IMPL_ISUPPORTS(DrainListener, nsIStreamListener, nsIRequestObserver)
+
+NS_IMETHODIMP DrainListener::OnStartRequest(nsIRequest*) { return NS_OK; }
+NS_IMETHODIMP DrainListener::OnStopRequest(nsIRequest*, nsresult) {
+  mStopped = true;
+  return NS_OK;
+}
+NS_IMETHODIMP DrainListener::OnDataAvailable(nsIRequest*, nsIInputStream* aStream, uint64_t, uint32_t aCount) {
+  uint32_t read = 0;
+  return aStream->ReadSegments(NS_DiscardSegment, nullptr, aCount, &read);
+}
+
+// Asks the connection manager, on the socket thread and turn after turn, whether it holds an idle connection: the one a speculative
+// transaction brought up and put in the pool. The deadline only turns a connection that never comes into a failure.
+class IdleConnectionPoll final : public Runnable {
+ public:
+  IdleConnectionPoll() : Runnable("IdleConnectionPoll"), mDeadline(TimeStamp::Now() + TimeDuration::FromSeconds(30)) {}
+
+  NS_IMETHOD Run() override {
+    nsTArray<HttpRetParams> data;
+    gHttpHandler->ConnMgr()->GetConnectionData(&data);
+    for (const HttpRetParams& entry : data) {
+      if (!entry.idle.IsEmpty()) {
+        mState = 1;
+        return NS_OK;
+      }
+    }
+    if (TimeStamp::Now() > mDeadline) {
+      mState = 2;
+      return NS_OK;
+    }
+    nsCOMPtr<nsIRunnable> self(this);
+    return gSocketTransportService->Dispatch(self.forget(), NS_DISPATCH_NORMAL);
+  }
+
+  std::atomic<int> mState{0};  // 0 asking, 1 an idle connection, 2 none by the deadline
+
+ private:
+  ~IdleConnectionPoll() = default;
+  const TimeStamp mDeadline;
+};
+
+// A request of a page through an HTTP proxy that is a socket on this host: the transaction is the browser's own, given to the connection
+// manager as a channel gives it, and the connection is the one the manager makes to the proxy. The name resolves to 203.0.113.7 as in
+// SpeculateThroughALoopbackProxy, which the CONNECT names; the proxy is at 127.0.0.1, which forceResolve leaves alone. aTunnel: the proxy
+// carries the flag the browser gives the proxy of a session (ALWAYS_TUNNEL_VIA_PROXY), so every origin is a CONNECT; false: the proxy of
+// Mozilla's own request, a plain-text origin through it is the absolute URI and no CONNECT.
+class RequestThroughALoopbackProxy {
+ public:
+  RequestThroughALoopbackProxy() {
+    InitHttp();
+    // The DNS service is created on the main thread, as the browser does, before the lookup of the origin asks for it on the socket thread.
+    mDns = mozilla::components::DNS::Service();
+  }
+
+  ~RequestThroughALoopbackProxy() {
+    for (const RefPtr<nsHttpTransaction>& trans : {mTrans, mSecond}) {
+      if (trans) {
+        (void)gHttpHandler->CancelTransaction(trans, NS_ERROR_ABORT);
+      }
+    }
+    OnSts([] {});
+    // Before the request heads they point to.
+    mTrans = nullptr;
+    mSecond = nullptr;
+  }
+
+  // The proxy listens and the connection info of the requests is made. False (and a failure) when it cannot be.
+  bool Listen(bool aTls, bool aTunnel) {
+    if (!mDns || !gHttpHandler || !mProxy.Listen()) {
+      ADD_FAILURE() << "no DNS service, no handler or no socket to listen on";
+      return false;
+    }
+    nsProxyInfo* proxy = mKit.Proxy("http", "127.0.0.1", mProxy.Port(), ""_ns, aTunnel ? nsIProxyInfo::ALWAYS_TUNNEL_VIA_PROXY : 0);
+    mCi = mKit.Conn(proxy, "origin.test", aTls);
+    if (!mCi) {
+      ADD_FAILURE() << "no connection info";
+      return false;
+    }
+    return true;
+  }
+
+  // The first request is initiated, and the proxy has the connection of the browser.
+  bool Start() {
+    if (!Initiate(mHead, mTrans, mFirstListener)) {
+      return false;
+    }
+    if (!mProxy.Accept()) {
+      ADD_FAILURE() << "the browser opened no connection to the proxy";
+      return false;
+    }
+    return true;
+  }
+
+  // A second request with the connection info of the first, to find the connection of the first where it left it.
+  bool StartSecond() { return Initiate(mSecondHead, mSecond, mSecondListener); }
+
+  // The speculative connection of a page's preconnect (StealthSpeculativeThroughProxy): the manager of the handler, with the connection
+  // info of the request that follows. The proxy has the connection of the browser.
+  bool Preconnect() {
+    if (!NS_SUCCEEDED(gHttpHandler->MaybeSpeculativeConnectWithHTTPSRR(mCi, nullptr, 0, false))) {
+      ADD_FAILURE() << "the speculative connection was not made";
+      return false;
+    }
+    if (!mProxy.Accept()) {
+      ADD_FAILURE() << "the browser opened no connection to the proxy";
+      return false;
+    }
+    return true;
+  }
+
+  // The first request is initiated where a connection already waits for it: the proxy has none to accept.
+  bool StartWithoutAccept() { return Initiate(mHead, mTrans, mFirstListener); }
+
+  bool Open(bool aTls, bool aTunnel) { return Listen(aTls, aTunnel) && Start(); }
+
+  // After this the socket thread has finished what the bytes the proxy has read began.
+  void Settle() {
+    OnSts([] {});
+  }
+
+  // The pool holds a connection: the one the speculative transaction brought up.
+  bool WaitForAnIdleConnection() {
+    RefPtr<IdleConnectionPoll> poll = new IdleConnectionPoll();
+    nsCOMPtr<nsIRunnable> first(poll);
+    if (NS_FAILED(gSocketTransportService->Dispatch(first.forget(), NS_DISPATCH_NORMAL))) {
+      return false;
+    }
+    return SpinEventLoopUntil("TestStealthTunnelSpeculation"_ns, [&] { return poll->mState != 0; }) && poll->mState == 1;
+  }
+
+  // The first request has its whole response.
+  bool WaitForTheFirstResponse() {
+    return SpinEventLoopUntil("TestStealthTunnelSpeculation"_ns, [&] { return mFirstListener->mStopped; });
+  }
+
+  LoopbackProxy mProxy;
+  RefPtr<nsHttpTransaction> mTrans;
+  RefPtr<nsHttpTransaction> mSecond;
+  nsHttpConnectionInfo* mCi = nullptr;
+
+ private:
+  bool Initiate(nsHttpRequestHead& aHead, RefPtr<nsHttpTransaction>& aTrans, RefPtr<DrainListener>& aListener) {
+    if (!mCi) {
+      return false;
+    }
+    aTrans = MakeRequest(mCi, &aHead);
+    aListener = new DrainListener();
+    nsCOMPtr<nsIRequest> pump;
+    if (NS_FAILED(aTrans->AsyncRead(aListener, getter_AddRefs(pump)))) {
+      ADD_FAILURE() << "no one to read the response";
+      return false;
+    }
+    mPumps.AppendElement(pump);
+    if (NS_FAILED(gHttpHandler->InitiateTransaction(aTrans, nsISupportsPriority::PRIORITY_NORMAL))) {
+      ADD_FAILURE() << "the manager did not take the transaction";
+      return false;
+    }
+    return true;
+  }
+
+  PrefGuard mForce{"network.dns.forceResolve", "203.0.113.7"_ns};
+  PrefGuard mRoads{"network.trr.stealth.roads", "0=http,name,address,port80,v4"_ns};
+  nsCOMPtr<nsIDNSService> mDns;
+  Kit mKit;
+  nsHttpRequestHead mHead;
+  nsHttpRequestHead mSecondHead;
+  RefPtr<DrainListener> mFirstListener;
+  RefPtr<DrainListener> mSecondListener;
+  nsTArray<nsCOMPtr<nsIRequest>> mPumps;
+};
+
+const char kEmptyResponse[] = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
+
 }  // namespace
 
 // The head of the answer: the status line and the headers up to the empty line, in whatever pieces the socket gives it, and what comes
@@ -518,36 +748,119 @@ TEST(StealthTunnelSpeculation, TheGuardMakesTheTransactionOnlyForTheTunnelOfAnHt
   EXPECT_EQ(full->Allow1918().valueOr(false), true);
 }
 
-// The CONNECT of the transaction is what the CONNECT of a speculative transaction of Mozilla is for the same connection info: no
-// Proxy-Authorization, with an nsProxyInfo that has one and with one that has none (the control: Mozilla's plain speculative transaction and
-// null transaction), and the request head is the same.
-TEST(StealthTunnelSpeculation, TheConnectCarriesNoProxyAuthorizationWhateverTheProxyInfoHasAndIsThatOfMozillasTransaction)
+// The CONNECT of the transaction is what the CONNECT of a speculative transaction of Mozilla is for the same connection info where Mozilla's
+// first CONNECT has no Proxy-Authorization: a proxy with no credentials, and an http proxy with them (the transaction is made directly here;
+// the guard makes none for it, see AnHttpProxyWithCredentialsGetsNoDriverUnlessTheConnectionIsTheDoHServers). The control: Mozilla's plain
+// speculative transaction and null transaction, and the request head is the same.
+TEST(StealthTunnelSpeculation, TheConnectCarriesNoProxyAuthorizationWhereMozillasFirstConnectCarriesNoneAndIsThatOfMozillasTransaction)
+{
+  InitHttp();
+  Kit k;
+  struct Case {
+    const char* mType;
+    bool mHasAuth;
+  };
+  for (const Case& c : {Case{"http", true}, Case{"http", false}, Case{"https", false}}) {
+    nsProxyInfo* proxy = c.mHasAuth ? k.Proxy(c.mType, "gw.test", 8080, "Basic dTpw"_ns) : k.Proxy(c.mType);
+    nsHttpConnectionInfo* ci = k.Conn(proxy, "origin.test");
+    ASSERT_TRUE(ci->ProxyAuthorizationHeader().IsEmpty() != c.mHasAuth) << "the connection info holds the header of its proxy: " << c.mType;
+    RefPtr<StealthTunnelSpeculation> ours = new StealthTunnelSpeculation(ci, nullptr, 0);
+    RefPtr<SpeculativeTransaction> plain = new SpeculativeTransaction(ci, nullptr, 0, nullptr, false);
+    RefPtr<NullHttpTransaction> null = new NullHttpTransaction(ci, nullptr, 0, false);
+
+    nsAutoCString value;
+    ASSERT_TRUE(ours->RequestHead());
+    EXPECT_TRUE(NS_FAILED(ours->RequestHead()->GetHeader(nsHttp::Proxy_Authorization, value))) << c.mType << " auth " << c.mHasAuth;
+    EXPECT_FALSE(Has(ConnectTextOf(ours.get()), "Proxy-Authorization")) << c.mType << " auth " << c.mHasAuth;
+
+    // The same CONNECT as the transaction of Mozilla for the same connection info, byte for byte.
+    EXPECT_EQ(ConnectTextOf(ours.get()), ConnectTextOf(plain.get())) << c.mType << " auth " << c.mHasAuth;
+    EXPECT_EQ(ConnectTextOf(ours.get()), ConnectTextOf(null.get())) << c.mType << " auth " << c.mHasAuth;
+    nsAutoCString oursHead, plainHead;
+    ours->RequestHead()->Flatten(oursHead, false);
+    plain->RequestHead()->Flatten(plainHead, false);
+    EXPECT_EQ(oursHead, plainHead) << c.mType << " auth " << c.mHasAuth;
+  }
+}
+
+// The driver of a session whose proxy holds no credentials is made, and its CONNECT carries no Proxy-Authorization: the control of the two cases
+// that follow (the same guard, the same connection info but for the credentials of the proxy).
+TEST(StealthTunnelSpeculation, AProxyWithoutCredentialsGetsTheDriverAndItsConnectCarriesNoProxyAuthorization)
 {
   InitHttp();
   Kit k;
   for (const char* type : {"http", "https"}) {
-    for (bool hasAuth : {true, false}) {
-      nsProxyInfo* proxy = hasAuth ? k.Proxy(type, "gw.test", 8080, "Basic dTpw"_ns) : k.Proxy(type);
-      nsHttpConnectionInfo* ci = k.Conn(proxy, "origin.test");
-      ASSERT_TRUE(ci->ProxyAuthorizationHeader().IsEmpty() != hasAuth) << "the connection info holds the header of its proxy: " << type;
-      RefPtr<StealthTunnelSpeculation> ours = new StealthTunnelSpeculation(ci, nullptr, 0);
-      RefPtr<SpeculativeTransaction> plain = new SpeculativeTransaction(ci, nullptr, 0, nullptr, false);
-      RefPtr<NullHttpTransaction> null = new NullHttpTransaction(ci, nullptr, 0, false);
-
-      nsAutoCString value;
-      ASSERT_TRUE(ours->RequestHead());
-      EXPECT_TRUE(NS_FAILED(ours->RequestHead()->GetHeader(nsHttp::Proxy_Authorization, value))) << type << " auth " << hasAuth;
-      EXPECT_FALSE(Has(ConnectTextOf(ours.get()), "Proxy-Authorization")) << type << " auth " << hasAuth;
-
-      // The same CONNECT as the transaction of Mozilla for the same connection info, byte for byte.
-      EXPECT_EQ(ConnectTextOf(ours.get()), ConnectTextOf(plain.get())) << type << " auth " << hasAuth;
-      EXPECT_EQ(ConnectTextOf(ours.get()), ConnectTextOf(null.get())) << type << " auth " << hasAuth;
-      nsAutoCString oursHead, plainHead;
-      ours->RequestHead()->Flatten(oursHead, false);
-      plain->RequestHead()->Flatten(plainHead, false);
-      EXPECT_EQ(oursHead, plainHead) << type << " auth " << hasAuth;
-    }
+    nsHttpConnectionInfo* ci = k.Conn(k.Proxy(type), "origin.test");
+    ASSERT_TRUE(ci->ProxyAuthorizationHeader().IsEmpty()) << type;
+    RefPtr<SpeculativeTransaction> trans = new SpeculativeTransaction(ci, nullptr, 0, nullptr, false);
+    RefPtr<SpeculativeTransaction> got = StealthTunnelSpeculationFor(trans.get());
+    ASSERT_TRUE(got) << type;
+    RefPtr<StealthTunnelSpeculation> ours = do_QueryObject(got.get());
+    EXPECT_TRUE(ours) << type;
+    nsAutoCString value;
+    EXPECT_TRUE(NS_FAILED(got->RequestHead()->GetHeader(nsHttp::Proxy_Authorization, value))) << type;
+    EXPECT_FALSE(Has(ConnectTextOf(got.get()), "Proxy-Authorization")) << type;
   }
+}
+
+// An https proxy with credentials: the CONNECT of the driver carries the Proxy-Authorization of the proxy info, as Mozilla's channel sets it
+// from the proxy info before its first CONNECT to an https proxy (nsHttpChannelAuthProvider.cpp:1597-1608); the control is Mozilla's plain
+// speculative transaction for the same connection info, whose CONNECT has none.
+// Red on the old code: the driver was made and its request head held no Proxy-Authorization (the first assertion on the head).
+TEST(StealthTunnelSpeculation, AnHttpsProxyWithCredentialsGetsTheDriverAndItsConnectCarriesTheProxyAuthorizationOfItsProxyInfo)
+{
+  InitHttp();
+  Kit k;
+  for (const char* header : {"Basic dTpw", "Basic eDp5"}) {
+    nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https", "gw.test", 8080, nsDependentCString(header)), "origin.test");
+    ASSERT_TRUE(ci->ProxyAuthorizationHeader().Equals(header)) << header;
+    RefPtr<SpeculativeTransaction> trans = new SpeculativeTransaction(ci, nullptr, 0, nullptr, false);
+    RefPtr<SpeculativeTransaction> got = StealthTunnelSpeculationFor(trans.get());
+    ASSERT_TRUE(got) << header;
+    RefPtr<StealthTunnelSpeculation> ours = do_QueryObject(got.get());
+    EXPECT_TRUE(ours) << header;
+
+    nsAutoCString value;
+    ASSERT_TRUE(NS_SUCCEEDED(got->RequestHead()->GetHeader(nsHttp::Proxy_Authorization, value))) << header;
+    EXPECT_TRUE(value.Equals(header)) << value.get();
+    const nsCString expected = "Proxy-Authorization: "_ns + nsDependentCString(header) + "\r\n"_ns;
+    EXPECT_TRUE(Has(ConnectTextOf(got.get()), expected.get())) << ConnectTextOf(got.get()).get();
+    // Control: the plain speculative transaction of Mozilla sends the same connection info a CONNECT with none.
+    EXPECT_FALSE(Has(ConnectTextOf(trans.get()), "Proxy-Authorization")) << header;
+  }
+}
+
+// An http proxy with credentials: there is no driver. Mozilla puts the header in the CONNECT of an http proxy only after a 407, from the auth
+// cache (nsHttpChannelAuthProvider.cpp:1597-1608 reads the proxy info for https and masque only), and its speculative connection behind a
+// CONNECT sends none (DnsAndConnectSocket.cpp:695-697); a CONNECT from here would go out without the header and be answered 407. The
+// connection to the DoH server is the exception: its request sends the header up front for a proxy of any type (TRRServiceChannel.cpp:470-476).
+// Red on the old code: the guard made the driver for this connection info (the first assertion).
+TEST(StealthTunnelSpeculation, AnHttpProxyWithCredentialsGetsNoDriverUnlessTheConnectionIsTheDoHServers)
+{
+  InitHttp();
+  Kit k;
+  auto made = [](nsHttpConnectionInfo* aCi) {
+    RefPtr<SpeculativeTransaction> trans = new SpeculativeTransaction(aCi, nullptr, 0, nullptr, false);
+    RefPtr<SpeculativeTransaction> got = StealthTunnelSpeculationFor(trans.get());
+    return got;
+  };
+  nsProxyInfo* withAuth = k.Proxy("http", "gw.test", 8080, "Basic dTpw"_ns);
+  nsHttpConnectionInfo* ci = k.Conn(withAuth, "origin.test");
+  ASSERT_FALSE(ci->ProxyAuthorizationHeader().IsEmpty());
+  EXPECT_FALSE(made(ci)) << "http proxy with credentials, a tunnel to an https origin";
+  // The session's http proxy tunnels a plain-text origin too (ALWAYS_TUNNEL_VIA_PROXY): the same.
+  nsProxyInfo* alwaysTunnel = k.Proxy("http", "gw.test", 8080, "Basic dTpw"_ns, nsIProxyInfo::ALWAYS_TUNNEL_VIA_PROXY);
+  EXPECT_FALSE(made(k.Conn(alwaysTunnel, "origin.test", false))) << "http proxy with credentials, a tunnel to a plain-text origin";
+
+  // Controls: the same proxy with no credentials gets the driver; so does the connection to the DoH server through the proxy with them,
+  // and it carries the header.
+  EXPECT_TRUE(made(k.Conn(k.Proxy("http"), "origin.test")));
+  RefPtr<nsHttpConnectionInfo> doh = ci->Mutate().SetIsTrrServiceChannel(true).Finalize();
+  RefPtr<SpeculativeTransaction> dohDriver = made(doh);
+  ASSERT_TRUE(dohDriver);
+  nsAutoCString value;
+  ASSERT_TRUE(NS_SUCCEEDED(dohDriver->RequestHead()->GetHeader(nsHttp::Proxy_Authorization, value)));
+  EXPECT_TRUE(value.EqualsLiteral("Basic dTpw")) << value.get();
 }
 
 // The 200: the head goes to the connection (which asks for the reset of HandleTunnelResponse), what followed it goes back to the
@@ -684,18 +997,6 @@ TEST(StealthTunnelSpeculation, ASpeculativeConnectionThroughAnHttpProxyWritesThe
   EXPECT_EQ(seen.mFirstBytes[5], 0x01) << "a ClientHello";
 }
 
-// A proxy that asks for credentials: the nsProxyInfo of the session holds them, the CONNECT of the speculative connection carries none (it is
-// the CONNECT of Mozilla's own transactions), the proxy answers 407, and the site is sent nothing: the connection closes with no byte after
-// the answer, the ClientHello never goes out.
-TEST(StealthTunnelSpeculation, AProxyThatAsksForCredentialsAnswers407AndTheSiteIsSentNothingWhateverTheProxyInfoHolds)
-{
-  Exchange seen = SpeculateThroughALoopbackProxy("Basic dTpw"_ns, Answer(407, "Proxy Authentication Required"));
-  EXPECT_TRUE(StringBeginsWith(seen.mRequest, "CONNECT 203.0.113.7:443 HTTP/1.1\r\n"_ns)) << seen.mRequest.get();
-  EXPECT_FALSE(Has(seen.mRequest, "Proxy-Authorization")) << seen.mRequest.get();
-  EXPECT_NE(seen.mAfter, kTimedOut) << "the connection was not closed";
-  EXPECT_LE(seen.mAfter, 0) << "nothing was written after the 407: no ClientHello";
-}
-
 // A proxy that refuses: the browser writes nothing more and closes the connection, in silence (the speculative connection fails as one does).
 TEST(StealthTunnelSpeculation, AProxyThatRefusesTheTunnelIsLeftInSilence)
 {
@@ -704,3 +1005,131 @@ TEST(StealthTunnelSpeculation, AProxyThatRefusesTheTunnelIsLeftInSilence)
   EXPECT_NE(seen.mAfter, kTimedOut) << "the connection was not closed";
   EXPECT_LE(seen.mAfter, 0) << "nothing was written after the refusal";
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The timings of the request that opens a tunnel of the session, as a user with no proxy has them: connectEnd of a plain-text origin is the
+// 200 of the proxy, secureConnectionStart of an https origin is the start of the handshake with the site, which follows the 200, and
+// requestStart is after connectEnd. A page reads them as connectEnd, secureConnectionStart and requestStart of the resource timing.
+//
+// The tests of this part run the real path: the transaction is the browser's own, given to the connection manager, the connection is the
+// one the manager makes to a proxy that is a socket on this host, and what is read is what the transaction holds when the proxy has seen the
+// bytes, after the socket thread has finished with them. They use no function of the correction, so they compile and run on the code
+// without it, and fail on it by their assertions. What no loopback socket can make (the TLS handshake with a site, and with an HTTPS proxy)
+// is the xpcshell test of the tunnel timings (test_stealth_tunnel_timings.js) and TestStealthTunnelTimings.cpp, which gives a real transaction the
+// statuses a connection gives it.
+
+// A plain-text origin through the HTTP proxy of a session, all three values: the CONNECT is written and the request has not begun; the 200 is
+// the end of the connection (a plain-text origin has no TLS handshake, so no secureConnectionStart); the request begins when it is written
+// after it.
+TEST(StealthTunnelSpeculation, ARequestToAPlainTextOriginThroughAnHttpProxyConnectsAtThe200AndBeginsAfterIt)
+{
+  RequestThroughALoopbackProxy r;
+  ASSERT_TRUE(r.Open(/*aTls*/ false, /*aTunnel*/ true));
+  nsCString connect = r.mProxy.ReadRequest();
+  EXPECT_TRUE(StringBeginsWith(connect, "CONNECT "_ns)) << connect.get();
+  r.Settle();
+  EXPECT_TRUE(r.mTrans->GetRequestStart().IsNull()) << "the CONNECT is written and unanswered: the request has not begun";
+
+  const TimeStamp beforeTheAnswer = TimeStamp::Now();
+  r.mProxy.Send(nsCString(kAnswer200));
+  nsCString request = r.mProxy.ReadRequest();
+  EXPECT_TRUE(StringBeginsWith(request, "GET / HTTP/1.1\r\n"_ns)) << request.get();
+  r.Settle();
+  const TimeStamp connectStart = r.mTrans->GetConnectStart();
+  const TimeStamp connectEnd = r.mTrans->GetConnectEnd();
+  const TimeStamp start = r.mTrans->GetRequestStart();
+  ASSERT_FALSE(connectStart.IsNull());
+  ASSERT_FALSE(connectEnd.IsNull());
+  ASSERT_FALSE(start.IsNull()) << "the request is written";
+  EXPECT_TRUE(connectStart < beforeTheAnswer) << "the connection began before the proxy answered";
+  EXPECT_TRUE(connectEnd >= beforeTheAnswer) << "the connection ends with the answer of the proxy, not with the TCP connection to it";
+  EXPECT_TRUE(start >= connectEnd) << "and the request begins after it";
+  EXPECT_TRUE(r.mTrans->GetSecureConnectionStart().IsNull()) << "a plain-text origin has no handshake";
+}
+
+// An https origin through the HTTP proxy of a session: the handshake with the site begins after the 200 (the browser has no handshake before
+// it) and the site never answers it here, so the connection is not done and the request has not begun.
+TEST(StealthTunnelSpeculation, ARequestToAnHttpsOriginThroughAnHttpProxyStartsItsHandshakeAfterThe200AndHasNotBegunWhileItIsNotDone)
+{
+  RequestThroughALoopbackProxy r;
+  ASSERT_TRUE(r.Open(/*aTls*/ true, /*aTunnel*/ true));
+  nsCString connect = r.mProxy.ReadRequest();
+  EXPECT_TRUE(StringBeginsWith(connect, "CONNECT "_ns)) << connect.get();
+  r.Settle();
+  EXPECT_TRUE(r.mTrans->GetRequestStart().IsNull()) << "the CONNECT is written and unanswered: the request has not begun";
+  EXPECT_TRUE(r.mTrans->GetSecureConnectionStart().IsNull()) << "the handshake with the site has not begun";
+
+  const TimeStamp beforeTheAnswer = TimeStamp::Now();
+  r.mProxy.Send(nsCString(kAnswer200));
+  unsigned char hello[6] = {};
+  ASSERT_EQ(r.mProxy.Recv(reinterpret_cast<char*>(hello), sizeof(hello)), 6) << "the first bytes the browser wrote after the 200";
+  EXPECT_EQ(hello[0], 0x16) << "a TLS handshake record";
+  EXPECT_EQ(hello[5], 0x01) << "a ClientHello";
+  r.Settle();
+  const TimeStamp secureStart = r.mTrans->GetSecureConnectionStart();
+  ASSERT_FALSE(secureStart.IsNull()) << "the handshake with the site has begun";
+  EXPECT_TRUE(secureStart >= beforeTheAnswer) << "after the answer of the proxy, not at the setting up of the connection";
+  EXPECT_TRUE(r.mTrans->GetRequestStart().IsNull()) << "the ClientHello is written and the site has not answered: the request has not begun";
+}
+
+// The control: the proxy of Mozilla's own request, a plain-text origin through it is the absolute URI and no CONNECT. Nothing is held, and the
+// request begins when it is written.
+TEST(StealthTunnelSpeculation, TheRequestThroughAnHttpProxyThatIsNoTunnelBeginsWhenItIsWritten)
+{
+  RequestThroughALoopbackProxy r;
+  ASSERT_TRUE(r.Open(/*aTls*/ false, /*aTunnel*/ false));
+  nsCString request = r.mProxy.ReadRequest();
+  EXPECT_TRUE(StringBeginsWith(request, "GET "_ns)) << request.get();
+  r.Settle();
+  EXPECT_FALSE(r.mTrans->GetRequestStart().IsNull());
+}
+
+// A second request on a tunnel that is up has no CONNECT of its own: its request begins when it is written, as the first one's did. The
+// control of the state the correction reads: the connection's, not the transaction's.
+TEST(StealthTunnelSpeculation, TheSecondRequestOnATunnelThatIsUpBeginsWhenItIsWritten)
+{
+  RequestThroughALoopbackProxy r;
+  ASSERT_TRUE(r.Open(/*aTls*/ false, /*aTunnel*/ true));
+  nsCString connect = r.mProxy.ReadRequest();
+  EXPECT_TRUE(StringBeginsWith(connect, "CONNECT "_ns)) << connect.get();
+  r.mProxy.Send(nsCString(kAnswer200));
+  nsCString first = r.mProxy.ReadRequest();
+  EXPECT_TRUE(StringBeginsWith(first, "GET "_ns)) << first.get();
+  r.mProxy.Send(nsCString(kEmptyResponse));
+  ASSERT_TRUE(r.WaitForTheFirstResponse());
+
+  ASSERT_TRUE(r.StartSecond());
+  nsCString second = r.mProxy.ReadRequest();
+  EXPECT_TRUE(StringBeginsWith(second, "GET "_ns)) << "the second request is written on the connection of the first: " << second.get();
+  r.Settle();
+  EXPECT_FALSE(r.mSecond->GetRequestStart().IsNull()) << "the second request has begun";
+}
+
+// A request that takes the connection a speculative transaction brought up has no CONNECT of its own either: the tunnel was made for it
+// before it asked, its connection ends with the 200 of the proxy as the one of a request that made the tunnel does, and its request begins
+// when it is written.
+TEST(StealthTunnelSpeculation, ARequestThatTakesATunnelTheSpeculativeConnectionBroughtUpConnectsAtThe200AndBeginsWhenItIsWritten)
+{
+  RequestThroughALoopbackProxy r;
+  ASSERT_TRUE(r.Listen(/*aTls*/ false, /*aTunnel*/ true));
+  ASSERT_TRUE(r.Preconnect());
+  nsCString connect = r.mProxy.ReadRequest();
+  EXPECT_TRUE(StringBeginsWith(connect, "CONNECT "_ns)) << connect.get();
+  const TimeStamp beforeTheAnswer = TimeStamp::Now();
+  r.mProxy.Send(nsCString(kAnswer200));
+  ASSERT_TRUE(r.WaitForAnIdleConnection()) << "the tunnel is up and in the pool";
+
+  // The request is made once the tunnel is up: it takes the connection and writes its request on it.
+  ASSERT_TRUE(r.StartWithoutAccept());
+  nsCString request = r.mProxy.ReadRequest();
+  EXPECT_TRUE(StringBeginsWith(request, "GET / HTTP/1.1\r\n"_ns)) << "written on the connection of the speculative one: " << request.get();
+  r.Settle();
+  const TimeStamp connectEnd = r.mTrans->GetConnectEnd();
+  const TimeStamp start = r.mTrans->GetRequestStart();
+  ASSERT_FALSE(start.IsNull()) << "the request is written";
+  ASSERT_FALSE(connectEnd.IsNull());
+  EXPECT_TRUE(connectEnd >= beforeTheAnswer) << "the connection ends with the answer of the proxy, not with the TCP connection to it";
+  EXPECT_TRUE(start >= connectEnd);
+  EXPECT_TRUE(r.mTrans->GetSecureConnectionStart().IsNull());
+}
+

@@ -459,6 +459,23 @@
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
  {
+  "file": "netwerk/protocol/http/HTTPSRecordResolver.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthConnectTarget.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.TheCheckOfTheCnameAsksNoAddressOfItsOwnBehindATunnelOfTheSessionWhenHappyEyeballsIsOn"
+ },
+ {
+  "file": "netwerk/protocol/http/HTTPSRecordResolver.cpp",
+  "function": "nsresult HTTPSRecordResolver::FetchHTTPSRRInternal(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "  if (!StealthHttpsRecordChecksTheCname(mConnInfo, mTransaction, StaticPrefs::network_dns_https_rr_check_record_with_cname())) {  // STEALTH-HOOK(network/doh)",
+  "removed": "  if (!StaticPrefs::network_dns_https_rr_check_record_with_cname()) {",
+  "test": "gtest:StealthConnectTarget.ARealTransactionOfAnUpgradeBehindATunnelOfTheSessionStillChecksTheCnameAndAPlainOneDoesNot"
+ },
+ {
   "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
   "function": "nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(",
   "kind": "rewrite",
@@ -573,6 +590,22 @@
   "test": "gtest:StealthTRRWarm.TheMarkedChannelOnlyWarmsItsConnectionAndMakesNoTransaction"
  },
  {
+  "file": "netwerk/protocol/http/TlsHandshaker.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthTunnelSpeculation.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthTunnelSpeculation.ARequestToAnHttpsOriginThroughAnHttpProxyStartsItsHandshakeAfterThe200AndHasNotBegunWhileItIsNotDone"
+ },
+ {
+  "file": "netwerk/protocol/http/TlsHandshaker.cpp",
+  "function": "void TlsHandshaker::ReportSecureConnectionStart() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthTunnelStartsHandshakeLater(mOwner)) return;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthTunnelSpeculation.ARequestToAnHttpsOriginThroughAnHttpProxyStartsItsHandshakeAfterThe200AndHasNotBegunWhileItIsNotDone"
+ },
+ {
   "file": "netwerk/protocol/http/moz.build",
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
@@ -667,12 +700,36 @@
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthTunnelSpeculation.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthTunnelSpeculation.ARequestThatTakesATunnelTheSpeculativeConnectionBroughtUpConnectsAtThe200AndBeginsWhenItIsWritten"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+  "function": "void nsHttpConnection::HandleTunnelResponse(",
+  "kind": "add",
+  "form": "notice",
+  "line": "  StealthTunnelAnswered(this, responseHead);  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthTunnelSpeculation.ARequestToAPlainTextOriginThroughAnHttpProxyConnectsAtThe200AndBeginsAfterIt"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnection.cpp",
   "function": "nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,",
   "kind": "rewrite",
   "form": "wrap-expression",
   "line": "      nsDependentCString(StealthConnectHost(trans, trans->ConnectionInfo()->Origin())),  // STEALTH-HOOK(network/doh)",
   "removed": "      nsDependentCString(trans->ConnectionInfo()->Origin()),",
   "test": "gtest:StealthConnectTarget.TheConnectNamesTheLiteralTheNameStaysEverywhereElse"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+  "function": "nsHttpConnection::OnTransportStatus(nsITransport* trans, nsresult status,",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthTunnelHoldsStatus(this, status, mTlsHandshaker)) return NS_OK;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthTunnelSpeculation.TheSendingToOfATunnelOfTheSessionIsHeldUntilTheTunnelIsUpAndTheHandshakeWithTheSiteIsDone"
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnectionInfo.cpp",

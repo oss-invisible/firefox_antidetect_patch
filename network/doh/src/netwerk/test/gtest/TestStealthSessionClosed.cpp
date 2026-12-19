@@ -25,6 +25,7 @@
 
 #include "StealthSessionResolver.h"
 #include "StealthTRRRequest.h"
+#include "TRR.h"
 #include "TRRLoadInfo.h"
 #include "TRRQuery.h"
 #include "gtest/gtest.h"
@@ -44,6 +45,7 @@
 #include "nsCOMPtr.h"
 #include "nsContentUtils.h"
 #include "nsHttpConnectionInfo.h"
+#include "nsHttpConnectionMgr.h"
 #include "nsHttpHandler.h"
 #include "nsIChannel.h"
 #include "nsIContentPolicy.h"
