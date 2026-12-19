@@ -12,8 +12,9 @@ and never goes out from the machine's own address. A browser with no proxy is a 
 Only a SOCKS5 proxy the session measured coherent carries UDP: the core says it in the proxy it declares (`udp`: 'coherent', 'no' or
 'unmeasured'), and the Juggler turns it into one flag of the nsIProxyInfo it builds, `nsIProxyInfo::CARRIES_COHERENT_UDP` (1 << 2;
 `SessionRoute.udpFlagFor`: SOCKS5 and 'coherent' only). The flag is part of the proxy info's IPC clone, so it reaches the socket
-process with the proxy. A "socks" proxy without it, SOCKS4 and HTTP are a router that drops: UDP goes nowhere, never direct, and
-HTTP/3 falls back to h2 by itself.
+process with the proxy. A "socks" proxy without it, SOCKS4 and HTTP are a router that drops: UDP goes nowhere, never direct. HTTP/3 behind a SOCKS5
+road is decided by one predicate born from that flag, so a page and the DoH channel say the same: with the flag HTTP/3 is used, without
+it HTTP/3 is not allowed for anybody and the page reads h2 as behind a proxy in a retail Firefox.
 
 The proxy is the one of the document, found by the same lookup Firefox uses for its TCP (ProxyConfigLookup, with the load
 info of the page, so the filters of the Juggler answer for the context of the page). The load info is state of ours
@@ -56,8 +57,13 @@ process and only for a proxy measured coherent, whose receiver (`SocketProcessCh
 (`StealthSwapChannelOfLoadInfo`, netwerk/ipc/StealthDocumentChannel), which only makes the channel of the load info
 (`StealthNewChannelOfLoadInfo`) and replaces the old one in the caller's pointer.
 
-HTTP/3 through SOCKS5: the h3 Alt-Svc is kept, the host name is resolved (QUIC needs the address) and the socket carries the
-proxy; through a proxy that carries no UDP the handshake never completes and Firefox falls back to h2 by itself. neqo's own I/O
+HTTP/3 through SOCKS5: `StealthRoadCarriesHttp3` (StealthHttp3Socks.cpp) is the one predicate. For a SOCKS5 proxy it is true only with
+`CARRIES_COHERENT_UDP`; for any other proxy, direct or none, it returns Mozilla's answer. On a road that carries UDP the h3 Alt-Svc is kept, the
+host name is resolved (QUIC needs the address) and the socket carries the proxy. On a road with no UDP HTTP/3 is not allowed: the h3 Alt-Svc is
+ignored, the mapping and the DoH channel (`NS_HTTP_DISALLOW_HTTP3`) go Mozilla's path for "HTTP/3 not allowed", and no QUIC attempt is made, so
+nothing waits for a lost handshake before the answer comes over h2. A SOCKS5 connection that is not HTTP/3 never reaches the UDP socket; if
+a UDP socket of a SOCKS5 connection is opened without the flag it fails (`StealthSocksProxyOfUdpSocketFailed`) instead of leaving direct.
+The drop of the datagrams of a road with no UDP stays for WebRTC. neqo's own I/O
 writes on the OS handle and would never reach the layer, so a SOCKS5 connection uses Firefox's own NSPR path
 (`Http3Session::Init`, `mUseNSPRForIO`) and `nsUDPSocket::GetFileDescriptor` gives -1 for a socket that has the layer: nothing can
 write on its handle by another road. An IPv6 destination goes through an IPv4 relay (the family that counts is the socket's; RFC 1928
@@ -118,7 +124,10 @@ Every hook is one line with the marker, in a form of the contract; the explanati
   by name; the node test the_flag_of_the_coherent_udp_has_a_bit_of_its_own fails if another constant takes the bit).
 - `netwerk/protocol/http/{AlternateServices,DnsAndConnectSocket,Http3Session,HttpBaseChannel,HttpConnectionUDP}.cpp`: the HTTP/3 gates, each a call into `StealthHttp3Socks.h` with
   Mozilla's expression as an argument (`StealthProxyAllowsHttp3`, `StealthHttp3ThroughSocks5`, `StealthSocksResolvesHost`, `StealthUseNsprForSocksUdp`,
-  `StealthSocksProxyIsHttp3Capable`) or an anchor in `InitCommon` after the TRR block (`StealthSocksProxyOfUdpSocketFailed`). `Http3ConnectUDPStream::SetSocksProxy` (not implemented: the
+  `StealthSocksProxyIsHttp3Capable`, each reading `StealthRoadCarriesHttp3` instead of the proxy type) or an anchor in `InitCommon` after the TRR block
+  (`StealthSocksProxyOfUdpSocketFailed`). The two places where Mozilla decides HTTP/3 for the DoH server read the same predicate:
+  `TRRServiceBase::CreateConnInfoHelper` (`http3Allowed`, netwerk/dns/TRRServiceBase.cpp) and `TRRServiceChannel::SetupTransaction`
+  (`NS_HTTP_DISALLOW_HTTP3`, through `StealthRoadBlocksHttp3`, its negation). `Http3ConnectUDPStream::SetSocksProxy` (not implemented: the
   CONNECT-UDP stream has its own proxy) is defined in `StealthHttp3Socks.cpp`; the file is Mozilla's.
 - `netwerk/socket/nsSOCKSIOLayer.cpp`: one call that warms the pool (`nsSOCKSUDPIOLayerWarm`: it could go to the top of the function, but it stays where it is, because it is one
   line with a condition); the include block of ours; and the rewritten connect of the IPv6-literal gate (marker network/ipv6-literal, a declared exception).

@@ -78,7 +78,7 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
   A page's speculative connection (`<link rel=preconnect>`) whose proxy lookup answers with a proxy is started through that proxy
   where Mozilla's code drops it once a proxy is set (`IOServiceProxyCallback::OnProxyAvailable`, "proxies dont do
   speculative connect"): `StealthSpeculativeThroughProxy` builds the connection info as `nsHttpChannel` builds the request's (the proxy, the origin
-  attributes, the anonymous and private flags, the HTTP/3 policy, the Alt-Svc mapping behind a SOCKS proxy, Happy Eyeballs behind the SOCKS5 proxy of the session: the hash key of the request that follows)
+  attributes, the anonymous and private flags, the HTTP/3 policy (behind a SOCKS5 proxy only when its road carries UDP, `StealthRoadCarriesHttp3`), the Alt-Svc mapping behind a SOCKS proxy, Happy Eyeballs behind the SOCKS5 proxy of the session: the hash key of the request that follows)
   and hands it to the connection manager, never to `nsHttpHandler::SpeculativeConnectInternal`, whose connection info has no proxy. Through a SOCKS
   proxy every origin is connected, and the socket transport resolves the name as it does for the request: the site is expected to see the connection
   ahead of the request, as it does for a user at the exit of the proxy. Through an HTTP or HTTPS proxy of the session every origin is a tunnel (above), a plain-text one too, and it is started
@@ -277,7 +277,10 @@ Every hook is one line with the marker, in a form of the contract; HOOKS.json li
   the answer an anchor after `nsresult rv;` in `OnProxyAvailable`, the connection info and the alternative service mapping take
   `StealthTRRConnectionAttributes(this, OriginAttributes())` in place of the default attributes (two lines rewritten); the proxy lookup of
   `ResolveProxy` is Mozilla's call of `ProxyConfigLookup::Create`, preceded by an anchor, `StealthSetTRRLookupContext(this);`, on the statement before (the context is that of the channel's load info; no
-  argument is added to Mozilla's call).
+  argument is added to Mozilla's call). The DoH server goes the way a page goes for HTTP/3: behind a SOCKS5 road HTTP/3 is used only when the road carries UDP, and on a road with
+  no UDP it is not allowed, so `NS_HTTP_DISALLOW_HTTP3` is set and the connection info made by `TRRServiceBase::CreateConnInfoHelper` is not HTTP/3. Both places read the one predicate
+  `StealthRoadCarriesHttp3` of network/proxy-udp (two hooks tagged for that folder: `http3Allowed` in `CreateConnInfoHelper` and the `DISALLOW_HTTP3` condition in `SetupTransaction`, which
+  reads `StealthRoadBlocksHttp3`, its negation); for a proxy that is not SOCKS5, direct or none, Mozilla's answer stands.
 - `netwerk/protocol/http/nsHttpChannel.cpp`: an include; `NS_SUCCEEDED(StealthChannelProxyLookup(this, ResolveProxy()))` (one line rewritten) and an
   anchor `if (StealthChannelOnProxyAnswer(this, status, pi)) return NS_OK;` after `nsresult rv;` in `OnProxyAvailable`; in `BeginConnect`, the condition of `canUseHappyEyeballs`, Mozilla's `if (mProxyInfo)`, is
   `if (StealthProxyTurnsHappyEyeballsOff(mConnectionInfo, mProxyInfo))` (nsHttpChannel.cpp:8365, one line rewritten: Mozilla's `mProxyInfo` is the second argument and the `return false;` under it is Mozilla's; the
