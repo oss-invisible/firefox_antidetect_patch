@@ -25,8 +25,8 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import engine  # noqa: E402
 
-IDENTITY = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t",
-            "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+IDENTITY = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@users.noreply.github.com", "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@users.noreply.github.com"}
 OURS = "browser/fonts/StealthFonts.cpp"                    # a file of ours that layout.OWN_FILES gives to this folder
 FOLDER = "fingerprint/fonts/bundle"
 TAG = "FIREFOX_159_0_RELEASE"
