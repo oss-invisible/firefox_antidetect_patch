@@ -1004,5 +1004,148 @@
   "fix": "oss-invisible/firefox_antidetect_patch@da543969247fb164095be8bd0fe3616c518de5fb",
   "pr": "oss-invisible/firefox_antidetect_patch#136",
   "added": "2026-12-19"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ALookupThatFailsOnARoadThatSendsTheNameResumesEveryWaitingTransactionAndTheConnectNamesTheOrigin",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a lookup of the browser's own DNS that got no answer closed the transaction (UNKNOWN_HOST) instead of letting the name go to the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@89a7798b8a6f6013bf20083da2617a4dcfe337d9",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50496513041",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.AResumedTransactionOfAFailedLookupIsNotHeldAgainAndNoSecondLookupStarts",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a lookup of the browser's own DNS that got no answer closed the transaction (UNKNOWN_HOST) instead of letting the name go to the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@89a7798b8a6f6013bf20083da2617a4dcfe337d9",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50496513041",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ASpeculativeConnectionHeldBesideATransactionIsDroppedWhileTheTransactionIsResumedOnARoadThatSendsTheName",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a lookup of the browser's own DNS that got no answer closed the transaction (UNKNOWN_HOST) instead of letting the name go to the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@89a7798b8a6f6013bf20083da2617a4dcfe337d9",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50496513041",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ASpeculativeSocketBehindASocksProxyThatSendsTheNameIsNotGivenTheFlagThatJudgesAnAddress",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ASocks5ProxyOnARoadThatSendsTheNameIsHeldForTheLookup",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ASpeculativeConnectionIsNotHeldBesideATransactionOnARoadThatSendsTheNameAndTheTransactionIsResumed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ASpeculativeConnectionOnARoadThatSendsTheNameIsNotHeldAndStartsNoLookup",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.AFallbackConnectionOnARoadThatSendsTheNameIsNotHeldBesideTheLookupOfATransaction",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.AFallbackConnectionWhoseLookupFailsIsGivenItsCallbackAndAnOrdinaryOneDrops",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthHttp3Socks.ProxyAllowsHttp3",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "HTTP/3 behind a SOCKS5 road was not decided from the road's UDP: the h3 Alt-Svc was accepted behind a SOCKS5 road with no UDP (udp: none), and the DoH server was not given HTTP/3 behind a SOCKS5 road whose UDP is whole (TRRServiceBase::CreateConnInfoHelper allowed it behind a direct proxy or none only)",
+  "fix": "oss-invisible/firefox_antidetect_patch@00ef2e697aad352e0957bdd11bfa1b6093ce96f0",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50510072362",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheDoHServerHasHttp3BehindASocks5RoadThatCarriesUdpOnly",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "HTTP/3 behind a SOCKS5 road was not decided from the road's UDP: the h3 Alt-Svc was accepted behind a SOCKS5 road with no UDP (udp: none), and the DoH server was not given HTTP/3 behind a SOCKS5 road whose UDP is whole (TRRServiceBase::CreateConnInfoHelper allowed it behind a direct proxy or none only)",
+  "fix": "oss-invisible/firefox_antidetect_patch@00ef2e697aad352e0957bdd11bfa1b6093ce96f0",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50510072362",
+  "red_kind": "test-on-base"
  }
 ]
