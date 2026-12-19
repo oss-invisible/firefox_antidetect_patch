@@ -20,6 +20,10 @@
 // asks the connection manager for a speculative connection with the connection info the channel has just finished, and ends the channel
 // with no transaction (StealthTRRWarmConnect). No query is made. The first lookup of the context finds the connection open or being opened
 // and claims it, as it claims any speculative connection.
+//
+// One connection for a key: when the entry of the connection manager for the key of the warm already has a connection or an attempt at one (a warm that
+// came before, or a lookup that is opening its connection), the speculative connection of the warm is dropped there (StealthConnectSpeculationPending,
+// netwerk/protocol/http/StealthConnectTarget.h), and no second socket and no second CONNECT reach the proxy.
 
 #ifndef mozilla_net_StealthTRRWarm_h
 #define mozilla_net_StealthTRRWarm_h
@@ -31,6 +35,7 @@
 
 class nsIChannel;
 class nsIEventTarget;
+class nsIInterfaceRequestor;
 class nsIURI;
 
 namespace mozilla::net {
@@ -60,6 +65,14 @@ struct StealthTRRWarmAccess {
  *    there is an HTTP channel with no guard, and opening it would send a request). Otherwise the work runs on that same target.
  */
 void StealthWarmTheDoHOfAContext(uint32_t aUserContextId);
+
+/**
+ * True when aCallbacks are the callbacks the warm gives its speculative connection (the security callbacks of a speculative transaction, wrapped
+ * as the connection manager wraps them). Any thread: it only asks the callbacks for their own interface. The guard of the manager
+ * (StealthConnectSpeculationPending, netwerk/protocol/http/StealthConnectTarget.h) drops the speculative connection of the warm when its
+ * connection entry already has a connection or an attempt at one; no other speculative connection is asked.
+ */
+bool StealthTRRWarmIsSpeculation(nsIInterfaceRequestor* aCallbacks);
 
 }  // namespace mozilla::net
 

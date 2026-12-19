@@ -784,7 +784,7 @@ index 2c272acae938cd0b1cf0218a0dba16b36890f78b..32eed896725415ebe942e4e0e0e65d72
    // See comments in nsHttpConnectionInfo::BuildHashKey for the meaning of each
    // field.
 diff --git a/netwerk/protocol/http/nsHttpConnectionMgr.cpp b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
-index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..4d121c374d2835ce2873ed5c6018bae814e55f5e 100644
+index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..e3d41c3ef987a1b7a4d4e6058c7c144280d1d790 100644
 --- a/netwerk/protocol/http/nsHttpConnectionMgr.cpp
 +++ b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
 @@ -51,6 +51,8 @@
@@ -808,7 +808,7 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..4d121c374d2835ce2873ed5c6018bae8
  
  void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
      ConnectionEntry* aEnt, SpeculativeTransaction* aTrans, bool aFetchHTTPSRR) {
-+  if (StealthConnectSpeculationPending(this, aTrans, aFetchHTTPSRR)) return;  // STEALTH-HOOK(network/doh)
++  if (StealthConnectSpeculationPending(this, aEnt, aTrans, aFetchHTTPSRR)) return;  // STEALTH-HOOK(network/doh)
    MOZ_ASSERT(OnSocketThread(), "not on socket thread");
    MOZ_ASSERT(aTrans);
    MOZ_ASSERT(aEnt);

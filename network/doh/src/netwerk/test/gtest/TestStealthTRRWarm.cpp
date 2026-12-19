@@ -33,6 +33,7 @@
 #include "StealthTunnelSpeculation.h"
 #include "gtest/gtest.h"
 #include "mozilla/Atomics.h"
+#include "mozilla/net/DashboardTypes.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
@@ -41,6 +42,7 @@
 #include "nsHttp.h"
 #include "nsHttpConnection.h"
 #include "nsHttpConnectionInfo.h"
+#include "nsHttpConnectionMgr.h"
 #include "nsHttpHandler.h"
 #include "nsHttpRequestHead.h"
 #include "nsIChannel.h"
@@ -62,6 +64,7 @@
 #include "nsProxyInfo.h"
 #include "nsServiceManagerUtils.h"
 #include "nsString.h"
+#include "nsTArray.h"
 #include "nsThreadUtils.h"
 #include "prerror.h"
 #include "prinrval.h"
@@ -218,17 +221,18 @@ nsProxyInfo* NewHttpProxy(int32_t aPort, const nsACString& aAuthorization, nsCOM
 // the channel of a lookup that its connection depends on (TRR.cpp:310-353); marked as a warm or not. Its connection info is the one of a
 // tunnel to the server through aProxy, in the context: the proxy of a lookup comes from the filter of the session, and none is installed
 // here. The listener is told how the channel ended, or why it could not be opened.
-void StartTheChannel(nsProxyInfo* aProxy, bool aMarked, EndListener* aListener) {
+void StartTheChannel(nsProxyInfo* aProxy, bool aMarked, EndListener* aListener, const char* aServer = kServer) {
   nsCOMPtr<nsISocketTransportService> service = do_GetService(NS_SOCKETTRANSPORTSERVICE_CONTRACTID);
   ASSERT_TRUE(service);
   nsCOMPtr<nsIEventTarget> sts = do_QueryInterface(service);
   ASSERT_TRUE(sts);
   RefPtr<EndListener> listener(aListener);
   RefPtr<nsProxyInfo> proxy(aProxy);
-  nsresult dispatched = sts->Dispatch(NS_NewRunnableFunction("TestStealthTRRWarm::Start", [listener, proxy, aMarked]() {
+  nsCString server(aServer);
+  nsresult dispatched = sts->Dispatch(NS_NewRunnableFunction("TestStealthTRRWarm::Start", [listener, proxy, aMarked, server]() {
     nsCOMPtr<nsIURI> uri;
     nsCOMPtr<nsIChannel> channel;
-    if (NS_FAILED(NS_NewURI(getter_AddRefs(uri), nsPrintfCString("https://%s/dns-query", kServer))) ||
+    if (NS_FAILED(NS_NewURI(getter_AddRefs(uri), nsPrintfCString("https://%s/dns-query", server.get()))) ||
         NS_FAILED(StealthTRRWarmAccess::CreateDoHChannel(uri, getter_AddRefs(channel))) || !channel) {
       listener->Finish(NS_ERROR_FAILURE);
       return;
@@ -247,7 +251,7 @@ void StartTheChannel(nsProxyInfo* aProxy, bool aMarked, EndListener* aListener) 
       listener->Finish(NS_ERROR_FAILURE);
       return;
     }
-    RefPtr<nsHttpConnectionInfo> ci = new nsHttpConnectionInfo(nsDependentCString(kServer), 443, ""_ns, ""_ns, proxy, attributes, true, false);
+    RefPtr<nsHttpConnectionInfo> ci = new nsHttpConnectionInfo(server, 443, ""_ns, ""_ns, proxy, attributes, true, false);
     internalChannel->SetConnectionInfo(ci);
     if (aMarked && NS_FAILED(bag->SetPropertyAsBool(kWarmOnly, true))) {
       listener->Finish(NS_ERROR_FAILURE);
@@ -299,6 +303,166 @@ Outcome RunTheChannel(bool aMarked) {
   // The proxy is over when it has read the first bytes of the handshake, or when its sockets gave up.
   thread->Shutdown();
   return out;
+}
+
+// A proxy that accepts every connection the browser opens and holds it: it reads nothing and answers nothing, so a connection to it stays being
+// made (the CONNECT is written and no answer comes) for as long as the test needs it, and the test counts what the proxy accepted. Each accept
+// wakes the main thread, which waits for it as for any event.
+class HoldingProxy final : public Runnable {
+ public:
+  HoldingProxy() : Runnable("TestStealthTRRWarm::HoldingProxy") {}
+
+  bool Listen() {
+    mListen = PR_OpenTCPSocket(PR_AF_INET);
+    PRNetAddr addr;
+    if (!mListen || PR_InitializeNetAddr(PR_IpAddrLoopback, 0, &addr) != PR_SUCCESS || PR_Bind(mListen, &addr) != PR_SUCCESS ||
+        PR_Listen(mListen, 8) != PR_SUCCESS || PR_GetSockName(mListen, &addr) != PR_SUCCESS) {
+      return false;
+    }
+    mPort = PR_ntohs(addr.inet.port);
+    return true;
+  }
+  int32_t Port() const { return mPort; }
+  uint32_t Accepted() const { return mAccepted; }
+
+  NS_IMETHOD Run() override {
+    for (;;) {
+      PRNetAddr peer;
+      PRFileDesc* client = PR_Accept(mListen, &peer, kBound);
+      if (!client) {
+        break;
+      }
+      if (mStopping) {
+        PR_Close(client);
+        break;
+      }
+      mHeld.AppendElement(client);
+      ++mAccepted;
+      NS_DispatchToMainThread(NS_NewRunnableFunction("TestStealthTRRWarm::Accepted", [] {}));
+    }
+    // The connections of the browser end with the ones the proxy held, and a retry of the browser finds nothing to connect to.
+    for (PRFileDesc* client : mHeld) {
+      PR_Close(client);
+    }
+    mHeld.Clear();
+    PR_Close(mListen);
+    mListen = nullptr;
+    return NS_OK;
+  }
+
+  // Ends the proxy: the accept that waits is woken by a connection of the test's own, and what the proxy holds is closed. Main thread.
+  void Stop() {
+    if (mStopped) {
+      return;
+    }
+    mStopped = true;
+    mStopping = true;
+    PRFileDesc* wake = PR_OpenTCPSocket(PR_AF_INET);
+    PRNetAddr addr;
+    if (wake) {
+      if (PR_InitializeNetAddr(PR_IpAddrLoopback, mPort, &addr) == PR_SUCCESS) {
+        (void)PR_Connect(wake, &addr, kBound);
+      }
+      PR_Close(wake);
+    }
+  }
+
+ private:
+  ~HoldingProxy() override {
+    if (mListen) {
+      PR_Close(mListen);
+    }
+  }
+
+  PRFileDesc* mListen = nullptr;
+  int32_t mPort = 0;
+  Atomic<uint32_t> mAccepted{0};
+  Atomic<bool> mStopping{false};
+  bool mStopped = false;
+  nsTArray<PRFileDesc*> mHeld;  // only the thread of the proxy touches it
+};
+
+// The holding proxy on its own thread, and the proxy info of the browser that points at it. Ended, and its thread joined, when it goes out of
+// scope: a test that fails an assertion leaves nothing behind.
+class HeldProxy {
+ public:
+  bool Start() {
+    mProxy = new HoldingProxy();
+    if (!mProxy->Listen()) {
+      ADD_FAILURE() << "no socket to listen on";
+      return false;
+    }
+    if (NS_FAILED(NS_NewNamedThread("HeldProxy", getter_AddRefs(mThread), mProxy))) {
+      ADD_FAILURE() << "no thread for the proxy";
+      return false;
+    }
+    mInfo = NewHttpProxy(mProxy->Port(), ""_ns, mKeep);
+    if (!mInfo) {
+      ADD_FAILURE() << "no proxy info";
+      return false;
+    }
+    return true;
+  }
+  ~HeldProxy() {
+    Stop();
+    if (mThread) {
+      mThread->Shutdown();
+    }
+  }
+  void Stop() {
+    if (mProxy) {
+      mProxy->Stop();
+    }
+  }
+  nsProxyInfo* Info() const { return mInfo; }
+  uint32_t Accepted() const { return mProxy->Accepted(); }
+
+ private:
+  RefPtr<HoldingProxy> mProxy;
+  nsCOMPtr<nsIThread> mThread;
+  nsCOMPtr<nsIProxyInfo> mKeep;
+  nsProxyInfo* mInfo = nullptr;
+};
+
+// How many connections, and attempts at one, the connection manager has for the DoH server aServer of the context kContext: idle and active
+// connections and the sockets being made (DnsAndConnectSocket). Read on the socket thread, where the manager runs, and after everything the test
+// dispatched to that thread before (the speculative connections the channels asked for are posted there, in order), so what it counts is what
+// the manager decided, not a guess at what has reached the proxy by now.
+uint32_t ConnectionsOf(const char* aServer) {
+  nsCOMPtr<nsISocketTransportService> service = do_GetService(NS_SOCKETTRANSPORTSERVICE_CONTRACTID);
+  nsCOMPtr<nsIEventTarget> sts = do_QueryInterface(service);
+  EXPECT_TRUE(sts);
+  if (!sts) {
+    return 0;
+  }
+  OriginAttributes attributes;
+  attributes.mUserContextId = kContext;
+  nsAutoCString suffix;
+  attributes.CreateSuffix(suffix);
+  nsCString server(aServer);
+  Atomic<uint32_t> total{0};
+  Atomic<bool> done{false};
+  nsresult dispatched = sts->Dispatch(NS_NewRunnableFunction("TestStealthTRRWarm::Count", [&]() {
+    nsTArray<HttpRetParams> entries;
+    if (gHttpHandler && gHttpHandler->ConnMgr()) {
+      gHttpHandler->ConnMgr()->GetConnectionData(&entries);
+    }
+    uint32_t sum = 0;
+    for (const HttpRetParams& entry : entries) {
+      if (entry.host.Equals(server) && entry.port == 443 && entry.originAttributesSuffix.Equals(suffix)) {
+        sum += static_cast<uint32_t>(entry.active.Length() + entry.idle.Length() + entry.dnsAndSocks.Length());
+      }
+    }
+    total = sum;
+    done = true;
+    NS_DispatchToMainThread(NS_NewRunnableFunction("TestStealthTRRWarm::Counted", [] {}));
+  }), NS_DISPATCH_NORMAL);
+  EXPECT_TRUE(NS_SUCCEEDED(dispatched));
+  if (NS_FAILED(dispatched)) {
+    return 0;
+  }
+  SpinEventLoopUntil("TestStealthTRRWarm: the socket thread counts the connections of the manager"_ns, [&]() -> bool { return done; });
+  return total;
 }
 
 bool Has(const nsCString& aText, const char* aPart) { return aText.Find(aPart) != kNotFound; }
@@ -372,4 +536,64 @@ TEST(StealthTRRWarm, TheConnectToTheDoHServerCarriesTheProxyAuthorizationOfItsPr
   EXPECT_FALSE(Has(text, "Proxy-Authorization")) << text.get();
   EXPECT_FALSE(connectOf(plain, true, text));
   EXPECT_FALSE(Has(text, "Proxy-Authorization")) << text.get();
+}
+
+// Two warms of the same context, one after the other, open one connection to the proxy: the second finds the entry of its connection info
+// with the attempt of the first and is dropped (StealthConnectSpeculationPending). The count is the manager's own, read on the socket thread
+// after both speculative connections were posted to it.
+// Red on the old code: Mozilla's condition for a speculative connection (nsHttpConnectionMgr.cpp:3828-3833) looks at the idle connections and
+// at RestrictConnections(), false for an entry that has not seen HTTP/2, so the second warm makes a second socket: the count is 2, and the
+// proxy accepts a second connection.
+TEST(StealthTRRWarm, TwoWarmsOfTheSameContextOpenOneConnectionToTheProxy)
+{
+  InitHttp();
+  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,port80,v4"_ns);
+  const char* server = "doh.warm-twice";
+  HeldProxy proxy;
+  ASSERT_TRUE(proxy.Start());
+
+  RefPtr<EndListener> first = new EndListener();
+  StartTheChannel(proxy.Info(), true, first, server);
+  SpinEventLoopUntil("TestStealthTRRWarm: the first warm ends"_ns, [&]() { return first->Done(); });
+  RefPtr<EndListener> second = new EndListener();
+  StartTheChannel(proxy.Info(), true, second, server);
+  SpinEventLoopUntil("TestStealthTRRWarm: the second warm ends"_ns, [&]() { return second->Done(); });
+  EXPECT_EQ(first->Status(), NS_BINDING_ABORTED);
+  EXPECT_EQ(second->Status(), NS_BINDING_ABORTED);
+
+  EXPECT_EQ(ConnectionsOf(server), 1u) << "the manager has one connection, or one attempt at one, for the key of the two warms";
+  // The one connection is a socket that reaches the proxy.
+  SpinEventLoopUntil("TestStealthTRRWarm: the proxy accepts the connection of the warm"_ns, [&]() { return proxy.Accepted() >= 1; });
+  EXPECT_EQ(proxy.Accepted(), 1u) << "one socket to the proxy for the two warms";
+}
+
+// A warm that comes while a lookup of the same context is opening its connection adds no attempt: the connection the lookup is making is the
+// one the warm would make, and the entry has it. The lookup is the channel with no mark, which makes its transaction; the proxy holds its
+// connection without an answer, so it is still being opened when the warm comes.
+// Red on the old code: the warm is not dropped, and the manager has a second socket for the key (the count is 2).
+TEST(StealthTRRWarm, AWarmWhileALookupOfTheSameContextOpensItsConnectionAddsNoAttempt)
+{
+  InitHttp();
+  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,port80,v4"_ns);
+  const char* server = "doh.warm-lookup";
+  HeldProxy proxy;
+  ASSERT_TRUE(proxy.Start());
+
+  RefPtr<EndListener> lookup = new EndListener();
+  StartTheChannel(proxy.Info(), false, lookup, server);
+  SpinEventLoopUntil("TestStealthTRRWarm: the connection of the lookup reaches the proxy"_ns, [&]() { return proxy.Accepted() >= 1; });
+  ASSERT_FALSE(lookup->Done()) << "the proxy answers nothing: the lookup is still opening its connection";
+  EXPECT_EQ(ConnectionsOf(server), 1u) << "the connection of the lookup";
+
+  RefPtr<EndListener> warm = new EndListener();
+  StartTheChannel(proxy.Info(), true, warm, server);
+  SpinEventLoopUntil("TestStealthTRRWarm: the warm ends"_ns, [&]() { return warm->Done(); });
+  EXPECT_EQ(warm->Status(), NS_BINDING_ABORTED);
+
+  EXPECT_EQ(ConnectionsOf(server), 1u) << "the warm added no connection and no attempt to the one of the lookup";
+  EXPECT_EQ(proxy.Accepted(), 1u) << "one socket to the proxy for the lookup and the warm";
+
+  // The end of the lookup: the proxy closes what it holds, and the channel ends with the error of a connection that was reset.
+  proxy.Stop();
+  SpinEventLoopUntil("TestStealthTRRWarm: the lookup ends"_ns, [&]() { return lookup->Done(); });
 }
