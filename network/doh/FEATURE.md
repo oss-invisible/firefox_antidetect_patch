@@ -41,8 +41,11 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
   one anchor: a transaction told to leave HTTP/2 replaces its connection info by a clone). The first statement of
   `nsHttpConnectionMgr::ProcessNewTransaction` (`StealthConnectTargetPending`) holds a transaction whose CONNECT must name an address until the
   lookup is over; every transaction that meets the same connection info meanwhile waits on the same list, and the end of the lookup gives the whole list its
-  answer, once and in the order they reached the guard (`StealthConnectFinish`): each transaction goes through the manager again, or is closed with the error of the lookup (a name that does not resolve ends the
-  transaction; the CONNECT never falls back to the name). The lookup is the browser's own: `AsyncResolveNative` with the attributes of the
+  answer, once and in the order they reached the guard (`StealthConnectFinish`): each transaction goes through the manager again, or is closed with the error of the lookup. On a road that sends an address, a name that does not
+  resolve ends the transaction and the CONNECT never falls back to the name: there is no address to send. On a road that sends the name
+  (`StealthRouteOfConnection(aCi).mNameToProxy`), a lookup with no answer ends nothing: the connection info is settled with an empty literal before any
+  transaction is resumed (a resumed transaction finds it settled in `StealthConnectTargetPending` and is not held again), and the CONNECT names the origin,
+  as the retail's does with no lookup of its own. The lookup is the browser's own: `AsyncResolveNative` with the attributes of the
   connection info and the flags of `DnsAndConnectSocket::SetupDnsFlags` (refresh, family, the TRR mode of the transaction, ignore SOCKS DNS), and its
   answer is the first address of the record, with no retry on another. A held transaction writes no DNS time of its own: `nsHttpTransaction.cpp` and `nsHttpTransaction.h` carry no line of ours, and
   `domainLookupStart` and `domainLookupEnd` of Navigation and Resource Timing are the times Mozilla sets (the prefetch of the channel and the socket transport),
@@ -57,7 +60,10 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
   only `http`, `https`, `socks` and `socks4` for `setBrowserProxy` and `setContextProxy`; a node test fixes that reason and is red the day it changes.
   A speculative connection to a name behind such a proxy waits for the same lookup
   (`StealthConnectSpeculationPending`, first statement of `DoSpeculativeConnectionInternal`), on the list of the transactions (`StealthConnectHoldSpeculation`), so one that reached the guard before a transaction is resumed before it, as the socket thread of Mozilla runs its events in the order they came; it is made again through `DoSpeculativeConnection`
-  once the address is in the connection info; a lookup that fails lets it drop. The DoH server is not resolved by DoH (it would wait for itself): its
+  once the address is in the connection info; a lookup that fails lets it drop, on every road (the transactions that wait beside it are resumed on a
+  road that sends the name, and it is given the error). Open defect: on a road that sends the name, a lookup without an answer delays the CONNECT by the
+  duration of the lookup (a DoH host that breaks TLS: a fast failure plus one retry; a DoH host that never answers: up to the TRR-only request timeout,
+  30 s), where the retail makes no lookup; not seen on a real proxy, not measured. The DoH server is not resolved by DoH (it would wait for itself): its
   CONNECT goes to `network.trr.bootstrapAddr` when `TRRService::MaybeBootstrap` has one for it and the value is an address, and names the server
   otherwise. What stays the name: the origin of the connection info (`Origin()`), the SNI and the certificate check, the Host of the request
   inside the tunnel, the port. Behind an http or https proxy of the session every request is a tunnel, a plain-text http:// one too: Juggler sets
