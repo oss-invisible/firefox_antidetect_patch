@@ -1277,7 +1277,7 @@ TEST(StealthConnectTarget, ASpeculativeConnectionBehindASocksProxyTakesTheAltSvc
 }
 
 namespace {
-// TRRServiceBase is concrete but for three functions; this one gives the helper that makes the connection info of the DoH server a
+// TRRServiceBase is concrete but for four functions (the three of the DoH service and OnProxyConfigChanged of its callback); this one gives the helper that makes the connection info of the DoH server a
 // public door, and nothing else.
 class TheTRRServiceBase final : public TRRServiceBase {
  public:
@@ -1288,6 +1288,7 @@ class TheTRRServiceBase final : public TRRServiceBase {
   ~TheTRRServiceBase() = default;
   bool MaybeSetPrivateURI(const nsACString&) override { return false; }
   void ReadEtcHostsFile() override {}
+  NS_IMETHOD OnProxyConfigChanged() override { return NS_OK; }
 };
 }  // namespace
 
