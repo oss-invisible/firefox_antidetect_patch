@@ -115,7 +115,7 @@
   "juggler/tests/an_http_proxy_tunnels_plain_http_only_where_the_road_accepts_port_80.test.mjs": "ce6657ae12fd14dd4b27effa6e46598e0ebba56e66652b2cbb88d94909ccce60",
   "juggler/tests/dns_has_no_gate_of_ours.test.mjs": "03351d53dac1ca56a5b4f7036b7de134b7e71a01021bcc83db84a10725b7aafa",
   "juggler/tests/doh_never_goes_direct_when_its_proxy_is_lost.test.mjs": "a5790078b2b6401064f734e20e53e4da6023f72da802ae05872c2b36cce44462",
-  "juggler/tests/doh_request_carries_the_context_of_its_lookup.test.mjs": "ca55bc47cbae75b1a9fd45114cd8f6e084ef5d80c1d6e85ac6a4551b88e64c07",
+  "juggler/tests/doh_request_carries_the_context_of_its_lookup.test.mjs": "124f5deec1f167615b1c9e0bf98fc62ba4c2b2cd994f8c9cf40ec937963631c6",
   "juggler/tests/doh_request_on_the_main_thread_fails_closed.test.mjs": "997138a3a960fff1a1c0c86b4405f73a1659392b02ac2b62a7c26ebfbf3545d1",
   "juggler/tests/doh_tunnel_is_not_shared_between_credentials.test.mjs": "2b759c5f87c5836450ca7825e25966b5ffdef7d1b1d26604d8e3e2e514bb3b87",
   "juggler/tests/etc_hosts_exclusion_is_off.test.mjs": "cb1094ea590959e008d807c5ac9e15fd3439ec433e674a5efbff446cfe822b12",

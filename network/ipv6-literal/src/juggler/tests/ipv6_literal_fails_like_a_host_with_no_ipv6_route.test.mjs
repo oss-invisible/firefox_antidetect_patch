@@ -301,7 +301,7 @@ test('the fact of the exit is read by one file, from the roads of the registry a
   // The own road is read in one place and in two statements: the road (from a value of the roads, or from the declared pref), then the flag
   // of the own entry that this read wrote. The order of the arguments of one call is unspecified (clang-cl evaluates them from the right),
   // so the flag is never read as an argument beside the call that writes it.
-  const ownOf = body(impl, 'Maybe<StealthRoad> StealthOwnProxyRoadOf(uint32_t aUserContextId,');
+  const ownOf = body(impl, 'Maybe<StealthRoad> StealthOwnProxyRoadOf(');
   assert.match(ownOf, /bool own = false;\s+const Maybe<StealthRoad> found =\s+aRoads \? StealthRoadFrom\(\*aRoads, aUserContextId, &own, nullptr,\s+aBrowserWide\)\s+: StealthRoadOf\(aUserContextId, &own, nullptr, aBrowserWide\);\s+return StealthOwnProxyRoad\(found, own\);/);
   assert.equal((impl.match(/StealthRoad(From|Of)\(/g) || []).length, 2);
   assert.doesNotMatch(impl, /StealthOwnProxyRoad\(\s*StealthRoad(From|Of)\(/);

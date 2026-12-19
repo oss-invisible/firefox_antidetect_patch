@@ -96,7 +96,8 @@ test('the file of the two TRR.cpp functions is registered next to the resolver\'
   assert.match(read('netwerk/dns/moz.build'), /\]\nUNIFIED_SOURCES \+= \["StealthRequestTRRMode\.cpp", "StealthSessionResolver\.cpp", "StealthTRRRequest\.cpp"\]  # STEALTH-HOOK\(network\/doh\)\n/);
   assert.match(read('netwerk/dns/TRR.cpp'), /\n#include "mozilla\/glean\/NetwerkMetrics\.h"\n\n#include "StealthTRRRequest\.h"  \/\/ STEALTH-HOOK\(network\/doh\)\n\nnamespace mozilla \{/);
   const code = read('netwerk/dns/StealthTRRRequest.cpp');
-  assert.match(code, /StealthApplyTRRContextToChannel\(\s*aChannel, StealthTRRContextOfSuffix\(aOriginSuffix\)\)/);
+  // The channel gets the context of the suffix of its lookup, read once; a container that was removed gets no request at all (D9).
+  assert.match(code, /const Maybe<OriginAttributes> context =\s+StealthTRRContextOfSuffix\(aOriginSuffix\);\s+\/\/[^\n]*\n\s+\/\/[^\n]*\n\s+if \(context && StealthContextIsClosed\(context->mUserContextId\)\) \{\s+\*aRv = NS_ERROR_ABORT;\s+return true;\s+\}\s+\*aRv = StealthApplyTRRContextToChannel\(aChannel, context\);/);
   assert.match(code, /return aPrefValue && StealthTRRContextOfSuffix\(aOriginSuffix\)\.isNothing\(\);/);
 });
 
