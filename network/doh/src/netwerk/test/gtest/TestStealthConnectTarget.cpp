@@ -1122,7 +1122,7 @@ TEST(StealthConnectTarget, TheHashKeyOfASpeculativeConnectionFollowsThePrivateWi
   RefPtr<nsHttpConnectionInfo> request = TheRequestsConnectionInfo(proxy, "origin.test", 8443, "user", attributes, false);
   EXPECT_TRUE(ci->HashKey().Equals(request->HashKey())) << ci->HashKey().get() << " against " << request->HashKey().get();
   // The same through a SOCKS5 proxy, where HTTP/3 stays allowed.
-  nsProxyInfo* socks = k.Proxy("socks");
+  nsProxyInfo* socks = k.Proxy("socks", "gw.test", nsIProxyInfo::CARRIES_COHERENT_UDP);
   RefPtr<nsHttpConnectionInfo> viaSocks = StealthSpeculativeConnectionInfo(uri, socks, attributes, false, nullptr);
   ASSERT_TRUE(viaSocks.get());
   EXPECT_TRUE(viaSocks->HashKey().Equals(TheRequestsConnectionInfo(socks, "origin.test", 8443, "user", attributes, false, true)->HashKey()))
