@@ -26,7 +26,26 @@
 
 #include <cstdint>
 
+#include "mozilla/AlreadyAddRefed.h"
+#include "nscore.h"
+
+class nsIChannel;
+class nsIEventTarget;
+class nsIURI;
+
 namespace mozilla::net {
+
+class TRRService;
+
+// The friend of TRRService and of DNSUtils that the warm and its gtest go through: what the warm needs of the two private members, and nothing else.
+//  - LookupTarget: the target the lookups of the service run on (TRRService::MainThreadOrTRRTarget, the one function TRR::DefaultTarget asks), so
+//    the warm runs where a lookup runs, whatever the service decides (its thread, the socket thread, or the main thread after a proxy that asked for
+//    credentials);
+//  - CreateDoHChannel: the channel of the DoH server made as TRR makes it for a lookup (DNSUtils::CreateChannelHelper).
+struct StealthTRRWarmAccess {
+  static already_AddRefed<nsIEventTarget> LookupTarget(TRRService* aService);
+  static nsresult CreateDoHChannel(nsIURI* aUri, nsIChannel** aResult);
+};
 
 /**
  * Opens the connection to the DoH server of the browser context aUserContextId, which the first lookup of the context would open. Parent
