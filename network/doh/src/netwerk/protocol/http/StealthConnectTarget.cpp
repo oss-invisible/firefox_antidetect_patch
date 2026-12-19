@@ -342,8 +342,8 @@ void StealthConnectFinish(nsHttpConnectionInfo* aCi, nsresult aStatus, const std
   // A lookup with no answer on a road that tells the proxy the name: the answer was never to be sent (OnLookupComplete leaves it out), so the
   // transactions go on and the CONNECT names the origin, as the retail's does with no lookup. The connection info is settled with an empty
   // literal before any transaction is resumed: a resumed transaction reaches StealthConnectTargetPending again and finds it settled, so it is
-  // not held a second time. A road that sends an address has nothing to send and closes them. The speculative connections keep the error and
-  // drop.
+  // not held a second time. A road that sends an address has nothing to send and closes them. A speculative connection is held only on a road that
+  // sends an address (StealthConnectHoldSpeculation), so it is given the error.
   nsresult forTransactions = aStatus;
   if (NS_FAILED(aStatus) && aCi->StealthConnectLiteralOf().mState != StealthConnectState::kDone &&
       StealthRouteOfConnection(aCi).mNameToProxy) {
@@ -386,7 +386,8 @@ void StealthConnectCarryLiteral(const nsHttpConnectionInfo* aFrom, nsHttpConnect
 // The end of a lookup, for the transactions and the speculative connections that wait on a connection info: a transaction is given to
 // the manager again (a cancelled one is dropped at its first lines, nsHttpConnectionMgr.cpp:2029) and closed when the manager cannot
 // take it; a lookup that failed closes the transactions with its error, except on a road that tells the proxy the name, where they go on
-// and the CONNECT names the origin (StealthConnectFinish), and drops the speculative connections.
+// and the CONNECT names the origin (StealthConnectFinish). The speculative connections held on a road that sends an address are given the
+// error.
 static void FinishForManager(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi, nsresult aStatus) {
   RefPtr<nsHttpConnectionMgr> mgr(aMgr);
   StealthConnectFinishTransactions(
@@ -446,6 +447,12 @@ bool StealthConnectHoldSpeculation(nsHttpConnectionInfo* aCi, uint32_t aCaps, st
     StealthConnectSettleTrrServer(aCi);
     return false;
   }
+  // On a road that tells the proxy the name a speculative connection (a preconnect, the fallback connection of HTTP/3) is not held: the
+  // answer of the lookup is not used there (OnLookupComplete leaves it out), so there is nothing to wait for, and its CONNECT names the origin
+  // as the retail's does with no lookup. A transaction on this road is held for the lookup, as the page's DNS phase is served by it.
+  if (StealthRouteOfConnection(aCi).mNameToProxy) {
+    return false;
+  }
   target.mHeld.AppendElement(StealthConnectHeld{nullptr, std::move(aResume)});
   if (target.mState == StealthConnectState::kResolving) {
     return true;  // a lookup of the same connection info is on its way: this one is answered with it
@@ -478,9 +485,17 @@ bool StealthConnectSpeculationPending(nsHttpConnectionMgr* aMgr, SpeculativeTran
   if (StealthConnectHoldSpeculation(
           ci, aTrans->Caps(),
           [mgr, trans, aFetchHTTPSRR](nsresult aStatus) {
-            // The lookup failed: the speculative connection drops, as one that fails does. Otherwise it is made again, from the top.
+            // The lookup ended: the connection is made again, from the top.
             if (NS_SUCCEEDED(aStatus)) {
               mgr->DoSpeculativeConnection(trans, aFetchHTTPSRR);
+              return;
+            }
+            // The lookup failed: the speculative connection drops, as one that fails does, but a fallback connection has a real transaction
+            // waiting on its callback to move off a connection that may never come up. It is given the callback as Mozilla's own code gives
+            // it when the connection cannot be made (nsHttpConnectionMgr.cpp, DoSpeculativeConnectionInternal: InvokeCallback()), so the
+            // transaction falls back and is not left to the timeout of HTTP/3.
+            if (trans->IsForFallback()) {
+              trans->InvokeCallback();
             }
           },
           [mgr, ci](nsresult aStatus) { FinishForManager(mgr, ci, aStatus); })) {
@@ -501,7 +516,21 @@ const char* StealthConnectSiteHost(const nsHttpConnectionInfo* aCi, const char* 
 }
 
 bool StealthConnectDisablesRfc1918(const nsHttpConnectionInfo* aCi, bool aMozillaDisables) {
-  return aMozillaDisables && !(aCi && aCi->UsingHttpProxy());
+  if (!aMozillaDisables || !aCi) {
+    return aMozillaDisables;
+  }
+  if (aCi->UsingHttpProxy()) {
+    return false;
+  }
+  // The flag judges an address: a socket to a local one is refused (nsSocketTransport2.cpp:1399), so that a page cannot make the browser
+  // reach into the user's network. Behind a SOCKS proxy that is sent the name (TRANSPARENT_PROXY_RESOLVES_HOST, the condition under which
+  // Mozilla gives the socket its placeholder, nsSocketTransport2.cpp:1015-1017, SOCKS4 too) the socket has no address: the proxy resolves
+  // the name and no address of the user's network is in play. The placeholder is 0.0.0.0, which counts as local, so with the flag the check
+  // judges nothing and refuses every speculative socket (the preconnect and the fallback connection of HTTP/3) before it connects. No
+  // speculative socket gets the flag there. Where the socket has an address (SOCKS that does not resolve the host, no proxy) Mozilla's value
+  // stays.
+  nsProxyInfo* proxy = aCi->ProxyInfo();
+  return !(proxy && proxy->IsSOCKS() && (proxy->Flags() & nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST));
 }
 
 bool StealthConnectLiteralIsRefused(nsHttpConnectionInfo* aCi, bool aAllow1918) {
@@ -739,12 +768,12 @@ bool StealthSpeculativeThroughProxy(nsIChannel* aChannel, nsIProxyInfo* aProxyIn
   // one nsHttpHandler::SpeculativeConnectInternal and nsHttpChannel::SpeculativeConnect make): it ticks the Wi-Fi as they do and asks
   // the connection manager for the record as StealthSpeculativeAsksForHTTPSRR says. The connection info has Happy Eyeballs where the request
   // that follows has it (StealthSpeculativeConnectionOfTheProxy): through the SOCKS5 proxy of the session, and nowhere else.
-  // The guard at the head of DoSpeculativeConnectionInternal holds a name for the lookup where the road holds it
-  // (StealthConnectNeedsTarget: a tunnel of an HTTP or HTTPS proxy on every road, SOCKS5 on a road that sends the name), and an address
-  // needs none. Through a SOCKS proxy on a road that accepts addresses the socket transport of the connection does the lookup, as it does for
-  // the request: the speculative connection is a DnsAndConnectSocket too (nsHttpConnectionMgr.cpp:3833), and its CheckProxyConfig
-  // (DnsAndConnectSocket.cpp:128-158, SOCKS at :133, StealthSocksResolvesHost at :140) and SetupDnsFlags (:161, RESOLVE_IGNORE_SOCKS_DNS at
-  // :218) are the request's, so there is nothing to hold.
+  // The guard at the head of DoSpeculativeConnectionInternal holds a speculative connection for the lookup of the address where the road
+  // sends an address (StealthConnectNeedsTarget: a tunnel of an HTTP or HTTPS proxy), and holds nothing where the road sends the name: the
+  // connection goes on at once and the proxy is told the name (StealthConnectHoldSpeculation). Through a SOCKS proxy on a road that accepts
+  // addresses the socket transport of the connection does the lookup, as it does for the request: the speculative connection is a
+  // DnsAndConnectSocket too (nsHttpConnectionMgr.cpp:3833), and its CheckProxyConfig (DnsAndConnectSocket.cpp:128-158, SOCKS at :133,
+  // StealthSocksResolvesHost at :140) and SetupDnsFlags (:161, RESOLVE_IGNORE_SOCKS_DNS at :218) are the request's, so there is nothing to hold.
   (void)gHttpHandler->MaybeSpeculativeConnectWithHTTPSRR(ci.get(), aCallbacks, 0, StealthSpeculativeAsksForHTTPSRR(ci));
   return true;
 }

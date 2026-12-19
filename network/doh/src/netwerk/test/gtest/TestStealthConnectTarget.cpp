@@ -1384,6 +1384,40 @@ TEST(StealthConnectTarget, TheSocketIsRefusedALocalPeerExceptWhenItsPeerIsAnHttp
   }
 }
 
+// The flag DISABLE_RFC1918 judges an address. Behind a SOCKS proxy that is sent the name (TRANSPARENT_PROXY_RESOLVES_HOST, SOCKS4 too) the
+// socket has none: Mozilla gives it the placeholder 0.0.0.0 (nsSocketTransport2.cpp:1015-1017), which counts as a local address
+// (nsSocketTransport2.cpp:1399), so every speculative socket there, a preconnect and the fallback connection of HTTP/3 alike, was refused
+// before it connected (the log of a session shows each ending in NS_ERROR_CONNECTION_REFUSED at its first write). The proxy resolves the
+// name and no address of the user's network is in play, so no speculative socket is given the flag there. Where the socket has an address
+// Mozilla's value stays: SOCKS that does not resolve the host, and no proxy. An HTTP or HTTPS proxy has none, as before.
+// Red on the old code: StealthConnectDisablesRfc1918 answers true for any SOCKS proxy, so the first two EXPECT_FALSE fail.
+TEST(StealthConnectTarget, ASpeculativeSocketBehindASocksProxyThatSendsTheNameIsNotGivenTheFlagThatJudgesAnAddress)
+{
+  Kit k;
+  const uint32_t kName = nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST;
+  for (const char* type : {"socks", "socks4"}) {
+    nsHttpConnectionInfo* preconnect = k.Conn(k.Proxy(type, "gw.test", kName), "origin.test");
+    RefPtr<nsHttpConnectionInfo> fallback = preconnect->Mutate().SetFallbackConnection(true).Finalize();
+    ASSERT_TRUE(fallback->GetFallbackConnection());
+    EXPECT_FALSE(StealthConnectDisablesRfc1918(preconnect, true)) << type << ": the preconnect of the user";
+    EXPECT_FALSE(StealthConnectDisablesRfc1918(fallback, true)) << type << ": the fallback connection of HTTP/3";
+    // The socket has an address where the transport resolves the host: Mozilla's value.
+    nsHttpConnectionInfo* resolving = k.Conn(k.Proxy(type, "gw.test"), "origin.test");
+    RefPtr<nsHttpConnectionInfo> resolvingFallback = resolving->Mutate().SetFallbackConnection(true).Finalize();
+    EXPECT_TRUE(StealthConnectDisablesRfc1918(resolving, true)) << type;
+    EXPECT_TRUE(StealthConnectDisablesRfc1918(resolvingFallback, true)) << type;
+    EXPECT_FALSE(StealthConnectDisablesRfc1918(resolving, false)) << type;
+  }
+  nsHttpConnectionInfo* direct = k.Conn(nullptr, "origin.test");
+  EXPECT_TRUE(StealthConnectDisablesRfc1918(direct, true)) << "no proxy: Mozilla's value";
+  EXPECT_FALSE(StealthConnectDisablesRfc1918(direct, false));
+  for (const char* type : {"http", "https"}) {
+    for (uint32_t flags : {0u, kName}) {
+      EXPECT_FALSE(StealthConnectDisablesRfc1918(k.Conn(k.Proxy(type, "gw.test", flags), "origin.test"), true)) << type;
+    }
+  }
+}
+
 // A tunnel whose resolved literal is a local address drops, unless the transaction allows it; no literal, a public one and a lookup
 // not done pass.
 TEST(StealthConnectTarget, ATunnelToALocalLiteralDropsUnlessTheTransactionAllowsRfc1918)
@@ -2547,13 +2581,14 @@ constexpr const char kTheDohServer[] = "doh.stealth-connect.example";
 }  // namespace
 
 // G2. The rule is the road's, so a SOCKS5 proxy whose road sends the name (names only, or unmeasured: the retail sends the name through
-// SOCKS5) is held for our lookup like a tunnel of an HTTP proxy, and resumed only when the lookup is over. A SOCKS connection info has no
-// CONNECT, which the old rule (an HTTP or HTTPS proxy only) asked for, so it held none.
+// SOCKS5) holds its transactions for our lookup like a tunnel of an HTTP proxy, and resumes them only when the lookup is over. A SOCKS
+// connection info has no CONNECT, which the old rule (an HTTP or HTTPS proxy only) asked for, so it held none. A speculative connection on
+// that road is not held: the answer of the lookup is not used there, so it goes on at once and the proxy is told the name.
 // Red on the old code: StealthConnectNeedsTarget is false for any SOCKS proxy (StealthConnectTarget.cpp:60-63), so the first EXPECT_TRUE
 // fails. The controls are the road with the address (SOCKS5: the transport resolves and the proxy is sent the address) and SOCKS4, which
 // never receives a name on any road: nothing is held, nothing is looked up. The guard of a real transaction is run for the controls (it
-// answers false before it needs a connection manager); for the held case the speculative connection is the one that is run to its end, as
-// the connection manager that would take a transaction back after the lookup is not here.
+// answers false before it needs a connection manager); for the held case the stand-ins of the transactions are given to the lookup the guard
+// starts (StealthConnectHold and StealthConnectResolve), as the connection manager that would take a transaction back is not here.
 TEST(StealthConnectTarget, ASocks5ProxyOnARoadThatSendsTheNameIsHeldForTheLookup)
 {
   struct Road {
@@ -2569,26 +2604,38 @@ TEST(StealthConnectTarget, ASocks5ProxyOnARoadThatSendsTheNameIsHeldForTheLookup
     nsHttpConnectionInfo* ci = k.Conn(k.Proxy("socks"), road.mHost);
     EXPECT_TRUE(StealthConnectNeedsTarget(ci)) << road.mWhat;
 
-    int resumed = 0;
+    RefPtr<Waiter> first = new Waiter();
+    RefPtr<Waiter> second = new Waiter();
+    EXPECT_EQ(StealthConnectHold(ci->StealthConnectLiteralOf(), first), 1u) << road.mWhat;
+    bool done = false;
     nsresult status = NS_ERROR_FAILURE;
-    auto onEnd = [ci](nsresult aStatus) { FinishWith(ci, aStatus); };
-    auto resume = [&](nsresult aStatus) {
-      ++resumed;
-      status = aStatus;
-    };
-    ASSERT_TRUE(StealthConnectHoldSpeculation(ci, 0, resume, onEnd)) << road.mWhat << ": held, or the loop below would wait for nothing";
+    ASSERT_EQ(StealthConnectResolve(ci, 0,
+                                    [&](nsresult aStatus) {
+                                      status = aStatus;
+                                      FinishWith(ci, aStatus);
+                                      done = true;
+                                    }),
+              NS_OK)
+        << road.mWhat;
     EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kResolving) << road.mWhat;
-    EXPECT_EQ(resumed, 0) << road.mWhat << ": nothing is resumed before the lookup is over";
+    EXPECT_EQ(first->mResumed, 0) << road.mWhat << ": nothing is resumed before the lookup is over";
     // A second one of the same connection info waits for the same lookup.
-    ASSERT_TRUE(StealthConnectHoldSpeculation(ci, 0, resume, onEnd)) << road.mWhat;
-    ASSERT_TRUE(SpinEventLoopUntil("StealthConnectTarget"_ns, [&] { return resumed == 2; })) << road.mWhat;
+    EXPECT_EQ(StealthConnectHold(ci->StealthConnectLiteralOf(), second), 2u) << road.mWhat;
+    // A speculative connection beside them is not held: it goes on at once and its CONNECT names the origin.
+    auto never = [](nsresult) { FAIL() << "a speculative connection on a road that sends the name is not held"; };
+    auto none = [](nsresult) {};
+    EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, never, none)) << road.mWhat;
+    ASSERT_TRUE(SpinEventLoopUntil("StealthConnectTarget"_ns, [&] { return done; })) << road.mWhat;
     EXPECT_EQ(status, NS_OK) << road.mWhat;
+    for (Waiter* waiter : {first.get(), second.get()}) {
+      EXPECT_EQ(waiter->mResumed, 1) << road.mWhat;
+      EXPECT_EQ(waiter->mClosed, 0) << road.mWhat;
+    }
     EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kDone) << road.mWhat;
     EXPECT_TRUE(ci->StealthConnectLiteralOf().mHost.IsEmpty()) << road.mWhat << ": the proxy is told the name, not the address";
     EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty()) << road.mWhat;
     // The lookup was made once: a connection that finds the literal settled goes on at once.
-    EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, resume, onEnd)) << road.mWhat;
-    EXPECT_EQ(resumed, 2) << road.mWhat;
+    EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, never, none)) << road.mWhat;
   }
 
   // The controls. SOCKS5 on a road that accepts the address: the transport resolves, nothing is held and nothing is looked up. SOCKS4 on any
@@ -2777,42 +2824,132 @@ TEST(StealthConnectTarget, ALookupThatFailsOnARoadThatSendsAnAddressStillClosesW
   }
 }
 
-// The speculative connections held beside a transaction keep the error of the lookup and drop, on the road that sends the name too: stock never
-// connects ahead behind a proxy, so nothing is sent to the proxy for a name the browser could not resolve. The transaction is resumed.
-// Red on the old code: the transaction is closed with the error of the lookup, so the first EXPECT_EQ on the resumed count fails (0 where 1
-// is expected).
-TEST(StealthConnectTarget, ASpeculativeConnectionHeldBesideATransactionIsDroppedWhileTheTransactionIsResumedOnARoadThatSendsTheName)
+// A speculative connection is not held on a road that sends the name, not even while the lookup of a transaction is on its way: it goes on at
+// once (the guard answers false and registers nothing, so it is never answered with the error of the lookup), and the transaction held
+// for that lookup is resumed as before. The answer of the lookup is not used on this road, so the connection ahead has nothing to wait for.
+// Red on the old code: the speculative connection is held beside the transaction (StealthConnectHoldSpeculation answers true and appends
+// to the list, StealthConnectTarget.cpp:449 of the old code), so the first EXPECT_FALSE fails.
+TEST(StealthConnectTarget, ASpeculativeConnectionIsNotHeldBesideATransactionOnARoadThatSendsTheNameAndTheTransactionIsResumed)
+{
+  struct Road {
+    const char* mType;
+    const char* mRoads;
+  };
+  for (const Road& road : {Road{"https", "0=http,name,port80,v4"}, Road{"socks", "0=socks5,name,port80,v4"}}) {
+    const char* type = road.mType;
+    PrefGuard roads("network.trr.stealth.roads", nsDependentCString(road.mRoads));
+    Kit k;
+    nsHttpConnectionInfo* ci = k.Conn(k.Proxy(type), "origin.test");
+    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    RefPtr<Waiter> transaction = new Waiter();
+    auto never = [](nsresult) { FAIL() << "a speculative connection on a road that sends the name is not held, nor answered"; };
+    auto none = [](nsresult) {};
+
+    EXPECT_EQ(StealthConnectHold(ci->StealthConnectLiteralOf(), transaction), 1u) << type;
+    EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, never, none)) << type;
+    EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, never, none)) << type;
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 1u) << type << ": only the transaction waits";
+
+    FinishWith(ci, NS_ERROR_UNKNOWN_HOST);
+
+    EXPECT_EQ(transaction->mResumed, 1) << type;
+    EXPECT_EQ(transaction->mClosed, 0) << type;
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty()) << type;
+  }
+}
+
+// A preconnect on a road that sends the name goes on at once: nothing is held, no lookup is started for it (the answer would not be used),
+// and its CONNECT names the origin, as the retail's does with no lookup. The state of the connection info stays as it was.
+// Red on the old code: StealthConnectHoldSpeculation holds it for a lookup (answers true, the state is kResolving, one function waits in the
+// list), so the first EXPECT_FALSE fails.
+TEST(StealthConnectTarget, ASpeculativeConnectionOnARoadThatSendsTheNameIsNotHeldAndStartsNoLookup)
+{
+  struct Case {
+    const char* mWhat;
+    const char* mType;
+    const char* mRoads;
+  };
+  const Case cases[] = {
+      {"http, names only", "http", "0=http,name,port80,v4"},
+      {"https, unmeasured", "https", "0=http,v4"},
+      {"socks5, names only", "socks", "0=socks5,name,port80,v4"},
+      {"socks5, unmeasured", "socks", "0=socks5,v4"},
+  };
+  for (const Case& c : cases) {
+    NativeLookupLab lab(c.mRoads);
+    lab.Add("preconnect.hold.test", "203.0.113.7");
+    Kit k;
+    nsHttpConnectionInfo* ci = k.Conn(k.Proxy(c.mType), "preconnect.hold.test");
+    ASSERT_TRUE(StealthConnectNeedsTarget(ci)) << c.mWhat << ": a transaction here is held";
+    auto never = [](nsresult) { FAIL() << "a speculative connection on a road that sends the name is not held"; };
+    auto none = [](nsresult) {};
+    EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, never, none)) << c.mWhat;
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kNone) << c.mWhat << ": no lookup was started";
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty()) << c.mWhat;
+    if (!nsDependentCString(c.mType).EqualsLiteral("socks")) {
+      ConnectRequest request = ConnectOf(ci);
+      EXPECT_TRUE(StringBeginsWith(request.mLine, "CONNECT preconnect.hold.test:443 HTTP/"_ns)) << c.mWhat << ": " << request.mLine.get();
+    }
+  }
+}
+
+// The fallback connection of HTTP/3 is a speculative connection that a real transaction waits on (FallbackTransaction, its callback moves
+// the transaction off HTTP/3). On a road that sends the name the guard lets it go on at once, also while the lookup of a transaction on the
+// same connection info is on its way, and answers false: it is no tunnel (StealthTunnelSpeculationFor leaves a fallback to Mozilla) and its
+// literal is no local address.
+// Red on the old code: the fallback connection is held for the lookup (the guard answers true and the list has two entries), so the first
+// EXPECT_FALSE fails.
+TEST(StealthConnectTarget, AFallbackConnectionOnARoadThatSendsTheNameIsNotHeldBesideTheLookupOfATransaction)
 {
   PrefGuard roads("network.trr.stealth.roads", "0=http,name,port80,v4"_ns);
   Kit k;
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
   ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
   RefPtr<Waiter> transaction = new Waiter();
-  nsCString order;
-  nsTArray<nsresult> errors;
-  auto speculative = [&](const char* aName) {
-    return [&order, &errors, aName](nsresult aStatus) {
-      order.Append(aName);
-      order.Append(',');
-      errors.AppendElement(aStatus);
-    };
-  };
-  auto never = [](nsresult) { FAIL() << "the lookup is on its way: nothing starts another"; };
+  EXPECT_EQ(StealthConnectHold(ci->StealthConnectLiteralOf(), transaction), 1u);
+  int called = 0;
+  RefPtr<SpeculativeTransaction> fallback = new FallbackTransaction(ci, nullptr, 0, [&called](nsresult) { ++called; });
 
-  EXPECT_TRUE(StealthConnectHoldSpeculation(ci, 0, speculative("S1"), never));
-  EXPECT_EQ(StealthConnectHold(ci->StealthConnectLiteralOf(), transaction), 2u);
-  EXPECT_TRUE(StealthConnectHoldSpeculation(ci, 0, speculative("S2"), never));
+  EXPECT_FALSE(StealthConnectSpeculationPending(nullptr, fallback.get(), false));
+  EXPECT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 1u) << "only the transaction waits";
+  EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kResolving);
+  EXPECT_EQ(called, 0) << "Mozilla's code goes on with it; the guard answers nobody";
+}
 
-  FinishWith(ci, NS_ERROR_UNKNOWN_HOST);
+// B. A speculative connection that is held for a lookup and whose lookup fails: an ordinary one drops (as one that fails does), and a fallback
+// connection is given its callback, as Mozilla's own code gives it when the connection cannot be made (nsHttpConnectionMgr.cpp,
+// DoSpeculativeConnectionInternal: InvokeCallback), because a real transaction waits on it to move off HTTP/3 and would stall until the
+// timeout of HTTP/3. The road sends an address, the only road where a speculative connection is held.
+// Red on the old code: the function the guard registers does nothing when the lookup fails, so the callback of the fallback connection is
+// never run and the first EXPECT_EQ on its count fails (0 where 1 is expected).
+TEST(StealthConnectTarget, AFallbackConnectionWhoseLookupFailsIsGivenItsCallbackAndAnOrdinaryOneDrops)
+{
+  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,port80,v4"_ns);
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    int fallbackCalls = 0;
+    int plainCalls = 0;
+    nsresult fallbackStatus = NS_ERROR_FAILURE;
+    RefPtr<SpeculativeTransaction> fallback = new FallbackTransaction(ci, nullptr, 0, [&](nsresult aStatus) {
+      ++fallbackCalls;
+      fallbackStatus = aStatus;
+    });
+    RefPtr<SpeculativeTransaction> plain = new SpeculativeTransaction(ci, nullptr, 0, [&](nsresult) { ++plainCalls; }, false);
 
-  EXPECT_EQ(transaction->mResumed, 1);
-  EXPECT_EQ(transaction->mClosed, 0);
-  EXPECT_STREQ(order.get(), "S1,S2,") << "the speculative connections are given the error";
-  EXPECT_EQ(errors.Length(), 2u);
-  for (nsresult status : errors) {
-    EXPECT_EQ(status, NS_ERROR_UNKNOWN_HOST);
-  }
-  EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
+    ASSERT_TRUE(StealthConnectSpeculationPending(nullptr, fallback.get(), false)) << "held for the lookup that is on its way";
+    ASSERT_TRUE(StealthConnectSpeculationPending(nullptr, plain.get(), false));
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 2u);
+    EXPECT_EQ(fallbackCalls, 0) << "nothing is answered before the lookup is over";
+
+    FinishWith(ci, NS_ERROR_UNKNOWN_HOST);
+
+    EXPECT_EQ(fallbackCalls, 1) << "the transaction that waits on the fallback connection is let go";
+    EXPECT_EQ(fallbackStatus, NS_OK) << "the form Mozilla's InvokeCallback gives, the one the transaction acts on";
+    EXPECT_EQ(plainCalls, 0) << "an ordinary speculative connection drops, as in Mozilla's code";
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
+  });
 }
 
 // G4. The CONNECT to the DoH server is settled without a lookup (StealthConnectSettleTrrServer), and the road decides what it names. The
