@@ -2422,7 +2422,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/hardware/profile|dom/base/Navigator.cpp||9e4c379ad90e",
+   "key": "H|fingerprint/hardware/profile|dom/base/Navigator.cpp||16d2051d32c6",
    "folder": "fingerprint/hardware/profile",
    "file": "dom/base/Navigator.cpp",
    "hunk": 1,
@@ -3088,6 +3088,22 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/locale-time/session-declaration|dom/base/Navigator.cpp||4893b1e84931",
+   "folder": "fingerprint/locale-time/session-declaration",
+   "file": "dom/base/Navigator.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/locale-time/session-declaration|dom/base/Navigator.cpp|void Navigator::GetLanguage(nsAString& aLanguage) {|8612c2d15a21",
+   "folder": "fingerprint/locale-time/session-declaration",
+   "file": "dom/base/Navigator.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/locale-time/session-declaration|dom/base/moz.build|EXPORTS.mozilla.dom += [|d474df0d12b2",
    "folder": "fingerprint/locale-time/session-declaration",
    "file": "dom/base/moz.build",
@@ -3124,7 +3140,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/locale-time/session-declaration|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [|d1d3e1d7b4ed",
+   "key": "H|fingerprint/locale-time/session-declaration|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [|152fc90be62e",
    "folder": "fingerprint/locale-time/session-declaration",
    "file": "dom/base/test/gtest/moz.build",
    "hunk": 1,
@@ -6700,6 +6716,24 @@
    "which": []
   },
   {
+   "key": "H|network/doh|netwerk/protocol/http/HTTPSRecordResolver.cpp||216f602847a2",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/HTTPSRecordResolver.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/HTTPSRecordResolver.cpp|nsresult HTTPSRecordResolver::FetchHTTPSRRInternal(|b281572d4de3",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/HTTPSRecordResolver.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|network/doh|netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp|nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(|969cd8d42135",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
@@ -6807,6 +6841,24 @@
    "which": []
   },
   {
+   "key": "H|network/doh|netwerk/protocol/http/TlsHandshaker.cpp||65a99b57657e",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/TlsHandshaker.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/TlsHandshaker.cpp|void TlsHandshaker::Check0RttEnabled(nsITLSSocketControl* ssl) {|1198570ddaee",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/TlsHandshaker.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|9be15e795ddb",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/moz.build",
@@ -6895,7 +6947,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp||216f602847a2",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp||2f2d8fd6e473",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnection.cpp",
    "hunk": 1,
@@ -6903,10 +6955,28 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp|nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,|b67d0bfb9faf",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp|nsresult nsHttpConnection::OnHeadersAvailable(nsAHttpTransaction* trans,|a294356939b9",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnection.cpp",
    "hunk": 2,
+   "churn": 1,
+   "which": [
+    "153"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp|nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,|b67d0bfb9faf",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp|nsHttpConnection::OnOutputStreamReady(nsIAsyncOutputStream* out) {|fc80a6fe97b8",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+   "hunk": 4,
    "churn": 0,
    "which": []
   },
