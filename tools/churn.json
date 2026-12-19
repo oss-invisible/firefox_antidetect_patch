@@ -6329,6 +6329,14 @@
    "which": []
   },
   {
+   "key": "H|network/doh|netwerk/dns/DNSUtils.h|class DNSUtils final {|3b28792fde57",
+   "folder": "network/doh",
+   "file": "netwerk/dns/DNSUtils.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|network/doh|netwerk/dns/TRR.cpp||50074a7af8ce",
    "folder": "network/doh",
    "file": "netwerk/dns/TRR.cpp",
