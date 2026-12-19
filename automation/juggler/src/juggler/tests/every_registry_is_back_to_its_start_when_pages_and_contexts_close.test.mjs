@@ -130,7 +130,7 @@ function chainTo(roots, isWanted) {
 // The road of a proxy of a context, as the command carries it: the forms all accepted, IPv4 and no IPv6, no UDP.
 const PROXY_ROAD = {
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-  exit: { v4: true, v6: false, udp: 'none' },
+  exit: { v4: true, v6: null, udp: 'none' },
 };
 
 const run = { pages: [], muxes: [], disposedTargets: new Set(), error: undefined };

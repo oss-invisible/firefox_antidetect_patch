@@ -57,7 +57,7 @@ test('the Mozilla comment that says failover to DIRECT stays, and the hook is ab
 // The road of a proxy record, as the commands carry it: the forms all accepted, IPv4 and no IPv6, no UDP.
 const ROAD = {
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-  exit: { v4: true, v6: false, udp: 'none' },
+  exit: { v4: true, v6: null, udp: 'none' },
 };
 
 function loadSessionRoute(newProxyInfoWithAuth) {

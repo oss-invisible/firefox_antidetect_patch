@@ -24,7 +24,8 @@
  *     key   = "*" | the userContextId, decimal
  *     token = http | socks4 | socks5      the TYPE of the proxy, at most one per entry
  *           | name | address | port80     the forms the proxy accepts
- *           | v4 | v6                     the families of the exit
+ *           | v4                         the exit has IPv4
+ *           | v6:<address>               the exit has IPv6, and this is its address
  *           | udp                         the UDP of the exit is the one of its TCP
  *
  * `*` is the road of the browser (the launch), every context without a proxy of
@@ -33,8 +34,9 @@
  * WITHOUT a type is the direct line (Browser.setNoBrowserProxy). The type comes
  * from the proxy (http and https: http; socks: socks5; socks4: socks4); the forms
  * come from `road.forms` (a token for `accepted`, none for `refused` and
- * `unmeasured`); `v4` and `v6` from `road.exit`, `udp` when `road.exit.udp` is
- * `whole`. A typed entry with no form token (every form `refused` or
+ * `unmeasured`); `v4` and `v6:<address>` from `road.exit` (`v6` is the address
+ * the core measured, or null for an exit with no IPv6: no token), `udp` when
+ * `road.exit.udp` is `whole`. A typed entry with no form token (every form `refused` or
  * `unmeasured`) is valid: it is the road nothing was measured on, and the
  * engine sends the NAME to the proxy, as the retail Firefox does. Only an entry
  * with no family is refused. The order is fixed (`*` first, then the ids
@@ -149,8 +151,8 @@ export function roadEntry(proxy, road) {
     tokens.push('port80');
   if (road.exit.v4)
     tokens.push('v4');
-  if (road.exit.v6)
-    tokens.push('v6');
+  if (typeof road.exit.v6 === 'string')
+    tokens.push(`v6:${road.exit.v6}`);
   if (road.exit.udp === 'whole')
     tokens.push('udp');
   return tokens.join(',');

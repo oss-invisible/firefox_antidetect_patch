@@ -105,7 +105,7 @@ constexpr StealthRouteDestination kStealthTestDestinations[] = {
 TEST(StealthRoute, TheRoadOfAContextIsItsOwnEntryElseTheBrowserWideOne)
 {
   const char* roads =
-      "*=name,v4;5=address,v6;0=name,address,port80,v4,v6,udp;"
+      "*=name,v4;5=address,v6:2001:db8::1;0=name,address,port80,v4,v6:2001:db8::1,udp;"
       "4294967295=v4,address";
 
   // The own entry wins, and it is not merged with the browser-wide one: the
@@ -143,7 +143,7 @@ TEST(StealthRoute, TheRoadOfAContextIsItsOwnEntryElseTheBrowserWideOne)
   // is the same value with an entry "*" added, which gives the other id one.
   EXPECT_TRUE(StealthTestRoadOf("5=name,v4", 5).isSome());
   EXPECT_TRUE(StealthTestRoadOf("5=name,v4", 6).isNothing());
-  EXPECT_TRUE(StealthTestRoadOf("5=name,v4;*=address,v6", 6).isSome());
+  EXPECT_TRUE(StealthTestRoadOf("5=name,v4;*=address,v6:2001:db8::1", 6).isSome());
 }
 
 TEST(StealthRoute, AMalformedListGivesNoRoadToAnyContext)
@@ -185,9 +185,9 @@ TEST(StealthRoute, AMalformedListGivesNoRoadToAnyContext)
       // A token twice.
       {"1=name,name,v4;2=name,v4", "1=name,v4;2=name,v4", 1},
       // A key twice, the browser-wide one too.
-      {"1=name,v4;1=address,v6;2=name,v4", "1=name,v4;3=address,v6;2=name,v4",
+      {"1=name,v4;1=address,v6:2001:db8::1;2=name,v4", "1=name,v4;3=address,v6:2001:db8::1;2=name,v4",
        1},
-      {"*=name,v4;*=address,v6;2=name,v4", "*=name,v4;3=address,v6;2=name,v4",
+      {"*=name,v4;*=address,v6:2001:db8::1;2=name,v4", "*=name,v4;3=address,v6:2001:db8::1;2=name,v4",
        7},
       // An exit with no family.
       {"1=name;2=name,v4", "1=name,v4;2=name,v4", 1},
@@ -235,8 +235,8 @@ TEST(StealthRoute, AMalformedListGivesNoRoadToAnyContext)
   // malformed entry it has it.
   EXPECT_TRUE(StealthTestRoadOf("*=name,v4;2=bogus", 9).isNothing());
   EXPECT_TRUE(StealthTestIsMalformed("*=name,v4;2=bogus", 9));
-  EXPECT_TRUE(StealthTestRoadOf("*=name,v4;2=name,v6", 9).isSome());
-  EXPECT_FALSE(StealthTestIsMalformed("*=name,v4;2=name,v6", 9));
+  EXPECT_TRUE(StealthTestRoadOf("*=name,v4;2=name,v6:2001:db8::1", 9).isSome());
+  EXPECT_FALSE(StealthTestIsMalformed("*=name,v4;2=name,v6:2001:db8::1", 9));
 }
 
 TEST(StealthRoute,
@@ -297,7 +297,7 @@ TEST(StealthRoute, EachKindTokenGivesItsProxyAndNoTokenGivesTheDirectLine)
     EXPECT_EQ(road->mProxy, c.mProxy) << c.mRoads;
   }
   // The kind is the one of the entry that answers, not of another one.
-  const char* roads = "*=http,name,v4;5=v4;6=socks5,address,v6";
+  const char* roads = "*=http,name,v4;5=v4;6=socks5,address,v6:2001:db8::1";
   EXPECT_EQ(StealthTestRoadOf(roads, 5)->mProxy, StealthRouteProxy::kNone);
   EXPECT_EQ(StealthTestRoadOf(roads, 6)->mProxy, StealthRouteProxy::kSocks5);
   EXPECT_EQ(StealthTestRoadOf(roads, 7)->mProxy, StealthRouteProxy::kHttp);
@@ -307,7 +307,7 @@ TEST(StealthRoute, TheFormsOfTheDirectLineAreNeitherAskedNorForbidden)
 {
   // No kind of proxy: a family is all an entry needs, and the forms it lists
   // are read as they are.
-  mozilla::Maybe<StealthRoad> bare = StealthTestRoadOf("1=v6", 1);
+  mozilla::Maybe<StealthRoad> bare = StealthTestRoadOf("1=v6:2001:db8::1", 1);
   ASSERT_TRUE(bare.isSome());
   EXPECT_EQ(bare->mProxy, StealthRouteProxy::kNone);
   EXPECT_FALSE(bare->mName);
@@ -350,8 +350,8 @@ TEST(StealthRoute, AProxyThatWasNotMeasuredGoesByName)
   };
   const Case cases[] = {
       {"1=socks5,v4;2=name,v4", 1, StealthRouteProxy::kSocks5},
-      {"1=http,port80,udp,v6;2=name,v4", 1, StealthRouteProxy::kHttp},
-      {"*=socks5,v4,v6;2=name,v4", 7, StealthRouteProxy::kSocks5},
+      {"1=http,port80,udp,v6:2001:db8::1;2=name,v4", 1, StealthRouteProxy::kHttp},
+      {"*=socks5,v4,v6:2001:db8::1;2=name,v4", 7, StealthRouteProxy::kSocks5},
   };
   for (const Case& c : cases) {
     EXPECT_FALSE(StealthTestIsMalformed(c.mRoads, c.mId))
@@ -384,7 +384,7 @@ TEST(StealthRoute, AProxyThatWasNotMeasuredGoesByName)
 TEST(StealthRoute, AnUnmeasuredSocks4GoesByItsIPv4AddressAsTheRetail)
 {
   for (const char* roads :
-       {"*=socks4,v4,v6;2=name,v4", "*=socks4,name,v4,v6"}) {
+       {"*=socks4,v4,v6:2001:db8::1;2=name,v4", "*=socks4,name,v4,v6:2001:db8::1"}) {
     EXPECT_FALSE(StealthTestIsMalformed(roads, 7)) << roads;
     mozilla::Maybe<StealthRoad> road = StealthTestRoadOf(roads, 7);
     ASSERT_TRUE(road.isSome()) << roads;
@@ -403,7 +403,7 @@ TEST(StealthRoute, AnUnmeasuredSocks4GoesByItsIPv4AddressAsTheRetail)
     EXPECT_FALSE(doh.mHoldForLookup) << roads;
   }
   // An exit with IPv6 alone: SOCKS4 has no IPv6, and still no name.
-  mozilla::Maybe<StealthRoad> v6 = StealthTestRoadOf("1=socks4,address,v6", 1);
+  mozilla::Maybe<StealthRoad> v6 = StealthTestRoadOf("1=socks4,address,v6:2001:db8::1", 1);
   ASSERT_TRUE(v6.isSome());
   for (StealthRouteDestination destination : kStealthTestDestinations) {
     StealthRoute route = StealthRouteFor(*v6, destination);
@@ -413,7 +413,7 @@ TEST(StealthRoute, AnUnmeasuredSocks4GoesByItsIPv4AddressAsTheRetail)
     EXPECT_FALSE(route.mAddressV6);
   }
   // Control: HTTP and SOCKS5 on the same unmeasured road go by name.
-  for (const char* roads : {"*=http,v4,v6", "*=socks5,v4,v6"}) {
+  for (const char* roads : {"*=http,v4,v6:2001:db8::1", "*=socks5,v4,v6:2001:db8::1"}) {
     mozilla::Maybe<StealthRoad> road = StealthTestRoadOf(roads, 7);
     ASSERT_TRUE(road.isSome()) << roads;
     StealthRoute name = StealthRouteFor(*road, StealthRouteDestination::kName);
@@ -425,7 +425,7 @@ TEST(StealthRoute, AnUnmeasuredSocks4GoesByItsIPv4AddressAsTheRetail)
 
 TEST(StealthRoute, TheAnswerSaysWhetherItIsTheOwnEntryOfTheContext)
 {
-  const char* roads = "*=http,name,v4;5=socks5,address,v6";
+  const char* roads = "*=http,name,v4;5=socks5,address,v6:2001:db8::1";
   bool own = false;
   // The own entry.
   mozilla::Maybe<StealthRoad> mine =
@@ -454,12 +454,12 @@ TEST(StealthRoute, TheAnswerSaysWhetherItIsTheOwnEntryOfTheContext)
   // The id 0 is an id like the others, and "*" is never its own entry.
   own = false;
   ASSERT_TRUE(
-      StealthRoadFrom(nsDependentCString("0=name,v4;*=name,v6"), 0, &own)
+      StealthRoadFrom(nsDependentCString("0=name,v4;*=name,v6:2001:db8::1"), 0, &own)
           .isSome());
   EXPECT_TRUE(own);
   own = true;
   ASSERT_TRUE(
-      StealthRoadFrom(nsDependentCString("*=name,v6"), 0, &own).isSome());
+      StealthRoadFrom(nsDependentCString("*=name,v6:2001:db8::1"), 0, &own).isSome());
   EXPECT_FALSE(own);
 }
 
@@ -542,40 +542,6 @@ TEST(StealthRoute, TheDoHServerGoesByItsAddressOnlyWhereTheExitHasIPv4)
   }
 }
 
-TEST(StealthRoute, PlainHttpTakesTheAbsoluteFormOnlyWhereTheTunnelToPort80IsRefused)
-{
-  StealthRoad with80 = StealthTestFullRoad();
-  StealthRoad without80 = StealthTestFullRoad();
-  without80.mPort80 = false;
-
-  StealthRoute refused = StealthTestRouteOf(
-      StealthRouteProxy::kHttp, without80, StealthRouteDestination::kName);
-  EXPECT_TRUE(refused.mHttpAbsoluteForm);
-  // The absolute form does not take away the wait for our lookup.
-  EXPECT_TRUE(refused.mHoldForLookup);
-  StealthRoute accepted = StealthTestRouteOf(
-      StealthRouteProxy::kHttp, with80, StealthRouteDestination::kName);
-  EXPECT_FALSE(accepted.mHttpAbsoluteForm);
-  EXPECT_TRUE(accepted.mHoldForLookup);
-  // The form does not depend on the destination.
-  for (StealthRouteDestination destination : kStealthTestDestinations) {
-    EXPECT_TRUE(StealthTestRouteOf(StealthRouteProxy::kHttp, without80,
-                                   destination)
-                    .mHttpAbsoluteForm);
-    EXPECT_FALSE(
-        StealthTestRouteOf(StealthRouteProxy::kHttp, with80, destination)
-            .mHttpAbsoluteForm);
-  }
-  // SOCKS has no absolute form, and neither has the direct line.
-  for (StealthRouteProxy proxy :
-       {StealthRouteProxy::kSocks5, StealthRouteProxy::kSocks4,
-        StealthRouteProxy::kNone}) {
-    EXPECT_FALSE(
-        StealthTestRouteOf(proxy, without80, StealthRouteDestination::kName)
-            .mHttpAbsoluteForm);
-  }
-}
-
 TEST(StealthRoute, TheLineHasUdpWholeOrNone)
 {
   StealthRoad withUdp = StealthTestFullRoad();
@@ -648,7 +614,6 @@ TEST(StealthRoute, WithoutAProxyTheSystemResolvesAsTheRetail)
     EXPECT_FALSE(r4.mAddressV6);
     EXPECT_TRUE(r4.mFamilyV4);
     EXPECT_FALSE(r4.mFamilyV6);
-    EXPECT_FALSE(r4.mHttpAbsoluteForm);
     StealthRoute r6 =
         StealthTestRouteOf(StealthRouteProxy::kNone, v6, destination);
     EXPECT_FALSE(r6.mFamilyV4);
@@ -715,17 +680,16 @@ TEST(StealthRoute, TheKindOfTheProxyComesFromTheEntryOfTheRoad)
   // The same exit and forms, read from entries that differ only in their kind.
   struct Case {
     const char* mRoads;
-    bool mAbsoluteForm;
     bool mUdp;
     bool mHold;
   };
   const Case cases[] = {
-      {"1=http,address,v4,udp", true, false, true},
-      {"1=http,address,port80,v4,udp", false, false, true},
-      {"1=socks5,address,v4,udp", false, true, false},
-      {"1=socks5,address,v4", false, false, false},
-      {"1=socks4,address,v4,udp", false, false, false},
-      {"1=socks5,name,v4,udp", false, true, true},
+      {"1=http,address,v4,udp", false, true},
+      {"1=http,address,port80,v4,udp", false, true},
+      {"1=socks5,address,v4,udp", true, false},
+      {"1=socks5,address,v4", false, false},
+      {"1=socks4,address,v4,udp", false, false},
+      {"1=socks5,name,v4,udp", true, true},
   };
   for (const Case& c : cases) {
     mozilla::Maybe<StealthRoad> road = StealthTestRoadOf(c.mRoads, 1);
@@ -733,7 +697,6 @@ TEST(StealthRoute, TheKindOfTheProxyComesFromTheEntryOfTheRoad)
     StealthRoute route =
         StealthRouteFor(*road, StealthRouteDestination::kName);
     EXPECT_EQ(route.mResolver, StealthRouteResolver::kSessionDoH) << c.mRoads;
-    EXPECT_EQ(route.mHttpAbsoluteForm, c.mAbsoluteForm) << c.mRoads;
     EXPECT_EQ(route.mUdp, c.mUdp) << c.mRoads;
     EXPECT_EQ(route.mHoldForLookup, c.mHold) << c.mRoads;
   }
@@ -835,98 +798,98 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"v4", true, Told::kNotTheName},
       {"v4,udp", false, Told::kNotTheName},
       {"v4,udp", true, Told::kNotTheName},
-      {"v6", false, Told::kNotTheName},
-      {"v6", true, Told::kNotTheName},
-      {"v6,udp", false, Told::kNotTheName},
-      {"v6,udp", true, Told::kNotTheName},
-      {"v4,v6", false, Told::kNotTheName},
-      {"v4,v6", true, Told::kNotTheName},
-      {"v4,v6,udp", false, Told::kNotTheName},
-      {"v4,v6,udp", true, Told::kNotTheName},
+      {"v6:2001:db8::1", false, Told::kNotTheName},
+      {"v6:2001:db8::1", true, Told::kNotTheName},
+      {"v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"port80,v4", false, Told::kNotTheName},
       {"port80,v4", true, Told::kNotTheName},
       {"port80,v4,udp", false, Told::kNotTheName},
       {"port80,v4,udp", true, Told::kNotTheName},
-      {"port80,v6", false, Told::kNotTheName},
-      {"port80,v6", true, Told::kNotTheName},
-      {"port80,v6,udp", false, Told::kNotTheName},
-      {"port80,v6,udp", true, Told::kNotTheName},
-      {"port80,v4,v6", false, Told::kNotTheName},
-      {"port80,v4,v6", true, Told::kNotTheName},
-      {"port80,v4,v6,udp", false, Told::kNotTheName},
-      {"port80,v4,v6,udp", true, Told::kNotTheName},
+      {"port80,v6:2001:db8::1", false, Told::kNotTheName},
+      {"port80,v6:2001:db8::1", true, Told::kNotTheName},
+      {"port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"address,v4", false, Told::kNotTheName},
       {"address,v4", true, Told::kNotTheName},
       {"address,v4,udp", false, Told::kNotTheName},
       {"address,v4,udp", true, Told::kNotTheName},
-      {"address,v6", false, Told::kNotTheName},
-      {"address,v6", true, Told::kNotTheName},
-      {"address,v6,udp", false, Told::kNotTheName},
-      {"address,v6,udp", true, Told::kNotTheName},
-      {"address,v4,v6", false, Told::kNotTheName},
-      {"address,v4,v6", true, Told::kNotTheName},
-      {"address,v4,v6,udp", false, Told::kNotTheName},
-      {"address,v4,v6,udp", true, Told::kNotTheName},
+      {"address,v6:2001:db8::1", false, Told::kNotTheName},
+      {"address,v6:2001:db8::1", true, Told::kNotTheName},
+      {"address,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"address,v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"address,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"address,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"address,port80,v4", false, Told::kNotTheName},
       {"address,port80,v4", true, Told::kNotTheName},
       {"address,port80,v4,udp", false, Told::kNotTheName},
       {"address,port80,v4,udp", true, Told::kNotTheName},
-      {"address,port80,v6", false, Told::kNotTheName},
-      {"address,port80,v6", true, Told::kNotTheName},
-      {"address,port80,v6,udp", false, Told::kNotTheName},
-      {"address,port80,v6,udp", true, Told::kNotTheName},
-      {"address,port80,v4,v6", false, Told::kNotTheName},
-      {"address,port80,v4,v6", true, Told::kNotTheName},
-      {"address,port80,v4,v6,udp", false, Told::kNotTheName},
-      {"address,port80,v4,v6,udp", true, Told::kNotTheName},
+      {"address,port80,v6:2001:db8::1", false, Told::kNotTheName},
+      {"address,port80,v6:2001:db8::1", true, Told::kNotTheName},
+      {"address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"address,port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"name,v4", false, Told::kNotTheName},
       {"name,v4", true, Told::kNotTheName},
       {"name,v4,udp", false, Told::kNotTheName},
       {"name,v4,udp", true, Told::kNotTheName},
-      {"name,v6", false, Told::kNotTheName},
-      {"name,v6", true, Told::kNotTheName},
-      {"name,v6,udp", false, Told::kNotTheName},
-      {"name,v6,udp", true, Told::kNotTheName},
-      {"name,v4,v6", false, Told::kNotTheName},
-      {"name,v4,v6", true, Told::kNotTheName},
-      {"name,v4,v6,udp", false, Told::kNotTheName},
-      {"name,v4,v6,udp", true, Told::kNotTheName},
+      {"name,v6:2001:db8::1", false, Told::kNotTheName},
+      {"name,v6:2001:db8::1", true, Told::kNotTheName},
+      {"name,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"name,v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"name,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"name,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"name,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"name,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"name,port80,v4", false, Told::kNotTheName},
       {"name,port80,v4", true, Told::kNotTheName},
       {"name,port80,v4,udp", false, Told::kNotTheName},
       {"name,port80,v4,udp", true, Told::kNotTheName},
-      {"name,port80,v6", false, Told::kNotTheName},
-      {"name,port80,v6", true, Told::kNotTheName},
-      {"name,port80,v6,udp", false, Told::kNotTheName},
-      {"name,port80,v6,udp", true, Told::kNotTheName},
-      {"name,port80,v4,v6", false, Told::kNotTheName},
-      {"name,port80,v4,v6", true, Told::kNotTheName},
-      {"name,port80,v4,v6,udp", false, Told::kNotTheName},
-      {"name,port80,v4,v6,udp", true, Told::kNotTheName},
+      {"name,port80,v6:2001:db8::1", false, Told::kNotTheName},
+      {"name,port80,v6:2001:db8::1", true, Told::kNotTheName},
+      {"name,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"name,port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"name,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"name,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"name,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"name,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"name,address,v4", false, Told::kNotTheName},
       {"name,address,v4", true, Told::kNotTheName},
       {"name,address,v4,udp", false, Told::kNotTheName},
       {"name,address,v4,udp", true, Told::kNotTheName},
-      {"name,address,v6", false, Told::kNotTheName},
-      {"name,address,v6", true, Told::kNotTheName},
-      {"name,address,v6,udp", false, Told::kNotTheName},
-      {"name,address,v6,udp", true, Told::kNotTheName},
-      {"name,address,v4,v6", false, Told::kNotTheName},
-      {"name,address,v4,v6", true, Told::kNotTheName},
-      {"name,address,v4,v6,udp", false, Told::kNotTheName},
-      {"name,address,v4,v6,udp", true, Told::kNotTheName},
+      {"name,address,v6:2001:db8::1", false, Told::kNotTheName},
+      {"name,address,v6:2001:db8::1", true, Told::kNotTheName},
+      {"name,address,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"name,address,v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"name,address,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"name,address,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"name,address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"name,address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"name,address,port80,v4", false, Told::kNotTheName},
       {"name,address,port80,v4", true, Told::kNotTheName},
       {"name,address,port80,v4,udp", false, Told::kNotTheName},
       {"name,address,port80,v4,udp", true, Told::kNotTheName},
-      {"name,address,port80,v6", false, Told::kNotTheName},
-      {"name,address,port80,v6", true, Told::kNotTheName},
-      {"name,address,port80,v6,udp", false, Told::kNotTheName},
-      {"name,address,port80,v6,udp", true, Told::kNotTheName},
-      {"name,address,port80,v4,v6", false, Told::kNotTheName},
-      {"name,address,port80,v4,v6", true, Told::kNotTheName},
-      {"name,address,port80,v4,v6,udp", false, Told::kNotTheName},
-      {"name,address,port80,v4,v6,udp", true, Told::kNotTheName},
+      {"name,address,port80,v6:2001:db8::1", false, Told::kNotTheName},
+      {"name,address,port80,v6:2001:db8::1", true, Told::kNotTheName},
+      {"name,address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"name,address,port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"name,address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"name,address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"name,address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"name,address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       // HTTP: a CONNECT names the origin (nsHttpConnection.cpp:2055-2067), so
       // the name goes to the proxy where the road accepts no address; the DoH
       // server goes by name unless the road has both address and v4.
@@ -934,196 +897,196 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"http,v4", true, Told::kTheName},
       {"http,v4,udp", false, Told::kTheName},
       {"http,v4,udp", true, Told::kTheName},
-      {"http,v6", false, Told::kTheName},
-      {"http,v6", true, Told::kTheName},
-      {"http,v6,udp", false, Told::kTheName},
-      {"http,v6,udp", true, Told::kTheName},
-      {"http,v4,v6", false, Told::kTheName},
-      {"http,v4,v6", true, Told::kTheName},
-      {"http,v4,v6,udp", false, Told::kTheName},
-      {"http,v4,v6,udp", true, Told::kTheName},
+      {"http,v6:2001:db8::1", false, Told::kTheName},
+      {"http,v6:2001:db8::1", true, Told::kTheName},
+      {"http,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"http,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"http,v4,v6:2001:db8::1", false, Told::kTheName},
+      {"http,v4,v6:2001:db8::1", true, Told::kTheName},
+      {"http,v4,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"http,v4,v6:2001:db8::1,udp", true, Told::kTheName},
       {"http,port80,v4", false, Told::kTheName},
       {"http,port80,v4", true, Told::kTheName},
       {"http,port80,v4,udp", false, Told::kTheName},
       {"http,port80,v4,udp", true, Told::kTheName},
-      {"http,port80,v6", false, Told::kTheName},
-      {"http,port80,v6", true, Told::kTheName},
-      {"http,port80,v6,udp", false, Told::kTheName},
-      {"http,port80,v6,udp", true, Told::kTheName},
-      {"http,port80,v4,v6", false, Told::kTheName},
-      {"http,port80,v4,v6", true, Told::kTheName},
-      {"http,port80,v4,v6,udp", false, Told::kTheName},
-      {"http,port80,v4,v6,udp", true, Told::kTheName},
+      {"http,port80,v6:2001:db8::1", false, Told::kTheName},
+      {"http,port80,v6:2001:db8::1", true, Told::kTheName},
+      {"http,port80,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"http,port80,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"http,port80,v4,v6:2001:db8::1", false, Told::kTheName},
+      {"http,port80,v4,v6:2001:db8::1", true, Told::kTheName},
+      {"http,port80,v4,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"http,port80,v4,v6:2001:db8::1,udp", true, Told::kTheName},
       {"http,address,v4", false, Told::kNotTheName},
       {"http,address,v4", true, Told::kNotTheName},
       {"http,address,v4,udp", false, Told::kNotTheName},
       {"http,address,v4,udp", true, Told::kNotTheName},
-      {"http,address,v6", false, Told::kNotTheName},
-      {"http,address,v6", true, Told::kTheName},
-      {"http,address,v6,udp", false, Told::kNotTheName},
-      {"http,address,v6,udp", true, Told::kTheName},
-      {"http,address,v4,v6", false, Told::kNotTheName},
-      {"http,address,v4,v6", true, Told::kNotTheName},
-      {"http,address,v4,v6,udp", false, Told::kNotTheName},
-      {"http,address,v4,v6,udp", true, Told::kNotTheName},
+      {"http,address,v6:2001:db8::1", false, Told::kNotTheName},
+      {"http,address,v6:2001:db8::1", true, Told::kTheName},
+      {"http,address,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"http,address,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"http,address,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"http,address,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"http,address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"http,address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"http,address,port80,v4", false, Told::kNotTheName},
       {"http,address,port80,v4", true, Told::kNotTheName},
       {"http,address,port80,v4,udp", false, Told::kNotTheName},
       {"http,address,port80,v4,udp", true, Told::kNotTheName},
-      {"http,address,port80,v6", false, Told::kNotTheName},
-      {"http,address,port80,v6", true, Told::kTheName},
-      {"http,address,port80,v6,udp", false, Told::kNotTheName},
-      {"http,address,port80,v6,udp", true, Told::kTheName},
-      {"http,address,port80,v4,v6", false, Told::kNotTheName},
-      {"http,address,port80,v4,v6", true, Told::kNotTheName},
-      {"http,address,port80,v4,v6,udp", false, Told::kNotTheName},
-      {"http,address,port80,v4,v6,udp", true, Told::kNotTheName},
+      {"http,address,port80,v6:2001:db8::1", false, Told::kNotTheName},
+      {"http,address,port80,v6:2001:db8::1", true, Told::kTheName},
+      {"http,address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"http,address,port80,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"http,address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"http,address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"http,address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"http,address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"http,name,v4", false, Told::kTheName},
       {"http,name,v4", true, Told::kTheName},
       {"http,name,v4,udp", false, Told::kTheName},
       {"http,name,v4,udp", true, Told::kTheName},
-      {"http,name,v6", false, Told::kTheName},
-      {"http,name,v6", true, Told::kTheName},
-      {"http,name,v6,udp", false, Told::kTheName},
-      {"http,name,v6,udp", true, Told::kTheName},
-      {"http,name,v4,v6", false, Told::kTheName},
-      {"http,name,v4,v6", true, Told::kTheName},
-      {"http,name,v4,v6,udp", false, Told::kTheName},
-      {"http,name,v4,v6,udp", true, Told::kTheName},
+      {"http,name,v6:2001:db8::1", false, Told::kTheName},
+      {"http,name,v6:2001:db8::1", true, Told::kTheName},
+      {"http,name,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"http,name,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"http,name,v4,v6:2001:db8::1", false, Told::kTheName},
+      {"http,name,v4,v6:2001:db8::1", true, Told::kTheName},
+      {"http,name,v4,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"http,name,v4,v6:2001:db8::1,udp", true, Told::kTheName},
       {"http,name,port80,v4", false, Told::kTheName},
       {"http,name,port80,v4", true, Told::kTheName},
       {"http,name,port80,v4,udp", false, Told::kTheName},
       {"http,name,port80,v4,udp", true, Told::kTheName},
-      {"http,name,port80,v6", false, Told::kTheName},
-      {"http,name,port80,v6", true, Told::kTheName},
-      {"http,name,port80,v6,udp", false, Told::kTheName},
-      {"http,name,port80,v6,udp", true, Told::kTheName},
-      {"http,name,port80,v4,v6", false, Told::kTheName},
-      {"http,name,port80,v4,v6", true, Told::kTheName},
-      {"http,name,port80,v4,v6,udp", false, Told::kTheName},
-      {"http,name,port80,v4,v6,udp", true, Told::kTheName},
+      {"http,name,port80,v6:2001:db8::1", false, Told::kTheName},
+      {"http,name,port80,v6:2001:db8::1", true, Told::kTheName},
+      {"http,name,port80,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"http,name,port80,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"http,name,port80,v4,v6:2001:db8::1", false, Told::kTheName},
+      {"http,name,port80,v4,v6:2001:db8::1", true, Told::kTheName},
+      {"http,name,port80,v4,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"http,name,port80,v4,v6:2001:db8::1,udp", true, Told::kTheName},
       {"http,name,address,v4", false, Told::kNotTheName},
       {"http,name,address,v4", true, Told::kNotTheName},
       {"http,name,address,v4,udp", false, Told::kNotTheName},
       {"http,name,address,v4,udp", true, Told::kNotTheName},
-      {"http,name,address,v6", false, Told::kNotTheName},
-      {"http,name,address,v6", true, Told::kTheName},
-      {"http,name,address,v6,udp", false, Told::kNotTheName},
-      {"http,name,address,v6,udp", true, Told::kTheName},
-      {"http,name,address,v4,v6", false, Told::kNotTheName},
-      {"http,name,address,v4,v6", true, Told::kNotTheName},
-      {"http,name,address,v4,v6,udp", false, Told::kNotTheName},
-      {"http,name,address,v4,v6,udp", true, Told::kNotTheName},
+      {"http,name,address,v6:2001:db8::1", false, Told::kNotTheName},
+      {"http,name,address,v6:2001:db8::1", true, Told::kTheName},
+      {"http,name,address,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"http,name,address,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"http,name,address,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"http,name,address,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"http,name,address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"http,name,address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"http,name,address,port80,v4", false, Told::kNotTheName},
       {"http,name,address,port80,v4", true, Told::kNotTheName},
       {"http,name,address,port80,v4,udp", false, Told::kNotTheName},
       {"http,name,address,port80,v4,udp", true, Told::kNotTheName},
-      {"http,name,address,port80,v6", false, Told::kNotTheName},
-      {"http,name,address,port80,v6", true, Told::kTheName},
-      {"http,name,address,port80,v6,udp", false, Told::kNotTheName},
-      {"http,name,address,port80,v6,udp", true, Told::kTheName},
-      {"http,name,address,port80,v4,v6", false, Told::kNotTheName},
-      {"http,name,address,port80,v4,v6", true, Told::kNotTheName},
-      {"http,name,address,port80,v4,v6,udp", false, Told::kNotTheName},
-      {"http,name,address,port80,v4,v6,udp", true, Told::kNotTheName},
+      {"http,name,address,port80,v6:2001:db8::1", false, Told::kNotTheName},
+      {"http,name,address,port80,v6:2001:db8::1", true, Told::kTheName},
+      {"http,name,address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"http,name,address,port80,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"http,name,address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"http,name,address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"http,name,address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"http,name,address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       // SOCKS4 never receives a name: network.proxy.socks_remote_dns is false
       // (StaticPrefList.yaml:16027-16030), the retail sends the IPv4 address.
       {"socks4,v4", false, Told::kNotTheName},
       {"socks4,v4", true, Told::kNotTheName},
       {"socks4,v4,udp", false, Told::kNotTheName},
       {"socks4,v4,udp", true, Told::kNotTheName},
-      {"socks4,v6", false, Told::kNotTheName},
-      {"socks4,v6", true, Told::kNotTheName},
-      {"socks4,v6,udp", false, Told::kNotTheName},
-      {"socks4,v6,udp", true, Told::kNotTheName},
-      {"socks4,v4,v6", false, Told::kNotTheName},
-      {"socks4,v4,v6", true, Told::kNotTheName},
-      {"socks4,v4,v6,udp", false, Told::kNotTheName},
-      {"socks4,v4,v6,udp", true, Told::kNotTheName},
+      {"socks4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"socks4,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"socks4,port80,v4", false, Told::kNotTheName},
       {"socks4,port80,v4", true, Told::kNotTheName},
       {"socks4,port80,v4,udp", false, Told::kNotTheName},
       {"socks4,port80,v4,udp", true, Told::kNotTheName},
-      {"socks4,port80,v6", false, Told::kNotTheName},
-      {"socks4,port80,v6", true, Told::kNotTheName},
-      {"socks4,port80,v6,udp", false, Told::kNotTheName},
-      {"socks4,port80,v6,udp", true, Told::kNotTheName},
-      {"socks4,port80,v4,v6", false, Told::kNotTheName},
-      {"socks4,port80,v4,v6", true, Told::kNotTheName},
-      {"socks4,port80,v4,v6,udp", false, Told::kNotTheName},
-      {"socks4,port80,v4,v6,udp", true, Told::kNotTheName},
+      {"socks4,port80,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,port80,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"socks4,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"socks4,address,v4", false, Told::kNotTheName},
       {"socks4,address,v4", true, Told::kNotTheName},
       {"socks4,address,v4,udp", false, Told::kNotTheName},
       {"socks4,address,v4,udp", true, Told::kNotTheName},
-      {"socks4,address,v6", false, Told::kNotTheName},
-      {"socks4,address,v6", true, Told::kNotTheName},
-      {"socks4,address,v6,udp", false, Told::kNotTheName},
-      {"socks4,address,v6,udp", true, Told::kNotTheName},
-      {"socks4,address,v4,v6", false, Told::kNotTheName},
-      {"socks4,address,v4,v6", true, Told::kNotTheName},
-      {"socks4,address,v4,v6,udp", false, Told::kNotTheName},
-      {"socks4,address,v4,v6,udp", true, Told::kNotTheName},
+      {"socks4,address,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,address,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,address,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,address,v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"socks4,address,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,address,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"socks4,address,port80,v4", false, Told::kNotTheName},
       {"socks4,address,port80,v4", true, Told::kNotTheName},
       {"socks4,address,port80,v4,udp", false, Told::kNotTheName},
       {"socks4,address,port80,v4,udp", true, Told::kNotTheName},
-      {"socks4,address,port80,v6", false, Told::kNotTheName},
-      {"socks4,address,port80,v6", true, Told::kNotTheName},
-      {"socks4,address,port80,v6,udp", false, Told::kNotTheName},
-      {"socks4,address,port80,v6,udp", true, Told::kNotTheName},
-      {"socks4,address,port80,v4,v6", false, Told::kNotTheName},
-      {"socks4,address,port80,v4,v6", true, Told::kNotTheName},
-      {"socks4,address,port80,v4,v6,udp", false, Told::kNotTheName},
-      {"socks4,address,port80,v4,v6,udp", true, Told::kNotTheName},
+      {"socks4,address,port80,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,address,port80,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,address,port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"socks4,address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"socks4,name,v4", false, Told::kNotTheName},
       {"socks4,name,v4", true, Told::kNotTheName},
       {"socks4,name,v4,udp", false, Told::kNotTheName},
       {"socks4,name,v4,udp", true, Told::kNotTheName},
-      {"socks4,name,v6", false, Told::kNotTheName},
-      {"socks4,name,v6", true, Told::kNotTheName},
-      {"socks4,name,v6,udp", false, Told::kNotTheName},
-      {"socks4,name,v6,udp", true, Told::kNotTheName},
-      {"socks4,name,v4,v6", false, Told::kNotTheName},
-      {"socks4,name,v4,v6", true, Told::kNotTheName},
-      {"socks4,name,v4,v6,udp", false, Told::kNotTheName},
-      {"socks4,name,v4,v6,udp", true, Told::kNotTheName},
+      {"socks4,name,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,name,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,name,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,name,v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"socks4,name,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,name,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,name,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,name,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"socks4,name,port80,v4", false, Told::kNotTheName},
       {"socks4,name,port80,v4", true, Told::kNotTheName},
       {"socks4,name,port80,v4,udp", false, Told::kNotTheName},
       {"socks4,name,port80,v4,udp", true, Told::kNotTheName},
-      {"socks4,name,port80,v6", false, Told::kNotTheName},
-      {"socks4,name,port80,v6", true, Told::kNotTheName},
-      {"socks4,name,port80,v6,udp", false, Told::kNotTheName},
-      {"socks4,name,port80,v6,udp", true, Told::kNotTheName},
-      {"socks4,name,port80,v4,v6", false, Told::kNotTheName},
-      {"socks4,name,port80,v4,v6", true, Told::kNotTheName},
-      {"socks4,name,port80,v4,v6,udp", false, Told::kNotTheName},
-      {"socks4,name,port80,v4,v6,udp", true, Told::kNotTheName},
+      {"socks4,name,port80,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,name,port80,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,name,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,name,port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"socks4,name,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,name,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,name,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,name,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"socks4,name,address,v4", false, Told::kNotTheName},
       {"socks4,name,address,v4", true, Told::kNotTheName},
       {"socks4,name,address,v4,udp", false, Told::kNotTheName},
       {"socks4,name,address,v4,udp", true, Told::kNotTheName},
-      {"socks4,name,address,v6", false, Told::kNotTheName},
-      {"socks4,name,address,v6", true, Told::kNotTheName},
-      {"socks4,name,address,v6,udp", false, Told::kNotTheName},
-      {"socks4,name,address,v6,udp", true, Told::kNotTheName},
-      {"socks4,name,address,v4,v6", false, Told::kNotTheName},
-      {"socks4,name,address,v4,v6", true, Told::kNotTheName},
-      {"socks4,name,address,v4,v6,udp", false, Told::kNotTheName},
-      {"socks4,name,address,v4,v6,udp", true, Told::kNotTheName},
+      {"socks4,name,address,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,name,address,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,name,address,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,name,address,v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"socks4,name,address,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,name,address,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,name,address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,name,address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"socks4,name,address,port80,v4", false, Told::kNotTheName},
       {"socks4,name,address,port80,v4", true, Told::kNotTheName},
       {"socks4,name,address,port80,v4,udp", false, Told::kNotTheName},
       {"socks4,name,address,port80,v4,udp", true, Told::kNotTheName},
-      {"socks4,name,address,port80,v6", false, Told::kNotTheName},
-      {"socks4,name,address,port80,v6", true, Told::kNotTheName},
-      {"socks4,name,address,port80,v6,udp", false, Told::kNotTheName},
-      {"socks4,name,address,port80,v6,udp", true, Told::kNotTheName},
-      {"socks4,name,address,port80,v4,v6", false, Told::kNotTheName},
-      {"socks4,name,address,port80,v4,v6", true, Told::kNotTheName},
-      {"socks4,name,address,port80,v4,v6,udp", false, Told::kNotTheName},
-      {"socks4,name,address,port80,v4,v6,udp", true, Told::kNotTheName},
+      {"socks4,name,address,port80,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,name,address,port80,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,name,address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,name,address,port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
+      {"socks4,name,address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks4,name,address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks4,name,address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks4,name,address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       // SOCKS5: network.proxy.socks5_remote_dns is true
       // (StaticPrefList.yaml:16020), so the name goes to the proxy where the
       // road accepts no address; the DoH server goes by name unless the road
@@ -1132,104 +1095,104 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"socks5,v4", true, Told::kTheName},
       {"socks5,v4,udp", false, Told::kTheName},
       {"socks5,v4,udp", true, Told::kTheName},
-      {"socks5,v6", false, Told::kTheName},
-      {"socks5,v6", true, Told::kTheName},
-      {"socks5,v6,udp", false, Told::kTheName},
-      {"socks5,v6,udp", true, Told::kTheName},
-      {"socks5,v4,v6", false, Told::kTheName},
-      {"socks5,v4,v6", true, Told::kTheName},
-      {"socks5,v4,v6,udp", false, Told::kTheName},
-      {"socks5,v4,v6,udp", true, Told::kTheName},
+      {"socks5,v6:2001:db8::1", false, Told::kTheName},
+      {"socks5,v6:2001:db8::1", true, Told::kTheName},
+      {"socks5,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"socks5,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"socks5,v4,v6:2001:db8::1", false, Told::kTheName},
+      {"socks5,v4,v6:2001:db8::1", true, Told::kTheName},
+      {"socks5,v4,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"socks5,v4,v6:2001:db8::1,udp", true, Told::kTheName},
       {"socks5,port80,v4", false, Told::kTheName},
       {"socks5,port80,v4", true, Told::kTheName},
       {"socks5,port80,v4,udp", false, Told::kTheName},
       {"socks5,port80,v4,udp", true, Told::kTheName},
-      {"socks5,port80,v6", false, Told::kTheName},
-      {"socks5,port80,v6", true, Told::kTheName},
-      {"socks5,port80,v6,udp", false, Told::kTheName},
-      {"socks5,port80,v6,udp", true, Told::kTheName},
-      {"socks5,port80,v4,v6", false, Told::kTheName},
-      {"socks5,port80,v4,v6", true, Told::kTheName},
-      {"socks5,port80,v4,v6,udp", false, Told::kTheName},
-      {"socks5,port80,v4,v6,udp", true, Told::kTheName},
+      {"socks5,port80,v6:2001:db8::1", false, Told::kTheName},
+      {"socks5,port80,v6:2001:db8::1", true, Told::kTheName},
+      {"socks5,port80,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"socks5,port80,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"socks5,port80,v4,v6:2001:db8::1", false, Told::kTheName},
+      {"socks5,port80,v4,v6:2001:db8::1", true, Told::kTheName},
+      {"socks5,port80,v4,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"socks5,port80,v4,v6:2001:db8::1,udp", true, Told::kTheName},
       {"socks5,address,v4", false, Told::kNotTheName},
       {"socks5,address,v4", true, Told::kNotTheName},
       {"socks5,address,v4,udp", false, Told::kNotTheName},
       {"socks5,address,v4,udp", true, Told::kNotTheName},
-      {"socks5,address,v6", false, Told::kNotTheName},
-      {"socks5,address,v6", true, Told::kTheName},
-      {"socks5,address,v6,udp", false, Told::kNotTheName},
-      {"socks5,address,v6,udp", true, Told::kTheName},
-      {"socks5,address,v4,v6", false, Told::kNotTheName},
-      {"socks5,address,v4,v6", true, Told::kNotTheName},
-      {"socks5,address,v4,v6,udp", false, Told::kNotTheName},
-      {"socks5,address,v4,v6,udp", true, Told::kNotTheName},
+      {"socks5,address,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks5,address,v6:2001:db8::1", true, Told::kTheName},
+      {"socks5,address,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks5,address,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"socks5,address,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks5,address,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks5,address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks5,address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"socks5,address,port80,v4", false, Told::kNotTheName},
       {"socks5,address,port80,v4", true, Told::kNotTheName},
       {"socks5,address,port80,v4,udp", false, Told::kNotTheName},
       {"socks5,address,port80,v4,udp", true, Told::kNotTheName},
-      {"socks5,address,port80,v6", false, Told::kNotTheName},
-      {"socks5,address,port80,v6", true, Told::kTheName},
-      {"socks5,address,port80,v6,udp", false, Told::kNotTheName},
-      {"socks5,address,port80,v6,udp", true, Told::kTheName},
-      {"socks5,address,port80,v4,v6", false, Told::kNotTheName},
-      {"socks5,address,port80,v4,v6", true, Told::kNotTheName},
-      {"socks5,address,port80,v4,v6,udp", false, Told::kNotTheName},
-      {"socks5,address,port80,v4,v6,udp", true, Told::kNotTheName},
+      {"socks5,address,port80,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks5,address,port80,v6:2001:db8::1", true, Told::kTheName},
+      {"socks5,address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks5,address,port80,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"socks5,address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks5,address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks5,address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks5,address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"socks5,name,v4", false, Told::kTheName},
       {"socks5,name,v4", true, Told::kTheName},
       {"socks5,name,v4,udp", false, Told::kTheName},
       {"socks5,name,v4,udp", true, Told::kTheName},
-      {"socks5,name,v6", false, Told::kTheName},
-      {"socks5,name,v6", true, Told::kTheName},
-      {"socks5,name,v6,udp", false, Told::kTheName},
-      {"socks5,name,v6,udp", true, Told::kTheName},
-      {"socks5,name,v4,v6", false, Told::kTheName},
-      {"socks5,name,v4,v6", true, Told::kTheName},
-      {"socks5,name,v4,v6,udp", false, Told::kTheName},
-      {"socks5,name,v4,v6,udp", true, Told::kTheName},
+      {"socks5,name,v6:2001:db8::1", false, Told::kTheName},
+      {"socks5,name,v6:2001:db8::1", true, Told::kTheName},
+      {"socks5,name,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"socks5,name,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"socks5,name,v4,v6:2001:db8::1", false, Told::kTheName},
+      {"socks5,name,v4,v6:2001:db8::1", true, Told::kTheName},
+      {"socks5,name,v4,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"socks5,name,v4,v6:2001:db8::1,udp", true, Told::kTheName},
       {"socks5,name,port80,v4", false, Told::kTheName},
       {"socks5,name,port80,v4", true, Told::kTheName},
       {"socks5,name,port80,v4,udp", false, Told::kTheName},
       {"socks5,name,port80,v4,udp", true, Told::kTheName},
-      {"socks5,name,port80,v6", false, Told::kTheName},
-      {"socks5,name,port80,v6", true, Told::kTheName},
-      {"socks5,name,port80,v6,udp", false, Told::kTheName},
-      {"socks5,name,port80,v6,udp", true, Told::kTheName},
-      {"socks5,name,port80,v4,v6", false, Told::kTheName},
-      {"socks5,name,port80,v4,v6", true, Told::kTheName},
-      {"socks5,name,port80,v4,v6,udp", false, Told::kTheName},
-      {"socks5,name,port80,v4,v6,udp", true, Told::kTheName},
+      {"socks5,name,port80,v6:2001:db8::1", false, Told::kTheName},
+      {"socks5,name,port80,v6:2001:db8::1", true, Told::kTheName},
+      {"socks5,name,port80,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"socks5,name,port80,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"socks5,name,port80,v4,v6:2001:db8::1", false, Told::kTheName},
+      {"socks5,name,port80,v4,v6:2001:db8::1", true, Told::kTheName},
+      {"socks5,name,port80,v4,v6:2001:db8::1,udp", false, Told::kTheName},
+      {"socks5,name,port80,v4,v6:2001:db8::1,udp", true, Told::kTheName},
       {"socks5,name,address,v4", false, Told::kNotTheName},
       {"socks5,name,address,v4", true, Told::kNotTheName},
       {"socks5,name,address,v4,udp", false, Told::kNotTheName},
       {"socks5,name,address,v4,udp", true, Told::kNotTheName},
-      {"socks5,name,address,v6", false, Told::kNotTheName},
-      {"socks5,name,address,v6", true, Told::kTheName},
-      {"socks5,name,address,v6,udp", false, Told::kNotTheName},
-      {"socks5,name,address,v6,udp", true, Told::kTheName},
-      {"socks5,name,address,v4,v6", false, Told::kNotTheName},
-      {"socks5,name,address,v4,v6", true, Told::kNotTheName},
-      {"socks5,name,address,v4,v6,udp", false, Told::kNotTheName},
-      {"socks5,name,address,v4,v6,udp", true, Told::kNotTheName},
+      {"socks5,name,address,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks5,name,address,v6:2001:db8::1", true, Told::kTheName},
+      {"socks5,name,address,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks5,name,address,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"socks5,name,address,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks5,name,address,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks5,name,address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks5,name,address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"socks5,name,address,port80,v4", false, Told::kNotTheName},
       {"socks5,name,address,port80,v4", true, Told::kNotTheName},
       {"socks5,name,address,port80,v4,udp", false, Told::kNotTheName},
       {"socks5,name,address,port80,v4,udp", true, Told::kNotTheName},
-      {"socks5,name,address,port80,v6", false, Told::kNotTheName},
-      {"socks5,name,address,port80,v6", true, Told::kTheName},
-      {"socks5,name,address,port80,v6,udp", false, Told::kNotTheName},
-      {"socks5,name,address,port80,v6,udp", true, Told::kTheName},
-      {"socks5,name,address,port80,v4,v6", false, Told::kNotTheName},
-      {"socks5,name,address,port80,v4,v6", true, Told::kNotTheName},
-      {"socks5,name,address,port80,v4,v6,udp", false, Told::kNotTheName},
-      {"socks5,name,address,port80,v4,v6,udp", true, Told::kNotTheName},
+      {"socks5,name,address,port80,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks5,name,address,port80,v6:2001:db8::1", true, Told::kTheName},
+      {"socks5,name,address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks5,name,address,port80,v6:2001:db8::1,udp", true, Told::kTheName},
+      {"socks5,name,address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
+      {"socks5,name,address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
+      {"socks5,name,address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
+      {"socks5,name,address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       // The tokens in an order roadEntry never writes: the engine reads them
       // in any order (StealthRoute.cpp:76-115), so the answer is the same.
       {"v4,socks5,name", false, Told::kTheName},
       {"v4,socks5,name", true, Told::kTheName},
-      {"udp,v6,address,http,v4", false, Told::kNotTheName},
-      {"udp,v6,address,http,v4", true, Told::kNotTheName},
+      {"udp,v6:2001:db8::1,address,http,v4", false, Told::kNotTheName},
+      {"udp,v6:2001:db8::1,address,http,v4", true, Told::kNotTheName},
       // Not a road, whatever the destination: the engine says malformed and
       // answers false (StealthRoute.cpp:131 for no family, 87-89 for two kinds,
       // 98-100 for a token twice, 107-109 for an unknown or empty token,
@@ -1280,14 +1243,14 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"http,http,v4", true, Told::kMalformed},
       {"socks4,socks5,v4", false, Told::kMalformed},
       {"socks4,socks5,v4", true, Told::kMalformed},
-      {"socks5,name,socks4,v6", false, Told::kMalformed},
-      {"socks5,name,socks4,v6", true, Told::kMalformed},
+      {"socks5,name,socks4,v6:2001:db8::1", false, Told::kMalformed},
+      {"socks5,name,socks4,v6:2001:db8::1", true, Told::kMalformed},
       {"v4,v4", false, Told::kMalformed},
       {"v4,v4", true, Told::kMalformed},
       {"socks5,name,name,v4", false, Told::kMalformed},
       {"socks5,name,name,v4", true, Told::kMalformed},
-      {"socks5,v4,v6,v4", false, Told::kMalformed},
-      {"socks5,v4,v6,v4", true, Told::kMalformed},
+      {"socks5,v4,v6:2001:db8::1,v4", false, Told::kMalformed},
+      {"socks5,v4,v6:2001:db8::1,v4", true, Told::kMalformed},
       {"http,udp,v4,udp", false, Told::kMalformed},
       {"http,udp,v4,udp", true, Told::kMalformed},
       {"https,v4", false, Told::kMalformed},
@@ -1300,8 +1263,8 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"http,v5", true, Told::kMalformed},
       {"http,tcp,v4", false, Told::kMalformed},
       {"http,tcp,v4", true, Told::kMalformed},
-      {"http,v4,v6,v", false, Told::kMalformed},
-      {"http,v4,v6,v", true, Told::kMalformed},
+      {"http,v4,v6:2001:db8::1,v", false, Told::kMalformed},
+      {"http,v4,v6:2001:db8::1,v", true, Told::kMalformed},
       {"Socks5,v4", false, Told::kMalformed},
       {"Socks5,v4", true, Told::kMalformed},
       {"http,NAME,v4", false, Told::kMalformed},
@@ -1314,8 +1277,8 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {",,", true, Told::kMalformed},
       {"http,v4,,", false, Told::kMalformed},
       {"http,v4,,", true, Told::kMalformed},
-      {"socks5,v4,v6,", false, Told::kMalformed},
-      {"socks5,v4,v6,", true, Told::kMalformed},
+      {"socks5,v4,v6:2001:db8::1,", false, Told::kMalformed},
+      {"socks5,v4,v6:2001:db8::1,", true, Told::kMalformed},
   };
   // clang-format on
   // END-TABLE(the name goes to the proxy)
@@ -1389,4 +1352,86 @@ TEST(StealthRoute, AMalformedEntryIsToldMalformedAndNeverNamesAnything)
       EXPECT_FALSE(malformed) << "[" << row.mMended << "]";
     }
   }
+}
+
+// The IPv6 of an exit is the address the road carries: the token is
+// v6:<address>, the one writer (the core's measurement of the exit, through
+// Juggler) puts the address there once, and the engine takes the IPv6 host
+// address of a PeerConnection from it (StealthContextIPv6Of). The family of the
+// road (mV6) is true exactly when the address is there.
+TEST(StealthRoute, TheIPv6OfTheExitIsTheAddressTheRoadCarries)
+{
+  mozilla::Maybe<StealthRoad> road = StealthTestRoadOf(
+      "0=socks5,name,address,port80,v4,v6:2001:db8::1,udp", 0);
+  ASSERT_TRUE(road.isSome());
+  EXPECT_TRUE(road->mV6);
+  EXPECT_TRUE(road->mV6Address.EqualsLiteral("2001:db8::1"))
+      << road->mV6Address.get();
+  EXPECT_TRUE(road->mV4);
+  EXPECT_TRUE(road->mUdp);
+
+  // The address is kept in its canonical text, wherever the token stands in the
+  // entry and however the writer spelled it.
+  road = StealthTestRoadOf("*=v6:2001:0DB8:0:0:0:0:0:2,v4", 5);
+  ASSERT_TRUE(road.isSome());
+  EXPECT_TRUE(road->mV6Address.EqualsLiteral("2001:db8::2"))
+      << road->mV6Address.get();
+
+  // The control: an exit with no IPv6 has no token, no family and no address.
+  road = StealthTestRoadOf("0=socks5,name,address,port80,v4", 0);
+  ASSERT_TRUE(road.isSome());
+  EXPECT_FALSE(road->mV6);
+  EXPECT_TRUE(road->mV6Address.IsEmpty());
+
+  // One address per entry: the context has its own, and the entry "*" its own.
+  const char* roads = "*=http,v4,v6:2001:db8::1;7=socks5,v4,v6:2001:db8::7";
+  road = StealthTestRoadOf(roads, 7);
+  ASSERT_TRUE(road.isSome());
+  EXPECT_TRUE(road->mV6Address.EqualsLiteral("2001:db8::7"));
+  road = StealthTestRoadOf(roads, 8);
+  ASSERT_TRUE(road.isSome());
+  EXPECT_TRUE(road->mV6Address.EqualsLiteral("2001:db8::1"));
+}
+
+// A bare v6 says the exit has IPv6 and not which address: with one writer that
+// is a fault, so the value is malformed (and with it every entry of it).
+TEST(StealthRoute, AV6WithNoAddressIsMalformed)
+{
+  for (const char* roads : {"0=socks5,name,address,v4,v6", "0=v6", "*=v4,v6",
+                            "0=socks5,v4;7=socks5,v6", "0=socks5,v4,v6:"}) {
+    EXPECT_TRUE(StealthTestIsMalformed(roads, 0)) << roads;
+    EXPECT_TRUE(StealthTestRoadOf(roads, 0).isNothing()) << roads;
+  }
+  // The control: the same entries with the address are roads.
+  for (const char* roads :
+       {"0=socks5,name,address,v4,v6:2001:db8::1", "0=v6:2001:db8::1",
+        "*=v4,v6:2001:db8::1", "0=socks5,v4;7=socks5,v6:2001:db8::1"}) {
+    EXPECT_FALSE(StealthTestIsMalformed(roads, 0)) << roads;
+  }
+}
+
+// What is not the address of an exit makes the value malformed: a name, an
+// IPv4 address, brackets, a zone, a character that is no digit, the unspecified
+// address, the loopback, an IPv4-mapped address (in the short and in the long
+// spelling), and the token twice.
+TEST(StealthRoute, WhatIsNotTheIPv6AddressOfAnExitIsMalformed)
+{
+  for (const char* address :
+       {"example.com", "192.0.2.1", "[2001:db8::1]", "2001:db8::1%eth0",
+        "2001:db8::g", "::", "::1", "0:0:0:0:0:0:0:0", "0:0:0:0:0:0:0:1",
+        "::ffff:192.0.2.1", "::ffff:c000:201", "0:0:0:0:0:ffff:c000:201",
+        "::ffff:0.0.0.0"}) {
+    nsAutoCString roads("0=socks5,name,address,v4,v6:");
+    roads.Append(address);
+    EXPECT_TRUE(StealthTestIsMalformed(roads.get(), 0)) << address;
+    EXPECT_TRUE(StealthTestRoadOf(roads.get(), 0).isNothing()) << address;
+  }
+  EXPECT_TRUE(StealthTestIsMalformed(
+      "0=socks5,v4,v6:2001:db8::1,v6:2001:db8::2", 0));
+  // The control: an address of documentation, and a global one in its long
+  // spelling, are the address of an exit.
+  EXPECT_FALSE(
+      StealthTestIsMalformed("0=socks5,v4,v6:2001:db8::1", 0));
+  EXPECT_FALSE(StealthTestIsMalformed(
+      "0=socks5,v4,v6:2a01:e0a:1f2:3450:1c5a:3790:e24b:8d1", 0));
 }

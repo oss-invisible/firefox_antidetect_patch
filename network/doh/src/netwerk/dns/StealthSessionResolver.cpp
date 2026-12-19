@@ -4,29 +4,127 @@
 
 #include "StealthSessionResolver.h"
 
+#include <cmath>
+#include <cstring>
+
+#include "ConnectionEntry.h"
 #include "StealthExitFamily.h"
 #include "StealthRoute.h"
 #include "TRRQuery.h"
 #include "TRRService.h"
+#include "js/PropertyAndElement.h"  // JS_GetProperty
+#include "js/RootingAPI.h"
+#include "js/Value.h"
+#include "mozilla/ClearOnShutdown.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/OriginAttributes.h"
+#include "mozilla/Services.h"
+#include "mozilla/StaticMutex.h"
 #include "mozilla/StaticPrefs_network.h"
+#include "mozilla/StaticPtr.h"
+#include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/net/DNS.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsCOMPtr.h"
+#include "nsHostRecord.h"
+#include "nsHostResolver.h"
+#include "nsHttpConnectionInfo.h"
+#include "nsHttpConnectionMgr.h"
+#include "nsHttpHandler.h"
+#include "nsIEventTarget.h"
 #include "nsILoadInfo.h"
+#include "nsIObserver.h"
+#include "nsIObserverService.h"
+#include "nsIOService.h"
 #include "nsIProxyInfo.h"
 #include "nsIRequest.h"
+#include "nsISocketTransportService.h"
 #include "nsIStandardURL.h"
 #include "nsIURIMutator.h"
 #include "nsIURI.h"
+#include "nsIXPConnect.h"
 #include "nsNetCID.h"
 #include "nsNetUtil.h"
+#include "nsServiceManagerUtils.h"
+#include "nsSocketTransportService2.h"
 #include "nsString.h"
 #include "nsTArray.h"
+#include "nsTHashSet.h"
+#include "nsThreadUtils.h"
+#include "nsXULAppAPI.h"
 #include "prnetdb.h"
 
+// What the friend of nsHostResolver and of nsHostRecord (STEALTH-HOOK(network/doh), nsHostResolver.h and nsHostRecord.h) reads
+// of the resolver, of its records and of their DoH queries (nsHostRecord::mTRRQuery is protected), for the container that was
+// removed (StealthSessionClosedObserve, at the end of this file). It is defined here, in the global namespace of nsHostResolver
+// and nsHostRecord, and used by the observer alone.
+
+struct StealthResolverClosedAccess {
+  // True after nsHostResolver::Shutdown (and before Init, which sets it to false).
+  static bool IsShutDown(nsHostResolver* aResolver) {
+    return aResolver->mShutdown;
+  }
+
+  // The lookups of the container aUserContextId that have a DoH request out end with NS_ERROR_ABORT: the record's TRRQuery
+  // cancels its requests (TRRQuery::Cancel), as nsHostRecord::Cancel does for every record of the cache when the resolver shuts
+  // down (nsHostResolver::Shutdown). The records are read under mDBLock, which guards mRecordDB; the queries are cancelled after
+  // the lock is let go, because the cancellation of a request that runs on the main thread (DontUseTRRThread) ends its channel
+  // at once, and the end of the lookup locks mDBLock again (nsHostResolver::CompleteLookup). A record with no TRRQuery has no
+  // DoH request out (OnResolveComplete empties it when the last request ends).
+  static void EndLookupsOf(nsHostResolver* aResolver,
+                           uint32_t aUserContextId) {
+    nsTArray<RefPtr<mozilla::net::TRRQuery>> queries;
+    {
+      mozilla::MutexAutoLock dbLock(aResolver->mDBLock);
+      for (const auto& record : aResolver->mRecordDB.Values()) {
+        const mozilla::Maybe<mozilla::OriginAttributes> context =
+            mozilla::net::StealthTRRContextOfSuffix(record->originSuffix);
+        if (!context || context->mUserContextId != aUserContextId) {
+          continue;
+        }
+        auto query = record->mTRRQuery.Lock();
+        if (query.ref()) {
+          queries.AppendElement(query.ref());
+        }
+      }
+    }
+    for (const RefPtr<mozilla::net::TRRQuery>& query : queries) {
+      query->Cancel(NS_ERROR_ABORT);
+    }
+  }
+};
+
 namespace mozilla::net {
+
+// What the friend of nsHttpConnectionMgr (STEALTH-HOOK(network/doh), nsHttpConnectionMgr.h) does with the connection table.
+// Socket thread only: the table has no lock.
+struct StealthConnMgrClosedAccess {
+  // Every connection entry of the container aUserContextId ends as nsHttpConnectionMgr::AbortAndCloseAllConnections ends all of
+  // them, in the same order: active connections, idle ones, tunnelled ones, pending ones, pending transactions, connection
+  // attempts. An entry that is empty after that is dropped as OnMsgClearConnectionHistory drops it (the entry and its place in
+  // the set of entries with pending transactions). The entries of the other containers are left as they are.
+  static void CloseEntriesOf(nsHttpConnectionMgr* aMgr,
+                             uint32_t aUserContextId) {
+    MOZ_ASSERT(OnSocketThread(), "not on socket thread");
+    for (auto iter = aMgr->mCT.Iter(); !iter.Done(); iter.Next()) {
+      RefPtr<ConnectionEntry> ent = iter.Data();
+      if (ent->mConnInfo->GetOriginAttributes().mUserContextId !=
+          aUserContextId) {
+        continue;
+      }
+      ent->CloseActiveConnections();
+      ent->CloseIdleConnections();
+      ent->CloseExtendedCONNECTConnections();
+      ent->ClosePendingConnections();
+      ent->CancelAllTransactions(NS_ERROR_ABORT);
+      ent->CloseAllConnectionAttempts();
+      if (ent->IsEmpty()) {
+        aMgr->mPendingQEntries.Remove(ent.get());
+        iter.Remove();
+      }
+    }
+  }
+};
 
 bool StealthContextHasProxy(uint32_t aUserContextId, const nsACString& aRoads) {
   // The entry of the context, or the entry "*" when it has none of its own;
@@ -257,6 +355,11 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
                             DataMutex<RefPtr<TRRQuery>>& aQuery,
                             nsresult aFirstAttemptStatus,
                             nsresult aChannelStatus) {
+  // A container that was removed has no lookup to try again.
+  const Maybe<OriginAttributes> owner = StealthTRRContextOfSuffix(aOriginSuffix);
+  if (owner && StealthContextIsClosed(owner->mUserContextId)) {
+    return false;
+  }
   const Maybe<uint32_t> context =
       StealthSessionContextOfLookup(aMode, aTrrServer, aOriginSuffix);
   TRRSkippedReason reasonA;
@@ -305,6 +408,202 @@ nsresult StealthTRRProxyAnswer(nsresult aStatus, nsIProxyInfo* aProxyInfo,
     return NS_ERROR_PROXY_CONNECTION_REFUSED;
   }
   return aStatus;
+}
+
+// ---------------------------------------------------------------------------
+// A container that is removed
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// The ids of the containers that were removed. Written on the main thread by the observer below, read by any thread
+// (StealthContextIsClosed). The ids of ContextualIdentityService only grow (++_lastUserContextId), so an id is never taken
+// out. Made on the first removal and freed when XPCOM is done shutting down.
+StaticMutex sStealthClosedMutex;
+nsTHashSet<uint32_t>* sStealthClosed MOZ_GUARDED_BY(sStealthClosedMutex) =
+    nullptr;
+
+void StealthMarkContextClosed(uint32_t aUserContextId) {
+  MOZ_ASSERT(NS_IsMainThread());
+  StaticMutexAutoLock lock(sStealthClosedMutex);
+  if (!sStealthClosed) {
+    sStealthClosed = new nsTHashSet<uint32_t>();
+    RunOnShutdown(
+        [] {
+          StaticMutexAutoLock lock(sStealthClosedMutex);
+          delete sStealthClosed;
+          sStealthClosed = nullptr;
+        },
+        ShutdownPhase::XPCOMShutdownFinal);
+  }
+  sStealthClosed->Insert(aUserContextId);
+}
+
+// The id of the container the event is about: the subject of "contextual-identity-deleted" is a JS object
+// {wrappedJSObject: {userContextId, name, icon, color}} (ContextualIdentityService.getIdentityObserverOutput), which XPConnect
+// hands to a C++ observer as an nsIXPConnectWrappedJS. Nothing when the subject is not that or holds no whole number from 1 to
+// 2^32-1 (the default container is never removed).
+Maybe<uint32_t> StealthRemovedContextOf(nsISupports* aSubject) {
+  nsCOMPtr<nsIXPConnectWrappedJS> wrapped = do_QueryInterface(aSubject);
+  if (!wrapped) {
+    return Nothing();
+  }
+  dom::AutoJSAPI jsapi;
+  if (!jsapi.Init(wrapped->GetJSObjectGlobal())) {
+    return Nothing();
+  }
+  JSContext* cx = jsapi.cx();
+  JS::Rooted<JSObject*> subject(cx, wrapped->GetJSObject());
+  JS::Rooted<JS::Value> holder(cx);
+  JS::Rooted<JS::Value> id(cx);
+  if (!subject || !JS_GetProperty(cx, subject, "wrappedJSObject", &holder) ||
+      !holder.isObject()) {
+    jsapi.ClearException();
+    return Nothing();
+  }
+  JS::Rooted<JSObject*> identity(cx, &holder.toObject());
+  if (!JS_GetProperty(cx, identity, "userContextId", &id) || !id.isNumber()) {
+    jsapi.ClearException();
+    return Nothing();
+  }
+  const double value = id.toNumber();
+  if (!(value >= 1) || value > double(UINT32_MAX) || value != std::floor(value)) {
+    return Nothing();
+  }
+  return Some(static_cast<uint32_t>(value));
+}
+
+// The connections of the container end on the socket thread, where the connection table lives. Where the networking is not in
+// this process (the socket process does it) there is no manager here to end them in.
+void StealthCloseConnectionsOf(uint32_t aUserContextId) {
+  if (!gHttpHandler ||
+      (nsIOService::UseSocketProcess() && !XRE_IsSocketProcess())) {
+    return;
+  }
+  nsCOMPtr<nsISocketTransportService> service =
+      do_GetService(NS_SOCKETTRANSPORTSERVICE_CONTRACTID);
+  nsCOMPtr<nsIEventTarget> target = do_QueryInterface(service);
+  if (!target) {
+    return;
+  }
+  (void)target->Dispatch(
+      NS_NewRunnableFunction("StealthCloseConnectionsOfAContext",
+                             [aUserContextId] {
+                               if (!gHttpHandler) {
+                                 return;
+                               }
+                               nsHttpConnectionMgr* manager =
+                                   gHttpHandler->ConnMgr();
+                               if (manager) {
+                                 StealthConnMgrClosedAccess::CloseEntriesOf(
+                                     manager, aUserContextId);
+                               }
+                             }),
+      NS_DISPATCH_NORMAL);
+}
+
+constexpr const char kStealthContainerDeleted[] =
+    "contextual-identity-deleted";
+constexpr const char kStealthXpcomShutdown[] = "xpcom-shutdown";
+
+// One observer for the process. It keeps the resolvers it was given (the ones nsHostResolver::Init handed over), lets go of the
+// ones that were shut down, and ends the work of the containers that are removed. Main thread only.
+class StealthSessionClosedObserver final : public nsIObserver {
+ public:
+  NS_DECL_ISUPPORTS
+  NS_DECL_NSIOBSERVER
+
+  static void Watch(nsHostResolver* aResolver);
+
+ private:
+  ~StealthSessionClosedObserver() = default;
+
+  void DropShutDownResolvers(nsHostResolver* aExcept) {
+    mResolvers.RemoveElementsBy([&](const RefPtr<nsHostResolver>& aResolver) {
+      return aResolver == aExcept ||
+             StealthResolverClosedAccess::IsShutDown(aResolver);
+    });
+  }
+
+  nsTArray<RefPtr<nsHostResolver>> mResolvers;
+};
+
+StaticRefPtr<StealthSessionClosedObserver> sStealthClosedObserver;
+
+NS_IMPL_ISUPPORTS(StealthSessionClosedObserver, nsIObserver)
+
+/* static */ void StealthSessionClosedObserver::Watch(
+    nsHostResolver* aResolver) {
+  if (!aResolver || !NS_IsMainThread()) {
+    return;
+  }
+  if (!sStealthClosedObserver) {
+    nsCOMPtr<nsIObserverService> service = services::GetObserverService();
+    if (!service) {
+      return;
+    }
+    RefPtr<StealthSessionClosedObserver> observer =
+        new StealthSessionClosedObserver();
+    if (NS_FAILED(service->AddObserver(observer, kStealthContainerDeleted,
+                                       false))) {
+      return;
+    }
+    if (NS_FAILED(
+            service->AddObserver(observer, kStealthXpcomShutdown, false))) {
+      service->RemoveObserver(observer, kStealthContainerDeleted);
+      return;
+    }
+    sStealthClosedObserver = observer;
+  }
+  sStealthClosedObserver->DropShutDownResolvers(aResolver);
+  sStealthClosedObserver->mResolvers.AppendElement(aResolver);
+}
+
+NS_IMETHODIMP StealthSessionClosedObserver::Observe(nsISupports* aSubject,
+                                                    const char* aTopic,
+                                                    const char16_t*) {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (!std::strcmp(aTopic, kStealthXpcomShutdown)) {
+    RefPtr<StealthSessionClosedObserver> self(this);
+    if (nsCOMPtr<nsIObserverService> service = services::GetObserverService()) {
+      service->RemoveObserver(this, kStealthContainerDeleted);
+      service->RemoveObserver(this, kStealthXpcomShutdown);
+    }
+    mResolvers.Clear();
+    sStealthClosedObserver = nullptr;
+    return NS_OK;
+  }
+  if (std::strcmp(aTopic, kStealthContainerDeleted)) {
+    return NS_OK;
+  }
+  const Maybe<uint32_t> removed = StealthRemovedContextOf(aSubject);
+  if (!removed) {
+    return NS_OK;
+  }
+  // In this order: the container is marked removed (a request that is about to start, a proxy answer that arrives and a retry
+  // read it from now on), then the lookups it has in the resolvers end, then its connections end.
+  StealthMarkContextClosed(*removed);
+  DropShutDownResolvers(nullptr);
+  const nsTArray<RefPtr<nsHostResolver>> resolvers = mResolvers.Clone();
+  for (const RefPtr<nsHostResolver>& resolver : resolvers) {
+    StealthResolverClosedAccess::EndLookupsOf(resolver, *removed);
+  }
+  StealthCloseConnectionsOf(*removed);
+  return NS_OK;
+}
+
+}  // namespace
+
+bool StealthContextIsClosed(uint32_t aUserContextId) {
+  if (aUserContextId == 0) {
+    return false;
+  }
+  StaticMutexAutoLock lock(sStealthClosedMutex);
+  return sStealthClosed && sStealthClosed->Contains(aUserContextId);
+}
+
+void StealthSessionClosedObserve(nsHostResolver* aResolver) {
+  StealthSessionClosedObserver::Watch(aResolver);
 }
 
 }  // namespace mozilla::net

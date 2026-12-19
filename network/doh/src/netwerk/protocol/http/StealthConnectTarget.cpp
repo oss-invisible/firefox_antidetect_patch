@@ -491,9 +491,11 @@ static bool StealthWarmFindsItsConnection(ConnectionEntry* aEnt, SpeculativeTran
   if (!aEnt || aEnt->IdleConnectionsLength() + aEnt->ActiveConnsLength() + aEnt->DnsAndConnectSocketsLength() == 0) {
     return false;
   }
-  nsCOMPtr<nsIInterfaceRequestor> callbacks;
-  aTrans->GetSecurityCallbacks(getter_AddRefs(callbacks));
-  return StealthTRRWarmIsSpeculation(callbacks);
+  // The warm is told by the type of its transaction, never by its callbacks: those of any other speculative connection are Mozilla's, and asking
+  // them for an interface from the socket thread touches objects of the main thread. The tunnel the guard gives the warm in place of its
+  // transaction (GiveTheTunnelItsTransaction) is made after this check, in the same call, and when it comes back through here the entry has
+  // not changed since, so it needs no mark.
+  return StealthTRRWarmIsSpeculation(aTrans);
 }
 
 bool StealthConnectSpeculationPending(nsHttpConnectionMgr* aMgr, ConnectionEntry* aEnt, SpeculativeTransaction* aTrans, bool aFetchHTTPSRR) {

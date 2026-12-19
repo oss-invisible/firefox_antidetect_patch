@@ -787,7 +787,7 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
   // Browser.setNoBrowserProxy: the session's road is decided (a real command's effect), the direct line of the home.
   registry.setNoBrowserProxy({
     forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-    exit: { v4: true, v6: true, udp: 'whole' },
+    exit: { v4: true, v6: '2001:db8::1', udp: 'whole' },
   });
 
   return { engine, registry, observer, PageNetwork, PageTarget, BrowserContext, GoneContexts, SimpleChannel, Services, modules, Ci, Cr, io, bodyTee };

@@ -14,16 +14,14 @@
  * Exactly two fields: a p6, or a third field, is malformed. "v4=none" is an exit with no IPv4: no IPv4 entry, so
  * "v4=none;v6=1" declares the IPv6 placeholder alone, and "v4=none;v6=0" is malformed (no family is no network). One adapter, as the modal Windows PC has: one private IPv4
  * address (RFC 1918), and when the exit has IPv6 the temporary global IPv6 address of that adapter, which is the public
- * address of the exit, as it is on a retail Windows PC. That address is not declared and not drawn: the engine observes
- * it (a STUN binding on the exit of the PeerConnection, StealthExitReflex.cpp). The interface list carries a placeholder
+ * address of the exit, as it is on a retail Windows PC. That address is not declared and not drawn: it is the IPv6 address
+ * of the exit that the road of the context carries (the token v6:<address> of network.trr.stealth.roads, born once in the
+ * core's measurement of the exit, net::StealthContextIPv6Of, StealthExitReflex.cpp). The interface list carries a placeholder
  * for it (v6=1): the unspecified address, flag TEMPORARY, the adapter's name, type and speed (nr_stealth_ipv6_placeholder).
  * The list of the launch is the list of the contexts that have no road of their own. The list of a context that has one is
  * derived from its road (StealthExitReflex.cpp): with IPv6 on its exit it has the placeholder, whatever the launch declared,
- * and without IPv6 it has none. The context that gathers replaces the placeholder with the address observed on the exit of
- * its PeerConnection before nICEr's filter judges the list, or drops it when the exit has not been observed (the
- * PeerConnection is IPv4 only).
- * An exit with IPv6 that has not been observed is an OPEN DEFECT, not a declared difference: two cells of the wrapper's matrix measure
- * the exit that carries no UDP against retail, and the way to close it is written in StealthExitStun.h.
+ * and without IPv6 it has none. The context that gathers replaces the placeholder with the address its road carries
+ * before nICEr's filter judges the list, or drops it when the road carries none (the PeerConnection is IPv4 only).
  * Under the default (no camera or microphone permission) a page sees only the number of host names and their ranks;
  * the addresses are <uuid>.local names. Nothing of the host's adapters is read: the OS enumerators are not built.
  *

@@ -47,7 +47,7 @@
 #           entry of its own has) or the decimal userContextId
 #   token = http | socks4 | socks5 (the kind of the proxy, at most one), or
 #           name | address | port80 (the forms the proxy accepts in a tunnel),
-#           v4 | v6 (the families of the exit), udp (the exit has UDP whole)
+#           v4 (the exit has IPv4), v6:<address> (the exit has IPv6, and this is its address), udp (the exit has UDP whole)
 # An entry has a family; an entry with a kind of proxy needs no form (with none
 # it is the road nothing was measured on, and the proxy receives the name, as in
 # the retail); an entry with no kind is the direct line. A malformed value is a
@@ -80,14 +80,39 @@
 #---------------------------------------------------------------------------
 
 # The STUN servers the engine asks, once per exit, which IPv6 address that exit has (dom/media/webrtc/transport/StealthExitStun.cpp;
-# the answer is the IPv6 host address of the PeerConnections of that exit, StealthExitReflex.h). A comma-separated list of
+# the answer is kept for the exit, StealthExitReflex.h, and is not the IPv6 host address of the PeerConnections: that one is the
+# address their road carries, the token v6:<address> of network.trr.stealth.roads). A comma-separated list of
 # "ip:port" entries written by the core, an IPv6 literal in square brackets ("[2001:db8::1]:3478"); an IPv4 entry, a name and
 # a malformed entry are ignored, and the IPv6 literals are all asked at once: the first answer wins. Empty, or with no IPv6 literal,
-# means no binding: the exits have no observed IPv6 address and the PeerConnections gather on IPv4 alone.
+# means no binding: the exits have no observed IPv6 address.
 #
 # DataMutexString with a mirror, so that any thread reads it. The parent reads it and sends the list to the socket process with
 # the request (a change after the start of that process is not forwarded to it).
 - name: stealthfox.network.exit_stun_servers
+  type: DataMutexString
+  value: ""
+  mirror: always
+
+# STEALTHFOX: the time zone each container declares, written by Juggler
+# (BrowserContext.setTimezoneOverride, juggler/TargetRegistry.js): one entry
+# per live context with a zone of its own.
+#   value = entry *( ";" entry )     entry = userContextId "=" IANA zone
+# The decimal userContextId of the container (0 is the default one) and its
+# zone as ICU spells it, in the order of the ids; a malformed entry is skipped.
+# Written as the DEFAULT value, never saved in prefs.js: a persistent profile
+# starts each session empty. Empty = no container has a zone of its own: every reading falls to the
+# session's zone (juggler.timezone.override). The readers are
+# intl/locale/StealthSessionPrefs.h (OrContainerTimezone: a top-level context
+# with no field of its own, a worker born with no zone from its owner) and the
+# callback of dom/workers/StealthContainerTimezone.cpp (the service workers
+# alive when a container's zone changes).
+#
+# Static, with a default, so that it reaches content processes, where the
+# service workers live (a string pref with no default is kept in the parent).
+# DataMutexString with a mirror, as the session's zone is: a string static pref
+# has no plain mirror, and the readers (a worker's birth, the callback) are on
+# the main thread today but may not stay there.
+- name: stealthfox.timezone.containers
   type: DataMutexString
   value: ""
   mirror: always

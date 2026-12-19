@@ -9,6 +9,7 @@
 #include <iterator>
 
 #include "mozilla/StaticPrefs_network.h"
+#include "mozilla/net/DNS.h"
 #include "nsString.h"
 #include "nsTArray.h"
 
@@ -25,8 +26,14 @@ struct StealthRoadToken {
 constexpr StealthRoadToken kStealthRoadTokens[] = {
     {"name", &StealthRoad::mName},   {"address", &StealthRoad::mAddress},
     {"port80", &StealthRoad::mPort80}, {"v4", &StealthRoad::mV4},
-    {"v6", &StealthRoad::mV6},       {"udp", &StealthRoad::mUdp},
+    {"udp", &StealthRoad::mUdp},
 };
+
+// The token of the IPv6 family of the exit: "v6:" and the address. It is no
+// entry of the table above because it carries a value; a bare "v6" is no word
+// of the grammar.
+constexpr char kStealthRoadV6Prefix[] = "v6:";
+constexpr size_t kStealthRoadV6PrefixLength = sizeof(kStealthRoadV6Prefix) - 1;
 
 // One token of an entry that names the kind of the proxy.
 struct StealthRoadKind {
@@ -71,6 +78,39 @@ bool StealthRoadParseKey(const char* aBegin, const char* aEnd, bool* aStar,
   return true;
 }
 
+// The address of a "v6:<address>" token, in the canonical text. The one rule of
+// what the address of an exit is: an IPv6 address in text (nothing but hex
+// digits, ":" and "." in it) that NSPR reads as IPv6, which is not the
+// unspecified address, the loopback nor an IPv4-mapped one (none of them is the
+// address of an exit a PeerConnection can have as its host address).
+bool StealthRoadParseV6Address(const char* aBegin, const char* aEnd,
+                               nsCString* aCanonical) {
+  if (aBegin == aEnd) {
+    return false;
+  }
+  for (const char* c = aBegin; c < aEnd; ++c) {
+    const bool hex = (*c >= '0' && *c <= '9') || (*c >= 'a' && *c <= 'f') ||
+                     (*c >= 'A' && *c <= 'F');
+    if (!hex && *c != ':' && *c != '.') {
+      return false;
+    }
+  }
+  NetAddr addr;
+  if (NS_FAILED(addr.InitFromString(nsDependentCSubstring(aBegin, aEnd)))) {
+    return false;
+  }
+  if (addr.raw.family != AF_INET6 || addr.IsIPAddrAny() ||
+      addr.IsLoopbackAddr() || addr.IsIPAddrV4Mapped()) {
+    return false;
+  }
+  char text[64];  // an IPv6 address in text is at most 45 characters
+  if (!addr.ToStringBuffer(text, sizeof(text))) {
+    return false;
+  }
+  aCanonical->Assign(text);
+  return true;
+}
+
 // The tokens of an entry, split on ",": each one a known word, none twice, none
 // empty, at most one of them the kind of the proxy. Sets the fields of *aRoad.
 bool StealthRoadParseTokens(const char* aBegin, const char* aEnd,
@@ -81,6 +121,22 @@ bool StealthRoadParseTokens(const char* aBegin, const char* aEnd,
     const char* comma = static_cast<const char*>(memchr(p, ',', aEnd - p));
     const char* tokenEnd = comma ? comma : aEnd;
     size_t length = tokenEnd - p;
+    if (length > kStealthRoadV6PrefixLength &&
+        !memcmp(p, kStealthRoadV6Prefix, kStealthRoadV6PrefixLength)) {
+      // The value of the token has no "," in it (the split is on it), so the
+      // address runs to the end of the token.
+      if (aRoad->mV6 ||
+          !StealthRoadParseV6Address(p + kStealthRoadV6PrefixLength, tokenEnd,
+                                     &aRoad->mV6Address)) {
+        return false;
+      }
+      aRoad->mV6 = true;
+      if (!comma) {
+        return true;
+      }
+      p = comma + 1;
+      continue;
+    }
     bool known = false;
     for (const StealthRoadKind& kind : kStealthRoadKinds) {
       if (length == strlen(kind.mWord) && !memcmp(p, kind.mWord, length)) {
@@ -141,12 +197,14 @@ mozilla::Maybe<StealthRoad> StealthRoadMalformed(bool* aMalformed) {
 
 }  // namespace
 
-mozilla::Maybe<StealthRoad> StealthRoadFrom(const nsACString& aRoads,
-                                            uint32_t aUserContextId,
-                                            bool* aOwnEntry,
-                                            bool* aMalformed) {
+mozilla::Maybe<StealthRoad> StealthRoadFrom(
+    const nsACString& aRoads, uint32_t aUserContextId, bool* aOwnEntry,
+    bool* aMalformed, mozilla::Maybe<StealthRoad>* aBrowserWide) {
   if (aOwnEntry) {
     *aOwnEntry = false;
+  }
+  if (aBrowserWide) {
+    *aBrowserWide = mozilla::Nothing();
   }
   if (aMalformed) {
     *aMalformed = false;
@@ -193,6 +251,9 @@ mozilla::Maybe<StealthRoad> StealthRoadFrom(const nsACString& aRoads,
     }
     p = semicolon + 1;
   }
+  if (aBrowserWide) {
+    *aBrowserWide = browserWide;
+  }
   if (own.isSome()) {
     if (aOwnEntry) {
       *aOwnEntry = true;
@@ -202,15 +263,16 @@ mozilla::Maybe<StealthRoad> StealthRoadFrom(const nsACString& aRoads,
   return browserWide;
 }
 
-mozilla::Maybe<StealthRoad> StealthRoadOf(uint32_t aUserContextId,
-                                          bool* aOwnEntry,
-                                          bool* aMalformed) {
+mozilla::Maybe<StealthRoad> StealthRoadOf(
+    uint32_t aUserContextId, bool* aOwnEntry, bool* aMalformed,
+    mozilla::Maybe<StealthRoad>* aBrowserWide) {
   nsAutoCString roads;
   {
     auto declared = StaticPrefs::network_trr_stealth_roads();
     roads = *declared;
   }
-  return StealthRoadFrom(roads, aUserContextId, aOwnEntry, aMalformed);
+  return StealthRoadFrom(roads, aUserContextId, aOwnEntry, aMalformed,
+                         aBrowserWide);
 }
 
 StealthRoute StealthRouteFor(const StealthRoad& aRoad,
@@ -234,7 +296,6 @@ StealthRoute StealthRouteFor(const StealthRoad& aRoad,
   route.mAddressV4 = address && aRoad.mV4;
   route.mAddressV6 = !socks4 && aRoad.mAddress && aRoad.mV6;
   route.mUdp = proxy == StealthRouteProxy::kSocks5 && aRoad.mUdp;
-  route.mHttpAbsoluteForm = proxy == StealthRouteProxy::kHttp && !aRoad.mPort80;
   switch (aDestination) {
     case StealthRouteDestination::kName:
       // Decided per road, never per destination. Through an HTTP proxy the

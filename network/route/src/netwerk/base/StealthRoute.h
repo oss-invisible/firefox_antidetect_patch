@@ -8,7 +8,7 @@
 #include <stdint.h>
 
 #include "mozilla/Maybe.h"
-#include "nsStringFwd.h"
+#include "nsString.h"
 
 namespace mozilla::net {
 
@@ -52,10 +52,12 @@ namespace mozilla::net {
  *  - Datagrams go only through a SOCKS5 relay and only when the line has UDP
  *    whole; any other proxy, or a line with none, carries none, and nothing
  *    ever goes outside the proxy.
- *  - A request to an http:// URL goes to an HTTP proxy in Mozilla's absolute
- *    form (the request line carries the whole URL) when the road refuses a
- *    tunnel to port 80, and in a tunnel to port 80 when the road accepts it.
- *    SOCKS has no such form: it always tunnels.
+ *  - A request to an http:// URL goes to an HTTP proxy in a tunnel to port 80
+ *    only where the road accepts it (`port80`), and in Mozilla's absolute form
+ *    (the request line carries the whole URL) otherwise. The route does not
+ *    carry it: the proxy info of the session does (tunnelFlagFor,
+ *    juggler/SessionRoute.js), from the same `port80` of the road. SOCKS has no
+ *    such form: it always tunnels.
  *  - By what is asked for:
  *      A name: through an HTTP proxy the connection waits for our own lookup of
  *        the name to finish. Through SOCKS it waits only when the proxy
@@ -111,8 +113,13 @@ struct StealthRoad {
   bool mPort80 = false;
   // The exit (the line) has IPv4.
   bool mV4 = false;
-  // The exit has IPv6.
+  // The exit has IPv6: true exactly when the road carries the address of the
+  // exit (mV6Address), so the family and the address cannot disagree.
   bool mV6 = false;
+  // The IPv6 address of the exit, in its canonical text: the address the core
+  // measured once, which the host IPv6 entry of a PeerConnection takes
+  // (StealthContextIPv6Of). Empty when the exit has no IPv6.
+  nsCString mV6Address;
   // The line has UDP whole (the core's fact); false = none.
   bool mUdp = false;
 };
@@ -132,9 +139,18 @@ struct StealthRoad {
  *           only, no sign, no leading zero except "0" itself, at most
  *           4294967295
  *   token = http | socks4 | socks5 (the kind of the proxy, at most one in an
- *           entry, sets mProxy), or name | address | port80 | v4 | v6 | udp
+ *           entry, sets mProxy), or name | address | port80 | v4 | udp
  *           (each at most once in an entry; each sets the field of the same
- *           name, port80 sets mPort80)
+ *           name, port80 sets mPort80), or v6:<address> (at most once; the
+ *           exit has IPv6 and this is its address: it sets mV6 and
+ *           mV6Address)
+ *   address = an IPv6 address in text (hex digits, ":" and "."), which
+ *           PR_StringToNetAddr reads as IPv6 and which is not the unspecified
+ *           address, the loopback nor an IPv4-mapped one. A bare "v6" is
+ *           malformed: the core measures the address of the exit once, writes
+ *           it here, and the engine takes the IPv6 host address of a
+ *           PeerConnection from here and from nowhere else. mV6Address is the
+ *           canonical text of the address.
  * An entry has at least one of v4 and v6 (an exit has a family). An entry with
  * a kind of proxy needs no form token: a typed entry with none of name,
  * address, port80 is the road nothing was measured on (the core could not
@@ -155,6 +171,11 @@ struct StealthRoad {
  * every id) and to false otherwise (the empty value, or a well-formed value
  * with no entry for the id and no "*").
  *
+ * aBrowserWide, when given, is set to the entry "*" of the value (Nothing when
+ * there is none, or when the value is empty or malformed), whatever the answer
+ * is: the road of the browser as a whole, which a context whose own entry is
+ * the direct line (no kind of proxy) still has behind it.
+ *
  * The rule for the readers. A malformed value is a fault of the writer, never
  * a road. The reader that decides whether a context has a proxy
  * (StealthContextHasProxy) takes a malformed value as a proxy for every
@@ -162,21 +183,22 @@ struct StealthRoad {
  * resolver nor leaves a context without its proxy. The exit families
  * (StealthExitFamily.cpp) read it as no entry: the families of the launch.
  */
-mozilla::Maybe<StealthRoad> StealthRoadFrom(const nsACString& aRoads,
-                                            uint32_t aUserContextId,
-                                            bool* aOwnEntry = nullptr,
-                                            bool* aMalformed = nullptr);
+mozilla::Maybe<StealthRoad> StealthRoadFrom(
+    const nsACString& aRoads, uint32_t aUserContextId,
+    bool* aOwnEntry = nullptr, bool* aMalformed = nullptr,
+    mozilla::Maybe<StealthRoad>* aBrowserWide = nullptr);
 
 /**
  * The road of a context from the pref network.trr.stealth.roads (read under the
- * lock of its DataMutex, copied, and handed to StealthRoadFrom). aOwnEntry and
- * aMalformed as in StealthRoadFrom. Any thread. The session resolver does not
+ * lock of its DataMutex, copied, and handed to StealthRoadFrom). aOwnEntry,
+ * aMalformed and aBrowserWide as in StealthRoadFrom. Any thread. The session resolver does not
  * use it: it reads the same pref itself and hands the copy to StealthRoadFrom
  * through StealthContextHasProxy (netwerk/dns/StealthSessionResolver.cpp).
  */
-mozilla::Maybe<StealthRoad> StealthRoadOf(uint32_t aUserContextId,
-                                          bool* aOwnEntry = nullptr,
-                                          bool* aMalformed = nullptr);
+mozilla::Maybe<StealthRoad> StealthRoadOf(
+    uint32_t aUserContextId, bool* aOwnEntry = nullptr,
+    bool* aMalformed = nullptr,
+    mozilla::Maybe<StealthRoad>* aBrowserWide = nullptr);
 
 enum class StealthRouteDestination : uint8_t {
   kName,          // a host name
@@ -205,9 +227,6 @@ struct StealthRoute {
   // Datagrams go (directly without a proxy, through the SOCKS5 relay with
   // one); false = none, and never outside the proxy.
   bool mUdp = false;
-  // An http:// request goes to an HTTP proxy in Mozilla's absolute form
-  // instead of a tunnel to port 80.
-  bool mHttpAbsoluteForm = false;
 };
 
 /**

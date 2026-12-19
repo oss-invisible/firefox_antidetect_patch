@@ -10,7 +10,7 @@
 // resolver.
 //
 // In the same entries the families of the exit (read by StealthExitFamily.cpp): the contexts with a proxy of their own whose entry
-// lacks the token `v6` are those whose record does not say `road.exit.v6: true`, and those whose entry lacks `v4` are those whose
+// lacks the token `v6` are those whose record does not carry an address in `road.exit.v6`, and those whose entry lacks `v4` are those whose
 // record says `road.exit.v4: false` (lackingOf).
 //
 // The real TargetRegistry, BrowserContext, SessionRoute.deriveRoad and TrrPrefs run here on stubs.
@@ -58,8 +58,9 @@ const FORMS = 'name,address,port80';
 
 // The entry of a road in the roads pref: the type of the proxy, the forms (all accepted here), `v4` unless the exit has none, `v6` only
 // when the exit has IPv6.
+const V6 = '2001:db8::1';
 const entry = (key, { type = 'socks5', v4 = true, v6 = false } = {}) =>
-  `${key}=${[type, FORMS, v4 ? 'v4' : null, v6 ? 'v6' : null].filter(Boolean).join(',')}`;
+  `${key}=${[type, FORMS, v4 ? 'v4' : null, v6 ? `v6:${V6}` : null].filter(Boolean).join(',')}`;
 // The entry of the direct line (Browser.setNoBrowserProxy with the road of the home line of these tests): no type.
 const DIRECT = '*=name,address,port80,v4';
 
@@ -72,7 +73,7 @@ const parsed = roads => (roads || '').split(';').filter(Boolean).map(e => {
 });
 const proxied = roads => parsed(roads).filter(([, tokens]) => tokens.some(t => TYPES.includes(t))).map(([key]) => key).join(',');
 const lacking = (roads, token) => parsed(roads)
-    .filter(([key, tokens]) => key !== '*' && tokens.some(t => TYPES.includes(t)) && !tokens.includes(token)).map(([key]) => key).join(',');
+    .filter(([key, tokens]) => key !== '*' && tokens.some(t => TYPES.includes(t)) && !tokens.some(t => t === token || t.startsWith(`${token}:`))).map(([key]) => key).join(',');
 const proxiedOf = prefs => proxied(prefs.user.get(ROADS));
 const lackingOf = (prefs, token) => lacking(prefs.user.get(ROADS), token);
 const NAMES = 'network.trr.excluded-domains';
@@ -115,11 +116,11 @@ const trrModule = prefs => load('TrrPrefs.js', { Services: { prefs }, URL },
 // The user values, in a fixed order (a rolled back pref is re-inserted last).
 const values = map => [...map].sort(([a], [b]) => a < b ? -1 : 1);
 
-// The road of a command, as the commands carry it: the forms all accepted; the exit has IPv4 unless `v4` is false, and IPv6 only when
-// `v6` is true (an absent `v6` is no IPv6).
+// The road of a command, as the commands carry it: the forms all accepted; the exit has IPv4 unless `v4` is false, and IPv6 (with its
+// address) only when `v6` is true (an absent `v6` is no IPv6: null).
 const roadOf = ({ v4, v6 } = {}) => ({
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-  exit: { v4: v4 !== false, v6: v6 === true, udp: 'none' },
+  exit: { v4: v4 !== false, v6: v6 === true ? V6 : null, udp: 'none' },
 });
 const proxy = (host, extra = {}) => {
   const { v4, v6, ...rest } = extra;
@@ -217,7 +218,7 @@ function assertMatches(registry, prefs, label, ended = []) {
   // The entries without IPv6: the record of each live context, the record GoneContexts kept for each ended one. Written with the roads.
   const records = contexts.filter(c => c._proxy).map(c => ({ userContextId: c.userContextId, proxy: c._proxy }))
       .concat(ended.map(id => ({ userContextId: id, proxy: registry.proxyRecordFor(id) })));
-  const expectedNoV6 = [...new Set(records.filter(r => r.proxy.road.exit.v6 !== true).map(r => r.userContextId))]
+  const expectedNoV6 = [...new Set(records.filter(r => typeof r.proxy.road.exit.v6 !== 'string').map(r => r.userContextId))]
       .sort((a, b) => a - b).join(',');
   assert.equal(lackingOf(prefs, 'v6'), expectedNoV6, `${label}: the entries without IPv6`);
   // The entries without IPv4: only a record that says `road.exit.v4: false` lacks the token.

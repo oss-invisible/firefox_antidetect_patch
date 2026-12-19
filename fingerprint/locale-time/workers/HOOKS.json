@@ -34,6 +34,38 @@
   "test": "wrapper:tests/test_context_locale_e2e.py::test_a_context_locale_reaches_navigator_intl_and_the_header"
  },
  {
+  "file": "dom/workers/RuntimeService.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthContainerTimezone.h\"  // STEALTH-HOOK(fingerprint/locale-time/workers)",
+  "test": "gtest:StealthContainerTimezone.AWorkerWithNoOwnerZoneTakesItsContainersZone"
+ },
+ {
+  "file": "dom/workers/RuntimeService.cpp",
+  "function": "nsresult RuntimeService::Init() {",
+  "kind": "add",
+  "form": "notice",
+  "line": "  StealthRegisterContainerTimezone();  // STEALTH-HOOK(fingerprint/locale-time/workers)",
+  "test": "gtest:StealthContainerTimezone.AWorkerWithNoOwnerZoneTakesItsContainersZone"
+ },
+ {
+  "file": "dom/workers/RuntimeService.cpp",
+  "function": "void RuntimeService::Cleanup() {",
+  "kind": "add",
+  "form": "notice",
+  "line": "  StealthUnregisterContainerTimezone();  // STEALTH-HOOK(fingerprint/locale-time/workers)",
+  "test": "gtest:StealthContainerTimezone.AWorkerWithNoOwnerZoneTakesItsContainersZone"
+ },
+ {
+  "file": "dom/workers/RuntimeService.h",
+  "function": "class RuntimeService final : public nsIObserver {",
+  "kind": "add",
+  "form": "member",
+  "line": "  friend class StealthContainerTimezone;  // STEALTH-HOOK(fingerprint/locale-time/workers)",
+  "test": "gtest:StealthContainerTimezone.AWorkerWithNoOwnerZoneTakesItsContainersZone"
+ },
+ {
   "file": "dom/workers/WorkerPrivate.cpp",
   "function": "",
   "kind": "add",
@@ -69,6 +101,14 @@
   "form": "guard",
   "line": "  if (StealthWorkerFollowsOwnerLanguage(this)) return;  // STEALTH-HOOK(fingerprint/locale-time/workers)",
   "test": "wrapper:tests/test_context_locale_e2e.py::test_a_worker_with_its_own_language_ignores_the_accept_languages_pref"
+ },
+ {
+  "file": "dom/workers/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"StealthContainerTimezone.cpp\"]  # STEALTH-HOOK(fingerprint/locale-time/workers)",
+  "test": "gtest:StealthContainerTimezone.AWorkerWithNoOwnerZoneTakesItsContainersZone"
  },
  {
   "file": "dom/worklet/WorkletGlobalScope.cpp",

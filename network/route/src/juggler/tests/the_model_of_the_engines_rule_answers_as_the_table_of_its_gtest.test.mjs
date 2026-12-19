@@ -66,13 +66,15 @@ function differences(model, rows) {
   return rows.filter(row => answerOf(model, row) !== row.answer);
 }
 
-// Every canonical entry, tokens in the order of roadEntry (TrrPrefs.js): kind, name, address, port80, v4, v6, udp.
+// Every canonical entry, tokens in the order of roadEntry (TrrPrefs.js): kind, name, address, port80, v4, v6:<address>, udp. The address
+// is the one the table of the gtest uses.
+const V6 = 'v6:2001:db8::1';
 function canonicalEntries() {
   const entries = [];
   for (const kind of ['', 'http', 'socks4', 'socks5'])
     for (const forms of [[], ['name'], ['address'], ['name', 'address'], ['port80'], ['name', 'port80'], ['address', 'port80'],
                          ['name', 'address', 'port80']])
-      for (const families of [['v4'], ['v6'], ['v4', 'v6']])
+      for (const families of [['v4'], [V6], ['v4', V6]])
         for (const udp of [[], ['udp']])
           entries.push([...(kind ? [kind] : []), ...forms, ...families, ...udp].join(','));
   return entries;

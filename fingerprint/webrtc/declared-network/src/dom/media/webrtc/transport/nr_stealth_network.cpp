@@ -193,6 +193,17 @@ extern "C" int nr_stealth_default_local_address(int aIpVersion, nr_local_addr* a
   return R_NOT_FOUND;
 }
 
+// The default address of a family is the declared one, and Mozilla's lookup of it (nr_ice_get_default_address, which connects a
+// UDP socket toward the target of the lookup and reads its local address) never runs. That is not the same on every road as the
+// retail. Behind a SOCKS proxy that resolves the names, the retail Firefox 159 on Windows takes as the target the peer the SOCKS
+// layer reports, which is INADDR_ANY with remote DNS (netwerk/socket/nsSOCKSIOLayer.cpp:226-228, :1360-1368). The UDP connect
+// fails with WSAEADDRNOTAVAIL (10049) for both families, so no default address is found, and nr_ice_set_local_addresses
+// (ice_ctx.cpp, "failed to find default addresses") aborts with R_FAILED: without the permission of getUserMedia the retail
+// gathers nothing there. Ours gathers on the declared default addresses, as the user at home does. That difference is
+// measured against the retail by the check no_gathering_problems of the wrapper's tests/_dualstack_matrix.py (the retail
+// references of the cells proxy-socks5-* that go through a SOCKS proxy that resolves the names), run by
+// tests/test_dualstack_matrix_e2e.py::test_the_lab_is_built_and_retail_reads_what_the_lab_promises, and ours against the user at
+// home by test_every_cell_reads_what_retail_reads_or_its_difference_is_declared of the same file.
 extern "C" int nr_stealth_default_local_address_guard(nr_ice_ctx* aCtx, int aIpVersion, nr_local_addr* aAddrs,
                                                       int aAddrCt, nr_local_addr* aAddrp, int* aStatus) {
   // With a target for the lookup the family is the page's server's, which the declared machine may not have; without one

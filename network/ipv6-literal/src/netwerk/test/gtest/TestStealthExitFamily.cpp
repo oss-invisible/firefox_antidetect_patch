@@ -79,11 +79,11 @@ const Row kRows[] = {
     {7, "7=v4", true, true},
     {7, "7=v4", false, false},
     {7, "*=v4", true, true},
-    {7, "7=v4,v6", false, false},
+    {7, "7=v4,v6:2001:db8::1", false, false},
     // A proxied context: IPv6 when its entry has the token v6, whatever the
     // launch has.
-    {7, "7=socks5,name,address,port80,v4,v6", true, true},
-    {7, "7=socks5,name,address,port80,v4,v6", false, true},
+    {7, "7=socks5,name,address,port80,v4,v6:2001:db8::1", true, true},
+    {7, "7=socks5,name,address,port80,v4,v6:2001:db8::1", false, true},
     {7, "7=socks5,name,address,port80,v4", true, false},
     {7, "7=socks5,name,address,port80,v4", false, false},
     // A typed entry with no form token is the road nothing was measured on:
@@ -91,37 +91,37 @@ const Row kRows[] = {
     // not (a malformed value would have given the launch's).
     {7, "7=socks5,v4", true, false},
     {7, "7=socks5,v4", false, false},
-    {7, "7=http,v6", false, true},
-    {7, "7=http,v6", true, true},
+    {7, "7=http,v6:2001:db8::1", false, true},
+    {7, "7=http,v6:2001:db8::1", true, true},
     // The one next to it is not touched.
     {8, "7=socks5,name,address,port80,v4", true, true},
     {8, "7=socks5,name,address,port80,v4", false, false},
-    {7, "7=socks5,name,address,port80,v4,v6;8=socks5,name,address,port80,v4", false, true},
-    {8, "7=socks5,name,address,port80,v4,v6;8=socks5,name,address,port80,v4", true, false},
+    {7, "7=socks5,name,address,port80,v4,v6:2001:db8::1;8=socks5,name,address,port80,v4", false, true},
+    {8, "7=socks5,name,address,port80,v4,v6:2001:db8::1;8=socks5,name,address,port80,v4", true, false},
     // The entry "*" is the proxy of the launch, no context's own: a context with no
     // entry of its own takes the launch's fact, whatever the star entry says,
     // in both directions: a star with IPv6 does not give it to a launch with
     // none, and a star without IPv6 does not take it from a launch that has it.
     // Without the rule the star would be the own entry of every context.
-    {0, "*=socks5,name,address,port80,v4,v6", false, false},
-    {7, "*=socks5,name,address,port80,v4,v6", false, false},
-    {7, "*=socks5,name,address,port80,v4,v6", true, true},
+    {0, "*=socks5,name,address,port80,v4,v6:2001:db8::1", false, false},
+    {7, "*=socks5,name,address,port80,v4,v6:2001:db8::1", false, false},
+    {7, "*=socks5,name,address,port80,v4,v6:2001:db8::1", true, true},
     {7, "*=socks5,name,address,port80,v4", false, false},
     {7, "*=socks5,name,address,port80,v4", true, true},
     {0, "*=socks5,name,address,port80,v4", true, true},
     {0, "*=socks5,name,address,port80,v4", false, false},
     // The own proxy of a context next to the star: its own entry decides, and
     // the family tokens of the star entry are not read for it.
-    {7, "*=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4", true, false},
-    {7, "*=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4", false, false},
-    {7, "*=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6", false, true},
-    {7, "*=socks5,name,address,port80,v4;7=socks5,name,address,port80,v4,v6", false, true},
-    {7, "*=v4;7=socks5,name,address,port80,v4,v6", false, true},
-    {8, "*=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4", false, false},
-    {8, "*=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4", true, true},
+    {7, "*=socks5,name,address,port80,v4,v6:2001:db8::1;7=socks5,name,address,port80,v4", true, false},
+    {7, "*=socks5,name,address,port80,v4,v6:2001:db8::1;7=socks5,name,address,port80,v4", false, false},
+    {7, "*=socks5,name,address,port80,v4,v6:2001:db8::1;7=socks5,name,address,port80,v4,v6:2001:db8::1", false, true},
+    {7, "*=socks5,name,address,port80,v4;7=socks5,name,address,port80,v4,v6:2001:db8::1", false, true},
+    {7, "*=v4;7=socks5,name,address,port80,v4,v6:2001:db8::1", false, true},
+    {8, "*=socks5,name,address,port80,v4,v6:2001:db8::1;7=socks5,name,address,port80,v4", false, false},
+    {8, "*=socks5,name,address,port80,v4,v6:2001:db8::1;7=socks5,name,address,port80,v4", true, true},
     // The default context is "0" in the roads.
     {0, "0=socks5,name,address,port80,v4", true, false},
-    {0, "0=socks5,name,address,port80,v4,v6", false, true},
+    {0, "0=socks5,name,address,port80,v4,v6:2001:db8::1", false, true},
     // A value with garbage in it (a key that is no canonical id, a word that
     // is no token) is malformed and gives no road to any context: the launch
     // decides. A reader that skipped the garbage would answer from the entry of
@@ -130,10 +130,10 @@ const Row kRows[] = {
     // (key that is no canonical id, unknown or repeated token, two kinds of
     // proxy, entry with no family, space, empty
     // entry or token, repeated key).
-    {7, "7=socks5,name,address,port80,v4,v6;07=socks5,name,address,port80,v4", false, false},
-    {7, "7=socks5,name,address,port80,v4;x=socks5,name,address,port80,v4,v6", true, true},
-    {7, "x=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6", false, false},
-    {7, "7=socks5,name,address,port80,v4,v6,x", false, false},
+    {7, "7=socks5,name,address,port80,v4,v6:2001:db8::1;07=socks5,name,address,port80,v4", false, false},
+    {7, "7=socks5,name,address,port80,v4;x=socks5,name,address,port80,v4,v6:2001:db8::1", true, true},
+    {7, "x=socks5,name,address,port80,v4,v6:2001:db8::1;7=socks5,name,address,port80,v4,v6:2001:db8::1", false, false},
+    {7, "7=socks5,name,address,port80,v4,v6:2001:db8::1,x", false, false},
 };
 
 }  // namespace
@@ -159,44 +159,44 @@ const Row kRows4[] = {
     {7, "", false, false},
     // An entry with no type (the direct line) says nothing for a context that has
     // no proxy of its own, whatever families it lists: the launch decides.
-    {7, "7=v6", true, true},
-    {7, "7=v6", false, false},
-    {7, "*=v6", true, true},
-    {7, "7=v4,v6", false, false},
+    {7, "7=v6:2001:db8::1", true, true},
+    {7, "7=v6:2001:db8::1", false, false},
+    {7, "*=v6:2001:db8::1", true, true},
+    {7, "7=v4,v6:2001:db8::1", false, false},
     // A proxied context: IPv4 when its entry has the token v4, whatever the launch has.
-    {7, "7=socks5,name,address,port80,v4,v6", true, true},
-    {7, "7=socks5,name,address,port80,v4,v6", false, true},
-    {7, "7=socks5,name,address,port80,v6", true, false},
-    {7, "7=socks5,name,address,port80,v6", false, false},
+    {7, "7=socks5,name,address,port80,v4,v6:2001:db8::1", true, true},
+    {7, "7=socks5,name,address,port80,v4,v6:2001:db8::1", false, true},
+    {7, "7=socks5,name,address,port80,v6:2001:db8::1", true, false},
+    {7, "7=socks5,name,address,port80,v6:2001:db8::1", false, false},
     // A typed entry with no form token is a road, not a malformed value: its
     // own families are read, the launch's are not.
-    {7, "7=socks5,v6", true, false},
-    {7, "7=socks5,v6", false, false},
+    {7, "7=socks5,v6:2001:db8::1", true, false},
+    {7, "7=socks5,v6:2001:db8::1", false, false},
     {7, "7=http,v4", false, true},
     {7, "7=http,v4", true, true},
-    {8, "7=socks5,name,address,port80,v6", true, true},
-    {8, "7=socks5,name,address,port80,v6", false, false},
-    {7, "7=socks5,name,address,port80,v4,v6;8=socks5,name,address,port80,v6", false, true},
-    {8, "7=socks5,name,address,port80,v4,v6;8=socks5,name,address,port80,v6", true, false},
+    {8, "7=socks5,name,address,port80,v6:2001:db8::1", true, true},
+    {8, "7=socks5,name,address,port80,v6:2001:db8::1", false, false},
+    {7, "7=socks5,name,address,port80,v4,v6:2001:db8::1;8=socks5,name,address,port80,v6:2001:db8::1", false, true},
+    {8, "7=socks5,name,address,port80,v4,v6:2001:db8::1;8=socks5,name,address,port80,v6:2001:db8::1", true, false},
     // The entry "*" is the proxy of the launch, no context's own: the launch's fact, whatever the star entry says, in both directions.
-    {7, "*=socks5,name,address,port80,v4,v6", false, false},
-    {7, "*=socks5,name,address,port80,v4,v6", true, true},
-    {7, "*=socks5,name,address,port80,v6", false, false},
-    {7, "*=socks5,name,address,port80,v6", true, true},
-    {7, "*=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v6", true, false},
-    {7, "*=socks5,name,address,port80,v6;7=socks5,name,address,port80,v4,v6", false, true},
-    {7, "*=v6;7=socks5,name,address,port80,v4,v6", false, true},
-    {8, "*=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v6", false, false},
+    {7, "*=socks5,name,address,port80,v4,v6:2001:db8::1", false, false},
+    {7, "*=socks5,name,address,port80,v4,v6:2001:db8::1", true, true},
+    {7, "*=socks5,name,address,port80,v6:2001:db8::1", false, false},
+    {7, "*=socks5,name,address,port80,v6:2001:db8::1", true, true},
+    {7, "*=socks5,name,address,port80,v4,v6:2001:db8::1;7=socks5,name,address,port80,v6:2001:db8::1", true, false},
+    {7, "*=socks5,name,address,port80,v6:2001:db8::1;7=socks5,name,address,port80,v4,v6:2001:db8::1", false, true},
+    {7, "*=v6:2001:db8::1;7=socks5,name,address,port80,v4,v6:2001:db8::1", false, true},
+    {8, "*=socks5,name,address,port80,v4,v6:2001:db8::1;7=socks5,name,address,port80,v6:2001:db8::1", false, false},
     // The default context is "0" in the roads.
-    {0, "0=socks5,name,address,port80,v6", true, false},
+    {0, "0=socks5,name,address,port80,v6:2001:db8::1", true, false},
     // A value with garbage in it is malformed and gives no road to any context:
     // the launch decides (a reader that skipped the garbage would answer from the
     // entry of 7). How severe the reader is is covered in TestStealthRoute.cpp,
     // AMalformedListGivesNoRoadToAnyContext.
-    {7, "7=socks5,name,address,port80,v4,v6;07=socks5,name,address,port80,v6", false, false},
-    {7, "7=socks5,name,address,port80,v6;x=socks5,name,address,port80,v4,v6", true, true},
-    {7, "x=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6", false, false},
-    {7, "7=socks5,name,address,port80,v4,v6,x", false, false},
+    {7, "7=socks5,name,address,port80,v4,v6:2001:db8::1;07=socks5,name,address,port80,v6:2001:db8::1", false, false},
+    {7, "7=socks5,name,address,port80,v6:2001:db8::1;x=socks5,name,address,port80,v4,v6:2001:db8::1", true, true},
+    {7, "x=socks5,name,address,port80,v4,v6:2001:db8::1;7=socks5,name,address,port80,v4,v6:2001:db8::1", false, false},
+    {7, "7=socks5,name,address,port80,v4,v6:2001:db8::1,x", false, false},
 };
 
 }  // namespace
@@ -240,20 +240,20 @@ TEST(StealthDeclaredNetwork, TheFactOfTheLaunchHasIPv4IsItsOwnVariableAndNotTheD
 TEST(StealthDeclaredNetwork, TheContextHasIPv4IsReadFromTheRoadsPref)
 {
   ContextLists restore;
-  ASSERT_EQ(Preferences::SetCString(kRoads, "7=socks5,name,address,port80,v4,v6;8=socks5,name,address,port80,v6"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString(kRoads, "7=socks5,name,address,port80,v4,v6:2001:db8::1;8=socks5,name,address,port80,v6:2001:db8::1"_ns), NS_OK);
   EXPECT_TRUE(StealthContextHasIPv4(7));
   EXPECT_FALSE(StealthContextHasIPv4(8));
   // A context with no proxy of its own goes out with the launch.
   EXPECT_EQ(StealthContextHasIPv4(3), StealthLaunchExitHasIPv4());
   // The entries without IPv4 are read per call.
-  ASSERT_EQ(Preferences::SetCString(kRoads, "7=socks5,name,address,port80,v6;8=socks5,name,address,port80,v6"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString(kRoads, "7=socks5,name,address,port80,v6:2001:db8::1;8=socks5,name,address,port80,v6:2001:db8::1"_ns), NS_OK);
   EXPECT_FALSE(StealthContextHasIPv4(7));
   // An entry with no family is malformed: a malformed value gives no road to
   // any context, and the launch decides.
-  ASSERT_EQ(Preferences::SetCString(kRoads, "7=socks5,name,address,port80;8=socks5,name,address,port80,v6"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString(kRoads, "7=socks5,name,address,port80;8=socks5,name,address,port80,v6:2001:db8::1"_ns), NS_OK);
   EXPECT_EQ(StealthContextHasIPv4(7), StealthLaunchExitHasIPv4());
   EXPECT_EQ(StealthContextHasIPv6(7), StealthLaunchExitHasIPv6());
-  ASSERT_EQ(Preferences::SetCString(kRoads, "7=socks5,name,address,port80,v4;8=socks5,name,address,port80,v4,v6"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString(kRoads, "7=socks5,name,address,port80,v4;8=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
   EXPECT_TRUE(StealthContextHasIPv4(7));
   EXPECT_FALSE(StealthContextHasIPv6(7));
   // With no roads at all the launch decides.
@@ -273,15 +273,15 @@ TEST(StealthDeclaredNetwork, OnlyAnIdIsAContextsOwnProxy)
     return own;
   };
   // The star is the proxy of the launch: it is no id.
-  EXPECT_FALSE(isOwn(7, "*=socks5,name,address,port80,v4,v6"_ns, true));
-  EXPECT_FALSE(isOwn(0, "*=socks5,name,address,port80,v4,v6"_ns, true));
-  EXPECT_TRUE(isOwn(7, "*=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6"_ns, true));
-  EXPECT_TRUE(isOwn(0, "0=socks5,name,address,port80,v4,v6"_ns, true));
+  EXPECT_FALSE(isOwn(7, "*=socks5,name,address,port80,v4,v6:2001:db8::1"_ns, true));
+  EXPECT_FALSE(isOwn(0, "*=socks5,name,address,port80,v4,v6:2001:db8::1"_ns, true));
+  EXPECT_TRUE(isOwn(7, "*=socks5,name,address,port80,v4,v6:2001:db8::1;7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns, true));
+  EXPECT_TRUE(isOwn(0, "0=socks5,name,address,port80,v4,v6:2001:db8::1"_ns, true));
   // Keys that are no id (the old list had "x,07,7 8"): each one is a malformed
   // entry, so no context has a road, its own or the browser's.
-  EXPECT_FALSE(isOwn(7, "x=socks5,name,address,port80,v4,v6"_ns, false));
-  EXPECT_FALSE(isOwn(7, "07=socks5,name,address,port80,v4,v6"_ns, false));
-  EXPECT_FALSE(isOwn(7, "7 8=socks5,name,address,port80,v4,v6"_ns, false));
+  EXPECT_FALSE(isOwn(7, "x=socks5,name,address,port80,v4,v6:2001:db8::1"_ns, false));
+  EXPECT_FALSE(isOwn(7, "07=socks5,name,address,port80,v4,v6:2001:db8::1"_ns, false));
+  EXPECT_FALSE(isOwn(7, "7 8=socks5,name,address,port80,v4,v6:2001:db8::1"_ns, false));
   EXPECT_FALSE(isOwn(7, ""_ns, false));
 }
 
@@ -304,7 +304,7 @@ TEST(StealthDeclaredNetwork, TheFactOfTheLaunchIsTheDeclarationsAndRetailWithout
 TEST(StealthDeclaredNetwork, TheContextIsReadFromTheRoadsPref)
 {
   ContextLists restore;
-  ASSERT_EQ(Preferences::SetCString(kRoads, "7=socks5,name,address,port80,v4,v6;8=socks5,name,address,port80,v4"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString(kRoads, "7=socks5,name,address,port80,v4,v6:2001:db8::1;8=socks5,name,address,port80,v4"_ns), NS_OK);
   // A proxied context whose exit has IPv6, and one whose exit has none: the
   // launch of the process does not enter.
   EXPECT_TRUE(StealthContextHasIPv6(7));
@@ -317,6 +317,43 @@ TEST(StealthDeclaredNetwork, TheContextIsReadFromTheRoadsPref)
   // And with no roads at all the launch decides.
   ASSERT_EQ(Preferences::SetCString(kRoads, ""_ns), NS_OK);
   EXPECT_EQ(StealthContextHasIPv6(7), StealthLaunchExitHasIPv6());
+}
+
+// The IPv6 address of the exit of a context is the one its road carries: the road of its own proxy, and for every other context
+// the entry "*". It is empty where the road has none (no IPv6, no entry, a malformed value), and it agrees with the family of the
+// context's own proxy road (StealthContextHasIPv6) on every context that has one.
+TEST(StealthDeclaredNetwork, TheIPv6AddressOfTheExitOfAContextIsTheOneItsRoadCarries)
+{
+  ContextLists restore;
+  nsAutoCString address;
+  ASSERT_EQ(Preferences::SetCString(kRoads, "*=socks5,name,address,port80,v4,v6:2001:db8::1;7=socks5,name,address,port80,v4,v6:2001:db8::7;8=socks5,name,address,port80,v4"_ns), NS_OK);
+  // A context with a proxy of its own has the address of its own road ...
+  EXPECT_TRUE(StealthContextIPv6Of(7, address));
+  EXPECT_TRUE(address.EqualsLiteral("2001:db8::7")) << address.get();
+  EXPECT_TRUE(StealthContextHasIPv6(7));
+  // ... and one whose own road has no IPv6 has none: the entry "*" is not its exit.
+  EXPECT_FALSE(StealthContextIPv6Of(8, address));
+  EXPECT_TRUE(address.IsEmpty());
+  EXPECT_FALSE(StealthContextHasIPv6(8));
+  // Any other context has the road of the browser.
+  EXPECT_TRUE(StealthContextIPv6Of(3, address));
+  EXPECT_TRUE(address.EqualsLiteral("2001:db8::1")) << address.get();
+
+  // The entry of a context that is the direct line (no kind of proxy) is not a proxy road of its own: the browser's road answers.
+  ASSERT_EQ(Preferences::SetCString(kRoads, "*=socks5,name,address,port80,v4,v6:2001:db8::1;7=v4,v6:2001:db8::7"_ns), NS_OK);
+  EXPECT_TRUE(StealthContextIPv6Of(7, address));
+  EXPECT_TRUE(address.EqualsLiteral("2001:db8::1")) << address.get();
+
+  // No address where the road has none: the family of the launch is no address, and an address is never made up.
+  ASSERT_EQ(Preferences::SetCString(kRoads, "*=socks5,name,address,port80,v4"_ns), NS_OK);
+  EXPECT_FALSE(StealthContextIPv6Of(3, address));
+  EXPECT_TRUE(address.IsEmpty());
+  ASSERT_EQ(Preferences::SetCString(kRoads, ""_ns), NS_OK);
+  EXPECT_FALSE(StealthContextIPv6Of(3, address));
+  // A malformed value (a bare v6) gives no road to any context.
+  ASSERT_EQ(Preferences::SetCString(kRoads, "*=socks5,name,address,port80,v4,v6;7=socks5,v4,v6:2001:db8::7"_ns), NS_OK);
+  EXPECT_FALSE(StealthContextIPv6Of(7, address));
+  EXPECT_FALSE(StealthContextIPv6Of(3, address));
 }
 
 namespace mozilla::net {
@@ -630,7 +667,7 @@ TEST(StealthDeclaredNetwork, AnHttp3PeerBehindASocksProxyIsUnreachableWhenTheExi
 
   // The exit of the context has IPv6 (its entry has the token v6):
   // nothing is refused.
-  ASSERT_EQ(Preferences::SetCString(::kRoads, "7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString(::kRoads, "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
   ASSERT_TRUE(StealthContextHasIPv6(7));
   EXPECT_FALSE(StealthUdpPeerRefused(socks, v6, false));
   EXPECT_FALSE(StealthUdpPeerRefused(direct, v6, false));
@@ -911,7 +948,7 @@ TEST(StealthDeclaredNetwork, ALookupOfTheSessionOnAnExitWithoutIPv6FinishesWithT
 TEST(StealthDeclaredNetwork, OnAnExitWithIPv6TheOrderOfTheRecordStays)
 {
   ContextLists restore;
-  ASSERT_EQ(Preferences::SetCString(::kRoads, "7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString(::kRoads, "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
   ASSERT_TRUE(StealthContextHasIPv6(7));
 
   RefPtr<AddrInfo> before = MakeAddrInfo({"2606:4700:4700::1111", "192.0.2.4"});
@@ -969,11 +1006,11 @@ TEST(StealthDeclaredNetwork, ALookupThatIsNotTheSessionsKeepsItsOrder)
   // The default context has the id 0: the session's when the roads have an
   // entry "0" or "*", and not when they have neither.
   EXPECT_TRUE(contextOf(nsIRequest::TRR_ONLY_MODE, ""_ns, ""_ns).isNothing());
-  ASSERT_EQ(Preferences::SetCString(::kRoads, "0=socks5,name,address,port80,v4,v6"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString(::kRoads, "0=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
   Maybe<uint32_t> byZero = contextOf(nsIRequest::TRR_ONLY_MODE, ""_ns, ""_ns);
   ASSERT_TRUE(byZero.isSome());
   EXPECT_EQ(*byZero, 0u);
-  ASSERT_EQ(Preferences::SetCString(::kRoads, "*=socks5,name,address,port80,v4,v6"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString(::kRoads, "*=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
   Maybe<uint32_t> byStar = contextOf(nsIRequest::TRR_ONLY_MODE, ""_ns, ""_ns);
   ASSERT_TRUE(byStar.isSome());
   EXPECT_EQ(*byStar, 0u);

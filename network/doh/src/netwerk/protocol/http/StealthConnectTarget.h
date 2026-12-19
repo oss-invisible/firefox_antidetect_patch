@@ -213,8 +213,9 @@ bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* a
 // open a second socket and send a second CONNECT to the proxy. Mozilla's condition (DoSpeculativeConnectionInternal, nsHttpConnectionMgr.cpp:3828-3833)
 // looks only at the idle connections and at RestrictConnections(), which is false for an entry that has not seen HTTP/2 (mUsingSpdy,
 // ConnectionEntry.cpp:233-236) even with an attempt or an active connection on it, so it lets the second one through. Every other
-// speculative connection (a preconnect, the fallback of HTTP/3) is left to that condition. aEnt may be null (nothing is dropped). The warm
-// comes back as a StealthTunnelSpeculation with the same callbacks, to an entry that is still empty, so it passes the same way.
+// speculative connection (a preconnect, the fallback of HTTP/3) is left to that condition. aEnt may be null (nothing is dropped). The warm is
+// known by the type of its transaction (StealthTRRWarmTransaction), never by its callbacks. The StealthTunnelSpeculation the guard makes in its
+// place carries no mark: it is made in the same call, after this check, and comes back to an entry that has not changed since.
 bool StealthConnectSpeculationPending(nsHttpConnectionMgr* aMgr, ConnectionEntry* aEnt, SpeculativeTransaction* aTrans, bool aFetchHTTPSRR);
 
 // DnsAndConnectSocket::SetupConn, the branch of the idle connections: Mozilla's `FirstHopSSL() && !UsingConnect()` says that a null

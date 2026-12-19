@@ -158,13 +158,16 @@ function udpFlagFor(proxy) {
   return proxy.type === 'socks' && proxy.road.exit.udp === 'whole' ? Ci.nsIProxyInfo.CARRIES_COHERENT_UDP : 0;
 }
 
-// An http or https proxy of the session gets a tunnel for every request, a plain-text http:// one too (ALWAYS_TUNNEL_VIA_PROXY, which
-// necko turns into RESOLVE_ALWAYS_TUNNEL and the connection info into a CONNECT). The browser resolves the name itself (DoH) and asks the
-// proxy for a tunnel to the address it chose, as it connects to the exit of a direct user; the site sees the bytes of the browser and not
-// the absolute-URI GET of a proxy that resolves the name itself. A proxy that refuses the CONNECT to port 80 ends the request with the
-// proxy's error, and nothing falls back to the absolute-URI GET. SOCKS tunnels by nature and takes no flag.
+// An http or https proxy of the session gets the tunnel flag (ALWAYS_TUNNEL_VIA_PROXY, which necko turns into RESOLVE_ALWAYS_TUNNEL and
+// the connection info into a CONNECT) for a plain-text http:// request only where its road says the proxy accepts the CONNECT to port 80
+// (`forms.port_80` is `accepted`, the rule that writes the `port80` token of the roads pref, TrrPrefs.js roadEntry). Anywhere else (the
+// form refused or not measured, no `forms`, no road) there is no flag, and necko sends the GET in the absolute form of Mozilla, as the
+// retail does, so a proxy that refuses the CONNECT outside port 443 serves the page. Requests to https:// are tunnels whatever the flag
+// says. SOCKS tunnels by nature and takes no flag.
 function tunnelFlagFor(proxy) {
-  return proxy.type === 'http' || proxy.type === 'https' ? Ci.nsIProxyInfo.ALWAYS_TUNNEL_VIA_PROXY : 0;
+  if (proxy.type !== 'http' && proxy.type !== 'https')
+    return 0;
+  return proxy.road?.forms?.port_80 === 'accepted' ? Ci.nsIProxyInfo.ALWAYS_TUNNEL_VIA_PROXY : 0;
 }
 
 function buildProxyInfo(proxy, forTheDoHServer) {
@@ -178,7 +181,7 @@ function buildProxyInfo(proxy, forTheDoHServer) {
       carriesOwnCredentials ? (proxy.password || '') : '',
       proxyAuthorizationHeaderFor(proxy), /* aProxyAuthorizationHeader */
       connectionIsolationKeyFor(proxy), /* aConnectionIsolationKey */
-      udpFlagFor(proxy) | tunnelFlagFor(proxy) | nameFlagFor(proxy, forTheDoHServer), /* aFlags: the UDP flag of a SOCKS5, the tunnel flag of an http/https proxy, the name flag the engine decides for a SOCKS proxy */
+      udpFlagFor(proxy) | tunnelFlagFor(proxy) | nameFlagFor(proxy, forTheDoHServer), /* aFlags: the UDP flag of a SOCKS5, the tunnel flag of an http/https proxy whose road accepts the CONNECT to port 80, the name flag the engine decides for a SOCKS proxy */
       UINT32_MAX, /* aFailoverTimeout */
       null, /* failover proxy */
   );
@@ -187,15 +190,61 @@ function buildProxyInfo(proxy, forTheDoHServer) {
 /**
  * Whether `road` is a road the engine accepts, and the throw that refuses the command that brought it when it is not: the same
  * rule as the reader of the roads pref (StealthRoadFrom, netwerk/base/StealthRoute.h), so the pref never carries an entry that
- * reader calls malformed. A road has at least one family (`exit.v4` or `exit.v6`) and nothing else is asked: a road of a proxy
- * whose forms are all `unmeasured` (or `refused`, which the wire need not tell apart) is the road nothing was measured on, it is
- * valid, and the engine sends the NAME to the proxy, as the retail Firefox does. The forms of the direct line count for nothing.
+ * reader calls malformed. A road has at least one family (`exit.v4`, or `exit.v6` as the address of the exit) and nothing else is
+ * asked: a road of a proxy whose forms are all `unmeasured` (or `refused`, which the wire need not tell apart) is the road nothing
+ * was measured on, it is valid, and the engine sends the NAME to the proxy, as the retail Firefox does. The forms of the direct
+ * line count for nothing. `exit.v6` is null or the IPv6 address of the exit (isTheIPv6AddressOfTheExit).
  */
 function assertRoad(road) {
   if (!road || !road.forms || !road.exit)
     throw new Error('the road is missing');
-  if (!road.exit.v4 && !road.exit.v6)
+  if (road.exit.v6 !== null && !isTheIPv6AddressOfTheExit(road.exit.v6))
+    throw new Error('the IPv6 of the exit is not the address of an exit: it is neither null nor an IPv6 address that is not the unspecified one, the loopback nor an IPv4-mapped one');
+  if (!road.exit.v4 && road.exit.v6 === null)
     throw new Error('a road with no family: the exit has neither IPv4 nor IPv6');
+}
+
+/**
+ * The rule of the address of an exit that the reader of the roads pref applies to the token `v6:<address>` (StealthRoadParseV6Address,
+ * netwerk/base/StealthRoute.cpp), written the same here so a road that passes assertRoad is an entry that reader reads: an IPv6
+ * address in text (hex digits, ":" and a dotted IPv4 tail), at most one "::", eight groups, which is not the unspecified address,
+ * the loopback nor an IPv4-mapped one. A text that is not a string is not one.
+ */
+function isTheIPv6AddressOfTheExit(text) {
+  if (typeof text !== 'string' || !/^[0-9a-fA-F:.]+$/.test(text))
+    return false;
+  const sides = text.split('::');
+  if (sides.length > 2)
+    return false;
+  const groupsOf = side => side === '' ? [] : side.split(':');
+  const head = groupsOf(sides[0]);
+  const tail = sides.length === 2 ? groupsOf(sides[1]) : [];
+  // The dotted IPv4 tail stands for the last two groups.
+  const last = sides.length === 2 ? tail : head;
+  if (last.length && last[last.length - 1].includes('.')) {
+    const octets = last.pop().split('.');
+    if (octets.length !== 4 || !octets.every(o => /^[0-9]{1,3}$/.test(o) && Number(o) <= 255))
+      return false;
+    last.push(((Number(octets[0]) << 8) | Number(octets[1])).toString(16), ((Number(octets[2]) << 8) | Number(octets[3])).toString(16));
+  }
+  const given = head.concat(tail);
+  if (!given.every(g => /^[0-9a-fA-F]{1,4}$/.test(g)))
+    return false;
+  // "::" stands for at least one group of zeros.
+  if (sides.length === 2 ? given.length > 7 : given.length !== 8)
+    return false;
+  const groups = sides.length === 2
+    ? head.concat(new Array(8 - given.length).fill('0'), tail)
+    : head;
+  const value = groups.map(g => parseInt(g, 16));
+  const zeros = n => value.slice(0, n).every(v => v === 0);
+  if (zeros(8))
+    return false;  // the unspecified address
+  if (zeros(7) && value[7] === 1)
+    return false;  // the loopback
+  if (zeros(5) && value[5] === 0xffff)
+    return false;  // an IPv4-mapped address
+  return true;
 }
 
 /**

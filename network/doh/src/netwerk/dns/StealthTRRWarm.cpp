@@ -8,11 +8,13 @@
 #include "StealthSessionResolver.h"
 #include "StealthTRRRequest.h"
 #include "TRRService.h"
+#include "SpeculativeTransaction.h"
 #include "TRRServiceChannel.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/StaticPrefs_network.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsCOMPtr.h"
+#include "nsHttp.h"
 #include "nsHttpConnectionInfo.h"
 #include "nsHttpHandler.h"
 #include "nsIChannel.h"
@@ -65,10 +67,6 @@ NS_IMETHODIMP StealthTRRWarmListener::OnDataAvailable(nsIRequest*, nsIInputStrea
 
 NS_IMETHODIMP StealthTRRWarmListener::OnStopRequest(nsIRequest*, nsresult) { return NS_OK; }
 
-// 04cb0c80-9581-43ab-af5d-1a96ab490d85
-#define STEALTHTRRWARMOVERRIDE_IID \
-  {0x04cb0c80, 0x9581, 0x43ab, {0xaf, 0x5d, 0x1a, 0x96, 0xab, 0x49, 0x0d, 0x85}}
-
 // What the speculative connection of the warm is given as its callbacks: the limits it has with none (the ones of the handler), and
 // the leave to connect to an address of the user's own network. The ban on those addresses (Bug 853423) keeps a page from making the
 // browser reach into the network of the user; this connection is made by no page, it is the one the first lookup of the context makes
@@ -77,11 +75,6 @@ NS_IMETHODIMP StealthTRRWarmListener::OnStopRequest(nsIRequest*, nsresult) { ret
 class StealthTRRWarmOverride final : public nsIInterfaceRequestor, public nsISpeculativeConnectionOverrider {
  public:
   NS_DECL_THREADSAFE_ISUPPORTS
-  // The class is queried by its own IID, so that the guard of the connection manager knows the callbacks of a speculative transaction are the
-  // warm's (StealthTRRWarmIsSpeculation): they reach it wrapped in an interface requestor aggregation (nsHttpConnectionMgr::SpeculativeConnect,
-  // NS_NewInterfaceRequestorAggregation), which passes GetInterface on to the first requestor, this one, and nothing else of the transaction names
-  // the warm.
-  NS_INLINE_DECL_STATIC_IID(STEALTHTRRWARMOVERRIDE_IID)
   NS_DECL_NSIINTERFACEREQUESTOR
   NS_DECL_NSISPECULATIVECONNECTIONOVERRIDER
 
@@ -94,7 +87,6 @@ NS_IMPL_RELEASE(StealthTRRWarmOverride)
 NS_INTERFACE_MAP_BEGIN(StealthTRRWarmOverride)
   NS_INTERFACE_MAP_ENTRY(nsIInterfaceRequestor)
   NS_INTERFACE_MAP_ENTRY(nsISpeculativeConnectionOverrider)
-  NS_INTERFACE_MAP_ENTRY_CONCRETE(StealthTRRWarmOverride)
   NS_INTERFACE_MAP_ENTRY_AMBIGUOUS(nsISupports, nsIInterfaceRequestor)
 NS_INTERFACE_MAP_END
 
@@ -119,6 +111,33 @@ NS_IMETHODIMP StealthTRRWarmOverride::GetAllow1918(bool* aAllow) {
   *aAllow = true;
   return NS_OK;
 }
+
+// 6d0c1b64-3f2e-4a4f-9b47-5e2c8f0a7d13
+#define STEALTHTRRWARMTRANSACTION_IID \
+  {0x6d0c1b64, 0x3f2e, 0x4a4f, {0x9b, 0x47, 0x5e, 0x2c, 0x8f, 0x0a, 0x7d, 0x13}}
+
+// The speculative transaction of the warm: the mark the guard of the connection manager reads (StealthTRRWarmIsSpeculation). It is a plain
+// SpeculativeTransaction that only has an IID of its own, as StealthTunnelSpeculation has (netwerk/protocol/http/StealthTunnelSpeculation.h), so
+// the guard asks the transaction, on the socket thread, for its own type (do_QueryObject) and never asks the callbacks of a transaction, which may
+// be Mozilla's and may hold objects of the main thread.
+class StealthTRRWarmTransaction final : public SpeculativeTransaction {
+ public:
+  NS_DECL_ISUPPORTS_INHERITED
+  NS_INLINE_DECL_STATIC_IID(STEALTHTRRWARMTRANSACTION_IID)
+
+  StealthTRRWarmTransaction(nsHttpConnectionInfo* aConnInfo, nsIInterfaceRequestor* aCallbacks, uint32_t aCaps)
+      : SpeculativeTransaction(aConnInfo, aCallbacks, aCaps) {}
+
+ private:
+  ~StealthTRRWarmTransaction() override = default;
+};
+
+NS_IMPL_ADDREF_INHERITED(StealthTRRWarmTransaction, NullHttpTransaction)
+NS_IMPL_RELEASE_INHERITED(StealthTRRWarmTransaction, NullHttpTransaction)
+
+NS_INTERFACE_MAP_BEGIN(StealthTRRWarmTransaction)
+  NS_INTERFACE_MAP_ENTRY_CONCRETE(StealthTRRWarmTransaction)
+NS_INTERFACE_MAP_END_INHERITING(NullHttpTransaction)
 
 // What TRR::SendHTTPRequest gives the channel of a lookup, and only what the connection of that channel depends on (TRR.cpp:310-353):
 //  - the context of the lookup in the load info of the channel (the hook StealthTRRApplyContext, called with the suffix of the lookup):
@@ -209,26 +228,25 @@ bool StealthTRRWarmConnect(nsIChannel* aChannel, nsHttpConnectionInfo* aConnInfo
   // guard of DoSpeculativeConnectionInternal (StealthConnectSpeculationPending), the CONNECT of the tunnel of an HTTP or HTTPS proxy, and
   // makes the socket of a SOCKS proxy and drives its TLS, as for the connection of a page. The caps carry the request mode of the
   // channel, which the lookup of the proxy and of the server in the socket follow.
+  // The transaction is made here, marked, and not by the manager: the guard knows the warm by the type of its transaction. Given a
+  // transaction, the manager does not make its own, but gives it the same limits (nsHttpConnectionMgr::SpeculativeConnect, :575-580); the
+  // caps it adds to the one it makes (:567-568) are added here, the ones it would have given.
   if (aConnInfo && gHttpHandler && gHttpHandler->Active()) {
-    nsCOMPtr<nsIInterfaceRequestor> callbacks = new StealthTRRWarmOverride();
-    (void)gHttpHandler->SpeculativeConnect(aConnInfo, callbacks, aCaps, nullptr);
+    // The one object is the callbacks of the transaction and the overrider the manager reads the limits from; it is thread-safe, so it is
+    // released on whichever thread lets go of the transaction, with no aggregation to move its release.
+    RefPtr<StealthTRRWarmOverride> callbacks = new StealthTRRWarmOverride();
+    uint32_t caps = aCaps | (aConnInfo->GetAnonymous() ? NS_HTTP_LOAD_ANONYMOUS : 0) | NS_HTTP_ERROR_SOFTLY;
+    RefPtr<StealthTRRWarmTransaction> transaction = new StealthTRRWarmTransaction(aConnInfo, callbacks, caps);
+    (void)gHttpHandler->SpeculativeConnect(aConnInfo, callbacks, aCaps, transaction);
   }
   return true;
 }
 
-bool StealthTRRWarmIsSpeculation(nsIInterfaceRequestor* aCallbacks) {
-  if (!aCallbacks) {
-    return false;
-  }
-  // The callbacks of a speculative transaction are an aggregation whose first requestor is the one the warm gave (nsHttpConnectionMgr::
-  // SpeculativeConnect); the aggregation asks it for the interface, and only the callbacks of the warm answer to their own IID. Any thread:
-  // the answer takes a reference and gives it back.
-  void* found = nullptr;
-  if (NS_FAILED(aCallbacks->GetInterface(StealthTRRWarmOverride::kIID, &found)) || !found) {
-    return false;
-  }
-  RefPtr<StealthTRRWarmOverride> warm = dont_AddRef(static_cast<StealthTRRWarmOverride*>(found));
-  return true;
+bool StealthTRRWarmIsSpeculation(SpeculativeTransaction* aTransaction) {
+  // The type of the transaction, nothing of its callbacks: they are Mozilla's for any other speculative connection, and asking them for an
+  // interface touches what they hold, which may belong to the main thread. Any thread; no reference is kept.
+  RefPtr<StealthTRRWarmTransaction> warm = do_QueryObject(aTransaction);
+  return !!warm;
 }
 
 }  // namespace mozilla::net

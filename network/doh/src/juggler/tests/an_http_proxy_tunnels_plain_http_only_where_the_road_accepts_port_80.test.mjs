@@ -1,8 +1,10 @@
-// Behind an http or an https proxy of the session every request is a tunnel, a plain-text http:// one too. The Juggler sets
-// ALWAYS_TUNNEL_VIA_PROXY (nsIProxyInfo.idl) on the proxy info it builds, where the proxy info of the session is born; necko turns it
-// into RESOLVE_ALWAYS_TUNNEL (nsProxyInfo.cpp, nsProtocolProxyService.cpp) and the connection info into a CONNECT (UsingConnect).
-// The browser then resolves the name itself and asks the proxy for a tunnel to the address it chose, as it connects to the exit of a
-// direct user, and a proxy that refuses the CONNECT to port 80 gives its own error. SOCKS tunnels by nature and takes no flag; the UDP
+// Behind an http or an https proxy of the session a plain-text http:// request is a tunnel only where the road of the proxy says it
+// accepts the CONNECT to port 80 (`forms.port_80` is `accepted`: the rule that writes the `port80` token of the roads pref, which the
+// core measures with a twin CONNECT). The Juggler then sets ALWAYS_TUNNEL_VIA_PROXY (nsIProxyInfo.idl) on the proxy info it builds,
+// where the proxy info of the session is born; necko turns it into RESOLVE_ALWAYS_TUNNEL (nsProxyInfo.cpp, nsProtocolProxyService.cpp)
+// and the connection info into a CONNECT (UsingConnect). With any other value (`refused`, `unmeasured`, no `port_80`, no `forms`, no
+// road at all, as in a record of the pingsender) there is no flag and necko sends the GET in the absolute form of Mozilla, as the
+// retail does, so a proxy that refuses the CONNECT outside port 443 serves the page. SOCKS tunnels by nature and takes no flag; the UDP
 // flag of a coherent SOCKS5 stays as it was.
 //
 // Run: node --test juggler/tests/*.test.mjs
@@ -57,7 +59,7 @@ function load(calls) {
 // The road of a proxy, as the commands carry it: the forms all accepted; the UDP of the exit is the protocol value, `whole` or `none`.
 const roadOf = (udp = 'none') => ({
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-  exit: { v4: true, v6: false, udp },
+  exit: { v4: true, v6: null, udp },
 });
 
 function flagsOf(proxy) {
@@ -67,12 +69,29 @@ function flagsOf(proxy) {
   return calls[0][FLAGS];
 }
 
-test('an http or an https proxy carries the tunnel flag, with or without credentials', () => {
+test('an http or an https proxy whose road accepts the CONNECT to port 80 carries the tunnel flag, with or without credentials', () => {
   assert.equal(ALWAYS_TUNNEL_VIA_PROXY, 2, 'the flag of Mozilla is 1 << 1');
   for (const type of ['http', 'https']) {
-    assert.equal(flagsOf({ type }), ALWAYS_TUNNEL_VIA_PROXY, type);
-    assert.equal(flagsOf({ type, username: 'u', password: 'p' }), ALWAYS_TUNNEL_VIA_PROXY, `${type} with credentials`);
+    assert.equal(flagsOf({ type }), ALWAYS_TUNNEL_VIA_PROXY, `${type}: flags seen ${flagsOf({ type })}`);
+    const withCredentials = flagsOf({ type, username: 'u', password: 'p' });
+    assert.equal(withCredentials, ALWAYS_TUNNEL_VIA_PROXY, `${type} with credentials: flags seen ${withCredentials}`);
   }
+});
+
+test('an http or an https proxy whose road does not accept the CONNECT to port 80 carries no tunnel flag', () => {
+  const cases = {
+    'port_80 refused': { road: { ...roadOf(), forms: { name: 'accepted', address: 'accepted', port_80: 'refused' } } },
+    'port_80 unmeasured': { road: { ...roadOf(), forms: { name: 'accepted', address: 'accepted', port_80: 'unmeasured' } } },
+    'forms without port_80': { road: { ...roadOf(), forms: { name: 'accepted', address: 'accepted' } } },
+    'road without forms': { road: { exit: roadOf().exit } },
+    'record without a road': { road: undefined },
+  };
+  for (const type of ['http', 'https'])
+    for (const [name, fields] of Object.entries(cases)) {
+      const flags = flagsOf({ type, ...fields });
+      assert.equal(flags & ALWAYS_TUNNEL_VIA_PROXY, 0, `${type}, ${name}: no tunnel flag, flags seen ${flags}`);
+      assert.equal(flags, 0, `${type}, ${name}: no flag at all, flags seen ${flags}`);
+    }
 });
 
 // No MASQUE and no HTTP/3 proxy reaches buildProxyInfo: the commands admit only http, https, socks and socks4 (protocol/Protocol.js,
@@ -90,5 +109,5 @@ test('the UDP flag of a SOCKS5 with its UDP whole is as it was, alone; an http p
   assert.equal(flagsOf({ type: 'socks', road: roadOf('none') }), 0);
   for (const type of ['http', 'https'])
     for (const udp of ['whole', 'none'])
-      assert.equal(flagsOf({ type, road: roadOf(udp) }), ALWAYS_TUNNEL_VIA_PROXY, `${type} with udp ${udp}: the tunnel flag only`);
+      assert.equal(flagsOf({ type, road: roadOf(udp) }), ALWAYS_TUNNEL_VIA_PROXY, `${type} with udp ${udp}: the tunnel flag only, flags seen ${flagsOf({ type, road: roadOf(udp) })}`);
 });

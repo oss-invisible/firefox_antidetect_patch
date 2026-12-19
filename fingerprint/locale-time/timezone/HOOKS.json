@@ -110,11 +110,27 @@
  },
  {
   "file": "dom/base/test/gtest/moz.build",
-  "function": "UNIFIED_SOURCES += [\"TestStealthDocumentLanguage.cpp\"]  # STEALTH-HOOK(fingerpri",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"TestStealthContainerTimezone.cpp\"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)",
+  "test": "gtest:StealthContainerTimezone.AnIdMatchesWholeOrNotAtAll"
+ },
+ {
+  "file": "dom/base/test/gtest/moz.build",
+  "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"TestStealthTimezone.cpp\"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)",
   "test": "gtest:StealthTimezone.LocalTimeIsTheDeclaredZonesWallClock"
+ },
+ {
+  "file": "dom/base/test/gtest/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "LOCAL_INCLUDES += [\"/dom/workers\"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)",
+  "test": "gtest:StealthContainerTimezone.AnIdMatchesWholeOrNotAtAll"
  },
  {
   "file": "dom/xslt/xslt/txEXSLTFunctions.cpp",

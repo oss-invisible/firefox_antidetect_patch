@@ -9,7 +9,8 @@
 // code should decide. The rule is `StealthRouteFor(road, destination).mNameToProxy` (netwerk/base/StealthRoute.cpp:216-265) on the
 // road of the entry, read as StealthRoadFrom reads `0=<entry>` (StealthRoute.cpp:20-135, 178-240):
 //   - a malformed entry throws (NS_ERROR_INVALID_ARG in the XPCOM method): an entry with ';' or '=', an unknown, empty or repeated
-//     token, more than one kind of proxy, or no family (v4 / v6);
+//     token, more than one kind of proxy, or no family (v4 / v6:<address>), a bare `v6` and a `v6:` whose address is not an IPv6 address
+//     of an exit (isAnExitAddress) included;
 //   - the direct line (no kind of proxy) answers false;
 //   - a name (aTheDoHServer false): true when the road accepts no address, for http and socks5; SOCKS4 never (StealthRoute.cpp:245,
 //     `address = socks4 || aRoad.mAddress`);
@@ -27,7 +28,13 @@ const JUGGLER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const CONTRACT = '@mozilla.org/juggler/exit-reflex;1';
 
 const KINDS = ['http', 'socks4', 'socks5'];
-const WORDS = ['name', 'address', 'port80', 'v4', 'v6', 'udp'];
+const WORDS = ['name', 'address', 'port80', 'v4', 'udp'];
+
+// The address of `v6:<address>`: the rule of StealthRoadParseV6Address (netwerk/base/StealthRoute.cpp) on the addresses the tables of
+// the tests use: an IPv6 address in text, which is not the unspecified address, the loopback nor an IPv4-mapped one. The whole rule
+// is tested in the gtest of StealthRoute.cpp and, written in JS, in SessionRoute.js (assertRoad).
+const isAnExitAddress = text =>
+  /^[0-9a-fA-F:.]+$/.test(text) && text.includes(':') && !/^(::|::1|::ffff:[0-9a-fA-F:.]+)$/i.test(text);
 
 // The road of one entry, or a throw for what StealthRoadFrom calls malformed.
 function parseEntry(entry) {
@@ -43,6 +50,9 @@ function parseEntry(entry) {
     } else if (WORDS.includes(token) && !seen.has(token)) {
       seen.add(token);
       road[token] = true;
+    } else if (token.startsWith('v6:') && !seen.has('v6') && isAnExitAddress(token.slice(3))) {
+      seen.add('v6');
+      road.v6 = true;
     } else {
       throw new Error(`NS_ERROR_INVALID_ARG: the token '${token}'`);
     }

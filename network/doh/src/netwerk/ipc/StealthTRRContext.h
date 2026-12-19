@@ -228,6 +228,19 @@ bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, uint32_t aUserContextId,
 bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, nsILoadInfo* aLoadInfo);
 
 /**
+ * Whether the container aUserContextId was removed: ContextualIdentityService
+ * emitted "contextual-identity-deleted" for it (StealthSessionClosedObserve,
+ * netwerk/dns/StealthSessionResolver.h, hears it). The ids of the service only
+ * grow, so a removed id is removed for good. The default context (0) is never
+ * removed. The DoH request of a removed container does not start
+ * (StealthTRRApplyContext), a proxy answer that arrives after the event does
+ * not connect (StealthTRRServiceOnProxyAnswer) and its lookup is not retried
+ * (StealthSessionRetryTRR). Defined in netwerk/dns/StealthSessionResolver.cpp.
+ * Any thread.
+ */
+bool StealthContextIsClosed(uint32_t aUserContextId);
+
+/**
  * A DoH request exists only because a context has a proxy, so a proxy answer
  * that leaves it DIRECT is never a road for it: no proxy info at all (the
  * filter of the session found no proxy for the channel, e.g. its context left
@@ -276,6 +289,16 @@ bool StealthTRRServiceOnProxyAnswer(ServiceChannelT* aChannel,
                                     nsIProxyInfo* aProxyInfo) {
   bool canceled = false;
   (void)aChannel->GetCanceled(&canceled);
+  // The container of the request was removed while the lookup of its proxy was
+  // out: the answer arrives after the event and the request ends with
+  // NS_ERROR_ABORT instead of connecting (the cancellation of the connection
+  // entries already ran, and a connection made now would outlive the container).
+  nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
+  const Maybe<OriginAttributes> context = StealthTRRContextOfLoadInfo(loadInfo);
+  if (!canceled && context && StealthContextIsClosed(context->mUserContextId)) {
+    (void)aChannel->AsyncAbort(NS_ERROR_ABORT);
+    return true;
+  }
   return StealthTRRServiceFailClosed(
       aChannel, StealthTRRProxyAnswer(aStatus, aProxyInfo, true), canceled);
 }

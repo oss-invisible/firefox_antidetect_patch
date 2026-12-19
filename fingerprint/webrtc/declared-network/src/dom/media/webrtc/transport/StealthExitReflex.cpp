@@ -99,23 +99,19 @@ struct GuardCall {
   GuardCall& operator=(const GuardCall&) = delete;
 };
 
-// The address the engine observed on the exit of the PeerConnection whose proxy is `aProxy`.
-bool ReflexOfTheExit(net::PcUdpProxy* aProxy, nr_transport_addr* aReflex) {
-  nsCString key;
-  if (!StealthExitKeyOfProxy(aProxy, &key)) {
-    r_log(NR_LOG_STUN, LOG_DEBUG, "Stealth: the exit of this connection carries no UDP or is not known: no IPv6 host address");
+// The IPv6 address of the exit of the PeerConnection whose user context is `aUserContextId`: the address its road carries
+// (net::StealthContextIPv6Of), born once in the core's measurement of the exit. It is the same address whether the exit carries
+// UDP or not, so there is no wait for an observation and no race with one. A road that has no address gives none: an address is
+// never invented, and the connection gathers on IPv4 alone, as an exit with no IPv6 does.
+bool IPv6AddressOfTheExit(uint32_t aUserContextId, nr_transport_addr* aAddress) {
+  nsAutoCString text;
+  if (!net::StealthContextIPv6Of(aUserContextId, text)) {
+    // At the level the neighbouring session facts are written at (nr_stealth_network.cpp, Fail), so a diagnosis log has it.
+    r_log(NR_LOG_STUN, LOG_ERR, "Stealth: the road of this connection carries no IPv6 address of its exit: no IPv6 host address");
     return false;
   }
-  if (!StealthExitReflexGet(key, aReflex)) {
-    // An OPEN DEFECT, not a declared difference: the connection takes the IPv4 address alone. It started before the observation of its
-    // exit answered (no cell of the lab measures this against retail), or none did: an exit with IPv6 that carries no UDP, measured
-    // against retail by the cell direct-cli46u of the wrapper's matrix; to close: observe the address without UDP (STUN over TCP). At
-    // the level the neighbouring session facts are written at (nr_stealth_network.cpp, Fail), so a diagnosis log has it.
-    r_log(NR_LOG_STUN, LOG_ERR,
-          "Stealth: no IPv6 address observed yet on the exit of this connection: it gathers on IPv4 alone, no IPv6 host address");
-    return false;
-  }
-  return true;
+  return nr_str_port_to_transport_addr(text.get(), nullptr, 0, IPPROTO_UDP, aAddress) == 0 && aAddress->ip_version == NR_IPV6 &&
+         !nr_stealth_addr_is_wildcard_ip(aAddress);
 }
 
 // `aEntry` (the placeholder) with the address `aReflex` in place of its own: the adapter's name, type, speed and flags stay.
@@ -190,10 +186,12 @@ void StealthExitReflexForgetAllForTests() {
 /* nr_ice_set_local_addresses, first statement (nr_stealth_addrs.h): the list of the launch becomes the list of the exit of this
  * PeerConnection, and nICEr's own function runs on it, whole, so its filter judges the true address. The IPv6 host entry is a
  * fact of the road of the context of the PeerConnection (net::StealthContextHasIPv6), not of the launch: with IPv6 on the road
- * the list has it, after the IPv4 entries as the launch's list has it, with the address observed on that exit in place of the
- * placeholder (the placeholder is added when the launch's list had none); without IPv6 on the road the list has none. Where the
- * exit has not been observed the list has no IPv6 entry. The call this function makes finds the sign of the guard and returns 0:
- * Mozilla's body runs once, on the list a retail PC would have. */
+ * the list has it, after the IPv4 entries as the launch's list has it, with the IPv6 address of the exit that the road carries
+ * (net::StealthContextIPv6Of, born once in the core's measurement of the exit, so it is there from the first gather and whether
+ * or not the exit carries UDP) in place of the placeholder (the placeholder is added when the launch's list had none); without
+ * IPv6 on the road the list has none, and where the road has the family but no address the list has none either. Nothing an
+ * observation of the exit (nr_stealth_exit_reflex_observed) keeps is read here. The call this function makes finds the sign of
+ * the guard and returns 0: Mozilla's body runs once, on the list a retail PC would have. */
 extern "C" int nr_stealth_exit_addrs_guard(nr_ice_ctx* aCtx, nr_local_addr* aAddrs, int aCount, int* aStatus) {
   if (!aAddrs || aCount <= 0 || mozilla::sInGuardCall) {
     return 0;
@@ -206,7 +204,7 @@ extern "C" int nr_stealth_exit_addrs_guard(nr_ice_ctx* aCtx, nr_local_addr* aAdd
   }
 
   uint32_t userContextId;
-  RefPtr<mozilla::net::PcUdpProxy> proxy;
+  RefPtr<mozilla::net::PcUdpProxy> proxy;  // the proxy of the UDP: the address of the exit does not depend on it
   mozilla::PeerConnectionOf(aCtx, &userContextId, &proxy);
   const bool wantIPv6 = mozilla::net::StealthContextHasIPv6(userContextId);
   // An IPv6 entry the list already has is not the guard's to add to: only the launch's placeholder, or none at all.
@@ -218,7 +216,7 @@ extern "C" int nr_stealth_exit_addrs_guard(nr_ice_ctx* aCtx, nr_local_addr* aAdd
   nr_transport_addr reflex;
   bool haveReflex = false;
   if (wantIPv6) {
-    haveReflex = mozilla::ReflexOfTheExit(proxy, &reflex);
+    haveReflex = mozilla::IPv6AddressOfTheExit(userContextId, &reflex);
   } else {
     r_log(NR_LOG_STUN, LOG_DEBUG, "Stealth: the context of this connection has no IPv6: no IPv6 host address");
   }
@@ -249,7 +247,7 @@ extern "C" int nr_stealth_exit_addrs_guard(nr_ice_ctx* aCtx, nr_local_addr* aAdd
     }
   }
   if (!hasPlaceholder && out.size() == static_cast<size_t>(aCount)) {
-    return 0;  // the road has IPv6 and nothing was observed on its exit: the list stays what it is
+    return 0;  // the road has IPv6 and no address: the list stays what it is
   }
 
   mozilla::GuardCall inGuardCall;

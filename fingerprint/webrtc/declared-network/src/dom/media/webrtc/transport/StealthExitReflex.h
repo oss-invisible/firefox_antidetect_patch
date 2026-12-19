@@ -4,19 +4,20 @@
 
 /* STEALTH-HOOK(fingerprint/webrtc/declared-network)
  *
- * The IPv6 host address of a PeerConnection is the address of its exit, observed, never declared (nr_stealth_network.h).
- * On a retail Windows PC the host IPv6 address is the public address of the adapter, and the server reflexive address of
- * the same exit is equal to it (nICEr prunes that one with the permission, ice_component.cpp, ice_ctx.cpp). The engine
- * has no adapter to read, so it keeps the one thing a PC gets from its own exit: the IPv6 address a STUN binding answered
- * on that exit.
+ * The IPv6 host address of a PeerConnection is the IPv6 address of its exit, never declared by the launch (nr_stealth_network.h)
+ * and never drawn: it is born once, in the core's measurement of the exit, and it travels in the road of the context
+ * (the token v6:<address> of network.trr.stealth.roads; net::StealthContextIPv6Of reads it). On a retail Windows PC the host
+ * IPv6 address is the public address of the adapter, and the server reflexive address of the same exit is equal to it (nICEr
+ * prunes that one with the permission, ice_component.cpp, ice_ctx.cpp). The engine has no adapter to read, so the guard of
+ * nr_ice_set_local_addresses (nr_stealth_exit_addrs_guard, StealthExitReflex.cpp) gives the list the address the road carries,
+ * whether or not the exit carries UDP and whether or not anything was observed on it.
  *
- * An exit is the road a socket leaves from: the direct road of this machine, or a SOCKS5 relay. A relay is named by the
- * key of its pool of UDP associations (nsSOCKSUDPIOLayer.cpp), so two PeerConnections that share a relay share an exit.
- * The socket thread writes (the hook of nr_ice_srvrflx_stun_finished_cb), the ICE context reads (the guard of
- * nr_ice_set_local_addresses, before nICEr's filter judges the list). Whether the PeerConnection has an IPv6 host address at
- * all is a fact of the road of its context (net::StealthContextHasIPv6), not of the launch's declaration: the guard gives the
- * list that entry, in place of the declaration's placeholder or added to a declaration that had none, when the road has IPv6
- * and its exit was observed.
+ * What this file keeps, apart from that, is the observation: the IPv6 address a STUN binding answered on an exit, under the key
+ * of the exit. An exit is the road a socket leaves from: the direct road of this machine, or a SOCKS5 relay. A relay is named by
+ * the key of its pool of UDP associations (nsSOCKSUDPIOLayer.cpp), so two PeerConnections that share a relay share an exit. The
+ * socket thread writes (the hook of nr_ice_srvrflx_stun_finished_cb); the host IPv6 address of a PeerConnection does not read it.
+ * Whether the PeerConnection has an IPv6 host address at all is a fact of the road of its context (net::StealthContextHasIPv6),
+ * not of the launch's declaration.
  */
 
 #ifndef mozilla_StealthExitReflex_h

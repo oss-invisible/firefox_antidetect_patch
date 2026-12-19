@@ -31,11 +31,29 @@
 
 namespace mozilla::dom {
 
+// The zone a top-level context declares, in this order: its own field; the
+// field of its opener's top, so that a popup is born with the zone of the page
+// that opened it (the opener reads the popup's realm at once, before anything
+// has set the popup's own); the zone of its container (userContextId), which
+// Juggler writes as `stealthfox.timezone.containers`; the session's. The one
+// place the order is written: the reading and the seed of the field both ask
+// here.
+static void ResolveDeclaredTimezone(BrowsingContext* aTop, nsAString& aZone) {
+  aZone = aTop->GetTimezoneOverride();
+  if (aZone.IsEmpty()) {
+    if (RefPtr<BrowsingContext> opener = aTop->GetOpener()) {
+      aZone = opener->Top()->GetTimezoneOverride();
+    }
+  }
+  intl::OrContainerTimezone(aTop->OriginAttributesRef().mUserContextId, aZone);
+}
+
 void GetDeclaredTimezone(BrowsingContext* aContext, nsAString& aZone) {
   MOZ_ASSERT(NS_IsMainThread());
   aZone.Truncate();
   if (aContext) {
-    aZone = aContext->Top()->GetTimezoneOverride();
+    ResolveDeclaredTimezone(aContext->Top(), aZone);
+    return;
   }
   intl::OrSessionTimezone(aZone);
 }
@@ -107,7 +125,7 @@ void SeedDeclaredTimezoneAndLanguage(BrowsingContext* aContext) {
   if (aContext->IsTop() && aContext->GetTimezoneOverride().IsEmpty() &&
       XRE_IsParentProcess()) {
     nsAutoString zone;
-    intl::OrSessionTimezone(zone);
+    ResolveDeclaredTimezone(aContext, zone);
     if (!zone.IsEmpty()) {
       (void)aContext->SetTimezoneOverride(zone);
     }

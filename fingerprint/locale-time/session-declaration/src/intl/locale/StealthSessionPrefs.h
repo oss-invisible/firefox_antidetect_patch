@@ -6,6 +6,8 @@
 #ifndef mozilla_intl_StealthSessionPrefs_h__
 #define mozilla_intl_StealthSessionPrefs_h__
 
+#include <stdint.h>
+
 #include "mozilla/AlreadyAddRefed.h"
 #include "nsError.h"
 #include "nsStringFwd.h"
@@ -43,6 +45,30 @@ namespace mozilla::intl {
 // field, or the copy a worker carried from it) and the declared one on exit.
 void OrSessionLanguage(nsACString& aLanguage);
 void OrSessionTimezone(nsAString& aZone);
+
+// STEALTHFOX: the zone of a CONTAINER (a userContextId), between the context's
+// own and the session's. Juggler writes the zones the contexts declare as the
+// pref `stealthfox.timezone.containers`: `<userContextId>=<IANA zone>` entries
+// separated by `;` ("7=Asia/Tokyo;17=America/Phoenix"), in the order of the
+// ids. A reading that has no field of its own to ask (a worker born while no
+// page of its container is open, a popup's first realm) declares its
+// container's zone, never the session's: the session's is the floor under it.
+//
+// ContainerTimezone is the function of a string: true, with the zone, when the
+// map has an entry for exactly that id ("1" is not "12"; the first entry of an
+// id wins), false and aZone untouched otherwise. A malformed entry (no "=", an
+// id that is not a decimal number or does not fit, an empty zone) is skipped.
+bool ContainerTimezone(const nsACString& aMap, uint32_t aUserContextId,
+                       nsAString& aZone);
+// The ids whose entry differs between two maps (present in one only, or with
+// another zone), each once, in the order of first appearance.
+void ContainerTimezoneChanges(const nsACString& aBefore,
+                              const nsACString& aAfter,
+                              nsTArray<uint32_t>& aChanged);
+// As OrSessionTimezone, with the container's entry first: aZone is kept when
+// it holds a value, else the pref's entry for aUserContextId, else the
+// session's.
+void OrContainerTimezone(uint32_t aUserContextId, nsAString& aZone);
 
 // The session's language as one tag, or empty.
 void SessionLanguageTag(nsACString& aTag);

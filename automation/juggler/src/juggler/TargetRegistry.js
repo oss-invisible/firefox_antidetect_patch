@@ -40,7 +40,7 @@ function observeExit(proxy, forContext) {
   let observed;
   try {
     const info = proxy ? newProxyInfoFor(proxy) : null;
-    observed = forContext ? service.observeContextExit(info, proxy.road.exit.v6 === true) : service.observeLaunchExit(info);
+    observed = forContext ? service.observeContextExit(info, typeof proxy.road.exit.v6 === 'string') : service.observeLaunchExit(info);
   } catch (e) {
     Components.utils.reportError(e);
     return Promise.resolve();
@@ -66,7 +66,8 @@ function exitReflexService() {
 // does nothing for the default context and for a context with no proxy. Nothing waits for it and nothing is asked of the DNS: the call returns
 // at once, and the command that called it answers as it did. It is no failure of the command either: with no service (a build with no WebRTC)
 // nothing is done, silently, and for an error of the service the first lookup of the context opens the connection itself, as it always did;
-// the error is reported, as observeExit reports its own.
+// the error is reported, as observeExit reports its own. The caller does not call it for a context that is offline (forceOffline, the same
+// state setForceOffline writes): a connection to the DoH server of a context that has no network would be one the user never opens.
 function warmTheDoH(userContextId) {
   const service = exitReflexService();
   if (!service)
@@ -83,7 +84,7 @@ function warmTheDoH(userContextId) {
 // (Browser.setContextProxy, which warms by its own road), and a connection opened at the creation would send the proxy of the launch a
 // CONNECT for a context that never uses it. A page is the first sign that the context will look names up by the road of the launch.
 function warmTheDoHOfTheFirstPage(registry, browserContext, isFirstPage) {
-  if (!isFirstPage || !browserContext.userContextId || browserContext._proxy || !registry._browserProxy)
+  if (!isFirstPage || !browserContext.userContextId || browserContext._proxy || !registry._browserProxy || browserContext.forceOffline)
     return;
   warmTheDoH(browserContext.userContextId);
 }
@@ -1529,6 +1530,30 @@ function ianaZone(timezoneId) {
   return zone;
 }
 
+// The zones the live contexts declare, by container, as the engine reads them
+// (intl/locale/StealthSessionPrefs.h, ContainerTimezone): "<userContextId>=<zone>"
+// entries separated by ";", in the order of the ids; a context with no zone of
+// its own has no entry. The default context is the container 0.
+function containerTimezones(registry) {
+  const entries = [];
+  for (const context of registry._browserContextIdToBrowserContext.values()) {
+    if (context.timezoneOverride)
+      entries.push([context.userContextId, context.timezoneOverride]);
+  }
+  entries.sort((a, b) => a[0] - b[0]);
+  return entries.map(([userContextId, zone]) => userContextId + '=' + zone).join(';');
+}
+
+// The pref `stealthfox.timezone.containers` is what the engine reads for a context with no field of its own (the first
+// realm of a popup, a worker born while no page of its container is open) and what its callback follows to update the
+// service workers already alive. Written after the pages are updated, and only when the value changes. Written as the
+// DEFAULT value, which is not saved in prefs.js: a persistent profile would read the previous session's zones.
+function writeContainerTimezones(registry) {
+  const value = containerTimezones(registry);
+  if (Services.prefs.getStringPref('stealthfox.timezone.containers', '') !== value)
+    Services.prefs.getDefaultBranch('').setStringPref('stealthfox.timezone.containers', value);
+}
+
 class BrowserContext {
   constructor(registry, browserContextId, removeOnDetach) {
     this._registry = registry;
@@ -1738,8 +1763,10 @@ class BrowserContext {
     }
     this._registry._updateProxiesWithSameAuthCacheAndDifferentCredentials();
     // The road of the context is born, and so is the connection of its lookups to the DoH server: opened now, with no wait, again for a
-    // proxy that replaces another (a context that has pages looks up with the new one at its next navigation).
-    warmTheDoH(this.userContextId);
+    // proxy that replaces another (a context that has pages looks up with the new one at its next navigation). Not for a context that is
+    // offline (forceOffline): it opens no connection.
+    if (!this.forceOffline)
+      warmTheDoH(this.userContextId);
     // The first observation of the exit of this proxy (its `road.exit.v6` says whether it has IPv6): the promise settles when it is over.
     // The road of the UDP of its PeerConnections is declared with it: the command answers after both.
     const declared = declareUdpRoad(proxy, this.userContextId);
@@ -1814,6 +1841,7 @@ class BrowserContext {
     }
     for (const page of this.pages)
       page.updateTimezoneOverride();
+    writeContainerTimezones(this._registry);
   }
 
   setTouchOverride(touchOverride) {

@@ -30,10 +30,14 @@ namespace mozilla::dom {
 // Fills aLoadInfo's mLanguageOverrideLocale, mTimezoneOverride and
 // mLanguageOverride with what this worker declares.
 //
-// The owner's language and zone, or the session's when the owner carries none
-// (a service worker spawned while no page of its context is open, a chrome
-// worker). From here on aLoadInfo holds what this worker declares, and its
-// nested workers copy it (WorkerPrivate::GetLoadInfo).
+// The owner's language and zone, or, when the owner carries none (a service
+// worker spawned while no page of its context is open, a chrome worker), the
+// language of the session and the zone of the worker's container, then the
+// session's (stealthfox.timezone.containers; aLoadInfo.mOriginAttributes is
+// filled by now: from the document for a worker of a window, from the
+// principal for a remote worker, RemoteWorkerChild.cpp). From here on aLoadInfo
+// holds what this worker declares, and its nested workers copy it
+// (WorkerPrivate::GetLoadInfo).
 //
 // Then navigator.languages of this worker, from the same LanguageOverride its
 // owner's window reads (Navigator::GetLanguages). GetLoadInfo already resolved
@@ -63,7 +67,8 @@ inline void StealthDeclareWorkerLanguageAndZone(WorkerLoadInfo& aLoadInfo) {
   MOZ_ASSERT(NS_IsMainThread());
 
   intl::OrSessionLanguage(aLoadInfo.mLanguageOverrideLocale);
-  intl::OrSessionTimezone(aLoadInfo.mTimezoneOverride);
+  intl::OrContainerTimezone(aLoadInfo.mOriginAttributes.mUserContextId,
+                            aLoadInfo.mTimezoneOverride);
 
   if (!aLoadInfo.mLanguageOverrideLocale.IsEmpty() &&
       aLoadInfo.mLanguageOverride.IsEmpty()) {

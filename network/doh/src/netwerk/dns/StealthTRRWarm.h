@@ -35,11 +35,11 @@
 
 class nsIChannel;
 class nsIEventTarget;
-class nsIInterfaceRequestor;
 class nsIURI;
 
 namespace mozilla::net {
 
+class SpeculativeTransaction;
 class TRRService;
 
 // The friend of TRRService and of DNSUtils that the warm and its gtest go through: what the warm needs of the two private members, and nothing else.
@@ -67,12 +67,14 @@ struct StealthTRRWarmAccess {
 void StealthWarmTheDoHOfAContext(uint32_t aUserContextId);
 
 /**
- * True when aCallbacks are the callbacks the warm gives its speculative connection (the security callbacks of a speculative transaction, wrapped
- * as the connection manager wraps them). Any thread: it only asks the callbacks for their own interface. The guard of the manager
- * (StealthConnectSpeculationPending, netwerk/protocol/http/StealthConnectTarget.h) drops the speculative connection of the warm when its
- * connection entry already has a connection or an attempt at one; no other speculative connection is asked.
+ * True when aTransaction is the speculative transaction the warm gave the connection manager (StealthTRRWarmConnect makes it, a subclass of
+ * SpeculativeTransaction with an IID of its own; it is recognised by its type, as StealthTunnelSpeculation is). Any thread. It never asks the
+ * callbacks of the transaction for anything: those of a speculative connection of Mozilla's are a page's or a service's, and an interface asked
+ * of them from the socket thread may touch what belongs to the main thread. The guard of the manager (StealthConnectSpeculationPending,
+ * netwerk/protocol/http/StealthConnectTarget.h) drops the speculative connection of the warm when its connection entry already has a
+ * connection or an attempt at one; no other speculative connection is asked.
  */
-bool StealthTRRWarmIsSpeculation(nsIInterfaceRequestor* aCallbacks);
+bool StealthTRRWarmIsSpeculation(SpeculativeTransaction* aTransaction);
 
 }  // namespace mozilla::net
 

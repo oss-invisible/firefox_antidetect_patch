@@ -84,7 +84,7 @@ test('the port, the SNI, the certificate name and the Host of the request are no
   assert.equal(socket.match(/StealthConnect/g).length, 2, 'the include and the condition');
   assert.match(socket, /\n#include "StealthConnectTarget\.h"  \/\/ STEALTH-HOOK\(network\/doh\)\n/);
   assert.ok(socket.includes('  if (StealthConnectDisablesRfc1918(dnsAndSock->mConnInfo, !dnsAndSock->Allow1918())) {  // STEALTH-HOOK(network/doh)\n    tmpFlags |= nsISocketTransport::DISABLE_RFC1918;'));
-  // The plain-text request through an HTTP proxy keeps its absolute URI, and the channel does not take part.
+  // The plain-text request through an HTTP proxy takes the absolute form where the road does not accept the CONNECT to port 80 (no tunnel flag, SessionRoute.js tunnelFlagFor), and keeps its absolute URI; the channel does not take part.
   const channel = read(`${HTTP}nsHttpChannel.cpp`);
   assert.doesNotMatch(channel, /StealthConnect/);
   assert.match(channel, /mRequestHead\.SetPath\(\*requestURI\);[\s\S]{0,800}requestURI = &mSpec;/);

@@ -3,7 +3,10 @@
   "dom/base/test/browser.toml",
   "dom/serviceworkers/ServiceWorkerPrivate.cpp",
   "dom/serviceworkers/moz.build",
+  "dom/workers/RuntimeService.cpp",
+  "dom/workers/RuntimeService.h",
   "dom/workers/WorkerPrivate.cpp",
+  "dom/workers/moz.build",
   "dom/worklet/WorkletGlobalScope.cpp",
   "dom/worklet/WorkletImpl.cpp",
   "dom/worklet/WorkletImpl.h"
@@ -12,6 +15,8 @@
   "dom/base/test/browser_stealth_language_workers.js": "100644",
   "dom/serviceworkers/StealthServiceWorkerDeclaration.cpp": "100644",
   "dom/serviceworkers/StealthServiceWorkerDeclaration.h": "100644",
+  "dom/workers/StealthContainerTimezone.cpp": "100644",
+  "dom/workers/StealthContainerTimezone.h": "100644",
   "dom/workers/StealthWorkerDeclaration.h": "100644",
   "dom/worklet/StealthWorkletDeclaration.h": "100644"
  },
@@ -19,7 +24,9 @@
   "dom/base/test/browser_stealth_language_workers.js": "6c8d43b1f4e9125fd670430282ce78ab9cba3c6df29865f592c3ba6e6e40b5bb",
   "dom/serviceworkers/StealthServiceWorkerDeclaration.cpp": "eba4826132d444132d11b20dfd8bac630d5dbe285a967e6888104d5cf035afe9",
   "dom/serviceworkers/StealthServiceWorkerDeclaration.h": "669f02f298720dc9ca8f0425d9728c2bd317411c9aa6d5e3649d67100e646787",
-  "dom/workers/StealthWorkerDeclaration.h": "f18eb32e491ccbc63be9e5901b5011c008f578220b28489a207e53ac5bb2fe95",
+  "dom/workers/StealthContainerTimezone.cpp": "c80bfb5bf9944c6764c0c1f8b7040d65b241ed555d680f100e822355b5c4dc9c",
+  "dom/workers/StealthContainerTimezone.h": "efd50b002cd340a3eee77325f118909ae369c92c6db14f2673fc6412ede4f11f",
+  "dom/workers/StealthWorkerDeclaration.h": "11dcfc8fed697fb65543e1bbdb9ac73ce4b91a1417a673480c8b4b6d60a17da0",
   "dom/worklet/StealthWorkletDeclaration.h": "a1f209d915ea1e6b2cebd8c4f334e34fb69ea479acdf4b18abf6ee1edb856aa1"
  },
  "inventory": [
@@ -77,6 +84,40 @@
    }
   },
   {
+   "file": "dom/workers/RuntimeService.cpp",
+   "category": "other",
+   "feature": "worker-locale-timezone",
+   "prefs": [],
+   "added": 3,
+   "removed": 0,
+   "hunks": 3,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "include of StealthContainerTimezone.h; RuntimeService::Init; RuntimeService::Cleanup",
+   "notes": "Hooks calling our own code: the observer of the zones of the containers starts with the runtime service and ends with it (StealthContainerTimezone.cpp).",
+   "verifier": {
+    "changed": [],
+    "why": "Written from the diff against the tag."
+   }
+  },
+  {
+   "file": "dom/workers/RuntimeService.h",
+   "category": "other",
+   "feature": "worker-locale-timezone",
+   "prefs": [],
+   "added": 2,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "class RuntimeService (its friend declarations)",
+   "notes": "One friend declaration of our class StealthContainerTimezone (StealthContainerTimezone.cpp), so a change of the zone of a container reaches the service workers alive of that container.",
+   "verifier": {
+    "changed": [],
+    "why": "Written from the diff against the tag."
+   }
+  },
+  {
    "file": "dom/workers/WorkerPrivate.cpp",
    "category": "spoof",
    "feature": "worker-locale-timezone",
@@ -94,6 +135,23 @@
      "notes"
     ],
     "why": "The WorkerPrivate constructor hunk (@@ -2972) has 6 logic lines, over the 5-line limit for an already-hook."
+   }
+  },
+  {
+   "file": "dom/workers/moz.build",
+   "category": "build",
+   "feature": "worker-locale-timezone",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "UNIFIED_SOURCES of dom/workers",
+   "notes": "Hook registering our own code (StealthContainerTimezone.cpp).",
+   "verifier": {
+    "changed": [],
+    "why": "Written from the diff against the tag."
    }
   },
   {

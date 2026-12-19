@@ -7,6 +7,7 @@
 
 #include "mozilla/StaticMutex.h"
 #include "mozilla/StaticPrefs_juggler.h"
+#include "mozilla/StaticPrefs_stealthfox.h"
 #include "mozilla/ThreadLocal.h"
 #include "mozilla/intl/OSPreferences.h"
 #include "nsAtom.h"
@@ -29,6 +30,110 @@ void OrSessionTimezone(nsAString& aZone) {
     auto declared = StaticPrefs::juggler_timezone_override();
     CopyUTF8toUTF16(*declared, aZone);
   }
+}
+
+// One entry of the containers' zones: "<userContextId>=<IANA zone>".
+struct ContainerZone {
+  uint32_t mUserContextId;
+  nsCString mZone;
+};
+
+// The decimal id of an entry's key: digits only, and a value that fits.
+static bool ParseUserContextId(const nsACString& aKey, uint32_t* aId) {
+  if (aKey.IsEmpty()) {
+    return false;
+  }
+  uint64_t value = 0;
+  for (nsACString::size_type i = 0; i < aKey.Length(); ++i) {
+    const char c = aKey.CharAt(i);
+    if (c < '0' || c > '9') {
+      return false;
+    }
+    value = value * 10 + uint64_t(c - '0');
+    if (value > UINT32_MAX) {
+      return false;
+    }
+  }
+  *aId = uint32_t(value);
+  return true;
+}
+
+// The well-formed entries of the map, in order, the first entry of an id only.
+static void ParseContainerZones(const nsACString& aMap,
+                                nsTArray<ContainerZone>& aEntries) {
+  nsCCharSeparatedTokenizer entries(aMap, ';');
+  while (entries.hasMoreTokens()) {
+    const nsDependentCSubstring entry(entries.nextToken());
+    const int32_t equals = entry.FindChar('=');
+    if (equals <= 0 || size_t(equals) + 1 >= entry.Length()) {
+      continue;
+    }
+    uint32_t id;
+    if (!ParseUserContextId(Substring(entry, 0, equals), &id)) {
+      continue;
+    }
+    bool seen = false;
+    for (const ContainerZone& known : aEntries) {
+      seen |= known.mUserContextId == id;
+    }
+    if (!seen) {
+      aEntries.AppendElement(
+          ContainerZone{id, nsCString(Substring(entry, equals + 1))});
+    }
+  }
+}
+
+bool ContainerTimezone(const nsACString& aMap, uint32_t aUserContextId,
+                       nsAString& aZone) {
+  nsTArray<ContainerZone> entries;
+  ParseContainerZones(aMap, entries);
+  for (const ContainerZone& entry : entries) {
+    if (entry.mUserContextId == aUserContextId) {
+      CopyUTF8toUTF16(entry.mZone, aZone);
+      return true;
+    }
+  }
+  return false;
+}
+
+void ContainerTimezoneChanges(const nsACString& aBefore,
+                              const nsACString& aAfter,
+                              nsTArray<uint32_t>& aChanged) {
+  aChanged.Clear();
+  nsTArray<ContainerZone> before;
+  nsTArray<ContainerZone> after;
+  ParseContainerZones(aBefore, before);
+  ParseContainerZones(aAfter, after);
+  for (const ContainerZone& entry : before) {
+    const ContainerZone* now = nullptr;
+    for (const ContainerZone& candidate : after) {
+      if (candidate.mUserContextId == entry.mUserContextId) {
+        now = &candidate;
+      }
+    }
+    if (!now || !now->mZone.Equals(entry.mZone)) {
+      aChanged.AppendElement(entry.mUserContextId);
+    }
+  }
+  for (const ContainerZone& entry : after) {
+    if (!aChanged.Contains(entry.mUserContextId)) {
+      bool inBefore = false;
+      for (const ContainerZone& candidate : before) {
+        inBefore |= candidate.mUserContextId == entry.mUserContextId;
+      }
+      if (!inBefore) {
+        aChanged.AppendElement(entry.mUserContextId);
+      }
+    }
+  }
+}
+
+void OrContainerTimezone(uint32_t aUserContextId, nsAString& aZone) {
+  if (aZone.IsEmpty()) {
+    auto declared = StaticPrefs::stealthfox_timezone_containers();
+    ContainerTimezone(*declared, aUserContextId, aZone);
+  }
+  OrSessionTimezone(aZone);
 }
 
 void SessionLanguageTag(nsACString& aTag) {

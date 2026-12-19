@@ -4,6 +4,8 @@
 
 #include "StealthTRRRequest.h"
 
+#include "mozilla/Maybe.h"
+#include "mozilla/OriginAttributes.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsDebug.h"
 #include "nsIChannel.h"
@@ -13,8 +15,15 @@ namespace mozilla::net {
 
 bool StealthTRRApplyContext(const nsACString& aOriginSuffix,
                             nsIChannel* aChannel, nsresult* aRv) {
-  *aRv = StealthApplyTRRContextToChannel(
-      aChannel, StealthTRRContextOfSuffix(aOriginSuffix));
+  const Maybe<OriginAttributes> context =
+      StealthTRRContextOfSuffix(aOriginSuffix);
+  // The container of the lookup was removed: its DoH request does not start,
+  // and the lookup ends with the cancellation.
+  if (context && StealthContextIsClosed(context->mUserContextId)) {
+    *aRv = NS_ERROR_ABORT;
+    return true;
+  }
+  *aRv = StealthApplyTRRContextToChannel(aChannel, context);
   NS_ENSURE_SUCCESS(*aRv, true);
   return false;
 }
