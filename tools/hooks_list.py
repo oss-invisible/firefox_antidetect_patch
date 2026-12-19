@@ -64,8 +64,8 @@ on the series' copy of the candidate workflow (platform/ci/src/.github/workflows
 
     gtest:<Suite>.<Name>   the suite is in tools/gtest-suites.json, the one list of the suites the candidate runs
     node:<path>            the node job runs it: <path> matches a glob of a `node --test` line (juggler/tests/*.test.mjs)
-    py:<path>::<name>      some step of a workflow runs the file, or it is a tree python test of the export gate
-                           (modules/libpref/test/test_stealth_*.py)
+    py:<path>::<name>      some step of a workflow runs the file, or it is a tree python test that the job `tree` of checks.yml
+                           collects (modules/libpref/test/test_stealth_*.py, the step "Our python tests of the tree, as junit")
     cargo:<crate>          a step of a workflow runs `cargo test` for the crate (`-p <crate>`, `--package <crate>`, a
                            `--manifest-path` of it, or `--workspace`/`--all`), as the cargo job of cargo-tests.yml does
     wrapper:               the wrapper's own rounds run it: format only
@@ -107,7 +107,7 @@ HAND_FIELDS = ("test", "anchor", "why", "exception", "reason_kind", "untestable"
 PM_APPROVED = "approvato"
 WORKFLOWS = "platform/ci/src/.github/workflows"
 CANDIDATE_WORKFLOW = "release.yml"
-TREE_PY_TESTS = "modules/libpref/test/test_stealth_*.py"       # run by the export gate (tools/export_gate.py)
+TREE_PY_TESTS = "modules/libpref/test/test_stealth_*.py"       # collected by the job `tree` of checks.yml (py_junit.py list)
 GTEST_RE = re.compile(r"\bTEST(?:_[FP])?\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
 GTEST_SUFFIXES = {".cpp", ".cc", ".cxx", ".h", ".hpp"}
 WRAPPER_RE = re.compile(r"^wrapper:[^\s:#]+::\S+$")

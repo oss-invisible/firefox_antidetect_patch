@@ -711,7 +711,7 @@
   "added": "2026-12-13"
  },
  {
-  "test": "tools/tests/test_export_gate_runs_hook_locals.py::test_the_gate_refuses_a_hook_that_passes_a_local_and_leaves_the_checkout_as_it_was",
+  "test": "tools/tests/test_the_round_runs_hook_locals_and_the_verdict_waits_for_it.py::test_the_round_of_the_real_series_runs_hook_locals_and_the_verdict_waits_for_it",
   "os": [
    "linux",
    "windows"
@@ -719,7 +719,12 @@
   "defect": "the export gate did not run `engine.py hook-locals`: a hook that passed a local of Mozilla's function (C16: StealthConnectDisablesRfc1918(ci, ...) in DnsAndConnectSocket.cpp) left a green export and was refused only by the job rebuilds of the candidate (run 49151618710, job 151201201783)",
   "fix": "oss-invisible/firefox_antidetect_patch@b928f9262b03baffc5c3e6e14c85d2d3601c043a",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
-  "added": "2026-12-13"
+  "added": "2026-12-13",
+  "replaced": {
+   "old": "tools/tests/test_export_gate_runs_hook_locals.py::test_the_gate_refuses_a_hook_that_passes_a_local_and_leaves_the_checkout_as_it_was",
+   "why": "the check moved from the export to the job rebuilds of the pull request round, which gate waits for; this test fixes it there",
+   "pr": "oss-invisible/firefox_antidetect_patch#135"
+  }
  },
  {
   "test": "gtest:StealthHandshakeDonePriority.TheCompletionOfADoHConnectionIsServedWhileHighPriorityEventsKeepComing",
@@ -908,7 +913,7 @@
   "added": "2026-12-16"
  },
  {
-  "test": "tools/tests/test_the_export_gate_runs_tools_tests_in_one_process.py::test_no_pytest_command_line_of_tools_asks_for_workers",
+  "test": "tools/tests/test_no_pytest_workers.py::test_no_pytest_command_line_of_tools_asks_for_workers",
   "os": [
    "linux",
    "windows"
@@ -916,7 +921,12 @@
   "defect": "the export gate ran tools/tests with pytest-xdist workers (`python -m pytest -q -n auto ... tools/tests`, tools/export_gate.py), one process per core of the machine that exports, where the series' tests run in one process",
   "fix": "oss-invisible/firefox_antidetect_patch@f2fc304697a18f69570fdfa91f7fe7d9b894d1e8",
   "pr": "oss-invisible/firefox_antidetect_patch#131",
-  "added": "2026-12-17"
+  "added": "2026-12-17",
+  "replaced": {
+   "old": "tools/tests/test_the_export_gate_runs_tools_tests_in_one_process.py::test_no_pytest_command_line_of_tools_asks_for_workers",
+   "why": "the export gate that ran tools/tests is gone; the test that no command line of tools/ asks pytest for workers stays, in a file of its own",
+   "pr": "oss-invisible/firefox_antidetect_patch#135"
+  }
  },
  {
   "test": "node:juggler/tests/trr_follows_the_proxies_present.test.mjs",
@@ -950,5 +960,38 @@
   "fix": "oss-invisible/firefox_antidetect_patch@0ca4b7ae2e2b2786a8d0500fd702d508c5318589",
   "pr": "oss-invisible/firefox_antidetect_patch#133",
   "added": "2026-12-18"
+ },
+ {
+  "test": "tools/tests/test_export_runs_no_test.py::test_the_export_command_writes_once_and_starts_no_test_runner",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`engine.py export` ran tests and checks on the machine that exports (tools/export_gate.py: the Juggler's node tests, the series' pytest and `engine.py check`, hook-locals, births, the cargo floors, the CI scripts' tests, the export commit names) before it wrote anything, and refused to write while one was red, though every one of them runs in the round of the pushed branch or pull request: a test outside GitHub, and an export that needed a Node, a worktree of the whole tree and a quarter of an hour",
+  "fix": "oss-invisible/firefox_antidetect_patch@a74be7bbdb5a28b83da51c7a24090b151b115d82",
+  "pr": "oss-invisible/firefox_antidetect_patch#135",
+  "added": "2026-12-18"
+ },
+ {
+  "test": "tools/tests/test_hook_locals_command_reads_the_tag.py::test_a_tag_the_source_does_not_have_is_red_not_a_pass",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "hook-locals read every function of Mozilla as absent when the tag was not in the source and passed every hook; the export gate refused that and the round's command did not",
+  "fix": "oss-invisible/firefox_antidetect_patch@dee964d9e95e6e0e67a9181415f6bad7334207fe",
+  "pr": "oss-invisible/firefox_antidetect_patch#135",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "tools/tests/test_export_writes_the_series.py::test_an_export_that_stops_after_it_began_to_write_says_the_checkout_is_written_in_part_and_how_to_take_it_back",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "`engine.py export` wrote straight into the checkout, and a stop after its first write left the folders, SERIES and UPSTREAM.json written in part without a word about it, where the gate it replaced wrote into a copy that was thrown away on a stop",
+  "fix": "oss-invisible/firefox_antidetect_patch@c12e1b3035e55735c819dbcd103b2d5a9d75db78",
+  "pr": "oss-invisible/firefox_antidetect_patch#135",
+  "added": "2026-12-19"
  }
 ]

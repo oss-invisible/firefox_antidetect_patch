@@ -3,9 +3,8 @@
 This repository is a Firefox engine kept as a patch series on a Mozilla tag: one folder per feature,
 applied in the order of `SERIES`. The tag and the source branch are in `UPSTREAM.json`.
 The series is exported from a Firefox repository (the source repository: `--source`, or the
-environment variable `FIREFOX_SOURCE`) and rebuilt on the tag by `verify` and by CI. `export`
-also needs `ENGINE_NODE_GATE_TREE` (a worktree of the source repository for its test gate) and
-Node (`ENGINE_NODE` or the PATH).
+environment variable `FIREFOX_SOURCE`) and rebuilt on the tag by `verify` and by CI. `export` runs no
+test and no check: the round of the pushed branch runs them (series-01).
 A folder with a `CLOSED.json` owns one directory of the tree (its `dest`) whose files are in a
 private repository, pinned by commit and hash. A command given those files (`--closed <dest>=<dir>`)
 rebuilds the whole tree; one not given them rebuilds the tree without that directory and prints

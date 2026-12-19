@@ -1844,6 +1844,14 @@ def git_base_reader(source, tag: str):
     return read
 
 
+def tag_in_source(source, tag: str) -> bool:
+    """True when `tag` names a commit in the repository `source` (`git -C <source> rev-parse --verify --quiet <tag>^{commit}`, exit 0); False for an empty tag."""
+    import subprocess
+    if not tag:
+        return False
+    return subprocess.run(["git", "-C", str(source), "rev-parse", "--verify", "--quiet", "%s^{commit}" % tag], capture_output=True).returncode == 0
+
+
 def analyse_locals(folder: str, text: str, base=None) -> list:
     """C16 of one hooks.patch: every hook that is not an anchor (nor a registration, member or shadow) and passes a local of
     Mozilla's function. The locals are read from the lines the hunks show of the function; with `base` (a function from a
