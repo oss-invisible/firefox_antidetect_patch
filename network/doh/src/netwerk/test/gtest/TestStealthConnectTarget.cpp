@@ -732,10 +732,12 @@ TEST(StealthConnectTarget, ATransactionTheManagerRefusesIsClosedAndTheOthersAreN
 // the socket thread of Mozilla runs the events in the order they came, and a speculative connection that reached the guard first made its
 // connection first. The state is set to "resolving" as the guard does when the lookup runs, with no lookup and no network. The controls: a
 // failed lookup answers all three, in the same order, with its error (the transaction is closed, the speculative connections are given
-// it), and the list is empty after.
+// it), and the list is empty after. Context 0 has an HTTP road in network.trr.stealth.roads: a connection with no road is the direct line,
+// which holds nothing.
 TEST(StealthConnectTarget, TheEndOfTheLookupResumesWhatWaitsInTheOrderItReachedTheGuard)
 {
   Kit k;
+  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,port80,v4"_ns);
   for (nsresult lookup : {NS_OK, NS_ERROR_UNKNOWN_HOST}) {
     nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
     ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
@@ -805,10 +807,12 @@ TEST(StealthConnectTarget, WhatWaitsForTheLookupIsRelocatedByItsMoveConstructor)
 // enough to sit in the buffer of the std::function, which is the case of the crash. On the old code on Windows the call of the first
 // function after the growth is an access violation (SEH 0xc0000005): the pointer inside it points to the freed buffer. On Linux
 // (libstdc++ keeps no such pointer) it is green on the old code too: the row of the registry of regressions is the test above, this one
-// proves the effect.
+// proves the effect. Context 0 has an HTTP road in network.trr.stealth.roads: a connection with no road is the direct line, which holds
+// nothing.
 TEST(StealthConnectTarget, FiveSpeculativeConnectionsHeldForOneLookupAreEachAnsweredOnceInOrderAfterTheListGrew)
 {
   Kit k;
+  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,port80,v4"_ns);
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
   ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
   nsTArray<std::pair<size_t, nsresult>> calls;

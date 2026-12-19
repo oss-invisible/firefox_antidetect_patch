@@ -616,7 +616,7 @@ TEST(TestStealthSessionResolver, AMalformedRegistrySendsNoLookupToTheSystemResol
       "06=socks5,name,address,port80,v4,v6",
       "6=socks5,name,address,port80,v4,v6,x",
       ";;6=socks5,name,address,port80,v4,v6;",
-      "6=socks5,v4;7=socks5,name,address,port80,v4,v6",
+      "6=socks5;7=socks5,name,address,port80,v4,v6",
       "6=socks5,name,address,port80,v4,v6;6=socks5,name,address,port80,v4,v6",
       "garbage;06=socks5,name,address,port80,v4,v6",
       "0=socks5,name,address,port80,v4,v6; 6=socks5,name,address,port80,v4,v6",
