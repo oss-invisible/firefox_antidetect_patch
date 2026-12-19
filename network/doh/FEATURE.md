@@ -36,7 +36,7 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
 - Behind an http or https proxy the tunnel goes to the address the browser resolved. A name is resolved by DoH through the proxy of the
   context (as a SOCKS proxy is already sent the address), and the CONNECT of the two tunnels a session has (HTTP/1.1, HTTP/2) names that address
   instead of the name, so the proxy resolves nothing of its own and the page's connection cannot end on an address the DoH answer does not
-  have. The address is kept in the connection info (`StealthConnectLiteral` in `nsHttpConnectionInfo`: state, address, and one list of what is held for the lookup, the transactions and the speculative connections in the order they reached the guard),
+  have. The address is kept in the connection info (`StealthConnectLiteral` in `nsHttpConnectionInfo`: state, address, and one list of what is held for the lookup, the transactions and the speculative connections in the order they reached the guard (the speculative ones only on a road that sends an address)),
   outside the hash key and the IPC; a clone made after a finished lookup keeps it (`StealthConnectCarryLiteral` in `nsHttpConnectionInfo::Clone`,
   one anchor: a transaction told to leave HTTP/2 replaces its connection info by a clone). The first statement of
   `nsHttpConnectionMgr::ProcessNewTransaction` (`StealthConnectTargetPending`) holds a transaction whose CONNECT must name an address until the
@@ -58,12 +58,11 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
   its HTTP/2 `:authority` has no brackets, as in Mozilla's Firefox (Mozilla's own defect, not ours to fix: port-08). The HTTP/3 tunnel (`Http3StreamTunnel::TryActivating`) is not hooked: only a proxy of the type `masque` opens one
   (`mIsHttp3ProxyConnection` is true only for it, `nsHttpConnectionInfo.cpp`), and a session never has one, because the protocol of Juggler admits
   only `http`, `https`, `socks` and `socks4` for `setBrowserProxy` and `setContextProxy`; a node test fixes that reason and is red the day it changes.
-  A speculative connection to a name behind such a proxy waits for the same lookup
-  (`StealthConnectSpeculationPending`, first statement of `DoSpeculativeConnectionInternal`), on the list of the transactions (`StealthConnectHoldSpeculation`), so one that reached the guard before a transaction is resumed before it, as the socket thread of Mozilla runs its events in the order they came; it is made again through `DoSpeculativeConnection`
-  once the address is in the connection info; a lookup that fails lets it drop, on every road (the transactions that wait beside it are resumed on a
-  road that sends the name, and it is given the error). Open defect: on a road that sends the name, a lookup without an answer delays the CONNECT by the
+  On a road that sends an address, a speculative connection to a name behind such a proxy waits for the same lookup
+  (`StealthConnectSpeculationPending`, first statement of `DoSpeculativeConnectionInternal`; `StealthConnectHoldSpeculation`), on the list of the transactions, so one that reached the guard before a transaction is resumed before it, as the socket thread of Mozilla runs its events in the order they came, and is made again through `DoSpeculativeConnection`
+  once the address is in the connection info. A lookup that fails lets it drop; a fallback connection (HTTP/3) is given its callback (`InvokeCallback`, as Mozilla's own code gives it when the connection cannot be made: `nsHttpConnectionMgr.cpp`, `DoSpeculativeConnectionInternal`), so the transaction waiting on it falls back. On a road that sends the name a speculative connection (preconnect or fallback) is not held: it goes on at once and its CONNECT names the origin; only transactions wait for the lookup. Open defect: on a road that sends the name, a lookup without an answer delays the CONNECT by the
   duration of the lookup (a DoH host that breaks TLS: a fast failure plus one retry; a DoH host that never answers: up to the TRR-only request timeout,
-  30 s), where the retail makes no lookup; not seen on a real proxy, not measured. The DoH server is not resolved by DoH (it would wait for itself): its
+  30 s), where the retail makes no lookup; the delay is the transactions' only, a speculative connection does not wait for it; not seen on a real proxy, not measured. The DoH server is not resolved by DoH (it would wait for itself): its
   CONNECT goes to `network.trr.bootstrapAddr` when `TRRService::MaybeBootstrap` has one for it and the value is an address, and names the server
   otherwise. What stays the name: the origin of the connection info (`Origin()`), the SNI and the certificate check, the Host of the request
   inside the tunnel, the port. Behind an http or https proxy of the session every request is a tunnel, a plain-text http:// one too: Juggler sets
@@ -113,8 +112,8 @@ tell the proxy to resolve the host (the browser resolves the name and connects t
   Mozilla refuses a speculative connection to a local address (10/8, 172.16/12, 192.168/16, link local, unique local). Here the ban judges the site,
   never the proxy, as it does for a user at the exit of the proxy: `nsHttpConnectionInfo::HostIsLocalIPLiteral` tests the origin
   (`StealthConnectSiteHost`), the socket to an HTTP or HTTPS proxy does not get `DISABLE_RFC1918` (`StealthConnectDisablesRfc1918`: its peer is the
-  proxy), and a tunnel whose resolved literal is a local address drops in `StealthConnectSpeculationPending` (`StealthConnectLiteralIsRefused`). Through
-  a SOCKS proxy the socket keeps the flag, because the address it holds is the site's. `allow1918` is raised for no one. The DoH server follows the same rule.
+  proxy), and a tunnel whose resolved literal is a local address drops in `StealthConnectSpeculationPending` (`StealthConnectLiteralIsRefused`).
+  `DISABLE_RFC1918` judges an address. Where the socket has one (no proxy, or SOCKS that does not resolve the host) Mozilla's value stays; behind a SOCKS proxy that is sent the name (`TRANSPARENT_PROXY_RESOLVES_HOST`, SOCKS4 too) the socket has none (Mozilla gives it the placeholder 0.0.0.0, which counts as local), the proxy resolves the name and no address of the user's network is in play, so no speculative socket (preconnect or HTTP/3 fallback connection) gets the flag there (`StealthConnectDisablesRfc1918`). `allow1918` is raised for no one. The DoH server follows the same rule.
 - Fail closed. A DoH request whose proxy lookup fails or cannot start ends with an error (`StealthTRRProxyFailure`) instead of
   failing over to DIRECT, which would send the name from the machine's own address. A cancellation keeps its own code.
 - One retry of a failed DoH lookup. A lookup of the session (TRR only, no server of its own, a context with a proxy: `StealthSessionContextOfLookup`, StealthSessionResolver.cpp:238-256, the one predicate the order of the record below shares), on its first attempt,
@@ -297,7 +296,7 @@ Every hook is one line with the marker, in a form of the contract; HOOKS.json li
   `nsHttpConnectionInfo.cpp` has one anchor in `Clone`, `StealthConnectCarryLiteral(this, clone);`, after Mozilla's last copy of a field and before its
   `MOZ_ASSERT(clone->Equals(this))`, and one rewritten line in `HostIsLocalIPLiteral`, where `StealthConnectSiteHost(this, ...)` wraps Mozilla's
   expression; `DnsAndConnectSocket.cpp` has an include and one rewritten line in `SetupStreams`, where `StealthConnectDisablesRfc1918(ci, ...)` wraps
-  the condition of `DISABLE_RFC1918`; `nsHttpConnectionMgr.cpp` has an include and two guards, the first statement of `ProcessNewTransaction` and of
+  the condition of `DISABLE_RFC1918` (the flag: false for an HTTP or HTTPS proxy and for a SOCKS proxy sent the name (no address to judge), Mozilla's value otherwise); `nsHttpConnectionMgr.cpp` has an include and two guards, the first statement of `ProcessNewTransaction` and of
   `DoSpeculativeConnectionInternal`; `moz.build` lists `StealthConnectTarget.cpp`. Our source is `netwerk/protocol/http/StealthConnectTarget.{h,cpp}`.
 - `dom/media/webrtc/transport/nriceresolver.{h,cpp}`, `dom/media/webrtc/jsapi/MediaTransportHandler.cpp`: the resolver's origin attributes (the member after `vtbl_`, the two
   declarations of its accessors, defined in our file) and `StealthIceResolverSetContext(mDNSResolver, aProxyConfig);` after Mozilla's check of the ICE context in `SetProxyConfig`; the

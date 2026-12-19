@@ -465,7 +465,7 @@
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "DnsAndConnectSocket::TransportSetup::SetupStreams (the condition of DISABLE_RFC1918)",
-   "notes": "The socket to an HTTP or HTTPS proxy is not refused for the address of the proxy: the ban on local addresses of a speculative connection judges the site (StealthConnectDisablesRfc1918 wraps Mozilla's condition). Through a SOCKS proxy the flag stays, because the address of the socket is the site's."
+   "notes": "The socket to an HTTP or HTTPS proxy is not refused for the address of the proxy: the ban on local addresses of a speculative connection judges the site (StealthConnectDisablesRfc1918 wraps Mozilla's condition). A SOCKS socket keeps the flag where it holds the site's address; behind a SOCKS proxy sent the name it holds the placeholder 0.0.0.0 and gets none."
   },
   {
    "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
@@ -607,7 +607,7 @@
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "include of StealthConnectTarget.h; nsHttpConnectionMgr::ProcessNewTransaction (first statement after the checks); nsHttpConnectionMgr::DoSpeculativeConnectionInternal",
-   "notes": "A transaction behind an http or https proxy to a name is held until the browser has resolved the name over DoH through that proxy, then given back to the manager (StealthConnectTargetPending); a speculative connection to a name waits for the same lookup and is made again to the address (StealthConnectSpeculationPending). Two guards."
+   "notes": "A transaction behind an http or https proxy to a name is held until the browser has resolved the name over DoH through that proxy, then given back to the manager (StealthConnectTargetPending); a speculative connection to a name waits for the same lookup and is made again to the address, on a road that sends an address; on a road that sends the name it is not held (StealthConnectSpeculationPending). Two guards."
   },
   {
    "file": "netwerk/test/moz.build",
