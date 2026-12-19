@@ -33,6 +33,9 @@ class nsProxyInfo;
 // The road carries HTTP/3: a SOCKS5 proxy only with CARRIES_COHERENT_UDP (the road's `udp: whole`); any other proxy, direct or none: aMozilla.
 bool StealthRoadCarriesHttp3(nsProxyInfo* aPi, bool aMozilla);
 
+// The entry of StealthRoadCarriesHttp3 for a caller that holds the nsIProxyInfo* of its own parameter: it converts it as Mozilla does (do_QueryInterface) and reads the one predicate.
+bool StealthRoadCarriesHttp3Of(nsIProxyInfo* aProxyInfo, bool aMozilla);
+
 // The same truth, for a statement that says "HTTP/3 is blocked by the proxy" (TRRServiceChannel::SetupTransaction): aMozilla is Mozilla's
 // "blocked", the answer is the negation of StealthRoadCarriesHttp3 for the negated Mozilla value.
 bool StealthRoadBlocksHttp3(nsProxyInfo* aPi, bool aMozilla);

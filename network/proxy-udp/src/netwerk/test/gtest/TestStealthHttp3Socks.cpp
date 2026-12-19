@@ -86,6 +86,28 @@ TEST(StealthHttp3Socks, RoadCarriesHttp3OnlyWhenTheSocks5ProxyCarriesCoherentUdp
   EXPECT_FALSE(StealthRoadCarriesHttp3(k.Proxy("socks4", kWhole), false));
 }
 
+// TRRServiceBase::CreateConnInfoHelper holds an nsIProxyInfo*: the entry gives, for every proxy info, the answer of the predicate with
+// Mozilla's own expression (`pi ? pi->IsDirect() : true`).
+TEST(StealthHttp3Socks, RoadCarriesHttp3OfTheNsIProxyInfo)
+{
+  Kit k;
+  auto of = [](nsProxyInfo* aPi) { return StealthRoadCarriesHttp3Of(static_cast<nsIProxyInfo*>(aPi), aPi ? aPi->IsDirect() : true); };
+  auto predicate = [](nsProxyInfo* aPi) { return StealthRoadCarriesHttp3(aPi, aPi ? aPi->IsDirect() : true); };
+  nsProxyInfo* whole = k.Proxy("socks", kWhole);
+  nsProxyInfo* noUdp = k.Proxy("socks");
+  nsProxyInfo* direct = k.Proxy("direct");
+  nsProxyInfo* http = k.Proxy("http");
+  EXPECT_TRUE(of(whole));
+  EXPECT_FALSE(of(noUdp)) << "a road with no UDP does not carry HTTP/3";
+  // The controls: Mozilla's own answer for a direct proxy, no proxy info and an HTTP proxy.
+  EXPECT_TRUE(of(direct));
+  EXPECT_TRUE(of(nullptr));
+  EXPECT_FALSE(of(http));
+  for (nsProxyInfo* pi : {whole, noUdp, direct, http, static_cast<nsProxyInfo*>(nullptr)}) {
+    EXPECT_EQ(of(pi), predicate(pi));
+  }
+}
+
 // TRRServiceChannel::SetupTransaction sets NS_HTTP_DISALLOW_HTTP3 for a connection info "behind a proxy that is not direct": with the
 // statement's own `useNonDirectProxy` as Mozilla's answer, the DoH channel is blocked behind a SOCKS5 proxy with no UDP and not behind
 // one that carries it. TRRServiceBase::CreateConnInfoHelper reads the same predicate (TestStealthConnectTarget.cpp).
