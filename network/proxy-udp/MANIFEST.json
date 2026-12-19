@@ -88,7 +88,7 @@
   "netwerk/socket/StealthPcUdpRoad.h": "e833b63f9f9cfadaa8322113e447b56b8e7d3d99b6e4b9a44099618f0d5fbfa3",
   "netwerk/socket/nsSOCKSUDPIOLayer.cpp": "669e6e4be102e6aa3d59d33b10c2d1f362755877ebd74ec4df0129593b683afe",
   "netwerk/socket/nsSOCKSUDPIOLayer.h": "bfa099979b0df973d84641ddd8a63f9edb2a8e1c7d61cda29d18cebb9e3e1274",
-  "netwerk/test/gtest/TestStealthHttp3Socks.cpp": "cad0b04ffb696f6f369efefd09c58ab75ed663d7ab7aeb589dcd2a4117464f69",
+  "netwerk/test/gtest/TestStealthHttp3Socks.cpp": "67a17d02beab6b241b8bfb325f83ccd1ef3454f79ead4ae3e60456b3ed779f57",
   "netwerk/test/gtest/TestStealthLookupLoadInfo.cpp": "8a88abb11e08b2c00e7db5632c9b1d1fa9165314e1a7085ffdd4221c49f21140",
   "toolkit/xre/StealthIcePrefs.cpp": "33122bd89115328ea26f9fd01a16f6566d355a3e8f7ef9584e2122c09a4ecf0e",
   "toolkit/xre/StealthIcePrefs.h": "e078c0c005a9a2ae94d18960149a284e5c3deee0d9ca16a4c1f788a71c4ec9d3"
