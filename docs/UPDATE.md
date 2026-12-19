@@ -139,7 +139,7 @@ python tools/births.py --repo <source> --rev port/$NEW
 | `GONE` | A ledger entry with no site | `--prune` |
 | `INVALID` | An entry that breaks the grammar, or a `hooked` verdict whose hook is gone | Fix the entry or restore the hook |
 
-The `tag` of the ledger is derived by `births.py` from `mozilla_tag` of `UPSTREAM.json`; no step types it. Exit 0 is clean, 1 is a problem, 2 means only open items (`fix`) remain. `port` runs it at its end on the branch, and the step `The birth points of a request, against the ledger` of the job `rebuilds` of `checks.yml` runs it on every pushed branch. Read its list, and write the ledger with `--skeleton`, `--accept-changed` and `--prune`.
+The `tag` of the ledger is derived by `births.py` from `mozilla_tag` of `UPSTREAM.json`; no step types it. Exit 0 is clean, 1 is a problem, 2 means only open items (`fix`) remain. `port` runs it at its end on the branch, and the step `The birth points of a request, against the ledger` of the job `rebuilds` of `checks.yml` runs it on every pull request and every push to main. Read its list, and write the ledger with `--skeleton`, `--accept-changed` and `--prune`.
 
 The birth scan of the job `rebuilds` must be green on the series pull request ([port-03](decisions/port-03-births-ledger.md)).
 
