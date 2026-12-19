@@ -23,6 +23,7 @@ SOURCES += ["TestStealthConnectTarget.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthRouteOfAConnection.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthHandshakeDonePriority.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthTunnelSpeculation.cpp"]  # STEALTH-HOOK(network/doh)
+SOURCES += ["TestStealthTRRWarm.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthRoute.cpp"]  # STEALTH-HOOK(network/route)
 
 # TestJugglerBodyTee.cpp tests the copy of a response body that Juggler keeps (juggler/bodytee), through its C++ side. It is
