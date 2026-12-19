@@ -5,6 +5,7 @@
 #include "StealthHttp3Socks.h"
 
 #include "Http3ConnectUDPStream.h"
+#include "nsCOMPtr.h"
 #include "nsHttpConnectionInfo.h"
 #include "nsIProxyInfo.h"
 #include "nsIUDPSocket.h"
@@ -22,6 +23,12 @@ bool StealthRoadCarriesHttp3(nsProxyInfo* aPi, bool aMozilla) {
     return !!(aPi->Flags() & nsIProxyInfo::CARRIES_COHERENT_UDP);
   }
   return aMozilla;
+}
+
+// The nsIProxyInfo* entry of the one predicate: the same conversion as Mozilla's (TRRServiceBase::CreateConnInfoHelper), then StealthRoadCarriesHttp3.
+bool StealthRoadCarriesHttp3Of(nsIProxyInfo* aProxyInfo, bool aMozilla) {
+  nsCOMPtr<nsProxyInfo> pi = do_QueryInterface(aProxyInfo);
+  return StealthRoadCarriesHttp3(pi, aMozilla);
 }
 
 bool StealthRoadBlocksHttp3(nsProxyInfo* aPi, bool aMozilla) { return !StealthRoadCarriesHttp3(aPi, !aMozilla); }

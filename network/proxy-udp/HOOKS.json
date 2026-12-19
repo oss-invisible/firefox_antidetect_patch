@@ -295,7 +295,7 @@
   "function": "already_AddRefed<nsHttpConnectionInfo> TRRServiceBase::CreateConnInfoHelper(",
   "kind": "rewrite",
   "form": "wrap-expression",
-  "line": "  bool http3Allowed = StealthRoadCarriesHttp3(proxyInfo, proxyInfo ? proxyInfo->IsDirect() : true);  // STEALTH-HOOK(network/proxy-udp)",
+  "line": "  bool http3Allowed = StealthRoadCarriesHttp3Of(aProxyInfo, proxyInfo ? proxyInfo->IsDirect() : true);  // STEALTH-HOOK(network/proxy-udp)",
   "removed": "  bool http3Allowed = proxyInfo ? proxyInfo->IsDirect() : true;",
   "test": "gtest:StealthConnectTarget.TheDoHServerHasHttp3BehindASocks5RoadThatCarriesUdpOnly"
  },

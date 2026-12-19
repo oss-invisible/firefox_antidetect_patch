@@ -303,7 +303,7 @@ index 33deecc4b4c4d8e46c2bedf1261aeafd6541b47b..e9b0f9aafa86c911aeec05189bf0a583
    nsCOMPtr<nsIUDPSocketListener> mListener MOZ_GUARDED_BY(mLock);
    nsCOMPtr<nsIUDPSocketSyncListener> mSyncListener;
 diff --git a/netwerk/dns/TRRServiceBase.cpp b/netwerk/dns/TRRServiceBase.cpp
-index 1be5e5cd6d0a090463cd1788a5997011e81dabe5..32b99be1215f1fec57e0a5b7d0e9b913a60d62ba 100644
+index 1be5e5cd6d0a090463cd1788a5997011e81dabe5..52fc0b10b0458256ea4c9c120d1c67d230c68ce8 100644
 --- a/netwerk/dns/TRRServiceBase.cpp
 +++ b/netwerk/dns/TRRServiceBase.cpp
 @@ -19,6 +19,8 @@
@@ -320,7 +320,7 @@ index 1be5e5cd6d0a090463cd1788a5997011e81dabe5..32b99be1215f1fec57e0a5b7d0e9b913
        host, port, ""_ns, username, proxyInfo, OriginAttributes(), isHttps);
    bool http2Allowed = !gHttpHandler->IsHttp2Excluded(connInfo);
 -  bool http3Allowed = proxyInfo ? proxyInfo->IsDirect() : true;
-+  bool http3Allowed = StealthRoadCarriesHttp3(proxyInfo, proxyInfo ? proxyInfo->IsDirect() : true);  // STEALTH-HOOK(network/proxy-udp)
++  bool http3Allowed = StealthRoadCarriesHttp3Of(aProxyInfo, proxyInfo ? proxyInfo->IsDirect() : true);  // STEALTH-HOOK(network/proxy-udp)
  
    RefPtr<AltSvcMapping> mapping;
    if ((http2Allowed || http3Allowed) &&
