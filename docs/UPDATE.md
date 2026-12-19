@@ -13,7 +13,7 @@ Rules behind it: [port-01](decisions/port-01-one-run.md), [port-02](decisions/po
 | Layer | Breaks when | You learn it from |
 |---|---|---|
 | Hooks (`hooks.patch`) | Mozilla changed the lines next to ours, or removed the code | `port`: the list of conflicts |
-| Function wraps and our own code that calls Mozilla APIs | A renamed body (`<Name>_Mozilla`) or a Mozilla function we call changed its signature | `prebuild` (seconds), then the compile-only candidate |
+| Function wraps and our own code that calls Mozilla APIs | A renamed body (`<Name>_Mozilla`) or a Mozilla function we call changed its signature | The step `Pre-build static checks (prebuild)` of the job `rebuilds` of `checks.yml` (seconds), then the compile-only candidate |
 | Backports of a Mozilla commit | The tag already contains the commit | `port`, and `check --against <NEW>` |
 | Vendored backports (`third_party/rust/`) | Mozilla vendors another revision, or regenerated a checksum | `check` (the vendored revision is no longer in the patch), then `port`, which replays the commits |
 | Behaviour | A hook applies and compiles, but the value is now born somewhere else | The hook's own test, which has a negative control (`HOOKS.json`, rule [hook-04](decisions/hook-04-one-test-per-hook.md)) |
@@ -96,10 +96,9 @@ python tools/engine.py range-diff --source <tags-repo> --old-series origin/main 
 python tools/engine.py hook-debt
 python tools/engine.py shrink-budget
 python tools/engine.py check --source <source> --against $NEW
-python -m pytest -q tools/tests
 ```
 
-- `export` writes the series and runs no test and no check ([series-01](decisions/series-01-export-is-the-only-writer.md)); the round of the pushed branch runs them, and its red names the rule. A text only a later step can write (the empty `anchor`, `notes` or `hookable` of an inventory record the export derived, the churn rows of a hunk it moved) is red in `check` until it is written: fill the fields by hand, and run `python tools/churn.py --source <source> --write`.
+- `export` writes the series and runs no test and no check ([series-01](decisions/series-01-export-is-the-only-writer.md)); the round of the pushed branch runs them, and its red names the rule. The job `rules` of `checks.yml` runs `tools/tests` and `check` on the commit. A text only a later step can write (the empty `anchor`, `notes` or `hookable` of an inventory record the export derived, the churn rows of a hunk it moved) is red in `check` until it is written: fill the fields by hand, and run `python tools/churn.py --source <source> --write`.
 - `verify` must print `identical`.
 - `range-diff --write` writes `ports/range-diff.txt`, the one file that says what the port did to every folder ([series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md)). Run it after `export`. `<tags-repo>` is a directory of its own that `--fetch` makes a partial clone of Mozilla's repository in, or `<source>` when it already has both tags (then without `--fetch`). Read it before the pull request: a `!` is a layer whose patch changed (the diff of the patches is under it), `<` and `>` a layer that went or came.
 - `churn.py --write` recomputes `tools/churn.json` for `mozilla_tag` (now `NEW`); commit the file ([port-07](decisions/port-07-quiet-anchors.md)). `<source>` needs the 9 tags (`FIREFOX_<N-8>_0_RELEASE` to `NEW`); a missing one is named with the `git fetch --depth 1` that adds it. Then place every moved hook at the quietest anchor its form allows, `churn.py --write` again, and read the band: a hunk in it needs `quiet_anchor_why`. Expect every `deferred` reason of the old port to be red (rule C18): move the hook there, or replace it with an `only-place` reason.
@@ -108,11 +107,7 @@ python -m pytest -q tools/tests
 
 ## 6. Before any build: `prebuild`
 
-```
-python tools/prebuild.py --source <source> --head port/$NEW
-```
-
-It answers in seconds, from git objects, with no checkout and no compiler, what a failed build says an hour later. `--tag` defaults to `mozilla_tag`, so run it after step 5. One line per problem: `FAIL <where>: <what>; <how to fix>`, or `WARN <where>: cannot tell: <what>` where the text does not decide, or `NOTE <where>: cannot tell: <what>` where checks 10 and 11 cannot see a case (neither changes the exit code). Exit code 1 if any FAIL.
+The step `Pre-build static checks (prebuild)` of the job `rebuilds` of `checks.yml` runs `tools/prebuild.py` on every pull request and every push to main. It answers in seconds, from git objects, with no checkout and no compiler, what a failed build says an hour later. `--tag` defaults to `mozilla_tag`, so it follows the export of step 5. One line per problem: `FAIL <where>: <what>; <how to fix>`, or `WARN <where>: cannot tell: <what>` where the text does not decide, or `NOTE <where>: cannot tell: <what>` where checks 10 and 11 cannot see a case (neither changes the exit code). Exit code 1 if any FAIL.
 
 | Check | What it proves |
 |---|---|
@@ -128,7 +123,7 @@ It answers in seconds, from git objects, with no checkout and no compiler, what 
 
 Checks 4, 5 and 8 (`--base`) compare the head with a branch on the same tag, the form of a rework between two exports. Across two tags they would list everything Mozilla changed, so leave `--base` out. Fix a FAIL in our own files; the hook stays one line.
 
-## 7. Births, before the pull request
+## 7. Births
 
 ```
 python tools/births.py --repo <source> --rev port/$NEW
@@ -144,9 +139,9 @@ python tools/births.py --repo <source> --rev port/$NEW
 | `GONE` | A ledger entry with no site | `--prune` |
 | `INVALID` | An entry that breaks the grammar, or a `hooked` verdict whose hook is gone | Fix the entry or restore the hook |
 
-The `tag` of the ledger is derived by `births.py` from `mozilla_tag` of `UPSTREAM.json`; no step types it. Exit 0 is clean, 1 is a problem, 2 means only open items (`fix`) remain. `port` ran it on a branch that still had conflict markers, so run it now.
+The `tag` of the ledger is derived by `births.py` from `mozilla_tag` of `UPSTREAM.json`; no step types it. Exit 0 is clean, 1 is a problem, 2 means only open items (`fix`) remain. `port` runs it at its end on the branch, and the step `The birth points of a request, against the ledger` of the job `rebuilds` of `checks.yml` runs it on every pull request and every push to main. Read its list, and write the ledger with `--skeleton`, `--accept-changed` and `--prune`.
 
-The ledger must be green before the series pull request is opened ([port-03](decisions/port-03-births-ledger.md)).
+The birth scan of the job `rebuilds` must be green on the series pull request ([port-03](decisions/port-03-births-ledger.md)).
 
 ## 8. The compile-only candidate
 
