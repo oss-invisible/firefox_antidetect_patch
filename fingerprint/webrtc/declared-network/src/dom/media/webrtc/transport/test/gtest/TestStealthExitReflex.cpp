@@ -14,10 +14,14 @@
 //   the deposit      the IPv6 address last observed on an exit; an IPv4 address and `::` are ignored; exits are apart;
 //   the host address with a reflex, the host IPv6 address of the list is the reflex of the exit of the PeerConnection (direct
 //                    road, or the pool of its SOCKS5 relay), and the filter judges that address;
+//   the road         whether the list has an IPv6 host address is a fact of the road of the context of the PeerConnection, not of
+//                    the launch's list: a road with IPv6 gives the list the address of its exit when the launch declared none, a road
+//                    without IPv6 takes it away when the launch declared one, and a context with no road of its own follows the launch;
 //   no IPv6 host     without a reflex, in a context that has no IPv6 and on an exit that carries no UDP the list has no IPv6
 //                    entry: the PeerConnection is IPv4 only;
 //   the srflx hook   an IPv6 address a STUN binding answered updates the deposit of the exit of its context; an IPv4 one never.
-// Red on the old code: the IPv6 host address was the exit's /64 prefix and an identifier drawn at random, whatever the exit.
+// Red on the old code: the IPv6 host address was the exit's /64 prefix and an identifier drawn at random, whatever the exit; and a
+// context whose road has IPv6 had no IPv6 host address when the launch declared none (the placeholder was only ever taken away).
 //
 // The hook line in nr_ice_srvrflx_stun_finished_cb is run by nICEr's own callback of a real gathering in TestStealthExitStunBinding.cpp
 // (StealthDeclaredNetwork.TheIPv6AddressTheBindingOfARealGatheringAnsweredIsTheExitsAndTheNextGatheringsHostAddress); the test of the srflx
@@ -47,6 +51,7 @@
 #include "nr_stealth_addrs.h"
 // clang-format on
 
+#include "StealthExitFamily.h"
 #include "StealthExitReflex.h"
 #include "StealthPcUdpProxy.h"
 #include "StealthTestProxyKit.h"
@@ -64,6 +69,7 @@ namespace mozilla {
 namespace {
 
 const char kDual[] = "v4=192.168.1.23;v6=1";
+const char kV4Only[] = "v4=192.168.1.23;v6=0";
 const char kV4[] = "192.168.1.23";
 const char kExitV6[] = "2a01:e0a:1f2:3450:1c5a:3790:e24b:8d1";
 const char kOtherV6[] = "2606:4700:4700::1111";
@@ -128,6 +134,15 @@ class ContextWithOrWithoutIPv6 {
   explicit ContextWithOrWithoutIPv6(bool aHasIPv6) {
     EXPECT_EQ(NS_OK, Preferences::SetCString("network.trr.stealth.roads", aHasIPv6 ? "0=socks5,name,address,port80,v4,v6"_ns : "0=socks5,name,address,port80,v4"_ns));
   }
+
+ private:
+  PrefSaved mRoads{"network.trr.stealth.roads"};
+};
+
+// A browser context with no proxy of its own (no entry in network.trr.stealth.roads): its IPv6 is the launch's fact.
+class ContextWithNoRoadOfItsOwn {
+ public:
+  ContextWithNoRoadOfItsOwn() { EXPECT_EQ(NS_OK, Preferences::SetCString("network.trr.stealth.roads", ""_ns)); }
 
  private:
   PrefSaved mRoads{"network.trr.stealth.roads"};
@@ -292,11 +307,101 @@ TEST(StealthExitReflex, TheHostIPv6AddressIsTheOneObservedOnTheExitOfTheConnecti
   Gathered next = Gather(ice.mCtx.get(), kDual);
   EXPECT_EQ(std::vector<std::string>{kOtherV6}, next.mV6);
 
-  // Control: a declaration with no IPv6 never gets one, whatever was observed.
-  Gathered v4Only = Gather(ice.mCtx.get(), "v4=192.168.1.23;v6=0");
-  EXPECT_EQ(0, v4Only.mStatus);
-  EXPECT_TRUE(v4Only.mV6.empty());
-  EXPECT_EQ(std::vector<std::string>{kV4}, v4Only.mV4);
+  // Control: a context whose road has no IPv6 never gets one, whatever was observed and whatever the declaration says.
+  ContextWithOrWithoutIPv6 without(false);
+  for (const char* decl : {kDual, kV4Only}) {
+    Gathered v4Only = Gather(ice.mCtx.get(), decl);
+    EXPECT_EQ(0, v4Only.mStatus) << decl;
+    EXPECT_TRUE(v4Only.mV6.empty()) << decl;
+    EXPECT_EQ(std::vector<std::string>{kV4}, v4Only.mV4) << decl;
+  }
+}
+
+TEST(StealthExitReflex, AContextWhoseRoadHasIPv6HasTheHostIPv6AddressOfItsExitWhateverTheLaunchDeclared)
+{
+  FreshDeposit fresh;
+  ContextWithOrWithoutIPv6 context(true);
+  stealthtest::SessionProxyScope scope(stealthtest::ProxyOfTheSession::None);
+  ASSERT_TRUE(scope.Ok());
+  IceCtx ice("stealth-exit-road-v6");
+  ASSERT_TRUE(ice);
+  ASSERT_TRUE(GiveTheProxyConfig(ice.mCtx.get()));
+  StealthExitReflexSet(StealthExitKeyDirect(), UdpAddr(kExitV6, 40000));
+
+  // The launch declared no IPv6 and the road of the context has it: the list has the address of the exit, as with a launch that has it.
+  Gathered got = Gather(ice.mCtx.get(), kV4Only);
+  EXPECT_EQ(0, got.mStatus);
+  EXPECT_EQ(std::vector<std::string>{kV4}, got.mV4);
+  EXPECT_EQ(std::vector<std::string>{kExitV6}, got.mV6) << "the road has IPv6 and the list has no IPv6 host address";
+  EXPECT_TRUE(got.mV6Temporary) << "the host IPv6 address of a retail Windows PC is a temporary one";
+  EXPECT_FALSE(got.mAnyUnspecified);
+
+  // The list the launch declared with IPv6 gives the same set: one fact, whichever list the context started from.
+  Gathered declared = Gather(ice.mCtx.get(), kDual);
+  EXPECT_EQ(got.mV4, declared.mV4);
+  EXPECT_EQ(got.mV6, declared.mV6);
+  EXPECT_EQ(got.mV6Temporary, declared.mV6Temporary);
+}
+
+TEST(StealthExitReflex, AContextWithNoRoadOfItsOwnHasTheIPv6OfTheLaunch)
+{
+  FreshDeposit fresh;
+  ContextWithNoRoadOfItsOwn context;
+  stealthtest::SessionProxyScope scope(stealthtest::ProxyOfTheSession::None);
+  ASSERT_TRUE(scope.Ok());
+  IceCtx ice("stealth-exit-no-road");
+  ASSERT_TRUE(ice);
+  ASSERT_TRUE(GiveTheProxyConfig(ice.mCtx.get()));
+  StealthExitReflexSet(StealthExitKeyDirect(), UdpAddr(kExitV6, 40000));
+
+  // The fact is the launch's, which the environment of this process holds once; the list the launch declares is the same one
+  // (the parser's own answer), so the two lists below are one with the launch's fact and one against it.
+  const bool launchHasIPv6 = net::StealthLaunchExitHasIPv6();
+  const std::vector<std::string> expected = launchHasIPv6 ? std::vector<std::string>{kExitV6} : std::vector<std::string>{};
+  for (const char* decl : {kDual, kV4Only}) {
+    Gathered got = Gather(ice.mCtx.get(), decl);
+    EXPECT_EQ(0, got.mStatus) << decl;
+    EXPECT_EQ(std::vector<std::string>{kV4}, got.mV4) << decl;
+    EXPECT_EQ(expected, got.mV6) << decl << ": the context has no road of its own and its IPv6 host addresses are not those of the launch"
+                                 << " (IPv6 of the launch: " << launchHasIPv6 << ")";
+    EXPECT_FALSE(got.mAnyUnspecified) << decl;
+  }
+}
+
+TEST(StealthExitReflex, AContextWhoseRoadHasIPv6AndWhoseExitWasNotObservedIsIPv4OnlyAndTheGuardEnds)
+{
+  FreshDeposit fresh;
+  ContextWithOrWithoutIPv6 context(true);
+  stealthtest::SessionProxyScope scope(stealthtest::ProxyOfTheSession::None);
+  ASSERT_TRUE(scope.Ok());
+  IceCtx ice("stealth-exit-road-unobserved");
+  ASSERT_TRUE(ice);
+  ASSERT_TRUE(GiveTheProxyConfig(ice.mCtx.get()));
+
+  // Nothing observed on the exit: a list with the placeholder and a list without it both end, with the IPv4 address alone. A
+  // guard that called nr_ice_set_local_addresses on such a list again would never end.
+  for (const char* decl : {kDual, kV4Only}) {
+    Gathered got = Gather(ice.mCtx.get(), decl);
+    EXPECT_EQ(0, got.mStatus) << decl;
+    EXPECT_EQ(std::vector<std::string>{kV4}, got.mV4) << decl;
+    EXPECT_TRUE(got.mV6.empty()) << decl << ": an IPv6 host address was made up for an exit that was never observed";
+    EXPECT_FALSE(got.mAnyUnspecified) << decl;
+  }
+
+  // The address of the exit the filter of Mozilla drops: the list that came out has no IPv6 and the guard ended too.
+  StealthExitReflexSet(StealthExitKeyDirect(), UdpAddr(kLinkLocalV6, 40000));
+  for (const char* decl : {kDual, kV4Only}) {
+    Gathered got = Gather(ice.mCtx.get(), decl);
+    EXPECT_EQ(0, got.mStatus) << decl;
+    EXPECT_TRUE(got.mV6.empty()) << decl;
+    EXPECT_EQ(std::vector<std::string>{kV4}, got.mV4) << decl;
+  }
+
+  // The sign of the guard's own call does not outlive that call: the next gathering, once observed, has the address.
+  StealthExitReflexSet(StealthExitKeyDirect(), UdpAddr(kExitV6, 40000));
+  for (const char* decl : {kDual, kV4Only}) {
+    EXPECT_EQ(std::vector<std::string>{kExitV6}, Gather(ice.mCtx.get(), decl).mV6) << decl;
+  }
 }
 
 TEST(StealthExitReflex, WithoutAnObservedAddressTheConnectionIsIPv4Only)
