@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "AlternateServices.h"
+#include "ConnectionEntry.h"
 #include "Http2StreamTunnel.h"
 #include "TRRService.h"
 #include "mozilla/Components.h"
@@ -21,6 +22,7 @@
 #include "mozilla/StoragePrincipalHelper.h"
 #include "mozilla/net/DNS.h"
 #include "mozilla/net/StealthTRRContext.h"
+#include "mozilla/net/StealthTRRWarm.h"
 #include "nsAHttpTransaction.h"
 #include "nsCOMPtr.h"
 #include "nsHttp.h"
@@ -478,7 +480,26 @@ static bool GiveTheTunnelItsTransaction(nsHttpConnectionMgr* aMgr, SpeculativeTr
   return true;
 }
 
-bool StealthConnectSpeculationPending(nsHttpConnectionMgr* aMgr, SpeculativeTransaction* aTrans, bool aFetchHTTPSRR) {
+// The warm of the DoH connection of a context finds its connection already there or on its way: the entry of its connection info has an idle
+// connection, an active one (a tunnel being made, or one a lookup is using) or an attempt at one. Mozilla's own condition for a speculative
+// connection (nsHttpConnectionMgr::DoSpeculativeConnectionInternal, nsHttpConnectionMgr.cpp:3828-3833) counts the idle connections and asks
+// ConnectionEntry::RestrictConnections(); that is false for an entry that has not seen HTTP/2 (mUsingSpdy, ConnectionEntry.cpp:233-236),
+// whatever else is on it, so a second warm of the same key, or a warm that comes while a lookup of the key is opening its connection, would make
+// a second socket and send a second CONNECT to the proxy. The warm is the only speculative connection asked here: a preconnect and the
+// fallback of HTTP/3 keep Mozilla's condition.
+static bool StealthWarmFindsItsConnection(ConnectionEntry* aEnt, SpeculativeTransaction* aTrans) {
+  if (!aEnt || aEnt->IdleConnectionsLength() + aEnt->ActiveConnsLength() + aEnt->DnsAndConnectSocketsLength() == 0) {
+    return false;
+  }
+  nsCOMPtr<nsIInterfaceRequestor> callbacks;
+  aTrans->GetSecurityCallbacks(getter_AddRefs(callbacks));
+  return StealthTRRWarmIsSpeculation(callbacks);
+}
+
+bool StealthConnectSpeculationPending(nsHttpConnectionMgr* aMgr, ConnectionEntry* aEnt, SpeculativeTransaction* aTrans, bool aFetchHTTPSRR) {
+  if (StealthWarmFindsItsConnection(aEnt, aTrans)) {
+    return true;  // dropped: Mozilla creates nothing, and the connection that is there is the one the lookup claims
+  }
   RefPtr<nsHttpConnectionMgr> mgr(aMgr);
   RefPtr<SpeculativeTransaction> trans(aTrans);
   RefPtr<nsHttpConnectionInfo> ci(aTrans->ConnectionInfo());

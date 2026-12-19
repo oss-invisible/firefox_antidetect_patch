@@ -105,7 +105,7 @@ test('the connection manager holds a transaction whose CONNECT must name an addr
   assert.equal(mgr.match(/StealthConnectTargetPending\(/g).length, 1);
   // The speculative connection is the other way to a CONNECT: it waits for the same lookup and is made again after it.
   const spec = body(mgr, 'void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(');
-  assert.match(spec, /SpeculativeTransaction\* aTrans, bool aFetchHTTPSRR\) \{\n  if \(StealthConnectSpeculationPending\(this, aTrans, aFetchHTTPSRR\)\) return;  \/\/ STEALTH-HOOK\(network\/doh\)\n/);
+  assert.match(spec, /SpeculativeTransaction\* aTrans, bool aFetchHTTPSRR\) \{\n  if \(StealthConnectSpeculationPending\(this, aEnt, aTrans, aFetchHTTPSRR\)\) return;  \/\/ STEALTH-HOOK\(network\/doh\)\n/);
   assert.equal(mgr.match(/StealthConnectSpeculationPending\(/g).length, 1);
   assert.doesNotMatch(mgr, /StealthConnectSpeculationRefused/);
   // It is made again by the public entry Mozilla itself uses to repeat a speculative connection (after the HTTPS record, with the

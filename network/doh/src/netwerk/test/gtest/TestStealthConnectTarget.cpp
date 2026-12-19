@@ -1510,7 +1510,7 @@ TEST(StealthConnectTarget, TheGuardDropsASpeculativeTunnelToALocalLiteralAndGive
     if (aAllow) {
       trans->SetAllow1918(*aAllow);
     }
-    return StealthConnectSpeculationPending(nullptr, trans.get(), false);
+    return StealthConnectSpeculationPending(nullptr, nullptr, trans.get(), false);
   };
   nsHttpConnectionInfo* local = k.Conn(k.Proxy("https", "198.51.100.65"), "origin.test");
   StealthConnectSettle(local, "192.168.1.10"_ns);
@@ -2967,7 +2967,7 @@ TEST(StealthConnectTarget, AFallbackConnectionOnARoadThatSendsTheNameIsNotHeldBe
   int called = 0;
   RefPtr<SpeculativeTransaction> fallback = new FallbackTransaction(ci, nullptr, 0, [&called](nsresult) { ++called; });
 
-  EXPECT_FALSE(StealthConnectSpeculationPending(nullptr, fallback.get(), false));
+  EXPECT_FALSE(StealthConnectSpeculationPending(nullptr, nullptr, fallback.get(), false));
   EXPECT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 1u) << "only the transaction waits";
   EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kResolving);
   EXPECT_EQ(called, 0) << "Mozilla's code goes on with it; the guard answers nobody";
@@ -2995,8 +2995,8 @@ TEST(StealthConnectTarget, AFallbackConnectionWhoseLookupFailsIsGivenItsCallback
     });
     RefPtr<SpeculativeTransaction> plain = new SpeculativeTransaction(ci, nullptr, 0, [&](nsresult) { ++plainCalls; }, false);
 
-    ASSERT_TRUE(StealthConnectSpeculationPending(nullptr, fallback.get(), false)) << "held for the lookup that is on its way";
-    ASSERT_TRUE(StealthConnectSpeculationPending(nullptr, plain.get(), false));
+    ASSERT_TRUE(StealthConnectSpeculationPending(nullptr, nullptr, fallback.get(), false)) << "held for the lookup that is on its way";
+    ASSERT_TRUE(StealthConnectSpeculationPending(nullptr, nullptr, plain.get(), false));
     EXPECT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 2u);
     EXPECT_EQ(fallbackCalls, 0) << "nothing is answered before the lookup is over";
 
