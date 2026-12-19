@@ -1394,40 +1394,45 @@ TEST(StealthRoute, AMalformedEntryIsToldMalformedAndNeverNamesAnything)
 // The IPv6 of an exit is the address the road carries: the token is
 // v6:<address>, the one writer (the core's measurement of the exit, through
 // Juggler) puts the address there once, and the engine takes the IPv6 host
-// address of a PeerConnection from it (StealthContextIPv6Of). The family of the
-// road (mV6) is true exactly when the address is there.
+// address of a PeerConnection from it (StealthContextIPv6Of, whose gtest in
+// TestStealthExitFamily.cpp reads the address itself, in its canonical text).
+// Here: an entry with the token is read, wherever the token stands and however
+// the address is spelled, and the family of the road (mV6) is true exactly when
+// the token is there. Only fields that exist before and after the token was
+// born are read, so the test builds on the code before it (where the token is
+// malformed and the value gives no road).
 TEST(StealthRoute, TheIPv6OfTheExitIsTheAddressTheRoadCarries)
 {
   mozilla::Maybe<StealthRoad> road = StealthTestRoadOf(
       "0=socks5,name,address,port80,v4,v6:2001:db8::1,udp", 0);
-  ASSERT_TRUE(road.isSome());
+  ASSERT_TRUE(road.isSome()) << "an entry with v6:<address> gave no road";
   EXPECT_TRUE(road->mV6);
-  EXPECT_TRUE(road->mV6Address.EqualsLiteral("2001:db8::1"))
-      << road->mV6Address.get();
   EXPECT_TRUE(road->mV4);
   EXPECT_TRUE(road->mUdp);
+  EXPECT_EQ(road->mProxy, StealthRouteProxy::kSocks5);
 
-  // The address is kept in its canonical text, wherever the token stands in the
-  // entry and however the writer spelled it.
+  // Wherever the token stands in the entry, and however the writer spelled the
+  // address.
   road = StealthTestRoadOf("*=v6:2001:0DB8:0:0:0:0:0:2,v4", 5);
-  ASSERT_TRUE(road.isSome());
-  EXPECT_TRUE(road->mV6Address.EqualsLiteral("2001:db8::2"))
-      << road->mV6Address.get();
+  ASSERT_TRUE(road.isSome()) << "a spelled-out address gave no road";
+  EXPECT_TRUE(road->mV6);
+  EXPECT_TRUE(road->mV4);
 
-  // The control: an exit with no IPv6 has no token, no family and no address.
+  // The control: an exit with no IPv6 has no token and no family.
   road = StealthTestRoadOf("0=socks5,name,address,port80,v4", 0);
   ASSERT_TRUE(road.isSome());
   EXPECT_FALSE(road->mV6);
-  EXPECT_TRUE(road->mV6Address.IsEmpty());
 
   // One address per entry: the context has its own, and the entry "*" its own.
   const char* roads = "*=http,v4,v6:2001:db8::1;7=socks5,v4,v6:2001:db8::7";
   road = StealthTestRoadOf(roads, 7);
   ASSERT_TRUE(road.isSome());
-  EXPECT_TRUE(road->mV6Address.EqualsLiteral("2001:db8::7"));
+  EXPECT_EQ(road->mProxy, StealthRouteProxy::kSocks5);
+  EXPECT_TRUE(road->mV6);
   road = StealthTestRoadOf(roads, 8);
   ASSERT_TRUE(road.isSome());
-  EXPECT_TRUE(road->mV6Address.EqualsLiteral("2001:db8::1"));
+  EXPECT_EQ(road->mProxy, StealthRouteProxy::kHttp);
+  EXPECT_TRUE(road->mV6);
 }
 
 // A bare v6 says the exit has IPv6 and not which address: with one writer that
