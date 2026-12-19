@@ -85,8 +85,9 @@ const FORMS = 'name,address,port80';
 
 // The entry of a road in the roads pref: the type of the proxy, the forms (all accepted here), `v4` unless the exit has none, `v6` only
 // when the exit has IPv6.
+const V6 = '2001:db8::1';
 const entry = (key, { type = 'socks5', v4 = true, v6 = false } = {}) =>
-  `${key}=${[type, FORMS, v4 ? 'v4' : null, v6 ? 'v6' : null].filter(Boolean).join(',')}`;
+  `${key}=${[type, FORMS, v4 ? 'v4' : null, v6 ? `v6:${V6}` : null].filter(Boolean).join(',')}`;
 // The entry of the direct line (Browser.setNoBrowserProxy with the road of the home line of these tests): no type.
 const DIRECT = '*=name,address,port80,v4';
 
@@ -99,7 +100,7 @@ const parsed = roads => (roads || '').split(';').filter(Boolean).map(e => {
 });
 const proxied = roads => parsed(roads).filter(([, tokens]) => tokens.some(t => TYPES.includes(t))).map(([key]) => key).join(',');
 const lacking = (roads, token) => parsed(roads)
-    .filter(([key, tokens]) => key !== '*' && tokens.some(t => TYPES.includes(t)) && !tokens.includes(token)).map(([key]) => key).join(',');
+    .filter(([key, tokens]) => key !== '*' && tokens.some(t => TYPES.includes(t)) && !tokens.some(t => t === token || t.startsWith(`${token}:`))).map(([key]) => key).join(',');
 const proxiedOf = prefs => proxied(prefs.user.get(ROADS));
 const lackingOf = (prefs, token) => lacking(prefs.user.get(ROADS), token);
 
@@ -113,11 +114,11 @@ function loadTrr(prefs) {
   return load('TrrPrefs.js', { Services: { prefs }, URL }, ['syncTrrPrefs', 'roadEntry']);
 }
 
-// The road of a command, as the commands carry it: the forms all accepted; the exit has IPv4 unless `v4` is false, and IPv6 only when
-// `v6` is true (an absent `v6` is no IPv6).
+// The road of a command, as the commands carry it: the forms all accepted; the exit has IPv4 unless `v4` is false, and IPv6 (with its
+// address) only when `v6` is true (an absent `v6` is no IPv6: null).
 const roadOf = ({ v4, v6 } = {}) => ({
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-  exit: { v4: v4 !== false, v6: v6 === true, udp: 'none' },
+  exit: { v4: v4 !== false, v6: v6 === true ? V6 : null, udp: 'none' },
 });
 const proxy = (host, extra = {}) => {
   const { v4, v6, ...rest } = extra;
@@ -574,7 +575,7 @@ test('a context whose exit has IPv6 is not in the list without IPv6; one that ha
   registry.setNoBrowserProxy(roadOf());
   const yes = newContext('yes');
   yes.setProxy(proxy('yes.example', { v6: true }));
-  assert.equal(yes._proxy.road.exit.v6, true, 'the record keeps what the core said');
+  assert.equal(yes._proxy.road.exit.v6, V6, 'the record keeps what the core said');
   assert.equal(lackingOf(prefs, 'v6'), '', 'the only context has IPv6: the list is there and empty');
   assert.equal(proxiedOf(prefs), String(yes.userContextId), 'v6 does not change who is proxied');
   const no = newContext('no');
@@ -582,7 +583,7 @@ test('a context whose exit has IPv6 is not in the list without IPv6; one that ha
   assert.equal(lackingOf(prefs, 'v6'), String(no.userContextId));
   const silent = newContext('silent');
   silent.setProxy(proxy('silent.example'));
-  assert.equal(silent._proxy.road.exit.v6, false);
+  assert.equal(silent._proxy.road.exit.v6, null);
   assert.equal(lackingOf(prefs, 'v6'), `${no.userContextId},${silent.userContextId}`, 'v6 absent is: no IPv6');
   const yes2 = newContext('yes2');
   yes2.setProxy(proxy('yes2.example', { v6: true }));
@@ -610,7 +611,7 @@ test('a context whose measure changes rewrites the list without IPv6, and only t
   assert.equal(lackingOf(prefs, 'v6'), '');
   prefs.log.length = 0;
   context.setProxy(proxy('c.example', { v6: false }));
-  assert.equal(context._proxy.road.exit.v6, false);
+  assert.equal(context._proxy.road.exit.v6, null);
   assert.deepEqual(prefs.log, [['set', ROADS, `${DIRECT};${entry(context.userContextId)}`]], 'true to false: listed, nothing else written');
   prefs.log.length = 0;
   context.setProxy(proxy('c.example', { v6: true }));
@@ -733,7 +734,7 @@ test('v6 is a field of the road of Browser.setContextProxy, passed on to the rec
   const between = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
   assert.match(between(protocol, "'setContextProxy': {", "'setHTTPCredentials': {"), /\broad: browserTypes\.Road\b/);
   assert.doesNotMatch(between(protocol, "'setBrowserProxy': {", "'setHTTPCredentials': {"), /\bv6\b/);
-  assert.equal((protocol.match(/\bv6: t\.Boolean\b/g) || []).length, 1);
+  assert.equal((protocol.match(/\bv6: t\.Nullable\(t\.String\)/g) || []).length, 1);
   const handler = read('protocol/BrowserHandler.js');
   assert.match(handler, /\['Browser\.setContextProxy'\]\(\{[^}]*\broad\b[^}]*\}\)[\s\S]*?setProxy\(\{[^}]*\broad\b[^}]*\}\)/);
   assert.doesNotMatch(handler, /\bv6\b/);

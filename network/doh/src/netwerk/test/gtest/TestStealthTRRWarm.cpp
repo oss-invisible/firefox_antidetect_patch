@@ -50,6 +50,7 @@
 #include "nsIHttpChannel.h"
 #include "nsIHttpChannelInternal.h"
 #include "nsIInputStream.h"
+#include "nsIInterfaceRequestor.h"
 #include "nsIProtocolHandler.h"
 #include "nsIProtocolProxyService.h"
 #include "nsIProxyInfo.h"
@@ -63,6 +64,7 @@
 #include "nsNetUtil.h"
 #include "nsProxyInfo.h"
 #include "nsServiceManagerUtils.h"
+#include "nsSocketTransportService2.h"
 #include "nsString.h"
 #include "nsTArray.h"
 #include "nsThreadUtils.h"
@@ -465,6 +467,36 @@ uint32_t ConnectionsOf(const char* aServer) {
   return total;
 }
 
+// The callbacks of a speculative connection of Mozilla's (a page's, or a service's): thread-safe, and every GetInterface asked of them on the
+// socket thread is counted. They have no interface to give, so the answer is always NS_ERROR_NO_INTERFACE; what the test reads is who asked and
+// where. The aggregation the connection manager wraps them in passes every GetInterface on to them.
+class CountingCallbacks final : public nsIInterfaceRequestor {
+ public:
+  NS_DECL_THREADSAFE_ISUPPORTS
+  NS_DECL_NSIINTERFACEREQUESTOR
+
+  uint32_t AskedOnTheSocketThread() const { return mOnTheSocketThread; }
+  uint32_t FirstIidAsked() const { return mFirstIid; }
+
+ private:
+  ~CountingCallbacks() = default;
+
+  Atomic<uint32_t> mOnTheSocketThread{0};
+  Atomic<uint32_t> mFirstIid{0};
+};
+
+NS_IMPL_ISUPPORTS(CountingCallbacks, nsIInterfaceRequestor)
+
+NS_IMETHODIMP CountingCallbacks::GetInterface(const nsIID& aIid, void** aResult) {
+  *aResult = nullptr;
+  if (OnSocketThread()) {
+    if (mOnTheSocketThread++ == 0) {
+      mFirstIid = aIid.m0;
+    }
+  }
+  return NS_ERROR_NO_INTERFACE;
+}
+
 bool Has(const nsCString& aText, const char* aPart) { return aText.Find(aPart) != kNotFound; }
 
 }  // namespace
@@ -596,4 +628,39 @@ TEST(StealthTRRWarm, AWarmWhileALookupOfTheSameContextOpensItsConnectionAddsNoAt
   // The end of the lookup: the proxy closes what it holds, and the channel ends with the error of a connection that was reset.
   proxy.Stop();
   SpinEventLoopUntil("TestStealthTRRWarm: the lookup ends"_ns, [&]() { return lookup->Done(); });
+}
+
+// The guard of the connection manager (StealthConnectSpeculationPending) judges every speculative connection when the entry of its connection
+// info has a connection or an attempt at one, on the socket thread. It tells the warm by its own transaction and never asks the callbacks of
+// the others for an interface: those are a page's or a service's, and an interface asked of them there reaches objects of the main thread (the
+// crash on the socket thread). The entry has an attempt (a first speculative connection of Mozilla's to the held proxy); a second one of
+// Mozilla's, with no transaction of its own, comes to the same entry with callbacks that count the GetInterface asked of them on the socket
+// thread. The wait is an event: a runnable the test puts on the socket thread after the second speculative connection, which the manager posted
+// there first (ConnectionsOf).
+// Red on the old code: the guard asks the callbacks (through the aggregation the manager wraps them in) for the interface of the warm to know
+// whether they are its own, so the count is not 0.
+TEST(StealthTRRWarm, TheGuardNeverAsksTheCallbacksOfASpeculativeConnectionOnTheSocketThread)
+{
+  InitHttp();
+  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,port80,v4"_ns);
+  const char* server = "doh.warm-callbacks";
+  HeldProxy proxy;
+  ASSERT_TRUE(proxy.Start());
+  ASSERT_TRUE(gHttpHandler);
+  OriginAttributes attributes;
+  attributes.mUserContextId = kContext;
+  RefPtr<nsHttpConnectionInfo> ci = new nsHttpConnectionInfo(nsDependentCString(server), 443, ""_ns, ""_ns, proxy.Info(), attributes, true, false);
+
+  // The first connection: an attempt at one on the entry of the key. The entry is empty, so the guard has nothing to ask of anyone.
+  ASSERT_TRUE(NS_SUCCEEDED(gHttpHandler->SpeculativeConnect(ci, nullptr, 0, nullptr)));
+  ASSERT_EQ(ConnectionsOf(server), 1u) << "the first speculative connection has its attempt on the entry";
+
+  // The second, of Mozilla's: no transaction of ours, callbacks that count.
+  RefPtr<CountingCallbacks> callbacks = new CountingCallbacks();
+  ASSERT_TRUE(NS_SUCCEEDED(gHttpHandler->SpeculativeConnect(ci, callbacks, 0, nullptr)));
+  // The socket thread has handled it when it runs what the test puts after it.
+  (void)ConnectionsOf(server);
+
+  EXPECT_EQ(callbacks->AskedOnTheSocketThread(), 0u) << "GetInterface of the callbacks of a speculative connection of Mozilla's asked on the socket thread, first for the IID with m0 "
+                                                     << callbacks->FirstIidAsked();
 }

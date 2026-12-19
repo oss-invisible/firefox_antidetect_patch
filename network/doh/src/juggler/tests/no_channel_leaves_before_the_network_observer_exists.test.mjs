@@ -35,7 +35,7 @@ function load(file, scope, names) {
 // The road of a command, as the commands carry it: the forms all accepted, the exit with IPv4 and no IPv6, no UDP.
 const ROAD = {
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-  exit: { v4: true, v6: false, udp: 'none' },
+  exit: { v4: true, v6: null, udp: 'none' },
 };
 
 const Cr = { NS_BINDING_ABORTED: 0x804b0002, NS_ERROR_FAILURE: 0x80004005 };

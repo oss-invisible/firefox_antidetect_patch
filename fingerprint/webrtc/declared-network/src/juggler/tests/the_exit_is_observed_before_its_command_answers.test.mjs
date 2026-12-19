@@ -1,7 +1,7 @@
-// The first observation of an exit. The IPv6 host address of a PeerConnection is the IPv6 address a STUN binding answered on its exit,
-// and the first PeerConnection finds it there already (dom/media/webrtc/transport/StealthExitStun.h): the engine asks once per exit,
-// when Juggler decides the exit, and the command that decided it answers after the answer or the end of the wait, so that no page
-// starts before. The three commands are Browser.setBrowserProxy, Browser.setNoBrowserProxy and Browser.setContextProxy.
+// The first observation of an exit. The IPv6 address a STUN binding answers on an exit is kept for that exit
+// (dom/media/webrtc/transport/StealthExitStun.h; it is no part of the IPv6 host address of a PeerConnection, which is the address its
+// road carries): the engine asks once per exit, when Juggler decides the exit, and the command that decided it answers after the
+// answer or the end of the wait, so that no page starts before. The three commands are Browser.setBrowserProxy, Browser.setNoBrowserProxy and Browser.setContextProxy.
 //
 // The real TargetRegistry and BrowserContext run here on stubs, with a service of the engine (nsIJugglerExitReflex) that a test
 // settles when it wants. What the C++ decides (which exit has a road, where it runs) is asserted by the gtests of the suite
@@ -49,11 +49,11 @@ const { Helper } = load('Helper.js', {
   ChromeUtils: { importESModule: () => ({ EventEmitter }) },
 }, ['Helper']);
 
-// The road of a command, as the three carry it: the forms all accepted; `v6` and `udp` ('coherent' is `whole`) are the families and the UDP
-// of the exit, as the tests of this file say them.
+// The road of a command, as the three carry it: the forms all accepted; `v6` (the IPv6 address of the exit, or null) and `udp` ('coherent'
+// is `whole`) are the IPv6 and the UDP of the exit, as the tests of this file say them.
 const roadOf = ({ v6, udp } = {}) => ({
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-  exit: { v4: true, v6: v6 === undefined ? false : v6, udp: udp === 'coherent' ? 'whole' : 'none' },
+  exit: { v4: true, v6: v6 === undefined ? null : v6, udp: udp === 'coherent' ? 'whole' : 'none' },
 });
 const proxy = (host, extra = {}) => {
   const { v6, udp, ...rest } = { udp: 'coherent', ...extra };
@@ -164,7 +164,8 @@ test('Browser.setNoBrowserProxy asks for the direct road of this machine and ans
 });
 
 test('Browser.setContextProxy asks for the exit of the proxy of the context with its v6 and answers after it', async () => {
-  for (const [v6, expected] of [[true, true], [false, false], [undefined, false], ['true', false]]) {
+  // The exit has IPv6 when its `v6` is an address (a string); null, an absent one and a boolean (the old contract) are no address.
+  for (const [v6, expected] of [['2001:db8::1', true], [null, false], [undefined, false], [true, false]]) {
     const wait = deferred();
     const { calls, Cc } = fakeService(() => wait.promise);
     const { context, infoOf } = session(Cc);
@@ -270,7 +271,7 @@ test('the contract, the interface and its methods are the same in the IDL, the r
   assert.match(idl, /Promise observeLaunchExit\(in nsIProxyInfo aProxy\);/);
   assert.match(idl, /Promise observeContextExit\(in nsIProxyInfo aProxy, in boolean aHasIPv6\);/);
   const registry = read('TargetRegistry.js');
-  assert.match(registry, /service\.observeContextExit\(info, proxy\.road\.exit\.v6 === true\)/);
+  assert.match(registry, /service\.observeContextExit\(info, typeof proxy\.road\.exit\.v6 === 'string'\)/);
   assert.match(registry, /service\.observeLaunchExit\(info\)/);
   assert.match(read('moz.build'), /if CONFIG\["MOZ_WEBRTC"\]:[\s\S]*DIRS \+= \["exitreflex"\]/);
   const cid = /'cid': '\{([0-9a-f-]+)\}'/.exec(conf)[1];
@@ -382,10 +383,10 @@ test('the command stops waiting at an event of nICEr\'s client, the fifth transm
   assert.match(stun, /stun_client_ctx\.cpp's:[\s\S]*?= 11100 ms\./);
 });
 
-test('a connection that starts before the exit was observed says so in the log at a level a diagnosis log keeps', () => {
+test('a connection whose road carries no IPv6 address of its exit says so in the log at a level a diagnosis log keeps', () => {
   const reflex = readTree('dom/media/webrtc/transport/StealthExitReflex.cpp');
-  assert.match(reflex, /r_log\(NR_LOG_STUN, LOG_ERR,\s+"Stealth: no IPv6 address observed yet on the exit of this connection: it gathers on IPv4 alone/);
-  assert.doesNotMatch(reflex, /LOG_DEBUG,\s+"Stealth: no IPv6 address observed/);
+  assert.match(reflex, /r_log\(NR_LOG_STUN, LOG_ERR,\s+"Stealth: the road of this connection carries no IPv6 address of its exit: no IPv6 host address"\)/);
+  assert.doesNotMatch(reflex, /LOG_DEBUG,\s+"Stealth: the road of this connection carries no IPv6 address/);
 });
 
 test('an exit with no road for UDP is observed by nobody and answers at once', () => {

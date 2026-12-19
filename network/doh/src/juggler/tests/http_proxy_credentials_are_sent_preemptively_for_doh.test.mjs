@@ -22,7 +22,7 @@ const source = fs.readFileSync(path.join(JUGGLER, 'SessionRoute.js'), 'utf8');
 // The road of a proxy record, as the commands carry it: the forms all accepted, IPv4 and no IPv6, no UDP.
 const ROAD = {
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-  exit: { v4: true, v6: false, udp: 'none' },
+  exit: { v4: true, v6: null, udp: 'none' },
 };
 
 function load(calls) {

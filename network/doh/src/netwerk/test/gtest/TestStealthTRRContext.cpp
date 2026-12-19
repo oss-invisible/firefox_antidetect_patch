@@ -731,7 +731,7 @@ TEST(TestStealthTRRContext, AFailedLookupOfADoHHttpChannelClosesItsCacheEntryAnd
 
 TEST(TestStealthTRRContext, AFailedLookupOfAnOrdinaryChannelKeepsUpstreamUnlessItsContextHasAProxy)
 {
-  ContextsPrefScope list("7=socks5,name,address,port80,v4,v6"_ns);
+  ContextsPrefScope list("7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns);
   FakeHttpChannel plain;  // the default context, not in the list
   EXPECT_EQ(StealthChannelProxyLookup(&plain, NS_ERROR_FAILURE), NS_ERROR_FAILURE);
   EXPECT_EQ(plain.mAborted, 0);
@@ -773,7 +773,7 @@ TEST(TestStealthTRRContext, ADirectAnswerEndsADoHHttpChannelAndNotAPageChannel)
 
 TEST(TestStealthTRRContext, AFailedAnswerEndsAPageChannelOfAContextWithAProxy)
 {
-  ContextsPrefScope list("7=socks5,name,address,port80,v4,v6"_ns);
+  ContextsPrefScope list("7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns);
   FakeHttpChannel page;
   ASSERT_EQ(StealthApplyTRRContext(page.mLoadInfo, ContextOf(7)), NS_OK);
   EXPECT_TRUE(StealthChannelOnProxyAnswer(&page, NS_ERROR_FAILURE, nullptr));

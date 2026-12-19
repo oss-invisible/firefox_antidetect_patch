@@ -24,7 +24,7 @@ const ALWAYS_TUNNEL_VIA_PROXY = 1 << Number(fs.readFileSync(path.join(JUGGLER, '
 // The road of a proxy, as the commands carry it: the forms all accepted; the UDP of the exit is `whole` where the core said coherent.
 const roadOf = udp => ({
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-  exit: { v4: true, v6: false, udp: udp === 'coherent' ? 'whole' : 'none' },
+  exit: { v4: true, v6: null, udp: udp === 'coherent' ? 'whole' : 'none' },
 });
 
 function load(calls) {

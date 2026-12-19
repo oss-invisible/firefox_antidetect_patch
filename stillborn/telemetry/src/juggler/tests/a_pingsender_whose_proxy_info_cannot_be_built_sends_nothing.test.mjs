@@ -142,7 +142,7 @@ const PROXY = {
   type: 'socks', host: 'gw', port: 1080, bypass: ['localhost'],
   road: {
     forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-    exit: { v4: true, v6: false, udp: 'none' },
+    exit: { v4: true, v6: null, udp: 'none' },
   },
 };
 const ENV = JSON.stringify({ proxy: PROXY, prefs: 'P/prefs.js' });

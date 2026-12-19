@@ -72,7 +72,7 @@ async function settled(promise) {
 // of the exit, as the tests of this file say them.
 const roadOf = ({ v6, udp } = {}) => ({
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-  exit: { v4: true, v6: v6 === undefined ? false : v6, udp: udp === 'coherent' ? 'whole' : 'none' },
+  exit: { v4: true, v6: v6 === undefined ? null : v6, udp: udp === 'coherent' ? 'whole' : 'none' },
 });
 const socks = (host, extra = {}) => {
   const { v6, udp, ...rest } = { udp: 'coherent', ...extra };
@@ -223,7 +223,7 @@ test('a context with a proxy of its own declares it, with the nsIProxyInfo the f
 });
 
 test('a context is declared with no `v6` as well as with it: the road does not depend on IPv6', async () => {
-  for (const extra of [{}, { v6: true }, { v6: false }]) {
+  for (const extra of [{}, { v6: '2001:db8::1' }, { v6: null }]) {
     const { declared, Cc } = fakeService();
     const { newContext } = session(Cc);
     await newContext('context-1').setProxy(socks('ctx.example', extra));
@@ -240,7 +240,7 @@ test('the commands answer only after the service delivered the declaration, for 
     ['Browser.setBrowserProxy', ({ registry }) => registry.setBrowserProxy(socks('gw.example'))],
     ['Browser.setNoBrowserProxy', ({ registry }) => registry.setNoBrowserProxy(roadOf())],
     ['Browser.setContextProxy', ({ newContext }) => newContext('context-1').setProxy(socks('ctx.example'))],
-    ['Browser.setContextProxy, with IPv6', ({ newContext }) => newContext('context-1').setProxy(socks('ctx.example', { v6: true }))],
+    ['Browser.setContextProxy, with IPv6', ({ newContext }) => newContext('context-1').setProxy(socks('ctx.example', { v6: '2001:db8::1' }))],
   ]) {
     const delivery = deferred();
     const { declared, Cc } = fakeService(() => delivery.promise);
@@ -259,7 +259,7 @@ test('the command waits for both the observation of the exit and the declaration
   const { Cc } = fakeService(() => delivery.promise);
   const service = Cc[CONTRACT].getService(Ci.nsIJugglerExitReflex);
   service.observeContextExit = () => observation.promise;
-  const answer = session(Cc).newContext('context-1').setProxy(socks('ctx.example', { v6: true }));
+  const answer = session(Cc).newContext('context-1').setProxy(socks('ctx.example', { v6: '2001:db8::1' }));
   delivery.resolve(true);
   assert.equal(await settled(answer), false, 'the declaration is delivered, the observation is not');
   observation.resolve(false);

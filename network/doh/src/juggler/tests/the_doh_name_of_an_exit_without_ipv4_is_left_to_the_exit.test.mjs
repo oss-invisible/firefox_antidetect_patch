@@ -97,7 +97,7 @@ const { roadEntry } = loadTrrPrefs();
 // `whole`, anything else is `none`.
 const roadOf = ({ v4, v6, udp, forms } = {}) => ({
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted', ...forms },
-  exit: { v4: v4 !== false, v6: v6 === true || v4 === false, udp: udp === 'coherent' ? 'whole' : 'none' },
+  exit: { v4: v4 !== false, v6: v6 === true || v4 === false ? '2001:db8::1' : null, udp: udp === 'coherent' ? 'whole' : 'none' },
 });
 const withRoad = (record, extra) => {
   const { v4, v6, udp, forms, ...rest } = extra;

@@ -57,7 +57,7 @@ function load(calls) {
 // The road of a proxy, as the commands carry it: the forms all accepted; the UDP of the exit is the protocol value, `whole` or `none`.
 const roadOf = (udp = 'none') => ({
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-  exit: { v4: true, v6: false, udp },
+  exit: { v4: true, v6: null, udp },
 });
 
 function flagsOf(proxy) {
