@@ -1,6 +1,5 @@
 {
  "modified": [
-  "dom/base/Navigator.cpp",
   "dom/base/moz.build",
   "dom/base/nsGlobalWindowOuter.cpp",
   "dom/base/test/gtest/moz.build",
@@ -18,32 +17,15 @@
   "intl/locale/tests/gtest/TestStealthSystemLocales.cpp": "100644"
  },
  "sha256": {
-  "dom/base/StealthSessionDeclaration.cpp": "baaf374085115615764066fa705385291490d0436bf9cbede8a8eee53721cc6d",
-  "dom/base/StealthSessionDeclaration.h": "ac3db875f68708690c02ccaf0ea1a48ccf6c62ba005b638eac618771b584a943",
+  "dom/base/StealthSessionDeclaration.cpp": "0299dfd5e927f2dfec78acfdfd5108324fe2e514d212d7e96c4763675e43caee",
+  "dom/base/StealthSessionDeclaration.h": "cd543630e13091472be27a42bfe49e23ab888bab4c95951c6e134706a0b078c8",
   "dom/base/test/gtest/TestStealthContainerLanguage.cpp": "d991925e2fdb8d6a48e1df82845a4bd976a281e63b3fa3f149487b56eae6f4a1",
   "dom/base/test/gtest/TestStealthDocumentLanguage.cpp": "69b82f878338de20318758b4907e4478784bcef61397a01b41f5845ac7bc0b47",
-  "intl/locale/StealthSessionPrefs.cpp": "aad388a2b58d31940ad499f2e2796db289738a2a6bff1a26e27c79f8f3581894",
-  "intl/locale/StealthSessionPrefs.h": "039a38ec92bae47a2fd7dcc2be61b383f36a751a438c43228110625d87af28a8",
+  "intl/locale/StealthSessionPrefs.cpp": "51fb12592cd79330ffe0e1143be325b0c3b5f01b1ccf09da9937fcf337fbca6c",
+  "intl/locale/StealthSessionPrefs.h": "07aee8ffa7cd4db6e458a1499b59b3cd59457614c77efd0161a2642dcfc4cae5",
   "intl/locale/tests/gtest/TestStealthSystemLocales.cpp": "f82520876b66f2e7c3a1b2f4758fe4f93b4b00f7db9da59c52aed55c7fe529ef"
  },
  "inventory": [
-  {
-   "file": "dom/base/Navigator.cpp",
-   "category": "spoof",
-   "feature": "session-declaration",
-   "prefs": [],
-   "added": 3,
-   "removed": 1,
-   "hunks": 2,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "include of StealthSessionDeclaration.h; Navigator::GetLanguages (the language override of the top)",
-   "notes": "navigator.languages of a context with no language field of its own reads the same resolver as the realm (StealthDeclaredLanguageOverride: the field of the top, its opener's, its container's, then the session's). Include and one wrapped expression.",
-   "verifier": {
-    "changed": [],
-    "why": "Written from the diff against the tag."
-   }
-  },
   {
    "file": "dom/base/moz.build",
    "category": "build",

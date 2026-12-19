@@ -1,25 +1,3 @@
-diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
-index 7d21fa2d4ba88ede45054f4cbd8911c881cf735a..b17fa52e805977742685fff6d5a16a3e7f2a3b22 100644
---- a/dom/base/Navigator.cpp
-+++ b/dom/base/Navigator.cpp
-@@ -116,6 +116,8 @@
- #include "mozilla/webgpu/Instance.h"
- 
- #include "StealthHardwareProfile.h"  // STEALTH-HOOK(fingerprint/hardware/profile)
-+#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)
-+
- namespace mozilla::dom {
- 
- static const nsLiteralCString kVibrationPermissionType = "vibration"_ns;
-@@ -406,7 +408,7 @@ void Navigator::GetLanguage(nsAString& aLanguage) {
- void Navigator::GetLanguages(nsTArray<nsString>& aLanguages) {
-   BrowsingContext* bc = mWindow ? mWindow->GetBrowsingContext() : nullptr;
-   if (bc) {
--    const nsCString& languageOverride = bc->Top()->GetLanguageOverride();
-+    const nsCString& languageOverride = StealthDeclaredLanguageOverride(this, bc->Top()->GetLanguageOverride());  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)
- 
-     if (!languageOverride.IsEmpty()) {
-       GetAcceptLanguages(aLanguages, &languageOverride);
 diff --git a/dom/base/moz.build b/dom/base/moz.build
 index 222e26b30adee294e42d6bcabff2268bba20234b..415491a012f54cb6d19398f801ecc841ce9e93d2 100644
 --- a/dom/base/moz.build

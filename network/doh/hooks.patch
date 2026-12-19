@@ -531,28 +531,6 @@ index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..6ad989c3134eb1c209a7d9fee2af67d3
      tmpFlags |= nsISocketTransport::DISABLE_RFC1918;
    }
  
-diff --git a/netwerk/protocol/http/HTTPSRecordResolver.cpp b/netwerk/protocol/http/HTTPSRecordResolver.cpp
-index c386832e56668731e68808bbd7eab3e190d40693..a51ca8721f894c21516284617f70592d5eec2f21 100644
---- a/netwerk/protocol/http/HTTPSRecordResolver.cpp
-+++ b/netwerk/protocol/http/HTTPSRecordResolver.cpp
-@@ -16,6 +16,8 @@
- #include "nsNetCID.h"
- #include "nsServiceManagerUtils.h"
- 
-+#include "StealthConnectTarget.h"  // STEALTH-HOOK(network/doh)
-+
- namespace mozilla {
- namespace net {
- 
-@@ -91,7 +93,7 @@ nsresult HTTPSRecordResolver::FetchHTTPSRRInternal(
-   nsCOMPtr<nsICancelable> request = mHTTPSRecordRequest;
-   request.forget(aDNSRequest);
- 
--  if (!StaticPrefs::network_dns_https_rr_check_record_with_cname()) {
-+  if (!StealthHttpsRecordChecksTheCname(mConnInfo, mTransaction, StaticPrefs::network_dns_https_rr_check_record_with_cname())) {  // STEALTH-HOOK(network/doh)
-     return rv;
-   }
- 
 diff --git a/netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp b/netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp
 index e499817a90e7ffaf9aa98ed184e04e5bf5fb18b4..8680f2fe1fe1268abd4f9ebf00234d84523e038b 100644
 --- a/netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp
@@ -673,27 +651,6 @@ index 376ae9120226120b8a0f7c2335b9207e2b985a97..ae3ebf2988ef986371df30782ddeca58
    LOG(("TRRServiceChannel::Connect [this=%p]\n", this));
  
    nsresult rv = SetupTransaction();
-diff --git a/netwerk/protocol/http/TlsHandshaker.cpp b/netwerk/protocol/http/TlsHandshaker.cpp
-index 1abb0ab4fcdeb302ce1314301103e5d90048785b..d6b9b233d4c1b9757750add06fa2cd209995b825 100644
---- a/netwerk/protocol/http/TlsHandshaker.cpp
-+++ b/netwerk/protocol/http/TlsHandshaker.cpp
-@@ -14,6 +14,8 @@
- #include "nsITLSSocketControl.h"
- #include "nsSocketTransportService2.h"
- 
-+#include "StealthTunnelSpeculation.h"  // STEALTH-HOOK(network/doh)
-+
- #define TLS_EARLY_DATA_NOT_AVAILABLE 0
- #define TLS_EARLY_DATA_AVAILABLE_BUT_NOT_USED 1
- #define TLS_EARLY_DATA_AVAILABLE_AND_USED 2
-@@ -344,6 +346,7 @@ void TlsHandshaker::Check0RttEnabled(nsITLSSocketControl* ssl) {
- }
- 
- void TlsHandshaker::ReportSecureConnectionStart() {
-+  if (StealthTunnelStartsHandshakeLater(mOwner)) return;  // STEALTH-HOOK(network/doh)
-   if (mSecureConnectionStartReported) {
-     return;
-   }
 diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
 index 1b8068f235e421e97fc316f218efc14e551a07a5..388f2aa1be4b4fd0349432adde39ad31733eb9ca 100644
 --- a/netwerk/protocol/http/moz.build
@@ -787,28 +744,19 @@ index d17a57fd8b96d618a1452c95d4d5e27bc0cd88db..421c1eff7cf34a4fe8d3216fdd35c1c7
    // If status is a failure code, then it means that we failed to resolve
    // proxy info.  That is a non-fatal error assuming it wasn't because the
 diff --git a/netwerk/protocol/http/nsHttpConnection.cpp b/netwerk/protocol/http/nsHttpConnection.cpp
-index 33d5659b50abe3e40eb90da8c1fca72c0ce62694..99e85e208a787fd77beb528157609bc29ab4f55c 100644
+index 33d5659b50abe3e40eb90da8c1fca72c0ce62694..bd57db7149199116489b3ea18474026e8db0dc8d 100644
 --- a/netwerk/protocol/http/nsHttpConnection.cpp
 +++ b/netwerk/protocol/http/nsHttpConnection.cpp
-@@ -41,6 +41,9 @@
+@@ -41,6 +41,8 @@
  #include "sslerr.h"
  #include "sslt.h"
  
 +#include "StealthConnectTarget.h"  // STEALTH-HOOK(network/doh)
-+#include "StealthTunnelSpeculation.h"  // STEALTH-HOOK(network/doh)
 +
  namespace mozilla::net {
  extern const nsCString& TRRProviderKey();
  }
-@@ -1164,6 +1167,7 @@ nsresult nsHttpConnection::OnHeadersAvailable(nsAHttpTransaction* trans,
- 
- void nsHttpConnection::HandleTunnelResponse(
-     const nsHttpResponseHead& responseHead, bool* reset) {
-+  StealthTunnelAnswered(this, responseHead);  // STEALTH-HOOK(network/doh)
-   LOG(("nsHttpConnection::HandleTunnelResponse()"));
-   MOZ_ASSERT(TunnelSetupInProgress());
-   MOZ_ASSERT(mProxyConnectStream);
-@@ -2064,7 +2068,7 @@ nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,
+@@ -2064,7 +2066,7 @@ nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,
    DebugOnly<nsresult> rv{};
  
    rv = nsHttpHandler::GenerateHostPort(
@@ -817,14 +765,6 @@ index 33d5659b50abe3e40eb90da8c1fca72c0ce62694..99e85e208a787fd77beb528157609bc2
        trans->ConnectionInfo()->OriginPort(), result);
    MOZ_ASSERT(NS_SUCCEEDED(rv));
  
-@@ -2352,6 +2356,7 @@ nsHttpConnection::OnOutputStreamReady(nsIAsyncOutputStream* out) {
- NS_IMETHODIMP
- nsHttpConnection::OnTransportStatus(nsITransport* trans, nsresult status,
-                                     int64_t progress, int64_t progressMax) {
-+  if (StealthTunnelHoldsStatus(this, status, mTlsHandshaker)) return NS_OK;  // STEALTH-HOOK(network/doh)
-   if (mTransaction) mTransaction->OnTransportStatus(trans, status, progress);
-   return NS_OK;
- }
 diff --git a/netwerk/protocol/http/nsHttpConnectionInfo.cpp b/netwerk/protocol/http/nsHttpConnectionInfo.cpp
 index cf3ccd7190b78cc52da56dfb1e98308a36920f64..a1c64440c9097f0f98d0b08b428fdbe3e35c9252 100644
 --- a/netwerk/protocol/http/nsHttpConnectionInfo.cpp

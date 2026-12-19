@@ -27,7 +27,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { settle } from './_turns.mjs';
-import { withArrival } from './_arrival.mjs';
 
 const JUGGLER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = fs.readFileSync(path.join(JUGGLER, 'protocol/PageHandler.js'), 'utf8');
@@ -70,7 +69,7 @@ function handler(code, ids) {
   const timers = new Set();
   const document = new Target();
   const names = ['_dispatchMouseEvent', '_sendMouseEvent', '_keepOwnEventId', '_disposeDragGestureWatcher',
-    '_watchPopupOpenedByPress', '_dropPopupWatch', '_waitForPopupOfPress', '_pressOnArrival', '_endPress', '_watchRollupOfPress', '_pressAckOf', '_holdReleaseForItsPress'];
+    '_watchPopupOpenedByPress', '_dropPopupWatch', '_waitForPopupOfPress', '_beginPress', '_pressAckOf', '_holdReleaseForItsPress'];
   const methods = names.map(name => methodText(code, name)).join(',\n');
   const make = new Function('EventWatcher', '_stealthfoxHumanize', 'setTimeout', 'clearTimeout', 'dump', 'tracePageHandler',
     'POPUP_SHOWN_WAIT_MS', 'return {\n' + methods + '\n};');
@@ -103,13 +102,12 @@ function handler(code, ids) {
     _adoptDragSessionIfStarted: async () => {},
     _endGesture() {},
     _dragStarted: () => false,
-    _lastPress: null,
+    _pressHandled: null,
     _chromeHandledEvents: new Set(),
     _whenInputHit: () => Promise.resolve(),
     _awaitBounded: async promise => { await promise; return 'done'; },
     _awaitInputHandled: async (id, type) => { waits.push(type + ' ' + id); return null; },
   });
-  withArrival(object);
   return {h: object, sent, waits, log, timers, document};
 }
 
@@ -219,9 +217,9 @@ test('no other release waits: no popup opened, a popup already open, a tooltip, 
 test('negative control: the handler as it was sent the contextmenu at the press and the release while the popup was showing', async () => {
   const old = source
       .replace("await sendEvents(['mousedown']);", "await sendEvents(button === 2 ? ['mousedown', 'contextmenu'] : ['mousedown']);")
-      .replace("      if (type === 'mouseup')" + String.fromCharCode(10) + "        await this._holdReleaseForItsPress(press);" + String.fromCharCode(10), '');
+      .replace("      if (type === 'mouseup')" + String.fromCharCode(10) + "        await this._holdReleaseForItsPress();" + String.fromCharCode(10), '');
   assert.notEqual(old, source);
-  assert.ok(!old.includes('await this._holdReleaseForItsPress('), 'the wait is taken out of the release');
+  assert.ok(!old.includes('await this._holdReleaseForItsPress()'), 'the wait is taken out of the release');
   assert.ok(old.includes("button === 2 ? ['mousedown', 'contextmenu']"), 'the contextmenu is back at the press');
   const right = handler(old, [1, 2]);
   await right.h._dispatchMouseEvent(event('mousedown', 2), null, ticket);

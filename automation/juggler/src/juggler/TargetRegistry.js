@@ -1554,31 +1554,6 @@ function writeContainerTimezones(registry) {
     Services.prefs.getDefaultBranch('').setStringPref('stealthfox.timezone.containers', value);
 }
 
-// The languages the live contexts declare, by container, as the engine reads
-// them (intl/locale/StealthSessionPrefs.h, ContainerLanguage):
-// "<userContextId>=<Accept-Language list>" entries separated by "|" (a list
-// holds "," and ";q=", never "|"), in the order of the ids; a context with no
-// language of its own has no entry. The default context is the container 0.
-function containerLanguages(registry) {
-  const entries = [];
-  for (const context of registry._browserContextIdToBrowserContext.values()) {
-    if (context.languageOverride)
-      entries.push([context.userContextId, context.languageOverride]);
-  }
-  entries.sort((a, b) => a[0] - b[0]);
-  return entries.map(([userContextId, language]) => userContextId + '=' + language).join('|');
-}
-
-// The pref `stealthfox.locale.containers` is what the engine reads for a context with no field of its own (the first
-// realm of a popup, a worker born while no page of its container is open). Written after the pages are updated, and only
-// when the value changes. Written as the DEFAULT value, which is not saved in prefs.js: a persistent profile would read
-// the previous session's languages.
-function writeContainerLanguages(registry) {
-  const value = containerLanguages(registry);
-  if (Services.prefs.getStringPref('stealthfox.locale.containers', '') !== value)
-    Services.prefs.getDefaultBranch('').setStringPref('stealthfox.locale.containers', value);
-}
-
 class BrowserContext {
   constructor(registry, browserContextId, removeOnDetach) {
     this._registry = registry;
@@ -1840,7 +1815,6 @@ class BrowserContext {
       : locale;
     for (const page of this.pages)
       page.updateLanguageOverride();
-    writeContainerLanguages(this._registry);
   }
 
   // An IANA zone ("America/Phoenix"). Clearing goes back to the session's
