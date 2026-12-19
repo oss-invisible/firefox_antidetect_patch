@@ -3286,7 +3286,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/locale-time/timezone|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthDocumentLanguage.cpp\"] # STEALTH-HOOK(fingerpri|fa0131e7d93b",
+   "key": "H|fingerprint/locale-time/timezone|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [|f97a91a90bd8",
    "folder": "fingerprint/locale-time/timezone",
    "file": "dom/base/test/gtest/moz.build",
    "hunk": 1,
