@@ -9,7 +9,9 @@ TheIPv6HostAddressIsNeverComposedFromTheDeclaration), TestStealthExitStunBinding
 fifth transmit of nICEr's client and not before, a late answer is kept, every server is asked at once, an answer that is not IPv6 observes nothing) and
 netwerk/test/gtest/TestStealthExitStun.cpp (which exits are observed, the servers of the pref, the key of an exit), in the default gtest filter of
 the candidate); StealthExitReflex.* (TestStealthExitReflex.cpp, in the suite list of the candidate: the host IPv6 address of the list is the address observed on the
-exit of the connection, with its controls: a context without IPv6, an exit that carries no UDP, an exit never observed, a link-local address); the cargo test
+exit of the connection, with its controls: a context without IPv6, an exit that carries no UDP, an exit never observed, a link-local address; whether the list has it is
+a fact of the road of the context, whatever the launch declared: AContextWhoseRoadHasIPv6HasTheHostIPv6AddressOfItsExitWhateverTheLaunchDeclared,
+AContextWithNoRoadOfItsOwnHasTheIPv6OfTheLaunch, AContextWhoseRoadHasIPv6AndWhoseExitWasNotObservedIsIPv4OnlyAndTheGuardEnds); the cargo test
 mdns_service::stealth_tests::stealth_responder_on_the_loopback_hears_its_own_query; wrapper:tests/test_declared_host_network_e2e.py::test_two_connections_on_one_page_connect_in_the_time_of_retail
 (two connections on one page connect in under the responder's first retry: the hooks of `StunAddrsRequestParent.cpp` and `lib.rs` make the responder start on the loopback and hear
 itself); the mtransport unit tests gather on a declared adapter (test/gtest_utils.h, test/nr_stealth_test_network.h); the node tests
@@ -25,7 +27,8 @@ The network WebRTC gathers on is declared by the core, never read from the host.
   the exit (`v6`), and the address is the one the engine observes on the exit.
 - R1, the interfaces. `nr_stun_get_addrs` returns the declared adapter: one private IPv4 address of a LAN (RFC 1918) and, with `v6=1`, an IPv6 entry on the same adapter
   that is a placeholder for the address of the exit: the unspecified address `::`, flag TEMPORARY (a retail Windows PC keeps the temporary address, RFC 4941), with
-  the adapter's name, type and speed. The placeholder never reaches a page: the context that gathers replaces it (see the IPv6 host address) or drops it. Without a declaration, or with one that does
+  the adapter's name, type and speed, made in one place (`nr_stealth_ipv6_placeholder`). The list of the launch is the list of the contexts that have no road of their own;
+  the list of a context that has one is derived from its road (see the IPv6 host address). The placeholder never reaches a page: the context that gathers replaces it (see the IPv6 host address) or drops it. Without a declaration, or with one that does
   not parse, there is no interface and an error in the log: never a fallback to the host. The OS enumerators (addrs-win32,
   addrs-netlink, addrs-netlink-wireless, addrs-bsd) are in the tree and built as in the tag, and nothing calls them:
   `nr_stun_get_addrs` asks `nr_stealth_declared_addrs` where Mozilla calls `stun_getaddrs_filtered` (its memset and its log loop
@@ -34,9 +37,10 @@ The network WebRTC gathers on is declared by the core, never read from the host.
 - The IPv6 host address is the address of the exit. On a retail Windows PC it is the public temporary address of the adapter, and the server reflexive address of the same
   exit equals it (nICEr prunes that one with the permission). The engine has no adapter to read, so it keeps the one thing a PC gets from its own exit: the IPv6 address a STUN
   binding answered on that exit (`StealthExitReflex.{h,cpp}`: a deposit keyed by exit, the direct road of this machine or the pool of a SOCKS5 relay,
-  `StealthSocksUdpPoolKey`). The first statement of `nr_ice_set_local_addresses` is the guard `nr_stealth_exit_addrs_guard` (nr_stealth_addrs.h): when the list holds the placeholder, it makes the list
-  the PeerConnection of the context gathers on, and runs nICEr's own function on it, whole, so Mozilla's filter judges the true address (a link-local address is dropped as it
-  would be; the second call finds no placeholder and the guard returns 0). The placeholder becomes the address observed on the exit of this PeerConnection (its proxy config, as `MediaTransportImplNicer::SetProxyConfig` gave it), flag
+  `StealthSocksUdpPoolKey`). The first statement of `nr_ice_set_local_addresses` is the guard `nr_stealth_exit_addrs_guard` (nr_stealth_addrs.h): it makes the list
+  the PeerConnection of the context gathers on, with the IPv6 entry a fact of the road of that context (`StealthContextHasIPv6`): with IPv6 on the road the placeholder is there, added
+  after the IPv4 entries when the launch's list had none; without IPv6 it is not. It then runs nICEr's own function on that list, whole, so Mozilla's filter judges the true address (a link-local address is dropped as it
+  would be; the call the guard makes itself returns 0 in every case, by a sign limited to the thread and to that call). The placeholder becomes the address observed on the exit of this PeerConnection (its proxy config, as `MediaTransportImplNicer::SetProxyConfig` gave it), flag
   TEMPORARY kept; it is dropped, and the connection gathers on IPv4 alone, when the context of the connection has no IPv6 (`StealthContextHasIPv6`, network/ipv6-literal), when the exit carries no
   UDP or is not known yet (a proxy without UDP, a lookup that has not answered), or when nothing was observed on that exit. The last case says so in the log at the level a diagnosis log keeps (a
   connection that starts before the exit is observed). An exit with IPv6 that has no observed address is an open defect, not a declared difference: retail reads the address from its own interface. The cells `direct-cli46u` and
