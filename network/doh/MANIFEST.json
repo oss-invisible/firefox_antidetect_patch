@@ -109,14 +109,14 @@
   "juggler/tests/dns_has_no_gate_of_ours.test.mjs": "03351d53dac1ca56a5b4f7036b7de134b7e71a01021bcc83db84a10725b7aafa",
   "juggler/tests/doh_never_goes_direct_when_its_proxy_is_lost.test.mjs": "a766ec6ee75cfd97d3d76767a66be60cd753754bce8cd6726cdb78432c5ea1a9",
   "juggler/tests/doh_request_carries_the_context_of_its_lookup.test.mjs": "ca55bc47cbae75b1a9fd45114cd8f6e084ef5d80c1d6e85ac6a4551b88e64c07",
-  "juggler/tests/doh_request_on_the_main_thread_fails_closed.test.mjs": "4e6d170416c0d9e060fc48a8dcf2c55503b9a5b4a9adcc1620469c0fd587fc0b",
+  "juggler/tests/doh_request_on_the_main_thread_fails_closed.test.mjs": "06287a3e20a74b369b946698f97b3c44488b9db071f144bcba3aa56b4aac0cbe",
   "juggler/tests/doh_tunnel_is_not_shared_between_credentials.test.mjs": "b8766b53f4c126768037659a9b5d9bc6effa9f2269e8c2ee12322ecf5bf8766a",
   "juggler/tests/etc_hosts_exclusion_is_off.test.mjs": "cb1094ea590959e008d807c5ac9e15fd3439ec433e674a5efbff446cfe822b12",
   "juggler/tests/happy_eyeballs_through_the_session_proxy_is_one_decision.test.mjs": "d9bcb37039fa0e24f943a3aec86ca136683751af888c5e83db2ec840a0e6edb7",
   "juggler/tests/http_proxy_credentials_are_sent_preemptively_for_doh.test.mjs": "aa3c8cfaf62433f13a256e0adb696cef09f77319be17a016d5395da62c4cfa53",
   "juggler/tests/no_channel_leaves_before_the_network_observer_exists.test.mjs": "4d0fef374cf593ceec81210049dc24272df390110e280c32b5291bfd19e66a64",
   "juggler/tests/no_channel_leaves_before_the_session_proxy_is_decided.test.mjs": "1115c6c54edfbea3513d285cd9024cee64b9afcd81b41c4dc922ef36d78dfe63",
-  "juggler/tests/no_lookup_asks_for_the_system_resolver.test.mjs": "7ac907cd1d82aa6386ec8bf302a879e76f3eeb7167b2d50a5313120209b73e32",
+  "juggler/tests/no_lookup_asks_for_the_system_resolver.test.mjs": "fe5e75021f6f9abda598ad8504c906cdfeac4d3a11ce36c5500b0e5966d6298a",
   "juggler/tests/no_ping_leaves_before_the_session_proxy_is_decided.test.mjs": "7daf549e81ec86845f7ba66a3b73ce2527b394160b2d58dfb98bf92e4bcf7894",
   "juggler/tests/parental_controls_are_declared_off_where_the_os_is_read.test.mjs": "68724d9e1767267cf850ddf9c362eb7754962263da3309035489972a61438bc8",
   "juggler/tests/proxy_info_leaves_name_resolution_to_the_browser.test.mjs": "c17c0b33935c27e8dedf88ef00a9c2209616b205d547cb3dc87a07b2fead5c06",
@@ -327,6 +327,7 @@
    "added": 1,
    "removed": 0,
    "hunks": 1,
+   "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "class TRRService (its private friend declarations)",
    "notes": "One friend declaration of our accessor struct (StealthTRRWarmAccess, StealthTRRWarm.cpp), so the connection opened ahead for a browser context behind a proxy runs on the thread Mozilla's lookups run on (TRRService::MainThreadOrTRRTarget) without a copy of how that thread is chosen.",
@@ -335,8 +336,7 @@
      "notes"
     ],
     "why": "Written from the diff against the tag."
-   },
-   "inline_logic_lines": 0
+   }
   },
   {
    "file": "netwerk/dns/moz.build",
