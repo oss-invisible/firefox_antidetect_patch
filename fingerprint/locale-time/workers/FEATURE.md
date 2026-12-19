@@ -2,7 +2,7 @@
 
 Category: other, spoof
 Prefs: none read directly (the session's prefs are read by intl/locale/StealthSessionPrefs.h, not in this folder)
-Test: wrapper tests/test_context_locale_e2e.py::test_a_context_locale_reaches_navigator_intl_and_the_header (dedicated, shared and service workers of a context whose language differs from the launch one); to write in the wrapper: test_an_audio_worklet_of_a_context_speaks_its_language_and_zone, test_a_running_worker_follows_a_language_set_after_its_birth, test_a_worker_with_its_own_language_ignores_the_accept_languages_pref, test_a_service_worker_of_a_context_with_its_own_zone_has_it. Browser test dom/base/test/browser_stealth_language_workers.js (dedicated, nested, shared; no workflow of the series runs it).
+Test: gtest StealthContainerTimezone.* (dom/base/test/gtest/TestStealthContainerTimezone.cpp: a worker with no owner zone takes the zone of its container, and a change of that zone reaches the service workers alive of the container), wrapper tests/test_context_locale_e2e.py::test_a_context_locale_reaches_navigator_intl_and_the_header (dedicated, shared and service workers of a context whose language differs from the launch one); to write in the wrapper: test_an_audio_worklet_of_a_context_speaks_its_language_and_zone, test_a_running_worker_follows_a_language_set_after_its_birth, test_a_worker_with_its_own_language_ignores_the_accept_languages_pref, test_a_service_worker_of_a_context_with_its_own_zone_has_it. Browser test dom/base/test/browser_stealth_language_workers.js (dedicated, nested, shared; no workflow of the series runs it).
 
 ## What it does
 

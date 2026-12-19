@@ -8,8 +8,8 @@ whatever list Mozilla built: TheResponderStartsOnTheLoopbackWhateverListMozillaB
 TheIPv6HostAddressIsNeverComposedFromTheDeclaration), TestStealthExitStunBinding.cpp (the STUN binding of an exit over a real socket of ICE: the command answers at the
 fifth transmit of nICEr's client and not before, a late answer is kept, every server is asked at once, an answer that is not IPv6 observes nothing) and
 netwerk/test/gtest/TestStealthExitStun.cpp (which exits are observed, the servers of the pref, the key of an exit), in the default gtest filter of
-the candidate); StealthExitReflex.* (TestStealthExitReflex.cpp, in the suite list of the candidate: the host IPv6 address of the list is the address observed on the
-exit of the connection, with its controls: a context without IPv6, an exit that carries no UDP, an exit never observed, a link-local address; whether the list has it is
+the candidate); StealthExitReflex.* (TestStealthExitReflex.cpp, in the suite list of the candidate: the host IPv6 address of the list is the address of the exit that the road
+of its context carries, with its controls: a context without IPv6, an exit that carries no UDP (it has the address too), a road with no address, a link-local address; whether the list has it is
 a fact of the road of the context, whatever the launch declared: AContextWhoseRoadHasIPv6HasTheHostIPv6AddressOfItsExitWhateverTheLaunchDeclared,
 AContextWithNoRoadOfItsOwnHasTheIPv6OfTheLaunch, AContextWhoseRoadHasIPv6AndWhoseExitWasNotObservedIsIPv4OnlyAndTheGuardEnds); the cargo test
 mdns_service::stealth_tests::stealth_responder_on_the_loopback_hears_its_own_query; wrapper:tests/test_declared_host_network_e2e.py::test_two_connections_on_one_page_connect_in_the_time_of_retail
@@ -24,7 +24,7 @@ juggler/tests/the_exit_is_observed_before_its_command_answers.test.mjs (the thre
 The network WebRTC gathers on is declared by the core, never read from the host.
 
 - The declaration is `v4=<private IPv4 of a LAN>;v6=<0|1>`, exactly two fields: a `p6` or a third field is malformed. IPv6 is not an address the core declares: it is a fact of
-  the exit (`v6`), and the address is the one the engine observes on the exit.
+  the exit (`v6`), and the address is the one the road carries (`v6:<address>`, measured once by the core).
 - R1, the interfaces. `nr_stun_get_addrs` returns the declared adapter: one private IPv4 address of a LAN (RFC 1918) and, with `v6=1`, an IPv6 entry on the same adapter
   that is a placeholder for the address of the exit: the unspecified address `::`, flag TEMPORARY (a retail Windows PC keeps the temporary address, RFC 4941), with
   the adapter's name, type and speed, made in one place (`nr_stealth_ipv6_placeholder`). The list of the launch is the list of the contexts that have no road of their own;
@@ -35,17 +35,16 @@ The network WebRTC gathers on is declared by the core, never read from the host.
   run as Mozilla's). The node test asserts that no source names `stun_getaddrs_filtered` but the enumerators, and that no other
   source of the transport tree reads the adapters of the host.
 - The IPv6 host address is the address of the exit. On a retail Windows PC it is the public temporary address of the adapter, and the server reflexive address of the same
-  exit equals it (nICEr prunes that one with the permission). The engine has no adapter to read, so it keeps the one thing a PC gets from its own exit: the IPv6 address a STUN
-  binding answered on that exit (`StealthExitReflex.{h,cpp}`: a deposit keyed by exit, the direct road of this machine or the pool of a SOCKS5 relay,
-  `StealthSocksUdpPoolKey`). The first statement of `nr_ice_set_local_addresses` is the guard `nr_stealth_exit_addrs_guard` (nr_stealth_addrs.h): it makes the list
+  exit equals it (nICEr prunes that one with the permission). The engine has no adapter to read, so it takes the address of the exit where it is born once: in the core's measurement
+  of the exit over TCP, which the road carries (`road.exit.v6`, the token `v6:<address>` of the roads pref, `StealthContextIPv6Of`, network/ipv6-literal:
+  the road of the context's own proxy, else the entry `*`). The first statement of `nr_ice_set_local_addresses` is the guard `nr_stealth_exit_addrs_guard` (nr_stealth_addrs.h): it makes the list
   the PeerConnection of the context gathers on, with the IPv6 entry a fact of the road of that context (`StealthContextHasIPv6`): with IPv6 on the road the placeholder is there, added
   after the IPv4 entries when the launch's list had none; without IPv6 it is not. It then runs nICEr's own function on that list, whole, so Mozilla's filter judges the true address (a link-local address is dropped as it
-  would be; the call the guard makes itself returns 0 in every case, by a sign limited to the thread and to that call). The placeholder becomes the address observed on the exit of this PeerConnection (its proxy config, as `MediaTransportImplNicer::SetProxyConfig` gave it), flag
-  TEMPORARY kept; it is dropped, and the connection gathers on IPv4 alone, when the context of the connection has no IPv6 (`StealthContextHasIPv6`, network/ipv6-literal), when the exit carries no
-  UDP or is not known yet (a proxy without UDP, a lookup that has not answered), or when nothing was observed on that exit. The last case says so in the log at the level a diagnosis log keeps (a
-  connection that starts before the exit is observed). An exit with IPv6 that has no observed address is an open defect, not a declared difference: retail reads the address from its own interface. The cells `direct-cli46u` and
-  `e1e-permission-no-udp` of the wrapper's matrix (tests/_dualstack_matrix.py) measure the exit that carries no UDP against retail; no cell measures the connection that starts before the answer. To close it: observe the
-  IPv6 address of the exit without UDP (STUN over TCP). Every IPv6 address a STUN binding of a PeerConnection maps is kept for the exit of that PeerConnection
+  would be; the call the guard makes itself returns 0 in every case, by a sign limited to the thread and to that call). The placeholder becomes the address of the exit the road of this PeerConnection's context carries (`IPv6AddressOfTheExit`), flag
+  TEMPORARY kept, whether the exit carries UDP or not, from the first gather on: there is nothing to wait for. It is dropped, and the connection gathers on IPv4 alone, when the context of the
+  connection has no IPv6 (`StealthContextHasIPv6`, network/ipv6-literal), or when its road carries no address (the family is the launch's and the entry `*` has none: an address is never invented;
+  the log says so at the level a diagnosis log keeps). The cells `direct-cli46u` and `e1e-permission-no-udp` of the wrapper's matrix (tests/_dualstack_matrix.py) measure the exit that carries
+  no UDP against retail. The observation of the exit below stays and fills its deposit; no host address reads it. Every IPv6 address a STUN binding of a PeerConnection maps is kept for the exit of that PeerConnection
   (`nr_stealth_exit_reflex_observed`, the wrap of the mapped address Mozilla copies into the srflx candidate in `nr_ice_srvrflx_stun_finished_cb`; it returns the address unchanged), an IPv4 one never.
 - The first observation of an exit. The first PeerConnection has to find the address already there, so the engine asks once per exit, when the exit is decided: `Browser.setBrowserProxy`,
   `Browser.setNoBrowserProxy` and `Browser.setContextProxy` (Juggler, `TargetRegistry.observeExit` through the service `nsIJugglerExitReflex`, `juggler/exitreflex/`) return the promise of the observation and answer
