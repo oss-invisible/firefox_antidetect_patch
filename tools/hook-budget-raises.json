@@ -604,5 +604,15 @@
   "decided_by": "the pm, hook lines and diff of the source read and approved 2026-12-18 (source d4b6238c4a), raise granted with the fix of the script cache for the 75",
   "date": "2026-12-18",
   "test": "wrapper:tests/test_script_cache_written_is_adopted_e2e.py::test_a_fresh_profile_reports_its_written_cache_as_mapped"
+ },
+ {
+  "file": "netwerk/dns/moz.build",
+  "from": 2,
+  "to": 4,
+  "folder": "network/doh",
+  "reason": "the registration of the DoH warm (D4): EXPORTS.mozilla.net gets StealthTRRWarm.h (nsJugglerExitReflex.cpp includes it) and a UNIFIED_SOURCES line of ours gets StealthTRRWarm.cpp; a file of ours is built and exported only by a line of moz.build; two registration lines, no logic",
+  "decided_by": "the pm, hook lines and diff of the source read and approved 2026-12-19 (source 6841772c1f..e0c53103a3, rebased onto e77/h3road-c16 as 2dd999fb82..d82feeadc8), raise granted with the export of D4 for the 77",
+  "date": "2026-12-19",
+  "test": "gtest:StealthTRRWarm.TheMarkedChannelOnlyWarmsItsConnectionAndMakesNoTransaction"
  }
 ]
