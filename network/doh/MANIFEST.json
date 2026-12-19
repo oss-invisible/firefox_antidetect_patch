@@ -224,8 +224,8 @@
    "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "network.trr.request_timeout_ms; network.trr.exclude-etc-hosts",
-   "notes": "Two values changed in place, each on its own line (the prefs are declared nowhere else): the single TRR request timeout is 30000 ms in place of 1500, and network.trr.exclude-etc-hosts is false in place of true."
+   "anchor": "network.trr.exclude-etc-hosts",
+   "notes": "One value changed in place, on its own line (the pref is declared nowhere else): network.trr.exclude-etc-hosts is false in place of true. network.trr.request_timeout_ms is Mozilla's: a DoH request of a record of the session takes the TRR-only timeout (see FEATURE.md)."
   },
   {
    "file": "netwerk/base/TRRLoadInfo.cpp",
