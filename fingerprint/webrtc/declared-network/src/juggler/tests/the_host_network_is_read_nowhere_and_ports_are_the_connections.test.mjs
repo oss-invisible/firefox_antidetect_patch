@@ -118,7 +118,14 @@ test('the declaration is two fields: no prefix is read, no identifier is drawn, 
   // The IPv6 entry is the unspecified address, a placeholder that is never an address of the machine.
   assert.match(own, /constexpr char kUnspecifiedV6\[\] = "::";/);
   assert.match(own, /bool hasV4 = strcmp\(v4, "none"\) != 0;/);
-  assert.match(own, /Fill\(kUnspecifiedV6, NR_ADDR_FLAG_TEMPORARY, &entries\[n\]\)/);
+  // The form of the placeholder is written once, in the function the launch's list and the list of a context both take it from.
+  assert.match(own, /\nextern "C" int nr_stealth_ipv6_placeholder\(nr_local_addr\* aOut\) \{\n  return Fill\(kUnspecifiedV6, NR_ADDR_FLAG_TEMPORARY, aOut\);\n\}\n/);
+  assert.equal(own.match(/Fill\(kUnspecifiedV6/g).length, 1);
+  assert.match(own, /if \(nr_stealth_ipv6_placeholder\(&entries\[n\]\)\) \{/);
+  assert.match(read(TRANSPORT + '/nr_stealth_network.h'), /\nint nr_stealth_ipv6_placeholder\(struct nr_local_addr_\* out\);\n/);
+  const guard = read(TRANSPORT + '/StealthExitReflex.cpp');
+  assert.match(guard, /nr_stealth_ipv6_placeholder\(&entry\)/);
+  assert.doesNotMatch(guard, /kUnspecifiedV6|NR_ADDR_FLAG_TEMPORARY|"::"/);
   // No source of the transport tree names what is gone.
   assert.deepEqual(filesMentioning(/\b(ProcessIid|PrefixOf|StealthApplyDeclaredIPFamily(FromEnvironment)?)\b/), []);
 });
@@ -137,7 +144,7 @@ test('the IPv6 host address is born in one guard, the first statement of nr_ice_
     [TRANSPORT + '/third_party/nICEr/src/ice/ice_ctx.cpp', STUN + 'nr_stealth_addrs.h', TRANSPORT + '/StealthExitReflex.cpp'].sort());
   const reflex = read(TRANSPORT + '/StealthExitReflex.cpp');
   assert.match(reflex, /\nextern "C" int nr_stealth_exit_addrs_guard\(nr_ice_ctx\* aCtx, nr_local_addr\* aAddrs, int aCount, int\* aStatus\) \{/);
-  // It makes the list and gives it to Mozilla's own function: the second call has no placeholder.
+  // It makes the list and gives it to Mozilla's own function: the second call finds the sign of the guard and returns 0.
   assert.match(reflex, /\*aStatus = nr_ice_set_local_addresses\(aCtx, out\.data\(\), static_cast<int>\(out\.size\(\)\)\);/);
   // The exit is the one of the PeerConnection's proxy config, and its IPv6 is the one fact of the context.
   assert.match(reflex, /net::StealthContextHasIPv6\(userContextId\)/);

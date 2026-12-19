@@ -16,9 +16,12 @@
  * address (RFC 1918), and when the exit has IPv6 the temporary global IPv6 address of that adapter, which is the public
  * address of the exit, as it is on a retail Windows PC. That address is not declared and not drawn: the engine observes
  * it (a STUN binding on the exit of the PeerConnection, StealthExitReflex.cpp). The interface list carries a placeholder
- * for it (v6=1): the unspecified address, flag TEMPORARY, the adapter's name, type and speed. The context that gathers
- * replaces the placeholder with the address observed on the exit of its PeerConnection before nICEr's filter judges the
- * list, or drops it when the context has no IPv6 or the exit has not been observed (the PeerConnection is IPv4 only).
+ * for it (v6=1): the unspecified address, flag TEMPORARY, the adapter's name, type and speed (nr_stealth_ipv6_placeholder).
+ * The list of the launch is the list of the contexts that have no road of their own. The list of a context that has one is
+ * derived from its road (StealthExitReflex.cpp): with IPv6 on its exit it has the placeholder, whatever the launch declared,
+ * and without IPv6 it has none. The context that gathers replaces the placeholder with the address observed on the exit of
+ * its PeerConnection before nICEr's filter judges the list, or drops it when the exit has not been observed (the
+ * PeerConnection is IPv4 only).
  * An exit with IPv6 that has not been observed is an OPEN DEFECT, not a declared difference: two cells of the wrapper's matrix measure
  * the exit that carries no UDP against retail, and the way to close it is written in StealthExitStun.h.
  * Under the default (no camera or microphone permission) a page sees only the number of host names and their ranks;
@@ -56,6 +59,11 @@ struct nr_socket_;
  * placeholder (the unspecified address `::`, flag NR_ADDR_FLAG_TEMPORARY, the same interface name, type and speed). 0 and
  * *count = 1 or 2 on success; an error and *count = 0 for a missing or malformed one (a p6 or a third field is malformed). */
 int nr_stealth_parse_network(const char* decl, struct nr_local_addr_* addrs, int maxaddrs, int* count);
+
+/* The IPv6 placeholder entry: the unspecified address `::`, flag NR_ADDR_FLAG_TEMPORARY, the declared adapter's name, type
+ * and speed. The one place it is made: the list of the launch (nr_stealth_parse_network) and the list of a context
+ * (nr_stealth_exit_addrs_guard) both take it from here. 0 on success, an error otherwise (*out is then not usable). */
+int nr_stealth_ipv6_placeholder(struct nr_local_addr_* out);
 
 /* The IPv6 fact of a declaration, from the parser's own answer: 0 and *has = 1 when nr_stealth_parse_network accepts
  * `decl` and returns an IPv6 interface, *has = 0 when it accepts it and returns none; an error and *has = 0 for a

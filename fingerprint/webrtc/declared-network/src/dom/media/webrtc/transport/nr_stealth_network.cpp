@@ -42,7 +42,7 @@ constexpr int kMaxDeclared = 2;
  * of the other family (nr_ice_get_assoc_interface_address), never readable by a page. */
 constexpr char kIfname[] = "declared0";
 
-/* The IPv6 entry of an exit that has IPv6 (v6=1): the unspecified address, a placeholder for the address the exit gives the machine
+/* The IPv6 entry of an exit that has IPv6: the unspecified address, a placeholder for the address the exit gives the machine
  * (the engine observes it, StealthExitReflex.cpp). Nothing of it reaches a page: the context that gathers replaces it, or drops it. */
 constexpr char kUnspecifiedV6[] = "::";
 
@@ -108,6 +108,12 @@ bool Field(const char* aDecl, const char* aKey, char* aOut, size_t aLen) {
 
 }  // namespace
 
+/* The one place the IPv6 placeholder is made: the list of the launch (ParseNetwork) and the list of a context (the guard of
+ * StealthExitReflex.cpp) take it from here, so the two lists have one form. */
+extern "C" int nr_stealth_ipv6_placeholder(nr_local_addr* aOut) {
+  return Fill(kUnspecifiedV6, NR_ADDR_FLAG_TEMPORARY, aOut);
+}
+
 /* The one parser. `aLog`: the interface list reports a bad declaration; the IPv6 fact asks quietly. */
 static int ParseNetwork(const char* aDecl, nr_local_addr* aAddrs, int aMaxAddrs, int* aCount, bool aLog) {
   *aCount = 0;
@@ -138,7 +144,7 @@ static int ParseNetwork(const char* aDecl, nr_local_addr* aAddrs, int aMaxAddrs,
   }
   if (hasV6) {
     // The address is not declared: the exit has it, and the context that gathers takes it from the exit (StealthExitReflex.cpp).
-    if (Fill(kUnspecifiedV6, NR_ADDR_FLAG_TEMPORARY, &entries[n])) {
+    if (nr_stealth_ipv6_placeholder(&entries[n])) {
       return Fail(aLog, aDecl, "IPv6 placeholder", aCount);
     }
     ++n;

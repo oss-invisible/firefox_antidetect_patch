@@ -13,7 +13,10 @@
  * An exit is the road a socket leaves from: the direct road of this machine, or a SOCKS5 relay. A relay is named by the
  * key of its pool of UDP associations (nsSOCKSUDPIOLayer.cpp), so two PeerConnections that share a relay share an exit.
  * The socket thread writes (the hook of nr_ice_srvrflx_stun_finished_cb), the ICE context reads (the guard of
- * nr_ice_set_local_addresses, before nICEr's filter judges the list).
+ * nr_ice_set_local_addresses, before nICEr's filter judges the list). Whether the PeerConnection has an IPv6 host address at
+ * all is a fact of the road of its context (net::StealthContextHasIPv6), not of the launch's declaration: the guard gives the
+ * list that entry, in place of the declaration's placeholder or added to a declaration that had none, when the road has IPv6
+ * and its exit was observed.
  */
 
 #ifndef mozilla_StealthExitReflex_h
