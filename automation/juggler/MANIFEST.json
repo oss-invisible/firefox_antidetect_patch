@@ -249,7 +249,7 @@
   "juggler/protocol/Dispatcher.js": "d4c3f29f394f6d71aa7a9c8e6d614b8d1500ae9facee47f902dbc8eae87bba72",
   "juggler/protocol/PageHandler.js": "ea0598a2a2db4bd018015cf34ff02c85e4e7305112ce52865538a3a5dc9e936a",
   "juggler/protocol/PrimitiveTypes.js": "6a2df4c37bca85b81675cfc7c890d18dcb0489f7fee4c8bc35b1065b39e912e4",
-  "juggler/protocol/Protocol.js": "1c72a5275e804d54e02fa1c72663b654c0cd8bc20a4815a5d5c19bc913d24c7d",
+  "juggler/protocol/Protocol.js": "1d44b495421296755740519af2e3fe74b1ee243932adbcd2dc52ca29632c4052",
   "juggler/screencast/components.conf": "23c3b692888fbc0ec66ff6a1ba8a63e2e9950e7b0b53ee3556b6c36445215d4f",
   "juggler/screencast/moz.build": "d457e2a5de6def4192822b15403e6dc53996e65f66d777ce4c8a118fadd10a64",
   "juggler/screencast/nsIScreencastService.idl": "eeda4056e7655a1dd4bd962a1689fe9e2d63f66b7ccad6e6b2f1a1a258fb2f05",

@@ -64,12 +64,11 @@ browserTypes.DownloadOptions = {
 //   family (`exit.v4` and `exit.v6` both false) is refused.
 //   `exit`: the families of the exit, and whether its UDP is the one of its TCP (`whole`) or none.
 // For no proxy it is the direct road of the home line: the forms all `accepted`, the families and the UDP of the home.
-browserTypes.RoadForm = t.Enum(['accepted', 'refused', 'unmeasured']);
 browserTypes.Road = {
   forms: {
-    name: browserTypes.RoadForm,
-    address: browserTypes.RoadForm,
-    port_80: browserTypes.RoadForm,
+    name: t.Enum(['accepted', 'refused', 'unmeasured']),
+    address: t.Enum(['accepted', 'refused', 'unmeasured']),
+    port_80: t.Enum(['accepted', 'refused', 'unmeasured']),
   },
   exit: {
     v4: t.Boolean,
