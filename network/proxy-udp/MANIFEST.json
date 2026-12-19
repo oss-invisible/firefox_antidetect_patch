@@ -328,7 +328,7 @@
    "inline_logic_lines": 0,
    "hookable": "movable",
    "anchor": "TRRServiceBase::CreateConnInfoHelper, where the DoH connection info decides http3Allowed from the proxy",
-   "notes": "Mozilla allows HTTP/3 for the DoH connection info only with a direct proxy. StealthRoadCarriesHttp3 (StealthHttp3Socks.cpp) is given the proxy and Mozilla's answer: behind a SOCKS5 proxy it is true only when the road carries coherent UDP, for any other proxy it returns Mozilla's answer unchanged.",
+   "notes": "Mozilla allows HTTP/3 for the DoH connection info only with a direct proxy. StealthRoadCarriesHttp3Of (StealthHttp3Socks.cpp) is given the nsIProxyInfo parameter of the function and Mozilla's answer, converts the parameter as Mozilla does (do_QueryInterface) and reads StealthRoadCarriesHttp3: behind a SOCKS5 proxy it is true only when the road carries coherent UDP, for any other proxy it returns Mozilla's answer unchanged.",
    "verifier": {
     "changed": [],
     "why": "Written from the diff against the tag."
@@ -548,8 +548,8 @@
    "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "",
-   "notes": ""
+   "anchor": "TRRServiceChannel::SetupTransaction, the condition that sets NS_HTTP_DISALLOW_HTTP3 for a connection info behind a proxy that is not direct",
+   "notes": "Mozilla blocks HTTP/3 for the DoH channel behind any proxy that is not direct (useNonDirectProxy). StealthRoadBlocksHttp3 (StealthHttp3Socks.cpp) is given the proxy of the connection info and Mozilla's answer, and is the negation of StealthRoadCarriesHttp3: behind a SOCKS5 proxy the flag is set only when the road carries no coherent UDP, so the channel goes the way a page goes; for any other proxy it returns Mozilla's answer unchanged."
   },
   {
    "file": "netwerk/protocol/http/moz.build",
