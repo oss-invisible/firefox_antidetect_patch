@@ -2286,7 +2286,6 @@ export class PageHandler {
 
   async _dispatchMouseEvent({type, x, y, button, clickCount, modifiers, buttons, latency}, armed, ticket, press) {
     const win = this._pageTarget._window;
-    const page = await this._pagePixels();
     // [B299] An event of a stroke is born where the client's plan puts it, however late it is delivered. It passes the
     // gate of the page here: after the commands before it, and, if early, after its instant (outside the activation,
     // which must not be held for it). Released before the event is handed over and before any wait for an answer.
@@ -2297,11 +2296,17 @@ export class PageHandler {
     // the command after the release (a double click's second press) waits behind it, as it does for any early event.
     // The record of the press was made on arrival and is the release's own (`press`): the release waits for the ack of
     // the press that came before it, never for one that waits behind it.
+    //
+    // The geometry of the page is read here, once the event is born and while the ticket is still held (so the one
+    // after it reads after this one, as it was): the zoom and the size of the <browser> of the instant of the birth,
+    // never those of the arrival, which a navigation or a resize while the event waited has changed.
+    let page;
     try {
       if (ticket.mustWait())
         await ticket.due();
       if (type === 'mouseup')
         await this._holdReleaseForItsPress(press);
+      page = await this._pagePixels();
     } finally {
       ticket.release();
     }
@@ -2564,11 +2569,13 @@ export class PageHandler {
     const lineOrPageDeltaX = deltaX > 0 ? Math.floor(deltaX) : Math.ceil(deltaX);
     const lineOrPageDeltaY = deltaY > 0 ? Math.floor(deltaY) : Math.ceil(deltaY);
 
-    const page = await this._pagePixels();
     // [B301] as for the mouse: after the commands before it, and, if early, after its instant, outside the activation.
+    // The geometry is read after the instant, as for the mouse: the one of the wheel's birth, not of its arrival.
+    let page;
     try {
       if (ticket.mustWait())
         await ticket.due();
+      page = await this._pagePixels();
     } finally {
       ticket.release();
     }
