@@ -283,6 +283,23 @@
   }
  },
  {
+  "file": "netwerk/dns/TRRServiceBase.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthHttp3Socks.h\"  // STEALTH-HOOK(network/proxy-udp)",
+  "test": "gtest:StealthConnectTarget.TheDoHServerHasHttp3BehindASocks5RoadThatCarriesUdpOnly"
+ },
+ {
+  "file": "netwerk/dns/TRRServiceBase.cpp",
+  "function": "already_AddRefed<nsHttpConnectionInfo> TRRServiceBase::CreateConnInfoHelper(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "  bool http3Allowed = StealthRoadCarriesHttp3Of(aProxyInfo, proxyInfo ? proxyInfo->IsDirect() : true);  // STEALTH-HOOK(network/proxy-udp)",
+  "removed": "  bool http3Allowed = proxyInfo ? proxyInfo->IsDirect() : true;",
+  "test": "gtest:StealthConnectTarget.TheDoHServerHasHttp3BehindASocks5RoadThatCarriesUdpOnly"
+ },
+ {
   "file": "netwerk/ipc/PSocketProcess.ipdl",
   "function": "parent:",
   "kind": "add",
@@ -508,6 +525,23 @@
   "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed",
   "anchor": "the `if (mConnInfo && mConnInfo->GetIsTrrServiceChannel()) {...}` block of HttpConnectionUDP::InitCommon",
   "why": "SetSocksProxy must come after the TRR flag is set and before InitWithAddress; the position is the one that keeps the error path the same"
+ },
+ {
+  "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthHttp3Socks.h\"  // STEALTH-HOOK(network/proxy-udp)",
+  "test": "gtest:StealthHttp3Socks.TheDoHChannelIsNotBlockedFromHttp3BehindARoadThatCarriesIt"
+ },
+ {
+  "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
+  "function": "nsresult TRRServiceChannel::SetupTransaction() {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "  if (!Http3Allowed() || StealthRoadBlocksHttp3(mConnectionInfo->ProxyInfo(), useNonDirectProxy)) {  // STEALTH-HOOK(network/proxy-udp)",
+  "removed": "  if (!Http3Allowed() || useNonDirectProxy) {",
+  "test": "gtest:StealthHttp3Socks.TheDoHChannelIsNotBlockedFromHttp3BehindARoadThatCarriesIt"
  },
  {
   "file": "netwerk/protocol/http/moz.build",

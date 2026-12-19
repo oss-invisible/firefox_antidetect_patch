@@ -116,7 +116,7 @@
   "juggler/tests/no_ping_leaves_before_the_session_proxy_is_decided.test.mjs": "7daf549e81ec86845f7ba66a3b73ce2527b394160b2d58dfb98bf92e4bcf7894",
   "juggler/tests/parental_controls_are_declared_off_where_the_os_is_read.test.mjs": "68724d9e1767267cf850ddf9c362eb7754962263da3309035489972a61438bc8",
   "juggler/tests/proxy_info_leaves_name_resolution_to_the_browser.test.mjs": "c17c0b33935c27e8dedf88ef00a9c2209616b205d547cb3dc87a07b2fead5c06",
-  "juggler/tests/the_connect_of_a_proxied_tunnel_names_the_address_the_browser_resolved.test.mjs": "804cbb8b557f05a25bc2b98358e82333fd274ff9a20837925ded0caaab8992af",
+  "juggler/tests/the_connect_of_a_proxied_tunnel_names_the_address_the_browser_resolved.test.mjs": "dfed0961e95ec0038f79b1e9f312300cc20a30429349669a64d226135daea275",
   "juggler/tests/the_doh_name_of_an_exit_without_ipv4_is_left_to_the_exit.test.mjs": "c872957fdd2904e3f1ccca70b46e5edfbba9fefa3d95200694774fa7419500bd",
   "juggler/tests/the_mode_of_a_request_is_read_where_mozilla_reads_it.test.mjs": "25b9980ef79109e6eb6cd7fc801503b1429b42dc82ee2e6e360d70bed9f19db6",
   "juggler/tests/trr_connection_info_is_not_cached_in_this_build.test.mjs": "a0b496055e7bc2a146a1f4fcbba2266acf5e802ffdb2727fec7cda2c61c19b2e",
@@ -130,12 +130,12 @@
   "netwerk/dns/StealthTRRRequest.h": "b962188b5de598e0ebd7469ccfc24f186f0a332132516abd7c49279a5de2da6c",
   "netwerk/ipc/StealthTRRContext.cpp": "8384cd0fafdc6b4b6c630d73ec928ae6809bfa1b9298888a998bf1255e5c01f2",
   "netwerk/ipc/StealthTRRContext.h": "3eba74c4da6f8c75787c4926a2a250a4322eb3a19c4ff26426a25f38ef48c51d",
-  "netwerk/protocol/http/StealthConnectTarget.cpp": "6205fb611e4a74d649e1180707a12613ff66d3c86dc3e0e3e98196d851da7385",
-  "netwerk/protocol/http/StealthConnectTarget.h": "135f403c69f0c3f6bb3525550c8389c7d1c7373162072b2cd7df72f998db663b",
+  "netwerk/protocol/http/StealthConnectTarget.cpp": "a034bea480491c69d8c7046ebd1fd2590fb1e1ca0c538850062638da81235ac9",
+  "netwerk/protocol/http/StealthConnectTarget.h": "cea384e48c412ea2c92a9b8541e7703a357e09efd470288a7a071f8365119cc9",
   "netwerk/protocol/http/StealthTunnelSpeculation.cpp": "0b247e1bf6ec9d319efbd0ddc3e91926487b65a32b46bce4980c6c9178464e6b",
   "netwerk/protocol/http/StealthTunnelSpeculation.h": "c962013c3edd1141f485204ea392b082563fe163fd5034f80f8309aaf57ed397",
   "netwerk/test/gtest/StealthConnectTestKit.h": "db06dbf7bb6014d9c2bdfdfbbdc1831d33ac3eb4b82034acb0cf246ceface139",
-  "netwerk/test/gtest/TestStealthConnectTarget.cpp": "95fbe2bca9c6cb7e36045cbad924306af5053554a4031a037c86c08b5d56ce6d",
+  "netwerk/test/gtest/TestStealthConnectTarget.cpp": "629707ba72e3ed7bb7ed7ba522a3251b6b1de87a5b1ba3ac2487f5c0ae2d7d27",
   "netwerk/test/gtest/TestStealthHandshakeDonePriority.cpp": "02ec44f6cd0ab03e9dd8c35473f70489af0fce2510af699423916a9fe1a07fde",
   "netwerk/test/gtest/TestStealthRequestTRRMode.cpp": "3a6d3ee5bbf0c46aae50be94bda2b5342d4fc0c396682c89c782a6a8bf5b7cc4",
   "netwerk/test/gtest/TestStealthSessionResolver.cpp": "0d207111d9c6ab33379f791f989ea35bc23acc8f8fd77dd5f022d7c5fe8d9e72",
@@ -224,8 +224,8 @@
    "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "network.trr.request_timeout_ms; network.trr.exclude-etc-hosts",
-   "notes": "Two values changed in place, each on its own line (the prefs are declared nowhere else): the single TRR request timeout is 30000 ms in place of 1500, and network.trr.exclude-etc-hosts is false in place of true."
+   "anchor": "network.trr.exclude-etc-hosts",
+   "notes": "One value changed in place, on its own line (the pref is declared nowhere else): network.trr.exclude-etc-hosts is false in place of true. network.trr.request_timeout_ms is Mozilla's: a DoH request of a record of the session takes the TRR-only timeout (see FEATURE.md)."
   },
   {
    "file": "netwerk/base/TRRLoadInfo.cpp",
@@ -465,7 +465,7 @@
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "DnsAndConnectSocket::TransportSetup::SetupStreams (the condition of DISABLE_RFC1918)",
-   "notes": "The socket to an HTTP or HTTPS proxy is not refused for the address of the proxy: the ban on local addresses of a speculative connection judges the site (StealthConnectDisablesRfc1918 wraps Mozilla's condition). Through a SOCKS proxy the flag stays, because the address of the socket is the site's."
+   "notes": "The socket to an HTTP or HTTPS proxy is not refused for the address of the proxy: the ban on local addresses of a speculative connection judges the site (StealthConnectDisablesRfc1918 wraps Mozilla's condition). A SOCKS socket keeps the flag where it holds the site's address; behind a SOCKS proxy sent the name it holds the placeholder 0.0.0.0 and gets none."
   },
   {
    "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
@@ -515,7 +515,7 @@
    "category": "other",
    "feature": "doh-trr-context",
    "prefs": [],
-   "added": 7,
+   "added": 6,
    "removed": 3,
    "hunks": 6,
    "inline_logic_lines": 0,
@@ -607,7 +607,7 @@
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "include of StealthConnectTarget.h; nsHttpConnectionMgr::ProcessNewTransaction (first statement after the checks); nsHttpConnectionMgr::DoSpeculativeConnectionInternal",
-   "notes": "A transaction behind an http or https proxy to a name is held until the browser has resolved the name over DoH through that proxy, then given back to the manager (StealthConnectTargetPending); a speculative connection to a name waits for the same lookup and is made again to the address (StealthConnectSpeculationPending). Two guards."
+   "notes": "A transaction behind an http or https proxy to a name is held until the browser has resolved the name over DoH through that proxy, then given back to the manager (StealthConnectTargetPending); a speculative connection to a name waits for the same lookup and is made again to the address, on a road that sends an address; on a road that sends the name it is not held (StealthConnectSpeculationPending). Two guards."
   },
   {
    "file": "netwerk/test/moz.build",

@@ -531,19 +531,18 @@ index 67a27ab0551a2999fad921c321844884e4fdc143..8fa5282159394b16a2e52d01200f211f
  }
  
 diff --git a/netwerk/protocol/http/TRRServiceChannel.cpp b/netwerk/protocol/http/TRRServiceChannel.cpp
-index 376ae9120226120b8a0f7c2335b9207e2b985a97..b0cd1c3c0ee3f5c62637acb462f5438cb2f39015 100644
+index 376ae9120226120b8a0f7c2335b9207e2b985a97..b3c18cc21bc2bee4a131f38b513646eff80cf4a6 100644
 --- a/netwerk/protocol/http/TRRServiceChannel.cpp
 +++ b/netwerk/protocol/http/TRRServiceChannel.cpp
-@@ -29,6 +29,8 @@
+@@ -29,6 +29,7 @@
  #include "nsThreadUtils.h"
  #include "nsURLHelper.h"
  
 +#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
-+
  namespace mozilla::net {
  
  NS_IMPL_ADDREF(TRRServiceChannel)
-@@ -249,7 +251,7 @@ nsresult TRRServiceChannel::MaybeResolveProxyAndBeginConnect() {
+@@ -249,7 +250,7 @@ nsresult TRRServiceChannel::MaybeResolveProxyAndBeginConnect() {
    if (!mProxyInfo && !mConnectionInfo &&
        !(mLoadFlags & (nsICachingChannel::LOAD_ONLY_FROM_CACHE |
                        nsICachingChannel::LOAD_NO_NETWORK_IO)) &&
@@ -552,7 +551,7 @@ index 376ae9120226120b8a0f7c2335b9207e2b985a97..b0cd1c3c0ee3f5c62637acb462f5438c
      return NS_OK;
    }
  
-@@ -275,6 +277,7 @@ nsresult TRRServiceChannel::ResolveProxy() {
+@@ -275,6 +276,7 @@ nsresult TRRServiceChannel::ResolveProxy() {
    // TODO: bug 1625171. Consider moving proxy resolution to socket process.
    RefPtr<TRRServiceChannel> self = this;
    nsCOMPtr<nsICancelable> proxyRequest;
@@ -560,7 +559,7 @@ index 376ae9120226120b8a0f7c2335b9207e2b985a97..b0cd1c3c0ee3f5c62637acb462f5438c
    nsresult rv = ProxyConfigLookup::Create(
        [self](nsIProxyInfo* aProxyInfo, nsresult aStatus) {
          self->OnProxyAvailable(nullptr, nullptr, aProxyInfo, aStatus);
-@@ -339,6 +342,7 @@ TRRServiceChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,
+@@ -339,6 +341,7 @@ TRRServiceChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,
    }
  
    nsresult rv;
@@ -568,7 +567,7 @@ index 376ae9120226120b8a0f7c2335b9207e2b985a97..b0cd1c3c0ee3f5c62637acb462f5438c
  
    // If status is a failure code, then it means that we failed to resolve
    // proxy info.  That is a non-fatal error assuming it wasn't because the
-@@ -406,7 +410,7 @@ nsresult TRRServiceChannel::BeginConnect() {
+@@ -406,7 +409,7 @@ nsresult TRRServiceChannel::BeginConnect() {
                                           mCallbacks, OriginAttributes());
  
    RefPtr<nsHttpConnectionInfo> connInfo = new nsHttpConnectionInfo(
@@ -577,7 +576,7 @@ index 376ae9120226120b8a0f7c2335b9207e2b985a97..b0cd1c3c0ee3f5c62637acb462f5438c
    // TODO: Bug 1622778 for using AltService in socket process.
    StoreAllowAltSvc(XRE_IsParentProcess() && LoadAllowAltSvc());
    bool http2Allowed = !gHttpHandler->IsHttp2Excluded(connInfo);
-@@ -446,7 +450,7 @@ nsresult TRRServiceChannel::BeginConnect() {
+@@ -446,7 +449,7 @@ nsresult TRRServiceChannel::BeginConnect() {
      LOG(("TRRServiceChannel %p Using connection info from altsvc mapping",
           this));
      mapping->GetConnectionInfo(getter_AddRefs(mConnectionInfo), proxyInfo,

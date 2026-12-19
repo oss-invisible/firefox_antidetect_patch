@@ -6668,7 +6668,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/TRRServiceChannel.cpp||ae72e56074d0",
+   "key": "H|network/doh|netwerk/protocol/http/TRRServiceChannel.cpp||c396fc4694e6",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
    "hunk": 1,
@@ -7323,6 +7323,24 @@
    ]
   },
   {
+   "key": "H|network/proxy-udp|netwerk/dns/TRRServiceBase.cpp||d9f74c5eac5f",
+   "folder": "network/proxy-udp",
+   "file": "netwerk/dns/TRRServiceBase.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/proxy-udp|netwerk/dns/TRRServiceBase.cpp|already_AddRefed<nsHttpConnectionInfo> TRRServiceBase::CreateConnInfoHelper(|a9420ffc8635",
+   "folder": "network/proxy-udp",
+   "file": "netwerk/dns/TRRServiceBase.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|network/proxy-udp|netwerk/ipc/PSocketProcess.ipdl|parent:|13c5eb80c718",
    "folder": "network/proxy-udp",
    "file": "netwerk/ipc/PSocketProcess.ipdl",
@@ -7538,6 +7556,24 @@
    "key": "H|network/proxy-udp|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|1f1b3ee024ae",
    "folder": "network/proxy-udp",
    "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/proxy-udp|netwerk/protocol/http/TRRServiceChannel.cpp||d9f74c5eac5f",
+   "folder": "network/proxy-udp",
+   "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/proxy-udp|netwerk/protocol/http/TRRServiceChannel.cpp|nsresult TRRServiceChannel::SetupTransaction() {|3b1d017179c9",
+   "folder": "network/proxy-udp",
+   "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
    "hunk": 2,
    "churn": 0,
    "which": []
