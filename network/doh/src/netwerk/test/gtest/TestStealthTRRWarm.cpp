@@ -28,7 +28,7 @@
 
 #include <cstring>
 
-#include "DNSUtils.h"
+#include "StealthTRRWarm.h"
 #include "StealthTRRRequest.h"
 #include "StealthTunnelSpeculation.h"
 #include "gtest/gtest.h"
@@ -44,6 +44,7 @@
 #include "nsHttpHandler.h"
 #include "nsHttpRequestHead.h"
 #include "nsIChannel.h"
+#include "nsIEventTarget.h"
 #include "nsIHttpChannel.h"
 #include "nsIHttpChannelInternal.h"
 #include "nsIInputStream.h"
@@ -218,7 +219,9 @@ nsProxyInfo* NewHttpProxy(int32_t aPort, const nsACString& aAuthorization, nsCOM
 // tunnel to the server through aProxy, in the context: the proxy of a lookup comes from the filter of the session, and none is installed
 // here. The listener is told how the channel ended, or why it could not be opened.
 void StartTheChannel(nsProxyInfo* aProxy, bool aMarked, EndListener* aListener) {
-  nsCOMPtr<nsISocketTransportService> sts = do_GetService(NS_SOCKETTRANSPORTSERVICE_CONTRACTID);
+  nsCOMPtr<nsISocketTransportService> service = do_GetService(NS_SOCKETTRANSPORTSERVICE_CONTRACTID);
+  ASSERT_TRUE(service);
+  nsCOMPtr<nsIEventTarget> sts = do_QueryInterface(service);
   ASSERT_TRUE(sts);
   RefPtr<EndListener> listener(aListener);
   RefPtr<nsProxyInfo> proxy(aProxy);
@@ -226,7 +229,7 @@ void StartTheChannel(nsProxyInfo* aProxy, bool aMarked, EndListener* aListener) 
     nsCOMPtr<nsIURI> uri;
     nsCOMPtr<nsIChannel> channel;
     if (NS_FAILED(NS_NewURI(getter_AddRefs(uri), nsPrintfCString("https://%s/dns-query", kServer))) ||
-        NS_FAILED(DNSUtils::CreateChannelHelper(uri, getter_AddRefs(channel))) || !channel) {
+        NS_FAILED(StealthTRRWarmAccess::CreateDoHChannel(uri, getter_AddRefs(channel))) || !channel) {
       listener->Finish(NS_ERROR_FAILURE);
       return;
     }

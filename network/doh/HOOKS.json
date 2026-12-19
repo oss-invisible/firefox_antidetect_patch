@@ -130,6 +130,14 @@
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
  {
+  "file": "netwerk/dns/DNSUtils.h",
+  "function": "class DNSUtils final {",
+  "kind": "add",
+  "form": "member",
+  "line": "  friend struct StealthTRRWarmAccess;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthTRRWarm.TheMarkedChannelOnlyWarmsItsConnectionAndMakesNoTransaction"
+ },
+ {
   "file": "netwerk/dns/TRR.cpp",
   "function": "",
   "kind": "add",

@@ -278,6 +278,7 @@
  "netwerk/base/nsSocketTransport2.h|network/ipv6-literal": 1,
  "netwerk/base/nsUDPSocket.cpp|network/proxy-udp": 6,
  "netwerk/base/nsUDPSocket.h|network/proxy-udp": 1,
+ "netwerk/dns/DNSUtils.h|network/doh": 1,
  "netwerk/dns/TRR.cpp|network/doh": 5,
  "netwerk/dns/TRRService.cpp|network/doh": 3,
  "netwerk/dns/TRRServiceBase.cpp|network/proxy-udp": 3,
