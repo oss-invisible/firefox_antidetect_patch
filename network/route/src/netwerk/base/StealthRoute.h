@@ -104,7 +104,7 @@ struct StealthRoad {
   StealthRouteProxy mProxy = StealthRouteProxy::kNone;
   // The proxy accepts a tunnel to a NAME (SOCKS ATYP 3; HTTP CONNECT host:port).
   bool mName = false;
-  // The proxy accepts a tunnel to an ADDRESS (SOCKS ATYP 1/4; CONNECT 1.2.3.4:443
+  // The proxy accepts a tunnel to an ADDRESS (SOCKS ATYP 1/4; CONNECT 192.0.2.1:443
   // or [v6]:443).
   bool mAddress = false;
   // The proxy accepts a tunnel to port 80.
