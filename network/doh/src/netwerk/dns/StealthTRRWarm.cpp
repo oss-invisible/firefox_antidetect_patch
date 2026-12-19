@@ -36,12 +36,9 @@
 
 namespace mozilla::net {
 
-// The friend of TRRService that reads the target the lookups of the service run on: the one function TRR::DefaultTarget asks
-// (TRRService::MainThreadOrTRRTarget), so the warm runs where a lookup runs, whatever the service decides (its thread, the socket thread,
-// or the main thread after a proxy that asked for credentials).
-struct StealthTRRWarmAccess {
-  static already_AddRefed<nsIEventTarget> LookupTarget(TRRService* aService) { return aService->MainThreadOrTRRTarget(); }
-};
+already_AddRefed<nsIEventTarget> StealthTRRWarmAccess::LookupTarget(TRRService* aService) { return aService->MainThreadOrTRRTarget(); }
+
+nsresult StealthTRRWarmAccess::CreateDoHChannel(nsIURI* aUri, nsIChannel** aResult) { return DNSUtils::CreateChannelHelper(aUri, aResult); }
 
 namespace {
 
@@ -124,7 +121,7 @@ void StealthWarmOnTheTRRThread(const nsCString& aUri, const nsCString& aOriginSu
     return;
   }
   nsCOMPtr<nsIChannel> channel;
-  if (NS_FAILED(DNSUtils::CreateChannelHelper(uri, getter_AddRefs(channel))) || !channel) {
+  if (NS_FAILED(StealthTRRWarmAccess::CreateDoHChannel(uri, getter_AddRefs(channel))) || !channel) {
     return;
   }
   // Only the channel of the TRR thread carries the guard that turns it into a warm: any other class is not opened, it would send a

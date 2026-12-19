@@ -151,6 +151,18 @@ index 31b794135b1e02e35dab6dc6714402ee699f1d69..38e56e67ce51aeb259628497e7e4f019
    // Checking proxy status for speculative connect
    nsAutoCString type;
    if (NS_SUCCEEDED(status) && pi && NS_SUCCEEDED(pi->GetType(type)) &&
+diff --git a/netwerk/dns/DNSUtils.h b/netwerk/dns/DNSUtils.h
+index 4c42d75695e82977ec53c3db90c95f5955d086c8..d80b633d0d3961131dbd812a1885af11a9c79243 100644
+--- a/netwerk/dns/DNSUtils.h
++++ b/netwerk/dns/DNSUtils.h
+@@ -21,6 +21,7 @@ class DNSUtils final {
+   friend class NetworkConnectivityService;
+   friend class ObliviousHttpService;
+   friend class TRR;
++  friend struct StealthTRRWarmAccess;  // STEALTH-HOOK(network/doh)
+   static nsresult CreateChannelHelper(nsIURI* aUri, nsIChannel** aResult);
+ };
+ 
 diff --git a/netwerk/dns/TRR.cpp b/netwerk/dns/TRR.cpp
 index a960b375a00d55f8dc4baee1049b4af6859ff360..f476e91209073027f9de5c41257523611cd3320a 100644
 --- a/netwerk/dns/TRR.cpp
