@@ -6381,7 +6381,15 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/dns/moz.build|EXPORTS.mozilla.net += [|ab1d750c6236",
+   "key": "H|network/doh|netwerk/dns/TRRService.h|class TRRService : public TRRServiceBase,|3b28792fde57",
+   "folder": "network/doh",
+   "file": "netwerk/dns/TRRService.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/dns/moz.build|EXPORTS.mozilla.net += [|86ba2e02adb2",
    "folder": "network/doh",
    "file": "netwerk/dns/moz.build",
    "hunk": 1,
@@ -6389,7 +6397,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/dns/moz.build|UNIFIED_SOURCES += [|b0fdfe63fb9d",
+   "key": "H|network/doh|netwerk/dns/moz.build|UNIFIED_SOURCES += [|1f125ed89981",
    "folder": "network/doh",
    "file": "netwerk/dns/moz.build",
    "hunk": 2,
@@ -6715,6 +6723,14 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
    "hunk": 6,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/TRRServiceChannel.cpp|nsresult TRRServiceChannel::ContinueOnBeforeConnect() {|c8ca804a175c",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
+   "hunk": 7,
    "churn": 0,
    "which": []
   },
