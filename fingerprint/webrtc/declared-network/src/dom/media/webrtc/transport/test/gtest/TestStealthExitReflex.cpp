@@ -122,17 +122,15 @@ struct PrefSaved {
 };
 
 // Whether the browser context of the PeerConnection (the default one, id 0) has IPv6 on its exit: a context with a proxy of its own
-// (network.trr.stealth.contexts) has it unless it is on network.trr.stealth.contexts-without-ipv6 (netwerk/base/StealthExitFamily.h).
+// (an entry of network.trr.stealth.roads) has it when its entry has the token v6 (netwerk/base/StealthExitFamily.h).
 class ContextWithOrWithoutIPv6 {
  public:
   explicit ContextWithOrWithoutIPv6(bool aHasIPv6) {
-    EXPECT_EQ(NS_OK, Preferences::SetCString("network.trr.stealth.contexts", "0"_ns));
-    EXPECT_EQ(NS_OK, Preferences::SetCString("network.trr.stealth.contexts-without-ipv6", aHasIPv6 ? ""_ns : "0"_ns));
+    EXPECT_EQ(NS_OK, Preferences::SetCString("network.trr.stealth.roads", aHasIPv6 ? "0=socks5,name,address,port80,v4,v6"_ns : "0=socks5,name,address,port80,v4"_ns));
   }
 
  private:
-  PrefSaved mProxied{"network.trr.stealth.contexts"};
-  PrefSaved mWithout{"network.trr.stealth.contexts-without-ipv6"};
+  PrefSaved mRoads{"network.trr.stealth.roads"};
 };
 
 // The proxy config a PeerConnection of the system principal has, given to the context as MediaTransportImplNicer::SetProxyConfig does.

@@ -29,6 +29,10 @@ let sessionProxy = null;
  * ⛔ IT REFUSES WHEN THE ROAD IS MISSING, it does not fall back. Without it the
  * ping would leave by this profile's defaults, which is the host's road: the
  * exact leak this task replaced `pingsender[.exe]` to close.
+ *
+ * The proxy info of the record is built here, once, before the filter exists: a
+ * record the engine cannot answer for refuses the task (a filter that threw per
+ * channel would be skipped by necko and the ping would leave DIRECT).
  */
 export function takeSessionRoute() {
   const raw = Services.env.get(PINGSENDER_ROUTE_ENV);
@@ -46,6 +50,9 @@ export function takeSessionRoute() {
   prefsFile.initWithPath(prefs);
   Services.prefs.readUserPrefsFromFile(prefsFile);
 
+  // Built before the filter is registered, so that a throw refuses the task.
+  const proxyInfo = proxy ? newProxyInfoFor(proxy) : null;
+
   Cc["@mozilla.org/network/protocol-proxy-service;1"]
     .getService(Ci.nsIProtocolProxyService)
     .registerChannelFilter(
@@ -54,9 +61,8 @@ export function takeSessionRoute() {
           Ci.nsIProtocolProxyChannelFilter,
         ]),
         applyFilter(channel, defaultProxyInfo, callback) {
-          const record = proxyForHost(proxy, channel.URI.host);
           callback.onProxyFilterResult(
-            record ? newProxyInfoFor(record) : defaultProxyInfo
+            proxyForHost(proxy, channel.URI.host) ? proxyInfo : defaultProxyInfo
           );
         },
       },

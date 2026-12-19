@@ -15,8 +15,7 @@ const {setTimeout} = ChromeUtils.importESModule('resource://gre/modules/Timer.sy
 const {StealthCursor} = ChromeUtils.importESModule('resource://gre/modules/juggler/StealthCursor.js');
 const {ContentMux} = ChromeUtils.importESModule('resource://gre/modules/juggler/ContentMux.js');
 const {GoneContexts} = ChromeUtils.importESModule('resource://gre/modules/juggler/GoneContexts.js');
-const {newProxyInfoFor, proxyForHost, proxyLeavesNamesToTheExit} = ChromeUtils.importESModule('resource://gre/modules/juggler/SessionRoute.js');
-const {syncTrrPrefs} = ChromeUtils.importESModule('resource://gre/modules/juggler/TrrPrefs.js');
+const {deriveRoad, newProxyInfoFor, proxyForHost} = ChromeUtils.importESModule('resource://gre/modules/juggler/SessionRoute.js');
 const {Preferences} = ChromeUtils.importESModule("resource://gre/modules/Preferences.sys.mjs");
 const {ContextualIdentityService} = ChromeUtils.importESModule("moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs");
 const {NetUtil} = ChromeUtils.importESModule('resource://gre/modules/NetUtil.sys.mjs');
@@ -32,7 +31,7 @@ const helper = new Helper();
 // road answers then: no page starts before. It never rejects, and a binding that fails is no failure of the command (the road is
 // decided and stays): that exit keeps no address and its PeerConnections gather on IPv4 alone.
 //   `proxy` is the record of the road, null for the direct road of this machine (the exit of the launch).
-//   `forContext` is true for the proxy of a context: its `v6` (the field of its command, absent is no IPv6) says whether the exit has
+//   `forContext` is true for the proxy of a context: its `road.exit.v6` says whether the exit has
 //   IPv6; the exit of the launch has the fact the launch declared, which only the engine knows.
 function observeExit(proxy, forContext) {
   const service = exitReflexService();
@@ -41,7 +40,7 @@ function observeExit(proxy, forContext) {
   let observed;
   try {
     const info = proxy ? newProxyInfoFor(proxy) : null;
-    observed = forContext ? service.observeContextExit(info, proxy.v6 === true) : service.observeLaunchExit(info);
+    observed = forContext ? service.observeContextExit(info, proxy.road.exit.v6 === true) : service.observeLaunchExit(info);
   } catch (e) {
     Components.utils.reportError(e);
     return Promise.resolve();
@@ -94,7 +93,7 @@ function declareUdpRoad(road, userContextId) {
 
 // The user context of the request of a channel: the one in its origin attributes, 0 when it has none. A channel always has a loadInfo
 // (netwerk/base/nsIChannel.idl) and the default OriginAttributes are context 0, Gecko's default context; so the filter (getProxyInfo)
-// and the engine (dohNameGoesToTheExit) read ONE context for a request, from this one function.
+// and the engine (the origin attributes of the same channel) read ONE context for a request.
 function userContextIdOf(channel) {
   const originAttributes = channel.loadInfo && channel.loadInfo.originAttributes;
   return originAttributes ? originAttributes.userContextId : 0;
@@ -350,6 +349,8 @@ export class TargetRegistry {
 
     this._proxiesWithClashingAuthCacheKeys = new Set();
     this._browserProxy = null;
+    // The road of the browser (the road of its proxy, or the direct line when it has none), known after the first command; null until then.
+    this._browserRoad = null;
     // Whether the first command has decided the road of the session (a proxy,
     // or none): until then the channel filter holds every channel unanswered.
     this._browserProxyDecided = false;
@@ -574,12 +575,15 @@ export class TargetRegistry {
     // session that quietly goes out in the clear.
     newProxyInfoFor(proxy);
     const previous = this._browserProxy;
+    const previousRoad = this._browserRoad;
     this._browserProxy = proxy;
+    this._browserRoad = proxy.road;
     try {
       // Before the hold is lifted: no channel leaves with a proxy and without DoH.
-      this._syncTrrPrefs();
+      this._deriveRoad();
     } catch (e) {
       this._browserProxy = previous;
+      this._browserRoad = previousRoad;
       throw e;
     }
     this._decideBrowserProxy();
@@ -592,15 +596,18 @@ export class TargetRegistry {
 
   // The session goes out with no proxy: an explicit decision, so that the
   // filter answers the channels that waited with the default road.
-  setNoBrowserProxy() {
+  setNoBrowserProxy(road) {
     const previous = this._browserProxy;
+    const previousRoad = this._browserRoad;
     this._browserProxy = null;
+    this._browserRoad = road;
     try {
       // DoH stays on while a context still has a proxy; otherwise it goes off
       // before the held channels are answered with the default road.
-      this._syncTrrPrefs();
+      this._deriveRoad();
     } catch (e) {
       this._browserProxy = previous;
+      this._browserRoad = previousRoad;
       throw e;
     }
     this._decideBrowserProxy();
@@ -609,10 +616,10 @@ export class TargetRegistry {
     return Promise.all([observeExit(null, false), declared]).then(() => {});
   }
 
-  // The proxy records present: the browser-wide one and those of every live
-  // context, each with its userContextId. The DoH prefs, and the list of the
-  // contexts that have a proxy, follow this set (see TrrPrefs.js). It is the
-  // same registry that proxyRecordFor() answers the channel filter from.
+  // The proxy records present: the browser-wide one with its road, and those of every live
+  // context, each with its userContextId. The DoH prefs, and the roads pref, follow this set
+  // (SessionRoute.deriveRoad, TrrPrefs.js). It is the same registry that proxyRecordFor()
+  // answers the channel filter from.
   _proxiesPresent() {
     const live = [...this._browserContextIdToBrowserContext.values()]
         .map(bc => ({ userContextId: bc.userContextId, proxy: bc._proxy }));
@@ -624,13 +631,14 @@ export class TargetRegistry {
     const ended = GoneContexts.entries().filter(context => !liveIds.has(context.userContextId));
     return {
       browserProxy: this._browserProxy,
+      browserRoad: this._browserRoad,
       contexts: live.concat(ended),
     };
   }
 
-  _syncTrrPrefs() {
-    const {browserProxy, contexts} = this._proxiesPresent();
-    syncTrrPrefs(browserProxy, contexts);
+  _deriveRoad() {
+    const {browserProxy, browserRoad, contexts} = this._proxiesPresent();
+    deriveRoad(browserProxy, browserRoad, contexts);
   }
 
   get browserProxyDecided() {
@@ -651,31 +659,6 @@ export class TargetRegistry {
 
   getProxyInfo(channel) {
     return this.proxyFor(channel.URI.host, userContextIdOf(channel));
-  }
-
-  /**
-   * Whether `channel` is a request for the name of the DoH server of a context whose exit has no IPv4, and `record` (what
-   * `getProxyInfo` answered for it) is a SOCKS proxy: then the filter answers with the proxy info that leaves the name to the
-   * proxy (SessionRoute.newProxyInfoForTheName), because the literal necko would connect to by itself is an IPv4 one and that exit
-   * refuses it. Whether the channel is that request is the engine's to say (nsIJugglerExitReflex.trrServerNameGoesToTheExit: the
-   * single decision of the resolver, RouteOfLookup in StealthSessionResolver.cpp, where the DoH request asks for the name of its
-   * server with TRR disabled and HostIsTRRServer compares the ASCII host of the URI without case; and the family of the exit of
-   * the context or of the launch); nothing here names the server or reads a pref for it. An http or https proxy is never asked:
-   * the engine tunnels by name there. A service that is missing, or throws, is no: the request keeps the answer it always had,
-   * and never turns DIRECT.
-   */
-  dohNameGoesToTheExit(channel, record) {
-    const service = exitReflexService();
-    if (!service)
-      return false;
-    try {
-      if (!proxyLeavesNamesToTheExit(record))
-        return false;
-      return service.trrServerNameGoesToTheExit(channel.URI.host, userContextIdOf(channel)) === true;
-    } catch (e) {
-      Components.utils.reportError(e);
-      return false;
-    }
   }
 
   /**
@@ -1645,8 +1628,8 @@ class BrowserContext {
       Services.ppmm.sharedData.flush();
     }
     this._registry._updateProxiesWithSameAuthCacheAndDifferentCredentials();
-    // The context leaves the registry but not the resolver's list: GoneContexts keeps its proxy, and _proxiesPresent lists it.
-    this._registry._syncTrrPrefs();
+    // The context leaves the registry but not the roads pref: GoneContexts keeps its proxy, and _proxiesPresent lists it.
+    this._registry._deriveRoad();
     await this.setServiceWorkersBlocked(false);
   }
 
@@ -1709,21 +1692,21 @@ class BrowserContext {
     newProxyInfoFor(proxy);
     // Clear AuthCache.
     Services.obs.notifyObservers(null, "net:clear-active-logins");
-    // The record is kept whole, `v6` (does the exit of this proxy have IPv6) and `v4` (IPv4; absent means it has) with it: TrrPrefs.js
-    // publishes both with the list of the contexts that have a proxy, and GoneContexts keeps them when the context ends.
+    // The record is kept whole, its `road` with it: SessionRoute.deriveRoad takes the proxy info and the entry of the roads pref from
+    // that road, and GoneContexts keeps it when the context ends.
     const previous = this._proxy;
     this._proxy = proxy;
     try {
       // In the same turn as the store: no channel is filtered between the two.
       // The names of this proxy are excluded from DoH, the other names go over it.
-      this._registry._syncTrrPrefs();
+      this._registry._deriveRoad();
     } catch (e) {
       // A proxy with no DoH behind it would leak the names to the host's resolver.
       this._proxy = previous;
       throw e;
     }
     this._registry._updateProxiesWithSameAuthCacheAndDifferentCredentials();
-    // The first observation of the exit of this proxy (its `v6` says whether it has IPv6): the promise settles when it is over.
+    // The first observation of the exit of this proxy (its `road.exit.v6` says whether it has IPv6): the promise settles when it is over.
     // The road of the UDP of its PeerConnections is declared with it: the command answers after both.
     const declared = declareUdpRoad(proxy, this.userContextId);
     return Promise.all([observeExit(proxy, true), declared]).then(() => {});

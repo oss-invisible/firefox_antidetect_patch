@@ -17,9 +17,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { giveTheEngine } from './_exit_reflex.mjs';
 
 const TREE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const source = fs.readFileSync(path.join(TREE, 'juggler/SessionRoute.js'), 'utf8');
+
+// The road of a proxy record, as the commands carry it: the forms all accepted, IPv4 and no IPv6, no UDP.
+const ROAD = {
+  forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
+  exit: { v4: true, v6: false, udp: 'none' },
+};
 
 function load(calls) {
   const code = source.replace(/^export function /gm, 'function ') +
@@ -42,6 +49,8 @@ function load(calls) {
       } },
     },
   };
+  // The engine answers for a SOCKS record (SessionRoute.js asks it); the road of these records accepts addresses on IPv4: no name goes to the proxy.
+  giveTheEngine(context);
   vm.createContext(context);
   vm.runInContext(code, context);
   return context.newProxyInfoFor;
@@ -53,9 +62,9 @@ const sha256 = s => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 test('same endpoint, different credentials: different isolation keys', () => {
   const calls = [];
   const f = load(calls);
-  f({ type: 'http', host: 'gw', port: 3128, username: 'a', password: 'x' });
-  f({ type: 'http', host: 'gw', port: 3128, username: 'b', password: 'x' });
-  f({ type: 'http', host: 'gw', port: 3128, username: 'a', password: 'y' });
+  f({ type: 'http', host: 'gw', port: 3128, road: ROAD, username: 'a', password: 'x' });
+  f({ type: 'http', host: 'gw', port: 3128, road: ROAD, username: 'b', password: 'x' });
+  f({ type: 'http', host: 'gw', port: 3128, road: ROAD, username: 'a', password: 'y' });
   const keys = calls.map(c => c[ISOLATION_KEY]);
   assert.equal(new Set(keys).size, 3);
   for (const k of keys)
@@ -65,8 +74,8 @@ test('same endpoint, different credentials: different isolation keys', () => {
 test('the key is the SHA-256 of user NUL pass, so "a"+"bc" is not "ab"+"c"', () => {
   const calls = [];
   const f = load(calls);
-  f({ type: 'https', host: 'gw', port: 443, username: 'a', password: 'bc' });
-  f({ type: 'https', host: 'gw', port: 443, username: 'ab', password: 'c' });
+  f({ type: 'https', host: 'gw', port: 443, road: ROAD, username: 'a', password: 'bc' });
+  f({ type: 'https', host: 'gw', port: 443, road: ROAD, username: 'ab', password: 'c' });
   assert.equal(calls[0][ISOLATION_KEY], sha256('a\0bc'));
   assert.equal(calls[1][ISOLATION_KEY], sha256('ab\0c'));
   assert.notEqual(calls[0][ISOLATION_KEY], calls[1][ISOLATION_KEY]);
@@ -75,16 +84,16 @@ test('the key is the SHA-256 of user NUL pass, so "a"+"bc" is not "ab"+"c"', () 
 test('same credentials, same key (records of two contexts share a tunnel only then)', () => {
   const calls = [];
   const f = load(calls);
-  f({ type: 'http', host: 'gw', port: 3128, username: 'u', password: 'p' });
-  f({ type: 'http', host: 'gw', port: 3128, username: 'u', password: 'p' });
+  f({ type: 'http', host: 'gw', port: 3128, road: ROAD, username: 'u', password: 'p' });
+  f({ type: 'http', host: 'gw', port: 3128, road: ROAD, username: 'u', password: 'p' });
   assert.equal(calls[0][ISOLATION_KEY], calls[1][ISOLATION_KEY]);
 });
 
 test('no credentials: empty key', () => {
   const calls = [];
   const f = load(calls);
-  f({ type: 'http', host: 'gw', port: 3128 });
-  f({ type: 'https', host: 'gw', port: 443, username: '', password: '' });
+  f({ type: 'http', host: 'gw', port: 3128, road: ROAD });
+  f({ type: 'https', host: 'gw', port: 443, road: ROAD, username: '', password: '' });
   assert.equal(calls[0][ISOLATION_KEY], '');
   assert.equal(calls[1][ISOLATION_KEY], '');
 });
@@ -92,15 +101,15 @@ test('no credentials: empty key', () => {
 test('SOCKS is unaffected: its credentials are in the endpoint and in the hash key already', () => {
   const calls = [];
   const f = load(calls);
-  f({ type: 'socks', host: 'gw', port: 1080, username: 'u', password: 'p' });
-  f({ type: 'socks4', host: 'gw', port: 1080, username: 'u', password: 'p' });
+  f({ type: 'socks', host: 'gw', port: 1080, road: ROAD, username: 'u', password: 'p' });
+  f({ type: 'socks4', host: 'gw', port: 1080, road: ROAD, username: 'u', password: 'p' });
   for (const c of calls)
     assert.equal(c[ISOLATION_KEY], '');
 });
 
 test('the key never contains the credentials', () => {
   const calls = [];
-  load(calls)({ type: 'http', host: 'gw', port: 1, username: 'abcdef', password: 'f00dcafe' });
+  load(calls)({ type: 'http', host: 'gw', port: 1, road: ROAD, username: 'abcdef', password: 'f00dcafe' });
   const key = calls[0][ISOLATION_KEY];
   assert.ok(!key.includes('abcdef') && !key.includes('f00dcafe'));
   assert.ok(!JSON.stringify(calls[0][3]).includes('f00dcafe'));

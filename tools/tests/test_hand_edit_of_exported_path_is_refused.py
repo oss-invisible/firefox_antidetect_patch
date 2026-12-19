@@ -13,8 +13,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools"))
 import engine  # noqa: E402
@@ -38,7 +36,6 @@ def edit_by_hand(root: Path):
     path.write_bytes(data)
 
 
-@pytest.mark.restates_churn
 def test_the_unedited_series_passes_check(series):
     done = check(series)
     assert done.returncode == 0, done.stdout + done.stderr

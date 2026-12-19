@@ -64,6 +64,7 @@ FEATURES = {
     "system-proxy-default-off": "network/proxy",
     "socks-credentials": "network/socks",
     "doh-trr-context": "network/doh",
+    "stealth-route": "network/route",
     "geolocation-no-host-provider": "fingerprint/geolocation/no-host-provider",
     # automation
     "juggler-build": "automation/juggler",

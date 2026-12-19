@@ -5,7 +5,7 @@
 Every command that stops (non-zero exit) ends with `next: <the exact command to run>`.
 
     python tools/engine.py status    did the source move since the last export?
-    python tools/engine.py export    write the series from the source tree [--compare-base <rev>: main is that commit, not origin/main]
+    python tools/engine.py export    write the series from the source tree (no test runs: the pull request round runs them)
     python tools/engine.py verify    rebuild the tree from the series, compare
     python tools/engine.py check     the series' own rules, offline (also in CI)
     python tools/engine.py hooks-list   write every folder's HOOKS.json from its hooks.patch (the export does it too)
@@ -46,11 +46,11 @@ export   writes one folder per feature (tools/layout.py says which):
                           (test, anchor, why) of the committed file are kept
          SERIES, the order the folders are applied in, and UPSTREAM.json's
          "exported_from". A folder that no longer owns anything is removed.
-         Every comparison "against main" (budgets, the raises register, the hook debt; check and tools/tests in the gate) reads
-         origin/main, or with `--compare-base <rev>` that commit: an ancestor of HEAD, so a branch born before main's newest commits
-         is not told that main's newer rows are gone. The export prints which base it compares with; the gate hands it to its check and
-         its tests in the environment variable SERIES_COMPARE_BASE (`check` run by hand reads it too; it has no option of its own). The variable names a commit that resolves and is an
-         ancestor of HEAD, or the command stops; under GitHub Actions it is refused whatever it names.
+         It runs no test and no check: the pull request round does (checks.yml), on the commit that holds the export.
+         Every comparison "against main" (budgets, the raises register, the hook debt; `check` and tools/tests) reads origin/main, or the
+         commit the environment variable SERIES_COMPARE_BASE names: an ancestor of HEAD, so a branch born before main's newest commits
+         is not told that main's newer rows are gone (`check` run by hand reads it; it has no option of its own). The variable names a
+         commit that resolves and is an ancestor of HEAD, or the command stops; under GitHub Actions it is refused whatever it names.
          It also writes what it can compute (repo-06): the `added`, `removed`, `hunks` and `inline_logic_lines` of every record of
          the `inventory` of each folder's MANIFEST.json (one per file and folder, the one place that has it) from the folder's hooks.patch (the hand fields stay; a (file, folder) with no record
          gets one with its counts, category, feature and hookable, and an empty anchor and notes for a hand), the entry of tools/hook-budget.json
@@ -144,7 +144,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backport_replay  # noqa: E402
 import births  # noqa: E402
-from export_gate import COMPARE_BASE_ENV  # noqa: E402
 import export_paths  # noqa: E402
 import folders  # noqa: E402
 import gtest_list  # noqa: E402
@@ -156,6 +155,7 @@ import split  # noqa: E402
 from failure import fail  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
+COMPARE_BASE_ENV = "SERIES_COMPARE_BASE"    # the commit "main" stands for in every comparison (compare_ref reads it)
 # The names of what the export writes are tools/export_paths.py's (the series rule «export commits are named export:» reads them there).
 UPSTREAM = ROOT / export_paths.UPSTREAM
 BUDGET = ROOT / export_paths.BUDGET
@@ -626,65 +626,66 @@ def export(source: Path, base: str, head: str, declared: dict | None = None) -> 
     if patches.problems:
         raise SystemExit(halt("\n".join(str(p) for p in patches.problems), command("export", "--source", "<source>", "--head", head)))
     pool = hooks_list.committed_entries(ROOT)       # the hand fields of every committed HOOKS.json, before a folder is removed or written
-    for gone in sorted(set(existing_folders()) - set(series)):
-        shutil.rmtree(ROOT / gone)
-        print("removed %s: it owns nothing any more" % gone)
-    diffs, shas = {}, {}
-    for folder in series:
-        out = ROOT / folder
-        out.mkdir(parents=True, exist_ok=True)
-        owned = plan[folder]
-        patch = out / "hooks.patch"
-        if owned["modified"]:
-            patch.write_bytes(patches[folder])
-        elif patch.exists():
-            patch.unlink()
-        if (out / "src").exists():
-            shutil.rmtree(out / "src")
-        sha256 = {}
-        for path, mode in owned["added"]:
-            target = out / "src" / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            data = git(source, "cat-file", "blob", "%s:%s" % (head, path))
-            target.write_bytes(data)
-            sha256[path] = hashlib.sha256(data).hexdigest()
-        shas[folder] = sha256
-        for path, diff in (_diffs_of(patch) if patch.exists() else {}).items():
-            diffs[(path, folder)] = diff
-    modified = defaultdict(list)
-    for folder in series:
-        for path in plan[folder]["modified"]:
-            modified[path].append(folder)
-    inventory, fresh = inventory_after(committed_inventory, modified, diffs, patches)
-    for folder in series:
-        owned = plan[folder]
-        manifest = {
-            "modified": sorted(owned["modified"]),
-            "added": {path: mode for path, mode in sorted(owned["added"])},
-            "sha256": dict(sorted(shas[folder].items())),
-            "inventory": [fresh[(p, folder)] for p in sorted(owned["modified"])],
-        }
-        write_json(ROOT / folder / "MANIFEST.json", manifest)
-        feature_md = ROOT / folder / "FEATURE.md"
-        if not feature_md.exists():
-            feature_md.write_text(describe(folder, manifest), encoding="utf-8", newline="\n")
-    hook_budget, removed_budget = new_budgets({budget_key(p, f): d for (p, f), d in diffs.items()}, {r["file"]: r for r in inventory})
-    write_json(BUDGET, hook_budget)
-    write_json(REMOVED_BUDGET, removed_budget)
-    (ROOT / "SERIES").write_text("\n".join(series) + "\n", encoding="utf-8", newline="\n")
-    print(write_hooks_list(pool))
-    print(write_gtest_list(gtest_list.git_tree(source, git(source, "rev-parse", "%s^{tree}" % head).decode().strip())))
-    sync_workflows()
-    up = upstream()
-    up["exported_from"] = git(source, "rev-parse", head).decode().strip()
-    up["exported_tree"] = git(source, "rev-parse", "%s^{tree}" % head).decode().strip()
-    if closed_dests:
-        up["exported_tree_open"] = tree_without(source, up["exported_tree"], closed_dests)
-    else:
-        up.pop("exported_tree_open", None)
-    write_json(UPSTREAM, up)
-    print("exported %d folders: %d modified files, %d added files, from %s"
-          % (len(series), len(modified), sum(len(plan[f]["added"]) for f in series), up["exported_from"][:10]))
+    with written_in_part_on_a_stop():
+        for gone in sorted(set(existing_folders()) - set(series)):
+            shutil.rmtree(ROOT / gone)
+            print("removed %s: it owns nothing any more" % gone)
+        diffs, shas = {}, {}
+        for folder in series:
+            out = ROOT / folder
+            out.mkdir(parents=True, exist_ok=True)
+            owned = plan[folder]
+            patch = out / "hooks.patch"
+            if owned["modified"]:
+                patch.write_bytes(patches[folder])
+            elif patch.exists():
+                patch.unlink()
+            if (out / "src").exists():
+                shutil.rmtree(out / "src")
+            sha256 = {}
+            for path, mode in owned["added"]:
+                target = out / "src" / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                data = git(source, "cat-file", "blob", "%s:%s" % (head, path))
+                target.write_bytes(data)
+                sha256[path] = hashlib.sha256(data).hexdigest()
+            shas[folder] = sha256
+            for path, diff in (_diffs_of(patch) if patch.exists() else {}).items():
+                diffs[(path, folder)] = diff
+        modified = defaultdict(list)
+        for folder in series:
+            for path in plan[folder]["modified"]:
+                modified[path].append(folder)
+        inventory, fresh = inventory_after(committed_inventory, modified, diffs, patches)
+        for folder in series:
+            owned = plan[folder]
+            manifest = {
+                "modified": sorted(owned["modified"]),
+                "added": {path: mode for path, mode in sorted(owned["added"])},
+                "sha256": dict(sorted(shas[folder].items())),
+                "inventory": [fresh[(p, folder)] for p in sorted(owned["modified"])],
+            }
+            write_json(ROOT / folder / "MANIFEST.json", manifest)
+            feature_md = ROOT / folder / "FEATURE.md"
+            if not feature_md.exists():
+                feature_md.write_text(describe(folder, manifest), encoding="utf-8", newline="\n")
+        hook_budget, removed_budget = new_budgets({budget_key(p, f): d for (p, f), d in diffs.items()}, {r["file"]: r for r in inventory})
+        write_json(BUDGET, hook_budget)
+        write_json(REMOVED_BUDGET, removed_budget)
+        (ROOT / "SERIES").write_text("\n".join(series) + "\n", encoding="utf-8", newline="\n")
+        print(write_hooks_list(pool))
+        print(write_gtest_list(gtest_list.git_tree(source, git(source, "rev-parse", "%s^{tree}" % head).decode().strip())))
+        sync_workflows()
+        up = upstream()
+        up["exported_from"] = git(source, "rev-parse", head).decode().strip()
+        up["exported_tree"] = git(source, "rev-parse", "%s^{tree}" % head).decode().strip()
+        if closed_dests:
+            up["exported_tree_open"] = tree_without(source, up["exported_tree"], closed_dests)
+        else:
+            up.pop("exported_tree_open", None)
+        write_json(UPSTREAM, up)
+        print("exported %d folders: %d modified files, %d added files, from %s"
+              % (len(series), len(modified), sum(len(plan[f]["added"]) for f in series), up["exported_from"][:10]))
 
 
 @contextlib.contextmanager
@@ -704,8 +705,25 @@ def rebased(root: Path):
         vars(module).update({name: old[name] for name in moved})
 
 
+@contextlib.contextmanager
+def written_in_part_on_a_stop():
+    """The export writes in the checkout it sits in, not in a copy: a stop after its first write leaves the folders, SERIES and UPSTREAM.json
+    written in part. Inside the block a stop of any kind prints the one failure that says so and how to take the checkout back, and is
+    raised again as it came (the same exception, nothing swallowed)."""
+    try:
+        yield
+    except BaseException:
+        print(fail("the checkout of the series at %s" % ROOT,
+                   "the export stopped after it began to write: the checkout is written in part (the export writes in this checkout, not in a copy), "
+                   "so its folders, SERIES and UPSTREAM.json may match no head",
+                   "run `git status` in the checkout to see what was written; `git stash -u` puts every change aside (the export's and any edit made "
+                   "before it) and takes the checkout back to its last commit, `git stash pop` brings them back; `git restore <path>` takes back one "
+                   "tracked file; then remove the cause of the stop above and run the export again", R_SERIES), file=sys.stderr)
+        raise
+
+
 def export_into(root: Path, source: Path, base: str, head: str, declared: dict | None = None) -> None:
-    """`export` writing into the checkout at `root` (the scratch copy of the gate) instead of this one."""
+    """`export` writing into the checkout at `root` (this one, or another that a test builds) instead of the one this module sits in."""
     with rebased(root):
         export(source, base, head, declared)
 
@@ -1799,10 +1817,10 @@ def compare_base_refusal(value: str) -> tuple[str, str] | None:
     """Why `value` cannot be the commit "main" stands for, as (what, fix), or None when it can: it resolves to a commit and that commit is an
     ancestor of HEAD (the series commit the export is born from), so a base from another line cannot make main's rows look like the
     branch's. Under GitHub Actions no value can: CI compares with origin/main, and a workflow must not be able to move it. The one test
-    of a base; `export --compare-base` and compare_ref both ask it."""
+    of a base; compare_ref asks it."""
     if os.environ.get("GITHUB_ACTIONS") == "true":
         return ("GitHub Actions compares with origin/main only: a workflow must not be able to move main",
-                "do not set %s or pass --compare-base in a workflow" % COMPARE_BASE_ENV)
+                "do not set %s in a workflow" % COMPARE_BASE_ENV)
     sha = compare_ref_resolves(value)
     if sha is None:
         return ("it does not resolve to a commit in this repository",
@@ -1815,7 +1833,7 @@ def compare_base_refusal(value: str) -> tuple[str, str] | None:
 
 def compare_ref() -> str:
     """The ref every comparison "against main" reads (the budgets, the raises register, the hook debt): the commit named by the environment
-    variable SERIES_COMPARE_BASE (`export --compare-base` sets it for the check and the tests of its gate), else origin/main. The one place
+    variable SERIES_COMPARE_BASE (set by hand, for a branch born before main's newest commits), else origin/main. The one place
     that says it: nothing else in tools/ names origin/main for a comparison. A value that compare_base_refusal refuses stops the command."""
     given = os.environ.get(COMPARE_BASE_ENV)
     if not given:
@@ -1824,22 +1842,6 @@ def compare_ref() -> str:
     if refused:
         raise SystemExit(halt(fail("environment variable %s=%s" % (COMPARE_BASE_ENV, given), refused[0], refused[1], R_BUDGET), command("check")))
     return given
-
-
-def choose_compare_base(given: str | None) -> str | None:
-    """`export --compare-base <rev>`: the full sha of the commit the export compares "main" with, or None for the default (origin/main).
-    Stops, with the rule hook-03, on a rev compare_base_refusal refuses. Prints which base the export compares with."""
-    if given is None:
-        sha = compare_ref_resolves(MAIN_DEFAULT)
-        print("export: compared with %s (%s)" % (MAIN_DEFAULT, sha[:12] if sha else "not here yet: check fetches it"))
-        return None
-    refused = compare_base_refusal(given)
-    if refused:
-        raise SystemExit(halt(fail("python tools/engine.py export --compare-base %s" % given, refused[0], refused[1], R_BUDGET),
-                              command("export", "--source", "<source>", "--compare-base", given)))
-    sha = compare_ref_resolves(given)
-    print("export: compared with --compare-base %s" % sha[:12])
-    return sha
 
 
 def main_budget_text(name: str) -> str | None:
@@ -2147,6 +2149,13 @@ def hook_locals(source: Path, tag: str) -> int:
     """C16 (hook-02 point 3) and C17 (point 7) with the whole function and the enclosing namespaces read from the Mozilla tag in
     `source`, not only from the lines a hunk shows: a hook that is not an anchor and passes a local of Mozilla's function, or that
     names a function of ours in a top-level namespace that is not `mozilla`, is red. Reads the tag's objects only."""
+    if not hook_contract.tag_in_source(source, tag):
+        print(fail("tools/engine.py hook-locals --source %s" % source,
+                   "hook-locals cannot run: the tag %s is not in the source repository, so the functions of Mozilla could not be read and every hook would "
+                   "pass; a rule that cannot run is not a pass" % (tag or "(none)"),
+                   "fetch the tag into the source (git -C <source> fetch --no-tags origin tag %s), then run hook-locals again" % (tag or "<tag>"), R_HOOK))
+        print("next: %s" % command("hook-locals", "--source", "<source>"))
+        return 1
     base = hook_contract.git_base_reader(source, tag)
     found = hook_contract.locals_violations(ROOT, base) + hook_contract.namespace_violations(ROOT, unqualified=True)
     for v in found:
@@ -2177,7 +2186,7 @@ SOURCE_COMMANDS = ("status", "apply", "export", "verify", "drift", "port", "hook
 # The front door's list: every command with one line (a test requires each choice of the parser to be here).
 COMMAND_LINES = (
     ("status", "did the source move since the last export?"),
-    ("export", "write the series from the source tree (the node tests run first)"),
+    ("export", "write the series from the source tree (no test runs: the pull request round runs them)"),
     ("verify", "rebuild the tree from the series and compare it with the source head"),
     ("check", "the series' own rules, offline (also in CI)"),
     ("apply", "the series as a branch of the source: the tag and one commit per folder"),
@@ -2233,9 +2242,6 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--base", help="the Mozilla tag the series is on (default: mozilla_tag of UPSTREAM.json)")
     ap.add_argument("--head", help="the source branch (default: source_branch of UPSTREAM.json; apply: the branch it creates; port: the branch it makes)")
     ap.add_argument("--force", action="store_true", help="apply/port: rebuild an existing branch")
-    ap.add_argument("--compare-base", metavar="REV",
-                    help="export: the commit its gate compares main's budgets, raises register and hook debt with, instead of origin/main "
-                         "(an ancestor of HEAD: a branch born before main's newest commits names the one it was born from)")
     return ap
 
 
@@ -2399,12 +2405,8 @@ def main() -> int:
     if a.command == "status":
         return status(a.source, head)
     if a.command == "export":
-        # The tests the build job runs, on the head's tree and on the series about to be written; the checkout takes the series
-        # only if they are green (tools/export_gate.py). The write is not reachable from here except through the gate.
-        import export_gate
-        declared = declared_owners(a.own)
-        compare = choose_compare_base(a.compare_base)
-        export_gate.gate(a.source, head, lambda scratch: export_into(scratch, a.source, base, head, declared), ROOT, compare_base=compare)
+        # The one writer (series-01). It runs no test and no check: the pull request round runs them on the commit that holds the export.
+        export_into(ROOT, a.source, base, head, declared_owners(a.own))
         return 0
     return verify(a.source, base, head, closed_dirs=dirs, require_closed=a.require_closed)
 

@@ -6,7 +6,9 @@
 
 # The first observation of an exit (the IPv6 address a STUN binding answers on it): the service Juggler asks when it decides an exit.
 # The rules are in dom/media/webrtc/transport/StealthExitStun.h. Built with WebRTC only (juggler/moz.build): the code it calls is
-# part of the WebRTC transport, and the JavaScript side does without the service when the build does not have it.
+# part of the WebRTC transport. The JavaScript side does without the service for the observation of an exit when the build does not
+# have it; a SOCKS record does not: the flag that hands its proxy a name is the service's answer (nameGoesToTheProxy), so without the
+# service the command that sets a SOCKS proxy is refused (SessionRoute.js, nameFlagFor).
 
 XPIDL_SOURCES = [
     "nsIJugglerExitReflex.idl",
@@ -18,9 +20,9 @@ SOURCES = [
     "nsJugglerExitReflex.cpp",
 ]
 
-# StealthSessionResolver.h (the rule of the name of the DoH server) is not exported: it is read from where it is.
+# StealthRoute.h (the rule of how a destination is reached through a road) is not exported: it is read from where it is.
 LOCAL_INCLUDES += [
-    "/netwerk/dns",
+    "/netwerk/base",
 ]
 
 XPCOM_MANIFESTS = [

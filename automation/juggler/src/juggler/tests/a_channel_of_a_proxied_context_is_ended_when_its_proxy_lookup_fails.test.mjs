@@ -2,7 +2,7 @@
 // to DIRECT when proxy resolution fails ("we just failover to DIRECT", nsHttpChannel::OnProxyAvailable) and when the lookup cannot
 // start; only a DoH request was exempt (StealthTRRFailClosed, network/doh). The same two tagged lines now ask
 // StealthProxyIsMandatory, which is true for a DoH request (as before) and for a channel whose user context is in the declared
-// list of contexts with a proxy (network.trr.stealth.contexts, the list the resolver follows for names). A context without a proxy
+// roads of the contexts that have a proxy (network.trr.stealth.roads, the registry the resolver follows for names). A context without a proxy
 // keeps upstream's failover. This covers the CONNECT-only channel of the HTTP-proxy road of a TCP socket of a PeerConnection
 // (WebrtcTCPSocket::OpenWithHttpProxy), which does its own second lookup.
 //
@@ -71,12 +71,12 @@ test('no Mozilla line is added to nsHttpChannel.cpp: it keeps its nine tagged li
 
 test('the rule is declared in the header the channel already includes and defined next to the parser of the list', () => {
   const header = read('netwerk/ipc/StealthTRRContext.h');
-  assert.match(header, /bool StealthProxyIsMandatory\(bool aIsTRRServiceChannel, uint32_t aUserContextId,\s+const nsACString& aContextsWithProxy\);/);
+  assert.match(header, /bool StealthProxyIsMandatory\(bool aIsTRRServiceChannel, uint32_t aUserContextId,\s+const nsACString& aRoads\);/);
   assert.match(header, /bool StealthProxyIsMandatory\(bool aIsTRRServiceChannel, nsILoadInfo\* aLoadInfo\);/);
   const code = read('netwerk/dns/StealthSessionResolver.cpp');
-  assert.match(code, /bool StealthProxyIsMandatory\(bool aIsTRRServiceChannel, uint32_t aUserContextId,\s+const nsACString& aContextsWithProxy\) \{\n  return aIsTRRServiceChannel \|\|\n\s+StealthContextHasProxy\(aUserContextId, aContextsWithProxy\);\n\}/);
+  assert.match(code, /bool StealthProxyIsMandatory\(bool aIsTRRServiceChannel, uint32_t aUserContextId,\s+const nsACString& aRoads\) \{\n  return aIsTRRServiceChannel \|\|\n\s+StealthContextHasProxy\(aUserContextId, aRoads\);\n\}/);
   const fn = code.match(/bool StealthProxyIsMandatory\(bool aIsTRRServiceChannel, nsILoadInfo\* aLoadInfo\) \{[\s\S]*?\n}\n/)[0];
-  assert.match(fn, /StaticPrefs::network_trr_stealth_contexts\(\)/);
+  assert.match(fn, /StaticPrefs::network_trr_stealth_roads\(\)/);
   assert.match(fn, /aLoadInfo \? aLoadInfo->GetOriginAttributes\(\)\.mUserContextId : 0/);
   assert.match(code, /#include "mozilla\/net\/StealthTRRContext\.h"/);
 });
@@ -87,5 +87,5 @@ test('the rule is true for a DoH channel whatever the list says, so what was cov
   assert.match(fn, /if \(aIsTRRServiceChannel\) \{\n    return true;\n  \}/);
   const test = read('netwerk/test/gtest/TestStealthSessionResolver.cpp');
   assert.match(test, /StealthProxyIsMandatory\(true, 0, ""_ns\)/);
-  assert.match(test, /StealthProxyIsMandatory\(false, 7, "6"_ns\)\)/);
+  assert.match(test, /StealthProxyIsMandatory\(false, 7, "6=socks5,name,address,port80,v4,v6"_ns\)\)/);
 });

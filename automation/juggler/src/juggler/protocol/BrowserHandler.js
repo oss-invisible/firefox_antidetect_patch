@@ -197,17 +197,17 @@ export class BrowserHandler {
 
   // The three commands that decide an exit answer when the first observation of that exit is over (TargetRegistry.observeExit): they
   // return its promise, which settles with no value, so that no page starts before.
-  async ['Browser.setBrowserProxy']({type, host, port, bypass, username, password, udp}) {
-    return this._targetRegistry.setBrowserProxy({ type, host, port, bypass, username, password, udp });
+  async ['Browser.setBrowserProxy']({type, host, port, bypass, username, password, road}) {
+    return this._targetRegistry.setBrowserProxy({ type, host, port, bypass, username, password, road });
   }
 
-  async ['Browser.setNoBrowserProxy']() {
-    return this._targetRegistry.setNoBrowserProxy();
+  async ['Browser.setNoBrowserProxy']({road}) {
+    return this._targetRegistry.setNoBrowserProxy(road);
   }
 
-  async ['Browser.setContextProxy']({browserContextId, type, host, port, bypass, username, password, udp, v6, v4}) {
+  async ['Browser.setContextProxy']({browserContextId, type, host, port, bypass, username, password, road}) {
     const browserContext = this._targetRegistry.browserContextForId(browserContextId);
-    return browserContext.setProxy({ type, host, port, bypass, username, password, udp, v6, v4 });
+    return browserContext.setProxy({ type, host, port, bypass, username, password, road });
   }
 
   ['Browser.setRequestInterception']({browserContextId, enabled}) {

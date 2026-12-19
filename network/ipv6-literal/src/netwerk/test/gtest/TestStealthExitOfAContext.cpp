@@ -200,15 +200,13 @@ ConnectOutcome ConnectOfContext(uint32_t aUserContextId) {
 TEST(StealthDeclaredNetwork, AContextWithAProxyOfItsOwnTakesTheExitOfItsProxyNotTheLaunchs)
 {
   BoolPrefRestore launch("network.dns.disableIPv6");
-  StringPrefRestore withProxy("network.trr.stealth.contexts");
-  StringPrefRestore withoutIPv6("network.trr.stealth.contexts-without-ipv6");
+  StringPrefRestore roads("network.trr.stealth.roads");
   // The launch declares no IPv6; the contexts 7 and 8 have a proxy of their own, and the exit of the proxy of 8 has none.
   ASSERT_TRUE(NS_SUCCEEDED(
       Preferences::SetBool("network.dns.disableIPv6", true)));
-  ASSERT_TRUE(NS_SUCCEEDED(
-      Preferences::SetCString("network.trr.stealth.contexts", "7,8"_ns)));
   ASSERT_TRUE(NS_SUCCEEDED(Preferences::SetCString(
-      "network.trr.stealth.contexts-without-ipv6", "8"_ns)));
+      "network.trr.stealth.roads",
+      "7=socks5,name,address,port80,v4,v6;8=socks5,name,address,port80,v4"_ns)));
 
   // The exit of the context 7 has IPv6: the connect is not refused by the engine, it reaches the layer under the socket.
   ConnectOutcome seven = ConnectOfContext(7);
@@ -228,14 +226,12 @@ TEST(StealthDeclaredNetwork, AContextWithAProxyOfItsOwnTakesTheExitOfItsProxyNot
 TEST(StealthDeclaredNetwork, AContextsTransportIsClosedBeforeTheDescriptorItWasGivenSoTheRetriedInitNeverAttachesIt)
 {
   BoolPrefRestore launch("network.dns.disableIPv6");
-  StringPrefRestore withProxy("network.trr.stealth.contexts");
-  StringPrefRestore withoutIPv6("network.trr.stealth.contexts-without-ipv6");
+  StringPrefRestore roads("network.trr.stealth.roads");
   ASSERT_TRUE(NS_SUCCEEDED(
       Preferences::SetBool("network.dns.disableIPv6", true)));
-  ASSERT_TRUE(NS_SUCCEEDED(
-      Preferences::SetCString("network.trr.stealth.contexts", "7,8"_ns)));
   ASSERT_TRUE(NS_SUCCEEDED(Preferences::SetCString(
-      "network.trr.stealth.contexts-without-ipv6", "8"_ns)));
+      "network.trr.stealth.roads",
+      "7=socks5,name,address,port80,v4,v6;8=socks5,name,address,port80,v4"_ns)));
 
   ConnectOutcome seven = ConnectOfContext(7);
   ASSERT_TRUE(seven.mMade);

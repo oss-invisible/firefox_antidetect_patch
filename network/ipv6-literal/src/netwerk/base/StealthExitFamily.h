@@ -33,18 +33,17 @@ union NetAddr;
  * record, would still try one.
  *
  * Two sources, by what the context is:
- *  - A context with a proxy of its own (its decimal id is a token of the list
- *    network.trr.stealth.contexts, which Juggler writes): the exit is the
- *    proxy's, and it has IPv6 unless its id is a token of the list
- *    network.trr.stealth.contexts-without-ipv6, and IPv4 unless its id is a
- *    token of the list network.trr.stealth.contexts-without-ipv4.
+ *  - A context with a road of its own that has a proxy (the entry of its
+ *    decimal id in the pref network.trr.stealth.roads, which Juggler writes,
+ *    with a kind of proxy; see StealthRoadFrom): the exit is the proxy's, and
+ *    its families are those of that entry (v4, v6).
  *  - Any other context: the exit is the one the launch declared (its proxy, if
- *    the browser has one, or this machine). The token "*" of the first list is
- *    that proxy of the launch, no context's own: it is no id, and a "*" in the
- *    other two lists is ignored.
+ *    the browser has one, or this machine). The entry "*" is that proxy of the
+ *    launch, no context's own: it does not answer here, and neither does an
+ *    entry of the context with no kind of proxy (the direct line).
  * An exit has at least one family: the launch declaration with neither is
- * refused by its parser, and Juggler lists a context in only one of the two
- * lists.
+ * refused by its parser, and an entry of the registry without a family is
+ * malformed.
  */
 
 /**
@@ -82,37 +81,29 @@ bool StealthLaunchHasIPv4From(const char* aHasNoIPv4);
 bool StealthLaunchExitHasIPv4();
 
 /**
- * The fact for one context, pure. aContextsWithProxy is the value of
- * network.trr.stealth.contexts and aContextsWithoutIPv6 the value of
- * network.trr.stealth.contexts-without-ipv6: both are read with the one
- * tokenizer of the session resolver (StealthContextIsListed: decimal ids only,
- * "*" and anything else ignored). A context whose id is on the first list is
- * true unless its id is on the second; any other is aLaunchHasIPv6.
+ * The fact for one context, pure. aRoads is the value of
+ * network.trr.stealth.roads, read with StealthRoadFrom. A context that has an
+ * entry of its own with a kind of proxy has IPv6 when that entry says v6; any
+ * other (no entry of its own, the entry "*", an entry with no kind, a malformed
+ * value) is aLaunchHasIPv6.
  */
-bool StealthExitHasIPv6(uint32_t aUserContextId,
-                        const nsACString& aContextsWithProxy,
-                        const nsACString& aContextsWithoutIPv6,
+bool StealthExitHasIPv6(uint32_t aUserContextId, const nsACString& aRoads,
                         bool aLaunchHasIPv6);
 
 /**
- * The fact for one context, from the two prefs and the launch. Any thread.
+ * The fact for one context, from the pref and the launch. Any thread.
  */
 bool StealthContextHasIPv6(uint32_t aUserContextId);
 
 /**
- * The fact for one context, pure, the twin of StealthExitHasIPv6.
- * aContextsWithProxy is the value of network.trr.stealth.contexts and
- * aContextsWithoutIPv4 the value of network.trr.stealth.contexts-without-ipv4,
- * read with the same tokenizer: a context whose id is on the first list is true
- * unless its id is on the second; any other is aLaunchHasIPv4.
+ * The fact for one context, pure, the twin of StealthExitHasIPv6: the entry of
+ * its own with a kind of proxy says v4, any other is aLaunchHasIPv4.
  */
-bool StealthExitHasIPv4(uint32_t aUserContextId,
-                        const nsACString& aContextsWithProxy,
-                        const nsACString& aContextsWithoutIPv4,
+bool StealthExitHasIPv4(uint32_t aUserContextId, const nsACString& aRoads,
                         bool aLaunchHasIPv4);
 
 /**
- * The fact for one context, from the two prefs and the launch. Any thread.
+ * The fact for one context, from the pref and the launch. Any thread.
  */
 bool StealthContextHasIPv4(uint32_t aUserContextId);
 

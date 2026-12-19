@@ -5,7 +5,7 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"StealthExitFamily.cpp\", \"StealthIPv6Literal.cpp\"]  # STEALTH-HOOK(network/ipv6-literal)",
-  "test": "gtest:StealthDeclaredNetwork.TheContextIsReadFromTheTwoPrefs"
+  "test": "gtest:StealthDeclaredNetwork.TheContextIsReadFromTheRoadsPref"
  },
  {
   "file": "netwerk/base/nsSocketTransport2.cpp",

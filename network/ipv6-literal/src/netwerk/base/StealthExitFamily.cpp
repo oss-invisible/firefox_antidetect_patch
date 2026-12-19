@@ -7,8 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "StealthSessionResolver.h"
-#include "mozilla/StaticPrefs_network.h"
+#include "StealthRoute.h"
 #include "mozilla/net/DNS.h"
 #include "nsIDNSRecord.h"
 #include "nsString.h"
@@ -63,58 +62,61 @@ const StealthLaunchFacts& StealthLaunchExit() {
 
 bool StealthLaunchExitHasIPv6() { return StealthLaunchExit().mHasIPv6; }
 
-bool StealthExitHasIPv6(uint32_t aUserContextId,
-                        const nsACString& aContextsWithProxy,
-                        const nsACString& aContextsWithoutIPv6,
-                        bool aLaunchHasIPv6) {
-  // Both lists hold ids: the "*" of the first one is the proxy of the launch,
-  // which is no context's own, and a "*" in the second one means nothing.
-  if (StealthContextIsListed(aUserContextId, aContextsWithProxy)) {
-    return !StealthContextIsListed(aUserContextId, aContextsWithoutIPv6);
+namespace {
+
+// The road of a context that has a proxy of its own: its own entry, with a kind
+// of proxy. The entry "*" is the proxy of the launch, which is no context's
+// own, and an entry with no kind is the direct line.
+Maybe<StealthRoad> StealthOwnProxyRoad(const Maybe<StealthRoad>& aRoad,
+                                       bool aOwnEntry) {
+  if (aRoad && aOwnEntry && aRoad->mProxy != StealthRouteProxy::kNone) {
+    return aRoad;
   }
-  return aLaunchHasIPv6;
+  return Nothing();
+}
+
+// The road of the context's own proxy, read in one place and in two statements:
+// the order in which the arguments of one call are evaluated is unspecified,
+// and clang-cl evaluates them from the right, so `own` read beside the call
+// that writes it is still false. aRoads is the value to read, or nullptr for
+// the declared one (StealthRoadOf).
+Maybe<StealthRoad> StealthOwnProxyRoadOf(uint32_t aUserContextId,
+                                         const nsACString* aRoads) {
+  bool own = false;
+  const Maybe<StealthRoad> found =
+      aRoads ? StealthRoadFrom(*aRoads, aUserContextId, &own)
+             : StealthRoadOf(aUserContextId, &own);
+  return StealthOwnProxyRoad(found, own);
+}
+
+}  // namespace
+
+bool StealthExitHasIPv6(uint32_t aUserContextId, const nsACString& aRoads,
+                        bool aLaunchHasIPv6) {
+  const Maybe<StealthRoad> road =
+      StealthOwnProxyRoadOf(aUserContextId, &aRoads);
+  return road ? road->mV6 : aLaunchHasIPv6;
 }
 
 bool StealthContextHasIPv6(uint32_t aUserContextId) {
-  nsAutoCString withProxy;
-  {
-    auto declared = StaticPrefs::network_trr_stealth_contexts();
-    withProxy = *declared;
-  }
-  nsAutoCString withoutIPv6;
-  {
-    auto declared = StaticPrefs::network_trr_stealth_contexts_without_ipv6();
-    withoutIPv6 = *declared;
-  }
-  return StealthExitHasIPv6(aUserContextId, withProxy, withoutIPv6,
-                            StealthLaunchExitHasIPv6());
+  const Maybe<StealthRoad> road =
+      StealthOwnProxyRoadOf(aUserContextId, nullptr);
+  return road ? road->mV6 : StealthLaunchExitHasIPv6();
 }
 
 bool StealthLaunchExitHasIPv4() { return StealthLaunchExit().mHasIPv4; }
 
-bool StealthExitHasIPv4(uint32_t aUserContextId,
-                        const nsACString& aContextsWithProxy,
-                        const nsACString& aContextsWithoutIPv4,
+bool StealthExitHasIPv4(uint32_t aUserContextId, const nsACString& aRoads,
                         bool aLaunchHasIPv4) {
-  if (StealthContextIsListed(aUserContextId, aContextsWithProxy)) {
-    return !StealthContextIsListed(aUserContextId, aContextsWithoutIPv4);
-  }
-  return aLaunchHasIPv4;
+  const Maybe<StealthRoad> road =
+      StealthOwnProxyRoadOf(aUserContextId, &aRoads);
+  return road ? road->mV4 : aLaunchHasIPv4;
 }
 
 bool StealthContextHasIPv4(uint32_t aUserContextId) {
-  nsAutoCString withProxy;
-  {
-    auto declared = StaticPrefs::network_trr_stealth_contexts();
-    withProxy = *declared;
-  }
-  nsAutoCString withoutIPv4;
-  {
-    auto declared = StaticPrefs::network_trr_stealth_contexts_without_ipv4();
-    withoutIPv4 = *declared;
-  }
-  return StealthExitHasIPv4(aUserContextId, withProxy, withoutIPv4,
-                            StealthLaunchExitHasIPv4());
+  const Maybe<StealthRoad> road =
+      StealthOwnProxyRoadOf(aUserContextId, nullptr);
+  return road ? road->mV4 : StealthLaunchExitHasIPv4();
 }
 
 bool StealthExitHasFamilyOf(const NetAddr& aAddr, bool aExitHasIPv4,

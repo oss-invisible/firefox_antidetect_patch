@@ -5,7 +5,7 @@
 #include "nsJugglerExitReflex.h"
 
 #include "StealthPcUdpRoad.h"
-#include "StealthSessionResolver.h"
+#include "StealthRoute.h"
 #include "mozilla/ClearOnShutdown.h"
 #include "mozilla/ErrorResult.h"
 #include "mozilla/MozPromise.h"
@@ -94,10 +94,11 @@ NS_IMETHODIMP nsJugglerExitReflex::DeclareContextUdpRoad(uint32_t aUserContextId
   return NS_OK;
 }
 
-NS_IMETHODIMP nsJugglerExitReflex::TrrServerNameGoesToTheExit(const nsACString& aHost, uint32_t aUserContextId, bool* aResult) {
+NS_IMETHODIMP nsJugglerExitReflex::NameGoesToTheProxy(const nsACString& aEntry, bool aTheDoHServer, bool* aResult) {
   MOZ_ASSERT(NS_IsMainThread());
-  *aResult = net::StealthTrrServerNameGoesToTheExit(aHost, aUserContextId);
-  return NS_OK;
+  bool malformed = false;
+  *aResult = net::StealthNameGoesToTheProxy(aEntry, aTheDoHServer, &malformed);
+  return malformed ? NS_ERROR_INVALID_ARG : NS_OK;
 }
 
 }  // namespace mozilla

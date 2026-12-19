@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { giveTheEngine } from './_exit_reflex.mjs';
 
 const TREE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const source = fs.readFileSync(path.join(TREE, 'juggler/SessionRoute.js'), 'utf8');
@@ -28,6 +29,7 @@ function constant(name) {
 }
 const ALWAYS_TUNNEL_VIA_PROXY = constant('ALWAYS_TUNNEL_VIA_PROXY');
 const CARRIES_COHERENT_UDP = constant('CARRIES_COHERENT_UDP');
+const TRANSPARENT_PROXY_RESOLVES_HOST = constant('TRANSPARENT_PROXY_RESOLVES_HOST');
 const FLAGS = 7; // aFlags in newProxyInfoWithAuth
 
 function load(calls) {
@@ -43,16 +45,24 @@ function load(calls) {
         return { init() {}, update(b, n) { h.update(Buffer.from(b.slice(0, n))); }, finish() { return h.digest('latin1'); } };
       } },
     },
-    Ci: { nsIProxyInfo: { ALWAYS_TUNNEL_VIA_PROXY, CARRIES_COHERENT_UDP }, nsICryptoHash: { SHA256: 3 } },
+    Ci: { nsIProxyInfo: { ALWAYS_TUNNEL_VIA_PROXY, CARRIES_COHERENT_UDP, TRANSPARENT_PROXY_RESOLVES_HOST }, nsICryptoHash: { SHA256: 3 } },
   };
+  // The engine answers for a SOCKS record (SessionRoute.js asks it); the road of these records accepts addresses on IPv4, so no name goes to the proxy.
+  giveTheEngine(context);
   vm.createContext(context);
   vm.runInContext(code, context);
   return context.newProxyInfoFor;
 }
 
+// The road of a proxy, as the commands carry it: the forms all accepted; the UDP of the exit is the protocol value, `whole` or `none`.
+const roadOf = (udp = 'none') => ({
+  forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
+  exit: { v4: true, v6: false, udp },
+});
+
 function flagsOf(proxy) {
   const calls = [];
-  load(calls)({ host: 'gw', port: 3128, bypass: [], ...proxy });
+  load(calls)({ host: 'gw', port: 3128, bypass: [], road: roadOf(), ...proxy });
   assert.equal(calls.length, 1);
   return calls[0][FLAGS];
 }
@@ -75,10 +85,10 @@ test('a SOCKS proxy never carries the tunnel flag', () => {
   }
 });
 
-test('the UDP flag of a coherent SOCKS5 is as it was, alone; an http proxy never takes it', () => {
-  assert.equal(flagsOf({ type: 'socks', udp: 'coherent' }), CARRIES_COHERENT_UDP);
-  for (const udp of ['no', 'unmeasured', undefined])
-    assert.equal(flagsOf({ type: 'socks', udp }), 0, String(udp));
+test('the UDP flag of a SOCKS5 with its UDP whole is as it was, alone; an http proxy never takes it', () => {
+  assert.equal(flagsOf({ type: 'socks', road: roadOf('whole') }), CARRIES_COHERENT_UDP);
+  assert.equal(flagsOf({ type: 'socks', road: roadOf('none') }), 0);
   for (const type of ['http', 'https'])
-    assert.equal(flagsOf({ type, udp: 'coherent' }), ALWAYS_TUNNEL_VIA_PROXY, `${type}: the tunnel flag only`);
+    for (const udp of ['whole', 'none'])
+      assert.equal(flagsOf({ type, road: roadOf(udp) }), ALWAYS_TUNNEL_VIA_PROXY, `${type} with udp ${udp}: the tunnel flag only`);
 });

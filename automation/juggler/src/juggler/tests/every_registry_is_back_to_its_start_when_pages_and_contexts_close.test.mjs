@@ -127,6 +127,12 @@ function chainTo(roots, isWanted) {
 
 // ---- the scenario ----------------------------------------------------------------------------------------------
 
+// The road of a proxy of a context, as the command carries it: the forms all accepted, IPv4 and no IPv6, no UDP.
+const PROXY_ROAD = {
+  forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
+  exit: { v4: true, v6: false, udp: 'none' },
+};
+
 const run = { pages: [], muxes: [], disposedTargets: new Set(), error: undefined };
 
 async function scenario() {
@@ -138,7 +144,7 @@ async function scenario() {
     const context = registry.createBrowserContext(false);
     // Two of the three contexts have a proxy of their own (GoneContexts keeps exactly those).
     if (i < 2)
-      context.setProxy({ type: 'socks', host: `proxy${i}.example.test`, port: 1080, bypass: [] });
+      context.setProxy({ type: 'socks', host: `proxy${i}.example.test`, port: 1080, bypass: [], road: PROXY_ROAD });
     // EXTRA: puts the context's sharedData key in place, so that the key's removal at destroy is an assertion (S1 #26).
     await context.setInitScripts([`// context ${i}`]);
 

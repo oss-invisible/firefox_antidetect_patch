@@ -56,10 +56,9 @@ const PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS = new Set(['socks', 'socks4']
 
 const UINT32_MAX = Math.pow(2, 32) - 1;
 
-// The nsIProxyInfo of each record, built once (see newProxyInfoFor).
+// The two nsIProxyInfo of each record, each built once (see newProxyInfoFor): the one of the pages, and the one of the DoH service channel.
 const proxyInfoOfRecord = new WeakMap();
-// The one of a SOCKS record that leaves the name to the proxy, built once as well (see newProxyInfoForTheName).
-const proxyInfoWithTheNameOfRecord = new WeakMap();
+const dohProxyInfoOfRecord = new WeakMap();
 
 /**
  * ONE expression of how a stored proxy record becomes an nsIProxyInfo.
@@ -76,44 +75,50 @@ const proxyInfoWithTheNameOfRecord = new WeakMap();
  * call this while the command is still on the wire, so a proxy that cannot be
  * expressed refuses the command that asked for it instead of turning into a
  * silent leak one navigation later.
+ *
+ * A record has TWO proxy infos, and `forTheDoHServer` says which: the one every channel of the session gets, and the one of the
+ * DoH service channel (the request for the DoH server itself). They differ in one flag only, and only for a SOCKS record: whether
+ * the proxy is handed the NAME to resolve (TRANSPARENT_PROXY_RESOLVES_HOST). The engine says, for each, by the rule it applies
+ * everywhere (StealthRouteFor, netwerk/base/StealthRoute.h): Juggler names no server and derives no part of the road from the
+ * type of the proxy or the family of the exit.
  */
-export function newProxyInfoFor(proxy) {
+export function newProxyInfoFor(proxy, forTheDoHServer = false) {
   // Built once, when the proxy is SET (that call throws for a record that cannot
-  // be expressed). The channel filter asks again for every request and gets the
-  // same object: a filter that threw would end the request DIRECT, because
-  // necko skips a filter that throws, and no request of a session behind a
-  // proxy may take that road.
-  let info = proxyInfoOfRecord.get(proxy);
+  // be expressed, or that the engine cannot answer for). The channel filter asks
+  // again for every request and gets the same object: a filter that threw would
+  // end the request DIRECT, because necko skips a filter that throws, and no
+  // request of a session behind a proxy may take that road.
+  const cache = forTheDoHServer ? dohProxyInfoOfRecord : proxyInfoOfRecord;
+  let info = cache.get(proxy);
   if (!info) {
-    info = buildProxyInfo(proxy);
-    proxyInfoOfRecord.set(proxy, info);
+    info = buildProxyInfo(proxy, forTheDoHServer);
+    cache.set(proxy, info);
   }
   return info;
 }
 
-/**
- * The proxy types whose proxy can be handed a NAME to resolve: SOCKS5 (the address type of the request is a domain) and SOCKS4a. For
- * an http or https proxy the engine tunnels by the name itself (the CONNECT names the host), so nothing is asked of the proxy info.
- */
-export function proxyLeavesNamesToTheExit(proxy) {
-  return !!proxy && PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type);
+// The service of the engine that answers where the name of a SOCKS record goes (nsIJugglerExitReflex). It throws when it is not
+// there: a record whose answer is not known is refused, never guessed (a proxy info with a wrong flag either sends the proxy an
+// address it refuses or makes the browser resolve a name it must not).
+function exitReflexService() {
+  const factory = Cc['@mozilla.org/juggler/exit-reflex;1'];
+  if (!factory)
+    throw new Error('the engine cannot say where the name of a SOCKS proxy goes: nsIJugglerExitReflex is not there');
+  return factory.getService(Ci.nsIJugglerExitReflex);
 }
 
-/**
- * The proxy info for the ONE request whose name must be resolved by the exit: the request for the DoH server of a context whose exit
- * has no IPv4. It is the proxy info of newProxyInfoFor with TRANSPARENT_PROXY_RESOLVES_HOST more (same endpoint, credentials, UDP
- * flag and failover), so that necko (DnsAndConnectSocket, nsSocketTransport) gives the name to the proxy and does not resolve it to
- * the IPv4 literal the exit refuses. Built once per record, like the other. A record that is not SOCKS gets the other one.
- */
-export function newProxyInfoForTheName(proxy) {
-  if (!proxyLeavesNamesToTheExit(proxy))
-    return newProxyInfoFor(proxy);
-  let info = proxyInfoWithTheNameOfRecord.get(proxy);
-  if (!info) {
-    info = buildProxyInfo(proxy, Ci.nsIProxyInfo.TRANSPARENT_PROXY_RESOLVES_HOST);
-    proxyInfoWithTheNameOfRecord.set(proxy, info);
-  }
-  return info;
+// The one flag that depends on the road: a SOCKS record (socks5 or socks4) has TRANSPARENT_PROXY_RESOLVES_HOST exactly when the
+// engine says the name goes to the proxy, for the entry that roadEntry (TrrPrefs.js) writes for the record, the same text the
+// roads pref carries. An http or https record never asks and never has it: the CONNECT names the origin. The answer for the
+// request of the DoH server is not the one for a page (an exit without IPv4 gets the DoH server by name, and a page by address).
+// A malformed entry makes the engine throw, and so refuses the command.
+function nameFlagFor(proxy, forTheDoHServer) {
+  if (!PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type))
+    return 0;
+  // Loaded where it is needed and not on top: the pingsender background task loads this module too, and for an http record it needs nothing of it.
+  const { roadEntry } = ChromeUtils.importESModule('resource://gre/modules/juggler/TrrPrefs.js');
+  const goes = exitReflexService().nameGoesToTheProxy(roadEntry(proxy, proxy.road), !!forTheDoHServer);
+  return goes === true ? Ci.nsIProxyInfo.TRANSPARENT_PROXY_RESOLVES_HOST : 0;
 }
 
 // The preemptive Proxy-Authorization of an http/https proxy with credentials:
@@ -146,11 +151,11 @@ function connectionIsolationKeyFor(proxy) {
   return Array.from(hasher.finish(false), c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
 }
 
-// The one flag the session sets: a SOCKS5 proxy whose UDP the core measured coherent with its TCP exit carries the UDP of a
-// PeerConnection and of HTTP/3 (the engine reads it, PcUdpProxy). Absent, 'no' and 'unmeasured' are the same: no flag, and
-// the engine treats the proxy as a router that drops UDP, never as a way out around it.
+// The one flag the session sets: a SOCKS5 proxy whose road says the UDP of its exit is the one of its TCP (`exit.udp` is `whole`)
+// carries the UDP of a PeerConnection and of HTTP/3 (the engine reads it, PcUdpProxy). `none` is no flag, and the engine treats
+// the proxy as a router that drops UDP, never as a way out around it.
 function udpFlagFor(proxy) {
-  return proxy.type === 'socks' && proxy.udp === 'coherent' ? Ci.nsIProxyInfo.CARRIES_COHERENT_UDP : 0;
+  return proxy.type === 'socks' && proxy.road.exit.udp === 'whole' ? Ci.nsIProxyInfo.CARRIES_COHERENT_UDP : 0;
 }
 
 // An http or https proxy of the session gets a tunnel for every request, a plain-text http:// one too (ALWAYS_TUNNEL_VIA_PROXY, which
@@ -162,8 +167,7 @@ function tunnelFlagFor(proxy) {
   return proxy.type === 'http' || proxy.type === 'https' ? Ci.nsIProxyInfo.ALWAYS_TUNNEL_VIA_PROXY : 0;
 }
 
-// `extraFlags` is 0 for every request but the one newProxyInfoForTheName answers.
-function buildProxyInfo(proxy, extraFlags = 0) {
+function buildProxyInfo(proxy, forTheDoHServer) {
   const carriesOwnCredentials = PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type);
   const protocolProxyService = Cc['@mozilla.org/network/protocol-proxy-service;1'].getService();
   return protocolProxyService.newProxyInfoWithAuth(
@@ -174,10 +178,55 @@ function buildProxyInfo(proxy, extraFlags = 0) {
       carriesOwnCredentials ? (proxy.password || '') : '',
       proxyAuthorizationHeaderFor(proxy), /* aProxyAuthorizationHeader */
       connectionIsolationKeyFor(proxy), /* aConnectionIsolationKey */
-      udpFlagFor(proxy) | tunnelFlagFor(proxy) | extraFlags, /* aFlags: the browser resolves names itself (DoH) and connects to the IP; the UDP flag of a SOCKS5, the tunnel flag of an http/https proxy */
+      udpFlagFor(proxy) | tunnelFlagFor(proxy) | nameFlagFor(proxy, forTheDoHServer), /* aFlags: the UDP flag of a SOCKS5, the tunnel flag of an http/https proxy, the name flag the engine decides for a SOCKS proxy */
       UINT32_MAX, /* aFailoverTimeout */
       null, /* failover proxy */
   );
+}
+
+/**
+ * Whether `road` is a road the engine accepts, and the throw that refuses the command that brought it when it is not: the same
+ * rule as the reader of the roads pref (StealthRoadFrom, netwerk/base/StealthRoute.h), so the pref never carries an entry that
+ * reader calls malformed. A road has at least one family (`exit.v4` or `exit.v6`) and nothing else is asked: a road of a proxy
+ * whose forms are all `unmeasured` (or `refused`, which the wire need not tell apart) is the road nothing was measured on, it is
+ * valid, and the engine sends the NAME to the proxy, as the retail Firefox does. The forms of the direct line count for nothing.
+ */
+function assertRoad(road) {
+  if (!road || !road.forms || !road.exit)
+    throw new Error('the road is missing');
+  if (!road.exit.v4 && !road.exit.v6)
+    throw new Error('a road with no family: the exit has neither IPv4 nor IPv6');
+}
+
+/**
+ * The ONE place where a road becomes what the engine runs on. From the road of a record it takes both proxy infos (the flags
+ * of newProxyInfoFor come from `proxy.road`) and the roads pref (TrrPrefs.js, from the same `proxy.road`), so the two never say
+ * different things.
+ *
+ * `browserProxy` is the proxy record of the browser or null, and `browserRoad` its road (the direct line when there is no proxy;
+ * null before the first command has decided it). `contexts` is every context with a proxy of its own, live or ended, as
+ * {userContextId, proxy}. A road that is refused (assertRoad), or a proxy that cannot be expressed, throws before any pref is
+ * written; a pref that cannot be written throws with the prefs back as they were. The caller then restores what it stored.
+ */
+export function deriveRoad(browserProxy, browserRoad, contexts, prefs = Services.prefs) {
+  // Loaded here and not on top: the pingsender background task loads this module and never derives a road (it asks for
+  // the proxy info of a record, which loads TrrPrefs.js for a SOCKS one: nameFlagFor).
+  const { syncTrrPrefs } = ChromeUtils.importESModule('resource://gre/modules/juggler/TrrPrefs.js');
+  if (browserRoad)
+    assertRoad(browserRoad);
+  // Both proxy infos of every record, so that a record the engine cannot answer for refuses its command here, before any pref is
+  // written, and the filter never builds one while it answers a channel.
+  if (browserProxy) {
+    newProxyInfoFor(browserProxy);
+    newProxyInfoFor(browserProxy, true);
+  }
+  const own = [...contexts].filter(context => context && context.proxy);
+  for (const { proxy } of own) {
+    assertRoad(proxy.road);
+    newProxyInfoFor(proxy);
+    newProxyInfoFor(proxy, true);
+  }
+  syncTrrPrefs(browserProxy, browserRoad, own, prefs);
 }
 
 /**

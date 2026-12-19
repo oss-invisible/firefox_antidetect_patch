@@ -39,48 +39,38 @@
 # Prefs starting with "network."
 #---------------------------------------------------------------------------
 
-# The user contexts that have a proxy, written by Juggler: a comma-separated
-# list of tokens, "*" meaning the browser-wide proxy exists (so every context
-# without a proxy of its own is proxied) and decimal userContextIds meaning
-# contexts with their own proxy. Empty = no proxy anywhere. The only reader is
-# netwerk/dns/StealthSessionResolver.cpp, which sends the lookups of a proxied
-# context to DoH only and the others to the native resolver, per lookup, with
-# the global network.trr.mode left at 0.
+# The registry of the roads, written by Juggler: one entry for the browser as a
+# whole and one for each user context that has a proxy of its own, so that a
+# page reads one fact per context, whichever part of the engine asks.
+#   value = entry *( ";" entry )     entry = key "=" token *( "," token )
+#   key   = "*" (the road of the browser as a whole, which every context with no
+#           entry of its own has) or the decimal userContextId
+#   token = http | socks4 | socks5 (the kind of the proxy, at most one), or
+#           name | address | port80 (the forms the proxy accepts in a tunnel),
+#           v4 | v6 (the families of the exit), udp (the exit has UDP whole)
+# An entry has a family; an entry with a kind of proxy needs no form (with none
+# it is the road nothing was measured on, and the proxy receives the name, as in
+# the retail); an entry with no kind is the direct line. A malformed value is a
+# fault of the writer and is never read as "no proxy" (StealthRoadFrom,
+# netwerk/base/StealthRoute.h): the session resolver takes every context as one
+# with a proxy (lookups by DoH only, channels never DIRECT) and the exit
+# families read no entry (the families of the launch). Empty = no road yet: no
+# proxy anywhere, the families those of the launch. The readers are two. The
+# session resolver (netwerk/dns/StealthSessionResolver.cpp) copies the pref and
+# parses the copy with StealthRoadFrom through StealthContextHasProxy: the
+# lookups of a context
+# with a proxy go to DoH only, the others to the native resolver, per lookup,
+# with the global network.trr.mode left at 0. The exit
+# families (netwerk/base/StealthExitFamily.cpp) read it through StealthRoadOf
+# (netwerk/base/StealthRoute.cpp): the connect of a socket, the UDP socket of
+# HTTP/3, the order of a DNS record, the address of a CONNECT.
 #
 # DataMutexString with a mirror, so that any thread reads it: the lookups run on
 # the socket thread of the process that owns the host resolver (the socket
 # process when it is on, as by default). The name starts with "network.trr.",
 # the prefix nsIOService forwards to the socket process
 # (gCallbackPrefsForSocketProcess), so a change in the parent reaches it.
-- name: network.trr.stealth.contexts
-  type: DataMutexString
-  value: ""
-  mirror: always
-
-# The user contexts whose proxy exit has no IPv6, written by Juggler: a
-# comma-separated list of decimal userContextIds (a "*" here means nothing).
-# Only a context that has a proxy of its own (its id is a token of
-# network.trr.stealth.contexts; the "*" of that list is no context's own) is
-# looked up here: any other context takes the fact of the launch
-# (STEALTHFOX_WEBRTC_NETWORK). Empty = every proxied exit has IPv6. The readers are netwerk/base/StealthExitFamily.cpp
-# (the connect of a socket, the UDP socket of HTTP/3, the DNS lookup family).
-#
-# DataMutexString with a mirror, as the list above, and the same "network.trr."
-# prefix, so a change in the parent reaches the socket process.
-- name: network.trr.stealth.contexts-without-ipv6
-  type: DataMutexString
-  value: ""
-  mirror: always
-
-# The user contexts whose proxy exit has no IPv4, written by Juggler: the twin
-# of the list above, with the same form and the same rules (decimal ids only,
-# "*" means nothing, only a context with a proxy of its own is looked up here,
-# any other takes the fact of the launch). A context is on at most one of the
-# two lists: an exit with neither family is no network. Empty = every proxied
-# exit has IPv4. The readers are netwerk/base/StealthExitFamily.cpp (the order
-# of a DNS record, the address of a CONNECT) and the server name of the DoH
-# (netwerk/dns/StealthSessionResolver.cpp).
-- name: network.trr.stealth.contexts-without-ipv4
+- name: network.trr.stealth.roads
   type: DataMutexString
   value: ""
   mirror: always
@@ -643,10 +633,9 @@
 # JS or JSM file in the tree - while its own comment said "Single source of
 # truth for StealthFox timezone spoofing. Takes priority over
 # juggler.timezone.override". The comment was describing an intention; the code
-# never implemented it, and the real channel is juggler.timezone.override plus
-# the TZ environment variable. Removed 2026-08-09 after grepping for a reader
-# and finding none. A declared pref nobody reads is worse than no pref: the next
-# reader trusts the comment.
+# never implemented it, and the channel is juggler.timezone.override. Removed
+# 2026-08-09 after grepping for a reader and finding none. A declared pref
+# nobody reads is worse than no pref: the next reader trusts the comment.
 
 # Storage quota override (megabytes). When > 0, navigator.storage.estimate()
 # returns exactly this value (in MB) to the page, overriding the disk-based

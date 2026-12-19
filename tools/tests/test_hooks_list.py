@@ -590,7 +590,7 @@ def test_t3_a_node_test_must_match_a_glob_of_the_node_job(tmp_path):
         assert t3_rules(root, ref) == ["T3"], ref
 
 
-def test_t3_a_python_test_must_be_run_by_a_step_or_be_a_tree_test_of_the_export_gate(tmp_path):
+def test_t3_a_python_test_must_be_run_by_a_step_or_be_a_tree_test_the_tree_job_collects(tmp_path):
     root = t3_series(tmp_path)
     for ref in ("py:scripts/ci/test_ci.py::test_a", "py:scripts/ci/test_stealth_download_watchdog.py::test_b",
                 "py:modules/libpref/test/test_stealth_prefs.py::test_c"):

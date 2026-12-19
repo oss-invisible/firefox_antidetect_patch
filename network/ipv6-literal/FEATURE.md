@@ -1,12 +1,12 @@
 # network/ipv6-literal
 
 Category: other
-Prefs: none (the fact is the exit's, per context: the launch's declaration v4=...;v6=0|1 of STEALTHFOX_WEBRTC_NETWORK, and for a context with a proxy of its own the list network.trr.stealth.contexts-without-ipv6, which Juggler writes: network/doh; no engine code writes network.dns.disableIPv6)
+Prefs: none (the fact is the exit's, per context: the launch's declaration v4=...;v6=0|1 of STEALTHFOX_WEBRTC_NETWORK, and for a context with a proxy of its own the entry of its id in network.trr.stealth.roads, which Juggler writes: network/doh; no engine code writes network.dns.disableIPv6)
 Test: StealthDeclaredNetwork.* (netwerk/test/gtest/TestStealthIPv6Literal.cpp: AnIPv6LiteralFailsLikeAHostWithNoIPv6Route,
 NothingIsBlockedWhileIPv6IsDeclared, AnAddressThatIsNotIPv6OrIPIsLeftAlone, TheConnectFailsWithTheRealErrorAndSendsNothing, TheSameConnectIsNotRefusedWhileTheExitHasIPv6,
 AnIPv4MappedLiteralFailsLikeWindowsWhateverTheDeclaration, AnIPv4MappedAddressIsLeftAloneBehindAProxyAndOnTheProxyHop, ADirectConnectToAMappedLiteralFailsAndSendsNothing,
 AnHttp3PeerOnIPv6IsRefusedWhenTheExitHasNoIPv6; TestStealthExitFamily.cpp: TheExitOfAContextIsTheProxysOrTheLaunchs, OnlyAnIdIsAContextsOwnProxy, TheFactOfTheLaunchIsTheDeclarationsAndRetailWithout,
-TheContextIsReadFromTheTwoPrefs, TheAddressAConnectionTakesIsTheFirstOfTheRecordOfAFamilyTheExitHas, TheExitFamilyFirstIsAStablePartition,
+TheContextIsReadFromTheRoadsPref, TheAddressAConnectionTakesIsTheFirstOfTheRecordOfAFamilyTheExitHas, TheExitFamilyFirstIsAStablePartition,
 ALookupOfTheSessionOnAnExitWithoutIPv6FinishesWithTheIPv4AddressesFirst, OnAnExitWithIPv6TheOrderOfTheRecordStays, ALookupThatIsNotTheSessionsKeepsItsOrder,
 ARecordOfOnlyIPv6AddressesKeepsItsOrderAndTheUdpSocketRefusesItsFirstAddress; TestStealthExitOfAContext.cpp: AContextWithAProxyOfItsOwnTakesTheExitOfItsProxyNotTheLaunchs, the connect of a real socket transport: one whose proxy has an exit with IPv6 reaches the layer under the socket, one whose exit has none is refused before it;
 the suite name is the one already in the default gtest filter of the candidate); the node tests
@@ -17,9 +17,9 @@ invisible_playwright/tests/test_ipv6_literal_connect_e2e.py::test_an_ipv6_litera
 ## What it does
 
 Whether the exit of a browser context has IPv6 is one fact, read where the retail browser gets the answer from the OS: the connect of a TCP socket, the bind of the UDP socket of HTTP/3 and the
-address a connection takes from a DNS record (`netwerk/base/StealthExitFamily.{h,cpp}`). Two sources, by what the context is. A context with a proxy of its own (its decimal id is a token of
-`network.trr.stealth.contexts`, the list Juggler writes; the `*` of that list is the proxy of the launch, no context's own) has the fact of the exit of that proxy: IPv6 unless its id is a token of
-`network.trr.stealth.contexts-without-ipv6` (the core measures the exit; Juggler writes the list). Any other context goes out with the launch, and the fact of the launch is the `v6` of the declaration
+address a connection takes from a DNS record (`netwerk/base/StealthExitFamily.{h,cpp}`). Two sources, by what the context is. A context with a proxy of its own (its decimal id has an entry with a kind of proxy in
+`network.trr.stealth.roads`, the registry Juggler writes; the entry `*` is the proxy of the launch, no context's own) has the fact of the exit of that proxy: IPv6 when its entry has the token
+`v6` (the core measures the exit; Juggler writes the entry). Any other context goes out with the launch, and the fact of the launch is the `v6` of the declaration
 (`StealthLaunchExitHasIPv6`: the parser's own answer, `nr_stealth_declared_has_ipv6`; true without a declaration, so a browser run by hand is a retail one, and in a build without WebRTC). The IPv4 of the exit of the
 launch is a fact of its own, apart from the declared network of WebRTC (`STEALTHFOX_WEBRTC_NETWORK`): the variable `STEALTHFOX_EXIT_HAS_NO_IPV4`, which the core writes, is `1` when that exit has
 no IPv4, and absent or any other value means it has IPv4; it is read once for the process (`StealthLaunchExitHasIPv4`, `StealthLaunchHasIPv4From` of the environment). No pref is the
@@ -90,7 +90,7 @@ The rule of the family of an address is written once, in `netwerk/base/StealthEx
 
 ## Our own files
 
-- `netwerk/base/StealthExitFamily.{h,cpp}` (the fact of the exit of a context: the two lists, the launch, the one tokenizer of ids shared with `StealthContextHasProxy`; and the rule of the family of an address: `StealthExitHasFamilyOf`, `StealthExitFamilyFirst`, `StealthNextAddrOfTheExit`),
+- `netwerk/base/StealthExitFamily.{h,cpp}` (the fact of the exit of a context: the entry of a context in the roads pref, read with `StealthRoadFrom` (network/route), the launch; and the rule of the family of an address: `StealthExitHasFamilyOf`, `StealthExitFamilyFirst`, `StealthNextAddrOfTheExit`),
   `netwerk/base/StealthIPv6Literal.{h,cpp}` (the connect rule, the UDP peer rule, the hooks' functions),
   `netwerk/test/gtest/{TestStealthIPv6Literal,TestStealthExitFamily,TestStealthExitOfAContext}.cpp`,
   `juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs` (it asserts the single entry: the one connect of

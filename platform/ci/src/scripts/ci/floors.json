@@ -18,7 +18,7 @@
   "test_judges_read_from_main": 28,
   "test_release_builder": 105,
   "test_release_symbols": 23,
-  "test_regressions_rounds": 32,
+  "test_regressions_rounds": 33,
   "test_supersede": 18,
   "test_core_e2e_in_gate": 17,
   "test_floors_judge": 44,

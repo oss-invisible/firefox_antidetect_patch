@@ -6,6 +6,8 @@
 
 #include "StealthConnectTarget.h"
 
+#include <string.h>
+
 #include <utility>
 
 #include "AlternateServices.h"
@@ -46,6 +48,7 @@
 #include "nsProxyInfo.h"
 #include "nsThreadUtils.h"
 #include "StealthExitFamily.h"
+#include "StealthRoute.h"
 #include "StealthSessionResolver.h"
 #include "StealthHttp3Socks.h"
 #include "StealthTunnelSpeculation.h"
@@ -57,9 +60,69 @@ bool StealthConnectIsLiteral(const nsACString& aHost) {
   return !aHost.IsEmpty() && NS_SUCCEEDED(addr.InitFromString(aHost));
 }
 
+// Behind an HTTP or an HTTPS proxy the browser resolves the origin only for a tunnel (CONNECT), which the connection info says
+// (UsingConnect, born in nsHttpConnectionInfo::Init: end-to-end TLS, an HTTP/3 proxy or RESOLVE_ALWAYS_TUNNEL). Behind a proxy of the
+// session every request is a tunnel, a plain-text one too: the Juggler sets ALWAYS_TUNNEL_VIA_PROXY where it builds the proxy info
+// (SessionRoute.js, tunnelFlagFor), so UsingConnect is true and the name is the browser's. Where a proxy info does not come from the
+// session and carries no such flag, a plain-text request sends the absolute URI to the proxy, which resolves the name, as Mozilla's code
+// does for any other proxy. The one place of the rule: the strategy of the channel and of the speculative connection and the preconnect
+// read it here.
+static bool NameIsLeftToTheHttpProxy(const nsHttpConnectionInfo* aCi) {
+  return aCi->UsingHttpProxy() && !aCi->UsingConnect();
+}
+
+// The kind of the proxy a connection info carries, as the road names it: an HTTP or an HTTPS proxy is an HTTP road, "socks4" is SOCKS4, any
+// other SOCKS proxy is SOCKS5, and no proxy (or "direct") is none. Read from the proxy info of the connection and nowhere else.
+static StealthRouteProxy ProxyKindOfTheConnection(nsProxyInfo* aProxy) {
+  if (!aProxy || aProxy->IsDirect()) {
+    return StealthRouteProxy::kNone;
+  }
+  if (aProxy->IsHTTP() || aProxy->IsHTTPS()) {
+    return StealthRouteProxy::kHttp;
+  }
+  if (aProxy->IsSOCKS()) {
+    return aProxy->Type() && !strcmp(aProxy->Type(), "socks4") ? StealthRouteProxy::kSocks4 : StealthRouteProxy::kSocks5;
+  }
+  return StealthRouteProxy::kNone;
+}
+
+StealthRoute StealthRouteOfConnection(const nsHttpConnectionInfo* aCi) {
+  // The DoH server is told by the flag of its connection info, never by its name; an origin written as a literal is an address.
+  StealthRouteDestination destination = StealthRouteDestination::kName;
+  if (aCi->GetIsTrrServiceChannel()) {
+    destination = StealthRouteDestination::kTheDoHServer;
+  } else if (StealthConnectIsLiteral(aCi->GetOrigin())) {
+    destination = StealthRouteDestination::kAddress;
+  }
+  const uint32_t contextId = aCi->GetOriginAttributes().mUserContextId;
+  bool malformed = false;
+  const Maybe<StealthRoad> found = StealthRoadOf(contextId, nullptr, &malformed);
+  if (found) {
+    return StealthRouteFor(*found, destination);
+  }
+  // No road, or a malformed registry. Either way the families are the exit family readers' (the launch's: a malformed value reads as no
+  // entry there). Nothing is the direct line, as StealthContextHasProxy says for the resolver. A malformed value is a fault of the writer and
+  // never the direct line: the road is the unmeasured one of the kind of the proxy the connection carries, so the session resolves, and the
+  // proxy is told what the retail tells that kind of proxy.
+  StealthRoad road;
+  road.mV4 = StealthContextHasIPv4(contextId);
+  road.mV6 = StealthContextHasIPv6(contextId);
+  if (malformed) {
+    road.mProxy = ProxyKindOfTheConnection(aCi->ProxyInfo());
+  }
+  return StealthRouteFor(road, destination);
+}
+
 bool StealthConnectNeedsTarget(nsHttpConnectionInfo* aCi) {
-  return aCi && aCi->UsingHttpProxy() && aCi->UsingConnect() && !aCi->IsWildCard() && !aCi->IsHttp3() &&
-         !StealthConnectIsLiteral(aCi->GetOrigin());
+  if (!aCi || !aCi->UsingProxy() || aCi->IsWildCard() || aCi->IsHttp3() || NameIsLeftToTheHttpProxy(aCi)) {
+    return false;
+  }
+  if (aCi->GetIsTrrServiceChannel()) {
+    // The DoH server is held by nothing (it would wait for itself): its literal is settled without a lookup, in the tunnel of an HTTP or an
+    // HTTPS proxy, the only connection that writes it (StealthConnectSettleTrrServer).
+    return aCi->UsingHttpProxy() && aCi->UsingConnect();
+  }
+  return StealthRouteOfConnection(aCi).mHoldForLookup;
 }
 
 nsIDNSService::DNSFlags StealthConnectDnsFlags(uint32_t aCaps, bool aIPv4Disabled, bool aIPv6Disabled) {
@@ -89,8 +152,9 @@ void StealthConnectSettle(nsHttpConnectionInfo* aCi, const nsACString& aLiteral)
 }
 
 bool StealthConnectSettleTrrServer(nsHttpConnectionInfo* aCi) {
-  // An exit with no IPv4 cannot reach the IPv4 address of the bootstrap pref: the CONNECT names the server.
-  if (StealthTrrServerNameGoesToTheExit(aCi->GetOrigin(), aCi->GetOriginAttributes().mUserContextId)) {
+  // The road tells the proxy the name of the server (an exit with no IPv4 cannot reach the IPv4 address of the bootstrap pref; a road that
+  // accepts no address cannot be sent it; the road nothing was measured on goes by name, as the retail): the CONNECT names the server.
+  if (StealthRouteOfConnection(aCi).mNameToProxy) {
     StealthConnectSettle(aCi, EmptyCString());
     return false;
   }
@@ -105,6 +169,9 @@ namespace {
 
 // The listener of one lookup of the origin. It lives while the DNS service holds it; its answer goes into the connection info and
 // then to the function the caller gave.
+//
+// The route is taken once, at the start: the road of the proxy the connection info carries, even if the registry changes while the lookup
+// runs.
 class StealthConnectLookup final : public nsIDNSListener {
  public:
   NS_DECL_THREADSAFE_ISUPPORTS
@@ -117,6 +184,7 @@ class StealthConnectLookup final : public nsIDNSListener {
     nsresult rv;
     nsCOMPtr<nsIDNSService> dns = mozilla::components::DNS::Service(&rv);
     NS_ENSURE_SUCCESS(rv, rv);
+    mRoute = StealthRouteOfConnection(mCi);
     StealthConnectLiteral& target = mCi->StealthConnectLiteralOf();
     target.mState = StealthConnectState::kResolving;
     rv = dns->AsyncResolveNative(mCi->GetOrigin(), nsIDNSService::RESOLVE_TYPE_DEFAULT,
@@ -135,6 +203,7 @@ class StealthConnectLookup final : public nsIDNSListener {
   RefPtr<nsHttpConnectionInfo> mCi;
   std::function<void(nsresult)> mDone;
   nsCOMPtr<nsICancelable> mRequest;
+  StealthRoute mRoute;
 };
 
 NS_IMPL_ISUPPORTS(StealthConnectLookup, nsIDNSListener)
@@ -168,15 +237,15 @@ StealthConnectLookup::OnLookupComplete(nsICancelable* aRequest, nsIDNSRecord* aR
 
   nsresult rv = aStatus;
   nsAutoCString host;
-  if (NS_SUCCEEDED(rv)) {
+  // Where the proxy is told the name (the road sends it) the lookup served the DNS phase of the page and its answer is not used: the literal
+  // stays empty and the CONNECT names the origin. Otherwise the answer is the address of the CONNECT, of a family the road gives.
+  if (NS_SUCCEEDED(rv) && !mRoute.mNameToProxy) {
     nsCOMPtr<nsIDNSAddrRecord> addrRecord = do_QueryInterface(aRec);
-    const uint32_t contextId = mCi->GetOriginAttributes().mUserContextId;
-    rv = addrRecord ? ChooseConnectAddress(addrRecord, StealthContextHasIPv4(contextId), StealthContextHasIPv6(contextId), host)
-                    : NS_ERROR_UNKNOWN_HOST;
-  }
-  // A record without an address is a name that does not resolve, whatever the service called it.
-  if (NS_SUCCEEDED(rv) && !StealthConnectIsLiteral(host)) {
-    rv = NS_ERROR_UNKNOWN_HOST;
+    rv = addrRecord ? ChooseConnectAddress(addrRecord, mRoute.mAddressV4, mRoute.mAddressV6, host) : NS_ERROR_UNKNOWN_HOST;
+    // A record without an address is a name that does not resolve, whatever the service called it.
+    if (NS_SUCCEEDED(rv) && !StealthConnectIsLiteral(host)) {
+      rv = NS_ERROR_UNKNOWN_HOST;
+    }
   }
 
   StealthConnectLiteral& target = mCi->StealthConnectLiteralOf();
@@ -197,17 +266,6 @@ StealthConnectLookup::OnLookupComplete(nsICancelable* aRequest, nsIDNSRecord* aR
 }
 
 }  // namespace
-
-// Behind an HTTP or an HTTPS proxy the browser resolves the origin only for a tunnel (CONNECT), which the connection info says
-// (UsingConnect, born in nsHttpConnectionInfo::Init: end-to-end TLS, an HTTP/3 proxy or RESOLVE_ALWAYS_TUNNEL). Behind a proxy of the
-// session every request is a tunnel, a plain-text one too: the Juggler sets ALWAYS_TUNNEL_VIA_PROXY where it builds the proxy info
-// (SessionRoute.js, tunnelFlagFor), so UsingConnect is true and the name is the browser's. Where a proxy info does not come from the
-// session and carries no such flag, a plain-text request sends the absolute URI to the proxy, which resolves the name, as Mozilla's code
-// does for any other proxy. The one place of the rule: the strategy of the channel and of the speculative connection and the preconnect
-// read it here.
-static bool NameIsLeftToTheHttpProxy(const nsHttpConnectionInfo* aCi) {
-  return aCi->UsingHttpProxy() && !aCi->UsingConnect();
-}
 
 // The one place of the rule of a lookup: whether the lookup of aOrigin with the attributes aAttrs and the TRR mode aMode goes to the DoH of the
 // session (the list of the session is read there, once, and nowhere else). Every other function of the file asks it, with what its caller has.
@@ -669,11 +727,12 @@ bool StealthSpeculativeThroughProxy(nsIChannel* aChannel, nsIProxyInfo* aProxyIn
   // one nsHttpHandler::SpeculativeConnectInternal and nsHttpChannel::SpeculativeConnect make): it ticks the Wi-Fi as they do and asks
   // the connection manager for the record as StealthSpeculativeAsksForHTTPSRR says. The connection info has Happy Eyeballs where the request
   // that follows has it (StealthSpeculativeConnectionOfTheProxy): through the SOCKS5 proxy of the session, and nowhere else.
-  // Through an HTTP or HTTPS proxy the guard at the head of DoSpeculativeConnectionInternal holds a tunnel to a name for the lookup
-  // (StealthConnectNeedsTarget), and a tunnel to an address needs none. Through a SOCKS proxy the socket transport of the connection
-  // does the lookup, as it does for the request: the speculative connection is a DnsAndConnectSocket too (nsHttpConnectionMgr.cpp:3833),
-  // and its CheckProxyConfig (DnsAndConnectSocket.cpp:128-158, SOCKS at :133, StealthSocksResolvesHost at :140) and SetupDnsFlags
-  // (:161, RESOLVE_IGNORE_SOCKS_DNS at :218) are the request's, so there is nothing to hold.
+  // The guard at the head of DoSpeculativeConnectionInternal holds a name for the lookup where the road holds it
+  // (StealthConnectNeedsTarget: a tunnel of an HTTP or HTTPS proxy on every road, SOCKS5 on a road that sends the name), and an address
+  // needs none. Through a SOCKS proxy on a road that accepts addresses the socket transport of the connection does the lookup, as it does for
+  // the request: the speculative connection is a DnsAndConnectSocket too (nsHttpConnectionMgr.cpp:3833), and its CheckProxyConfig
+  // (DnsAndConnectSocket.cpp:128-158, SOCKS at :133, StealthSocksResolvesHost at :140) and SetupDnsFlags (:161, RESOLVE_IGNORE_SOCKS_DNS at
+  // :218) are the request's, so there is nothing to hold.
   (void)gHttpHandler->MaybeSpeculativeConnectWithHTTPSRR(ci.get(), aCallbacks, 0, StealthSpeculativeAsksForHTTPSRR(ci));
   return true;
 }

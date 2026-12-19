@@ -49,7 +49,16 @@ const { Helper } = load('Helper.js', {
   ChromeUtils: { importESModule: () => ({ EventEmitter }) },
 }, ['Helper']);
 
-const proxy = (host, extra = {}) => ({ type: 'socks', host, port: 1080, bypass: [], udp: 'coherent', ...extra });
+// The road of a command, as the three carry it: the forms all accepted; `v6` and `udp` ('coherent' is `whole`) are the families and the UDP
+// of the exit, as the tests of this file say them.
+const roadOf = ({ v6, udp } = {}) => ({
+  forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
+  exit: { v4: true, v6: v6 === undefined ? false : v6, udp: udp === 'coherent' ? 'whole' : 'none' },
+});
+const proxy = (host, extra = {}) => {
+  const { v6, udp, ...rest } = { udp: 'coherent', ...extra };
+  return { type: 'socks', host, port: 1080, bypass: [], road: roadOf({ v6, udp }), ...rest };
+};
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -81,7 +90,7 @@ function session(Cc, { syncFails = false } = {}) {
   const infoOf = new Map();
   const modules = {
     Helper,
-    syncTrrPrefs() { if (syncFails) throw new Error('NS_ERROR_FAILURE'); },
+    deriveRoad() { if (syncFails) throw new Error('NS_ERROR_FAILURE'); },
     GoneContexts: load('GoneContexts.js', {}, ['GoneContexts']).GoneContexts,
     ContextualIdentityService: { create: () => ({ userContextId: 11 }), remove() {}, getPublicIdentities: () => [] },
     newProxyInfoFor: p => {
@@ -144,7 +153,7 @@ test('Browser.setNoBrowserProxy asks for the direct road of this machine and ans
   const wait = deferred();
   const { calls, Cc } = fakeService(() => wait.promise);
   const { registry } = session(Cc);
-  const answer = registry.setNoBrowserProxy();
+  const answer = registry.setNoBrowserProxy(roadOf());
   assert.equal(registry.browserProxyDecided, true);
   assert.deepEqual(calls, [['launch', null]], 'no proxy info: the direct road');
   assert.equal(await settled(answer), false);
@@ -172,7 +181,7 @@ test('an exit that is not observed answers at once: the engine says so with a pr
   const { calls, Cc } = fakeService(() => Promise.resolve(false));
   const { registry, context } = session(Cc);
   for (const answer of [registry.setBrowserProxy(proxy('gw.example', { type: 'http', udp: undefined })),
-    registry.setNoBrowserProxy(), context.setProxy(proxy('ctx.example'))]) {
+    registry.setNoBrowserProxy(roadOf()), context.setProxy(proxy('ctx.example'))]) {
     assert.equal(await settled(answer), true);
   }
   assert.equal(calls.length, 3);
@@ -181,7 +190,7 @@ test('an exit that is not observed answers at once: the engine says so with a pr
 test('a build with no such service observes nothing, and the commands answer at once', async () => {
   for (const Cc of [{}, { [CONTRACT]: undefined }, { [CONTRACT]: { getService() { throw new Error('NS_ERROR_NO_INTERFACE'); } } }]) {
     const { registry, context, reported } = session(Cc);
-    for (const answer of [registry.setBrowserProxy(proxy('gw.example')), registry.setNoBrowserProxy(), context.setProxy(proxy('ctx.example'))])
+    for (const answer of [registry.setBrowserProxy(proxy('gw.example')), registry.setNoBrowserProxy(roadOf()), context.setProxy(proxy('ctx.example'))])
       assert.equal(await settled(answer), true);
     assert.equal(reported.length, 0, 'an absent service is not an error to report');
   }
@@ -214,7 +223,7 @@ test('a refusal and a rollback are as before: a throw in the turn of the call, a
     assert.throws(() => registry.setBrowserProxy(proxy('gw.example')), /NS_ERROR_FAILURE/);
     assert.equal(registry._browserProxy, null, 'rolled back');
     assert.equal(registry.browserProxyDecided, false, 'not decided');
-    assert.throws(() => registry.setNoBrowserProxy(), /NS_ERROR_FAILURE/);
+    assert.throws(() => registry.setNoBrowserProxy(roadOf()), /NS_ERROR_FAILURE/);
     assert.throws(() => context.setProxy(proxy('ctx.example')), /NS_ERROR_FAILURE/);
     assert.equal(context._proxy, null, 'rolled back');
   }
@@ -228,7 +237,7 @@ test('the three handlers return the promise of the registry, with no await of th
     return handler.slice(start, handler.indexOf('\n  }\n', start));
   };
   assert.match(body('setBrowserProxy'), /return this\._targetRegistry\.setBrowserProxy\(\{/);
-  assert.match(body('setNoBrowserProxy'), /return this\._targetRegistry\.setNoBrowserProxy\(\);/);
+  assert.match(body('setNoBrowserProxy'), /return this\._targetRegistry\.setNoBrowserProxy\(road\);/);
   assert.match(body('setContextProxy'), /return browserContext\.setProxy\(\{/);
   for (const name of ['setBrowserProxy', 'setNoBrowserProxy', 'setContextProxy'])
     assert.doesNotMatch(body(name), /\bawait\b/, name);
@@ -238,9 +247,9 @@ test('the registry asks the service in the commands that decide an exit, after t
   const text = read('TargetRegistry.js');
   assert.equal(text.match(/observeExit\(/g).length, 4, 'the definition and the three calls');
   const between = (from, to) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
-  const browser = between('  setBrowserProxy(proxy) {', '  setNoBrowserProxy() {');
+  const browser = between('  setBrowserProxy(proxy) {', '  setNoBrowserProxy(road) {');
   assert.ok(browser.indexOf('this._decideBrowserProxy()') < browser.indexOf('return Promise.all([observeExit(proxy, false), declared])'));
-  const none = between('  setNoBrowserProxy() {', '  // The proxy records present');
+  const none = between('  setNoBrowserProxy(road) {', '  // The proxy records present');
   assert.ok(none.indexOf('this._decideBrowserProxy()') < none.indexOf('return Promise.all([observeExit(null, false), declared])'));
   const context = between('  setProxy(proxy) {', '  setIgnoreHTTPSErrors(');
   assert.ok(context.indexOf('_updateProxiesWithSameAuthCacheAndDifferentCredentials()') < context.indexOf('return Promise.all([observeExit(proxy, true), declared])'));
@@ -259,7 +268,7 @@ test('the contract, the interface and its methods are the same in the IDL, the r
   assert.match(idl, /Promise observeLaunchExit\(in nsIProxyInfo aProxy\);/);
   assert.match(idl, /Promise observeContextExit\(in nsIProxyInfo aProxy, in boolean aHasIPv6\);/);
   const registry = read('TargetRegistry.js');
-  assert.match(registry, /service\.observeContextExit\(info, proxy\.v6 === true\)/);
+  assert.match(registry, /service\.observeContextExit\(info, proxy\.road\.exit\.v6 === true\)/);
   assert.match(registry, /service\.observeLaunchExit\(info\)/);
   assert.match(read('moz.build'), /if CONFIG\["MOZ_WEBRTC"\]:[\s\S]*DIRS \+= \["exitreflex"\]/);
   const cid = /'cid': '\{([0-9a-f-]+)\}'/.exec(conf)[1];

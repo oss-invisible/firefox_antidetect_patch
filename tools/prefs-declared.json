@@ -1,18 +1,28 @@
 [
  {
-  "name": "network.trr.request_timeout_ms",
-  "branch": "default",
-  "type": "int",
-  "value": 1500,
-  "reason": "Mozilla's value again (1500, StaticPrefList.yaml of the tag; firefox-74 hooked it to 30000): network/doh no longer hooks it, and a DoH request of the session takes the TRR-only timeout by its mode, network/doh/FEATURE.md (the line on network.trr.request_timeout_ms)",
-  "decided_by": "pm 16/12"
- },
- {
-  "name": "network.trr.stealth.contexts-without-ipv4",
+  "name": "network.trr.stealth.roads",
   "branch": "default",
   "type": "string",
   "value": "",
-  "reason": "the list of the user contexts with a proxy of their own whose exit has no IPv4, the twin of network.trr.stealth.contexts-without-ipv6: network/doh writes it (juggler/TrrPrefs.js, the third transport pref), and it is empty by default (platform/prefs, StealthPrefList.yaml)",
-  "decided_by": "pm 17/12"
+  "reason": "the registry of the roads, one entry for the browser as a whole and one for each user context with a proxy of its own (kind, forms, families, udp): network/doh writes it (juggler/TrrPrefs.js), network/route reads it (StealthRoadFrom), and it is empty by default (platform/prefs, StealthPrefList.yaml)",
+  "decided_by": "pm 18/12"
+ },
+ {
+  "kind": "removed",
+  "name": "network.trr.stealth.contexts",
+  "reason": "the list of the proxied user contexts is the registry of the roads network.trr.stealth.roads: an entry with a kind of proxy (network/route, StealthRoadFrom)",
+  "decided_by": "pm 18/12"
+ },
+ {
+  "kind": "removed",
+  "name": "network.trr.stealth.contexts-without-ipv6",
+  "reason": "the IPv6 of the exit of a context with a proxy of its own is the v6 token of its entry in network.trr.stealth.roads (network/route, StealthRoadFrom)",
+  "decided_by": "pm 18/12"
+ },
+ {
+  "kind": "removed",
+  "name": "network.trr.stealth.contexts-without-ipv4",
+  "reason": "the IPv4 of the exit of a context with a proxy of its own is the v4 token of its entry in network.trr.stealth.roads (network/route, StealthRoadFrom)",
+  "decided_by": "pm 18/12"
  }
 ]

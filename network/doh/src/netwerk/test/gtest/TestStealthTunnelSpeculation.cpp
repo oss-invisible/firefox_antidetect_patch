@@ -299,11 +299,13 @@ struct Exchange {
 
 // A speculative connection to origin.test through an HTTP proxy that is a socket here, with the proxy answering aAnswer to the CONNECT. The
 // name resolves to 203.0.113.7 (network.dns.forceResolve stands for the DoH answer), which the CONNECT names. The proxy is at 127.0.0.1,
-// which forceResolve leaves alone.
+// which forceResolve leaves alone. Context 0 has an HTTP road that takes addresses (network.trr.stealth.roads): with no road the connection is
+// the direct line, and Mozilla's CONNECT names the origin.
 Exchange SpeculateThroughALoopbackProxy(const nsACString& aAuthorization, const nsCString& aAnswer) {
   Exchange out;
   InitHttp();
   PrefGuard force("network.dns.forceResolve", "203.0.113.7"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,port80,v4"_ns);
   // The browser has the DNS service, created on the main thread before any speculative connection. Off the main thread
   // nsDNSService::GetSingleton does not create it and gives null (nsDNSService2.cpp:823-825), and the lookup of the origin
   // (StealthConnectLookup::Start, StealthConnectTarget.cpp) asks for it on the socket thread, as Mozilla does in
