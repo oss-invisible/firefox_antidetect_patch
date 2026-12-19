@@ -172,7 +172,9 @@ void StealthConnectFinishTransactions(nsHttpConnectionInfo* aCi, nsresult aStatu
 
 // The lookup of aCi is over with aStatus (NS_OK: the literal is in aCi). Takes the list of those that wait, transactions and speculative
 // connections together, and gives every one its answer once, in the order they reached the guard. A transaction: on success
-// aResume(transaction) and, when that fails, aClose(transaction, that error); on failure of the lookup aClose(transaction, aStatus).
+// aResume(transaction) and, when that fails, aClose(transaction, that error); on failure of the lookup aClose(transaction, aStatus), except on a
+// road that tells the proxy the name (StealthRouteOfConnection(aCi).mNameToProxy): there the connection info is settled with an empty literal
+// (the CONNECT names the origin) before any is resumed, and every transaction is resumed as on success. Road that sends an address: closed.
 // A speculative connection: its function is given aStatus. The list is empty afterwards.
 void StealthConnectFinish(nsHttpConnectionInfo* aCi, nsresult aStatus, const std::function<nsresult(ARefBase*)>& aResume,
                           const std::function<void(ARefBase*, nsresult)>& aClose);
@@ -182,7 +184,8 @@ void StealthConnectFinish(nsHttpConnectionInfo* aCi, nsresult aStatus, const std
 void StealthConnectCarryLiteral(const nsHttpConnectionInfo* aFrom, nsHttpConnectionInfo* aTo);
 
 // nsHttpConnectionMgr::ProcessNewTransaction, first statement. True: the transaction is held until the origin of its CONNECT is
-// resolved; the manager gets it again (ProcessNewTransaction) when the lookup is over, or the transaction is closed with the error.
+// resolved; the manager gets it again (ProcessNewTransaction) when the lookup is over, or the transaction is closed with the error (on a road that
+// sends an address; on a road that sends the name a lookup with no answer resumes it and its CONNECT names the origin).
 bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* aTrans);
 
 // nsHttpConnectionMgr::DoSpeculativeConnectionInternal, first statement. A speculative connection that would CONNECT to a name takes

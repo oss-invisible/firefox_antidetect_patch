@@ -59,7 +59,7 @@
  "layout/generic/nsSubDocumentFrame.cpp|fingerprint/screen-window/geometry": 1,
  "layout/painting/nsImageRenderer.cpp|fingerprint/canvas/as-drawn": 1,
  "modules/libpref/init/StaticPrefList.yaml|fingerprint/webgpu/adapter-declaration": 1,
- "modules/libpref/init/StaticPrefList.yaml|network/doh": 2,
+ "modules/libpref/init/StaticPrefList.yaml|network/doh": 1,
  "modules/libpref/init/StaticPrefList.yaml|network/proxy": 1,
  "modules/libpref/init/all.js|fingerprint/geolocation/no-host-provider": 1,
  "modules/libpref/init/all.js|platform/prefs": 6,

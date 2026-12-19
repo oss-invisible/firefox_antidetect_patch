@@ -339,14 +339,25 @@ void StealthConnectFinish(nsHttpConnectionInfo* aCi, nsresult aStatus, const std
   // The list is taken first: a transaction that is resumed may reach the guard again, and none is answered twice.
   nsTArray<StealthConnectHeld> held = std::move(aCi->StealthConnectLiteralOf().mHeld);
   aCi->StealthConnectLiteralOf().mHeld.Clear();
+  // A lookup with no answer on a road that tells the proxy the name: the answer was never to be sent (OnLookupComplete leaves it out), so the
+  // transactions go on and the CONNECT names the origin, as the retail's does with no lookup. The connection info is settled with an empty
+  // literal before any transaction is resumed: a resumed transaction reaches StealthConnectTargetPending again and finds it settled, so it is
+  // not held a second time. A road that sends an address has nothing to send and closes them. The speculative connections keep the error and
+  // drop.
+  nsresult forTransactions = aStatus;
+  if (NS_FAILED(aStatus) && aCi->StealthConnectLiteralOf().mState != StealthConnectState::kDone &&
+      StealthRouteOfConnection(aCi).mNameToProxy) {
+    StealthConnectSettle(aCi, EmptyCString());
+    forTransactions = NS_OK;
+  }
   // In the order they reached the guard, the transactions and the speculative connections alike.
   for (const StealthConnectHeld& one : held) {
     if (!one.mTransaction) {
       one.mSpeculative(aStatus);
       continue;
     }
-    if (NS_FAILED(aStatus)) {
-      aClose(one.mTransaction, aStatus);
+    if (NS_FAILED(forTransactions)) {
+      aClose(one.mTransaction, forTransactions);
       continue;
     }
     nsresult rv = aResume(one.mTransaction);
@@ -374,7 +385,8 @@ void StealthConnectCarryLiteral(const nsHttpConnectionInfo* aFrom, nsHttpConnect
 
 // The end of a lookup, for the transactions and the speculative connections that wait on a connection info: a transaction is given to
 // the manager again (a cancelled one is dropped at its first lines, nsHttpConnectionMgr.cpp:2029) and closed when the manager cannot
-// take it; a lookup that failed closes them all with its error.
+// take it; a lookup that failed closes the transactions with its error, except on a road that tells the proxy the name, where they go on
+// and the CONNECT names the origin (StealthConnectFinish), and drops the speculative connections.
 static void FinishForManager(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi, nsresult aStatus) {
   RefPtr<nsHttpConnectionMgr> mgr(aMgr);
   StealthConnectFinishTransactions(

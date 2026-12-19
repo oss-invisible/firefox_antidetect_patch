@@ -195,7 +195,13 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   assert.match(body(impl, 'size_t StealthConnectHold('), /aTarget\.mHeld\.AppendElement\(StealthConnectHeld\{RefPtr<ARefBase>\(aTrans\), nullptr\}\);\s+return aTarget\.mHeld\.Length\(\);/);
   const finish = body(impl, 'void StealthConnectFinish(');
   assert.match(finish, /nsTArray<StealthConnectHeld> held = std::move\(aCi->StealthConnectLiteralOf\(\)\.mHeld\);/);
-  assert.match(finish, /if \(NS_FAILED\(aStatus\)\) \{\s+aClose\(one\.mTransaction, aStatus\);\s+continue;/);
+  // A lookup with no answer on a road that tells the proxy the name does not close the transactions: the connection info is settled with an
+  // empty literal (the CONNECT names the origin) before any is resumed, so a resumed transaction finds it settled and is not held again; every
+  // other road closes with the error of the lookup. The speculative connections are given the error as it is.
+  assert.match(finish, /nsresult forTransactions = aStatus;\s+if \(NS_FAILED\(aStatus\) && aCi->StealthConnectLiteralOf\(\)\.mState != StealthConnectState::kDone &&\s+StealthRouteOfConnection\(aCi\)\.mNameToProxy\) \{\s+StealthConnectSettle\(aCi, EmptyCString\(\)\);\s+forTransactions = NS_OK;\s+\}/);
+  const settleAt = finish.indexOf('StealthConnectSettle(aCi, EmptyCString())');
+  assert.ok(settleAt >= 0 && settleAt < finish.indexOf('for (const StealthConnectHeld& one : held)'), 'settled before any is resumed');
+  assert.match(finish, /if \(NS_FAILED\(forTransactions\)\) \{\s+aClose\(one\.mTransaction, forTransactions\);\s+continue;/);
   // The transactions and the speculative connections wait on one list, and the end of the lookup gives each its answer in the order they
   // reached the guard (the socket thread of Mozilla runs its events in that order): the two hold functions append to the same list, and the
   // end takes it once, before it resumes any.
