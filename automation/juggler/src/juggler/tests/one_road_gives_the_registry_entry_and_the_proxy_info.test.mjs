@@ -8,7 +8,7 @@
 //
 //   J1  a command with no `road`, with a missing field or with a value outside the enum is refused by the schema.
 //   J2  deriveRoad writes exactly the string of the grammar and the UDP flag of the proxy info from the same `road` (change the road,
-//       both change); the entry of an ended context stays; a road with no family is refused before a pref is written; a road of a
+//       both change; a record has two proxy infos, the pages' and the DoH service channel's, and deriveRoad builds both); the entry of an ended context stays; a road with no family is refused before a pref is written; a road of a
 //       proxy that no form was measured on (a name and an address both `unmeasured`) is valid, has no form token, and goes by name.
 //
 // The negative control of J1 is in the file: the schema of the commands before the `road` accepts a command without one. J2 is red on
@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { giveTheEngine } from './_exit_reflex.mjs';
 
 const JUGGLER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = rel => fs.readFileSync(path.join(JUGGLER, rel), 'utf8');
@@ -162,10 +163,12 @@ function world() {
     vm.runInContext(stripExports(read(file)) + `\n;this.__names = { ${names.join(', ')} };`, scope, { filename: file });
     return scope.__names;
   };
-  modules['TrrPrefs.js'] = load('TrrPrefs.js', { Services: { prefs }, URL }, ['syncTrrPrefs']);
+  modules['TrrPrefs.js'] = load('TrrPrefs.js', { Services: { prefs }, URL }, ['syncTrrPrefs', 'roadEntry']);
   modules['GoneContexts.js'] = load('GoneContexts.js', {}, ['GoneContexts']);
-  const { deriveRoad, newProxyInfoFor } = load('SessionRoute.js',
-      { Cc, Ci, ChromeUtils, Services: { prefs }, Components: {}, Cr: {}, TextEncoder, btoa }, ['deriveRoad', 'newProxyInfoFor']);
+  // The engine answers for a SOCKS record (SessionRoute.js asks it when it builds a proxy info).
+  const scope = { Cc, Ci, ChromeUtils, Services: { prefs }, Components: {}, Cr: {}, TextEncoder, btoa };
+  giveTheEngine(scope);
+  const { deriveRoad, newProxyInfoFor } = load('SessionRoute.js', scope, ['deriveRoad', 'newProxyInfoFor']);
   return { prefs, infos, deriveRoad, newProxyInfoFor, GoneContexts: modules['GoneContexts.js'].GoneContexts };
 }
 
@@ -200,11 +203,12 @@ test('J2: the UDP flag of the proxy info and the udp token come from the same ro
   const { prefs, infos, deriveRoad } = world();
   const whole = proxy('socks', 'gw.example', road({ exit: { udp: 'whole' } }));
   deriveRoad(whole, whole.road, [], prefs);
-  assert.deepEqual(infos.map(info => info.flags), [CARRIES_COHERENT_UDP]);
+  // Two proxy infos for the record, the pages' and the DoH service channel's: both carry the UDP flag, and no name flag (the road accepts addresses on IPv4).
+  assert.deepEqual(infos.map(info => info.flags), [CARRIES_COHERENT_UDP, CARRIES_COHERENT_UDP]);
   assert.match(roadsOf(prefs), /,udp$/);
   const none = proxy('socks', 'gw.example', road({ exit: { udp: 'none' } }));
   deriveRoad(none, none.road, [], prefs);
-  assert.deepEqual(infos.map(info => info.flags), [CARRIES_COHERENT_UDP, 0]);
+  assert.deepEqual(infos.map(info => info.flags), [CARRIES_COHERENT_UDP, CARRIES_COHERENT_UDP, 0, 0]);
   assert.doesNotMatch(roadsOf(prefs), /udp/);
 });
 
@@ -212,7 +216,7 @@ test('J2: an http proxy never carries the UDP flag, and its entry still says wha
   const { prefs, infos, deriveRoad } = world();
   const http = proxy('http', 'gw.example', road({ exit: { udp: 'whole' } }));
   deriveRoad(http, http.road, [], prefs);
-  assert.deepEqual(infos.map(info => info.flags), [ALWAYS_TUNNEL_VIA_PROXY]);
+  assert.deepEqual(infos.map(info => info.flags), [ALWAYS_TUNNEL_VIA_PROXY, ALWAYS_TUNNEL_VIA_PROXY], 'the pages\' proxy info and the DoH service channel\'s: the same flags, and the engine is never asked for an http record');
   assert.equal(roadsOf(prefs), '*=http,name,address,port80,v4,v6,udp');
 });
 

@@ -36,6 +36,8 @@ const ROAD = {
 const Cr = { NS_BINDING_ABORTED: 0x804b0002, NS_ERROR_FAILURE: 0x80004005 };
 const Ci = {
   nsIProtocolProxyChannelFilter: {},
+  // The filter asks whether a channel is the DoH service channel (a channel of this test is not an HTTP channel of the engine).
+  nsIHttpChannelInternal: class {},
   nsITransportSecurityInfo: { TLS_VERSION_1: 1, TLS_VERSION_1_1: 2, TLS_VERSION_1_2: 3, TLS_VERSION_1_3: 4 },
 };
 

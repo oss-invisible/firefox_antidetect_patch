@@ -9,7 +9,7 @@ const {NetUtil} = ChromeUtils.importESModule('resource://gre/modules/NetUtil.sys
 const { ChannelEventSinkFactory } = ChromeUtils.importESModule("resource://gre/modules/juggler/ChannelEventSink.sys.mjs");
 const { say } = ChromeUtils.importESModule('resource://gre/modules/juggler/Say.js');
 const { sayWhenHeldTooLong } = ChromeUtils.importESModule('resource://gre/modules/juggler/EarlyProxyHold.js');
-const { newProxyInfoFor, newProxyInfoForTheName } = ChromeUtils.importESModule('resource://gre/modules/juggler/SessionRoute.js');
+const { newProxyInfoFor } = ChromeUtils.importESModule('resource://gre/modules/juggler/SessionRoute.js');
 // A diagnostic trace, off unless the parent's environment asks for it (Trace.js). Tolerant: a file loaded
 // where there is no Gecko (a node test) traces nothing. It says how each request began and ended: the line that was
 // missing when a request was announced and the client never heard its end.
@@ -1214,12 +1214,12 @@ export class NetworkObserver {
     // and it is also called when the proxy is SET, so a proxy this engine
     // cannot express refuses its command instead of arriving here to fail.
     //
-    // One request differs: the one for the name of the DoH server of a context whose exit has no IPv4, behind a SOCKS proxy. It gets
-    // the same proxy with the one flag more that leaves the name to the proxy (SessionRoute.newProxyInfoForTheName); the engine says
-    // which request that is, and only the engine (TargetRegistry.dohNameGoesToTheExit). Every other request gets the answer it had.
-    proxyFilter.onProxyFilterResult(this._targetRegistry.dohNameGoesToTheExit(channel, proxy)
-      ? newProxyInfoForTheName(proxy)
-      : newProxyInfoFor(proxy));
+    // Two proxy infos per record, and the channel decides which: the DoH service channel (the request for the DoH server itself)
+    // gets the one the engine decided for the DoH server, every other channel the one it decided for a name (SessionRoute.js:
+    // both are built when the proxy is SET, and they differ in the one flag that hands the proxy a name). Nothing here names the
+    // server or reads a pref for it.
+    const forTheDoHServer = channel instanceof Ci.nsIHttpChannelInternal && channel.isTRRServiceChannel;
+    proxyFilter.onProxyFilterResult(newProxyInfoFor(proxy, forTheDoHServer));
   }
 
   // The decision was made: every channel that waited gets its answer, in the

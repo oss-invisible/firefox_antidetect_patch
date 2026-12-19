@@ -77,20 +77,6 @@ class TRRQuery;
 bool StealthContextHasProxy(uint32_t aUserContextId, const nsACString& aRoads);
 
 /**
- * The one rule of the name of the DoH server on an exit with no IPv4: true when
- * aHost is the host of the DoH server (the one TRRService::MaybeBootstrap reads
- * from the service's URI) and the exit of the context aUserContextId has no
- * IPv4 (StealthContextHasIPv4). The address the server has in the
- * network.trr.bootstrapAddr pref is an IPv4 address, which such an exit cannot
- * reach, so the name goes to the exit: the CONNECT names the server
- * (StealthConnectSettleTrrServer) and the proxy filter of Juggler leaves the
- * name to the proxy (nsIJugglerExitReflex.trrServerNameGoesToTheExit). False
- * with no TRR service in this process. Any thread.
- */
-bool StealthTrrServerNameGoesToTheExit(const nsACString& aHost,
-                                       uint32_t aUserContextId);
-
-/**
  * The flags a lookup enters the host resolver with, pure: its TRR mode bits
  * are TRR_ONLY when aContextHasProxy and "TRR disabled" otherwise, every other
  * flag stays. When aHostIsTRRServer says the name is the DoH server's own, the

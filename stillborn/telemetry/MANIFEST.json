@@ -5,16 +5,18 @@
   "toolkit/components/telemetry/pings/BackgroundTask_pingsender.sys.mjs"
  ],
  "added": {
+  "juggler/tests/a_pingsender_whose_proxy_info_cannot_be_built_sends_nothing.test.mjs": "100644",
   "juggler/tests/pingsender_route_lives_in_our_file.test.mjs": "100644",
   "juggler/tests/pingsender_route_reaches_the_channel.test.mjs": "100644",
   "toolkit/components/telemetry/app/StealthPingsender.sys.mjs": "100644",
   "toolkit/components/telemetry/pings/StealthPingsenderRoute.sys.mjs": "100644"
  },
  "sha256": {
+  "juggler/tests/a_pingsender_whose_proxy_info_cannot_be_built_sends_nothing.test.mjs": "442e0dbd61ab4331b6d6e59f1e42f20dceea46be2f0be8dce149c9ee5600eed7",
   "juggler/tests/pingsender_route_lives_in_our_file.test.mjs": "8a83782a4a6d16fa41c373026126ffe92339881960701787f22332aab570bd4d",
   "juggler/tests/pingsender_route_reaches_the_channel.test.mjs": "26e958babf6d5ac8cc1240025c616a8fb153659597ed6dd02890379db3ceea43",
   "toolkit/components/telemetry/app/StealthPingsender.sys.mjs": "a3fb933cb60bd68d477cc08956c71e41b545024e8de0353c677b3f0c43a6e001",
-  "toolkit/components/telemetry/pings/StealthPingsenderRoute.sys.mjs": "3b8a7f6def3ea9f9f22736421da7149f46c7273346fb325ec209baace7b5b38e"
+  "toolkit/components/telemetry/pings/StealthPingsenderRoute.sys.mjs": "a8cb1093b704d16d77c2ad7cd57a69f7bdbe2a415c5a2521c3fee5d6ab06f1f9"
  },
  "inventory": [
   {

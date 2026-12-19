@@ -203,13 +203,14 @@ mozilla::Maybe<StealthRoad> StealthRoadFrom(const nsACString& aRoads,
 }
 
 mozilla::Maybe<StealthRoad> StealthRoadOf(uint32_t aUserContextId,
-                                          bool* aOwnEntry) {
+                                          bool* aOwnEntry,
+                                          bool* aMalformed) {
   nsAutoCString roads;
   {
     auto declared = StaticPrefs::network_trr_stealth_roads();
     roads = *declared;
   }
-  return StealthRoadFrom(roads, aUserContextId, aOwnEntry);
+  return StealthRoadFrom(roads, aUserContextId, aOwnEntry, aMalformed);
 }
 
 StealthRoute StealthRouteFor(const StealthRoad& aRoad,
@@ -260,6 +261,32 @@ StealthRoute StealthRouteFor(const StealthRoad& aRoad,
       break;
   }
   return route;
+}
+
+bool StealthNameGoesToTheProxy(const nsACString& aEntry, bool aTheDoHServer,
+                               bool* aMalformed) {
+  if (aMalformed) {
+    *aMalformed = false;
+  }
+  // One entry and no key: a separator or a key of its own makes it more.
+  bool malformed = aEntry.FindChar(';') != kNotFound ||
+                   aEntry.FindChar('=') != kNotFound;
+  mozilla::Maybe<StealthRoad> road;
+  if (!malformed) {
+    nsAutoCString value("0="_ns);
+    value.Append(aEntry);
+    road = StealthRoadFrom(value, 0, nullptr, &malformed);
+  }
+  if (malformed || !road) {
+    if (aMalformed) {
+      *aMalformed = true;
+    }
+    return false;
+  }
+  return StealthRouteFor(*road, aTheDoHServer
+                                    ? StealthRouteDestination::kTheDoHServer
+                                    : StealthRouteDestination::kName)
+      .mNameToProxy;
 }
 
 }  // namespace mozilla::net

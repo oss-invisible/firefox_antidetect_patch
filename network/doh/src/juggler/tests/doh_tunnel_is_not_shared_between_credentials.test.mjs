@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { giveTheEngine } from './_exit_reflex.mjs';
 
 const TREE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const source = fs.readFileSync(path.join(TREE, 'juggler/SessionRoute.js'), 'utf8');
@@ -48,6 +49,8 @@ function load(calls) {
       } },
     },
   };
+  // The engine answers for a SOCKS record (SessionRoute.js asks it); the road of these records accepts addresses on IPv4: no name goes to the proxy.
+  giveTheEngine(context);
   vm.createContext(context);
   vm.runInContext(code, context);
   return context.newProxyInfoFor;

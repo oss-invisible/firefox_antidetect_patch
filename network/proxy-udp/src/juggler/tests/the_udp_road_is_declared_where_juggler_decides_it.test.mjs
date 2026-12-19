@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { giveTheEngine } from './_exit_reflex.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -99,7 +100,7 @@ function fakeService(delivery = () => Promise.resolve(true)) {
 // filter hands it to a channel.
 function session(Cc) {
   const reported = [];
-  const route = load('SessionRoute.js', {
+  const routeScope = {
     Math, TextEncoder, btoa, String, Array,
     Cc: {
       '@mozilla.org/network/protocol-proxy-service;1': { getService: () => ({
@@ -113,7 +114,10 @@ function session(Cc) {
     },
     Ci: { nsIProxyInfo: Ci.nsIProxyInfo, nsICryptoHash: { SHA256: 3 }, nsIInterfaceRequestor: {}, nsIAuthPrompt2: {}, nsICancelable: {} },
     ChromeUtils: { generateQI: () => ({}) },
-  }, ['newProxyInfoFor', 'proxyForHost']);
+  };
+  // The engine answers for a SOCKS record (SessionRoute.js asks it when it builds a proxy info).
+  giveTheEngine(routeScope);
+  const route = load('SessionRoute.js', routeScope, ['newProxyInfoFor', 'proxyForHost']);
   let nextUserContextId = 20;
   const modules = {
     Helper,

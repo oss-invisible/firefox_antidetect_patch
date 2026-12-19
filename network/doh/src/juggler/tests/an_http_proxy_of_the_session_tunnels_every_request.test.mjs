@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { giveTheEngine } from './_exit_reflex.mjs';
 
 const TREE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const source = fs.readFileSync(path.join(TREE, 'juggler/SessionRoute.js'), 'utf8');
@@ -28,6 +29,7 @@ function constant(name) {
 }
 const ALWAYS_TUNNEL_VIA_PROXY = constant('ALWAYS_TUNNEL_VIA_PROXY');
 const CARRIES_COHERENT_UDP = constant('CARRIES_COHERENT_UDP');
+const TRANSPARENT_PROXY_RESOLVES_HOST = constant('TRANSPARENT_PROXY_RESOLVES_HOST');
 const FLAGS = 7; // aFlags in newProxyInfoWithAuth
 
 function load(calls) {
@@ -43,8 +45,10 @@ function load(calls) {
         return { init() {}, update(b, n) { h.update(Buffer.from(b.slice(0, n))); }, finish() { return h.digest('latin1'); } };
       } },
     },
-    Ci: { nsIProxyInfo: { ALWAYS_TUNNEL_VIA_PROXY, CARRIES_COHERENT_UDP }, nsICryptoHash: { SHA256: 3 } },
+    Ci: { nsIProxyInfo: { ALWAYS_TUNNEL_VIA_PROXY, CARRIES_COHERENT_UDP, TRANSPARENT_PROXY_RESOLVES_HOST }, nsICryptoHash: { SHA256: 3 } },
   };
+  // The engine answers for a SOCKS record (SessionRoute.js asks it); the road of these records accepts addresses on IPv4, so no name goes to the proxy.
+  giveTheEngine(context);
   vm.createContext(context);
   vm.runInContext(code, context);
   return context.newProxyInfoFor;

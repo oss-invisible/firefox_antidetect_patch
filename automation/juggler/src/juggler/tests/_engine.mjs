@@ -12,6 +12,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { giveTheEngine } from './_exit_reflex.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const JUGGLER_ROOT = path.join(HERE, '..');
@@ -639,7 +640,11 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
   const { SimpleChannel } = load('SimpleChannel.js', { dump: () => {} }, ['SimpleChannel']);
   modules['GoneContexts.js'] = load('GoneContexts.js', {}, ['GoneContexts']);
   modules['TrrPrefs.js'] = load('TrrPrefs.js', { Services, URL }, ['roadEntry', 'roadsFor', 'syncTrrPrefs', 'trrStateFor']);
-  modules['SessionRoute.js'] = load('SessionRoute.js', { Cc, Ci, Cr, Components, ChromeUtils, Services, TextEncoder, btoa }, ['deriveRoad', 'newProxyInfoFor', 'proxyForHost']);
+  // SessionRoute.js asks the engine where the name of a SOCKS record goes (nsIJugglerExitReflex); it gets its own copy of Cc and Ci with
+  // that service, so that no other module of the world finds a service whose other methods this world does not model.
+  const routeScope = { Cc, Ci, Cr, Components, ChromeUtils, Services, TextEncoder, btoa };
+  giveTheEngine(routeScope);
+  modules['SessionRoute.js'] = load('SessionRoute.js', routeScope, ['deriveRoad', 'newProxyInfoFor', 'proxyForHost']);
   modules['ContentMux.js'] = load('ContentMux.js', { ChromeUtils }, ['ContentMux']);
   modules['StealthCursor.js'] = load('StealthCursor.js', { Services }, ['StealthCursor']);
   const { NetworkObserver, PageNetwork } = load('NetworkObserver.js', { Components, ChromeUtils, Services, dump, atob, btoa, IOUtils: io.IOUtils, PathUtils: io.PathUtils }, ['NetworkObserver', 'PageNetwork']);

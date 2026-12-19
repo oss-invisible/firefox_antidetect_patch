@@ -169,13 +169,14 @@ mozilla::Maybe<StealthRoad> StealthRoadFrom(const nsACString& aRoads,
 
 /**
  * The road of a context from the pref network.trr.stealth.roads (read under the
- * lock of its DataMutex, copied, and handed to StealthRoadFrom). aOwnEntry as
- * in StealthRoadFrom. Any thread. The session resolver does not use it: it
- * reads the same pref itself and hands the copy to StealthRoadFrom through
- * StealthContextHasProxy (netwerk/dns/StealthSessionResolver.cpp).
+ * lock of its DataMutex, copied, and handed to StealthRoadFrom). aOwnEntry and
+ * aMalformed as in StealthRoadFrom. Any thread. The session resolver does not
+ * use it: it reads the same pref itself and hands the copy to StealthRoadFrom
+ * through StealthContextHasProxy (netwerk/dns/StealthSessionResolver.cpp).
  */
 mozilla::Maybe<StealthRoad> StealthRoadOf(uint32_t aUserContextId,
-                                          bool* aOwnEntry = nullptr);
+                                          bool* aOwnEntry = nullptr,
+                                          bool* aMalformed = nullptr);
 
 enum class StealthRouteDestination : uint8_t {
   kName,          // a host name
@@ -215,6 +216,25 @@ struct StealthRoute {
  */
 StealthRoute StealthRouteFor(const StealthRoad& aRoad,
                              StealthRouteDestination aDestination);
+
+/**
+ * Whether the proxy of ONE entry of the registry is told the name: the answer
+ * StealthRouteFor gives for the road of that entry, for the DoH server when
+ * aTheDoHServer and for a name otherwise (mNameToProxy). This is the one
+ * implementation Juggler asks, through XPCOM (nsIJugglerExitReflex), when it
+ * builds the proxy info of a SOCKS record, so that the flag the proxy info
+ * carries is the one the engine's connection follows.
+ *
+ * aEntry is one entry without its key, as Juggler writes it: tokens only (for
+ * example "socks5,name,v4"). It is read as the value "0=" + aEntry by
+ * StealthRoadFrom, so the grammar is the registry's. An aEntry that holds ";"
+ * or "=" is not one entry and is malformed. A malformed entry sets *aMalformed
+ * to true and the answer is false; otherwise *aMalformed is false. An entry
+ * with no kind of proxy is the direct line, and answers false. Pure, any
+ * thread.
+ */
+bool StealthNameGoesToTheProxy(const nsACString& aEntry, bool aTheDoHServer,
+                               bool* aMalformed);
 
 }  // namespace mozilla::net
 

@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { giveTheEngine } from './_exit_reflex.mjs';
 
 const TREE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = rel => fs.readFileSync(path.join(TREE, rel), 'utf8');
@@ -67,6 +68,8 @@ function loadSessionRoute(newProxyInfoWithAuth) {
     Cc: { '@mozilla.org/network/protocol-proxy-service;1': { getService: () => ({ newProxyInfoWithAuth }) } },
     Ci: { nsIProxyInfo: {} },
   };
+  // The engine answers for a SOCKS record (SessionRoute.js asks it when it builds the proxy info).
+  giveTheEngine(context);
   vm.createContext(context);
   vm.runInContext(code, context);
   return context.newProxyInfoFor;

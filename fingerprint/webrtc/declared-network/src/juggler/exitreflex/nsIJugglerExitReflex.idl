@@ -24,10 +24,10 @@ interface nsIProxyInfo;
  * sockets has it before a PeerConnection is born. The kind is computed here, from the nsIProxyInfo the filter of Juggler gives a
  * channel, by the rule of the PeerConnection's own lookup (PcUdpProxy::KindFor).
  *
- * The filter of Juggler's proxies also asks one fact about the DoH server (trrServerNameGoesToTheExit), which the engine decides by one
- * rule shared with the CONNECT of the browser (netwerk/dns/StealthSessionResolver.h).
+ * Juggler's proxy records also ask one fact of the engine (nameGoesToTheProxy): whether the proxy of a record is told the name, which the
+ * engine decides by the one rule the connection of the browser follows (netwerk/base/StealthRoute.h, StealthRouteFor).
  */
-[scriptable, uuid(9c9f0868-f6b1-4e10-8bf4-34b617e1bfe7)]
+[scriptable, uuid(c77d17d1-a4d4-4564-b7ec-5a3784809132)]
 interface nsIJugglerExitReflex : nsISupports
 {
   /**
@@ -62,10 +62,11 @@ interface nsIJugglerExitReflex : nsISupports
   Promise declareContextUdpRoad(in unsigned long aUserContextId, in boolean aHasOwn, in nsIProxyInfo aProxy);
 
   /**
-   * Whether the name of the DoH server goes to the exit of the context: aHost is the host of the DoH server and the exit of the context
-   * has no IPv4, so the address of network.trr.bootstrapAddr (an IPv4 one) is not one that exit reaches and the proxy resolves the name
-   * (StealthTrrServerNameGoesToTheExit). False for any other host, for an exit with IPv4 and when there is no DoH server. Parent
-   * process, main thread, synchronous.
+   * Whether the proxy of a record is told the name instead of an address: the answer of the rule of the connection (StealthRouteFor) for
+   * the road of the entry, for the DoH server when aTheDoHServer and for a name of a page otherwise. aEntry is ONE entry of the registry of
+   * the roads without its key, as Juggler writes it (tokens only, for example "socks5,name,v4"). A malformed entry, or one that is more
+   * than one entry, throws NS_ERROR_INVALID_ARG. An entry with no kind of proxy (the direct line) answers false. Parent process, main
+   * thread, synchronous.
    */
-  boolean trrServerNameGoesToTheExit(in AUTF8String aHost, in unsigned long aUserContextId);
+  boolean nameGoesToTheProxy(in ACString aEntry, in boolean aTheDoHServer);
 };

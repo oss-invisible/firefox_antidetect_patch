@@ -24,7 +24,9 @@
 #include "NullHttpTransaction.h"
 #include "SpeculativeTransaction.h"
 #include "StealthConnectTarget.h"
+#include "StealthConnectTestKit.h"
 #include "StealthExitFamily.h"
+#include "StealthRoute.h"
 #include "StealthTunnelSpeculation.h"
 #include "TRRService.h"
 #include "mozilla/BasePrincipal.h"
@@ -34,9 +36,11 @@
 #include "mozilla/SpinEventLoopUntil.h"
 #include "mozilla/gtest/MozAssertions.h"
 #include "mozilla/net/ClassOfService.h"
+#include "mozilla/net/DashboardTypes.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsComponentManagerUtils.h"
 #include "nsContentUtils.h"
+#include "nsDNSPrefetch.h"
 #include "nsHttp.h"
 #include "nsHttpConnection.h"
 #include "nsHttpConnectionInfo.h"
@@ -62,79 +66,13 @@
 #include "nsSocketTransportService2.h"
 #include "nsString.h"
 #include "nsTArray.h"
+#include "nsWeakReference.h"
 
 using namespace mozilla;
 using namespace mozilla::net;
+using namespace stealth_connect_test;
 
 namespace {
-
-// Holds what a test makes for as long as the test runs, so that the functions are given plain pointers.
-struct Kit {
-  nsTArray<RefPtr<nsProxyInfo>> mProxies;
-  nsTArray<RefPtr<nsHttpConnectionInfo>> mConnections;
-
-  // aFlags are the flags of the proxy info (nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST, for one), 0 as the proxy of a session has them.
-  nsProxyInfo* Proxy(const char* aType, const char* aHost = "gw.test", uint32_t aFlags = 0) {
-    nsCOMPtr<nsIProtocolProxyService> ps = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
-    if (!ps) {
-      return nullptr;
-    }
-    nsCOMPtr<nsIProxyInfo> info;
-    nsresult rv = ps->NewProxyInfoWithAuth(nsDependentCString(aType), nsDependentCString(aHost), 8080, ""_ns, ""_ns, ""_ns, ""_ns, aFlags,
-                                           UINT32_MAX, nullptr, getter_AddRefs(info));
-    if (NS_FAILED(rv) || !info) {
-      return nullptr;
-    }
-    mProxies.AppendElement(static_cast<nsProxyInfo*>(info.get()));
-    return mProxies.LastElement();
-  }
-
-  // A MASQUE (HTTP/3) proxy, the type only NewMASQUEProxyInfo makes.
-  nsProxyInfo* Masque() {
-    nsCOMPtr<nsIProtocolProxyService> ps = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
-    if (!ps) {
-      return nullptr;
-    }
-    nsCOMPtr<nsIProxyInfo> info;
-    nsresult rv = ps->NewMASQUEProxyInfo("gw.test"_ns, 8443, "https://gw.test:8443/.well-known/masque/udp/{target_host}/{target_port}/"_ns,
-                                         ""_ns, ""_ns, 0, UINT32_MAX, nullptr, getter_AddRefs(info));
-    if (NS_FAILED(rv) || !info) {
-      return nullptr;
-    }
-    mProxies.AppendElement(static_cast<nsProxyInfo*>(info.get()));
-    return mProxies.LastElement();
-  }
-
-  // A connection to aOrigin of the user context aUserContextId: https:// (a tunnel through an HTTP or HTTPS proxy) by default; aTls
-  // false: http:// on port 80 (the absolute URI, no tunnel).
-  nsHttpConnectionInfo* ConnInContext(nsProxyInfo* aProxy, const char* aOrigin, uint32_t aUserContextId, bool aTls = true) {
-    OriginAttributes attributes;
-    attributes.mUserContextId = aUserContextId;
-    mConnections.AppendElement(
-        new nsHttpConnectionInfo(nsDependentCString(aOrigin), aTls ? 443 : 80, ""_ns, ""_ns, aProxy, attributes, aTls, false));
-    return mConnections.LastElement();
-  }
-
-  // A copy of aProxy whose resolve flags ask for a tunnel whatever the scheme (RESOLVE_ALWAYS_TUNNEL), as the proxy service gives them.
-  nsProxyInfo* TunnelProxy(nsProxyInfo* aProxy) {
-    if (!aProxy) {
-      return nullptr;
-    }
-    RefPtr<nsProxyInfo> clone = aProxy->CloneProxyInfoWithNewResolveFlags(nsIProtocolProxyService::RESOLVE_ALWAYS_TUNNEL);
-    if (!clone) {
-      return nullptr;
-    }
-    mProxies.AppendElement(clone);
-    return mProxies.LastElement();
-  }
-
-  // aTls: https:// (a tunnel through an HTTP or HTTPS proxy); false: http:// (the absolute URI, no tunnel).
-  nsHttpConnectionInfo* Conn(nsProxyInfo* aProxy, const char* aOrigin, bool aTls = true) {
-    mConnections.AppendElement(new nsHttpConnectionInfo(nsDependentCString(aOrigin), aTls ? 443 : 80, ""_ns, ""_ns, aProxy,
-                                                        OriginAttributes(), aTls, false));
-    return mConnections.LastElement();
-  }
-};
 
 // The CONNECT request of the tunnel of aCi, as nsHttpConnection::MakeConnectString writes it for the proxy.
 struct ConnectRequest {
@@ -167,27 +105,6 @@ nsIDNSService::DNSFlags Flags(std::initializer_list<nsIDNSService::DNSFlags> aFl
   }
   return static_cast<nsIDNSService::DNSFlags>(all);
 }
-
-// A pref set for the length of a test and given back to what it was.
-class PrefGuard {
- public:
-  PrefGuard(const char* aName, const nsCString& aValue) : mName(aName) {
-    mHad = NS_SUCCEEDED(Preferences::GetCString(aName, mOld));
-    EXPECT_EQ(Preferences::SetCString(aName, aValue), NS_OK);
-  }
-  ~PrefGuard() {
-    if (mHad) {
-      Preferences::SetCString(mName, mOld);
-    } else {
-      Preferences::ClearUser(mName);
-    }
-  }
-
- private:
-  const char* mName;
-  bool mHad = false;
-  nsCString mOld;
-};
 
 // An unsigned pref set for the length of a test and given back to what it was.
 class UintPrefGuard {
@@ -242,6 +159,9 @@ void FinishWith(nsHttpConnectionInfo* aCi, nsresult aStatus) {
 
 TEST(StealthConnectTarget, OnlyANameThroughAnHttpOrHttpsProxyNeedsATarget)
 {
+  // The road of a connection is the registry's, not the type of its proxy: context 0 has an HTTP proxy that accepts addresses (a name is held
+  // through it on every road), context 5 a SOCKS5 one that accepts addresses (nothing is held, the transport resolves).
+  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,port80,v4;5=socks5,name,address,port80,v4"_ns);
   Kit k;
   // A tunnel to a name through an HTTP proxy and through an HTTPS proxy.
   EXPECT_TRUE(StealthConnectNeedsTarget(k.Conn(k.Proxy("http"), "origin.test")));
@@ -249,7 +169,7 @@ TEST(StealthConnectTarget, OnlyANameThroughAnHttpOrHttpsProxyNeedsATarget)
   // The controls. The plain-text request through an HTTP proxy is no CONNECT: it keeps the absolute URI, the proxy resolves.
   EXPECT_FALSE(StealthConnectNeedsTarget(k.Conn(k.Proxy("http"), "origin.test", false)));
   // SOCKS is sent the address by the socket transport already; no proxy at all connects to the host.
-  EXPECT_FALSE(StealthConnectNeedsTarget(k.Conn(k.Proxy("socks"), "origin.test")));
+  EXPECT_FALSE(StealthConnectNeedsTarget(k.ConnInContext(k.Proxy("socks"), "origin.test", 5)));
   EXPECT_FALSE(StealthConnectNeedsTarget(k.Conn(nullptr, "origin.test")));
   // An origin that is an address has no name to resolve.
   EXPECT_FALSE(StealthConnectNeedsTarget(k.Conn(k.Proxy("http"), "198.51.100.4")));
@@ -346,6 +266,8 @@ TEST(StealthConnectTarget, TheHostOfAConnectIsTheOriginUnlessALiteralIsSettled)
 // The lookup, on the real DNS service. network.dns.forceResolve stands for the answer of DoH: every name resolves to it.
 TEST(StealthConnectTarget, TheLookupSettlesTheAddressOfTheName)
 {
+  // A road that accepts addresses: the CONNECT names the address the lookup gave (a road that sends the name is the next tests').
+  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,port80,v4"_ns);
   PrefGuard force("network.dns.forceResolve", "203.0.113.7"_ns);
   Kit k;
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("http"), "origin.test");
@@ -522,13 +444,13 @@ TEST(StealthConnectTarget, TheDohServerOfAnExitWithoutIPv4IsNamedInTheConnectNot
 
   Kit k;
   // The control: the exit with both families takes the bootstrap address, as before.
-  nsHttpConnectionInfo* with = k.ConnInContext(k.Proxy("https"), "doh.stealth-connect.example", 7);
+  nsHttpConnectionInfo* with = k.TrrServerInContext(k.Proxy("https"), "doh.stealth-connect.example", 7);
   EXPECT_TRUE(StealthConnectSettleTrrServer(with));
   EXPECT_STREQ(with->StealthConnectLiteralOf().mHost.get(), "203.0.113.9");
   EXPECT_EQ(with->StealthConnectLiteralOf().mState, StealthConnectState::kDone);
 
   // The exit with no IPv4: no literal, the CONNECT names the server.
-  nsHttpConnectionInfo* without = k.ConnInContext(k.Proxy("https"), "doh.stealth-connect.example", 6);
+  nsHttpConnectionInfo* without = k.TrrServerInContext(k.Proxy("https"), "doh.stealth-connect.example", 6);
   EXPECT_FALSE(StealthConnectSettleTrrServer(without));
   EXPECT_TRUE(without->StealthConnectLiteralOf().mHost.IsEmpty());
   EXPECT_EQ(without->StealthConnectLiteralOf().mState, StealthConnectState::kDone);
@@ -537,7 +459,7 @@ TEST(StealthConnectTarget, TheDohServerOfAnExitWithoutIPv4IsNamedInTheConnectNot
 
   // The same context with IPv4 in its entry is the control again: the bootstrap address.
   ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6;7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
-  nsHttpConnectionInfo* back = k.ConnInContext(k.Proxy("https"), "doh.stealth-connect.example", 6);
+  nsHttpConnectionInfo* back = k.TrrServerInContext(k.Proxy("https"), "doh.stealth-connect.example", 6);
   EXPECT_TRUE(StealthConnectSettleTrrServer(back));
   EXPECT_STREQ(back->StealthConnectLiteralOf().mHost.get(), "203.0.113.9");
 
@@ -548,6 +470,7 @@ TEST(StealthConnectTarget, TheDohServerOfAnExitWithoutIPv4IsNamedInTheConnectNot
 // origin, and is made again (the guard calls DoSpeculativeConnection) once the literal is in the connection info.
 TEST(StealthConnectTarget, ASpeculativeTunnelToANameIsHeldForTheLookupAndRepeated)
 {
+  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,port80,v4"_ns);
   PrefGuard force("network.dns.forceResolve", "203.0.113.7"_ns);
   Kit k;
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
@@ -577,6 +500,7 @@ TEST(StealthConnectTarget, ASpeculativeTunnelToANameIsHeldForTheLookupAndRepeate
 // A lookup that fails answers the speculative connection with the error (the guard lets it drop) and settles nothing.
 TEST(StealthConnectTarget, ASpeculativeTunnelWhoseLookupFailsIsAnsweredWithTheError)
 {
+  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,port80,v4"_ns);
   Kit k;
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("http"), "hidden.onion");
   int resumed = 0;
@@ -600,6 +524,9 @@ TEST(StealthConnectTarget, ASpeculativeTunnelWhoseLookupFailsIsAnsweredWithTheEr
 // The controls: what needs no literal goes on at once, as before, and nothing is held or looked up.
 TEST(StealthConnectTarget, ASpeculativeConnectionThatNeedsNoLiteralGoesOnAtOnce)
 {
+  // The road is a SOCKS5 proxy that accepts addresses, so the SOCKS case is a real control (a road that sends the name holds it, see
+  // ASocks5ProxyOnARoadThatSendsTheNameIsHeldForTheLookup); the other three are no tunnel to a name on any road.
+  PrefGuard roads("network.trr.stealth.roads", "0=socks5,name,address,port80,v4"_ns);
   Kit k;
   auto never = [](nsresult) { FAIL() << "nothing is held"; };
   auto none = [](nsresult) {};
@@ -718,6 +645,7 @@ TEST(StealthConnectTarget, TheAuthorityOfTheAddressWePutIsWhatNSGenerateHostPort
 // the answer, each once. (The first code resumed the transaction that started the lookup and nothing else: the second waited for ever.)
 TEST(StealthConnectTarget, EveryTransactionWaitingForTheLookupIsResumedOnce)
 {
+  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,port80,v4"_ns);
   PrefGuard force("network.dns.forceResolve", "203.0.113.7"_ns);
   Kit k;
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("http"), "origin.test");
@@ -1085,8 +1013,21 @@ struct ProxyKind {
   const char* mType;
   bool mHttp3Allowed;
   bool mHttpProxy;  // the proxy of an HTTP tunnel (UsingHttpProxy), not a transparent one
+  // The road of context 0 the registry holds for a proxy of this type (what Juggler writes with the proxy): the connection is judged by the
+  // road, not by the type of its proxy info. The roads accept addresses, so an HTTP or HTTPS proxy holds a name even there and a SOCKS proxy
+  // does not hold it (a SOCKS road that sends the name is ASocks5ProxyOnARoadThatSendsTheNameIsHeldForTheLookup's).
+  const char* mRoad;
 };
-const ProxyKind kProxyKinds[] = {{"http", false, true}, {"https", false, true}, {"socks", true, false}, {"socks4", false, false}};
+const ProxyKind kProxyKinds[] = {{"http", false, true, "0=http,name,address,port80,v4"},
+                                 {"https", false, true, "0=http,name,address,port80,v4"},
+                                 {"socks", true, false, "0=socks5,name,address,port80,v4"},
+                                 {"socks4", false, false, "0=socks4,v4"}};
+
+// StealthConnectNeedsTarget for a connection through a proxy of this kind, with the road the registry holds for it.
+bool NeedsTargetOn(const ProxyKind& aKind, nsHttpConnectionInfo* aCi) {
+  PrefGuard roads("network.trr.stealth.roads", nsDependentCString(aKind.mRoad));
+  return StealthConnectNeedsTarget(aCi);
+}
 
 bool HasNoConnectionInfo(already_AddRefed<nsHttpConnectionInfo> aCi) {
   RefPtr<nsHttpConnectionInfo> ci = aCi;
@@ -1140,7 +1081,7 @@ TEST(StealthConnectTarget, ASpeculativeConnectionThroughAProxyHasTheProxyAndTheH
       EXPECT_TRUE(ci->HashKey().Equals(request->HashKey())) << ci->HashKey().get() << " against " << request->HashKey().get();
       // A tunnel through an HTTP or HTTPS proxy is one the guard of the connection manager holds for the lookup; through a SOCKS proxy
       // the socket transport resolves, and nothing is held.
-      EXPECT_EQ(StealthConnectNeedsTarget(ci), kind.mHttpProxy) << kind.mType;
+      EXPECT_EQ(NeedsTargetOn(kind, ci), kind.mHttpProxy) << kind.mType;
     }
   }
 
@@ -1234,14 +1175,14 @@ TEST(StealthConnectTarget, TheChannelOfASpeculativeConnectionGivesTheConnectionI
     EXPECT_EQ(ci->ProxyInfo(), proxy) << kind.mType;
     EXPECT_TRUE(ci->HashKey().Equals(TheRequestsConnectionInfo(proxy, "origin.test", -1, "", OriginAttributes(), false, kind.mHttp3Allowed)->HashKey()))
         << ci->HashKey().get();
-    EXPECT_EQ(StealthConnectNeedsTarget(ci), kind.mHttpProxy) << kind.mType;
+    EXPECT_EQ(NeedsTargetOn(kind, ci), kind.mHttpProxy) << kind.mType;
     // An address: the tunnel of an HTTP or HTTPS proxy needs no lookup (the guard holds nothing) and the connection through a SOCKS proxy
     // is handed to the socket transport, as a request to the address is.
     RefPtr<nsHttpConnectionInfo> toAddress = StealthSpeculativeConnectionOfTheProxy(literal, proxy, NS_OK, nullptr, none);
     ASSERT_TRUE(toAddress.get()) << kind.mType;
     EXPECT_EQ(toAddress->ProxyInfo(), proxy) << kind.mType;
     EXPECT_STREQ(toAddress->Origin(), "198.51.100.4");
-    EXPECT_FALSE(StealthConnectNeedsTarget(toAddress)) << kind.mType;
+    EXPECT_FALSE(NeedsTargetOn(kind, toAddress)) << kind.mType;
     EXPECT_EQ(toAddress->UsingConnect(), kind.mHttpProxy) << kind.mType;
     EXPECT_TRUE(toAddress->HashKey().Equals(
         TheRequestsConnectionInfo(proxy, "198.51.100.4", -1, "", OriginAttributes(), false, kind.mHttp3Allowed)->HashKey()))
@@ -1687,10 +1628,10 @@ void ExpectSameConnectionTimings(const TimingStruct& aGot, const TimingStruct& a
 // the transaction when it is activated (nsHttpTransaction::BootstrapTimings): they are the lookup of the proxy, the connect phase is the
 // connection's. A transaction that waited for the lookup of its origin has the same times as one that did not wait: the hold and the end
 // of the lookup write no DNS time on it, so nothing of ours is left for BootstrapTimings to replace or to keep.
-// Red on 8098a22eab: the guard timed the hold (StealthConnectBeginOriginDns, StealthConnectTarget.cpp:203, through
-// StealthConnectHoldTransaction at :296) and the end (StealthConnectEndOriginDns, :209, called by StealthConnectFinishTransactions at
-// :247), so the first EXPECT_TRUE (domainLookupStart is null after the hold) fails, and the start and the end after BootstrapTimings
-// were the own ones (StealthConnectKeepOriginDns, :218, called by BootstrapTimings at nsHttpTransaction.cpp:3169), not the proxy's.
+// What holds today: StealthConnectTarget.cpp has no code that times the hold, the end of the lookup or the hand-over of the connection's
+// times (juggler/tests/the_connect_of_a_proxied_tunnel_names_the_address_the_browser_resolved.test.mjs reads the source for it), so the
+// first EXPECT_TRUE (domainLookupStart is null after the hold) is true and what BootstrapTimings gives is Mozilla's own: the times of the
+// connection to the proxy. A guard that wrote a start or an end on the transaction, or kept it over the connection's, turns these red.
 TEST(StealthConnectTarget, TheHoldForTheLookupAndItsEndWriteNoDnsTimeAndBootstrapTimingsGivesTheTimesOfTheConnectionToTheProxy)
 {
   Kit k;
@@ -1725,9 +1666,9 @@ TEST(StealthConnectTarget, TheHoldForTheLookupAndItsEndWriteNoDnsTimeAndBootstra
 // A second transaction to the same name arrives while the lookup runs, and waits for it with the first. A page reads its DNS times as
 // those of any request: none, until the connection to the proxy hands them over. The arrival writes no time on it, neither the start nor
 // the end, and the same holds for the first one and for what the end of the lookup does to both.
-// Red on 8098a22eab: the arrival timed the transaction (StealthConnectHoldTransaction, StealthConnectTarget.cpp:296, which calls
-// StealthConnectBeginOriginDns, :203), so the EXPECT_TRUE that the start of the second is null fails, and after the end of the lookup
-// StealthConnectEndOriginDns (:209, from :247) had written an end, so the EXPECT_TRUE on the end after Finish fails.
+// What holds today: the arrival of a transaction and the end of the lookup write no DNS time (the guard has no code that does), so the
+// EXPECT_TRUE that the start of the second is null and the one on the end after Finish are true; a guard that timed the arrival or the end
+// turns them red.
 TEST(StealthConnectTarget, ATransactionArrivingWhileTheLookupRunsIsHeldWithNoDnsTimeOfItsOwn)
 {
   Kit k;
@@ -1764,9 +1705,8 @@ TEST(StealthConnectTarget, ATransactionArrivingWhileTheLookupRunsIsHeldWithNoDns
 // holds behind an HTTP and an HTTPS proxy for a transaction that waited for the lookup of its origin, because the wait wrote no DNS time on
 // it: before the connection hands anything over it has none, and BootstrapTimings gives it what it gives the control, which is nothing.
 // Behind a SOCKS proxy the transaction is never held, and the control of the case is a transaction with a lookup of its own socket.
-// Red on 8098a22eab: the wait wrote a start (StealthConnectBeginOriginDns, StealthConnectTarget.cpp:203, through
-// StealthConnectHoldTransaction at :296) and an end (StealthConnectEndOriginDns, :209, from StealthConnectFinishTransactions at :247), so
-// the EXPECT_TRUE that the start is null before the connection hands over its timings fails, for "https" and for "http".
+// What holds today: the wait writes neither a start nor an end (the guard has no code that does), so the EXPECT_TRUE that the start is
+// null before the connection hands over its timings is true, for "https" and for "http"; a guard that timed the wait turns it red.
 TEST(StealthConnectTarget, ATransactionHeldForTheLookupHasNoDnsTimeBeforeAndNoneFromAConnectionAlreadyUsed)
 {
   Kit k;
@@ -1815,10 +1755,9 @@ TEST(StealthConnectTarget, ATransactionHeldForTheLookupHasNoDnsTimeBeforeAndNone
 // which clears mTimings; a start and no end; a start after the end; or a whole lookup), BootstrapTimings gives it the ones of the
 // connection, as it gives them to every transaction: the times a page reads are Mozilla's, never a choice of ours. The transaction that
 // waited for the lookup of its origin and a transaction behind a SOCKS proxy get the same as a control that was never held.
-// Red on 8098a22eab: the hold wrote a start (StealthConnectBeginOriginDns, StealthConnectTarget.cpp:203, through
-// StealthConnectHoldTransaction at :296), so the first EXPECT_TRUE (domainLookupStart is null after the hold) fails; and for a whole own
-// lookup StealthConnectKeepOriginDns (:218, :235-236, called by BootstrapTimings at nsHttpTransaction.cpp:3169) kept the own start and end
-// over the connection's, so the comparison with the control fails for that case. The other three cases were already the connection's.
+// What holds today: the hold writes no start (the first EXPECT_TRUE, domainLookupStart is null after the hold) and BootstrapTimings has no
+// hook of ours, so even a whole own lookup is replaced by the connection's times and the comparison with the control holds for all four
+// cases. A hook that kept the own start and end over the connection's turns the whole-lookup case red.
 TEST(StealthConnectTarget, OwnLookupTimesWhateverTheyAreAreReplacedByTheTimesOfTheConnectionAsMozillaDoes)
 {
   Kit k;
@@ -2533,5 +2472,429 @@ TEST(StealthConnectTarget, ThePreconnectHasTheHashKeyOfTheRequestWithAndWithoutH
         EXPECT_EQ(preconnect->HashKey().CharAt(10), expectHappyEyeballs ? 'H' : '.') << preconnect->HashKey().get();
       }
     }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The hold and the rule by name. The road of a connection is the registry's (network.trr.stealth.roads), never the type of its proxy info:
+// StealthRouteOfConnection asks StealthRouteFor for the destination of the connection (the DoH server by the flag of the TRR service channel,
+// an address by its literal, a name otherwise) and everything that holds, names or looks up does what that answers. The retail sends the NAME
+// to the proxy (StaticPrefList.yaml:16020 network.proxy.socks5_remote_dns true; nsHttpConnection.cpp:2055-2067, the CONNECT names the
+// origin), and the IPv4 address through SOCKS4 (StaticPrefList.yaml:16027-16030 network.proxy.socks_remote_dns false).
+
+namespace {
+
+// The native resolver of the tests with a registry of the roads: network.trr.mode off turns every lookup native (also the one of a context the
+// session proxies), and the override of the resolver gives the names the addresses added. The DNS service is started first and the TRR service
+// asserted, as the tests above do, so that the registry is read by a service that exists.
+class NativeLookupLab {
+ public:
+  explicit NativeLookupLab(const char* aRoads)
+      : mDns(do_GetService(NS_DNSSERVICE_CONTRACTID)),
+        mRoads("network.trr.stealth.roads", nsDependentCString(aRoads)),
+        mTrrMode("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_TRROFF)),
+        mOverride(do_GetService("@mozilla.org/network/native-dns-override;1")) {
+    EXPECT_TRUE(mDns);
+    EXPECT_TRUE(TRRService::Get()) << "the DNS service did not create the TRR service";
+    EXPECT_TRUE(mOverride);
+  }
+  ~NativeLookupLab() {
+    for (const nsCString& host : mHosts) {
+      mOverride->ClearHostOverride(host);
+    }
+  }
+  void Add(const char* aHost, const char* aAddress) {
+    EXPECT_NS_SUCCEEDED(mOverride->AddIPOverride(nsDependentCString(aHost), nsDependentCString(aAddress)));
+    mHosts.AppendElement(nsDependentCString(aHost));
+  }
+  nsIDNSService* Dns() const { return mDns; }
+
+ private:
+  nsCOMPtr<nsIDNSService> mDns;
+  PrefGuard mRoads;
+  UintPrefGuard mTrrMode;
+  nsCOMPtr<nsINativeDNSResolverOverride> mOverride;
+  nsTArray<nsCString> mHosts;
+};
+
+// The DoH server of the TRR service as the tests of its connection have it: TRR-only (MaybeBootstrap wants any mode but off, and the
+// confirmation of the server, which TRR-first would start on the change of the URI, is disabled, so no request goes to the address of the
+// bootstrap), network.trr.bootstrapAddr 203.0.113.9, and the server doh.stealth-connect.example. Put back as it was.
+class BootstrapLab {
+ public:
+  BootstrapLab()
+      : mDns(do_GetService(NS_DNSSERVICE_CONTRACTID)),
+        mBootstrap("network.trr.bootstrapAddr", "203.0.113.9"_ns),
+        mTrrMode("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_TRRONLY)),
+        mServer(mDns, "https://doh.stealth-connect.example/dns-query"_ns) {
+    EXPECT_TRUE(mDns);
+    EXPECT_TRUE(TRRService::Get()) << "the DNS service did not create the TRR service";
+  }
+
+ private:
+  nsCOMPtr<nsIDNSService> mDns;
+  PrefGuard mBootstrap;
+  UintPrefGuard mTrrMode;
+  DohServerGuard mServer;
+};
+
+constexpr const char kTheDohServer[] = "doh.stealth-connect.example";
+
+}  // namespace
+
+// G2. The rule is the road's, so a SOCKS5 proxy whose road sends the name (names only, or unmeasured: the retail sends the name through
+// SOCKS5) is held for our lookup like a tunnel of an HTTP proxy, and resumed only when the lookup is over. A SOCKS connection info has no
+// CONNECT, which the old rule (an HTTP or HTTPS proxy only) asked for, so it held none.
+// Red on the old code: StealthConnectNeedsTarget is false for any SOCKS proxy (StealthConnectTarget.cpp:60-63), so the first EXPECT_TRUE
+// fails. The controls are the road with the address (SOCKS5: the transport resolves and the proxy is sent the address) and SOCKS4, which
+// never receives a name on any road: nothing is held, nothing is looked up. The guard of a real transaction is run for the controls (it
+// answers false before it needs a connection manager); for the held case the speculative connection is the one that is run to its end, as
+// the connection manager that would take a transaction back after the lookup is not here.
+TEST(StealthConnectTarget, ASocks5ProxyOnARoadThatSendsTheNameIsHeldForTheLookup)
+{
+  struct Road {
+    const char* mWhat;
+    const char* mRoads;
+    const char* mHost;
+  };
+  for (const Road& road : {Road{"names only", "0=socks5,name,port80,v4", "socks5-names-only.hold.test"},
+                           Road{"unmeasured", "0=socks5,v4", "socks5-unmeasured.hold.test"}}) {
+    NativeLookupLab lab(road.mRoads);
+    lab.Add(road.mHost, "203.0.113.7");
+    Kit k;
+    nsHttpConnectionInfo* ci = k.Conn(k.Proxy("socks"), road.mHost);
+    EXPECT_TRUE(StealthConnectNeedsTarget(ci)) << road.mWhat;
+
+    int resumed = 0;
+    nsresult status = NS_ERROR_FAILURE;
+    auto onEnd = [ci](nsresult aStatus) { FinishWith(ci, aStatus); };
+    auto resume = [&](nsresult aStatus) {
+      ++resumed;
+      status = aStatus;
+    };
+    ASSERT_TRUE(StealthConnectHoldSpeculation(ci, 0, resume, onEnd)) << road.mWhat << ": held, or the loop below would wait for nothing";
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kResolving) << road.mWhat;
+    EXPECT_EQ(resumed, 0) << road.mWhat << ": nothing is resumed before the lookup is over";
+    // A second one of the same connection info waits for the same lookup.
+    ASSERT_TRUE(StealthConnectHoldSpeculation(ci, 0, resume, onEnd)) << road.mWhat;
+    ASSERT_TRUE(SpinEventLoopUntil("StealthConnectTarget"_ns, [&] { return resumed == 2; })) << road.mWhat;
+    EXPECT_EQ(status, NS_OK) << road.mWhat;
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kDone) << road.mWhat;
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHost.IsEmpty()) << road.mWhat << ": the proxy is told the name, not the address";
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty()) << road.mWhat;
+    // The lookup was made once: a connection that finds the literal settled goes on at once.
+    EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, resume, onEnd)) << road.mWhat;
+    EXPECT_EQ(resumed, 2) << road.mWhat;
+  }
+
+  // The controls. SOCKS5 on a road that accepts the address: the transport resolves, nothing is held and nothing is looked up. SOCKS4 on any
+  // road: never held, never given a name.
+  struct NotHeld {
+    const char* mWhat;
+    const char* mType;
+    const char* mRoads;
+  };
+  const NotHeld notHeld[] = {
+      {"socks5, address", "socks", "0=socks5,name,address,port80,v4"},
+      {"socks5, address, both families", "socks", "0=socks5,name,address,port80,v4,v6,udp"},
+      {"socks4, names only", "socks4", "0=socks4,name,port80,v4"},
+      {"socks4, unmeasured", "socks4", "0=socks4,v4"},
+      {"socks4, address", "socks4", "0=socks4,name,address,port80,v4"},
+      {"socks4, IPv6 only", "socks4", "0=socks4,name,address,port80,v6"},
+  };
+  for (const NotHeld& c : notHeld) {
+    PrefGuard roads("network.trr.stealth.roads", nsDependentCString(c.mRoads));
+    Kit k;
+    nsHttpConnectionInfo* ci = k.Conn(k.Proxy(c.mType), "not-held.hold.test");
+    EXPECT_FALSE(StealthConnectNeedsTarget(ci)) << c.mWhat;
+    auto never = [](nsresult) { FAIL() << "nothing is held"; };
+    auto none = [](nsresult) {};
+    EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, never, none)) << c.mWhat;
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kNone) << c.mWhat;
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty()) << c.mWhat;
+    // The guard of the transaction says the same: a real transaction on the socket thread is not held, and no lookup is started (a lookup
+    // would end by giving the transaction to the connection manager, which there is none of here).
+    RunOnSts([&] {
+      nsHttpRequestHead head;
+      RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+      EXPECT_FALSE(StealthConnectTargetPending(nullptr, trans)) << c.mWhat;
+      EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kNone) << c.mWhat;
+      EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty()) << c.mWhat;
+    });
+  }
+}
+
+// G3. A tunnel through an HTTP or HTTPS proxy on a road that sends the name (names only, or unmeasured): after our lookup the literal is empty
+// (kDone) and the CONNECT names the origin, in the HTTP/1.1 line and in the HTTP/2 authority; the lookup was made (the record serves the DNS
+// phase of the page) and the proxy is told the name, as the retail tells it (nsHttpConnection.cpp:2055-2067). The control is the same name
+// on a road that accepts addresses: the CONNECT names the address of the record, as before.
+// Red on the old code: OnLookupComplete settles the address of the record whatever the road (StealthConnectTarget.cpp:183-185), so the
+// literal is 203.0.113.7 and the first EXPECT_TRUE on the empty literal fails.
+TEST(StealthConnectTarget, ATunnelOnARoadThatSendsTheNameNamesTheOriginAndOnARoadWithTheAddressNamesTheAddress)
+{
+  struct Road {
+    const char* mWhat;
+    const char* mRoads;
+    bool mNamesTheOrigin;
+  };
+  for (const char* type : {"http", "https"}) {
+    for (const Road& road : {Road{"names only", "0=http,name,port80,v4", true}, Road{"unmeasured", "0=http,v4", true},
+                             Road{"accepts addresses", "0=http,name,address,port80,v4", false}}) {
+      NativeLookupLab lab(road.mRoads);
+      lab.Add("origin.test", "203.0.113.7");
+      Kit k;
+      nsHttpConnectionInfo* ci = k.Conn(k.Proxy(type), "origin.test");
+      ASSERT_TRUE(StealthConnectNeedsTarget(ci)) << type << ", " << road.mWhat << ": a name through a tunnel is held on every road";
+      ASSERT_NS_SUCCEEDED(RunTheLookupOf(ci)) << type << ", " << road.mWhat;
+      EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kDone) << type << ", " << road.mWhat;
+      ConnectRequest request = ConnectOf(ci);
+      if (road.mNamesTheOrigin) {
+        EXPECT_TRUE(ci->StealthConnectLiteralOf().mHost.IsEmpty()) << type << ", " << road.mWhat;
+        EXPECT_TRUE(StringBeginsWith(request.mLine, "CONNECT origin.test:443 HTTP/"_ns)) << type << ", " << road.mWhat << ": " << request.mLine.get();
+        EXPECT_STREQ(request.mHost.get(), "origin.test:443");
+        EXPECT_EQ(StealthConnectHostOf(ci, ci->Origin()), ci->Origin()) << "HTTP/1.1: the host a CONNECT names is the origin";
+        EXPECT_STREQ(StealthConnectAuthorityOf(ci, ci->GetOrigin()).get(), "origin.test") << "HTTP/2: the authority is the origin's";
+        EXPECT_STREQ(H2Authority(ci).get(), "origin.test:443");
+      } else {
+        EXPECT_STREQ(ci->StealthConnectLiteralOf().mHost.get(), "203.0.113.7") << type << ", " << road.mWhat;
+        EXPECT_TRUE(StringBeginsWith(request.mLine, "CONNECT 203.0.113.7:443 HTTP/"_ns)) << type << ", " << road.mWhat << ": " << request.mLine.get();
+        EXPECT_STREQ(H2Authority(ci).get(), "203.0.113.7:443");
+      }
+      EXPECT_STREQ(ci->Origin(), "origin.test") << "the name stays the origin everywhere else";
+    }
+  }
+}
+
+// G4. The CONNECT to the DoH server is settled without a lookup (StealthConnectSettleTrrServer), and the road decides what it names. The
+// server of the DoH is told by one IPv4 literal, the bootstrap address, where the road accepts addresses and the exit has IPv4; otherwise it
+// is reached by name (an exit with no IPv4 cannot reach the literal; a road that accepts no address cannot be sent it; the unmeasured road
+// goes by name, as the retail), but through SOCKS4, which never receives a name, it is told the literal. The destination is read from the flag
+// of the TRR service channel of the connection info (GetIsTrrServiceChannel), not from the name of the origin. The cases of the test of the
+// rule this one replaces (the DoH server named only on an exit with no IPv4) are rows here: the server of an exit with no IPv4 is named (context
+// 7), the exit with IPv4 takes the address (context 1 and 6, the controls), a name that is not flagged as the server is not named (the last
+// assertion), and the direct line (context 10, an entry with no kind and no IPv4) names nothing, where the old rule answered from the fact of
+// the launch. That the name of the server is compared without case is the TRR service's (TestStealthSessionResolver.cpp, "compared without
+// case" in the test of the lookup of the session).
+// Red on the old code: the old rule named the server only for an exit with no IPv4, so the names-only and
+// the unmeasured roads with IPv4 (contexts 2, 3, 5) take the bootstrap address where the name is expected.
+TEST(StealthConnectTarget, TheDohServerIsNamedInTheConnectWhereTheRoadSendsTheNameAndTakesTheBootstrapAddressWhereItAcceptsOne)
+{
+  PrefGuard roads("network.trr.stealth.roads",
+                  nsDependentCString("1=http,name,address,port80,v4;"
+                                     "2=http,name,port80,v4;"
+                                     "3=http,v4;"
+                                     "4=http,name,address,port80,v6;"
+                                     "5=socks5,name,port80,v4;"
+                                     "6=socks5,name,address,port80,v4,v6;"
+                                     "7=socks5,name,address,port80,v6;"
+                                     "8=socks4,v4;"
+                                     "9=socks4,name,address,port80,v6;"
+                                     "10=v6"));
+  BootstrapLab lab;
+  ASSERT_TRUE(StealthContextHasIPv4(1)) << "the premise: the exit of context 1 has IPv4";
+  ASSERT_FALSE(StealthContextHasIPv4(7)) << "the premise: the exit of context 7 has none";
+
+  struct Case {
+    uint32_t mContext;
+    bool mNamed;
+    const char* mWhat;
+  };
+  const Case cases[] = {
+      {1, false, "http, accepts addresses, IPv4: the bootstrap address (the control)"},
+      {2, true, "http, names only, IPv4"},
+      {3, true, "http, unmeasured, IPv4"},
+      {4, true, "http, accepts addresses, IPv6 only: the exit cannot reach an IPv4 literal"},
+      {5, true, "socks5, names only, IPv4"},
+      {6, false, "socks5, accepts addresses, both families: the bootstrap address (the control)"},
+      {7, true, "socks5, accepts addresses, IPv6 only: the case of the removed test"},
+      {8, false, "socks4, IPv4: never a name"},
+      {9, false, "socks4, IPv6 only: never a name, whatever the exit"},
+      {10, false, "no kind of proxy: the direct line names nothing to anyone"},
+  };
+  Kit k;
+  for (const Case& c : cases) {
+    nsHttpConnectionInfo* ci = k.TrrServerInContext(k.Proxy("https"), kTheDohServer, c.mContext);
+    ASSERT_TRUE(ci->GetIsTrrServiceChannel());
+    const bool found = StealthConnectSettleTrrServer(ci);
+    const StealthConnectLiteral& target = ci->StealthConnectLiteralOf();
+    EXPECT_EQ(target.mState, StealthConnectState::kDone) << c.mWhat << ": nothing is left to look up";
+    EXPECT_EQ(found, !c.mNamed) << c.mWhat;
+    if (c.mNamed) {
+      EXPECT_TRUE(target.mHost.IsEmpty()) << c.mWhat;
+      EXPECT_TRUE(StringBeginsWith(ConnectOf(ci).mLine, nsPrintfCString("CONNECT %s:443 HTTP/", kTheDohServer))) << c.mWhat;
+    } else {
+      EXPECT_STREQ(target.mHost.get(), "203.0.113.9") << c.mWhat;
+      EXPECT_TRUE(StringBeginsWith(ConnectOf(ci).mLine, "CONNECT 203.0.113.9:443 HTTP/"_ns)) << c.mWhat;
+    }
+  }
+  // The destination is the flag, not the name: the same name on the connection info of a page (not the TRR service channel) of context 7 is a
+  // name like any other on a road that accepts addresses, so the proxy is not told it by name: the bootstrap path, as for any server.
+  nsHttpConnectionInfo* page = k.ConnInContext(k.Proxy("https"), kTheDohServer, 7);
+  ASSERT_FALSE(page->GetIsTrrServiceChannel());
+  EXPECT_TRUE(StealthConnectSettleTrrServer(page)) << "not flagged as the server: not named";
+  EXPECT_STREQ(page->StealthConnectLiteralOf().mHost.get(), "203.0.113.9");
+}
+
+// A malformed registry (the writer's fault) is never the direct line: the road of the connection is the unmeasured road of the kind of its
+// proxy (no form token), with the families of the launch (StealthContextHasIPv4 and IPv6, which read a malformed value as no entry). So the
+// session resolves, a name through HTTP or SOCKS5 is held and the proxy is told it, and SOCKS4 never receives a name.
+// Red on the old code: the rule is the type of the proxy and the registry is not read, so SOCKS5 is not held (the first EXPECT_TRUE on SOCKS5
+// fails). The controls are a registry with no road for the context (empty, or an entry of another context only): the direct line, nothing is
+// held; and one with a road for every context ("*"): the same connections are held, as a road says.
+TEST(StealthConnectTarget, AMalformedRegistryIsNeverTheDirectLineANameIsHeldAndGoesToTheProxy)
+{
+  Kit k;
+  {
+    PrefGuard roads("network.trr.stealth.roads", "0=garbage"_ns);
+    EXPECT_TRUE(StealthConnectNeedsTarget(k.Conn(k.Proxy("http"), "origin.test")));
+    EXPECT_TRUE(StealthConnectNeedsTarget(k.Conn(k.Proxy("https"), "origin.test")));
+    EXPECT_TRUE(StealthConnectNeedsTarget(k.Conn(k.Proxy("socks"), "origin.test")));
+    EXPECT_FALSE(StealthConnectNeedsTarget(k.Conn(k.Proxy("socks4"), "origin.test"))) << "SOCKS4 never receives a name";
+    EXPECT_FALSE(StealthConnectNeedsTarget(k.Conn(k.Proxy("http"), "198.51.100.4"))) << "an address is no name";
+    EXPECT_FALSE(StealthConnectNeedsTarget(k.Conn(k.Proxy("socks"), "198.51.100.4")));
+    EXPECT_FALSE(StealthConnectNeedsTarget(k.Conn(k.Proxy("http"), "origin.test", false))) << "an http:// request is the absolute URI";
+  }
+  struct Registry {
+    const char* mValue;
+    bool mHeld;
+  };
+  for (const Registry& registry : {Registry{"", false}, Registry{"5=http,name,port80,v4", false}, Registry{"*=http,name,port80,v4", true}}) {
+    PrefGuard roads("network.trr.stealth.roads", nsDependentCString(registry.mValue));
+    EXPECT_EQ(StealthConnectNeedsTarget(k.Conn(k.Proxy("http"), "origin.test")), registry.mHeld) << "[" << registry.mValue << "]";
+  }
+
+  // The lookup of a name through HTTP and through SOCKS5 ends by telling the proxy the name (the empty literal): the road of a malformed
+  // registry sends the name.
+  NativeLookupLab lab("0=garbage");
+  lab.Add("malformed.origin.test", "203.0.113.7");
+  for (const char* type : {"http", "socks"}) {
+    nsHttpConnectionInfo* ci = k.Conn(k.Proxy(type), "malformed.origin.test");
+    ASSERT_NS_SUCCEEDED(RunTheLookupOf(ci)) << type;
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kDone) << type;
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHost.IsEmpty()) << type;
+  }
+}
+
+// The DoH server through an HTTP proxy on a malformed registry is named (the empty literal): the unmeasured road of the kind of the proxy
+// sends it by name. Through SOCKS4 it is never named. The control is the same connection on a well-formed road that accepts addresses: the
+// bootstrap address.
+// Red on the old code: the DoH server is named only for an exit with no IPv4, and a malformed registry
+// reads as the launch's families, so it takes the bootstrap address through HTTP too.
+TEST(StealthConnectTarget, TheDohServerOnAMalformedRegistryIsNamedInTheConnect)
+{
+  BootstrapLab lab;
+  Kit k;
+  {
+    PrefGuard roads("network.trr.stealth.roads", "0=garbage"_ns);
+    nsHttpConnectionInfo* ci = k.TrrServerInContext(k.Proxy("https"), kTheDohServer, 0);
+    EXPECT_FALSE(StealthConnectSettleTrrServer(ci));
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kDone);
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHost.IsEmpty());
+    EXPECT_TRUE(StringBeginsWith(ConnectOf(ci).mLine, nsPrintfCString("CONNECT %s:443 HTTP/", kTheDohServer)));
+    // Through SOCKS4 on the same malformed registry the server is never named: the kind of the proxy of the connection info is SOCKS4.
+    nsHttpConnectionInfo* socks4 = k.TrrServerInContext(k.Proxy("socks4"), kTheDohServer, 0);
+    EXPECT_TRUE(StealthConnectSettleTrrServer(socks4)) << "SOCKS4 is told the bootstrap address, never a name";
+  }
+  {
+    PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,port80,v4"_ns);
+    nsHttpConnectionInfo* ci = k.TrrServerInContext(k.Proxy("https"), kTheDohServer, 0);
+    EXPECT_TRUE(StealthConnectSettleTrrServer(ci));
+    EXPECT_STREQ(ci->StealthConnectLiteralOf().mHost.get(), "203.0.113.9");
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The premise the product counts on: where the proxy is told the name, our lookup of the name serves the DNS phase of the page, so it must be
+// the same record as the channel's own prefetch of that name (one DoH query for the name). The core declares both prefs below. The record
+// is one only while privacy.partition.network_state.connection_with_proxy is true: the connection info of a request through a proxy then has
+// the network-state attributes the prefetch has (nsHttpChannel.cpp:8191-8199 against :8562-8567); with it false the keys differ (the
+// connection info has no partition key) and the name is looked up twice.
+
+namespace {
+
+const char kPrefetchViaProxyPref[] = "network.dns.prefetch_via_proxy";
+
+// The listener of the test for the prefetch: nsDNSPrefetch keeps a weak reference to it. Main thread.
+class PrefetchListener final : public nsIDNSListener, public nsSupportsWeakReference {
+ public:
+  NS_DECL_ISUPPORTS
+  NS_IMETHOD OnLookupComplete(nsICancelable*, nsIDNSRecord*, nsresult) override {
+    mDone = true;
+    return NS_OK;
+  }
+  bool mDone = false;
+
+ private:
+  ~PrefetchListener() = default;
+};
+NS_IMPL_ISUPPORTS(PrefetchListener, nsIDNSListener, nsISupportsWeakReference)
+
+// The valid entries of the DNS cache for aHost with the address type (the records of the lookups of the page, not those of other types).
+nsTArray<DNSCacheEntries> DnsCacheEntriesOf(nsIDNSService* aDns, const char* aHost) {
+  nsTArray<DNSCacheEntries> all;
+  EXPECT_NS_SUCCEEDED(aDns->GetDNSCacheEntries(&all));
+  nsTArray<DNSCacheEntries> ofTheHost;
+  for (DNSCacheEntries& entry : all) {
+    if (entry.hostname.Equals(aHost) && entry.resolveType == nsIDNSService::RESOLVE_TYPE_DEFAULT) {
+      ofTheHost.AppendElement(std::move(entry));
+    }
+  }
+  return ofTheHost;
+}
+
+// The prefetch of the channel for aHost (the network-state attributes of the channel, storeTiming true, PrefetchHigh) and, once its listener
+// ran, our lookup of the same name on a connection info through an HTTP proxy whose attributes follow the pref as a request through a proxy
+// has them (nsHttpChannel::BeginConnect, :8191-8199: the channel's network-state attributes with the pref true, no partition key with it
+// false), read by StealthSpeculativeProxyAttributes, the function that gives a connection through a proxy its attributes by that pref.
+// Returns the entries of the cache for the name when both are done.
+void PrefetchAndLookUp(const char* aHost, nsTArray<DNSCacheEntries>& aEntries) {
+  NativeLookupLab lab("8=http,name,port80,v4");
+  lab.Add(aHost, "203.0.113.7");
+  nsAutoCString spec("https://"_ns);
+  spec.Append(aHost);
+  spec.Append('/');
+  nsCOMPtr<nsIURI> uri = UriOf(spec.get());
+  ASSERT_TRUE(uri);
+
+  OriginAttributes partitioned;
+  partitioned.mUserContextId = 8;
+  partitioned.SetPartitionKey(u"(https,top.premise.test)"_ns);
+  const OriginAttributes ciAttributes = StealthSpeculativeProxyAttributes(partitioned, true, uri);
+
+  RefPtr<PrefetchListener> listener = new PrefetchListener();
+  RefPtr<nsDNSPrefetch> prefetch = new nsDNSPrefetch(uri, partitioned, nsIRequest::TRR_DEFAULT_MODE, listener, true);
+  ASSERT_NS_SUCCEEDED(prefetch->PrefetchHigh());
+  ASSERT_TRUE(SpinEventLoopUntil("StealthConnectTarget"_ns, [&] { return listener->mDone; }));
+
+  Kit k;
+  RefPtr<nsHttpConnectionInfo> ci =
+      new nsHttpConnectionInfo(nsDependentCString(aHost), 443, ""_ns, ""_ns, k.Proxy("http"), ciAttributes, true, false);
+  ASSERT_TRUE(StealthConnectNeedsTarget(ci)) << "a name through an HTTP proxy that is told the name is held for our lookup";
+  ASSERT_NS_SUCCEEDED(RunTheLookupOf(ci));
+  aEntries = DnsCacheEntriesOf(lab.Dns(), aHost);
+}
+
+}  // namespace
+
+TEST(StealthConnectTarget, TheDnsCacheHasOneRecordOfANameForThePrefetchAndOurLookupOnlyWhenTheConnectionsThroughAProxyArePartitioned)
+{
+  BoolPrefGuard viaProxy(kPrefetchViaProxyPref, true);
+  {
+    BoolPrefGuard partition(kPartitionWithProxyPref, true);
+    nsTArray<DNSCacheEntries> entries;
+    PrefetchAndLookUp("premise-partitioned.test", entries);
+    ASSERT_EQ(entries.Length(), 1u) << "pref true: the prefetch and our lookup are one record";
+    OriginAttributes partitioned;
+    partitioned.mUserContextId = 8;
+    partitioned.SetPartitionKey(u"(https,top.premise.test)"_ns);
+    nsAutoCString suffix;
+    partitioned.CreateSuffix(suffix);
+    EXPECT_TRUE(entries[0].originAttributesSuffix.Equals(suffix)) << entries[0].originAttributesSuffix.get() << " against " << suffix.get();
+  }
+  {
+    BoolPrefGuard partition(kPartitionWithProxyPref, false);
+    nsTArray<DNSCacheEntries> entries;
+    PrefetchAndLookUp("premise-unpartitioned.test", entries);
+    EXPECT_EQ(entries.Length(), 2u) << "pref false: the keys differ, the name is looked up twice";
   }
 }

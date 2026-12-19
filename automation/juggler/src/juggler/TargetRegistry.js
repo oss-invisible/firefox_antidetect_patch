@@ -15,7 +15,7 @@ const {setTimeout} = ChromeUtils.importESModule('resource://gre/modules/Timer.sy
 const {StealthCursor} = ChromeUtils.importESModule('resource://gre/modules/juggler/StealthCursor.js');
 const {ContentMux} = ChromeUtils.importESModule('resource://gre/modules/juggler/ContentMux.js');
 const {GoneContexts} = ChromeUtils.importESModule('resource://gre/modules/juggler/GoneContexts.js');
-const {deriveRoad, newProxyInfoFor, proxyForHost, proxyLeavesNamesToTheExit} = ChromeUtils.importESModule('resource://gre/modules/juggler/SessionRoute.js');
+const {deriveRoad, newProxyInfoFor, proxyForHost} = ChromeUtils.importESModule('resource://gre/modules/juggler/SessionRoute.js');
 const {Preferences} = ChromeUtils.importESModule("resource://gre/modules/Preferences.sys.mjs");
 const {ContextualIdentityService} = ChromeUtils.importESModule("moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs");
 const {NetUtil} = ChromeUtils.importESModule('resource://gre/modules/NetUtil.sys.mjs');
@@ -93,7 +93,7 @@ function declareUdpRoad(road, userContextId) {
 
 // The user context of the request of a channel: the one in its origin attributes, 0 when it has none. A channel always has a loadInfo
 // (netwerk/base/nsIChannel.idl) and the default OriginAttributes are context 0, Gecko's default context; so the filter (getProxyInfo)
-// and the engine (dohNameGoesToTheExit) read ONE context for a request, from this one function.
+// and the engine (the origin attributes of the same channel) read ONE context for a request.
 function userContextIdOf(channel) {
   const originAttributes = channel.loadInfo && channel.loadInfo.originAttributes;
   return originAttributes ? originAttributes.userContextId : 0;
@@ -659,31 +659,6 @@ export class TargetRegistry {
 
   getProxyInfo(channel) {
     return this.proxyFor(channel.URI.host, userContextIdOf(channel));
-  }
-
-  /**
-   * Whether `channel` is a request for the name of the DoH server of a context whose exit has no IPv4, and `record` (what
-   * `getProxyInfo` answered for it) is a SOCKS proxy: then the filter answers with the proxy info that leaves the name to the
-   * proxy (SessionRoute.newProxyInfoForTheName), because the literal necko would connect to by itself is an IPv4 one and that exit
-   * refuses it. Whether the channel is that request is the engine's to say (nsIJugglerExitReflex.trrServerNameGoesToTheExit: the
-   * single decision of the resolver, RouteOfLookup in StealthSessionResolver.cpp, where the DoH request asks for the name of its
-   * server with TRR disabled and HostIsTRRServer compares the ASCII host of the URI without case; and the family of the exit of
-   * the context or of the launch); nothing here names the server or reads a pref for it. An http or https proxy is never asked:
-   * the engine tunnels by name there. A service that is missing, or throws, is no: the request keeps the answer it always had,
-   * and never turns DIRECT.
-   */
-  dohNameGoesToTheExit(channel, record) {
-    const service = exitReflexService();
-    if (!service)
-      return false;
-    try {
-      if (!proxyLeavesNamesToTheExit(record))
-        return false;
-      return service.trrServerNameGoesToTheExit(channel.URI.host, userContextIdOf(channel)) === true;
-    } catch (e) {
-      Components.utils.reportError(e);
-      return false;
-    }
   }
 
   /**

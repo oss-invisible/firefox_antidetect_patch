@@ -3,14 +3,18 @@
   "netwerk/base/moz.build"
  ],
  "added": {
+  "juggler/tests/the_model_of_the_engines_rule_answers_as_the_table_of_its_gtest.test.mjs": "100644",
   "netwerk/base/StealthRoute.cpp": "100644",
   "netwerk/base/StealthRoute.h": "100644",
-  "netwerk/test/gtest/TestStealthRoute.cpp": "100644"
+  "netwerk/test/gtest/TestStealthRoute.cpp": "100644",
+  "netwerk/test/gtest/TestStealthRouteOfAConnection.cpp": "100644"
  },
  "sha256": {
-  "netwerk/base/StealthRoute.cpp": "e40f8ed2ef8ef2be606f8441b1b74cfccdbd6588b37f613491d50fce125bf8e9",
-  "netwerk/base/StealthRoute.h": "44950df3425bbae7d1034f4c0393bc19673dcb0b0d56c9ec509611de77642717",
-  "netwerk/test/gtest/TestStealthRoute.cpp": "d6c257c05225ebe51fc269a0b6bbca68741d4f5fe0d5dfd5f329e75d464ba62e"
+  "juggler/tests/the_model_of_the_engines_rule_answers_as_the_table_of_its_gtest.test.mjs": "1270291a0a0c4c2d1b9c2a937641ee1aa85ae1088eaf4b1363acf2a9cd3fea06",
+  "netwerk/base/StealthRoute.cpp": "1298a3352579aa69cdc6b9d588e31b2eefd0861772db3c80b76acaad81aa0dfe",
+  "netwerk/base/StealthRoute.h": "5b3e93db489cc1241e632ab75343b07a7732fa555ac15c5095129913b9251062",
+  "netwerk/test/gtest/TestStealthRoute.cpp": "d0d52d13621c4e289243fbd6bdfdaeaa49329572629889b9688eb8a4dc8e86c7",
+  "netwerk/test/gtest/TestStealthRouteOfAConnection.cpp": "98a284752bb1c41683137c95a04d2357586235cd6b9bdc27705bd9276ec8a45d"
  },
  "inventory": [
   {

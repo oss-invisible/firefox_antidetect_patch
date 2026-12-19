@@ -117,20 +117,6 @@ static StealthLookupRoute RouteOfLookup(const nsACString& aHost,
              : StealthLookupRoute::kNativeResolver;
 }
 
-bool StealthTrrServerNameGoesToTheExit(const nsACString& aHost,
-                                       uint32_t aUserContextId) {
-  OriginAttributes attrs;
-  attrs.mUserContextId = aUserContextId;
-  // The request of the DoH asks for the name of its server with "TRR disabled"
-  // (the flags the resolver builds for a name not its own), and the one
-  // decision of the route recognizes it.
-  const StealthLookupRoute route = RouteOfLookup(
-      aHost, attrs,
-      StealthResolverFlags(nsIDNSService::RESOLVE_DEFAULT_FLAGS, false, false));
-  return route == StealthLookupRoute::kTheDoHServer &&
-         !StealthContextHasIPv4(aUserContextId);
-}
-
 nsIDNSService::DNSFlags StealthFlagsFollowSession(
     const nsACString& aHost, const OriginAttributes& aAttrs,
     nsIDNSService::DNSFlags aFlags) {

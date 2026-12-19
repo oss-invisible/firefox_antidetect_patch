@@ -23,6 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { giveTheEngine } from './_exit_reflex.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -130,9 +131,9 @@ const launch = (host, extra = {}) => proxy(host, { v6: true, ...extra });
 function session() {
   const prefs = fakePrefs();
   prefs.user.set('network.trr.uri', 'https://mozilla.cloudflare-dns.com/dns-query');
-  const { syncTrrPrefs } = trrModule(prefs);
+  const { syncTrrPrefs, roadEntry } = trrModule(prefs);
   // The real deriveRoad: the proxy info of a proxy is refused by the proxy service for the type 'refused', and the prefs follow.
-  const route = load('SessionRoute.js', {
+  const routeScope = {
     Math, TextEncoder, btoa, String, Array,
     Cc: {
       '@mozilla.org/network/protocol-proxy-service;1': { getService: () => ({
@@ -144,9 +145,12 @@ function session() {
       }) },
     },
     Ci: { nsIProxyInfo: {}, nsICryptoHash: { SHA256: 3 } },
-    ChromeUtils: { importESModule: () => ({ syncTrrPrefs }), generateQI: () => ({}) },
+    ChromeUtils: { importESModule: () => ({ syncTrrPrefs, roadEntry }), generateQI: () => ({}) },
     Services: { prefs },
-  }, ['deriveRoad', 'newProxyInfoFor', 'proxyForHost']);
+  };
+  // The engine answers for a SOCKS record (SessionRoute.js asks it when it builds a proxy info).
+  giveTheEngine(routeScope);
+  const route = load('SessionRoute.js', routeScope, ['deriveRoad', 'newProxyInfoFor', 'proxyForHost']);
   let nextUserContextId = 10;
   const modules = {
     Helper, deriveRoad: route.deriveRoad,

@@ -121,11 +121,16 @@ test('the resolver hook: only the two mode bits, per context, never the name of 
   assert.match(h, /StealthFlagsFollowSession\(\s*const nsACString& aHost, const OriginAttributes& aAttrs,\s*nsIDNSService::DNSFlags aFlags\)/);
   assert.equal((cpp.match(/RouteOfLookup\(aHost, aAttrs, aFlags\)/g) || []).length, 2, 'the hook and StealthLookupGoesToSessionDoH call the one decision');
   assert.equal((cpp.match(/TRRService::Get\(\)/g) || []).length, 1, 'one reading of the TRR service');
-  // The engine's answer for the filter (StealthTrrServerNameGoesToTheExit) is the same decision: it asks RouteOfLookup, and reads no TRR service of its own.
-  const goes = body(cpp, 'bool StealthTrrServerNameGoesToTheExit(', 'nsIDNSService::DNSFlags StealthFlagsFollowSession(');
-  assert.match(goes, /RouteOfLookup\(/);
-  assert.match(goes, /StealthLookupRoute::kTheDoHServer/);
-  assert.doesNotMatch(goes, /TRRService::Get\(\)/);
+  // The resolver answers nothing to the filter of Juggler any more: the function that said whether the DoH server's name goes to the exit
+  // (StealthTrrServerNameGoesToTheExit) is gone, with its own reading of the family of the exit. Juggler asks the one rule of the road
+  // (StealthNameGoesToTheProxy, netwerk/base/StealthRoute.cpp), a pure function of the entry of the road: it reads no pref and no TRR
+  // service, and it answers for the DoH server by the destination `kTheDoHServer` of StealthRouteFor.
+  assert.doesNotMatch(cpp, /StealthTrrServerNameGoesToTheExit/);
+  assert.doesNotMatch(h, /StealthTrrServerNameGoesToTheExit/);
+  const goes = body(read('netwerk/base/StealthRoute.cpp'), 'bool StealthNameGoesToTheProxy(', '}  // namespace mozilla::net');
+  assert.match(goes, /StealthRouteFor\(/);
+  assert.match(goes, /StealthRouteDestination::kTheDoHServer/);
+  assert.doesNotMatch(goes, /TRRService::Get\(\)|StaticPrefs/);
   assert.equal((cpp.match(/StaticPrefs::network_trr_stealth_roads\(\)/g) || []).length, 3, 'RouteOfLookup, the retry hook and the mandatory proxy: no copy of the condition');
   assert.match(h, /bool StealthLookupGoesToSessionDoH\(const nsACString& aHost,\s+const OriginAttributes& aAttrs,\s+nsIDNSService::DNSFlags aFlags\);/);
   // The function the two hooks call applies it to the flags they hold, from the address.

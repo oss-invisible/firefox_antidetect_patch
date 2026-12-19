@@ -739,31 +739,6 @@ TEST(TestStealthSessionResolver, AnExitWithoutIPv4FinishesALookupWithTheIPv6Addr
   EXPECT_EQ(orderedAfter.get(), ordered.get());
 }
 
-// The name of the DoH server goes to the exit when the exit of the context has no IPv4 (StealthTrrServerNameGoesToTheExit): the one rule
-// the CONNECT of the browser and the proxy filter of Juggler ask. It is true for the host of the server of the DoH, compared without
-// case, of a context with a proxy of its own whose exit has no IPv4; false for any other host and for a context whose exit has IPv4.
-// A context with no proxy of its own (no entry, or an entry with no kind of proxy) takes the fact of the launch.
-TEST(TestStealthSessionResolver, TheNameOfTheDohServerGoesToTheExitOnlyWhenTheExitHasNoIPv4)
-{
-  CStringPrefRestorer roads("network.trr.stealth.roads");
-  // Context 3 has an entry with no kind of proxy and no IPv4 (the direct line): an entry of its own that is no proxy.
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "3=v6;6=socks5,name,address,port80,v6;7=socks5,name,address,port80,v4,v6"_ns), NS_OK);
-  nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
-  ASSERT_TRUE(dns);
-  TRRServerURIRestorer serverURI(dns);
-  ASSERT_NS_SUCCEEDED(dns->SetDetectedTrrURI("https://doh.stealth-session.example/dns-query"_ns));
-
-  EXPECT_TRUE(StealthTrrServerNameGoesToTheExit("doh.stealth-session.example"_ns, 6));
-  EXPECT_TRUE(StealthTrrServerNameGoesToTheExit("DOH.stealth-session.example"_ns, 6)) << "compared without case";
-  EXPECT_FALSE(StealthTrrServerNameGoesToTheExit("a.test"_ns, 6)) << "only the server of the DoH";
-  EXPECT_FALSE(StealthTrrServerNameGoesToTheExit("doh.stealth-session.example"_ns, 7)) << "an exit with IPv4";
-  // Context 3 has an entry with no kind of proxy: it has no proxy of its own, so the launch decides.
-  EXPECT_EQ(StealthTrrServerNameGoesToTheExit("doh.stealth-session.example"_ns, 3), !StealthLaunchExitHasIPv4());
-  // The premise of the rows above: the fact of the exit of each context, as the rule reads it.
-  EXPECT_FALSE(StealthContextHasIPv4(6));
-  EXPECT_TRUE(StealthContextHasIPv4(7));
-}
-
 // The hook of nsHostResolver::DetachCallback (STEALTH-HOOK(network/doh)): a lookup of a context whose exit has no IPv6 is made with
 // the family its caller gave, the same family as the lookup of a context that has IPv6, and the cancellation, which
 // nsDNSAsyncRequest::Cancel makes with the flags and the family the lookup was asked with (before the hook), must find the record of
