@@ -276,8 +276,8 @@ OriginAttributes StealthSpeculativeProxyAttributes(const OriginAttributes& aAttr
 // The connection info of a speculative connection through aProxy to the origin of aURI, as nsHttpChannel::BeginConnect and the
 // "Finalize ConnectionInfo flags" of nsHttpChannel.cpp:1245-1263 make it for the request that follows: the same constructor (the proxy,
 // the user name of the URI, the attributes, https or not), anonymous, private, no HTTP/2 when the handler excludes the origin, and
-// HTTP/3 as HttpBaseChannel::Http3Allowed has it for the proxy (allowed behind a SOCKS5 proxy, off behind an HTTP, HTTPS or SOCKS4
-// proxy: "[!h3]" in the key). Behind a proxy Alt-Svc accepts (a SOCKS one) and for an https origin the handler has a mapping for, the
+// HTTP/3 as HttpBaseChannel::Http3Allowed has it for the proxy (allowed behind a SOCKS5 proxy whose road carries UDP, off behind an HTTP, HTTPS, SOCKS4
+// or no-UDP SOCKS5 proxy: "[!h3]" in the key). Behind a proxy Alt-Svc accepts (a SOCKS one) and for an https origin the handler has a mapping for, the
 // connection info is the one of the mapping (the alternate route and the protocol token in the key), as the request takes it. With
 // these the hash key is the one of the request, and it finds the connection. aHandler may be null: no exclusion and no mapping. Null
 // when the URI has no host or port.

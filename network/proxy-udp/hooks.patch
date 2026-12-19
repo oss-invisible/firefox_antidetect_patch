@@ -302,6 +302,28 @@ index 33deecc4b4c4d8e46c2bedf1261aeafd6541b47b..e9b0f9aafa86c911aeec05189bf0a583
    NetAddr mAddr;
    nsCOMPtr<nsIUDPSocketListener> mListener MOZ_GUARDED_BY(mLock);
    nsCOMPtr<nsIUDPSocketSyncListener> mSyncListener;
+diff --git a/netwerk/dns/TRRServiceBase.cpp b/netwerk/dns/TRRServiceBase.cpp
+index 1be5e5cd6d0a090463cd1788a5997011e81dabe5..32b99be1215f1fec57e0a5b7d0e9b913a60d62ba 100644
+--- a/netwerk/dns/TRRServiceBase.cpp
++++ b/netwerk/dns/TRRServiceBase.cpp
+@@ -19,6 +19,8 @@
+ // Put DNSLogging.h at the end to avoid LOG being overwritten by other headers.
+ #include "DNSLogging.h"
+ 
++#include "StealthHttp3Socks.h"  // STEALTH-HOOK(network/proxy-udp)
++
+ #if defined(XP_WIN)
+ #  include <shlobj.h>  // for SHGetSpecialFolderPathA
+ #endif                 // XP_WIN
+@@ -216,7 +218,7 @@ already_AddRefed<nsHttpConnectionInfo> TRRServiceBase::CreateConnInfoHelper(
+   RefPtr<nsHttpConnectionInfo> connInfo = new nsHttpConnectionInfo(
+       host, port, ""_ns, username, proxyInfo, OriginAttributes(), isHttps);
+   bool http2Allowed = !gHttpHandler->IsHttp2Excluded(connInfo);
+-  bool http3Allowed = proxyInfo ? proxyInfo->IsDirect() : true;
++  bool http3Allowed = StealthRoadCarriesHttp3(proxyInfo, proxyInfo ? proxyInfo->IsDirect() : true);  // STEALTH-HOOK(network/proxy-udp)
+ 
+   RefPtr<AltSvcMapping> mapping;
+   if ((http2Allowed || http3Allowed) &&
 diff --git a/netwerk/ipc/PSocketProcess.ipdl b/netwerk/ipc/PSocketProcess.ipdl
 index 6ac1b2cde50a3482216b9130872c4186cbff27e9..1c755121e0e39cc742c8589f9c856100118fae78 100644
 --- a/netwerk/ipc/PSocketProcess.ipdl
@@ -554,6 +576,28 @@ index d3dc6cc989a7bf0369c2de04ec2dd5d27387542a..dd3d7986d19f6f4a99bab765bb3636a4
    NetAddr local;
    local.raw.family = aPeerAddr.raw.family;
    nsresult rv = mSocket->InitWithAddress(&local, nullptr, false, 1);
+diff --git a/netwerk/protocol/http/TRRServiceChannel.cpp b/netwerk/protocol/http/TRRServiceChannel.cpp
+index b3c18cc21bc2bee4a131f38b513646eff80cf4a6..cfba6c89619c6e16cb8ace1ba0640e8b6e96bd65 100644
+--- a/netwerk/protocol/http/TRRServiceChannel.cpp
++++ b/netwerk/protocol/http/TRRServiceChannel.cpp
+@@ -30,6 +30,8 @@
+ #include "nsURLHelper.h"
+ 
+ #include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
++#include "StealthHttp3Socks.h"  // STEALTH-HOOK(network/proxy-udp)
++
+ namespace mozilla::net {
+ 
+ NS_IMPL_ADDREF(TRRServiceChannel)
+@@ -609,7 +611,7 @@ nsresult TRRServiceChannel::SetupTransaction() {
+   bool useNonDirectProxy = mConnectionInfo->ProxyInfo()
+                                ? !mConnectionInfo->ProxyInfo()->IsDirect()
+                                : false;
+-  if (!Http3Allowed() || useNonDirectProxy) {
++  if (!Http3Allowed() || StealthRoadBlocksHttp3(mConnectionInfo->ProxyInfo(), useNonDirectProxy)) {  // STEALTH-HOOK(network/proxy-udp)
+     mCaps |= NS_HTTP_DISALLOW_HTTP3;
+   }
+   if (LoadBeConservative()) {
 diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
 index 388f2aa1be4b4fd0349432adde39ad31733eb9ca..847a35598f2726360bfea29cc754b1321864a9b3 100644
 --- a/netwerk/protocol/http/moz.build
