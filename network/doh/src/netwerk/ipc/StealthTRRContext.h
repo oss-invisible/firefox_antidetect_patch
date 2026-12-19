@@ -104,6 +104,15 @@ OriginAttributes StealthTRRConnectionAttributes(
     nsIChannel* aChannel, const OriginAttributes& aUpstream);
 
 /**
+ * The guard of TRRServiceChannel::Connect, the point where the channel is about to start its transaction and has finished its connection
+ * info: whether the channel only warms the connection of its context (StealthWarmTheDoHOfAContext, netwerk/dns/StealthTRRWarm.h, which
+ * marks it). A marked channel asks the connection manager for a speculative connection with aConnInfo and aCaps, the key and the flags
+ * the transaction of the channel would have connected with, and the caller ends the channel with no transaction. An unmarked channel
+ * (every channel of a lookup) is left to Mozilla's code: false, nothing done. The channel's thread. Defined in netwerk/dns/StealthTRRWarm.cpp.
+ */
+bool StealthTRRWarmConnect(nsIChannel* aChannel, nsHttpConnectionInfo* aConnInfo, uint32_t aCaps);
+
+/**
  * The context of a proxy lookup (ProxyConfigLookup::Create), without a parameter of Mozilla's signatures. The same
  * course as the load info of StealthDocumentChannel.h, one slot for the context of the DoH request that caused the
  * lookup (main thread only):

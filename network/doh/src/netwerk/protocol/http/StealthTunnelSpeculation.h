@@ -44,6 +44,12 @@
  * CONNECT of Mozilla's own null transaction does not, and a proxy that asks for credentials answers 407 and the site is sent nothing.
  * What the site sees must be what it sees behind the same proxy with credentials from a retail Firefox; whether the speculative CONNECT
  * should carry them is decided by a measurement against the retail, not here.
+ * One CONNECT is not left without them: the one to the DoH server (the connection info of the TRR service channel,
+ * nsHttpConnectionInfo::GetIsTrrServiceChannel). The request of the DoH server has no authentication provider to answer a 407
+ * (TRRServiceChannel), so it sends the Proxy-Authorization of its proxy info with its CONNECT up front
+ * (TRRServiceChannel::BeginConnect), and the connection ahead of it (StealthWarmTheDoHOfAContext, netwerk/dns/StealthTRRWarm.h) is that
+ * request's CONNECT made sooner: it carries the same header (RequestHead), or the proxy of a context with credentials would answer it 407
+ * and the lookup would open its own tunnel after all.
  *
  * Not done here: an HTTPS proxy that answers h2 takes the tunnel of a request as a stream (Http2StreamTunnel), and no transaction that
  * is not an nsHttpTransaction opens one (nsHttpConnection::AddTransaction); there the connection to the proxy is made and warmed, and
@@ -53,6 +59,7 @@
 namespace mozilla::net {
 
 class nsHttpConnectionInfo;
+class nsHttpRequestHead;
 class nsHttpResponseHead;
 
 // c0ad2379-11c4-4010-9a0c-041d67225795
@@ -108,6 +115,9 @@ class StealthTunnelSpeculation final : public SpeculativeTransaction {
   // The answer of the proxy to the CONNECT while the tunnel is not up; a null transaction after.
   nsresult WriteSegments(nsAHttpSegmentWriter* aWriter, uint32_t aCount, uint32_t* aCountWritten) override;
 
+  // The head of a null transaction, and for the connection to the DoH server the Proxy-Authorization of its proxy info.
+  const nsHttpRequestHead* RequestHead() override;
+
   StealthTunnelPhase Phase() const { return mPhase; }
 
  private:
@@ -115,6 +125,7 @@ class StealthTunnelSpeculation final : public SpeculativeTransaction {
 
   StealthTunnelPhase mPhase = StealthTunnelPhase::kAwaitingHead;
   StealthTunnelHeadReader mHead;
+  bool mProxyAuthorizationSeeded = false;
 };
 
 // Pure. The speculative transaction that stands for aTrans, or null when aTrans stays what it is: it is already a StealthTunnelSpeculation

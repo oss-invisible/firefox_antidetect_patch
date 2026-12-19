@@ -124,6 +124,22 @@ StealthTunnelSpeculation::StealthTunnelSpeculation(nsHttpConnectionInfo* aConnIn
 
 StealthTunnelSpeculation::~StealthTunnelSpeculation() = default;
 
+const nsHttpRequestHead* StealthTunnelSpeculation::RequestHead() {
+  const nsHttpRequestHead* head = NullHttpTransaction::RequestHead();
+  if (mProxyAuthorizationSeeded || !mRequestHead) {
+    return head;
+  }
+  mProxyAuthorizationSeeded = true;
+  // As TRRServiceChannel::BeginConnect seeds the head of the request of the DoH server: for a tunnel, with the header the proxy info holds.
+  if (mConnectionInfo->GetIsTrrServiceChannel()) {
+    const nsCString& authorization = mConnectionInfo->ProxyAuthorizationHeader();
+    if (!authorization.IsEmpty()) {
+      (void)mRequestHead->SetHeader(nsHttp::Proxy_Authorization, authorization);
+    }
+  }
+  return head;
+}
+
 nsresult StealthTunnelSpeculation::WriteSegments(nsAHttpSegmentWriter* aWriter, uint32_t aCount, uint32_t* aCountWritten) {
   *aCountWritten = 0;
   if (mPhase != StealthTunnelPhase::kAwaitingHead) {

@@ -79,6 +79,8 @@ function fakeService(answer) {
     // file is about, so it is delivered at once and not counted in `calls`.
     declareLaunchUdpRoad() { return Promise.resolve(true); },
     declareContextUdpRoad() { return Promise.resolve(true); },
+    // The connection to the DoH server of a context (nsIJugglerExitReflex.warmTheDoHOfAContext): not what this file is about, nothing to do.
+    warmTheDoHOfAContext() {},
   };
   return { calls, Cc: { [CONTRACT]: { getService: iface => { assert.equal(iface, Ci.nsIJugglerExitReflex); return service; } } } };
 }

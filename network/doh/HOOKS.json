@@ -182,6 +182,14 @@
   "test": "gtest:TestStealthRequestTRRMode.TheTimeoutOfTheDoHRequestOfARecordOfTheSessionIsTheOneOfTheModeTRROnly"
  },
  {
+  "file": "netwerk/dns/TRRService.h",
+  "function": "class TRRService : public TRRServiceBase,",
+  "kind": "add",
+  "form": "member",
+  "line": "  friend struct StealthTRRWarmAccess;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthTRRWarm.TheMarkedChannelOnlyWarmsItsConnectionAndMakesNoTransaction"
+ },
+ {
   "file": "netwerk/dns/moz.build",
   "function": "EXPORTS.mozilla.net += [",
   "kind": "add",
@@ -191,11 +199,27 @@
  },
  {
   "file": "netwerk/dns/moz.build",
+  "function": "EXPORTS.mozilla.net += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "EXPORTS.mozilla.net += [\"StealthTRRWarm.h\"]  # STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthTRRWarm.TheMarkedChannelOnlyWarmsItsConnectionAndMakesNoTransaction"
+ },
+ {
+  "file": "netwerk/dns/moz.build",
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"StealthRequestTRRMode.cpp\", \"StealthSessionResolver.cpp\", \"StealthTRRRequest.cpp\"]  # STEALTH-HOOK(network/doh)",
   "test": "gtest:TestStealthTRRContext.TheRequestOfAContextGivesItsChannelTheContext"
+ },
+ {
+  "file": "netwerk/dns/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"StealthTRRWarm.cpp\"]  # STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthTRRWarm.TheMarkedChannelOnlyWarmsItsConnectionAndMakesNoTransaction"
  },
  {
   "file": "netwerk/dns/nsDNSService2.cpp",
@@ -507,6 +531,14 @@
   "line": "                               StealthTRRConnectionAttributes(this, OriginAttributes()));  // STEALTH-HOOK(network/doh)",
   "removed": "                               OriginAttributes());",
   "test": "gtest:TestStealthTRRContext.TheConnectionInfoOfAChannelCarriesTheContextOfItsLoadInfo"
+ },
+ {
+  "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
+  "function": "nsresult TRRServiceChannel::Connect() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthTRRWarmConnect(this, mConnectionInfo, mCaps)) return NS_BINDING_ABORTED;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthTRRWarm.TheMarkedChannelOnlyWarmsItsConnectionAndMakesNoTransaction"
  },
  {
   "file": "netwerk/protocol/http/moz.build",

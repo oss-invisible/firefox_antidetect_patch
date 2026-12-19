@@ -63,7 +63,10 @@
  * socket to an HTTP or HTTPS proxy is no longer refused for the address of the proxy (the peer of that socket is the proxy, not the
  * site), and a tunnel whose resolved literal is a local address drops, as a connection with no proxy to that address does. A SOCKS
  * socket keeps the flag where its address is the site's; behind a SOCKS proxy that is sent the name it has no address, and gets none
- * (StealthConnectDisablesRfc1918). allow1918 is never raised for anyone.
+ * (StealthConnectDisablesRfc1918). allow1918 is raised for one speculative connection:
+ * the one that warms the connection of a context to the DoH server (StealthWarmTheDoHOfAContext, netwerk/dns/StealthTRRWarm.h). No page
+ * asks for it, and it is the connection the first lookup of the context makes, which no ban stops (DnsAndConnectSocket::Claim raises it
+ * the same way for a speculative connection a transaction claims). Every other speculative connection keeps the ban.
  */
 
 class nsIChannel;

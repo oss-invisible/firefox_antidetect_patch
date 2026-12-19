@@ -127,6 +127,7 @@ function session({ engine = 'present' } = {}) {
     observeContextExit() { return Promise.resolve(false); },
     declareLaunchUdpRoad() { return Promise.resolve(true); },
     declareContextUdpRoad() { return Promise.resolve(true); },
+    warmTheDoHOfAContext() {},
   });
   const routeScope = {
     Math, TextEncoder, btoa, String, Array,
