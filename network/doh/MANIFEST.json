@@ -116,7 +116,7 @@
   "juggler/tests/no_ping_leaves_before_the_session_proxy_is_decided.test.mjs": "7daf549e81ec86845f7ba66a3b73ce2527b394160b2d58dfb98bf92e4bcf7894",
   "juggler/tests/parental_controls_are_declared_off_where_the_os_is_read.test.mjs": "68724d9e1767267cf850ddf9c362eb7754962263da3309035489972a61438bc8",
   "juggler/tests/proxy_info_leaves_name_resolution_to_the_browser.test.mjs": "c17c0b33935c27e8dedf88ef00a9c2209616b205d547cb3dc87a07b2fead5c06",
-  "juggler/tests/the_connect_of_a_proxied_tunnel_names_the_address_the_browser_resolved.test.mjs": "245e657d9f47071af7a53a9ff0e92e66995a8060485c4a9334b68af68a956de3",
+  "juggler/tests/the_connect_of_a_proxied_tunnel_names_the_address_the_browser_resolved.test.mjs": "804cbb8b557f05a25bc2b98358e82333fd274ff9a20837925ded0caaab8992af",
   "juggler/tests/the_doh_name_of_an_exit_without_ipv4_is_left_to_the_exit.test.mjs": "c872957fdd2904e3f1ccca70b46e5edfbba9fefa3d95200694774fa7419500bd",
   "juggler/tests/the_mode_of_a_request_is_read_where_mozilla_reads_it.test.mjs": "25b9980ef79109e6eb6cd7fc801503b1429b42dc82ee2e6e360d70bed9f19db6",
   "juggler/tests/trr_connection_info_is_not_cached_in_this_build.test.mjs": "a0b496055e7bc2a146a1f4fcbba2266acf5e802ffdb2727fec7cda2c61c19b2e",

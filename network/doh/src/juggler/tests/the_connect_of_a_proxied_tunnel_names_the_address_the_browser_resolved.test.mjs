@@ -133,12 +133,28 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   const sock = read(`${HTTP}DnsAndConnectSocket.cpp`);
   assert.match(sock, /GetFlagsFromTRRMode\(NS_HTTP_TRR_MODE_FROM_FLAGS\(mCaps\)\)/);
   assert.match(sock, /dnsFlags \|= nsIDNSService::RESOLVE_IGNORE_SOCKS_DNS;/);
+  // The route of the connection is taken once, in Start, before the lookup is asked for: the road of the user context of the connection info
+  // for its destination (StealthRouteOfConnection), kept for the answer even if the registry changes while the lookup runs.
+  assert.match(start, /mRoute = StealthRouteOfConnection\(mCi\);[\s\S]*AsyncResolveNative\(/);
+  assert.equal(impl.match(/mRoute = /g).length, 1, 'the route of the lookup is taken in one place');
   // The answer is the literal of the connection info; an answer without an address, or an error, settles nothing and the transaction ends.
   const done = body(impl, 'StealthConnectLookup::OnLookupComplete(');
-  // The address is the first of the record, in its order, of a family the exit of the context has (StealthContextHasIPv4 and StealthContextHasIPv6, read with the
-  // user context of the connection info); the gtest runs it on records of both families.
-  assert.match(done, /const uint32_t contextId = mCi->GetOriginAttributes\(\)\.mUserContextId;/);
-  assert.match(done, /ChooseConnectAddress\(addrRecord, StealthContextHasIPv4\(contextId\), StealthContextHasIPv6\(contextId\), host\)/);
+  // The address is the first of the record, in its order, of a family the road of the connection gives (mAddressV4 and mAddressV6 of the route
+  // taken at the start); where the road sends the name to the proxy the answer is not used and the CONNECT names the origin. The answer reads
+  // nothing else: no road, no registry, no exit family of its own. The gtest runs it on records of both families.
+  assert.match(done, /if \(NS_SUCCEEDED\(rv\) && !mRoute\.mNameToProxy\) \{/);
+  assert.match(done, /ChooseConnectAddress\(addrRecord, mRoute\.mAddressV4, mRoute\.mAddressV6, host\)/);
+  assert.doesNotMatch(done, /StealthRouteOfConnection|StealthRoadOf|StealthContextHas|GetOriginAttributes/);
+  // The route of a connection is read with the user context of its connection info: the road of that context in the registry, and with no road
+  // (or a malformed registry) the families of the exit of the context (StealthContextHasIPv4 and StealthContextHasIPv6). The families of the route
+  // are those of its road (StealthRouteFor).
+  const route = body(impl, 'StealthRoute StealthRouteOfConnection(');
+  assert.match(route, /const uint32_t contextId = aCi->GetOriginAttributes\(\)\.mUserContextId;/);
+  assert.match(route, /StealthRoadOf\(contextId, nullptr, &malformed\);\s+if \(found\) \{\s+return StealthRouteFor\(\*found, destination\);/);
+  assert.match(route, /road\.mV4 = StealthContextHasIPv4\(contextId\);\s+road\.mV6 = StealthContextHasIPv6\(contextId\);/);
+  const routeFor = body(read('netwerk/base/StealthRoute.cpp'), 'StealthRoute StealthRouteFor(');
+  assert.match(routeFor, /route\.mAddressV4 = [^;]*aRoad\.mV4;/);
+  assert.match(routeFor, /route\.mAddressV6 = [^;]*aRoad\.mV6;/);
   const choose = body(impl, 'nsresult ChooseConnectAddress(');
   // The rule is not here: ChooseConnectAddress takes the address by StealthNextAddrOfTheExit, which the UDP peer of HTTP/3 uses too, and
   // gives the refusal as it is and any other failure as a name that does not resolve.
