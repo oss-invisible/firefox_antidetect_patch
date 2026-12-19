@@ -29,7 +29,7 @@ preemptive Basic `Proxy-Authorization` for the DoH CONNECT, and an isolation key
 
 ## The popups of the browser window
 
-Juggler closes no popup of the browser window (`TargetRegistry.ensureContextMenuClosed` and its callers are gone): the door of the mouse and of the wheel does the rollup of an open popup, as the platform's own window procedure does (folder automation/input). `PageHandler` takes an event id 0 from the door as "nothing was sent": a press the door consumed is answered `{}` at once, with no gesture watcher, no landing wait and no ack wait, the release that follows is still sent and awaited, and a wheel the door consumes (`jugglerRollupForWheel`) is not sent. Tests (node): `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`, `a_wheel_a_popup_consumed_is_not_sent.test.mjs`, `a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`, `a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs`.
+Juggler closes no popup of the browser window (`TargetRegistry.ensureContextMenuClosed` and its callers are gone): the door of the mouse and of the wheel does the rollup of an open popup, as the platform's own window procedure does (folder automation/input). `PageHandler` takes an event id 0 from the door as "nothing was sent": a press the door consumed is answered `{}` at once, with no gesture watcher, no landing wait and no ack wait, the release that follows is still sent and awaited, and a wheel the door consumes (`jugglerRollupForWheel`) is not sent. A release waits for the ack of the press that arrived before it, never for a press that waits behind it: the press makes its record (promise, settle, rollup watch) on arrival, in order, before any await, the release takes the record of the press that arrived before it and detaches it, and every end of the press settles its own record; so a double click sent at once never stands still at the gate. Keys, insertText and the wheel wait for nothing written by a later event. Tests (node): `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`, `a_wheel_a_popup_consumed_is_not_sent.test.mjs`, `a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`, `a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs`, `a_release_waits_for_its_own_press_never_for_one_that_waits_behind_it.test.mjs`.
 
 ## What a page and a context own
 
@@ -128,10 +128,12 @@ Tests (node, no browser): `juggler/tests/content_mux.test.mjs`, `content_mux_fra
 - `juggler/screencast/nsIScreencastService.idl`
 - `juggler/screencast/nsScreencastService.cpp`
 - `juggler/screencast/nsScreencastService.h`
+- `juggler/tests/_arrival.mjs`
 - `juggler/tests/_content_main.mjs`
 - `juggler/tests/_engine.mjs`
 - `juggler/tests/a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`
 - `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`
+- `juggler/tests/a_release_waits_for_its_own_press_never_for_one_that_waits_behind_it.test.mjs`
 - `juggler/tests/a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs`
 - `juggler/tests/a_wheel_a_popup_consumed_is_not_sent.test.mjs`
 - `juggler/tests/bfcache_for_each_root.test.mjs`
