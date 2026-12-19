@@ -993,5 +993,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@c12e1b3035e55735c819dbcd103b2d5a9d75db78",
   "pr": "oss-invisible/firefox_antidetect_patch#135",
   "added": "2026-12-19"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_regressions_rounds.py::test_a_row_the_core_under_test_renamed_runs_under_its_new_name_in_the_gate",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the gate's step of the core's regression tests ran each row of the core main's registry under its name there and did not follow the rows the core under test renamed (its own registry's `replaced`), which the verdict judges by their new names: four `ERROR: not found` in candidate 50440682521 and gate-only 50449689692",
+  "fix": "oss-invisible/firefox_antidetect_patch@da543969247fb164095be8bd0fe3616c518de5fb",
+  "pr": "oss-invisible/firefox_antidetect_patch#136",
+  "added": "2026-12-19"
  }
 ]
