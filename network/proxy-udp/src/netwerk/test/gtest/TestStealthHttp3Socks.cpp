@@ -6,7 +6,9 @@
 //
 // HTTP/3 through a SOCKS5 proxy: each function is the truth table of the Mozilla statement it wraps, with the SOCKS5 term added
 // (StealthHttp3Socks.h). The control of every case is the same call with a proxy that is not SOCKS5 (HTTP, SOCKS4) or with no proxy at
-// all, where the answer is Mozilla's own. The proxy infos come from the proxy service, as the session's filter makes them.
+// all, where the answer is Mozilla's own. The proxy infos come from the proxy service, as the session's filter makes them: a SOCKS5 proxy
+// of a road whose UDP is whole has nsIProxyInfo::CARRIES_COHERENT_UDP ("Whole"), one of a road with no UDP has no flag ("NoUdp"), and HTTP/3
+// goes behind the first only (StealthRoadCarriesHttp3); for DoH the same predicate answers in the two hooks of the TRR service.
 
 #include "gtest/gtest.h"
 
@@ -26,6 +28,8 @@
 
 namespace mozilla::net {
 namespace {
+
+const uint32_t kWhole = nsIProxyInfo::CARRIES_COHERENT_UDP;
 
 // Holds what a test makes for as long as the test runs, so that the functions are given plain pointers.
 struct Kit {
@@ -68,10 +72,41 @@ TEST(StealthNsProxyInfoKinds, IsSOCKS5IsTrueForSocksAndSocks5Only)
   EXPECT_FALSE(k.Proxy("https")->IsSOCKS5());
 }
 
+TEST(StealthHttp3Socks, RoadCarriesHttp3OnlyWhenTheSocks5ProxyCarriesCoherentUdp)
+{
+  Kit k;
+  EXPECT_TRUE(StealthRoadCarriesHttp3(k.Proxy("socks", kWhole), false));
+  EXPECT_FALSE(StealthRoadCarriesHttp3(k.Proxy("socks"), false)) << "a road with no UDP does not carry HTTP/3";
+  EXPECT_FALSE(StealthRoadCarriesHttp3(k.Proxy("socks"), true)) << "Mozilla's answer does not turn it back on behind SOCKS5";
+  // The controls: whatever is not a SOCKS5 proxy keeps Mozilla's answer, flag or not.
+  EXPECT_TRUE(StealthRoadCarriesHttp3(nullptr, true));
+  EXPECT_FALSE(StealthRoadCarriesHttp3(nullptr, false));
+  EXPECT_TRUE(StealthRoadCarriesHttp3(k.Proxy("http"), true));
+  EXPECT_FALSE(StealthRoadCarriesHttp3(k.Proxy("http", kWhole), false));
+  EXPECT_FALSE(StealthRoadCarriesHttp3(k.Proxy("socks4", kWhole), false));
+}
+
+// TRRServiceChannel::SetupTransaction sets NS_HTTP_DISALLOW_HTTP3 for a connection info "behind a proxy that is not direct": with the
+// statement's own `useNonDirectProxy` as Mozilla's answer, the DoH channel is blocked behind a SOCKS5 proxy with no UDP and not behind
+// one that carries it. TRRServiceBase::CreateConnInfoHelper reads the same predicate (TestStealthConnectTarget.cpp).
+TEST(StealthHttp3Socks, TheDoHChannelIsNotBlockedFromHttp3BehindARoadThatCarriesIt)
+{
+  Kit k;
+  auto blocked = [](nsProxyInfo* aPi) { return StealthRoadBlocksHttp3(aPi, aPi ? !aPi->IsDirect() : false); };
+  EXPECT_FALSE(blocked(k.Proxy("socks", kWhole)));
+  EXPECT_TRUE(blocked(k.Proxy("socks"))) << "no UDP on the road: HTTP/3 is not allowed";
+  // The controls: Mozilla's own answer for every other proxy.
+  EXPECT_FALSE(blocked(nullptr));
+  EXPECT_FALSE(blocked(k.Proxy("direct")));
+  EXPECT_TRUE(blocked(k.Proxy("http")));
+  EXPECT_TRUE(blocked(k.Proxy("socks4", kWhole)));
+}
+
 TEST(StealthHttp3Socks, ProxyAllowsHttp3)
 {
   Kit k;
-  EXPECT_TRUE(StealthProxyAllowsHttp3(k.Proxy("socks"), false));
+  EXPECT_TRUE(StealthProxyAllowsHttp3(k.Proxy("socks", kWhole), false));
+  EXPECT_FALSE(StealthProxyAllowsHttp3(k.Proxy("socks"), false)) << "a road with no UDP: the h3 alt-svc is ignored";
   // Mozilla's own answer (direct, an HTTP/3 proxy, no proxy info) is never turned off.
   EXPECT_TRUE(StealthProxyAllowsHttp3(k.Proxy("http"), true));
   EXPECT_TRUE(StealthProxyAllowsHttp3(nullptr, true));
@@ -84,9 +119,10 @@ TEST(StealthHttp3Socks, ProxyAllowsHttp3)
 TEST(StealthHttp3Socks, Http3ThroughSocks5)
 {
   Kit k;
-  EXPECT_TRUE(StealthHttp3ThroughSocks5(k.Conn(k.Proxy("socks"), true), false));
+  EXPECT_TRUE(StealthHttp3ThroughSocks5(k.Conn(k.Proxy("socks", kWhole), true), false));
+  EXPECT_FALSE(StealthHttp3ThroughSocks5(k.Conn(k.Proxy("socks"), true), false)) << "a road with no UDP";
   // HTTP/3 only: an HTTP/2 connection through the same proxy is not HTTP/3.
-  EXPECT_FALSE(StealthHttp3ThroughSocks5(k.Conn(k.Proxy("socks"), false), false));
+  EXPECT_FALSE(StealthHttp3ThroughSocks5(k.Conn(k.Proxy("socks", kWhole), false), false));
   EXPECT_FALSE(StealthHttp3ThroughSocks5(k.Conn(k.Proxy("http"), true), false));
   EXPECT_FALSE(StealthHttp3ThroughSocks5(k.Conn(k.Proxy("socks4"), true), false));
   // Mozilla's answer (an HTTP/3 proxy connection) stays.
@@ -106,7 +142,8 @@ TEST(StealthHttp3Socks, SocksResolvesHost)
 TEST(StealthHttp3Socks, UseNsprForSocksUdp)
 {
   Kit k;
-  EXPECT_TRUE(StealthUseNsprForSocksUdp(k.Conn(k.Proxy("socks"), true), false));
+  EXPECT_TRUE(StealthUseNsprForSocksUdp(k.Conn(k.Proxy("socks", kWhole), true), false));
+  EXPECT_FALSE(StealthUseNsprForSocksUdp(k.Conn(k.Proxy("socks"), true), false)) << "a road with no UDP";
   EXPECT_TRUE(StealthUseNsprForSocksUdp(k.Conn(nullptr, true), true)) << "the pref or the tunnel";
   EXPECT_FALSE(StealthUseNsprForSocksUdp(k.Conn(k.Proxy("http"), true), false));
   EXPECT_FALSE(StealthUseNsprForSocksUdp(k.Conn(nullptr, true), false));
@@ -115,9 +152,10 @@ TEST(StealthHttp3Socks, UseNsprForSocksUdp)
 TEST(StealthHttp3Socks, SocksProxyIsHttp3Capable)
 {
   Kit k;
-  nsProxyInfo* socks = k.Proxy("socks");
+  nsProxyInfo* socks = k.Proxy("socks", kWhole);
   nsProxyInfo* http = k.Proxy("http");
   EXPECT_TRUE(StealthSocksProxyIsHttp3Capable(socks, false));
+  EXPECT_FALSE(StealthSocksProxyIsHttp3Capable(k.Proxy("socks"), false)) << "a road with no UDP";
   EXPECT_TRUE(StealthSocksProxyIsHttp3Capable(http, true)) << "an HTTP/3 proxy (Mozilla's answer)";
   EXPECT_FALSE(StealthSocksProxyIsHttp3Capable(http, false));
   EXPECT_FALSE(StealthSocksProxyIsHttp3Capable(nullptr, false));
@@ -130,7 +168,8 @@ TEST(StealthHttp3Socks, SocksProxyOfUdpSocketFailed)
   nsCOMPtr<nsIUDPSocket> opened = do_CreateInstance("@mozilla.org/network/udp-socket;1");
   ASSERT_TRUE(opened);
   ASSERT_TRUE(NS_SUCCEEDED(opened->Init(0, true, nsContentUtils::GetSystemPrincipal(), true, 1)));
-  nsHttpConnectionInfo* socks = k.Conn(k.Proxy("socks"), true);
+  nsHttpConnectionInfo* socks = k.Conn(k.Proxy("socks", kWhole), true);
+  nsHttpConnectionInfo* noUdp = k.Conn(k.Proxy("socks"), true);
   nsHttpConnectionInfo* http = k.Conn(k.Proxy("http"), true);
   EXPECT_TRUE(StealthSocksProxyOfUdpSocketFailed(socks, opened, false)) << "an opened socket refuses its proxy";
   // The controls: inside a tunnel, through a proxy that is not SOCKS5, with no proxy, nothing is asked of the socket.
@@ -141,6 +180,8 @@ TEST(StealthHttp3Socks, SocksProxyOfUdpSocketFailed)
   nsCOMPtr<nsIUDPSocket> fresh = do_CreateInstance("@mozilla.org/network/udp-socket;1");
   ASSERT_TRUE(fresh);
   EXPECT_FALSE(StealthSocksProxyOfUdpSocketFailed(socks, fresh, false));
+  // A connection behind a road with no UDP is not HTTP/3 and never gets here; if it did it must not leave direct: it fails, fresh socket or not.
+  EXPECT_TRUE(StealthSocksProxyOfUdpSocketFailed(noUdp, fresh, false));
   opened->Close();
   fresh->Close();
 }

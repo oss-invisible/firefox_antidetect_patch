@@ -621,8 +621,8 @@ already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionInfo(nsIURI* 
   RefPtr<nsHttpConnectionInfo> ci =
       new nsHttpConnectionInfo(host, port, ""_ns, username, aProxy, aAttributes, aURI->SchemeIs("https"));
 
-  // HTTP/3 as HttpBaseChannel::Http3Allowed has it for the proxy (HttpBaseChannel.cpp:6752-6761, the same predicate: only a SOCKS5 proxy,
-  // or none, lets it through); the channel sets NS_HTTP_DISALLOW_HTTP3 otherwise (nsHttpChannel.cpp:8255-8258), which is
+  // HTTP/3 as HttpBaseChannel::Http3Allowed has it for the proxy (HttpBaseChannel.cpp:6752-6761, the same predicate: only a SOCKS5 proxy
+  // that carries UDP, or none, lets it through); the channel sets NS_HTTP_DISALLOW_HTTP3 otherwise (nsHttpChannel.cpp:8255-8258), which is
   // Http3Policy::Disabled and "[!h3]" in the key.
   const bool http3 = StealthSocksProxyIsHttp3Capable(aProxy, aProxy->IsHttp3Proxy());
 

@@ -29,6 +29,7 @@
 #include "StealthRoute.h"
 #include "StealthTunnelSpeculation.h"
 #include "TRRService.h"
+#include "TRRServiceBase.h"
 #include "mozilla/BasePrincipal.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/OriginAttributes.h"
@@ -1021,11 +1022,14 @@ struct ProxyKind {
   // road, not by the type of its proxy info. The roads accept addresses, so an HTTP or HTTPS proxy holds a name even there and a SOCKS proxy
   // does not hold it (a SOCKS road that sends the name is ASocks5ProxyOnARoadThatSendsTheNameIsHeldForTheLookup's).
   const char* mRoad;
+  // The flags of the proxy info the session makes for the road: a SOCKS5 road whose UDP is whole carries CARRIES_COHERENT_UDP, and only
+  // then is HTTP/3 allowed behind it (StealthRoadCarriesHttp3); the other kinds have no flag.
+  uint32_t mFlags;
 };
-const ProxyKind kProxyKinds[] = {{"http", false, true, "0=http,name,address,port80,v4"},
-                                 {"https", false, true, "0=http,name,address,port80,v4"},
-                                 {"socks", true, false, "0=socks5,name,address,port80,v4"},
-                                 {"socks4", false, false, "0=socks4,v4"}};
+const ProxyKind kProxyKinds[] = {{"http", false, true, "0=http,name,address,port80,v4", 0},
+                                 {"https", false, true, "0=http,name,address,port80,v4", 0},
+                                 {"socks", true, false, "0=socks5,name,address,port80,v4", nsIProxyInfo::CARRIES_COHERENT_UDP},
+                                 {"socks4", false, false, "0=socks4,v4", 0}};
 
 // StealthConnectNeedsTarget for a connection through a proxy of this kind, with the road the registry holds for it.
 bool NeedsTargetOn(const ProxyKind& aKind, nsHttpConnectionInfo* aCi) {
@@ -1049,9 +1053,9 @@ TEST(StealthConnectTarget, OnlyAnHttpHttpsOrSocksProxyIsTheExitOfASpeculativeCon
 {
   Kit k;
   for (const ProxyKind& kind : kProxyKinds) {
-    EXPECT_TRUE(StealthSpeculativeProxyConnects(k.Proxy(kind.mType), NS_OK)) << kind.mType;
+    EXPECT_TRUE(StealthSpeculativeProxyConnects(k.Proxy(kind.mType, "gw.test", kind.mFlags), NS_OK)) << kind.mType;
     // The same proxy after a failed answer of the proxy service is no proxy.
-    EXPECT_FALSE(StealthSpeculativeProxyConnects(k.Proxy(kind.mType), NS_ERROR_FAILURE)) << kind.mType;
+    EXPECT_FALSE(StealthSpeculativeProxyConnects(k.Proxy(kind.mType, "gw.test", kind.mFlags), NS_ERROR_FAILURE)) << kind.mType;
   }
   // The controls: no proxy, a "direct" one, and a MASQUE proxy (HTTP/3: its tunnel is another one) are connections Mozilla's code handles.
   EXPECT_FALSE(StealthSpeculativeProxyConnects(nullptr, NS_OK));
@@ -1067,7 +1071,7 @@ TEST(StealthConnectTarget, ASpeculativeConnectionThroughAProxyHasTheProxyAndTheH
   Kit k;
   nsCOMPtr<nsIURI> uri = UriOf("https://origin.test/");
   for (const ProxyKind& kind : kProxyKinds) {
-    nsProxyInfo* proxy = k.Proxy(kind.mType);
+    nsProxyInfo* proxy = k.Proxy(kind.mType, "gw.test", kind.mFlags);
     ASSERT_TRUE(proxy);
     for (bool anonymous : {false, true}) {
       RefPtr<nsHttpConnectionInfo> ci = StealthSpeculativeConnectionInfo(uri, proxy, OriginAttributes(), anonymous, nullptr);
@@ -1095,8 +1099,11 @@ TEST(StealthConnectTarget, ASpeculativeConnectionThroughAProxyHasTheProxyAndTheH
                "PS.........[tlsflags0x00000000]origin.test:443 (http:gw.test:8080)[:][!h3]");
   EXPECT_STREQ(KeyOf(StealthSpeculativeConnectionInfo(uri, k.Proxy("https"), OriginAttributes(), true, nullptr)).get(),
                "TSA........[tlsflags0x00000000]origin.test:443 (https:gw.test:8080)[:][!h3]");
-  EXPECT_STREQ(KeyOf(StealthSpeculativeConnectionInfo(uri, k.Proxy("socks"), OriginAttributes(), false, nullptr)).get(),
+  EXPECT_STREQ(KeyOf(StealthSpeculativeConnectionInfo(uri, k.Proxy("socks", "gw.test", nsIProxyInfo::CARRIES_COHERENT_UDP), OriginAttributes(), false, nullptr)).get(),
                ".S.........[tlsflags0x00000000]origin.test:443 (socks:gw.test:8080)[:]");
+  // The same SOCKS5 proxy of a road with no UDP: HTTP/3 is not allowed behind it.
+  EXPECT_STREQ(KeyOf(StealthSpeculativeConnectionInfo(uri, k.Proxy("socks"), OriginAttributes(), false, nullptr)).get(),
+               ".S.........[tlsflags0x00000000]origin.test:443 (socks:gw.test:8080)[:][!h3]");
   EXPECT_STREQ(KeyOf(StealthSpeculativeConnectionInfo(uri, k.Proxy("socks4"), OriginAttributes(), true, nullptr)).get(),
                ".SA........[tlsflags0x00000000]origin.test:443 (socks4:gw.test:8080)[:][!h3]");
 }
@@ -1170,7 +1177,7 @@ TEST(StealthConnectTarget, TheChannelOfASpeculativeConnectionGivesTheConnectionI
   nsCOMPtr<nsIChannel> named = SpeculativeChannelTo("https://origin.test/");
   nsCOMPtr<nsIChannel> literal = SpeculativeChannelTo("https://198.51.100.4/");
   for (const ProxyKind& kind : kProxyKinds) {
-    nsProxyInfo* proxy = k.Proxy(kind.mType);
+    nsProxyInfo* proxy = k.Proxy(kind.mType, "gw.test", kind.mFlags);
     ASSERT_TRUE(proxy);
     // A name: through an HTTP or HTTPS proxy a tunnel the guard holds for the lookup, through a SOCKS proxy the connection the socket
     // transport resolves. The key is the one of the request, and the proxy is the proxy.
@@ -1199,7 +1206,7 @@ TEST(StealthConnectTarget, TheChannelOfASpeculativeConnectionGivesTheConnectionI
     if (kind.mHttpProxy) {
       continue;
     }
-    nsProxyInfo* proxy = k.Proxy(kind.mType);
+    nsProxyInfo* proxy = k.Proxy(kind.mType, "gw.test", kind.mFlags);
     RefPtr<nsHttpConnectionInfo> ci = StealthSpeculativeConnectionOfTheProxy(plainText, proxy, NS_OK, nullptr, none);
     ASSERT_TRUE(ci.get()) << kind.mType;
     EXPECT_EQ(ci->ProxyInfo(), proxy) << kind.mType;
@@ -1213,7 +1220,7 @@ TEST(StealthConnectTarget, TheChannelOfASpeculativeConnectionGivesTheConnectionI
   }
   EXPECT_STREQ(KeyOf(StealthSpeculativeConnectionOfTheProxy(literal, k.Proxy("http"), NS_OK, nullptr, none)).get(),
                "PS.........[tlsflags0x00000000]198.51.100.4:443 (http:gw.test:8080)[:][!h3]");
-  EXPECT_STREQ(KeyOf(StealthSpeculativeConnectionOfTheProxy(literal, k.Proxy("socks"), NS_OK, nullptr, none)).get(),
+  EXPECT_STREQ(KeyOf(StealthSpeculativeConnectionOfTheProxy(literal, k.Proxy("socks", "gw.test", nsIProxyInfo::CARRIES_COHERENT_UDP), NS_OK, nullptr, none)).get(),
                ".S.........[tlsflags0x00000000]198.51.100.4:443 (socks:gw.test:8080)[:]");
 }
 
@@ -1228,9 +1235,9 @@ TEST(StealthConnectTarget, ASpeculativeConnectionBehindASocksProxyTakesTheAltSvc
   ASSERT_TRUE(mapping.get()) << "the cache of the handler holds no mapping for alt.test";
   nsCOMPtr<nsIURI> uri = UriOf("https://alt.test/");
 
-  // SOCKS5: HttpBaseChannel::Http3Allowed is true, so the request takes the HTTP/3 mapping (the alternate route and the token in the
-  // key), and so does the speculative connection, with the proxy.
-  nsProxyInfo* socks5 = k.Proxy("socks");
+  // SOCKS5 of a road whose UDP is whole: HttpBaseChannel::Http3Allowed is true, so the request takes the HTTP/3 mapping (the alternate
+  // route and the token in the key), and so does the speculative connection, with the proxy.
+  nsProxyInfo* socks5 = k.Proxy("socks", "gw.test", nsIProxyInfo::CARRIES_COHERENT_UDP);
   ASSERT_TRUE(socks5);
   for (bool anonymous : {false, true}) {
     RefPtr<nsHttpConnectionInfo> ci = StealthSpeculativeConnectionInfo(uri, socks5, OriginAttributes(), anonymous, gHttpHandler);
@@ -1266,6 +1273,55 @@ TEST(StealthConnectTarget, ASpeculativeConnectionBehindASocksProxyTakesTheAltSvc
     EXPECT_FALSE(ci->IsHttp3()) << type;
     EXPECT_TRUE(ci->HashKey().Equals(TheRequestsConnectionInfo(proxy, "alt.test", -1, "", OriginAttributes(), false, false)->HashKey()))
         << ci->HashKey().get();
+  }
+}
+
+namespace {
+// TRRServiceBase is concrete but for four functions (the three of the DoH service and OnProxyConfigChanged of its callback); this one gives the helper that makes the connection info of the DoH server a
+// public door, and nothing else.
+class TheTRRServiceBase final : public TRRServiceBase {
+ public:
+  using TRRServiceBase::CreateConnInfoHelper;
+  void GetURI(nsACString& aResult) override { aResult.Truncate(); }
+
+ private:
+  ~TheTRRServiceBase() = default;
+  bool MaybeSetPrivateURI(const nsACString&) override { return false; }
+  void ReadEtcHostsFile() override {}
+  NS_IMETHOD OnProxyConfigChanged() override { return NS_OK; }
+};
+}  // namespace
+
+// Red on the old code (5129f214ab): TRRServiceBase::CreateConnInfoHelper allowed HTTP/3 for the DoH server behind a direct proxy or none
+// only (`proxyInfo ? proxyInfo->IsDirect() : true`, TRRServiceBase.cpp), so behind the SOCKS5 proxy of a road whose UDP is whole the
+// mapping was asked for HTTP/3 not allowed and the connection info was not HTTP/3: the first assertion fails there. The DoH server goes
+// the way the page goes (HttpBaseChannel::Http3Allowed). Behind a road with no UDP (no flag) HTTP/3 is not allowed for DoH either. The
+// controls: no proxy, which is Mozilla's answer (allowed), and the HTTP, HTTPS and SOCKS4 proxies, which Alt-Svc does not accept.
+TEST(StealthConnectTarget, TheDoHServerHasHttp3BehindASocks5RoadThatCarriesUdpOnly)
+{
+  EnsureTheHttpHandler();
+  BoolPrefGuard http3("network.http.http3.enable", true);
+  Kit k;
+  AltSvcOfTheOrigin altSvc("trr-alt.test", 443, 8443);
+  nsCOMPtr<nsIURI> uri = UriOf("https://trr-alt.test/");
+  RefPtr<TheTRRServiceBase> base = new TheTRRServiceBase();
+
+  RefPtr<nsHttpConnectionInfo> whole = base->CreateConnInfoHelper(uri, k.Proxy("socks", "gw.test", nsIProxyInfo::CARRIES_COHERENT_UDP));
+  ASSERT_TRUE(whole.get());
+  EXPECT_TRUE(whole->IsHttp3()) << whole->HashKey().get();
+
+  RefPtr<nsHttpConnectionInfo> none = base->CreateConnInfoHelper(uri, k.Proxy("socks"));
+  ASSERT_TRUE(none.get());
+  EXPECT_FALSE(none->IsHttp3()) << none->HashKey().get();
+
+  RefPtr<nsHttpConnectionInfo> direct = base->CreateConnInfoHelper(uri, nullptr);
+  ASSERT_TRUE(direct.get());
+  EXPECT_TRUE(direct->IsHttp3()) << direct->HashKey().get();
+
+  for (const char* type : {"http", "https", "socks4"}) {
+    RefPtr<nsHttpConnectionInfo> ci = base->CreateConnInfoHelper(uri, k.Proxy(type));
+    ASSERT_TRUE(ci.get()) << type;
+    EXPECT_FALSE(ci->IsHttp3()) << type;
   }
 }
 
@@ -2263,11 +2319,11 @@ struct HappyEyeballsProxy {
   bool mHttp3Allowed;  // HttpBaseChannel::Http3Allowed behind this proxy (a SOCKS5 proxy only)
 };
 const HappyEyeballsProxy kHappyEyeballsProxies[] = {
-    {"socks", "socks", 0, true, true},
+    {"socks", "socks", nsIProxyInfo::CARRIES_COHERENT_UDP, true, true},
     {"socks4", "socks4", 0, false, false},
     {"http", "http", 0, false, false},
     {"https", "https", 0, false, false},
-    {"socks that resolves the host", "socks", nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST, false, true},
+    {"socks that resolves the host", "socks", nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST | nsIProxyInfo::CARRIES_COHERENT_UDP, false, true},
 };
 
 }  // namespace
@@ -2490,12 +2546,13 @@ TEST(StealthConnectTarget, ThePreconnectHasTheHashKeyOfTheRequestWithAndWithoutH
         Maybe<OriginAttributes> attributes;
         attributes.emplace();
         attributes->mUserContextId = context;
-        nsProxyInfo* proxy = k.Proxy(type);
+        const bool isSocks5 = nsDependentCString(type).EqualsLiteral("socks");
+        // The SOCKS5 proxy of a road whose UDP is whole carries the flag of it.
+        nsProxyInfo* proxy = k.Proxy(type, "gw.test", isSocks5 ? nsIProxyInfo::CARRIES_COHERENT_UDP : 0);
         ASSERT_TRUE(proxy);
         RefPtr<nsHttpConnectionInfo> preconnect = StealthSpeculativeConnectionOfTheProxy(channel, proxy, NS_OK, nullptr, attributes);
         ASSERT_TRUE(preconnect.get()) << type;
-        const bool isSocks5 = nsDependentCString(type).EqualsLiteral("socks");
-        const bool http3Allowed = isSocks5;  // HttpBaseChannel::Http3Allowed: a SOCKS5 proxy only
+        const bool http3Allowed = isSocks5;  // HttpBaseChannel::Http3Allowed: a SOCKS5 proxy that carries UDP only
         RefPtr<nsHttpConnectionInfo> request = TheRequestsConnectionInfo(proxy, "origin.test", -1, "", *attributes, false, http3Allowed);
         // nsHttpChannel::BeginConnect: the pref, and no proxy that turns it off.
         if (pref && !StealthProxyTurnsHappyEyeballsOff(request, proxy)) {
