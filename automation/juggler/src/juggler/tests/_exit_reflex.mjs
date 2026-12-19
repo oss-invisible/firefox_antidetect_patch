@@ -73,6 +73,8 @@ export function exitReflexService({ answer = nameGoesToTheProxy } = {}) {
       asked.push([entry, theDoHServer]);
       return answer(entry, theDoHServer);
     },
+    // The connection to the DoH server of a context: asked by the commands that give a context its road, nothing to answer.
+    warmTheDoHOfAContext() {},
   };
   return service;
 }

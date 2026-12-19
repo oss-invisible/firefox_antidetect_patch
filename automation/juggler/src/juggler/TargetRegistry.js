@@ -59,6 +59,35 @@ function exitReflexService() {
   }
 }
 
+// The connection of a context to the DoH server, opened when the road of the context is born (nsIJugglerExitReflex.warmTheDoHOfAContext;
+// the rules, which contexts and where it runs, are in netwerk/dns/StealthTRRWarm.h). Behind a proxy every context has its own connection to
+// the DoH server, and its first lookup would open it inside the DNS phase of its first navigation: this opens it at the birth of the road.
+// The engine decides whether the lookups of the context go to the DoH of the session (it reads the roads this file has just published), and
+// does nothing for the default context and for a context with no proxy. Nothing waits for it and nothing is asked of the DNS: the call returns
+// at once, and the command that called it answers as it did. It is no failure of the command either: with no service (a build with no WebRTC)
+// nothing is done, silently, and for an error of the service the first lookup of the context opens the connection itself, as it always did;
+// the error is reported, as observeExit reports its own.
+function warmTheDoH(userContextId) {
+  const service = exitReflexService();
+  if (!service)
+    return;
+  try {
+    service.warmTheDoHOfAContext(userContextId);
+  } catch (e) {
+    Components.utils.reportError(e);
+  }
+}
+
+// The first page of a context that has no proxy of its own under the proxy of the launch: the context lives by the road of the launch, and
+// its connection to the DoH server is its own. NOT when the context is created: the client creates the context and then gives it its proxy
+// (Browser.setContextProxy, which warms by its own road), and a connection opened at the creation would send the proxy of the launch a
+// CONNECT for a context that never uses it. A page is the first sign that the context will look names up by the road of the launch.
+function warmTheDoHOfTheFirstPage(registry, browserContext, isFirstPage) {
+  if (!isFirstPage || !browserContext.userContextId || browserContext._proxy || !registry._browserProxy)
+    return;
+  warmTheDoH(browserContext.userContextId);
+}
+
 // The name PcUdpProxy asks the proxy filters about (netwerk/socket/StealthPcUdpProxy.cpp, DoLookup): a public https name, not the
 // address of the page. The bypass list of a proxy is judged on it, as the filter judges it for that lookup.
 const UDP_LOOKUP_HOST = 'stun.invalid';
@@ -905,7 +934,9 @@ export class PageTarget {
     ];
 
     this._disposed = false;
+    const isFirstPage = browserContext.pages.size === 0;
     browserContext.pages.add(this);
+    warmTheDoHOfTheFirstPage(registry, browserContext, isFirstPage);
     this._registry._browserToTarget.set(this._linkedBrowser, this);
     this._registry._browserIdToTarget.set(this._browserId, this);
     // The actors that were there before the target: the top first, so a root that is not the main one finds
@@ -1706,6 +1737,9 @@ class BrowserContext {
       throw e;
     }
     this._registry._updateProxiesWithSameAuthCacheAndDifferentCredentials();
+    // The road of the context is born, and so is the connection of its lookups to the DoH server: opened now, with no wait, again for a
+    // proxy that replaces another (a context that has pages looks up with the new one at its next navigation).
+    warmTheDoH(this.userContextId);
     // The first observation of the exit of this proxy (its `road.exit.v6` says whether it has IPv6): the promise settles when it is over.
     // The road of the UDP of its PeerConnections is declared with it: the command answers after both.
     const declared = declareUdpRoad(proxy, this.userContextId);

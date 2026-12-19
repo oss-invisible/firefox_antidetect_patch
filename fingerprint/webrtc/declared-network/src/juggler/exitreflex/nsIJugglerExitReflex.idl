@@ -69,4 +69,13 @@ interface nsIJugglerExitReflex : nsISupports
    * thread, synchronous.
    */
   boolean nameGoesToTheProxy(in ACString aEntry, in boolean aTheDoHServer);
+
+  /**
+   * Opens the connection to the DoH server of the browser context aUserContextId, which its first lookup would open, so that the first
+   * lookup finds it open or being opened (netwerk/dns/StealthTRRWarm.h, which holds the rules). Juggler asks when the road of the context
+   * is born: the command that gives the context a proxy, and the first page of a context that has none of its own under the proxy of the
+   * launch. Nothing is asked of the DNS and nothing waits: the call dispatches the work to the thread of the lookups and returns, and
+   * does nothing for the default context and for a context whose lookups do not go to the DoH of the session. Parent process, main thread.
+   */
+  void warmTheDoHOfAContext(in unsigned long aUserContextId);
 };

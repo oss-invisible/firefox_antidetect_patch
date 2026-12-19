@@ -577,7 +577,7 @@ index d3dc6cc989a7bf0369c2de04ec2dd5d27387542a..dd3d7986d19f6f4a99bab765bb3636a4
    local.raw.family = aPeerAddr.raw.family;
    nsresult rv = mSocket->InitWithAddress(&local, nullptr, false, 1);
 diff --git a/netwerk/protocol/http/TRRServiceChannel.cpp b/netwerk/protocol/http/TRRServiceChannel.cpp
-index b3c18cc21bc2bee4a131f38b513646eff80cf4a6..cfba6c89619c6e16cb8ace1ba0640e8b6e96bd65 100644
+index ae3ebf2988ef986371df30782ddeca5884e9ce6a..80513e0b01276e0aef53697e167bf54b583a91a3 100644
 --- a/netwerk/protocol/http/TRRServiceChannel.cpp
 +++ b/netwerk/protocol/http/TRRServiceChannel.cpp
 @@ -30,6 +30,8 @@
@@ -589,7 +589,7 @@ index b3c18cc21bc2bee4a131f38b513646eff80cf4a6..cfba6c89619c6e16cb8ace1ba0640e8b
  namespace mozilla::net {
  
  NS_IMPL_ADDREF(TRRServiceChannel)
-@@ -609,7 +611,7 @@ nsresult TRRServiceChannel::SetupTransaction() {
+@@ -610,7 +612,7 @@ nsresult TRRServiceChannel::SetupTransaction() {
    bool useNonDirectProxy = mConnectionInfo->ProxyInfo()
                                 ? !mConnectionInfo->ProxyInfo()->IsDirect()
                                 : false;

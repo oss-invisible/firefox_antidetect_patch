@@ -11,6 +11,7 @@
 #include "mozilla/MozPromise.h"
 #include "mozilla/StaticPtr.h"
 #include "mozilla/dom/Promise.h"
+#include "mozilla/net/StealthTRRWarm.h"
 #include "nsThreadUtils.h"
 #include "transport/StealthExitStun.h"
 #include "xpcpublic.h"
@@ -99,6 +100,12 @@ NS_IMETHODIMP nsJugglerExitReflex::NameGoesToTheProxy(const nsACString& aEntry, 
   bool malformed = false;
   *aResult = net::StealthNameGoesToTheProxy(aEntry, aTheDoHServer, &malformed);
   return malformed ? NS_ERROR_INVALID_ARG : NS_OK;
+}
+
+NS_IMETHODIMP nsJugglerExitReflex::WarmTheDoHOfAContext(uint32_t aUserContextId) {
+  MOZ_ASSERT(NS_IsMainThread());
+  net::StealthWarmTheDoHOfAContext(aUserContextId);
+  return NS_OK;
 }
 
 }  // namespace mozilla

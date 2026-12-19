@@ -1,0 +1,372 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// STEALTH-HOOK(network/doh)
+//
+// The connection to the DoH server of a context behind a proxy, opened when the road of the context is born (StealthTRRWarm.h): a
+// channel of the DoH server marked as a warm (a property of the channel) does not send a request. Where it would start its transaction
+// (TRRServiceChannel::Connect) the guard of ours asks the connection manager for a speculative connection with the connection info the
+// channel has finished, and the channel ends with no transaction: the proxy is sent the CONNECT to the server and then the ClientHello, as
+// for any speculative connection through an HTTP proxy, and the channel is over with NS_BINDING_ABORTED (the status the guard gives
+// AsyncAbort) before the proxy has answered.
+//
+// What runs here is the real code: the TRR service channel (made by DNSUtils::CreateChannelHelper off the main thread, as TRR makes it, on the
+// socket thread, where the lookups of the DoH service run), the guard, the connection manager, the transaction of the tunnel and the
+// socket, against a proxy that is a socket on this host. The proxy answers the CONNECT with a 200, reads the first bytes of the TLS
+// handshake that follows, and closes.
+//
+// Red on the old code (TheMarkedChannelOnlyWarmsItsConnectionAndMakesNoTransaction): the mark is a property nothing reads, so the channel
+// makes its transaction. The proxy sees the same CONNECT and the same ClientHello, and when it closes the transaction fails with the error of
+// a connection that was reset: the status of the channel is not NS_BINDING_ABORTED, which is the assertion on `status` marked below. The
+// test of the unmarked channel is its control, green with and without the guard: the channel of a lookup makes its transaction. The test of
+// the Proxy-Authorization is red on the old code at its first assertion: the CONNECT of the connection ahead to the DoH server of a proxy
+// that has credentials carried none, and the proxy would have answered 407.
+//
+// Every wait is an event: the end of the channel, or the end of the thread that plays the proxy. The 30 seconds of the sockets of the proxy
+// only turn a connection that never comes into a failure; a green run never waits for them.
+
+#include <cstring>
+
+#include "DNSUtils.h"
+#include "StealthTRRRequest.h"
+#include "StealthTunnelSpeculation.h"
+#include "gtest/gtest.h"
+#include "mozilla/Atomics.h"
+#include "mozilla/OriginAttributes.h"
+#include "mozilla/Preferences.h"
+#include "mozilla/RefPtr.h"
+#include "mozilla/SpinEventLoopUntil.h"
+#include "nsCOMPtr.h"
+#include "nsHttp.h"
+#include "nsHttpConnection.h"
+#include "nsHttpConnectionInfo.h"
+#include "nsHttpHandler.h"
+#include "nsHttpRequestHead.h"
+#include "nsIChannel.h"
+#include "nsIHttpChannel.h"
+#include "nsIHttpChannelInternal.h"
+#include "nsIInputStream.h"
+#include "nsIProtocolHandler.h"
+#include "nsIProtocolProxyService.h"
+#include "nsIProxyInfo.h"
+#include "nsIRequest.h"
+#include "nsISocketTransportService.h"
+#include "nsIStreamListener.h"
+#include "nsIThread.h"
+#include "nsIURI.h"
+#include "nsIWritablePropertyBag2.h"
+#include "nsNetCID.h"
+#include "nsNetUtil.h"
+#include "nsProxyInfo.h"
+#include "nsServiceManagerUtils.h"
+#include "nsString.h"
+#include "nsThreadUtils.h"
+#include "prerror.h"
+#include "prinrval.h"
+#include "prio.h"
+#include "prnetdb.h"
+
+using namespace mozilla;
+using namespace mozilla::net;
+
+namespace {
+
+// The name of the mark, as the guard reads it (StealthTRRWarm.cpp). The test says it in its own words: a name that changes is a test that
+// turns red.
+constexpr nsLiteralString kWarmOnly = u"trr.warm-connection-only"_ns;
+
+constexpr uint32_t kContext = 7;
+const char kServer[] = "doh.warm-test";
+const char kAnswer200[] = "HTTP/1.1 200 Connection established\r\n\r\n";
+
+void InitHttp() {
+  nsresult rv;
+  nsCOMPtr<nsIProtocolHandler> http = do_GetService(NS_NETWORK_PROTOCOL_CONTRACTID_PREFIX "http", &rv);
+  EXPECT_TRUE(NS_SUCCEEDED(rv) && http);
+  // The TLS of a connection asked for off the main thread needs the security service, as the connection manager makes sure when it is asked
+  // on the main thread.
+  net_EnsurePSMInit();
+}
+
+// A pref set for the length of a test and given back to what it was.
+class PrefGuard {
+ public:
+  PrefGuard(const char* aName, const nsCString& aValue) : mName(aName) {
+    mHad = NS_SUCCEEDED(Preferences::GetCString(aName, mOld));
+    EXPECT_EQ(Preferences::SetCString(aName, aValue), NS_OK);
+  }
+  ~PrefGuard() {
+    if (mHad) {
+      Preferences::SetCString(mName, mOld);
+    } else {
+      Preferences::ClearUser(mName);
+    }
+  }
+
+ private:
+  const char* mName;
+  bool mHad = false;
+  nsCString mOld;
+};
+
+const PRIntervalTime kBound = PR_SecondsToInterval(30);
+
+// What the proxy saw, written by the thread that plays it and read after the thread is over.
+struct Seen {
+  bool mAccepted = false;
+  nsCString mRequest;
+  int32_t mAfter = -1;  // the bytes the browser wrote after the 200
+  unsigned char mFirstBytes[6] = {};
+};
+
+// A proxy that is a socket on this host: it accepts the one connection the browser opens, reads the CONNECT, answers a 200, reads the first
+// bytes of the TLS handshake that follows, and closes both sockets (a retry of the browser finds nothing to connect to, and ends at once).
+class ProxyThread final : public Runnable {
+ public:
+  explicit ProxyThread(Seen* aSeen) : Runnable("TestStealthTRRWarm::ProxyThread"), mSeen(aSeen) {}
+
+  bool Listen() {
+    mListen = PR_OpenTCPSocket(PR_AF_INET);
+    PRNetAddr addr;
+    if (!mListen || PR_InitializeNetAddr(PR_IpAddrLoopback, 0, &addr) != PR_SUCCESS || PR_Bind(mListen, &addr) != PR_SUCCESS ||
+        PR_Listen(mListen, 1) != PR_SUCCESS || PR_GetSockName(mListen, &addr) != PR_SUCCESS) {
+      return false;
+    }
+    mPort = PR_ntohs(addr.inet.port);
+    return true;
+  }
+  int32_t Port() const { return mPort; }
+
+  NS_IMETHOD Run() override {
+    PRNetAddr peer;
+    PRFileDesc* client = PR_Accept(mListen, &peer, kBound);
+    PR_Close(mListen);
+    mListen = nullptr;
+    if (client) {
+      mSeen->mAccepted = true;
+      char buffer[1024];
+      while (mSeen->mRequest.Find("\r\n\r\n") == kNotFound) {
+        int32_t n = PR_Recv(client, buffer, sizeof(buffer), 0, kBound);
+        if (n <= 0) {
+          break;
+        }
+        mSeen->mRequest.Append(buffer, n);
+      }
+      if (PR_Send(client, kAnswer200, sizeof(kAnswer200) - 1, 0, kBound) == int32_t(sizeof(kAnswer200) - 1)) {
+        mSeen->mAfter = PR_Recv(client, reinterpret_cast<char*>(mSeen->mFirstBytes), sizeof(mSeen->mFirstBytes), 0, kBound);
+      }
+      PR_Close(client);
+    }
+    return NS_OK;
+  }
+
+ private:
+  ~ProxyThread() override {
+    if (mListen) {
+      PR_Close(mListen);
+    }
+  }
+
+  Seen* mSeen;
+  PRFileDesc* mListen = nullptr;
+  int32_t mPort = 0;
+};
+
+// The listener of the channel: it keeps how the channel ended, and wakes the main thread, which spins its loop until then.
+class EndListener final : public nsIStreamListener {
+ public:
+  NS_DECL_THREADSAFE_ISUPPORTS
+  NS_DECL_NSIREQUESTOBSERVER
+  NS_DECL_NSISTREAMLISTENER
+
+  bool Done() const { return mDone; }
+  nsresult Status() const { return static_cast<nsresult>(static_cast<uint32_t>(mStatus)); }
+  void Finish(nsresult aStatus) {
+    mStatus = static_cast<uint32_t>(aStatus);
+    mDone = true;
+    NS_DispatchToMainThread(NS_NewRunnableFunction("TestStealthTRRWarm::Wake", [] {}));
+  }
+
+ private:
+  ~EndListener() = default;
+
+  Atomic<uint32_t> mStatus{0};
+  Atomic<bool> mDone{false};
+};
+
+NS_IMPL_ISUPPORTS(EndListener, nsIStreamListener, nsIRequestObserver)
+
+NS_IMETHODIMP EndListener::OnStartRequest(nsIRequest*) { return NS_OK; }
+NS_IMETHODIMP EndListener::OnDataAvailable(nsIRequest*, nsIInputStream*, uint64_t, uint32_t) { return NS_OK; }
+NS_IMETHODIMP EndListener::OnStopRequest(nsIRequest*, nsresult aStatus) {
+  Finish(aStatus);
+  return NS_OK;
+}
+
+nsProxyInfo* NewHttpProxy(int32_t aPort, const nsACString& aAuthorization, nsCOMPtr<nsIProxyInfo>& aKeep) {
+  nsCOMPtr<nsIProtocolProxyService> ps = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
+  if (!ps || NS_FAILED(ps->NewProxyInfoWithAuth("http"_ns, "127.0.0.1"_ns, aPort, ""_ns, ""_ns, aAuthorization, ""_ns, 0, UINT32_MAX,
+                                                nullptr, getter_AddRefs(aKeep)))) {
+    return nullptr;
+  }
+  return static_cast<nsProxyInfo*>(aKeep.get());
+}
+
+// The channel of the DoH server of the context kContext, made on the socket thread as TRR makes it and given what TRR::SendHTTPRequest gives
+// the channel of a lookup that its connection depends on (TRR.cpp:310-353); marked as a warm or not. Its connection info is the one of a
+// tunnel to the server through aProxy, in the context: the proxy of a lookup comes from the filter of the session, and none is installed
+// here. The listener is told how the channel ended, or why it could not be opened.
+void StartTheChannel(nsProxyInfo* aProxy, bool aMarked, EndListener* aListener) {
+  nsCOMPtr<nsISocketTransportService> sts = do_GetService(NS_SOCKETTRANSPORTSERVICE_CONTRACTID);
+  ASSERT_TRUE(sts);
+  RefPtr<EndListener> listener(aListener);
+  RefPtr<nsProxyInfo> proxy(aProxy);
+  nsresult dispatched = sts->Dispatch(NS_NewRunnableFunction("TestStealthTRRWarm::Start", [listener, proxy, aMarked]() {
+    nsCOMPtr<nsIURI> uri;
+    nsCOMPtr<nsIChannel> channel;
+    if (NS_FAILED(NS_NewURI(getter_AddRefs(uri), nsPrintfCString("https://%s/dns-query", kServer))) ||
+        NS_FAILED(DNSUtils::CreateChannelHelper(uri, getter_AddRefs(channel))) || !channel) {
+      listener->Finish(NS_ERROR_FAILURE);
+      return;
+    }
+    nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(channel);
+    nsCOMPtr<nsIHttpChannelInternal> internalChannel = do_QueryInterface(channel);
+    nsCOMPtr<nsIWritablePropertyBag2> bag = do_QueryInterface(channel);
+    OriginAttributes attributes;
+    attributes.mUserContextId = kContext;
+    nsAutoCString suffix;
+    attributes.CreateSuffix(suffix);
+    nsresult rv = NS_OK;
+    if (!httpChannel || !internalChannel || !bag || StealthTRRApplyContext(suffix, channel, &rv) ||
+        NS_FAILED(channel->SetLoadFlags(nsIRequest::LOAD_ANONYMOUS)) || NS_FAILED(httpChannel->SetTRRMode(nsIRequest::TRR_DISABLED_MODE)) ||
+        NS_FAILED(internalChannel->SetIsTRRServiceChannel(true))) {
+      listener->Finish(NS_ERROR_FAILURE);
+      return;
+    }
+    RefPtr<nsHttpConnectionInfo> ci = new nsHttpConnectionInfo(nsDependentCString(kServer), 443, ""_ns, ""_ns, proxy, attributes, true, false);
+    internalChannel->SetConnectionInfo(ci);
+    if (aMarked && NS_FAILED(bag->SetPropertyAsBool(kWarmOnly, true))) {
+      listener->Finish(NS_ERROR_FAILURE);
+      return;
+    }
+    rv = channel->AsyncOpen(listener);
+    if (NS_FAILED(rv)) {
+      listener->Finish(rv);
+    }
+  }), NS_DISPATCH_NORMAL);
+  ASSERT_TRUE(NS_SUCCEEDED(dispatched));
+}
+
+struct Outcome {
+  Seen mSeen;
+  nsresult mStatus = NS_OK;
+  bool mEnded = false;
+};
+
+// The channel of the DoH server of a context, marked or not, through an HTTP proxy that answers a 200 and closes after the first bytes of the
+// TLS handshake.
+Outcome RunTheChannel(bool aMarked) {
+  Outcome out;
+  InitHttp();
+  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,port80,v4"_ns);
+  RefPtr<ProxyThread> proxyThread = new ProxyThread(&out.mSeen);
+  if (!proxyThread->Listen()) {
+    ADD_FAILURE() << "no socket to listen on";
+    return out;
+  }
+  nsCOMPtr<nsIThread> thread;
+  if (NS_FAILED(NS_NewNamedThread("WarmProxy", getter_AddRefs(thread), proxyThread))) {
+    ADD_FAILURE() << "no thread for the proxy";
+    return out;
+  }
+  nsCOMPtr<nsIProxyInfo> keep;
+  nsProxyInfo* proxy = NewHttpProxy(proxyThread->Port(), ""_ns, keep);
+  if (!proxy) {
+    ADD_FAILURE() << "no proxy info";
+    thread->Shutdown();
+    return out;
+  }
+  RefPtr<EndListener> listener = new EndListener();
+  StartTheChannel(proxy, aMarked, listener);
+  // The channel ends when the guard ends it (at once) or when its transaction does (after the proxy closed).
+  SpinEventLoopUntil("TestStealthTRRWarm: the channel of the DoH server ends"_ns, [&]() { return listener->Done(); });
+  out.mEnded = listener->Done();
+  out.mStatus = listener->Status();
+  // The proxy is over when it has read the first bytes of the handshake, or when its sockets gave up.
+  thread->Shutdown();
+  return out;
+}
+
+bool Has(const nsCString& aText, const char* aPart) { return aText.Find(aPart) != kNotFound; }
+
+}  // namespace
+
+// A channel of the DoH server marked as a warm ends with no transaction, and the connection the transaction would have made is made ahead: the
+// proxy is sent the CONNECT to the server and the ClientHello that follows the 200.
+TEST(StealthTRRWarm, TheMarkedChannelOnlyWarmsItsConnectionAndMakesNoTransaction)
+{
+  Outcome out = RunTheChannel(true);
+  ASSERT_TRUE(out.mEnded);
+  // Red on the old code: the mark is ignored, the channel makes its transaction, and it ends with the error of the connection the proxy closed.
+  EXPECT_EQ(out.mStatus, NS_BINDING_ABORTED) << "a warm ends with the status of the guard, not with an error of a transaction";
+  ASSERT_TRUE(out.mSeen.mAccepted) << "the browser opened no connection to the proxy";
+  EXPECT_TRUE(StringBeginsWith(out.mSeen.mRequest, nsPrintfCString("CONNECT %s:443 HTTP/1.1\r\n", kServer))) << out.mSeen.mRequest.get();
+  ASSERT_EQ(out.mSeen.mAfter, 6) << "the first bytes the browser wrote after the 200";
+  EXPECT_EQ(out.mSeen.mFirstBytes[0], 0x16) << "a TLS handshake record";
+  EXPECT_EQ(out.mSeen.mFirstBytes[1], 0x03);
+  EXPECT_EQ(out.mSeen.mFirstBytes[5], 0x01) << "a ClientHello";
+}
+
+// The control: the same channel with no mark is the channel of a lookup. It makes its transaction, which opens the same connection, and it
+// ends with the error of a connection the proxy closed: never the status of a warm.
+TEST(StealthTRRWarm, TheChannelOfALookupHasNoMarkAndMakesItsTransaction)
+{
+  Outcome out = RunTheChannel(false);
+  ASSERT_TRUE(out.mEnded);
+  EXPECT_NE(out.mStatus, NS_BINDING_ABORTED) << "an unmarked channel is not a warm";
+  EXPECT_TRUE(NS_FAILED(out.mStatus)) << "the proxy closed the connection after the first bytes of the handshake";
+  ASSERT_TRUE(out.mSeen.mAccepted) << "the browser opened no connection to the proxy";
+  EXPECT_TRUE(StringBeginsWith(out.mSeen.mRequest, nsPrintfCString("CONNECT %s:443 HTTP/1.1\r\n", kServer))) << out.mSeen.mRequest.get();
+  EXPECT_EQ(out.mSeen.mAfter, 6);
+  EXPECT_EQ(out.mSeen.mFirstBytes[0], 0x16);
+}
+
+// The CONNECT of the connection ahead to the DoH server carries the Proxy-Authorization of the proxy info, as the CONNECT of the request of
+// the DoH server does (TRRServiceChannel::BeginConnect seeds it, the request has no provider to answer a 407); the CONNECT of a connection that
+// is not the DoH server's is that of Mozilla's transactions, with none (TestStealthTunnelSpeculation.cpp).
+TEST(StealthTRRWarm, TheConnectToTheDoHServerCarriesTheProxyAuthorizationOfItsProxyInfoAndNoOtherDoes)
+{
+  InitHttp();
+  nsCOMPtr<nsIProxyInfo> withAuth;
+  nsCOMPtr<nsIProxyInfo> withoutAuth;
+  nsProxyInfo* credentials = NewHttpProxy(8080, "Basic dTpw"_ns, withAuth);
+  nsProxyInfo* plain = NewHttpProxy(8080, ""_ns, withoutAuth);
+  ASSERT_TRUE(credentials && plain);
+  OriginAttributes attributes;
+  attributes.mUserContextId = kContext;
+
+  auto connectOf = [&](nsProxyInfo* aProxy, bool aDoHServer, nsCString& aText) {
+    RefPtr<nsHttpConnectionInfo> ci = new nsHttpConnectionInfo(nsDependentCString(kServer), 443, ""_ns, ""_ns, aProxy, attributes, true, false);
+    if (aDoHServer) {
+      ci = ci->Mutate().SetIsTrrServiceChannel(true).Finalize();
+    }
+    RefPtr<StealthTunnelSpeculation> trans = new StealthTunnelSpeculation(ci, nullptr, 0);
+    nsHttpRequestHead head;
+    nsAutoCString text;
+    EXPECT_TRUE(NS_SUCCEEDED(nsHttpConnection::MakeConnectString(trans.get(), &head, text, false)));
+    aText = text;
+    nsAutoCString value;
+    return NS_SUCCEEDED(trans->RequestHead()->GetHeader(nsHttp::Proxy_Authorization, value)) && value.EqualsLiteral("Basic dTpw");
+  };
+
+  nsCString text;
+  // Red on the old code: no header.
+  EXPECT_TRUE(connectOf(credentials, true, text)) << "the request head of the DoH server holds the header of its proxy info";
+  EXPECT_TRUE(Has(text, "Proxy-Authorization: Basic dTpw")) << text.get();
+  // Controls: the connection of a page, whatever its proxy info holds, and the DoH server through a proxy that holds nothing.
+  EXPECT_FALSE(connectOf(credentials, false, text));
+  EXPECT_FALSE(Has(text, "Proxy-Authorization")) << text.get();
+  EXPECT_FALSE(connectOf(plain, true, text));
+  EXPECT_FALSE(Has(text, "Proxy-Authorization")) << text.get();
+}

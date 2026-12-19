@@ -92,6 +92,8 @@ function fakeService(delivery = () => Promise.resolve(true)) {
     observeContextExit() { return Promise.resolve(false); },
     declareLaunchUdpRoad(info) { declared.push(['launch', info]); return delivery(); },
     declareContextUdpRoad(userContextId, hasOwn, info) { declared.push(['context', userContextId, hasOwn, info]); return delivery(); },
+    // The connection to the DoH server of a context (nsIJugglerExitReflex.warmTheDoHOfAContext): not what this file is about, nothing to do.
+    warmTheDoHOfAContext() {},
   };
   return { declared, Cc: { [CONTRACT]: { getService: iface => { assert.equal(iface, Ci.nsIJugglerExitReflex); return service; } } } };
 }
