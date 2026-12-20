@@ -675,5 +675,15 @@
   "decided_by": "the pm, hook line and diff read and approved 2026-12-20 (source 0373b13a618)",
   "date": "2026-12-20",
   "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#the build files name our files, on the lines of the multisample folder"
+ },
+ {
+  "file": "gfx/gl/GLContext.h",
+  "from": 1,
+  "to": 3,
+  "folder": "fingerprint/webgl/multisample",
+  "reason": "fGetInternalformativ is an inline method of GLContext.h, the one place every caller of the GL's sample-count query passes through, so the guard is a line there and the header it calls is included there; the third line is the member of the multisample feature that was already there; no form with fewer lines of Mozilla exists. Gtests: StealthGLSampleCounts.TheInternalformatQueryAnswersTheDeclaredListCutToTheBuffer and StealthGLSampleCounts.NothingDeclaredLeavesMozillasAnswer (gfx/gl/gtest/TestStealthGLSampleCounts.cpp)",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-20 (source 0373b13a618)",
+  "date": "2026-12-20",
+  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#the list of sample counts of a renderbuffer format is answered by the guard at the top of fGetInternalformativ"
  }
 ]

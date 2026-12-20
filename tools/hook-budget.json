@@ -180,7 +180,7 @@
  "gfx/2d/moz.build|fingerprint/fonts/metrics": 2,
  "gfx/2d/moz.build|platform/declaration-gate": 1,
  "gfx/gl/GLContext.cpp|fingerprint/webgl/multisample": 4,
- "gfx/gl/GLContext.h|fingerprint/webgl/multisample": 1,
+ "gfx/gl/GLContext.h|fingerprint/webgl/multisample": 3,
  "gfx/gl/GLContextProviderLinux.cpp|fingerprint/webgl/own-gl": 3,
  "gfx/gl/GLLibraryEGL.cpp|fingerprint/webgl/own-gl": 4,
  "gfx/gl/gtest/moz.build|fingerprint/webgl/multisample": 1,
