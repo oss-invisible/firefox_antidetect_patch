@@ -426,6 +426,34 @@ TEST(StealthWindowGeometry, FullscreenIsTheDeclaredScreen)
   }
 }
 
+// Fullscreen at 175% of a 1600x1200 screen: the window is the declared device
+// screen, 1600x1200 (RetailCaptures r14 dpr1.75/1600x1200/a, fullscreen_max_in:
+// window_rect [0, 0, 1600, 1200]; the page reads 907x680). This is the function
+// StealthDeclaredWindowDimensionsNow hands the declared screen to
+// (StealthDeclarationGate.cpp, StealthDeclaredScreenDeviceRect()->Size()).
+// The old Now passed it the CSS screen times the nominal scale, 907 x 1.75 =
+// 1587 and 680 x 1.75 = 1190, so a window declared 1587x1190. This function
+// itself was not wrong and its signature is the same on the old code, so this
+// test is NOT red on the old code: it holds the contract Now now feeds (a
+// device screen, never CSS x scale); the 1587x1190 itself is not reachable from
+// a gtest (Now needs the whole declaration, Gate StealthAssertDeclarationsComplete).
+// The frame is the one of the 175% stagger cell (r14 a); the maximized rect is
+// not read in fullscreen.
+TEST(StealthWindowGeometry, FullscreenAt175IsTheDeclaredDeviceScreenNot1587x1190)
+{
+  const gfx::StealthWindowFrame frame{12, 1, 124, 52};
+  const LayoutDeviceIntRect maximized(-12, -12, 1624, 1140);
+  gfx::StealthDeclaredWindowState state;
+  state.mFullscreen = true;
+  state.mTopInner = LayoutDeviceIntSize(1600, 1200);
+  state.mRealOuter = LayoutDeviceIntSize(1280, 1024);
+  const gfx::StealthDeclaredDimensions d = gfx::StealthDeclaredWindowDimensions(
+      frame, maximized, LayoutDeviceIntSize(1600, 1200), state);
+  EXPECT_EQ(d.mRect, LayoutDeviceIntRect(0, 0, 1600, 1200));
+  EXPECT_EQ(d.mClientOffset, LayoutDeviceIntPoint(0, 0));
+  EXPECT_EQ(d.mChromeOffset, LayoutDeviceIntPoint(0, 0));
+}
+
 // An out-of-process frame: the rect and the client offset are the top's, and
 // the chrome offset is 0 (BrowserChild asserts it): before its first matrix
 // the frame reads the declared client origin, retail's round 7 value.
