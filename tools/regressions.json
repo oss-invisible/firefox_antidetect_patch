@@ -1408,5 +1408,31 @@
   "fix": "oss-invisible/firefox_antidetect_patch@d44c264ce4d30b3d2f2efcd27a4d1e46efe9ea42",
   "pr": "oss-invisible/firefox_antidetect_patch#140",
   "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthTunnelSpeculation.AnHttpsProxyWithCredentialsGetsTheDriverAndItsConnectCarriesTheProxyAuthorizationOfItsProxyInfo",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that asks for credentials the tunnel driver sent its CONNECT without the Proxy-Authorization that Mozilla's first CONNECT carries: behind an HTTPS proxy the driver's head had the header only for the DoH server (StealthTunnelSpeculation::RequestHead read GetIsTrrServiceChannel() alone), and behind an HTTP proxy with credentials, where Mozilla's speculative connection sends no CONNECT, the driver was born and sent one, which the proxy answered with a 407",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50587040193",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthTunnelSpeculation.AnHttpProxyWithCredentialsGetsNoDriverUnlessTheConnectionIsTheDoHServers",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that asks for credentials the tunnel driver sent its CONNECT without the Proxy-Authorization that Mozilla's first CONNECT carries: behind an HTTPS proxy the driver's head had the header only for the DoH server (StealthTunnelSpeculation::RequestHead read GetIsTrrServiceChannel() alone), and behind an HTTP proxy with credentials, where Mozilla's speculative connection sends no CONNECT, the driver was born and sent one, which the proxy answered with a 407",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50587040193",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
  }
 ]
