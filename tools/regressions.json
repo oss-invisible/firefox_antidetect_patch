@@ -1004,5 +1004,38 @@
   "fix": "oss-invisible/firefox_antidetect_patch@da543969247fb164095be8bd0fe3616c518de5fb",
   "pr": "oss-invisible/firefox_antidetect_patch#136",
   "added": "2026-12-19"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_regressions_rounds.py::test_the_prove_jobs_check_out_the_history_without_blobs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the proofs of the regression rows checked out the whole history of the 5.7 GB series with every blob (463 s of regressions-prove-linux, run 50660613081), where the commits and trees with the blobs on demand give the same worktrees of the parents",
+  "fix": "oss-invisible/firefox_antidetect_patch@6b5397213a4e319d21df314aa7b23f2ee8a853d5",
+  "pr": "oss-invisible/firefox_antidetect_patch#148",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_floors_judge.py::test_titles_and_floors_are_the_same_before_and_after_the_move",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the floors judge of the plan's own tests materialized main's tree and ran its test_ci.py as a step of the job tree, after the rest of it (364 s of its 15 minutes); a move to jobs of their own must keep the judge, its five arguments, its inputs and every other step of tree",
+  "fix": "oss-invisible/firefox_antidetect_patch@6b5397213a4e319d21df314aa7b23f2ee8a853d5",
+  "pr": "oss-invisible/firefox_antidetect_patch#148",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_floors_judge.py::test_main_titles_start_with_tree_and_read_no_closed_directory",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the titles of main's test_ci.py are written by a job that must start with tree (a tree that waits for it gains nothing) and be the step it was: same runner, Python and wheelhouse, no closed directory, no secret",
+  "fix": "oss-invisible/firefox_antidetect_patch@6b5397213a4e319d21df314aa7b23f2ee8a853d5",
+  "pr": "oss-invisible/firefox_antidetect_patch#148",
+  "added": "2026-12-20"
  }
 ]
