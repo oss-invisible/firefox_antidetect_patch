@@ -49,20 +49,15 @@ const socketTransportService = Cc[
 // channel (ChromeUtils.now()).
 const ANSWER_DELAY_MS = 300;
 
-function getCert() {
-  return new Promise((resolve, reject) => {
-    Cc["@mozilla.org/security/local-cert-service;1"]
-      .getService(Ci.nsILocalCertService)
-      .getOrCreateCert("stealth-tunnel-timings", {
-        handleCert(cert, rv) {
-          if (Components.isSuccessCode(rv)) {
-            resolve(cert);
-          } else {
-            reject(new Error("no certificate: " + rv));
-          }
-        },
-      });
-  });
+// The certificate of the TLS servers: the one the tests of the network code that run a TLS server socket use (getTestServerCertificate
+// of head_channels.js: the "Test End-entity" certificate of client-cert.p12, with its private key). It is imported once.
+let gCert = null;
+async function getCert() {
+  if (!gCert) {
+    gCert = await getTestServerCertificate();
+    Assert.ok(!!gCert, "the certificate of the TLS servers");
+  }
+  return gCert;
 }
 
 // The text the stream gives, up to the empty line that ends a head.
@@ -339,8 +334,12 @@ function checkTheTimeOfAUserWithNoProxy(t, originTls, what) {
 
 add_setup(() => {
   Services.prefs.setBoolPref("network.dns.native-is-localhost", true);
+  // The site and the proxies are on localhost, and Mozilla does not proxy a loopback host unless this is set (the other tests of the
+  // network code that go through a proxy on localhost set it too).
+  Services.prefs.setBoolPref("network.proxy.allow_hijacking_localhost", true);
   registerCleanupFunction(() => {
     Services.prefs.clearUserPref("network.dns.native-is-localhost");
+    Services.prefs.clearUserPref("network.proxy.allow_hijacking_localhost");
   });
 });
 
