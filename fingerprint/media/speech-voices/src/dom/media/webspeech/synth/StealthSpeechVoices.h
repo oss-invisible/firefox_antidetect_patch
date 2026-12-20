@@ -11,6 +11,8 @@
 #include "nsRefPtrHashtable.h"
 #include "nsTArray.h"
 
+class nsIObserver;
+
 namespace mozilla::dom {
 
 class SpeechSynthesis;
@@ -27,6 +29,21 @@ class SpeechSynthesisVoice;
 bool StealthGetVoices(
     SpeechSynthesis* aSelf, nsTArray<RefPtr<SpeechSynthesisVoice>>& aResult,
     nsRefPtrHashtable<nsStringHashKey, SpeechSynthesisVoice>& aCache);
+
+// `voiceschanged` for a change of the declared list, as a retail Firefox says it
+// for a change of the voices of the system (SpeechSynthesis::Observe,
+// "synth-voices-changed"). The list is a pref, and a pref a content process
+// receives is one message in one task of that process: the observer of the
+// pref hears it there, and the voices a handler reads (StealthGetVoices reads
+// the pref at every call) are the new ones. No notice of ours crosses a process.
+//
+// StealthObserveDeclaredVoices: SpeechSynthesis registers itself, from its
+// constructor, as the weak observer of the pref.
+// StealthVoicesChanged: SpeechSynthesis::Observe's own condition for
+// "synth-voices-changed" (aMozilla), or the change of that pref.
+void StealthObserveDeclaredVoices(nsIObserver* aObserver);
+bool StealthVoicesChanged(const char* aTopic, const char16_t* aData,
+                          bool aMozilla);
 
 }  // namespace mozilla::dom
 

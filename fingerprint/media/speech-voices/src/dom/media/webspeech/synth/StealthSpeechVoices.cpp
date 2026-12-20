@@ -8,9 +8,11 @@
 #include "SpeechSynthesis.h"
 #include "SpeechSynthesisVoice.h"
 #include "mozilla/Assertions.h"
+#include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/StaticPrefs_zoom.h"
 #include "nsIObserver.h"
+#include "nsIPrefBranch.h"
 #include "nsISupportsUtils.h"
 #include "nsReadableUtils.h"
 #include "nsString.h"
@@ -69,6 +71,19 @@ bool StealthGetVoices(
     aCache.InsertOrUpdate(uris[i], RefPtr{aResult[i].get()});
   }
   return true;
+}
+
+void StealthObserveDeclaredVoices(nsIObserver* aObserver) {
+  Preferences::AddWeakObserver(aObserver, "zoom.stealth.voices.list"_ns);
+}
+
+bool StealthVoicesChanged(const char* aTopic, const char16_t* aData,
+                          bool aMozilla) {
+  if (aMozilla) {
+    return true;
+  }
+  return aData && !strcmp(aTopic, NS_PREFBRANCH_PREFCHANGE_TOPIC_ID) &&
+         nsDependentString(aData).EqualsLiteral("zoom.stealth.voices.list");
 }
 
 }  // namespace mozilla::dom

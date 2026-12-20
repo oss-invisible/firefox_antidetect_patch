@@ -13,8 +13,8 @@
  "sha256": {
   "dom/media/webspeech/synth/StealthSpeechVoice.cpp": "812a3edb359facfdc2e29bfe5dc3fbe28cd8415405d3e0d50d69c5ae963d9f82",
   "dom/media/webspeech/synth/StealthSpeechVoice.h": "52f21de1197d42f6ca17df5ad66b1ef3c50234e8c58a64040ba42f64d882395d",
-  "dom/media/webspeech/synth/StealthSpeechVoices.cpp": "adaf5e5ccf0f64f2d1f3748ddebe96f2129e8688a7e88d243136422a03fe2c1d",
-  "dom/media/webspeech/synth/StealthSpeechVoices.h": "3c301926e2765aa0e4f2f1619d1975f02899477131571abc2124c4035612a919"
+  "dom/media/webspeech/synth/StealthSpeechVoices.cpp": "00a0cab8b15cf9eedf8f4975eebeb97d2805437427e1a092943a66b2c4790fef",
+  "dom/media/webspeech/synth/StealthSpeechVoices.h": "8656048962fb78255b3f2f2eae85619ff18c0a99247773917e98990ff0e94f2e"
  },
  "inventory": [
   {
@@ -24,9 +24,9 @@
    "prefs": [
     "zoom.stealth.voices.list"
    ],
-   "added": 3,
-   "removed": 0,
-   "hunks": 2,
+   "added": 5,
+   "removed": 1,
+   "hunks": 4,
    "inline_logic_lines": 0,
    "hookable": "movable",
    "anchor": "SpeechSynthesis::GetVoices (block before nsSynthVoiceRegistry::GetVoiceCount)",
