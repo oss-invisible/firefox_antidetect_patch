@@ -494,6 +494,12 @@ def cases() -> list:
     add("regressions, checks: the jobs `regressions-prove-linux` (ubuntu-24.04) and `regressions-prove-windows` (windows-latest) of checks.yml run ALWAYS (no `if`, no continue-on-error, so "
         "the verdict can require `success` and a skip is never a pass), read the Actions API (actions: read, for the gtest rows) and have the whole history, so the fixes are reachable",
         leg_ok("linux") and leg_ok("windows"))
+    # the checkout of the series itself is the first one of each job (no `path`): the whole history and no blobs up front, the credentials left as the checkout leaves them (persisted: the
+    # parent worktrees of the fixes fetch the blobs they lack, on demand, from the origin). Nothing else of its `with` is given.
+    add("regressions, checks: the checkout of each `regressions-prove-*` job has the whole history and no blobs up front (fetch-depth 0, filter blob:none), nothing else, and its credentials stay "
+        "persisted for the blobs a parent worktree fetches (the full checkout of the 5.7 GB history was 463 s of the job)",
+        all(parts(jobs.get(legs[o][0], {}))[4].get("with") == {"fetch-depth": 0, "filter": "blob:none"}
+            and parts(jobs.get(legs[o][0], {}))[4].get("uses", "").startswith("actions/checkout@") for o in legs))
     add("regressions, checks: each `regressions-prove-*` job runs core MAIN's `ci_regressions.py prove` (read as `rules` reads it: sparse checkout of oss-invisible/core at main; a missing checker, "
         "or one with no prove, is an error) over tools/regressions.json against origin/main's registry (`[]` when main has none), for its own system, with gh's token, and keeps the junit",
         prove_ok("linux") and prove_ok("windows"))
@@ -526,6 +532,11 @@ def test_the_series_rows_run_on_each_system_and_reach_the_candidates_verdict():
 def test_the_checker_is_given_the_renames_of_each_registry():
     """The checker of main judged each row by its name in main's registry alone: a row that a branch renames or moves was a row without a result, red."""
     _the_case("regressions, verdict: THE CHECKER IS GIVEN `--renames MAIN=BRANCH` FOR EACH REGISTRY add() ADDED")
+
+
+def test_the_prove_jobs_check_out_the_history_without_blobs():
+    """Run 50660613081: the checkout of the whole history of the 5.7 GB series was 463 s of regressions-prove-linux (10.6 min), 11.4 min on Windows; blobs on demand give the same worktrees of the parents."""
+    _the_case("regressions, checks: the checkout of each `regressions-prove-*` job has the whole history and no blobs up front")
 
 
 def test_a_row_the_core_under_test_renamed_runs_under_its_new_name_in_the_gate():
