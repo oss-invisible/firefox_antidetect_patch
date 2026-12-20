@@ -360,6 +360,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthProxyName",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthQuotaEstimate",
   "windows_only": false,
   "linux_only": false

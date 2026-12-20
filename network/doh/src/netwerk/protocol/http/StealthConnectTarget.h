@@ -21,6 +21,8 @@
 #include "nsString.h"
 #include "nsTArray.h"
 
+#include "StealthProxyName.h"
+
 /*
  * What the proxy of a connection is told, and what the connection waits for, is the road's (StealthRoute.h: StealthRouteFor, asked for the road
  * of the user context of the connection info and the destination it connects to). The retail Firefox sends the NAME to a proxy

@@ -478,7 +478,7 @@ index 91cc428d47b2e389e6fb0db437db4c5e3d3152b5..71ed55ff48208316178529c12d7ec3cb
             .Finalize();
    ci.forget(outCI);
 diff --git a/netwerk/protocol/http/DnsAndConnectSocket.cpp b/netwerk/protocol/http/DnsAndConnectSocket.cpp
-index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..6ad989c3134eb1c209a7d9fee2af67d3e1e8bc01 100644
+index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..f3371765d613d0469d6714f3835601c6100d53ee 100644
 --- a/netwerk/protocol/http/DnsAndConnectSocket.cpp
 +++ b/netwerk/protocol/http/DnsAndConnectSocket.cpp
 @@ -28,6 +28,7 @@
@@ -489,6 +489,15 @@ index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..6ad989c3134eb1c209a7d9fee2af67d3
  // Log on level :5, instead of default :4.
  #undef LOG
  #define LOG(args) LOG5(args)
+@@ -199,7 +200,7 @@ nsresult DnsAndConnectSocket::SetupDnsFlags(ConnectionEntry* ent) {
+     nsCOMPtr<nsIDNSRecord> record;
+     rv = dns->ResolveNative(
+         mPrimaryTransport.mHost, nsIDNSService::RESOLVE_OFFLINE,
+-        mConnInfo->GetOriginAttributes(), getter_AddRefs(record));
++        StealthProxyNameAttributes(mProxyNotTransparent, mConnInfo->GetOriginAttributes()), getter_AddRefs(record));  // STEALTH-HOOK(network/doh)
+     if (NS_FAILED(rv) || !record) {
+       LOG(("Setting Socket to use IP hint address"));
+       dnsFlags |= nsIDNSService::RESOLVE_IP_HINT;
 @@ -724,7 +725,7 @@ nsresult DnsAndConnectSocket::SetupConn(bool isPrimary, nsresult status) {
        // idle queue.
        // If the connection is in the idle queue but it is using ssl, make
@@ -498,6 +507,15 @@ index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..6ad989c3134eb1c209a7d9fee2af67d3
          RefPtr<nsHttpConnection> connTCP = do_QueryObject(conn);
          // If RemoveIdleConnection succeeds that means that conn is in the
          // idle queue.
+@@ -1295,7 +1296,7 @@ nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(
+     // record is in cache before setting USE_IP_HINT_ADDRESS.
+     nsCOMPtr<nsIDNSRecord> record;
+     rv = dns->ResolveNative(mHost, nsIDNSService::RESOLVE_OFFLINE,
+-                            dnsAndSock->mConnInfo->GetOriginAttributes(),
++                            StealthProxyNameAttributes(dnsAndSock->mProxyNotTransparent, dnsAndSock->mConnInfo->GetOriginAttributes()),  // STEALTH-HOOK(network/doh)
+                             getter_AddRefs(record));
+     if (NS_FAILED(rv) || !record) {
+       LOG(("Setting Socket to use IP hint address"));
 @@ -1314,7 +1315,7 @@ nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(
      }
    }
@@ -506,6 +524,15 @@ index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..6ad989c3134eb1c209a7d9fee2af67d3
 +  if (StealthConnectDisablesRfc1918(dnsAndSock->mConnInfo, !dnsAndSock->Allow1918())) {  // STEALTH-HOOK(network/doh)
      tmpFlags |= nsISocketTransport::DISABLE_RFC1918;
    }
+ 
+@@ -1401,7 +1402,7 @@ nsresult DnsAndConnectSocket::TransportSetup::ResolveHost(
+         mHost, nsIDNSService::RESOLVE_TYPE_DEFAULT,
+         mDnsFlags | nsIDNSService::RESOLVE_WANT_RECORD_ON_ERROR, nullptr,
+         dnsAndSock, gSocketTransportService,
+-        dnsAndSock->mConnInfo->GetOriginAttributes(),
++        StealthProxyNameAttributes(dnsAndSock->mProxyNotTransparent, dnsAndSock->mConnInfo->GetOriginAttributes()),  // STEALTH-HOOK(network/doh)
+         getter_AddRefs(mDNSRequest));
+   } while (NS_FAILED(rv) && ShouldRetryDNS());
  
 diff --git a/netwerk/protocol/http/HTTPSRecordResolver.cpp b/netwerk/protocol/http/HTTPSRecordResolver.cpp
 index c386832e56668731e68808bbd7eab3e190d40693..a51ca8721f894c21516284617f70592d5eec2f21 100644
