@@ -1159,8 +1159,7 @@
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50522449367",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#140",
-  "added": "2026-12-19",
-  "why": "the other two tests of the fix of A4 (AContextWithNoRoadOfItsOwnHasTheIPv6OfTheLaunch and AContextWhoseRoadHasIPv6AndWhoseExitWasNotObservedIsIPv4OnlyAndTheGuardEnds) were renamed and rewritten by the tests of D8 (source 6e4e0cafc0: the roads of the tests carry the address of the exit, v6:<address>) and have no row: on the base of A4 the grammar of D8 fails them at the premise, not at the defect; their behaviour is held by the rows of D8, StealthRoute.TheIPv6OfTheExitIsTheAddressTheRoadCarries and StealthExitReflex.AnExitThatCarriesNoUDPHasTheHostIPv6AddressItsRoadCarriesWithNoObservation, red on the old code in run 50551805517"
+  "added": "2026-12-19"
  },
  {
   "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedDoesNotStartAndTheOneOfAContainerThatStaysDoes",
