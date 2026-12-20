@@ -354,6 +354,10 @@ TEST(StealthDeclaredNetwork, TheIPv6AddressOfTheExitOfAContextIsTheOneItsRoadCar
   ASSERT_EQ(Preferences::SetCString(kRoads, "*=socks5,name,address,port80,v4,v6;7=socks5,v4,v6:2001:db8::7"_ns), NS_OK);
   EXPECT_FALSE(StealthContextIPv6Of(7, address));
   EXPECT_FALSE(StealthContextIPv6Of(3, address));
+  // The address is kept in its canonical text, however the writer spelled it.
+  ASSERT_EQ(Preferences::SetCString(kRoads, "7=socks5,v4,v6:2001:0DB8:0:0:0:0:0:2"_ns), NS_OK);
+  EXPECT_TRUE(StealthContextIPv6Of(7, address));
+  EXPECT_TRUE(address.EqualsLiteral("2001:db8::2")) << address.get();
 }
 
 namespace mozilla::net {
