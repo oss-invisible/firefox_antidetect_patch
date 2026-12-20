@@ -11,7 +11,6 @@
 
 #include "SpeculativeTransaction.h"
 #include "mozilla/AlreadyAddRefed.h"
-#include "mozilla/RefPtr.h"
 #include "mozilla/UniquePtr.h"
 #include "nsError.h"
 #include "nsString.h"
@@ -53,29 +52,6 @@
  * (TRRServiceChannel::BeginConnect), and the connection ahead of it (StealthWarmTheDoHOfAContext, netwerk/dns/StealthTRRWarm.h) is that
  * request's CONNECT made sooner: it carries the same header (RequestHead), or the proxy of a context with credentials would answer it 407
  * and the lookup would open its own tunnel after all.
- *
- * The timings of the request that follows are the other half, and a page reads them as a user with no proxy has them: connectStart at the
- * start of the TCP connection, secureConnectionStart at the start of the TLS handshake with the site (none for a plain-text origin),
- * connectEnd at its end (the 200 of the proxy for a plain-text origin), requestStart after connectEnd. Three places give Mozilla's
- * registration of them (nsHttpTransaction::OnTransportStatus, and for the null transaction of the speculative connection
- * nsHttpConnection::SetEvent, PostProcessNPNSetup and HandOffConnectPhase) what it needs, and it runs unchanged:
- *  - StealthTunnelHoldsStatus, the guard of nsHttpConnection::OnTransportStatus. Mozilla's transaction stamps requestStart on the first
- *    NS_NET_STATUS_SENDING_TO it is given, and the first one it gets behind a tunnel is the CONNECT: from then on the TLS handshake with the
- *    site cannot move connectEnd (the same function stamps it only while requestStart is null), and the page reads a connection of a few
- *    milliseconds and a request that began before the site was reached. The connection does not give the transaction of a request the
- *    SENDING_TO of a tunnel of the session until the tunnel of the connection is up (it has the 200 of the proxy) and its handshake with the
- *    site is done (TlsHandshaker::NPNComplete: true at once for a plain-text origin). It reads the state of the connection, not of the
- *    transaction: a second request on a tunnel that is up, and a request that takes a connection the speculative transaction brought up,
- *    have no CONNECT of their own.
- *  - StealthTunnelStartsHandshakeLater, the guard of TlsHandshaker::ReportSecureConnectionStart. Mozilla reports the start of the TLS
- *    handshake when it sets the connection up (SetupSSL, for an https origin or an HTTPS proxy), before the CONNECT. The report is left for
- *    the call that comes with the handshake with the site (InitSSLParams at the 200, or EnsureNPNComplete), and is never made for a
- *    plain-text origin behind an HTTPS proxy, whose handshake is the proxy's.
- *  - StealthTunnelAnswered, the notice of nsHttpConnection::HandleTunnelResponse. For a plain-text origin the 200 is the end of the
- *    connection: it is written as connectEnd on the transaction of the request (SetConnectEnd), or on the connect phase of the connection
- *    when the null transaction of the speculative connection drives the CONNECT (SetConnectBootstrapTimings), which hands it to the request.
- * The other statuses go through, and so does every SENDING_TO of a transaction that is not a request (the null transaction of the speculative
- * connection, an HTTP/2 session) and of a connection that is not a tunnel of the session.
  *
  * Not done here: an HTTPS proxy that answers h2 takes the tunnel of a request as a stream (Http2StreamTunnel), and no transaction that
  * is not an nsHttpTransaction opens one (nsHttpConnection::AddTransaction); there the connection to the proxy is made and warmed, and
@@ -162,45 +138,6 @@ class StealthTunnelSpeculation final : public SpeculativeTransaction {
 // and never for an http proxy whose proxy info holds credentials, unless the connection is the DoH server's (see above). The new transaction has the connection
 // info, the callbacks, the caps, the limit of parallel connections, ignoreIdle and allow1918 of aTrans.
 already_AddRefed<SpeculativeTransaction> StealthTunnelSpeculationFor(SpeculativeTransaction* aTrans);
-
-class nsAHttpTransaction;
-class HttpConnectionBase;
-class nsHttpConnection;
-class TlsHandshaker;
-
-// Pure. True when aCi is the connection info of a tunnel through an HTTP or HTTPS proxy of the session: StealthSpeculativeProxyConnects says
-// the proxy is the exit of a connection (not direct, not MASQUE), and the connection info says it is an HTTP or HTTPS proxy that CONNECTs
-// (UsingHttpProxy, UsingConnect), not the wildcard of an HTTP/2 proxy and no HTTP/3 origin. Its credentials are not part of the shape. It is
-// the one condition of the tunnel of the session: StealthTunnelSpeculationFor (the transaction that drives the tunnel ahead of the request)
-// and StealthTunnelHoldsSendingTo (the timings of the request that opens it) read it here, so they cover the same set.
-bool StealthIsTunnelOfTheSession(nsHttpConnectionInfo* aCi);
-
-// Pure. True when the SENDING_TO that a connection with the connection info aCi has for aTrans is not given to it: aStatus is
-// NS_NET_STATUS_SENDING_TO, aCi is a tunnel of the session, aTrans is the transaction of a request (an nsHttpTransaction), and either
-// aTunnelUp is false (the connection has not had the 200 of the proxy to a CONNECT) or aSiteHandshakeDone is false (the connection has an
-// end-to-end TLS handshake with the site that is not done; behind an HTTPS proxy the TLS handshake with the proxy comes first, and the
-// CONNECT is not answered yet). aSiteHandshakeDone is true for a connection with nothing to handshake: a plain-text origin, where the 200
-// is the end.
-bool StealthTunnelHoldsSendingTo(nsHttpConnectionInfo* aCi, nsresult aStatus, nsAHttpTransaction* aTrans, bool aTunnelUp,
-                                 bool aSiteHandshakeDone);
-
-// Pure. True when aConn has the 200 of a proxy to a CONNECT (the head the connection
-// keeps, HttpConnectionBase::GetProxyConnectResponseHead: it stays while the connection lives, whoever asked for the CONNECT).
-bool StealthTunnelIsUp(HttpConnectionBase* aConn);
-
-// The guard of nsHttpConnection::OnTransportStatus: aConn is the connection that is given the status of its socket, aStatus the status,
-// aHandshaker the handshaker of the connection (TlsHandshaker::NPNComplete is false from the start of an end-to-end TLS handshake until it
-// ends, and true for a connection that has none). True: the status stays with the connection.
-bool StealthTunnelHoldsStatus(nsHttpConnection* aConn, nsresult aStatus, const RefPtr<TlsHandshaker>& aHandshaker);
-
-// The guard of TlsHandshaker::ReportSecureConnectionStart: aOwner is the connection of the handshaker. True while the connection is a tunnel
-// of the session without the 200 of its proxy: the start of its TLS handshake is not the start of the one with the site.
-bool StealthTunnelStartsHandshakeLater(const RefPtr<nsHttpConnection>& aOwner);
-
-// The notice of nsHttpConnection::HandleTunnelResponse: the proxy of the connection aConn answered its CONNECT with aHead. For a tunnel of the
-// session to a plain-text origin the 200 is the end of the connection, as the end of the TCP connection to the site is where a user with no
-// proxy has it: it is written where the request will read it, on its transaction or on the connect phase the connection hands over.
-void StealthTunnelAnswered(nsHttpConnection* aConn, const nsHttpResponseHead& aHead);
 
 }  // namespace mozilla::net
 
