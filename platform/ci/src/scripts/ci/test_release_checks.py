@@ -6,10 +6,11 @@ Three things, each red on the workflow as it was:
 
   * the job `checks`, a call of checks.yml (every check that guards main, the same file series.yml calls on a pull request): asset names, declared upstream
     source, Juggler's tests without a browser and the release scripts' known-bad inputs. They used to run in the build job, minutes after its machine had been
-    ordered (run 43156862361: 7.9 minutes of a paid hour for «Juggler's tests without a browser»). The py-deps jobs, which the build needs, need `checks` as well as `plan`;
+    ordered (run 43156862361: 7.9 minutes of a paid hour for «Juggler's tests without a browser»). They run BESIDE the build (the py-deps jobs wait for the plan and the guard, not for
+    `checks`); what publishes or judges the run waits for them green (`_beside_cases`: the jobs are derived from release.yml and the workflows it calls, not listed);
   * no `concurrency` (release.yml and republish.yml have none): the newer candidate replaces the older through its job `supersede`, which leaves the legs that
     are compiling to the link (scripts/ci/test_supersede.py);
-  * the guard `scripts/ci/still_head.py`, last step of the job `still-head` (after `checks`, before the legs): a candidate that was queued behind a newer push is cancelled before a leg starts.
+  * the guard `scripts/ci/still_head.py`, last step of the job `still-head` (after the plan, beside `checks`, before the legs): a candidate that was queued behind a newer push is cancelled before a leg starts.
 
     python3 scripts/ci/test_release_checks.py
 """
@@ -425,6 +426,97 @@ def crash_dump_problems(doc: dict, jobs=("gate", "wrapper-e2e")) -> list:
     return out
 
 
+#: THE BUILD RUNS BESIDE THE CHECKS, and what publishes or judges the run waits for them green. The perimeter of the second half is DERIVED from release.yml and the workflows it calls,
+#: and declared here (a job outside it is not held to the rule, and a job that enters it must follow it):
+#:   * a job PUBLISHES when it holds a write scope other than `actions` (`actions: write` cancels runs and deletes caches: it publishes nothing), or calls a workflow of this
+#:     repository whose own jobs or top level hold one;
+#:   * a job JUDGES when it calls a workflow of this repository whose file name ends in JUDGE_FILE (the named hook tests judge, alone or on a reused run).
+#: The gate and the gtests judge the build, not the checks, and are not in it: a red `checks` leaves the run red whatever they say. A job of the build side (the guard, the py-deps jobs,
+#: the build) must not have `checks` among its ancestors.
+JUDGE_FILE = "-judge.yml"
+LOCAL = "./.github/workflows/"
+#: The shapes a run takes, as (the kind, the plan's reuse_run_id): a run that builds and publishes, and a run that reused a green build and judges it again.
+SHAPES = (("release", ""), ("candidate", "123"))
+RULE_WAITS = "Rule: what publishes or judges a run waits for the checks green (the comment above the job `checks` of release.yml)."
+RULE_BESIDE = "Rule: the build runs beside the checks, and only the plan and the guard come before it (the comment above the job `checks` of release.yml)."
+
+
+def _writes(permissions) -> bool:
+    return permissions == "write-all" or (isinstance(permissions, dict) and any(v == "write" for k, v in permissions.items() if k != "actions"))
+
+
+def waiting_jobs(jobs: dict, load_workflow=load) -> dict:
+    """{job: "publishes" | "judges"} for the jobs of release.yml that follow the rule above."""
+    found = {}
+    for name, job in jobs.items():
+        uses = str(job.get("uses", ""))
+        called = uses[len(LOCAL):] if uses.startswith(LOCAL) else ""
+        doc = load_workflow(called) if called else {}
+        if _writes(job.get("permissions")) or (called and (_writes(doc.get("permissions")) or any(_writes(j.get("permissions")) for j in (doc.get("jobs") or {}).values()))):
+            found[name] = "publishes"
+        elif called.endswith(JUDGE_FILE):
+            found[name] = "judges"
+    return found
+
+
+def _after(jobs: dict, forced: dict, kind: str, reuse: str) -> dict:
+    outputs = {"plan": {"kind": kind, "reuse_run_id": reuse, "gtests": "true", "gtest_filter": "StealthA.*", "stop_after": ""}}
+    context = {"github": {"run_attempt": "1", "run_id": "7", "event": {"inputs": {"kind": kind}}}, "inputs": {"kind": kind}}
+    return gh_expr.jobs_after(jobs, dict({"plan": "success"}, **forced), context, outputs)
+
+
+def beside_problems(jobs: dict, load_workflow=load) -> list:
+    """Where release.yml breaks the rule, as "release.yml, job `x`: what is wrong. How to correct it. Rule: ..."; [] when it keeps it."""
+    out = []
+    for name, why in sorted(waiting_jobs(jobs, load_workflow).items()):
+        job = jobs[name]
+        fix = "Correct it: add `checks` to the `needs` of `%s` and `needs.checks.result == 'success'` to its `if`." % name
+        if "checks" not in gh_expr._needs(job):
+            out.append("release.yml, job `%s` (it %s the run): `checks` is not in its `needs`. %s %s" % (name, why, fix, RULE_WAITS))
+        if "needs.checks.result == 'success'" not in str(job.get("if", "")):
+            out.append("release.yml, job `%s` (it %s the run): its `if` does not ask `needs.checks.result == 'success'`. %s %s" % (name, why, fix, RULE_WAITS))
+        # the job's own condition, with everything else green: a `checks` that is not green must skip it, and a green one must let it run in one of the shapes
+        for bad in ("failure", "cancelled", "skipped"):
+            for kind, reuse in SHAPES:
+                got = _after(jobs, {j: "success" for j in jobs if j not in (name, "checks")} | {"checks": bad}, kind, reuse)[name]
+                if got != "skipped":
+                    out.append("release.yml, job `%s` (it %s the run): it is %s when `checks` ended %s and every other job succeeded (%s run). %s %s" % (name, why, got, bad, kind, fix, RULE_WAITS))
+        if not any(_after(jobs, {j: "success" for j in jobs if j not in (name, "checks")} | {"checks": "success"}, kind, reuse)[name] == "success" for kind, reuse in SHAPES):
+            out.append("release.yml, job `%s` (it %s the run): it never runs, even with every job green. Correct it: its `if` must let a green run through. %s" % (name, why, RULE_WAITS))
+    for name in ("still-head", "build"):
+        if "checks" in gh_expr.ancestors(jobs, name):
+            out.append("release.yml, job `%s`: `checks` is among its ancestors. Correct it: take `checks` out of the `needs` on its way (the guard needs the plan, the py-deps jobs the plan and the guard). %s"
+                       % (name, RULE_BESIDE))
+    if "still-head" not in gh_expr.ancestors(jobs, "build"):
+        out.append("release.yml, job `build`: the guard `still-head` is not among its ancestors. Correct it: the py-deps jobs wait for `still-head`. %s" % RULE_BESIDE)
+    for bad in ("failure", "cancelled", "skipped"):
+        got = _after(jobs, {"checks": bad}, "release", "")
+        late = [j for j in ("still-head", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build") if got[j] != "success"]
+        if late:
+            out.append("release.yml: with `checks` %s the jobs %s do not run. Correct it: they must not wait for `checks`. %s" % (bad, ", ".join(late), RULE_BESIDE))
+    return out
+
+
+def checkout_problems(release_doc: dict, checks_doc: dict) -> list:
+    """The build and the checks prove ONE commit: every checkout of this repository in the job `build` and in checks.yml takes the run's own commit (no `ref`), but the side checkouts
+    of the main the plan pinned (`series_main`) or of the base of a pull request, which are named and are not the series under test."""
+    pinned = ("${{ needs.plan.outputs.series_main }}", "${{ needs.core-ref.outputs.series_main }}", "${{ github.event.pull_request.base.sha }}")
+    out = []
+    for where, jobs in (("release.yml", {"build": release_doc["jobs"]["build"]}), ("checks.yml", checks_doc["jobs"])):
+        for name, job in jobs.items():
+            for step in job.get("steps") or []:
+                if not str(step.get("uses", "")).startswith("actions/checkout@"):
+                    continue
+                with_ = step.get("with") or {}
+                if with_.get("repository", "${{ github.repository }}") != "${{ github.repository }}" or "ref" not in with_:
+                    continue
+                if with_["ref"] in pinned and str(with_.get("path", "")) in (".series-main", ".series-base"):
+                    continue
+                out.append("%s, job `%s`, step %r: it checks out this repository at `ref: %s`, not at the run's own commit. Correct it: drop the `ref` (a side checkout of main is named "
+                           "`.series-main` and takes the commit the plan pinned). Rule: the build and the checks prove the same commit." % (where, name, step.get("name", step.get("uses")), with_["ref"]))
+    return out
+
+
 def _cases() -> list:
     out = []
     doc = load("release.yml")
@@ -436,9 +528,9 @@ def _cases() -> list:
 
     # --- the job `checks`: a call of checks.yml, which holds every check ------------------------------------------------------------------------------
     out.append(("checks: a job of its own that CALLS checks.yml (its one `if` leaves out kind=red-on-old: every candidate, a release, the weekly run and a dispatch from a latitude/* branch run it), "
-                "after the plan, whose core it takes; the py-deps jobs wait for the plan, the checks and the guard, and the build for the py-deps jobs",
+                "after the plan, whose core it takes; the py-deps jobs wait for the plan and the guard (not for the checks), and the build for the py-deps jobs",
                 checks.get("uses") == "./.github/workflows/checks.yml" and checks.get("needs") == "plan" and checks.get("if") == red_on_old.CHECKS_IF
-                and all(jobs["py-deps-build-" + n]["needs"] == ["plan", "checks", "still-head"] for n in ("core", "mach", "lavapipe"))
+                and all(jobs["py-deps-build-" + n]["needs"] == ["plan", "still-head"] for n in ("core", "mach", "lavapipe"))
                 and build["needs"] == ["plan", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe"]))
     out.append(("checks: the call hands over the wrapper_ref the run has (the commit the plan resolved: the pinned main of the wrapper by default) and the core_ref the plan resolved, and the three mains the plan pinned, reads and nothing else (actions: read is for regressions-prove)",
                 checks["with"] == {"wrapper_ref": "${{ needs.plan.outputs.wrapper_commit }}", "core_ref": "${{ needs.plan.outputs.core_ref }}",
@@ -508,9 +600,9 @@ def _cases() -> list:
                 'exit 1' in rule_run and "[ ! -f" in rule_run and "set -euo pipefail" in rule_run
                 and "# RULE export commits are named export:" in (WORKFLOWS / "checks.yml").read_text(encoding="utf-8")))
     gnames = [s.get("name") for s in guard_job["steps"]]
-    out.append(("guard: a job `still-head` of release.yml, after the checks (it needs nothing else), with the token that may cancel this very run and read; "
+    out.append(("guard: a job `still-head` of release.yml, after the plan and beside the checks (it needs nothing else), with the token that may cancel this very run and read; "
                 "the guard that a newer push has not replaced the run is its LAST step, the one that can cancel (the job's one `if` leaves out kind=red-on-old, which it never judges)",
-                guard_job["needs"] == ["checks"] and guard_job["permissions"] == {"actions": "write", "contents": "read"} and guard_job.get("if") == red_on_old.STILL_HEAD_IF
+                guard_job["needs"] == ["plan"] and guard_job["permissions"] == {"actions": "write", "contents": "read"} and guard_job.get("if") == red_on_old.STILL_HEAD_IF
                 and gnames[-1] == "Still the head of the branch" and "gh run cancel" in guard_job["steps"][-1]["run"]
                 and "sleep 240" in guard_job["steps"][-1]["run"] and "still_head.py" in guard_job["steps"][-1]["run"]))
     guard = guard_job["steps"][-1]
@@ -650,6 +742,7 @@ def _cases() -> list:
                 and still_head.head_of("o/r", ref, run=lambda cmd, **kw: Done(128, "")) == ""
                 and still_head.head_of("o/r", ref, run=lambda cmd, **kw: Done(0, "")) == ""))
     out += _reuse_cases(doc)
+    out += _beside_cases(doc)
     # --- publish.yml: every archive is downloaded by its artifact's name, never by a pattern (run 45278854452: a pattern saw the first 100 of 121) --
     pub_steps = load("publish.yml")["jobs"]
     pub_steps = [s for job in pub_steps.values() for s in job.get("steps", [])]
@@ -941,6 +1034,70 @@ def _cases() -> list:
     return out
 
 
+def _beside_cases(doc) -> list:
+    """The build runs beside the checks; what publishes or judges the run waits for them green; both prove one commit."""
+    import copy
+
+    jobs = doc["jobs"]
+    checks_doc = load("checks.yml")
+    out = []
+    members = waiting_jobs(jobs)
+    problems = beside_problems(jobs)
+    out.append(("beside the checks: the jobs that publish (a write scope other than `actions`, or a call of a workflow that holds one) or judge (a call of a *-judge.yml workflow) are derived from "
+                "release.yml and the workflows it calls: the publish and both hook tests judges are in; the guard, the py-deps jobs, the build, the gate and the gtests, which publish and judge nothing, are not",
+                members.get("publish") == "publishes" and members.get("hook-tests-judge") == "judges" and members.get("hook-tests-judge-reuse") == "judges"
+                and not {"still-head", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build", "gate", "gate-reuse", "gtest-cross", "gtest-linux", "supersede", "cache-trim"} & set(members)))
+    out.append(("beside the checks: each of them has `checks` in its `needs` and `needs.checks.result == 'success'` in its `if`, is skipped when `checks` ended failure, cancelled or skipped with every "
+                "other job green, and runs in one of the shapes (a build and a release, a reused run) when it is green%s" % ("" if not problems else ": " + "; ".join(problems[:3])),
+                not problems and all("checks" in jobs[n]["needs"] and "needs.checks.result == 'success'" in jobs[n]["if"] for n in members)))
+    out.append(("beside the checks: the guard waits for the plan alone, the py-deps jobs for the plan and the guard, the build for the py-deps jobs: `checks` is not among the ancestors of the guard "
+                "or of the build, the guard is among the build's, and a `checks` that failed, was cancelled or skipped stops none of them",
+                "checks" not in gh_expr.ancestors(jobs, "still-head") and "checks" not in gh_expr.ancestors(jobs, "build") and "still-head" in gh_expr.ancestors(jobs, "build")
+                and not [p for p in problems if "checks` is among" in p or "do not run" in p]))
+    out.append(("beside the checks: one commit. Every checkout of this repository in the job `build` and in checks.yml takes the run's own commit (no `ref`), but the named side checkouts of the main "
+                "the plan pinned and the base of a pull request; the call of checks.yml hands over no ref of the series; both have a checkout of the series under test",
+                checkout_problems(doc, checks_doc) == []
+                and any(st.get("uses", "").startswith("actions/checkout@") and "ref" not in (st.get("with") or {}) for st in jobs["build"]["steps"])
+                and any(st.get("uses", "").startswith("actions/checkout@") and "ref" not in (st.get("with") or {}) and "repository" not in (st.get("with") or {})
+                        for st in checks_doc["jobs"]["tree"]["steps"])
+                and sorted(jobs["checks"]["with"]) == ["core_main", "core_ref", "series_main", "wrapper_main", "wrapper_ref"]))
+
+    # RED on each way to break it: the old graph (the py-deps jobs after the checks), a publish or a judge without `checks`, a new writer that does not wait, a guard after the checks
+    def broken(edit) -> list:
+        copy_jobs = copy.deepcopy(jobs)
+        edit(copy_jobs)
+        return beside_problems(copy_jobs)
+
+    def old_graph(j):
+        j["still-head"]["needs"] = ["checks"]
+        for n in ("core", "mach", "lavapipe"):
+            j["py-deps-build-" + n]["needs"] = ["plan", "checks", "still-head"]
+
+    def writer(j):
+        j["new-writer"] = {"needs": ["plan", "build"], "if": "needs.build.result == 'success'", "permissions": {"contents": "write"}, "runs-on": "ubuntu-24.04", "steps": []}
+
+    def loosened(job, text):
+        def edit(j):
+            j[job]["if"] = j[job]["if"].replace(text, "")
+        return edit
+
+    check_if = " && needs.checks.result == 'success'"
+    out.append(("beside the checks: RED on the old graph (the guard after the checks, the py-deps jobs after both), and the message says where, what, how to correct it and the rule",
+                any("`still-head`: `checks` is among" in p and "Correct it:" in p and "Rule:" in p for p in broken(old_graph)) and any("`build`: `checks` is among" in p for p in broken(old_graph))))
+    out.append(("beside the checks: RED on a publish with no `checks` in its `needs`, a publish or a judge whose `if` does not ask for it, a judge that no longer waits for it, and a new job with a "
+                "write permission that does not wait for it",
+                any("job `publish`" in p and "`checks` is not in its `needs`" in p for p in broken(lambda j: j["publish"].update(needs=[n for n in j["publish"]["needs"] if n != "checks"])))
+                and all(any("job `%s`" % n in p and "does not ask `needs.checks.result == 'success'`" in p for p in broken(loosened(n, check_if)))
+                        for n in ("publish", "hook-tests-judge", "hook-tests-judge-reuse"))
+                and any("job `new-writer` (it publishes the run)" in p and "Correct it:" in p for p in broken(writer))
+                and any("job `hook-tests-judge-reuse` (it judges the run): it is success when `checks` ended failure" in p for p in broken(loosened("hook-tests-judge-reuse", check_if)))))
+    out.append(("beside the checks: RED on a checkout of the series at another ref in the build or in checks.yml, and not on the named side checkouts of main",
+                checkout_problems(dict(doc, jobs=dict(jobs, build=dict(jobs["build"], steps=[dict(st, **{"with": dict(st["with"], ref="main")}) if st.get("uses", "").startswith("actions/checkout@") and (st.get("with") or {}).get("path") == ".series" else st
+                                                                           for st in jobs["build"]["steps"]]))), checks_doc)
+                != [] and checkout_problems(doc, checks_doc) == []))
+    return out
+
+
 def _reuse_cases(doc) -> list:
     """A push to main whose tree a green run has already built does not start a leg: the gate runs again on those bytes."""
     out = []
@@ -954,7 +1111,7 @@ def _reuse_cases(doc) -> list:
                 step["env"]["KIND"] == "${{ steps.plan.outputs.kind }}" and step["env"]["GTESTS"] == "${{ steps.plan.outputs.gtests }}"
                 and step["env"]["EVENT"] == "${{ github.event_name }}" and step["env"]["REF"] == "${{ github.ref }}"
                 and "HEAD^{tree}" in step["run"] and "rev-parse HEAD" in step["run"] and '"$GITHUB_OUTPUT"' in step["run"]))
-    out.append(("reuse: no leg when a run is reused: the py-deps jobs, which the build needs, do not run, and nothing else about their condition changed (but the checks and the guard they name, for red-on-old)",
+    out.append(("reuse: no leg when a run is reused: the py-deps jobs, which the build needs, do not run, and nothing else about their condition changed (but the guard they name, for red-on-old)",
                 all(jobs["py-deps-build-" + n]["if"] == red_on_old.PY_DEPS_IF and jobs["py-deps-build-" + n]["if"].endswith("&& needs.plan.outputs.reuse_run_id == ''")
                     for n in ("core", "mach", "lavapipe"))))
     reuse_gate = jobs["gate-reuse"]

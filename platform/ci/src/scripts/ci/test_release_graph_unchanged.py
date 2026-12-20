@@ -2,10 +2,11 @@
 """The kinds release.yml had before kind=red-on-old run and skip exactly the jobs they ran and skipped.
 
 The explicit `if:` on the py-deps jobs, build and the gtest jobs (and the new ones on checks, still-head, junit-py, the gate and the judge) must leave every
-other kind as it was: a failed, skipped or cancelled `checks` blocks what it blocked. This test derives the run/skip outcome of EVERY job from release.yml before the
-change and from release.yml now (the job graph, `needs:` and `if:`, evaluated by gh_expr.py with GitHub's semantics), for each existing kind and event, each result of
-`checks`, of the guard and of the jobs below them, a reuse, a re-run, a compile-only run, the gtests on and off, and a cancel, and is red if any job's outcome differs
-(the new verdict job is the one job that is new: it must skip in all of them). The jobs of the rented node (REMOVED below) are gone on purpose: a leg builds on its own runner,
+other kind as it was, with ONE declared change (BESIDE_THE_CHECKS below): the build runs beside the checks, so a failed, skipped or cancelled `checks` no longer stops the guard,
+the py-deps jobs, the build, the gtests and the gate, and what publishes or judges the run (WAITS_FOR_CHECKS) never runs unless `checks` is green. This test derives the run/skip
+outcome of EVERY job from release.yml before the change and from release.yml now (the job graph, `needs:` and `if:`, evaluated by gh_expr.py with GitHub's semantics), for each
+existing kind and event, each result of `checks`, of the guard and of the jobs below them, a reuse, a re-run, a compile-only run, the gtests on and off, and a cancel, and is red
+if any job's outcome differs from what the old graph gave with the checks green (the new verdict job is the one job that is new: it must skip in all of them). The jobs of the rented node (REMOVED below) are gone on purpose: a leg builds on its own runner,
 so the "before" graph still holds them, it is judged with the one attempt the node's jobs ran in, and every job both graphs have must end the same.
 
 The "before" graph is scripts/ci/release_graph_before.json: the `needs:` and `if:` of each job of the parent commit's release.yml, made by `--regenerate` from
@@ -44,6 +45,11 @@ CHANGED_BY = {
     "publish": "e458416309",  # publish needs wrapper-refs
     "wrapper-refs": "e458416309",  # the wrapper tests the hooks name are checked right after the plan
 }
+
+
+#: What publishes or judges a run: it runs only with the `checks` green, whatever the build did (the build no longer waits for them). A job of this tuple that is not in release.yml
+#: is a failure of the case that reads it, never a pass.
+WAITS_FOR_CHECKS = ("publish", "hook-tests-judge", "hook-tests-judge-reuse")
 
 
 def skeleton(doc: dict) -> dict:
@@ -113,11 +119,14 @@ def compare(before: dict, after: dict) -> list:
         if attempt != "1":  # the jobs of the rented node ran in the first attempt only: that is the one the "before" graph is judged in
             continue
         was = outcomes(before, input_kind, outputs, forced, cancelled)
+        green = outcomes(before, input_kind, outputs, dict(forced, checks="success"), cancelled)
         now = outcomes(after, input_kind, outputs, forced, cancelled)
         checked += 1
         for job in was:
-            if job not in REMOVED and was[job] != now.get(job):
-                found.append("%s: %s %s -> %s" % (name, job, was[job], now.get(job)))
+            # BESIDE THE CHECKS: the old graph as it ran with the checks green (the build does not wait for them), except the checks themselves and what waits for them, which never runs without them.
+            expected = was[job] if job == "checks" else ("skipped" if forced["checks"] != "success" else green[job]) if job in WAITS_FOR_CHECKS else green[job]
+            if job not in REMOVED and expected != now.get(job):
+                found.append("%s: %s %s -> %s" % (name, job, expected, now.get(job)))
         for job in NEW_JOBS:
             if now.get(job) != "skipped":
                 found.append("%s: the new job %s is %s, not skipped" % (name, job, now.get(job)))
@@ -155,9 +164,10 @@ def cases() -> list:
                 set(fixture) - set(after) == set(REMOVED) and sorted(set(after) - set(fixture)) == sorted(NEW_JOBS)))
     differences, checked = compare(fixture, after)
     out.append(("graph unchanged: for kind candidate and release and for a push or a schedule, under every result of `checks`, of the guard and of the jobs below, with a reuse, a re-run, "
-                "a compile-only run, the gtests on and off and a cancel (%d runs of %d jobs), no job runs or skips differently from the parent's release.yml%s"
+                "a compile-only run, the gtests on and off and a cancel (%d runs of %d jobs), no job runs or skips differently from the parent's release.yml with the checks green, "
+                "but for the build beside the checks: what publishes or judges the run (WAITS_FOR_CHECKS) skips unless they are green%s"
                 % (checked, len(fixture), "" if not differences else ": %d differences, the first: %s" % (len(differences), "; ".join(differences[:3]))),
-                checked > 3000 and not differences))
+                checked > 3000 and not differences and all(job in after for job in WAITS_FOR_CHECKS)))
     # what is true now, on the new source: nothing in the graph asks which attempt this is, so a re-run of failed jobs is the same graph as the first run
     again, runs = rerun_differences(after)
     out.append(("graph unchanged: in the graph of now every scenario ends the same in a re-run (attempt 2) as in the first attempt (%d pairs): a re-run of the failed jobs is the same graph%s"
@@ -167,9 +177,17 @@ def cases() -> list:
     out.append(("graph unchanged: the re-run comparison is red for a graph in which a job asks which attempt this is", bool(rerun_differences(asking)[0])))
     # the comparison itself catches a change: a graph with the explicit `if` of a py-deps job loosened (the guard no longer asked) differs
     loosened = json.loads(json.dumps(after))
-    loosened["py-deps-build-core"]["if"] = loosened["py-deps-build-core"]["if"].replace(" && needs.still-head.result == 'success'", "", 1)
+    loosened["py-deps-build-core"]["if"] = loosened["py-deps-build-core"]["if"].replace("(needs.still-head.result == 'success' ||", "(", 1)
     out.append(("graph unchanged: the comparison is red for a py-deps job that no longer asks the guard (it finds differences in a graph where one `if` is changed)",
                 loosened["py-deps-build-core"]["if"] != after["py-deps-build-core"]["if"] and bool(compare(fixture, loosened)[0])))
+    # the declared change is held in both directions: the old graph (the build after the checks) is red against it, and so is a graph whose judge does not wait for the checks. The publish
+    # is not here: it needs the judge, so the graph hides its own `checks` condition (test_release_checks.py judges it job by job, with every other job green).
+    judges = tuple(job for job in WAITS_FOR_CHECKS if job != "publish")
+    out.append(("graph unchanged: the comparison is red for the old graph (the py-deps jobs wait for the checks: a red `checks` stops the build) and for a graph whose hook tests judge or reuse judge "
+                "no longer asks for the checks green (%s)" % ", ".join(judges),
+                bool(compare(fixture, fixture)[0])
+                and all(bool(compare(fixture, dict(after, **{job: dict(after[job], **{"if": after[job]["if"].replace(" && needs.checks.result == 'success'", "")})}))[0])
+                        and after[job]["if"].count("needs.checks.result == 'success'") == 1 for job in judges)))
     return out
 
 
