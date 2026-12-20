@@ -30,8 +30,8 @@
    "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "",
-   "notes": ""
+   "anchor": "UNIFIED_SOURCES of dom/base/test/gtest (TestStealthSpeechVoices.cpp, after the other Stealth tests) and LOCAL_INCLUDES of /dom/media/webspeech/synth",
+   "notes": "Registers the gtest TestStealthSpeechVoices.cpp (voiceschanged is said once per change of the declared voices) and the include path of the header of StealthSpeechVoices."
   },
   {
    "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
@@ -45,8 +45,8 @@
    "hunks": 3,
    "inline_logic_lines": 0,
    "hookable": "movable",
-   "anchor": "SpeechSynthesis::GetVoices (block before nsSynthVoiceRegistry::GetVoiceCount)",
-   "notes": "When the pref is non-empty the OS voice registry is never consulted, so the list replaces the real voices instead of overriding them. The NAME|LANG|D|L parsing and the stealth-voice: URI construction live in Mozilla code; move them to our file behind one call. Synthetic voices are never registered with the OS. [verified: CONFIRMED functional gap, not a crash: SpeakUtterance passes voice->GetVoiceURI() (nsSynthVoiceRegistry.cpp:633) to FindBestMatch, which looks it up in mUriVoiceMap (:574-580) and, finding nothing, falls back to a voice chosen by language or default (:582-622). The utterance is spoken with an OS voice other than the one the page selected.]",
+   "anchor": "SpeechSynthesis::GetVoices (block before nsSynthVoiceRegistry::GetVoiceCount); the SpeechSynthesis constructor (first statement of its body)",
+   "notes": "When the pref is non-empty the OS voice registry is never consulted, so the list replaces the real voices instead of overriding them. The NAME|LANG|D|L parsing and the stealth-voice: URI construction live in Mozilla code; move them to our file behind one call. Synthetic voices are never registered with the OS. [verified: CONFIRMED functional gap, not a crash: SpeakUtterance passes voice->GetVoiceURI() (nsSynthVoiceRegistry.cpp:633) to FindBestMatch, which looks it up in mUriVoiceMap (:574-580) and, finding nothing, falls back to a voice chosen by language or default (:582-622). The utterance is spoken with an OS voice other than the one the page selected.] The constructor hook, StealthObserveDeclaredVoices(this), registers the callback of the voices pref that says voiceschanged once per change (Mozilla's own synth-voices-changed branch).",
    "verifier": {
     "changed": [
      "notes"

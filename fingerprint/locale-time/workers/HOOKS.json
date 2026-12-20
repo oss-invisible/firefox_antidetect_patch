@@ -89,7 +89,7 @@
   "kind": "add",
   "form": "scope",
   "line": "  StealthWorkerLanguageEventScope stealthLanguageEvent(this, aLanguageOverride);  // STEALTH-HOOK(fingerprint/locale-time/workers)",
-  "test": ""
+  "test": "node:juggler/tests/the_language_event_is_told_once_per_change_by_the_four_hooks_of_the_language.test.mjs#the update of the languages of a worker opens the scope of the languagechange event as its first statement"
  },
  {
   "file": "dom/workers/WorkerPrivate.cpp",

@@ -7,10 +7,12 @@
   "intl/locale/tests/gtest/moz.build"
  ],
  "added": {
-  "intl/locale/tests/gtest/TestStealthRegionalLocales.cpp": "100644"
+  "intl/locale/tests/gtest/TestStealthRegionalLocales.cpp": "100644",
+  "juggler/tests/the_language_event_is_told_once_per_change_by_the_four_hooks_of_the_language.test.mjs": "100644"
  },
  "sha256": {
-  "intl/locale/tests/gtest/TestStealthRegionalLocales.cpp": "4d46932b9a231cac4880ed078d9fe349b77a8b9fab8d69bd816d5ec9ee1b8570"
+  "intl/locale/tests/gtest/TestStealthRegionalLocales.cpp": "4d46932b9a231cac4880ed078d9fe349b77a8b9fab8d69bd816d5ec9ee1b8570",
+  "juggler/tests/the_language_event_is_told_once_per_change_by_the_four_hooks_of_the_language.test.mjs": "9cff4b6556b01c71e074e9ae09b5ebd93bcb3fe25d7bb06bffff8e230636184d"
  },
  "inventory": [
   {
@@ -23,8 +25,8 @@
    "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "",
-   "notes": ""
+   "anchor": "BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>) (last statement, after the loop that sets the realm locale override of the windows)",
+   "notes": "Hook calling our own code: StealthAnnounceLanguageChange(this, aOldValue, languageOverride) says one languagechange per change of the languages a page resolves, from the field of the context, in windows and workers. One line, no logic in Mozilla's file."
   },
   {
    "file": "dom/base/nsGlobalWindowInner.cpp",

@@ -5,7 +5,7 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"TestStealthSpeechVoices.cpp\"]  # STEALTH-HOOK(fingerprint/media/speech-voices)",
-  "test": ""
+  "test": "gtest:StealthSpeechVoices.AChangeOfTheDeclaredListSaysVoicesChangedOncePerChange"
  },
  {
   "file": "dom/base/test/gtest/moz.build",
@@ -13,7 +13,7 @@
   "kind": "add",
   "form": "registration",
   "line": "LOCAL_INCLUDES += [\"/dom/media/webspeech/synth\"]  # STEALTH-HOOK(fingerprint/media/speech-voices)",
-  "test": ""
+  "test": "gtest:StealthSpeechVoices.AChangeOfTheDeclaredListSaysVoicesChangedOncePerChange"
  },
  {
   "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
@@ -29,7 +29,9 @@
   "kind": "add",
   "form": "notice",
   "line": "  StealthObserveDeclaredVoices(this);  // STEALTH-HOOK(fingerprint/media/speech-voices)",
-  "test": ""
+  "test": "gtest:StealthSpeechVoices.AChangeOfTheDeclaredListSaysVoicesChangedOncePerChange",
+  "anchor": "the opening brace of the SpeechSynthesis constructor body, before MOZ_ASSERT(NS_IsMainThread()) and the AddObserver calls",
+  "why": "The callback of the pref that says voiceschanged must be registered before any other statement of the constructor, so no change of the declared list falls between the construction and the registration; a guard or a wrapped function or expression of Mozilla would have to sit around a statement that is not there, because the constructor has no earlier statement of its own."
  },
  {
   "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
