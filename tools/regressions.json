@@ -1147,5 +1147,117 @@
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50510072362",
   "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthExitReflex.AContextWhoseRoadHasIPv6HasTheHostIPv6AddressOfItsExitWhateverTheLaunchDeclared",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the IPv6 host address of a PeerConnection came from the declaration of the launch, not from the road of its context: a context behind a proxy with an IPv6 exit, on a launch declared without IPv6, had no IPv6 host or server-reflexive candidate, where retail on the network of that exit shows both",
+  "fix": "oss-invisible/firefox_antidetect_patch@a9c277b3ecbb2b0a6c0c35afb378e431390348b7",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50522449367",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-19",
+  "why": "the other two tests of the fix of A4 (AContextWithNoRoadOfItsOwnHasTheIPv6OfTheLaunch and AContextWhoseRoadHasIPv6AndWhoseExitWasNotObservedIsIPv4OnlyAndTheGuardEnds) were renamed and rewritten by the tests of D8 (source 6e4e0cafc0: the roads of the tests carry the address of the exit, v6:<address>) and have no row: on the base of A4 the grammar of D8 fails them at the premise, not at the defect; their behaviour is held by the rows of D8, StealthRoute.TheIPv6OfTheExitIsTheAddressTheRoadCarries and StealthExitReflex.AnExitThatCarriesNoUDPHasTheHostIPv6AddressItsRoadCarriesWithNoObservation, red on the old code in run 50551805517"
+ },
+ {
+  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedDoesNotStartAndTheOneOfAContainerThatStaysDoes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "closing a context behind a proxy left the work of its removed container alive: its DoH requests and lookups were not cancelled or kept from starting, the proxy answer of a request of the container did not end it with the cancellation, and its connections behind the proxy stayed open, so the next command got no answer and the Socket Thread spun",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:TestStealthSessionClosed.TheLookupOfAContainerThatWasRemovedIsNotRetriedAndTheOneOfAContainerThatStaysIs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "closing a context behind a proxy left the work of its removed container alive: its DoH requests and lookups were not cancelled or kept from starting, the proxy answer of a request of the container did not end it with the cancellation, and its connections behind the proxy stayed open, so the next command got no answer and the Socket Thread spun",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:TestStealthSessionClosed.TheProxyAnswerOfARequestOfAContainerThatWasRemovedEndsItWithTheCancellationAndDoesNotConnect",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "closing a context behind a proxy left the work of its removed container alive: its DoH requests and lookups were not cancelled or kept from starting, the proxy answer of a request of the container did not end it with the cancellation, and its connections behind the proxy stayed open, so the next command got no answer and the Socket Thread spun",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthRoute.TheIPv6OfTheExitIsTheAddressTheRoadCarries",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the IPv6 host address of WebRTC came from the STUN observation of the exit, not from the road of the context: on an exit with IPv6 that carries no UDP (a SOCKS5 road without UDP, a direct line with IPv6 and no UDP), and for the first connection started before the STUN answer, a page read one host candidate (IPv4) where retail reads two (IPv4 and IPv6)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthExitReflex.AnExitThatCarriesNoUDPHasTheHostIPv6AddressItsRoadCarriesWithNoObservation",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the IPv6 host address of WebRTC came from the STUN observation of the exit, not from the road of the context: on an exit with IPv6 that carries no UDP (a SOCKS5 road without UDP, a direct line with IPv6 and no UDP), and for the first connection started before the STUN answer, a page read one host candidate (IPv4) where retail reads two (IPv4 and IPv6)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "node:juggler/tests/an_http_proxy_tunnels_plain_http_only_where_the_road_accepts_port_80.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "Juggler's SessionRoute.js sent every http:// page behind an HTTP or HTTPS proxy as a CONNECT tunnel to port 80, so a proxy that refuses CONNECT to port 80 (the default rule of Squid) failed the navigation and rejected fetch where retail, which sends the GET in absolute form, loads the page",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "node:juggler/tests/a_release_waits_for_its_own_press_never_for_one_that_waits_behind_it.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the release of a click read the promise of the last press when it passed the gate: in a double click sent at once press 2 had already made its promise while release 1 waited for its instant, so release 1 waited for the ack of press 2, which waited behind it at the gate, and both stood still up to the 5 s bound",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tools/tests/test_split.py::test_a_backport_file_with_a_marked_hook_of_ours_is_split_by_its_marker",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "export gave a file of category backport whole to its backport folder, so a hook of ours in it (TlsHandshaker.cpp, network/doh) landed in the backport's hooks.patch and the backport no longer matched its upstream diff",
+  "fix": "oss-invisible/firefox_antidetect_patch@0eda2b6e5f775bf0b5af8dea40ed153c76bed5de",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
  }
 ]
