@@ -3737,7 +3737,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/media/speech-voices|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthContainerTimezone.cpp\"] # STEALTH-HOOK(fingerpr|e8e134f95601",
+   "key": "H|fingerprint/media/speech-voices|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthContainerTimezone.cpp\"] # STEALTH-HOOK(fingerpr|1607b2330401",
    "folder": "fingerprint/media/speech-voices",
    "file": "dom/base/test/gtest/moz.build",
    "hunk": 1,
@@ -3745,73 +3745,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesis.cpp||ee52e08e7d71",
-   "folder": "fingerprint/media/speech-voices",
-   "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
-  },
-  {
-   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesis.cpp|SpeechSynthesis::SpeechSynthesis(nsPIDOMWindowInner* aParent)|a64dda83e327",
-   "folder": "fingerprint/media/speech-voices",
-   "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesis.cpp|void SpeechSynthesis::GetVoices(|0bbd88c7f78b",
-   "folder": "fingerprint/media/speech-voices",
-   "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesisVoice.cpp||dd379279e000",
-   "folder": "fingerprint/media/speech-voices",
-   "file": "dom/media/webspeech/synth/SpeechSynthesisVoice.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesisVoice.cpp|JSObject* SpeechSynthesisVoice::WrapObject(JSContext* aCx,|80926ee5ca2d",
-   "folder": "fingerprint/media/speech-voices",
-   "file": "dom/media/webspeech/synth/SpeechSynthesisVoice.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesisVoice.cpp|void SpeechSynthesisVoice::GetName(nsString& aRetval) const {|ca76a0dda370",
-   "folder": "fingerprint/media/speech-voices",
-   "file": "dom/media/webspeech/synth/SpeechSynthesisVoice.cpp",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesisVoice.cpp|void SpeechSynthesisVoice::GetLang(nsString& aRetval) const {|5938051823c0",
-   "folder": "fingerprint/media/speech-voices",
-   "file": "dom/media/webspeech/synth/SpeechSynthesisVoice.cpp",
-   "hunk": 4,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesisVoice.cpp|bool SpeechSynthesisVoice::LocalService() const {|daaf437a7fea",
-   "folder": "fingerprint/media/speech-voices",
-   "file": "dom/media/webspeech/synth/SpeechSynthesisVoice.cpp",
-   "hunk": 5,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/moz.build|UNIFIED_SOURCES += [|0743f345e2c3",
+   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/moz.build|UNIFIED_SOURCES += [|adb97cd72c77",
    "folder": "fingerprint/media/speech-voices",
    "file": "dom/media/webspeech/synth/moz.build",
    "hunk": 1,
@@ -3819,6 +3753,32 @@
    "which": [
     "157"
    ]
+  },
+  {
+   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp||d1b9378c40cc",
+   "folder": "fingerprint/media/speech-voices",
+   "file": "dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp|nsSynthVoiceRegistry::AddVoice(nsISpeechService* aService,|2f20b8b9d4dc",
+   "folder": "fingerprint/media/speech-voices",
+   "file": "dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "153"
+   ]
+  },
+  {
+   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp|nsSynthVoiceRegistry::RemoveVoice(nsISpeechService* aService,|2566998bc6be",
+   "folder": "fingerprint/media/speech-voices",
+   "file": "dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/css-media|layout/style/nsMediaFeatures.cpp||77c46ef9e4ad",
