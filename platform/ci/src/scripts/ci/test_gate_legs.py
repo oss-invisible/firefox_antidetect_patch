@@ -630,7 +630,7 @@ def ci03_cases() -> list:
 
 def dualstack_cases(gate: dict) -> list:
     """The dual-stack legs of wrapper-e2e: the matrix has the rows .linux.1 to .4 (root, 15 minutes) and .windows.1 to .6; the step that writes each leg's parts gives the eight Linux
-    parts 1 to 8 once each, two distinct prefixes to a leg, and the Windows parts i/3 (run, on the lists of the wrapper); the step that makes one junit of the two parts of a Linux leg
+    parts 1 to 8 once each, two distinct prefixes to a leg, and the Windows parts i/6 (run, on the lists of the wrapper); the step that makes one junit of the two parts of a Linux leg
     keeps the count of the row (3 + 3 = 6), and is red on a part of another size or a part with no junit."""
     import os
     import shutil
