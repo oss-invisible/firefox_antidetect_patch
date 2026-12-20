@@ -11,6 +11,7 @@
 #include "mozilla/RefPtr.h"
 #include "mozilla/StaticPtr.h"
 #include "mozilla/dom/nsSynthVoiceRegistry.h"
+#include "nsCharSeparatedTokenizer.h"
 #include "nsDependentSubstring.h"
 #include "nsReadableUtils.h"
 #include "nsString.h"
