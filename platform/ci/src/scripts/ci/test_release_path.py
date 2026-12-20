@@ -118,7 +118,7 @@ def group_gate(doc) -> list:
                 all(off[j] == "success" and not any(e.step_runs(s, context("false")) for s in jobs[j]["steps"]) for j in GTEST_JOBS)))
     out.append(("gate: gtests=true runs every gtest step", all(every_step_runs(jobs[j]["steps"], context("true")) for j in GTEST_JOBS)))
     out.append(("gate: no gtest job can skip by itself: a skip reaches every job below it (actions/runner#2205); its one `if` asks for nothing but the results of its needs (the build green, "
-                "as success() asked of every ancestor: a red-on-old run skips the checks and the guard)",
+                "as success() asked of every ancestor: a red-on-old run skips the guard)",
                 jobs["gtest-cross"].get("if") == red_on_old.GTEST_CROSS_IF and jobs["gtest-linux"].get("if") == red_on_old.GTEST_LINUX_IF
                 and all("continue-on-error" not in jobs[j] for j in GTEST_JOBS)))
     broken = outcome(jobs, {"build": "failure"})
@@ -219,9 +219,9 @@ def group_compile_only(doc) -> list:
 
     called = yaml.safe_load((WORKFLOW.parent / "checks.yml").read_text(encoding="utf-8"))
     texts = [st for st in called["jobs"]["tree"]["steps"] if "stealth_check_sources.py" in st.get("run", "")]
-    out.append(("checks: build/stealth_check_sources.py and build/stealth_check_build_files.py run on the materialized tree, before any leg starts",
+    out.append(("checks: build/stealth_check_sources.py and build/stealth_check_build_files.py run on the materialized tree, in the job the publish waits for (the legs run beside it)",
                 len(texts) == 1 and "build/stealth_check_build_files.py" in texts[0]["run"] and "continue-on-error" not in texts[0]
-                and "build" not in jobs["checks"].get("needs", []) and "checks" in jobs["py-deps-build-core"]["needs"]
+                and "build" not in jobs["checks"].get("needs", []) and "checks" not in jobs["py-deps-build-core"]["needs"] and "checks" in jobs["publish"]["needs"]
                 and jobs["checks"]["uses"] == "./.github/workflows/checks.yml"))
     return out
 

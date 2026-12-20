@@ -276,7 +276,7 @@ def group_no_fallback(doc, jobs, build, steps) -> list:
     out.append(("no fallback: the build is not run when a py-deps job it needs failed: nothing swallows it, so the matrix does not run at all",
                 "continue-on-error" not in build and build["needs"] == ["plan", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe"]
                 and build["if"] == red_on_old.BUILD_IF))
-    out.append(("py-deps: skipped in a reused build and run after the checks and the guard (or skipped ones in red-on-old), whatever attempt of the run this is",
+    out.append(("py-deps: skipped in a reused build and run after the guard, beside the checks (or a skipped guard in red-on-old), whatever attempt of the run this is",
                 all(jobs[n]["if"] == red_on_old.PY_DEPS_IF and "run_attempt" not in jobs[n]["if"] for n in ("py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe"))))
     gate = jobs["gate"]
     out.append(("gates and tests on GitHub: nothing else runs on a label of ours",
@@ -760,7 +760,7 @@ def group_leg_python(doc, jobs, build, steps) -> list:
     out.append(("leg python: the packages come from three py-deps.yml calls (core, mach, lavapipe: Ubuntu 24.04, Python 3.11), skipped alike, and the build job needs all three",
                 all(name in jobs and jobs[name].get("uses") == "./.github/workflows/py-deps.yml" and jobs[name].get("if") == condition
                     and jobs[name]["with"]["lock"] == lock and jobs[name]["with"]["name"] == artifact and jobs[name]["with"]["python"] == "3.11"
-                    and "runners" not in jobs[name]["with"] and jobs[name]["needs"] == ["plan", "checks", "still-head"]
+                    and "runners" not in jobs[name]["with"] and jobs[name]["needs"] == ["plan", "still-head"]
                     for name, (lock, artifact) in deps.items())
                 and jobs["py-deps-build-core"]["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}"
                 and all("core_ref" not in jobs[n]["with"] for n in ("py-deps-build-mach", "py-deps-build-lavapipe"))
