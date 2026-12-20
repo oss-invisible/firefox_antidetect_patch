@@ -355,14 +355,18 @@ test('every input command enters the gate of its page before its first await, an
   // the parts of the mouse and the wheel that pass the gate after their own round trips release there, before they hand over
   for (const header of ['async _dispatchMouseEvent(', 'async _dispatchWheelEvent(']) {
     const body = bodyOf(handler, header);
-    // the release of a click holds its ticket for the press it ends (_holdReleaseForItsPress, with the record the press made on arrival), between the gate and the release
+    // the release of a click holds its ticket for the press it ends (_holdReleaseForItsPress, with the record the press made on arrival), between the gate and the release;
+    // both read the geometry of the page (_pagePixels) once the event is born, while the ticket is still held, and release in the finally
     const gate = header.includes('Mouse')
-      ? /try \{\s*if \(ticket\.mustWait\(\)\)\s*await ticket\.due\(\);\s*if \(type === 'mouseup'\)\s*await this\._holdReleaseForItsPress\(press\);\s*\} finally \{\s*ticket\.release\(\);\s*\}/
-      : /try \{\s*if \(ticket\.mustWait\(\)\)\s*await ticket\.due\(\);\s*\} finally \{\s*ticket\.release\(\);\s*\}/;
+      ? /try \{\s*if \(ticket\.mustWait\(\)\)\s*await ticket\.due\(\);\s*if \(type === 'mouseup'\)\s*await this\._holdReleaseForItsPress\(press\);\s*page = await this\._pagePixels\(\);\s*\} finally \{\s*ticket\.release\(\);\s*\}/
+      : /try \{\s*if \(ticket\.mustWait\(\)\)\s*await ticket\.due\(\);\s*page = await this\._pagePixels\(\);\s*\} finally \{\s*ticket\.release\(\);\s*\}/;
     assert.match(body, gate, header);
     assert.ok(body.indexOf('ticket.release()') < body.indexOf('activateAndRun'), header + ': released before the hand-over');
     assert.match(body, /ticket\.tagged \? ticket\.latency\(\) : \(latency \|\| 0\)/, header + ' declares at the hand-over');
   }
+  // the ticket of the mouse command is released in the finally that covers all its work (the landing it arms and the part that passes the gate), not before it
+  const mouseCommand = bodyOf(handler, "async ['Page.dispatchMouseEvent'](");
+  assert.ok(mouseCommand.indexOf('this._dispatchMouseEvent(') > 0 && mouseCommand.indexOf('this._dispatchMouseEvent(') < mouseCommand.lastIndexOf('ticket.release()'), 'the mouse command releases its ticket after all its work');
   // a key and a text commanded to the parent take their place after the mouse and the wheel that wait
   assert.match(bodyOf(handler, "async ['Page.dispatchKeyEvent']("), /await this\._passInputGate\(\);/);
   assert.match(bodyOf(handler, "async ['Page.insertText']("), /await this\._passInputGate\(\);/);
