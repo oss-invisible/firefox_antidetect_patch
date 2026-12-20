@@ -3032,6 +3032,34 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/locale-time/language|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|79f54b09b291",
+   "folder": "fingerprint/locale-time/language",
+   "file": "docshell/base/BrowsingContext.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "153"
+   ]
+  },
+  {
+   "key": "H|fingerprint/locale-time/language|dom/base/nsGlobalWindowInner.cpp||65889e50453d",
+   "folder": "fingerprint/locale-time/language",
+   "file": "dom/base/nsGlobalWindowInner.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "158"
+   ]
+  },
+  {
+   "key": "H|fingerprint/locale-time/language|dom/base/nsGlobalWindowInner.cpp|nsresult nsGlobalWindowInner::Observe(nsISupports* aSubject, const char* aTopic,|50b3086f2b33",
+   "folder": "fingerprint/locale-time/language",
+   "file": "dom/base/nsGlobalWindowInner.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/locale-time/language|intl/locale/LocaleService.cpp||f4b7bff76e60",
    "folder": "fingerprint/locale-time/language",
    "file": "intl/locale/LocaleService.cpp",
@@ -3406,7 +3434,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp||8d46d9b678ce",
+   "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp||cb04318dc7fc",
    "folder": "fingerprint/locale-time/workers",
    "file": "dom/workers/WorkerPrivate.cpp",
    "hunk": 1,
@@ -3422,7 +3450,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp|void WorkerPrivate::UpdateLanguageOverrideInternal(|472d2e98e675",
+   "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp|void WorkerPrivate::UpdateContextOptionsInternal(|a77fb10aaad5",
    "folder": "fingerprint/locale-time/workers",
    "file": "dom/workers/WorkerPrivate.cpp",
    "hunk": 3,
@@ -3432,10 +3460,20 @@
    ]
   },
   {
-   "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp|void WorkerPrivate::UpdateTimezoneOverrideInternal(JSContext* aCx,|4fc1641bec86",
+   "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp|void WorkerPrivate::UpdateLanguageOverrideInternal(|472d2e98e675",
    "folder": "fingerprint/locale-time/workers",
    "file": "dom/workers/WorkerPrivate.cpp",
    "hunk": 4,
+   "churn": 1,
+   "which": [
+    "153"
+   ]
+  },
+  {
+   "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp|void WorkerPrivate::UpdateTimezoneOverrideInternal(JSContext* aCx,|4fc1641bec86",
+   "folder": "fingerprint/locale-time/workers",
+   "file": "dom/workers/WorkerPrivate.cpp",
+   "hunk": 5,
    "churn": 0,
    "which": []
   },
@@ -3699,7 +3737,15 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesis.cpp||dcf2cdc87a66",
+   "key": "H|fingerprint/media/speech-voices|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthContainerTimezone.cpp\"] # STEALTH-HOOK(fingerpr|e8e134f95601",
+   "folder": "fingerprint/media/speech-voices",
+   "file": "dom/base/test/gtest/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesis.cpp||ee52e08e7d71",
    "folder": "fingerprint/media/speech-voices",
    "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
    "hunk": 1,
@@ -3709,10 +3755,18 @@
    ]
   },
   {
-   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesis.cpp|void SpeechSynthesis::GetVoices(|0bbd88c7f78b",
+   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesis.cpp|SpeechSynthesis::SpeechSynthesis(nsPIDOMWindowInner* aParent)|a64dda83e327",
    "folder": "fingerprint/media/speech-voices",
    "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
    "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesis.cpp|void SpeechSynthesis::GetVoices(|0bbd88c7f78b",
+   "folder": "fingerprint/media/speech-voices",
+   "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
+   "hunk": 3,
    "churn": 0,
    "which": []
   },
