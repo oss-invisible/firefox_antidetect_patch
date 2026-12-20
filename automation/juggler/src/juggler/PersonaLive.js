@@ -21,8 +21,6 @@
 // ALL OR NOTHING. Everything is checked before anything is written. A write that fails puts the prefs back, in the
 // opposite order, and then the fields of the contexts, as syncTrrPrefs (TrrPrefs.js) does for its three prefs.
 
-const TOPIC_VOICES = 'juggler-persona-voices-changed';
-
 // In the order they are written. Each entry: the name and its spec {type, ...domain}.
 //  - juggler.timezone.override  the session's zone (intl/locale/StealthSessionPrefs.cpp, OrSessionTimezone): the floor
 //    under every context that has no zone of its own. An IANA zone ICU opens, never anything else: a zone it cannot open
@@ -39,8 +37,9 @@ const TOPIC_VOICES = 'juggler-persona-voices-changed';
 //    StealthMediaEnumeration.h, StealthQuotaEstimate.h).
 //  - ui.prefersReducedMotion, ui.prefersReducedTransparency: read by LookAndFeel at every use, with the retail's own
 //    observer (nsXPLookAndFeel.cpp OnPrefChanged): matchMedia changes and says so.
-//  - zoom.stealth.voices.list   read by speechSynthesis.getVoices() at every call. The event `voiceschanged` is raised
-//    by the notice at the end of the batch (see applyPersonaLive).
+//  - zoom.stealth.voices.list   read by speechSynthesis.getVoices() at every call. The event `voiceschanged` is raised by
+//    the engine, in each content process, when the process receives the pref (SpeechSynthesis observes it,
+//    dom/media/webspeech/synth/StealthSpeechVoices.cpp): a retail Firefox says it when the voices of the system change.
 //  - zoom.stealth.webgl.persona the GPU a page reads (renderer, vendor, int_params) as ONE pref: one write is one message
 //    to each content process, and the reader takes the three under one lock, so no reading sees a renderer of one GPU
 //    with the parameters of another (dom/canvas/StealthWebGLParams.cpp).
@@ -230,8 +229,8 @@ function rollBack(prefService, written, fields) {
 }
 
 /**
- * `deps`: `registry` (the TargetRegistry), `ianaZone` (TargetRegistry.js), `prefs` (Services.prefs), `obs`
- * (Services.obs) and, for a test, `table` (default LIVE_PREFS).
+ * `deps`: `registry` (the TargetRegistry), `ianaZone` (TargetRegistry.js), `prefs` (Services.prefs) and, for a test,
+ * `table` (default LIVE_PREFS).
  * Throws, with nothing changed, when the message is refused; throws after putting everything back when a write fails.
  */
 export function applyPersonaLive(deps, params) {
@@ -240,7 +239,6 @@ export function applyPersonaLive(deps, params) {
   const prefService = deps.prefs;
   const written = [];
   const touched = [];
-  let voicesChanged = false;
   try {
     // The prefs first, then the fields: the event of a changed language is raised by the field of the context
     // (BrowsingContext::DidSet(LanguageOverride)), and its handler already finds the new header and the new floors.
@@ -249,8 +247,6 @@ export function applyPersonaLive(deps, params) {
         continue;
       written.push(was.find(([known]) => known === name));
       writeUserValue(prefService, name, type, value);
-      if (name === 'zoom.stealth.voices.list')
-        voicesChanged = true;
     }
     for (const field of fields) {
       touched.push(field);
@@ -259,11 +255,6 @@ export function applyPersonaLive(deps, params) {
       if (field.locale !== undefined)
         field.context.setLanguageOverride(field.locale);
     }
-    // `voiceschanged` is what a retail Firefox says when the voices of the system change (SpeechSynthesis.cpp observes
-    // "synth-voices-changed" in every process). The list is not a pref the page observes: this notice reaches every
-    // content process once (ContentParent observes it and sends one message to its process).
-    if (voicesChanged)
-      deps.obs.notifyObservers(null, TOPIC_VOICES);
   } catch (e) {
     rollBack(prefService, written, touched);
     throw e;

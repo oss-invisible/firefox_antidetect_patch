@@ -109,16 +109,14 @@ const NEW = {
 };
 
 // What the session holds: the registry with two contexts, the prefs, and the handler that receives the message. The context
-// setters are the product's, so the order of the effects (a field of a context, a pref, a notice) is the one the clock keeps.
+// setters are the product's, so the order of the effects (a field of a context, a pref) is the one the clock keeps.
 function session(initial = START, table) {
   const prefs = fakePrefs(initial);
   const clock = [];
-  const notices = [];
   for (const fn of ['setStringPref', 'setIntPref', 'setBoolPref']) {
     const base = prefs[fn];
     prefs[fn] = (name, v) => { base(name, v); clock.push(`pref:${name}`); };
   }
-  const obs = { notifyObservers: (subject, topic) => { notices.push(topic); clock.push(`notice:${topic}`); } };
   const { TargetRegistry, BrowserContext, ianaZone } = load('TargetRegistry.js', {
     Ci, Cc: {}, Components: { results: Cr },
     ChromeUtils: { importESModule: () => ({ Helper, GoneContexts: class {}, ContextualIdentityService: {
@@ -153,15 +151,15 @@ function session(initial = START, table) {
     stealthBeforeFirstWindow() {}, stealthAfterWindow() {},
   };
   const { BrowserHandler } = load('protocol/BrowserHandler.js', {
-    ChromeUtils: { importESModule: () => modules }, Services: { prefs, obs }, dump: () => {},
+    ChromeUtils: { importESModule: () => modules }, Services: { prefs }, dump: () => {},
   }, ['BrowserHandler']);
   const handler = Object.create(BrowserHandler.prototype);
   handler._targetRegistry = registry;
   // A test table goes straight to the module's function, as the handler would call it.
   const send = table
-    ? async params => personaLive.applyPersonaLive({ registry, ianaZone, prefs, obs, table }, params)
+    ? async params => personaLive.applyPersonaLive({ registry, ianaZone, prefs, table }, params)
     : params => handler['Browser.applyPersonaLive'](params);
-  return { prefs, fieldLog, clock, notices, first, second, send, handler, LIVE_PREFS: personaLive.LIVE_PREFS };
+  return { prefs, fieldLog, clock, first, second, send, handler, LIVE_PREFS: personaLive.LIVE_PREFS };
 }
 
 const asEntries = obj => Object.entries(obj);
@@ -192,7 +190,7 @@ test('the time zone, the languages of the contexts and the twelve prefs change i
     assert.equal(prefs.user.get(name), value, name);
 });
 
-test('the prefs come first, in the order of the table, then the fields of the contexts, then the notice of the voices', async () => {
+test('the prefs come first, in the order of the table, then the fields of the contexts', async () => {
   const { clock, send } = session();
   await send({ contexts: [{ browserContextId: 'ctx-1', timezoneId: 'Asia/Tokyo', locale: NEW['intl.accept_languages'] }], prefs: NEW });
   assert.deepEqual(clock, [
@@ -201,7 +199,6 @@ test('the prefs come first, in the order of the table, then the fields of the co
     'pref:zoom.stealth.storage.quota_mb', 'pref:ui.prefersReducedMotion', 'pref:ui.prefersReducedTransparency',
     'pref:zoom.stealth.voices.list', 'pref:zoom.stealth.webgl.persona',
     'field:timezone', 'field:language',
-    'notice:juggler-persona-voices-changed',
   ]);
 });
 
@@ -233,7 +230,7 @@ test('every other zoom.stealth.* pref of the engine, and the other values that s
     'ui.invertedColors', 'ui.useAccessibilityTheme', 'ui.systemUsesDarkTheme', 'ui.textScaleFactor', 'ui.useOverlayScrollbars', 'ui.systemScrollbarSize',
     'ui.font.menu', 'ui.font.menu.size', 'widget.non-native-theme.scrollbar.style', 'font.size.monospace.x-western', 'layout.css.devPixelsPerPx',
     'network.proxy.type', 'stealthfox.timezone.containers', 'general.useragent.override', 'media.av1.enabled', 'layout.frame_rate'];
-  const { prefs, first, fieldLog, clock, notices, send } = session();
+  const { prefs, first, fieldLog, clock, send } = session();
   for (const name of [...new Set([...fixed, ...others])]) {
     await assert.rejects(send({
       contexts: [{ browserContextId: 'ctx-1', timezoneId: 'Asia/Tokyo' }],
@@ -248,7 +245,7 @@ test('every other zoom.stealth.* pref of the engine, and the other values that s
   assert.deepEqual([...prefs.user], asEntries(START), 'the prefs are as they were');
   assert.equal(first.timezoneOverride, undefined, 'the zone of the context is as it was');
   assert.deepEqual(fieldLog, [], 'no page was told anything');
-  assert.deepEqual([clock, notices], [[], []]);
+  assert.deepEqual(clock, []);
 });
 
 test('a value of another type or out of its domain is refused before anything is written', async () => {
@@ -330,20 +327,17 @@ test('the zone is written as ICU spells it, which is what the field of a context
   assert.equal(first.timezoneOverride, 'America/Phoenix');
 });
 
-test('a pref that already holds the value is not written again, and the voices say nothing when they did not change', async () => {
-  const { prefs, notices, send } = session();
+test('a pref that already holds the value is not written again: the pref observers of the engine hear only a change', async () => {
+  const { prefs, send } = session();
   await send({ contexts: [], prefs: { ...START, 'intl.locale.requested': 'ja-JP' } });
   assert.deepEqual(prefs.log, [['set', 'intl.locale.requested', 'ja-JP']]);
-  assert.deepEqual(notices, [], 'the voices are the same: no voiceschanged');
 });
 
-test('the voices are announced once, only when the voices are in the batch and their list changes', async () => {
-  let s = session();
-  await s.send({ contexts: [], prefs: { 'zoom.stealth.hw_concurrency': 12, 'zoom.stealth.webgl.persona': GPU_B } });
-  assert.deepEqual(s.notices, [], 'the voices are not in the batch');
-  s = session();
-  await s.send({ contexts: [], prefs: { 'intl.accept_languages': 'ja-JP, ja', 'zoom.stealth.voices.list': NEW['zoom.stealth.voices.list'] } });
-  assert.deepEqual(s.notices, ['juggler-persona-voices-changed'], 'one notice');
+test('the voices are one pref written once: the engine says `voiceschanged` from the pref in each content process, so no message of ours carries it', async () => {
+  const { prefs, send } = session();
+  await send({ contexts: [], prefs: { 'zoom.stealth.voices.list': NEW['zoom.stealth.voices.list'] } });
+  assert.deepEqual(prefs.log, [['set', 'zoom.stealth.voices.list', NEW['zoom.stealth.voices.list']]]);
+  assert.doesNotMatch(read('PersonaLive.js'), /notifyObservers/, 'no notice crosses a process from this file');
 });
 
 test('the GPU is ONE pref: one write, and a page that reads the three values reads them from one value', async () => {
@@ -352,8 +346,8 @@ test('the GPU is ONE pref: one write, and a page that reads the three values rea
   assert.deepEqual(prefs.log, [['set', 'zoom.stealth.webgl.persona', GPU_B]], 'one write carries renderer, vendor and int_params');
 });
 
-test('a write that fails puts the prefs back in the opposite order, ints and strings, and then the fields of the contexts, and says nothing about the voices', async () => {
-  const { prefs, first, second, send, fieldLog, notices } = session();
+test('a write that fails puts the prefs back in the opposite order, ints and strings, and then the fields of the contexts', async () => {
+  const { prefs, first, second, send, fieldLog } = session();
   // The context had a language and a zone of its own before the message.
   first.setLanguageOverride('de-DE, de, en-US, en');
   first.setTimezoneOverride('Europe/Berlin');
@@ -368,7 +362,6 @@ test('a write that fails puts the prefs back in the opposite order, ints and str
   assert.equal(first.languageOverride, 'de-DE, de, en-US, en');
   assert.equal(first.timezoneOverride, 'Europe/Berlin');
   assert.deepEqual(fieldLog, [], 'the fields were never touched: the failure came before them');
-  assert.deepEqual(notices, [], 'no voiceschanged for a lot that did not happen');
   assert.notEqual(second.timezoneOverride, 'America/Phoenix');
   const sets = prefs.log.filter(entry => entry[0] === 'set').map(entry => entry[1]);
   assert.equal(sets.length, 22, 'eleven written, eleven put back');

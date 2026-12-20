@@ -297,7 +297,7 @@ export class BrowserHandler {
 
   // INTERNAL (invisible_core): the persona values that change while the browser runs, in one task (PersonaLive.js).
   async ['Browser.applyPersonaLive']({contexts, prefs}) {
-    applyPersonaLive({registry: this._targetRegistry, ianaZone, prefs: Services.prefs, obs: Services.obs}, {contexts, prefs});
+    applyPersonaLive({registry: this._targetRegistry, ianaZone, prefs: Services.prefs}, {contexts, prefs});
   }
 
   async ['Browser.setTimezoneOverride']({browserContextId, timezoneId}) {
