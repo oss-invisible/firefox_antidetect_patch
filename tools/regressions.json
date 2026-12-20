@@ -1434,5 +1434,83 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#140",
   "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthExitReflex.TheHostIPv6AddressIsTheOneTheRoadOfTheContextCarries",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the defect is the size of the buffer of the IPv6 text of a road, 65 on Windows (kIPv6CStrBufSize), so the old code fails only there; the suites pass on the old code on Linux (run 50596663064, Linux leg green)",
+  "defect": "a v6: token of network.trr.stealth.roads (the IPv6 address of a road) was not read on Windows: the buffer that held the IPv6 text was smaller than the 65 bytes the platform asks of ToStringBuffer (kIPv6CStrBufSize), so the token failed to parse there",
+  "fix": "oss-invisible/firefox_antidetect_patch@a5a3327b28b67c583db39250f6a30b9ac8e394fd",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50596663064",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthDeclaredNetwork.TheIPv6AddressOfTheExitOfAContextIsTheOneItsRoadCarries",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the defect is the size of the buffer of the IPv6 text of a road, 65 on Windows (kIPv6CStrBufSize), so the old code fails only there; the suites pass on the old code on Linux (run 50596663064, Linux leg green)",
+  "defect": "a v6: token of network.trr.stealth.roads (the IPv6 address of a road) was not read on Windows: the buffer that held the IPv6 text was smaller than the 65 bytes the platform asks of ToStringBuffer (kIPv6CStrBufSize), so the token failed to parse there",
+  "fix": "oss-invisible/firefox_antidetect_patch@a5a3327b28b67c583db39250f6a30b9ac8e394fd",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50596663064",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:TestStealthSessionResolver.ListParsing",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the defect is the size of the buffer of the IPv6 text of a road, 65 on Windows (kIPv6CStrBufSize), so the old code fails only there; the suites pass on the old code on Linux (run 50596663064, Linux leg green)",
+  "defect": "a v6: token of network.trr.stealth.roads (the IPv6 address of a road) was not read on Windows: the buffer that held the IPv6 text was smaller than the 65 bytes the platform asks of ToStringBuffer (kIPv6CStrBufSize), so the token failed to parse there",
+  "fix": "oss-invisible/firefox_antidetect_patch@a5a3327b28b67c583db39250f6a30b9ac8e394fd",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50596663064",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheConnectOfATunnelNamesAnAddressOfAFamilyTheExitHas",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the defect is the size of the buffer of the IPv6 text of a road, 65 on Windows (kIPv6CStrBufSize), so the old code fails only there; the suites pass on the old code on Linux (run 50596663064, Linux leg green)",
+  "defect": "a v6: token of network.trr.stealth.roads (the IPv6 address of a road) was not read on Windows: the buffer that held the IPv6 text was smaller than the 65 bytes the platform asks of ToStringBuffer (kIPv6CStrBufSize), so the token failed to parse there",
+  "fix": "oss-invisible/firefox_antidetect_patch@a5a3327b28b67c583db39250f6a30b9ac8e394fd",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50596663064",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthTunnelSpeculation.ARequestToAPlainTextOriginThroughAnHttpProxyConnectsAtThe200AndBeginsAfterIt",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a tunnel of the session (an HTTP or HTTPS proxy that takes a CONNECT) a request read the timings of the proxy and not those of a user at home: requestStart was stamped on the SENDING_TO of the CONNECT, connectEnd on the TCP connection to the proxy before the handshake with the site (for a plain-text origin, not at the 200 of the proxy), and secureConnectionStart when the connection was set up, before the CONNECT",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50595096279",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthTunnelSpeculation.ARequestThatTakesATunnelTheSpeculativeConnectionBroughtUpConnectsAtThe200AndBeginsWhenItIsWritten",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a tunnel of the session (an HTTP or HTTPS proxy that takes a CONNECT) a request read the timings of the proxy and not those of a user at home: requestStart was stamped on the SENDING_TO of the CONNECT, connectEnd on the TCP connection to the proxy before the handshake with the site (for a plain-text origin, not at the 200 of the proxy), and secureConnectionStart when the connection was set up, before the CONNECT",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50595096279",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
  }
 ]
