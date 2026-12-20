@@ -324,7 +324,6 @@
  "netwerk/protocol/http/TLSTransportLayer.cpp|network/doh": 3,
  "netwerk/protocol/http/TRRServiceChannel.cpp|network/doh": 7,
  "netwerk/protocol/http/TRRServiceChannel.cpp|network/proxy-udp": 3,
- "netwerk/protocol/http/TlsHandshaker.cpp|network/doh": 3,
  "netwerk/protocol/http/moz.build|automation/network-interception": 1,
  "netwerk/protocol/http/moz.build|network/doh": 1,
  "netwerk/protocol/http/moz.build|network/proxy-udp": 1,

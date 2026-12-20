@@ -6887,24 +6887,6 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/TlsHandshaker.cpp||65a99b57657e",
-   "folder": "network/doh",
-   "file": "netwerk/protocol/http/TlsHandshaker.cpp",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
-   "key": "H|network/doh|netwerk/protocol/http/TlsHandshaker.cpp|void TlsHandshaker::Check0RttEnabled(nsITLSSocketControl* ssl) {|1198570ddaee",
-   "folder": "network/doh",
-   "file": "netwerk/protocol/http/TlsHandshaker.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|9be15e795ddb",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/moz.build",
@@ -6993,7 +6975,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp||2f2d8fd6e473",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp||216f602847a2",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnection.cpp",
    "hunk": 1,
@@ -7001,28 +6983,10 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp|nsresult nsHttpConnection::OnHeadersAvailable(nsAHttpTransaction* trans,|a294356939b9",
-   "folder": "network/doh",
-   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
-   "hunk": 2,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
-  },
-  {
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp|nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,|b67d0bfb9faf",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnection.cpp",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp|nsHttpConnection::OnOutputStreamReady(nsIAsyncOutputStream* out) {|fc80a6fe97b8",
-   "folder": "network/doh",
-   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
-   "hunk": 4,
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
