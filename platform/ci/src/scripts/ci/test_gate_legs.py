@@ -219,8 +219,10 @@ def cases() -> list:
     add("gate legs: the checks job checks out the wrapper's list at wrapper_ref (main by default) before the check",
         len(co) == 1 and len(check) == 1 and co[0] < check[0] and w.get("repository") == "oss-invisible/playwright"
         and w.get("ref") == "${{ needs.core-ref.outputs.wrapper_commit }}" and "ci/required-suites.json" in w.get("sparse-checkout", ""))
-    add("gate legs: the py-deps jobs, which the build needs, wait for the checks job, which calls checks.yml with the run's wrapper_ref",
-        all("checks" in (release["jobs"]["py-deps-build-" + n].get("needs") or []) for n in ("core", "mach", "lavapipe")) and release["jobs"]["checks"]["uses"] == "./.github/workflows/checks.yml"
+    add("gate legs: the publish and the hook tests judges wait for the checks job green (the py-deps jobs and the build run beside it), which calls checks.yml with the run's wrapper_ref",
+        all("checks" in release["jobs"][n]["needs"] and "needs.checks.result == 'success'" in release["jobs"][n]["if"] for n in ("publish", "hook-tests-judge", "hook-tests-judge-reuse"))
+        and all(release["jobs"]["py-deps-build-" + n]["needs"] == ["plan", "still-head"] for n in ("core", "mach", "lavapipe"))
+        and release["jobs"]["checks"]["uses"] == "./.github/workflows/checks.yml"
         and release["jobs"]["checks"]["with"]["wrapper_ref"] == "${{ needs.plan.outputs.wrapper_commit }}")
 
     # the command, on a gate without the fake web's legs (what the commit before this one had): red there, green with them
