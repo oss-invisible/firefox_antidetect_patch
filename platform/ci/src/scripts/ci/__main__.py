@@ -1,6 +1,6 @@
 """python3 scripts/ci <command>
 
-  matrix                          the build matrix (JSON), for the plan job
+  matrix [--legs F]               the build matrix (JSON), for the plan job; F (linux or linux,win) keeps the legs of those families (stop_after=gtests)
   asset --leg L                   the asset name of leg L for this tree
   mozconfig --leg L --compile-cache disk|off [--sccache PATH] [--pgo-dir DIR] [--parallel N]
                                   extend ./.mozconfig with the CI layers, print it
@@ -60,7 +60,8 @@ def main(argv) -> int:
 
     ap = argparse.ArgumentParser(prog="scripts/ci")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("matrix")
+    mx = sub.add_parser("matrix")
+    mx.add_argument("--legs", default="", help="the families of the legs to build (the plan's gtest_legs: linux or linux,win); empty: every leg")
     a = sub.add_parser("asset")
     a.add_argument("--leg", required=True)
     m = sub.add_parser("mozconfig")
@@ -134,7 +135,7 @@ def main(argv) -> int:
         import memory_watch
         print("\n".join(linker_shim.write(args.out, threads=memory_watch.cpu_limit())))
     elif args.cmd == "matrix":
-        print(legs.matrix(legs.tree_version()))
+        print(legs.matrix(legs.tree_version(), args.legs))
     elif args.cmd == "assets":
         print("\n".join(l.asset(legs.tree_version()) for l in legs.LEGS))
     elif args.cmd == "version":

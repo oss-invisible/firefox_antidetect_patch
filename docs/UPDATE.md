@@ -153,6 +153,14 @@ gh workflow run release.yml --ref latitude/<name> -f kind=candidate -f stop_afte
 
 Both legs (Linux and Windows x86_64) compile the objects of every directory the series touches, then stop: no link, no package, no gtest, no gate. All the errors of all the directories come out in one run, listed by file in the summary. Fix each error in our files; if a hook is the cause, in its form, never by adding lines to it. Push again; a newer push cancels the older run.
 
+The compile-only run builds the gtests and runs none. When the change adds or changes a gtest, run it once on the new code before the whole candidate:
+
+```
+gh workflow run release.yml --ref latitude/<name> -f kind=candidate -f stop_after=gtests
+```
+
+The legs link as a candidate's do and `gtest-linux` (and `gtest-win-x86_64` when the Windows leg is built) runs the same suites; nothing is packaged or gated. Linux is built alone unless a compiled Windows-only file differs from the Mozilla tag or `-f gtest_legs=linux,win` asks for both.
+
 ## 9. The core of the new version
 
 The core is the package that declares the identity values the engine reads. It follows the engine, so the same move happens there, on a branch of its own:

@@ -68,7 +68,12 @@ def tree_version(path: Path = VERSION_DISPLAY) -> str:
     return path.read_text(encoding="utf-8").strip()
 
 
-def matrix(version: str) -> str:
-    """The build job's matrix, for `fromJSON` in release.yml."""
-    include = [dict(asdict(leg), asset=leg.asset(version)) for leg in LEGS]
+def matrix(version: str, families: str = "") -> str:
+    """The build job's matrix, for `fromJSON` in release.yml: every leg, or (the proof of the gtests, stop_after=gtests, whose plan says `linux` or `linux,win`) the legs of those
+    families alone. A family no leg has is an error here, never an empty matrix."""
+    wanted = [f for f in families.split(",") if f]
+    unknown = [f for f in wanted if f not in {leg.family for leg in LEGS}]
+    if unknown:
+        raise ValueError("no leg of the family %s (families: %s)" % (", ".join(unknown), ", ".join(sorted({leg.family for leg in LEGS}))))
+    include = [dict(asdict(leg), asset=leg.asset(version)) for leg in LEGS if not wanted or leg.family in wanted]
     return json.dumps({"include": include}, separators=(",", ":"))

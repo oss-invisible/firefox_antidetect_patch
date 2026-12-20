@@ -30,6 +30,13 @@ run, no gate. Only a candidate by hand, on a `latitude/*` branch (the branches t
 plan refuses it anywhere else, and it turns the gtests off, as a run that does not link has none to run. Every other run, a candidate or a release, runs its gtests: no input
 asks for them or turns them off (the binary a release ships is the binary whose gtests ran).
 
+The other early stop is `stop_after=gtests`, the proof of the gtests (same branches, same refusals): the legs compile and link as a candidate does (the gtests run on the
+same dist/bin) and the jobs gtest-linux / gtest-cross run the same list of suites (gtests=true, the filter of the plan), but nothing is packaged, kept or gated: no package,
+no archive, no symbols, no gate, no judge, no publish. It is the first run of a new gtest on the new code, which a candidate was alone in being. WHICH LEGS it builds is the
+one choice the plan has: the input `gtest_legs` (`linux` or `linux,win`) says it; left empty, the plan decides from the files the series changes against the Mozilla tag
+(`windows_only_file`: a compiled file of a Windows-only directory, widget/windows, gfx's D3D, D2D and DWrite, any path that says windows or win32) and adds the Windows leg when one is
+there, else the Linux leg alone. Outputs of such a run: `gtest_legs` (`linux` or `linux,win`) and `gtest_win` (`true` or `false`); no other run has them.
+
 The compile cache (`compile_cache`) is decided here too, for the same reason.
 Every run compiles through sccache with GitHub's Actions cache behind it, so a
 run after a fix recompiles only what the fix touched instead of the whole tree
@@ -41,7 +48,7 @@ for a cold build.
 Who compiles is no choice: the two legs, Linux and Windows x86_64, each on a managed
 Ubicloud runner, every run, candidates and releases alike (scripts/ci/legs.py); gates and tests
 always on GitHub. No linux-arm64 from firefox-56 on, and which
-legs a run builds is no choice either: always both. So the plan has no say.
+legs a run builds is no choice either: always both, but for the proof of the gtests (`stop_after=gtests`, above). So the plan has no say anywhere else.
 
 Where a run starts from is checked here too (`--ref-type`, release.yml's own). An
 actions/cache entry belongs to its ref, and a run reads only its own ref's and the
@@ -110,6 +117,7 @@ from make_seal import SealBuildError, check_release_tag  # noqa: E402
 sys.path.append(str(Path(__file__).resolve().parent / "ci"))   # last: a module of scripts/ci never shadows another one
 
 import gtest_suites as suites_json  # noqa: E402
+from objects_first import changed_files as git_changed_files, is_compiled, tag_commit  # noqa: E402
 
 RED_ON_OLD = "red-on-old"
 KINDS = ("candidate", "release", RED_ON_OLD)
@@ -147,14 +155,39 @@ CORE_VERSION_SEAL_READ = 'pathlib.Path(__file__).with_name("seal.json")'
 CORE_REVISION_LINE = re.compile(r"^CORE_REVISION = ([0-9]+)[ \t]*$", re.MULTILINE)
 CORE_REVISION_ANY = re.compile(r"^\s*CORE_REVISION\s*[:=]", re.MULTILINE)
 SEAL_TAG = re.compile(r"firefox-([0-9]+)")
-# What `stop_after` can say: nothing (the whole run), or the objects of the touched directories.
-STOP_AFTERS = ("", "objects")
+# What `stop_after` can say: nothing (the whole run), the objects of the touched directories, or the proof of the gtests (the link of the legs and the gtests, no package, no gate).
+STOP_AFTERS = ("", "objects", "gtests")
+# What `gtest_legs` can say (stop_after=gtests only): the Linux leg, or both; empty, the plan decides from the files the series changes.
+GTEST_LEGS = ("", "linux", "linux,win")
+# The directories whose files only a Windows build compiles, by what their path says; and the ones of gfx/ that are Direct3D, Direct2D and DirectWrite's.
+WINDOWS_PATH_WORDS = ("windows", "win32")
+WINDOWS_GFX_WORDS = ("d3d", "d2d", "dwrite", "directwrite")
 # The only branches a compile-only run starts from: the ones the proofs run on.
 STOP_AFTER_BRANCH_PREFIX = "latitude/"
 
 
 class PlanError(ValueError):
     pass
+
+
+def windows_only_file(path: str) -> bool:
+    """Whether a file the series changes is compiled by the Windows leg only: a compiled file (objects_first.is_compiled: C, C++, Objective-C, headers, assembly, the build
+    files) whose path says windows or win32, or that is Direct3D's, Direct2D's or DirectWrite's under gfx/. A script, a test or a workflow that says windows is not one: nothing
+    compiles it."""
+    path = path.replace("\\", "/").lower()
+    if not is_compiled(path):
+        return False
+    return any(w in path for w in WINDOWS_PATH_WORDS) or (path.startswith("gfx/") and any(w in path for w in WINDOWS_GFX_WORDS))
+
+
+def gtest_legs_of(requested: str, changed_files: list | None) -> str:
+    """The legs of a stop_after=gtests run: the request when it names them, else the Linux leg and the Windows leg too when a file the series changes is Windows-only. With no
+    request and no list of files the plan is refused, it never guesses `linux`."""
+    if requested:
+        return requested
+    if changed_files is None:
+        raise PlanError("stop_after=gtests with no gtest_legs decides the legs from the files the series changes against the Mozilla tag, and no list of them was given")
+    return "linux,win" if any(windows_only_file(f) for f in changed_files) else "linux"
 
 
 SHORT_SHA = re.compile(r"[0-9a-fA-F]{7,39}")
@@ -412,7 +445,8 @@ def plan(event: str, kind: str, release_tag: str, ref_name: str,
          core_ref_resolver: Callable[[str, str], str] | None = None,
          wrapper_commit_resolver: Callable[[str], str] | None = None,
          ref_lister: LsRemote | None = None,
-         gtest_suites: list | None = None) -> dict[str, str]:
+         gtest_suites: list | None = None,
+         gtest_legs: str = "", changed_files: list | None = None) -> dict[str, str]:
     """The outputs of a run, or PlanError.
 
     compile_cache is the run's request: "" takes the default. ref_type is what the
@@ -421,8 +455,10 @@ def plan(event: str, kind: str, release_tag: str, ref_name: str,
     automatic run: it is a candidate from main with the defaults. The gtests are no input: a candidate or a release that links runs them (gtests=true),
     a candidate that stops after the objects does not (gtests=false); only stop_after decides.
     last_release is the number N of the last published `firefox-N` (the workflow reads
-    it from the tags): a candidate is the engine after it. stop_after is "" or "objects":
-    only a candidate by hand on a `latitude/*` branch may stop after the objects. publish is a request to publish ("true"): kind=red-on-old refuses it
+    it from the tags): a candidate is the engine after it. stop_after is "", "objects" or "gtests":
+    only a candidate by hand on a `latitude/*` branch may stop early. stop_after=gtests runs the gtests (gtests=true) and builds the legs `gtest_legs` names
+    (`linux`, `linux,win`; a refusal for any other value, and for any other run): empty, `changed_files` (the paths the series changes against the Mozilla
+    tag) decides, the Windows leg joining when one is Windows-only (`windows_only_file`); the outputs `gtest_legs` and `gtest_win` are those of that run alone. publish is a request to publish ("true"): kind=red-on-old refuses it
     (release.yml has no such input, so nothing passes one today).
     core_ref_resolver(wrapper_ref, core_ref) is the core the run uses (`resolve_core_ref`, see the top of this file): `v<pin>` for an empty core_ref,
     the given one when it builds the pinned version, else PlanError. Every event and kind asks it, once the inputs are valid; without it the plan is
@@ -444,7 +480,7 @@ def plan(event: str, kind: str, release_tag: str, ref_name: str,
         if ref_type != "branch" or ref_name != RELEASE_BRANCH:
             raise PlanError(f"a run by itself is a candidate from the branch {RELEASE_BRANCH}, "
                             f"not from {ref_name!r} ({ref_type or 'no ref type'})")
-        if kind or release_tag or compile_cache or stop_after:
+        if kind or release_tag or compile_cache or stop_after or gtest_legs:
             raise PlanError("a run by itself takes no inputs: it is a candidate with the cache")
         kind = "candidate"
     elif event != "workflow_dispatch":
@@ -466,6 +502,10 @@ def plan(event: str, kind: str, release_tag: str, ref_name: str,
               "wrapper_ref": wrapper_ref}
     if kind not in KINDS:
         raise PlanError(f"kind must be one of {', '.join(KINDS)}, got {kind!r}")
+    if gtest_legs not in GTEST_LEGS:
+        raise PlanError(f"gtest_legs must be empty or one of {', '.join(GTEST_LEGS[1:])}, got {gtest_legs!r}")
+    if gtest_legs and (kind == RED_ON_OLD or stop_after != "gtests"):
+        raise PlanError(f"gtest_legs says which legs the proof of the gtests builds: it is for stop_after=gtests alone (kind={kind!r}, stop_after={stop_after!r})")
     if kind == RED_ON_OLD:
         return red_on_old(ref_name, ref_type, release_tag, publish, stop_after, gtest_filter, compile_cache, common, refs, default_filter)
     if stop_after not in STOP_AFTERS:
@@ -477,7 +517,12 @@ def plan(event: str, kind: str, release_tag: str, ref_name: str,
             raise PlanError(f"stop_after={stop_after} runs from a {STOP_AFTER_BRANCH_PREFIX}* branch, "
                             f"not from {ref_name!r} ({ref_type or 'no ref type'})")
     # The gtests: every run that links runs them, a release as a candidate, with no input to say otherwise. Nothing links after the objects, so no gtest binary exists to run.
-    common["gtests"] = "false" if stop_after else "true"
+    # The proof of the gtests (stop_after=gtests) links and runs them, on the legs it names.
+    common["gtests"] = "false" if stop_after == "objects" else "true"
+    if stop_after == "gtests":
+        legs = gtest_legs_of(gtest_legs, changed_files)
+        common["gtest_legs"] = legs
+        common["gtest_win"] = "true" if "win" in legs.split(",") else "false"
     if compile_cache in OLD_COMPILE_CACHE:
         raise PlanError(f"compile_cache {compile_cache!r} is now called {OLD_COMPILE_CACHE[compile_cache]!r} (sccache over a disk folder that actions/cache saves and "
                         f"restores; sccache's own gha backend is not used): ask for {OLD_COMPILE_CACHE[compile_cache]!r} or 'off'")
@@ -525,7 +570,9 @@ def main(argv=None) -> int:
     ap.add_argument("--gtest-filter", default="")
     ap.add_argument("--core-ref", default="")
     ap.add_argument("--wrapper-ref", default="")
-    ap.add_argument("--stop-after", default="", help="objects: a compile-only candidate on a latitude/* branch")
+    ap.add_argument("--stop-after", default="", help="objects: a compile-only candidate, gtests: the proof of the gtests, on a latitude/* branch")
+    ap.add_argument("--gtest-legs", default="", help="stop_after=gtests: linux or linux,win; empty: from the files the series changes (--upstream)")
+    ap.add_argument("--upstream", default="", help="the series' UPSTREAM.json: with it, stop_after=gtests reads the files the series changes against the Mozilla tag, in the cwd's tree")
     ap.add_argument("--publish", default="", help="a request to publish: kind=red-on-old refuses it")
     ap.add_argument("--series-commit", default="", help="the commit of the series this run builds, for --plan-json")
     ap.add_argument("--run-id", default="", help="the id of the run, for --plan-json")
@@ -552,13 +599,16 @@ def main(argv=None) -> int:
     except suites_json.Unavailable as exc:
         print(f"PLAN REFUSED: {exc}", file=sys.stderr)
         return 1
+    changed = None
+    if a.stop_after.strip() == "gtests" and not a.gtest_legs.strip() and a.upstream.strip():
+        changed = git_changed_files(tag_commit(json.loads(Path(a.upstream).read_text(encoding="utf-8"))["mozilla_tag"]))
     try:
         outputs = plan(a.event, a.kind, a.release_tag.strip(), a.ref_name,
                        a.compile_cache.strip(), a.ref_type.strip(),
                        a.gtest_filter.strip(), a.core_ref.strip(), a.wrapper_ref.strip(),
                        a.last_release.strip(), a.stop_after.strip(), a.publish.strip(),
                        core_ref_resolver=github_resolve, wrapper_commit_resolver=github_wrapper_commit,
-                       ref_lister=github_ls_remote, gtest_suites=suites)
+                       ref_lister=github_ls_remote, gtest_suites=suites, gtest_legs=a.gtest_legs.strip(), changed_files=changed)
     except PlanError as exc:
         print(f"PLAN REFUSED: {exc}", file=sys.stderr)
         return 1

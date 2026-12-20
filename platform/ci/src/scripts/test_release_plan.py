@@ -438,6 +438,115 @@ def main() -> int:
             failures += 1
         else:
             print(f"ok    {name}")
+    # stop_after=gtests, the proof of the gtests: the same branches and refusals as objects; the gtests on; the legs from the input, else from the files the series changes.
+    gt_args = ("workflow_dispatch", "candidate", "", "latitude/gtests-prova", "", "branch")
+    gt_want = {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate", "compile_cache": "disk", "stop_after": "gtests", "gtests": "true"}
+    for name, args, stop in [(n.replace("objects", "gtests"), a, "gtests") for n, a, st in STOP_REFUSED if st == "objects"]:
+        try:
+            got = plan(*args, last_release=LAST_RELEASE, stop_after=stop, gtest_legs="linux")
+        except p.PlanError as exc:
+            print(f"ok    refused: {name}: {exc}")
+        else:
+            print(f"FAIL  accepted: {name}: {got}")
+            failures += 1
+    LINUX_FILES = ["dom/base/Document.cpp", "netwerk/base/moz.build", "widget/gtk/nsWindow.cpp", "scripts/ci/test_gate_windows_temp.py", ".github/workflows/gate.yml", "docs/windows-notes.md"]
+    for name, kw, legs_out, win in (
+            ("stop_after=gtests with gtest_legs=linux: the Linux leg alone", {"gtest_legs": "linux"}, "linux", "false"),
+            ("stop_after=gtests with gtest_legs=linux,win: both legs", {"gtest_legs": "linux,win"}, "linux,win", "true"),
+            ("stop_after=gtests with gtest_legs=linux says linux whatever the files are (the input wins)",
+             {"gtest_legs": "linux", "changed_files": ["widget/windows/nsWindow.cpp"]}, "linux", "false"),
+            ("stop_after=gtests with no gtest_legs and files that every platform compiles, or that nothing compiles (a script, a workflow, a note that says windows): Linux alone",
+             {"changed_files": LINUX_FILES}, "linux", "false"),
+            ("stop_after=gtests with no gtest_legs and a file of widget/windows: Linux and Windows", {"changed_files": LINUX_FILES + ["widget/windows/nsWindow.cpp"]}, "linux,win", "true"),
+            ("stop_after=gtests with no gtest_legs and a file of gfx that is DirectWrite's: Linux and Windows", {"changed_files": ["gfx/thebes/gfxDWriteFonts.cpp"]}, "linux,win", "true"),
+            ("stop_after=gtests with no gtest_legs and a file of gfx that is Direct3D's: Linux and Windows", {"changed_files": ["gfx/layers/d3d11/CompositorD3D11.cpp"]}, "linux,win", "true"),
+            ("stop_after=gtests with no gtest_legs and a header whose path says win32: Linux and Windows", {"changed_files": ["toolkit/xre/win32/WinHeaderOnlyUtils.h"]}, "linux,win", "true"),
+            ("stop_after=gtests with no gtest_legs and a moz.build of a windows directory: Linux and Windows", {"changed_files": ["toolkit/components/windows-utils/moz.build"]}, "linux,win", "true"),
+            ("stop_after=gtests with no gtest_legs and no file changed: Linux alone", {"changed_files": []}, "linux", "false")):
+        try:
+            got = plan(*gt_args, last_release=LAST_RELEASE, stop_after="gtests", **kw)
+        except p.PlanError as exc:
+            print(f"FAIL  refused: {name}: {exc}")
+            failures += 1
+            continue
+        want_gt = {**DEFAULTS, **gt_want, "gtest_legs": legs_out, "gtest_win": win}
+        print(("ok    " if got == want_gt else "FAIL  ") + name + ("" if got == want_gt else f": {got} != {want_gt}"))
+        failures += got != want_gt
+    for name, kw in (("stop_after=gtests with no gtest_legs and no list of the files the series changes (it never guesses linux)", {}),
+                     ("gtest_legs nobody declared (win)", {"gtest_legs": "win"}), ("gtest_legs nobody declared (windows,linux)", {"gtest_legs": "windows,linux"}),
+                     ("gtest_legs nobody declared (linux,win,mac)", {"gtest_legs": "linux,win,mac"}), ("gtest_legs nobody declared (win,linux, in another order)", {"gtest_legs": "win,linux"}),
+                     ("gtest_legs of a candidate that does not stop", {"gtest_legs": "linux", "stop_after": ""}),
+                     ("gtest_legs of a candidate that stops after the objects", {"gtest_legs": "linux", "stop_after": "objects"}),
+                     ("gtest_legs of a run that stops at nothing declared", {"gtest_legs": "linux", "stop_after": "link"})):
+        kw = dict(kw)
+        stop = kw.pop("stop_after", "gtests")
+        try:
+            got = plan(*gt_args, last_release=LAST_RELEASE, stop_after=stop, **kw)
+        except p.PlanError as exc:
+            print(f"ok    refused: {name}: {exc}")
+        else:
+            print(f"FAIL  accepted: {name}: {got}")
+            failures += 1
+    for name, call in (("gtest_legs of a release", lambda: plan("workflow_dispatch", "release", "firefox-50", "main", "", "branch", last_release=LAST_RELEASE, gtest_legs="linux")),
+                       ("gtest_legs of a push to main", lambda: plan("push", "", "", "main", "", "branch", last_release=LAST_RELEASE, gtest_legs="linux")),
+                       ("gtest_legs of kind=red-on-old", lambda: plan("workflow_dispatch", "red-on-old", "", RED_BRANCH, "", "branch", gtest_filter=RED_FILTER, last_release="", gtest_legs="linux"))):
+        try:
+            got = call()
+        except p.PlanError as exc:
+            print(f"ok    refused: {name}: {exc}")
+        else:
+            print(f"FAIL  accepted: {name}: {got}")
+            failures += 1
+    # The other runs carry neither output: a whole candidate, a compile-only one, a release have no gtest_legs and no gtest_win.
+    bare = [plan(*gt_args, last_release=LAST_RELEASE), plan(*gt_args, last_release=LAST_RELEASE, stop_after="objects"),
+            plan("workflow_dispatch", "release", "firefox-50", "main", "", "branch", last_release=LAST_RELEASE), plan("push", "", "", "main", "", "branch", last_release=LAST_RELEASE)]
+    ok = all("gtest_legs" not in got and "gtest_win" not in got for got in bare)
+    print(("ok    " if ok else "FAIL  ") + "a whole candidate, a compile-only one, a release and a push have no gtest_legs and no gtest_win output: their plan is what it was")
+    failures += not ok
+    # windows_only_file: a compiled file whose path says windows or win32, or gfx's Direct3D and DirectWrite; nothing that is not compiled.
+    yes = ["widget/windows/nsWindow.cpp", "gfx/2d/DrawTargetD2D1.cpp", "gfx/thebes/gfxDWriteFonts.cpp", "gfx/layers/d3d11/CompositorD3D11.h", "gfx/thebes/gfxDirectWriteFontList.cpp",
+           "toolkit/xre/win32/Util.h", "WIDGET/WINDOWS/Upper.cpp", "toolkit/windows/moz.build", "widget/windows\\\\WinUtils.cpp"]
+    no = ["widget/gtk/nsWindow.cpp", "dom/base/Document.cpp", "scripts/ci/test_gate_windows_temp.py", ".github/workflows/verify-hidden-desktop.yml", "docs/windows.md",
+          "browser/app/windows.ini", "dom/d3d-notes.txt", "dom/canvas/WebGLD3D.cpp", "toolkit/components/winner/Winner.cpp"]
+    ok = all(p.windows_only_file(f) for f in yes) and not any(p.windows_only_file(f) for f in no)
+    print(("ok    " if ok else "FAIL  ") + f"windows_only_file: a compiled file of a Windows directory or gfx's D3D, D2D and DWrite is one, a script, a workflow, a note or a file outside gfx that says d3d is not ({[f for f in yes if not p.windows_only_file(f)]} {[f for f in no if p.windows_only_file(f)]})")
+    failures += not ok
+    # The command line: --gtest-legs, and --upstream (the files the series changes against the Mozilla tag, read in the cwd's tree; here the two readers are replaced).
+    import tempfile as tempdirs
+
+    with tempdirs.TemporaryDirectory() as tmp:
+        upstream = os.path.join(tmp, "UPSTREAM.json")
+        open(upstream, "w", encoding="utf-8").write(json.dumps({"mozilla_tag": "FIREFOX_X"}))
+        cli = ["--event", "workflow_dispatch", "--kind", "candidate", "--last-release", LAST_RELEASE, "--ref-type", "branch", "--ref-name", "latitude/gtests-prova",
+               "--stop-after", "gtests", "--gtest-suites", str(SUITES_FILE)]
+        stderr, sys.stderr = sys.stderr, io.StringIO()
+        stdout, sys.stdout = sys.stdout, io.StringIO()
+        real_readers = (p.github_pyproject, p.github_tag_exists, p.github_core_file, p.github_wrapper_commit, p.git_changed_files, p.tag_commit)
+        p.github_pyproject, p.github_tag_exists, p.github_core_file, p.github_wrapper_commit = (lambda ref: PYPROJECT), (lambda tag: tag in CORE_TAGS), fake_core_file, fake_commit
+        seen_base = []
+        files_now = [["dom/base/Document.cpp"], ["widget/windows/nsWindow.cpp"]]
+        p.tag_commit = lambda tag: "tagcommit-" + tag
+        p.git_changed_files = lambda base: (seen_base.append(base), files_now[len(seen_base) - 1])[1]
+        try:
+            code_linux = p.main(cli + ["--gtest-legs", "linux"])
+            out_linux = sys.stdout.getvalue()
+            sys.stdout = io.StringIO()
+            code_from_files = p.main(cli + ["--upstream", upstream])
+            out_one = sys.stdout.getvalue()
+            sys.stdout = io.StringIO()
+            code_from_windows_file = p.main(cli + ["--upstream", upstream])
+            out_two = sys.stdout.getvalue()
+            code_blind = p.main(cli)
+            said = sys.stderr.getvalue()
+        finally:
+            p.github_pyproject, p.github_tag_exists, p.github_core_file, p.github_wrapper_commit, p.git_changed_files, p.tag_commit = real_readers
+            sys.stderr, sys.stdout = stderr, stdout
+    ok = (code_linux == 0 and "gtest_legs=linux\n" in out_linux and "gtest_win=false\n" in out_linux and "stop_after=gtests\n" in out_linux and "gtests=true\n" in out_linux
+          and code_from_files == 0 and "gtest_legs=linux\n" in out_one and code_from_windows_file == 0 and "gtest_legs=linux,win\n" in out_two and "gtest_win=true\n" in out_two
+          and seen_base == ["tagcommit-FIREFOX_X"] * 2 and code_blind == 1 and "PLAN REFUSED" in said and "no list of them was given" in said)
+    print(("ok    " if ok else "FAIL  ") + "the command line: --gtest-legs says the legs; with --upstream and no legs it reads the files against the Mozilla tag (Linux alone, then Linux and Windows for a "
+          "Windows-only file); with neither it is refused (exit 1, PLAN REFUSED)" + ("" if ok else f": {(code_linux, out_linux, code_from_files, out_one, code_from_windows_file, out_two, seen_base, code_blind, said)}"))
+    failures += not ok
     # The command line says it too: the workflow passes --stop-after, and a refusal is exit 1.
     base = ["--event", "workflow_dispatch", "--kind", "candidate", "--last-release", LAST_RELEASE, "--ref-type", "branch", "--gtest-suites", str(SUITES_FILE)]
     stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
