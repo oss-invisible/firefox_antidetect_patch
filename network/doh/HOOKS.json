@@ -431,7 +431,7 @@
   "form": "wrap-expression",
   "line": "        StealthProxyNameAttributes(mProxyNotTransparent, mConnInfo->GetOriginAttributes()), getter_AddRefs(record));  // STEALTH-HOOK(network/doh)",
   "removed": "        mConnInfo->GetOriginAttributes(), getter_AddRefs(record));",
-  "test": ""
+  "test": "node:juggler/tests/the_name_of_a_proxy_is_resolved_with_one_key_in_the_three_reads_of_the_transport.test.mjs#SetupDnsFlags reads the cache of the name of the transport with the key of the proxy name"
  },
  {
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
@@ -449,7 +449,7 @@
   "form": "wrap-expression",
   "line": "                            StealthProxyNameAttributes(dnsAndSock->mProxyNotTransparent, dnsAndSock->mConnInfo->GetOriginAttributes()),  // STEALTH-HOOK(network/doh)",
   "removed": "                            dnsAndSock->mConnInfo->GetOriginAttributes(),",
-  "test": ""
+  "test": "node:juggler/tests/the_name_of_a_proxy_is_resolved_with_one_key_in_the_three_reads_of_the_transport.test.mjs#TransportSetup::SetupStreams reads the cache of the name of the host with the key of the proxy name"
  },
  {
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
@@ -467,7 +467,7 @@
   "form": "wrap-expression",
   "line": "        StealthProxyNameAttributes(dnsAndSock->mProxyNotTransparent, dnsAndSock->mConnInfo->GetOriginAttributes()),  // STEALTH-HOOK(network/doh)",
   "removed": "        dnsAndSock->mConnInfo->GetOriginAttributes(),",
-  "test": ""
+  "test": "node:juggler/tests/the_name_of_a_proxy_is_resolved_with_one_key_in_the_three_reads_of_the_transport.test.mjs#TransportSetup::ResolveHost looks the name up with the key of the proxy name"
  },
  {
   "file": "netwerk/protocol/http/HTTPSRecordResolver.cpp",
