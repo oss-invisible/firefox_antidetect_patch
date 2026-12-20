@@ -1527,17 +1527,6 @@
   "added": "2026-12-20"
  },
  {
-  "test": "node:juggler/tests/page_goto_navigates_without_a_user_gesture.test.mjs",
-  "os": [
-   "linux"
-  ],
-  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
-  "defect": "Juggler's Page.navigate (the command behind page.goto) loaded with hasValidUserGestureActivation true, so the request carried Sec-Fetch-User: ?1, which the retail Firefox 159 sends only for a URL a person typed and never for the first page it opens; now false, the request has Sec-Fetch-Site none and no Sec-Fetch-User (SecFetch.cpp:353-373)",
-  "fix": "oss-invisible/firefox_antidetect_patch@b5f690159b3ede9d2093d8a735dea065ccebcbb6",
-  "pr": "oss-invisible/firefox_antidetect_patch#140",
-  "added": "2026-12-20"
- },
- {
   "test": "node:juggler/tests/a_proxy_challenge_of_a_request_without_a_page_is_answered_with_the_credentials_of_the_proxy.test.mjs",
   "os": [
    "linux"
