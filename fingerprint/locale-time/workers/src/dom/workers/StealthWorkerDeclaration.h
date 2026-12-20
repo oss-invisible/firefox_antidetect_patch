@@ -11,9 +11,11 @@
 #include "js/TypeDecls.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/Attributes.h"
+#include "mozilla/dom/Event.h"
 #include "mozilla/dom/Navigator.h"
 #include "mozilla/dom/WorkerLoadInfo.h"
 #include "mozilla/dom/WorkerPrivate.h"
+#include "mozilla/dom/WorkerScope.h"
 #include "mozilla/intl/StealthSessionPrefs.h"
 #include "nsString.h"
 #include "nsTArray.h"
@@ -32,8 +34,11 @@ namespace mozilla::dom {
 //
 // The owner's language and zone, or, when the owner carries none (a service
 // worker spawned while no page of its context is open, a chrome worker), the
-// language of the session and the zone of the worker's container, then the
-// session's (stealthfox.timezone.containers; aLoadInfo.mOriginAttributes is
+// language and the zone of the worker's container, then the session's
+// (stealthfox.language.containers and stealthfox.timezone.containers, the same
+// entries the callback of StealthContainerTimezone.cpp follows while the worker
+// is alive, so that the worker is born with what it would be moved to;
+// aLoadInfo.mOriginAttributes is
 // filled by now: from the document for a worker of a window, from the
 // principal for a remote worker, RemoteWorkerChild.cpp). From here on aLoadInfo
 // holds what this worker declares, and its nested workers copy it
@@ -66,7 +71,8 @@ namespace mozilla::dom {
 inline void StealthDeclareWorkerLanguageAndZone(WorkerLoadInfo& aLoadInfo) {
   MOZ_ASSERT(NS_IsMainThread());
 
-  intl::OrSessionLanguage(aLoadInfo.mLanguageOverrideLocale);
+  intl::OrContainerLanguage(aLoadInfo.mOriginAttributes.mUserContextId,
+                            aLoadInfo.mLanguageOverrideLocale);
   intl::OrContainerTimezone(aLoadInfo.mOriginAttributes.mUserContextId,
                             aLoadInfo.mTimezoneOverride);
 
@@ -110,6 +116,41 @@ inline StealthLocaleTag StealthWorkerRealmLocale(const char* aLanguageOverride) 
 inline bool StealthWorkerFollowsOwnerLanguage(const WorkerPrivate* aWorker) {
   return !aWorker->GetLanguageOverride().IsEmpty();
 }
+
+// Worker thread. `languagechange` in a worker whose languages changed, once, as
+// a retail Firefox says it (WorkerPrivate::UpdateLanguagesInternal, the pref's
+// broadcast, which a worker that follows its owner ignores: it would say it for
+// a list that did not change). The scope is the first statement of
+// WorkerPrivate::UpdateLanguageOverrideInternal: it reads the list the worker
+// held BEFORE the function overwrites it, and tells the worker's scope when the
+// function has returned, with the realm, the navigator and the nested workers
+// already on the new list. The decision is intl::StealthLanguageChangeAnnounced.
+class MOZ_RAII StealthWorkerLanguageEventScope {
+ public:
+  StealthWorkerLanguageEventScope(WorkerPrivate* aWorker,
+                                  const nsCString& aNewOverride)
+      : mWorker(aWorker),
+        mAnnounce(intl::StealthLanguageChangeAnnounced(
+            aWorker->GetLanguageOverrideLocale(), aNewOverride)) {}
+
+  ~StealthWorkerLanguageEventScope() {
+    if (!mAnnounce) {
+      return;
+    }
+    WorkerGlobalScope* globalScope = mWorker->GlobalScope();
+    if (!globalScope) {
+      return;
+    }
+    RefPtr<Event> event = NS_NewDOMEvent(globalScope, nullptr, nullptr);
+    event->InitEvent(u"languagechange"_ns, false, false);
+    event->SetTrusted(true);
+    globalScope->DispatchEvent(*event);
+  }
+
+ private:
+  WorkerPrivate* mWorker;
+  const bool mAnnounce;
+};
 
 }  // namespace mozilla::dom
 

@@ -1,3 +1,36 @@
+diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.cpp
+index 0986f712c9246d9dee01a95237eb1b69e4b8349e..5e9e8c9cbb6f117e9a6a64ffe72b02111c57a324 100644
+--- a/docshell/base/BrowsingContext.cpp
++++ b/docshell/base/BrowsingContext.cpp
+@@ -3613,6 +3613,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,
+       }
+     }
+   });
++  StealthAnnounceLanguageChange(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)
+ }
+ 
+ void BrowsingContext::DidSet(FieldIndex<IDX_MediumOverride>,
+diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
+index 095b2f6fd4796bcdf8165f3368bd03198c713d1f..38f1dcf80143cf9ab3a30e1d596bfc1fc23e51b3 100644
+--- a/dom/base/nsGlobalWindowInner.cpp
++++ b/dom/base/nsGlobalWindowInner.cpp
+@@ -325,6 +325,7 @@
+ #include "xpcprivate.h"
+ #include "xpcpublic.h"
+ 
++#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/language)
+ #ifdef MOZ_WEBSPEECH
+ #  include "mozilla/dom/SpeechSynthesis.h"
+ #endif
+@@ -5603,7 +5604,7 @@ nsresult nsGlobalWindowInner::Observe(nsISupports* aSubject, const char* aTopic,
+     }
+ 
+     // The event has to be dispatched only to the current inner window.
+-    if (!IsCurrentInnerWindow()) {
++    if (StealthPrefLanguageEventIsTheFields(this, !IsCurrentInnerWindow())) {  // STEALTH-HOOK(fingerprint/locale-time/language)
+       return NS_OK;
+     }
+ 
 diff --git a/intl/locale/LocaleService.cpp b/intl/locale/LocaleService.cpp
 index 49a16861cc18b88fdcd67260c62d0e4bed2be43b..501de6487882a6f7d199fe46dbbd914124afe93f 100644
 --- a/intl/locale/LocaleService.cpp

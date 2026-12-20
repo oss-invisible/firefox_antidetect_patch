@@ -8,17 +8,22 @@
 
 #include <algorithm>
 
+#include "NullHttpTransaction.h"
 #include "StealthConnectTarget.h"
+#include "TlsHandshaker.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/StaticPrefs_network.h"
+#include "mozilla/TimeStamp.h"
 #include "nsAHttpConnection.h"
 #include "nsAHttpTransaction.h"
 #include "nsCOMPtr.h"
 #include "nsHttp.h"
+#include "nsHttpConnection.h"
 #include "nsHttpConnectionInfo.h"
 #include "nsHttpRequestHead.h"
 #include "nsHttpResponseHead.h"
+#include "nsHttpTransaction.h"
 #include "nsIInterfaceRequestor.h"
 #include "nsProxyInfo.h"
 #include "nsQueryObject.h"
@@ -124,14 +129,25 @@ StealthTunnelSpeculation::StealthTunnelSpeculation(nsHttpConnectionInfo* aConnIn
 
 StealthTunnelSpeculation::~StealthTunnelSpeculation() = default;
 
+// Whether the first CONNECT of a request to the proxy of aCi carries the header the proxy info holds. For an https proxy the channel takes it
+// from the proxy info and sets it on the request before the first CONNECT (nsHttpChannelAuthProvider::SetAuthorizationHeader,
+// nsHttpChannelAuthProvider.cpp:1597-1608, type "https" or "masque", the check nsProxyInfo::IsHTTPS makes). For an http proxy the header is put
+// only after a 407, from the auth cache, so the first CONNECT of a request has none.
+static bool StealthFirstConnectCarriesTheProxyAuthorization(const nsHttpConnectionInfo* aCi) {
+  nsProxyInfo* proxy = aCi->ProxyInfo();
+  return proxy && proxy->IsHTTPS();
+}
+
 const nsHttpRequestHead* StealthTunnelSpeculation::RequestHead() {
   const nsHttpRequestHead* head = NullHttpTransaction::RequestHead();
   if (mProxyAuthorizationSeeded || !mRequestHead) {
     return head;
   }
   mProxyAuthorizationSeeded = true;
-  // As TRRServiceChannel::BeginConnect seeds the head of the request of the DoH server: for a tunnel, with the header the proxy info holds.
-  if (mConnectionInfo->GetIsTrrServiceChannel()) {
+  // As TRRServiceChannel::BeginConnect seeds the head of the request of the DoH server (for a proxy of any type: it has no provider to answer
+  // a 407), and as the channel of a page does for an https proxy: for a tunnel, with the header the proxy info holds
+  // (ProxyAuthorizationHeader, the one source of both).
+  if (mConnectionInfo->GetIsTrrServiceChannel() || StealthFirstConnectCarriesTheProxyAuthorization(mConnectionInfo)) {
     const nsCString& authorization = mConnectionInfo->ProxyAuthorizationHeader();
     if (!authorization.IsEmpty()) {
       (void)mRequestHead->SetHeader(nsHttp::Proxy_Authorization, authorization);
@@ -211,6 +227,66 @@ nsresult StealthTunnelSpeculation::WriteSegments(nsAHttpSegmentWriter* aWriter, 
 // The functions the guard and the hooks call
 //-----------------------------------------------------------------------------
 
+bool StealthIsTunnelOfTheSession(nsHttpConnectionInfo* aCi) {
+  return aCi && StealthSpeculativeProxyConnects(aCi->ProxyInfo(), NS_OK) && aCi->UsingHttpProxy() && aCi->UsingConnect() &&
+         !aCi->IsWildCard() && !aCi->IsHttp3();
+}
+
+bool StealthTunnelHoldsSendingTo(nsHttpConnectionInfo* aCi, nsresult aStatus, nsAHttpTransaction* aTrans, bool aTunnelUp,
+                                 bool aSiteHandshakeDone) {
+  if (aStatus != NS_NET_STATUS_SENDING_TO || !StealthIsTunnelOfTheSession(aCi)) {
+    return false;
+  }
+  // Only the transaction of a request registers the timings of a page (nsHttpTransaction::OnTransportStatus). The null transaction that
+  // drives a speculative tunnel hands its own over (HandOffConnectPhase), and an HTTP/2 session gives the statuses to its streams.
+  if (!aTrans || !aTrans->QueryHttpTransaction()) {
+    return false;
+  }
+  return !aTunnelUp || !aSiteHandshakeDone;
+}
+
+bool StealthTunnelIsUp(HttpConnectionBase* aConn) {
+  const RefPtr<ProxyConnectResponseHead>& head = aConn->GetProxyConnectResponseHead();
+  return head && head->Head().Status() == 200;
+}
+
+bool StealthTunnelHoldsStatus(nsHttpConnection* aConn, nsresult aStatus, const RefPtr<TlsHandshaker>& aHandshaker) {
+  return StealthTunnelHoldsSendingTo(aConn->ConnectionInfo(), aStatus, aConn->Transaction(), StealthTunnelIsUp(aConn),
+                                     !aHandshaker || aHandshaker->NPNComplete());
+}
+
+bool StealthTunnelStartsHandshakeLater(const RefPtr<nsHttpConnection>& aOwner) {
+  return aOwner && StealthIsTunnelOfTheSession(aOwner->ConnectionInfo()) && !StealthTunnelIsUp(aOwner);
+}
+
+void StealthTunnelAnswered(nsHttpConnection* aConn, const nsHttpResponseHead& aHead) {
+  nsHttpConnectionInfo* ci = aConn->ConnectionInfo();
+  // An https origin ends its connection with the TLS handshake with the site (PostProcessNPNSetup gives it to the transaction).
+  if (aHead.Status() != 200 || !StealthIsTunnelOfTheSession(ci) || ci->EndToEndSSL()) {
+    return;
+  }
+  nsAHttpTransaction* trans = aConn->Transaction();
+  if (!trans) {
+    return;
+  }
+  const TimeStamp now = TimeStamp::Now();
+  if (nsHttpTransaction* request = trans->QueryHttpTransaction()) {
+    // A request that has a connect phase of its own (the one that asked for the CONNECT, not one that comes after a 407 on the same
+    // connection, whose connect phase is the first one's).
+    if (!request->GetConnectStart().IsNull() && request->GetRequestStart().IsNull()) {
+      request->SetConnectEnd(now, false);
+    }
+    return;
+  }
+  if (NullHttpTransaction* driver = trans->QueryNullTransaction()) {
+    // The connection hands its connect phase to the request that takes it: connectStart is the one it has, only connectEnd is new.
+    const TimeStamp connectStart = driver->Timings().connectStart;
+    if (!connectStart.IsNull()) {
+      aConn->SetConnectBootstrapTimings(connectStart, TimeStamp(), TimeStamp(), now);
+    }
+  }
+}
+
 already_AddRefed<SpeculativeTransaction> StealthTunnelSpeculationFor(SpeculativeTransaction* aTrans) {
   if (!aTrans || aTrans->IsForFallback()) {
     return nullptr;
@@ -219,8 +295,14 @@ already_AddRefed<SpeculativeTransaction> StealthTunnelSpeculationFor(Speculative
     return nullptr;
   }
   nsHttpConnectionInfo* ci = aTrans->ConnectionInfo();
-  if (!ci || !StealthSpeculativeProxyConnects(ci->ProxyInfo(), NS_OK) || !ci->UsingHttpProxy() || !ci->UsingConnect() ||
-      ci->IsWildCard() || ci->IsHttp3()) {
+  if (!StealthIsTunnelOfTheSession(ci)) {
+    return nullptr;
+  }
+  // A proxy with credentials (the header its proxy info holds) that Mozilla gives no header with the first CONNECT: an http proxy. A CONNECT
+  // from here would go out without it, one a retail Firefox never sends, and the proxy would answer 407 and the connection would close; and
+  // Mozilla's speculative connection behind a CONNECT sends no CONNECT at all (DnsAndConnectSocket::SetupConn, DnsAndConnectSocket.cpp:695-697),
+  // which is what it keeps. The DoH server is the exception: its request carries the header up front for any proxy (RequestHead).
+  if (!ci->ProxyAuthorizationHeader().IsEmpty() && !StealthFirstConnectCarriesTheProxyAuthorization(ci) && !ci->GetIsTrrServiceChannel()) {
     return nullptr;
   }
 

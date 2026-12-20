@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "ClientWebGLContext.h"
+#include "StealthDeclarationGate.h"
 #include "GLContext.h"
 #include "WebGLContext.h"
 #include "js/String.h"
@@ -101,10 +102,8 @@ bool StealthWebGLParameterOverride(ClientWebGLContext& aCtx, JSContext* aCx,
                                    ErrorResult& aRv) {
   nsWrapperCache* const creator = &aCtx;
   nsAutoCString intPref, floatPref, int2Pref;
-  {
-    auto lk = mozilla::StaticPrefs::zoom_stealth_webgl_int_params();
-    intPref = *lk;
-  }
+  // The int parameters belong to the GPU declaration: one reading of it.
+  intPref = gfx::StealthReadWebGLPersona().mIntParams;
   {
     auto lk = mozilla::StaticPrefs::zoom_stealth_webgl_float_params();
     floatPref = *lk;
@@ -208,11 +207,7 @@ bool StealthWebGLParameter(ClientWebGLContext& aCtx, JSContext* aCx,
 }
 
 bool StealthWebGLRendererOverride(Maybe<std::string>& aRet) {
-  nsAutoCString stealthRenderer;
-  {
-    auto lock = mozilla::StaticPrefs::zoom_stealth_webgl_renderer();
-    stealthRenderer = *lock;
-  }
+  const nsCString stealthRenderer = gfx::StealthReadWebGLPersona().mRenderer;
   if (stealthRenderer.IsEmpty()) {
     return false;
   }
@@ -221,11 +216,7 @@ bool StealthWebGLRendererOverride(Maybe<std::string>& aRet) {
 }
 
 bool StealthWebGLUnmaskedRendererOverride(Maybe<std::string>& aRet) {
-  nsAutoCString stealthRenderer;
-  {
-    auto lock = mozilla::StaticPrefs::zoom_stealth_webgl_renderer();
-    stealthRenderer = *lock;
-  }
+  const nsCString stealthRenderer = gfx::StealthReadWebGLPersona().mRenderer;
   if (stealthRenderer.IsEmpty()) {
     return false;
   }
@@ -238,11 +229,7 @@ bool StealthWebGLUnmaskedRendererOverride(Maybe<std::string>& aRet) {
 }
 
 bool StealthWebGLUnmaskedVendorOverride(Maybe<std::string>& aRet) {
-  nsAutoCString stealthVendor;
-  {
-    auto lock = mozilla::StaticPrefs::zoom_stealth_webgl_vendor();
-    stealthVendor = *lock;
-  }
+  const nsCString stealthVendor = gfx::StealthReadWebGLPersona().mVendor;
   if (stealthVendor.IsEmpty()) {
     return false;
   }

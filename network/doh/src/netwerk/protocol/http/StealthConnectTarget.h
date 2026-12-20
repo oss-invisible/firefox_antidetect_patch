@@ -14,11 +14,14 @@
 #include "mozilla/AlreadyAddRefed.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/TimeStamp.h"
 #include "nsError.h"
 #include "nsIDNSService.h"
 #include "nsIHttpChannelInternal.h"
 #include "nsString.h"
 #include "nsTArray.h"
+
+#include "StealthProxyName.h"
 
 /*
  * What the proxy of a connection is told, and what the connection waits for, is the road's (StealthRoute.h: StealthRouteFor, asked for the road
@@ -150,6 +153,24 @@ bool StealthConnectNeedsTarget(nsHttpConnectionInfo* aCi);
 // transaction caps (refresh, family, TRR mode of the transaction) and the same RESOLVE_IGNORE_SOCKS_DNS. aCaps are the transaction's.
 nsIDNSService::DNSFlags StealthConnectDnsFlags(uint32_t aCaps, bool aIPv4Disabled, bool aIPv6Disabled);
 
+// One lookup of the origin that StealthConnectResolve makes, and the family of the record it gets: kBoth is one lookup for A and AAAA
+// (the key of the record has af 0), kIPv4 and kIPv6 are one lookup for a family each (af INET and af INET6).
+enum class StealthConnectFamily : uint8_t { kBoth, kIPv4, kIPv6 };
+struct StealthConnectAsk {
+  nsIDNSService::DNSFlags mFlags;
+  StealthConnectFamily mFamily;
+};
+
+// Pure. The lookups of the origin of the CONNECT, each with its flags (StealthConnectDnsFlags of the same arguments, with the family of the
+// lookup). aPerFamily is the pref network.http.happy_eyeballs_enabled, which Mozilla's prefetch of the channel reads to make a lookup for
+// each family (nsHttpChannel::MaybeStartDNSPrefetch, PrefetchHighPerFamily: RESOLVE_DISABLE_IPV6 is the A lookup, RESOLVE_DISABLE_IPV4 the
+// AAAA one, and a family is left out when the transaction disables it, or, for IPv6, when aIPv6Off is true, the pref network.dns.disableIPv6).
+// The key of the record of the host resolver holds the family (nsHostRecord.cpp:46-52), so the CONNECT asks for the families the prefetch
+// asked for and joins its records, where one lookup of both would be a third record and the name would be asked again. With the pref off
+// (the prefetch is one lookup, af 0), when one family is left, and when none is (the flags of StealthConnectDnsFlags stand, as they did),
+// it is one lookup with StealthConnectDnsFlags.
+nsTArray<StealthConnectAsk> StealthConnectAsks(uint32_t aCaps, bool aIPv4Disabled, bool aIPv6Disabled, bool aPerFamily, bool aIPv6Off);
+
 // Pure. The literal the CONNECT of the DoH server names, from the answer of TRRService::MaybeBootstrap (aFound, aBootstrap: the value
 // of network.trr.bootstrapAddr): the address when the service has one for the server and it is an address, empty otherwise.
 nsCString StealthConnectTrrLiteral(bool aFound, const nsACString& aBootstrap);
@@ -162,10 +183,48 @@ void StealthConnectSettle(nsHttpConnectionInfo* aCi, const nsACString& aLiteral)
 // (StealthRouteOfConnection(aCi).mNameToProxy: the CONNECT names it). No lookup. Returns true when a literal was found.
 bool StealthConnectSettleTrrServer(nsHttpConnectionInfo* aCi);
 
-// Starts the lookup of the origin of aCi, with the attributes of the connection info and StealthConnectDnsFlags(aCaps, ...). When
-// it ends aDone runs, on the thread that called this: with NS_OK once the literal is in the connection info (state kDone), with the
-// error of the lookup otherwise (state back to kNone). An error from this function means the lookup did not start and aDone will
-// not run.
+// One lookup of the hold as the decision of its end reads it (StealthConnectHoldDecide). mUsable: it ended with an address the road can use
+// (on the road that sends the name to the proxy any address; on the road that sends an address, one of a family the road gives, the rule of
+// ChooseConnectAddress). mPreferred: it is the lookup of the preferred family. mEndedAt is read only when mEnded is true.
+struct StealthConnectHoldLookup {
+  bool mEnded = false;
+  bool mUsable = false;
+  bool mPreferred = false;
+  mozilla::TimeStamp mEndedAt;
+};
+
+// What the hold does next: kWait (nothing to decide until another lookup ends), kTimer (decide again after mTimerMs), kGo (the hold ends and
+// goes on with the records that ended), kFailed (every lookup ended and none has an address to use).
+enum class StealthConnectHoldVerdict : uint8_t { kWait, kTimer, kGo, kFailed };
+struct StealthConnectHoldDecision {
+  StealthConnectHoldVerdict mVerdict = StealthConnectHoldVerdict::kWait;
+  uint32_t mTimerMs = 0;
+};
+
+// Pure: no state and no clock of its own. When the hold of a CONNECT ends: the rule with which Happy Eyeballs of Mozilla moves on from the
+// DNS phase to the connections (third_party/rust/happy-eyeballs/src/lib.rs), for the lookups of the origin of the hold.
+//  - no lookup ended with a usable address: kFailed when all ended, kWait otherwise;
+//  - one did, and the lookup of the preferred family ended, with an address or without (move_on_without_timeout, lib.rs:1936-2000, the
+//    answer for the preferred family at :1976-1986): kGo;
+//  - one did, and since the FIRST completion of any lookup the delay has passed (move_on_with_timeout, lib.rs:2003-2028; the timer,
+//    lib.rs:1232-1250, runs from the earliest completion): kGo; otherwise kTimer with the milliseconds that remain (rounded up);
+//  - with one lookup only (the pref off, or one family left, StealthConnectAsks) its end decides: kGo with a usable address, kFailed without.
+// aDelayMs is StealthConnectResolutionDelayMs(). aCount is the length of aLookups.
+StealthConnectHoldDecision StealthConnectHoldDecide(const StealthConnectHoldLookup* aLookups, size_t aCount, mozilla::TimeStamp aNow,
+                                                    uint32_t aDelayMs);
+
+// The resolution delay of Happy Eyeballs of Mozilla, read from its source: max(10, network.http.happy_eyeballs_resolution_delay) ms
+// (netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs:98-101; the pref is 25, StaticPrefList.yaml:17354).
+uint32_t StealthConnectResolutionDelayMs();
+
+// Starts the lookups of the origin of aCi, with the attributes of the connection info and StealthConnectAsks(aCaps, ...) (one lookup, or one
+// per family with the pref of Happy Eyeballs on). aDone runs, on the thread that called this, when StealthConnectHoldDecide says the hold ends
+// (the last lookup, or the answer with an address the preferred family or the delay of Happy Eyeballs allows to go on with; the lookups
+// that are still running are not cancelled, their late end is dropped): with NS_OK once the literal is in the connection info (state
+// kDone), with the error of the lookups otherwise (state back to kNone). The preferred family is the one of the exit of the route (the
+// families of the road, StealthRoute::mFamilyV6), never the connectivity of this host. The address of the CONNECT is the first of the records
+// that ended, in the order of the record of one lookup of both families (the order the DoH answer of the host resolver has: the AAAA
+// addresses and then the A ones), of a family the exit has. An error from this function means the lookups did not start and aDone will not run.
 nsresult StealthConnectResolve(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::function<void(nsresult)>&& aDone);
 
 // Puts aTrans (an nsHttpTransaction) at the end of the list of those waiting for the lookup of aTarget. Returns the length of the list.
@@ -272,6 +331,21 @@ bool StealthProxyTurnsHappyEyeballsOff(const nsHttpConnectionInfo* aCi, nsIProxy
 // the exit, so the answer is that of the exit of the context: IPv4 is preferred when the exit has no IPv6 (StealthContextHasIPv6). Any other
 // connection keeps aMozilla.
 bool StealthPreferIPv4ForTheExit(const nsHttpConnectionInfo* aCi, bool aMozilla);
+
+// HTTPSRecordResolver::FetchHTTPSRRInternal (HTTPSRecordResolver.cpp:94): whether the resolver checks the HTTPS record against the canonical
+// name of the origin, with a lookup of the address of its own (af 0, the flag of the canonical name). aMozilla is Mozilla's
+// network.dns.https_rr_check_record_with_cname. A user at home with the pref of Happy Eyeballs on has no such resolver: the attempt of Happy
+// Eyeballs takes the records of the HTTPS lookup as they are (HappyEyeballsConnectionAttempt.cpp:2206, "TODO: Handle aNoHttp2, aNoHttp3, and
+// aCname") and asks for A and AAAA once, in the prefetch of the channel. So where the browser resolves the origin with the DoH of the session
+// (SessionDoHResolvesTheOriginOf, the rule of the speculative connection and of the channel) with that pref on, the check is not made: false;
+// everywhere else aMozilla stands. A request that has no Happy Eyeballs at home even with the pref on keeps the check: a WebSocket upgrade or a
+// WebTransport session while network.http.happy_eyeballs_upgrade_enabled is off (nsHttpChannel.cpp:8370-8373, canUseHappyEyeballs); there the
+// transaction has the resolver at home (nsHttpTransaction.cpp:393-405 asks for it where the caps have no Happy Eyeballs). aTrans is the
+// transaction of the resolver (mTransaction): the upgrade is read from its request head, which nsHttpTransaction::Init has set (:268) before it
+// makes the resolver (:405), and the session of WebTransport from mIsForWebTransport, which the channel sets before Init
+// (nsHttpChannel.cpp:2222). A speculative transaction is no upgrade. aCi and aTrans are the members mConnInfo and mTransaction. Any thread that
+// holds the lock of the resolver (the transaction is read under it).
+bool StealthHttpsRecordChecksTheCname(const nsHttpConnectionInfo* aCi, nsAHttpTransaction* aTrans, bool aMozilla);
 
 // Pure. True when the speculative connection through aProxyInfo is the one of a user at the exit, who opens it: the lookup succeeded
 // (aStatus), the proxy is not "direct", and it is an HTTP, HTTPS, SOCKS5 or SOCKS4 proxy. A MASQUE proxy and no proxy are false:

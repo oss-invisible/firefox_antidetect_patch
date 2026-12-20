@@ -633,7 +633,9 @@ TEST(StealthTRRWarm, AWarmWhileALookupOfTheSameContextOpensItsConnectionAddsNoAt
 // The guard of the connection manager (StealthConnectSpeculationPending) judges every speculative connection when the entry of its connection
 // info has a connection or an attempt at one, on the socket thread. It tells the warm by its own transaction and never asks the callbacks of
 // the others for an interface: those are a page's or a service's, and an interface asked of them there reaches objects of the main thread (the
-// crash on the socket thread). The entry has an attempt (a first speculative connection of Mozilla's to the held proxy); a second one of
+// crash on the socket thread). The connection info is the DoH server's (the mark of its channel), whose speculative connections no lookup holds
+// (StealthConnectHoldSpeculation): the one of a page's origin behind this proxy is held until the lookup of its origin ends, and the entry would
+// have nothing to count. The entry has an attempt (a first speculative connection of Mozilla's to the held proxy); a second one of
 // Mozilla's, with no transaction of its own, comes to the same entry with callbacks that count the GetInterface asked of them on the socket
 // thread. The wait is an event: a runnable the test puts on the socket thread after the second speculative connection, which the manager posted
 // there first (ConnectionsOf).
@@ -650,6 +652,7 @@ TEST(StealthTRRWarm, TheGuardNeverAsksTheCallbacksOfASpeculativeConnectionOnTheS
   OriginAttributes attributes;
   attributes.mUserContextId = kContext;
   RefPtr<nsHttpConnectionInfo> ci = new nsHttpConnectionInfo(nsDependentCString(server), 443, ""_ns, ""_ns, proxy.Info(), attributes, true, false);
+  ci = ci->Mutate().SetIsTrrServiceChannel(true).Finalize();
 
   // The first connection: an attempt at one on the entry of the key. The entry is empty, so the guard has nothing to ask of anyone.
   ASSERT_TRUE(NS_SUCCEEDED(gHttpHandler->SpeculativeConnect(ci, nullptr, 0, nullptr)));

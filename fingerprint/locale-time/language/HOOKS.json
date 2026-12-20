@@ -1,5 +1,32 @@
 [
  {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  StealthAnnounceLanguageChange(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)",
+  "test": "node:juggler/tests/the_language_event_is_told_once_per_change_by_the_four_hooks_of_the_language.test.mjs#the DidSet of the language of the context announces the change as its last statement",
+  "anchor": "the last statement of BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>), the loop that sets the realm locale override of each window",
+  "why": "The languagechange event is said after the field has changed, once per change of the languages a page resolves; a guard or a wrapped function would run before the field is set or on every call, and a wrapped expression has no later statement to ride on, so the announcement is its own last statement."
+ },
+ {
+  "file": "dom/base/nsGlobalWindowInner.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"mozilla/dom/StealthSessionDeclaration.h\"  // STEALTH-HOOK(fingerprint/locale-time/language)",
+  "test": "node:juggler/tests/the_language_event_is_told_once_per_change_by_the_four_hooks_of_the_language.test.mjs#the include of the declaration is after the block of includes of Mozilla, with a blank line before it"
+ },
+ {
+  "file": "dom/base/nsGlobalWindowInner.cpp",
+  "function": "nsresult nsGlobalWindowInner::Observe(nsISupports* aSubject, const char* aTopic,",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "    if (StealthPrefLanguageEventIsTheFields(this, !IsCurrentInnerWindow())) {  // STEALTH-HOOK(fingerprint/locale-time/language)",
+  "removed": "    if (!IsCurrentInnerWindow()) {",
+  "test": "node:juggler/tests/the_language_event_is_told_once_per_change_by_the_four_hooks_of_the_language.test.mjs#the pref observer of the window leaves the languagechange event to the field of the context"
+ },
+ {
   "file": "intl/locale/LocaleService.cpp",
   "function": "",
   "kind": "add",

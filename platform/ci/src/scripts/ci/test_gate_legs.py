@@ -241,7 +241,7 @@ def cases() -> list:
     out.extend(display_cases(gate))
     # the package manifest A/B: the published engine's archives against a build's, a reusable workflow like the cargo one
     out.extend(package_cases(gate))
-    # the dual-stack matrix: four Linux legs of two parts each (two labs at the same time), three Windows legs of one part
+    # the dual-stack matrix: four Linux legs of two parts each (two labs at the same time), six Windows legs of one part
     out.extend(dualstack_cases(gate))
     # ci-03: no leg of the gate (nor verify-assets, nor linux-deps) reads the index, a mirror or an unchecked archive
     out.extend(ci03_cases())
@@ -629,8 +629,8 @@ def ci03_cases() -> list:
 
 
 def dualstack_cases(gate: dict) -> list:
-    """The dual-stack legs of wrapper-e2e: the matrix has the rows .linux.1 to .4 (root, 15 minutes) and .windows.1 to .3; the step that writes each leg's parts gives the eight Linux
-    parts 1 to 8 once each, two distinct prefixes to a leg, and the Windows parts i/3 (run, on the lists of the wrapper); the step that makes one junit of the two parts of a Linux leg
+    """The dual-stack legs of wrapper-e2e: the matrix has the rows .linux.1 to .4 (root, 15 minutes) and .windows.1 to .6; the step that writes each leg's parts gives the eight Linux
+    parts 1 to 8 once each, two distinct prefixes to a leg, and the Windows parts i/6 (run, on the lists of the wrapper); the step that makes one junit of the two parts of a Linux leg
     keeps the count of the row (3 + 3 = 6), and is red on a part of another size or a part with no junit."""
     import os
     import shutil
@@ -645,8 +645,8 @@ def dualstack_cases(gate: dict) -> list:
     legs = [leg for leg in job["strategy"]["matrix"]["include"] if str(leg.get("suite", "")).startswith("wrapper.e2e.dualstack.")]
     linux = sorted(leg["suite"] for leg in legs if leg.get("os") == "linux")
     windows = sorted(leg["suite"] for leg in legs if leg.get("os") == "windows")
-    add("dual-stack: the matrix has the Linux legs .linux.1 to .4 (root, 15 minutes, ubuntu-24.04) and the Windows legs .windows.1 to .3 (15 minutes), and no other",
-        linux == ["wrapper.e2e.dualstack.linux.%d" % i for i in (1, 2, 3, 4)] and windows == ["wrapper.e2e.dualstack.windows.%d" % i for i in (1, 2, 3)]
+    add("dual-stack: the matrix has the Linux legs .linux.1 to .4 (root, 15 minutes, ubuntu-24.04) and the Windows legs .windows.1 to .6 (15 minutes), and no other",
+        linux == ["wrapper.e2e.dualstack.linux.%d" % i for i in (1, 2, 3, 4)] and windows == ["wrapper.e2e.dualstack.windows.%d" % i for i in (1, 2, 3, 4, 5, 6)]
         and all(leg.get("root") is True and leg.get("timeout") == 15 and leg.get("runner") == "ubuntu-24.04" for leg in legs if leg.get("os") == "linux")
         and all(not leg.get("root") and leg.get("timeout") == 15 for leg in legs if leg.get("os") == "windows"))
 
@@ -662,10 +662,10 @@ def dualstack_cases(gate: dict) -> list:
     py_line = 'PY="$(command -v python3 || command -v python)"'
     py = sys.executable.replace("\\", "/")
     bash = shutil.which("bash") or "bash"
-    ids = ["wrapper.e2e.dualstack.linux.%d" % i for i in (1, 2, 3, 4)] + ["wrapper.e2e.dualstack.windows.%d" % i for i in (1, 2, 3)] + ["wrapper.e2e.other"]
+    ids = ["wrapper.e2e.dualstack.linux.%d" % i for i in (1, 2, 3, 4)] + ["wrapper.e2e.dualstack.windows.%d" % i for i in (1, 2, 3, 4, 5, 6)] + ["wrapper.e2e.other"]
 
     def parts_of(run: str, suite: str) -> dict:
-        """The variables the rows step writes for one leg, run against the list of the wrapper (the four Linux rows, the three Windows rows)."""
+        """The variables the rows step writes for one leg, run against the list of the wrapper (the four Linux rows, the six Windows rows)."""
         with tempfile.TemporaryDirectory() as raw:
             tmp = Path(raw)
             (tmp / "ci").mkdir()
@@ -694,9 +694,9 @@ def dualstack_cases(gate: dict) -> list:
     covered, distinct, total = linux_cover(rows_run)
     add("dual-stack: the parts of the four Linux legs, as the step writes them against the wrapper's four rows, are 1 to 8 of 8, each once (DUALSTACK_PARTS=8)", covered and total)
     add("dual-stack: every Linux leg has two distinct prefixes, one per part, for two labs on the machine", distinct)
-    wins = [parts_of(rows_run, "wrapper.e2e.dualstack.windows.%d" % i) for i in (1, 2, 3)]
-    add("dual-stack: the Windows legs are one part each, 1/3, 2/3 and 3/3, with no prefixes and no leg parts",
-        [w.get("DUALSTACK_PART") for w in wins] == ["1/3", "2/3", "3/3"] and all("DUALSTACK_LEG_PARTS" not in w and "DUALSTACK_PREFIXES" not in w for w in wins))
+    wins = [parts_of(rows_run, "wrapper.e2e.dualstack.windows.%d" % i) for i in (1, 2, 3, 4, 5, 6)]
+    add("dual-stack: the Windows legs are one part each, 1/6 to 6/6, with no prefixes and no leg parts",
+        [w.get("DUALSTACK_PART") for w in wins] == ["%d/6" % i for i in (1, 2, 3, 4, 5, 6)] and all("DUALSTACK_LEG_PARTS" not in w and "DUALSTACK_PREFIXES" not in w for w in wins))
     overlap = rows_run.replace("$(( (I - 1) * PER_LEG + SLOT ))", "$(( I + SLOT - 1 ))")
     add("dual-stack, known red: a formula whose legs overlap (leg i runs the parts i and i+1) does not cover the parts 1 to 8 once each", overlap != rows_run and not linux_cover(overlap)[0])
     same_prefix = rows_run.replace('PREFIXES="d1 d2"', 'PREFIXES="d1 d1"')

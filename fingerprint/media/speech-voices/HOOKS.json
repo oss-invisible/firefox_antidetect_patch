@@ -1,11 +1,37 @@
 [
  {
+  "file": "dom/base/test/gtest/moz.build",
+  "function": "UNIFIED_SOURCES += [\"TestStealthContainerTimezone.cpp\"]  # STEALTH-HOOK(fingerpr",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"TestStealthSpeechVoices.cpp\"]  # STEALTH-HOOK(fingerprint/media/speech-voices)",
+  "test": "gtest:StealthSpeechVoices.AChangeOfTheDeclaredListSaysVoicesChangedOncePerChange"
+ },
+ {
+  "file": "dom/base/test/gtest/moz.build",
+  "function": "UNIFIED_SOURCES += [\"TestStealthContainerTimezone.cpp\"]  # STEALTH-HOOK(fingerpr",
+  "kind": "add",
+  "form": "registration",
+  "line": "LOCAL_INCLUDES += [\"/dom/media/webspeech/synth\"]  # STEALTH-HOOK(fingerprint/media/speech-voices)",
+  "test": "gtest:StealthSpeechVoices.AChangeOfTheDeclaredListSaysVoicesChangedOncePerChange"
+ },
+ {
   "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
   "function": "",
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthSpeechVoices.h\"  // STEALTH-HOOK(fingerprint/media/speech-voices)",
   "test": "wrapper:tests/test_voices_e2e.py::test_the_voices_are_retail_windows_in_its_order_and_none_is_the_default"
+ },
+ {
+  "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
+  "function": "SpeechSynthesis::SpeechSynthesis(nsPIDOMWindowInner* aParent)",
+  "kind": "add",
+  "form": "notice",
+  "line": "  StealthObserveDeclaredVoices(this);  // STEALTH-HOOK(fingerprint/media/speech-voices)",
+  "test": "gtest:StealthSpeechVoices.AChangeOfTheDeclaredListSaysVoicesChangedOncePerChange",
+  "anchor": "the opening brace of the SpeechSynthesis constructor body, before MOZ_ASSERT(NS_IsMainThread()) and the AddObserver calls",
+  "why": "The callback of the pref that says voiceschanged must be registered before any other statement of the constructor, so no change of the declared list falls between the construction and the registration; a guard or a wrapped function or expression of Mozilla would have to sit around a statement that is not there, because the constructor has no earlier statement of its own."
  },
  {
   "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",

@@ -89,6 +89,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthContainerLanguage",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthContainerTimezone",
   "windows_only": false,
   "linux_only": false
@@ -295,6 +300,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthLanguageChange",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthMediaDeclaration",
   "windows_only": false,
   "linux_only": false
@@ -360,6 +370,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthProxyName",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthQuotaEstimate",
   "windows_only": false,
   "linux_only": false
@@ -396,6 +411,11 @@
  },
  {
   "suite": "StealthSocksUdpPool",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthSpeechVoices",
   "windows_only": false,
   "linux_only": false
  },
@@ -451,6 +471,11 @@
  },
  {
   "suite": "StealthWebGLParams",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthWebGLPersona",
   "windows_only": false,
   "linux_only": false
  },

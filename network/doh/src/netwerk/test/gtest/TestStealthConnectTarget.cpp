@@ -14,6 +14,10 @@
 // connection judges the site, never the proxy (StealthConnectSiteHost, StealthConnectDisablesRfc1918, StealthConnectLiteralIsRefused and
 // the guard that calls it): run here on connection infos and a speculative transaction made with no network.
 
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
 #include <initializer_list>
 #include <type_traits>
 
@@ -35,8 +39,10 @@
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/SpinEventLoopUntil.h"
+#include "mozilla/StoragePrincipalHelper.h"
 #include "mozilla/gtest/MozAssertions.h"
 #include "mozilla/net/ClassOfService.h"
+#include "mozilla/net/DNSPacket.h"
 #include "mozilla/net/DashboardTypes.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsComponentManagerUtils.h"
@@ -48,6 +54,7 @@
 #include "nsHttpHandler.h"
 #include "nsHttpRequestHead.h"
 #include "nsHttpTransaction.h"
+#include "nsICancelable.h"
 #include "nsIChannel.h"
 #include "nsIContentPolicy.h"
 #include "nsIDNSService.h"
@@ -59,6 +66,7 @@
 #include "nsIProxiedChannel.h"
 #include "nsIProxiedProtocolHandler.h"
 #include "nsIRequest.h"
+#include "nsIStreamListener.h"
 #include "nsNetCID.h"
 #include "nsNetUtil.h"
 #include "nsProxyInfo.h"
@@ -67,7 +75,9 @@
 #include "nsSocketTransportService2.h"
 #include "nsString.h"
 #include "nsTArray.h"
+#include "nsThreadUtils.h"
 #include "nsWeakReference.h"
+#include "prnetdb.h"
 
 using namespace mozilla;
 using namespace mozilla::net;
@@ -1585,8 +1595,9 @@ already_AddRefed<nsHttpTransaction> MakeTransaction(nsHttpConnectionInfo* aCi, n
   aHead->SetVersion(HttpVersion::v1_1);
   aHead->SetRequestURI("/"_ns);
   RefPtr<nsHttpTransaction> trans = new nsHttpTransaction();
+  nsCOMPtr<nsITransportEventSink> sink = MakeTransportEventSink();
   nsresult rv = trans->Init(0, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0, /*target*/ gSocketTransportService,
-                            /*callbacks*/ nullptr, /*eventsink*/ nullptr, /*browserId*/ 0, HttpTrafficCategory::eInvalid,
+                            /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0, HttpTrafficCategory::eInvalid,
                             /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0, /*responseTimeoutEnabled*/ false,
                             /*channelId*/ 0, /*transactionObserver*/ nullptr, nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
   MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
@@ -1913,9 +1924,10 @@ namespace {
 // is https:// (aTls) or http://; aWithConnectionInfo: the connection info nsHttpChannel::BeginConnect gives the channel before it reads the
 // strategy (the host, the port of the scheme, the attributes, the proxy, the end-to-end TLS of an https:// request); false: the channel
 // as it is before BeginConnect has chosen. aConnectionInfo, when given, gets the connection info the channel was given (null without one).
+// aHost is the host of the request (a test that resolves the name takes one of its own, so that no record of another test answers it).
 already_AddRefed<nsIChannel> ChannelThrough(nsProxyInfo* aProxy, uint32_t aUserContextId, bool aTls = true, bool aWithConnectionInfo = true,
-                                            RefPtr<nsHttpConnectionInfo>* aConnectionInfo = nullptr) {
-  nsCOMPtr<nsIURI> uri = UriOf(aTls ? "https://origin.test/" : "http://origin.test/");
+                                            RefPtr<nsHttpConnectionInfo>* aConnectionInfo = nullptr, const char* aHost = "origin.test") {
+  nsCOMPtr<nsIURI> uri = UriOf(nsPrintfCString("%s://%s/", aTls ? "https" : "http", aHost).get());
   OriginAttributes attributes;
   attributes.mUserContextId = aUserContextId;
   RefPtr<BasePrincipal> principal = BasePrincipal::CreateContentPrincipal(uri, attributes);
@@ -1934,7 +1946,7 @@ already_AddRefed<nsIChannel> ChannelThrough(nsProxyInfo* aProxy, uint32_t aUserC
   nsCOMPtr<nsIHttpChannelInternal> internal = do_QueryInterface(channel);
   if (aWithConnectionInfo && internal) {
     RefPtr<nsHttpConnectionInfo> ci =
-        new nsHttpConnectionInfo("origin.test"_ns, aTls ? 443 : 80, ""_ns, ""_ns, aProxy, attributes, aTls);
+        new nsHttpConnectionInfo(nsDependentCString(aHost), aTls ? 443 : 80, ""_ns, ""_ns, aProxy, attributes, aTls);
     internal->SetConnectionInfo(ci);
     if (aConnectionInfo) {
       *aConnectionInfo = ci;
@@ -2602,6 +2614,12 @@ class NativeLookupLab {
     EXPECT_NS_SUCCEEDED(mOverride->AddIPOverride(nsDependentCString(aHost), nsDependentCString(aAddress)));
     mHosts.AppendElement(nsDependentCString(aHost));
   }
+  // The HTTPS record the native resolver answers for aHost (the raw bytes of a DNS answer). ClearHostOverride does not clear it: the host of
+  // a test that adds one is its own.
+  void AddHttps(const char* aHost, const nsCString& aPacket) {
+    EXPECT_NS_SUCCEEDED(mOverride->AddHTTPSRecordOverride(nsDependentCString(aHost), reinterpret_cast<const uint8_t*>(aPacket.BeginReading()),
+                                                          aPacket.Length()));
+  }
   nsIDNSService* Dns() const { return mDns; }
 
  private:
@@ -3240,5 +3258,635 @@ TEST(StealthConnectTarget, TheDnsCacheHasOneRecordOfANameForThePrefetchAndOurLoo
     nsTArray<DNSCacheEntries> entries;
     PrefetchAndLookUp("premise-unpartitioned.test", entries);
     EXPECT_EQ(entries.Length(), 2u) << "pref false: the keys differ, the name is looked up twice";
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The questions a name costs behind the proxy of the session with the pref of Happy Eyeballs on: no more than the retail asks with no proxy.
+// That bound is measured, never written here: the wrapper's cell test_the_doh_questions_of_a_visit_behind_a_proxy_are_the_ones_retail_asks_direct_per_host_and_type
+// (tests/test_the_doh_questions_of_a_visit_behind_a_proxy_are_the_ones_retail_asks_direct_per_host_and_type_e2e.py) compares the DoH questions of a
+// visit with those of the retail of the same run, per host and per type. What is held here is what our code asks. The prefetch of the channel
+// asks for the HTTPS record and, per family, for A and AAAA (nsHttpChannel.cpp:8583-8591, PrefetchHighPerFamily). Behind a proxy of the session
+// the channel has no Happy Eyeballs of its own (nsHttpChannel.cpp:8365) and what asked for the name after it asked with af 0: the check of the
+// CNAME of HTTPSRecordResolver (HTTPSRecordResolver.cpp:94-101) and the lookup of the CONNECT (StealthConnectLookup). The key of the host resolver
+// holds the family and not the canonical name (nsHostRecord.cpp:46-52, network.dns.always_ai_canonname is true), so those lookups found nothing
+// of the per-family prefetch and asked again. Now they ask no record of af 0 of their own: the cache holds the two records of the prefetch.
+// What is read is the DNS cache, which tells the family of a record and, in its flags, whether the lookup that made it was a prefetch
+// (RESOLVE_SPECULATE, which only a prefetch sets; a record keeps the flags of the lookup that made it, and one that joins it changes nothing).
+// The channel is opened and cancelled at once (the prefetch is made while it opens, before it connects); the consumers are the real ones, the
+// speculative transaction that asks for the HTTPS record (SpeculativeTransaction::FetchHTTPSRR, which makes the HTTPSRecordResolver of Mozilla)
+// and the lookup of the CONNECT (StealthConnectResolve). The names resolve with no network: the override of the native resolver, with an HTTPS
+// record for each name, so that the lookup of the record has an answer and the resolver waits for the address as it does at home.
+
+namespace {
+
+// The listener of the channel of these tests: the channel is cancelled at once, so it only says when it has ended.
+class EndedListener final : public nsIStreamListener {
+ public:
+  NS_DECL_ISUPPORTS
+  NS_DECL_NSIREQUESTOBSERVER
+  NS_DECL_NSISTREAMLISTENER
+  bool mEnded = false;
+
+ private:
+  ~EndedListener() = default;
+};
+NS_IMPL_ISUPPORTS(EndedListener, nsIStreamListener, nsIRequestObserver)
+NS_IMETHODIMP EndedListener::OnStartRequest(nsIRequest*) { return NS_OK; }
+NS_IMETHODIMP EndedListener::OnStopRequest(nsIRequest*, nsresult) {
+  mEnded = true;
+  return NS_OK;
+}
+NS_IMETHODIMP EndedListener::OnDataAvailable(nsIRequest*, nsIInputStream*, uint64_t, uint32_t) { return NS_OK; }
+
+// The listener of one lookup of the test.
+class ProbeListener final : public nsIDNSListener {
+ public:
+  NS_DECL_ISUPPORTS
+  NS_IMETHOD OnLookupComplete(nsICancelable*, nsIDNSRecord*, nsresult aStatus) override {
+    mDone = true;
+    mStatus = aStatus;
+    return NS_OK;
+  }
+  bool mDone = false;
+  nsresult mStatus = NS_OK;
+
+ private:
+  ~ProbeListener() = default;
+};
+NS_IMPL_ISUPPORTS(ProbeListener, nsIDNSListener)
+
+void AppendU16ToTheAnswer(nsCString& aBuf, uint16_t aValue) {
+  aBuf += static_cast<char>((aValue >> 8) & 0xff);
+  aBuf += static_cast<char>(aValue & 0xff);
+}
+
+// The raw bytes of a DNS answer with one HTTPS ServiceMode record (SvcPriority 1, TargetName ".") for aHost, as the override of the native
+// resolver takes them (TestDNS.cpp builds the same packet).
+nsCString HttpsAnswerFor(const nsACString& aHost) {
+  nsCString answer;
+  AppendU16ToTheAnswer(answer, 0);       // id
+  AppendU16ToTheAnswer(answer, 0x8000);  // flags: a response
+  AppendU16ToTheAnswer(answer, 0);       // questions
+  AppendU16ToTheAnswer(answer, 1);       // answers
+  AppendU16ToTheAnswer(answer, 0);       // authority
+  AppendU16ToTheAnswer(answer, 0);       // additional
+  MOZ_ALWAYS_SUCCEEDS(DNSPacket::EncodeHost(answer, aHost));
+  AppendU16ToTheAnswer(answer, 65);  // type HTTPS
+  AppendU16ToTheAnswer(answer, 1);   // class IN
+  AppendU16ToTheAnswer(answer, 0);   // ttl, high
+  AppendU16ToTheAnswer(answer, 55);  // ttl, low
+  nsCString rdata;
+  AppendU16ToTheAnswer(rdata, 1);  // SvcPriority 1: ServiceMode
+  rdata += '\0';                   // TargetName "."
+  AppendU16ToTheAnswer(answer, rdata.Length());
+  answer.Append(rdata);
+  return answer;
+}
+
+// A speculative transaction that asks for the HTTPS record as the preconnect does (SpeculativeTransaction::FetchHTTPSRR, on the socket thread:
+// the HTTPSRecordResolver of Mozilla) and, in place of the connection that follows, keeps what it was told: whether the record came.
+class HttpsRecordProbe final : public SpeculativeTransaction {
+ public:
+  explicit HttpsRecordProbe(nsHttpConnectionInfo* aCi) : SpeculativeTransaction(aCi, nullptr, 0, nullptr, false) {}
+
+  nsresult OnHTTPSRRAvailable(nsIDNSHTTPSSVCRecord* aHTTPSSVCRecord, nsISVCBRecord*, const nsACString&) override {
+    mGotRecord = !!aHTTPSSVCRecord;
+    // The main thread spins its event loop for the end: an event wakes it.
+    NS_DispatchToMainThread(NS_NewRunnableFunction("HttpsRecordProbe", [self = RefPtr<HttpsRecordProbe>(this)] { self->mDone = true; }));
+    return NS_OK;
+  }
+
+  bool mGotRecord = false;  // written on the socket thread before the event that sets mDone
+  bool mDone = false;       // main thread
+};
+
+// The HTTPS record of aHost asked for by a speculative transaction on a connection info through aProxy (null: none) with aAttributes, run to
+// the end of the resolver: when it ends, the answers of the lookups it made are in the DNS cache. Null if the resolver did not start.
+already_AddRefed<HttpsRecordProbe> AskForTheHttpsRecord(nsProxyInfo* aProxy, const OriginAttributes& aAttributes, const char* aHost) {
+  RefPtr<nsHttpConnectionInfo> ci = new nsHttpConnectionInfo(nsDependentCString(aHost), 443, ""_ns, ""_ns, aProxy, aAttributes, true, false);
+  RefPtr<HttpsRecordProbe> probe = new HttpsRecordProbe(ci);
+  nsresult started = NS_ERROR_FAILURE;
+  RunOnSts([&] { started = probe->FetchHTTPSRR(); });
+  EXPECT_NS_SUCCEEDED(started) << aHost;
+  if (NS_FAILED(started)) {
+    return nullptr;
+  }
+  EXPECT_TRUE(SpinEventLoopUntil("StealthConnectTarget: the HTTPS record is answered"_ns, [&] { return probe->mDone; })) << aHost;
+  RunOnSts([&] { probe->Close(NS_BINDING_ABORTED); });
+  return probe.forget();
+}
+
+// Opens the https:// channel for aHost through aProxy (null: none) in the user context aContext, cancels it, makes one lookup of the name
+// for each of aProbes (RESOLVE_DISABLE_IPV6: A only; RESOLVE_DISABLE_IPV4: AAAA only; RESOLVE_DEFAULT_FLAGS: af 0), which join the records of
+// the prefetch of the channel and wait for them, waits for the end of the channel, runs aAfterTheChannel (the consumers of the name, which are
+// given the attributes the prefetch has: those of the network state of the channel) and gives the valid entries of the cache for aHost.
+// aBypassProxy: the channel does not ask the proxy service (a channel with no proxy has its prefetch at once instead of after the answer of
+// that service).
+void OpenAChannelAndLookUp(nsProxyInfo* aProxy, uint32_t aContext, const char* aHost, bool aBypassProxy, nsIDNSService* aDns,
+                           std::initializer_list<nsIDNSService::DNSFlags> aProbes,
+                           const std::function<void(const OriginAttributes&)>& aAfterTheChannel, nsTArray<DNSCacheEntries>& aEntries) {
+  nsCOMPtr<nsIChannel> channel = ChannelThrough(aProxy, aContext, true, false, nullptr, aHost);
+  ASSERT_TRUE(channel);
+  // The classification of the URL may hold the connection of a channel (nsHttpChannel::AsyncOpenFinal, BeginConnect) before the prefetch.
+  ASSERT_NS_SUCCEEDED(channel->SetLoadFlags(nsIChannel::LOAD_BYPASS_URL_CLASSIFIER));
+  if (aBypassProxy) {
+    nsCOMPtr<nsIHttpChannelInternal> internal = do_QueryInterface(channel);
+    ASSERT_TRUE(internal);
+    ASSERT_NS_SUCCEEDED(internal->SetBypassProxy(true));
+  }
+  RefPtr<EndedListener> ended = new EndedListener();
+  ASSERT_NS_SUCCEEDED(channel->AsyncOpen(ended));
+  ASSERT_NS_SUCCEEDED(channel->Cancel(NS_BINDING_ABORTED));
+
+  OriginAttributes attributes;
+  ASSERT_TRUE(StoragePrincipalHelper::GetOriginAttributesForNetworkState(channel, attributes));
+  nsTArray<RefPtr<ProbeListener>> listeners;
+  nsTArray<nsCOMPtr<nsICancelable>> requests;
+  for (const nsIDNSService::DNSFlags probe : aProbes) {
+    RefPtr<ProbeListener> listener = new ProbeListener();
+    nsCOMPtr<nsICancelable> request;
+    ASSERT_NS_SUCCEEDED(aDns->AsyncResolveNative(
+        nsDependentCString(aHost), nsIDNSService::RESOLVE_TYPE_DEFAULT,
+        probe | nsIDNSService::GetFlagsFromTRRMode(channel->GetTRRMode()) | nsIDNSService::RESOLVE_CANONICAL_NAME, nullptr, listener,
+        GetCurrentSerialEventTarget(), attributes, getter_AddRefs(request)));
+    listeners.AppendElement(listener);
+    requests.AppendElement(request);
+  }
+  ASSERT_TRUE(SpinEventLoopUntil("StealthConnectTarget: the lookups of the test end"_ns, [&] {
+    for (const RefPtr<ProbeListener>& listener : listeners) {
+      if (!listener->mDone) {
+        return false;
+      }
+    }
+    return true;
+  }));
+  for (const RefPtr<ProbeListener>& listener : listeners) {
+    EXPECT_NS_SUCCEEDED(listener->mStatus) << aHost;
+  }
+  ASSERT_TRUE(SpinEventLoopUntil("StealthConnectTarget: the channel ends"_ns, [&] { return ended->mEnded; }));
+  if (aAfterTheChannel) {
+    aAfterTheChannel(attributes);
+  }
+  aEntries = DnsCacheEntriesOf(aDns, aHost);
+}
+
+const DNSCacheEntries* EntryOfFamily(const nsTArray<DNSCacheEntries>& aEntries, uint16_t aFamily) {
+  for (const DNSCacheEntries& entry : aEntries) {
+    if (entry.family == aFamily) {
+      return &entry;
+    }
+  }
+  return nullptr;
+}
+
+// Whether the lookup that made the record was a prefetch: the second field of DNSCacheEntries::flags ("type|flags|af|pb|server", the flags in
+// hex) holds RESOLVE_SPECULATE.
+bool RecordWasMadeByAPrefetch(const DNSCacheEntries& aEntry) {
+  const char* flags = strchr(aEntry.flags.get(), '|');
+  return flags && (strtoul(flags + 1, nullptr, 16) & static_cast<uint32_t>(nsIDNSService::RESOLVE_SPECULATE));
+}
+
+// Native lookups of HTTPS records are on at once on Linux and on Windows 11; the pref turns them on for Windows 10 too (and does nothing elsewhere),
+// so that the test is the same on the runners of GitHub.
+const char kNativeHttpsPref[] = "network.dns.native_https_query_win10";
+
+}  // namespace
+
+// Red on the old code: behind an HTTP proxy of the session (a tunnel) with the pref of Happy Eyeballs on, the prefetch of the channel is per
+// family (the records of af INET and af INET6, made by the prefetch) and the check of the CNAME of the HTTPS record resolver (the flag
+// network.dns.https_rr.check_record_with_cname is true) asks for the address with af 0: a third record, which the prefetch does not make, so the
+// name is asked again (entries.Length() is 3, ASSERT_EQ below). With the check left out the resolver has only the HTTPS record to wait for, and the cache
+// holds the two records of the prefetch.
+TEST(StealthConnectTarget, TheCheckOfTheCnameAsksNoAddressOfItsOwnBehindATunnelOfTheSessionWhenHappyEyeballsIsOn)
+{
+  NativeLookupLab lab("6=http,name,port80,v4,v6:2001:db8::1");
+  BoolPrefGuard nativeHttps(kNativeHttpsPref, true);
+  BoolPrefGuard pref(kHappyEyeballsPref, true);
+  ASSERT_TRUE(Preferences::GetBool(kHappyEyeballsPref, false)) << "the premise, the pref of Happy Eyeballs";
+  ASSERT_TRUE(Preferences::GetBool("network.dns.https_rr.check_record_with_cname", false)) << "the premise, Mozilla's check of the CNAME";
+  const char* host = "tunnel-cname.on.family.test";
+  lab.Add(host, "203.0.113.7");
+  lab.Add(host, "2001:db8::7");
+  lab.AddHttps(host, HttpsAnswerFor(nsDependentCString(host)));
+  Kit k;
+  nsProxyInfo* proxy = k.Proxy("http", "127.0.0.1");
+  RefPtr<HttpsRecordProbe> probe;
+  nsTArray<DNSCacheEntries> entries;
+  OpenAChannelAndLookUp(
+      proxy, kContextOfTheList, host, false, lab.Dns(), {nsIDNSService::RESOLVE_DISABLE_IPV6, nsIDNSService::RESOLVE_DISABLE_IPV4},
+      [&](const OriginAttributes& aAttributes) { probe = AskForTheHttpsRecord(proxy, aAttributes, host); }, entries);
+  ASSERT_FALSE(HasFatalFailure());
+  ASSERT_TRUE(probe);
+  EXPECT_TRUE(probe->mGotRecord) << "the premise: the HTTPS record of the override was found, so the resolver ended with a record";
+  ASSERT_EQ(entries.Length(), 2u) << "the records of the prefetch, one per family, and none of af 0 (the lookup of the check of the CNAME)";
+  const DNSCacheEntries* inet = EntryOfFamily(entries, PR_AF_INET);
+  const DNSCacheEntries* inet6 = EntryOfFamily(entries, PR_AF_INET6);
+  ASSERT_TRUE(inet && inet6);
+  EXPECT_TRUE(RecordWasMadeByAPrefetch(*inet)) << "the A record is the prefetch's";
+  EXPECT_TRUE(RecordWasMadeByAPrefetch(*inet6)) << "the AAAA record is the prefetch's";
+}
+
+// The controls of the check of the CNAME, each with the resolver alone (no channel before it): it makes the lookup of af 0 where Mozilla's code
+// makes it (the pref of Happy Eyeballs off, a context the session does not proxy, no proxy at all) and makes none where the browser resolves
+// the origin with the DoH of the session with the pref on. The record of af 0 is then the resolver's own (no prefetch made it).
+// Red on the old code at the case of the pref on in a tunnel of the session: the record of af 0 is there.
+TEST(StealthConnectTarget, TheCheckOfTheCnameIsMozillasWhereTheBrowserDoesNotResolveTheOriginWithHappyEyeballsOn)
+{
+  NativeLookupLab lab("6=http,name,port80,v4,v6:2001:db8::1");
+  BoolPrefGuard nativeHttps(kNativeHttpsPref, true);
+  struct Case {
+    const char* mWhat;
+    bool mHappyEyeballs;
+    bool mProxy;
+    uint32_t mContext;
+    bool mAsksForTheAddress;
+  };
+  const Case cases[] = {
+      {"the pref off, a tunnel of the session", false, true, kContextOfTheList, true},
+      {"the pref on, a tunnel of the session", true, true, kContextOfTheList, false},
+      {"the pref on, a tunnel in a context the session does not proxy", true, true, kContextOutsideTheList, true},
+      {"the pref on, no proxy", true, false, kContextOutsideTheList, true},
+  };
+  Kit k;
+  uint32_t index = 0;
+  for (const Case& c : cases) {
+    BoolPrefGuard pref(kHappyEyeballsPref, c.mHappyEyeballs);
+    ASSERT_EQ(Preferences::GetBool(kHappyEyeballsPref, !c.mHappyEyeballs), c.mHappyEyeballs) << "the premise, the pref of Happy Eyeballs";
+    const nsPrintfCString host("cname-alone-%u.family.test", index++);
+    lab.Add(host.get(), "203.0.113.7");
+    lab.Add(host.get(), "2001:db8::7");
+    lab.AddHttps(host.get(), HttpsAnswerFor(host));
+    OriginAttributes attributes;
+    attributes.mUserContextId = c.mContext;
+    RefPtr<HttpsRecordProbe> probe = AskForTheHttpsRecord(c.mProxy ? k.Proxy("http", "127.0.0.1") : nullptr, attributes, host.get());
+    ASSERT_TRUE(probe) << c.mWhat;
+    EXPECT_TRUE(probe->mGotRecord) << c.mWhat << ": the premise, the HTTPS record of the override was found";
+    nsTArray<DNSCacheEntries> entries = DnsCacheEntriesOf(lab.Dns(), host.get());
+    if (c.mAsksForTheAddress) {
+      ASSERT_EQ(entries.Length(), 1u) << c.mWhat << ": the lookup of the check of the CNAME";
+      EXPECT_EQ(entries[0].family, PR_AF_UNSPEC) << c.mWhat;
+      EXPECT_FALSE(RecordWasMadeByAPrefetch(entries[0])) << c.mWhat << ": nothing but the resolver asked";
+    } else {
+      EXPECT_EQ(entries.Length(), 0u) << c.mWhat << ": no address was asked for";
+    }
+  }
+}
+
+// Red on the old code: through an HTTP proxy of the session on a road that accepts the address (the transaction is held for the lookup of the
+// CONNECT, StealthConnectNeedsTarget) with the pref of Happy Eyeballs on, the prefetch of the channel is per family and the lookup of the CONNECT asks with
+// af 0: a record of its own (entries.Length() is 3). Per family it joins the two records of the prefetch. The address of the CONNECT is the
+// one of today: the first of the record of the name (the lookup of both families gives the AAAA addresses first) of a family the exit has, so the
+// exit with IPv6 is sent the AAAA address and the exit with IPv4 only the A one. The controls are the same with the pref off, where the prefetch is
+// one lookup of af 0 and the lookup of the CONNECT joins it (the same on the old code).
+TEST(StealthConnectTarget, TheLookupOfTheConnectJoinsTheRecordsOfThePrefetchOfTheChannelAndNamesTheAddressItNamedBefore)
+{
+  NativeLookupLab lab("6=http,name,address,port80,v4,v6:2001:db8::1;7=http,name,address,port80,v4");
+  struct Case {
+    const char* mWhat;
+    bool mHappyEyeballs;
+    uint32_t mContext;
+    const char* mHost;
+    const char* mAddress;
+  };
+  const Case cases[] = {
+      {"pref on, an exit with IPv6", true, 6, "connect-six.on.family.test", "2001:db8::7"},
+      {"pref on, an exit with IPv4 only", true, 7, "connect-four.on.family.test", "203.0.113.7"},
+      {"pref off, an exit with IPv6", false, 6, "connect-six.off.family.test", "2001:db8::7"},
+      {"pref off, an exit with IPv4 only", false, 7, "connect-four.off.family.test", "203.0.113.7"},
+  };
+  Kit k;
+  for (const Case& c : cases) {
+    BoolPrefGuard pref(kHappyEyeballsPref, c.mHappyEyeballs);
+    ASSERT_EQ(Preferences::GetBool(kHappyEyeballsPref, !c.mHappyEyeballs), c.mHappyEyeballs) << "the premise, the pref of Happy Eyeballs";
+    ASSERT_EQ(StealthContextHasIPv6(c.mContext), c.mContext == 6) << c.mWhat << ": the premise, the families of the exit";
+    lab.Add(c.mHost, "2001:db8::7");
+    lab.Add(c.mHost, "203.0.113.7");
+    nsProxyInfo* proxy = k.Proxy("http", "127.0.0.1");
+    nsTArray<DNSCacheEntries> entries;
+    nsresult lookup = NS_ERROR_FAILURE;
+    nsCString literal;
+    OpenAChannelAndLookUp(
+        proxy, c.mContext, c.mHost, false, lab.Dns(),
+        c.mHappyEyeballs ? std::initializer_list<nsIDNSService::DNSFlags>{nsIDNSService::RESOLVE_DISABLE_IPV6, nsIDNSService::RESOLVE_DISABLE_IPV4}
+                         : std::initializer_list<nsIDNSService::DNSFlags>{nsIDNSService::RESOLVE_DEFAULT_FLAGS},
+        [&](const OriginAttributes& aAttributes) {
+          RefPtr<nsHttpConnectionInfo> ci = new nsHttpConnectionInfo(nsDependentCString(c.mHost), 443, ""_ns, ""_ns, proxy, aAttributes, true, false);
+          k.mConnections.AppendElement(ci);  // the Kit holds it for the length of the test, as it does for the others
+          ASSERT_TRUE(StealthConnectNeedsTarget(ci.get())) << c.mWhat << ": the transaction is held for the lookup, on a road with the address";
+          lookup = RunTheLookupOf(ci.get());
+          literal = ci->StealthConnectLiteralOf().mHost;
+        },
+        entries);
+    ASSERT_FALSE(HasFatalFailure()) << c.mWhat;
+    EXPECT_NS_SUCCEEDED(lookup) << c.mWhat;
+    EXPECT_STREQ(literal.get(), c.mAddress) << c.mWhat << ": the address of the CONNECT";
+    if (c.mHappyEyeballs) {
+      ASSERT_EQ(entries.Length(), 2u) << c.mWhat << ": the two records of the prefetch, none of af 0 made by the lookup of the CONNECT";
+      const DNSCacheEntries* inet = EntryOfFamily(entries, PR_AF_INET);
+      const DNSCacheEntries* inet6 = EntryOfFamily(entries, PR_AF_INET6);
+      ASSERT_TRUE(inet && inet6) << c.mWhat;
+      EXPECT_TRUE(RecordWasMadeByAPrefetch(*inet)) << c.mWhat;
+      EXPECT_TRUE(RecordWasMadeByAPrefetch(*inet6)) << c.mWhat;
+    } else {
+      ASSERT_EQ(entries.Length(), 1u) << c.mWhat << ": the record of the prefetch, which the lookup of the CONNECT joined";
+      EXPECT_EQ(entries[0].family, PR_AF_UNSPEC) << c.mWhat;
+      EXPECT_TRUE(RecordWasMadeByAPrefetch(entries[0])) << c.mWhat;
+    }
+  }
+}
+
+// The guard of the prefetch of the channel, which is as it is on the old code and after: behind a tunnel of the session with the pref of Happy Eyeballs
+// on the prefetch is per family (nsHttpChannel.cpp:8583-8591), so the DNS phase of the page ends at the first answer of the two
+// (nsDNSPrefetch::OnLookupComplete forwards the first, nsHttpChannel.cpp:10430-10438), as at home. The two records are the prefetch's. (What a
+// page reads, domainLookupEnd, is the end of the first answer; no lookup of ours is on the way to that record.)
+// Green on the old code and on the new one: it does not read the lookups of the consumers, which the tests above do.
+TEST(StealthConnectTarget, ThePrefetchOfAChannelBehindATunnelOfTheSessionStaysPerFamilyWhenHappyEyeballsIsOn)
+{
+  NativeLookupLab lab("6=http,name,port80,v4,v6:2001:db8::1");
+  BoolPrefGuard pref(kHappyEyeballsPref, true);
+  ASSERT_TRUE(Preferences::GetBool(kHappyEyeballsPref, false)) << "the premise, the pref of Happy Eyeballs";
+  const char* host = "tunnel-prefetch.on.family.test";
+  lab.Add(host, "203.0.113.7");
+  lab.Add(host, "2001:db8::7");
+  Kit k;
+  nsTArray<DNSCacheEntries> entries;
+  OpenAChannelAndLookUp(k.Proxy("http", "127.0.0.1"), kContextOfTheList, host, false, lab.Dns(),
+                        {nsIDNSService::RESOLVE_DISABLE_IPV6, nsIDNSService::RESOLVE_DISABLE_IPV4}, nullptr, entries);
+  ASSERT_FALSE(HasFatalFailure());
+  const DNSCacheEntries* inet = EntryOfFamily(entries, PR_AF_INET);
+  const DNSCacheEntries* inet6 = EntryOfFamily(entries, PR_AF_INET6);
+  ASSERT_TRUE(inet && inet6) << "a record of each family";
+  EXPECT_TRUE(RecordWasMadeByAPrefetch(*inet)) << "the A record is the prefetch's";
+  EXPECT_TRUE(RecordWasMadeByAPrefetch(*inet6)) << "the AAAA record is the prefetch's";
+}
+
+// The consumer of a real transaction: nsHttpTransaction::Init makes the HTTPSRecordResolver of Mozilla where the caps of the transaction have no
+// Happy Eyeballs (nsHttpTransaction.cpp:393-405), and the resolver asks for the HTTPS record and, with the check of the CNAME, for the address with af 0.
+// The lookup of af 0 is the one of the resolver or the test's: the test asks for the same name with the flags of the resolver and RESOLVE_SPECULATE
+// after Init, and joins the record the resolver made (the record keeps the flags of the lookup that made it, so it has no RESOLVE_SPECULATE),
+// or makes it (and it has). That tells whether the resolver asked, with no wait for a record that may never come.
+// Behind a tunnel of the session with the pref of Happy Eyeballs on:
+//  - a plain request has no resolver lookup of af 0 (at home it has no resolver, it has Happy Eyeballs): red on the old code, where the resolver asks;
+//  - a WebSocket upgrade has no Happy Eyeballs at home while the pref of the upgrade is off, which is the default of the release, so it has the resolver
+//    and the check of the CNAME there, and here: green on the old code and on the new one.
+TEST(StealthConnectTarget, ARealTransactionOfAnUpgradeBehindATunnelOfTheSessionStillChecksTheCnameAndAPlainOneDoesNot)
+{
+  NativeLookupLab lab("6=http,name,port80,v4,v6:2001:db8::1");
+  BoolPrefGuard nativeHttps(kNativeHttpsPref, true);
+  BoolPrefGuard pref(kHappyEyeballsPref, true);
+  ASSERT_TRUE(Preferences::GetBool(kHappyEyeballsPref, false)) << "the premise, the pref of Happy Eyeballs";
+  ASSERT_FALSE(Preferences::GetBool("network.http.happy_eyeballs_upgrade_enabled", true)) << "the premise, the pref of the upgrade is off";
+  struct Case {
+    const char* mWhat;
+    const char* mHost;
+    bool mUpgrade;
+    bool mResolverAsks;
+  };
+  const Case cases[] = {
+      {"a WebSocket upgrade", "transaction-upgrade.family.test", true, true},
+      {"a plain request", "transaction-plain.family.test", false, false},
+  };
+  Kit k;
+  for (const Case& c : cases) {
+    lab.Add(c.mHost, "203.0.113.7");
+    lab.Add(c.mHost, "2001:db8::7");
+    nsHttpConnectionInfo* ci = k.ConnInContext(k.Proxy("http", "127.0.0.1"), c.mHost, kContextOfTheList);
+    nsHttpRequestHead head;
+    head.SetMethod("GET"_ns);
+    head.SetVersion(HttpVersion::v1_1);
+    head.SetRequestURI("/"_ns);
+    if (c.mUpgrade) {
+      ASSERT_NS_SUCCEEDED(head.SetHeader(nsHttp::Upgrade, "websocket"_ns, false));
+    }
+    RefPtr<nsHttpTransaction> trans = new nsHttpTransaction();
+    nsCOMPtr<nsITransportEventSink> sink = MakeTransportEventSink();
+    ASSERT_NS_SUCCEEDED(trans->Init(0, ci, &head, /*reqBody*/ nullptr, /*reqContentLength*/ 0, /*target*/ gSocketTransportService,
+                                    /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0, HttpTrafficCategory::eInvalid,
+                                    /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0, /*responseTimeoutEnabled*/ false,
+                                    /*channelId*/ 0, /*transactionObserver*/ nullptr, nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{}))
+        << c.mWhat;
+
+    RefPtr<ProbeListener> listener = new ProbeListener();
+    nsCOMPtr<nsICancelable> request;
+    ASSERT_NS_SUCCEEDED(lab.Dns()->AsyncResolveNative(
+        nsDependentCString(c.mHost), nsIDNSService::RESOLVE_TYPE_DEFAULT,
+        nsIDNSService::RESOLVE_SPECULATE | nsIDNSService::GetFlagsFromTRRMode(ci->GetTRRMode()) | nsIDNSService::RESOLVE_CANONICAL_NAME, nullptr,
+        listener, GetCurrentSerialEventTarget(), ci->GetOriginAttributes(), getter_AddRefs(request)))
+        << c.mWhat;
+    ASSERT_TRUE(SpinEventLoopUntil("StealthConnectTarget: the lookup of af 0 ends"_ns, [&] { return listener->mDone; })) << c.mWhat;
+    EXPECT_NS_SUCCEEDED(listener->mStatus) << c.mWhat;
+    nsTArray<DNSCacheEntries> entries = DnsCacheEntriesOf(lab.Dns(), c.mHost);
+    const DNSCacheEntries* unspec = EntryOfFamily(entries, PR_AF_UNSPEC);
+    ASSERT_TRUE(unspec) << c.mWhat;
+    EXPECT_EQ(!RecordWasMadeByAPrefetch(*unspec), c.mResolverAsks)
+        << c.mWhat << ": the record of af 0 is the resolver's (no RESOLVE_SPECULATE) when it asks for the address of the check of the CNAME";
+    RunOnSts([&] { trans->Close(NS_BINDING_ABORTED); });
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The functions of the two hooks. These tests call StealthConnectAsks and StealthHttpsRecordChecksTheCname, which the old code does not have: they
+// have no old code to be red on (the tests above are the red ones) and go in with the correction.
+
+// The families the lookup of the CONNECT asks for are those the prefetch of the channel asks for (nsHttpChannel.cpp:8588-8591): with the pref of
+// Happy Eyeballs on one lookup for A (RESOLVE_DISABLE_IPV6, first) and one for AAAA (RESOLVE_DISABLE_IPV4), a family left out when the
+// transaction disables it, and AAAA left out with network.dns.disableIPv6. The pref off, or no family left, is the one lookup of before.
+TEST(StealthConnectTarget, TheLookupsOfTheConnectAskForTheFamiliesThePrefetchOfTheChannelAsksFor)
+{
+  const auto kIgnoreSocks = nsIDNSService::RESOLVE_IGNORE_SOCKS_DNS;
+  const auto kDisableIPv4 = nsIDNSService::RESOLVE_DISABLE_IPV4;
+  const auto kDisableIPv6 = nsIDNSService::RESOLVE_DISABLE_IPV6;
+  struct Expected {
+    nsIDNSService::DNSFlags mFlags;
+    StealthConnectFamily mFamily;
+  };
+  auto check = [](const char* aWhat, const nsTArray<StealthConnectAsk>& aAsks, std::initializer_list<Expected> aExpected) {
+    ASSERT_EQ(aAsks.Length(), aExpected.size()) << aWhat;
+    size_t i = 0;
+    for (const Expected& expected : aExpected) {
+      EXPECT_EQ(aAsks[i].mFlags, expected.mFlags) << aWhat << ", lookup " << i;
+      EXPECT_EQ(aAsks[i].mFamily, expected.mFamily) << aWhat << ", lookup " << i;
+      ++i;
+    }
+  };
+  const auto both = Flags({kIgnoreSocks});
+  // The pref off: the lookup of before, whatever the rest says.
+  check("pref off", StealthConnectAsks(0, false, false, false, false), {{both, StealthConnectFamily::kBoth}});
+  check("pref off, IPv6 off", StealthConnectAsks(0, false, false, false, true),
+        {{StealthConnectDnsFlags(0, false, false), StealthConnectFamily::kBoth}});
+  check("pref off, IPv4 disabled", StealthConnectAsks(NS_HTTP_DISABLE_IPV4, true, false, false, false),
+        {{Flags({kDisableIPv4, kIgnoreSocks}), StealthConnectFamily::kBoth}});
+  // The pref on: A, then AAAA.
+  check("pref on", StealthConnectAsks(0, false, false, true, false),
+        {{Flags({kDisableIPv6, kIgnoreSocks}), StealthConnectFamily::kIPv4}, {Flags({kDisableIPv4, kIgnoreSocks}), StealthConnectFamily::kIPv6}});
+  check("pref on, IPv4 disabled", StealthConnectAsks(NS_HTTP_DISABLE_IPV4, true, false, true, false),
+        {{Flags({kDisableIPv4, kIgnoreSocks}), StealthConnectFamily::kIPv6}});
+  check("pref on, IPv6 disabled", StealthConnectAsks(NS_HTTP_DISABLE_IPV6, false, true, true, false),
+        {{Flags({kDisableIPv6, kIgnoreSocks}), StealthConnectFamily::kIPv4}});
+  check("pref on, IPv6 off", StealthConnectAsks(0, false, false, true, true),
+        {{Flags({kDisableIPv6, kIgnoreSocks}), StealthConnectFamily::kIPv4}});
+  // No family left (IPv4 disabled and IPv6 off): the lookup of before.
+  check("pref on, IPv4 disabled and IPv6 off", StealthConnectAsks(NS_HTTP_DISABLE_IPV4, true, false, true, true),
+        {{Flags({kDisableIPv4, kIgnoreSocks}), StealthConnectFamily::kBoth}});
+  // The refresh and the TRR mode of the transaction are the flags of each lookup.
+  const uint32_t caps = NS_HTTP_REFRESH_DNS | NS_HTTP_TRR_FLAGS_FROM_MODE(nsIRequest::TRR_ONLY_MODE);
+  const auto common = Flags({nsIDNSService::RESOLVE_BYPASS_CACHE, nsIDNSService::GetFlagsFromTRRMode(nsIRequest::TRR_ONLY_MODE), kIgnoreSocks});
+  check("pref on, refresh and TRR only", StealthConnectAsks(caps, false, false, true, false),
+        {{Flags({common, kDisableIPv6}), StealthConnectFamily::kIPv4}, {Flags({common, kDisableIPv4}), StealthConnectFamily::kIPv6}});
+}
+
+// The hold of a CONNECT ends as Happy Eyeballs of Mozilla moves on from the DNS phase (third_party/rust/happy-eyeballs/src/lib.rs). The
+// decision is pure (StealthConnectHoldDecide: the lookups, now, the delay), so the table is the rule, case by case, with the line of the crate
+// each one comes from. The delay is 25 ms (network.http.happy_eyeballs_resolution_delay, StaticPrefList.yaml:17354). The preferred lookup is
+// AAAA unless the exit has no IPv6; mUsable is "ended with an address the road can use".
+TEST(StealthConnectTarget, TheHoldEndsAsHappyEyeballsMovesOnFromTheDnsPhase)
+{
+  constexpr uint32_t kDelay = 25;
+  const TimeStamp t0 = TimeStamp::Now();
+  auto at = [&](double aMs) { return t0 + TimeDuration::FromMilliseconds(aMs); };
+  using Verdict = StealthConnectHoldVerdict;
+  auto running = [](bool aPreferred) {
+    StealthConnectHoldLookup lookup;
+    lookup.mPreferred = aPreferred;
+    return lookup;
+  };
+  auto ended = [&](bool aPreferred, bool aUsable, double aMs) {
+    StealthConnectHoldLookup lookup;
+    lookup.mEnded = true;
+    lookup.mUsable = aUsable;
+    lookup.mPreferred = aPreferred;
+    lookup.mEndedAt = at(aMs);
+    return lookup;
+  };
+  auto decide = [&](const char* aWhat, std::initializer_list<StealthConnectHoldLookup> aLookups, double aNowMs, Verdict aVerdict,
+                    uint32_t aTimerMs = 0) {
+    nsTArray<StealthConnectHoldLookup> lookups;
+    for (const StealthConnectHoldLookup& lookup : aLookups) {
+      lookups.AppendElement(lookup);
+    }
+    const StealthConnectHoldDecision decision = StealthConnectHoldDecide(lookups.Elements(), lookups.Length(), at(aNowMs), kDelay);
+    EXPECT_EQ(decision.mVerdict, aVerdict) << aWhat;
+    EXPECT_EQ(decision.mTimerMs, aTimerMs) << aWhat;
+  };
+  // [A, AAAA] in the order of the lookups of the hold (StealthConnectAsks); AAAA is the preferred one.
+  // A has addresses, AAAA is still running (a name with only an A record: the AAAA lookup ends after a second question, TRRQuery.cpp:293-300):
+  // before the delay a timer with what remains (the timer of lib.rs:1232-1250 runs from the earliest completion), at the delay and after it
+  // the hold goes on (move_on_with_timeout, lib.rs:2003-2028: "completed" at least resolution_delay ago).
+  decide("A with addresses, AAAA running, at the first completion", {ended(false, true, 0), running(true)}, 0, Verdict::kTimer, kDelay);
+  decide("A with addresses, AAAA running, 10 ms later", {ended(false, true, 0), running(true)}, 10, Verdict::kTimer, 15);
+  decide("A with addresses, AAAA running, a fraction of a millisecond over: the milliseconds that remain are rounded up",
+         {ended(false, true, 0), running(true)}, 24.5, Verdict::kTimer, 1);
+  decide("A with addresses, AAAA running, at the delay", {ended(false, true, 0), running(true)}, kDelay, Verdict::kGo);
+  decide("A with addresses, AAAA running, past the delay", {ended(false, true, 0), running(true)}, 40, Verdict::kGo);
+  // A has addresses, AAAA ended with none: the preferred family answered (move_on_without_timeout, lib.rs:1976-1986: positive or negative).
+  decide("A with addresses, AAAA ended empty", {ended(false, true, 0), ended(true, false, 3)}, 3, Verdict::kGo);
+  // AAAA has addresses, A is running: the preferred family answered with addresses (lib.rs:1962-1986).
+  decide("AAAA with addresses, A running", {running(false), ended(true, true, 0)}, 0, Verdict::kGo);
+  // An exit with no IPv6 prefers A (lib.rs:793-796, preferred_dns_record_type of DualStackPreferV4): the A answer decides, the AAAA lookup is not waited for.
+  decide("the exit has no IPv6: A with addresses, AAAA running", {ended(true, true, 0), running(false)}, 0, Verdict::kGo);
+  decide("the exit has no IPv6: AAAA with addresses, A running (the preferred family has not answered)", {running(true), ended(false, true, 0)}, 5,
+         Verdict::kTimer, 20);
+  // No address to use yet (lib.rs:1946-1957 and :2012-2018: "some positive answers" first): nothing to decide while one lookup runs, a failure
+  // when all ended.
+  decide("A failed, AAAA running", {ended(false, false, 0), running(true)}, 100, Verdict::kWait);
+  decide("A and AAAA failed", {ended(false, false, 0), ended(true, false, 4)}, 4, Verdict::kFailed);
+  decide("nothing ended", {running(false), running(true)}, 100, Verdict::kWait);
+  // The road that sends an address and gives only IPv6: the A answer has addresses but none the road can use, so it counts as no address.
+  decide("an address road with IPv6 only: A with addresses (none usable), AAAA running", {ended(false, false, 0), running(true)}, 100, Verdict::kWait);
+  decide("an address road with IPv6 only: A with addresses (none usable), AAAA failed", {ended(false, false, 0), ended(true, false, 6)}, 6,
+         Verdict::kFailed);
+  // One lookup only (the pref of Happy Eyeballs off, or one family left, StealthConnectAsks): its end decides, as it did.
+  decide("one lookup ended with addresses", {ended(false, true, 0)}, 0, Verdict::kGo);
+  decide("one lookup failed", {ended(false, false, 0)}, 0, Verdict::kFailed);
+  decide("one lookup running", {running(false)}, 100, Verdict::kWait);
+}
+
+// The delay is the one of Happy Eyeballs of Mozilla read from its pref with the same max(10, ...) as the glue (happy_eyeballs_glue/src/lib.rs:98-101).
+TEST(StealthConnectTarget, TheResolutionDelayOfTheHoldIsTheOneOfHappyEyeballs)
+{
+  const char kDelayPref[] = "network.http.happy_eyeballs_resolution_delay";
+  const int32_t before = Preferences::GetInt(kDelayPref, 25);
+  EXPECT_EQ(StealthConnectResolutionDelayMs(), static_cast<uint32_t>(std::max<int32_t>(10, before))) << "the pref as it is";
+  ASSERT_NS_SUCCEEDED(Preferences::SetInt(kDelayPref, 3));
+  EXPECT_EQ(StealthConnectResolutionDelayMs(), 10u) << "below 10 ms the glue takes 10";
+  ASSERT_NS_SUCCEEDED(Preferences::SetInt(kDelayPref, 40));
+  EXPECT_EQ(StealthConnectResolutionDelayMs(), 40u);
+  ASSERT_NS_SUCCEEDED(Preferences::SetInt(kDelayPref, before));
+}
+
+namespace {
+
+// A real transaction made with the caps of Happy Eyeballs, so that it makes no resolver of its own (nsHttpTransaction.cpp:393-405) and no lookup:
+// what is read of it is its request head (aUpgrade: the Upgrade header of a WebSocket request) and its WebTransport flag.
+already_AddRefed<nsHttpTransaction> MakeTransactionWithNoResolver(nsHttpConnectionInfo* aCi, nsHttpRequestHead* aHead, bool aUpgrade,
+                                                                  bool aWebTransport) {
+  aHead->SetMethod("GET"_ns);
+  aHead->SetVersion(HttpVersion::v1_1);
+  aHead->SetRequestURI("/"_ns);
+  if (aUpgrade) {
+    EXPECT_NS_SUCCEEDED(aHead->SetHeader(nsHttp::Upgrade, "websocket"_ns, false));
+  }
+  RefPtr<nsHttpTransaction> trans = new nsHttpTransaction();
+  trans->SetIsForWebTransport(aWebTransport);
+  nsCOMPtr<nsITransportEventSink> sink = MakeTransportEventSink();
+  nsresult rv = trans->Init(NS_HTTP_USE_HAPPY_EYEBALLS, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0,
+                            /*target*/ gSocketTransportService, /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0,
+                            HttpTrafficCategory::eInvalid, /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0,
+                            /*responseTimeoutEnabled*/ false, /*channelId*/ 0, /*transactionObserver*/ nullptr,
+                            nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
+  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
+  return trans.forget();
+}
+
+const char kHappyEyeballsUpgradePref[] = "network.http.happy_eyeballs_upgrade_enabled";
+
+}  // namespace
+
+// The check of the CNAME is left out where the browser resolves the origin with the DoH of the session and the pref of Happy Eyeballs is on, and is
+// Mozilla's value everywhere else: a tunnel (a connection info that is not the plain-text request through an HTTP proxy, which leaves the name to
+// the proxy), in a context of the list. The request that has no Happy Eyeballs at home with the pref on (a WebSocket upgrade, a WebTransport
+// session, while the pref of the upgrade is off, as it is in the release) has the resolver there, and keeps the check here.
+TEST(StealthConnectTarget, TheCheckOfTheCnameIsLeftOutOnlyWhereTheBrowserResolvesTheOriginWithHappyEyeballsOn)
+{
+  NativeLookupLab lab("6=http,name,port80,v4,v6:2001:db8::1");
+  Kit k;
+  for (const bool pref : {false, true}) {
+    BoolPrefGuard happyEyeballs(kHappyEyeballsPref, pref);
+    ASSERT_EQ(Preferences::GetBool(kHappyEyeballsPref, !pref), pref) << "the premise, the pref of Happy Eyeballs";
+    for (const char* type : {"http", "https", "socks"}) {
+      nsHttpConnectionInfo* ci = k.ConnInContext(k.Proxy(type), "origin.test", kContextOfTheList);
+      EXPECT_EQ(StealthHttpsRecordChecksTheCname(ci, nullptr, true), !pref) << type << " in a context of the list, pref " << pref;
+      EXPECT_FALSE(StealthHttpsRecordChecksTheCname(ci, nullptr, false)) << type << ": Mozilla's pref off stays off";
+      nsHttpConnectionInfo* outside = k.ConnInContext(k.Proxy(type), "origin.test", kContextOutsideTheList);
+      EXPECT_TRUE(StealthHttpsRecordChecksTheCname(outside, nullptr, true)) << type << " in a context outside the list, pref " << pref;
+      EXPECT_FALSE(StealthHttpsRecordChecksTheCname(outside, nullptr, false)) << type << " in a context outside the list, Mozilla's pref off";
+    }
+    EXPECT_TRUE(StealthHttpsRecordChecksTheCname(k.ConnInContext(nullptr, "origin.test", kContextOutsideTheList), nullptr, true))
+        << "no proxy, pref " << pref;
+    // The plain-text request through an HTTP proxy that is not the session's leaves the name to the proxy: Mozilla's value.
+    EXPECT_TRUE(StealthHttpsRecordChecksTheCname(k.ConnInContext(k.Proxy("http"), "origin.test", kContextOfTheList, false), nullptr, true))
+        << "an http:// request, pref " << pref;
+    EXPECT_TRUE(StealthHttpsRecordChecksTheCname(nullptr, nullptr, true)) << "no connection info, pref " << pref;
+
+    // The transactions of a tunnel of the session. A speculative one is no upgrade (and at home with the pref on it asks for no record).
+    nsHttpConnectionInfo* tunnel = k.ConnInContext(k.Proxy("http"), "origin.test", kContextOfTheList);
+    nsHttpRequestHead plainHead, upgradeHead, webTransportHead;
+    RefPtr<nsHttpTransaction> plain = MakeTransactionWithNoResolver(tunnel, &plainHead, false, false);
+    RefPtr<nsHttpTransaction> upgrade = MakeTransactionWithNoResolver(tunnel, &upgradeHead, true, false);
+    RefPtr<nsHttpTransaction> webTransport = MakeTransactionWithNoResolver(tunnel, &webTransportHead, false, true);
+    RefPtr<SpeculativeTransaction> speculative = new SpeculativeTransaction(tunnel, nullptr, 0, nullptr, false);
+    for (const bool upgradePref : {false, true}) {
+      BoolPrefGuard upgradeEnabled(kHappyEyeballsUpgradePref, upgradePref);
+      ASSERT_EQ(Preferences::GetBool(kHappyEyeballsUpgradePref, !upgradePref), upgradePref) << "the premise, the pref of the upgrade";
+      const char* what = upgradePref ? "the pref of the upgrade on" : "the pref of the upgrade off";
+      EXPECT_EQ(StealthHttpsRecordChecksTheCname(tunnel, plain, true), !pref) << "a plain request, pref " << pref << ", " << what;
+      EXPECT_EQ(StealthHttpsRecordChecksTheCname(tunnel, speculative, true), !pref) << "a speculative one, pref " << pref << ", " << what;
+      EXPECT_EQ(StealthHttpsRecordChecksTheCname(tunnel, upgrade, true), !pref || !upgradePref)
+          << "a WebSocket upgrade: no Happy Eyeballs at home with the pref of the upgrade off, pref " << pref << ", " << what;
+      EXPECT_EQ(StealthHttpsRecordChecksTheCname(tunnel, webTransport, true), !pref || !upgradePref)
+          << "a WebTransport session, pref " << pref << ", " << what;
+      EXPECT_FALSE(StealthHttpsRecordChecksTheCname(tunnel, upgrade, false)) << "Mozilla's pref off stays off, " << what;
+    }
   }
 }

@@ -246,14 +246,6 @@
   "test": "gtest:TestStealthRequestTRRMode.AChannelOfTheSessionReadsTheModeTRROnlyInsideItsScopeAndTheGlobalModeAfter"
  },
  {
-  "file": "netwerk/dns/nsHostRecord.h",
-  "function": "class nsHostRecord : public mozilla::LinkedListElement<RefPtr<nsHostRecord>>,",
-  "kind": "add",
-  "form": "member",
-  "line": "  friend struct StealthResolverClosedAccess;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedDoesNotStartAndTheOneOfAContainerThatStaysDoes"
- },
- {
   "file": "netwerk/dns/nsHostResolver.cpp",
   "function": "",
   "kind": "add",
@@ -266,8 +258,8 @@
   "function": "nsresult nsHostResolver::Init() MOZ_NO_THREAD_SAFETY_ANALYSIS {",
   "kind": "add",
   "form": "notice",
-  "line": "  StealthSessionClosedObserve(this);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedDoesNotStartAndTheOneOfAContainerThatStaysDoes"
+  "line": "  StealthSessionClosedObserve();  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:TestStealthSessionClosed.TheLookupOfAContainerThatWasRemovedIsNotRetriedAndTheOneOfAContainerThatStaysIs"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
@@ -300,14 +292,6 @@
   "form": "rewire",
   "line": "  newRRSet = StealthSessionOrderOfTheExit(rec->mEffectiveTRRMode, rec->mTrrServer, rec->originSuffix, newRRSet);  // STEALTH-HOOK(network/doh)",
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
- },
- {
-  "file": "netwerk/dns/nsHostResolver.h",
-  "function": "class nsHostResolver : public nsISupports, public AHostResolver {",
-  "kind": "add",
-  "form": "member",
-  "line": "  friend struct StealthResolverClosedAccess;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedDoesNotStartAndTheOneOfAContainerThatStaysDoes"
  },
  {
   "file": "netwerk/ipc/PSocketProcess.ipdl",
@@ -442,6 +426,15 @@
  },
  {
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+  "function": "nsresult DnsAndConnectSocket::SetupDnsFlags(ConnectionEntry* ent) {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "        StealthProxyNameAttributes(mProxyNotTransparent, mConnInfo->GetOriginAttributes()), getter_AddRefs(record));  // STEALTH-HOOK(network/doh)",
+  "removed": "        mConnInfo->GetOriginAttributes(), getter_AddRefs(record));",
+  "test": "node:juggler/tests/the_name_of_a_proxy_is_resolved_with_one_key_in_the_three_reads_of_the_transport.test.mjs#SetupDnsFlags reads the cache of the name of the transport with the key of the proxy name"
+ },
+ {
+  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
   "function": "nsresult DnsAndConnectSocket::SetupConn(bool isPrimary, nsresult status) {",
   "kind": "rewrite",
   "form": "wrap-expression",
@@ -454,9 +447,44 @@
   "function": "nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(",
   "kind": "rewrite",
   "form": "wrap-expression",
+  "line": "                            StealthProxyNameAttributes(dnsAndSock->mProxyNotTransparent, dnsAndSock->mConnInfo->GetOriginAttributes()),  // STEALTH-HOOK(network/doh)",
+  "removed": "                            dnsAndSock->mConnInfo->GetOriginAttributes(),",
+  "test": "node:juggler/tests/the_name_of_a_proxy_is_resolved_with_one_key_in_the_three_reads_of_the_transport.test.mjs#TransportSetup::SetupStreams reads the cache of the name of the host with the key of the proxy name"
+ },
+ {
+  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+  "function": "nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
   "line": "  if (StealthConnectDisablesRfc1918(dnsAndSock->mConnInfo, !dnsAndSock->Allow1918())) {  // STEALTH-HOOK(network/doh)",
   "removed": "  if (!dnsAndSock->Allow1918()) {",
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+ },
+ {
+  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+  "function": "nsresult DnsAndConnectSocket::TransportSetup::ResolveHost(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "        StealthProxyNameAttributes(dnsAndSock->mProxyNotTransparent, dnsAndSock->mConnInfo->GetOriginAttributes()),  // STEALTH-HOOK(network/doh)",
+  "removed": "        dnsAndSock->mConnInfo->GetOriginAttributes(),",
+  "test": "node:juggler/tests/the_name_of_a_proxy_is_resolved_with_one_key_in_the_three_reads_of_the_transport.test.mjs#TransportSetup::ResolveHost looks the name up with the key of the proxy name"
+ },
+ {
+  "file": "netwerk/protocol/http/HTTPSRecordResolver.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthConnectTarget.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.TheCheckOfTheCnameAsksNoAddressOfItsOwnBehindATunnelOfTheSessionWhenHappyEyeballsIsOn"
+ },
+ {
+  "file": "netwerk/protocol/http/HTTPSRecordResolver.cpp",
+  "function": "nsresult HTTPSRecordResolver::FetchHTTPSRRInternal(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "  if (!StealthHttpsRecordChecksTheCname(mConnInfo, mTransaction, StaticPrefs::network_dns_https_rr_check_record_with_cname())) {  // STEALTH-HOOK(network/doh)",
+  "removed": "  if (!StaticPrefs::network_dns_https_rr_check_record_with_cname()) {",
+  "test": "gtest:StealthConnectTarget.ARealTransactionOfAnUpgradeBehindATunnelOfTheSessionStillChecksTheCnameAndAPlainOneDoesNot"
  },
  {
   "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
@@ -573,6 +601,22 @@
   "test": "gtest:StealthTRRWarm.TheMarkedChannelOnlyWarmsItsConnectionAndMakesNoTransaction"
  },
  {
+  "file": "netwerk/protocol/http/TlsHandshaker.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthTunnelSpeculation.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthTunnelSpeculation.ARequestToAnHttpsOriginThroughAnHttpProxyStartsItsHandshakeAfterThe200AndHasNotBegunWhileItIsNotDone"
+ },
+ {
+  "file": "netwerk/protocol/http/TlsHandshaker.cpp",
+  "function": "void TlsHandshaker::ReportSecureConnectionStart() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthTunnelStartsHandshakeLater(mOwner)) return;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthTunnelSpeculation.ARequestToAnHttpsOriginThroughAnHttpProxyStartsItsHandshakeAfterThe200AndHasNotBegunWhileItIsNotDone"
+ },
+ {
   "file": "netwerk/protocol/http/moz.build",
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
@@ -667,12 +711,36 @@
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthTunnelSpeculation.h\"  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthTunnelSpeculation.ARequestThatTakesATunnelTheSpeculativeConnectionBroughtUpConnectsAtThe200AndBeginsWhenItIsWritten"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+  "function": "void nsHttpConnection::HandleTunnelResponse(",
+  "kind": "add",
+  "form": "notice",
+  "line": "  StealthTunnelAnswered(this, responseHead);  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthTunnelSpeculation.ARequestToAPlainTextOriginThroughAnHttpProxyConnectsAtThe200AndBeginsAfterIt"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnection.cpp",
   "function": "nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,",
   "kind": "rewrite",
   "form": "wrap-expression",
   "line": "      nsDependentCString(StealthConnectHost(trans, trans->ConnectionInfo()->Origin())),  // STEALTH-HOOK(network/doh)",
   "removed": "      nsDependentCString(trans->ConnectionInfo()->Origin()),",
   "test": "gtest:StealthConnectTarget.TheConnectNamesTheLiteralTheNameStaysEverywhereElse"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+  "function": "nsHttpConnection::OnTransportStatus(nsITransport* trans, nsresult status,",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthTunnelHoldsStatus(this, status, mTlsHandshaker)) return NS_OK;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthTunnelSpeculation.TheSendingToOfATunnelOfTheSessionIsHeldUntilTheTunnelIsUpAndTheHandshakeWithTheSiteIsDone"
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnectionInfo.cpp",
@@ -752,14 +820,6 @@
   "form": "rewire",
   "line": "  strategy = StealthSpeculationDNSStrategy(aEnt->mConnInfo, strategy);  // STEALTH-HOOK(network/doh)",
   "test": "xpcshell:netwerk/test/unit/test_stealth_speculative_connect_dns_strategy.js#test_a_context_on_the_list_asks_the_dns_for_its_origin_and_one_outside_it_does_not"
- },
- {
-  "file": "netwerk/protocol/http/nsHttpConnectionMgr.h",
-  "function": "class nsHttpConnectionMgr final : public HttpConnectionMgrShell,",
-  "kind": "add",
-  "form": "member",
-  "line": "  friend struct StealthConnMgrClosedAccess;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthSessionClosed.TheConnectionsOfAContainerThatWasRemovedAreClosedAndTheOnesOfAContainerThatStaysAreNot"
  },
  {
   "file": "netwerk/test/moz.build",

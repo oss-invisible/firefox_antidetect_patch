@@ -291,15 +291,32 @@ export function proxyForHost(record, host) {
 }
 
 /**
+ * The answer to the challenge of an HTTP proxy, the one rule: the credentials of the record the request leaves by, for a
+ * PROXY challenge, and nothing for anything else. A challenge that already failed once is refused rather than retried with the
+ * same words. Whoever answers a 407 asks this: `promptAuth` of a request in NetworkObserver.js, with a page or without one, and
+ * `proxyAuthCallbacks` below. `proxy` is the record (`getProxyInfo`, `proxyForHost`), or null when the request goes direct.
+ * Returns true when `authInfo` now carries the credentials.
+ */
+export function answerProxyChallenge(proxy, authInfo) {
+  if (!(authInfo.flags & Ci.nsIAuthInformation.AUTH_PROXY))
+    return false;
+  if (authInfo.flags & Ci.nsIAuthInformation.PREVIOUS_FAILED)
+    return false;
+  if (!proxy || !proxy.username)
+    return false;
+  authInfo.username = proxy.username;
+  authInfo.password = proxy.password || '';
+  return true;
+}
+
+/**
  * The callbacks that answer an HTTP proxy's 407 for a request that has no
- * page: the pingsender background task.
+ * channel of the browser's network: the pingsender background task.
  *
  * In the browser the same answer comes from `promptAuth` in NetworkObserver.js,
- * which needs the page's network to exist. A ping has no page, so it gets this:
- * the record's credentials for a PROXY challenge, and nothing for anything
- * else. A SOCKS proxy never asks, because its credentials travel inside the
- * nsIProxyInfo (see above). A challenge that already failed once is refused
- * rather than retried with the same words.
+ * through `answerProxyChallenge` above. A ping has no NetworkObserver, so it gets
+ * these callbacks. A SOCKS proxy never asks, because its credentials travel
+ * inside the nsIProxyInfo (see above).
  */
 export function proxyAuthCallbacks(proxy) {
   const prompt = {
@@ -310,15 +327,7 @@ export function proxyAuthCallbacks(proxy) {
       throw Components.Exception('', Cr.NS_ERROR_NO_INTERFACE);
     },
     promptAuth(channel, level, authInfo) {
-      if (!(authInfo.flags & Ci.nsIAuthInformation.AUTH_PROXY))
-        return false;
-      if (authInfo.flags & Ci.nsIAuthInformation.PREVIOUS_FAILED)
-        return false;
-      if (!proxy.username)
-        return false;
-      authInfo.username = proxy.username;
-      authInfo.password = proxy.password || '';
-      return true;
+      return answerProxyChallenge(proxy, authInfo);
     },
     asyncPromptAuth(channel, callback, context, level, authInfo) {
       let cancelled = false;

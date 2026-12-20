@@ -353,7 +353,7 @@ test('the order of the answer of a lookup of the session is made where the answe
   assert.equal((family.match(/raw\.family == AF_INET\b/g) || []).length, 1);
   assert.doesNotMatch(read('netwerk/protocol/http/StealthConnectTarget.cpp'), /raw\.family == AF_INET\b/);
   assert.doesNotMatch(impl, /raw\.family == AF_INET\b/);
-  assert.match(read('netwerk/protocol/http/StealthConnectTarget.cpp'), /StealthNextAddrOfTheExit\(aRecord, 0, aExitHasIPv4, aExitHasIPv6, &addr\)/);
+  assert.match(read('netwerk/protocol/http/StealthConnectTarget.cpp'), /StealthNextAddrOfTheExit\(record\.get\(\), 0, aExitHasIPv4, aExitHasIPv6, &addr\)/);
   assert.match(body(family, 'nsresult StealthNextAddrOfTheExit('), /StealthExitHasFamilyOf\(addr, aExitHasIPv4, aExitHasIPv6\)/);
   assert.match(body(family, 'bool StealthExitFamilyFirst('), /StealthExitHasFamilyOf\(addr, aExitHasIPv4, aExitHasIPv6\)/);
   // The header of the rule does not include DNS.h (it comes after the nICEr headers in StealthExitReflex.cpp).

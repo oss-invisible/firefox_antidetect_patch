@@ -232,11 +232,11 @@ bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, nsILoadInfo* aLoadInfo);
  * emitted "contextual-identity-deleted" for it (StealthSessionClosedObserve,
  * netwerk/dns/StealthSessionResolver.h, hears it). The ids of the service only
  * grow, so a removed id is removed for good. The default context (0) is never
- * removed. The DoH request of a removed container does not start
- * (StealthTRRApplyContext), a proxy answer that arrives after the event does
- * not connect (StealthTRRServiceOnProxyAnswer) and its lookup is not retried
- * (StealthSessionRetryTRR). Defined in netwerk/dns/StealthSessionResolver.cpp.
- * Any thread.
+ * removed. Only one thing reads it: the lookup of a removed container is not
+ * retried (StealthSessionRetryTRR). A DoH request of the container starts, and
+ * a proxy answer that arrives after the event connects, as they do in the
+ * retail browser when a tab closes: nothing that is out is cut. Defined in
+ * netwerk/dns/StealthSessionResolver.cpp. Any thread.
  */
 bool StealthContextIsClosed(uint32_t aUserContextId);
 
@@ -289,16 +289,6 @@ bool StealthTRRServiceOnProxyAnswer(ServiceChannelT* aChannel,
                                     nsIProxyInfo* aProxyInfo) {
   bool canceled = false;
   (void)aChannel->GetCanceled(&canceled);
-  // The container of the request was removed while the lookup of its proxy was
-  // out: the answer arrives after the event and the request ends with
-  // NS_ERROR_ABORT instead of connecting (the cancellation of the connection
-  // entries already ran, and a connection made now would outlive the container).
-  nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
-  const Maybe<OriginAttributes> context = StealthTRRContextOfLoadInfo(loadInfo);
-  if (!canceled && context && StealthContextIsClosed(context->mUserContextId)) {
-    (void)aChannel->AsyncAbort(NS_ERROR_ABORT);
-    return true;
-  }
   return StealthTRRServiceFailClosed(
       aChannel, StealthTRRProxyAnswer(aStatus, aProxyInfo, true), canceled);
 }

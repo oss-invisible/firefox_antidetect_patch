@@ -2422,7 +2422,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/hardware/profile|dom/base/Navigator.cpp||16d2051d32c6",
+   "key": "H|fingerprint/hardware/profile|dom/base/Navigator.cpp||9e4c379ad90e",
    "folder": "fingerprint/hardware/profile",
    "file": "dom/base/Navigator.cpp",
    "hunk": 1,
@@ -3032,6 +3032,34 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/locale-time/language|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|79f54b09b291",
+   "folder": "fingerprint/locale-time/language",
+   "file": "docshell/base/BrowsingContext.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "153"
+   ]
+  },
+  {
+   "key": "H|fingerprint/locale-time/language|dom/base/nsGlobalWindowInner.cpp||65889e50453d",
+   "folder": "fingerprint/locale-time/language",
+   "file": "dom/base/nsGlobalWindowInner.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "158"
+   ]
+  },
+  {
+   "key": "H|fingerprint/locale-time/language|dom/base/nsGlobalWindowInner.cpp|nsresult nsGlobalWindowInner::Observe(nsISupports* aSubject, const char* aTopic,|50b3086f2b33",
+   "folder": "fingerprint/locale-time/language",
+   "file": "dom/base/nsGlobalWindowInner.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/locale-time/language|intl/locale/LocaleService.cpp||f4b7bff76e60",
    "folder": "fingerprint/locale-time/language",
    "file": "intl/locale/LocaleService.cpp",
@@ -3088,22 +3116,6 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/session-declaration|dom/base/Navigator.cpp||4893b1e84931",
-   "folder": "fingerprint/locale-time/session-declaration",
-   "file": "dom/base/Navigator.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/locale-time/session-declaration|dom/base/Navigator.cpp|void Navigator::GetLanguage(nsAString& aLanguage) {|8612c2d15a21",
-   "folder": "fingerprint/locale-time/session-declaration",
-   "file": "dom/base/Navigator.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/locale-time/session-declaration|dom/base/moz.build|EXPORTS.mozilla.dom += [|d474df0d12b2",
    "folder": "fingerprint/locale-time/session-declaration",
    "file": "dom/base/moz.build",
@@ -3140,7 +3152,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/locale-time/session-declaration|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [|152fc90be62e",
+   "key": "H|fingerprint/locale-time/session-declaration|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [|d1d3e1d7b4ed",
    "folder": "fingerprint/locale-time/session-declaration",
    "file": "dom/base/test/gtest/moz.build",
    "hunk": 1,
@@ -3422,7 +3434,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp||8d46d9b678ce",
+   "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp||cb04318dc7fc",
    "folder": "fingerprint/locale-time/workers",
    "file": "dom/workers/WorkerPrivate.cpp",
    "hunk": 1,
@@ -3438,7 +3450,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp|void WorkerPrivate::UpdateLanguageOverrideInternal(|472d2e98e675",
+   "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp|void WorkerPrivate::UpdateContextOptionsInternal(|a77fb10aaad5",
    "folder": "fingerprint/locale-time/workers",
    "file": "dom/workers/WorkerPrivate.cpp",
    "hunk": 3,
@@ -3448,10 +3460,20 @@
    ]
   },
   {
-   "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp|void WorkerPrivate::UpdateTimezoneOverrideInternal(JSContext* aCx,|4fc1641bec86",
+   "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp|void WorkerPrivate::UpdateLanguageOverrideInternal(|472d2e98e675",
    "folder": "fingerprint/locale-time/workers",
    "file": "dom/workers/WorkerPrivate.cpp",
    "hunk": 4,
+   "churn": 1,
+   "which": [
+    "153"
+   ]
+  },
+  {
+   "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp|void WorkerPrivate::UpdateTimezoneOverrideInternal(JSContext* aCx,|4fc1641bec86",
+   "folder": "fingerprint/locale-time/workers",
+   "file": "dom/workers/WorkerPrivate.cpp",
+   "hunk": 5,
    "churn": 0,
    "which": []
   },
@@ -3715,7 +3737,15 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesis.cpp||dcf2cdc87a66",
+   "key": "H|fingerprint/media/speech-voices|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthContainerTimezone.cpp\"] # STEALTH-HOOK(fingerpr|e8e134f95601",
+   "folder": "fingerprint/media/speech-voices",
+   "file": "dom/base/test/gtest/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesis.cpp||ee52e08e7d71",
    "folder": "fingerprint/media/speech-voices",
    "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
    "hunk": 1,
@@ -3725,10 +3755,18 @@
    ]
   },
   {
-   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesis.cpp|void SpeechSynthesis::GetVoices(|0bbd88c7f78b",
+   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesis.cpp|SpeechSynthesis::SpeechSynthesis(nsPIDOMWindowInner* aParent)|a64dda83e327",
    "folder": "fingerprint/media/speech-voices",
    "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
    "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/SpeechSynthesis.cpp|void SpeechSynthesis::GetVoices(|0bbd88c7f78b",
+   "folder": "fingerprint/media/speech-voices",
+   "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
+   "hunk": 3,
    "churn": 0,
    "which": []
   },
@@ -6487,14 +6525,6 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/dns/nsHostRecord.h|class nsHostRecord : public mozilla::LinkedListElement<RefPtr<nsHostRecord>>,|afac01580a48",
-   "folder": "network/doh",
-   "file": "netwerk/dns/nsHostRecord.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp||5fb976a2ec69",
    "folder": "network/doh",
    "file": "netwerk/dns/nsHostResolver.cpp",
@@ -6505,7 +6535,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|void nsHostResolver::FireCallbacks(const CallbackArray& aCallbacks,|017580026194",
+   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|void nsHostResolver::FireCallbacks(const CallbackArray& aCallbacks,|5388badf6e9f",
    "folder": "network/doh",
    "file": "netwerk/dns/nsHostResolver.cpp",
    "hunk": 2,
@@ -6545,14 +6575,6 @@
    "which": [
     "158"
    ]
-  },
-  {
-   "key": "H|network/doh|netwerk/dns/nsHostResolver.h|class nsHostResolver : public nsISupports, public AHostResolver {|afac01580a48",
-   "folder": "network/doh",
-   "file": "netwerk/dns/nsHostResolver.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
   },
   {
    "key": "H|network/doh|netwerk/ipc/PSocketProcess.ipdl|parent:|69a0141a902b",
@@ -6700,7 +6722,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::SetupConn(bool isPrimary, nsresult status) {|725f4fad3ec6",
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::SetupDnsFlags(ConnectionEntry* ent) {|82307842c2f8",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
    "hunk": 2,
@@ -6708,10 +6730,34 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|dc2d76a7faf1",
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::SetupConn(bool isPrimary, nsresult status) {|725f4fad3ec6",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
    "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|873c371986a4",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|dc2d76a7faf1",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+   "hunk": 5,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::ResolveHost(|873c371986a4",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+   "hunk": 6,
    "churn": 0,
    "which": []
   },
@@ -7059,16 +7105,6 @@
    "churn": 1,
    "which": [
     "152"
-   ]
-  },
-  {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.h|class nsHttpConnectionMgr final : public HttpConnectionMgrShell,|02f37bf28197",
-   "folder": "network/doh",
-   "file": "netwerk/protocol/http/nsHttpConnectionMgr.h",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
    ]
   },
   {

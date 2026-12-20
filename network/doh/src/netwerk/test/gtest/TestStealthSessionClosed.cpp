@@ -4,12 +4,15 @@
 
 // STEALTH-HOOK(network/doh)
 //
-// A container that Juggler removes leaves nothing behind in the network. ContextualIdentityService emits
+// A container that Juggler removes cuts nothing that is already out, as in the retail browser: a tab or a container that closes
+// leaves the requests of its pages (the keepalive requests of pagehide among them, even when they start after the event) and
+// the lookups and the connections made for them to end once, whatever they answer. ContextualIdentityService emits
 // "contextual-identity-deleted" with the subject {wrappedJSObject: {userContextId, name, icon, color}} when the container is
-// removed, and StealthSessionClosedObserve (netwerk/dns/StealthSessionResolver.h) hears it: the container is marked removed, the
-// lookups it has in the resolvers end, and its connection entries in the connection manager end (active, idle and tunnelled
-// connections closed, pending transactions cancelled, connection attempts closed). A DoH request of the container does not
-// start, a proxy answer that arrives after the event does not connect, and its lookup is not retried.
+// removed, and StealthSessionClosedObserve (netwerk/dns/StealthSessionResolver.h) hears it: the container is marked removed, so
+// the lookup of a DoH request that fails is not retried (the retry without end of 294065 transactions). Nothing else is
+// cancelled or closed, as in the retail browser, which closes no connection when a container is removed: a DoH request of the
+// container starts, a proxy answer that arrives after the event connects, and a connection that is being made for a request goes
+// on; the idle connections expire as they do in the retail browser.
 //
 // The event is the one the service emits: a JS object made in a privileged scope, wrapped as an nsISupports and passed to
 // nsIObserverService::NotifyObservers. Every test uses its own container ids (91xx): the mark of a removed container is never
@@ -17,14 +20,15 @@
 //
 // Every test calls what the old code has too (the observer service, StealthTRRApplyContext, StealthSessionRetryTRR,
 // StealthTRRServiceOnProxyAnswer, the connection manager's own GetConnectionData), so the file builds on the old code. On the old
-// code the event reaches nobody, and the first assertion after it fails: the request of the removed container starts, its
-// lookup is retried, its proxy answer connects, and its connection is still there.
+// code the event cut what was out: the request of the removed container does not start, its proxy answer ends the channel with
+// the cancellation, and its connection attempt is closed; the first assertion that says otherwise fails, none crashes.
 //
-// Every wait is an event: the round trip on the socket thread is a runnable that the thread runs after the one the observer
-// put there, and the test spins until it has come back.
+// Every wait is an event: the round trip on the socket thread is a runnable that the thread runs after everything dispatched to it
+// before (on the old code, the closing the observer put there), and the test spins until it has come back.
 
 #include "StealthSessionResolver.h"
 #include "StealthTRRRequest.h"
+#include "TRR.h"
 #include "TRRLoadInfo.h"
 #include "TRRQuery.h"
 #include "gtest/gtest.h"
@@ -44,6 +48,7 @@
 #include "nsCOMPtr.h"
 #include "nsContentUtils.h"
 #include "nsHttpConnectionInfo.h"
+#include "nsHttpConnectionMgr.h"
 #include "nsHttpHandler.h"
 #include "nsIChannel.h"
 #include "nsIContentPolicy.h"
@@ -241,7 +246,7 @@ class SilentProxy {
 // How many connections, and attempts at one, the connection manager has for the host aHost in the container aUserContextId: idle
 // and active connections and the sockets being made, read on the socket thread where the manager runs, with the manager's own
 // GetConnectionData, and after everything that was dispatched to that thread before (the speculative connections the test asked
-// for, and the closing the observer put there when the event was emitted).
+// for, and, on the old code, the closing the observer put there when the event was emitted).
 uint32_t ConnectionsOf(const char* aHost, uint32_t aUserContextId) {
   nsCOMPtr<nsISocketTransportService> service = do_GetService(NS_SOCKETTRANSPORTSERVICE_CONTRACTID);
   nsCOMPtr<nsIEventTarget> sts = do_QueryInterface(service);
@@ -278,11 +283,12 @@ uint32_t ConnectionsOf(const char* aHost, uint32_t aUserContextId) {
 
 }  // namespace
 
-// The DoH request of a lookup of a container that was removed does not start: StealthTRRApplyContext, the first thing TRR does
-// with the channel of the request, ends it with the cancellation. The request of a container that stays, and the one of the
-// default container, are left as they were.
-// Red on the old code: nothing hears the event, so the request of the removed container starts (false, NS_OK).
-TEST(TestStealthSessionClosed, TheDoHRequestOfAContainerThatWasRemovedDoesNotStartAndTheOneOfAContainerThatStaysDoes)
+// The DoH request of a lookup of a container that was removed starts, as the one of a container that stays and the one of the
+// default container: StealthTRRApplyContext, the first thing TRR does with the channel of the request, gives it its context and
+// lets it go on. A lookup that was asked for by a page of the container (a keepalive request of pagehide can ask for one after
+// the event) goes to its end once, as in the retail browser.
+// Red on the old code: the request of the removed container does not start (true, NS_ERROR_ABORT).
+TEST(TestStealthSessionClosed, TheDoHRequestOfAContainerThatWasRemovedStartsAsTheOneOfAContainerThatStaysDoes)
 {
   ASSERT_TRUE(StartTheResolver());
   const uint32_t removed = 9101;
@@ -300,9 +306,9 @@ TEST(TestStealthSessionClosed, TheDoHRequestOfAContainerThatWasRemovedDoesNotSta
   nsCOMPtr<nsIChannel> ofStays = NewDoHChannel();
   nsCOMPtr<nsIChannel> ofDefault = NewDoHChannel();
   ASSERT_TRUE(ofRemoved && ofStays && ofDefault);
-  rv = NS_OK;
-  EXPECT_TRUE(StealthTRRApplyContext(SuffixOf(removed), ofRemoved, &rv)) << "the request of a removed container does not start";
-  EXPECT_EQ(rv, NS_ERROR_ABORT);
+  rv = NS_ERROR_FAILURE;
+  EXPECT_FALSE(StealthTRRApplyContext(SuffixOf(removed), ofRemoved, &rv)) << "the request of a removed container is not cut";
+  EXPECT_EQ(rv, NS_OK);
   rv = NS_ERROR_FAILURE;
   EXPECT_FALSE(StealthTRRApplyContext(SuffixOf(stays), ofStays, &rv));
   EXPECT_EQ(rv, NS_OK);
@@ -346,12 +352,15 @@ TEST(TestStealthSessionClosed, TheLookupOfAContainerThatWasRemovedIsNotRetriedAn
   EXPECT_TRUE(retried(stays)) << "the container that stays keeps its retry";
 }
 
-// The connections of a container that was removed end, and the ones of a container that stays are left. Each container has a
-// speculative connection to a proxy that answers nothing (the entry of its connection info has an attempt at one, which the
-// manager counts); the event is emitted; the socket thread runs what the observer put on it, then the count of the test, which
-// the test spins for; and the manager has nothing for the removed container and still has its connection for the other.
-// Red on the old code: the connection of the removed container is still there (the count is 1).
-TEST(TestStealthSessionClosed, TheConnectionsOfAContainerThatWasRemovedAreClosedAndTheOnesOfAContainerThatStaysAreNot)
+// The connection that is being made for a container that was removed goes on, as the one of a container that stays: the event
+// marks the container removed and closes no connection, so it cuts no attempt that is out. Each
+// container has a speculative connection to a proxy that answers nothing (the entry of its connection info has an attempt at one,
+// which the manager counts; the connection info is the DoH server's, whose speculative connection no lookup holds, as the one of a
+// page's origin behind this proxy is held until the lookup of its origin ends); the event is emitted; the socket thread runs
+// the count of the test, which the test spins for (after what the old code put on it); and the manager still has the attempt of
+// the removed container and the one of the other.
+// Red on the old code: the attempt of the removed container is closed (the count is 0).
+TEST(TestStealthSessionClosed, TheConnectionBeingMadeForAContainerThatWasRemovedGoesOnAsTheOneOfAContainerThatStaysDoes)
 {
   ASSERT_TRUE(StartTheResolver());
   InitHttp();
@@ -371,6 +380,8 @@ TEST(TestStealthSessionClosed, TheConnectionsOfAContainerThatWasRemovedAreClosed
       new nsHttpConnectionInfo(nsDependentCString(host), 443, ""_ns, ""_ns, proxy.Info(), ofRemoved, true, false);
   RefPtr<nsHttpConnectionInfo> staysInfo =
       new nsHttpConnectionInfo(nsDependentCString(host), 443, ""_ns, ""_ns, proxy.Info(), ofStays, true, false);
+  removedInfo = removedInfo->Mutate().SetIsTrrServiceChannel(true).Finalize();
+  staysInfo = staysInfo->Mutate().SetIsTrrServiceChannel(true).Finalize();
   ASSERT_TRUE(NS_SUCCEEDED(gHttpHandler->SpeculativeConnect(removedInfo, nullptr, 0, nullptr)));
   ASSERT_TRUE(NS_SUCCEEDED(gHttpHandler->SpeculativeConnect(staysInfo, nullptr, 0, nullptr)));
   ASSERT_EQ(ConnectionsOf(host, removed), 1u) << "the manager has the attempt of the container that is going to be removed";
@@ -378,15 +389,15 @@ TEST(TestStealthSessionClosed, TheConnectionsOfAContainerThatWasRemovedAreClosed
 
   ASSERT_TRUE(ContainerRemoved(removed));
 
-  EXPECT_EQ(ConnectionsOf(host, removed), 0u) << "the connections of a removed container are closed";
+  EXPECT_EQ(ConnectionsOf(host, removed), 1u) << "the connection being made for a removed container is not cut";
   EXPECT_EQ(ConnectionsOf(host, stays), 1u) << "the connection of the container that stays is left";
 }
 
-// The proxy answer of the DoH request of a container that was removed, when it comes after the event, ends the request with
-// the cancellation and does not connect: TRRServiceChannel::OnProxyAvailable returns at once. The answer is a proxy (the answer
-// that connects). The request of a container that stays connects, and a request that was cancelled is left to Mozilla's code.
-// Red on the old code: the answer is a proxy, so the channel is not ended (false, no abort).
-TEST(TestStealthSessionClosed, TheProxyAnswerOfARequestOfAContainerThatWasRemovedEndsItWithTheCancellationAndDoesNotConnect)
+// The proxy answer of the DoH request of a container that was removed, when it comes after the event, connects as the one of a
+// container that stays: TRRServiceChannel::OnProxyAvailable goes on to BeginConnect, and the request is not ended. The answer is
+// a proxy (the answer that connects). A request that was cancelled is left to Mozilla's code.
+// Red on the old code: the answer ends the channel with the cancellation (true, one abort with NS_ERROR_ABORT).
+TEST(TestStealthSessionClosed, TheProxyAnswerOfARequestOfAContainerThatWasRemovedConnectsAsTheOneOfAContainerThatStaysDoes)
 {
   ASSERT_TRUE(StartTheResolver());
   const uint32_t removed = 9131;
@@ -407,11 +418,57 @@ TEST(TestStealthSessionClosed, TheProxyAnswerOfARequestOfAContainerThatWasRemove
 
   ASSERT_TRUE(ContainerRemoved(removed));
 
-  EXPECT_TRUE(StealthTRRServiceOnProxyAnswer(&ofRemoved, NS_OK, proxy)) << "the answer of a removed container does not connect";
-  EXPECT_EQ(ofRemoved.mAborted, 1);
-  EXPECT_EQ(ofRemoved.mAbortStatus, NS_ERROR_ABORT);
+  EXPECT_FALSE(StealthTRRServiceOnProxyAnswer(&ofRemoved, NS_OK, proxy)) << "the answer of a removed container connects";
+  EXPECT_EQ(ofRemoved.mAborted, 0);
+  EXPECT_EQ(ofRemoved.mAbortStatus, NS_OK);
   EXPECT_FALSE(StealthTRRServiceOnProxyAnswer(&ofStays, NS_OK, proxy));
   EXPECT_EQ(ofStays.mAborted, 0);
   EXPECT_FALSE(StealthTRRServiceOnProxyAnswer(&cancelled, NS_ERROR_FAILURE, nullptr));
   EXPECT_EQ(cancelled.mAborted, 0);
+}
+
+// The lookup of a container that was removed, asked for after the event (a keepalive request of pagehide does it), goes
+// through the same steps as the one of any container, once: its DoH request starts, the answer of its proxy connects, and the
+// failure of its first attempt is not followed by another (the retry without end of D9 stays closed). The steps are the ones
+// of the lookup in the order the code takes them (StealthTRRApplyContext, StealthTRRServiceOnProxyAnswer,
+// StealthSessionRetryTRR), the last with the arguments of the case that was lost: an IPv4 lookup whose A request failed on the
+// CONNECT of the proxy, on its first attempt.
+// Red on the old code: the request of the removed container does not start (true, NS_ERROR_ABORT) and its proxy answer ends
+// the channel (one abort).
+TEST(TestStealthSessionClosed, TheLookupOfAContainerThatWasRemovedStartsOnceAnswersAndIsNotRepeated)
+{
+  ASSERT_TRUE(StartTheResolver());
+  const uint32_t removed = 9141;
+  PrefGuard roads("network.trr.stealth.roads", "9141=socks5,name,address,port80,v4,v6"_ns);
+  nsCOMPtr<nsIProxyInfo> proxy = NewSocksProxyInfo();
+  ASSERT_TRUE(proxy);
+
+  ASSERT_TRUE(ContainerRemoved(removed));
+
+  // It starts.
+  nsCOMPtr<nsIChannel> channel = NewDoHChannel();
+  ASSERT_TRUE(channel);
+  nsresult rv = NS_ERROR_FAILURE;
+  EXPECT_FALSE(StealthTRRApplyContext(SuffixOf(removed), channel, &rv)) << "the request of the lookup starts";
+  EXPECT_EQ(rv, NS_OK);
+
+  // It is answered: the answer of its proxy connects, and nothing ends the request.
+  FakeServiceChannel request;
+  request.InContainer(removed);
+  EXPECT_FALSE(StealthTRRServiceOnProxyAnswer(&request, NS_OK, proxy)) << "the answer of the proxy connects";
+  EXPECT_EQ(request.mAborted, 0);
+
+  // Its first attempt fails, and it is not tried again.
+  mozilla::DataMutex<RefPtr<TRRQuery>> query("TestStealthSessionClosed.once");
+  {
+    RefPtr<TRRQuery> held = new TRRQuery(nullptr, nullptr);
+    held->mTRRAFailReason = TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE;
+    held->mTRRAAAAFailReason = TRRSkippedReason::TRR_NO_ANSWERS;
+    auto lock = query.Lock();
+    lock.ref() = held;
+  }
+  const nsCString noServer;
+  EXPECT_FALSE(StealthSessionRetryTRR(nsIRequest::TRR_ONLY_MODE, noServer, SuffixOf(removed), 1, PR_AF_INET, query,
+                                      NS_ERROR_UNKNOWN_HOST, NS_OK))
+      << "the lookup of a removed container is not tried again";
 }

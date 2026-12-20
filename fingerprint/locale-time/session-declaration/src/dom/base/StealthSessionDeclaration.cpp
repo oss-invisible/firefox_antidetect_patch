@@ -9,11 +9,14 @@
 #include "js/Realm.h"
 #include "js/RealmOptions.h"
 #include "mozilla/Assertions.h"
+#include "mozilla/ErrorResult.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/Span.h"
 #include "mozilla/dom/BrowsingContext.h"
 #include "mozilla/dom/Document.h"
+#include "mozilla/dom/Event.h"
 #include "mozilla/dom/DocumentInlines.h"
+#include "mozilla/dom/WindowContext.h"
 #include "mozilla/intl/StealthSessionPrefs.h"
 #include "mozilla/intl/TimeZone.h"
 #include "nsAtom.h"
@@ -363,6 +366,41 @@ nsAtom* StealthDocumentCharsetLanguage(const Document* aDocument,
   GetDeclaredLanguage(aDocument, declared);
   return ChooseCharsetLanguage(aFromCharset, process,
                                InternedLanguage(declared));
+}
+
+bool StealthPrefLanguageEventIsTheFields(nsGlobalWindowInner* aWindow,
+                                         bool aSkip) {
+  if (aSkip) {
+    return true;
+  }
+  BrowsingContext* context = aWindow->GetBrowsingContext();
+  return context && !context->Top()->GetLanguageOverride().IsEmpty();
+}
+
+void StealthAnnounceLanguageChange(BrowsingContext* aTop,
+                                   const nsCString& aOldOverride,
+                                   const nsCString& aNewResolved) {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (!intl::StealthLanguageChangeAnnounced(aOldOverride, aNewResolved)) {
+    return;
+  }
+  nsTArray<RefPtr<nsGlobalWindowInner>> windows;
+  aTop->PreOrderWalk([&](BrowsingContext* aContext) {
+    if (RefPtr<WindowContext> windowContext =
+            aContext->GetCurrentWindowContext()) {
+      if (nsCOMPtr<nsPIDOMWindowInner> window =
+              windowContext->GetInnerWindow()) {
+        windows.AppendElement(nsGlobalWindowInner::Cast(window));
+      }
+    }
+  });
+  for (const RefPtr<nsGlobalWindowInner>& window : windows) {
+    RefPtr<Event> event = NS_NewDOMEvent(window, nullptr, nullptr);
+    event->InitEvent(u"languagechange"_ns, false, false);
+    event->SetTrusted(true);
+    IgnoredErrorResult rv;
+    window->DispatchEvent(*event, rv);
+  }
 }
 
 }  // namespace mozilla::dom

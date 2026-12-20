@@ -86,19 +86,18 @@ index f4c9fc969b977f32b16eaadc4fcef71c32c02d7a..3dd20cf14b30db36da931de1f3f274cf
    void BroadcastAllWorkers(const Func& aFunc);
  };
 diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
-index dc8cf215235fa3866072ffcf62404bb31c304956..082e9c866bab9e760ccd71e190354a3e38502eab 100644
+index dc8cf215235fa3866072ffcf62404bb31c304956..52ff45aefcc74c62be55141f08d9a7ffcfe094aa 100644
 --- a/dom/workers/WorkerPrivate.cpp
 +++ b/dom/workers/WorkerPrivate.cpp
-@@ -122,6 +122,8 @@
+@@ -122,6 +122,7 @@
  #include "nsThreadUtils.h"
  #include "nsUTF8Utils.h"
  
 +#include "StealthWorkerDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
-+
  #ifdef XP_WIN
  #  undef PostMessage
  #endif
-@@ -2982,6 +2984,7 @@ WorkerPrivate::WorkerPrivate(
+@@ -2982,6 +2983,7 @@ WorkerPrivate::WorkerPrivate(
    } else {
      AssertIsOnMainThread();
  
@@ -106,6 +105,14 @@ index dc8cf215235fa3866072ffcf62404bb31c304956..082e9c866bab9e760ccd71e190354a3e
      RuntimeService::GetDefaultJSSettings(mJSSettings);
  
      {
+@@ -6341,6 +6343,7 @@ void WorkerPrivate::UpdateContextOptionsInternal(
+ void WorkerPrivate::UpdateLanguageOverrideInternal(
+     const nsCString& aLanguageOverride,
+     const nsTArray<nsString>& aResolvedLanguages) {
++  StealthWorkerLanguageEventScope stealthLanguageEvent(this, aLanguageOverride);  // STEALTH-HOOK(fingerprint/locale-time/workers)
+   mLoadInfo.mLanguageOverrideLocale = aLanguageOverride;
+   if (aLanguageOverride.IsEmpty()) {
+     mLoadInfo.mLanguageOverride.Clear();
 @@ -6357,7 +6360,7 @@ void WorkerPrivate::UpdateLanguageOverrideInternal(
          if (aLanguageOverride.IsEmpty()) {
            JS::SetRealmLocaleOverride(realm, nullptr);

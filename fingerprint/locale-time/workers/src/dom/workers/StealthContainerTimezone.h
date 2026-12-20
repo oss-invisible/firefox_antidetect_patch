@@ -25,6 +25,19 @@ namespace mozilla::dom::workerinternals {
  * workers of a window): the zone of the container's entry, or the session's
  * when the entry is gone.
  *
+ * The languages follow the same way, from the same registration. A service
+ * worker is no worker of any window either, so BrowsingContext::DidSet(
+ * LanguageOverride) never reached it, and the field does not reach its
+ * process; the intl.accept_languages broadcast (WorkerPrivate::UpdateLanguages)
+ * it ignores, as every worker that declares a language does. Juggler writes the
+ * languages of the containers as `stealthfox.language.containers`, and the
+ * callback registered here finds the containers whose entry changed and calls
+ * WorkerPrivate::UpdateLanguageOverride on their service workers, with the
+ * entry's list or the session's when the entry is gone: the list they read and
+ * the one `languagechange` they say come out of the same path as a dedicated
+ * worker's. Like a window's, a container with no entry follows nothing: the
+ * session's language is its floor at birth, not a live source.
+ *
  * Main thread only. RuntimeService::Init registers, RuntimeService::Cleanup
  * unregisters; both may be called more than once.
  */

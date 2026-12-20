@@ -259,4 +259,156 @@ TEST(StealthContainerTimezone, AZoneInHandIsKeptThenTheContainersThenTheSessions
   EXPECT_TRUE(zone.IsEmpty());
 }
 
+// The language of a container, as the zone above, for the service workers: the
+// pref `stealthfox.language.containers` is `<userContextId>=<list>` entries
+// separated by `|`, because a list holds `,` and `;` itself. A service worker
+// is no worker of any window and its process holds no BrowsingContext of its
+// container, so this pref is the only thing that tells it the language its
+// context declares, at birth (OrContainerLanguage) and while it is alive (the
+// callback of dom/workers/StealthContainerTimezone.cpp, whose decision is
+// ContainerLanguageChanges, then StealthLanguageChangeAnnounced).
+
+namespace {
+
+struct SessionLanguagePref {
+  explicit SessionLanguagePref(const char* aList) {
+    Preferences::SetCString("juggler.locale.override", aList);
+  }
+  ~SessionLanguagePref() { Preferences::ClearUser("juggler.locale.override"); }
+};
+
+struct ContainerLanguagesPref {
+  explicit ContainerLanguagesPref(const char* aMap) {
+    Preferences::SetCString("stealthfox.language.containers", aMap);
+  }
+  ~ContainerLanguagesPref() {
+    Preferences::ClearUser("stealthfox.language.containers");
+  }
+};
+
+nsCString LanguageOf(const char* aMap, uint32_t aUserContextId, bool* aFound) {
+  nsCString list;
+  *aFound = intl::ContainerLanguage(nsDependentCString(aMap), aUserContextId,
+                                    list);
+  return list;
+}
+
+nsCString ChangedLanguageIds(const char* aBefore, const char* aAfter) {
+  nsTArray<uint32_t> changed;
+  intl::ContainerLanguageChanges(nsDependentCString(aBefore),
+                                 nsDependentCString(aAfter), changed);
+  nsCString ids;
+  for (uint32_t id : changed) {
+    ids.AppendInt(id);
+    ids.Append(',');
+  }
+  return ids;
+}
+
+// The language a worker of container `aUserContextId` is born with, when its
+// owner carries none.
+nsCString WorkerLanguageOfContainer(uint32_t aUserContextId) {
+  WorkerLoadInfo info;
+  info.mOriginAttributes.mUserContextId = aUserContextId;
+  StealthDeclareWorkerLanguageAndZone(info);
+  return info.mLanguageOverrideLocale;
+}
+
+}  // namespace
+
+TEST(StealthContainerLanguage, AListKeepsItsCommasAndItsQValues)
+{
+  bool found;
+  EXPECT_TRUE(
+      LanguageOf("7=ja-JP, ja|17=de-DE, de;q=0.9, en;q=0.8", 17, &found)
+          .EqualsLiteral("de-DE, de;q=0.9, en;q=0.8"));
+  EXPECT_TRUE(found);
+  EXPECT_TRUE(LanguageOf("7=ja-JP, ja|17=de-DE, de", 7, &found)
+                  .EqualsLiteral("ja-JP, ja"));
+  EXPECT_TRUE(found);
+}
+
+TEST(StealthContainerLanguage, AnIdMatchesWholeAndTheFirstEntryWins)
+{
+  bool found;
+  EXPECT_TRUE(LanguageOf("12=ja-JP", 1, &found).IsEmpty());
+  EXPECT_FALSE(found);
+  EXPECT_TRUE(
+      LanguageOf("7=ja-JP|7=de-DE", 7, &found).EqualsLiteral("ja-JP"));
+  EXPECT_TRUE(found);
+  // An empty map, a missing entry and a malformed one answer false.
+  nsCString untouched("kept"_ns);
+  EXPECT_FALSE(intl::ContainerLanguage(""_ns, 7, untouched));
+  EXPECT_TRUE(untouched.EqualsLiteral("kept"));
+  EXPECT_TRUE(LanguageOf("x=ja-JP|7=|=de-DE|7", 7, &found).IsEmpty());
+  EXPECT_FALSE(found);
+}
+
+TEST(StealthContainerLanguage, TheChangedIdsAreThoseWhoseEntryDiffers)
+{
+  EXPECT_TRUE(
+      ChangedLanguageIds("7=ja-JP, ja|17=de-DE", "7=ja-JP, ja|17=de-DE")
+          .IsEmpty());
+  // A list changed, a container added, a container gone.
+  EXPECT_TRUE(ChangedLanguageIds("7=ja-JP, ja|17=de-DE",
+                                 "7=ja-JP, ja|17=fr-FR|3=it-IT")
+                  .EqualsLiteral("17,3,"));
+  EXPECT_TRUE(ChangedLanguageIds("7=ja-JP", "").EqualsLiteral("7,"));
+  EXPECT_TRUE(ChangedLanguageIds("", "7=ja-JP").EqualsLiteral("7,"));
+  // The zones' map is not read with the languages' separator: a `;` is inside
+  // the list of an entry, not between two entries.
+  EXPECT_TRUE(
+      ChangedLanguageIds("7=de-DE, de;q=0.9", "7=de-DE, de;q=0.9").IsEmpty());
+}
+
+// ONE `languagechange` per change of what the service worker reads, none for a
+// list that resolves to the same languages: the entry of the container changes
+// (ContainerLanguageChanges names the id), and the worker's own scope then asks
+// StealthLanguageChangeAnnounced of the list it held and the one it is given.
+TEST(StealthContainerLanguage, AnEntryChangedInSpellingOnlyIsNoEvent)
+{
+  EXPECT_TRUE(ChangedLanguageIds("7=it-IT, it", "7=it-IT,it;q=0.9")
+                  .EqualsLiteral("7,"));
+  EXPECT_FALSE(intl::StealthLanguageChangeAnnounced(
+      "it-IT, it"_ns, "it-IT,it;q=0.9"_ns));
+  EXPECT_TRUE(ChangedLanguageIds("7=it-IT, it", "7=ja-JP, ja")
+                  .EqualsLiteral("7,"));
+  EXPECT_TRUE(
+      intl::StealthLanguageChangeAnnounced("it-IT, it"_ns, "ja-JP, ja"_ns));
+}
+
+TEST(StealthContainerLanguage, AWorkerWithNoOwnerLanguageTakesItsContainersLanguage)
+{
+  SessionLanguagePref session("it-IT, it");
+  ContainerLanguagesPref containers("7=ja-JP, ja|17=de-DE, de");
+  EXPECT_TRUE(
+      WorkerLanguageOfContainer(7).EqualsLiteral("ja-JP, ja"));
+  EXPECT_TRUE(
+      WorkerLanguageOfContainer(17).EqualsLiteral("de-DE, de"));
+  // Control: a container with no entry (and "1" is not "17") falls to the
+  // session's list.
+  EXPECT_TRUE(WorkerLanguageOfContainer(1).EqualsLiteral("it-IT, it"));
+}
+
+TEST(StealthContainerLanguage, ALanguageInHandIsKeptThenTheContainersThenTheSessions)
+{
+  {
+    SessionLanguagePref session("it-IT, it");
+    ContainerLanguagesPref containers("7=ja-JP, ja");
+    nsCString list("fr-FR, fr"_ns);
+    intl::OrContainerLanguage(7, list);
+    EXPECT_TRUE(list.EqualsLiteral("fr-FR, fr"));
+    list.Truncate();
+    intl::OrContainerLanguage(7, list);
+    EXPECT_TRUE(list.EqualsLiteral("ja-JP, ja"));
+    list.Truncate();
+    intl::OrContainerLanguage(1, list);
+    EXPECT_TRUE(list.EqualsLiteral("it-IT, it"));
+  }
+  // Nothing declared anywhere: empty, Mozilla's own path.
+  nsCString list;
+  intl::OrContainerLanguage(7, list);
+  EXPECT_TRUE(list.IsEmpty());
+}
+
 }  // namespace mozilla::dom

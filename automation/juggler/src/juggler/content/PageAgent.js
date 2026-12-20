@@ -957,18 +957,6 @@ export class PageAgent {
   }
 
   async _dispatchKeyEvent({type, keyCode, code, key, repeat, location, text, latency, stroke, at}) {
-    const frame = this._frameTree.mainFrame();
-    const tip = frame.textInputProcessor();
-    // The page the key is for: its top-level browsing context. The engine keeps one order of births per page, and
-    // this process cannot tell two pages of it apart by itself (setNextKeyLatency, chrome only).
-    const pageId = frame.domWindow().browsingContext.top.id;
-    let keyEvent = new (frame.domWindow().KeyboardEvent)("", {
-      key,
-      code,
-      location,
-      repeat,
-      keyCode
-    });
     // Stealthfox [B299]: the event is delivered at once and is BORN `latency`
     // ms in the past, as an input event is born in the system before a
     // page's handler runs: the page reads a `timeStamp` that many ms below
@@ -993,6 +981,22 @@ export class PageAgent {
     } finally {
       ticket.release();
     }
+    // The page is read here, at the key's birth, never when the command arrived: a key held at the gate beyond a
+    // navigation (the keyup of an Enter that navigates) is for the document that is alive now, and the window, the
+    // frame, the text input processor and the event made on the old ones are dead (nsITextInputProcessor then throws
+    // "Could not convert JavaScript argument"). No await between this and the key.
+    const frame = this._frameTree.mainFrame();
+    const tip = frame.textInputProcessor();
+    // The page the key is for: its top-level browsing context. The engine keeps one order of births per page, and
+    // this process cannot tell two pages of it apart by itself (setNextKeyLatency, chrome only).
+    const pageId = frame.domWindow().browsingContext.top.id;
+    const keyEvent = new (frame.domWindow().KeyboardEvent)("", {
+      key,
+      code,
+      location,
+      repeat,
+      keyCode
+    });
     // The latency is declared for the one key below; the finally takes it
     // back in every case (a throw before the key reaches the processor, an
     // unknown type), so no later key is born in the past by a latency it was

@@ -117,6 +117,27 @@
   value: ""
   mirror: always
 
+# STEALTHFOX: the language each container declares, written by Juggler
+# (BrowserContext.setLanguageOverride, juggler/TargetRegistry.js): one entry per
+# live context with a language of its own, as the zones above.
+#   value = entry *( "|" entry )     entry = userContextId "=" Accept-Language list
+# The decimal userContextId of the container (0 is the default one) and its list
+# as the page reads it ("ja-JP, ja"), in the order of the ids; a malformed entry
+# is skipped. The separator is "|" because a list holds "," and ";" itself.
+# Written as the DEFAULT value, never saved in prefs.js. Empty = no container has
+# a language of its own: every reading falls to the session's list
+# (juggler.locale.override). The readers are intl/locale/StealthSessionPrefs.h
+# (OrContainerLanguage: a worker born with no language from its owner) and the
+# callback of dom/workers/StealthContainerTimezone.cpp (the service workers alive
+# when the entry of their container changes: the field of a BrowsingContext does
+# not reach their process, a pref does).
+# Static, with a default, DataMutexString with a mirror: for the same reasons as
+# stealthfox.timezone.containers.
+- name: stealthfox.language.containers
+  type: DataMutexString
+  value: ""
+  mirror: always
+
 #---------------------------------------------------------------------------
 # Prefs starting with "zoom."
 #---------------------------------------------------------------------------
@@ -355,12 +376,25 @@
   value: -1
   mirror: always
 
-- name: zoom.stealth.webgl.renderer
-  type: DataMutexString
-  value: ""
-  mirror: always
-
-- name: zoom.stealth.webgl.vendor
+# The GPU a page reads, declared as ONE pref (gfx/thebes/StealthDeclarationGate.h,
+# StealthWebGLPersona): three lines `renderer=<text>`, `vendor=<text>`,
+# `int_params=ENUM|value,ENUM|value` (ENUM in decimal, e.g. 3379 =
+# GL_MAX_TEXTURE_SIZE; the values of the Windows ANGLE canonical machine the
+# declared GPU is), separated by `\n`. It replaces three prefs: the persona file
+# can change the GPU while the browser runs, a pref reaches a content process as
+# one message in one task, and the three together are one value under one lock,
+# so no SINGLE reading (one call of getParameter), on the window's thread or a
+# worker's, takes the renderer of one GPU with the parameters of another.
+# The exact limit: on the window's thread the pref does not change inside one
+# task of the event loop, so two calls in a task read the same GPU (unless the
+# task spins a nested event loop); in a worker two calls in the same task may
+# fall either side of a change, and each answer is whole, the old GPU's or the
+# new one's; and the content processes get the message at different moments, so
+# a frame of another site may read the old GPU for a few milliseconds while the
+# window reads the new one.
+# DataMutexString with a mirror, as the table prefs of the same family
+# (zoom.stealth.gfx.feature_status, zoom.stealth.webgpu.limits): any thread reads it.
+- name: zoom.stealth.webgl.persona
   type: DataMutexString
   value: ""
   mirror: always
@@ -426,16 +460,6 @@
   mirror: always
 
 - name: zoom.stealth.webgl2.extensions
-  type: DataMutexString
-  value: ""
-  mirror: always
-
-# WebGL getParameter() int32 override table. Comma-separated "ENUM|int"
-# entries (ENUM in decimal, e.g. 3379 = GL_MAX_TEXTURE_SIZE). Used to
-# return Windows ANGLE canonical values from GetParameter(pname) when
-# the host's real driver (Mesa on Linux) would give different numbers -
-# A commercial fingerprinting service's parameter hash matches Windows only when this is populated.
-- name: zoom.stealth.webgl.int_params
   type: DataMutexString
   value: ""
   mirror: always

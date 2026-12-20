@@ -1,1 +1,10 @@
-[]
+[
+ {
+  "name": "stealthfox.timezone.containers",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "reason": "New in the 77: the zone declared for each container (empty until a context declares one), read by the engine where the zone of a document or a worker is born (StealthPrefList.yaml); no page reads a preference.",
+  "decided_by": "pm 20/12"
+ }
+]

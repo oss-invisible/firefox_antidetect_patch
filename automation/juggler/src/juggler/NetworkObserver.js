@@ -9,7 +9,7 @@ const {NetUtil} = ChromeUtils.importESModule('resource://gre/modules/NetUtil.sys
 const { ChannelEventSinkFactory } = ChromeUtils.importESModule("resource://gre/modules/juggler/ChannelEventSink.sys.mjs");
 const { say } = ChromeUtils.importESModule('resource://gre/modules/juggler/Say.js');
 const { sayWhenHeldTooLong } = ChromeUtils.importESModule('resource://gre/modules/juggler/EarlyProxyHold.js');
-const { newProxyInfoFor } = ChromeUtils.importESModule('resource://gre/modules/juggler/SessionRoute.js');
+const { newProxyInfoFor, answerProxyChallenge } = ChromeUtils.importESModule('resource://gre/modules/juggler/SessionRoute.js');
 // A diagnostic trace, off unless the parent's environment asks for it (Trace.js). Tolerant: a file loaded
 // where there is no Gecko (a node test) traces nothing. It says how each request began and ended: the line that was
 // missing when a request was announced and the client never heard its end.
@@ -502,7 +502,16 @@ class NetworkRequest {
 
   // nsIInterfaceRequestor
   getInterface(iid) {
-    if (iid.equals(Ci.nsIAuthPrompt2) || iid.equals(Ci.nsIAuthPromptProvider) || iid.equals(Ci.nsINetworkInterceptController))
+    if (iid.equals(Ci.nsIAuthPrompt2) || iid.equals(Ci.nsIAuthPromptProvider)) {
+      // A channel that has a page is answered by us, as it always was. A channel that has none (the captive portal check, a
+      // request of the browser itself) is offered the window only where the callbacks Juggler replaced, or the load group of
+      // the channel, would have offered one: where nobody offers a window the 407 stays the answer, as in the retail. Offering
+      // it anyway made Gecko read the refusal of the page-less answer as a person closing the window of the proxy.
+      if (!this._pageNetwork && !this._aWindowWouldBeOffered())
+        throw Cr.NS_ERROR_NO_INTERFACE;
+      return this;
+    }
+    if (iid.equals(Ci.nsINetworkInterceptController))
       return this;
     if (iid.equals(Ci.nsIAuthPrompt))  // Block nsIAuthPrompt - we want nsIAuthPrompt2 to be used instead.
       throw Cr.NS_ERROR_NO_INTERFACE;
@@ -537,27 +546,47 @@ class NetworkRequest {
     };
   }
 
+  // Whether the callbacks this request replaced, or the load group of its channel, offer a way to ask a person for credentials:
+  // the three things nsHttpChannelAuthProvider asks them for (nsHttpChannelAuthProvider.cpp, PromptForIdentity and GetAuthPrompt).
+  _aWindowWouldBeOffered() {
+    const offers = callbacks => {
+      if (!callbacks)
+        return false;
+      for (const iid of [Ci.nsIAuthPromptProvider, Ci.nsIAuthPrompt2, Ci.nsIAuthPrompt]) {
+        try {
+          if (callbacks.getInterface(iid))
+            return true;
+        } catch (e) {}
+      }
+      return false;
+    };
+    return offers(this._previousCallbacks) || offers(this.httpChannel?.loadGroup?.notificationCallbacks);
+  }
+
   // nsIAuthPrompt2
   promptAuth(aChannel, level, authInfo) {
     if (authInfo.flags & Ci.nsIAuthInformation.PREVIOUS_FAILED)
       return false;
-    const pageNetwork = this._pageNetwork;
-    if (!pageNetwork)
-      return false;
     let credentials = null;
     if (authInfo.flags & Ci.nsIAuthInformation.AUTH_PROXY) {
-      const proxy = this._networkObserver._targetRegistry.getProxyInfo(aChannel);
-      credentials = proxy ? {username: proxy.username, password: proxy.password} : null;
+      // The credentials of the proxy are the record's the request leaves by (the browser's proxy for context 0), whether the
+      // request has a page or not: the challenge of a proxy is not about a page. One rule, the same as the pingsender's
+      // (SessionRoute.answerProxyChallenge).
+      if (!answerProxyChallenge(this._networkObserver._targetRegistry.getProxyInfo(aChannel), authInfo))
+        return false;
     } else {
+      const pageNetwork = this._pageNetwork;
+      if (!pageNetwork)
+        return false;
       credentials = pageNetwork._target.browserContext().httpCredentials;
+      if (!credentials)
+        return false;
+      const origin = aChannel.URI.scheme + '://' + aChannel.URI.hostPort;
+      if (credentials.origin && origin.toLowerCase() !== credentials.origin.toLowerCase())
+        return false;
+      authInfo.username = credentials.username;
+      authInfo.password = credentials.password;
     }
-    if (!credentials)
-      return false;
-    const origin = aChannel.URI.scheme + '://' + aChannel.URI.hostPort;
-    if (credentials.origin && origin.toLowerCase() !== credentials.origin.toLowerCase())
-      return false;
-    authInfo.username = credentials.username;
-    authInfo.password = credentials.password;
     // This will produce a new request with respective auth header set.
     // It will have the same id as ours. We expect it to arrive as new request and
     // will treat it as our own redirect.

@@ -35,6 +35,7 @@ FINAL_TARGET_FILES.modules.juggler += [
     "JugglerFrameParent.jsm",
     "JugglerFrameParent.sys.mjs",
     "NetworkObserver.js",
+    "PersonaLive.js",
     "Say.js",
     "SessionRoute.js",
     "SimpleChannel.js",

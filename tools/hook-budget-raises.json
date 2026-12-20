@@ -636,16 +636,6 @@
   "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedDoesNotStartAndTheOneOfAContainerThatStaysDoes"
  },
  {
-  "file": "dom/base/test/gtest/moz.build",
-  "from": 1,
-  "to": 2,
-  "folder": "fingerprint/locale-time/session-declaration",
-  "reason": "the registration of the gtest of the language of a popup and of a worker with no owner language: a UNIFIED_SOURCES line of ours gets TestStealthContainerLanguage.cpp; a gtest of ours is built only by a line of moz.build; one registration line, no logic",
-  "decided_by": "the pm, diff of the source read and approved 2026-12-19 (lingua-77, source eb39eac0062 and 17f748181bf, cherry-picked onto e77/final3 as 0f3ea42cf5 and 3f2aa505f2), raise granted with the export 2 of the final 3 of the 77",
-  "date": "2026-12-20",
-  "test": "gtest:StealthContainerLanguage.AWorkerWithNoOwnerLanguageTakesItsContainersLanguage"
- },
- {
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
   "from": 3,
   "to": 6,
@@ -654,5 +644,26 @@
   "decided_by": "the pm, diff of the source read and approved 2026-12-19 (rete-77, correction 8, source c95b796aef on e77/final3), raise granted with the export 2 of the final 3 of the 77",
   "date": "2026-12-20",
   "test": "gtest:StealthTunnelSpeculation.ARequestToAPlainTextOriginThroughAnHttpProxyConnectsAtThe200AndBeginsAfterIt"
+ },
+ {
+  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+  "from": 3,
+  "to": 6,
+  "folder": "network/doh",
+  "reason": "three hooks of one change (the name of a proxy with one key for the road): the three lookups of the host of the transport, the real one in TransportSetup::ResolveHost and the two reads of the cache alone in SetupDnsFlags and TransportSetup::SetupStreams, must use the same key of the resolver: a read of the cache under another key does not find the record that was made under the one key of the proxy name, and the flag of the IP hint changes. Each is a wrap-expression of the argument of the origin attributes (StealthProxyNameAttributes), with no copy of Mozilla's logic; the logic is in StealthProxyName.h. A design with fewer hooks was looked for: one hook in the resolver would have to know the name of a proxy from the name alone, and would touch a page that visits that name",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-20 (source 0aa69d89e09)",
+  "date": "2026-12-20",
+  "test": "gtest:StealthProxyName.AContextAndASiteAskTheNameOfTheProxyWithTheEmptyKey"
+ },
+ {
+  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+  "from": 2,
+  "to": 5,
+  "folder": "network/doh",
+  "reason": "the three lines of Mozilla's argument of the origin attributes (`mConnInfo->GetOriginAttributes()`, in SetupDnsFlags, TransportSetup::SetupStreams and TransportSetup::ResolveHost) are rewritten by the three wrap-expression hooks of the one key for the name of a proxy; the three lookups of the host of the transport, the real one in TransportSetup::ResolveHost and the two reads of the cache alone in SetupDnsFlags and TransportSetup::SetupStreams, must use the same key of the resolver: a read of the cache under another key does not find the record that was made under the one key of the proxy name, and the flag of the IP hint changes. Each is a wrap-expression of the argument of the origin attributes (StealthProxyNameAttributes), with no copy of Mozilla's logic; the logic is in StealthProxyName.h. A design with fewer hooks was looked for: one hook in the resolver would have to know the name of a proxy from the name alone, and would touch a page that visits that name",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-20 (source 0aa69d89e09)",
+  "date": "2026-12-20",
+  "test": "node:juggler/tests/the_name_of_a_proxy_is_resolved_with_one_key_in_the_three_reads_of_the_transport.test.mjs#TransportSetup::ResolveHost looks the name up with the key of the proxy name",
+  "budget": "removed"
  }
 ]

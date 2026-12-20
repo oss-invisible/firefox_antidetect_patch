@@ -25,8 +25,6 @@ namespace mozilla::net {
  * the lookup, as StealthApplyTRRContextToChannel (StealthTRRContext.h): nothing
  * for the default context. True when that failed: the request would leave by the
  * wrong proxy, so the caller returns *aRv at once. *aRv is set in every case.
- * The lookup of a container that was removed (StealthContextIsClosed) is the
- * other case that is true: *aRv is NS_ERROR_ABORT and no request starts.
  */
 bool StealthTRRApplyContext(const nsACString& aOriginSuffix,
                             nsIChannel* aChannel, nsresult* aRv);

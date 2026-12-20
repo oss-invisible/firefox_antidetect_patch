@@ -8,7 +8,7 @@
   "test_gate_windows_temp": 27,
   "test_gate_legs": 158,
   "test_every_upload_is_tried_a_second_time": 35,
-  "test_xpcshell_run": 198,
+  "test_xpcshell_run": 204,
   "test_ab_package": 88,
   "test_cargo_junit": 12,
   "test_junit_legs": 27,
@@ -32,7 +32,7 @@
   "test_xvfb_noreset": 3,
   "test_titles_are_constant": 8,
   "test_cache_save_still": 12,
-  "test_published_gate": 81,
+  "test_published_gate": 82,
   "test_published_mode_is_apart": 9,
   "test_published_gate_workflow": 6,
   "test_main_pins": 51

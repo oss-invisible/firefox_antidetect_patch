@@ -5,13 +5,19 @@
 
 #include "StealthSpeechVoices.h"
 
+#include "MainThreadUtils.h"
 #include "SpeechSynthesis.h"
 #include "SpeechSynthesisVoice.h"
 #include "mozilla/Assertions.h"
+#include "mozilla/ClearOnShutdown.h"
+#include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/StaticPrefs_zoom.h"
+#include "mozilla/StaticPtr.h"
+#include "nsCOMPtr.h"
 #include "nsIObserver.h"
 #include "nsISupportsUtils.h"
+#include "nsIWeakReferenceUtils.h"
 #include "nsReadableUtils.h"
 #include "nsString.h"
 #include "nsTArray.h"
@@ -69,6 +75,46 @@ bool StealthGetVoices(
     aCache.InsertOrUpdate(uris[i], RefPtr{aResult[i].get()});
   }
   return true;
+}
+
+// Main thread only. The observers of this process, weakly: a SpeechSynthesis
+// that is gone is dropped at the next change of the pref.
+static StaticAutoPtr<nsTArray<nsWeakPtr>> sDeclaredVoicesObservers;
+
+static void OnDeclaredVoicesChanged(const char*, void*) {
+  if (!sDeclaredVoicesObservers) {
+    return;
+  }
+  // A handler of `voiceschanged` may build a SpeechSynthesis, which adds to the
+  // list: go through a copy, and drop the observers that are gone from the list.
+  nsTArray<nsWeakPtr> observers = sDeclaredVoicesObservers->Clone();
+  sDeclaredVoicesObservers->RemoveElementsBy([](const nsWeakPtr& aWeak) {
+    nsCOMPtr<nsIObserver> observer = do_QueryReferent(aWeak);
+    return !observer;
+  });
+  for (const nsWeakPtr& weak : observers) {
+    if (nsCOMPtr<nsIObserver> observer = do_QueryReferent(weak)) {
+      observer->Observe(nullptr, "synth-voices-changed", nullptr);
+    }
+  }
+}
+
+void StealthObserveDeclaredVoices(nsIObserver* aObserver) {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (PastShutdownPhase(ShutdownPhase::XPCOMShutdown)) {
+    return;
+  }
+  nsWeakPtr weak = do_GetWeakReference(aObserver);
+  if (!weak) {
+    return;
+  }
+  if (!sDeclaredVoicesObservers) {
+    sDeclaredVoicesObservers = new nsTArray<nsWeakPtr>();
+    ClearOnShutdown(&sDeclaredVoicesObservers);
+    Preferences::RegisterCallback(OnDeclaredVoicesChanged,
+                                  "zoom.stealth.voices.list"_ns);
+  }
+  sDeclaredVoicesObservers->AppendElement(weak);
 }
 
 }  // namespace mozilla::dom

@@ -1,22 +1,38 @@
 {
  "modified": [
+  "dom/base/test/gtest/moz.build",
   "dom/media/webspeech/synth/SpeechSynthesis.cpp",
   "dom/media/webspeech/synth/SpeechSynthesisVoice.cpp",
   "dom/media/webspeech/synth/moz.build"
  ],
  "added": {
+  "dom/base/test/gtest/TestStealthSpeechVoices.cpp": "100644",
   "dom/media/webspeech/synth/StealthSpeechVoice.cpp": "100644",
   "dom/media/webspeech/synth/StealthSpeechVoice.h": "100644",
   "dom/media/webspeech/synth/StealthSpeechVoices.cpp": "100644",
   "dom/media/webspeech/synth/StealthSpeechVoices.h": "100644"
  },
  "sha256": {
+  "dom/base/test/gtest/TestStealthSpeechVoices.cpp": "8cae1775439f429665f2f901b61546a148ea27529a1a94e68affa636c4de7521",
   "dom/media/webspeech/synth/StealthSpeechVoice.cpp": "812a3edb359facfdc2e29bfe5dc3fbe28cd8415405d3e0d50d69c5ae963d9f82",
   "dom/media/webspeech/synth/StealthSpeechVoice.h": "52f21de1197d42f6ca17df5ad66b1ef3c50234e8c58a64040ba42f64d882395d",
-  "dom/media/webspeech/synth/StealthSpeechVoices.cpp": "adaf5e5ccf0f64f2d1f3748ddebe96f2129e8688a7e88d243136422a03fe2c1d",
-  "dom/media/webspeech/synth/StealthSpeechVoices.h": "3c301926e2765aa0e4f2f1619d1975f02899477131571abc2124c4035612a919"
+  "dom/media/webspeech/synth/StealthSpeechVoices.cpp": "eb40f1216145ca30113baaaa436d9d5b07a7666f8995d03c6c3ed4897a076715",
+  "dom/media/webspeech/synth/StealthSpeechVoices.h": "f5d60d03b3903dbff54ef0ba87f8ff7c2c2bd2f1c6e702ad66c313779a49cfd0"
  },
  "inventory": [
+  {
+   "file": "dom/base/test/gtest/moz.build",
+   "category": "build",
+   "feature": "speech-voices-declared",
+   "prefs": [],
+   "added": 2,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "UNIFIED_SOURCES of dom/base/test/gtest (TestStealthSpeechVoices.cpp, after the other Stealth tests) and LOCAL_INCLUDES of /dom/media/webspeech/synth",
+   "notes": "Registers the gtest TestStealthSpeechVoices.cpp (voiceschanged is said once per change of the declared voices) and the include path of the header of StealthSpeechVoices."
+  },
   {
    "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
    "category": "spoof",
@@ -26,11 +42,11 @@
    ],
    "added": 3,
    "removed": 0,
-   "hunks": 2,
+   "hunks": 3,
    "inline_logic_lines": 0,
    "hookable": "movable",
-   "anchor": "SpeechSynthesis::GetVoices (block before nsSynthVoiceRegistry::GetVoiceCount)",
-   "notes": "When the pref is non-empty the OS voice registry is never consulted, so the list replaces the real voices instead of overriding them. The NAME|LANG|D|L parsing and the stealth-voice: URI construction live in Mozilla code; move them to our file behind one call. Synthetic voices are never registered with the OS. [verified: CONFIRMED functional gap, not a crash: SpeakUtterance passes voice->GetVoiceURI() (nsSynthVoiceRegistry.cpp:633) to FindBestMatch, which looks it up in mUriVoiceMap (:574-580) and, finding nothing, falls back to a voice chosen by language or default (:582-622). The utterance is spoken with an OS voice other than the one the page selected.]",
+   "anchor": "SpeechSynthesis::GetVoices (block before nsSynthVoiceRegistry::GetVoiceCount); the SpeechSynthesis constructor (first statement of its body)",
+   "notes": "When the pref is non-empty the OS voice registry is never consulted, so the list replaces the real voices instead of overriding them. The NAME|LANG|D|L parsing and the stealth-voice: URI construction live in Mozilla code; move them to our file behind one call. Synthetic voices are never registered with the OS. [verified: CONFIRMED functional gap, not a crash: SpeakUtterance passes voice->GetVoiceURI() (nsSynthVoiceRegistry.cpp:633) to FindBestMatch, which looks it up in mUriVoiceMap (:574-580) and, finding nothing, falls back to a voice chosen by language or default (:582-622). The utterance is spoken with an OS voice other than the one the page selected.] The constructor hook, StealthObserveDeclaredVoices(this), registers the callback of the voices pref that says voiceschanged once per change (Mozilla's own synth-voices-changed branch).",
    "verifier": {
     "changed": [
      "notes"

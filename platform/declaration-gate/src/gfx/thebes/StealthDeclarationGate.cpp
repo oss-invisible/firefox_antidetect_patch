@@ -136,15 +136,12 @@ void StealthAssertDeclarationsComplete() {
          auto lock = StaticPrefs::zoom_stealth_gfx_feature_status();
          return lock->IsEmpty();
        }},
-      // The WebGL renderer and vendor, added 2026-11-01. Empty, ClientWebGLContext
-      // reports the host's own GL strings.
-      {"zoom.stealth.webgl.renderer", []() -> bool {
-         auto lock = StaticPrefs::zoom_stealth_webgl_renderer();
-         return lock->IsEmpty();
-       }},
-      {"zoom.stealth.webgl.vendor", []() -> bool {
-         auto lock = StaticPrefs::zoom_stealth_webgl_vendor();
-         return lock->IsEmpty();
+      // The WebGL renderer and vendor, added 2026-11-01, now two lines of the
+      // one pref that carries the GPU a page reads (StealthReadWebGLPersona).
+      // Empty, ClientWebGLContext reports the host's own GL strings.
+      {"zoom.stealth.webgl.persona", []() -> bool {
+         const StealthWebGLPersona persona = StealthReadWebGLPersona();
+         return persona.mRenderer.IsEmpty() || persona.mVendor.IsEmpty();
        }},
       {"zoom.stealth.webgpu.features", []() -> bool {
          auto lock = StaticPrefs::zoom_stealth_webgpu_features();

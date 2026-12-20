@@ -14,6 +14,7 @@
 
 class nsAtom;
 class nsDocShell;
+class nsGlobalWindowInner;
 
 namespace JS {
 class RealmOptions;
@@ -245,6 +246,31 @@ nsAtom* StealthDocumentCharsetLanguage(const Document* aDocument,
 // known now, so the language of the text with no `lang` is computed again.
 // Nothing with no container. Main thread only.
 void StealthDocumentContainerSet(Document* aDocument, nsDocShell* aContainer);
+
+/**
+ * STEALTHFOX: `languagechange`, once, when the languages a page resolves change,
+ * as a retail Firefox says it, and never otherwise.
+ *
+ * The engine seeds the field LanguageOverride of every top BrowsingContext, so
+ * the languages of a page come from the field, not from intl.accept_languages.
+ * Stock raises the event from the observer of that pref, in every window,
+ * whether the languages of the window changed or not: with the field in charge
+ * that would be an event in a context whose own list did not change. So:
+ *  - StealthPrefLanguageEventIsTheFields: the observer of the pref leaves the
+ *    event to the field when the window's top context carries one (`aSkip` is
+ *    Mozilla's own reason to leave, passed through);
+ *  - StealthAnnounceLanguageChange: BrowsingContext::DidSet(LanguageOverride),
+ *    once the realms, the caches and the workers hold the new list, tells every
+ *    current window of the tree, once, when the list changed
+ *    (intl::StealthLanguageChangeAnnounced). The windows are collected before
+ *    the first handler runs: a handler may change the tree.
+ * Main thread only.
+ */
+bool StealthPrefLanguageEventIsTheFields(nsGlobalWindowInner* aWindow,
+                                         bool aSkip);
+void StealthAnnounceLanguageChange(BrowsingContext* aTop,
+                                   const nsCString& aOldOverride,
+                                   const nsCString& aNewResolved);
 
 // Computes the document's language again; when it changed and the document is
 // already styled, flushes its font cache and restyles it, as a change of
