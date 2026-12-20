@@ -11,17 +11,17 @@ index 0986f712c9246d9dee01a95237eb1b69e4b8349e..5e9e8c9cbb6f117e9a6a64ffe72b0211
  
  void BrowsingContext::DidSet(FieldIndex<IDX_MediumOverride>,
 diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
-index 095b2f6fd4796bcdf8165f3368bd03198c713d1f..011c3b77d3e79d3a4089be8fffbcc98899b44b14 100644
+index 095b2f6fd4796bcdf8165f3368bd03198c713d1f..38f1dcf80143cf9ab3a30e1d596bfc1fc23e51b3 100644
 --- a/dom/base/nsGlobalWindowInner.cpp
 +++ b/dom/base/nsGlobalWindowInner.cpp
-@@ -166,6 +166,7 @@
- #include "mozilla/dom/StorageEventBinding.h"
- #include "mozilla/dom/StorageNotifierService.h"
- #include "mozilla/dom/StorageUtils.h"
+@@ -325,6 +325,7 @@
+ #include "xpcprivate.h"
+ #include "xpcpublic.h"
+ 
 +#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/language)
- #include "mozilla/dom/TabMessageTypes.h"
- #include "mozilla/dom/Timeout.h"
- #include "mozilla/dom/TimeoutHandler.h"
+ #ifdef MOZ_WEBSPEECH
+ #  include "mozilla/dom/SpeechSynthesis.h"
+ #endif
 @@ -5603,7 +5604,7 @@ nsresult nsGlobalWindowInner::Observe(nsISupports* aSubject, const char* aTopic,
      }
  
