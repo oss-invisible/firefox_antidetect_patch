@@ -90,14 +90,14 @@ struct Kit {
   nsTArray<RefPtr<nsHttpConnectionInfo>> mConnections;
 
   nsProxyInfo* Proxy(const char* aType, const char* aHost = "gw.test", int32_t aPort = 8080, const nsACString& aAuthorization = ""_ns,
-                     uint32_t aFlags = 0) {
+                     uint32_t aFlags = 0, const nsACString& aIsolationKey = ""_ns) {
     nsCOMPtr<nsIProtocolProxyService> ps = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
     if (!ps) {
       return nullptr;
     }
     nsCOMPtr<nsIProxyInfo> info;
     nsresult rv = ps->NewProxyInfoWithAuth(nsDependentCString(aType), nsDependentCString(aHost), aPort, ""_ns, ""_ns, aAuthorization,
-                                           ""_ns, aFlags, UINT32_MAX, nullptr, getter_AddRefs(info));
+                                           aIsolationKey, aFlags, UINT32_MAX, nullptr, getter_AddRefs(info));
     if (NS_FAILED(rv) || !info) {
       return nullptr;
     }
@@ -736,8 +736,9 @@ TEST(StealthTunnelSpeculation, TheGuardMakesTheTransactionOnlyForTheTunnelOfAnHt
 }
 
 // The CONNECT of the transaction is what the CONNECT of a speculative transaction of Mozilla is for the same connection info where Mozilla's
-// first CONNECT has no Proxy-Authorization: a proxy with no credentials, and an http proxy with them (the transaction is made directly here;
-// the guard makes none for it, see AnHttpProxyWithCredentialsGetsNoDriverUnlessTheConnectionIsTheDoHServers). The control: Mozilla's plain
+// first CONNECT has no Proxy-Authorization (a connection that is not the DoH server's, whatever its proxy info holds): a proxy with no
+// credentials, and an http or https proxy with them (the transaction is made directly here; the guard makes none for a proxy with
+// credentials, see AnHttpProxyWithCredentialsGetsNoDriverUnlessTheConnectionIsTheDoHServers). The control: Mozilla's plain
 // speculative transaction and null transaction, and the request head is the same.
 TEST(StealthTunnelSpeculation, TheConnectCarriesNoProxyAuthorizationWhereMozillasFirstConnectCarriesNoneAndIsThatOfMozillasTransaction)
 {
@@ -747,7 +748,7 @@ TEST(StealthTunnelSpeculation, TheConnectCarriesNoProxyAuthorizationWhereMozilla
     const char* mType;
     bool mHasAuth;
   };
-  for (const Case& c : {Case{"http", true}, Case{"http", false}, Case{"https", false}}) {
+  for (const Case& c : {Case{"http", true}, Case{"http", false}, Case{"https", true}, Case{"https", false}}) {
     nsProxyInfo* proxy = c.mHasAuth ? k.Proxy(c.mType, "gw.test", 8080, "Basic dTpw"_ns) : k.Proxy(c.mType);
     nsHttpConnectionInfo* ci = k.Conn(proxy, "origin.test");
     ASSERT_TRUE(ci->ProxyAuthorizationHeader().IsEmpty() != c.mHasAuth) << "the connection info holds the header of its proxy: " << c.mType;
@@ -790,40 +791,14 @@ TEST(StealthTunnelSpeculation, AProxyWithoutCredentialsGetsTheDriverAndItsConnec
   }
 }
 
-// An https proxy with credentials: the CONNECT of the driver carries the Proxy-Authorization of the proxy info, as Mozilla's channel sets it
-// from the proxy info before its first CONNECT to an https proxy (nsHttpChannelAuthProvider.cpp:1597-1608); the control is Mozilla's plain
-// speculative transaction for the same connection info, whose CONNECT has none.
-// Red on the old code: the driver was made and its request head held no Proxy-Authorization (the first assertion on the head).
-TEST(StealthTunnelSpeculation, AnHttpsProxyWithCredentialsGetsTheDriverAndItsConnectCarriesTheProxyAuthorizationOfItsProxyInfo)
-{
-  InitHttp();
-  Kit k;
-  for (const char* header : {"Basic dTpw", "Basic eDp5"}) {
-    nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https", "gw.test", 8080, nsDependentCString(header)), "origin.test");
-    ASSERT_TRUE(ci->ProxyAuthorizationHeader().Equals(header)) << header;
-    RefPtr<SpeculativeTransaction> trans = new SpeculativeTransaction(ci, nullptr, 0, nullptr, false);
-    RefPtr<SpeculativeTransaction> got = StealthTunnelSpeculationFor(trans.get());
-    ASSERT_TRUE(got) << header;
-    RefPtr<StealthTunnelSpeculation> ours = do_QueryObject(got.get());
-    EXPECT_TRUE(ours) << header;
-
-    nsAutoCString value;
-    ASSERT_TRUE(NS_SUCCEEDED(got->RequestHead()->GetHeader(nsHttp::Proxy_Authorization, value))) << header;
-    EXPECT_TRUE(value.Equals(header)) << value.get();
-    const nsCString expected = "Proxy-Authorization: "_ns + nsDependentCString(header) + "\r\n"_ns;
-    EXPECT_TRUE(Has(ConnectTextOf(got.get()), expected.get())) << ConnectTextOf(got.get()).get();
-    // Control: the plain speculative transaction of Mozilla sends the same connection info a CONNECT with none.
-    EXPECT_FALSE(Has(ConnectTextOf(trans.get()), "Proxy-Authorization")) << header;
-  }
-}
-
-// An http proxy with credentials: there is no driver. Mozilla puts the header in the CONNECT of an http proxy only after a 407, from the auth
-// cache (nsHttpChannelAuthProvider.cpp:1597-1608 reads the proxy info for https and masque only), and its speculative connection behind a
-// CONNECT sends none (DnsAndConnectSocket.cpp:695-697); a CONNECT from here would go out without the header and be answered 407. The
-// connection to the DoH server is the exception: its request sends the header up front for a proxy of any type (TRRServiceChannel.cpp:470-476).
-// Red on the old code: the guard made the driver for this connection info (the first assertion).
-TEST(StealthTunnelSpeculation, AnHttpProxyWithCredentialsGetsNoDriverUnlessTheConnectionIsTheDoHServers)
-{
+// A proxy with credentials, of the type aType, for a page and for the DoH server. The engine gives the proxy info of a page no
+// Proxy-Authorization (SessionRoute.js proxyAuthorizationHeaderFor: only the DoH server's has it) and the isolation key, the digest of the
+// credentials, which is how this code knows the proxy asks for them. Mozilla's first CONNECT of a request goes out without the header for a
+// proxy of any type and is answered 407 (nsHttpChannelAuthProvider adds the header after it, from the auth cache; it takes it from the proxy
+// info only when the engine put one there), and its speculative connection behind a CONNECT sends none (DnsAndConnectSocket.cpp:695-697): a
+// CONNECT from the driver would go out without the header and be answered 407. The connection to the DoH server is the exception: its request
+// sends the header of its proxy info up front for a proxy of any type (TRRServiceChannel.cpp:470-476), and so does the driver ahead of it.
+void ExpectNoDriverForAPageAndOneForTheDoHServer(const char* aType) {
   InitHttp();
   Kit k;
   auto made = [](nsHttpConnectionInfo* aCi) {
@@ -831,23 +806,40 @@ TEST(StealthTunnelSpeculation, AnHttpProxyWithCredentialsGetsNoDriverUnlessTheCo
     RefPtr<SpeculativeTransaction> got = StealthTunnelSpeculationFor(trans.get());
     return got;
   };
-  nsProxyInfo* withAuth = k.Proxy("http", "gw.test", 8080, "Basic dTpw"_ns);
-  nsHttpConnectionInfo* ci = k.Conn(withAuth, "origin.test");
-  ASSERT_FALSE(ci->ProxyAuthorizationHeader().IsEmpty());
-  EXPECT_FALSE(made(ci)) << "http proxy with credentials, a tunnel to an https origin";
+  const nsCString key = "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"_ns;
+  nsProxyInfo* page = k.Proxy(aType, "gw.test", 8080, ""_ns, 0, key);
+  nsHttpConnectionInfo* ci = k.Conn(page, "origin.test");
+  ASSERT_TRUE(ci->ProxyAuthorizationHeader().IsEmpty()) << aType;
+  ASSERT_FALSE(ci->ConnectionIsolationKey().IsEmpty()) << aType;
+  EXPECT_FALSE(made(ci)) << aType << " proxy with credentials, a tunnel to an https origin";
   // The session's http proxy tunnels a plain-text origin too (ALWAYS_TUNNEL_VIA_PROXY): the same.
-  nsProxyInfo* alwaysTunnel = k.Proxy("http", "gw.test", 8080, "Basic dTpw"_ns, nsIProxyInfo::ALWAYS_TUNNEL_VIA_PROXY);
-  EXPECT_FALSE(made(k.Conn(alwaysTunnel, "origin.test", false))) << "http proxy with credentials, a tunnel to a plain-text origin";
+  nsProxyInfo* alwaysTunnel = k.Proxy(aType, "gw.test", 8080, ""_ns, nsIProxyInfo::ALWAYS_TUNNEL_VIA_PROXY, key);
+  EXPECT_FALSE(made(k.Conn(alwaysTunnel, "origin.test", false))) << aType << " proxy with credentials, a tunnel to a plain-text origin";
 
-  // Controls: the same proxy with no credentials gets the driver; so does the connection to the DoH server through the proxy with them,
-  // and it carries the header.
-  EXPECT_TRUE(made(k.Conn(k.Proxy("http"), "origin.test")));
-  RefPtr<nsHttpConnectionInfo> doh = ci->Mutate().SetIsTrrServiceChannel(true).Finalize();
-  RefPtr<SpeculativeTransaction> dohDriver = made(doh);
-  ASSERT_TRUE(dohDriver);
+  // Controls: the same proxy with no credentials gets the driver; so does the connection to the DoH server through the proxy with them
+  // (the proxy info of the DoH server holds the header), and it carries the header.
+  EXPECT_TRUE(made(k.Conn(k.Proxy(aType), "origin.test"))) << aType;
+  nsProxyInfo* doh = k.Proxy(aType, "gw.test", 8080, "Basic dTpw"_ns, 0, key);
+  RefPtr<nsHttpConnectionInfo> dohCi = k.Conn(doh, "origin.test")->Mutate().SetIsTrrServiceChannel(true).Finalize();
+  RefPtr<SpeculativeTransaction> dohDriver = made(dohCi);
+  ASSERT_TRUE(dohDriver) << aType;
   nsAutoCString value;
-  ASSERT_TRUE(NS_SUCCEEDED(dohDriver->RequestHead()->GetHeader(nsHttp::Proxy_Authorization, value)));
+  ASSERT_TRUE(NS_SUCCEEDED(dohDriver->RequestHead()->GetHeader(nsHttp::Proxy_Authorization, value))) << aType;
   EXPECT_TRUE(value.EqualsLiteral("Basic dTpw")) << value.get();
+}
+
+// An http proxy with credentials: there is no driver for a page.
+// Red on the old code: the guard made the driver when the header of the proxy info was empty and the key was not.
+TEST(StealthTunnelSpeculation, AnHttpProxyWithCredentialsGetsNoDriverUnlessTheConnectionIsTheDoHServers)
+{
+  ExpectNoDriverForAPageAndOneForTheDoHServer("http");
+}
+
+// An https proxy with credentials: the same, and the CONNECT of the driver does not carry the Proxy-Authorization of a proxy info either.
+// Red on the old code: the driver was made for it.
+TEST(StealthTunnelSpeculation, AnHttpsProxyWithCredentialsGetsNoDriverUnlessTheConnectionIsTheDoHServers)
+{
+  ExpectNoDriverForAPageAndOneForTheDoHServer("https");
 }
 
 // The 200: the head goes to the connection (which asks for the reset of HandleTunnelResponse), what followed it goes back to the

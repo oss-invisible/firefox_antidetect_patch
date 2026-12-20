@@ -129,15 +129,6 @@ StealthTunnelSpeculation::StealthTunnelSpeculation(nsHttpConnectionInfo* aConnIn
 
 StealthTunnelSpeculation::~StealthTunnelSpeculation() = default;
 
-// Whether the first CONNECT of a request to the proxy of aCi carries the header the proxy info holds. For an https proxy the channel takes it
-// from the proxy info and sets it on the request before the first CONNECT (nsHttpChannelAuthProvider::SetAuthorizationHeader,
-// nsHttpChannelAuthProvider.cpp:1597-1608, type "https" or "masque", the check nsProxyInfo::IsHTTPS makes). For an http proxy the header is put
-// only after a 407, from the auth cache, so the first CONNECT of a request has none.
-static bool StealthFirstConnectCarriesTheProxyAuthorization(const nsHttpConnectionInfo* aCi) {
-  nsProxyInfo* proxy = aCi->ProxyInfo();
-  return proxy && proxy->IsHTTPS();
-}
-
 const nsHttpRequestHead* StealthTunnelSpeculation::RequestHead() {
   const nsHttpRequestHead* head = NullHttpTransaction::RequestHead();
   if (mProxyAuthorizationSeeded || !mRequestHead) {
@@ -145,9 +136,10 @@ const nsHttpRequestHead* StealthTunnelSpeculation::RequestHead() {
   }
   mProxyAuthorizationSeeded = true;
   // As TRRServiceChannel::BeginConnect seeds the head of the request of the DoH server (for a proxy of any type: it has no provider to answer
-  // a 407), and as the channel of a page does for an https proxy: for a tunnel, with the header the proxy info holds
-  // (ProxyAuthorizationHeader, the one source of both).
-  if (mConnectionInfo->GetIsTrrServiceChannel() || StealthFirstConnectCarriesTheProxyAuthorization(mConnectionInfo)) {
+  // a 407): with the header the proxy info of the DoH server holds (ProxyAuthorizationHeader, the one source of both). A connection of a page
+  // has no header in its proxy info (the engine gives it only to the DoH server's), and the CONNECT of a page that Mozilla makes is made with
+  // none before the 407.
+  if (mConnectionInfo->GetIsTrrServiceChannel()) {
     const nsCString& authorization = mConnectionInfo->ProxyAuthorizationHeader();
     if (!authorization.IsEmpty()) {
       (void)mRequestHead->SetHeader(nsHttp::Proxy_Authorization, authorization);
@@ -298,11 +290,14 @@ already_AddRefed<SpeculativeTransaction> StealthTunnelSpeculationFor(Speculative
   if (!StealthIsTunnelOfTheSession(ci)) {
     return nullptr;
   }
-  // A proxy with credentials (the header its proxy info holds) that Mozilla gives no header with the first CONNECT: an http proxy. A CONNECT
-  // from here would go out without it, one a retail Firefox never sends, and the proxy would answer 407 and the connection would close; and
-  // Mozilla's speculative connection behind a CONNECT sends no CONNECT at all (DnsAndConnectSocket::SetupConn, DnsAndConnectSocket.cpp:695-697),
-  // which is what it keeps. The DoH server is the exception: its request carries the header up front for any proxy (RequestHead).
-  if (!ci->ProxyAuthorizationHeader().IsEmpty() && !StealthFirstConnectCarriesTheProxyAuthorization(ci) && !ci->GetIsTrrServiceChannel()) {
+  // A proxy with credentials, for a page: the first CONNECT of a request of Mozilla's goes out without a Proxy-Authorization (the proxy info of a
+  // page holds none) and is answered 407, from the proxy of any type (nsHttpChannelAuthProvider adds the header only after the 407, from the auth
+  // cache). A CONNECT from here would go out without it too, one a retail Firefox never sends, and the proxy would answer 407 and the connection
+  // would close; and Mozilla's speculative connection behind a CONNECT sends no CONNECT at all (DnsAndConnectSocket::SetupConn,
+  // DnsAndConnectSocket.cpp:695-697), which is what it keeps. A proxy with credentials is the one whose proxy info carries the connection
+  // isolation key (SessionRoute.js connectionIsolationKeyFor: the digest of the credentials, set exactly when an http or https proxy has them).
+  // The DoH server is the exception: its request carries the header up front for any proxy (RequestHead).
+  if (!ci->ConnectionIsolationKey().IsEmpty() && !ci->GetIsTrrServiceChannel()) {
     return nullptr;
   }
 

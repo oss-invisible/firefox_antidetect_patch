@@ -223,7 +223,7 @@
   "juggler/NetworkObserver.js": "29a42e8b3b55103f4f47c01a404c102f687645579b03f323db26ea526beb2b64",
   "juggler/PersonaLive.js": "e19de0ac34dcc3ca55dd24479bf34d649f0bcb330d7f4a53acfcad35ee9c39c1",
   "juggler/Say.js": "e3a94d35a5f597ff031da66534cc27f8fdacc0f58677c172ad960d33b8a44c17",
-  "juggler/SessionRoute.js": "c17e8578de55846aead509121d3b55c9255687503accedd0a21db96d7d299f9f",
+  "juggler/SessionRoute.js": "c49c8513d48ef30bf9b176f3d56cf2d86217af683372817dfb54fdb802a9396c",
   "juggler/SimpleChannel.js": "f249ed8c2c87f5e00b29763c05758dc55924f263016cc327113150736055485d",
   "juggler/StealthCursor.js": "baa565e844d8350acca5895f4fd959454a2a06c2d396d9e51b68bb800dafd2be",
   "juggler/StrokeBirth.js": "436f0dce6e924adc022163b13ad8ce2c6c1ea5369708688680d3df018dc9485d",

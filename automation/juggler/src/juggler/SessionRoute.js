@@ -49,8 +49,11 @@
  *
  * One request has no such channel: the DoH request. TRRServiceChannel has no
  * auth provider, so its 407 would never be answered; it sends the
- * Proxy-Authorization of the nsIProxyInfo up front instead. So an HTTP proxy
- * with credentials also carries that header (see proxyAuthorizationHeaderFor).
+ * Proxy-Authorization of the nsIProxyInfo up front instead. So the proxy info of
+ * the DoH request, and only that one, carries the header (see
+ * proxyAuthorizationHeaderFor). A page gets none: its channel makes the first
+ * request with no credentials, takes the 407 and answers the scheme the proxy
+ * offers, as the retail Firefox does.
  */
 const PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS = new Set(['socks', 'socks4']);
 
@@ -121,11 +124,15 @@ function nameFlagFor(proxy, forTheDoHServer) {
   return goes === true ? Ci.nsIProxyInfo.TRANSPARENT_PROXY_RESOLVES_HOST : 0;
 }
 
-// The preemptive Proxy-Authorization of an http/https proxy with credentials:
-// Basic over the UTF-8 bytes of user:pass. Empty for SOCKS (its credentials
-// travel in the handshake) and for a proxy with no credentials.
-function proxyAuthorizationHeaderFor(proxy) {
-  if (PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type))
+// The preemptive Proxy-Authorization of the DoH request through an http/https proxy with credentials:
+// Basic over the UTF-8 bytes of user:pass. Empty for every other request: Mozilla applies the header
+// of a proxy info to the channel of a page before its first request when the proxy is of type https
+// (nsHttpChannelAuthProvider::SetAuthorizationHeader), so a page would send Basic before the proxy
+// has said which scheme it offers, and the retail sends nothing there and answers the 407 with the
+// scheme offered. Empty also for SOCKS (its credentials travel in the handshake) and for a proxy with
+// no credentials.
+function proxyAuthorizationHeaderFor(proxy, forTheDoHServer) {
+  if (!forTheDoHServer || PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type))
     return '';
   if (!proxy.username && !proxy.password)
     return '';
@@ -179,7 +186,7 @@ function buildProxyInfo(proxy, forTheDoHServer) {
       proxy.port,
       carriesOwnCredentials ? (proxy.username || '') : '',
       carriesOwnCredentials ? (proxy.password || '') : '',
-      proxyAuthorizationHeaderFor(proxy), /* aProxyAuthorizationHeader */
+      proxyAuthorizationHeaderFor(proxy, forTheDoHServer), /* aProxyAuthorizationHeader: the DoH request only */
       connectionIsolationKeyFor(proxy), /* aConnectionIsolationKey */
       udpFlagFor(proxy) | tunnelFlagFor(proxy) | nameFlagFor(proxy, forTheDoHServer), /* aFlags: the UDP flag of a SOCKS5, the tunnel flag of an http/https proxy whose road accepts the CONNECT to port 80, the name flag the engine decides for a SOCKS proxy */
       UINT32_MAX, /* aFailoverTimeout */
