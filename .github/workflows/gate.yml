@@ -1098,7 +1098,7 @@ jobs:
           # THE DUAL-STACK NETWORK MATRIX (tests/test_dualstack_matrix_e2e.py of the wrapper): our browser, this candidate's, and RETAIL Firefox 159 read the same cells in the same
           # lab, and the verdict is "the same outcome as retail" or a difference declared in the wrapper's tests/gates/dualstack_known_differences.json. The file is split by
           # DUALSTACK_PART (i/n). Linux: four legs of two parts each, eight parts in all (the parts 2*i-1 and 2*i of leg i, two root processes at the same time on the machine, each with
-          # a lab of its own: network namespaces, `ip netns`, `nft`, a prefix of its own, d1 and d2; the engine and the retail build under /opt, where root reads them). Windows: six
+          # a lab of its own: network namespaces, `ip netns`, `nft`, a prefix of its own, d1 and d2; the engine and the retail build under /opt, where root reads them). Windows: seven
           # legs of one part each (administrator: a loopback adapter, a name-resolution policy rule), alone on the machine. A leg is a quarter of an hour at most (timeout 15). The
           # retail build is the stock twin's (the run's py-deps-gate house, verified again by the leg); Windows is on windows-latest, where retail reads Windows 11 from the host as ours declares it.
           - { suite: wrapper.e2e.dualstack.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
@@ -1111,6 +1111,7 @@ jobs:
           - { suite: wrapper.e2e.dualstack.windows.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.windows.5, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.windows.6, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.7, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
     steps:
       - name: Checkout wrapper (its tests, ci/required-suites.json and scripts/ci_verdict.py)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
