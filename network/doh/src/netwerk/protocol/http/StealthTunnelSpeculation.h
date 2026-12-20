@@ -41,14 +41,13 @@
  * Mozilla gives a CONNECT refused (HttpProxyResponseToErrorCode, as TRRServiceChannel does for a transaction with no channel): the
  * speculative connection fails in silence, as one does.
  *
- * The request head is that of a null transaction (NullHttpTransaction::RequestHead), and the CONNECT carries the Proxy-Authorization of
- * the proxy info (nsHttpConnectionInfo::ProxyAuthorizationHeader) when the first CONNECT of a request of Mozilla's does. For an https proxy
- * that is every CONNECT: the channel sets the header from the proxy info before the first one (nsHttpChannelAuthProvider::
- * SetAuthorizationHeader). An http proxy is given the header after a 407, from the auth cache, so no CONNECT of a retail Firefox carries
- * it first, and for an http proxy with credentials there is no StealthTunnelSpeculation (StealthTunnelSpeculationFor): the speculative
+ * The request head is that of a null transaction (NullHttpTransaction::RequestHead), and the CONNECT carries no Proxy-Authorization: the
+ * first CONNECT of a request of Mozilla's has none for a proxy of any type, and is answered 407 (the proxy info of a page holds no header; the
+ * engine gives it only to the DoH server's, SessionRoute.js proxyAuthorizationHeaderFor). For a proxy with credentials (its proxy info carries the
+ * connection isolation key, the digest of the credentials) there is no StealthTunnelSpeculation (StealthTunnelSpeculationFor): the speculative
  * connection stays Mozilla's, which sends no CONNECT behind a tunnel.
- * One CONNECT of an http proxy is not left without the header: the one to the DoH server (the connection info of the TRR service
- * channel, nsHttpConnectionInfo::GetIsTrrServiceChannel). The request of the DoH server has no authentication provider to answer a 407
+ * One CONNECT is not left without the header: the one to the DoH server (the connection info of the TRR service channel,
+ * nsHttpConnectionInfo::GetIsTrrServiceChannel). The request of the DoH server has no authentication provider to answer a 407
  * (TRRServiceChannel), so it sends the Proxy-Authorization of its proxy info with its CONNECT up front, for a proxy of any type
  * (TRRServiceChannel::BeginConnect), and the connection ahead of it (StealthWarmTheDoHOfAContext, netwerk/dns/StealthTRRWarm.h) is that
  * request's CONNECT made sooner: it carries the same header (RequestHead), or the proxy of a context with credentials would answer it 407
