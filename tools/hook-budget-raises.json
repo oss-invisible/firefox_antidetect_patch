@@ -633,7 +633,7 @@
   "reason": "the first statement of nsHostResolver::Init hands the resolver to the observer of the containers that are removed (StealthSessionClosedObserve, StealthSessionResolver.cpp): on contextual-identity-deleted the lookups of that container end; one call, no logic",
   "decided_by": "the pm, hook lines and diff of the source read and approved 2026-12-19 (D9, source 56e3ec3ca6..a6c3f5412a on e77/final3), three new hook lines granted, the friend of nsHostRecord.h asked by the pm in place of a derived struct",
   "date": "2026-12-19",
-  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedDoesNotStartAndTheOneOfAContainerThatStaysDoes"
+  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedStartsAsTheOneOfAContainerThatStaysDoes"
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
