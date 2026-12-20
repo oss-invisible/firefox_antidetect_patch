@@ -350,8 +350,10 @@ TEST(TestStealthSessionClosed, TheLookupOfAContainerThatWasRemovedIsNotRetriedAn
 
 // The connections of a container that was removed end, and the ones of a container that stays are left. Each container has a
 // speculative connection to a proxy that answers nothing (the entry of its connection info has an attempt at one, which the
-// manager counts); the event is emitted; the socket thread runs what the observer put on it, then the count of the test, which
-// the test spins for; and the manager has nothing for the removed container and still has its connection for the other.
+// manager counts; the connection info is the DoH server's, whose speculative connection no lookup holds, as the one of a page's origin
+// behind this proxy is held until the lookup of its origin ends); the event is emitted; the socket thread runs what the observer put on
+// it, then the count of the test, which the test spins for; and the manager has nothing for the removed container and still has its
+// connection for the other.
 // Red on the old code: the connection of the removed container is still there (the count is 1).
 TEST(TestStealthSessionClosed, TheConnectionsOfAContainerThatWasRemovedAreClosedAndTheOnesOfAContainerThatStaysAreNot)
 {
@@ -373,6 +375,8 @@ TEST(TestStealthSessionClosed, TheConnectionsOfAContainerThatWasRemovedAreClosed
       new nsHttpConnectionInfo(nsDependentCString(host), 443, ""_ns, ""_ns, proxy.Info(), ofRemoved, true, false);
   RefPtr<nsHttpConnectionInfo> staysInfo =
       new nsHttpConnectionInfo(nsDependentCString(host), 443, ""_ns, ""_ns, proxy.Info(), ofStays, true, false);
+  removedInfo = removedInfo->Mutate().SetIsTrrServiceChannel(true).Finalize();
+  staysInfo = staysInfo->Mutate().SetIsTrrServiceChannel(true).Finalize();
   ASSERT_TRUE(NS_SUCCEEDED(gHttpHandler->SpeculativeConnect(removedInfo, nullptr, 0, nullptr)));
   ASSERT_TRUE(NS_SUCCEEDED(gHttpHandler->SpeculativeConnect(staysInfo, nullptr, 0, nullptr)));
   ASSERT_EQ(ConnectionsOf(host, removed), 1u) << "the manager has the attempt of the container that is going to be removed";
