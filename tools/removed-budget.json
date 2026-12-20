@@ -71,7 +71,7 @@
  "netwerk/dns/TRRServiceBase.cpp|network/proxy-udp": 1,
  "netwerk/protocol/http/AlternateServices.cpp|network/doh": 3,
  "netwerk/protocol/http/AlternateServices.cpp|network/proxy-udp": 1,
- "netwerk/protocol/http/DnsAndConnectSocket.cpp|network/doh": 2,
+ "netwerk/protocol/http/DnsAndConnectSocket.cpp|network/doh": 5,
  "netwerk/protocol/http/DnsAndConnectSocket.cpp|network/proxy-udp": 2,
  "netwerk/protocol/http/HTTPSRecordResolver.cpp|network/doh": 1,
  "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp|network/doh": 1,

@@ -307,7 +307,7 @@
  "netwerk/ipc/moz.build|network/proxy-udp": 2,
  "netwerk/protocol/http/AlternateServices.cpp|network/doh": 3,
  "netwerk/protocol/http/AlternateServices.cpp|network/proxy-udp": 3,
- "netwerk/protocol/http/DnsAndConnectSocket.cpp|network/doh": 3,
+ "netwerk/protocol/http/DnsAndConnectSocket.cpp|network/doh": 6,
  "netwerk/protocol/http/DnsAndConnectSocket.cpp|network/proxy-udp": 4,
  "netwerk/protocol/http/HTTPSRecordResolver.cpp|network/doh": 3,
  "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp|network/doh": 1,

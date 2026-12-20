@@ -6668,7 +6668,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::SetupConn(bool isPrimary, nsresult status) {|725f4fad3ec6",
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::SetupDnsFlags(ConnectionEntry* ent) {|82307842c2f8",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
    "hunk": 2,
@@ -6676,10 +6676,34 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|dc2d76a7faf1",
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::SetupConn(bool isPrimary, nsresult status) {|725f4fad3ec6",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
    "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|873c371986a4",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|dc2d76a7faf1",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+   "hunk": 5,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::ResolveHost(|873c371986a4",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+   "hunk": 6,
    "churn": 0,
    "which": []
   },
