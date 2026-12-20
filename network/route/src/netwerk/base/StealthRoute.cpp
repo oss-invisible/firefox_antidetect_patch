@@ -103,7 +103,9 @@ bool StealthRoadParseV6Address(const char* aBegin, const char* aEnd,
       addr.IsLoopbackAddr() || addr.IsIPAddrV4Mapped()) {
     return false;
   }
-  char text[64];  // an IPv6 address in text is at most 45 characters
+  // The size ToStringBuffer asks of the platform for an IPv6 address (65 on
+  // Windows): a shorter buffer is refused there, whatever the address is.
+  char text[kIPv6CStrBufSize];
   if (!addr.ToStringBuffer(text, sizeof(text))) {
     return false;
   }
