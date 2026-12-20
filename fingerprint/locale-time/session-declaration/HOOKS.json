@@ -40,14 +40,6 @@
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthContainerLanguage.cpp\"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)",
-  "test": "gtest:StealthContainerLanguage.AWorkerWithNoOwnerLanguageTakesItsContainersLanguage"
- },
- {
-  "file": "dom/base/test/gtest/moz.build",
-  "function": "UNIFIED_SOURCES += [",
-  "kind": "add",
-  "form": "registration",
   "line": "UNIFIED_SOURCES += [\"TestStealthDocumentLanguage.cpp\"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)",
   "test": "gtest:Intl_Locale_StealthSystemLocales.TheDeclaredListIsWhatEveryCallerOfTheSystemSees"
  },

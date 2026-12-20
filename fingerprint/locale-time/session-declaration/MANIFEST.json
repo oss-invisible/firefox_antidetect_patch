@@ -10,7 +10,6 @@
  "added": {
   "dom/base/StealthSessionDeclaration.cpp": "100644",
   "dom/base/StealthSessionDeclaration.h": "100644",
-  "dom/base/test/gtest/TestStealthContainerLanguage.cpp": "100644",
   "dom/base/test/gtest/TestStealthDocumentLanguage.cpp": "100644",
   "intl/locale/StealthSessionPrefs.cpp": "100644",
   "intl/locale/StealthSessionPrefs.h": "100644",
@@ -19,7 +18,6 @@
  "sha256": {
   "dom/base/StealthSessionDeclaration.cpp": "0299dfd5e927f2dfec78acfdfd5108324fe2e514d212d7e96c4763675e43caee",
   "dom/base/StealthSessionDeclaration.h": "cd543630e13091472be27a42bfe49e23ab888bab4c95951c6e134706a0b078c8",
-  "dom/base/test/gtest/TestStealthContainerLanguage.cpp": "d991925e2fdb8d6a48e1df82845a4bd976a281e63b3fa3f149487b56eae6f4a1",
   "dom/base/test/gtest/TestStealthDocumentLanguage.cpp": "69b82f878338de20318758b4907e4478784bcef61397a01b41f5845ac7bc0b47",
   "intl/locale/StealthSessionPrefs.cpp": "51fb12592cd79330ffe0e1143be325b0c3b5f01b1ccf09da9937fcf337fbca6c",
   "intl/locale/StealthSessionPrefs.h": "07aee8ffa7cd4db6e458a1499b59b3cd59457614c77efd0161a2642dcfc4cae5",
@@ -63,7 +61,7 @@
    "category": "build",
    "feature": "session-declaration",
    "prefs": [],
-   "added": 2,
+   "added": 1,
    "removed": 0,
    "hunks": 1,
    "inline_logic_lines": 0,

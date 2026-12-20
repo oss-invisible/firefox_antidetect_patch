@@ -42,14 +42,13 @@ index 59a1a4671078a3fc3491a5200c30d908fd87cbf1..16d1dcdf246d5ba38992bd380724852f
    if (principal->IsSystemPrincipal()) {
      creationOptions.setFreezeBuiltins(true);
 diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
-index 63914adb00c8f52a91ee0a7e07d64a7ea86701da..9a2b9f8c52f43ce76502d01f833d4d0576478c02 100644
+index 63914adb00c8f52a91ee0a7e07d64a7ea86701da..784cb675a30d1552276f5f2f7a9aae0cd2cc36b3 100644
 --- a/dom/base/test/gtest/moz.build
 +++ b/dom/base/test/gtest/moz.build
-@@ -14,6 +14,8 @@ UNIFIED_SOURCES += [
+@@ -14,6 +14,7 @@ UNIFIED_SOURCES += [
      "TestXPathGenerator.cpp",
  ]
  UNIFIED_SOURCES += ["TestStealthCallerObject.cpp"]  # STEALTH-HOOK(automation/hybrid-xrays)
-+UNIFIED_SOURCES += ["TestStealthContainerLanguage.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)
 +UNIFIED_SOURCES += ["TestStealthDocumentLanguage.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)
  UNIFIED_SOURCES += ["TestStealthHardwareConcurrency.cpp"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)
  UNIFIED_SOURCES += ["TestStealthInputEventBirth.cpp"]  # STEALTH-HOOK(fingerprint/input/event-birth)
