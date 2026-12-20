@@ -53,6 +53,7 @@
 #include "nsHttpHandler.h"
 #include "nsHttpRequestHead.h"
 #include "nsHttpTransaction.h"
+#include "nsICancelable.h"
 #include "nsIChannel.h"
 #include "nsIContentPolicy.h"
 #include "nsIDNSService.h"
