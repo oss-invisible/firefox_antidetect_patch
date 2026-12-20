@@ -20,10 +20,10 @@
  "sha256": {
   "gfx/gl/StealthGLMultisample.cpp": "a69477f037a872a8a6fa3b4c51e4a616ebbf43a596bc007f42ca3bfe9d2b87f9",
   "gfx/gl/StealthGLMultisample.h": "ed4ef1d789e484fd282c379bbf4895b264b7bab0ea82348522cde60641dc0487",
-  "gfx/gl/StealthGLSampleCounts.cpp": "49e04b9235a3bcea7f1ed960ec9b76d0d14250516278b2628ab38eacbd4a6c50",
-  "gfx/gl/StealthGLSampleCounts.h": "ca6254a918a463319453e770920e4e0d229d28fef121013cdf7a66e3ac3cdbe7",
+  "gfx/gl/StealthGLSampleCounts.cpp": "05367771b45d38f9b71c32466f927c61e1032a85e7a72d5c35e96c898c89c802",
+  "gfx/gl/StealthGLSampleCounts.h": "9a29c2e73ae1e8e939936b606b3c5da2c7f9afe67a3a8c7cec0ebaafe2e8a168",
   "gfx/gl/gtest/TestStealthGLMultisample.cpp": "fd96f2b9042a46b0f5daab53328d005227be5463aa7ff249d789dd9594acaafe",
-  "gfx/gl/gtest/TestStealthGLSampleCounts.cpp": "e518768b069271dd21f26ba942831c11c10a1e3d22492f6a89abf6974b82d65a",
+  "gfx/gl/gtest/TestStealthGLSampleCounts.cpp": "830e0d2413ac3f196ef57b4ffc5575382e619bd45ab1f558741f30327fc1b40d",
   "juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs": "c9c2fe73ef7f3279cb813c46f7899db5c534a7bfbb1d8e7dc9ad963ae3df74ce"
  },
  "inventory": [

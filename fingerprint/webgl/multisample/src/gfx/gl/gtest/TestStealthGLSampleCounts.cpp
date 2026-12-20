@@ -16,6 +16,7 @@
 #include "gtest/gtest.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/ScopeExit.h"
+#include "nsString.h"
 
 namespace mozilla {
 
@@ -284,16 +285,16 @@ TEST(StealthGLSampleCounts, AMaxThatIsNotAPowerOfTwoFromFourToThirtyTwoIsRefused
   for (const uint32_t max : {4u, 8u, 16u, 32u}) {
     EXPECT_TRUE(gl::StealthSampleMaxIsDeclarable(max)) << max;
   }
-  EXPECT_TRUE(gl::StealthParseDeclaredMaxSamples("36183|6").isNothing());
-  EXPECT_TRUE(gl::StealthParseDeclaredMaxSamples("36183|64").isNothing());
-  EXPECT_TRUE(gl::StealthParseDeclaredMaxSamples("36183|").isNothing());
-  EXPECT_TRUE(gl::StealthParseDeclaredMaxSamples("36183|8x").isNothing());
-  EXPECT_TRUE(gl::StealthParseDeclaredMaxSamples("36183|-8").isNothing());
+  EXPECT_TRUE(gl::StealthParseDeclaredMaxSamples("36183|6"_ns).isNothing());
+  EXPECT_TRUE(gl::StealthParseDeclaredMaxSamples("36183|64"_ns).isNothing());
+  EXPECT_TRUE(gl::StealthParseDeclaredMaxSamples("36183|"_ns).isNothing());
+  EXPECT_TRUE(gl::StealthParseDeclaredMaxSamples("36183|8x"_ns).isNothing());
+  EXPECT_TRUE(gl::StealthParseDeclaredMaxSamples("36183|-8"_ns).isNothing());
   // Another entry named like it is not it.
-  EXPECT_TRUE(gl::StealthParseDeclaredMaxSamples("3618|8,361830|8").isNothing());
-  EXPECT_TRUE(gl::StealthParseDeclaredMaxSamples("").isNothing());
-  EXPECT_EQ(*gl::StealthParseDeclaredMaxSamples("3379|16384,36183|8,35658|4095"), 8u);
-  EXPECT_EQ(*gl::StealthParseDeclaredMaxSamples("36183|16"), 16u);
+  EXPECT_TRUE(gl::StealthParseDeclaredMaxSamples("3618|8,361830|8"_ns).isNothing());
+  EXPECT_TRUE(gl::StealthParseDeclaredMaxSamples(""_ns).isNothing());
+  EXPECT_EQ(*gl::StealthParseDeclaredMaxSamples("3379|16384,36183|8,35658|4095"_ns), 8u);
+  EXPECT_EQ(*gl::StealthParseDeclaredMaxSamples("36183|16"_ns), 16u);
 }
 
 // The persona file changes the GPU while the browser runs: the maximum is read

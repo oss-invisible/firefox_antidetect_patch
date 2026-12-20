@@ -6,11 +6,11 @@
 #define GFX_GL_STEALTH_GL_SAMPLE_COUNTS_H_
 
 #include <cstdint>
-#include <string_view>
 #include <vector>
 
 #include "GLTypes.h"
 #include "mozilla/Maybe.h"
+#include "nsStringFwd.h"
 
 // The multisample counts of a renderbuffer, as the declared GPU answers them.
 //
@@ -74,7 +74,7 @@ bool StealthRenderbufferFormatHasCounts(GLenum aInternalFormat);
 // The value of the entry 36183 of an int_params text ("ENUM|value,ENUM|value"),
 // when the entry is there, is a whole number and is declarable. Nothing
 // otherwise: not declared, or not a GPU.
-Maybe<uint32_t> StealthParseDeclaredMaxSamples(std::string_view aIntParams);
+Maybe<uint32_t> StealthParseDeclaredMaxSamples(const nsACString& aIntParams);
 
 // The declared MAX_SAMPLES, read now from the persona (one reading of the
 // pref, any thread). Nothing when nothing is declared (a bare binary is stock

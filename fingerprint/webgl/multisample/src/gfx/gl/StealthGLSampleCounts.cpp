@@ -9,6 +9,7 @@
 
 #include "GLContext.h"
 #include "StealthDeclarationGate.h"
+#include "nsString.h"
 
 namespace mozilla {
 
@@ -109,19 +110,24 @@ namespace {
 constexpr uint32_t kMaxSamplesPname = LOCAL_GL_MAX_SAMPLES;
 
 // A decimal whole number, nothing else around it but blanks.
-Maybe<uint32_t> ParseWhole(std::string_view aText) {
-  while (!aText.empty() && (aText.front() == ' ' || aText.front() == '\t')) {
-    aText.remove_prefix(1);
+Maybe<uint32_t> ParseWhole(const nsACString& aText) {
+  size_t first = 0;
+  size_t last = aText.Length();
+  while (first < last &&
+         (aText.CharAt(first) == ' ' || aText.CharAt(first) == '\t')) {
+    ++first;
   }
-  while (!aText.empty() && (aText.back() == ' ' || aText.back() == '\t' ||
-                            aText.back() == '\r' || aText.back() == '\n')) {
-    aText.remove_suffix(1);
+  while (last > first &&
+         (aText.CharAt(last - 1) == ' ' || aText.CharAt(last - 1) == '\t' ||
+          aText.CharAt(last - 1) == '\r' || aText.CharAt(last - 1) == '\n')) {
+    --last;
   }
-  if (aText.empty() || aText.size() > 9) {
+  if (first == last || last - first > 9) {
     return Nothing();
   }
   uint32_t value = 0;
-  for (const char c : aText) {
+  for (size_t i = first; i < last; ++i) {
+    const char c = aText.CharAt(i);
     if (c < '0' || c > '9') {
       return Nothing();
     }
@@ -132,20 +138,20 @@ Maybe<uint32_t> ParseWhole(std::string_view aText) {
 
 }  // namespace
 
-Maybe<uint32_t> StealthParseDeclaredMaxSamples(std::string_view aIntParams) {
+Maybe<uint32_t> StealthParseDeclaredMaxSamples(const nsACString& aIntParams) {
+  const size_t length = aIntParams.Length();
   size_t start = 0;
-  while (start <= aIntParams.size()) {
-    size_t end = aIntParams.find(',', start);
-    if (end == std::string_view::npos) {
-      end = aIntParams.size();
-    }
-    const std::string_view entry = aIntParams.substr(start, end - start);
-    const size_t bar = entry.find('|');
-    if (bar != std::string_view::npos) {
-      const Maybe<uint32_t> name = ParseWhole(entry.substr(0, bar));
+  while (start <= length) {
+    const int32_t comma =
+        start < length ? aIntParams.FindChar(',', start) : kNotFound;
+    const size_t end = comma == kNotFound ? length : size_t(comma);
+    const nsDependentCSubstring entry(aIntParams, start, end - start);
+    const int32_t bar = entry.FindChar('|');
+    if (bar != kNotFound) {
+      const Maybe<uint32_t> name = ParseWhole(Substring(entry, 0, bar));
       if (name && *name == kMaxSamplesPname) {
         // The first entry of the name decides, as Mozilla's reader of the table.
-        const Maybe<uint32_t> value = ParseWhole(entry.substr(bar + 1));
+        const Maybe<uint32_t> value = ParseWhole(Substring(entry, bar + 1));
         if (value && StealthSampleMaxIsDeclarable(*value)) {
           return value;
         }
@@ -159,8 +165,7 @@ Maybe<uint32_t> StealthParseDeclaredMaxSamples(std::string_view aIntParams) {
 
 Maybe<uint32_t> StealthReadDeclaredMaxSamples() {
   const nsCString intParams = gfx::StealthReadWebGLPersona().mIntParams;
-  return StealthParseDeclaredMaxSamples(
-      std::string_view(intParams.get(), intParams.Length()));
+  return StealthParseDeclaredMaxSamples(intParams);
 }
 
 }  // namespace gl
