@@ -218,6 +218,11 @@
   ]
  },
  {
+  "suite": "StealthGLSampleCounts",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthGfxFeatureStatus",
   "windows_only": false,
   "linux_only": false,

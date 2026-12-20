@@ -16,6 +16,7 @@
  "dom/canvas/OffscreenCanvas.cpp|fingerprint/canvas/noise-projection": 1,
  "dom/canvas/OffscreenCanvasDisplayHelper.cpp|fingerprint/canvas/noise-projection": 2,
  "dom/canvas/WebGLContext.cpp|fingerprint/webgl/shader-language": 1,
+ "dom/canvas/WebGLContextState.cpp|fingerprint/webgl/multisample": 1,
  "dom/canvas/WebGLContextValidate.cpp|fingerprint/webgl/parameters": 4,
  "dom/canvas/WebGLShaderValidator.cpp|fingerprint/webgl/shader-language": 2,
  "dom/file/BlobSet.cpp|fingerprint/js-surface/line-endings": 1,
