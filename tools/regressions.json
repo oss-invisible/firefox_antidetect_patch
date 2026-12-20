@@ -1162,33 +1162,7 @@
   "added": "2026-12-19"
  },
  {
-  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedDoesNotStartAndTheOneOfAContainerThatStaysDoes",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "closing a context behind a proxy left the work of its removed container alive: its DoH requests and lookups were not cancelled or kept from starting, the proxy answer of a request of the container did not end it with the cancellation, and its connections behind the proxy stayed open, so the next command got no answer and the Socket Thread spun",
-  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
-  "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#140",
-  "added": "2026-12-20"
- },
- {
   "test": "gtest:TestStealthSessionClosed.TheLookupOfAContainerThatWasRemovedIsNotRetriedAndTheOneOfAContainerThatStaysIs",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "closing a context behind a proxy left the work of its removed container alive: its DoH requests and lookups were not cancelled or kept from starting, the proxy answer of a request of the container did not end it with the cancellation, and its connections behind the proxy stayed open, so the next command got no answer and the Socket Thread spun",
-  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
-  "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#140",
-  "added": "2026-12-20"
- },
- {
-  "test": "gtest:TestStealthSessionClosed.TheProxyAnswerOfARequestOfAContainerThatWasRemovedEndsItWithTheCancellationAndDoesNotConnect",
   "os": [
    "linux",
    "windows"
@@ -1316,19 +1290,6 @@
   "defect": "a top-level context with no opener and no zone of its own read the zone of the session and not the zone declared for its container",
   "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
-  "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#140",
-  "added": "2026-12-20"
- },
- {
-  "test": "gtest:TestStealthSessionClosed.TheConnectionsOfAContainerThatWasRemovedAreClosedAndTheOnesOfAContainerThatStaysAreNot",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "closing a context behind a proxy left the work of its removed container alive: its DoH requests and lookups were not cancelled or kept from starting, the proxy answer of a request of the container did not end it with the cancellation, and its connections behind the proxy stayed open, so the next command got no answer and the Socket Thread spun",
-  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50558927384",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#140",
   "added": "2026-12-20"
@@ -1509,6 +1470,58 @@
   "defect": "behind a tunnel of the session (an HTTP or HTTPS proxy that takes a CONNECT) a request read the timings of the proxy and not those of a user at home: requestStart was stamped on the SENDING_TO of the CONNECT, connectEnd on the TCP connection to the proxy before the handshake with the site (for a plain-text origin, not at the 200 of the proxy), and secureConnectionStart when the connection was set up, before the CONNECT",
   "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50595096279",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedStartsAsTheOneOfAContainerThatStaysDoes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the keepalive beacon of pagehide, which the retail sends, was not sent because removing a container cancelled its pending DoH requests and aborted its connections; now removal only leaves the mark for the retries",
+  "fix": "oss-invisible/firefox_antidetect_patch@66c912adf8bf7e00f3f13bfd175d16776eb07c59",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50609740570",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:TestStealthSessionClosed.TheConnectionBeingMadeForAContainerThatWasRemovedGoesOnAsTheOneOfAContainerThatStaysDoes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the keepalive beacon of pagehide, which the retail sends, was not sent because removing a container cancelled its pending DoH requests and aborted its connections; now removal only leaves the mark for the retries",
+  "fix": "oss-invisible/firefox_antidetect_patch@66c912adf8bf7e00f3f13bfd175d16776eb07c59",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50609740570",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:TestStealthSessionClosed.TheProxyAnswerOfARequestOfAContainerThatWasRemovedConnectsAsTheOneOfAContainerThatStaysDoes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the keepalive beacon of pagehide, which the retail sends, was not sent because removing a container cancelled its pending DoH requests and aborted its connections; now removal only leaves the mark for the retries",
+  "fix": "oss-invisible/firefox_antidetect_patch@66c912adf8bf7e00f3f13bfd175d16776eb07c59",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50609740570",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:TestStealthSessionClosed.TheLookupOfAContainerThatWasRemovedStartsOnceAnswersAndIsNotRepeated",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the keepalive beacon of pagehide, which the retail sends, was not sent because removing a container cancelled its pending DoH requests and aborted its connections; now removal only leaves the mark for the retries",
+  "fix": "oss-invisible/firefox_antidetect_patch@66c912adf8bf7e00f3f13bfd175d16776eb07c59",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50609740570",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#140",
   "added": "2026-12-20"
