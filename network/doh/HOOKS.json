@@ -251,7 +251,7 @@
   "kind": "add",
   "form": "member",
   "line": "  friend struct StealthResolverClosedAccess;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedDoesNotStartAndTheOneOfAContainerThatStaysDoes"
+  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedStartsAsTheOneOfAContainerThatStaysDoes"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
@@ -267,7 +267,7 @@
   "kind": "add",
   "form": "notice",
   "line": "  StealthSessionClosedObserve(this);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedDoesNotStartAndTheOneOfAContainerThatStaysDoes"
+  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedStartsAsTheOneOfAContainerThatStaysDoes"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
@@ -307,7 +307,7 @@
   "kind": "add",
   "form": "member",
   "line": "  friend struct StealthResolverClosedAccess;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedDoesNotStartAndTheOneOfAContainerThatStaysDoes"
+  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedStartsAsTheOneOfAContainerThatStaysDoes"
  },
  {
   "file": "netwerk/ipc/PSocketProcess.ipdl",
@@ -816,7 +816,7 @@
   "kind": "add",
   "form": "member",
   "line": "  friend struct StealthConnMgrClosedAccess;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthSessionClosed.TheConnectionsOfAContainerThatWasRemovedAreClosedAndTheOnesOfAContainerThatStaysAreNot"
+  "test": "gtest:TestStealthSessionClosed.TheConnectionBeingMadeForAContainerThatWasRemovedGoesOnAsTheOneOfAContainerThatStaysDoes"
  },
  {
   "file": "netwerk/test/moz.build",

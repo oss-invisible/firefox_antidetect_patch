@@ -96,8 +96,11 @@ test('the file of the two TRR.cpp functions is registered next to the resolver\'
   assert.match(read('netwerk/dns/moz.build'), /\]\nUNIFIED_SOURCES \+= \["StealthRequestTRRMode\.cpp", "StealthSessionResolver\.cpp", "StealthTRRRequest\.cpp"\]  # STEALTH-HOOK\(network\/doh\)\n/);
   assert.match(read('netwerk/dns/TRR.cpp'), /\n#include "mozilla\/glean\/NetwerkMetrics\.h"\n\n#include "StealthTRRRequest\.h"  \/\/ STEALTH-HOOK\(network\/doh\)\n\nnamespace mozilla \{/);
   const code = read('netwerk/dns/StealthTRRRequest.cpp');
-  // The channel gets the context of the suffix of its lookup, read once; a container that was removed gets no request at all (D9).
-  assert.match(code, /const Maybe<OriginAttributes> context =\s+StealthTRRContextOfSuffix\(aOriginSuffix\);\s+\/\/[^\n]*\n\s+\/\/[^\n]*\n\s+if \(context && StealthContextIsClosed\(context->mUserContextId\)\) \{\s+\*aRv = NS_ERROR_ABORT;\s+return true;\s+\}\s+\*aRv = StealthApplyTRRContextToChannel\(aChannel, context\);/);
+  // The channel gets the context of the suffix of its lookup, and nothing else is decided here: a container that was removed gets its
+  // request as any other does (the request of a page that closes goes to its end once, as in the retail browser), and no mark of a
+  // removed container is read by this function.
+  assert.match(code, /StealthApplyTRRContextToChannel\(\s*aChannel, StealthTRRContextOfSuffix\(aOriginSuffix\)\)/);
+  assert.doesNotMatch(code, /StealthContextIsClosed/);
   assert.match(code, /return aPrefValue && StealthTRRContextOfSuffix\(aOriginSuffix\)\.isNothing\(\);/);
 });
 
