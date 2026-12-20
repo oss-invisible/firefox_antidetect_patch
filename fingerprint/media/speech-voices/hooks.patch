@@ -1,8 +1,8 @@
 diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
-index 569289b06eb94d5a65af740c742f42496f4c0b35..145a5bb9b952878168980e9b9a452c924370e4b3 100644
+index 569289b06eb94d5a65af740c742f42496f4c0b35..57df55980ab5b446b07f4ac2114262ca96bf5f54 100644
 --- a/dom/base/test/gtest/moz.build
 +++ b/dom/base/test/gtest/moz.build
-@@ -18,11 +18,13 @@ UNIFIED_SOURCES += ["TestStealthContainerTimezone.cpp"]  # STEALTH-HOOK(fingerpr
+@@ -18,6 +18,7 @@ UNIFIED_SOURCES += ["TestStealthContainerTimezone.cpp"]  # STEALTH-HOOK(fingerpr
  UNIFIED_SOURCES += ["TestStealthDocumentLanguage.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)
  UNIFIED_SOURCES += ["TestStealthHardwareConcurrency.cpp"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)
  UNIFIED_SOURCES += ["TestStealthInputEventBirth.cpp"]  # STEALTH-HOOK(fingerprint/input/event-birth)
@@ -10,99 +10,44 @@ index 569289b06eb94d5a65af740c742f42496f4c0b35..145a5bb9b952878168980e9b9a452c92
  UNIFIED_SOURCES += ["TestStealthStackFrames.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/stack-frames)
  UNIFIED_SOURCES += ["TestStealthTimezone.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)
  
- LOCAL_INCLUDES += ["/dom/base"]
- LOCAL_INCLUDES += ["/dom/workers"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)
-+LOCAL_INCLUDES += ["/dom/media/webspeech/synth"]  # STEALTH-HOOK(fingerprint/media/speech-voices)
- 
- include("/ipc/chromium/chromium-config.mozbuild")
- 
-diff --git a/dom/media/webspeech/synth/SpeechSynthesis.cpp b/dom/media/webspeech/synth/SpeechSynthesis.cpp
-index e6ce72941509966e4a0950afc502304231dad48d..654619cd46ba963029b687e63133446356adaae6 100644
---- a/dom/media/webspeech/synth/SpeechSynthesis.cpp
-+++ b/dom/media/webspeech/synth/SpeechSynthesis.cpp
-@@ -18,6 +18,7 @@
- #include "nsSpeechTask.h"
- #include "nsSynthVoiceRegistry.h"
- 
-+#include "StealthSpeechVoices.h"  // STEALTH-HOOK(fingerprint/media/speech-voices)
- #undef LOG
- mozilla::LogModule* GetSpeechSynthLog() {
-   static mozilla::LazyLogModule sLog("SpeechSynthesis");
-@@ -60,6 +61,7 @@ SpeechSynthesis::SpeechSynthesis(nsPIDOMWindowInner* aParent)
-     : DOMEventTargetHelper(aParent),
-       mHoldQueue(false),
-       mInnerID(aParent->WindowID()) {
-+  StealthObserveDeclaredVoices(this);  // STEALTH-HOOK(fingerprint/media/speech-voices)
-   MOZ_ASSERT(NS_IsMainThread());
- 
-   nsCOMPtr<nsIObserverService> obs = mozilla::services::GetObserverService();
-@@ -244,6 +246,7 @@ void SpeechSynthesis::GetVoices(
-                                                  RFPTarget::SpeechSynthesis)) {
-     return;
-   }
-+  if (StealthGetVoices(this, aResult, mVoiceCache)) return;  // STEALTH-HOOK(fingerprint/media/speech-voices)
- 
-   nsresult rv = nsSynthVoiceRegistry::GetInstance()->GetVoiceCount(&voiceCount);
-   if (NS_WARN_IF(NS_FAILED(rv))) {
-diff --git a/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp b/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp
-index c5aefb69c9a2005d1cbb1ac09bd14bd79bbaaa9f..2332141a0ea9554e2d6a1f93a46921edfb0a4119 100644
---- a/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp
-+++ b/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp
-@@ -6,6 +6,8 @@
- #include "mozilla/dom/SpeechSynthesisVoiceBinding.h"
- #include "nsSynthVoiceRegistry.h"
- 
-+#include "StealthSpeechVoice.h"  // STEALTH-HOOK(fingerprint/media/speech-voices)
-+
- namespace mozilla::dom {
- 
- NS_IMPL_CYCLE_COLLECTION_WRAPPERCACHE(SpeechSynthesisVoice, mParent)
-@@ -30,10 +32,12 @@ JSObject* SpeechSynthesisVoice::WrapObject(JSContext* aCx,
- nsISupports* SpeechSynthesisVoice::GetParentObject() const { return mParent; }
- 
- void SpeechSynthesisVoice::GetVoiceURI(nsString& aRetval) const {
-+  if (StealthVoiceRetailURI(mUri, aRetval)) return;  // STEALTH-HOOK(fingerprint/media/speech-voices)
-   aRetval = mUri;
- }
- 
- void SpeechSynthesisVoice::GetName(nsString& aRetval) const {
-+  if (StealthVoiceName(mUri, aRetval)) return;  // STEALTH-HOOK(fingerprint/media/speech-voices)
-   DebugOnly<nsresult> rv =
-       nsSynthVoiceRegistry::GetInstance()->GetVoiceName(mUri, aRetval);
-   NS_WARNING_ASSERTION(NS_SUCCEEDED(rv),
-@@ -41,6 +45,7 @@ void SpeechSynthesisVoice::GetName(nsString& aRetval) const {
- }
- 
- void SpeechSynthesisVoice::GetLang(nsString& aRetval) const {
-+  if (StealthVoiceLang(mUri, aRetval)) return;  // STEALTH-HOOK(fingerprint/media/speech-voices)
-   DebugOnly<nsresult> rv =
-       nsSynthVoiceRegistry::GetInstance()->GetVoiceLang(mUri, aRetval);
-   NS_WARNING_ASSERTION(NS_SUCCEEDED(rv),
-@@ -48,6 +53,7 @@ void SpeechSynthesisVoice::GetLang(nsString& aRetval) const {
- }
- 
- bool SpeechSynthesisVoice::LocalService() const {
-+  if (bool stealth = false; StealthVoiceLocal(mUri, &stealth)) return stealth;  // STEALTH-HOOK(fingerprint/media/speech-voices)
-   bool isLocal;
-   DebugOnly<nsresult> rv =
-       nsSynthVoiceRegistry::GetInstance()->IsLocalVoice(mUri, &isLocal);
-@@ -58,6 +64,7 @@ bool SpeechSynthesisVoice::LocalService() const {
- }
- 
- bool SpeechSynthesisVoice::Default() const {
-+  if (bool stealth = false; StealthVoiceDefault(mUri, &stealth)) return stealth;  // STEALTH-HOOK(fingerprint/media/speech-voices)
-   bool isDefault;
-   DebugOnly<nsresult> rv =
-       nsSynthVoiceRegistry::GetInstance()->IsDefaultVoice(mUri, &isDefault);
 diff --git a/dom/media/webspeech/synth/moz.build b/dom/media/webspeech/synth/moz.build
-index 3f29c33c797c145c56857fc432976c274410344c..a167c5bdef1d49f8d523a0e6c3cfb5f37f6e30b2 100644
+index 3f29c33c797c145c56857fc432976c274410344c..93714f9ccba7563ccf9d09ddd237e8b5cd13e2e8 100644
 --- a/dom/media/webspeech/synth/moz.build
 +++ b/dom/media/webspeech/synth/moz.build
-@@ -30,6 +30,7 @@ UNIFIED_SOURCES += [
-     "SpeechSynthesisUtterance.cpp",
-     "SpeechSynthesisVoice.cpp",
- ]
-+UNIFIED_SOURCES += ["StealthSpeechVoice.cpp", "StealthSpeechVoices.cpp"]  # STEALTH-HOOK(fingerprint/media/speech-voices)
+@@ -49,6 +49,8 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
+ if CONFIG["MOZ_SYNTH_SPEECHD"]:
+     DIRS += ["speechd"]
  
- UNIFIED_SOURCES += ["test/nsFakeSynthServices.cpp"]
++DIRS += ["stealth"]  # STEALTH-HOOK(fingerprint/media/speech-voices)
++
+ IPDL_SOURCES += [
+     "ipc/PSpeechSynthesis.ipdl",
+     "ipc/PSpeechSynthesisRequest.ipdl",
+diff --git a/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp b/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp
+index e0462552428acab0564c0cc19da69e97bc7a15e0..3809ca527d277fadd5831807f6b4d2f3c9cfcc73 100644
+--- a/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp
++++ b/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp
+@@ -15,6 +15,7 @@
+ #include "mozilla/dom/ContentChild.h"
+ #include "mozilla/dom/ContentParent.h"
+ #include "mozilla/dom/Document.h"
++#include "mozilla/dom/StealthSpeechService.h"  // STEALTH-HOOK(fingerprint/media/speech-voices)
+ #include "mozilla/intl/LocaleService.h"
+ #include "nsCategoryManagerUtils.h"
+ #include "nsContentUtils.h"
+@@ -291,6 +292,7 @@ nsSynthVoiceRegistry::AddVoice(nsISpeechService* aService,
+                                const nsAString& aUri, const nsAString& aName,
+                                const nsAString& aLang, bool aLocalService,
+                                bool aQueuesUtterances) {
++  if (StealthDivertHostVoice(aService, aUri, aName, aLang, aLocalService, aQueuesUtterances)) return NS_OK;  // STEALTH-HOOK(fingerprint/media/speech-voices)
+   LOG(LogLevel::Debug,
+       ("nsSynthVoiceRegistry::AddVoice uri='{}' name='{}' lang='{}' local={} "
+        "queued={}",
+@@ -354,6 +356,7 @@ nsSynthVoiceRegistry::RemoveVoice(nsISpeechService* aService,
  
+ NS_IMETHODIMP
+ nsSynthVoiceRegistry::NotifyVoicesChanged() {
++  if (StealthHostNotifySuppressed()) return NS_OK;  // STEALTH-HOOK(fingerprint/media/speech-voices)
+   if (XRE_IsParentProcess()) {
+     nsTArray<SpeechSynthesisParent*> ssplist;
+     GetAllSpeechSynthActors(ssplist);

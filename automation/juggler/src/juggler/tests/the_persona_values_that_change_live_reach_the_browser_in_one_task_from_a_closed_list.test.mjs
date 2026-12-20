@@ -91,7 +91,7 @@ const START = {
   'zoom.stealth.storage.quota_mb': 4096,
   'ui.prefersReducedMotion': 0,
   'ui.prefersReducedTransparency': 0,
-  'zoom.stealth.voices.list': 'Microsoft Elsa|it-IT|1|1,Microsoft David|en-US|0|1',
+  'zoom.stealth.voices.list': 'Microsoft Elsa|it-IT|0|1,Microsoft David|en-US|0|1',
   'zoom.stealth.webgl.persona': GPU_A,
 };
 
@@ -106,7 +106,7 @@ const NEW = {
   'zoom.stealth.storage.quota_mb': 8192,
   'ui.prefersReducedMotion': 1,
   'ui.prefersReducedTransparency': 1,
-  'zoom.stealth.voices.list': 'Microsoft Haruka|ja-JP|1|1',
+  'zoom.stealth.voices.list': 'Microsoft Haruka|ja-JP|0|1',
   'zoom.stealth.webgl.persona': GPU_B,
 };
 
@@ -282,10 +282,14 @@ test('a value of another type or out of its domain is refused before anything is
     ['a language as a number', { 'intl.accept_languages': 7 }],
     ['an empty language does not clear a pref', { 'intl.accept_languages': '' }],
     ['a zone the engine does not open (pref)', { 'juggler.timezone.override': 'Mars/Olympus' }],
-    ['voices as an array', { 'zoom.stealth.voices.list': ['Microsoft Elsa|it-IT|1|1'] }],
+    ['voices as an array', { 'zoom.stealth.voices.list': ['Microsoft Elsa|it-IT|0|1'] }],
     ['voices empty', { 'zoom.stealth.voices.list': '' }],
     ['voices with an entry that has no flags', { 'zoom.stealth.voices.list': 'Microsoft Elsa|it-IT' }],
     ['voices with a flag that is not 0 or 1', { 'zoom.stealth.voices.list': 'Microsoft Elsa|it-IT|2|1' }],
+    // No retail Windows has them: SAPI adds every voice with localService true and none as the default (SapiService.cpp:315-316).
+    ['voices with a default voice', { 'zoom.stealth.voices.list': 'Microsoft Elsa|it-IT|1|1' }],
+    ['voices with a voice that is not local', { 'zoom.stealth.voices.list': 'Microsoft Elsa|it-IT|0|0' }],
+    ['voices with one good entry and one default voice', { 'zoom.stealth.voices.list': 'Microsoft Elsa|it-IT|0|1,Microsoft David|en-US|1|1' }],
     ['a GPU as an object', { 'zoom.stealth.webgl.persona': { renderer: 'x' } }],
     ['a GPU without int_params', { 'zoom.stealth.webgl.persona': 'renderer=ANGLE\nvendor=Google Inc.' }],
     ['a GPU without vendor', { 'zoom.stealth.webgl.persona': 'renderer=ANGLE\nint_params=3379|16384' }],

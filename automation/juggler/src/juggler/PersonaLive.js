@@ -37,10 +37,11 @@
 //    StealthMediaEnumeration.h, StealthQuotaEstimate.h).
 //  - ui.prefersReducedMotion, ui.prefersReducedTransparency: read by LookAndFeel at every use, with the retail's own
 //    observer (nsXPLookAndFeel.cpp OnPrefChanged): matchMedia changes and says so.
-//  - zoom.stealth.voices.list   read by speechSynthesis.getVoices() at every call. The event `voiceschanged` is raised by
-//    the engine, in each content process, when the process receives the pref (one callback of the pref tells each
-//    SpeechSynthesis the topic `synth-voices-changed` of Mozilla's own branch, dom/media/webspeech/synth/
-//    StealthSpeechVoices.cpp): a retail Firefox says it when the voices of the system change.
+//  - zoom.stealth.voices.list   the voices of the main process's registry, as SAPI's (dom/media/webspeech/synth/stealth/
+//    StealthSpeechService.cpp). The pref callback runs in the main process: the service keeps the voices both lists share,
+//    RemoveVoice for the rest of the old one, AddVoice for the rest of the new one, then ONE NotifyVoicesChanged, Mozilla's
+//    own series (a retail Firefox says it when the voices of the system change). Each content process gets Mozilla's own
+//    messages (VoiceRemoved, VoiceAdded, NotifyVoicesChanged) and says `voiceschanged` from them; no message of ours.
 //  - zoom.stealth.webgl.persona the GPU a page reads (renderer, vendor, int_params) as ONE pref: one write is one message
 //    to each content process, and the reader takes the three under one lock, so no reading sees a renderer of one GPU
 //    with the parameters of another (dom/canvas/StealthWebGLParams.cpp).
@@ -69,12 +70,15 @@ function isText(value) {
   return typeof value === 'string' && value.trim() !== '' && !/[\u0000-\u001f\u007f]/.test(value);
 }
 
-// "NAME|LANG|D|L" entries separated by commas, D and L being 0 or 1 (dom/media/webspeech/synth/StealthSpeechVoices.cpp).
+// "NAME|LANG|D|L" entries separated by commas (dom/media/webspeech/synth/stealth/StealthSpeechService.cpp). D is 0 and L is 1:
+// SAPI adds every voice with localService true and none as the default (SapiService.cpp RegisterVoices, `registry->AddVoice(
+// this, uri, description, locale, true, true)`), so no retail Windows has another voice, and a list that says it is a machine
+// that does not exist.
 function isVoices(value) {
   if (!isText(value))
     return false;
   const entries = value.split(',').map(entry => entry.trim()).filter(Boolean);
-  return entries.length > 0 && entries.every(entry => /^[^|,]+\|[^|,]+\|[01]\|[01]$/.test(entry));
+  return entries.length > 0 && entries.every(entry => /^[^|,]+\|[^|,]+\|0\|1$/.test(entry));
 }
 
 // The GPU a page reads: three lines `renderer=<text>`, `vendor=<text>`, `int_params=ENUM|value,ENUM|value`, each key once and
@@ -149,7 +153,7 @@ function checked(name, spec, value, ianaZone) {
   }
   if (spec.domain === 'voices') {
     if (!isVoices(value))
-      throw wrong('must be a list of NAME|LANG|D|L entries separated by commas, D and L being 0 or 1');
+      throw wrong('must be a list of NAME|LANG|D|L entries separated by commas, D being 0 and L being 1, as every voice of SAPI is');
     return value;
   }
   if (!isText(value))
