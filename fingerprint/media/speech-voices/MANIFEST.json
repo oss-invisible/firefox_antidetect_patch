@@ -1,22 +1,38 @@
 {
  "modified": [
+  "dom/base/test/gtest/moz.build",
   "dom/media/webspeech/synth/SpeechSynthesis.cpp",
   "dom/media/webspeech/synth/SpeechSynthesisVoice.cpp",
   "dom/media/webspeech/synth/moz.build"
  ],
  "added": {
+  "dom/base/test/gtest/TestStealthSpeechVoices.cpp": "100644",
   "dom/media/webspeech/synth/StealthSpeechVoice.cpp": "100644",
   "dom/media/webspeech/synth/StealthSpeechVoice.h": "100644",
   "dom/media/webspeech/synth/StealthSpeechVoices.cpp": "100644",
   "dom/media/webspeech/synth/StealthSpeechVoices.h": "100644"
  },
  "sha256": {
+  "dom/base/test/gtest/TestStealthSpeechVoices.cpp": "8cae1775439f429665f2f901b61546a148ea27529a1a94e68affa636c4de7521",
   "dom/media/webspeech/synth/StealthSpeechVoice.cpp": "812a3edb359facfdc2e29bfe5dc3fbe28cd8415405d3e0d50d69c5ae963d9f82",
   "dom/media/webspeech/synth/StealthSpeechVoice.h": "52f21de1197d42f6ca17df5ad66b1ef3c50234e8c58a64040ba42f64d882395d",
-  "dom/media/webspeech/synth/StealthSpeechVoices.cpp": "00a0cab8b15cf9eedf8f4975eebeb97d2805437427e1a092943a66b2c4790fef",
-  "dom/media/webspeech/synth/StealthSpeechVoices.h": "8656048962fb78255b3f2f2eae85619ff18c0a99247773917e98990ff0e94f2e"
+  "dom/media/webspeech/synth/StealthSpeechVoices.cpp": "eb40f1216145ca30113baaaa436d9d5b07a7666f8995d03c6c3ed4897a076715",
+  "dom/media/webspeech/synth/StealthSpeechVoices.h": "f5d60d03b3903dbff54ef0ba87f8ff7c2c2bd2f1c6e702ad66c313779a49cfd0"
  },
  "inventory": [
+  {
+   "file": "dom/base/test/gtest/moz.build",
+   "category": "build",
+   "feature": "speech-voices-declared",
+   "prefs": [],
+   "added": 2,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "",
+   "notes": ""
+  },
   {
    "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
    "category": "spoof",
@@ -24,9 +40,9 @@
    "prefs": [
     "zoom.stealth.voices.list"
    ],
-   "added": 5,
-   "removed": 1,
-   "hunks": 4,
+   "added": 3,
+   "removed": 0,
+   "hunks": 3,
    "inline_logic_lines": 0,
    "hookable": "movable",
    "anchor": "SpeechSynthesis::GetVoices (block before nsSynthVoiceRegistry::GetVoiceCount)",

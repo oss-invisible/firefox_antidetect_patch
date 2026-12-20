@@ -221,7 +221,7 @@
   "juggler/JugglerFrameParent.jsm": "10a5e822e8b0e8a28b9d73c7ab84e7c4a799b95b1cfcfb6b908a8593e71df98d",
   "juggler/JugglerFrameParent.sys.mjs": "004f0f2169650272e05a40a8f413d16121afa15d3c3dedf05b6eab59d1c4f3c8",
   "juggler/NetworkObserver.js": "29a42e8b3b55103f4f47c01a404c102f687645579b03f323db26ea526beb2b64",
-  "juggler/PersonaLive.js": "0b56346d21bed26f5c406b48677957ced59b5acac98298c41f33eb7e6f39a889",
+  "juggler/PersonaLive.js": "5ffa336661086a5038089924c2224da44666a4a1b37c1be698b2e7e1784985ec",
   "juggler/Say.js": "e3a94d35a5f597ff031da66534cc27f8fdacc0f58677c172ad960d33b8a44c17",
   "juggler/SessionRoute.js": "c17e8578de55846aead509121d3b55c9255687503accedd0a21db96d7d299f9f",
   "juggler/SimpleChannel.js": "f249ed8c2c87f5e00b29763c05758dc55924f263016cc327113150736055485d",

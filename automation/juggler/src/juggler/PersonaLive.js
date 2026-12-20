@@ -38,8 +38,9 @@
 //  - ui.prefersReducedMotion, ui.prefersReducedTransparency: read by LookAndFeel at every use, with the retail's own
 //    observer (nsXPLookAndFeel.cpp OnPrefChanged): matchMedia changes and says so.
 //  - zoom.stealth.voices.list   read by speechSynthesis.getVoices() at every call. The event `voiceschanged` is raised by
-//    the engine, in each content process, when the process receives the pref (SpeechSynthesis observes it,
-//    dom/media/webspeech/synth/StealthSpeechVoices.cpp): a retail Firefox says it when the voices of the system change.
+//    the engine, in each content process, when the process receives the pref (one callback of the pref tells each
+//    SpeechSynthesis the topic `synth-voices-changed` of Mozilla's own branch, dom/media/webspeech/synth/
+//    StealthSpeechVoices.cpp): a retail Firefox says it when the voices of the system change.
 //  - zoom.stealth.webgl.persona the GPU a page reads (renderer, vendor, int_params) as ONE pref: one write is one message
 //    to each content process, and the reader takes the three under one lock, so no reading sees a renderer of one GPU
 //    with the parameters of another (dom/canvas/StealthWebGLParams.cpp).

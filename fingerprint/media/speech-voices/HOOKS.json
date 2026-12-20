@@ -1,5 +1,21 @@
 [
  {
+  "file": "dom/base/test/gtest/moz.build",
+  "function": "UNIFIED_SOURCES += [\"TestStealthContainerTimezone.cpp\"]  # STEALTH-HOOK(fingerpr",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"TestStealthSpeechVoices.cpp\"]  # STEALTH-HOOK(fingerprint/media/speech-voices)",
+  "test": ""
+ },
+ {
+  "file": "dom/base/test/gtest/moz.build",
+  "function": "UNIFIED_SOURCES += [\"TestStealthContainerTimezone.cpp\"]  # STEALTH-HOOK(fingerpr",
+  "kind": "add",
+  "form": "registration",
+  "line": "LOCAL_INCLUDES += [\"/dom/media/webspeech/synth\"]  # STEALTH-HOOK(fingerprint/media/speech-voices)",
+  "test": ""
+ },
+ {
   "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
   "function": "",
   "kind": "add",
@@ -11,11 +27,9 @@
   "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
   "function": "SpeechSynthesis::SpeechSynthesis(nsPIDOMWindowInner* aParent)",
   "kind": "add",
-  "form": "anchor",
+  "form": "notice",
   "line": "  StealthObserveDeclaredVoices(this);  // STEALTH-HOOK(fingerprint/media/speech-voices)",
-  "test": "",
-  "anchor": "",
-  "why": ""
+  "test": ""
  },
  {
   "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
@@ -26,15 +40,6 @@
   "test": "wrapper:tests/test_voices_e2e.py::test_the_voices_are_retail_windows_in_its_order_and_none_is_the_default",
   "anchor": "if (nsContentUtils::ShouldResistFingerprinting(docShell, RFPTarget::SpeechSynthesis)) { return; }",
   "why": "a guard at the head would run before aResult.Clear() and the RFP check, and would have to redo both inside our function (G28/G16); G32 does not apply because RFP is only false by default, not locked"
- },
- {
-  "file": "dom/media/webspeech/synth/SpeechSynthesis.cpp",
-  "function": "SpeechSynthesis::Observe(nsISupports* aSubject, const char* aTopic,",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "  } else if (StealthVoicesChanged(aTopic, aData, strcmp(aTopic, \"synth-voices-changed\") == 0)) {  // STEALTH-HOOK(fingerprint/media/speech-voices)",
-  "removed": "  } else if (strcmp(aTopic, \"synth-voices-changed\") == 0) {",
-  "test": ""
  },
  {
   "file": "dom/media/webspeech/synth/SpeechSynthesisVoice.cpp",

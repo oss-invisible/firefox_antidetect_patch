@@ -1,25 +1,42 @@
+diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
+index 569289b06eb94d5a65af740c742f42496f4c0b35..145a5bb9b952878168980e9b9a452c924370e4b3 100644
+--- a/dom/base/test/gtest/moz.build
++++ b/dom/base/test/gtest/moz.build
+@@ -18,11 +18,13 @@ UNIFIED_SOURCES += ["TestStealthContainerTimezone.cpp"]  # STEALTH-HOOK(fingerpr
+ UNIFIED_SOURCES += ["TestStealthDocumentLanguage.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)
+ UNIFIED_SOURCES += ["TestStealthHardwareConcurrency.cpp"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)
+ UNIFIED_SOURCES += ["TestStealthInputEventBirth.cpp"]  # STEALTH-HOOK(fingerprint/input/event-birth)
++UNIFIED_SOURCES += ["TestStealthSpeechVoices.cpp"]  # STEALTH-HOOK(fingerprint/media/speech-voices)
+ UNIFIED_SOURCES += ["TestStealthStackFrames.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/stack-frames)
+ UNIFIED_SOURCES += ["TestStealthTimezone.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)
+ 
+ LOCAL_INCLUDES += ["/dom/base"]
+ LOCAL_INCLUDES += ["/dom/workers"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)
++LOCAL_INCLUDES += ["/dom/media/webspeech/synth"]  # STEALTH-HOOK(fingerprint/media/speech-voices)
+ 
+ include("/ipc/chromium/chromium-config.mozbuild")
+ 
 diff --git a/dom/media/webspeech/synth/SpeechSynthesis.cpp b/dom/media/webspeech/synth/SpeechSynthesis.cpp
-index e6ce72941509966e4a0950afc502304231dad48d..4e6bb8d65c14b74a929cb1eb8ea27606e2f89a9e 100644
+index e6ce72941509966e4a0950afc502304231dad48d..654619cd46ba963029b687e63133446356adaae6 100644
 --- a/dom/media/webspeech/synth/SpeechSynthesis.cpp
 +++ b/dom/media/webspeech/synth/SpeechSynthesis.cpp
-@@ -18,6 +18,8 @@
+@@ -18,6 +18,7 @@
  #include "nsSpeechTask.h"
  #include "nsSynthVoiceRegistry.h"
  
 +#include "StealthSpeechVoices.h"  // STEALTH-HOOK(fingerprint/media/speech-voices)
-+
  #undef LOG
  mozilla::LogModule* GetSpeechSynthLog() {
    static mozilla::LazyLogModule sLog("SpeechSynthesis");
-@@ -68,6 +70,7 @@ SpeechSynthesis::SpeechSynthesis(nsPIDOMWindowInner* aParent)
-     obs->AddObserver(this, "synth-voices-changed", true);
-     obs->AddObserver(this, "synth-voices-error", true);
-   }
+@@ -60,6 +61,7 @@ SpeechSynthesis::SpeechSynthesis(nsPIDOMWindowInner* aParent)
+     : DOMEventTargetHelper(aParent),
+       mHoldQueue(false),
+       mInnerID(aParent->WindowID()) {
 +  StealthObserveDeclaredVoices(this);  // STEALTH-HOOK(fingerprint/media/speech-voices)
- }
+   MOZ_ASSERT(NS_IsMainThread());
  
- SpeechSynthesis::~SpeechSynthesis() = default;
-@@ -244,6 +247,7 @@ void SpeechSynthesis::GetVoices(
+   nsCOMPtr<nsIObserverService> obs = mozilla::services::GetObserverService();
+@@ -244,6 +246,7 @@ void SpeechSynthesis::GetVoices(
                                                   RFPTarget::SpeechSynthesis)) {
      return;
    }
@@ -27,15 +44,6 @@ index e6ce72941509966e4a0950afc502304231dad48d..4e6bb8d65c14b74a929cb1eb8ea27606
  
    nsresult rv = nsSynthVoiceRegistry::GetInstance()->GetVoiceCount(&voiceCount);
    if (NS_WARN_IF(NS_FAILED(rv))) {
-@@ -314,7 +318,7 @@ SpeechSynthesis::Observe(nsISupports* aSubject, const char* aTopic,
-         obs->RemoveObserver(this, "inner-window-destroyed");
-       }
-     }
--  } else if (strcmp(aTopic, "synth-voices-changed") == 0) {
-+  } else if (StealthVoicesChanged(aTopic, aData, strcmp(aTopic, "synth-voices-changed") == 0)) {  // STEALTH-HOOK(fingerprint/media/speech-voices)
-     LOG(LogLevel::Debug, ("SpeechSynthesis::onvoiceschanged"));
-     nsCOMPtr<nsPIDOMWindowInner> window = GetOwnerWindow();
-     nsCOMPtr<nsIDocShell> docShell = window ? window->GetDocShell() : nullptr;
 diff --git a/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp b/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp
 index c5aefb69c9a2005d1cbb1ac09bd14bd79bbaaa9f..2332141a0ea9554e2d6a1f93a46921edfb0a4119 100644
 --- a/dom/media/webspeech/synth/SpeechSynthesisVoice.cpp
