@@ -223,7 +223,7 @@
   "juggler/SimpleChannel.js": "f249ed8c2c87f5e00b29763c05758dc55924f263016cc327113150736055485d",
   "juggler/StealthCursor.js": "baa565e844d8350acca5895f4fd959454a2a06c2d396d9e51b68bb800dafd2be",
   "juggler/StrokeBirth.js": "436f0dce6e924adc022163b13ad8ce2c6c1ea5369708688680d3df018dc9485d",
-  "juggler/TargetRegistry.js": "19237b5d2ffc079a195f24d9a2d212cae9a77f745999e2a5a47944a34085495b",
+  "juggler/TargetRegistry.js": "6d8d5e58597f8b969714ca59ec7c2e6c47d9314f9a3896e831abc741167edfcc",
   "juggler/Trace.js": "21f6ca0c8b6281138fd49451bf6090c144aada56397253e80a62051683c7fb20",
   "juggler/bodytee/components.conf": "4dd3bc09eabacdd987823c452fd8454ac9d347b156a65666f8633885fe3004a2",
   "juggler/bodytee/moz.build": "705e22a8b8ebc32139ef22cbc70ea1f8c706abffd201f355ca21f66bc14f3159",

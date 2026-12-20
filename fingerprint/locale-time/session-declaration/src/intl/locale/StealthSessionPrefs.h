@@ -70,26 +70,6 @@ void ContainerTimezoneChanges(const nsACString& aBefore,
 // session's.
 void OrContainerTimezone(uint32_t aUserContextId, nsAString& aZone);
 
-// STEALTHFOX: the same for the LANGUAGE of a container. Juggler writes the
-// languages the contexts declare as the pref `stealthfox.locale.containers`:
-// `<userContextId>=<Accept-Language list>` entries separated by `|` ("7=de-DE,
-// de, en-US, en|17=ja-JP, ja"). The separator is `|` because an Accept-Language
-// list holds `,` and `;q=` and never `|`. The readers are those of the zone: a
-// top-level context with no field of its own, a worker born with no language
-// from its owner.
-//
-// ContainerLanguage is the function of a string, with the rules of
-// ContainerTimezone: true, with the list, when the map has an entry for exactly
-// that id (the first entry of an id wins), false and aLanguage untouched
-// otherwise; a malformed entry is skipped; the value is all that follows the
-// FIRST "=", so it may hold "=" and ";".
-bool ContainerLanguage(const nsACString& aMap, uint32_t aUserContextId,
-                       nsACString& aLanguage);
-// As OrSessionLanguage, with the container's entry first: aLanguage is kept
-// when it holds a value, else the pref's entry for aUserContextId, else the
-// session's.
-void OrContainerLanguage(uint32_t aUserContextId, nsACString& aLanguage);
-
 // The session's language as one tag, or empty.
 void SessionLanguageTag(nsACString& aTag);
 

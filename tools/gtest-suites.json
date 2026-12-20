@@ -89,11 +89,6 @@
   "linux_only": false
  },
  {
-  "suite": "StealthContainerLanguage",
-  "windows_only": false,
-  "linux_only": false
- },
- {
   "suite": "StealthContainerTimezone",
   "windows_only": false,
   "linux_only": false
