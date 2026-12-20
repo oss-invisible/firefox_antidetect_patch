@@ -1122,8 +1122,10 @@ TEST(StealthWindowGeometry, TheSecondPopupStaggersByTheScreensScale)
   const Cell cells[] = {
       {1.0f, {8, 85, 72, 31}, LayoutDeviceIntRect(0, 0, 1366, 720),
        LayoutDeviceIntPoint(26, 26)},
-      // No retail cell for these two: 22 x scale rounded (28 and 44) added
-      // to 4, as the cells at 1 and 1.5 show it is.
+      // No retail cell for these two (1.25 and 2.0): the offset is the
+      // kOffset = 22 CSS pixels of AppWindow::StaggerPosition
+      // (AppWindow.cpp:1354) x scale rounded (28 and 44) added to 4, as the
+      // cells at 1 and 1.5 show it is.
       {1.25f, {9, 106, 89, 38}, LayoutDeviceIntRect(0, 0, 1920, 1020),
        LayoutDeviceIntPoint(32, 32)},
       {1.5f, {11, 109, 106, 45}, LayoutDeviceIntRect(0, 0, 1600, 1128),

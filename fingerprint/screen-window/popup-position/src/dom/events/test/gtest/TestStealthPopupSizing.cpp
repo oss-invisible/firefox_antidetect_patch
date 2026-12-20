@@ -468,7 +468,10 @@ TEST(StealthPopupSizing, ThePopupSizesAtScale175AreTheWindowsOfCaptureR14)
     LayoutDeviceIntSize mWindow;   // native window_rect size
     LayoutDeviceIntSize mContent;  // native client_rect less the toolbar
     LayoutDeviceIntSize mInner;    // innerWidth x innerHeight
-    LayoutDeviceIntSize mWindowCss;  // the window as SizeOpenedWindow clamps it
+    // The window as SizeOpenedWindow clamps it (nsWindowWatcher.cpp:2299-2314
+    // and 2467-2489). Not a retail reading: no capture of r14 holds it, the
+    // column is those two Gecko formulas worked on the captured device sizes.
+    LayoutDeviceIntSize mWindowCss;
   };
   const Row rows[] = {
       {"width=500,height=400", Ask(500, 400), LayoutDeviceIntSize(906, 842),
@@ -512,7 +515,9 @@ TEST(StealthPopupSizing, ThePopupSizesAtScale175AreTheWindowsOfCaptureR14)
 // (34, 17) device pixels is win = 15 and 8 CSS pixels, so the spec is
 // (1181, 639); the window is R(1181 x 2.2222) x R(639 x 2.2222) = 2624x1420;
 // the stored size is win(2624 - 34) + 15 = 1166 + 15 and win(1420 - 17) + 8 =
-// 631 + 8: 1181x639 again at this scale.
+// 631 + 8: 1181x639 again at this scale. The frame {17, 1, 180, 75} is not a
+// retail capture either: it is `_frame(2.25)` of the core (invisible_core
+// constants.py:148-153), built from the core's window-frame functions.
 TEST(StealthPopupSizing, TheStoredWindowAtScale225IsTheFormulasValue)
 {
   const Scale scale = {2.25f, {17, 1, 180, 75}, CSSIntSize(1296, 702)};
