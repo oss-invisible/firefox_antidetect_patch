@@ -117,6 +117,27 @@
   value: ""
   mirror: always
 
+# STEALTHFOX: the language each container declares, written by Juggler
+# (BrowserContext.setLanguageOverride, juggler/TargetRegistry.js): one entry per
+# live context with a language of its own, as the zones above.
+#   value = entry *( "|" entry )     entry = userContextId "=" Accept-Language list
+# The decimal userContextId of the container (0 is the default one) and its list
+# as the page reads it ("ja-JP, ja"), in the order of the ids; a malformed entry
+# is skipped. The separator is "|" because a list holds "," and ";" itself.
+# Written as the DEFAULT value, never saved in prefs.js. Empty = no container has
+# a language of its own: every reading falls to the session's list
+# (juggler.locale.override). The readers are intl/locale/StealthSessionPrefs.h
+# (OrContainerLanguage: a worker born with no language from its owner) and the
+# callback of dom/workers/StealthContainerTimezone.cpp (the service workers alive
+# when the entry of their container changes: the field of a BrowsingContext does
+# not reach their process, a pref does).
+# Static, with a default, DataMutexString with a mirror: for the same reasons as
+# stealthfox.timezone.containers.
+- name: stealthfox.language.containers
+  type: DataMutexString
+  value: ""
+  mirror: always
+
 #---------------------------------------------------------------------------
 # Prefs starting with "zoom."
 #---------------------------------------------------------------------------

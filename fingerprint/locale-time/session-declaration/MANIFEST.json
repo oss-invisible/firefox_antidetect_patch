@@ -19,8 +19,8 @@
   "dom/base/StealthSessionDeclaration.cpp": "4f5d43cdb5d19868584affb2f6d528dee4f8c9ee76d6677abd306d52a4dd6df8",
   "dom/base/StealthSessionDeclaration.h": "4461060c23920bea3de6c206152a3bd4653e03e716302c1fce5380cc3541fa04",
   "dom/base/test/gtest/TestStealthDocumentLanguage.cpp": "5dca715e6b943758f19263fe8b960fcc48f3b7851a0338c4c6e7457b0b993e44",
-  "intl/locale/StealthSessionPrefs.cpp": "70caf02e161c4ddea54d573047d5337db95e3ad3b1414511cdf71fcd63977b8d",
-  "intl/locale/StealthSessionPrefs.h": "7caeaac3c92519f9a48c022a0f53d5b0571fc1bc286d5ba9c5bc8abc803e144c",
+  "intl/locale/StealthSessionPrefs.cpp": "1c289df2c14080f2e2c4e59151e28cb047a4249c841929b845e2ca0b7b40aa23",
+  "intl/locale/StealthSessionPrefs.h": "978fccec6ffd646c58fe1ac26315d66a26df29d6e881273ceb97f09bbf126da5",
   "intl/locale/tests/gtest/TestStealthSystemLocales.cpp": "f82520876b66f2e7c3a1b2f4758fe4f93b4b00f7db9da59c52aed55c7fe529ef"
  },
  "inventory": [

@@ -70,6 +70,29 @@ void ContainerTimezoneChanges(const nsACString& aBefore,
 // session's.
 void OrContainerTimezone(uint32_t aUserContextId, nsAString& aZone);
 
+// STEALTHFOX: the language of a CONTAINER, as the zone above. Juggler writes
+// the languages the contexts declare as the pref `stealthfox.language.containers`:
+// `<userContextId>=<Accept-Language list>` entries separated by `|`
+// ("7=ja-JP, ja|17=de-DE, de;q=0.9"), in the order of the ids, one entry per
+// live context with a language of its own. The pref is the one channel that
+// reaches every content process: the field of a BrowsingContext reaches only
+// the processes that hold the context, and a service worker is in another.
+//
+// ContainerLanguage: true, with the list, when the map has an entry for exactly
+// that id (the first entry of an id wins), false and aLanguage untouched
+// otherwise; a malformed entry (no "=", an id that is not a decimal number or
+// does not fit, an empty list) is skipped. ContainerLanguageChanges: the ids
+// whose entry differs between two maps (present in one only, or with another
+// list), each once, in the order of first appearance.
+// OrContainerLanguage: aLanguage is kept when it holds a value, else the pref's
+// entry for aUserContextId, else the session's.
+bool ContainerLanguage(const nsACString& aMap, uint32_t aUserContextId,
+                       nsACString& aLanguage);
+void ContainerLanguageChanges(const nsACString& aBefore,
+                              const nsACString& aAfter,
+                              nsTArray<uint32_t>& aChanged);
+void OrContainerLanguage(uint32_t aUserContextId, nsACString& aLanguage);
+
 // The session's language as one tag, or empty.
 void SessionLanguageTag(nsACString& aTag);
 

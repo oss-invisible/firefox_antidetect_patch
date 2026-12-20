@@ -11,6 +11,7 @@
 #include "mozilla/Mutex.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/StaticPtr.h"
+#include "mozilla/dom/Navigator.h"
 #include "mozilla/dom/WorkerPrivate.h"
 #include "mozilla/intl/StealthSessionPrefs.h"
 #include "nsString.h"
@@ -49,6 +50,43 @@ class StealthContainerTimezone {
       worker->UpdateTimezoneOverride(zone);
     }
   }
+
+  // The service workers of the containers in aChanged take the language of
+  // their container in aMap, or the session's when it has none, through the
+  // update the dedicated workers of a window go through
+  // (WorkerPrivate::UpdateLanguageOverride): the list they read, and the one
+  // `languagechange` they say (the scope of
+  // WorkerPrivate::UpdateLanguageOverrideInternal, which says none for a list
+  // that resolves to the same languages), come from the one place the window's
+  // and the other workers' come from: the language the context declares.
+  static void UpdateServiceWorkerLanguages(RuntimeService& aService,
+                                           const nsACString& aMap,
+                                           const nsTArray<uint32_t>& aChanged) {
+    AssertIsOnMainThread();
+    AutoTArray<WorkerPrivate*, 100> workers;
+    {
+      MutexAutoLock lock(aService.mMutex);
+      aService.AddAllTopLevelWorkersToArray(workers);
+    }
+    for (WorkerPrivate* worker : workers) {
+      if (!worker->IsServiceWorker()) {
+        continue;
+      }
+      const uint32_t userContextId =
+          worker->GetOriginAttributes().mUserContextId;
+      if (!aChanged.Contains(userContextId)) {
+        continue;
+      }
+      nsAutoCString language;
+      if (!intl::ContainerLanguage(aMap, userContextId, language)) {
+        intl::OrSessionLanguage(language);
+      }
+      nsTArray<nsString> resolved;
+      Navigator::GetAcceptLanguages(resolved,
+                                    language.IsEmpty() ? nullptr : &language);
+      worker->UpdateLanguageOverride(language, resolved);
+    }
+  }
 };
 
 // The map the callback saw last. Null until the call that registers it.
@@ -78,6 +116,32 @@ static void StealthContainerTimezonesChanged(const char* /* aPrefName */,
   }
 }
 
+// The map of languages the callback saw last. Null until the call that
+// registers it.
+static StaticAutoPtr<nsCString> sStealthContainerLanguagesSeen;
+
+static void StealthContainerLanguagesChanged(const char* /* aPrefName */,
+                                             void* /* aClosure */) {
+  AssertIsOnMainThread();
+  nsAutoCString now;
+  (void)Preferences::GetCString("stealthfox.language.containers", now);
+  if (!sStealthContainerLanguagesSeen) {
+    // The call that registers: nothing changed, and no worker needs it.
+    sStealthContainerLanguagesSeen = new nsCString(now);
+    return;
+  }
+  nsTArray<uint32_t> changed;
+  intl::ContainerLanguageChanges(*sStealthContainerLanguagesSeen, now, changed);
+  *sStealthContainerLanguagesSeen = now;
+  if (changed.IsEmpty()) {
+    return;
+  }
+  if (RuntimeService* runtime = RuntimeService::GetService()) {
+    StealthContainerTimezone::UpdateServiceWorkerLanguages(*runtime, now,
+                                                           changed);
+  }
+}
+
 void StealthRegisterContainerTimezone() {
   AssertIsOnMainThread();
   if (sStealthContainerZonesRegistered) {
@@ -86,6 +150,8 @@ void StealthRegisterContainerTimezone() {
   sStealthContainerZonesRegistered = true;
   (void)Preferences::RegisterCallbackAndCall(
       StealthContainerTimezonesChanged, "stealthfox.timezone.containers");
+  (void)Preferences::RegisterCallbackAndCall(
+      StealthContainerLanguagesChanged, "stealthfox.language.containers");
 }
 
 void StealthUnregisterContainerTimezone() {
@@ -97,6 +163,9 @@ void StealthUnregisterContainerTimezone() {
   (void)Preferences::UnregisterCallback(StealthContainerTimezonesChanged,
                                         "stealthfox.timezone.containers");
   sStealthContainerZonesSeen = nullptr;
+  (void)Preferences::UnregisterCallback(StealthContainerLanguagesChanged,
+                                        "stealthfox.language.containers");
+  sStealthContainerLanguagesSeen = nullptr;
 }
 
 }  // namespace mozilla::dom::workerinternals

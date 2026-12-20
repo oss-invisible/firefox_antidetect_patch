@@ -32,7 +32,8 @@ void OrSessionTimezone(nsAString& aZone) {
   }
 }
 
-// One entry of the containers' zones: "<userContextId>=<IANA zone>".
+// One entry of the containers' zones, "<userContextId>=<IANA zone>", or of
+// their languages, "<userContextId>=<Accept-Language list>".
 struct ContainerZone {
   uint32_t mUserContextId;
   nsCString mZone;
@@ -59,9 +60,11 @@ static bool ParseUserContextId(const nsACString& aKey, uint32_t* aId) {
 }
 
 // The well-formed entries of the map, in order, the first entry of an id only.
-static void ParseContainerZones(const nsACString& aMap,
-                                nsTArray<ContainerZone>& aEntries) {
-  nsCCharSeparatedTokenizer entries(aMap, ';');
+// The zones' entries are separated by ';', the languages' by '|': a list of
+// languages holds ',' and ';' (q-values) itself.
+static void ParseContainerEntries(const nsACString& aMap, char aSeparator,
+                                  nsTArray<ContainerZone>& aEntries) {
+  nsCCharSeparatedTokenizer entries(aMap, aSeparator);
   while (entries.hasMoreTokens()) {
     const nsDependentCSubstring entry(entries.nextToken());
     const int32_t equals = entry.FindChar('=');
@@ -83,6 +86,11 @@ static void ParseContainerZones(const nsACString& aMap,
   }
 }
 
+static void ParseContainerZones(const nsACString& aMap,
+                                nsTArray<ContainerZone>& aEntries) {
+  ParseContainerEntries(aMap, ';', aEntries);
+}
+
 bool ContainerTimezone(const nsACString& aMap, uint32_t aUserContextId,
                        nsAString& aZone) {
   nsTArray<ContainerZone> entries;
@@ -96,14 +104,16 @@ bool ContainerTimezone(const nsACString& aMap, uint32_t aUserContextId,
   return false;
 }
 
-void ContainerTimezoneChanges(const nsACString& aBefore,
-                              const nsACString& aAfter,
-                              nsTArray<uint32_t>& aChanged) {
+// The ids whose entry differs between two maps whose entries are separated by
+// aSeparator.
+static void ContainerEntryChanges(const nsACString& aBefore,
+                                  const nsACString& aAfter, char aSeparator,
+                                  nsTArray<uint32_t>& aChanged) {
   aChanged.Clear();
   nsTArray<ContainerZone> before;
   nsTArray<ContainerZone> after;
-  ParseContainerZones(aBefore, before);
-  ParseContainerZones(aAfter, after);
+  ParseContainerEntries(aBefore, aSeparator, before);
+  ParseContainerEntries(aAfter, aSeparator, after);
   for (const ContainerZone& entry : before) {
     const ContainerZone* now = nullptr;
     for (const ContainerZone& candidate : after) {
@@ -128,12 +138,45 @@ void ContainerTimezoneChanges(const nsACString& aBefore,
   }
 }
 
+void ContainerTimezoneChanges(const nsACString& aBefore,
+                              const nsACString& aAfter,
+                              nsTArray<uint32_t>& aChanged) {
+  ContainerEntryChanges(aBefore, aAfter, ';', aChanged);
+}
+
+void ContainerLanguageChanges(const nsACString& aBefore,
+                              const nsACString& aAfter,
+                              nsTArray<uint32_t>& aChanged) {
+  ContainerEntryChanges(aBefore, aAfter, '|', aChanged);
+}
+
 void OrContainerTimezone(uint32_t aUserContextId, nsAString& aZone) {
   if (aZone.IsEmpty()) {
     auto declared = StaticPrefs::stealthfox_timezone_containers();
     ContainerTimezone(*declared, aUserContextId, aZone);
   }
   OrSessionTimezone(aZone);
+}
+
+bool ContainerLanguage(const nsACString& aMap, uint32_t aUserContextId,
+                       nsACString& aLanguage) {
+  nsTArray<ContainerZone> entries;
+  ParseContainerEntries(aMap, '|', entries);
+  for (const ContainerZone& entry : entries) {
+    if (entry.mUserContextId == aUserContextId) {
+      aLanguage = entry.mZone;
+      return true;
+    }
+  }
+  return false;
+}
+
+void OrContainerLanguage(uint32_t aUserContextId, nsACString& aLanguage) {
+  if (aLanguage.IsEmpty()) {
+    auto declared = StaticPrefs::stealthfox_language_containers();
+    ContainerLanguage(*declared, aUserContextId, aLanguage);
+  }
+  OrSessionLanguage(aLanguage);
 }
 
 void SessionLanguageTag(nsACString& aTag) {

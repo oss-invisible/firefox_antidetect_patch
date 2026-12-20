@@ -1554,6 +1554,30 @@ function writeContainerTimezones(registry) {
     Services.prefs.getDefaultBranch('').setStringPref('stealthfox.timezone.containers', value);
 }
 
+// The language each live context declares, for the pref `stealthfox.language.containers`: "<userContextId>=<list>"
+// entries separated by "|" (a list holds "," and ";" itself), in the order of the ids; a context that never asked has no
+// entry. The default context is the container 0.
+function containerLanguages(registry) {
+  const entries = [];
+  for (const context of registry._browserContextIdToBrowserContext.values()) {
+    if (context.languageOverride)
+      entries.push([context.userContextId, context.languageOverride]);
+  }
+  entries.sort((a, b) => a[0] - b[0]);
+  return entries.map(([userContextId, list]) => userContextId + '=' + list).join('|');
+}
+
+// The pref `stealthfox.language.containers` is what the engine reads for a service worker, whose process holds no
+// BrowsingContext of its container and so never sees the field: born with no page of its container open, it takes the
+// container's entry (StealthSessionPrefs.h, OrContainerLanguage); alive, its callback moves it when the entry changes
+// (dom/workers/StealthContainerTimezone.cpp). Written after the pages are updated, and only when the value changes, as
+// the zones are. Written as the DEFAULT value, which is not saved in prefs.js.
+function writeContainerLanguages(registry) {
+  const value = containerLanguages(registry);
+  if (Services.prefs.getStringPref('stealthfox.language.containers', '') !== value)
+    Services.prefs.getDefaultBranch('').setStringPref('stealthfox.language.containers', value);
+}
+
 class BrowserContext {
   constructor(registry, browserContextId, removeOnDetach) {
     this._registry = registry;
@@ -1815,6 +1839,7 @@ class BrowserContext {
       : locale;
     for (const page of this.pages)
       page.updateLanguageOverride();
+    writeContainerLanguages(this._registry);
   }
 
   // An IANA zone ("America/Phoenix"). Clearing goes back to the session's

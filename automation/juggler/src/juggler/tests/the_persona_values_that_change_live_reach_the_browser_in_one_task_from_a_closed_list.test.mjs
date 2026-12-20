@@ -49,6 +49,7 @@ const { Helper } = load('Helper.js', {
 // The user values of a pref branch, and the order of the writes (`fail` names a pref whose write throws).
 function fakePrefs(initial = {}) {
   const user = new Map(Object.entries(initial));
+  const defaults = new Map();
   const log = [];
   const state = { fail: null };
   const need = name => {
@@ -63,15 +64,16 @@ function fakePrefs(initial = {}) {
     user.set(name, v);
   };
   return {
-    user, log, state,
+    user, defaults, log, state,
     prefHasUserValue: name => user.has(name),
     getIntPref: need, getBoolPref: need,
     // Like Services.prefs: the fallback answers when nothing has a value.
     getStringPref: (name, fallback) => user.has(name) || fallback === undefined ? need(name) : fallback,
     setIntPref: write, setBoolPref: write, setStringPref: write,
     clearUserPref: name => { log.push(['clear', name]); user.delete(name); },
-    // writeContainerTimezones (TargetRegistry.js) writes the zones of the contexts as a default value.
-    getDefaultBranch: () => ({ setStringPref() {} }),
+    // writeContainerTimezones and writeContainerLanguages (TargetRegistry.js) write the zones and the languages of the
+    // contexts as a default value.
+    getDefaultBranch: () => ({ setStringPref: (name, v) => { defaults.set(name, v); } }),
   };
 }
 
@@ -190,6 +192,18 @@ test('the time zone, the languages of the contexts and the twelve prefs change i
     assert.equal(prefs.user.get(name), value, name);
 });
 
+test('the language of a context is written as the pref the service workers follow, a default value, one entry per context that asked', async () => {
+  const { prefs, send } = session();
+  assert.equal(prefs.defaults.get('stealthfox.language.containers'), undefined, 'nothing before a language is asked');
+  // The service workers live in a process that holds no BrowsingContext of their container: the field never reaches them,
+  // a pref does (dom/workers/StealthContainerTimezone.cpp follows it). The userContextIds of the two contexts are 10 and 11.
+  await send({ contexts: [{ browserContextId: 'ctx-1', locale: 'ja-JP, ja;q=0.9' }, { browserContextId: 'ctx-2', timezoneId: 'America/Phoenix' }], prefs: {} });
+  assert.equal(prefs.defaults.get('stealthfox.language.containers'), '10=ja-JP, ja;q=0.9', 'a context that asked for no language has no entry');
+  await send({ contexts: [{ browserContextId: 'ctx-2', locale: 'de-DE, de' }], prefs: {} });
+  assert.equal(prefs.defaults.get('stealthfox.language.containers'), '10=ja-JP, ja;q=0.9|11=de-DE, de', 'entries by id, separated by |');
+  assert.equal(prefs.user.has('stealthfox.language.containers'), false, 'a default value: a profile never saves it');
+});
+
 test('the prefs come first, in the order of the table, then the fields of the contexts', async () => {
   const { clock, send } = session();
   await send({ contexts: [{ browserContextId: 'ctx-1', timezoneId: 'Asia/Tokyo', locale: NEW['intl.accept_languages'] }], prefs: NEW });
@@ -229,7 +243,7 @@ test('every other zoom.stealth.* pref of the engine, and the other values that s
   const others = ['zoom.stealth.webgl.renderer', 'zoom.stealth.webgl.vendor', 'zoom.stealth.webgl.int_params',
     'ui.invertedColors', 'ui.useAccessibilityTheme', 'ui.systemUsesDarkTheme', 'ui.textScaleFactor', 'ui.useOverlayScrollbars', 'ui.systemScrollbarSize',
     'ui.font.menu', 'ui.font.menu.size', 'widget.non-native-theme.scrollbar.style', 'font.size.monospace.x-western', 'layout.css.devPixelsPerPx',
-    'network.proxy.type', 'stealthfox.timezone.containers', 'general.useragent.override', 'media.av1.enabled', 'layout.frame_rate'];
+    'network.proxy.type', 'stealthfox.timezone.containers', 'stealthfox.language.containers', 'general.useragent.override', 'media.av1.enabled', 'layout.frame_rate'];
   const { prefs, first, fieldLog, clock, send } = session();
   for (const name of [...new Set([...fixed, ...others])]) {
     await assert.rejects(send({
