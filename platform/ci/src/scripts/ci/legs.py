@@ -24,7 +24,7 @@ VERSION_DISPLAY = ROOT / "browser" / "config" / "version_display.txt"
 class Leg:
     leg: str
     # The managed runner the leg's job runs on: one VM per leg and one job per VM, sudo available, Ubuntu 24.04 (the suffix fixes the image, and the
-    # image is the one the py-deps wheelhouses are resolved on), 30 vCPU, 120 GB of RAM and 400 GB of disk (Ubicloud's premium runner type, read 2026-12-11).
+    # image is the one the py-deps wheelhouses are resolved on), 60 vCPU and 600 GB of disk (Ubicloud's standard-60 runner type, read 2026-12-21; its RAM is read from the job's memory log).
     runner: str
     family: str          # linux | win: how the leg packages
     rust_target: str
@@ -43,10 +43,10 @@ class Leg:
         return "firefox-%s-stealth-%s-%s.%s" % (version, os_name, arch, ext)
 
 
-# One runner type for both legs: they compile the same tree with the same toolchains and need the same machine. The premium family (AMD Ryzen 9 7950X3D, 120 GB of RAM):
-# config/github_runner_labels.yml of github.com/ubicloud/ubicloud, line 40, says 30 vCPU, storage_size_gib 400 and the image github-ubuntu-2404 for this label; `ubicloud-premium-30`
-# is an alias of it (line 30) that follows the default image, and the `-ubuntu-2404` suffix fixes it; the processor and the memory are on ubicloud.com/docs/about/pricing.md.
-RUNNER = "ubicloud-premium-30-ubuntu-2404"
+# One runner type for both legs: they compile the same tree with the same toolchains and need the same machine. The standard family, 60 vCPU: the premium family (Ryzen 9 7950X3D) stops at 30 vCPU:
+# config/github_runner_labels.yml of github.com/ubicloud/ubicloud says 60 vCPU, storage_size_gib 600 for `ubicloud-standard-60-ubuntu-2404` (the `-ubuntu-2404` suffix fixes the image; `ubicloud-standard-60` is its alias).
+# A trial of the run `ci77-build-runner`: it enters the line only if it takes fewer minutes and not more money than ubicloud-premium-30-ubuntu-2404.
+RUNNER = "ubicloud-standard-60-ubuntu-2404"
 
 LEGS = (
     Leg("linux-x86_64", RUNNER, "linux", "x86_64-unknown-linux-gnu",

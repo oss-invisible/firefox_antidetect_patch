@@ -233,7 +233,7 @@
   "scripts/ci/leg_memcap.sh": "5be4b0f74910cb99b920f4475999d4df843f91959729745a91f8bf7af5a4c6d9",
   "scripts/ci/leg_shell.sh": "4777f330f2fff18ed00fe294a51707c3c53c263444282ff88e934514a6762764",
   "scripts/ci/leg_toolchain.sh": "24e4d5084cd6614c5ae2988edb836bf7c8b9ee34e93386a8757065aecc0556cf",
-  "scripts/ci/legs.py": "0ed3ebd443b8e8ac1b99006d62e524bc970454b513ce1878dbd308f3f48bd098",
+  "scripts/ci/legs.py": "846796dfa7159ea8e152e71be2fd3e05fec9f19eb3411af665b850e5c025c463",
   "scripts/ci/link_pin.py": "54ce89aa27f4347d30ee25802afe19bdf3bd58a1a44aac4fc5bc3144d4b615c2",
   "scripts/ci/linker_shim.py": "390310f0b889594aaa7042a698161697b1dbee3a320d3915dbbb4a75d4331d90",
   "scripts/ci/locks/core-checks.in": "71649b440f21d4f34bd2e88194e0f1bbe787e18e28a6148e11a994c541d7234c",
