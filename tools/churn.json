@@ -4521,6 +4521,62 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/webgl/multisample|dom/canvas/WebGLContextState.cpp||23f8de60f2c2",
+   "folder": "fingerprint/webgl/multisample",
+   "file": "dom/canvas/WebGLContextState.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/multisample|dom/canvas/WebGLContextState.cpp|Maybe<double> WebGLContext::GetParameter(const GLenum pname) {|8c26e6de64b0",
+   "folder": "fingerprint/webgl/multisample",
+   "file": "dom/canvas/WebGLContextState.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/multisample|dom/canvas/WebGLFormats.h||23f8de60f2c2",
+   "folder": "fingerprint/webgl/multisample",
+   "file": "dom/canvas/WebGLFormats.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/multisample|dom/canvas/WebGLFormats.h|struct FormatUsageInfo {|ae5388c4e78a",
+   "folder": "fingerprint/webgl/multisample",
+   "file": "dom/canvas/WebGLFormats.h",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/multisample|dom/canvas/WebGLRenderbuffer.cpp||23f8de60f2c2",
+   "folder": "fingerprint/webgl/multisample",
+   "file": "dom/canvas/WebGLRenderbuffer.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/multisample|dom/canvas/WebGLRenderbuffer.cpp|static GLenum DoRenderbufferStorageMaybeMultisample(gl::GLContext* gl,|ba98edf8d6a4",
+   "folder": "fingerprint/webgl/multisample",
+   "file": "dom/canvas/WebGLRenderbuffer.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/multisample|dom/canvas/WebGLRenderbuffer.cpp|void WebGLRenderbuffer::DoFramebufferRenderbuffer(|3e85b4c5dabe",
+   "folder": "fingerprint/webgl/multisample",
+   "file": "dom/canvas/WebGLRenderbuffer.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/webgl/multisample|gfx/gl/GLContext.cpp||ee536cad7aff",
    "folder": "fingerprint/webgl/multisample",
    "file": "gfx/gl/GLContext.cpp",
@@ -4545,15 +4601,33 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgl/multisample|gfx/gl/GLContext.h|class GLContext : public GenericAtomicRefCounted, public SupportsWeakPtr {|7d4e7e2aacd4",
+   "key": "H|fingerprint/webgl/multisample|gfx/gl/GLContext.h||23f8de60f2c2",
    "folder": "fingerprint/webgl/multisample",
    "file": "gfx/gl/GLContext.h",
    "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/webgl/multisample|gfx/gl/GLContext.h|class GLContext : public GenericAtomicRefCounted, public SupportsWeakPtr {|7d4e7e2aacd4",
+   "folder": "fingerprint/webgl/multisample",
+   "file": "gfx/gl/GLContext.h",
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
   {
-   "key": "H|fingerprint/webgl/multisample|gfx/gl/gtest/moz.build|include(\"/ipc/chromium/chromium-config.mozbuild\")|d7e3b4bf15d4",
+   "key": "H|fingerprint/webgl/multisample|gfx/gl/GLContext.h|class GLContext : public GenericAtomicRefCounted, public SupportsWeakPtr {|923d6664e9de",
+   "folder": "fingerprint/webgl/multisample",
+   "file": "gfx/gl/GLContext.h",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/multisample|gfx/gl/gtest/moz.build|include(\"/ipc/chromium/chromium-config.mozbuild\")|0d4b8619ec1e",
    "folder": "fingerprint/webgl/multisample",
    "file": "gfx/gl/gtest/moz.build",
    "hunk": 1,
@@ -4563,10 +4637,18 @@
    ]
   },
   {
-   "key": "H|fingerprint/webgl/multisample|gfx/gl/moz.build|UNIFIED_SOURCES += [|9d68ea04bfad",
+   "key": "H|fingerprint/webgl/multisample|gfx/gl/moz.build|EXPORTS += [|95d1af65450b",
    "folder": "fingerprint/webgl/multisample",
    "file": "gfx/gl/moz.build",
    "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/multisample|gfx/gl/moz.build|UNIFIED_SOURCES += [|9e0b2b2d7ce2",
+   "folder": "fingerprint/webgl/multisample",
+   "file": "gfx/gl/moz.build",
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
