@@ -204,7 +204,7 @@
   "scripts/ci/cargo_oracles.py": "82901f19cafda92d9f57c6c9969bc5c194b859cd3e4933d75797b1c87414804e",
   "scripts/ci/export_commit_names.py": "e4683dda46be27e49cbfa182f70f1e915d248e5a1c43a98f8f26799fece48e4a",
   "scripts/ci/fetch_closed.py": "1f0ae71535b3f681e06538eaad4941c922aab656385293f5b6cace760989b767",
-  "scripts/ci/floors.json": "a87c3ddcf691f87476dfd94b7e3a6367f6d161561d081fcb520ff30539316db6",
+  "scripts/ci/floors.json": "842607aeca7ccf9cf2d9522b9258e4064b2d0982374ee500d834517410d0ef6a",
   "scripts/ci/floors_judge.py": "8216ffd0f80747adcfc505c68031f345f0703b0f656b06c68e79064dd07d8564",
   "scripts/ci/gate_legs.py": "0f99d02cc69097096c40f861cfc8607c25c476e9f356d5b3ccd25196619bd25d",
   "scripts/ci/gh_expr.py": "57cc84bf4bff729b2dabee90d0f545bd1a6dfe2cb8e27bf058e2aef940fbf67a",
