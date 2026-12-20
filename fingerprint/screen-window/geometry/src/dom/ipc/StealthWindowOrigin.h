@@ -97,8 +97,7 @@ struct StealthWindowOrigin {
   // chrome offset. Nothing() with the engine off.
   static Maybe<gfx::StealthDeclaredDimensions> DeclaredDimensions(
       BrowserParent* aParent) {
-    return gfx::StealthDeclaredWindowDimensionsNow(aParent->mDefaultScale,
-                                                   StateOf(aParent));
+    return gfx::StealthDeclaredWindowDimensionsNow(StateOf(aParent));
   }
 
   // aReal (what Mozilla built from the real window) with the window rect, the
@@ -110,6 +109,9 @@ struct StealthWindowOrigin {
     if (declared.isNothing()) {
       return aReal;
     }
+    // The widget's own scale both ways, as BrowserParent::GetDimensionInfo
+    // divides by it and BrowserChild::GetOuterRect multiplies by it: the
+    // device rect comes out as it went in, whatever the scale is.
     const CSSRect unscaledRect = declared->mRect / aParent->mDefaultScale;
     return DimensionInfo(unscaledRect, aReal.size(), declared->mClientOffset,
                          declared->mChromeOffset);
@@ -195,7 +197,7 @@ struct StealthWindowOrigin {
       // popup's declared outer size follows it: it grows by what the inner size
       // grows by, and keeps its declared frame.
       const Maybe<gfx::StealthDeclaredDimensions> declaredNow =
-          gfx::StealthDeclaredWindowDimensionsNow(top->mDefaultScale, state);
+          gfx::StealthDeclaredWindowDimensionsNow(state);
       if (declaredNow && state.mPopup) {
         const gfx::StealthOuterRequest innerAsked{
             Nothing(), Nothing(), ValueOf(aRequest.mWidth),
@@ -212,7 +214,7 @@ struct StealthWindowOrigin {
       return std::move(aRequest);
     }
     const Maybe<gfx::StealthDeclaredDimensions> declared =
-        gfx::StealthDeclaredWindowDimensionsNow(top->mDefaultScale, state);
+        gfx::StealthDeclaredWindowDimensionsNow(state);
     if (declared.isNothing()) {
       return std::move(aRequest);
     }

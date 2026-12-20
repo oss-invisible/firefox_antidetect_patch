@@ -455,8 +455,9 @@ bool StealthPopupOpensMaximized(const StealthPopupRequest& aRequest);
  * The base is the markup's position, staggered and constrained; an axis the
  * page gave replaces it; then the clamp of SizeOpenedWindow keeps the window
  * inside the work area, on both axes, with the window's size as Firefox
- * computes it: round((max(100, height) + chrome) * scale), the 100 only when
- * the page gave a size.
+ * computes it: the CSS size (max(100, height) + chrome, the 100 only when the
+ * page gave a size, as it is before the work area cuts it) times the screen's
+ * nominal scale, rounded (nsWindowWatcher.cpp:2430-2433).
  */
 LayoutDeviceIntPoint StealthDeclaredPopupPosition(
     const StealthPopupRequest& aRequest, const StealthWindowFrame& aFrame,
@@ -487,24 +488,36 @@ LayoutDeviceIntSize StealthDeclaredPopupOuterSize(
  * real sequence that the headless widget runs on the declared screen and
  * frame, so a gtest can pin it to retail's cells (Firefox 159 on Windows 11).
  *
- *   R(x) = floor(x + 0.5); css(d) = R(d * apd / 60), apd = app units per
- *   device pixel at the scale.
+ *   R(x) = floor(x + 0.5); apd = app units per device pixel at the nominal
+ *   scale s, round(60 / s); the scale a window is sized at is L = 60 / apd, not
+ *   s (nsIBaseWindow::UnscaledDevicePixelsPerCSSPixel). css(d) = R(d * apd /
+ *   60), what a page reads of a device size; win(d) = R(d / L), what Mozilla's
+ *   window code makes of one (AppWindow, nsWindowWatcher).
  *   spec: the window's outer size in CSS pixels when it is born: the stored
  *     outer size of the main window (StealthStoredWindowOuterSize).
- *   W0 = R(min(spec, avail) * scale), the born window, device pixels.
+ *   W0 = R(min(spec, avail) * L), the born window, device pixels.
  *   C0 = W0 - NC - T, the content it had (T is the popup's toolbar height, on
  *     the height only).
- *   ch = css(W0) - css(C0), the chrome in CSS pixels, on an axis the page asked.
- *   The asked size A (CSS pixels, at least 100) is at most avail - ch.
- *   Both axes asked: E = R(css(C0) * scale), window = W0 + R(A * scale) - E,
- *     content = R(A * scale) + C0 - E (device pixels).
- *   One axis asked: window = R((A + ch) * scale) on it; the other keeps W0.
+ *   E = R(css(C0) * L), the content as the element's client size gives it back.
+ *   ch = win(W0) - win(E), the chrome in CSS pixels, on an axis the page asked.
+ *   The asked size A (CSS pixels, at least 100) is cut when A + ch is more than
+ *     the work area over the nominal scale (device avail / s, not rounded) to
+ *     the whole number of that less ch; the position clamp reads A + ch before
+ *     the cut (StealthPopupSizing::mWindowCss).
+ *   Both axes asked: window = W0 + R(A * L) - E, content = R(A * L) + C0 - E
+ *     (device pixels).
+ *   One axis asked: window = R((A + ch) * L) on it; the other keeps W0.
  *   Neither asked: the window stays W0.
  */
 struct StealthPopupSizingInput {
+  // The nominal scale (layout.css.devPixelsPerPx); the scale a window is sized
+  // at comes from it (see above).
   float mScale = 1.0f;
   // screen.availWidth/availHeight, CSS pixels (integers, as nsScreen answers).
   CSSIntSize mAvailCss;
+  // The work area, device pixels: SizeOpenedWindow cuts a window by it over
+  // the nominal scale, not by the CSS pixels a page reads.
+  LayoutDeviceIntSize mAvailDevice;
   // Window minus client area, device pixels (StealthDeclaredClientToWindowMargin).
   LayoutDeviceIntSize mNonClient;
   // Client area minus content, device pixels (the popup's toolbar: height only).
@@ -517,6 +530,10 @@ struct StealthPopupSizing {
   // The outer window and its content, device pixels.
   LayoutDeviceIntSize mWindow;
   LayoutDeviceIntSize mContent;
+  // The window in CSS pixels as SizeOpenedWindow keeps it for the position
+  // clamp: the asked size plus the chrome before the work area cuts it, and on
+  // an axis not asked the born window.
+  CSSIntSize mWindowCss;
 };
 
 // The inner size the page asked for in window.open's features, CSS pixels.
@@ -530,7 +547,7 @@ StealthPopupSizing StealthPopupWindowSize(const StealthPopupSizingInput& aInput,
                                           const StealthPopupAsk& aAsk);
 
 // The outer size, CSS pixels, that browser-init sizes a window to: the
-// browser-init attribute (client size) plus R(NC / scale) on each axis.
+// browser-init attribute (client size) plus win(NC) on each axis.
 CSSIntSize StealthFreshPopupSpec(const CSSIntSize& aAttribute,
                                  const LayoutDeviceIntSize& aNonClient,
                                  float aScale);
@@ -540,17 +557,19 @@ CSSIntSize StealthFreshPopupSpec(const CSSIntSize& aAttribute,
  * (AppWindow::MaybeSavePersistentPositionAndSize 500 ms after the maximize:
  * the restored size, which is the window browser-init sized before it was
  * maximized) and that every new window reads back: the fresh profile's
- * attribute (StealthFreshProfileSize on the work area aAvailCss) plus R(NC /
- * scale) is the outer size the window is sized to, in device pixels
- * R(spec * scale), and the stored value is that window less the non-client
- * area aNonClient (the main window's: StealthDeclaredClientToWindowMargin with
- * a custom titlebar), turned into CSS pixels the way Firefox does (nsPresContext
- * app units), plus R(NC / scale) again:
+ * attribute (StealthFreshProfileSize on the work area aAvailCss) plus win(NC)
+ * is the outer size the window is sized to, in device pixels R(spec * L), and
+ * the stored value is that window less the non-client area aNonClient (the
+ * main window's: StealthDeclaredClientToWindowMargin with a custom titlebar),
+ * turned into CSS pixels by the window code (AppWindow.cpp:1954), plus
+ * win(NC) again (L and win are in StealthPopupSizingInput):
  *
- *   S = css(R((attr + R(NC / s)) * s) - NC) + R(NC / s)
+ *   S = win(R((attr + win(NC)) * L) - NC) + win(NC)
  *
  * Measured on retail Firefox 159 on Windows 11: 1296x936 at scale 1, 1294x741
- * at 1.25, 1168x611 at 1.5 and 733x504 at 2 (a 1600x1200 device screen).
+ * at 1.25, 1168x611 at 1.5 and 733x504 at 2 (a 1600x1200 device screen). At
+ * 1.75 (the same screen, work area 1600x1116) S is 831x575, and a popup is
+ * born as a 1466x1015 window, as capture r14 (cell a, popup_sizes) measures.
  */
 CSSIntSize StealthStoredWindowOuterSize(const CSSIntSize& aAvailCss,
                                         const LayoutDeviceIntSize& aNonClient,
@@ -573,7 +592,9 @@ struct StealthStoredWindow {
 };
 Maybe<StealthStoredWindow> StealthStoredMainWindow();
 
-// What the page reads of a device size: R(device / scale), CSS pixels.
+// What the page reads of a device size, CSS pixels: R(device * apd / 60), apd
+// the app units per device pixel at aScale (nsDeviceContext, as
+// CSSIntRect::FromAppUnitsRounded); at 1.75 apd is 34, so 1600 reads 907.
 int32_t StealthCssOfDevice(int32_t aDevice, float aScale);
 
 /**
@@ -654,11 +675,12 @@ StealthDeclaredDimensions StealthDeclaredWindowDimensions(
 
 /**
  * StealthDeclaredWindowDimensions with the declared frame, maximized window
- * and screen of the prefs, for a window of scale aScale. Nothing() when the
- * engine is off.
+ * and screen of the prefs; the screen is the declared one in device pixels
+ * (StealthDeclaredScreenDeviceRect), never the CSS screen times a scale.
+ * Nothing() when the engine is off.
  */
 Maybe<StealthDeclaredDimensions> StealthDeclaredWindowDimensionsNow(
-    const CSSToLayoutDeviceScale& aScale, const StealthDeclaredWindowState& aState);
+    const StealthDeclaredWindowState& aState);
 
 /**
  * A window.moveTo/moveBy/resizeTo/resizeBy request, in declared space, as the
@@ -727,24 +749,6 @@ Maybe<LayoutDeviceIntPoint> StealthRequestedPosition(
  * measurement.
  */
 int32_t StealthDeclaredPixelDepth();
-
-/**
- * The screen the persona declares, in CSS pixels: {0, 0, width, height} from
- * zoom.stealth.screen.width/height (set by the core at launch), or
- * Nothing() when either is not above zero and the caller carries on as stock
- * Firefox.
- *
- * What a page reads as screen.width/height, screen.availWidth/availHeight and
- * (device-width) is not this: Mozilla's own code computes it from the Screen
- * objects, which are the declared screen (widget/StealthDeclaredScreen). This
- * is the declared screen in CSS pixels for the callers that need that size
- * where no Screen is at hand: the fullscreen rectangle and the declared window
- * dimensions.
- *
- * Deliberately NOT gated through StealthAssertDeclarationsComplete, as the old
- * inline code in nsScreen::GetRect never was.
- */
-Maybe<CSSIntRect> StealthDeclaredScreenRect();
 
 }  // namespace gfx
 }  // namespace mozilla
