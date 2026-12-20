@@ -1098,7 +1098,7 @@ jobs:
           # THE DUAL-STACK NETWORK MATRIX (tests/test_dualstack_matrix_e2e.py of the wrapper): our browser, this candidate's, and RETAIL Firefox 159 read the same cells in the same
           # lab, and the verdict is "the same outcome as retail" or a difference declared in the wrapper's tests/gates/dualstack_known_differences.json. The file is split by
           # DUALSTACK_PART (i/n). Linux: four legs of two parts each, eight parts in all (the parts 2*i-1 and 2*i of leg i, two root processes at the same time on the machine, each with
-          # a lab of its own: network namespaces, `ip netns`, `nft`, a prefix of its own, d1 and d2; the engine and the retail build under /opt, where root reads them). Windows: three
+          # a lab of its own: network namespaces, `ip netns`, `nft`, a prefix of its own, d1 and d2; the engine and the retail build under /opt, where root reads them). Windows: six
           # legs of one part each (administrator: a loopback adapter, a name-resolution policy rule), alone on the machine. A leg is a quarter of an hour at most (timeout 15). The
           # retail build is the stock twin's (the run's py-deps-gate house, verified again by the leg); Windows is on windows-latest, where retail reads Windows 11 from the host as ours declares it.
           - { suite: wrapper.e2e.dualstack.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
@@ -1108,6 +1108,9 @@ jobs:
           - { suite: wrapper.e2e.dualstack.windows.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.windows.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.windows.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.5, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.6, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
     steps:
       - name: Checkout wrapper (its tests, ci/required-suites.json and scripts/ci_verdict.py)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -1179,7 +1182,7 @@ jobs:
           "$PY" -c "import json,os; rows = [r for r in json.load(open('ci/required-suites.json', encoding='utf-8')) if r.get('id') == os.environ['SUITE']]; open(os.environ['GITHUB_ENV'], 'a').write('STOCK_FIREFOX=%d\n' % (1 if rows and rows[0].get('stock_firefox') is True else 0))"
       # THE DUAL-STACK ROWS' ENVIRONMENT, for the steps below that read DUALSTACK=1 (a leg whose suite the list does not have yet sets nothing, and none of them runs).
       # N is the number of rows of the leg's system in the wrapper's ci/required-suites.json, counted by the step, so the leg never writes the number of parts by hand.
-      # A Windows leg is one part, i/N (i is the last field of the id of the row): today .windows.1 to .3 are 1/3 to 3/3. A Linux leg runs TWO parts at the same time, one per prefix of
+      # A Windows leg is one part, i/N (i is the last field of the id of the row): today .windows.1 to .6 are 1/3 to 3/3. A Linux leg runs TWO parts at the same time, one per prefix of
       # DUALSTACK_PREFIXES (d1 and d2, each a lab of its own), out of 2*N: leg i runs the parts 2*i-1 and 2*i (DUALSTACK_LEG_PARTS), so the rows .linux.1 to .4 are the parts 1 to 8 of 8,
       # each once (the wrapper's e2e.yml job e2e-dualstack-linux, `pair` and DUALSTACK_PARTS, as it counts them). Also written: the folder of the report (a folder of the runner's temp,
       # never result/: the completeness judge reads every JSON there as a verdict) and the wrapper MAIN's file of known differences, which the test compares the checkout's file
