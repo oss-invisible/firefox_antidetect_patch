@@ -28,6 +28,7 @@
 #include "NullHttpTransaction.h"
 #include "SpeculativeTransaction.h"
 #include "StealthConnectTarget.h"
+#include "StealthConnectTestKit.h"
 #include "StealthTunnelSpeculation.h"
 #include "mozilla/Components.h"
 #include "mozilla/OriginAttributes.h"
@@ -368,38 +369,6 @@ void OnSts(std::function<void()>&& aFn) {
                                            NS_NewRunnableFunction("TestStealthTunnelSpeculation", std::move(aFn)));
 }
 
-// The event sink the channel gives its transaction (nsHttpChannel::InitTransaction passes itself). The proxy the transaction makes of it holds
-// it, and calls it on the socket thread for every status of the socket, so it lives as long as the transaction does and the events it has
-// not yet run. It does nothing: the timings are written by nsHttpTransaction::OnTransportStatus before the proxy gets the status.
-class TransportEventSink final : public nsITransportEventSink {
- public:
-  NS_DECL_THREADSAFE_ISUPPORTS
-  NS_DECL_NSITRANSPORTEVENTSINK
-
- private:
-  ~TransportEventSink() = default;
-};
-
-NS_IMPL_ISUPPORTS(TransportEventSink, nsITransportEventSink)
-
-NS_IMETHODIMP TransportEventSink::OnTransportStatus(nsITransport*, nsresult, int64_t, int64_t) { return NS_OK; }
-
-// A real transaction, as the channel makes one (the request head is held by pointer and outlives the transaction): the timings of a page are
-// the ones nsHttpTransaction::OnTransportStatus writes on it.
-already_AddRefed<nsHttpTransaction> MakeRequest(nsHttpConnectionInfo* aCi, nsHttpRequestHead* aHead) {
-  aHead->SetMethod("GET"_ns);
-  aHead->SetVersion(HttpVersion::v1_1);
-  aHead->SetRequestURI("/"_ns);
-  RefPtr<nsHttpTransaction> trans = new nsHttpTransaction();
-  RefPtr<TransportEventSink> sink = new TransportEventSink();
-  nsresult rv = trans->Init(0, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0, /*target*/ gSocketTransportService,
-                            /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0, HttpTrafficCategory::eInvalid,
-                            /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0, /*responseTimeoutEnabled*/ false,
-                            /*channelId*/ 0, /*transactionObserver*/ nullptr, nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
-  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
-  return trans.forget();
-}
-
 // Takes what a response gives and says when it is over: the request that reads it is done.
 class DrainListener final : public nsIStreamListener {
  public:
@@ -559,7 +528,7 @@ class RequestThroughALoopbackProxy {
     if (!mCi) {
       return false;
     }
-    aTrans = MakeRequest(mCi, &aHead);
+    aTrans = stealth_connect_test::MakeRequestAsTheChannelDoes(mCi, &aHead);
     aListener = new DrainListener();
     nsCOMPtr<nsIRequest> pump;
     if (NS_FAILED(aTrans->AsyncRead(aListener, getter_AddRefs(pump)))) {

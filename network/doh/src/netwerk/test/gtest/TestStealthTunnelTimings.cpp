@@ -58,24 +58,9 @@ void OnSts(std::function<void()>&& aFn) {
                                            NS_NewRunnableFunction("TestStealthTunnelTimings", std::move(aFn)));
 }
 
-// A real transaction, as the channel makes one (the request head is held by pointer and outlives the transaction).
-already_AddRefed<nsHttpTransaction> MakeRequest(nsHttpConnectionInfo* aCi, nsHttpRequestHead* aHead) {
-  aHead->SetMethod("GET"_ns);
-  aHead->SetVersion(HttpVersion::v1_1);
-  aHead->SetRequestURI("/"_ns);
-  RefPtr<nsHttpTransaction> trans = new nsHttpTransaction();
-  nsresult rv = trans->Init(0, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0, /*target*/ gSocketTransportService,
-                            /*callbacks*/ nullptr, /*eventsink*/ nullptr, /*browserId*/ 0, HttpTrafficCategory::eInvalid,
-                            /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0, /*responseTimeoutEnabled*/ false,
-                            /*channelId*/ 0, /*transactionObserver*/ nullptr, nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
-  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
-  return trans.forget();
-}
-
-
 // One request: the transaction and the head it points to.
 struct Request {
-  explicit Request(nsHttpConnectionInfo* aCi) : mCi(aCi), mTrans(MakeRequest(aCi, &mHead)) {}
+  explicit Request(nsHttpConnectionInfo* aCi) : mCi(aCi), mTrans(stealth_connect_test::MakeRequestAsTheChannelDoes(aCi, &mHead)) {}
   nsHttpConnectionInfo* mCi;
   nsHttpRequestHead mHead;
   RefPtr<nsHttpTransaction> mTrans;

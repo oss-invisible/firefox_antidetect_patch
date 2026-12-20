@@ -1594,8 +1594,9 @@ already_AddRefed<nsHttpTransaction> MakeTransaction(nsHttpConnectionInfo* aCi, n
   aHead->SetVersion(HttpVersion::v1_1);
   aHead->SetRequestURI("/"_ns);
   RefPtr<nsHttpTransaction> trans = new nsHttpTransaction();
+  nsCOMPtr<nsITransportEventSink> sink = MakeTransportEventSink();
   nsresult rv = trans->Init(0, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0, /*target*/ gSocketTransportService,
-                            /*callbacks*/ nullptr, /*eventsink*/ nullptr, /*browserId*/ 0, HttpTrafficCategory::eInvalid,
+                            /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0, HttpTrafficCategory::eInvalid,
                             /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0, /*responseTimeoutEnabled*/ false,
                             /*channelId*/ 0, /*transactionObserver*/ nullptr, nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
   MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
@@ -3658,8 +3659,9 @@ TEST(StealthConnectTarget, ARealTransactionOfAnUpgradeBehindATunnelOfTheSessionS
       ASSERT_NS_SUCCEEDED(head.SetHeader(nsHttp::Upgrade, "websocket"_ns, false));
     }
     RefPtr<nsHttpTransaction> trans = new nsHttpTransaction();
+    nsCOMPtr<nsITransportEventSink> sink = MakeTransportEventSink();
     ASSERT_NS_SUCCEEDED(trans->Init(0, ci, &head, /*reqBody*/ nullptr, /*reqContentLength*/ 0, /*target*/ gSocketTransportService,
-                                    /*callbacks*/ nullptr, /*eventsink*/ nullptr, /*browserId*/ 0, HttpTrafficCategory::eInvalid,
+                                    /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0, HttpTrafficCategory::eInvalid,
                                     /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0, /*responseTimeoutEnabled*/ false,
                                     /*channelId*/ 0, /*transactionObserver*/ nullptr, nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{}))
         << c.mWhat;
@@ -3747,8 +3749,9 @@ already_AddRefed<nsHttpTransaction> MakeTransactionWithNoResolver(nsHttpConnecti
   }
   RefPtr<nsHttpTransaction> trans = new nsHttpTransaction();
   trans->SetIsForWebTransport(aWebTransport);
+  nsCOMPtr<nsITransportEventSink> sink = MakeTransportEventSink();
   nsresult rv = trans->Init(NS_HTTP_USE_HAPPY_EYEBALLS, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0,
-                            /*target*/ gSocketTransportService, /*callbacks*/ nullptr, /*eventsink*/ nullptr, /*browserId*/ 0,
+                            /*target*/ gSocketTransportService, /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0,
                             HttpTrafficCategory::eInvalid, /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0,
                             /*responseTimeoutEnabled*/ false, /*channelId*/ 0, /*transactionObserver*/ nullptr,
                             nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
