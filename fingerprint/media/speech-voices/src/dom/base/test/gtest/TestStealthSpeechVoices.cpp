@@ -194,6 +194,17 @@ TEST(StealthSpeechVoices, TheHostVoiceIsTheSameTagThenTheSamePrimarySubtagThenTh
   EXPECT_EQ(StealthPickHostVoice(u""_ns, host), 0);
 }
 
+// With no list the engine is stock Firefox: the registry is not born at launch.
+// The registry of the main process is one per process and the other tests of
+// this file have born it, so the test holds the predicate that
+// `profile-after-change` asks.
+
+TEST(StealthSpeechVoices, WithNoListDeclaredTheRegistryIsNotBornAtLaunch)
+{
+  EXPECT_FALSE(StealthListIsDeclared(""_ns));
+  EXPECT_TRUE(StealthListIsDeclared("Microsoft Zira|en-US|0|1"_ns));
+}
+
 // The service on the registry of the main process.
 
 TEST(StealthSpeechVoices, TheServiceHoldsTheListInTheRegistryAsTheVoicesOfSapi)

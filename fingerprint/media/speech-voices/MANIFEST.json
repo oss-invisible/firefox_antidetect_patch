@@ -12,9 +12,9 @@
   "dom/media/webspeech/synth/stealth/moz.build": "100644"
  },
  "sha256": {
-  "dom/base/test/gtest/TestStealthSpeechVoices.cpp": "83ece8e64d76c5173123fe4145da97203b9f5b5c6b2a90fbaab8098315177c75",
-  "dom/media/webspeech/synth/stealth/StealthSpeechService.cpp": "ec01c2309fd917459fe26c70fc82cc9e5c6b397aa3f532965acc1f64a586aba7",
-  "dom/media/webspeech/synth/stealth/StealthSpeechService.h": "93e6209ea36aa723ab2d424f036149ad969e1087fda2e732402cdcc9c60818dc",
+  "dom/base/test/gtest/TestStealthSpeechVoices.cpp": "6a40d63cfa555fc561073d6d51c772b88d994d9b3637039b6f6e61e5d0668f60",
+  "dom/media/webspeech/synth/stealth/StealthSpeechService.cpp": "be6b110f60bf96158917cd517bdea4c7b27a0c38fdd731fae48c86e5a1f24b13",
+  "dom/media/webspeech/synth/stealth/StealthSpeechService.h": "56bf3be4266951f0feb8e8871169e68f183f90cb435af8d2e135202e0c2c30f9",
   "dom/media/webspeech/synth/stealth/components.conf": "5aec9378f3546365aabfb5324b552f04844f75d9db652c1ba25362a6ecb5f2f5",
   "dom/media/webspeech/synth/stealth/moz.build": "1fa3ce8570656bb00b6036189533c3d260e4ab95e3787c3aaab6513725263a8a"
  },

@@ -50,7 +50,7 @@ bool IsListDeclared() {
   nsAutoCString list;
   return NS_SUCCEEDED(
              Preferences::GetCString("zoom.stealth.voices.list", list)) &&
-         !list.IsEmpty();
+         StealthListIsDeclared(list);
 }
 
 }  // namespace
@@ -66,6 +66,10 @@ bool StealthDeclaredVoice::operator==(
     const StealthDeclaredVoice& aOther) const {
   return mName.Equals(aOther.mName) && mLang.Equals(aOther.mLang) &&
          mDefault == aOther.mDefault && mLocal == aOther.mLocal;
+}
+
+bool StealthListIsDeclared(const nsACString& aList) {
+  return !aList.IsEmpty();
 }
 
 void StealthParseDeclaredVoices(const nsACString& aList,
@@ -285,9 +289,16 @@ StealthSpeechService::Observe(nsISupports* aSubject, const char* aTopic,
   MOZ_ASSERT(NS_IsMainThread());
   if (!strcmp(aTopic, "profile-after-change")) {
     // The registry of the main process is born now, with the voices in it: a
-    // content process finds a main process that already holds them.
-    RefPtr<nsSynthVoiceRegistry> registry = nsSynthVoiceRegistry::GetInstance();
-    Init();
+    // content process finds a main process that already holds them. Only when
+    // a list is declared: with none the engine is stock Firefox, the registry
+    // and the services of the host are born at the first use, as in the retail.
+    nsAutoCString list;
+    Preferences::GetCString("zoom.stealth.voices.list", list);
+    if (StealthListIsDeclared(list)) {
+      RefPtr<nsSynthVoiceRegistry> registry =
+          nsSynthVoiceRegistry::GetInstance();
+      Init();
+    }
   } else if (!strcmp(aTopic, "speech-synth-started")) {
     Init();
   }

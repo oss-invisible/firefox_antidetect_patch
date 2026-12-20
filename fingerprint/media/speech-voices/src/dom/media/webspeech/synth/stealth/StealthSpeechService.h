@@ -35,6 +35,11 @@ struct StealthDeclaredVoice {
 void StealthParseDeclaredVoices(const nsACString& aList,
                                 nsTArray<StealthDeclaredVoice>& aVoices);
 
+// Whether a list is declared: the pref holds anything at all. With no list the
+// engine is stock Firefox: the registry and the services of the host are born
+// at the first use of the synthesis, as in the retail, and not at launch.
+bool StealthListIsDeclared(const nsACString& aList);
+
 // How many voices at the start of the two lists are the same voice in the same
 // place: the voices of the old list from there on are removed, those of the
 // new list from there on are added.
