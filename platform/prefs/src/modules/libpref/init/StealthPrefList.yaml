@@ -519,11 +519,11 @@
   value: -1
   mirror: always
 
-# Synthetic speech voices (comma-separated entries, each "NAME|LANG|D|L").
-# Read by SpeechSynthesis::GetVoices - when set, bypass the OS voice
-# registry entirely and return fabricated voices with these fields. Accessors
-# on SpeechSynthesisVoice parse the URI (stealth-voice:NAME|LANG|D|L) to
-# answer GetName/GetLang/LocalService/Default queries. Empty = native list.
+# The declared speech voices (comma-separated entries, each "NAME|LANG|D|L": D is 0
+# and L is 1, as every voice of SAPI is). StealthSpeechService (the main process)
+# adds them to the voice registry as the voices of SAPI, and Mozilla's own registry
+# code tells the content processes; the services of the host publish nothing while
+# a list is declared. Empty = the voices of the host.
 - name: zoom.stealth.voices.list
   type: DataMutexString
   value: ""
