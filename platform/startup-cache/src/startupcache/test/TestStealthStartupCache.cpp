@@ -14,3 +14,9 @@ TEST(StealthStartupCache, AWriteNeverLowersItsIOPriority)
   EXPECT_FALSE(mozilla::scache::StealthWritesMayLowerIOPriority(true));
   EXPECT_FALSE(mozilla::scache::StealthWritesMayLowerIOPriority(false));
 }
+
+// A proof branch only, never merged: a gtest that fails on purpose, to show that a red gtest makes a stop_after=gtests run red.
+TEST(StealthStartupCache, ARedGtestOnPurposeMakesTheProofRed)
+{
+  EXPECT_EQ(1, 2);
+}
