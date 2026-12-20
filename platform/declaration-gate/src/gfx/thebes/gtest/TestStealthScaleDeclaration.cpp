@@ -24,8 +24,10 @@ TEST(StealthScaleDeclaration, TheScaleTheDeclarationWasMadeAt)
   // The scale a page lives at is 60 / apd, apd = max(1, lround(60 / scale))
   // (nsDeviceContext::ComputeAppUnitsPerDevPixelForWidgetScale,
   // gfx/src/nsDeviceContext.cpp:52-55). At 1.75 apd is 34 (lived 1.7647):
-  // 1600 reads 907 and 2560 reads 1451 (capture r14), 2.25 gives apd 27
-  // (lived 2.2222) and 2880 reads 1296.
+  // 1600 reads 907 (capture r14, dpr1.75/1600x1200/a), 2560 reads 1451 (the
+  // formula, 2560 x 34 / 60 = 1450.7: r14 has no 2560 screen at 1.75, its
+  // 1.75 panels are 1366x768, 1600x1200, 1680x1050 and 1920x1080), 2.25 gives
+  // apd 27 (lived 2.2222) and 2880 reads 1296 (the formula too).
   EXPECT_TRUE(StealthScaleMatchesDeclaration(1.75f, 907, 1600));
   EXPECT_TRUE(StealthScaleMatchesDeclaration(1.75f, 1451, 2560));
   EXPECT_TRUE(StealthScaleMatchesDeclaration(2.25f, 1296, 2880));

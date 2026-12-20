@@ -62,7 +62,7 @@
   "xpfe/appshell/StealthXULBrowserWindow.h": "100644"
  },
  "sha256": {
-  "dom/events/test/gtest/TestStealthWindowGeometry.cpp": "5febbf054475b55a3ef30e44eac62ab1a4638335d82a86f9ec8a0bb6ee296ab7",
+  "dom/events/test/gtest/TestStealthWindowGeometry.cpp": "815be1d5b7bd4ee829c0409b0a8135e514cd2becdd17b74cb7acfd9835da1f8f",
   "dom/ipc/StealthChromeDelta.h": "85af0a8e69ede28092971ef43e4fa28efb6b6dedbc696ff590b408880a66ee09",
   "dom/ipc/StealthChromeOffset.h": "9b6d25d7de44abb4808930f99b3e87900d3a57ddbbda95b7fbe43248da9a1c51",
   "dom/ipc/StealthGetDimensionInfo.h": "5632b31c4c08101551bca76d1d63fc91e61eca67db5490b9b0d7eea19af7962c",
@@ -86,7 +86,7 @@
   "widget/gtk/StealthFullscreenGtk.cpp": "c3772d5da4ccd4a21cf88305a4b31a2e039033f5c6c56e0fe058415ababddfaf",
   "widget/tests/gtest/TestStealthClientToWindowMargin.cpp": "ef52a618b8f5d9013b3ebe5920a511c86aeb1855195c1a4b12913e66827ba9b6",
   "widget/tests/gtest/TestStealthDeclaredFrameWin.cpp": "95c0f7c0ebd9bc6daa9293c84b6dcbe7f96cc04606be24a23ca075a9df445cd8",
-  "widget/tests/gtest/TestStealthFullscreen.cpp": "d8fb97cd58b8cb78a86f58940661d1f2f98a70b17a4d777ea7ce1763ec0a68a3",
+  "widget/tests/gtest/TestStealthFullscreen.cpp": "2b9262dc335e566a9838987b4bcff0294ff9a1dc02f3ab2fa19c6829a33ffac0",
   "widget/windows/StealthDeclaredFrameWin.cpp": "5e0a5d38d0d62244b3e37f1bd0521dea133a4ce40e781e37ded62b565b85178e",
   "widget/windows/StealthDeclaredFrameWin.h": "9cb3e6c51cc0e63fef4449ca470bfab7549296456199c6f312f5544bf7974bd9",
   "widget/windows/StealthFullscreenWin.cpp": "84ae49aa42519f5e4f30357dbfadc1760ebdbb4a14f5e416d78fa01fa4341172",

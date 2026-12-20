@@ -330,7 +330,13 @@ void StealthAssertDeclarationsComplete() {
 
   // One scale for the whole window geometry, added 2026-11-02. The screen is
   // declared in CSS pixels and the work area and window frame in device
-  // pixels; the page reads every CSS value through layout.css.devPixelsPerPx.
+  // pixels, and the declaration was made at one scale. The scale a page lives
+  // at is 60 / apd (LivedScale below): the window arithmetic and every CSS
+  // value a page reads of a window go through it. layout.css.devPixelsPerPx is
+  // the nominal scale, the one the declared Screen holds, and only what
+  // Mozilla itself reads from the screen uses it (ScreenDeviceOfCss,
+  // ScreenCssSize); the check below is that the nominal scale is the one the
+  // declaration was made at, so that the two agree.
   // A scale that is not the one the declaration was made at (run 41325657085:
   // a 100% persona under a forced 1.5 read innerWidth 1920 inside an
   // outerWidth of 1291) is an identity no machine has, and a missing one (-1)
@@ -415,8 +421,11 @@ int32_t AppUnitsPerDevPixelAt(float aScale) {
 // The scale a window is sized at: nsIBaseWindow::
 // UnscaledDevicePixelsPerCSSPixel (widget/nsIBaseWindow.cpp:12-18), the
 // widget's scale through the whole app units per device pixel, 60 / apd, as
-// the float that CSSToLayoutDeviceScale holds (the system zoom of
-// LookAndFeel::SystemZoomSettings is 1 on Windows). AppWindow and
+// the float that CSSToLayoutDeviceScale holds. That is the whole scale only
+// while the system zoom of LookAndFeel::SystemZoomSettings is 1: the zoom is
+// the text scale factor (widget/nsXPLookAndFeel.cpp:318-331), which the core
+// declares as 100 (invisible_core/_fpforge/profile.py:1102, text_scale), and a
+// declared text size above 100 would multiply it. AppWindow and
 // nsWindowWatcher::SizeOpenedWindow convert CSS to device pixels and back with
 // it, so every conversion of the window arithmetic below goes through this one
 // formula; the nominal scale is only what Mozilla itself takes from the screen

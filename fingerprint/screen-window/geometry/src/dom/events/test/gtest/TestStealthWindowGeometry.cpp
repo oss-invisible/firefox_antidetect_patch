@@ -1106,6 +1106,100 @@ TEST(StealthWindowGeometry, PopupsAtScale175AreTheWindowsOfCaptureR14)
   }
 }
 
+// The scales that divide 60 (1.25: apd 48, 1.5: apd 40): the page's scale 60 /
+// apd is the nominal scale there, and three readings changed when the window
+// arithmetic took the scale Mozilla's own window code uses at each site
+// (nsWindowWatcher::SizeOpenedWindow). All three move toward Mozilla's rows.
+// No capture holds these cases: the expected values are Gecko's formulas worked
+// by hand on the declared inputs, never read back from the code under test,
+// and each comment gives the value the code before the change gave (the
+// position clamp read the sized window, and the cut read the work area
+// rounded to whole CSS pixels).
+//
+// Mozilla's rows: the content is cut to the work area over the screen's scale,
+// a float, truncated (nsWindowWatcher.cpp:2377-2382, :2399-2407); the clamp
+// reads the window as asked, before that cut (winWidth/winHeight are not
+// updated, :2430-2452), in desktop pixels, (CSSCoord(win) * scale).Rounded().
+//
+// 1920x1080 at 125%: work area 1920x1020 device pixels (1536x816 CSS), frame
+// {9, 106, 89, 38} (the retail frame of the scale, kRetail above).
+//
+// B. A request larger than the work area: width=5000,height=5000. The window
+// is 1921x1019 either way (the content is cut to 1522x737 CSS pixels, and
+// 737 + 79 = 816 is the work area). The clamp reads the window as asked, 5014 x
+// 5079 CSS pixels, 6268 x 6349 desktop pixels, which no position fits: the
+// top is 1020 - 6349 < 0, so 0. The code before read the sized window instead,
+// 1019 tall: 1020 - 1019 = 1, one pixel below the top where Mozilla's window is
+// at the top (screenY read 1, Mozilla 0).
+TEST(StealthWindowGeometry, ARequestLargerThanTheWorkAreaAt125IsAtTheTopOfTheWorkArea)
+{
+  const LayoutDeviceIntRect avail(0, 0, 1920, 1020);
+  const gfx::StealthWindowFrame frame{9, 106, 89, 38};
+  const LayoutDeviceIntPoint maximizedOpener(-9, -9);
+  gfx::StealthPopupRequest request;
+  request.mWidth = Some(5000);
+  request.mHeight = Some(5000);
+  request.mWidthIsInner = true;
+  request.mHeightIsInner = true;
+  EXPECT_EQ(gfx::StealthDeclaredPopupOuterSize(request, frame, avail, 1.25f),
+            LayoutDeviceIntSize(1921, 1019));
+  const LayoutDeviceIntPoint position = gfx::StealthDeclaredPopupPosition(
+      request, frame, avail, 1.25f,
+      Span<const LayoutDeviceIntPoint>(&maximizedOpener, 1));
+  EXPECT_EQ(position, LayoutDeviceIntPoint(0, 0));  // before: (0, 1)
+  // What a page reads: screenY is the position over the scale, 0 (before: 1).
+  EXPECT_EQ(gfx::StealthCssOfDevice(position.y.value, 1.25f), 0);
+}
+
+// C. Two measures asked and a position past the work area: left=3000,top=3000
+// (3750 device pixels), width=500,height=400. The window is 643x598 device
+// pixels; as asked it is 514 x 479 CSS pixels (500 + 14, 400 + 79), 643 x 599
+// desktop pixels (642.5 and 598.75, rounded), so the clamp puts it at 1920 -
+// 643 = 1277 and 1020 - 599 = 421. The code before clamped the sized window,
+// 598 tall: the top was 1020 - 598 = 422 (screenY 338, Mozilla 337).
+TEST(StealthWindowGeometry, AClampedPopupAt125IsClampedAsMozillaClampsIt)
+{
+  const LayoutDeviceIntRect avail(0, 0, 1920, 1020);
+  const gfx::StealthWindowFrame frame{9, 106, 89, 38};
+  const LayoutDeviceIntPoint maximizedOpener(-9, -9);
+  gfx::StealthPopupRequest request;
+  request.mLeft = Some(3750);
+  request.mTop = Some(3750);
+  request.mWidth = Some(500);
+  request.mHeight = Some(400);
+  request.mWidthIsInner = true;
+  request.mHeightIsInner = true;
+  EXPECT_EQ(gfx::StealthDeclaredPopupOuterSize(request, frame, avail, 1.25f),
+            LayoutDeviceIntSize(643, 598));
+  const LayoutDeviceIntPoint position = gfx::StealthDeclaredPopupPosition(
+      request, frame, avail, 1.25f,
+      Span<const LayoutDeviceIntPoint>(&maximizedOpener, 1));
+  EXPECT_EQ(position, LayoutDeviceIntPoint(1277, 421));  // before: (1277, 422)
+  EXPECT_EQ(gfx::StealthCssOfDevice(position.y.value, 1.25f), 337);  // before 338
+}
+
+// A. The cut of a content wider than the work area when the work area over the
+// scale has a fraction of 0.5 or more. 2560x1440 at 150%: work area 2560x1368
+// device pixels, 1706.67 CSS pixels over the screen's scale (1707 as a page
+// reads it), frame {11, 109, 106, 45}; width=3000 (inner) on a stored window
+// of 1296 CSS pixels: the chrome is 15, the window as asked 3015 > 1706.67, so
+// the content is int32_t(1706.67 - 15) = 1691 (truncated, nsWindowWatcher.cpp:
+// 2399-2407) and the window is R((1691 + 15) x 1.5) = 2559 device pixels, 1706
+// CSS pixels outerWidth. The code before rounded the work area first, 1707,
+// and cut to 1692: 2561 device pixels, outerWidth 1707.
+TEST(StealthWindowGeometry, TheCutOfAWideRequestAt150TruncatesTheWorkAreaAsMozillaDoes)
+{
+  const LayoutDeviceIntRect avail(0, 0, 2560, 1368);
+  const gfx::StealthWindowFrame frame{11, 109, 106, 45};
+  gfx::StealthPopupRequest request;
+  request.mWidth = Some(3000);
+  request.mWidthIsInner = true;
+  const LayoutDeviceIntSize outer =
+      gfx::StealthDeclaredPopupOuterSize(request, frame, avail, 1.5f);
+  EXPECT_EQ(outer.width, 2559);  // before: 2561
+  EXPECT_EQ(gfx::StealthCssOfDevice(outer.width, 1.5f), 1706);  // before 1707
+}
+
 // A second popup staggers from the first by the screen's scale (the nominal
 // one, 22 CSS pixels x scale, rounded): retail's second popup is at (26, 26) at
 // scale 1 and (37, 37) at 1.5 (RetailCaptures r14, dpr1/1366x768/a and

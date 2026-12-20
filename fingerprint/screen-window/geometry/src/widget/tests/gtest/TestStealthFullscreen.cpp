@@ -50,6 +50,22 @@ TEST(StealthFullscreen, TheDeclaredScreenInDevicePixels)
             Some(DesktopRect(0, 0, 1600, 1200)));
 }
 
+// 2560x1440 at 150% (apd 40, a page reads 1707x960 CSS pixels): the window is
+// the declared 2560x1440 device pixels. The expected value is the declared
+// screen itself (the retail window fills the monitor, widget/nsIWidget.cpp:869,
+// as the 1600x1200 cell of capture r14 does at 175%), not a computed one. The
+// code before this change took the CSS screen and a CSS scale: 1707 x 1.5 =
+// 2560.5 wide, which the window rounds to 2561 (the declared screen is 2560).
+// That signature is gone (the argument is the device rect now), so on the code
+// before this test does not compile: the value-level difference is the 2561.
+TEST(StealthFullscreen, TheDeclaredScreenAt150IsTheDeclaredPixelsNotTheRoundedCssScreen)
+{
+  EXPECT_EQ(StealthFullscreenRect(DeclaredScreen(2560, 1440),
+                                  DesktopToLayoutDeviceScale(1.0f),
+                                  DesktopPoint(0, 0)),
+            Some(DesktopRect(0, 0, 2560, 1440)));
+}
+
 TEST(StealthFullscreen, PlacedOnTheScreenTheWindowIsOn)
 {
   // A second monitor to the right of the first: the window fills it from its

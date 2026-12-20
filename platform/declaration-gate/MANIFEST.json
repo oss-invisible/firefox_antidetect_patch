@@ -28,7 +28,7 @@
   "gfx/2d/StealthRefuse.h": "554b107d9b9b1ba184f022b40ae84408dcb76c37cf46cb2c6da4e6510fbfc710",
   "gfx/thebes/StealthCoreOwnedDisplay.cpp": "e67e17aeb629092676e3cae97bc36398306bd6382fef0fd7244f0983cd1f8d54",
   "gfx/thebes/StealthCoreOwnedDisplay.h": "14d8d089b5434d4db94dc4f1ba9deb8f20d6ce720fc40e44ec343506ea1e9f48",
-  "gfx/thebes/StealthDeclarationGate.cpp": "ad85a8ea14e4e21e5eac3b9e9034fdcfd4201cfe277c21cb74567276040060e6",
+  "gfx/thebes/StealthDeclarationGate.cpp": "51e40a29092a3aae85218bf4bda1e2541922c6f626f51de305eef1ffc066ed3a",
   "gfx/thebes/StealthDeclarationGate.h": "46f738f7a7546d073dec5eea82e8e7d7fb0afea012e0a35e038f9347de0773c8",
   "gfx/thebes/StealthDeclarationGate.mozbuild": "f8a17da11be10c7b84d629812539f070b9d2487391e979a1c3ac3eb01b8c23c3",
   "gfx/thebes/StealthDeclaredPopup.h": "f2a8e9ea8812b4df6a6dcc8bb21320d4297bf8da67dd72238d676e7162075586",
@@ -37,7 +37,7 @@
   "gfx/thebes/gtest/StealthTestDeclarations.h": "3c1e3275d0f2cc0f08b418a468f1eb958cde3aa6ab464bb7e2c25b9d20fbe4f6",
   "gfx/thebes/gtest/TestStealthCoreOwnedDisplay.cpp": "f9c81836d23c7192fe654352d058782082485595d845fca4531037bf6af07f38",
   "gfx/thebes/gtest/TestStealthGfxFeatureStatus.cpp": "694aafaa18bfc12a00bf1f692dd6eef134222d098b7cf548110f11c240968d7f",
-  "gfx/thebes/gtest/TestStealthScaleDeclaration.cpp": "cc15d019b1f6c7e545e45b4e53ca693227a6f0e1beb55ed5be12fa311e993bc3",
+  "gfx/thebes/gtest/TestStealthScaleDeclaration.cpp": "e3ebe2c90a7f1a1861376badbd4a25530a79631463e3e2d8227d4ea39ba1c474",
   "gfx/thebes/gtest/moz.build": "39c3934cd3abd06c7a41f9f0f993af1675b5cb19a91b5cf8063520f98b9e1a8c",
   "widget/gtk/StealthHostGLProbe.cpp": "139f766ac4f3fc595003d0a3b05adc3b803ad423d2fa32354cf503e503f4b159"
  },
