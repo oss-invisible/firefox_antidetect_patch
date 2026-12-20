@@ -11,6 +11,7 @@
 #include "mozilla/Span.h"
 #include "mozilla/StaticPrefs_zoom.h"
 #include "mozilla/gfx/StealthCanvasProjection.h"
+#include "nsString.h"
 #include "nsPoint.h"
 
 namespace mozilla {
@@ -60,6 +61,76 @@ inline gfx::StealthCanvasNoise StealthCanvasNoiseDeclared() {
   }
   return {StaticPrefs::zoom_stealth_fpp_hw_seed(),
           StaticPrefs::zoom_stealth_canvas_edge_tolerance()};
+}
+
+/**
+ * The GPU a page reads, declared as ONE pref: zoom.stealth.webgl.persona, three
+ * lines `renderer=<text>`, `vendor=<text>` and `int_params=ENUM|value,...`
+ * (one `\n` between them), in place of the three prefs this used to be.
+ *
+ * Why one: the persona file can change the GPU while the browser runs, and a
+ * pref reaches a content process as one message in one task of that process.
+ * Three prefs were three messages, and a page that read the renderer and then
+ * the parameters in one task could read the GPU of the old declaration with the
+ * parameters of the new one. A worker reads the pref from its own thread under
+ * the lock of the pref, so the three come from one value there too.
+ * Accepted limit: the content processes receive the message at different
+ * moments, so a frame of another site may read the old GPU for a few
+ * milliseconds while the window reads the new one; never a mixed one inside one
+ * reading, which StealthReadWebGLPersona takes as one value.
+ *
+ * A line that is missing is an empty value, which the readers take as "not
+ * declared" (the host's own strings); the launch gate refuses a declaration
+ * without a renderer or a vendor. A key that is not one of the three, a line
+ * with no `=` and a repeated key (the first wins) are skipped.
+ */
+struct StealthWebGLPersona {
+  nsCString mRenderer;
+  nsCString mVendor;
+  nsCString mIntParams;
+};
+
+inline StealthWebGLPersona StealthParseWebGLPersona(const nsACString& aText) {
+  StealthWebGLPersona persona;
+  bool seenRenderer = false, seenVendor = false, seenIntParams = false;
+  nsCString text(aText);
+  int32_t start = 0;
+  while (start <= int32_t(text.Length())) {
+    int32_t end = text.FindChar('\n', start);
+    if (end < 0) {
+      end = int32_t(text.Length());
+    }
+    nsAutoCString line(Substring(text, start, end - start));
+    line.Trim("\r");
+    start = end + 1;
+    const int32_t equals = line.FindChar('=');
+    if (equals <= 0) {
+      continue;
+    }
+    const nsAutoCString key(Substring(line, 0, equals));
+    const nsAutoCString value(Substring(line, equals + 1));
+    if (key.EqualsLiteral("renderer") && !seenRenderer) {
+      persona.mRenderer = value;
+      seenRenderer = true;
+    } else if (key.EqualsLiteral("vendor") && !seenVendor) {
+      persona.mVendor = value;
+      seenVendor = true;
+    } else if (key.EqualsLiteral("int_params") && !seenIntParams) {
+      persona.mIntParams = value;
+      seenIntParams = true;
+    }
+  }
+  return persona;
+}
+
+// The one reading: the pref copied under its lock, parsed after. Any thread.
+inline StealthWebGLPersona StealthReadWebGLPersona() {
+  nsAutoCString text;
+  {
+    auto lock = StaticPrefs::zoom_stealth_webgl_persona();
+    text = *lock;
+  }
+  return StealthParseWebGLPersona(text);
 }
 
 /**

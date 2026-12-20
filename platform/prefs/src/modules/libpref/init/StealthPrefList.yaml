@@ -355,12 +355,20 @@
   value: -1
   mirror: always
 
-- name: zoom.stealth.webgl.renderer
-  type: DataMutexString
-  value: ""
-  mirror: always
-
-- name: zoom.stealth.webgl.vendor
+# The GPU a page reads, declared as ONE pref (gfx/thebes/StealthDeclarationGate.h,
+# StealthWebGLPersona): three lines `renderer=<text>`, `vendor=<text>`,
+# `int_params=ENUM|value,ENUM|value` (ENUM in decimal, e.g. 3379 =
+# GL_MAX_TEXTURE_SIZE; the values of the Windows ANGLE canonical machine the
+# declared GPU is), separated by `\n`. It replaces three prefs: the persona file
+# can change the GPU while the browser runs, a pref reaches a content process as
+# one message in one task, and the three together are one value under one lock,
+# so no reading, on the window's thread or a worker's, takes the renderer of one
+# GPU with the parameters of another. Accepted limit: the content processes get
+# the message at different moments, so a frame of another site may read the old
+# GPU for a few milliseconds while the window reads the new one.
+# DataMutexString with a mirror, as the table prefs of the same family
+# (zoom.stealth.gfx.feature_status, zoom.stealth.webgpu.limits): any thread reads it.
+- name: zoom.stealth.webgl.persona
   type: DataMutexString
   value: ""
   mirror: always
@@ -426,16 +434,6 @@
   mirror: always
 
 - name: zoom.stealth.webgl2.extensions
-  type: DataMutexString
-  value: ""
-  mirror: always
-
-# WebGL getParameter() int32 override table. Comma-separated "ENUM|int"
-# entries (ENUM in decimal, e.g. 3379 = GL_MAX_TEXTURE_SIZE). Used to
-# return Windows ANGLE canonical values from GetParameter(pname) when
-# the host's real driver (Mesa on Linux) would give different numbers -
-# A commercial fingerprinting service's parameter hash matches Windows only when this is populated.
-- name: zoom.stealth.webgl.int_params
   type: DataMutexString
   value: ""
   mirror: always

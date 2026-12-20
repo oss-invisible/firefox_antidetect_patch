@@ -14,9 +14,9 @@
   "dom/canvas/gtest/TestStealthWebGLParams.cpp": "100644"
  },
  "sha256": {
-  "dom/canvas/StealthWebGLParams.cpp": "8751c6f6c2867f2c44aa1edf532523ac032965b053ece7844767515a33d68526",
-  "dom/canvas/StealthWebGLParams.h": "6141e95bd4bf7c0da2542378b4942ebcd70aef2df6665f7bfe4eae50cc251336",
-  "dom/canvas/gtest/TestStealthWebGLParams.cpp": "21858774920670b3e6878765a28da79068052dc76fab94962b288e6044c4da56"
+  "dom/canvas/StealthWebGLParams.cpp": "36b782c0b67729934cdefdc16b2da31749b76b9405d256d26f126b37014b780e",
+  "dom/canvas/StealthWebGLParams.h": "70875694d9e8a41f171487aa96b922701ac10d7dbe71a7fdef22dc22380cd568",
+  "dom/canvas/gtest/TestStealthWebGLParams.cpp": "ca29e08c885538fccc024744b1287bce703f57d6cd39ccae73019243d46ff4bb"
  },
  "inventory": [
   {

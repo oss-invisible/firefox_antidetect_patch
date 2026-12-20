@@ -465,6 +465,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthWebGLPersona",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthWebGPUAdapter",
   "windows_only": true,
   "linux_only": false
