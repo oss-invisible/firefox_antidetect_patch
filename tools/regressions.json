@@ -1258,5 +1258,155 @@
   "fix": "oss-invisible/firefox_antidetect_patch@0eda2b6e5f775bf0b5af8dea40ed153c76bed5de",
   "pr": "oss-invisible/firefox_antidetect_patch#140",
   "added": "2026-12-20"
+ },
+ {
+  "test": "node:juggler/tests/a_key_held_at_the_gate_is_made_for_the_document_that_is_alive_when_it_is_born.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "a key took the window, the frame, the text input processor, the page id and its KeyboardEvent when the command arrived, before the gate, and handed them over after it: a keyup written early and held at the gate beyond the navigation its Enter started reached a dead window, and nsITextInputProcessor threw \"Could not convert JavaScript argument\" instead of the live document hearing the key",
+  "fix": "oss-invisible/firefox_antidetect_patch@03837c9d7f58d371b059c101174f4285ba41fba9",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "node:juggler/tests/a_mouse_event_and_a_wheel_held_at_the_gate_read_the_page_when_they_are_born.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the mouse and the wheel read the geometry of the page (_pagePixels: the zoom and the <browser>) when the command arrived, before the gate: an event held for its instant was given the geometry of its arrival, not of its birth, and a release held beyond a navigation the geometry of the document that was gone",
+  "fix": "oss-invisible/firefox_antidetect_patch@03837c9d7f58d371b059c101174f4285ba41fba9",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthContainerTimezone.AWorkerWithNoOwnerZoneTakesItsContainersZone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a worker born with no zone from its owner (a service worker, a shared worker) read the zone of the session and not the zone declared for its container, so after the zone of a context changed its workers and the documents of the same context gave a page two zones",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthContainerTimezone.APopupReadsItsOpenersZoneBeforeAnythingElse",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup born with an empty zone field did not read the zone its opener declares first, so the about:blank of window.open could take a zone that was not the one of the page that opened it",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthContainerTimezone.AContextWithNoOpenerReadsItsContainersZone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a top-level context with no opener and no zone of its own read the zone of the session and not the zone declared for its container",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:TestStealthSessionClosed.TheConnectionsOfAContainerThatWasRemovedAreClosedAndTheOnesOfAContainerThatStaysAreNot",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "closing a context behind a proxy left the work of its removed container alive: its DoH requests and lookups were not cancelled or kept from starting, the proxy answer of a request of the container did not end it with the cancellation, and its connections behind the proxy stayed open, so the next command got no answer and the Socket Thread spun",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50558927384",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthTRRWarm.TheGuardNeverAsksTheCallbacksOfASpeculativeConnectionOnTheSocketThread",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the guard of the connection manager (StealthWarmFindsItsConnection, StealthConnectTarget.cpp) told the DoH warm from the other speculative connections by asking the callbacks of every speculative transaction for the warm's interface on the socket thread (StealthTRRWarmIsSpeculation, GetInterface through the aggregation nsHttpConnectionMgr::SpeculativeConnect wraps them in), while Mozilla asks those callbacks only on the calling thread (nsHttpConnectionMgr.cpp:540-541): a speculative connection whose callbacks are implemented in JS met MOZ_RELEASE_ASSERT(NS_IsMainThread()) of XPCWrappedJS.cpp:253 and the browser died a few seconds after its start (final 2, run 50528972112: Linux exited with code -11 x179, Windows 0x80000003 x138)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50558927384",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheCheckOfTheCnameAsksNoAddressOfItsOwnBehindATunnelOfTheSessionWhenHappyEyeballsIsOn",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy of the session with Happy Eyeballs on, the check of the CNAME of the HTTPS record (HTTPSRecordResolver::FetchHTTPSRRInternal) and the lookup of the CONNECT each asked the DoH for an address of af 0 of their own, a key the per-family prefetch of the channel does not hold, so a name was asked again where a user at home asks for A and AAAA once",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50582709858",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheLookupOfTheConnectJoinsTheRecordsOfThePrefetchOfTheChannelAndNamesTheAddressItNamedBefore",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy of the session with Happy Eyeballs on, the check of the CNAME of the HTTPS record (HTTPSRecordResolver::FetchHTTPSRRInternal) and the lookup of the CONNECT each asked the DoH for an address of af 0 of their own, a key the per-family prefetch of the channel does not hold, so a name was asked again where a user at home asks for A and AAAA once",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50582709858",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ARealTransactionOfAnUpgradeBehindATunnelOfTheSessionStillChecksTheCnameAndAPlainOneDoesNot",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy of the session with Happy Eyeballs on, the check of the CNAME of the HTTPS record (HTTPSRecordResolver::FetchHTTPSRRInternal) and the lookup of the CONNECT each asked the DoH for an address of af 0 of their own, a key the per-family prefetch of the channel does not hold, so a name was asked again where a user at home asks for A and AAAA once",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50582709858",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheCheckOfTheCnameIsMozillasWhereTheBrowserDoesNotResolveTheOriginWithHappyEyeballsOn",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy of the session with Happy Eyeballs on, the check of the CNAME of the HTTPS record (HTTPSRecordResolver::FetchHTTPSRRInternal) and the lookup of the CONNECT each asked the DoH for an address of af 0 of their own, a key the per-family prefetch of the channel does not hold, so a name was asked again where a user at home asks for A and AAAA once",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50582709858",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_published_gate.py::test_the_fake_world_gives_the_same_zip_bytes_whatever_the_clock_says",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The fake world of the published gate's tests dated the members of its zips with the clock (writestr with a str name, 2 s step), so two worlds built on the two sides of a step had archives of the same length with different bytes; test_a_file_that_breaks_off_after_its_200_is_tried_again_and_dest_gets_the_whole_body_only was red in candidate 50584564815 (tree, test_published_gate.py:1149 \"zip: dest holds 212 bytes, not the whole body of 212\") and green on the same commit in objects 7 50581994413.",
+  "fix": "oss-invisible/firefox_antidetect_patch@d44c264ce4d30b3d2f2efcd27a4d1e46efe9ea42",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
  }
 ]
