@@ -431,9 +431,11 @@ def crash_dump_problems(doc: dict, jobs=("gate", "wrapper-e2e")) -> list:
 #:   * a job PUBLISHES when it holds a write scope other than `actions` (`actions: write` cancels runs and deletes caches: it publishes nothing), or calls a workflow of this
 #:     repository whose own jobs or top level hold one;
 #:   * a job JUDGES when it calls a workflow of this repository whose file name ends in JUDGE_FILE (the named hook tests judge, alone or on a reused run).
-#: The gate and the gtests judge the build, not the checks, and are not in it: a red `checks` leaves the run red whatever they say. A job of the build side (the guard, the py-deps jobs,
-#: the build) must not have `checks` among its ancestors.
+#:   * the GATE of the build (the job `gate`, which tests this run's bytes) waits for them too: it used to through the py-deps jobs, and it costs no time (the checks end before a build does). It has
+#:     no status function in its `if`, so a `checks` that is not green skips it; `gate-reuse` (the gate of a reused build) and the gtests judge the build, not the checks, and are not in it: a red
+#:     `checks` leaves the run red whatever they say. A job of the build side (the guard, the py-deps jobs, the build) must not have `checks` among its ancestors.
 JUDGE_FILE = "-judge.yml"
+GATE_JOB = "gate"
 LOCAL = "./.github/workflows/"
 #: The shapes a run takes, as (the kind, the plan's reuse_run_id): a run that builds and publishes, and a run that reused a green build and judges it again.
 SHAPES = (("release", ""), ("candidate", "123"))
@@ -446,7 +448,7 @@ def _writes(permissions) -> bool:
 
 
 def waiting_jobs(jobs: dict, load_workflow=load) -> dict:
-    """{job: "publishes" | "judges"} for the jobs of release.yml that follow the rule above."""
+    """{job: "publishes" | "judges" | "gates"} for the jobs of release.yml that follow the rule above."""
     found = {}
     for name, job in jobs.items():
         uses = str(job.get("uses", ""))
@@ -456,6 +458,8 @@ def waiting_jobs(jobs: dict, load_workflow=load) -> dict:
             found[name] = "publishes"
         elif called.endswith(JUDGE_FILE):
             found[name] = "judges"
+        elif name == GATE_JOB:
+            found[name] = "gates"
     return found
 
 
@@ -470,10 +474,10 @@ def beside_problems(jobs: dict, load_workflow=load) -> list:
     out = []
     for name, why in sorted(waiting_jobs(jobs, load_workflow).items()):
         job = jobs[name]
-        fix = "Correct it: add `checks` to the `needs` of `%s` and `needs.checks.result == 'success'` to its `if`." % name
+        fix = "Correct it: add `checks` to the `needs` of `%s`%s." % (name, "" if why == "gates" else " and `needs.checks.result == 'success'` to its `if`")
         if "checks" not in gh_expr._needs(job):
             out.append("release.yml, job `%s` (it %s the run): `checks` is not in its `needs`. %s %s" % (name, why, fix, RULE_WAITS))
-        if "needs.checks.result == 'success'" not in str(job.get("if", "")):
+        if why != "gates" and "needs.checks.result == 'success'" not in str(job.get("if", "")):
             out.append("release.yml, job `%s` (it %s the run): its `if` does not ask `needs.checks.result == 'success'`. %s %s" % (name, why, fix, RULE_WAITS))
         # the job's own condition, with everything else green: a `checks` that is not green must skip it, and a green one must let it run in one of the shapes
         for bad in ("failure", "cancelled", "skipped"):
@@ -1044,12 +1048,12 @@ def _beside_cases(doc) -> list:
     members = waiting_jobs(jobs)
     problems = beside_problems(jobs)
     out.append(("beside the checks: the jobs that publish (a write scope other than `actions`, or a call of a workflow that holds one) or judge (a call of a *-judge.yml workflow) are derived from "
-                "release.yml and the workflows it calls: the publish and both hook tests judges are in; the guard, the py-deps jobs, the build, the gate and the gtests, which publish and judge nothing, are not",
-                members.get("publish") == "publishes" and members.get("hook-tests-judge") == "judges" and members.get("hook-tests-judge-reuse") == "judges"
-                and not {"still-head", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build", "gate", "gate-reuse", "gtest-cross", "gtest-linux", "supersede", "cache-trim"} & set(members)))
-    out.append(("beside the checks: each of them has `checks` in its `needs` and `needs.checks.result == 'success'` in its `if`, is skipped when `checks` ended failure, cancelled or skipped with every "
+                "release.yml and the workflows it calls: the publish and both hook tests judges are in, and so is the gate of the build; the guard, the py-deps jobs, the build, the reuse gate and the gtests, which publish and judge nothing, are not",
+                members.get("publish") == "publishes" and members.get("hook-tests-judge") == "judges" and members.get("hook-tests-judge-reuse") == "judges" and members.get("gate") == "gates"
+                and not {"still-head", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build", "gate-reuse", "gtest-cross", "gtest-linux", "supersede", "cache-trim"} & set(members)))
+    out.append(("beside the checks: each of them has `checks` in its `needs` (all but the gate, whose `if` has no status function, also `needs.checks.result == 'success'` in its `if`), is skipped when `checks` ended failure, cancelled or skipped with every "
                 "other job green, and runs in one of the shapes (a build and a release, a reused run) when it is green%s" % ("" if not problems else ": " + "; ".join(problems[:3])),
-                not problems and all("checks" in jobs[n]["needs"] and "needs.checks.result == 'success'" in jobs[n]["if"] for n in members)))
+                not problems and all("checks" in jobs[n]["needs"] and (members[n] == "gates" or "needs.checks.result == 'success'" in jobs[n]["if"]) for n in members)))
     out.append(("beside the checks: the guard waits for the plan alone, the py-deps jobs for the plan and the guard, the build for the py-deps jobs: `checks` is not among the ancestors of the guard "
                 "or of the build, the guard is among the build's, and a `checks` that failed, was cancelled or skipped stops none of them",
                 "checks" not in gh_expr.ancestors(jobs, "still-head") and "checks" not in gh_expr.ancestors(jobs, "build") and "still-head" in gh_expr.ancestors(jobs, "build")
@@ -1084,9 +1088,10 @@ def _beside_cases(doc) -> list:
     check_if = " && needs.checks.result == 'success'"
     out.append(("beside the checks: RED on the old graph (the guard after the checks, the py-deps jobs after both), and the message says where, what, how to correct it and the rule",
                 any("`still-head`: `checks` is among" in p and "Correct it:" in p and "Rule:" in p for p in broken(old_graph)) and any("`build`: `checks` is among" in p for p in broken(old_graph))))
-    out.append(("beside the checks: RED on a publish with no `checks` in its `needs`, a publish or a judge whose `if` does not ask for it, a judge that no longer waits for it, and a new job with a "
+    out.append(("beside the checks: RED on a publish or a gate with no `checks` in its `needs`, a publish or a judge whose `if` does not ask for it, a judge that no longer waits for it, and a new job with a "
                 "write permission that does not wait for it",
                 any("job `publish`" in p and "`checks` is not in its `needs`" in p for p in broken(lambda j: j["publish"].update(needs=[n for n in j["publish"]["needs"] if n != "checks"])))
+                and any("job `gate` (it gates the run): `checks` is not in its `needs`" in p and "Correct it:" in p for p in broken(lambda j: j["gate"].update(needs=[n for n in j["gate"]["needs"] if n != "checks"])))
                 and all(any("job `%s`" % n in p and "does not ask `needs.checks.result == 'success'`" in p for p in broken(loosened(n, check_if)))
                         for n in ("publish", "hook-tests-judge", "hook-tests-judge-reuse"))
                 and any("job `new-writer` (it publishes the run)" in p and "Correct it:" in p for p in broken(writer))
@@ -1120,8 +1125,8 @@ def _reuse_cases(doc) -> list:
                 and reuse_gate["with"]["build_run_id"] == "${{ needs.plan.outputs.reuse_run_id }}"
                 and reuse_gate["with"]["wrapper_ref"] == "${{ needs.plan.outputs.wrapper_commit }}" and reuse_gate["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}"
                 and reuse_gate["with"]["seal_tag"] == "${{ needs.plan.outputs.seal_tag }}" and reuse_gate["needs"] == "plan"))
-    out.append(("reuse: the ordinary gate still waits for the build (a run that built is judged on what it built)",
-                jobs["gate"]["needs"] == ["plan", "build"] and jobs["gate"]["with"]["build_run_id"] == "${{ github.run_id }}"))
+    out.append(("reuse: the ordinary gate still waits for the build (a run that built is judged on what it built) and, as the build runs beside the checks, for the checks green",
+                jobs["gate"]["needs"] == ["plan", "checks", "build"] and jobs["gate"]["with"]["build_run_id"] == "${{ github.run_id }}"))
     out.append(("reuse: the report of the legs' events does not run for a run that built nothing", jobs["report"]["if"] == "always() && needs.build.result != 'skipped'"))
     record = next(x for x in jobs["build"]["steps"] if x.get("name") == "Record source commit (for auto release notes)")
     upload = next(x for x in jobs["build"]["steps"] if x.get("name") == "Upload source-commit artifact")

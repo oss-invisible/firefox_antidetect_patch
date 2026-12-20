@@ -3,7 +3,7 @@
 
 The explicit `if:` on the py-deps jobs, build and the gtest jobs (and the new ones on checks, still-head, junit-py, the gate and the judge) must leave every
 other kind as it was, with ONE declared change (BESIDE_THE_CHECKS below): the build runs beside the checks, so a failed, skipped or cancelled `checks` no longer stops the guard,
-the py-deps jobs, the build, the gtests and the gate, and what publishes or judges the run (WAITS_FOR_CHECKS) never runs unless `checks` is green. This test derives the run/skip
+the py-deps jobs, the build and the gtests, and what publishes or judges the run (WAITS_FOR_CHECKS) and the gate (GATE_WAITS) never run unless `checks` is green. This test derives the run/skip
 outcome of EVERY job from release.yml before the change and from release.yml now (the job graph, `needs:` and `if:`, evaluated by gh_expr.py with GitHub's semantics), for each
 existing kind and event, each result of `checks`, of the guard and of the jobs below them, a reuse, a re-run, a compile-only run, the gtests on and off, and a cancel, and is red
 if any job's outcome differs from what the old graph gave with the checks green (the new verdict job is the one job that is new: it must skip in all of them). The jobs of the rented node (REMOVED below) are gone on purpose: a leg builds on its own runner,
@@ -50,6 +50,8 @@ CHANGED_BY = {
 #: What publishes or judges a run: it runs only with the `checks` green, whatever the build did (the build no longer waits for them). A job of this tuple that is not in release.yml
 #: is a failure of the case that reads it, never a pass.
 WAITS_FOR_CHECKS = ("publish", "hook-tests-judge", "hook-tests-judge-reuse")
+#: The gate of the build waits for the `checks` green too, through its `needs` alone (no status function in its `if`: it is skipped when they are not green). It used to wait through the py-deps jobs.
+GATE_WAITS = ("gate",)
 
 
 def skeleton(doc: dict) -> dict:
@@ -124,7 +126,7 @@ def compare(before: dict, after: dict) -> list:
         checked += 1
         for job in was:
             # BESIDE THE CHECKS: the old graph as it ran with the checks green (the build does not wait for them), except the checks themselves and what waits for them, which never runs without them.
-            expected = was[job] if job == "checks" else ("skipped" if forced["checks"] != "success" else green[job]) if job in WAITS_FOR_CHECKS else green[job]
+            expected = was[job] if job == "checks" else ("skipped" if forced["checks"] != "success" else green[job]) if job in WAITS_FOR_CHECKS or (job in GATE_WAITS and job not in forced) else green[job]
             if job not in REMOVED and expected != now.get(job):
                 found.append("%s: %s %s -> %s" % (name, job, expected, now.get(job)))
         for job in NEW_JOBS:
@@ -165,9 +167,9 @@ def cases() -> list:
     differences, checked = compare(fixture, after)
     out.append(("graph unchanged: for kind candidate and release and for a push or a schedule, under every result of `checks`, of the guard and of the jobs below, with a reuse, a re-run, "
                 "a compile-only run, the gtests on and off and a cancel (%d runs of %d jobs), no job runs or skips differently from the parent's release.yml with the checks green, "
-                "but for the build beside the checks: what publishes or judges the run (WAITS_FOR_CHECKS) skips unless they are green%s"
+                "but for the build beside the checks: what publishes or judges the run (WAITS_FOR_CHECKS) and the gate skip unless they are green%s"
                 % (checked, len(fixture), "" if not differences else ": %d differences, the first: %s" % (len(differences), "; ".join(differences[:3]))),
-                checked > 3000 and not differences and all(job in after for job in WAITS_FOR_CHECKS)))
+                checked > 3000 and not differences and all(job in after for job in WAITS_FOR_CHECKS + GATE_WAITS)))
     # what is true now, on the new source: nothing in the graph asks which attempt this is, so a re-run of failed jobs is the same graph as the first run
     again, runs = rerun_differences(after)
     out.append(("graph unchanged: in the graph of now every scenario ends the same in a re-run (attempt 2) as in the first attempt (%d pairs): a re-run of the failed jobs is the same graph%s"
