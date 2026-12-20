@@ -1455,8 +1455,10 @@ export class PageHandler {
       referrerInfo,
       // postData: null,
       // headers: null,
-      // Fake user activation.
-      hasValidUserGestureActivation: true,
+      // No user gesture, by the decision of 20/12 (juggler-01): goto is the navigation of the first page the retail 159
+      // opens at start-up, whose request has Sec-Fetch-Site none and no Sec-Fetch-User (SecFetch.cpp:353-373); a
+      // gesture would add Sec-Fetch-User: ?1, which the retail sends only for a URL a person typed.
+      hasValidUserGestureActivation: false,
     });
     unsubscribe();
 
