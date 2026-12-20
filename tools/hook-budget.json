@@ -184,7 +184,7 @@
  "gfx/gl/GLContextProviderLinux.cpp|fingerprint/webgl/own-gl": 3,
  "gfx/gl/GLLibraryEGL.cpp|fingerprint/webgl/own-gl": 4,
  "gfx/gl/gtest/moz.build|fingerprint/webgl/multisample": 1,
- "gfx/gl/moz.build|fingerprint/webgl/multisample": 1,
+ "gfx/gl/moz.build|fingerprint/webgl/multisample": 2,
  "gfx/moz.build|fingerprint/fonts/idwr": 2,
  "gfx/skia/skia/src/core/SkScalerContext.cpp|fingerprint/fonts/metrics": 4,
  "gfx/tests/gtest/moz.build|fingerprint/canvas/noise-projection": 1,

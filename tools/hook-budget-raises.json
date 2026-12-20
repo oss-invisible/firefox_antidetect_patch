@@ -665,5 +665,15 @@
   "date": "2026-12-20",
   "test": "node:juggler/tests/the_name_of_a_proxy_is_resolved_with_one_key_in_the_three_reads_of_the_transport.test.mjs#TransportSetup::ResolveHost looks the name up with the key of the proxy name",
   "budget": "removed"
+ },
+ {
+  "file": "gfx/gl/moz.build",
+  "from": 1,
+  "to": 2,
+  "folder": "fingerprint/webgl/multisample",
+  "reason": "GLContext.h is exported and includes our header, so the header is exported too; declaring the functions by hand in GLContext.h would rewrite more lines of Mozilla",
+  "decided_by": "the pm, hook line and diff read and approved 2026-12-20 (source 0373b13a618)",
+  "date": "2026-12-20",
+  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#the build files name our files, on the lines of the multisample folder"
  }
 ]
