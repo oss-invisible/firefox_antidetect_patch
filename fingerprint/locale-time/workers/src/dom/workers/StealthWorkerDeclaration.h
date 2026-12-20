@@ -11,9 +11,11 @@
 #include "js/TypeDecls.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/Attributes.h"
+#include "mozilla/dom/Event.h"
 #include "mozilla/dom/Navigator.h"
 #include "mozilla/dom/WorkerLoadInfo.h"
 #include "mozilla/dom/WorkerPrivate.h"
+#include "mozilla/dom/WorkerScope.h"
 #include "mozilla/intl/StealthSessionPrefs.h"
 #include "nsString.h"
 #include "nsTArray.h"
@@ -110,6 +112,41 @@ inline StealthLocaleTag StealthWorkerRealmLocale(const char* aLanguageOverride) 
 inline bool StealthWorkerFollowsOwnerLanguage(const WorkerPrivate* aWorker) {
   return !aWorker->GetLanguageOverride().IsEmpty();
 }
+
+// Worker thread. `languagechange` in a worker whose languages changed, once, as
+// a retail Firefox says it (WorkerPrivate::UpdateLanguagesInternal, the pref's
+// broadcast, which a worker that follows its owner ignores: it would say it for
+// a list that did not change). The scope is the first statement of
+// WorkerPrivate::UpdateLanguageOverrideInternal: it reads the list the worker
+// held BEFORE the function overwrites it, and tells the worker's scope when the
+// function has returned, with the realm, the navigator and the nested workers
+// already on the new list. The decision is intl::StealthLanguageChangeAnnounced.
+class MOZ_RAII StealthWorkerLanguageEventScope {
+ public:
+  StealthWorkerLanguageEventScope(WorkerPrivate* aWorker,
+                                  const nsCString& aNewOverride)
+      : mWorker(aWorker),
+        mAnnounce(intl::StealthLanguageChangeAnnounced(
+            aWorker->GetLanguageOverrideLocale(), aNewOverride)) {}
+
+  ~StealthWorkerLanguageEventScope() {
+    if (!mAnnounce) {
+      return;
+    }
+    WorkerGlobalScope* globalScope = mWorker->GlobalScope();
+    if (!globalScope) {
+      return;
+    }
+    RefPtr<Event> event = NS_NewDOMEvent(globalScope, nullptr, nullptr);
+    event->InitEvent(u"languagechange"_ns, false, false);
+    event->SetTrusted(true);
+    globalScope->DispatchEvent(*event);
+  }
+
+ private:
+  WorkerPrivate* mWorker;
+  const bool mAnnounce;
+};
 
 }  // namespace mozilla::dom
 

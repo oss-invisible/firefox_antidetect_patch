@@ -86,6 +86,14 @@
  {
   "file": "dom/workers/WorkerPrivate.cpp",
   "function": "void WorkerPrivate::UpdateLanguageOverrideInternal(",
+  "kind": "add",
+  "form": "scope",
+  "line": "  StealthWorkerLanguageEventScope stealthLanguageEvent(this, aLanguageOverride);  // STEALTH-HOOK(fingerprint/locale-time/workers)",
+  "test": ""
+ },
+ {
+  "file": "dom/workers/WorkerPrivate.cpp",
+  "function": "void WorkerPrivate::UpdateLanguageOverrideInternal(",
   "kind": "rewrite",
   "form": "wrap-expression",
   "line": "          JS::SetRealmLocaleOverride(realm, StealthWorkerRealmLocale(aLanguageOverride.get()));  // STEALTH-HOOK(fingerprint/locale-time/workers)",

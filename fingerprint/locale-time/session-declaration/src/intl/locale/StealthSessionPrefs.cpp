@@ -257,6 +257,38 @@ nsAtom* WorkerLocaleLanguage() {
   return EnsureWorkerLanguageSlot() ? sWorkerLanguage.get() : nullptr;
 }
 
+// The tags of an Accept-Language list as the page reads them, compared: lower
+// case, "-" for "_", no q-value, no space, no empty entry.
+static void NormalizedLanguageTags(const nsACString& aList,
+                                   nsTArray<nsCString>& aTags) {
+  nsCCharSeparatedTokenizer tokens(aList, ',');
+  while (tokens.hasMoreTokens()) {
+    nsAutoCString tag(tokens.nextToken());
+    int32_t q = tag.FindChar(';');
+    if (q >= 0) {
+      tag.Truncate(q);
+    }
+    tag.Trim(" \t");
+    tag.ReplaceChar('_', '-');
+    ToLowerCase(tag);
+    if (!tag.IsEmpty()) {
+      aTags.AppendElement(tag);
+    }
+  }
+}
+
+bool StealthLanguageChangeAnnounced(const nsACString& aOld,
+                                    const nsACString& aNew) {
+  nsTArray<nsCString> before;
+  NormalizedLanguageTags(aOld, before);
+  if (before.IsEmpty()) {
+    return false;
+  }
+  nsTArray<nsCString> after;
+  NormalizedLanguageTags(aNew, after);
+  return before != after;
+}
+
 void PrimaryLanguageTag(const nsACString& aList, nsACString& aTag) {
   aTag = aList;
   int32_t comma = aTag.FindChar(',');

@@ -1,5 +1,5 @@
 diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.cpp
-index 0986f712c9246d9dee01a95237eb1b69e4b8349e..0bfaae6747286abc77f5e4c17c75ffd8ee25e669 100644
+index 5e9e8c9cbb6f117e9a6a64ffe72b02111c57a324..77b30dafc391e543ef21d070c91bf5be43d8504d 100644
 --- a/docshell/base/BrowsingContext.cpp
 +++ b/docshell/base/BrowsingContext.cpp
 @@ -102,6 +102,8 @@
@@ -37,7 +37,7 @@ index 0986f712c9246d9dee01a95237eb1b69e4b8349e..0bfaae6747286abc77f5e4c17c75ffd8
                realm, PromiseFlatCString(languageOverride).get());
          }
  
-@@ -3889,7 +3892,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
+@@ -3890,7 +3893,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
                               nsString&& aOldValue) {
    MOZ_ASSERT(IsTop());
  

@@ -86,7 +86,7 @@ index f4c9fc969b977f32b16eaadc4fcef71c32c02d7a..3dd20cf14b30db36da931de1f3f274cf
    void BroadcastAllWorkers(const Func& aFunc);
  };
 diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
-index dc8cf215235fa3866072ffcf62404bb31c304956..082e9c866bab9e760ccd71e190354a3e38502eab 100644
+index dc8cf215235fa3866072ffcf62404bb31c304956..8a5edf4c72e0d906f5501cc20555fba1d7a5876f 100644
 --- a/dom/workers/WorkerPrivate.cpp
 +++ b/dom/workers/WorkerPrivate.cpp
 @@ -122,6 +122,8 @@
@@ -106,7 +106,15 @@ index dc8cf215235fa3866072ffcf62404bb31c304956..082e9c866bab9e760ccd71e190354a3e
      RuntimeService::GetDefaultJSSettings(mJSSettings);
  
      {
-@@ -6357,7 +6360,7 @@ void WorkerPrivate::UpdateLanguageOverrideInternal(
+@@ -6341,6 +6344,7 @@ void WorkerPrivate::UpdateContextOptionsInternal(
+ void WorkerPrivate::UpdateLanguageOverrideInternal(
+     const nsCString& aLanguageOverride,
+     const nsTArray<nsString>& aResolvedLanguages) {
++  StealthWorkerLanguageEventScope stealthLanguageEvent(this, aLanguageOverride);  // STEALTH-HOOK(fingerprint/locale-time/workers)
+   mLoadInfo.mLanguageOverrideLocale = aLanguageOverride;
+   if (aLanguageOverride.IsEmpty()) {
+     mLoadInfo.mLanguageOverride.Clear();
+@@ -6357,7 +6361,7 @@ void WorkerPrivate::UpdateLanguageOverrideInternal(
          if (aLanguageOverride.IsEmpty()) {
            JS::SetRealmLocaleOverride(realm, nullptr);
          } else {
@@ -115,7 +123,7 @@ index dc8cf215235fa3866072ffcf62404bb31c304956..082e9c866bab9e760ccd71e190354a3e
          }
        }
      }
-@@ -6403,6 +6406,7 @@ void WorkerPrivate::UpdateTimezoneOverrideInternal(JSContext* aCx,
+@@ -6403,6 +6407,7 @@ void WorkerPrivate::UpdateTimezoneOverrideInternal(JSContext* aCx,
  
  void WorkerPrivate::UpdateLanguagesInternal(
      const nsTArray<nsString>& aLanguages) {

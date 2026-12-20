@@ -1,5 +1,32 @@
 [
  {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  StealthAnnounceLanguageChange(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
+  "file": "dom/base/nsGlobalWindowInner.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"mozilla/dom/StealthSessionDeclaration.h\"  // STEALTH-HOOK(fingerprint/locale-time/language)",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsGlobalWindowInner.cpp",
+  "function": "nsresult nsGlobalWindowInner::Observe(nsISupports* aSubject, const char* aTopic,",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "    if (StealthPrefLanguageEventIsTheFields(this, !IsCurrentInnerWindow())) {  // STEALTH-HOOK(fingerprint/locale-time/language)",
+  "removed": "    if (!IsCurrentInnerWindow()) {",
+  "test": ""
+ },
+ {
   "file": "intl/locale/LocaleService.cpp",
   "function": "",
   "kind": "add",

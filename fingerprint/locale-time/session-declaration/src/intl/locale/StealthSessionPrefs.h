@@ -95,6 +95,19 @@ already_AddRefed<nsAtom> SessionLocaleLanguage();
 // the entry.
 bool StealthDeclaredRegionalPrefsLocales(nsTArray<nsCString>& aRetVal);
 
+// STEALTHFOX: whether a change from one Accept-Language list to another is a
+// change a page must hear about with `languagechange`. A retail Firefox says it
+// once per change of the languages it resolves (nsGlobalWindowInner::Observe,
+// WorkerPrivate::UpdateLanguagesInternal), never for a list that resolves to the
+// same languages: the lists are compared as Navigator::GetAcceptLanguages
+// resolves them, tag by tag, in order, ignoring spaces, q-values, "_" against
+// "-" and the case ("it-it, it" is "it-IT,it;q=0.9"). An old list that is empty
+// is the seed of a context that has just been born (BrowsingContext::Attach):
+// nobody listens yet and nothing changed, so no. A pure function of its two
+// strings; any thread.
+bool StealthLanguageChangeAnnounced(const nsACString& aOld,
+                                    const nsACString& aNew);
+
 // The primary tag of an Accept-Language list: "fr-FR, fr, en-US, en" gives
 // "fr-FR"; a single tag passes through. The one place the list becomes a tag,
 // for every realm and every process-wide question that needs a BCP-47 tag.

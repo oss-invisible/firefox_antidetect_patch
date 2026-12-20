@@ -295,6 +295,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthLanguageChange",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthMediaDeclaration",
   "windows_only": false,
   "linux_only": false
