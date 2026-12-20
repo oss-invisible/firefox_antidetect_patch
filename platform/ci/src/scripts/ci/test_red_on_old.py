@@ -116,9 +116,9 @@ def graph_cases() -> list:
                 all(got[j] == "skipped" for j in ("py-deps-build-core", "build", "gtest-cross", "gtest-linux", "gate", "publish"))))
     for bad in ("failure", "cancelled", "skipped"):
         got = graph(jobs, "release", {"checks": bad})
-        out.append(("graph: kind=release: a `checks` that ended %s stops the publish and the hook tests judge and none of the build, the gtests and the gate (the build runs beside the checks)" % bad,
-                    all(got[j] == "success" for j in ("still-head", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build", "gtest-cross", "gtest-linux", "gate"))
-                    and all(got[j] == "skipped" for j in ("hook-tests-judge", "publish"))))
+        out.append(("graph: kind=release: a `checks` that ended %s stops the gate, the publish and the hook tests judge and none of the build and the gtests (the build runs beside the checks)" % bad,
+                    all(got[j] == "success" for j in ("still-head", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build", "gtest-cross", "gtest-linux"))
+                    and all(got[j] == "skipped" for j in ("gate", "hook-tests-judge", "publish"))))
     return out
 
 

@@ -304,7 +304,7 @@
   "scripts/ci/test_published_mode_is_apart.py": "346a05b6e6c81020733bf058327c2f3a5d5641ce6aa3c61b6c91f0dc3db2b3f1",
   "scripts/ci/test_py_deps.py": "f31f6fe9eb7b6f49ea0adf557aa528eabca9a3184d1027ba1e1709a58b1ea77d",
   "scripts/ci/test_py_junit.py": "032837aa8777fd2b3367f2540f598c3f544fc918f05826cec56f278b8bf0cf32",
-  "scripts/ci/test_red_on_old.py": "4ed55d0ed1fb325267f109576b3822e1b52497f4d8442d25490e905d48584987",
+  "scripts/ci/test_red_on_old.py": "3e66dc455ced8119ad40c71600a895b4925b0188cde2cfcec24fd20fc6e16440",
   "scripts/ci/test_regressions_rounds.py": "97a134ecdd129a8a1138751c0f59193731ae7c35f91fac365f8428dda2fa9ec2",
   "scripts/ci/test_release_builder.py": "603ceb4954ba2a386bcacb84c6f50ffa35077c64a001b1b3241c0e00e3fc2af9",
   "scripts/ci/test_release_checks.py": "212ce4cbee548b54521ff19273d88e5f10b6782bd3b8c3c48eb26e62bff45dbe",
