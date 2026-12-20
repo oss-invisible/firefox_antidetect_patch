@@ -402,6 +402,18 @@ void StealthAssertDeclarationsComplete() {
 #endif  // XP_WIN
 }
 
+namespace {
+
+// Gecko's nsDeviceContext::ComputeAppUnitsPerDevPixelForWidgetScale
+// (gfx/src/nsDeviceContext.cpp): the number of app units one device pixel
+// spans, a whole number, so the scale a page lives at is
+// AppUnitsPerCSSPixel() / this, not the nominal scale.
+int32_t AppUnitsPerDevPixelAt(float aScale) {
+  return std::max(1, int32_t(std::lround(float(AppUnitsPerCSSPixel()) / aScale)));
+}
+
+}  // namespace
+
 bool StealthScaleMatchesDeclaration(float aDevPixelsPerPx,
                                     int32_t aScreenWidth,
                                     int32_t aAvailDeviceWidth) {
@@ -410,9 +422,15 @@ bool StealthScaleMatchesDeclaration(float aDevPixelsPerPx,
     return false;
   }
   // The work area spans the screen's width (the taskbar is at the bottom), so
-  // the CSS width times the scale is the device width, give or take the
-  // rounding of a fractional CSS width (1707 x 1.5 = 2560.5 for 2560).
-  const double device = double(aScreenWidth) * double(aDevPixelsPerPx);
+  // the CSS width a page reads, times the scale the page lives at, is the
+  // device width, give or take the rounding of a fractional CSS width (1707 x
+  // 1.5 = 2560.5 for 2560). The scale lived is app-units-per-CSS-pixel over the
+  // whole-number app units per device pixel, not the nominal one: at 1.75 the
+  // app units per device pixel are 34 (60 / 1.75 = 34.3), the scale lived is
+  // 60 / 34 = 1.7647, and 1600 reads 907 (907 x 1.7647 = 1600.6), not 914.
+  const double lived = double(AppUnitsPerCSSPixel()) /
+                       double(AppUnitsPerDevPixelAt(aDevPixelsPerPx));
+  const double device = double(aScreenWidth) * lived;
   return std::abs(device - double(aAvailDeviceWidth)) <= 1.0;
 }
 
@@ -717,10 +735,6 @@ namespace {
 // R(x), the rounding of Gecko's NSToIntRound.
 int32_t RoundHalfUp(double aValue) {
   return int32_t(std::floor(aValue + 0.5));
-}
-
-int32_t AppUnitsPerDevPixelAt(float aScale) {
-  return std::max(1, int32_t(std::lround(float(AppUnitsPerCSSPixel()) / aScale)));
 }
 
 }  // namespace

@@ -185,8 +185,10 @@ void StealthAssertDeclarationsComplete();
 /**
  * Whether the CSS scale the page reads through (layout.css.devPixelsPerPx) is
  * the scale the window geometry was declared at: the declared CSS screen width
- * times the scale is the declared device work-area width, within one device
- * pixel. False for a non-positive scale (the host's own, -1) or width.
+ * times the scale a page lives at (app units per CSS pixel over the whole
+ * number of app units per device pixel, as Gecko computes it, not the nominal
+ * scale) is the declared device work-area width, within one device pixel.
+ * False for a non-positive scale (the host's own, -1) or width.
  * StealthAssertDeclarationsComplete refuses when this is false.
  */
 bool StealthScaleMatchesDeclaration(float aDevPixelsPerPx,
