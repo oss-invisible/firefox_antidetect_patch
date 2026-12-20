@@ -62,6 +62,9 @@ CHECK_COMMANDS = {
              "scripts/validate_release.py --selftest", "scripts/test_make_seal.py", "scripts/test_check_upstream_source.py",
              "scripts/test_toolchain_parity.py", "scripts/test_upstream_toolchain.py", "scripts/test_memory_watch.py", "scripts/test_cpu_watch.py",
              "scripts/test_workflow_cache_rules.py"],
+    # the floors of the plan's own tests are held to main's (floors_judge.py): main's own test_ci.py titles are written beside `tree`, and the judge runs after both
+    "main-titles": ['engine.py materialize --into "$RUNNER_TEMP/tree-main"', '--titles "$RUNNER_TEMP/main-titles-out/main-titles.json"'],
+    "floors": ["floors_judge.py check"],
 }
 # The jobs of release.yml that come first before the build, and that the build waits for: the packages of the build, resolved on GitHub's runners. They start beside the checks.
 BEFORE_THE_BUILD = ("py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe")
