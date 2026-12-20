@@ -1536,5 +1536,44 @@
   "fix": "oss-invisible/firefox_antidetect_patch@7c91198bf205ead0cfa233b73d2a8d011607a9b3",
   "pr": "oss-invisible/firefox_antidetect_patch#140",
   "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthWindowGeometry.ARequestLargerThanTheWorkAreaAt125IsAtTheTopOfTheWorkArea",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup asked larger than the work area at 125% was placed one pixel below the top (screenY 1) because the clamp of its position read the sized window; Mozilla's SizeOpenedWindow clamps the window as asked (nsWindowWatcher.cpp:2430-2452), so it is at the top (screenY 0)",
+  "fix": "oss-invisible/firefox_antidetect_patch@bc422d0e6ef4b5f9a16b587c45b0e8d97d668059",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50678417696",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthWindowGeometry.AClampedPopupAt125IsClampedAsMozillaClampsIt",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup clamped at the edge at 125% sat one pixel too low (top 422, screenY 338) because the clamp read the sized window; Mozilla clamps the window as asked, 599 desktop pixels tall, so the top is 421 (screenY 337)",
+  "fix": "oss-invisible/firefox_antidetect_patch@bc422d0e6ef4b5f9a16b587c45b0e8d97d668059",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50678417696",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthWindowGeometry.TheCutOfAWideRequestAt150TruncatesTheWorkAreaAsMozillaDoes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the content of a popup wider than the work area at 150% was cut to the work area rounded to whole CSS pixels (window 2561 device pixels, outerWidth 1707); Mozilla cuts to the work area over the scale, truncated (nsWindowWatcher.cpp:2377-2382, 2399-2407), so 2559 and 1706",
+  "fix": "oss-invisible/firefox_antidetect_patch@bc422d0e6ef4b5f9a16b587c45b0e8d97d668059",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50678417696",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-20"
  }
 ]
