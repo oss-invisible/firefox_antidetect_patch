@@ -6471,14 +6471,6 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/dns/nsHostRecord.h|class nsHostRecord : public mozilla::LinkedListElement<RefPtr<nsHostRecord>>,|afac01580a48",
-   "folder": "network/doh",
-   "file": "netwerk/dns/nsHostRecord.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp||5fb976a2ec69",
    "folder": "network/doh",
    "file": "netwerk/dns/nsHostResolver.cpp",
@@ -6489,7 +6481,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|void nsHostResolver::FireCallbacks(const CallbackArray& aCallbacks,|017580026194",
+   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|void nsHostResolver::FireCallbacks(const CallbackArray& aCallbacks,|5388badf6e9f",
    "folder": "network/doh",
    "file": "netwerk/dns/nsHostResolver.cpp",
    "hunk": 2,
@@ -6529,14 +6521,6 @@
    "which": [
     "158"
    ]
-  },
-  {
-   "key": "H|network/doh|netwerk/dns/nsHostResolver.h|class nsHostResolver : public nsISupports, public AHostResolver {|afac01580a48",
-   "folder": "network/doh",
-   "file": "netwerk/dns/nsHostResolver.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
   },
   {
    "key": "H|network/doh|netwerk/ipc/PSocketProcess.ipdl|parent:|69a0141a902b",
@@ -7043,16 +7027,6 @@
    "churn": 1,
    "which": [
     "152"
-   ]
-  },
-  {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.h|class nsHttpConnectionMgr final : public HttpConnectionMgrShell,|02f37bf28197",
-   "folder": "network/doh",
-   "file": "netwerk/protocol/http/nsHttpConnectionMgr.h",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
    ]
   },
   {
