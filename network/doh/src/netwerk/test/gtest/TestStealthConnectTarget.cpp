@@ -14,6 +14,7 @@
 // connection judges the site, never the proxy (StealthConnectSiteHost, StealthConnectDisablesRfc1918, StealthConnectLiteralIsRefused and
 // the guard that calls it): run here on connection infos and a speculative transaction made with no network.
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <functional>
@@ -3733,6 +3734,85 @@ TEST(StealthConnectTarget, TheLookupsOfTheConnectAskForTheFamiliesThePrefetchOfT
   const auto common = Flags({nsIDNSService::RESOLVE_BYPASS_CACHE, nsIDNSService::GetFlagsFromTRRMode(nsIRequest::TRR_ONLY_MODE), kIgnoreSocks});
   check("pref on, refresh and TRR only", StealthConnectAsks(caps, false, false, true, false),
         {{Flags({common, kDisableIPv6}), StealthConnectFamily::kIPv4}, {Flags({common, kDisableIPv4}), StealthConnectFamily::kIPv6}});
+}
+
+// The hold of a CONNECT ends as Happy Eyeballs of Mozilla moves on from the DNS phase (third_party/rust/happy-eyeballs/src/lib.rs). The
+// decision is pure (StealthConnectHoldDecide: the lookups, now, the delay), so the table is the rule, case by case, with the line of the crate
+// each one comes from. The delay is 25 ms (network.http.happy_eyeballs_resolution_delay, StaticPrefList.yaml:17354). The preferred lookup is
+// AAAA unless the exit has no IPv6; mUsable is "ended with an address the road can use".
+TEST(StealthConnectTarget, TheHoldEndsAsHappyEyeballsMovesOnFromTheDnsPhase)
+{
+  constexpr uint32_t kDelay = 25;
+  const TimeStamp t0 = TimeStamp::Now();
+  auto at = [&](double aMs) { return t0 + TimeDuration::FromMilliseconds(aMs); };
+  using Verdict = StealthConnectHoldVerdict;
+  auto running = [](bool aPreferred) {
+    StealthConnectHoldLookup lookup;
+    lookup.mPreferred = aPreferred;
+    return lookup;
+  };
+  auto ended = [&](bool aPreferred, bool aUsable, double aMs) {
+    StealthConnectHoldLookup lookup;
+    lookup.mEnded = true;
+    lookup.mUsable = aUsable;
+    lookup.mPreferred = aPreferred;
+    lookup.mEndedAt = at(aMs);
+    return lookup;
+  };
+  auto decide = [&](const char* aWhat, std::initializer_list<StealthConnectHoldLookup> aLookups, double aNowMs, Verdict aVerdict,
+                    uint32_t aTimerMs = 0) {
+    nsTArray<StealthConnectHoldLookup> lookups;
+    for (const StealthConnectHoldLookup& lookup : aLookups) {
+      lookups.AppendElement(lookup);
+    }
+    const StealthConnectHoldDecision decision = StealthConnectHoldDecide(lookups.Elements(), lookups.Length(), at(aNowMs), kDelay);
+    EXPECT_EQ(decision.mVerdict, aVerdict) << aWhat;
+    EXPECT_EQ(decision.mTimerMs, aTimerMs) << aWhat;
+  };
+  // [A, AAAA] in the order of the lookups of the hold (StealthConnectAsks); AAAA is the preferred one.
+  // A has addresses, AAAA is still running (a name with only an A record: the AAAA lookup ends after a second question, TRRQuery.cpp:293-300):
+  // before the delay a timer with what remains (the timer of lib.rs:1232-1250 runs from the earliest completion), at the delay and after it
+  // the hold goes on (move_on_with_timeout, lib.rs:2003-2028: "completed" at least resolution_delay ago).
+  decide("A with addresses, AAAA running, at the first completion", {ended(false, true, 0), running(true)}, 0, Verdict::kTimer, kDelay);
+  decide("A with addresses, AAAA running, 10 ms later", {ended(false, true, 0), running(true)}, 10, Verdict::kTimer, 15);
+  decide("A with addresses, AAAA running, a fraction of a millisecond over: the milliseconds that remain are rounded up",
+         {ended(false, true, 0), running(true)}, 24.5, Verdict::kTimer, 1);
+  decide("A with addresses, AAAA running, at the delay", {ended(false, true, 0), running(true)}, kDelay, Verdict::kGo);
+  decide("A with addresses, AAAA running, past the delay", {ended(false, true, 0), running(true)}, 40, Verdict::kGo);
+  // A has addresses, AAAA ended with none: the preferred family answered (move_on_without_timeout, lib.rs:1976-1986: positive or negative).
+  decide("A with addresses, AAAA ended empty", {ended(false, true, 0), ended(true, false, 3)}, 3, Verdict::kGo);
+  // AAAA has addresses, A is running: the preferred family answered with addresses (lib.rs:1962-1986).
+  decide("AAAA with addresses, A running", {running(false), ended(true, true, 0)}, 0, Verdict::kGo);
+  // An exit with no IPv6 prefers A (lib.rs:793-796, preferred_dns_record_type of DualStackPreferV4): the A answer decides, the AAAA lookup is not waited for.
+  decide("the exit has no IPv6: A with addresses, AAAA running", {ended(true, true, 0), running(false)}, 0, Verdict::kGo);
+  decide("the exit has no IPv6: AAAA with addresses, A running (the preferred family has not answered)", {running(true), ended(false, true, 0)}, 5,
+         Verdict::kTimer, 20);
+  // No address to use yet (lib.rs:1946-1957 and :2012-2018: "some positive answers" first): nothing to decide while one lookup runs, a failure
+  // when all ended.
+  decide("A failed, AAAA running", {ended(false, false, 0), running(true)}, 100, Verdict::kWait);
+  decide("A and AAAA failed", {ended(false, false, 0), ended(true, false, 4)}, 4, Verdict::kFailed);
+  decide("nothing ended", {running(false), running(true)}, 100, Verdict::kWait);
+  // The road that sends an address and gives only IPv6: the A answer has addresses but none the road can use, so it counts as no address.
+  decide("an address road with IPv6 only: A with addresses (none usable), AAAA running", {ended(false, false, 0), running(true)}, 100, Verdict::kWait);
+  decide("an address road with IPv6 only: A with addresses (none usable), AAAA failed", {ended(false, false, 0), ended(true, false, 6)}, 6,
+         Verdict::kFailed);
+  // One lookup only (the pref of Happy Eyeballs off, or one family left, StealthConnectAsks): its end decides, as it did.
+  decide("one lookup ended with addresses", {ended(false, true, 0)}, 0, Verdict::kGo);
+  decide("one lookup failed", {ended(false, false, 0)}, 0, Verdict::kFailed);
+  decide("one lookup running", {running(false)}, 100, Verdict::kWait);
+}
+
+// The delay is the one of Happy Eyeballs of Mozilla read from its pref with the same max(10, ...) as the glue (happy_eyeballs_glue/src/lib.rs:98-101).
+TEST(StealthConnectTarget, TheResolutionDelayOfTheHoldIsTheOneOfHappyEyeballs)
+{
+  const char kDelayPref[] = "network.http.happy_eyeballs_resolution_delay";
+  const int32_t before = Preferences::GetInt(kDelayPref, 25);
+  EXPECT_EQ(StealthConnectResolutionDelayMs(), static_cast<uint32_t>(std::max<int32_t>(10, before))) << "the pref as it is";
+  ASSERT_NS_SUCCEEDED(Preferences::SetInt(kDelayPref, 3));
+  EXPECT_EQ(StealthConnectResolutionDelayMs(), 10u) << "below 10 ms the glue takes 10";
+  ASSERT_NS_SUCCEEDED(Preferences::SetInt(kDelayPref, 40));
+  EXPECT_EQ(StealthConnectResolutionDelayMs(), 40u);
+  ASSERT_NS_SUCCEEDED(Preferences::SetInt(kDelayPref, before));
 }
 
 namespace {

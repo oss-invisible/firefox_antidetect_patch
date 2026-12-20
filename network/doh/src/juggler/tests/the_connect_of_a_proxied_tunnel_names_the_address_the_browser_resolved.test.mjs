@@ -148,10 +148,29 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   assert.match(start, /mRoute = StealthRouteOfConnection\(mCi\);[\s\S]*AsyncResolveNative\(/);
   assert.equal(impl.match(/mRoute = /g).length, 1, 'the route of the lookup is taken in one place');
   // The answer is the literal of the connection info; an answer without an address, or an error, settles nothing and the transaction ends.
-  // The end of the lookups is Finish, which OnAnswer calls when the last of them has ended.
+  // The end of the hold is Finish, which Decide calls when StealthConnectHoldDecide says kGo or kFailed. It is NOT "every lookup ended": that
+  // was the defect (a name with only an A record: the AAAA lookup ends only after a second question, TRRQuery.cpp:293-300, and the hold waited
+  // for it, two rounds of a slow DoH, where Happy Eyeballs of Mozilla goes on with the A answer: the preferred family answered,
+  // third_party/rust/happy-eyeballs/src/lib.rs:1962-1986 (move_on_without_timeout, :1936-2000), or the resolution delay passed since the
+  // first completion, lib.rs:1232-1250 and :2003-2028). OnAnswer notes the instant the lookup ended and asks Decide; the running lookups
+  // are not cancelled (Finish), their late end is dropped by mFinished.
   const done = body(impl, 'void StealthConnectLookup::Finish() {');
   const answer = body(impl, 'void StealthConnectLookup::OnAnswer(');
-  assert.match(answer, /for \(size_t i = 0; i < mCount; \+\+i\) \{\s+if \(!mPending\[i\]\.mEnded\) \{\s+return;\s+\}\s+\}\s+Finish\(\);/);
+  assert.match(answer, /pending\.mEndedAt = TimeStamp::Now\(\);/);
+  assert.match(answer, /Decide\(\);\n\}\n$/);
+  assert.doesNotMatch(answer, /Finish\(\)/);
+  const decide = body(impl, 'void StealthConnectLookup::Decide() {');
+  assert.match(decide, /StealthConnectHoldDecide\(lookups, mCount, TimeStamp::Now\(\), StealthConnectResolutionDelayMs\(\)\)/);
+  assert.match(decide, /case StealthConnectHoldVerdict::kTimer: \{[\s\S]*NS_NewTimerWithCallback\([\s\S]*\[self\]\(nsITimer\*\) \{ self->Decide\(\); \},\s+decision\.mTimerMs,\s+nsITimer::TYPE_ONE_SHOT,[\s\S]*GetCurrentSerialEventTarget\(\)\);/);
+  assert.match(decide, /case StealthConnectHoldVerdict::kGo:\s+case StealthConnectHoldVerdict::kFailed:\s+Finish\(\);/);
+  // The delay is the one of Happy Eyeballs of Mozilla, read from its pref with the same max(10, ...) as its glue
+  // (happy_eyeballs_glue/src/lib.rs:98-101), and the preferred family is the one of the exit of the route (the families of the road), as
+  // StealthPreferIPv4ForTheExit gives it to the attempt (HappyEyeballsConnectionAttempt.cpp:182-192), never the connectivity of this host.
+  assert.match(body(impl, 'uint32_t StealthConnectResolutionDelayMs() {'), /std::max<uint32_t>\(10, StaticPrefs::network_http_happy_eyeballs_resolution_delay\(\)\)/);
+  assert.match(start, /mRoute\.mFamilyV6 \? StealthConnectFamily::kIPv6 : StealthConnectFamily::kIPv4;/);
+  // Finish stops the timer and leaves the running lookups to the prefetch of the channel: it cancels none of them.
+  assert.match(done, /if \(mTimer\) \{\s+mTimer->Cancel\(\);\s+mTimer = nullptr;\s+\}/);
+  assert.doesNotMatch(done, /Cancel\(NS_ERROR_ABORT\)/);
   // The address is the first of the records, in their order, of a family the road of the connection gives (mAddressV4 and mAddressV6 of the route
   // taken at the start); where the road sends the name to the proxy the answer is not used and the CONNECT names the origin. The answer reads
   // nothing else: no road, no registry, no exit family of its own. The gtest runs it on records of both families.

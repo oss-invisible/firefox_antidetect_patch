@@ -14,6 +14,7 @@
 #include "mozilla/AlreadyAddRefed.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/TimeStamp.h"
 #include "nsError.h"
 #include "nsIDNSService.h"
 #include "nsIHttpChannelInternal.h"
@@ -180,12 +181,48 @@ void StealthConnectSettle(nsHttpConnectionInfo* aCi, const nsACString& aLiteral)
 // (StealthRouteOfConnection(aCi).mNameToProxy: the CONNECT names it). No lookup. Returns true when a literal was found.
 bool StealthConnectSettleTrrServer(nsHttpConnectionInfo* aCi);
 
+// One lookup of the hold as the decision of its end reads it (StealthConnectHoldDecide). mUsable: it ended with an address the road can use
+// (on the road that sends the name to the proxy any address; on the road that sends an address, one of a family the road gives, the rule of
+// ChooseConnectAddress). mPreferred: it is the lookup of the preferred family. mEndedAt is read only when mEnded is true.
+struct StealthConnectHoldLookup {
+  bool mEnded = false;
+  bool mUsable = false;
+  bool mPreferred = false;
+  mozilla::TimeStamp mEndedAt;
+};
+
+// What the hold does next: kWait (nothing to decide until another lookup ends), kTimer (decide again after mTimerMs), kGo (the hold ends and
+// goes on with the records that ended), kFailed (every lookup ended and none has an address to use).
+enum class StealthConnectHoldVerdict : uint8_t { kWait, kTimer, kGo, kFailed };
+struct StealthConnectHoldDecision {
+  StealthConnectHoldVerdict mVerdict = StealthConnectHoldVerdict::kWait;
+  uint32_t mTimerMs = 0;
+};
+
+// Pure: no state and no clock of its own. When the hold of a CONNECT ends: the rule with which Happy Eyeballs of Mozilla moves on from the
+// DNS phase to the connections (third_party/rust/happy-eyeballs/src/lib.rs), for the lookups of the origin of the hold.
+//  - no lookup ended with a usable address: kFailed when all ended, kWait otherwise;
+//  - one did, and the lookup of the preferred family ended, with an address or without (move_on_without_timeout, lib.rs:1936-2000, the
+//    answer for the preferred family at :1976-1986): kGo;
+//  - one did, and since the FIRST completion of any lookup the delay has passed (move_on_with_timeout, lib.rs:2003-2028; the timer,
+//    lib.rs:1232-1250, runs from the earliest completion): kGo; otherwise kTimer with the milliseconds that remain (rounded up);
+//  - with one lookup only (the pref off, or one family left, StealthConnectAsks) its end decides: kGo with a usable address, kFailed without.
+// aDelayMs is StealthConnectResolutionDelayMs(). aCount is the length of aLookups.
+StealthConnectHoldDecision StealthConnectHoldDecide(const StealthConnectHoldLookup* aLookups, size_t aCount, mozilla::TimeStamp aNow,
+                                                    uint32_t aDelayMs);
+
+// The resolution delay of Happy Eyeballs of Mozilla, read from its source: max(10, network.http.happy_eyeballs_resolution_delay) ms
+// (netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs:98-101; the pref is 25, StaticPrefList.yaml:17354).
+uint32_t StealthConnectResolutionDelayMs();
+
 // Starts the lookups of the origin of aCi, with the attributes of the connection info and StealthConnectAsks(aCaps, ...) (one lookup, or one
-// per family with the pref of Happy Eyeballs on). When the last of them ends aDone runs, on the thread that called this: with NS_OK once the
-// literal is in the connection info (state kDone), with the error of the lookups otherwise (state back to kNone). The address of the CONNECT
-// is the first of the records, in the order of the record of one lookup of both families (the order the DoH answer of the host resolver
-// has: the AAAA addresses and then the A ones), of a family the exit has. An error from this function means the lookups did not start
-// and aDone will not run.
+// per family with the pref of Happy Eyeballs on). aDone runs, on the thread that called this, when StealthConnectHoldDecide says the hold ends
+// (the last lookup, or the answer with an address the preferred family or the delay of Happy Eyeballs allows to go on with; the lookups
+// that are still running are not cancelled, their late end is dropped): with NS_OK once the literal is in the connection info (state
+// kDone), with the error of the lookups otherwise (state back to kNone). The preferred family is the one of the exit of the route (the
+// families of the road, StealthRoute::mFamilyV6), never the connectivity of this host. The address of the CONNECT is the first of the records
+// that ended, in the order of the record of one lookup of both families (the order the DoH answer of the host resolver has: the AAAA
+// addresses and then the A ones), of a family the exit has. An error from this function means the lookups did not start and aDone will not run.
 nsresult StealthConnectResolve(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::function<void(nsresult)>&& aDone);
 
 // Puts aTrans (an nsHttpTransaction) at the end of the list of those waiting for the lookup of aTarget. Returns the length of the list.
