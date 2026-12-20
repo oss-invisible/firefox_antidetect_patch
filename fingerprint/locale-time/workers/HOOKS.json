@@ -89,7 +89,7 @@
   "kind": "add",
   "form": "scope",
   "line": "  StealthWorkerLanguageEventScope stealthLanguageEvent(this, aLanguageOverride);  // STEALTH-HOOK(fingerprint/locale-time/workers)",
-  "test": "node:juggler/tests/the_language_event_is_told_once_per_change_by_the_four_hooks_of_the_language.test.mjs#the update of the languages of a worker opens the scope of the languagechange event as its first statement"
+  "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_dedicated_worker_hears_one_languagechange_and_reads_the_new_list"
  },
  {
   "file": "dom/workers/WorkerPrivate.cpp",
@@ -98,9 +98,7 @@
   "form": "wrap-expression",
   "line": "          JS::SetRealmLocaleOverride(realm, StealthWorkerRealmLocale(aLanguageOverride.get()));  // STEALTH-HOOK(fingerprint/locale-time/workers)",
   "removed": "          JS::SetRealmLocaleOverride(realm, aLanguageOverride.get());",
-  "test": "",
-  "untestable": "no product API sets the language after a worker is born; the hook stays (G24)",
-  "pm": "approvato"
+  "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_dedicated_worker_hears_one_languagechange_and_reads_the_new_list"
  },
  {
   "file": "dom/workers/WorkerPrivate.cpp",

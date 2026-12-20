@@ -5,7 +5,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthGLSampleCounts.h\"  // STEALTH-HOOK(fingerprint/webgl/multisample)",
-  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#SAMPLES with a framebuffer bound wraps the read of the host and keeps it inside"
+  "test": "wrapper:tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py::test_the_top_document_reads_the_retail_lists_and_cells_for_every_format"
  },
  {
   "file": "dom/canvas/WebGLContextState.cpp",
@@ -14,7 +14,7 @@
   "form": "wrap-expression",
   "line": "        return Some(StealthDeclaredFramebufferSamples(mBoundDrawFramebuffer->Attachments(), gl->GetIntAs<uint32_t>(LOCAL_GL_SAMPLES)));  // STEALTH-HOOK(fingerprint/webgl/multisample)",
   "removed": "        return Some(gl->GetIntAs<uint32_t>(LOCAL_GL_SAMPLES));",
-  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#SAMPLES with a framebuffer bound wraps the read of the host and keeps it inside"
+  "test": "wrapper:tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py::test_the_top_document_reads_the_retail_lists_and_cells_for_every_format"
  },
  {
   "file": "dom/canvas/WebGLFormats.h",
@@ -22,7 +22,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthGLSampleCounts.h\"  // STEALTH-HOOK(fingerprint/webgl/multisample)",
-  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#the most samples a format has is asked first of the declaration, by the guard at the top of MaxSamples"
+  "test": "wrapper:tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py::test_the_top_document_reads_the_retail_lists_and_cells_for_every_format"
  },
  {
   "file": "dom/canvas/WebGLFormats.h",
@@ -30,7 +30,7 @@
   "kind": "add",
   "form": "guard",
   "line": "    if (const auto declared = StealthDeclaredMaxSamples(maxSamplesKnown, format->sizedFormat)) return *declared;  // STEALTH-HOOK(fingerprint/webgl/multisample)",
-  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#the most samples a format has is asked first of the declaration, by the guard at the top of MaxSamples"
+  "test": "wrapper:tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py::test_the_top_document_reads_the_retail_lists_and_cells_for_every_format"
  },
  {
   "file": "dom/canvas/WebGLRenderbuffer.cpp",
@@ -38,7 +38,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthGLSampleCounts.h\"  // STEALTH-HOOK(fingerprint/webgl/multisample)",
-  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#RENDERBUFFER_SAMPLES is answered by the guard at the top of GetRenderbufferParameter"
+  "test": "wrapper:tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py::test_the_top_document_reads_the_retail_lists_and_cells_for_every_format"
  },
  {
   "file": "dom/canvas/WebGLRenderbuffer.cpp",
@@ -46,7 +46,7 @@
   "kind": "add",
   "form": "rewire",
   "line": "  samples = StealthPhysicalRenderbufferSamples(gl, internalFormat, samples);  // STEALTH-HOOK(fingerprint/webgl/multisample)",
-  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#the count the host allocates is settled after the format is, and before the error scope and the storage call"
+  "test": "wrapper:tests/test_the_coverage_levels_of_a_multisample_edge_follow_the_count_the_host_allocates_e2e.py::test_the_levels_an_edge_has_follow_the_count_the_host_allocates"
  },
  {
   "file": "dom/canvas/WebGLRenderbuffer.cpp",
@@ -54,7 +54,7 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (GLint rv; StealthDeclaredRenderbufferSamples(pname.get(), mImageInfo.mSamples, &rv)) return rv;  // STEALTH-HOOK(fingerprint/webgl/multisample)",
-  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#RENDERBUFFER_SAMPLES is answered by the guard at the top of GetRenderbufferParameter"
+  "test": "wrapper:tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py::test_the_top_document_reads_the_retail_lists_and_cells_for_every_format"
  },
  {
   "file": "gfx/gl/GLContext.cpp",
@@ -90,7 +90,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthGLSampleCounts.h\"  // STEALTH-HOOK(fingerprint/webgl/multisample)",
-  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#the list of sample counts of a renderbuffer format is answered by the guard at the top of fGetInternalformativ"
+  "test": "wrapper:tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py::test_rgb_rgba_and_depth_stencil_read_the_retail_list_and_the_error_right_after_it_in_every_way"
  },
  {
   "file": "gfx/gl/GLContext.h",
@@ -106,7 +106,7 @@
   "kind": "add",
   "form": "guard",
   "line": "    if (StealthDeclaredInternalformativ(this, target, internalformat, pname, bufSize, params)) return;  // STEALTH-HOOK(fingerprint/webgl/multisample)",
-  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#the list of sample counts of a renderbuffer format is answered by the guard at the top of fGetInternalformativ"
+  "test": "wrapper:tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py::test_rgb_rgba_and_depth_stencil_read_the_retail_list_and_the_error_right_after_it_in_every_way"
  },
  {
   "file": "gfx/gl/gtest/moz.build",
@@ -114,7 +114,7 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"TestStealthGLMultisample.cpp\", \"TestStealthGLSampleCounts.cpp\"]  # STEALTH-HOOK(fingerprint/webgl/multisample)",
-  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#the build files name our files, on the lines of the multisample folder"
+  "test": "gtest:StealthGLSampleCounts.TheListIsTheGreatestDownToOne"
  },
  {
   "file": "gfx/gl/moz.build",
@@ -122,7 +122,7 @@
   "kind": "add",
   "form": "registration",
   "line": "EXPORTS += [\"StealthGLSampleCounts.h\"]  # STEALTH-HOOK(fingerprint/webgl/multisample)",
-  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#the build files name our files, on the lines of the multisample folder"
+  "test": "gtest:StealthGLSampleCounts.TheListIsTheGreatestDownToOne"
  },
  {
   "file": "gfx/gl/moz.build",
@@ -130,6 +130,6 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"StealthGLMultisample.cpp\", \"StealthGLSampleCounts.cpp\"]  # STEALTH-HOOK(fingerprint/webgl/multisample)",
-  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#the build files name our files, on the lines of the multisample folder"
+  "test": "gtest:StealthGLSampleCounts.TheListIsTheGreatestDownToOne"
  }
 ]

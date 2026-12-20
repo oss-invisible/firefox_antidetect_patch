@@ -5,7 +5,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthAnnounceLanguageChange(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)",
-  "test": "node:juggler/tests/the_language_event_is_told_once_per_change_by_the_four_hooks_of_the_language.test.mjs#the DidSet of the language of the context announces the change as its last statement",
+  "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_window_hears_one_languagechange_and_reads_the_new_list_in_the_same_handler",
   "anchor": "the last statement of BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>), the loop that sets the realm locale override of each window",
   "why": "The languagechange event is said after the field has changed, once per change of the languages a page resolves; a guard or a wrapped function would run before the field is set or on every call, and a wrapped expression has no later statement to ride on, so the announcement is its own last statement."
  },
@@ -15,7 +15,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"mozilla/dom/StealthSessionDeclaration.h\"  // STEALTH-HOOK(fingerprint/locale-time/language)",
-  "test": "node:juggler/tests/the_language_event_is_told_once_per_change_by_the_four_hooks_of_the_language.test.mjs#the include of the declaration is after the block of includes of Mozilla, with a blank line before it"
+  "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_window_hears_one_languagechange_and_reads_the_new_list_in_the_same_handler"
  },
  {
   "file": "dom/base/nsGlobalWindowInner.cpp",
@@ -24,7 +24,7 @@
   "form": "wrap-expression",
   "line": "    if (StealthPrefLanguageEventIsTheFields(this, !IsCurrentInnerWindow())) {  // STEALTH-HOOK(fingerprint/locale-time/language)",
   "removed": "    if (!IsCurrentInnerWindow()) {",
-  "test": "node:juggler/tests/the_language_event_is_told_once_per_change_by_the_four_hooks_of_the_language.test.mjs#the pref observer of the window leaves the languagechange event to the field of the context"
+  "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_window_hears_one_languagechange_and_reads_the_new_list_in_the_same_handler"
  },
  {
   "file": "intl/locale/LocaleService.cpp",
