@@ -14,9 +14,7 @@
   "netwerk/dns/TRRService.h",
   "netwerk/dns/moz.build",
   "netwerk/dns/nsDNSService2.cpp",
-  "netwerk/dns/nsHostRecord.h",
   "netwerk/dns/nsHostResolver.cpp",
-  "netwerk/dns/nsHostResolver.h",
   "netwerk/ipc/PSocketProcess.ipdl",
   "netwerk/ipc/ProxyConfigLookup.cpp",
   "netwerk/ipc/ProxyConfigLookupChild.cpp",
@@ -37,7 +35,6 @@
   "netwerk/protocol/http/nsHttpConnectionInfo.cpp",
   "netwerk/protocol/http/nsHttpConnectionInfo.h",
   "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
-  "netwerk/protocol/http/nsHttpConnectionMgr.h",
   "netwerk/test/moz.build",
   "security/manager/ssl/nsNSSCallbacks.cpp",
   "toolkit/components/parentalcontrols/nsParentalControlsServiceWin.cpp",
@@ -139,14 +136,14 @@
   "juggler/tests/warnings_reach_a_sink_that_is_not_gated.test.mjs": "dc2ef150d5f9b5958221ee9cd3cfdc9b1fa290315f88d00d99b16981f46e4df4",
   "netwerk/dns/StealthRequestTRRMode.cpp": "d43fa37acd812b088f0a50c5f7ebd352760846a38b18be6023505e9b04b024bf",
   "netwerk/dns/StealthRequestTRRMode.h": "d0d858472c499806353840a000c586f78a2b3d4b12f9b33f15a15720d09c6a03",
-  "netwerk/dns/StealthSessionResolver.cpp": "ab05db1843bc26ccfbf7a78e7c35901fcc4d2a88ea6d52be3217e61429b536b1",
-  "netwerk/dns/StealthSessionResolver.h": "be59ae3eaefd59cf5d6dbf6e79b6ab599ce1b02b709a0ac22c737a1a586a579b",
-  "netwerk/dns/StealthTRRRequest.cpp": "eafb76ffb516759afa96f4114d3feb4e128206601be68fbf44c96663e476249f",
-  "netwerk/dns/StealthTRRRequest.h": "7c590d3686eb64690ebd9165b58936bef59434b00feb1fc097d419646204c507",
+  "netwerk/dns/StealthSessionResolver.cpp": "3caabeaaed10a85042d107f87e28d0dee9cbf87f5253d62a68aca9d3458e83cf",
+  "netwerk/dns/StealthSessionResolver.h": "3b70c1a0d1e877982949b5b8bb7fc5b908baa736ac5ae035540593e46e4e12df",
+  "netwerk/dns/StealthTRRRequest.cpp": "5d9e04e62d6d2a4638e107f145decc76e7fa5103fb9d3ca9d235b15fca13edf5",
+  "netwerk/dns/StealthTRRRequest.h": "b962188b5de598e0ebd7469ccfc24f186f0a332132516abd7c49279a5de2da6c",
   "netwerk/dns/StealthTRRWarm.cpp": "86bbfa360189cb4a6d0cf843a6ecdc3a45bbbb8390aa2fad98a8cf09f3bbaef1",
   "netwerk/dns/StealthTRRWarm.h": "c52c421683b4d9c975534531c36116e415587c7d37d50b63d2b9bd2f8e7632b2",
   "netwerk/ipc/StealthTRRContext.cpp": "8384cd0fafdc6b4b6c630d73ec928ae6809bfa1b9298888a998bf1255e5c01f2",
-  "netwerk/ipc/StealthTRRContext.h": "e3fe70e7f2a8405763bbcf83f6e8b662b6dfb21d82ed5f72eca5a2cda59d05de",
+  "netwerk/ipc/StealthTRRContext.h": "24fe201cde0d1d7114d45fe995ab5c053c14631d1f0e68c3630d9b6d0395b90b",
   "netwerk/protocol/http/StealthConnectTarget.cpp": "0698ae3d3207784259be102f5fa76861c56bf83beeeb063950ea4d6fd74d3ef3",
   "netwerk/protocol/http/StealthConnectTarget.h": "3fc6ec4ce16b6084f0917d0e73ea26766f91ac58a8d6a4f76720c3978856ab56",
   "netwerk/protocol/http/StealthTunnelSpeculation.cpp": "64d3056a8524a8da1d031f000b18083344aea4c0a4df8fb7c0c25a0635888f00",
@@ -404,23 +401,6 @@
    }
   },
   {
-   "file": "netwerk/dns/nsHostRecord.h",
-   "category": "other",
-   "feature": "doh-trr-context",
-   "prefs": [],
-   "added": 1,
-   "removed": 0,
-   "hunks": 1,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "class nsHostRecord (its protected friend declarations)",
-   "notes": "One friend declaration of our accessor struct (StealthResolverClosedAccess, StealthSessionResolver.cpp), so the end of the lookups of a removed container reads the DoH query of a record (mTRRQuery) and cancels it, as nsHostResolver::Shutdown cancels every record's.",
-   "verifier": {
-    "changed": [],
-    "why": "Written from the diff against the tag."
-   }
-  },
-  {
    "file": "netwerk/dns/nsHostResolver.cpp",
    "category": "other",
    "feature": "doh-trr-context",
@@ -432,23 +412,6 @@
    "hookable": "already-hook",
    "anchor": "nsHostResolver; nsHostResolver::MaybeRetryTRRLookup (first statement); nsHostResolver::CompleteLookupLocked (the line after `RefPtr<AddrInfo> newRRSet(aNewRRSet);`)",
    "notes": "One-line hooks: the session resolver decides the request, a lookup of the session whose DoH request failed at the channel is retried once (StealthSessionRetryTRR, first statement of MaybeRetryTRRLookup), and the answer of a lookup of the session whose exit has no IPv6 enters the resolver with the IPv4 addresses first, before Mozilla compares, stores and orders it (StealthSessionOrderOfTheExit rewires newRRSet in CompleteLookupLocked).",
-   "verifier": {
-    "changed": [],
-    "why": "Written from the diff against the tag."
-   }
-  },
-  {
-   "file": "netwerk/dns/nsHostResolver.h",
-   "category": "other",
-   "feature": "doh-trr-context",
-   "prefs": [],
-   "added": 1,
-   "removed": 0,
-   "hunks": 1,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "class nsHostResolver (its private members, after mActiveAnyThreadCount)",
-   "notes": "One friend declaration of our accessor struct (StealthResolverClosedAccess, StealthSessionResolver.cpp), so the end of the lookups of a removed container reads the records of the resolver under its lock (mDBLock, mRecordDB) and whether it is shut down.",
    "verifier": {
     "changed": [],
     "why": "Written from the diff against the tag."
@@ -733,23 +696,6 @@
    "hookable": "already-hook",
    "anchor": "include of StealthConnectTarget.h; nsHttpConnectionMgr::ProcessNewTransaction (first statement after the checks); nsHttpConnectionMgr::DoSpeculativeConnectionInternal",
    "notes": "A transaction behind an http or https proxy to a name is held until the browser has resolved the name over DoH through that proxy, then given back to the manager (StealthConnectTargetPending); a speculative connection to a name waits for the same lookup and is made again to the address, on a road that sends an address; on a road that sends the name it is not held (StealthConnectSpeculationPending). Two guards."
-  },
-  {
-   "file": "netwerk/protocol/http/nsHttpConnectionMgr.h",
-   "category": "other",
-   "feature": "doh-trr-context",
-   "prefs": [],
-   "added": 1,
-   "removed": 0,
-   "hunks": 1,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "class nsHttpConnectionMgr (its friend declarations)",
-   "notes": "One friend declaration of our accessor struct (StealthConnMgrClosedAccess, StealthSessionResolver.cpp), so the connections of a removed container end on the socket thread as AbortAndCloseAllConnections ends all of them, for the entries of that container only.",
-   "verifier": {
-    "changed": [],
-    "why": "Written from the diff against the tag."
-   }
   },
   {
    "file": "netwerk/test/moz.build",

@@ -14,8 +14,6 @@
 #include "nsITRRSkipReason.h"
 #include "nsStringFwd.h"
 
-class nsHostResolver;
-
 namespace mozilla {
 class OriginAttributes;
 }
@@ -244,33 +242,26 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
                             nsresult aChannelStatus);
 
 /**
- * The hook of nsHostResolver::Init, its first statement: the resolver is
- * handed to the observer of the containers that are removed. The first call
- * makes the observer and registers it for "contextual-identity-deleted" (the
- * event ContextualIdentityService emits when Juggler removes a container: its
- * subject is {wrappedJSObject: {userContextId, ...}}) and for "xpcom-shutdown".
- * The observer keeps a reference to every resolver it was given until the
- * resolver is shut down (it lets go of those at the next call and at the next
- * event) or XPCOM shuts down.
+ * The hook of nsHostResolver::Init, its first statement: the observer of the
+ * containers that are removed is made and registered, the first time, for
+ * "contextual-identity-deleted" (the event ContextualIdentityService emits when
+ * Juggler removes a container: its subject is {wrappedJSObject:
+ * {userContextId, ...}}) and for "xpcom-shutdown".
  *
  * On the event for a container A (userContextId other than 0; the ids of
- * ContextualIdentityService only grow, an id never comes back), in this order,
- * on the main thread:
- *  1. A is marked removed (StealthContextIsClosed says true from then on, on
- *     every thread);
- *  2. in every resolver, the lookups of A that have a DoH request out are
- *     cancelled with NS_ERROR_ABORT, as nsHostResolver::Shutdown cancels them
- *     all (the cancellation is done after the resolver's locks are let go,
- *     because a TRR that runs on the main thread ends its channel at once and
- *     the end of a lookup takes the lock again);
- *  3. on the socket thread, every connection entry of A in the connection
- *     manager ends as nsHttpConnectionMgr::AbortAndCloseAllConnections ends
- *     all of them: its active, idle, tunnelled and pending connections are
- *     closed, its pending transactions cancelled with NS_ERROR_ABORT, its
- *     connection attempts closed, and the entry is dropped when it is empty.
- * Nothing is timed: the end of A is the event. Main thread.
+ * ContextualIdentityService only grow, an id never comes back), on the main
+ * thread, A is marked removed (StealthContextIsClosed says true from then on,
+ * on every thread), so the lookup of A that fails is not retried
+ * (StealthSessionRetryTRR): that is what ends the retry without end of a DoH
+ * server that holds its queries.
+ * Nothing else is cancelled or closed, as in the retail browser when a
+ * container is removed (it closes no connection): a lookup, a DoH request, a
+ * proxy answer, a transaction or a connection goes to its end once, the
+ * keepalive requests of pagehide included, even when they start after the
+ * event, and the idle connections expire as they do there. Nothing is timed:
+ * the end of A is the event. Main thread.
  */
-void StealthSessionClosedObserve(nsHostResolver* aResolver);
+void StealthSessionClosedObserve();
 
 }  // namespace mozilla::net
 

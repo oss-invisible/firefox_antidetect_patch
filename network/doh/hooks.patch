@@ -278,20 +278,8 @@ index b3d05f1bb29708f3d3b5b69c9f7a5e61c421a14b..2774c7b3557244313e1e5776b25224f5
    *aMode = nsIDNSService::MODE_NATIVEONLY;  // The default mode.
    if (mTrrService) {
      *aMode = mTrrService->Mode();
-diff --git a/netwerk/dns/nsHostRecord.h b/netwerk/dns/nsHostRecord.h
-index cfb70278ca4293e2e5163a19579e120e4b92a42b..5e0639f5f88baecf0cc8e0f779c026edcc60fbb7 100644
---- a/netwerk/dns/nsHostRecord.h
-+++ b/netwerk/dns/nsHostRecord.h
-@@ -134,6 +134,7 @@ class nsHostRecord : public mozilla::LinkedListElement<RefPtr<nsHostRecord>>,
-   friend class mozilla::net::HostRecordQueue;
-   friend class mozilla::net::TRR;
-   friend class mozilla::net::TRRQuery;
-+  friend struct StealthResolverClosedAccess;  // STEALTH-HOOK(network/doh)
- 
-   using DNSResolverType = mozilla::net::DNSResolverType;
- 
 diff --git a/netwerk/dns/nsHostResolver.cpp b/netwerk/dns/nsHostResolver.cpp
-index 6ce08c2b016e757f30402b325dd615c332abd76f..28e9a51b914534896ab074ffaaa7cdff6dc9d183 100644
+index 6ce08c2b016e757f30402b325dd615c332abd76f..c9b8cded189055f6ed11f5c01d4316ea7e39be3f 100644
 --- a/netwerk/dns/nsHostResolver.cpp
 +++ b/netwerk/dns/nsHostResolver.cpp
 @@ -49,6 +49,8 @@
@@ -307,7 +295,7 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..28e9a51b914534896ab074ffaaa7cdff
  }
  
  nsresult nsHostResolver::Init() MOZ_NO_THREAD_SAFETY_ANALYSIS {
-+  StealthSessionClosedObserve(this);  // STEALTH-HOOK(network/doh)
++  StealthSessionClosedObserve();  // STEALTH-HOOK(network/doh)
    MOZ_ASSERT(NS_IsMainThread());
    if (NS_FAILED(GetAddrInfoInit())) {
      return NS_ERROR_FAILURE;
@@ -343,18 +331,6 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..28e9a51b914534896ab074ffaaa7cdff
    MOZ_ASSERT(NS_FAILED(status) || newRRSet->Addresses().Length() > 0);
  
    DNSResolverType type =
-diff --git a/netwerk/dns/nsHostResolver.h b/netwerk/dns/nsHostResolver.h
-index 5d9c479d0e477fb947db9eff1c72ffebe87bb79a..7b5acade38fa076a68285b32084051a776aa215c 100644
---- a/netwerk/dns/nsHostResolver.h
-+++ b/netwerk/dns/nsHostResolver.h
-@@ -316,6 +316,7 @@ class nsHostResolver : public nsISupports, public AHostResolver {
-   // guard is removed.
-   mozilla::Atomic<bool> mShutdown{true};
-   uint32_t mActiveAnyThreadCount MOZ_GUARDED_BY(mQueue.mLock) = 0;
-+  friend struct StealthResolverClosedAccess;  // STEALTH-HOOK(network/doh)
- 
-   // Set the expiration time stamps appropriately.
-   void PrepareRecordExpirationAddrRecord(AddrHostRecord* rec) const
 diff --git a/netwerk/ipc/PSocketProcess.ipdl b/netwerk/ipc/PSocketProcess.ipdl
 index 8168d164d782847642aabcda232c3081389290bf..6ac1b2cde50a3482216b9130872c4186cbff27e9 100644
 --- a/netwerk/ipc/PSocketProcess.ipdl
@@ -912,18 +888,6 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..e3d41c3ef987a1b7a4d4e6058c7c1442
    // Speculative connections can be triggered by non-Necko consumers,
    // so add an extra check to ensure HTTPS RR isn't fetched when a proxy is
    // used.
-diff --git a/netwerk/protocol/http/nsHttpConnectionMgr.h b/netwerk/protocol/http/nsHttpConnectionMgr.h
-index 62bdede38aba4c552c46656b133a3a5cf166c5af..e816f1a6ee62da32058e660dcb0535364ba812df 100644
---- a/netwerk/protocol/http/nsHttpConnectionMgr.h
-+++ b/netwerk/protocol/http/nsHttpConnectionMgr.h
-@@ -229,6 +229,7 @@ class nsHttpConnectionMgr final : public HttpConnectionMgrShell,
-   friend class HappyEyeballsConnectionAttempt;
-   friend class DefaultHappyEyeballsConnMgrDelegate;
-   friend class PendingTransactionInfo;
-+  friend struct StealthConnMgrClosedAccess;  // STEALTH-HOOK(network/doh)
-   friend class ConnectionEstablisher;
-   friend class TCPConnectionEstablisher;
- 
 diff --git a/netwerk/test/moz.build b/netwerk/test/moz.build
 index 524e113e34f48f0a91ecc5d99bd275a639670c89..5a8a0b3a4312040e0982eb4f579edf0f1d13dd0d 100644
 --- a/netwerk/test/moz.build
