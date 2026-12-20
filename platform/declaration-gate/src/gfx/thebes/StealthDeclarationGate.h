@@ -69,15 +69,36 @@ inline gfx::StealthCanvasNoise StealthCanvasNoiseDeclared() {
  * (one `\n` between them), in place of the three prefs this used to be.
  *
  * Why one: the persona file can change the GPU while the browser runs, and a
- * pref reaches a content process as one message in one task of that process.
- * Three prefs were three messages, and a page that read the renderer and then
- * the parameters in one task could read the GPU of the old declaration with the
- * parameters of the new one. A worker reads the pref from its own thread under
- * the lock of the pref, so the three come from one value there too.
- * Accepted limit: the content processes receive the message at different
- * moments, so a frame of another site may read the old GPU for a few
- * milliseconds while the window reads the new one; never a mixed one inside one
- * reading, which StealthReadWebGLPersona takes as one value.
+ * pref reaches a content process as one message in one task of that process
+ * (ContentChild::RecvPreferenceUpdate, ContentChild.cpp:2288, then
+ * Preferences::SetPreference). Three prefs were three messages, and a page that
+ * read the renderer and then the parameters in one task could read the GPU of
+ * the old declaration with the parameters of the new one.
+ *
+ * THE EXACT LIMIT. The one value holds for every SINGLE reading, and a reading
+ * is one call: StealthReadWebGLPersona copies the pref under its lock and
+ * parses the copy, so a call of getParameter answers from one value of the
+ * declaration, never from the renderer of one and the parameters of another.
+ * What is guaranteed beyond one reading depends on the thread:
+ *  - the thread of the window: the pref is written on this thread, by the
+ *    message above, so it does not change inside one task of the event loop (a
+ *    task that spins a nested event loop, a synchronous XHR or a modal dialog,
+ *    lets the message run and is no exception to rely on). Two getParameter
+ *    calls in the same task read the same declaration: "never a mixed pair"
+ *    holds for the window inside a task.
+ *  - a worker: the pref is read from the worker's own thread under the lock
+ *    while the window's thread may write it, so two getParameter calls in the
+ *    same task may fall either side of a change. Every single answer is one of
+ *    the two declared GPUs, the old or the new, whole; a pair taken by two
+ *    calls can be (old, new).
+ *  - the content processes receive the message at different moments: a frame of
+ *    another site may read the old GPU for a few milliseconds while the window
+ *    reads the new one.
+ * The answer to getParameter(RENDERER or UNMASKED_*) also looks up the int
+ * table once more after it (StealthWebGLParameterOverride, StealthWebGLParams.cpp
+ * :205): a second reading of the pref, which replaces the answer only if the
+ * declared int table has an entry for that parameter, and a declaration holds
+ * integer parameters only, never RENDERER or UNMASKED_*.
  *
  * A line that is missing is an empty value, which the readers take as "not
  * declared" (the host's own strings); the launch gate refuses a declaration

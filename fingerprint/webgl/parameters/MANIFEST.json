@@ -16,7 +16,7 @@
  "sha256": {
   "dom/canvas/StealthWebGLParams.cpp": "36b782c0b67729934cdefdc16b2da31749b76b9405d256d26f126b37014b780e",
   "dom/canvas/StealthWebGLParams.h": "70875694d9e8a41f171487aa96b922701ac10d7dbe71a7fdef22dc22380cd568",
-  "dom/canvas/gtest/TestStealthWebGLParams.cpp": "ca29e08c885538fccc024744b1287bce703f57d6cd39ccae73019243d46ff4bb"
+  "dom/canvas/gtest/TestStealthWebGLParams.cpp": "a16d5dd5334c2065b6e271e63561f768050588d0e9b980822dfdfd9e801bfa7f"
  },
  "inventory": [
   {

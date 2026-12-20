@@ -383,10 +383,15 @@
 # declared GPU is), separated by `\n`. It replaces three prefs: the persona file
 # can change the GPU while the browser runs, a pref reaches a content process as
 # one message in one task, and the three together are one value under one lock,
-# so no reading, on the window's thread or a worker's, takes the renderer of one
-# GPU with the parameters of another. Accepted limit: the content processes get
-# the message at different moments, so a frame of another site may read the old
-# GPU for a few milliseconds while the window reads the new one.
+# so no SINGLE reading (one call of getParameter), on the window's thread or a
+# worker's, takes the renderer of one GPU with the parameters of another.
+# The exact limit: on the window's thread the pref does not change inside one
+# task of the event loop, so two calls in a task read the same GPU (unless the
+# task spins a nested event loop); in a worker two calls in the same task may
+# fall either side of a change, and each answer is whole, the old GPU's or the
+# new one's; and the content processes get the message at different moments, so
+# a frame of another site may read the old GPU for a few milliseconds while the
+# window reads the new one.
 # DataMutexString with a mirror, as the table prefs of the same family
 # (zoom.stealth.gfx.feature_status, zoom.stealth.webgpu.limits): any thread reads it.
 - name: zoom.stealth.webgl.persona

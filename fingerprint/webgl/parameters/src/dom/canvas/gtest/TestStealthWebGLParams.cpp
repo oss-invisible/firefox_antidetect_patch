@@ -172,6 +172,10 @@ TEST(StealthWebGLPersona, ThePersonaGivesTheValuesTheThreePrefsGave)
 
 // A reading never sees a pair of two declarations: one thread writes A and B in turn, another reads the three values
 // in one call and every reading is A or B whole. Red when the three values come from separate reads of separate prefs.
+// The limit is the reading, not the task: this reader is a thread other than the writer, as a worker is, and two readings
+// of it may fall either side of a write (gfx/thebes/StealthDeclarationGate.h, "THE EXACT LIMIT"); the assertion is that
+// each ONE reading is A whole or B whole, which is what a worker's getParameter relies on. On the window's thread the pref
+// does not change inside one task, so there two readings of one task agree: that part is the e2e of the window.
 TEST(StealthWebGLPersona, AReadingNeverSeesAMixedGPUWhileTheDeclarationChanges)
 {
   auto restore = MakeScopeExit([] { Preferences::ClearUser(kPersonaPref); });
