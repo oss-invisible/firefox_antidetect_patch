@@ -31,14 +31,10 @@ function load(file, scope, names) {
 }
 
 const Cr = { NS_BINDING_ABORTED: 0x804b0002, NS_ERROR_FAILURE: 0x80004005, NS_ERROR_NO_INTERFACE: 0x80004002 };
-// The constants of nsIAuthInformation, read from the IDL itself: the test follows the number Mozilla gives.
-const idl = fs.readFileSync(path.join(ROOT, '..', 'netwerk/base/nsIAuthInformation.idl'), 'utf8');
-function constant(name) {
-  const m = idl.match(new RegExp(`const\\s+uint32_t\\s+${name}\\s*=\\s*(\\d+)`));
-  assert.ok(m, `${name} is declared in nsIAuthInformation.idl`);
-  return Number(m[1]);
-}
-const nsIAuthInformation = { AUTH_PROXY: constant('AUTH_PROXY'), AUTH_HOST: constant('AUTH_HOST'), PREVIOUS_FAILED: constant('PREVIOUS_FAILED') };
+// The constants of nsIAuthInformation, as the platform stub of this test gives them (netwerk/base/nsIAuthInformation.idl: AUTH_HOST = 1 at
+// line 24, AUTH_PROXY = 2 at line 29, PREVIOUS_FAILED = 16 at line 56). The test runs on a tree that holds only the Juggler folder, so it
+// does not read the IDL.
+const nsIAuthInformation = { AUTH_HOST: 1, AUTH_PROXY: 2, PREVIOUS_FAILED: 16 };
 const iid = name => ({ name, equals(other) { return other === this; } });
 const Ci = {
   nsIAuthInformation,
@@ -61,7 +57,7 @@ const { Helper } = load('Helper.js', {
 const { answerProxyChallenge, proxyAuthCallbacks } = load('SessionRoute.js', {
   Ci, Cr, Math, Set, WeakMap, Components: { Exception: class extends Error {} },
   ChromeUtils: { generateQI: () => () => {} },
-}, ['answerProxyChallenge', 'proxyAuthCallbacks']);
+}, ['answerProxyChallenge: (typeof answerProxyChallenge === "function" ? answerProxyChallenge : undefined)', 'proxyAuthCallbacks']);
 
 const { NetworkRequest } = load('NetworkObserver.js', {
   Components: { classes: {}, interfaces: Ci, utils: {}, results: Cr, manager: {}, Constructor: () => function () {} },
