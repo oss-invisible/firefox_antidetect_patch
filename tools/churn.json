@@ -2422,7 +2422,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/hardware/profile|dom/base/Navigator.cpp||16d2051d32c6",
+   "key": "H|fingerprint/hardware/profile|dom/base/Navigator.cpp||9e4c379ad90e",
    "folder": "fingerprint/hardware/profile",
    "file": "dom/base/Navigator.cpp",
    "hunk": 1,
@@ -3088,22 +3088,6 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/session-declaration|dom/base/Navigator.cpp||4893b1e84931",
-   "folder": "fingerprint/locale-time/session-declaration",
-   "file": "dom/base/Navigator.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/locale-time/session-declaration|dom/base/Navigator.cpp|void Navigator::GetLanguage(nsAString& aLanguage) {|8612c2d15a21",
-   "folder": "fingerprint/locale-time/session-declaration",
-   "file": "dom/base/Navigator.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/locale-time/session-declaration|dom/base/moz.build|EXPORTS.mozilla.dom += [|d474df0d12b2",
    "folder": "fingerprint/locale-time/session-declaration",
    "file": "dom/base/moz.build",
@@ -3140,7 +3124,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/locale-time/session-declaration|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [|152fc90be62e",
+   "key": "H|fingerprint/locale-time/session-declaration|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [|d1d3e1d7b4ed",
    "folder": "fingerprint/locale-time/session-declaration",
    "file": "dom/base/test/gtest/moz.build",
    "hunk": 1,

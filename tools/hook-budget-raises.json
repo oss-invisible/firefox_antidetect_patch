@@ -636,16 +636,6 @@
   "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedDoesNotStartAndTheOneOfAContainerThatStaysDoes"
  },
  {
-  "file": "dom/base/test/gtest/moz.build",
-  "from": 1,
-  "to": 2,
-  "folder": "fingerprint/locale-time/session-declaration",
-  "reason": "the registration of the gtest of the language of a popup and of a worker with no owner language: a UNIFIED_SOURCES line of ours gets TestStealthContainerLanguage.cpp; a gtest of ours is built only by a line of moz.build; one registration line, no logic",
-  "decided_by": "the pm, diff of the source read and approved 2026-12-19 (lingua-77, source eb39eac0062 and 17f748181bf, cherry-picked onto e77/final3 as 0f3ea42cf5 and 3f2aa505f2), raise granted with the export 2 of the final 3 of the 77",
-  "date": "2026-12-20",
-  "test": "gtest:StealthContainerLanguage.AWorkerWithNoOwnerLanguageTakesItsContainersLanguage"
- },
- {
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
   "from": 3,
   "to": 6,
