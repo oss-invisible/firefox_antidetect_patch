@@ -362,7 +362,7 @@ def backport_world(tmp_path, ours):
     for after, lines in ours.items():
         both[both.index(after) + 1:both.index(after) + 1] = lines
     (root / BP_FILE).write_bytes("".join(both).encode())
-    git(root, "commit", "-q", "-a", "-m", "head")
+    git(root, "commit", "-q", "-a", "--allow-empty", "-m", "head")
     head = git(root, "rev-parse", "HEAD").decode().strip()
     lines = {line for block in split.diff_blocks(root, tag, upstream, BP_FILE) for line in block.new}
     return root, tag, head, upstream, "".join(both), {BP_FILE: lines}
