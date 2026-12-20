@@ -6,7 +6,8 @@
 
 const {AddonManager} = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
 const {XPIProvider} = ChromeUtils.importESModule("resource://gre/modules/addons/XPIProvider.sys.mjs");
-const {TargetRegistry} = ChromeUtils.importESModule("resource://gre/modules/juggler/TargetRegistry.js");
+const {TargetRegistry, ianaZone} = ChromeUtils.importESModule("resource://gre/modules/juggler/TargetRegistry.js");
+const {applyPersonaLive} = ChromeUtils.importESModule("resource://gre/modules/juggler/PersonaLive.js");
 const {Helper} = ChromeUtils.importESModule('resource://gre/modules/juggler/Helper.js');
 const {PageHandler} = ChromeUtils.importESModule("resource://gre/modules/juggler/protocol/PageHandler.js");
 const {AppConstants} = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
@@ -292,6 +293,11 @@ export class BrowserHandler {
 
   async ['Browser.setLocaleOverride']({browserContextId, locale}) {
     this._targetRegistry.browserContextForId(browserContextId).setLanguageOverride(nullToUndefined(locale));
+  }
+
+  // INTERNAL (invisible_core): the persona values that change while the browser runs, in one task (PersonaLive.js).
+  async ['Browser.applyPersonaLive']({contexts, prefs}) {
+    applyPersonaLive({registry: this._targetRegistry, ianaZone, prefs: Services.prefs}, {contexts, prefs});
   }
 
   async ['Browser.setTimezoneOverride']({browserContextId, timezoneId}) {

@@ -1518,7 +1518,7 @@ function fromProtocolColorScheme(colorScheme) {
 // while ICU's own lookup, the one a realm's override goes through, is exact:
 // "america/phoenix" passes Intl and fails there. An offset ("+05:00") is a
 // valid Intl time zone but not a zone ICU opens by name, so it is refused too.
-function ianaZone(timezoneId) {
+export function ianaZone(timezoneId) {
   let zone;
   try {
     zone = new Intl.DateTimeFormat('en-US', { timeZone: timezoneId }).resolvedOptions().timeZone;

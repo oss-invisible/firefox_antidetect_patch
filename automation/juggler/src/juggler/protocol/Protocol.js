@@ -399,6 +399,19 @@ const Browser = {
         timezoneId: t.Nullable(t.String),
       }
     },
+    // INTERNAL: sent by invisible_core, never exposed by a client library. The values of the persona that change while the
+    // browser runs (PersonaLive.js). `prefs` is an object of name and value: its names are checked against a closed list
+    // there, because a scheme here cannot describe a map.
+    'applyPersonaLive': {
+      params: {
+        contexts: t.Array({
+          browserContextId: t.Optional(t.String),
+          timezoneId: t.Optional(t.String),
+          locale: t.Optional(t.String),
+        }),
+        prefs: t.Any,
+      }
+    },
     'setDownloadOptions': {
       params: {
         browserContextId: t.Optional(t.String),
