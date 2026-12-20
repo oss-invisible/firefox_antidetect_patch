@@ -117,7 +117,6 @@ from make_seal import SealBuildError, check_release_tag  # noqa: E402
 sys.path.append(str(Path(__file__).resolve().parent / "ci"))   # last: a module of scripts/ci never shadows another one
 
 import gtest_suites as suites_json  # noqa: E402
-from objects_first import changed_files as git_changed_files, is_compiled, tag_commit  # noqa: E402
 
 RED_ON_OLD = "red-on-old"
 KINDS = ("candidate", "release", RED_ON_OLD)
@@ -168,6 +167,23 @@ STOP_AFTER_BRANCH_PREFIX = "latitude/"
 
 class PlanError(ValueError):
     pass
+
+
+# objects_first.py (the one list of what is compiled, and the one way to the Mozilla tag's commit and the files that differ from it) is imported where it is used, never at the
+# top: checks.yml's job core-ref sparse-checks release_plan.py out with the modules it imports at its top and runs `--resolve-core-ref`, which needs none of this.
+def is_compiled(path: str) -> bool:
+    from objects_first import is_compiled as compiled
+    return compiled(path)
+
+
+def tag_commit(tag: str) -> str:
+    from objects_first import tag_commit as commit
+    return commit(tag)
+
+
+def git_changed_files(base: str) -> list:
+    from objects_first import changed_files
+    return changed_files(base)
 
 
 def windows_only_file(path: str) -> bool:
