@@ -11,30 +11,29 @@ index 569289b06eb94d5a65af740c742f42496f4c0b35..57df55980ab5b446b07f4ac2114262ca
  UNIFIED_SOURCES += ["TestStealthTimezone.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)
  
 diff --git a/dom/media/webspeech/synth/moz.build b/dom/media/webspeech/synth/moz.build
-index 3f29c33c797c145c56857fc432976c274410344c..93714f9ccba7563ccf9d09ddd237e8b5cd13e2e8 100644
+index 3f29c33c797c145c56857fc432976c274410344c..acd6278b5af3f76609131d5c69089c8de0dd95ae 100644
 --- a/dom/media/webspeech/synth/moz.build
 +++ b/dom/media/webspeech/synth/moz.build
-@@ -49,6 +49,8 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
- if CONFIG["MOZ_SYNTH_SPEECHD"]:
-     DIRS += ["speechd"]
- 
+@@ -30,6 +30,7 @@ UNIFIED_SOURCES += [
+     "SpeechSynthesisUtterance.cpp",
+     "SpeechSynthesisVoice.cpp",
+ ]
 +DIRS += ["stealth"]  # STEALTH-HOOK(fingerprint/media/speech-voices)
-+
- IPDL_SOURCES += [
-     "ipc/PSpeechSynthesis.ipdl",
-     "ipc/PSpeechSynthesisRequest.ipdl",
+ 
+ UNIFIED_SOURCES += ["test/nsFakeSynthServices.cpp"]
+ 
 diff --git a/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp b/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp
-index e0462552428acab0564c0cc19da69e97bc7a15e0..3809ca527d277fadd5831807f6b4d2f3c9cfcc73 100644
+index e0462552428acab0564c0cc19da69e97bc7a15e0..5f0899a593633a12327030221eb27f8ae47a9736 100644
 --- a/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp
 +++ b/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp
-@@ -15,6 +15,7 @@
- #include "mozilla/dom/ContentChild.h"
- #include "mozilla/dom/ContentParent.h"
- #include "mozilla/dom/Document.h"
+@@ -24,6 +24,7 @@
+ #include "nsSpeechTask.h"
+ #include "nsString.h"
+ 
 +#include "mozilla/dom/StealthSpeechService.h"  // STEALTH-HOOK(fingerprint/media/speech-voices)
- #include "mozilla/intl/LocaleService.h"
- #include "nsCategoryManagerUtils.h"
- #include "nsContentUtils.h"
+ using mozilla::intl::LocaleService;
+ 
+ #undef LOG
 @@ -291,6 +292,7 @@ nsSynthVoiceRegistry::AddVoice(nsISpeechService* aService,
                                 const nsAString& aUri, const nsAString& aName,
                                 const nsAString& aLang, bool aLocalService,

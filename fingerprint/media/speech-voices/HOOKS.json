@@ -9,7 +9,7 @@
  },
  {
   "file": "dom/media/webspeech/synth/moz.build",
-  "function": "if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"android\":",
+  "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
   "line": "DIRS += [\"stealth\"]  # STEALTH-HOOK(fingerprint/media/speech-voices)",
