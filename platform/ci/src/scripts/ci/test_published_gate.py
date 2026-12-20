@@ -33,6 +33,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import published_gate as pg  # noqa: E402
+from zip_fixture import zipped  # noqa: E402
 
 REPO = "oss-invisible/firefox_antidetect_patch"
 TAG = "firefox-74"
@@ -57,14 +58,6 @@ REAL_SEAL = {
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
-
-def zipped(members: dict) -> bytes:
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as z:
-        for name, data in members.items():
-            z.writestr(name, data)
-    return out.getvalue()
 
 
 class Fake:
