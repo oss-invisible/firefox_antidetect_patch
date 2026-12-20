@@ -363,7 +363,7 @@
   "juggler/tests/oop_frame_name_survives_the_cache.test.mjs": "990806b551d230313a135b34995c231bea6df1f951677088d9ae36387c4f317a",
   "juggler/tests/oop_root_is_bound_again_at_the_restore.test.mjs": "75c99719c2c420a5a45059f8bf35b7436458e9a7a4edfc436f392c8e128784f0",
   "juggler/tests/page_agent_reports_only_the_contexts_of_its_frames.test.mjs": "36b9931f36566a0d4a8dc4816b20e9f969a1e46aeb5956396b7a311ce8784010",
-  "juggler/tests/page_goto_navigates_without_a_user_gesture.test.mjs": "1e0b1ccc4edb2421a53f98558ff0d1f63843c54a98dfbcbb9479ac88bb5855fe",
+  "juggler/tests/page_goto_navigates_without_a_user_gesture.test.mjs": "2960e81b5a0ed8811dced2164fcbb531613140ae69b9152f8399f90503918aba",
   "juggler/tests/page_handler_frame_gate.test.mjs": "9823867fd3216f24f40a52ecdb7bd57049999205cfa90ddadfe84fcfb8b534f9",
   "juggler/tests/page_handler_wires_the_frame_lifecycle.test.mjs": "bd42d3a53d114c31892c1ccb3bfaf0644433fc41f157cea543d15fb4c4663586",
   "juggler/tests/page_handler_worker_waits_for_its_frame.test.mjs": "0e072a27d97052d2fbfa21bd6a71dea50057f8da5f5d0b424d8161f49b5debce",

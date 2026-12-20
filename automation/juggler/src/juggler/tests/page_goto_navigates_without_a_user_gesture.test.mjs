@@ -1,6 +1,6 @@
 // RULE (juggler-01): Page.navigate, the command behind `page.goto`, loads the URL as the navigation of the first page
 // the retail Firefox 159 opens at start-up: without a user gesture. Its request then carries Sec-Fetch-Site: none and
-// no Sec-Fetch-User (dom/security/SecFetch.cpp:353-373); with `hasValidUserGestureActivation: true` the
+// no Sec-Fetch-User (netwerk/protocol/http/SecFetch.cpp:353-373); with `hasValidUserGestureActivation: true` the
 // request carried Sec-Fetch-User: ?1, which the retail sends only for a URL a person typed, and a page that reads the
 // header saw a navigation no retail produces from a script.
 //
