@@ -1536,5 +1536,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@b5f690159b3ede9d2093d8a735dea065ccebcbb6",
   "pr": "oss-invisible/firefox_antidetect_patch#140",
   "added": "2026-12-20"
+ },
+ {
+  "test": "node:juggler/tests/a_proxy_challenge_of_a_request_without_a_page_is_answered_with_the_credentials_of_the_proxy.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "Juggler answered the proxy's 407 of a request without a page (the captive portal check of the browser) with a refusal, which Gecko reads as a person closing the window of the proxy; the detector retried up to captivedetect.maxRetryCount (5) times, each a GET to the proxy without credentials where the retail sends one per channel (NetworkObserver.js promptAuth: return false when the request had no page); now the credentials are the record's, page or not, and a channel whose callbacks and load group offer no window gets NS_ERROR_NO_INTERFACE so its 407 stays the answer",
+  "fix": "oss-invisible/firefox_antidetect_patch@7c91198bf205ead0cfa233b73d2a8d011607a9b3",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
  }
 ]
