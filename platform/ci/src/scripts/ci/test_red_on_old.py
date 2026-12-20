@@ -35,14 +35,14 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 #: The `if:` of each job that has one for this kind, as release.yml writes them (a folded `>-` reads as one line). Other tests that pin a job's condition import these.
 CHECKS_IF = "needs.plan.outputs.kind != 'red-on-old'"
 STILL_HEAD_IF = "inputs.kind != 'red-on-old'"
-PY_DEPS_IF = ("!cancelled() && needs.plan.result == 'success' && (needs.checks.result == 'success' && needs.still-head.result == 'success' "
-              "|| needs.plan.outputs.kind == 'red-on-old' && needs.checks.result == 'skipped' && needs.still-head.result == 'skipped') "
+PY_DEPS_IF = ("!cancelled() && needs.plan.result == 'success' && (needs.still-head.result == 'success' "
+              "|| needs.plan.outputs.kind == 'red-on-old' && needs.still-head.result == 'skipped') "
               "&& needs.plan.outputs.reuse_run_id == ''")
 BUILD_IF = ("!cancelled() && needs.plan.result == 'success' && needs.py-deps-build-core.result == 'success' "
             "&& needs.py-deps-build-mach.result == 'success' && needs.py-deps-build-lavapipe.result == 'success'")
-GTEST_CROSS_IF = "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success'"
+GTEST_CROSS_IF = "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.plan.outputs.gtest_win != 'false'"
 GTEST_LINUX_IF = "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.linux-deps-gtest.result == 'success'"
-GATE_IF = "needs.plan.outputs.stop_after != 'objects' && needs.plan.outputs.kind != 'red-on-old'"
+GATE_IF = "needs.plan.outputs.stop_after != 'objects' && needs.plan.outputs.stop_after != 'gtests' && needs.plan.outputs.kind != 'red-on-old'"
 
 #: What runs for red-on-old, and what never does.
 RUNS = ["plan", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build", "linux-deps-gtest", "gtest-cross", "gtest-linux",
@@ -110,12 +110,15 @@ def graph_cases() -> list:
         out.append(("graph: kind=%s: the checks, the guard, the builds, the gtests and the gate run, and the verdict does not" % kind,
                     all(got[j] == "success" for j in ("checks", "still-head", "build", "gtest-cross", "gtest-linux", "gate", "junit-py", "hook-tests-judge"))
                     and got["red-on-old-verdict"] == "skipped" and got["publish"] == ("success" if kind == "release" else "skipped")))
-    for failing in ("checks", "still-head"):
-        got = graph(jobs, "candidate", {failing: "failure"})
-        out.append(("graph: kind=candidate: a %s that failed builds nothing and gates nothing (what success() asked of every ancestor)" % failing,
-                    all(got[j] == "skipped" for j in ("py-deps-build-core", "build", "gtest-cross", "gtest-linux", "gate", "publish"))))
-    gone = graph(jobs, "candidate", {"checks": "skipped"})
-    out.append(("graph: kind=candidate: a skipped `checks` is no green: no build (only red-on-old accepts it)", gone["py-deps-build-core"] == "skipped" and gone["build"] == "skipped"))
+    # The build runs BESIDE the checks: only the guard holds it back, and what publishes or judges the run (the publish, the two hook tests judges) waits for the checks green.
+    got = graph(jobs, "candidate", {"still-head": "failure"})
+    out.append(("graph: kind=candidate: a still-head that failed builds nothing and gates nothing (what success() asked of every ancestor)",
+                all(got[j] == "skipped" for j in ("py-deps-build-core", "build", "gtest-cross", "gtest-linux", "gate", "publish"))))
+    for bad in ("failure", "cancelled", "skipped"):
+        got = graph(jobs, "release", {"checks": bad})
+        out.append(("graph: kind=release: a `checks` that ended %s stops the gate, the publish and the hook tests judge and none of the build and the gtests (the build runs beside the checks)" % bad,
+                    all(got[j] == "success" for j in ("still-head", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build", "gtest-cross", "gtest-linux"))
+                    and all(got[j] == "skipped" for j in ("gate", "hook-tests-judge", "publish"))))
     return out
 
 
@@ -142,8 +145,9 @@ def wiring_cases() -> list:
                 and all(jobs["py-deps-build-" + n].get("if") == PY_DEPS_IF for n in ("core", "mach", "lavapipe"))
                 and jobs["gtest-cross"].get("if") == GTEST_CROSS_IF and jobs["gtest-linux"].get("if") == GTEST_LINUX_IF and jobs["gate"].get("if") == GATE_IF
                 and jobs["junit-py"].get("if") == "always() && inputs.kind != 'red-on-old'" and "needs.plan.outputs.kind != 'red-on-old'" in jobs["hook-tests-judge"].get("if", "")))
-    out.append(("wiring: the needs are unchanged (the other tests pin them): the py-deps jobs wait for the plan, the checks and the guard, the gtests for the build",
-                all(jobs["py-deps-build-" + n]["needs"] == ["plan", "checks", "still-head"] for n in ("core", "mach", "lavapipe")) and jobs["gtest-cross"]["needs"] == ["plan", "build"]
+    out.append(("wiring: the needs (the other tests pin them): the guard waits for the plan, the py-deps jobs for the plan and the guard (not the checks), the gtests for the build",
+                jobs["still-head"]["needs"] == ["plan"]
+                and all(jobs["py-deps-build-" + n]["needs"] == ["plan", "still-head"] for n in ("core", "mach", "lavapipe")) and jobs["gtest-cross"]["needs"] == ["plan", "build"]
                 and jobs["gtest-linux"]["needs"] == ["plan", "build", "linux-deps-gtest"]))
     for job, leg, flagged in (("gtest-cross", "win-x86_64", "python .series/platform/ci/src/scripts/ci/gtest_run.py --root gtest-run --reports gtest-reports $RED_FLAG"),
                               ("gtest-linux", "linux-x86_64", "gtest_run.py --root gtest-run --reports gtest-reports --cores gtest-cores $RED_FLAG")):

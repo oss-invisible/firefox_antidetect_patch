@@ -118,7 +118,8 @@ def group_gate(doc) -> list:
                 all(off[j] == "success" and not any(e.step_runs(s, context("false")) for s in jobs[j]["steps"]) for j in GTEST_JOBS)))
     out.append(("gate: gtests=true runs every gtest step", all(every_step_runs(jobs[j]["steps"], context("true")) for j in GTEST_JOBS)))
     out.append(("gate: no gtest job can skip by itself: a skip reaches every job below it (actions/runner#2205); its one `if` asks for nothing but the results of its needs (the build green, "
-                "as success() asked of every ancestor: a red-on-old run skips the checks and the guard)",
+                "as success() asked of every ancestor: a red-on-old run skips the guard), but for gtest-cross in the proof of the gtests that builds Linux alone (the plan's gtest_win=false), "
+                "whose gate, judge and publish are skipped too (group_gtests_proof)",
                 jobs["gtest-cross"].get("if") == red_on_old.GTEST_CROSS_IF and jobs["gtest-linux"].get("if") == red_on_old.GTEST_LINUX_IF
                 and all("continue-on-error" not in jobs[j] for j in GTEST_JOBS)))
     broken = outcome(jobs, {"build": "failure"})
@@ -138,6 +139,7 @@ def group_gate(doc) -> list:
                 jobs["gate"].get("if") in (None, COMPILE_ONLY_IF, red_on_old.GATE_IF) and not e.STATUS.search(str(jobs["gate"].get("if", "")))
                 and all(("needs.%s.result == 'success'" % j) in str(jobs["publish"].get("if", "")) for j in ["plan", "build", "gate", *GTEST_JOBS, "hook-tests-judge"])))
     out += group_compile_only(doc)
+    out += group_gtests_proof(doc)
     candidate = outcome(jobs, {}, kind="candidate")
     out.append(("gate: a candidate gates and publishes nothing", candidate["gate"] == "success" and candidate["publish"] == "skipped"))
     return out
@@ -168,6 +170,65 @@ if env.get("FAKE_CRASH") and suite.startswith(env["FAKE_CRASH"]):
 sys.exit(3 if env.get("FAKE_FAIL") and suite.startswith(env["FAKE_FAIL"]) else 0)
 """ % str(record), encoding="utf-8", newline="\n")
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
+
+
+PACKAGING = tuple(n for n in AFTER_THE_OBJECTS if n not in ("Build", "WebGPU's Vulkan driver (linux-x86_64) - done"))
+GTEST_BINARIES = ("The leg - its gtest binaries, for a job on GitHub's runners", "The leg - keep them")
+
+
+def outcome_gtests(jobs, win, forced=None):
+    """The graph of a stop_after=gtests run whose plan said gtest_win=`win` (true: both legs; false: Linux alone)."""
+    outputs = {"plan": {"kind": "candidate", "gtests": "true", "gtest_filter": FILTER, "stop_after": "gtests", "gtest_win": win}}
+    return e.jobs_after(jobs, dict({"plan": "success", "build": "success"}, **(forced or {})), context("true", stop_after="gtests"), outputs, False)
+
+
+def group_gtests_proof(doc) -> list:
+    """stop_after=gtests: the legs link and run the gtests of the candidate, on the same dist/bin, and nothing is packaged, kept or gated."""
+    jobs = doc["jobs"]
+    steps = {st.get("name"): st for st in jobs["build"]["steps"]}
+    out = []
+    for win, windows_job in (("true", "success"), ("false", "skipped")):
+        got = outcome_gtests(jobs, win)
+        out.append(("gtests proof: gtest_win=%s: the build and gtest-linux run, gtest-cross %s, and the gate, the hook tests judge and the publish are skipped" % (win, "runs" if win == "true" else "is skipped (no Windows leg)"),
+                    got["build"] == "success" and got["gtest-linux"] == "success" and got["gtest-cross"] == windows_job
+                    and all(got[j] == "skipped" for j in ("gate", "hook-tests-judge", "publish"))))
+    whole = outcome(jobs, {}, kind="candidate")
+    out.append(("gtests proof: a whole run (no stop_after, no gtest_win) is as it was: both gtest jobs, the gate and the judge run",
+                all(whole[j] == "success" for j in ("gtest-cross", "gtest-linux", "gate", "hook-tests-judge"))))
+    on = context("true", stop_after="gtests")
+    whole_ctx = context("true")
+    out.append(("gtests proof: the build, the gtest binaries and their upload run on both legs, and the package, the archive, the build configuration and the crash symbols (and the second "
+                "attempt of each upload) do not; a whole run runs every one of them",
+                all(e.step_runs(steps[n], dict(on, matrix={"leg": leg, "family": fam})) for n in ("Build",) + GTEST_BINARIES for leg, fam in (("linux-x86_64", "linux"), ("win-x86_64", "win")))
+                and e.step_runs(steps["WebGPU's Vulkan driver (linux-x86_64) - done"], on)
+                and all(not e.step_runs(steps[n], on) for n in PACKAGING)
+                and all(not e.step_runs(steps[n + upload_rule.SECOND], dict(on, steps={steps[n]["id"]: {"outcome": "failure"}})) for n in PACKAGING if n.startswith("Upload "))
+                and all(e.step_runs(steps[n], whole_ctx) for n in PACKAGING)))
+    step = steps[OBJECTS_STEP]
+    out.append(("gtests proof: the objects step is not strict (a whole candidate's: it reports and the build after it fails on the same errors), as it is not in a whole run",
+                e.evaluate(step["continue-on-error"][3:-2], on) is True and e.evaluate(step["env"]["STRICT"][3:-2], on) == ""
+                and e.evaluate(step["env"]["STRICT"][3:-2], context("false", stop_after="objects")) == "--strict"))
+    out.append(("gtests proof: the matrix has the Linux leg alone for `linux`, both for `linux,win` and for none, and refuses a family no leg has",
+                [l["leg"] for l in json.loads(legs.matrix("157.0.1", "linux"))["include"]] == ["linux-x86_64"]
+                and [l["leg"] for l in json.loads(legs.matrix("157.0.1", "linux,win"))["include"]] == ["linux-x86_64", "win-x86_64"]
+                and legs.matrix("157.0.1", "") == legs.matrix("157.0.1") and _refuses(lambda: legs.matrix("157.0.1", "mac"))))
+    plan_step = next(st for st in jobs["plan"]["steps"] if st.get("id") == "plan")
+    matrix_step = next(st for st in jobs["plan"]["steps"] if st.get("id") == "matrix")
+    inputs = doc[True]["workflow_dispatch"]["inputs"]
+    out.append(("gtests proof: the input gtest_legs reaches the plan with the series' UPSTREAM.json, the plan's gtest_legs and gtest_win are the job's outputs, and the matrix is built from gtest_legs",
+                inputs["gtest_legs"]["default"] == "" and inputs["gtest_legs"]["type"] == "string"
+                and plan_step["env"]["GTEST_LEGS"] == "${{ inputs.gtest_legs }}" and '--gtest-legs "$GTEST_LEGS"' in plan_step["run"] and "--upstream .series/UPSTREAM.json" in plan_step["run"]
+                and jobs["plan"]["outputs"]["gtest_legs"] == "${{ steps.plan.outputs.gtest_legs }}" and jobs["plan"]["outputs"]["gtest_win"] == "${{ steps.plan.outputs.gtest_win }}"
+                and matrix_step["env"]["GTEST_LEGS"] == "${{ steps.plan.outputs.gtest_legs }}" and 'scripts/ci matrix --legs "$GTEST_LEGS"' in matrix_step["run"]))
+    return out
+
+
+def _refuses(call) -> bool:
+    try:
+        call()
+    except ValueError:
+        return True
+    return False
 
 
 def group_compile_only(doc) -> list:
@@ -219,9 +280,9 @@ def group_compile_only(doc) -> list:
 
     called = yaml.safe_load((WORKFLOW.parent / "checks.yml").read_text(encoding="utf-8"))
     texts = [st for st in called["jobs"]["tree"]["steps"] if "stealth_check_sources.py" in st.get("run", "")]
-    out.append(("checks: build/stealth_check_sources.py and build/stealth_check_build_files.py run on the materialized tree, before any leg starts",
+    out.append(("checks: build/stealth_check_sources.py and build/stealth_check_build_files.py run on the materialized tree, in the job the publish waits for (the legs run beside it)",
                 len(texts) == 1 and "build/stealth_check_build_files.py" in texts[0]["run"] and "continue-on-error" not in texts[0]
-                and "build" not in jobs["checks"].get("needs", []) and "checks" in jobs["py-deps-build-core"]["needs"]
+                and "build" not in jobs["checks"].get("needs", []) and "checks" not in jobs["py-deps-build-core"]["needs"] and "checks" in jobs["publish"]["needs"]
                 and jobs["checks"]["uses"] == "./.github/workflows/checks.yml"))
     return out
 
