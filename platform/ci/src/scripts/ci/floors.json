@@ -8,7 +8,7 @@
   "test_gate_windows_temp": 27,
   "test_gate_legs": 158,
   "test_every_upload_is_tried_a_second_time": 35,
-  "test_xpcshell_run": 198,
+  "test_xpcshell_run": 204,
   "test_ab_package": 88,
   "test_cargo_junit": 12,
   "test_junit_legs": 27,
