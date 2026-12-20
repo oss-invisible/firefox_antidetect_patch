@@ -43,7 +43,7 @@ Rules: [hook-01](decisions/hook-01-own-code-first.md), [hook-02](decisions/hook-
 
 ## Hook forms
 
-The value of `form` in `HOOKS.json`. Any other shape is a contract violation. The table is written from `FORMS_TABLE` in `tools/hook_contract.py` by `python tools/engine.py docs --write`.
+The value of `form` in `HOOKS.json`. Any other shape is a contract violation. The table is written from `FORMS_TABLE` in `tools/hook_contract.py` by `python tools/engine.py docs --write` (WRITE: it runs on the PC, after `export`). The test `tools/tests/test_hook_rules_table.py` compares the sections with the generator on GitHub, in the job `rules` of `checks.yml`.
 
 <!-- generated:hook-forms begin: written by `python tools/engine.py docs --write` from tools/hook_contract.py; do not edit -->
 | Form | Where | Looks like |
@@ -128,7 +128,7 @@ One per folder, beside `hooks.patch`, one entry per hook. A folder with a `BACKP
 
 A hook is identified by file, function, kind and normalized text. A hook whose text changes loses its hand fields and `check` asks for them again.
 
-| `test` | Names | Checked by `check` |
+| `test` | Names | Checked by `check` (on GitHub, job `rules` of `checks.yml`) |
 |---|---|---|
 | `gtest:<Suite>.<Name>` | A `TEST` or `TEST_F` under some folder's `src/` | It exists |
 | `node:<path>[#<title>]` | A node test of the tree, with its title | The file exists, the title is in it |
@@ -163,12 +163,12 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 
 | File | Counts | Moves by |
 |---|---|---|
-| `tools/hook-budget.json` | Our lines per Mozilla file and folder (key `<file>\|<folder>`) | `shrink-budget` lowers it; a raise above `origin/main` needs a row in `tools/hook-budget-raises.json` |
-| `tools/removed-budget.json` | Mozilla lines removed or rewritten per file and folder (key `<file>\|<folder>`); a missing key counts 0 | `shrink-budget` |
-| `tools/hook-debt.json` | Each place that breaks the contract today, keyed by rule, folder, file, function and a hash of the text (no line number) | `hook-debt` drops resolved entries and never adds one; `--summary` counts them |
+| `tools/hook-budget.json` | Our lines per Mozilla file and folder (key `<file>\|<folder>`) | `shrink-budget` lowers it (WRITE: it runs on the PC, after `export`); a raise above `origin/main` needs a row in `tools/hook-budget-raises.json`, and `check` refuses it on GitHub, in the job `rules` of `checks.yml` |
+| `tools/removed-budget.json` | Mozilla lines removed or rewritten per file and folder (key `<file>\|<folder>`); a missing key counts 0 | `shrink-budget` (WRITE: PC, after `export`; the CHECK half is `check`, job `rules`) |
+| `tools/hook-debt.json` | Each place that breaks the contract today, keyed by rule, folder, file, function and a hash of the text (no line number) | `hook-debt` drops resolved entries and never adds one (WRITE: it runs on the PC, after `export`); `--summary` counts them; `check` refuses a violation not in the list, an entry that no longer occurs and an entry main's list lacks, on GitHub, in the job `rules` of `checks.yml` |
 | `tools/hook-names.json` | Existing function names a hook may call without the `Stealth` prefix | Fixed; a new function is named `Stealth<What>` |
-| `tools/birth-ledger.json` | Every place the tree creates a network request, with its verdict ([port-03](decisions/port-03-births-ledger.md)) | Hand, with `tools/births.py` |
-| `tools/mirror-ledger.json` | Each region of Mozilla's code that a file of ours copies on purpose, one row per region: our file and its marker `STEALTH-MIRROR(<id>)`, the Mozilla file, function and two anchors, `lines_at_tag` and `sha` of the region. Prebuild check 14 is red when the sha differs at the tag, the function or an anchor is gone, the marker is missing from the head, or the comment of the marker cites other lines than the tag has; `engine.py port` runs it at the end ([mirror-01](decisions/mirror-01-copied-mozilla-glue.md)) | Hand for the row; `tools/mirrors.py --accept` writes `sha` and `lines_at_tag` after our copy is reread |
+| `tools/birth-ledger.json` | Every place the tree creates a network request, with its verdict ([port-03](decisions/port-03-births-ledger.md)) | Hand, with `tools/births.py` (`--skeleton`, `--accept-changed`, `--prune` are WRITE: they run on the PC; the scan is a CHECK: the job `rebuilds` of `checks.yml` runs it) |
+| `tools/mirror-ledger.json` | Each region of Mozilla's code that a file of ours copies on purpose, one row per region: our file and its marker `STEALTH-MIRROR(<id>)`, the Mozilla file, function and two anchors, `lines_at_tag` and `sha` of the region. Prebuild check 14 is red when the sha differs at the tag, the function or an anchor is gone, the marker is missing from the head, or the comment of the marker cites other lines than the tag has; `engine.py port` runs it at the end ([mirror-01](decisions/mirror-01-copied-mozilla-glue.md)) | Hand for the row; `tools/mirrors.py --accept` writes `sha` and `lines_at_tag` after our copy is reread (WRITE: it runs on the PC). Prebuild check 14 is the CHECK: the step `Pre-build static checks (prebuild)` of the job `rebuilds` of `checks.yml` runs it |
 
 ## tools
 
@@ -192,35 +192,35 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 | `<folder>/hooks.patch`, `<folder>/src/`, `<folder>/MANIFEST.json` (with the `sha256` of every file under `src/`) | `export` |
 | `<folder>/MANIFEST.json`, `inventory`: `added`, `removed`, `hunks`, `inline_logic_lines` of each record | `export` (from `hooks.patch`) |
 | `tools/hook-budget.json`, `tools/removed-budget.json`: the entry of a (file, folder) patched for the first time | `export`, at the counted value |
-| `tools/gtest-suites.json` | `gtest-list --write`, and `export` |
+| `tools/gtest-suites.json` | `gtest-list --write` (WRITE: it runs on the PC and needs the source), and `export`; prebuild check 7, in the job `rebuilds` of `checks.yml`, is red on a suite that is not in it |
 | A folder that owns nothing any more | `export` removes it |
 | `SERIES` | `export` |
 | `UPSTREAM.json`: `exported_from`, `exported_tree`, and `exported_tree_open` (the same tree without every closed `dest`) when a folder has a `CLOSED.json` | `export` |
-| `<folder>/CLOSED.json` | `python tools/closed.py pin`, from a clean checkout of the private repository; never by hand |
-| `HOOKS.json`: machine fields | `export`, `hooks-list` |
-| `.github/workflows/*.yml` at the root | `export`: copies of `platform/ci/src/.github/workflows/`, except `series.yml` and `noreply-identity.yml`; `check` requires them identical |
+| `<folder>/CLOSED.json` | `python tools/closed.py pin` (WRITE: it runs on the PC), from a clean checkout of the private repository; never by hand |
+| `HOOKS.json`: machine fields | `export`, `hooks-list` (both WRITE: they run on the PC) |
+| `.github/workflows/*.yml` at the root | `export`: copies of `platform/ci/src/.github/workflows/`, except `series.yml` and `noreply-identity.yml`; `check` requires them identical (on GitHub, job `rules` of `checks.yml`) |
 | `<folder>/FEATURE.md` | `export` creates it once from the inventory; then by hand |
 | `HOOKS.json`: hand fields | By hand |
 | `<folder>/FOLDER.json` | By hand (a folder without a `BACKPORT.json`); `export` never writes or edits it |
-| `ports/range-diff.txt` | `range-diff --write`, at every port |
+| `ports/range-diff.txt` | `range-diff --write` (WRITE: it runs on the PC), at every port; the job `range-diff` of `checks.yml` regenerates it and compares byte for byte |
 | `<folder>/BACKPORT.json` and the upstream diff beside it | By hand |
-| `UPSTREAM.json`: `mozilla_tag`, `source_branch` | `port`: it writes both once its branch exists |
+| `UPSTREAM.json`: `mozilla_tag`, `source_branch` | `port` (WRITE: it runs on the PC): it writes both once its branch exists |
 | `<folder>/MANIFEST.json`, `inventory`: feature, category, prefs, anchor, hookable, notes, verifier (`export` keeps them; a modified file with no record needs one written before the export) | By hand |
 | `tools/layout.py`, `tools/hook-budget-raises.json`, `tools/hook-names.json`, `tools/birth-ledger.json`, `tools/host-reads.json`, `tools/prefs-declared.json`, `tools/unrun-tests.json` | By hand |
-| `tools/mirror-ledger.json`: `sha`, `lines_at_tag` | `mirrors.py --accept`, after reading the region at the tag and updating our copy |
+| `tools/mirror-ledger.json`: `sha`, `lines_at_tag` | `mirrors.py --accept` (WRITE: it runs on the PC), after reading the region at the tag and updating our copy |
 | `tools/no-seconds-exceptions.json` | By hand, downward only |
 | `tools/real-sites-exceptions.json` | By hand, downward only |
-| `tools/hook-budget.json`, `tools/removed-budget.json` | By hand, downward; `shrink-budget` |
-| `tools/hook-debt.json` | `hook-debt` only |
+| `tools/hook-budget.json`, `tools/removed-budget.json` | By hand, downward; `shrink-budget` (WRITE: PC) |
+| `tools/hook-debt.json` | `hook-debt` only (WRITE: PC) |
 | `.github/workflows/series.yml`, `.github/workflows/noreply-identity.yml` | By hand |
 | `AGENTS.md`, `docs/` | By hand |
 
 ## Every change
 
 1. In the source repository, on the source branch: the change, its test, the commit.
-2. Here: `export`, which runs no test; the round of the pushed branch does ([series-01](decisions/series-01-export-is-the-only-writer.md)).
-3. `verify`: it must say `identical`. With `--closed <dest>=<dir>` for every closed directory it compares the whole tree; without one it says `identical` outside the closed directories and prints `<dest> not verified: no closed source given`.
-4. `hook-debt` drops the resolved debt; `shrink-budget` after logic moved ([hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md)).
+2. Here, on the PC: `export`, which runs no test; the round of the pushed branch does, on GitHub ([series-01](decisions/series-01-export-is-the-only-writer.md)).
+3. `verify` (PC, it needs the source repository): it must say `identical`. On GitHub the job `rebuilds` of `checks.yml` proves the same. With `--closed <dest>=<dir>` for every closed directory it compares the whole tree; without one it says `identical` outside the closed directories and prints `<dest> not verified: no closed source given`.
+4. On the PC, after `export`: `hook-debt` drops the resolved debt; `shrink-budget` after logic moved (WRITE commands; their CHECK half is `check`, in the job `rules` of `checks.yml`) ([hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md)).
 5. A folder `export` made anew has no `FOLDER.json`: write it (`product`, or `defect` with its `upstream`). Fill the hand fields of the touched `HOOKS.json` and the `Test:` line of `FEATURE.md` ([hook-04](decisions/hook-04-one-test-per-hook.md)).
-6. `check`, right after the export. The job `rules` of `checks.yml` runs `check` and `tools/tests` on the pull request.
+6. `check`, right after the export, on the PC: the quick look, not a verdict and not a condition. The verdict is the job `gate` of `series.yml` on the pushed commit; its job `rules` of `checks.yml` runs `check` and `tools/tests`.
 7. Commit here with the same title as the source commit.

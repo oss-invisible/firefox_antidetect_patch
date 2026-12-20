@@ -14,11 +14,11 @@ Rules behind it: [port-01](decisions/port-01-one-run.md), [port-02](decisions/po
 |---|---|---|
 | Hooks (`hooks.patch`) | Mozilla changed the lines next to ours, or removed the code | `port`: the list of conflicts |
 | Function wraps and our own code that calls Mozilla APIs | A renamed body (`<Name>_Mozilla`) or a Mozilla function we call changed its signature | The step `Pre-build static checks (prebuild)` of the job `rebuilds` of `checks.yml` (seconds), then the compile-only candidate |
-| Backports of a Mozilla commit | The tag already contains the commit | `port`, and `check --against <NEW>` |
-| Vendored backports (`third_party/rust/`) | Mozilla vendors another revision, or regenerated a checksum | `check` (the vendored revision is no longer in the patch), then `port`, which replays the commits |
+| Backports of a Mozilla commit | The tag already contains the commit | `port`, and `check --against <NEW>` (the quick look on the PC; the replay on GitHub is in the job `rebuilds`) |
+| Vendored backports (`third_party/rust/`) | Mozilla vendors another revision, or regenerated a checksum | `check` (the vendored revision is no longer in the patch; job `rules` of `checks.yml`), then `port`, which replays the commits |
 | Behaviour | A hook applies and compiles, but the value is now born somewhere else | The hook's own test, which has a negative control (`HOOKS.json`, rule [hook-04](decisions/hook-04-one-test-per-hook.md)) |
-| Network births | Mozilla added a place that creates a request, or changed the context handling around one | `births.py`: NEW, CHANGED, MOVED, GONE |
-| Mirrored code | Mozilla changed, moved or removed a region that a file of ours copies (the rollup glue of `nsWindow::DealWithPopups`) | `mirrors.py` (prebuild check 14; `port` runs it at the end): reread the region at the tag, update our copy and the range its `STEALTH-MIRROR` comment cites, then `mirrors.py --accept` ([mirror-01](decisions/mirror-01-copied-mozilla-glue.md)) |
+| Network births | Mozilla added a place that creates a request, or changed the context handling around one | `births.py`: NEW, CHANGED, MOVED, GONE. It runs on GitHub, in the step `The birth points of a request, against the ledger` of the job `rebuilds` of `checks.yml`, and at the end of `port` on the PC |
+| Mirrored code | Mozilla changed, moved or removed a region that a file of ours copies (the rollup glue of `nsWindow::DealWithPopups`) | `mirrors.py` (prebuild check 14: it runs on GitHub, in the step `Pre-build static checks (prebuild)` of the job `rebuilds` of `checks.yml`; `port` runs it at the end on the PC): reread the region at the tag, update our copy and the range its `STEALTH-MIRROR` comment cites, then run `mirrors.py --accept` on the PC ([mirror-01](decisions/mirror-01-copied-mozilla-glue.md)) |
 | Values pinned to the old retail | The retail of the new version gives another value | The re-measure of step 10, and the retail parity checks of the build |
 
 ## 1. Choose the tag
@@ -39,6 +39,8 @@ git -C <source> fetch --depth 1 <mozilla_repository> refs/tags/$NEW:refs/tags/$N
 python tools/engine.py drift --to $NEW --source <source>
 ```
 
+Run it on the PC: it reads the source repository.
+
 It prints one line per file we patch that Mozilla changed between the two tags (`changed`, `DELETED by Mozilla`, `added`; the folders that patch it in parentheses), then `N of our M patched Mozilla files changed between OLD and NEW`. Only those files can conflict. It reads the `inventory` of the MANIFEST.json files, so it does not see a Mozilla function our own code calls: step 6 does.
 
 ## 3. Port: one run, every conflict
@@ -46,6 +48,8 @@ It prints one line per file we patch that Mozilla changed between the two tags (
 ```
 python tools/engine.py port --to $NEW --source <source>
 ```
+
+Run it on the PC: it writes the port branch in the source repository. The births and mirrors it runs at its end are the same checks that GitHub runs in the job `rebuilds` of `checks.yml`.
 
 - It applies the series on `OLD`, then replays each folder in the order of `SERIES` on `NEW` with a three-way merge (`git merge-tree`, the old layer as the base). A conflicted folder still gets its commit, titled `<folder> (CONFLICT: <files>)`, with markers in the files, and the run goes on.
 - The result is the branch `port/<NEW>` in `<source>`: one commit per folder. `--head <branch>` names it otherwise. A branch that exists is refused unless you pass `--force`, which rebuilds it (its commits are lost).
@@ -86,7 +90,7 @@ Never grow a hook to make it fit: the extra lines go into the folder's own files
 
 ## 5. Export and prove
 
-`UPSTREAM.json` says `NEW` and the branch of step 3: `port` wrote them, and `export` takes the tag as its base and refuses a head that does not descend from it. Then:
+`UPSTREAM.json` says `NEW` and the branch of step 3: `port` wrote them, and `export` takes the tag as its base and refuses a head that does not descend from it. Then run these on the PC, in this order. They are the WRITE commands: each one writes a file of the series (`verify` writes nothing but needs the source repository), and the file goes into the commit. None of them is a verdict: the verdict is the job `gate` of `series.yml` on the pushed commit. The last line, `check`, is the quick look after `export` and not a condition.
 
 ```
 python tools/engine.py export --source <source>
@@ -98,16 +102,17 @@ python tools/engine.py shrink-budget
 python tools/engine.py check --source <source> --against $NEW
 ```
 
-- `export` writes the series and runs no test and no check ([series-01](decisions/series-01-export-is-the-only-writer.md)); the round of the pushed branch runs them, and its red names the rule. The job `rules` of `checks.yml` runs `tools/tests` and `check` on the commit. A text only a later step can write (the empty `anchor`, `notes` or `hookable` of an inventory record the export derived, the churn rows of a hunk it moved) is red in `check` until it is written: fill the fields by hand, and run `python tools/churn.py --source <source> --write`.
-- `verify` must print `identical`.
-- `range-diff --write` writes `ports/range-diff.txt`, the one file that says what the port did to every folder ([series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md)). Run it after `export`. `<tags-repo>` is a directory of its own that `--fetch` makes a partial clone of Mozilla's repository in, or `<source>` when it already has both tags (then without `--fetch`). Read it before the pull request: a `!` is a layer whose patch changed (the diff of the patches is under it), `<` and `>` a layer that went or came.
-- `churn.py --write` recomputes `tools/churn.json` for `mozilla_tag` (now `NEW`); commit the file ([port-07](decisions/port-07-quiet-anchors.md)). `<source>` needs the 9 tags (`FIREFOX_<N-8>_0_RELEASE` to `NEW`); a missing one is named with the `git fetch --depth 1` that adds it. Then place every moved hook at the quietest anchor its form allows, `churn.py --write` again, and read the band: a hunk in it needs `quiet_anchor_why`. Expect every `deferred` reason of the old port to be red (rule C18): move the hook there, or replace it with an `only-place` reason.
-- A hook whose text changed lost its hand fields: fill them as `check` asks ([STRUCTURE.md](STRUCTURE.md), HOOKS.json; [hook-04](decisions/hook-04-one-test-per-hook.md)). `python tools/engine.py hooks-list` rewrites every `HOOKS.json` from the `hooks.patch` files alone.
-- `check --against <NEW>` also tries each backport of a Mozilla commit against the tag and replays the commits of each vendored backport on the revision the tag vendors ([backport-01](decisions/backport-01-upstream-code-as-is.md), [port-04](decisions/port-04-backport-as-commits.md)). `check` reads `origin/main` for the budgets and fetches it once if it is missing.
+- `export` writes the series and runs no test and no check ([series-01](decisions/series-01-export-is-the-only-writer.md)); the round of the pushed branch runs them (`series.yml` calls `checks.yml`), and its red names the rule. The job `rules` of `checks.yml` runs `tools/tests` and `check` on the commit. A text only a later step can write (the empty `anchor`, `notes` or `hookable` of an inventory record the export derived, the churn rows of a hunk it moved) is red in `check` until it is written: fill the fields by hand, and run `python tools/churn.py --source <source> --write`.
+- `verify` must print `identical`. On GitHub the same proof is the step `The Mozilla tag from Mozilla, the series applied, the declared tree` of the job `rebuilds` of `checks.yml`: `materialize` stops when the tree is another one.
+- `range-diff --write` writes `ports/range-diff.txt`, the one file that says what the port did to every folder ([series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md)). Run it on the PC after `export`; the CHECK half, `range-diff --check`, runs on GitHub in the job `range-diff` of `checks.yml`. `<tags-repo>` is a directory of its own that `--fetch` makes a partial clone of Mozilla's repository in, or `<source>` when it already has both tags (then without `--fetch`). Read it before the pull request: a `!` is a layer whose patch changed (the diff of the patches is under it), `<` and `>` a layer that went or came.
+- `churn.py --write` runs on the PC and recomputes `tools/churn.json` for `mozilla_tag` (now `NEW`); commit the file. The CHECK half, `churn.py --check` (byte for byte), runs on GitHub in the job `churn` of `checks.yml` ([port-07](decisions/port-07-quiet-anchors.md)). `<source>` needs the 9 tags (`FIREFOX_<N-8>_0_RELEASE` to `NEW`); a missing one is named with the `git fetch --depth 1` that adds it. Then place every moved hook at the quietest anchor its form allows, `churn.py --write` again, and read the band: a hunk in it needs `quiet_anchor_why`. Expect every `deferred` reason of the old port to be red (rule C18): move the hook there, or replace it with an `only-place` reason.
+- `hook-debt` and `shrink-budget` run on the PC: they write `tools/hook-debt.json` and the two budget files, and only downward. Their CHECK half (a violation not in the list, an entry that no longer occurs, a budget above main's) is `check`, in the job `rules` of `checks.yml`.
+- A hook whose text changed lost its hand fields: fill them as `check` asks ([STRUCTURE.md](STRUCTURE.md), HOOKS.json; [hook-04](decisions/hook-04-one-test-per-hook.md)). `python tools/engine.py hooks-list` (WRITE: PC) rewrites every `HOOKS.json` from the `hooks.patch` files alone.
+- `check --against <NEW>` runs on the PC, as the quick look after `export`; GitHub does the replay of the vendored backports in the step `The vendored backports, replayed on the Mozilla tag` of the job `rebuilds` of `checks.yml`. It also tries each backport of a Mozilla commit against the tag and replays the commits of each vendored backport on the revision the tag vendors ([backport-01](decisions/backport-01-upstream-code-as-is.md), [port-04](decisions/port-04-backport-as-commits.md)). `check` reads `origin/main` for the budgets and fetches it once if it is missing.
 
 ## 6. Before any build: `prebuild`
 
-The step `Pre-build static checks (prebuild)` of the job `rebuilds` of `checks.yml` runs `tools/prebuild.py` on every pull request and every push to main. It answers in seconds, from git objects, with no checkout and no compiler, what a failed build says an hour later. `--tag` defaults to `mozilla_tag`, so it follows the export of step 5. One line per problem: `FAIL <where>: <what>; <how to fix>`, or `WARN <where>: cannot tell: <what>` where the text does not decide, or `NOTE <where>: cannot tell: <what>` where checks 10 and 11 cannot see a case (neither changes the exit code). Exit code 1 if any FAIL.
+The step `Pre-build static checks (prebuild)` of the job `rebuilds` of `checks.yml` runs `tools/prebuild.py` on every pull request and every push to main. It runs on GitHub; on the PC only `port` runs part of it (births, mirrors). It answers in seconds, from git objects, with no checkout and no compiler, what a failed build says an hour later. `--tag` defaults to `mozilla_tag`, so it follows the export of step 5. One line per problem: `FAIL <where>: <what>; <how to fix>`, or `WARN <where>: cannot tell: <what>` where the text does not decide, or `NOTE <where>: cannot tell: <what>` where checks 10 and 11 cannot see a case (neither changes the exit code). Exit code 1 if any FAIL.
 
 | Check | What it proves |
 |---|---|
@@ -129,7 +134,7 @@ Checks 4, 5 and 8 (`--base`) compare the head with a branch on the same tag, the
 python tools/births.py --repo <source> --rev port/$NEW
 ```
 
-(`--tree <dir>` scans a tree on disk instead.) Every place the tree creates a channel, a socket, a lookup or a speculative connection must be in `tools/birth-ledger.json` with a verdict reviewed by hand. The output lists:
+(`--tree <dir>` scans a tree on disk instead. The scan is a CHECK and runs on GitHub; the PC runs it at the end of `port`, and to write the ledger.) Every place the tree creates a channel, a socket, a lookup or a speculative connection must be in `tools/birth-ledger.json` with a verdict reviewed by hand. The output lists:
 
 | State | Meaning | What to do |
 |---|---|---|
@@ -139,7 +144,7 @@ python tools/births.py --repo <source> --rev port/$NEW
 | `GONE` | A ledger entry with no site | `--prune` |
 | `INVALID` | An entry that breaks the grammar, or a `hooked` verdict whose hook is gone | Fix the entry or restore the hook |
 
-The `tag` of the ledger is derived by `births.py` from `mozilla_tag` of `UPSTREAM.json`; no step types it. Exit 0 is clean, 1 is a problem, 2 means only open items (`fix`) remain. `port` runs it at its end on the branch, and the step `The birth points of a request, against the ledger` of the job `rebuilds` of `checks.yml` runs it on every pull request and every push to main. Read its list, and write the ledger with `--skeleton`, `--accept-changed` and `--prune`.
+The `tag` of the ledger is derived by `births.py` from `mozilla_tag` of `UPSTREAM.json`; no step types it. Exit 0 is clean, 1 is a problem, 2 means only open items (`fix`) remain. `port` runs it at its end on the branch, and the step `The birth points of a request, against the ledger` of the job `rebuilds` of `checks.yml` runs it on every pull request and every push to main. Read its list, and write the ledger on the PC with `--skeleton`, `--accept-changed` and `--prune`; the ledger file goes into the commit, and the job `rebuilds` is the verdict.
 
 The birth scan of the job `rebuilds` must be green on the series pull request ([port-03](decisions/port-03-births-ledger.md)).
 
@@ -177,7 +182,7 @@ The series is the retail of the new version. Each of these is a value measured o
 | The retail's rustc and PGO profile | `scripts/upstream_toolchain.py` | Derived from `upstream_source.txt` through Mozilla's own task index: nothing to type. After the build, `scripts/toolchain_parity.py` compares compilers and code-generation options with the retail's `about:buildconfig`; a difference that stays goes in `toolchain_parity_exceptions.json` with its reason |
 | The retail's files a page can read | `scripts/stock_parity.py` | Downloads the complete MAR of the same version and platform and verifies it against the release's `SHA256SUMS`, then compares every file a page can load. A difference a page cannot see goes in `stock_parity_exceptions.json` with its measurement; a stale declaration fails |
 | Archive names `firefox-<version>-stealth-*` | `scripts/linux_release.sh`, `scripts/make_release.sh`, and the core's version from the seal | `python scripts/check_release_naming.py` (run by `release.yml`) lists each name that is not the version of `browser/config/version_display.txt` |
-| The xpcshell lock of unmodified Mozilla files | `scripts/ci/xpcshell_support.json` | `python scripts/ci/xpcshell_run.py lock --git <source> --series <this repository> --out scripts/ci/xpcshell_support.json`, from the source tree, then commit it on the source branch and export again. Its sha256 are those of the files at the new tag |
+| The xpcshell lock of unmodified Mozilla files | `scripts/ci/xpcshell_support.json` | `python scripts/ci/xpcshell_run.py lock --git <source> --series <this repository> --out scripts/ci/xpcshell_support.json` (WRITE: it runs on the PC), from the source tree, then commit it on the source branch and export again. Its sha256 are those of the files at the new tag |
 | WebGPU features and limits | `fingerprint/webgpu/adapter-declaration/FEATURE.md` (declared by the core, clamped to the real adapter by the engine) | `adapter.features` and `adapter.limits` on the retail, headed, on Windows 11; compare with the Linux answer the engine gives |
 | Graphics feature statuses | `platform/declaration-gate/FEATURE.md` and the core's device data | Mozilla's `MOZ_GFX_SPOOF_*` variables on the official build, then `nsIGfxInfo.getFeatureStatus` for each live feature of `widget/GfxInfoFeatureDefs.inc` |
 | First-run prefs (terms of use, data-reporting notice) | `platform/prefs/FEATURE.md`, the core's declaration, the test `tools/tests/test_first_run_is_the_cores.py` | A fresh profile on the retail: whether a modal or a notice appears, and the minimum terms-of-use version the retail reads |
