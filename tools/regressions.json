@@ -1630,5 +1630,43 @@
   "fix": "oss-invisible/firefox_antidetect_patch@a0e2af6e4e6b7f0f44d2f9ba7abafb08cf9e5422",
   "pr": "oss-invisible/firefox_antidetect_patch#146",
   "added": "2026-12-21"
+ },
+ {
+  "test": "gtest:StealthTunnelSpeculation.TheDoHRequestOnTheMainThreadBehindAnHttpProxyCarriesTheHeaderOfItsProxyInfoInItsConnectAndAPageRequestDoesNot",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the request of the DoH server on the main thread (an nsHttpChannel, with no callback to answer a 407) behind an http proxy with credentials went out with no Proxy-Authorization, because Mozilla's provider puts the header of the proxy info on the request only for an https or MASQUE proxy (nsHttpChannelAuthProvider.cpp:1595-1608), so every CONNECT of it was answered 407 and the resolver retried without end (nsHostResolver.cpp:1414-1419); TRRServiceChannel puts it for a proxy of any type (TRRServiceChannel.cpp:467-477); the credential does not reach the DoH server inside the tunnel (nsHttpTransaction.cpp:271, nsHttpRequestHead.cpp:362-384)",
+  "fix": "oss-invisible/firefox_antidetect_patch@3194cf30726997064b6af861af6619989fdf806f",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50705771900",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheConnectOfATunnelOfTheSessionNamesTheHostAndThePortOfTheRecordTheConnectionInfoAdopted",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page over http:// behind an HTTP proxy, on an origin with an HTTPS record, was upgraded to https for the record (as a user at home is) but the CONNECT of the tunnel went to the port of the origin (38955, plain http), not to the host and the port of the record the connection info adopted (CloneAndAdoptHTTPSSVCRecord, nsHttpConnectionInfo.cpp:383-399; MakeConnectString used OriginPort()); the TLS failed, Page.goto gave SSL_ERROR_UNKNOWN and the page did not open (run 50700612533, network cells part 4)",
+  "fix": "oss-invisible/firefox_antidetect_patch@3194cf30726997064b6af861af6619989fdf806f",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50707408495",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "gtest:StealthWindowGeometry.TheFullscreenWindowAt150IsTheDeclaredDeviceScreenNowHandsOver",
+  "os": [
+   "linux"
+  ],
+  "defect": "the fullscreen window at 150% on a 2560x1440 screen was declared 2561x1440 (RoundedToInt of the CSS screen 1707x960 times the nominal scale 1.5); the device screen is 2560x1440, which the declaration now hands over (StealthDeclaredWindowDimensionsNow reads the declared device screen rect). Old code of the red run: source 48afe0e961b (e77/scale-d-red-on-old 27ef892450e, the two tests on top of it), series latitude/e77-scale-d-red-on-old b084c005acc8, which does not contain bc422d0e6ef4",
+  "fix": "oss-invisible/firefox_antidetect_patch@bc422d0e6ef4b5f9a16b587c45b0e8d97d668059",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50701999738",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
  }
 ]
