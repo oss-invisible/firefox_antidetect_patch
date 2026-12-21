@@ -26,8 +26,12 @@ interface nsIProxyInfo;
  *
  * Juggler's proxy records also ask one fact of the engine (nameGoesToTheProxy): whether the proxy of a record is told the name, which the
  * engine decides by the one rule the connection of the browser follows (netwerk/base/StealthRoute.h, StealthRouteFor).
+ *
+ * And one test of the road when it is born (confirmTheDoHOfAContext): whether the DoH of the session answers through the proxy of the road,
+ * the confirmation Mozilla makes in mode 2. Juggler writes a DoH that did not answer in the entry of the road (the token doh-none), and
+ * the engine reads it there, from the one place that says how a destination is reached (StealthRouteFor).
  */
-[scriptable, uuid(c77d17d1-a4d4-4564-b7ec-5a3784809132)]
+[scriptable, uuid(ac1c2191-74c1-4736-b035-bed7d70c3cea)]
 interface nsIJugglerExitReflex : nsISupports
 {
   /**
@@ -78,4 +82,21 @@ interface nsIJugglerExitReflex : nsISupports
    * does nothing for the default context and for a context whose lookups do not go to the DoH of the session. Parent process, main thread.
    */
   void warmTheDoHOfAContext(in unsigned long aUserContextId);
+
+  /**
+   * Whether the DoH of the session answers through the proxy of the road of the browser context aUserContextId (0: the road of the launch,
+   * the entry `*` of the roads, the road of every context that has none of its own): the confirmation of Mozilla in mode 2, one NS query for
+   * network.trr.confirmationNS to the DoH server, sent through the connection the road opens for it (netwerk/dns/StealthTRRWarm.h, which
+   * holds the rules). Juggler asks after it has written the road of the context in network.trr.stealth.roads, when the road is born: the
+   * commands that give the browser or a context a proxy.
+   *
+   * The promise is resolved always and never rejected, with a boolean: true when the DoH answered, and also when there is nothing to
+   * confirm (no TRR service, oblivious HTTP, the lookups on the main thread, a context whose lookups do not go to the DoH of the session,
+   * a road with no proxy, network.trr.confirmationNS empty or "skip"); false when it did not answer: the time of
+   * network.trr.request_timeout_ms ran out, the handshake with the server failed, or the CONNECT of the proxy was refused on the second
+   * attempt too (one new attempt, the rule of every lookup of the session), or the answer is none that Mozilla confirms with. The engine
+   * keeps no state of the answer: Juggler writes it in the road. Parent process, main thread.
+   */
+  [implicit_jscontext]
+  Promise confirmTheDoHOfAContext(in unsigned long aUserContextId);
 };

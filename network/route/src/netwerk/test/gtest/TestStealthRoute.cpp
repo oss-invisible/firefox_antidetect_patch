@@ -1440,3 +1440,117 @@ TEST(StealthRoute, WhatIsNotTheIPv6AddressOfAnExitIsMalformed)
   EXPECT_FALSE(StealthTestIsMalformed(
       "0=socks5,v4,v6:2a01:e0a:1f2:3450:1c5a:3790:e24b:8d1", 0));
 }
+
+// The word of a road whose DoH did not answer when the road was born (`doh-none`): a token of the entry like the others. The tests read it
+// through what exists before the token does (the registry, the answer of StealthRoadFrom, StealthRouteFor), so they compile on the engine as it
+// was and are red there: the word is no word of the grammar, the whole value is malformed.
+
+// The grammar: the token is read on an entry with a kind of proxy, once; twice is a malformed entry, as any word twice, and the malformed entry
+// spoils the whole value. The control of each is the same entry with the token once.
+TEST(StealthRoute, TheTokenOfADoHThatDidNotAnswerIsReadOnceAndTwiceIsMalformed)
+{
+  for (const char* roads : {"0=http,name,v4,doh-none", "*=socks5,name,v4,doh-none", "3=socks5,name,v4,v6:2001:db8::1,udp,doh-none",
+                            "*=http,name,v4;3=socks5,name,v4,doh-none"}) {
+    EXPECT_FALSE(StealthTestIsMalformed(roads, 3)) << roads;
+    EXPECT_TRUE(StealthTestRoadOf(roads, 3).isSome()) << roads;
+  }
+  for (const char* roads : {"0=http,name,v4,doh-none,doh-none", "*=socks5,name,v4,doh-none,udp,doh-none", "*=http,name,v4;3=socks5,v4,doh-none,doh-none"}) {
+    EXPECT_TRUE(StealthTestIsMalformed(roads, 3)) << roads;
+    EXPECT_TRUE(StealthTestRoadOf(roads, 3).isNothing()) << roads;
+  }
+  // A word that only looks like it is no word.
+  for (const char* roads : {"0=http,name,v4,doh", "0=http,name,v4,none", "0=http,name,v4,doh-none:1", "0=http,name,v4,DOH-NONE"}) {
+    EXPECT_TRUE(StealthTestIsMalformed(roads, 0)) << roads;
+  }
+}
+
+// The token on an entry with no kind of proxy (the direct line) is read and has no effect: the system resolves, nothing waits.
+// The control is the same entry with a kind of proxy, where the token is the one that matters.
+TEST(StealthRoute, TheTokenOnTheDirectLineIsReadAndChangesNothing)
+{
+  const mozilla::Maybe<StealthRoad> line = StealthTestRoadOf("0=v4,doh-none", 0);
+  ASSERT_TRUE(line.isSome()) << "the entry with the token and no kind of proxy is well formed";
+  EXPECT_FALSE(StealthTestIsMalformed("0=v4,doh-none", 0));
+  EXPECT_EQ(line->mProxy, StealthRouteProxy::kNone);
+  for (StealthRouteDestination destination : kStealthTestDestinations) {
+    const StealthRoute route = StealthRouteFor(*line, destination);
+    EXPECT_EQ(route.mResolver, StealthRouteResolver::kSystem);
+    EXPECT_FALSE(route.mHoldForLookup);
+    EXPECT_FALSE(route.mNameToProxy);
+    EXPECT_TRUE(route.mUdp);
+  }
+  const mozilla::Maybe<StealthRoad> proxied = StealthTestRoadOf("0=http,name,v4,doh-none", 0);
+  ASSERT_TRUE(proxied.isSome());
+  EXPECT_EQ(StealthRouteFor(*proxied, StealthRouteDestination::kName).mResolver, StealthRouteResolver::kSessionDoH);
+}
+
+// The effect of the token: a name through a road that sends the name is held for no lookup of ours (mHoldForLookup false), on an HTTP
+// proxy, where the old rule held it on every road, and on SOCKS5, where it held it because the proxy is told the name; the proxy is told the
+// name all the same and the resolver is the session's. Every other fact of the road is as it was. The control is the same road with no token:
+// held, as before.
+TEST(StealthRoute, ANameOnARoadWhoseDoHDidNotAnswerIsHeldByNothingAndTheProxyIsStillToldTheName)
+{
+  struct Case {
+    const char* mWhat;
+    const char* mWithToken;
+    const char* mWithout;
+  };
+  for (const Case& c : {Case{"http, names only", "0=http,name,port80,v4,doh-none", "0=http,name,port80,v4"},
+                        Case{"http, unmeasured", "0=http,v4,doh-none", "0=http,v4"},
+                        Case{"socks5, names only", "0=socks5,name,v4,udp,doh-none", "0=socks5,name,v4,udp"},
+                        Case{"socks5, unmeasured", "0=socks5,v4,doh-none", "0=socks5,v4"}}) {
+    const mozilla::Maybe<StealthRoad> control = StealthTestRoadOf(c.mWithout, 0);
+    ASSERT_TRUE(control.isSome()) << c.mWhat;
+    const StealthRoute held = StealthRouteFor(*control, StealthRouteDestination::kName);
+    EXPECT_TRUE(held.mHoldForLookup) << c.mWhat << ": the control, with no token, is held for the lookup";
+    EXPECT_TRUE(held.mNameToProxy) << c.mWhat;
+
+    const mozilla::Maybe<StealthRoad> road = StealthTestRoadOf(c.mWithToken, 0);
+    ASSERT_TRUE(road.isSome()) << c.mWhat << ": the entry with the token is well formed";
+    const StealthRoute route = StealthRouteFor(*road, StealthRouteDestination::kName);
+    EXPECT_FALSE(route.mHoldForLookup) << c.mWhat << ": nothing waits for a lookup of ours";
+    EXPECT_TRUE(route.mNameToProxy) << c.mWhat << ": the proxy is told the name, as before";
+    EXPECT_EQ(route.mResolver, held.mResolver) << c.mWhat;
+    EXPECT_EQ(route.mResolver, StealthRouteResolver::kSessionDoH) << c.mWhat;
+    EXPECT_EQ(route.mAddressV4, held.mAddressV4) << c.mWhat;
+    EXPECT_EQ(route.mAddressV6, held.mAddressV6) << c.mWhat;
+    EXPECT_EQ(route.mFamilyV4, held.mFamilyV4) << c.mWhat;
+    EXPECT_EQ(route.mFamilyV6, held.mFamilyV6) << c.mWhat;
+    EXPECT_EQ(route.mUdp, held.mUdp) << c.mWhat;
+  }
+}
+
+// The token changes the route of a name only where the road sends the name. A road that accepts the address, or an HTTP road that is held on
+// every road and whose proxy is sent the address, keeps its route; the destinations other than a name keep theirs on every road. The control is
+// the names-only road of the test above.
+TEST(StealthRoute, TheTokenChangesNothingWhereTheRoadSendsTheAddressAndNothingForOtherDestinations)
+{
+  struct Pair {
+    const char* mWith;
+    const char* mWithout;
+  };
+  for (const Pair& pair : {Pair{"0=http,name,address,port80,v4,doh-none", "0=http,name,address,port80,v4"},
+                           Pair{"0=socks5,name,address,port80,v4,doh-none", "0=socks5,name,address,port80,v4"},
+                           Pair{"0=socks4,name,v4,doh-none", "0=socks4,name,v4"}}) {
+    const mozilla::Maybe<StealthRoad> with = StealthTestRoadOf(pair.mWith, 0);
+    const mozilla::Maybe<StealthRoad> without = StealthTestRoadOf(pair.mWithout, 0);
+    ASSERT_TRUE(with.isSome()) << pair.mWith;
+    ASSERT_TRUE(without.isSome()) << pair.mWithout;
+    for (StealthRouteDestination destination : kStealthTestDestinations) {
+      const StealthRoute a = StealthRouteFor(*with, destination);
+      const StealthRoute b = StealthRouteFor(*without, destination);
+      EXPECT_EQ(a.mHoldForLookup, b.mHoldForLookup) << pair.mWith;
+      EXPECT_EQ(a.mNameToProxy, b.mNameToProxy) << pair.mWith;
+      EXPECT_EQ(a.mResolver, b.mResolver) << pair.mWith;
+      EXPECT_EQ(a.mAddressV4, b.mAddressV4) << pair.mWith;
+      EXPECT_EQ(a.mAddressV6, b.mAddressV6) << pair.mWith;
+    }
+  }
+  const mozilla::Maybe<StealthRoad> names = StealthTestRoadOf("0=http,name,port80,v4,doh-none", 0);
+  ASSERT_TRUE(names.isSome());
+  EXPECT_FALSE(StealthRouteFor(*names, StealthRouteDestination::kName).mHoldForLookup) << "the control: a name on a names-only road";
+  EXPECT_FALSE(StealthRouteFor(*names, StealthRouteDestination::kAddress).mHoldForLookup);
+  EXPECT_FALSE(StealthRouteFor(*names, StealthRouteDestination::kTheDoHServer).mHoldForLookup);
+  EXPECT_TRUE(StealthRouteFor(*names, StealthRouteDestination::kTheDoHServer).mNameToProxy)
+      << "the DoH server of a names-only road is still named: the token says nothing of it";
+}

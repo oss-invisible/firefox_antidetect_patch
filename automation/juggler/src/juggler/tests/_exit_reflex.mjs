@@ -10,7 +10,8 @@
 // road of the entry, read as StealthRoadFrom reads `0=<entry>` (StealthRoute.cpp:20-135, 178-240):
 //   - a malformed entry throws (NS_ERROR_INVALID_ARG in the XPCOM method): an entry with ';' or '=', an unknown, empty or repeated
 //     token, more than one kind of proxy, or no family (v4 / v6:<address>), a bare `v6` and a `v6:` whose address is not an IPv6 address
-//     of an exit (isAnExitAddress) included;
+//     of an exit (isAnExitAddress) included; `doh-none` (the outcome of the confirmation of the DoH of the road) is a word like the others
+//     and changes no answer here: the engine takes the road of a DoH that does not answer in StealthRouteFor, not in this question;
 //   - the direct line (no kind of proxy) answers false;
 //   - a name (aTheDoHServer false): true when the road accepts no address, for http and socks5; SOCKS4 never (StealthRoute.cpp:245,
 //     `address = socks4 || aRoad.mAddress`);
@@ -28,7 +29,7 @@ const JUGGLER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const CONTRACT = '@mozilla.org/juggler/exit-reflex;1';
 
 const KINDS = ['http', 'socks4', 'socks5'];
-const WORDS = ['name', 'address', 'port80', 'v4', 'udp'];
+const WORDS = ['name', 'address', 'port80', 'v4', 'udp', 'doh-none'];
 
 // The address of `v6:<address>`: the rule of StealthRoadParseV6Address (netwerk/base/StealthRoute.cpp) on the addresses the tables of
 // the tests use: an IPv6 address in text, which is not the unspecified address, the loopback nor an IPv4-mapped one. The whole rule
@@ -74,17 +75,26 @@ export function nameGoesToTheProxy(entry, theDoHServer) {
 }
 
 // The service of a test: `asked` is every question as [entry, theDoHServer]; `answer(entry, theDoHServer)` replaces the table when a test
-// wants the engine to say something else (a throw, a fixed answer).
-export function exitReflexService({ answer = nameGoesToTheProxy } = {}) {
+// wants the engine to say something else (a throw, a fixed answer). `confirmed` is the userContextId of every confirmation of a DoH
+// asked (nsIJugglerExitReflex.confirmTheDoHOfAContext); `confirm(userContextId)` is what the engine answers (true: confirmed or not
+// applicable, false: the DoH did not answer; a promise a test settles is the wait of the engine), confirmed at once by default.
+export function exitReflexService({ answer = nameGoesToTheProxy, confirm = () => true } = {}) {
   const asked = [];
+  const confirmed = [];
   const service = {
     asked,
+    confirmed,
     nameGoesToTheProxy(entry, theDoHServer) {
       asked.push([entry, theDoHServer]);
       return answer(entry, theDoHServer);
     },
     // The connection to the DoH server of a context: asked by the commands that give a context its road, nothing to answer.
     warmTheDoHOfAContext() {},
+    // The confirmation of the DoH of a road, as the engine answers it: a promise, never rejected, true or false.
+    confirmTheDoHOfAContext(userContextId) {
+      confirmed.push(userContextId);
+      return Promise.resolve(confirm(userContextId));
+    },
   };
   return service;
 }

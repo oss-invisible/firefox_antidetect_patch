@@ -811,6 +811,7 @@ def main() -> int:
     import test_published_mode_is_apart
     import test_published_gate_workflow
     import test_main_pins
+    import test_round_set
     def safe(module, brings):
         """A module whose cases() raises does not take this file down with a traceback and no junit: it brings one errored case, red, and the others run."""
         try:
@@ -847,7 +848,8 @@ def main() -> int:
              "test_published_gate": safe("test_published_gate", test_published_gate.cases),
              "test_published_mode_is_apart": safe("test_published_mode_is_apart", test_published_mode_is_apart.cases),
              "test_published_gate_workflow": safe("test_published_gate_workflow", test_published_gate_workflow.cases),
-             "test_main_pins": safe("test_main_pins", test_main_pins.cases)}
+             "test_main_pins": safe("test_main_pins", test_main_pins.cases),
+             "test_round_set": safe("test_round_set", test_round_set.cases)}
     for module, found in parts.items():
         cases += found
         entries += [(module, case) for case in found]

@@ -81,6 +81,8 @@ function fakeService(answer) {
     declareContextUdpRoad() { return Promise.resolve(true); },
     // The connection to the DoH server of a context (nsIJugglerExitReflex.warmTheDoHOfAContext): not what this file is about, nothing to do.
     warmTheDoHOfAContext() {},
+    // The confirmation of the DoH of a road: not what this file is about, confirmed at once.
+    confirmTheDoHOfAContext() { return Promise.resolve(true); },
   };
   return { calls, Cc: { [CONTRACT]: { getService: iface => { assert.equal(iface, Ci.nsIJugglerExitReflex); return service; } } } };
 }
@@ -251,11 +253,11 @@ test('the registry asks the service in the commands that decide an exit, after t
   assert.equal(text.match(/observeExit\(/g).length, 4, 'the definition and the three calls');
   const between = (from, to) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
   const browser = between('  setBrowserProxy(proxy) {', '  setNoBrowserProxy(road) {');
-  assert.ok(browser.indexOf('this._decideBrowserProxy()') < browser.indexOf('return Promise.all([observeExit(proxy, false), declared])'));
+  assert.ok(browser.indexOf('this._decideBrowserProxy()') < browser.indexOf('return Promise.all([observeExit(proxy, false), declared, confirmed])'));
   const none = between('  setNoBrowserProxy(road) {', '  // The proxy records present');
   assert.ok(none.indexOf('this._decideBrowserProxy()') < none.indexOf('return Promise.all([observeExit(null, false), declared])'));
   const context = between('  setProxy(proxy) {', '  setIgnoreHTTPSErrors(');
-  assert.ok(context.indexOf('_updateProxiesWithSameAuthCacheAndDifferentCredentials()') < context.indexOf('return Promise.all([observeExit(proxy, true), declared])'));
+  assert.ok(context.indexOf('_updateProxiesWithSameAuthCacheAndDifferentCredentials()') < context.indexOf('return Promise.all([observeExit(proxy, true), declared, confirmed])'));
   assert.equal(text.match(/@mozilla\.org\/juggler\/exit-reflex;1/g).length, 1, 'the contract is written once');
 });
 

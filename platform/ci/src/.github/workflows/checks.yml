@@ -41,14 +41,14 @@ on:
       wrapper_ref:
         description: >
           invisible_playwright ref whose pin names the core under the core's checks, and whose list of required suites gate.yml must have legs for.
-          main for the series' rounds; the run's own wrapper_ref for a candidate.
+          main for the series' rounds (the wrapper of tools/round-set.json when the series has that file); the run's own wrapper_ref for a candidate.
         type: string
         default: main
       core_ref:
         description: >
           The core ref the run tests: release.yml hands over the core its plan resolved (a candidate's core_ref input, or the pin of the wrapper), so that `core-ref` below
-          answers the run's own core and not the wrapper's pin, which a candidate of a new core may not have a tag for yet. Empty (series.yml's rounds): the core the
-          wrapper pins.
+          answers the run's own core and not the wrapper's pin, which a candidate of a new core may not have a tag for yet. Empty (series.yml's rounds): the core of
+          tools/round-set.json when the series has that file, else the core the wrapper pins (job core-ref, step `round`).
         type: string
         default: ""
       series_main:
@@ -116,6 +116,8 @@ jobs:
             platform/ci/src/scripts/make_seal.py
             platform/ci/src/scripts/ci/gtest_suites.py
             platform/ci/src/scripts/ci/main_pins.py
+            platform/ci/src/scripts/ci/round_set.py
+            tools/round-set.json
           sparse-checkout-cone-mode: false
       - name: The mains this run reads, pinned once
         id: pins
@@ -131,11 +133,21 @@ jobs:
           if [ -n "$CORE_MAIN" ]; then args+=(--core-main "$CORE_MAIN"); fi
           if [ -n "$WRAPPER_MAIN" ]; then args+=(--wrapper-main "$WRAPPER_MAIN"); fi
           python3 .series/platform/ci/src/scripts/ci/main_pins.py "${args[@]}" | tee -a "$GITHUB_OUTPUT"
+      # The set of a round of the series (scripts/ci/round_set.py, decision ci-05): a round that gave neither a wrapper_ref (empty or main) nor a core_ref reads the pair of
+      # tools/round-set.json when the series has that file (a release that renames a pref changes engine and core together, and the wrapper's main pins the new core only
+      # after the merge), and the wrapper's main and the core it pins when it has not. A candidate (release.yml) gives its own pair and the file is not read.
+      - name: The set of this round
+        id: round
+        shell: bash
+        env:
+          WRAPPER_REF: ${{ inputs.wrapper_ref }}
+          CORE_REF: ${{ inputs.core_ref }}
+        run: python3 .series/platform/ci/src/scripts/ci/round_set.py --wrapper-ref "$WRAPPER_REF" --core-ref "$CORE_REF" --file .series/tools/round-set.json | tee -a "$GITHUB_OUTPUT"
       - name: The wrapper this run reads
         id: wrapper
         shell: bash
         env:
-          WRAPPER_REF: ${{ inputs.wrapper_ref }}
+          WRAPPER_REF: ${{ steps.round.outputs.wrapper_ref }}
           WRAPPER_MAIN: ${{ steps.pins.outputs.wrapper_main }}
         run: |
           set -euo pipefail
@@ -147,7 +159,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WRAPPER_REF: ${{ steps.wrapper.outputs.wrapper_commit }}
-          CORE_REF: ${{ inputs.core_ref }}
+          CORE_REF: ${{ steps.round.outputs.core_ref }}
         run: |
           set -euo pipefail
           args=(--resolve-core-ref --wrapper-ref "$WRAPPER_REF")

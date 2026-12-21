@@ -4,12 +4,12 @@
 
 // STEALTH-HOOK(network/doh)
 //
-// The connection to the DoH server of a browser context behind a proxy, opened when the road of the context is born and not at its first
-// lookup.
+// What a road behind a proxy asks of its DoH server when the road is born: the connection to the server, opened before the first lookup
+// (the warm), and the confirmation that the server answers through that proxy (the confirmation).
 //
-// Behind a proxy every context that is not the default one has its own connection to the DoH server: the key of the connection carries
-// the user context (StealthTRRConnectionAttributes, netwerk/ipc/StealthTRRContext.cpp), so the first lookup of a context finds nothing
-// open and pays the connection to the proxy, the CONNECT and the TLS handshake with the server inside the DNS phase of its first
+// THE WARM. Behind a proxy every context that is not the default one has its own connection to the DoH server: the key of the connection
+// carries the user context (StealthTRRConnectionAttributes, netwerk/ipc/StealthTRRContext.cpp), so the first lookup of a context finds
+// nothing open and pays the connection to the proxy, the CONNECT and the TLS handshake with the server inside the DNS phase of its first
 // navigation. Mozilla opens the connection of its DoH server ahead of the first lookup too (TRRService::MaybeSpeculativeConnectToTRR,
 // netwerk/dns/TRRService.cpp), for the one connection the browser has; here the same is done for the connection of a context.
 //
@@ -18,20 +18,45 @@
 // connection info is built, by the same code (TRRServiceChannel::BeginConnect), with the same key. It carries a mark, a property of the
 // channel, and Mozilla's code is not copied: where the channel would start its transaction (TRRServiceChannel::Connect) a guard of ours
 // asks the connection manager for a speculative connection with the connection info the channel has just finished, and ends the channel
-// with no transaction (StealthTRRWarmConnect). No query is made. The first lookup of the context finds the connection open or being opened
-// and claims it, as it claims any speculative connection.
+// with no transaction (StealthTRRWarmConnect). The warm makes no query. The first lookup of the context finds the connection open or being
+// opened and claims it, as it claims any speculative connection.
 //
 // One connection for a key: when the entry of the connection manager for the key of the warm already has a connection or an attempt at one (a warm that
 // came before, or a lookup that is opening its connection), the speculative connection of the warm is dropped there (StealthConnectSpeculationPending,
 // netwerk/protocol/http/StealthConnectTarget.h), and no second socket and no second CONNECT reach the proxy.
+//
+// THE CONFIRMATION. Mozilla in mode 2 does not trust a DoH server until one query has been answered: an NS query for the name of the
+// pref network.trr.confirmationNS (example.com), made by TRR::SendHTTPRequest with a timeout of its own (network.trr.confirmation_timeout_ms,
+// 6 s), and its answer is the criterion (TRRService::ConfirmationContext, TRRService.cpp:805-834 and CompleteConfirmation). The session does the same when the road
+// of a context is born, because behind a proxy the DoH of the session may not answer at all (the proxy refuses the CONNECT to the server, or
+// lets it through and the server is mute), and the browser must know it before the first page: a road whose DoH does not answer is a road
+// where the browser does not resolve the origin (the token doh-none of the roads, netwerk/base/StealthRoute.h) and the proxy is told the name,
+// as the retail browser behind that proxy does, which waits for no lookup of its own.
+//
+// How: a TRR request of Mozilla's own class for the NS name, with no host record (the constructor Mozilla uses to verify a domain), made on
+// the thread of the lookups, through the same channel code, the same filter and the same key as a lookup: one connection, one CONNECT (the
+// confirmation is the first transaction on the connection the warm opened, and claims it). It is not a lookup of the session: it has no
+// host record, so it fills no cache of hosts and no host is blocked by it, and the scope of the request mode that TRR::SendHTTPRequest opens
+// is the one of no record (StealthRecordGoesToSessionDoH of nothing is false: not TRR-only, StealthRequestTRRModeScope), so the timeout is the one of the lookups of Mozilla (network.trr.request_timeout_ms, 1500), not the one of Mozilla's confirmation
+// (network.trr.confirmation_timeout_ms, 6000): a DoH slower than 1500 ms fails every lookup of the session, so 1500 gives the verdict the lookups give, and the context waits for it before it opens, never the 30 s of the TRR-only mode (TRRService::GetRequestTimeout is not asked: the request carries its own timeout, TRR.cpp, SendHTTPRequest). One new
+// attempt when the CONNECT or the handshake is refused or broken, the rule of every lookup of the session (StealthSessionShouldRetryTRR),
+// and none when the time ran out or the server answered with an error.
 
 #ifndef mozilla_net_StealthTRRWarm_h
 #define mozilla_net_StealthTRRWarm_h
 
 #include <cstdint>
+#include <functional>
 
 #include "mozilla/AlreadyAddRefed.h"
+#include "nsError.h"
+#include "nsITRRSkipReason.h"
+#include "nsStringFwd.h"
 #include "nscore.h"
+
+// Defined where this header declares the confirmation of the DoH of a road (StealthConfirmTheDoHOfAContext and what it is made of): the gtests
+// that ask for it are compiled against the engine as it was before the confirmation too, where the macro is not there, and fail with a message.
+#define STEALTH_DOH_CONFIRMATION 1
 
 class nsIChannel;
 class nsIEventTarget;
@@ -75,6 +100,47 @@ void StealthWarmTheDoHOfAContext(uint32_t aUserContextId);
  * connection or an attempt at one; no other speculative connection is asked.
  */
 bool StealthTRRWarmIsSpeculation(SpeculativeTransaction* aTransaction);
+
+/**
+ * What the confirmation does after an attempt ended: it is over and the DoH answered (kConfirmed), it makes one new attempt (kTryAgain), or
+ * it is over and the DoH did not answer (kNotConfirmed).
+ */
+enum class StealthConfirmationStep : uint8_t { kConfirmed, kTryAgain, kNotConfirmed };
+
+/**
+ * The one decision after an attempt of the confirmation of the context aUserContextId, which ended with aStatus (the status Mozilla's TRR
+ * request passes to its resolver: success only when the answer was decoded, as for the confirmation of Mozilla), aChannelStatus (the status of
+ * its channel) and aReason (why the request was skipped or failed), aAttempt being 1 for the first attempt and 2 for the second.
+ *  - A success confirms.
+ *  - A failure of the first attempt is tried once more when it is the failure the lookups of the session try once more
+ *    (StealthSessionShouldRetryTRR, StealthSessionResolver.h: the connection to the proxy or to the server failed, the time did not run out,
+ *    the server did not answer with an error) and the container was not removed meanwhile (StealthContextIsClosed).
+ *  - Every other failure, and any failure of the second attempt, does not confirm.
+ * Pure; any thread.
+ */
+StealthConfirmationStep StealthConfirmationStepAfter(nsresult aStatus, nsresult aChannelStatus, mozilla::net::TRRSkippedReason aReason,
+                                                     uint32_t aUserContextId, uint32_t aAttempt);
+
+/**
+ * The confirmation itself, with everything it reads given: one NS request for aConfirmationNS to the DoH server of the TRR service, through
+ * the road of the context aUserContextId (0: the road of the launch), on aTarget (null: the target of the lookups of the service, the main
+ * thread when it has none), ended after aTimeoutMs. aDone(true) is called, once, on the main thread, when the server answered (or an attempt
+ * could not even be started: nothing is known of the server then); aDone(false) when it did not (the time ran out, the handshake or the CONNECT
+ * failed on the second attempt too, or the answer is none that Mozilla confirms with). Main thread. A TRR service that does not exist: aDone(true).
+ */
+void StealthRunTheDoHConfirmation(uint32_t aUserContextId, nsIEventTarget* aTarget, uint32_t aTimeoutMs, const nsACString& aConfirmationNS,
+                                  std::function<void(bool)>&& aDone);
+
+/**
+ * Whether the DoH of the road of the context aUserContextId (0: the road of the launch, the entry `*` of network.trr.stealth.roads) answers
+ * through its proxy: the confirmation of Mozilla in mode 2 (StealthRunTheDoHConfirmation) with network.trr.confirmationNS and the timeout
+ * network.trr.request_timeout_ms (the timeout of the lookups of Mozilla, 1500, not the confirmation_timeout_ms of Mozilla), read from the prefs. The answer is aDone(true), on the main thread, exactly once, also when the
+ * confirmation is not applicable, which is Mozilla's own "nothing to confirm": no TRR service, the requests by oblivious HTTP, the lookups
+ * of the service on the main thread (the target TRR::DefaultTarget gives), no server, network.trr.confirmationNS empty or "skip", and a
+ * context whose lookups do not go to the DoH of the session (StealthLookupGoesToSessionDoH: no proxy on its road). aDone(false) means the
+ * DoH did not answer: Juggler writes it in the road. Parent process, main thread; the call returns at once.
+ */
+void StealthConfirmTheDoHOfAContext(uint32_t aUserContextId, std::function<void(bool)>&& aDone);
 
 }  // namespace mozilla::net
 

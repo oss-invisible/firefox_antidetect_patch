@@ -35,5 +35,6 @@
   "test_published_gate": 82,
   "test_published_mode_is_apart": 9,
   "test_published_gate_workflow": 6,
-  "test_main_pins": 51
+  "test_main_pins": 51,
+  "test_round_set": 20
 }

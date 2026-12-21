@@ -92,6 +92,28 @@ static StealthRouteProxy ProxyKindOfTheConnection(nsProxyInfo* aProxy) {
   return StealthRouteProxy::kNone;
 }
 
+// The route of the road of the user context aContextId for aDestination: the one place the registry of the roads is read for a request, whether it
+// is a connection (StealthRouteOfConnection) or a channel that has not made its connection info yet (RouteOfTheChannel). aProxy is the proxy the
+// request has: it names the kind of the road when the registry is malformed.
+static StealthRoute RouteOfContext(uint32_t aContextId, StealthRouteDestination aDestination, nsProxyInfo* aProxy) {
+  bool malformed = false;
+  const Maybe<StealthRoad> found = StealthRoadOf(aContextId, nullptr, &malformed);
+  if (found) {
+    return StealthRouteFor(*found, aDestination);
+  }
+  // No road, or a malformed registry. Either way the families are the exit family readers' (the launch's: a malformed value reads as no
+  // entry there). Nothing is the direct line, as StealthContextHasProxy says for the resolver. A malformed value is a fault of the writer and
+  // never the direct line: the road is the unmeasured one of the kind of the proxy the request carries, so the session resolves, and the
+  // proxy is told what the retail tells that kind of proxy.
+  StealthRoad road;
+  road.mV4 = StealthContextHasIPv4(aContextId);
+  road.mV6 = StealthContextHasIPv6(aContextId);
+  if (malformed) {
+    road.mProxy = ProxyKindOfTheConnection(aProxy);
+  }
+  return StealthRouteFor(road, aDestination);
+}
+
 StealthRoute StealthRouteOfConnection(const nsHttpConnectionInfo* aCi) {
   // The DoH server is told by the flag of its connection info, never by its name; an origin written as a literal is an address.
   StealthRouteDestination destination = StealthRouteDestination::kName;
@@ -100,23 +122,25 @@ StealthRoute StealthRouteOfConnection(const nsHttpConnectionInfo* aCi) {
   } else if (StealthConnectIsLiteral(aCi->GetOrigin())) {
     destination = StealthRouteDestination::kAddress;
   }
-  const uint32_t contextId = aCi->GetOriginAttributes().mUserContextId;
-  bool malformed = false;
-  const Maybe<StealthRoad> found = StealthRoadOf(contextId, nullptr, &malformed);
-  if (found) {
-    return StealthRouteFor(*found, destination);
+  return RouteOfContext(aCi->GetOriginAttributes().mUserContextId, destination, aCi->ProxyInfo());
+}
+
+// The route of the request of a channel: the route of its connection when it has made its connection info (the one place the connection
+// is judged), and otherwise the route of the road of the context of its network state for the host of its URI, which is what that
+// connection info will be made of. The channel is a request of a page, never the DoH server's.
+static StealthRoute RouteOfTheChannel(nsIChannel* aChannel, const nsHttpConnectionInfo* aConnInfo, nsProxyInfo* aProxy) {
+  if (aConnInfo) {
+    return StealthRouteOfConnection(aConnInfo);
   }
-  // No road, or a malformed registry. Either way the families are the exit family readers' (the launch's: a malformed value reads as no
-  // entry there). Nothing is the direct line, as StealthContextHasProxy says for the resolver. A malformed value is a fault of the writer and
-  // never the direct line: the road is the unmeasured one of the kind of the proxy the connection carries, so the session resolves, and the
-  // proxy is told what the retail tells that kind of proxy.
-  StealthRoad road;
-  road.mV4 = StealthContextHasIPv4(contextId);
-  road.mV6 = StealthContextHasIPv6(contextId);
-  if (malformed) {
-    road.mProxy = ProxyKindOfTheConnection(aCi->ProxyInfo());
+  StealthRouteDestination destination = StealthRouteDestination::kName;
+  nsCOMPtr<nsIURI> uri;
+  nsAutoCString host;
+  if (NS_SUCCEEDED(aChannel->GetURI(getter_AddRefs(uri))) && uri && NS_SUCCEEDED(uri->GetAsciiHost(host)) && StealthConnectIsLiteral(host)) {
+    destination = StealthRouteDestination::kAddress;
   }
-  return StealthRouteFor(road, destination);
+  OriginAttributes attributes;
+  (void)StoragePrincipalHelper::GetOriginAttributesForNetworkState(aChannel, attributes);
+  return RouteOfContext(attributes.mUserContextId, destination, aProxy);
 }
 
 bool StealthConnectNeedsTarget(nsHttpConnectionInfo* aCi) {
@@ -514,8 +538,12 @@ static bool SessionDoHResolves(const nsACString& aOrigin, const OriginAttributes
 // The rule for a connection info: the browser resolves the origin of aCi itself, and the lookup it makes (the origin, the attributes and the
 // TRR mode of aCi) goes to the DoH of the session. The strategy of the speculative connection and the HTTPS record of the preconnect read it
 // here, so they judge one lookup by one rule.
+// A road whose DoH did not answer when it was born (doh-none) and that sends the name does not make the browser resolve the origin: the
+// retail browser behind that proxy sends the name and resolves nothing (StealthRoute::mBrowserResolvesTheOrigin, read from the route of the
+// connection, the one place it is said).
 static bool SessionDoHResolvesTheOriginOf(const nsHttpConnectionInfo* aCi) {
-  return aCi && !NameIsLeftToTheHttpProxy(aCi) && SessionDoHResolves(aCi->GetOrigin(), aCi->GetOriginAttributes(), aCi->GetTRRMode());
+  return aCi && !NameIsLeftToTheHttpProxy(aCi) && SessionDoHResolves(aCi->GetOrigin(), aCi->GetOriginAttributes(), aCi->GetTRRMode()) &&
+         StealthRouteOfConnection(aCi).mBrowserResolvesTheOrigin;
 }
 
 // The one decision of the speculative connection of a tunnel of the session: it asks for the HTTPS record where the retail browser at the exit
@@ -822,6 +850,7 @@ bool StealthChannelResolvesTheOrigin(nsIChannel* aChannel, const nsHttpConnectio
   if (!proxied || NS_FAILED(proxied->GetProxyInfo(getter_AddRefs(proxyInfo))) || !proxyInfo) {
     return false;
   }
+  nsCOMPtr<nsProxyInfo> proxy = do_QueryInterface(proxyInfo);
   // Behind an HTTP or an HTTPS proxy only a tunnel is resolved here, and the connection info says whether the request is one. With no
   // connection info the channel has not chosen yet, and Mozilla's value stands; an HTTP/3 (MASQUE) proxy always tunnels (UsingConnect is
   // true for it in nsHttpConnectionInfo::Init), so it is not left to the proxy here.
@@ -829,13 +858,13 @@ bool StealthChannelResolvesTheOrigin(nsIChannel* aChannel, const nsHttpConnectio
     if (NameIsLeftToTheHttpProxy(aConnInfo)) {
       return false;
     }
-  } else {
-    nsCOMPtr<nsProxyInfo> proxy = do_QueryInterface(proxyInfo);
-    if (proxy && (proxy->IsHTTP() || (proxy->IsHTTPS() && !proxy->IsHttp3Proxy()))) {
-      return false;
-    }
+  } else if (proxy && (proxy->IsHTTP() || (proxy->IsHTTPS() && !proxy->IsHttp3Proxy()))) {
+    return false;
   }
-  return StealthChannelLookupGoesToSessionDoH(aChannel);
+  // The lookup of the origin goes to the DoH of the session, and the road does not say the browser resolves nothing: a road whose DoH did
+  // not answer when it was born (doh-none) and that sends the name leaves the name to the proxy, as the retail browser does, and Mozilla's
+  // strategy of the proxy stands (no lookup of the origin, no HTTPS record).
+  return StealthChannelLookupGoesToSessionDoH(aChannel) && RouteOfTheChannel(aChannel, aConnInfo, proxy.get()).mBrowserResolvesTheOrigin;
 }
 
 bool StealthChannelAsksForTheRecordInATunnel(nsIChannel* aChannel, const nsHttpConnectionInfo* aConnInfo, bool aMozillaAsks) {
