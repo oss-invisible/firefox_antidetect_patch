@@ -4,7 +4,8 @@
 // Mozilla writes the name of the origin into a CONNECT in three places: the HTTP/1.1 request (nsHttpConnection::MakeConnectString),
 // the HTTP/2 tunnel (Http2StreamTunnel::GenerateHeaders, ":authority") and the HTTP/3 tunnel (Http3StreamTunnel::TryActivating).
 // The first two read the host from StealthConnectHost, which gives the literal the connection info holds, or Mozilla's own expression
-// when it holds none. The third is not hooked, and a test below says why: only a proxy of the type masque opens an HTTP/3 tunnel, and
+// when it holds none, and the port from StealthConnectPort, which gives the port of the HTTPS record the connection info adopted (a tunnel
+// of the session goes where a user at home connects) or Mozilla's own expression. The third is not hooked, and a test below says why: only a proxy of the type masque opens an HTTP/3 tunnel, and
 // a session has none. The literal is put there before the transaction reaches a connection: the manager holds a transaction whose
 // origin is a name (ProcessNewTransaction, first statement) until the lookup is over. An HTTP/2 proxy tunnels over a connection that
 // already exists, with no DnsAndConnectSocket of its own, so that is the one place every CONNECT passes.
@@ -53,22 +54,32 @@ test('the CONNECT of HTTP/1.1 and of the HTTP/2 tunnel read their host from Stea
   }
   assert.deepEqual(calls.map(([rel]) => rel).sort(), [`${HTTP}Http2StreamTunnel.cpp`, `${HTTP}nsHttpConnection.cpp`]);
   for (const [rel, line] of calls) assert.ok(line.includes(HOOK), `the hook marker is on the line: ${rel}`);
+  // The port is read in the same two places and no other.
+  const portCalls = [];
+  for (const [rel, text] of sources()) {
+    if (OURS.has(rel)) continue;
+    text.split('\n').forEach(line => {
+      if (/\bStealthConnectPort\(/.test(line)) portCalls.push([rel, line.trim()]);
+    });
+  }
+  assert.deepEqual(portCalls.map(([rel]) => rel).sort(), [`${HTTP}Http2StreamTunnel.cpp`, `${HTTP}nsHttpConnection.cpp`]);
+  for (const [rel, line] of portCalls) assert.ok(line.includes(HOOK), `the hook marker is on the line: ${rel}`);
 
   // Mozilla's own expression sits unchanged inside our call; the one argument of ours in front is the first one the function has.
   const h1 = body(read(`${HTTP}nsHttpConnection.cpp`), 'nsresult nsHttpConnection::MakeConnectString(');
-  assert.match(h1, /rv = nsHttpHandler::GenerateHostPort\(\s+nsDependentCString\(StealthConnectHost\(trans, trans->ConnectionInfo\(\)->Origin\(\)\)\),  \/\/ STEALTH-HOOK\(network\/doh\)\s+trans->ConnectionInfo\(\)->OriginPort\(\), result\);/);
+  assert.match(h1, /rv = nsHttpHandler::GenerateHostPort\(\s+nsDependentCString\(StealthConnectHost\(trans, trans->ConnectionInfo\(\)->Origin\(\)\)\),  \/\/ STEALTH-HOOK\(network\/doh\)\s+StealthConnectPort\(trans, trans->ConnectionInfo\(\)->OriginPort\(\)\), result\);  \/\/ STEALTH-HOOK\(network\/doh\)/);
   const h2 = body(read(`${HTTP}Http2StreamTunnel.cpp`), 'nsresult Http2StreamTunnel::GenerateHeaders(');
-  assert.match(h2, /authorityHeader = StealthConnectHost\(this, mConnectionInfo->GetOrigin\(\)\);  \/\/ STEALTH-HOOK\(network\/doh\)\s+authorityHeader\.Append\(':'\);\s+authorityHeader\.AppendInt\(mConnectionInfo->OriginPort\(\)\);/);
+  assert.match(h2, /authorityHeader = StealthConnectHost\(this, mConnectionInfo->GetOrigin\(\)\);  \/\/ STEALTH-HOOK\(network\/doh\)\s+authorityHeader\.Append\(':'\);\s+authorityHeader\.AppendInt\(StealthConnectPort\(this, mConnectionInfo->OriginPort\(\)\)\);  \/\/ STEALTH-HOOK\(network\/doh\)/);
 });
 
-test('the port, the SNI, the certificate name and the Host of the request are not touched: only the one host of the CONNECT changes', () => {
-  // The port of a CONNECT stays Mozilla's, and the HTTP/1.1 request still gets its Host header from the one string it wrote.
+test('the SNI, the certificate name and the Host of the request are not touched: only the host and the port of the CONNECT change', () => {
+  // The port of a CONNECT is the record's where the connection info adopted one (StealthConnectPort), and the HTTP/1.1 request still gets its Host header from the one string it wrote.
   const h1 = body(read(`${HTTP}nsHttpConnection.cpp`), 'nsresult nsHttpConnection::MakeConnectString(');
-  assert.equal(h1.match(/StealthConnect/g).length, 1);
+  assert.equal(h1.match(/StealthConnect/g).length, 2, 'the host and the port');
   assert.match(h1, /request->SetRequestURI\(result\);/);
   assert.match(h1, /rv = request->SetHeader\(nsHttp::Host, result\);/);
   // The origin of the connection info is read the same everywhere else, from Origin(): the TLS layer, the socket transport, the SNI.
-  assert.equal(read(`${HTTP}nsHttpConnection.cpp`).match(/StealthConnect/g).length, 2, 'the include and the one call');
+  assert.equal(read(`${HTTP}nsHttpConnection.cpp`).match(/StealthConnect/g).length, 3, 'the include and the two calls');
   for (const rel of ['TLSTransportLayer.cpp', 'ConnectionEntry.cpp', 'nsHttpHandler.cpp', 'ConnectionEstablisher.cpp'])
     assert.doesNotMatch(read(HTTP + rel), /StealthConnect/, rel);
   // The transaction is Mozilla's, with no line of ours: the DNS timings (domainLookupStart/End) of a request behind a proxy are born where
