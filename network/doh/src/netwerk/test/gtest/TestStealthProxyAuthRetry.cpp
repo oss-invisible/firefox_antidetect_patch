@@ -1,0 +1,352 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// STEALTH-HOOK(network/doh)
+//
+// A proxy that starts refusing the credentials of a session while it is open: every CONNECT to the DoH server gets a 407. Mozilla's own
+// retry of a lookup after a 407 (nsHostResolver::MaybeRetryTRRLookup) has no limit, so the lookup of a session would go on for ever; the
+// hook of StealthSessionGivesUpAfterProxyAuth ends it after one new attempt.
+//
+// What runs here is the real code: the host resolver, the TRR request and its service channel, the connection manager and the socket,
+// against a proxy that is a socket on this host and answers the CONNECT. The lookups ask for A only (PR_AF_INET), so one attempt is one
+// request and one CONNECT. Every wait is an event (an accepted connection or the answer of the lookup); the 30 seconds of the sockets
+// only turn a connection that never comes into a failure.
+//
+// Red on the old code: ALookupTheProxyKeepsRefusingIsTriedTwiceAndIsOver (the CONNECTs go on until the test stops the proxy, and the
+// lookup is not answered). The other two are its controls, green on both.
+
+#include "StealthSessionResolver.h"
+#include "gtest/gtest.h"
+#include "mozilla/Atomics.h"
+#include "mozilla/OriginAttributes.h"
+#include "mozilla/Preferences.h"
+#include "mozilla/RefPtr.h"
+#include "mozilla/SpinEventLoopUntil.h"
+#include "mozilla/net/DNS.h"
+#include "nsCOMPtr.h"
+#include "nsHostRecord.h"
+#include "nsHostResolver.h"
+#include "nsIChannel.h"
+#include "nsIDNSService.h"
+#include "nsIProtocolProxyFilter.h"
+#include "nsIProtocolProxyService.h"
+#include "nsIProxyInfo.h"
+#include "nsIRequest.h"
+#include "nsIThread.h"
+#include "nsIURI.h"
+#include "nsNetCID.h"
+#include "nsServiceManagerUtils.h"
+#include "nsString.h"
+#include "nsTArray.h"
+#include "nsThreadUtils.h"
+#include "prinrval.h"
+#include "prio.h"
+#include "prnetdb.h"
+
+using namespace mozilla;
+using namespace mozilla::net;
+
+namespace {
+
+const char kServer[] = "doh.auth-test";
+const char kAnswer407[] =
+    "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"proxy\"\r\n"
+    "Content-Length: 0\r\nConnection: close\r\n\r\n";
+const char kAnswer200[] = "HTTP/1.1 200 Connection established\r\n\r\n";
+const PRIntervalTime kBound = PR_SecondsToInterval(30);
+// Far above what a lookup with one new attempt makes: the CONNECTs stop counting here, so that a lookup that goes on for ever ends the wait.
+constexpr uint32_t kStopCountingAt = 20;
+
+void Wake() { NS_DispatchToMainThread(NS_NewRunnableFunction("TestStealthProxyAuthRetry::Wake", [] {})); }
+
+// The proxy of the session: refuses every CONNECT with a 407 (aRefuseOnlyTheFirst false), or only the first one, and then lets the tunnel
+// through and reads the first byte of what the browser sends into it (the TLS handshake) before it closes.
+class CredentialsProxy final : public Runnable {
+ public:
+  explicit CredentialsProxy(bool aRefuseOnlyTheFirst)
+      : Runnable("TestStealthProxyAuthRetry::CredentialsProxy"), mRefuseOnlyTheFirst(aRefuseOnlyTheFirst) {}
+
+  bool Listen() {
+    mListen = PR_OpenTCPSocket(PR_AF_INET);
+    PRNetAddr addr;
+    if (!mListen || PR_InitializeNetAddr(PR_IpAddrLoopback, 0, &addr) != PR_SUCCESS || PR_Bind(mListen, &addr) != PR_SUCCESS ||
+        PR_Listen(mListen, 64) != PR_SUCCESS || PR_GetSockName(mListen, &addr) != PR_SUCCESS) {
+      return false;
+    }
+    mPort = PR_ntohs(addr.inet.port);
+    return true;
+  }
+  int32_t Port() const { return mPort; }
+  uint32_t Accepted() const { return mAccepted; }
+  // The first byte the browser wrote into a tunnel it was given, or -1.
+  int32_t FirstByteInTheTunnel() const { return mFirstByte; }
+
+  NS_IMETHOD Run() override {
+    for (;;) {
+      PRNetAddr peer;
+      PRFileDesc* client = PR_Accept(mListen, &peer, kBound);
+      if (!client) {
+        break;
+      }
+      if (mStopping) {
+        PR_Close(client);
+        break;
+      }
+      const uint32_t number = ++mAccepted;
+      nsCString head;
+      char buffer[1024];
+      while (head.Find("\r\n\r\n") == kNotFound) {
+        int32_t n = PR_Recv(client, buffer, sizeof(buffer), 0, kBound);
+        if (n <= 0) {
+          break;
+        }
+        head.Append(buffer, n);
+      }
+      if (mRefuseOnlyTheFirst && number > 1) {
+        (void)PR_Send(client, kAnswer200, sizeof(kAnswer200) - 1, 0, kBound);
+        unsigned char byte = 0;
+        if (PR_Recv(client, &byte, 1, 0, kBound) == 1 && mFirstByte < 0) {
+          mFirstByte = byte;
+        }
+      } else {
+        (void)PR_Send(client, kAnswer407, sizeof(kAnswer407) - 1, 0, kBound);
+      }
+      PR_Close(client);
+      Wake();
+    }
+    PR_Close(mListen);
+    mListen = nullptr;
+    return NS_OK;
+  }
+
+  // Ends the proxy: the accept that waits is woken by a connection of the test's own. Main thread.
+  void Stop() {
+    if (mStopped) {
+      return;
+    }
+    mStopped = true;
+    mStopping = true;
+    PRFileDesc* wake = PR_OpenTCPSocket(PR_AF_INET);
+    PRNetAddr addr;
+    if (wake) {
+      if (PR_InitializeNetAddr(PR_IpAddrLoopback, mPort, &addr) == PR_SUCCESS) {
+        (void)PR_Connect(wake, &addr, kBound);
+      }
+      PR_Close(wake);
+    }
+  }
+
+ private:
+  ~CredentialsProxy() override {
+    if (mListen) {
+      PR_Close(mListen);
+    }
+  }
+
+  const bool mRefuseOnlyTheFirst;
+  PRFileDesc* mListen = nullptr;
+  int32_t mPort = 0;
+  Atomic<uint32_t> mAccepted{0};
+  Atomic<int32_t> mFirstByte{-1};
+  Atomic<bool> mStopping{false};
+  bool mStopped = false;
+};
+
+// Gives the channel of the DoH server (the host kServer) the proxy of the lab; any other channel keeps the answer it had.
+class AuthFilter final : public nsIProtocolProxyChannelFilter {
+ public:
+  NS_DECL_ISUPPORTS
+  explicit AuthFilter(nsIProxyInfo* aProxy) : mProxy(aProxy) {}
+  NS_IMETHOD ApplyFilter(nsIChannel* aChannel, nsIProxyInfo* aProxyInfo, nsIProxyProtocolFilterResult* aCallback) override {
+    nsCOMPtr<nsIURI> uri;
+    nsAutoCString host;
+    if (NS_SUCCEEDED(aChannel->GetURI(getter_AddRefs(uri))) && NS_SUCCEEDED(uri->GetAsciiHost(host)) && host.EqualsLiteral(kServer)) {
+      return aCallback->OnProxyFilterResult(mProxy);
+    }
+    return aCallback->OnProxyFilterResult(aProxyInfo);
+  }
+
+ private:
+  ~AuthFilter() = default;
+  nsCOMPtr<nsIProxyInfo> mProxy;
+};
+NS_IMPL_ISUPPORTS(AuthFilter, nsIProtocolProxyChannelFilter)
+
+class Answered final : public nsResolveHostCallback {
+ public:
+  NS_DECL_THREADSAFE_ISUPPORTS
+  void OnResolveHostComplete(nsHostResolver*, nsHostRecord*, nsresult aStatus, bool) override {
+    mStatus = static_cast<uint32_t>(aStatus);
+    ++mCount;
+    Wake();
+  }
+  bool EqualsAsyncListener(nsIDNSListener*) override { return false; }
+  size_t SizeOfIncludingThis(mozilla::MallocSizeOf aMallocSizeOf) const override { return aMallocSizeOf(this); }
+  uint32_t Count() const { return mCount; }
+  nsresult Status() const { return static_cast<nsresult>(static_cast<uint32_t>(mStatus)); }
+
+ private:
+  ~Answered() = default;
+  Atomic<uint32_t> mCount{0};
+  Atomic<uint32_t> mStatus{0};
+};
+NS_IMPL_ISUPPORTS0(Answered)
+
+// The lab of one lookup: the context of the browser has an HTTP proxy (the registry of the roads), the DoH server of the TRR service is
+// kServer, its channel goes through the proxy of the test, and the lookup is the session's. Everything is put back when it goes.
+class AuthLab {
+ public:
+  explicit AuthLab(bool aRefuseOnlyTheFirst) {
+    mHadRoads = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.roads", mOldRoads));
+    mHadMode = Preferences::HasUserValue("network.trr.mode");
+    mOldMode = Preferences::GetUint("network.trr.mode");
+    Preferences::SetCString("network.trr.stealth.roads", "*=http,name,port80,v4"_ns);
+    Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_TRRONLY));
+    mDns = do_GetService(NS_DNSSERVICE_CONTRACTID);
+    mPps = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
+    mProxy = new CredentialsProxy(aRefuseOnlyTheFirst);
+    if (!mDns || !mPps || !mProxy->Listen() || NS_FAILED(NS_NewNamedThread("AuthProxy", getter_AddRefs(mThread), mProxy))) {
+      ADD_FAILURE() << "the lab could not start";
+      return;
+    }
+    nsCOMPtr<nsIProxyInfo> info;
+    EXPECT_EQ(mPps->NewProxyInfoWithAuth("http"_ns, "127.0.0.1"_ns, mProxy->Port(), ""_ns, ""_ns, ""_ns, ""_ns, 0, UINT32_MAX, nullptr,
+                                         getter_AddRefs(info)),
+              NS_OK);
+    mFilter = new AuthFilter(info);
+    EXPECT_EQ(mPps->RegisterChannelFilter(mFilter, 0), NS_OK);
+    mDns->GetCurrentTrrURI(mOldUri);
+    nsAutoCString uri;
+    uri.AppendPrintf("https://%s/dns-query", kServer);
+    EXPECT_EQ(mDns->SetDetectedTrrURI(uri), NS_OK);
+    nsAutoCString current;
+    EXPECT_EQ(mDns->GetCurrentTrrURI(current), NS_OK);
+    if (!current.Equals(uri) || NS_FAILED(nsHostResolver::Create(getter_AddRefs(mResolver)))) {
+      ADD_FAILURE() << "no resolver, or the DoH server was not set: " << current.get();
+      return;
+    }
+    mReady = true;
+  }
+
+  ~AuthLab() {
+    // The proxy first: a lookup that goes on ends when it finds nothing to connect to.
+    if (mProxy) {
+      mProxy->Stop();
+    }
+    if (mThread) {
+      mThread->Shutdown();
+    }
+    if (mResolver) {
+      mResolver->Shutdown();
+    }
+    if (mPps && mFilter) {
+      mPps->UnregisterChannelFilter(mFilter);
+    }
+    if (mDns) {
+      mDns->SetDetectedTrrURI(mOldUri);
+    }
+    if (mHadRoads) {
+      Preferences::SetCString("network.trr.stealth.roads", mOldRoads);
+    } else {
+      Preferences::ClearUser("network.trr.stealth.roads");
+    }
+    if (mHadMode) {
+      Preferences::SetUint("network.trr.mode", mOldMode);
+    } else {
+      Preferences::ClearUser("network.trr.mode");
+    }
+  }
+
+  bool Ready() const { return mReady; }
+  CredentialsProxy* Proxy() const { return mProxy; }
+
+  // Looks aHost up (A only) in the default context and waits for the answer, or for the CONNECTs to pass any bound of one new attempt.
+  RefPtr<Answered> Lookup(const nsACString& aHost) {
+    RefPtr<Answered> answered = new Answered();
+    OriginAttributes attrs;
+    EXPECT_EQ(mResolver->ResolveHost(aHost, ""_ns, -1, nsIDNSService::RESOLVE_TYPE_DEFAULT, attrs, nsIDNSService::RESOLVE_BYPASS_CACHE,
+                                     PR_AF_INET, answered),
+              NS_OK);
+    SpinEventLoopUntil("TestStealthProxyAuthRetry::Lookup"_ns,
+                       [&]() { return answered->Count() > 0 || mProxy->Accepted() >= kStopCountingAt; });
+    return answered;
+  }
+
+ private:
+  nsAutoCString mOldRoads;
+  bool mHadRoads = false;
+  bool mHadMode = false;
+  uint32_t mOldMode = 0;
+  nsAutoCString mOldUri;
+  nsCOMPtr<nsIDNSService> mDns;
+  nsCOMPtr<nsIProtocolProxyService> mPps;
+  RefPtr<AuthFilter> mFilter;
+  RefPtr<CredentialsProxy> mProxy;
+  nsCOMPtr<nsIThread> mThread;
+  RefPtr<nsHostResolver> mResolver;
+  bool mReady = false;
+};
+
+}  // namespace
+
+// The proxy refuses every CONNECT: the lookup is tried, tried once more, and is over with a failure.
+TEST(StealthProxyAuthRetry, ALookupTheProxyKeepsRefusingIsTriedTwiceAndIsOver)
+{
+  AuthLab lab(false);
+  ASSERT_TRUE(lab.Ready());
+  RefPtr<Answered> answered = lab.Lookup("refused.auth-test.example"_ns);
+  EXPECT_EQ(answered->Count(), 1u) << "the lookup went on: CONNECTs seen " << lab.Proxy()->Accepted();
+  EXPECT_TRUE(NS_FAILED(answered->Status()));
+  EXPECT_EQ(lab.Proxy()->Accepted(), 2u) << "the first attempt and one new one, never a third";
+}
+
+// The control: the proxy refuses once, the new attempt is let through, and the browser starts the TLS handshake with the DoH server in the
+// tunnel. No DoH server answers in a gtest, so the lookup then fails; what matters is that the new attempt reached the server.
+TEST(StealthProxyAuthRetry, ALookupRefusedOnceReachesTheDoHServerOnTheNewAttempt)
+{
+  AuthLab lab(true);
+  ASSERT_TRUE(lab.Ready());
+  RefPtr<Answered> answered = lab.Lookup("refused-once.auth-test.example"_ns);
+  EXPECT_EQ(answered->Count(), 1u);
+  EXPECT_GE(lab.Proxy()->Accepted(), 2u);
+  EXPECT_EQ(lab.Proxy()->FirstByteInTheTunnel(), 0x16) << "the handshake of the new attempt";
+}
+
+#ifdef STEALTH_PROXY_AUTH_ONE_RETRY
+
+// What ends and what does not: only a lookup of the session that had its new attempt, and only for the proxy's authentication errors. A
+// lookup that is not the session's (a TRR server of its own, another mode, a context with no proxy) keeps Mozilla's behaviour.
+TEST(StealthProxyAuthRetry, OnlyALookupOfTheSessionThatHadItsNewAttemptGivesUp)
+{
+  nsAutoCString old;
+  const bool had = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.roads", old));
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "*=http,name,port80,v4"_ns), NS_OK);
+  const auto gives = [](nsIRequest::TRRMode aMode, const char* aServer, const char* aSuffix, int32_t aAttempts, nsresult aChannel) {
+    return StealthSessionGivesUpAfterProxyAuth(aMode, nsDependentCString(aServer), nsDependentCString(aSuffix), aAttempts, aChannel);
+  };
+  const nsIRequest::TRRMode only = nsIRequest::TRR_ONLY_MODE;
+  for (nsresult error : {NS_ERROR_PROXY_AUTHENTICATION_FAILED, NS_ERROR_PROXY_UNAUTHORIZED}) {
+    EXPECT_FALSE(gives(only, "", "", 1, error)) << "Mozilla's own retry is the one new attempt";
+    EXPECT_TRUE(gives(only, "", "", 2, error));
+    EXPECT_TRUE(gives(only, "", "", 3, error));
+    EXPECT_FALSE(gives(only, "https://other.example/dns-query", "", 2, error)) << "a TRR server of its own";
+    EXPECT_FALSE(gives(nsIRequest::TRR_FIRST_MODE, "", "", 2, error)) << "not the session's mode";
+  }
+  EXPECT_FALSE(gives(only, "", "", 2, NS_ERROR_PROXY_CONNECTION_REFUSED)) << "not an authentication error";
+  if (had) {
+    Preferences::SetCString("network.trr.stealth.roads", old);
+  } else {
+    Preferences::ClearUser("network.trr.stealth.roads");
+  }
+}
+
+#else  // STEALTH_PROXY_AUTH_ONE_RETRY
+
+// The engine as it was has no limit on Mozilla's retry: the test fails with its own name, so that the run of the engine as it was is red.
+TEST(StealthProxyAuthRetry, OnlyALookupOfTheSessionThatHadItsNewAttemptGivesUp)
+{
+  FAIL() << "this engine has no limit on the retry after a 407 (STEALTH_PROXY_AUTH_ONE_RETRY, StealthSessionResolver.h)";
+}
+
+#endif  // STEALTH_PROXY_AUTH_ONE_RETRY
