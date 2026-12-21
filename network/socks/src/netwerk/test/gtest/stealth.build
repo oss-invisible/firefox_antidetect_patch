@@ -28,6 +28,7 @@ SOURCES += ["TestStealthTunnelTimings.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthTRRWarm.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthSessionClosed.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthRoute.cpp"]  # STEALTH-HOOK(network/route)
+SOURCES += ["TestStealthAcceptLanguageOfALoadWithNoContext.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/accept-language)
 
 # TestJugglerBodyTee.cpp tests the copy of a response body that Juggler keeps (juggler/bodytee), through its C++ side. It is
 # built only with WebDriver: toolkit/toolkit.mozbuild adds /juggler to DIRS only under this condition, so a build without
