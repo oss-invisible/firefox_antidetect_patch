@@ -61,7 +61,8 @@ SUITE = re.compile(r"(\S+)\.(  # .*)?")
 # (MOZ_LOG_FILE with %PID), written synchronously so that a process that dies leaves what it said. The files stay in
 # --reports next to the suite's json. StealthSessionUdpProxy: the SOCKS UDP layer and the host resolver, for a test red
 # on one platform whose cause the sources do not say.
-LOGGED = {"StealthSessionUdpProxy": "sync,SOCKS-UDP:5,nsHostResolver:5"}
+LOGGED = {"StealthSessionUdpProxy": "sync,SOCKS-UDP:5,nsHostResolver:5",
+          "StealthTRRWarm": "sync,nsHostResolver:4,nsHttp:3,nsSocketTransport:5"}
 # Suites that run with variables in their environment that the others do not have. StealthWindowsVersion: the version the core declares to seed 3
 # (invisible_core windows_version_to_declare(3)); the suite proves that the process reads the declaration its launcher gave it, so it must have one,
 # and the build is not the one of a runner (windows-2022 runs 20348, windows-2025 26100).

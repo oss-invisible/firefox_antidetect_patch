@@ -3999,7 +3999,10 @@ TEST(StealthConnectTarget, TheDnsStrategyOfARoadWhoseDoHDidNotAnswerIsTheProxysA
     nsCOMPtr<nsIChannel> channel = ChannelThrough(k.Proxy(c.mType, "gw.test", c.mFlags), c.mWithToken, true, true, &ci);
     ASSERT_TRUE(channel && ci) << c.mWhat;
     EXPECT_EQ(StrategyOf(channel), kProxy) << c.mWhat << ": the proxy resolves the name";
-    EXPECT_FALSE(StealthChannelAsksForTheRecordInATunnel(channel, ci, !ci->UsingConnect())) << c.mWhat << ": no HTTPS record is asked";
+    // The record is asked where BeginConnect lets it (nsHttpChannel.cpp: the strategy is the origin's AND this decision): the decision alone is
+    // true for a SOCKS5 proxy, where Mozilla's own value is true, and the strategy above is what says no record is asked there.
+    EXPECT_FALSE(StrategyOf(channel) == kOrigin && StealthChannelAsksForTheRecordInATunnel(channel, ci, !ci->UsingConnect()))
+        << c.mWhat << ": no HTTPS record is asked";
     EXPECT_EQ(StealthSpeculationDNSStrategy(ci, kProxy), kProxy) << c.mWhat << ": the preconnect asks for no HTTPS record";
     EXPECT_EQ(StealthSpeculationDNSStrategy(ci, kOrigin), kOrigin) << c.mWhat << ": Mozilla's value is never taken away";
     // The channel that has not made its connection info yet takes the same decision from its context (a SOCKS5 proxy is the one Mozilla
