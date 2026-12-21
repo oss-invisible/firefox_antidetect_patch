@@ -50,9 +50,9 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthAnnounceDeclaredTimezone(this, timezoneOverride);  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
-  "test": "",
-  "anchor": "",
-  "why": ""
+  "test": "wrapper:tests/test_a_live_change_of_the_persona_reaches_the_pages_of_the_real_engine.py::test_the_callers_world_reads_the_zone_and_the_language_the_page_reads_after_a_message",
+  "anchor": "the end of BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>), after the realm of the page has moved",
+  "why": "the sandboxes of Juggler take the zone and the languages at their birth (Sandbox.cpp:1388-1400) and DidSet does not move them; the value stays the field's"
  },
  {
   "file": "dom/base/Document.cpp",

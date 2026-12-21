@@ -717,5 +717,15 @@
   "date": "2026-12-21",
   "test": "gtest:StealthConnectTarget.TheHttp2AuthorityOfATunnelOfTheSessionIsTheRecordsAndEveryOtherTunnelKeepsTheOrigin",
   "budget": "removed"
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "from": 6,
+  "to": 7,
+  "folder": "fingerprint/locale-time/timezone",
+  "reason": "one line of hook in each DidSet (LanguageOverride, TimezoneOverride) that tells the sandboxes of Juggler the value just resolved (PM-13); the logic is in dom/base/StealthSessionDeclaration.cpp and Mozilla's code stays unchanged",
+  "decided_by": "pm, 21/12",
+  "date": "2026-12-21",
+  "test": "wrapper:tests/test_a_live_change_of_the_persona_reaches_the_pages_of_the_real_engine.py::test_the_callers_world_reads_the_zone_and_the_language_the_page_reads_after_a_message"
  }
 ]
