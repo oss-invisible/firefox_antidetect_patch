@@ -1632,14 +1632,14 @@
   "added": "2026-12-21"
  },
  {
-  "test": "gtest:StealthTunnelSpeculation.TheDoHRequestOnTheMainThreadBehindAnHttpProxyCarriesTheHeaderOfItsProxyInfoInItsConnectAndAPageRequestDoesNot",
+  "test": "gtest:StealthTunnelSpeculation.TheConnectToTheDoHServerCarriesTheProxyAuthorizationOfItsProxyInfoWhateverTransactionWritesIt",
   "os": [
    "linux",
    "windows"
   ],
-  "defect": "the request of the DoH server on the main thread (an nsHttpChannel, with no callback to answer a 407) behind an http proxy with credentials went out with no Proxy-Authorization, because Mozilla's provider puts the header of the proxy info on the request only for an https or MASQUE proxy (nsHttpChannelAuthProvider.cpp:1595-1608), so every CONNECT of it was answered 407 and the resolver retried without end (nsHostResolver.cpp:1414-1419); TRRServiceChannel puts it for a proxy of any type (TRRServiceChannel.cpp:467-477); the credential does not reach the DoH server inside the tunnel (nsHttpTransaction.cpp:271, nsHttpRequestHead.cpp:362-384)",
-  "fix": "oss-invisible/firefox_antidetect_patch@3194cf30726997064b6af861af6619989fdf806f",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50705771900",
+  "defect": "the CONNECT to the DoH server through a proxy with credentials carried the Proxy-Authorization of its proxy info only when the head of the transaction that wrote it held the header: the request of the DoH server on the main thread (an nsHttpChannel behind an http proxy), a null transaction (DnsAndConnectSocket.cpp:730-741) and a speculative transaction wrote a CONNECT with none, the proxy answered 407, and the resolver retried without end (nsHostResolver.cpp:1414-1419); the header is now born in nsHttpConnection::MakeConnectString for every transaction, once, and never in the request inside the tunnel (nsHttpTransaction.cpp:271)",
+  "fix": "oss-invisible/firefox_antidetect_patch@749dad0e28cd048bcbda1d7d83dd281d4fd5df31",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50742701827",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#146",
   "added": "2026-12-21"
@@ -1680,6 +1680,28 @@
   "fix": "oss-invisible/firefox_antidetect_patch@3194cf30726997064b6af861af6619989fdf806f",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50718608156",
   "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "tools/tests/test_every_gate_leg_has_the_time_it_was_measured_to_need.py::test_every_gate_leg_has_the_time_it_was_measured_to_need",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a gate leg measured near the 25 minutes of the default (unit.all.linux, e2e.doh, suite.windows.4 and more) had no timeout of its own and the candidate 16 cancelled it at the default: every leg of tools/gate-leg-durations.json now has the timeout ceil(longest x 1.3 / 5) x 5 in gate.yml",
+  "fix": "oss-invisible/firefox_antidetect_patch@ccbd5383f51932b6ffe74cce316fad37a0a8636b",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "tools/tests/test_every_gate_leg_has_the_time_it_was_measured_to_need.py::test_a_leg_without_a_timeout_of_its_own_that_was_measured_beyond_the_default_is_red",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a leg of the table with no timeout of its own in gate.yml, measured beyond the default, is red: the table and the workflow cannot diverge again",
+  "fix": "oss-invisible/firefox_antidetect_patch@ccbd5383f51932b6ffe74cce316fad37a0a8636b",
   "pr": "oss-invisible/firefox_antidetect_patch#146",
   "added": "2026-12-21"
  }
