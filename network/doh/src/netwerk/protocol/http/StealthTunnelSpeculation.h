@@ -50,8 +50,9 @@
  * nsHttpConnectionInfo::GetIsTrrServiceChannel). The request of the DoH server has no authentication provider to answer a 407
  * (TRRServiceChannel), so it sends the Proxy-Authorization of its proxy info with its CONNECT up front, for a proxy of any type
  * (TRRServiceChannel::BeginConnect), and the connection ahead of it (StealthWarmTheDoHOfAContext, netwerk/dns/StealthTRRWarm.h) is that
- * request's CONNECT made sooner: it carries the same header (RequestHead), or the proxy of a context with credentials would answer it 407
- * and the lookup would open its own tunnel after all.
+ * request's CONNECT made sooner: it carries the same header, or the proxy of a context with credentials would answer it 407 and the lookup
+ * would open its own tunnel after all. The header of that CONNECT is born in one place, whatever transaction writes it
+ * (StealthDohConnectAuthorization, in nsHttpConnection::MakeConnectString), not in the head of each transaction.
  *
  * The timings of the request that follows are the other half, and a page reads them as a user with no proxy has them: connectStart at the
  * start of the TCP connection, secureConnectionStart at the start of the TLS handshake with the site (none for a plain-text origin),
@@ -81,7 +82,6 @@
  * the transaction is reset (nsHttpConnection::StartSpdy, ResetTransaction).
  */
 
-class nsIHttpAuthenticableChannel;
 
 namespace mozilla::net {
 
@@ -142,9 +142,6 @@ class StealthTunnelSpeculation final : public SpeculativeTransaction {
   // The answer of the proxy to the CONNECT while the tunnel is not up; a null transaction after.
   nsresult WriteSegments(nsAHttpSegmentWriter* aWriter, uint32_t aCount, uint32_t* aCountWritten) override;
 
-  // The head of a null transaction, and for the connection to the DoH server, and for an https proxy, the Proxy-Authorization of its proxy info.
-  const nsHttpRequestHead* RequestHead() override;
-
   StealthTunnelPhase Phase() const { return mPhase; }
 
  private:
@@ -152,7 +149,6 @@ class StealthTunnelSpeculation final : public SpeculativeTransaction {
 
   StealthTunnelPhase mPhase = StealthTunnelPhase::kAwaitingHead;
   StealthTunnelHeadReader mHead;
-  bool mProxyAuthorizationSeeded = false;
 };
 
 // Pure. The speculative transaction that stands for aTrans, or null when aTrans stays what it is: it is already a StealthTunnelSpeculation
@@ -203,19 +199,19 @@ bool StealthTunnelStartsHandshakeLater(const RefPtr<nsHttpConnection>& aOwner);
 // proxy has it: it is written where the request will read it, on its transaction or on the connect phase the connection hands over.
 void StealthTunnelAnswered(nsHttpConnection* aConn, const nsHttpResponseHead& aHead);
 
-// The hook of nsHttpChannelAuthProvider::SetAuthorizationHeader, on the line that decides whether the Proxy-Authorization of the proxy info
-// goes on the request head before the first request. aMozillas is Mozilla's own answer (an https or MASQUE proxy), returned as it is.
-// Where it is false the answer is true for one request only: that of the DoH server (nsIHttpChannelInternal.isTRRServiceChannel) that
-// tunnels (aUsingSSL: the URL is https, so the request of an http proxy is a CONNECT), as TRRServiceChannel does for a proxy of any type
-// (TRRServiceChannel.cpp:467-477). A DoH request on the main thread is an nsHttpChannel, with no callback to answer a 407 (it has the auth
-// provider, which finds no credentials to give for a proxy of the session): without the header up front every CONNECT of it is answered 407
-// and the resolver retries without end (nsHostResolver.cpp:1414-1419). A page channel gets Mozilla's answer, so the first CONNECT of a page
-// goes out with no header as the retail's does. Nothing else changes: the header is the one of the proxy info, the request head is the
-// channel's own, and the cache of authentication still overrides it as Mozilla's code has it.
-// The credential reaches the proxy only: the transaction renders the head of the request it sends inside the tunnel with pruneProxyHeaders =
-// cinfo->UsingConnect() (nsHttpTransaction.cpp:271), and nsHttpRequestHead::Flatten (nsHttpRequestHead.cpp:362-384) drops Proxy-Authorization
-// from it (nsHttpHeaderArray.cpp:408-413); the CONNECT is the one request that holds it (TestStealthTunnelSpeculation.cpp, the DoH test).
-bool StealthProxyAuthorizationAhead(nsIHttpAuthenticableChannel* aChannel, bool aUsingSSL, bool aMozillas);
+// The hook of nsHttpConnection::MakeConnectString, after the line that copies the Proxy-Authorization of the transaction: the one place where
+// the header of a CONNECT to the DoH server is born. aTrans is the transaction the CONNECT is written for (whatever it is: the request of the
+// DoH server, TRRServiceChannel's or the main thread's, or a null transaction Mozilla makes for the connection, DnsAndConnectSocket.cpp:730-741,
+// or the speculative transaction of the tunnel), aConnect the head of the CONNECT. When the connection info is the DoH server's
+// (nsHttpConnectionInfo::GetIsTrrServiceChannel), its proxy info holds a Proxy-Authorization (ProxyAuthorizationHeader: the engine gives the
+// proxy info of the DoH server one, and none to a page's, SessionRoute.js proxyAuthorizationHeaderFor) and the head holds none yet, the head
+// gets it, in the place where the copy puts it: the CONNECT of the DoH server carries it up front whatever transaction writes it, for a proxy
+// of any type as TRRServiceChannel does (TRRServiceChannel.cpp:467-477). A request of a page, a connection info that is not the DoH server's,
+// a proxy info without the header, and a head that already holds one (TRRServiceChannel, an https proxy of Mozilla's provider) are left as they
+// are. Without it a CONNECT written for a null transaction goes out with none, the proxy with credentials answers 407, there is no callback to
+// answer, and the resolver opens the next one without end (nsHostResolver.cpp:1414-1419).
+// The credential reaches the proxy only: it is in the head of the CONNECT, never in the head of the request sent inside the tunnel.
+void StealthDohConnectAuthorization(nsAHttpTransaction* aTrans, nsHttpRequestHead* aConnect);
 
 }  // namespace mozilla::net
 

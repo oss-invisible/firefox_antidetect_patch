@@ -24,8 +24,6 @@
 #include "nsHttpRequestHead.h"
 #include "nsHttpResponseHead.h"
 #include "nsHttpTransaction.h"
-#include "nsIHttpAuthenticableChannel.h"
-#include "nsIHttpChannelInternal.h"
 #include "nsIInterfaceRequestor.h"
 #include "nsProxyInfo.h"
 #include "nsQueryObject.h"
@@ -131,32 +129,13 @@ StealthTunnelSpeculation::StealthTunnelSpeculation(nsHttpConnectionInfo* aConnIn
 
 StealthTunnelSpeculation::~StealthTunnelSpeculation() = default;
 
-const nsHttpRequestHead* StealthTunnelSpeculation::RequestHead() {
-  const nsHttpRequestHead* head = NullHttpTransaction::RequestHead();
-  if (mProxyAuthorizationSeeded || !mRequestHead) {
-    return head;
-  }
-  mProxyAuthorizationSeeded = true;
-  // As TRRServiceChannel::BeginConnect seeds the head of the request of the DoH server (for a proxy of any type: it has no provider to answer
-  // a 407): with the header the proxy info of the DoH server holds (ProxyAuthorizationHeader, the one source of both). A connection of a page
-  // has no header in its proxy info (the engine gives it only to the DoH server's), and the CONNECT of a page that Mozilla makes is made with
-  // none before the 407.
-  if (mConnectionInfo->GetIsTrrServiceChannel()) {
-    const nsCString& authorization = mConnectionInfo->ProxyAuthorizationHeader();
-    if (!authorization.IsEmpty()) {
-      (void)mRequestHead->SetHeader(nsHttp::Proxy_Authorization, authorization);
-    }
-  }
-  return head;
-}
-
 nsresult StealthTunnelSpeculation::WriteSegments(nsAHttpSegmentWriter* aWriter, uint32_t aCount, uint32_t* aCountWritten) {
   *aCountWritten = 0;
   if (mPhase != StealthTunnelPhase::kAwaitingHead) {
     // The tunnel is up, or the answer was refused: what a null transaction does, it takes nothing and closes.
     return NullHttpTransaction::WriteSegments(aWriter, aCount, aCountWritten);
   }
-  (void)RequestHead();  // NullHttpTransaction builds its head when it is first asked for it; the connection asks for it as well
+  (void)NullHttpTransaction::RequestHead();  // NullHttpTransaction builds its head when it is first asked for it; the connection asks for it as well
   if (!mConnection || !mRequestHead) {
     return NS_ERROR_UNEXPECTED;
   }
@@ -298,7 +277,7 @@ already_AddRefed<SpeculativeTransaction> StealthTunnelSpeculationFor(Speculative
   // would close; and Mozilla's speculative connection behind a CONNECT sends no CONNECT at all (DnsAndConnectSocket::SetupConn,
   // DnsAndConnectSocket.cpp:695-697), which is what it keeps. A proxy with credentials is the one whose proxy info carries the connection
   // isolation key (SessionRoute.js connectionIsolationKeyFor: the digest of the credentials, set exactly when an http or https proxy has them).
-  // The DoH server is the exception: its request carries the header up front for any proxy (RequestHead).
+  // The DoH server is the exception: its CONNECT carries the header up front for any proxy (StealthDohConnectAuthorization).
   if (!ci->ConnectionIsolationKey().IsEmpty() && !ci->GetIsTrrServiceChannel()) {
     return nullptr;
   }
@@ -327,16 +306,16 @@ bool StealthTunnelDrivesConnect(nsAHttpTransaction* aTransaction, bool aMozillaD
   return tunnel ? true : aMozillaDrives;
 }
 
-bool StealthProxyAuthorizationAhead(nsIHttpAuthenticableChannel* aChannel, bool aUsingSSL, bool aMozillas) {
-  if (aMozillas) {
-    return true;
+void StealthDohConnectAuthorization(nsAHttpTransaction* aTrans, nsHttpRequestHead* aConnect) {
+  nsHttpConnectionInfo* ci = aTrans ? aTrans->ConnectionInfo() : nullptr;
+  if (!ci || !ci->GetIsTrrServiceChannel() || ci->ProxyAuthorizationHeader().IsEmpty()) {
+    return;
   }
-  nsCOMPtr<nsIHttpChannelInternal> internal = do_QueryInterface(aChannel);
-  bool isDoH = false;
-  if (!internal || NS_FAILED(internal->GetIsTRRServiceChannel(&isDoH)) || !isDoH) {
-    return false;
+  nsAutoCString already;
+  if (NS_SUCCEEDED(aConnect->GetHeader(nsHttp::Proxy_Authorization, already))) {
+    return;
   }
-  return aUsingSSL;
+  (void)aConnect->SetHeader(nsHttp::Proxy_Authorization, ci->ProxyAuthorizationHeader());
 }
 
 }  // namespace mozilla::net
