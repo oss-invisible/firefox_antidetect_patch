@@ -1693,5 +1693,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@ccbd5383f51932b6ffe74cce316fad37a0a8636b",
   "pr": "oss-invisible/firefox_antidetect_patch#146",
   "added": "2026-12-21"
+ },
+ {
+  "test": "node:juggler/tests/doh_tunnel_is_not_shared_between_credentials.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the connection info of the DoH server behind an authenticated HTTP proxy had the same isolation key as every other channel of the same proxy: nsHttpConnectionInfo::BuildHashKey carries the key but not Proxy-Authorization, so a connection info without the header and the DoH one (with it) shared one connection entry, and the CONNECT that NullHttpTransaction(ent->mConnInfo) writes came out of the first of them without Proxy-Authorization (the proxy answered 407, DoH never resolved); now the proxy info of the DoH server has an isolation key of its own (SessionRoute.js connectionIsolationKeyFor, forTheDoHServer), so no other connection info shares its entry; the pages' key is unchanged",
+  "fix": "oss-invisible/firefox_antidetect_patch@918e81e69b2a01c76fea81906c187ba859a32772",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
  }
 ]
