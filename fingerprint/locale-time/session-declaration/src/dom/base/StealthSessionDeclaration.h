@@ -8,6 +8,7 @@
 
 #include "js/TypeDecls.h"
 #include "mozilla/Attributes.h"
+#include "mozilla/OriginAttributes.h"
 #include "nsString.h"
 #include "nsStringFwd.h"
 #include "prtime.h"
@@ -70,6 +71,31 @@ void GetDeclaredTimezone(BrowsingContext* aContext, nsAString& aZone);
 void GetDeclaredLanguage(BrowsingContext* aContext, nsACString& aLanguage);
 // Workers carry their owner's fields in WorkerLoadInfoData and fall to the
 // session's in WorkerPrivate, through the same intl::OrSession*.
+
+/**
+ * The language and the zone that the pages of ONE context agree on, for a
+ * reader that has no BrowsingContext to ask: the navigator and Intl of a
+ * service worker (StealthWorkerDeclaration, once, when the worker is born) and
+ * the Accept-Language of a request that has none
+ * (net::StealthLanguageOfALoadWithNoContext, once per request). One function,
+ * so that the two have one rule.
+ *
+ * WHAT IT READS. Every live top-level content BrowsingContext, in every
+ * BrowsingContextGroup, whose userContextId and privateBrowsingId are those of
+ * `aAttrs`: the LanguageOverride and TimezoneOverride fields of the first one
+ * (Juggler writes the same two on every top of a context). A value on which two
+ * of those pages differ comes back empty; both values come back empty when the
+ * context has no live page. A page whose field is empty declares nothing, so a
+ * context whose pages all have it empty gives empty too.
+ *
+ * WHAT EMPTY MEANS. Nothing is agreed: the caller keeps the session's
+ * declaration (a worker, in WorkerPrivate) or Mozilla's own path (a request).
+ *
+ * Main thread only (it reads BrowsingContext fields). It scans every group on
+ * each call.
+ */
+void GetAgreedContextDeclaration(const OriginAttributes& aAttrs,
+                                 nsACString& aLanguage, nsAString& aZone);
 
 // The two values as BrowsingContext::DidSet reads them: the value of the field
 // (`aOverride`, of the top context itself) or, when it is empty, the session's

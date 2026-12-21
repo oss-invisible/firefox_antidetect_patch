@@ -11,9 +11,12 @@
 #include "mozilla/Assertions.h"
 #include "mozilla/ErrorResult.h"
 #include "mozilla/Maybe.h"
+#include "mozilla/OriginAttributes.h"
+#include "mozilla/RefPtr.h"
 #include "mozilla/Services.h"
 #include "mozilla/Span.h"
 #include "mozilla/dom/BrowsingContext.h"
+#include "mozilla/dom/BrowsingContextGroup.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/Event.h"
 #include "mozilla/dom/DocumentInlines.h"
@@ -123,6 +126,53 @@ nsString GetDeclaredRealmTimezone(Document* aDocument) {
   nsString zone;
   GetDeclaredTimezone(aDocument->GetBrowsingContext(), zone);
   return zone;
+}
+
+// The language and the zone the live pages of one context agree on (the
+// header says what for): the first page's two fields, each emptied when a later
+// page differs on it. The one reading of the pages of a context that has no
+// BrowsingContext to ask, for a service worker's navigator and Intl and for the
+// Accept-Language of a request.
+void GetAgreedContextDeclaration(const OriginAttributes& aAttrs,
+                                 nsACString& aLanguage, nsAString& aZone) {
+  MOZ_ASSERT(NS_IsMainThread());
+
+  aLanguage.Truncate();
+  aZone.Truncate();
+
+  nsTArray<RefPtr<BrowsingContextGroup>> groups;
+  BrowsingContextGroup::GetAllGroups(groups);
+
+  bool seen = false;
+  bool languageAgrees = true;
+  bool zoneAgrees = true;
+  for (const RefPtr<BrowsingContextGroup>& group : groups) {
+    for (const RefPtr<BrowsingContext>& top : group->Toplevels()) {
+      if (top->IsDiscarded() || !top->IsContent()) {
+        continue;
+      }
+      const OriginAttributes& topAttrs = top->OriginAttributesRef();
+      if (topAttrs.mUserContextId != aAttrs.mUserContextId ||
+          topAttrs.mPrivateBrowsingId != aAttrs.mPrivateBrowsingId) {
+        continue;
+      }
+      if (!seen) {
+        aLanguage = top->GetLanguageOverride();
+        aZone = top->GetTimezoneOverride();
+        seen = true;
+        continue;
+      }
+      languageAgrees =
+          languageAgrees && aLanguage.Equals(top->GetLanguageOverride());
+      zoneAgrees = zoneAgrees && aZone.Equals(top->GetTimezoneOverride());
+    }
+  }
+  if (!languageAgrees) {
+    aLanguage.Truncate();
+  }
+  if (!zoneAgrees) {
+    aZone.Truncate();
+  }
 }
 
 void SeedDeclaredTimezoneAndLanguage(BrowsingContext* aContext) {

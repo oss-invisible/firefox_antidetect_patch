@@ -8,13 +8,9 @@
 #include "MainThreadUtils.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/BasePrincipal.h"
-#include "mozilla/OriginAttributes.h"
-#include "mozilla/RefPtr.h"
-#include "mozilla/dom/BrowsingContext.h"
-#include "mozilla/dom/BrowsingContextGroup.h"
+#include "mozilla/dom/StealthSessionDeclaration.h"
 #include "nsIPrincipal.h"
 #include "nsString.h"
-#include "nsTArray.h"
 
 namespace mozilla::dom {
 
@@ -23,49 +19,13 @@ void StealthWorkerDeclaration(nsIPrincipal* aPrincipal,
   AssertIsOnMainThread();
   MOZ_ASSERT(aPrincipal);
 
-  // Same objects the inline code wrote through its two reference parameters.
-  nsACString& aLanguage = aData.languageOverrideLocale();
-  nsAString& aZone = aData.timezoneOverride();
-
-  aLanguage.Truncate();
-  aZone.Truncate();
-
-  const OriginAttributes& attrs =
-      BasePrincipal::Cast(aPrincipal)->OriginAttributesRef();
-
-  nsTArray<RefPtr<BrowsingContextGroup>> groups;
-  BrowsingContextGroup::GetAllGroups(groups);
-
-  bool seen = false;
-  bool languageAgrees = true;
-  bool zoneAgrees = true;
-  for (const RefPtr<BrowsingContextGroup>& group : groups) {
-    for (const RefPtr<BrowsingContext>& top : group->Toplevels()) {
-      if (top->IsDiscarded() || !top->IsContent()) {
-        continue;
-      }
-      const OriginAttributes& topAttrs = top->OriginAttributesRef();
-      if (topAttrs.mUserContextId != attrs.mUserContextId ||
-          topAttrs.mPrivateBrowsingId != attrs.mPrivateBrowsingId) {
-        continue;
-      }
-      if (!seen) {
-        aLanguage = top->GetLanguageOverride();
-        aZone = top->GetTimezoneOverride();
-        seen = true;
-        continue;
-      }
-      languageAgrees =
-          languageAgrees && aLanguage.Equals(top->GetLanguageOverride());
-      zoneAgrees = zoneAgrees && aZone.Equals(top->GetTimezoneOverride());
-    }
-  }
-  if (!languageAgrees) {
-    aLanguage.Truncate();
-  }
-  if (!zoneAgrees) {
-    aZone.Truncate();
-  }
+  // The reading of the pages of the worker's context is the one that the
+  // requests of the worker with no BrowsingContext make too
+  // (GetAgreedContextDeclaration). Same objects the inline code wrote through
+  // its two reference parameters.
+  GetAgreedContextDeclaration(
+      BasePrincipal::Cast(aPrincipal)->OriginAttributesRef(),
+      aData.languageOverrideLocale(), aData.timezoneOverride());
 }
 
 }  // namespace mozilla::dom

@@ -10,6 +10,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthAcceptLanguageOfALoadWithNoContext",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthAudioNoise",
   "windows_only": false,
   "linux_only": false

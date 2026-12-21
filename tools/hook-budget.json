@@ -318,6 +318,7 @@
  "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp|network/doh": 1,
  "netwerk/protocol/http/Http2StreamTunnel.cpp|network/doh": 4,
  "netwerk/protocol/http/Http3Session.cpp|network/proxy-udp": 3,
+ "netwerk/protocol/http/HttpBaseChannel.cpp|fingerprint/locale-time/accept-language": 3,
  "netwerk/protocol/http/HttpBaseChannel.cpp|network/proxy-udp": 3,
  "netwerk/protocol/http/HttpConnectionUDP.cpp|network/ipv6-literal": 3,
  "netwerk/protocol/http/HttpConnectionUDP.cpp|network/proxy-udp": 3,

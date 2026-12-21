@@ -39,6 +39,12 @@ namespace mozilla::dom {
  * language and zone; ServiceWorkerPrivate::RefreshRemoteWorkerData, which runs
  * in Initialize and before every spawn, calls this to fill them.
  *
+ * The reading is GetAgreedContextDeclaration (StealthSessionDeclaration.h),
+ * the same one that gives a request of the worker's context that has no
+ * BrowsingContext its Accept-Language (StealthLanguageOfALoadWithNoContext):
+ * the worker's navigator, its Intl and its requests have one rule. This
+ * function only hands it the worker's principal and its two fields.
+ *
  * Main thread only (it reads BrowsingContext fields). It scans every
  * BrowsingContextGroup on each call, i.e. once per service-worker spawn.
  */
