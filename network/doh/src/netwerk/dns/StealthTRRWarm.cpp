@@ -223,9 +223,20 @@ void StealthWarmTheDoHOfAContext(uint32_t aUserContextId) {
                          NS_DISPATCH_NORMAL);
 }
 
+// Whether the DoH server answered. The request of Mozilla gives the reason only when it decoded a body (TRR::On200Response, then
+// TRR::HandleDecodeError): the HTTP answer was a 200 with a DNS message that parsed to its last byte, and the reason is the rcode of that
+// message: NXDOMAIN (3), another rcode (SERVFAIL, REFUSED), or an answer with nothing in it. The server answered, and what it said about the name
+// is not what the confirmation asks (Mozilla's own confirmation reads any rcode but 0 as a failure of the NS name, and a lab or a resolver that
+// has no zone for the name of the confirmation answers NXDOMAIN to it). Every other failure is a DoH that did not answer: no connection, a broken
+// handshake, the time, an HTTP status that is not 200, a body that does not parse (TRR_DECODE_FAILED).
+static bool StealthTheDoHAnswered(TRRSkippedReason aReason) {
+  return aReason == TRRSkippedReason::TRR_NXDOMAIN || aReason == TRRSkippedReason::TRR_RCODE_FAIL ||
+         aReason == TRRSkippedReason::TRR_NO_ANSWERS;
+}
+
 StealthConfirmationStep StealthConfirmationStepAfter(nsresult aStatus, nsresult aChannelStatus, TRRSkippedReason aReason,
                                                      uint32_t aUserContextId, uint32_t aAttempt) {
-  if (NS_SUCCEEDED(aStatus)) {
+  if (NS_SUCCEEDED(aStatus) || StealthTheDoHAnswered(aReason)) {
     return StealthConfirmationStep::kConfirmed;
   }
   // The one new attempt is the rule of every lookup of the session (StealthSessionRetryTRR): the lookup is the session's (TRR-only, no server

@@ -56,6 +56,7 @@
 #include "nsIInputStream.h"
 #include "nsIInterfaceRequestor.h"
 #include "nsIProtocolHandler.h"
+#include "nsIProtocolProxyFilter.h"
 #include "nsIProtocolProxyService.h"
 #include "nsIProxyInfo.h"
 #include "nsIRequest.h"
@@ -694,8 +695,12 @@ TEST(StealthTRRWarm, TheGuardNeverAsksTheCallbacksOfASpeculativeConnectionOnTheS
 
 namespace {
 
-// A DoH server that is a socket on this host. kHold accepts and says nothing (the connection stays open, so the handshake never ends and only the
-// time can end the request); kClose accepts and closes at once (the handshake ends with the connection). Every accept wakes the main thread.
+// The DoH server of the lab, as the browser reaches it: a socket on this host that plays the HTTP proxy of the road. The request of the
+// confirmation is the one of a TRR service channel, whose proxy is mandatory (StealthTRRServiceOnProxyAnswer: a lookup of its proxy that answers
+// "none" or "direct" ends the request with NS_ERROR_PROXY_CONNECTION_REFUSED before any socket is made), so the server is the proxy the lab's
+// filter gives the channel: it reads the CONNECT to the DoH server and answers a 200, and then plays the server behind it. kHold says nothing
+// more (the connection stays open, so the handshake never ends and only the time can end the request); kClose closes at once (the handshake
+// ends with the connection). Every accept wakes the main thread.
 class FakeDoHServer final : public Runnable {
  public:
   enum class Mode { kHold, kClose };
@@ -727,6 +732,17 @@ class FakeDoHServer final : public Runnable {
         break;
       }
       ++mAccepted;
+      // The CONNECT of the road to the DoH server: read to the end of its head and answered with a 200, as a proxy that lets the tunnel through.
+      nsCString head;
+      char buffer[1024];
+      while (head.Find("\r\n\r\n") == kNotFound) {
+        int32_t n = PR_Recv(client, buffer, sizeof(buffer), 0, kBound);
+        if (n <= 0) {
+          break;
+        }
+        head.Append(buffer, n);
+      }
+      (void)PR_Send(client, kAnswer200, sizeof(kAnswer200) - 1, 0, kBound);
       if (mMode == Mode::kClose) {
         PR_Close(client);
       } else {
@@ -796,10 +812,33 @@ class UintPrefGuard {
   uint32_t mOld;
 };
 
+// The proxy filter of the road in the lab: the channel of the DoH server (the host kServer, which is no loopback address, so the proxy service
+// does not drop the proxy: nsProtocolProxyService::CallOnProxyAvailableCallback) is given the HTTP proxy that is the fake server; any other
+// channel keeps the answer it had.
+class RoadFilter final : public nsIProtocolProxyChannelFilter {
+ public:
+  NS_DECL_ISUPPORTS
+  RoadFilter(nsIProxyInfo* aProxy) : mProxy(aProxy) {}
+  NS_IMETHOD ApplyFilter(nsIChannel* aChannel, nsIProxyInfo* aProxyInfo, nsIProxyProtocolFilterResult* aCallback) override {
+    nsCOMPtr<nsIURI> uri;
+    nsAutoCString host;
+    if (NS_SUCCEEDED(aChannel->GetURI(getter_AddRefs(uri))) && NS_SUCCEEDED(uri->GetAsciiHost(host)) && host.EqualsLiteral(kServer)) {
+      return aCallback->OnProxyFilterResult(mProxy);
+    }
+    return aCallback->OnProxyFilterResult(aProxyInfo);
+  }
+
+ private:
+  ~RoadFilter() = default;
+  nsCOMPtr<nsIProxyInfo> mProxy;
+};
+NS_IMPL_ISUPPORTS(RoadFilter, nsIProtocolProxyChannelFilter)
+
 // The lab of a confirmation: the DNS service with its TRR service (which the confirmation reads the server from), the server of the DoH of the
-// service pointed at the fake one, no road in the registry (the request leaves directly: the confirmation does not ask the roads, the road is the
-// caller's), and the global mode TRR-only, which is the one where TRRService::GetRequestTimeout answers the 30 s of the mode (TRR.cpp,
-// SendHTTPRequest, asks it for a request that carries no timeout of its own): a confirmation that took it would wait for them.
+// service named kServer, reached through the proxy that is the fake server (the filter above: the request of a TRR service channel has a
+// mandatory proxy, and the road is the caller's, so the lab gives it one), no road in the registry, and the global mode TRR-only, which is the
+// one where TRRService::GetRequestTimeout answers the 30 s of the mode (TRR.cpp, SendHTTPRequest, asks it for a request that carries no timeout
+// of its own): a confirmation that took it would wait for them.
 class ConfirmationLab {
  public:
   explicit ConfirmationLab(FakeDoHServer::Mode aMode)
@@ -817,10 +856,18 @@ class ConfirmationLab {
       ADD_FAILURE() << "no thread for the server";
       return;
     }
+    nsCOMPtr<nsIProxyInfo> proxy;
+    mPps = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
+    if (!mPps || !NewHttpProxy(mServer->Port(), ""_ns, proxy)) {
+      ADD_FAILURE() << "no proxy info for the road of the lab";
+      return;
+    }
+    mFilter = new RoadFilter(proxy);
+    EXPECT_EQ(mPps->RegisterChannelFilter(mFilter, 0), NS_OK);
     if (mDns) {
       mDns->GetCurrentTrrURI(mOldUri);
       nsAutoCString uri;
-      uri.AppendPrintf("https://127.0.0.1:%d/dns-query", mServer->Port());
+      uri.AppendPrintf("https://%s/dns-query", kServer);
       EXPECT_EQ(mDns->SetDetectedTrrURI(uri), NS_OK);
       nsAutoCString current;
       EXPECT_EQ(mDns->GetCurrentTrrURI(current), NS_OK);
@@ -829,6 +876,9 @@ class ConfirmationLab {
     }
   }
   ~ConfirmationLab() {
+    if (mPps && mFilter) {
+      mPps->UnregisterChannelFilter(mFilter);
+    }
     if (mDns) {
       mDns->SetDetectedTrrURI(mOldUri);
     }
@@ -846,6 +896,8 @@ class ConfirmationLab {
   PrefGuard mRoads;
   UintPrefGuard mTrrMode;
   nsCOMPtr<nsIDNSService> mDns;
+  nsCOMPtr<nsIProtocolProxyService> mPps;
+  RefPtr<RoadFilter> mFilter;
   nsAutoCString mOldUri;
   RefPtr<FakeDoHServer> mServer;
   nsCOMPtr<nsIThread> mThread;
@@ -913,12 +965,50 @@ TEST(StealthTRRWarm, AConnectRefusedOnceAndAcceptedAfterConfirmsAndRefusedTwiceD
   for (const NoNewAttempt& c : {NoNewAttempt{"the time ran out", kLookupFailed, NS_ERROR_NET_TIMEOUT_EXTERNAL, TRRSkippedReason::TRR_TIMEOUT},
                                 NoNewAttempt{"the network timed out", kLookupFailed, NS_ERROR_NET_TIMEOUT, TRRSkippedReason::TRR_NET_TIMEOUT},
                                 NoNewAttempt{"the server answered with an error", kLookupFailed, NS_OK, TRRSkippedReason::TRR_SERVER_RESPONSE_ERR},
-                                NoNewAttempt{"the server had no answer", kLookupFailed, NS_OK, TRRSkippedReason::TRR_NO_ANSWERS},
                                 NoNewAttempt{"the server answered for the name with certainty", NS_ERROR_DEFINITIVE_UNKNOWN_HOST,
                                              NS_ERROR_PROXY_CONNECTION_REFUSED, TRRSkippedReason::TRR_NET_REFUSED},
                                 NoNewAttempt{"the proxy asks for credentials", kLookupFailed, NS_ERROR_PROXY_AUTHENTICATION_FAILED,
                                              TRRSkippedReason::TRR_NET_REFUSED}}) {
     EXPECT_EQ(StealthConfirmationStepAfter(c.mStatus, c.mChannel, c.mReason, kContext, 1), StealthConfirmationStep::kNotConfirmed) << c.mWhat;
+  }
+}
+
+// A DoH that answered is a DoH that answered, whatever the DNS message said about the name of the confirmation: the lab of the dual-stack cells
+// has no zone for network.trr.confirmationNS (example.com) and answers NXDOMAIN to every name outside its zone, and the token doh-none (the DoH
+// was mute) must not be written for it. Mozilla's request gives its resolver a failure with the reason of the rcode (TRR::HandleDecodeError:
+// NXDOMAIN, another rcode, an answer with nothing in it) when the HTTP answer was a 200 with a DNS message that decoded whole; those are
+// confirmed at the first attempt, with no new attempt. The control: what is not an answer of the server (the connection, the handshake, the
+// time, an HTTP status that is not 200, a body that does not decode) is not confirmed.
+TEST(StealthTRRWarm, TheConfirmationOfAContextWhoseDoHAnswersWithAnyRcodeIsConfirmed)
+{
+  const nsresult kLookupFailed = NS_ERROR_UNKNOWN_HOST;
+  struct Answered {
+    const char* mWhat;
+    nsresult mStatus;
+    TRRSkippedReason mReason;
+  };
+  for (const Answered& c : {Answered{"NXDOMAIN", kLookupFailed, TRRSkippedReason::TRR_NXDOMAIN},
+                            Answered{"SERVFAIL or another rcode", kLookupFailed, TRRSkippedReason::TRR_RCODE_FAIL},
+                            Answered{"NODATA", kLookupFailed, TRRSkippedReason::TRR_NO_ANSWERS},
+                            Answered{"NXDOMAIN with the extended error of a hard failure", NS_ERROR_DEFINITIVE_UNKNOWN_HOST,
+                                     TRRSkippedReason::TRR_NXDOMAIN}}) {
+    for (uint32_t attempt : {1u, 2u}) {
+      EXPECT_EQ(StealthConfirmationStepAfter(c.mStatus, NS_OK, c.mReason, kContext, attempt), StealthConfirmationStep::kConfirmed)
+          << c.mWhat << ", attempt " << attempt;
+    }
+  }
+  struct Mute {
+    const char* mWhat;
+    nsresult mChannel;
+    TRRSkippedReason mReason;
+  };
+  for (const Mute& c : {Mute{"the time ran out", NS_ERROR_NET_TIMEOUT_EXTERNAL, TRRSkippedReason::TRR_TIMEOUT},
+                        Mute{"the handshake broke", NS_ERROR_NET_RESET, TRRSkippedReason::TRR_NET_RESET},
+                        Mute{"the proxy refused the CONNECT", NS_ERROR_PROXY_CONNECTION_REFUSED, TRRSkippedReason::TRR_NET_REFUSED},
+                        Mute{"the HTTP status was not 200", NS_OK, TRRSkippedReason::TRR_SERVER_RESPONSE_ERR},
+                        Mute{"the body did not decode", NS_OK, TRRSkippedReason::TRR_DECODE_FAILED}}) {
+    EXPECT_NE(StealthConfirmationStepAfter(kLookupFailed, c.mChannel, c.mReason, kContext, 2), StealthConfirmationStep::kConfirmed)
+        << c.mWhat;
   }
 }
 
@@ -982,6 +1072,7 @@ TEST(StealthTRRWarm, AContextWithNoProxyOnItsRoadHasNothingToConfirmAndNoRequest
 
 STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseDoHAnswersIsConfirmedAtTheFirstAttempt)
 STEALTH_NO_CONFIRMATION_TEST(AConnectRefusedOnceAndAcceptedAfterConfirmsAndRefusedTwiceDoesNot)
+STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseDoHAnswersWithAnyRcodeIsConfirmed)
 STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseDoHIsMuteEndsAtTheConfirmationTimeout)
 STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseTLSBreaksFailsAtTheHandshake)
 STEALTH_NO_CONFIRMATION_TEST(AContextWithNoProxyOnItsRoadHasNothingToConfirmAndNoRequestIsMade)
