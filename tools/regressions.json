@@ -1704,5 +1704,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@918e81e69b2a01c76fea81906c187ba859a32772",
   "pr": "oss-invisible/firefox_antidetect_patch#146",
   "added": "2026-12-21"
+ },
+ {
+  "test": "node:juggler/tests/the_pingsender_filter_gives_the_doh_channel_the_proxy_authorization.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the filter of the pingsender task (StealthPingsenderRoute.sys.mjs) built one proxy info for the page's proxy and gave it to every channel, so the DoH service channel of the task left without the Proxy-Authorization of its proxy: the proxy answered 407 and Mozilla's TRR-only round ran until the core closed the task after its grace (9.9 s in run 50817862772); now one function, proxyInfoForChannel(proxy, channel) in SessionRoute.js, holds the rule (a TRR service channel gets the proxy info of the DoH server, any other the page's), NetworkObserver.js and the task filter both use it, and the task builds both proxy infos before it registers the filter",
+  "fix": "oss-invisible/firefox_antidetect_patch@fa27a822d5c2a33795d3070737386e0d652afc81",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
  }
 ]
