@@ -789,6 +789,28 @@ index d17a57fd8b96d618a1452c95d4d5e27bc0cd88db..421c1eff7cf34a4fe8d3216fdd35c1c7
  
    // If status is a failure code, then it means that we failed to resolve
    // proxy info.  That is a non-fatal error assuming it wasn't because the
+diff --git a/netwerk/protocol/http/nsHttpChannelAuthProvider.cpp b/netwerk/protocol/http/nsHttpChannelAuthProvider.cpp
+index 93a9e72098a9fc2a4097372f8e8342d6a541a383..ab746d7c928eb8cd9523fdf179b5c1e10136c675 100644
+--- a/netwerk/protocol/http/nsHttpChannelAuthProvider.cpp
++++ b/netwerk/protocol/http/nsHttpChannelAuthProvider.cpp
+@@ -42,6 +42,8 @@
+ #include "nsIURL.h"
+ #include "nsServiceManagerUtils.h"
+ 
++#include "StealthTunnelSpeculation.h"  // STEALTH-HOOK(network/doh)
++
+ namespace mozilla::net {
+ 
+ #define SUBRESOURCE_AUTH_DIALOG_DISALLOW_ALL 0
+@@ -1598,7 +1600,7 @@ void nsHttpChannelAuthProvider::SetAuthorizationHeader(
+     if (mProxyInfo) {
+       nsAutoCString type;
+       mProxyInfo->GetType(type);
+-      if (type.EqualsLiteral("https") || type.EqualsLiteral("masque")) {
++      if (StealthProxyAuthorizationAhead(mAuthChannel, mUsingSSL, type.EqualsLiteral("https") || type.EqualsLiteral("masque"))) {  // STEALTH-HOOK(network/doh)
+         // Let this be overriden by anything from the cache.
+         auto const& pa = mProxyInfo->ProxyAuthorizationHeader();
+         if (!pa.IsEmpty()) {
 diff --git a/netwerk/protocol/http/nsHttpConnection.cpp b/netwerk/protocol/http/nsHttpConnection.cpp
 index 33d5659b50abe3e40eb90da8c1fca72c0ce62694..99e85e208a787fd77beb528157609bc29ab4f55c 100644
 --- a/netwerk/protocol/http/nsHttpConnection.cpp

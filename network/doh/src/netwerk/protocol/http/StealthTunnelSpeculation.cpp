@@ -24,6 +24,8 @@
 #include "nsHttpRequestHead.h"
 #include "nsHttpResponseHead.h"
 #include "nsHttpTransaction.h"
+#include "nsIHttpAuthenticableChannel.h"
+#include "nsIHttpChannelInternal.h"
 #include "nsIInterfaceRequestor.h"
 #include "nsProxyInfo.h"
 #include "nsQueryObject.h"
@@ -323,6 +325,18 @@ bool StealthTunnelDrivesConnect(nsAHttpTransaction* aTransaction, bool aMozillaD
   }
   RefPtr<StealthTunnelSpeculation> tunnel = do_QueryObject(nullTransaction);
   return tunnel ? true : aMozillaDrives;
+}
+
+bool StealthProxyAuthorizationAhead(nsIHttpAuthenticableChannel* aChannel, bool aUsingSSL, bool aMozillas) {
+  if (aMozillas) {
+    return true;
+  }
+  nsCOMPtr<nsIHttpChannelInternal> internal = do_QueryInterface(aChannel);
+  bool isDoH = false;
+  if (!internal || NS_FAILED(internal->GetIsTRRServiceChannel(&isDoH)) || !isDoH) {
+    return false;
+  }
+  return aUsingSSL;
 }
 
 }  // namespace mozilla::net

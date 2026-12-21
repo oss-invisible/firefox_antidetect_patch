@@ -81,6 +81,8 @@
  * the transaction is reset (nsHttpConnection::StartSpdy, ResetTransaction).
  */
 
+class nsIHttpAuthenticableChannel;
+
 namespace mozilla::net {
 
 class nsHttpConnectionInfo;
@@ -200,6 +202,20 @@ bool StealthTunnelStartsHandshakeLater(const RefPtr<nsHttpConnection>& aOwner);
 // session to a plain-text origin the 200 is the end of the connection, as the end of the TCP connection to the site is where a user with no
 // proxy has it: it is written where the request will read it, on its transaction or on the connect phase the connection hands over.
 void StealthTunnelAnswered(nsHttpConnection* aConn, const nsHttpResponseHead& aHead);
+
+// The hook of nsHttpChannelAuthProvider::SetAuthorizationHeader, on the line that decides whether the Proxy-Authorization of the proxy info
+// goes on the request head before the first request. aMozillas is Mozilla's own answer (an https or MASQUE proxy), returned as it is.
+// Where it is false the answer is true for one request only: that of the DoH server (nsIHttpChannelInternal.isTRRServiceChannel) that
+// tunnels (aUsingSSL: the URL is https, so the request of an http proxy is a CONNECT), as TRRServiceChannel does for a proxy of any type
+// (TRRServiceChannel.cpp:467-477). A DoH request on the main thread is an nsHttpChannel, with no callback to answer a 407 (it has the auth
+// provider, which finds no credentials to give for a proxy of the session): without the header up front every CONNECT of it is answered 407
+// and the resolver retries without end (nsHostResolver.cpp:1414-1419). A page channel gets Mozilla's answer, so the first CONNECT of a page
+// goes out with no header as the retail's does. Nothing else changes: the header is the one of the proxy info, the request head is the
+// channel's own, and the cache of authentication still overrides it as Mozilla's code has it.
+// The credential reaches the proxy only: the transaction renders the head of the request it sends inside the tunnel with pruneProxyHeaders =
+// cinfo->UsingConnect() (nsHttpTransaction.cpp:271), and nsHttpRequestHead::Flatten (nsHttpRequestHead.cpp:362-384) drops Proxy-Authorization
+// from it (nsHttpHeaderArray.cpp:408-413); the CONNECT is the one request that holds it (TestStealthTunnelSpeculation.cpp, the DoH test).
+bool StealthProxyAuthorizationAhead(nsIHttpAuthenticableChannel* aChannel, bool aUsingSSL, bool aMozillas);
 
 }  // namespace mozilla::net
 

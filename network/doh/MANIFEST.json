@@ -31,6 +31,7 @@
   "netwerk/protocol/http/TlsHandshaker.cpp",
   "netwerk/protocol/http/moz.build",
   "netwerk/protocol/http/nsHttpChannel.cpp",
+  "netwerk/protocol/http/nsHttpChannelAuthProvider.cpp",
   "netwerk/protocol/http/nsHttpConnection.cpp",
   "netwerk/protocol/http/nsHttpConnectionInfo.cpp",
   "netwerk/protocol/http/nsHttpConnectionInfo.h",
@@ -151,8 +152,8 @@
   "netwerk/protocol/http/StealthConnectTarget.cpp": "2b856e93675d9889a8798c33de2cb5ccbf09e4a4e9244b264de2005d9b904641",
   "netwerk/protocol/http/StealthConnectTarget.h": "0d9b148e1c1ec9d5b28606e982b663fc2b138591d5904973d905068f5c8d9e47",
   "netwerk/protocol/http/StealthProxyName.h": "2b0349233c0eca16a350bb3ffd15c0821934ea95e433dbb2923fd92f5f01df81",
-  "netwerk/protocol/http/StealthTunnelSpeculation.cpp": "c29cf590fe4b55170e54ec188b12c643b090e570693425df650d4ed86386e2f2",
-  "netwerk/protocol/http/StealthTunnelSpeculation.h": "65c216d5a696b0fa5674439293f36e62225f5259b219e8d9107c566a0bf02d97",
+  "netwerk/protocol/http/StealthTunnelSpeculation.cpp": "9e863e4c53b9e1d8b754bb06e12b716d7045094ad7865ee6277e05c8cf5d56dd",
+  "netwerk/protocol/http/StealthTunnelSpeculation.h": "9b2f4b2d2dccbcba5e22685829c8a7d8af7594e0d2a151173828aa6eb0d6b2a5",
   "netwerk/test/gtest/StealthConnectTestKit.h": "b6c6b21887df8fbb1b9629a5eec78787d90c69145f5342be51a2e451260fab01",
   "netwerk/test/gtest/TestStealthConnectTarget.cpp": "d5cc1d4a98a3cc6527a904ac8f69da21d018b101356cd0951779dd536d1a8610",
   "netwerk/test/gtest/TestStealthHandshakeDonePriority.cpp": "02ec44f6cd0ab03e9dd8c35473f70489af0fce2510af699423916a9fe1a07fde",
@@ -162,7 +163,7 @@
   "netwerk/test/gtest/TestStealthSessionResolver.cpp": "da7e6ef08004385d2237a63df36e855122ef1e76b2242492dd31aace671e3d84",
   "netwerk/test/gtest/TestStealthTRRContext.cpp": "4d3fd26efab1a83bd86ed666ed63764f7c1d909856662fc14793c59aa031ac14",
   "netwerk/test/gtest/TestStealthTRRWarm.cpp": "9b56bc85b153aa8e30c7b79663b927261cd49e883e6c826636dd27d8287083bd",
-  "netwerk/test/gtest/TestStealthTunnelSpeculation.cpp": "bfd2fbb1c21428c76a23ab9359f7da2f11e9e7a1a49b7c10882ec20ce768c69c",
+  "netwerk/test/gtest/TestStealthTunnelSpeculation.cpp": "3d06daadc57e5e6bbc13a5cc7a88eb631927255621952e68e25569c4491e25ff",
   "netwerk/test/gtest/TestStealthTunnelTimings.cpp": "e14416c219ba3662a861ceddf0a964ec48955082a3b921e825634d7bf00462a9",
   "netwerk/test/unit/test_stealth_speculative_connect_dns_strategy.js": "dfb9d80e14205941aa43d26f0326f4a9bd7190932de9e0e96d828a6599696dbc",
   "netwerk/test/unit/test_stealth_tunnel_timings.js": "dc379eb972d88f3a6632876ff0263189f18fec6bedcdc152275c7274aacb84c8",
@@ -646,6 +647,23 @@
    "hookable": "movable",
    "anchor": "include of StealthTRRContext.h; nsHttpChannel::MaybeResolveProxyAndBeginConnect; nsHttpChannel::OnProxyAvailable; nsHttpChannel::BeginConnect (canUseHappyEyeballs: the check of the proxy)",
    "notes": "A DoH request that runs as an nsHttpChannel (the main thread) fails closed like the TRRServiceChannel: when its proxy lookup fails or cannot start, the channel ends with StealthTRRProxyFailure instead of failing over to DIRECT (StealthFailClosedOnProxyFailure decides: a TRR channel, not cancelled, with a failed status). Other channels are untouched. In BeginConnect the proxy of a request turns Happy Eyeballs off as in Mozilla, except the SOCKS5 proxy of the session, where the browser resolves the origin with the DoH of the session (StealthProxyTurnsHappyEyeballsOff wraps Mozilla's mProxyInfo).",
+   "verifier": {
+    "changed": [],
+    "why": "Written from the diff against the tag."
+   }
+  },
+  {
+   "file": "netwerk/protocol/http/nsHttpChannelAuthProvider.cpp",
+   "category": "other",
+   "feature": "doh-trr-context",
+   "prefs": [],
+   "added": 3,
+   "removed": 1,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "include of StealthTunnelSpeculation.h; nsHttpChannelAuthProvider::SetAuthorizationHeader (the condition of the Proxy-Authorization of the proxy info before the first request)",
+   "notes": "The request of the DoH server on the main thread (an nsHttpChannel, which has no callback to answer a 407) behind an http proxy carries the Proxy-Authorization of its proxy info in its CONNECT, as TRRServiceChannel does for a proxy of any type (TRRServiceChannel.cpp:467-477): StealthProxyAuthorizationAhead gives Mozilla's answer (https or MASQUE proxy) as it is and adds true for the DoH request that tunnels. A page request gets Mozilla's answer. Include and one wrapped condition.",
    "verifier": {
     "changed": [],
     "why": "Written from the diff against the tag."
