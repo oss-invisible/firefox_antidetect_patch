@@ -523,7 +523,7 @@
   "form": "wrap-expression",
   "line": "  authorityHeader.AppendInt(StealthConnectPort(this, mConnectionInfo->OriginPort()));  // STEALTH-HOOK(network/doh)",
   "removed": "  authorityHeader.AppendInt(mConnectionInfo->OriginPort());",
-  "test": ""
+  "test": "gtest:StealthConnectTarget.TheHttp2AuthorityOfATunnelOfTheSessionIsTheRecordsAndEveryOtherTunnelKeepsTheOrigin"
  },
  {
   "file": "netwerk/protocol/http/TLSTransportLayer.cpp",
@@ -738,19 +738,25 @@
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
   "function": "nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,",
   "kind": "rewrite",
-  "form": "unknown",
+  "form": "excepted",
   "line": "      nsDependentCString(StealthConnectHost(trans, trans->ConnectionInfo()->Origin())),  // STEALTH-HOOK(network/doh)",
   "removed": "      nsDependentCString(trans->ConnectionInfo()->Origin()),",
-  "test": "gtest:StealthConnectTarget.TheConnectNamesTheLiteralTheNameStaysEverywhereElse"
+  "test": "gtest:StealthConnectTarget.TheConnectNamesTheLiteralTheNameStaysEverywhereElse",
+  "exception": "the port of the CONNECT is an argument of nsHttpHandler::GenerateHostPort(host, port, result) in MakeConnectString, next to the host: our call (StealthConnectHost, StealthConnectPort) wraps each argument in its own line, and the two lines are adjacent, so neither is a statement of its own. No side state can carry either value: the call takes them as arguments and writes the CONNECT line from them, and a state set by a guard at the entry would have to hold the host and the port for this one call and be read back by the same two arguments; a notice after the call would write the CONNECT with the origin first and replace it, which the rule of the birth of the value forbids (the proxy is told the host and the port once, from where the browser connects).",
+  "reason_kind": "declaration",
+  "pm": "approvato"
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
   "function": "nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,",
   "kind": "rewrite",
-  "form": "unknown",
+  "form": "excepted",
   "line": "      StealthConnectPort(trans, trans->ConnectionInfo()->OriginPort()), result);  // STEALTH-HOOK(network/doh)",
   "removed": "      trans->ConnectionInfo()->OriginPort(), result);",
-  "test": ""
+  "test": "gtest:StealthConnectTarget.TheConnectOfATunnelOfTheSessionNamesTheHostAndThePortOfTheRecordTheConnectionInfoAdopted",
+  "exception": "the port of the CONNECT is an argument of nsHttpHandler::GenerateHostPort(host, port, result) in MakeConnectString, next to the host: our call (StealthConnectHost, StealthConnectPort) wraps each argument in its own line, and the two lines are adjacent, so neither is a statement of its own. No side state can carry either value: the call takes them as arguments and writes the CONNECT line from them, and a state set by a guard at the entry would have to hold the host and the port for this one call and be read back by the same two arguments; a notice after the call would write the CONNECT with the origin first and replace it, which the rule of the birth of the value forbids (the proxy is told the host and the port once, from where the browser connects).",
+  "reason_kind": "declaration",
+  "pm": "approvato"
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
