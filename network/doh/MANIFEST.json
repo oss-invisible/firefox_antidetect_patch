@@ -163,7 +163,7 @@
   "netwerk/test/gtest/TestStealthSessionClosed.cpp": "82694283c61d35a75dfaeaae50dee66728ebe22bb44dac834926f38b0f2e99fb",
   "netwerk/test/gtest/TestStealthSessionResolver.cpp": "da7e6ef08004385d2237a63df36e855122ef1e76b2242492dd31aace671e3d84",
   "netwerk/test/gtest/TestStealthTRRContext.cpp": "4d3fd26efab1a83bd86ed666ed63764f7c1d909856662fc14793c59aa031ac14",
-  "netwerk/test/gtest/TestStealthTRRWarm.cpp": "d6e701b8bfde323f4e2d43413949a59e9f5056e083100181b2cdcb22d970880f",
+  "netwerk/test/gtest/TestStealthTRRWarm.cpp": "88314029c09f3f63f834dfcd5e30aabd5057c7d8133a1237159045b4b589901c",
   "netwerk/test/gtest/TestStealthTunnelSpeculation.cpp": "42e84ca8bc980f308a4f0fd07e17669f1de768120a9813e4c184fdececbe3ba5",
   "netwerk/test/gtest/TestStealthTunnelTimings.cpp": "e14416c219ba3662a861ceddf0a964ec48955082a3b921e825634d7bf00462a9",
   "netwerk/test/unit/test_stealth_speculative_connect_dns_strategy.js": "dfb9d80e14205941aa43d26f0326f4a9bd7190932de9e0e96d828a6599696dbc",

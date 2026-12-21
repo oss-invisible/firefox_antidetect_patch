@@ -538,7 +538,10 @@ TEST(StealthTRRWarm, TheChannelOfALookupHasNoMarkAndMakesItsTransaction)
 
 // The CONNECT of the connection ahead to the DoH server carries the Proxy-Authorization of the proxy info, as the CONNECT of the request of
 // the DoH server does (TRRServiceChannel::BeginConnect seeds it, the request has no provider to answer a 407); the CONNECT of a connection that
-// is not the DoH server's is that of Mozilla's transactions, with none (TestStealthTunnelSpeculation.cpp).
+// is not the DoH server's is that of Mozilla's transactions, with none (TestStealthTunnelSpeculation.cpp). The test reads the CONNECT that goes
+// out, the text MakeConnectString writes, not the head of the transaction: the header is born in MakeConnectString and the head holds none.
+// Source of the change of this assertion: the design of proxy-auth-cs (PM-16), which took out the seeding in StealthTunnelSpeculation::RequestHead
+// where the old design kept the value; the old assertion read where the old implementation held it, not what goes out.
 TEST(StealthTRRWarm, TheConnectToTheDoHServerCarriesTheProxyAuthorizationOfItsProxyInfoAndNoOtherDoes)
 {
   InitHttp();
@@ -560,13 +563,14 @@ TEST(StealthTRRWarm, TheConnectToTheDoHServerCarriesTheProxyAuthorizationOfItsPr
     nsAutoCString text;
     EXPECT_TRUE(NS_SUCCEEDED(nsHttpConnection::MakeConnectString(trans.get(), &head, text, false)));
     aText = text;
-    nsAutoCString value;
-    return NS_SUCCEEDED(trans->RequestHead()->GetHeader(nsHttp::Proxy_Authorization, value)) && value.EqualsLiteral("Basic dTpw");
+    // What goes out is the CONNECT: the header is born in nsHttpConnection::MakeConnectString for every transaction, once; the head of the
+    // transaction is not where it lives (the seeding in StealthTunnelSpeculation::RequestHead is gone, PM-16 of the design of proxy-auth).
+    return Has(aText, "Proxy-Authorization: Basic dTpw");
   };
 
   nsCString text;
   // Red on the old code: no header.
-  EXPECT_TRUE(connectOf(credentials, true, text)) << "the request head of the DoH server holds the header of its proxy info";
+  EXPECT_TRUE(connectOf(credentials, true, text)) << "the CONNECT to the DoH server carries the header of its proxy info: " << text.get();
   EXPECT_TRUE(Has(text, "Proxy-Authorization: Basic dTpw")) << text.get();
   // Controls: the connection of a page, whatever its proxy info holds, and the DoH server through a proxy that holds nothing.
   EXPECT_FALSE(connectOf(credentials, false, text));
