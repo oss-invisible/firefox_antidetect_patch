@@ -1715,5 +1715,17 @@
   "fix": "oss-invisible/firefox_antidetect_patch@fa27a822d5c2a33795d3070737386e0d652afc81",
   "pr": "oss-invisible/firefox_antidetect_patch#146",
   "added": "2026-12-21"
+ },
+ {
+  "test": "gtest:StealthProxyAuthRetry.ALookupTheProxyKeepsRefusingIsTriedTwiceAndIsOver",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with the proxy's credentials revoked or changed in the middle of a session, a DoH lookup of the session refused with 407 was retried by Mozilla's code without a limit: an endless stream of CONNECTs to the proxy and a lookup that never ends, which a page reads as a navigation that never ends and a retail Firefox does not do; now the lookup has one new attempt and fails",
+  "fix": "oss-invisible/firefox_antidetect_patch@316977006144b25137e80b04fef5e038df8d30b5",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50903377463",
+  "red_kind": "test-on-base",
+  "added": "2026-12-21"
  }
 ]
