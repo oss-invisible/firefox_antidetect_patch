@@ -716,7 +716,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthTunnelSpeculation.h\"  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthTunnelSpeculation.TheDoHRequestOnTheMainThreadBehindAnHttpProxyCarriesTheHeaderOfItsProxyInfoInItsConnectAndAPageRequestDoesNot"
+  "test": "gtest:StealthTunnelSpeculation.TheConnectToTheDoHServerCarriesTheProxyAuthorizationOfItsProxyInfoWhateverTransactionWritesIt"
  },
  {
   "file": "netwerk/protocol/http/nsHttpChannelAuthProvider.cpp",
@@ -725,7 +725,7 @@
   "form": "wrap-expression",
   "line": "      if (StealthProxyAuthorizationAhead(mAuthChannel, mUsingSSL, type.EqualsLiteral(\"https\") || type.EqualsLiteral(\"masque\"))) {  // STEALTH-HOOK(network/doh)",
   "removed": "      if (type.EqualsLiteral(\"https\") || type.EqualsLiteral(\"masque\")) {",
-  "test": "gtest:StealthTunnelSpeculation.TheDoHRequestOnTheMainThreadBehindAnHttpProxyCarriesTheHeaderOfItsProxyInfoInItsConnectAndAPageRequestDoesNot"
+  "test": "gtest:StealthTunnelSpeculation.TheConnectToTheDoHServerCarriesTheProxyAuthorizationOfItsProxyInfoWhateverTransactionWritesIt"
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
