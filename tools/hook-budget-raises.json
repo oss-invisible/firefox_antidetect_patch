@@ -638,10 +638,10 @@
  {
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
   "from": 3,
-  "to": 6,
+  "to": 7,
   "folder": "network/doh",
-  "reason": "include, notice and guard of the correction 8 (the timings of a request behind a tunnel of the session): without those three lines the SENDING_TO of the CONNECT reaches the transaction and writes requestStart at the CONNECT, connectEnd stays the TCP to the proxy, and there is no other place where the connection learns of the 200; the logic is in StealthTunnelSpeculation.cpp",
-  "decided_by": "the pm, diff of the source read and approved 2026-12-19 (rete-77, correction 8, source c95b796aef on e77/final3), raise granted with the export 2 of the final 3 of the 77",
+  "reason": "include, notice and guard of the correction 8 (the timings of a request behind a tunnel of the session): without those three lines the SENDING_TO of the CONNECT reaches the transaction and writes requestStart at the CONNECT, connectEnd stays the TCP to the proxy, and there is no other place where the connection learns of the 200; the logic is in StealthTunnelSpeculation.cpp ; and from 6 to 7 (2026-12-21): the line of the port of the CONNECT beside the line of the host (connect-porta): the CONNECT of a tunnel of the session names the port of the HTTPS record the connection info adopted, logic in StealthConnectTarget.cpp (StealthConnectPortOf)",
+  "decided_by": "the pm, diff of the source read and approved 2026-12-19 (rete-77, correction 8, source c95b796aef on e77/final3), raise granted with the export 2 of the final 3 of the 77 ; the pm, design of connect-porta approved 2026-12-21 (SÌ sulla sostanza, diff 64af7b75f99) ; raise approved by the pm 2026-12-21 on the diff of the export: two arguments of the same call of Mozilla, each with its own one-line hook, the narrowest form",
   "date": "2026-12-20",
   "test": "gtest:StealthTunnelSpeculation.ARequestToAPlainTextOriginThroughAnHttpProxyConnectsAtThe200AndBeginsAfterIt"
  },
@@ -685,5 +685,37 @@
   "decided_by": "the pm, hook lines and diff read and approved 2026-12-20 (source 0373b13a618)",
   "date": "2026-12-20",
   "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#the list of sample counts of a renderbuffer format is answered by the guard at the top of fGetInternalformativ"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+  "from": 1,
+  "to": 2,
+  "folder": "network/doh",
+  "reason": "the CONNECT of a tunnel of the session names the host and the port of the HTTPS record the connection info adopted (a user at home connects there; the TLS fell on the plain port of the origin and the page did not open); the logic is in StealthConnectTarget.cpp (StealthConnectFollowsTheRecord, StealthConnectPortOf), the hook is the one line of the port beside the one line of the host (the line of the port is rewritten, Mozilla's argument inside our call)",
+  "decided_by": "the pm, design of connect-porta approved 2026-12-21 (a hook StealthConnectPort beside StealthConnectHost at the port of the CONNECT), diff of the source 64af7b75f99 read and approved (SÌ sulla sostanza, 21/12) ; raise approved by the pm 2026-12-21 on the diff of the export: two arguments of the same call of Mozilla, each with its own one-line hook, the narrowest form",
+  "date": "2026-12-21",
+  "test": "gtest:StealthConnectTarget.TheConnectOfATunnelOfTheSessionNamesTheHostAndThePortOfTheRecordTheConnectionInfoAdopted",
+  "budget": "removed"
+ },
+ {
+  "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
+  "from": 3,
+  "to": 4,
+  "folder": "network/doh",
+  "reason": "the CONNECT of a tunnel of the session names the host and the port of the HTTPS record the connection info adopted (a user at home connects there; the TLS fell on the plain port of the origin and the page did not open); the logic is in StealthConnectTarget.cpp (StealthConnectFollowsTheRecord, StealthConnectPortOf), the hook is the one line of the port beside the one line of the host",
+  "decided_by": "the pm, design of connect-porta approved 2026-12-21 (a hook StealthConnectPort beside StealthConnectHost at the port of the CONNECT), diff of the source 64af7b75f99 read and approved (SÌ sulla sostanza, 21/12) ; raise approved by the pm 2026-12-21 on the diff of the export: two arguments of the same call of Mozilla, each with its own one-line hook, the narrowest form",
+  "date": "2026-12-21",
+  "test": "gtest:StealthConnectTarget.TheHttp2AuthorityOfATunnelOfTheSessionIsTheRecordsAndEveryOtherTunnelKeepsTheOrigin"
+ },
+ {
+  "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
+  "from": 1,
+  "to": 2,
+  "folder": "network/doh",
+  "reason": "the CONNECT of a tunnel of the session names the host and the port of the HTTPS record the connection info adopted (a user at home connects there; the TLS fell on the plain port of the origin and the page did not open); the logic is in StealthConnectTarget.cpp (StealthConnectFollowsTheRecord, StealthConnectPortOf), the hook is the one line of the port beside the one line of the host (the line of the port is rewritten, Mozilla's argument inside our call)",
+  "decided_by": "the pm, design of connect-porta approved 2026-12-21 (a hook StealthConnectPort beside StealthConnectHost at the port of the CONNECT), diff of the source 64af7b75f99 read and approved (SÌ sulla sostanza, 21/12) ; raise approved by the pm 2026-12-21 on the diff of the export: two arguments of the same call of Mozilla, each with its own one-line hook, the narrowest form",
+  "date": "2026-12-21",
+  "test": "gtest:StealthConnectTarget.TheHttp2AuthorityOfATunnelOfTheSessionIsTheRecordsAndEveryOtherTunnelKeepsTheOrigin",
+  "budget": "removed"
  }
 ]

@@ -6844,7 +6844,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/Http2StreamTunnel.cpp|nsresult Http2StreamTunnel::CallToWriteData(uint32_t count,|912228e47ecb",
+   "key": "H|network/doh|netwerk/protocol/http/Http2StreamTunnel.cpp|nsresult Http2StreamTunnel::CallToWriteData(uint32_t count,|485ff71a46c6",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
    "hunk": 2,
@@ -7035,6 +7035,24 @@
    "which": []
   },
   {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannelAuthProvider.cpp||65a99b57657e",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpChannelAuthProvider.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannelAuthProvider.cpp|void nsHttpChannelAuthProvider::SetAuthorizationHeader(|a507ed194168",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpChannelAuthProvider.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp||2f2d8fd6e473",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnection.cpp",
@@ -7053,7 +7071,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp|nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,|b67d0bfb9faf",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp|nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,|cd996fc009d0",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnection.cpp",
    "hunk": 3,
