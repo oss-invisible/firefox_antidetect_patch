@@ -429,7 +429,8 @@ test('the preconnect through a proxy is Mozilla\'s speculative connect with the 
   assert.match(body(impl, 'static bool SessionDoHResolves('), /return StealthLookupGoesToSessionDoH\(aOrigin, aAttrs, nsIDNSService::GetFlagsFromTRRMode\(aMode\)\);/);
   assert.equal(impl.match(/StealthLookupGoesToSessionDoH\(/g).length, 1, 'the lookup of a connection info is judged in one place');
   assert.equal(impl.match(/\bSessionDoHResolves\(/g).length, 3, 'the definition and its two readers: the rule of a connection info and the decision of Happy Eyeballs');
-  assert.equal(impl.match(/SessionDoHResolvesTheOriginOf\(/g).length, 3, 'the definition and its two readers: the rule of the tunnel of the speculative connection and the check of the CNAME of the HTTPS record');
+  assert.equal(impl.match(/SessionDoHResolvesTheOriginOf\(/g).length, 4, 'the definition and its three readers: the rule of the tunnel of the speculative connection, the check of the CNAME of the HTTPS record and the CONNECT that follows the HTTPS record of a tunnel of the session (StealthConnectFollowsTheRecord)');
+  assert.match(body(impl, 'bool StealthConnectFollowsTheRecord('), /!aCi->GetRoutedHost\(\)\.IsEmpty\(\) &&\s+SessionDoHResolvesTheOriginOf\(aCi\);/);
   assert.match(body(impl, 'bool StealthHttpsRecordChecksTheCname('), /!SessionDoHResolvesTheOriginOf\(aCi\)/);
   // The speculative connection of a tunnel of the session asks for the HTTPS record where the retail browser at the exit asks: where the
   // browser resolves the origin and the origin is https (HTTPSRecordResolver.cpp:60-63 reads FirstHopSSL, which is EndToEndSSL at the exit).
