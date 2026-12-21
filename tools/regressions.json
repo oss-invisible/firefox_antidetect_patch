@@ -1693,16 +1693,5 @@
   "fix": "oss-invisible/firefox_antidetect_patch@ccbd5383f51932b6ffe74cce316fad37a0a8636b",
   "pr": "oss-invisible/firefox_antidetect_patch#146",
   "added": "2026-12-21"
- },
- {
-  "test": "tools/tests/test_every_gate_leg_has_the_time_it_was_measured_to_need.py::test_a_leg_without_a_timeout_of_its_own_that_was_measured_beyond_the_default_is_red",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "a leg of the table with no timeout of its own in gate.yml, measured beyond the default, is red: the table and the workflow cannot diverge again",
-  "fix": "oss-invisible/firefox_antidetect_patch@ccbd5383f51932b6ffe74cce316fad37a0a8636b",
-  "pr": "oss-invisible/firefox_antidetect_patch#146",
-  "added": "2026-12-21"
  }
 ]
