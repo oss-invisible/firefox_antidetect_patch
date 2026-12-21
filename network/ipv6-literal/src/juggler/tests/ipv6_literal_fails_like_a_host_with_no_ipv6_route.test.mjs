@@ -343,9 +343,10 @@ test('the order of the answer of a lookup of the session is made where the answe
   assert.match(hook, /aInfo->Build\(\)/);
   assert.match(hook, /builder\.SetAddresses\(/);
   assert.doesNotMatch(hook, /GenCnt/);
-  // The session's lookup is read once: the retry of the TRR query and the order of the record take the same function.
-  assert.equal((dns.match(/StealthSessionContextOfLookup\(/g) || []).length, 3);
+  // The session's lookup is read once: the retry of the TRR query, its end after a 407 and the order of the record take the same function.
+  assert.equal((dns.match(/StealthSessionContextOfLookup\(/g) || []).length, 4);
   assert.match(body(dns, 'bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,'), /StealthSessionContextOfLookup\(aMode, aTrrServer, aOriginSuffix\)/);
+  assert.match(body(dns, 'bool StealthSessionGivesUpAfterProxyAuth(nsIRequest::TRRMode aMode,'), /StealthSessionContextOfLookup\(aMode, aTrrServer, aOriginSuffix\)/);
   assert.match(body(dns, 'Maybe<uint32_t> StealthSessionContextOfLookup(nsIRequest::TRRMode aMode,'), /StealthContextHasProxy\(contextId, roads\)/);
   // The family rule is written once, in the file of the fact; the CONNECT and the order of the record both call it.
   const family = read('netwerk/base/StealthExitFamily.cpp');

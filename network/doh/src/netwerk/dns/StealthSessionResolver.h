@@ -254,7 +254,6 @@ Maybe<bool> StealthSessionRetryTRR(
     DataMutex<RefPtr<TRRQuery>>& aQuery, nsresult aFirstAttemptStatus,
     nsresult aChannelStatus, FunctionRef<bool()> aRetry);
 
-
 /**
  * Whether a lookup of the session whose DoH request the proxy refused for its
  * credentials (aChannelStatus is NS_ERROR_PROXY_UNAUTHORIZED or
