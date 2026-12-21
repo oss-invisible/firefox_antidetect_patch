@@ -2791,6 +2791,56 @@ TEST(StealthConnectTarget, ATunnelOnARoadThatSendsTheNameNamesTheOriginAndOnARoa
   }
 }
 
+// doh: the tunnel of the session goes where the record of the origin sends the browser. A page of an http:// origin that has an HTTPS record
+// (1 . alpn=http/1.1 port=P) is upgraded to https and a user at home connects to port P of the record's host. The connection info that adopted the
+// record has the routed host and port (nsHttpConnectionInfo::CloneAndAdoptHTTPSSVCRecord), and the CONNECT wrote the port of the origin: the TLS
+// fell on the plain port of the origin. The connection infos are built as the adoption builds them (the constructor with a routed host and port),
+// the lookup is the real one of the tunnel and the CONNECT is the real writer of HTTP/1.1 (the HTTP/2 tunnel is the next test's).
+// Red on the old code: the CONNECT is "CONNECT origin.test:443" where the record says "svc.test:8443" (the lookup was of origin.test, whose address is
+// 203.0.113.7, where the host of the record has 203.0.113.8).
+static nsHttpConnectionInfo* AdoptedRecordOf(Kit& aKit, nsProxyInfo* aProxy, const char* aOrigin, const char* aRoutedHost, int32_t aRoutedPort) {
+  aKit.mConnections.AppendElement(new nsHttpConnectionInfo(nsDependentCString(aOrigin), 443, "http/1.1"_ns, ""_ns, aProxy, OriginAttributes(),
+                                                           nsDependentCString(aRoutedHost), aRoutedPort, false));
+  return aKit.mConnections.LastElement();
+}
+
+TEST(StealthConnectTarget, TheConnectOfATunnelOfTheSessionNamesTheHostAndThePortOfTheRecordTheConnectionInfoAdopted)
+{
+  struct Road {
+    const char* mWhat;
+    const char* mRoads;
+    bool mAddress;
+  };
+  struct Record {
+    const char* mWhat;
+    const char* mHost;     // the routed host of the record: the origin itself for a record whose target is "."
+    int32_t mPort;
+    const char* mAddress;  // the address of that host
+  };
+  for (const char* type : {"http", "https"}) {
+    for (const Road& road : {Road{"names only", "0=http,name,port80,v4", false}, Road{"accepts addresses", "0=http,name,address,port80,v4", true}}) {
+      for (const Record& record : {Record{"a record with a port and a target of another name", "svc.test", 8443, "203.0.113.8"},
+                                   Record{"a record with a port and the target '.'", "origin.test", 8443, "203.0.113.7"}}) {
+        NativeLookupLab lab(road.mRoads);
+        lab.Add("origin.test", "203.0.113.7");
+        lab.Add("svc.test", "203.0.113.8");
+        Kit k;
+        nsHttpConnectionInfo* ci = AdoptedRecordOf(k, k.Proxy(type), "origin.test", record.mHost, record.mPort);
+        const nsPrintfCString what("%s, %s, %s", type, road.mWhat, record.mWhat);
+        ASSERT_TRUE(StealthConnectNeedsTarget(ci)) << what.get();
+        ASSERT_NS_SUCCEEDED(RunTheLookupOf(ci)) << what.get();
+        // The road that accepts addresses is sent the address of the host of the record; the road that sends the name is sent that name.
+        const nsPrintfCString authority("%s:%d", road.mAddress ? record.mAddress : record.mHost, static_cast<int>(record.mPort));
+        ConnectRequest request = ConnectOf(ci);
+        EXPECT_TRUE(StringBeginsWith(request.mLine, "CONNECT "_ns + authority + " HTTP/"_ns)) << what.get() << ": " << request.mLine.get();
+        EXPECT_STREQ(request.mHost.get(), authority.get()) << what.get();
+        EXPECT_STREQ(ci->Origin(), "origin.test") << "the SNI, the certificate check and the Host of the request stay the origin's";
+        EXPECT_EQ(ci->OriginPort(), 443);
+      }
+    }
+  }
+}
+
 // G3b. A lookup that ends with no answer on a road that sends the name. The answer of the lookup is not used there (the CONNECT names the origin
 // and the proxy resolves it), so a transaction that waited for it goes on and the proxy is told the name, as the retail tells it with no lookup;
 // a road that sends an address has nothing to send and closes what waits (the control). The speculative connections are given the error and drop.
