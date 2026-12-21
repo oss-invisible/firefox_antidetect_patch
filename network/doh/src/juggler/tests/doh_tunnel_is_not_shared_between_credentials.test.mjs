@@ -98,6 +98,41 @@ test('no credentials: empty key', () => {
   assert.equal(calls[1][ISOLATION_KEY], '');
 });
 
+// The connection info of a connection to the DoH server has the same hash key whether its proxy info holds the Proxy-Authorization header
+// or not (the key has the isolation key, not the header), so the proxy info of the DoH server must carry a key no proxy info of a page has:
+// a CONNECT written for the entry from a connection info with no header (DnsAndConnectSocket.cpp:709, :739) goes out without it.
+// Red on the old code: the proxy info of the DoH server had the key of the page.
+test('the proxy info of the DoH server has an isolation key of its own, the one of a page does not change', () => {
+  for (const type of ['http', 'https']) {
+    const calls = [];
+    const f = load(calls);
+    const proxy = { type, host: 'gw', port: 3128, road: ROAD, username: 'u', password: 'p' };
+    f(proxy, false);
+    f(proxy, true);
+    const [page, doh] = calls.map(c => c[ISOLATION_KEY]);
+    assert.equal(page, sha256('u\0p'), type);
+    assert.equal(doh, sha256(sha256('u\0p') + '\0doh'), type);
+    assert.notEqual(page, doh, type);
+    assert.match(doh, /^[0-9a-f]{64}$/);
+  }
+});
+
+test('the key of the DoH server follows the credentials too, and is empty where the page has none', () => {
+  const calls = [];
+  const f = load(calls);
+  f({ type: 'http', host: 'gw', port: 3128, road: ROAD, username: 'a', password: 'x' }, true);
+  f({ type: 'http', host: 'gw', port: 3128, road: ROAD, username: 'b', password: 'x' }, true);
+  f({ type: 'http', host: 'gw', port: 3128, road: ROAD, username: 'a', password: 'x' }, true);
+  f({ type: 'http', host: 'gw', port: 3128, road: ROAD }, true);
+  f({ type: 'socks', host: 'gw', port: 1080, road: ROAD, username: 'u', password: 'p' }, true);
+  const keys = calls.map(c => c[ISOLATION_KEY]);
+  assert.notEqual(keys[0], keys[1]);
+  assert.equal(keys[0], keys[2]);
+  assert.equal(keys[3], '');
+  assert.equal(keys[4], '');
+  assert.match(keys[0], /^[0-9a-f]{64}$/);
+});
+
 test('SOCKS is unaffected: its credentials are in the endpoint and in the hash key already', () => {
   const calls = [];
   const f = load(calls);

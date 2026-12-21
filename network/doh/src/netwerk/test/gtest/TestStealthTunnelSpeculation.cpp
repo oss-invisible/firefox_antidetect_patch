@@ -913,6 +913,49 @@ TEST(StealthTunnelSpeculation, TheConnectToTheDoHServerCarriesTheProxyAuthorizat
   }
 }
 
+// The connections to the DoH server of a session whose proxy has credentials sit in one entry only if their hash keys are equal, and the
+// hash key of a connection info holds the isolation key of its proxy info (nsHttpConnectionInfo.cpp:272-279) but neither its
+// Proxy-Authorization header nor the flag of the DoH server. Two connection infos of the DoH server, one whose proxy info holds no header and
+// one whose proxy info holds it, with the same isolation key, sit in one entry, and the CONNECT that DnsAndConnectSocket writes for the entry
+// is the one of the connection info the entry has (DnsAndConnectSocket.cpp:709 and :739: NullHttpTransaction(ent->mConnInfo)): without the
+// header when that is the first. The engine gives the proxy info of the DoH server an isolation key of its own (SessionRoute.js
+// connectionIsolationKeyFor: the SHA-256 of the digest of the credentials, NUL and "doh"), so that no connection info without the header
+// sits in its entry. The key is born in JS: the juggler test doh_tunnel_is_not_shared_between_credentials is the one that is red where the
+// engine gives the key of the page; this one pins the effect in the connection. The control: with one key the hash keys are one and the
+// CONNECT of the first connection info has no header; with the two keys of the engine they are two entries and every CONNECT of the
+// entry of the DoH server carries the header.
+TEST(StealthTunnelSpeculation, TheDoHServerHasAnEntryOfItsOwnWhoseConnectCarriesTheHeader)
+{
+  InitHttp();
+  Kit k;
+  const nsCString pageKey = "2223b0ff14e8b3669bdb5a7c2b17cfba3c6a895d7ce1034971b2ce3ac098f619"_ns;
+  const nsCString dohKey = "a578cd4a5c1b40b5fe7ae9290ec7329216a0871d1b8d3c874e95f619ba7d5fc9"_ns;
+  const nsCString header = "Basic dTpw"_ns;
+  const char* line = "Proxy-Authorization: Basic dTpw\r\n";
+  for (const char* type : {"http", "https"}) {
+    auto doh = [&](nsProxyInfo* aProxy) {
+      RefPtr<nsHttpConnectionInfo> ci = k.Conn(aProxy, "192.0.2.53");
+      return ci->Mutate().SetIsTrrServiceChannel(true).SetTRRMode(nsIRequest::TRR_DISABLED_MODE).Finalize();
+    };
+    // One key for the page's proxy info and the DoH server's: one entry, whichever connection info made it.
+    RefPtr<nsHttpConnectionInfo> noHeaderOneKey = doh(k.Proxy(type, "gw.test", 8080, ""_ns, 0, pageKey));
+    RefPtr<nsHttpConnectionInfo> headerOneKey = doh(k.Proxy(type, "gw.test", 8080, header, 0, pageKey));
+    EXPECT_EQ(noHeaderOneKey->HashKey(), headerOneKey->HashKey()) << type << ": one entry";
+    RefPtr<NullHttpTransaction> first = new NullHttpTransaction(noHeaderOneKey, nullptr, 0, false);
+    EXPECT_FALSE(Has(ConnectTextOf(first.get()), "Proxy-Authorization")) << type << ": the CONNECT of that entry, from the first connection info, has none";
+
+    // The keys of the engine: two entries, and the CONNECT of the entry of the DoH server carries the header.
+    RefPtr<nsHttpConnectionInfo> page = doh(k.Proxy(type, "gw.test", 8080, ""_ns, 0, pageKey));
+    RefPtr<nsHttpConnectionInfo> withHeader = doh(k.Proxy(type, "gw.test", 8080, header, 0, dohKey));
+    EXPECT_NE(page->HashKey(), withHeader->HashKey()) << type << ": two entries";
+    RefPtr<NullHttpTransaction> entry = new NullHttpTransaction(withHeader, nullptr, 0, false);
+    EXPECT_TRUE(Has(ConnectTextOf(entry.get()), line)) << type << ": the CONNECT of the entry of the DoH server carries the header";
+    // Another credential is another entry for the DoH server too.
+    RefPtr<nsHttpConnectionInfo> other = doh(k.Proxy(type, "gw.test", 8080, "Basic eDp5"_ns, 0, "0000000000000000000000000000000000000000000000000000000000000001"_ns));
+    EXPECT_NE(other->HashKey(), withHeader->HashKey()) << type;
+  }
+}
+
 // The 200: the head goes to the connection (which asks for the reset of HandleTunnelResponse), what followed it goes back to the
 // connection, and the transaction is a null one from then on: it reads nothing and closes.
 TEST(StealthTunnelSpeculation, TheAnswer200IsGivenToTheConnectionAndTheTransactionIsANullOneAfter)

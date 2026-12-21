@@ -80,8 +80,9 @@ const dohProxyInfoOfRecord = new WeakMap();
  * silent leak one navigation later.
  *
  * A record has TWO proxy infos, and `forTheDoHServer` says which: the one every channel of the session gets, and the one of the
- * DoH service channel (the request for the DoH server itself). They differ in one flag only, and only for a SOCKS record: whether
- * the proxy is handed the NAME to resolve (TRANSPARENT_PROXY_RESOLVES_HOST). The engine says, for each, by the rule it applies
+ * DoH service channel (the request for the DoH server itself). They differ in the flag of a SOCKS record (whether
+ * the proxy is handed the NAME to resolve, TRANSPARENT_PROXY_RESOLVES_HOST), and, for an http or https proxy with credentials, in the
+ * Proxy-Authorization header and in the connection isolation key (connectionIsolationKeyFor). The engine says, for each, by the rule it applies
  * everywhere (StealthRouteFor, netwerk/base/StealthRoute.h): Juggler names no server and derives no part of the road from the
  * type of the proxy or the family of the exit.
  */
@@ -146,16 +147,31 @@ function proxyAuthorizationHeaderFor(proxy, forTheDoHServer) {
 // two contexts behind one endpoint with two credentials would share a tunnel
 // (and one's DoH names would leave under the other's credentials). The digest
 // only: the credentials never reach the key, a log or a return value.
-function connectionIsolationKeyFor(proxy) {
+//
+// The proxy info of the DoH server gets a key of its own: the SHA-256 of that
+// digest, NUL and "doh", in hex. The hash key of a connection info holds the key
+// but not the Proxy-Authorization header, so a connection info of the DoH server
+// whose proxy info holds the header and one whose proxy info holds none (the
+// proxy info of a page) would sit in one entry, and a CONNECT written for the
+// entry from the connection info that has no header (DnsAndConnectSocket.cpp:709
+// and :739, a NullHttpTransaction of ent->mConnInfo) would go out without it and be
+// answered 407. With a key of its own the DoH server's connections sit in an
+// entry no connection info without the header can join, so every CONNECT of that
+// entry takes the header from the connection info of the entry
+// (StealthDohConnectAuthorization). The page sees none of it.
+function connectionIsolationKeyFor(proxy, forTheDoHServer) {
   if (PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type))
     return '';
   if (!proxy.username && !proxy.password)
     return '';
-  const bytes = new TextEncoder().encode((proxy.username || '') + '\0' + (proxy.password || ''));
-  const hasher = Cc['@mozilla.org/security/hash;1'].createInstance(Ci.nsICryptoHash);
-  hasher.init(Ci.nsICryptoHash.SHA256);
-  hasher.update(bytes, bytes.length);
-  return Array.from(hasher.finish(false), c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  const digestOf = bytes => {
+    const hasher = Cc['@mozilla.org/security/hash;1'].createInstance(Ci.nsICryptoHash);
+    hasher.init(Ci.nsICryptoHash.SHA256);
+    hasher.update(bytes, bytes.length);
+    return Array.from(hasher.finish(false), c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  };
+  const ofTheCredentials = digestOf(new TextEncoder().encode((proxy.username || '') + '\0' + (proxy.password || '')));
+  return forTheDoHServer ? digestOf(new TextEncoder().encode(ofTheCredentials + '\0doh')) : ofTheCredentials;
 }
 
 // The one flag the session sets: a SOCKS5 proxy whose road says the UDP of its exit is the one of its TCP (`exit.udp` is `whole`)
@@ -187,7 +203,7 @@ function buildProxyInfo(proxy, forTheDoHServer) {
       carriesOwnCredentials ? (proxy.username || '') : '',
       carriesOwnCredentials ? (proxy.password || '') : '',
       proxyAuthorizationHeaderFor(proxy, forTheDoHServer), /* aProxyAuthorizationHeader: the DoH request only */
-      connectionIsolationKeyFor(proxy), /* aConnectionIsolationKey */
+      connectionIsolationKeyFor(proxy, forTheDoHServer), /* aConnectionIsolationKey: its own for the DoH server's proxy info */
       udpFlagFor(proxy) | tunnelFlagFor(proxy) | nameFlagFor(proxy, forTheDoHServer), /* aFlags: the UDP flag of a SOCKS5, the tunnel flag of an http/https proxy whose road accepts the CONNECT to port 80, the name flag the engine decides for a SOCKS proxy */
       UINT32_MAX, /* aFailoverTimeout */
       null, /* failover proxy */
