@@ -1706,7 +1706,7 @@
   "added": "2026-12-21"
  },
  {
-  "test": "node:juggler/tests/the_pingsender_filter_gives_the_doh_channel_the_proxy_authorization.test.mjs",
+  "test": "node:juggler/tests/the_proxy_info_of_a_channel_follows_the_channel.test.mjs",
   "os": [
    "linux"
   ],
