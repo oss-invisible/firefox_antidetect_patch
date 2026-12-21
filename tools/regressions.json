@@ -1608,5 +1608,18 @@
   "fix": "oss-invisible/firefox_antidetect_patch@70bc015f49f5e857a21524a4db26270164e22f8a",
   "pr": "oss-invisible/firefox_antidetect_patch#148",
   "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheConnectOfATunnelOfTheSessionNamesTheHostAndThePortOfTheRecordTheConnectionInfoAdopted",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page over http:// behind an HTTP proxy, on an origin with an HTTPS record, was upgraded to https for the record (as a user at home is) but the CONNECT of the tunnel went to the port of the origin (38955, plain http), not to the host and the port of the record the connection info adopted (CloneAndAdoptHTTPSSVCRecord, nsHttpConnectionInfo.cpp:383-399; MakeConnectString used OriginPort()); the TLS failed, Page.goto gave SSL_ERROR_UNKNOWN and the page did not open (run 50700612533, network cells part 4)",
+  "fix": "oss-invisible/firefox_antidetect_patch@abc5eae7419f07e87c5429e0d2c0ed8723140e17",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50707408495",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
  }
 ]
