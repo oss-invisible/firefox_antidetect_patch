@@ -158,7 +158,10 @@ TEST(StealthWebGLPersona, AMalformedDeclarationInventsNothing)
 // the renderer the page reads is Mozilla's SanitizeRenderer of it (dom/canvas/SanitizeRenderer.cpp, kReAngleDirect3D, line 305, branch at
 // :315, which wants the ", D3D11-..." suffix; without it nothing matches and the reading is "Generic Renderer"). For
 // "Intel(R) UHD Graphics" the sanitizer's answer is "Intel(R) HD Graphics" (kIntelHD, SanitizeRenderer.cpp:209-221, no model
-// number after "Graphics"), kept with the vendor and the " Direct3D11 vs_5_0 ps_5_0" part, without the driver suffix.
+// number after "Graphics"), kept with the vendor and the " Direct3D11 vs_5_0 ps_5_0" part, without the driver suffix, and
+// closed with ")" and ", or similar": SanitizeRenderer adds that suffix to every answer (SanitizeRenderer.cpp:382,
+// `return *replacementDevice + ", or similar"`), as the retail 151 gives it for the masked and the unmasked renderer alike
+// (StealthWebGLParams.h:110-111).
 TEST(StealthWebGLPersona, ThePersonaGivesTheValuesTheThreePrefsGave)
 {
   auto restore = MakeScopeExit([] { Preferences::ClearUser(kPersonaPref); });
@@ -168,7 +171,7 @@ TEST(StealthWebGLPersona, ThePersonaGivesTheValuesTheThreePrefsGave)
                           "int_params=3379|16384"_ns);
   Maybe<std::string> answer;
   ASSERT_TRUE(StealthWebGLRendererOverride(answer));
-  EXPECT_EQ(*answer, "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0)");
+  EXPECT_EQ(*answer, "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar");
   answer.reset();
   ASSERT_TRUE(StealthWebGLUnmaskedVendorOverride(answer));
   EXPECT_EQ(*answer, "Google Inc. (Intel)");
