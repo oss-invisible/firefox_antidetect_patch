@@ -279,7 +279,7 @@ index b3d05f1bb29708f3d3b5b69c9f7a5e61c421a14b..2774c7b3557244313e1e5776b25224f5
    if (mTrrService) {
      *aMode = mTrrService->Mode();
 diff --git a/netwerk/dns/nsHostResolver.cpp b/netwerk/dns/nsHostResolver.cpp
-index 6ce08c2b016e757f30402b325dd615c332abd76f..c9b8cded189055f6ed11f5c01d4316ea7e39be3f 100644
+index 6ce08c2b016e757f30402b325dd615c332abd76f..d591d2a384c986f23563641344ad72dae18ed317 100644
 --- a/netwerk/dns/nsHostResolver.cpp
 +++ b/netwerk/dns/nsHostResolver.cpp
 @@ -49,6 +49,8 @@
@@ -319,7 +319,7 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..c9b8cded189055f6ed11f5c01d4316ea
  bool nsHostResolver::MaybeRetryTRRLookup(
      AddrHostRecord* aAddrRec, nsresult aFirstAttemptStatus,
      TRRSkippedReason aFirstAttemptSkipReason, nsresult aChannelStatus) {
-+  if (StealthSessionRetryTRR(aAddrRec->mEffectiveTRRMode, aAddrRec->mTrrServer, aAddrRec->originSuffix, aAddrRec->mTrrAttempts, aAddrRec->af, aAddrRec->mTRRQuery, aFirstAttemptStatus, aChannelStatus)) return DoRetryTRR(aAddrRec);  // STEALTH-HOOK(network/doh)
++  if (auto done = StealthSessionRetryTRR(aAddrRec->mEffectiveTRRMode, aAddrRec->mTrrServer, aAddrRec->originSuffix, aAddrRec->mTrrAttempts, aAddrRec->af, aAddrRec->mTRRQuery, aFirstAttemptStatus, aChannelStatus, [&]() MOZ_REQUIRES(mQueue.mLock) { return DoRetryTRR(aAddrRec); })) return *done;  // STEALTH-HOOK(network/doh)
    if (NS_FAILED(aFirstAttemptStatus) &&
        (aChannelStatus == NS_ERROR_PROXY_UNAUTHORIZED ||
         aChannelStatus == NS_ERROR_PROXY_AUTHENTICATION_FAILED) &&
