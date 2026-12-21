@@ -34,15 +34,10 @@ const URL_OF = {
   'resource://gre/modules/backgroundtasks/StealthPingsenderRoute.sys.mjs': 'route',
 };
 
-// The constants of nsIProxyInfo, read from the IDL itself: the test follows the number Mozilla gives, not a copy of it.
-const idl = read('netwerk/base/nsIProxyInfo.idl');
-function constant(name) {
-  const m = idl.match(new RegExp(`const\\s+unsigned\\s+(?:short|long)\\s+${name}\\s*=\\s*([^;]+);`));
-  assert.ok(m, `${name} is declared in nsIProxyInfo.idl`);
-  const shift = m[1].trim().match(/^1\s*<<\s*(\d+)$/);
-  return shift ? 1 << Number(shift[1]) : Number(m[1].trim());
-}
-const TRANSPARENT_PROXY_RESOLVES_HOST = constant('TRANSPARENT_PROXY_RESOLVES_HOST');
+// The constant of nsIProxyInfo this test stubs, written here with its source: netwerk/base/nsIProxyInfo.idl of Mozilla (tag
+// FIREFOX_159_0_RELEASE), `const unsigned short TRANSPARENT_PROXY_RESOLVES_HOST = 1 << 0;`. A file of Mozilla is not in the tree a test of the
+// series runs on, so the test carries the number and says where it comes from.
+const TRANSPARENT_PROXY_RESOLVES_HOST = 1 << 0;
 const FLAGS = 7; // aFlags in newProxyInfoWithAuth
 
 // The text of a module turned into a function body: imports become lookups in `modules`, `export` is dropped, the exported names are
