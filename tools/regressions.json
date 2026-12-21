@@ -1662,9 +1662,23 @@
   "os": [
    "linux"
   ],
+  "why_os": "on Windows the suite exited without a report, because the run did not have STEALTHFOX_WINDOWS_VERSION, so the red on the old code could not be read there; the gate now gives the suite that variable on Windows (scale-D), and the row names Linux, where the red on the old code was read",
   "defect": "the fullscreen window at 150% on a 2560x1440 screen was declared 2561x1440 (RoundedToInt of the CSS screen 1707x960 times the nominal scale 1.5); the device screen is 2560x1440, which the declaration now hands over (StealthDeclaredWindowDimensionsNow reads the declared device screen rect). Old code of the red run: source 48afe0e961b (e77/scale-d-red-on-old 27ef892450e, the two tests on top of it), series latitude/e77-scale-d-red-on-old b084c005acc8, which does not contain bc422d0e6ef4",
   "fix": "oss-invisible/firefox_antidetect_patch@bc422d0e6ef4b5f9a16b587c45b0e8d97d668059",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50701999738",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "gtest:StealthTRRWarm.TheConfirmationOfAContextWhoseDoHAnswersWithAnyRcodeIsConfirmed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the confirmation of a context whose DoH answers with a DNS rcode other than success (NXDOMAIN, SERVFAIL or another rcode, NODATA, NXDOMAIN with an extended error of hard failure) was not confirmed: StealthConfirmationStepAfter gave kNotConfirmed instead of kConfirmed for the reasons NXDOMAIN, RCODE_FAIL and NO_ANSWERS, so doh-none was written for a DoH that answered; a DNS answer of any rcode is an answer of the DoH, and only a mute DoH is not confirmed (TRR.cpp:680-691). Old code of the red run: source 25abbc6fd52 (old code plus only the new gtest), series latitude/e77-doh-confirm-nxdomain-red-on-old 6976ef7df1fd2b72f3e3c02a24636dcc6997dbb3; the 8 assertions of the gtest at TestStealthTRRWarm.cpp:944 fail on Linux and Windows",
+  "fix": "oss-invisible/firefox_antidetect_patch@3194cf30726997064b6af861af6619989fdf806f",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50718608156",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#146",
   "added": "2026-12-21"
