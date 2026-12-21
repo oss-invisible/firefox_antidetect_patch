@@ -97,7 +97,7 @@ const { roadEntry } = loadTrrPrefs();
 // `whole`, anything else is `none`.
 const roadOf = ({ v4, v6, udp, forms } = {}) => ({
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted', ...forms },
-  exit: { v4: v4 !== false, v6: v6 === true || v4 === false, udp: udp === 'coherent' ? 'whole' : 'none' },
+  exit: { v4: v4 !== false, v6: v6 === true || v4 === false ? '2001:db8::1' : null, udp: udp === 'coherent' ? 'whole' : 'none' },
 });
 const withRoad = (record, extra) => {
   const { v4, v6, udp, forms, ...rest } = extra;
@@ -127,6 +127,8 @@ function session({ engine = 'present' } = {}) {
     observeContextExit() { return Promise.resolve(false); },
     declareLaunchUdpRoad() { return Promise.resolve(true); },
     declareContextUdpRoad() { return Promise.resolve(true); },
+    warmTheDoHOfAContext() {},
+    confirmTheDoHOfAContext() { return Promise.resolve(true); },
   });
   const routeScope = {
     Math, TextEncoder, btoa, String, Array,
@@ -136,16 +138,17 @@ function session({ engine = 'present' } = {}) {
       }) },
       '@mozilla.org/security/hash;1': { createInstance: () => ({ init() {}, update() {}, finish: () => '' }) },
     },
-    Ci: { nsIProxyInfo, nsICryptoHash: { SHA256: 3 }, nsIInterfaceRequestor: {}, nsIAuthPrompt2: {}, nsICancelable: {} },
+    Ci: { nsIProxyInfo, nsIHttpChannelInternal: HttpChannelInternal, nsICryptoHash: { SHA256: 3 }, nsIInterfaceRequestor: {}, nsIAuthPrompt2: {}, nsICancelable: {} },
     ChromeUtils: { generateQI: () => ({}) },
   };
   giveTheEngine(routeScope, { service, missing: engine === 'missing' });
-  const route = load('SessionRoute.js', routeScope, ['newProxyInfoFor', 'proxyForHost', 'deriveRoad']);
+  const route = load('SessionRoute.js', routeScope, ['newProxyInfoFor', 'proxyInfoForChannel', 'proxyForHost', 'deriveRoad']);
   let registry = null;
   let nextUserContextId = 20;
   const modules = {
     Helper,
     newProxyInfoFor: route.newProxyInfoFor,
+    proxyInfoForChannel: route.proxyInfoForChannel,
     proxyForHost: route.proxyForHost,
     deriveRoad() {},
     GoneContexts: load('GoneContexts.js', {}, ['GoneContexts']).GoneContexts,
@@ -459,7 +462,10 @@ test('the filter names no server and reads no pref: the channel says whether it 
   const proxyInfo = registry.slice(registry.indexOf('  getProxyInfo('), registry.indexOf('\n  }\n', registry.indexOf('  getProxyInfo(')));
   assert.match(proxyInfo, /this\.proxyFor\(channel\.URI\.host, userContextIdOf\(channel\)\)/, 'the filter reads the context from the same function');
   const observer = read('NetworkObserver.js');
-  assert.match(observer, /const forTheDoHServer = channel instanceof Ci\.nsIHttpChannelInternal && channel\.isTRRServiceChannel;\n\s+proxyFilter\.onProxyFilterResult\(newProxyInfoFor\(proxy, forTheDoHServer\)\);/);
+  // The rule lives in SessionRoute.js only (proxyInfoForChannel), and the browser's filter and the pingsender task's filter both ask it.
+  assert.match(observer, /proxyFilter\.onProxyFilterResult\(proxyInfoForChannel\(proxy, channel\)\);/);
+  assert.doesNotMatch(observer, /isTRRServiceChannel/, 'NetworkObserver.js: the rule is not written twice');
+  assert.equal((read('SessionRoute.js').match(/channel\.isTRRServiceChannel/g) || []).length, 1, 'SessionRoute.js: the rule is written once');
   assert.doesNotMatch(observer, /newProxyInfoForTheName|dohNameGoesToTheExit/);
   for (const file of ['NetworkObserver.js', 'SessionRoute.js', 'TargetRegistry.js']) {
     assert.doesNotMatch(read(file), /network\.trr\.(uri|bootstrapAddr)/, file);

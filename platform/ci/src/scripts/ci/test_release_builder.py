@@ -276,7 +276,7 @@ def group_no_fallback(doc, jobs, build, steps) -> list:
     out.append(("no fallback: the build is not run when a py-deps job it needs failed: nothing swallows it, so the matrix does not run at all",
                 "continue-on-error" not in build and build["needs"] == ["plan", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe"]
                 and build["if"] == red_on_old.BUILD_IF))
-    out.append(("py-deps: skipped in a reused build and run after the checks and the guard (or skipped ones in red-on-old), whatever attempt of the run this is",
+    out.append(("py-deps: skipped in a reused build and run after the guard, beside the checks (or a skipped guard in red-on-old), whatever attempt of the run this is",
                 all(jobs[n]["if"] == red_on_old.PY_DEPS_IF and "run_attempt" not in jobs[n]["if"] for n in ("py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe"))))
     gate = jobs["gate"]
     out.append(("gates and tests on GitHub: nothing else runs on a label of ours",
@@ -465,7 +465,7 @@ def group_pull_requests(doc, jobs, build, steps) -> list:
                 and jobs_of_pull_requests({"x.yml": {"on": ["pull_request"], "jobs": {"c": {"uses": "o/r/.github/workflows/y.yml@main"}}}}) == ["x.yml:c:o/r/.github/workflows/y.yml@main"]))
     out.append(("pull requests: the jobs of checks.yml, called by series.yml, are held to it, and so is release.yml's call of it (a candidate: no pull request starts release.yml)",
                 "checks.yml" in live and live["series.yml"]["jobs"]["checks"]["uses"] == "./.github/workflows/checks.yml"
-                and set(live["checks.yml"]["jobs"]) == {"py-deps-tools", "core-ref", "py-deps-core", "rules", "regressions-prove-linux", "regressions-prove-windows", "churn", "range-diff", "rebuilds", "noreply-identity", "tree"}
+                and set(live["checks.yml"]["jobs"]) == {"py-deps-tools", "core-ref", "py-deps-core", "rules", "regressions-prove-linux", "regressions-prove-windows", "churn", "range-diff", "rebuilds", "noreply-identity", "tree", "main-titles", "floors"}
                 and all(HOSTED.match(j["runs-on"]) or (j["runs-on"] == "${{ matrix.os }}" and all(HOSTED.match(l) for l in j["strategy"]["matrix"]["os"]))
                         for j in live["checks.yml"]["jobs"].values() if "uses" not in j)
                 and all(j["uses"] == "./.github/workflows/py-deps.yml" and all(HOSTED.match(r) for r in json.loads(j["with"].get("runners", '["ubuntu-24.04"]'))) for j in live["checks.yml"]["jobs"].values() if "uses" in j)
@@ -760,7 +760,7 @@ def group_leg_python(doc, jobs, build, steps) -> list:
     out.append(("leg python: the packages come from three py-deps.yml calls (core, mach, lavapipe: Ubuntu 24.04, Python 3.11), skipped alike, and the build job needs all three",
                 all(name in jobs and jobs[name].get("uses") == "./.github/workflows/py-deps.yml" and jobs[name].get("if") == condition
                     and jobs[name]["with"]["lock"] == lock and jobs[name]["with"]["name"] == artifact and jobs[name]["with"]["python"] == "3.11"
-                    and "runners" not in jobs[name]["with"] and jobs[name]["needs"] == ["plan", "checks", "still-head"]
+                    and "runners" not in jobs[name]["with"] and jobs[name]["needs"] == ["plan", "still-head"]
                     for name, (lock, artifact) in deps.items())
                 and jobs["py-deps-build-core"]["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}"
                 and all("core_ref" not in jobs[n]["with"] for n in ("py-deps-build-mach", "py-deps-build-lavapipe"))

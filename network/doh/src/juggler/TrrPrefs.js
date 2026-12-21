@@ -24,8 +24,10 @@
  *     key   = "*" | the userContextId, decimal
  *     token = http | socks4 | socks5      the TYPE of the proxy, at most one per entry
  *           | name | address | port80     the forms the proxy accepts
- *           | v4 | v6                     the families of the exit
+ *           | v4                         the exit has IPv4
+ *           | v6:<address>               the exit has IPv6, and this is its address
  *           | udp                         the UDP of the exit is the one of its TCP
+ *           | doh-none                    the DoH of the road did not answer its confirmation
  *
  * `*` is the road of the browser (the launch), every context without a proxy of
  * its own takes it; a decimal id is the road of a context with a proxy of its
@@ -33,13 +35,21 @@
  * WITHOUT a type is the direct line (Browser.setNoBrowserProxy). The type comes
  * from the proxy (http and https: http; socks: socks5; socks4: socks4); the forms
  * come from `road.forms` (a token for `accepted`, none for `refused` and
- * `unmeasured`); `v4` and `v6` from `road.exit`, `udp` when `road.exit.udp` is
- * `whole`. A typed entry with no form token (every form `refused` or
+ * `unmeasured`); `v4` and `v6:<address>` from `road.exit` (`v6` is the address
+ * the core measured, or null for an exit with no IPv6: no token), `udp` when
+ * `road.exit.udp` is `whole`. A typed entry with no form token (every form `refused` or
  * `unmeasured`) is valid: it is the road nothing was measured on, and the
  * engine sends the NAME to the proxy, as the retail Firefox does. Only an entry
  * with no family is refused. The order is fixed (`*` first, then the ids
- * ascending; in an entry: type, name, address, port80, v4, v6, udp), so equal
+ * ascending; in an entry: type, name, address, port80, v4, v6, udp, doh-none), so equal
  * states give equal strings.
+ * `doh-none` is the one token that is not a fact of the road the client measured: it is the outcome of the confirmation of the
+ * DoH of THAT road (nsIJugglerExitReflex.confirmTheDoHOfAContext, as Mozilla confirms its DoH in mode 2), written when the DoH
+ * did not answer. At most once per entry, last, and only on an entry with a type (on the direct line it is not written: no proxy,
+ * no DoH through it). No token is "confirmed", "not applicable" or "not yet tried": the state of before, byte for byte. The
+ * token belongs to the road, so it goes when the road changes (a new proxy, no proxy), and it stays with the entry of a context
+ * that ended (GoneContexts keeps its road). The caller carries it: `browserDoH` for the entry `*`, the `doh` field of each context
+ * ({userContextId, proxy, doh}), each `undefined` or `'none'`; the engine reads the entry and decides for the road with the name.
  * An entry exists for the browser once a command decided its road, and for every
  * context with a proxy of its own, live or ended (GoneContexts keeps the record
  * of an ended context, and its entry stays). No entry at all: the pref has no
@@ -131,9 +141,12 @@ const TYPE_TOKENS = { http: 'http', https: 'http', socks: 'socks5', socks4: 'soc
 /**
  * The entry of one road, without its key: the tokens in the fixed order. `proxy`
  * is the proxy record of the road, null for the direct line; `road` is the road
- * of the protocol (forms, exit).
+ * of the protocol (forms, exit). `doh` is the outcome of the confirmation of the
+ * DoH of the road: 'none' (it did not answer) writes the last token, `doh-none`,
+ * for a road with a proxy; anything else, or the direct line, writes no token and
+ * the text is the one there was before the argument existed.
  */
-export function roadEntry(proxy, road) {
+export function roadEntry(proxy, road, doh) {
   const tokens = [];
   if (proxy) {
     const type = TYPE_TOKENS[proxy.type];
@@ -149,10 +162,12 @@ export function roadEntry(proxy, road) {
     tokens.push('port80');
   if (road.exit.v4)
     tokens.push('v4');
-  if (road.exit.v6)
-    tokens.push('v6');
+  if (typeof road.exit.v6 === 'string')
+    tokens.push(`v6:${road.exit.v6}`);
   if (road.exit.udp === 'whole')
     tokens.push('udp');
+  if (proxy && doh === 'none')
+    tokens.push('doh-none');
   return tokens.join(',');
 }
 
@@ -160,17 +175,18 @@ export function roadEntry(proxy, road) {
  * The value of the roads pref: the entry `*` of the browser once its road is
  * known (`browserRoad`; `browserProxy` is its proxy, null for the direct line),
  * then one entry per context with a proxy of its own, ascending, once each.
- * `contexts` is any iterable of {userContextId, proxy}, the proxy carrying its
- * `road`. Empty string: no entry.
+ * `contexts` is any iterable of {userContextId, proxy, doh}, the proxy carrying its
+ * `road`, `doh` the outcome of the confirmation of its DoH (`undefined` or 'none');
+ * `browserDoH` is the same for the browser. Empty string: no entry.
  */
-export function roadsFor(browserProxy, browserRoad, contexts) {
+export function roadsFor(browserProxy, browserRoad, contexts, browserDoH) {
   const entries = new Map();
   for (const context of contexts) {
     if (context && context.proxy && !entries.has(context.userContextId))
-      entries.set(context.userContextId, roadEntry(context.proxy, context.proxy.road));
+      entries.set(context.userContextId, roadEntry(context.proxy, context.proxy.road, context.doh));
   }
   const ids = [...entries.keys()].sort((a, b) => a - b);
-  return (browserRoad ? [`*=${roadEntry(browserProxy, browserRoad)}`] : [])
+  return (browserRoad ? [`*=${roadEntry(browserProxy, browserRoad, browserDoH)}`] : [])
       .concat(ids.map(id => `${id}=${entries.get(id)}`))
       .join(';');
 }
@@ -183,8 +199,8 @@ export function roadsFor(browserProxy, browserRoad, contexts) {
  * are written (exclude-etc-hosts, excluded-domains, roads last), and empty with
  * no proxy.
  */
-export function trrStateFor(browserProxy, browserRoad, contexts) {
-  const roads = roadsFor(browserProxy, browserRoad, contexts);
+export function trrStateFor(browserProxy, browserRoad, contexts, browserDoH) {
+  const roads = roadsFor(browserProxy, browserRoad, contexts, browserDoH);
   const present = [browserProxy, ...[...contexts].map(context => context && context.proxy)].filter(Boolean);
   if (!present.length)
     return { proxied: false, roads, writes: [] };
@@ -256,16 +272,18 @@ function providerDeclared(prefs) {
  * Brings the prefs to the state of the registry: `browserProxy` (the
  * browser-wide record or null), `browserRoad` (its road, null before the first
  * command) and `contexts` (iterable of {userContextId, proxy}, one per context
- * with a proxy, live or ended). Idempotent. Throws when a pref cannot be
- * written; the three prefs are then back at their values before the call, and
- * the caller refuses the command that changed the set.
+ * with a proxy, live or ended), each with its `doh`; `browserDoH` is the one of
+ * the browser (see the grammar on top: both are the token `doh-none` of an entry).
+ * Idempotent. Throws when a pref cannot be written; the three prefs are then back
+ * at their values before the call, and the caller refuses the command that changed
+ * the set.
  */
-export function syncTrrPrefs(browserProxy, browserRoad, contexts, prefs = Services.prefs) {
+export function syncTrrPrefs(browserProxy, browserRoad, contexts, prefs = Services.prefs, browserDoH = undefined) {
   // A mode 3 left by an earlier version of the engine: see the note on top.
   if (providerDeclared(prefs) && prefs.prefHasUserValue(MODE_PREF) &&
       prefs.getIntPref(MODE_PREF) === LEGACY_MODE)
     prefs.clearUserPref(MODE_PREF);
-  const { proxied, roads, writes } = trrStateFor(browserProxy, browserRoad, contexts);
+  const { proxied, roads, writes } = trrStateFor(browserProxy, browserRoad, contexts, browserDoH);
   // The provider is the core's declaration. Without it DoH resolves nothing.
   if (proxied && !providerDeclared(prefs))
     throw new Error('DoH needs a resolver: network.trr.uri is empty, and the core declares it in the profile');

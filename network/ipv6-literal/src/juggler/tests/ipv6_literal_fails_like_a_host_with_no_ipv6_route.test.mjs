@@ -301,8 +301,8 @@ test('the fact of the exit is read by one file, from the roads of the registry a
   // The own road is read in one place and in two statements: the road (from a value of the roads, or from the declared pref), then the flag
   // of the own entry that this read wrote. The order of the arguments of one call is unspecified (clang-cl evaluates them from the right),
   // so the flag is never read as an argument beside the call that writes it.
-  const ownOf = body(impl, 'Maybe<StealthRoad> StealthOwnProxyRoadOf(uint32_t aUserContextId,');
-  assert.match(ownOf, /bool own = false;\s+const Maybe<StealthRoad> found =\s+aRoads \? StealthRoadFrom\(\*aRoads, aUserContextId, &own\)\s+: StealthRoadOf\(aUserContextId, &own\);\s+return StealthOwnProxyRoad\(found, own\);/);
+  const ownOf = body(impl, 'Maybe<StealthRoad> StealthOwnProxyRoadOf(');
+  assert.match(ownOf, /bool own = false;\s+const Maybe<StealthRoad> found =\s+aRoads \? StealthRoadFrom\(\*aRoads, aUserContextId, &own, nullptr,\s+aBrowserWide\)\s+: StealthRoadOf\(aUserContextId, &own, nullptr, aBrowserWide\);\s+return StealthOwnProxyRoad\(found, own\);/);
   assert.equal((impl.match(/StealthRoad(From|Of)\(/g) || []).length, 2);
   assert.doesNotMatch(impl, /StealthOwnProxyRoad\(\s*StealthRoad(From|Of)\(/);
   // The facts of the families call it: the value of the roads and the launch's answer, or the declared roads and the launch's own fact.
@@ -353,7 +353,7 @@ test('the order of the answer of a lookup of the session is made where the answe
   assert.equal((family.match(/raw\.family == AF_INET\b/g) || []).length, 1);
   assert.doesNotMatch(read('netwerk/protocol/http/StealthConnectTarget.cpp'), /raw\.family == AF_INET\b/);
   assert.doesNotMatch(impl, /raw\.family == AF_INET\b/);
-  assert.match(read('netwerk/protocol/http/StealthConnectTarget.cpp'), /StealthNextAddrOfTheExit\(aRecord, 0, aExitHasIPv4, aExitHasIPv6, &addr\)/);
+  assert.match(read('netwerk/protocol/http/StealthConnectTarget.cpp'), /StealthNextAddrOfTheExit\(record\.get\(\), 0, aExitHasIPv4, aExitHasIPv6, &addr\)/);
   assert.match(body(family, 'nsresult StealthNextAddrOfTheExit('), /StealthExitHasFamilyOf\(addr, aExitHasIPv4, aExitHasIPv6\)/);
   assert.match(body(family, 'bool StealthExitFamilyFirst('), /StealthExitHasFamilyOf\(addr, aExitHasIPv4, aExitHasIPv6\)/);
   // The header of the rule does not include DNS.h (it comes after the nICEr headers in StealthExitReflex.cpp).

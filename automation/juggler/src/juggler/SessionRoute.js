@@ -49,8 +49,11 @@
  *
  * One request has no such channel: the DoH request. TRRServiceChannel has no
  * auth provider, so its 407 would never be answered; it sends the
- * Proxy-Authorization of the nsIProxyInfo up front instead. So an HTTP proxy
- * with credentials also carries that header (see proxyAuthorizationHeaderFor).
+ * Proxy-Authorization of the nsIProxyInfo up front instead. So the proxy info of
+ * the DoH request, and only that one, carries the header (see
+ * proxyAuthorizationHeaderFor). A page gets none: its channel makes the first
+ * request with no credentials, takes the 407 and answers the scheme the proxy
+ * offers, as the retail Firefox does.
  */
 const PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS = new Set(['socks', 'socks4']);
 
@@ -77,8 +80,9 @@ const dohProxyInfoOfRecord = new WeakMap();
  * silent leak one navigation later.
  *
  * A record has TWO proxy infos, and `forTheDoHServer` says which: the one every channel of the session gets, and the one of the
- * DoH service channel (the request for the DoH server itself). They differ in one flag only, and only for a SOCKS record: whether
- * the proxy is handed the NAME to resolve (TRANSPARENT_PROXY_RESOLVES_HOST). The engine says, for each, by the rule it applies
+ * DoH service channel (the request for the DoH server itself). They differ in the flag of a SOCKS record (whether
+ * the proxy is handed the NAME to resolve, TRANSPARENT_PROXY_RESOLVES_HOST), and, for an http or https proxy with credentials, in the
+ * Proxy-Authorization header and in the connection isolation key (connectionIsolationKeyFor). The engine says, for each, by the rule it applies
  * everywhere (StealthRouteFor, netwerk/base/StealthRoute.h): Juggler names no server and derives no part of the road from the
  * type of the proxy or the family of the exit.
  */
@@ -121,11 +125,15 @@ function nameFlagFor(proxy, forTheDoHServer) {
   return goes === true ? Ci.nsIProxyInfo.TRANSPARENT_PROXY_RESOLVES_HOST : 0;
 }
 
-// The preemptive Proxy-Authorization of an http/https proxy with credentials:
-// Basic over the UTF-8 bytes of user:pass. Empty for SOCKS (its credentials
-// travel in the handshake) and for a proxy with no credentials.
-function proxyAuthorizationHeaderFor(proxy) {
-  if (PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type))
+// The preemptive Proxy-Authorization of the DoH request through an http/https proxy with credentials:
+// Basic over the UTF-8 bytes of user:pass. Empty for every other request: Mozilla applies the header
+// of a proxy info to the channel of a page before its first request when the proxy is of type https
+// (nsHttpChannelAuthProvider::SetAuthorizationHeader), so a page would send Basic before the proxy
+// has said which scheme it offers, and the retail sends nothing there and answers the 407 with the
+// scheme offered. Empty also for SOCKS (its credentials travel in the handshake) and for a proxy with
+// no credentials.
+function proxyAuthorizationHeaderFor(proxy, forTheDoHServer) {
+  if (!forTheDoHServer || PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type))
     return '';
   if (!proxy.username && !proxy.password)
     return '';
@@ -139,16 +147,31 @@ function proxyAuthorizationHeaderFor(proxy) {
 // two contexts behind one endpoint with two credentials would share a tunnel
 // (and one's DoH names would leave under the other's credentials). The digest
 // only: the credentials never reach the key, a log or a return value.
-function connectionIsolationKeyFor(proxy) {
+//
+// The proxy info of the DoH server gets a key of its own: the SHA-256 of that
+// digest, NUL and "doh", in hex. The hash key of a connection info holds the key
+// but not the Proxy-Authorization header, so a connection info of the DoH server
+// whose proxy info holds the header and one whose proxy info holds none (the
+// proxy info of a page) would sit in one entry, and a CONNECT written for the
+// entry from the connection info that has no header (DnsAndConnectSocket.cpp:709
+// and :739, a NullHttpTransaction of ent->mConnInfo) would go out without it and be
+// answered 407. With a key of its own the DoH server's connections sit in an
+// entry no connection info without the header can join, so every CONNECT of that
+// entry takes the header from the connection info of the entry
+// (StealthDohConnectAuthorization). The page sees none of it.
+function connectionIsolationKeyFor(proxy, forTheDoHServer) {
   if (PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type))
     return '';
   if (!proxy.username && !proxy.password)
     return '';
-  const bytes = new TextEncoder().encode((proxy.username || '') + '\0' + (proxy.password || ''));
-  const hasher = Cc['@mozilla.org/security/hash;1'].createInstance(Ci.nsICryptoHash);
-  hasher.init(Ci.nsICryptoHash.SHA256);
-  hasher.update(bytes, bytes.length);
-  return Array.from(hasher.finish(false), c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  const digestOf = bytes => {
+    const hasher = Cc['@mozilla.org/security/hash;1'].createInstance(Ci.nsICryptoHash);
+    hasher.init(Ci.nsICryptoHash.SHA256);
+    hasher.update(bytes, bytes.length);
+    return Array.from(hasher.finish(false), c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  };
+  const ofTheCredentials = digestOf(new TextEncoder().encode((proxy.username || '') + '\0' + (proxy.password || '')));
+  return forTheDoHServer ? digestOf(new TextEncoder().encode(ofTheCredentials + '\0doh')) : ofTheCredentials;
 }
 
 // The one flag the session sets: a SOCKS5 proxy whose road says the UDP of its exit is the one of its TCP (`exit.udp` is `whole`)
@@ -158,13 +181,16 @@ function udpFlagFor(proxy) {
   return proxy.type === 'socks' && proxy.road.exit.udp === 'whole' ? Ci.nsIProxyInfo.CARRIES_COHERENT_UDP : 0;
 }
 
-// An http or https proxy of the session gets a tunnel for every request, a plain-text http:// one too (ALWAYS_TUNNEL_VIA_PROXY, which
-// necko turns into RESOLVE_ALWAYS_TUNNEL and the connection info into a CONNECT). The browser resolves the name itself (DoH) and asks the
-// proxy for a tunnel to the address it chose, as it connects to the exit of a direct user; the site sees the bytes of the browser and not
-// the absolute-URI GET of a proxy that resolves the name itself. A proxy that refuses the CONNECT to port 80 ends the request with the
-// proxy's error, and nothing falls back to the absolute-URI GET. SOCKS tunnels by nature and takes no flag.
+// An http or https proxy of the session gets the tunnel flag (ALWAYS_TUNNEL_VIA_PROXY, which necko turns into RESOLVE_ALWAYS_TUNNEL and
+// the connection info into a CONNECT) for a plain-text http:// request only where its road says the proxy accepts the CONNECT to port 80
+// (`forms.port_80` is `accepted`, the rule that writes the `port80` token of the roads pref, TrrPrefs.js roadEntry). Anywhere else (the
+// form refused or not measured, no `forms`, no road) there is no flag, and necko sends the GET in the absolute form of Mozilla, as the
+// retail does, so a proxy that refuses the CONNECT outside port 443 serves the page. Requests to https:// are tunnels whatever the flag
+// says. SOCKS tunnels by nature and takes no flag.
 function tunnelFlagFor(proxy) {
-  return proxy.type === 'http' || proxy.type === 'https' ? Ci.nsIProxyInfo.ALWAYS_TUNNEL_VIA_PROXY : 0;
+  if (proxy.type !== 'http' && proxy.type !== 'https')
+    return 0;
+  return proxy.road?.forms?.port_80 === 'accepted' ? Ci.nsIProxyInfo.ALWAYS_TUNNEL_VIA_PROXY : 0;
 }
 
 function buildProxyInfo(proxy, forTheDoHServer) {
@@ -176,9 +202,9 @@ function buildProxyInfo(proxy, forTheDoHServer) {
       proxy.port,
       carriesOwnCredentials ? (proxy.username || '') : '',
       carriesOwnCredentials ? (proxy.password || '') : '',
-      proxyAuthorizationHeaderFor(proxy), /* aProxyAuthorizationHeader */
-      connectionIsolationKeyFor(proxy), /* aConnectionIsolationKey */
-      udpFlagFor(proxy) | tunnelFlagFor(proxy) | nameFlagFor(proxy, forTheDoHServer), /* aFlags: the UDP flag of a SOCKS5, the tunnel flag of an http/https proxy, the name flag the engine decides for a SOCKS proxy */
+      proxyAuthorizationHeaderFor(proxy, forTheDoHServer), /* aProxyAuthorizationHeader: the DoH request only */
+      connectionIsolationKeyFor(proxy, forTheDoHServer), /* aConnectionIsolationKey: its own for the DoH server's proxy info */
+      udpFlagFor(proxy) | tunnelFlagFor(proxy) | nameFlagFor(proxy, forTheDoHServer), /* aFlags: the UDP flag of a SOCKS5, the tunnel flag of an http/https proxy whose road accepts the CONNECT to port 80, the name flag the engine decides for a SOCKS proxy */
       UINT32_MAX, /* aFailoverTimeout */
       null, /* failover proxy */
   );
@@ -187,15 +213,61 @@ function buildProxyInfo(proxy, forTheDoHServer) {
 /**
  * Whether `road` is a road the engine accepts, and the throw that refuses the command that brought it when it is not: the same
  * rule as the reader of the roads pref (StealthRoadFrom, netwerk/base/StealthRoute.h), so the pref never carries an entry that
- * reader calls malformed. A road has at least one family (`exit.v4` or `exit.v6`) and nothing else is asked: a road of a proxy
- * whose forms are all `unmeasured` (or `refused`, which the wire need not tell apart) is the road nothing was measured on, it is
- * valid, and the engine sends the NAME to the proxy, as the retail Firefox does. The forms of the direct line count for nothing.
+ * reader calls malformed. A road has at least one family (`exit.v4`, or `exit.v6` as the address of the exit) and nothing else is
+ * asked: a road of a proxy whose forms are all `unmeasured` (or `refused`, which the wire need not tell apart) is the road nothing
+ * was measured on, it is valid, and the engine sends the NAME to the proxy, as the retail Firefox does. The forms of the direct
+ * line count for nothing. `exit.v6` is null or the IPv6 address of the exit (isTheIPv6AddressOfTheExit).
  */
 function assertRoad(road) {
   if (!road || !road.forms || !road.exit)
     throw new Error('the road is missing');
-  if (!road.exit.v4 && !road.exit.v6)
+  if (road.exit.v6 !== null && !isTheIPv6AddressOfTheExit(road.exit.v6))
+    throw new Error('the IPv6 of the exit is not the address of an exit: it is neither null nor an IPv6 address that is not the unspecified one, the loopback nor an IPv4-mapped one');
+  if (!road.exit.v4 && road.exit.v6 === null)
     throw new Error('a road with no family: the exit has neither IPv4 nor IPv6');
+}
+
+/**
+ * The rule of the address of an exit that the reader of the roads pref applies to the token `v6:<address>` (StealthRoadParseV6Address,
+ * netwerk/base/StealthRoute.cpp), written the same here so a road that passes assertRoad is an entry that reader reads: an IPv6
+ * address in text (hex digits, ":" and a dotted IPv4 tail), at most one "::", eight groups, which is not the unspecified address,
+ * the loopback nor an IPv4-mapped one. A text that is not a string is not one.
+ */
+function isTheIPv6AddressOfTheExit(text) {
+  if (typeof text !== 'string' || !/^[0-9a-fA-F:.]+$/.test(text))
+    return false;
+  const sides = text.split('::');
+  if (sides.length > 2)
+    return false;
+  const groupsOf = side => side === '' ? [] : side.split(':');
+  const head = groupsOf(sides[0]);
+  const tail = sides.length === 2 ? groupsOf(sides[1]) : [];
+  // The dotted IPv4 tail stands for the last two groups.
+  const last = sides.length === 2 ? tail : head;
+  if (last.length && last[last.length - 1].includes('.')) {
+    const octets = last.pop().split('.');
+    if (octets.length !== 4 || !octets.every(o => /^[0-9]{1,3}$/.test(o) && Number(o) <= 255))
+      return false;
+    last.push(((Number(octets[0]) << 8) | Number(octets[1])).toString(16), ((Number(octets[2]) << 8) | Number(octets[3])).toString(16));
+  }
+  const given = head.concat(tail);
+  if (!given.every(g => /^[0-9a-fA-F]{1,4}$/.test(g)))
+    return false;
+  // "::" stands for at least one group of zeros.
+  if (sides.length === 2 ? given.length > 7 : given.length !== 8)
+    return false;
+  const groups = sides.length === 2
+    ? head.concat(new Array(8 - given.length).fill('0'), tail)
+    : head;
+  const value = groups.map(g => parseInt(g, 16));
+  const zeros = n => value.slice(0, n).every(v => v === 0);
+  if (zeros(8))
+    return false;  // the unspecified address
+  if (zeros(7) && value[7] === 1)
+    return false;  // the loopback
+  if (zeros(5) && value[5] === 0xffff)
+    return false;  // an IPv4-mapped address
+  return true;
 }
 
 /**
@@ -205,10 +277,11 @@ function assertRoad(road) {
  *
  * `browserProxy` is the proxy record of the browser or null, and `browserRoad` its road (the direct line when there is no proxy;
  * null before the first command has decided it). `contexts` is every context with a proxy of its own, live or ended, as
- * {userContextId, proxy}. A road that is refused (assertRoad), or a proxy that cannot be expressed, throws before any pref is
+ * {userContextId, proxy, doh}. `browserDoH` and each `doh` are the outcome of the confirmation of the DoH of that road (`undefined` or
+ * 'none'), carried to the roads pref and decided by nothing here. A road that is refused (assertRoad), or a proxy that cannot be expressed, throws before any pref is
  * written; a pref that cannot be written throws with the prefs back as they were. The caller then restores what it stored.
  */
-export function deriveRoad(browserProxy, browserRoad, contexts, prefs = Services.prefs) {
+export function deriveRoad(browserProxy, browserRoad, contexts, prefs = Services.prefs, browserDoH = undefined) {
   // Loaded here and not on top: the pingsender background task loads this module and never derives a road (it asks for
   // the proxy info of a record, which loads TrrPrefs.js for a SOCKS one: nameFlagFor).
   const { syncTrrPrefs } = ChromeUtils.importESModule('resource://gre/modules/juggler/TrrPrefs.js');
@@ -226,7 +299,21 @@ export function deriveRoad(browserProxy, browserRoad, contexts, prefs = Services
     newProxyInfoFor(proxy);
     newProxyInfoFor(proxy, true);
   }
-  syncTrrPrefs(browserProxy, browserRoad, own, prefs);
+  syncTrrPrefs(browserProxy, browserRoad, own, prefs, browserDoH);
+}
+
+/**
+ * The ONE rule that says which of the two proxy infos of a record a channel gets: the DoH service channel (the request for the DoH
+ * server itself, the channel's own fact, nsIHttpChannelInternal.isTRRServiceChannel) gets the one built for the DoH server, every other
+ * channel the one built for a page. Whoever answers a proxy filter asks this, in every process that has a filter: the browser's filter
+ * (NetworkObserver.js) and the one of the pingsender background task (StealthPingsenderRoute.sys.mjs). A filter of its own that
+ * handed one object to every channel left the DoH channel of the task without the Proxy-Authorization of its proxy: the proxy
+ * answered 407 and the resolver went round TRR-only until the task was closed.
+ * Like the filter that calls it, it builds nothing new: both infos of a record are made when the record is SET (newProxyInfoFor).
+ */
+export function proxyInfoForChannel(proxy, channel) {
+  const forTheDoHServer = channel instanceof Ci.nsIHttpChannelInternal && channel.isTRRServiceChannel;
+  return newProxyInfoFor(proxy, forTheDoHServer);
 }
 
 /**
@@ -242,15 +329,32 @@ export function proxyForHost(record, host) {
 }
 
 /**
+ * The answer to the challenge of an HTTP proxy, the one rule: the credentials of the record the request leaves by, for a
+ * PROXY challenge, and nothing for anything else. A challenge that already failed once is refused rather than retried with the
+ * same words. Whoever answers a 407 asks this: `promptAuth` of a request in NetworkObserver.js, with a page or without one, and
+ * `proxyAuthCallbacks` below. `proxy` is the record (`getProxyInfo`, `proxyForHost`), or null when the request goes direct.
+ * Returns true when `authInfo` now carries the credentials.
+ */
+export function answerProxyChallenge(proxy, authInfo) {
+  if (!(authInfo.flags & Ci.nsIAuthInformation.AUTH_PROXY))
+    return false;
+  if (authInfo.flags & Ci.nsIAuthInformation.PREVIOUS_FAILED)
+    return false;
+  if (!proxy || !proxy.username)
+    return false;
+  authInfo.username = proxy.username;
+  authInfo.password = proxy.password || '';
+  return true;
+}
+
+/**
  * The callbacks that answer an HTTP proxy's 407 for a request that has no
- * page: the pingsender background task.
+ * channel of the browser's network: the pingsender background task.
  *
  * In the browser the same answer comes from `promptAuth` in NetworkObserver.js,
- * which needs the page's network to exist. A ping has no page, so it gets this:
- * the record's credentials for a PROXY challenge, and nothing for anything
- * else. A SOCKS proxy never asks, because its credentials travel inside the
- * nsIProxyInfo (see above). A challenge that already failed once is refused
- * rather than retried with the same words.
+ * through `answerProxyChallenge` above. A ping has no NetworkObserver, so it gets
+ * these callbacks. A SOCKS proxy never asks, because its credentials travel
+ * inside the nsIProxyInfo (see above).
  */
 export function proxyAuthCallbacks(proxy) {
   const prompt = {
@@ -261,15 +365,7 @@ export function proxyAuthCallbacks(proxy) {
       throw Components.Exception('', Cr.NS_ERROR_NO_INTERFACE);
     },
     promptAuth(channel, level, authInfo) {
-      if (!(authInfo.flags & Ci.nsIAuthInformation.AUTH_PROXY))
-        return false;
-      if (authInfo.flags & Ci.nsIAuthInformation.PREVIOUS_FAILED)
-        return false;
-      if (!proxy.username)
-        return false;
-      authInfo.username = proxy.username;
-      authInfo.password = proxy.password || '';
-      return true;
+      return answerProxyChallenge(proxy, authInfo);
     },
     asyncPromptAuth(channel, callback, context, level, authInfo) {
       let cancelled = false;

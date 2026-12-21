@@ -140,7 +140,7 @@ const PROXY = {
   type: 'http', host: 'gw', port: 3128, bypass: ['localhost'],
   road: {
     forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-    exit: { v4: true, v6: false, udp: 'none' },
+    exit: { v4: true, v6: null, udp: 'none' },
   },
 };
 const ENV_WITH_PROXY = JSON.stringify({ proxy: PROXY, prefs: 'P/prefs.js' });

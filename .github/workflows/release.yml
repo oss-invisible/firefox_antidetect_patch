@@ -321,11 +321,15 @@ jobs:
           fi
           python3 "$TOOL" wrapper-refs --wrapper .wrapper --root .series
 
-  # Every check that guards main, BEFORE a leg starts (a machine is an hour paid whatever it does): checks.yml, the same file series.yml
-  # calls on every pull request and every push to main. Nothing is first run on main (docs/decisions/ci-07 of the series). It holds the series'
-  # rules, the proof that the series gives the declared tree, the births, the core's checks, the noreply identity, the plan's own tests and what does not
-  # read the binary (asset names, upstream source, build files, Juggler's tests, the release scripts). A candidate on a latitude/* branch, a push to
-  # main, the weekly run and a release all run it: no `if` skips it. It starts after the `plan` (it takes the core the plan resolved); the legs wait for both.
+  # Every check that guards main: checks.yml, the same file series.yml calls on every pull request and every push to main. Nothing is first run on main
+  # (docs/decisions/ci-07 of the series). It holds the series' rules, the proof that the series gives the declared tree, the births, the core's checks, the
+  # noreply identity, the plan's own tests and what does not read the binary (asset names, upstream source, build files, Juggler's tests, the release scripts).
+  # A candidate on a latitude/* branch, a push to main, the weekly run and a release all run it: no `if` skips it. It starts after the `plan` (it takes the core
+  # the plan resolved), BESIDE `still-head` and the build: the legs do not wait for it, and a red `checks` costs the builds already started (accepted). What
+  # publishes or judges a run waits for it GREEN: `publish`, `hook-tests-judge` and `hook-tests-judge-reuse` have `checks` in their `needs` and
+  # `needs.checks.result == 'success'` in their `if`, and the `gate` has `checks` in its `needs` (its `if` has no status function: a `checks` that is not green skips it)
+  # (scripts/ci/test_release_checks.py derives those jobs from this file). It checks out the commit the
+  # build checks out: neither of them names a `ref` for the series.
   checks:
     needs: plan
     # A red-on-old run proves tests red on old code and merges nothing: the checks guard main, and a never-merged branch fails some of them by design.
@@ -370,13 +374,13 @@ jobs:
           REF: ${{ github.ref }}
         run: python3 .series/platform/ci/src/scripts/ci/supersede.py --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --ref "$REF"
 
-  # The guard that a newer push has not replaced this run (scripts/ci/still_head.py): after the checks, before the legs, as the last step of
-  # `checks` used to be. It is here and not in checks.yml: it needs `actions: write` to cancel this very run (a called workflow cannot hold more
+  # The guard that a newer push has not replaced this run (scripts/ci/still_head.py): right after the plan, before the legs, beside `checks`, so that a
+  # superseded run starts no server. It is here and not in checks.yml: it needs `actions: write` to cancel this very run (a called workflow cannot hold more
   # permissions than its caller gives it, and this job is the only one that has them), the legs must wait for it, and it means nothing for a pull request.
   still-head:
     name: still-head
-    needs: [checks]
-    # It judges a candidate on main only (still_head.py), and a red-on-old run is on another branch. The input and not the plan: only `checks` is needed here, and the plan accepts no other value than the input's.
+    needs: [plan]
+    # It judges a candidate on main only (still_head.py), and a red-on-old run is on another branch. The input and not the plan: the plan accepts no other value than the input's.
     if: inputs.kind != 'red-on-old'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -457,8 +461,8 @@ jobs:
   # The Python packages of the build job, from the index ONCE per runner image, Python and lock (py-deps.yml, ci-03), never by the leg: a leg reads no index.
   # Ubuntu 24.04, Python 3.11 (the leg's CPython 3.11, scripts/ci/leg_toolchain.sh): the leg's runner IS Ubuntu 24.04 like the hosted image (the suffix of its
   # runner type fixes it), and a wheel is chosen by the Python's minor, the CPU and the glibc floor, not by the image's build, so what the resolver's pip
-  # downloads there installs on the leg, and the leg proves it before the build (`pip install --dry-run`, below). They start when the checks and the guard
-  # are done and are skipped in a reused build.
+  # downloads there installs on the leg, and the leg proves it before the build (`pip install --dry-run`, below). They start when the guard is done, beside the
+  # checks (a red `checks` does not stop them), and are skipped in a reused build.
   #   core:     the core at core_ref (the page-surface gate's branding) with the dependencies and the dev set of the lock core-checks
   #   mach:     what ./mach build installs from the index, for every site it creates (python/sites/mach.txt and build.txt through the lock mach, and the
   #             site `taskgraph`, which configure's `mach taskgraph` creates from taskcluster/requirements.txt, through the lock taskgraph, taken as it is
@@ -466,12 +470,12 @@ jobs:
   #             reads this call and the tree's sites and is red for a pinned row of a site that no lock of it holds (ci-03).
   #   lavapipe: Mesa's build tools (scripts/ci/lavapipe/VERSIONS.json "pip")
   py-deps-build-core:
-    needs: [plan, checks, still-head]
-    # The checks and the guard green, or skipped in a red-on-old run (a skipped ancestor skips a job with no status function), and nothing to build in a reused run.
+    needs: [plan, still-head]
+    # The guard green, or skipped in a red-on-old run (a skipped ancestor skips a job with no status function), and nothing to build in a reused run. No `checks` here: the build runs beside them.
     if: >-
       !cancelled() && needs.plan.result == 'success'
-      && (needs.checks.result == 'success' && needs.still-head.result == 'success'
-      || needs.plan.outputs.kind == 'red-on-old' && needs.checks.result == 'skipped' && needs.still-head.result == 'skipped')
+      && (needs.still-head.result == 'success'
+      || needs.plan.outputs.kind == 'red-on-old' && needs.still-head.result == 'skipped')
       && needs.plan.outputs.reuse_run_id == ''
     uses: ./.github/workflows/py-deps.yml
     permissions: { contents: read }
@@ -481,12 +485,12 @@ jobs:
       lock: scripts/ci/locks/core-checks.txt
       core_ref: ${{ needs.plan.outputs.core_ref }}
   py-deps-build-mach:
-    needs: [plan, checks, still-head]
-    # The checks and the guard green, or skipped in a red-on-old run (a skipped ancestor skips a job with no status function), and nothing to build in a reused run.
+    needs: [plan, still-head]
+    # The guard green, or skipped in a red-on-old run (a skipped ancestor skips a job with no status function), and nothing to build in a reused run. No `checks` here: the build runs beside them.
     if: >-
       !cancelled() && needs.plan.result == 'success'
-      && (needs.checks.result == 'success' && needs.still-head.result == 'success'
-      || needs.plan.outputs.kind == 'red-on-old' && needs.checks.result == 'skipped' && needs.still-head.result == 'skipped')
+      && (needs.still-head.result == 'success'
+      || needs.plan.outputs.kind == 'red-on-old' && needs.still-head.result == 'skipped')
       && needs.plan.outputs.reuse_run_id == ''
     uses: ./.github/workflows/py-deps.yml
     permissions: { contents: read }
@@ -496,12 +500,12 @@ jobs:
       lock: scripts/ci/locks/mach.txt
       extra_locks: scripts/ci/locks/taskgraph.txt
   py-deps-build-lavapipe:
-    needs: [plan, checks, still-head]
-    # The checks and the guard green, or skipped in a red-on-old run (a skipped ancestor skips a job with no status function), and nothing to build in a reused run.
+    needs: [plan, still-head]
+    # The guard green, or skipped in a red-on-old run (a skipped ancestor skips a job with no status function), and nothing to build in a reused run. No `checks` here: the build runs beside them.
     if: >-
       !cancelled() && needs.plan.result == 'success'
-      && (needs.checks.result == 'success' && needs.still-head.result == 'success'
-      || needs.plan.outputs.kind == 'red-on-old' && needs.checks.result == 'skipped' && needs.still-head.result == 'skipped')
+      && (needs.still-head.result == 'success'
+      || needs.plan.outputs.kind == 'red-on-old' && needs.still-head.result == 'skipped')
       && needs.plan.outputs.reuse_run_id == ''
     uses: ./.github/workflows/py-deps.yml
     permissions: { contents: read }
@@ -513,7 +517,7 @@ jobs:
   build:
     name: build-${{ matrix.leg }}
     needs: [plan, py-deps-build-core, py-deps-build-mach, py-deps-build-lavapipe]
-    # Every need green, as success() asked of every ancestor, named here because the checks and the guard (skipped ancestors in a red-on-old run) would skip it.
+    # Every need green, as success() asked of every ancestor, named here because the guard (a skipped ancestor in a red-on-old run) would skip it.
     if: >-
       !cancelled() && needs.plan.result == 'success' && needs.py-deps-build-core.result == 'success'
       && needs.py-deps-build-mach.result == 'success' && needs.py-deps-build-lavapipe.result == 'success'
@@ -1532,7 +1536,7 @@ jobs:
   gtest-cross:
     name: gtest-win-x86_64
     needs: [plan, build]
-    # The build green, as success() asked of every ancestor (a red-on-old run has skipped ones: the checks and the guard). It never skips by itself otherwise.
+    # The build green, as success() asked of every ancestor (a red-on-old run has a skipped one: the guard). It never skips by itself otherwise.
     if: "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success'"
     runs-on: windows-latest
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
@@ -1798,7 +1802,8 @@ jobs:
     # The gate and the gtests are two verdicts, each of its own: the gate starts when the build is done, whatever the gtests
     # say (a gtest red on one platform used to skip the gate, so the run showed one red and hid the other: run 43134774602
     # was the first to run the gate at all). The run is red if either is red; the publish needs both.
-    needs: [plan, build]
+    # The checks green too: the build no longer waits for them, so the gate does (it used to, through the py-deps jobs). The checks end before a build does, so it costs no time.
+    needs: [plan, checks, build]
     # A compile-only run (stop_after=objects) has no binary to judge, and a red-on-old run gates nothing.
     if: needs.plan.outputs.stop_after != 'objects' && needs.plan.outputs.kind != 'red-on-old'
     permissions: { actions: read, contents: read }
@@ -1843,7 +1848,8 @@ jobs:
   hook-tests-judge:
     needs: [plan, checks, build, gate, gtest-cross, gtest-linux, junit-py]
     # A compile-only run has no binary and no results; a run whose build failed has no gate to read (the run is red for the build); a red-on-old run has no gate and no judge.
-    if: always() && needs.plan.result == 'success' && needs.plan.outputs.stop_after != 'objects' && needs.plan.outputs.kind != 'red-on-old' && needs.build.result == 'success'
+    # The checks green: the build no longer waits for them, so the verdict does.
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.stop_after != 'objects' && needs.plan.outputs.kind != 'red-on-old' && needs.build.result == 'success' && needs.checks.result == 'success'
     permissions: { actions: read, contents: read }
     uses: ./.github/workflows/hook-tests-judge.yml
     with:
@@ -1859,7 +1865,8 @@ jobs:
   # The run that reused a green build (a push to main): its verdicts are the gate-reuse's and the gtests of the run it found.
   hook-tests-judge-reuse:
     needs: [plan, checks, gate-reuse, junit-py]
-    if: always() && needs.plan.result == 'success' && needs.plan.outputs.reuse_run_id != ''
+    # The checks green, as the judge above: nothing else in a run that reused holds them back.
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.reuse_run_id != '' && needs.checks.result == 'success'
     permissions: { actions: read, contents: read }
     uses: ./.github/workflows/hook-tests-judge.yml
     with:
@@ -1874,11 +1881,12 @@ jobs:
 
   publish:
     # the verdicts: the gate, the gtests, the named hook tests and the wrapper tests they name (a gtest job with gtests=false runs and succeeds, its steps are skipped)
-    needs: [plan, build, gate, gtest-cross, gtest-linux, hook-tests-judge, wrapper-refs]
+    needs: [plan, checks, build, gate, gtest-cross, gtest-linux, hook-tests-judge, wrapper-refs]
     # a candidate publishes nothing: skipped, and the run is green. Every need must have succeeded, said here and not left to the implicit success(): the
     # judge is after `junit-py`, which is after the reuse gate (skipped in a run that builds), and a skipped ancestor skips the publish (actions/runner#2205).
+    # The checks too: the build runs beside them, so a green build says nothing of them.
     if: >-
-      !cancelled() && needs.plan.outputs.kind == 'release' && needs.plan.result == 'success' && needs.build.result == 'success' && needs.gate.result == 'success'
+      !cancelled() && needs.plan.outputs.kind == 'release' && needs.plan.result == 'success' && needs.checks.result == 'success' && needs.build.result == 'success' && needs.gate.result == 'success'
       && needs.gtest-cross.result == 'success' && needs.gtest-linux.result == 'success' && needs.hook-tests-judge.result == 'success'
       && needs.wrapper-refs.result == 'success'
     permissions: { actions: read, contents: write }

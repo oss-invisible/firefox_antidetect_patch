@@ -4,26 +4,42 @@
 
 #include "StealthSessionResolver.h"
 
+#include <cmath>
+#include <cstring>
+
 #include "StealthExitFamily.h"
 #include "StealthRoute.h"
 #include "TRRQuery.h"
 #include "TRRService.h"
+#include "js/PropertyAndElement.h"  // JS_GetProperty
+#include "js/RootingAPI.h"
+#include "js/Value.h"
+#include "mozilla/ClearOnShutdown.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/OriginAttributes.h"
+#include "mozilla/Services.h"
+#include "mozilla/StaticMutex.h"
 #include "mozilla/StaticPrefs_network.h"
+#include "mozilla/StaticPtr.h"
+#include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/net/DNS.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsCOMPtr.h"
 #include "nsILoadInfo.h"
+#include "nsIObserver.h"
+#include "nsIObserverService.h"
 #include "nsIProxyInfo.h"
 #include "nsIRequest.h"
 #include "nsIStandardURL.h"
 #include "nsIURIMutator.h"
 #include "nsIURI.h"
+#include "nsIXPConnect.h"
 #include "nsNetCID.h"
 #include "nsNetUtil.h"
 #include "nsString.h"
 #include "nsTArray.h"
+#include "nsTHashSet.h"
+#include "nsThreadUtils.h"
 #include "prnetdb.h"
 
 namespace mozilla::net {
@@ -257,6 +273,11 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
                             DataMutex<RefPtr<TRRQuery>>& aQuery,
                             nsresult aFirstAttemptStatus,
                             nsresult aChannelStatus) {
+  // A container that was removed has no lookup to try again.
+  const Maybe<OriginAttributes> owner = StealthTRRContextOfSuffix(aOriginSuffix);
+  if (owner && StealthContextIsClosed(owner->mUserContextId)) {
+    return false;
+  }
   const Maybe<uint32_t> context =
       StealthSessionContextOfLookup(aMode, aTrrServer, aOriginSuffix);
   TRRSkippedReason reasonA;
@@ -306,5 +327,148 @@ nsresult StealthTRRProxyAnswer(nsresult aStatus, nsIProxyInfo* aProxyInfo,
   }
   return aStatus;
 }
+
+// ---------------------------------------------------------------------------
+// A container that is removed
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// The ids of the containers that were removed. Written on the main thread by the observer below, read by any thread
+// (StealthContextIsClosed). The ids of ContextualIdentityService only grow (++_lastUserContextId), so an id is never taken
+// out. Made on the first removal and freed when XPCOM is done shutting down.
+StaticMutex sStealthClosedMutex;
+nsTHashSet<uint32_t>* sStealthClosed MOZ_GUARDED_BY(sStealthClosedMutex) =
+    nullptr;
+
+void StealthMarkContextClosed(uint32_t aUserContextId) {
+  MOZ_ASSERT(NS_IsMainThread());
+  StaticMutexAutoLock lock(sStealthClosedMutex);
+  if (!sStealthClosed) {
+    sStealthClosed = new nsTHashSet<uint32_t>();
+    RunOnShutdown(
+        [] {
+          StaticMutexAutoLock lock(sStealthClosedMutex);
+          delete sStealthClosed;
+          sStealthClosed = nullptr;
+        },
+        ShutdownPhase::XPCOMShutdownFinal);
+  }
+  sStealthClosed->Insert(aUserContextId);
+}
+
+// The id of the container the event is about: the subject of "contextual-identity-deleted" is a JS object
+// {wrappedJSObject: {userContextId, name, icon, color}} (ContextualIdentityService.getIdentityObserverOutput), which XPConnect
+// hands to a C++ observer as an nsIXPConnectWrappedJS. Nothing when the subject is not that or holds no whole number from 1 to
+// 2^32-1 (the default container is never removed).
+Maybe<uint32_t> StealthRemovedContextOf(nsISupports* aSubject) {
+  nsCOMPtr<nsIXPConnectWrappedJS> wrapped = do_QueryInterface(aSubject);
+  if (!wrapped) {
+    return Nothing();
+  }
+  dom::AutoJSAPI jsapi;
+  if (!jsapi.Init(wrapped->GetJSObjectGlobal())) {
+    return Nothing();
+  }
+  JSContext* cx = jsapi.cx();
+  JS::Rooted<JSObject*> subject(cx, wrapped->GetJSObject());
+  JS::Rooted<JS::Value> holder(cx);
+  JS::Rooted<JS::Value> id(cx);
+  if (!subject || !JS_GetProperty(cx, subject, "wrappedJSObject", &holder) ||
+      !holder.isObject()) {
+    jsapi.ClearException();
+    return Nothing();
+  }
+  JS::Rooted<JSObject*> identity(cx, &holder.toObject());
+  if (!JS_GetProperty(cx, identity, "userContextId", &id) || !id.isNumber()) {
+    jsapi.ClearException();
+    return Nothing();
+  }
+  const double value = id.toNumber();
+  if (!(value >= 1) || value > double(UINT32_MAX) || value != std::floor(value)) {
+    return Nothing();
+  }
+  return Some(static_cast<uint32_t>(value));
+}
+
+constexpr const char kStealthContainerDeleted[] =
+    "contextual-identity-deleted";
+constexpr const char kStealthXpcomShutdown[] = "xpcom-shutdown";
+
+// One observer for the process. It marks the containers that are removed, so that the lookup of one is not retried
+// (StealthSessionRetryTRR); nothing else is cancelled or closed. Main thread only.
+class StealthSessionClosedObserver final : public nsIObserver {
+ public:
+  NS_DECL_ISUPPORTS
+  NS_DECL_NSIOBSERVER
+
+  static void Watch();
+
+ private:
+  ~StealthSessionClosedObserver() = default;
+};
+
+StaticRefPtr<StealthSessionClosedObserver> sStealthClosedObserver;
+
+NS_IMPL_ISUPPORTS(StealthSessionClosedObserver, nsIObserver)
+
+/* static */ void StealthSessionClosedObserver::Watch() {
+  if (sStealthClosedObserver || !NS_IsMainThread()) {
+    return;
+  }
+  nsCOMPtr<nsIObserverService> service = services::GetObserverService();
+  if (!service) {
+    return;
+  }
+  RefPtr<StealthSessionClosedObserver> observer =
+      new StealthSessionClosedObserver();
+  if (NS_FAILED(
+          service->AddObserver(observer, kStealthContainerDeleted, false))) {
+    return;
+  }
+  if (NS_FAILED(service->AddObserver(observer, kStealthXpcomShutdown, false))) {
+    service->RemoveObserver(observer, kStealthContainerDeleted);
+    return;
+  }
+  sStealthClosedObserver = observer;
+}
+
+NS_IMETHODIMP StealthSessionClosedObserver::Observe(nsISupports* aSubject,
+                                                    const char* aTopic,
+                                                    const char16_t*) {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (!std::strcmp(aTopic, kStealthXpcomShutdown)) {
+    RefPtr<StealthSessionClosedObserver> self(this);
+    if (nsCOMPtr<nsIObserverService> service = services::GetObserverService()) {
+      service->RemoveObserver(this, kStealthContainerDeleted);
+      service->RemoveObserver(this, kStealthXpcomShutdown);
+    }
+    sStealthClosedObserver = nullptr;
+    return NS_OK;
+  }
+  if (std::strcmp(aTopic, kStealthContainerDeleted)) {
+    return NS_OK;
+  }
+  const Maybe<uint32_t> removed = StealthRemovedContextOf(aSubject);
+  if (!removed) {
+    return NS_OK;
+  }
+  // The container is marked removed: a retry reads it from now on (StealthSessionRetryTRR). Nothing else is cancelled or
+  // closed: no lookup, request, transaction or connection, as in the retail browser when a container is removed.
+  StealthMarkContextClosed(*removed);
+  return NS_OK;
+}
+
+}  // namespace
+
+bool StealthContextIsClosed(uint32_t aUserContextId) {
+  if (aUserContextId == 0) {
+    return false;
+  }
+  StaticMutexAutoLock lock(sStealthClosedMutex);
+  return sStealthClosed && sStealthClosed->Contains(aUserContextId);
+}
+
+void StealthSessionClosedObserve() { StealthSessionClosedObserver::Watch(); }
 
 }  // namespace mozilla::net

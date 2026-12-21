@@ -126,7 +126,7 @@ def workflow_cases() -> list:
     for name, job, required in (("checks.yml", "rebuilds", False), ("checks.yml", "tree", False), ("release.yml", "plan", True), ("release.yml", "report", True),
                                  ("publish.yml", "publish", True), ("republish.yml", "plan", True)):
         found = steps(name, job)
-        # the materialize of this run's tree (`.series/tools/engine.py`); checks.yml:tree also materializes MAIN's tree with main's series (`.series-main`) to
+        # the materialize of this run's tree (`.series/tools/engine.py`); checks.yml:main-titles (which is not in this list) materializes MAIN's tree with main's series (`.series-main`) to
         # run main's test_ci.py for the floors, which reads no closed directory and is not this run's engine
         fetch, mat = at(found, "fetch_closed.py"), [i for i in at(found, "engine.py materialize") if ".series-main/" not in str(found[i].get("run", ""))]
         where = "%s:%s" % (name, job)

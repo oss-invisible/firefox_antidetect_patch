@@ -11,6 +11,8 @@
 #include "mozilla/MozPromise.h"
 #include "mozilla/StaticPtr.h"
 #include "mozilla/dom/Promise.h"
+#include "mozilla/net/StealthTRRWarm.h"
+#include "nsProxyRelease.h"
 #include "nsThreadUtils.h"
 #include "transport/StealthExitStun.h"
 #include "xpcpublic.h"
@@ -99,6 +101,26 @@ NS_IMETHODIMP nsJugglerExitReflex::NameGoesToTheProxy(const nsACString& aEntry, 
   bool malformed = false;
   *aResult = net::StealthNameGoesToTheProxy(aEntry, aTheDoHServer, &malformed);
   return malformed ? NS_ERROR_INVALID_ARG : NS_OK;
+}
+
+NS_IMETHODIMP nsJugglerExitReflex::WarmTheDoHOfAContext(uint32_t aUserContextId) {
+  MOZ_ASSERT(NS_IsMainThread());
+  net::StealthWarmTheDoHOfAContext(aUserContextId);
+  return NS_OK;
+}
+
+// The confirmation of the DoH of a road: the promise is resolved by the engine on the main thread, once, with whether the DoH answered
+// (netwerk/dns/StealthTRRWarm.h). The promise is held by a main-thread handle, so it is let go on the main thread whichever thread drops the
+// last reference to the confirmation.
+NS_IMETHODIMP nsJugglerExitReflex::ConfirmTheDoHOfAContext(uint32_t aUserContextId, JSContext* aCx, dom::Promise** aPromise) {
+  MOZ_ASSERT(NS_IsMainThread());
+  nsresult rv;
+  RefPtr<dom::Promise> promise = NewPromise(aCx, &rv);
+  NS_ENSURE_SUCCESS(rv, rv);
+  nsMainThreadPtrHandle<dom::Promise> handle(new nsMainThreadPtrHolder<dom::Promise>("nsJugglerExitReflex::ConfirmTheDoHOfAContext", promise.get()));
+  net::StealthConfirmTheDoHOfAContext(aUserContextId, [handle](bool aConfirmed) { handle->MaybeResolve(aConfirmed); });
+  promise.forget(aPromise);
+  return NS_OK;
 }
 
 }  // namespace mozilla

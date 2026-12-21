@@ -62,9 +62,14 @@ CHECK_COMMANDS = {
              "scripts/validate_release.py --selftest", "scripts/test_make_seal.py", "scripts/test_check_upstream_source.py",
              "scripts/test_toolchain_parity.py", "scripts/test_upstream_toolchain.py", "scripts/test_memory_watch.py", "scripts/test_cpu_watch.py",
              "scripts/test_workflow_cache_rules.py"],
+    # the floors of the plan's own tests are held to main's (floors_judge.py): main's own test_ci.py titles are written beside `tree`, and the judge runs after both
+    "main-titles": ['engine.py materialize --into "$RUNNER_TEMP/tree-main"', '--titles "$RUNNER_TEMP/main-titles-out/main-titles.json"'],
+    "floors": ["floors_judge.py check"],
 }
-# The jobs of release.yml that come first after the checks, and that the build waits for: the packages of the build, resolved on GitHub's runners.
+# The jobs of release.yml that come first before the build, and that the build waits for: the packages of the build, resolved on GitHub's runners. They start beside the checks.
 BEFORE_THE_BUILD = ("py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe")
+# What publishes or judges a run waits for the checks GREEN, whatever the build did: the build runs beside them.
+WAITS_FOR_THE_CHECKS = ("gate", "hook-tests-judge", "hook-tests-judge-reuse", "publish")
 # What series.yml and release.yml may run themselves: `materialize --into .` is the plan's (it needs the tree to plan), the guard is the release's.
 NOT_CHECKS = {"engine.py materialize --into ."}
 # A check by its shape: a test script, pytest, `node --test`. In the two callers it is a check first run in the wrong place.
@@ -102,7 +107,7 @@ def problems(series, release, checks):
     if set(series["jobs"]) != {"checks", "gate"}:
         out.append("series.yml has the jobs %s; it is the call of checks.yml and the gate, nothing else" % sorted(series["jobs"]))
 
-    # (b) series.yml calls it on the pull request and on a push to main; release.yml for every candidate; the jobs before the build wait; nothing inside is skipped
+    # (b) series.yml calls it on the pull request and on a push to main; release.yml for every candidate; the build starts beside it and what publishes or judges waits for it; nothing inside is skipped
     events = _events(series)
     if "pull_request" not in events:
         out.append("series.yml does not run on pull_request")
@@ -123,8 +128,11 @@ def problems(series, release, checks):
     if "if" in call and call["if"] != RED_ON_OLD_ONLY:
         out.append("release.yml: the call of checks.yml has an `if` (%r): a candidate it skips is first checked on main" % call["if"])
     for first in BEFORE_THE_BUILD:
-        if "checks" not in (release["jobs"].get(first) or {}).get("needs", []):
-            out.append("release.yml: %s does not wait for `checks`: a build would start before the checks are green" % first)
+        if "checks" in (release["jobs"].get(first) or {}).get("needs", []):
+            out.append("release.yml: %s waits for `checks`: the build starts beside the checks, not after them" % first)
+    for last in WAITS_FOR_THE_CHECKS:
+        if "checks" not in (release["jobs"].get(last) or {}).get("needs", []):
+            out.append("release.yml: %s does not wait for `checks`: it would publish or judge a run whose checks are not green" % last)
     if not set(BEFORE_THE_BUILD) <= set((release["jobs"].get("build") or {}).get("needs", [])):
         out.append("release.yml: the build does not wait for %s" % ", ".join(BEFORE_THE_BUILD))
     if set(_events(checks)) != {"workflow_call"}:
@@ -184,8 +192,12 @@ def test_a_call_that_skips_a_candidate_is_red():
     release["jobs"]["checks"]["if"] = "github.event_name == 'pull_request'"
     assert any("a candidate it skips is first checked on main" in p for p in problems(series, release, checks))
     series, release, checks = _real()
-    release["jobs"]["py-deps-build-core"]["needs"] = ["plan"]
-    assert any("py-deps-build-core does not wait for `checks`" in p for p in problems(series, release, checks))
+    release["jobs"]["py-deps-build-core"]["needs"] = ["plan", "checks", "still-head"]
+    assert any("py-deps-build-core waits for `checks`" in p for p in problems(series, release, checks))
+    for last in WAITS_FOR_THE_CHECKS:
+        series, release, checks = _real()
+        release["jobs"][last]["needs"] = [n for n in release["jobs"][last]["needs"] if n != "checks"]
+        assert any("%s does not wait for `checks`" % last in p for p in problems(series, release, checks)), last
     series, release, checks = _real()
     release["jobs"]["build"]["needs"] = ["plan", "py-deps-build-core"]
     assert any("the build does not wait for" in p for p in problems(series, release, checks))

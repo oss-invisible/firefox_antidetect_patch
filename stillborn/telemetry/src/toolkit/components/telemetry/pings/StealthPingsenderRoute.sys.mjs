@@ -7,7 +7,7 @@ import {
   useCallbacksFrom,
 } from "resource://gre/modules/StealthPingsender.sys.mjs";
 
-const { newProxyInfoFor, proxyAuthCallbacks, proxyForHost } =
+const { newProxyInfoFor, proxyAuthCallbacks, proxyForHost, proxyInfoForChannel } =
   ChromeUtils.importESModule("resource://gre/modules/juggler/SessionRoute.js");
 
 // The proxy record taken by takeSessionRoute(), read by pingAuthFor(). One
@@ -30,7 +30,7 @@ let sessionProxy = null;
  * ping would leave by this profile's defaults, which is the host's road: the
  * exact leak this task replaced `pingsender[.exe]` to close.
  *
- * The proxy info of the record is built here, once, before the filter exists: a
+ * The two proxy infos of the record are built here, once, before the filter exists: a
  * record the engine cannot answer for refuses the task (a filter that threw per
  * channel would be skipped by necko and the ping would leave DIRECT).
  */
@@ -50,8 +50,12 @@ export function takeSessionRoute() {
   prefsFile.initWithPath(prefs);
   Services.prefs.readUserPrefsFromFile(prefsFile);
 
-  // Built before the filter is registered, so that a throw refuses the task.
-  const proxyInfo = proxy ? newProxyInfoFor(proxy) : null;
+  // Both proxy infos of the record (the one of a page, the one of the DoH service channel) are built before the filter is registered,
+  // so that a throw refuses the task; the filter only asks for them (proxyInfoForChannel), the rule the browser's filter uses.
+  if (proxy) {
+    newProxyInfoFor(proxy);
+    newProxyInfoFor(proxy, true);
+  }
 
   Cc["@mozilla.org/network/protocol-proxy-service;1"]
     .getService(Ci.nsIProtocolProxyService)
@@ -62,7 +66,9 @@ export function takeSessionRoute() {
         ]),
         applyFilter(channel, defaultProxyInfo, callback) {
           callback.onProxyFilterResult(
-            proxyForHost(proxy, channel.URI.host) ? proxyInfo : defaultProxyInfo
+            proxyForHost(proxy, channel.URI.host)
+              ? proxyInfoForChannel(proxy, channel)
+              : defaultProxyInfo
           );
         },
       },

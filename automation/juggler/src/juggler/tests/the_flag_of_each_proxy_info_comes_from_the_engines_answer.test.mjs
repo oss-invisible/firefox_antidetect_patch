@@ -101,7 +101,7 @@ function world({ answer, missing = false } = {}) {
 
 const road = ({ forms, v4, v6, udp = 'none' } = {}) => ({
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted', ...forms },
-  exit: { v4: v4 !== false, v6: v6 === true || v4 === false, udp },
+  exit: { v4: v4 !== false, v6: v6 === true || v4 === false ? '2001:db8::1' : null, udp },
 });
 const NAMES_ONLY = { name: 'accepted', address: 'refused', port_80: 'accepted' };
 const record = (type, host, theRoad) => ({ type, host, port: 1080, bypass: [], road: theRoad });
@@ -164,7 +164,7 @@ test('J4: what the old rule would give is not what the engine says (negative con
   assert.equal(has(newProxyInfoFor(namesOnly)), true, 'a road that sends the name: the pages\' proxy info has the flag now');
   assert.equal(old(socks4, true), true);
   assert.equal(has(newProxyInfoFor(socks4, true)), false, 'SOCKS4 never has the flag now (StaticPrefList.yaml:16027-16030)');
-  assert.equal(nameGoesToTheProxy('socks4,name,port80,v6,udp', true), false);
+  assert.equal(nameGoesToTheProxy('socks4,name,port80,v6:2001:db8::1,udp', true), false);
 });
 
 test('J4: the same record gives the same object twice, and deriveRoad builds each of its two proxy infos once, whatever the number of calls', () => {

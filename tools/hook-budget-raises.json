@@ -604,5 +604,128 @@
   "decided_by": "the pm, hook lines and diff of the source read and approved 2026-12-18 (source d4b6238c4a), raise granted with the fix of the script cache for the 75",
   "date": "2026-12-18",
   "test": "wrapper:tests/test_script_cache_written_is_adopted_e2e.py::test_a_fresh_profile_reports_its_written_cache_as_mapped"
+ },
+ {
+  "file": "netwerk/dns/moz.build",
+  "from": 2,
+  "to": 4,
+  "folder": "network/doh",
+  "reason": "the registration of the DoH warm (D4): EXPORTS.mozilla.net gets StealthTRRWarm.h (nsJugglerExitReflex.cpp includes it) and a UNIFIED_SOURCES line of ours gets StealthTRRWarm.cpp; a file of ours is built and exported only by a line of moz.build; two registration lines, no logic",
+  "decided_by": "the pm, hook lines and diff of the source read and approved 2026-12-19 (source 6841772c1f..e0c53103a3, rebased onto e77/h3road-c16 as 2dd999fb82..d82feeadc8), raise granted with the export of D4 for the 77",
+  "date": "2026-12-19",
+  "test": "gtest:StealthTRRWarm.TheMarkedChannelOnlyWarmsItsConnectionAndMakesNoTransaction"
+ },
+ {
+  "file": "dom/base/test/gtest/moz.build",
+  "from": 1,
+  "to": 3,
+  "folder": "fingerprint/locale-time/timezone",
+  "reason": "the registration of the gtest of the zone of a container: a UNIFIED_SOURCES line of ours gets TestStealthContainerTimezone.cpp and a LOCAL_INCLUDES line gets /dom/workers, where the header it tests (StealthContainerTimezone.h) lives; a gtest of ours is built only by a line of moz.build; two registration lines, no logic",
+  "decided_by": "the pm, hook lines and diff of the source read and approved 2026-12-19 (d5-77, source db717cd1fb..e921b0b04a, cherry-picked onto e77/final3 as 9c02e209e0..dd66b2bfb4), raise granted with the export of the final 3 of the 77",
+  "date": "2026-12-19",
+  "test": "gtest:StealthContainerTimezone.AnIdMatchesWholeOrNotAtAll"
+ },
+ {
+  "file": "netwerk/dns/nsHostResolver.cpp",
+  "from": 6,
+  "to": 7,
+  "folder": "network/doh",
+  "reason": "the first statement of nsHostResolver::Init hands the resolver to the observer of the containers that are removed (StealthSessionClosedObserve, StealthSessionResolver.cpp): on contextual-identity-deleted the lookups of that container end; one call, no logic",
+  "decided_by": "the pm, hook lines and diff of the source read and approved 2026-12-19 (D9, source 56e3ec3ca6..a6c3f5412a on e77/final3), three new hook lines granted, the friend of nsHostRecord.h asked by the pm in place of a derived struct",
+  "date": "2026-12-19",
+  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedStartsAsTheOneOfAContainerThatStaysDoes"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+  "from": 3,
+  "to": 8,
+  "folder": "network/doh",
+  "reason": "include, notice and guard of the correction 8 (the timings of a request behind a tunnel of the session): without those three lines the SENDING_TO of the CONNECT reaches the transaction and writes requestStart at the CONNECT, connectEnd stays the TCP to the proxy, and there is no other place where the connection learns of the 200; the logic is in StealthTunnelSpeculation.cpp ; and from 6 to 7 (2026-12-21): the line of the port of the CONNECT beside the line of the host (connect-porta): the CONNECT of a tunnel of the session names the port of the HTTPS record the connection info adopted, logic in StealthConnectTarget.cpp (StealthConnectPortOf) ; and from 7 to 8 (2026-12-21): the one line that writes the Proxy-Authorization of the proxy info into the CONNECT to the DoH server whatever transaction writes it (proxy-auth-connect-string), logic in StealthTunnelSpeculation.cpp (StealthDohConnectAuthorization); the three lines of nsHttpChannelAuthProvider.cpp (include and the wrapped condition) are removed in the same change, so the file is Mozilla's again and the hooks of the series go down by two",
+  "decided_by": "the pm, diff of the source read and approved 2026-12-19 (rete-77, correction 8, source c95b796aef on e77/final3), raise granted with the export 2 of the final 3 of the 77 ; the pm, design of connect-porta approved 2026-12-21 (SÌ sulla sostanza, diff 64af7b75f99) ; raise approved by the pm 2026-12-21 on the diff of the export: two arguments of the same call of Mozilla, each with its own one-line hook, the narrowest form ; the pm, diff of the source 8250390d338 read and approved 2026-12-21 06:10Z (the hook in MakeConnectString and the removal of the hook of nsHttpChannelAuthProvider.cpp); the raise to 8 is the one line of that diff, to be confirmed by the pm with the export",
+  "date": "2026-12-21",
+  "test": "gtest:StealthTunnelSpeculation.TheConnectToTheDoHServerCarriesTheProxyAuthorizationOfItsProxyInfoWhateverTransactionWritesIt"
+ },
+ {
+  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+  "from": 3,
+  "to": 6,
+  "folder": "network/doh",
+  "reason": "three hooks of one change (the name of a proxy with one key for the road): the three lookups of the host of the transport, the real one in TransportSetup::ResolveHost and the two reads of the cache alone in SetupDnsFlags and TransportSetup::SetupStreams, must use the same key of the resolver: a read of the cache under another key does not find the record that was made under the one key of the proxy name, and the flag of the IP hint changes. Each is a wrap-expression of the argument of the origin attributes (StealthProxyNameAttributes), with no copy of Mozilla's logic; the logic is in StealthProxyName.h. A design with fewer hooks was looked for: one hook in the resolver would have to know the name of a proxy from the name alone, and would touch a page that visits that name",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-20 (source 0aa69d89e09)",
+  "date": "2026-12-20",
+  "test": "gtest:StealthProxyName.AContextAndASiteAskTheNameOfTheProxyWithTheEmptyKey"
+ },
+ {
+  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+  "from": 2,
+  "to": 5,
+  "folder": "network/doh",
+  "reason": "the three lines of Mozilla's argument of the origin attributes (`mConnInfo->GetOriginAttributes()`, in SetupDnsFlags, TransportSetup::SetupStreams and TransportSetup::ResolveHost) are rewritten by the three wrap-expression hooks of the one key for the name of a proxy; the three lookups of the host of the transport, the real one in TransportSetup::ResolveHost and the two reads of the cache alone in SetupDnsFlags and TransportSetup::SetupStreams, must use the same key of the resolver: a read of the cache under another key does not find the record that was made under the one key of the proxy name, and the flag of the IP hint changes. Each is a wrap-expression of the argument of the origin attributes (StealthProxyNameAttributes), with no copy of Mozilla's logic; the logic is in StealthProxyName.h. A design with fewer hooks was looked for: one hook in the resolver would have to know the name of a proxy from the name alone, and would touch a page that visits that name",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-20 (source 0aa69d89e09)",
+  "date": "2026-12-20",
+  "test": "node:juggler/tests/the_name_of_a_proxy_is_resolved_with_one_key_in_the_three_reads_of_the_transport.test.mjs#TransportSetup::ResolveHost looks the name up with the key of the proxy name",
+  "budget": "removed"
+ },
+ {
+  "file": "gfx/gl/moz.build",
+  "from": 1,
+  "to": 2,
+  "folder": "fingerprint/webgl/multisample",
+  "reason": "GLContext.h is exported and includes our header, so the header is exported too; declaring the functions by hand in GLContext.h would rewrite more lines of Mozilla",
+  "decided_by": "the pm, hook line and diff read and approved 2026-12-20 (source 0373b13a618)",
+  "date": "2026-12-20",
+  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#the build files name our files, on the lines of the multisample folder"
+ },
+ {
+  "file": "gfx/gl/GLContext.h",
+  "from": 1,
+  "to": 3,
+  "folder": "fingerprint/webgl/multisample",
+  "reason": "fGetInternalformativ is an inline method of GLContext.h, the one place every caller of the GL's sample-count query passes through, so the guard is a line there and the header it calls is included there; the third line is the member of the multisample feature that was already there; no form with fewer lines of Mozilla exists. Gtests: StealthGLSampleCounts.TheInternalformatQueryAnswersTheDeclaredListCutToTheBuffer and StealthGLSampleCounts.NothingDeclaredLeavesMozillasAnswer (gfx/gl/gtest/TestStealthGLSampleCounts.cpp)",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-20 (source 0373b13a618)",
+  "date": "2026-12-20",
+  "test": "node:juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs#the list of sample counts of a renderbuffer format is answered by the guard at the top of fGetInternalformativ"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+  "from": 1,
+  "to": 2,
+  "folder": "network/doh",
+  "reason": "the CONNECT of a tunnel of the session names the host and the port of the HTTPS record the connection info adopted (a user at home connects there; the TLS fell on the plain port of the origin and the page did not open); the logic is in StealthConnectTarget.cpp (StealthConnectFollowsTheRecord, StealthConnectPortOf), the hook is the one line of the port beside the one line of the host (the line of the port is rewritten, Mozilla's argument inside our call)",
+  "decided_by": "the pm, design of connect-porta approved 2026-12-21 (a hook StealthConnectPort beside StealthConnectHost at the port of the CONNECT), diff of the source 64af7b75f99 read and approved (SÌ sulla sostanza, 21/12) ; raise approved by the pm 2026-12-21 on the diff of the export: two arguments of the same call of Mozilla, each with its own one-line hook, the narrowest form",
+  "date": "2026-12-21",
+  "test": "gtest:StealthConnectTarget.TheConnectOfATunnelOfTheSessionNamesTheHostAndThePortOfTheRecordTheConnectionInfoAdopted",
+  "budget": "removed"
+ },
+ {
+  "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
+  "from": 3,
+  "to": 4,
+  "folder": "network/doh",
+  "reason": "the CONNECT of a tunnel of the session names the host and the port of the HTTPS record the connection info adopted (a user at home connects there; the TLS fell on the plain port of the origin and the page did not open); the logic is in StealthConnectTarget.cpp (StealthConnectFollowsTheRecord, StealthConnectPortOf), the hook is the one line of the port beside the one line of the host",
+  "decided_by": "the pm, design of connect-porta approved 2026-12-21 (a hook StealthConnectPort beside StealthConnectHost at the port of the CONNECT), diff of the source 64af7b75f99 read and approved (SÌ sulla sostanza, 21/12) ; raise approved by the pm 2026-12-21 on the diff of the export: two arguments of the same call of Mozilla, each with its own one-line hook, the narrowest form",
+  "date": "2026-12-21",
+  "test": "gtest:StealthConnectTarget.TheHttp2AuthorityOfATunnelOfTheSessionIsTheRecordsAndEveryOtherTunnelKeepsTheOrigin"
+ },
+ {
+  "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
+  "from": 1,
+  "to": 2,
+  "folder": "network/doh",
+  "reason": "the CONNECT of a tunnel of the session names the host and the port of the HTTPS record the connection info adopted (a user at home connects there; the TLS fell on the plain port of the origin and the page did not open); the logic is in StealthConnectTarget.cpp (StealthConnectFollowsTheRecord, StealthConnectPortOf), the hook is the one line of the port beside the one line of the host (the line of the port is rewritten, Mozilla's argument inside our call)",
+  "decided_by": "the pm, design of connect-porta approved 2026-12-21 (a hook StealthConnectPort beside StealthConnectHost at the port of the CONNECT), diff of the source 64af7b75f99 read and approved (SÌ sulla sostanza, 21/12) ; raise approved by the pm 2026-12-21 on the diff of the export: two arguments of the same call of Mozilla, each with its own one-line hook, the narrowest form",
+  "date": "2026-12-21",
+  "test": "gtest:StealthConnectTarget.TheHttp2AuthorityOfATunnelOfTheSessionIsTheRecordsAndEveryOtherTunnelKeepsTheOrigin",
+  "budget": "removed"
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "from": 6,
+  "to": 7,
+  "folder": "fingerprint/locale-time/timezone",
+  "reason": "one line of hook in each DidSet (LanguageOverride, TimezoneOverride) that tells the sandboxes of Juggler the value just resolved (PM-13); the logic is in dom/base/StealthSessionDeclaration.cpp and Mozilla's code stays unchanged",
+  "decided_by": "pm, 21/12",
+  "date": "2026-12-21",
+  "test": "wrapper:tests/test_context_locale_e2e.py::test_a_worker_with_its_own_language_ignores_the_accept_languages_pref"
  }
 ]

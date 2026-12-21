@@ -5,7 +5,7 @@ Before this, the floors were a dict literal in test_ci.py of the judged branch: 
 107 to 105), and a module that brought MORE cases than its floor was green, so a floor drifted below the truth until it meant nothing (test_gate_legs: 95 for 128 cases). Now:
 
   * scripts/ci/floors.json, one module per line; test_ci.py is red when a module brings another number than its floor, more or fewer;
-  * scripts/ci/floors_judge.py compares the branch's floors with MAIN's, in the job `tree` of checks.yml, from a checkout of main (the judge, floors.json and retired-cases.json are main's): a
+  * scripts/ci/floors_judge.py compares the branch's floors with MAIN's, in the job `floors` of checks.yml (the titles main runs come from the job `main-titles`, the branch's from the job `tree`), from a checkout of main (the judge, floors.json and retired-cases.json are main's): a
     floor goes down only by exactly the counts of LIVE entries of main's retired-cases.json (the case is one MAIN still runs, from the titles of main's own test_ci.py, and the branch does
     not: an entry whose case main no longer runs is inert, so it cannot excuse a later drop). An entry enters main BEFORE the removal it excuses: it is PENDING while main runs the case (a
     branch that runs it too is no problem, it does not do the removal; test_ci.py does not refuse it either), and INERT once main does not; a case an inert entry names that the branch runs
@@ -181,31 +181,83 @@ def cases() -> list:
 
     # ---------------------------------------------------------------------------------------------------------- checks.yml
     import yaml
-    tree = yaml.safe_load((ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8"))["jobs"]["tree"]
+    all_jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8"))["jobs"]
+    tree, titles_job, floors_job = all_jobs["tree"], all_jobs.get("main-titles", {}), all_jobs.get("floors", {})
     steps = tree["steps"]
     names = [s.get("name") for s in steps]
-    main_checkout = next((s for s in steps if (s.get("with") or {}).get("path") == ".series-main"), {})
     plan = next((s for s in steps if s.get("name") == "The plan's own tests"), {})
-    judge = next((s for s in steps if str(s.get("name", "")).startswith("The floors of the plan's own tests")), {})
+    keep_plan = next((s for s in steps if s.get("name") == "The plan's titles and floors, for the floors judge"), {})
+    keep_plan_up = next((s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact") and (s.get("with") or {}).get("name") == "plan-titles"), {})
+    fsteps = floors_job.get("steps", [])
+    judge = next((s for s in fsteps if str(s.get("name", "")).startswith("The floors of the plan's own tests")), {})
     jrun = judge.get("run", "")
-    add("checks: the floors are held to main's in the job `tree`: a checkout of this repository at main (whole: main's tree is materialized from it), a failed checkout is a failed job",
-        main_checkout.get("uses", "").startswith("actions/checkout") and main_checkout["with"].get("ref") == "${{ needs.core-ref.outputs.series_main }}" and "core-ref" in tree["needs"] and "github.repository" in main_checkout["with"].get("repository", "")
-        and "sparse-checkout" not in main_checkout["with"]
-        and "continue-on-error" not in main_checkout and "if" not in main_checkout and steps.index(main_checkout) < steps.index(judge))
-    add("checks: test_ci.py writes the titles it runs (--titles) in the step of the plan's own tests, and the judge step comes after it",
-        "python3 scripts/ci/test_ci.py --titles \"$RUNNER_TEMP/titles.json\"" in plan.get("run", "") and bool(judge) and steps.index(plan) < steps.index(judge))
-    add("checks: the judge is main's, and so are the floors and the entries it compares with; the branch's own floors.json is the other side; the step binds",
-        "python3 .series-main/platform/ci/src/scripts/ci/floors_judge.py check" in jrun and '--main-titles "$RUNNER_TEMP/main-titles.json"' in jrun and "--main .series-main/platform/ci/src/scripts/ci/floors.json" in jrun
-        and "--retired .series-main/platform/ci/src/scripts/ci/retired-cases.json" in jrun and "--branch scripts/ci/floors.json" in jrun and '--titles "$RUNNER_TEMP/titles.json"' in jrun
-        and "continue-on-error" not in judge and "if" not in judge and "|| true" not in jrun and judge.get("shell") == "bash" and jrun.count("floors_judge.py check") == jrun.count(".series-main/platform/ci/src/scripts/ci/floors_judge.py check") == 1)
-    add("checks: MAIN'S TITLES come from main's own test_ci.py, run from main's own tree (main's series materialized, `.series` beside it), after the missing-floors exit and before the judge; the step binds, so a failure is a red job",
-        "python3 .series-main/tools/engine.py materialize --into \"$RUNNER_TEMP/tree-main\"" in jrun
-        and "(cd \"$RUNNER_TEMP/tree-main\" && python3 \"$RUNNER_TEMP/tree-main/scripts/ci/test_ci.py\" --titles \"$RUNNER_TEMP/main-titles.json\")" in jrun and 'test -s "$RUNNER_TEMP/main-titles.json"' in jrun
-        and jrun.index("exit 0") < jrun.index("engine.py materialize") < jrun.index("/test_ci.py") < jrun.index('test -s "$RUNNER_TEMP/main-titles.json"') < jrun.index("floors_judge.py check")
-        and "|| true" not in jrun and "set +e" not in jrun)
-    add("checks: a main without floors.json is said and the step goes on (the first merge ends this), and nothing else falls back: the judge is never the branch's copy",
+    tsteps = titles_job.get("steps", [])
+    titles_step = next((s for s in tsteps if s.get("name") == "The titles main's test_ci.py runs, from main's own tree"), {})
+    trun = titles_step.get("run", "")
+
+    def whole_main_checkout(job_steps, later_step):
+        """The checkout of this repository at main, whole (main's tree is materialized from it, the judge is read from it), a step of its own that comes before `later_step`."""
+        found = next((s for s in job_steps if (s.get("with") or {}).get("path") == ".series-main"), {})
+        return (found.get("uses", "").startswith("actions/checkout") and found["with"].get("ref") == "${{ needs.core-ref.outputs.series_main }}" and "github.repository" in found["with"].get("repository", "")
+                and "sparse-checkout" not in found["with"] and "continue-on-error" not in found and "if" not in found and job_steps.index(found) < job_steps.index(later_step))
+
+    add("checks: the floors are held to main's in the jobs `main-titles` and `floors`: each has a checkout of this repository at main (whole: main's tree is materialized from it), a failed checkout is a failed job",
+        whole_main_checkout(tsteps, titles_step) and whole_main_checkout(fsteps, judge) and "core-ref" in titles_job.get("needs", []) and "core-ref" in floors_job.get("needs", []))
+    add("checks: test_ci.py writes the titles it runs (--titles) in the step of the plan's own tests, and the judge comes after it: the job `floors` needs `tree`, which keeps the titles and the floors file it judged",
+        "python3 scripts/ci/test_ci.py --titles \"$RUNNER_TEMP/titles.json\"" in plan.get("run", "") and bool(judge) and "tree" in floors_job.get("needs", [])
+        and steps.index(plan) < steps.index(keep_plan) < steps.index(keep_plan_up)
+        and 'cp "$RUNNER_TEMP/titles.json" scripts/ci/floors.json "$RUNNER_TEMP/plan-titles-out/"' in keep_plan.get("run", "") and "continue-on-error" not in keep_plan and "if" not in keep_plan)
+    add("checks: the judge is main's, and so are the floors and the entries it compares with; the branch's own floors.json (the one `tree` kept) is the other side; the step binds",
+        "python3 .series-main/platform/ci/src/scripts/ci/floors_judge.py check" in jrun and '--main-titles "$RUNNER_TEMP/main/main-titles.json"' in jrun and "--main .series-main/platform/ci/src/scripts/ci/floors.json" in jrun
+        and "--retired .series-main/platform/ci/src/scripts/ci/retired-cases.json" in jrun and '--branch "$RUNNER_TEMP/plan/floors.json"' in jrun and '--titles "$RUNNER_TEMP/plan/titles.json"' in jrun
+        and "continue-on-error" not in judge and "if" not in judge and "|| true" not in jrun and judge.get("shell") == "bash" and jrun.count("floors_judge.py check") == jrun.count(".series-main/platform/ci/src/scripts/ci/floors_judge.py check") == 1
+        and "materialize" not in jrun)
+    add("checks: MAIN'S TITLES come from main's own test_ci.py, run from main's own tree (main's series materialized, `.series` beside it), after the missing-floors exit; the step binds, so a failure is a red job; "
+        "the job `floors` needs it and reads the file it keeps, non-empty, before the judge",
+        "python3 .series-main/tools/engine.py materialize --into \"$RUNNER_TEMP/tree-main\"" in trun
+        and "(cd \"$RUNNER_TEMP/tree-main\" && python3 \"$RUNNER_TEMP/tree-main/scripts/ci/test_ci.py\" --titles \"$RUNNER_TEMP/main-titles-out/main-titles.json\")" in trun
+        and 'test -s "$RUNNER_TEMP/main-titles-out/main-titles.json"' in trun and "ln -s \"$GITHUB_WORKSPACE/.series-main\" \"$RUNNER_TEMP/tree-main/.series\"" in trun
+        and trun.index("exit 0") < trun.index("engine.py materialize") < trun.index("/test_ci.py") < trun.index('test -s "$RUNNER_TEMP/main-titles-out/main-titles.json"')
+        and "|| true" not in trun and "set +e" not in trun and titles_step.get("shell") == "bash" and "continue-on-error" not in titles_step and "if" not in titles_step
+        and "main-titles" in floors_job.get("needs", []) and 'test -s "$RUNNER_TEMP/main/main-titles.json"' in jrun and jrun.index("exit 0") < jrun.index('test -s "$RUNNER_TEMP/main/main-titles.json"') < jrun.index("floors_judge.py check"))
+    add("checks: a main without floors.json is said and the judge's step goes on (the first merge ends this), and nothing else falls back: the judge is never the branch's copy",
         '[ ! -f .series-main/platform/ci/src/scripts/ci/floors.json ]' in jrun and "the first merge ends this" in jrun and "exit 0" in jrun
-        and jrun.index("exit 0") < jrun.index("floors_judge.py check") and "cp " not in jrun)
+        and jrun.index("exit 0") < jrun.index("floors_judge.py check") and "cp " not in jrun
+        and '[ ! -f .series-main/platform/ci/src/scripts/ci/floors.json ]' in trun and "no-floors.txt" in trun)
+
+    # ---------------------------------------------------------------------------------------------------------- the move: the same checks, the same floors, the same titles
+    # The step names of the job `tree` as they were (cabfaf5316e), with None for a step that has only `uses`. The floors check moved out of `tree` (its checkout of main and its step), and the three
+    # steps that hand its inputs to the job `floors` came in; nothing else of `tree` changed.
+    tree_before = [
+        "The series (this repository, this commit)", None, "The wheelhouse of the run's py-deps-tools job", "The closed directories of the series",
+        "The source tree, the Mozilla tag with our series applied (tools/engine.py)", "Our python tests of the tree, as junit", "The junit holds a test that ran",
+        "The tree's juggler/ is the union of the series' <folder>/src/juggler, file for file and byte for byte",
+        "The series on main (the floors, the entries that retire cases, and the judge of both)", "The plan's own tests",
+        "Keep the junit (the part of this job, junitpart-py-checks)", "Keep the junit (the part of this job, junitpart-py-checks) (second attempt)",
+        "The floors of the plan's own tests are not lower than main's, but by an entry of main's list whose case main still runs",
+        "Check asset names match the version this tree builds", "Check the declared upstream source matches the version this tree builds",
+        "Our sources and our build files - the text checks", "Juggler's tests without a browser", "The wrapper's list of required suites has a leg in the gate for each",
+        "Every suite of the list has its legs in gate.yml", "The release scripts refuse what they must", "Keep the junit of Juggler's tests",
+        "Keep the junit of Juggler's tests (second attempt)"]
+    moved = {"The series on main (the floors, the entries that retire cases, and the judge of both)",
+             "The floors of the plan's own tests are not lower than main's, but by an entry of main's list whose case main still runs"}
+    came = {"The plan's titles and floors, for the floors judge", "Keep the plan's titles and floors (for the job floors)", "Keep the plan's titles and floors (for the job floors) (second attempt)"}
+    judge_args = [a for a in jrun.split("floors_judge.py check", 1)[-1].split() if a.startswith("--")]
+    add("checks: TITLES AND FLOORS ARE THE SAME BEFORE AND AFTER THE MOVE: no step of the job `tree` is gone but the two that moved to `floors`/`main-titles` (the checkout of main and the judge step), the three that came are the hand-over of "
+        "the judge's inputs, the judge has the five arguments it had, and each job that reads a file reads what the other kept by its artifact's name",
+        [n for n in names if n not in came] == [n for n in tree_before if n not in moved] and sum(1 for n in names if n in came) == 3
+        and judge_args == ["--branch", "--main", "--retired", "--titles", "--main-titles"]
+        and (next((s for s in fsteps if (s.get("with") or {}).get("name") == "plan-titles"), {}).get("uses", "")).startswith("actions/download-artifact")
+        and (next((s for s in fsteps if (s.get("with") or {}).get("name") == "main-titles"), {}).get("uses", "")).startswith("actions/download-artifact")
+        and (keep_plan_up.get("with") or {}).get("path") == "${{ runner.temp }}/plan-titles-out"
+        and any((s.get("with") or {}).get("name") == "main-titles" and str(s.get("uses", "")).startswith("actions/upload-artifact") for s in tsteps))
+    add("checks: the job `main-titles` starts with `tree` (it needs the wheelhouse and the core-ref, as `tree` does, and not `tree`), on the same runner and with the same Python and wheelhouse, installed offline by hash, "
+        "and it reads no closed directory and no secret (main's tree is not this run's engine)",
+        titles_job.get("needs") == tree["needs"] == ["py-deps-tools", "core-ref"] and titles_job.get("runs-on") == tree["runs-on"] and titles_job.get("timeout-minutes") == tree["timeout-minutes"]
+        and any((s.get("with") or {}).get("name") == "py-deps-tools-checks-linux" for s in tsteps)
+        and any('--no-index --find-links "$RUNNER_TEMP/py-deps" --require-hashes -r "$RUNNER_TEMP/py-deps/lock.txt"' in str(s.get("run", "")) for s in tsteps)
+        and "--closed" not in trun and "fetch_closed" not in json.dumps(titles_job) and "secrets." not in json.dumps(titles_job) and "secrets." not in json.dumps(floors_job)
+        and any((s.get("with") or {}).get("python-version") == "3.12" for s in tsteps))
     return out
 
 
@@ -233,6 +285,17 @@ def test_a_retired_case_that_came_back_is_red():
 def test_a_pending_entry_keeps_mains_test_ci_green():
     """test_ci.py had a case that was red for any entry whose case it still ran: the first cycle of a retirement (entry first, removal after) made main's own test_ci.py red."""
     _the_case("test_ci.py: A PENDING ENTRY KEEPS MAIN'S test_ci.py GREEN")
+
+
+def test_titles_and_floors_are_the_same_before_and_after_the_move():
+    """The floors check took 364 s of the 15 minutes of the job `tree` (a second tree, main's, materialized and its test_ci.py run after the rest): it is now the jobs `main-titles` (beside `tree`) and
+    `floors` (after both), with the same judge, the same five arguments, the same floors file and titles, and no other step of `tree` gone."""
+    _the_case("checks: TITLES AND FLOORS ARE THE SAME BEFORE AND AFTER THE MOVE")
+
+
+def test_main_titles_start_with_tree_and_read_no_closed_directory():
+    """The job `main-titles` must not wait for `tree` (the whole point of the move) and must be what the step was: the same runner, Python and wheelhouse, and no closed directory or secret."""
+    _the_case("checks: the job `main-titles` starts with `tree`")
 
 
 def _write(data) -> Path:

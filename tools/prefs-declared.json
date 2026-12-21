@@ -1,28 +1,44 @@
 [
  {
-  "name": "network.trr.stealth.roads",
+  "name": "stealthfox.timezone.containers",
   "branch": "default",
   "type": "string",
   "value": "",
-  "reason": "the registry of the roads, one entry for the browser as a whole and one for each user context with a proxy of its own (kind, forms, families, udp): network/doh writes it (juggler/TrrPrefs.js), network/route reads it (StealthRoadFrom), and it is empty by default (platform/prefs, StealthPrefList.yaml)",
-  "decided_by": "pm 18/12"
+  "reason": "New in the 77: the zone declared for each container (empty until a context declares one), read by the engine where the zone of a document or a worker is born (StealthPrefList.yaml); no page reads a preference.",
+  "decided_by": "pm 20/12"
+ },
+ {
+  "name": "stealthfox.language.containers",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "reason": "New in the 77: the languages declared for each container (empty until a context declares one), read by the engine where the languages of a document or a worker are born (StealthPrefList.yaml); no page reads a preference.",
+  "decided_by": "pm 20/12"
+ },
+ {
+  "name": "zoom.stealth.webgl.persona",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "reason": "New in the 77: the GPU a page reads, as ONE pref (renderer, vendor and the integer limits together, one value under one lock, so no single reading takes the renderer of one GPU with the limits of another); it replaces the three prefs zoom.stealth.webgl.renderer, .vendor and .int_params (StealthPrefList.yaml); no page reads a preference.",
+  "decided_by": "pm 20/12 (persona: una pref sola per la GPU)"
  },
  {
   "kind": "removed",
-  "name": "network.trr.stealth.contexts",
-  "reason": "the list of the proxied user contexts is the registry of the roads network.trr.stealth.roads: an entry with a kind of proxy (network/route, StealthRoadFrom)",
-  "decided_by": "pm 18/12"
+  "name": "zoom.stealth.webgl.int_params",
+  "reason": "the integer limits of the GPU are the third line of the persona pref zoom.stealth.webgl.persona (dom/canvas/StealthWebGLParams.cpp, StealthReadWebGLPersona)",
+  "decided_by": "pm 20/12 (persona: una pref sola per la GPU)"
  },
  {
   "kind": "removed",
-  "name": "network.trr.stealth.contexts-without-ipv6",
-  "reason": "the IPv6 of the exit of a context with a proxy of its own is the v6 token of its entry in network.trr.stealth.roads (network/route, StealthRoadFrom)",
-  "decided_by": "pm 18/12"
+  "name": "zoom.stealth.webgl.renderer",
+  "reason": "the renderer of the GPU is the first line of the persona pref zoom.stealth.webgl.persona (dom/canvas/StealthWebGLParams.cpp, StealthReadWebGLPersona)",
+  "decided_by": "pm 20/12 (persona: una pref sola per la GPU)"
  },
  {
   "kind": "removed",
-  "name": "network.trr.stealth.contexts-without-ipv4",
-  "reason": "the IPv4 of the exit of a context with a proxy of its own is the v4 token of its entry in network.trr.stealth.roads (network/route, StealthRoadFrom)",
-  "decided_by": "pm 18/12"
+  "name": "zoom.stealth.webgl.vendor",
+  "reason": "the vendor of the GPU is the second line of the persona pref zoom.stealth.webgl.persona (dom/canvas/StealthWebGLParams.cpp, StealthReadWebGLPersona)",
+  "decided_by": "pm 20/12 (persona: una pref sola per la GPU)"
  }
 ]

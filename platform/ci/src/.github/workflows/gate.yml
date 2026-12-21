@@ -1001,12 +1001,18 @@ jobs:
           - { suite: wrapper.unit.udp, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # the WHOLE unit suite of the wrapper (what its tests.yml runs) with the candidate's core: tests.yml uses the core of the
           # pin, so without this no round runs the wrapper's unit tests against a core that has not been published yet
-          - { suite: wrapper.unit.all.linux, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          # TIMEOUTS BY MEASUREMENT: a row with no `timeout:` has the 25 minutes of the job. A leg that took 15 minutes or more has the time its longest run asks for,
+          # timeout = ceil(longest x 1.3 / 5 min) x 5 min, the longest of each leg (and where it comes from) in tools/gate-leg-durations.json: candidates 12 to 16,
+          # where wrapper.unit.all.linux, wrapper.e2e.suite.windows.4 and wrapper.e2e.doh on Windows were cancelled at the 25 minutes of the candidate 16 (run
+          # 50727996117) and the others of this list were at 21 to 25 minutes. tools/tests/test_every_gate_leg_has_the_time_it_was_measured_to_need.py holds the rows to it.
+          - { suite: wrapper.unit.all.linux, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 35 }
           - { suite: wrapper.unit.all.windows, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 40 }
           # the DoH suite: Linux (root: its resolver trap points /etc/resolv.conf at a counting resolver) and Windows, the system
           # of reference (there the trap does not run: the one assertion it makes is the only one not made)
-          - { suite: wrapper.e2e.doh, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true }
-          - { suite: wrapper.e2e.doh, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          # wrapper.e2e.doh on Windows: 43 minutes ESTIMATED (58 of 124 results at the 25 minutes of the candidate 16: the basis is in tools/gate-leg-durations.json), over the 40 minutes
+          # of the objective for a candidate; its 60 is the formula, and the leg is for splitting in parts (as the dual-stack ones) when it is green.
+          - { suite: wrapper.e2e.doh, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 35 }
+          - { suite: wrapper.e2e.doh, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 60 }
           # the arm of the DNS-time e2e with no proxy: Linux only, as root, because its resolver trap points /etc/resolv.conf at a resolver of the lab that holds the
           # answers; Windows has no way to delay its system resolver without changing the machine
           - { suite: wrapper.e2e.doh_native, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true }
@@ -1041,7 +1047,7 @@ jobs:
           - { suite: wrapper.e2e.securitystate, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # the fake web (two local sites, no request leaves the runner): the four e2e tests of its profiles P2 and P4, with the stock Firefox control below
           - { suite: wrapper.e2e.fakeweb, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30 }
           # the stock twin, one row and one file per test (dnd, select, tooltip, intersection, bodies): Playwright's own Firefox driven by stock Playwright as the
           # reference, next to ours, in the same tests; each row that needs it says so ("stock_firefox": true), and the two steps that install Playwright's Firefox read
           # that flag. The retail Firefox reference (INVPW_RETAIL_FIREFOX) is read by .select, .tooltip and .bodies only (.bodies has no other reference), by wrapper.e2e.doh and wrapper.e2e.doh_native, by the Windows leg of wrapper.e2e.compositing (it compares the host's text and WebGL bytes with retail on the same runner; the Linux leg does not read it), and by wrapper.e2e.suite.windows.4, which runs the same test file
@@ -1059,13 +1065,13 @@ jobs:
           # on the engine under test, so that the candidate is judged by what the published one is). The files of a row are the wrapper's list
           # (ci/required-suites.json, rows wrapper.e2e.suite.*), run by scripts/ci_suite_run.py in the two passes of scripts/run_e2e.py. Linux has three
           # parts; Windows four, and the Control+A e2e on the runner image it has in e2e.yml.
-          - { suite: wrapper.e2e.suite.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.suite.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 30 }
           - { suite: wrapper.e2e.suite.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.suite.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.suite.windows.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.suite.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 35 }
+          - { suite: wrapper.e2e.suite.windows.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 35 }
           - { suite: wrapper.e2e.suite.windows.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.suite.windows.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
-          - { suite: wrapper.e2e.suite.windows.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.suite.windows.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 35 }
           - { suite: wrapper.e2e.suite.windows.control_a, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # THE A/B ORACLE: same seed, same bytes, the engine published before (the latest firefox-<N>) against this candidate, on the leg's own runner. The test downloads the
           # published engine as the core does (the release's seal.json, then the archive under that seal), runs the host gate's dump with each (three seeds at
@@ -1097,17 +1103,24 @@ jobs:
           - { suite: wrapper.e2e.ab_host_crash, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 35 }
           # THE DUAL-STACK NETWORK MATRIX (tests/test_dualstack_matrix_e2e.py of the wrapper): our browser, this candidate's, and RETAIL Firefox 159 read the same cells in the same
           # lab, and the verdict is "the same outcome as retail" or a difference declared in the wrapper's tests/gates/dualstack_known_differences.json. The file is split by
-          # DUALSTACK_PART (i/n). Linux: four legs of two parts each, eight parts in all (the parts 2*i-1 and 2*i of leg i, two root processes at the same time on the machine, each with
-          # a lab of its own: network namespaces, `ip netns`, `nft`, a prefix of its own, d1 and d2; the engine and the retail build under /opt, where root reads them). Windows: three
+          # DUALSTACK_PART (i/n). Linux: seven legs of two parts each, fourteen parts in all, weighed by the seconds the browser runs took in the gate run 50691081411 (the eight parts of the four legs before took 766 s to 1052 s there, the legs .2 to .4 were cancelled at the 15 minutes; fourteen take 524 s at most) (the parts 2*i-1 and 2*i of leg i, two root processes at the same time on the machine, each with
+          # a lab of its own: network namespaces, `ip netns`, `nft`, a prefix of its own, d1 and d2; the engine and the retail build under /opt, where root reads them). Windows: seven
           # legs of one part each (administrator: a loopback adapter, a name-resolution policy rule), alone on the machine. A leg is a quarter of an hour at most (timeout 15). The
           # retail build is the stock twin's (the run's py-deps-gate house, verified again by the leg); Windows is on windows-latest, where retail reads Windows 11 from the host as ours declares it.
           - { suite: wrapper.e2e.dualstack.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.linux.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.linux.5, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.linux.6, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.linux.7, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.windows.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.windows.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
           - { suite: wrapper.e2e.dualstack.windows.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.5, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.6, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.windows.7, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
     steps:
       - name: Checkout wrapper (its tests, ci/required-suites.json and scripts/ci_verdict.py)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -1179,8 +1192,8 @@ jobs:
           "$PY" -c "import json,os; rows = [r for r in json.load(open('ci/required-suites.json', encoding='utf-8')) if r.get('id') == os.environ['SUITE']]; open(os.environ['GITHUB_ENV'], 'a').write('STOCK_FIREFOX=%d\n' % (1 if rows and rows[0].get('stock_firefox') is True else 0))"
       # THE DUAL-STACK ROWS' ENVIRONMENT, for the steps below that read DUALSTACK=1 (a leg whose suite the list does not have yet sets nothing, and none of them runs).
       # N is the number of rows of the leg's system in the wrapper's ci/required-suites.json, counted by the step, so the leg never writes the number of parts by hand.
-      # A Windows leg is one part, i/N (i is the last field of the id of the row): today .windows.1 to .3 are 1/3 to 3/3. A Linux leg runs TWO parts at the same time, one per prefix of
-      # DUALSTACK_PREFIXES (d1 and d2, each a lab of its own), out of 2*N: leg i runs the parts 2*i-1 and 2*i (DUALSTACK_LEG_PARTS), so the rows .linux.1 to .4 are the parts 1 to 8 of 8,
+      # A Windows leg is one part, i/N (i is the last field of the id of the row): today .windows.1 to .6 are 1/6 to 6/6. A Linux leg runs TWO parts at the same time, one per prefix of
+      # DUALSTACK_PREFIXES (d1 and d2, each a lab of its own), out of 2*N: leg i runs the parts 2*i-1 and 2*i (DUALSTACK_LEG_PARTS), so the rows .linux.1 to .7 are the parts 1 to 14 of 14,
       # each once (the wrapper's e2e.yml job e2e-dualstack-linux, `pair` and DUALSTACK_PARTS, as it counts them). Also written: the folder of the report (a folder of the runner's temp,
       # never result/: the completeness judge reads every JSON there as a verdict) and the wrapper MAIN's file of known differences, which the test compares the checkout's file
       # with (it may only shorten against main): a copy of the file of the wrapper-main checkout above, or `absent` when main has none yet.

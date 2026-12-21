@@ -11,6 +11,7 @@
 #include "mozilla/Span.h"
 #include "mozilla/StaticPrefs_zoom.h"
 #include "mozilla/gfx/StealthCanvasProjection.h"
+#include "nsString.h"
 #include "nsPoint.h"
 
 namespace mozilla {
@@ -63,6 +64,97 @@ inline gfx::StealthCanvasNoise StealthCanvasNoiseDeclared() {
 }
 
 /**
+ * The GPU a page reads, declared as ONE pref: zoom.stealth.webgl.persona, three
+ * lines `renderer=<text>`, `vendor=<text>` and `int_params=ENUM|value,...`
+ * (one `\n` between them), in place of the three prefs this used to be.
+ *
+ * Why one: the persona file can change the GPU while the browser runs, and a
+ * pref reaches a content process as one message in one task of that process
+ * (ContentChild::RecvPreferenceUpdate, ContentChild.cpp:2288, then
+ * Preferences::SetPreference). Three prefs were three messages, and a page that
+ * read the renderer and then the parameters in one task could read the GPU of
+ * the old declaration with the parameters of the new one.
+ *
+ * THE EXACT LIMIT. The one value holds for every SINGLE reading, and a reading
+ * is one call: StealthReadWebGLPersona copies the pref under its lock and
+ * parses the copy, so a call of getParameter answers from one value of the
+ * declaration, never from the renderer of one and the parameters of another.
+ * What is guaranteed beyond one reading depends on the thread:
+ *  - the thread of the window: the pref is written on this thread, by the
+ *    message above, so it does not change inside one task of the event loop (a
+ *    task that spins a nested event loop, a synchronous XHR or a modal dialog,
+ *    lets the message run and is no exception to rely on). Two getParameter
+ *    calls in the same task read the same declaration: "never a mixed pair"
+ *    holds for the window inside a task.
+ *  - a worker: the pref is read from the worker's own thread under the lock
+ *    while the window's thread may write it, so two getParameter calls in the
+ *    same task may fall either side of a change. Every single answer is one of
+ *    the two declared GPUs, the old or the new, whole; a pair taken by two
+ *    calls can be (old, new).
+ *  - the content processes receive the message at different moments: a frame of
+ *    another site may read the old GPU for a few milliseconds while the window
+ *    reads the new one.
+ * The answer to getParameter(RENDERER or UNMASKED_*) also looks up the int
+ * table once more after it (StealthWebGLParameterOverride, StealthWebGLParams.cpp
+ * :205): a second reading of the pref, which replaces the answer only if the
+ * declared int table has an entry for that parameter, and a declaration holds
+ * integer parameters only, never RENDERER or UNMASKED_*.
+ *
+ * A line that is missing is an empty value, which the readers take as "not
+ * declared" (the host's own strings); the launch gate refuses a declaration
+ * without a renderer or a vendor. A key that is not one of the three, a line
+ * with no `=` and a repeated key (the first wins) are skipped.
+ */
+struct StealthWebGLPersona {
+  nsCString mRenderer;
+  nsCString mVendor;
+  nsCString mIntParams;
+};
+
+inline StealthWebGLPersona StealthParseWebGLPersona(const nsACString& aText) {
+  StealthWebGLPersona persona;
+  bool seenRenderer = false, seenVendor = false, seenIntParams = false;
+  nsCString text(aText);
+  int32_t start = 0;
+  while (start <= int32_t(text.Length())) {
+    int32_t end = text.FindChar('\n', start);
+    if (end < 0) {
+      end = int32_t(text.Length());
+    }
+    nsAutoCString line(Substring(text, start, end - start));
+    line.Trim("\r");
+    start = end + 1;
+    const int32_t equals = line.FindChar('=');
+    if (equals <= 0) {
+      continue;
+    }
+    const nsAutoCString key(Substring(line, 0, equals));
+    const nsAutoCString value(Substring(line, equals + 1));
+    if (key.EqualsLiteral("renderer") && !seenRenderer) {
+      persona.mRenderer = value;
+      seenRenderer = true;
+    } else if (key.EqualsLiteral("vendor") && !seenVendor) {
+      persona.mVendor = value;
+      seenVendor = true;
+    } else if (key.EqualsLiteral("int_params") && !seenIntParams) {
+      persona.mIntParams = value;
+      seenIntParams = true;
+    }
+  }
+  return persona;
+}
+
+// The one reading: the pref copied under its lock, parsed after. Any thread.
+inline StealthWebGLPersona StealthReadWebGLPersona() {
+  nsAutoCString text;
+  {
+    auto lock = StaticPrefs::zoom_stealth_webgl_persona();
+    text = *lock;
+  }
+  return StealthParseWebGLPersona(text);
+}
+
+/**
  * Refuse to run with an incomplete declaration.
  *
  * Engine rule 7, in the form the owner dictated on 2026-08-09: a value whose
@@ -93,8 +185,10 @@ void StealthAssertDeclarationsComplete();
 /**
  * Whether the CSS scale the page reads through (layout.css.devPixelsPerPx) is
  * the scale the window geometry was declared at: the declared CSS screen width
- * times the scale is the declared device work-area width, within one device
- * pixel. False for a non-positive scale (the host's own, -1) or width.
+ * times the scale a page lives at (app units per CSS pixel over the whole
+ * number of app units per device pixel, as Gecko computes it, not the nominal
+ * scale) is the declared device work-area width, within one device pixel.
+ * False for a non-positive scale (the host's own, -1) or width.
  * StealthAssertDeclarationsComplete refuses when this is false.
  */
 bool StealthScaleMatchesDeclaration(float aDevPixelsPerPx,
@@ -361,8 +455,9 @@ bool StealthPopupOpensMaximized(const StealthPopupRequest& aRequest);
  * The base is the markup's position, staggered and constrained; an axis the
  * page gave replaces it; then the clamp of SizeOpenedWindow keeps the window
  * inside the work area, on both axes, with the window's size as Firefox
- * computes it: round((max(100, height) + chrome) * scale), the 100 only when
- * the page gave a size.
+ * computes it: the CSS size (max(100, height) + chrome, the 100 only when the
+ * page gave a size, as it is before the work area cuts it) times the screen's
+ * nominal scale, rounded (nsWindowWatcher.cpp:2430-2433).
  */
 LayoutDeviceIntPoint StealthDeclaredPopupPosition(
     const StealthPopupRequest& aRequest, const StealthWindowFrame& aFrame,
@@ -393,24 +488,36 @@ LayoutDeviceIntSize StealthDeclaredPopupOuterSize(
  * real sequence that the headless widget runs on the declared screen and
  * frame, so a gtest can pin it to retail's cells (Firefox 159 on Windows 11).
  *
- *   R(x) = floor(x + 0.5); css(d) = R(d * apd / 60), apd = app units per
- *   device pixel at the scale.
+ *   R(x) = floor(x + 0.5); apd = app units per device pixel at the nominal
+ *   scale s, round(60 / s); the scale a window is sized at is L = 60 / apd, not
+ *   s (nsIBaseWindow::UnscaledDevicePixelsPerCSSPixel). css(d) = R(d * apd /
+ *   60), what a page reads of a device size; win(d) = R(d / L), what Mozilla's
+ *   window code makes of one (AppWindow, nsWindowWatcher).
  *   spec: the window's outer size in CSS pixels when it is born: the stored
  *     outer size of the main window (StealthStoredWindowOuterSize).
- *   W0 = R(min(spec, avail) * scale), the born window, device pixels.
+ *   W0 = R(min(spec, avail) * L), the born window, device pixels.
  *   C0 = W0 - NC - T, the content it had (T is the popup's toolbar height, on
  *     the height only).
- *   ch = css(W0) - css(C0), the chrome in CSS pixels, on an axis the page asked.
- *   The asked size A (CSS pixels, at least 100) is at most avail - ch.
- *   Both axes asked: E = R(css(C0) * scale), window = W0 + R(A * scale) - E,
- *     content = R(A * scale) + C0 - E (device pixels).
- *   One axis asked: window = R((A + ch) * scale) on it; the other keeps W0.
+ *   E = R(css(C0) * L), the content as the element's client size gives it back.
+ *   ch = win(W0) - win(E), the chrome in CSS pixels, on an axis the page asked.
+ *   The asked size A (CSS pixels, at least 100) is cut when A + ch is more than
+ *     the work area over the nominal scale (device avail / s, not rounded) to
+ *     the whole number of that less ch; the position clamp reads A + ch before
+ *     the cut (StealthPopupSizing::mWindowCss).
+ *   Both axes asked: window = W0 + R(A * L) - E, content = R(A * L) + C0 - E
+ *     (device pixels).
+ *   One axis asked: window = R((A + ch) * L) on it; the other keeps W0.
  *   Neither asked: the window stays W0.
  */
 struct StealthPopupSizingInput {
+  // The nominal scale (layout.css.devPixelsPerPx); the scale a window is sized
+  // at comes from it (see above).
   float mScale = 1.0f;
   // screen.availWidth/availHeight, CSS pixels (integers, as nsScreen answers).
   CSSIntSize mAvailCss;
+  // The work area, device pixels: SizeOpenedWindow cuts a window by it over
+  // the nominal scale, not by the CSS pixels a page reads.
+  LayoutDeviceIntSize mAvailDevice;
   // Window minus client area, device pixels (StealthDeclaredClientToWindowMargin).
   LayoutDeviceIntSize mNonClient;
   // Client area minus content, device pixels (the popup's toolbar: height only).
@@ -423,6 +530,10 @@ struct StealthPopupSizing {
   // The outer window and its content, device pixels.
   LayoutDeviceIntSize mWindow;
   LayoutDeviceIntSize mContent;
+  // The window in CSS pixels as SizeOpenedWindow keeps it for the position
+  // clamp: the asked size plus the chrome before the work area cuts it, and on
+  // an axis not asked the born window.
+  CSSIntSize mWindowCss;
 };
 
 // The inner size the page asked for in window.open's features, CSS pixels.
@@ -436,7 +547,7 @@ StealthPopupSizing StealthPopupWindowSize(const StealthPopupSizingInput& aInput,
                                           const StealthPopupAsk& aAsk);
 
 // The outer size, CSS pixels, that browser-init sizes a window to: the
-// browser-init attribute (client size) plus R(NC / scale) on each axis.
+// browser-init attribute (client size) plus win(NC) on each axis.
 CSSIntSize StealthFreshPopupSpec(const CSSIntSize& aAttribute,
                                  const LayoutDeviceIntSize& aNonClient,
                                  float aScale);
@@ -446,17 +557,19 @@ CSSIntSize StealthFreshPopupSpec(const CSSIntSize& aAttribute,
  * (AppWindow::MaybeSavePersistentPositionAndSize 500 ms after the maximize:
  * the restored size, which is the window browser-init sized before it was
  * maximized) and that every new window reads back: the fresh profile's
- * attribute (StealthFreshProfileSize on the work area aAvailCss) plus R(NC /
- * scale) is the outer size the window is sized to, in device pixels
- * R(spec * scale), and the stored value is that window less the non-client
- * area aNonClient (the main window's: StealthDeclaredClientToWindowMargin with
- * a custom titlebar), turned into CSS pixels the way Firefox does (nsPresContext
- * app units), plus R(NC / scale) again:
+ * attribute (StealthFreshProfileSize on the work area aAvailCss) plus win(NC)
+ * is the outer size the window is sized to, in device pixels R(spec * L), and
+ * the stored value is that window less the non-client area aNonClient (the
+ * main window's: StealthDeclaredClientToWindowMargin with a custom titlebar),
+ * turned into CSS pixels by the window code (AppWindow.cpp:1954), plus
+ * win(NC) again (L and win are in StealthPopupSizingInput):
  *
- *   S = css(R((attr + R(NC / s)) * s) - NC) + R(NC / s)
+ *   S = win(R((attr + win(NC)) * L) - NC) + win(NC)
  *
  * Measured on retail Firefox 159 on Windows 11: 1296x936 at scale 1, 1294x741
- * at 1.25, 1168x611 at 1.5 and 733x504 at 2 (a 1600x1200 device screen).
+ * at 1.25, 1168x611 at 1.5 and 733x504 at 2 (a 1600x1200 device screen). At
+ * 1.75 (the same screen, work area 1600x1116) S is 831x575, and a popup is
+ * born as a 1466x1015 window, as capture r14 (cell a, popup_sizes) measures.
  */
 CSSIntSize StealthStoredWindowOuterSize(const CSSIntSize& aAvailCss,
                                         const LayoutDeviceIntSize& aNonClient,
@@ -479,7 +592,9 @@ struct StealthStoredWindow {
 };
 Maybe<StealthStoredWindow> StealthStoredMainWindow();
 
-// What the page reads of a device size: R(device / scale), CSS pixels.
+// What the page reads of a device size, CSS pixels: R(device * apd / 60), apd
+// the app units per device pixel at aScale (nsDeviceContext, as
+// CSSIntRect::FromAppUnitsRounded); at 1.75 apd is 34, so 1600 reads 907.
 int32_t StealthCssOfDevice(int32_t aDevice, float aScale);
 
 /**
@@ -560,11 +675,12 @@ StealthDeclaredDimensions StealthDeclaredWindowDimensions(
 
 /**
  * StealthDeclaredWindowDimensions with the declared frame, maximized window
- * and screen of the prefs, for a window of scale aScale. Nothing() when the
- * engine is off.
+ * and screen of the prefs; the screen is the declared one in device pixels
+ * (StealthDeclaredScreenDeviceRect), never the CSS screen times a scale.
+ * Nothing() when the engine is off.
  */
 Maybe<StealthDeclaredDimensions> StealthDeclaredWindowDimensionsNow(
-    const CSSToLayoutDeviceScale& aScale, const StealthDeclaredWindowState& aState);
+    const StealthDeclaredWindowState& aState);
 
 /**
  * A window.moveTo/moveBy/resizeTo/resizeBy request, in declared space, as the
@@ -633,24 +749,6 @@ Maybe<LayoutDeviceIntPoint> StealthRequestedPosition(
  * measurement.
  */
 int32_t StealthDeclaredPixelDepth();
-
-/**
- * The screen the persona declares, in CSS pixels: {0, 0, width, height} from
- * zoom.stealth.screen.width/height (set by the core at launch), or
- * Nothing() when either is not above zero and the caller carries on as stock
- * Firefox.
- *
- * What a page reads as screen.width/height, screen.availWidth/availHeight and
- * (device-width) is not this: Mozilla's own code computes it from the Screen
- * objects, which are the declared screen (widget/StealthDeclaredScreen). This
- * is the declared screen in CSS pixels for the callers that need that size
- * where no Screen is at hand: the fullscreen rectangle and the declared window
- * dimensions.
- *
- * Deliberately NOT gated through StealthAssertDeclarationsComplete, as the old
- * inline code in nsScreen::GetRect never was.
- */
-Maybe<CSSIntRect> StealthDeclaredScreenRect();
 
 }  // namespace gfx
 }  // namespace mozilla

@@ -247,6 +247,7 @@ const ALLOWED = {
   'toolkit/components/extensions/parent/ext-dns.js': [1, 'dns.resolve flag an extension asks for: fails closed for a proxied lookup'],
   // DoH itself
   'netwerk/dns/TRR.cpp': [1, 'the DoH request is not itself resolved through TRR; its proxy is the session proxy'],
+  'netwerk/dns/StealthTRRWarm.cpp': [1, 'the DoH connection opened ahead for a context: the channel of the warm has the mode of TRR.cpp (the DoH server is not itself resolved through TRR), makes no request, and takes the context and its proxy from the hook'],
   'netwerk/protocol/http/ObliviousHttpService.cpp': [1, 'TRR over OHTTP only: network.trr.use_ohttp is false'],
   // PAC only: network.proxy.type 2 or a PAC from the system settings
   'netwerk/base/ProxyAutoConfig.cpp': [1, 'dnsResolve() of a PAC script'],
