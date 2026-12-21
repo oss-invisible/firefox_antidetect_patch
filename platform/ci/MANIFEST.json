@@ -311,7 +311,7 @@
   "scripts/ci/test_red_on_old.py": "3e66dc455ced8119ad40c71600a895b4925b0188cde2cfcec24fd20fc6e16440",
   "scripts/ci/test_regressions_rounds.py": "91e5f02f134542bc3d26d6939bbef3baf770024ffeb4809f0391e84729fc525c",
   "scripts/ci/test_release_builder.py": "953901156dc9dc730a294a0916d66609479782229b4ddb50e3976c0e1e845f18",
-  "scripts/ci/test_release_checks.py": "34a1cda3586ad0777def7c495e3d9b4f0c0b1baebbc8465fc30fcb6f402463fd",
+  "scripts/ci/test_release_checks.py": "09207aeb10209fac6bb4e03ca291cb9c5611b15994664409fb6ae2ac0f81110b",
   "scripts/ci/test_release_graph_unchanged.py": "dd10f6bc89db5cde076da7e2daa372ae6fdd12224f4b9edebabafb657b76287a",
   "scripts/ci/test_release_path.py": "60a17f26c9a3b37c7eb26f7c43906aa52159107ff87c4d6f350e40eaba9702da",
   "scripts/ci/test_release_symbols.py": "bf9b137a43ce5d56a85b49a6894eaf11ea65269323bdd7c090314ceed8d33ebc",

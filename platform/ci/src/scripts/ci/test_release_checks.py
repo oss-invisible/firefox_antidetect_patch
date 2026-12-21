@@ -121,7 +121,12 @@ def core_ref_problems(checks_doc: dict, release_doc: dict) -> list:
             where = "checks.yml / %s / %s" % (job_name, step.get("name", step.get("id", "?")))
             if "--core-ref" not in run:
                 problems.append("%s: no --core-ref" % where)
-            if "inputs.core_ref" not in str((step.get("env") or {}).get("CORE_REF", "")) or "$CORE_REF" not in run:
+            # The core is the input's, directly, or through the step `round` of the same job (round_set.py --core-ref "$CORE_REF", with CORE_REF the input), which
+            # gives it back or gives the one of tools/round-set.json when the series has it (ci-05).
+            env_core = str((step.get("env") or {}).get("CORE_REF", ""))
+            round_steps = [st for st in job.get("steps") or [] if st.get("id") == "round" and "round_set.py" in str(st.get("run", "")) and "--core-ref" in str(st.get("run", ""))
+                           and "inputs.core_ref" in str((st.get("env") or {}).get("CORE_REF", ""))]
+            if not ("inputs.core_ref" in env_core or ("steps.round.outputs.core_ref" in env_core and round_steps)) or "$CORE_REF" not in run:
                 problems.append("%s: --core-ref is not read from the input core_ref (env CORE_REF: ${{ inputs.core_ref }})" % where)
     call = (release_doc.get("jobs") or {}).get("checks") or {}
     if (call.get("with") or {}).get("core_ref") != "${{ needs.plan.outputs.core_ref }}":
@@ -660,6 +665,9 @@ def _cases() -> list:
                "run": 'args=(--resolve-core-ref --wrapper-ref "$W")\nif [ -n "$CORE_REF" ]; then args+=(--core-ref "$CORE_REF"); fi\npython3 .series/scripts/release_plan.py "${args[@]}"'}
     ok_checks = {True: {"workflow_call": {"inputs": {"core_ref": {}}}}, "jobs": {"core-ref": {"steps": [resolve]}}}
     ok_release = {"jobs": {"checks": {"needs": "plan", "with": {"core_ref": "${{ needs.plan.outputs.core_ref }}"}}}}
+    round_step = {"id": "round", "name": "The set of this round", "env": {"CORE_REF": "${{ inputs.core_ref }}"},
+                  "run": 'python3 round_set.py --wrapper-ref "$WRAPPER_REF" --core-ref "$CORE_REF" --file tools/round-set.json'}
+    via_round = dict(resolve, env={"GH_TOKEN": "t", "CORE_REF": "${{ steps.round.outputs.core_ref }}"})
     old_step = dict(resolve, env={"GH_TOKEN": "t"}, run='python3 .series/scripts/release_plan.py --resolve-core-ref --wrapper-ref "$W"')
     out.append(("core of the run: checks.yml declares the input core_ref, every job of it that resolves the core passes --core-ref from it, and release.yml's call hands over "
                 "the plan's core_ref after the plan",
@@ -671,7 +679,10 @@ def _cases() -> list:
                 == ["checks.yml: no input core_ref", "checks.yml / core-ref / The core: no --core-ref",
                     "checks.yml / core-ref / The core: --core-ref is not read from the input core_ref (env CORE_REF: ${{ inputs.core_ref }})",
                     "release.yml / checks: core_ref is not the plan's (${{ needs.plan.outputs.core_ref }})", "release.yml / checks: does not wait for the plan, whose output it reads"]
-                and core_ref_problems(ok_checks, ok_release) == []))
+                and core_ref_problems(ok_checks, ok_release) == []
+                and core_ref_problems({True: ok_checks[True], "jobs": {"core-ref": {"steps": [round_step, via_round]}}}, ok_release) == []
+                and core_ref_problems({True: ok_checks[True], "jobs": {"core-ref": {"steps": [via_round]}}}, ok_release)
+                == ["checks.yml / core-ref / The core: --core-ref is not read from the input core_ref (env CORE_REF: ${{ inputs.core_ref }})"]))
 
     # --- the guard --------------------------------------------------------------------------------------------------------------------------------
     def head(value):
