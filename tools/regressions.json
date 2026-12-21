@@ -1608,5 +1608,27 @@
   "fix": "oss-invisible/firefox_antidetect_patch@70bc015f49f5e857a21524a4db26270164e22f8a",
   "pr": "oss-invisible/firefox_antidetect_patch#148",
   "added": "2026-12-20"
+ },
+ {
+  "test": "tools/tests/test_series_yml_core_is_derived.py::test_the_round_reads_the_set_of_the_series_when_it_has_one",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a series round read inputs.core_ref (empty for a series round), so the rounds of the 77 read core 74.88.0 and rebuilds was red on the three removed prefs: the core step of checks.yml reads the pair of tools/round-set.json (step round) when the series has it",
+  "fix": "oss-invisible/firefox_antidetect_patch@a0e2af6e4e6b7f0f44d2f9ba7abafb08cf9e5422",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "tools/tests/test_series_yml_core_is_derived.py::test_a_workflow_with_no_step_for_the_round_set_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a checks.yml with no step round (the wrapper and the core read the workflow inputs) is refused: the round reads the set of the series",
+  "fix": "oss-invisible/firefox_antidetect_patch@a0e2af6e4e6b7f0f44d2f9ba7abafb08cf9e5422",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
  }
 ]
