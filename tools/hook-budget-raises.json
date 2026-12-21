@@ -638,12 +638,12 @@
  {
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
   "from": 3,
-  "to": 7,
+  "to": 8,
   "folder": "network/doh",
-  "reason": "include, notice and guard of the correction 8 (the timings of a request behind a tunnel of the session): without those three lines the SENDING_TO of the CONNECT reaches the transaction and writes requestStart at the CONNECT, connectEnd stays the TCP to the proxy, and there is no other place where the connection learns of the 200; the logic is in StealthTunnelSpeculation.cpp ; and from 6 to 7 (2026-12-21): the line of the port of the CONNECT beside the line of the host (connect-porta): the CONNECT of a tunnel of the session names the port of the HTTPS record the connection info adopted, logic in StealthConnectTarget.cpp (StealthConnectPortOf)",
-  "decided_by": "the pm, diff of the source read and approved 2026-12-19 (rete-77, correction 8, source c95b796aef on e77/final3), raise granted with the export 2 of the final 3 of the 77 ; the pm, design of connect-porta approved 2026-12-21 (SÌ sulla sostanza, diff 64af7b75f99) ; raise approved by the pm 2026-12-21 on the diff of the export: two arguments of the same call of Mozilla, each with its own one-line hook, the narrowest form",
-  "date": "2026-12-20",
-  "test": "gtest:StealthTunnelSpeculation.ARequestToAPlainTextOriginThroughAnHttpProxyConnectsAtThe200AndBeginsAfterIt"
+  "reason": "include, notice and guard of the correction 8 (the timings of a request behind a tunnel of the session): without those three lines the SENDING_TO of the CONNECT reaches the transaction and writes requestStart at the CONNECT, connectEnd stays the TCP to the proxy, and there is no other place where the connection learns of the 200; the logic is in StealthTunnelSpeculation.cpp ; and from 6 to 7 (2026-12-21): the line of the port of the CONNECT beside the line of the host (connect-porta): the CONNECT of a tunnel of the session names the port of the HTTPS record the connection info adopted, logic in StealthConnectTarget.cpp (StealthConnectPortOf) ; and from 7 to 8 (2026-12-21): the one line that writes the Proxy-Authorization of the proxy info into the CONNECT to the DoH server whatever transaction writes it (proxy-auth-connect-string), logic in StealthTunnelSpeculation.cpp (StealthDohConnectAuthorization); the three lines of nsHttpChannelAuthProvider.cpp (include and the wrapped condition) are removed in the same change, so the file is Mozilla's again and the hooks of the series go down by two",
+  "decided_by": "the pm, diff of the source read and approved 2026-12-19 (rete-77, correction 8, source c95b796aef on e77/final3), raise granted with the export 2 of the final 3 of the 77 ; the pm, design of connect-porta approved 2026-12-21 (SÌ sulla sostanza, diff 64af7b75f99) ; raise approved by the pm 2026-12-21 on the diff of the export: two arguments of the same call of Mozilla, each with its own one-line hook, the narrowest form ; the pm, diff of the source 8250390d338 read and approved 2026-12-21 06:10Z (the hook in MakeConnectString and the removal of the hook of nsHttpChannelAuthProvider.cpp); the raise to 8 is the one line of that diff, to be confirmed by the pm with the export",
+  "date": "2026-12-21",
+  "test": "gtest:StealthTunnelSpeculation.TheConnectToTheDoHServerCarriesTheProxyAuthorizationOfItsProxyInfoWhateverTransactionWritesIt"
  },
  {
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
