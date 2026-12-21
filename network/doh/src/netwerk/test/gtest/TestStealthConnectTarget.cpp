@@ -3890,3 +3890,135 @@ TEST(StealthConnectTarget, TheCheckOfTheCnameIsLeftOutOnlyWhereTheBrowserResolve
     }
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// doh-none: a road whose DoH did not answer when the road was born (the confirmation of the DoH of the session, StealthTRRWarm.h) and that
+// sends the name. The retail browser behind such a proxy sends the name and waits for no lookup of its own, so on that road nothing waits and
+// the browser does not resolve the origin. The tests read the token through the registry of the roads (network.trr.stealth.roads) and the
+// functions that exist without it, so they compile on the engine as it was; there `doh-none` is no word of the grammar, the whole registry is
+// malformed, and a malformed registry is never the direct line: a name is held for our lookup and the strategy is the origin's.
+
+// A transaction on a road whose DoH did not answer is not held for a lookup, and the CONNECT (or the name of the SOCKS5 request) is the
+// origin's. The control is the same road with no token, where the same transaction is held for the lookup.
+// Red on the old code: the token is unknown, the registry is malformed and a name is held on a malformed registry (RouteOfContext), so the
+// first EXPECT_FALSE (StealthConnectNeedsTarget) fails.
+TEST(StealthConnectTarget, ATransactionOnARoadWhoseDoHDidNotAnswerIsNotHeldAndItsConnectNamesTheOrigin)
+{
+  struct Road {
+    const char* mWhat;
+    const char* mType;
+    const char* mWithToken;
+    const char* mWithout;
+  };
+  for (const Road& road : {Road{"http", "http", "0=http,name,port80,v4,doh-none", "0=http,name,port80,v4"},
+                           Road{"https", "https", "0=http,name,port80,v4,doh-none", "0=http,name,port80,v4"},
+                           Road{"socks5", "socks", "0=socks5,name,port80,v4,doh-none", "0=socks5,name,port80,v4"}}) {
+    {
+      // The control: with no token the name is held for the lookup of ours.
+      PrefGuard roads("network.trr.stealth.roads", nsDependentCString(road.mWithout));
+      Kit k;
+      nsHttpConnectionInfo* control = k.Conn(k.Proxy(road.mType), "doh-none.hold.test");
+      EXPECT_TRUE(StealthConnectNeedsTarget(control)) << road.mWhat << ": the control, with no token, is held";
+      EXPECT_TRUE(StealthRouteOfConnection(control).mHoldForLookup) << road.mWhat;
+    }
+    PrefGuard roads("network.trr.stealth.roads", nsDependentCString(road.mWithToken));
+    Kit k;
+    nsHttpConnectionInfo* ci = k.Conn(k.Proxy(road.mType), "doh-none.hold.test");
+    EXPECT_FALSE(StealthConnectNeedsTarget(ci)) << road.mWhat << ": nothing waits for a lookup of ours";
+    const StealthRoute route = StealthRouteOfConnection(ci);
+    EXPECT_FALSE(route.mHoldForLookup) << road.mWhat;
+    EXPECT_TRUE(route.mNameToProxy) << road.mWhat << ": the proxy is still told the name";
+    // A speculative connection and a real transaction both go on at once, and nothing is looked up.
+    auto never = [](nsresult) { FAIL() << "nothing is held on a road whose DoH did not answer"; };
+    auto none = [](nsresult) {};
+    EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, never, none)) << road.mWhat;
+    RunOnSts([&] {
+      nsHttpRequestHead head;
+      RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+      EXPECT_FALSE(StealthConnectTargetPending(nullptr, trans)) << road.mWhat << ": the transaction is not held";
+      EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kNone) << road.mWhat << ": no lookup was started";
+      EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty()) << road.mWhat;
+    });
+    // The host the proxy is told is the origin's name.
+    EXPECT_STREQ(StealthConnectHostOf(ci, ci->Origin()), "doh-none.hold.test") << road.mWhat;
+    if (!strcmp(road.mType, "http") || !strcmp(road.mType, "https")) {
+      ConnectRequest request = ConnectOf(ci);
+      EXPECT_TRUE(StringBeginsWith(request.mLine, "CONNECT doh-none.hold.test:443 HTTP/"_ns)) << road.mWhat << ": " << request.mLine.get();
+      EXPECT_STREQ(request.mHost.get(), "doh-none.hold.test:443") << road.mWhat;
+    }
+  }
+}
+
+// The same for the roads that send an address: the token changes nothing there (an open defect, the road of a mute DoH that sends the
+// address), so a name stays held on an HTTP road and not held on a SOCKS5 road that accepts addresses, exactly as with no token.
+TEST(StealthConnectTarget, TheTokenOfADoHThatDidNotAnswerChangesNothingOnARoadThatSendsTheAddress)
+{
+  struct Road {
+    const char* mType;
+    const char* mWithToken;
+    const char* mWithout;
+    bool mHeld;
+  };
+  for (const Road& road : {Road{"http", "0=http,name,address,port80,v4,doh-none", "0=http,name,address,port80,v4", true},
+                           Road{"socks", "0=socks5,name,address,port80,v4,doh-none", "0=socks5,name,address,port80,v4", false}}) {
+    for (const char* roads : {road.mWithToken, road.mWithout}) {
+      PrefGuard guard("network.trr.stealth.roads", nsDependentCString(roads));
+      Kit k;
+      nsHttpConnectionInfo* ci = k.Conn(k.Proxy(road.mType), "address-road.hold.test");
+      EXPECT_EQ(StealthConnectNeedsTarget(ci), road.mHeld) << roads;
+      EXPECT_EQ(StealthRouteOfConnection(ci).mNameToProxy, false) << roads;
+    }
+  }
+}
+
+// The strategy of the DNS of a request on a road whose DoH did not answer is Mozilla's: the proxy resolves the name (PROXY), the channel makes
+// no prefetch of the origin and no HTTPS record is asked or waited for; the speculative connection of the same road asks for no HTTPS record
+// either. The control is the same road with no token: the browser resolves the origin (ORIGIN) and asks for the record, as before. The
+// proxies are those Juggler builds for a road that sends the name: an HTTP tunnel, and a SOCKS5 proxy whose flags leave the name to it.
+// Red on the old code: the registry is malformed, which is the road of the proxy of the connection that sends the name, so the strategy is ORIGIN
+// and the record is asked: the first EXPECT_EQ fails.
+TEST(StealthConnectTarget, TheDnsStrategyOfARoadWhoseDoHDidNotAnswerIsTheProxysAndNoTransactionWaitsForTheHttpsRecord)
+{
+  const auto kProxy = nsIHttpChannelInternal::PROXY_DNS_STRATEGY_PROXY;
+  const auto kOrigin = nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN;
+  // Context 6: an HTTP road and context 7: a SOCKS5 road, both with the token; contexts 8 and 9: the same roads with no token.
+  PrefGuard contexts("network.trr.stealth.roads",
+                     "6=http,name,port80,v4,doh-none;7=socks5,name,port80,v4,doh-none;8=http,name,port80,v4;9=socks5,name,port80,v4"_ns);
+  StartTheDNSServiceWithItsTRRService();
+  Kit k;
+  struct Case {
+    const char* mWhat;
+    const char* mType;
+    uint32_t mWithToken;
+    uint32_t mWithout;
+    uint32_t mFlags;
+  };
+  for (const Case& c : {Case{"http", "http", 6, 8, 0}, Case{"https", "https", 6, 8, 0},
+                        Case{"socks5", "socks", 7, 9, nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST}}) {
+    RefPtr<nsHttpConnectionInfo> ci;
+    nsCOMPtr<nsIChannel> channel = ChannelThrough(k.Proxy(c.mType, "gw.test", c.mFlags), c.mWithToken, true, true, &ci);
+    ASSERT_TRUE(channel && ci) << c.mWhat;
+    EXPECT_EQ(StrategyOf(channel), kProxy) << c.mWhat << ": the proxy resolves the name";
+    EXPECT_FALSE(StealthChannelAsksForTheRecordInATunnel(channel, ci, !ci->UsingConnect())) << c.mWhat << ": no HTTPS record is asked";
+    EXPECT_EQ(StealthSpeculationDNSStrategy(ci, kProxy), kProxy) << c.mWhat << ": the preconnect asks for no HTTPS record";
+    EXPECT_EQ(StealthSpeculationDNSStrategy(ci, kOrigin), kOrigin) << c.mWhat << ": Mozilla's value is never taken away";
+    // The channel that has not made its connection info yet takes the same decision from its context (a SOCKS5 proxy is the one Mozilla
+    // leaves to the browser; an HTTP proxy is Mozilla's PROXY until the channel knows it tunnels).
+    nsCOMPtr<nsIChannel> before = ChannelThrough(k.Proxy(c.mType, "gw.test", c.mFlags), c.mWithToken, true, false);
+    ASSERT_TRUE(before) << c.mWhat;
+    EXPECT_EQ(StrategyOf(before), kProxy) << c.mWhat << ": no connection info yet";
+
+    // The control: the same road with no token, ORIGIN and the record, as before.
+    RefPtr<nsHttpConnectionInfo> controlCi;
+    nsCOMPtr<nsIChannel> control = ChannelThrough(k.Proxy(c.mType, "gw.test", c.mFlags), c.mWithout, true, true, &controlCi);
+    ASSERT_TRUE(control && controlCi) << c.mWhat;
+    EXPECT_EQ(StrategyOf(control), kOrigin) << c.mWhat << ": the control, with no token, the browser resolves the origin";
+    EXPECT_TRUE(StealthChannelAsksForTheRecordInATunnel(control, controlCi, !controlCi->UsingConnect())) << c.mWhat << ": the control asks for the record";
+    EXPECT_EQ(StealthSpeculationDNSStrategy(controlCi, kProxy), kOrigin) << c.mWhat << ": the control's preconnect asks for it too";
+    nsCOMPtr<nsIChannel> controlBefore = ChannelThrough(k.Proxy(c.mType, "gw.test", c.mFlags), c.mWithout, true, false);
+    ASSERT_TRUE(controlBefore) << c.mWhat;
+    if (!strcmp(c.mType, "socks")) {
+      EXPECT_EQ(StrategyOf(controlBefore), kOrigin) << c.mWhat << ": the control with no connection info yet";
+    }
+  }
+}
