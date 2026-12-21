@@ -182,9 +182,13 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   // (or a malformed registry) the families of the exit of the context (StealthContextHasIPv4 and StealthContextHasIPv6). The families of the route
   // are those of its road (StealthRouteFor).
   const route = body(impl, 'StealthRoute StealthRouteOfConnection(');
-  assert.match(route, /const uint32_t contextId = aCi->GetOriginAttributes\(\)\.mUserContextId;/);
-  assert.match(route, /StealthRoadOf\(contextId, nullptr, &malformed\);\s+if \(found\) \{\s+return StealthRouteFor\(\*found, destination\);/);
-  assert.match(route, /road\.mV4 = StealthContextHasIPv4\(contextId\);\s+road\.mV6 = StealthContextHasIPv6\(contextId\);/);
+  // The registry is read in one function, RouteOfContext, which the route of a connection and the route of a channel that has not made its
+  // connection info yet both call (the doh-none token is read from the route in both): the road of the context, and with no road the families.
+  assert.match(route, /return RouteOfContext\(aCi->GetOriginAttributes\(\)\.mUserContextId, destination, aCi->ProxyInfo\(\)\);/);
+  const ofContext = body(impl, 'static StealthRoute RouteOfContext(');
+  assert.match(ofContext, /StealthRoadOf\(aContextId, nullptr, &malformed\);\s+if \(found\) \{\s+return StealthRouteFor\(\*found, aDestination\);/);
+  assert.match(ofContext, /road\.mV4 = StealthContextHasIPv4\(aContextId\);\s+road\.mV6 = StealthContextHasIPv6\(aContextId\);/);
+  assert.equal(impl.match(/StealthRoadOf\(/g).length, 1, 'the registry of the roads is read in one place for a request');
   const routeFor = body(read('netwerk/base/StealthRoute.cpp'), 'StealthRoute StealthRouteFor(');
   assert.match(routeFor, /route\.mAddressV4 = [^;]*aRoad\.mV4;/);
   assert.match(routeFor, /route\.mAddressV6 = [^;]*aRoad\.mV6;/);
@@ -410,7 +414,7 @@ test('the preconnect through a proxy is Mozilla\'s speculative connect with the 
   assert.match(read('netwerk/ipc/StealthTRRContext.h'), /\nbool StealthChannelResolvesTheOrigin\(nsIChannel\* aChannel, const nsHttpConnectionInfo\* aConnInfo\);\n[\s\S]*\nbool StealthChannelAsksForTheRecordInATunnel\(nsIChannel\* aChannel, const nsHttpConnectionInfo\* aConnInfo, bool aMozillaAsks\);\n/);
   // The rule of the preconnect and of the strategy is written once, in a static function, and both read it.
   const shared = body(impl, 'static bool SessionDoHResolvesTheOriginOf(');
-  assert.match(shared, /return aCi && !NameIsLeftToTheHttpProxy\(aCi\) &&\s+SessionDoHResolves\(aCi->GetOrigin\(\), aCi->GetOriginAttributes\(\), aCi->GetTRRMode\(\)\);/);
+  assert.match(shared, /return aCi && !NameIsLeftToTheHttpProxy\(aCi\) &&\s+SessionDoHResolves\(aCi->GetOrigin\(\), aCi->GetOriginAttributes\(\), aCi->GetTRRMode\(\)\) &&\s+StealthRouteOfConnection\(aCi\)\.mBrowserResolvesTheOrigin;/);
   assert.match(body(impl, 'static bool SessionDoHResolves('), /return StealthLookupGoesToSessionDoH\(aOrigin, aAttrs, nsIDNSService::GetFlagsFromTRRMode\(aMode\)\);/);
   assert.equal(impl.match(/StealthLookupGoesToSessionDoH\(/g).length, 1, 'the lookup of a connection info is judged in one place');
   assert.equal(impl.match(/\bSessionDoHResolves\(/g).length, 3, 'the definition and its two readers: the rule of a connection info and the decision of Happy Eyeballs');
@@ -446,10 +450,12 @@ test('the strategy of the DNS of the origin is the origin\'s where the lookup go
   const channelFn = body(impl, 'bool StealthChannelResolvesTheOrigin(');
   assert.match(channelFn, /^bool StealthChannelResolvesTheOrigin\(nsIChannel\* aChannel, const nsHttpConnectionInfo\* aConnInfo\) \{/);
   // With the connection info the rule decides; with none (the channel has not chosen yet) an HTTP or an HTTPS proxy keeps Mozilla's value.
-  assert.match(channelFn, /if \(aConnInfo\) \{\s+if \(NameIsLeftToTheHttpProxy\(aConnInfo\)\) \{\s+return false;\s+\}\s+\} else \{\s+nsCOMPtr<nsProxyInfo> proxy = do_QueryInterface\(proxyInfo\);\s+if \(proxy && \(proxy->IsHTTP\(\) \|\| \(proxy->IsHTTPS\(\) && !proxy->IsHttp3Proxy\(\)\)\)\) \{\s+return false;/);
+  assert.match(channelFn, /if \(aConnInfo\) \{\s+if \(NameIsLeftToTheHttpProxy\(aConnInfo\)\) \{\s+return false;\s+\}\s+\} else if \(proxy && \(proxy->IsHTTP\(\) \|\| \(proxy->IsHTTPS\(\) && !proxy->IsHttp3Proxy\(\)\)\)\) \{\s+return false;/);
   assert.match(channelFn, /do_QueryInterface\(aChannel\);\s+nsCOMPtr<nsIProxyInfo> proxyInfo;\s+if \(!proxied \|\| NS_FAILED\(proxied->GetProxyInfo\(getter_AddRefs\(proxyInfo\)\)\) \|\| !proxyInfo\) \{\s+return false;/);
   // The channel's lookup is decided in StealthChannelLookupGoesToSessionDoH (netwerk/dns/StealthRequestTRRMode.cpp), which the function calls.
-  assert.match(channelFn, /return StealthChannelLookupGoesToSessionDoH\(aChannel\);/);
+  // ... and the road of the channel does not say the browser resolves nothing (the token doh-none of a road that sends the name).
+  assert.match(channelFn, /nsCOMPtr<nsProxyInfo> proxy = do_QueryInterface\(proxyInfo\);/);
+  assert.match(channelFn, /return StealthChannelLookupGoesToSessionDoH\(aChannel\) && RouteOfTheChannel\(aChannel, aConnInfo, proxy\.get\(\)\)\.mBrowserResolvesTheOrigin;/);
   const lookupFn = body(read('netwerk/dns/StealthRequestTRRMode.cpp'), 'bool StealthChannelLookupGoesToSessionDoH(nsIChannel* aChannel) {');
   assert.match(lookupFn, /uri->GetAsciiHost\(host\)/);
   assert.match(lookupFn, /StoragePrincipalHelper::GetOriginAttributesForNetworkState\(aChannel, attributes\)/);

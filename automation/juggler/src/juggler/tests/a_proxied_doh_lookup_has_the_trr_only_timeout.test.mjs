@@ -75,12 +75,14 @@ test('premise: GetRequestTimeout is Mozilla\'s except the mode it asks', () => {
   assert.match(declaration('network.trr.strict_native_fallback'), /value: false/);
 });
 
-test('premise: GetRequestTimeout is the only reader of network.trr.request_timeout_ms', () => {
+test('premise: GetRequestTimeout is the only reader of network.trr.request_timeout_ms, but the confirmation of the DoH of a road', () => {
+  // The one other reader, named: StealthTRRWarm.cpp gives the confirmation of the DoH of a road the timeout of the lookups of Mozilla (not the
+  // 6000 of Mozilla's confirmation); its gtest (TestStealthTRRWarm.cpp) holds the value it passes. Any other reader is red.
   const dir = path.join(TREE, 'netwerk', 'dns');
   const readers = fs.readdirSync(dir)
     .filter(f => /\.(cpp|h)$/.test(f))
     .filter(f => fs.readFileSync(path.join(dir, f), 'utf8').includes('network_trr_request_timeout_ms()'));
-  assert.deepEqual(readers, ['TRRService.cpp']);
+  assert.deepEqual(readers, ['StealthTRRWarm.cpp', 'TRRService.cpp']);
 });
 
 test('the TRR request opens the scope of the mode of its record', () => {

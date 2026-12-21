@@ -457,7 +457,7 @@ test('an entry with no outcome is the text it was before the argument existed, b
   assert.equal(roadsFor(null, null, marked), `2=http,name,port80,v4,v6:${V6},udp;4=socks5,name,port80,v4,v6:${V6},udp,doh-none`);
   assert.equal(trrStateFor(browser, road, withContexts).roads, roadsFor(browser, road, withContexts));
   assert.equal(trrStateFor(browser, road, withContexts, 'none').roads, roadsFor(browser, road, withContexts, 'none'));
-  assert.deepEqual(trrStateFor(null, road, [], 'none').writes, [], 'no proxy at all: nothing is held, the token is no state of the direct line');
+  assert.equal(trrStateFor(null, road, [], 'none').writes.length, 0, 'no proxy at all: nothing is held, the token is no state of the direct line');
   assert.equal(trrStateFor(null, road, [], 'none').roads, `*=${roadEntry(null, road)}`);
 
   // syncTrrPrefs: the call of before (four arguments) writes the roads of before, the new one the token.
