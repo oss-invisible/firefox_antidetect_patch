@@ -261,10 +261,11 @@ function isTheIPv6AddressOfTheExit(text) {
  *
  * `browserProxy` is the proxy record of the browser or null, and `browserRoad` its road (the direct line when there is no proxy;
  * null before the first command has decided it). `contexts` is every context with a proxy of its own, live or ended, as
- * {userContextId, proxy}. A road that is refused (assertRoad), or a proxy that cannot be expressed, throws before any pref is
+ * {userContextId, proxy, doh}. `browserDoH` and each `doh` are the outcome of the confirmation of the DoH of that road (`undefined` or
+ * 'none'), carried to the roads pref and decided by nothing here. A road that is refused (assertRoad), or a proxy that cannot be expressed, throws before any pref is
  * written; a pref that cannot be written throws with the prefs back as they were. The caller then restores what it stored.
  */
-export function deriveRoad(browserProxy, browserRoad, contexts, prefs = Services.prefs) {
+export function deriveRoad(browserProxy, browserRoad, contexts, prefs = Services.prefs, browserDoH = undefined) {
   // Loaded here and not on top: the pingsender background task loads this module and never derives a road (it asks for
   // the proxy info of a record, which loads TrrPrefs.js for a SOCKS one: nameFlagFor).
   const { syncTrrPrefs } = ChromeUtils.importESModule('resource://gre/modules/juggler/TrrPrefs.js');
@@ -282,7 +283,7 @@ export function deriveRoad(browserProxy, browserRoad, contexts, prefs = Services
     newProxyInfoFor(proxy);
     newProxyInfoFor(proxy, true);
   }
-  syncTrrPrefs(browserProxy, browserRoad, own, prefs);
+  syncTrrPrefs(browserProxy, browserRoad, own, prefs, browserDoH);
 }
 
 /**

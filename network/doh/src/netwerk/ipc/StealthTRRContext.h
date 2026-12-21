@@ -343,8 +343,9 @@ bool StealthChannelOnProxyAnswer(ChannelT* aChannel, nsresult aStatus,
  * request mode of the channel) is the one StealthLookupGoesToSessionDoH says
  * goes to the session's DoH: the caller returns ORIGIN. False for a channel
  * with no proxy (Mozilla gives ORIGIN there), for a plain-text request behind
- * an HTTP or an HTTPS proxy that is not a tunnel, and for a lookup that stays native: Mozilla's code
- * goes on. aConnInfo is the connection info of the channel
+ * an HTTP or an HTTPS proxy that is not a tunnel, for a lookup that stays native: Mozilla's code
+ * goes on, and for a road whose DoH did not answer (the token doh-none, StealthRoute::mBrowserResolvesTheOrigin false): the proxy is told the name and the
+ * strategy stays Mozilla's PROXY, as the retail browser behind a proxy that gets the name. aConnInfo is the connection info of the channel
  * (HttpBaseChannel::mConnectionInfo), null before BeginConnect has made it.
  * Defined in netwerk/protocol/http/StealthConnectTarget.cpp. Main thread.
  */

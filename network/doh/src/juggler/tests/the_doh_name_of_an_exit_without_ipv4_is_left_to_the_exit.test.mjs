@@ -128,6 +128,7 @@ function session({ engine = 'present' } = {}) {
     declareLaunchUdpRoad() { return Promise.resolve(true); },
     declareContextUdpRoad() { return Promise.resolve(true); },
     warmTheDoHOfAContext() {},
+    confirmTheDoHOfAContext() { return Promise.resolve(true); },
   });
   const routeScope = {
     Math, TextEncoder, btoa, String, Array,

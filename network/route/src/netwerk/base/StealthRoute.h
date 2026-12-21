@@ -68,6 +68,17 @@ namespace mozilla::net {
  *        and its answer is kept for the page, but the proxy is told the name);
  *        when the road accepts addresses, it receives the address the lookup
  *        gave.
+ *        The one exception is a road whose DoH did not answer when the road was
+ *        born (the token doh-none, StealthRoad::mDoHNone) and that sends the
+ *        name: the retail browser behind that proxy sends the name and waits
+ *        for no lookup of its own, so there nothing waits and the browser does
+ *        not resolve the origin at all (mHoldForLookup and
+ *        mBrowserResolvesTheOrigin are false): Mozilla's strategy of the proxy
+ *        stands, with no lookup of the origin, no HTTPS record and no check of
+ *        the CNAME. The proxy is told the name as before and the resolver stays
+ *        the session's. The fact is the road's, never the destination's: a
+ *        road that sends an address does not change (its lookup is the
+ *        transport's, and a mute DoH there is an open defect).
  *      A literal address written in the URL: nothing is looked up and nothing
  *        waits. The literal goes as it is written. On a road that accepts only
  *        names the proxy refuses it, and Mozilla's own error stays, as it does
@@ -122,6 +133,11 @@ struct StealthRoad {
   nsCString mV6Address;
   // The line has UDP whole (the core's fact); false = none.
   bool mUdp = false;
+  // The DoH of this road did not answer when the road was born: the confirmation of the DoH of the session through this proxy (the one
+  // Mozilla makes in mode 2, one NS query for network.trr.confirmationNS, StealthConfirmTheDoHOfAContext, netwerk/dns/StealthTRRWarm.h)
+  // ended with no answer. Written by Juggler in the entry as the token `doh-none`; the absence of the token is "confirmed, or not
+  // applicable, or not tried yet". A fact of the road like the others, read in one place (StealthRouteFor).
+  bool mDoHNone = false;
 };
 
 /**
@@ -139,11 +155,15 @@ struct StealthRoad {
  *           only, no sign, no leading zero except "0" itself, at most
  *           4294967295
  *   token = http | socks4 | socks5 (the kind of the proxy, at most one in an
- *           entry, sets mProxy), or name | address | port80 | v4 | udp
- *           (each at most once in an entry; each sets the field of the same
- *           name, port80 sets mPort80), or v6:<address> (at most once; the
- *           exit has IPv6 and this is its address: it sets mV6 and
- *           mV6Address)
+ *           entry, sets mProxy), or name | address | port80 | v4 | udp |
+ *           doh-none (each at most once in an entry; each sets the field of
+ *           the same name, port80 sets mPort80, doh-none sets mDoHNone), or
+ *           v6:<address> (at most once; the exit has IPv6 and this is its
+ *           address: it sets mV6 and mV6Address). Juggler writes doh-none
+ *           last (type, name, address, port80, v4, v6:<address>, udp,
+ *           doh-none); the reader takes the words in any order. On an entry
+ *           with no kind of proxy (the direct line) it is read and has no
+ *           effect.
  *   address = an IPv6 address in text (hex digits, ":" and "."), which
  *           PR_StringToNetAddr reads as IPv6 and which is not the unspecified
  *           address, the loopback nor an IPv4-mapped one. A bare "v6" is
@@ -215,6 +235,11 @@ struct StealthRoute {
   StealthRouteResolver mResolver = StealthRouteResolver::kSystem;
   // The connection waits for our own lookup to finish.
   bool mHoldForLookup = false;
+  // The browser resolves the origin itself, with the DoH of the session, for the page: the strategy of the channel is ORIGIN, the HTTPS
+  // record is asked, the CNAME is checked. True everywhere but one place: a name on a road that sends the name whose DoH did not answer
+  // (doh-none), where the retail browser leaves the name to the proxy and resolves nothing. Read in one place per consumer
+  // (StealthChannelResolvesTheOrigin and SessionDoHResolvesTheOriginOf, netwerk/protocol/http/StealthConnectTarget.cpp).
+  bool mBrowserResolvesTheOrigin = true;
   // The proxy receives the name (after our lookup), not an address.
   bool mNameToProxy = false;
   // The proxy may receive an IPv4 address.

@@ -52,12 +52,15 @@ const proxy = host => ({
 // The engine's service: every warm is recorded by the context it was asked for.
 function session() {
   const warmed = [];
+  const confirmed = [];
   const service = {
     observeLaunchExit() { return Promise.resolve(false); },
     observeContextExit() { return Promise.resolve(false); },
     declareLaunchUdpRoad() { return Promise.resolve(true); },
     declareContextUdpRoad() { return Promise.resolve(true); },
     warmTheDoHOfAContext(userContextId) { warmed.push(userContextId); },
+    // The confirmation of the DoH of a road (confirmTheDoHOfAContext) is asked as warmTheDoHOfAContext is: every one is recorded.
+    confirmTheDoHOfAContext(userContextId) { confirmed.push(userContextId); return Promise.resolve(true); },
   };
   const Cc = { [CONTRACT]: { getService: iface => { assert.equal(iface, Ci.nsIJugglerExitReflex); return service; } } };
   const modules = {
@@ -89,18 +92,22 @@ function session() {
   registry._browserContextIdToBrowserContext = new Map();
   registry._userContextIdToBrowserContext = new Map();
   const context = new BrowserContext(registry, 'context-1', false);
-  return { registry, context, warmed, warmTheDoHOfTheFirstPage };
+  return { registry, context, warmed, confirmed, warmTheDoHOfTheFirstPage };
 }
 
 test('the proxy of a context that is online opens its connection to the DoH server, one that is offline does not', async () => {
   for (const [offline, expected] of [[false, 1], [true, 0]]) {
-    const { context, warmed } = session();
+    const { context, warmed, confirmed } = session();
     context.setForceOffline(offline);
     await context.setProxy(proxy('ctx.example'));
     assert.equal(context.forceOffline, offline);
     assert.equal(warmed.length, expected, `forceOffline ${offline}`);
-    if (expected)
+    // The confirmation of its DoH is a connection to the DoH server too: a context that is offline does not ask it either.
+    assert.equal(confirmed.length, expected, `forceOffline ${offline}: the confirmation of the DoH`);
+    if (expected) {
       assert.deepEqual(warmed, [context.userContextId]);
+      assert.deepEqual(confirmed, [context.userContextId]);
+    }
   }
 });
 

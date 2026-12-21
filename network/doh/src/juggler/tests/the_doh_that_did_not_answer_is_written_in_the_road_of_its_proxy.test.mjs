@@ -1,0 +1,487 @@
+// The confirmation of the DoH of a road, and what Juggler writes of its outcome.
+//
+// Behind a proxy that takes the NAME, the DoH of the session may not answer through that proxy; the engine confirms it when the road is
+// born, as Mozilla confirms its DoH in mode 2 (nsIJugglerExitReflex.confirmTheDoHOfAContext, answered with true or false by the
+// engine's own timer). Juggler asks it after it published the road, and writes the outcome in the entry of that road of the roads pref:
+// the last token `doh-none` when the DoH did not answer, nothing when it did, nothing before it was asked (TrrPrefs.js, the grammar on
+// top). The command that gave the road (Browser.setBrowserProxy, Browser.setContextProxy) answers after the confirmation, with the
+// observation of the exit and the road of the UDP. The outcome belongs to the road: it goes when the road changes, and an answer that
+// comes after the road changed is dropped.
+//
+// The real TargetRegistry, BrowserContext, SessionRoute.deriveRoad and TrrPrefs run here on stubs, with a service of the engine that
+// answers the confirmation as a test says (_exit_reflex.mjs).
+//
+// Red on the old code: no confirmation was asked, no entry carried the token, the commands answered without it. Each test below reads
+// the same state after an answer `true` (or no service, or an offline context) as the control that has no token.
+//
+// Run: node --test juggler/tests/the_doh_that_did_not_answer_is_written_in_the_road_of_its_proxy.test.mjs
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import { CONTRACT, exitReflexService, giveTheEngine } from './_exit_reflex.mjs';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+function load(file, scope, names) {
+  const source = read(file).replace(/^export /gm, '');
+  vm.createContext(scope);
+  vm.runInContext(source + `\n;globalThis.__names = { ${names.join(', ')} };`, scope);
+  return scope.__names;
+}
+
+const Cr = { NS_BINDING_ABORTED: 0x804b0002, NS_ERROR_FAILURE: 0x80004005 };
+const Ci = { nsIProtocolProxyChannelFilter: {}, nsIJugglerExitReflex: { name: 'nsIJugglerExitReflex' } };
+
+class EventEmitter {
+  on() {}
+  off() {}
+  once() {}
+  emit() {}
+}
+
+const { Helper } = load('Helper.js', {
+  Cc: { '@mozilla.org/uuid-generator;1': { getService: () => ({}) } },
+  Services: { obs: { addObserver() {}, removeObserver() {} } },
+  Ci, Cr,
+  ChromeUtils: { importESModule: () => ({ EventEmitter }) },
+}, ['Helper']);
+
+const { roadEntry, roadsFor, trrStateFor, syncTrrPrefs } = (() => {
+  const source = read('TrrPrefs.js').replace(/^export /gm, '');
+  const scope = { Services: { prefs: {} }, URL };
+  vm.createContext(scope);
+  vm.runInContext(source + '\n;globalThis.__names = { roadEntry, roadsFor, trrStateFor, syncTrrPrefs };', scope);
+  return scope.__names;
+})();
+
+const ROADS = 'network.trr.stealth.roads';
+const URI = 'https://mozilla.cloudflare-dns.com/dns-query';
+const V6 = '2001:db8::1';
+
+// The user values of a pref branch. `failing` makes the write of the roads throw, as a pref that cannot be written does.
+function fakePrefs() {
+  const user = new Map();
+  const state = { failing: false };
+  const need = name => {
+    if (!user.has(name))
+      throw new Error('NS_ERROR_UNEXPECTED ' + name);
+    return user.get(name);
+  };
+  const set = (name, value) => {
+    if (state.failing && name === ROADS)
+      throw new Error('NS_ERROR_FAILURE');
+    user.set(name, value);
+  };
+  return {
+    user, state,
+    prefHasUserValue: name => user.has(name),
+    getIntPref: need, getBoolPref: need,
+    getStringPref: (name, fallback) => user.has(name) || fallback === undefined ? need(name) : fallback,
+    setIntPref: set, setStringPref: set, setBoolPref: set,
+    clearUserPref: name => { user.delete(name); },
+  };
+}
+
+const roadOf = ({ v6 } = {}) => ({
+  forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
+  exit: { v4: true, v6: v6 === true ? V6 : null, udp: 'none' },
+});
+const proxy = (host, { type = 'socks', v6 = false } = {}) => ({ type, host, port: 1080, bypass: [], road: roadOf({ v6 }) });
+const FORMS = 'name,address,port80';
+// The entry of a road with a proxy, as TrrPrefs.js writes it; `doh` adds the last token.
+const entry = (key, { type = 'socks5', v6 = false, doh = false } = {}) =>
+  `${key}=${[type, FORMS, 'v4', v6 ? `v6:${V6}` : null, doh ? 'doh-none' : null].filter(Boolean).join(',')}`;
+const DIRECT = '*=name,address,port80,v4';
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+function deferred() {
+  let resolve;
+  const promise = new Promise(res => { resolve = res; });
+  return { promise, resolve };
+}
+
+// A session: the real registry, SessionRoute and TrrPrefs, and a service of the engine whose confirmation answers what `confirm(id)` gives
+// (a value, or a promise a test settles). `engine`: 'present' (the service), 'missing' (the registry finds no service: a build with no
+// WebRTC), 'throws' (the method throws), 'rejects' (the promise is rejected).
+function session({ confirm = () => true, engine = 'present' } = {}) {
+  const prefs = fakePrefs();
+  prefs.user.set('network.trr.uri', URI);
+  prefs.user.set('network.trr.bootstrapAddr', '162.159.61.4');
+  const reported = [];
+  const service = exitReflexService({ confirm });
+  Object.assign(service, {
+    observeLaunchExit() { return Promise.resolve(false); },
+    observeContextExit() { return Promise.resolve(false); },
+    declareLaunchUdpRoad() { return Promise.resolve(true); },
+    declareContextUdpRoad() { return Promise.resolve(true); },
+  });
+  if (engine === 'throws')
+    service.confirmTheDoHOfAContext = () => { throw new Error('NS_ERROR_FAILURE'); };
+  if (engine === 'rejects')
+    service.confirmTheDoHOfAContext = () => Promise.reject(new Error('NS_ERROR_ABORT'));
+  const trr = { syncTrrPrefs, roadEntry };
+  const routeScope = {
+    Math, TextEncoder, btoa, String, Array,
+    Cc: { '@mozilla.org/network/protocol-proxy-service;1': { getService: () => ({ newProxyInfoWithAuth: () => ({}) }) } },
+    Ci: { nsIProxyInfo: {}, nsICryptoHash: { SHA256: 3 } },
+    ChromeUtils: { importESModule: () => trr, generateQI: () => ({}) },
+    Services: { prefs },
+  };
+  // SessionRoute asks the service for the name of a SOCKS record in every engine; 'missing' leaves it out of the REGISTRY only.
+  giveTheEngine(routeScope, { service });
+  const route = load('SessionRoute.js', routeScope, ['deriveRoad', 'newProxyInfoFor', 'proxyForHost']);
+  let nextUserContextId = 10;
+  const modules = {
+    Helper, deriveRoad: route.deriveRoad,
+    GoneContexts: load('GoneContexts.js', {}, ['GoneContexts']).GoneContexts,
+    ContextualIdentityService: {
+      create: () => ({ userContextId: nextUserContextId++ }),
+      remove() {},
+      getPublicIdentities: () => [],
+    },
+    newProxyInfoFor: route.newProxyInfoFor,
+    proxyForHost: route.proxyForHost,
+  };
+  const { TargetRegistry, BrowserContext } = load('TargetRegistry.js', {
+    Ci, Components: { results: Cr, utils: { reportError: e => reported.push(e) } },
+    Cc: engine === 'missing' ? {} : { [CONTRACT]: { getService: iface => { assert.equal(iface, Ci.nsIJugglerExitReflex); return service; } } },
+    ChromeUtils: { importESModule: () => modules, getAllDOMProcesses: () => [] },
+    Services: {
+      prefs,
+      obs: { notifyObservers() {} },
+      ppmm: { sharedData: { has: () => false, set() {}, delete() {}, flush() {} } },
+    },
+    NetUtil: {},
+    dump: () => {},
+    setTimeout,
+    Date,
+  }, ['TargetRegistry', 'BrowserContext']);
+  // A registry as the constructor leaves it, without the state of the DoH: the registry makes it on first use.
+  const registry = Object.create(TargetRegistry.prototype);
+  registry._browserProxy = null;
+  registry._browserRoad = null;
+  registry._browserProxyDecided = false;
+  registry._browserProxyListeners = [];
+  registry._proxiesWithClashingAuthCacheKeys = new Set();
+  registry._browserContextIdToBrowserContext = new Map();
+  registry._userContextIdToBrowserContext = new Map();
+  const newContext = id => new BrowserContext(registry, id, false);
+  return { registry, prefs, service, reported, newContext, roads: () => prefs.user.get(ROADS) };
+}
+
+// The confirmations of a test, one deferred per ask, in the order they are asked.
+function gates() {
+  const asked = [];
+  return { asked, confirm: id => { const d = deferred(); asked.push({ id, ...d }); return d.promise; } };
+}
+
+// A command's answer, observed: `done` is true once it settled.
+function watch(promise) {
+  const seen = { done: false };
+  promise.then(() => { seen.done = true; });
+  return seen;
+}
+
+test('the DoH of the road of the launch that did not answer is written as the last token of the entry `*`, one that answered writes nothing', async () => {
+  for (const [answer, expected] of [[false, entry('*', { v6: true, doh: true })], [true, entry('*', { v6: true })]]) {
+    const { registry, roads, service } = session({ confirm: () => answer });
+    await registry.setBrowserProxy(proxy('gw.example', { v6: true }));
+    assert.equal(roads(), expected, `answer ${answer}`);
+    assert.deepEqual(service.confirmed, [0], 'the road of the launch is asked as id 0, once');
+  }
+});
+
+test('the DoH of the road of a context that did not answer is written in the entry of that context only', async () => {
+  for (const [answer, doh] of [[false, true], [true, false]]) {
+    const { registry, roads, service, newContext } = session({ confirm: () => answer });
+    await registry.setBrowserProxy(proxy('gw.example', { v6: true }));
+    // The same answer for both roads here; the last case of this test tells them apart.
+    const context = newContext('ctx-1');
+    await context.setProxy(proxy('ctx.example'));
+    assert.deepEqual(service.confirmed, [0, context.userContextId]);
+    const launchDoh = answer === false;
+    assert.equal(roads(), `${entry('*', { v6: true, doh: launchDoh })};${entry(context.userContextId, { doh })}`, `answer ${answer}`);
+  }
+  // Only the context's confirmation says false: the entry of the launch stays as it was.
+  const { registry, roads, newContext } = session({ confirm: id => id === 0 });
+  await registry.setBrowserProxy(proxy('gw.example'));
+  const context = newContext('ctx-1');
+  await context.setProxy(proxy('ctx.example'));
+  assert.equal(roads(), `${entry('*')};${entry(context.userContextId, { doh: true })}`);
+});
+
+test('the command answers after the confirmation, and the road is published before it with no token', async () => {
+  const launch = gates();
+  const { registry, roads } = session({ confirm: launch.confirm });
+  const answer = registry.setBrowserProxy(proxy('gw.example'));
+  const seen = watch(answer);
+  await tick();
+  assert.equal(roads(), entry('*'), 'the road is published as the command ran, with no outcome yet');
+  assert.equal(launch.asked.length, 1);
+  assert.equal(seen.done, false, 'the launch command waits for the confirmation');
+  launch.asked[0].resolve(false);
+  await answer;
+  assert.equal(seen.done, true);
+  assert.equal(roads(), entry('*', { doh: true }));
+
+  const own = gates();
+  const second = session({ confirm: own.confirm });
+  const context = second.newContext('ctx-1');
+  const contextAnswer = context.setProxy(proxy('ctx.example'));
+  const contextSeen = watch(contextAnswer);
+  await tick();
+  assert.equal(second.roads(), entry(context.userContextId), 'the road of the context is published with no outcome yet');
+  assert.equal(contextSeen.done, false, 'the context command waits for the confirmation');
+  own.asked[0].resolve(true);
+  await contextAnswer;
+  assert.equal(contextSeen.done, true);
+  assert.equal(second.roads(), entry(context.userContextId), 'a confirmed DoH writes nothing');
+});
+
+test('a confirmation that comes after the road changed is dropped: another proxy, no proxy, another proxy of the context', async () => {
+  // The launch: a second proxy replaces the first while its confirmation is out.
+  let g = gates();
+  let s = session({ confirm: g.confirm });
+  const first = s.registry.setBrowserProxy(proxy('first.example'));
+  await tick();
+  const second = s.registry.setBrowserProxy(proxy('second.example'));
+  await tick();
+  g.asked[1].resolve(true);
+  await second;
+  g.asked[0].resolve(false);
+  await first;
+  assert.equal(s.roads(), entry('*'), 'the late answer of the first proxy does not mark the second');
+
+  // The launch: no proxy replaces it.
+  g = gates();
+  s = session({ confirm: g.confirm });
+  const pending = s.registry.setBrowserProxy(proxy('gw.example'));
+  await tick();
+  await s.registry.setNoBrowserProxy(roadOf());
+  g.asked[0].resolve(false);
+  await pending;
+  assert.equal(s.roads(), DIRECT, 'the direct line carries no token');
+
+  // A context: a second proxy replaces the first.
+  g = gates();
+  s = session({ confirm: g.confirm });
+  const context = s.newContext('ctx-1');
+  const one = context.setProxy(proxy('one.example'));
+  await tick();
+  const two = context.setProxy(proxy('two.example'));
+  await tick();
+  g.asked[1].resolve(true);
+  await two;
+  g.asked[0].resolve(false);
+  await one;
+  assert.equal(s.roads(), entry(context.userContextId), 'the late answer of the first proxy of the context does not mark the second');
+});
+
+test('the token goes when the road changes: a new proxy, no proxy; the control keeps it while the road is the same', async () => {
+  let answer = false;
+  const s = session({ confirm: () => answer });
+  await s.registry.setBrowserProxy(proxy('gw.example'));
+  assert.equal(s.roads(), entry('*', { doh: true }));
+  // The same road asked again by another command of the session (a context joins): nothing changes the entry of the launch.
+  const context = s.newContext('ctx-1');
+  answer = true;
+  await context.setProxy(proxy('ctx.example'));
+  assert.equal(s.roads(), `${entry('*', { doh: true })};${entry(context.userContextId)}`, 'the token of the launch stays while its road is the same');
+  // A new proxy for the launch whose DoH answers: no token.
+  await s.registry.setBrowserProxy(proxy('other.example'));
+  assert.equal(s.roads(), `${entry('*')};${entry(context.userContextId)}`);
+  // A new proxy whose DoH does not: the token again; then no proxy: the direct entry.
+  answer = false;
+  await s.registry.setBrowserProxy(proxy('third.example'));
+  assert.equal(s.roads().startsWith(entry('*', { doh: true })), true);
+  await s.registry.setNoBrowserProxy(roadOf());
+  assert.equal(s.roads(), `${DIRECT};${entry(context.userContextId)}`, 'no proxy: no token, and the entry of the context is its own');
+  // And again a proxy: it does not inherit the token of the road that ended.
+  answer = true;
+  await s.registry.setBrowserProxy(proxy('fourth.example'));
+  assert.equal(s.roads(), `${entry('*')};${entry(context.userContextId)}`);
+
+  // A context: its token goes with a new proxy of the context.
+  answer = false;
+  await context.setProxy(proxy('ctx2.example'));
+  assert.equal(s.roads(), `${entry('*')};${entry(context.userContextId, { doh: true })}`);
+  answer = true;
+  await context.setProxy(proxy('ctx3.example'));
+  assert.equal(s.roads(), `${entry('*')};${entry(context.userContextId)}`, 'a new proxy of the context has no outcome');
+});
+
+test('a command that is refused leaves the outcome of the road it did not replace', async () => {
+  const s = session({ confirm: () => false });
+  await s.registry.setBrowserProxy(proxy('gw.example'));
+  const context = s.newContext('ctx-1');
+  await context.setProxy(proxy('ctx.example'));
+  const before = s.roads();
+  assert.equal(before, `${entry('*', { doh: true })};${entry(context.userContextId, { doh: true })}`);
+  // The roads cannot be written: the command is refused, the state is the one before, the outcomes of the two roads are the ones before.
+  s.prefs.state.failing = true;
+  assert.throws(() => s.registry.setBrowserProxy(proxy('new.example')), /NS_ERROR_FAILURE/);
+  assert.throws(() => context.setProxy(proxy('newctx.example')), /NS_ERROR_FAILURE/);
+  s.prefs.state.failing = false;
+  assert.equal(s.roads(), before);
+  s.registry._deriveRoad();
+  assert.equal(s.roads(), before, 'the registry still holds the outcomes, and writes them again');
+});
+
+test('a context that ended keeps the token of its road', async () => {
+  const s = session({ confirm: () => false });
+  await s.registry.setNoBrowserProxy(roadOf());
+  const context = s.newContext('ctx-1');
+  await context.setProxy(proxy('ctx.example'));
+  assert.equal(s.roads(), `${DIRECT};${entry(context.userContextId, { doh: true })}`);
+  await context.destroy();
+  assert.equal(s.roads(), `${DIRECT};${entry(context.userContextId, { doh: true })}`, 'the entry of an ended context stays, with its outcome');
+  // A context born after does not inherit it.
+  const next = s.newContext('ctx-2');
+  await next.setProxy(proxy('next.example'));
+  assert.equal(s.roads(), `${DIRECT};${entry(context.userContextId, { doh: true })};${entry(next.userContextId, { doh: true })}`);
+});
+
+test('an answer that comes after the context ended is kept: the entry of an ended context stays', async () => {
+  const g = gates();
+  const s = session({ confirm: g.confirm });
+  await s.registry.setNoBrowserProxy(roadOf());
+  const context = s.newContext('ctx-1');
+  const answer = context.setProxy(proxy('ctx.example'));
+  await tick();
+  await context.destroy();
+  g.asked[0].resolve(false);
+  await answer;
+  assert.equal(s.roads(), `${DIRECT};${entry(context.userContextId, { doh: true })}`);
+});
+
+test('a context that is offline asks no confirmation and its command answers, and so does a build with no service', async () => {
+  const s = session({ confirm: () => false });
+  await s.registry.setNoBrowserProxy(roadOf());
+  const context = s.newContext('ctx-1');
+  context.setForceOffline(true);
+  await context.setProxy(proxy('ctx.example'));
+  assert.deepEqual(s.service.confirmed, [], 'an offline context opens no connection to the DoH server');
+  assert.equal(s.roads(), `${DIRECT};${entry(context.userContextId)}`);
+
+  const none = session({ engine: 'missing' });
+  await none.registry.setBrowserProxy(proxy('gw.example'));
+  const online = none.newContext('ctx-1');
+  await online.setProxy(proxy('ctx.example'));
+  assert.equal(none.roads(), `${entry('*')};${entry(online.userContextId)}`, 'no service: the road of before');
+  assert.deepEqual(none.reported, []);
+});
+
+test('an error of the service is reported and counts as a DoH that is not marked: the command still answers', async () => {
+  for (const engine of ['throws', 'rejects']) {
+    const s = session({ engine });
+    await s.registry.setBrowserProxy(proxy('gw.example'));
+    const context = s.newContext('ctx-1');
+    await context.setProxy(proxy('ctx.example'));
+    assert.equal(s.roads(), `${entry('*')};${entry(context.userContextId)}`, engine);
+    assert.equal(s.reported.length, 2, `${engine}: each error is reported`);
+  }
+});
+
+test('a pref that cannot be written after a DoH that did not answer is reported, the road stays as it was, and the command answers', async () => {
+  const g = gates();
+  const s = session({ confirm: g.confirm });
+  const answer = s.registry.setBrowserProxy(proxy('gw.example'));
+  await tick();
+  s.prefs.state.failing = true;
+  g.asked[0].resolve(false);
+  await answer;
+  s.prefs.state.failing = false;
+  assert.equal(s.roads(), entry('*'));
+  assert.equal(s.reported.length, 1);
+  // The outcome was not kept: the next publication of the roads does not carry a token the pref never had.
+  s.registry._deriveRoad();
+  assert.equal(s.roads(), entry('*'));
+});
+
+test('the questions Juggler asks the engine about the name never carry the token', async () => {
+  const s = session({ confirm: () => false });
+  await s.registry.setBrowserProxy(proxy('gw.example'));
+  const context = s.newContext('ctx-1');
+  await context.setProxy(proxy('ctx.example'));
+  assert.ok(s.service.asked.length > 0);
+  for (const [text] of s.service.asked)
+    assert.doesNotMatch(text, /doh-none/, 'the answer about the name is a fact of the road, not of the outcome of its DoH');
+});
+
+test('an entry with no outcome is the text it was before the argument existed, byte for byte', () => {
+  const road = {
+    forms: { name: 'accepted', address: 'refused', port_80: 'accepted' },
+    exit: { v4: true, v6: V6, udp: 'whole' },
+  };
+  const http = { type: 'http' };
+  const socks = { type: 'socks' };
+  const socks4 = { type: 'socks4' };
+  // The literal text of each, written once here and equal to the one of the code before the change.
+  assert.equal(roadEntry(http, road), `http,name,port80,v4,v6:${V6},udp`);
+  assert.equal(roadEntry(socks, road), `socks5,name,port80,v4,v6:${V6},udp`);
+  assert.equal(roadEntry(socks4, road), `socks4,name,port80,v4,v6:${V6},udp`);
+  assert.equal(roadEntry(null, road), `name,port80,v4,v6:${V6},udp`);
+  for (const proxyRecord of [http, socks, socks4, null]) {
+    for (const outcome of [undefined, null, '', 'ok', 'confirmed', true, false])
+      assert.equal(roadEntry(proxyRecord, road, outcome), roadEntry(proxyRecord, road), `outcome ${String(outcome)} is no token`);
+  }
+  // The token, last, on every typed road; and not on the direct line (no proxy, no DoH through it).
+  assert.equal(roadEntry(http, road, 'none'), `http,name,port80,v4,v6:${V6},udp,doh-none`);
+  assert.equal(roadEntry(socks, road, 'none'), `socks5,name,port80,v4,v6:${V6},udp,doh-none`);
+  assert.equal(roadEntry(socks4, road, 'none'), `socks4,name,port80,v4,v6:${V6},udp,doh-none`);
+  assert.equal(roadEntry(null, road, 'none'), roadEntry(null, road));
+  const bare = { forms: { name: 'unmeasured', address: 'unmeasured', port_80: 'unmeasured' }, exit: { v4: true, v6: null, udp: 'none' } };
+  assert.equal(roadEntry(socks, bare, 'none'), 'socks5,v4,doh-none', 'the road nothing was measured on takes the token too, last');
+
+  // The writers that carry it: the callers that do not pass it get the text of before.
+  const withContexts = [{ userContextId: 4, proxy: { ...socks, road } }, { userContextId: 2, proxy: { ...http, road } }];
+  const browser = { ...socks, road };
+  assert.equal(roadsFor(browser, road, withContexts), roadsFor(browser, road, withContexts, undefined));
+  assert.equal(roadsFor(browser, road, withContexts), [
+    `*=socks5,name,port80,v4,v6:${V6},udp`,
+    `2=http,name,port80,v4,v6:${V6},udp`,
+    `4=socks5,name,port80,v4,v6:${V6},udp`,
+  ].join(';'));
+  assert.equal(roadsFor(browser, road, withContexts, 'none'), [
+    `*=socks5,name,port80,v4,v6:${V6},udp,doh-none`,
+    `2=http,name,port80,v4,v6:${V6},udp`,
+    `4=socks5,name,port80,v4,v6:${V6},udp`,
+  ].join(';'));
+  const marked = [{ userContextId: 4, proxy: { ...socks, road }, doh: 'none' }, { userContextId: 2, proxy: { ...http, road } }];
+  assert.equal(roadsFor(null, null, marked), `2=http,name,port80,v4,v6:${V6},udp;4=socks5,name,port80,v4,v6:${V6},udp,doh-none`);
+  assert.equal(trrStateFor(browser, road, withContexts).roads, roadsFor(browser, road, withContexts));
+  assert.equal(trrStateFor(browser, road, withContexts, 'none').roads, roadsFor(browser, road, withContexts, 'none'));
+  assert.deepEqual(trrStateFor(null, road, [], 'none').writes, [], 'no proxy at all: nothing is held, the token is no state of the direct line');
+  assert.equal(trrStateFor(null, road, [], 'none').roads, `*=${roadEntry(null, road)}`);
+
+  // syncTrrPrefs: the call of before (four arguments) writes the roads of before, the new one the token.
+  const before = fakePrefs();
+  before.user.set('network.trr.uri', URI);
+  syncTrrPrefs(browser, road, withContexts, before);
+  assert.equal(before.user.get(ROADS), roadsFor(browser, road, withContexts));
+  const after = fakePrefs();
+  after.user.set('network.trr.uri', URI);
+  syncTrrPrefs(browser, road, withContexts, after, 'none');
+  assert.equal(after.user.get(ROADS), roadsFor(browser, road, withContexts, 'none'));
+  assert.match(after.user.get(ROADS), /^\*=[^;]*,doh-none;/);
+});
+
+test('the grammar on top of TrrPrefs.js names the token, and every writer takes the outcome as an optional last argument', () => {
+  const text = read('TrrPrefs.js');
+  assert.match(text, /\|\s*doh-none\s+the DoH of the road did not answer its confirmation/);
+  assert.match(text, /export function roadEntry\(proxy, road, doh\)/);
+  assert.match(text, /export function roadsFor\(browserProxy, browserRoad, contexts, browserDoH\)/);
+  assert.match(text, /export function trrStateFor\(browserProxy, browserRoad, contexts, browserDoH\)/);
+  assert.match(text, /export function syncTrrPrefs\(browserProxy, browserRoad, contexts, prefs = Services\.prefs, browserDoH = undefined\)/);
+  assert.match(read('SessionRoute.js'), /export function deriveRoad\(browserProxy, browserRoad, contexts, prefs = Services\.prefs, browserDoH = undefined\)/);
+  // The only place that decides there is a token is the outcome the engine gave: Juggler writes no timer and no number for it.
+  const registry = read('TargetRegistry.js');
+  const confirm = registry.slice(registry.indexOf('function confirmTheDoH('), registry.indexOf('function warmTheDoHOfTheFirstPage'));
+  assert.doesNotMatch(confirm, /setTimeout|Date\.now|performance\.now|\b\d{3,}\b/, 'no timer and no threshold in the confirmation');
+});

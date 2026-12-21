@@ -26,7 +26,7 @@ struct StealthRoadToken {
 constexpr StealthRoadToken kStealthRoadTokens[] = {
     {"name", &StealthRoad::mName},   {"address", &StealthRoad::mAddress},
     {"port80", &StealthRoad::mPort80}, {"v4", &StealthRoad::mV4},
-    {"udp", &StealthRoad::mUdp},
+    {"udp", &StealthRoad::mUdp},   {"doh-none", &StealthRoad::mDoHNone},
 };
 
 // The token of the IPv6 family of the exit: "v6:" and the address. It is no
@@ -308,6 +308,17 @@ StealthRoute StealthRouteFor(const StealthRoad& aRoad,
       route.mNameToProxy = !address;
       route.mHoldForLookup =
           proxy == StealthRouteProxy::kHttp || route.mNameToProxy;
+      // The DoH of the road did not answer when the road was born, and the
+      // proxy is told the name: the retail browser behind that proxy waits for
+      // no lookup of its own and resolves nothing, so nothing waits and the
+      // browser does not resolve the origin (mResolver and mNameToProxy stay:
+      // the lookups of the session still go to its DoH, and the proxy is told
+      // the name). A road that sends an address keeps its route: its lookup is
+      // the transport's.
+      if (aRoad.mDoHNone && route.mNameToProxy) {
+        route.mHoldForLookup = false;
+        route.mBrowserResolvesTheOrigin = false;
+      }
       break;
     case StealthRouteDestination::kAddress:
       // The literal goes as written; on a names-only road the proxy refuses it

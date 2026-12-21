@@ -79,6 +79,30 @@ function warmTheDoH(userContextId) {
   }
 }
 
+// The confirmation of the DoH of a road, asked when the road is born, as Mozilla confirms its DoH in mode 2 before it trusts it
+// (nsIJugglerExitReflex.confirmTheDoHOfAContext; the rules, what answers and how long it waits, are the engine's, in netwerk/dns/
+// StealthTRRWarm.h: Juggler holds no timer and no number of it). `userContextId` 0 is the road of the launch (the entry `*`), N the
+// road of the context N. The promise settles with true when the DoH is confirmed OR the confirmation does not apply (no service, a
+// context that has no DoH of the session), and with false only when the engine says the DoH did not answer. It never rejects, and
+// it is no failure of the command that asked: with no service, or for an error of the service (reported, as observeExit reports its
+// own), the answer is true, which writes nothing, and the road is the one it was before the confirmation existed.
+function confirmTheDoH(userContextId) {
+  const service = exitReflexService();
+  if (!service)
+    return Promise.resolve(true);
+  let confirmed;
+  try {
+    confirmed = service.confirmTheDoHOfAContext(userContextId);
+  } catch (e) {
+    Components.utils.reportError(e);
+    return Promise.resolve(true);
+  }
+  return Promise.resolve(confirmed).then(answer => answer !== false, e => {
+    Components.utils.reportError(e);
+    return true;
+  });
+}
+
 // The first page of a context that has no proxy of its own under the proxy of the launch: the context lives by the road of the launch, and
 // its connection to the DoH server is its own. NOT when the context is created: the client creates the context and then gives it its proxy
 // (Browser.setContextProxy, which warms by its own road), and a connection opened at the creation would send the proxy of the launch a
@@ -381,6 +405,8 @@ export class TargetRegistry {
     this._browserProxy = null;
     // The road of the browser (the road of its proxy, or the direct line when it has none), known after the first command; null until then.
     this._browserRoad = null;
+    // The outcome of the confirmation of the DoH of each road (see _dohRoads).
+    this._doh = { launch: undefined, contexts: new Map() };
     // Whether the first command has decided the road of the session (a proxy,
     // or none): until then the channel filter holds every channel unanswered.
     this._browserProxyDecided = false;
@@ -606,22 +632,58 @@ export class TargetRegistry {
     newProxyInfoFor(proxy);
     const previous = this._browserProxy;
     const previousRoad = this._browserRoad;
+    const previousDoH = this._dohRoads().launch;
     this._browserProxy = proxy;
     this._browserRoad = proxy.road;
+    // A new road has no outcome of a confirmation yet: the one of the road it replaces is not its own.
+    this._dohRoads().launch = undefined;
     try {
       // Before the hold is lifted: no channel leaves with a proxy and without DoH.
       this._deriveRoad();
     } catch (e) {
       this._browserProxy = previous;
       this._browserRoad = previousRoad;
+      this._dohRoads().launch = previousDoH;
       throw e;
     }
     this._decideBrowserProxy();
     // What a refusal or a rollback does is done above, in this turn and with a throw, as it always was. What follows is the first
     // observation of the exit just decided: the promise settles when it is over, and the command answers then.
-    // The type of the road of the UDP of a PeerConnection is declared with it, in the same turn, and the command answers after both.
+    // The type of the road of the UDP of a PeerConnection is declared with it, in the same turn, and the command answers after both,
+    // and after the confirmation of the DoH of the road (the engine's timer, never Juggler's): a client that gets the answer opens
+    // its pages on a road whose DoH is known.
     const declared = declareUdpRoad(proxy, undefined);
-    return Promise.all([observeExit(proxy, false), declared]).then(() => {});
+    const confirmed = this._confirmTheDoHOfTheLaunch(proxy);
+    return Promise.all([observeExit(proxy, false), declared, confirmed]).then(() => {});
+  }
+
+  // The outcome of the confirmation of the DoH of each road, kept apart from the proxy record (the client's text, which this file
+  // never changes): `launch` for the road of the browser, `contexts` by userContextId, each `'none'` when the DoH did not answer and
+  // absent otherwise. It belongs to the ROAD: setBrowserProxy, setNoBrowserProxy and BrowserContext.setProxy clear it when the road
+  // changes, and the entry of a context that ended keeps it with its proxy (GoneContexts), which is why it is not dropped with the context.
+  // Made on first use too, for a registry built without its constructor.
+  _dohRoads() {
+    return this._doh || (this._doh = { launch: undefined, contexts: new Map() });
+  }
+
+  // The confirmation of the DoH of the road of the launch, started after the road is published (the engine reads the entry `*`). A
+  // `false` writes `doh-none` in the entry and publishes it again, so that the engine takes the road of a DoH that does not answer;
+  // a `true` writes nothing. An answer that comes after the road changed (another proxy, none) is of a road that no longer exists and is
+  // dropped: the proxy record that was asked about is no longer the browser's.
+  _confirmTheDoHOfTheLaunch(proxy) {
+    return confirmTheDoH(0).then(confirmed => {
+      if (confirmed || this._browserProxy !== proxy)
+        return;
+      const state = this._dohRoads();
+      state.launch = 'none';
+      try {
+        this._deriveRoad();
+      } catch (e) {
+        // The prefs are back where they were (syncTrrPrefs): the road stays as it was, and the command is no failure.
+        state.launch = undefined;
+        Components.utils.reportError(e);
+      }
+    });
   }
 
   // The session goes out with no proxy: an explicit decision, so that the
@@ -629,8 +691,11 @@ export class TargetRegistry {
   setNoBrowserProxy(road) {
     const previous = this._browserProxy;
     const previousRoad = this._browserRoad;
+    const previousDoH = this._dohRoads().launch;
     this._browserProxy = null;
     this._browserRoad = road;
+    // The proxy is gone, and so is the outcome of the confirmation of its DoH: it was the outcome of that road.
+    this._dohRoads().launch = undefined;
     try {
       // DoH stays on while a context still has a proxy; otherwise it goes off
       // before the held channels are answered with the default road.
@@ -638,6 +703,7 @@ export class TargetRegistry {
     } catch (e) {
       this._browserProxy = previous;
       this._browserRoad = previousRoad;
+      this._dohRoads().launch = previousDoH;
       throw e;
     }
     this._decideBrowserProxy();
@@ -651,24 +717,27 @@ export class TargetRegistry {
   // (SessionRoute.deriveRoad, TrrPrefs.js). It is the same registry that proxyRecordFor()
   // answers the channel filter from.
   _proxiesPresent() {
+    const dohOf = this._dohRoads().contexts;
     const live = [...this._browserContextIdToBrowserContext.values()]
-        .map(bc => ({ userContextId: bc.userContextId, proxy: bc._proxy }));
+        .map(bc => ({ userContextId: bc.userContextId, proxy: bc._proxy, doh: dohOf.get(bc.userContextId) }));
     // A context that ended with a proxy stays proxied for the resolver for the life of the browser: its lookups in flight (a beacon
     // sent as it closed, an OCSP request, a retry) resolve after it is gone, and the resolver decides from this list alone
     // (StealthSessionResolver). Dropped from it, they went to the host's resolver. The ids are never reused, so no live context
     // inherits the entry; nothing is dropped on a timer.
     const liveIds = new Set(live.map(context => context.userContextId));
-    const ended = GoneContexts.entries().filter(context => !liveIds.has(context.userContextId));
+    const ended = GoneContexts.entries().filter(context => !liveIds.has(context.userContextId))
+        .map(context => ({ ...context, doh: dohOf.get(context.userContextId) }));
     return {
       browserProxy: this._browserProxy,
       browserRoad: this._browserRoad,
+      browserDoH: this._dohRoads().launch,
       contexts: live.concat(ended),
     };
   }
 
   _deriveRoad() {
-    const {browserProxy, browserRoad, contexts} = this._proxiesPresent();
-    deriveRoad(browserProxy, browserRoad, contexts);
+    const {browserProxy, browserRoad, browserDoH, contexts} = this._proxiesPresent();
+    deriveRoad(browserProxy, browserRoad, contexts, undefined, browserDoH);
   }
 
   get browserProxyDecided() {
@@ -1775,7 +1844,11 @@ class BrowserContext {
     // The record is kept whole, its `road` with it: SessionRoute.deriveRoad takes the proxy info and the entry of the roads pref from
     // that road, and GoneContexts keeps it when the context ends.
     const previous = this._proxy;
+    const dohOfTheContexts = this._registry._dohRoads().contexts;
+    const previousDoH = dohOfTheContexts.get(this.userContextId);
     this._proxy = proxy;
+    // The road is new: the outcome of the confirmation of the DoH of the one it replaces is not its own.
+    dohOfTheContexts.delete(this.userContextId);
     try {
       // In the same turn as the store: no channel is filtered between the two.
       // The names of this proxy are excluded from DoH, the other names go over it.
@@ -1783,6 +1856,8 @@ class BrowserContext {
     } catch (e) {
       // A proxy with no DoH behind it would leak the names to the host's resolver.
       this._proxy = previous;
+      if (previousDoH !== undefined)
+        dohOfTheContexts.set(this.userContextId, previousDoH);
       throw e;
     }
     this._registry._updateProxiesWithSameAuthCacheAndDifferentCredentials();
@@ -1794,7 +1869,33 @@ class BrowserContext {
     // The first observation of the exit of this proxy (its `road.exit.v6` says whether it has IPv6): the promise settles when it is over.
     // The road of the UDP of its PeerConnections is declared with it: the command answers after both.
     const declared = declareUdpRoad(proxy, this.userContextId);
-    return Promise.all([observeExit(proxy, true), declared]).then(() => {});
+    // The confirmation of the DoH of this road, with the others: the command answers when the DoH of the context is known.
+    const confirmed = this._confirmTheDoH(proxy);
+    return Promise.all([observeExit(proxy, true), declared, confirmed]).then(() => {});
+  }
+
+  // The confirmation of the DoH of the road of this context (see confirmTheDoH), started after the road is published. A `false` writes
+  // `doh-none` in the entry of the context and publishes it again; a `true` writes nothing. The default context (userContextId 0) has no
+  // road of its own for the engine: id 0 is the road of the launch, confirmed by setBrowserProxy, so there is nothing to ask here.
+  // Nothing for a context that is offline (forceOffline): it opens no connection to the DoH server, as warmTheDoH does not. An answer
+  // that comes after the context took another proxy is of a road that no longer exists and is dropped; one that comes after the context
+  // ended is kept: the entry of an ended context stays (GoneContexts), and so does its outcome.
+  _confirmTheDoH(proxy) {
+    if (this.forceOffline || !this.userContextId)
+      return Promise.resolve();
+    return confirmTheDoH(this.userContextId).then(confirmed => {
+      if (confirmed || this._proxy !== proxy)
+        return;
+      const dohOfTheContexts = this._registry._dohRoads().contexts;
+      dohOfTheContexts.set(this.userContextId, 'none');
+      try {
+        this._registry._deriveRoad();
+      } catch (e) {
+        // The prefs are back where they were (syncTrrPrefs): the road stays as it was, and the command is no failure.
+        dohOfTheContexts.delete(this.userContextId);
+        Components.utils.reportError(e);
+      }
+    });
   }
 
   setIgnoreHTTPSErrors(ignoreHTTPSErrors) {

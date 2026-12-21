@@ -31,6 +31,7 @@
 #include "StealthTRRWarm.h"
 #include "StealthTRRRequest.h"
 #include "StealthTunnelSpeculation.h"
+#include "TRRService.h"
 #include "gtest/gtest.h"
 #include "mozilla/Atomics.h"
 #include "mozilla/net/DashboardTypes.h"
@@ -38,6 +39,8 @@
 #include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/SpinEventLoopUntil.h"
+#include "mozilla/StaticPrefs_network.h"
+#include "mozilla/TimeStamp.h"
 #include "nsCOMPtr.h"
 #include "nsHttp.h"
 #include "nsHttpConnection.h"
@@ -46,6 +49,7 @@
 #include "nsHttpHandler.h"
 #include "nsHttpRequestHead.h"
 #include "nsIChannel.h"
+#include "nsIDNSService.h"
 #include "nsIEventTarget.h"
 #include "nsIHttpChannel.h"
 #include "nsIHttpChannelInternal.h"
@@ -667,3 +671,319 @@ TEST(StealthTRRWarm, TheGuardNeverAsksTheCallbacksOfASpeculativeConnectionOnTheS
   EXPECT_EQ(callbacks->AskedOnTheSocketThread(), 0u) << "GetInterface of the callbacks of a speculative connection of Mozilla's asked on the socket thread, first for the IID with m0 "
                                                      << callbacks->FirstIidAsked();
 }
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The confirmation of the DoH of a road (StealthTRRWarm.h): one NS request for network.trr.confirmationNS, as Mozilla's confirmation in mode 2,
+// with the timeout of one request and one new attempt when the connection or the handshake fails.
+//
+// What the tests are made of. The decision after an attempt is a pure function (StealthConfirmationStepAfter) and the tests of it are tables: the
+// server answered, the CONNECT of the proxy was refused once and accepted after, the time ran out, the server answered with an error. The two
+// tests that run the real request (Mozilla's TRR class, on the thread of the lookups, through the channel and the connection manager) use a
+// server that is a socket on this host: one that accepts and says nothing (the DoH is mute) and one that accepts and closes (the handshake
+// breaks). The server that answers needs a TLS server, which a gtest has none of: the case where it answers is the table above, and the
+// browser's own e2e (a DoH that answers behind a proxy) is the control of the whole.
+//
+// The engine as it was has none of it. The header defines STEALTH_DOH_CONFIRMATION where it declares the confirmation, so the tests compile
+// against the engine as it was too and fail there with the message of the first line of each.
+//
+// Every wait is an event: the answer the confirmation gives on the main thread. The timeout of the request is an input of the confirmation
+// (the test gives a short one, as the pref would), and the bound the test reads is derived from a pref of the browser, never a time of its own.
+
+#ifdef STEALTH_DOH_CONFIRMATION
+
+namespace {
+
+// A DoH server that is a socket on this host. kHold accepts and says nothing (the connection stays open, so the handshake never ends and only the
+// time can end the request); kClose accepts and closes at once (the handshake ends with the connection). Every accept wakes the main thread.
+class FakeDoHServer final : public Runnable {
+ public:
+  enum class Mode { kHold, kClose };
+
+  explicit FakeDoHServer(Mode aMode) : Runnable("TestStealthTRRWarm::FakeDoHServer"), mMode(aMode) {}
+
+  bool Listen() {
+    mListen = PR_OpenTCPSocket(PR_AF_INET);
+    PRNetAddr addr;
+    if (!mListen || PR_InitializeNetAddr(PR_IpAddrLoopback, 0, &addr) != PR_SUCCESS || PR_Bind(mListen, &addr) != PR_SUCCESS ||
+        PR_Listen(mListen, 16) != PR_SUCCESS || PR_GetSockName(mListen, &addr) != PR_SUCCESS) {
+      return false;
+    }
+    mPort = PR_ntohs(addr.inet.port);
+    return true;
+  }
+  int32_t Port() const { return mPort; }
+  uint32_t Accepted() const { return mAccepted; }
+
+  NS_IMETHOD Run() override {
+    for (;;) {
+      PRNetAddr peer;
+      PRFileDesc* client = PR_Accept(mListen, &peer, kBound);
+      if (!client) {
+        break;
+      }
+      if (mStopping) {
+        PR_Close(client);
+        break;
+      }
+      ++mAccepted;
+      if (mMode == Mode::kClose) {
+        PR_Close(client);
+      } else {
+        mHeld.AppendElement(client);
+      }
+      NS_DispatchToMainThread(NS_NewRunnableFunction("TestStealthTRRWarm::FakeDoHAccepted", [] {}));
+    }
+    for (PRFileDesc* client : mHeld) {
+      PR_Close(client);
+    }
+    mHeld.Clear();
+    PR_Close(mListen);
+    mListen = nullptr;
+    return NS_OK;
+  }
+
+  // Ends the server: the accept that waits is woken by a connection of the test's own. Main thread.
+  void Stop() {
+    if (mStopped) {
+      return;
+    }
+    mStopped = true;
+    mStopping = true;
+    PRFileDesc* wake = PR_OpenTCPSocket(PR_AF_INET);
+    PRNetAddr addr;
+    if (wake) {
+      if (PR_InitializeNetAddr(PR_IpAddrLoopback, mPort, &addr) == PR_SUCCESS) {
+        (void)PR_Connect(wake, &addr, kBound);
+      }
+      PR_Close(wake);
+    }
+  }
+
+ private:
+  ~FakeDoHServer() override {
+    if (mListen) {
+      PR_Close(mListen);
+    }
+  }
+
+  const Mode mMode;
+  PRFileDesc* mListen = nullptr;
+  int32_t mPort = 0;
+  Atomic<uint32_t> mAccepted{0};
+  Atomic<bool> mStopping{false};
+  bool mStopped = false;
+  nsTArray<PRFileDesc*> mHeld;  // only the thread of the server touches it
+};
+
+// An unsigned pref set for the length of a test and given back to what it was.
+class UintPrefGuard {
+ public:
+  UintPrefGuard(const char* aName, uint32_t aValue) : mName(aName), mHad(Preferences::HasUserValue(aName)), mOld(Preferences::GetUint(aName)) {
+    EXPECT_EQ(Preferences::SetUint(aName, aValue), NS_OK);
+  }
+  ~UintPrefGuard() {
+    if (mHad) {
+      Preferences::SetUint(mName, mOld);
+    } else {
+      Preferences::ClearUser(mName);
+    }
+  }
+
+ private:
+  const char* mName;
+  bool mHad;
+  uint32_t mOld;
+};
+
+// The lab of a confirmation: the DNS service with its TRR service (which the confirmation reads the server from), the server of the DoH of the
+// service pointed at the fake one, no road in the registry (the request leaves directly: the confirmation does not ask the roads, the road is the
+// caller's), and the global mode TRR-only, which is the one where TRRService::GetRequestTimeout answers the 30 s of the mode (TRR.cpp,
+// SendHTTPRequest, asks it for a request that carries no timeout of its own): a confirmation that took it would wait for them.
+class ConfirmationLab {
+ public:
+  explicit ConfirmationLab(FakeDoHServer::Mode aMode)
+      : mRoads("network.trr.stealth.roads", ""_ns), mTrrMode("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_TRRONLY)) {
+    InitHttp();
+    mDns = do_GetService(NS_DNSSERVICE_CONTRACTID);
+    EXPECT_TRUE(mDns) << "no DNS service";
+    EXPECT_TRUE(TRRService::Get()) << "the DNS service did not create the TRR service";
+    mServer = new FakeDoHServer(aMode);
+    if (!mServer->Listen()) {
+      ADD_FAILURE() << "no socket to listen on";
+      return;
+    }
+    if (NS_FAILED(NS_NewNamedThread("FakeDoH", getter_AddRefs(mThread), mServer))) {
+      ADD_FAILURE() << "no thread for the server";
+      return;
+    }
+    if (mDns) {
+      mDns->GetCurrentTrrURI(mOldUri);
+      nsAutoCString uri;
+      uri.AppendPrintf("https://127.0.0.1:%d/dns-query", mServer->Port());
+      EXPECT_EQ(mDns->SetDetectedTrrURI(uri), NS_OK);
+      nsAutoCString current;
+      EXPECT_EQ(mDns->GetCurrentTrrURI(current), NS_OK);
+      mReady = current.Equals(uri);
+      EXPECT_TRUE(mReady) << "the DoH server was not set (network.trr.uri has a value?): " << current.get();
+    }
+  }
+  ~ConfirmationLab() {
+    if (mDns) {
+      mDns->SetDetectedTrrURI(mOldUri);
+    }
+    if (mServer) {
+      mServer->Stop();
+    }
+    if (mThread) {
+      mThread->Shutdown();
+    }
+  }
+  bool Ready() const { return mReady; }
+  FakeDoHServer* Server() const { return mServer; }
+
+ private:
+  PrefGuard mRoads;
+  UintPrefGuard mTrrMode;
+  nsCOMPtr<nsIDNSService> mDns;
+  nsAutoCString mOldUri;
+  RefPtr<FakeDoHServer> mServer;
+  nsCOMPtr<nsIThread> mThread;
+  bool mReady = false;
+};
+
+// The answer of a confirmation, given on the main thread, and how long it took.
+struct Answer {
+  bool mGiven = false;
+  bool mConfirmed = false;
+  TimeDuration mTook;
+};
+
+// Runs the confirmation of the default context against the lab with the timeout aTimeoutMs, and waits for its answer.
+Answer ConfirmAndWait(uint32_t aTimeoutMs) {
+  Answer answer;
+  const TimeStamp start = TimeStamp::Now();
+  StealthRunTheDoHConfirmation(0, nullptr, aTimeoutMs, "example.com"_ns, [&answer, start](bool aConfirmed) {
+    answer.mConfirmed = aConfirmed;
+    answer.mTook = TimeStamp::Now() - start;
+    answer.mGiven = true;
+  });
+  SpinEventLoopUntil("TestStealthTRRWarm: the confirmation of the DoH answers"_ns, [&]() { return answer.mGiven; });
+  return answer;
+}
+
+}  // namespace
+
+// The server answers: the confirmation is over at the first attempt and confirmed. The control of the others, where it is not.
+TEST(StealthTRRWarm, TheConfirmationOfAContextWhoseDoHAnswersIsConfirmedAtTheFirstAttempt)
+{
+  for (uint32_t attempt : {1u, 2u}) {
+    EXPECT_EQ(StealthConfirmationStepAfter(NS_OK, NS_OK, TRRSkippedReason::TRR_OK, kContext, attempt), StealthConfirmationStep::kConfirmed)
+        << "attempt " << attempt;
+  }
+}
+
+// A CONNECT the proxy refuses once is tried once more, and the confirmation is the second attempt's: accepted, confirmed; refused again, not
+// confirmed (one new attempt, never two). What does not get another attempt: the time ran out (a mute server does not answer better the second
+// time), the server answered with an error, the server had no answer for the name, a name the server answered for with certainty, the proxy that
+// asks for credentials (Mozilla's own retry follows), and a container that was removed.
+TEST(StealthTRRWarm, AConnectRefusedOnceAndAcceptedAfterConfirmsAndRefusedTwiceDoesNot)
+{
+  // What Mozilla's request reports when its channel failed: the status of the lookup is "unknown host" (TRR::OnStopRequest, a failed channel
+  // with no error of its own), the status of the channel and the reason tell what happened (TRR::OnStopRequest).
+  const nsresult kLookupFailed = NS_ERROR_UNKNOWN_HOST;
+  EXPECT_EQ(StealthConfirmationStepAfter(kLookupFailed, NS_ERROR_PROXY_CONNECTION_REFUSED, TRRSkippedReason::TRR_NET_REFUSED, kContext, 1),
+            StealthConfirmationStep::kTryAgain)
+      << "the CONNECT was refused: one new attempt";
+  EXPECT_EQ(StealthConfirmationStepAfter(NS_OK, NS_OK, TRRSkippedReason::TRR_OK, kContext, 2), StealthConfirmationStep::kConfirmed)
+      << "the second attempt was accepted";
+  EXPECT_EQ(StealthConfirmationStepAfter(kLookupFailed, NS_ERROR_PROXY_CONNECTION_REFUSED, TRRSkippedReason::TRR_NET_REFUSED, kContext, 2),
+            StealthConfirmationStep::kNotConfirmed)
+      << "refused again: never a third";
+  // The handshake that breaks is a connection that failed too.
+  EXPECT_EQ(StealthConfirmationStepAfter(kLookupFailed, NS_ERROR_NET_RESET, TRRSkippedReason::TRR_NET_RESET, kContext, 1),
+            StealthConfirmationStep::kTryAgain);
+  // The controls: nothing else is tried again.
+  struct NoNewAttempt {
+    const char* mWhat;
+    nsresult mStatus;
+    nsresult mChannel;
+    TRRSkippedReason mReason;
+  };
+  for (const NoNewAttempt& c : {NoNewAttempt{"the time ran out", kLookupFailed, NS_ERROR_NET_TIMEOUT_EXTERNAL, TRRSkippedReason::TRR_TIMEOUT},
+                                NoNewAttempt{"the network timed out", kLookupFailed, NS_ERROR_NET_TIMEOUT, TRRSkippedReason::TRR_NET_TIMEOUT},
+                                NoNewAttempt{"the server answered with an error", kLookupFailed, NS_OK, TRRSkippedReason::TRR_SERVER_RESPONSE_ERR},
+                                NoNewAttempt{"the server had no answer", kLookupFailed, NS_OK, TRRSkippedReason::TRR_NO_ANSWERS},
+                                NoNewAttempt{"the server answered for the name with certainty", NS_ERROR_DEFINITIVE_UNKNOWN_HOST,
+                                             NS_ERROR_PROXY_CONNECTION_REFUSED, TRRSkippedReason::TRR_NET_REFUSED},
+                                NoNewAttempt{"the proxy asks for credentials", kLookupFailed, NS_ERROR_PROXY_AUTHENTICATION_FAILED,
+                                             TRRSkippedReason::TRR_NET_REFUSED}}) {
+    EXPECT_EQ(StealthConfirmationStepAfter(c.mStatus, c.mChannel, c.mReason, kContext, 1), StealthConfirmationStep::kNotConfirmed) << c.mWhat;
+  }
+}
+
+// A server that is mute: the connection is made, the handshake never ends, and the request ends at its own timeout, not at the 30 s of the TRR-only
+// mode that the global mode of the lab would give a request with no timeout of its own. The confirmation is not confirmed, it ended well before the
+// time of that mode, and it made one connection (no new attempt after a timeout). The lab is TRR-only and the server never answers: nothing but the
+// timeout of the request can end it.
+TEST(StealthTRRWarm, TheConfirmationOfAContextWhoseDoHIsMuteEndsAtTheConfirmationTimeout)
+{
+  ConfirmationLab lab(FakeDoHServer::Mode::kHold);
+  ASSERT_TRUE(lab.Ready());
+  const uint32_t trrOnly = StaticPrefs::network_trr_request_timeout_mode_trronly_ms();
+  // The timeout the confirmation is given is the one of a request of the service, a fraction of the 30 s: the pref, never a time of the test's.
+  const uint32_t timeout = StaticPrefs::network_trr_request_timeout_ms();
+  ASSERT_LT(timeout, trrOnly) << "the premise: the timeout of a request is shorter than the one of the TRR-only mode";
+  const Answer answer = ConfirmAndWait(timeout);
+  EXPECT_FALSE(answer.mConfirmed) << "a DoH that never answers is not confirmed";
+  EXPECT_LT(answer.mTook, TimeDuration::FromMilliseconds(trrOnly)) << "the confirmation waited for the timeout of the TRR-only mode";
+  EXPECT_GE(lab.Server()->Accepted(), 1u) << "the premise: the request reached the server";
+  // The control, with a server that closes, is the test below: the same lab, and the answer comes with the handshake, not with the timeout.
+}
+
+// A server that closes the connection: the handshake fails at once, one new attempt is made, and the confirmation is not confirmed, long before
+// the time of the request (the timeout given is the one of the TRR-only mode: only the handshake can have ended it). The server saw the attempt
+// and the new one, at least: the connection manager may restart a transaction on a connection that was reset before that.
+TEST(StealthTRRWarm, TheConfirmationOfAContextWhoseTLSBreaksFailsAtTheHandshake)
+{
+  ConfirmationLab lab(FakeDoHServer::Mode::kClose);
+  ASSERT_TRUE(lab.Ready());
+  const uint32_t trrOnly = StaticPrefs::network_trr_request_timeout_mode_trronly_ms();
+  const Answer answer = ConfirmAndWait(trrOnly);
+  EXPECT_FALSE(answer.mConfirmed) << "a handshake that breaks is not a DoH that answers";
+  EXPECT_LT(answer.mTook, TimeDuration::FromMilliseconds(trrOnly)) << "the confirmation ended at its timeout and not at the handshake";
+  EXPECT_GE(lab.Server()->Accepted(), 2u) << "the first attempt and the new one reached the server";
+}
+
+// Nothing to confirm is confirmed with no request: a context whose road has no proxy (the lookups of the context do not go to the DoH of the
+// session) is given the answer that changes nothing at once, on the main thread, and the server sees no connection. The control is the lab
+// itself: the confirmation that is asked (the test above) reaches it.
+TEST(StealthTRRWarm, AContextWithNoProxyOnItsRoadHasNothingToConfirmAndNoRequestIsMade)
+{
+  ConfirmationLab lab(FakeDoHServer::Mode::kHold);
+  ASSERT_TRUE(lab.Ready());
+  bool given = false;
+  bool confirmed = false;
+  StealthConfirmTheDoHOfAContext(kContext, [&](bool aConfirmed) {
+    confirmed = aConfirmed;
+    given = true;
+  });
+  EXPECT_TRUE(given) << "the answer of a confirmation that is not applicable is given before the call returns";
+  EXPECT_TRUE(confirmed);
+  EXPECT_EQ(lab.Server()->Accepted(), 0u);
+}
+
+#else  // STEALTH_DOH_CONFIRMATION
+
+// The engine as it was has no confirmation of the DoH of a road: each test fails with its own name, so that the run of the engine as it was is red
+// for each of them.
+#  define STEALTH_NO_CONFIRMATION_TEST(aName) \
+    TEST(StealthTRRWarm, aName) { FAIL() << "this engine has no confirmation of the DoH of a road (STEALTH_DOH_CONFIRMATION, StealthTRRWarm.h)"; }
+
+STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseDoHAnswersIsConfirmedAtTheFirstAttempt)
+STEALTH_NO_CONFIRMATION_TEST(AConnectRefusedOnceAndAcceptedAfterConfirmsAndRefusedTwiceDoesNot)
+STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseDoHIsMuteEndsAtTheConfirmationTimeout)
+STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseTLSBreaksFailsAtTheHandshake)
+STEALTH_NO_CONFIRMATION_TEST(AContextWithNoProxyOnItsRoadHasNothingToConfirmAndNoRequestIsMade)
+
+#endif  // STEALTH_DOH_CONFIRMATION

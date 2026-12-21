@@ -139,14 +139,17 @@ bool StealthConnectIsLiteral(const nsACString& aHost);
 // address when the origin is a literal, a name otherwise. The kind of the proxy of the road is the registry's; a malformed registry is
 // never the direct line: the road is the unmeasured one of the kind of the proxy of aCi (an HTTP or HTTPS proxy, SOCKS5, SOCKS4), with the
 // families of the launch (StealthContextHasIPv4 and StealthContextHasIPv6). No road in the registry is the direct line, with the same
-// families. Any thread.
+// families. A name on a road that sends the name and whose DoH did not answer when the road was born (the token doh-none) is held by
+// nothing and is not resolved by the browser (mHoldForLookup and mBrowserResolvesTheOrigin are false): the CONNECT names the origin, as
+// the retail browser's does, and the lookup of the origin is Mozilla's strategy of the proxy. Any thread.
 StealthRoute StealthRouteOfConnection(const nsHttpConnectionInfo* aCi);
 
 // Any thread. True when a transaction of aCi waits for a lookup of ours: aCi has a proxy, is no wildcard connection info of an HTTP/2
 // proxy, is no HTTP/3 origin (connect-udp has its own routed host) and is not a request whose name is left to an HTTP proxy (the absolute
 // form, no CONNECT). Then, for the connection info of the DoH server, only a tunnel of an HTTP or HTTPS proxy (its literal is settled by
 // StealthConnectSettleTrrServer, nothing is looked up); for any other, exactly when StealthRouteOfConnection(aCi).mHoldForLookup: a name
-// through an HTTP or HTTPS tunnel on every road, a name through SOCKS5 on a road that sends the name, never through SOCKS4, never an address.
+// through an HTTP or HTTPS tunnel on every road, a name through SOCKS5 on a road that sends the name, never through SOCKS4, never an address;
+// and never a name on a road that sends the name and whose DoH did not answer when it was born (doh-none).
 bool StealthConnectNeedsTarget(nsHttpConnectionInfo* aCi);
 
 // Pure. The flags of the lookup of the origin: those DnsAndConnectSocket::SetupDnsFlags gives the lookup of a host from the same
@@ -300,7 +303,8 @@ bool StealthConnectHoldSpeculation(nsHttpConnectionInfo* aCi, uint32_t aCaps, st
 // record be asked where FirstHopSSL() is true, which is the TLS to the HTTPS proxy there and EndToEndSSL() at the exit with no proxy.
 // Behind an HTTP or an HTTPS proxy only a tunnel (aCi->UsingConnect(), born in nsHttpConnectionInfo::Init) is resolved by the browser, which
 // every request behind a proxy of the session is; a plain-text request through a proxy that is not the session's sends the absolute URI to the
-// proxy, which resolves the name. Any other connection keeps aStrategy.
+// proxy, which resolves the name. A road that sends the name and whose DoH did not answer when it was born (doh-none) resolves nothing in
+// the browser: aStrategy stands there too. Any other connection keeps aStrategy.
 nsIHttpChannelInternal::ProxyDNSStrategy StealthSpeculationDNSStrategy(const nsHttpConnectionInfo* aCi,
                                                                        nsIHttpChannelInternal::ProxyDNSStrategy aStrategy);
 
