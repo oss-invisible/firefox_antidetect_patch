@@ -913,12 +913,50 @@ TEST(StealthTRRWarm, AConnectRefusedOnceAndAcceptedAfterConfirmsAndRefusedTwiceD
   for (const NoNewAttempt& c : {NoNewAttempt{"the time ran out", kLookupFailed, NS_ERROR_NET_TIMEOUT_EXTERNAL, TRRSkippedReason::TRR_TIMEOUT},
                                 NoNewAttempt{"the network timed out", kLookupFailed, NS_ERROR_NET_TIMEOUT, TRRSkippedReason::TRR_NET_TIMEOUT},
                                 NoNewAttempt{"the server answered with an error", kLookupFailed, NS_OK, TRRSkippedReason::TRR_SERVER_RESPONSE_ERR},
-                                NoNewAttempt{"the server had no answer", kLookupFailed, NS_OK, TRRSkippedReason::TRR_NO_ANSWERS},
                                 NoNewAttempt{"the server answered for the name with certainty", NS_ERROR_DEFINITIVE_UNKNOWN_HOST,
                                              NS_ERROR_PROXY_CONNECTION_REFUSED, TRRSkippedReason::TRR_NET_REFUSED},
                                 NoNewAttempt{"the proxy asks for credentials", kLookupFailed, NS_ERROR_PROXY_AUTHENTICATION_FAILED,
                                              TRRSkippedReason::TRR_NET_REFUSED}}) {
     EXPECT_EQ(StealthConfirmationStepAfter(c.mStatus, c.mChannel, c.mReason, kContext, 1), StealthConfirmationStep::kNotConfirmed) << c.mWhat;
+  }
+}
+
+// A DoH that answered is a DoH that answered, whatever the DNS message said about the name of the confirmation: the lab of the dual-stack cells
+// has no zone for network.trr.confirmationNS (example.com) and answers NXDOMAIN to every name outside its zone, and the token doh-none (the DoH
+// was mute) must not be written for it. Mozilla's request gives its resolver a failure with the reason of the rcode (TRR::HandleDecodeError:
+// NXDOMAIN, another rcode, an answer with nothing in it) when the HTTP answer was a 200 with a DNS message that decoded whole; those are
+// confirmed at the first attempt, with no new attempt. The control: what is not an answer of the server (the connection, the handshake, the
+// time, an HTTP status that is not 200, a body that does not decode) is not confirmed.
+TEST(StealthTRRWarm, TheConfirmationOfAContextWhoseDoHAnswersWithAnyRcodeIsConfirmed)
+{
+  const nsresult kLookupFailed = NS_ERROR_UNKNOWN_HOST;
+  struct Answered {
+    const char* mWhat;
+    nsresult mStatus;
+    TRRSkippedReason mReason;
+  };
+  for (const Answered& c : {Answered{"NXDOMAIN", kLookupFailed, TRRSkippedReason::TRR_NXDOMAIN},
+                            Answered{"SERVFAIL or another rcode", kLookupFailed, TRRSkippedReason::TRR_RCODE_FAIL},
+                            Answered{"NODATA", kLookupFailed, TRRSkippedReason::TRR_NO_ANSWERS},
+                            Answered{"NXDOMAIN with the extended error of a hard failure", NS_ERROR_DEFINITIVE_UNKNOWN_HOST,
+                                     TRRSkippedReason::TRR_NXDOMAIN}}) {
+    for (uint32_t attempt : {1u, 2u}) {
+      EXPECT_EQ(StealthConfirmationStepAfter(c.mStatus, NS_OK, c.mReason, kContext, attempt), StealthConfirmationStep::kConfirmed)
+          << c.mWhat << ", attempt " << attempt;
+    }
+  }
+  struct Mute {
+    const char* mWhat;
+    nsresult mChannel;
+    TRRSkippedReason mReason;
+  };
+  for (const Mute& c : {Mute{"the time ran out", NS_ERROR_NET_TIMEOUT_EXTERNAL, TRRSkippedReason::TRR_TIMEOUT},
+                        Mute{"the handshake broke", NS_ERROR_NET_RESET, TRRSkippedReason::TRR_NET_RESET},
+                        Mute{"the proxy refused the CONNECT", NS_ERROR_PROXY_CONNECTION_REFUSED, TRRSkippedReason::TRR_NET_REFUSED},
+                        Mute{"the HTTP status was not 200", NS_OK, TRRSkippedReason::TRR_SERVER_RESPONSE_ERR},
+                        Mute{"the body did not decode", NS_OK, TRRSkippedReason::TRR_DECODE_FAILED}}) {
+    EXPECT_NE(StealthConfirmationStepAfter(kLookupFailed, c.mChannel, c.mReason, kContext, 2), StealthConfirmationStep::kConfirmed)
+        << c.mWhat;
   }
 }
 
@@ -982,6 +1020,7 @@ TEST(StealthTRRWarm, AContextWithNoProxyOnItsRoadHasNothingToConfirmAndNoRequest
 
 STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseDoHAnswersIsConfirmedAtTheFirstAttempt)
 STEALTH_NO_CONFIRMATION_TEST(AConnectRefusedOnceAndAcceptedAfterConfirmsAndRefusedTwiceDoesNot)
+STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseDoHAnswersWithAnyRcodeIsConfirmed)
 STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseDoHIsMuteEndsAtTheConfirmationTimeout)
 STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseTLSBreaksFailsAtTheHandshake)
 STEALTH_NO_CONFIRMATION_TEST(AContextWithNoProxyOnItsRoadHasNothingToConfirmAndNoRequestIsMade)
