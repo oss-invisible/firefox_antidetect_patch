@@ -135,10 +135,11 @@ test('the connection manager holds a transaction whose CONNECT must name an addr
 test('the lookup is the browser\'s own: the flags and the attributes of the connection, the resumed transaction goes through the manager again', () => {
   const impl = read(`${HTTP}StealthConnectTarget.cpp`);
   // The lookups are the ones StealthConnectAsks gives (one, or one per family where the prefetch of the channel asks per family): each is
-  // asked with the flags of its ask, the origin and the attributes of the connection info, and its own listener (StealthConnectAnswer).
+  // asked with the flags of its ask, the name the CONNECT names (the origin of the connection info, or the host of the record the connection info
+  // adopted: StealthConnectNameOf) and the attributes of the connection info, and its own listener (StealthConnectAnswer).
   const start = body(impl, 'nsresult StealthConnectLookup::Start(uint32_t aCaps) {');
   assert.match(start, /StealthConnectAsks\(aCaps, mCi->GetIPv4Disabled\(\), mCi->GetIPv6Disabled\(\), StaticPrefs::network_http_happy_eyeballs_enabled\(\),\s+StaticPrefs::network_dns_disableIPv6\(\)\);/);
-  assert.match(start, /AsyncResolveNative\(mCi->GetOrigin\(\), nsIDNSService::RESOLVE_TYPE_DEFAULT, asks\[i\]\.mFlags, nullptr, answer,\s+GetCurrentSerialEventTarget\(\), mCi->GetOriginAttributes\(\)/);
+  assert.match(start, /AsyncResolveNative\(StealthConnectNameOf\(mCi\), nsIDNSService::RESOLVE_TYPE_DEFAULT, asks\[i\]\.mFlags, nullptr, answer,\s+GetCurrentSerialEventTarget\(\), mCi->GetOriginAttributes\(\)/);
   // Every ask has the flags of StealthConnectDnsFlags of the same arguments (the transaction caps, the families the connection info disables),
   // with the family of the lookup added: the one lookup of both families keeps them as they were.
   const asks = body(impl, 'nsTArray<StealthConnectAsk> StealthConnectAsks(');
@@ -417,7 +418,10 @@ test('the preconnect through a proxy is Mozilla\'s speculative connect with the 
   assert.doesNotMatch(ask, /UsingConnect|UsingHttpProxy|StealthLookupGoesToSessionDoH|Flag/);
   assert.match(ask, /HttpBaseChannel\.cpp:6752-6761/);
   assert.match(ask, /nsHttpChannel\.cpp:8256-8258/);
-  assert.match(ask, /nsHttpConnection\.cpp:2068-2070/);
+  // The record's host and port do move the CONNECT of a tunnel of the session (a user at home connects to the record's port): the comment says it
+  // and no more says that the CONNECT always names the origin.
+  assert.match(ask, /StealthConnectFollowsTheRecord, StealthConnectHostOf and StealthConnectPortOf/);
+  assert.doesNotMatch(ask, /do not move the tunnel either|nsHttpConnection\.cpp:2068-2070/);
   assert.match(read('netwerk/ipc/StealthTRRContext.h'), /\nbool StealthChannelResolvesTheOrigin\(nsIChannel\* aChannel, const nsHttpConnectionInfo\* aConnInfo\);\n[\s\S]*\nbool StealthChannelAsksForTheRecordInATunnel\(nsIChannel\* aChannel, const nsHttpConnectionInfo\* aConnInfo, bool aMozillaAsks\);\n/);
   // The rule of the preconnect and of the strategy is written once, in a static function, and both read it.
   const shared = body(impl, 'static bool SessionDoHResolvesTheOriginOf(');
