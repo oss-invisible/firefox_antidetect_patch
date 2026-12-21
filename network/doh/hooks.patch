@@ -570,7 +570,7 @@ index e499817a90e7ffaf9aa98ed184e04e5bf5fb18b4..8680f2fe1fe1268abd4f9ebf00234d84
    }
  
 diff --git a/netwerk/protocol/http/Http2StreamTunnel.cpp b/netwerk/protocol/http/Http2StreamTunnel.cpp
-index bd08af53b44633bb82c2d766ed50b4ee20276496..52c7c3646a7969ec05443de8d22d6f3bd0c5a528 100644
+index bd08af53b44633bb82c2d766ed50b4ee20276496..a26f5f88db6cc5f50e2d2322f301d9615eaba426 100644
 --- a/netwerk/protocol/http/Http2StreamTunnel.cpp
 +++ b/netwerk/protocol/http/Http2StreamTunnel.cpp
 @@ -20,6 +20,8 @@
@@ -582,14 +582,17 @@ index bd08af53b44633bb82c2d766ed50b4ee20276496..52c7c3646a7969ec05443de8d22d6f3b
  namespace mozilla::net {
  
  NS_IMPL_ADDREF_INHERITED(Http2StreamTunnel, Http2StreamBase)
-@@ -307,7 +309,7 @@ nsresult Http2StreamTunnel::CallToWriteData(uint32_t count,
+@@ -307,9 +309,9 @@ nsresult Http2StreamTunnel::CallToWriteData(uint32_t count,
  nsresult Http2StreamTunnel::GenerateHeaders(nsCString& aCompressedData,
                                              uint8_t& firstFrameFlags) {
    nsAutoCString authorityHeader;
 -  authorityHeader = mConnectionInfo->GetOrigin();
 +  authorityHeader = StealthConnectHost(this, mConnectionInfo->GetOrigin());  // STEALTH-HOOK(network/doh)
    authorityHeader.Append(':');
-   authorityHeader.AppendInt(mConnectionInfo->OriginPort());
+-  authorityHeader.AppendInt(mConnectionInfo->OriginPort());
++  authorityHeader.AppendInt(StealthConnectPort(this, mConnectionInfo->OriginPort()));  // STEALTH-HOOK(network/doh)
+ 
+   RefPtr<Http2Session> session = Session();
  
 diff --git a/netwerk/protocol/http/TLSTransportLayer.cpp b/netwerk/protocol/http/TLSTransportLayer.cpp
 index 67a27ab0551a2999fad921c321844884e4fdc143..8fa5282159394b16a2e52d01200f211f4cd82841 100644
@@ -789,8 +792,30 @@ index d17a57fd8b96d618a1452c95d4d5e27bc0cd88db..421c1eff7cf34a4fe8d3216fdd35c1c7
  
    // If status is a failure code, then it means that we failed to resolve
    // proxy info.  That is a non-fatal error assuming it wasn't because the
+diff --git a/netwerk/protocol/http/nsHttpChannelAuthProvider.cpp b/netwerk/protocol/http/nsHttpChannelAuthProvider.cpp
+index 93a9e72098a9fc2a4097372f8e8342d6a541a383..ab746d7c928eb8cd9523fdf179b5c1e10136c675 100644
+--- a/netwerk/protocol/http/nsHttpChannelAuthProvider.cpp
++++ b/netwerk/protocol/http/nsHttpChannelAuthProvider.cpp
+@@ -42,6 +42,8 @@
+ #include "nsIURL.h"
+ #include "nsServiceManagerUtils.h"
+ 
++#include "StealthTunnelSpeculation.h"  // STEALTH-HOOK(network/doh)
++
+ namespace mozilla::net {
+ 
+ #define SUBRESOURCE_AUTH_DIALOG_DISALLOW_ALL 0
+@@ -1598,7 +1600,7 @@ void nsHttpChannelAuthProvider::SetAuthorizationHeader(
+     if (mProxyInfo) {
+       nsAutoCString type;
+       mProxyInfo->GetType(type);
+-      if (type.EqualsLiteral("https") || type.EqualsLiteral("masque")) {
++      if (StealthProxyAuthorizationAhead(mAuthChannel, mUsingSSL, type.EqualsLiteral("https") || type.EqualsLiteral("masque"))) {  // STEALTH-HOOK(network/doh)
+         // Let this be overriden by anything from the cache.
+         auto const& pa = mProxyInfo->ProxyAuthorizationHeader();
+         if (!pa.IsEmpty()) {
 diff --git a/netwerk/protocol/http/nsHttpConnection.cpp b/netwerk/protocol/http/nsHttpConnection.cpp
-index 33d5659b50abe3e40eb90da8c1fca72c0ce62694..99e85e208a787fd77beb528157609bc29ab4f55c 100644
+index 33d5659b50abe3e40eb90da8c1fca72c0ce62694..dfd3bd68dbcd0e60820e5144514eb4f4c43c4704 100644
 --- a/netwerk/protocol/http/nsHttpConnection.cpp
 +++ b/netwerk/protocol/http/nsHttpConnection.cpp
 @@ -41,6 +41,9 @@
@@ -811,15 +836,17 @@ index 33d5659b50abe3e40eb90da8c1fca72c0ce62694..99e85e208a787fd77beb528157609bc2
    LOG(("nsHttpConnection::HandleTunnelResponse()"));
    MOZ_ASSERT(TunnelSetupInProgress());
    MOZ_ASSERT(mProxyConnectStream);
-@@ -2064,7 +2068,7 @@ nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,
+@@ -2064,8 +2068,8 @@ nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,
    DebugOnly<nsresult> rv{};
  
    rv = nsHttpHandler::GenerateHostPort(
 -      nsDependentCString(trans->ConnectionInfo()->Origin()),
+-      trans->ConnectionInfo()->OriginPort(), result);
 +      nsDependentCString(StealthConnectHost(trans, trans->ConnectionInfo()->Origin())),  // STEALTH-HOOK(network/doh)
-       trans->ConnectionInfo()->OriginPort(), result);
++      StealthConnectPort(trans, trans->ConnectionInfo()->OriginPort()), result);  // STEALTH-HOOK(network/doh)
    MOZ_ASSERT(NS_SUCCEEDED(rv));
  
+   // CONNECT host:port HTTP/1.1
 @@ -2352,6 +2356,7 @@ nsHttpConnection::OnOutputStreamReady(nsIAsyncOutputStream* out) {
  NS_IMETHODIMP
  nsHttpConnection::OnTransportStatus(nsITransport* trans, nsresult status,

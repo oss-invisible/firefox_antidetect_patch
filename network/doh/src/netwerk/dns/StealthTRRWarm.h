@@ -111,11 +111,14 @@ enum class StealthConfirmationStep : uint8_t { kConfirmed, kTryAgain, kNotConfir
  * The one decision after an attempt of the confirmation of the context aUserContextId, which ended with aStatus (the status Mozilla's TRR
  * request passes to its resolver: success only when the answer was decoded, as for the confirmation of Mozilla), aChannelStatus (the status of
  * its channel) and aReason (why the request was skipped or failed), aAttempt being 1 for the first attempt and 2 for the second.
- *  - A success confirms.
+ *  - A success confirms, and so does any DNS answer that decoded whole, with any rcode (aReason TRR_NXDOMAIN, TRR_RCODE_FAIL or TRR_NO_ANSWERS:
+ *    TRR::HandleDecodeError): the DoH answered, and the token doh-none says it was mute. What the server said about the name of the
+ *    confirmation (a resolver or a lab with no zone for it answers NXDOMAIN) is not what the confirmation asks.
  *  - A failure of the first attempt is tried once more when it is the failure the lookups of the session try once more
  *    (StealthSessionShouldRetryTRR, StealthSessionResolver.h: the connection to the proxy or to the server failed, the time did not run out,
  *    the server did not answer with an error) and the container was not removed meanwhile (StealthContextIsClosed).
- *  - Every other failure, and any failure of the second attempt, does not confirm.
+ *  - Every other failure (no answer: the connection, the handshake, the time, an HTTP status that is not 200, a body that does not parse),
+ *    and any failure of the second attempt, does not confirm.
  * Pure; any thread.
  */
 StealthConfirmationStep StealthConfirmationStepAfter(nsresult aStatus, nsresult aChannelStatus, mozilla::net::TRRSkippedReason aReason,
@@ -126,7 +129,7 @@ StealthConfirmationStep StealthConfirmationStepAfter(nsresult aStatus, nsresult 
  * the road of the context aUserContextId (0: the road of the launch), on aTarget (null: the target of the lookups of the service, the main
  * thread when it has none), ended after aTimeoutMs. aDone(true) is called, once, on the main thread, when the server answered (or an attempt
  * could not even be started: nothing is known of the server then); aDone(false) when it did not (the time ran out, the handshake or the CONNECT
- * failed on the second attempt too, or the answer is none that Mozilla confirms with). Main thread. A TRR service that does not exist: aDone(true).
+ * failed on the second attempt too, or the HTTP answer was not a 200 with a DNS message). Main thread. A TRR service that does not exist: aDone(true).
  */
 void StealthRunTheDoHConfirmation(uint32_t aUserContextId, nsIEventTarget* aTarget, uint32_t aTimeoutMs, const nsACString& aConfirmationNS,
                                   std::function<void(bool)>&& aDone);

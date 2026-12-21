@@ -352,7 +352,7 @@ nsresult StealthConnectLookup::Start(uint32_t aCaps) {
   for (size_t i = 0; i < mCount; ++i) {
     mPending[i].mPreferred = mCount == 1 || asks[i].mFamily == preferredFamily;
     RefPtr<StealthConnectAnswer> answer = new StealthConnectAnswer(this, i);
-    rv = dns->AsyncResolveNative(mCi->GetOrigin(), nsIDNSService::RESOLVE_TYPE_DEFAULT, asks[i].mFlags, nullptr, answer,
+    rv = dns->AsyncResolveNative(StealthConnectNameOf(mCi), nsIDNSService::RESOLVE_TYPE_DEFAULT, asks[i].mFlags, nullptr, answer,
                                  GetCurrentSerialEventTarget(), mCi->GetOriginAttributes(), getter_AddRefs(mPending[i].mRequest));
     if (NS_FAILED(rv)) {
       // The lookup did not start, and aDone will not run: the ones that did start are dropped, and their answers are not waited for.
@@ -871,9 +871,9 @@ bool StealthChannelAsksForTheRecordInATunnel(nsIChannel* aChannel, const nsHttpC
   // Inside a tunnel of a proxy of the session the browser resolves the origin with the DoH of the session, and the page sees a direct
   // road, so the record is asked as Firefox retail asks it with no proxy. Mozilla's value is kept where it is true.
   // HTTP/3 stays off behind an HTTP or an HTTPS proxy (HttpBaseChannel::Http3Allowed, HttpBaseChannel.cpp:6752-6761, which sets
-  // NS_HTTP_DISALLOW_HTTP3 at nsHttpChannel.cpp:8256-8258), so a record that names h3 does not move the tunnel to it; and the CONNECT always
-  // names the origin and the port of the origin (nsHttpConnection::MakeConnectString, nsHttpConnection.cpp:2068-2070), so the host and the
-  // port of the record do not move the tunnel either.
+  // NS_HTTP_DISALLOW_HTTP3 at nsHttpChannel.cpp:8256-8258), so a record that names h3 does not move the tunnel to it; the host and the port of
+  // the record do move it: the CONNECT of a tunnel of the session names them where the connection info adopted the record
+  // (StealthConnectFollowsTheRecord, StealthConnectHostOf and StealthConnectPortOf), as a user at home connects to the record's port.
   return aMozillaAsks || StealthChannelResolvesTheOrigin(aChannel, aConnInfo);
 }
 
@@ -1079,15 +1079,41 @@ bool StealthSpeculativeThroughProxy(nsIChannel* aChannel, nsIProxyInfo* aProxyIn
   return true;
 }
 
+bool StealthConnectFollowsTheRecord(const nsHttpConnectionInfo* aCi) {
+  // The routed host of a connection info is empty unless the record sent the connection to another host or another port (the constructor
+  // with a routed host keeps it only then, nsHttpConnectionInfo.cpp:65-68), so a record that says the origin is not followed: the CONNECT is
+  // the one Mozilla writes. An HTTP or HTTPS proxy only: a SOCKS connection takes the routed host and port in its socket (Mozilla's code),
+  // and the connection of the DoH server has no record.
+  return aCi && aCi->UsingHttpProxy() && !aCi->GetIsTrrServiceChannel() && !aCi->GetRoutedHost().IsEmpty() &&
+         SessionDoHResolvesTheOriginOf(aCi);
+}
+
+const nsCString& StealthConnectNameOf(const nsHttpConnectionInfo* aCi) {
+  return StealthConnectFollowsTheRecord(aCi) ? aCi->GetRoutedHost() : aCi->GetOrigin();
+}
+
 const char* StealthConnectHostOf(nsHttpConnectionInfo* aCi, const char* aOrigin) {
   if (!aCi) {
     return aOrigin;
   }
   const StealthConnectLiteral& target = aCi->StealthConnectLiteralOf();
   if (target.mState != StealthConnectState::kDone || target.mHost.IsEmpty()) {
-    return aOrigin;
+    // The road sends the name (or the lookup gave none): the name of the record where the connection info follows one, the origin otherwise.
+    return StealthConnectFollowsTheRecord(aCi) ? aCi->RoutedHost() : aOrigin;
   }
   return target.mHost.get();
+}
+
+int32_t StealthConnectPortOf(const nsHttpConnectionInfo* aCi, int32_t aOriginPort) {
+  return StealthConnectFollowsTheRecord(aCi) ? aCi->RoutedPort() : aOriginPort;
+}
+
+int32_t StealthConnectPort(nsAHttpTransaction* aTrans, int32_t aOriginPort) {
+  return StealthConnectPortOf(aTrans->ConnectionInfo(), aOriginPort);
+}
+
+int32_t StealthConnectPort(Http2StreamTunnel* aStream, int32_t aOriginPort) {
+  return StealthConnectPortOf(aStream->ConnectionInfo(), aOriginPort);
 }
 
 const char* StealthConnectHost(nsAHttpTransaction* aTrans, const char* aOrigin) {

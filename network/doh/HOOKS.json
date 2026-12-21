@@ -517,6 +517,15 @@
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
  {
+  "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
+  "function": "nsresult Http2StreamTunnel::GenerateHeaders(nsCString& aCompressedData,",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "  authorityHeader.AppendInt(StealthConnectPort(this, mConnectionInfo->OriginPort()));  // STEALTH-HOOK(network/doh)",
+  "removed": "  authorityHeader.AppendInt(mConnectionInfo->OriginPort());",
+  "test": ""
+ },
+ {
   "file": "netwerk/protocol/http/TLSTransportLayer.cpp",
   "function": "",
   "kind": "add",
@@ -702,6 +711,23 @@
   "why": "a guard above `mProxyRequest = nullptr` would leave the reference to the finished lookup after AsyncAbort, visible to a later Cancel"
  },
  {
+  "file": "netwerk/protocol/http/nsHttpChannelAuthProvider.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthTunnelSpeculation.h\"  // STEALTH-HOOK(network/doh)",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannelAuthProvider.cpp",
+  "function": "void nsHttpChannelAuthProvider::SetAuthorizationHeader(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "      if (StealthProxyAuthorizationAhead(mAuthChannel, mUsingSSL, type.EqualsLiteral(\"https\") || type.EqualsLiteral(\"masque\"))) {  // STEALTH-HOOK(network/doh)",
+  "removed": "      if (type.EqualsLiteral(\"https\") || type.EqualsLiteral(\"masque\")) {",
+  "test": ""
+ },
+ {
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
   "function": "",
   "kind": "add",
@@ -729,10 +755,19 @@
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
   "function": "nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,",
   "kind": "rewrite",
-  "form": "wrap-expression",
+  "form": "unknown",
   "line": "      nsDependentCString(StealthConnectHost(trans, trans->ConnectionInfo()->Origin())),  // STEALTH-HOOK(network/doh)",
   "removed": "      nsDependentCString(trans->ConnectionInfo()->Origin()),",
   "test": "gtest:StealthConnectTarget.TheConnectNamesTheLiteralTheNameStaysEverywhereElse"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+  "function": "nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,",
+  "kind": "rewrite",
+  "form": "unknown",
+  "line": "      StealthConnectPort(trans, trans->ConnectionInfo()->OriginPort()), result);  // STEALTH-HOOK(network/doh)",
+  "removed": "      trans->ConnectionInfo()->OriginPort(), result);",
+  "test": ""
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",

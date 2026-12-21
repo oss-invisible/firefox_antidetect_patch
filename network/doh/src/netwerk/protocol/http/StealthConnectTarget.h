@@ -38,6 +38,14 @@
  * accepts: StealthRoute::mAddressV4 and mAddressV6), and the connection is refused when the answer has none. A SOCKS proxy on a road that
  * accepts addresses is not held: the socket transport resolves the name, and is sent the address.
  *
+ * Where the origin has an HTTPS record that sends the connection elsewhere (another host, another port), the browser connects there, as a
+ * user at home does (the record is asked inside a tunnel of the session, StealthChannelAsksForTheRecordInATunnel; a page of an http://
+ * origin that has the record is upgraded to https and its TLS goes to the port of the record). The connection info that adopted the record
+ * has its routed host and port (nsHttpConnectionInfo::CloneAndAdoptHTTPSSVCRecord), and a tunnel of the session follows them
+ * (StealthConnectFollowsTheRecord): the lookup is of the routed host (StealthConnectNameOf), and the CONNECT names its address, or its
+ * name where the road sends the name, and its port (StealthConnectPortOf). The SNI, the certificate check and the Host of the request stay
+ * the origin's.
+ *
  * The HTTP/3 tunnel (Http3StreamTunnel::TryActivating) writes it too, but only a MASQUE proxy opens
  * one (nsHttpConnectionInfo::mIsHttp3ProxyConnection is true only for the proxy type "masque"), and Juggler's setBrowserProxy and
  * setContextProxy do not admit that type: no session has one, so that place is not hooked. Nothing else changes: the SNI, the certificate name, the Host header of the request inside the tunnel and the
@@ -424,11 +432,27 @@ bool StealthConnectDisablesRfc1918(const nsHttpConnectionInfo* aCi, bool aMozill
 // nsHttpConnectionMgr::DoSpeculativeConnectionInternal). A literal that is public, no literal and no lookup done are false.
 bool StealthConnectLiteralIsRefused(nsHttpConnectionInfo* aCi, bool aAllow1918);
 
+// Pure. True where the tunnel of aCi is a tunnel of the session (an HTTP or HTTPS proxy whose lookups go to the DoH of the session, so the
+// browser resolves the origin itself and asks the HTTPS record, StealthChannelResolvesTheOrigin) and the connection info adopted a record
+// of the origin that sends it elsewhere: another host, or another port, the routed host and port of the connection info
+// (nsHttpConnectionInfo::CloneAndAdoptHTTPSSVCRecord). There the CONNECT goes where a user at home connects, which is the host and the port
+// of the record, never the origin's. Behind a proxy that is not the session's the record is not asked and the connection info has none.
+bool StealthConnectFollowsTheRecord(const nsHttpConnectionInfo* aCi);
+
+// Pure. The name the browser resolves for aCi, and the name a CONNECT carries where the road sends the name: the routed host of the record
+// where StealthConnectFollowsTheRecord, the origin otherwise.
+const nsCString& StealthConnectNameOf(const nsHttpConnectionInfo* aCi);
+
 // The host a CONNECT names, in place of the origin Mozilla writes. aOrigin is Mozilla's expression, returned as it is when the
-// connection info has no literal. The returned text lives as long as the connection info (the transaction holds it).
+// connection info has no literal and follows no record (with a record that sends it elsewhere it is the host of the record). The returned
+// text lives as long as the connection info (the transaction holds it).
 // An IPv6 literal is returned without brackets, as Origin() would be: NS_GenerateHostPort brackets it.
 const char* StealthConnectHostOf(nsHttpConnectionInfo* aCi, const char* aOrigin);
 const char* StealthConnectHost(nsAHttpTransaction* aTrans, const char* aOrigin);
+// The port a CONNECT names: the port of the record where StealthConnectFollowsTheRecord, aOriginPort (Mozilla's expression) otherwise.
+int32_t StealthConnectPortOf(const nsHttpConnectionInfo* aCi, int32_t aOriginPort);
+int32_t StealthConnectPort(nsAHttpTransaction* aTrans, int32_t aOriginPort);
+int32_t StealthConnectPort(Http2StreamTunnel* aStream, int32_t aOriginPort);
 // The HTTP/2 tunnel writes ":authority" by hand (Mozilla joins the origin, ":" and the port): the literal we put is returned as
 // NS_GenerateHostPort writes a host without a port (an IPv6 address between brackets, its zone dropped), the function the HTTP/1.1 CONNECT
 // line writes it with. The origin of a connection info with no literal is returned as Mozilla's expression gives it, without brackets.

@@ -1449,12 +1449,12 @@ TEST(StealthRoute, WhatIsNotTheIPv6AddressOfAnExitIsMalformed)
 // spoils the whole value. The control of each is the same entry with the token once.
 TEST(StealthRoute, TheTokenOfADoHThatDidNotAnswerIsReadOnceAndTwiceIsMalformed)
 {
-  for (const char* roads : {"0=http,name,v4,doh-none", "*=socks5,name,v4,doh-none", "3=socks5,name,v4,v6:2001:db8::1,udp,doh-none",
+  for (const char* roads : {"3=http,name,v4,doh-none", "*=socks5,name,v4,doh-none", "3=socks5,name,v4,v6:2001:db8::1,udp,doh-none",
                             "*=http,name,v4;3=socks5,name,v4,doh-none"}) {
     EXPECT_FALSE(StealthTestIsMalformed(roads, 3)) << roads;
     EXPECT_TRUE(StealthTestRoadOf(roads, 3).isSome()) << roads;
   }
-  for (const char* roads : {"0=http,name,v4,doh-none,doh-none", "*=socks5,name,v4,doh-none,udp,doh-none", "*=http,name,v4;3=socks5,v4,doh-none,doh-none"}) {
+  for (const char* roads : {"3=http,name,v4,doh-none,doh-none", "*=socks5,name,v4,doh-none,udp,doh-none", "*=http,name,v4;3=socks5,v4,doh-none,doh-none"}) {
     EXPECT_TRUE(StealthTestIsMalformed(roads, 3)) << roads;
     EXPECT_TRUE(StealthTestRoadOf(roads, 3).isNothing()) << roads;
   }

@@ -559,7 +559,7 @@ TEST(StealthConnectTarget, ASpeculativeConnectionThatNeedsNoLiteralGoesOnAtOnce)
 nsCString H2Authority(nsHttpConnectionInfo* aCi) {
   nsCString authority = StealthConnectAuthorityOf(aCi, aCi->GetOrigin());
   authority.Append(':');
-  authority.AppendInt(aCi->OriginPort());
+  authority.AppendInt(StealthConnectPortOf(aCi, aCi->OriginPort()));
   return authority;
 }
 
@@ -2791,6 +2791,111 @@ TEST(StealthConnectTarget, ATunnelOnARoadThatSendsTheNameNamesTheOriginAndOnARoa
   }
 }
 
+// doh: the tunnel of the session goes where the record of the origin sends the browser. A page of an http:// origin that has an HTTPS record
+// (1 . alpn=http/1.1 port=P) is upgraded to https and a user at home connects to port P of the record's host. The connection info that adopted the
+// record has the routed host and port (nsHttpConnectionInfo::CloneAndAdoptHTTPSSVCRecord), and the CONNECT wrote the port of the origin: the TLS
+// fell on the plain port of the origin. The connection infos are built as the adoption builds them (the constructor with a routed host and port),
+// the lookup is the real one of the tunnel and the CONNECT is the real writer of HTTP/1.1 (the HTTP/2 tunnel is the next test's).
+// Red on the old code: the CONNECT is "CONNECT origin.test:443" where the record says "svc.test:8443" (the lookup was of origin.test, whose address is
+// 203.0.113.7, where the host of the record has 203.0.113.8).
+static nsHttpConnectionInfo* AdoptedRecordOf(Kit& aKit, nsProxyInfo* aProxy, const char* aOrigin, const char* aRoutedHost, int32_t aRoutedPort) {
+  aKit.mConnections.AppendElement(new nsHttpConnectionInfo(nsDependentCString(aOrigin), 443, "http/1.1"_ns, ""_ns, aProxy, OriginAttributes(),
+                                                           nsDependentCString(aRoutedHost), aRoutedPort, false));
+  return aKit.mConnections.LastElement();
+}
+
+TEST(StealthConnectTarget, TheConnectOfATunnelOfTheSessionNamesTheHostAndThePortOfTheRecordTheConnectionInfoAdopted)
+{
+  struct Road {
+    const char* mWhat;
+    const char* mRoads;
+    bool mAddress;
+  };
+  struct Record {
+    const char* mWhat;
+    const char* mHost;     // the routed host of the record: the origin itself for a record whose target is "."
+    int32_t mPort;
+    const char* mAddress;  // the address of that host
+  };
+  for (const char* type : {"http", "https"}) {
+    for (const Road& road : {Road{"names only", "0=http,name,port80,v4", false}, Road{"accepts addresses", "0=http,name,address,port80,v4", true}}) {
+      for (const Record& record : {Record{"a record with a port and a target of another name", "svc.test", 8443, "203.0.113.8"},
+                                   Record{"a record with a port and the target '.'", "origin.test", 8443, "203.0.113.7"}}) {
+        NativeLookupLab lab(road.mRoads);
+        lab.Add("origin.test", "203.0.113.7");
+        lab.Add("svc.test", "203.0.113.8");
+        Kit k;
+        nsHttpConnectionInfo* ci = AdoptedRecordOf(k, k.Proxy(type), "origin.test", record.mHost, record.mPort);
+        const nsPrintfCString what("%s, %s, %s", type, road.mWhat, record.mWhat);
+        ASSERT_TRUE(StealthConnectNeedsTarget(ci)) << what.get();
+        ASSERT_NS_SUCCEEDED(RunTheLookupOf(ci)) << what.get();
+        // The road that accepts addresses is sent the address of the host of the record; the road that sends the name is sent that name.
+        const nsPrintfCString authority("%s:%d", road.mAddress ? record.mAddress : record.mHost, static_cast<int>(record.mPort));
+        ConnectRequest request = ConnectOf(ci);
+        EXPECT_TRUE(StringBeginsWith(request.mLine, "CONNECT "_ns + authority + " HTTP/"_ns)) << what.get() << ": " << request.mLine.get();
+        EXPECT_STREQ(request.mHost.get(), authority.get()) << what.get();
+        EXPECT_STREQ(ci->Origin(), "origin.test") << "the SNI, the certificate check and the Host of the request stay the origin's";
+        EXPECT_EQ(ci->OriginPort(), 443);
+      }
+    }
+  }
+}
+
+// The HTTP/2 tunnel and the predicate of the case above: the authority is rebuilt from the same functions (H2Authority), and the CONNECT follows the
+// record only where the tunnel is the session's and the connection info has the record's host or port. The controls: no record, a record that says
+// the origin, a context outside the list of the session, a SOCKS proxy (its socket takes the routed host and port), the connection of the DoH server.
+TEST(StealthConnectTarget, TheHttp2AuthorityOfATunnelOfTheSessionIsTheRecordsAndEveryOtherTunnelKeepsTheOrigin)
+{
+  {
+    NativeLookupLab lab("0=http,name,address,port80,v4");
+    lab.Add("origin.test", "203.0.113.7");
+    lab.Add("svc.test", "203.0.113.8");
+    for (const char* type : {"http", "https"}) {
+      Kit k;
+      nsHttpConnectionInfo* ci = AdoptedRecordOf(k, k.Proxy(type), "origin.test", "svc.test", 8443);
+      ASSERT_TRUE(StealthConnectFollowsTheRecord(ci)) << type << ": the premise, a tunnel of the session that adopted a record";
+      EXPECT_STREQ(StealthConnectNameOf(ci).get(), "svc.test") << type << ": the browser resolves the host of the record";
+      EXPECT_EQ(StealthConnectPortOf(ci, ci->OriginPort()), 8443);
+      EXPECT_STREQ(StealthConnectHostOf(ci, ci->Origin()), "svc.test") << type << ": nothing resolved yet, the CONNECT names the host of the record";
+      EXPECT_STREQ(H2Authority(ci).get(), "svc.test:8443") << type;
+      ASSERT_NS_SUCCEEDED(RunTheLookupOf(ci)) << type;
+      EXPECT_STREQ(H2Authority(ci).get(), "203.0.113.8:8443") << type << ": the address of the host of the record";
+      // The connection info that follows no record is the origin's, in the same tunnel.
+      nsHttpConnectionInfo* plain = k.Conn(k.Proxy(type), "origin.test");
+      EXPECT_FALSE(StealthConnectFollowsTheRecord(plain)) << type;
+      EXPECT_STREQ(StealthConnectNameOf(plain).get(), "origin.test");
+      EXPECT_EQ(StealthConnectPortOf(plain, 443), 443);
+      EXPECT_STREQ(H2Authority(plain).get(), "origin.test:443");
+    }
+  }
+  {
+    PrefGuard roads("network.trr.stealth.roads", "0=http,name,port80,v4"_ns);
+    Kit k;
+    // The record names the origin and its own port: the constructor keeps no routed host, and the CONNECT is Mozilla's.
+    nsHttpConnectionInfo* same = AdoptedRecordOf(k, k.Proxy("http"), "origin.test", "origin.test", 443);
+    EXPECT_TRUE(same->GetRoutedHost().IsEmpty());
+    EXPECT_FALSE(StealthConnectFollowsTheRecord(same));
+    EXPECT_TRUE(StringBeginsWith(ConnectOf(same).mLine, "CONNECT origin.test:443 HTTP/"_ns));
+    // The connection of the DoH server has no record to follow.
+    nsHttpConnectionInfo* adopted = AdoptedRecordOf(k, k.Proxy("http"), "origin.test", "svc.test", 8443);
+    RefPtr<nsHttpConnectionInfo> trr = adopted->Mutate().SetIsTrrServiceChannel(true).Finalize();
+    EXPECT_FALSE(StealthConnectFollowsTheRecord(trr));
+    // A SOCKS proxy takes the routed host and the port in its socket, Mozilla's code: no CONNECT of ours.
+    nsHttpConnectionInfo* socks = AdoptedRecordOf(k, k.Proxy("socks"), "origin.test", "svc.test", 8443);
+    EXPECT_FALSE(StealthConnectFollowsTheRecord(socks));
+  }
+  {
+    // A context that is not in the list of the session: its proxy is the user's, the record is not asked, and a connection info that has one
+    // (made here by hand) is not followed.
+    PrefGuard roads("network.trr.stealth.roads", "5=http,name,port80,v4"_ns);
+    Kit k;
+    nsHttpConnectionInfo* adopted = AdoptedRecordOf(k, k.Proxy("http"), "origin.test", "svc.test", 8443);
+    EXPECT_FALSE(StealthConnectFollowsTheRecord(adopted));
+    EXPECT_TRUE(StringBeginsWith(ConnectOf(adopted).mLine, "CONNECT origin.test:443 HTTP/"_ns)) << ConnectOf(adopted).mLine.get();
+    EXPECT_STREQ(H2Authority(adopted).get(), "origin.test:443");
+  }
+}
+
 // G3b. A lookup that ends with no answer on a road that sends the name. The answer of the lookup is not used there (the CONNECT names the origin
 // and the proxy resolves it), so a transaction that waited for it goes on and the proxy is told the name, as the retail tells it with no lookup;
 // a road that sends an address has nothing to send and closes what waits (the control). The speculative connections are given the error and drop.
@@ -3999,7 +4104,10 @@ TEST(StealthConnectTarget, TheDnsStrategyOfARoadWhoseDoHDidNotAnswerIsTheProxysA
     nsCOMPtr<nsIChannel> channel = ChannelThrough(k.Proxy(c.mType, "gw.test", c.mFlags), c.mWithToken, true, true, &ci);
     ASSERT_TRUE(channel && ci) << c.mWhat;
     EXPECT_EQ(StrategyOf(channel), kProxy) << c.mWhat << ": the proxy resolves the name";
-    EXPECT_FALSE(StealthChannelAsksForTheRecordInATunnel(channel, ci, !ci->UsingConnect())) << c.mWhat << ": no HTTPS record is asked";
+    // The record is asked where BeginConnect lets it (nsHttpChannel.cpp: the strategy is the origin's AND this decision): the decision alone is
+    // true for a SOCKS5 proxy, where Mozilla's own value is true, and the strategy above is what says no record is asked there.
+    EXPECT_FALSE(StrategyOf(channel) == kOrigin && StealthChannelAsksForTheRecordInATunnel(channel, ci, !ci->UsingConnect()))
+        << c.mWhat << ": no HTTPS record is asked";
     EXPECT_EQ(StealthSpeculationDNSStrategy(ci, kProxy), kProxy) << c.mWhat << ": the preconnect asks for no HTTPS record";
     EXPECT_EQ(StealthSpeculationDNSStrategy(ci, kOrigin), kOrigin) << c.mWhat << ": Mozilla's value is never taken away";
     // The channel that has not made its connection info yet takes the same decision from its context (a SOCKS5 proxy is the one Mozilla

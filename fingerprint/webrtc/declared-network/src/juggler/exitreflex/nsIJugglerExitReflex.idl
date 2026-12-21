@@ -94,7 +94,7 @@ interface nsIJugglerExitReflex : nsISupports
    * confirm (no TRR service, oblivious HTTP, the lookups on the main thread, a context whose lookups do not go to the DoH of the session,
    * a road with no proxy, network.trr.confirmationNS empty or "skip"); false when it did not answer: the time of
    * network.trr.request_timeout_ms ran out, the handshake with the server failed, or the CONNECT of the proxy was refused on the second
-   * attempt too (one new attempt, the rule of every lookup of the session), or the answer is none that Mozilla confirms with. The engine
+   * attempt too (one new attempt, the rule of every lookup of the session), or the HTTP answer was not a 200 with a DNS message. A DNS answer with any rcode (NXDOMAIN included) is an answer: true. The engine
    * keeps no state of the answer: Juggler writes it in the road. Parent process, main thread.
    */
   [implicit_jscontext]
