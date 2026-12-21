@@ -119,6 +119,7 @@ def test_the_round_reads_the_set_of_the_series_when_it_has_one():
 def test_a_workflow_with_no_step_for_the_round_set_is_refused():
     """The workflow as it was: no step `round`, the wrapper and the core read the inputs."""
     text = CHECKS_YML.read_text(encoding="utf-8")
+    assert "id: round" in text, "checks.yml has no step `round`: the round does not read the set of the series"
     old = text.replace("id: round", "id: not-the-round").replace("steps.round.outputs.wrapper_ref", "inputs.wrapper_ref").replace("steps.round.outputs.core_ref", "inputs.core_ref")
     try:
         check(old)
