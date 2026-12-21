@@ -711,23 +711,6 @@
   "why": "a guard above `mProxyRequest = nullptr` would leave the reference to the finished lookup after AsyncAbort, visible to a later Cancel"
  },
  {
-  "file": "netwerk/protocol/http/nsHttpChannelAuthProvider.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"StealthTunnelSpeculation.h\"  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthTunnelSpeculation.TheDoHRequestOnTheMainThreadBehindAnHttpProxyCarriesTheHeaderOfItsProxyInfoInItsConnectAndAPageRequestDoesNot"
- },
- {
-  "file": "netwerk/protocol/http/nsHttpChannelAuthProvider.cpp",
-  "function": "void nsHttpChannelAuthProvider::SetAuthorizationHeader(",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "      if (StealthProxyAuthorizationAhead(mAuthChannel, mUsingSSL, type.EqualsLiteral(\"https\") || type.EqualsLiteral(\"masque\"))) {  // STEALTH-HOOK(network/doh)",
-  "removed": "      if (type.EqualsLiteral(\"https\") || type.EqualsLiteral(\"masque\")) {",
-  "test": "gtest:StealthTunnelSpeculation.TheDoHRequestOnTheMainThreadBehindAnHttpProxyCarriesTheHeaderOfItsProxyInfoInItsConnectAndAPageRequestDoesNot"
- },
- {
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
   "function": "",
   "kind": "add",
@@ -774,6 +757,16 @@
   "exception": "two arguments of the same expression: the port of the CONNECT is an argument of nsHttpHandler::GenerateHostPort(host, port, result) in MakeConnectString, next to the host: our call (StealthConnectHost, StealthConnectPort) wraps each argument in its own line, and the two lines are adjacent, so neither is a statement of its own. No side state can carry either value: the call takes them as arguments and writes the CONNECT line from them, and a state set by a guard at the entry would have to hold the host and the port for this one call and be read back by the same two arguments; a notice after the call would write the CONNECT with the origin first and replace it, which the rule of the birth of the value forbids (the proxy is told the host and the port once, from where the browser connects).",
   "reason_kind": "declaration",
   "pm": "approvato"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnection.cpp",
+  "function": "nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  StealthDohConnectAuthorization(trans, request);  // STEALTH-HOOK(network/doh)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",

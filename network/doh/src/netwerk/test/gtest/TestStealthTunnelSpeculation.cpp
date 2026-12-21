@@ -20,6 +20,7 @@
 #include <cstring>
 #include <functional>
 #include <initializer_list>
+#include <string>
 
 #include "gtest/gtest.h"
 
@@ -30,7 +31,6 @@
 #include "StealthConnectTarget.h"
 #include "StealthConnectTestKit.h"
 #include "StealthTunnelSpeculation.h"
-#include "mozilla/BasePrincipal.h"
 #include "mozilla/Components.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
@@ -42,7 +42,6 @@
 #include "nsAHttpTransaction.h"
 #include "nsCOMPtr.h"
 #include "nsHttp.h"
-#include "nsHttpChannelAuthProvider.h"
 #include "nsHttpConnection.h"
 #include "nsHttpConnectionInfo.h"
 #include "nsHttpConnectionMgr.h"
@@ -51,13 +50,9 @@
 #include "nsHttpResponseHead.h"
 #include "nsHttpTransaction.h"
 #include "nsIDNSService.h"
-#include "nsIHttpAuthenticableChannel.h"
-#include "nsIHttpChannel.h"
-#include "nsIHttpChannelInternal.h"
 #include "nsIInputStream.h"
 #include "nsILoadInfo.h"
 #include "nsIProtocolHandler.h"
-#include "nsIProxiedProtocolHandler.h"
 #include "nsIProtocolProxyService.h"
 #include "nsIProxyInfo.h"
 #include "nsIRequest.h"
@@ -65,7 +60,6 @@
 #include "nsISupportsPriority.h"
 #include "nsITransport.h"
 #include "nsNetCID.h"
-#include "nsNetUtil.h"
 #include "nsProxyInfo.h"
 #include "nsQueryObject.h"
 #include "nsServiceManagerUtils.h"
@@ -804,7 +798,8 @@ TEST(StealthTunnelSpeculation, AProxyWithoutCredentialsGetsTheDriverAndItsConnec
 // proxy of any type and is answered 407 (nsHttpChannelAuthProvider adds the header after it, from the auth cache; it takes it from the proxy
 // info only when the engine put one there), and its speculative connection behind a CONNECT sends none (DnsAndConnectSocket.cpp:695-697): a
 // CONNECT from the driver would go out without the header and be answered 407. The connection to the DoH server is the exception: its request
-// sends the header of its proxy info up front for a proxy of any type (TRRServiceChannel.cpp:470-476), and so does the driver ahead of it.
+// sends the header of its proxy info up front for a proxy of any type (TRRServiceChannel.cpp:470-476), and so does the CONNECT of the driver
+// ahead of it (StealthDohConnectAuthorization writes it, as for every transaction).
 void ExpectNoDriverForAPageAndOneForTheDoHServer(const char* aType) {
   InitHttp();
   Kit k;
@@ -830,9 +825,7 @@ void ExpectNoDriverForAPageAndOneForTheDoHServer(const char* aType) {
   RefPtr<nsHttpConnectionInfo> dohCi = k.Conn(doh, "origin.test")->Mutate().SetIsTrrServiceChannel(true).Finalize();
   RefPtr<SpeculativeTransaction> dohDriver = made(dohCi);
   ASSERT_TRUE(dohDriver) << aType;
-  nsAutoCString value;
-  ASSERT_TRUE(NS_SUCCEEDED(dohDriver->RequestHead()->GetHeader(nsHttp::Proxy_Authorization, value))) << aType;
-  EXPECT_TRUE(value.EqualsLiteral("Basic dTpw")) << value.get();
+  EXPECT_TRUE(Has(ConnectTextOf(dohDriver.get()), "Proxy-Authorization: Basic dTpw\r\n")) << aType << ": the CONNECT of the driver of the DoH server";
 }
 
 // An http proxy with credentials: there is no driver for a page.
@@ -849,75 +842,15 @@ TEST(StealthTunnelSpeculation, AnHttpsProxyWithCredentialsGetsNoDriverUnlessTheC
   ExpectNoDriverForAPageAndOneForTheDoHServer("https");
 }
 
-namespace {
-
-// The channel the http protocol handler makes for a request behind the proxy aProxy (NewProxiedChannel, as the network service makes it
-// after the proxy answer), https:// or http://; aDoH: the request of the DoH server (nsIHttpChannelInternal.isTRRServiceChannel), which on
-// the main thread is an nsHttpChannel, not a TRRServiceChannel.
-already_AddRefed<nsIChannel> ChannelBehind(nsProxyInfo* aProxy, bool aDoH, bool aTls = true) {
-  nsCOMPtr<nsIURI> uri;
-  EXPECT_EQ(NS_NewURI(getter_AddRefs(uri), aTls ? "https://origin.test/dns-query"_ns : "http://origin.test/dns-query"_ns), NS_OK);
-  RefPtr<BasePrincipal> principal = BasePrincipal::CreateContentPrincipal(uri, OriginAttributes());
-  nsCOMPtr<nsIChannel> seed;
-  EXPECT_EQ(NS_NewChannel(getter_AddRefs(seed), uri, principal.get(), nsILoadInfo::SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
-                          nsIContentPolicy::TYPE_OTHER),
-            NS_OK);
-  nsCOMPtr<nsILoadInfo> loadInfo = seed ? seed->LoadInfo() : nullptr;
-  nsresult rv;
-  nsCOMPtr<nsIProxiedProtocolHandler> handler = do_GetService(NS_NETWORK_PROTOCOL_CONTRACTID_PREFIX "http", &rv);
-  EXPECT_TRUE(NS_SUCCEEDED(rv) && handler);
-  nsCOMPtr<nsIChannel> channel;
-  if (handler && loadInfo) {
-    EXPECT_EQ(handler->NewProxiedChannel(uri, aProxy, 0, nullptr, loadInfo, getter_AddRefs(channel)), NS_OK);
-  }
-  nsCOMPtr<nsIHttpChannelInternal> internal = do_QueryInterface(channel);
-  EXPECT_TRUE(internal);
-  if (internal && aDoH) {
-    EXPECT_EQ(internal->SetIsTRRServiceChannel(true), NS_OK);
-  }
-  return channel.forget();
-}
-
-// What the request head of the channel holds for Proxy-Authorization once the real authentication provider of nsHttpChannel has added the
-// headers it adds before the first request (nsHttpChannel::SetupTransaction -> AddAuthorizationHeaders): void when it holds none. Nothing
-// is in the authentication cache, so what is there comes from the proxy info alone.
-nsCString ProxyAuthorizationAfterTheProvider(nsIChannel* aChannel) {
-  nsCOMPtr<nsIHttpAuthenticableChannel> authenticable = do_QueryInterface(aChannel);
-  EXPECT_TRUE(authenticable);
-  RefPtr<nsHttpChannelAuthProvider> provider = new nsHttpChannelAuthProvider();
-  EXPECT_EQ(provider->Init(authenticable), NS_OK);
-  EXPECT_EQ(provider->AddAuthorizationHeaders(false), NS_OK);
-  nsCOMPtr<nsIHttpChannel> http = do_QueryInterface(aChannel);
-  nsAutoCString value;
-  nsCString result;
-  result.SetIsVoid(true);
-  if (http && NS_SUCCEEDED(http->GetRequestHeader("Proxy-Authorization"_ns, value))) {
-    result.Assign(value);
-  }
-  return result;
-}
-
-// The CONNECT the real writer makes (nsHttpConnection::MakeConnectString) for a real transaction whose request head holds the header of
-// the channel: what leaves for the proxy.
-nsCString ConnectOfARequestWith(const nsCString& aProxyAuthorization, nsHttpConnectionInfo* aCi) {
-  nsHttpRequestHead head;
-  if (!aProxyAuthorization.IsVoid()) {
-    EXPECT_EQ(head.SetHeader(nsHttp::Proxy_Authorization, aProxyAuthorization), NS_OK);
-  }
-  RefPtr<nsHttpTransaction> trans = stealth_connect_test::MakeRequestAsTheChannelDoes(aCi, &head);
-  return ConnectTextOf(trans.get());
-}
-
-}  // namespace
-
-// The request of the DoH server on the main thread (an nsHttpChannel, where Mozilla's provider applies the header of the proxy info only
-// for an https or a MASQUE proxy, nsHttpChannelAuthProvider.cpp:1595-1608) carries the Proxy-Authorization of its proxy info behind an
-// http proxy too, as TRRServiceChannel does for every type (TRRServiceChannel.cpp:467-477), and its CONNECT carries it. Without it every
-// CONNECT is answered 407, there is no callback to answer, and the resolver retries without end (nsHostResolver.cpp:1414-1419).
-// A request that is not the DoH server's gets Mozilla's answer: no header behind an http proxy, the header behind an https proxy as
-// Mozilla applies it. The controls: no header in the proxy info, no header on the request; an http:// DoH URL is no CONNECT.
-// Red on the old code: the DoH request behind an http proxy had no Proxy-Authorization.
-TEST(StealthTunnelSpeculation, TheDoHRequestOnTheMainThreadBehindAnHttpProxyCarriesTheHeaderOfItsProxyInfoInItsConnectAndAPageRequestDoesNot)
+// The CONNECT to the DoH server through a proxy with credentials carries the Proxy-Authorization of its proxy info once, whatever transaction
+// writes it (nsHttpConnection::MakeConnectString): the request of the DoH server whose head holds none (the one of the main thread, an
+// nsHttpChannel behind an http proxy), a null transaction (DnsAndConnectSocket.cpp:730-741 makes one for the connection it took from the idle
+// queue), a speculative transaction and the one of the tunnel; and the head that already holds the header (TRRServiceChannel's) gives one
+// header, not two. The controls: a connection info that is not the DoH server's, with the same proxy info, and the DoH server's with a proxy
+// info that holds none, get no header; the request inside the tunnel never holds it (the head of the request is not the CONNECT's).
+// Red on the old code: only a transaction whose head held the header carried it, and a CONNECT written for a null transaction went out
+// without it and was answered 407, over and over.
+TEST(StealthTunnelSpeculation, TheConnectToTheDoHServerCarriesTheProxyAuthorizationOfItsProxyInfoWhateverTransactionWritesIt)
 {
   InitHttp();
   Kit k;
@@ -925,56 +858,59 @@ TEST(StealthTunnelSpeculation, TheDoHRequestOnTheMainThreadBehindAnHttpProxyCarr
   for (const char* type : {"http", "https"}) {
     nsProxyInfo* withHeader = k.Proxy(type, "gw.test", 8080, header);
     nsProxyInfo* without = k.Proxy(type);
-    ASSERT_TRUE(withHeader && without) << type;
-    nsHttpConnectionInfo* ci = k.Conn(withHeader, "origin.test");
+    RefPtr<nsHttpConnectionInfo> dohCi = k.Conn(withHeader, "origin.test")->Mutate().SetIsTrrServiceChannel(true).Finalize();
+    RefPtr<nsHttpConnectionInfo> dohWithoutCi = k.Conn(without, "origin.test")->Mutate().SetIsTrrServiceChannel(true).Finalize();
+    nsHttpConnectionInfo* pageCi = k.Conn(withHeader, "origin.test");
+    const char* line = "Proxy-Authorization: Basic dTpw\r\n";
 
-    // The DoH request: the header, on its head and in the CONNECT that leaves.
-    nsCOMPtr<nsIChannel> doh = ChannelBehind(withHeader, /*aDoH*/ true);
-    ASSERT_TRUE(doh) << type;
-    nsCString got = ProxyAuthorizationAfterTheProvider(doh);
-    ASSERT_FALSE(got.IsVoid()) << "the DoH request behind a " << type << " proxy has no Proxy-Authorization";
-    EXPECT_TRUE(got.Equals(header)) << type << ": " << got.get();
-    EXPECT_TRUE(Has(ConnectOfARequestWith(got, ci), "Proxy-Authorization: Basic dTpw")) << type;
+    // Every transaction that writes the CONNECT of the DoH server.
+    nsHttpRequestHead plainHead;
+    RefPtr<nsHttpTransaction> real = stealth_connect_test::MakeRequestAsTheChannelDoes(dohCi, &plainHead);
+    EXPECT_TRUE(Has(ConnectTextOf(real.get()), line)) << type << ": the request of the DoH server, its head holds none";
+    RefPtr<NullHttpTransaction> null = new NullHttpTransaction(dohCi, nullptr, 0, false);
+    EXPECT_TRUE(Has(ConnectTextOf(null.get()), line)) << type << ": a null transaction";
+    RefPtr<SpeculativeTransaction> speculative = new SpeculativeTransaction(dohCi, nullptr, 0, nullptr, false);
+    EXPECT_TRUE(Has(ConnectTextOf(speculative.get()), line)) << type << ": a speculative transaction";
+    RefPtr<StealthTunnelSpeculation> tunnel = new StealthTunnelSpeculation(dohCi, nullptr, 0);
+    EXPECT_TRUE(Has(ConnectTextOf(tunnel.get()), line)) << type << ": the transaction of the tunnel";
+    EXPECT_EQ(ConnectTextOf(null.get()), ConnectTextOf(real.get())) << type << ": the same CONNECT, byte for byte";
+
+    // A head that holds the header gives one header, in the same place (TRRServiceChannel's).
+    nsHttpRequestHead holding;
+    ASSERT_EQ(holding.SetHeader(nsHttp::Proxy_Authorization, header), NS_OK);
+    RefPtr<nsHttpTransaction> trr = stealth_connect_test::MakeRequestAsTheChannelDoes(dohCi, &holding);
+    EXPECT_EQ(ConnectTextOf(trr.get()), ConnectTextOf(real.get())) << type << ": the header of the head and the one of the proxy info are one";
+    nsCString once = ConnectTextOf(trr.get());
+    std::string text(once.get(), once.Length());
+    size_t first = text.find("Proxy-Authorization");
+    ASSERT_NE(first, std::string::npos) << type;
+    EXPECT_EQ(text.find("Proxy-Authorization", first + 1), std::string::npos) << type << ": the header is there once";
+
+    // Controls: no header for a connection that is not the DoH server's, nor for a proxy info that holds none.
+    RefPtr<NullHttpTransaction> page = new NullHttpTransaction(pageCi, nullptr, 0, false);
+    EXPECT_FALSE(Has(ConnectTextOf(page.get()), "Proxy-Authorization")) << type << ": a page's connection";
+    RefPtr<NullHttpTransaction> noHeader = new NullHttpTransaction(dohWithoutCi, nullptr, 0, false);
+    EXPECT_FALSE(Has(ConnectTextOf(noHeader.get()), "Proxy-Authorization")) << type << ": the DoH server's, with a proxy info that holds none";
 
     // The credential of the proxy does not go on to the DoH server inside the tunnel: the transaction renders the head of its request with
     // pruneProxyHeaders = cinfo->UsingConnect() (nsHttpTransaction.cpp:271, nsHttp::ConvertRequestHeadToString), and Flatten drops
-    // Proxy-Authorization and Proxy-Connection from it (nsHttpRequestHead.cpp:362-384, nsHttpHeaderArray.cpp:408-413). The same head, rendered
-    // as the CONNECT (above) carries it; rendered as the request of the tunnel it does not.
-    ASSERT_TRUE(ci->UsingConnect()) << type << ": the request of the DoH server is tunnelled";
+    // Proxy-Authorization and Proxy-Connection from it (nsHttpRequestHead.cpp:362-384, nsHttpHeaderArray.cpp:408-413). The same head, whose
+    // header is the one TRRServiceChannel puts there, rendered as the CONNECT (above) carries it; rendered as the request of the tunnel it
+    // does not.
     nsHttpRequestHead inside;
     inside.SetMethod("GET"_ns);
     inside.SetVersion(HttpVersion::v1_1);
     inside.SetRequestURI("/dns-query"_ns);
-    ASSERT_EQ(inside.SetHeader(nsHttp::Proxy_Authorization, got), NS_OK);
+    ASSERT_EQ(inside.SetHeader(nsHttp::Proxy_Authorization, header), NS_OK);
     nsCString withProxyHeaders;
     inside.Flatten(withProxyHeaders, /*pruneProxyHeaders*/ false);
     EXPECT_TRUE(Has(withProxyHeaders, "Proxy-Authorization: Basic dTpw")) << type << ": control, the head holds the header";
-    EXPECT_FALSE(Has(nsHttp::ConvertRequestHeadToString(inside, false, false, ci->UsingConnect()), "Proxy-Authorization"))
+    ASSERT_TRUE(dohCi->UsingConnect()) << type << ": the request of the DoH server is tunnelled";
+    EXPECT_FALSE(Has(nsHttp::ConvertRequestHeadToString(inside, false, false, dohCi->UsingConnect()), "Proxy-Authorization"))
         << type << ": the request of the DoH server inside the tunnel carries the proxy credential";
-
-    // Control: a proxy info with no header leaves the DoH request with none.
-    nsCOMPtr<nsIChannel> dohWithout = ChannelBehind(without, /*aDoH*/ true);
-    ASSERT_TRUE(dohWithout) << type;
-    EXPECT_TRUE(ProxyAuthorizationAfterTheProvider(dohWithout).IsVoid()) << type;
-
-    // A page request has Mozilla's answer: none behind an http proxy (the 407 is answered from the cache of authentication), the header of
-    // the proxy info behind an https proxy (Mozilla's own line; the engine gives a page none, SessionRoute.js proxyAuthorizationHeaderFor).
-    nsCOMPtr<nsIChannel> page = ChannelBehind(withHeader, /*aDoH*/ false);
-    ASSERT_TRUE(page) << type;
-    nsCString pageGot = ProxyAuthorizationAfterTheProvider(page);
-    if (nsDependentCString(type).EqualsLiteral("http")) {
-      EXPECT_TRUE(pageGot.IsVoid()) << "a page request behind an http proxy carries the header: " << pageGot.get();
-      EXPECT_FALSE(Has(ConnectOfARequestWith(pageGot, ci), "Proxy-Authorization")) << type;
-    } else {
-      EXPECT_TRUE(pageGot.Equals(header)) << "Mozilla's own line behind an https proxy: " << pageGot.get();
-    }
+    nsAutoCString value;
+    EXPECT_TRUE(NS_FAILED(plainHead.GetHeader(nsHttp::Proxy_Authorization, value))) << type << ": the CONNECT's head is a copy, the request's is not given the header";
   }
-
-  // A DoH request to an http:// URL is no CONNECT behind an http proxy (TRRServiceChannel applies the header only where the connection
-  // CONNECTs): nothing is added to it.
-  nsCOMPtr<nsIChannel> plain = ChannelBehind(k.Proxy("http", "gw.test", 8080, header), /*aDoH*/ true, /*aTls*/ false);
-  ASSERT_TRUE(plain);
-  EXPECT_TRUE(ProxyAuthorizationAfterTheProvider(plain).IsVoid());
 }
 
 // The 200: the head goes to the connection (which asks for the reset of HandleTunnelResponse), what followed it goes back to the
