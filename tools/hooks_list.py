@@ -517,7 +517,7 @@ def registry_problems(root: Path) -> list:
         if suite not in private and (suite, name) not in index.gtests():
             found.append(fail("tools/regressions.json, the row %s" % test, "no TEST, TEST_F or TEST_P(%s, %s) in any folder's src/" % (suite, name),
                               "if the test was renamed or replaced, write its new name in `test` and add `replaced` with the old name, why and pr; "
-                              "if it was deleted, write it back", D_SELF))
+                              "if the new name already has a row, write a gtest without one that proves the same defect; if it was deleted, write it back", D_SELF))
     return found
 
 
