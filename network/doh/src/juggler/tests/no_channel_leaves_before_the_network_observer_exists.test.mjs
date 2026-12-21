@@ -65,6 +65,8 @@ const newProxyInfoFor = proxy => {
     throw new Error('NS_ERROR_NOT_IMPLEMENTED');
   return { proxyInfoOf: proxy.host };
 };
+// The rule that picks the proxy info of a channel (SessionRoute.proxyInfoForChannel): no DoH channel here, so the one of a page.
+const proxyInfoForChannel = proxy => newProxyInfoFor(proxy);
 const proxyForHost = (record, host) =>
   !record || record.bypass.some(suffix => host.endsWith(suffix)) ? null : record;
 
@@ -127,7 +129,7 @@ function browser({ flag = true, failFirstRegistration = false } = {}) {
 
   const { TargetRegistry: RealRegistry } = load('TargetRegistry.js', {
     Ci, Cc: {}, Components: { results: Cr },
-    ChromeUtils: { importESModule: () => ({ Helper, newProxyInfoFor, proxyForHost, deriveRoad() {}, GoneContexts: { recordFor: () => null, entries: () => [] } }) },
+    ChromeUtils: { importESModule: () => ({ Helper, newProxyInfoFor, proxyInfoForChannel, proxyForHost, deriveRoad() {}, GoneContexts: { recordFor: () => null, entries: () => [] } }) },
     Services: {}, NetUtil: {}, dump: noDump,
   }, ['TargetRegistry']);
   // The registry as the constructor leaves it (the constructor is checked in
@@ -146,7 +148,7 @@ function browser({ flag = true, failFirstRegistration = false } = {}) {
   TargetRegistry.created = [];
   TargetRegistry.markDriven = () => RealRegistry.markDriven();
 
-  const observerModules = { Helper, newProxyInfoFor, proxyForHost };
+  const observerModules = { Helper, newProxyInfoFor, proxyInfoForChannel, proxyForHost };
   const { NetworkObserver } = load('NetworkObserver.js', {
     Components: components,
     ChromeUtils: {

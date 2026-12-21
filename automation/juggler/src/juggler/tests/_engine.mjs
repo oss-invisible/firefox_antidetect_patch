@@ -644,7 +644,7 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
   // that service, so that no other module of the world finds a service whose other methods this world does not model.
   const routeScope = { Cc, Ci, Cr, Components, ChromeUtils, Services, TextEncoder, btoa };
   giveTheEngine(routeScope);
-  modules['SessionRoute.js'] = load('SessionRoute.js', routeScope, ['deriveRoad', 'newProxyInfoFor', 'proxyForHost']);
+  modules['SessionRoute.js'] = load('SessionRoute.js', routeScope, ['deriveRoad', 'newProxyInfoFor', 'proxyInfoForChannel', 'proxyForHost']);
   modules['ContentMux.js'] = load('ContentMux.js', { ChromeUtils }, ['ContentMux']);
   modules['StealthCursor.js'] = load('StealthCursor.js', { Services }, ['StealthCursor']);
   const { NetworkObserver, PageNetwork } = load('NetworkObserver.js', { Components, ChromeUtils, Services, dump, atob, btoa, IOUtils: io.IOUtils, PathUtils: io.PathUtils }, ['NetworkObserver', 'PageNetwork']);

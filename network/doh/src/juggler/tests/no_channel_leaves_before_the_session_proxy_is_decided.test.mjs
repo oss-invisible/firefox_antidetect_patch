@@ -62,10 +62,12 @@ const newProxyInfoFor = proxy => {
     throw new Error('NS_ERROR_NOT_IMPLEMENTED');
   return { proxyInfoOf: proxy.host };
 };
+// The rule that picks the proxy info of a channel (SessionRoute.proxyInfoForChannel): no DoH channel here, so the one of a page.
+const proxyInfoForChannel = proxy => newProxyInfoFor(proxy);
 const proxyForHost = (record, host) =>
   !record || record.bypass.some(suffix => host.endsWith(suffix)) ? null : record;
 
-const modules = { Helper, newProxyInfoFor, proxyForHost, deriveRoad() {}, GoneContexts: { recordFor: () => null, entries: () => [] } };
+const modules = { Helper, newProxyInfoFor, proxyInfoForChannel, proxyForHost, deriveRoad() {}, GoneContexts: { recordFor: () => null, entries: () => [] } };
 
 const { TargetRegistry } = load('TargetRegistry.js', {
   Ci, Cc: {}, Components: { results: Cr },

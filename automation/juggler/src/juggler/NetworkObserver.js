@@ -9,7 +9,7 @@ const {NetUtil} = ChromeUtils.importESModule('resource://gre/modules/NetUtil.sys
 const { ChannelEventSinkFactory } = ChromeUtils.importESModule("resource://gre/modules/juggler/ChannelEventSink.sys.mjs");
 const { say } = ChromeUtils.importESModule('resource://gre/modules/juggler/Say.js');
 const { sayWhenHeldTooLong } = ChromeUtils.importESModule('resource://gre/modules/juggler/EarlyProxyHold.js');
-const { newProxyInfoFor, answerProxyChallenge } = ChromeUtils.importESModule('resource://gre/modules/juggler/SessionRoute.js');
+const { proxyInfoForChannel, answerProxyChallenge } = ChromeUtils.importESModule('resource://gre/modules/juggler/SessionRoute.js');
 // A diagnostic trace, off unless the parent's environment asks for it (Trace.js). Tolerant: a file loaded
 // where there is no Gecko (a node test) traces nothing. It says how each request began and ended: the line that was
 // missing when a request was announced and the client never heard its end.
@@ -1247,8 +1247,8 @@ export class NetworkObserver {
     // gets the one the engine decided for the DoH server, every other channel the one it decided for a name (SessionRoute.js:
     // both are built when the proxy is SET, and they differ in the one flag that hands the proxy a name). Nothing here names the
     // server or reads a pref for it.
-    const forTheDoHServer = channel instanceof Ci.nsIHttpChannelInternal && channel.isTRRServiceChannel;
-    proxyFilter.onProxyFilterResult(newProxyInfoFor(proxy, forTheDoHServer));
+    // The rule that picks one of the two is SessionRoute.proxyInfoForChannel, the one the pingsender task's filter asks too.
+    proxyFilter.onProxyFilterResult(proxyInfoForChannel(proxy, channel));
   }
 
   // The decision was made: every channel that waited gets its answer, in the

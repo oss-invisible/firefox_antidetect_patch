@@ -138,16 +138,17 @@ function session({ engine = 'present' } = {}) {
       }) },
       '@mozilla.org/security/hash;1': { createInstance: () => ({ init() {}, update() {}, finish: () => '' }) },
     },
-    Ci: { nsIProxyInfo, nsICryptoHash: { SHA256: 3 }, nsIInterfaceRequestor: {}, nsIAuthPrompt2: {}, nsICancelable: {} },
+    Ci: { nsIProxyInfo, nsIHttpChannelInternal: HttpChannelInternal, nsICryptoHash: { SHA256: 3 }, nsIInterfaceRequestor: {}, nsIAuthPrompt2: {}, nsICancelable: {} },
     ChromeUtils: { generateQI: () => ({}) },
   };
   giveTheEngine(routeScope, { service, missing: engine === 'missing' });
-  const route = load('SessionRoute.js', routeScope, ['newProxyInfoFor', 'proxyForHost', 'deriveRoad']);
+  const route = load('SessionRoute.js', routeScope, ['newProxyInfoFor', 'proxyInfoForChannel', 'proxyForHost', 'deriveRoad']);
   let registry = null;
   let nextUserContextId = 20;
   const modules = {
     Helper,
     newProxyInfoFor: route.newProxyInfoFor,
+    proxyInfoForChannel: route.proxyInfoForChannel,
     proxyForHost: route.proxyForHost,
     deriveRoad() {},
     GoneContexts: load('GoneContexts.js', {}, ['GoneContexts']).GoneContexts,
@@ -461,7 +462,10 @@ test('the filter names no server and reads no pref: the channel says whether it 
   const proxyInfo = registry.slice(registry.indexOf('  getProxyInfo('), registry.indexOf('\n  }\n', registry.indexOf('  getProxyInfo(')));
   assert.match(proxyInfo, /this\.proxyFor\(channel\.URI\.host, userContextIdOf\(channel\)\)/, 'the filter reads the context from the same function');
   const observer = read('NetworkObserver.js');
-  assert.match(observer, /const forTheDoHServer = channel instanceof Ci\.nsIHttpChannelInternal && channel\.isTRRServiceChannel;\n\s+proxyFilter\.onProxyFilterResult\(newProxyInfoFor\(proxy, forTheDoHServer\)\);/);
+  // The rule lives in SessionRoute.js only (proxyInfoForChannel), and the browser's filter and the pingsender task's filter both ask it.
+  assert.match(observer, /proxyFilter\.onProxyFilterResult\(proxyInfoForChannel\(proxy, channel\)\);/);
+  assert.doesNotMatch(observer, /isTRRServiceChannel/, 'NetworkObserver.js: the rule is not written twice');
+  assert.equal((read('SessionRoute.js').match(/channel\.isTRRServiceChannel/g) || []).length, 1, 'SessionRoute.js: the rule is written once');
   assert.doesNotMatch(observer, /newProxyInfoForTheName|dohNameGoesToTheExit/);
   for (const file of ['NetworkObserver.js', 'SessionRoute.js', 'TargetRegistry.js']) {
     assert.doesNotMatch(read(file), /network\.trr\.(uri|bootstrapAddr)/, file);

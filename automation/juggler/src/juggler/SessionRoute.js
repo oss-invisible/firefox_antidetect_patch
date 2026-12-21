@@ -303,6 +303,20 @@ export function deriveRoad(browserProxy, browserRoad, contexts, prefs = Services
 }
 
 /**
+ * The ONE rule that says which of the two proxy infos of a record a channel gets: the DoH service channel (the request for the DoH
+ * server itself, the channel's own fact, nsIHttpChannelInternal.isTRRServiceChannel) gets the one built for the DoH server, every other
+ * channel the one built for a page. Whoever answers a proxy filter asks this, in every process that has a filter: the browser's filter
+ * (NetworkObserver.js) and the one of the pingsender background task (StealthPingsenderRoute.sys.mjs). A filter of its own that
+ * handed one object to every channel left the DoH channel of the task without the Proxy-Authorization of its proxy: the proxy
+ * answered 407 and the resolver went round TRR-only until the task was closed.
+ * Like the filter that calls it, it builds nothing new: both infos of a record are made when the record is SET (newProxyInfoFor).
+ */
+export function proxyInfoForChannel(proxy, channel) {
+  const forTheDoHServer = channel instanceof Ci.nsIHttpChannelInternal && channel.isTRRServiceChannel;
+  return newProxyInfoFor(proxy, forTheDoHServer);
+}
+
+/**
  * The record that applies to a request for `host`: `record` itself, or null
  * when one of its `bypass` suffixes matches and the request takes the default
  * road. The one place the bypass rule is written; the browser's filter and the
