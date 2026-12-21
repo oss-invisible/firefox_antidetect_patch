@@ -6844,7 +6844,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/Http2StreamTunnel.cpp|nsresult Http2StreamTunnel::CallToWriteData(uint32_t count,|912228e47ecb",
+   "key": "H|network/doh|netwerk/protocol/http/Http2StreamTunnel.cpp|nsresult Http2StreamTunnel::CallToWriteData(uint32_t count,|485ff71a46c6",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
    "hunk": 2,
@@ -7053,7 +7053,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp|nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,|b67d0bfb9faf",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp|nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,|cd996fc009d0",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnection.cpp",
    "hunk": 3,
