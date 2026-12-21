@@ -3016,6 +3016,25 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/locale-time/accept-language|netwerk/protocol/http/HttpBaseChannel.cpp||3596563f994a",
+   "folder": "fingerprint/locale-time/accept-language",
+   "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
+   "hunk": 1,
+   "churn": 2,
+   "which": [
+    "152",
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/locale-time/accept-language|netwerk/protocol/http/HttpBaseChannel.cpp|nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,|8b9b5528290f",
+   "folder": "fingerprint/locale-time/accept-language",
+   "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/locale-time/accept-language|netwerk/protocol/http/nsHttpHandler.cpp||3596563f994a",
    "folder": "fingerprint/locale-time/accept-language",
    "file": "netwerk/protocol/http/nsHttpHandler.cpp",
@@ -7787,7 +7806,7 @@
    ]
   },
   {
-   "key": "H|network/proxy-udp|netwerk/protocol/http/HttpBaseChannel.cpp||d9f74c5eac5f",
+   "key": "H|network/proxy-udp|netwerk/protocol/http/HttpBaseChannel.cpp||ab5301840334",
    "folder": "network/proxy-udp",
    "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
    "hunk": 1,
