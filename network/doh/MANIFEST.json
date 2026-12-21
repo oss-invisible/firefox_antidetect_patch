@@ -663,8 +663,8 @@
    "hunks": 5,
    "inline_logic_lines": 2,
    "hookable": "already-hook",
-   "anchor": "include of StealthConnectTarget.h; nsHttpConnection::MakeConnectString (the request line and Host of the CONNECT)",
-   "notes": "The HTTP/1.1 CONNECT behind an http or https proxy names the address the browser resolved over DoH through that proxy (StealthConnectHost); TLS and the request inside the tunnel keep the name. One rewritten line."
+   "anchor": "include of StealthConnectTarget.h; nsHttpConnection::MakeConnectString (the request line and Host of the CONNECT, and the Proxy-Authorization after Mozilla's copy of the one of the head)",
+   "notes": "The HTTP/1.1 CONNECT behind an http or https proxy names the address the browser resolved over DoH through that proxy (StealthConnectHost); TLS and the request inside the tunnel keep the name. The CONNECT to the DoH server carries the Proxy-Authorization of its proxy info whatever transaction writes it (StealthDohConnectAuthorization), once. One rewritten line and one added."
   },
   {
    "file": "netwerk/protocol/http/nsHttpConnectionInfo.cpp",

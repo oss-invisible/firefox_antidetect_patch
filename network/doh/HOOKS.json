@@ -764,9 +764,9 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthDohConnectAuthorization(trans, request);  // STEALTH-HOOK(network/doh)",
-  "test": "",
-  "anchor": "",
-  "why": ""
+  "test": "gtest:StealthTunnelSpeculation.TheConnectToTheDoHServerCarriesTheProxyAuthorizationOfItsProxyInfoWhateverTransactionWritesIt",
+  "anchor": "the `if (NS_SUCCEEDED(trans->RequestHead()->GetHeader(nsHttp::Proxy_Authorization, val)))` block (Mozilla's copy of the header of the request head into the CONNECT)",
+  "why": "the CONNECT is born here, once, for every transaction that writes it (the DoH request of the main thread, a null or speculative transaction, the tunnel driver): after Mozilla's copy the hook sees whether the head's header is already there (one header, not two) and otherwise writes the one of the proxy info; before it, Mozilla's copy would add a second one, and a guard at the entry of the function has no CONNECT yet to look at"
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnection.cpp",
