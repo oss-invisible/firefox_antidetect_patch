@@ -1371,7 +1371,7 @@
   "added": "2026-12-20"
  },
  {
-  "test": "gtest:StealthTunnelSpeculation.AnHttpsProxyWithCredentialsGetsTheDriverAndItsConnectCarriesTheProxyAuthorizationOfItsProxyInfo",
+  "test": "gtest:StealthTunnelSpeculation.AnHttpsProxyWithCredentialsGetsNoDriverUnlessTheConnectionIsTheDoHServers",
   "os": [
    "linux",
    "windows"
@@ -1381,7 +1381,12 @@
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50587040193",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#140",
-  "added": "2026-12-20"
+  "added": "2026-12-20",
+  "replaced": {
+   "old": "gtest:StealthTunnelSpeculation.AnHttpsProxyWithCredentialsGetsTheDriverAndItsConnectCarriesTheProxyAuthorizationOfItsProxyInfo",
+   "why": "the proxy info of a page holds no Proxy-Authorization any more (e30530a9b32d): the driver of a page behind an HTTPS proxy with credentials is not made, so it sends no CONNECT without the header; the test now asserts no driver for a page, and for the DoH server a driver whose CONNECT carries the header, as its HTTP twin does",
+   "pr": "oss-invisible/firefox_antidetect_patch#146"
+  }
  },
  {
   "test": "gtest:StealthTunnelSpeculation.AnHttpProxyWithCredentialsGetsNoDriverUnlessTheConnectionIsTheDoHServers",
