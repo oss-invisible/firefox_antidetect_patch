@@ -3032,7 +3032,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/language|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|79f54b09b291",
+   "key": "H|fingerprint/locale-time/language|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|9097a53beb9e",
    "folder": "fingerprint/locale-time/language",
    "file": "docshell/base/BrowsingContext.cpp",
    "hunk": 1,
@@ -3250,6 +3250,16 @@
    "folder": "fingerprint/locale-time/timezone",
    "file": "docshell/base/BrowsingContext.cpp",
    "hunk": 5,
+   "churn": 1,
+   "which": [
+    "153"
+   ]
+  },
+  {
+   "key": "H|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,|30aa4bb6a67b",
+   "folder": "fingerprint/locale-time/timezone",
+   "file": "docshell/base/BrowsingContext.cpp",
+   "hunk": 6,
    "churn": 1,
    "which": [
     "153"
