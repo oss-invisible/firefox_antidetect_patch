@@ -1723,7 +1723,7 @@
    "windows"
   ],
   "defect": "with the proxy's credentials revoked or changed in the middle of a session, a DoH lookup of the session refused with 407 was retried by Mozilla's code without a limit: an endless stream of CONNECTs to the proxy and a lookup that never ends, which a page reads as a navigation that never ends and a retail Firefox does not do; now the lookup has one new attempt and fails",
-  "fix": "oss-invisible/firefox_antidetect_patch@FIXSHA",
+  "fix": "oss-invisible/firefox_antidetect_patch@9eea153922c7766718a92d8cfc5b4e06e9140062",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50903377463",
   "red_kind": "test-on-base",
   "added": "2026-12-21"
