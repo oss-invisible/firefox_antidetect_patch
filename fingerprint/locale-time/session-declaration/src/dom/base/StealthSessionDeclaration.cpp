@@ -11,6 +11,7 @@
 #include "mozilla/Assertions.h"
 #include "mozilla/ErrorResult.h"
 #include "mozilla/Maybe.h"
+#include "mozilla/Services.h"
 #include "mozilla/Span.h"
 #include "mozilla/dom/BrowsingContext.h"
 #include "mozilla/dom/Document.h"
@@ -21,6 +22,7 @@
 #include "mozilla/intl/TimeZone.h"
 #include "nsAtom.h"
 #include "nsGlobalWindowInner.h"
+#include "nsIObserverService.h"
 #include "nsIGlobalObject.h"
 #include "nsLanguageAtomService.h"
 #include "nsPresContext.h"
@@ -401,6 +403,47 @@ void StealthAnnounceLanguageChange(BrowsingContext* aTop,
     IgnoredErrorResult rv;
     window->DispatchEvent(*event, rv);
   }
+}
+
+// Tells every window of the tree that lives in THIS process (the process of a
+// BrowsingContext::DidSet is the process of the field it reads) one resolved
+// value, as a notification whose subject is the window's context. The contexts
+// are collected before the first observer runs: an observer runs script, and
+// script may change the tree.
+static void NotifyDeclaredValue(BrowsingContext* aTop, const char* aTopic,
+                                const nsAString& aValue) {
+  MOZ_ASSERT(NS_IsMainThread());
+  nsCOMPtr<nsIObserverService> obs = services::GetObserverService();
+  if (!obs) {
+    return;
+  }
+  nsTArray<RefPtr<BrowsingContext>> contexts;
+  aTop->PreOrderWalk([&](BrowsingContext* aContext) {
+    if (RefPtr<WindowContext> windowContext =
+            aContext->GetCurrentWindowContext()) {
+      if (windowContext->GetInnerWindow()) {
+        contexts.AppendElement(aContext);
+      }
+    }
+  });
+  nsString value(aValue);
+  for (const RefPtr<BrowsingContext>& context : contexts) {
+    obs->NotifyObservers(ToSupports(context.get()), aTopic, value.get());
+  }
+}
+
+void StealthAnnounceDeclaredTimezone(BrowsingContext* aTop,
+                                     const nsString& aResolved) {
+  NotifyDeclaredValue(aTop, "stealth-declared-timezone", aResolved);
+}
+
+void StealthAnnounceDeclaredLanguage(BrowsingContext* aTop,
+                                     const nsCString& aResolved) {
+  // The default Intl locale of a realm is the primary tag of the list: the
+  // one function of the window's realm (SetRealmDeclaredLocale) and of the
+  // sandbox at birth (xpc::CreateSandboxObject) reads it.
+  NS_ConvertUTF8toUTF16 tag(intl::StealthPrimaryLanguageTag(aResolved));
+  NotifyDeclaredValue(aTop, "stealth-declared-language", tag);
 }
 
 }  // namespace mozilla::dom

@@ -272,6 +272,29 @@ void StealthAnnounceLanguageChange(BrowsingContext* aTop,
                                    const nsCString& aOldOverride,
                                    const nsCString& aNewResolved);
 
+/**
+ * STEALTHFOX: the zone and the default Intl locale of a window's realm are
+ * moved by BrowsingContext::DidSet(TimezoneOverride) and DidSet(LanguageOverride);
+ * a sandbox is not a window's realm, and it takes both once, at its birth
+ * (xpc::CreateSandboxObject). The sandboxes of the automation protocol (the
+ * world where the client's code runs, page.evaluate and the like) would keep
+ * the zone and the language they were born with. Each of the two tells, for
+ * every window of the tree that lives in this process, the value DidSet has
+ * just resolved (the field, or the session's declaration when it is empty): a
+ * notification `stealth-declared-timezone` (the IANA name) or
+ * `stealth-declared-language` (the primary tag, as the sandbox is born with
+ * it), subject the window's BrowsingContext, data the value (empty: no
+ * override). juggler/content/FrameTree.js listens and moves its sandboxes with
+ * Cu.setSandboxTimezoneOverride / Cu.setSandboxLocaleOverride, as WebDriver
+ * BiDi does for its own. The page sees nothing: the sandboxes are ours, and the
+ * notification is sent after the realms of the page have been moved.
+ * Main thread only.
+ */
+void StealthAnnounceDeclaredTimezone(BrowsingContext* aTop,
+                                     const nsString& aResolved);
+void StealthAnnounceDeclaredLanguage(BrowsingContext* aTop,
+                                     const nsCString& aResolved);
+
 // Computes the document's language again; when it changed and the document is
 // already styled, flushes its font cache and restyles it, as a change of
 // charset does (nsPresContext::DocumentCharSetChanged). Main thread only.

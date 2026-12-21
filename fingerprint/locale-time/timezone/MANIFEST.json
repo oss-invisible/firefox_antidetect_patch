@@ -29,9 +29,9 @@
     "juggler.timezone.override",
     "juggler.locale.override"
    ],
-   "added": 6,
+   "added": 7,
    "removed": 3,
-   "hunks": 5,
+   "hunks": 6,
    "inline_logic_lines": 0,
    "hookable": "movable",
    "anchor": "BrowsingContext::Attach; BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>); BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>)",
