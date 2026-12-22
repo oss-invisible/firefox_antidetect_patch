@@ -16,11 +16,11 @@
   "intl/locale/tests/gtest/TestStealthSystemLocales.cpp": "100644"
  },
  "sha256": {
-  "dom/base/StealthSessionDeclaration.cpp": "620816ed7d72f3944a8f708f309be92f52c7fcb4699dbb1edb5debc5239c8da0",
-  "dom/base/StealthSessionDeclaration.h": "cd543630e13091472be27a42bfe49e23ab888bab4c95951c6e134706a0b078c8",
-  "dom/base/test/gtest/TestStealthDocumentLanguage.cpp": "69b82f878338de20318758b4907e4478784bcef61397a01b41f5845ac7bc0b47",
-  "intl/locale/StealthSessionPrefs.cpp": "69014471ea26a1dce67841ad3f077f60fdec947bc49d4b6cf74a67dcfa6a53bd",
-  "intl/locale/StealthSessionPrefs.h": "562fcda6bd4dc69f00f5fa3559b9c236d17da771e978255db9dca42df45fa1e4",
+  "dom/base/StealthSessionDeclaration.cpp": "49dbe3abf377a27709680cc4082d739f50f2075f4f9ad9ea03b2048dc85c1490",
+  "dom/base/StealthSessionDeclaration.h": "e84c7b2c9bf42a4d33feb97052c251fe1a7dc1eef914ff719038dd03eee7728d",
+  "dom/base/test/gtest/TestStealthDocumentLanguage.cpp": "5dca715e6b943758f19263fe8b960fcc48f3b7851a0338c4c6e7457b0b993e44",
+  "intl/locale/StealthSessionPrefs.cpp": "1c289df2c14080f2e2c4e59151e28cb047a4249c841929b845e2ca0b7b40aa23",
+  "intl/locale/StealthSessionPrefs.h": "978fccec6ffd646c58fe1ac26315d66a26df29d6e881273ceb97f09bbf126da5",
   "intl/locale/tests/gtest/TestStealthSystemLocales.cpp": "f82520876b66f2e7c3a1b2f4758fe4f93b4b00f7db9da59c52aed55c7fe529ef"
  },
  "inventory": [

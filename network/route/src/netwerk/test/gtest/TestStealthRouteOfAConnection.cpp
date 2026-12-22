@@ -27,7 +27,7 @@ TEST(StealthConnectTarget, TheRouteOfAConnectionIsTheRoadOfItsContextForItsDesti
 {
   PrefGuard roads("network.trr.stealth.roads",
                   nsDependentCString("1=http,name,port80,v4;"
-                                     "2=socks5,name,address,port80,v4,v6;"
+                                     "2=socks5,name,address,port80,v4,v6:2001:db8::1;"
                                      "3=socks4,v4;"
                                      "4=v4"));
   Kit k;

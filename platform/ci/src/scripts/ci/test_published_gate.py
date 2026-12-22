@@ -33,6 +33,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import published_gate as pg  # noqa: E402
+from zip_fixture import zipped  # noqa: E402
 
 REPO = "oss-invisible/firefox_antidetect_patch"
 TAG = "firefox-74"
@@ -57,14 +58,6 @@ REAL_SEAL = {
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
-
-def zipped(members: dict) -> bytes:
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as z:
-        for name, data in members.items():
-            z.writestr(name, data)
-    return out.getvalue()
 
 
 class Fake:
@@ -217,6 +210,26 @@ def test_green_world_gives_every_output_and_writes_the_assets():
     assert json.loads(files["assets.json"]) == sums, "D/assets.json is not the assets output"
     assert files["seal.json"] == world.seal_bytes(), "the release's seal.json is not in D byte for byte"
     assert not [n for n in files if n.startswith(".")], "a temporary archive of a run was left in D: %s" % sorted(files)
+
+
+def test_the_fake_world_gives_the_same_zip_bytes_whatever_the_clock_says():
+    # zipfile.ZipFile.writestr, for a str name, dates the member `time.localtime(time.time())[:6]` (zipfile.py, writestr), so with the clock 10 s on (more than the 2 s of a DOS time) the
+    # old zipped() gave an archive of the same length and other bytes; time.time is replaced here and put back, nothing waits
+    world = World()
+    real, built = time.time, []
+    try:
+        for now in (1_800_000_000, 1_800_000_010):
+            time.time = lambda now=now: now
+            built.append(world.fake().blobs)
+    finally:
+        time.time = real
+    (first, other) = built
+    paths = sorted(p for p, blob in first.items() if isinstance(blob, bytes) and p.endswith("/zip"))
+    assert len(paths) == 12 and paths == sorted(p for p, blob in other.items() if isinstance(blob, bytes) and p.endswith("/zip")), "the artifacts' zips of the world: %s" % paths
+    for path in paths:
+        a, b = first[path], other[path]
+        differ = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), None)
+        assert a == b, "%s: the zip is %d bytes at one instant and %d at another 10 s on, and the first byte that differs is at %s" % (path, len(a), len(b), differ)
 
 
 def test_the_api_is_read_by_the_whole_list_or_by_name_and_every_attempt_of_a_job():

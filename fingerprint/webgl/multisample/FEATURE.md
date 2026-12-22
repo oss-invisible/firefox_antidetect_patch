@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: webgl.msaa-samples
-Test: gfx/gl/gtest/TestStealthGLMultisample.cpp (StealthGLMultisample.TheDeclaredSampleCountDecides, StealthGLMultisample.BasicRenderDriverBlendsIntoAMultisampledTarget and StealthGLMultisample.BasicRenderDriverDropsMultisampleWhenNothingIsDeclared, the negative control with webgl.msaa-samples=0; Windows only); the WebGL surface of the host gate (webgl1/webgl2 attributes.antialias, SAMPLES) on the Windows runner, which has no GPU.
+Test: gfx/gl/gtest/TestStealthGLMultisample.cpp (StealthGLMultisample.TheDeclaredSampleCountDecides, StealthGLMultisample.BasicRenderDriverBlendsIntoAMultisampledTarget and StealthGLMultisample.BasicRenderDriverDropsMultisampleWhenNothingIsDeclared, the negative control with webgl.msaa-samples=0; Windows only); the WebGL surface of the host gate (webgl1/webgl2 attributes.antialias, SAMPLES) on the Windows runner, which has no GPU. The sample counts a WebGL2 page reads: wrapper e2e `tests/test_the_sample_counts_of_a_webgl2_renderbuffer_are_the_retails_e2e.py::test_the_top_document_reads_the_retail_lists_and_cells_for_every_format` and `::test_rgb_rgba_and_depth_stencil_read_the_retail_list_and_the_error_right_after_it_in_every_way` (the lists, the cells and the error right after them against the capture of retail, at three declared MAX_SAMPLES, each reading with the host's own count as its control), `tests/test_the_coverage_levels_of_a_multisample_edge_follow_the_count_the_host_allocates_e2e.py::test_the_levels_an_edge_has_follow_the_count_the_host_allocates`, and the gtest `StealthGLSampleCounts.TheListIsTheGreatestDownToOne` for the build files; the node test `juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs` stays as the guard of the only entry of each read, not as a test of behaviour.
 
 ## What it does
 
@@ -17,6 +17,27 @@ samples and the driver can draw them, the context has them, whatever the
 renderer. A declared 0 needs nothing here (Mozilla turns antialias off for every
 context). The software device blends correctly into a 4x target: the gtest
 draws one and reads the resolved pixel on the Windows CI host, which has no GPU.
+
+## The sample counts of a format
+
+The formats a page reaches (`getInternalformatParameter(RENDERBUFFER, f, SAMPLES)`,
+`renderbufferStorageMultisample`, `RENDERBUFFER_SAMPLES`, `SAMPLES` with a
+framebuffer bound) read the most samples the declared GPU has: the MAX_SAMPLES
+entry (36183) of the declared `int_params`, read at every call and never kept,
+because the persona file changes the GPU while the browser runs. The list is the
+one of ANGLE's D3D11 renderer: the powers of two from that maximum down to 1,
+the same for every sized color, depth and stencil format and the unsized RGB and
+RGBA. A maximum that is not a power of two from 4 to 32 is not a GPU and gets no
+number made up. DEPTH_STENCIL (WebGL 1's) is born as in the retail: an empty
+list and one INVALID_ENUM raised by the GL, whatever the GPU. A format Mozilla
+refuses before the GL stays Mozilla's. The logic is in `StealthGLSampleCounts`
+(its parser reads the text with Mozilla's strings: `std::string_view` is not
+wrapped to default visibility on Linux and libxul would not link); the hooks in
+`GLContext.h`, `WebGLFormats.h`, `WebGLRenderbuffer.cpp` and
+`WebGLContextState.cpp` are guards at the top of the function. Sources:
+RetailCaptures webgl-sample-counts (#35) and webgl-sample-counts-unsized (#37).
+The gtest is `gfx/gl/gtest/TestStealthGLSampleCounts.cpp` and the node test of
+the hooks is `juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs`.
 
 ## Hooks in Mozilla files
 
@@ -38,4 +59,7 @@ cleared, so no single wrap or guard gives the same bits.
 
 - `gfx/gl/StealthGLMultisample.cpp`
 - `gfx/gl/StealthGLMultisample.h`
+- `gfx/gl/StealthGLSampleCounts.cpp`
+- `gfx/gl/StealthGLSampleCounts.h`
 - `gfx/gl/gtest/TestStealthGLMultisample.cpp`
+- `gfx/gl/gtest/TestStealthGLSampleCounts.cpp`

@@ -79,13 +79,15 @@ Maybe<StealthRoad> StealthOwnProxyRoad(const Maybe<StealthRoad>& aRoad,
 // the order in which the arguments of one call are evaluated is unspecified,
 // and clang-cl evaluates them from the right, so `own` read beside the call
 // that writes it is still false. aRoads is the value to read, or nullptr for
-// the declared one (StealthRoadOf).
-Maybe<StealthRoad> StealthOwnProxyRoadOf(uint32_t aUserContextId,
-                                         const nsACString* aRoads) {
+// the declared one (StealthRoadOf). aBrowserWide, when given, receives the entry "*" of the value, whatever the answer is.
+Maybe<StealthRoad> StealthOwnProxyRoadOf(
+    uint32_t aUserContextId, const nsACString* aRoads,
+    Maybe<StealthRoad>* aBrowserWide = nullptr) {
   bool own = false;
   const Maybe<StealthRoad> found =
-      aRoads ? StealthRoadFrom(*aRoads, aUserContextId, &own)
-             : StealthRoadOf(aUserContextId, &own);
+      aRoads ? StealthRoadFrom(*aRoads, aUserContextId, &own, nullptr,
+                               aBrowserWide)
+             : StealthRoadOf(aUserContextId, &own, nullptr, aBrowserWide);
   return StealthOwnProxyRoad(found, own);
 }
 
@@ -102,6 +104,22 @@ bool StealthContextHasIPv6(uint32_t aUserContextId) {
   const Maybe<StealthRoad> road =
       StealthOwnProxyRoadOf(aUserContextId, nullptr);
   return road ? road->mV6 : StealthLaunchExitHasIPv6();
+}
+
+bool StealthContextIPv6Of(uint32_t aUserContextId, nsACString& aAddress) {
+  aAddress.Truncate();
+  // The road of the context's own proxy when it has one (the rule of
+  // StealthContextHasIPv6); any other context, including one whose own entry is
+  // the direct line, has the road of the browser, the entry "*".
+  Maybe<StealthRoad> browserWide;
+  const Maybe<StealthRoad> ownProxy =
+      StealthOwnProxyRoadOf(aUserContextId, nullptr, &browserWide);
+  const Maybe<StealthRoad>& road = ownProxy.isSome() ? ownProxy : browserWide;
+  if (road.isNothing() || !road->mV6) {
+    return false;
+  }
+  aAddress = road->mV6Address;
+  return true;
 }
 
 bool StealthLaunchExitHasIPv4() { return StealthLaunchExit().mHasIPv4; }

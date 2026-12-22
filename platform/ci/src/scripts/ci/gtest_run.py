@@ -64,8 +64,11 @@ SUITE = re.compile(r"(\S+)\.(  # .*)?")
 LOGGED = {"StealthSessionUdpProxy": "sync,SOCKS-UDP:5,nsHostResolver:5"}
 # Suites that run with variables in their environment that the others do not have. StealthWindowsVersion: the version the core declares to seed 3
 # (invisible_core windows_version_to_declare(3)); the suite proves that the process reads the declaration its launcher gave it, so it must have one,
-# and the build is not the one of a runner (windows-2022 runs 20348, windows-2025 26100).
-ENVIRONMENT_OF = {"StealthWindowsVersion": {"STEALTHFOX_WINDOWS_VERSION": "10.0.26200.9711"}}
+# and the build is not the one of a runner (windows-2022 runs 20348, windows-2025 26100). StealthWindowGeometry: its fullscreen tests call
+# StealthDeclaredWindowDimensionsNow, which runs StealthAssertDeclarationsComplete, and on Windows that assertion asks for the declared version and
+# for a process at that version (StealthDeclarationGate.cpp), so the suite gets the same declaration.
+WINDOWS_VERSION_DECLARED = {"STEALTHFOX_WINDOWS_VERSION": "10.0.26200.9711"}
+ENVIRONMENT_OF = {"StealthWindowsVersion": WINDOWS_VERSION_DECLARED, "StealthWindowGeometry": WINDOWS_VERSION_DECLARED}
 
 def suites_module():
     """scripts/ci/gtest_suites.py (the reader of tools/gtest-suites.json), loaded by path from beside this file: the series' judge loads this file by path

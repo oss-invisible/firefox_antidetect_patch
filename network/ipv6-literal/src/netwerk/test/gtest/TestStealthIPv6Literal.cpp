@@ -143,7 +143,7 @@ TEST(StealthDeclaredNetwork, TheSameConnectIsNotRefusedWhileTheExitHasIPv6)
       continue;
     }
     const bool exitHasIPv6 =
-        StealthExitHasIPv6(7, "7=socks5,name,address,port80,v4,v6"_ns, false);
+        StealthExitHasIPv6(7, "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns, false);
     ASSERT_TRUE(exitHasIPv6);
     EXPECT_EQ(StealthConnectError(addr, StealthConnectTarget::kDirect,
                                   !exitHasIPv6),

@@ -1,5 +1,5 @@
 diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.cpp
-index 0986f712c9246d9dee01a95237eb1b69e4b8349e..0bfaae6747286abc77f5e4c17c75ffd8ee25e669 100644
+index d7830c87f1e636e1b25e17dca0372ff062c2b081..b1b0391391d93851aadc2ab877e1c781c7275c69 100644
 --- a/docshell/base/BrowsingContext.cpp
 +++ b/docshell/base/BrowsingContext.cpp
 @@ -102,6 +102,8 @@
@@ -37,7 +37,7 @@ index 0986f712c9246d9dee01a95237eb1b69e4b8349e..0bfaae6747286abc77f5e4c17c75ffd8
                realm, PromiseFlatCString(languageOverride).get());
          }
  
-@@ -3889,7 +3892,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
+@@ -3891,7 +3894,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
                               nsString&& aOldValue) {
    MOZ_ASSERT(IsTop());
  
@@ -46,6 +46,14 @@ index 0986f712c9246d9dee01a95237eb1b69e4b8349e..0bfaae6747286abc77f5e4c17c75ffd8
  
    PreOrderWalk([&](BrowsingContext* aBrowsingContext) {
      if (RefPtr<WindowContext> windowContext =
+@@ -3915,6 +3918,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
+       }
+     }
+   });
++  StealthAnnounceDeclaredTimezone(this, timezoneOverride);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
+ }
+ 
+ auto BrowsingContext::CanSet(FieldIndex<IDX_DefaultLoadFlags>,
 diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
 index df89b38f0edea6885764c02580e590296f7b3f67..c628b64bb2d547f92107b7ca9cb995c379e10277 100644
 --- a/dom/base/Document.cpp
@@ -114,16 +122,24 @@ index 8d5870ae7c2d09a637e5230780a8cd62fece1e2e..eb001affdb0c0f210ad2387505a3ee0a
  
    void AppendAutoFocusCandidateToTopDocument(Element* aAutoFocusCandidate);
 diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
-index 784cb675a30d1552276f5f2f7a9aae0cd2cc36b3..43f7badb85ea69a084a0611bf88d4fdcfe8ab4c0 100644
+index 784cb675a30d1552276f5f2f7a9aae0cd2cc36b3..569289b06eb94d5a65af740c742f42496f4c0b35 100644
 --- a/dom/base/test/gtest/moz.build
 +++ b/dom/base/test/gtest/moz.build
-@@ -18,6 +18,7 @@ UNIFIED_SOURCES += ["TestStealthDocumentLanguage.cpp"]  # STEALTH-HOOK(fingerpri
+@@ -14,12 +14,15 @@ UNIFIED_SOURCES += [
+     "TestXPathGenerator.cpp",
+ ]
+ UNIFIED_SOURCES += ["TestStealthCallerObject.cpp"]  # STEALTH-HOOK(automation/hybrid-xrays)
++UNIFIED_SOURCES += ["TestStealthContainerTimezone.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)
+ UNIFIED_SOURCES += ["TestStealthDocumentLanguage.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)
  UNIFIED_SOURCES += ["TestStealthHardwareConcurrency.cpp"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)
  UNIFIED_SOURCES += ["TestStealthInputEventBirth.cpp"]  # STEALTH-HOOK(fingerprint/input/event-birth)
  UNIFIED_SOURCES += ["TestStealthStackFrames.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/stack-frames)
 +UNIFIED_SOURCES += ["TestStealthTimezone.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)
  
  LOCAL_INCLUDES += ["/dom/base"]
++LOCAL_INCLUDES += ["/dom/workers"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)
+ 
+ include("/ipc/chromium/chromium-config.mozbuild")
  
 diff --git a/dom/xslt/xslt/txEXSLTFunctions.cpp b/dom/xslt/xslt/txEXSLTFunctions.cpp
 index ba2f3c2e6022c7dc4c15b331a3f0ee5eadc6b550..a684a25d885c9fd652f99db7cbd3de41260a7d53 100644

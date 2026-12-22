@@ -151,6 +151,18 @@ index 31b794135b1e02e35dab6dc6714402ee699f1d69..38e56e67ce51aeb259628497e7e4f019
    // Checking proxy status for speculative connect
    nsAutoCString type;
    if (NS_SUCCEEDED(status) && pi && NS_SUCCEEDED(pi->GetType(type)) &&
+diff --git a/netwerk/dns/DNSUtils.h b/netwerk/dns/DNSUtils.h
+index 4c42d75695e82977ec53c3db90c95f5955d086c8..d80b633d0d3961131dbd812a1885af11a9c79243 100644
+--- a/netwerk/dns/DNSUtils.h
++++ b/netwerk/dns/DNSUtils.h
+@@ -21,6 +21,7 @@ class DNSUtils final {
+   friend class NetworkConnectivityService;
+   friend class ObliviousHttpService;
+   friend class TRR;
++  friend struct StealthTRRWarmAccess;  // STEALTH-HOOK(network/doh)
+   static nsresult CreateChannelHelper(nsIURI* aUri, nsIChannel** aResult);
+ };
+ 
 diff --git a/netwerk/dns/TRR.cpp b/netwerk/dns/TRR.cpp
 index a960b375a00d55f8dc4baee1049b4af6859ff360..f476e91209073027f9de5c41257523611cd3320a 100644
 --- a/netwerk/dns/TRR.cpp
@@ -211,23 +223,37 @@ index 8ec6a5667a5ee8a128e2fe574198183668f9ebfb..db6877995cb05627bbd277c8da3a5154
      return StaticPrefs::network_trr_request_timeout_mode_trronly_ms();
    }
  
+diff --git a/netwerk/dns/TRRService.h b/netwerk/dns/TRRService.h
+index f17c4fcd4dd24dfcdca77cbe9d9c82871ec11f32..72de96cdba66fcbb299757472d56523c01262fa3 100644
+--- a/netwerk/dns/TRRService.h
++++ b/netwerk/dns/TRRService.h
+@@ -110,6 +110,7 @@ class TRRService : public TRRServiceBase,
+   friend class TRR;
+   friend class TRRServiceChild;
+   friend class TRRServiceParent;
++  friend struct StealthTRRWarmAccess;  // STEALTH-HOOK(network/doh)
+   static void AddObserver(nsIObserver* aObserver,
+                           nsIObserverService* aObserverService = nullptr);
+   static bool CheckCaptivePortalIsPassed();
 diff --git a/netwerk/dns/moz.build b/netwerk/dns/moz.build
-index 513f9476b1db6a19fd3b4a5163e91af2e55e36fe..99927048ed56a84a99650a1a1a5eaadae9f3b6b5 100644
+index 513f9476b1db6a19fd3b4a5163e91af2e55e36fe..2d45616fef0d2ea03dce1008f4eebe7865e8dd81 100644
 --- a/netwerk/dns/moz.build
 +++ b/netwerk/dns/moz.build
-@@ -45,6 +45,7 @@ EXPORTS.mozilla.net += [
+@@ -45,6 +45,8 @@ EXPORTS.mozilla.net += [
      "TRRServiceChild.h",
      "TRRServiceParent.h",
  ]
 +EXPORTS.mozilla.net += ["StealthRequestTRRMode.h"]  # STEALTH-HOOK(network/doh)
++EXPORTS.mozilla.net += ["StealthTRRWarm.h"]  # STEALTH-HOOK(network/doh)
  
  SOURCES += [
      "GetAddrInfo.cpp",  # Undefines UNICODE
-@@ -91,6 +92,7 @@ UNIFIED_SOURCES += [
+@@ -91,6 +93,8 @@ UNIFIED_SOURCES += [
      "TRRServiceChild.cpp",
      "TRRServiceParent.cpp",
  ]
 +UNIFIED_SOURCES += ["StealthRequestTRRMode.cpp", "StealthSessionResolver.cpp", "StealthTRRRequest.cpp"]  # STEALTH-HOOK(network/doh)
++UNIFIED_SOURCES += ["StealthTRRWarm.cpp"]  # STEALTH-HOOK(network/doh)
  
  IPDL_SOURCES = [
      "PDNSRequest.ipdl",
@@ -253,7 +279,7 @@ index b3d05f1bb29708f3d3b5b69c9f7a5e61c421a14b..2774c7b3557244313e1e5776b25224f5
    if (mTrrService) {
      *aMode = mTrrService->Mode();
 diff --git a/netwerk/dns/nsHostResolver.cpp b/netwerk/dns/nsHostResolver.cpp
-index 6ce08c2b016e757f30402b325dd615c332abd76f..e636045dc6478aa6f350ad3b5085ff67635eef91 100644
+index 6ce08c2b016e757f30402b325dd615c332abd76f..c9b8cded189055f6ed11f5c01d4316ea7e39be3f 100644
 --- a/netwerk/dns/nsHostResolver.cpp
 +++ b/netwerk/dns/nsHostResolver.cpp
 @@ -49,6 +49,8 @@
@@ -265,7 +291,15 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..e636045dc6478aa6f350ad3b5085ff67
  #ifdef XP_WIN
  #  include "mozilla/WindowsVersion.h"
  #endif  // XP_WIN
-@@ -448,6 +450,7 @@ nsresult nsHostResolver::ResolveHost(const nsACString& aHost,
+@@ -131,6 +133,7 @@ void nsHostResolver::FireCallbacks(const CallbackArray& aCallbacks,
+ }
+ 
+ nsresult nsHostResolver::Init() MOZ_NO_THREAD_SAFETY_ANALYSIS {
++  StealthSessionClosedObserve();  // STEALTH-HOOK(network/doh)
+   MOZ_ASSERT(NS_IsMainThread());
+   if (NS_FAILED(GetAddrInfoInit())) {
+     return NS_ERROR_FAILURE;
+@@ -448,6 +451,7 @@ nsresult nsHostResolver::ResolveHost(const nsACString& aHost,
                                       const OriginAttributes& aOriginAttributes,
                                       nsIDNSService::DNSFlags flags, uint16_t af,
                                       nsResolveHostCallback* aCallback) {
@@ -273,7 +307,7 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..e636045dc6478aa6f350ad3b5085ff67
    nsAutoCString host(aHost);
    NS_ENSURE_TRUE(!host.IsEmpty(), NS_ERROR_UNEXPECTED);
  
-@@ -888,6 +891,7 @@ void nsHostResolver::DetachCallback(
+@@ -888,6 +892,7 @@ void nsHostResolver::DetachCallback(
      const nsACString& host, const nsACString& aTrrServer, uint16_t aType,
      const OriginAttributes& aOriginAttributes, nsIDNSService::DNSFlags flags,
      uint16_t af, nsResolveHostCallback* aCallback, nsresult status) {
@@ -281,7 +315,7 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..e636045dc6478aa6f350ad3b5085ff67
    RefPtr<nsHostRecord> rec;
    RefPtr<nsResolveHostCallback> callback(aCallback);
  
-@@ -1404,6 +1408,7 @@ void nsHostResolver::AddToEvictionQ(nsHostRecord* rec) {
+@@ -1404,6 +1409,7 @@ void nsHostResolver::AddToEvictionQ(nsHostRecord* rec) {
  bool nsHostResolver::MaybeRetryTRRLookup(
      AddrHostRecord* aAddrRec, nsresult aFirstAttemptStatus,
      TRRSkippedReason aFirstAttemptSkipReason, nsresult aChannelStatus) {
@@ -289,7 +323,7 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..e636045dc6478aa6f350ad3b5085ff67
    if (NS_FAILED(aFirstAttemptStatus) &&
        (aChannelStatus == NS_ERROR_PROXY_UNAUTHORIZED ||
         aChannelStatus == NS_ERROR_PROXY_AUTHENTICATION_FAILED) &&
-@@ -1512,6 +1517,7 @@ nsHostResolver::LookupStatus nsHostResolver::CompleteLookupLocked(
+@@ -1512,6 +1518,7 @@ nsHostResolver::LookupStatus nsHostResolver::CompleteLookupLocked(
    MOZ_ASSERT(addrRec);
  
    RefPtr<AddrInfo> newRRSet(aNewRRSet);
@@ -444,7 +478,7 @@ index 91cc428d47b2e389e6fb0db437db4c5e3d3152b5..71ed55ff48208316178529c12d7ec3cb
             .Finalize();
    ci.forget(outCI);
 diff --git a/netwerk/protocol/http/DnsAndConnectSocket.cpp b/netwerk/protocol/http/DnsAndConnectSocket.cpp
-index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..6ad989c3134eb1c209a7d9fee2af67d3e1e8bc01 100644
+index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..f3371765d613d0469d6714f3835601c6100d53ee 100644
 --- a/netwerk/protocol/http/DnsAndConnectSocket.cpp
 +++ b/netwerk/protocol/http/DnsAndConnectSocket.cpp
 @@ -28,6 +28,7 @@
@@ -455,6 +489,15 @@ index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..6ad989c3134eb1c209a7d9fee2af67d3
  // Log on level :5, instead of default :4.
  #undef LOG
  #define LOG(args) LOG5(args)
+@@ -199,7 +200,7 @@ nsresult DnsAndConnectSocket::SetupDnsFlags(ConnectionEntry* ent) {
+     nsCOMPtr<nsIDNSRecord> record;
+     rv = dns->ResolveNative(
+         mPrimaryTransport.mHost, nsIDNSService::RESOLVE_OFFLINE,
+-        mConnInfo->GetOriginAttributes(), getter_AddRefs(record));
++        StealthProxyNameAttributes(mProxyNotTransparent, mConnInfo->GetOriginAttributes()), getter_AddRefs(record));  // STEALTH-HOOK(network/doh)
+     if (NS_FAILED(rv) || !record) {
+       LOG(("Setting Socket to use IP hint address"));
+       dnsFlags |= nsIDNSService::RESOLVE_IP_HINT;
 @@ -724,7 +725,7 @@ nsresult DnsAndConnectSocket::SetupConn(bool isPrimary, nsresult status) {
        // idle queue.
        // If the connection is in the idle queue but it is using ssl, make
@@ -464,6 +507,15 @@ index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..6ad989c3134eb1c209a7d9fee2af67d3
          RefPtr<nsHttpConnection> connTCP = do_QueryObject(conn);
          // If RemoveIdleConnection succeeds that means that conn is in the
          // idle queue.
+@@ -1295,7 +1296,7 @@ nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(
+     // record is in cache before setting USE_IP_HINT_ADDRESS.
+     nsCOMPtr<nsIDNSRecord> record;
+     rv = dns->ResolveNative(mHost, nsIDNSService::RESOLVE_OFFLINE,
+-                            dnsAndSock->mConnInfo->GetOriginAttributes(),
++                            StealthProxyNameAttributes(dnsAndSock->mProxyNotTransparent, dnsAndSock->mConnInfo->GetOriginAttributes()),  // STEALTH-HOOK(network/doh)
+                             getter_AddRefs(record));
+     if (NS_FAILED(rv) || !record) {
+       LOG(("Setting Socket to use IP hint address"));
 @@ -1314,7 +1315,7 @@ nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(
      }
    }
@@ -471,6 +523,37 @@ index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..6ad989c3134eb1c209a7d9fee2af67d3
 -  if (!dnsAndSock->Allow1918()) {
 +  if (StealthConnectDisablesRfc1918(dnsAndSock->mConnInfo, !dnsAndSock->Allow1918())) {  // STEALTH-HOOK(network/doh)
      tmpFlags |= nsISocketTransport::DISABLE_RFC1918;
+   }
+ 
+@@ -1401,7 +1402,7 @@ nsresult DnsAndConnectSocket::TransportSetup::ResolveHost(
+         mHost, nsIDNSService::RESOLVE_TYPE_DEFAULT,
+         mDnsFlags | nsIDNSService::RESOLVE_WANT_RECORD_ON_ERROR, nullptr,
+         dnsAndSock, gSocketTransportService,
+-        dnsAndSock->mConnInfo->GetOriginAttributes(),
++        StealthProxyNameAttributes(dnsAndSock->mProxyNotTransparent, dnsAndSock->mConnInfo->GetOriginAttributes()),  // STEALTH-HOOK(network/doh)
+         getter_AddRefs(mDNSRequest));
+   } while (NS_FAILED(rv) && ShouldRetryDNS());
+ 
+diff --git a/netwerk/protocol/http/HTTPSRecordResolver.cpp b/netwerk/protocol/http/HTTPSRecordResolver.cpp
+index c386832e56668731e68808bbd7eab3e190d40693..a51ca8721f894c21516284617f70592d5eec2f21 100644
+--- a/netwerk/protocol/http/HTTPSRecordResolver.cpp
++++ b/netwerk/protocol/http/HTTPSRecordResolver.cpp
+@@ -16,6 +16,8 @@
+ #include "nsNetCID.h"
+ #include "nsServiceManagerUtils.h"
+ 
++#include "StealthConnectTarget.h"  // STEALTH-HOOK(network/doh)
++
+ namespace mozilla {
+ namespace net {
+ 
+@@ -91,7 +93,7 @@ nsresult HTTPSRecordResolver::FetchHTTPSRRInternal(
+   nsCOMPtr<nsICancelable> request = mHTTPSRecordRequest;
+   request.forget(aDNSRequest);
+ 
+-  if (!StaticPrefs::network_dns_https_rr_check_record_with_cname()) {
++  if (!StealthHttpsRecordChecksTheCname(mConnInfo, mTransaction, StaticPrefs::network_dns_https_rr_check_record_with_cname())) {  // STEALTH-HOOK(network/doh)
+     return rv;
    }
  
 diff --git a/netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp b/netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp
@@ -487,7 +570,7 @@ index e499817a90e7ffaf9aa98ed184e04e5bf5fb18b4..8680f2fe1fe1268abd4f9ebf00234d84
    }
  
 diff --git a/netwerk/protocol/http/Http2StreamTunnel.cpp b/netwerk/protocol/http/Http2StreamTunnel.cpp
-index bd08af53b44633bb82c2d766ed50b4ee20276496..52c7c3646a7969ec05443de8d22d6f3bd0c5a528 100644
+index bd08af53b44633bb82c2d766ed50b4ee20276496..a26f5f88db6cc5f50e2d2322f301d9615eaba426 100644
 --- a/netwerk/protocol/http/Http2StreamTunnel.cpp
 +++ b/netwerk/protocol/http/Http2StreamTunnel.cpp
 @@ -20,6 +20,8 @@
@@ -499,14 +582,17 @@ index bd08af53b44633bb82c2d766ed50b4ee20276496..52c7c3646a7969ec05443de8d22d6f3b
  namespace mozilla::net {
  
  NS_IMPL_ADDREF_INHERITED(Http2StreamTunnel, Http2StreamBase)
-@@ -307,7 +309,7 @@ nsresult Http2StreamTunnel::CallToWriteData(uint32_t count,
+@@ -307,9 +309,9 @@ nsresult Http2StreamTunnel::CallToWriteData(uint32_t count,
  nsresult Http2StreamTunnel::GenerateHeaders(nsCString& aCompressedData,
                                              uint8_t& firstFrameFlags) {
    nsAutoCString authorityHeader;
 -  authorityHeader = mConnectionInfo->GetOrigin();
 +  authorityHeader = StealthConnectHost(this, mConnectionInfo->GetOrigin());  // STEALTH-HOOK(network/doh)
    authorityHeader.Append(':');
-   authorityHeader.AppendInt(mConnectionInfo->OriginPort());
+-  authorityHeader.AppendInt(mConnectionInfo->OriginPort());
++  authorityHeader.AppendInt(StealthConnectPort(this, mConnectionInfo->OriginPort()));  // STEALTH-HOOK(network/doh)
+ 
+   RefPtr<Http2Session> session = Session();
  
 diff --git a/netwerk/protocol/http/TLSTransportLayer.cpp b/netwerk/protocol/http/TLSTransportLayer.cpp
 index 67a27ab0551a2999fad921c321844884e4fdc143..8fa5282159394b16a2e52d01200f211f4cd82841 100644
@@ -531,19 +617,18 @@ index 67a27ab0551a2999fad921c321844884e4fdc143..8fa5282159394b16a2e52d01200f211f
  }
  
 diff --git a/netwerk/protocol/http/TRRServiceChannel.cpp b/netwerk/protocol/http/TRRServiceChannel.cpp
-index 376ae9120226120b8a0f7c2335b9207e2b985a97..b0cd1c3c0ee3f5c62637acb462f5438cb2f39015 100644
+index 376ae9120226120b8a0f7c2335b9207e2b985a97..ae3ebf2988ef986371df30782ddeca5884e9ce6a 100644
 --- a/netwerk/protocol/http/TRRServiceChannel.cpp
 +++ b/netwerk/protocol/http/TRRServiceChannel.cpp
-@@ -29,6 +29,8 @@
+@@ -29,6 +29,7 @@
  #include "nsThreadUtils.h"
  #include "nsURLHelper.h"
  
 +#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
-+
  namespace mozilla::net {
  
  NS_IMPL_ADDREF(TRRServiceChannel)
-@@ -249,7 +251,7 @@ nsresult TRRServiceChannel::MaybeResolveProxyAndBeginConnect() {
+@@ -249,7 +250,7 @@ nsresult TRRServiceChannel::MaybeResolveProxyAndBeginConnect() {
    if (!mProxyInfo && !mConnectionInfo &&
        !(mLoadFlags & (nsICachingChannel::LOAD_ONLY_FROM_CACHE |
                        nsICachingChannel::LOAD_NO_NETWORK_IO)) &&
@@ -552,7 +637,7 @@ index 376ae9120226120b8a0f7c2335b9207e2b985a97..b0cd1c3c0ee3f5c62637acb462f5438c
      return NS_OK;
    }
  
-@@ -275,6 +277,7 @@ nsresult TRRServiceChannel::ResolveProxy() {
+@@ -275,6 +276,7 @@ nsresult TRRServiceChannel::ResolveProxy() {
    // TODO: bug 1625171. Consider moving proxy resolution to socket process.
    RefPtr<TRRServiceChannel> self = this;
    nsCOMPtr<nsICancelable> proxyRequest;
@@ -560,7 +645,7 @@ index 376ae9120226120b8a0f7c2335b9207e2b985a97..b0cd1c3c0ee3f5c62637acb462f5438c
    nsresult rv = ProxyConfigLookup::Create(
        [self](nsIProxyInfo* aProxyInfo, nsresult aStatus) {
          self->OnProxyAvailable(nullptr, nullptr, aProxyInfo, aStatus);
-@@ -339,6 +342,7 @@ TRRServiceChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,
+@@ -339,6 +341,7 @@ TRRServiceChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,
    }
  
    nsresult rv;
@@ -568,7 +653,7 @@ index 376ae9120226120b8a0f7c2335b9207e2b985a97..b0cd1c3c0ee3f5c62637acb462f5438c
  
    // If status is a failure code, then it means that we failed to resolve
    // proxy info.  That is a non-fatal error assuming it wasn't because the
-@@ -406,7 +410,7 @@ nsresult TRRServiceChannel::BeginConnect() {
+@@ -406,7 +409,7 @@ nsresult TRRServiceChannel::BeginConnect() {
                                           mCallbacks, OriginAttributes());
  
    RefPtr<nsHttpConnectionInfo> connInfo = new nsHttpConnectionInfo(
@@ -577,7 +662,7 @@ index 376ae9120226120b8a0f7c2335b9207e2b985a97..b0cd1c3c0ee3f5c62637acb462f5438c
    // TODO: Bug 1622778 for using AltService in socket process.
    StoreAllowAltSvc(XRE_IsParentProcess() && LoadAllowAltSvc());
    bool http2Allowed = !gHttpHandler->IsHttp2Excluded(connInfo);
-@@ -446,7 +450,7 @@ nsresult TRRServiceChannel::BeginConnect() {
+@@ -446,7 +449,7 @@ nsresult TRRServiceChannel::BeginConnect() {
      LOG(("TRRServiceChannel %p Using connection info from altsvc mapping",
           this));
      mapping->GetConnectionInfo(getter_AddRefs(mConnectionInfo), proxyInfo,
@@ -586,6 +671,35 @@ index 376ae9120226120b8a0f7c2335b9207e2b985a97..b0cd1c3c0ee3f5c62637acb462f5438c
      glean::http::transaction_use_altsvc
          .EnumGet(glean::http::TransactionUseAltsvcLabel::eTrue)
          .Add();
+@@ -572,6 +575,7 @@ nsresult TRRServiceChannel::ContinueOnBeforeConnect() {
+ }
+ 
+ nsresult TRRServiceChannel::Connect() {
++  if (StealthTRRWarmConnect(this, mConnectionInfo, mCaps)) return NS_BINDING_ABORTED;  // STEALTH-HOOK(network/doh)
+   LOG(("TRRServiceChannel::Connect [this=%p]\n", this));
+ 
+   nsresult rv = SetupTransaction();
+diff --git a/netwerk/protocol/http/TlsHandshaker.cpp b/netwerk/protocol/http/TlsHandshaker.cpp
+index 1abb0ab4fcdeb302ce1314301103e5d90048785b..d6b9b233d4c1b9757750add06fa2cd209995b825 100644
+--- a/netwerk/protocol/http/TlsHandshaker.cpp
++++ b/netwerk/protocol/http/TlsHandshaker.cpp
+@@ -14,6 +14,8 @@
+ #include "nsITLSSocketControl.h"
+ #include "nsSocketTransportService2.h"
+ 
++#include "StealthTunnelSpeculation.h"  // STEALTH-HOOK(network/doh)
++
+ #define TLS_EARLY_DATA_NOT_AVAILABLE 0
+ #define TLS_EARLY_DATA_AVAILABLE_BUT_NOT_USED 1
+ #define TLS_EARLY_DATA_AVAILABLE_AND_USED 2
+@@ -344,6 +346,7 @@ void TlsHandshaker::Check0RttEnabled(nsITLSSocketControl* ssl) {
+ }
+ 
+ void TlsHandshaker::ReportSecureConnectionStart() {
++  if (StealthTunnelStartsHandshakeLater(mOwner)) return;  // STEALTH-HOOK(network/doh)
+   if (mSecureConnectionStartReported) {
+     return;
+   }
 diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
 index 1b8068f235e421e97fc316f218efc14e551a07a5..388f2aa1be4b4fd0349432adde39ad31733eb9ca 100644
 --- a/netwerk/protocol/http/moz.build
@@ -679,27 +793,54 @@ index d17a57fd8b96d618a1452c95d4d5e27bc0cd88db..421c1eff7cf34a4fe8d3216fdd35c1c7
    // If status is a failure code, then it means that we failed to resolve
    // proxy info.  That is a non-fatal error assuming it wasn't because the
 diff --git a/netwerk/protocol/http/nsHttpConnection.cpp b/netwerk/protocol/http/nsHttpConnection.cpp
-index 33d5659b50abe3e40eb90da8c1fca72c0ce62694..bd57db7149199116489b3ea18474026e8db0dc8d 100644
+index 33d5659b50abe3e40eb90da8c1fca72c0ce62694..e1a4ab0cb8571ccdc42f5e1a2225f1dae539c480 100644
 --- a/netwerk/protocol/http/nsHttpConnection.cpp
 +++ b/netwerk/protocol/http/nsHttpConnection.cpp
-@@ -41,6 +41,8 @@
+@@ -41,6 +41,9 @@
  #include "sslerr.h"
  #include "sslt.h"
  
 +#include "StealthConnectTarget.h"  // STEALTH-HOOK(network/doh)
++#include "StealthTunnelSpeculation.h"  // STEALTH-HOOK(network/doh)
 +
  namespace mozilla::net {
  extern const nsCString& TRRProviderKey();
  }
-@@ -2064,7 +2066,7 @@ nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,
+@@ -1164,6 +1167,7 @@ nsresult nsHttpConnection::OnHeadersAvailable(nsAHttpTransaction* trans,
+ 
+ void nsHttpConnection::HandleTunnelResponse(
+     const nsHttpResponseHead& responseHead, bool* reset) {
++  StealthTunnelAnswered(this, responseHead);  // STEALTH-HOOK(network/doh)
+   LOG(("nsHttpConnection::HandleTunnelResponse()"));
+   MOZ_ASSERT(TunnelSetupInProgress());
+   MOZ_ASSERT(mProxyConnectStream);
+@@ -2064,8 +2068,8 @@ nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,
    DebugOnly<nsresult> rv{};
  
    rv = nsHttpHandler::GenerateHostPort(
 -      nsDependentCString(trans->ConnectionInfo()->Origin()),
+-      trans->ConnectionInfo()->OriginPort(), result);
 +      nsDependentCString(StealthConnectHost(trans, trans->ConnectionInfo()->Origin())),  // STEALTH-HOOK(network/doh)
-       trans->ConnectionInfo()->OriginPort(), result);
++      StealthConnectPort(trans, trans->ConnectionInfo()->OriginPort()), result);  // STEALTH-HOOK(network/doh)
    MOZ_ASSERT(NS_SUCCEEDED(rv));
  
+   // CONNECT host:port HTTP/1.1
+@@ -2095,6 +2099,7 @@ nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,
+     rv = request->SetHeader(nsHttp::Proxy_Authorization, val);
+     MOZ_ASSERT(NS_SUCCEEDED(rv));
+   }
++  StealthDohConnectAuthorization(trans, request);  // STEALTH-HOOK(network/doh)
+   if ((trans->Caps() & NS_HTTP_CONNECT_ONLY) &&
+       NS_SUCCEEDED(trans->RequestHead()->GetHeader(nsHttp::Upgrade, val))) {
+     // rfc7639 proposes using the ALPN header to indicate the protocol used
+@@ -2352,6 +2357,7 @@ nsHttpConnection::OnOutputStreamReady(nsIAsyncOutputStream* out) {
+ NS_IMETHODIMP
+ nsHttpConnection::OnTransportStatus(nsITransport* trans, nsresult status,
+                                     int64_t progress, int64_t progressMax) {
++  if (StealthTunnelHoldsStatus(this, status, mTlsHandshaker)) return NS_OK;  // STEALTH-HOOK(network/doh)
+   if (mTransaction) mTransaction->OnTransportStatus(trans, status, progress);
+   return NS_OK;
+ }
 diff --git a/netwerk/protocol/http/nsHttpConnectionInfo.cpp b/netwerk/protocol/http/nsHttpConnectionInfo.cpp
 index cf3ccd7190b78cc52da56dfb1e98308a36920f64..a1c64440c9097f0f98d0b08b428fdbe3e35c9252 100644
 --- a/netwerk/protocol/http/nsHttpConnectionInfo.cpp
@@ -751,7 +892,7 @@ index 2c272acae938cd0b1cf0218a0dba16b36890f78b..32eed896725415ebe942e4e0e0e65d72
    // See comments in nsHttpConnectionInfo::BuildHashKey for the meaning of each
    // field.
 diff --git a/netwerk/protocol/http/nsHttpConnectionMgr.cpp b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
-index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..4d121c374d2835ce2873ed5c6018bae814e55f5e 100644
+index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..e3d41c3ef987a1b7a4d4e6058c7c144280d1d790 100644
 --- a/netwerk/protocol/http/nsHttpConnectionMgr.cpp
 +++ b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
 @@ -51,6 +51,8 @@
@@ -775,7 +916,7 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..4d121c374d2835ce2873ed5c6018bae8
  
  void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
      ConnectionEntry* aEnt, SpeculativeTransaction* aTrans, bool aFetchHTTPSRR) {
-+  if (StealthConnectSpeculationPending(this, aTrans, aFetchHTTPSRR)) return;  // STEALTH-HOOK(network/doh)
++  if (StealthConnectSpeculationPending(this, aEnt, aTrans, aFetchHTTPSRR)) return;  // STEALTH-HOOK(network/doh)
    MOZ_ASSERT(OnSocketThread(), "not on socket thread");
    MOZ_ASSERT(aTrans);
    MOZ_ASSERT(aEnt);

@@ -32,9 +32,11 @@ class WebGLShaderPrecisionFormatJS;
 class ErrorResult;
 class WebGLContext;
 
-// getParameter(pname) from one of three prefs, each a comma-separated list of
+// getParameter(pname) from one of three tables, each a comma-separated list of
 // "ENUM|VALUE" entries (ENUM in decimal):
-//   zoom.stealth.webgl.int_params    VALUE an integer; the page reads a number;
+//   int_params, the third line of the pref zoom.stealth.webgl.persona (the GPU a
+//   page reads: renderer, vendor and these, one value, StealthReadWebGLPersona)
+//                                    VALUE an integer; the page reads a number;
 //   zoom.stealth.webgl.float_params  VALUE "x" (a number) or "x:y" (a
 //                                    Float32Array of two);
 //   zoom.stealth.webgl.int2_params   VALUE "x:y" (an Int32Array of two).
@@ -98,9 +100,9 @@ bool StealthWebGLParameter(ClientWebGLContext& aCtx, JSContext* aCx,
 bool StealthWebGLParameterString(GLenum aPname, bool aDebugRendererInfoEnabled,
                                  Maybe<std::string>& aAnswer);
 
-// gl.RENDERER when zoom.stealth.webgl.renderer is set: the pref, through
+// gl.RENDERER when the `renderer` line of zoom.stealth.webgl.persona is set: the line, through
 // SanitizeRenderer, as a retail browser does with the real renderer. True and
-// aRet set when the pref is set.
+// aRet set when the line is set.
 //
 // Measured on 2026-08-24 against a retail Firefox 151.0 signed by Mozilla
 // Corporation, updater off, throwaway profile, on WebGL 1 and 2:
@@ -113,12 +115,12 @@ bool StealthWebGLParameterString(GLenum aPname, bool aDebugRendererInfoEnabled,
 // what would be the tell.
 bool StealthWebGLRendererOverride(Maybe<std::string>& aRet);
 
-// UNMASKED_RENDERER_WEBGL when zoom.stealth.webgl.renderer is set: sanitized
+// UNMASKED_RENDERER_WEBGL when the `renderer` line is set: sanitized
 // like gl.RENDERER while webgl.sanitize-unmasked-renderer is true (the
 // default), the pref as it is otherwise.
 bool StealthWebGLUnmaskedRendererOverride(Maybe<std::string>& aRet);
 
-// UNMASKED_VENDOR_WEBGL when zoom.stealth.webgl.vendor is set. The pref is
+// UNMASKED_VENDOR_WEBGL when the `vendor` line is set. The pref is
 // read through StaticPrefs (a DataMutexString mirrored "always"): it reaches
 // content processes and is thread-safe, so workers (OffscreenCanvas with
 // WebGL) read the same declared value.

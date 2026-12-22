@@ -124,6 +124,15 @@ export class FrameTree {
       helper.addObserver((browsingContext, topic, why) => {
         this._onBrowsingContextDetached(browsingContext);
       }, 'browsing-context-discarded'),
+      // The zone and the languages a context declares, said by BrowsingContext::DidSet in every process that holds a
+      // window of it (dom/base/StealthSessionDeclaration.h): the sandboxes of the frames take them there, once, at their
+      // birth, and no other path moves them.
+      helper.addObserver((browsingContext, topic, zone) => {
+        this.frameForBrowsingContext(browsingContext)?.setDeclaredTimezone(zone);
+      }, 'stealth-declared-timezone'),
+      helper.addObserver((browsingContext, topic, tag) => {
+        this.frameForBrowsingContext(browsingContext)?.setDeclaredLocale(tag);
+      }, 'stealth-declared-language'),
       helper.addObserver((subject, topic, eventInfo) => {
         const [type, jugglerEventId] = eventInfo.split(' ');
         const id = +(jugglerEventId ?? '0');
@@ -971,6 +980,36 @@ class Frame {
     if (!this._serializationSandbox)
       this._serializationSandbox = this._createGlobal('isolated');
     return this._serializationSandbox;
+  }
+
+  // Every sandbox of this frame's window: the worlds the client named ('caller' and 'isolated': only the main world,
+  // named '', is the window itself) and the one that serializes. A sandbox takes its zone and its Intl locale from its
+  // context once, when it is born (xpc::CreateSandboxObject), and BrowsingContext::DidSet moves the window's realm and
+  // the workers', never a sandbox: without these two the code of the client (page.evaluate) keeps reading what the
+  // context declared before the last change, where the page and navigator.language already read the new one. A new
+  // sandbox is born with the field as it is, so these two are all that is needed. The one place Cu.setSandbox*Override
+  // is called, the way remote/webdriver-bidi/modules/windowglobal/emulation.sys.mjs moves its own sandboxes.
+  _declaredSandboxes() {
+    const sandboxes = new Set();
+    for (const [name, context] of this._worldNameToContext) {
+      if (name)
+        sandboxes.add(context.contextGlobal());
+    }
+    if (this._serializationSandbox)
+      sandboxes.add(this._serializationSandbox);
+    return sandboxes;
+  }
+
+  // `zone` and `tag` are what BrowsingContext::DidSet resolved: empty means no override (the realm goes back to the
+  // process's), as null does for Cu.setSandbox*Override.
+  setDeclaredTimezone(zone) {
+    for (const sandbox of this._declaredSandboxes())
+      Cu.setSandboxTimezoneOverride(sandbox, zone || null);
+  }
+
+  setDeclaredLocale(tag) {
+    for (const sandbox of this._declaredSandboxes())
+      Cu.setSandboxLocaleOverride(sandbox, tag || null);
   }
 
   unsafeObject(objectId) {

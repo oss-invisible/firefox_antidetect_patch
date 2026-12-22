@@ -26,6 +26,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { settle } from './_turns.mjs';
 import { StrokeBirth } from '../StrokeBirth.js';
+import { withArrival } from './_arrival.mjs';
 
 const JUGGLER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = fs.readFileSync(path.join(JUGGLER, 'protocol/PageHandler.js'), 'utf8');
@@ -65,7 +66,7 @@ function handler(code) {
   const document = new Target();
   const ids = [1, 2, 3, 4, 5, 6];
   const names = ['_dispatchMouseEvent', '_sendMouseEvent', '_keepOwnEventId', '_disposeDragGestureWatcher',
-    '_watchPopupOpenedByPress', '_dropPopupWatch', '_waitForPopupOfPress', '_beginPress', '_pressAckOf',
+    '_watchPopupOpenedByPress', '_dropPopupWatch', '_waitForPopupOfPress', '_pressOnArrival', '_endPress', '_watchRollupOfPress', '_pressAckOf',
     '_holdReleaseForItsPress', '_awaitBounded'];
   const methods = names.map(name => methodText(code, name)).join(',\n');
   const make = new Function('EventWatcher', '_stealthfoxHumanize', 'setTimeout', 'clearTimeout', 'dump', 'tracePageHandler',
@@ -90,7 +91,7 @@ function handler(code) {
     _isDragging: false,
     _popupOfPress: null,
     _popupWatch: null,
-    _pressHandled: null,
+    _lastPress: null,
     _pendingEventWatchers: [],
     _pageEventSink: {},
     _pageTarget: {
@@ -126,6 +127,7 @@ function handler(code) {
       try { return await object._dispatchMouseEvent(options, null, ticket); } finally { ticket.release(); }
     })();
   };
+  withArrival(object);
   return {h: object, sent, log, timers, document, ack, command};
 }
 
@@ -148,7 +150,7 @@ test('a stroke press and release at 0, the reply not awaited: the release is not
   select.fire('popupshown');
   await release;
   assert.deepEqual(sent, ['mousedown', 'mouseup']);
-  assert.equal(h._pressHandled, null, 'the promise of the press is taken by its release');
+  assert.equal(h._lastPress, null, 'the record of the press is taken by its release');
 });
 
 test('a stroke press and release at 0 with no popup: the release waits for the ack of the press only', async () => {
@@ -212,11 +214,11 @@ test('the wait for the press is bounded at 5 s: the WARNING is printed, the rele
 
 test('negative control: the handler as it was passes the release at once, before the ack of the press', async () => {
   const old = source
-      .replace("      if (type === 'mouseup')" + String.fromCharCode(10) + "        await this._holdReleaseForItsPress();" + String.fromCharCode(10), '')
+      .replace("      if (type === 'mouseup')" + String.fromCharCode(10) + "        await this._holdReleaseForItsPress(press);" + String.fromCharCode(10), '')
       .replace("        // The right button: the mouseup, then the contextmenu",
           "        await this._waitForPopupOfPress();" + String.fromCharCode(10) + "        // The right button: the mouseup, then the contextmenu");
   assert.notEqual(old, source);
-  assert.ok(!old.includes('await this._holdReleaseForItsPress()'), 'the release holds nothing at the gate');
+  assert.ok(!old.includes('await this._holdReleaseForItsPress('), 'the release holds nothing at the gate');
   assert.ok(old.includes('await this._waitForPopupOfPress();'), 'the popup wait is back in the activation');
   const {sent, command} = handler(old);
   const press = command('mousedown', 0);

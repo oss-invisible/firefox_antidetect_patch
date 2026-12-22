@@ -89,6 +89,16 @@
   "linux_only": false
  },
  {
+  "suite": "StealthContainerLanguage",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthContainerTimezone",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthCoreOwnedDisplay",
   "windows_only": false,
   "linux_only": false
@@ -208,6 +218,11 @@
   ]
  },
  {
+  "suite": "StealthGLSampleCounts",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthGfxFeatureStatus",
   "windows_only": false,
   "linux_only": false,
@@ -290,6 +305,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthLanguageChange",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthMediaDeclaration",
   "windows_only": false,
   "linux_only": false
@@ -355,6 +375,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthProxyName",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthQuotaEstimate",
   "windows_only": false,
   "linux_only": false
@@ -395,6 +420,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthSpeechVoices",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthStackFrames",
   "windows_only": false,
   "linux_only": false
@@ -406,6 +436,11 @@
  },
  {
   "suite": "StealthSurfaceFlags",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthTRRWarm",
   "windows_only": false,
   "linux_only": false
  },
@@ -441,6 +476,11 @@
  },
  {
   "suite": "StealthWebGLParams",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthWebGLPersona",
   "windows_only": false,
   "linux_only": false
  },
@@ -517,6 +557,11 @@
  },
  {
   "suite": "TestStealthRequestTRRMode",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "TestStealthSessionClosed",
   "windows_only": false,
   "linux_only": false
  },

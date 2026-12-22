@@ -222,5 +222,5 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 3. `verify`: it must say `identical`. With `--closed <dest>=<dir>` for every closed directory it compares the whole tree; without one it says `identical` outside the closed directories and prints `<dest> not verified: no closed source given`.
 4. `hook-debt` drops the resolved debt; `shrink-budget` after logic moved ([hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md)).
 5. A folder `export` made anew has no `FOLDER.json`: write it (`product`, or `defect` with its `upstream`). Fill the hand fields of the touched `HOOKS.json` and the `Test:` line of `FEATURE.md` ([hook-04](decisions/hook-04-one-test-per-hook.md)).
-6. `check`, and `python -m pytest -q tools/tests`.
+6. `check`, right after the export. The job `rules` of `checks.yml` runs `check` and `tools/tests` on the pull request.
 7. Commit here with the same title as the source commit.
