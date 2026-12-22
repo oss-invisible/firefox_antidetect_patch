@@ -2781,16 +2781,72 @@ def check_gtest_member_init_order(proj: Project) -> list:
     return out
 
 
+# ============================================================================================ 18. real transactions given to the manager
+GIVES_TO_THE_MANAGER = re.compile(r"\bConnMgr\s*\(\s*\)\s*->\s*ProcessNewTransaction\s*\(\s*(\w+)|"
+                                  r"\bStealthConnectTargetPending\s*\(\s*gHttpHandler\s*->\s*ConnMgr\s*\(\s*\)\s*,\s*(\w+)")
+LOCAL_REQUEST_HEAD = re.compile(r"\bnsHttpRequestHead\s+\w+\s*[;,({=\[]")
+CLOSER_DECLARED = re.compile(r"\bClosedBeforeTheTestEnds\s+(\w+)")
+
+
+def gtest_given_transactions(path: str, text: str) -> tuple:
+    """(given, findings) for a gtest source: `given` counts the transactions a body gives to the real connection manager; a finding (line, name, what)
+    is one whose body declares a local nsHttpRequestHead, which the transaction holds by a weak pointer, or ends without the transaction closed:
+    neither `closes.Add(name)` on a ClosedBeforeTheTestEnds of the body nor `name->Close(`. A body is the outermost function that holds the call."""
+    c = blank_for(path, text)
+    braces = _braces(c)
+    starts = line_starts(text)
+    given, out = 0, []
+    for m in GIVES_TO_THE_MANAGER.finditer(c):
+        name = m.group(1) or m.group(2)
+        given += 1
+        k, top = _innermost(braces, m.start()), -1
+        while k >= 0:
+            if braces[k][2] == "body":
+                top = k
+            k = braces[k][4]
+        body = c[braces[top][0]:braces[top][1]] if top >= 0 else c
+        line = bisect.bisect_right(starts, m.start())
+        if LOCAL_REQUEST_HEAD.search(body):
+            out.append((line, name, "head"))
+        elif not (re.search(r"\b%s\s*->\s*Close\s*\(" % name, body)
+                  or any(re.search(r"\b%s\s*\.\s*Add\s*\(\s*%s\s*\)" % (closer, name), body) for closer in CLOSER_DECLARED.findall(body))):
+            out.append((line, name, "open"))
+    return given, out
+
+
+def check_gtest_given_transactions(proj: Project) -> list:
+    """Check 18: a gtest of ours that gives a real transaction to the connection manager keeps no local nsHttpRequestHead and ends with the
+    transaction closed: the manager and its connection hold the transaction after the body returns, and it reads its head when it reads the response."""
+    out, files, given = [], 0, 0
+    for p in _own_c_files(proj):
+        if not is_gtest_source(p):
+            continue
+        files += 1
+        n, found = gtest_given_transactions(p, proj.read(p) or "")
+        given += n
+        for line, name, what in found:
+            why = ("`%s` is given to the connection manager by a body that declares a local nsHttpRequestHead: the transaction holds its head by a weak "
+                   "pointer and can read it after the body has returned" % name) if what == "head" else (
+                   "`%s` is given to the connection manager and the body does not end with it closed: the socket thread can still work on it when the "
+                   "next test runs" % name)
+            out.append(Finding.failed(18, fail("%s:%d" % (p, line), why,
+                                               "make the head live as long as the process (a factory that owns it, not a local) and add the transaction "
+                                               "to a `ClosedBeforeTheTestEnds` of the body, or close it in the body", RULE_GTEST_WAIT)))
+    proj.stats[18] = "%d transactions given to the connection manager in %d gtest sources of ours, %d left open or with a local head" % (given, files, len(out))
+    return out
+
+
 # ============================================================================================ run
 CHECK_NAMES = {1: "hook link", 2: "rename consistency", 3: "Mozilla tokens untouched", 4: "mechanical equivalence",
                5: "restored files", 6: "our files built and unique", 7: "gtest suites", 8: "removed lines not more than the base",
                9: "binding headers exist", 10: "this from a const member", 11: "refcounted class on the stack",
                12: "no host GL read of a declared value", 13: "no host environment read in the WebGPU sources",
                14: "mirrored regions of Mozilla's code unchanged", 15: "nICEr's definitions in our units",
-               16: "no blocking wait on the main thread in our gtests", 17: "no member initializer reads a later member in our gtests"}
+               16: "no blocking wait on the main thread in our gtests", 17: "no member initializer reads a later member in our gtests",
+               18: "no real transaction left open or with a local head in our gtests"}
 
 
-def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17), tree_path: str | None = None) -> dict:
+def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18), tree_path: str | None = None) -> dict:
     res = {"findings": [], "times": {}, "equivalence": [], "mozilla_lines": None}
     for n in checks:
         t0 = time.time()
@@ -2835,6 +2891,8 @@ def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 1
             f = check_gtest_main_thread_waits(proj)
         elif n == 17:
             f = check_gtest_member_init_order(proj)
+        elif n == 18:
+            f = check_gtest_given_transactions(proj)
         else:
             f = check_gtest_suites(proj)
         res["findings"] += f
@@ -2894,7 +2952,7 @@ def main(argv=None) -> int:
     ap.add_argument("--series", type=Path, default=ROOT, help="the series repository whose HOOKS.json and MANIFEST.json to read")
     ap.add_argument("--folder", action="append", default=[], help="only the files of this series folder (repeatable)")
     ap.add_argument("--tree", help="a full checkout: also run its build/stealth_check_build_files.py (check 6)")
-    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13,14,15,16,17", help="which checks, e.g. 1,3 (8 is only run when asked for)")
+    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13,14,15,16,17,18", help="which checks, e.g. 1,3 (8 is only run when asked for)")
     ap.add_argument("--json", type=Path, help="write the findings, the Mozilla lines and the per-file classes here")
     a = ap.parse_args(argv)
     if not a.source:
