@@ -24,6 +24,7 @@ working tree, so no line-ending conversion, and the source repository is not wri
 
     python tools/backport_replay.py report --source <repo> --tag <tag> --folder <folder>
     python tools/backport_replay.py check  --source <repo> [--tag <tag>] [--folder <folder>]   the folders against the replay
+        (without --folder: also every Mozilla-commit backport against the tag, red when the tag already holds it)
     python tools/backport_replay.py expect --source <repo> --tag <tag> --folder <folder> --out <dir>
     python tools/backport_replay.py record --source <repo> --tag <tag> --folder <folder>       vendored and contained_in
     python tools/backport_replay.py apply  --source <repo> --tag <tag> --folder <folder> --branch <branch>
@@ -960,6 +961,11 @@ def main(argv=None) -> int:
         if a.command == "check":
             folders = [a.folder] if a.folder else backport_folders()
             found = check_folders(a.source, tag, folders)
+            if not a.folder:
+                # The other kind of backport, a commit of Mozilla's own repository: red the day the tag already holds it.
+                # Imported here: engine.py imports this module at its top.
+                import engine
+                found += engine.backport_in_tag_problems(a.source, tag)
             for p in found:
                 print(p)
             if not found:
