@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cargo_oracles  # noqa: E402
 import gate_legs  # noqa: E402
+import test_every_download_of_the_gate_has_a_limit_and_a_second_try as download_rule  # noqa: E402
 import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
 
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -155,7 +156,7 @@ def cases() -> list:
         and gate["jobs"]["wrapper-e2e"].get("env", {}).get("AB_NETWORK_PART") == "${{ matrix.part }}")
     done = gate["jobs"]["wrapper-e2e-complete"]["steps"]
     joins = [s for s in done if "ci_ab_network.py ab-join --candidate" in str(s.get("run", ""))]
-    fetched = sorted(str((s.get("with") or {}).get("pattern")) for s in done if "download-artifact" in str(s.get("uses", "")))
+    fetched = sorted(str((s.get("with") or {}).get("pattern")) for s in done if "download-artifact" in str(s.get("uses", "")) and not download_rule.is_second_attempt(s))
     add("gate legs: the job of the verdict joins the parts of the network oracle on both systems, red when a system has none, even after another red step",
         len(joins) == 1 and joins[0].get("if") == "${{ always() }}" and not joins[0].get("continue-on-error")
         and "for os in linux windows; do" in joins[0]["run"] and 'red=1; continue' in joins[0]["run"] and 'exit "$red"' in joins[0]["run"]
@@ -397,7 +398,7 @@ def ci03_cases() -> list:
         steps = job["steps"]
         need = job.get("needs")
         need = [need] if isinstance(need, str) else list(need or [])
-        fetch = [i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("actions/download-artifact") and (s.get("with") or {}).get("name") == artifact]
+        fetch = [i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("actions/download-artifact") and (s.get("with") or {}).get("name") == artifact and not download_rule.is_second_attempt(s)]
         lock = [i for i, s in enumerate(steps) if str(s.get("run", "")).strip() == LOCK_INSTALL]
         wheels = [i for i, s in enumerate(steps) if WHEELS_INSTALL in str(s.get("run", ""))]
         pips = [l.strip() for s in steps for l in str(s.get("run", "")).splitlines() if re.search(r"\bpip3?\s+install\b", l) and not l.strip().startswith("#")]
@@ -468,7 +469,7 @@ def ci03_cases() -> list:
     e2e_steps = e2e["steps"]
     names = [s.get("name", "") for s in e2e_steps]
     cond = "env.STOCK_FIREFOX == '1' || matrix.suite == 'wrapper.e2e.fakeweb' || (matrix.suite == 'wrapper.e2e.ab_host' && matrix.os == 'windows')"
-    fetch = [i for i, s in enumerate(e2e_steps) if (s.get("with") or {}).get("name") == "playwright-firefox-${{ matrix.os }}"]
+    fetch = [i for i, s in enumerate(e2e_steps) if (s.get("with") or {}).get("name") == "playwright-firefox-${{ matrix.os }}" and not download_rule.is_second_attempt(s)]
     inst = [i for i, s in enumerate(e2e_steps) if re.search(r"\bplaywright install firefox\b", str(s.get("run", "")))]
     suite = names.index(SUITE_STEP)
     install_run = str(e2e_steps[inst[0]].get("run", "")) if len(inst) == 1 else ""
@@ -512,7 +513,7 @@ def ci03_cases() -> list:
     add("ci-03 gate.yml: the step before the install reads the row's stock_firefox into STOCK_FIREFOX (every row of the twin says it in the wrapper's list: the legs of .dnd and .intersection get Playwright's Firefox from it alone)",
         len(flag_step) == 1 and "stock_firefox" in str(flag_step[0].get("run", "")) and "STOCK_FIREFOX" in str(flag_step[0].get("run", ""))
         and names.index(flag_step[0]["name"]) < fetch[0])
-    retail = [s for s in e2e_steps if str(s.get("name", "")).startswith("Retail Firefox reference")]
+    retail = [s for s in e2e_steps if str(s.get("name", "")).startswith("Retail Firefox reference") and not download_rule.is_second_attempt(s)]
     retail_run = "\n".join(str(s.get("run", "")) for s in retail)
     # only the rows whose tests read INVPW_RETAIL_FIREFOX: the stock twin's .select, .tooltip and .bodies (tests/_retail_reference.py), wrapper.e2e.doh and wrapper.e2e.doh_native (their tests call retail_executable()), the Windows leg of wrapper.e2e.compositing (its test compares the host's text and WebGL bytes with the retail Firefox on the same runner), wrapper.e2e.suite.windows.6 (the wrapper's list runs the same test file there) and the dual-stack rows (the wrapper's scripts/dualstack_probe.py retail-env); dnd and intersection use Playwright's own Firefox (stock_firefox)
     only_twin = "matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies'"
@@ -521,7 +522,7 @@ def ci03_cases() -> list:
 
     def retail_condition_binds(steps):
         # every "Retail Firefox reference" step has exactly retail_if, and ONE step writes DUALSTACK=1, with exactly dual_if, before the first retail step and before the suite
-        rt = [i for i, st in enumerate(steps) if str(st.get("name", "")).startswith("Retail Firefox reference")]
+        rt = [i for i, st in enumerate(steps) if str(st.get("name", "")).startswith("Retail Firefox reference") and not download_rule.is_second_attempt(st)]
         dual = [i for i, st in enumerate(steps) if 'echo "DUALSTACK=1"' in str(st.get("run", ""))]
         suite_at = [i for i, st in enumerate(steps) if st.get("name") == SUITE_STEP]
         return (bool(rt) and all(steps[i].get("if") == retail_if for i in rt) and len(dual) == 1 and steps[dual[0]].get("if") == dual_if
@@ -532,7 +533,7 @@ def ci03_cases() -> list:
     r_verify = [s for s in retail if "retail_ref.py verify" in str(s.get("run", ""))]
     add("ci-03 gate.yml: the stock twin legs of the rows that read it (.select, .tooltip and .bodies), the legs of wrapper.e2e.doh and wrapper.e2e.doh_native, the Windows leg of wrapper.e2e.compositing, the leg of wrapper.e2e.suite.windows.6 and the dual-stack legs, and only they, get the retail Firefox reference before the suite as an artifact of the run's py-deps-gate job, verified again by "
         "retail_ref.py verify (red as \"reference unavailable\", no continue-on-error, no skip), with INVPW_RETAIL_FIREFOX; the leg reads no archive and gate.yml has no actions/cache",
-        len(retail) == 4 and all(s.get("if") == retail_if for s in retail) and all(not s.get("continue-on-error") for s in retail)
+        len(retail) == 4 and all(s.get("if") == retail_if for s in retail) and all(not s.get("continue-on-error") for s in retail if "download-artifact" not in str(s.get("uses", ""))) and not download_rule.problems(gate)
         and names.index(retail[-1]["name"]) < suite and "actions/cache" not in gate_text and "archive.mozilla.org" not in gate_text
         and "py-deps-gate" in e2e["needs"]
         and len(r_down) == 1 and r_down[0]["with"]["name"] == "${{ needs.py-deps-gate.outputs.retail_artifact_prefix }}-${{ matrix.os }}"

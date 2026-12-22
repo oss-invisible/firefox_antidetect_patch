@@ -290,6 +290,7 @@ jobs:
       - name: Download asset
         id: download_1
         timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         if: inputs.release_tag == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -347,6 +348,7 @@ jobs:
       - name: The wheelhouse of the run's py-deps-gate job
         id: download_2
         timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         # THE PYTHON PACKAGES, from the run's wheelhouse and nothing else (ci-03, job py-deps-gate): the Playwright driver (no bundled browser: we override
         # executable_path) at the version the wrapper's pin names, the lab's PKI (cryptography), and every dependency of the wrapper and of the core, each with the
@@ -370,6 +372,7 @@ jobs:
       - name: The Linux packages (the run's linux-deps-gate job, no mirror)
         id: download_3
         timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         if: matrix.kind == 'linux'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -442,6 +445,7 @@ jobs:
           run-id: ${{ inputs.build_run_id }}
           github-token: ${{ inputs.build_run_id != github.run_id && github.token || '' }}
       - name: The series commit the build recorded (second attempt)
+        # continue-on-error: an optional download (a build from before the artifact existed has none; the next step falls back to the head_sha of its run).
         continue-on-error: true
         timeout-minutes: 5
         if: inputs.release_tag == '' && steps.download_4.outcome == 'failure'
@@ -792,6 +796,7 @@ jobs:
       - name: THE CORE'S TEST ENVIRONMENT - the wheelhouse of the run's py-deps-gate-core job
         id: download_5
         timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -1327,6 +1332,7 @@ jobs:
       - name: Download asset
         id: download_6
         timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         if: inputs.release_tag == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -1414,6 +1420,7 @@ jobs:
       - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
         id: download_7
         timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         if: matrix.kind == 'linux'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -1484,6 +1491,7 @@ jobs:
       - name: The wheelhouse of the run's py-deps-gate job
         id: download_8
         timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -1616,6 +1624,7 @@ jobs:
       - name: Playwright's own Firefox archives (the run's playwright-firefox job, checked against the pin)
         id: download_9
         timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         if: env.STOCK_FIREFOX == '1' || matrix.suite == 'wrapper.e2e.fakeweb' || (matrix.suite == 'wrapper.e2e.ab_host' && matrix.os == 'windows')
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -1770,6 +1779,7 @@ jobs:
       - name: Retail Firefox reference - the house of the run's py-deps-gate job
         id: download_10
         timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -2238,6 +2248,7 @@ jobs:
       - name: Every verdict of the run
         id: download_11
         timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -2263,6 +2274,7 @@ jobs:
       - name: The parts of the network oracle (Linux)
         id: download_12
         timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         if: ${{ always() }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -2279,6 +2291,7 @@ jobs:
       - name: The parts of the network oracle (Windows)
         id: download_13
         timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         if: ${{ always() }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -2345,6 +2358,7 @@ jobs:
       - name: Every leg's dump
         id: download_14
         timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
