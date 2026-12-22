@@ -142,12 +142,27 @@ def cases() -> list:
         and str(gate["jobs"]["wrapper-e2e"].get("timeout-minutes", "")).replace(" ", "") == "${{matrix.timeout||25}}")
     oracle_rows = [r for r in gate_legs.legs(gate) if r.get("suite") in ORACLES]
     add("gate legs: the oracles' legs have more than the default 25 minutes, and the job reads its budget from the leg",
-        len(oracle_rows) == 2 * len(ORACLES) and all(int(r.get("timeout", 0)) > 25 for r in oracle_rows)
+        len(oracle_rows) == 2 * len(ORACLES) + 4 and all(int(r.get("timeout", 0)) > 25 for r in oracle_rows)
         and str(gate["jobs"]["wrapper-e2e"].get("timeout-minutes", "")).replace(" ", "") == "${{matrix.timeout||25}}")
     # the network legs: the test's guard with a candidate (3285 s, the measured run plus 25%) and the job's own steps fit with room for a slow runner (runs 45121964904, 45153612447)
     net_rows = [r for r in gate_legs.legs(gate) if r.get("suite") == "wrapper.e2e.ab_network"]
     add("gate legs: the network oracle's legs have 75 minutes (its guard of 3285 s with a candidate and the job's steps)",
-        len(net_rows) == 2 and all(int(r.get("timeout", 0)) == 75 for r in net_rows))
+        len(net_rows) == 6 and all(int(r.get("timeout", 0)) == 75 for r in net_rows))
+    # the parts of the network oracle: the three of each system, and one job puts them together and judges them
+    add("gate legs: the network oracle runs the parts 1/3, 2/3 and 3/3 on each system, parts 2 and 3 with a suffix of their own",
+        sorted((r.get("os"), r.get("part"), r.get("suffix", "")) for r in net_rows)
+        == sorted((o, "%d/3" % i, "" if i == 1 else "-part%d" % i) for o in ("linux", "windows") for i in (1, 2, 3))
+        and gate["jobs"]["wrapper-e2e"].get("env", {}).get("AB_NETWORK_PART") == "${{ matrix.part }}")
+    done = gate["jobs"]["wrapper-e2e-complete"]["steps"]
+    joins = [s for s in done if "ci_ab_network.py ab-join --candidate" in str(s.get("run", ""))]
+    fetched = sorted(str((s.get("with") or {}).get("pattern")) for s in done if "download-artifact" in str(s.get("uses", "")))
+    add("gate legs: the job of the verdict joins the parts of the network oracle on both systems, red when a system has none, even after another red step",
+        len(joins) == 1 and joins[0].get("if") == "${{ always() }}" and not joins[0].get("continue-on-error")
+        and "for os in linux windows; do" in joins[0]["run"] and 'red=1; continue' in joins[0]["run"] and 'exit "$red"' in joins[0]["run"]
+        and fetched == ["result-*", "wrapper.e2e.ab_network*-linux", "wrapper.e2e.ab_network*-windows"])
+    kept = [s for s in gate["jobs"]["wrapper-e2e"]["steps"] if str((s.get("with") or {}).get("name", "")).endswith("-${{ matrix.os }}") and (s.get("with") or {}).get("path") == "result"]
+    add("gate legs: only the first part's junit is kept as result-*: one suite has one verdict",
+        bool(kept) and all(str(s["with"]["name"]).startswith("${{ matrix.suffix && 'part-result' || 'result' }}-") for s in kept))
     # the host oracle's laboratory on Windows: the location service of the runner is turned on before the suite (run 45153612447: off and denied, the stock control stood still)
     location = [i for i, s in enumerate(steps) if s.get("name") == "Turn on the Windows location service of the runner (the laboratory of the geolocation step)"]
     loc_run = steps[location[0]].get("run", "") if location else ""

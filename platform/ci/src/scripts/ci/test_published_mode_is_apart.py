@@ -76,7 +76,9 @@ STEPS_BEFORE = {
     "package-ab.yml": {"package-ab": 16},
     "hook-tests-judge.yml": {"judge": 17},
 }
-ADDED_FOR_THE_CANDIDATE = {"gate.yml": {"gate": 1}}  # the `invisible_core seal` line, which sat at the end of the step that installs the core under test (see the file)
+# gate: the `invisible_core seal` line, which sat at the end of the step that installs the core under test (see the file). wrapper-e2e-complete: the four steps of the verdict
+# of the network oracle that runs in parts (two downloads, the join, what it kept), which run in both modes
+ADDED_FOR_THE_CANDIDATE = {"gate.yml": {"gate": 1, "wrapper-e2e-complete": 4}}
 CALLED = {("gate.yml", "xpcshell"): "xpcshell.yml", ("gate.yml", "package-ab"): "package-ab.yml"}
 
 
