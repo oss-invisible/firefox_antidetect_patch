@@ -788,7 +788,7 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
     bool mTheDoHServer;
     Told mAnswer;
   };
-  constexpr size_t kRowsOfTheTable = 470;
+  constexpr size_t kRowsOfTheTable = 484;
   // BEGIN-TABLE(the name goes to the proxy)
   // clang-format off
   static constexpr Row kTable[] = {
@@ -1279,6 +1279,23 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"http,v4,,", true, Told::kMalformed},
       {"socks5,v4,v6:2001:db8::1,", false, Told::kMalformed},
       {"socks5,v4,v6:2001:db8::1,", true, Told::kMalformed},
+      // The DoH of the road did not answer (doh-none): a road that takes both
+      // forms is told the name; SOCKS4, a road with no name form, the direct
+      // line and the DoH server answer as without the token.
+      {"socks5,name,address,v4,doh-none", false, Told::kTheName},
+      {"socks5,name,address,v4,doh-none", true, Told::kNotTheName},
+      {"socks5,name,address,v6:2001:db8::1,doh-none", false, Told::kTheName},
+      {"socks5,name,address,v6:2001:db8::1,doh-none", true, Told::kTheName},
+      {"http,name,address,v4,doh-none", false, Told::kTheName},
+      {"http,name,address,v4,doh-none", true, Told::kNotTheName},
+      {"socks4,name,address,v4,doh-none", false, Told::kNotTheName},
+      {"socks4,name,address,v4,doh-none", true, Told::kNotTheName},
+      {"socks5,address,v4,doh-none", false, Told::kNotTheName},
+      {"socks5,address,v4,doh-none", true, Told::kNotTheName},
+      {"http,address,v4,doh-none", false, Told::kNotTheName},
+      {"http,address,v4,doh-none", true, Told::kNotTheName},
+      {"name,address,v4,doh-none", false, Told::kNotTheName},
+      {"name,address,v4,doh-none", true, Told::kNotTheName},
   };
   // clang-format on
   // END-TABLE(the name goes to the proxy)
