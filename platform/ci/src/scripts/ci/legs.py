@@ -46,7 +46,7 @@ class Leg:
 # One runner type for both legs: they compile the same tree with the same toolchains and need the same machine. The premium family (AMD Ryzen 9 7950X3D, 120 GB of RAM):
 # config/github_runner_labels.yml of github.com/ubicloud/ubicloud, line 40, says 30 vCPU, storage_size_gib 400 and the image github-ubuntu-2404 for this label; `ubicloud-premium-30`
 # is an alias of it (line 30) that follows the default image, and the `-ubuntu-2404` suffix fixes it; the processor and the memory are on ubicloud.com/docs/about/pricing.md.
-RUNNER = "ubicloud-premium-30-ubuntu-2404"
+RUNNER = "ubicloud-standard-30-ubuntu-2404"
 
 LEGS = (
     Leg("linux-x86_64", RUNNER, "linux", "x86_64-unknown-linux-gnu",
