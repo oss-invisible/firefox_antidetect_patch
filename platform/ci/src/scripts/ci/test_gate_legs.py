@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cargo_oracles  # noqa: E402
 import gate_legs  # noqa: E402
+from zip_fixture import zipped  # noqa: E402
 import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
 
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -298,11 +299,9 @@ def _fake_house(tmp: Path, core_commit: str, wrapper_commit: str, drift: str = "
         files = {"%s/__init__.py" % dist: ("VERSION = 1\n" * 3).encode()}
         record = "".join("%s,sha256=%s,%d\n" % (n, hashlib.sha256(b).hexdigest(), len(b)) for n, b in sorted(files.items()))
         wheel = house / ("%s-1.0-py3-none-any.whl" % dist)
-        with zipfile.ZipFile(wheel, "w") as z:
-            for n, b in files.items():
-                z.writestr(n, b)
-            z.writestr("%s-1.0.dist-info/METADATA" % dist, "Metadata-Version: 2.1\nName: %s\nVersion: 1.0\n" % dist.replace("_", "-"))
-            z.writestr("%s-1.0.dist-info/RECORD" % dist, record + "%s-1.0.dist-info/RECORD,,\n" % dist)
+        wheel.write_bytes(zipped({**files,
+                                  "%s-1.0.dist-info/METADATA" % dist: "Metadata-Version: 2.1\nName: %s\nVersion: 1.0\n" % dist.replace("_", "-"),
+                                  "%s-1.0.dist-info/RECORD" % dist: record + "%s-1.0.dist-info/RECORD,,\n" % dist}))
         refs[kind] = {"dist": dist, "wheel": wheel.name, "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(), "commit": commit, "extras": ""}
         # the installation: the files, and a dist-info whose RECORD has the wheel's lines (and more, as pip writes them)
         for n, b in files.items():

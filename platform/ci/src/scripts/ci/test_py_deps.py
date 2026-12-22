@@ -22,6 +22,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import py_deps as pd  # noqa: E402
 import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
+from zip_fixture import zipped  # noqa: E402
 
 WORKFLOW = HERE.parent.parent / ".github" / "workflows" / "py-deps.yml"
 MISS = "steps.restore.outputs.cache-hit != 'true'"
@@ -454,12 +455,11 @@ def cases() -> list:
             len(steps) == 3 and [steps[0][n + 1] for n, a in enumerate(steps[0]) if a == "--find-links"] == [str(house)]
             and [steps[1][n + 1] for n, a in enumerate(steps[1]) if a == "--find-links"] == [str(house / "published")])
 
-    # ── the proof of a layer with REAL pip and real wheels (built here with zipfile): two wheels of one name and version with different bytes, the one built from a ref in the
+    # ── the proof of a layer with REAL pip and real wheels (built here): two wheels of one name and version with different bytes, the one built from a ref in the
     # root and the published one in published/. pip does not choose between them by the hash a lock names, so a single call over both folders is red when the root is read first;
     # the three steps are green in both orders, red on a lock that names neither file, and red (pip check) on a layer that requires what the gate lock does not provide.
     import hashlib
     import subprocess
-    import zipfile
 
     def tiny_wheel(folder, name, which, requires=()):
         folder.mkdir(parents=True, exist_ok=True)
@@ -468,9 +468,7 @@ def cases() -> list:
                  "%s-1.0.dist-info/METADATA" % name: "Metadata-Version: 2.1\nName: %s\nVersion: 1.0\n%s" % (name, "".join("Requires-Dist: %s\n" % r for r in requires)),
                  "%s-1.0.dist-info/WHEEL" % name: "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
         files["%s-1.0.dist-info/RECORD" % name] = "".join("%s,,\n" % n for n in files) + "%s-1.0.dist-info/RECORD,,\n" % name
-        with zipfile.ZipFile(path, "w") as z:
-            for n, text in files.items():
-                z.writestr(n, text)
+        path.write_bytes(zipped(files))
         return path
 
     def sha(path):

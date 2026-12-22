@@ -25,6 +25,7 @@ import ab_package  # noqa: E402
 import lavapipe_build  # noqa: E402
 import published_release  # noqa: E402
 import py_junit  # noqa: E402
+from zip_fixture import zipped  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 ELF = b"\x7fELF" + b"\x02\x01\x01" + b"\0" * 40
@@ -94,9 +95,7 @@ def make_tgz(path, files):
 
 
 def make_zip(path, files):
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for name, data in files.items():
-            zf.writestr(name, data)
+    Path(path).write_bytes(zipped(files, zipfile.ZIP_DEFLATED))
 
 
 def package(ja=None, **changes):
