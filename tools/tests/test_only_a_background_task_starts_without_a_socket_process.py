@@ -4,30 +4,51 @@ The preference belongs to toolkit's background-task defaults, which Firefox
 reads only in a background task: a browser with the same line would do its
 networking in the parent process.
 """
+import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+import folders  # noqa: E402
+
 TASK_DEFAULTS = "toolkit/components/backgroundtasks/defaults/backgroundtasks.js"
 LINE = 'pref("network.process.enabled", false);'
 
 
-def _added_lines():
-    """(file of Firefox, line) for every line the series adds to it."""
-    for patch in ROOT.glob("*/*/hooks.patch"):
+def _added_lines(root):
+    """(file of Firefox, line) for every line the series' folders add to it, at whatever depth a folder sits."""
+    for folder in folders.series_folders(root):
+        patch = root / folder / "hooks.patch"
         target = None
-        for line in patch.read_text(encoding="utf-8").splitlines():
-            if line.startswith("+++ b/"):
-                target = line[6:]
-            elif line.startswith("+"):
-                yield target, line[1:]
-    for source in ROOT.glob("*/*/src/**/*"):
-        if source.is_file():
-            relative = source.relative_to(ROOT).parts
-            target = "/".join(relative[relative.index("src") + 1:])
-            for line in source.read_text(encoding="utf-8", errors="replace").splitlines():
-                yield target, line
+        if patch.is_file():
+            for line in patch.read_text(encoding="utf-8").splitlines():
+                if line.startswith("+++ b/"):
+                    target = line[6:]
+                elif line.startswith("+"):
+                    yield target, line[1:]
+        sources = root / folder / "src"
+        for source in sorted(sources.rglob("*")):
+            if source.is_file():
+                target = source.relative_to(sources).as_posix()
+                for line in source.read_text(encoding="utf-8", errors="replace").splitlines():
+                    yield target, line
+
+
+def _turned_off_in(root):
+    return [target for target, line in _added_lines(root) if LINE in line]
 
 
 def test_only_the_background_task_defaults_turn_the_socket_process_off():
-    found = [target for target, line in _added_lines() if "network.process.enabled" in line and LINE in line]
+    found = _turned_off_in(ROOT)
     assert found == [TASK_DEFAULTS], found
+
+
+@pytest.mark.parametrize("folder", ["group/folder", "group/topic/folder"])
+def test_a_second_place_is_seen_in_a_folder_of_any_depth(tmp_path, folder):
+    (tmp_path / "SERIES").write_text(folder + "\n", encoding="utf-8")
+    (tmp_path / folder / "src" / "dom").mkdir(parents=True)
+    (tmp_path / folder / "src" / "dom" / "StealthX.js").write_text(LINE + "\n", encoding="utf-8")
+    (tmp_path / folder / "hooks.patch").write_text("+++ b/modules/libpref/init/all.js\n+" + LINE + "\n", encoding="utf-8")
+    assert _turned_off_in(tmp_path) == ["modules/libpref/init/all.js", "dom/StealthX.js"]
