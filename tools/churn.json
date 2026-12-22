@@ -2946,6 +2946,14 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/js-surface/opfs-names|dom/fs/shared/FileSystemHelpers.cpp||cad7efc43fa6",
+   "folder": "fingerprint/js-surface/opfs-names",
+   "file": "dom/fs/shared/FileSystemHelpers.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/js-surface/stack-frames|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [|38dc00080f01",
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "dom/base/test/gtest/moz.build",
