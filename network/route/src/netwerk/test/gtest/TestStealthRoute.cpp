@@ -1520,17 +1520,17 @@ TEST(StealthRoute, ANameOnARoadWhoseDoHDidNotAnswerIsHeldByNothingAndTheProxyIsS
   }
 }
 
-// The token changes the route of a name only where the road sends the name. A road that accepts the address, or an HTTP road that is held on
-// every road and whose proxy is sent the address, keeps its route; the destinations other than a name keep theirs on every road. The control is
-// the names-only road of the test above.
+// The token changes the route of a name only where the road has a name form. A road with no name form, whose proxy is sent the address, keeps
+// its route, and so does SOCKS4; the destinations other than a name keep their wait and their proxy on every road. The control is the
+// names-only road of the test above.
 TEST(StealthRoute, TheTokenChangesNothingWhereTheRoadSendsTheAddressAndNothingForOtherDestinations)
 {
   struct Pair {
     const char* mWith;
     const char* mWithout;
   };
-  for (const Pair& pair : {Pair{"0=http,name,address,port80,v4,doh-none", "0=http,name,address,port80,v4"},
-                           Pair{"0=socks5,name,address,port80,v4,doh-none", "0=socks5,name,address,port80,v4"},
+  for (const Pair& pair : {Pair{"0=http,address,port80,v4,doh-none", "0=http,address,port80,v4"},
+                           Pair{"0=socks5,address,port80,v4,doh-none", "0=socks5,address,port80,v4"},
                            Pair{"0=socks4,name,v4,doh-none", "0=socks4,name,v4"}}) {
     const mozilla::Maybe<StealthRoad> with = StealthTestRoadOf(pair.mWith, 0);
     const mozilla::Maybe<StealthRoad> without = StealthTestRoadOf(pair.mWithout, 0);
@@ -1553,4 +1553,53 @@ TEST(StealthRoute, TheTokenChangesNothingWhereTheRoadSendsTheAddressAndNothingFo
   EXPECT_FALSE(StealthRouteFor(*names, StealthRouteDestination::kTheDoHServer).mHoldForLookup);
   EXPECT_TRUE(StealthRouteFor(*names, StealthRouteDestination::kTheDoHServer).mNameToProxy)
       << "the DoH server of a names-only road is still named: the token says nothing of it";
+}
+
+// A road that accepts the name and the address sends the address while its DoH answers. With the token the address would come from a lookup
+// that never answers, so the road has the name alone: a name is routed as on the names-only road with the token, for every kind of proxy that
+// sends names and both families. The DoH server is sent its bootstrap literal as before, which waits for no lookup. The control is the same
+// road with no token.
+TEST(StealthRoute, ARoadThatTakesBothFormsAndWhoseDoHDidNotAnswerHasTheNameAlone)
+{
+  struct Case {
+    const char* mWhat;
+    const char* mBothWith;
+    const char* mBothWithout;
+    const char* mNamesWith;
+  };
+  for (const Case& c :
+       {Case{"http, v4", "0=http,name,address,v4,doh-none", "0=http,name,address,v4", "0=http,name,v4,doh-none"},
+        Case{"http, v4 and v6", "0=http,name,address,v4,v6:2001:db8::1,doh-none", "0=http,name,address,v4,v6:2001:db8::1",
+             "0=http,name,v4,v6:2001:db8::1,doh-none"},
+        Case{"socks5, v4", "0=socks5,name,address,v4,udp,doh-none", "0=socks5,name,address,v4,udp", "0=socks5,name,v4,udp,doh-none"},
+        Case{"socks5, v6 only", "0=socks5,name,address,v6:2001:db8::1,doh-none", "0=socks5,name,address,v6:2001:db8::1",
+             "0=socks5,name,v6:2001:db8::1,doh-none"}}) {
+    const mozilla::Maybe<StealthRoad> with = StealthTestRoadOf(c.mBothWith, 0);
+    const mozilla::Maybe<StealthRoad> without = StealthTestRoadOf(c.mBothWithout, 0);
+    const mozilla::Maybe<StealthRoad> names = StealthTestRoadOf(c.mNamesWith, 0);
+    ASSERT_TRUE(with.isSome() && without.isSome() && names.isSome()) << c.mWhat;
+
+    const StealthRoute control = StealthRouteFor(*without, StealthRouteDestination::kName);
+    EXPECT_FALSE(control.mNameToProxy) << c.mWhat << ": the control, with no token, is sent the address";
+    EXPECT_TRUE(control.mAddressV4 || control.mAddressV6) << c.mWhat;
+
+    const StealthRoute route = StealthRouteFor(*with, StealthRouteDestination::kName);
+    const StealthRoute asNames = StealthRouteFor(*names, StealthRouteDestination::kName);
+    EXPECT_TRUE(route.mNameToProxy) << c.mWhat << ": the proxy is told the name";
+    EXPECT_FALSE(route.mAddressV4) << c.mWhat << ": no address of either family";
+    EXPECT_FALSE(route.mAddressV6) << c.mWhat;
+    EXPECT_FALSE(route.mHoldForLookup) << c.mWhat << ": nothing waits for a lookup of ours";
+    EXPECT_FALSE(route.mBrowserResolvesTheOrigin) << c.mWhat;
+    EXPECT_EQ(route.mNameToProxy, asNames.mNameToProxy) << c.mWhat;
+    EXPECT_EQ(route.mHoldForLookup, asNames.mHoldForLookup) << c.mWhat;
+    EXPECT_EQ(route.mBrowserResolvesTheOrigin, asNames.mBrowserResolvesTheOrigin) << c.mWhat;
+    EXPECT_EQ(route.mResolver, asNames.mResolver) << c.mWhat;
+    EXPECT_EQ(route.mFamilyV4, control.mFamilyV4) << c.mWhat;
+    EXPECT_EQ(route.mFamilyV6, control.mFamilyV6) << c.mWhat;
+    EXPECT_EQ(route.mUdp, control.mUdp) << c.mWhat;
+
+    EXPECT_EQ(StealthRouteFor(*with, StealthRouteDestination::kTheDoHServer).mNameToProxy,
+              StealthRouteFor(*without, StealthRouteDestination::kTheDoHServer).mNameToProxy)
+        << c.mWhat << ": the DoH server is reached as before";
+  }
 }
