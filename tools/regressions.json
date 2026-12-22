@@ -1877,35 +1877,13 @@
   "added": "2026-12-22"
  },
  {
-  "test": "tools/tests/test_only_a_background_task_starts_without_a_socket_process.py::test_a_second_place_is_seen_in_a_folder_of_any_depth",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the background task that sends the shutdown ping started a socket process, which the task of retail Firefox does not",
-  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
-  "added": "2026-12-22"
- },
- {
-  "test": "tools/tests/test_only_a_background_task_starts_without_a_socket_process.py::test_every_form_of_the_declaration_is_seen",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the background task that sends the shutdown ping started a socket process, which the task of retail Firefox does not",
-  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
-  "added": "2026-12-22"
- },
- {
   "test": "tools/tests/test_hook_contract.py::test_c10_a_preference_declaration_is_mozillas_own_call",
   "os": [
    "linux",
    "windows"
   ],
   "defect": "the hook contract refused a preference declared with Mozilla's own call in a file of default preferences, the only place the background task's socket process can be turned off",
-  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
+  "fix": "oss-invisible/firefox_antidetect_patch@44ad21e53874f7dd32d3961c0a27ae3fb9b8eec2",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-22"
  },
