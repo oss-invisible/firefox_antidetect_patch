@@ -26,6 +26,7 @@ SOURCES += ["TestStealthHandshakeDonePriority.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthTunnelSpeculation.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthTunnelTimings.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthTRRWarm.cpp"]  # STEALTH-HOOK(network/doh)
+SOURCES += ["TestStealthProxyAuthRetry.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthSessionClosed.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthRoute.cpp"]  # STEALTH-HOOK(network/route)
 
