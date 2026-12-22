@@ -1535,6 +1535,31 @@ function appendExtraHTTPHeaders(httpChannel, headers) {
     httpChannel.setRequestHeader(header.name, header.value, false /* merge */);
 }
 
+// Gecko folds the lines of a repeated header into one value ("a, b"). The client is given the lines as they arrived,
+// which the channel keeps beside the folded values. Where the two disagree (a 304 has updated a cached response, or the
+// browser set the header itself) the folded value is the one in force, and it is the one reported.
+function receivedHeaders(httpChannel) {
+  const collect = rows => ({visitHeader: (name, value) => rows.push({name, value})});
+  const inForce = [];
+  httpChannel.visitResponseHeaders(collect(inForce));
+  const received = [];
+  httpChannel.visitOriginalResponseHeaders(collect(received));
+
+  const asReceived = new Set();
+  for (const {name, value} of inForce) {
+    const lower = name.toLowerCase();
+    const lines = received.filter(line => line.name.toLowerCase() === lower).map(line => line.value);
+    const separator = ['set-cookie', 'www-authenticate', 'proxy-authenticate'].includes(lower) ? '\n' : ', ';
+    // A header that takes one value only keeps the first line.
+    if (lines.length && (value === lines[0] || value === lines.join(separator)))
+      asReceived.add(lower);
+  }
+  return [
+    ...received.filter(line => asReceived.has(line.name.toLowerCase())),
+    ...inForce.filter(header => !asReceived.has(header.name.toLowerCase())),
+  ];
+}
+
 function responseHead(httpChannel, opt_statusCode, opt_statusText) {
   const headers = [];
   let status = opt_statusCode || 0;
@@ -1542,9 +1567,7 @@ function responseHead(httpChannel, opt_statusCode, opt_statusText) {
   try {
     status = httpChannel.responseStatus;
     statusText = httpChannel.responseStatusText;
-    httpChannel.visitResponseHeaders({
-      visitHeader: (name, value) => headers.push({name, value}),
-    });
+    headers.push(...receivedHeaders(httpChannel));
   } catch (e) {
     // Response headers, status and/or statusText are not available
     // when redirect did not actually hit the network.
