@@ -174,7 +174,7 @@ index a3e7384515b976681d9e12318cbc1156415a9a50..58ff528d032b9da7fd40c0031e06a306
    /**
     * see https://html.spec.whatwg.org/#user-navigation-involvement
 diff --git a/netwerk/ipc/DocumentLoadListener.cpp b/netwerk/ipc/DocumentLoadListener.cpp
-index 10b16322a4a55f7c5d4459489a70347ee1debc4f..75549cdd5fd5a17c645174ed7154f0543dff3bbb 100644
+index 10b16322a4a55f7c5d4459489a70347ee1debc4f..96f8e3008614c671f5782042d5f2a8a9e0d6352a 100644
 --- a/netwerk/ipc/DocumentLoadListener.cpp
 +++ b/netwerk/ipc/DocumentLoadListener.cpp
 @@ -88,6 +88,8 @@
@@ -202,3 +202,11 @@ index 10b16322a4a55f7c5d4459489a70347ee1debc4f..75549cdd5fd5a17c645174ed7154f054
    MOZ_DIAGNOSTIC_ASSERT(aIsNewTab || aContext->IsOwnedByProcess(
                                           GetContentProcessId(mContentParent)),
                          "not owned by creator process anymore?");
+@@ -2937,6 +2941,7 @@ bool DocumentLoadListener::MaybeHandleLoadErrorWithURIFixup(nsresult aStatus) {
+ 
+   if (isHTTPSFirstFixup) {
+     nsHTTPSOnlyUtils::UpdateLoadStateAfterHTTPSFirstDowngrade(this, loadState);
++    StealthNotifyHttpsFirstFallback(bc, mLoadIdentifier, loadState->GetLoadIdentifier());  // STEALTH-HOOK(automation/navigation)
+   }
+ 
+   // Ensure to set referrer information in the fallback channel equally to the

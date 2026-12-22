@@ -735,6 +735,9 @@ const Page = {
       frameId: t.String,
       navigationId: t.String,
       errorText: t.String,
+      // Only when HTTPS-First ended this navigation to load the same address in http: the id of that navigation. Its
+      // navigationStarted may come before or after this event.
+      httpsFirstFallbackNavigationId: t.Optional(t.String),
     },
     'sameDocumentNavigation': {
       frameId: t.String,
