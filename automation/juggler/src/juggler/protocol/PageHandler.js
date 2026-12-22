@@ -2194,9 +2194,9 @@ export class PageHandler {
     }
   }
 
-  async ['Page.dispatchTapEvent'](options) {
-    return await this._pageTarget.activateAndRun(() =>
-      this._contentPage.send('dispatchTapEvent', options));
+  async ['Page.dispatchTapEvent']() {
+    helper.requireTouchScreen();
+    throw new Error('tap is not implemented: the browser cannot yet make a touch as a finger on the screen makes it; use click().');
   }
 
   /**

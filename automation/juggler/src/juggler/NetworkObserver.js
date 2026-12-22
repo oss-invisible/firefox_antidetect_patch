@@ -266,6 +266,20 @@ export class PageNetwork {
   }
 
   resumeInterceptedRequest(requestId, url, method, headers, postData) {
+    // A URL that does not parse, or of another protocol, is refused, as the stock client refuses it, before the request is
+    // taken: it stays held for another answer. The channel made for a non-HTTP URL has no request headers, and writing them kills the process
+    // (InterceptedHttpChannel::ResetInterception).
+    const held = this._interceptedRequests.get(requestId);
+    if (url && held) {
+      let scheme;
+      try {
+        scheme = Services.io.newURI(url).scheme;
+      } catch (e) {
+        throw new Error('Invalid URL');
+      }
+      if (scheme !== held.httpChannel.URI.scheme)
+        throw new Error('New URL must have same protocol as overridden URL');
+    }
     this._takeIntercepted(requestId).resume(url, method, headers, postData);
   }
 
