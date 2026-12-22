@@ -57,7 +57,7 @@ def check(text):
     assert len(wrapper) == 1 and wrapper[0]["env"]["WRAPPER_REF"] == "${{ steps.round.outputs.wrapper_ref }}" and wrapper[0]["env"]["WRAPPER_MAIN"] == "${{ steps.pins.outputs.wrapper_main }}"
     assert 'wrapper_commit="$WRAPPER_MAIN"' in wrapper[0]["run"] and 'wrapper_commit="$WRAPPER_REF"' in wrapper[0]["run"], "main, or empty, is the pinned commit; any other ref is itself"
     assert core["steps"].index(wrapper[0]) < i_core_step, "the wrapper commit is resolved before the core is derived from it"
-    # decision ci-05, the set of a round: a series round reads the pair of tools/round-set.json when the series has it (round_set.py, in bash with pipefail), before the wrapper is read
+    # decision ci-05, the set of a round: a series round reads the pair of the round set file of the series when the series has it (round_set.py, in bash with pipefail), before the wrapper is read
     round_step = [s for s in core["steps"] if s.get("id") == "round"]
     assert len(round_step) == 1, "the step `round` in the job core-ref"
     assert core["steps"].index(round_step[0]) < core["steps"].index(wrapper[0]), "the set of the round is resolved before the wrapper is read"
@@ -104,7 +104,7 @@ def test_the_known_bad_workflow_is_refused():
 
 def test_the_round_reads_the_set_of_the_series_when_it_has_one():
     """A release that renames a pref changes engine and core together (prefs-01) and the wrapper's main pins the new core after the merge: a series round reads the pair
-    of tools/round-set.json (the core of that release) when the file is there, and the wrapper's main and the core it pins when it is not. Red on the workflow as it
+    of the round set file of the series (the core of that release) when the file is there, and the wrapper's main and the core it pins when it is not. Red on the workflow as it
     was: the core step read `inputs.core_ref` (empty for a series round), so the rounds of the 77 read core 74.88.0 and `rebuilds` was red on the three removed prefs."""
     text = CHECKS_YML.read_text(encoding="utf-8")
     assert check(text)
