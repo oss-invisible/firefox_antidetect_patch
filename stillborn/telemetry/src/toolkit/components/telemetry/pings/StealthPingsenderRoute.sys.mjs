@@ -10,6 +10,15 @@ import {
 const { newProxyInfoFor, proxyAuthCallbacks, proxyForHost, proxyInfoForChannel } =
   ChromeUtils.importESModule("resource://gre/modules/juggler/SessionRoute.js");
 
+// Mozilla's own variable (nsIOService.cpp): set, a parent process starts no
+// socket process. The task's first request initialises nsHttpHandler, which
+// launches one (nsHttpHandler.cpp, `LaunchSocketProcess`), though the task's
+// HTTP stays in the task itself. On Linux that child has a file-system broker,
+// and a broker thread that ends while the task exits crashes it: the task runs
+// its static destructors on exit. Set here, in the task's own environment, so
+// the browser keeps its socket process.
+const NO_SOCKET_PROCESS_ENV = "MOZ_DISABLE_SOCKET_PROCESS";
+
 // The proxy record taken by takeSessionRoute(), read by pingAuthFor(). One
 // task process takes the road exactly once (the environment variable is
 // emptied on the first call, so a second call throws), so this is set at most
@@ -35,6 +44,7 @@ let sessionProxy = null;
  * channel would be skipped by necko and the ping would leave DIRECT).
  */
 export function takeSessionRoute() {
+  Services.env.set(NO_SOCKET_PROCESS_ENV, "1");
   const raw = Services.env.get(PINGSENDER_ROUTE_ENV);
   if (!raw) {
     throw new Error(
@@ -42,7 +52,7 @@ export function takeSessionRoute() {
     );
   }
   // Read once, then out of the environment: the processes this task starts
-  // (a socket process, a content process) have no use for a proxy password.
+  // (a content process) have no use for a proxy password.
   Services.env.set(PINGSENDER_ROUTE_ENV, "");
   const { proxy, prefs } = JSON.parse(raw);
 
