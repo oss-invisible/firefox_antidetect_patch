@@ -82,6 +82,16 @@ def cases() -> list:
         gate_legs.missing([_row(sid, ["windows"]) for sid in seven], _gate(*[(sid, "windows") for sid in seven])) == [])
     add("gate legs: the real gate.yml has a leg on Windows for each of the wrapper's rows wrapper.e2e.dualstack.windows.1 to .7 (ci/required-suites.json of the wrapper, 915d12c7)",
         all((sid, "windows") in have for sid in seven))
+    # the whole e2e suite of the wrapper, in parts: the matrix has exactly the rows of the list, each on its system (ci/required-suites.json of the wrapper, 7cc6393e)
+    parts = [("wrapper.e2e.suite.linux.%d" % i, "linux-x86_64", "ubuntu-24.04", "linux", "linux") for i in range(1, 7)]
+    parts += [("wrapper.e2e.suite.%s" % name, "win-x86_64", "windows-latest", "win", "windows") for name in ["windows.%d" % i for i in range(1, 7)] + ["windows.control_a"]]
+
+    def suite_rows(doc):
+        return sorted(tuple(str(r.get(k)) for k in ("suite", "leg", "runner", "kind", "os")) for r in gate_legs.legs(doc) if str(r.get("suite", "")).startswith("wrapper.e2e.suite."))
+
+    found = suite_rows(gate)
+    add("gate legs: the rows wrapper.e2e.suite.* of the real gate.yml are exactly .linux.1 to .6, .windows.1 to .6 and .windows.control_a%s" % ("" if found == sorted(parts) else ": %s" % [r[0] for r in found]),
+        found == sorted(parts))
 
     # the real gate.yml: the control of the fake web
     steps = gate["jobs"]["wrapper-e2e"]["steps"]
@@ -489,9 +499,9 @@ def ci03_cases() -> list:
         and names.index(flag_step[0]["name"]) < fetch[0])
     retail = [s for s in e2e_steps if str(s.get("name", "")).startswith("Retail Firefox reference")]
     retail_run = "\n".join(str(s.get("run", "")) for s in retail)
-    # only the rows whose tests read INVPW_RETAIL_FIREFOX: the stock twin's .select, .tooltip and .bodies (tests/_retail_reference.py), wrapper.e2e.doh and wrapper.e2e.doh_native (their tests call retail_executable()), the Windows leg of wrapper.e2e.compositing (its test compares the host's text and WebGL bytes with the retail Firefox on the same runner), wrapper.e2e.suite.windows.4 (the wrapper's list runs the same test file there) and the dual-stack rows (the wrapper's scripts/dualstack_probe.py retail-env); dnd and intersection use Playwright's own Firefox (stock_firefox)
+    # only the rows whose tests read INVPW_RETAIL_FIREFOX: the stock twin's .select, .tooltip and .bodies (tests/_retail_reference.py), wrapper.e2e.doh and wrapper.e2e.doh_native (their tests call retail_executable()), the Windows leg of wrapper.e2e.compositing (its test compares the host's text and WebGL bytes with the retail Firefox on the same runner), wrapper.e2e.suite.windows.6 (the wrapper's list runs the same test file there) and the dual-stack rows (the wrapper's scripts/dualstack_probe.py retail-env); dnd and intersection use Playwright's own Firefox (stock_firefox)
     only_twin = "matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies'"
-    retail_if = only_twin + " || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.4' || env.DUALSTACK == '1'"
+    retail_if = only_twin + " || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1'"
     dual_if = "startsWith(matrix.suite, 'wrapper.e2e.dualstack.')"
 
     def retail_condition_binds(steps):
@@ -505,7 +515,7 @@ def ci03_cases() -> list:
     r_core = [s for s in retail if (s.get("with") or {}).get("repository") == "oss-invisible/core"]
     r_ci = [s for s in retail if (s.get("with") or {}).get("repository") == "${{ github.repository }}"]
     r_verify = [s for s in retail if "retail_ref.py verify" in str(s.get("run", ""))]
-    add("ci-03 gate.yml: the stock twin legs of the rows that read it (.select, .tooltip and .bodies), the legs of wrapper.e2e.doh and wrapper.e2e.doh_native, the Windows leg of wrapper.e2e.compositing, the leg of wrapper.e2e.suite.windows.4 and the dual-stack legs, and only they, get the retail Firefox reference before the suite as an artifact of the run's py-deps-gate job, verified again by "
+    add("ci-03 gate.yml: the stock twin legs of the rows that read it (.select, .tooltip and .bodies), the legs of wrapper.e2e.doh and wrapper.e2e.doh_native, the Windows leg of wrapper.e2e.compositing, the leg of wrapper.e2e.suite.windows.6 and the dual-stack legs, and only they, get the retail Firefox reference before the suite as an artifact of the run's py-deps-gate job, verified again by "
         "retail_ref.py verify (red as \"reference unavailable\", no continue-on-error, no skip), with INVPW_RETAIL_FIREFOX; the leg reads no archive and gate.yml has no actions/cache",
         len(retail) == 4 and all(s.get("if") == retail_if for s in retail) and all(not s.get("continue-on-error") for s in retail)
         and names.index(retail[-1]["name"]) < suite and "actions/cache" not in gate_text and "archive.mozilla.org" not in gate_text
@@ -520,7 +530,7 @@ def ci03_cases() -> list:
         and "engine-ci/platform/ci/src/scripts/ci/retail_ref.py verify --core core-retail" in retail_run and "--env INVPW_RETAIL_FIREFOX" in retail_run
         and '--house "$RUNNER_TEMP/retail-house"' in retail_run and retail_run.count("reference unavailable") == 1 and "firefox_build.py" not in retail_run
         and "win64" in str(r_verify[0]["env"]["PLATFORM"]) and "linux-x86_64" in str(r_verify[0]["env"]["PLATFORM"]))
-    add("ci-03 gate.yml: the retail steps' condition is exactly the twin's .select, .tooltip and .bodies rows, the wrapper.e2e.doh or wrapper.e2e.doh_native row, the Windows leg of wrapper.e2e.compositing, the wrapper.e2e.suite.windows.4 row or DUALSTACK=1, and ONE step writes DUALSTACK=1, with `startsWith(matrix.suite, 'wrapper.e2e.dualstack.')`, before the retail steps and the suite",
+    add("ci-03 gate.yml: the retail steps' condition is exactly the twin's .select, .tooltip and .bodies rows, the wrapper.e2e.doh or wrapper.e2e.doh_native row, the Windows leg of wrapper.e2e.compositing, the wrapper.e2e.suite.windows.6 row or DUALSTACK=1, and ONE step writes DUALSTACK=1, with `startsWith(matrix.suite, 'wrapper.e2e.dualstack.')`, before the retail steps and the suite",
         retail_condition_binds(e2e_steps))
     import copy as _copy
     wide = _copy.deepcopy(e2e_steps)
@@ -534,7 +544,7 @@ def ci03_cases() -> list:
     add("ci-03 gate.yml, known red: a second step that writes DUALSTACK=1 is not accepted", not retail_condition_binds(twice))
     # the two legs that run the page bytes test (tests/test_software_compositing_is_declared_e2e.py): a condition that leaves out either one is red
     for clause, leg in ((" || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows')", "the Windows leg of wrapper.e2e.compositing"),
-                        (" || matrix.suite == 'wrapper.e2e.suite.windows.4'", "the leg of wrapper.e2e.suite.windows.4")):
+                        (" || matrix.suite == 'wrapper.e2e.suite.windows.6'", "the leg of wrapper.e2e.suite.windows.6")):
         narrow = _copy.deepcopy(e2e_steps)
         for st in narrow:
             if str(st.get("name", "")).startswith("Retail Firefox reference"):
