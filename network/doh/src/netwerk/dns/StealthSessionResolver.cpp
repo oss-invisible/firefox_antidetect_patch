@@ -289,6 +289,39 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
                                       reasonA, reasonAAAA);
 }
 
+Maybe<bool> StealthSessionRetriesAfterProxyAuth(
+    nsIRequest::TRRMode aMode, const nsACString& aTrrServer,
+    const nsACString& aOriginSuffix, int32_t aTrrAttempts,
+    nsresult aFirstAttemptStatus, nsresult aChannelStatus) {
+  if ((aChannelStatus != NS_ERROR_PROXY_UNAUTHORIZED &&
+       aChannelStatus != NS_ERROR_PROXY_AUTHENTICATION_FAILED) ||
+      StealthSessionContextOfLookup(aMode, aTrrServer, aOriginSuffix)
+          .isNothing()) {
+    return Nothing();
+  }
+  const Maybe<OriginAttributes> owner = StealthTRRContextOfSuffix(aOriginSuffix);
+  return Some(aTrrAttempts <= 1 && NS_FAILED(aFirstAttemptStatus) &&
+              !(owner && StealthContextIsClosed(owner->mUserContextId)));
+}
+
+Maybe<bool> StealthSessionRetryTRR(
+    nsIRequest::TRRMode aMode, const nsACString& aTrrServer,
+    const nsACString& aOriginSuffix, int32_t aTrrAttempts, uint16_t aAf,
+    DataMutex<RefPtr<TRRQuery>>& aQuery, nsresult aFirstAttemptStatus,
+    nsresult aChannelStatus, FunctionRef<bool()> aRetry) {
+  if (const Maybe<bool> again = StealthSessionRetriesAfterProxyAuth(
+          aMode, aTrrServer, aOriginSuffix, aTrrAttempts, aFirstAttemptStatus,
+          aChannelStatus)) {
+    return Some(*again && aRetry());
+  }
+  if (StealthSessionRetryTRR(aMode, aTrrServer, aOriginSuffix, aTrrAttempts,
+                             aAf, aQuery, aFirstAttemptStatus,
+                             aChannelStatus)) {
+    return Some(aRetry());
+  }
+  return Nothing();
+}
+
 bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, uint32_t aUserContextId,
                              const nsACString& aRoads) {
   return aIsTRRServiceChannel ||

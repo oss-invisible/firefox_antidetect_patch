@@ -474,5 +474,5 @@ test('the filter names no server and reads no pref: the channel says whether it 
   // The engine is asked in one place, for the entry roadEntry writes.
   const route = read('SessionRoute.js');
   assert.equal((route.match(/\.nameGoesToTheProxy\(/g) || []).length, 1, 'one call of the engine');
-  assert.match(route, /nameGoesToTheProxy\(roadEntry\(proxy, proxy\.road\), !!forTheDoHServer\)/);
+  assert.match(route, /nameGoesToTheProxy\(roadEntry\(proxy, proxy\.road, doh\), !!forTheDoHServer\)/);
 });

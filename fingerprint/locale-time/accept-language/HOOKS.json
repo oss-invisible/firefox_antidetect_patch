@@ -1,5 +1,26 @@
 [
  {
+  "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthAcceptLanguage.h\"  // STEALTH-HOOK(fingerprint/locale-time/accept-language)",
+  "test": "gtest:StealthAcceptLanguageOfALoadWithNoContext.ARequestOfAContextWithALanguageAndNoPageCarriesIt",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "An include of ours goes in our block directly after Mozilla's includes, and HttpBaseChannel.cpp ends that block with a list Mozilla edits (releases 152 and 154). Every quieter place in the file is inside Mozilla's include list or after code that uses the declaration."
+  }
+ },
+ {
+  "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
+  "function": "nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "                      : StealthLanguageOfALoadWithNoContext(mLoadInfo, EmptyCString());  // STEALTH-HOOK(fingerprint/locale-time/accept-language)",
+  "removed": "                      : EmptyCString();",
+  "test": "gtest:StealthAcceptLanguageOfALoadWithNoContext.ARequestOfAContextWithALanguageAndNoPageCarriesIt"
+ },
+ {
   "file": "netwerk/protocol/http/nsHttpHandler.cpp",
   "function": "",
   "kind": "add",

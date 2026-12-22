@@ -288,12 +288,25 @@ jobs:
           ref: ${{ inputs.wrapper_ref }}
           fetch-depth: 1
       - name: Download asset
+        id: download_1
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         if: inputs.release_tag == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: asset-${{ matrix.leg }}
           path: art
           # another run's artifacts need the token; this run's do not
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ inputs.build_run_id != github.run_id && github.token || '' }}
+      - name: Download asset (second attempt)
+        timeout-minutes: 5
+        if: inputs.release_tag == '' && steps.download_1.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: asset-${{ matrix.leg }}
+          path: art
           run-id: ${{ inputs.build_run_id }}
           github-token: ${{ inputs.build_run_id != github.run_id && github.token || '' }}
       - name: Set up Python
@@ -333,6 +346,10 @@ jobs:
         shell: bash
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
       - name: The wheelhouse of the run's py-deps-gate job
+        id: download_2
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         # THE PYTHON PACKAGES, from the run's wheelhouse and nothing else (ci-03, job py-deps-gate): the Playwright driver (no bundled browser: we override
         # executable_path) at the version the wrapper's pin names, the lab's PKI (cryptography), and every dependency of the wrapper and of the core, each with the
         # sha256 the lock holds. The Playwright pin is ONE source (scripts/playwright_pin.txt, which the lock follows: the wrapper's test holds them together); the
@@ -342,11 +359,29 @@ jobs:
         with:
           name: py-deps-gate-${{ matrix.kind == 'win' && 'windows' || 'linux' }}
           path: ${{ runner.temp }}/py-deps
+      - name: The wheelhouse of the run's py-deps-gate job (second attempt)
+        timeout-minutes: 5
+        if: success() && steps.download_2.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: py-deps-gate-${{ matrix.kind == 'win' && 'windows' || 'linux' }}
+          path: ${{ runner.temp }}/py-deps
       - name: The Python packages, from the wheelhouse alone (no index)
         shell: bash
         run: python -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps" --require-hashes -r "$RUNNER_TEMP/py-deps/lock.txt"
       - name: The Linux packages (the run's linux-deps-gate job, no mirror)
+        id: download_3
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         if: matrix.kind == 'linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-gate.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: The Linux packages (the run's linux-deps-gate job, no mirror) (second attempt)
+        timeout-minutes: 5
+        if: matrix.kind == 'linux' && steps.download_3.outcome == 'failure'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.linux-deps-gate.outputs.artifact }}
@@ -398,9 +433,22 @@ jobs:
           sparse-checkout: /platform/ci/src/scripts/ci/binary_series.py
           sparse-checkout-cone-mode: false
       - name: The series commit the build recorded
+        id: download_4
+        timeout-minutes: 5
         if: inputs.release_tag == ''
         # continue-on-error: an optional download (a build from before the artifact existed has none; the next step falls back to the head_sha of its run)
         continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: source-commit
+          path: source-commit
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ inputs.build_run_id != github.run_id && github.token || '' }}
+      - name: The series commit the build recorded (second attempt)
+        # continue-on-error: an optional download (a build from before the artifact existed has none; the next step falls back to the head_sha of its run).
+        continue-on-error: true
+        timeout-minutes: 5
+        if: inputs.release_tag == '' && steps.download_4.outcome == 'failure'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: source-commit
@@ -746,6 +794,17 @@ jobs:
       # of the core, by name, offline: the core's tests import what the core's dev set holds (PyYAML), which the gate's lock does not. The core in it must be the core under test: the
       # wheel of this wheelhouse is built from core_ref like the gate's, and refs.json of both must name the same commit and the same sha256.
       - name: THE CORE'S TEST ENVIRONMENT - the wheelhouse of the run's py-deps-gate-core job
+        id: download_5
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: py-deps-gate-core-${{ matrix.kind == 'win' && 'windows' || 'linux' }}
+          path: ${{ runner.temp }}/py-deps-core
+      - name: THE CORE'S TEST ENVIRONMENT - the wheelhouse of the run's py-deps-gate-core job (second attempt)
+        timeout-minutes: 5
+        if: success() && steps.download_5.outcome == 'failure'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: py-deps-gate-core-${{ matrix.kind == 'win' && 'windows' || 'linux' }}
@@ -973,7 +1032,7 @@ jobs:
   # its tests are not taken out. The candidate's engine is firefox-63-candidate, so the tests of the UDP line (which skip
   # on an engine older than firefox-63) run here and are never skipped.
   wrapper-e2e:
-    name: ${{ matrix.suite }}-${{ matrix.leg }}
+    name: ${{ matrix.suite }}-${{ matrix.leg }}${{ matrix.suffix }}
     needs: [linux-deps-e2e, py-deps-gate, playwright-firefox]
     runs-on: ${{ matrix.runner }}
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
@@ -981,6 +1040,8 @@ jobs:
     env:
       TEMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      # i/n for the legs of a split network oracle, empty for every other leg (tests/test_ab_network_e2e.py)
+      AB_NETWORK_PART: ${{ matrix.part }}
     timeout-minutes: ${{ matrix.timeout || 25 }}
     strategy:
       fail-fast: false
@@ -1009,10 +1070,11 @@ jobs:
           - { suite: wrapper.unit.all.windows, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 40 }
           # the DoH suite: Linux (root: its resolver trap points /etc/resolv.conf at a counting resolver) and Windows, the system
           # of reference (there the trap does not run: the one assertion it makes is the only one not made)
-          # wrapper.e2e.doh on Windows: 43 minutes ESTIMATED (58 of 124 results at the 25 minutes of the candidate 16: the basis is in tools/gate-leg-durations.json), over the 40 minutes
-          # of the objective for a candidate; its 60 is the formula, and the leg is for splitting in parts (as the dual-stack ones) when it is green.
+          # wrapper.e2e.doh on Windows runs in two legs (scripts/ci/suite_parts.py): the files of the suite in turn, each file whole in one leg, so that ours and
+          # stock are compared on one machine. A part judges nothing: wrapper-e2e-complete joins the two and judges the suite once.
           - { suite: wrapper.e2e.doh, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 35 }
-          - { suite: wrapper.e2e.doh, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 60 }
+          - { suite: wrapper.e2e.doh, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, files: "1/2", suffix: "-part1", timeout: 60 }
+          - { suite: wrapper.e2e.doh, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, files: "2/2", suffix: "-part2", timeout: 60 }
           # the arm of the DNS-time e2e with no proxy: Linux only, as root, because its resolver trap points /etc/resolv.conf at a resolver of the lab that holds the
           # answers; Windows has no way to delay its system resolver without changing the machine
           - { suite: wrapper.e2e.doh_native, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true }
@@ -1093,8 +1155,14 @@ jobs:
           # oracle's, kept as <suite>-<os>.
           # The network legs: the test's own guard with a candidate (three engine runs) is the slowest measured run plus 25%, 3285 s (runs 45121964904 and 45153612447 of
           # tests/test_ab_network_e2e.py), and the job reaches the test in about 70 s: 75 minutes leave room for a slow runner.
-          - { suite: wrapper.e2e.ab_network, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 75 }
-          - { suite: wrapper.e2e.ab_network, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 75 }
+          # THE NETWORK ORACLE IN THREE PARTS, the seeds i-1::3 of the list in each, every engine of a seed on the same machine. A part judges nothing:
+          # wrapper-e2e-complete puts the parts together and runs the comparisons once (ci_ab_network.py ab-join), red if a part, a seed or an engine is missing.
+          - { suite: wrapper.e2e.ab_network, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, part: "1/3", timeout: 75 }
+          - { suite: wrapper.e2e.ab_network, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, part: "2/3", suffix: "-part2", timeout: 75 }
+          - { suite: wrapper.e2e.ab_network, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, part: "3/3", suffix: "-part3", timeout: 75 }
+          - { suite: wrapper.e2e.ab_network, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, part: "1/3", timeout: 75 }
+          - { suite: wrapper.e2e.ab_network, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, part: "2/3", suffix: "-part2", timeout: 75 }
+          - { suite: wrapper.e2e.ab_network, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, part: "3/3", suffix: "-part3", timeout: 75 }
           - { suite: wrapper.e2e.ab_host, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 50 }
           # The host oracle on Windows runs on windows-latest (build 26100, the host the engine accepts). The stock control reads the first read of the host for the position
           # (capabilityaccessmanagerclient.dll), which every stock footprint measured has, windows-2025 included (run 45206303882; the wrapper's tests/data/ab_host_geo/SOURCES.md).
@@ -1263,7 +1331,20 @@ jobs:
           } >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/dualstack-report"
       - name: Download asset
+        id: download_6
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         if: inputs.release_tag == ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: asset-${{ matrix.leg }}
+          path: art
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ inputs.build_run_id != github.run_id && github.token || '' }}
+      - name: Download asset (second attempt)
+        timeout-minutes: 5
+        if: inputs.release_tag == '' && steps.download_6.outcome == 'failure'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: asset-${{ matrix.leg }}
@@ -1338,7 +1419,18 @@ jobs:
         run: |
           if [ -f scripts/ci_lab_addon.py ]; then python scripts/ci_lab_addon.py fetch; else echo "this wrapper_ref has no scripts/ci_lab_addon.py: no test of it to run"; fi
       - name: The Linux packages (the run's linux-deps-e2e job, no mirror)
+        id: download_7
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         if: matrix.kind == 'linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-e2e.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: The Linux packages (the run's linux-deps-e2e job, no mirror) (second attempt)
+        timeout-minutes: 5
+        if: matrix.kind == 'linux' && steps.download_7.outcome == 'failure'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.linux-deps-e2e.outputs.artifact }}
@@ -1398,6 +1490,17 @@ jobs:
       # THE PYTHON PACKAGES, from the run's wheelhouse and nothing else (ci-03, job py-deps-gate): the lock's packages with their hashes, then the core and the wrapper
       # (with its dev extra: it is in the lock) built from core_ref and wrapper_ref, by name.
       - name: The wheelhouse of the run's py-deps-gate job
+        id: download_8
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: py-deps-gate-${{ matrix.os }}
+          path: ${{ runner.temp }}/py-deps
+      - name: The wheelhouse of the run's py-deps-gate job (second attempt)
+        timeout-minutes: 5
+        if: success() && steps.download_8.outcome == 'failure'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: py-deps-gate-${{ matrix.os }}
@@ -1520,7 +1623,18 @@ jobs:
       # each). Playwright's own installer unpacks them: it reads them from a server of the loopback (PLAYWRIGHT_DOWNLOAD_HOST), so no host of the internet is
       # asked, and this step checks again, against the pin of THIS checkout, every file the installer is about to read (the dry run names them) before it does.
       - name: Playwright's own Firefox archives (the run's playwright-firefox job, checked against the pin)
+        id: download_9
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         if: env.STOCK_FIREFOX == '1' || matrix.suite == 'wrapper.e2e.fakeweb' || (matrix.suite == 'wrapper.e2e.ab_host' && matrix.os == 'windows')
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: playwright-firefox-${{ matrix.os }}
+          path: ${{ runner.temp }}/playwright-firefox
+      - name: Playwright's own Firefox archives (the run's playwright-firefox job, checked against the pin) (second attempt)
+        timeout-minutes: 5
+        if: (env.STOCK_FIREFOX == '1' || matrix.suite == 'wrapper.e2e.fakeweb' || (matrix.suite == 'wrapper.e2e.ab_host' && matrix.os == 'windows')) && steps.download_9.outcome == 'failure'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: playwright-firefox-${{ matrix.os }}
@@ -1648,7 +1762,9 @@ jobs:
           path: engine-ci
           fetch-depth: 1
           persist-credentials: false
-          sparse-checkout: /platform/ci/src/scripts/ci/retail_ref.py
+          sparse-checkout: |
+            /platform/ci/src/scripts/ci/retail_ref.py
+            /platform/ci/src/scripts/ci/suite_parts.py
           sparse-checkout-cone-mode: false
       - name: Retail Firefox reference - the core's retail scripts at core_ref
         if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1'
@@ -1664,7 +1780,18 @@ jobs:
             captures/runner/
           sparse-checkout-cone-mode: false
       - name: Retail Firefox reference - the house of the run's py-deps-gate job
+        id: download_10
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
         if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.py-deps-gate.outputs.retail_artifact_prefix }}-${{ matrix.os }}
+          path: ${{ runner.temp }}/retail-house
+      - name: Retail Firefox reference - the house of the run's py-deps-gate job (second attempt)
+        timeout-minutes: 5
+        if: (matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1') && steps.download_10.outcome == 'failure'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.py-deps-gate.outputs.retail_artifact_prefix }}-${{ matrix.os }}
@@ -1741,10 +1868,13 @@ jobs:
           [ -f wrapper-main/scripts/ci_verdict.py ] && JUDGE=wrapper-main/scripts/ci_verdict.py
           echo "JUDGE=$JUDGE" >> "$GITHUB_ENV"
           python "$JUDGE" args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os "${{ matrix.os }}" --with-marker > result/args.txt
+          if [ -n "${{ matrix.files }}" ]; then python engine-ci/platform/ci/src/scripts/ci/suite_parts.py split --args result/args.txt --part "${{ matrix.files }}"; fi
           mapfile -t SELECT < <(tr -d '\r' < result/args.txt)
           # no PYTEST_ADDOPTS from the environment, no rerun plugin (a test that passes on its second try is not green), junit
           # in the xunit2 family (the judge reads the class of every test from it)
           PYTEST=(python -m pytest "${SELECT[@]}" -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs --junitxml="result/${{ matrix.suite }}.${{ matrix.os }}.xml")
+          # the whole unit suite runs in four processes, one file to one process; a worker that dies is red, never restarted
+          case "${{ matrix.suite }}" in wrapper.unit.all.*) PYTEST+=(-n 4 --dist loadfile --max-worker-restart 0) ;; esac
           if [ "${{ matrix.root }}" = "true" ]; then
             # The trap listens on port 53 of a loopback address and points /etc/resolv.conf at it (it takes the first of
             # 127.0.0.1... it can bind). The runner's own stub resolver is NOT stopped: stopping it took the DNS of the runner
@@ -1882,6 +2012,12 @@ jobs:
         shell: bash
         run: |
           [ "$LISTED" = 1 ] || { echo "this suite is not in the wrapper's list yet: said, not run"; exit 0; }
+          if [ -n "${{ matrix.files }}" ]; then
+            python engine-ci/platform/ci/src/scripts/ci/suite_parts.py record --part "${{ matrix.files }}" --binary "$FF_EXE" \
+              --seal gate.seal.json --geoip geoip-evidence.json --commit "$(git rev-parse HEAD)" --dir result/part
+            echo "a part of the suite judges nothing: wrapper-e2e-complete judges the whole"
+            exit 0
+          fi
           # main's list is read from the checkout of main above: a failed download cannot pass for "main has no list".
           if [ -f wrapper-main/ci/required-suites.json ]; then
             MAIN=(--main-required wrapper-main/ci/required-suites.json)
@@ -1990,7 +2126,7 @@ jobs:
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         with:
-          name: ${{ matrix.suite == 'wrapper.e2e.ab_oracle' && 'ab-oracle' || matrix.suite }}-${{ matrix.os }}
+          name: ${{ matrix.suite == 'wrapper.e2e.ab_oracle' && 'ab-oracle' || matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
           path: ab-oracle
           if-no-files-found: ignore
           retention-days: 14
@@ -1998,7 +2134,7 @@ jobs:
         if: always() && (matrix.suite == 'wrapper.e2e.ab_oracle' || matrix.suite == 'wrapper.e2e.ab_network' || matrix.suite == 'wrapper.e2e.ab_host' || matrix.suite == 'wrapper.e2e.ab_host_crash') && steps.upload_2.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ${{ matrix.suite == 'wrapper.e2e.ab_oracle' && 'ab-oracle' || matrix.suite }}-${{ matrix.os }}
+          name: ${{ matrix.suite == 'wrapper.e2e.ab_oracle' && 'ab-oracle' || matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
           path: ab-oracle
           if-no-files-found: ignore
           retention-days: 14
@@ -2045,7 +2181,7 @@ jobs:
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         with:
-          name: crash-dumps-${{ matrix.suite }}-${{ matrix.leg }}
+          name: crash-dumps-${{ matrix.suite }}-${{ matrix.leg }}${{ matrix.suffix }}
           path: ${{ runner.temp }}/crash-dumps
           if-no-files-found: ignore
           retention-days: 14
@@ -2053,7 +2189,7 @@ jobs:
         if: always() && steps.upload_4.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: crash-dumps-${{ matrix.suite }}-${{ matrix.leg }}
+          name: crash-dumps-${{ matrix.suite }}-${{ matrix.leg }}${{ matrix.suffix }}
           path: ${{ runner.temp }}/crash-dumps
           if-no-files-found: ignore
           retention-days: 14
@@ -2065,14 +2201,14 @@ jobs:
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         with:
-          name: result-${{ matrix.suite }}-${{ matrix.os }}
+          name: ${{ matrix.suffix && 'part-result' || 'result' }}-${{ matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
           path: result
           retention-days: 14
       - name: Keep the result (second attempt)
         if: always() && steps.upload_5.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: result-${{ matrix.suite }}-${{ matrix.os }}
+          name: ${{ matrix.suffix && 'part-result' || 'result' }}-${{ matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
           path: result
           retention-days: 14
           overwrite: true
@@ -2083,7 +2219,7 @@ jobs:
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         with:
-          name: evidence-${{ matrix.suite }}-${{ matrix.os }}
+          name: evidence-${{ matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
@@ -2091,7 +2227,7 @@ jobs:
         if: always() && steps.upload_6.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: evidence-${{ matrix.suite }}-${{ matrix.os }}
+          name: evidence-${{ matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
           path: ${{ runner.temp }}/invpw-evidence
           if-no-files-found: ignore
           retention-days: 14
@@ -2120,6 +2256,17 @@ jobs:
           path: wrapper-main
           fetch-depth: 1
       - name: Every verdict of the run
+        id: download_11
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: result-*
+          path: results
+      - name: Every verdict of the run (second attempt)
+        timeout-minutes: 5
+        if: success() && steps.download_11.outcome == 'failure'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: result-*
@@ -2127,12 +2274,121 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
+      - name: The parts of the DoH suite on Windows
+        id: download_14
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: 'part-result-wrapper.e2e.doh-part*-windows'
+          path: suite-parts/doh-windows
+      - name: The parts of the DoH suite on Windows (second attempt)
+        timeout-minutes: 5
+        if: success() && steps.download_14.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: 'part-result-wrapper.e2e.doh-part*-windows'
+          path: suite-parts/doh-windows
+      - name: The CI code that joins the parts of a suite
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: engine-ci
+          sparse-checkout: /platform/ci/src/scripts/ci/suite_parts.py
+          sparse-checkout-cone-mode: false
+      - name: The DoH suite on Windows, judged once over its parts
+        shell: bash
+        run: |
+          set -euo pipefail
+          JUDGE=scripts/ci_verdict.py
+          [ -f wrapper-main/scripts/ci_verdict.py ] && JUDGE=wrapper-main/scripts/ci_verdict.py
+          MAIN=(--main-required wrapper-main/ci/required-suites.json)
+          [ -f wrapper-main/ci/required-suites.json ] || MAIN+=(--main-has-no-list)
+          GEOIP_PIN=ci/geoip.json
+          [ -f wrapper-main/ci/geoip.json ] && GEOIP_PIN=wrapper-main/ci/geoip.json
+          WHOLE=suite-parts/wrapper.e2e.doh.windows.xml
+          PART="$(python engine-ci/platform/ci/src/scripts/ci/suite_parts.py join --dir suite-parts/doh-windows --parts 2 \
+            --junit wrapper.e2e.doh.windows.xml --out "$WHOLE")"
+          GEOIP=()
+          if grep -q -- '--geoip-pin' "$JUDGE"; then GEOIP=(--geoip "$PART/geoip-evidence.json" --geoip-pin "$GEOIP_PIN"); fi
+          python "$JUDGE" judge --required ci/required-suites.json --suite wrapper.e2e.doh --os windows --junit "$WHOLE" \
+            --binary "$PART/binary" --seal "$PART/seal.json" --commit "$(git rev-parse HEAD)" "${MAIN[@]}" "${GEOIP[@]}" \
+            --out results/joined-doh-windows/wrapper.e2e.doh.windows.json
       - name: The list and the verdicts agree
         shell: bash
         run: |
           JUDGE=scripts/ci_verdict.py
           [ -f wrapper-main/scripts/ci_verdict.py ] && JUDGE=wrapper-main/scripts/ci_verdict.py
           python "$JUDGE" complete --required ci/required-suites.json --results results
+      # THE VERDICT OF THE NETWORK ORACLE, the only one: its parts judge nothing. Both systems are asked for by name here, so a system with no part is red.
+      - name: The parts of the network oracle (Linux)
+        id: download_12
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        if: ${{ always() }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: 'wrapper.e2e.ab_network*-linux'
+          path: ab-parts/linux
+      - name: The parts of the network oracle (Linux) (second attempt)
+        timeout-minutes: 5
+        if: always() && steps.download_12.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: 'wrapper.e2e.ab_network*-linux'
+          path: ab-parts/linux
+      - name: The parts of the network oracle (Windows)
+        id: download_13
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        if: ${{ always() }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: 'wrapper.e2e.ab_network*-windows'
+          path: ab-parts/windows
+      - name: The parts of the network oracle (Windows) (second attempt)
+        timeout-minutes: 5
+        if: always() && steps.download_13.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: 'wrapper.e2e.ab_network*-windows'
+          path: ab-parts/windows
+      - name: The network oracle over its parts, Linux and Windows
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          red=0
+          for os in linux windows; do
+            shopt -s nullglob
+            parts=(ab-parts/$os/*/network)
+            if [ "${#parts[@]}" -eq 0 ]; then echo "::error::the network oracle has no part on $os"; red=1; continue; fi
+            python scripts/ci_ab_network.py ab-join --candidate --parts "${parts[@]}" --out "ab-join/$os" || red=1
+          done
+          exit "$red"
+      - name: Keep the joined transcripts and diffs of the network oracle
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_join
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        with:
+          name: ab-network-joined
+          path: ab-join
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Keep the joined transcripts and diffs of the network oracle (second attempt)
+        if: always() && steps.upload_join.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ab-network-joined
+          path: ab-join
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
   # HOST GATE, the comparison. What a page reads is a function of the declared
   # identity and of Firefox's code: the same seed gives the same bytes on every
@@ -2152,6 +2408,18 @@ jobs:
           ref: ${{ inputs.wrapper_ref }}
           fetch-depth: 1
       - name: Every leg's dump
+        id: download_14
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: host-dump-*
+          merge-multiple: true
+          path: host-dump
+      - name: Every leg's dump (second attempt)
+        timeout-minutes: 5
+        if: success() && steps.download_14.outcome == 'failure'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: host-dump-*

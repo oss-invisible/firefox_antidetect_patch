@@ -70,15 +70,17 @@ namespace mozilla::net {
  *        gave.
  *        The one exception is a road whose DoH did not answer when the road was
  *        born (the token doh-none, StealthRoad::mDoHNone) and that sends the
- *        name: the retail browser behind that proxy sends the name and waits
+ *        name, or accepts it beside the address: the retail browser behind that proxy sends the name and waits
  *        for no lookup of its own, so there nothing waits and the browser does
  *        not resolve the origin at all (mHoldForLookup and
  *        mBrowserResolvesTheOrigin are false): Mozilla's strategy of the proxy
  *        stands, with no lookup of the origin, no HTTPS record and no check of
  *        the CNAME. The proxy is told the name as before and the resolver stays
  *        the session's. The fact is the road's, never the destination's: a
- *        road that sends an address does not change (its lookup is the
- *        transport's, and a mute DoH there is an open defect).
+ *        road that accepts both forms has the name alone from then on (an
+ *        address would come from a lookup that never answers), and a road
+ *        with no name form does not change (it sends an address, and its
+ *        lookup is the transport's).
  *      A literal address written in the URL: nothing is looked up and nothing
  *        waits. The literal goes as it is written. On a road that accepts only
  *        names the proxy refuses it, and Mozilla's own error stays, as it does

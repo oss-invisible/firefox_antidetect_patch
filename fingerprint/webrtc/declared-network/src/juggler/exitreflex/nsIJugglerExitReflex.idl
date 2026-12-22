@@ -84,8 +84,8 @@ interface nsIJugglerExitReflex : nsISupports
   void warmTheDoHOfAContext(in unsigned long aUserContextId);
 
   /**
-   * Whether the DoH of the session answers through the proxy of the road of the browser context aUserContextId (0: the road of the launch,
-   * the entry `*` of the roads, the road of every context that has none of its own): the confirmation of Mozilla in mode 2, one NS query for
+   * Whether the DoH of the session answers through the proxy of the road of the browser context aUserContextId (0 is the road of the default
+   * context: its own entry `0` when it has a proxy, the entry `*` of the launch when it has none; N the road of the context N): the confirmation of Mozilla in mode 2, one NS query for
    * network.trr.confirmationNS to the DoH server, sent through the connection the road opens for it (netwerk/dns/StealthTRRWarm.h, which
    * holds the rules). Juggler asks after it has written the road of the context in network.trr.stealth.roads, when the road is born: the
    * commands that give the browser or a context a proxy.

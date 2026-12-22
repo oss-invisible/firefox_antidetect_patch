@@ -94,7 +94,7 @@ const _stealthfoxHumanize = {
     const mid = Math.max(Math.abs(fromX - toX), Math.abs(fromY - toY), 2) | 0;
     const curve = this._curve(mid, ctrl);
     for (let i = 1; i < curve.length - 1; i++) {
-      if (Math.random() < 0.5) curve[i][1] += Math.round(this._gauss(1, 1));
+      if (Math.random() < 0.5) curve[i][1] += Math.round(this._gauss(0, 1));
     }
     let total = 0;
     for (let i = 1; i < curve.length; i++) {
@@ -2343,7 +2343,7 @@ export class PageHandler {
           button,
           clickCount,
           modifiers,
-          (buttons ? 0.5 : 0.0) /* pressure: real mouse = 0.5 while a button is down */,
+          0 /* pressure: a mouse has none; the engine makes the Pointer Events pressure from the buttons */,
           1 /* inputSource: real mouse = MOZ_SOURCE_MOUSE (synthetic was 0 = automation tell) */,
           true /* isDOMEventSynthesized */,
           false /* isWidgetEventSynthesized */,
@@ -2386,7 +2386,7 @@ export class PageHandler {
           button,
           clickCount,
           modifiers,
-          (buttons ? 0.5 : 0.0) /* pressure: real mouse = 0.5 while a button is down */,
+          0 /* pressure: a mouse has none; the engine makes the Pointer Events pressure from the buttons */,
           1 /* inputSource: real mouse = MOZ_SOURCE_MOUSE (synthetic was 0 = automation tell) */,
           true /* isDOMEventSynthesized */,
           false /* isWidgetEventSynthesized */,
@@ -2455,7 +2455,7 @@ export class PageHandler {
             try {
               lastEventId = this._sendMouseEvent(win, 'mousemove', page.browser,
                   point.x, point.y, button, clickCount, modifiers,
-                  (buttons ? 0.5 : 0.0) /* pressure */, 1 /* inputSource: real mouse */, true, false, buttons,
+                  0 /* pressure */, 1 /* inputSource: real mouse */, true, false, buttons,
                   win.windowUtils.DEFAULT_MOUSE_POINTER_ID, latency || 0);
             } catch (e) { /* ignore per-step errors */ }
             // Jittered inter-sample delay: a real human's pointer dt is non-uniform;

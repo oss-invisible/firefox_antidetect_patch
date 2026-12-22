@@ -41,10 +41,10 @@ index 85edc26a3f7930ec9ffff752141ffacb881e7e23..fc723ae64a416c7f067590a156a983ff
          // k3D_Format should not be mask filtered.
          SkASSERT(SkMask::k3D_Format != unfilteredGlyph->fMaskFormat);
 diff --git a/gfx/tests/gtest/moz.build b/gfx/tests/gtest/moz.build
-index 013cc7390d08b632b514f32d8585c3bdd7c371c3..610bce7e0d57cdcbed8815b09e509c28cdbe05b7 100644
+index 822f57435337fa5f3281cf3fb607efc4c351a5e7..227af79e468910110659d9aa542b51cda0527c6a 100644
 --- a/gfx/tests/gtest/moz.build
 +++ b/gfx/tests/gtest/moz.build
-@@ -45,6 +45,8 @@ if CONFIG["OS_TARGET"] != "Android":
+@@ -46,6 +46,8 @@ if CONFIG["OS_TARGET"] != "Android":
  
  include("StealthFcFontListTests.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/font-list)
  include("StealthBundleTests.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/bundle)
@@ -200,7 +200,7 @@ index e6d43b6a3998fc2a1905b9da680f0ac544d413b1..3f91a12a345c2ef458e0a82dc6013502
    // Held for the duration of ShapeText(): the shaper (and its hb_buffer_t)
    // is shared across threads via the global gfxFontCache, so concurrent
 diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
-index 014cedeab619e028a99f531be42071ccbbe6d704..f07fd5d96ae22e8d27a2acf8880881d7f5daf957 100644
+index 8a1800e7e3b9bec89046103110d373efa9fece32..8eb910fb3454901cbb6aae6cc47930eb462d0961 100644
 --- a/gfx/thebes/moz.build
 +++ b/gfx/thebes/moz.build
 @@ -246,6 +246,7 @@ include("/ipc/chromium/chromium-config.mozbuild")
@@ -208,6 +208,6 @@ index 014cedeab619e028a99f531be42071ccbbe6d704..f07fd5d96ae22e8d27a2acf8880881d7
  include("StealthBundleFontList.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/bundle)
  include("StealthFcFontList.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/font-list)
 +include("StealthDesignMetrics.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/metrics)
+ include("StealthColorProfile.mozbuild")  # STEALTH-HOOK(fingerprint/canvas/color-profile)
  
  FINAL_LIBRARY = "xul"
- 

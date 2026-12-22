@@ -10,6 +10,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthAcceptLanguageOfALoadWithNoContext",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthAudioNoise",
   "windows_only": false,
   "linux_only": false
@@ -82,6 +87,23 @@
   "suite": "StealthClientToWindowMargin",
   "windows_only": false,
   "linux_only": false
+ },
+ {
+  "suite": "StealthColorProfile",
+  "windows_only": false,
+  "linux_only": false,
+  "windows_only_tests": [
+   "TheValuesAreTheOnesOfTheSystemsFile",
+   "TheWindowsPlatformDoesNotReadTheHostOrThePref",
+   "WithTheEngineOffTheWindowsPrefStillWins"
+  ],
+  "linux_only_tests": [
+   "TheEngineIgnoresTheDisplayProfilePref",
+   "TheEngineLeavesForceSRGBToFirefox",
+   "TheEngineOnWithNothingSetDeclaresTheProfile",
+   "WithTheEngineOffForceSRGBStillWins",
+   "WithTheEngineOffThePrefStillWins"
+  ]
  },
  {
   "suite": "StealthConnectTarget",
@@ -371,6 +393,11 @@
  },
  {
   "suite": "StealthPrefSanitize",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthProxyAuthRetry",
   "windows_only": false,
   "linux_only": false
  },

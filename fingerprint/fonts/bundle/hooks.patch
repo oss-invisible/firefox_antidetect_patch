@@ -50,10 +50,10 @@ index 14fea8ac8725e33901e18ac1b714df2a3ca56f8a..635a4192e3b1d84298ee24c0d9aaae56
    static already_AddRefed<UnscaledFont> CreateFromFontDescriptor(
        const uint8_t* aData, uint32_t aDataLength, uint32_t aIndex);
 diff --git a/gfx/tests/gtest/moz.build b/gfx/tests/gtest/moz.build
-index d43be641d204e593c47e6decbdc3b4d2b9ec4a61..fb0475a94208630b54f7385255b1719fd4b45cf8 100644
+index adea85f3bf37cc2b0d4f16dc22d20ebc1ee214ad..2d7c83acfd9a31ee6a9b4f266bd2d67462ad472a 100644
 --- a/gfx/tests/gtest/moz.build
 +++ b/gfx/tests/gtest/moz.build
-@@ -43,6 +43,7 @@ if CONFIG["OS_TARGET"] != "Android":
+@@ -44,6 +44,7 @@ if CONFIG["OS_TARGET"] != "Android":
          "TestRect.cpp",
      ]
  
@@ -155,19 +155,18 @@ index ea64ad7a4cb46338a14d8df4312a603840174b5f..c636e2dd676e11ab5f6cd6e819aaea0d
    // create a new name table and build a new font with that name table
    // appended on the end, returns true on success
 diff --git a/gfx/thebes/gfxPlatformGtk.cpp b/gfx/thebes/gfxPlatformGtk.cpp
-index de866d03d3a2be630a2bdab1e83963bf3740779c..4322200607bdfa6886cad92acc3a0baa96a4a1e3 100644
+index 5b2e5846166eb310892198510fcb6dd56399932a..f64788af095458b01f565ffdbe6336e7bdbd560d 100644
 --- a/gfx/thebes/gfxPlatformGtk.cpp
 +++ b/gfx/thebes/gfxPlatformGtk.cpp
-@@ -72,6 +72,8 @@
+@@ -72,6 +72,7 @@
  #  include "mozilla/widget/DMABufDevice.h"
  #endif
  
 +#include "StealthBundleFontList.h"  // STEALTH-HOOK(fingerprint/fonts/bundle)
-+
- #define GDK_PIXMAP_SIZE_MAX 32767
+ #include "StealthColorProfile.h"  // STEALTH-HOOK(fingerprint/canvas/color-profile)
  
- #define GFX_PREF_MAX_GENERIC_SUBSTITUTIONS \
-@@ -428,6 +430,7 @@ static const char kFontNotoSansSymbols2[] = "Noto Sans Symbols2";
+ #define GDK_PIXMAP_SIZE_MAX 32767
+@@ -430,6 +431,7 @@ static const char kFontNotoSansSymbols2[] = "Noto Sans Symbols2";
  void gfxPlatformGtk::GetCommonFallbackFonts(uint32_t aCh, Script aRunScript,
                                              FontPresentation aPresentation,
                                              nsTArray<const char*>& aFontList) {
@@ -198,7 +197,7 @@ index 121abbea9808dd46cbbcd67f5783f645a0db4fbb..f2fd6fb7fbdffd2fde09e5cdb03517c6
      pfl->StartCmapLoadingFromFamily(aFamily - list->Families());
      return nullptr;
 diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
-index 0637b85b23dc5ec650ebccc1afa237f334f9f0a0..9c490cdb39e956e500c4e418f0cd9acf506f152c 100644
+index 0832e0a0331e006dd9fc05ac5977f1946164bcc8..600423bfa44672bee5e7b9587cc98b62b19e8f86 100644
 --- a/gfx/thebes/moz.build
 +++ b/gfx/thebes/moz.build
 @@ -244,6 +244,7 @@ USE_LIBS += [
@@ -206,6 +205,6 @@ index 0637b85b23dc5ec650ebccc1afa237f334f9f0a0..9c490cdb39e956e500c4e418f0cd9acf
  include("/ipc/chromium/chromium-config.mozbuild")
  include("StealthDeclarationGate.mozbuild")  # STEALTH-HOOK(platform/declaration-gate)
 +include("StealthBundleFontList.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/bundle)
+ include("StealthColorProfile.mozbuild")  # STEALTH-HOOK(fingerprint/canvas/color-profile)
  
  FINAL_LIBRARY = "xul"
- 

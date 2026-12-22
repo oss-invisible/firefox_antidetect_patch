@@ -862,6 +862,8 @@ def _cases() -> list:
     # ModuleNotFoundError, run 46606338186)
     import copy
 
+    import test_every_download_of_the_gate_has_a_limit_and_a_second_try as download_rule
+
     every = {p.name: load(p.name) for p in sorted(WORKFLOWS.glob("*.yml"))}
     real_sparse = sparse_script_problems(every)
     out.append(("sparse checkouts: every python script a job runs from a sparse checkout, and every module of the tree it imports (transitively), is in that checkout's list%s"
@@ -893,7 +895,9 @@ def _cases() -> list:
             deps_jobs = [n for n in need if str((wf_jobs.get(n) or {}).get("uses", "")) == "./.github/workflows/linux-deps.yml"]
             fetched = [st for st in job.get("steps", []) if "download-artifact" in str(st.get("uses", ""))
                        and str((st.get("with") or {}).get("name", "")) in ["${{ needs.%s.outputs.artifact }}" % n for n in deps_jobs]
-                       and str((st.get("with") or {}).get("path", "")) == "/tmp/linux-deps"]
+                       and str((st.get("with") or {}).get("path", "")) == "/tmp/linux-deps"
+                       # gate.yml downloads twice (the pair is held by the download rule): the first attempt is counted
+                       and not (wf_name == "gate.yml" and download_rule.is_second_attempt(st))]
             installing = [i for i, st in enumerate(job.get("steps", [])) if allowed[1] in str(st.get("run", ""))]
             out.append(("%s %s: its repository is the artifact of a linux-deps.yml job it needs, downloaded to /tmp/linux-deps before the install" % (wf_name, job_name),
                         len(deps_jobs) == 1 and len(fetched) == 1 and len(installing) == 1 and job["steps"].index(fetched[0]) < installing[0]))

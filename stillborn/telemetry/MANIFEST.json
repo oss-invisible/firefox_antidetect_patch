@@ -1,5 +1,6 @@
 {
  "modified": [
+  "toolkit/components/backgroundtasks/defaults/backgroundtasks.js",
   "toolkit/components/telemetry/app/TelemetrySend.sys.mjs",
   "toolkit/components/telemetry/moz.build",
   "toolkit/components/telemetry/pings/BackgroundTask_pingsender.sys.mjs"
@@ -23,6 +24,21 @@
   "toolkit/components/telemetry/pings/StealthPingsenderRoute.sys.mjs": "c41a3aae9b4328b7728cd54a127b079fca544e1eec402feee4082613e9e0a0f6"
  },
  "inventory": [
+  {
+   "file": "toolkit/components/backgroundtasks/defaults/backgroundtasks.js",
+   "category": "stillborn",
+   "feature": "pingsender-session-route",
+   "prefs": [
+    "network.process.enabled"
+   ],
+   "added": 2,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "the background-task preference overrides, after network.cookie.noPersistentStorage",
+   "notes": "Background tasks start without a socket process. The pingsender task sends one request over the session route; on Linux the socket process it started came with a file broker, and the task's immediate shutdown (fastShutdownStage 0) crashed on it. Read by nsIOService::LaunchSocketProcess through network.process.enabled. Only background tasks read this file, so the browser is unchanged."
+  },
   {
    "file": "toolkit/components/telemetry/app/TelemetrySend.sys.mjs",
    "category": "stillborn",

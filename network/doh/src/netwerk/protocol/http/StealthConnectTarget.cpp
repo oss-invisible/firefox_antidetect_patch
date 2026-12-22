@@ -15,6 +15,7 @@
 #include "AlternateServices.h"
 #include "ConnectionEntry.h"
 #include "Http2StreamTunnel.h"
+#include "HttpConnectionBase.h"
 #include "TRRService.h"
 #include "mozilla/Components.h"
 #include "mozilla/OriginAttributes.h"
@@ -200,6 +201,7 @@ void StealthConnectSettle(nsHttpConnectionInfo* aCi, const nsACString& aLiteral)
   StealthConnectLiteral& target = aCi->StealthConnectLiteralOf();
   target.mHost = aLiteral;
   target.mState = StealthConnectState::kDone;
+  target.mJustResolved = true;
 }
 
 bool StealthConnectSettleTrrServer(nsHttpConnectionInfo* aCi) {
@@ -340,6 +342,8 @@ nsresult StealthConnectLookup::Start(uint32_t aCaps) {
   mRoute = StealthRouteOfConnection(mCi);
   StealthConnectLiteral& target = mCi->StealthConnectLiteralOf();
   target.mState = StealthConnectState::kResolving;
+  target.mLookupStart = TimeStamp::Now();
+  target.mLookupEnd = TimeStamp();
   const nsTArray<StealthConnectAsk> asks =
       StealthConnectAsks(aCaps, mCi->GetIPv4Disabled(), mCi->GetIPv6Disabled(), StaticPrefs::network_http_happy_eyeballs_enabled(),
                          StaticPrefs::network_dns_disableIPv6());
@@ -512,9 +516,11 @@ void StealthConnectLookup::Finish() {
   }
 
   StealthConnectLiteral& target = mCi->StealthConnectLiteralOf();
+  target.mLookupEnd = TimeStamp::Now();
   if (NS_SUCCEEDED(rv)) {
     target.mHost = host;
     target.mState = StealthConnectState::kDone;
+    target.mJustResolved = true;
   } else {
     target.mHost.Truncate();
     target.mState = StealthConnectState::kNone;
@@ -608,8 +614,8 @@ nsresult StealthConnectResolve(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::f
   return lookup->Start(aCaps);
 }
 
-size_t StealthConnectHold(StealthConnectLiteral& aTarget, ARefBase* aTrans) {
-  aTarget.mHeld.AppendElement(StealthConnectHeld{RefPtr<ARefBase>(aTrans), nullptr});
+size_t StealthConnectHold(StealthConnectLiteral& aTarget, ARefBase* aTrans, bool aOutOfQueue) {
+  aTarget.mHeld.AppendElement(StealthConnectHeld{RefPtr<ARefBase>(aTrans), nullptr, aOutOfQueue});
   return aTarget.mHeld.Length();
 }
 
@@ -659,19 +665,50 @@ void StealthConnectCarryLiteral(const nsHttpConnectionInfo* aFrom, nsHttpConnect
   const StealthConnectLiteral& from = const_cast<nsHttpConnectionInfo*>(aFrom)->StealthConnectLiteralOf();
   if (from.mState == StealthConnectState::kDone) {
     StealthConnectSettle(aTo, from.mHost);
+    // The literal, not the lookup: an attempt of aTo looks the origin up itself.
+    aTo->StealthConnectLiteralOf().mJustResolved = false;
   }
 }
 
-// The end of a lookup, for the transactions and the speculative connections that wait on a connection info: a transaction is given to
-// the manager again (a cancelled one is dropped at its first lines, nsHttpConnectionMgr.cpp:2029) and closed when the manager cannot
-// take it; a lookup that failed closes the transactions with its error, except on a road that tells the proxy the name, where they go on
-// and the CONNECT names the origin (StealthConnectFinish). The speculative connections held on a road that sends an address are given the
-// error.
+// The end of a lookup, for the transactions and the speculative connections that wait on a connection info. A transaction that is in the
+// pending queue of its entry stays there and the queue is processed (a cancelled one is out of it); a lookup that failed on a road that
+// sends an address cancels it with the error, which closes it and takes it out of the queue. One that the manager holds nowhere (mOutOfQueue)
+// is given to the manager again, or closed with the error. On a road that tells the proxy the name a lookup with no answer goes on as one
+// that answered, and the CONNECT names the origin (StealthConnectFinish). The speculative connections held on a road that sends an address are
+// given the error.
 static void FinishForManager(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi, nsresult aStatus) {
   RefPtr<nsHttpConnectionMgr> mgr(aMgr);
+  nsTArray<ARefBase*> outOfQueue;
+  for (const StealthConnectHeld& one : aCi->StealthConnectLiteralOf().mHeld) {
+    if (one.mTransaction && one.mOutOfQueue) {
+      outOfQueue.AppendElement(one.mTransaction.get());
+    }
+  }
+  bool queued = false;
   StealthConnectFinishTransactions(
-      aCi, aStatus, [mgr](nsHttpTransaction* aTransaction) { return mgr->ProcessNewTransaction(aTransaction); },
-      [](nsHttpTransaction* aTransaction, nsresult aError) { aTransaction->Close(aError); });
+      aCi, aStatus,
+      [&](nsHttpTransaction* aTransaction) {
+        if (outOfQueue.Contains(static_cast<ARefBase*>(aTransaction))) {
+          return mgr->ProcessNewTransaction(aTransaction);
+        }
+        queued = true;
+        return NS_OK;
+      },
+      [&](nsHttpTransaction* aTransaction, nsresult aError) {
+        if (outOfQueue.Contains(static_cast<ARefBase*>(aTransaction))) {
+          aTransaction->Close(aError);
+        } else if (!aTransaction->Connection() && !aTransaction->IsDone() && NS_SUCCEEDED(aTransaction->Status())) {
+          (void)mgr->CancelTransaction(aTransaction, aError);
+        }
+      });
+  if (queued) {
+    (void)mgr->ProcessPendingQ(aCi);
+  }
+  // ProcessPendingQ put an event on this thread, and the guard it reaches takes the mark. What is still queued after it has no lookup left:
+  // the event below runs after that one.
+  RefPtr<nsHttpConnectionInfo> keep(aCi);
+  (void)GetCurrentSerialEventTarget()->Dispatch(
+      NS_NewRunnableFunction("StealthConnectMarkSpent", [keep] { keep->StealthConnectLiteralOf().mJustResolved = false; }));
 }
 
 static void StartLookup(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi, uint32_t aCaps) {
@@ -683,33 +720,68 @@ static void StartLookup(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi, ui
   }
 }
 
-bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* aTrans) {
+// A transaction is held once: the manager asks again for one that waits in the pending queue, every time the queue is processed.
+static void HoldOnce(StealthConnectLiteral& aTarget, nsHttpTransaction* aTrans, bool aOutOfQueue) {
+  for (const StealthConnectHeld& one : aTarget.mHeld) {
+    if (one.mTransaction.get() == static_cast<ARefBase*>(aTrans)) {
+      return;
+    }
+  }
+  StealthConnectHold(aTarget, aTrans, aOutOfQueue);
+}
+
+bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* aTrans, nsHttpConnectionInfo* aEntryCi, bool aOutOfQueue) {
   nsHttpConnectionInfo* ci = aTrans->ConnectionInfo();
   // A cancelled transaction is dropped by the manager itself.
   if (!ci || NS_FAILED(aTrans->Status())) {
     return false;
   }
   StealthConnectLiteral& target = ci->StealthConnectLiteralOf();
-  if (target.mState == StealthConnectState::kDone) {
-    return false;
-  }
   if (target.mState == StealthConnectState::kResolving) {
-    // Another transaction on the same connection info: it waits for the same lookup and is given its answer with the first.
-    StealthConnectHold(target, aTrans);
+    // Another transaction on the same connection info, or this one asked again: it waits for the same lookup.
+    HoldOnce(target, aTrans, aOutOfQueue);
     return true;
   }
-  if (!StealthConnectNeedsTarget(ci)) {
-    return false;
-  }
-  if (ci->GetIsTrrServiceChannel()) {
+  if (target.mState != StealthConnectState::kDone || !target.mJustResolved) {
+    if (!StealthConnectNeedsTarget(ci)) {
+      return false;
+    }
+    if (!ci->GetIsTrrServiceChannel()) {
+      HoldOnce(target, aTrans, aOutOfQueue);
+      StartLookup(aMgr, ci, aTrans->Caps());
+      return true;
+    }
     // The DoH server is not resolved by DoH (it would wait for itself): the pref, or its name as before.
     StealthConnectSettleTrrServer(ci);
-    return false;
   }
+  target.mJustResolved = false;
+  if (aEntryCi) {
+    StealthConnectCarryLiteral(ci, aEntryCi);
+  }
+  if (aOutOfQueue) {
+    // The new tunnel of an HTTP/2 proxy is the only caller with no queue.
+    StealthConnectDnsPhase(nullptr, aTrans);
+  }
+  return false;
+}
 
-  StealthConnectHold(target, aTrans);
-  StartLookup(aMgr, ci, aTrans->Caps());
-  return true;
+void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans) {
+  nsHttpConnectionInfo* ci = aTrans->ConnectionInfo();
+  if (!ci) {
+    return;
+  }
+  const StealthConnectLiteral& target = ci->StealthConnectLiteralOf();
+  if (target.mLookupStart.IsNull() || target.mLookupEnd.IsNull()) {
+    return;
+  }
+  if (aConn) {
+    aConn->SetDnsBootstrapTimings(target.mLookupStart, target.mLookupEnd);
+  } else if (nsHttpTransaction* request = aTrans->QueryHttpTransaction()) {
+    // A tunnel has no connect phase of its own, so HttpConnectionBase::HandOffConnectPhase hands the request nothing of its
+    // connection (it waits for a connectStart): the request takes the times of the lookup itself.
+    request->SetDomainLookupStart(target.mLookupStart, false);
+    request->SetDomainLookupEnd(target.mLookupEnd, false);
+  }
 }
 
 bool StealthConnectHoldSpeculation(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::function<void(nsresult)>&& aResume,
@@ -801,7 +873,11 @@ bool StealthConnectSpeculationPending(nsHttpConnectionMgr* aMgr, ConnectionEntry
           [mgr, ci](nsresult aStatus) { FinishForManager(mgr, ci, aStatus); })) {
     return true;
   }
-  // The literal is there. A tunnel of an HTTP or HTTPS proxy is driven to its end by a transaction that can (the manager is given it with the
+  if (aEnt) {
+    StealthConnectCarryLiteral(ci, aEnt->mConnInfo);
+  }
+  // The literal is there, and the connection info of the entry, which a connection of the entry is made from, has it too.
+  // A tunnel of an HTTP or HTTPS proxy is driven to its end by a transaction that can (the manager is given it with the
   // same arguments); what comes back through here is that transaction, which stays.
   if (GiveTheTunnelItsTransaction(mgr, aTrans, aFetchHTTPSRR)) {
     return true;
@@ -1097,7 +1173,8 @@ const char* StealthConnectHostOf(nsHttpConnectionInfo* aCi, const char* aOrigin)
     return aOrigin;
   }
   const StealthConnectLiteral& target = aCi->StealthConnectLiteralOf();
-  if (target.mState != StealthConnectState::kDone || target.mHost.IsEmpty()) {
+  // While a later attempt looks the same connection info up again, mHost still holds the address this one was opened for.
+  if ((target.mState != StealthConnectState::kDone && target.mState != StealthConnectState::kResolving) || target.mHost.IsEmpty()) {
     // The road sends the name (or the lookup gave none): the name of the record where the connection info follows one, the origin otherwise.
     return StealthConnectFollowsTheRecord(aCi) ? aCi->RoutedHost() : aOrigin;
   }

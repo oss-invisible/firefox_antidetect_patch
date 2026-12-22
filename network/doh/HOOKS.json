@@ -282,7 +282,7 @@
   "function": "bool nsHostResolver::MaybeRetryTRRLookup(",
   "kind": "add",
   "form": "guard",
-  "line": "  if (StealthSessionRetryTRR(aAddrRec->mEffectiveTRRMode, aAddrRec->mTrrServer, aAddrRec->originSuffix, aAddrRec->mTrrAttempts, aAddrRec->af, aAddrRec->mTRRQuery, aFirstAttemptStatus, aChannelStatus)) return DoRetryTRR(aAddrRec);  // STEALTH-HOOK(network/doh)",
+  "line": "  if (auto done = StealthSessionRetryTRR(aAddrRec->mEffectiveTRRMode, aAddrRec->mTrrServer, aAddrRec->originSuffix, aAddrRec->mTrrAttempts, aAddrRec->af, aAddrRec->mTRRQuery, aFirstAttemptStatus, aChannelStatus, [&] { mQueue.mLock.AssertCurrentThreadOwns(); return DoRetryTRR(aAddrRec); })) return *done;  // STEALTH-HOOK(network/doh)",
   "test": "wrapper:tests/test_a_refused_first_doh_connect_is_retried_e2e.py::test_a_refused_first_doh_connect_is_retried"
  },
  {
@@ -441,6 +441,16 @@
   "line": "      if (StealthTunnelDrivesConnect(mTransaction, ent->mConnInfo->FirstHopSSL() && !ent->mConnInfo->UsingConnect())) {  // STEALTH-HOOK(network/doh)",
   "removed": "      if (ent->mConnInfo->FirstHopSSL() && !ent->mConnInfo->UsingConnect()) {",
   "test": "gtest:StealthTunnelSpeculation.ASpeculativeConnectionThroughAnHttpProxyWritesTheConnectAndTheClientHelloFollowsThe200"
+ },
+ {
+  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+  "function": "nsresult DnsAndConnectSocket::TransportSetup::SetupConn(",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  StealthConnectDnsPhase(conn, transaction);  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneNone",
+  "anchor": "conn->BootstrapTimings(...) in DnsAndConnectSocket::TransportSetup::SetupConn",
+  "why": "The DNS times of the lookup are written right after Mozilla gives the connection its bootstrap timings, which they replace: a statement with no value and no return, so there is no guard and nothing to wrap."
  },
  {
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
@@ -833,11 +843,33 @@
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+  "function": "nsresult nsHttpConnectionMgr::MakeNewConnection(",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  if (StealthConnectTargetPending(this, trans, ent->mConnInfo)) return NS_ERROR_NOT_AVAILABLE;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneNone",
+  "anchor": "if (AtActiveConnectionLimit(ent, trans->Caps())) return NS_ERROR_NOT_AVAILABLE; in nsHttpConnectionMgr::MakeNewConnection",
+  "why": "The wait starts only where a new connection is about to be made, after Mozilla has refused the ones it cannot make: a guard at the start of the function would hold a request that a free connection can serve."
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+  "function": "nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  StealthConnectCarryLiteral(ent->mConnInfo, trans->ConnectionInfo());  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared",
+  "anchor": "the LOG of nsHttpConnectionMgr::DispatchTransaction",
+  "why": "The literal is copied when the manager gives a transaction a connection of the entry, a statement with no value and no return: nothing to guard or wrap."
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
   "function": "nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {",
   "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthConnectTargetPending(this, trans)) return NS_OK;  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+  "form": "anchor",
+  "line": "        if (StealthConnectTargetPending(this, trans, ent->mConnInfo, true)) return NS_OK;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.ATunnelInsideHttp2WaitsForTheLookupAndItsRequestHasTheDnsPhase",
+  "anchor": "the else branch of if (atLimit) before CreateTunnelStream in nsHttpConnectionMgr::ProcessNewTransaction",
+  "why": "The new tunnel of an HTTP/2 proxy is the only connection made outside a queue: the guard is in the branch that makes it, not at the start of a function."
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
