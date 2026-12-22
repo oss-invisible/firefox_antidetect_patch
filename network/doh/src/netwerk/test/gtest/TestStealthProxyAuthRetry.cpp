@@ -19,7 +19,7 @@
 //
 // Red on the old code: ALookupTheProxyKeepsRefusingIsTriedTwiceAndIsOver (the attempts go on until the test stops waiting, and the lookup
 // is not answered), ARefusedLookupLeavesTheLookupsOnTheirThread (they run on the main thread after it) and
-// ALookupOfARemovedContainerIsNotTriedAgain (Mozilla tries it again). The other two are controls.
+// ALookupOfARemovedContainerIsNotTriedAgain (Mozilla tries it again). ALookupRefusedOnce... is the control; the table test names a function that the old code does not have.
 
 #include "StealthSessionResolver.h"
 #include "StealthTRRWarm.h"
