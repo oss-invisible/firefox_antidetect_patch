@@ -205,11 +205,11 @@ inline TimeStamp StealthInputEventBirthOrNull(double aLatencyMs,
  * its construction. The scopes nest (a restore on exit); the processor lives
  * on the main thread only, as the births of the mouse and the wheel do.
  *
- * Known limit: on commitCompositionWith() the keydown and keyup carry the
- * birth, but the composition events and the input event that follow keep the
- * time of the delivery, as they did with the old timer. They are created by
- * TextEventDispatcher::CommitComposition(), whose call in
- * TextInputProcessor.cpp is a line of Mozilla's and takes no stamp from here.
+ * The composition of commitCompositionWith() is born with its key: the call of
+ * TextEventDispatcher::CommitComposition() in TextInputProcessor.cpp is given
+ * StealthEventTime(), which Firefox copies to compositionstart, compositionupdate and
+ * compositionend. beforeinput and input keep the time of their delivery, as an
+ * editor's input event does for a key.
  */
 class StealthKeyBirthScope {
  public:
@@ -217,8 +217,10 @@ class StealthKeyBirthScope {
   // with mLatencyMs and mPageId (the page the key is for, whose order of
   // births the key joins; Juggler gives it). It is taken once: cleared here.
   template <class Birth>
-  explicit StealthKeyBirthScope(Birth& aBirth) : mPrevious(Current()) {
-    Current() = StealthInputEventBirthOrNull(aBirth.mLatencyMs, aBirth.mPageId);
+  explicit StealthKeyBirthScope(Birth& aBirth)
+      : mBorn(StealthInputEventBirthOrNull(aBirth.mLatencyMs, aBirth.mPageId)),
+        mPrevious(Current()) {
+    Current() = mBorn.mTimeStamp.IsNull() ? nullptr : &mBorn;
     aBirth.mLatencyMs = 0;
     aBirth.mPageId = 0;
   }
@@ -227,17 +229,21 @@ class StealthKeyBirthScope {
   StealthKeyBirthScope& operator=(const StealthKeyBirthScope&) = delete;
 
   static void Stamp(WidgetEventTime& aEvent) {
-    if (!Current().IsNull()) {
-      aEvent.mTimeStamp = Current();
+    if (Current()) {
+      aEvent.mTimeStamp = Current()->mTimeStamp;
     }
   }
 
+  // The birth of the call in progress, or null when it has none.
+  static const WidgetEventTime* StealthEventTime() { return Current(); }
+
  private:
-  static TimeStamp& Current() {
-    static TimeStamp sBorn;
+  static const WidgetEventTime*& Current() {
+    static const WidgetEventTime* sBorn = nullptr;
     return sBorn;
   }
-  TimeStamp mPrevious;
+  WidgetEventTime mBorn;
+  const WidgetEventTime* mPrevious;
 };
 
 /**

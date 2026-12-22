@@ -16,8 +16,8 @@
  },
  "sha256": {
   "dom/base/StealthInputEventBirth.cpp": "6141b2695eec76a7df1fd1ed7f3d51dfe3027533035b42c92b563e494040e016",
-  "dom/base/StealthInputEventBirth.h": "3295f1a373d6b1fed42d0933ad7af9058c3324724880fe245efdd74848833b2e",
-  "dom/base/test/gtest/TestStealthInputEventBirth.cpp": "5549ddc1dd4c228b38e395bda5be3a4049f1032503f36147c2f16f56559a07c0"
+  "dom/base/StealthInputEventBirth.h": "cd2aef8f68392f8659d21bcc706305214fa7faf23579258cb2d78f8bcc240a85",
+  "dom/base/test/gtest/TestStealthInputEventBirth.cpp": "7ef97aace82396f8a30b62741b967e51284af67ef8a73ef125ffe62b1081ecfa"
  },
  "inventory": [
   {
@@ -25,9 +25,9 @@
    "category": "other",
    "feature": "input-event-birth",
    "prefs": [],
-   "added": 7,
-   "removed": 0,
-   "hunks": 6,
+   "added": 8,
+   "removed": 1,
+   "hunks": 7,
    "inline_logic_lines": 0,
    "hookable": "movable",
    "anchor": "TextInputProcessor::Keydown/Keyup/CommitCompositionWith and KeydownInternal/KeyupInternal",

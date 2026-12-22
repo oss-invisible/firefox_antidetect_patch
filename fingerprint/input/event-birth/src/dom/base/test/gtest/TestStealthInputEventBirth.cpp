@@ -240,6 +240,31 @@ TEST(StealthKeyBirthScope, AScopeThatEndsRestoresTheOneAround)
   EXPECT_TRUE(second.mTimeStamp == first.mTimeStamp);
 }
 
+// What an inserted text's composition is committed with: the birth of the call in
+// progress, or nothing, and then the processor stamps as it always did.
+TEST(StealthKeyBirthScope, TheEventTimeIsNullWithoutABirthAndTheBirthInsideAScope)
+{
+  EXPECT_EQ(StealthKeyBirthScope::StealthEventTime(), nullptr);
+  StealthKeyBirth none;
+  {
+    StealthKeyBirthScope scope(none);
+    EXPECT_EQ(StealthKeyBirthScope::StealthEventTime(), nullptr);
+  }
+  StealthKeyBirth declared{80, 0};
+  {
+    StealthKeyBirthScope scope(declared);
+    const WidgetEventTime* born = StealthKeyBirthScope::StealthEventTime();
+    ASSERT_NE(born, nullptr);
+    WidgetKeyboardEvent key(true, eKeyDown, nullptr);
+    StealthKeyBirthScope::Stamp(key);
+    EXPECT_TRUE(born->mTimeStamp == key.mTimeStamp);
+    StealthKeyBirth inner;
+    StealthKeyBirthScope nested(inner);
+    EXPECT_EQ(StealthKeyBirthScope::StealthEventTime(), nullptr);
+  }
+  EXPECT_EQ(StealthKeyBirthScope::StealthEventTime(), nullptr);
+}
+
 // The cap on a key's latency is gone ([B299]): a client that sends a key at its planned instant and reaches the engine
 // seconds late declares those seconds, and the key is born that far back.
 TEST(StealthKeyBirthScope, ALatencyOfSecondsIsHonouredWithNoCap)

@@ -1,5 +1,5 @@
 diff --git a/dom/base/TextInputProcessor.cpp b/dom/base/TextInputProcessor.cpp
-index 929e614023a6c1c84fc2899425083180830b4727..fc74f23b08575b4f617f369c36dcc5e397ad2826 100644
+index 929e614023a6c1c84fc2899425083180830b4727..ea270cbeb236347b2cb2041771593e6f6ca4a3a9 100644
 --- a/dom/base/TextInputProcessor.cpp
 +++ b/dom/base/TextInputProcessor.cpp
 @@ -21,6 +21,8 @@
@@ -19,6 +19,15 @@ index 929e614023a6c1c84fc2899425083180830b4727..fc74f23b08575b4f617f369c36dcc5e3
    MOZ_RELEASE_ASSERT(aSucceeded, "aSucceeded must not be nullptr");
    MOZ_RELEASE_ASSERT(nsContentUtils::IsCallerChrome());
  
+@@ -800,7 +803,7 @@ nsresult TextInputProcessor::CommitCompositionInternal(
+       return NS_OK;
+     }
+     nsEventStatus status = nsEventStatus_eIgnore;
+-    rv = kungFuDeathGrip->CommitComposition(status, aCommitString);
++    rv = kungFuDeathGrip->CommitComposition(status, aCommitString, StealthKeyBirthScope::StealthEventTime());  // STEALTH-HOOK(fingerprint/input/event-birth)
+     if (aSucceeded) {
+       *aSucceeded = status != nsEventStatus_eConsumeNoDefault;
+     }
 @@ -1065,6 +1068,7 @@ nsresult TextInputProcessor::InitEditCommands(
  NS_IMETHODIMP
  TextInputProcessor::Keydown(Event* aDOMKeyEvent, uint32_t aKeyFlags,

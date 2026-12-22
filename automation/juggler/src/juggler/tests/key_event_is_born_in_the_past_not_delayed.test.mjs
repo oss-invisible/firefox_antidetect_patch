@@ -237,3 +237,42 @@ test('the latency is declared for the page: the id of the top-level browsing con
     assert.deepEqual(calls, [[30, id], [0]]);
   }
 });
+
+// insertText is a text the keys do not carry: its composition events are born as a key is.
+function inserter() {
+  const {object, timers, calls} = agent();
+  const insert = new Function('return {\n' + bodyOf(agentSource, 'async _insertText(') + '\n};')();
+  object._insertText = insert._insertText;
+  return {object, timers, calls};
+}
+
+test('a text inserted with a latency: declared for the page, committed, taken back, in the same turn', async () => {
+  const {object, timers, calls} = inserter();
+  const promise = object._insertText({text: 'жё', latency: 25});
+  assert.deepEqual(calls, [['setNextKeyLatency', 25, PAGE], ['commitCompositionWith', 'жё'], ['setNextKeyLatency', 0]]);
+  assert.equal(timers.length, 0);
+  await promise;
+});
+
+test('a text inserted with no latency declares 0', async () => {
+  for (const latency of [undefined, 0, -3]) {
+    const {object, calls} = inserter();
+    await object._insertText({text: 'x', latency});
+    assert.deepEqual(calls[0], ['setNextKeyLatency', 0, PAGE]);
+  }
+});
+
+test('the composition the processor commits for a text is born at the time of the scope', () => {
+  const code = strip(readTree('dom/base/TextInputProcessor.cpp'));
+  const body = bodyOf(code, 'nsresult TextInputProcessor::CommitCompositionInternal(');
+  assert.match(body, /CommitComposition\(status, aCommitString, StealthKeyBirthScope::EventTime\(\)\)/);
+  assert.match(strip(readTree('dom/base/StealthInputEventBirth.h')), /static const WidgetEventTime\* EventTime\(\)/);
+});
+
+test('insertText takes the latency and the stroke of a key command', () => {
+  const protocol = read('protocol/Protocol.js');
+  const at = protocol.indexOf("'insertText': {");
+  const params = protocol.slice(at, protocol.indexOf('},', at));
+  for (const field of ['latency', 'stroke', 'at'])
+    assert.match(params, new RegExp(field + ': t\\.Optional\\('), field);
+});

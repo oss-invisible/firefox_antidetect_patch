@@ -21,8 +21,10 @@ web-exposed KeyboardEventInit. The logic lives in `dom/base/StealthInputEventBir
   the latency (one use: it is cleared) and holds the birth for the whole call. `KeydownInternal()` and `KeyupInternal()` stamp their local copy of the
   key event right after `keyEvent.mMessage = ...`; `TextEventDispatcher` copies the stamp with `AssignKeyEventData` and the keypress events are copies of
   the keydown, so every key event of the call carries the birth. With no latency declared the scope holds no birth and the stamp does nothing. It
-  replaces the chrome setTimeout of juggler/content/PageAgent.js, which under load moves the delivery itself. Known limit: on `commitCompositionWith()`
-  the composition and input events keep their delivery time (they are created by `TextEventDispatcher::CommitComposition()`, a line of Mozilla's).
+  replaces the chrome setTimeout of juggler/content/PageAgent.js, which under load moves the delivery itself. On `commitCompositionWith()`, which is how
+  text is inserted, the composition is committed with `StealthKeyBirthScope::StealthEventTime()`, the birth of the call or null, so compositionstart,
+  compositionupdate, text and compositionend are born with its keys. Known limit: `beforeinput` and `input` keep the time of their delivery, as an
+  editor's input event does for a key.
 - Mouse: `nsContentUtils::SynthesizeMouseEvent` stamps its local event after the last statement of Mozilla that writes it and before the three dispatch
   calls: `StealthSetMouseEventBirth(event, aMouseEventData, aPresShell)` reads `aMouseEventData.mLatency` in our template and finds the page from the
   PresShell.
@@ -35,6 +37,8 @@ web-exposed KeyboardEventInit. The logic lives in `dom/base/StealthInputEventBir
   private field is passed, no `friend`); two anchors `StealthKeyBirthScope::Stamp(keyEvent);` after `keyEvent.mMessage = eKeyDown;` (KeydownInternal) and
   `keyEvent.mMessage = eKeyUp;` (KeyupInternal): they change the local copy of the const parameter that Mozilla uses afterwards, and a guard or wrap
   cannot reach it.
+  One line of Mozilla's is written again, in `CommitCompositionInternal`: `CommitComposition(status, aCommitString, ...)` takes the event time as its
+  third argument, which it already accepts.
 - `dom/base/TextInputProcessor.h`: the member `mStealthKeyBirth`, an anonymous struct `{ double mLatencyMs; uint64_t mPageId; }` (no include in an
   exported header), after `mModifierKeyDataArray`; a gtest holds it to the shape of `StealthKeyBirth` of our header.
 - `dom/interfaces/base/nsITextInputProcessor.idl`: the method `setNextKeyLatency` after `keyup` (chrome-only builtin-class XPCOM interface, no numbered
@@ -44,7 +48,7 @@ web-exposed KeyboardEventInit. The logic lives in `dom/base/StealthInputEventBir
   `SynthesizeMouseEvent`. The two other hooks of this function (`StealthSetJugglerId`, `StealthJugglerNotAsyncSynthesized`) belong to automation/input.
 - `dom/base/moz.build` (`UNIFIED_SOURCES += ["StealthInputEventBirth.cpp"]`) and `dom/base/test/gtest/moz.build` (`UNIFIED_SOURCES +=
   ["TestStealthInputEventBirth.cpp"]`), after the closing brackets, one line per owner folder (the gtest `moz.build` also holds the lines of the other folders, such as `TestStealthCallerObject.cpp` of automation/hybrid-xrays, which keep their own markers).
-- No Mozilla line is removed or changed in this folder.
+- No Mozilla line is removed in this folder; the call of `CommitComposition` above is the only one changed.
 
 ## Our own files
 
