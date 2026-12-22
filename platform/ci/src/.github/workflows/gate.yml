@@ -1110,8 +1110,12 @@ jobs:
           - { suite: wrapper.e2e.securitystate, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.securitystate, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # the fake web (two local sites, no request leaves the runner): the four e2e tests of its profiles P2 and P4, with the stock Firefox control below
-          - { suite: wrapper.e2e.fakeweb, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30 }
+          # The controls of P2 and P4 (steps below, stock first and ours second) run on a machine of their own, next to the suite's: `controls: apart`
+          # is the leg that runs the listed tests and writes the suite's verdict, `controls: only` the leg that runs the controls and writes nothing in result/.
+          - { suite: wrapper.e2e.fakeweb, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, controls: apart }
+          - { suite: wrapper.e2e.fakeweb, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, controls: only, suffix: "-controls" }
+          - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30, controls: apart }
+          - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30, controls: only, suffix: "-controls" }
           # the stock twin, one row and one file per test (dnd, select, tooltip, intersection, bodies): Playwright's own Firefox driven by stock Playwright as the
           # reference, next to ours, in the same tests; each row that needs it says so ("stock_firefox": true), and the two steps that install Playwright's Firefox read
           # that flag. The retail Firefox reference (INVPW_RETAIL_FIREFOX) is read by .select, .tooltip and .bodies only (.bodies has no other reference), by wrapper.e2e.doh and wrapper.e2e.doh_native, by the Windows leg of wrapper.e2e.compositing (it compares the host's text and WebGL bytes with retail on the same runner; the Linux leg does not read it), and by wrapper.e2e.suite.windows.6, which runs the same test file
@@ -1833,6 +1837,7 @@ jobs:
           fi
           python scripts/dualstack_probe.py retail-env --work "$WORK" >> "$GITHUB_ENV"
       - name: The suite - every listed test runs and passes
+        if: matrix.controls != 'only'
         shell: bash
         run: |
           [ "$LISTED" = 1 ] || { echo "this suite is not in the wrapper's list yet: said, not run"; exit 0; }
@@ -2002,6 +2007,7 @@ jobs:
         shell: bash
         run: |
           [ "$LISTED" = 1 ] || { echo "this suite is not in the wrapper's list yet: said, not run"; exit 0; }
+          [ "${{ matrix.controls }}" != only ] || { echo "the controls' leg runs no listed test: the suite's leg answers for its database"; exit 0; }
           GEOIP_PIN=ci/geoip.json
           [ -f wrapper-main/ci/geoip.json ] && GEOIP_PIN=wrapper-main/ci/geoip.json
           if [ -n "${DUALSTACK_LEG_PARTS:-}" ]; then
@@ -2014,6 +2020,7 @@ jobs:
           fi
           python scripts/ci_lab_geoip.py verify --pin "$GEOIP_PIN" --evidence geoip-evidence.json --used "$GEOIP_USED_OUT"
       - name: Verdict - required suite
+        if: matrix.controls != 'only'
         shell: bash
         run: |
           [ "$LISTED" = 1 ] || { echo "this suite is not in the wrapper's list yet: said, not run"; exit 0; }
@@ -2052,7 +2059,7 @@ jobs:
       # What the fake web writes goes to fakeweb/, never to result/: result/ is the verdict of the suite, and the completeness judge reads
       # every JSON file in it as one. The reports and traces are kept in an artifact of their own below.
       - name: Fake web profile P2, stock first and ours second, on a reused routed page
-        if: always() && matrix.suite == 'wrapper.e2e.fakeweb'
+        if: always() && matrix.suite == 'wrapper.e2e.fakeweb' && matrix.controls != 'apart'
         shell: bash
         run: |
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
@@ -2061,7 +2068,7 @@ jobs:
           PREFIX=(); [ "$RUNNER_OS" = Linux ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
           "${PREFIX[@]}" python -u scripts/run_fakeweb.py --profile p2 --binary "$FF_EXE" --repetitions 10 --out fakeweb/fakeweb-p2.json
       - name: Fake web profile P4, stock first and ours second, three walks of the journey
-        if: always() && matrix.suite == 'wrapper.e2e.fakeweb'
+        if: always() && matrix.suite == 'wrapper.e2e.fakeweb' && matrix.controls != 'apart'
         shell: bash
         run: |
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
@@ -2084,7 +2091,7 @@ jobs:
           esac
           exit "$rc"
       - name: Fake web profile P4, the types of the requests of stock and of ours (one traced walk each)
-        if: always() && matrix.suite == 'wrapper.e2e.fakeweb'
+        if: always() && matrix.suite == 'wrapper.e2e.fakeweb' && matrix.controls != 'apart'
         shell: bash
         run: |
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
@@ -2105,7 +2112,7 @@ jobs:
           esac
           exit "$rc"
       - name: Keep what the fake web wrote
-        if: always() && matrix.suite == 'wrapper.e2e.fakeweb'
+        if: always() && matrix.suite == 'wrapper.e2e.fakeweb' && matrix.controls != 'apart'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         id: upload_1
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
@@ -2116,7 +2123,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep what the fake web wrote (second attempt)
-        if: always() && matrix.suite == 'wrapper.e2e.fakeweb' && steps.upload_1.outcome == 'failure'
+        if: always() && matrix.suite == 'wrapper.e2e.fakeweb' && matrix.controls != 'apart' && steps.upload_1.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: fakeweb-${{ matrix.os }}
@@ -2200,7 +2207,7 @@ jobs:
           retention-days: 14
           overwrite: true
       - name: Keep the result
-        if: always()
+        if: always() && matrix.controls != 'only'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         id: upload_5
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
@@ -2210,7 +2217,7 @@ jobs:
           path: result
           retention-days: 14
       - name: Keep the result (second attempt)
-        if: always() && steps.upload_5.outcome == 'failure'
+        if: always() && matrix.controls != 'only' && steps.upload_5.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.suffix && 'part-result' || 'result' }}-${{ matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}

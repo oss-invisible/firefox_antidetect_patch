@@ -135,6 +135,16 @@ def cases() -> list:
     for ORACLE in ORACLES:
         add("gate legs: the real gate.yml has a %s leg on Linux and on Windows" % ORACLE, {(ORACLE, "linux"), (ORACLE, "windows")} <= have)
     # the host oracle's recorder: a leg of its own on Linux only, under its own row id (the verdict of the suite step judges it as that row)
+    # The fake web's controls run on a machine of their own: for each of its legs one row runs the suite and one the controls, and no control is lost between them
+    fw = [r for r in gate_legs.legs(gate) if r.get("suite") == FAKEWEB]
+    add("gate legs: each fake web leg has one row for the suite (controls: apart) and one for the controls (controls: only, a suffix of its own)",
+        all(sorted(str(r.get("controls")) for r in fw if r.get("leg") == leg) == ["apart", "only"] for leg in ("linux-x86_64", "win-x86_64")) and len(fw) == 4
+        and all(bool(r.get("suffix")) == (r.get("controls") == "only") for r in fw))
+    kept_results = [s for s in steps if str(s.get("name", "")).startswith(KEEP_STEP)]
+    add("gate legs: only the controls' row skips the suite, its verdict and the kept result, and only the suite's row skips the controls",
+        all("matrix.controls != 'only'" in steps[i].get("if", "") for i in (suite, verdict)) and len(kept_results) == 2
+        and all("matrix.controls != 'only'" in s.get("if", "") for s in kept_results)
+        and bool(ctl) and all("matrix.controls != 'apart'" in steps[i].get("if", "") and "matrix.controls != 'only'" not in steps[i].get("if", "") for i in ctl))
     crash_rows = [r for r in gate_legs.legs(gate) if r.get("suite") == CRASH]
     add("gate legs: the real gate.yml has a %s leg on Linux and none on Windows (the row is linux_only)" % CRASH,
         (CRASH, "linux") in have and (CRASH, "windows") not in have and len(crash_rows) == 1 and crash_rows[0].get("kind") == "linux")
