@@ -193,7 +193,7 @@
   mirror: always
 
 - name: zoom.stealth.audio.max_channel_count
-  type: int32_t
+  type: RelaxedAtomicInt32
   value: -1
   mirror: always
 

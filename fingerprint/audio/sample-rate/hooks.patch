@@ -1,17 +1,17 @@
 diff --git a/dom/media/CubebUtils.cpp b/dom/media/CubebUtils.cpp
-index 72551b795af37c5a0a89fff1a579efe2a519e1e6..8430abd750f05b7caeccce235d01bd1a100f5afb 100644
+index 989b4ebf9e17cb532b2e6003782a5dc9a6c87045..1189b974df31a1556084b4bce6df88f37fa87126 100644
 --- a/dom/media/CubebUtils.cpp
 +++ b/dom/media/CubebUtils.cpp
-@@ -52,6 +52,8 @@
- #  include "MockCubeb.h"
+@@ -53,6 +53,8 @@
  #endif
  
+ #include "StealthAudioContextValues.h"  // STEALTH-HOOK(fingerprint/audio/context-values)
 +#include "StealthSampleRate.h"  // STEALTH-HOOK(fingerprint/audio/sample-rate)
 +
  #define AUDIOIPC_STACK_SIZE_DEFAULT (64 * 4096)
  
  #define PREF_VOLUME_SCALE "media.volume_scale"
-@@ -501,6 +503,7 @@ uint32_t PreferredSampleRate(bool aShouldResistFingerprinting) {
+@@ -502,6 +504,7 @@ uint32_t PreferredSampleRate(bool aShouldResistFingerprinting) {
    if (sCubebForcedSampleRate) {
      return sCubebForcedSampleRate;
    }

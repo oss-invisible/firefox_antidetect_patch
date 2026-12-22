@@ -1,11 +1,11 @@
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index 4a9568d15bff22ba9a9fadbe8fbc911a8c2138a8..546c548b995a55a882f5de8afdc4f2f188eb7c21 100644
+index 589753e041623058c6b162d35b0fdfc388ce4881..d30666732d715152797054e1959b50c48abbd261 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
-@@ -102,6 +102,7 @@ UNIFIED_SOURCES += [
-     "YUVBufferGenerator.cpp",
- ]
+@@ -104,6 +104,7 @@ UNIFIED_SOURCES += [
+ UNIFIED_SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
  UNIFIED_SOURCES += ["TestStealthAudioNoise.cpp"]  # STEALTH-HOOK(fingerprint/audio/noise)
+ UNIFIED_SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
 +UNIFIED_SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
  
  if CONFIG["MOZ_WEBRTC"]:
