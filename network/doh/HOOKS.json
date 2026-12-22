@@ -282,8 +282,8 @@
   "function": "bool nsHostResolver::MaybeRetryTRRLookup(",
   "kind": "add",
   "form": "guard",
-  "line": "  if (StealthSessionRetryTRR(aAddrRec->mEffectiveTRRMode, aAddrRec->mTrrServer, aAddrRec->originSuffix, aAddrRec->mTrrAttempts, aAddrRec->af, aAddrRec->mTRRQuery, aFirstAttemptStatus, aChannelStatus)) return DoRetryTRR(aAddrRec);  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_a_refused_first_doh_connect_is_retried_e2e.py::test_a_refused_first_doh_connect_is_retried"
+  "line": "  if (auto done = StealthSessionRetryTRR(aAddrRec->mEffectiveTRRMode, aAddrRec->mTrrServer, aAddrRec->originSuffix, aAddrRec->mTrrAttempts, aAddrRec->af, aAddrRec->mTRRQuery, aFirstAttemptStatus, aChannelStatus, [&] { mQueue.mLock.AssertCurrentThreadOwns(); return DoRetryTRR(aAddrRec); })) return *done;  // STEALTH-HOOK(network/doh)",
+  "test": ""
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",

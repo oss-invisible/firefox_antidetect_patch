@@ -6,6 +6,7 @@
 #define mozilla_net_StealthSessionResolver_h
 
 #include "mozilla/DataMutex.h"
+#include "mozilla/FunctionRef.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/RefPtr.h"
 #include "nsError.h"
@@ -178,8 +179,8 @@ already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(
  *    server answered for;
  *  - the channel of the last request that completed (aChannelStatus) is none
  *    of the proxy authentication errors (NS_ERROR_PROXY_UNAUTHORIZED,
- *    NS_ERROR_PROXY_AUTHENTICATION_FAILED): Mozilla's own retry follows the
- *    hook;
+ *    NS_ERROR_PROXY_AUTHENTICATION_FAILED): a proxy that asks for credentials is
+ *    another matter (StealthSessionGivesUpAfterProxyAuth);
  *  - the reason that decides the lookup is a connection failure. TRRQuery
  *    decides by the family of the lookup with the reason of each type it asked
  *    for: PR_AF_INET reads the reason of the A request (aAReason), PR_AF_INET6
@@ -217,7 +218,7 @@ void StealthTRRQueryReasons(DataMutex<RefPtr<TRRQuery>>& aQuery,
                             TRRSkippedReason* aAAAAReason);
 
 /**
- * The hook of nsHostResolver::MaybeRetryTRRLookup: the fields of the record of
+ * The rule of nsHostResolver::MaybeRetryTRRLookup: the fields of the record of
  * the lookup (its effective mode, its TRR server, its origin suffix, its
  * attempts, its family, its TRRQuery) and the two values the resolver was given
  * about the attempt (the status of the lookup and the status of the channel of
@@ -240,6 +241,37 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
                             DataMutex<RefPtr<TRRQuery>>& aQuery,
                             nsresult aFirstAttemptStatus,
                             nsresult aChannelStatus);
+
+/**
+ * The hook of nsHostResolver::MaybeRetryTRRLookup: the rule above and the one
+ * after a 407 in one answer. Some(false) when StealthSessionGivesUpAfterProxyAuth
+ * ends the lookup, Some(the result of aRetry, the new attempt) when the rule
+ * above tries it again, Nothing when Mozilla's code decides.
+ */
+Maybe<bool> StealthSessionRetryTRR(
+    nsIRequest::TRRMode aMode, const nsACString& aTrrServer,
+    const nsACString& aOriginSuffix, int32_t aTrrAttempts, uint16_t aAf,
+    DataMutex<RefPtr<TRRQuery>>& aQuery, nsresult aFirstAttemptStatus,
+    nsresult aChannelStatus, FunctionRef<bool()> aRetry);
+
+/**
+ * Whether a lookup of the session whose DoH request the proxy refused for its
+ * credentials (aChannelStatus is NS_ERROR_PROXY_UNAUTHORIZED or
+ * NS_ERROR_PROXY_AUTHENTICATION_FAILED) is over, instead of going on to
+ * Mozilla's own retry of it: true when the lookup is the session's
+ * (StealthSessionContextOfLookup) and it has had its new attempt already
+ * (aTrrAttempts above 1). Mozilla's retry has no limit and a proxy whose
+ * credentials were revoked in the middle of a session refuses every CONNECT, so
+ * the lookup would go on for ever (the retail browser does not make that loop).
+ * One new attempt stays, the one Mozilla makes away from the TRR thread. A lookup
+ * that is not the session's keeps Mozilla's behaviour (false). aTrrAttempts is
+ * the count of the lookup, which starts from zero for every one. Any thread.
+ */
+bool StealthSessionGivesUpAfterProxyAuth(nsIRequest::TRRMode aMode,
+                                         const nsACString& aTrrServer,
+                                         const nsACString& aOriginSuffix,
+                                         int32_t aTrrAttempts,
+                                         nsresult aChannelStatus);
 
 /**
  * The hook of nsHostResolver::Init, its first statement: the observer of the
