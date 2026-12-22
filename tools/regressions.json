@@ -1785,7 +1785,7 @@
    "windows"
   ],
   "defect": "behind a proxy that receives the name, a request waited for the lookup of its origin while a connection to that origin was open and free",
-  "fix": "oss-invisible/firefox_antidetect_patch@dbad5d680fc23bf49573eadc61f381a825c2f171",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-22",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51132076630",
@@ -1798,7 +1798,7 @@
    "windows"
   ],
   "defect": "behind a proxy that receives the name, the DNS phase a page read for a new connection was not the lookup of the origin: the request was handed over only after that lookup",
-  "fix": "oss-invisible/firefox_antidetect_patch@dbad5d680fc23bf49573eadc61f381a825c2f171",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-22",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51132076630",
@@ -1811,10 +1811,113 @@
    "windows"
   ],
   "defect": "behind a proxy that receives the name, a queued request waited for the lookup of its origin and did not take the connection that got free",
-  "fix": "oss-invisible/firefox_antidetect_patch@dbad5d680fc23bf49573eadc61f381a825c2f171",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-22",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51132076630",
   "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthAcceptLanguageOfALoadWithNoContext.ARequestOfAContextWithALanguageAndNoPageCarriesIt",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a request with no BrowsingContext (service worker, shared worker, a closing page's) carried the session's Accept-Language in a context with a language of its own",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-22",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51101018774",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthAcceptLanguageOfALoadWithNoContext.ARequestOfANullPrincipalOfAContextWithALanguageCarriesIt",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a request with no BrowsingContext (service worker, shared worker, a closing page's) carried the session's Accept-Language in a context with a language of its own",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-22",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51101018774",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "node:juggler/tests/a_mouse_event_has_no_pressure_and_the_path_has_no_drift.test.mjs#a press, a release and a move with a button down or up give the door no pressure",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "Juggler gave the events of a mouse a pressure, which the events of a real mouse do not have",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "node:juggler/tests/a_mouse_event_has_no_pressure_and_the_path_has_no_drift.test.mjs#the vertical jitter of the humanized path leans to no side",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the vertical jitter of the humanized mouse path leaned to one side, which a page reads from the coordinates of the moves",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tools/tests/test_only_a_background_task_starts_without_a_socket_process.py::test_only_the_background_task_defaults_turn_the_socket_process_off",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the background task that sends the shutdown ping started a socket process, which the task of retail Firefox does not",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tools/tests/test_only_a_background_task_starts_without_a_socket_process.py::test_a_second_place_is_seen_in_a_folder_of_any_depth",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the background task that sends the shutdown ping started a socket process, which the task of retail Firefox does not",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tools/tests/test_only_a_background_task_starts_without_a_socket_process.py::test_every_form_of_the_declaration_is_seen",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the background task that sends the shutdown ping started a socket process, which the task of retail Firefox does not",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "tools/tests/test_hook_contract.py::test_c10_a_preference_declaration_is_mozillas_own_call",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the hook contract refused a preference declared with Mozilla's own call in a file of default preferences, the only place the background task's socket process can be turned off",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-22"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_published_gate.py::test_no_test_of_the_scripts_dates_a_zip_member_by_the_clock",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a test of the CI scripts built a zip member with writestr by name, which dates it by the clock: the same files gave different archive bytes from one second to the next",
+  "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-22"
  }
 ]
