@@ -32,10 +32,10 @@ index 97c80d37f7b8f828d483a8e1bfc0bf34abc9d246..a26bf6ee94c6c06d908726b8d134ba09
  if CONFIG["MOZ_WIDGET_TOOLKIT"] in ("cocoa", "uikit"):
      EXPORTS.mozilla.gfx += [
 diff --git a/gfx/tests/gtest/moz.build b/gfx/tests/gtest/moz.build
-index fb0475a94208630b54f7385255b1719fd4b45cf8..013cc7390d08b632b514f32d8585c3bdd7c371c3 100644
+index 2d7c83acfd9a31ee6a9b4f266bd2d67462ad472a..822f57435337fa5f3281cf3fb607efc4c351a5e7 100644
 --- a/gfx/tests/gtest/moz.build
 +++ b/gfx/tests/gtest/moz.build
-@@ -43,6 +43,7 @@ if CONFIG["OS_TARGET"] != "Android":
+@@ -44,6 +44,7 @@ if CONFIG["OS_TARGET"] != "Android":
          "TestRect.cpp",
      ]
  
@@ -440,7 +440,7 @@ index 4719c99e05d8b71dc8ccc95f57f3918b8f4fef17..2db798036371613750d969d23829bea6
    // This is an owning reference; we are responsible to delete the FontList at
    // appropriate times.
 diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
-index 9c490cdb39e956e500c4e418f0cd9acf506f152c..014cedeab619e028a99f531be42071ccbbe6d704 100644
+index 600423bfa44672bee5e7b9587cc98b62b19e8f86..8a1800e7e3b9bec89046103110d373efa9fece32 100644
 --- a/gfx/thebes/moz.build
 +++ b/gfx/thebes/moz.build
 @@ -245,6 +245,7 @@ USE_LIBS += [
@@ -448,9 +448,9 @@ index 9c490cdb39e956e500c4e418f0cd9acf506f152c..014cedeab619e028a99f531be42071cc
  include("StealthDeclarationGate.mozbuild")  # STEALTH-HOOK(platform/declaration-gate)
  include("StealthBundleFontList.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/bundle)
 +include("StealthFcFontList.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/font-list)
+ include("StealthColorProfile.mozbuild")  # STEALTH-HOOK(fingerprint/canvas/color-profile)
  
  FINAL_LIBRARY = "xul"
- 
 diff --git a/widget/gtk/nsLookAndFeel.cpp b/widget/gtk/nsLookAndFeel.cpp
 index a2b5aa458018964a800f2d0d55abeb78f213db67..225121afd102c3cab85a5863b418bdab225bb53e 100644
 --- a/widget/gtk/nsLookAndFeel.cpp

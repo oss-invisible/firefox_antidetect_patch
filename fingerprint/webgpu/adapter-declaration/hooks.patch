@@ -104,7 +104,7 @@ index a0d0ceba2c0d4615e259d7a04bed61adaff26203..1007a9714304e0c383c2b7ba242b4fef
  IPDL_SOURCES += [
      "ipc/PWebGPU.ipdl",
 diff --git a/gfx/tests/gtest/moz.build b/gfx/tests/gtest/moz.build
-index 610bce7e0d57cdcbed8815b09e509c28cdbe05b7..80cf1e9c355eed6ad6e07f622018318dc4be78a2 100644
+index 227af79e468910110659d9aa542b51cda0527c6a..9afa7df14dfa82b3e9e196f503479e9cb3c76ff3 100644
 --- a/gfx/tests/gtest/moz.build
 +++ b/gfx/tests/gtest/moz.build
 @@ -33,6 +33,7 @@ UNIFIED_SOURCES += [
@@ -112,9 +112,9 @@ index 610bce7e0d57cdcbed8815b09e509c28cdbe05b7..80cf1e9c355eed6ad6e07f622018318d
  ]
  UNIFIED_SOURCES += ["TestStealthCanvasProjection.cpp"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
 +UNIFIED_SOURCES += ["TestStealthWebGPUDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
+ SOURCES += ["TestStealthColorProfile.cpp"]  # STEALTH-HOOK(fingerprint/canvas/color-profile)
  
  SOURCES += [
-     "SwizzleGeneric.cpp",
 diff --git a/gfx/thebes/gfxPlatform.cpp b/gfx/thebes/gfxPlatform.cpp
 index 9385c82abed17b64c4dd7a45f15d1d0a26cc791c..27b4c0bbda0cef5c8fed9b59feac7bc872883d84 100644
 --- a/gfx/thebes/gfxPlatform.cpp
