@@ -2542,7 +2542,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/input/event-birth|dom/base/TextInputProcessor.cpp|nsresult TextInputProcessor::InitEditCommands(|8b89bc5ef855",
+   "key": "H|fingerprint/input/event-birth|dom/base/TextInputProcessor.cpp|nsresult TextInputProcessor::CommitCompositionInternal(|e45ad4a6799c",
    "folder": "fingerprint/input/event-birth",
    "file": "dom/base/TextInputProcessor.cpp",
    "hunk": 3,
@@ -2550,7 +2550,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/input/event-birth|dom/base/TextInputProcessor.cpp|nsresult TextInputProcessor::KeydownInternal(|7b1354caee70",
+   "key": "H|fingerprint/input/event-birth|dom/base/TextInputProcessor.cpp|nsresult TextInputProcessor::InitEditCommands(|8b89bc5ef855",
    "folder": "fingerprint/input/event-birth",
    "file": "dom/base/TextInputProcessor.cpp",
    "hunk": 4,
@@ -2558,7 +2558,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/input/event-birth|dom/base/TextInputProcessor.cpp|nsresult TextInputProcessor::KeydownInternal(|8b89bc5ef855",
+   "key": "H|fingerprint/input/event-birth|dom/base/TextInputProcessor.cpp|nsresult TextInputProcessor::KeydownInternal(|7b1354caee70",
    "folder": "fingerprint/input/event-birth",
    "file": "dom/base/TextInputProcessor.cpp",
    "hunk": 5,
@@ -2566,10 +2566,18 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/input/event-birth|dom/base/TextInputProcessor.cpp|nsresult TextInputProcessor::KeyupInternal(|7b1354caee70",
+   "key": "H|fingerprint/input/event-birth|dom/base/TextInputProcessor.cpp|nsresult TextInputProcessor::KeydownInternal(|8b89bc5ef855",
    "folder": "fingerprint/input/event-birth",
    "file": "dom/base/TextInputProcessor.cpp",
    "hunk": 6,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/input/event-birth|dom/base/TextInputProcessor.cpp|nsresult TextInputProcessor::KeyupInternal(|7b1354caee70",
+   "folder": "fingerprint/input/event-birth",
+   "file": "dom/base/TextInputProcessor.cpp",
+   "hunk": 7,
    "churn": 0,
    "which": []
   },
