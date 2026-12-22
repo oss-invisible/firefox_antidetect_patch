@@ -169,6 +169,8 @@ FEATURES = {
     "opfs-reserved-names": "fingerprint/js-surface/opfs-names",
     "blob-native-endings": "fingerprint/js-surface/line-endings",
     "plaintext-linebreak": "fingerprint/js-surface/line-endings",
+    "xmlserializer-linebreak": "fingerprint/js-surface/line-endings",
+    "html-clipboard": "fingerprint/js-surface/clipboard-html",
     "gzip-os-code": "fingerprint/js-surface/gzip-os-code",
 }
 

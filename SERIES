@@ -59,6 +59,7 @@ fingerprint/input/event-birth
 fingerprint/input/host-pointer
 fingerprint/input/latency
 fingerprint/js-surface/branding
+fingerprint/js-surface/clipboard-html
 fingerprint/js-surface/debugger
 fingerprint/js-surface/eval-name
 fingerprint/js-surface/gzip-os-code
