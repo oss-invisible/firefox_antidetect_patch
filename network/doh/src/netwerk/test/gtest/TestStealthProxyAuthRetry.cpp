@@ -69,7 +69,6 @@ using namespace mozilla::net;
 
 namespace {
 
-const char kServer[] = "doh.auth-test";
 const char kAnswer407[] =
     "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"proxy\"\r\n"
     "Content-Length: 0\r\nConnection: close\r\n\r\n";
@@ -211,16 +210,16 @@ class CredentialsProxy final : public Runnable {
   bool mStopped = false;
 };
 
-// Gives the channel of the DoH server (the host kServer) the proxy of the lab and counts it by the type it asks for; any other channel keeps
-// the answer it had.
+// Gives the channel of the DoH server of the lab (the host aServer) the proxy of the lab and counts it by the type it asks for; any other
+// channel keeps the answer it had.
 class AuthFilter final : public nsIProtocolProxyChannelFilter {
  public:
   NS_DECL_ISUPPORTS
-  explicit AuthFilter(nsIProxyInfo* aProxy) : mProxy(aProxy) {}
+  AuthFilter(nsIProxyInfo* aProxy, const nsACString& aServer) : mProxy(aProxy), mServer(aServer) {}
   NS_IMETHOD ApplyFilter(nsIChannel* aChannel, nsIProxyInfo* aProxyInfo, nsIProxyProtocolFilterResult* aCallback) override {
     nsCOMPtr<nsIURI> uri;
     nsAutoCString host;
-    if (NS_SUCCEEDED(aChannel->GetURI(getter_AddRefs(uri))) && NS_SUCCEEDED(uri->GetAsciiHost(host)) && host.EqualsLiteral(kServer)) {
+    if (NS_SUCCEEDED(aChannel->GetURI(getter_AddRefs(uri))) && NS_SUCCEEDED(uri->GetAsciiHost(host)) && host.Equals(mServer)) {
       const uint16_t type = QuestionType(uri);
       if (type == 1) {  // A
         ++gAttempts;
@@ -235,6 +234,7 @@ class AuthFilter final : public nsIProtocolProxyChannelFilter {
  private:
   ~AuthFilter() = default;
   nsCOMPtr<nsIProxyInfo> mProxy;
+  const nsCString mServer;
 };
 NS_IMPL_ISUPPORTS(AuthFilter, nsIProtocolProxyChannelFilter)
 
@@ -258,8 +258,9 @@ class Answered final : public nsResolveHostCallback {
 };
 NS_IMPL_ISUPPORTS0(Answered)
 
-// The lab of one lookup: the context of the browser has an HTTP proxy (the registry of the roads), the DoH server of the TRR service is
-// kServer, its channel goes through the proxy of the test, and the lookup is the session's. Everything is put back when it goes.
+// The lab of one lookup: the context of the browser has an HTTP proxy (the registry of the roads), the DoH server of the TRR service is a
+// name of this lab's own, its channel goes through the proxy of the test, and the lookup is the session's. Everything is put back when it
+// goes, and no lookup of it is alive after it: a lookup that goes on would ask the DoH server of the next lab.
 class AuthLab {
  public:
   explicit AuthLab(bool aLetTheNewAttemptThrough) {
@@ -285,11 +286,14 @@ class AuthLab {
     EXPECT_EQ(mPps->NewProxyInfoWithAuth("http"_ns, "127.0.0.1"_ns, mProxy->Port(), ""_ns, ""_ns, ""_ns, ""_ns, 0, UINT32_MAX, nullptr,
                                          getter_AddRefs(info)),
               NS_OK);
-    mFilter = new AuthFilter(info);
+    static uint32_t sLabs = 0;
+    nsAutoCString server;
+    server.AppendPrintf("doh%u.auth-test", ++sLabs);
+    mFilter = new AuthFilter(info, server);
     EXPECT_EQ(mPps->RegisterChannelFilter(mFilter, 0), NS_OK);
     mDns->GetCurrentTrrURI(mOldUri);
     nsAutoCString uri;
-    uri.AppendPrintf("https://%s/dns-query", kServer);
+    uri.AppendPrintf("https://%s/dns-query", server.get());
     EXPECT_EQ(mDns->SetDetectedTrrURI(uri), NS_OK);
     nsAutoCString current;
     EXPECT_EQ(mDns->GetCurrentTrrURI(current), NS_OK);
@@ -308,6 +312,16 @@ class AuthLab {
     if (mThread) {
       mThread->Shutdown();
     }
+    // With the proxy gone the next attempt of a lookup that goes on finds nothing to connect to, and the lookup is over: waited for here,
+    // while the filter and the server are still this lab's.
+    SpinEventLoopUntil("TestStealthProxyAuthRetry::End"_ns, [&]() {
+      for (const RefPtr<Answered>& answered : mAnswered) {
+        if (answered->Count() == 0) {
+          return false;
+        }
+      }
+      return true;
+    });
     if (mResolver) {
       mResolver->Shutdown();
     }
@@ -346,9 +360,12 @@ class AuthLab {
     RefPtr<Answered> answered = new Answered();
     OriginAttributes attrs;
     attrs.mUserContextId = aUserContextId;
-    EXPECT_EQ(mResolver->ResolveHost(aHost, ""_ns, -1, nsIDNSService::RESOLVE_TYPE_DEFAULT, attrs, nsIDNSService::RESOLVE_BYPASS_CACHE,
-                                     PR_AF_INET, answered),
-              NS_OK);
+    const nsresult asked = mResolver->ResolveHost(aHost, ""_ns, -1, nsIDNSService::RESOLVE_TYPE_DEFAULT, attrs,
+                                                  nsIDNSService::RESOLVE_BYPASS_CACHE, PR_AF_INET, answered);
+    EXPECT_EQ(asked, NS_OK);
+    if (NS_SUCCEEDED(asked)) {
+      mAnswered.AppendElement(answered);
+    }
     SpinEventLoopUntil("TestStealthProxyAuthRetry::Lookup"_ns,
                        [&]() { return answered->Count() > 0 || Attempts() >= kStopWaitingAtAttempts; });
     return answered;
@@ -368,6 +385,7 @@ class AuthLab {
   RefPtr<CredentialsProxy> mProxy;
   nsCOMPtr<nsIThread> mThread;
   RefPtr<nsHostResolver> mResolver;
+  nsTArray<RefPtr<Answered>> mAnswered;
   bool mReady = false;
 };
 
