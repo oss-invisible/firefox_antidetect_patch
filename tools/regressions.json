@@ -1777,5 +1777,44 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#136",
   "added": "2026-12-19"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ATransactionGoesOnAnOpenConnectionWhileTheLookupOfItsOriginRuns",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that receives the name, a request waited for the lookup of its origin while a connection to that origin was open and free",
+  "fix": "oss-invisible/firefox_antidetect_patch@dbad5d680fc23bf49573eadc61f381a825c2f171",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-22",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51132076630",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneNone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that receives the name, the DNS phase a page read for a new connection was not the lookup of the origin: the request was handed over only after that lookup",
+  "fix": "oss-invisible/firefox_antidetect_patch@dbad5d680fc23bf49573eadc61f381a825c2f171",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-22",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51132076630",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.AQueuedTransactionTakesTheConnectionThatGetsFreeWhileTheLookupOfItsOriginRuns",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that receives the name, a queued request waited for the lookup of its origin and did not take the connection that got free",
+  "fix": "oss-invisible/firefox_antidetect_patch@dbad5d680fc23bf49573eadc61f381a825c2f171",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-22",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51132076630",
+  "red_kind": "test-on-base"
  }
 ]
