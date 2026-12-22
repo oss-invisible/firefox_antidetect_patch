@@ -179,8 +179,8 @@ already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(
  *    server answered for;
  *  - the channel of the last request that completed (aChannelStatus) is none
  *    of the proxy authentication errors (NS_ERROR_PROXY_UNAUTHORIZED,
- *    NS_ERROR_PROXY_AUTHENTICATION_FAILED): a proxy that asks for credentials is
- *    another matter (StealthSessionGivesUpAfterProxyAuth);
+ *    NS_ERROR_PROXY_AUTHENTICATION_FAILED): a proxy that refuses the credentials
+ *    is answered by the hook itself (the Maybe<bool> overload);
  *  - the reason that decides the lookup is a connection failure. TRRQuery
  *    decides by the family of the lookup with the reason of each type it asked
  *    for: PR_AF_INET reads the reason of the A request (aAReason), PR_AF_INET6
@@ -244,9 +244,15 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
 
 /**
  * The hook of nsHostResolver::MaybeRetryTRRLookup: the rule above and the one
- * after a 407 in one answer. Some(false) when StealthSessionGivesUpAfterProxyAuth
- * ends the lookup, Some(the result of aRetry, the new attempt) when the rule
- * above tries it again, Nothing when Mozilla's code decides.
+ * after a 407 in one answer. For a lookup of the session whose DoH request the
+ * proxy refused for its credentials the answer is always given here, so
+ * Mozilla's branch (which moves the lookups of the whole browser to the main
+ * thread for good) is not reached: Some(false) when the lookup had its new
+ * attempt (StealthSessionGivesUpAfterProxyAuth), when its container was removed
+ * or when it did not fail, else Some(the result of aRetry), one new attempt on
+ * the same thread that changes nothing else in the browser. For any other
+ * lookup: Some(the result of aRetry) when the rule above tries it again, Nothing
+ * when Mozilla's code decides.
  */
 Maybe<bool> StealthSessionRetryTRR(
     nsIRequest::TRRMode aMode, const nsACString& aTrrServer,
@@ -263,8 +269,8 @@ Maybe<bool> StealthSessionRetryTRR(
  * (aTrrAttempts above 1). Mozilla's retry has no limit and a proxy whose
  * credentials were revoked in the middle of a session refuses every CONNECT, so
  * the lookup would go on for ever (the retail browser does not make that loop).
- * One new attempt stays, the one Mozilla makes away from the TRR thread. A lookup
- * that is not the session's keeps Mozilla's behaviour (false). aTrrAttempts is
+ * One new attempt stays, made by the hook on the same thread. A lookup that is
+ * not the session's keeps Mozilla's behaviour (false). aTrrAttempts is
  * the count of the lookup, which starts from zero for every one. Any thread.
  */
 bool StealthSessionGivesUpAfterProxyAuth(nsIRequest::TRRMode aMode,

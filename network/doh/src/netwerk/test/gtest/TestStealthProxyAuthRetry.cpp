@@ -5,8 +5,9 @@
 // STEALTH-HOOK(network/doh)
 //
 // A proxy that starts refusing the credentials of a session while it is open: every CONNECT to the DoH server gets a 407. Mozilla's own
-// retry of a lookup after a 407 (nsHostResolver::MaybeRetryTRRLookup) has no limit, so the lookup of a session would go on for ever; the
-// hook of StealthSessionGivesUpAfterProxyAuth ends it after one new attempt.
+// retry of a lookup after a 407 (nsHostResolver::MaybeRetryTRRLookup) has no limit, so the lookup of a session would go on for ever, and it
+// moves the lookups of the whole browser to the main thread for good. The hook answers for a lookup of the session: one new attempt on the
+// same thread, then the lookup is over.
 //
 // What runs here is the real code: the host resolver, the TRR request and its service channel, the connection manager and the socket,
 // against a proxy that is a socket on this host and answers the CONNECT. The lookups ask for A only (PR_AF_INET), so one attempt is one
@@ -16,28 +17,41 @@
 // only turn a connection that never comes into a failure.
 //
 // Red on the old code: ALookupTheProxyKeepsRefusingIsTriedTwiceAndIsOver (the attempts go on until the test stops waiting, and the lookup
-// is not answered). The other two are its controls.
+// is not answered), ARefusedLookupLeavesTheLookupsOnTheirThread (they run on the main thread after it) and
+// ALookupOfARemovedContainerIsNotTriedAgain (Mozilla tries it again). The other two are controls.
 
 #include "StealthSessionResolver.h"
+#include "StealthTRRWarm.h"
+#include "TRRService.h"
 #include "gtest/gtest.h"
+#include "jsapi.h"
+#include "js/PropertyAndElement.h"
+#include "js/RootingAPI.h"
+#include "js/Value.h"
 #include "mozilla/Atomics.h"
 #include "mozilla/DataMutex.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/Services.h"
 #include "mozilla/SpinEventLoopUntil.h"
+#include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/net/DNS.h"
 #include "nsCOMPtr.h"
+#include "nsContentUtils.h"
 #include "nsHostRecord.h"
 #include "nsHostResolver.h"
 #include "nsIChannel.h"
 #include "nsIDNSService.h"
+#include "nsIEventTarget.h"
+#include "nsIObserverService.h"
 #include "nsIProtocolProxyFilter.h"
 #include "nsIProtocolProxyService.h"
 #include "nsIProxyInfo.h"
 #include "nsIRequest.h"
 #include "nsIThread.h"
 #include "nsIURI.h"
+#include "nsIXPConnect.h"
 #include "nsNetCID.h"
 #include "nsServiceManagerUtils.h"
 #include "nsString.h"
@@ -46,6 +60,7 @@
 #include "prinrval.h"
 #include "prio.h"
 #include "prnetdb.h"
+#include "xpcpublic.h"
 
 using namespace mozilla;
 using namespace mozilla::net;
@@ -285,10 +300,12 @@ class AuthLab {
 
   uint32_t Attempts() const { return gAttempts; }
 
-  // Looks aHost up (A only) in the default context and waits for the answer, or for the attempts to pass any bound of one new attempt.
-  RefPtr<Answered> Lookup(const nsACString& aHost) {
+  // Looks aHost up (A only) in the context aUserContextId (0: the default one) and waits for the answer, or for the attempts to pass any
+  // bound of one new attempt.
+  RefPtr<Answered> Lookup(const nsACString& aHost, uint32_t aUserContextId = 0) {
     RefPtr<Answered> answered = new Answered();
     OriginAttributes attrs;
+    attrs.mUserContextId = aUserContextId;
     EXPECT_EQ(mResolver->ResolveHost(aHost, ""_ns, -1, nsIDNSService::RESOLVE_TYPE_DEFAULT, attrs, nsIDNSService::RESOLVE_BYPASS_CACHE,
                                      PR_AF_INET, answered),
               NS_OK);
@@ -312,6 +329,50 @@ class AuthLab {
   bool mReady = false;
 };
 
+// The event of ContextualIdentityService.remove (getIdentityObserverOutput and the notification after it), made in a privileged scope as
+// the service makes it.
+bool ContainerRemoved(uint32_t aUserContextId) {
+  dom::AutoJSAPI jsapi;
+  if (!jsapi.Init(xpc::PrivilegedJunkScope())) {
+    ADD_FAILURE() << "no privileged scope";
+    return false;
+  }
+  JSContext* cx = jsapi.cx();
+  JS::Rooted<JSObject*> identity(cx, JS_NewPlainObject(cx));
+  JS::Rooted<JSObject*> output(cx, JS_NewPlainObject(cx));
+  if (!identity || !output) {
+    ADD_FAILURE() << "no object";
+    return false;
+  }
+  JS::Rooted<JS::Value> id(cx, JS::NumberValue(aUserContextId));
+  JS::Rooted<JS::Value> inner(cx, JS::ObjectValue(*identity));
+  if (!JS_SetProperty(cx, identity, "userContextId", id) || !JS_SetProperty(cx, output, "wrappedJSObject", inner)) {
+    ADD_FAILURE() << "no property";
+    return false;
+  }
+  nsCOMPtr<nsISupports> subject;
+  if (NS_FAILED(nsContentUtils::XPConnect()->WrapJS(cx, output, NS_GET_IID(nsISupports), getter_AddRefs(subject)))) {
+    ADD_FAILURE() << "the object cannot be wrapped";
+    return false;
+  }
+  nsCOMPtr<nsIObserverService> service = services::GetObserverService();
+  if (!service || NS_FAILED(service->NotifyObservers(subject, "contextual-identity-deleted", nullptr))) {
+    ADD_FAILURE() << "the event cannot be emitted";
+    return false;
+  }
+  return true;
+}
+
+// Where the lookups of the DoH service run now (TRRService::MainThreadOrTRRTarget, the target TRR::DefaultTarget gives).
+nsCOMPtr<nsIEventTarget> LookupsRunOn() {
+  TRRService* service = TRRService::Get();
+  if (!service) {
+    ADD_FAILURE() << "no TRR service";
+    return nullptr;
+  }
+  return StealthTRRWarmAccess::LookupTarget(service);
+}
+
 }  // namespace
 
 // The proxy refuses every CONNECT: the lookup is tried, tried once more, and is over with a failure.
@@ -323,6 +384,34 @@ TEST(StealthProxyAuthRetry, ALookupTheProxyKeepsRefusingIsTriedTwiceAndIsOver)
   EXPECT_EQ(answered->Count(), 1u) << "the lookup went on: attempts " << lab.Attempts() << lab.Proxy()->Lines().get();
   EXPECT_TRUE(NS_FAILED(answered->Status())) << lab.Proxy()->Lines().get();
   EXPECT_EQ(lab.Attempts(), 2u) << "the first attempt and one new one, never a third" << lab.Proxy()->Lines().get();
+}
+
+// The 407 of one lookup changes nothing for the lookups of the whole browser: they still run on the thread of the DoH service, not on the
+// main thread this test runs on.
+TEST(StealthProxyAuthRetry, ARefusedLookupLeavesTheLookupsOnTheirThread)
+{
+  AuthLab lab(false);
+  ASSERT_TRUE(lab.Ready());
+  RefPtr<Answered> answered = lab.Lookup("refused-thread.auth-test.example"_ns);
+  EXPECT_EQ(answered->Count(), 1u) << "attempts " << lab.Attempts() << lab.Proxy()->Lines().get();
+  nsCOMPtr<nsIEventTarget> target = LookupsRunOn();
+  ASSERT_TRUE(target);
+  bool onTheMainThread = true;
+  EXPECT_EQ(target->IsOnCurrentThread(&onTheMainThread), NS_OK);
+  EXPECT_FALSE(onTheMainThread) << "the lookups of every context moved to the main thread" << lab.Proxy()->Lines().get();
+}
+
+// A removed container has no lookup to try again: its first attempt is the only one, also after a 407.
+TEST(StealthProxyAuthRetry, ALookupOfARemovedContainerIsNotTriedAgain)
+{
+  constexpr uint32_t kRemoved = 40701;
+  AuthLab lab(false);
+  ASSERT_TRUE(lab.Ready());
+  ASSERT_TRUE(ContainerRemoved(kRemoved));
+  RefPtr<Answered> answered = lab.Lookup("refused-removed.auth-test.example"_ns, kRemoved);
+  EXPECT_EQ(answered->Count(), 1u) << "attempts " << lab.Attempts() << lab.Proxy()->Lines().get();
+  EXPECT_TRUE(NS_FAILED(answered->Status())) << lab.Proxy()->Lines().get();
+  EXPECT_EQ(lab.Attempts(), 1u) << "no new attempt for a removed container" << lab.Proxy()->Lines().get();
 }
 
 // The control: the proxy refuses the first attempt, the new attempt is let through, and the browser starts the TLS handshake with the DoH server in the

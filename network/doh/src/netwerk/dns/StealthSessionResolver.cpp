@@ -306,9 +306,22 @@ Maybe<bool> StealthSessionRetryTRR(
     const nsACString& aOriginSuffix, int32_t aTrrAttempts, uint16_t aAf,
     DataMutex<RefPtr<TRRQuery>>& aQuery, nsresult aFirstAttemptStatus,
     nsresult aChannelStatus, FunctionRef<bool()> aRetry) {
-  if (StealthSessionGivesUpAfterProxyAuth(aMode, aTrrServer, aOriginSuffix,
-                                          aTrrAttempts, aChannelStatus)) {
-    return Some(false);
+  // A lookup of the session that the proxy refused for its credentials is
+  // answered here alone: Mozilla's branch, which moves the lookups of the whole
+  // browser to the main thread, is not reached.
+  if ((aChannelStatus == NS_ERROR_PROXY_UNAUTHORIZED ||
+       aChannelStatus == NS_ERROR_PROXY_AUTHENTICATION_FAILED) &&
+      StealthSessionContextOfLookup(aMode, aTrrServer, aOriginSuffix)
+          .isSome()) {
+    const Maybe<OriginAttributes> owner =
+        StealthTRRContextOfSuffix(aOriginSuffix);
+    if (NS_SUCCEEDED(aFirstAttemptStatus) ||
+        (owner && StealthContextIsClosed(owner->mUserContextId)) ||
+        StealthSessionGivesUpAfterProxyAuth(aMode, aTrrServer, aOriginSuffix,
+                                            aTrrAttempts, aChannelStatus)) {
+      return Some(false);
+    }
+    return Some(aRetry());
   }
   if (StealthSessionRetryTRR(aMode, aTrrServer, aOriginSuffix, aTrrAttempts,
                              aAf, aQuery, aFirstAttemptStatus,
