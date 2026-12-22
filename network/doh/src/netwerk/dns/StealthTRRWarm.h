@@ -126,7 +126,7 @@ StealthConfirmationStep StealthConfirmationStepAfter(nsresult aStatus, nsresult 
 
 /**
  * The confirmation itself, with everything it reads given: one NS request for aConfirmationNS to the DoH server of the TRR service, through
- * the road of the context aUserContextId (0: the road of the launch), on aTarget (null: the target of the lookups of the service, the main
+ * the road of the context aUserContextId (0: the default context), on aTarget (null: the target of the lookups of the service, the main
  * thread when it has none), ended after aTimeoutMs. aDone(true) is called, once, on the main thread, when the server answered (or an attempt
  * could not even be started: nothing is known of the server then); aDone(false) when it did not (the time ran out, the handshake or the CONNECT
  * failed on the second attempt too, or the HTTP answer was not a 200 with a DNS message). Main thread. A TRR service that does not exist: aDone(true).
@@ -135,13 +135,15 @@ void StealthRunTheDoHConfirmation(uint32_t aUserContextId, nsIEventTarget* aTarg
                                   std::function<void(bool)>&& aDone);
 
 /**
- * Whether the DoH of the road of the context aUserContextId (0: the road of the launch, the entry `*` of network.trr.stealth.roads) answers
+ * Whether the DoH of the road of the context aUserContextId (0: the default context) answers
  * through its proxy: the confirmation of Mozilla in mode 2 (StealthRunTheDoHConfirmation) with network.trr.confirmationNS and the timeout
  * network.trr.request_timeout_ms (the timeout of the lookups of Mozilla, 1500, not the confirmation_timeout_ms of Mozilla), read from the prefs. The answer is aDone(true), on the main thread, exactly once, also when the
  * confirmation is not applicable, which is Mozilla's own "nothing to confirm": no TRR service, the requests by oblivious HTTP, the lookups
  * of the service on the main thread (the target TRR::DefaultTarget gives), no server, network.trr.confirmationNS empty or "skip", and a
  * context whose lookups do not go to the DoH of the session (StealthLookupGoesToSessionDoH: no proxy on its road). aDone(false) means the
  * DoH did not answer: Juggler writes it in the road. Parent process, main thread; the call returns at once.
+ * `userContextId` 0 is the road of the default context (its own entry `0` of network.trr.stealth.roads when it has a proxy, the entry `*` of
+ * the launch when it has none), N the road of the context N.
  */
 void StealthConfirmTheDoHOfAContext(uint32_t aUserContextId, std::function<void(bool)>&& aDone);
 
