@@ -166,6 +166,7 @@ FEATURES = {
     "devtools-attach-suppressed": "fingerprint/js-surface/debugger",
     "stack-hide-juggler-frames": "fingerprint/js-surface/stack-frames",
     "eval-introduction-name": "fingerprint/js-surface/eval-name",
+    "opfs-reserved-names": "fingerprint/js-surface/opfs-names",
     "blob-native-endings": "fingerprint/js-surface/line-endings",
     "plaintext-linebreak": "fingerprint/js-surface/line-endings",
     "gzip-os-code": "fingerprint/js-surface/gzip-os-code",

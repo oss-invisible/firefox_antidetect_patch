@@ -86,6 +86,7 @@
  "dom/events/test/gtest/moz.build|fingerprint/screen-window/geometry": 1,
  "dom/events/test/gtest/moz.build|fingerprint/screen-window/popup-position": 1,
  "dom/file/BlobSet.cpp|fingerprint/js-surface/line-endings": 3,
+ "dom/fs/shared/FileSystemHelpers.cpp|fingerprint/js-surface/opfs-names": 3,
  "dom/geolocation/GeolocationSystemWin.cpp|fingerprint/geolocation/no-host-provider": 3,
  "dom/html/HTMLCanvasElement.cpp|fingerprint/canvas/noise-projection": 2,
  "dom/html/HTMLCanvasElement.h|fingerprint/canvas/as-drawn": 2,
