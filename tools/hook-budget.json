@@ -298,7 +298,7 @@
  "netwerk/dns/moz.build|network/doh": 4,
  "netwerk/dns/nsDNSService2.cpp|network/doh": 3,
  "netwerk/dns/nsHostResolver.cpp|network/doh": 7,
- "netwerk/ipc/DocumentLoadListener.cpp|automation/navigation": 4,
+ "netwerk/ipc/DocumentLoadListener.cpp|automation/navigation": 5,
  "netwerk/ipc/PSocketProcess.ipdl|fingerprint/webrtc/declared-network": 2,
  "netwerk/ipc/PSocketProcess.ipdl|network/doh": 1,
  "netwerk/ipc/PSocketProcess.ipdl|network/proxy-udp": 3,

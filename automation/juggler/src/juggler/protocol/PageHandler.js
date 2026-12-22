@@ -316,6 +316,8 @@ export class PageHandler {
       }),
       // The parent decided that a navigation leaves the docShell that started it: what that docShell says of it later is not its end.
       helper.addObserver(this._onNavigationMoved.bind(this), 'juggler-navigation-moved'),
+      // The parent ends a load HTTPS-First had upgraded and starts it over in http: the abort of the first names the second.
+      helper.addObserver(this._onHttpsFirstFallback.bind(this), 'juggler-navigation-https-first-fallback'),
       helper.addObserver(this._onParentMouseAck.bind(this), 'juggler-mouse-event-hit-renderer'),
       helper.on(this._pageTarget, PageTarget.Events.Crashed, () => {
         this._session.emitEvent('Page.crashed', {});
@@ -778,6 +780,18 @@ export class PageHandler {
     const origin = { browsingContextId: browsingContext.id, childId: +childId };
     this._unlessDropped(frameId, () => this._frameNavigations.onNavigationMoved(frameId, helper.toProtocolNavigationId(loadIdentifier), origin),
                         'navigationMoved', { frameId, navigationId: helper.toProtocolNavigationId(loadIdentifier), origin });
+  }
+
+  // DocumentLoadListener::MaybeHandleLoadErrorWithURIFixup, HTTPS-First branch. `data` is "<load identifier> <load
+  // identifier of the fallback>". Said synchronously in the parent, before the abort of the first load can arrive.
+  _onHttpsFirstFallback(browsingContext, topic, data) {
+    const mine = this._pageTarget.linkedBrowser()?.browsingContext;
+    if (this._disposed || !mine || browsingContext.browserId !== mine.browserId)
+      return;
+    const [navigationId, fallbackNavigationId] = String(data).split(' ').map(id => helper.toProtocolNavigationId(id));
+    const frameId = helper.browsingContextToFrameId(browsingContext);
+    this._unlessDropped(frameId, () => this._frameNavigations.onHttpsFirstFallback(frameId, navigationId, fallbackNavigationId),
+                        'navigationHttpsFirstFallback', { frameId, navigationId, fallbackNavigationId });
   }
 
   _onExecutionContextCreated(payload) {
