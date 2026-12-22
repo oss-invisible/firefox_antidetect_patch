@@ -204,7 +204,6 @@ export class PageAgent {
         elementAtom: this._elementAtom.bind(this),
         dispatchKeyEvent: this._dispatchKeyEvent.bind(this),
         armLanding: this._armLanding.bind(this),
-        dispatchTapEvent: this._dispatchTapEvent.bind(this),
         getFrameQuads: this._getFrameQuads.bind(this),
         insertText: this._insertText.bind(this),
         scrollIntoViewIfNeeded: this._scrollIntoViewIfNeeded.bind(this),
@@ -1023,45 +1022,6 @@ export class PageAgent {
     } finally {
       tip.setNextKeyLatency(0);
     }
-  }
-
-  async _dispatchTouchEvent({type, touchPoints, modifiers}) {
-    const frame = this._frameTree.mainFrame();
-    const defaultPrevented = frame.domWindow().windowUtils.sendTouchEvent(
-      type.toLowerCase(),
-      touchPoints.map((point, id) => id),
-      touchPoints.map(point => point.x),
-      touchPoints.map(point => point.y),
-      touchPoints.map(point => point.radiusX === undefined ? 1.0 : point.radiusX),
-      touchPoints.map(point => point.radiusY === undefined ? 1.0 : point.radiusY),
-      touchPoints.map(point => point.rotationAngle === undefined ? 0.0 : point.rotationAngle),
-      touchPoints.map(point => point.force === undefined ? 1.0 : point.force),
-      touchPoints.map(point => 0),
-      touchPoints.map(point => 0),
-      touchPoints.map(point => 0),
-      modifiers);
-    return {defaultPrevented};
-  }
-
-  async _dispatchTapEvent({x, y, modifiers}) {
-    // Force a layout at the point in question, because touch events
-    // do not seem to trigger one like mouse events.
-    this._frameTree.mainFrame().domWindow().windowUtils.elementFromPoint(
-      x,
-      y,
-      false /* aIgnoreRootScrollFrame */,
-      true /* aFlushLayout */);
-
-    await this._dispatchTouchEvent({
-      type: 'touchstart',
-      modifiers,
-      touchPoints: [{x, y}]
-    });
-    await this._dispatchTouchEvent({
-      type: 'touchend',
-      modifiers,
-      touchPoints: [{x, y}]
-    });
   }
 
   _getCurrentDragSession() {

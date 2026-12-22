@@ -2,7 +2,7 @@
  "mozilla_repository": "https://github.com/mozilla-firefox/firefox",
  "mozilla_tag": "FIREFOX_159_0_RELEASE",
  "source_branch": "port/159-phase4",
- "exported_from": "23d078da57f599e5aacec731596f656e2405e13f",
- "exported_tree": "ba2494195e0ebea33049ce8e34f12290b60cb0e6",
- "exported_tree_open": "da0b2819f02ed479a081fb4048b05932538bc939"
+ "exported_from": "5a77c68b57271ca6e53aa8199a3c3868c5075916",
+ "exported_tree": "ef63bcd26098e4d49c8e6364894dbe9cb57d7ec0",
+ "exported_tree_open": "b66a9d083f9a73c33a35d68dae736c8ebfe2b9ce"
 }

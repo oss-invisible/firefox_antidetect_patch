@@ -77,7 +77,6 @@ export const ROUTES = {
   // the main root, until the input steps route them by focus and by gesture
   dispatchKeyEvent: toMain,
   insertText: toMain,
-  dispatchTapEvent: toMain,
   effectiveZoom: toMain,
   awaitViewportDimensions: toMain,
   // every root with an actor

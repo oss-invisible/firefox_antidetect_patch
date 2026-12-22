@@ -304,8 +304,10 @@ export class BrowserHandler {
     this._targetRegistry.browserContextForId(browserContextId).setTimezoneOverride(nullToUndefined(timezoneId));
   }
 
-  async ['Browser.setTouchOverride']({browserContextId, hasTouch}) {
-    await this._targetRegistry.browserContextForId(browserContextId).setTouchOverride(nullToUndefined(hasTouch));
+  async ['Browser.setTouchOverride']({hasTouch}) {
+    // Nothing to override: the machine has its touch screen or has not.
+    if (hasTouch)
+      helper.requireTouchScreen();
   }
 
   async ['Browser.setDefaultViewport']({browserContextId, viewport}) {

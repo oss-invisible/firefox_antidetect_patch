@@ -1129,7 +1129,6 @@ export class PageTarget {
   }
 
   updateOverridesForBrowsingContext(browsingContext = undefined) {
-    this.updateTouchOverride(browsingContext);
     this.updateUserAgent(browsingContext);
     this.updateDPPXOverride(browsingContext);
     this.updateEmulatedMedia(browsingContext);
@@ -1208,10 +1207,6 @@ export class PageTarget {
                   Ci.nsIRequest.INHIBIT_CACHING;
 
     browsingContext.defaultLoadFlags = (this._browserContext.disableCache || this.disableCache) ? disableFlags : enableFlags;
-  }
-
-  updateTouchOverride(browsingContext = undefined) {
-    (browsingContext || this._linkedBrowser.browsingContext).touchEventsOverride = this._browserContext.touchOverride ? 'enabled' : 'none';
   }
 
   updateUserAgent(browsingContext = undefined) {
@@ -1708,7 +1703,6 @@ class BrowserContext {
     this._serviceWorkerListener = null;
     this._serviceWorkerUnregistrations = new Set();
     this._serviceWorkerError = null;
-    this.touchOverride = false;
     this.forceOffline = false;
     this.disableCache = false;
     this.colorScheme = 'none';
@@ -2005,12 +1999,6 @@ class BrowserContext {
     for (const page of this.pages)
       page.updateTimezoneOverride();
     writeContainerTimezones(this._registry);
-  }
-
-  setTouchOverride(touchOverride) {
-    this.touchOverride = touchOverride;
-    for (const page of this.pages)
-      page.updateTouchOverride();
   }
 
   setForceOffline(forceOffline) {
