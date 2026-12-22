@@ -75,7 +75,7 @@ def test_a_leg_without_a_timeout_of_its_own_that_was_measured_beyond_the_default
     job = gate["jobs"][JOB]
     default = default_minutes(job)
     beyond = [k for k, e in table["legs"].items() if required_minutes(e["longest_s"], table["factor"], table["round_up_to_minutes"]) > default]
-    assert "wrapper.unit.all.linux/linux-x86_64" in beyond and "wrapper.e2e.doh/win-x86_64" in beyond and "wrapper.e2e.suite.windows.4/win-x86_64" in beyond
+    assert "wrapper.unit.all.linux/linux-x86_64" in beyond and "wrapper.e2e.doh/win-x86_64" in beyond and "wrapper.unit.all.windows/win-x86_64" in beyond
     old = {"jobs": {JOB: {"timeout-minutes": "${{ matrix.timeout || 25 }}", "strategy": {"matrix": {"include": [
         {"suite": k.split("/")[0], "leg": k.split("/")[1]} for k in table["legs"]]}}}}}
     found = problems(old, table)

@@ -1012,7 +1012,7 @@
    "windows"
   ],
   "defect": "on a road that sends the name to the proxy, a lookup of the browser's own DNS that got no answer closed the transaction (UNKNOWN_HOST) instead of letting the name go to the proxy",
-  "fix": "oss-invisible/firefox_antidetect_patch@89a7798b8a6f6013bf20083da2617a4dcfe337d9",
+  "fix": "oss-invisible/firefox_antidetect_patch@6170404b5e3201942649173e0c610fd0269ce574",
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50496513041",
@@ -1025,7 +1025,7 @@
    "windows"
   ],
   "defect": "on a road that sends the name to the proxy, a lookup of the browser's own DNS that got no answer closed the transaction (UNKNOWN_HOST) instead of letting the name go to the proxy",
-  "fix": "oss-invisible/firefox_antidetect_patch@89a7798b8a6f6013bf20083da2617a4dcfe337d9",
+  "fix": "oss-invisible/firefox_antidetect_patch@6170404b5e3201942649173e0c610fd0269ce574",
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50496513041",
@@ -1038,7 +1038,7 @@
    "windows"
   ],
   "defect": "on a road that sends the name to the proxy, a lookup of the browser's own DNS that got no answer closed the transaction (UNKNOWN_HOST) instead of letting the name go to the proxy",
-  "fix": "oss-invisible/firefox_antidetect_patch@89a7798b8a6f6013bf20083da2617a4dcfe337d9",
+  "fix": "oss-invisible/firefox_antidetect_patch@6170404b5e3201942649173e0c610fd0269ce574",
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50496513041",
@@ -1051,7 +1051,7 @@
    "windows"
   ],
   "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
-  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "fix": "oss-invisible/firefox_antidetect_patch@9c81e217d06fdae3a30d2ce344f8c8e4bd0f1ed6",
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
@@ -1064,7 +1064,7 @@
    "windows"
   ],
   "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
-  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "fix": "oss-invisible/firefox_antidetect_patch@9c81e217d06fdae3a30d2ce344f8c8e4bd0f1ed6",
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
@@ -1077,7 +1077,7 @@
    "windows"
   ],
   "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
-  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "fix": "oss-invisible/firefox_antidetect_patch@9c81e217d06fdae3a30d2ce344f8c8e4bd0f1ed6",
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
@@ -1090,7 +1090,7 @@
    "windows"
   ],
   "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
-  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "fix": "oss-invisible/firefox_antidetect_patch@9c81e217d06fdae3a30d2ce344f8c8e4bd0f1ed6",
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
@@ -1103,7 +1103,7 @@
    "windows"
   ],
   "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
-  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "fix": "oss-invisible/firefox_antidetect_patch@9c81e217d06fdae3a30d2ce344f8c8e4bd0f1ed6",
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
@@ -1116,7 +1116,7 @@
    "windows"
   ],
   "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
-  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "fix": "oss-invisible/firefox_antidetect_patch@9c81e217d06fdae3a30d2ce344f8c8e4bd0f1ed6",
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
@@ -1129,7 +1129,7 @@
    "windows"
   ],
   "defect": "HTTP/3 behind a SOCKS5 road was not decided from the road's UDP: the h3 Alt-Svc was accepted behind a SOCKS5 road with no UDP (udp: none), and the DoH server was not given HTTP/3 behind a SOCKS5 road whose UDP is whole (TRRServiceBase::CreateConnInfoHelper allowed it behind a direct proxy or none only)",
-  "fix": "oss-invisible/firefox_antidetect_patch@00ef2e697aad352e0957bdd11bfa1b6093ce96f0",
+  "fix": "oss-invisible/firefox_antidetect_patch@f05bb060bffa2595ad083fd628647c3e6c10b347",
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50510072362",
@@ -1142,7 +1142,7 @@
    "windows"
   ],
   "defect": "HTTP/3 behind a SOCKS5 road was not decided from the road's UDP: the h3 Alt-Svc was accepted behind a SOCKS5 road with no UDP (udp: none), and the DoH server was not given HTTP/3 behind a SOCKS5 road whose UDP is whole (TRRServiceBase::CreateConnInfoHelper allowed it behind a direct proxy or none only)",
-  "fix": "oss-invisible/firefox_antidetect_patch@00ef2e697aad352e0957bdd11bfa1b6093ce96f0",
+  "fix": "oss-invisible/firefox_antidetect_patch@f05bb060bffa2595ad083fd628647c3e6c10b347",
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50510072362",
@@ -1720,5 +1720,57 @@
   "fix": "oss-invisible/firefox_antidetect_patch@fa27a822d5c2a33795d3070737386e0d652afc81",
   "pr": "oss-invisible/firefox_antidetect_patch#146",
   "added": "2026-12-21"
+ },
+ {
+  "test": "gtest:StealthDeclaredNetwork.TheExitOfAContextIsTheProxysOrTheLaunchs",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the order in which the arguments of a call are evaluated is the compiler's: clang-cl (Microsoft ABI) evaluates them from the right and read the flag before the call wrote it, the Linux build evaluates them from the left and read it after, so the old code is red on Windows only (red-on-old run: the same test green on Linux)",
+  "defect": "StealthExitHasIPv6 read the own road as StealthOwnProxyRoad(StealthRoadFrom(aRoads, aUserContextId, &own), own): the flag was an argument beside the call that writes it, the order in which the arguments of one call are evaluated is unspecified, and clang-cl evaluates them from the right, so on Windows the flag was read as false and every context with a proxy of its own took the families of the launch (candidate 50425391584: 17 gtests red on Windows, the same ones green on Linux)",
+  "fix": "oss-invisible/firefox_antidetect_patch@f42f1278b34f987bfd4479f4279d1b79ad09a64b",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50471548803",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#136",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "gtest:StealthDeclaredNetwork.TheIPv4OfTheExitOfAContextIsTheProxysOrTheLaunchs",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the order in which the arguments of a call are evaluated is the compiler's: clang-cl (Microsoft ABI) evaluates them from the right and read the flag before the call wrote it, the Linux build evaluates them from the left and read it after, so the old code is red on Windows only (red-on-old run: the same test green on Linux)",
+  "defect": "StealthExitHasIPv4 read the own road as StealthOwnProxyRoad(StealthRoadFrom(aRoads, aUserContextId, &own), own): the flag was an argument beside the call that writes it, the order in which the arguments of one call are evaluated is unspecified, and clang-cl evaluates them from the right, so on Windows the flag was read as false and every context with a proxy of its own took the families of the launch (candidate 50425391584: 17 gtests red on Windows, the same ones green on Linux)",
+  "fix": "oss-invisible/firefox_antidetect_patch@f42f1278b34f987bfd4479f4279d1b79ad09a64b",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50471548803",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#136",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "gtest:StealthDeclaredNetwork.TheContextIsReadFromTheRoadsPref",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the order in which the arguments of a call are evaluated is the compiler's: clang-cl (Microsoft ABI) evaluates them from the right and read the flag before the call wrote it, the Linux build evaluates them from the left and read it after, so the old code is red on Windows only (red-on-old run: the same test green on Linux)",
+  "defect": "StealthContextHasIPv6 read the own road as StealthOwnProxyRoad(StealthRoadOf(aUserContextId, &own), own): the flag was an argument beside the call that writes it, the order in which the arguments of one call are evaluated is unspecified, and clang-cl evaluates them from the right, so on Windows the flag was read as false and every context with a proxy of its own took the families of the launch (candidate 50425391584: 17 gtests red on Windows, the same ones green on Linux)",
+  "fix": "oss-invisible/firefox_antidetect_patch@f42f1278b34f987bfd4479f4279d1b79ad09a64b",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50471548803",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#136",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "gtest:StealthDeclaredNetwork.TheContextHasIPv4IsReadFromTheRoadsPref",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the order in which the arguments of a call are evaluated is the compiler's: clang-cl (Microsoft ABI) evaluates them from the right and read the flag before the call wrote it, the Linux build evaluates them from the left and read it after, so the old code is red on Windows only (red-on-old run: the same test green on Linux)",
+  "defect": "StealthContextHasIPv4 read the own road as StealthOwnProxyRoad(StealthRoadOf(aUserContextId, &own), own): the flag was an argument beside the call that writes it, the order in which the arguments of one call are evaluated is unspecified, and clang-cl evaluates them from the right, so on Windows the flag was read as false and every context with a proxy of its own took the families of the launch (candidate 50425391584: 17 gtests red on Windows, the same ones green on Linux)",
+  "fix": "oss-invisible/firefox_antidetect_patch@f42f1278b34f987bfd4479f4279d1b79ad09a64b",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50471548803",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#136",
+  "added": "2026-12-19"
  }
 ]
