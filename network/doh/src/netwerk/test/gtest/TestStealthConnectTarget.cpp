@@ -4347,9 +4347,13 @@ TEST(StealthConnectTarget, ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneN
   nsHttpRequestHead head1, head2;
   RefPtr<nsHttpTransaction> first;
   RefPtr<nsHttpTransaction> second;
+  // Taken on the socket thread once the manager has the first request: the lookup of the origin is on its way, and the name of the proxy,
+  // which the socket resolves on its way to the proxy, is not.
+  TimeStamp given;
   RunOnSts([&] {
     first = MakeKeptAliveTransaction(ci, &head1);
     EXPECT_EQ(gHttpHandler->ConnMgr()->ProcessNewTransaction(first), NS_OK);
+    given = TimeStamp::Now();
   });
   SpinEventLoopUntil("TestStealthConnectTarget: the first request is answered"_ns,
                      [&]() { return proxy->Requests() >= 1 || proxy->Over(); });
@@ -4364,9 +4368,10 @@ TEST(StealthConnectTarget, ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneN
                      [&]() { return proxy->Requests() >= 2 || proxy->Over(); });
   ASSERT_EQ(proxy->Requests(), 2u);
 
-  // Red on the old code: the lookup held the transaction, and no connection was given its times.
+  // Red on the old code: the lookup held the transaction, and the DNS phase of its connection is the one of the name of the proxy.
   EXPECT_FALSE(first->GetDomainLookupStart().IsNull()) << "the new connection has the DNS phase of its lookup";
   EXPECT_FALSE(first->GetDomainLookupEnd().IsNull());
+  EXPECT_TRUE(first->GetDomainLookupStart() <= given) << "the DNS phase is the lookup of the origin";
   EXPECT_FALSE(first->GetConnectStart().IsNull());
   EXPECT_TRUE(first->GetDomainLookupStart() <= first->GetDomainLookupEnd());
   EXPECT_TRUE(first->GetDomainLookupEnd() <= first->GetConnectStart()) << "the connection starts after the lookup";
