@@ -197,7 +197,7 @@ test('the flag that leaves a name to the proxy is written in one place of juggle
   assert.ok(where[0][1] - 1 > from && where[0][1] - 1 < to, 'inside nameFlagFor, and nowhere else of the file');
   const body = lines.slice(from, to).join('\n');
   assert.match(body, /if \(!PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS\.has\(proxy\.type\)\)\n\s+return 0;/, 'only for the SOCKS types: an http record never asks');
-  assert.match(body, /\.nameGoesToTheProxy\(roadEntry\(proxy, proxy\.road\), !!forTheDoHServer\)/, 'the answer is the engine\'s, for the entry roadEntry writes');
+  assert.match(body, /\.nameGoesToTheProxy\(roadEntry\(proxy, proxy\.road, doh\), !!forTheDoHServer\)/, 'the answer is the engine\'s, for the entry roadEntry writes');
   assert.doesNotMatch(body, /\.road\.(forms|exit)|\.type ===|\.type ==|network\.trr/, 'nothing is derived from the road or the type of the proxy here');
   assert.match(source, /PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS = new Set\(\['socks', 'socks4'\]\)/);
   assert.doesNotMatch(source, /newProxyInfoForTheName|proxyLeavesNamesToTheExit|extraFlags/);

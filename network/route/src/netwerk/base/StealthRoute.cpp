@@ -294,9 +294,11 @@ StealthRoute StealthRouteFor(const StealthRoad& aRoad,
   // measured, as the retail sends it: network.proxy.socks_remote_dns is false
   // (no name), and the protocol has no IPv6.
   const bool socks4 = proxy == StealthRouteProxy::kSocks4;
-  const bool address = socks4 || aRoad.mAddress;
+  // A road that takes both forms and whose DoH did not answer when it was born has
+  // the name alone: an address would come from a lookup that never answers.
+  const bool address = socks4 || (aRoad.mAddress && !(aRoad.mDoHNone && aRoad.mName));
   route.mAddressV4 = address && aRoad.mV4;
-  route.mAddressV6 = !socks4 && aRoad.mAddress && aRoad.mV6;
+  route.mAddressV6 = !socks4 && address && aRoad.mV6;
   route.mUdp = proxy == StealthRouteProxy::kSocks5 && aRoad.mUdp;
   switch (aDestination) {
     case StealthRouteDestination::kName:
@@ -313,8 +315,8 @@ StealthRoute StealthRouteFor(const StealthRoad& aRoad,
       // no lookup of its own and resolves nothing, so nothing waits and the
       // browser does not resolve the origin (mResolver and mNameToProxy stay:
       // the lookups of the session still go to its DoH, and the proxy is told
-      // the name). A road that sends an address keeps its route: its lookup is
-      // the transport's.
+      // the name). A road with no name form keeps its route: it sends an address,
+      // and its lookup is the transport's.
       if (aRoad.mDoHNone && route.mNameToProxy) {
         route.mHoldForLookup = false;
         route.mBrowserResolvesTheOrigin = false;

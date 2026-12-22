@@ -62,6 +62,8 @@ const UINT32_MAX = Math.pow(2, 32) - 1;
 // The two nsIProxyInfo of each record, each built once (see newProxyInfoFor): the one of the pages, and the one of the DoH service channel.
 const proxyInfoOfRecord = new WeakMap();
 const dohProxyInfoOfRecord = new WeakMap();
+// The outcome of the confirmation of the DoH of the road a record's page info was built with ('none', or undefined).
+const dohOfRecord = new WeakMap();
 
 /**
  * ONE expression of how a stored proxy record becomes an nsIProxyInfo.
@@ -116,12 +118,12 @@ function exitReflexService() {
 // roads pref carries. An http or https record never asks and never has it: the CONNECT names the origin. The answer for the
 // request of the DoH server is not the one for a page (an exit without IPv4 gets the DoH server by name, and a page by address).
 // A malformed entry makes the engine throw, and so refuses the command.
-function nameFlagFor(proxy, forTheDoHServer) {
+function nameFlagFor(proxy, forTheDoHServer, doh) {
   if (!PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type))
     return 0;
   // Loaded where it is needed and not on top: the pingsender background task loads this module too, and for an http record it needs nothing of it.
   const { roadEntry } = ChromeUtils.importESModule('resource://gre/modules/juggler/TrrPrefs.js');
-  const goes = exitReflexService().nameGoesToTheProxy(roadEntry(proxy, proxy.road), !!forTheDoHServer);
+  const goes = exitReflexService().nameGoesToTheProxy(roadEntry(proxy, proxy.road, doh), !!forTheDoHServer);
   return goes === true ? Ci.nsIProxyInfo.TRANSPARENT_PROXY_RESOLVES_HOST : 0;
 }
 
@@ -193,7 +195,7 @@ function tunnelFlagFor(proxy) {
   return proxy.road?.forms?.port_80 === 'accepted' ? Ci.nsIProxyInfo.ALWAYS_TUNNEL_VIA_PROXY : 0;
 }
 
-function buildProxyInfo(proxy, forTheDoHServer) {
+function buildProxyInfo(proxy, forTheDoHServer, doh) {
   const carriesOwnCredentials = PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type);
   const protocolProxyService = Cc['@mozilla.org/network/protocol-proxy-service;1'].getService();
   return protocolProxyService.newProxyInfoWithAuth(
@@ -204,7 +206,7 @@ function buildProxyInfo(proxy, forTheDoHServer) {
       carriesOwnCredentials ? (proxy.password || '') : '',
       proxyAuthorizationHeaderFor(proxy, forTheDoHServer), /* aProxyAuthorizationHeader: the DoH request only */
       connectionIsolationKeyFor(proxy, forTheDoHServer), /* aConnectionIsolationKey: its own for the DoH server's proxy info */
-      udpFlagFor(proxy) | tunnelFlagFor(proxy) | nameFlagFor(proxy, forTheDoHServer), /* aFlags: the UDP flag of a SOCKS5, the tunnel flag of an http/https proxy whose road accepts the CONNECT to port 80, the name flag the engine decides for a SOCKS proxy */
+      udpFlagFor(proxy) | tunnelFlagFor(proxy) | nameFlagFor(proxy, forTheDoHServer, doh), /* aFlags: the UDP flag of a SOCKS5, the tunnel flag of an http/https proxy whose road accepts the CONNECT to port 80, the name flag the engine decides for a SOCKS proxy */
       UINT32_MAX, /* aFailoverTimeout */
       null, /* failover proxy */
   );
@@ -299,7 +301,16 @@ export function deriveRoad(browserProxy, browserRoad, contexts, prefs = Services
     newProxyInfoFor(proxy);
     newProxyInfoFor(proxy, true);
   }
+  // The flag of the page info of a SOCKS record is read from the same entry the roads pref carries, so it follows the outcome of the
+  // confirmation of the DoH of its road: built before any pref is written, taken only once they are.
+  const reborn = [...(browserProxy ? [{ proxy: browserProxy, doh: browserDoH }] : []), ...own]
+      .filter(({ proxy, doh }) => dohOfRecord.get(proxy) !== doh)
+      .map(({ proxy, doh }) => ({ proxy, doh, info: buildProxyInfo(proxy, false, doh) }));
   syncTrrPrefs(browserProxy, browserRoad, own, prefs, browserDoH);
+  for (const { proxy, doh, info } of reborn) {
+    proxyInfoOfRecord.set(proxy, info);
+    dohOfRecord.set(proxy, doh);
+  }
 }
 
 /**
