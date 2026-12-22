@@ -15,7 +15,7 @@
   "test_cargo_junit": 12,
   "test_junit_legs": 27,
   "test_py_junit": 20,
-  "test_py_deps": 135,
+  "test_py_deps": 138,
   "test_hook_tests_judge_job": 21,
   "test_judges_read_from_main": 28,
   "test_release_builder": 105,
