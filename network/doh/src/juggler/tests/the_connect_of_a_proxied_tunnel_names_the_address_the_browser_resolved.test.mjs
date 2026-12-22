@@ -5,10 +5,11 @@
 // the HTTP/2 tunnel (Http2StreamTunnel::GenerateHeaders, ":authority") and the HTTP/3 tunnel (Http3StreamTunnel::TryActivating).
 // The first two read the host from StealthConnectHost, which gives the literal the connection info holds, or Mozilla's own expression
 // when it holds none, and the port from StealthConnectPort, which gives the port of the HTTPS record the connection info adopted (a tunnel
-// of the session goes where a user at home connects) or Mozilla's own expression. The third is not hooked, and a test below says why: only a proxy of the type masque opens an HTTP/3 tunnel, and
-// a session has none. The literal is put there before the transaction reaches a connection: the manager holds a transaction whose
-// origin is a name (ProcessNewTransaction, first statement) until the lookup is over. An HTTP/2 proxy tunnels over a connection that
-// already exists, with no DnsAndConnectSocket of its own, so that is the one place every CONNECT passes.
+// of the session goes where a user at home connects) or Mozilla's own expression. The third is not hooked, and a test below says why: only a
+// proxy of the type masque opens an HTTP/3 tunnel, and a session has none. The literal is put there before a CONNECT is written: the manager
+// holds a transaction whose origin is a name where a connection is made for it, until the lookup is over. That is MakeNewConnection, and for
+// an HTTP/2 proxy, which tunnels over a connection that already exists with no DnsAndConnectSocket of its own, the new tunnel in
+// ProcessNewTransaction. A lookup serves one attempt (mJustResolved), and it is the DNS phase of the connection it opens.
 //
 // Source guards (the writer of the HTTP/1.1 request, the pure functions and the lookup run in the candidate's gtest filter,
 // suite StealthConnectTarget).
@@ -82,17 +83,29 @@ test('the SNI, the certificate name and the Host of the request are not touched:
   assert.equal(read(`${HTTP}nsHttpConnection.cpp`).match(/StealthConnect/g).length, 3, 'the include and the two calls');
   for (const rel of ['TLSTransportLayer.cpp', 'ConnectionEntry.cpp', 'nsHttpHandler.cpp', 'ConnectionEstablisher.cpp'])
     assert.doesNotMatch(read(HTTP + rel), /StealthConnect/, rel);
-  // The transaction is Mozilla's, with no line of ours: the DNS timings (domainLookupStart/End) of a request behind a proxy are born where
-  // Mozilla sets them, the prefetch of the channel (nsHttpChannel.cpp) and the socket transport, and nothing of ours stamps them.
+  // The transaction is Mozilla's, with no line of ours. The DNS phase (domainLookupStart/End) of a new connection behind a proxy is the lookup
+  // of its CONNECT: StealthConnectDnsPhase, and nothing else of ours, writes it.
   for (const rel of ['nsHttpTransaction.cpp', 'nsHttpTransaction.h']) {
     assert.doesNotMatch(read(HTTP + rel), /STEALTH-HOOK|StealthConnect/, rel);
   }
   const target = read(`${HTTP}StealthConnectTarget.cpp`) + read(`${HTTP}StealthConnectTarget.h`);
-  assert.doesNotMatch(target, /OriginDns|StealthConnectTiming|StealthConnectHoldTransaction|SetDomainLookup|TimingStruct/);
-  // DnsAndConnectSocket.cpp does not read the literal: it only decides the ban on local addresses (the socket to an HTTP or HTTPS
-  // proxy is not refused for the address of the proxy), through the include and the one condition.
+  assert.doesNotMatch(target, /OriginDns|StealthConnectTiming|StealthConnectHoldTransaction|TimingStruct/);
+  const phase = body(read(`${HTTP}StealthConnectTarget.cpp`), 'void StealthConnectDnsPhase(');
+  assert.equal(target.split(phase).length, 2, 'the phase is defined once');
+  assert.doesNotMatch(target.replace(phase, ''), /SetDomainLookup|SetDnsBootstrapTimings/);
+  // It writes the two instants of the lookup and nothing else: no clock of its own, no name, no header of the request.
+  assert.deepEqual(phase.match(/\bSet\w+\([^;]*;/g), [
+    'SetDnsBootstrapTimings(target.mLookupStart, target.mLookupEnd);',
+    'SetDomainLookupStart(target.mLookupStart, false);',
+    'SetDomainLookupEnd(target.mLookupEnd, false);',
+  ]);
+  assert.doesNotMatch(phase, /TimeStamp::Now|mHost|Origin\(|Host\(/);
+  // DnsAndConnectSocket.cpp does not read the literal: it decides the ban on local addresses (the socket to an HTTP or HTTPS
+  // proxy is not refused for the address of the proxy) and gives a new connection the DNS phase of the lookup, after the timings of
+  // the socket: the include, the one condition and the one call.
   const socket = read(`${HTTP}DnsAndConnectSocket.cpp`);
-  assert.equal(socket.match(/StealthConnect/g).length, 2, 'the include and the condition');
+  assert.equal(socket.match(/StealthConnect/g).length, 3, 'the include, the condition and the DNS phase');
+  assert.match(body(socket, 'nsresult DnsAndConnectSocket::TransportSetup::SetupConn('), /conn->BootstrapTimings\(nullTrans \? nullTrans->Timings\(\)\s+: dnsAndSock->mObservedTimings\);\s+StealthConnectDnsPhase\(conn, transaction\);  \/\/ STEALTH-HOOK\(network\/doh\)\n/);
   assert.match(socket, /\n#include "StealthConnectTarget\.h"  \/\/ STEALTH-HOOK\(network\/doh\)\n/);
   assert.ok(socket.includes('  if (StealthConnectDisablesRfc1918(dnsAndSock->mConnInfo, !dnsAndSock->Allow1918())) {  // STEALTH-HOOK(network/doh)\n    tmpFlags |= nsISocketTransport::DISABLE_RFC1918;'));
   // The plain-text request through an HTTP proxy takes the absolute form where the road does not accept the CONNECT to port 80 (no tunnel flag, SessionRoute.js tunnelFlagFor), and keeps its absolute URI; the channel does not take part.
@@ -109,11 +122,18 @@ test('the SNI, the certificate name and the Host of the request are not touched:
 test('the connection manager holds a transaction whose CONNECT must name an address until the lookup is over', () => {
   const mgr = read(`${HTTP}nsHttpConnectionMgr.cpp`);
   assert.match(mgr, /#include "StealthConnectTarget\.h"  \/\/ STEALTH-HOOK\(network\/doh\)/);
-  // The guard is the first statement of ProcessNewTransaction, the one entry of a new transaction (OnMsgNewTransaction, a transaction
-  // that reuses a connection for its authentication, and the call the lookup makes when it is over).
+  // The guard sits where a connection is made, after the limit on the connections and before the socket: a request that reuses a connection
+  // never meets it, so it waits for no lookup and takes no DNS phase.
+  const make = body(mgr, 'nsresult nsHttpConnectionMgr::MakeNewConnection(');
+  assert.match(make, /if \(AtActiveConnectionLimit\(ent, trans->Caps\(\)\)\) \{\s+return NS_ERROR_NOT_AVAILABLE;\s+\}\s+if \(StealthConnectTargetPending\(this, trans, ent->mConnInfo\)\) return NS_ERROR_NOT_AVAILABLE;  \/\/ STEALTH-HOOK\(network\/doh\)\n\s+nsresult rv = ent->CreateDnsAndConnectSocket\(/);
+  // The new tunnel of an HTTP/2 proxy makes no socket: it is held right before the tunnel is made, with no queue to stay in (the true).
   const pnt = body(mgr, 'nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {');
-  assert.match(pnt, /^nsresult nsHttpConnectionMgr::ProcessNewTransaction\(nsHttpTransaction\* trans\) \{\n  if \(StealthConnectTargetPending\(this, trans\)\) return NS_OK;  \/\/ STEALTH-HOOK\(network\/doh\)\n/);
-  assert.equal(mgr.match(/StealthConnectTargetPending\(/g).length, 1);
+  assert.match(pnt, /if \(atLimit\) \{[^}]*\} else \{\s+if \(StealthConnectTargetPending\(this, trans, ent->mConnInfo, true\)\) return NS_OK;  \/\/ STEALTH-HOOK\(network\/doh\)\n\s+RefPtr<HttpConnectionBase> newTunnel;\s+conn->CreateTunnelStream\(/);
+  assert.equal(pnt.match(/StealthConnect/g).length, 1, 'no guard on the way in of a transaction');
+  assert.equal(mgr.match(/StealthConnectTargetPending\(/g).length, 2);
+  // A transaction dispatched on a connection of the entry takes the literal of the entry: its CONNECT, if it writes one, names it.
+  assert.match(body(mgr, 'nsresult nsHttpConnectionMgr::DispatchTransaction('), /\n  StealthConnectCarryLiteral\(ent->mConnInfo, trans->ConnectionInfo\(\)\);  \/\/ STEALTH-HOOK\(network\/doh\)\n/);
+  assert.equal(mgr.match(/StealthConnectCarryLiteral\(/g).length, 1);
   // The speculative connection is the other way to a CONNECT: it waits for the same lookup and is made again after it.
   const spec = body(mgr, 'void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(');
   assert.match(spec, /SpeculativeTransaction\* aTrans, bool aFetchHTTPSRR\) \{\n  if \(StealthConnectSpeculationPending\(this, aEnt, aTrans, aFetchHTTPSRR\)\) return;  \/\/ STEALTH-HOOK\(network\/doh\)\n/);
@@ -129,7 +149,7 @@ test('the connection manager holds a transaction whose CONNECT must name an addr
   assert.match(pending, /if \(NS_SUCCEEDED\(aStatus\)\) \{/);
   assert.ok(pending.trimEnd().endsWith('  return StealthConnectLiteralIsRefused(ci, aTrans->Allow1918().valueOr(false));\n}'));
   // Nothing else of the manager is hooked by this line of work.
-  assert.equal(mgr.match(/StealthConnect/g).length, 3, 'the include and the two guards');
+  assert.equal(mgr.match(/StealthConnect/g).length, 5, 'the include, the three guards and the literal of the entry');
 });
 
 test('the lookup is the browser\'s own: the flags and the attributes of the connection, the resumed transaction goes through the manager again', () => {
@@ -229,8 +249,21 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   // of a transaction ends there, with its answer or with the error of a lookup that could not start.
   const forManager = body(impl, 'static void FinishForManager(');
   assert.match(forManager, /StealthConnectFinishTransactions\(/);
-  assert.match(forManager, /\[mgr\]\(nsHttpTransaction\* aTransaction\) \{ return mgr->ProcessNewTransaction\(aTransaction\); \}/);
-  assert.match(forManager, /\[\]\(nsHttpTransaction\* aTransaction, nsresult aError\) \{ aTransaction->Close\(aError\); \}/);
+  // One that the manager holds nowhere is given to it again, or closed. One in a pending queue stays there: the queue is processed, or the
+  // manager cancels it with the error.
+  assert.match(forManager, /if \(outOfQueue\.Contains\(static_cast<ARefBase\*>\(aTransaction\)\)\) \{\s+return mgr->ProcessNewTransaction\(aTransaction\);\s+\}\s+queued = true;\s+return NS_OK;/);
+  assert.match(forManager, /if \(outOfQueue\.Contains\(static_cast<ARefBase\*>\(aTransaction\)\)\) \{\s+aTransaction->Close\(aError\);\s+\} else if \(!aTransaction->Connection\(\) && !aTransaction->IsDone\(\) && NS_SUCCEEDED\(aTransaction->Status\(\)\)\) \{\s+\(void\)mgr->CancelTransaction\(aTransaction, aError\);/);
+  assert.match(forManager, /if \(queued\) \{\s+\(void\)mgr->ProcessPendingQ\(aCi\);/);
+  // A lookup serves one attempt: its end sets the mark (and a settled literal), the guard of the attempt it unblocks takes it, what stays in
+  // the queue loses it on the next event, and a literal carried to another connection info has none.
+  assert.match(forManager, /NS_NewRunnableFunction\("StealthConnectMarkSpent", \[keep\] \{ keep->StealthConnectLiteralOf\(\)\.mJustResolved = false; \}\)/);
+  assert.equal(impl.match(/mJustResolved = true;/g).length, 2, 'the settled literal and the answered lookup');
+  assert.match(gate, /if \(target\.mState != StealthConnectState::kDone \|\| !target\.mJustResolved\) \{/);
+  assert.match(gate, /\n  target\.mJustResolved = false;\n/);
+  assert.match(body(impl, 'void StealthConnectCarryLiteral('), /StealthConnectSettle\(aTo, from\.mHost\);[\s\S]*aTo->StealthConnectLiteralOf\(\)\.mJustResolved = false;/);
+  // The two instants of the DNS phase are those of the lookup: its start and its answer.
+  assert.match(start, /mLookupStart = TimeStamp::Now\(\);[\s\S]*AsyncResolveNative\(/);
+  assert.match(done, /target\.mLookupEnd = TimeStamp::Now\(\);/);
   // StealthConnectFinishTransactions is StealthConnectFinish for transactions: the same answer goes to the manager or closes it, and
   // nothing is stamped on the transaction.
   const forTransactions = body(impl, 'void StealthConnectFinishTransactions(');
@@ -242,9 +275,11 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   // Every transaction that meets the connection info during the lookup is held on its list, the first and the ones that come later;
   // the end of the lookup answers the whole list, once.
   // A transaction held is a StealthConnectHold, nothing more: its timings are Mozilla's.
-  assert.match(gate, /kResolving\) \{[^}]*StealthConnectHold\(target, aTrans\);\s+return true;/);
-  assert.match(gate, /StealthConnectHold\(target, aTrans\);\s+StartLookup\(aMgr, ci, aTrans->Caps\(\)\);\s+return true;/);
-  assert.match(body(impl, 'size_t StealthConnectHold('), /aTarget\.mHeld\.AppendElement\(StealthConnectHeld\{RefPtr<ARefBase>\(aTrans\), nullptr\}\);\s+return aTarget\.mHeld\.Length\(\);/);
+  assert.match(gate, /kResolving\) \{[^}]*HoldOnce\(target, aTrans, aOutOfQueue\);\s+return true;/);
+  assert.match(gate, /HoldOnce\(target, aTrans, aOutOfQueue\);\s+StartLookup\(aMgr, ci, aTrans->Caps\(\)\);\s+return true;/);
+  // The manager asks again for a transaction that waits in the queue: it is on the list once.
+  assert.match(body(impl, 'static void HoldOnce('), /if \(one\.mTransaction\.get\(\) == static_cast<ARefBase\*>\(aTrans\)\) \{\s+return;\s+\}\s+\}\s+StealthConnectHold\(aTarget, aTrans, aOutOfQueue\);/);
+  assert.match(body(impl, 'size_t StealthConnectHold('), /aTarget\.mHeld\.AppendElement\(StealthConnectHeld\{RefPtr<ARefBase>\(aTrans\), nullptr, aOutOfQueue\}\);\s+return aTarget\.mHeld\.Length\(\);/);
   const finish = body(impl, 'void StealthConnectFinish(');
   assert.match(finish, /nsTArray<StealthConnectHeld> held = std::move\(aCi->StealthConnectLiteralOf\(\)\.mHeld\);/);
   // A lookup with no answer on a road that tells the proxy the name does not close the transactions: the connection info is settled with an
@@ -281,7 +316,11 @@ test('the DoH server is not resolved by DoH: its CONNECT goes to the bootstrap a
   const trr = gate.indexOf('ci->GetIsTrrServiceChannel()');
   const lookup = gate.indexOf('StartLookup(');
   assert.ok(trr > 0 && lookup > trr, 'the DoH server is settled before any lookup could be started');
-  assert.match(gate.slice(trr, lookup), /StealthConnectSettleTrrServer\(ci\);\s+return false;/);
+  assert.match(gate, /if \(!ci->GetIsTrrServiceChannel\(\)\) \{\s+HoldOnce\(target, aTrans, aOutOfQueue\);\s+StartLookup\(aMgr, ci, aTrans->Caps\(\)\);\s+return true;\s+\}\s+(?:\/\/[^\n]*\n\s*)*StealthConnectSettleTrrServer\(ci\);\s+\}/);
+  // From there on the gate holds nothing and starts nothing: it lets the transaction through.
+  const settled = gate.slice(gate.indexOf('StealthConnectSettleTrrServer(ci);'));
+  assert.doesNotMatch(settled, /return true|StartLookup|HoldOnce|StealthConnectHold\(/);
+  assert.ok(settled.trimEnd().endsWith('  return false;\n}'));
   // The gate starts a lookup only through StartLookup, and the only other start is the speculative hold, after its own settling of the
   // DoH server: the state "resolving" (the branch that holds a transaction before this check) is never one of a DoH server's info.
   assert.equal(impl.match(/StealthConnectResolve\(/g).length, 3, 'the definition, StartLookup and the speculative hold');

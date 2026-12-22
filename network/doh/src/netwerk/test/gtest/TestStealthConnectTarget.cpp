@@ -4233,12 +4233,13 @@ class KeptAliveTunnelProxy final : public Runnable {
     return PR_Send(aClient, aText, length, 0, kBound) == length;
   }
 
+  // The held answer waits here, on the proxy's own thread, until LetGo(); a wait that runs out of time ends it.
   void WaitForRelease() {
+    MOZ_RELEASE_ASSERT(!NS_IsMainThread());
     MonitorAutoLock lock(mMonitor);
-    if (mHeld) {
-      lock.Wait(TimeDuration::FromSeconds(30));
-      mHeld = false;
+    while (mHeld && lock.Wait(TimeDuration::FromSeconds(30)) != CVStatus::Timeout) {
     }
+    mHeld = false;
   }
 
   PRFileDesc* mListen = nullptr;
