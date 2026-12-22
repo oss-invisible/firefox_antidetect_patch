@@ -1123,17 +1123,28 @@ export class PageAgent {
   }
 
 
-  async _insertText({text}) {
-    // No stroke and no plan, but the text comes in its place among the keys: never before a key that waits.
-    const ticket = this._inputGate().enter();
+  async _insertText({text, latency, stroke, at}) {
+    // The text comes in its place among the keys, never before a key that waits, and is born as a key is: its
+    // composition events are born with it.
+    let born = latency > 0 ? latency : 0;
+    const ticket = this._inputGate().enter({stroke, at, latency});
     try {
       if (ticket.mustWait())
         await ticket.due();
+      if (ticket.tagged)
+        born = ticket.latency();
     } finally {
       ticket.release();
     }
     const frame = this._frameTree.mainFrame();
-    frame.textInputProcessor().commitCompositionWith(text);
+    const tip = frame.textInputProcessor();
+    const pageId = frame.domWindow().browsingContext.top.id;
+    try {
+      tip.setNextKeyLatency(born, pageId);
+      tip.commitCompositionWith(text);
+    } finally {
+      tip.setNextKeyLatency(0);
+    }
   }
 }
 

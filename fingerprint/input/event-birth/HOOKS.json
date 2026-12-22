@@ -17,6 +17,15 @@
  },
  {
   "file": "dom/base/TextInputProcessor.cpp",
+  "function": "nsresult TextInputProcessor::CommitCompositionInternal(",
+  "kind": "rewrite",
+  "form": "wrap-call",
+  "line": "    rv = kungFuDeathGrip->CommitComposition(status, aCommitString, StealthKeyBirthScope::StealthEventTime());  // STEALTH-HOOK(fingerprint/input/event-birth)",
+  "removed": "    rv = kungFuDeathGrip->CommitComposition(status, aCommitString);",
+  "test": "gtest:StealthKeyBirthScope.TheEventTimeIsNullWithoutABirthAndTheBirthInsideAScope"
+ },
+ {
+  "file": "dom/base/TextInputProcessor.cpp",
   "function": "TextInputProcessor::Keydown(Event* aDOMKeyEvent, uint32_t aKeyFlags,",
   "kind": "add",
   "form": "scope",

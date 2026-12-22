@@ -1092,6 +1092,10 @@ const Page = {
     'insertText': {
       params: {
         text: t.String,
+        // As dispatchKeyEvent's: the text is born among the keys of its stroke, `latency` ms before its delivery.
+        latency: t.Optional(t.Number),
+        stroke: t.Optional(t.String),
+        at: t.Optional(t.Number),
       }
     },
     'handleDialog': {

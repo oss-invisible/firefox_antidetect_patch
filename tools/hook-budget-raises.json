@@ -757,5 +757,26 @@
   "decided_by": "pm, 22/12 (diff 51d6675bdbb, one hook line, raise declared)",
   "date": "2026-12-22",
   "test": "node:juggler/tests/an_https_first_fallback_is_named_in_the_abort_of_the_load_it_replaces.test.mjs#the parent listens on the topic the engine tells it on, on the HTTPS-First branch only, and the event declares the field"
+ },
+ {
+  "file": "dom/base/TextInputProcessor.cpp",
+  "from": 7,
+  "to": 8,
+  "folder": "fingerprint/input/event-birth",
+  "reason": "an inserted text was stamped at its delivery, not at its birth: the composition it is committed with takes the birth of the call where Mozilla commits it, which only that line can give it",
+  "decided_by": "pm, 22/12 (one hook line, raise declared)",
+  "date": "2026-12-22",
+  "test": "gtest:StealthKeyBirthScope.TheEventTimeIsNullWithoutABirthAndTheBirthInsideAScope"
+ },
+ {
+  "file": "dom/base/TextInputProcessor.cpp",
+  "from": 0,
+  "to": 1,
+  "folder": "fingerprint/input/event-birth",
+  "budget": "removed",
+  "reason": "the same line: Mozilla's call of CommitComposition is written again with the event time as its third argument, which it already accepts; nothing else of the line changes",
+  "decided_by": "pm, 22/12 (one hook line, raise declared)",
+  "date": "2026-12-22",
+  "test": "gtest:StealthKeyBirthScope.TheEventTimeIsNullWithoutABirthAndTheBirthInsideAScope"
  }
 ]
