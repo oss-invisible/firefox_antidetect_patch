@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import backport_replay  # noqa: E402
 import engine  # noqa: E402
 
 FOLDER = "platform/backports/fontconfig-face-index"
@@ -211,3 +212,15 @@ def test_check_against_a_tag_that_holds_the_commit_is_red(tmp_path, monkeypatch,
     assert engine.check(newer, "T") == 1
     assert "already contains the backport" in capsys.readouterr().out
     assert engine.check(tmp_path / "base", "T") == 0
+
+
+def test_the_ci_step_of_the_backports_is_red_on_a_tag_that_holds_the_commit(tmp_path, monkeypatch, capsys):
+    """checks.yml runs `backport_replay.py check`; `check --against`, the other caller, needs a source that only a PC had."""
+    _synthetic_folder(tmp_path, monkeypatch)
+    newer = _tree(tmp_path, "newer", AFTER)
+    monkeypatch.setattr(backport_replay, "backport_folders", lambda: [])
+    assert backport_replay.main(["check", "--source", str(newer), "--tag", "T"]) == 1
+    assert "already contains the backport" in capsys.readouterr().out
+    assert backport_replay.main(["check", "--source", str(tmp_path / "base"), "--tag", "T"]) == 0
+    checks = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
+    assert "run: python .series/tools/backport_replay.py check --source source\n" in checks

@@ -1209,6 +1209,68 @@
    ]
   },
   {
+   "key": "H|fingerprint/canvas/color-profile|gfx/tests/gtest/moz.build|UNIFIED_SOURCES += [|315c4a125663",
+   "folder": "fingerprint/canvas/color-profile",
+   "file": "gfx/tests/gtest/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "155"
+   ]
+  },
+  {
+   "key": "H|fingerprint/canvas/color-profile|gfx/thebes/gfxPlatformGtk.cpp||dcd0d1e18558",
+   "folder": "fingerprint/canvas/color-profile",
+   "file": "gfx/thebes/gfxPlatformGtk.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/canvas/color-profile|gfx/thebes/gfxPlatformGtk.cpp|static nsTArray<uint8_t> GetDisplayICCProfile(Display* dpy, Window& root) {|1ca2802f9ddf",
+   "folder": "fingerprint/canvas/color-profile",
+   "file": "gfx/thebes/gfxPlatformGtk.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/canvas/color-profile|gfx/thebes/gfxPlatformGtk.cpp|nsTArray<uint8_t> gfxPlatformGtk::GetPlatformCMSOutputProfileData() {|1ca2802f9ddf",
+   "folder": "fingerprint/canvas/color-profile",
+   "file": "gfx/thebes/gfxPlatformGtk.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/canvas/color-profile|gfx/thebes/gfxWindowsPlatform.cpp||dcd0d1e18558",
+   "folder": "fingerprint/canvas/color-profile",
+   "file": "gfx/thebes/gfxWindowsPlatform.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/canvas/color-profile|gfx/thebes/gfxWindowsPlatform.cpp|nsTArray<uint8_t> gfxWindowsPlatform::GetPlatformCMSOutputProfileData() {|1ca2802f9ddf",
+   "folder": "fingerprint/canvas/color-profile",
+   "file": "gfx/thebes/gfxWindowsPlatform.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/canvas/color-profile|gfx/thebes/moz.build|USE_LIBS += [|b815731485bf",
+   "folder": "fingerprint/canvas/color-profile",
+   "file": "gfx/thebes/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/canvas/noise-projection|dom/canvas/ClientWebGLContext.cpp||f6f89548d0ee",
    "folder": "fingerprint/canvas/noise-projection",
    "file": "dom/canvas/ClientWebGLContext.cpp",
@@ -1654,7 +1716,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/bundle|gfx/thebes/gfxPlatformGtk.cpp||e298214fce46",
+   "key": "H|fingerprint/fonts/bundle|gfx/thebes/gfxPlatformGtk.cpp||3d38f3e0d752",
    "folder": "fingerprint/fonts/bundle",
    "file": "gfx/thebes/gfxPlatformGtk.cpp",
    "hunk": 1,
@@ -3012,6 +3074,25 @@
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/SavedStacks.cpp",
    "hunk": 5,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/locale-time/accept-language|netwerk/protocol/http/HttpBaseChannel.cpp||3596563f994a",
+   "folder": "fingerprint/locale-time/accept-language",
+   "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
+   "hunk": 1,
+   "churn": 2,
+   "which": [
+    "152",
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/locale-time/accept-language|netwerk/protocol/http/HttpBaseChannel.cpp|nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,|8b9b5528290f",
+   "folder": "fingerprint/locale-time/accept-language",
+   "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -6611,7 +6692,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|void nsHostResolver::AddToEvictionQ(nsHostRecord* rec) {|99f23c3550ce",
+   "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|void nsHostResolver::AddToEvictionQ(nsHostRecord* rec) {|ff07d15bd3fb",
    "folder": "network/doh",
    "file": "netwerk/dns/nsHostResolver.cpp",
    "hunk": 5,
@@ -6790,15 +6871,17 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|873c371986a4",
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupConn(|6a2073673ea7",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
    "hunk": 4,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "158"
+   ]
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|dc2d76a7faf1",
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|873c371986a4",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
    "hunk": 5,
@@ -6806,10 +6889,18 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::ResolveHost(|873c371986a4",
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|dc2d76a7faf1",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
    "hunk": 6,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::ResolveHost(|873c371986a4",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+   "hunk": 7,
    "churn": 0,
    "which": []
   },
@@ -7142,7 +7233,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::DispatchAbstractTransaction(|8bcf49fd3c87",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::MakeNewConnection(|1524a97253ce",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 2,
@@ -7150,7 +7241,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|void nsHttpConnectionMgr::DoSpeculativeConnection(|02ebfd9c2b13",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,|98965e4df73c",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 3,
@@ -7158,10 +7249,28 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(|c73444a34c90",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {|27e65793e299",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 4,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|void nsHttpConnectionMgr::DoSpeculativeConnection(|02ebfd9c2b13",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+   "hunk": 5,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(|c73444a34c90",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+   "hunk": 6,
    "churn": 1,
    "which": [
     "152"
@@ -7787,7 +7896,7 @@
    ]
   },
   {
-   "key": "H|network/proxy-udp|netwerk/protocol/http/HttpBaseChannel.cpp||d9f74c5eac5f",
+   "key": "H|network/proxy-udp|netwerk/protocol/http/HttpBaseChannel.cpp||ab5301840334",
    "folder": "network/proxy-udp",
    "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
    "hunk": 1,
@@ -8777,6 +8886,14 @@
    "key": "H|stillborn/security-state|security/manager/ssl/moz.build||2c19ef547dc0",
    "folder": "stillborn/security-state",
    "file": "security/manager/ssl/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|stillborn/telemetry|toolkit/components/backgroundtasks/defaults/backgroundtasks.js|pref(\"devtools.debugger.prompt-connection\", false);|6fd1436a49bf",
+   "folder": "stillborn/telemetry",
+   "file": "toolkit/components/backgroundtasks/defaults/backgroundtasks.js",
    "hunk": 1,
    "churn": 0,
    "which": []

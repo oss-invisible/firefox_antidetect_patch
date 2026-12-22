@@ -566,6 +566,8 @@ def is_stealth_chain(chain: str, ft: str = "") -> bool:
 
 MOZILLA_CALLS = {"MOZ_RELEASE_ASSERT", "ABORT", "NS_ENSURE_SUCCESS", "Services.prefs.getBoolPref",
                  "ChromeUtils.importESModule"}
+# A preference declared in a JavaScript preference file: `pref` is Mozilla's declaration, and the whole line is its call.
+PREF_DECLARATION = re.compile(r'^\s*pref\("[\w.\-]+",')
 KNOWN_NAMES_FILE = Path(__file__).with_name("hook-names.json")
 _known_names = None
 
@@ -1387,6 +1389,8 @@ def _analyse_patch(folder: str, text: str):
                         if form in ("guard", "notice", "anchor", "wrap-expression"):
                             # C10 is about the function of ours a hook calls: Mozilla's own macros and APIs are not read as it
                             cs = [c for c in calls(remainder) if c not in MOZILLA_CALLS]
+                            if ft == "js" and PREF_DECLARATION.match(remainder):
+                                cs = [c for c in cs if c != "pref"]
                             if cs and not is_stealth_chain(cs[0], ft) and not is_known_name(cs[0]):
                                 violate("C10", path, section, x, hooks=[hk], fact=cs[0])
                 add_text = "\n".join(x for _, x in nonblank)

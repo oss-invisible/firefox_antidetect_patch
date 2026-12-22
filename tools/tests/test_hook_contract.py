@@ -142,6 +142,15 @@ def test_c10_the_called_function_is_named_stealth_what():
         assert rules(top("  " + snake + MARK, file="dom/foo.c")) == [], snake
 
 
+def test_c10_a_preference_declaration_is_mozillas_own_call():
+    pref = '  pref("network.process.enabled", false);' + MARK
+    assert "C10" not in rules(top(pref, file="toolkit/x/backgroundtasks.js"))
+    # Only the declaration in a JavaScript file: a call of another name, or `pref` with no name, stays red.
+    assert "C10" in rules(top('  note("network.process.enabled", false);' + MARK, file="toolkit/x/backgroundtasks.js"))
+    assert "C10" in rules(top("  pref(this, aArg);" + MARK, file="toolkit/x/backgroundtasks.js"))
+    assert "C10" in rules(top(pref, file="dom/foo.cpp"))
+
+
 def test_c11_no_value_of_ours_in_a_numbered_space():
     ctx = [" interface nsIFoo : nsISupports {", "   readonly attribute long a;", "   readonly attribute long b;"]
     after = [" ", "   void c();", "   void d();"]
