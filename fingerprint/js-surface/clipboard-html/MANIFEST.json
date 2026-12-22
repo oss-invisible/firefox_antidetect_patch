@@ -1,13 +1,29 @@
 {
+ "modified": [
+  "widget/gtk/moz.build",
+  "widget/gtk/nsClipboard.cpp",
+  "widget/gtk/nsGtkHtmlUtils.cpp",
+  "widget/tests/gtest/moz.build"
+ ],
+ "added": {
+  "widget/gtk/StealthHtmlClipboard.cpp": "100644",
+  "widget/gtk/StealthHtmlClipboard.h": "100644",
+  "widget/tests/gtest/TestStealthHtmlClipboard.cpp": "100644"
+ },
+ "sha256": {
+  "widget/gtk/StealthHtmlClipboard.cpp": "8bf07a9502587451c1d38f79b844fb6a9038563f9d9d672173a5ad0f751bd09e",
+  "widget/gtk/StealthHtmlClipboard.h": "5d43eded19f85c5dd5810e8ccaab5170374ef1e164f5f9de71f88b1fdbafa8a4",
+  "widget/tests/gtest/TestStealthHtmlClipboard.cpp": "7ff90a2439a8b4aaf5ce6c53e0dd0bb47d7da6b4210bc23bef60ca01fcd7f742"
+ },
  "inventory": [
   {
    "file": "widget/gtk/moz.build",
    "category": "spoof",
    "feature": "html-clipboard",
    "prefs": [],
-   "added": 0,
+   "added": 2,
    "removed": 0,
-   "hunks": 0,
+   "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "SOURCES",
@@ -18,10 +34,10 @@
    "category": "spoof",
    "feature": "html-clipboard",
    "prefs": [],
-   "added": 0,
+   "added": 23,
    "removed": 0,
-   "hunks": 0,
-   "inline_logic_lines": 0,
+   "hunks": 5,
+   "inline_logic_lines": 19,
    "hookable": "already-hook",
    "anchor": "nsClipboard::GetNativeClipboardData",
    "notes": "The text/html writer wraps the fragment as CF_HTML does; kNativeHTMLMime is offered on read."
@@ -31,10 +47,10 @@
    "category": "spoof",
    "feature": "html-clipboard",
    "prefs": [],
-   "added": 0,
+   "added": 3,
    "removed": 0,
-   "hunks": 0,
-   "inline_logic_lines": 0,
+   "hunks": 1,
+   "inline_logic_lines": 3,
    "hookable": "already-hook",
    "anchor": "DecodeHTMLData",
    "notes": "CRLF becomes LF on read, as the CF_HTML reader of Windows does."
@@ -44,9 +60,9 @@
    "category": "spoof",
    "feature": "html-clipboard",
    "prefs": [],
-   "added": 0,
+   "added": 1,
    "removed": 0,
-   "hunks": 0,
+   "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "UNIFIED_SOURCES",

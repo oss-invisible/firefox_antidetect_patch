@@ -344,7 +344,7 @@ index 4885051721e2f64d548f0946d37a16ffc46bfb75..c28440f834b17341fa42f4c3b440f73a
  EXTRA_JS_MODULES += ["StealthWindowsVersion.sys.mjs"]  # STEALTH-HOOK(platform/windows-version)
  
 diff --git a/widget/gtk/moz.build b/widget/gtk/moz.build
-index f9d5cbab9ce319df7bc05edcdc1772fcd276b6c1..d24ff29a9ed8df18fb403d62a56731b2d43ba3ef 100644
+index 283ebad7eb220f8e128438e8be9eaf41413df685..0023ca91cfbc41aa3d90f49db32b51e8a17c3f61 100644
 --- a/widget/gtk/moz.build
 +++ b/widget/gtk/moz.build
 @@ -117,6 +117,8 @@ SOURCES += [
@@ -354,8 +354,8 @@ index f9d5cbab9ce319df7bc05edcdc1772fcd276b6c1..d24ff29a9ed8df18fb403d62a56731b2
 +SOURCES += ["StealthFullscreenGtk.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
 +SOURCES += ["StealthFrameGtk.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
  SOURCES += ["StealthHostGLProbe.cpp"]  # STEALTH-HOOK(platform/declaration-gate)
- 
- if CONFIG["MOZ_WAYLAND"]:
+ SOURCES += ["StealthHtmlClipboard.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
+ EXPORTS.mozilla.widget += ["StealthHtmlClipboard.h"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
 index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..b86320b9dd8344e8aa1a1a2830bd8f08fc5ffe0b 100644
 --- a/widget/gtk/nsWindow.cpp
@@ -542,7 +542,7 @@ index 39411305c2b853b90a386d88b0c1fbae9449796e..032d61027ddf62e951b9383fde58a73f
      // the OS was unhappy with it. See bug 1786226.)
      mSavedBounds->screenRect = GetScreenBounds() / GetDesktopToDeviceScale();
 diff --git a/widget/tests/gtest/moz.build b/widget/tests/gtest/moz.build
-index 6df00b19b64a0a066b05e4abd8e65551a71688f6..0cd29074d7c42a0e9a3202ab790e290159d9b49d 100644
+index cbfa3f4470954b72203283c7cddf6299dfb33f25..34a320f0f5fe34981fdc194cd07f0a02a7b79d69 100644
 --- a/widget/tests/gtest/moz.build
 +++ b/widget/tests/gtest/moz.build
 @@ -10,6 +10,8 @@ UNIFIED_SOURCES = [

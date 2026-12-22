@@ -1,0 +1,106 @@
+/* -*- Mode: C++; tab-width: 8; indent-tabs-mode: nil; c-basic-offset: 2 -*- */
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "mozilla/widget/StealthHtmlClipboard.h"
+
+#include <gtk/gtk.h>
+
+#include "mozilla/UniquePtr.h"
+#include "mozilla/widget/nsGtkHtmlUtils.h"
+#include "nsCOMPtr.h"
+#include "nsPrimitiveHelpers.h"
+#include "nsXPCOM.h"
+
+namespace mozilla::widget {
+
+// The body of nsDataObj::BuildPlatformHTML, around the fragment.
+static constexpr char16_t kStartFragment[] = u"<!--StartFragment-->";
+static constexpr char16_t kEndFragment[] = u"<!--EndFragment-->";
+
+void StealthWrapHTMLFragment(nsAString& aHTML) {
+  aHTML.Insert(u"<html><body>\r\n<!--StartFragment-->"_ns, 0);
+  aHTML.AppendLiteral(u"<!--EndFragment-->\r\n</body>\r\n</html>");
+}
+
+bool StealthBuildNativeHTML(Span<const char> aData, nsACString& aOut) {
+  nsAutoString html;
+  if (aData.IsEmpty() || !DecodeHTMLData(aData, html)) {
+    return false;
+  }
+  // A writer that is not Firefox may not have put the fragment markers that a
+  // Windows application puts in its CF_HTML.
+  if (html.Find(kStartFragment) == kNotFound ||
+      html.RFind(kEndFragment) < html.Find(kStartFragment)) {
+    StealthWrapHTMLFragment(html);
+  }
+  NS_ConvertUTF16toUTF8 body(html);
+  const int32_t startMarker = body.Find("<!--StartFragment-->");
+  const int32_t endFragment = body.RFind("<!--EndFragment-->");
+  if (startMarker == kNotFound || endFragment == kNotFound) {
+    return false;
+  }
+  const size_t startFragment = startMarker + strlen("<!--StartFragment-->");
+
+  // The header of nsDataObj::BuildPlatformHTML, with the same widths.
+  const int width = body.Length() < 9999'0000 ? 8 : 16;
+  const size_t headerLength =
+      strlen(
+          "Version:0.9\r\nStartHTML:\r\nEndHTML:\r\nStartFragment:"
+          "\r\nEndFragment:\r\n") +
+      4 * width;
+  aOut.Truncate();
+  aOut.AppendPrintf(
+      "Version:0.9\r\nStartHTML:%0*zu\r\nEndHTML:%0*zu"
+      "\r\nStartFragment:%0*zu\r\nEndFragment:%0*zu\r\n",
+      width, headerLength, width, headerLength + body.Length(), width,
+      headerLength + startFragment, width,
+      headerLength + static_cast<size_t>(endFragment));
+  aOut.Append(body);
+  return true;
+}
+
+already_AddRefed<nsISupports> StealthNativeHTMLData(Span<const char> aData) {
+  nsAutoCString cfhtml;
+  if (!StealthBuildNativeHTML(aData, cfhtml)) {
+    return nullptr;
+  }
+  nsCOMPtr<nsISupports> wrapper;
+  nsPrimitiveHelpers::CreatePrimitiveForData(
+      nsLiteralCString(kNativeHTMLMime), cfhtml.BeginReading(), cfhtml.Length(),
+      getter_AddRefs(wrapper));
+  return wrapper.forget();
+}
+
+bool StealthTargetGivesNativeHTML(const nsACString& aFlavor,
+                                  const char* aTargetName) {
+  return aFlavor.EqualsLiteral(kNativeHTMLMime) &&
+         !strcmp(aTargetName, kHTMLMime);
+}
+
+bool StealthAsyncGetNativeHTML(
+    GdkAtom aSelection, const nsACString& aFlavor,
+    nsBaseClipboard::GetNativeDataCallback& aCallback) {
+  if (!aFlavor.EqualsLiteral(kNativeHTMLMime)) {
+    return false;
+  }
+  gtk_clipboard_request_contents(
+      gtk_clipboard_get(aSelection), gdk_atom_intern(kHTMLMime, FALSE),
+      [](GtkClipboard*, GtkSelectionData* aData, gpointer aClosure) -> void {
+        UniquePtr<nsBaseClipboard::GetNativeDataCallback> callback(
+            static_cast<nsBaseClipboard::GetNativeDataCallback*>(aClosure));
+        const int length = gtk_selection_data_get_length(aData);
+        const char* data =
+            reinterpret_cast<const char*>(gtk_selection_data_get_data(aData));
+        nsCOMPtr<nsISupports> result;
+        if (data && length > 0) {
+          result = StealthNativeHTMLData(Span(data, length));
+        }
+        (*callback)(std::move(result));
+      },
+      new nsBaseClipboard::GetNativeDataCallback(std::move(aCallback)));
+  return true;
+}
+
+}  // namespace mozilla::widget

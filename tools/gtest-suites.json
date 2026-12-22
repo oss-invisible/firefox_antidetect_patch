@@ -277,6 +277,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthHtmlClipboard",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
   "suite": "StealthHttp3Socks",
   "windows_only": false,
   "linux_only": false

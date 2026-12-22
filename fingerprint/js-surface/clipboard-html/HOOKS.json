@@ -1,0 +1,220 @@
+[
+ {
+  "file": "widget/gtk/moz.build",
+  "function": "SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "SOURCES += [\"StealthHtmlClipboard.cpp\"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/moz.build",
+  "function": "SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "EXPORTS.mozilla.widget += [\"StealthHtmlClipboard.h\"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"mozilla/widget/StealthHtmlClipboard.h\"  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "nsClipboard::GetNativeClipboardData(const nsACString& aFlavor,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html): Windows hands the editor the CF_HTML.",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "nsClipboard::GetNativeClipboardData(const nsACString& aFlavor,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  if (aFlavor.EqualsLiteral(kNativeHTMLMime)) {",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "nsClipboard::GetNativeClipboardData(const nsACString& aFlavor,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    auto html = mContext->GetClipboardData(kHTMLMime, aWhichClipboard);",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "nsClipboard::GetNativeClipboardData(const nsACString& aFlavor,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    if (!html) {",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "nsClipboard::GetNativeClipboardData(const nsACString& aFlavor,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "      return nsCOMPtr<nsISupports>{};",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "nsClipboard::GetNativeClipboardData(const nsACString& aFlavor,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    }",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "nsClipboard::GetNativeClipboardData(const nsACString& aFlavor,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    return nsCOMPtr<nsISupports>(",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "nsClipboard::GetNativeClipboardData(const nsACString& aFlavor,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "        mozilla::widget::StealthNativeHTMLData(html.AsSpan()));",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "nsClipboard::GetNativeClipboardData(const nsACString& aFlavor,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  }",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "static void AsyncGetDataFlavor(",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "static void AsyncGetDataFlavor(",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  if (mozilla::widget::StealthAsyncGetNativeHTML(",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "static void AsyncGetDataFlavor(",
+  "kind": "add",
+  "form": "unknown",
+  "line": "          GetSelectionAtom(aWhichClipboard), aFlavorStr, aCallback)) {",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "static void AsyncGetDataFlavor(",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    return;",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "static void AsyncGetDataFlavor(",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  }",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "static bool FlavorMatchesTarget(const nsACString& aFlavor, GdkAtom aTarget) {",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "static bool FlavorMatchesTarget(const nsACString& aFlavor, GdkAtom aTarget) {",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  if (mozilla::widget::StealthTargetGivesNativeHTML(aFlavor,",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "static bool FlavorMatchesTarget(const nsACString& aFlavor, GdkAtom aTarget) {",
+  "kind": "add",
+  "form": "unknown",
+  "line": "                                                    atom_name.get())) {",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "static bool FlavorMatchesTarget(const nsACString& aFlavor, GdkAtom aTarget) {",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    return true;",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "static bool FlavorMatchesTarget(const nsACString& aFlavor, GdkAtom aTarget) {",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  }",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsClipboard.cpp",
+  "function": "void nsClipboard::SelectionGetEvent(GtkClipboard* aClipboard,",
+  "kind": "add",
+  "form": "anchor",
+  "line": "    mozilla::widget::StealthWrapHTMLFragment(ucs2string);  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
+  "file": "widget/gtk/nsGtkHtmlUtils.cpp",
+  "function": "bool DecodeHTMLData(Span<const char> aData, nsString& aOutDecoded) {",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html): the line breaks of CF_HTML, as",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsGtkHtmlUtils.cpp",
+  "function": "bool DecodeHTMLData(Span<const char> aData, nsString& aOutDecoded) {",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  // nsPrimitiveHelpers::CreatePrimitiveForCFHTML converts them on Windows.",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsGtkHtmlUtils.cpp",
+  "function": "bool DecodeHTMLData(Span<const char> aData, nsString& aOutDecoded) {",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  aOutDecoded.ReplaceSubstring(u\"\\r\\n\", u\"\\n\");",
+  "test": ""
+ },
+ {
+  "file": "widget/tests/gtest/moz.build",
+  "function": "if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"gtk\":",
+  "kind": "add",
+  "form": "registration",
+  "line": "    UNIFIED_SOURCES += [\"TestStealthHtmlClipboard.cpp\"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)",
+  "test": ""
+ }
+]
