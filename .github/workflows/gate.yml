@@ -1070,10 +1070,11 @@ jobs:
           - { suite: wrapper.unit.all.windows, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 40 }
           # the DoH suite: Linux (root: its resolver trap points /etc/resolv.conf at a counting resolver) and Windows, the system
           # of reference (there the trap does not run: the one assertion it makes is the only one not made)
-          # wrapper.e2e.doh on Windows: 43 minutes ESTIMATED (58 of 124 results at the 25 minutes of the candidate 16: the basis is in tools/gate-leg-durations.json), over the 40 minutes
-          # of the objective for a candidate; its 60 is the formula, and the leg is for splitting in parts (as the dual-stack ones) when it is green.
+          # wrapper.e2e.doh on Windows runs in two legs (scripts/ci/suite_parts.py): the files of the suite in turn, each file whole in one leg, so that ours and
+          # stock are compared on one machine. A part judges nothing: wrapper-e2e-complete joins the two and judges the suite once.
           - { suite: wrapper.e2e.doh, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 35 }
-          - { suite: wrapper.e2e.doh, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 60 }
+          - { suite: wrapper.e2e.doh, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, files: "1/2", suffix: "-part1", timeout: 60 }
+          - { suite: wrapper.e2e.doh, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, files: "2/2", suffix: "-part2", timeout: 60 }
           # the arm of the DNS-time e2e with no proxy: Linux only, as root, because its resolver trap points /etc/resolv.conf at a resolver of the lab that holds the
           # answers; Windows has no way to delay its system resolver without changing the machine
           - { suite: wrapper.e2e.doh_native, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true }
@@ -1761,7 +1762,9 @@ jobs:
           path: engine-ci
           fetch-depth: 1
           persist-credentials: false
-          sparse-checkout: /platform/ci/src/scripts/ci/retail_ref.py
+          sparse-checkout: |
+            /platform/ci/src/scripts/ci/retail_ref.py
+            /platform/ci/src/scripts/ci/suite_parts.py
           sparse-checkout-cone-mode: false
       - name: Retail Firefox reference - the core's retail scripts at core_ref
         if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1'
@@ -1865,6 +1868,7 @@ jobs:
           [ -f wrapper-main/scripts/ci_verdict.py ] && JUDGE=wrapper-main/scripts/ci_verdict.py
           echo "JUDGE=$JUDGE" >> "$GITHUB_ENV"
           python "$JUDGE" args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os "${{ matrix.os }}" --with-marker > result/args.txt
+          if [ -n "${{ matrix.files }}" ]; then python engine-ci/platform/ci/src/scripts/ci/suite_parts.py split --args result/args.txt --part "${{ matrix.files }}"; fi
           mapfile -t SELECT < <(tr -d '\r' < result/args.txt)
           # no PYTEST_ADDOPTS from the environment, no rerun plugin (a test that passes on its second try is not green), junit
           # in the xunit2 family (the judge reads the class of every test from it)
@@ -2008,6 +2012,12 @@ jobs:
         shell: bash
         run: |
           [ "$LISTED" = 1 ] || { echo "this suite is not in the wrapper's list yet: said, not run"; exit 0; }
+          if [ -n "${{ matrix.files }}" ]; then
+            python engine-ci/platform/ci/src/scripts/ci/suite_parts.py record --part "${{ matrix.files }}" --binary "$FF_EXE" \
+              --seal gate.seal.json --geoip geoip-evidence.json --commit "$(git rev-parse HEAD)" --dir result/part
+            echo "a part of the suite judges nothing: wrapper-e2e-complete judges the whole"
+            exit 0
+          fi
           # main's list is read from the checkout of main above: a failed download cannot pass for "main has no list".
           if [ -f wrapper-main/ci/required-suites.json ]; then
             MAIN=(--main-required wrapper-main/ci/required-suites.json)
@@ -2264,6 +2274,48 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
+      - name: The parts of the DoH suite on Windows
+        id: download_14
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: 'part-result-wrapper.e2e.doh-part*-windows'
+          path: suite-parts/doh-windows
+      - name: The parts of the DoH suite on Windows (second attempt)
+        timeout-minutes: 5
+        if: success() && steps.download_14.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: 'part-result-wrapper.e2e.doh-part*-windows'
+          path: suite-parts/doh-windows
+      - name: The CI code that joins the parts of a suite
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: engine-ci
+          sparse-checkout: /platform/ci/src/scripts/ci/suite_parts.py
+          sparse-checkout-cone-mode: false
+      - name: The DoH suite on Windows, judged once over its parts
+        shell: bash
+        run: |
+          set -euo pipefail
+          JUDGE=scripts/ci_verdict.py
+          [ -f wrapper-main/scripts/ci_verdict.py ] && JUDGE=wrapper-main/scripts/ci_verdict.py
+          MAIN=(--main-required wrapper-main/ci/required-suites.json)
+          [ -f wrapper-main/ci/required-suites.json ] || MAIN+=(--main-has-no-list)
+          GEOIP_PIN=ci/geoip.json
+          [ -f wrapper-main/ci/geoip.json ] && GEOIP_PIN=wrapper-main/ci/geoip.json
+          WHOLE=suite-parts/wrapper.e2e.doh.windows.xml
+          PART="$(python engine-ci/platform/ci/src/scripts/ci/suite_parts.py join --dir suite-parts/doh-windows --parts 2 \
+            --junit wrapper.e2e.doh.windows.xml --out "$WHOLE")"
+          GEOIP=()
+          if grep -q -- '--geoip-pin' "$JUDGE"; then GEOIP=(--geoip "$PART/geoip-evidence.json" --geoip-pin "$GEOIP_PIN"); fi
+          python "$JUDGE" judge --required ci/required-suites.json --suite wrapper.e2e.doh --os windows --junit "$WHOLE" \
+            --binary "$PART/binary" --seal "$PART/seal.json" --commit "$(git rev-parse HEAD)" "${MAIN[@]}" "${GEOIP[@]}" \
+            --out results/joined-doh-windows/wrapper.e2e.doh.windows.json
       - name: The list and the verdicts agree
         shell: bash
         run: |

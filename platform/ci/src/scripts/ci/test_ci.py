@@ -784,6 +784,7 @@ def main() -> int:
     import test_workflow_steps_bind
     import test_gate_windows_temp
     import test_gate_legs
+    import test_suite_parts
     import test_every_download_of_the_gate_has_a_limit_and_a_second_try
     import test_every_upload_is_tried_a_second_time
     import test_fetch_closed
@@ -827,7 +828,7 @@ def main() -> int:
              "test_release_checks": safe("test_release_checks", test_release_checks.cases), "test_gate_geoip": safe("test_gate_geoip", test_gate_geoip.cases),
              "test_gate_security_state": safe("test_gate_security_state", test_gate_security_state.cases),
              "test_gate_protocol_mirror": safe("test_gate_protocol_mirror", test_gate_protocol_mirror.cases), "test_workflow_steps_bind": safe("test_workflow_steps_bind", test_workflow_steps_bind.cases),
-             "test_gate_windows_temp": safe("test_gate_windows_temp", test_gate_windows_temp.cases), "test_gate_legs": safe("test_gate_legs", test_gate_legs.cases),
+             "test_gate_windows_temp": safe("test_gate_windows_temp", test_gate_windows_temp.cases), "test_gate_legs": safe("test_gate_legs", test_gate_legs.cases), "test_suite_parts": safe("test_suite_parts", test_suite_parts.cases),
              "test_every_download_of_the_gate_has_a_limit_and_a_second_try": safe("test_every_download_of_the_gate_has_a_limit_and_a_second_try", test_every_download_of_the_gate_has_a_limit_and_a_second_try.cases),
              "test_every_upload_is_tried_a_second_time": safe("test_every_upload_is_tried_a_second_time", test_every_upload_is_tried_a_second_time.cases),
              "test_fetch_closed": safe("test_fetch_closed", test_fetch_closed.cases),
@@ -836,7 +837,7 @@ def main() -> int:
              "test_ab_package": safe("test_ab_package", test_ab_package.cases),
              "test_xpcshell_run": safe("test_xpcshell_run", test_xpcshell_run.cases),
              "test_cargo_junit": safe("test_cargo_junit", test_cargo_junit.cases), "test_junit_legs": safe("test_junit_legs", test_junit_legs.cases), "test_py_junit": safe("test_py_junit", test_py_junit.cases), "test_py_deps": safe("test_py_deps", test_py_deps.cases),
-             "test_gate_windows_temp": safe("test_gate_windows_temp", test_gate_windows_temp.cases), "test_gate_legs": safe("test_gate_legs", test_gate_legs.cases), "test_every_download_of_the_gate_has_a_limit_and_a_second_try": safe("test_every_download_of_the_gate_has_a_limit_and_a_second_try", test_every_download_of_the_gate_has_a_limit_and_a_second_try.cases), "test_hook_tests_judge_job": safe("test_hook_tests_judge_job", test_hook_tests_judge_job.cases),
+             "test_gate_windows_temp": safe("test_gate_windows_temp", test_gate_windows_temp.cases), "test_gate_legs": safe("test_gate_legs", test_gate_legs.cases), "test_suite_parts": safe("test_suite_parts", test_suite_parts.cases), "test_every_download_of_the_gate_has_a_limit_and_a_second_try": safe("test_every_download_of_the_gate_has_a_limit_and_a_second_try", test_every_download_of_the_gate_has_a_limit_and_a_second_try.cases), "test_hook_tests_judge_job": safe("test_hook_tests_judge_job", test_hook_tests_judge_job.cases),
              "test_judges_read_from_main": safe("test_judges_read_from_main", test_judges_read_from_main.cases),
              "test_release_symbols": safe("test_release_symbols", test_release_symbols.cases), "test_prebuild_judge": safe("test_prebuild_judge", test_prebuild_judge.cases),
              "test_red_on_old": safe("test_red_on_old", test_red_on_old.cases), "test_release_graph_unchanged": safe("test_release_graph_unchanged", test_release_graph_unchanged.cases),

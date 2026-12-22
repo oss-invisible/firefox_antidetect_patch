@@ -56,7 +56,7 @@ def problems(doc: dict) -> list:
                 out.append(where + ": the second attempt's `if` is `%s`" % nxt.get("if"))
             if any(nxt.get(k) != first.get(k) for k in ("uses", "with", "timeout-minutes", "env")):
                 out.append(where + ": the second attempt is not the same download with the same limit")
-            if (nxt.get("continue-on-error") is True) != optional:
+            if (nxt.get("continue-on-error") is not True) if optional else ("continue-on-error" in nxt):
                 out.append(where + ": `continue-on-error` of the second attempt must be there for an optional download and for no other")
             i += 2
     return out
@@ -80,6 +80,8 @@ def cases() -> list:
         ("a first attempt with no limit is refused", problems(_doc({k: v for k, v in first.items() if k != "timeout-minutes"}, second))),
         ("a limit over %d minutes is refused" % LIMIT, problems(_doc(dict(first, **{"timeout-minutes": 25}), dict(second, **{"timeout-minutes": 25})))),
         ("a second attempt that may fail in silence is refused", problems(_doc(first, dict(second, **{"continue-on-error": True})))),
+        ("a second attempt with `continue-on-error` as an expression is refused",
+         problems(_doc(first, dict(second, **{"continue-on-error": "${{ always() }}"})))),
         ("a second attempt of another artifact is refused", problems(_doc(first, dict(second, **{"with": {"name": "b"}})))),
     ]
 

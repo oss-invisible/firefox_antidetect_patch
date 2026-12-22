@@ -160,7 +160,17 @@ def cases() -> list:
     add("gate legs: the job of the verdict joins the parts of the network oracle on both systems, red when a system has none, even after another red step",
         len(joins) == 1 and joins[0].get("if") == "${{ always() }}" and not joins[0].get("continue-on-error")
         and "for os in linux windows; do" in joins[0]["run"] and 'red=1; continue' in joins[0]["run"] and 'exit "$red"' in joins[0]["run"]
-        and fetched == ["result-*", "wrapper.e2e.ab_network*-linux", "wrapper.e2e.ab_network*-windows"])
+        and fetched == ["part-result-wrapper.e2e.doh-part*-windows", "result-*", "wrapper.e2e.ab_network*-linux", "wrapper.e2e.ab_network*-windows"])
+    # a suite cut by files: every part is a leg with a suffix (no result-* of its own), and the job of the verdict joins them and judges the whole once
+    doh = sorted((r.get("files", ""), r.get("suffix", "")) for r in gate_legs.legs(gate) if r.get("suite") == "wrapper.e2e.doh" and r.get("os") == "windows")
+    whole = [s for s in done if "suite_parts.py join --dir suite-parts/doh-windows --parts 2" in str(s.get("run", ""))]
+    add("gate legs: the DoH suite on Windows runs in the parts 1/2 and 2/2, and the job of the verdict judges it once over both",
+        doh == [("1/2", "-part1"), ("2/2", "-part2")] and len(whole) == 1 and not whole[0].get("continue-on-error")
+        and "set -euo pipefail" in whole[0]["run"] and whole[0]["run"].count('"$JUDGE" judge ') == 1)
+    runs = "\n".join(str(s.get("run", "")) for s in gate["jobs"]["wrapper-e2e"]["steps"])
+    add("gate legs: a part of a suite runs its own files and judges nothing",
+        'suite_parts.py split --args result/args.txt --part "${{ matrix.files }}"' in runs
+        and 'suite_parts.py record --part "${{ matrix.files }}"' in runs)
     kept = [s for s in gate["jobs"]["wrapper-e2e"]["steps"] if str((s.get("with") or {}).get("name", "")).endswith("-${{ matrix.os }}") and (s.get("with") or {}).get("path") == "result"]
     add("gate legs: only the first part's junit is kept as result-*: one suite has one verdict",
         bool(kept) and all(str(s["with"]["name"]).startswith("${{ matrix.suffix && 'part-result' || 'result' }}-") for s in kept))
@@ -540,7 +550,7 @@ def ci03_cases() -> list:
         and r_down[0]["with"]["path"] == "${{ runner.temp }}/retail-house"
         and len(r_core) == 1 and r_core[0]["with"]["ref"] == "${{ inputs.core_ref }}" and r_core[0]["with"]["path"] == "core-retail"
         and "scripts/retail/" in r_core[0]["with"]["sparse-checkout"] and "captures/runner/" in r_core[0]["with"]["sparse-checkout"]
-        and len(r_ci) == 1 and r_ci[0]["with"]["ref"] == "${{ github.sha }}" and r_ci[0]["with"]["sparse-checkout"] == "/platform/ci/src/scripts/ci/retail_ref.py"
+        and len(r_ci) == 1 and r_ci[0]["with"]["ref"] == "${{ github.sha }}" and r_ci[0]["with"]["sparse-checkout"] == "/platform/ci/src/scripts/ci/retail_ref.py\n/platform/ci/src/scripts/ci/suite_parts.py\n"
         and r_ci[0]["with"]["path"] == "engine-ci"
         and len(r_verify) == 1 and retail[-1] is r_verify[0] and retail.index(r_verify[0]) > max(retail.index(r_down[0]), retail.index(r_core[0]), retail.index(r_ci[0]))
         and "engine-ci/platform/ci/src/scripts/ci/retail_ref.py verify --core core-retail" in retail_run and "--env INVPW_RETAIL_FIREFOX" in retail_run
