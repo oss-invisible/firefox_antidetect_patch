@@ -82,6 +82,28 @@ inline void StealthNotifyNavigationMoved(CanonicalBrowsingContext* aContext,
   }
 }
 
+// Tells the automation layer (observer topic "juggler-navigation-https-first-
+// fallback") that the parent ends a document load HTTPS-First had upgraded and
+// starts the same address over in http: DocumentLoadListener::
+// MaybeHandleLoadErrorWithURIFixup, only on the HTTPS-First branch (not on a
+// URI fixup of another kind). The subject is the browsing context, the data is
+// "<load identifier> <load identifier of the fallback>". Main thread only.
+inline void StealthNotifyHttpsFirstFallback(CanonicalBrowsingContext* aContext,
+                                            uint64_t aLoadIdentifier,
+                                            uint64_t aFallbackLoadIdentifier) {
+  MOZ_ASSERT(aContext);
+  nsCOMPtr<nsIObserverService> observerService =
+      mozilla::services::GetObserverService();
+  if (observerService) {
+    observerService->NotifyObservers(
+        ToSupports(aContext), "juggler-navigation-https-first-fallback",
+        NS_ConvertASCIItoUTF16(
+            nsPrintfCString("%" PRIu64 " %" PRIu64, aLoadIdentifier,
+                            aFallbackLoadIdentifier))
+            .get());
+  }
+}
+
 }  // namespace mozilla::dom
 
 #endif  // mozilla_dom_StealthNavigationEvents_h

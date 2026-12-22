@@ -98,6 +98,7 @@ export class FrameNavigations {
     this._cuts = new Map();         // frameId -> Map(navigationId -> errorText): cuts held until their barrier comes back
     this._carried = new Map();      // frameId -> Map(navigationId -> {errorText, reporter} or null): document requests the parent still carries, with the cut the content told meanwhile
     this._moved = new Map();        // frameId -> Map(navigationId -> Set(origin key)): where the parent moved a navigation from, a browsing context in a process
+    this._fallbacks = new Map();    // frameId -> Map(navigationId -> navigationId): the http load HTTPS-First starts in place of one it upgraded
     this._initialDone = new Set();  // frameIds that have had a navigation end
     this._restoredDocuments = 0;
     this._documents = new Map();    // frameId -> {navigationId, url, name}: the last document told committed
@@ -461,6 +462,34 @@ export class FrameNavigations {
       moved.delete(moved.keys().next().value);
   }
 
+  // The parent ends `navigationId` to load the same address in http as `fallbackNavigationId` (HTTPS-First): the abort of
+  // the first, whoever tells it, names the second.
+  onHttpsFirstFallback(frameId, navigationId, fallbackNavigationId) {
+    traceNavigations('navigations', 'onHttpsFirstFallback', {frameId, navigationId, fallbackNavigationId});
+    if (!navigationId || !fallbackNavigationId)
+      return;
+    let fallbacks = this._fallbacks.get(frameId);
+    if (!fallbacks) {
+      fallbacks = new Map();
+      this._fallbacks.set(frameId, fallbacks);
+    }
+    fallbacks.set(navigationId, fallbackNavigationId);
+    while (fallbacks.size > ENDED_REMEMBERED)
+      fallbacks.delete(fallbacks.keys().next().value);
+  }
+
+  _tellAborted(frameId, navigationId, errorText) {
+    const payload = {frameId, navigationId, errorText};
+    const fallbacks = this._fallbacks.get(frameId);
+    if (fallbacks && fallbacks.has(navigationId)) {
+      payload.httpsFirstFallbackNavigationId = fallbacks.get(navigationId);
+      fallbacks.delete(navigationId);
+      if (!fallbacks.size)
+        this._fallbacks.delete(frameId);
+    }
+    this._emit('navigationaborted', payload, frameId);
+  }
+
   // The end of the navigation is told by the docShell the parent moved it from.
   _toldByTheDocShellItLeft(frameId, navigationId, reporter) {
     const key = originKey(reporter);
@@ -488,7 +517,7 @@ export class FrameNavigations {
       if (replaced && replaced.delete(navigationId)) {
         this._uncarry(frameId, navigationId);
         this._unmove(frameId, navigationId);
-        this._emit('navigationaborted', {frameId, navigationId, errorText}, frameId);
+        this._tellAborted(frameId, navigationId, errorText);
       } else {
         traceNavigations('navigations', 'abort dropped: the navigation is not pending or replaced', {frameId, navigationId, errorText, pendingNavigationId: pending ? pending.navigationId : null});
       }
@@ -502,7 +531,7 @@ export class FrameNavigations {
     this._uncarry(frameId, pending.navigationId);
     this._unmove(frameId, pending.navigationId);
     this._remember(frameId, pending.navigationId);
-    this._emit('navigationaborted', {frameId, navigationId: pending.navigationId, errorText}, frameId);
+    this._tellAborted(frameId, pending.navigationId, errorText);
     if (!this._initialDone.has(frameId)) {
       this._initialDone.add(frameId);
       // A frame that was refused its first load still ends the way a loaded frame does, or whoever waits for its
@@ -538,6 +567,7 @@ export class FrameNavigations {
     this._cuts.delete(frameId);
     this._carried.delete(frameId);
     this._moved.delete(frameId);
+    this._fallbacks.delete(frameId);
     this._documents.delete(frameId);
     this._initialDone.delete(frameId);
   }

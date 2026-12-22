@@ -747,5 +747,15 @@
   "decided_by": "pm, 22/12 (diff a7747492a9d, three net hook lines, raise declared)",
   "date": "2026-12-22",
   "test": "gtest:StealthConnectTarget.ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneNone"
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "from": 4,
+  "to": 5,
+  "folder": "automation/navigation",
+  "reason": "a goto failed as interrupted when HTTPS-First started the same address over in http: the identifier of the fallback load exists only where the downgrade is applied, so one notice there names it in the abort of the load it replaces",
+  "decided_by": "pm, 22/12 (diff 51d6675bdbb, one hook line, raise declared)",
+  "date": "2026-12-22",
+  "test": "node:juggler/tests/an_https_first_fallback_is_named_in_the_abort_of_the_load_it_replaces.test.mjs#the parent listens on the topic the engine tells it on, on the HTTPS-First branch only, and the event declares the field"
  }
 ]

@@ -880,6 +880,14 @@
    "which": []
   },
   {
+   "key": "H|automation/navigation|netwerk/ipc/DocumentLoadListener.cpp|bool DocumentLoadListener::MaybeHandleLoadErrorWithURIFixup(nsresult aStatus) {|0a85e427e8d9",
+   "folder": "automation/navigation",
+   "file": "netwerk/ipc/DocumentLoadListener.cpp",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|automation/network-interception|netwerk/base/nsINetworkInterceptController.idl|interface nsIInterceptedChannel : nsISupports|8e007974cf35",
    "folder": "automation/network-interception",
    "file": "netwerk/base/nsINetworkInterceptController.idl",

@@ -196,5 +196,15 @@
   "form": "notice",
   "line": "  StealthNotifyNavigationMoved(aContext, mContentParent, mLoadIdentifier, mIsDocumentLoad, aIsNewTab);  // STEALTH-HOOK(automation/navigation)",
   "test": "wrapper:tests/test_a_navigation_that_moved_is_told_by_the_engine_e2e.py::test_a_cross_site_goto_is_told_moved_by_the_engine_with_the_process_it_left"
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "bool DocumentLoadListener::MaybeHandleLoadErrorWithURIFixup(nsresult aStatus) {",
+  "kind": "add",
+  "form": "anchor",
+  "line": "    StealthNotifyHttpsFirstFallback(bc, mLoadIdentifier, loadState->GetLoadIdentifier());  // STEALTH-HOOK(automation/navigation)",
+  "test": "node:juggler/tests/an_https_first_fallback_is_named_in_the_abort_of_the_load_it_replaces.test.mjs#the parent listens on the topic the engine tells it on, on the HTTPS-First branch only, and the event declares the field",
+  "anchor": "nsHTTPSOnlyUtils::UpdateLoadStateAfterHTTPSFirstDowngrade(this, loadState); (MaybeHandleLoadErrorWithURIFixup, inside if (isHTTPSFirstFixup))",
+  "why": "the identifier of the fallback load exists only in loadState, a local of this function, after the downgrade has been applied and only on the HTTPS-First branch: a guard at the top has nothing to read and a wrap of the function cannot tell the branch"
  }
 ]
