@@ -30,6 +30,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 
 import gh_expr  # noqa: E402
 import py_junit  # noqa: E402
+import test_every_download_of_the_gate_has_a_limit_and_a_second_try as download_rule  # noqa: E402
 import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
 
 # the new inputs of each workflow
@@ -111,6 +112,8 @@ def kinds(file):
     mode = MODE[file]
     published, candidate, wrong = [], [], []
     for job_id, step in steps_of(load(file)):
+        if file == "gate.yml" and download_rule.is_second_attempt(step):
+            continue  # it runs only when its first attempt, judged here, ran and failed (test_every_download_of_the_gate_has_a_limit_and_a_second_try.py)
         cond = gh_expr.bare(step.get("if", "")) if "if" in step else ""
         if mode and cond == "inputs.%s != ''" % mode:
             published.append((job_id, step))
@@ -217,6 +220,8 @@ def test_every_step_that_was_added_is_a_published_only_step_or_the_declared_half
         published = kinds(file)[0]
         # the second attempt of an upload is not a step of its own: it comes with its first attempt, which is the step counted (and test_every_upload_is_tried_a_second_time.py holds the pair)
         assert upload_rule.problems(file, doc) == [], file
+        if file == "gate.yml":
+            assert download_rule.problems(doc) == [], file
         for job_id, job in doc["jobs"].items():
             if not job.get("steps"):
                 assert job_id not in before, (file, job_id)
@@ -226,7 +231,7 @@ def test_every_step_that_was_added_is_a_published_only_step_or_the_declared_half
                 continue
             here = len([1 for j, _ in published if j == job_id])
             added = ADDED_FOR_THE_CANDIDATE.get(file, {}).get(job_id, 0)
-            counted = len([s for s in job["steps"] if not upload_rule.is_second_attempt(s)])
+            counted = len([s for s in job["steps"] if not upload_rule.is_second_attempt(s) and not (file == "gate.yml" and download_rule.is_second_attempt(s))])
             assert counted - here - added == before.get(job_id), "%s / %s has %d steps (without the second attempts), %d published-only, %d split; it had %s" % (file, job_id, counted, here, added, before.get(job_id))
 
 
