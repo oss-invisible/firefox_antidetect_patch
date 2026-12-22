@@ -4146,7 +4146,7 @@ namespace {
 
 // A CONNECT proxy of one connection on its own thread: it answers the CONNECT, then every request inside the tunnel with an empty 200 that
 // keeps the connection alive. It keeps the CONNECT it was sent, counts the requests it was sent and wakes the main thread at each. With
-// aHoldFirst the answer to the first request waits for Release(). Its receives and its wait are bounded by kBound, so a request that never
+// aHoldFirst the answer to the first request waits for LetGo(). Its receives and its wait are bounded by kBound, so a request that never
 // comes ends it.
 const PRIntervalTime kBound = PR_SecondsToInterval(30);
 
@@ -4171,7 +4171,7 @@ class KeptAliveTunnelProxy final : public Runnable {
   bool Over() const { return mOver; }
   // Read it once a request was counted: the CONNECT was answered before it.
   const nsCString& Connect() const { return mConnect; }
-  void Release() {
+  void LetGo() {
     MonitorAutoLock lock(mMonitor);
     mHeld = false;
     lock.Notify();
@@ -4298,7 +4298,7 @@ TEST(StealthConnectTarget, ATransactionGoesOnAnOpenConnectionWhileTheLookupOfIts
                      [&]() { return proxy->Requests() >= 1 || proxy->Over(); });
   ASSERT_EQ(proxy->Requests(), 1u) << "the first request reached the proxy";
 
-  RefPtr<nsHttpConnectionInfo> later = ci->Clone();
+  RefPtr<nsHttpConnectionInfo> later = ci->Mutate().Finalize();
   RunOnSts([&] {
     later->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
     second = MakeKeptAliveTransaction(later, &head2);
@@ -4359,7 +4359,7 @@ TEST(StealthConnectTarget, ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneN
   nsCOMPtr<nsIThread> thread;
   ASSERT_NS_SUCCEEDED(NS_NewNamedThread("KeptAlive", getter_AddRefs(thread), proxy));
   RefPtr<nsHttpConnectionInfo> ci = TunnelThroughTheProxy(*proxy, "origin.invalid"_ns);
-  RefPtr<nsHttpConnectionInfo> later = ci->Clone();
+  RefPtr<nsHttpConnectionInfo> later = ci->Mutate().Finalize();
 
   nsHttpRequestHead head1, head2;
   RefPtr<nsHttpTransaction> first;
@@ -4400,7 +4400,7 @@ TEST(StealthConnectTarget, AQueuedTransactionTakesTheConnectionThatGetsFreeWhile
   nsCOMPtr<nsIThread> thread;
   ASSERT_NS_SUCCEEDED(NS_NewNamedThread("KeptAlive", getter_AddRefs(thread), proxy));
   RefPtr<nsHttpConnectionInfo> ci = TunnelThroughTheProxy(*proxy, "queued.test"_ns);
-  RefPtr<nsHttpConnectionInfo> later = ci->Clone();
+  RefPtr<nsHttpConnectionInfo> later = ci->Mutate().Finalize();
 
   nsHttpRequestHead head1, head2;
   RefPtr<nsHttpTransaction> first;
@@ -4419,7 +4419,7 @@ TEST(StealthConnectTarget, AQueuedTransactionTakesTheConnectionThatGetsFreeWhile
     second = MakeKeptAliveTransaction(later, &head2);
     EXPECT_EQ(gHttpHandler->ConnMgr()->ProcessNewTransaction(second), NS_OK);
   });
-  proxy->Release();
+  proxy->LetGo();
   SpinEventLoopUntil("TestStealthConnectTarget: the second request is answered or the proxy gives up"_ns,
                      [&]() { return proxy->Requests() >= 2 || proxy->Over(); });
   // Red on the old code: the guard holds the transaction outside the queue, and the free connection is not given to it.
@@ -4496,7 +4496,7 @@ TEST(StealthConnectTarget, AnAttemptOnAClonedConnectionInfoMakesItsOwnLookup)
   RefPtr<nsHttpConnectionInfo> clone;
   RunOnSts([&] {
     StealthConnectSettle(source, ""_ns);
-    clone = source->Clone();
+    clone = source->Mutate().Finalize();
     EXPECT_EQ(clone->StealthConnectLiteralOf().mState, StealthConnectState::kDone);
     trans = MakeTransaction(clone, &head);
     // Red with the literal kept: the clone passes and its connection has no DNS phase.
