@@ -1209,6 +1209,68 @@
    ]
   },
   {
+   "key": "H|fingerprint/canvas/color-profile|gfx/tests/gtest/moz.build|UNIFIED_SOURCES += [|315c4a125663",
+   "folder": "fingerprint/canvas/color-profile",
+   "file": "gfx/tests/gtest/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "155"
+   ]
+  },
+  {
+   "key": "H|fingerprint/canvas/color-profile|gfx/thebes/gfxPlatformGtk.cpp||dcd0d1e18558",
+   "folder": "fingerprint/canvas/color-profile",
+   "file": "gfx/thebes/gfxPlatformGtk.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/canvas/color-profile|gfx/thebes/gfxPlatformGtk.cpp|static nsTArray<uint8_t> GetDisplayICCProfile(Display* dpy, Window& root) {|1ca2802f9ddf",
+   "folder": "fingerprint/canvas/color-profile",
+   "file": "gfx/thebes/gfxPlatformGtk.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/canvas/color-profile|gfx/thebes/gfxPlatformGtk.cpp|nsTArray<uint8_t> gfxPlatformGtk::GetPlatformCMSOutputProfileData() {|1ca2802f9ddf",
+   "folder": "fingerprint/canvas/color-profile",
+   "file": "gfx/thebes/gfxPlatformGtk.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/canvas/color-profile|gfx/thebes/gfxWindowsPlatform.cpp||dcd0d1e18558",
+   "folder": "fingerprint/canvas/color-profile",
+   "file": "gfx/thebes/gfxWindowsPlatform.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/canvas/color-profile|gfx/thebes/gfxWindowsPlatform.cpp|nsTArray<uint8_t> gfxWindowsPlatform::GetPlatformCMSOutputProfileData() {|1ca2802f9ddf",
+   "folder": "fingerprint/canvas/color-profile",
+   "file": "gfx/thebes/gfxWindowsPlatform.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/canvas/color-profile|gfx/thebes/moz.build|USE_LIBS += [|b815731485bf",
+   "folder": "fingerprint/canvas/color-profile",
+   "file": "gfx/thebes/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/canvas/noise-projection|dom/canvas/ClientWebGLContext.cpp||f6f89548d0ee",
    "folder": "fingerprint/canvas/noise-projection",
    "file": "dom/canvas/ClientWebGLContext.cpp",
@@ -1654,7 +1716,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/bundle|gfx/thebes/gfxPlatformGtk.cpp||e298214fce46",
+   "key": "H|fingerprint/fonts/bundle|gfx/thebes/gfxPlatformGtk.cpp||3d38f3e0d752",
    "folder": "fingerprint/fonts/bundle",
    "file": "gfx/thebes/gfxPlatformGtk.cpp",
    "hunk": 1,
