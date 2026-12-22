@@ -5,8 +5,9 @@
 // engine's own timer). Juggler asks it after it published the road, and writes the outcome in the entry of that road of the roads pref:
 // the last token `doh-none` when the DoH did not answer, nothing when it did, nothing before it was asked (TrrPrefs.js, the grammar on
 // top). The command that gave the road (Browser.setBrowserProxy, Browser.setContextProxy) answers after the confirmation, with the
-// observation of the exit and the road of the UDP. The outcome belongs to the road: it goes when the road changes, and an answer that
-// comes after the road changed is dropped.
+// observation of the exit and the road of the UDP. The outcome belongs to the road: a road of the same proxy that replaces it (the exit
+// moved) starts with it and is confirmed again, a road of another proxy starts with none, and an answer that comes after the road
+// changed is dropped.
 //
 // The real TargetRegistry, BrowserContext, SessionRoute.deriveRoad and TrrPrefs run here on stubs, with a service of the engine that
 // answers the confirmation as a test says (_exit_reflex.mjs).
@@ -363,6 +364,125 @@ test('the token goes when the road changes: a new proxy, no proxy; the control k
   answer = true;
   await context.setProxy(proxy('ctx3.example'));
   assert.equal(s.roads(), `${entry('*')};${entry(context.userContextId)}`, 'a new proxy of the context has no outcome');
+});
+
+// The exit moved and the proxy did not: the commands are called again with the same proxy and the road of the new exit.
+const moved = host => proxy(host, { v6: true });
+// The launch and a context with a proxy of its own, both with a DoH that did not answer; `asked` collects the confirmations that follow.
+async function bothMute() {
+  const g = gates();
+  let hold = false;
+  const s = session({ confirm: id => hold ? g.confirm(id) : false });
+  await s.registry.setBrowserProxy(proxy('gw.example'));
+  const context = s.newContext('ctx-1');
+  await context.setProxy(proxy('ctx.example'));
+  hold = true;
+  const published = [];
+  const write = s.prefs.setStringPref;
+  s.prefs.setStringPref = (name, value) => {
+    write(name, value);
+    if (name === ROADS)
+      published.push(value);
+  };
+  const id = context.userContextId;
+  return { ...s, context, id, asked: g.asked, published };
+}
+
+test('a road of the same proxy starts with the outcome of the one it replaces: no publication loses the token before the new answer', async () => {
+  const s = await bothMute();
+  assert.equal(s.roads(), `${entry('*', { doh: true })};${entry(s.id, { doh: true })}`);
+  const launch = s.registry.setBrowserProxy(moved('gw.example'));
+  const context = s.context.setProxy(moved('ctx.example'));
+  await tick();
+  assert.equal(s.asked.length, 2, 'both roads are confirmed again');
+  assert.equal(s.published.length > 0, true);
+  for (const roads of s.published) {
+    for (const road of roads.split(';'))
+      assert.equal(road.endsWith(',doh-none'), true, road);
+  }
+  assert.equal(s.roads(), `${entry('*', { v6: true, doh: true })};${entry(s.id, { v6: true, doh: true })}`);
+  // Still mute: nothing to publish again.
+  const before = s.published.length;
+  s.asked.forEach(ask => ask.resolve(false));
+  await Promise.all([launch, context]);
+  assert.equal(s.published.length, before);
+});
+
+test('the new confirmation of the same proxy that answers takes the token away, with one publication', async () => {
+  const s = await bothMute();
+  const launch = s.registry.setBrowserProxy(moved('gw.example'));
+  await tick();
+  let before = s.published.length;
+  s.asked[0].resolve(true);
+  await launch;
+  assert.equal(s.published.length, before + 1);
+  assert.equal(s.roads(), `${entry('*', { v6: true })};${entry(s.id, { doh: true })}`);
+
+  const context = s.context.setProxy(moved('ctx.example'));
+  await tick();
+  before = s.published.length;
+  s.asked[1].resolve(true);
+  await context;
+  assert.equal(s.published.length, before + 1);
+  assert.equal(s.roads(), `${entry('*', { v6: true })};${entry(s.id, { v6: true })}`);
+});
+
+test('another proxy or other credentials inherit no outcome', async () => {
+  const others = host => [
+    proxy('other.example'),
+    proxy(host, { type: 'http' }),
+    { ...proxy(host), port: 1081 },
+    { ...proxy(host), username: 'other', password: 'secret' },
+  ];
+  for (const record of others('gw.example')) {
+    const s = await bothMute();
+    s.registry.setBrowserProxy(record);
+    await tick();
+    assert.equal(s.roads().split(';')[0].includes('doh-none'), false, `launch: ${s.roads()}`);
+  }
+  for (const record of others('ctx.example')) {
+    const s = await bothMute();
+    s.context.setProxy(record);
+    await tick();
+    assert.equal(s.roads().split(';')[1].includes('doh-none'), false, `context: ${s.roads()}`);
+  }
+});
+
+test('the late answer of the record that was replaced by one of the same proxy is dropped', async () => {
+  const g = gates();
+  const s = session({ confirm: g.confirm });
+  const first = s.registry.setBrowserProxy(proxy('gw.example'));
+  await tick();
+  const second = s.registry.setBrowserProxy(moved('gw.example'));
+  await tick();
+  g.asked[1].resolve(true);
+  await second;
+  g.asked[0].resolve(false);
+  await first;
+  assert.equal(s.roads(), entry('*', { v6: true }));
+});
+
+test('an offline context called again with the same proxy asks nothing and keeps the outcome', async () => {
+  const s = await bothMute();
+  s.context.forceOffline = true;
+  await s.context.setProxy(moved('ctx.example'));
+  assert.equal(s.asked.length, 0);
+  assert.equal(s.roads(), `${entry('*', { doh: true })};${entry(s.id, { v6: true, doh: true })}`);
+});
+
+test('a pref that cannot be written after a new confirmation answered is reported, and the outcome kept stays', async () => {
+  const s = await bothMute();
+  const launch = s.registry.setBrowserProxy(moved('gw.example'));
+  const context = s.context.setProxy(moved('ctx.example'));
+  await tick();
+  const before = s.roads();
+  s.prefs.state.failing = true;
+  s.asked.forEach(ask => ask.resolve(true));
+  await Promise.all([launch, context]);
+  s.prefs.state.failing = false;
+  assert.equal(s.reported.length, 2);
+  s.registry._deriveRoad();
+  assert.equal(s.roads(), before);
 });
 
 test('a command that is refused leaves the outcome of the road it did not replace', async () => {
