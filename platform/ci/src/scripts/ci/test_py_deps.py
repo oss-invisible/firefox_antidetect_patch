@@ -95,6 +95,11 @@ def workflow_problems(text: str) -> list:
     sparse = str((first.get("with") or {}).get("sparse-checkout", "")).split()
     if first.get("with", {}).get("path") != "py-deps-tools" or sparse != ["platform/ci/src/scripts/ci/py_deps.py", "platform/ci/src/scripts/ci/locks"]:
         problems.append("the resolver and the locks are not checked out from platform/ci/src/scripts/ci/ of the series")
+    series = [s for job in ("wheels", "retail-ref") for s in doc["jobs"][job]["steps"] if (s.get("with") or {}).get("path") == "py-deps-tools"]
+    if len(series) != 2 or any(s["with"].get("repository") != "${{ inputs.series_repository || github.repository }}" or s["with"].get("ref") != "${{ inputs.series_ref }}" for s in series):
+        problems.append("a checkout of the series does not read series_repository at series_ref (a caller of another repository would read its own)")
+    if 'series_repository needs series_ref' not in spec:
+        problems.append("series_repository without series_ref is not refused")
     runs = "\n".join(str(s.get("run", "")) for s in steps)
     calls = re.findall(r"python (\S*py_deps\.py) ", runs)
     if not calls or any(c != "py-deps-tools/platform/ci/src/scripts/ci/py_deps.py" for c in calls):
@@ -102,7 +107,7 @@ def workflow_problems(text: str) -> list:
     if 'LOCK_FILE="py-deps-tools/platform/ci/src/$LOCK"' not in spec or 'LOCK_FILE="py-deps-lock/$LOCK"' not in spec:
         problems.append("a series lock is not relative to platform/ci/src/, or a lock of another repository is not relative to its root")
     inputs = doc[True]["workflow_call"]["inputs"] if True in doc else doc["on"]["workflow_call"]["inputs"]
-    for need in ("name", "python", "lock", "lock_repository", "lock_ref", "core_ref", "wrapper_ref", "extra_locks", "layer_locks", "runners"):
+    for need in ("name", "python", "lock", "lock_repository", "lock_ref", "core_ref", "wrapper_ref", "extra_locks", "layer_locks", "runners", "series_repository", "series_ref"):
         if need not in inputs:
             problems.append("no input %s" % need)
     # The extra locks (the build leg's wheelhouse also holds the taskgraph site's lock): in the spec and so the key, downloaded into the same house and proved by
@@ -539,6 +544,9 @@ def cases() -> list:
     red("a key without the spec's hash", text.replace("py$PYMINOR-$SHA\"", "py$PYMINOR\""), "spec's hash")
     red("a release that is the whole ImageVersion (a key per build)", text.replace('RELEASE="${ImageVersion%%.*}"', 'RELEASE="$ImageVersion"'), "first number of ImageVersion")
     red("a build step without the cache-miss condition", re.sub(r"(      - name: A new image, Python, lock or ref[^\n]*\n)        if: [^\n]*\n", r"\1", text), "reaches the index")
+    red("a checkout of the series that reads the caller's repository", text.replace("          repository: ${{ inputs.series_repository || github.repository }}\n", "", 1), "a checkout of the series")
+    red("a checkout of the series at a moving commit", text.replace("          ref: ${{ inputs.series_ref }}\n", "", 1), "a checkout of the series")
+    red("a series_repository without a series_ref accepted", text.replace("series_repository needs series_ref", "series_repository"), "is not refused")
     red("a cache save without the cache-miss condition", text.replace("      - name: Keep the entry\n        if: steps.restore.outputs.cache-hit != 'true'\n",
                                                                      "      - name: Keep the entry\n"), "save step has no cache-miss condition")
     red("an added unpinned pip install with no condition",
