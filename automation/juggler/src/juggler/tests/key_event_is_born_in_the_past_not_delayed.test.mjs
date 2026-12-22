@@ -265,8 +265,8 @@ test('a text inserted with no latency declares 0', async () => {
 test('the composition the processor commits for a text is born at the time of the scope', () => {
   const code = strip(readTree('dom/base/TextInputProcessor.cpp'));
   const body = bodyOf(code, 'nsresult TextInputProcessor::CommitCompositionInternal(');
-  assert.match(body, /CommitComposition\(status, aCommitString, StealthKeyBirthScope::EventTime\(\)\)/);
-  assert.match(strip(readTree('dom/base/StealthInputEventBirth.h')), /static const WidgetEventTime\* EventTime\(\)/);
+  assert.match(body, /CommitComposition\(status, aCommitString, StealthKeyBirthScope::StealthEventTime\(\)\)/);
+  assert.match(strip(readTree('dom/base/StealthInputEventBirth.h')), /static const WidgetEventTime\* StealthEventTime\(\)/);
 });
 
 test('insertText takes the latency and the stroke of a key command', () => {
