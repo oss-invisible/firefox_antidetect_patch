@@ -62,7 +62,7 @@
  },
  {
   "file": "dom/media/gtest/moz.build",
-  "function": "UNIFIED_SOURCES += [",
+  "function": "UNIFIED_SOURCES += [\"TestStealthAudioContextValues.cpp\"]  # STEALTH-HOOK(fingerp",
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"TestStealthMediaEnumeration.cpp\"]  # STEALTH-HOOK(fingerprint/media/enumeration)",

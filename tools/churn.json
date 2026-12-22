@@ -1015,30 +1015,48 @@
    ]
   },
   {
-   "key": "H|fingerprint/audio/context-values|dom/media/webaudio/AudioContext.cpp||aee0927b2078",
+   "key": "H|fingerprint/audio/context-values|dom/media/CubebUtils.cpp||0e9f1e42c179",
    "folder": "fingerprint/audio/context-values",
-   "file": "dom/media/webaudio/AudioContext.cpp",
+   "file": "dom/media/CubebUtils.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|fingerprint/audio/context-values|dom/media/webaudio/AudioContext.cpp|double AudioContext::OutputLatency() {|1b65851e9709",
+   "key": "H|fingerprint/audio/context-values|dom/media/CubebUtils.cpp|already_AddRefed<SharedThreadPool> GetCubebOperationThread() {|58ce4731a353",
    "folder": "fingerprint/audio/context-values",
-   "file": "dom/media/webaudio/AudioContext.cpp",
+   "file": "dom/media/CubebUtils.cpp",
    "hunk": 2,
    "churn": 0,
    "which": []
   },
   {
-   "key": "H|fingerprint/audio/context-values|dom/media/webaudio/AudioContext.cpp|void AudioContext::UnregisterActiveNode(AudioNode* aNode) {|58ce4731a353",
+   "key": "H|fingerprint/audio/context-values|dom/media/GraphDriver.cpp||aee0927b2078",
    "folder": "fingerprint/audio/context-values",
-   "file": "dom/media/webaudio/AudioContext.cpp",
-   "hunk": 3,
+   "file": "dom/media/GraphDriver.cpp",
+   "hunk": 1,
    "churn": 0,
    "which": []
+  },
+  {
+   "key": "H|fingerprint/audio/context-values|dom/media/GraphDriver.cpp|TimeDuration AudioCallbackDriver::AudioOutputLatency() {|cf3a39d6ce7e",
+   "folder": "fingerprint/audio/context-values",
+   "file": "dom/media/GraphDriver.cpp",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/audio/context-values|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|f163b1f17fc3",
+   "folder": "fingerprint/audio/context-values",
+   "file": "dom/media/gtest/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "156"
+   ]
   },
   {
    "key": "H|fingerprint/audio/noise|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|356bbaf87c0b",
@@ -3645,10 +3663,8 @@
    "folder": "fingerprint/media/decode-declaration",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/media/decode-declaration|dom/media/mediacapabilities/MediaCapabilities.cpp||3c5c8b0b033c",
@@ -3828,7 +3844,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/media/enumeration|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|16dc56ea7f1b",
+   "key": "H|fingerprint/media/enumeration|dom/media/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthAudioContextValues.cpp\"] # STEALTH-HOOK(fingerp|16dc56ea7f1b",
    "folder": "fingerprint/media/enumeration",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,

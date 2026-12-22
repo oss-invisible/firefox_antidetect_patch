@@ -2,16 +2,19 @@
 
 Category: spoof
 Prefs: zoom.stealth.audio.max_channel_count, zoom.stealth.audio.output_latency_ms
-Test: wrapper:tests/test_audio_context_values_are_declared_e2e.py::test_output_latency_and_max_channel_count_are_the_declared_ones (the existing wrapper:tests/test_fingerprint_surface.py::test_pin_audio_max_channels_lands_in_destination also covers maxChannelCount)
+Test: gtest:StealthAudioOutput.TheOutputDeviceHasTheDeclaredChannels, gtest:StealthAudioOutput.AStartedStreamHasTheDeclaredLatency, gtest:StealthAudioOutput.AMachineWithoutADeviceHasTheDeclaredLatency; from a page, wrapper:tests/test_audio_context_values_are_declared_e2e.py::test_output_latency_and_max_channel_count_are_the_declared_ones
 
 ## What it does
 
-`AudioContext.outputLatency` and `AudioDestinationNode.maxChannelCount` are values Firefox reads from the audio backend (cubeb) of the host. The launcher declares them with `zoom.stealth.audio.output_latency_ms` (milliseconds) and `zoom.stealth.audio.max_channel_count`; when a pref is > 0 the page gets the declared value, before Mozilla's reduceFingerprinting branch and before the backend is read, so the host value is never read. With a pref <= 0 (the default) Mozilla's own computation runs unchanged.
+The channel count and the latency of the audio output are values Firefox asks the audio backend (cubeb) of the host. The launcher declares them with `zoom.stealth.audio.max_channel_count` and `zoom.stealth.audio.output_latency_ms` (milliseconds), and each is born where Firefox asks, so every reader inside the browser (the destination node, `outputLatency`, `getOutputTimestamp`, the offline and decoder paths that ask the output device) gets the declared one. With a pref <= 0 (the default) Mozilla's own computation runs unchanged.
+
+Latency: it is what the output stream answers. Once there is a stream to ask, or when the machine can open none, the answer is the declared value; before the stream has started it is 0, as on retail.
+
+Limit: on a machine without an audio output, the answer is 0 while a new attempt to open the stream is in flight.
 
 ## Hooks in Mozilla files
 
-All in `dom/media/webaudio/AudioContext.cpp`; own code in `dom/media/webaudio/StealthAudioContextValues.h` (header only, inline `StealthAudioOutputLatency(double*)` and `StealthAudioMaxChannelCount(uint32_t*)`, each true and the value when its pref is > 0).
+Own code in `dom/media/StealthAudioContextValues.h` (header only).
 
-- registration: `#include "StealthAudioContextValues.h"` in our block after Mozilla's includes.
-- anchor, `AudioContext::OutputLatency`: `if (double stealth; StealthAudioOutputLatency(&stealth)) return stealth;` right after Mozilla's `if (mIsShutDown) { return 0.0; }` block. It is an anchor, not a head guard, because the head guard would have to redo Mozilla's shut-down check (a shut-down context answers 0.0 even when a latency is declared).
-- guard, `AudioContext::MaxChannelCount`: `if (uint32_t stealth; StealthAudioMaxChannelCount(&stealth)) return stealth;` as the first statement, before Mozilla's resistFingerprinting branch (which returns 2) and the cubeb read (`CubebUtils::MaxNumberOfChannels`).
+- `dom/media/CubebUtils.cpp`, guard at the head of `MaxNumberOfChannels`: the declared channel count, before the cubeb read. The pref is atomic because decoder and background threads call the function.
+- `dom/media/GraphDriver.cpp`, anchor in `AudioCallbackDriver::AudioOutputLatency` after `cubeb_stream_get_latency`: the declared latency, when the stream answered or no stream can be opened. Main thread only.

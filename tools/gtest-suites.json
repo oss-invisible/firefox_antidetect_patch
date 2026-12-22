@@ -20,6 +20,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthAudioOutput",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthBirthOrder",
   "windows_only": false,
   "linux_only": false
