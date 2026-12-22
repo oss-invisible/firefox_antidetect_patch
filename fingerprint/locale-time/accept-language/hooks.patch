@@ -1,3 +1,25 @@
+diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/HttpBaseChannel.cpp
+index 648f1e5c5bc5cc360126db24d937d9a581f477ee..6cc843edbfa0cc81170407905785c1716512f045 100644
+--- a/netwerk/protocol/http/HttpBaseChannel.cpp
++++ b/netwerk/protocol/http/HttpBaseChannel.cpp
+@@ -112,6 +112,8 @@
+ #include "nsURLHelper.h"
+ 
+ #include "StealthHttp3Socks.h"  // STEALTH-HOOK(network/proxy-udp)
++#include "StealthAcceptLanguage.h"  // STEALTH-HOOK(fingerprint/locale-time/accept-language)
++
+ using mozilla::dom::ForceMediaDocument;
+ using mozilla::dom::RequestMode;
+ 
+@@ -403,7 +405,7 @@ nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,
+ 
+   const nsCString& languageOverride =
+       browsingContext ? browsingContext->Top()->GetLanguageOverride()
+-                      : EmptyCString();
++                      : StealthLanguageOfALoadWithNoContext(mLoadInfo, EmptyCString());  // STEALTH-HOOK(fingerprint/locale-time/accept-language)
+ 
+   rv = gHttpHandler->AddStandardRequestHeaders(
+       &mRequestHead, aURI, isHTTPS, contentPolicyType,
 diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsHttpHandler.cpp
 index c35867b90d600ce2259456663894b640453591e0..ba205451294f40e4c77c69ed6e4e61c27d676bec 100644
 --- a/netwerk/protocol/http/nsHttpHandler.cpp

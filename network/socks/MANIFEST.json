@@ -15,7 +15,7 @@
   "netwerk/base/StealthSocksCredentials.cpp": "34eb4af640904980ce70b53ec12495544f0b97b626e7600781d1e3fa9166a19e",
   "netwerk/base/StealthSocksCredentials.h": "8728da7a96cf8aa0038c4d1eb80ebd969069baea7e321038aa519f63a56684be",
   "netwerk/test/gtest/TestStealthSocksCredentials.cpp": "7d6db46b83f8638b5536107daed6261a06f815284e61e3dd45f3613371dc2127",
-  "netwerk/test/gtest/stealth.build": "02e9162ac155aca59529d23090332c40d98b64826a5e86dff7cf145152e7f8de"
+  "netwerk/test/gtest/stealth.build": "a3dbb6c7cdb50fd79b4e6b5f7d8ff8568611c9b5485cec7858842b4f1f84f005"
  },
  "inventory": [
   {

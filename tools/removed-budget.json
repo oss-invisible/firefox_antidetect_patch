@@ -79,6 +79,7 @@
  "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp|network/doh": 1,
  "netwerk/protocol/http/Http2StreamTunnel.cpp|network/doh": 2,
  "netwerk/protocol/http/Http3Session.cpp|network/proxy-udp": 1,
+ "netwerk/protocol/http/HttpBaseChannel.cpp|fingerprint/locale-time/accept-language": 1,
  "netwerk/protocol/http/HttpBaseChannel.cpp|network/proxy-udp": 1,
  "netwerk/protocol/http/TLSTransportLayer.cpp|network/doh": 1,
  "netwerk/protocol/http/TRRServiceChannel.cpp|network/doh": 3,
