@@ -47,6 +47,19 @@
     ],
     "why": "Marked the wider-effect claim as unverified."
    }
+  },
+  {
+   "file": "dom/serializers/nsXMLContentSerializer.cpp",
+   "category": "spoof",
+   "feature": "xmlserializer-linebreak",
+   "prefs": [],
+   "added": 0,
+   "removed": 0,
+   "hunks": 0,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "nsXMLContentSerializer::Init",
+   "notes": "The platform/default line break of the XML and HTML serializers is CRLF on every build, as on Windows."
   }
  ]
 }
