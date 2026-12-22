@@ -42,7 +42,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthXMLLineBreak.h\"  // STEALTH-HOOK(fingerprint/js-surface/line-endings)",
-  "test": ""
+  "test": "wrapper:tests/test_copied_html_is_shaped_as_on_windows_e2e.py::test_copied_html_is_shaped_as_on_windows"
  },
  {
   "file": "dom/serializers/nsXMLContentSerializer.cpp",
@@ -51,6 +51,6 @@
   "form": "declared-value",
   "line": "    mLineBreak.AssignLiteral(STEALTH_NATIVE_LINEBREAK);  // STEALTH-HOOK(fingerprint/js-surface/line-endings)",
   "removed": "    mLineBreak.AssignLiteral(NS_LINEBREAK);  // Platform/default",
-  "test": ""
+  "test": "wrapper:tests/test_copied_html_is_shaped_as_on_windows_e2e.py::test_copied_html_is_shaped_as_on_windows"
  }
 ]

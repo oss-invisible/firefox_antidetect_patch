@@ -9,6 +9,7 @@
 
 #include "mozilla/UniquePtr.h"
 #include "mozilla/widget/nsGtkHtmlUtils.h"
+#include "nsClipboard.h"
 #include "nsCOMPtr.h"
 #include "nsPrimitiveHelpers.h"
 #include "nsXPCOM.h"
@@ -22,6 +23,17 @@ static constexpr char16_t kEndFragment[] = u"<!--EndFragment-->";
 void StealthWrapHTMLFragment(nsAString& aHTML) {
   aHTML.Insert(u"<html><body>\r\n<!--StartFragment-->"_ns, 0);
   aHTML.AppendLiteral(u"<!--EndFragment-->\r\n</body>\r\n</html>");
+}
+
+nsString StealthWrappedHTMLFragment(const nsAString& aHTML) {
+  nsString html(aHTML);
+  StealthWrapHTMLFragment(html);
+  return html;
+}
+
+bool StealthCFHTMLLineBreaks(nsAString& aHTML, bool aDecoded) {
+  aHTML.ReplaceSubstring(u"\r\n"_ns, u"\n"_ns);
+  return aDecoded;
 }
 
 bool StealthBuildNativeHTML(Span<const char> aData, nsACString& aOut) {
@@ -73,10 +85,20 @@ already_AddRefed<nsISupports> StealthNativeHTMLData(Span<const char> aData) {
   return wrapper.forget();
 }
 
-bool StealthTargetGivesNativeHTML(const nsACString& aFlavor,
-                                  const char* aTargetName) {
+bool StealthReadNativeHTML(::RetrievalContext* aContext,
+                           const nsACString& aFlavor, int32_t aWhichClipboard,
+                           nsCOMPtr<nsISupports>* aResult) {
+  if (!aContext || !aFlavor.EqualsLiteral(kNativeHTMLMime)) {
+    return false;
+  }
+  auto html = aContext->GetClipboardData(kHTMLMime, aWhichClipboard);
+  *aResult = html ? StealthNativeHTMLData(html.AsSpan()) : nullptr;
+  return true;
+}
+
+bool StealthTargetGivesNativeHTML(const nsACString& aFlavor, GdkAtom aTarget) {
   return aFlavor.EqualsLiteral(kNativeHTMLMime) &&
-         !strcmp(aTargetName, kHTMLMime);
+         aTarget == gdk_atom_intern(kHTMLMime, FALSE);
 }
 
 bool StealthAsyncGetNativeHTML(

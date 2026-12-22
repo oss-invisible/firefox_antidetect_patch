@@ -12,81 +12,72 @@ index f9d5cbab9ce319df7bc05edcdc1772fcd276b6c1..283ebad7eb220f8e128438e8be9eaf41
  if CONFIG["MOZ_WAYLAND"]:
      UNIFIED_SOURCES += [
 diff --git a/widget/gtk/nsClipboard.cpp b/widget/gtk/nsClipboard.cpp
-index be98f12e02250b68f914793515e6bb61c9a0b1fc..cf49ad9b5a407dd38f897007264d37d5473a26cf 100644
+index be98f12e02250b68f914793515e6bb61c9a0b1fc..5e5b5deff70d61b50a4d6d759477a5005dcea0bc 100644
 --- a/widget/gtk/nsClipboard.cpp
 +++ b/widget/gtk/nsClipboard.cpp
-@@ -28,6 +28,7 @@
- #include "mozilla/StaticPrefs_widget.h"
- #include "mozilla/TimeStamp.h"
- #include "mozilla/widget/nsGtkHtmlUtils.h"
+@@ -44,6 +44,7 @@
+ #if defined(MOZ_X11)
+ #  include <gtk/gtkx.h>
+ #endif
 +#include "mozilla/widget/StealthHtmlClipboard.h"  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
- #include "nsContentUtils.h"
- #include "nsGtkUtils.h"
- #include "nsIFile.h"
-@@ -614,6 +615,16 @@ nsClipboard::GetNativeClipboardData(const nsACString& aFlavor,
-     return nsCOMPtr<nsISupports>(std::move(byteStream));
-   }
  
-+  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html): Windows hands the editor the CF_HTML.
-+  if (aFlavor.EqualsLiteral(kNativeHTMLMime)) {
-+    auto html = mContext->GetClipboardData(kHTMLMime, aWhichClipboard);
-+    if (!html) {
-+      return nsCOMPtr<nsISupports>{};
-+    }
-+    return nsCOMPtr<nsISupports>(
-+        mozilla::widget::StealthNativeHTMLData(html.AsSpan()));
-+  }
-+
-   // Special case text/plain since we can convert any
-   // string into text/plain
-   if (aFlavor.EqualsLiteral(kTextMime)) {
-@@ -885,6 +896,12 @@ static void AsyncGetDataFlavor(
+ using namespace mozilla;
+ using namespace mozilla::widget;
+@@ -504,6 +505,7 @@ mozilla::Result<nsCOMPtr<nsISupports>, nsresult>
+ nsClipboard::GetNativeClipboardData(const nsACString& aFlavor,
+                                     ClipboardType aWhichClipboard,
+                                     uint64_t aThreshold) {
++  if (nsCOMPtr<nsISupports> rv; mozilla::widget::StealthReadNativeHTML(mContext.get(), aFlavor, aWhichClipboard, &rv)) return rv;  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
+   MOZ_DIAGNOSTIC_ASSERT(
+       nsIClipboard::IsClipboardTypeSupported(aWhichClipboard));
+   MOZ_DIAGNOSTIC_ASSERT(IsValidFlavor(aFlavor));
+@@ -885,6 +887,7 @@ static void AsyncGetDataFlavor(
      nsBaseClipboard::GetNativeDataCallback&& aCallback,
      mozilla::Maybe<mozilla::widget::WebCustomFormatMap>&& aWebCustomFormatMap =
          mozilla::Nothing()) {
-+  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
-+  if (mozilla::widget::StealthAsyncGetNativeHTML(
-+          GetSelectionAtom(aWhichClipboard), aFlavorStr, aCallback)) {
-+    return;
-+  }
-+
++  if (mozilla::widget::StealthAsyncGetNativeHTML(GetSelectionAtom(aWhichClipboard), aFlavorStr, aCallback)) return;  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
    // Web custom format map: build the nsIMutableArray of "web foo/bar"
    // flavors from the map we (may have) been handed; fall back to a fresh
    // fetch if we weren't.
-@@ -1075,6 +1092,11 @@ static bool FlavorMatchesTarget(const nsACString& aFlavor, GdkAtom aTarget) {
-   if (aFlavor.Equals(atom_name.get())) {
-     return true;
-   }
-+  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
-+  if (mozilla::widget::StealthTargetGivesNativeHTML(aFlavor,
-+                                                    atom_name.get())) {
-+    return true;
-+  }
-   // X clipboard supports image/jpeg, but we want to emulate support
-   // for image/jpg as well
-   if (aFlavor.EqualsLiteral(kJPGImageMime) &&
-@@ -1514,6 +1536,7 @@ void nsClipboard::SelectionGetEvent(GtkClipboard* aClipboard,
+@@ -1068,6 +1071,7 @@ void nsClipboard::ClearTransferable(int32_t aWhichClipboard) {
+ }
  
-     nsAutoString ucs2string;
-     wideString->GetData(ucs2string);
-+    mozilla::widget::StealthWrapHTMLFragment(ucs2string);  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
- 
+ static bool FlavorMatchesTarget(const nsACString& aFlavor, GdkAtom aTarget) {
++  if (mozilla::widget::StealthTargetGivesNativeHTML(aFlavor, aTarget)) return true;  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
+   GUniquePtr<gchar> atom_name(gdk_atom_name(aTarget));
+   if (!atom_name) {
+     return false;
+@@ -1518,7 +1522,7 @@ void nsClipboard::SelectionGetEvent(GtkClipboard* aClipboard,
      nsAutoCString html;
      // Add the prefix so the encoding is correctly detected.
+     html.AppendLiteral(kHTMLMarkupPrefix);
+-    AppendUTF16toUTF8(ucs2string, html);
++    AppendUTF16toUTF8(mozilla::widget::StealthWrappedHTMLFragment(ucs2string), html);  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
+ 
+     MOZ_CLIPBOARD_LOG("  Setting %zd bytes of %s data\n", html.Length(),
+                       GUniquePtr<gchar>(gdk_atom_name(selectionTarget)).get());
 diff --git a/widget/gtk/nsGtkHtmlUtils.cpp b/widget/gtk/nsGtkHtmlUtils.cpp
-index 8776c5767a844e1560c83fa18a1ebb48b152f020..9378522b047ec01f4356c842764310a8f568e435 100644
+index 8776c5767a844e1560c83fa18a1ebb48b152f020..6776d950958bad79411856e05d4d3cc6bec4e5b8 100644
 --- a/widget/gtk/nsGtkHtmlUtils.cpp
 +++ b/widget/gtk/nsGtkHtmlUtils.cpp
-@@ -105,6 +105,9 @@ bool DecodeHTMLData(Span<const char> aData, nsString& aOutDecoded) {
+@@ -8,6 +8,8 @@
+ #include "mozilla/Logging.h"
+ #include "nsReadableUtils.h"
+ 
++#include "mozilla/widget/StealthHtmlClipboard.h"  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
++
+ using namespace mozilla;
+ 
+ static mozilla::LazyLogModule sGtkHtmlLog("GtkHtmlUtils");
+@@ -105,7 +107,7 @@ bool DecodeHTMLData(Span<const char> aData, nsString& aOutDecoded) {
    if (NS_FAILED(rv)) {
      GTK_HTML_LOG("DecodeHTMLData: decoding failed");
    }
-+  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html): the line breaks of CF_HTML, as
-+  // nsPrimitiveHelpers::CreatePrimitiveForCFHTML converts them on Windows.
-+  aOutDecoded.ReplaceSubstring(u"\r\n", u"\n");
-   return NS_SUCCEEDED(rv);
+-  return NS_SUCCEEDED(rv);
++  return mozilla::widget::StealthCFHTMLLineBreaks(aOutDecoded, NS_SUCCEEDED(rv));  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
  }
  
+ }  // namespace mozilla::widget
 diff --git a/widget/tests/gtest/moz.build b/widget/tests/gtest/moz.build
 index 6df00b19b64a0a066b05e4abd8e65551a71688f6..cbfa3f4470954b72203283c7cddf6299dfb33f25 100644
 --- a/widget/tests/gtest/moz.build

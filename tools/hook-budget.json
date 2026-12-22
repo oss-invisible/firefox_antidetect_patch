@@ -424,7 +424,7 @@
  "widget/gtk/moz.build|fingerprint/js-surface/clipboard-html": 2,
  "widget/gtk/moz.build|fingerprint/screen-window/geometry": 2,
  "widget/gtk/moz.build|platform/declaration-gate": 1,
- "widget/gtk/nsClipboard.cpp|fingerprint/js-surface/clipboard-html": 23,
+ "widget/gtk/nsClipboard.cpp|fingerprint/js-surface/clipboard-html": 5,
  "widget/gtk/nsGtkHtmlUtils.cpp|fingerprint/js-surface/clipboard-html": 3,
  "widget/gtk/nsLookAndFeel.cpp|fingerprint/fonts/font-list": 3,
  "widget/gtk/nsWindow.cpp|fingerprint/input/host-pointer": 5,

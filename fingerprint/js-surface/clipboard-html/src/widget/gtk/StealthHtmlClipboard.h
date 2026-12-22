@@ -17,15 +17,31 @@
 #include "mozilla/AlreadyAddRefed.h"
 #include "mozilla/Span.h"
 #include "nsBaseClipboard.h"
+#include "nsCOMPtr.h"
 #include "nsString.h"
 
 class nsISupports;
+class RetrievalContext;
 typedef struct _GdkAtom* GdkAtom;  // as <gdk/gdktypes.h> declares it
 
 namespace mozilla::widget {
 
 // Wraps the HTML that Firefox is about to write as Windows does.
 void StealthWrapHTMLFragment(nsAString& aHTML);
+
+// The same, on a copy.
+nsString StealthWrappedHTMLFragment(const nsAString& aHTML);
+
+// The line breaks of a decoded CF_HTML, as
+// nsPrimitiveHelpers::CreatePrimitiveForCFHTML converts them on Windows.
+// Returns aDecoded.
+bool StealthCFHTMLLineBreaks(nsAString& aHTML, bool aDecoded);
+
+// The read of kNativeHTMLMime from the text/html of the clipboard. False, and
+// aResult untouched, for any other flavor or without a clipboard.
+bool StealthReadNativeHTML(::RetrievalContext* aContext,
+                           const nsACString& aFlavor, int32_t aWhichClipboard,
+                           nsCOMPtr<nsISupports>* aResult);
 
 // The CF_HTML (header and body) of the text/html bytes of the clipboard.
 // False when they cannot be decoded or there are none.
@@ -35,8 +51,7 @@ bool StealthBuildNativeHTML(Span<const char> aData, nsACString& aOut);
 already_AddRefed<nsISupports> StealthNativeHTMLData(Span<const char> aData);
 
 // True for kNativeHTMLMime against the text/html target, which GTK offers.
-bool StealthTargetGivesNativeHTML(const nsACString& aFlavor,
-                                  const char* aTargetName);
+bool StealthTargetGivesNativeHTML(const nsACString& aFlavor, GdkAtom aTarget);
 
 // Answers a read of kNativeHTMLMime from the text/html target. False, and
 // aCallback untouched, for any other flavor.
