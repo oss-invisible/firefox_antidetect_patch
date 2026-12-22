@@ -3,10 +3,12 @@
   "netwerk/protocol/http/nsHttpHandler.cpp"
  ],
  "added": {
-  "netwerk/protocol/http/StealthAcceptLanguage.h": "100644"
+  "netwerk/protocol/http/StealthAcceptLanguage.h": "100644",
+  "netwerk/test/gtest/TestStealthAcceptLanguageOfALoadWithNoContext.cpp": "100644"
  },
  "sha256": {
-  "netwerk/protocol/http/StealthAcceptLanguage.h": "05b89d83e8ff274fab1974bcbf745a66f3240f404df9dc77df5ab1f1d0e7fe15"
+  "netwerk/protocol/http/StealthAcceptLanguage.h": "05b89d83e8ff274fab1974bcbf745a66f3240f404df9dc77df5ab1f1d0e7fe15",
+  "netwerk/test/gtest/TestStealthAcceptLanguageOfALoadWithNoContext.cpp": "f8d0a7fcc5d46388bb3b1b4ea2298c9988c934ddfd9358caad181e2fe0ba7490"
  },
  "inventory": [
   {
