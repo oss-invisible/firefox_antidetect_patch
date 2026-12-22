@@ -84,6 +84,23 @@
   "linux_only": false
  },
  {
+  "suite": "StealthColorProfile",
+  "windows_only": false,
+  "linux_only": false,
+  "windows_only_tests": [
+   "TheValuesAreTheOnesOfTheSystemsFile",
+   "TheWindowsPlatformDoesNotReadTheHostOrThePref",
+   "WithTheEngineOffTheWindowsPrefStillWins"
+  ],
+  "linux_only_tests": [
+   "TheEngineIgnoresTheDisplayProfilePref",
+   "TheEngineLeavesForceSRGBToFirefox",
+   "TheEngineOnWithNothingSetDeclaresTheProfile",
+   "WithTheEngineOffForceSRGBStillWins",
+   "WithTheEngineOffThePrefStillWins"
+  ]
+ },
+ {
   "suite": "StealthConnectTarget",
   "windows_only": false,
   "linux_only": false

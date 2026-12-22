@@ -338,7 +338,7 @@ index e18eafe72a563367de6081df7b032ffa15067db2..97c80d37f7b8f828d483a8e1bfc0bf34
  SOURCES += [
      "InlineTranslator.cpp",
 diff --git a/gfx/tests/gtest/moz.build b/gfx/tests/gtest/moz.build
-index ec00ffc43e7dc3dcd8ea8f224969feb9b977e7b8..d43be641d204e593c47e6decbdc3b4d2b9ec4a61 100644
+index 78bc5bc135c4a36aeef4cc6fca49a099ee7d614d..adea85f3bf37cc2b0d4f16dc22d20ebc1ee214ad 100644
 --- a/gfx/tests/gtest/moz.build
 +++ b/gfx/tests/gtest/moz.build
 @@ -32,6 +32,7 @@ UNIFIED_SOURCES += [
@@ -346,6 +346,6 @@ index ec00ffc43e7dc3dcd8ea8f224969feb9b977e7b8..d43be641d204e593c47e6decbdc3b4d2
      "TestYUVtoRGB32.cpp",
  ]
 +UNIFIED_SOURCES += ["TestStealthCanvasProjection.cpp"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
+ SOURCES += ["TestStealthColorProfile.cpp"]  # STEALTH-HOOK(fingerprint/canvas/color-profile)
  
  SOURCES += [
-     "SwizzleGeneric.cpp",
