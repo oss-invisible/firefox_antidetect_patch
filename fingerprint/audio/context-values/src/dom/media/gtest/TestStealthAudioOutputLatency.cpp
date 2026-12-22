@@ -19,6 +19,8 @@
 #include "gtest/gtest.h"
 #include "mozilla/Attributes.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/SpinEventLoopUntil.h"
+#include "nsThreadUtils.h"
 
 using namespace mozilla;
 
@@ -71,12 +73,21 @@ void ExpectTheDeclaredLatency(bool aNoStreamCanBeOpened)
   graph->SetCurrentDriver(driver);
   driver->Start();
   // The stream starts on another thread, and a machine without a device reads 0
-  // while an attempt to open one is in flight.
+  // while an attempt to open one is in flight: nothing tells the main thread
+  // when to read, so the reads wait on a thread of their own.
   double latency = 0.0;
-  for (int i = 0; i < 200 && std::abs(latency - 0.037) > 1e-4; ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    latency = driver->AudioOutputLatency().ToSeconds();
-  }
+  bool done = false;
+  MOZ_ALWAYS_SUCCEEDS(
+      NS_DispatchBackgroundTask(NS_NewRunnableFunction(__func__, [&] {
+        MOZ_RELEASE_ASSERT(!NS_IsMainThread());
+        for (int i = 0; i < 200 && std::abs(latency - 0.037) > 1e-4; ++i) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(10));
+          latency = driver->AudioOutputLatency().ToSeconds();
+        }
+        MOZ_ALWAYS_SUCCEEDS(NS_DispatchToMainThread(
+            NS_NewRunnableFunction(__func__, [&] { done = true; })));
+      })));
+  SpinEventLoopUntil("StealthAudioOutput reads"_ns, [&] { return done; });
   EXPECT_NEAR(latency, 0.037, 1e-4);
 
   MOZ_KnownLive(driver)->Shutdown();
