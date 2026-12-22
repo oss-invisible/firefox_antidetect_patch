@@ -10,11 +10,12 @@
 // same thread, then the lookup is over.
 //
 // What runs here is the real code: the host resolver, the TRR request and its service channel, the connection manager and the socket,
-// against a proxy that is a socket on this host and answers the CONNECT. The lookups ask for A only (PR_AF_INET), so one attempt is one
-// channel towards the DoH server, and the test counts attempts where each channel is given its proxy. The connections are not counted: the
-// number of connections of one attempt depends on the order of things (a speculative connection, a restart of the transaction after a tunnel
-// that closes). Every wait is an event (the answer of the lookup, or more attempts than the engine may make); the 30 seconds of the sockets
-// only turn a connection that never comes into a failure.
+// against a proxy that is a socket on this host and answers the CONNECT. The lookups ask for A (PR_AF_INET), and one attempt is one A question:
+// when the A question fails and not for a name the server answered for, Mozilla's code (netwerk/dns/TRRQuery.cpp:280-292) then asks AAAA too, on a
+// channel of its own. So the test counts, where each channel is given its proxy, the channels of each type, read from the dns= of its URI (a GET:
+// the lab turns network.trr.useGET on). The connections are not counted: the number of connections of one channel depends on the order of things (a
+// speculative connection, a restart of the transaction after a tunnel that closes). Every wait is an event (the answer of the lookup, or more
+// attempts than the engine may make); the 30 seconds of the sockets only turn a connection that never comes into a failure.
 //
 // Red on the old code: ALookupTheProxyKeepsRefusingIsTriedTwiceAndIsOver (the attempts go on until the test stops waiting, and the lookup
 // is not answered), ARefusedLookupLeavesTheLookupsOnTheirThread (they run on the main thread after it) and
@@ -29,6 +30,7 @@
 #include "js/RootingAPI.h"
 #include "js/Value.h"
 #include "mozilla/Atomics.h"
+#include "mozilla/Base64.h"
 #include "mozilla/DataMutex.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
@@ -73,16 +75,38 @@ const char kAnswer407[] =
     "Content-Length: 0\r\nConnection: close\r\n\r\n";
 const char kAnswer200[] = "HTTP/1.1 200 Connection established\r\n\r\n";
 const PRIntervalTime kBound = PR_SecondsToInterval(30);
-// Far above what a lookup with one new attempt makes: the test stops waiting here, so that a lookup that goes on for ever ends the wait.
+// Far above what a lookup with one new attempt makes (in A questions): the test stops waiting here, so that a lookup that goes on for ever ends the wait.
 constexpr uint32_t kStopWaitingAtAttempts = 6;
 
-// The channels towards the DoH server so far, one per attempt of the lookup (counted by AuthFilter, read by the proxy's thread).
+// The channels towards the DoH server so far that ask for A, one per attempt of the lookup, and those that ask for AAAA (counted by
+// AuthFilter, read by the proxy's thread).
 Atomic<uint32_t> gAttempts{0};
+Atomic<uint32_t> gAAAAQuestions{0};
+
+// The type of the question in the dns= of a DoH GET: after the 12 bytes of the header, the labels of the name up to the empty one, then two
+// bytes of type. 0 if the URI holds no such question.
+uint16_t QuestionType(nsIURI* aUri) {
+  nsAutoCString query;
+  if (NS_FAILED(aUri->GetQuery(query))) {
+    return 0;
+  }
+  const int32_t start = query.Find("dns=");
+  FallibleTArray<uint8_t> packet;
+  if (start == kNotFound ||
+      NS_FAILED(Base64URLDecode(Substring(query, start + 4), Base64URLDecodePaddingPolicy::Ignore, packet))) {
+    return 0;
+  }
+  size_t at = 12;
+  while (at < packet.Length() && packet[at] != 0) {
+    at += 1 + packet[at];
+  }
+  return at + 2 < packet.Length() ? static_cast<uint16_t>((packet[at + 1] << 8) | packet[at + 2]) : 0;
+}
 
 void Wake() { NS_DispatchToMainThread(NS_NewRunnableFunction("TestStealthProxyAuthRetry::Wake", [] {})); }
 
 // The proxy of the session: refuses every CONNECT with a 407 (aLetTheNewAttemptThrough false), or only those of the first attempt, and then
-// lets the tunnel through and reads the first byte of what the browser sends into it (the TLS handshake) before it closes. Every connection
+// lets the tunnel through (from the second A question on) and reads the first byte of what the browser sends into it (the TLS handshake) before it closes. Every connection
 // leaves a line: its number, the attempt in progress, the first line of its request and the answer.
 class CredentialsProxy final : public Runnable {
  public:
@@ -187,7 +211,7 @@ class CredentialsProxy final : public Runnable {
   bool mStopped = false;
 };
 
-// Gives the channel of the DoH server (the host kServer) the proxy of the lab and counts it, one channel per attempt; any other channel keeps
+// Gives the channel of the DoH server (the host kServer) the proxy of the lab and counts it by the type it asks for; any other channel keeps
 // the answer it had.
 class AuthFilter final : public nsIProtocolProxyChannelFilter {
  public:
@@ -197,7 +221,12 @@ class AuthFilter final : public nsIProtocolProxyChannelFilter {
     nsCOMPtr<nsIURI> uri;
     nsAutoCString host;
     if (NS_SUCCEEDED(aChannel->GetURI(getter_AddRefs(uri))) && NS_SUCCEEDED(uri->GetAsciiHost(host)) && host.EqualsLiteral(kServer)) {
-      ++gAttempts;
+      const uint16_t type = QuestionType(uri);
+      if (type == 1) {  // A
+        ++gAttempts;
+      } else if (type == 28) {  // AAAA
+        ++gAAAAQuestions;
+      }
       return aCallback->OnProxyFilterResult(mProxy);
     }
     return aCallback->OnProxyFilterResult(aProxyInfo);
@@ -235,6 +264,11 @@ class AuthLab {
  public:
   explicit AuthLab(bool aLetTheNewAttemptThrough) {
     gAttempts = 0;
+    gAAAAQuestions = 0;
+    // The type of a question is read from the URI of its channel, which holds it only for a GET.
+    mHadGet = Preferences::HasUserValue("network.trr.useGET");
+    mOldGet = Preferences::GetBool("network.trr.useGET");
+    Preferences::SetBool("network.trr.useGET", true);
     mHadRoads = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.roads", mOldRoads));
     mHadMode = Preferences::HasUserValue("network.trr.mode");
     mOldMode = Preferences::GetUint("network.trr.mode");
@@ -293,14 +327,20 @@ class AuthLab {
     } else {
       Preferences::ClearUser("network.trr.mode");
     }
+    if (mHadGet) {
+      Preferences::SetBool("network.trr.useGET", mOldGet);
+    } else {
+      Preferences::ClearUser("network.trr.useGET");
+    }
   }
 
   bool Ready() const { return mReady; }
   CredentialsProxy* Proxy() const { return mProxy; }
 
   uint32_t Attempts() const { return gAttempts; }
+  uint32_t AAAAQuestions() const { return gAAAAQuestions; }
 
-  // Looks aHost up (A only) in the context aUserContextId (0: the default one) and waits for the answer, or for the attempts to pass any
+  // Looks aHost up (PR_AF_INET) in the context aUserContextId (0: the default one) and waits for the answer, or for the attempts to pass any
   // bound of one new attempt.
   RefPtr<Answered> Lookup(const nsACString& aHost, uint32_t aUserContextId = 0) {
     RefPtr<Answered> answered = new Answered();
@@ -318,6 +358,8 @@ class AuthLab {
   nsAutoCString mOldRoads;
   bool mHadRoads = false;
   bool mHadMode = false;
+  bool mHadGet = false;
+  bool mOldGet = false;
   uint32_t mOldMode = 0;
   nsAutoCString mOldUri;
   nsCOMPtr<nsIDNSService> mDns;
@@ -384,6 +426,7 @@ TEST(StealthProxyAuthRetry, ALookupTheProxyKeepsRefusingIsTriedTwiceAndIsOver)
   EXPECT_EQ(answered->Count(), 1u) << "the lookup went on: attempts " << lab.Attempts() << lab.Proxy()->Lines().get();
   EXPECT_TRUE(NS_FAILED(answered->Status())) << lab.Proxy()->Lines().get();
   EXPECT_EQ(lab.Attempts(), 2u) << "the first attempt and one new one, never a third" << lab.Proxy()->Lines().get();
+  EXPECT_EQ(lab.AAAAQuestions(), 2u) << "one AAAA question for each attempt" << lab.Proxy()->Lines().get();
 }
 
 // The 407 of one lookup changes nothing for the lookups of the whole browser: they still run on the thread of the DoH service, not on the
@@ -412,6 +455,7 @@ TEST(StealthProxyAuthRetry, ALookupOfARemovedContainerIsNotTriedAgain)
   EXPECT_EQ(answered->Count(), 1u) << "attempts " << lab.Attempts() << lab.Proxy()->Lines().get();
   EXPECT_TRUE(NS_FAILED(answered->Status())) << lab.Proxy()->Lines().get();
   EXPECT_EQ(lab.Attempts(), 1u) << "no new attempt for a removed container" << lab.Proxy()->Lines().get();
+  EXPECT_EQ(lab.AAAAQuestions(), 1u) << "the one AAAA question of that attempt" << lab.Proxy()->Lines().get();
 }
 
 // The control: the proxy refuses the first attempt, the new attempt is let through, and the browser starts the TLS handshake with the DoH server in the
@@ -423,6 +467,7 @@ TEST(StealthProxyAuthRetry, ALookupRefusedOnceReachesTheDoHServerOnTheNewAttempt
   RefPtr<Answered> answered = lab.Lookup("refused-once.auth-test.example"_ns);
   EXPECT_EQ(answered->Count(), 1u) << "attempts " << lab.Attempts() << lab.Proxy()->Lines().get();
   EXPECT_EQ(lab.Attempts(), 2u) << lab.Proxy()->Lines().get();
+  EXPECT_EQ(lab.AAAAQuestions(), 2u) << lab.Proxy()->Lines().get();
   EXPECT_EQ(lab.Proxy()->FirstByteInTheTunnel(), 0x16) << "the handshake of the new attempt" << lab.Proxy()->Lines().get();
 }
 
