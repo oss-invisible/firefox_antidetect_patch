@@ -8782,6 +8782,14 @@
    "which": []
   },
   {
+   "key": "H|stillborn/telemetry|toolkit/components/backgroundtasks/defaults/backgroundtasks.js|pref(\"devtools.debugger.prompt-connection\", false);|6fd1436a49bf",
+   "folder": "stillborn/telemetry",
+   "file": "toolkit/components/backgroundtasks/defaults/backgroundtasks.js",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|stillborn/telemetry|toolkit/components/telemetry/app/TelemetrySend.sys.mjs|import { ServiceRequest } from \"resource://gre/modules/ServiceRequest.sys.mjs\";|87f9563dcdf6",
    "folder": "stillborn/telemetry",
    "file": "toolkit/components/telemetry/app/TelemetrySend.sys.mjs",
