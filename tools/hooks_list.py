@@ -95,6 +95,7 @@ import shlex
 from pathlib import Path
 
 import hook_contract as hc
+import closed
 import layout
 from failure import Failure, fail
 
@@ -103,6 +104,7 @@ from failure import Failure, fail
 D_HOOK02 = "hook-02-shape-and-contract"
 D_HOOK04 = "hook-04-one-test-per-hook"
 D_PORT06 = "port-06-hooks-only-add"
+D_SELF = "repo-04-every-failure-says-where-what-fix-rule"
 HAND_FIELDS = ("test", "anchor", "why", "exception", "reason_kind", "untestable", "pm", "quiet_anchor_why")
 PM_APPROVED = "approvato"
 WORKFLOWS = "platform/ci/src/.github/workflows"
@@ -493,6 +495,30 @@ def reference_problem(root: Path, ref: str, index: _Index | None = None, where: 
         return _ref_failure(where, ref, "it is not cargo:<crate>::<full test path>", "write cargo:<crate>::<full test path> (%s)" % grammar)
     return _ref_failure(where, ref, "its kind %r is none of gtest:, node:, py:, xpcshell:, cargo:, wrapper:" % kind,
                         "start the reference with one of them (%s)" % grammar)
+
+
+def registry_problems(root: Path) -> list:
+    """A row `gtest:<Suite>.<Name>` of tools/regressions.json names a TEST, TEST_F or TEST_P of the series' code. A row whose test was renamed
+    or removed makes the candidate red with "no result in this candidate", and no round before it says so. The suites of a closed directory
+    (CLOSED.json) are not judged: their sources are not in the series."""
+    path = Path(root) / "tools" / "regressions.json"
+    if not path.is_file():
+        return []
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+        tests = [r["test"] for r in rows if str(r["test"]).startswith("gtest:")]
+    except (ValueError, TypeError, KeyError) as exc:
+        return [fail("tools/regressions.json", "it cannot be read as an array of rows with a `test`: %s" % exc, "write it as a JSON array of rows", D_SELF)]
+    index = _Index(root)
+    private = {s["suite"] for e in closed.entries(Path(root)) for s in e["gtest_suites"]}
+    found = []
+    for test in tests:
+        suite, _, name = test[len("gtest:"):].partition(".")
+        if suite not in private and (suite, name) not in index.gtests():
+            found.append(fail("tools/regressions.json, the row %s" % test, "no TEST, TEST_F or TEST_P(%s, %s) in any folder's src/" % (suite, name),
+                              "if the test was renamed or replaced, write its new name in `test` and add `replaced` with the old name, why and pr; "
+                              "if the new name already has a row, write a gtest without one that proves the same defect; if it was deleted, write it back", D_SELF))
+    return found
 
 
 # --------------------------------------------------------------------------- the check

@@ -1813,6 +1813,7 @@ def problems(closed_dirs: dict | None = None, tree=None) -> list:
         if (ROOT / f / "hooks.patch").exists():
             found += patch_cr_problems(f, (ROOT / f / "hooks.patch").read_bytes())
     found += hooks_list.problems(ROOT)
+    found += hooks_list.registry_problems(ROOT)     # a gtest: row of tools/regressions.json names a test of the series
     found += gtest_list.problems(ROOT, tree, closed_dirs=closed_dirs)       # repo-06: tools/gtest-suites.json holds every suite of the series (the platforms: `check --source` reads moz.build above too)
     found += backport_record_problems()
     found += births.ledger_problems(births.load_ledger(), set(listed))
