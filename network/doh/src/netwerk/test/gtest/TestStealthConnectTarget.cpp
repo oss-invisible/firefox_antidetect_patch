@@ -22,6 +22,7 @@
 #include <type_traits>
 
 #include "gtest/gtest.h"
+#include "mozilla/Atomics.h"
 
 #include "AlternateServices.h"
 #include "HttpTrafficAnalyzer.h"
@@ -36,6 +37,7 @@
 #include "TRRServiceBase.h"
 #include "mozilla/BasePrincipal.h"
 #include "mozilla/Maybe.h"
+#include "mozilla/Monitor.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/SpinEventLoopUntil.h"
@@ -51,6 +53,7 @@
 #include "nsHttp.h"
 #include "nsHttpConnection.h"
 #include "nsHttpConnectionInfo.h"
+#include "nsHttpConnectionMgr.h"
 #include "nsHttpHandler.h"
 #include "nsHttpRequestHead.h"
 #include "nsHttpTransaction.h"
@@ -63,9 +66,11 @@
 #include "nsINativeDNSResolverOverride.h"
 #include "nsIProtocolHandler.h"
 #include "nsIProtocolProxyService.h"
+#include "nsIProxyInfo.h"
 #include "nsIProxiedChannel.h"
 #include "nsIProxiedProtocolHandler.h"
 #include "nsIRequest.h"
+#include "nsIThread.h"
 #include "nsIStreamListener.h"
 #include "nsNetCID.h"
 #include "nsNetUtil.h"
@@ -77,6 +82,8 @@
 #include "nsTArray.h"
 #include "nsThreadUtils.h"
 #include "nsWeakReference.h"
+#include "prinrval.h"
+#include "prio.h"
 #include "prnetdb.h"
 
 using namespace mozilla;
@@ -4129,4 +4136,445 @@ TEST(StealthConnectTarget, TheDnsStrategyOfARoadWhoseDoHDidNotAnswerIsTheProxysA
       EXPECT_EQ(StrategyOf(controlBefore), kOrigin) << c.mWhat << ": the control with no connection info yet";
     }
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The lookup of an origin is the DNS phase of the connection it makes: a transaction with a connection already open to its origin, or
+// with one that gets free, takes it and waits for nothing.
+
+namespace {
+
+// A CONNECT proxy of one connection on its own thread: it answers the CONNECT, then every request inside the tunnel with an empty 200 that
+// keeps the connection alive. It keeps the CONNECT it was sent, counts the requests it was sent and wakes the main thread at each. With
+// aHoldFirst the answer to the first request waits for Release(). Its receives and its wait are bounded by kBound, so a request that never
+// comes ends it.
+const PRIntervalTime kBound = PR_SecondsToInterval(30);
+
+class KeptAliveTunnelProxy final : public Runnable {
+ public:
+  explicit KeptAliveTunnelProxy(bool aHoldFirst = false)
+      : Runnable("TestStealthConnectTarget::KeptAliveTunnelProxy"), mHeld(aHoldFirst) {}
+
+  bool Listen() {
+    mListen = PR_OpenTCPSocket(PR_AF_INET);
+    PRNetAddr addr;
+    if (!mListen || PR_InitializeNetAddr(PR_IpAddrLoopback, 0, &addr) != PR_SUCCESS || PR_Bind(mListen, &addr) != PR_SUCCESS ||
+        PR_Listen(mListen, 4) != PR_SUCCESS || PR_GetSockName(mListen, &addr) != PR_SUCCESS) {
+      return false;
+    }
+    mPort = PR_ntohs(addr.inet.port);
+    return true;
+  }
+  int32_t Port() const { return mPort; }
+  uint32_t Requests() const { return mRequests; }
+  uint32_t Received() const { return mReceived; }
+  bool Over() const { return mOver; }
+  // Read it once a request was counted: the CONNECT was answered before it.
+  const nsCString& Connect() const { return mConnect; }
+  void Release() {
+    MonitorAutoLock lock(mMonitor);
+    mHeld = false;
+    lock.Notify();
+  }
+
+  NS_IMETHOD Run() override {
+    PRNetAddr peer;
+    PRFileDesc* client = PR_Accept(mListen, &peer, kBound);
+    if (client) {
+      if (ReadHead(client, &mConnect) && Send(client, "HTTP/1.1 200 Connection Established\r\n\r\n")) {
+        while (ReadHead(client)) {
+          ++mReceived;
+          Wake();
+          WaitForRelease();
+          if (!Send(client, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")) {
+            break;
+          }
+          ++mRequests;
+          Wake();
+          if (mRequests == 2) {
+            break;
+          }
+        }
+      }
+      PR_Close(client);
+    }
+    mOver = true;
+    Wake();
+    PR_Close(mListen);
+    mListen = nullptr;
+    return NS_OK;
+  }
+
+ private:
+  ~KeptAliveTunnelProxy() override {
+    if (mListen) {
+      PR_Close(mListen);
+    }
+  }
+  static void Wake() { NS_DispatchToMainThread(NS_NewRunnableFunction("TestStealthConnectTarget::ProxyWoke", [] {})); }
+  // Reads until the end of a request head; nothing sends a body here.
+  static bool ReadHead(PRFileDesc* aClient, nsCString* aOut = nullptr) {
+    nsAutoCString head;
+    char buffer[1024];
+    while (head.Find("\r\n\r\n"_ns) == kNotFound) {
+      int32_t count = PR_Recv(aClient, buffer, sizeof(buffer), 0, kBound);
+      if (count <= 0) {
+        return false;
+      }
+      head.Append(buffer, count);
+    }
+    if (aOut) {
+      aOut->Assign(head);
+    }
+    return true;
+  }
+  static bool Send(PRFileDesc* aClient, const char* aText) {
+    const int32_t length = static_cast<int32_t>(strlen(aText));
+    return PR_Send(aClient, aText, length, 0, kBound) == length;
+  }
+
+  void WaitForRelease() {
+    MonitorAutoLock lock(mMonitor);
+    if (mHeld) {
+      lock.Wait(TimeDuration::FromSeconds(30));
+      mHeld = false;
+    }
+  }
+
+  PRFileDesc* mListen = nullptr;
+  int32_t mPort = 0;
+  Monitor mMonitor{"KeptAliveTunnelProxy"};
+  bool mHeld;
+  nsCString mConnect;
+  Atomic<uint32_t> mReceived{0};
+  Atomic<uint32_t> mRequests{0};
+  Atomic<bool> mOver{false};
+};
+
+// A transaction that keeps its connection alive, given to the manager as the channel gives it.
+already_AddRefed<nsHttpTransaction> MakeKeptAliveTransaction(nsHttpConnectionInfo* aCi, nsHttpRequestHead* aHead) {
+  aHead->SetMethod("GET"_ns);
+  aHead->SetVersion(HttpVersion::v1_1);
+  aHead->SetRequestURI("/"_ns);
+  RefPtr<nsHttpTransaction> trans = new nsHttpTransaction();
+  nsCOMPtr<nsITransportEventSink> sink = MakeTransportEventSink();
+  nsresult rv = trans->Init(NS_HTTP_ALLOW_KEEPALIVE, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0,
+                            /*target*/ gSocketTransportService, /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0,
+                            HttpTrafficCategory::eInvalid, /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0,
+                            /*responseTimeoutEnabled*/ false, /*channelId*/ 0, /*transactionObserver*/ nullptr,
+                            nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
+  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
+  return trans.forget();
+}
+
+}  // namespace
+
+// A second request to an origin whose connection is open goes on it while the lookup of the origin runs: the proxy is sent both requests on
+// the one connection. The second carries a connection info of its own, as a channel makes it, whose lookup is on its way and never ends.
+TEST(StealthConnectTarget, ATransactionGoesOnAnOpenConnectionWhileTheLookupOfItsOriginRuns)
+{
+  RefPtr<KeptAliveTunnelProxy> proxy = new KeptAliveTunnelProxy();
+  ASSERT_TRUE(proxy->Listen());
+  nsCOMPtr<nsIThread> thread;
+  ASSERT_NS_SUCCEEDED(NS_NewNamedThread("KeptAlive", getter_AddRefs(thread), proxy));
+
+  nsCOMPtr<nsIProtocolProxyService> ps = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
+  ASSERT_TRUE(ps);
+  nsCOMPtr<nsIProxyInfo> info;
+  ASSERT_NS_SUCCEEDED(ps->NewProxyInfoWithAuth("http"_ns, "127.0.0.1"_ns, proxy->Port(), ""_ns, ""_ns, ""_ns, ""_ns,
+                                               nsIProxyInfo::ALWAYS_TUNNEL_VIA_PROXY, UINT32_MAX, nullptr, getter_AddRefs(info)));
+  RefPtr<nsHttpConnectionInfo> ci = new nsHttpConnectionInfo("origin.test"_ns, 80, ""_ns, ""_ns, static_cast<nsProxyInfo*>(info.get()),
+                                                             OriginAttributes(), false, false);
+
+  nsHttpRequestHead head1, head2;
+  RefPtr<nsHttpTransaction> first;
+  RefPtr<nsHttpTransaction> second;
+  RunOnSts([&] {
+    StealthConnectSettle(ci, ""_ns);
+    first = MakeKeptAliveTransaction(ci, &head1);
+    EXPECT_EQ(gHttpHandler->ConnMgr()->ProcessNewTransaction(first), NS_OK);
+  });
+  SpinEventLoopUntil("TestStealthConnectTarget: the first request is answered"_ns,
+                     [&]() { return proxy->Requests() >= 1 || proxy->Over(); });
+  ASSERT_EQ(proxy->Requests(), 1u) << "the first request reached the proxy";
+
+  RefPtr<nsHttpConnectionInfo> later = ci->Clone();
+  RunOnSts([&] {
+    later->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    second = MakeKeptAliveTransaction(later, &head2);
+    EXPECT_EQ(gHttpHandler->ConnMgr()->ProcessNewTransaction(second), NS_OK);
+  });
+  SpinEventLoopUntil("TestStealthConnectTarget: the second request is answered or the proxy gives up"_ns,
+                     [&]() { return proxy->Requests() >= 2 || proxy->Over(); });
+  // Red on the old code: the guard holds the transaction for a lookup that never ends, with the connection idle beside it.
+  EXPECT_EQ(proxy->Requests(), 2u) << "the second request waited for the lookup with a connection open to the origin";
+  thread->Shutdown();
+}
+
+namespace {
+
+// A road that tells the proxy the name: the lookup of an origin that does not resolve ends with no answer and the request goes on, so the
+// tests below need no DoH server and no address.
+constexpr auto kNameRoad = "0=http,name,port80,v4"_ns;
+
+already_AddRefed<nsHttpConnectionInfo> TunnelThroughTheProxy(const KeptAliveTunnelProxy& aProxy, const nsACString& aOrigin) {
+  nsCOMPtr<nsIProtocolProxyService> ps = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
+  MOZ_RELEASE_ASSERT(ps);
+  nsCOMPtr<nsIProxyInfo> info;
+  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(ps->NewProxyInfoWithAuth("http"_ns, "127.0.0.1"_ns, aProxy.Port(), ""_ns, ""_ns, ""_ns, ""_ns,
+                                                           nsIProxyInfo::ALWAYS_TUNNEL_VIA_PROXY, UINT32_MAX, nullptr,
+                                                           getter_AddRefs(info))));
+  RefPtr<nsHttpConnectionInfo> ci = new nsHttpConnectionInfo(aOrigin, 80, ""_ns, ""_ns, static_cast<nsProxyInfo*>(info.get()),
+                                                             OriginAttributes(), false, false);
+  return ci.forget();
+}
+
+// Socket thread. Sets aDone and wakes the main thread once the lookup that runs on aCi has ended and every event its end posted has run.
+void WhenTheLookupEnds(nsHttpConnectionInfo* aCi, Atomic<bool>& aDone) {
+  Atomic<bool>* done = &aDone;
+  aCi->StealthConnectLiteralOf().mHeld.AppendElement(StealthConnectHeld{nullptr, [done](nsresult) {
+    (void)GetCurrentSerialEventTarget()->Dispatch(NS_NewRunnableFunction("TestStealthConnectTarget::AfterTheEnd", [done] {
+      (void)GetCurrentSerialEventTarget()->Dispatch(NS_NewRunnableFunction("TestStealthConnectTarget::LookupOver", [done] {
+        *done = true;
+        NS_DispatchToMainThread(NS_NewRunnableFunction("TestStealthConnectTarget::LookupWoke", [] {}));
+      }));
+    }));
+  }});
+}
+
+void SpinUntilTheLookupEnds(Atomic<bool>& aDone) {
+  SpinEventLoopUntil("TestStealthConnectTarget: the lookup ends"_ns, [&]() -> bool { return aDone; });
+}
+
+}  // namespace
+
+// The connection a transaction opens has the lookup of its origin as its DNS phase, with connectStart not before its end, and a road that
+// tells the proxy the name sends the CONNECT with the name when the lookup has no answer. A transaction that takes the open connection has no
+// DNS phase.
+TEST(StealthConnectTarget, ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneNone)
+{
+  PrefGuard roads("network.trr.stealth.roads", kNameRoad);
+  RefPtr<KeptAliveTunnelProxy> proxy = new KeptAliveTunnelProxy();
+  ASSERT_TRUE(proxy->Listen());
+  nsCOMPtr<nsIThread> thread;
+  ASSERT_NS_SUCCEEDED(NS_NewNamedThread("KeptAlive", getter_AddRefs(thread), proxy));
+  RefPtr<nsHttpConnectionInfo> ci = TunnelThroughTheProxy(*proxy, "origin.invalid"_ns);
+  RefPtr<nsHttpConnectionInfo> later = ci->Clone();
+
+  nsHttpRequestHead head1, head2;
+  RefPtr<nsHttpTransaction> first;
+  RefPtr<nsHttpTransaction> second;
+  RunOnSts([&] {
+    first = MakeKeptAliveTransaction(ci, &head1);
+    EXPECT_EQ(gHttpHandler->ConnMgr()->ProcessNewTransaction(first), NS_OK);
+  });
+  SpinEventLoopUntil("TestStealthConnectTarget: the first request is answered"_ns,
+                     [&]() { return proxy->Requests() >= 1 || proxy->Over(); });
+  ASSERT_EQ(proxy->Requests(), 1u) << "the request went once, after one lookup";
+  EXPECT_TRUE(StringBeginsWith(proxy->Connect(), "CONNECT origin.invalid:80 "_ns)) << proxy->Connect().get();
+
+  RunOnSts([&] {
+    second = MakeKeptAliveTransaction(later, &head2);
+    EXPECT_EQ(gHttpHandler->ConnMgr()->ProcessNewTransaction(second), NS_OK);
+  });
+  SpinEventLoopUntil("TestStealthConnectTarget: the second request is answered"_ns,
+                     [&]() { return proxy->Requests() >= 2 || proxy->Over(); });
+  ASSERT_EQ(proxy->Requests(), 2u);
+
+  // Red on the old code: the lookup held the transaction, and no connection was given its times.
+  EXPECT_FALSE(first->GetDomainLookupStart().IsNull()) << "the new connection has the DNS phase of its lookup";
+  EXPECT_FALSE(first->GetDomainLookupEnd().IsNull());
+  EXPECT_FALSE(first->GetConnectStart().IsNull());
+  EXPECT_TRUE(first->GetDomainLookupStart() <= first->GetDomainLookupEnd());
+  EXPECT_TRUE(first->GetDomainLookupEnd() <= first->GetConnectStart()) << "the connection starts after the lookup";
+  EXPECT_TRUE(second->GetDomainLookupStart().IsNull()) << "a connection already used has no DNS phase";
+  EXPECT_TRUE(second->GetDomainLookupEnd().IsNull());
+  thread->Shutdown();
+}
+
+// A request that waits in the pending queue while the lookup of its origin runs takes the connection that gets free.
+TEST(StealthConnectTarget, AQueuedTransactionTakesTheConnectionThatGetsFreeWhileTheLookupOfItsOriginRuns)
+{
+  RefPtr<KeptAliveTunnelProxy> proxy = new KeptAliveTunnelProxy(/* aHoldFirst */ true);
+  ASSERT_TRUE(proxy->Listen());
+  nsCOMPtr<nsIThread> thread;
+  ASSERT_NS_SUCCEEDED(NS_NewNamedThread("KeptAlive", getter_AddRefs(thread), proxy));
+  RefPtr<nsHttpConnectionInfo> ci = TunnelThroughTheProxy(*proxy, "queued.test"_ns);
+  RefPtr<nsHttpConnectionInfo> later = ci->Clone();
+
+  nsHttpRequestHead head1, head2;
+  RefPtr<nsHttpTransaction> first;
+  RefPtr<nsHttpTransaction> second;
+  RunOnSts([&] {
+    StealthConnectSettle(ci, ""_ns);
+    first = MakeKeptAliveTransaction(ci, &head1);
+    EXPECT_EQ(gHttpHandler->ConnMgr()->ProcessNewTransaction(first), NS_OK);
+  });
+  SpinEventLoopUntil("TestStealthConnectTarget: the proxy has the first request"_ns,
+                     [&]() { return proxy->Received() >= 1 || proxy->Over(); });
+  ASSERT_EQ(proxy->Received(), 1u);
+
+  RunOnSts([&] {
+    later->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    second = MakeKeptAliveTransaction(later, &head2);
+    EXPECT_EQ(gHttpHandler->ConnMgr()->ProcessNewTransaction(second), NS_OK);
+  });
+  proxy->Release();
+  SpinEventLoopUntil("TestStealthConnectTarget: the second request is answered or the proxy gives up"_ns,
+                     [&]() { return proxy->Requests() >= 2 || proxy->Over(); });
+  // Red on the old code: the guard holds the transaction outside the queue, and the free connection is not given to it.
+  EXPECT_EQ(proxy->Requests(), 2u) << "the queued request waited for the lookup with a connection that got free";
+  RunOnSts([&] { later->StealthConnectLiteralOf().mHeld.Clear(); });
+  thread->Shutdown();
+}
+
+// A lookup serves one attempt. A request still queued after the queue was processed for the end of its lookup (the limit of connections, a
+// blocking request) looks the origin up again when it opens its connection, so the DNS phase of that connection starts then.
+TEST(StealthConnectTarget, ARequestStillQueuedAfterTheEndOfTheLookupLooksTheOriginUpAgain)
+{
+  PrefGuard roads("network.trr.stealth.roads", kNameRoad);
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.invalid");
+  Atomic<bool> ended{false};
+  nsHttpRequestHead head;
+  RefPtr<nsHttpTransaction> trans;
+  RunOnSts([&] {
+    trans = MakeTransaction(ci, &head);
+    ASSERT_TRUE(StealthConnectTargetPending(gHttpHandler->ConnMgr(), trans));
+    WhenTheLookupEnds(ci, ended);
+  });
+  SpinUntilTheLookupEnds(ended);
+
+  const TimeStamp placeFreed = TimeStamp::Now();
+  Atomic<bool> endedAgain{false};
+  RunOnSts([&] {
+    // Red with the literal kept for every later attempt: the guard lets the transaction go with the times of the first lookup.
+    EXPECT_TRUE(StealthConnectTargetPending(gHttpHandler->ConnMgr(), trans));
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kResolving);
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mLookupStart >= placeFreed);
+    WhenTheLookupEnds(ci, endedAgain);
+  });
+  SpinUntilTheLookupEnds(endedAgain);
+}
+
+// The attempt the end of a lookup unblocks passes once, with no second lookup: a road that tells the proxy the name, with no answer, would
+// otherwise go round for ever.
+TEST(StealthConnectTarget, TheAttemptAFailedLookupUnblocksPassesOnceAndTheNextOneLooksTheOriginUp)
+{
+  PrefGuard roads("network.trr.stealth.roads", kNameRoad);
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.invalid");
+  Atomic<bool> ended{false};
+  nsHttpRequestHead head;
+  RefPtr<nsHttpTransaction> trans;
+  RunOnSts([&] {
+    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    trans = MakeTransaction(ci, &head);
+    ASSERT_TRUE(StealthConnectTargetPending(nullptr, trans));
+    Outcome outcome;
+    Finish(ci, NS_ERROR_UNKNOWN_HOST, outcome);
+    EXPECT_EQ(outcome.mProcessed, 1) << "the name goes to the proxy: the transaction goes back to the manager";
+    EXPECT_EQ(outcome.mClosed, 0) << "and is not closed";
+    EXPECT_FALSE(StealthConnectTargetPending(nullptr, trans)) << "the unblocked attempt passes";
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kDone) << "with no second lookup";
+    // Red with no mark: the next attempt passes too.
+    EXPECT_TRUE(StealthConnectTargetPending(gHttpHandler->ConnMgr(), trans)) << "the next attempt looks the origin up";
+    WhenTheLookupEnds(ci, ended);
+  });
+  SpinUntilTheLookupEnds(ended);
+}
+
+// The literal of a clone (a connection info made from another, a connection info of an entry) is not the lookup of an attempt of its own.
+TEST(StealthConnectTarget, AnAttemptOnAClonedConnectionInfoMakesItsOwnLookup)
+{
+  PrefGuard roads("network.trr.stealth.roads", kNameRoad);
+  Kit k;
+  nsHttpConnectionInfo* source = k.Conn(k.Proxy("https"), "origin.invalid");
+  Atomic<bool> ended{false};
+  nsHttpRequestHead head;
+  RefPtr<nsHttpTransaction> trans;
+  RefPtr<nsHttpConnectionInfo> clone;
+  RunOnSts([&] {
+    StealthConnectSettle(source, ""_ns);
+    clone = source->Clone();
+    EXPECT_EQ(clone->StealthConnectLiteralOf().mState, StealthConnectState::kDone);
+    trans = MakeTransaction(clone, &head);
+    // Red with the literal kept: the clone passes and its connection has no DNS phase.
+    ASSERT_TRUE(StealthConnectTargetPending(gHttpHandler->ConnMgr(), trans));
+    EXPECT_FALSE(clone->StealthConnectLiteralOf().mLookupStart.IsNull());
+    WhenTheLookupEnds(clone, ended);
+  });
+  SpinUntilTheLookupEnds(ended);
+}
+
+// While a later attempt looks a connection info up again, a connection already opened from it still names the address it was opened for.
+TEST(StealthConnectTarget, AConnectionNamesItsAddressWhileALaterAttemptLooksItsConnectionInfoUp)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    StealthConnectSettle(ci, "203.0.113.7"_ns);
+    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    EXPECT_STREQ(StealthConnectHostOf(ci, "origin.test"), "203.0.113.7");
+  });
+}
+
+// The new tunnel of an HTTP/2 proxy waits for the lookup outside any queue, and the request takes the times of the lookup itself, since a
+// tunnel hands it no connect phase.
+TEST(StealthConnectTarget, ATunnelInsideHttp2WaitsForTheLookupAndItsRequestHasTheDnsPhase)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    nsHttpRequestHead head;
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+    ASSERT_TRUE(StealthConnectTargetPending(nullptr, trans, ci, /* aOutOfQueue */ true));
+    ASSERT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 1u);
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld[0].mOutOfQueue);
+    EXPECT_TRUE(trans->GetDomainLookupStart().IsNull()) << "nothing is written while it waits";
+
+    ci->StealthConnectLiteralOf().mHeld.Clear();
+    const TimeStamp start = TimeStamp::Now();
+    const TimeStamp end = start + TimeDuration::FromMilliseconds(3);
+    ci->StealthConnectLiteralOf().mLookupStart = start;
+    ci->StealthConnectLiteralOf().mLookupEnd = end;
+    StealthConnectSettle(ci, "203.0.113.7"_ns);
+    ASSERT_FALSE(StealthConnectTargetPending(nullptr, trans, ci, /* aOutOfQueue */ true));
+    EXPECT_EQ(trans->GetDomainLookupStart(), start);
+    EXPECT_EQ(trans->GetDomainLookupEnd(), end);
+    EXPECT_TRUE(trans->GetConnectStart().IsNull());
+
+    // A request that is in a queue gets its times from the connection, not here.
+    nsHttpRequestHead otherHead;
+    RefPtr<nsHttpTransaction> queued = MakeTransaction(ci, &otherHead);
+    StealthConnectSettle(ci, "203.0.113.7"_ns);
+    ASSERT_FALSE(StealthConnectTargetPending(nullptr, queued, ci));
+    EXPECT_TRUE(queued->GetDomainLookupStart().IsNull());
+  });
+}
+
+// A request cancelled while it waits outside any queue is not given to the manager again, and the lookup lets go of it.
+TEST(StealthConnectTarget, ATransactionCancelledWhileItWaitsOutOfQueueIsNotResumedAndIsReleased)
+{
+  PrefGuard roads("network.trr.stealth.roads", kNameRoad);
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.invalid");
+  Atomic<bool> ended{false};
+  nsHttpRequestHead head;
+  RefPtr<nsHttpTransaction> trans;
+  RunOnSts([&] {
+    trans = MakeTransaction(ci, &head);
+    ASSERT_TRUE(StealthConnectTargetPending(gHttpHandler->ConnMgr(), trans, ci, /* aOutOfQueue */ true));
+    trans->Close(NS_BINDING_ABORTED);
+    WhenTheLookupEnds(ci, ended);
+  });
+  SpinUntilTheLookupEnds(ended);
+  RunOnSts([&] {
+    EXPECT_EQ(trans->Status(), NS_BINDING_ABORTED);
+    EXPECT_EQ(trans->Connection(), nullptr) << "not dispatched again";
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
+    trans->AddRef();
+    EXPECT_EQ(trans->Release(), 1u) << "the lookup holds no reference";
+  });
 }

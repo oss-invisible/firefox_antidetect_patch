@@ -478,7 +478,7 @@ index 91cc428d47b2e389e6fb0db437db4c5e3d3152b5..71ed55ff48208316178529c12d7ec3cb
             .Finalize();
    ci.forget(outCI);
 diff --git a/netwerk/protocol/http/DnsAndConnectSocket.cpp b/netwerk/protocol/http/DnsAndConnectSocket.cpp
-index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..f3371765d613d0469d6714f3835601c6100d53ee 100644
+index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..4c709074febab4a8766d4e5944fbad48d848f600 100644
 --- a/netwerk/protocol/http/DnsAndConnectSocket.cpp
 +++ b/netwerk/protocol/http/DnsAndConnectSocket.cpp
 @@ -28,6 +28,7 @@
@@ -507,7 +507,15 @@ index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..f3371765d613d0469d6714f3835601c6
          RefPtr<nsHttpConnection> connTCP = do_QueryObject(conn);
          // If RemoveIdleConnection succeeds that means that conn is in the
          // idle queue.
-@@ -1295,7 +1296,7 @@ nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(
+@@ -1130,6 +1131,7 @@ nsresult DnsAndConnectSocket::TransportSetup::SetupConn(
+   NullHttpTransaction* nullTrans = transaction->QueryNullTransaction();
+   conn->BootstrapTimings(nullTrans ? nullTrans->Timings()
+                                    : dnsAndSock->mObservedTimings);
++  StealthConnectDnsPhase(conn, transaction);  // STEALTH-HOOK(network/doh)
+ 
+   // Some capabilities are needed before a transaction actually gets
+   // scheduled (e.g. how to negotiate false start)
+@@ -1295,7 +1297,7 @@ nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(
      // record is in cache before setting USE_IP_HINT_ADDRESS.
      nsCOMPtr<nsIDNSRecord> record;
      rv = dns->ResolveNative(mHost, nsIDNSService::RESOLVE_OFFLINE,
@@ -516,7 +524,7 @@ index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..f3371765d613d0469d6714f3835601c6
                              getter_AddRefs(record));
      if (NS_FAILED(rv) || !record) {
        LOG(("Setting Socket to use IP hint address"));
-@@ -1314,7 +1315,7 @@ nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(
+@@ -1314,7 +1316,7 @@ nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(
      }
    }
  
@@ -525,7 +533,7 @@ index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..f3371765d613d0469d6714f3835601c6
      tmpFlags |= nsISocketTransport::DISABLE_RFC1918;
    }
  
-@@ -1401,7 +1402,7 @@ nsresult DnsAndConnectSocket::TransportSetup::ResolveHost(
+@@ -1401,7 +1403,7 @@ nsresult DnsAndConnectSocket::TransportSetup::ResolveHost(
          mHost, nsIDNSService::RESOLVE_TYPE_DEFAULT,
          mDnsFlags | nsIDNSService::RESOLVE_WANT_RECORD_ON_ERROR, nullptr,
          dnsAndSock, gSocketTransportService,
@@ -892,7 +900,7 @@ index 2c272acae938cd0b1cf0218a0dba16b36890f78b..32eed896725415ebe942e4e0e0e65d72
    // See comments in nsHttpConnectionInfo::BuildHashKey for the meaning of each
    // field.
 diff --git a/netwerk/protocol/http/nsHttpConnectionMgr.cpp b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
-index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..e3d41c3ef987a1b7a4d4e6058c7c144280d1d790 100644
+index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..9059f995a00bc914995c4fa608a7cbbb09f536ae 100644
 --- a/netwerk/protocol/http/nsHttpConnectionMgr.cpp
 +++ b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
 @@ -51,6 +51,8 @@
@@ -904,15 +912,31 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..e3d41c3ef987a1b7a4d4e6058c7c1442
  using namespace mozilla;
  
  namespace geckoprofiler::markers {
-@@ -2017,6 +2019,7 @@ nsresult nsHttpConnectionMgr::DispatchAbstractTransaction(
- }
+@@ -1538,6 +1540,7 @@ nsresult nsHttpConnectionMgr::MakeNewConnection(
+     return NS_ERROR_NOT_AVAILABLE;
+   }
  
- nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {
-+  if (StealthConnectTargetPending(this, trans)) return NS_OK;  // STEALTH-HOOK(network/doh)
-   MOZ_ASSERT(OnSocketThread(), "not on socket thread");
++  if (StealthConnectTargetPending(this, trans, ent->mConnInfo)) return NS_ERROR_NOT_AVAILABLE;  // STEALTH-HOOK(network/doh)
+   nsresult rv = ent->CreateDnsAndConnectSocket(
+       trans, trans->Caps(), false,
+       trans->GetClassOfService().Flags() & nsIClassOfService::UrgentStart, true,
+@@ -1925,6 +1928,7 @@ nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,
+        "isHttp3=%d]\n",
+        ent->mConnInfo->HashKey().get(), ent, trans, caps, conn, priority,
+        conn->UsingSpdy(), conn->UsingHttp3()));
++  StealthConnectCarryLiteral(ent->mConnInfo, trans->ConnectionInfo());  // STEALTH-HOOK(network/doh)
  
-   // since "adds" and "cancels" are processed asynchronously and because
-@@ -3784,6 +3787,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnection(
+   // It is possible for a rate-paced transaction to be dispatched independent
+   // of the token bucket when the amount of parallelization has changed or
+@@ -2110,6 +2114,7 @@ nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {
+         LOG(("hit limit in proxy conn"));
+         rv = NS_ERROR_NOT_AVAILABLE;
+       } else {
++        if (StealthConnectTargetPending(this, trans, ent->mConnInfo, true)) return NS_OK;  // STEALTH-HOOK(network/doh)
+         RefPtr<HttpConnectionBase> newTunnel;
+         conn->CreateTunnelStream(trans, getter_AddRefs(newTunnel));
+ 
+@@ -3784,6 +3789,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnection(
  
  void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
      ConnectionEntry* aEnt, SpeculativeTransaction* aTrans, bool aFetchHTTPSRR) {
@@ -920,7 +944,7 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..e3d41c3ef987a1b7a4d4e6058c7c1442
    MOZ_ASSERT(OnSocketThread(), "not on socket thread");
    MOZ_ASSERT(aTrans);
    MOZ_ASSERT(aEnt);
-@@ -3794,6 +3798,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
+@@ -3794,6 +3800,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
  
    nsIHttpChannelInternal::ProxyDNSStrategy strategy = GetProxyDNSStrategyHelper(
        aEnt->mConnInfo->ProxyType(), aEnt->mConnInfo->ProxyFlag());
