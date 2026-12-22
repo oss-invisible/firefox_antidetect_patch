@@ -644,7 +644,7 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
   // that service, so that no other module of the world finds a service whose other methods this world does not model.
   const routeScope = { Cc, Ci, Cr, Components, ChromeUtils, Services, TextEncoder, btoa };
   giveTheEngine(routeScope);
-  modules['SessionRoute.js'] = load('SessionRoute.js', routeScope, ['deriveRoad', 'newProxyInfoFor', 'proxyForHost']);
+  modules['SessionRoute.js'] = load('SessionRoute.js', routeScope, ['deriveRoad', 'newProxyInfoFor', 'proxyInfoForChannel', 'proxyForHost']);
   modules['ContentMux.js'] = load('ContentMux.js', { ChromeUtils }, ['ContentMux']);
   modules['StealthCursor.js'] = load('StealthCursor.js', { Services }, ['StealthCursor']);
   const { NetworkObserver, PageNetwork } = load('NetworkObserver.js', { Components, ChromeUtils, Services, dump, atob, btoa, IOUtils: io.IOUtils, PathUtils: io.PathUtils }, ['NetworkObserver', 'PageNetwork']);
@@ -787,7 +787,7 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
   // Browser.setNoBrowserProxy: the session's road is decided (a real command's effect), the direct line of the home.
   registry.setNoBrowserProxy({
     forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-    exit: { v4: true, v6: true, udp: 'whole' },
+    exit: { v4: true, v6: '2001:db8::1', udp: 'whole' },
   });
 
   return { engine, registry, observer, PageNetwork, PageTarget, BrowserContext, GoneContexts, SimpleChannel, Services, modules, Ci, Cr, io, bodyTee };

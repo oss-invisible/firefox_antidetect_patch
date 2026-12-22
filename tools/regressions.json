@@ -1004,5 +1004,721 @@
   "fix": "oss-invisible/firefox_antidetect_patch@da543969247fb164095be8bd0fe3616c518de5fb",
   "pr": "oss-invisible/firefox_antidetect_patch#136",
   "added": "2026-12-19"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ALookupThatFailsOnARoadThatSendsTheNameResumesEveryWaitingTransactionAndTheConnectNamesTheOrigin",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a lookup of the browser's own DNS that got no answer closed the transaction (UNKNOWN_HOST) instead of letting the name go to the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@89a7798b8a6f6013bf20083da2617a4dcfe337d9",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50496513041",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.AResumedTransactionOfAFailedLookupIsNotHeldAgainAndNoSecondLookupStarts",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a lookup of the browser's own DNS that got no answer closed the transaction (UNKNOWN_HOST) instead of letting the name go to the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@89a7798b8a6f6013bf20083da2617a4dcfe337d9",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50496513041",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ASpeculativeConnectionHeldBesideATransactionIsDroppedWhileTheTransactionIsResumedOnARoadThatSendsTheName",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a lookup of the browser's own DNS that got no answer closed the transaction (UNKNOWN_HOST) instead of letting the name go to the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@89a7798b8a6f6013bf20083da2617a4dcfe337d9",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50496513041",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ASpeculativeSocketBehindASocksProxyThatSendsTheNameIsNotGivenTheFlagThatJudgesAnAddress",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ASocks5ProxyOnARoadThatSendsTheNameIsHeldForTheLookup",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ASpeculativeConnectionIsNotHeldBesideATransactionOnARoadThatSendsTheNameAndTheTransactionIsResumed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ASpeculativeConnectionOnARoadThatSendsTheNameIsNotHeldAndStartsNoLookup",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.AFallbackConnectionOnARoadThatSendsTheNameIsNotHeldBesideTheLookupOfATransaction",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.AFallbackConnectionWhoseLookupFailsIsGivenItsCallbackAndAnOrdinaryOneDrops",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "on a road that sends the name to the proxy, a speculative connection, and a fallback connection beside the lookup of a transaction, were held for the browser's own lookup, a held fallback connection whose lookup failed was never given its callback, and a speculative socket behind a SOCKS proxy that is sent the name was given the flag that judges an address (DISABLE_RFC1918) on its 0.0.0.0 placeholder, so it was refused and the DoH fallbacks of a second context never reached the proxy",
+  "fix": "oss-invisible/firefox_antidetect_patch@f707e5da7ef837733d2e255503539fc24af30ceb",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthHttp3Socks.ProxyAllowsHttp3",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "HTTP/3 behind a SOCKS5 road was not decided from the road's UDP: the h3 Alt-Svc was accepted behind a SOCKS5 road with no UDP (udp: none), and the DoH server was not given HTTP/3 behind a SOCKS5 road whose UDP is whole (TRRServiceBase::CreateConnInfoHelper allowed it behind a direct proxy or none only)",
+  "fix": "oss-invisible/firefox_antidetect_patch@00ef2e697aad352e0957bdd11bfa1b6093ce96f0",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50510072362",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheDoHServerHasHttp3BehindASocks5RoadThatCarriesUdpOnly",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "HTTP/3 behind a SOCKS5 road was not decided from the road's UDP: the h3 Alt-Svc was accepted behind a SOCKS5 road with no UDP (udp: none), and the DoH server was not given HTTP/3 behind a SOCKS5 road whose UDP is whole (TRRServiceBase::CreateConnInfoHelper allowed it behind a direct proxy or none only)",
+  "fix": "oss-invisible/firefox_antidetect_patch@00ef2e697aad352e0957bdd11bfa1b6093ce96f0",
+  "pr": "oss-invisible/firefox_antidetect_patch#138",
+  "added": "2026-12-19",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50510072362",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthExitReflex.AContextWhoseRoadHasIPv6HasTheHostIPv6AddressOfItsExitWhateverTheLaunchDeclared",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the IPv6 host address of a PeerConnection came from the declaration of the launch, not from the road of its context: a context behind a proxy with an IPv6 exit, on a launch declared without IPv6, had no IPv6 host or server-reflexive candidate, where retail on the network of that exit shows both",
+  "fix": "oss-invisible/firefox_antidetect_patch@a9c277b3ecbb2b0a6c0c35afb378e431390348b7",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50522449367",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-19"
+ },
+ {
+  "test": "gtest:TestStealthSessionClosed.TheLookupOfAContainerThatWasRemovedIsNotRetriedAndTheOneOfAContainerThatStaysIs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "closing a context behind a proxy left the work of its removed container alive: its DoH requests and lookups were not cancelled or kept from starting, the proxy answer of a request of the container did not end it with the cancellation, and its connections behind the proxy stayed open, so the next command got no answer and the Socket Thread spun",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthRoute.TheIPv6OfTheExitIsTheAddressTheRoadCarries",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the IPv6 host address of WebRTC came from the STUN observation of the exit, not from the road of the context: on an exit with IPv6 that carries no UDP (a SOCKS5 road without UDP, a direct line with IPv6 and no UDP), and for the first connection started before the STUN answer, a page read one host candidate (IPv4) where retail reads two (IPv4 and IPv6)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthExitReflex.AnExitThatCarriesNoUDPHasTheHostIPv6AddressItsRoadCarriesWithNoObservation",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the IPv6 host address of WebRTC came from the STUN observation of the exit, not from the road of the context: on an exit with IPv6 that carries no UDP (a SOCKS5 road without UDP, a direct line with IPv6 and no UDP), and for the first connection started before the STUN answer, a page read one host candidate (IPv4) where retail reads two (IPv4 and IPv6)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "node:juggler/tests/an_http_proxy_tunnels_plain_http_only_where_the_road_accepts_port_80.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "Juggler's SessionRoute.js sent every http:// page behind an HTTP or HTTPS proxy as a CONNECT tunnel to port 80, so a proxy that refuses CONNECT to port 80 (the default rule of Squid) failed the navigation and rejected fetch where retail, which sends the GET in absolute form, loads the page",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "node:juggler/tests/a_release_waits_for_its_own_press_never_for_one_that_waits_behind_it.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the release of a click read the promise of the last press when it passed the gate: in a double click sent at once press 2 had already made its promise while release 1 waited for its instant, so release 1 waited for the ack of press 2, which waited behind it at the gate, and both stood still up to the 5 s bound",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tools/tests/test_split.py::test_a_backport_file_with_a_marked_hook_of_ours_is_split_by_its_marker",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "export gave a file of category backport whole to its backport folder, so a hook of ours in it (TlsHandshaker.cpp, network/doh) landed in the backport's hooks.patch and the backport no longer matched its upstream diff",
+  "fix": "oss-invisible/firefox_antidetect_patch@0eda2b6e5f775bf0b5af8dea40ed153c76bed5de",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "node:juggler/tests/a_key_held_at_the_gate_is_made_for_the_document_that_is_alive_when_it_is_born.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "a key took the window, the frame, the text input processor, the page id and its KeyboardEvent when the command arrived, before the gate, and handed them over after it: a keyup written early and held at the gate beyond the navigation its Enter started reached a dead window, and nsITextInputProcessor threw \"Could not convert JavaScript argument\" instead of the live document hearing the key",
+  "fix": "oss-invisible/firefox_antidetect_patch@03837c9d7f58d371b059c101174f4285ba41fba9",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "node:juggler/tests/a_mouse_event_and_a_wheel_held_at_the_gate_read_the_page_when_they_are_born.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the mouse and the wheel read the geometry of the page (_pagePixels: the zoom and the <browser>) when the command arrived, before the gate: an event held for its instant was given the geometry of its arrival, not of its birth, and a release held beyond a navigation the geometry of the document that was gone",
+  "fix": "oss-invisible/firefox_antidetect_patch@03837c9d7f58d371b059c101174f4285ba41fba9",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthContainerTimezone.AWorkerWithNoOwnerZoneTakesItsContainersZone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a worker born with no zone from its owner (a service worker, a shared worker) read the zone of the session and not the zone declared for its container, so after the zone of a context changed its workers and the documents of the same context gave a page two zones",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthContainerTimezone.APopupReadsItsOpenersZoneBeforeAnythingElse",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup born with an empty zone field did not read the zone its opener declares first, so the about:blank of window.open could take a zone that was not the one of the page that opened it",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthContainerTimezone.AContextWithNoOpenerReadsItsContainersZone",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a top-level context with no opener and no zone of its own read the zone of the session and not the zone declared for its container",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthTRRWarm.TheGuardNeverAsksTheCallbacksOfASpeculativeConnectionOnTheSocketThread",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the guard of the connection manager (StealthWarmFindsItsConnection, StealthConnectTarget.cpp) told the DoH warm from the other speculative connections by asking the callbacks of every speculative transaction for the warm's interface on the socket thread (StealthTRRWarmIsSpeculation, GetInterface through the aggregation nsHttpConnectionMgr::SpeculativeConnect wraps them in), while Mozilla asks those callbacks only on the calling thread (nsHttpConnectionMgr.cpp:540-541): a speculative connection whose callbacks are implemented in JS met MOZ_RELEASE_ASSERT(NS_IsMainThread()) of XPCWrappedJS.cpp:253 and the browser died a few seconds after its start (final 2, run 50528972112: Linux exited with code -11 x179, Windows 0x80000003 x138)",
+  "fix": "oss-invisible/firefox_antidetect_patch@b8a786c4c377fca110627267cd7ab6aed9f4a7ff",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50558927384",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheCheckOfTheCnameAsksNoAddressOfItsOwnBehindATunnelOfTheSessionWhenHappyEyeballsIsOn",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy of the session with Happy Eyeballs on, the check of the CNAME of the HTTPS record (HTTPSRecordResolver::FetchHTTPSRRInternal) and the lookup of the CONNECT each asked the DoH for an address of af 0 of their own, a key the per-family prefetch of the channel does not hold, so a name was asked again where a user at home asks for A and AAAA once",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50582709858",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheLookupOfTheConnectJoinsTheRecordsOfThePrefetchOfTheChannelAndNamesTheAddressItNamedBefore",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy of the session with Happy Eyeballs on, the check of the CNAME of the HTTPS record (HTTPSRecordResolver::FetchHTTPSRRInternal) and the lookup of the CONNECT each asked the DoH for an address of af 0 of their own, a key the per-family prefetch of the channel does not hold, so a name was asked again where a user at home asks for A and AAAA once",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50582709858",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ARealTransactionOfAnUpgradeBehindATunnelOfTheSessionStillChecksTheCnameAndAPlainOneDoesNot",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy of the session with Happy Eyeballs on, the check of the CNAME of the HTTPS record (HTTPSRecordResolver::FetchHTTPSRRInternal) and the lookup of the CONNECT each asked the DoH for an address of af 0 of their own, a key the per-family prefetch of the channel does not hold, so a name was asked again where a user at home asks for A and AAAA once",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50582709858",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheCheckOfTheCnameIsMozillasWhereTheBrowserDoesNotResolveTheOriginWithHappyEyeballsOn",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy of the session with Happy Eyeballs on, the check of the CNAME of the HTTPS record (HTTPSRecordResolver::FetchHTTPSRRInternal) and the lookup of the CONNECT each asked the DoH for an address of af 0 of their own, a key the per-family prefetch of the channel does not hold, so a name was asked again where a user at home asks for A and AAAA once",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50582709858",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_published_gate.py::test_the_fake_world_gives_the_same_zip_bytes_whatever_the_clock_says",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "The fake world of the published gate's tests dated the members of its zips with the clock (writestr with a str name, 2 s step), so two worlds built on the two sides of a step had archives of the same length with different bytes; test_a_file_that_breaks_off_after_its_200_is_tried_again_and_dest_gets_the_whole_body_only was red in candidate 50584564815 (tree, test_published_gate.py:1149 \"zip: dest holds 212 bytes, not the whole body of 212\") and green on the same commit in objects 7 50581994413.",
+  "fix": "oss-invisible/firefox_antidetect_patch@d44c264ce4d30b3d2f2efcd27a4d1e46efe9ea42",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthTunnelSpeculation.AnHttpsProxyWithCredentialsGetsNoDriverUnlessTheConnectionIsTheDoHServers",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that asks for credentials the tunnel driver sent its CONNECT without the Proxy-Authorization that Mozilla's first CONNECT carries: behind an HTTPS proxy the driver's head had the header only for the DoH server (StealthTunnelSpeculation::RequestHead read GetIsTrrServiceChannel() alone), and behind an HTTP proxy with credentials, where Mozilla's speculative connection sends no CONNECT, the driver was born and sent one, which the proxy answered with a 407",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50587040193",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20",
+  "replaced": {
+   "old": "gtest:StealthTunnelSpeculation.AnHttpsProxyWithCredentialsGetsTheDriverAndItsConnectCarriesTheProxyAuthorizationOfItsProxyInfo",
+   "why": "the proxy info of a page holds no Proxy-Authorization any more (e30530a9b32d): the driver of a page behind an HTTPS proxy with credentials is not made, so it sends no CONNECT without the header; the test now asserts no driver for a page, and for the DoH server a driver whose CONNECT carries the header, as its HTTP twin does",
+   "pr": "oss-invisible/firefox_antidetect_patch#146"
+  }
+ },
+ {
+  "test": "gtest:StealthTunnelSpeculation.AnHttpProxyWithCredentialsGetsNoDriverUnlessTheConnectionIsTheDoHServers",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that asks for credentials the tunnel driver sent its CONNECT without the Proxy-Authorization that Mozilla's first CONNECT carries: behind an HTTPS proxy the driver's head had the header only for the DoH server (StealthTunnelSpeculation::RequestHead read GetIsTrrServiceChannel() alone), and behind an HTTP proxy with credentials, where Mozilla's speculative connection sends no CONNECT, the driver was born and sent one, which the proxy answered with a 407",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50587040193",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthExitReflex.TheHostIPv6AddressIsTheOneTheRoadOfTheContextCarries",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the defect is the size of the buffer of the IPv6 text of a road, 65 on Windows (kIPv6CStrBufSize), so the old code fails only there; the suites pass on the old code on Linux (run 50596663064, Linux leg green)",
+  "defect": "a v6: token of network.trr.stealth.roads (the IPv6 address of a road) was not read on Windows: the buffer that held the IPv6 text was smaller than the 65 bytes the platform asks of ToStringBuffer (kIPv6CStrBufSize), so the token failed to parse there",
+  "fix": "oss-invisible/firefox_antidetect_patch@a5a3327b28b67c583db39250f6a30b9ac8e394fd",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50596663064",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthDeclaredNetwork.TheIPv6AddressOfTheExitOfAContextIsTheOneItsRoadCarries",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the defect is the size of the buffer of the IPv6 text of a road, 65 on Windows (kIPv6CStrBufSize), so the old code fails only there; the suites pass on the old code on Linux (run 50596663064, Linux leg green)",
+  "defect": "a v6: token of network.trr.stealth.roads (the IPv6 address of a road) was not read on Windows: the buffer that held the IPv6 text was smaller than the 65 bytes the platform asks of ToStringBuffer (kIPv6CStrBufSize), so the token failed to parse there",
+  "fix": "oss-invisible/firefox_antidetect_patch@a5a3327b28b67c583db39250f6a30b9ac8e394fd",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50596663064",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:TestStealthSessionResolver.ListParsing",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the defect is the size of the buffer of the IPv6 text of a road, 65 on Windows (kIPv6CStrBufSize), so the old code fails only there; the suites pass on the old code on Linux (run 50596663064, Linux leg green)",
+  "defect": "a v6: token of network.trr.stealth.roads (the IPv6 address of a road) was not read on Windows: the buffer that held the IPv6 text was smaller than the 65 bytes the platform asks of ToStringBuffer (kIPv6CStrBufSize), so the token failed to parse there",
+  "fix": "oss-invisible/firefox_antidetect_patch@a5a3327b28b67c583db39250f6a30b9ac8e394fd",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50596663064",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheConnectOfATunnelNamesAnAddressOfAFamilyTheExitHas",
+  "os": [
+   "windows"
+  ],
+  "why_os": "the defect is the size of the buffer of the IPv6 text of a road, 65 on Windows (kIPv6CStrBufSize), so the old code fails only there; the suites pass on the old code on Linux (run 50596663064, Linux leg green)",
+  "defect": "a v6: token of network.trr.stealth.roads (the IPv6 address of a road) was not read on Windows: the buffer that held the IPv6 text was smaller than the 65 bytes the platform asks of ToStringBuffer (kIPv6CStrBufSize), so the token failed to parse there",
+  "fix": "oss-invisible/firefox_antidetect_patch@a5a3327b28b67c583db39250f6a30b9ac8e394fd",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50596663064",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthTunnelSpeculation.ARequestToAPlainTextOriginThroughAnHttpProxyConnectsAtThe200AndBeginsAfterIt",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a tunnel of the session (an HTTP or HTTPS proxy that takes a CONNECT) a request read the timings of the proxy and not those of a user at home: requestStart was stamped on the SENDING_TO of the CONNECT, connectEnd on the TCP connection to the proxy before the handshake with the site (for a plain-text origin, not at the 200 of the proxy), and secureConnectionStart when the connection was set up, before the CONNECT",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50595096279",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthTunnelSpeculation.ARequestThatTakesATunnelTheSpeculativeConnectionBroughtUpConnectsAtThe200AndBeginsWhenItIsWritten",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a tunnel of the session (an HTTP or HTTPS proxy that takes a CONNECT) a request read the timings of the proxy and not those of a user at home: requestStart was stamped on the SENDING_TO of the CONNECT, connectEnd on the TCP connection to the proxy before the handshake with the site (for a plain-text origin, not at the 200 of the proxy), and secureConnectionStart when the connection was set up, before the CONNECT",
+  "fix": "oss-invisible/firefox_antidetect_patch@a67edd7434f222a0b6104c55ef43416df22d484d",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50595096279",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:TestStealthSessionClosed.TheDoHRequestOfAContainerThatWasRemovedStartsAsTheOneOfAContainerThatStaysDoes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the keepalive beacon of pagehide, which the retail sends, was not sent because removing a container cancelled its pending DoH requests and aborted its connections; now removal only leaves the mark for the retries",
+  "fix": "oss-invisible/firefox_antidetect_patch@66c912adf8bf7e00f3f13bfd175d16776eb07c59",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50609740570",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:TestStealthSessionClosed.TheConnectionBeingMadeForAContainerThatWasRemovedGoesOnAsTheOneOfAContainerThatStaysDoes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the keepalive beacon of pagehide, which the retail sends, was not sent because removing a container cancelled its pending DoH requests and aborted its connections; now removal only leaves the mark for the retries",
+  "fix": "oss-invisible/firefox_antidetect_patch@66c912adf8bf7e00f3f13bfd175d16776eb07c59",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50609740570",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:TestStealthSessionClosed.TheProxyAnswerOfARequestOfAContainerThatWasRemovedConnectsAsTheOneOfAContainerThatStaysDoes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the keepalive beacon of pagehide, which the retail sends, was not sent because removing a container cancelled its pending DoH requests and aborted its connections; now removal only leaves the mark for the retries",
+  "fix": "oss-invisible/firefox_antidetect_patch@66c912adf8bf7e00f3f13bfd175d16776eb07c59",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50609740570",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:TestStealthSessionClosed.TheLookupOfAContainerThatWasRemovedStartsOnceAnswersAndIsNotRepeated",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the keepalive beacon of pagehide, which the retail sends, was not sent because removing a container cancelled its pending DoH requests and aborted its connections; now removal only leaves the mark for the retries",
+  "fix": "oss-invisible/firefox_antidetect_patch@66c912adf8bf7e00f3f13bfd175d16776eb07c59",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50609740570",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "node:juggler/tests/a_proxy_challenge_of_a_request_without_a_page_is_answered_with_the_credentials_of_the_proxy.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "Juggler answered the proxy's 407 of a request without a page (the captive portal check of the browser) with a refusal, which Gecko reads as a person closing the window of the proxy; the detector retried up to captivedetect.maxRetryCount (5) times, each a GET to the proxy without credentials where the retail sends one per channel (NetworkObserver.js promptAuth: return false when the request had no page); now the credentials are the record's, page or not, and a channel whose callbacks and load group offer no window gets NS_ERROR_NO_INTERFACE so its 407 stays the answer",
+  "fix": "oss-invisible/firefox_antidetect_patch@7c91198bf205ead0cfa233b73d2a8d011607a9b3",
+  "pr": "oss-invisible/firefox_antidetect_patch#140",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthWindowGeometry.ARequestLargerThanTheWorkAreaAt125IsAtTheTopOfTheWorkArea",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup asked larger than the work area at 125% was placed one pixel below the top (screenY 1) because the clamp of its position read the sized window; Mozilla's SizeOpenedWindow clamps the window as asked (nsWindowWatcher.cpp:2430-2452), so it is at the top (screenY 0)",
+  "fix": "oss-invisible/firefox_antidetect_patch@bc422d0e6ef4b5f9a16b587c45b0e8d97d668059",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50678417696",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthWindowGeometry.AClampedPopupAt125IsClampedAsMozillaClampsIt",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a popup clamped at the edge at 125% sat one pixel too low (top 422, screenY 338) because the clamp read the sized window; Mozilla clamps the window as asked, 599 desktop pixels tall, so the top is 421 (screenY 337)",
+  "fix": "oss-invisible/firefox_antidetect_patch@bc422d0e6ef4b5f9a16b587c45b0e8d97d668059",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50678417696",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "gtest:StealthWindowGeometry.TheCutOfAWideRequestAt150TruncatesTheWorkAreaAsMozillaDoes",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the content of a popup wider than the work area at 150% was cut to the work area rounded to whole CSS pixels (window 2561 device pixels, outerWidth 1707); Mozilla cuts to the work area over the scale, truncated (nsWindowWatcher.cpp:2377-2382, 2399-2407), so 2559 and 1706",
+  "fix": "oss-invisible/firefox_antidetect_patch@bc422d0e6ef4b5f9a16b587c45b0e8d97d668059",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50678417696",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_regressions_rounds.py::test_the_prove_jobs_check_out_the_history_without_blobs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the proofs of the regression rows checked out the whole history of the 5.7 GB series with every blob (463 s of regressions-prove-linux, run 50660613081), where the commits and trees with the blobs on demand give the same worktrees of the parents",
+  "fix": "oss-invisible/firefox_antidetect_patch@70bc015f49f5e857a21524a4db26270164e22f8a",
+  "pr": "oss-invisible/firefox_antidetect_patch#148",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_floors_judge.py::test_titles_and_floors_are_the_same_before_and_after_the_move",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the floors judge of the plan's own tests materialized main's tree and ran its test_ci.py as a step of the job tree, after the rest of it (364 s of its 15 minutes); a move to jobs of their own must keep the judge, its five arguments, its inputs and every other step of tree",
+  "fix": "oss-invisible/firefox_antidetect_patch@70bc015f49f5e857a21524a4db26270164e22f8a",
+  "pr": "oss-invisible/firefox_antidetect_patch#148",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_floors_judge.py::test_main_titles_start_with_tree_and_read_no_closed_directory",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the titles of main's test_ci.py are written by a job that must start with tree (a tree that waits for it gains nothing) and be the step it was: same runner, Python and wheelhouse, no closed directory, no secret",
+  "fix": "oss-invisible/firefox_antidetect_patch@70bc015f49f5e857a21524a4db26270164e22f8a",
+  "pr": "oss-invisible/firefox_antidetect_patch#148",
+  "added": "2026-12-20"
+ },
+ {
+  "test": "tools/tests/test_series_yml_core_is_derived.py::test_the_round_reads_the_set_of_the_series_when_it_has_one",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a series round read inputs.core_ref (empty for a series round), so the rounds of the 77 read core 74.88.0 and rebuilds was red on the three removed prefs: the core step of checks.yml reads the pair of tools/round-set.json (step round) when the series has it",
+  "fix": "oss-invisible/firefox_antidetect_patch@a0e2af6e4e6b7f0f44d2f9ba7abafb08cf9e5422",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "tools/tests/test_series_yml_core_is_derived.py::test_a_workflow_with_no_step_for_the_round_set_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a checks.yml with no step round (the wrapper and the core read the workflow inputs) is refused: the round reads the set of the series",
+  "fix": "oss-invisible/firefox_antidetect_patch@a0e2af6e4e6b7f0f44d2f9ba7abafb08cf9e5422",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "gtest:StealthTunnelSpeculation.TheConnectToTheDoHServerCarriesTheProxyAuthorizationOfItsProxyInfoWhateverTransactionWritesIt",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the CONNECT to the DoH server through a proxy with credentials carried the Proxy-Authorization of its proxy info only when the head of the transaction that wrote it held the header: the request of the DoH server on the main thread (an nsHttpChannel behind an http proxy), a null transaction (DnsAndConnectSocket.cpp:730-741) and a speculative transaction wrote a CONNECT with none, the proxy answered 407, and the resolver retried without end (nsHostResolver.cpp:1414-1419); the header is now born in nsHttpConnection::MakeConnectString for every transaction, once, and never in the request inside the tunnel (nsHttpTransaction.cpp:271)",
+  "fix": "oss-invisible/firefox_antidetect_patch@749dad0e28cd048bcbda1d7d83dd281d4fd5df31",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50742701827",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheConnectOfATunnelOfTheSessionNamesTheHostAndThePortOfTheRecordTheConnectionInfoAdopted",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page over http:// behind an HTTP proxy, on an origin with an HTTPS record, was upgraded to https for the record (as a user at home is) but the CONNECT of the tunnel went to the port of the origin (38955, plain http), not to the host and the port of the record the connection info adopted (CloneAndAdoptHTTPSSVCRecord, nsHttpConnectionInfo.cpp:383-399; MakeConnectString used OriginPort()); the TLS failed, Page.goto gave SSL_ERROR_UNKNOWN and the page did not open (run 50700612533, network cells part 4)",
+  "fix": "oss-invisible/firefox_antidetect_patch@3194cf30726997064b6af861af6619989fdf806f",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50707408495",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "gtest:StealthWindowGeometry.TheFullscreenWindowAt150IsTheDeclaredDeviceScreenNowHandsOver",
+  "os": [
+   "linux"
+  ],
+  "why_os": "on Windows the suite exited without a report, because the run did not have STEALTHFOX_WINDOWS_VERSION, so the red on the old code could not be read there; the gate now gives the suite that variable on Windows (scale-D), and the row names Linux, where the red on the old code was read",
+  "defect": "the fullscreen window at 150% on a 2560x1440 screen was declared 2561x1440 (RoundedToInt of the CSS screen 1707x960 times the nominal scale 1.5); the device screen is 2560x1440, which the declaration now hands over (StealthDeclaredWindowDimensionsNow reads the declared device screen rect). Old code of the red run: source 48afe0e961b (e77/scale-d-red-on-old 27ef892450e, the two tests on top of it), series latitude/e77-scale-d-red-on-old b084c005acc8, which does not contain bc422d0e6ef4",
+  "fix": "oss-invisible/firefox_antidetect_patch@bc422d0e6ef4b5f9a16b587c45b0e8d97d668059",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50701999738",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "gtest:StealthTRRWarm.TheConfirmationOfAContextWhoseDoHAnswersWithAnyRcodeIsConfirmed",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the confirmation of a context whose DoH answers with a DNS rcode other than success (NXDOMAIN, SERVFAIL or another rcode, NODATA, NXDOMAIN with an extended error of hard failure) was not confirmed: StealthConfirmationStepAfter gave kNotConfirmed instead of kConfirmed for the reasons NXDOMAIN, RCODE_FAIL and NO_ANSWERS, so doh-none was written for a DoH that answered; a DNS answer of any rcode is an answer of the DoH, and only a mute DoH is not confirmed (TRR.cpp:680-691). Old code of the red run: source 25abbc6fd52 (old code plus only the new gtest), series latitude/e77-doh-confirm-nxdomain-red-on-old 6976ef7df1fd2b72f3e3c02a24636dcc6997dbb3; the 8 assertions of the gtest at TestStealthTRRWarm.cpp:944 fail on Linux and Windows",
+  "fix": "oss-invisible/firefox_antidetect_patch@3194cf30726997064b6af861af6619989fdf806f",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50718608156",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "tools/tests/test_every_gate_leg_has_the_time_it_was_measured_to_need.py::test_every_gate_leg_has_the_time_it_was_measured_to_need",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a gate leg measured near the 25 minutes of the default (unit.all.linux, e2e.doh, suite.windows.4 and more) had no timeout of its own and the candidate 16 cancelled it at the default: every leg of tools/gate-leg-durations.json now has the timeout ceil(longest x 1.3 / 5) x 5 in gate.yml",
+  "fix": "oss-invisible/firefox_antidetect_patch@ccbd5383f51932b6ffe74cce316fad37a0a8636b",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "node:juggler/tests/doh_tunnel_is_not_shared_between_credentials.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the connection info of the DoH server behind an authenticated HTTP proxy had the same isolation key as every other channel of the same proxy: nsHttpConnectionInfo::BuildHashKey carries the key but not Proxy-Authorization, so a connection info without the header and the DoH one (with it) shared one connection entry, and the CONNECT that NullHttpTransaction(ent->mConnInfo) writes came out of the first of them without Proxy-Authorization (the proxy answered 407, DoH never resolved); now the proxy info of the DoH server has an isolation key of its own (SessionRoute.js connectionIsolationKeyFor, forTheDoHServer), so no other connection info shares its entry; the pages' key is unchanged",
+  "fix": "oss-invisible/firefox_antidetect_patch@918e81e69b2a01c76fea81906c187ba859a32772",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
+ },
+ {
+  "test": "node:juggler/tests/the_proxy_info_of_a_channel_follows_the_channel.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the filter of the pingsender task (StealthPingsenderRoute.sys.mjs) built one proxy info for the page's proxy and gave it to every channel, so the DoH service channel of the task left without the Proxy-Authorization of its proxy: the proxy answered 407 and Mozilla's TRR-only round ran until the core closed the task after its grace (9.9 s in run 50817862772); now one function, proxyInfoForChannel(proxy, channel) in SessionRoute.js, holds the rule (a TRR service channel gets the proxy info of the DoH server, any other the page's), NetworkObserver.js and the task filter both use it, and the task builds both proxy infos before it registers the filter",
+  "fix": "oss-invisible/firefox_antidetect_patch@fa27a822d5c2a33795d3070737386e0d652afc81",
+  "pr": "oss-invisible/firefox_antidetect_patch#146",
+  "added": "2026-12-21"
  }
 ]

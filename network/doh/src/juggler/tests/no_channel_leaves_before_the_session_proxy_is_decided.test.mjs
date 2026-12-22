@@ -30,7 +30,7 @@ function load(file, scope, names) {
 // The road of a command, as the commands carry it: the forms all accepted, the exit with IPv4 and no IPv6, no UDP.
 const ROAD = {
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-  exit: { v4: true, v6: false, udp: 'none' },
+  exit: { v4: true, v6: null, udp: 'none' },
 };
 
 const Cr = { NS_BINDING_ABORTED: 0x804b0002, NS_ERROR_FAILURE: 0x80004005 };
@@ -62,10 +62,12 @@ const newProxyInfoFor = proxy => {
     throw new Error('NS_ERROR_NOT_IMPLEMENTED');
   return { proxyInfoOf: proxy.host };
 };
+// The rule that picks the proxy info of a channel (SessionRoute.proxyInfoForChannel): no DoH channel here, so the one of a page.
+const proxyInfoForChannel = proxy => newProxyInfoFor(proxy);
 const proxyForHost = (record, host) =>
   !record || record.bypass.some(suffix => host.endsWith(suffix)) ? null : record;
 
-const modules = { Helper, newProxyInfoFor, proxyForHost, deriveRoad() {}, GoneContexts: { recordFor: () => null, entries: () => [] } };
+const modules = { Helper, newProxyInfoFor, proxyInfoForChannel, proxyForHost, deriveRoad() {}, GoneContexts: { recordFor: () => null, entries: () => [] } };
 
 const { TargetRegistry } = load('TargetRegistry.js', {
   Ci, Cc: {}, Components: { results: Cr },

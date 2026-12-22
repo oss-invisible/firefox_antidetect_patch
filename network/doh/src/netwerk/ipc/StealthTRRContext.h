@@ -104,6 +104,15 @@ OriginAttributes StealthTRRConnectionAttributes(
     nsIChannel* aChannel, const OriginAttributes& aUpstream);
 
 /**
+ * The guard of TRRServiceChannel::Connect, the point where the channel is about to start its transaction and has finished its connection
+ * info: whether the channel only warms the connection of its context (StealthWarmTheDoHOfAContext, netwerk/dns/StealthTRRWarm.h, which
+ * marks it). A marked channel asks the connection manager for a speculative connection with aConnInfo and aCaps, the key and the flags
+ * the transaction of the channel would have connected with, and the caller ends the channel with no transaction. An unmarked channel
+ * (every channel of a lookup) is left to Mozilla's code: false, nothing done. The channel's thread. Defined in netwerk/dns/StealthTRRWarm.cpp.
+ */
+bool StealthTRRWarmConnect(nsIChannel* aChannel, nsHttpConnectionInfo* aConnInfo, uint32_t aCaps);
+
+/**
  * The context of a proxy lookup (ProxyConfigLookup::Create), without a parameter of Mozilla's signatures. The same
  * course as the load info of StealthDocumentChannel.h, one slot for the context of the DoH request that caused the
  * lookup (main thread only):
@@ -219,6 +228,19 @@ bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, uint32_t aUserContextId,
 bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, nsILoadInfo* aLoadInfo);
 
 /**
+ * Whether the container aUserContextId was removed: ContextualIdentityService
+ * emitted "contextual-identity-deleted" for it (StealthSessionClosedObserve,
+ * netwerk/dns/StealthSessionResolver.h, hears it). The ids of the service only
+ * grow, so a removed id is removed for good. The default context (0) is never
+ * removed. Only one thing reads it: the lookup of a removed container is not
+ * retried (StealthSessionRetryTRR). A DoH request of the container starts, and
+ * a proxy answer that arrives after the event connects, as they do in the
+ * retail browser when a tab closes: nothing that is out is cut. Defined in
+ * netwerk/dns/StealthSessionResolver.cpp. Any thread.
+ */
+bool StealthContextIsClosed(uint32_t aUserContextId);
+
+/**
  * A DoH request exists only because a context has a proxy, so a proxy answer
  * that leaves it DIRECT is never a road for it: no proxy info at all (the
  * filter of the session found no proxy for the channel, e.g. its context left
@@ -321,8 +343,9 @@ bool StealthChannelOnProxyAnswer(ChannelT* aChannel, nsresult aStatus,
  * request mode of the channel) is the one StealthLookupGoesToSessionDoH says
  * goes to the session's DoH: the caller returns ORIGIN. False for a channel
  * with no proxy (Mozilla gives ORIGIN there), for a plain-text request behind
- * an HTTP or an HTTPS proxy that is not a tunnel, and for a lookup that stays native: Mozilla's code
- * goes on. aConnInfo is the connection info of the channel
+ * an HTTP or an HTTPS proxy that is not a tunnel, for a lookup that stays native: Mozilla's code
+ * goes on, and for a road whose DoH did not answer (the token doh-none, StealthRoute::mBrowserResolvesTheOrigin false): the proxy is told the name and the
+ * strategy stays Mozilla's PROXY, as the retail browser behind a proxy that gets the name. aConnInfo is the connection info of the channel
  * (HttpBaseChannel::mConnectionInfo), null before BeginConnect has made it.
  * Defined in netwerk/protocol/http/StealthConnectTarget.cpp. Main thread.
  */

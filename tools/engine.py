@@ -359,11 +359,27 @@ def known_folders(plan: dict) -> set:
     return set(layout.FEATURES.values()) | set(existing_folders()) | set(plan)
 
 
+def upstream_added_lines(backports: set) -> dict:
+    """{path: set of the added lines of the stored upstream diff of the file}, for the files of the backports of a Mozilla commit
+    (BACKPORT.json `files.<path>.diff`, the diff backport-01 compares hooks.patch with): the lines that are the backport's in a file
+    that a folder of ours has lines of too (tools/split.py)."""
+    found = {}
+    for folder in sorted(backports):
+        files = json.loads((ROOT / folder / BACKPORT).read_text(encoding="utf-8")).get("files")
+        for path, entry in (files if isinstance(files, dict) else {}).items():
+            stored = ROOT / folder / entry["diff"] if isinstance(entry, dict) and entry.get("diff") else None
+            if stored is not None and stored.is_file():
+                section = file_section(stored.read_bytes(), path).decode("utf-8", errors="replace")
+                found[path] = {line for block in split.parse_blocks(section) for line in block.new}
+    return found
+
+
 def owners(source: Path, base: str, head: str, declared: dict | None = None):
     """-> (plan, by_file, split_plan). plan: folder -> {"modified": [paths], "added": [(path, mode)]}. A file of ours belongs to the folder that
     holds it under src/ (layout.own_file_folder); `declared` (`export --own`) places the files that no folder holds yet. A modified Mozilla
-    file goes to every folder that owns lines of it (tools/split.py: the folder its marker names); a file of category backport, or one git
-    calls binary, goes whole to the folder of its inventory feature. `by_file` is the inventory by file, `split_plan` is split.make_plan's.
+    file goes to every folder that owns lines of it (tools/split.py: the folder its marker names); a file git calls binary, or of category
+    backport with no marked line of ours, goes whole to the folder of its inventory feature (a backport file with a marked line of ours is
+    split: the upstream lines to the backport, the marked ones to their folders). `by_file` is the inventory by file, `split_plan` is split.make_plan's.
     A line no folder owns stops the export with the failure of each."""
     by_file = records_by_file(inventory_records())
     plan = defaultdict(lambda: {"modified": [], "added": []})
@@ -414,7 +430,7 @@ def owners(source: Path, base: str, head: str, declared: dict | None = None):
             "the export writes the file under that folder's src/ and it is owned from then on" % "/".join(layout.GROUP_ORDER), R_SERIES),
             command("export", "--source", "<source>", "--head", head, *[part for p in unowned for part in ("--own", "%s=<folder>" % p)])))
     backports = {f for f in existing_folders() if (ROOT / f / BACKPORT).exists()}
-    split_plan = split.make_plan(source, base, head, modified, known_folders(plan), backports)
+    split_plan = split.make_plan(source, base, head, modified, known_folders(plan), backports, upstream_added_lines(backports))
     reds = [p for owned in split_plan.values() if not isinstance(owned, str) for p in owned.problems]
     if reds:
         raise SystemExit(halt("\n".join(str(p) for p in reds), again))
@@ -458,14 +474,17 @@ def new_budgets(diffs: dict, records: dict, say=print) -> tuple:
     """The budget entries the hooks.patch files need and the budgets do not have yet: (hook, removed), each {"<file>|<folder>": count}.
     `diffs` is {"<file>|<folder>": file_diffs entry}. A (file, folder) the series patches for the first time gets its entry at the counted
     value (hook budget: our lines; removed budget: Mozilla's lines it loses, only when there are some). An entry keeps its value
-    (`shrink-budget` lowers it, a raise is a row in tools/hook-budget-raises.json), and upstream code (category backport) has none.
+    (`shrink-budget` lowers it, a raise is a row in tools/hook-budget-raises.json), and upstream code (category backport) has none: the
+    category is the record's of that (file, folder), so a folder with a BACKPORT.json gets no key for the upstream lines of a file whose
+    lines of ours another folder holds. `records` is {"<file>|<folder>": inventory record}.
     A budget still keyed by file (before the split of a file by folder) is converted once, for the files some hooks.patch carries: each of the
     file's keys is at its counted value, no slack is kept, and `say` prints, per file, the slack that goes (the old ceiling minus the sum of the new counts, when above 0)."""
     hook = json.loads(BUDGET.read_text(encoding="utf-8"))
     removed = json.loads(REMOVED_BUDGET.read_text(encoding="utf-8"))
     for table, field, label in ((hook, "added", "hook"), (removed, "removed", "removed")):
         for path in sorted(k for k in table if KEY_SEP not in k and any(key_file(d) == k for d in diffs)):
-            counts = {k: d[field] for k, d in sorted(diffs.items()) if key_file(k) == path and (d[field] or field == "added")}
+            counts = {k: d[field] for k, d in sorted(diffs.items())
+                      if key_file(k) == path and (d[field] or field == "added") and records.get(k, {}).get("category") != "backport"}
             old = table.pop(path)
             if old > sum(counts.values()):
                 say("budget slack removed, %s budget of %s: %d, the ceilings are now the counts %s (sum %d)"
@@ -473,7 +492,7 @@ def new_budgets(diffs: dict, records: dict, say=print) -> tuple:
                        sum(counts.values())))
             table.update(counts)
     for key, diff in sorted(diffs.items()):
-        if records.get(key_file(key), {}).get("category") == "backport":
+        if records.get(key, {}).get("category") == "backport":
             continue
         if key not in hook:
             hook[key] = diff["added"]
@@ -565,7 +584,9 @@ def inventory_after(old: list, modified: dict, diffs: dict, patches: dict, say=p
             say("inventory: the record of %s moved from %s to %s (its markers name %s)" % (path, record_folder(r) or r["feature"], target, target))
             fresh[(path, target)], carried[id(r)] = record, record
         for f in uncovered:
-            fresh[(path, f)] = derived_record(path, f, diffs[(path, f)], category, feature_of_folder(f, old), patches[f])
+            # a folder that has no BACKPORT.json holds lines of ours in the upstream file (tools/split.py), never upstream code
+            own_category = "other" if category == "backport" and not (ROOT / f / BACKPORT).exists() else category
+            fresh[(path, f)] = derived_record(path, f, diffs[(path, f)], own_category, feature_of_folder(f, old), patches[f])
             born[path].append((f, fresh[(path, f)]))
     out, last = [], {}
     for r in old:
@@ -669,7 +690,8 @@ def export(source: Path, base: str, head: str, declared: dict | None = None) -> 
             feature_md = ROOT / folder / "FEATURE.md"
             if not feature_md.exists():
                 feature_md.write_text(describe(folder, manifest), encoding="utf-8", newline="\n")
-        hook_budget, removed_budget = new_budgets({budget_key(p, f): d for (p, f), d in diffs.items()}, {r["file"]: r for r in inventory})
+        hook_budget, removed_budget = new_budgets({budget_key(p, f): d for (p, f), d in diffs.items()},
+                                                  {budget_key(r["file"], record_folder(r)): r for r in inventory})
         write_json(BUDGET, hook_budget)
         write_json(REMOVED_BUDGET, removed_budget)
         (ROOT / "SERIES").write_text("\n".join(series) + "\n", encoding="utf-8", newline="\n")

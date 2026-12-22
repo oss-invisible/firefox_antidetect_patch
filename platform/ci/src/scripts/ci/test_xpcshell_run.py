@@ -64,7 +64,7 @@ need(os.path.normcase(os.path.normpath(os.path.dirname(evals.get("_TEST_FILE", [
 cap = os.environ.get("FAKE_CAPTURE")
 if cap:
     with open(cap, "w", encoding="utf-8") as h:
-        json.dump({"args": args, "evals": evals, "prefs": open(prefs, encoding="utf-8").read() if os.path.isfile(prefs) else "",
+        json.dump({"args": args, "evals": evals, "cwd_files": sorted(os.listdir(os.getcwd())), "prefs": open(prefs, encoding="utf-8").read() if os.path.isfile(prefs) else "",
                    "env": {k: os.environ.get(k) for k in ("MOZ_DISABLE_NONLOCAL_CONNECTIONS", "MOZ_DISABLE_CONTENT_SANDBOX", "XPCSHELL_TEST_PROFILE_DIR", "EXTRA_FROM_MANIFEST")},
                    "problems": problems}, h)
 if problems:
@@ -566,6 +566,13 @@ def cases() -> list:
         add("collect_crash_evidence: a minidump alone is a crash whatever the exit code, found in a subfolder, an unreadable .extra is reported and not raised; no dump and exit 0 is no crash",
             got is not None and got["dumps"] == ["x.dmp"] and "unreadable" in got["extras"][0]["error"] and x.collect_crash_evidence(Path(tmp_name) / "none", 0, target) is None)
 
+    def refused(name):
+        try:
+            x.support_files({"support-files": [name]})
+        except ValueError:
+            return True
+        return False
+
     # the manifest
     entry = x.manifest_entry(TOML, "test_declared.js")
     other = x.manifest_entry(TOML, "test_not_in_the_manifest.js")
@@ -577,8 +584,8 @@ def cases() -> list:
     declared = x.load_list(x.LIST)
     lock = x.load_lock(x.LOCK)
     folders = {Path(f).parent.as_posix() for f in declared["files"]}
-    add("the declared list has our eight xpcshell tests of the line and the minimum is their fourteen tasks (the launch counter's four, the branding chrome registry's three, the api keys' two and its observer's one, the hash completer's one, the hybrid xrays option's run_test, the generate mode's one, and the speculative connection's one)",
-        len(declared["files"]) == 8 and declared["min_tests"] == 14 and all(Path(f).name.startswith("test_stealth_") for f in declared["files"]))
+    add("the declared list has our nine xpcshell tests of the line and the minimum is their eighteen tasks (the launch counter's four, the branding chrome registry's three, the api keys' two and its observer's one, the hash completer's one, the hybrid xrays option's run_test, the generate mode's one, the speculative connection's one, and the timings behind a tunnel of the session's four)",
+        len(declared["files"]) == 9 and declared["min_tests"] == 18 and all(Path(f).name.startswith("test_stealth_") for f in declared["files"]))
     # every xpcshell test that a HOOKS.json names (`"test": "xpcshell:<path>#<test>"`, read by tools/hook_tests_judge.py of main) has its file in the list
     hook_tests = ["chrome/test/unit/test_stealth_branding_chrome_registry.js#test_chrome_registry_serves_the_declared_branding_jar",
                   "js/xpconnect/tests/unit/test_stealth_hybrid_xrays_options.js#run_test",
@@ -594,6 +601,8 @@ def cases() -> list:
     add("the lock has the head file and the manifest of js/xpconnect/tests/unit (the hybrid xrays test is listed there by Mozilla's manifest, which has no section of ours), and the urlformatter's head file but not its manifest (our xpcshell-stealth.toml lists both tests there)",
         "js/xpconnect/tests/unit/head.js" in lock["files"] and "js/xpconnect/tests/unit/xpcshell.toml" in lock["files"]
         and "toolkit/components/urlformatter/tests/unit/head_urlformatter.js" in lock["files"] and "toolkit/components/urlformatter/tests/unit/xpcshell.toml" not in lock["files"])
+    add("the lock has the head file and the support file that our xpcshell-stealth.toml names for the timings behind a tunnel (head_channels.js and client-cert.p12 of netwerk/test/unit, Mozilla's, locked with their sha256)",
+        "netwerk/test/unit/head_channels.js" in lock["files"] and "netwerk/test/unit/client-cert.p12" in lock["files"])
     add("the lock holds blobs of one tag only, no moz.build and no folder", not any(p_.endswith("moz.build") or p_.endswith("/tests") for p_ in lock["files"]))
     raw = x.LOCK.read_bytes() + x.LIST.read_bytes() + (HERE / "xpcshell_run.py").read_bytes()
     add("LF only in the script, the list and the lock", b"\r" not in raw)
@@ -813,6 +822,40 @@ def cases() -> list:
         add("layout ours: a head file that is neither beside the test nor in the support folder is the file's red, said by name",
             code == 1 and any("head_missing.js" in e for e in result["files"][0]["errors"]))
 
+    # the support-files of a manifest of ours (xpcshell-stealth.toml: client-cert.p12 for the TLS server of the timings test): Mozilla's are locked and fetched like the
+    # head files and staged beside the test, where do_get_file reads them; ours (beside the test in the series) are staged from the series and not locked
+    SUPPORT_TOML = '[DEFAULT]\nhead = "head_x.js"\n\n["test_declared.js"]\nsupport-files = ["data.bin", "ours.dat"]\n'
+    tmp, t = tree({"test_declared.js": PASSING}, minimum=2)
+    with tmp:
+        unit = t.series / "grp" / "fold" / "src" / "dir" / "unit"
+        (unit / "xpcshell-stealth.toml").write_text(SUPPORT_TOML, encoding="utf-8")
+        (unit / "ours.dat").write_bytes(b"ours\r\n")
+        (t.support / "dir/unit/data.bin").write_bytes(bytes(range(256)))
+        locked_ = json.loads(t.lock.read_text(encoding="utf-8"))
+        locked_["files"]["dir/unit/data.bin"] = hashlib.sha256(bytes(range(256))).hexdigest()
+        t.lock.write_text(json.dumps(locked_), encoding="utf-8")
+        cap = Path(tmp.name) / "capture-support.json"
+        code, result, _, _ = t.run(capture=cap)
+        seen = json.loads(cap.read_text(encoding="utf-8")) if cap.is_file() else {"cwd_files": [], "problems": ["no capture"]}
+        add("layout ours: the support-files of the manifest are staged beside the test (the working directory of the shell): Mozilla's from the support folder, ours from the series, bytes unchanged",
+            code == 0 and result["verdict"] == "green" and {"data.bin", "ours.dat", "test_declared.js"} <= set(seen["cwd_files"]) and seen["problems"] == [])
+    tmp, t = tree({"test_declared.js": PASSING}, minimum=2)
+    with tmp:
+        unit = t.series / "grp" / "fold" / "src" / "dir" / "unit"
+        (unit / "xpcshell-stealth.toml").write_text(SUPPORT_TOML, encoding="utf-8")
+        (unit / "ours.dat").write_bytes(b"ours")
+        code, result, _, _ = t.run()
+        add("layout ours: a support-file that is neither beside the test nor in the support folder is the file's red, said by name (the lock lacks it)",
+            code == 1 and any("data.bin" in e and "support file" in e for e in result["files"][0]["errors"]))
+    tmp, t = tree({"test_declared.js": PASSING}, minimum=2)
+    with tmp:
+        unit = t.series / "grp" / "fold" / "src" / "dir" / "unit"
+        (unit / "xpcshell-stealth.toml").write_text(SUPPORT_TOML.replace('"data.bin", "ours.dat"', '"data/*.bin"'), encoding="utf-8")
+        code, result, _, _ = t.run()
+        add("layout ours: a support-file that is a glob or leaves the folder is refused with its name, never staged half",
+            code == 1 and any("data/*.bin" in e and "plain file name" in e for e in result["files"][0]["errors"])
+            and all(refused(n) for n in ("../x.p12", "!/x.p12", "/x.p12", "a\\\\b")) and x.support_files({"support-files": ["a.p12", "b.txt"]}) == ["a.p12", "b.txt"])
+
     # the lock, from a real git repository with a tag, for both layouts
     def git_repo(files):
         tmp_ = tempfile.TemporaryDirectory()
@@ -827,6 +870,7 @@ def cases() -> list:
         return tmp_, str(repo)
 
     base_files = {
+        "dir/unit/data.bin": "// a support file\n",
         "testing/xpcshell/head.js": "// h\n", "testing/modules/Assert.sys.mjs": "// a\n", "toolkit/modules/tests/modules/PromiseTestUtils.sys.mjs": "// b\n",
         "tools/code-coverage/PerTestCoverageUtils.sys.mjs": "// c\n", "netwerk/test/httpserver/httpd.sys.mjs": "// d\n",
         "testing/profiles/profiles.json": json.dumps({"xpcshell": ["base"]}), "testing/profiles/base/user.js": "// u\n",
@@ -843,6 +887,11 @@ def cases() -> list:
             mine = x.lock_files(repo, "T1", [("dir/unit", "test_declared.js", entry, ours_dir)])
             add("lock, layout ours: the head file of Mozilla's that the manifest of ours names is locked, the head file of ours (beside the test in the series) is not, and the folder's xpcshell.toml is not needed",
                 "dir/unit/head_x.js" in mine and "dir/unit/head_ours.js" not in mine and "dir/unit/xpcshell.toml" not in mine and x.HARNESS in mine)
+            (Path(ours_dir) / "ours.dat").write_text("ours\n", encoding="utf-8")
+            with_support = x.lock_files(repo, "T1", [("dir/unit", "test_declared.js", {"head": "head_x.js", "support-files": ["data.bin", "ours.dat"]}, ours_dir)])
+            add("lock, layout ours: the support-file of Mozilla's that the manifest of ours names is locked, the one of ours (beside the test in the series) is not",
+                "dir/unit/data.bin" in with_support and "dir/unit/ours.dat" not in with_support and "dir/unit/head_x.js" in with_support)
+            add("lock, layout Mozilla: the support-files of Mozilla's own manifest are not locked (its tests run as they do today)", "dir/unit/data.bin" not in moz)
 
     # --- prefs: every preference of the engine, two engines compared with zero differences allowed
     def dump(default=None, user=None, meta=None):

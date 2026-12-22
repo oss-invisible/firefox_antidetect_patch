@@ -5,8 +5,8 @@
 /* STEALTH-HOOK(fingerprint/webrtc/declared-network)
  *
  * The first observation of an exit (StealthExitReflex.h keeps what is observed). The IPv6 host address of a PeerConnection is
- * the IPv6 address a STUN binding answered on its exit, and the first PeerConnection has to find it already there: the ICE
- * context reads the deposit before it gathers. So the engine asks once per exit, when the exit is decided (Juggler:
+ * NOT read from what a binding answered: it is the address its road carries, born once in the core's measurement of the exit
+ * (net::StealthContextIPv6Of, StealthExitReflex.cpp). The engine still asks once per exit, when the exit is decided (Juggler:
  * Browser.setBrowserProxy, Browser.setNoBrowserProxy, Browser.setContextProxy), and the command answers after the answer or
  * the end of the wait, so that no page starts before.
  *
@@ -27,12 +27,8 @@
  * whenever it comes, but the command that decided the exit answers when the client makes its fifth transmit toward a server, which is
  * the end of its first four waits: an event of the client, so it follows the schedule of nICEr's registry by itself. The parent also
  * settles its promise false after the limit of the client (a guard) if the process that observes never answers: a socket process that
- * does not start or dies. A PeerConnection that starts before the answer gathers on IPv4 alone, and the ICE guard writes that in the
- * log (StealthExitReflex.cpp). That is an OPEN DEFECT, not a declared difference: no cell of the lab measures it against retail.
- * The design that removes it at birth comes later.
- * A binding that fails leaves that exit without an observed address: its PeerConnections gather on IPv4 alone. That is an OPEN
- * DEFECT too, not a declared difference. On an exit with IPv6 that carries no UDP, the cells direct-cli46u and e1e-permission-no-udp of
- * the wrapper's matrix measure it against retail. To close it: observe the IPv6 address of the exit without UDP (STUN over TCP).
+ * does not start or dies. A PeerConnection that starts before the answer, or on an exit whose binding failed or that carries no UDP,
+ * has the IPv6 host address of its road all the same: no part of the host address waits for, or depends on, this observation.
  */
 
 #ifndef mozilla_StealthExitStun_h

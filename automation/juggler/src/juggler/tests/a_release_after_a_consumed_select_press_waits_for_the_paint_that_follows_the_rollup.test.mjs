@@ -22,6 +22,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { settle } from './_turns.mjs';
 import { StrokeBirth } from '../StrokeBirth.js';
+import { withArrival } from './_arrival.mjs';
 
 const JUGGLER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = fs.readFileSync(path.join(JUGGLER, 'protocol/PageHandler.js'), 'utf8');
@@ -59,7 +60,7 @@ function handler(code, {dropdownOpen, consumed}) {
   const state = {lastTransactionId: 10};
   const ids = [7, 8, 9];
   const names = ['_dispatchMouseEvent', '_sendMouseEvent', '_keepOwnEventId', '_disposeDragGestureWatcher',
-    '_watchPopupOpenedByPress', '_dropPopupWatch', '_waitForPopupOfPress', '_beginPress', '_pressAckOf',
+    '_watchPopupOpenedByPress', '_dropPopupWatch', '_waitForPopupOfPress', '_pressOnArrival', '_endPress', '_watchRollupOfPress', '_pressAckOf',
     '_holdReleaseForItsPress', '_awaitBounded'];
   const methods = names.map(name => methodText(code, name)).join(',\n');
   const make = new Function('EventWatcher', '_stealthfoxHumanize', 'setTimeout', 'clearTimeout', 'dump', 'tracePageHandler',
@@ -95,7 +96,7 @@ function handler(code, {dropdownOpen, consumed}) {
     _isDragging: false,
     _popupOfPress: null,
     _popupWatch: null,
-    _pressHandled: null,
+    _lastPress: null,
     _rollupPaint: null,
     _pendingEventWatchers: [],
     _pageEventSink: {},
@@ -121,6 +122,7 @@ function handler(code, {dropdownOpen, consumed}) {
       try { return await object._dispatchMouseEvent(options, null, ticket); } finally { ticket.release(); }
     })();
   };
+  withArrival(object);
   return {h: object, sent, log, timers, win, document, state, command};
 }
 

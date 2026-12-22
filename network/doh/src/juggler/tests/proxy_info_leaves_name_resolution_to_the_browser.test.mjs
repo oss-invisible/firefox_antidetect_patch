@@ -55,7 +55,7 @@ const { roadEntry } = loadTrrPrefs();
 // false and IPv6 only when `v6` is true or it has no IPv4; the UDP of the exit is `whole` where the core said coherent.
 const roadOf = (udp, { forms, v4, v6 } = {}) => ({
   forms: { name: 'accepted', address: 'accepted', port_80: 'accepted', ...forms },
-  exit: { v4: v4 !== false, v6: v6 === true || v4 === false, udp: udp === 'coherent' ? 'whole' : 'none' },
+  exit: { v4: v4 !== false, v6: v6 === true || v4 === false ? '2001:db8::1' : null, udp: udp === 'coherent' ? 'whole' : 'none' },
 });
 
 // SessionRoute.js on a proxy service that records every proxy info it builds, with the engine; `service.asked` is what Juggler asked it.

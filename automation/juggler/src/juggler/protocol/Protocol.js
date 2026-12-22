@@ -61,8 +61,11 @@ browserTypes.DownloadOptions = {
 //   `forms`: whether the proxy carries a tunnel to a name (`name`), to an address of either family (`address`), to port 80 (`port_80`).
 //   `unmeasured` counts as not accepted. A proxy whose forms are all not accepted (the core could not measure the exit) is a valid
 //   road: nothing was measured on it, and the engine sends the NAME to the proxy, as the retail Firefox does. Only a road with no
-//   family (`exit.v4` and `exit.v6` both false) is refused.
-//   `exit`: the families of the exit, and whether its UDP is the one of its TCP (`whole`) or none.
+//   family (`exit.v4` false and `exit.v6` null) is refused.
+//   `exit`: the families of the exit, and whether its UDP is the one of its TCP (`whole`) or none. `v4` says whether the exit has
+//   IPv4. `v6` is the IPv6 address of the exit, as text, or null when the exit has no IPv6: the core measures it once, and the
+//   engine takes the IPv6 host address of a PeerConnection from it (the roads pref carries it as `v6:<address>`). It is an IPv6
+//   address that is not the unspecified one, the loopback nor an IPv4-mapped one; any other value is refused.
 // For no proxy it is the direct road of the home line: the forms all `accepted`, the families and the UDP of the home.
 browserTypes.Road = {
   forms: {
@@ -72,7 +75,7 @@ browserTypes.Road = {
   },
   exit: {
     v4: t.Boolean,
-    v6: t.Boolean,
+    v6: t.Nullable(t.String),
     udp: t.Enum(['whole', 'none']),
   },
 };
@@ -394,6 +397,19 @@ const Browser = {
       params: {
         browserContextId: t.Optional(t.String),
         timezoneId: t.Nullable(t.String),
+      }
+    },
+    // INTERNAL: sent by invisible_core, never exposed by a client library. The values of the persona that change while the
+    // browser runs (PersonaLive.js). `prefs` is an object of name and value: its names are checked against a closed list
+    // there, because a scheme here cannot describe a map.
+    'applyPersonaLive': {
+      params: {
+        contexts: t.Array({
+          browserContextId: t.Optional(t.String),
+          timezoneId: t.Optional(t.String),
+          locale: t.Optional(t.String),
+        }),
+        prefs: t.Any,
       }
     },
     'setDownloadOptions': {

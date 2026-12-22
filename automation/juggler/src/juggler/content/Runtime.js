@@ -761,6 +761,11 @@ class ExecutionContext {
     this._jsonStringifyObject = null;
   }
 
+  // The global this context runs in: the page's window for the main world, a sandbox for every other.
+  contextGlobal() {
+    return this._contextGlobal;
+  }
+
   // The debuggee of the serialization, resolved at first use. In the workers there is
   // no factory and we fall back on the global of the context, which there is the only
   // one that exists.

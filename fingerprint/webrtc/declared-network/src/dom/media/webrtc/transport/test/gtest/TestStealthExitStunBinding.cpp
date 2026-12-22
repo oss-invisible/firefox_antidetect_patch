@@ -24,7 +24,8 @@
 //   the guard        the last resort of the parent ends the wait with false, and a late answer breaks nothing;
 //   no IPv6 answer   an address that is not IPv6 is not an observation of the IPv6 address of the exit;
 //   a real gathering  the srflx candidate of a real ICE gathering (nICEr's own callback of the end of the binding) keeps the IPv6 address
-//                    its server answered for the exit of its PeerConnection, and the next gathering has it as its host address.
+//                    its server answered for the exit of its PeerConnection; the host address of the next gathering stays the one
+//                    the road of its context carries.
 // Red on the old code: nothing asked the server, the deposit stayed empty, and the command waited for the end of the client; and the
 // callback of the srflx candidate copied the mapped address without keeping it, so the deposit stayed the address it had.
 
@@ -363,11 +364,14 @@ struct PrefSaved {
 };
 
 // The browser context of a PeerConnection with no proxy of its own (the default one, id 0) has IPv6 on its exit: its entry in
-// network.trr.stealth.roads has the token v6 (netwerk/base/StealthExitFamily.h), whatever the launch says.
+// network.trr.stealth.roads has the token v6:<address> (netwerk/base/StealthExitFamily.h), whatever the launch says, and that
+// address is the IPv6 host address of its PeerConnections.
 class ContextWithIPv6 {
  public:
-  ContextWithIPv6() {
-    EXPECT_EQ(NS_OK, Preferences::SetCString("network.trr.stealth.roads", "0=socks5,name,address,port80,v4,v6"_ns));
+  explicit ContextWithIPv6(const char* aAddress) {
+    nsAutoCString roads("0=socks5,name,address,port80,v4,v6:");
+    roads.Append(aAddress);
+    EXPECT_EQ(NS_OK, Preferences::SetCString("network.trr.stealth.roads", roads));
   }
 
  private:
@@ -671,28 +675,24 @@ TEST(StealthDeclaredNetwork, AnAnswerThatIsNotIPv6IsNotAnObservationOfTheIPv6Add
 
 // The hook of the srflx candidate (ice_candidate.cpp, nr_ice_srvrflx_stun_finished_cb), through the callback of nICEr itself: a real
 // gathering of a PeerConnection on a declared machine with IPv6, a STUN server on the IPv6 loopback that answers an IPv6 address that is
-// not the one the deposit has for the exit (as an exit whose address changed would). Without the wrap the mapped address is copied into
-// the candidate and nothing is kept: the deposit stays the old address and the next gathering has the old host address.
-TEST(StealthDeclaredNetwork, TheIPv6AddressTheBindingOfARealGatheringAnsweredIsTheExitsAndTheNextGatheringsHostAddress)
+// not the one the road of the context carries (as an exit whose address changed would). Without the wrap the mapped address is copied into
+// the candidate and nothing is kept: the deposit stays empty. The host IPv6 address of the gathering, and of the next one, is the road's
+// (StealthContextIPv6Of): what the binding observed is kept for the exit and is no host address.
+TEST(StealthDeclaredNetwork, TheIPv6AddressTheBindingOfARealGatheringAnsweredIsKeptForTheExitAndTheHostAddressStaysTheRoads)
 {
   FreshDeposit fresh;
-  ContextWithIPv6 context;
+  ContextWithIPv6 context(kExitV6Old);
   IceTcpOff tcpOff;
   StunServer server(1, Reply::MappedV6New);
   ASSERT_TRUE(server);
 
-  nr_transport_addr old;
-  ASSERT_EQ(0, nr_str_port_to_transport_addr(kExitV6Old, nullptr, 40000, IPPROTO_UDP, &old));
-  StealthExitReflexSet(StealthExitKeyDirect(), old);
   std::string ip;
-  ASSERT_TRUE(Reflex(StealthExitKeyDirect(), &ip));
-  ASSERT_EQ(kExitV6Old, ip);
+  ASSERT_FALSE(Reflex(StealthExitKeyDirect(), &ip)) << "the exit was observed before its binding was asked";
 
   {
     Collection first("stealth-exit-real-gathering");
     ASSERT_TRUE(first);
-    // The base of the srflx candidate: the host IPv6 address the exit had when the gathering started (a connection is on IPv6 only if
-    // the deposit has the exit's address, StealthExitReflex.cpp).
+    // The base of the srflx candidate: the host IPv6 address of the road of the context (StealthExitReflex.cpp), with nothing observed yet.
     ASSERT_EQ(0, first.Declare("v4=192.168.1.23;v6=1"));
     ASSERT_EQ(std::vector<std::string>{kExitV6Old}, first.HostV6()) << "no IPv6 base for the STUN server";
     ASSERT_TRUE(first.Gather(server.Port()));
@@ -703,11 +703,11 @@ TEST(StealthDeclaredNetwork, TheIPv6AddressTheBindingOfARealGatheringAnsweredIsT
     EXPECT_EQ(kExitV6New, ip) << "the srflx callback of nICEr did not keep the IPv6 address its server answered for the exit";
   }
 
-  // (b) The gathering that follows, on the same exit: its host IPv6 address is the one observed last.
+  // (b) The gathering that follows, on the same exit: its host IPv6 address is the one the road carries, not the one observed last.
   Collection next("stealth-exit-next-gathering");
   ASSERT_TRUE(next);
   ASSERT_EQ(0, next.Declare("v4=192.168.1.23;v6=1"));
-  EXPECT_EQ(std::vector<std::string>{kExitV6New}, next.HostV6()) << "the next gathering did not take the address observed last";
+  EXPECT_EQ(std::vector<std::string>{kExitV6Old}, next.HostV6()) << "the next gathering took the address observed last as its host address";
 }
 
 TEST(StealthDeclaredNetwork, ALoopbackServerIsRefusedAsItIsForICEAndNothingIsSentOrObserved)

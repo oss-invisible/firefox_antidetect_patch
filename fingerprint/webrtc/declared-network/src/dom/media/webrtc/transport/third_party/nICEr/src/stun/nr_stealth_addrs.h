@@ -24,7 +24,8 @@ struct nr_ice_ctx_;
 struct nr_transport_addr_;
 
 /* R1: the interface list, from STEALTHFOX_WEBRTC_NETWORK. With v6=1 it holds a placeholder for the IPv6 address, the
- * unspecified address `::`: nr_stealth_exit_addrs_guard gives it the address of the exit. */
+ * unspecified address `::`: nr_stealth_exit_addrs_guard gives it the address of the exit, or gives the address of its exit to a
+ * context whose road has IPv6 when the launch's list holds none. */
 int nr_stealth_declared_addrs(struct nr_local_addr_* addrs, int maxaddrs, int* count);
 
 /* R2: the default address of a family, with no route probe. Always answers (returns 1): *status is the status of
@@ -45,12 +46,13 @@ int nr_stealth_default_local_address_guard(struct nr_ice_ctx_* ctx, int ip_versi
                                            int addr_ct, struct nr_local_addr_* addrp, int* status);
 
 /* The IPv6 host address is the address of the exit, as on a retail Windows PC (where it is the public address of the
- * adapter). nr_ice_set_local_addresses, first statement: when the list holds the placeholder (an IPv6 entry with the
- * unspecified address), the guard makes the list the PeerConnection of `ctx` gathers on, before nICEr's filter judges it
- * (so the filter judges the true address): the placeholder is replaced by the address the engine observed on the exit of
- * that PeerConnection, or dropped when its browser context has no IPv6, its exit is blocked or unknown, or nothing was
- * observed on it. It then calls nr_ice_set_local_addresses on that list: *status is the answer and the guard returns 1.
- * Without the placeholder it returns 0 and touches nothing. */
+ * adapter). nr_ice_set_local_addresses, first statement: the guard makes the list the PeerConnection of `ctx` gathers on,
+ * before nICEr's filter judges it (so the filter judges the true address). The IPv6 entry is a fact of the road of the
+ * context of the PeerConnection: with IPv6 on that road the list has the address the engine observed on its exit, in the place
+ * of the placeholder or added after the IPv4 entries when the launch's list had no placeholder; without IPv6 on the road the
+ * list has none, and neither has it when the exit is blocked or unknown, or nothing was observed on it. The guard then calls
+ * nr_ice_set_local_addresses on that list: *status is the answer and the guard returns 1. When the list stays what it is
+ * it returns 0 and touches nothing; the call it makes itself returns 0 in every case. */
 int nr_stealth_exit_addrs_guard(struct nr_ice_ctx_* ctx, struct nr_local_addr_* addrs, int addr_ct, int* status);
 
 /* nr_ice_srvrflx_stun_finished_cb: the mapped address of a STUN binding answer, as the candidate `cand` (the callback's

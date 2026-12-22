@@ -229,6 +229,9 @@ void StealthTRRQueryReasons(DataMutex<RefPtr<TRRQuery>>& aQuery,
  * the record's TRRQuery and releases it before returning, in the order of
  * DoRetryTRR right after the hook: the resolver's queue lock, then the record's
  * TRRQuery lock. Any thread.
+ *
+ * A lookup of a container that was removed (StealthContextIsClosed) is never
+ * retried: the retry would send a DoH request for a container that is gone.
  */
 bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
                             const nsACString& aTrrServer,
@@ -237,6 +240,28 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
                             DataMutex<RefPtr<TRRQuery>>& aQuery,
                             nsresult aFirstAttemptStatus,
                             nsresult aChannelStatus);
+
+/**
+ * The hook of nsHostResolver::Init, its first statement: the observer of the
+ * containers that are removed is made and registered, the first time, for
+ * "contextual-identity-deleted" (the event ContextualIdentityService emits when
+ * Juggler removes a container: its subject is {wrappedJSObject:
+ * {userContextId, ...}}) and for "xpcom-shutdown".
+ *
+ * On the event for a container A (userContextId other than 0; the ids of
+ * ContextualIdentityService only grow, an id never comes back), on the main
+ * thread, A is marked removed (StealthContextIsClosed says true from then on,
+ * on every thread), so the lookup of A that fails is not retried
+ * (StealthSessionRetryTRR): that is what ends the retry without end of a DoH
+ * server that holds its queries.
+ * Nothing else is cancelled or closed, as in the retail browser when a
+ * container is removed (it closes no connection): a lookup, a DoH request, a
+ * proxy answer, a transaction or a connection goes to its end once, the
+ * keepalive requests of pagehide included, even when they start after the
+ * event, and the idle connections expire as they do there. Nothing is timed:
+ * the end of A is the event. Main thread.
+ */
+void StealthSessionClosedObserve();
 
 }  // namespace mozilla::net
 

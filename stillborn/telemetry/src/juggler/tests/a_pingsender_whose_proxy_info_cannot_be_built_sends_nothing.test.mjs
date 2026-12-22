@@ -5,8 +5,9 @@
 // proxy record. For a SOCKS record that proxy info is built by asking the engine (nsIJugglerExitReflex.nameGoesToTheProxy,
 // SessionRoute.js newProxyInfoFor). If the filter built it per channel and the engine could not answer (the service missing, or
 // throwing), the filter would throw: necko skips a filter that throws, and the ping would leave with no proxy at all.
-// So the proxy info is built ONCE in takeSessionRoute, before the filter is registered: a throw refuses the task (no filter, no
-// callbacks, no ping sent), and the filter only answers with that object, or with the default proxy info for a bypassed host.
+// So the two proxy infos of the record (the one of a page and the one of the DoH service channel: SessionRoute.proxyInfoForChannel
+// picks between them) are built ONCE in takeSessionRoute, before the filter is registered: a throw refuses the task (no filter, no
+// callbacks, no ping sent), and the filter only answers with those objects, or with the default proxy info for a bypassed host.
 //
 // This test runs the REAL text of the task, of StealthPingsenderRoute.sys.mjs, of StealthPingsender.sys.mjs, of SessionRoute.js
 // (newProxyInfoFor, proxyForHost, proxyAuthCallbacks) and of TrrPrefs.js (roadEntry) together, on stubs of the platform only: the
@@ -73,6 +74,7 @@ function world({ env, service, missing = false }) {
     Cr: {},
     Components: { Exception: class extends Error {} },
     Ci: {
+      nsIHttpChannelInternal: class {},
       nsIFile: 'nsIFile',
       nsIProtocolProxyService: 'nsIProtocolProxyService',
       nsIProtocolProxyChannelFilter: 'filter',
@@ -142,7 +144,7 @@ const PROXY = {
   type: 'socks', host: 'gw', port: 1080, bypass: ['localhost'],
   road: {
     forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
-    exit: { v4: true, v6: false, udp: 'none' },
+    exit: { v4: true, v6: null, udp: 'none' },
   },
 };
 const ENV = JSON.stringify({ proxy: PROXY, prefs: 'P/prefs.js' });
@@ -172,7 +174,7 @@ test('the engine service is missing: the task refuses, no filter, no ping', asyn
 });
 
 for (const answer of [true, false]) {
-  test(`the engine answers ${answer}: one proxy info, built once, answers every governed channel`, async () => {
+  test(`the engine answers ${answer}: two proxy infos, built once, answer every governed channel`, async () => {
     const service = exitReflexService({ answer: () => answer });
     const w = world({ env: ENV, service });
     await w.runTask(ENDPOINT);
@@ -180,9 +182,10 @@ for (const answer of [true, false]) {
     assert.equal(w.sent.length, 1, 'the ping reached the sender');
     assert.equal(w.filters.length, 1, 'one channel filter');
     assert.equal(w.filters[0][1], 0, 'at priority 0');
-    assert.equal(w.built.length, 1, 'one proxy info built');
-    assert.equal(service.asked.length, 1, 'the engine asked once');
+    assert.equal(w.built.length, 2, 'two proxy infos built: the one of a page and the one of the DoH service channel');
+    assert.equal(service.asked.length, 2, 'the engine asked once for each');
     assert.deepEqual(service.asked[0], ['socks5,name,address,port80,v4', false], 'for the entry of the record, as a page');
+    assert.deepEqual(service.asked[1], ['socks5,name,address,port80,v4', true], 'for the entry of the record, as the DoH server');
     assert.equal(w.built[0].args[FLAGS] & TRANSPARENT_PROXY_RESOLVES_HOST, answer ? TRANSPARENT_PROXY_RESOLVES_HOST : 0,
         'the name flag is the answer of the engine');
     assert.ok(w.callbacksFor(ENDPOINT), 'the callbacks of the road are taken');
@@ -200,7 +203,7 @@ for (const answer of [true, false]) {
     assert.equal(answers[1], answers[0], 'the same object on every call');
     assert.equal(answers[2], answers[0], 'the same object for another governed host');
     assert.equal(answers[3], defaultProxyInfo, 'a bypassed host gets the default proxy info');
-    assert.equal(w.built.length, 1, 'no proxy info built by the filter');
-    assert.equal(service.asked.length, 1, 'the engine is not asked per channel');
+    assert.equal(w.built.length, 2, 'no proxy info built by the filter');
+    assert.equal(service.asked.length, 2, 'the engine is not asked per channel');
   });
 }

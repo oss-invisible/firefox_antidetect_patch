@@ -30,8 +30,8 @@ of the source tree, never shipped. This script is the part of Mozilla's runner (
   prefs-summary  the verdicts and every difference of a prefs-out folder, as Markdown for the job's summary
   verify-asset  the published engine (`gh release download <tag>`, seal.json and the leg's archive) is the one the seal says: sha256 of the archive
   lock   (a person, on a machine that has the Mozilla tag in git) rewrite the lock: the files every test needs, and for each declared test the manifest of
-         Mozilla's folder and its head files, or, when a manifest of OURS lists the test (xpcshell-stealth.toml beside it in the series), the head files that
-         manifest names and that are not ours; each with its sha256, computed from the blobs of the tag
+         Mozilla's folder and its head files, or, when a manifest of OURS lists the test (xpcshell-stealth.toml beside it in the series), the head files and the
+         support-files (`do_get_file` reads them beside the test) that manifest names and that are not ours; each with its sha256, computed from the blobs of the tag
 
 The files of OURS (the tests) come from the series checkout: `<series>/<group>/<folder>/src/<path of the test in the tree>`. Mozilla's come from the
 lock. The layout the shell sees is the one of an objdir's `_tests/xpcshell/<folder>`: the test and the head files side by side, the working directory
@@ -660,6 +660,17 @@ def head_files(entry: dict) -> list:
     return [f for f in (value.split() if isinstance(value, str) else list(value)) if f]
 
 
+def support_files(entry: dict) -> list:
+    """`support-files = ["client-cert.p12"]` of a manifest of OURS: the files the test reads from its folder (`do_get_file`), as plain names beside the
+    test. A name that Mozilla's harness would read differently (a glob, a path outside the folder, `!/` from the objdir) is refused, never staged half."""
+    value = entry.get("support-files", [])
+    names = [f for f in (value.split() if isinstance(value, str) else list(value)) if f]
+    for name in names:
+        if name.startswith(("!", "/")) or any(c in name for c in "*?[") or ".." in Path(name).parts or "\\" in name:
+            raise ValueError("support-files %r of a manifest of ours is not a plain file name beside the test (no glob, no .., no !/)" % name)
+    return names
+
+
 def prefs_lines(entry: dict) -> list:
     """`prefs = ["a=1", "b=true", "c=text"]` of a manifest as user_pref lines (mozprefs' cast: bool, int, else a string)."""
     out = []
@@ -992,6 +1003,7 @@ def run_file(binary, series: Path, support: Path, work: Path, modules: Path, rel
         name = Path(rel).name
         # The manifest that lists the test: one of ours beside it in the series (xpcshell-stealth.toml), else Mozilla's xpcshell.toml of the folder (the lock).
         entry = our_manifest_entry(source, name)
+        ours = entry is not None
         if entry is None:
             manifest = support / folder / "xpcshell.toml"
             if not manifest.is_file():
@@ -1010,6 +1022,17 @@ def run_file(binary, series: Path, support: Path, work: Path, modules: Path, rel
                 raise FileNotFoundError("head file %s/%s of the manifest is in neither the series nor the support folder: the lock lacks it (run `lock`)" % (folder, head))
             shutil.copyfile(origin, stage / head)
             heads.append(stage / head)
+        if ours:
+            # the support files of a manifest of ours sit beside the test as in the objdir's _tests/xpcshell/<folder> (do_get_file reads them there): ours from the
+            # series, Mozilla's (locked, sha256 from the tag) from the support folder
+            for support_name in support_files(entry):
+                origin = source.parent / support_name
+                if not origin.is_file():
+                    origin = support / folder / support_name
+                if not origin.is_file():
+                    raise FileNotFoundError("support file %s/%s of the manifest is in neither the series nor the support folder: the lock lacks it (run `lock`)" % (folder, support_name))
+                (stage / support_name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(origin, stage / support_name)
         shutil.copyfile(source, stage / name)
         prefs = run_dir / "user.js"
         write_lf(prefs, base_prefs(support) + "\n".join(prefs_lines(entry)) + "\n")
@@ -1202,7 +1225,7 @@ def _git(repo: str, *args: str) -> bytes:
 
 def lock_files(repo: str, tag: str, items: list) -> dict:
     """{path: sha256} of the blobs of `tag` that the declared tests need. `items` is [(folder, name, our_entry, our_dir)] per declared test: with an entry of
-    ours (a manifest of ours lists it) the heads come from that entry, and a head that sits in our_dir (the series) is ours and is not locked; without one the
+    ours (a manifest of ours lists it) the heads and the support files come from that entry, and a head that sits in our_dir (the series) is ours and is not locked; without one the
     folder's xpcshell.toml of the tag is read and locked, with the heads of the test's entry."""
     def blob(path: str) -> bytes:
         return _git(repo, "cat-file", "blob", "%s:%s" % (tag, path))
@@ -1219,7 +1242,8 @@ def lock_files(repo: str, tag: str, items: list) -> dict:
             entry = manifest_entry(blob(manifest).decode("utf-8"), name)
             wanted += ["%s/%s" % (folder, h) for h in head_files(entry)]
         else:
-            wanted += ["%s/%s" % (folder, h) for h in head_files(ours) if not (our_dir and (Path(our_dir) / h).is_file())]
+            # the heads and the support files of a manifest of ours: the ones that sit beside the test in the series are ours and are not locked
+            wanted += ["%s/%s" % (folder, h) for h in head_files(ours) + support_files(ours) if not (our_dir and (Path(our_dir) / h).is_file())]
     return {path: hashlib.sha256(blob(path)).hexdigest() for path in sorted(set(wanted))}
 
 

@@ -96,6 +96,27 @@ bool StealthExitHasIPv6(uint32_t aUserContextId, const nsACString& aRoads,
 bool StealthContextHasIPv6(uint32_t aUserContextId);
 
 /**
+ * The IPv6 address of the exit of one context, as the road carries it (the
+ * token v6:<address>, born once in the measurement of the core): the address of
+ * the road of its own proxy when it has one (the road StealthContextHasIPv6
+ * reads), any other context the address of the entry "*", the road of the
+ * browser. False, with aAddress emptied, when that road has no address: no
+ * entry, a malformed value, or an entry with no IPv6. An address is never
+ * invented: the host IPv6 entry of a PeerConnection exists only where this
+ * gives one.
+ *
+ * It agrees with StealthContextHasIPv6 on every road of a context's own proxy
+ * (the entry says v6 exactly when it has the address). The two can differ only
+ * where the family is the launch's (a context with no proxy of its own): the
+ * launch declares IPv6 and the entry "*" has no address (an exit with IPv6 the
+ * core could not measure, or no entry yet), so the family is true and this is
+ * false, and there is no host IPv6 entry; or the launch declares no IPv6 and
+ * the entry "*" has an address, so the family is false and the address is not
+ * used. Any thread.
+ */
+bool StealthContextIPv6Of(uint32_t aUserContextId, nsACString& aAddress);
+
+/**
  * The fact for one context, pure, the twin of StealthExitHasIPv6: the entry of
  * its own with a kind of proxy says v4, any other is aLaunchHasIPv4.
  */

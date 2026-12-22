@@ -67,19 +67,30 @@ test('in the C++ sources outside tests no code of ours names the pref and nothin
   const out = execFileSync('git', ['grep', '-lF', 'network.dns.disableIPv6', '--',
     '*.cpp', '*.h', '*.mm', '*.js', '*.mjs', '*.sys.mjs', '*.yaml', ':!*/test/*', ':!*/tests/*', ':!*test*.js'],
   { cwd: TREE, encoding: 'utf8' });
-  // The declaration of the pref and the list of prefs the socket process follows: Mozilla's.
+  // The declaration of the pref and the list of prefs the socket process follows: Mozilla's. The header of the lookups of the CONNECT names
+  // it in a comment only (below): the lookups ask the families the prefetch of the channel asks, and that one leaves IPv6 out when the pref is on.
   assert.deepEqual(out.trim().split('\n').sort(), [
     'modules/libpref/init/StaticPrefList.yaml',
     'netwerk/base/nsIOService.cpp',
+    'netwerk/protocol/http/StealthConnectTarget.h',
   ]);
   // A writer is a SetBool of THIS pref: its literal name, or a kPref variable, in a file that names the pref (the list just
   // asserted is every file that does). The SetBool(kPref, ...) of other prefs, in files that never name this one, are not writers.
   const writers = out.trim().split('\n')
     .filter(rel => /\.(cpp|h|mm)$/.test(rel) && /SetBool\(\s*(kPref|"network\.dns\.disableIPv6")/.test(read(rel)));
   assert.deepEqual(writers, []);
-  // Nothing of ours reads the StaticPref either: the DNS family, the connect and the UDP bind ask the fact of the exit.
+  // Nothing of ours reads the StaticPref to know the fact of the exit either: the DNS family, the connect and the UDP bind ask the fact of the exit.
   for (const rel of ['netwerk/base/StealthExitFamily.cpp', 'netwerk/base/StealthIPv6Literal.cpp', 'netwerk/dns/StealthSessionResolver.cpp'])
     assert.doesNotMatch(withoutComments(read(rel)), /network_dns_disableIPv6/, rel);
+  // The one other reader of ours is the start of the lookups of the CONNECT, which hands the value to StealthConnectAsks as Mozilla's prefetch
+  // of the channel reads it (nsHttpChannel.cpp:8588-8591), so that the CONNECT asks for the families the prefetch asked for. It is no fact of
+  // the exit: the pref is never written (above) and the header names it in a comment only.
+  const target = 'netwerk/protocol/http/StealthConnectTarget';
+  assert.doesNotMatch(withoutComments(read(`${target}.h`)), /network_dns_disableIPv6|network\.dns\.disableIPv6/);
+  const targetCode = withoutComments(read(`${target}.cpp`));
+  assert.equal((targetCode.match(/network_dns_disableIPv6/g) || []).length, 1);
+  assert.match(body(read(`${target}.cpp`), 'nsresult StealthConnectLookup::Start('), /StaticPrefs::network_http_happy_eyeballs_enabled\(\),\s+StaticPrefs::network_dns_disableIPv6\(\)\);/);
+  assert.match(read('netwerk/protocol/http/nsHttpChannel.cpp'), /StaticPrefs::network_dns_disableIPv6\(\);/);
 });
 
 test('the accessor of the launch is the parser\'s own answer, with no second reading of the string', () => {
