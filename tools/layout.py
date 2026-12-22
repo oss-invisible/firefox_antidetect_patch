@@ -112,6 +112,7 @@ FEATURES = {
     "cleartype-declared": "fingerprint/fonts/metrics",
     "font-loading-api-inert": "fingerprint/fonts/font-loading",
     # fingerprint: canvas, webgl
+    "canvas-color-profile": "fingerprint/canvas/color-profile",
     "canvas-noise-projection": "fingerprint/canvas/noise-projection",
     "canvas-as-drawn-readers": "fingerprint/canvas/as-drawn",
     "canvas-snapshot-readback": "fingerprint/canvas/as-drawn",
