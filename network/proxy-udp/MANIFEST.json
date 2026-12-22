@@ -79,7 +79,7 @@
   "dom/media/webrtc/transport/test/gtest/TestStealthUdpProxyBirth.cpp": "ef168713044a2fbf3a713dbd9c7a07506bde020c9950c36533db521995aa42cc",
   "juggler/tests/the_udp_of_a_socks5_proxy_is_a_flag_of_its_proxy_info.test.mjs": "a7e0c1d7b086d86095f6ff71ca4f9454745d3aaef27f2072c4a616b1b6f3b411",
   "juggler/tests/the_udp_road_is_declared_where_juggler_decides_it.test.mjs": "a8a62c3af6fa5c9a5b1dcd985092e807c1d6a6cc7daf2dbcd066a218ee9d65bc",
-  "modules/libpref/test/test_stealth_ice_prefs_locked.py": "6a37eadb451082a1ac1ea2dc9bbe86ef8bc65940893c81fc1fdddac26f8b5421",
+  "modules/libpref/test/test_stealth_ice_prefs_locked.py": "51f0e809ffd77f6c226579dc81b7d3257029065ac3d8fe75b204c4412c8a06ee",
   "netwerk/ipc/StealthDocumentChannel.cpp": "219f8673e640d0ac377f2095004779b5bb3ad346a4aea92664ebb20d46fc33e7",
   "netwerk/ipc/StealthDocumentChannel.h": "951fc426bd8d58d107bb670c2e8413f86b2c4e91295d18ad580bf4b216abe91a",
   "netwerk/protocol/http/StealthHttp3Socks.cpp": "61121b355edfceefb5bd6987376893f104cb402ba5c809ae5bcf16155ebe1d37",

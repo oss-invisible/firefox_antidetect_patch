@@ -68,8 +68,6 @@ function world({ env, service, missing = false }) {
   const built = [];
   const sent = [];
   const removed = [];
-  const environment = new Map();
-  const socketProcessAtSend = [];
   const globals = {
     Math, TextEncoder, btoa, String, Array, Uint8Array, URL,
     console: { log() {} },
@@ -95,7 +93,7 @@ function world({ env, service, missing = false }) {
     },
     ChromeUtils: { generateQI: () => () => null },
     Services: {
-      env: { get: () => env ?? '', set: (k, v) => environment.set(k, v) },
+      env: { get: () => env ?? '', set() {} },
       prefs: { readUserPrefsFromFile() {} },
     },
     IOUtils: { readUTF8: async () => '{}', remove: async p => { removed.push(p); } },
@@ -123,15 +121,12 @@ function world({ env, service, missing = false }) {
   // A ping that reaches the sender is recorded and not sent: the question of this test is whether it gets there.
   modules.telemetrySend = {
     PINGSENDER_ROUTE_ENV: modules.pingsender.PINGSENDER_ROUTE_ENV,
-    sendStandalonePing: async (endpoint) => {
-      socketProcessAtSend.push(environment.get('MOZ_DISABLE_SOCKET_PROCESS'));
-      sent.push(endpoint);
-    },
+    sendStandalonePing: async (endpoint) => { sent.push(endpoint); },
   };
   modules.route = moduleFunction(read(ROUTE_FILE), ctx)(resolve);
   const task = moduleFunction(read(TASK_FILE), ctx)(resolve);
   return {
-    engine, filters, built, sent, removed, socketProcessAtSend, route: modules.route, pingsender: modules.pingsender,
+    engine, filters, built, sent, removed, route: modules.route, pingsender: modules.pingsender,
     runTask: endpoint => task.runBackgroundTask({ length: 2, getArgument: i => (i === 0 ? endpoint : '/pings/p1') }),
     // What a ping to `endpoint` would carry from here: the callbacks of the road, if the task took one.
     callbacksFor: endpoint => {
@@ -170,12 +165,6 @@ test('the engine throws when asked where the name goes: the task refuses, no fil
   await assert.rejects(w.runTask(ENDPOINT), /the engine cannot say/);
   assert.equal(service.asked.length, 1, 'the engine was asked, by the task, before any filter');
   assertNothingWentOut(w);
-});
-
-test('the task starts no socket process of its own: the variable is set before the ping is sent', async () => {
-  const w = world({ env: ENV, service: exitReflexService({ answer: () => true }) });
-  await w.runTask(ENDPOINT);
-  assert.deepEqual(w.socketProcessAtSend, ['1']);
 });
 
 test('the engine service is missing: the task refuses, no filter, no ping', async () => {

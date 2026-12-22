@@ -366,6 +366,7 @@
  "toolkit/actors/InputPickerParentCommon.sys.mjs|fingerprint/screen-window/geometry": 3,
  "toolkit/actors/SelectParent.sys.mjs|automation/input": 4,
  "toolkit/actors/SelectParent.sys.mjs|fingerprint/screen-window/geometry": 2,
+ "toolkit/components/backgroundtasks/defaults/backgroundtasks.js|stillborn/telemetry": 5,
  "toolkit/components/geolocation/GeolocationService.cpp|fingerprint/geolocation/no-host-provider": 3,
  "toolkit/components/geolocation/moz.build|fingerprint/geolocation/no-host-provider": 4,
  "toolkit/components/nimbus/ExperimentAPI.sys.mjs|automation/first-page-after-nimbus": 1,
