@@ -30,6 +30,8 @@ var SimpleChannel = class SimpleChannel {
     this._messageId = 0;
     this._connectorId = 0;
     this._pendingMessages = new Map();
+    // One-way messages said before the end is ready: `{seq, message}`, in the order of `seq`.
+    this._pendingNotifications = [];
     this._handlers = new Map();
     this._bufferedIncomingMessages = [];
     this.transport = {
@@ -90,7 +92,13 @@ var SimpleChannel = class SimpleChannel {
     this._ready = false;
   }
 
-  setTransport(transport) {
+  // `announce: false` is for the end that must not post anything into the other one on its own: the worker end. It sends no
+  // READY, it waits for the peer's READY, answers it with a READY_ACK as always, and becomes ready. The peer's READY is
+  // certain to reach it: the content end sends its READY right after `workerDebugger.initialize`, both are debugger
+  // runnables of the same worker debugger queue (dom/workers/WorkerDebugger.cpp), so the READY runs after the debugger
+  // script that listens for it. What it avoids is a READY_ACK posted into the worker: the worker loop runs a debugger
+  // runnable before the page's own tasks.
+  setTransport(transport, {announce = true} = {}) {
     this.transport = transport;
     // connection handshake:
     // 1. There are two channel ends in different processes.
@@ -101,6 +109,8 @@ var SimpleChannel = class SimpleChannel {
     //    { ack: `READY_ACK` }. We assume at least one of the ends will receive { ack: "READY" } event from the other, since
     //    channel ends have a "parent-child" relation, i.e. one end is always created before the other one.
     // 5. Once channel end receives either { ack: `READY` } or { ack: `READY_ACK` }, it transitions to `ready` state.
+    if (!announce)
+      return;
     simpleChannelTrace('channel', 'send READY', {name: this._name, uid: this._uid});
     this.transport.sendMessage({ ack: 'READY', uid: this._uid });
   }
@@ -207,9 +217,20 @@ var SimpleChannel = class SimpleChannel {
       if (this._onReattached)
         this._onReattached();
     }
-    for (const callback of queued) {
-      callback.sent = true;
-      this.transport.sendMessage(callback.message);
+    // The requests and the one-way messages that waited go out together, in the order they were said.
+    const notifications = this._pendingNotifications;
+    this._pendingNotifications = [];
+    const outgoing = [
+      ...queued.map(callback => ({seq: callback.message.requestId, callback})),
+      ...notifications,
+    ].sort((a, b) => a.seq - b.seq);
+    for (const {callback, message} of outgoing) {
+      if (callback) {
+        callback.sent = true;
+        this.transport.sendMessage(callback.message);
+      } else {
+        this.transport.sendMessage(message);
+      }
     }
   }
 
@@ -220,6 +241,7 @@ var SimpleChannel = class SimpleChannel {
     for (const {resolve, reject, methodName} of this._pendingMessages.values())
       reject(new Error(`Failed "${methodName}": ${this._name} is disposed.`));
     this._pendingMessages.clear();
+    this._pendingNotifications = [];
     this._handlers.clear();
     this.transport.dispose();
   }
@@ -253,6 +275,7 @@ var SimpleChannel = class SimpleChannel {
     return {
       send: (...args) => this._send(namespace, connectorId, ...args),
       emit: (...args) => void this._send(namespace, connectorId, ...args).catch(e => {}),
+      notify: (...args) => this._notify(namespace, ...args),
       dispose: () => this._rejectCallbacksFromConnector(connectorId),
     };
   }
@@ -298,6 +321,27 @@ var SimpleChannel = class SimpleChannel {
     if (sent)
       this.transport.sendMessage(message);
     return promise;
+  }
+
+  /**
+   * A one-way message: no request number, no answer, no acknowledgement of an answer. The peer's handler runs and
+   * nothing is sent back, so a one-way event costs the peer's end no message to post.
+   * @param {string} namespace
+   * @param {string} methodName
+   * @param {...*} params
+   */
+  _notify(namespace, methodName, ...params) {
+    if (this._disposed)
+      return;
+    // The number only keeps the order against the requests (`_markAsReady`): it is not sent as a request number.
+    const seq = ++this._messageId;
+    const message = {notification: true, uid: this._uid, methodName, params, namespace};
+    const sent = this._ready;
+    simpleChannelTrace('channel', 'notify', {name: this._name, uid: this._uid, namespace, methodName, sent});
+    if (sent)
+      this.transport.sendMessage(message);
+    else
+      this._pendingNotifications.push({seq, message});
   }
 
   _onMessage(data) {
@@ -397,6 +441,28 @@ var SimpleChannel = class SimpleChannel {
       if (connectedToUID === this._connectedToUID) {
         this._bufferedResponses.set(answerKey, response);
         this.transport.sendMessage(response);
+      }
+    } else if (data.notification) {
+      const namespace = data.namespace;
+      const handler = this._handlers.get(namespace);
+      simpleChannelTrace('channel', 'recv notification', {name: this._name, uid: this._uid, namespace, methodName: data.methodName, from: data.uid, handler: !!handler, paused: this._paused});
+      if (!handler) {
+        this._bufferedIncomingMessages.push(data);
+        return;
+      }
+      const method = handler[data.methodName];
+      if (!method) {
+        dump(`WARNING: error in channel "${this._name}": No method "${data.methodName}" in namespace "${namespace}"\n`);
+        return;
+      }
+      // Nothing goes back: a failure of the method is only said here.
+      const failed = error => dump(`WARNING: exception while running method "${data.methodName}" in namespace "${namespace}" of channel "${this._name}": ${error && error.message} ${error && error.stack}\n`);
+      try {
+        const result = method.call(handler, ...data.params);
+        if (result && typeof result.then === 'function')
+          result.then(undefined, failed);
+      } catch (error) {
+        failed(error);
       }
     } else {
       dump(`WARNING: unknown message in channel "${this._name}": ${JSON.stringify(data)}\n`);
