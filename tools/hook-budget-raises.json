@@ -727,5 +727,25 @@
   "decided_by": "pm, 21/12",
   "date": "2026-12-21",
   "test": "wrapper:tests/test_context_locale_e2e.py::test_a_worker_with_its_own_language_ignores_the_accept_languages_pref"
+ },
+ {
+  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+  "from": 6,
+  "to": 7,
+  "folder": "network/doh",
+  "reason": "one hook: the DNS times of the browser's lookup become the DNS phase of the new connection, where Mozilla gives the connection its bootstrap timings (StealthConnectDnsPhase)",
+  "decided_by": "pm, 22/12 (diff a7747492a9d, three net hook lines, raise declared)",
+  "date": "2026-12-22",
+  "test": "gtest:StealthConnectTarget.ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneNone"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+  "from": 5,
+  "to": 7,
+  "folder": "network/doh",
+  "reason": "the wait for the lookup moves from the start of the request to the two places where a connection is made (MakeNewConnection and the new tunnel of an HTTP/2 proxy) and the literal is carried to the request that takes a connection of the entry; one hook leaves ProcessNewTransaction's start, three come, so that a request with an open connection does not wait, as retail",
+  "decided_by": "pm, 22/12 (diff a7747492a9d, three net hook lines, raise declared)",
+  "date": "2026-12-22",
+  "test": "gtest:StealthConnectTarget.ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneNone"
  }
 ]
