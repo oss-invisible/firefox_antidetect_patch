@@ -1,5 +1,6 @@
 name: probe-germania-doh
-# Throwaway probe, never merged: the germany case alone, on the binary of run 51167766658, with two values of network.trr.request_timeout_ms.
+# Throwaway probe, never merged: the whole row wrapper.e2e.suite.windows.4 (4 browsers at once), on the binary of run 51167766658, with two values of
+# network.trr.request_timeout_ms for the germany case alone, and the resolver log of the germany launch kept whatever its outcome.
 on:
   push:
     branches: ['probe/e78-germania-doh']
@@ -14,6 +15,9 @@ jobs:
     name: t${{ matrix.timeout }} r${{ matrix.rep }}
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
     strategy:
       fail-fast: false
       matrix:
@@ -45,11 +49,12 @@ jobs:
       - name: Screen 1920x1080
         shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-      - name: Lab data, binary, packages, seal
+      - name: Lab data, binary, packages, seal (as the leg of the gate)
         run: |
           set -e
           python scripts/ci_lab_geoip.py build --pin ci/geoip.json
           python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          if [ -f scripts/ci_lab_addon.py ]; then python scripts/ci_lab_addon.py fetch; fi
           mkdir -p ff
           python -c "import glob, zipfile; a = glob.glob('art/firefox-*-stealth-win-x86_64.*'); assert len(a) == 1, a; zipfile.ZipFile(a[0]).extractall('ff')"
           echo "FF_EXE=$PWD/ff/firefox.exe" >> "$GITHUB_ENV"
@@ -57,38 +62,57 @@ jobs:
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
           python -m pip install --quiet --no-index --no-deps --find-links "$RUNNER_TEMP/py-deps" invisible_core invisible_playwright
           python -m invisible_core seal --binary "$PWD/ff/firefox.exe" --tag firefox-78-candidate -o gate.seal.json
-      - name: Put the pref of this arm in the PREFS of the test
+      - name: The germany case alone gets the pref of this arm, its own resolver log and its launch record
+        run: |
+          python - <<'PY'
+          import pathlib
+          p = pathlib.Path("tests/test_realness_behind_a_declared_exit_e2e.py")
+          s = p.read_text(encoding="utf-8")
+          old = '@pytest.fixture(scope="module", params=list(rs.EXITS), ids=list(rs.EXITS))\ndef observed(request, firefox_binary, lab_ca):\n'
+          assert s.count(old) == 1
+          new = '''@pytest.fixture(scope="module", params=list(rs.EXITS), ids=list(rs.EXITS))
+          def observed(request, firefox_binary, lab_ca):
+              if request.param != "germany":
+                  return _observed(request, firefox_binary, lab_ca)
+              out = os.environ["PROBE_OUT"]
+              os.makedirs(os.path.join(out, "moz"), exist_ok=True)
+              with open(os.path.join(out, "germany.txt"), "a") as f:
+                  f.write("worker=%s start=%f arm=%s\\n" % (os.environ.get("PYTEST_XDIST_WORKER"), time.time(), os.environ["ARM"]))
+              keys = ("MOZ_LOG", "MOZ_LOG_FILE", "INVPW_REALNESS_EVIDENCE", "RUNNER_TEMP")
+              before = {k: os.environ.get(k) for k in keys}
+              PREFS["network.trr.request_timeout_ms"] = int(os.environ["ARM"])
+              os.environ.update(MOZ_LOG="timestamp,sync,SOCKS-UDP:5,JugglerRollup:3,nsHostResolver:4,nsSocketTransport:5",
+                                MOZ_LOG_FILE=os.path.join(out, "moz", "moz-%PID.log"), INVPW_REALNESS_EVIDENCE="always", RUNNER_TEMP=out)
+              try:
+                  return _observed(request, firefox_binary, lab_ca)
+              finally:
+                  PREFS.pop("network.trr.request_timeout_ms", None)
+                  for key, value in before.items():
+                      os.environ.pop(key, None) if value is None else os.environ.__setitem__(key, value)
+
+
+          def _observed(request, firefox_binary, lab_ca):
+          '''
+          p.write_text(s.replace(old, new), encoding="utf-8")
+          PY
+          python -c "import ast; ast.parse(open('tests/test_realness_behind_a_declared_exit_e2e.py', encoding='utf-8').read())"
+          git diff --stat
+      - name: The row wrapper.e2e.suite.windows.4, as the gate runs it
         env:
           ARM: ${{ matrix.timeout }}
         run: |
-          python - <<'PY'
-          import os, pathlib
-          p = pathlib.Path("tests/test_realness_behind_a_declared_exit_e2e.py")
-          s = p.read_text(encoding="utf-8")
-          old = '"media.peerconnection.ice.obfuscate_host_addresses": True}'
-          assert s.count(old) == 1
-          p.write_text(s.replace(old, old[:-1] + ', "network.trr.request_timeout_ms": %d}' % int(os.environ["ARM"])), encoding="utf-8")
-          PY
-          git diff --stat; grep -n 'network.trr.request_timeout_ms' tests/test_realness_behind_a_declared_exit_e2e.py
-      - name: The germany case, alone in its process, three times (the first one is the cold one)
-        run: |
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow PYTHONUNBUFFERED=1
           export INVISIBLE_SEAL_FILE="$PWD/gate.seal.json" INVPW_BINARY_PATH="$FF_EXE" STEALTHFOX_E2E_BINARY="$FF_EXE"
-          export INVPW_REALNESS_EVIDENCE=always
-          BASE="$(cygpath -u "$RUNNER_TEMP")"
-          TEMP_WIN="$RUNNER_TEMP"
-          mkdir -p out
-          for i in 1 2 3; do
-            mkdir -p "out/it$i/moz"
-            rc=0
-            RUNNER_TEMP="$(cygpath -w "$PWD/out/it$i")" MOZ_LOG="timestamp,sync,nsHostResolver:4,nsSocketTransport:5" \
-              MOZ_LOG_FILE="$(cygpath -w "$PWD/out/it$i/moz")\\moz-%PID.log" \
-              python -m pytest "tests/test_realness_behind_a_declared_exit_e2e.py::test_the_names_of_the_pages_reach_the_gateway_and_not_the_system_resolver[germany]" \
-              -o addopts='' -p no:cacheprovider -p no:rerunfailures -q -rs --junitxml="out/it$i/junit.xml" > "out/it$i/pytest.txt" 2>&1 || rc=$?
-            printf '%s\t%s\t%s\t%s\n' "${{ matrix.timeout }}" "${{ matrix.rep }}" "$i" "$rc" >> out/results.tsv
-            tail -3 "out/it$i/pytest.txt"
-          done
-          cat out/results.tsv
+          mkdir -p out result/moz-logs
+          export PROBE_OUT="$(cygpath -w "$PWD/out")"
+          export MOZ_LOG="timestamp,sync,SOCKS-UDP:5,JugglerRollup:3" MOZ_LOG_FILE="$(cygpath -w "$PWD/result/moz-logs")\\moz-%PID.log"
+          python scripts/ci_lab_geoip.py evidence --out geoip-evidence.json > /dev/null
+          rc=0
+          PYTEST_ADDOPTS=-v python -u scripts/ci_suite_run.py --required ci/required-suites.json --suite wrapper.e2e.suite.windows.4 --os windows \
+            --binary "$FF_EXE" --junit out/junit.xml > out/pytest.txt 2>&1 || rc=$?
+          echo "rc=$rc" >> out/germany.txt
+          grep -E "realness.*germany|passed|failed|ci_suite_run" out/pytest.txt | tail -30 || true
+          cat out/germany.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
