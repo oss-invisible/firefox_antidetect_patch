@@ -2832,6 +2832,94 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/moz.build|SOURCES += [|366e2ae5c93d",
+   "folder": "fingerprint/js-surface/clipboard-html",
+   "file": "widget/gtk/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/nsClipboard.cpp||79577ba0b27c",
+   "folder": "fingerprint/js-surface/clipboard-html",
+   "file": "widget/gtk/nsClipboard.cpp",
+   "hunk": 1,
+   "churn": 2,
+   "which": [
+    "152",
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/nsClipboard.cpp|mozilla::Result<nsCOMPtr<nsISupports>, nsresult>|f1013e93face",
+   "folder": "fingerprint/js-surface/clipboard-html",
+   "file": "widget/gtk/nsClipboard.cpp",
+   "hunk": 2,
+   "churn": 2,
+   "which": [
+    "153",
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/nsClipboard.cpp|static void AsyncGetDataFlavor(|08a18c401be9",
+   "folder": "fingerprint/js-surface/clipboard-html",
+   "file": "widget/gtk/nsClipboard.cpp",
+   "hunk": 3,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/nsClipboard.cpp|void nsClipboard::ClearTransferable(int32_t aWhichClipboard) {|ae41cf47a4d7",
+   "folder": "fingerprint/js-surface/clipboard-html",
+   "file": "widget/gtk/nsClipboard.cpp",
+   "hunk": 4,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/nsClipboard.cpp|void nsClipboard::SelectionGetEvent(GtkClipboard* aClipboard,|5a0997292478",
+   "folder": "fingerprint/js-surface/clipboard-html",
+   "file": "widget/gtk/nsClipboard.cpp",
+   "hunk": 5,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/nsGtkHtmlUtils.cpp||c366a6622461",
+   "folder": "fingerprint/js-surface/clipboard-html",
+   "file": "widget/gtk/nsGtkHtmlUtils.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
+  },
+  {
+   "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/nsGtkHtmlUtils.cpp|bool DecodeHTMLData(Span<const char> aData, nsString& aOutDecoded) {|8cb00f94034d",
+   "folder": "fingerprint/js-surface/clipboard-html",
+   "file": "widget/gtk/nsGtkHtmlUtils.cpp",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
+  },
+  {
+   "key": "H|fingerprint/js-surface/clipboard-html|widget/tests/gtest/moz.build|if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"gtk\":|75795227ac41",
+   "folder": "fingerprint/js-surface/clipboard-html",
+   "file": "widget/tests/gtest/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
+  },
+  {
    "key": "H|fingerprint/js-surface/debugger|devtools/server/actors/thread.js|class ThreadActor extends Actor {|b318967fd045",
    "folder": "fingerprint/js-surface/debugger",
    "file": "devtools/server/actors/thread.js",
@@ -2941,6 +3029,22 @@
    "key": "H|fingerprint/js-surface/line-endings|dom/serializers/nsPlainTextSerializer.cpp|static void DetermineLineBreak(const int32_t aFlags, nsAString& aLineBreak) {|aa6d19c3aaae",
    "folder": "fingerprint/js-surface/line-endings",
    "file": "dom/serializers/nsPlainTextSerializer.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/line-endings|dom/serializers/nsXMLContentSerializer.cpp||9e3d2d09e5af",
+   "folder": "fingerprint/js-surface/line-endings",
+   "file": "dom/serializers/nsXMLContentSerializer.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/line-endings|dom/serializers/nsXMLContentSerializer.cpp|nsXMLContentSerializer::Init(uint32_t aFlags, uint32_t aWrapColumn,|e803d9bd620d",
+   "folder": "fingerprint/js-surface/line-endings",
+   "file": "dom/serializers/nsXMLContentSerializer.cpp",
    "hunk": 2,
    "churn": 0,
    "which": []
