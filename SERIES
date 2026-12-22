@@ -63,6 +63,7 @@ fingerprint/js-surface/debugger
 fingerprint/js-surface/eval-name
 fingerprint/js-surface/gzip-os-code
 fingerprint/js-surface/line-endings
+fingerprint/js-surface/opfs-names
 fingerprint/js-surface/stack-frames
 fingerprint/locale-time/accept-language
 fingerprint/locale-time/language
