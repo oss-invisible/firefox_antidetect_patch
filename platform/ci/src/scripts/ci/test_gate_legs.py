@@ -143,7 +143,7 @@ def cases() -> list:
         and str(gate["jobs"]["wrapper-e2e"].get("timeout-minutes", "")).replace(" ", "") == "${{matrix.timeout||25}}")
     oracle_rows = [r for r in gate_legs.legs(gate) if r.get("suite") in ORACLES]
     add("gate legs: the oracles' legs have more than the default 25 minutes, and the job reads its budget from the leg",
-        len(oracle_rows) == 2 * len(ORACLES) + 4 and all(int(r.get("timeout", 0)) > 25 for r in oracle_rows)
+        len(oracle_rows) == 2 * len(ORACLES) + 5 and all(int(r.get("timeout", 0)) > 25 for r in oracle_rows)
         and str(gate["jobs"]["wrapper-e2e"].get("timeout-minutes", "")).replace(" ", "") == "${{matrix.timeout||25}}")
     # the network legs: the test's guard with a candidate (3285 s, the measured run plus 25%) and the job's own steps fit with room for a slow runner (runs 45121964904, 45153612447)
     net_rows = [r for r in gate_legs.legs(gate) if r.get("suite") == "wrapper.e2e.ab_network"]
@@ -160,7 +160,17 @@ def cases() -> list:
     add("gate legs: the job of the verdict joins the parts of the network oracle on both systems, red when a system has none, even after another red step",
         len(joins) == 1 and joins[0].get("if") == "${{ always() }}" and not joins[0].get("continue-on-error")
         and "for os in linux windows; do" in joins[0]["run"] and 'red=1; continue' in joins[0]["run"] and 'exit "$red"' in joins[0]["run"]
-        and fetched == ["part-result-wrapper.e2e.doh-part*-windows", "result-*", "wrapper.e2e.ab_network*-linux", "wrapper.e2e.ab_network*-windows"])
+        and fetched == ["part-result-wrapper.e2e.doh-part*-windows", "result-*", "wrapper.e2e.ab_network*-linux", "wrapper.e2e.ab_network*-windows",
+                            "{wrapper.e2e.ab_host-linux,wrapper.e2e.ab_host-part2-linux}"])
+    # the parts of the host oracle: two on Linux, the whole run on Windows (its stock control is of one run), and one join that judges them
+    host_rows = [r for r in gate_legs.legs(gate) if r.get("suite") == "wrapper.e2e.ab_host"]
+    add("gate legs: the host oracle runs the parts 1/2 and 2/2 on Linux and whole on Windows, the second part with a suffix of its own",
+        sorted((r.get("os"), r.get("part", ""), r.get("suffix", "")) for r in host_rows) == [("linux", "1/2", ""), ("linux", "2/2", "-part2"), ("windows", "", "")]
+        and gate["jobs"]["wrapper-e2e"].get("env", {}).get("AB_HOST_PART") == "${{ matrix.part }}")
+    joins = [s for s in done if "ci_ab_host.py ab-join --candidate" in str(s.get("run", ""))]
+    add("gate legs: the job of the verdict joins the parts of the host oracle, red when there is none, even after another red step",
+        len(joins) == 1 and joins[0].get("if") == "${{ always() }}" and not joins[0].get("continue-on-error")
+        and "parts=(ab-parts-host/*/ab-host)" in joins[0]["run"] and "has no part on linux\"; exit 1;" in joins[0]["run"])
     # a suite cut by files: every part is a leg with a suffix (no result-* of its own), and the job of the verdict joins them and judges the whole once
     doh = sorted((r.get("files", ""), r.get("suffix", "")) for r in gate_legs.legs(gate) if r.get("suite") == "wrapper.e2e.doh" and r.get("os") == "windows")
     whole = [s for s in done if "suite_parts.py join --dir suite-parts/doh-windows --parts 2" in str(s.get("run", ""))]

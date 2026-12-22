@@ -1042,6 +1042,8 @@ jobs:
       TMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\a\_temp' || '/tmp' }}
       # i/n for the legs of a split network oracle, empty for every other leg (tests/test_ab_network_e2e.py)
       AB_NETWORK_PART: ${{ matrix.part }}
+      # the same for the legs of a split host oracle (tests/test_ab_host_e2e.py): Linux only
+      AB_HOST_PART: ${{ matrix.part }}
     timeout-minutes: ${{ matrix.timeout || 25 }}
     strategy:
       fail-fast: false
@@ -1163,7 +1165,10 @@ jobs:
           - { suite: wrapper.e2e.ab_network, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, part: "1/3", timeout: 75 }
           - { suite: wrapper.e2e.ab_network, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, part: "2/3", suffix: "-part2", timeout: 75 }
           - { suite: wrapper.e2e.ab_network, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, part: "3/3", suffix: "-part3", timeout: 75 }
-          - { suite: wrapper.e2e.ab_host, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 50 }
+          # The host oracle on Linux runs its seeds in two legs (27 launches in one job took 18 minutes): a leg measures and judges nothing, and
+          # wrapper-e2e-complete puts the two together and judges them once (ci_ab_host.py ab-join), red if a part, a seed or an engine is missing.
+          - { suite: wrapper.e2e.ab_host, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, part: "1/2", timeout: 50 }
+          - { suite: wrapper.e2e.ab_host, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, part: "2/2", suffix: "-part2", timeout: 50 }
           # The host oracle on Windows runs on windows-latest (build 26100, the host the engine accepts). The stock control reads the first read of the host for the position
           # (capabilityaccessmanagerclient.dll), which every stock footprint measured has, windows-2025 included (run 45206303882; the wrapper's tests/data/ab_host_geo/SOURCES.md).
           - { suite: wrapper.e2e.ab_host, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 50 }
@@ -2369,6 +2374,33 @@ jobs:
             python scripts/ci_ab_network.py ab-join --candidate --parts "${parts[@]}" --out "ab-join/$os" || red=1
           done
           exit "$red"
+      # THE VERDICT OF THE HOST ORACLE ON LINUX, the only one: its two parts judge nothing. The pattern names the two artifacts, not the
+      # recorder's own (wrapper.e2e.ab_host_crash-linux).
+      - name: The parts of the host oracle (Linux)
+        id: download_15
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        if: ${{ always() }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: '{wrapper.e2e.ab_host-linux,wrapper.e2e.ab_host-part2-linux}'
+          path: ab-parts-host
+      - name: The parts of the host oracle (Linux) (second attempt)
+        timeout-minutes: 5
+        if: always() && steps.download_15.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: '{wrapper.e2e.ab_host-linux,wrapper.e2e.ab_host-part2-linux}'
+          path: ab-parts-host
+      - name: The host oracle over its parts, Linux
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          parts=(ab-parts-host/*/ab-host)
+          if [ "${#parts[@]}" -eq 0 ]; then echo "::error::the host oracle has no part on linux"; exit 1; fi
+          python scripts/ci_ab_host.py ab-join --candidate --leg linux-x86_64 --parts "${parts[@]}" --out ab-join/host
       - name: Keep the joined transcripts and diffs of the network oracle
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
