@@ -179,8 +179,8 @@ already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(
  *    server answered for;
  *  - the channel of the last request that completed (aChannelStatus) is none
  *    of the proxy authentication errors (NS_ERROR_PROXY_UNAUTHORIZED,
- *    NS_ERROR_PROXY_AUTHENTICATION_FAILED): a proxy that refuses the credentials
- *    is answered by the hook itself (the Maybe<bool> overload);
+ *    NS_ERROR_PROXY_AUTHENTICATION_FAILED): those are
+ *    StealthSessionRetriesAfterProxyAuth's;
  *  - the reason that decides the lookup is a connection failure. TRRQuery
  *    decides by the family of the lookup with the reason of each type it asked
  *    for: PR_AF_INET reads the reason of the A request (aAReason), PR_AF_INET6
@@ -243,16 +243,10 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
                             nsresult aChannelStatus);
 
 /**
- * The hook of nsHostResolver::MaybeRetryTRRLookup: the rule above and the one
- * after a 407 in one answer. For a lookup of the session whose DoH request the
- * proxy refused for its credentials the answer is always given here, so
- * Mozilla's branch (which moves the lookups of the whole browser to the main
- * thread for good) is not reached: Some(false) when the lookup had its new
- * attempt (StealthSessionGivesUpAfterProxyAuth), when its container was removed
- * or when it did not fail, else Some(the result of aRetry), one new attempt on
- * the same thread that changes nothing else in the browser. For any other
- * lookup: Some(the result of aRetry) when the rule above tries it again, Nothing
- * when Mozilla's code decides.
+ * The hook of nsHostResolver::MaybeRetryTRRLookup: the answer of
+ * StealthSessionRetriesAfterProxyAuth when it has one, else the rule above.
+ * Some(false) ends the lookup, Some(the result of aRetry) is a new attempt,
+ * Nothing leaves it to Mozilla's code.
  */
 Maybe<bool> StealthSessionRetryTRR(
     nsIRequest::TRRMode aMode, const nsACString& aTrrServer,
@@ -261,23 +255,17 @@ Maybe<bool> StealthSessionRetryTRR(
     nsresult aChannelStatus, FunctionRef<bool()> aRetry);
 
 /**
- * Whether a lookup of the session whose DoH request the proxy refused for its
- * credentials (aChannelStatus is NS_ERROR_PROXY_UNAUTHORIZED or
- * NS_ERROR_PROXY_AUTHENTICATION_FAILED) is over, instead of going on to
- * Mozilla's own retry of it: true when the lookup is the session's
- * (StealthSessionContextOfLookup) and it has had its new attempt already
- * (aTrrAttempts above 1). Mozilla's retry has no limit and a proxy whose
- * credentials were revoked in the middle of a session refuses every CONNECT, so
- * the lookup would go on for ever (the retail browser does not make that loop).
- * One new attempt stays, made by the hook on the same thread. A lookup that is
- * not the session's keeps Mozilla's behaviour (false). aTrrAttempts is
- * the count of the lookup, which starts from zero for every one. Any thread.
+ * What a 407 does to a lookup of the session. Nothing when aChannelStatus is
+ * not a proxy authentication error or the lookup is not the session's; else
+ * Some(true) for one new attempt, on the same thread, and Some(false) when the
+ * lookup is over: it had that attempt, its container was removed or it did not
+ * fail. Mozilla's branch is not reached: its retry has no limit and it moves
+ * the lookups of the whole browser to the main thread for good. Any thread.
  */
-bool StealthSessionGivesUpAfterProxyAuth(nsIRequest::TRRMode aMode,
-                                         const nsACString& aTrrServer,
-                                         const nsACString& aOriginSuffix,
-                                         int32_t aTrrAttempts,
-                                         nsresult aChannelStatus);
+Maybe<bool> StealthSessionRetriesAfterProxyAuth(
+    nsIRequest::TRRMode aMode, const nsACString& aTrrServer,
+    const nsACString& aOriginSuffix, int32_t aTrrAttempts,
+    nsresult aFirstAttemptStatus, nsresult aChannelStatus);
 
 /**
  * The hook of nsHostResolver::Init, its first statement: the observer of the

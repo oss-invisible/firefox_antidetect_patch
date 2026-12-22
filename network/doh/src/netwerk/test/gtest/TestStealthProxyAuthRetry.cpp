@@ -427,25 +427,34 @@ TEST(StealthProxyAuthRetry, ALookupRefusedOnceReachesTheDoHServerOnTheNewAttempt
 }
 
 
-// What ends and what does not: only a lookup of the session that had its new attempt, and only for the proxy's authentication errors. A
-// lookup that is not the session's (a TRR server of its own, another mode, a context with no proxy) keeps Mozilla's behaviour.
+// What a 407 does: nothing for another error or for a lookup that is not the session's (a TRR server of its own, another mode), one new
+// attempt for the first failure, the end after it, for a removed container and for a lookup that did not fail.
 TEST(StealthProxyAuthRetry, OnlyALookupOfTheSessionThatHadItsNewAttemptGivesUp)
 {
+  constexpr uint32_t kRemoved = 40702;
+  // The DNS service starts the observer of the removed containers.
+  nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
+  ASSERT_TRUE(dns);
+  ASSERT_TRUE(ContainerRemoved(kRemoved));
   nsAutoCString old;
   const bool had = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.roads", old));
   ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "*=http,name,port80,v4"_ns), NS_OK);
-  const auto gives = [](nsIRequest::TRRMode aMode, const char* aServer, const char* aSuffix, int32_t aAttempts, nsresult aChannel) {
-    return StealthSessionGivesUpAfterProxyAuth(aMode, nsDependentCString(aServer), nsDependentCString(aSuffix), aAttempts, aChannel);
+  const auto again = [](nsIRequest::TRRMode aMode, const char* aServer, const char* aSuffix, int32_t aAttempts, nsresult aFirst,
+                        nsresult aChannel) {
+    return StealthSessionRetriesAfterProxyAuth(aMode, nsDependentCString(aServer), nsDependentCString(aSuffix), aAttempts, aFirst, aChannel);
   };
   const nsIRequest::TRRMode only = nsIRequest::TRR_ONLY_MODE;
+  const nsresult failed = NS_ERROR_UNKNOWN_HOST;
   for (nsresult error : {NS_ERROR_PROXY_AUTHENTICATION_FAILED, NS_ERROR_PROXY_UNAUTHORIZED}) {
-    EXPECT_FALSE(gives(only, "", "", 1, error)) << "Mozilla's own retry is the one new attempt";
-    EXPECT_TRUE(gives(only, "", "", 2, error));
-    EXPECT_TRUE(gives(only, "", "", 3, error));
-    EXPECT_FALSE(gives(only, "https://other.example/dns-query", "", 2, error)) << "a TRR server of its own";
-    EXPECT_FALSE(gives(nsIRequest::TRR_FIRST_MODE, "", "", 2, error)) << "not the session's mode";
+    EXPECT_EQ(again(only, "", "", 1, failed, error), Some(true)) << "the one new attempt";
+    EXPECT_EQ(again(only, "", "", 2, failed, error), Some(false));
+    EXPECT_EQ(again(only, "", "", 3, failed, error), Some(false));
+    EXPECT_EQ(again(only, "", "^userContextId=40702", 1, failed, error), Some(false)) << "a removed container";
+    EXPECT_EQ(again(only, "", "", 1, NS_OK, error), Some(false)) << "the lookup did not fail";
+    EXPECT_EQ(again(only, "https://other.example/dns-query", "", 2, failed, error), Nothing()) << "a TRR server of its own";
+    EXPECT_EQ(again(nsIRequest::TRR_FIRST_MODE, "", "", 2, failed, error), Nothing()) << "not the session's mode";
   }
-  EXPECT_FALSE(gives(only, "", "", 2, NS_ERROR_PROXY_CONNECTION_REFUSED)) << "not an authentication error";
+  EXPECT_EQ(again(only, "", "", 2, failed, NS_ERROR_PROXY_CONNECTION_REFUSED), Nothing()) << "not an authentication error";
   if (had) {
     Preferences::SetCString("network.trr.stealth.roads", old);
   } else {
