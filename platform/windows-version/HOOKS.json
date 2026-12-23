@@ -263,7 +263,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"../../toolkit/xre/StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": "static:build/stealth_check_version_reads.py"
+  "test": "wrapper:tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py::test_a_windows_host_below_the_declared_builds_starts_and_opens_a_page"
  },
  {
   "file": "widget/windows/WinUtils.cpp",
@@ -272,7 +272,7 @@
   "form": "wrap-call",
   "line": "    if (!StealthIsWin1122H2OrLater()) {  // STEALTH-HOOK(platform/windows-version)",
   "removed": "    if (!IsWin1122H2OrLater()) {",
-  "test": "static:build/stealth_check_version_reads.py"
+  "test": "wrapper:tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py::test_a_windows_host_below_the_declared_builds_starts_and_opens_a_page"
  },
  {
   "file": "xpcom/base/nsSystemInfo.cpp",
