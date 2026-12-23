@@ -9,7 +9,7 @@
   "dom/quota/test/gtest/TestStealthDiskCapacity.cpp": "100644"
  },
  "sha256": {
-  "dom/quota/StealthDiskCapacity.h": "23c09d025abcec0ecdab6a075da32fff7d70aaac8714df298470ecab3f82ddb0",
+  "dom/quota/StealthDiskCapacity.h": "d50ecab9efe6865bce5a098b8f21cfde991b70d9ac9b652508305ef54ee2f41b",
   "dom/quota/test/gtest/TestStealthDiskCapacity.cpp": "1520dca396aa99df126cee8ba94f70a6e316a820c5f5c0d3d611077e10e3365a"
  },
  "inventory": [

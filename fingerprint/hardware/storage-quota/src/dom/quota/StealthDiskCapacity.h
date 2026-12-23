@@ -47,7 +47,7 @@ struct StealthDiskCapacityWatch {
         [](const char*, void*) {
           // The quota manager belongs to the background thread.
           nsCOMPtr<nsISerialEventTarget> owner =
-              ipc::BackgroundParent::GetBackgroundThread();
+              ::mozilla::ipc::BackgroundParent::GetBackgroundThread();
           if (!owner) {
             return;
           }
