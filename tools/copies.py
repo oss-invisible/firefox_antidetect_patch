@@ -30,7 +30,8 @@ MOZILLA = re.compile(r"\bMozilla\b")
 COMMENT = re.compile(r"^\s*(?://|/\*|\*|#)")
 STRIP = re.compile(r"^\s*(?://+|/\*+|\*+/?|#+)")
 LICENCE = re.compile(r"If a copy of the MPL was not distributed.*?MPL/2\.0/?\.?")
-TEST_PATH = re.compile(r"(?:^|/)(?:tests?|gtest)/|(?:^|/)test_|Test[A-Z_]|Test\.\w+$")
+# The folders and the names of tests, never a `Test` inside a word: HitTestX.cpp is product code.
+TEST_PATH = re.compile(r"(?:^|/)(?:tests?|(?:[\w.]+-)?gtest)/|(?:^|/)(?:test_|Test[A-Z])[^/]*$|\.test\.m?js$")
 WINDOW = 80                  # how far after the phrase its object is looked for, up to the end of the sentence
 SUFFIXES = {".cpp", ".cc", ".c", ".h", ".hpp", ".mm", ".js", ".mjs", ".jsm", ".rs", ".idl", ".webidl", ".py", ".build"}
 

@@ -9,7 +9,10 @@
 **Enforced by.**
 - The command `port-dry` (`tools/port_dry.py`, `tools/engine.py`): a bare partial clone holding the two tags, one commit deep, and the content of the files the series patches; the same merge as `port`, without the stop for a fix the target already has and without `range-diff`. A tag that is not the recorded commit is red.
 - The job `port-dry` of `checks.yml`, on every pull request and candidate.
-- Tests: `tools/tests/test_port_dry.py`.
+- A pinned tag older than the base of the series, or than the one `main` pins, is red: the list is not emptied that way.
+- Tests: `tools/tests/test_port_dry.py`; the steps of the workflow stay: `tools/tests/test_portability_steps.py`.
+
+**What no check sees.** A comment of ours that names the original and does not say that our code redoes it ("see nsWindow::Show", "follows", "same as", "based on") claims no copy for `tools/copies.py` (mirror-01), so no ledger row pins it. At every port the person who ports reads by hand each comment of a file of ours under `src/` that names a `Class::Method` or a source file of Mozilla's and carries no `STEALTH-MIRROR`, against the new tag, and declares the copies found. *Question:* was that list read at this port, and which copies did it add?
 
 **Files.** `tools/port_dry.py`, `tools/next-tag.json`, `tools/engine.py`, `platform/ci/src/.github/workflows/checks.yml` (exported to `.github/workflows/checks.yml`), [UPDATE.md](../UPDATE.md).
 

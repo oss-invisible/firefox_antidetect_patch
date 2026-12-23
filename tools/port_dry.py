@@ -8,6 +8,7 @@ a folder that conflicts and is not listed is red, a listed one that merges is re
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -51,6 +52,22 @@ def grown(data: dict, main: dict | None) -> list:
                  "take it out and fix the folder instead", DECISION) for folder in sorted(set(data["folders"]) - set(main["folders"]))]
 
 
+def version(tag: str) -> tuple:
+    """(160, 0, 1) of FIREFOX_160_0_1_RELEASE, to say which of two releases is older."""
+    found = re.fullmatch(r"FIREFOX_(\d+(?:_\d+)*)(?:esr)?_RELEASE", tag)
+    if found is None:
+        raise churn.ChurnError(fail("%s: %s" % (NEXT_TAG, tag), "it is not the name of a Firefox release tag",
+                                    "write FIREFOX_<n>_<n>..._RELEASE", DECISION))
+    return tuple(int(part) for part in found.group(1).split("_"))
+
+
+def older(data: dict, base: str, main: dict | None) -> list:
+    """A pinned tag older than the base of the series, or than the one main pins, is red: it would empty the list without one folder being fixed."""
+    against = [(base, "the series is on")] + ([(main["tag"], "main pins")] if main else [])
+    return [fail("%s: %s" % (NEXT_TAG, data["tag"]), "it is older than %s, the release %s" % (tag, who),
+                 "pin a release newer than that one", DECISION) for tag, who in against if version(data["tag"]) < version(tag)][:1]
+
+
 def main_file(root: Path) -> dict | None:
     done = subprocess.run(["git", "-C", str(root), "show", "origin/main:%s" % NEXT_TAG], capture_output=True)
     return json.loads(done.stdout) if done.returncode == 0 else None
@@ -86,6 +103,10 @@ def run(root: Path, source: Path, base: str, port, write: bool = False, say=prin
     """`port` is engine.port. 0 when the folders in conflict are the listed ones; `write` puts the ones found in the file instead."""
     began = time.monotonic()
     data = load(root)
+    main = main_file(root)
+    for problem in older(data, base, main):
+        say(str(problem))
+        return 1
     prepare(root, source, base, data, say)
     found = []
     port(source, base, data["tag"], BRANCH, True, by_hand_out=found)
@@ -94,7 +115,7 @@ def run(root: Path, source: Path, base: str, port, write: bool = False, say=prin
         data["folders"] = sorted(found)
         (Path(root) / NEXT_TAG).write_text(render(data), encoding="utf-8", newline="\n")
         say("wrote %s" % NEXT_TAG)
-    problems = differences(data["folders"], found) + grown(data, main_file(root))
+    problems = differences(data["folders"], found) + grown(data, main)
     for problem in problems:
         say(str(problem))
     return 1 if problems else 0

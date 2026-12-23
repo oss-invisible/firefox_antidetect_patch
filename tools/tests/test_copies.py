@@ -54,5 +54,14 @@ def test_a_marked_copy_and_what_is_no_copy_pass(tmp_path, comment):
     assert series(tmp_path, comment) == []
 
 
-def test_a_test_file_is_not_read(tmp_path):
-    assert series(tmp_path, CLAIMS[0], "dom/base/test/test_thing.py") == []
+@pytest.mark.parametrize("name", [
+    "dom/base/test/thing.py", "dom/base/tests/thing.js", "dom/base/gtest/Thing.cpp", "js/loader/stealth-gtest/Thing.cpp",
+    "scripts/ci/test_thing.py", "dom/base/TestThing.cpp", "juggler/thing.test.mjs",
+])
+def test_a_test_file_is_not_read(tmp_path, name):
+    assert series(tmp_path, CLAIMS[0], name) == []
+
+
+@pytest.mark.parametrize("name", ["layout/HitTestX.cpp", "layout/HitTest.cpp", "layout/StealthTest_Mode.h", "gfx/latest_frame.cpp"])
+def test_a_product_file_with_test_inside_its_name_is_read(tmp_path, name):
+    assert len(series(tmp_path, CLAIMS[0], name)) == 1
