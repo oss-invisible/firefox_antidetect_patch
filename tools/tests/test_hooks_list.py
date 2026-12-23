@@ -600,13 +600,13 @@ def test_t3_a_python_test_must_be_run_by_a_step_or_be_a_tree_test_the_tree_job_c
         assert t3_rules(root, ref) == ["T3"], ref
 
 
-def static_series(tmp_path, workflow_lines, script="READS = ['dom/A.cpp']\n"):
-    """A series with one hook in dom/A.cpp and the static check build/stealth_check_x.py, run by `workflow_lines`."""
+def static_series(tmp_path, workflow_lines, script="READS = ['dom/A.cpp']  # --self-test\n", workflow="checks.yml"):
+    """A series with one hook in dom/A.cpp and the static check build/stealth_check_x.py, run by `workflow_lines` of `workflow`."""
     root = t3_series(tmp_path)
     build = root / FOLDER / "src" / "build"
     build.mkdir(parents=True)
     (build / "stealth_check_x.py").write_text(script, encoding="utf-8")
-    wf = root / "platform" / "ci" / "src" / ".github" / "workflows" / "checks.yml"
+    wf = root / "platform" / "ci" / "src" / ".github" / "workflows" / workflow
     wf.write_text("".join("          %s\n" % ln for ln in workflow_lines), encoding="utf-8")
     return root
 
@@ -615,7 +615,7 @@ STATIC = "static:build/stealth_check_x.py"
 RUN, SELF = "python3 build/stealth_check_x.py", "python3 build/stealth_check_x.py --self-test"
 
 
-def test_a_static_check_is_a_proof_when_a_round_runs_it_and_its_self_test(tmp_path):
+def test_a_static_check_is_a_proof_when_checks_runs_it_and_its_self_test(tmp_path):
     root = static_series(tmp_path, [SELF, RUN])
     assert hl.reference_problem(root, STATIC, file="dom/A.cpp") is None
     assert t3_rules(root, STATIC) == []
@@ -623,12 +623,23 @@ def test_a_static_check_is_a_proof_when_a_round_runs_it_and_its_self_test(tmp_pa
 
 @pytest.mark.parametrize("lines", [[RUN], [SELF], ["# " + SELF, RUN], [SELF, "python3 build/stealth_check_x.py2"], []],
                          ids=["no self-test", "only the self-test", "self-test commented out", "another script", "not run"])
-def test_a_static_check_nobody_runs_with_its_self_test_is_debt(tmp_path, lines):
-    assert t3_rules(static_series(tmp_path, lines), STATIC) == ["T3"]
+def test_a_static_check_that_checks_does_not_run_with_its_self_test_is_red(tmp_path, lines):
+    root = static_series(tmp_path, lines)
+    assert "does not run both" in str(hl.reference_problem(root, STATIC, file="dom/A.cpp"))
+
+
+def test_a_static_check_run_only_by_another_workflow_is_red(tmp_path):
+    root = static_series(tmp_path, [SELF, RUN], workflow="other.yml")
+    assert "does not run both" in str(hl.reference_problem(root, STATIC, file="dom/A.cpp"))
+
+
+def test_a_static_check_without_a_self_test_is_red(tmp_path):
+    root = static_series(tmp_path, [SELF, RUN], script="READS = ['dom/A.cpp']\n")
+    assert "has no --self-test" in str(hl.reference_problem(root, STATIC, file="dom/A.cpp"))
 
 
 def test_a_static_check_must_exist_and_name_the_file_of_the_hook(tmp_path):
-    root = static_series(tmp_path, [SELF, RUN], script="READS = ['dom/B.cpp']\n")
+    root = static_series(tmp_path, [SELF, RUN], script="READS = ['dom/B.cpp']  # --self-test\n")
     assert "does not name dom/A.cpp" in str(hl.reference_problem(root, STATIC, file="dom/A.cpp"))
     assert "is in no folder's src/" in str(hl.reference_problem(root, "static:build/stealth_check_y.py", file="dom/A.cpp"))
     assert "it is not static:" in str(hl.reference_problem(root, "static:dom/check.py", file="dom/A.cpp"))
@@ -636,7 +647,7 @@ def test_a_static_check_must_exist_and_name_the_file_of_the_hook(tmp_path):
     build = root / FOLDER / "src" / "build"
     (build / "reads.json").write_text('{"files": ["dom/A.cpp"]}', encoding="utf-8")
     assert "does not name" in str(hl.reference_problem(root, STATIC, file="dom/A.cpp"))
-    (build / "stealth_check_x.py").write_text("DATA = 'reads.json'\n", encoding="utf-8")
+    (build / "stealth_check_x.py").write_text("DATA = 'reads.json'  # --self-test\n", encoding="utf-8")
     assert hl.reference_problem(root, STATIC, file="dom/A.cpp") is None
 
 

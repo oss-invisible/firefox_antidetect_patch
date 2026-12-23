@@ -70,9 +70,10 @@ on the series' copy of the candidate workflow (platform/ci/src/.github/workflows
                            `--manifest-path` of it, or `--workspace`/`--all`), as the cargo job of cargo-tests.yml does
     wrapper:               the wrapper's own rounds run it: format only
     xpcshell:              run by no round, until a workflow line runs that file with xpcshell
-    static:<path>          a static check of the tree (build/stealth_check_*.py), for a hook no test can turn red: a workflow runs the
-                           script AND its `--self-test` (the proof that the check can be red). The script, or a .json beside it that it
-                           names, must name the file of the hook. That a rule covers the very line is read by the judge of the diff
+    static:<path>          a static check of the tree (build/stealth_check_*.py), for a hook no test can turn red: checks.yml runs the
+                           script AND its `--self-test`, in which taking the line of the hook out turns it red (else a failure here). The
+                           script, or a .json beside it that it names, must name the file of the hook. That a self-test case takes out
+                           that very line is read by the judge of the diff
 
 Public API:
 
@@ -119,6 +120,7 @@ GTEST_SUFFIXES = {".cpp", ".cc", ".cxx", ".h", ".hpp"}
 WRAPPER_RE = re.compile(r"^wrapper:[^\s:#]+::\S+$")
 WRAPPER_TEST_FUNCTION_RE = re.compile(r"^(?:\w+::)*test_\w*(?:\[.*\])?$")
 STATIC_RE = re.compile(r"^static:build/\w+\.py$")
+CHECKS_WORKFLOW = "checks.yml"
 CARGO_RE = re.compile(r"^cargo:([A-Za-z0-9_\-]+)::(\w+(?:::\w+)*)$")
 
 
@@ -423,6 +425,16 @@ def _name_problem(where: str, ref: str, shape: str, path: str, text: str, name: 
     return None
 
 
+def _checks_run(root: Path, script: str) -> bool:
+    """True when checks.yml of the series runs `script` and, apart, its --self-test (commented lines do not run)."""
+    wf = Path(root) / WORKFLOWS / CHECKS_WORKFLOW
+    if not wf.is_file():
+        return False
+    run = re.compile(r"\bpython3?\s+%s(?![\w./-])(?P<self>\s+--self-test\b)?" % re.escape(script))
+    lines = [ln.split(" #", 1)[0] for ln in wf.read_text(encoding="utf-8", errors="replace").split("\n") if not ln.lstrip().startswith("#")]
+    return {bool(m.group("self")) for ln in lines for m in run.finditer(ln)} == {True, False}
+
+
 def reference_problem(root: Path, ref: str, index: _Index | None = None, where: str | None = None, wrapper: Path | None = None,
                       file: str | None = None) -> Failure | None:
     """None if the test reference resolves, else the failure that says why it does not (grammar in the module docstring);
@@ -448,6 +460,12 @@ def reference_problem(root: Path, ref: str, index: _Index | None = None, where: 
             return _ref_failure(where, ref, "%s is in no folder's src/" % rest, "name a static check that exists as <folder>/src/%s" % rest)
         text = p.read_text(encoding="utf-8", errors="replace")
         text += "".join(data.read_text(encoding="utf-8", errors="replace") for data in sorted(p.parent.glob("*.json")) if data.name in text)
+        if "--self-test" not in p.read_text(encoding="utf-8", errors="replace"):
+            return _ref_failure(where, ref, "%s has no --self-test: a check nobody has seen red proves nothing" % rest,
+                                "give the check a --self-test in which taking the line of the hook out turns it red")
+        if not _checks_run(root, rest):
+            return _ref_failure(where, ref, "%s does not run both `python3 %s` and `python3 %s --self-test`" % (CHECKS_WORKFLOW, rest, rest),
+                                "add both lines to %s (in the Firefox source, then export), or name a test that turns red without the hook" % CHECKS_WORKFLOW)
         if file and file not in text:
             return _ref_failure(where, ref, "%s does not name %s, the file of the hook: a check that does not read it cannot turn red for it" % (rest, file),
                                 "add to the check the rule that reads this file, or name a test that turns red without the hook")
@@ -1025,7 +1043,7 @@ class _Rounds:
 
     def runs(self, ref: str):
         """True/False if a round runs the test `ref` names; None when it cannot be judged (no workflow, a format
-        that is not one of gtest/node/py/static/xpcshell/cargo, a malformed reference: `problems` reports those)."""
+        that is not one of gtest/node/py/xpcshell/cargo, a malformed reference: `problems` reports those)."""
         kind, _, rest = ref.partition(":")
         if kind == "xpcshell":      # no round runs xpcshell yet: debt until a workflow line does
             path = rest.partition("#")[0]
@@ -1035,9 +1053,6 @@ class _Rounds:
             return self.gtest_runs(suite, name) if suite and dot and name else None
         if not self.known:
             return None
-        if kind == "static":        # the script and, apart, its --self-test: a check nobody has seen red proves nothing
-            run = re.compile(r"\bpython3?\s+%s(?![\w./-])(?P<self>\s+--self-test\b)?" % re.escape(rest))
-            return {bool(m.group("self")) for ln in self.lines for m in run.finditer(ln)} == {True, False}
         if kind == "node":
             path = rest.partition("#")[0]
             return self.node_runs(path) if path else None
