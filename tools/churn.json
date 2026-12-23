@@ -7544,6 +7544,32 @@
    "which": []
   },
   {
+   "key": "H|network/file-drive-url|netwerk/base/nsURLParsers.cpp|void nsNoAuthURLParser::ParseAfterScheme(const char* spec, int32_t specLen,|7cb1a123458e",
+   "folder": "network/file-drive-url",
+   "file": "netwerk/base/nsURLParsers.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/file-drive-url|netwerk/base/nsURLParsers.h||813efa2dcb8a",
+   "folder": "network/file-drive-url",
+   "file": "netwerk/base/nsURLParsers.h",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "158"
+   ]
+  },
+  {
+   "key": "H|network/file-drive-url|netwerk/base/nsURLParsers.h|class nsNoAuthURLParser final : public nsBaseURLParser {|7cb1a123458e",
+   "folder": "network/file-drive-url",
+   "file": "netwerk/base/nsURLParsers.h",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|network/ipv6-literal|netwerk/base/moz.build|UNIFIED_SOURCES += [|4628478a26fd",
    "folder": "network/ipv6-literal",
    "file": "netwerk/base/moz.build",
