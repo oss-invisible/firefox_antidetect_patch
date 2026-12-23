@@ -20,6 +20,8 @@ build answers as Firefox.
 branch of the other systems of each of the four keys, Mozilla's `false` is wrapped
 in `StealthWindowsBuildCapability(false)`. The include of our header.
 
+There are four hooks and not one before `MaybeResolve` because each sits where a value of `GetClientCapabilities` is born; a single hook at the end would correct the values downstream of their birth.
+
 ## Our own files
 
 `dom/webauthn/StealthWebAuthnCapabilities.h`: the answer of the build at hand, or
