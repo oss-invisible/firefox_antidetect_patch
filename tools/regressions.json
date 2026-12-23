@@ -2002,6 +2002,17 @@
   "added": "2026-12-23"
  },
  {
+  "test": "node:juggler/tests/the_load_is_heard_where_the_page_cannot_remove_it.test.mjs",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "after document.open() the client never received the load of the document, because document.open removed the listener",
+  "fix": "oss-invisible/firefox_antidetect_patch@ec47acb9c16560b09a795c0c82dcb1eeca16c554",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
   "test": "platform/ci/src/scripts/ci/test_linux_stdcxx.py::test_the_linux_leg_asks_for_the_compatibility_library_as_the_retail_build_does",
   "os": [
    "linux",

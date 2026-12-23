@@ -475,7 +475,7 @@
  "widget/gtk/nsGtkHtmlUtils.cpp|fingerprint/js-surface/clipboard-html": 3,
  "widget/gtk/nsLookAndFeel.cpp|fingerprint/fonts/font-list": 3,
  "widget/gtk/nsWindow.cpp|fingerprint/input/host-pointer": 5,
- "widget/gtk/nsWindow.cpp|fingerprint/screen-window/focus": 4,
+ "widget/gtk/nsWindow.cpp|fingerprint/screen-window/focus": 5,
  "widget/gtk/nsWindow.cpp|fingerprint/screen-window/geometry": 10,
  "widget/gtk/nsWindow.cpp|fingerprint/screen-window/occlusion": 2,
  "widget/gtk/nsWindow.h|fingerprint/screen-window/geometry": 9,

@@ -4425,7 +4425,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/focus|widget/gtk/nsWindow.cpp|void nsWindow::SetFocus(Raise aRaise, mozilla::dom::CallerType aCallerType) {|b44af0ba176a",
+   "key": "H|fingerprint/screen-window/focus|widget/gtk/nsWindow.cpp|void nsWindow::Show(bool aState) {|f29d6b90481f",
    "folder": "fingerprint/screen-window/focus",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 2,
@@ -4433,10 +4433,18 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/focus|widget/gtk/nsWindow.cpp|void nsWindow::OnContainerFocusOutEvent(GdkEventFocus* aEvent) {|40b26bb5f3be",
+   "key": "H|fingerprint/screen-window/focus|widget/gtk/nsWindow.cpp|void nsWindow::SetFocus(Raise aRaise, mozilla::dom::CallerType aCallerType) {|b44af0ba176a",
    "folder": "fingerprint/screen-window/focus",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/focus|widget/gtk/nsWindow.cpp|void nsWindow::OnContainerFocusOutEvent(GdkEventFocus* aEvent) {|40b26bb5f3be",
+   "folder": "fingerprint/screen-window/focus",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 4,
    "churn": 0,
    "which": []
   },
