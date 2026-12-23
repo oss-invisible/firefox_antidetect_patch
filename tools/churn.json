@@ -8767,6 +8767,158 @@
    ]
   },
   {
+   "key": "H|platform/windows-version|accessible/windows/msaa/CompatibilityUIA.cpp||9771576f921f",
+   "folder": "platform/windows-version",
+   "file": "accessible/windows/msaa/CompatibilityUIA.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|platform/windows-version|accessible/windows/msaa/CompatibilityUIA.cpp|void Compatibility::GetUiaClientPids(nsTArray<DWORD>& aPids) {|a4d8602e0f6b",
+   "folder": "platform/windows-version",
+   "file": "accessible/windows/msaa/CompatibilityUIA.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|gfx/thebes/gfxDWriteFontList.cpp|nsresult gfxDWriteFontEntry::CreateFontFace(|7660b9a81a57",
+   "folder": "platform/windows-version",
+   "file": "gfx/thebes/gfxDWriteFontList.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|gfx/thebes/gfxPlatform.cpp||9763b6e5170c",
+   "folder": "platform/windows-version",
+   "file": "gfx/thebes/gfxPlatform.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|platform/windows-version|gfx/thebes/gfxPlatform.cpp|void gfxPlatform::InitWebRenderConfig() {|859405ac2806",
+   "folder": "platform/windows-version",
+   "file": "gfx/thebes/gfxPlatform.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|gfx/thebes/gfxPlatform.cpp|void gfxPlatform::InitWebGPUConfig() {|eb230c667b03",
+   "folder": "platform/windows-version",
+   "file": "gfx/thebes/gfxPlatform.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|mozglue/misc/WindowsDpiInitialization.cpp||9467a621b717",
+   "folder": "platform/windows-version",
+   "file": "mozglue/misc/WindowsDpiInitialization.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|mozglue/misc/WindowsDpiInitialization.cpp|WindowsDpiInitializationResult WindowsDpiInitialization() {|c9bbd3c9734c",
+   "folder": "platform/windows-version",
+   "file": "mozglue/misc/WindowsDpiInitialization.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|netwerk/dns/nsHostResolver.cpp||9763b6e5170c",
+   "folder": "platform/windows-version",
+   "file": "netwerk/dns/nsHostResolver.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|netwerk/dns/nsHostResolver.cpp|nsresult nsHostResolver::Init() MOZ_NO_THREAD_SAFETY_ANALYSIS {|d703a84fa919",
+   "folder": "platform/windows-version",
+   "file": "netwerk/dns/nsHostResolver.cpp",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "157"
+   ]
+  },
+  {
+   "key": "H|platform/windows-version|security/sandbox/chromium/base/win/windows_version.cc||47989e7fbfb2",
+   "folder": "platform/windows-version",
+   "file": "security/sandbox/chromium/base/win/windows_version.cc",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|security/sandbox/chromium/base/win/windows_version.cc|OSInfo** OSInfo::GetInstanceStorage() {|9c6fd674b80c",
+   "folder": "platform/windows-version",
+   "file": "security/sandbox/chromium/base/win/windows_version.cc",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp||0c14eaf5402b",
+   "folder": "platform/windows-version",
+   "file": "security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|platform/windows-version|security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp|static sandbox::ResultCode AddCigToConfig(|87301f298328",
+   "folder": "platform/windows-version",
+   "file": "security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp|void SandboxBroker::EnsureLpacPermsissionsOnDir(const nsString& aDir) {|abb37620c2b5",
+   "folder": "platform/windows-version",
+   "file": "security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp|bool BuildUtilitySandbox(sandbox::TargetConfig* config,|66b42a9bb29c",
+   "folder": "platform/windows-version",
+   "file": "security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|third_party/libwebrtc/rtc_base/win/windows_version.cc||a7953230777f",
+   "folder": "platform/windows-version",
+   "file": "third_party/libwebrtc/rtc_base/win/windows_version.cc",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|third_party/libwebrtc/rtc_base/win/windows_version.cc|OSInfo::OSInfo()|9c6fd674b80c",
+   "folder": "platform/windows-version",
+   "file": "third_party/libwebrtc/rtc_base/win/windows_version.cc",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|platform/windows-version|toolkit/modules/WindowsRegistry.sys.mjs||9d1972737db3",
    "folder": "platform/windows-version",
    "file": "toolkit/modules/WindowsRegistry.sys.mjs",
@@ -8790,6 +8942,40 @@
    "churn": 1,
    "which": [
     "156"
+   ]
+  },
+  {
+   "key": "H|platform/windows-version|toolkit/xre/dllservices/mozglue/WindowsMsctfInitialization.cpp||af154d6148d9",
+   "folder": "platform/windows-version",
+   "file": "toolkit/xre/dllservices/mozglue/WindowsMsctfInitialization.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|toolkit/xre/dllservices/mozglue/WindowsMsctfInitialization.cpp|bool WindowsMsctfInitialization() {|a3fac514b0d7",
+   "folder": "platform/windows-version",
+   "file": "toolkit/xre/dllservices/mozglue/WindowsMsctfInitialization.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|toolkit/xre/nsAppRunner.cpp||b5e82cca81d5",
+   "folder": "platform/windows-version",
+   "file": "toolkit/xre/nsAppRunner.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|toolkit/xre/nsAppRunner.cpp|nsIXULRuntime::ContentWin32kLockdownState GetLiveWin32kLockdownState() {|7df56b5c1de0",
+   "folder": "platform/windows-version",
+   "file": "toolkit/xre/nsAppRunner.cpp",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "152"
    ]
   },
   {
@@ -8817,6 +9003,42 @@
    "which": [
     "157"
    ]
+  },
+  {
+   "key": "H|platform/windows-version|widget/windows/WinUtils.cpp||9467a621b717",
+   "folder": "platform/windows-version",
+   "file": "widget/windows/WinUtils.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|platform/windows-version|widget/windows/WinUtils.cpp|void WinUtils::UpdateMicaInAllWindows() {|a3fac514b0d7",
+   "folder": "platform/windows-version",
+   "file": "widget/windows/WinUtils.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/windows-version|xpcom/base/nsSystemInfo.cpp||9e24cf95946c",
+   "folder": "platform/windows-version",
+   "file": "xpcom/base/nsSystemInfo.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|platform/windows-version|xpcom/base/nsSystemInfo.cpp|nsresult CollectProcessInfo(ProcessInfo& info) {|b41c1fbc654e",
+   "folder": "platform/windows-version",
+   "file": "xpcom/base/nsSystemInfo.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|stillborn/api-keys|toolkit/components/url-classifier/SafeBrowsing.sys.mjs||44b447e57943",
