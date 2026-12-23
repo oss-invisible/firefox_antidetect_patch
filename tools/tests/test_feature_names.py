@@ -49,3 +49,11 @@ def test_check_reads_the_feature_documents(monkeypatch, capsys):
     monkeypatch.setattr(feature_names, "problems", lambda root, folders: ["FAIL planted/FEATURE.md:1: a planted name"])
     assert engine.check() == 1
     assert "planted/FEATURE.md" in capsys.readouterr().out
+
+
+def test_a_name_of_ours_that_does_not_start_with_stealth_is_red(tmp_path):
+    """canvas text metrics and fonts metrics, after the source dropped their override: the free function and the member it called.
+    The member starts with Get, and a check that reads only the words that start with `Stealth` passes over it."""
+    found = series(tmp_path, "`StealthHostIndepTextMetrics`\n`bool GetStealthHostIndepVMetrics(gfxFloat&)`\n")[1]
+    assert len(found) == 2
+    assert "`StealthHostIndepTextMetrics`" in found[0] and "`GetStealthHostIndepVMetrics`" in found[1]
