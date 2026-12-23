@@ -41,6 +41,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -372,6 +373,28 @@ def main() -> int:
     cases.append(("symbols: an ELF xul is checked by its own name",
                   symbols({"libxul.so": elf(bytes(range(1, 21)))},
                           {"libxul.so": {"0403020106050807090A0B0C0D0E0F100"}})[0].startswith("libxul.so")))
+
+    def closed(*records):
+        with tempfile.TemporaryDirectory() as t:
+            zipped = Path(t) / "symbols.zip"
+            with zipfile.ZipFile(zipped, "w") as z:
+                z.writestr("xul.pdb/%s1/xul.sym" % shipped, "MODULE windows x86_64 %s1 xul.pdb\n" % shipped
+                           + "".join(r + "\n" for r in records) + "FUNC 1000 10 0 gfx/idwr is not a FILE record\n")
+                z.writestr("xul.pdb/%s1/xul.pdb" % shipped, b"FILE 0 gfx/idwr/not-a-sym")
+            package = Path(t) / "out.zip"
+            with zipfile.ZipFile(package, "w") as z:
+                z.writestr("firefox/xul.dll", pe(shipped, 1))
+            try:
+                return sm.run(package, zipped)
+            except sm.MismatchError as exc:
+                return "REFUSED " + str(exc)
+    cases.append(("symbols: an archive whose FILE records are of the open tree passes",
+                  closed("FILE 0 hg:hg.mozilla.org/x:gfx/thebes/gfxFont.cpp:abc") == ["xul.dll %s1" % shipped]))
+    for separator, record in (("a slash", "FILE 1 /builds/src/gfx/idwr/secret.cpp"),
+                              ("a backslash", "FILE 1 z:\\task\\src\\gfx\\IDWR\\secret.cpp")):
+        got = closed("FILE 0 gfx/thebes/gfxFont.cpp", record)
+        cases.append(("symbols: a FILE record of the closed library written with %s is refused, counted and not named" % separator,
+                      str(got).startswith("REFUSED") and "1 FILE record(s)" in got and "secret" not in got))
 
     import threading
     import input_watch as iw
@@ -784,6 +807,7 @@ def main() -> int:
     import test_workflow_steps_bind
     import test_gate_windows_temp
     import test_gate_legs
+    import test_git_network
     import test_suite_parts
     import test_every_download_of_the_gate_has_a_limit_and_a_second_try
     import test_every_upload_is_tried_a_second_time
@@ -852,7 +876,8 @@ def main() -> int:
              "test_published_mode_is_apart": safe("test_published_mode_is_apart", test_published_mode_is_apart.cases),
              "test_published_gate_workflow": safe("test_published_gate_workflow", test_published_gate_workflow.cases),
              "test_main_pins": safe("test_main_pins", test_main_pins.cases),
-             "test_round_set": safe("test_round_set", test_round_set.cases)}
+             "test_round_set": safe("test_round_set", test_round_set.cases),
+             "test_git_network": safe("test_git_network", test_git_network.cases)}
     for module, found in parts.items():
         cases += found
         entries += [(module, case) for case in found]

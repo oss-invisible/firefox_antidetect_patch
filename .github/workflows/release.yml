@@ -180,7 +180,7 @@ jobs:
         id: last_release
         run: |
           set -e
-          LAST=$(git ls-remote --tags --refs "https://github.com/${GITHUB_REPOSITORY}" 'refs/tags/firefox-*' \
+          LAST=$(python3 .series/platform/ci/src/scripts/ci/git_network.py git ls-remote --tags --refs "https://github.com/${GITHUB_REPOSITORY}" 'refs/tags/firefox-*' \
             | sed 's#.*refs/tags/firefox-##' | grep -E '^[0-9]+$' | sort -n | tail -1)
           [ -n "$LAST" ] || { echo "ERROR: no firefox-N tag in ${GITHUB_REPOSITORY}: the number of the next engine is unknown"; exit 1; }
           echo "last_release=$LAST" | tee -a "$GITHUB_OUTPUT"

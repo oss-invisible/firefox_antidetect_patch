@@ -111,7 +111,9 @@ jobs:
           path: .series
           fetch-depth: 1
           persist-credentials: false
-          sparse-checkout: platform/ci/src/scripts/ci/main_pins.py
+          sparse-checkout: |
+            platform/ci/src/scripts/ci/main_pins.py
+            platform/ci/src/scripts/ci/git_network.py
           sparse-checkout-cone-mode: false
       - name: The mains this run reads, pinned once
         id: pins

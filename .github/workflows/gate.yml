@@ -1042,6 +1042,8 @@ jobs:
       TMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\a\_temp' || '/tmp' }}
       # i/n for the legs of a split network oracle, empty for every other leg (tests/test_ab_network_e2e.py)
       AB_NETWORK_PART: ${{ matrix.part }}
+      # the same for the legs of a split host oracle (tests/test_ab_host_e2e.py): Linux only
+      AB_HOST_PART: ${{ matrix.part }}
     timeout-minutes: ${{ matrix.timeout || 25 }}
     strategy:
       fail-fast: false
@@ -1108,8 +1110,12 @@ jobs:
           - { suite: wrapper.e2e.securitystate, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.securitystate, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # the fake web (two local sites, no request leaves the runner): the four e2e tests of its profiles P2 and P4, with the stock Firefox control below
-          - { suite: wrapper.e2e.fakeweb, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30 }
+          # The controls of P2 and P4 (steps below, stock first and ours second) run on a machine of their own, next to the suite's: `controls: apart`
+          # is the leg that runs the listed tests and writes the suite's verdict, `controls: only` the leg that runs the controls and writes nothing in result/.
+          - { suite: wrapper.e2e.fakeweb, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, controls: apart }
+          - { suite: wrapper.e2e.fakeweb, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, controls: only, suffix: "-controls" }
+          - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30, controls: apart }
+          - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30, controls: only, suffix: "-controls" }
           # the stock twin, one row and one file per test (dnd, select, tooltip, intersection, bodies): Playwright's own Firefox driven by stock Playwright as the
           # reference, next to ours, in the same tests; each row that needs it says so ("stock_firefox": true), and the two steps that install Playwright's Firefox read
           # that flag. The retail Firefox reference (INVPW_RETAIL_FIREFOX) is read by .select, .tooltip and .bodies only (.bodies has no other reference), by wrapper.e2e.doh and wrapper.e2e.doh_native, by the Windows leg of wrapper.e2e.compositing (it compares the host's text and WebGL bytes with retail on the same runner; the Linux leg does not read it), and by wrapper.e2e.suite.windows.6, which runs the same test file
@@ -1163,7 +1169,10 @@ jobs:
           - { suite: wrapper.e2e.ab_network, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, part: "1/3", timeout: 75 }
           - { suite: wrapper.e2e.ab_network, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, part: "2/3", suffix: "-part2", timeout: 75 }
           - { suite: wrapper.e2e.ab_network, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, part: "3/3", suffix: "-part3", timeout: 75 }
-          - { suite: wrapper.e2e.ab_host, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 50 }
+          # The host oracle on Linux runs its seeds in two legs (27 launches in one job took 18 minutes): a leg measures and judges nothing, and
+          # wrapper-e2e-complete puts the two together and judges them once (ci_ab_host.py ab-join), red if a part, a seed or an engine is missing.
+          - { suite: wrapper.e2e.ab_host, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, part: "1/2", timeout: 50 }
+          - { suite: wrapper.e2e.ab_host, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, part: "2/2", suffix: "-part2", timeout: 50 }
           # The host oracle on Windows runs on windows-latest (build 26100, the host the engine accepts). The stock control reads the first read of the host for the position
           # (capabilityaccessmanagerclient.dll), which every stock footprint measured has, windows-2025 included (run 45206303882; the wrapper's tests/data/ab_host_geo/SOURCES.md).
           - { suite: wrapper.e2e.ab_host, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 50 }
@@ -1178,22 +1187,22 @@ jobs:
           # lab, and the verdict is "the same outcome as retail" or a difference declared in the wrapper's tests/gates/dualstack_known_differences.json. The file is split by
           # DUALSTACK_PART (i/n). Linux: seven legs of two parts each, fourteen parts in all, weighed by the seconds the browser runs took in the gate run 50691081411 (the eight parts of the four legs before took 766 s to 1052 s there, the legs .2 to .4 were cancelled at the 15 minutes; fourteen take 524 s at most) (the parts 2*i-1 and 2*i of leg i, two root processes at the same time on the machine, each with
           # a lab of its own: network namespaces, `ip netns`, `nft`, a prefix of its own, d1 and d2; the engine and the retail build under /opt, where root reads them). Windows: seven
-          # legs of one part each (administrator: a loopback adapter, a name-resolution policy rule), alone on the machine. A leg is a quarter of an hour at most (timeout 15). The
+          # legs of one part each (administrator: a loopback adapter, a name-resolution policy rule), alone on the machine. The work of a leg is a quarter of an hour at most; its job has thirty minutes (timeout 30), the work and the slowest downloads seen, as the dual-stack jobs of the wrapper's e2e.yml. The
           # retail build is the stock twin's (the run's py-deps-gate house, verified again by the leg); Windows is on windows-latest, where retail reads Windows 11 from the host as ours declares it.
-          - { suite: wrapper.e2e.dualstack.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.linux.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.linux.5, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.linux.6, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.linux.7, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.windows.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.windows.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.windows.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.windows.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.windows.5, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.windows.6, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
-          - { suite: wrapper.e2e.dualstack.windows.7, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 15 }
+          - { suite: wrapper.e2e.dualstack.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 30 }
+          - { suite: wrapper.e2e.dualstack.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 30 }
+          - { suite: wrapper.e2e.dualstack.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 30 }
+          - { suite: wrapper.e2e.dualstack.linux.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 30 }
+          - { suite: wrapper.e2e.dualstack.linux.5, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 30 }
+          - { suite: wrapper.e2e.dualstack.linux.6, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 30 }
+          - { suite: wrapper.e2e.dualstack.linux.7, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 30 }
+          - { suite: wrapper.e2e.dualstack.windows.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30 }
+          - { suite: wrapper.e2e.dualstack.windows.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30 }
+          - { suite: wrapper.e2e.dualstack.windows.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30 }
+          - { suite: wrapper.e2e.dualstack.windows.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30 }
+          - { suite: wrapper.e2e.dualstack.windows.5, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30 }
+          - { suite: wrapper.e2e.dualstack.windows.6, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30 }
+          - { suite: wrapper.e2e.dualstack.windows.7, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30 }
     steps:
       - name: Checkout wrapper (its tests, ci/required-suites.json and scripts/ci_verdict.py)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -1207,7 +1216,12 @@ jobs:
         shell: bash
         env:
           WRAPPER_MAIN: ${{ inputs.wrapper_main }}
-        run: git fetch --no-tags --depth=1 origin "+$WRAPPER_MAIN:refs/remotes/origin/main"
+        run: |
+          for try in 1 2 3; do
+            git fetch --no-tags --depth=1 origin "+$WRAPPER_MAIN:refs/remotes/origin/main" && break
+            [ "$try" != 3 ] || { echo "::error::main of the wrapper could not be fetched"; exit 1; }
+            sleep 10
+          done
       # The judge and the list it compares against are MAIN's, not the candidate's: a candidate that edits ci_verdict.py or
       # shortens its own list does not judge itself. (Until main has the judge the candidate's own copy runs, said loudly.)
       - name: Checkout wrapper main (the judge and the list that bind the candidate)
@@ -1256,13 +1270,16 @@ jobs:
           esac
       # The row says whether the suite needs Playwright's own Firefox ("stock_firefox": true): the twin of the suite in stock Playwright, the reference next to ours.
       # The two steps that install it read STOCK_FIREFOX; the fake web and the Windows host oracle, whose rows may not carry the flag, keep their own condition.
+      # The row also says on which systems its tests ask for the retail Firefox ("needs_retail": ["linux", "windows"]): the "Retail Firefox reference" steps read
+      # NEEDS_RETAIL, so no suite is named in their condition; the wrapper's tests hold the field to the files of the row. A listed suite with no row is red.
       - name: The row says whether the suite needs Playwright's own Firefox
         shell: bash
         env:
           SUITE: ${{ matrix.suite }}
+          SYSTEM: ${{ matrix.os }}
         run: |
           PY="$(command -v python3 || command -v python)"
-          "$PY" -c "import json,os; rows = [r for r in json.load(open('ci/required-suites.json', encoding='utf-8')) if r.get('id') == os.environ['SUITE']]; open(os.environ['GITHUB_ENV'], 'a').write('STOCK_FIREFOX=%d\n' % (1 if rows and rows[0].get('stock_firefox') is True else 0))"
+          "$PY" -c "import json,os; rows = [r for r in json.load(open('ci/required-suites.json', encoding='utf-8')) if r.get('id') == os.environ['SUITE']]; row = rows[0] if rows or os.environ['LISTED'] == '1' else {}; open(os.environ['GITHUB_ENV'], 'a').write('STOCK_FIREFOX=%d\nNEEDS_RETAIL=%d\n' % (row.get('stock_firefox') is True, os.environ['SYSTEM'] in row.get('needs_retail', [])))"
       # THE DUAL-STACK ROWS' ENVIRONMENT, for the steps below that read DUALSTACK=1 (a leg whose suite the list does not have yet sets nothing, and none of them runs).
       # N is the number of rows of the leg's system in the wrapper's ci/required-suites.json, counted by the step, so the leg never writes the number of parts by hand.
       # A Windows leg is one part, i/N (i is the last field of the id of the row): today .windows.1 to .6 are 1/6 to 6/6. A Linux leg runs TWO parts at the same time, one per prefix of
@@ -1752,9 +1769,9 @@ jobs:
       # its house as artifact retail-firefox-159.0-<os> (the three downloads, nothing extracted). The leg proves it again with the same check (scripts/ci/retail_ref.py
       # verify: the core's firefox_build.fetch with the network replaced by the house: the signature, the signed sha256 of the build, the extraction, the version in
       # application.ini) and writes the binary's path to INVPW_RETAIL_FIREFOX. A house that does not verify is a red step, "reference unavailable": no
-      # continue-on-error and no skip. Only the legs of the rows that read it: wrapper.e2e.stock_twin.select, .tooltip and .bodies, wrapper.e2e.doh and wrapper.e2e.doh_native (their tests compare with the retail browser), the Windows leg of wrapper.e2e.compositing (it compares the host's text and WebGL bytes with retail on the same runner) and wrapper.e2e.suite.windows.6 (it runs the same test file), and the dual-stack rows (DUALSTACK=1, set above).
+      # continue-on-error and no skip. Only the legs whose row declares it for their system (needs_retail, NEEDS_RETAIL=1 above) and the dual-stack rows (DUALSTACK=1, set above).
       - name: Retail Firefox reference - the resolver's code and the core's retail scripts at core_ref
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1'
+        if: env.NEEDS_RETAIL == '1' || env.DUALSTACK == '1'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
@@ -1767,7 +1784,7 @@ jobs:
             /platform/ci/src/scripts/ci/suite_parts.py
           sparse-checkout-cone-mode: false
       - name: Retail Firefox reference - the core's retail scripts at core_ref
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1'
+        if: env.NEEDS_RETAIL == '1' || env.DUALSTACK == '1'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/core
@@ -1784,20 +1801,20 @@ jobs:
         timeout-minutes: 5
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1'
+        if: env.NEEDS_RETAIL == '1' || env.DUALSTACK == '1'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.py-deps-gate.outputs.retail_artifact_prefix }}-${{ matrix.os }}
           path: ${{ runner.temp }}/retail-house
       - name: Retail Firefox reference - the house of the run's py-deps-gate job (second attempt)
         timeout-minutes: 5
-        if: (matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1') && steps.download_10.outcome == 'failure'
+        if: (env.NEEDS_RETAIL == '1' || env.DUALSTACK == '1') && steps.download_10.outcome == 'failure'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.py-deps-gate.outputs.retail_artifact_prefix }}-${{ matrix.os }}
           path: ${{ runner.temp }}/retail-house
       - name: Retail Firefox reference - verified again, the executable (INVPW_RETAIL_FIREFOX; red when unavailable)
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1'
+        if: env.NEEDS_RETAIL == '1' || env.DUALSTACK == '1'
         shell: bash
         env:
           VERSION: ${{ needs.py-deps-gate.outputs.retail_firefox }}
@@ -1828,6 +1845,7 @@ jobs:
           fi
           python scripts/dualstack_probe.py retail-env --work "$WORK" >> "$GITHUB_ENV"
       - name: The suite - every listed test runs and passes
+        if: matrix.controls != 'only'
         shell: bash
         run: |
           [ "$LISTED" = 1 ] || { echo "this suite is not in the wrapper's list yet: said, not run"; exit 0; }
@@ -1997,6 +2015,7 @@ jobs:
         shell: bash
         run: |
           [ "$LISTED" = 1 ] || { echo "this suite is not in the wrapper's list yet: said, not run"; exit 0; }
+          [ "${{ matrix.controls }}" != only ] || { echo "the controls' leg runs no listed test: the suite's leg answers for its database"; exit 0; }
           GEOIP_PIN=ci/geoip.json
           [ -f wrapper-main/ci/geoip.json ] && GEOIP_PIN=wrapper-main/ci/geoip.json
           if [ -n "${DUALSTACK_LEG_PARTS:-}" ]; then
@@ -2012,6 +2031,7 @@ jobs:
         shell: bash
         run: |
           [ "$LISTED" = 1 ] || { echo "this suite is not in the wrapper's list yet: said, not run"; exit 0; }
+          [ "${{ matrix.controls }}" != only ] || { echo "the controls' leg runs no listed test: the suite's leg is judged"; exit 0; }
           if [ -n "${{ matrix.files }}" ]; then
             python engine-ci/platform/ci/src/scripts/ci/suite_parts.py record --part "${{ matrix.files }}" --binary "$FF_EXE" \
               --seal gate.seal.json --geoip geoip-evidence.json --commit "$(git rev-parse HEAD)" --dir result/part
@@ -2047,7 +2067,7 @@ jobs:
       # What the fake web writes goes to fakeweb/, never to result/: result/ is the verdict of the suite, and the completeness judge reads
       # every JSON file in it as one. The reports and traces are kept in an artifact of their own below.
       - name: Fake web profile P2, stock first and ours second, on a reused routed page
-        if: always() && matrix.suite == 'wrapper.e2e.fakeweb'
+        if: always() && matrix.suite == 'wrapper.e2e.fakeweb' && matrix.controls != 'apart'
         shell: bash
         run: |
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
@@ -2056,7 +2076,7 @@ jobs:
           PREFIX=(); [ "$RUNNER_OS" = Linux ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
           "${PREFIX[@]}" python -u scripts/run_fakeweb.py --profile p2 --binary "$FF_EXE" --repetitions 10 --out fakeweb/fakeweb-p2.json
       - name: Fake web profile P4, stock first and ours second, three walks of the journey
-        if: always() && matrix.suite == 'wrapper.e2e.fakeweb'
+        if: always() && matrix.suite == 'wrapper.e2e.fakeweb' && matrix.controls != 'apart'
         shell: bash
         run: |
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
@@ -2079,7 +2099,7 @@ jobs:
           esac
           exit "$rc"
       - name: Fake web profile P4, the types of the requests of stock and of ours (one traced walk each)
-        if: always() && matrix.suite == 'wrapper.e2e.fakeweb'
+        if: always() && matrix.suite == 'wrapper.e2e.fakeweb' && matrix.controls != 'apart'
         shell: bash
         run: |
           export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
@@ -2100,7 +2120,7 @@ jobs:
           esac
           exit "$rc"
       - name: Keep what the fake web wrote
-        if: always() && matrix.suite == 'wrapper.e2e.fakeweb'
+        if: always() && matrix.suite == 'wrapper.e2e.fakeweb' && matrix.controls != 'apart'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         id: upload_1
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
@@ -2111,7 +2131,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep what the fake web wrote (second attempt)
-        if: always() && matrix.suite == 'wrapper.e2e.fakeweb' && steps.upload_1.outcome == 'failure'
+        if: always() && matrix.suite == 'wrapper.e2e.fakeweb' && matrix.controls != 'apart' && steps.upload_1.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: fakeweb-${{ matrix.os }}
@@ -2154,6 +2174,12 @@ jobs:
           else
             python scripts/dualstack_probe.py cleanup
           fi
+      # A dual-stack job on Windows canceled by itself: what the program of GitHub on the runner wrote about renewing the job and about the cancellation (times, kinds and host
+      # names only, never a line of its logs). The same step the wrapper's e2e.yml has; a wrapper_ref without the script fails here.
+      - name: What the program of GitHub wrote about renewing this job
+        if: always() && env.DUALSTACK == '1'
+        shell: bash
+        run: python scripts/runner_renewals.py
       - name: Keep the report of the dual-stack parts (JSON and Markdown)
         if: always() && env.DUALSTACK == '1'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -2195,7 +2221,7 @@ jobs:
           retention-days: 14
           overwrite: true
       - name: Keep the result
-        if: always()
+        if: always() && matrix.controls != 'only'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         id: upload_5
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
@@ -2205,7 +2231,7 @@ jobs:
           path: result
           retention-days: 14
       - name: Keep the result (second attempt)
-        if: always() && steps.upload_5.outcome == 'failure'
+        if: always() && matrix.controls != 'only' && steps.upload_5.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.suffix && 'part-result' || 'result' }}-${{ matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
@@ -2369,6 +2395,33 @@ jobs:
             python scripts/ci_ab_network.py ab-join --candidate --parts "${parts[@]}" --out "ab-join/$os" || red=1
           done
           exit "$red"
+      # THE VERDICT OF THE HOST ORACLE ON LINUX, the only one: its two parts judge nothing. The pattern names the two artifacts, not the
+      # recorder's own (wrapper.e2e.ab_host_crash-linux).
+      - name: The parts of the host oracle (Linux)
+        id: download_15
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        if: ${{ always() }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: '{wrapper.e2e.ab_host-linux,wrapper.e2e.ab_host-part2-linux}'
+          path: ab-parts-host
+      - name: The parts of the host oracle (Linux) (second attempt)
+        timeout-minutes: 5
+        if: always() && steps.download_15.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: '{wrapper.e2e.ab_host-linux,wrapper.e2e.ab_host-part2-linux}'
+          path: ab-parts-host
+      - name: The host oracle over its parts, Linux
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          parts=(ab-parts-host/*/ab-host)
+          if [ "${#parts[@]}" -eq 0 ]; then echo "::error::the host oracle has no part on linux"; exit 1; fi
+          python scripts/ci_ab_host.py ab-join --candidate --leg linux-x86_64 --parts "${parts[@]}" --out ab-join/host
       - name: Keep the joined transcripts and diffs of the network oracle
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

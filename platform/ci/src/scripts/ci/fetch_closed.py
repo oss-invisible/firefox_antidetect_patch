@@ -40,6 +40,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the folder of the script out
+import git_network  # noqa: E402
+
 #: The name of the environment variable that holds the deploy key, and of the repository secret a workflow maps onto it. Defined here and nowhere else.
 KEY_ENV = "CLOSED_SOURCE_DEPLOY_KEY"
 URL_ENV = "CLOSED_SOURCE_URL_TEMPLATE"
@@ -74,7 +77,13 @@ class Stop(Exception):
 
 def git(args, cwd=None, env=None, show_stderr: bool = False) -> None:
     """Runs git; on failure raises Stop with the subcommand and the exit code, and with the transport's last error lines when `show_stderr` (the fetch)."""
-    done = subprocess.run(["git", *args], cwd=cwd, env=env, capture_output=True, text=True, errors="replace")
+    command, how = ["git", *args], {"cwd": cwd, "env": env, "capture_output": True, "text": True, "errors": "replace"}
+    try:
+        done = git_network.run(command, limit_s=600, **how) if args[0] == "fetch" else subprocess.run(command, **how)
+    except subprocess.CalledProcessError as exc:
+        done = exc
+    except subprocess.TimeoutExpired as exc:
+        raise Stop("git %s gave no answer in %d s" % (args[0], exc.timeout)) from None
     if done.returncode:
         detail = ""
         if show_stderr:

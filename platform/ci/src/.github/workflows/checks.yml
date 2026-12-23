@@ -116,6 +116,7 @@ jobs:
             platform/ci/src/scripts/make_seal.py
             platform/ci/src/scripts/ci/gtest_suites.py
             platform/ci/src/scripts/ci/main_pins.py
+            platform/ci/src/scripts/ci/git_network.py
             platform/ci/src/scripts/ci/round_set.py
             tools/round-set.json
           sparse-checkout-cone-mode: false
@@ -203,7 +204,7 @@ jobs:
       - name: Main's budgets
         env:
           SERIES_MAIN: ${{ needs.core-ref.outputs.series_main }}
-        run: git fetch --no-tags --depth=1 origin "+$SERIES_MAIN:refs/remotes/origin/main"
+        run: python3 platform/ci/src/scripts/ci/git_network.py git fetch --no-tags --depth=1 origin "+$SERIES_MAIN:refs/remotes/origin/main"
       - name: The repo's tests
         run: python -m pytest -q tools/tests
       - name: The series' rules (folders, manifests, hook budgets, workflow copies)
@@ -613,7 +614,7 @@ jobs:
       - name: Main's series
         env:
           SERIES_MAIN: ${{ needs.core-ref.outputs.series_main }}
-        run: git fetch --no-tags --depth=1 origin "+$SERIES_MAIN:refs/remotes/origin/main"
+        run: python3 platform/ci/src/scripts/ci/git_network.py git fetch --no-tags --depth=1 origin "+$SERIES_MAIN:refs/remotes/origin/main"
       - name: Is this a port (mozilla_tag moved away from main's)?
         id: decide
         shell: bash
@@ -767,6 +768,7 @@ jobs:
           sparse-checkout: |
             /.github/
             /platform/ci/src/scripts/ci/export_commit_names.py
+            /platform/ci/src/scripts/ci/git_network.py
             /tools/export_paths.py
           sparse-checkout-cone-mode: false
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -784,7 +786,7 @@ jobs:
         env:
           SERIES_MAIN: ${{ needs.core-ref.outputs.series_main }}
         shell: bash
-        run: git fetch --no-tags origin "+$SERIES_MAIN:refs/remotes/origin/main"
+        run: python3 platform/ci/src/scripts/ci/git_network.py git fetch --no-tags origin "+$SERIES_MAIN:refs/remotes/origin/main"
       - name: every address is a GitHub noreply one
         env:
           EVENT: ${{ github.event_name }}
