@@ -35,6 +35,8 @@ RED_ON_OLD_ONLY = "needs.plan.outputs.kind != 'red-on-old'"
 PY_DEPS = "./.github/workflows/py-deps.yml"
 
 CHECK_COMMANDS = {
+    # port-09: the port to the next release, run dry
+    "port-dry": ["tools/engine.py port-dry"],
     # series.yml's `rules`
     "rules": ["pytest -q tools/tests", "tools/engine.py check"],
     # series.yml's `rebuilds`: the tree the series makes is the declared one (the CI form of `engine.py verify`: materialize stops on another tree),

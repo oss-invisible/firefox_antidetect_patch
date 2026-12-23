@@ -149,6 +149,7 @@ import export_paths  # noqa: E402
 import exported_includes  # noqa: E402
 import feature_names  # noqa: E402
 import port_additions  # noqa: E402
+import port_dry  # noqa: E402
 import portability  # noqa: E402
 import folders  # noqa: E402
 import gtest_list  # noqa: E402
@@ -899,7 +900,7 @@ def build_stack(source: Path, base: str, root: Path | None = None, missing_ok: b
 
 
 def port(source: Path, old: str, new: str, branch: str, force: bool, check_births: bool = False,
-         record_upstream: Path | None = None, closed_dirs: dict | None = None) -> int:
+         record_upstream: Path | None = None, closed_dirs: dict | None = None, by_hand_out: list | None = None) -> int:
     """Moves the series from Mozilla tag `old` to tag `new` in one run, every folder
     merged three-way, and reports every conflict instead of stopping at the first.
 
@@ -916,7 +917,11 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
     and `source_branch` is `branch`, so the export that follows needs no hand edit (the library call of a test does not write).
 
     `closed_dirs` ({dest: directory}, `--closed`) lays the closed files of each folder into its layer, as `apply` does, so the branch holds them
-    and the export that follows finds the dest in its head; a closed dest with no directory is not in the branch."""
+    and the export that follows finds the dest in its head; a closed dest with no directory is not in the branch.
+
+    With `by_hand_out` (`port-dry`, port-09) the folders to do by hand are put in that list and nothing else is asked of them: no stop on
+    `fixed_in`, and `source` may be a partial clone (the trees are written without looking for every blob)."""
+    dry = by_hand_out is not None
     for tag in (old, new):
         if subprocess.run(["git", "-C", str(source), "rev-parse", "-q", "--verify", "%s^{commit}" % tag],
                           capture_output=True).returncode:
@@ -930,7 +935,7 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
             "name the tag the series came from with --base, and --force to rebuild the branch",
             R_PORT), command("port", "--to", new, "--source", "<source>", "--base", "<old-tag>", "--force")))
     # series-02: a folder that says Mozilla ships its fix at the new tag or before is a decision to take before anything is merged.
-    stops = folders.fixed_in_stops(ROOT, new)
+    stops = [] if dry else folders.fixed_in_stops(ROOT, new)
     if stops:
         raise SystemExit(halt(fail(
             "FOLDER.json of %d folder(s)" % len(stops),
@@ -947,7 +952,7 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
             "branch %s in %s" % (branch, source), "%s already exists" % branch,
             "pass --force to rebuild it (its commits are lost), or --head <branch> to make another",
             R_PORT), command("port", "--to", new, "--source", "<source>", "--head", branch, "--force")))
-    stack = build_stack(source, old, closed_dirs=closed_dirs)
+    stack = build_stack(source, old, closed_dirs=closed_dirs, missing_ok=dry)
     current = git(source, "rev-parse", "%s^{commit}" % new).decode().strip()
     when = git(source, "log", "-1", "--format=%cI", current).decode().strip()
     env = dict(os.environ, **IDENTITY, GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
@@ -1015,6 +1020,9 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
         # A region Mozilla changed, moved or lost is red until our copy is reread and `python tools/mirrors.py --accept` has pinned it.
         mirror_status = mirrors.run_git(source, new, ref)
     stopped = bool(bad or replay_bad or already or status == 1 or mirror_status)
+    if dry:
+        by_hand_out.extend(by_hand)
+        return 0
     print("by hand: %s" % ("%d folder(s): %s" % (len(by_hand), ", ".join(by_hand)) if by_hand else "none"))
     if stopped:
         # repo-05: the stop ends with the command that follows the work it asks for.
@@ -2260,7 +2268,7 @@ def status(source: Path, head: str) -> int:
     return 1
 
 
-SOURCE_COMMANDS = ("status", "apply", "export", "verify", "drift", "port", "hook-locals")     # check needs it only with --against, gtest-list only with --write
+SOURCE_COMMANDS = ("status", "apply", "export", "verify", "drift", "port", "port-dry", "hook-locals")     # check needs it only with --against, gtest-list only with --write
 
 # The front door's list: every command with one line (a test requires each choice of the parser to be here).
 COMMAND_LINES = (
@@ -2274,6 +2282,7 @@ COMMAND_LINES = (
     ("port", "move the series to the tag --to: every conflict in one run, then UPSTREAM.json is written"),
     ("hooks-list", "write every folder's HOOKS.json from its hooks.patch (the export does it too)"),
     ("gtest-list", "every gtest suite the series defines and its platform, in tools/gtest-suites.json (--write writes it and needs the source, without it only compares; the export writes it too)"),
+    ("port-dry", "port-09: port dry to the release pinned in tools/next-tag.json; the folders in conflict are the ones it lists (--write lists them)"),
     ("deferred", "the hooks that still carry a `deferred` quiet-anchor reason (port-07); a candidate and a release have none"),
     ("hook-debt", "drop the entries of tools/hook-debt.json that no longer occur (--summary only counts)"),
     ("hook-locals", "hooks that pass a local of Mozilla's function, read from the tag in the source"),
@@ -2317,7 +2326,7 @@ def build_parser() -> argparse.ArgumentParser:
                          "comparison is without every closed dest (a line says which were not verified); repeat it for each dest")
     ap.add_argument("--require-closed", action="store_true",
                     help="apply/materialize/verify: stop red when a closed dest has no --closed directory, naming it, instead of building without it")
-    ap.add_argument("--write", action="store_true", help="gtest-list: write tools/gtest-suites.json (without it the file is only compared)")
+    ap.add_argument("--write", action="store_true", help="gtest-list, port-dry: write tools/gtest-suites.json or the folders of tools/next-tag.json (without it the file is only compared)")
     ap.add_argument("--init", action="store_true", help="hook-debt: write the list from every violation of now (once)")
     ap.add_argument("--summary", action="store_true", help="hook-debt: count the list per rule and folder, write nothing")
     ap.add_argument("--base", help="the Mozilla tag the series is on (default: mozilla_tag of UPSTREAM.json)")
@@ -2442,6 +2451,8 @@ def main() -> int:
         if a.command == "drift":
             return drift(a.source, base, a.to)
         return port(a.source, base, a.to, a.head if a.head else "port/%s" % a.to, a.force, check_births=True, record_upstream=UPSTREAM, closed_dirs=dirs)
+    if a.command == "port-dry":
+        return port_dry.run(ROOT, a.source, base, port, a.write)
     if a.command == "materialize":
         materialize(a.into, closed_dirs=dirs, require_closed=a.require_closed)
         return 0
