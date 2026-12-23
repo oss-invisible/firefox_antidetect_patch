@@ -34,12 +34,31 @@ BY_HAND = [("a;\nb;\nc;\n", "a;\nb2;\nc;\n", "a;\nb;\nours;\nc;\n"),
 @pytest.mark.parametrize("path", CASES)
 def test_additions_on_both_sides_are_merged(path):
     base, mozilla, ours, merged = (t.encode() for t in CASES[path])
-    assert port_additions.merge_additions(mozilla, base, ours) == merged
+    assert port_additions.merge_additions(path, mozilla, base, ours) == merged
 
 
 @pytest.mark.parametrize("base,mozilla,ours", BY_HAND)
 def test_a_line_of_mozilla_changed_under_us_is_left(base, mozilla, ours):
-    assert port_additions.merge_additions(mozilla.encode(), base.encode(), ours.encode()) is None
+    assert port_additions.merge_additions("a.cpp", mozilla.encode(), base.encode(), ours.encode()) is None
+
+
+def test_an_include_that_mozilla_adds_too_is_written_once():
+    base, mozilla = "a\nz\n", 'a\n#include "F.h"\n#include "M.h"\nz\n'
+    ours = 'a\n#include "F.h"\nz\n'
+    assert port_additions.merge_additions("a.cpp", mozilla.encode(), base.encode(), ours.encode()) == mozilla.encode()
+
+
+def test_the_same_include_under_two_conditions_is_left():
+    base = "a\nz\n"
+    mozilla = 'a\n#ifdef XP_LINUX\n#  include "F.h"\n#endif\nz\n'
+    ours = 'a\n#ifdef XP_WIN\n#  include "F.h"\n#endif\nz\n'
+    assert port_additions.merge_additions("a.cpp", mozilla.encode(), base.encode(), ours.encode()) is None
+
+
+def test_only_a_moz_build_list_is_sorted():
+    base, mozilla, ours = 'x = [\n];\n', 'x = [\n  "zeta",\n];\n', 'x = [\n  "alpha",\n];\n'
+    merged = port_additions.merge_additions("dom/a.cpp", mozilla.encode(), base.encode(), ours.encode())
+    assert merged == b'x = [\n  "zeta",\n  "alpha",\n];\n'
 
 
 def git(source, *args):
