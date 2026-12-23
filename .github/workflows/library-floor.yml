@@ -1,0 +1,40 @@
+name: library-floor
+
+# The library floor of the Linux package of firefox-77 against the retail Firefox of its version
+# (scripts/library_parity.py of the series): a proof that the gate refuses it. Branch only.
+on:
+  push:
+    branches: [latitude/e78-floor-proof]
+
+permissions:
+  contents: read
+
+jobs:
+  library-floor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: The gate on the package of firefox-77
+        shell: bash
+        env:
+          SERIES: 38a31424c4ea13111b4eee1ddd0010117eae8075
+          ASSET: firefox-159.0-stealth-linux-x86_64.tar.gz
+          SHA256: ebe8bd753291b89ea942b72f2c35022709552675379797b8fe1b44718de2607f
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pkg" "$RUNNER_TEMP/tool/scripts" && cd "$RUNNER_TEMP"
+          curl -fsSL --max-time 600 -o pkg.tar.gz "https://github.com/oss-invisible/firefox_antidetect_patch/releases/download/firefox-77/$ASSET"
+          echo "$SHA256  pkg.tar.gz" | sha256sum -c -
+          tar -xzf pkg.tar.gz -C pkg
+          for f in library_parity stock_parity; do
+            curl -fsSL --max-time 60 -o "tool/scripts/$f.py" "https://raw.githubusercontent.com/oss-invisible/firefox_antidetect_patch/$SERIES/platform/ci/src/scripts/$f.py"
+          done
+          git clone -q --depth 1 --filter=blob:none --sparse --branch FIREFOX_159_0_RELEASE https://github.com/mozilla-firefox/firefox.git moz
+          git -C moz sparse-checkout set python/mozbuild
+          mkdir -p tool/python && cp -r moz/python/mozbuild tool/python/
+          tree="$(dirname "$(find "$PWD/pkg" -maxdepth 3 -name application.ini -not -path '*/browser/*' | head -1)")"
+          status=0
+          python3 tool/scripts/library_parity.py "$tree" | tee out.txt || status=$?
+          echo "exit $status"
+          test "$status" = 1
+          grep -q '^ABOVE libxul.so needs GLIBCXX_3.4.29' out.txt
