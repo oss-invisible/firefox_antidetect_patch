@@ -420,13 +420,6 @@
   "text": "mImageElementSurface = nsLayoutUtils::StealthSurfaceFromElementAsDrawn(paintElement); // STEALTH-HOOK(fingerprint/canvas"
  },
  {
-  "key": "C22|fingerprint/canvas/color-profile|gfx/thebes/gfxPlatformGtk.cpp|nsTArray<uint8_t> gfxPlatformGtk::GetPlatformCMSOutputProfileData() {|2cea3834cd5b",
-  "rule": "C22",
-  "folder": "fingerprint/canvas/color-profile",
-  "file": "gfx/thebes/gfxPlatformGtk.cpp",
-  "text": "if (auto declared = mozilla::gfx::StealthDeclaredColorProfileData()) return declared.extract(); // STEALTH-HOOK(fingerpr"
- },
- {
   "key": "C22|fingerprint/canvas/color-profile|gfx/thebes/gfxPlatformGtk.cpp|nsTArray<uint8_t> gfxPlatformGtk::GetPlatformCMSOutputProfileData() {|4494844b468e",
   "rule": "C22",
   "folder": "fingerprint/canvas/color-profile",
@@ -992,13 +985,6 @@
   "folder": "fingerprint/hardware/profile",
   "file": "dom/base/Navigator.cpp",
   "text": "if (uint32_t stealthTouch; StealthMaxTouchPoints(aCallerType, &stealthTouch)) return stealthTouch; // STEALTH-HOOK(finge"
- },
- {
-  "key": "C22|fingerprint/hardware/storage-quota|dom/quota/OriginOperations.cpp|void EstimateOp::GetResponse(RequestResponse& aResponse) {|958ad318f5f2",
-  "rule": "C22",
-  "folder": "fingerprint/hardware/storage-quota",
-  "file": "dom/quota/OriginOperations.cpp",
-  "text": "estimateResponse.limit() = StealthEstimateLimit(mScope, mUsageAndLimit.second); // STEALTH-HOOK(fingerprint/hardware/sto"
  },
  {
   "key": "C22|fingerprint/input/event-birth|dom/base/TextInputProcessor.cpp|TextInputProcessor::CommitCompositionWith(const nsAString& aCommitString,|d30c37c1212a",
@@ -2849,13 +2835,6 @@
   "text": "status = StealthConnect(this, fd, &prAddr, NS_SOCKET_CONNECT_TIMEOUT); // STEALTH-HOOK(network/ipv6-literal)"
  },
  {
-  "key": "C22|network/ipv6-literal|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|ee681ec15e70",
-  "rule": "C22",
-  "folder": "network/ipv6-literal",
-  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
-  "text": "if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return NS_ERROR_CONNECTION_REFUSED; // STEALTH-HOOK(network/ipv6"
- },
- {
   "key": "C22|network/ipv6-literal|netwerk/socket/nsSOCKSIOLayer.cpp|PRStatus nsSOCKSSocketInfo::ConnectToProxy(PRFileDesc* fd) {|d19165240f88",
   "rule": "C22",
   "folder": "network/ipv6-literal",
@@ -3008,13 +2987,6 @@
   "folder": "network/proxy-udp",
   "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
   "text": "StealthSocksProxyIsHttp3Capable(mProxyInfo.get(), static_cast<nsProxyInfo*>(mProxyInfo.get())->IsHttp3Proxy())) // STEAL"
- },
- {
-  "key": "C22|network/proxy-udp|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|f31581fb0fa6",
-  "rule": "C22",
-  "folder": "network/proxy-udp",
-  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
-  "text": "if (StealthSocksProxyOfUdpSocketFailed(mConnInfo, mSocket, isInTunnel)) return NS_ERROR_FAILURE; // STEALTH-HOOK(network"
  },
  {
   "key": "C22|network/proxy-udp|netwerk/protocol/http/TRRServiceChannel.cpp|nsresult TRRServiceChannel::SetupTransaction() {|42a3210dda04",
