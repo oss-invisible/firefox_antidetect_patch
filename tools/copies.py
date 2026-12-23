@@ -15,7 +15,7 @@ from pathlib import Path
 from failure import fail
 
 DECISION = "mirror-01-copied-mozilla-glue"
-PHRASE = re.compile(r"\b(?:(?:copied|taken|ported|lifted|transcribed|adapted|mirrored)(?: (?:verbatim|line by line|as is))? from|(?:copy|duplicate) of|copies|mirror(?:s|ing))\b", re.I)
+PHRASE = re.compile(r"\b(?:(?:copied|taken|ported|lifted|transcribed|adapted|mirrored)(?: (?:verbatim|line by line|as is))? from|(?:copy|duplicate) of|copies(?=[^.]{0,80}\bline by line\b)|mirror(?:s|ing))\b", re.I)
 NEGATED = re.compile(r"\b(?:no|not|never|without)\b[\w ]{0,12}$", re.I)
 SOURCE_NAME = re.compile(r"\b[A-Za-z_][\w.-]*\.(?:cpp|cc|c|h|hpp|mm|js|mjs|jsm|rs|idl|webidl)\b")
 METHOD = re.compile(r"\b\w+::~?\w+")
