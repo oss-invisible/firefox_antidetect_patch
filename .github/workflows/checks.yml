@@ -595,7 +595,7 @@ jobs:
         run: python -m pytest -q -rs -p no:cacheprovider tools/tests/test_churn.py
 
   # port-09 (docs/decisions/port-09-the-next-port-runs-dry.md): the port to the release pinned in tools/next-tag.json, run dry; the folders that do not merge
-  # are the ones the file lists. No tree and no package: a bare partial clone of two tags with the files the series patches, kept in the cache between runs.
+  # are the ones the file lists. No tree and no package: a bare partial clone of two tags with the files the series patches, made again by each run.
   port-dry:
     needs: core-ref
     runs-on: ubuntu-24.04
@@ -609,23 +609,10 @@ jobs:
       - name: Main's list
         env:
           SERIES_MAIN: ${{ needs.core-ref.outputs.series_main }}
-        run: git fetch --no-tags --depth=1 origin "+$SERIES_MAIN:refs/remotes/origin/main"
-      - name: The clone of an earlier run
-        id: restore
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/port-dry.git
-          key: port-dry-${{ hashFiles('tools/next-tag.json', 'tools/churn.json', '**/hooks.patch', '**/BACKPORT.json') }}
-          restore-keys: port-dry-
+        run: python3 platform/ci/src/scripts/ci/git_network.py git fetch --no-tags --depth=1 origin "+$SERIES_MAIN:refs/remotes/origin/main"
       - name: The folders that do not merge onto the next release are the listed ones
         shell: bash
         run: python tools/engine.py port-dry --source "$RUNNER_TEMP/port-dry.git"
-      - name: Keep the clone
-        if: ${{ !cancelled() && steps.restore.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/port-dry.git
-          key: ${{ steps.restore.outputs.cache-primary-key }}
 
   # series-02: the range-diff of a port. `engine.py range-diff --decide` says whether this run is a port: mozilla_tag of this series is not main's. If it
   # is not, the job's other steps are skipped by their own condition and the job is green, with the decision in its log (`decision=not a port: ...`). If it
