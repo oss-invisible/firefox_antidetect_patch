@@ -65,7 +65,7 @@ index a3d6a13aa50e48125243e7e15c0322e5e97f5937..6439f8fa3678891ec77928c8b6dfcfc6
              MOZ_ASSERT_UNREACHABLE(
                  "MaybeRequestPermissionAndEnumerateRawDevices does not reject");
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index d30666732d715152797054e1959b50c48abbd261..029ea8c4eed7a6a7f2c6b59b238723dc7bd56803 100644
+index 5d1440982d5c5cd7485352f468dd67897aebd38e..f980c8bab9cfd505a6df099a0d6c55473ab2cc1f 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
 @@ -105,6 +105,7 @@ UNIFIED_SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerp
@@ -73,6 +73,6 @@ index d30666732d715152797054e1959b50c48abbd261..029ea8c4eed7a6a7f2c6b59b238723dc
  UNIFIED_SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
  UNIFIED_SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
 +UNIFIED_SOURCES += ["TestStealthMediaEnumeration.cpp"]  # STEALTH-HOOK(fingerprint/media/enumeration)
+ UNIFIED_SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
  
  if CONFIG["MOZ_WEBRTC"]:
-     LOCAL_INCLUDES += [

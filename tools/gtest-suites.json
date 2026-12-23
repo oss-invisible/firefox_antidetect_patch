@@ -452,6 +452,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthSilentCubeb",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthSocksUdpLayer",
   "windows_only": false,
   "linux_only": false

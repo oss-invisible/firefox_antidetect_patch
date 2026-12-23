@@ -125,6 +125,7 @@ FEATURES = {
     "audio-context-values": "fingerprint/audio/context-values",
     "audio-fingerprint-noise": "fingerprint/audio/noise",
     "audio-sample-rate": "fingerprint/audio/sample-rate",
+    "audio-silent-output": "fingerprint/audio/silent-output",
     "media-decode-declaration": "fingerprint/media/decode-declaration",
     "media-codecs-declared": "fingerprint/media/decode-declaration",
     "media-enumeration": "fingerprint/media/enumeration",

@@ -468,5 +468,8 @@
  "toolkit/xre/dllservices/mozglue/WindowsMsctfInitialization.cpp|platform/windows-version": 3,
  "toolkit/xre/nsAppRunner.cpp|platform/windows-version": 3,
  "widget/windows/WinUtils.cpp|platform/windows-version": 3,
- "xpcom/base/nsSystemInfo.cpp|platform/windows-version": 3
+ "xpcom/base/nsSystemInfo.cpp|platform/windows-version": 3,
+ "dom/media/CubebUtils.cpp|fingerprint/audio/silent-output": 3,
+ "dom/media/gtest/moz.build|fingerprint/audio/silent-output": 1,
+ "dom/media/moz.build|fingerprint/audio/silent-output": 1
 }

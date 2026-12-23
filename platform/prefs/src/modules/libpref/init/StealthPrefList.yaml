@@ -197,6 +197,18 @@
   value: -1
   mirror: always
 
+# The time the first stream of the silent output takes to start, drawn
+# uniformly between the two once per process. -1 is none.
+- name: zoom.stealth.audio.start_delay_min_ms
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
+- name: zoom.stealth.audio.start_delay_max_ms
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
 - name: zoom.stealth.hw_concurrency
   type: RelaxedAtomicInt32
   value: -1

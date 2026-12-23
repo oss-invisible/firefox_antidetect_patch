@@ -1143,7 +1143,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/audio/sample-rate|dom/media/CubebUtils.cpp||d04bf73e6f93",
+   "key": "H|fingerprint/audio/sample-rate|dom/media/CubebUtils.cpp||b77f59442943",
    "folder": "fingerprint/audio/sample-rate",
    "file": "dom/media/CubebUtils.cpp",
    "hunk": 1,
@@ -1155,6 +1155,38 @@
    "folder": "fingerprint/audio/sample-rate",
    "file": "dom/media/CubebUtils.cpp",
    "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/audio/silent-output|dom/media/CubebUtils.cpp||496e4c2b7ed5",
+   "folder": "fingerprint/audio/silent-output",
+   "file": "dom/media/CubebUtils.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/audio/silent-output|dom/media/CubebUtils.cpp|RefPtr<CubebHandle> GetCubebUnlocked() {|089643b27caf",
+   "folder": "fingerprint/audio/silent-output",
+   "file": "dom/media/CubebUtils.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/audio/silent-output|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|76577897f708",
+   "folder": "fingerprint/audio/silent-output",
+   "file": "dom/media/gtest/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/audio/silent-output|dom/media/moz.build|UNIFIED_SOURCES += [|5d86706ab4bc",
+   "folder": "fingerprint/audio/silent-output",
+   "file": "dom/media/moz.build",
+   "hunk": 1,
    "churn": 0,
    "which": []
   },

@@ -1,5 +1,5 @@
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index 589753e041623058c6b162d35b0fdfc388ce4881..d30666732d715152797054e1959b50c48abbd261 100644
+index ac3ab2d61a1faa14d8d95c98a353a1cb5167fe71..5d1440982d5c5cd7485352f468dd67897aebd38e 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
 @@ -104,6 +104,7 @@ UNIFIED_SOURCES += [
@@ -7,9 +7,9 @@ index 589753e041623058c6b162d35b0fdfc388ce4881..d30666732d715152797054e1959b50c4
  UNIFIED_SOURCES += ["TestStealthAudioNoise.cpp"]  # STEALTH-HOOK(fingerprint/audio/noise)
  UNIFIED_SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
 +UNIFIED_SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
+ UNIFIED_SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
  
  if CONFIG["MOZ_WEBRTC"]:
-     LOCAL_INCLUDES += [
 diff --git a/dom/media/mediacapabilities/MediaCapabilities.cpp b/dom/media/mediacapabilities/MediaCapabilities.cpp
 index b25c2e748f7f8f02a14bfb5d476cdc52cbaf3e01..b8ffccf111461a8eed207439551143a8824a10b2 100644
 --- a/dom/media/mediacapabilities/MediaCapabilities.cpp
@@ -48,7 +48,7 @@ index b25c2e748f7f8f02a14bfb5d476cdc52cbaf3e01..b8ffccf111461a8eed207439551143a8
                   MediaCapabilitiesDecodingInfo info;
                   info.mSupported = false;
 diff --git a/dom/media/moz.build b/dom/media/moz.build
-index af9a8c99f02dcd2ea94b067014503121a7344aca..dec9e76391a7e92852d0b9e82f4d637d04507c4f 100644
+index 253eff1c5ce5a38cbf9f3f1aae5782651f71af8d..b16f687be27375d3981dd4435f3f7bae9bb74a7c 100644
 --- a/dom/media/moz.build
 +++ b/dom/media/moz.build
 @@ -223,6 +223,7 @@ EXPORTS += [
@@ -64,9 +64,9 @@ index af9a8c99f02dcd2ea94b067014503121a7344aca..dec9e76391a7e92852d0b9e82f4d637d
      "XiphExtradata.cpp",
  ]
 +UNIFIED_SOURCES += ["StealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
+ SOURCES += ["StealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
  
  if CONFIG["OS_TARGET"] == "Linux":
-     UNIFIED_SOURCES += ["UnderrunHandlerLinux.cpp"]
 diff --git a/dom/media/platforms/PDMFactory.cpp b/dom/media/platforms/PDMFactory.cpp
 index a886e9fe820e8a554f2492163a268bd36b668cac..ae5ca09472f516995a2a4853519540f12effd2c3 100644
 --- a/dom/media/platforms/PDMFactory.cpp
