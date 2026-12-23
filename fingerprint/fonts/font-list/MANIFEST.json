@@ -38,7 +38,7 @@
   "gfx/tests/gtest/TestStealthFcDeclaredFonts.cpp": "2519cf17cacd9a59ecaf896cc1fe10ff91d8f955b24a2eadb7b4c6ddaa20fd8c",
   "gfx/tests/gtest/TestStealthFcEmptyConfig.cpp": "8490ec6e5ff36e2ec6366cf6f80f2a034e4b183d93500363e781414a986aea1c",
   "gfx/tests/gtest/TestStealthFcFontList.cpp": "6a75f7b73032a7be9b3ac689bd55bb3bc8c5c16d1715e696e8fb891906b6ba67",
-  "gfx/tests/gtest/TestStealthFontListHooks.h": "f2769dbb31f8d74611c18149b58810a67e521bcc4a037ec2bef987d6216e8061",
+  "gfx/tests/gtest/TestStealthFontListHooks.h": "3f66e0ae812317de8f3eeb87606b0f665ad41ea758545a74ae3b51cae8e76871",
   "gfx/thebes/StealthFcEmptyConfig.cpp": "68871a714459cd913a650b5289eb1cbd5e693dd3586a4620aa32f40c704ee188",
   "gfx/thebes/StealthFcEmptyConfig.h": "32ced5983964b83b219f9f8dcb33a5b9af8edefc8e18bf8b1d451a949b41fec0",
   "gfx/thebes/StealthFcFontList.cpp": "41f5e57cd87d0ed671f4ce6d823fd572936423bdcaa33dbdff0326a6e221dc94",

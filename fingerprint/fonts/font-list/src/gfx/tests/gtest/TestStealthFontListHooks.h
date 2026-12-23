@@ -65,7 +65,15 @@ TEST(StealthFontListHooks, ABundleFaceIsAnInstalledFont)
   gfxPlatformFontList* list = gfxPlatformFontList::PlatformFontList();
   ASSERT_TRUE(list);
   auto entryOf = [list](const nsCString& aName) -> gfxFontEntry* {
-    FontFamily family = list->FindFamily(nullptr, aName);
+    // FindAndAddFamilies is the public lookup (and takes the lock itself);
+    // FindFamily is protected.
+    nsTArray<FamilyAndGeneric> families;
+    if (!list->FindAndAddFamilies(
+            nullptr, mozilla::StyleGenericFontFamily::None, aName, &families,
+            gfxPlatformFontList::FindFamiliesFlags(0))) {
+      return nullptr;
+    }
+    FontFamily family = families[0].mFamily;
     if (!family.mShared) {
       return nullptr;
     }
