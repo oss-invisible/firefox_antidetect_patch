@@ -155,4 +155,12 @@ void StealthPrependEmojiFamily(const gfxPlatformFontList* aList,
 void StealthReportBundleFiles(nsIHandleReportCallback* aHandleReport,
                               nsISupports* aData);
 
+// The variation settings of a system face are applied through
+// IDWriteFontFace5, which a host below Windows build 16299 does not have:
+// there they are not applied (platform/windows-version).
+template <class Face>
+inline bool StealthWithFontFace5(const Face& aFace5, bool aWanted) {
+  return aFace5 && aWanted;
+}
+
 #endif  // GFX_STEALTHFONTLISTHOOKS_H

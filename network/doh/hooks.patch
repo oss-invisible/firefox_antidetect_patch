@@ -279,7 +279,7 @@ index b3d05f1bb29708f3d3b5b69c9f7a5e61c421a14b..2774c7b3557244313e1e5776b25224f5
    if (mTrrService) {
      *aMode = mTrrService->Mode();
 diff --git a/netwerk/dns/nsHostResolver.cpp b/netwerk/dns/nsHostResolver.cpp
-index 6ce08c2b016e757f30402b325dd615c332abd76f..d8fb973c758d5ec96f1d497c86d87cd590fae510 100644
+index 23157693bdac3696520c19e8ee34b8bb6c3e35e6..b44956f0599503530401050b419f4bf80d24da70 100644
 --- a/netwerk/dns/nsHostResolver.cpp
 +++ b/netwerk/dns/nsHostResolver.cpp
 @@ -49,6 +49,8 @@
@@ -290,8 +290,8 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..d8fb973c758d5ec96f1d497c86d87cd5
 +
  #ifdef XP_WIN
  #  include "mozilla/WindowsVersion.h"
- #endif  // XP_WIN
-@@ -131,6 +133,7 @@ void nsHostResolver::FireCallbacks(const CallbackArray& aCallbacks,
+ 
+@@ -133,6 +135,7 @@ void nsHostResolver::FireCallbacks(const CallbackArray& aCallbacks,
  }
  
  nsresult nsHostResolver::Init() MOZ_NO_THREAD_SAFETY_ANALYSIS {
@@ -299,7 +299,7 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..d8fb973c758d5ec96f1d497c86d87cd5
    MOZ_ASSERT(NS_IsMainThread());
    if (NS_FAILED(GetAddrInfoInit())) {
      return NS_ERROR_FAILURE;
-@@ -448,6 +451,7 @@ nsresult nsHostResolver::ResolveHost(const nsACString& aHost,
+@@ -450,6 +453,7 @@ nsresult nsHostResolver::ResolveHost(const nsACString& aHost,
                                       const OriginAttributes& aOriginAttributes,
                                       nsIDNSService::DNSFlags flags, uint16_t af,
                                       nsResolveHostCallback* aCallback) {
@@ -307,7 +307,7 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..d8fb973c758d5ec96f1d497c86d87cd5
    nsAutoCString host(aHost);
    NS_ENSURE_TRUE(!host.IsEmpty(), NS_ERROR_UNEXPECTED);
  
-@@ -888,6 +892,7 @@ void nsHostResolver::DetachCallback(
+@@ -890,6 +894,7 @@ void nsHostResolver::DetachCallback(
      const nsACString& host, const nsACString& aTrrServer, uint16_t aType,
      const OriginAttributes& aOriginAttributes, nsIDNSService::DNSFlags flags,
      uint16_t af, nsResolveHostCallback* aCallback, nsresult status) {
@@ -315,7 +315,7 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..d8fb973c758d5ec96f1d497c86d87cd5
    RefPtr<nsHostRecord> rec;
    RefPtr<nsResolveHostCallback> callback(aCallback);
  
-@@ -1404,6 +1409,7 @@ void nsHostResolver::AddToEvictionQ(nsHostRecord* rec) {
+@@ -1406,6 +1411,7 @@ void nsHostResolver::AddToEvictionQ(nsHostRecord* rec) {
  bool nsHostResolver::MaybeRetryTRRLookup(
      AddrHostRecord* aAddrRec, nsresult aFirstAttemptStatus,
      TRRSkippedReason aFirstAttemptSkipReason, nsresult aChannelStatus) {
@@ -323,7 +323,7 @@ index 6ce08c2b016e757f30402b325dd615c332abd76f..d8fb973c758d5ec96f1d497c86d87cd5
    if (NS_FAILED(aFirstAttemptStatus) &&
        (aChannelStatus == NS_ERROR_PROXY_UNAUTHORIZED ||
         aChannelStatus == NS_ERROR_PROXY_AUTHENTICATION_FAILED) &&
-@@ -1512,6 +1518,7 @@ nsHostResolver::LookupStatus nsHostResolver::CompleteLookupLocked(
+@@ -1514,6 +1520,7 @@ nsHostResolver::LookupStatus nsHostResolver::CompleteLookupLocked(
    MOZ_ASSERT(addrRec);
  
    RefPtr<AddrInfo> newRRSet(aNewRRSet);

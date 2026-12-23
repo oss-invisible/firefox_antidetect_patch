@@ -184,13 +184,13 @@ def cases() -> list:
         and "Start-Service -Name lfsvc" in loc_run and "-Value 'Allow'" in loc_run and "throw" in loc_run
         # a missing key is created with its parents (-Force; run 45176061220: a parent key of HKCU was not there), and only when it is not there
         and "if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }" in loc_run and "Get-ItemProperty -Path $key -Name Value" in loc_run)
-    # the engine refuses a Windows host below build 26100: every Windows leg that runs our browser is on windows-latest (build 26100), and the only leg on
-    # windows-2022 (build 20348) is the one that proves the refusal
+    # every seed declares a build of 26100 or more: every Windows leg that runs our browser is on windows-latest (build 26100), and the only leg on
+    # windows-2022 (build 20348) is the host older than the declared build
     host_win = [r for r in gate_legs.legs(gate) if r.get("suite") == "wrapper.e2e.ab_host" and r.get("os") == "windows"]
-    add("gate legs: the host oracle's Windows leg runs on windows-latest (build 26100), the host the engine accepts",
+    add("gate legs: the host oracle's Windows leg runs on windows-latest (build 26100), a host of the declared build",
         len(host_win) == 1 and host_win[0].get("runner") == "windows-latest")
     on_2022 = [r for r in gate_legs.legs(gate) if r.get("runner") == "windows-2022"]
-    add("gate legs: wrapper.e2e.host_floor is the only leg on windows-2022 (build 20348), where the engine must refuse the launch",
+    add("gate legs: wrapper.e2e.host_floor is the only leg on windows-2022 (build 20348), the host older than the declared build",
         len(on_2022) == 1 and on_2022[0].get("suite") == "wrapper.e2e.host_floor" and on_2022[0].get("os") == "windows")
     add("gate legs: the location step reads Windows' answer (CheckAccess) before and after and is red unless it is Allowed",
         "AppCapability]::Create('location').CheckAccess()" in loc_run and "CheckAccess(location) before:" in loc_run
@@ -526,7 +526,7 @@ def ci03_cases() -> list:
     retail_run = "\n".join(str(s.get("run", "")) for s in retail)
     # only the rows whose tests read INVPW_RETAIL_FIREFOX: the stock twin's .select, .tooltip and .bodies (tests/_retail_reference.py), wrapper.e2e.doh and wrapper.e2e.doh_native (their tests call retail_executable()), the Windows leg of wrapper.e2e.compositing (its test compares the host's text and WebGL bytes with the retail Firefox on the same runner), wrapper.e2e.suite.windows.6 (the wrapper's list runs the same test file there) and the dual-stack rows (the wrapper's scripts/dualstack_probe.py retail-env); dnd and intersection use Playwright's own Firefox (stock_firefox)
     only_twin = "matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies'"
-    retail_if = only_twin + " || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1'"
+    retail_if = only_twin + " || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || matrix.suite == 'wrapper.e2e.host_floor' || env.DUALSTACK == '1'"
     dual_if = "startsWith(matrix.suite, 'wrapper.e2e.dualstack.')"
 
     def retail_condition_binds(steps):

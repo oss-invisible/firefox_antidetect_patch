@@ -1096,7 +1096,7 @@ jobs:
           # software compositing declared by the core: the compositor read from a privileged context, the CPU of the GPU process
           # (Windows) or of the parent (Linux, no GPU process) on a fixed scene, and the page bytes against the wrapper's reference
           - { suite: wrapper.e2e.compositing, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          # this leg runs on windows-latest (build 26100) because the engine refuses a host below build 26100. The reference bytes it compares were recorded
+          # this leg runs on windows-latest (build 26100) the build a seed declares. The reference bytes it compares were recorded
           # on windows-2022 (the wrapper's tests/data/page_bytes_windows.json, run 43661728392): whether they still hold on 26100 is what this leg's first run measures
           - { suite: wrapper.e2e.compositing, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.unit.compositing, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
@@ -1167,8 +1167,8 @@ jobs:
           # The host oracle on Windows runs on windows-latest (build 26100, the host the engine accepts). The stock control reads the first read of the host for the position
           # (capabilityaccessmanagerclient.dll), which every stock footprint measured has, windows-2025 included (run 45206303882; the wrapper's tests/data/ab_host_geo/SOURCES.md).
           - { suite: wrapper.e2e.ab_host, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 50 }
-          # The only leg on windows-2022 (build 20348): the engine must refuse the launch there, with a stealth: line naming the host build and the declared build, and never
-          # end at the first page (the wrapper's tests/test_a_windows_host_below_the_declared_builds_is_refused_e2e.py). One test, two launches at most: the default budget.
+          # The only leg on windows-2022 (build 20348), a host older than the declared build: the engine starts there, a page opens and reads the declared Windows, and the calls into
+          # Windows follow the host (the wrapper's tests of the row wrapper.e2e.host_floor, one of which compares with retail Firefox on this host: the default budget).
           - { suite: wrapper.e2e.host_floor, leg: win-x86_64, runner: windows-2022, kind: win, os: windows }
           # THE HOST ORACLE'S RECORDER, tested on a launch that dies on purpose (Linux only: the signal sent to the parent, the core the kernel writes and gdb reads, and
           # strace's signal line have no counterpart on Windows). A leg of its own: the suite id, the junit and the verdict are the row's. One test, whose own guard is 17
@@ -1754,7 +1754,7 @@ jobs:
       # application.ini) and writes the binary's path to INVPW_RETAIL_FIREFOX. A house that does not verify is a red step, "reference unavailable": no
       # continue-on-error and no skip. Only the legs of the rows that read it: wrapper.e2e.stock_twin.select, .tooltip and .bodies, wrapper.e2e.doh and wrapper.e2e.doh_native (their tests compare with the retail browser), the Windows leg of wrapper.e2e.compositing (it compares the host's text and WebGL bytes with retail on the same runner) and wrapper.e2e.suite.windows.6 (it runs the same test file), and the dual-stack rows (DUALSTACK=1, set above).
       - name: Retail Firefox reference - the resolver's code and the core's retail scripts at core_ref
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || matrix.suite == 'wrapper.e2e.host_floor' || env.DUALSTACK == '1'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
@@ -1767,7 +1767,7 @@ jobs:
             /platform/ci/src/scripts/ci/suite_parts.py
           sparse-checkout-cone-mode: false
       - name: Retail Firefox reference - the core's retail scripts at core_ref
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || matrix.suite == 'wrapper.e2e.host_floor' || env.DUALSTACK == '1'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/core
@@ -1784,20 +1784,20 @@ jobs:
         timeout-minutes: 5
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || matrix.suite == 'wrapper.e2e.host_floor' || env.DUALSTACK == '1'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.py-deps-gate.outputs.retail_artifact_prefix }}-${{ matrix.os }}
           path: ${{ runner.temp }}/retail-house
       - name: Retail Firefox reference - the house of the run's py-deps-gate job (second attempt)
         timeout-minutes: 5
-        if: (matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1') && steps.download_10.outcome == 'failure'
+        if: (matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || matrix.suite == 'wrapper.e2e.host_floor' || env.DUALSTACK == '1') && steps.download_10.outcome == 'failure'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.py-deps-gate.outputs.retail_artifact_prefix }}-${{ matrix.os }}
           path: ${{ runner.temp }}/retail-house
       - name: Retail Firefox reference - verified again, the executable (INVPW_RETAIL_FIREFOX; red when unavailable)
-        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || env.DUALSTACK == '1'
+        if: matrix.suite == 'wrapper.e2e.stock_twin.select' || matrix.suite == 'wrapper.e2e.stock_twin.tooltip' || matrix.suite == 'wrapper.e2e.stock_twin.bodies' || matrix.suite == 'wrapper.e2e.doh' || matrix.suite == 'wrapper.e2e.doh_native' || (matrix.suite == 'wrapper.e2e.compositing' && matrix.os == 'windows') || matrix.suite == 'wrapper.e2e.suite.windows.6' || matrix.suite == 'wrapper.e2e.host_floor' || env.DUALSTACK == '1'
         shell: bash
         env:
           VERSION: ${{ needs.py-deps-gate.outputs.retail_firefox }}

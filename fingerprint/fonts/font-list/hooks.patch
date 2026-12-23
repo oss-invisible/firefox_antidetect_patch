@@ -44,7 +44,7 @@ index 2d7c83acfd9a31ee6a9b4f266bd2d67462ad472a..822f57435337fa5f3281cf3fb607efc4
  if CONFIG["OS_TARGET"] == "Darwin":
      # Not in UNIFIED_SOURCES: MacIOSurface.h includes Carbon headers (MacTypes.h)
 diff --git a/gfx/thebes/gfxDWriteFontList.cpp b/gfx/thebes/gfxDWriteFontList.cpp
-index a804e7154b7182fe73a37a94b186b50275971f5e..36f5b9c6f88267af7929d1adb29b00d88e5ae1da 100644
+index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..d054cb411653a953f397020d288fd0d58a4d88cd 100644
 --- a/gfx/thebes/gfxDWriteFontList.cpp
 +++ b/gfx/thebes/gfxDWriteFontList.cpp
 @@ -33,6 +33,8 @@

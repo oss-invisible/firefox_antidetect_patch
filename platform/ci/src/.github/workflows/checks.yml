@@ -1010,6 +1010,8 @@ jobs:
         run: |
           python3 build/stealth_check_sources.py
           python3 build/stealth_check_build_files.py
+          python3 build/stealth_check_version_reads.py --self-test
+          python3 build/stealth_check_version_reads.py
 
       # Juggler tested without a browser, seconds here before hours of build.
       # The channel between its two halves: a request answered from another
