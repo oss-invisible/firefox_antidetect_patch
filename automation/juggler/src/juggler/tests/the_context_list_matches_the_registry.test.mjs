@@ -77,7 +77,6 @@ const lacking = (roads, token) => parsed(roads)
 const proxiedOf = prefs => proxied(prefs.user.get(ROADS));
 const lackingOf = (prefs, token) => lacking(prefs.user.get(ROADS), token);
 const NAMES = 'network.trr.excluded-domains';
-const ETC_HOSTS = 'network.trr.exclude-etc-hosts';
 
 // `fail.on(kind, name)` makes a write ('set') or a clear ('clear') throw.
 function fakePrefs() {
@@ -450,13 +449,12 @@ test('the list is written in the turn that stores the proxy: no lookup can fall 
   assertMatches(registry, prefs, 'after');
   // The names that a proxied context must not send over DoH are written before the roads.
   // The family of its exit is in the same entry, so the engine knows it when the roads say the context is proxied.
-  assert.deepEqual(prefs.log.map(e => e[1]), [ETC_HOSTS, NAMES, ROADS]);
+  assert.deepEqual(prefs.log.map(e => e[1]), [NAMES, ROADS]);
 });
 
-// A write that throws refuses the command and the registry goes back; the three
+// A write that throws refuses the command and the registry goes back; the two
 // prefs go back with it, whichever one failed.
 test('a pref write that throws: the proxy is refused and the list is what the restored registry says', async () => {
-  // exclude-etc-hosts is already false by then, so only the two prefs that change are written.
   for (const target of [NAMES, ROADS]) {
     const { registry, prefs, newContext } = session();
     registry.setNoBrowserProxy(roadOf());
@@ -487,7 +485,7 @@ test('a pref write that throws: the proxy is refused and the list is what the re
 });
 
 test('a pref write that throws on the first proxy leaves no entry of a proxy behind', () => {
-  for (const target of [ETC_HOSTS, NAMES, ROADS]) {
+  for (const target of [NAMES, ROADS]) {
     const { registry, prefs, newContext } = session();
     registry.setNoBrowserProxy(roadOf());
     const context = newContext('a');
@@ -502,7 +500,7 @@ test('a pref write that throws on the first proxy leaves no entry of a proxy beh
 
 test('a clear that throws while the last proxy leaves: the proxy stays and so do the roads', () => {
   // The roads are not cleared but written (the direct entry), and first: it is the write that fails for them.
-  for (const target of [ETC_HOSTS, NAMES, ROADS]) {
+  for (const target of [NAMES, ROADS]) {
     const { registry, prefs } = session();
     registry.setBrowserProxy(launch('gw.example'));
     const before = new Map(prefs.user);
