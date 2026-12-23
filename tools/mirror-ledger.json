@@ -177,5 +177,197 @@
   },
   "lines_at_tag": "2406-2413",
   "sha": "30c7ef5fa226"
+ },
+ {
+  "id": "click-count",
+  "folder": "automation/input",
+  "ours": {
+   "file": "dom/base/StealthClickCount.h",
+   "marker": "STEALTH-MIRROR(click-count)"
+  },
+  "mozilla": {
+   "file": "widget/windows/nsWindow.cpp",
+   "function": "bool nsWindow::DispatchMouseEvent",
+   "from": "static POINT sLastMousePoint",
+   "to": "#ifdef NS_DEBUG_XX"
+  },
+  "lines_at_tag": "4281-4351",
+  "sha": "fbb727c740c3"
+ },
+ {
+  "id": "dragtarget-effect",
+  "folder": "automation/input",
+  "ours": {
+   "file": "dom/base/StealthJugglerInput.h",
+   "marker": "STEALTH-MIRROR(dragtarget-effect)"
+  },
+  "mozilla": {
+   "file": "widget/windows/nsNativeDragTarget.cpp",
+   "function": "void nsNativeDragTarget::GetGeckoDragAction",
+   "from": "DWORD desiredEffect = DROPEFFECT_NONE;",
+   "to": "if (!(desiredEffect &= mEffectsAllowed))"
+  },
+  "lines_at_tag": "102-109",
+  "sha": "a2bcc9dbd5a1"
+ },
+ {
+  "id": "dragtarget-dispatch",
+  "folder": "automation/input",
+  "ours": {
+   "file": "dom/base/StealthJugglerInput.h",
+   "marker": "STEALTH-MIRROR(dragtarget-dispatch)"
+  },
+  "mozilla": {
+   "file": "widget/windows/nsNativeDragTarget.cpp",
+   "function": "void nsNativeDragTarget::DispatchDragDropEvent",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "147-181",
+  "sha": "8e9323cfea64"
+ },
+ {
+  "id": "dragtarget-action",
+  "folder": "automation/input",
+  "ours": {
+   "file": "dom/base/StealthJugglerInput.h",
+   "marker": "STEALTH-MIRROR(dragtarget-action)"
+  },
+  "mozilla": {
+   "file": "widget/windows/nsNativeDragTarget.cpp",
+   "function": "void nsNativeDragTarget::ProcessDrag",
+   "from": "GetGeckoDragAction(grfKeyState, pdwEffect, &geckoAction);",
+   "to": "currSession->GetDragAction(&geckoAction);"
+  },
+  "lines_at_tag": "188-201",
+  "sha": "af91d26631c8"
+ },
+ {
+  "id": "dragtarget-over",
+  "folder": "automation/input",
+  "ours": {
+   "file": "dom/base/StealthJugglerInput.h",
+   "marker": "STEALTH-MIRROR(dragtarget-over)"
+  },
+  "mozilla": {
+   "file": "widget/windows/nsNativeDragTarget.cpp",
+   "function": "nsNativeDragTarget::DragOver",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "320-376",
+  "sha": "89e29b55bdb9"
+ },
+ {
+  "id": "dragtarget-drop",
+  "folder": "automation/input",
+  "ours": {
+   "file": "dom/base/StealthJugglerInput.h",
+   "marker": "STEALTH-MIRROR(dragtarget-drop)"
+  },
+  "mozilla": {
+   "file": "widget/windows/nsNativeDragTarget.cpp",
+   "function": "nsNativeDragTarget::Drop",
+   "from": "DWORD pos = ::GetMessagePos();",
+   "to": "NS_ASSERTION(mTookOwnRef"
+  },
+  "lines_at_tag": "499-509",
+  "sha": "740ea966eb0b"
+ },
+ {
+  "id": "dragsource-end",
+  "folder": "automation/input",
+  "ours": {
+   "file": "dom/base/StealthJugglerInput.h",
+   "marker": "STEALTH-MIRROR(dragsource-end)"
+  },
+  "mozilla": {
+   "file": "widget/windows/nsDragService.cpp",
+   "function": "nsresult nsDragSession::StartInvokingDragSession",
+   "from": "DWORD pos = ::GetMessagePos();",
+   "to": null
+  },
+  "lines_at_tag": "340-364",
+  "sha": "82b0ee2ae9a4"
+ },
+ {
+  "id": "designmetrics-vmetrics",
+  "folder": "fingerprint/fonts/bundle",
+  "ours": {
+   "file": "gfx/thebes/StealthBundleFontList.cpp",
+   "marker": "STEALTH-MIRROR(designmetrics-vmetrics)"
+  },
+  "mozilla": {
+   "file": "gfx/thebes/gfxDWriteFonts.cpp",
+   "function": "void gfxDWriteFont::ComputeMetrics",
+   "from": "mMetrics.maxAscent = round(fontMetrics.ascent",
+   "to": "UINT32 ucs = L' ';"
+  },
+  "lines_at_tag": "399-424",
+  "sha": "a8b61fdd4677"
+ },
+ {
+  "id": "fallback-colour-emoji",
+  "folder": "fingerprint/fonts/bundle",
+  "ours": {
+   "file": "gfx/thebes/StealthBundleFontList.cpp",
+   "marker": "STEALTH-MIRROR(fallback-colour-emoji)"
+  },
+  "mozilla": {
+   "file": "gfx/thebes/gfxWindowsPlatform.cpp",
+   "function": "void gfxWindowsPlatform::GetCommonFallbackFonts",
+   "from": "if (PrefersColor(aPresentation)) {",
+   "to": "switch (aRunScript) {"
+  },
+  "lines_at_tag": "524-527",
+  "sha": "e448e3ad012e"
+ },
+ {
+  "id": "fallback-common-tail",
+  "folder": "fingerprint/fonts/bundle",
+  "ours": {
+   "file": "gfx/thebes/StealthBundleFontList.cpp",
+   "marker": "STEALTH-MIRROR(fallback-common-tail)"
+  },
+  "mozilla": {
+   "file": "gfx/thebes/gfxWindowsPlatform.cpp",
+   "function": "void gfxWindowsPlatform::GetCommonFallbackFonts",
+   "from": "aFontList.AppendElement(\"Arial\");",
+   "to": "aFontList.AppendElement(\"Arial Unicode MS\");"
+  },
+  "lines_at_tag": "1000-1015",
+  "sha": "6902163affdb"
+ },
+ {
+  "id": "glyph-bounds-design",
+  "folder": "fingerprint/fonts/metrics",
+  "ours": {
+   "file": "gfx/thebes/StealthDesignMetrics.h",
+   "marker": "STEALTH-MIRROR(glyph-bounds-design)"
+  },
+  "mozilla": {
+   "file": "gfx/thebes/gfxDWriteFonts.cpp",
+   "function": "bool gfxDWriteFont::GetGlyphBounds",
+   "from": "gfxRect bounds(m.leftSideBearing",
+   "to": "*aBounds = bounds;"
+  },
+  "lines_at_tag": "763-771",
+  "sha": "1ce4b5eb0f09"
+ },
+ {
+  "id": "popup-clamp-axis",
+  "folder": "platform/declaration-gate",
+  "ours": {
+   "file": "gfx/thebes/StealthDeclarationGate.h",
+   "marker": "STEALTH-MIRROR(popup-clamp-axis)"
+  },
+  "mozilla": {
+   "file": "toolkit/components/windowwatcher/nsWindowWatcher.cpp",
+   "function": "static void SizeOpenedWindow",
+   "from": "CheckedInt<int32_t> leftPlusWinWidth",
+   "to": "if (top != oldTop || left != oldLeft)"
+  },
+  "lines_at_tag": "2430-2448",
+  "sha": "138b6bf57c0b"
  }
 ]
