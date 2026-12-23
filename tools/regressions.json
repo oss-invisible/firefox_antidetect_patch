@@ -2203,31 +2203,5 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
- },
- {
-  "test": "gtest:StealthDeclaredNetwork.ASocksRoadWithNoHttp3LeavesNothingOfTheAttempt",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "behind a SOCKS5 proxy that carries no HTTP/3, the connection attempt whose UDP socket was refused inside Start() never ended",
-  "fix": "oss-invisible/firefox_antidetect_patch@23ce8a9dd83c268b60f3e1e92c12e8cb6feda95c",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51431255117",
-  "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
-  "added": "2026-12-23"
- },
- {
-  "test": "gtest:StealthDeclaredNetwork.TheNextAddressStartsWhenTheRefusalArrivesAndNotOnTheTimer",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "after an HTTP/3 peer refused inside Start(), no connection to the next address started",
-  "fix": "oss-invisible/firefox_antidetect_patch@23ce8a9dd83c268b60f3e1e92c12e8cb6feda95c",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51431255117",
-  "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
-  "added": "2026-12-23"
  }
 ]
