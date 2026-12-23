@@ -13,7 +13,8 @@
   "kind": "add",
   "form": "rewire",
   "line": "  diskCapacity = StealthDiskCapacity(diskCapacity);  // STEALTH-HOOK(fingerprint/hardware/storage-quota)",
-  "test": "wrapper:tests/test_the_storage_quota_is_the_one_the_browser_enforces_e2e.py::test_the_quota_a_page_reads_is_the_one_a_write_meets"
+  "test": "wrapper:tests/test_the_storage_quota_is_the_one_the_browser_enforces_e2e.py::test_the_quota_a_page_reads_is_the_one_a_write_meets",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51450021810"
  },
  {
   "file": "dom/quota/ActorsParent.cpp",

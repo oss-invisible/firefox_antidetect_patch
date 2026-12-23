@@ -24,14 +24,6 @@
   "test": "gtest:StealthColorProfile.TheEngineIgnoresTheDisplayProfilePref"
  },
  {
-  "file": "gfx/thebes/gfxPlatformGtk.cpp",
-  "function": "nsTArray<uint8_t> gfxPlatformGtk::GetPlatformCMSOutputProfileData() {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (auto declared = mozilla::gfx::StealthDeclaredColorProfileData()) return declared.extract();  // STEALTH-HOOK(fingerprint/canvas/color-profile)",
-  "test": "gtest:StealthColorProfile.TheEngineIgnoresTheDisplayProfilePref"
- },
- {
   "file": "gfx/thebes/gfxWindowsPlatform.cpp",
   "function": "",
   "kind": "add",
