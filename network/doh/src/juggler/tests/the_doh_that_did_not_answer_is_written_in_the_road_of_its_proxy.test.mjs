@@ -123,6 +123,7 @@ function session({ confirm = () => true, engine = 'present' } = {}) {
   prefs.user.set('network.trr.uri', URI);
   prefs.user.set('network.trr.bootstrapAddr', '162.159.61.4');
   const reported = [];
+  const certificateExceptions = new Map();
   const service = exitReflexService({ confirm });
   Object.assign(service, {
     observeLaunchExit() { return Promise.resolve(false); },
@@ -159,7 +160,12 @@ function session({ confirm = () => true, engine = 'present' } = {}) {
   };
   const { TargetRegistry, BrowserContext } = load('TargetRegistry.js', {
     Ci, Components: { results: Cr, utils: { reportError: e => reported.push(e) } },
-    Cc: engine === 'missing' ? {} : { [CONTRACT]: { getService: iface => { assert.equal(iface, Ci.nsIJugglerExitReflex); return service; } } },
+    Cc: {
+      '@mozilla.org/security/certoverride;1': { getService: () => ({
+        setDisableAllSecurityChecksAndLetAttackersInterceptMyDataForUserContext: (id, on) => { certificateExceptions.set(id, on); },
+      }) },
+      ...(engine === 'missing' ? {} : { [CONTRACT]: { getService: iface => { assert.equal(iface, Ci.nsIJugglerExitReflex); return service; } } }),
+    },
     ChromeUtils: { importESModule: () => modules, getAllDOMProcesses: () => [], now: () => clock.now },
     Services: {
       prefs,
@@ -183,7 +189,7 @@ function session({ confirm = () => true, engine = 'present' } = {}) {
   const newContext = id => new BrowserContext(registry, id, false);
   const tellsTheName = record => !!(route.newProxyInfoFor(record).flags & RESOLVES_HOST);
   const tellsTheNameTo = (record, host) => !!(route.proxyInfoForChannel(record, { URI: { asciiHost: host } }).flags & RESOLVES_HOST);
-  return { clock, registry, prefs, service, reported, newContext, tellsTheName, tellsTheNameTo, roads: () => prefs.user.get(ROADS) };
+  return { clock, registry, prefs, service, reported, certificateExceptions, newContext, tellsTheName, tellsTheNameTo, roads: () => prefs.user.get(ROADS) };
 }
 
 // The confirmations of a test, one deferred per ask, in the order they are asked.
@@ -760,4 +766,96 @@ test('the start of a navigation asks the registry for its context, a subresource
     world.observer._onRequest(channel, 'http-on-modify-request');
     assert.deepEqual(asked, main ? [context] : [], `main document: ${main}`);
   }
+});
+
+// A default context that begins to ignore certificate errors after the road of the launch did not believe its DoH (a persistent launch
+// with ignore_https_errors: the command of the exception comes after the command of the proxy).
+async function refusedAtTheBirth({ confirm } = {}) {
+  const g = gates();
+  const s = session({ confirm: confirm ?? g.confirm });
+  const launch = s.registry.setBrowserProxy(proxy('gw.example'));
+  await tick();
+  g.asked[0]?.resolve(false);
+  await launch;
+  return { g, s, context: s.newContext(undefined) };
+}
+
+test('the default context that begins to ignore certificate errors asks the refused DoH again, and its command answers after the answer', async () => {
+  const { g, s, context } = await refusedAtTheBirth();
+  assert.equal(s.roads(), entry('*', { doh: true }));
+  const command = context.setIgnoreHTTPSErrors(true);
+  await tick();
+  assert.equal(g.asked.length, 2, 'the DoH of the road of the launch is asked once more');
+  assert.equal(s.certificateExceptions.get(0), true, 'after the exception is in place');
+  const seen = watch(Promise.resolve(command));
+  await tick();
+  assert.equal(seen.done, false, 'the command waits for the answer');
+  g.asked[1].resolve(true);
+  await command;
+  assert.equal(s.roads(), entry('*'), 'the road of the launch has no mark when the command answers');
+});
+
+test('a DoH that fails again keeps the mark, and the command answers with no error', async () => {
+  const { g, s, context } = await refusedAtTheBirth();
+  const command = context.setIgnoreHTTPSErrors(true);
+  await tick();
+  assert.equal(g.asked.length, 2);
+  g.asked[1].resolve(false);
+  await command;
+  assert.equal(s.roads(), entry('*', { doh: true }));
+  assert.equal(s.reported.length, 0);
+});
+
+test('a navigation during that attempt makes no second one', async () => {
+  const { g, s, context } = await refusedAtTheBirth();
+  const command = context.setIgnoreHTTPSErrors(true);
+  await tick();
+  assert.equal(g.asked.length, 2, 'the attempt of the command is on the way');
+  s.clock.now += 1000000;
+  await navigate(s, context);
+  assert.equal(g.asked.length, 2);
+  g.asked[1].resolve(true);
+  await command;
+});
+
+test('an attempt already on the way is waited for, and one more is made only after it, if the mark is still there', async () => {
+  for (const [first, asks] of [[true, 2], [false, 3]]) {
+    const { g, s, context } = await refusedAtTheBirth();
+    s.clock.now += 1000000;
+    await navigate(s, context);
+    assert.equal(g.asked.length, 2, 'the attempt of the navigation');
+    const command = context.setIgnoreHTTPSErrors(true);
+    await tick();
+    assert.equal(g.asked.length, 2, 'never two at once');
+    g.asked[1].resolve(first);
+    await tick();
+    assert.equal(g.asked.length, asks, `first answer ${first}`);
+    g.asked[2]?.resolve(true);
+    await command;
+    assert.equal(s.roads(), entry('*'), `first answer ${first}`);
+  }
+});
+
+test('the command asks nothing for a DoH already believed, for `false`, for a context of its own or for a road of its own', async () => {
+  const believed = session();
+  await believed.registry.setBrowserProxy(proxy('gw.example'));
+  assert.equal(believed.newContext(undefined).setIgnoreHTTPSErrors(true), undefined);
+  assert.equal(believed.service.confirmed.length, 1);
+
+  const refused = session({ confirm: () => false });
+  await refused.registry.setBrowserProxy(proxy('gw.example'));
+  const ownRoad = refused.newContext(undefined);
+  await ownRoad.setProxy(proxy('other.example'));
+  const asked = refused.service.confirmed.length;
+  assert.equal(ownRoad.setIgnoreHTTPSErrors(true), undefined, 'the default context behind a proxy of its own');
+  assert.equal(refused.newContext('ctx-1').setIgnoreHTTPSErrors(true), undefined, 'a context that is not the default one');
+  assert.equal(refused.service.confirmed.length, asked);
+
+  const off = session({ confirm: () => false });
+  await off.registry.setBrowserProxy(proxy('gw.example'));
+  const context = off.newContext(undefined);
+  assert.equal(context.setIgnoreHTTPSErrors(false), undefined);
+  context.forceOffline = true;
+  assert.equal(context.setIgnoreHTTPSErrors(true), undefined);
+  assert.equal(off.service.confirmed.length, 1);
 });
