@@ -2,7 +2,11 @@
 
 A copy of Mozilla's code is told apart by what its comment says: a phrase of copying ("copied from", "a copy of", "mirrors" ...)
 whose object, right after it, is Mozilla's (a source file that is not ours, a `Class::Method` that is not ours, or the word
-Mozilla). Such a comment block names STEALTH-MIRROR(<id>), and tools/mirrors.py then asks for the ledger row that pins the
+Mozilla). The other form of copying says that our code redoes
+Mozilla's steps ("the way X does", "as X::Y computes", "the same order"), and then Mozilla's name stands anywhere in that
+sentence. A comment that says who produces or reads a value ("InvokeDragSessionImpl reads it") is a reference, not a copy. A copy
+whose comment only names its original, with none of these words, is not seen: its author marks it. Such a comment
+block names STEALTH-MIRROR(<id>), and tools/mirrors.py then asks for the ledger row that pins the
 original; or the code is not a copy and the comment says what it is. There is no list of exceptions.
 
     undeclared(root, folders) -> list of Failure
@@ -16,6 +20,9 @@ from failure import fail
 
 DECISION = "mirror-01-copied-mozilla-glue"
 PHRASE = re.compile(r"\b(?:(?:copied|taken|ported|lifted|transcribed|adapted|mirrored)(?: (?:verbatim|line by line|as is))? from|(?:copy|duplicate) of|copies(?=[^.]{0,80}\bline by line\b)|mirror(?:s|ing))\b", re.I)
+FOLLOWS = re.compile(r"\bthe way\b(?:::|[^.:;]){0,90}?\b(?:does|do)\b(?!\s+not)|\bthe same (?:order|formula|arithmetic|constants|steps|loop)\b"
+                     r"|\bas `?\w+::\w+[^.:;]{0,50}?\b(?:does|do|computes|clamps|rounds)\b(?!\s+not)", re.I)
+THEIR_NAME = re.compile(r"\b(?:Mozilla|Firefox)\b")
 NEGATED = re.compile(r"\b(?:no|not|never|without)\b[\w ]{0,12}$", re.I)
 SOURCE_NAME = re.compile(r"\b[A-Za-z_][\w.-]*\.(?:cpp|cc|c|h|hpp|mm|js|mjs|jsm|rs|idl|webidl)\b")
 METHOD = re.compile(r"\b\w+::~?\w+")
@@ -52,6 +59,12 @@ def comment_blocks(text: str):
             block = []
 
 
+def names_mozilla(words: str, ours: set) -> bool:
+    """A source file or a `Class::Method` that is not ours stands in the words."""
+    return (any(f not in ours and "Stealth" not in f for f in SOURCE_NAME.findall(words))
+            or any("Stealth" not in f and not f.startswith(("std::", "mozilla::")) for f in METHOD.findall(words)))
+
+
 def copy_claim(block: str, ours: set) -> str | None:
     """The words of a comment block that say a piece of Mozilla's code is copied here, or None."""
     block = LICENCE.sub("", block)
@@ -59,10 +72,14 @@ def copy_claim(block: str, ours: set) -> str | None:
         if NEGATED.search(block[:m.start()]):
             continue
         after = block[m.end():m.end() + WINDOW].split(". ")[0]
-        theirs = [f for f in SOURCE_NAME.findall(after) if f not in ours and "Stealth" not in f]
-        theirs += [f for f in METHOD.findall(after) if "Stealth" not in f]
-        if theirs or MOZILLA.search(after):
+        if names_mozilla(after, ours) or MOZILLA.search(after):
             return (m.group(0) + after).strip()
+    for m in FOLLOWS.finditer(block):
+        if NEGATED.search(block[:m.start()]):
+            continue
+        sentence = block[:m.start()].split(". ")[-1] + m.group(0) + block[m.end():].split(". ")[0]
+        if names_mozilla(sentence, ours) or THEIR_NAME.search(m.group(0)):
+            return sentence[-100:].strip()
     return None
 
 

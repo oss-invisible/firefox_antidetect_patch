@@ -13,6 +13,12 @@ CLAIMS = (
     "// Copied verbatim from nsWindow.cpp",
     "// Adapted from nsWindow.cpp",
     "// Copies nsWindow::Show line by line.",
+    "// CSS to device pixels the way AppWindow::SizeShell does.",
+    "// Put the files there the way Firefox does when a user hands them over.",
+    "// nsWindowWatcher.cpp, the same order: the end first, then the start.",
+    "// The work area as nsWindowWatcher::SizeOpenedWindow clamps a window with it.",
+    "// The connection, as GfxInfo::GetData computes it.",
+    "// The steps of ResourceCache::clear_namespace on the shared resources, in the same order.",
 )
 NOT_CLAIMS = (
     "// A copy of the response body is kept for the client.",
@@ -22,6 +28,10 @@ NOT_CLAIMS = (
     "// This Source Code Form is subject to the MPL. If a copy of the MPL was not distributed with this\n// file, You can obtain one at http://mozilla.org/MPL/2.0/. */",
     "// Copied from Mozilla's Init. STEALTH-MIRROR(an-id)",
     "// Copied from gfxWindowsPlatform::GetCommonFallbackFonts.\n// STEALTH-MIRROR(fallback)",
+    "// nsBaseDragService::InvokeDragSessionImpl reads it to place the drag image.",
+    "// HTTPSRecordResolver::FetchHTTPSRRInternal: whether the resolver checks the record.",
+    "// The same type as PlatformEncoderModule::Promise, so the header does not pull it in.",
+    "// The same order as our own StealthOther::Run.",
 )
 
 
