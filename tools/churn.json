@@ -1541,7 +1541,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/canvas/text-metrics|dom/canvas/CanvasRenderingContext2D.cpp||b840c6324aa8",
+   "key": "H|fingerprint/canvas/text-metrics|dom/canvas/CanvasRenderingContext2D.cpp|already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(|b28b5346154b",
    "folder": "fingerprint/canvas/text-metrics",
    "file": "dom/canvas/CanvasRenderingContext2D.cpp",
    "hunk": 1,
@@ -1549,26 +1549,10 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/canvas/text-metrics|dom/canvas/CanvasRenderingContext2D.cpp|already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(|b28b5346154b",
-   "folder": "fingerprint/canvas/text-metrics",
-   "file": "dom/canvas/CanvasRenderingContext2D.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/canvas/text-metrics|dom/canvas/CanvasRenderingContext2D.cpp|already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(|b28b5346154b#2",
    "folder": "fingerprint/canvas/text-metrics",
    "file": "dom/canvas/CanvasRenderingContext2D.cpp",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/text-metrics|dom/canvas/CanvasRenderingContext2D.cpp|UniquePtr<TextMetrics> CanvasRenderingContext2D::DrawOrMeasureText(|7182d510f439",
-   "folder": "fingerprint/canvas/text-metrics",
-   "file": "dom/canvas/CanvasRenderingContext2D.cpp",
-   "hunk": 4,
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -1921,7 +1905,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp||d6f914439363",
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp||5787d84cbb02",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
    "hunk": 1,
@@ -1988,7 +1972,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|void gfxFcPlatformFontList::GetFontList(nsAtom* aLangGroup,|b2c7c3aae6da",
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|void gfxFcPlatformFontList::GetFontList(nsAtom* aLangGroup,|2a1baaed107c",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
    "hunk": 9,
@@ -2097,22 +2081,6 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.cpp|void gfxPlatformFontList::ResolveGenericFontNames(|821920b6619e",
-   "folder": "fingerprint/fonts/font-list",
-   "file": "gfx/thebes/gfxPlatformFontList.cpp",
-   "hunk": 8,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.cpp|void gfxPlatformFontList::ResolveEmojiFontNames(|4998531307e9",
-   "folder": "fingerprint/fonts/font-list",
-   "file": "gfx/thebes/gfxPlatformFontList.cpp",
-   "hunk": 9,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.h|class gfxPlatformFontList : public gfxFontInfoLoader {|89465a4ca036",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxPlatformFontList.h",
@@ -2156,6 +2124,14 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/moz.build|USE_LIBS += [|1537a8a67fd8",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|modules/libpref/init/all.js|pref(\"font.size.monospace.x-math\", 13);|874adcd1dda2",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "modules/libpref/init/all.js",
    "hunk": 1,
    "churn": 0,
    "which": []
@@ -2269,7 +2245,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxFT2FontBase.cpp||2d1449cf470c",
+   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxFT2FontBase.cpp||89ce45951602",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxFT2FontBase.cpp",
    "hunk": 1,
@@ -2285,10 +2261,20 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxFT2FontBase.cpp|bool gfxFT2FontBase::GetFTGlyphExtents(uint16_t aGID, int32_t* aAdvance,|fb52a26ad82d",
+   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxFT2FontBase.cpp|void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,|49edced5679d",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxFT2FontBase.cpp",
    "hunk": 3,
+   "churn": 1,
+   "which": [
+    "158"
+   ]
+  },
+  {
+   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxFT2FontBase.cpp|bool gfxFT2FontBase::GetFTGlyphExtents(uint16_t aGID, int32_t* aAdvance,|fb52a26ad82d",
+   "folder": "fingerprint/fonts/metrics",
+   "file": "gfx/thebes/gfxFT2FontBase.cpp",
+   "hunk": 4,
    "churn": 0,
    "which": []
   },
@@ -2296,7 +2282,7 @@
    "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxFT2FontBase.cpp|gfxFT2FontBase::GlyphMetrics gfxFT2FontBase::GetCachedGlyphMetrics(|826c5502b2aa",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxFT2FontBase.cpp",
-   "hunk": 4,
+   "hunk": 5,
    "churn": 0,
    "which": []
   },
@@ -2331,16 +2317,6 @@
    ]
   },
   {
-   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxFont.h|class gfxFont {|04e6073b3bf0",
-   "folder": "fingerprint/fonts/metrics",
-   "file": "gfx/thebes/gfxFont.h",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "155"
-   ]
-  },
-  {
    "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxHarfBuzzShaper.h||079eb625bb45",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxHarfBuzzShaper.h",
@@ -2370,6 +2346,90 @@
   {
    "key": "H|fingerprint/fonts/metrics|gfx/thebes/moz.build|include(\"/ipc/chromium/chromium-config.mozbuild\")|19ec4e097497",
    "folder": "fingerprint/fonts/metrics",
+   "file": "gfx/thebes/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/2d/ScaledFontFontconfig.cpp||66c018033be0",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/2d/ScaledFontFontconfig.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/2d/ScaledFontFontconfig.cpp|ScaledFontFontconfig::InstanceData::InstanceData(FcPattern* aPattern)|a461dad6707e",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/2d/ScaledFontFontconfig.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/2d/ScaledFontFontconfig.cpp|bool ScaledFontFontconfig::GetWRFontInstanceOptions(|f0ed21964f4f",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/2d/ScaledFontFontconfig.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/2d/moz.build|if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"gtk\":|1b01bbf683c6",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/2d/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFT2FontBase.cpp||c7c78308b9e6",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/thebes/gfxFT2FontBase.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFT2FontBase.cpp|void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,|c89654148ef9",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/thebes/gfxFT2FontBase.cpp",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "158"
+   ]
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFcPlatformFontList.cpp||c7c78308b9e6",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFont* gfxFontconfigFontEntry::CreateFontInstance(|b24980c1d325",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFontconfigFont::gfxFontconfigFont(|9333a6cabc5c",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/moz.build|include(\"StealthBundleFontList.mozbuild\") # STEALTH-HOOK(fingerprint/fonts/bund|61a011cb1922",
+   "folder": "fingerprint/fonts/synthetic-bold",
    "file": "gfx/thebes/moz.build",
    "hunk": 1,
    "churn": 0,
@@ -8502,30 +8562,6 @@
    "folder": "platform/prefs",
    "file": "modules/libpref/greprefs.js",
    "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/prefs|modules/libpref/init/all.js|pref(\"font.size.monospace.x-math\", 13);|2eefc6c6ee4d",
-   "folder": "platform/prefs",
-   "file": "modules/libpref/init/all.js",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/prefs|modules/libpref/init/all.js|pref(\"font.size.monospace.x-math\", 13);|a022bb34820c",
-   "folder": "platform/prefs",
-   "file": "modules/libpref/init/all.js",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/prefs|modules/libpref/init/all.js|pref(\"font.size.monospace.x-math\", 13);|354b1bc266d0",
-   "folder": "platform/prefs",
-   "file": "modules/libpref/init/all.js",
-   "hunk": 3,
    "churn": 0,
    "which": []
   },
