@@ -42,7 +42,8 @@ try {
         Set-Content C:\lab\python\python312._pth -Value @('python312.zip', '.', "C:\lab\site$n") -Encoding ascii
         $since = Get-Date
         Invoke-Limited C:\lab\python\python.exe @('C:\lab\probe.py', "`"$exe`"", "$($screen.Width)") 420 "[$n] "
-        $outcome = (Select-String -Path C:\lab\out.txt -Pattern '^LAB-OUTCOME: (\S+)' | Select-Object -Last 1).Matches.Groups[1].Value
+        $said = Select-String -Path C:\lab\out.txt -Pattern '^LAB-OUTCOME: (\S+)' | Select-Object -Last 1
+        $outcome = if ($said) { $said.Matches[0].Groups[1].Value } else { $null }
         if (-not $outcome) { $outcome = 'no-outcome' }
         # The engine alone, without the wrapper: the exit code the system gives it.
         New-Item -ItemType Directory -Force "C:\lab\profile$n" | Out-Null

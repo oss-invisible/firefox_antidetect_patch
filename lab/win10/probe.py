@@ -52,19 +52,23 @@ def main(exe, host_width):
                 "panel": [profile.screen.width, profile.screen.height], "dpr": profile.screen.dpr}
     print("declared " + json.dumps(declared), flush=True)
     print("launching", flush=True)
+    # Up to the first page loaded, a failure is the browser not starting: the engine can die after the launch returned.
+    stage = "launch"
     try:
         browser = session.__enter__()
-    except BaseException:
-        print(traceback.format_exc()[-3000:], flush=True)
-        print("LAB-OUTCOME: start-failed", flush=True)
-        return
-    try:
+        stage = "first page"
         page = browser.new_page()
         page.goto("http://127.0.0.1:%d/" % server.server_port)
+        stage = "read"
         read = page.evaluate(READ)
         shot = page.screenshot()
-    finally:
+        stage = "close"
         session.__exit__(None, None, None)
+    except BaseException:
+        print(traceback.format_exc()[-3000:], flush=True)
+        print("failed at stage: " + stage, flush=True)
+        print("LAB-OUTCOME: " + ("start-failed" if stage in ("launch", "first page") else "wrong"), flush=True)
+        return
     print("page " + json.dumps(read), flush=True)
     deadline = time.monotonic() + 30
     while browsers() and time.monotonic() < deadline:
