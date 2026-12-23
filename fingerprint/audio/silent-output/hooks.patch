@@ -1,0 +1,45 @@
+diff --git a/dom/media/CubebUtils.cpp b/dom/media/CubebUtils.cpp
+index 6563b46ca130c106ad903ea13b5c174b8f775e53..20f26444e82f59d7e4bcfa4fbe9ec6b9f8eeaf1d 100644
+--- a/dom/media/CubebUtils.cpp
++++ b/dom/media/CubebUtils.cpp
+@@ -54,6 +54,8 @@
+ 
+ #include "StealthAudioContextValues.h"  // STEALTH-HOOK(fingerprint/audio/context-values)
+ #include "StealthSampleRate.h"  // STEALTH-HOOK(fingerprint/audio/sample-rate)
++#include "StealthSilentCubeb.h"  // STEALTH-HOOK(fingerprint/audio/silent-output)
++
+ #define AUDIOIPC_STACK_SIZE_DEFAULT (64 * 4096)
+ 
+ #define PREF_VOLUME_SCALE "media.volume_scale"
+@@ -723,6 +725,7 @@ RefPtr<CubebHandle> GetCubebUnlocked() {
+   NS_WARNING_ASSERTION(rv == CUBEB_OK, "Could not get a cubeb context.");
+   sCubebState =
+       (rv == CUBEB_OK) ? CubebState::Initialized : CubebState::Uninitialized;
++  StealthSilentCubeb(sCubebHandle, sCubebState, CubebState::Initialized);  // STEALTH-HOOK(fingerprint/audio/silent-output)
+ 
+   return sCubebHandle;
+ }
+diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
+index 589753e041623058c6b162d35b0fdfc388ce4881..ac3ab2d61a1faa14d8d95c98a353a1cb5167fe71 100644
+--- a/dom/media/gtest/moz.build
++++ b/dom/media/gtest/moz.build
+@@ -104,6 +104,7 @@ UNIFIED_SOURCES += [
+ UNIFIED_SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
+ UNIFIED_SOURCES += ["TestStealthAudioNoise.cpp"]  # STEALTH-HOOK(fingerprint/audio/noise)
+ UNIFIED_SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
++UNIFIED_SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
+ 
+ if CONFIG["MOZ_WEBRTC"]:
+     LOCAL_INCLUDES += [
+diff --git a/dom/media/moz.build b/dom/media/moz.build
+index af9a8c99f02dcd2ea94b067014503121a7344aca..253eff1c5ce5a38cbf9f3f1aae5782651f71af8d 100644
+--- a/dom/media/moz.build
++++ b/dom/media/moz.build
+@@ -345,6 +345,7 @@ UNIFIED_SOURCES += [
+     "VideoUtils.cpp",
+     "XiphExtradata.cpp",
+ ]
++SOURCES += ["StealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
+ 
+ if CONFIG["OS_TARGET"] == "Linux":
+     UNIFIED_SOURCES += ["UnderrunHandlerLinux.cpp"]
