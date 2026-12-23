@@ -35,7 +35,8 @@ namespace {
 const char* const kPrefs[] = {
     "zoom.stealth.fpp.hw_seed",           "zoom.stealth.screen.frame_border",
     "zoom.stealth.screen.maximized_ui",   "zoom.stealth.screen.popup_ui",
-    "zoom.stealth.screen.popup_client_top",
+    "zoom.stealth.screen.popup_client_top", "zoom.stealth.screen.min_track_width",
+    "zoom.stealth.screen.min_track_height",
 };
 
 }  // namespace
@@ -689,6 +690,8 @@ TEST(StealthWindowGeometry, TheStoredMainWindowIsTheMeasuredStoreAtTheFourScales
       "zoom.stealth.screen.maximized_ui",
       "zoom.stealth.screen.popup_ui",
       "zoom.stealth.screen.popup_client_top",
+      "zoom.stealth.screen.min_track_width",
+      "zoom.stealth.screen.min_track_height",
       "zoom.stealth.screen.avail_device_width",
       "zoom.stealth.screen.avail_device_height",
       "layout.css.devPixelsPerPx",
@@ -717,6 +720,8 @@ TEST(StealthWindowGeometry, TheStoredMainWindowIsTheMeasuredStoreAtTheFourScales
     Preferences::SetInt("zoom.stealth.screen.popup_ui", f.mPopupUi);
     Preferences::SetInt("zoom.stealth.screen.popup_client_top",
                         f.mPopupClientTop);
+    Preferences::SetInt("zoom.stealth.screen.min_track_width", 136);
+    Preferences::SetInt("zoom.stealth.screen.min_track_height", 39);
     Preferences::SetInt("zoom.stealth.screen.avail_device_width",
                         availDevice[i].width);
     Preferences::SetInt("zoom.stealth.screen.avail_device_height",
@@ -746,6 +751,8 @@ TEST(StealthWindowGeometry, TheStoredMainWindowAtScale175IsThePopupsBornWindow)
       "zoom.stealth.screen.maximized_ui",
       "zoom.stealth.screen.popup_ui",
       "zoom.stealth.screen.popup_client_top",
+      "zoom.stealth.screen.min_track_width",
+      "zoom.stealth.screen.min_track_height",
       "zoom.stealth.screen.avail_device_width",
       "zoom.stealth.screen.avail_device_height",
       "layout.css.devPixelsPerPx",
@@ -760,6 +767,8 @@ TEST(StealthWindowGeometry, TheStoredMainWindowAtScale175IsThePopupsBornWindow)
   Preferences::SetInt("zoom.stealth.screen.maximized_ui", 128);
   Preferences::SetInt("zoom.stealth.screen.popup_ui", 124);
   Preferences::SetInt("zoom.stealth.screen.popup_client_top", 52);
+  Preferences::SetInt("zoom.stealth.screen.min_track_width", 232);
+  Preferences::SetInt("zoom.stealth.screen.min_track_height", 64);
   Preferences::SetInt("zoom.stealth.screen.avail_device_width", 1600);
   Preferences::SetInt("zoom.stealth.screen.avail_device_height", 1116);
   Preferences::SetFloat("layout.css.devPixelsPerPx", 1.75f);
@@ -1521,6 +1530,8 @@ class StealthTestWholeDeclaration {
         {"zoom.stealth.screen.maximized_ui", 128},
         {"zoom.stealth.screen.popup_ui", 124},
         {"zoom.stealth.screen.popup_client_top", 52},
+        {"zoom.stealth.screen.min_track_width", 232},
+        {"zoom.stealth.screen.min_track_height", 64},
         {"zoom.stealth.screen.avail_device_width", aAvailWidth},
         {"zoom.stealth.screen.avail_device_height", aAvailHeight},
         {"zoom.stealth.screen.device_width", aDeviceWidth},
@@ -1556,6 +1567,7 @@ class StealthTestWholeDeclaration {
           "zoom.stealth.screen.color_depth", "zoom.stealth.screen.frame_border",
           "zoom.stealth.screen.maximized_ui", "zoom.stealth.screen.popup_ui",
           "zoom.stealth.screen.popup_client_top",
+          "zoom.stealth.screen.min_track_width", "zoom.stealth.screen.min_track_height",
           "zoom.stealth.screen.avail_device_width",
           "zoom.stealth.screen.avail_device_height",
           "zoom.stealth.screen.device_width", "zoom.stealth.screen.device_height",
@@ -1640,4 +1652,58 @@ TEST(StealthWindowGeometry, TheFullscreenWindowAt150IsTheDeclaredDeviceScreenNow
       StealthTestDeclaredNowOf(1.5f, state, 0);
   ASSERT_TRUE(d.isSome());
   EXPECT_EQ(d->mRect, LayoutDeviceIntRect(0, 0, 2560, 1440));  // before: 2561x1440
+}
+
+// No popup is smaller than the smallest window Windows lets a caption window
+// be, nor than the client area it shows plus its frame, whatever the page asked
+// for. The minimum is SM_CXMINTRACK x SM_CYMINTRACK at the five scales
+// (win32kfull 10.0.26100.9974); at scale 1 retail Firefox 159 on Windows reads
+// 136x180 after window.open(1x1) and 136x134 after resizeTo(1, 1).
+TEST(StealthWindowGeometry, APopupIsNeverSmallerThanWindowsAllows)
+{
+  const struct {
+    int32_t mBorder;
+    int32_t mPopupUi;
+    int32_t mClientTop;
+    int32_t mMinTrackWidth;
+    int32_t mMinTrackHeight;
+  } cases[] = {{8, 72, 31, 136, 39},
+               {9, 89, 38, 166, 47},
+               {11, 106, 45, 198, 56},
+               {12, 124, 52, 232, 64},
+               {13, 140, 58, 258, 71}};
+  const LayoutDeviceIntRect maximized(-8, -8, 1936, 1048);
+  const LayoutDeviceIntSize screen(1920, 1080);
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.mMinTrackWidth);
+    const gfx::StealthWindowFrame frame{
+        c.mBorder,    1, c.mPopupUi, c.mClientTop, c.mMinTrackWidth,
+        c.mMinTrackHeight};
+    gfx::StealthDeclaredWindowState state = Sized(LayoutDeviceIntSize(0, 0));
+    state.mPopup = true;
+    state.mPopupPosition = Some(LayoutDeviceIntPoint(4, 4));
+    state.mPopupOuter = Some(LayoutDeviceIntSize(1, 1));
+    const LayoutDeviceIntSize chrome(2 * c.mBorder, c.mPopupUi + c.mBorder);
+    // No client area yet: the track size, and the frame where it is taller.
+    EXPECT_EQ(
+        gfx::StealthDeclaredWindowDimensions(frame, maximized, screen, state)
+            .mRect.Size(),
+        LayoutDeviceIntSize(c.mMinTrackWidth,
+                            std::max(c.mMinTrackHeight, chrome.height)));
+  }
+  // Scale 1, the client area the XUL minimum of browser.xhtml leaves.
+  const gfx::StealthWindowFrame frame{8, 1, 72, 31, 136, 39};
+  gfx::StealthDeclaredWindowState state = Sized(LayoutDeviceIntSize(120, 100));
+  state.mPopup = true;
+  state.mPopupOuter = Some(LayoutDeviceIntSize(116, 180));
+  EXPECT_EQ(
+      gfx::StealthDeclaredWindowDimensions(frame, maximized, screen, state)
+          .mRect.Size(),
+      LayoutDeviceIntSize(136, 180));
+  state.mTopInner = LayoutDeviceIntSize(120, 54);
+  state.mPopupOuter = Some(LayoutDeviceIntSize(100, 100));
+  EXPECT_EQ(
+      gfx::StealthDeclaredWindowDimensions(frame, maximized, screen, state)
+          .mRect.Size(),
+      LayoutDeviceIntSize(136, 134));
 }

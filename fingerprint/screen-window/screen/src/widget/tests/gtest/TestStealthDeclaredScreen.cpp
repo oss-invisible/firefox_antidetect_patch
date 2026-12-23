@@ -38,6 +38,8 @@ const char* const kScreenPrefs[] = {
     "zoom.stealth.screen.maximized_ui",
     "zoom.stealth.screen.popup_ui",
     "zoom.stealth.screen.popup_client_top",
+    "zoom.stealth.screen.min_track_width",
+    "zoom.stealth.screen.min_track_height",
     "zoom.stealth.screen.avail_device_width",
     "zoom.stealth.screen.avail_device_height",
     "zoom.stealth.screen.device_width",
@@ -78,6 +80,8 @@ class ScreenDeclared {
     Preferences::SetInt("zoom.stealth.screen.maximized_ui", 106);
     Preferences::SetInt("zoom.stealth.screen.popup_ui", 89);
     Preferences::SetInt("zoom.stealth.screen.popup_client_top", 38);
+    Preferences::SetInt("zoom.stealth.screen.min_track_width", 166);
+    Preferences::SetInt("zoom.stealth.screen.min_track_height", 47);
     Preferences::SetInt("zoom.stealth.screen.avail_device_width",
                         aPersona.mDeviceWidth);
     Preferences::SetInt("zoom.stealth.screen.avail_device_height",

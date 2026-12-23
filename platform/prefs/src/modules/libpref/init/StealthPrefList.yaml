@@ -348,6 +348,20 @@
   value: -1
   mirror: always
 
+# Windows' minimum window size, SM_CXMINTRACK and SM_CYMINTRACK at the declared
+# scale, device pixels (136x39, 166x47, 198x56, 232x64, 258x71 at 100 to 200%;
+# win32kfull 10.0.26100.9974). No window with a caption is smaller, and a page
+# reads it from a popup asked to be smaller.
+- name: zoom.stealth.screen.min_track_width
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
+- name: zoom.stealth.screen.min_track_height
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
 # The work area in device pixels (panel minus the taskbar at the persona's
 # scale): the maximized window is this plus a border on each side. The CSS
 # screen and taskbar above stay what nsScreen answers; the core derives both

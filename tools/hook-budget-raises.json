@@ -840,5 +840,45 @@
   "decided_by": "pm, 22/12 (diff e0fe7822e72, raise approved; a872a6c375c is the same hook as a call statement, the form a hook line takes)",
   "date": "2026-12-22",
   "test": "wrapper:tests/test_drm_decoding_info_is_the_declared_one_e2e.py::test_a_key_system_does_not_change_the_declared_power_efficiency"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "from": 12,
+  "to": 14,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "one line after Mozilla's two std::max in SetSizeConstraints and one in WM_GETMINMAXINFO: the declared minimum track size takes the place of the host's, which no common path of the widgets can do; the logic is in widget/windows/StealthDeclaredFrameWin.cpp",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-23 (source 2ad7fbc89e9)",
+  "date": "2026-12-23",
+  "test": "gtest:StealthDeclaredFrameWin.TheSmallestWindowIsTheDeclaredMinimumTrackSize"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "from": 9,
+  "to": 10,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "one line in SetSizeConstraints, which does not call the base class: the declared minimum track size is added to the constraints of the window; the logic is in widget/StealthDeclaredFrame.cpp",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-23 (source 2ad7fbc89e9)",
+  "date": "2026-12-23",
+  "test": "wrapper:tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py::test_a_popup_is_opened_and_resized_no_smaller_than_the_minimum"
+ },
+ {
+  "file": "docshell/base/CanonicalBrowsingContext.h",
+  "from": 4,
+  "to": 5,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "one declaration: the size the client sets on a popup drops the outer size declared for it, which lives in the browsing context; the body is in dom/ipc/StealthScreenToReal.cpp",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-23 (source 4ed34165bac)",
+  "date": "2026-12-23",
+  "test": "wrapper:tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py::test_a_popup_the_client_resizes_keeps_its_frame"
+ },
+ {
+  "file": "dom/chrome-webidl/BrowsingContext.webidl",
+  "from": 3,
+  "to": 4,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "one ChromeOnly method: Juggler resizes a popup from the browser window and has no other way to reach the browsing context; no page can see it",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-23 (source 4ed34165bac)",
+  "date": "2026-12-23",
+  "test": "wrapper:tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py::test_a_popup_the_client_resizes_keeps_its_frame"
  }
 ]

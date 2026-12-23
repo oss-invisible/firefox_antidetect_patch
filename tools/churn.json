@@ -4127,7 +4127,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|docshell/base/CanonicalBrowsingContext.h|class CanonicalBrowsingContext final : public BrowsingContext {|1d2f2983c4b1",
+   "key": "H|fingerprint/screen-window/geometry|docshell/base/CanonicalBrowsingContext.h|class CanonicalBrowsingContext final : public BrowsingContext {|458f91cd20f0",
    "folder": "fingerprint/screen-window/geometry",
    "file": "docshell/base/CanonicalBrowsingContext.h",
    "hunk": 2,
@@ -4137,7 +4137,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|dom/chrome-webidl/BrowsingContext.webidl|interface CanonicalBrowsingContext : BrowsingContext {|b196245dc677",
+   "key": "H|fingerprint/screen-window/geometry|dom/chrome-webidl/BrowsingContext.webidl|interface CanonicalBrowsingContext : BrowsingContext {|664863a9fcf5",
    "folder": "fingerprint/screen-window/geometry",
    "file": "dom/chrome-webidl/BrowsingContext.webidl",
    "hunk": 1,
@@ -4357,15 +4357,17 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::Show(bool aState) {|2f664ee4965b",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|bool nsWindow::ConstrainSizeWithScale(int* aWidth, int* aHeight,|d09ad0303201",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "152"
+   ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::Enable(bool aState) { mEnabled = aState; }|965af8e2f87c",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::Show(bool aState) {|2f664ee4965b",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 3,
@@ -4373,7 +4375,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::SetSizeMode(nsSizeMode aMode) {|72d360e4a0e6",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::Enable(bool aState) { mEnabled = aState; }|965af8e2f87c",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 4,
@@ -4381,7 +4383,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::SetSizeMode(nsSizeMode aMode) {|9683e6bf0455",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::SetSizeMode(nsSizeMode aMode) {|72d360e4a0e6",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 5,
@@ -4389,7 +4391,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntRect nsWindow::GetBounds() {|1eda3e910501",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::SetSizeMode(nsSizeMode aMode) {|9683e6bf0455",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 6,
@@ -4397,7 +4399,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {|d4d1ad6781c2",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntRect nsWindow::GetBounds() {|1eda3e910501",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 7,
@@ -4405,10 +4407,18 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::MakeFullScreen(bool aFullScreen) {|3798c28f0ceb",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {|d4d1ad6781c2",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 8,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::MakeFullScreen(bool aFullScreen) {|3798c28f0ceb",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 9,
    "churn": 0,
    "which": []
   },
@@ -4437,6 +4447,26 @@
    "hunk": 3,
    "churn": 0,
    "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/headless/HeadlessWidget.cpp||4eeb741af30e",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/headless/HeadlessWidget.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/headless/HeadlessWidget.cpp|void HeadlessWidget::Resize(const DesktopSize& aSize, bool aRepaint) {|bcc27cf28d53",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/headless/HeadlessWidget.cpp",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "158"
+   ]
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/moz.build|SOURCES += [|3a749d023cbc",
@@ -4536,10 +4566,20 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::HasCaption() const {|a36fd3329f52",
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::SetSizeConstraints(const SizeConstraints& aConstraints) {|661483bef805",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 2,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::HasCaption() const {|a36fd3329f52",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 3,
    "churn": 1,
    "which": [
     "157"
@@ -4549,7 +4589,7 @@
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::UpdateNonClientMargins(bool aReflowWindow) {|d251e8068789",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
-   "hunk": 3,
+   "hunk": 4,
    "churn": 0,
    "which": []
   },
@@ -4557,7 +4597,7 @@
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|LayoutDeviceIntPoint nsWindow::WidgetToScreenOffset() {|dabd027417df",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
-   "hunk": 4,
+   "hunk": 5,
    "churn": 0,
    "which": []
   },
@@ -4565,15 +4605,25 @@
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,|276afb9a465d",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
-   "hunk": 5,
+   "hunk": 6,
    "churn": 0,
    "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,|0196c6dc6c05",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 7,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,|0bc35718b9e8",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
-   "hunk": 6,
+   "hunk": 8,
    "churn": 1,
    "which": [
     "152"
@@ -4583,7 +4633,7 @@
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {|8d8843d3b6bd",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
-   "hunk": 7,
+   "hunk": 9,
    "churn": 0,
    "which": []
   },

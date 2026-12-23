@@ -240,6 +240,11 @@ struct StealthWindowFrame {
   // area. An out-of-process frame that has not received its first matrix reads
   // the client origin: the popup's position plus (mBorder, mPopupClientTop).
   int32_t mPopupClientTop;
+  // The smallest window with a caption Windows allows, the outer size
+  // (SM_CXMINTRACK, SM_CYMINTRACK at the declared scale). The real window is
+  // clamped to it on every platform, and a popup's declared outer size too.
+  int32_t mMinTrackWidth = 0;
+  int32_t mMinTrackHeight = 0;
 };
 Maybe<StealthWindowFrame> StealthDeclaredWindowFrame();
 

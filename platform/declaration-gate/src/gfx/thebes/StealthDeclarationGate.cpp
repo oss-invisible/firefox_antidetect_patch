@@ -237,6 +237,11 @@ void StealthAssertDeclarationsComplete() {
       // pre-matrix origin: a popup's client area always starts below its top.
       {"zoom.stealth.screen.popup_client_top",
        []() { return StaticPrefs::zoom_stealth_screen_popup_client_top(); }, 1},
+      // Windows' minimum window size at the declared scale.
+      {"zoom.stealth.screen.min_track_width",
+       []() { return StaticPrefs::zoom_stealth_screen_min_track_width(); }, 1},
+      {"zoom.stealth.screen.min_track_height",
+       []() { return StaticPrefs::zoom_stealth_screen_min_track_height(); }, 1},
       {"zoom.stealth.screen.avail_device_width",
        []() { return StaticPrefs::zoom_stealth_screen_avail_device_width(); },
        320},
@@ -504,9 +509,12 @@ Maybe<StealthWindowFrame> StealthDeclaredWindowFrame() {
       StaticPrefs::zoom_stealth_screen_frame_border(),
       StaticPrefs::zoom_stealth_screen_maximized_ui(),
       StaticPrefs::zoom_stealth_screen_popup_ui(),
-      StaticPrefs::zoom_stealth_screen_popup_client_top()};
+      StaticPrefs::zoom_stealth_screen_popup_client_top(),
+      StaticPrefs::zoom_stealth_screen_min_track_width(),
+      StaticPrefs::zoom_stealth_screen_min_track_height()};
   if (frame.mBorder < 0 || frame.mMaximizedUi < 1 || frame.mPopupUi < 1 ||
-      frame.mPopupClientTop < 1) {
+      frame.mPopupClientTop < 1 || frame.mMinTrackWidth < 1 ||
+      frame.mMinTrackHeight < 1) {
     // Unreachable in practice: the gate refuses at launch in the parent, so a
     // process that is serving pages has these. Kept as a refusal rather than a
     // fallback, because the day it becomes reachable the right behaviour is
@@ -1051,11 +1059,21 @@ StealthDeclaredDimensions StealthDeclaredWindowDimensions(
   } else if (popup) {
     // The outer size declared at birth (StealthDeclaredPopupOuterSize), or, as
     // a guard, the top's inner size plus the declared frame.
-    rect = LayoutDeviceIntRect(
-        *popup, aState.mPopupOuter.valueOr(
-                    aState.mTopInner +
-                    LayoutDeviceIntSize(2 * aFrame.mBorder,
-                                        aFrame.mPopupUi + aFrame.mBorder)));
+    const LayoutDeviceIntSize framed =
+        aState.mTopInner +
+        LayoutDeviceIntSize(2 * aFrame.mBorder,
+                            aFrame.mPopupUi + aFrame.mBorder);
+    LayoutDeviceIntSize outer = aState.mPopupOuter.valueOr(framed);
+    // What a page asked for is not always a size the window can take: Windows
+    // gives no caption window less than its minimum track size, and no window
+    // is smaller than the client area it shows plus its frame (the XUL minimum
+    // of browser.xhtml). Retail Firefox 159 on Windows answers 136x134 to
+    // resizeTo(1, 1) on a popup at scale 1.
+    outer.width =
+        std::max({outer.width, aFrame.mMinTrackWidth, framed.width});
+    outer.height =
+        std::max({outer.height, aFrame.mMinTrackHeight, framed.height});
+    rect = LayoutDeviceIntRect(*popup, outer);
   } else {
     rect = aMaximized;
   }
