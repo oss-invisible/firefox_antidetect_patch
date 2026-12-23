@@ -1,8 +1,8 @@
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index ac3ab2d61a1faa14d8d95c98a353a1cb5167fe71..5d1440982d5c5cd7485352f468dd67897aebd38e 100644
+index 56890699506a9ef4d32bb95b8ce33c0628e20991..ce64fab46421aa25993c3d317662c3a98abbec09 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
-@@ -104,6 +104,7 @@ UNIFIED_SOURCES += [
+@@ -105,6 +105,7 @@ UNIFIED_SOURCES += ["TestStealthBundledCodecs.cpp"]  # STEALTH-HOOK(fingerprint/
  UNIFIED_SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
  UNIFIED_SOURCES += ["TestStealthAudioNoise.cpp"]  # STEALTH-HOOK(fingerprint/audio/noise)
  UNIFIED_SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)

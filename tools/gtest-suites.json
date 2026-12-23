@@ -69,6 +69,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthBundledCodecs",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
   "suite": "StealthBundledCollection",
   "windows_only": true,
   "linux_only": false
