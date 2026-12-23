@@ -245,6 +245,12 @@ struct StealthWindowFrame {
   // clamped to it on every platform, and a popup's declared outer size too.
   int32_t mMinTrackWidth = 0;
   int32_t mMinTrackHeight = 0;
+  // A restored main window: from the window top to the content top, at the
+  // normal and at the compact UI density, and the scale (CSS to device) the
+  // density rule reads its height at.
+  int32_t mNormalUi = 0;
+  int32_t mCompactUi = 0;
+  float mScale = 1.0f;
 };
 Maybe<StealthWindowFrame> StealthDeclaredWindowFrame();
 
@@ -641,9 +647,15 @@ struct StealthDeclaredWindowState {
   // The popup's declared outer size, device px; Nothing() until it is declared
   // (the guard: the top's inner size plus the declared frame).
   Maybe<LayoutDeviceIntSize> mPopupOuter;
+  // Was the browser window restored from the maximized state? Read for a main
+  // window only: a popup has a declared rect of its own.
+  bool mRestored = false;
+  // The bar the restored window showed before the client's content: compact?
+  bool mWasCompact = false;
   // Is the top-level window in fullscreen (the top-level widget's size mode)?
   bool mFullscreen = false;
-  // The top's real inner size, device px. Read for a popup only.
+  // The top's real inner size, device px. Read for a popup and for a restored
+  // main window.
   LayoutDeviceIntSize mTopInner;
   // The real outer size of the window being declared, device px. 0x0 is a
   // window that has not been sized yet (StealthOuterSizeIsDeclared).
@@ -674,6 +686,11 @@ struct StealthDeclaredDimensions {
  *
  *   maximized: rect = aMaximized; client offset = client origin - rect origin
  *     = (border, border); chrome offset (0, maximized UI).
+ *   restored: rect = ((4, 4), top inner + (2 border, ui + border)), where ui
+ *     is the normal one when (top inner height + normal ui), in CSS px, is at
+ *     least 720, the compact one below (browser.js gUIDensity, 36 / H > 0.05);
+ *     client offset (border, 0), the custom titlebar leaving no top margin;
+ *     chrome offset (0, ui).
  *   popup: rect = (declared position, declared outer size (the guard: top
  *     inner + (2 border, popup UI + border))); client offset (border, client top); chrome offset
  *     (0, popup UI - client top).

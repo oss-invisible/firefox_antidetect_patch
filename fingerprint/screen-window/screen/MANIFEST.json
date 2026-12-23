@@ -14,7 +14,7 @@
  "sha256": {
   "widget/StealthDeclaredScreen.cpp": "a6f32ed598987842a050ac1f48161b74ba7b684fd3207239bb284c1150440159",
   "widget/StealthDeclaredScreen.h": "8d25e053e6f8ebe23ded660154b42fddc07d37c64110d912ba7565b65f6e578a",
-  "widget/tests/gtest/TestStealthDeclaredScreen.cpp": "49172dc165740e06dd7425a88edf362b37ed07a06f979a2018a482959e247322"
+  "widget/tests/gtest/TestStealthDeclaredScreen.cpp": "6b556df7f2035e5908c5b410d38e31c9b328b32ead473fef3e79619436b284b5"
  },
  "inventory": [
   {

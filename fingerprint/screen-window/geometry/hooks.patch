@@ -63,7 +63,7 @@ index d3fa80dbdf9fcdf6c1ee4bf8176012ea734415ce..211d7ce5b0e7d26d52a7dd3ea72146e9
          const screenYBase = data.screenYDevPx / devicePixelRatio;
          const safeSpace = window.outerHeight - 40;
 diff --git a/docshell/base/CanonicalBrowsingContext.h b/docshell/base/CanonicalBrowsingContext.h
-index 4f00705f303872577da41df1d171c95425e3716a..05d1e3a724f91fc61446ac0c22602d7a5415f141 100644
+index 4f00705f303872577da41df1d171c95425e3716a..ad09d6da80bbfd90727c0c2269041c0e55b5a097 100644
 --- a/docshell/base/CanonicalBrowsingContext.h
 +++ b/docshell/base/CanonicalBrowsingContext.h
 @@ -52,6 +52,7 @@ namespace dom {
@@ -81,12 +81,12 @@ index 4f00705f303872577da41df1d171c95425e3716a..05d1e3a724f91fc61446ac0c22602d7a
 +  already_AddRefed<DOMRectReadOnly> StealthScreenRectToReal(DOMRectReadOnly& aRect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +  double StealthScreenXDevPxToReal(double aXDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +  double StealthScreenYDevPxToReal(double aYDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+  void StealthPopupSizeFollowsViewport();  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++  void StealthWindowFollowsViewport(bool aClientChose, bool aCompact);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
  
    // Return the number of unique site origins by iterating all given BCs,
    // including their subtrees.
 diff --git a/dom/chrome-webidl/BrowsingContext.webidl b/dom/chrome-webidl/BrowsingContext.webidl
-index 38fd39f0661870235e96ea93729cb95550311591..aa8828004862da2097a874c16287776409a87c29 100644
+index 38fd39f0661870235e96ea93729cb95550311591..b2a8a2a53b638cc8d29dac980e90ae587b510fef 100644
 --- a/dom/chrome-webidl/BrowsingContext.webidl
 +++ b/dom/chrome-webidl/BrowsingContext.webidl
 @@ -339,6 +339,10 @@ interface CanonicalBrowsingContext : BrowsingContext {
@@ -96,7 +96,7 @@ index 38fd39f0661870235e96ea93729cb95550311591..aa8828004862da2097a874c162877764
 +  [ChromeOnly] DOMRectReadOnly stealthScreenRectToReal(DOMRectReadOnly aRect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +  [ChromeOnly] double stealthScreenXDevPxToReal(double aXDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +  [ChromeOnly] double stealthScreenYDevPxToReal(double aYDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+  [ChromeOnly] undefined stealthPopupSizeFollowsViewport();  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++  [ChromeOnly] undefined stealthWindowFollowsViewport(boolean aClientChose, boolean aCompact);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
  
    // XXX(nika): This feels kinda hacky, but will do for now while we don't
    // synchronously create WindowGlobalParent. It can throw if somehow the
@@ -607,7 +607,7 @@ index 29d86baad47d3f68d2bbcd33dd96facd8d225765..0ee56789cb2c90edc64d0e3fbc481d94
  # Needs winrt exceptions since we're calling into the
  # Windows App SDK.
 diff --git a/widget/windows/nsWindow.cpp b/widget/windows/nsWindow.cpp
-index e505d3ce0126aa5563b8f704ac041707706f26a8..088c28c0fb0216f6a1a941da84ee15b8c1fa7c78 100644
+index e505d3ce0126aa5563b8f704ac041707706f26a8..ea9964be832481e72b29568e72c233bf0ccdf88c 100644
 --- a/widget/windows/nsWindow.cpp
 +++ b/widget/windows/nsWindow.cpp
 @@ -214,6 +214,9 @@
@@ -681,7 +681,15 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..088c28c0fb0216f6a1a941da84ee15b8
      } break;
  
      case WM_SETFOCUS: {
-@@ -6628,6 +6638,8 @@ void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {
+@@ -5785,6 +5795,7 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
+ 
+     case WM_WINDOWPOSCHANGED: {
+       WINDOWPOS* wp = (LPWINDOWPOS)lParam;
++      mozilla::widget::StealthReleaseDeclaredMaximized(*this);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+       OnWindowPosChanged(wp);
+       TaskbarConcealer::OnWindowPosChanged(this);
+       // We don't set result = true here so that the Windows app sdk
+@@ -6628,6 +6639,8 @@ void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {
        }
      }
    }

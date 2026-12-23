@@ -18,12 +18,12 @@ const read = file => fs.readFileSync(path.join(TREE, file), 'utf8');
 test('the popup is told before its window is resized', () => {
   const body = read('juggler/TargetRegistry.js').match(/async updateViewportSize\(\) \{[\s\S]*?\n {2}\}/);
   assert.ok(body, 'updateViewportSize not found');
-  const told = body[0].search(/this\._linkedBrowser\.browsingContext\.stealthPopupSizeFollowsViewport\(\);/);
+  const told = body[0].search(/this\._linkedBrowser\.browsingContext\.stealthWindowFollowsViewport\(\s*!!this\._viewportSize \|\| !this\._browserContext\.defaultViewportIsDeclared,\s*this\._window\.document\.documentElement\.getAttribute\('uidensity'\) === 'compact'\);/);
   const resized = body[0].search(/this\._window\.resizeBy\(/);
   assert.notEqual(told, -1, 'the popup is not told');
   assert.ok(told < resized, 'the popup is told after the resize');
 });
 
 test('no page reaches the method', () => {
-  assert.match(read('dom/chrome-webidl/BrowsingContext.webidl'), /\[ChromeOnly\] undefined stealthPopupSizeFollowsViewport\(\);/);
+  assert.match(read('dom/chrome-webidl/BrowsingContext.webidl'), /\[ChromeOnly\] undefined stealthWindowFollowsViewport\(boolean aClientChose, boolean aCompact\);/);
 });

@@ -31,6 +31,7 @@
 #include "mozilla/widget/InitData.h"
 #include "nsCOMPtr.h"
 #include "nsIWidget.h"
+#include "nsThreadUtils.h"
 #include "windows/StealthDeclaredFrameWin.h"
 
 using namespace mozilla;
@@ -51,6 +52,8 @@ const char* const kPrefs[] = {
     "zoom.stealth.screen.frame_border",
     "zoom.stealth.screen.maximized_ui",
     "zoom.stealth.screen.popup_ui",
+    "zoom.stealth.screen.normal_ui",
+    "zoom.stealth.screen.compact_ui",
     "zoom.stealth.screen.popup_client_top",
     "zoom.stealth.screen.min_track_width",
     "zoom.stealth.screen.min_track_height",
@@ -120,6 +123,8 @@ class Declared {
     Preferences::SetInt("zoom.stealth.screen.frame_border", aBorder);
     Preferences::SetInt("zoom.stealth.screen.maximized_ui", 106);
     Preferences::SetInt("zoom.stealth.screen.popup_ui", 89);
+    Preferences::SetInt("zoom.stealth.screen.normal_ui", 106);
+    Preferences::SetInt("zoom.stealth.screen.compact_ui", 91);
     Preferences::SetInt("zoom.stealth.screen.popup_client_top",
                         aPopupClientTop);
     Preferences::SetInt("zoom.stealth.screen.min_track_width", 166);
@@ -221,6 +226,33 @@ bool WindowsReplacesTheMaximizedRect(int aX, int aY, int aCx, int aCy,
   return !kept;
 }
 
+// The extended style bits the hold of a maximized window adds.
+constexpr LONG_PTR kToolWindowBits = WS_EX_TOOLWINDOW | WS_EX_APPWINDOW;
+
+LONG_PTR ExStyle(nsIWidget* aWindow) {
+  return ::GetWindowLongPtrW(NativeWindow(aWindow), GWL_EXSTYLE);
+}
+
+// The monitor of the primary screen of the host.
+MONITORINFO PrimaryMonitor() {
+  MONITORINFO monitor = {sizeof(monitor)};
+  ::GetMonitorInfoW(
+      ::MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), &monitor);
+  return monitor;
+}
+
+// A declared screen whose work area is the host's width by the host's height
+// less 18: with a border of 9 the declared maximized window is (-9, -9,
+// W + 18, H), which reaches the host's work area by SIZE on every host.
+DeclaredScreen ScreenReachingTheWorkArea(const MONITORINFO& aMonitor) {
+  DeclaredScreen screen;
+  screen.mAvailWidth = aMonitor.rcWork.right - aMonitor.rcWork.left;
+  screen.mAvailHeight = aMonitor.rcWork.bottom - aMonitor.rcWork.top - 18;
+  screen.mDeviceWidth = aMonitor.rcMonitor.right - aMonitor.rcMonitor.left;
+  screen.mDeviceHeight = aMonitor.rcMonitor.bottom - aMonitor.rcMonitor.top;
+  return screen;
+}
+
 }  // namespace
 
 // The smallest window is the declared one in both directions from the host's
@@ -286,13 +318,10 @@ TEST(StealthDeclaredFrameWin, APopupStyleWindowHasTheDeclaredClientAndMargin)
 // clamp), and then Windows replaced the declared rectangle with the host's work
 // area inflated by the host's frame (run 47209890618: 1040x736 on a 1024x720
 // work area).
-// Its real position is not (-border, -border): Windows replaces the rectangle of
-// a maximized window with a caption that reaches the work area of its monitor
-// by position and size (win32kfull CheckFullScreen: invisible_WindowMaximize,
-// notes/maximized-rect-fixup.md), so the real window is placed not to reach the
-// host's work area. The assertion about it compares by that rule and no longer
-// by LayoutDeviceIntRect::Contains, which compares the edges. A page reads the
-// declared origin, not this one (dom/ipc/StealthWindowOrigin.h).
+// Its position is the declared one too, (-border, -border), also where the
+// declared rectangle reaches the work area of the host's monitor, by the rule
+// of win32kfull CheckFullScreen. RED on the old code there: the real window
+// started one pixel below the top of the host's work area.
 TEST(StealthDeclaredFrameWin, AMaximizedWindowIsTheDeclaredWorkAreaInflated)
 {
   const Declared declared(9, 38);
@@ -305,23 +334,7 @@ TEST(StealthDeclaredFrameWin, AMaximizedWindowIsTheDeclaredWorkAreaInflated)
   const LayoutDeviceIntRect bounds = window->GetScreenBounds();
   EXPECT_EQ(bounds.Size(), LayoutDeviceIntSize(1938, 1038));
   EXPECT_EQ(bounds.X(), -9);
-  MONITORINFO monitor = {sizeof(monitor)};
-  ASSERT_TRUE(::GetMonitorInfoW(
-      ::MonitorFromWindow(NativeWindow(window), MONITOR_DEFAULTTONEAREST),
-      &monitor));
-  const LayoutDeviceIntRect work(
-      monitor.rcWork.left, monitor.rcWork.top,
-      monitor.rcWork.right - monitor.rcWork.left,
-      monitor.rcWork.bottom - monitor.rcWork.top);
-  // The assertion changes from LayoutDeviceIntRect::Contains, which compares
-  // the edges, to the rule of Windows, which compares the position and the
-  // size: the two disagree for the declared 1938x1038 at (-9, -9) over a
-  // 1920x1032 work area (bottom edge 1029 < 1032, height 1038 >= 1032).
-  // Source: win32kfull CheckFullScreen, see WindowsReplacesTheMaximizedRect.
-  EXPECT_FALSE(WindowsReplacesTheMaximizedRect(bounds.X(), bounds.Y(),
-                                               bounds.Width(), bounds.Height(),
-                                               monitor.rcWork))
-      << "the host's work area " << work;
+  EXPECT_EQ(bounds.Y(), -9);
   EXPECT_EQ(window->GetClientBounds().Size(),
             LayoutDeviceIntSize(1938 - 18, 1038 - 38 - 9));
   // The margin the widget answers for sizing is still the normal one.
@@ -403,10 +416,12 @@ TEST(StealthDeclaredFrameWin, TheFrameDoesNotDependOnTheHostDpi)
 // On a host whose work area that rectangle reaches (the 1024x768 gtest runner
 // of run 47365181687), Windows would replace it with the host's work area
 // (win32kfull CheckFullScreen: invisible_WindowMaximize,
-// notes/maximized-rect-fixup.md), so the hold places its top one pixel below
-// the top of the work area: the size and x stay the declared ones, and the
-// rectangle no longer contains the work area. A page reads the declared origin
-// (dom/ipc/StealthWindowOrigin.h).
+// notes/maximized-rect-fixup.md), which it never does for a tool window
+// (notes/toolwindow-maximize.md): the hold leaves the window a tool window for
+// the change, with the declared position, and takes the bits off after it. A
+// message that neither moves nor sizes keeps its rectangle and is held the same
+// way, since Windows replaces the rectangle at that change too. RED on the old
+// code: y was one pixel below the top of the work area.
 TEST(StealthDeclaredFrameWin, TheWindowPositionOfAZoomedWindowIsTheDeclaredMaximizedWindow)
 {
   const Declared declared(9, 38);
@@ -414,35 +429,27 @@ TEST(StealthDeclaredFrameWin, TheWindowPositionOfAZoomedWindowIsTheDeclaredMaxim
   ASSERT_TRUE(window);
   ASSERT_TRUE(::IsZoomed(NativeWindow(window)));
 
-  WINDOWPOS pos = StealthHoldMaxHostPos(SWP_NOZORDER | SWP_NOACTIVATE);
-  widget::StealthHoldDeclaredMaximized(*window, &pos);
+  NS_ProcessPendingEvents(nullptr);
+  const LONG_PTR style = ExStyle(window);
   const RECT declaredRect = {-9, -9, -9 + 1938, -9 + 1038};
   MONITORINFO monitor = {sizeof(monitor)};
   ASSERT_TRUE(::GetMonitorInfoW(
       ::MonitorFromRect(&declaredRect, MONITOR_DEFAULTTONEAREST), &monitor));
-  const LayoutDeviceIntRect work(
-      monitor.rcWork.left, monitor.rcWork.top,
-      monitor.rcWork.right - monitor.rcWork.left,
-      monitor.rcWork.bottom - monitor.rcWork.top);
   const bool declaredReachesWork =
       WindowsReplacesTheMaximizedRect(-9, -9, 1938, 1038, monitor.rcWork);
+  const LONG_PTR held = declaredReachesWork ? style | kToolWindowBits : style;
+
+  WINDOWPOS pos = StealthHoldMaxHostPos(SWP_NOZORDER | SWP_NOACTIVATE);
+  widget::StealthHoldDeclaredMaximized(*window, &pos);
   EXPECT_EQ(pos.x, -9);
-  EXPECT_EQ(pos.y, declaredReachesWork ? monitor.rcWork.top + 1 : -9)
-      << "the host's work area " << work;
+  EXPECT_EQ(pos.y, -9);
   EXPECT_EQ(pos.cx, 1938);
   EXPECT_EQ(pos.cy, 1038);
-  // The assertion changes from LayoutDeviceIntRect::Contains, which compares
-  // the edges, to the rule of Windows, which compares the position and the
-  // size: Contains was false for a 1938x1038 rectangle at (-9, -9) over a
-  // 1920x1032 work area (bottom edge 1029 < 1032) which Windows replaces
-  // (1038 >= 1032). Source: win32kfull CheckFullScreen, see
-  // WindowsReplacesTheMaximizedRect.
-  EXPECT_FALSE(
-      WindowsReplacesTheMaximizedRect(pos.x, pos.y, pos.cx, pos.cy,
-                                      monitor.rcWork))
-      << "the host's work area " << work;
+  EXPECT_EQ(ExStyle(window), held);
+  widget::StealthReleaseDeclaredMaximized(*window);
+  EXPECT_EQ(ExStyle(window), style);
 
-  // A message that does not size, or does not move, is the window manager's.
+  // A message that does not size, or does not move, keeps its rectangle.
   for (const UINT flag : {UINT(SWP_NOSIZE), UINT(SWP_NOMOVE)}) {
     SCOPED_TRACE(flag);
     WINDOWPOS kept = StealthHoldMaxHostPos(flag);
@@ -452,9 +459,21 @@ TEST(StealthDeclaredFrameWin, TheWindowPositionOfAZoomedWindowIsTheDeclaredMaxim
     EXPECT_EQ(kept.y, host.y);
     EXPECT_EQ(kept.cx, host.cx);
     EXPECT_EQ(kept.cy, host.cy);
+    EXPECT_EQ(ExStyle(window), held);
+    widget::StealthReleaseDeclaredMaximized(*window);
+    EXPECT_EQ(ExStyle(window), style);
   }
 
+  // A change that changes nothing sends no WM_WINDOWPOSCHANGED: the bits come
+  // off all the same.
+  widget::StealthHoldDeclaredMaximized(*window, &pos);
+  NS_ProcessPendingEvents(nullptr);
+  EXPECT_EQ(ExStyle(window), style);
+
+  // The window goes away while it is held.
+  widget::StealthHoldDeclaredMaximized(*window, &pos);
   window->Destroy();
+  NS_ProcessPendingEvents(nullptr);
 }
 
 // The rule by which Windows takes the rectangle of a maximized window, on
@@ -490,7 +509,7 @@ TEST(StealthDeclaredFrameWin, TheWindowManagerTakesAMaximizedRectByPositionAndSi
        pos(-9, -9, 1938, 1038), {0, 0, 1920, 1040}, false},
       {"a 2560x1516 work area",
        pos(-8, -8, 2576, 1520), {0, 0, 2560, 1516}, true},
-      {"one pixel below the top of the work area (the hold)",
+      {"one pixel below the top of the work area",
        pos(-9, 1, 1938, 1038), {0, 0, 1920, 1032}, false},
       {"one pixel narrower than the work area",
        pos(-9, -9, 1919, 1038), {0, 0, 1920, 1032}, false},
@@ -503,45 +522,95 @@ TEST(StealthDeclaredFrameWin, TheWindowManagerTakesAMaximizedRectByPositionAndSi
 }
 
 // The real window: a maximized window whose declared rectangle reaches the
-// work area of the host's monitor by SIZE and not by edge is kept by Windows,
-// because the hold moves it one pixel below the top of the work area. The
-// declared work area is the host's work width by its height less 18 and the
-// border is 9, so the declared maximized window is (-9, -9, W + 18, H): its
-// height is the work area's (Windows takes it by size) and its bottom edge is
-// H - 9 (the edges miss it). The test reads W and H from the host, so it holds
-// for every host.
-// RED on the old code, which tested the edges: the hold did not move the
-// window, Windows replaced the rectangle with the work area plus the host's
-// frame, and the window was not (W + 18) x H at x = -9 (on the runner a
-// 1920x1032 work area gave 1534 for innerWidth where 1536 was declared).
+// work area of the host's monitor by SIZE and not by edge stays the declared
+// one through every change of its position, and its extended style is the one
+// it had. The test reads the declared screen from the host, so it holds for
+// every host.
+// RED on the old code: the window started one pixel below the top of the work
+// area, and a change that neither moved nor sized it let Windows replace the
+// rectangle with the work area plus the host's frame.
 TEST(StealthDeclaredFrameWin, ARealMaximizedWindowThatReachesTheWorkAreaBySizeIsKept)
 {
-  MONITORINFO monitor = {sizeof(monitor)};
-  ASSERT_TRUE(::GetMonitorInfoW(
-      ::MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), &monitor));
+  const MONITORINFO monitor = PrimaryMonitor();
   const int workWidth = monitor.rcWork.right - monitor.rcWork.left;
   const int workHeight = monitor.rcWork.bottom - monitor.rcWork.top;
-  const int panelWidth = monitor.rcMonitor.right - monitor.rcMonitor.left;
-  const int panelHeight = monitor.rcMonitor.bottom - monitor.rcMonitor.top;
   ASSERT_GE(workWidth, 320);
   ASSERT_GE(workHeight - 18, 240);
+  const Declared declared(9, 38, ScreenReachingTheWorkArea(monitor));
 
+  // With and without a window that already has WS_EX_APPWINDOW, which it keeps.
+  for (const LONG_PTR own : {LONG_PTR(0), LONG_PTR(WS_EX_APPWINDOW)}) {
+    SCOPED_TRACE(own);
+    nsCOMPtr<nsIWidget> window = CreateTopLevel();
+    ASSERT_TRUE(window);
+    window->Show(true);
+    const HWND wnd = NativeWindow(window);
+    ::SetWindowLongPtrW(wnd, GWL_EXSTYLE, ExStyle(window) | own);
+    const LONG_PTR style = ExStyle(window) & kToolWindowBits;
+
+    const auto expectStyle = [&](const char* aStep) {
+      NS_ProcessPendingEvents(nullptr);
+      EXPECT_EQ(ExStyle(window) & kToolWindowBits, style) << aStep;
+    };
+    const auto expectDeclared = [&](const char* aStep) {
+      expectStyle(aStep);
+      RECT real = {};
+      ASSERT_TRUE(::GetWindowRect(wnd, &real));
+      EXPECT_EQ(real.left, -9) << aStep;
+      EXPECT_EQ(real.top, -9) << aStep;
+      EXPECT_EQ(real.right - real.left, workWidth + 18) << aStep;
+      EXPECT_EQ(real.bottom - real.top, workHeight) << aStep;
+    };
+    const auto setPos = [&](UINT aFlags) {
+      ASSERT_TRUE(::SetWindowPos(wnd, nullptr, -9, -9, workWidth + 18,
+                                 workHeight,
+                                 aFlags | SWP_NOZORDER | SWP_NOACTIVATE));
+    };
+
+    window->SetSizeMode(nsSizeMode_Maximized);
+    ASSERT_TRUE(::IsZoomed(wnd));
+    expectDeclared("maximized");
+    setPos(0);
+    expectDeclared("the same position and size");
+    setPos(SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE);
+    expectDeclared("the frame alone");
+    setPos(SWP_NOMOVE | SWP_NOSIZE);
+    expectDeclared("nothing");
+    window->SetSizeMode(nsSizeMode_Minimized);
+    expectStyle("minimized");
+    window->SetSizeMode(nsSizeMode_Maximized);
+    expectDeclared("maximized again");
+    window->MakeFullScreen(true);
+    expectStyle("fullscreen");
+    window->MakeFullScreen(false);
+    expectDeclared("out of fullscreen");
+    window->SetSizeMode(nsSizeMode_Normal);
+    expectStyle("restored");
+
+    window->Destroy();
+  }
+}
+
+// A declared maximized window that does not reach the host's work area is kept
+// by Windows as it is: the style is never touched.
+TEST(StealthDeclaredFrameWin, AMaximizedWindowSmallerThanTheWorkAreaIsNoToolWindow)
+{
+  const MONITORINFO monitor = PrimaryMonitor();
+  ASSERT_GT(monitor.rcWork.right - monitor.rcWork.left, 658);
+  ASSERT_GT(monitor.rcWork.bottom - monitor.rcWork.top, 498);
   DeclaredScreen screen;
-  screen.mAvailWidth = workWidth;
-  screen.mAvailHeight = workHeight - 18;
-  screen.mDeviceWidth = panelWidth;
-  screen.mDeviceHeight = panelHeight;
+  screen.mAvailWidth = 640;
+  screen.mAvailHeight = 480;
   const Declared declared(9, 38, screen);
   nsCOMPtr<nsIWidget> window = StealthHoldMaxZoomedWindow();
   ASSERT_TRUE(window);
-  ASSERT_TRUE(::IsZoomed(NativeWindow(window)));
+  NS_ProcessPendingEvents(nullptr);
+  const LONG_PTR style = ExStyle(window);
 
-  RECT real = {};
-  ASSERT_TRUE(::GetWindowRect(NativeWindow(window), &real));
-  EXPECT_EQ(real.right - real.left, workWidth + 18)
-      << "the host's work area " << workWidth << "x" << workHeight;
-  EXPECT_EQ(real.bottom - real.top, workHeight);
-  EXPECT_EQ(real.left, -9);
+  WINDOWPOS pos = StealthHoldMaxHostPos(SWP_NOZORDER | SWP_NOACTIVATE);
+  widget::StealthHoldDeclaredMaximized(*window, &pos);
+  EXPECT_EQ(ExStyle(window), style);
+  EXPECT_EQ(pos.y, -9);
 
   window->Destroy();
 }

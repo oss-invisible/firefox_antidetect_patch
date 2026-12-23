@@ -350,6 +350,18 @@
   value: -1
   mirror: always
 
+# A restored main window: from the window top to the content top, device
+# pixels, at the normal and at the compact UI density.
+- name: zoom.stealth.screen.normal_ui
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
+- name: zoom.stealth.screen.compact_ui
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
 # A popup: from the window top (border included) to the top of its client area,
 # in device pixels (31, 38, 45, 58 at 100/125/150/200%; round 5 of the retail
 # captures, WINDOW_GEOMETRY_POPUP_FRAME.csv). popup_ui above is the content top;

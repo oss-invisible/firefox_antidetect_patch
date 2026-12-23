@@ -95,7 +95,8 @@ double CanonicalBrowsingContext::StealthScreenYDevPxToReal(double aYDevPx) {
                                       StealthScreenMapOf(this).mDelta.y);
 }
 
-void CanonicalBrowsingContext::StealthPopupSizeFollowsViewport() {
+void CanonicalBrowsingContext::StealthWindowFollowsViewport(bool aClientChose,
+                                                           bool aCompact) {
   // A popup declares an outer size at birth and when its page asks for one. A
   // viewport the client sets resizes the real window from the browser window,
   // so the declared one is the client plus the declared frame again, as
@@ -103,6 +104,15 @@ void CanonicalBrowsingContext::StealthPopupSizeFollowsViewport() {
   // before the resize: the client is still the old one, and a page reads the
   // same window until the new client arrives.
   Top()->Canonical()->StealthPopup().mOuterSize = Nothing();
+  // A browser window a client gave a viewport is a restored one, as a user's
+  // window is once it is no longer maximized. The default viewport the core
+  // declares is the maximized content itself and restores nothing.
+  if (aClientChose) {
+    gfx::StealthDeclaredPopup& window =
+        Top()->Canonical()->TopCrossChromeBoundary()->StealthPopup();
+    window.mRestored = true;
+    window.mWasCompact = aCompact;
+  }
 }
 
 }  // namespace dom

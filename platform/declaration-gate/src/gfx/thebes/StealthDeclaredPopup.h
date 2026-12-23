@@ -12,9 +12,10 @@ namespace mozilla {
 namespace gfx {
 
 /**
- * What is declared about a popup at birth, kept on its top
- * CanonicalBrowsingContext (parent process only): its position and its outer
- * size, device pixels. Nothing() until declared.
+ * What is declared about one window, kept on a CanonicalBrowsingContext (parent
+ * process only). A popup, on the top of its tab: its position and its outer
+ * size, device pixels, Nothing() until declared. A browser window, on its own
+ * (chrome) context: whether it was restored from the maximized state.
  *
  * Its own header, with nothing but Units.h and Maybe.h: the member sits in
  * CanonicalBrowsingContext.h, which a great many files include.
@@ -22,6 +23,11 @@ namespace gfx {
 struct StealthDeclaredPopup {
   Maybe<LayoutDeviceIntPoint> mPosition;
   Maybe<LayoutDeviceIntSize> mOuterSize;
+  // Set once the client has chosen a viewport: the browser window is the
+  // restored one from then on, for every tab in it.
+  bool mRestored = false;
+  // Did the window show the compact bar when the client last chose a viewport?
+  bool mWasCompact = false;
 };
 
 }  // namespace gfx

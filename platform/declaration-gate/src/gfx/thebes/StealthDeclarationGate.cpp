@@ -229,6 +229,11 @@ void StealthAssertDeclarationsComplete() {
        []() { return StaticPrefs::zoom_stealth_screen_maximized_ui(); }, 1},
       {"zoom.stealth.screen.popup_ui",
        []() { return StaticPrefs::zoom_stealth_screen_popup_ui(); }, 1},
+      // The bar of a restored main window at the two UI densities.
+      {"zoom.stealth.screen.normal_ui",
+       []() { return StaticPrefs::zoom_stealth_screen_normal_ui(); }, 1},
+      {"zoom.stealth.screen.compact_ui",
+       []() { return StaticPrefs::zoom_stealth_screen_compact_ui(); }, 1},
       // The popup's client top, added with the out-of-process frame's
       // pre-matrix origin: a popup's client area always starts below its top.
       {"zoom.stealth.screen.popup_client_top",
@@ -517,8 +522,11 @@ Maybe<StealthWindowFrame> StealthDeclaredWindowFrame() {
       StaticPrefs::zoom_stealth_screen_popup_ui(),
       StaticPrefs::zoom_stealth_screen_popup_client_top(),
       StaticPrefs::zoom_stealth_screen_min_track_width(),
-      StaticPrefs::zoom_stealth_screen_min_track_height()};
-  if (frame.mBorder < 0 || frame.mMaximizedUi < 1 || frame.mPopupUi < 1 ||
+      StaticPrefs::zoom_stealth_screen_min_track_height(),
+      StaticPrefs::zoom_stealth_screen_normal_ui(),
+      StaticPrefs::zoom_stealth_screen_compact_ui(),
+      StaticPrefs::layout_css_devPixelsPerPx()};
+  if (frame.mBorder < 0 || frame.mNormalUi < 1 || frame.mCompactUi < 1 || frame.mMaximizedUi < 1 || frame.mPopupUi < 1 ||
       frame.mPopupClientTop < 1 || frame.mMinTrackWidth < 1 ||
       frame.mMinTrackHeight < 1) {
     // Unreachable in practice: the gate refuses at launch in the parent, so a
@@ -1051,6 +1059,12 @@ DesktopIntPoint StealthRealPopupPosition(
   return DesktopIntPoint(aDeclared.x.value, aDeclared.y.value);
 }
 
+// browser.js gUIDensity makes a window compact when
+// AUTO_COMPACT_REFERENCE_TABSTRIP_HEIGHT / innerHeight exceeds
+// browser.compactmode.auto.threshold (firefox.js): 36 / H > 0.05, so H = 720
+// CSS px is the lowest normal one. A fresh profile has no browser.uidensity.
+static constexpr int32_t kStealthNormalDensityMinInnerCss = 36 * 100 / 5;
+
 bool StealthOuterSizeIsDeclared(const LayoutDeviceIntSize& aRealOuter) {
   return aRealOuter.width != 0 || aRealOuter.height != 0;
 }
@@ -1071,9 +1085,9 @@ StealthDeclaredDimensions StealthDeclaredWindowDimensions(
           ? Some(aState.mPopupPosition.valueOr(LayoutDeviceIntPoint(
                 kStealthPopupXulPosition, kStealthPopupXulPosition)))
           : Nothing();
-  const LayoutDeviceIntPoint client =
+  LayoutDeviceIntPoint client =
       StealthDeclaredClientOrigin(aFrame, popup, aState.mFullscreen);
-  const LayoutDeviceIntPoint content =
+  LayoutDeviceIntPoint content =
       StealthDeclaredContentOrigin(aFrame, popup, aState.mFullscreen);
   LayoutDeviceIntRect rect;
   if (aState.mFullscreen) {
@@ -1096,6 +1110,26 @@ StealthDeclaredDimensions StealthDeclaredWindowDimensions(
     outer.height =
         std::max({outer.height, aFrame.mMinTrackHeight, framed.height});
     rect = LayoutDeviceIntRect(*popup, outer);
+  } else if (aState.mRestored) {
+    // The window restored from the maximized state, at the position it was
+    // born with, around the content the client's viewport gave it. Firefox
+    // picks the density of a restored window from its own inner height, which
+    // is the content plus the bar it shows at that moment: where the two
+    // densities both fit the content, the window keeps the one it had.
+    const int32_t innerCss = StealthCssOfDevice(
+        aState.mTopInner.height +
+            (aState.mWasCompact ? aFrame.mCompactUi : aFrame.mNormalUi),
+        aFrame.mScale);
+    const int32_t ui = innerCss >= kStealthNormalDensityMinInnerCss
+                           ? aFrame.mNormalUi
+                           : aFrame.mCompactUi;
+    rect = LayoutDeviceIntRect(
+        LayoutDeviceIntPoint(kStealthPopupXulPosition,
+                             kStealthPopupXulPosition),
+        aState.mTopInner +
+            LayoutDeviceIntSize(2 * aFrame.mBorder, ui + aFrame.mBorder));
+    client = rect.TopLeft() + LayoutDeviceIntPoint(aFrame.mBorder, 0);
+    content = rect.TopLeft() + LayoutDeviceIntPoint(aFrame.mBorder, ui);
   } else {
     rect = aMaximized;
   }

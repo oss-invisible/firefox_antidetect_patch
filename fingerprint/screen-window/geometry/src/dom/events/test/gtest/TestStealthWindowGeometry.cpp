@@ -35,6 +35,7 @@ namespace {
 const char* const kPrefs[] = {
     "zoom.stealth.fpp.hw_seed",           "zoom.stealth.screen.frame_border",
     "zoom.stealth.screen.maximized_ui",   "zoom.stealth.screen.popup_ui",
+    "zoom.stealth.screen.normal_ui",      "zoom.stealth.screen.compact_ui",
     "zoom.stealth.screen.popup_client_top", "zoom.stealth.screen.min_track_width",
     "zoom.stealth.screen.min_track_height",
 };
@@ -214,7 +215,7 @@ struct RetailScale {
 
 const RetailScale kRetail[] = {
     {1.0f,
-     {8, 85, 72, 31},
+     {8, 85, 72, 31, 0, 0, 85, 73},
      LayoutDeviceIntRect(-8, -8, 1936, 1048),
      LayoutDeviceIntSize(500, 400),
      LayoutDeviceIntRect(4, 4, 516, 480),
@@ -222,7 +223,7 @@ const RetailScale kRetail[] = {
      LayoutDeviceIntRect(100, 80, 516, 480),
      LayoutDeviceIntPoint(108, 111)},
     {1.25f,
-     {9, 106, 89, 38},
+     {9, 106, 89, 38, 0, 0, 106, 91},
      LayoutDeviceIntRect(-9, -9, 1938, 1038),
      LayoutDeviceIntSize(625, 500),
      LayoutDeviceIntRect(4, 4, 643, 598),
@@ -230,7 +231,7 @@ const RetailScale kRetail[] = {
      LayoutDeviceIntRect(125, 100, 643, 598),
      LayoutDeviceIntPoint(134, 138)},
     {1.5f,
-     {11, 109, 106, 45},
+     {11, 109, 106, 45, 0, 0, 127, 109},
      LayoutDeviceIntRect(-11, -11, 1942, 1030),
      LayoutDeviceIntSize(750, 600),
      LayoutDeviceIntRect(4, 4, 772, 717),
@@ -238,7 +239,7 @@ const RetailScale kRetail[] = {
      LayoutDeviceIntRect(150, 120, 772, 717),
      LayoutDeviceIntPoint(161, 165)},
     {2.0f,
-     {13, 146, 140, 58},
+     {13, 146, 140, 58, 0, 0, 170, 146},
      LayoutDeviceIntRect(-13, -13, 1626, 1130),
      LayoutDeviceIntSize(1000, 799),
      LayoutDeviceIntRect(4, 4, 1026, 952),
@@ -689,6 +690,8 @@ TEST(StealthWindowGeometry, TheStoredMainWindowIsTheMeasuredStoreAtTheFourScales
       "zoom.stealth.screen.frame_border",
       "zoom.stealth.screen.maximized_ui",
       "zoom.stealth.screen.popup_ui",
+      "zoom.stealth.screen.normal_ui",
+      "zoom.stealth.screen.compact_ui",
       "zoom.stealth.screen.popup_client_top",
       "zoom.stealth.screen.min_track_width",
       "zoom.stealth.screen.min_track_height",
@@ -718,6 +721,8 @@ TEST(StealthWindowGeometry, TheStoredMainWindowIsTheMeasuredStoreAtTheFourScales
     Preferences::SetInt("zoom.stealth.screen.frame_border", f.mBorder);
     Preferences::SetInt("zoom.stealth.screen.maximized_ui", f.mMaximizedUi);
     Preferences::SetInt("zoom.stealth.screen.popup_ui", f.mPopupUi);
+    Preferences::SetInt("zoom.stealth.screen.normal_ui", f.mNormalUi);
+    Preferences::SetInt("zoom.stealth.screen.compact_ui", f.mCompactUi);
     Preferences::SetInt("zoom.stealth.screen.popup_client_top",
                         f.mPopupClientTop);
     Preferences::SetInt("zoom.stealth.screen.min_track_width", 136);
@@ -750,6 +755,8 @@ TEST(StealthWindowGeometry, TheStoredMainWindowAtScale175IsThePopupsBornWindow)
       "zoom.stealth.screen.frame_border",
       "zoom.stealth.screen.maximized_ui",
       "zoom.stealth.screen.popup_ui",
+      "zoom.stealth.screen.normal_ui",
+      "zoom.stealth.screen.compact_ui",
       "zoom.stealth.screen.popup_client_top",
       "zoom.stealth.screen.min_track_width",
       "zoom.stealth.screen.min_track_height",
@@ -766,6 +773,8 @@ TEST(StealthWindowGeometry, TheStoredMainWindowAtScale175IsThePopupsBornWindow)
   Preferences::SetInt("zoom.stealth.screen.frame_border", 12);
   Preferences::SetInt("zoom.stealth.screen.maximized_ui", 128);
   Preferences::SetInt("zoom.stealth.screen.popup_ui", 124);
+  Preferences::SetInt("zoom.stealth.screen.normal_ui", 149);
+  Preferences::SetInt("zoom.stealth.screen.compact_ui", 128);
   Preferences::SetInt("zoom.stealth.screen.popup_client_top", 52);
   Preferences::SetInt("zoom.stealth.screen.min_track_width", 232);
   Preferences::SetInt("zoom.stealth.screen.min_track_height", 64);
@@ -1531,6 +1540,8 @@ class StealthTestWholeDeclaration {
         {"zoom.stealth.screen.frame_border", 12},
         {"zoom.stealth.screen.maximized_ui", 128},
         {"zoom.stealth.screen.popup_ui", 124},
+        {"zoom.stealth.screen.normal_ui", 149},
+        {"zoom.stealth.screen.compact_ui", 128},
         {"zoom.stealth.screen.popup_client_top", 52},
         {"zoom.stealth.screen.min_track_width", 232},
         {"zoom.stealth.screen.min_track_height", 64},
@@ -1568,6 +1579,7 @@ class StealthTestWholeDeclaration {
           "zoom.stealth.fpp.hw_seed", "zoom.stealth.screen.taskbar_px",
           "zoom.stealth.screen.color_depth", "zoom.stealth.screen.frame_border",
           "zoom.stealth.screen.maximized_ui", "zoom.stealth.screen.popup_ui",
+          "zoom.stealth.screen.normal_ui", "zoom.stealth.screen.compact_ui",
           "zoom.stealth.screen.popup_client_top",
           "zoom.stealth.screen.min_track_width", "zoom.stealth.screen.min_track_height",
           "zoom.stealth.screen.avail_device_width",
@@ -1708,3 +1720,126 @@ TEST(StealthWindowGeometry, APopupIsNeverSmallerThanWindowsAllows)
           .mRect.Size(),
       LayoutDeviceIntSize(136, 134));
 }
+
+// The main window restored from the maximized state (the client chose a
+// viewport), around that content. Retail Firefox 159 on Windows, a new profile
+// (RetailCaptures run 51382518687, restored-window): outer 1296x936 around
+// 1280x843 at scale 1, 1294x741 around 1280x649 at 1.25, 1167x611 around
+// 1153x531 at 1.5, 993x514 around 979x435 at 1.75, in CSS px. The bar above
+// the content is the normal one in the first two and the compact one, which
+// Firefox picks for a short window, in the last two.
+namespace {
+
+struct RestoredReading {
+  float mScale;
+  int32_t mBorder;
+  int32_t mNormalUi;
+  int32_t mCompactUi;
+  LayoutDeviceIntSize mInner;  // the content, device px
+  int32_t mUi;                 // the bar retail shows
+  int32_t mOuterCssWidth;
+  int32_t mOuterCssHeight;
+};
+
+const RestoredReading kRestored[] = {
+    {1.0f, 8, 85, 73, LayoutDeviceIntSize(1280, 843), 85, 1296, 936},
+    {1.25f, 9, 106, 91, LayoutDeviceIntSize(1600, 811), 106, 1294, 741},
+    {1.5f, 11, 127, 109, LayoutDeviceIntSize(1729, 797), 109, 1167, 611},
+    {1.75f, 12, 149, 128, LayoutDeviceIntSize(1728, 767), 128, 993, 514},
+};
+
+gfx::StealthWindowFrame RestoredFrameOf(const RestoredReading& aReading) {
+  // maximized_ui and the popup values are not read by the restored rule.
+  return gfx::StealthWindowFrame{aReading.mBorder,    1,
+                                 1,                   1,
+                                 1,                   1,
+                                 aReading.mNormalUi,  aReading.mCompactUi,
+                                 aReading.mScale};
+}
+
+gfx::StealthDeclaredDimensions RestoredDimensions(
+    const gfx::StealthWindowFrame& aFrame,
+    const gfx::StealthDeclaredWindowState& aState) {
+  return gfx::StealthDeclaredWindowDimensions(
+      aFrame, LayoutDeviceIntRect(-8, -8, 1936, 1048),
+      LayoutDeviceIntSize(1920, 1080), aState);
+}
+
+}  // namespace
+
+TEST(StealthWindowGeometry, TheRestoredWindowIsRetailsAtTheFourScales)
+{
+  for (const RestoredReading& r : kRestored) {
+    SCOPED_TRACE(r.mScale);
+    gfx::StealthDeclaredWindowState state = Sized(r.mInner);
+    state.mRestored = true;
+    const gfx::StealthDeclaredDimensions d =
+        RestoredDimensions(RestoredFrameOf(r), state);
+    EXPECT_EQ(d.mRect.TopLeft(), LayoutDeviceIntPoint(4, 4));
+    EXPECT_EQ(d.mRect.Size(),
+              r.mInner + LayoutDeviceIntSize(2 * r.mBorder, r.mUi + r.mBorder));
+    EXPECT_EQ(gfx::StealthCssOfDevice(d.mRect.Width(), r.mScale),
+              r.mOuterCssWidth);
+    EXPECT_EQ(gfx::StealthCssOfDevice(d.mRect.Height(), r.mScale),
+              r.mOuterCssHeight);
+    EXPECT_EQ(d.mClientOffset, LayoutDeviceIntPoint(r.mBorder, 0));
+    EXPECT_EQ(d.mChromeOffset, LayoutDeviceIntPoint(0, r.mUi));
+  }
+}
+
+// gUIDensity compacts a window when 36 / innerHeight > 0.05: 720 CSS px of
+// content plus normal bar is normal, one less is compact.
+TEST(StealthWindowGeometry, TheRestoredDensityTurnsAt720CssPx)
+{
+  const gfx::StealthWindowFrame frame = RestoredFrameOf(kRestored[0]);
+  gfx::StealthDeclaredWindowState state =
+      Sized(LayoutDeviceIntSize(1280, 720 - 85));
+  state.mRestored = true;
+  EXPECT_EQ(RestoredDimensions(frame, state).mChromeOffset.y.value, 85);
+  state.mTopInner.height -= 1;
+  EXPECT_EQ(RestoredDimensions(frame, state).mChromeOffset.y.value, 73);
+}
+
+// 640 CSS px of content fits both densities: 725 with the normal bar, 713 with
+// the compact one. The window keeps the bar it had, as Firefox does from the
+// inner height it reads, and leaves it only when the content no longer fits.
+TEST(StealthWindowGeometry, TheRestoredDensityInTheBandIsTheOneTheWindowHad)
+{
+  const gfx::StealthWindowFrame frame = RestoredFrameOf(kRestored[0]);
+  gfx::StealthDeclaredWindowState state =
+      Sized(LayoutDeviceIntSize(1280, 640));
+  state.mRestored = true;
+  EXPECT_EQ(RestoredDimensions(frame, state).mChromeOffset.y.value, 85);
+  state.mWasCompact = true;
+  EXPECT_EQ(RestoredDimensions(frame, state).mChromeOffset.y.value, 73);
+  state.mTopInner.height = 720 - 73;
+  EXPECT_EQ(RestoredDimensions(frame, state).mChromeOffset.y.value, 85);
+}
+
+// The restored state is the browser window's: a popup keeps its own declared
+// rect, fullscreen is the screen, and an out-of-process frame has no chrome
+// offset.
+TEST(StealthWindowGeometry, TheRestoredStateLeavesPopupsFullscreenAndFrames)
+{
+  const gfx::StealthWindowFrame frame = RestoredFrameOf(kRestored[0]);
+  gfx::StealthDeclaredWindowState state = Sized(kRestored[0].mInner);
+  state.mRestored = true;
+
+  gfx::StealthDeclaredWindowState bridged = state;
+  bridged.mBridged = true;
+  EXPECT_EQ(RestoredDimensions(frame, bridged).mChromeOffset,
+            LayoutDeviceIntPoint(0, 0));
+
+  gfx::StealthDeclaredWindowState fullscreen = state;
+  fullscreen.mFullscreen = true;
+  EXPECT_EQ(RestoredDimensions(frame, fullscreen).mRect,
+            LayoutDeviceIntRect(0, 0, 1920, 1080));
+
+  gfx::StealthDeclaredWindowState popup = state;
+  popup.mPopup = true;
+  gfx::StealthDeclaredWindowState notRestored = popup;
+  notRestored.mRestored = false;
+  EXPECT_EQ(RestoredDimensions(frame, popup).mRect,
+            RestoredDimensions(frame, notRestored).mRect);
+}
+

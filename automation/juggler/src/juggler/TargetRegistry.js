@@ -1395,13 +1395,22 @@ export class PageTarget {
         this._linkedBrowser.browsingContext.inRDMPane = true;
       }
 
-      // A popup's declared outer size follows the client the resize below gives it.
-      this._linkedBrowser.browsingContext.stealthPopupSizeFollowsViewport();
+      // The declared window follows the client the resize below gives it: a popup's outer size, and a browser
+      // window the client chose a viewport for is a restored one from now on.
+      this._linkedBrowser.browsingContext.stealthWindowFollowsViewport(
+          !!this._viewportSize || !this._browserContext.defaultViewportIsDeclared,
+          this._window.document.documentElement.getAttribute('uidensity') === 'compact');
       const stackRect = this._linkedBrowser.closest('.browserStack').getBoundingClientRect();
       const toolbarTop = stackRect.y;
       this._window.resizeBy(width - this._window.innerWidth, height + toolbarTop - this._window.innerHeight);
 
       await this._awaitContentSize(width, height);
+      // Firefox picks the UI density from the window's height (browser.js gUIDensity), so the bar above the
+      // content may have changed with the resize: the window is sized again around the same content.
+      const barChange = height + this._linkedBrowser.closest('.browserStack').getBoundingClientRect().y -
+          this._window.innerHeight;
+      if (barChange)
+        this._window.resizeBy(0, barChange);
       // The restore that the size-only resize made is over: the real window goes onto the declared origin.
       if (stealthW > 0)
         this._moveOntoDeclaredOrigin();

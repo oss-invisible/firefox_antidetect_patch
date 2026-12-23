@@ -86,6 +86,12 @@ struct StealthWindowOrigin {
       state.mPopupOuter =
           gfxPlatform::IsHeadless() ? Some(top->mRect.Size()) : popup.mOuterSize;
     }
+    if (topContext) {
+      const gfx::StealthDeclaredPopup& window =
+          topContext->Canonical()->TopCrossChromeBoundary()->StealthPopup();
+      state.mRestored = window.mRestored;
+      state.mWasCompact = window.mWasCompact;
+    }
     // The size mode of the top-level widget: the bridged BrowserParent's own
     // mSizeMode is never updated.
     nsCOMPtr<nsIWidget> widget = aParent->GetTopLevelWidget();
