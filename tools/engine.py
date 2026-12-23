@@ -148,6 +148,7 @@ import copies  # noqa: E402
 import export_paths  # noqa: E402
 import exported_includes  # noqa: E402
 import dead_code  # noqa: E402
+import switched_on  # noqa: E402
 import feature_names  # noqa: E402
 import port_additions  # noqa: E402
 import port_dry  # noqa: E402
@@ -2161,6 +2162,7 @@ def check(source: Path | None = None, tag: str | None = None, against_main: bool
     found += copies.undeclared(ROOT, series_folders())      # mirror-01: a comment that says "copied from Mozilla" carries its marker
     found += feature_names.problems(ROOT, series_folders())      # a FEATURE.md names only what the series carries
     found += dead_code.problems(ROOT, series_folders())          # no function, message or flag of ours that nothing runs
+    found += switched_on.problems(ROOT, series_folders())        # a product folder says what switches it on
     if against_main:      # the CLI does; it needs git and origin/main, problems() and the tests' fakes do not
         main_hook, main_removed = load_main_budgets()       # origin/main resolves from here on, or this stopped (fail-closed)
         found += hook_contract.new_deferred_problems(ROOT, main_hook_entries())      # port-07: `deferred` only shrinks
