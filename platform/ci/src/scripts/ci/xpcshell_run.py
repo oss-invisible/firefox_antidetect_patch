@@ -27,6 +27,7 @@ of the source tree, never shipped. This script is the part of Mozilla's runner (
          the baseline already holds, is red; so is a removed row whose name the baseline holds in no branch (stale) or the candidate still holds in
          any branch (not removed); a preference of the baseline that the candidate lacks is accepted only through a removed row (see the declared
          changes below)
+         A row of either kind may hold "os" (linux or windows) with "why_os": it applies, and can be stale, on that system only (the dump's meta.os).
   prefs-summary  the verdicts and every difference of a prefs-out folder, as Markdown for the job's summary
   verify-asset  the published engine (`gh release download <tag>`, seal.json and the leg's archive) is the one the seal says: sha256 of the archive
   lock   (a person, on a machine that has the Mozilla tag in git) rewrite the lock: the files every test needs, and for each declared test the manifest of
@@ -403,6 +404,9 @@ def prefs_diff(a: dict, b: dict) -> list:
 DECLARED = ("name", "branch", "type", "value", "reason", "decided_by")  # the fields of a VALUE row of tools/prefs-declared.json, all of them required, no "kind"
 REMOVED = ("kind", "name", "reason", "decided_by")  # the fields of a REMOVED row, all of them required and no other: kind is "removed"
 DECLARED_TYPES = ("string", "int", "bool")
+# a row of either kind may hold BOTH os and why_os, for a difference that only one system has: it applies (and can be stale) on that system alone
+SYSTEM_FIELDS = ("os", "why_os")
+SYSTEMS = ("linux", "windows")  # the values of a dump's meta.os (prefs_dump)
 
 
 def _is_removed(row: dict) -> bool:
@@ -418,11 +422,20 @@ def declared_problems(rows) -> list:
     a name, a branch that is default or user, a type that is string, int or bool, a value that has that type, a reason and a decided_by that are text.
     A REMOVED row is an object with exactly REMOVED ("kind": "removed", a name, a reason and a decided_by that are text). A row with another "kind", or
     any other set of fields, is not usable. A (branch, name) twice among the value rows, a name twice among the removed rows, and a name that is both
-    removed and the name of a value row (any branch) are not usable."""
+    removed and the name of a value row (any branch) are not usable. A row of either kind may also have "os" (linux or windows) with "why_os" (text): one
+    without the other, or another system, is not usable."""
     if not isinstance(rows, list):
         return ["not a JSON list of rows"]
     found, seen, gone = [], set(), set()
     for number, row in enumerate(rows, 1):
+        if isinstance(row, dict) and any(field in row for field in SYSTEM_FIELDS):
+            if not all(field in row for field in SYSTEM_FIELDS):
+                found.append("row %d has os or why_os without the other: a row of one system says which and why: %r" % (number, row))
+                continue
+            if row["os"] not in SYSTEMS or not _text(row["why_os"]):
+                found.append("row %d is malformed (os is %s, and why_os is text): %r" % (number, " or ".join(SYSTEMS), row))
+                continue
+            row = {field: value for field, value in row.items() if field not in SYSTEM_FIELDS}
         if isinstance(row, dict) and "kind" in row:
             if row["kind"] != "removed" or sorted(row) != sorted(REMOVED):
                 found.append("row %d is not a removed row (exactly the fields %s, kind \"removed\"; a value row has no kind): %r" % (number, ", ".join(REMOVED), row))
@@ -450,6 +463,15 @@ def declared_problems(rows) -> list:
     for name in sorted(gone & {name for _, name in seen}):
         found.append("%s is declared both removed and with a value: one or the other" % name)
     return found
+
+
+def rows_of_system(rows: list, dump: dict):
+    """(the rows that hold on the system `dump` was taken on, None), or (None, why not): a row without os holds on every system, a row with os only on it.
+    A row with os against a dump that does not say its system cannot be judged."""
+    system = (dump.get("meta") or {}).get("os")
+    if system not in SYSTEMS and any("os" in row for row in rows):
+        return None, "a row has os and the dump does not say which system it was taken on (meta.os is %r)" % (system,)
+    return [row for row in rows if row.get("os", system) == system], None
 
 
 def _declared_entry(row: dict) -> dict:
@@ -519,14 +541,20 @@ def prefs_stale(published: Path, declared: Path) -> int:
     if row_problems:
         print("RED prefs-stale: the declared changes %s are not usable: %s" % (Path(declared).name, "; ".join(row_problems[:10])))
         return 1
-    stale = [problem for problem in (stale_row_problem(row, dump) for row in rows) if problem]
+    here, problem = rows_of_system(rows, dump)
+    if problem:
+        print("RED prefs-stale: %s" % problem)
+        return 1
+    stale = [problem for problem in (stale_row_problem(row, dump) for row in here) if problem]
     for problem in stale:
         print("RED prefs-stale: declared %s" % problem)
     if stale:
         print("FAIL release closed: tools/prefs-declared.json on main still holds %d row(s) that the published engine already has: empty the rows on main "
               "(a pull request that removes them from the file; the next candidate is red until it is merged)" % len(stale))
         return 1
-    print("prefs-stale: %d row(s) in %s, none that the published engine holds: the release is closed" % (len(rows), Path(declared).name))
+    other = len(rows) - len(here)
+    print("prefs-stale: %d row(s) in %s, none that the published engine holds%s: the release is closed"
+          % (len(rows), Path(declared).name, " (%d of the other system not judged here)" % other if other else ""))
     return 0
 
 
@@ -572,6 +600,13 @@ def prefs_compare(path_a: Path, path_b: Path, out: Path | None = None, control: 
         if row_problems:
             print("%s prefs-compare: the declared changes %s are not usable: %s" % (label, Path(declared).name, "; ".join(row_problems[:10])))
             return red
+        here, problem = rows_of_system(rows, dumps[1])
+        if problem:
+            print("%s prefs-compare: %s" % (label, problem))
+            return red
+        if len(here) < len(rows):
+            print("prefs-compare: %d row(s) of the other system not applied" % (len(rows) - len(here)))
+        rows = here
         row_problems = declared_row_problems(rows, dumps[0], dumps[1])
         dumps[0] = apply_declared(dumps[0], rows)
     diff = prefs_diff(*dumps)

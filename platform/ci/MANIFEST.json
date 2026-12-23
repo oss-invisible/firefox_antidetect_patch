@@ -339,7 +339,7 @@
   "scripts/ci/testdata/ci_crash_record.py.txt": "fb330e9a976b82726eccf0d82bfc1fca7c93c6741da3dea09cc551a82e4b789d",
   "scripts/ci/testdata/gdb-core.FSBroker14298.14187.1796087906.txt": "a84ad75b5688dd306aed1d4a059d4a51a1117e8497cff0a061090373fab95b08",
   "scripts/ci/testdata/gtest-suites.json": "7b6bd41c1aed694f5e50f2867e2ba7cd19896460544e1f7848d7b71a256025ed",
-  "scripts/ci/xpcshell_run.py": "bc53b6c0af36d65bb763df610abbced4e2938ef40bb27daec06e1f1b9e6b5149",
+  "scripts/ci/xpcshell_run.py": "c75e17613e4e60085ecadb998b3e9c17c1135083253962579402296a2d6aaec0",
   "scripts/ci/xpcshell_support.json": "70c8b0eb896d8281b667bdf7832a6fff701345b433312569d2c7254a7f1cb612",
   "scripts/ci/xpcshell_tests.json": "773217589522efeb162027549a77a3971c044e6ec61f7d6fbfd9f5c5ef1c3040",
   "scripts/ci/zip_fixture.py": "c7efad56ff059502dc91fce5612db5ad70f79fa156687619bda7c51a5639c8a7",
