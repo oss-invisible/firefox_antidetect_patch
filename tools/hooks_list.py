@@ -105,7 +105,7 @@ D_HOOK02 = "hook-02-shape-and-contract"
 D_HOOK04 = "hook-04-one-test-per-hook"
 D_PORT06 = "port-06-hooks-only-add"
 D_SELF = "repo-04-every-failure-says-where-what-fix-rule"
-HAND_FIELDS = ("test", "anchor", "why", "exception", "reason_kind", "untestable", "pm", "quiet_anchor_why")
+HAND_FIELDS = ("test", "anchor", "why", "exception", "reason_kind", "untestable", "pm", "quiet_anchor_why", "red_on_old")
 PM_APPROVED = "approvato"
 WORKFLOWS = "platform/ci/src/.github/workflows"
 CANDIDATE_WORKFLOW = "release.yml"
@@ -172,6 +172,8 @@ def _with_hand_fields(e: dict, old: dict | None) -> dict:
     for k in ("exception", "reason_kind", "untestable", "pm"):          # the pm's decisions (G35): only where they were written
         if k in old:
             out[k] = old[k]
+    if "red_on_old" in old:           # C22: the GitHub run where the hook's test is red without the hook
+        out["red_on_old"] = old["red_on_old"]
     if "quiet_anchor_why" in old:        # port-07: why no quieter anchor serves (a hook in the churn band); the shape is C18's to judge
         out["quiet_anchor_why"] = old["quiet_anchor_why"]
     if out["form"] == "unknown" and not hc.excepted_lacks(out):

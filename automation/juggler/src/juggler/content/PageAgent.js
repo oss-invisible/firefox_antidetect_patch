@@ -820,6 +820,9 @@ export class PageAgent {
    * touching `file.name` threw "Permission denied" - measured, every listener
    * that read the file died. `mozSetFileArray` hid this by copying each file
    * into the input's global, which the drop path does not do.
+   * STEALTH-MIRROR(filepicker-done)
+   * HTMLInputElement::nsFilePickerShownCallback::Done of HTMLInputElement.cpp
+   * at FIREFOX_159_0_RELEASE.
    */
   async _setFileInputFiles({objectId, frameId, files}) {
     const input = this._xrayElement(frameId, objectId);

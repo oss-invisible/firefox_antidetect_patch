@@ -418,36 +418,46 @@ int32_t AppUnitsPerDevPixelAt(float aScale) {
 }
 
 // The scale a window is sized at: nsIBaseWindow::
-// UnscaledDevicePixelsPerCSSPixel (widget/nsIBaseWindow.cpp:12-18), the
+// UnscaledDevicePixelsPerCSSPixel, the
 // widget's scale through the whole app units per device pixel, 60 / apd, as
 // the float that CSSToLayoutDeviceScale holds. That is the whole scale only
 // while the system zoom of LookAndFeel::SystemZoomSettings is 1: the zoom is
-// the text scale factor (widget/nsXPLookAndFeel.cpp:318-331), which the core
-// declares as 100 (invisible_core/_fpforge/profile.py:1102, text_scale), and a
+// the text scale factor, which the core
+// declares as 100 (invisible_core/_fpforge/profile.py, text_scale), and a
 // declared text size above 100 would multiply it. AppWindow and
 // nsWindowWatcher::SizeOpenedWindow convert CSS to device pixels and back with
 // it, so every conversion of the window arithmetic below goes through this one
 // formula; the nominal scale is only what Mozilla itself takes from the screen
 // (Screen::GetCSSToDesktopScale), and it is named where that is the case.
+// STEALTH-MIRROR(widget-css-to-device-scale)
+// nsIBaseWindow::UnscaledDevicePixelsPerCSSPixel of nsIBaseWindow.cpp at
+// FIREFOX_159_0_RELEASE.
 float LivedScale(float aScale) {
   return float(double(AppUnitsPerCSSPixel()) /
                double(AppUnitsPerDevPixelAt(aScale)));
 }
 
 // CSS to device pixels the way AppWindow::SizeShell and SizeOpenedWindow do:
-// RoundedToInt(CSSIntSize * scale) (AppWindow.cpp:1272-1273) and
-// (CSSCoord(width) * scale).Rounded() (nsWindowWatcher.cpp:2467-2489), the
+// RoundedToInt(CSSIntSize * scale) and
+// (CSSCoord(width) * scale).Rounded(), the
 // product in float, rounded half up.
+// STEALTH-MIRROR(appwindow-size-shell) AppWindow::SizeShell of AppWindow.cpp at
+// FIREFOX_159_0_RELEASE.
+// STEALTH-MIRROR(sizeopenedwindow-size) SizeOpenedWindow of nsWindowWatcher.cpp
+// at FIREFOX_159_0_RELEASE.
 int32_t WindowDeviceOfCss(int32_t aCss, float aScale) {
   return int32_t(std::floor(double(float(aCss) * LivedScale(aScale)) + 0.5));
 }
 
 // Device to CSS pixels the way AppWindow and SizeOpenedWindow do:
-// RoundedToInt(LayoutDeviceIntSize / scale) (AppWindow.cpp:1151-1152,
-// :379-383; nsWindowWatcher.cpp:2299, :2314) and NSToIntRound(inner /
-// scale.scale) of the persisted size (AppWindow.cpp:1954), the quotient
+// RoundedToInt(LayoutDeviceIntSize / scale) and NSToIntRound(inner /
+// scale.scale) of the persisted size, the quotient
 // in float, rounded half up. A page does not read a window through this: it
 // reads it through the app units of its presentation (StealthCssOfDevice).
+// STEALTH-MIRROR(appwindow-size-shell) AppWindow::SizeShell of AppWindow.cpp at
+// FIREFOX_159_0_RELEASE.
+// STEALTH-MIRROR(sizeopenedwindow-size) SizeOpenedWindow of nsWindowWatcher.cpp
+// at FIREFOX_159_0_RELEASE.
 int32_t WindowCssOfDevice(int32_t aDevice, float aScale) {
   return int32_t(std::floor(float(aDevice) / LivedScale(aScale) + 0.5f));
 }
@@ -465,9 +475,11 @@ int32_t ScreenDeviceOfCss(int32_t aCss, float aNominalScale) {
 
 // The work area in CSS pixels as nsWindowWatcher::SizeOpenedWindow clamps a
 // window with it: the device work area over the screen's nominal scale, a
-// float that is not rounded (nsWindowWatcher.cpp:2377-2382). It is not what a
+// float that is not rounded. It is not what a
 // page reads of screen.availWidth (StealthCssOfDevice): at 1.75 a 1116 pixel
 // work area is 637.7 here and 632 there.
+// STEALTH-MIRROR(sizeopenedwindow-size) SizeOpenedWindow of nsWindowWatcher.cpp
+// at FIREFOX_159_0_RELEASE.
 float ScreenCssSize(int32_t aAvailDevice, float aNominalScale) {
   return float(aAvailDevice) / aNominalScale;
 }
@@ -623,8 +635,10 @@ LayoutDeviceIntPoint StealthDeclaredClientOrigin(
 
 int32_t StealthClampPopupAxis(int32_t aPosition, int32_t aWindowSize,
                               int32_t aAvailStart, int32_t aAvailEnd) {
-  // nsWindowWatcher.cpp:2434-2452, the same order: the end first, then the
+  // nsWindowWatcher.cpp, the same order: the end first, then the
   // start, so a window larger than the work area keeps its start on screen.
+  // STEALTH-MIRROR(popup-clamp-axis) SizeOpenedWindow of nsWindowWatcher.cpp at
+  // FIREFOX_159_0_RELEASE.
   int32_t position = aPosition;
   if (int64_t(position) + int64_t(aWindowSize) > int64_t(aAvailEnd)) {
     position = aAvailEnd - aWindowSize;
@@ -639,14 +653,15 @@ LayoutDeviceIntPoint StealthStaggerPopupPosition(
     const LayoutDeviceIntPoint& aStart, float aScale,
     Span<const LayoutDeviceIntPoint> aOthers,
     const LayoutDeviceIntSize& aWindowSize, const LayoutDeviceIntRect& aAvail) {
-  // AppWindow::StaggerPosition (AppWindow.cpp:1347-1470). The constants are
+  // AppWindow::StaggerPosition. The constants are
   // CSS pixels turned into device pixels with the screen's scale, the nominal
-  // one, (CSSCoord(n) * screen->GetCSSToDesktopScale()).Rounded()
-  // (AppWindow.cpp:1391-1392); the window's size is the CSS size
+  // one, (CSSCoord(n) * screen->GetCSSToDesktopScale()).Rounded(); the window's
+  // size is the CSS size
   // LoadPositionFromXUL gives it, RoundedToInt(devRect.Size() / scale) at the
-  // scale the window is sized at (AppWindow.cpp:1151-1152), and is turned
-  // into desktop pixels with the screen's scale again
-  // (AppWindow.cpp:1394-1395).
+  // scale the window is sized at, and is turned
+  // into desktop pixels with the screen's scale again.
+  // STEALTH-MIRROR(appwindow-stagger-position) AppWindow::StaggerPosition of
+  // AppWindow.cpp at FIREFOX_159_0_RELEASE.
   const int32_t kOffset =
       ScreenDeviceOfCss(kStealthPopupStaggerOffsetCss, aScale);
   const int32_t kSlop = ScreenDeviceOfCss(kStealthPopupStaggerSlopCss, aScale);
@@ -705,10 +720,15 @@ LayoutDeviceIntPoint StealthStaggerPopupPosition(
 LayoutDeviceIntPoint StealthConstrainPopupPosition(
     const LayoutDeviceIntPoint& aPoint, const LayoutDeviceIntSize& aWindowSize,
     const LayoutDeviceIntRect& aAvail, int32_t aBorder) {
-  // nsWindow::ConstrainPosition (nsWindow.cpp:2318-2381): a window at (0, 0)
+  // nsWindow::ConstrainPosition: a window at (0, 0)
   // is left alone; the work area is inflated by the resize border on the
-  // left, right and bottom; ConstrainPositionToBounds (nsIWidget.cpp:1724-1755)
+  // left, right and bottom; ConstrainPositionToBounds
   // keeps the window in it, the end first and then the start.
+  // STEALTH-MIRROR(nswindow-constrain-position) nsWindow::ConstrainPosition of
+  // nsWindow.cpp at FIREFOX_159_0_RELEASE.
+  // STEALTH-MIRROR(nsiwidget-constrain-to-bounds)
+  // nsIWidget::ConstrainPositionToBounds of nsIWidget.cpp at
+  // FIREFOX_159_0_RELEASE.
   if (aPoint.x == 0 && aPoint.y == 0) {
     return aPoint;
   }
@@ -860,10 +880,13 @@ CSSIntSize StealthStoredWindowOuterSize(const CSSIntSize& aAvailCss,
                                         float aScale) {
   // The window browser-init sizes (the attribute is the client size, so the
   // outer size is the attribute plus the rounded frame), in device pixels
-  // (AppWindow::SizeShell, AppWindow.cpp:1272-1273); what is stored is its
+  // (AppWindow::SizeShell); what is stored is its
   // client size over the scale, NSToIntRound(inner / scale)
-  // (MaybeSavePersistentPositionAndSize, AppWindow.cpp:1954), and the
+  // (MaybeSavePersistentPositionAndSize), and the
   // rounded frame is added again when the next window reads it.
+  // STEALTH-MIRROR(appwindow-saved-size)
+  // AppWindow::MaybeSavePersistentPositionAndSize of AppWindow.cpp at
+  // FIREFOX_159_0_RELEASE.
   const CSSIntSize spec = StealthFreshPopupSpec(
       StealthFreshProfileSize(aAvailCss).mSize, aNonClient, aScale);
   const auto stored = [&](int32_t aSpec, int32_t aNonClientDevice) {
@@ -912,8 +935,10 @@ StealthPopupSizing StealthPopupWindowSize(const StealthPopupSizingInput& aInput,
                         int32_t aAvail, int32_t aAvailDevice,
                         int32_t aNonClient, int32_t aToolbar,
                         bool aBoth) -> Axis {
-    // AppWindow::SetSpecifiedSize cuts the spec to screen.availWidth
-    // (AppWindow.cpp:1249-1263) and SizeShell turns it into device pixels.
+    // AppWindow::SetSpecifiedSize cuts the spec to screen.availWidth and
+    // SizeShell turns it into device pixels.
+    // STEALTH-MIRROR(appwindow-specified-size) AppWindow::SetSpecifiedSize of
+    // AppWindow.cpp at FIREFOX_159_0_RELEASE.
     const int32_t w0 = WindowDeviceOfCss(std::min(aSpec, aAvail), scale);
     const int32_t c0 = w0 - aNonClient - aToolbar;
     if (!aAsked) {
@@ -924,14 +949,17 @@ StealthPopupSizing StealthPopupWindowSize(const StealthPopupSizingInput& aInput,
     // (GetPrimaryRemoteTabSize, AppWindow.cpp:2080-2090).
     const int32_t contentDevice =
         WindowDeviceOfCss(StealthCssOfDevice(c0, scale), scale);
-    // The chrome in CSS pixels, each term rounded on its own
-    // (nsWindowWatcher.cpp:2299, :2314).
+    // The chrome in CSS pixels, each term rounded on its own.
+    // STEALTH-MIRROR(sizeopenedwindow-size) SizeOpenedWindow of
+    // nsWindowWatcher.cpp at FIREFOX_159_0_RELEASE.
     const int32_t ch =
         WindowCssOfDevice(w0, scale) - WindowCssOfDevice(contentDevice, scale);
     // SizeOpenedWindow: at least 100, and when the window is more than the
     // work area in CSS pixels, the content is the work area less the chrome,
-    // cut to a whole number (nsWindowWatcher.cpp:2399-2407). The position
-    // clamp reads the window before that cut (:2430-2433).
+    // cut to a whole number. The position
+    // clamp reads the window before that cut.
+    // STEALTH-MIRROR(sizeopenedwindow-size) SizeOpenedWindow of
+    // nsWindowWatcher.cpp at FIREFOX_159_0_RELEASE.
     int32_t asked = std::max(*aAsked, kStealthPopupMinContentCss);
     const int32_t windowCss = asked + ch;
     const float availCss = ScreenCssSize(aAvailDevice, scale);

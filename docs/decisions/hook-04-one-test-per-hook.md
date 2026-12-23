@@ -10,9 +10,11 @@ A `wrapper:tests/...` reference names a test function (`test_x`, `<Class>::test_
 
 The grammar of `test` (`gtest:`, `node:`, `py:`, `wrapper:`, `cargo:`, `xpcshell:`) is in [STRUCTURE.md](../STRUCTURE.md); `check` fails when the named test does not exist. A hook with no test is debt T1, an anchor without `anchor` and `why` is T2, and a test that no round runs is T3. *Question:* does each `test` value use one of the listed prefixes and name an existing test (`check`), and are there no T1, T2 or T3 entries?
 
+**The red run.** A hook that changes behaviour names in the hand field `red_on_old` of its `HOOKS.json` entry the GitHub run where its test is red without the hook (a run id or its URL). The forms `registration`, `member` and `notice` change no behaviour by themselves and are not asked, nor are the declared exceptions and the untestable hooks. A new such hook without the field is red (C22); the hooks that had none when the rule came in are listed in `tools/hook-debt.json`, written by `hook-debt`, and that list only goes down. A value that names no run is red and never debt (C23). *Question:* which run is red without each new hook of behaviour, and is it in `red_on_old`?
+
 **Why.** A hook is one line, so removing it by mistake in a merge looks like nothing. Only a test that fails without it makes the loss visible. A test of the text of the source keeps passing when the behaviour is gone.
 
-**Files.** `<folder>/HOOKS.json`, `<folder>/FEATURE.md`, `tools/hooks_list.py` (grammar), `tools/hook_tests_judge.py` (every named test exists in a run's results and passed), `tools/hook_contract.py` (T1-T3).
+**Files.** `<folder>/HOOKS.json`, `<folder>/FEATURE.md`, `tools/hooks_list.py` (grammar), `tools/hook_tests_judge.py` (every named test exists in a run's results and passed), `tools/hook_contract.py` (T1-T3, C22, C23), `tools/hook-debt.json`, `tools/tests/test_red_on_old.py`.
 
 **Don't.**
 - Name a test that passes with the hook removed. *Question:* does the named test fail when the hook is removed (the red run on the old code)?

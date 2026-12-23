@@ -188,7 +188,7 @@
  },
  "sha256": {
   ".github/workflows/cargo-tests.yml": "5034320b72b7c526f13ea38056a6351cfaf335a19901e404358b030926696776",
-  ".github/workflows/checks.yml": "93266d5afa41c23f944b1fc138c7ffd5d7d8447b0542256e1874ece836f5d180",
+  ".github/workflows/checks.yml": "4a8dc67fd978e22fe5044135ea14b5020d7777789bea30e8d40c59a4ab8cb09f",
   ".github/workflows/gate-only.yml": "b3214617733979b890a52374eabcd625c83f9a48be65e9f2512bb989a36f2e03",
   ".github/workflows/gate.yml": "cf11f79db0362372ccf468341224254a4aab2e31a8086f96902568b7256f0be2",
   ".github/workflows/hook-tests-judge.yml": "38e3ec64df8b7c26c6e368349450617bb6cfc7d74a8f15bb7dec593e958d61e6",

@@ -117,5 +117,5 @@ def resolve(source: Path, mozilla: str, base: str, ours: str, tree: str, conflic
             run("read-tree", tree, env=env, check=True)
             for entry in entries:
                 run("update-index", "--add", "--cacheinfo", entry, env=env, check=True)
-            tree = run("write-tree", env=env, check=True).stdout.strip().decode()
+            tree = run("write-tree", "--missing-ok", env=env, check=True).stdout.strip().decode()      # port-dry: a partial clone
     return tree, resolved, left

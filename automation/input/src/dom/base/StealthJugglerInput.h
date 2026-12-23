@@ -55,6 +55,8 @@
 #include "nsGkAtoms.h"
 // Stealthfox [B212]: jugglerSendDragEvent sets the session's drag action from
 // the modifier state, the way nsNativeDragTarget::ProcessDrag does.
+// STEALTH-MIRROR(dragtarget-action) nsNativeDragTarget::ProcessDrag of
+// nsNativeDragTarget.cpp at FIREFOX_159_0_RELEASE.
 #include "nsIDragService.h"
 #include "nsIDragSession.h"
 #include "nsIFrame.h"

@@ -80,6 +80,9 @@ namespace gfx {
  * standing is therefore not a second path to rely on: it covers only a missing
  * shaper, a font with no usable unitsPerEm, or an unreadable design advance,
  * none of which is expected for a font the engine can shape.
+ *
+ * STEALTH-MIRROR(glyph-advance-design) gfxDWriteFont::MeasureGlyphWidth,
+ * gfxDWriteFonts.cpp: the design advance scaled by the unrounded size.
  */
 inline void StealthDesignAdvance(gfxFT2FontBase& aFont, uint16_t aGID,
                                  FT_Pos aBoldX, int32_t* aAdvance) {

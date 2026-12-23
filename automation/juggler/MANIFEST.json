@@ -268,7 +268,7 @@
   "juggler/content/FrameTree.js": "f35696a8b7a7d497c30f9d42fea26e7b30aca26568d51b84327a536db148db52",
   "juggler/content/JugglerFrameChild.jsm": "d7223f53c53474e3635e49b70ce3e666c92826432e0d19937907aa8c288651ae",
   "juggler/content/JugglerFrameChild.sys.mjs": "76f0e336506e7028ef2d66ae480d51317f20c756f76c1e0ef9324b6d3720209d",
-  "juggler/content/PageAgent.js": "e69cc6e45f78691a04207fae66b236dfb319c1fb091c0d22884a40996dd4dfe3",
+  "juggler/content/PageAgent.js": "6244eeb419f116842206b862c8006ae361f6ab3b117aafe5c2ca39c5826f1bd2",
   "juggler/content/Runtime.js": "de9f64d08c8f67e01f40ee4362fee0f9ce4e51440c799751c5eaa233addb453c",
   "juggler/content/WorkerMain.js": "8fdbd5165c74070f07501ab9ac9218c623769b0db9d303281325e9deae8367cc",
   "juggler/content/hidden-scrollbars.css": "07fe80c5dfd28e43eaf52dbd264f0c36a1e82cffbc3a65eeecc28f3a5438e5f2",

@@ -291,6 +291,8 @@ bool StealthFillGtkGfxInfoWithoutHost(nsACString& aTestType,
   aGlxTestError = false;
   aAdapterRAM = 0;
   // The display connection, as GfxInfo::GetData computes them after glxtest.
+  // STEALTH-MIRROR(gfxinfo-display-connection) GfxInfo::GetData of GfxInfo.cpp
+  // at FIREFOX_159_0_RELEASE.
   aIsWayland = widget::GdkIsWaylandDisplay();
   aIsXWayland = widget::IsXWaylandProtocol();
   return true;

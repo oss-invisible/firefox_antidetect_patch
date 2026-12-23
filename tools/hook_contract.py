@@ -156,6 +156,11 @@ RULES = _rules(
          "call it from one line of a form; a rewrite of Mozilla's lines that no form can express is declared in its HOOKS.json entry (`exception` with the "
          "reason, `reason_kind` in %s, `pm`) and its form is then `excepted` (G63)" % _KINDS_LIST,
          D_HOOK02, "{detail}"),
+    Rule("C22", "a behaviour hook has no `red_on_old`: nothing shows that its test is red without the hook",
+         "run the hook's test on a branch without the hook (release.yml, kind=red-on-old) and write that GitHub run, its id or URL, "
+         "in the `red_on_old` field of the HOOKS.json entry", D_HOOK04),
+    Rule("C23", "a `red_on_old` that does not name a GitHub run",
+         "write the run id (digits) or https://github.com/<owner>/<repo>/actions/runs/<id>", D_HOOK04, "it holds {detail}"),
     Rule("T1", "a hook has no test (the `test` of its HOOKS.json entry is empty)",
          "write the test, with a negative control, and name it in the `test` field of the HOOKS.json entry of this hook (grammar: docs/STRUCTURE.md, test references)",
          D_HOOK04),
@@ -167,14 +172,16 @@ RULES = _rules(
          "a workflow step that runs the python file, a `cargo test` step), or name a test that a round already runs",
          D_HOOK04, "it names the test `{detail}`"),
 )
-# Rules added after main's debt list was written: main's list has no entry of them yet, so the entries
+# Rules added after main's debt list was written: main's list has no entry of them yet, so the entries,
 # they add to the list are not "entries main does not have" (tools/hooks_list.py; remove this once main has them).
-INTRODUCED_RULES = {"T1", "T2", "T3"}
+INTRODUCED_RULES = {"T1", "T2", "T3", "C22"}
 # port-06: these rules are fixed by the engine change and the HOOKS.json fields, never by the debt list (debt_problems refuses them)
 PORT06_RULES = ("C12", "C13", "C14", "C15", "C16", "C17")      # C16 and C17 are hook-02 rules: fixed by the hook, never by the debt
 PORT07_RULES = ("C18",)         # port-07: fixed by moving the hook or by its reason in HOOKS.json, never by the debt
 HOOK02_NEVER_DEBT = ("C20", "C21")    # C20: fixed by the export (a line in the hooks.patch of its marker's folder); C21: by a form or an exception row; never by the debt
-NEVER_DEBT_RULES = PORT06_RULES + PORT07_RULES + HOOK02_NEVER_DEBT
+NEVER_DEBT_RULES = PORT06_RULES + PORT07_RULES + HOOK02_NEVER_DEBT + ("C23",)
+NO_BEHAVIOUR_FORMS = ("registration", "member", "notice")     # C22: these forms change no behaviour by themselves
+RED_ON_OLD_RE = re.compile(r"\d{8,}|https://github\.com/[\w.-]+/[\w.-]+/actions/runs/\d+(?:/job/\d+)?")
 QUIET_KINDS = ("only-place", "deferred")        # the two forms of the HOOKS.json hand field `quiet_anchor_why`
 
 # The forms of a hook line, in the order of STRUCTURE.md: (form, where, looks like). The one table of the forms.
@@ -2089,9 +2096,91 @@ def _c18(folder: str, h: Hook, text: str, why: Failure) -> Violation:
                      (hook_identity(h),), why)
 
 
+def proof_violations(root) -> list:
+    """C22 and C23: every hook that changes behaviour names the GitHub run where its test is red without it (`red_on_old`). The
+    declared exceptions and the untestable hooks are out. Its own function, like churn_violations: contract_violations is judged on
+    any series root, this one on the hand fields of the series' HOOKS.json."""
+    import hooks_list      # imports this module: loaded here, not at the top
+    root = Path(root)
+    found, seen = [], {}
+    for folder in hooks_list.folders(root):
+        for e in hooks_list.expected(root, folder):
+            value = e.get("red_on_old")
+            if value not in (None, ""):
+                if isinstance(value, str) and RED_ON_OLD_RE.fullmatch(value):
+                    continue
+                rule, detail = "C23", repr(value)
+            elif e["form"] in NO_BEHAVIOUR_FORMS or hooks_list.is_declared_exception(e) or hooks_list.is_untestable(e):
+                continue
+            else:
+                rule, detail = "C22", ""
+            same = _key(rule, folder, e["file"], e["function"], e["line"])
+            n = seen[same] = seen.get(same, 0) + 1
+            text = e["line"] if n == 1 else "%s #%d" % (e["line"], n)        # a second hook with the same key is another entry
+            found.append(Violation(rule, folder, e["file"], e["function"], text, _key(rule, folder, e["file"], e["function"], text),
+                                   detail, (hooks_list.identity(e),)))
+    return sorted(found, key=lambda v: v.key)
+
+
+def deferred_hooks(root) -> list:
+    """[(folder, entry)] of every hook whose `quiet_anchor_why` is of kind `deferred`."""
+    import hooks_list      # imports this module: loaded here, not at the top
+    return [(folder, e) for folder in hooks_list.folders(Path(root)) for e in hooks_list.expected(Path(root), folder)
+            if isinstance(e.get("quiet_anchor_why"), dict) and e["quiet_anchor_why"].get("kind") == "deferred"]
+
+
+def _deferred_failure(folder: str, e: dict, why: str, fix: str) -> Failure:
+    return fail("%s/HOOKS.json" % folder, "C18: the hook `%s` of %s %s" % (e["line"].strip(), e["file"], why), fix, D_PORT07)
+
+
+def new_deferred_problems(root, main_entries: list) -> list:
+    """port-07 against main: a `deferred` reason that main's HOOKS.json files do not have is refused, so their number only shrinks.
+    `main_entries` are the entries of every HOOKS.json of main; a hook is told by hooks_list.identity, so one that changes folder is
+    the same hook."""
+    import hooks_list
+    left = {}
+    for e in main_entries:
+        value = e.get("quiet_anchor_why")
+        if isinstance(value, dict) and value.get("kind") == "deferred":
+            left[hooks_list.identity(e)] = left.get(hooks_list.identity(e), 0) + 1
+    found = []
+    for folder, e in deferred_hooks(root):
+        key = hooks_list.identity(e)
+        if left.get(key, 0):
+            left[key] -= 1
+            continue
+        found.append(_deferred_failure(folder, e, "has a new `deferred` reason, which main does not have",
+                                       "move the hook to the quieter anchor now, or give it an `only-place` reason: `deferred` only shrinks against main"))
+    return found
+
+
+def candidate_deferred_problems(root) -> list:
+    """port-07 for a candidate or a release: no hook keeps a `deferred` reason."""
+    return [_deferred_failure(folder, e, "is still `deferred`, and a candidate or a release has none",
+                              "move the hook to the quieter anchor, or give it an `only-place` reason") for folder, e in deferred_hooks(root)]
+
+
+def _beside(patch: str, file: str, hunk: int, line: str, anchor: str) -> bool:
+    """The hook's added block in hunk `hunk` of `file` touches the unchanged line `anchor`: the hook is already where `quieter` sends it."""
+    for part in re.split(r"(?m)^(?=diff --git )", patch.replace("\r\n", "\n")):
+        if not part.startswith("diff --git a/%s " % file):
+            continue
+        hunks = re.split(r"(?m)^@@ .*\n", part)[1:]
+        if not 0 < hunk <= len(hunks):
+            return False
+        body = hunks[hunk - 1].split("\n")
+        for i, row in enumerate(body):
+            if row.startswith("+") and row[1:].strip() == line.strip():
+                before = next((r[1:] for r in reversed(body[:i]) if not r.startswith("+")), None)
+                after = next((r[1:] for r in body[i + 1:] if not r.startswith("+")), None)
+                return anchor.strip() in [t.strip() for t in (before, after) if t is not None]
+    return False
+
+
 def churn_violations(root) -> list:
     """C18 of every non-backport folder: a hook whose hunk is not in tools/churn.json, a hook whose hunk is in the band
-    (churn.BAND_MIN_CHURN) without a valid `quiet_anchor_why`, a `deferred` reason older than the tag the series is on."""
+    (churn.BAND_MIN_CHURN) without a valid `quiet_anchor_why`, a `quiet_anchor_why` left on a hook below the band or already beside
+    the anchor it names (the export keeps hand fields when a hook moves), a `deferred` reason older than the tag the series is on."""
     import churn            # imports this module (and hooks_list does): loaded here, not at the top
     import hooks_list
     root = Path(root)
@@ -2113,7 +2202,8 @@ def churn_violations(root) -> list:
     fix_churn = "run `python tools/churn.py --source <repo with the tags> --write` and commit tools/churn.json"
     out = []
     for folder in _folders(root):
-        hooks, _ = analyse_patch(folder, (root / folder / "hooks.patch").read_text(encoding="utf-8", errors="replace"))
+        patch = (root / folder / "hooks.patch").read_text(encoding="utf-8", errors="replace")
+        hooks, _ = analyse_patch(folder, patch)
         entries = hooks_list.expected(root, folder)
         for h, e in zip(hooks, entries):
             text = h.line.strip() or "<%s> %s" % (h.kind, _squeeze(h.removed))
@@ -2140,6 +2230,15 @@ def churn_violations(root) -> list:
                     where, "C18: %s is at or above BAND_MIN_CHURN of tools/churn.py and has no `quiet_anchor_why`" % about,
                     "name why no quieter anchor serves with the hand field `quiet_anchor_why` of its HOOKS.json entry "
                     "({kind: only-place, why} or {kind: deferred, quieter}), or move the hook to a quieter anchor", D_PORT07)))
+            elif value and row["churn"] < churn.BAND_MIN_CHURN:
+                out.append(_c18(folder, h, text, fail(
+                    where, "C18: %s is below BAND_MIN_CHURN of tools/churn.py and still has a `quiet_anchor_why`" % about,
+                    "delete the `quiet_anchor_why` of its HOOKS.json entry: the export keeps hand fields when a hook moves", D_PORT07)))
+            elif value and value["kind"] == "deferred" and value["quieter"].partition(":")[0].strip() == h.file and h.hunk and _beside(
+                    patch, h.file, h.hunk, h.line, value["quieter"].partition(":")[2]):
+                out.append(_c18(folder, h, text, fail(
+                    where, "C18: %s is already beside the anchor its `deferred` reason names, %r" % (about, value["quieter"]),
+                    "delete the `quiet_anchor_why`, or give it an `only-place` reason if the hook is still in the band", D_PORT07)))
             elif row["churn"] >= churn.BAND_MIN_CHURN and value["kind"] == "deferred" and (data or {}).get("base") != tag:
                 out.append(_c18(folder, h, text, fail(
                     where, "C18: %s has a `deferred` reason, which holds only for the port that wrote it (tools/churn.json is for %s, "

@@ -6,7 +6,7 @@ Start with `python tools/engine.py` (no argument): it prints the state of the se
 
 `OLD` is `mozilla_tag` in `UPSTREAM.json`, `NEW` the target tag (the commands below read them as shell variables, `OLD=FIREFOX_...`). `<source>` is the source repository (`--source`, or the environment variable `FIREFOX_SOURCE`). Commands run in the root of this repository. `<R>` is the number of the engine release: the last published `firefox-<R-1>` plus one. It counts our releases, not Firefox versions.
 
-Rules behind it: [port-01](decisions/port-01-one-run.md), [port-02](decisions/port-02-stable-retail-of-the-target.md), [port-03](decisions/port-03-births-ledger.md), [hook-02](decisions/hook-02-shape-and-contract.md), [backport-01](decisions/backport-01-upstream-code-as-is.md), [port-04](decisions/port-04-backport-as-commits.md), [port-07](decisions/port-07-quiet-anchors.md), [mirror-01](decisions/mirror-01-copied-mozilla-glue.md), [series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md), [series-01](decisions/series-01-export-is-the-only-writer.md), [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md), [hook-04](decisions/hook-04-one-test-per-hook.md), [ci-01](decisions/ci-01-builds-from-main-or-latitude-branches.md). The hook forms are in [STRUCTURE.md](STRUCTURE.md).
+Rules behind it: [port-01](decisions/port-01-one-run.md), [port-02](decisions/port-02-stable-retail-of-the-target.md), [port-03](decisions/port-03-births-ledger.md), [hook-02](decisions/hook-02-shape-and-contract.md), [backport-01](decisions/backport-01-upstream-code-as-is.md), [port-04](decisions/port-04-backport-as-commits.md), [port-07](decisions/port-07-quiet-anchors.md), [port-09](decisions/port-09-the-next-port-runs-dry.md), [mirror-01](decisions/mirror-01-copied-mozilla-glue.md), [series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md), [series-01](decisions/series-01-export-is-the-only-writer.md), [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md), [hook-04](decisions/hook-04-one-test-per-hook.md), [ci-01](decisions/ci-01-builds-from-main-or-latitude-branches.md). The hook forms are in [STRUCTURE.md](STRUCTURE.md).
 
 ## What can break, and what tells you
 
@@ -32,6 +32,8 @@ git -C <source> fetch --depth 1 <mozilla_repository> refs/tags/$NEW:refs/tags/$N
 ```
 
 `port` needs git 2.40 or later (`git merge-tree --write-tree --merge-base`).
+
+**The next release is measured before it is chosen.** `tools/next-tag.json` pins it and lists the folders that do not merge onto it; the job `port-dry` of `checks.yml` keeps that list true on every pull request and candidate ([port-09](decisions/port-09-the-next-port-runs-dry.md)). The port to the pinned tag pins the release after it in the same change.
 
 ## 2. Measure before changing anything
 
