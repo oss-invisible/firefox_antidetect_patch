@@ -185,7 +185,7 @@ index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..5eb7740e6ee79eb7ee3d93bc61ede272
              if result.is_none() {
                  let created = match global.request_adapter(
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
-index a181b9137d830c563e5616a62001e16609462c01..d59a55a5812d68deae3d85ab7ea67d9f91d1371e 100644
+index f1aea99ef03b1642655fb1c8c59ad30a67d427b2..c7e760ce6869c892fb9fcf999d2bf8e16dd70692 100644
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
 @@ -6248,7 +6248,7 @@
