@@ -60,6 +60,7 @@ FEATURES = {
     "security-state-declared": "stillborn/security-state",
     # network
     "ipv6-literal-connect": "network/ipv6-literal",
+    "file-drive-url": "network/file-drive-url",
     "proxy-udp-egress": "network/proxy-udp",
     "system-proxy-default-off": "network/proxy",
     "socks-credentials": "network/socks",
