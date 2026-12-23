@@ -1076,7 +1076,7 @@
   "red_kind": "test-on-base"
  },
  {
-  "test": "gtest:StealthConnectTarget.ASpeculativeConnectionIsNotHeldBesideATransactionOnARoadThatSendsTheNameAndTheTransactionIsResumed",
+  "test": "gtest:StealthConnectTarget.ASpeculativeConnectionOnARoadThatSendsTheNameIsHeldBesideATransactionAndBothGoOnWhenTheLookupFails",
   "os": [
    "linux",
    "windows"
@@ -1086,10 +1086,15 @@
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
-  "red_kind": "test-on-base"
+  "red_kind": "test-on-base",
+  "replaced": {
+   "old": "gtest:StealthConnectTarget.ASpeculativeConnectionIsNotHeldBesideATransactionOnARoadThatSendsTheNameAndTheTransactionIsResumed",
+   "why": "the decision of A1 (21/12): behind a proxy the page reads the timings of a user at home, where every connection, also one made ahead, has the lookup inside its attempt. A speculative or fallback connection on a road that sends the name to the proxy is held for the lookup as on the road by address, so the test of the row asserts that; the callback of a held fallback connection whose lookup fails and the address flag behind a SOCKS proxy keep their own tests",
+   "pr": "oss-invisible/firefox_antidetect_patch#0"
+  }
  },
  {
-  "test": "gtest:StealthConnectTarget.ASpeculativeConnectionOnARoadThatSendsTheNameIsNotHeldAndStartsNoLookup",
+  "test": "gtest:StealthConnectTarget.ASpeculativeConnectionOnARoadThatSendsTheNameIsHeldForTheLookupItStarts",
   "os": [
    "linux",
    "windows"
@@ -1099,10 +1104,15 @@
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
-  "red_kind": "test-on-base"
+  "red_kind": "test-on-base",
+  "replaced": {
+   "old": "gtest:StealthConnectTarget.ASpeculativeConnectionOnARoadThatSendsTheNameIsNotHeldAndStartsNoLookup",
+   "why": "the decision of A1 (21/12): behind a proxy the page reads the timings of a user at home, where every connection, also one made ahead, has the lookup inside its attempt. A speculative or fallback connection on a road that sends the name to the proxy is held for the lookup as on the road by address, so the test of the row asserts that; the callback of a held fallback connection whose lookup fails and the address flag behind a SOCKS proxy keep their own tests",
+   "pr": "oss-invisible/firefox_antidetect_patch#0"
+  }
  },
  {
-  "test": "gtest:StealthConnectTarget.AFallbackConnectionOnARoadThatSendsTheNameIsNotHeldBesideTheLookupOfATransaction",
+  "test": "gtest:StealthConnectTarget.AFallbackConnectionOnARoadThatSendsTheNameIsHeldBesideTheLookupOfATransaction",
   "os": [
    "linux",
    "windows"
@@ -1112,7 +1122,12 @@
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50498698489",
-  "red_kind": "test-on-base"
+  "red_kind": "test-on-base",
+  "replaced": {
+   "old": "gtest:StealthConnectTarget.AFallbackConnectionOnARoadThatSendsTheNameIsNotHeldBesideTheLookupOfATransaction",
+   "why": "the decision of A1 (21/12): behind a proxy the page reads the timings of a user at home, where every connection, also one made ahead, has the lookup inside its attempt. A speculative or fallback connection on a road that sends the name to the proxy is held for the lookup as on the road by address, so the test of the row asserts that; the callback of a held fallback connection whose lookup fails and the address flag behind a SOCKS proxy keep their own tests",
+   "pr": "oss-invisible/firefox_antidetect_patch#0"
+  }
  },
  {
   "test": "gtest:StealthConnectTarget.AFallbackConnectionWhoseLookupFailsIsGivenItsCallbackAndAnOrdinaryOneDrops",
