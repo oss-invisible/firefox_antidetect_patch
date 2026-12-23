@@ -51,6 +51,12 @@ CALL = re.compile(
     r"|RtlGetVersion|RtlGetNtVersionNumbers|GetVersionEx[AW]?|VerifyVersionInfo[AW]?"
     r")(?=\s*\(|\s*$)"
 )
+# The hooks that are the include of the header our host questions come from: no
+# test of behaviour runs these two files, so their include line is read here.
+HEADER = re.compile(r'^#include "[./]*(?:toolkit/xre/)?StealthWindowsVersion\.h"', re.M)
+HEADER_HOOKS = ("accessible/windows/msaa/CompatibilityUIA.cpp",
+                "toolkit/xre/dllservices/mozglue/WindowsMsctfInitialization.cpp")
+
 # Calls that are host questions by their name.
 OUR_HOST = re.compile(r"^Stealth")
 
@@ -108,6 +114,20 @@ def problems(tree, listed):
     return bad
 
 
+def header_problems(texts):
+    """{path: text} of HEADER_HOOKS: each one includes the header."""
+    return [f"{rel}: does not include StealthWindowsVersion.h"
+            for rel, text in sorted(texts.items()) if not HEADER.search(text)]
+
+
+def read_header_hooks():
+    texts = {}
+    for rel in HEADER_HOOKS:
+        with open(os.path.join(TREE, rel), encoding="utf-8", errors="replace") as source:
+            texts[rel] = source.read()
+    return texts
+
+
 def refreshed(tree, listed):
     out = {}
     for rel, found in tree.items():
@@ -139,7 +159,7 @@ def main(argv):
         with open(LIST, "w", encoding="utf-8", newline="\n") as out:
             json.dump(new, out, indent=1, sort_keys=True)
             out.write("\n")
-    bad = problems(tree, load())
+    bad = problems(tree, load()) + header_problems(read_header_hooks())
     for line in bad:
         print(line)
     hosts = sum(e["reads"] == "host" for f in load().values() for e in f.values())
@@ -186,6 +206,10 @@ def self_test():
         assert problems({"a.cpp": {"IsWin11OrLater": 1}}, kept), "the hook removed"
 
     every_read_of_the_version_is_listed_with_its_kind()
+    hooked = '#include "../../StealthWindowsVersion.h"  // STEALTH-HOOK(x)\nint a;\n'
+    assert header_problems({"a.cpp": hooked}) == []
+    assert header_problems({"a.cpp": hooked.split("\n", 1)[1]}), "the include hook removed"
+    assert header_problems({"a.cpp": "// " + hooked}), "the include commented out"
     print("self-test ok")
 
 

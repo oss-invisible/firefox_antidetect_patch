@@ -80,9 +80,9 @@ def cases() -> list:
         and "TOOL=.series-main/tools/hooks_list.py" in ref_run and 'python3 "$TOOL" wrapper-refs' in ref_run and "--root .series" in ref_run
         and ".series/tools/hooks_list.py" not in ref_run.replace(".series-main/tools", ""))
     wrapper = [w for w in ref_checkouts if w.get("path") == ".wrapper"]
-    add("wrapper-refs: the wrapper is oss-invisible/playwright at the plan's wrapper_commit (the commit the gate uses), sparse: tests and scripts, read with the job's token and not anonymously",
+    add("wrapper-refs: the wrapper is oss-invisible/playwright at the plan's wrapper_commit (the commit the gate uses), sparse: tests and scripts, and ci and .github/workflows (what its rounds run), read with the job's token and not anonymously",
         len(wrapper) == 1 and wrapper[0].get("repository") == "oss-invisible/playwright" and wrapper[0].get("ref") == "${{ needs.plan.outputs.wrapper_commit }}"
-        and str(wrapper[0].get("sparse-checkout")).split() == ["tests", "scripts"] and wrapper[0].get("token") == "${{ github.token }}"
+        and str(wrapper[0].get("sparse-checkout")).split() == ["tests", "scripts", "ci", ".github/workflows"] and wrapper[0].get("token") == "${{ github.token }}"
         and "--wrapper .wrapper" in ref_run)
     add("wrapper-refs: a main without the command fails closed (an error and exit 1 before the call, for a missing tool and for a tool that does not know wrapper-refs), and the job is a check that kind=red-on-old does not run",
         '[ ! -f "$TOOL" ]' in ref_run and "grep -q -e 'wrapper-refs' \"$TOOL\"" in ref_run and "::error::" in ref_run and 0 <= ref_run.find("exit 1") < ref_run.find("python3 ")

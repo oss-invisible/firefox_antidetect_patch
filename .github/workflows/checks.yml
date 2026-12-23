@@ -1036,6 +1036,7 @@ jobs:
       - name: Our sources and our build files - the text checks
         shell: bash
         run: |
+          python3 build/stealth_check_sources.py --self-test
           python3 build/stealth_check_sources.py
           python3 build/stealth_check_build_files.py
           python3 build/stealth_check_version_reads.py --self-test
