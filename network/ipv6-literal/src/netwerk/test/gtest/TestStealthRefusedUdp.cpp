@@ -15,6 +15,7 @@
 #include "HappyEyeballsConnectionAttempt.h"
 #include "HappyEyeballsTransaction.h"
 #include "PendingTransactionInfo.h"
+#include "StealthConnectTestKit.h"
 #include "gtest/gtest.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/SpinEventLoopUntil.h"
@@ -96,6 +97,13 @@ already_AddRefed<nsHttpConnectionInfo> Http3Info(const nsACString& aHost, nsProx
     info = info->Mutate().SetHappyEyeballsEnabled(true).SetHttp3Policy(Http3Policy::Only).Finalize();
   }
   return info.forget();
+}
+
+// A request as the channel makes one: a failed attempt closes it, and Close() reads its connection info.
+already_AddRefed<nsHttpTransaction> Request(nsHttpConnectionInfo* aInfo) {
+  // The request holds its head by pointer, and a test that fails leaves it alive.
+  static nsHttpRequestHead sHead;
+  return stealth_connect_test::MakeRequestAsTheChannelDoes(aInfo, &sHead);
 }
 
 // UDP to an IPv6 peer is the real establisher, the one that is refused. Anything else is a connection that stays pending.
@@ -185,7 +193,7 @@ void TheFailedAttemptIsFreed(const std::function<already_AddRefed<nsHttpConnecti
   OnSts([&] {
     RefPtr<nsHttpConnectionInfo> info = aInfo();
     entry = new ConnectionEntry(info, pendingQSet);
-    RefPtr<nsHttpTransaction> request = new nsHttpTransaction();
+    RefPtr<nsHttpTransaction> request = Request(info);
     RefPtr<HappyEyeballsConnectionAttempt> attempt =
         new HappyEyeballsConnectionAttempt(info, request, 0, /*speculative*/ false, /*urgentStart*/ false);
     attempt->SetAllow1918(true);
@@ -282,7 +290,7 @@ TEST(StealthDeclaredNetwork, TheNextAddressStartsWhenTheRefusalArrivesAndNotOnTh
     entry = new ConnectionEntry(info, pendingQSet);
     // IPv6 first, whatever the connectivity of the machine that runs the test.
     entry->RecordIPFamilyPreference(PR_AF_INET6);
-    RefPtr<nsHttpTransaction> request = new nsHttpTransaction();
+    RefPtr<nsHttpTransaction> request = Request(info);
     attempt = new HappyEyeballsConnectionAttempt(info, request, NS_HTTP_DISALLOW_HTTPS_RR, false, false);
     attempt->SetAllow1918(true);
     attempt->SetConnectionEstablisherFactoryForTesting(factory);
