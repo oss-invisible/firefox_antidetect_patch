@@ -13,7 +13,7 @@
 // mouse meant. An event that does not pass the window procedure gets the same
 // count here.
 //
-// STEALTH-MIRROR(click-count) nsWindow::DispatchMouseEvent, nsWindow.cpp:4280-4356 at FIREFOX_159_0_RELEASE
+// STEALTH-MIRROR(click-count) nsWindow::DispatchMouseEvent, nsWindow.cpp at FIREFOX_159_0_RELEASE
 // - a press counts up on the last one when it comes within the double-click
 //   time of the last press, inside the movement threshold of the last release,
 //   with the button of that release; otherwise it is the first;

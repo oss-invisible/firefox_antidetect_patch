@@ -276,11 +276,7 @@
   "kind": "add",
   "form": "member",
   "line": "  nsCOMPtr<nsIProxyInfo> mSocksProxy;  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed",
-  "quiet_anchor_why": {
-   "kind": "deferred",
-   "quieter": "netwerk/base/nsUDPSocket.h:uint64_t mByteReadCount{0};"
-  }
+  "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed"
  },
  {
   "file": "netwerk/dns/TRRServiceBase.cpp",
@@ -485,15 +481,11 @@
  },
  {
   "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
-  "function": "",
+  "function": "using mozilla::dom::RequestMode;",
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthHttp3Socks.h\"  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthHttp3Socks.SocksProxyIsHttp3Capable",
-  "quiet_anchor_why": {
-   "kind": "deferred",
-   "quieter": "netwerk/protocol/http/HttpBaseChannel.cpp:(\"%s: %p \" msg, __func__, this, ##__VA_ARGS__))"
-  }
+  "test": "gtest:StealthHttp3Socks.SocksProxyIsHttp3Capable"
  },
  {
   "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
@@ -580,10 +572,10 @@
   "function": "nsresult nsSOCKSIOLayerAddToSocket(int32_t family, const char* host,",
   "kind": "add",
   "form": "anchor",
-  "line": "  if (socksVersion == 5) mozilla::net::nsSOCKSUDPIOLayerWarm(proxy);  // STEALTH-HOOK(network/proxy-udp)",
+  "line": "  mozilla::net::nsSOCKSUDPIOLayerWarm(proxy, socksVersion);  // STEALTH-HOOK(network/proxy-udp)",
   "test": "gtest:StealthSessionUdpProxy.TheLayerConnectsToTheProxyOfThePeerConnection",
   "anchor": "infoObject->Init(socksVersion, family, proxy, host, flags, tlsFlags);",
-  "why": "the warm-up needs the SOCKS version and the proxy address of the layer being built, and must run before `layer->secret` is set; the pm confirmed the line as on the base (nsSOCKSIOLayer.cpp 1440)"
+  "why": "the warm-up needs the SOCKS version and the proxy address of the layer being built, and must run before `layer->secret` is set"
  },
  {
   "file": "toolkit/xre/moz.build",

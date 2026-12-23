@@ -62,7 +62,7 @@ index adea85f3bf37cc2b0d4f16dc22d20ebc1ee214ad..2d7c83acfd9a31ee6a9b4f266bd2d674
      # Not in UNIFIED_SOURCES: MacIOSurface.h includes Carbon headers (MacTypes.h)
      # which would make Rect/Point/Size ambiguous in all subsequent unified files.
 diff --git a/gfx/thebes/gfxDWriteFontList.h b/gfx/thebes/gfxDWriteFontList.h
-index 93bd8c8d01c3b5c339d6b4ff8e4ae670ceb313dc..c0f294db13dd6acc29478169961c3fee751ed097 100644
+index 93bd8c8d01c3b5c339d6b4ff8e4ae670ceb313dc..a13c77ea75abfb74a98c1163de805a4bc652c2ca 100644
 --- a/gfx/thebes/gfxDWriteFontList.h
 +++ b/gfx/thebes/gfxDWriteFontList.h
 @@ -18,6 +18,8 @@
@@ -74,17 +74,16 @@ index 93bd8c8d01c3b5c339d6b4ff8e4ae670ceb313dc..c0f294db13dd6acc29478169961c3fee
  /**
   * \brief Class representing directwrite font family.
   *
-@@ -240,8 +242,10 @@ class gfxDWriteFontEntry final : public gfxFontEntry {
-   RefPtr<IDWriteFontFace5> mFontFace5 MOZ_GUARDED_BY(mLock);
- 
-   DWRITE_FONT_FACE_TYPE mFaceType;
+@@ -252,7 +254,9 @@ class gfxDWriteFontEntry final : public gfxFontEntry {
+   bool mIsSystemFont;
+   bool mForceGDIClassic;
+   bool mHasVariations;
 +  uint16_t mBundleFaceIndex = 0;  // STEALTH-HOOK(fingerprint/fonts/bundle)
- 
-   mozilla::Atomic<FontTableCache*> mFontTableCache;
+   bool mHasVariationsInitialized;
 +  std::wstring mBundleFilePath;  // STEALTH-HOOK(fingerprint/fonts/bundle)
  
- #if MOZ_FONTATIONS
-   // File fragment backing our Skrifa font, if unable to mmap the file.
+   // Set to true only if the font belongs to a "simple" family where the
+   // faces can be reliably identified via a GDI LOGFONT structure.
 @@ -471,6 +475,8 @@ class gfxDWriteFontList final : public gfxPlatformFontList {
        IDWriteFactory* aFactory);
  #endif

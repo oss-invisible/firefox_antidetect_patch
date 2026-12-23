@@ -2059,7 +2059,7 @@ TEST(StealthSessionUdpProxy, AProxyThatIsNotMeasuredCoherentIsNotWarmed)
   ASSERT_EQ(NS_OK, ps->NewProxyInfoWithAuth("socks"_ns, "127.0.0.1"_ns, proxy.Port(), ""_ns, ""_ns, ""_ns, ""_ns, 0, UINT32_MAX,
                                             nullptr, getter_AddRefs(info)));
   const uint32_t begun0 = BegunFromHere();
-  nsSOCKSUDPIOLayerWarm(info);
+  nsSOCKSUDPIOLayerWarm(info, 5);
   // Without the flag Warm returns at once, before it asks anyone and before anything is queued; the round trips run whatever
   // an earlier call had queued, so after them nothing was begun and nothing will be.
   SocketThreadSettles();

@@ -369,18 +369,20 @@ constexpr int32_t kStealthPopupInitialHeight = 480;
 constexpr int32_t kStealthPopupMinContentCss = 100;
 
 /**
- * SizeOpenedWindow's clamp of one axis (nsWindowWatcher.cpp:2434-2452): when
+ * SizeOpenedWindow's clamp of one axis (nsWindowWatcher.cpp): when
  * the window ends past aAvailEnd it is moved back so it ends there, then it
  * does not start before aAvailStart. Device pixels.
  *
  * A copy of Mozilla's arithmetic, kept only for the declared position and the
- * gtests: the source is nsWindowWatcher.cpp:2430-2452 (SizeOpenedWindow), which
+ * gtests: the source is SizeOpenedWindow (nsWindowWatcher.cpp), which
  * also clamps the real popup window to the work area (the work area of the screen the
  * window is on) right after our hook. At every port,
  * compare this function with those lines: if Mozilla's clamp changes, this copy
  * changes with it, and the gtest
  * TheRealPopupIsAskedForTheDeclaredPositionAndMozillasClampLeavesIt is red
  * until it does.
+ *
+ * STEALTH-MIRROR(popup-clamp-axis) SizeOpenedWindow, nsWindowWatcher.cpp at FIREFOX_159_0_RELEASE
  */
 int32_t StealthClampPopupAxis(int32_t aPosition, int32_t aWindowSize,
                               int32_t aAvailStart, int32_t aAvailEnd);
