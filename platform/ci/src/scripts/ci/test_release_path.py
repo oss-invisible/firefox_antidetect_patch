@@ -38,6 +38,7 @@ import gtest_suites  # noqa: E402
 import legs  # noqa: E402
 import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
 import linker_shim  # noqa: E402
+import py_junit  # noqa: E402
 import test_red_on_old as red_on_old  # noqa: E402
 
 ROOT = HERE.parent.parent
@@ -158,8 +159,17 @@ if "--gtest_list_tests" in sys.argv:
 with open(%r, "a") as f:
     f.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "env": dict(env)}) + "\\n")
 suite = env["GTEST_FILTER"]
+if env.get("FAKE_HANG_BEFORE") and suite.startswith(env["FAKE_HANG_BEFORE"]):
+    open(env["FAKE_EVENT"], "w").close()  # says "I am hung now" to whoever waits for this suite, then stays until a signal
+    import signal
+    signal.pause()
+print("fake: in " + suite, flush=True)
 with open(env["GTEST_OUTPUT"][5:], "w") as f:
     json.dump({"tests": 1, "failures": 0, "disabled": 0, "errors": 0, "testsuites": []}, f)
+if env.get("FAKE_HANG_AFTER") and suite.startswith(env["FAKE_HANG_AFTER"]):
+    open(env["FAKE_EVENT"], "w").close()  # says "I am hung now" to whoever waits for this suite, then stays until a signal
+    import signal
+    signal.pause()
 if env.get("FAKE_CRASH") and suite.startswith(env["FAKE_CRASH"]):
     import signal
     if env.get("FAKE_CORES"):
@@ -168,6 +178,99 @@ if env.get("FAKE_CRASH") and suite.startswith(env["FAKE_CRASH"]):
 sys.exit(3 if env.get("FAKE_FAIL") and suite.startswith(env["FAKE_FAIL"]) else 0)
 """ % str(record), encoding="utf-8", newline="\n")
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
+
+
+# The wait of a hung suite in hung_run, with no time: the fake firefox opens the fifo when it has stopped for good, and only then does the wait that
+# was given a limit say the limit is passed, once. Every other wait is Popen's own, without a time. A runner that waits for a hung suite without a
+# limit never ends, and the job's own limit makes that red.
+HUNG_POPEN = """
+import subprocess, sys
+sys.path.insert(0, %r)
+import gtest_run
+
+
+class HungPopen(subprocess.Popen):
+    def __init__(self, args, *rest, **kwargs):
+        environment = kwargs.get("env") or {}
+        suite = environment.get("GTEST_FILTER", "")
+        self.hung = any(environment.get(k) and suite.startswith(environment[k]) for k in ("FAKE_HANG_BEFORE", "FAKE_HANG_AFTER"))
+        super().__init__(args, *rest, **kwargs)
+
+    def wait(self, timeout=None):
+        if self.hung and timeout is not None:
+            self.hung = False
+            with open(self.event) as event:
+                event.read()
+            raise subprocess.TimeoutExpired(self.args, timeout)
+        return super().wait()
+
+
+HungPopen.event = %r
+gtest_run.SUITE_TIMEOUT = 2  # only the number the line about the hung suite says: no wait here uses it
+gtest_run.subprocess.Popen = HungPopen
+sys.exit(gtest_run.run(gtest_run.Path(%r), "Suite*", gtest_suites=[], red_is_data=%r))
+"""
+
+
+def hung_run(red_is_data=False, **hang):
+    """gtest_run.run on two suites, on a tree of its own with the fake firefox, in a process of its own (HUNG_POPEN). SuiteA's process is the one that
+    `hang` stops. A runner that declares no limit fails here, before it is started: it would never end. Returns (its exit status, what it printed, in
+    order)."""
+    assert hasattr(gtest_run, "SUITE_TIMEOUT"), "gtest_run has no limit for a suite: one that never exits would hold the job"
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary) / "run"
+        (root / "bin").mkdir(parents=True)
+        fake_firefox(root / "bin" / "firefox", record=Path(temporary) / "calls.jsonl")
+        event = str(Path(temporary) / "hung")
+        os.mkfifo(event)
+        code = HUNG_POPEN % (str(Path(__file__).resolve().parent), event, str(root), red_is_data)
+        env = dict(os.environ, FAKE_SUITES="SuiteA SuiteB", FAKE_FAIL="", FAKE_EVENT=event, **hang)
+        env.pop("PYTHONUNBUFFERED", None)
+        done = subprocess.run([sys.executable, "-c", code], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+        return done.returncode, done.stdout.splitlines()
+
+
+# The cases of a suite that never ends (POSIX: the fake firefox is a script). Each is a function, so that the registry names it and `prove` runs it on
+# the fix's parent; cases() runs the same ones.
+def test_a_suite_that_never_exits_is_red_and_the_next_suite_still_runs():
+    if os.name != "posix":
+        return
+    code, said = hung_run(FAKE_HANG_AFTER="Suite*-SuiteB")
+    assert code == 1, (code, said)
+    assert "SuiteA: did not end in 2 s (its report is written: the exit hangs)" in said, said
+    assert "SuiteB: running" in said and any("Ran 2 test(s)" in line for line in said), said
+
+
+def test_each_line_of_gtest_run_leaves_at_once():
+    if os.name != "posix":
+        return
+    _, said = hung_run(FAKE_HANG_AFTER="Suite*-SuiteB")
+    assert "SuiteA: running" in said and "fake: in Suite*-SuiteB.*" in said, said
+    assert said.index("SuiteA: running") < said.index("fake: in Suite*-SuiteB.*"), said
+
+
+def test_a_suite_that_hangs_with_no_report_is_red_and_the_next_suite_still_runs():
+    if os.name != "posix":
+        return
+    code, said = hung_run(FAKE_HANG_BEFORE="Suite*-SuiteB")
+    assert code == 1, (code, said)
+    assert "SuiteA: did not end in 2 s (no report: it had not finished its tests)" in said, said
+    assert "SuiteA: left no report" in said and "SuiteB: running" in said, said
+
+
+def test_with_red_is_data_a_hung_suite_is_red_only_without_its_report():
+    if os.name != "posix":
+        return
+    code, said = hung_run(red_is_data=True, FAKE_HANG_AFTER="Suite*-SuiteB")
+    assert code == 0, (code, said)
+    assert "SuiteA: did not end in 2 s (its report is written: the exit hangs)" in said, said
+    code, said = hung_run(red_is_data=True, FAKE_HANG_BEFORE="Suite*-SuiteB")
+    assert code == 1, (code, said)
+
+
+HUNG_SUITE_TESTS = ("test_a_suite_that_never_exits_is_red_and_the_next_suite_still_runs", "test_each_line_of_gtest_run_leaves_at_once",
+                    "test_a_suite_that_hangs_with_no_report_is_red_and_the_next_suite_still_runs",
+                    "test_with_red_is_data_a_hung_suite_is_red_only_without_its_report")
 
 
 def group_compile_only(doc) -> list:
@@ -1014,6 +1117,10 @@ def cases() -> list:
             out += group(*args)
         except Exception as exc:
             out.append(("%s: stopped on %s: %s" % (group.__name__, type(exc).__name__, exc), False))
+    if os.name == "posix":
+        out += py_junit.cases_of({name: globals()[name] for name in HUNG_SUITE_TESTS}, "gtests: ")
+    else:
+        print("skip  gtests: a suite that never ends: POSIX only")
     return out
 
 
