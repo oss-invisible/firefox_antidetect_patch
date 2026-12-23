@@ -2089,6 +2089,44 @@ def _c18(folder: str, h: Hook, text: str, why: Failure) -> Violation:
                      (hook_identity(h),), why)
 
 
+def deferred_hooks(root) -> list:
+    """[(folder, entry)] of every hook whose `quiet_anchor_why` is of kind `deferred`."""
+    import hooks_list      # imports this module: loaded here, not at the top
+    return [(folder, e) for folder in hooks_list.folders(Path(root)) for e in hooks_list.expected(Path(root), folder)
+            if isinstance(e.get("quiet_anchor_why"), dict) and e["quiet_anchor_why"].get("kind") == "deferred"]
+
+
+def _deferred_failure(folder: str, e: dict, why: str, fix: str) -> Failure:
+    return fail("%s/HOOKS.json" % folder, "C18: the hook `%s` of %s %s" % (e["line"].strip(), e["file"], why), fix, D_PORT07)
+
+
+def new_deferred_problems(root, main_entries: list) -> list:
+    """port-07 against main: a `deferred` reason that main's HOOKS.json files do not have is refused, so their number only shrinks.
+    `main_entries` are the entries of every HOOKS.json of main; a hook is told by hooks_list.identity, so one that changes folder is
+    the same hook."""
+    import hooks_list
+    left = {}
+    for e in main_entries:
+        value = e.get("quiet_anchor_why")
+        if isinstance(value, dict) and value.get("kind") == "deferred":
+            left[hooks_list.identity(e)] = left.get(hooks_list.identity(e), 0) + 1
+    found = []
+    for folder, e in deferred_hooks(root):
+        key = hooks_list.identity(e)
+        if left.get(key, 0):
+            left[key] -= 1
+            continue
+        found.append(_deferred_failure(folder, e, "has a new `deferred` reason, which main does not have",
+                                       "move the hook to the quieter anchor now, or give it an `only-place` reason: `deferred` only shrinks against main"))
+    return found
+
+
+def candidate_deferred_problems(root) -> list:
+    """port-07 for a candidate or a release: no hook keeps a `deferred` reason."""
+    return [_deferred_failure(folder, e, "is still `deferred`, and a candidate or a release has none",
+                              "move the hook to the quieter anchor, or give it an `only-place` reason") for folder, e in deferred_hooks(root)]
+
+
 def churn_violations(root) -> list:
     """C18 of every non-backport folder: a hook whose hunk is not in tools/churn.json, a hook whose hunk is in the band
     (churn.BAND_MIN_CHURN) without a valid `quiet_anchor_why`, a `deferred` reason older than the tag the series is on."""

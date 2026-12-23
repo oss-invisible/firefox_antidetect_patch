@@ -1900,6 +1900,28 @@ def main_budget_text(name: str) -> str | None:
     return done.stdout.decode("utf-8") if done.returncode == 0 else None
 
 
+def main_hook_entries() -> list:
+    """The entries of every HOOKS.json the compare ref has (a file of main that is not a list is left out)."""
+    ref = compare_ref()
+    listed = git(ROOT, "ls-tree", "-r", "-z", "--name-only", ref).decode("utf-8")
+    found = []
+    for path in listed.split("\0"):
+        if path.endswith("/HOOKS.json"):
+            data = json.loads(git(ROOT, "show", "%s:%s" % (ref, path)).decode("utf-8"))
+            if isinstance(data, list):
+                found += [e for e in data if isinstance(e, dict) and all(k in e for k in ("file", "function", "kind", "line"))]
+    return found
+
+
+def deferred() -> int:
+    """port-07 for a candidate or a release (checks.yml runs this when release.yml calls it)."""
+    found = hook_contract.candidate_deferred_problems(ROOT)
+    for p in found:
+        print(p)
+    print("deferred hooks: %d" % len(found))
+    return 1 if found else 0
+
+
 def ensure_main_ref() -> None:
     """The compare ref resolves (compare_ref refuses a base that does not), or origin/main is fetched once (depth 1); SystemExit if it still does not."""
     ref = compare_ref()
@@ -2129,6 +2151,7 @@ def check(source: Path | None = None, tag: str | None = None, against_main: bool
     found += feature_names.problems(ROOT, series_folders())      # a FEATURE.md names only what the series carries
     if against_main:      # the CLI does; it needs git and origin/main, problems() and the tests' fakes do not
         main_hook, main_removed = load_main_budgets()       # origin/main resolves from here on, or this stopped (fail-closed)
+        found += hook_contract.new_deferred_problems(ROOT, main_hook_entries())      # port-07: `deferred` only shrinks
         found += folders.main_problems(ROOT)               # port-08: what is new against main (a backport's purpose, a defect's cost)
         main_raises = load_main_raises()
         raises = json.loads(RAISES.read_text(encoding="utf-8")) if RAISES.is_file() else []
@@ -2249,6 +2272,7 @@ COMMAND_LINES = (
     ("port", "move the series to the tag --to: every conflict in one run, then UPSTREAM.json is written"),
     ("hooks-list", "write every folder's HOOKS.json from its hooks.patch (the export does it too)"),
     ("gtest-list", "every gtest suite the series defines and its platform, in tools/gtest-suites.json (--write writes it and needs the source, without it only compares; the export writes it too)"),
+    ("deferred", "the hooks that still carry a `deferred` quiet-anchor reason (port-07); a candidate and a release have none"),
     ("hook-debt", "drop the entries of tools/hook-debt.json that no longer occur (--summary only counts)"),
     ("hook-locals", "hooks that pass a local of Mozilla's function, read from the tag in the source"),
     ("shrink-budget", "lower the budgets to the lines the patches carry now"),
@@ -2426,6 +2450,8 @@ def main() -> int:
         return check(a.source, a.against or None, against_main=True, closed_dirs=dirs)
     if a.command == "numbers":
         return numbers(a.since)
+    if a.command == "deferred":
+        return deferred()
     if a.command == "hook-debt":
         return hook_debt(a.init, a.summary)
     if a.command == "hook-locals":
