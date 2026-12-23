@@ -5,6 +5,16 @@
   "linux_only": false
  },
  {
+  "suite": "IdwrLibm",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "IdwrLibmXul",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
   "suite": "Intl_Locale_StealthSystemLocales",
   "windows_only": false,
   "linux_only": false
