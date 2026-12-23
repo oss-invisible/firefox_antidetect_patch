@@ -696,11 +696,12 @@ export class TargetRegistry {
     return attempt;
   }
 
-  // One attempt at the DoH of the road of `userContextId`, whose record is `proxy`: it settles as confirmTheDoH does.
+  // One attempt at the DoH of the road of `userContextId`, whose record is `proxy`: it settles as confirmTheDoH does. The record of the
+  // attempts keeps the last one, so that a command can wait for the one not answered yet.
   _attemptTheDoH(userContextId, proxy) {
     const attempt = this._dohAttemptOf(proxy);
     attempt.inFlight = true;
-    return confirmTheDoH(userContextId).then(confirmed => {
+    return attempt.answer = confirmTheDoH(userContextId).then(confirmed => {
       attempt.inFlight = false;
       attempt.interval = confirmed ? 0 : !attempt.interval ? Services.prefs.getIntPref('network.trr.retry-timeout-ms') :
           Math.min(attempt.interval * 2, Services.prefs.getIntPref('network.trr.max-retry-timeout-ms'));
@@ -750,6 +751,21 @@ export class TargetRegistry {
         Components.utils.reportError(e);
       }
     });
+  }
+
+  // The default context began to ignore certificate errors, after the birth of the road of the launch: a DoH that did not answer may have
+  // been refused for its certificate. It is asked again and the command answers after it, so that no connection opens on the old outcome.
+  // Never two attempts at once: one not answered yet is waited for, and another is made only if the road still has the mark. Only for the
+  // default context on the road of the launch with that mark; for any other state the command waits for nothing and asks nothing.
+  confirmTheDoHOfTheLaunchAgain(browserContext) {
+    const proxy = this._browserProxy;
+    const onTheLaunch = !browserContext.userContextId && (!browserContext._proxy || this._onTheRoadOfTheLaunch(0, browserContext._proxy));
+    if (!proxy || !onTheLaunch || browserContext.forceOffline || this._dohRoads().launch !== 'none')
+      return;
+    const attempt = this._dohAttemptOf(proxy);
+    if (attempt.inFlight)
+      return attempt.answer.then(() => this.confirmTheDoHOfTheLaunchAgain(browserContext));
+    return this._confirmTheDoHOfTheLaunch(proxy);
   }
 
   // The session goes out with no proxy: an explicit decision, so that the
@@ -1996,6 +2012,7 @@ class BrowserContext {
       // And it is also more correct this way: ignoring CERTIFICATE errors is not
       // the same thing as turning HSTS off.
       certOverrideService.setDisableAllSecurityChecksAndLetAttackersInterceptMyDataForUserContext(this.userContextId, true);
+      return this._registry.confirmTheDoHOfTheLaunchAgain(this);
     } else {
       certOverrideService.setDisableAllSecurityChecksAndLetAttackersInterceptMyDataForUserContext(this.userContextId, false);
     }
