@@ -37,6 +37,7 @@
  "dom/quota/OriginOperations.cpp|fingerprint/hardware/storage-quota": 1,
  "dom/serializers/nsPlainTextSerializer.cpp|fingerprint/js-surface/line-endings": 1,
  "dom/serializers/nsXMLContentSerializer.cpp|fingerprint/js-surface/line-endings": 1,
+ "dom/webauthn/PublicKeyCredential.cpp|fingerprint/js-surface/webauthn-capabilities": 4,
  "dom/webidl/Element.webidl|automation/shadow-root": 1,
  "dom/workers/WorkerPrivate.cpp|fingerprint/locale-time/workers": 1,
  "dom/xslt/xslt/txEXSLTFunctions.cpp|fingerprint/locale-time/timezone": 1,

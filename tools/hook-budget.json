@@ -159,6 +159,7 @@
  "dom/serializers/nsXMLContentSerializer.cpp|fingerprint/js-surface/line-endings": 3,
  "dom/serviceworkers/ServiceWorkerPrivate.cpp|fingerprint/locale-time/workers": 3,
  "dom/serviceworkers/moz.build|fingerprint/locale-time/workers": 1,
+ "dom/webauthn/PublicKeyCredential.cpp|fingerprint/js-surface/webauthn-capabilities": 5,
  "dom/webgpu/Adapter.cpp|fingerprint/webgpu/adapter-declaration": 7,
  "dom/webgpu/CanvasContext.cpp|fingerprint/canvas/noise-projection": 4,
  "dom/webgpu/Instance.cpp|fingerprint/webgpu/adapter-declaration": 4,

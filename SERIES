@@ -66,6 +66,7 @@ fingerprint/js-surface/gzip-os-code
 fingerprint/js-surface/line-endings
 fingerprint/js-surface/opfs-names
 fingerprint/js-surface/stack-frames
+fingerprint/js-surface/webauthn-capabilities
 fingerprint/locale-time/accept-language
 fingerprint/locale-time/language
 fingerprint/locale-time/session-declaration
