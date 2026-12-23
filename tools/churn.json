@@ -4830,7 +4830,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|63f77655b8a9",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|35ae844f07fd",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.h",
    "hunk": 2,
@@ -4840,7 +4840,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|bc649f5168a8",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|f46f51f02977",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.h",
    "hunk": 3,
