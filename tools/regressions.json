@@ -1912,5 +1912,31 @@
   "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-22"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.ThePageOnAConnectionMadeAheadOnARoadThatSendsTheNameHasTheLookupAsItsDnsPhase",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that receives the name, a page on a connection made ahead read no DNS phase: the speculative connection did not wait for the lookup of the origin",
+  "fix": "oss-invisible/firefox_antidetect_patch@4160cec450ba5f144362257390beed00cce21b4e",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51221026621",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.AConnectionMadeAheadWhoseLookupFailsGoesOnByNameAndThePageHasTheLookupAsItsDnsPhase",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy that receives the name, a connection made ahead whose lookup failed gave the page no DNS phase for that lookup",
+  "fix": "oss-invisible/firefox_antidetect_patch@4160cec450ba5f144362257390beed00cce21b4e",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51221026621",
+  "red_kind": "test-on-base"
  }
 ]
