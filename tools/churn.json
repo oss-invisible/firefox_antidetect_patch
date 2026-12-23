@@ -1599,7 +1599,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/canvas/text-metrics|dom/canvas/CanvasRenderingContext2D.cpp||b840c6324aa8",
+   "key": "H|fingerprint/canvas/text-metrics|dom/canvas/CanvasRenderingContext2D.cpp|already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(|b28b5346154b",
    "folder": "fingerprint/canvas/text-metrics",
    "file": "dom/canvas/CanvasRenderingContext2D.cpp",
    "hunk": 1,
@@ -1607,26 +1607,10 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/canvas/text-metrics|dom/canvas/CanvasRenderingContext2D.cpp|already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(|b28b5346154b",
-   "folder": "fingerprint/canvas/text-metrics",
-   "file": "dom/canvas/CanvasRenderingContext2D.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/canvas/text-metrics|dom/canvas/CanvasRenderingContext2D.cpp|already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(|b28b5346154b#2",
    "folder": "fingerprint/canvas/text-metrics",
    "file": "dom/canvas/CanvasRenderingContext2D.cpp",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/text-metrics|dom/canvas/CanvasRenderingContext2D.cpp|UniquePtr<TextMetrics> CanvasRenderingContext2D::DrawOrMeasureText(|7182d510f439",
-   "folder": "fingerprint/canvas/text-metrics",
-   "file": "dom/canvas/CanvasRenderingContext2D.cpp",
-   "hunk": 4,
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -2377,10 +2361,20 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxFT2FontBase.cpp|bool gfxFT2FontBase::GetFTGlyphExtents(uint16_t aGID, int32_t* aAdvance,|fb52a26ad82d",
+   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxFT2FontBase.cpp|void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,|49edced5679d",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxFT2FontBase.cpp",
    "hunk": 3,
+   "churn": 1,
+   "which": [
+    "158"
+   ]
+  },
+  {
+   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxFT2FontBase.cpp|bool gfxFT2FontBase::GetFTGlyphExtents(uint16_t aGID, int32_t* aAdvance,|fb52a26ad82d",
+   "folder": "fingerprint/fonts/metrics",
+   "file": "gfx/thebes/gfxFT2FontBase.cpp",
+   "hunk": 4,
    "churn": 0,
    "which": []
   },
@@ -2388,7 +2382,7 @@
    "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxFT2FontBase.cpp|gfxFT2FontBase::GlyphMetrics gfxFT2FontBase::GetCachedGlyphMetrics(|826c5502b2aa",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxFT2FontBase.cpp",
-   "hunk": 4,
+   "hunk": 5,
    "churn": 0,
    "which": []
   },
@@ -2420,16 +2414,6 @@
    "churn": 1,
    "which": [
     "158"
-   ]
-  },
-  {
-   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxFont.h|class gfxFont {|04e6073b3bf0",
-   "folder": "fingerprint/fonts/metrics",
-   "file": "gfx/thebes/gfxFont.h",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "155"
    ]
   },
   {
