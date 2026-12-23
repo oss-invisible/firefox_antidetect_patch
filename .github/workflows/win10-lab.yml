@@ -1,7 +1,9 @@
 # Lab, not a gate: does the browser start on a real Windows 10? A Windows 10 Enterprise LTSC 2021 evaluation, installed unattended in a VM on a standard
 # Linux runner. The image comes from Microsoft's server, inside the job; neither the image nor the disk ever leaves the runner (no artifact, cache or release).
 name: win10-lab
+# By hand only: a push starts the job only when its head commit says so.
 on:
+  workflow_dispatch:
   push:
     branches: [r78/win10-lab]
 permissions:
@@ -11,6 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   windows10:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run win10-lab]')
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
