@@ -24,13 +24,13 @@ namespace fontlist = mozilla::fontlist;
 // ReadCMAP (gfxDWriteFontList.cpp, gfxFcPlatformFontList.cpp).
 // ---------------------------------------------------------------------------
 // Every back end's ReadCMAP asked `!IsUserFont() && mShmemFace`, and that rule
-// is WRONG for a bundled face: it is constructed from file data (so
-// IsUserFont() is true) while being one of the list's own faces. The
-// consequence was that no bundled face's cmap ever reached shared memory, and
+// is WRONG for a bundled face built from file data while IsUserFont() is true,
+// though it is one of the list's own faces (the two bundle back ends now mark
+// theirs as installed). The consequence was that no bundled face's cmap ever reached shared memory, and
 // IsFullyInitialized() was false for every family forever. The hook keeps
 // Mozilla's expression and its `&& mShmemFace`, and ORs in the bundled case.
 // Under bundle-only every face in the list is instantiated from its bundle
-// file, so mIsDataUserFont is true for all of them; publishing is what makes
+// file; publishing is what makes
 // the family character map a real union instead of the deliberate empty
 // "unusable family" map. A `src: local()` reference borrows the list's face
 // but carries the @font-face rule's own weight/stretch/style ranges, so its
@@ -188,8 +188,8 @@ mozilla::gfx::UnscaledFontDWrite* StealthWithBundlePath(
 // ---------------------------------------------------------------------------
 // AddGenericFonts: when pref fonts exist, Mozilla uses the standard pref font
 // lookup. Stealth: also force this path when bundle-only, so the CSS generics
-// resolve via the base-class ResolveGenericFontNames (StealthDeclaredGenericFont
-// -> Windows fonts, through StealthPrependDeclaredGeneric) instead of
+// resolve via the base-class ResolveGenericFontNames (the font.name-list prefs
+// of Windows, StealthWindowsFontPrefs.js) instead of
 // fontconfig, which would map them to a host font we have dropped.
 bool StealthUsePrefFontListCore(bool aMozilla, bool aBundleOnly) {
   return aMozilla || aBundleOnly;
@@ -268,19 +268,6 @@ void StealthReplaceCommonFallbackFonts(const gfxPlatformFontList* aList,
 // ---------------------------------------------------------------------------
 void StealthApplyAlias(const gfxPlatformFontList* aList, nsACString& aKey) {
   StealthApplyAlias(aList->StealthBundleOnly(), aKey);
-}
-
-void StealthPrependDeclaredGeneric(const gfxPlatformFontList* aList,
-                                   mozilla::StyleGenericFontFamily aGeneric,
-                                   const char* aLang,
-                                   nsTArray<nsCString>& aFamilies) {
-  StealthPrependDeclaredGeneric(aList->StealthBundleOnly(), aGeneric, aLang,
-                                aFamilies);
-}
-
-void StealthPrependEmojiFamily(const gfxPlatformFontList* aList,
-                               nsTArray<nsCString>& aFamilies) {
-  StealthPrependEmojiFamily(aList->StealthBundleOnly(), aFamilies);
 }
 
 // ---------------------------------------------------------------------------

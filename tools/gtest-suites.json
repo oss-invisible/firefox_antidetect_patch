@@ -126,6 +126,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthDWriteVerticalRule",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
   "suite": "StealthDebugger",
   "windows_only": false,
   "linux_only": false
@@ -465,6 +470,11 @@
   "suite": "StealthSurfaceFlags",
   "windows_only": false,
   "linux_only": false
+ },
+ {
+  "suite": "StealthSyntheticBoldRule",
+  "windows_only": false,
+  "linux_only": true
  },
  {
   "suite": "StealthTRRWarm",

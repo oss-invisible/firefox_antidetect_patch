@@ -103,10 +103,6 @@ void StealthAssertDeclarationsComplete() {
          auto lock = StaticPrefs::zoom_stealth_fonts_manifest();
          return lock->IsEmpty();
        }},
-      {"zoom.stealth.fonts.generics", []() -> bool {
-         auto lock = StaticPrefs::zoom_stealth_fonts_generics();
-         return lock->IsEmpty();
-       }},
       {"zoom.stealth.media.decode_support", []() -> bool {
          auto lock = StaticPrefs::zoom_stealth_media_decode_support();
          return lock->IsEmpty();

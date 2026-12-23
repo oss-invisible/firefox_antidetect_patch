@@ -1,17 +1,8 @@
 diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderingContext2D.cpp
-index 2f28cb5686188778c4f836a2a4ac942d7494b1d2..db87eba36c2a601dd8f8bdb642ff8213455722b9 100644
+index 2f28cb5686188778c4f836a2a4ac942d7494b1d2..8778cd68c42b475f251eb7f9ed37445357f2eb94 100644
 --- a/dom/canvas/CanvasRenderingContext2D.cpp
 +++ b/dom/canvas/CanvasRenderingContext2D.cpp
-@@ -126,6 +126,8 @@
- #  include "gfxWindowsPlatform.h"
- #endif
- 
-+#include "StealthCanvasTextMetrics.h"  // STEALTH-HOOK(fingerprint/canvas/text-metrics)
-+
- // windows.h (included by chromium code) defines this, in its infinite wisdom
- #undef DrawText
- 
-@@ -2671,7 +2673,7 @@ already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(
+@@ -2671,7 +2671,7 @@ already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(
      nsICanvasRenderingContextInternal* srcCanvas = canvas->GetCurrentContext();
      if (srcCanvas) {
        // This might not be an Azure canvas!
@@ -20,7 +11,7 @@ index 2f28cb5686188778c4f836a2a4ac942d7494b1d2..db87eba36c2a601dd8f8bdb642ff8213
        if (!srcSurf) {
          aError.ThrowInvalidStateError(
              "CanvasRenderingContext2D.createPattern() failed to snapshot source"
-@@ -2713,7 +2715,7 @@ already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(
+@@ -2713,7 +2713,7 @@ already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(
      nsICanvasRenderingContextInternal* srcCanvas =
          offscreenCanvas->GetContext();
      if (srcCanvas) {
@@ -29,14 +20,6 @@ index 2f28cb5686188778c4f836a2a4ac942d7494b1d2..db87eba36c2a601dd8f8bdb642ff8213
        if (!srcSurf) {
          aError.ThrowInvalidStateError(
              "Passed-in canvas failed to create snapshot");
-@@ -5405,6 +5407,7 @@ UniquePtr<TextMetrics> CanvasRenderingContext2D::DrawOrMeasureText(
-         -processor.mBoundingBox.Y() - baselineAnchor;
-     double actualBoundingBoxDescent =
-         processor.mBoundingBox.YMost() + baselineAnchor;
-+    if (auto m = StealthHostIndepTextMetrics(font, fontOrientation, state.textBaseline, totalWidth, {actualBoundingBoxLeft, actualBoundingBoxRight, actualBoundingBoxAscent, actualBoundingBoxDescent})) return m;  // STEALTH-HOOK(fingerprint/canvas/text-metrics)
-     return MakeUnique<TextMetrics>(
-         totalWidth, actualBoundingBoxLeft, actualBoundingBoxRight,
-         fontMetrics.maxAscent - baselineAnchor,   // fontBBAscent
 diff --git a/dom/canvas/gtest/moz.build b/dom/canvas/gtest/moz.build
 index e1fd0c7e9f8d4e9d0f7b8e6c430ce5b8a4679e5a..9c90b6fa7791ac30f5c860553da2b85563bb1cd3 100644
 --- a/dom/canvas/gtest/moz.build

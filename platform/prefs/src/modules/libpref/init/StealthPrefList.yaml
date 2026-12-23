@@ -582,21 +582,6 @@
 # rather than one per table, because the binary already parses this text.
 # Empty means "use the file", which is what keeps a browser launched without
 # that package rendering with fonts instead of none.
-# The CSS generic families, as "generic|lang|family" records separated by
-# NEWLINES: generic is one of serif/sans-serif/monospace/cursive, lang is a
-# Gecko langgroup ("x-math", "ja", "ko", "zh-CN", "zh-TW") or empty for the
-# default, and family is the Windows face that answers.
-#
-# It was a table compiled into gfxPlatformFontList.cpp - about ten rows, a
-# finite and perfectly known domain, and therefore exactly the kind of value
-# that belongs where every other declared surface lives rather than in C++
-# where changing it costs a browser rebuild. Empty keeps the compiled table,
-# which stays as the floor for a browser launched without the core.
-- name: zoom.stealth.fonts.generics
-  type: DataMutexString
-  value: ""
-  mirror: always
-
 - name: zoom.stealth.fonts.manifest
   type: DataMutexString
   value: ""

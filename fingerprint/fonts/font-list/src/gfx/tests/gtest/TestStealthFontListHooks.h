@@ -20,7 +20,12 @@
 
 #include "gtest/gtest.h"
 
+#include "SharedFontList-impl.h"
 #include "StealthFontListHooks.h"
+#include "gfxFont.h"
+#include "gfxFontEntry.h"
+#include "gfxPlatform.h"
+#include "gfxPlatformFontList.h"
 #include "nsString.h"
 #include "nsTArray.h"
 
@@ -39,6 +44,35 @@ TEST(StealthFontListHooks, PublishCharacterMap)
   EXPECT_FALSE(StealthPublishCharacterMapCore(false, true, false, true));
   // Neither Mozilla's term nor data: nothing.
   EXPECT_FALSE(StealthPublishCharacterMapCore(false, true, false, false));
+}
+
+// A face of the bundle is a font installed on the machine, as for retail on
+// Windows: not the data font of an @font-face rule, whatever bytes it is made
+// from. Its variations are still found.
+TEST(StealthFontListHooks, ABundleFaceIsAnInstalledFont)
+{
+  gfxPlatform::GetPlatform();
+  gfxPlatformFontList* list = gfxPlatformFontList::PlatformFontList();
+  ASSERT_TRUE(list);
+  auto entryOf = [list](const nsCString& aName) -> gfxFontEntry* {
+    FontFamily family = list->FindFamily(nullptr, aName);
+    if (!family.mShared) {
+      return nullptr;
+    }
+    gfxFontStyle style;
+    mozilla::fontlist::Face* face =
+        family.mShared->FindFaceForStyle(list->SharedFontList(), style);
+    return face ? list->GetOrCreateFontEntry(face, family.mShared) : nullptr;
+  };
+
+  gfxFontEntry* plain = entryOf("Consolas"_ns);
+  ASSERT_TRUE(plain);
+  EXPECT_FALSE(plain->IsUserFont());
+
+  gfxFontEntry* variable = entryOf("Bahnschrift"_ns);
+  ASSERT_TRUE(variable);
+  EXPECT_FALSE(variable->IsUserFont());
+  EXPECT_TRUE(variable->HasVariations());
 }
 
 TEST(StealthFontListHooks, NoFontsFound)

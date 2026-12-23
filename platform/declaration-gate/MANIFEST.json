@@ -28,7 +28,7 @@
   "gfx/2d/StealthRefuse.h": "554b107d9b9b1ba184f022b40ae84408dcb76c37cf46cb2c6da4e6510fbfc710",
   "gfx/thebes/StealthCoreOwnedDisplay.cpp": "e67e17aeb629092676e3cae97bc36398306bd6382fef0fd7244f0983cd1f8d54",
   "gfx/thebes/StealthCoreOwnedDisplay.h": "14d8d089b5434d4db94dc4f1ba9deb8f20d6ce720fc40e44ec343506ea1e9f48",
-  "gfx/thebes/StealthDeclarationGate.cpp": "51e40a29092a3aae85218bf4bda1e2541922c6f626f51de305eef1ffc066ed3a",
+  "gfx/thebes/StealthDeclarationGate.cpp": "4fdf31a9f27c3d90e268b24a7d6da8d77029d3144d05941d5da740b75972e024",
   "gfx/thebes/StealthDeclarationGate.h": "46f738f7a7546d073dec5eea82e8e7d7fb0afea012e0a35e038f9347de0773c8",
   "gfx/thebes/StealthDeclarationGate.mozbuild": "f8a17da11be10c7b84d629812539f070b9d2487391e979a1c3ac3eb01b8c23c3",
   "gfx/thebes/StealthDeclaredPopup.h": "f2a8e9ea8812b4df6a6dcc8bb21320d4297bf8da67dd72238d676e7162075586",
