@@ -727,6 +727,14 @@ def _test_marks(text: str) -> dict:
     return found
 
 
+class RoundsUnreadable(ValueError):
+    """The wrapper checkout does not hold what says which tests its rounds run; `failure` is what to print."""
+
+    def __init__(self, failure: Failure):
+        super().__init__(failure.what)
+        self.failure = failure
+
+
 class _WrapperRounds:
     """What the rounds of a wrapper checkout run: the rows of ci/required-suites.json (files and nodes, with their marker expression)
     and the command lines of its workflows. ValueError when the checkout holds neither: nothing can then be judged."""
@@ -735,7 +743,8 @@ class _WrapperRounds:
         self.wrapper = Path(wrapper)
         workflows = sorted((self.wrapper / ".github" / "workflows").glob("*.yml"))
         if not (self.wrapper / ROWS_FILE).is_file() or not workflows:
-            raise ValueError("the wrapper checkout %s has no %s or no .github/workflows: what its rounds run cannot be read" % (wrapper, ROWS_FILE))
+            raise RoundsUnreadable(fail("wrapper-refs", "the wrapper checkout %s has no %s or no .github/workflows: what its rounds run cannot be read" % (wrapper, ROWS_FILE),
+                                        "check out ci/ and .github/workflows/ of the wrapper too (the job wrapper-refs of the candidate)", D_HOOK04))
         self.rows = json.loads((self.wrapper / ROWS_FILE).read_text(encoding="utf-8"))
         self.lines, self.series_lines = [], []
         for wf in workflows:
@@ -793,7 +802,7 @@ def _not_run(where: str, ref: str) -> Failure:
 def wrapper_ref_problems(root: Path, wrapper: Path) -> tuple:
     """(number of wrapper: references, [Failure]): every one that does not resolve in the wrapper checkout (the file is missing, or does
     not define the test), every one no round of the wrapper runs, the same for the bare test names of a FEATURE.md (which may also be a
-    test of the series), and every HOOKS.json that cannot be read. ValueError when the rounds of the wrapper cannot be read."""
+    test of the series), and every HOOKS.json that cannot be read. RoundsUnreadable when the rounds of the wrapper cannot be read."""
     refs, found = wrapper_refs(root)
     wrapper, rounds = Path(wrapper), _WrapperRounds(wrapper, root)
     for where, ref in refs:
@@ -852,8 +861,8 @@ def main(argv: list | None = None) -> int:
         return CANNOT_RUN
     try:
         count, found = wrapper_ref_problems(a.root, a.wrapper)
-    except ValueError as exc:
-        print(fail(command, str(exc), "check out ci/ and .github/workflows/ of the wrapper too (the job wrapper-refs of the candidate)", D_HOOK04))
+    except RoundsUnreadable as exc:
+        print(exc.failure)
         return CANNOT_RUN
     for problem in found:
         print(problem)
