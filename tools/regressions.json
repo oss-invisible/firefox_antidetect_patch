@@ -2122,5 +2122,16 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#140",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tools/tests/test_a_header_of_ours_another_header_includes_is_exported.py::test_a_header_of_ours_included_by_an_exported_header_and_not_exported_is_named",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "an exported header included a header of ours that was not exported: check was green and the build of the engine stopped an hour in",
+  "fix": "oss-invisible/firefox_antidetect_patch@d6fa89d94a49b16d00ed3ffd5ff3e4f776781649",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
  }
 ]
