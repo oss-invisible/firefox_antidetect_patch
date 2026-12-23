@@ -1010,10 +1010,16 @@ WRAPPER_BAD = (
 )
 
 
+ROUND_FILES = {
+    "ci/required-suites.json": "[]\n",
+    ".github/workflows/tests.yml": "      - run: python -m pytest tests/ -q\n      - run: python scripts/gate.py\n",
+}
+
+
 def fake_wrapper(tmp_path, files=None):
     wrapper = tmp_path / "wrapper"
     wrapper.mkdir(parents=True, exist_ok=True)
-    for path, text in (WRAPPER_FILES if files is None else files).items():
+    for path, text in {**ROUND_FILES, **(WRAPPER_FILES if files is None else files)}.items():
         (wrapper / path).parent.mkdir(parents=True, exist_ok=True)
         (wrapper / path).write_text(text, encoding="utf-8", newline="\n")
     return wrapper
@@ -1107,28 +1113,98 @@ def test_the_wrapper_references_command_runs_as_a_script(tmp_path):
     assert run.returncode == 1 and "does not define test_gone" in run.stdout
 
 
+def feature_series(tmp_path, test_line, hooks=()):
+    root = series_listing(tmp_path, list(hooks or ["wrapper:tests/test_a.py::test_plain"]))
+    (root / FOLDER / "FEATURE.md").write_text("# x\n\nTest: %s\n" % test_line, encoding="utf-8", newline="\n")
+    return root
+
+
+@pytest.mark.parametrize("line,why", [
+    ("wrapper:tests/test_a.py::test_plain, wrapper:tests/test_a.py::test_gone", "does not define test_gone"),
+    ("wrapper:tests/test_gone.py (the file)", "is not a file of the wrapper checkout"),
+    ("wrapper e2e test_that_nobody_wrote", "neither the wrapper nor the series has a test"),
+])
+def test_a_test_a_feature_names_that_the_wrapper_does_not_have_is_red(tmp_path, capsys, line, why):
+    wrapper, root = fake_wrapper(tmp_path), feature_series(tmp_path / "s", line)
+    assert hl.main(["wrapper-refs", "--wrapper", str(wrapper), "--root", str(root)]) == 1
+    out = capsys.readouterr().out
+    assert out.count("FAIL ") == 1 and why in out and "%s/FEATURE.md" % FOLDER in out
+
+
+NOT_RUN = ("import pytest\n\n\n@pytest.mark.e2e\ndef test_browser():\n    pass\n\n\n"
+           "@pytest.mark.slow\ndef test_build():\n    pass\n")
+
+
+@pytest.mark.parametrize("hooks,line,named", [
+    (["wrapper:tests/test_b.py::test_browser"], "none", "HOOKS.json"),
+    ((), "wrapper:tests/test_b.py::test_browser", "FEATURE.md"),
+    ((), "wrapper e2e test_build", "FEATURE.md"),
+])
+def test_a_named_test_that_no_round_of_the_wrapper_runs_is_red_and_green_once_a_round_takes_it(tmp_path, capsys, hooks, line, named):
+    wrapper = fake_wrapper(tmp_path, {**WRAPPER_FILES, "tests/test_b.py": NOT_RUN})
+    root = feature_series(tmp_path / "s", line, hooks)
+    command = ["wrapper-refs", "--wrapper", str(wrapper), "--root", str(root)]
+    assert hl.main(command) == 1
+    out = capsys.readouterr().out
+    assert out.count("FAIL ") == 1 and "no round of the wrapper runs" in out and named in out
+    # a row whose marker does not select the test is not a round that runs it
+    rows = wrapper / "ci" / "required-suites.json"
+    rows.write_text(json.dumps([{"id": "r", "tests": ["tests/test_b.py"], "marker": "unit"}]), encoding="utf-8")
+    assert hl.main(command) == 1
+    rows.write_text(json.dumps([{"id": "r", "tests": ["tests/test_b.py"], "marker": "e2e or slow"}]), encoding="utf-8")
+    capsys.readouterr()
+    assert hl.main(command) == 0, capsys.readouterr().out
+
+
+def test_a_workflow_line_that_runs_nothing_does_not_count_as_a_round(tmp_path, capsys):
+    idle = "    paths:\n      - tests/test_b.py\n      # python -m pytest tests/test_b.py\n      - run: pytest tests/ --ignore=tests/test_b.py\n"
+    wrapper = fake_wrapper(tmp_path, {**WRAPPER_FILES, "tests/test_b.py": NOT_RUN, ".github/workflows/tests.yml": idle})
+    root = feature_series(tmp_path / "s", "wrapper:tests/test_b.py::test_browser", ["wrapper:scripts/gate.py::case:clean"])
+    command = ["wrapper-refs", "--wrapper", str(wrapper), "--root", str(root)]
+    (wrapper / ".github" / "workflows" / "g.yml").write_text("      - run: python scripts/gate.py\n", encoding="utf-8")
+    assert hl.main(command) == 1
+    (wrapper / ".github" / "workflows" / "e2e.yml").write_text("      - run: python -m pytest tests/test_b.py -m e2e\n", encoding="utf-8")
+    capsys.readouterr()
+    assert hl.main(command) == 0, capsys.readouterr().out
+
+
+def test_the_wrapper_references_command_cannot_judge_a_checkout_without_its_rounds(tmp_path, capsys):
+    wrapper, root = fake_wrapper(tmp_path), series_listing(tmp_path, list(WRAPPER_GOOD))
+    (wrapper / "ci" / "required-suites.json").unlink()
+    assert hl.main(["wrapper-refs", "--wrapper", str(wrapper), "--root", str(root)]) == hl.CANNOT_RUN
+    assert "what its rounds run cannot be read" in capsys.readouterr().out
+
+
 def real_wrapper_references():
-    return sorted({e["test"] for f in hl.folders(engine.ROOT) for e in hl.load(engine.ROOT, f) or [] if str(e.get("test", "")).startswith("wrapper:")})
+    return sorted({ref for _where, ref in hl.wrapper_refs(engine.ROOT)[0]})
 
 
 def wrapper_tree_of(tmp_path, refs):
-    """A wrapper tree that holds exactly what the references name: one file per path, a def per test (a class around a `Class::test`)."""
-    files = {}
+    """A wrapper tree that holds exactly what the series names, and runs it: one file per path, a def per test (a class around a
+    `Class::test`), the bare names of the Test lines in one file, the whole unit run and a command per script."""
+    files, commands = {}, ["python -m pytest tests/ -q"]
     for ref in refs:
         path, _, name = ref[len("wrapper:"):].partition("::")
         label, colon, bare = name.partition(":")
-        if colon and label in ("invariant", "case"):
+        if not name:
+            piece = ""
+        elif colon and label in ("invariant", "case"):
             piece = "# %s %s\n" % (label, bare)
         else:
             *classes, function = name.partition("[")[0].split("::")
             piece = ("class %s:\n    def %s(self):\n        pass\n" % (classes[0], function)) if classes else "def %s():\n    pass\n" % function
         files[path] = files.get(path, "") + piece
+        if path.startswith("scripts/"):
+            commands.append("python %s" % path)
+    files["tests/test_bare_names.py"] = "".join("def %s():\n    pass\n" % name for name in sorted({n for _w, n in hl.bare_test_names(engine.ROOT)}))
+    files[".github/workflows/tests.yml"] = "".join("      - run: %s\n" % c for c in commands)
     return fake_wrapper(tmp_path, files)
 
 
 def test_every_wrapper_reference_of_the_real_series_resolves_in_a_wrapper_that_has_them_and_one_removed_is_red(tmp_path, capsys):
     refs = real_wrapper_references()
     assert len(refs) > 50, "the series names the wrapper tests it relies on"
+    assert any(where.endswith("FEATURE.md") for where, _ref in hl.wrapper_refs(engine.ROOT)[0]), "the FEATURE.md files are read too"
     wrapper = wrapper_tree_of(tmp_path, refs)
     assert hl.main(["wrapper-refs", "--wrapper", str(wrapper)]) == 0, capsys.readouterr().out
     victim = next(r for r in refs if "[" not in r and "::invariant:" not in r and "::case:" not in r)

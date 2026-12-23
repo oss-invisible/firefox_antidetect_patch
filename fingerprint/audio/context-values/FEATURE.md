@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: zoom.stealth.audio.max_channel_count, zoom.stealth.audio.output_latency_ms
-Test: gtest:StealthAudioOutput.TheOutputDeviceHasTheDeclaredChannels, gtest:StealthAudioOutput.AStartedStreamHasTheDeclaredLatency, gtest:StealthAudioOutput.AMachineWithoutADeviceHasTheDeclaredLatency; from a page, wrapper:tests/test_audio_context_values_are_declared_e2e.py::test_output_latency_and_max_channel_count_are_the_declared_ones
+Test: gtest:StealthAudioOutput.TheOutputDeviceHasTheDeclaredChannels, gtest:StealthAudioOutput.AStartedStreamHasTheDeclaredLatency, gtest:StealthAudioOutput.AMachineWithoutADeviceHasTheDeclaredLatency; from a page, wrapper:tests/test_audio_context_values_are_declared_e2e.py::test_the_audio_context_answers_the_declared_latency_and_channel_count
 
 ## What it does
 

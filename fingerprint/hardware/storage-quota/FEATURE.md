@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: zoom.stealth.storage.quota_mb
-Test: gtest:StealthQuotaEstimate.OriginScopeReportsThePrefInBytes, gtest:StealthQuotaEstimate.GroupScopeKeepsMozillasLimit, gtest:StealthQuotaEstimate.UnsetPrefChangesNeitherScope (the pure function); wrapper:tests/test_storage_estimate_quota_is_declared_e2e.py::test_storage_estimate_quota_is_the_declared_quota (the wiring)
+Test: gtest:StealthQuotaEstimate.OriginScopeReportsThePrefInBytes, gtest:StealthQuotaEstimate.GroupScopeKeepsMozillasLimit, gtest:StealthQuotaEstimate.UnsetPrefChangesNeitherScope (the pure function); wrapper:tests/test_hardware_values_are_declared_e2e.py::test_the_storage_quota_is_the_declared_megabytes (the wiring)
 
 ## What it does
 
