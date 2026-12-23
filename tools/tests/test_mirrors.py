@@ -351,3 +351,30 @@ def test_check_reads_the_markers_of_the_series(monkeypatch, capsys):
 def test_every_marker_of_the_series_has_a_row():
     import engine
     assert mirrors.unledgered(mirrors.ROOT, engine.series_folders()) == []
+
+
+CONSTRUCTOR = """Win::Win(int aA, int aB)
+    : mA(aA),
+      mB(std::max(aB, 0)) {
+  Start();
+}
+
+void Win::Run(int aA) const {
+  Start();
+}
+
+Win::Kind Win::Of(int aA) {
+  return Kind::None;
+}
+"""
+
+
+@pytest.mark.parametrize("function,lines", [("Win::Win(", "1-5"), ("void Win::Run(", "7-9"), ("Win::Kind Win::Of(", "11-13")])
+def test_a_constructor_is_found_past_its_initializer_list(function, lines):
+    rows = mirrors.accept(pb.MemTree({MOZ: CONSTRUCTOR}), [_row({"function": function, "from": None, "to": None})])
+    assert rows[0]["lines_at_tag"] == lines
+
+
+def test_a_qualified_name_after_a_call_is_not_an_initializer_list():
+    text = "int x = Win::Run(1)\n    ::kValue + sizeof(int) {\n};\n"
+    assert mirrors.find_region(MOZ, text, {"function": "int x = Win::Run(", "from": None, "to": None}).what
