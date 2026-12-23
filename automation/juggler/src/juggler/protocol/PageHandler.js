@@ -157,9 +157,6 @@ function mapQuad(transform, viewport, quad) {
   };
 }
 
-// Marks, in the queue of events that wait behind a commit, a commit that waits behind it.
-const COMMIT_BEHIND = Symbol('commit behind');
-
 class WorkerHandler {
   // `contentChannel.connect(workerId)` reaches the root that holds the worker: the mux learns it from the
   // `pageWorkerCreated` that announced the worker, and `register(workerId, ...)` is the fan-in from every root.
@@ -256,7 +253,6 @@ export class PageHandler {
     // Announced and not detached yet: a frame is announced once, whoever tells (the parent's FrameLifecycle,
     // or the content process, which still does).
     this._liveFrameIds = new Set();
-    this._eventsAfterName = new Map();            // frameId -> [[protocolEventName, payload]]: a frame whose commit waits for its name
     this._heldBackFrames = new Map();             // frameId -> {frameId, parentFrameId}, attached while their parent navigates
     this._parentOfFrame = new Map();              // frameId -> parentFrameId, for the frames announced
     // What belongs to a frame the client does not know yet, in the order it came: its network events and its
@@ -576,29 +572,6 @@ export class PageHandler {
   // An event of a frame leaves once the client knows the frame; until then it waits, in the order it came.
   // Without a frame it leaves at once.
   _emitFrameKeyed(protocolEventName, payload, frameId) {
-    // The commit of this frame waits for the name of its <iframe>: what comes after the commit waits behind it.
-    const afterName = this._eventsAfterName.get(frameId);
-    if (afterName) {
-      afterName.push([protocolEventName, payload]);
-      return;
-    }
-    // An event of this frame is already held behind the commit of a frame below it (its `load`): what the frame says
-    // after it waits there too, in order.
-    const holder = this._nameQueueHolding(frameId);
-    if (holder) {
-      holder.push([protocolEventName, payload, frameId]);
-      return;
-    }
-    // The end of the load of a frame is told after the commit of every frame below it: the client reads the frames
-    // when `load` comes, and the commit of a frame in another process is told when the name of its <iframe> has been
-    // asked of the embedder, which is the process that says this `load`.
-    if (protocolEventName === 'Page.eventFired' && payload && (payload.name === 'load' || payload.name === 'DOMContentLoaded')) {
-      const below = this._frameWaitingForNameBelow(frameId);
-      if (below !== undefined) {
-        this._eventsAfterName.get(below).push([protocolEventName, payload, frameId]);
-        return;
-      }
-    }
     // The `load` of a frame waits for what the processes below it have already said (`_holdLoadBehindBarrier`): the
     // frames below it in other processes are relayed by those processes, the `load` by this frame's, and the channels
     // are not ordered. What the frame says after its `load` waits behind it, in order.
@@ -631,26 +604,6 @@ export class PageHandler {
       return;
     }
     queue.push({protocolEventName, payload});
-  }
-
-  // The queue behind a commit that waits for a name, if it holds an event of `frameId` (a frame above that commit).
-  _nameQueueHolding(frameId) {
-    for (const queue of this._eventsAfterName.values()) {
-      if (queue.some(event => event[2] === frameId))
-        return queue;
-    }
-    return undefined;
-  }
-
-  // A frame below `frameId` whose commit waits for the name of its <iframe>, if there is one.
-  _frameWaitingForNameBelow(frameId) {
-    for (const waiting of this._eventsAfterName.keys()) {
-      for (let parent = this._parentOfFrame.get(waiting); parent !== undefined; parent = this._parentOfFrame.get(parent)) {
-        if (parent === frameId)
-          return waiting;
-      }
-    }
-    return undefined;
   }
 
   // frameId -> [[protocolEventName, payload]]: the `load` of a frame waiting for the processes below it, and what the
@@ -861,64 +814,29 @@ export class PageHandler {
   }
 
   _onNavigationCommitted(params) {
-    // Another commit of the frame is waiting for the name of its <iframe>: this one goes behind it, in order.
-    const waiting = this._eventsAfterName.get(params.frameId);
-    if (waiting) {
-      waiting.push([COMMIT_BEHIND, params]);
-      return;
-    }
-    if (this._needsTheNameFromTheEmbedder(params)) {
-      this._commitWithTheNameFromTheEmbedder(params);
+    const name = this._nameFromTheEmbedder(params.frameId, params.name);
+    if (name) {
+      // The registry keeps the name the client is told: the frame says it again when its page comes back from the
+      // back-forward cache (_reannounceAfterRestore), and the process of the frame cannot say it.
+      this._frameNavigations.onCommitNamed(params.frameId, params.navigationId, params.url, name);
+      this._commitNow({...params, name});
       return;
     }
     this._commitNow(params);
   }
 
   // The name of a frame is the name, else the id, of its <iframe> element, which exists only in the process of the
-  // embedder: a frame that is the root of its own process cannot say it.
-  _needsTheNameFromTheEmbedder({frameId, name}) {
+  // embedder: a frame that is the root of its own process cannot say it. The embedder says it when the frame attaches
+  // and whenever it changes (PageAgent._watchFrameName), to the parent's actor, before it asks for the frame's load: the
+  // parent has the name when the frame's process says its first commit (PageTarget.nameSaidByTheEmbedder).
+  // Returns '' when the frame says its own name, or when nobody said one.
+  _nameFromTheEmbedder(frameId, name) {
     if (name || typeof frameId !== 'string' || !frameId.startsWith('subframe-'))
-      return false;
+      return '';
     const browsingContext = this._pageTarget?.frameIdToBrowsingContext?.(frameId);
-    return !!browsingContext && this._contentChannel.frameRootOf(browsingContext) === browsingContext.id;
-  }
-
-  _commitWithTheNameFromTheEmbedder(params) {
-    const frameId = params.frameId;
-    const queue = [];
-    this._eventsAfterName.set(frameId, queue);
-    this._contentPage.send('frameName', {childFrameId: frameId})
-        .then(answer => answer.name, () => '')
-        .then(name => {
-          this._eventsAfterName.delete(frameId);
-          try {
-            // The registry keeps the name the client is told: the frame says it again when its page comes back from
-            // the back-forward cache (_reannounceAfterRestore), and the process of the frame cannot say it.
-            this._frameNavigations.onCommitNamed(frameId, params.navigationId, params.url, name);
-            this._commitNow(name ? {...params, name} : params);
-          } finally {
-            this._flushAfterName(frameId, queue);
-          }
-        });
-  }
-
-  // What waited behind a commit, in order. A commit among it may wait for a name of its own: what is left of the queue
-  // then goes behind it.
-  _flushAfterName(frameId, queue) {
-    for (let i = 0; i < queue.length; i++) {
-      const [protocolEventName, payload, owner] = queue[i];
-      if (protocolEventName !== COMMIT_BEHIND) {
-        // An event of a frame above this one (its `load`, held behind this commit) goes out as that frame's.
-        this._emitFrameKeyed(protocolEventName, payload, owner === undefined ? frameId : owner);
-        continue;
-      }
-      this._onNavigationCommitted(payload);
-      const again = this._eventsAfterName.get(frameId);
-      if (again) {
-        again.push(...queue.slice(i + 1));
-        return;
-      }
-    }
+    if (!browsingContext || this._contentChannel.frameRootOf(browsingContext) !== browsingContext.id)
+      return '';
+    return this._pageTarget.nameSaidByTheEmbedder(browsingContext.id);
   }
 
   _commitNow(params) {
@@ -1027,7 +945,8 @@ export class PageHandler {
       const document = this._frameNavigations.lastDocument(below.frameId);
       if (document) {
         this._emitFrameKeyed('Page.navigationCommitted',
-            {frameId: below.frameId, navigationId: document.navigationId, url: document.url, name: document.name}, below.frameId);
+            {frameId: below.frameId, navigationId: document.navigationId, url: document.url,
+             name: this._nameFromTheEmbedder(below.frameId) || document.name}, below.frameId);
       }
     }
   }
@@ -1039,11 +958,9 @@ export class PageHandler {
   // (_onNavigationCommitted).
   _onFrameSeenByTheParent(frame) {
     const parent = frame.parentFrameId;
-    // The parent's navigation is in flight, or committed but not told yet (the commit of a frame in another process
-    // waits for the name of its <iframe>), or the parent itself is held back.
+    // The parent's navigation is in flight, or the parent itself is held back.
     if (parent !== undefined &&
-        (this._frameNavigations.pendingNavigationId(parent) !== undefined || this._eventsAfterName.has(parent) ||
-         this._heldBackFrames.has(parent))) {
+        (this._frameNavigations.pendingNavigationId(parent) !== undefined || this._heldBackFrames.has(parent))) {
       this._heldBackFrames.set(frame.frameId, frame);
       return;
     }

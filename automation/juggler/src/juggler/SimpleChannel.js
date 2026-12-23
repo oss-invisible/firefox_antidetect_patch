@@ -9,6 +9,8 @@
 var SIMPLE_CHANNEL_MESSAGE_NAME = 'juggler:simplechannel';
 // What a document restored from the back-forward cache sends to its parent actor (JugglerFrameChild).
 var SIMPLE_CHANNEL_BECAME_CURRENT_MESSAGE_NAME = 'juggler:became-current';
+// The messages a content process says beside the channel: the parent's actor answers them itself.
+var SIMPLE_CHANNEL_BESIDE_MESSAGE_NAMES = new Set([SIMPLE_CHANNEL_BECAME_CURRENT_MESSAGE_NAME, 'juggler:frame-name']);
 // How many channel ends this load of the file has made: one part of each end's
 // identity (see `_uid`).
 var SIMPLE_CHANNEL_INSTANCES = 0;
@@ -61,18 +63,32 @@ var SimpleChannel = class SimpleChannel {
     this._connectedToUID = undefined;
   }
 
+  // A message of its own, outside the channel: it reaches the parent's actor without waiting for the channel to be
+  // ready, in the order this process sends to the parent. Before the first actor it is kept for it.
+  sendBesideTheChannel(name, data) {
+    if (this._actor)
+      this._actor.sendAsyncMessage(name, data);
+    else
+      (this._keptForTheActor ||= []).push([name, data]);
+  }
+
   bindToActor(actor) {
     this.resetTransport();
+    this._actor = actor;
+    for (const [name, data] of this._keptForTheActor || [])
+      actor.sendAsyncMessage(name, data);
+    this._keptForTheActor = null;
     this._name = actor.actorName;
     simpleChannelTrace('channel', 'bindToActor', {name: this._name, uid: this._uid});
     const oldReceiveMessage = actor.receiveMessage;
     actor.receiveMessage = message => {
-      // A restored document asking to be bound again (JugglerFrameChild, on its pageshow) is the actor's to answer
-      // (JugglerFrameParent.receiveMessage), whether this channel is bound to the actor or not. A root whose parent
+      // A message said beside the channel is the actor's to answer (JugglerFrameParent.receiveMessage), whether
+      // this channel is bound to the actor or not: the name of an <iframe>, and a restored document asking to
+      // be bound again (JugglerFrameChild, on its pageshow). A root whose parent
       // frame is in another process keeps its actor bound through its stay in the cache (no other document takes
       // its place, as it does for the top), so the request came to this end, which took it for a channel message
       // and the root was never bound again.
-      if (message.name === SIMPLE_CHANNEL_BECAME_CURRENT_MESSAGE_NAME)
+      if (SIMPLE_CHANNEL_BESIDE_MESSAGE_NAMES.has(message.name))
         return oldReceiveMessage.call(actor, message);
       return this._onMessage(message.data);
     };
@@ -84,6 +100,7 @@ var SimpleChannel = class SimpleChannel {
 
   resetTransport() {
     simpleChannelTrace('channel', 'resetTransport', {name: this._name, uid: this._uid, wasReady: this._ready});
+    this._actor = null;
     this.transport.dispose();
     this.transport = {
       sendMessage: null,
