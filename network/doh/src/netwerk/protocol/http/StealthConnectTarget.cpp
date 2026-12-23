@@ -627,8 +627,8 @@ void StealthConnectFinish(nsHttpConnectionInfo* aCi, nsresult aStatus, const std
   // A lookup with no answer on a road that tells the proxy the name: the answer was never to be sent (OnLookupComplete leaves it out), so the
   // transactions go on and the CONNECT names the origin, as the retail's does with no lookup. The connection info is settled with an empty
   // literal before any transaction is resumed: a resumed transaction reaches StealthConnectTargetPending again and finds it settled, so it is
-  // not held a second time. A road that sends an address has nothing to send and closes them. A speculative connection is held only on a road that
-  // sends an address (StealthConnectHoldSpeculation), so it is given the error.
+  // not held a second time. A road that sends an address has nothing to send and closes them. A speculative connection is given the same answer as
+  // the transactions.
   nsresult forTransactions = aStatus;
   if (NS_FAILED(aStatus) && aCi->StealthConnectLiteralOf().mState != StealthConnectState::kDone &&
       StealthRouteOfConnection(aCi).mNameToProxy) {
@@ -638,7 +638,7 @@ void StealthConnectFinish(nsHttpConnectionInfo* aCi, nsresult aStatus, const std
   // In the order they reached the guard, the transactions and the speculative connections alike.
   for (const StealthConnectHeld& one : held) {
     if (!one.mTransaction) {
-      one.mSpeculative(aStatus);
+      one.mSpeculative(forTransactions);
       continue;
     }
     if (NS_FAILED(forTransactions)) {
@@ -674,8 +674,8 @@ void StealthConnectCarryLiteral(const nsHttpConnectionInfo* aFrom, nsHttpConnect
 // pending queue of its entry stays there and the queue is processed (a cancelled one is out of it); a lookup that failed on a road that
 // sends an address cancels it with the error, which closes it and takes it out of the queue. One that the manager holds nowhere (mOutOfQueue)
 // is given to the manager again, or closed with the error. On a road that tells the proxy the name a lookup with no answer goes on as one
-// that answered, and the CONNECT names the origin (StealthConnectFinish). The speculative connections held on a road that sends an address are
-// given the error.
+// that answered, and the CONNECT names the origin (StealthConnectFinish). The speculative connections are given the same answer as the
+// transactions.
 static void FinishForManager(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi, nsresult aStatus) {
   RefPtr<nsHttpConnectionMgr> mgr(aMgr);
   nsTArray<ARefBase*> outOfQueue;
@@ -796,12 +796,6 @@ bool StealthConnectHoldSpeculation(nsHttpConnectionInfo* aCi, uint32_t aCaps, st
   if (aCi->GetIsTrrServiceChannel()) {
     // The DoH server is not resolved by DoH: its literal is the pref, or nothing, with no lookup.
     StealthConnectSettleTrrServer(aCi);
-    return false;
-  }
-  // On a road that tells the proxy the name a speculative connection (a preconnect, the fallback connection of HTTP/3) is not held: the
-  // answer of the lookup is not used there (OnLookupComplete leaves it out), so there is nothing to wait for, and its CONNECT names the origin
-  // as the retail's does with no lookup. A transaction on this road is held for the lookup, as the page's DNS phase is served by it.
-  if (StealthRouteOfConnection(aCi).mNameToProxy) {
     return false;
   }
   target.mHeld.AppendElement(StealthConnectHeld{nullptr, std::move(aResume)});
@@ -1146,8 +1140,8 @@ bool StealthSpeculativeThroughProxy(nsIChannel* aChannel, nsIProxyInfo* aProxyIn
   // the connection manager for the record as StealthSpeculativeAsksForHTTPSRR says. The connection info has Happy Eyeballs where the request
   // that follows has it (StealthSpeculativeConnectionOfTheProxy): through the SOCKS5 proxy of the session, and nowhere else.
   // The guard at the head of DoSpeculativeConnectionInternal holds a speculative connection for the lookup of the address where the road
-  // sends an address (StealthConnectNeedsTarget: a tunnel of an HTTP or HTTPS proxy), and holds nothing where the road sends the name: the
-  // connection goes on at once and the proxy is told the name (StealthConnectHoldSpeculation). Through a SOCKS proxy on a road that accepts
+  // sends an address and where it sends the name (StealthConnectNeedsTarget, StealthConnectHoldSpeculation): the lookup is the DNS phase of
+  // the connection, as for a user at home. Through a SOCKS proxy on a road that accepts
   // addresses the socket transport of the connection does the lookup, as it does for the request: the speculative connection is a
   // DnsAndConnectSocket too (nsHttpConnectionMgr.cpp:3833), and its CheckProxyConfig (DnsAndConnectSocket.cpp:128-158, SOCKS at :133,
   // StealthSocksResolvesHost at :140) and SetupDnsFlags (:161, RESOLVE_IGNORE_SOCKS_DNS at :218) are the request's, so there is nothing to hold.
