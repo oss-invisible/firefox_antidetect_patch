@@ -219,10 +219,10 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 
 ## Every change
 
-1. In the source repository, on the source branch: the change, its test, the commit.
+1. In the source repository, on the source branch: the change, its test, the commit. Before the code is written, the questions of [port-10](decisions/port-10-the-shape-is-argued.md) are answered. A copy of Mozilla's code is declared in this commit ([mirror-01](decisions/mirror-01-copied-mozilla-glue.md)); a name removed or renamed is searched in the folder's `FEATURE.md`.
 2. Here, on the PC: `export`, which runs no test; the round of the pushed branch does, on GitHub ([series-01](decisions/series-01-export-is-the-only-writer.md)).
 3. `verify` (PC, it needs the source repository): it must say `identical`. On GitHub the job `rebuilds` of `checks.yml` proves the same. With `--closed <dest>=<dir>` for every closed directory it compares the whole tree; without one it says `identical` outside the closed directories and prints `<dest> not verified: no closed source given`.
-4. On the PC, after `export`: `hook-debt` drops the resolved debt; `shrink-budget` after logic moved (WRITE commands; their CHECK half is `check`, in the job `rules` of `checks.yml`) ([hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md)).
-5. A folder `export` made anew has no `FOLDER.json`: write it (`product`, or `defect` with its `upstream`). Fill the hand fields of the touched `HOOKS.json` and the `Test:` line of `FEATURE.md` ([hook-04](decisions/hook-04-one-test-per-hook.md)).
+4. On the PC, after `export`: `churn.py --write` for a new or moved hook ([port-07](decisions/port-07-quiet-anchors.md)); `hook-debt` drops the resolved debt; `shrink-budget` after logic moved (WRITE commands; their CHECK half is `check`, in the job `rules` of `checks.yml`) ([hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md)).
+5. A folder `export` made anew has no `FOLDER.json`: write it (`product`, or `defect` with its `upstream`). Fill the hand fields of the touched `HOOKS.json` (`red_on_old`: the run where its test is red without the hook) and the `Test:` line of `FEATURE.md` ([hook-04](decisions/hook-04-one-test-per-hook.md)). The port to the pinned next release runs dry on the pushed branch ([port-09](decisions/port-09-the-next-port-runs-dry.md)).
 6. `check`, right after the export, on the PC: the quick look, not a verdict and not a condition. The verdict is the job `gate` of `series.yml` on the pushed commit; its job `rules` of `checks.yml` runs `check` and `tools/tests`.
 7. Commit here with the same title as the source commit.
