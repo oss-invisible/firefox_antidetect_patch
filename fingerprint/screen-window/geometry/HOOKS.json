@@ -338,9 +338,9 @@
   "kind": "add",
   "form": "anchor",
   "line": "  if (StealthGtkHasDeclaredFrame(this)) mozilla::widget::StealthClampConstraintsToDeclaredMinimum(this, mSizeConstraints);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "",
-  "anchor": "",
-  "why": ""
+  "test": "wrapper:tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py::test_a_popup_is_opened_and_resized_no_smaller_than_the_minimum",
+  "anchor": "in SetSizeConstraints, once mSizeConstraints holds the constraints of the caller",
+  "why": "GTK has no system minimum for a window: the declared one is added to the constraints that Resize already applies"
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
@@ -494,7 +494,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"mozilla/widget/StealthDeclaredFrame.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": ""
+  "test": "wrapper:tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py::test_a_popup_is_opened_and_resized_no_smaller_than_the_minimum"
  },
  {
   "file": "widget/headless/HeadlessWidget.cpp",
@@ -502,9 +502,9 @@
   "kind": "add",
   "form": "anchor",
   "line": "  mozilla::widget::StealthClampToDeclaredClientMinimum(this, &aWidth, &aHeight);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "",
-  "anchor": "",
-  "why": ""
+  "test": "wrapper:tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py::test_a_popup_is_opened_and_resized_no_smaller_than_the_minimum",
+  "anchor": "ResizeInternal, on the requested size before it is stored",
+  "why": "a headless widget has no window system to clamp it, so the declared minimum is applied to the size asked"
  },
  {
   "file": "widget/moz.build",
@@ -650,20 +650,12 @@
  {
   "file": "widget/windows/nsWindow.cpp",
   "function": "void nsWindow::SetSizeConstraints(const SizeConstraints& aConstraints) {",
-  "kind": "rewrite",
-  "form": "unknown",
-  "line": "        NSToIntRound(mozilla::widget::StealthGetSystemMetrics(SM_CXMINTRACK) / scale);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "removed": "        NSToIntRound(::GetSystemMetrics(SM_CXMINTRACK) / scale);",
-  "test": ""
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
-  "function": "void nsWindow::SetSizeConstraints(const SizeConstraints& aConstraints) {",
-  "kind": "rewrite",
-  "form": "unknown",
-  "line": "        NSToIntRound(mozilla::widget::StealthGetSystemMetrics(SM_CYMINTRACK) / scale);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "removed": "        NSToIntRound(::GetSystemMetrics(SM_CYMINTRACK) / scale);",
-  "test": ""
+  "kind": "add",
+  "form": "anchor",
+  "line": "    mozilla::widget::StealthDeclaredMinimumConstraint(aConstraints.mMinSize, scale, c.mMinSize);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "gtest:StealthDeclaredFrameWin.TheSmallestWindowIsTheDeclaredMinimumTrackSize",
+  "anchor": "after the two std::max that raise c.mMinSize to SM_CXMINTRACK and SM_CYMINTRACK",
+  "why": "the constraints keep the host's minimum already folded in, so the declared minimum replaces it right after, with Mozilla's lines unchanged"
  },
  {
   "file": "widget/windows/nsWindow.cpp",
@@ -713,9 +705,9 @@
   "kind": "add",
   "form": "anchor",
   "line": "      mozilla::widget::StealthDeclaredMinimumTrackSize(*this, lParam);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "",
-  "anchor": "",
-  "why": ""
+  "test": "gtest:StealthDeclaredFrameWin.TheSmallestWindowIsTheDeclaredMinimumTrackSize",
+  "anchor": "case WM_GETMINMAXINFO, after Mozilla's handling of ptMaxTrackSize",
+  "why": "Windows fills MINMAXINFO with the host's minimum track size; the declared one is written where the window is asked for it"
  },
  {
   "file": "widget/windows/nsWindow.cpp",

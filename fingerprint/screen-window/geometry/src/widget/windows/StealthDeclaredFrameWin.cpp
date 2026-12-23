@@ -47,19 +47,16 @@ int StealthGetSystemMetricsForDpi(int aIndex, UINT aDpi) {
   return WinUtils::GetSystemMetricsForDpi(aIndex, aDpi);
 }
 
-int StealthGetSystemMetrics(int aIndex) {
+void StealthDeclaredMinimumConstraint(const DesktopIntSize& aAsked,
+                                      double aScale, DesktopIntSize& aMin) {
   const Maybe<gfx::StealthWindowFrame> frame = gfx::StealthDeclaredWindowFrame();
-  if (frame) {
-    switch (aIndex) {
-      case SM_CXMINTRACK:
-        return frame->mMinTrackWidth;
-      case SM_CYMINTRACK:
-        return frame->mMinTrackHeight;
-      default:
-        break;
-    }
+  if (!frame) {
+    return;
   }
-  return ::GetSystemMetrics(aIndex);
+  aMin.width = std::max(NSToIntRound(frame->mMinTrackWidth / aScale),
+                        aAsked.width);
+  aMin.height = std::max(NSToIntRound(frame->mMinTrackHeight / aScale),
+                         aAsked.height);
 }
 
 void StealthDeclaredMinimumTrackSize(nsIWidget& aWidget, LPARAM aLParam) {
