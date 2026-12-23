@@ -406,7 +406,7 @@
   "juggler/tests/simple_channel.test.mjs": "c8856fb596aadd19ba65cd06ccee0f30c5071aeeed182525d61824d4748c1373",
   "juggler/tests/stroke_events_are_born_where_the_plan_puts_them.test.mjs": "4b6ba8da2cea86cc9d62358c6911623a70bc457e8aab9ea6278d302da7943a41",
   "juggler/tests/the_bytes_reach_the_page_before_and_whatever_the_disk_does.test.mjs": "6e1bfaccc9ce20264769dd60d9df4b3d7ee4f14a6f0044f0d25d821aff306e58",
-  "juggler/tests/the_client_gets_nothing_before_cert_storage_has_read_the_security_state.test.mjs": "e19a18e5d71535dd01804f79e9199faf60a0bbe7afe7c25ca8030580b6a778fb",
+  "juggler/tests/the_client_gets_nothing_before_cert_storage_has_read_the_security_state.test.mjs": "f49acdf5e38bbd286a62b0b46a97bf218f2eaafb7ae32fa4272d541806600a03",
   "juggler/tests/the_context_list_matches_the_registry.test.mjs": "7bd2bc76a2eab380d48c115ebc286c3da623e64f830d7284478c8c7e5584e204",
   "juggler/tests/the_contexts_of_a_window_are_completed_by_its_notification_not_replaced.test.mjs": "8988f78dafbb3ca688f221229a8c76aa00cf8f86db3e80730c9a7e24e8db9b34",
   "juggler/tests/the_declared_minus_real_client_origin_is_zero_after_the_move_at_every_scale.test.mjs": "49a2c4b2e55431c0b80984aa043aba50bad8a5c3bcfb7176fcddf4071e6474d3",

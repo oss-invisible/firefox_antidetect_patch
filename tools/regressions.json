@@ -2030,5 +2030,27 @@
   "added": "2026-12-23",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51234792661",
   "red_kind": "test-on-base"
+ },
+ {
+  "test": "node:juggler/tests/the_security_state_is_handed_back_to_remote_settings_after_seven_days.test.mjs#eight days old: the bundle, then init(), once",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in the engine's JavaScript and the same on both systems",
+  "defect": "the engine kept the sync of the security state for the whole session, whatever the age of the data the core had put in the profile: cert_storage trusts the CRLite filters for ten days, so a session or a folder older than that had no revocation checking, and a profile where the core put nothing was never synced by Remote Settings",
+  "fix": "oss-invisible/firefox_antidetect_patch@50c67c7244449e775b5493283964c0ce82fc156a",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "node:juggler/tests/the_security_state_is_handed_back_to_remote_settings_after_seven_days.test.mjs#a core that put nothing gives the sync to Mozilla at once",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in the engine's JavaScript and the same on both systems",
+  "defect": "the engine kept the sync of the security state for the whole session, whatever the age of the data the core had put in the profile: cert_storage trusts the CRLite filters for ten days, so a session or a folder older than that had no revocation checking, and a profile where the core put nothing was never synced by Remote Settings",
+  "fix": "oss-invisible/firefox_antidetect_patch@50c67c7244449e775b5493283964c0ce82fc156a",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
  }
 ]

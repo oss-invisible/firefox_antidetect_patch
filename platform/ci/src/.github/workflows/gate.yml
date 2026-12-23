@@ -471,8 +471,8 @@ jobs:
         run: python engine-ci/platform/ci/src/scripts/ci/binary_series.py seal --dir art --github-output "$GITHUB_OUTPUT"
       # THE SECURITY STATE THE CORE DECLARES COMES FROM ITS FILES AND FROM NOWHERE ELSE, ON THIS BINARY. A retail Firefox syncs three collections of
       # the Remote Settings bucket security-state (the intermediate certificates, the CRLite filters and OneCRL) into <profile>/security_state/. The
-      # engine is a full Firefox, but RemoteSecuritySettings.init() creates none of the three clients (the hook asks ownsSync()), so it never syncs
-      # them: the core fetches the data once, and the engine, launched headless and offline on a work profile with
+      # engine is a full Firefox, but RemoteSecuritySettings.init() creates none of the three clients (the hook asks ownsSync()), so while the data the core made are less than
+      # seven days old Remote Settings does not sync them: the core fetches the data once, and the engine, launched headless and offline on a work profile with
       # zoom.stealth.securitystate.generate and the three file prefs, writes them into cert_storage, writes securitystate-result.json and quits; a normal
       # launch imports nothing and finds the copied folder. Two tests, both on this binary, both written in the series (stillborn/security-state), so the
       # series is checked out at the commit the binary was built from. The first is `firefox -xpcshell` (the package has the shell, not the xpcshell harness), driven by a
