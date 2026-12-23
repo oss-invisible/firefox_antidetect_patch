@@ -28,7 +28,9 @@ function methodText(source, head) {
 
 const helperSource = fs.readFileSync(
     path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'Helper.js'), 'utf8').replace(/\r\n/g, '\n');
-const bound = Number(/const ACTIVATION_WAIT_MS = (\d+);/.exec(registry)[1]);
+// Code without the wait has neither the bound nor awaitFirst: its command still runs here, and fails on what it does.
+const bound = Number(/const ACTIVATION_WAIT_MS = (\d+);/.exec(registry)?.[1]);
+const awaitFirst = helperSource.includes('\n  awaitFirst(') ? methodText(helperSource, 'awaitFirst(') : '';
 
 // A target whose window is activated by the caller of the test, as the system does: focus() asks and nothing more.
 // The wait is the real one of Helper.js, on a clock the test moves.
@@ -51,7 +53,7 @@ function setup(front) {
   const world = {front: front === 'own' ? window : front === 'other' ? {} : null, logged: []};
   const Services = {focus: {get activeWindow() { return world.front; }}};
   const helper = new Function('setTimeout', 'clearTimeout',
-      'return {\n' + methodText(helperSource, 'awaitFirst(') + '\n};')(setTimeout, clearTimeout);
+      'return {\n' + awaitFirst + '\n};')(setTimeout, clearTimeout);
   const target = new Function('Services', 'helper', 'dump',
       'let lastPageActivatedByClient = null;\nlet globalTabAndWindowActivationChain = Promise.resolve();\n' +
       `const ACTIVATION_WAIT_MS = ${bound};\nconst windowsThatSayNoActivation = new WeakSet();\n` +

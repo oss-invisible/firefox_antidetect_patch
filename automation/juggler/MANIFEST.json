@@ -311,7 +311,7 @@
   "juggler/tests/a_body_the_disk_refused_is_evicted_never_an_error.test.mjs": "74c4bad70b59abc517b1c0e67cf764380491bfa1548bf1220f764f78c4591451",
   "juggler/tests/a_channel_does_not_say_again_what_it_said_before_it_detached.test.mjs": "57f4850f4ae1843855b53af829e6392b46bbf8cd831f4f11dab4b4c7c4ea6eb7",
   "juggler/tests/a_channel_of_a_proxied_context_is_ended_when_its_proxy_lookup_fails.test.mjs": "f43bd08a5566a1520753f577f900c0cf99da603b5c90741d68e1a47052f5c73f",
-  "juggler/tests/a_command_acts_only_once_its_window_is_in_front.test.mjs": "7abd9ed50b189ee2de96bce03da42a04eeb4fd4c9fc47c57c2b6ff1e6ca28dcd",
+  "juggler/tests/a_command_acts_only_once_its_window_is_in_front.test.mjs": "3ec7af66410189e7293fd53e06cdd2cdefb5421dc79c914af93115e9aefd32ea",
   "juggler/tests/a_commit_that_is_not_a_new_document_ends_no_worker.test.mjs": "65d1d7ab5c1b2c232dc2d65f1b52326b7795c1dd843218b7c23e21574b86095c",
   "juggler/tests/a_commit_that_is_not_a_new_document_releases_no_frame.test.mjs": "d6c02783e80c86169e80f4d12bc0bb442c3ee41800d964674f0db1e864411b6f",
   "juggler/tests/a_context_that_ended_keeps_the_proxy_of_its_requests.test.mjs": "4ac828f9b40bc129d69c8aad162d736fdb1092d81a8f3c579f1915d814f37711",
