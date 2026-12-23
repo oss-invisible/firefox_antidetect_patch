@@ -54,7 +54,10 @@ struct StealthDiskCapacityWatch {
           (void)owner->Dispatch(
               NS_NewRunnableFunction("StealthDiskCapacity::Owner", [] {
                 QuotaManager* manager = QuotaManager::Get();
-                if (!manager) {
+                // Get() answers until the shutdown is over, and the shutdown
+                // joins the IO thread (spinning this thread) after it has set
+                // the flag.
+                if (!manager || QuotaManager::IsShuttingDown()) {
                   return;
                 }
                 // The manager outlives its IO thread.

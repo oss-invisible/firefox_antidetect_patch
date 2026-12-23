@@ -9,7 +9,7 @@
   "dom/quota/test/gtest/TestStealthDiskCapacity.cpp": "100644"
  },
  "sha256": {
-  "dom/quota/StealthDiskCapacity.h": "d50ecab9efe6865bce5a098b8f21cfde991b70d9ac9b652508305ef54ee2f41b",
+  "dom/quota/StealthDiskCapacity.h": "8d8e9a6883ecffd9d6f504e20c5e24fd22e668fc90e4e48306ddeb55cd7f1cf2",
   "dom/quota/test/gtest/TestStealthDiskCapacity.cpp": "1520dca396aa99df126cee8ba94f70a6e316a820c5f5c0d3d611077e10e3365a"
  },
  "inventory": [
@@ -53,7 +53,7 @@
    "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "after the UNIFIED_SOURCES list (TestStealthQuotaEstimate.cpp)",
+   "anchor": "after the UNIFIED_SOURCES list (TestStealthDiskCapacity.cpp)",
    "notes": "One line registering our own gtest in the build.",
    "verifier": {
     "changed": [],
