@@ -177,5 +177,39 @@
   },
   "lines_at_tag": "2406-2413",
   "sha": "30c7ef5fa226"
+ },
+ {
+  "id": "popup-takes-part",
+  "folder": "automation/input",
+  "ours": {
+   "file": "dom/base/StealthJugglerRollup.h",
+   "marker": "STEALTH-MIRROR(popup-takes-part)"
+  },
+  "mozilla": {
+   "file": "layout/xul/nsXULPopupManager.cpp",
+   "function": "bool nsXULPopupManager::ShouldRollupOnMouseWheelEvent(",
+   "from": null,
+   "to": null,
+   "through": "bool nsXULPopupManager::ShouldConsumeOnMouseWheelEvent("
+  },
+  "lines_at_tag": "506-549",
+  "sha": "d424e816b235"
+ },
+ {
+  "id": "getvisiblepopups",
+  "folder": "automation/input",
+  "ours": {
+   "file": "dom/base/StealthJugglerRollup.h",
+   "marker": "STEALTH-MIRROR(getvisiblepopups)"
+  },
+  "mozilla": {
+   "file": "layout/xul/nsXULPopupManager.cpp",
+   "function": "void nsXULPopupManager::GetVisiblePopups(",
+   "from": "for (nsMenuChainItem* item = mPopups.get();",
+   "to": null,
+   "to_close": true
+  },
+  "lines_at_tag": "1971-1976",
+  "sha": "29f845f932f1"
  }
 ]

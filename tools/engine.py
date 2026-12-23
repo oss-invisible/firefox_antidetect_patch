@@ -2100,6 +2100,7 @@ def check(source: Path | None = None, tag: str | None = None, against_main: bool
     found += [fail("%s includes %s" % (by, name), "the header of ours has no EXPORTS line, so a file that reaches the includer from dist/include does not find it",
                    "export it in the moz.build of its directory (in the source, then export), or name the pair with its reason in tools/exported_includes.py", R_SERIES)
               for name, by in exported_includes.missing(ROOT)]
+    found += mirrors.unledgered(ROOT, series_folders())      # mirror-01: a copy of Mozilla's code that the ledger does not pin
     if against_main:      # the CLI does; it needs git and origin/main, problems() and the tests' fakes do not
         main_hook, main_removed = load_main_budgets()       # origin/main resolves from here on, or this stopped (fail-closed)
         found += folders.main_problems(ROOT)               # port-08: what is new against main (a backport's purpose, a defect's cost)

@@ -7,7 +7,12 @@ Some of our logic is a copy of Mozilla's: the glue of nsWindow::DealWithPopups t
 same way on both. A copy has no hook, so nothing tells a port that Mozilla changed the original. tools/mirror-ledger.json (by hand) holds one row
 per region: our file (`file`, or `files` when two files hold the copy) and its marker STEALTH-MIRROR(<id>), the Mozilla file, the function (its definition
 text), the `from` anchor (the first line of the region; null: the line of the definition) and the `to` anchor (the region stops before the line where it
-starts; null: through the closing brace of the function), `lines_at_tag` and `sha`.
+starts; null: through the closing brace of the function), `lines_at_tag` and `sha`. Two optional fields move the end: `through` (the definition text of a
+later function: the region goes through its closing brace, for a copy of two neighbouring functions) and `to_close` (true: the region stops on the line
+before the closing brace of the block that the `from` line opens, `to` null).
+
+A marker with no row is pinned by nothing, so `engine.py check` reads every STEALTH-MIRROR(<id>) of the series (the files under src/ and the lines the
+hooks.patch files add) and is red on an id that the ledger does not have (`unledgered`).
 
 THE REGION. The function is found by its definition text at the start of a line followed by its parameters and `{`, and its body by brace matching
 (comments, strings and preprocessor lines do not count). `from` must match once in the body and `to` once; an anchor is text read with comments
@@ -44,6 +49,7 @@ LEDGER_FILE = "tools/mirror-ledger.json"
 RULE = "mirror-01-copied-mozilla-glue"
 MARKER = "STEALTH-MIRROR(%s)"
 JS = {"js", "mjs", "jsm", "jsx"}
+USED = re.compile(r"STEALTH-MIRROR\(([a-z][a-z0-9-]*)\)")
 ID = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 SHA = re.compile(r"[0-9a-f]{12}")
 RANGE = re.compile(r"(\d+)-(\d+)")
@@ -89,26 +95,67 @@ def _close_of(code: str, open_idx: int, open_ch: str, close_ch: str):
     return None
 
 
+def _body_of(clean: str, code: str, func: str, start: int):
+    """-> (offset of the definition, (first offset of the body, offset of its closing brace) or None when unbalanced); None when `func` has no
+    definition at or after `start`."""
+    for m in re.compile(r"^[ \t]*" + flex(func), re.M).finditer(clean, start):
+        close_paren = _close_of(code, m.end() - 1, "(", ")")
+        after = AFTER_PARAMS.match(code, close_paren + 1) if close_paren is not None else None
+        if after:
+            end = _close_of(code, after.end() - 1, "{", "}")
+            return m.start(), None if end is None else (after.end(), end)
+    return None
+
+
+def _body_end(clean: str, code: str, func: str, start: int):
+    found = _body_of(clean, code, func, start)
+    return found[1][1] if found and found[1] else None
+
+
+def unledgered(root: Path, folders: list, rows: list | None = None) -> list:
+    """The FAILs for every STEALTH-MIRROR(<id>) of the series (src/ files and the lines a hooks.patch adds) whose id has no row in the ledger."""
+    ids = {r["id"] for r in (load_ledger(root, strict=False) if rows is None else rows)}
+    out = []
+    for folder in folders:
+        texts = []
+        patch = Path(root) / folder / "hooks.patch"
+        if patch.is_file():
+            added = [(n, line[1:]) for n, line in enumerate(patch.read_bytes().decode("utf-8", "replace").split("\n"), 1)
+                     if line.startswith("+") and not line.startswith("+++")]
+            texts.append(("%s/hooks.patch" % folder, added))
+        src = Path(root) / folder / "src"
+        for p in sorted(src.rglob("*")) if src.is_dir() else []:
+            if p.is_file() and "__pycache__" not in p.parts:
+                lines = p.read_bytes().decode("utf-8", "replace").split("\n")
+                texts.append((p.relative_to(root).as_posix(), list(enumerate(lines, 1))))
+        for name, lines in texts:
+            for n, line in lines:
+                for found in USED.findall(line):
+                    if found not in ids:
+                        out.append(fail("%s:%d" % (name, n), "it marks a copy of Mozilla's code with STEALTH-MIRROR(%s), and %s has no row %s: nothing tells a port that the original changed" % (found, LEDGER_FILE, found),
+                                        "add the row {id: %s, folder, ours, mozilla} to %s and run `python tools/mirrors.py --accept`, or take the marker out if it is not a copy" % (found, LEDGER_FILE), RULE))
+    return out
+
+
 def find_region(path: str, text: str, moz: dict):
     """-> (first line, last line, region text) of a mozilla row in `text`; a NotFound when the function or an anchor is gone or not unique."""
     js = path.rsplit(".", 1)[-1].lower() in JS
     clean = blank_comments(text, js=js)
     code = prebuild.blank_for(path, text)       # the same offsets, strings and preprocessor lines blanked too
     func = moz["function"]
-    body = None
-    for m in re.finditer(r"^[ \t]*" + flex(func), clean, re.M):
-        close_paren = _close_of(code, m.end() - 1, "(", ")")
-        after = AFTER_PARAMS.match(code, close_paren + 1) if close_paren is not None else None
-        if after:
-            end = _close_of(code, after.end() - 1, "{", "}")
-            if end is None:
-                return gone("the braces of `%s` do not balance" % func)
-            body = (after.end(), end)
-            head_at = m.start()
-            break
-    if body is None:
+    found_body = _body_of(clean, code, func, 0)
+    if found_body is None:
         return gone("the definition `%s` is not in the file" % func)
+    head_at, body = found_body
+    if body is None:
+        return gone("the braces of `%s` do not balance" % func)
     lo, hi = body
+    end_of_region = hi
+    if moz.get("through"):
+        later = _body_end(clean, code, moz["through"], hi)
+        if later is None:
+            return gone("the `through` definition `%s` is not in the file after `%s`" % (moz["through"], func))
+        end_of_region = later
     starts = prebuild.line_starts(text)
 
     def line_of(offset: int) -> int:
@@ -133,8 +180,14 @@ def find_region(path: str, text: str, moz: dict):
         if stops[0].start() <= begin:
             return gone("the `to` anchor `%s` comes before the `from` anchor `%s`" % (moz["to"], moz["from"]))
         last = line_of(stops[0].start()) - 1      # the region stops before the line of `to`
+    elif moz.get("to_close"):
+        opening = clean.find("{", begin, hi)
+        closing = _close_of(code, opening, "{", "}") if opening >= 0 else None
+        if closing is None:
+            return gone("the `from` anchor `%s` opens no block" % moz["from"])
+        last = line_of(closing) - 1               # the block of `from`, without its closing brace
     else:
-        last = line_of(hi)                        # no `to`: through the closing brace of the function
+        last = line_of(end_of_region)             # no `to`: through the closing brace of the function (or of `through`)
     lines = clean.split("\n")
     while last >= first and not lines[last - 1].strip():
         last -= 1
