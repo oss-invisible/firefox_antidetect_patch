@@ -70,11 +70,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"mozilla/widget/StealthHtmlClipboard.h\"  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)",
-  "test": "wrapper:tests/test_copied_html_is_shaped_as_on_windows_e2e.py::test_copied_html_is_shaped_as_on_windows",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "An include of ours goes in a block of ours right after the include block of Mozilla (rule C8); the file has no quieter place for it."
-  }
+  "test": "wrapper:tests/test_copied_html_is_shaped_as_on_windows_e2e.py::test_copied_html_is_shaped_as_on_windows"
  },
  {
   "file": "widget/gtk/nsGtkHtmlUtils.cpp",

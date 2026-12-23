@@ -110,11 +110,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"../../../../../toolkit/xre/StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "the include of the header whose questions the hooks of this file ask: it sits in a block of ours right after Mozilla's includes, the only place rule C8 allows"
-  }
+  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
  },
  {
   "file": "security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp",

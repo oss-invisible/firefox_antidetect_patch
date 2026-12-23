@@ -2160,9 +2160,27 @@ def candidate_deferred_problems(root) -> list:
                               "move the hook to the quieter anchor, or give it an `only-place` reason") for folder, e in deferred_hooks(root)]
 
 
+def _beside(patch: str, file: str, hunk: int, line: str, anchor: str) -> bool:
+    """The hook's added block in hunk `hunk` of `file` touches the unchanged line `anchor`: the hook is already where `quieter` sends it."""
+    for part in re.split(r"(?m)^(?=diff --git )", patch.replace("\r\n", "\n")):
+        if not part.startswith("diff --git a/%s " % file):
+            continue
+        hunks = re.split(r"(?m)^@@ .*\n", part)[1:]
+        if not 0 < hunk <= len(hunks):
+            return False
+        body = hunks[hunk - 1].split("\n")
+        for i, row in enumerate(body):
+            if row.startswith("+") and row[1:].strip() == line.strip():
+                before = next((r[1:] for r in reversed(body[:i]) if not r.startswith("+")), None)
+                after = next((r[1:] for r in body[i + 1:] if not r.startswith("+")), None)
+                return anchor.strip() in [t.strip() for t in (before, after) if t is not None]
+    return False
+
+
 def churn_violations(root) -> list:
     """C18 of every non-backport folder: a hook whose hunk is not in tools/churn.json, a hook whose hunk is in the band
-    (churn.BAND_MIN_CHURN) without a valid `quiet_anchor_why`, a `deferred` reason older than the tag the series is on."""
+    (churn.BAND_MIN_CHURN) without a valid `quiet_anchor_why`, a `quiet_anchor_why` left on a hook below the band or already beside
+    the anchor it names (the export keeps hand fields when a hook moves), a `deferred` reason older than the tag the series is on."""
     import churn            # imports this module (and hooks_list does): loaded here, not at the top
     import hooks_list
     root = Path(root)
@@ -2184,7 +2202,8 @@ def churn_violations(root) -> list:
     fix_churn = "run `python tools/churn.py --source <repo with the tags> --write` and commit tools/churn.json"
     out = []
     for folder in _folders(root):
-        hooks, _ = analyse_patch(folder, (root / folder / "hooks.patch").read_text(encoding="utf-8", errors="replace"))
+        patch = (root / folder / "hooks.patch").read_text(encoding="utf-8", errors="replace")
+        hooks, _ = analyse_patch(folder, patch)
         entries = hooks_list.expected(root, folder)
         for h, e in zip(hooks, entries):
             text = h.line.strip() or "<%s> %s" % (h.kind, _squeeze(h.removed))
@@ -2211,6 +2230,15 @@ def churn_violations(root) -> list:
                     where, "C18: %s is at or above BAND_MIN_CHURN of tools/churn.py and has no `quiet_anchor_why`" % about,
                     "name why no quieter anchor serves with the hand field `quiet_anchor_why` of its HOOKS.json entry "
                     "({kind: only-place, why} or {kind: deferred, quieter}), or move the hook to a quieter anchor", D_PORT07)))
+            elif value and row["churn"] < churn.BAND_MIN_CHURN:
+                out.append(_c18(folder, h, text, fail(
+                    where, "C18: %s is below BAND_MIN_CHURN of tools/churn.py and still has a `quiet_anchor_why`" % about,
+                    "delete the `quiet_anchor_why` of its HOOKS.json entry: the export keeps hand fields when a hook moves", D_PORT07)))
+            elif value and value["kind"] == "deferred" and value["quieter"].partition(":")[0].strip() == h.file and h.hunk and _beside(
+                    patch, h.file, h.hunk, h.line, value["quieter"].partition(":")[2]):
+                out.append(_c18(folder, h, text, fail(
+                    where, "C18: %s is already beside the anchor its `deferred` reason names, %r" % (about, value["quieter"]),
+                    "delete the `quiet_anchor_why`, or give it an `only-place` reason if the hook is still in the band", D_PORT07)))
             elif row["churn"] >= churn.BAND_MIN_CHURN and value["kind"] == "deferred" and (data or {}).get("base") != tag:
                 out.append(_c18(folder, h, text, fail(
                     where, "C18: %s has a `deferred` reason, which holds only for the port that wrote it (tools/churn.json is for %s, "
