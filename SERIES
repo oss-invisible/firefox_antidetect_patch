@@ -73,6 +73,7 @@ fingerprint/locale-time/timezone
 fingerprint/locale-time/workers
 fingerprint/media/decode-declaration
 fingerprint/media/enumeration
+fingerprint/media/presentation-times
 fingerprint/media/speech-voices
 fingerprint/screen-window/css-media
 fingerprint/screen-window/focus

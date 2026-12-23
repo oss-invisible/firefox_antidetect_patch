@@ -407,6 +407,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthPresentationTimes",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthProxyAuthRetry",
   "windows_only": false,
   "linux_only": false
