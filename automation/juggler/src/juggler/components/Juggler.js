@@ -36,6 +36,10 @@ ActorManagerParent.addJSWindowActors({
         DOMDocElementInserted: {},
         // Also, listening to DOMContentLoaded.
         DOMContentLoaded: {},
+        // The load of a document, heard on the root of its window: a page's `document.open()` removes every listener
+        // of the window itself (Document::Open), and the load of the document it writes would never be told. In the
+        // capture phase, the only one a `load` reaches there; the load of an element never reaches the window.
+        load: {capture: true},
         DOMWillOpenModalDialog: {},
         DOMModalDialogClosed: {},
         // A top-level document going into the back-forward cache, and coming

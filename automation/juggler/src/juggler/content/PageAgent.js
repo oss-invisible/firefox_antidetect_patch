@@ -137,7 +137,6 @@ export class PageAgent {
       // only thing our C++ adds is NOT opening the native dialog while
       // interception is on.
       helper.addObserver(this._filePickerShown.bind(this), 'file-input-picker-opening'),
-      helper.addObserver(this._onDocumentOpenLoad.bind(this), 'juggler-document-open-loaded'),
       helper.on(this._frameTree, 'frameattached', this._onFrameAttached.bind(this)),
       helper.on(this._frameTree, 'framedetached', this._onFrameDetached.bind(this)),
       helper.on(this._frameTree, 'navigationstarted', this._onNavigationStarted.bind(this)),
@@ -434,17 +433,6 @@ export class PageAgent {
       message: message.toString(),
       stack: stack.toString(),
       location,
-    });
-  }
-
-  _onDocumentOpenLoad(document) {
-    const docShell = document.documentGlobal.docShell;
-    const frame = this._frameTree.frameForDocShell(docShell);
-    if (!frame)
-      return;
-    this._browserPage.emit('pageEventFired', {
-      frameId: frame.id(),
-      name: 'load'
     });
   }
 
