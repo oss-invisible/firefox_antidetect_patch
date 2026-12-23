@@ -25,6 +25,7 @@
 // receives a point other than the one asked for.
 
 #include "StealthChromeOffset.h"
+#include "StealthClickCount.h"
 #include "StealthDeclarationGate.h"
 #include "StealthDragGesture.h"
 #include "StealthJugglerPoint.h"
@@ -37,6 +38,7 @@
 #include "mozilla/PresShell.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/Result.h"
+#include "mozilla/TimeStamp.h"
 #include "mozilla/ViewportUtils.h"
 #include "mozilla/dom/BindingDeclarations.h"
 #include "mozilla/dom/BrowserParent.h"
@@ -290,6 +292,20 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   // goes to the popup's widget. Every type of event at a point inside a popup
   // goes to the popup's widget.
   nsCOMPtr<nsIWidget> target = widget;
+  // The count of a mouse's events is the platform's, not the caller's
+  // (StealthClickCount.h).
+  static mozilla::StealthClickCounter sClicks;
+  const bool isMouse =
+      aInputSourceArg == mozilla::dom::MouseEvent_Binding::MOZ_SOURCE_MOUSE;
+  const bool isPress = aType.EqualsLiteral("mousedown");
+  const mozilla::TimeStamp when =
+      mozilla::TimeStamp::Now() -
+      mozilla::TimeDuration::FromMilliseconds(aLatency);
+  const int32_t rollupCount =
+      isMouse && isPress &&
+              sClicks.IsDoubleClickPress(widget.get(), refPoint, aButton, when)
+          ? 2
+          : aClickCount;
   {
     const mozilla::LayoutDeviceIntPoint screenPoint =
         refPoint + widget->WidgetToScreenOffset();
@@ -298,10 +314,13 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
     const mozilla::StealthMouseRollup rollup =
         mozilla::StealthJugglerMouseRollup(
             nsIWidget::GetActiveRollupListener(),
-            aType.EqualsLiteral("mousedown"), screenPoint, aButton,
-            aClickCount, StealthPopupGeometryOf);
+            aType.EqualsLiteral("mousedown"), screenPoint,
+            aButton, rollupCount, StealthPopupGeometryOf);
     StealthEndRollupTrace(trace, aType, screenPoint, rollup);
     if (rollup.mConsumed) {
+      if (isMouse) {
+        sClicks.NoteConsumedPress(widget.get(), refPoint, aButton, when);
+      }
       *aJugglerEventId = 0;
       return NS_OK;
     }
@@ -311,11 +330,22 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
     }
   }
 
+  const int32_t clickCount =
+      isMouse ? sClicks.Count(
+                    isPress ? mozilla::StealthClickEvent::Press
+                    : aType.EqualsLiteral("mouseup")
+                        ? mozilla::StealthClickEvent::Release
+                    : aType.EqualsLiteral("mousemove")
+                        ? mozilla::StealthClickEvent::Move
+                        : mozilla::StealthClickEvent::Other,
+                    target.get(), refPoint, aButton, when, aClickCount)
+              : aClickCount;
+
   mozilla::dom::SynthesizeMouseEventData mouseEventData;
   mouseEventData.mIdentifier = aIdentifier;
   mouseEventData.mButton = aButton;
   mouseEventData.mButtons.Construct(aButtons);
-  mouseEventData.mClickCount.Construct(aClickCount);
+  mouseEventData.mClickCount.Construct(clickCount);
   mouseEventData.mPressure.Construct(aPressure);
   mouseEventData.mInputSource = aInputSourceArg;
   mouseEventData.mModifiers = aModifiers;

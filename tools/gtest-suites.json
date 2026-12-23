@@ -89,6 +89,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthClickCount",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthClientToWindowMargin",
   "windows_only": false,
   "linux_only": false
