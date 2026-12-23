@@ -1,5 +1,6 @@
 {
  "modified": [
+  "netwerk/base/moz.build",
   "netwerk/base/nsURLParsers.cpp",
   "netwerk/base/nsURLParsers.h"
  ],
@@ -12,6 +13,19 @@
   "netwerk/test/gtest/TestStealthFileDriveURL.cpp": "cd897332569836dc2a54b070b6bfbbe4c606bf34246f6f9cd28ceba2df8e2abf"
  },
  "inventory": [
+  {
+   "file": "netwerk/base/moz.build",
+   "category": "build",
+   "feature": "file-drive-url",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "EXPORTS",
+   "notes": "exports StealthFileDriveURL.h, which the exported nsURLParsers.h includes"
+  },
   {
    "file": "netwerk/base/nsURLParsers.cpp",
    "category": "spoof",

@@ -1,5 +1,13 @@
 [
  {
+  "file": "netwerk/base/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "EXPORTS += [\"StealthFileDriveURL.h\"]  # STEALTH-HOOK(network/file-drive-url)",
+  "test": "gtest:TestStealthFileDriveURL.ADriveLetterAloneIsADirectory"
+ },
+ {
   "file": "netwerk/base/nsURLParsers.cpp",
   "function": "void nsNoAuthURLParser::ParseAfterScheme(const char* spec, int32_t specLen,",
   "kind": "rewrite",
