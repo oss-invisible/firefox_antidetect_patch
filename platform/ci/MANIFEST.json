@@ -305,7 +305,7 @@
   "scripts/ci/test_gate_windows_temp.py": "256650e097782a17545f960f7613382a021a4e393608a09785d57966295a85e6",
   "scripts/ci/test_git_network.py": "b6709de7faf48e9521f69e5c85295f65cde56f5ae88a984cac6e63ecb789b143",
   "scripts/ci/test_github_lists_are_whole.py": "687a5598ab568ec3ce23e4969272d653e171de524051076004694fcb23ad4597",
-  "scripts/ci/test_hook_tests_judge_job.py": "2c0a314d84b728068de150f4d97a17e34af3f361a8a225be0b429c1b176fb363",
+  "scripts/ci/test_hook_tests_judge_job.py": "807b6f4124bf88aaf93e9353643b7baba9242f9c22b5660e21759390dd37d246",
   "scripts/ci/test_judges_read_from_main.py": "9868d88ab798991b34474537d3e8aec9512a52664577b6b549140c41ebc79e72",
   "scripts/ci/test_juggler_union.py": "b612da37a570d6c2371cf1c01b0f6f9c630b3bad3e7e072cf49c7515eadc0a1e",
   "scripts/ci/test_junit_legs.py": "22ce718a93df39e803cec8fa67bb39ddfd6be77e2bd4e494e9c473d5969edb01",
