@@ -1897,6 +1897,20 @@ jobs:
           wheels=("$RUNNER_TEMP"/py-deps/invisible_core-*.whl)
           [ "${#wheels[@]}" = 1 ] && [ -f "${wheels[0]}" ] || { echo "::error::expected one wheel of the core under test in the wheelhouse, found: ${wheels[*]}"; exit 1; }
           echo "INVPW_CORE_WHEEL=${wheels[0]}" >> "$GITHUB_ENV"
+      # THE CONNECTIONS AFTER A CLOSE (wrapper.e2e.doh only): the row's test on the telemetry host reads which processes connect to it after a browser closes behind a proxy. The name
+      # points at the loopback of the runner, where a sink of the test listens on port 443 (the Linux leg runs pytest as root, so the port needs no setting), and nothing leaves the
+      # runner. On Windows the default-browser agent of the runner's own Firefox dials that host on a schedule of its own: its scheduled tasks are disabled on this ephemeral runner
+      # (the browsers under test are unpacked, never installed, and have no task). The step after the suite takes the line out again.
+      - name: The telemetry host at the loopback (wrapper.e2e.doh)
+        if: matrix.suite == 'wrapper.e2e.doh'
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            printf '\n127.0.0.1 incoming.telemetry.mozilla.org\n' | sudo tee -a /etc/hosts >/dev/null
+          else
+            printf '\n127.0.0.1 incoming.telemetry.mozilla.org\n' >> /c/Windows/System32/drivers/etc/hosts
+            powershell -NoProfile -Command "Get-ScheduledTask -TaskPath '\Mozilla\' -ErrorAction SilentlyContinue | Disable-ScheduledTask | Out-Null; exit 0"
+          fi
       - name: The suite - every listed test runs and passes
         if: matrix.controls != 'only'
         shell: bash
@@ -1940,10 +1954,11 @@ jobs:
           echo "JUDGE=$JUDGE" >> "$GITHUB_ENV"
           python "$JUDGE" args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os "${{ matrix.os }}" --with-marker > result/args.txt
           if [ -n "${{ matrix.files }}" ]; then python engine-ci/platform/ci/src/scripts/ci/suite_parts.py split --args result/args.txt --part "${{ matrix.files }}"; fi
-          mapfile -t SELECT < <(tr -d '\r' < result/args.txt)
+          # pytest reads the selection from the file (`@file`, one argument a line): the files of a row, spelled out on the command line, pass the 32767 characters a
+          # process of Windows takes (the wrapper's unit suite, playwright#799).
           # no PYTEST_ADDOPTS from the environment, no rerun plugin (a test that passes on its second try is not green), junit
           # in the xunit2 family (the judge reads the class of every test from it)
-          PYTEST=(python -m pytest "${SELECT[@]}" -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs --junitxml="result/${{ matrix.suite }}.${{ matrix.os }}.xml")
+          PYTEST=(python -m pytest @result/args.txt -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs --junitxml="result/${{ matrix.suite }}.${{ matrix.os }}.xml")
           # the whole unit suite runs in four processes, one file to one process; a worker that dies is red, never restarted
           case "${{ matrix.suite }}" in wrapper.unit.all.*) PYTEST+=(-n 4 --dist loadfile --max-worker-restart 0) ;; esac
           if [ "${{ matrix.root }}" = "true" ]; then
@@ -1971,7 +1986,7 @@ jobs:
               # junit and its GeoIP record (GEOIP_USED_OUT). What both read and neither writes is the engine in /opt/ff, the retail build in /opt/retail, the GeoIP database and the security
               # state. No resolver trap (INVPW_REQUIRE_TRAP): the lab is in namespaces and the wrapper's job sets none. The leg waits for both and says the outcome of each; the verdict is
               # the judge's, on the junit of the row that the step after this one makes of the two (the judge reads one file).
-              PYTEST_PART=(python -u -m pytest "${SELECT[@]}" -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs)
+              PYTEST_PART=(python -u -m pytest @result/args.txt -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs)
               set +e
               LEG_PARTS=($DUALSTACK_LEG_PARTS)
               PIDS=()
@@ -1995,6 +2010,8 @@ jobs:
               done
               set -e
             else
+              # wrapper.e2e.doh has headed tests: a virtual display for its root leg
+              [ "${{ matrix.suite }}" = wrapper.e2e.doh ] && PYTEST=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${PYTEST[@]}")
               sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" "${PYTEST[@]}" || true
             fi
             sudo dmesg 2>&1 | grep -i -E "apparmor|DENIED|seccomp|userns" | tail -80 > result/root-diag/dmesg.txt || true
@@ -2010,6 +2027,14 @@ jobs:
               env -u PYTEST_ADDOPTS "${PYTEST[@]}" || true
             fi
           fi
+      - name: The telemetry host is out of the hosts file again (wrapper.e2e.doh)
+        if: always() && matrix.suite == 'wrapper.e2e.doh'
+        shell: bash
+        run: |
+          HOSTS=/etc/hosts; SUDO=sudo
+          [ "$RUNNER_OS" = Linux ] || { HOSTS=/c/Windows/System32/drivers/etc/hosts; SUDO=; }
+          grep -v 'incoming\.telemetry\.mozilla\.org' "$HOSTS" > "$RUNNER_TEMP/hosts.without" || true
+          $SUDO cp "$RUNNER_TEMP/hosts.without" "$HOSTS"
       # THE ONE JUNIT OF A DUAL-STACK LINUX LEG. The judge reads ONE junit per row and counts every testcase of it against the row's min_tests (exact): the row .linux.i is the
       # tests of its two parts together (6 = two parts of 3). So the two junits of the parts are put, whole and unchanged, under one <testsuites> at the path the judge reads
       # (result/<suite>.<os>.xml), and the judge's count, its exactness and its refusal of a failed, errored or skipped test are the row's, none loosened. This step adds one
@@ -2587,6 +2612,22 @@ jobs:
     name: cargo-tests
     permissions: { contents: read }
     uses: ./.github/workflows/cargo-tests.yml
+
+  # THE UPSTREAM SUITE OF PLAYWRIGHT, on the wrapper at wrapper_ref driving this build's browser (official-suite.yml: the parts of the wrapper's own
+  # round, on GitHub runners, with its judge and the proof of which browser ran). Part of this verdict like every job above.
+  official-suite:
+    name: official-suite
+    needs: [py-deps-gate, playwright-firefox, linux-deps-e2e]
+    permissions: { actions: read, contents: read }
+    uses: ./.github/workflows/official-suite.yml
+    with:
+      build_run_id: ${{ inputs.build_run_id }}
+      seal_tag: ${{ inputs.seal_tag }}
+      wrapper_ref: ${{ inputs.wrapper_ref }}
+      series_main: ${{ inputs.series_main }}
+      core_main: ${{ inputs.core_main }}
+      wrapper_main: ${{ inputs.wrapper_main }}
+      linux_deps: ${{ needs.linux-deps-e2e.outputs.artifact }}
 
   # PACKAGE MANIFEST A/B: the archives of the engine published before (inputs.published_tag) against this build's, per leg (package-ab.yml says what is red and what is
   # only reported). Beside the rest of the gate (no `needs`), on a GitHub runner, 15 minutes. It reads the build's archives of build_run_id.

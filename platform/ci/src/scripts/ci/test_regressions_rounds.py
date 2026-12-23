@@ -101,7 +101,7 @@ def cases() -> list:
     add("regressions, gate: the core's rows run in the job `gate`, whose legs are both systems and have the core installed; the only job gate.yml has for them is the wheelhouse of their test environment (py-deps-gate-core)",
         bool(step) and legs == {"linux-x86_64": "linux", "win-x86_64": "win"}
         and sorted(gate["jobs"]) == sorted(["linux-deps-gate", "linux-deps-e2e", "py-deps-gate", "playwright-firefox", "gate", "wrapper-e2e", "wrapper-e2e-complete",
-                                            "host-gate", "xpcshell", "cargo-tests", "package-ab", "py-deps-gate-core"]))
+                                            "host-gate", "xpcshell", "cargo-tests", "package-ab", "py-deps-gate-core", "official-suite"]))
     add("regressions, gate: the system of the leg is the leg's own (linux or windows), and the step binds (no continue-on-error, no `|| true`) and runs after a red check before it (`if`: not cancelled, the gate's Python packages installed)",
         step.get("env", {}).get("LEG_OS") == "${{ matrix.kind == 'linux' && 'linux' || 'windows' }}" and step.get("env", {}).get("LEG") == "${{ matrix.leg }}"
         and "continue-on-error" not in step and step.get("if") == RUNS_AFTER_RED and "|| true" not in run and "set -euo pipefail" in run

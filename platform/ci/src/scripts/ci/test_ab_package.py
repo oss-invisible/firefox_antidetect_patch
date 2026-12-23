@@ -831,6 +831,9 @@ COMMIT_RULE_DECLARED = {
     "xpcshell.yml::prefs": "comparator: the preferences of two binaries dumped and compared by CI code (xpcshell_run.py prefs, prefs_dump.js); no test of the series runs",
     "gate.yml::wrapper-e2e": "the tests are the wrapper's, from its own repository at wrapper_ref (the pairing of a binary with a wrapper ref is the caller's: the refs are today's, the bytes are that run's)",
     "verify-assets.yml::drive": "the test is the wrapper's drive gate, from its own repository, on a release's archive; no test of the series runs",
+    "official-suite.yml::part": "the tests are the upstream playwright-python suite as the wrapper runs it, from its own repository at wrapper_ref (the pairing of a binary "
+                                "with a wrapper ref is the caller's, as for gate.yml::wrapper-e2e); no test of the series runs",
+    "official-suite.yml::verdict": "comparator: it reads application.ini of the candidate's archives to check which browser the parts launched; no test runs on the binary",
     "publish.yml::publish": "publisher: it seals and uploads the build's archives with the build's own series-commit.txt and runs no test on the binary",
     "release-closed.yml::rows": "comparator: the preferences of the published binary are dumped by CI code (xpcshell_run.py prefs) and compared with main's "
                                 "tools/prefs-declared.json by main's judge (prefs-stale); no test of the series runs on the binary",
