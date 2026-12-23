@@ -78,7 +78,7 @@
   "juggler/tests/no_stealth_line_in_a_contentaccessible_chrome_file.test.mjs": "411a1463e9c5349f5e99cf301a585e81ed86014dfe6d5d550191c7f9007eae90",
   "juggler/tests/the_screen_map_of_the_parent_is_chrome_only.test.mjs": "9d82834675d6a1d2f07097ebce90212c63166d3fb0de60262b7ca878fffcddb8",
   "layout/generic/StealthRemoteLayerOffset.h": "7732d4ac01fcacbd7e32ef864b296f6191abfc735b7b20354dc71c4142fed431",
-  "layout/generic/StealthSnapOffset.h": "5c6d283765d4ab4ab14b0ccc982496b4cfc50f89109a8d9fe771b9785c244be3",
+  "layout/generic/StealthSnapOffset.h": "6a149f09e5d21d7bfd9874bb73f321def0c6565c2317cab42841f31fc4b07725",
   "toolkit/modules/StealthScreenMap.sys.mjs": "ffeab22a2e557b12b56a5737c83d5c4e89bd7a5f69e7bd7dfe42e2148a90d026",
   "widget/StealthDeclaredFrame.cpp": "1d3c0690703b7ad7f7bb53c1bb93e5b6d1b71addfcf9c15400195b3bd816cfa3",
   "widget/StealthDeclaredFrame.h": "7db2a861ac20e5b906355873aba1dea3341fc55951b9c200793e73321472ac4a",

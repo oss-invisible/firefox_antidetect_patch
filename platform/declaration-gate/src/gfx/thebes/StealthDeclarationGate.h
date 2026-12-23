@@ -356,16 +356,22 @@ LayoutDeviceIntMargin StealthDeclaredMaximizedClientToWindowMargin(
 // browser.xhtml:17, screenX="4" screenY="4" on the root, applied by
 // AppWindow::LoadPositionFromXUL (AppWindow.cpp:1126-1199) to a popup too.
 constexpr int32_t kStealthPopupXulPosition = 4;
-// AppWindow::StaggerPosition (AppWindow.cpp:1352-1353): the step and the slop,
+// AppWindow::StaggerPosition: the step and the slop,
 // in CSS pixels, turned into device pixels with the screen's scale.
+// STEALTH-MIRROR(appwindow-stagger-position) AppWindow::StaggerPosition of
+// AppWindow.cpp at FIREFOX_159_0_RELEASE.
 constexpr int32_t kStealthPopupStaggerOffsetCss = 22;
 constexpr int32_t kStealthPopupStaggerSlopCss = 4;
-// AppWindow::CreateNewContentWindow (AppWindow.cpp:2245): the window a popup
+// AppWindow::CreateNewContentWindow: the window a popup
 // is created with, 615 x 480, before its chrome has loaded.
+// STEALTH-MIRROR(appwindow-new-content-window)
+// AppWindow::CreateNewContentWindow of AppWindow.cpp at FIREFOX_159_0_RELEASE.
 constexpr int32_t kStealthPopupInitialWidth = 615;
 constexpr int32_t kStealthPopupInitialHeight = 480;
-// SizeOpenedWindow (nsWindowWatcher.cpp:2395, :2402): a size the page gave is
+// SizeOpenedWindow: a size the page gave is
 // at least 100 CSS pixels.
+// STEALTH-MIRROR(sizeopenedwindow-size) SizeOpenedWindow of nsWindowWatcher.cpp
+// at FIREFOX_159_0_RELEASE.
 constexpr int32_t kStealthPopupMinContentCss = 100;
 
 /**

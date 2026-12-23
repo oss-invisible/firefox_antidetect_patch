@@ -1226,6 +1226,8 @@ void StealthApplyAlias(bool aBundleOnly, nsACString& aKey) {
 // hands it in bound to the family instead of this function needing a friend or a
 // new member declaration in gfxPlatformFontList.h (whose hook budget can only
 // go down).
+// STEALTH-MIRROR(initializefamily-cmaps) gfxPlatformFontList::InitializeFamily
+// of gfxPlatformFontList.cpp at FIREFOX_159_0_RELEASE.
 void StealthLoadMissingCharacterMaps(
     mozilla::fontlist::FontList* aList, mozilla::fontlist::Family* aFamily,
     bool aLoadCmaps,
