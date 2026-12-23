@@ -24,14 +24,13 @@
 #include "nsIIOService.h"
 #include "nsINativeDNSResolverOverride.h"
 #include "nsIProtocolProxyService.h"
+#include "nsITimer.h"
 #include "nsIWeakReferenceUtils.h"
 #include "nsNetCID.h"
 #include "nsProxyInfo.h"
 #include "nsServiceManagerUtils.h"
 #include "nsSocketTransportService2.h"
 #include "nsThreadUtils.h"
-#include "prinrval.h"
-#include "prthread.h"
 
 using namespace mozilla;
 using namespace mozilla::net;
@@ -70,21 +69,29 @@ void OnSts(std::function<void()>&& aFn) {
                                            NS_NewRunnableFunction("TestStealthRefusedUdp", std::move(aFn)));
 }
 
-// Runs the queues of the socket thread until aDone, for five seconds at most: a failure of the test, never a hang.
+// Runs the queues of the socket thread until aDone. The ticks of a repeating timer keep the loop of the main thread
+// turning, and bound the wait: a failure of the test, never a hang.
 bool SettleUntil(const std::function<bool()>& aDone) {
-  for (int i = 0; i < 500; ++i) {
-    bool done = false;
-    OnSts([&] { done = aDone(); });
-    if (done) {
-      // A few more turns for what the last step dispatched.
-      for (int j = 0; j < 5; ++j) {
-        OnSts([] {});
-      }
-      return true;
-    }
-    PR_Sleep(PR_MillisecondsToInterval(10));
+  int ticks = 0;
+  auto tick = NS_NewTimerWithCallback([&](nsITimer*) { ++ticks; }, 10, nsITimer::TYPE_REPEATING_SLACK,
+                                      "TestStealthRefusedUdp"_ns);
+  if (tick.isErr()) {
+    return false;
   }
-  return false;
+  nsCOMPtr<nsITimer> timer = tick.unwrap();
+  bool done = false;
+  SpinEventLoopUntil("TestStealthRefusedUdp"_ns, [&] {
+    OnSts([&] { done = aDone(); });
+    return done || ticks >= 500;
+  });
+  timer->Cancel();
+  if (done) {
+    // A few more turns for what the last step dispatched.
+    for (int j = 0; j < 5; ++j) {
+      OnSts([] {});
+    }
+  }
+  return done;
 }
 
 already_AddRefed<nsHttpConnectionInfo> Http3Info(const nsACString& aHost, nsProxyInfo* aProxy, bool aHappyEyeballs) {
