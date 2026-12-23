@@ -14,7 +14,8 @@
   "form": "wrap-expression",
   "line": "  entry->mValue = StealthWindowsBuildCapability(false);  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)",
   "removed": "  entry->mValue = false;",
-  "test": "wrapper:tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py::test_the_capabilities_are_the_ones_of_retail_windows"
+  "test": "wrapper:tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py::test_the_capabilities_are_the_ones_of_retail_windows",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51450021810"
  },
  {
   "file": "dom/webauthn/PublicKeyCredential.cpp",
@@ -23,7 +24,8 @@
   "form": "wrap-expression",
   "line": "  entry->mValue = StealthWindowsBuildCapability(false);  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)",
   "removed": "  entry->mValue = false;",
-  "test": "wrapper:tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py::test_the_capabilities_are_the_ones_of_retail_windows"
+  "test": "wrapper:tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py::test_the_capabilities_are_the_ones_of_retail_windows",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51450021810"
  },
  {
   "file": "dom/webauthn/PublicKeyCredential.cpp",
@@ -32,7 +34,8 @@
   "form": "wrap-expression",
   "line": "  entry->mValue = StealthWindowsBuildCapability(false);  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)",
   "removed": "  entry->mValue = false;",
-  "test": "wrapper:tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py::test_the_capabilities_are_the_ones_of_retail_windows"
+  "test": "wrapper:tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py::test_the_capabilities_are_the_ones_of_retail_windows",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51450021810"
  },
  {
   "file": "dom/webauthn/PublicKeyCredential.cpp",
@@ -41,6 +44,7 @@
   "form": "wrap-expression",
   "line": "  entry->mValue = StealthWindowsBuildCapability(false);  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)",
   "removed": "  entry->mValue = false;",
-  "test": "wrapper:tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py::test_the_capabilities_are_the_ones_of_retail_windows"
+  "test": "wrapper:tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py::test_the_capabilities_are_the_ones_of_retail_windows",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51450021810"
  }
 ]
