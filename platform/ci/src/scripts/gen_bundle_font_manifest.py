@@ -701,9 +701,9 @@ def emit_manifest(manifest: dict) -> str:
         "#   is declared by invisible_core and delivered as a pref. Keeping it here as",
         "#   well would have been a second copy of a value with one owner.",
         "# A|alias|target  - Windows font substitutes, applied on EVERY OS in place of",
-        "#   the per-host registry lookup. Sources: the FontSubstitutes of the reference",
-        "#   Windows (windows-font-source.json), Mozilla's sDirectWriteSubs, and the",
-        "#   optical sizes of the bundled variable fonts.",
+        "#   the per-host lookup of HKLM\\...\\FontSubstitutes. Sources: that table of the",
+        "#   reference Windows (windows-font-source.json), Mozilla's sDirectWriteSubs,",
+        "#   and the optical sizes of the bundled variable fonts.",
         "# f|file|index|w_min|w_max|stretch_min|stretch_max|style|psname"
         "|upem|ascent|descent|lineGap|xHeight|capHeight"
         "|underlineOffset|underlineSize|strikeoutOffset|strikeoutSize",

@@ -34,10 +34,10 @@
  "sha256": {
   "gfx/2d/StealthBundleFontFile.h": "2e1854495d760a89b097f451b270a059920b1e751a73b3327672e02ac300d1c7",
   "gfx/tests/gtest/StealthFcFontListTests.mozbuild": "cd02a4e76a2b6ae9fde233354946732f08c75184efe82ff8c75f578708835e74",
-  "gfx/tests/gtest/TestStealthBundledCollection.cpp": "248d3f339ae42de4d46f76556c25205bb33a9f80f04918518bf865698ca303a2",
-  "gfx/tests/gtest/TestStealthFcDeclaredFonts.cpp": "ed3f0610a55bb3b6971588c14e4ff48af40da4158dd717e5450723e695ac5d5a",
+  "gfx/tests/gtest/TestStealthBundledCollection.cpp": "d450b34db595a592fa405c94cb4354687335a15bbfa611f54b2e2f56135b013d",
+  "gfx/tests/gtest/TestStealthFcDeclaredFonts.cpp": "2519cf17cacd9a59ecaf896cc1fe10ff91d8f955b24a2eadb7b4c6ddaa20fd8c",
   "gfx/tests/gtest/TestStealthFcEmptyConfig.cpp": "462a22ff01708606c28487be944144806fe5805159d0c822a7add1a141ec6e55",
-  "gfx/tests/gtest/TestStealthFcFontList.cpp": "02c572d9879cac04163d41382bb99f0c57e0b50fe17a89c350006687eda9e15f",
+  "gfx/tests/gtest/TestStealthFcFontList.cpp": "6a75f7b73032a7be9b3ac689bd55bb3bc8c5c16d1715e696e8fb891906b6ba67",
   "gfx/tests/gtest/TestStealthFontListHooks.h": "416d309740976593b787bc8438eb0deb70226261566332564854dc70552dac3d",
   "gfx/thebes/StealthFcEmptyConfig.cpp": "177cf0578afd7f073ae483fcf3681d2b0fc8b32199048d3b8735962394eca932",
   "gfx/thebes/StealthFcEmptyConfig.h": "09231fda7105cd9461377cff8d126a9a77a81d895ebab5c407093e29d5032728",

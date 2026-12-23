@@ -142,7 +142,7 @@ class StealthFontMetrics : public ::testing::Test {
   void SetUp() override {
     nsCString tried;
     mData = StealthLoadBundledConsolas(tried);
-    ASSERT_TRUE(mData) << "the bundled consola7_00.ttf could not be read; looked"
+    ASSERT_TRUE(mData) << "the bundled consola.ttf could not be read; looked"
                        << " at:" << tried.get();
   }
   void DeclareEngine(int32_t aQuality, int32_t aRenderingMode) {
