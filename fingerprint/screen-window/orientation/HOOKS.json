@@ -28,14 +28,6 @@
   "test": "gtest:StealthOrientationLock.ADeclaredMachineRefusesTheLock"
  },
  {
-  "file": "hal/windows/WindowsScreenConfiguration.cpp",
-  "function": "RefPtr<GenericNonExclusivePromise> LockScreenOrientation(",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthOrientationLockRefused()) return GenericNonExclusivePromise::CreateAndReject(NS_ERROR_DOM_NOT_SUPPORTED_ERR, __func__);  // STEALTH-HOOK(fingerprint/screen-window/orientation)",
-  "test": "gtest:StealthOrientationLock.ADeclaredMachineRefusesTheLock"
- },
- {
   "file": "widget/windows/WindowsUIUtils.cpp",
   "function": "",
   "kind": "add",
@@ -46,14 +38,6 @@
  {
   "file": "widget/windows/WindowsUIUtils.cpp",
   "function": "void WindowsUIUtils::UpdateInWin10TabletMode() {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (mozilla::widget::StealthTabletModeDeclared(sInTabletModeState)) return;  // STEALTH-HOOK(fingerprint/screen-window/orientation)",
-  "test": "gtest:StealthTabletMode.ADeclaredMachineIsNotInTabletMode"
- },
- {
-  "file": "widget/windows/WindowsUIUtils.cpp",
-  "function": "void WindowsUIUtils::UpdateInWin11TabletMode(TabletModeUpdateReason aReason) {",
   "kind": "add",
   "form": "guard",
   "line": "  if (mozilla::widget::StealthTabletModeDeclared(sInTabletModeState)) return;  // STEALTH-HOOK(fingerprint/screen-window/orientation)",

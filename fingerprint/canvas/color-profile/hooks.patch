@@ -11,7 +11,7 @@ index ec00ffc43e7dc3dcd8ea8f224969feb9b977e7b8..78bc5bc135c4a36aeef4cc6fca49a099
  SOURCES += [
      "SwizzleGeneric.cpp",
 diff --git a/gfx/thebes/gfxPlatformGtk.cpp b/gfx/thebes/gfxPlatformGtk.cpp
-index de866d03d3a2be630a2bdab1e83963bf3740779c..8c49ef0004aaf88c402ef501846f7d38bb52c0b8 100644
+index de866d03d3a2be630a2bdab1e83963bf3740779c..32951f44f4bdae206e2085b01677acb9b6b8de24 100644
 --- a/gfx/thebes/gfxPlatformGtk.cpp
 +++ b/gfx/thebes/gfxPlatformGtk.cpp
 @@ -72,6 +72,8 @@
@@ -23,14 +23,6 @@ index de866d03d3a2be630a2bdab1e83963bf3740779c..8c49ef0004aaf88c402ef501846f7d38
  #define GDK_PIXMAP_SIZE_MAX 32767
  
  #define GFX_PREF_MAX_GENERIC_SUBSTITUTIONS \
-@@ -628,6 +630,7 @@ nsTArray<uint8_t> gfxPlatformGtk::GetPlatformCMSOutputProfileData() {
- #else  // defined(MOZ_X11)
- 
- nsTArray<uint8_t> gfxPlatformGtk::GetPlatformCMSOutputProfileData() {
-+  if (auto declared = mozilla::gfx::StealthDeclaredColorProfileData()) return declared.extract();  // STEALTH-HOOK(fingerprint/canvas/color-profile)
-   return nsTArray<uint8_t>();
- }
- 
 diff --git a/gfx/thebes/gfxWindowsPlatform.cpp b/gfx/thebes/gfxWindowsPlatform.cpp
 index 0018081bcc486cfe4c646219c1bd1f7ce5e21863..130892e13cd8b07a3755d883d3437b10627a17bf 100644
 --- a/gfx/thebes/gfxWindowsPlatform.cpp

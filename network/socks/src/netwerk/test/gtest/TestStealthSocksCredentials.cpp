@@ -1617,7 +1617,13 @@ TEST(StealthSocksUdpPool, TheSocks5ConnectionOfAContextWarmsThePool)
                                              nsIProxyInfo::CARRIES_COHERENT_UDP, UINT32_MAX, nullptr, getter_AddRefs(info)));
   PRFileDesc* tcp = PR_OpenTCPSocket(PR_AF_INET);
   ASSERT_TRUE(tcp);
+  const uint32_t begun0 = BegunFromHere();
   ASSERT_EQ(NS_OK, nsSOCKSIOLayerAddToSocket(PR_AF_INET, "example.test", 443, info, 5, 0, 0, tcp));
+  // The warming of this process is decided inside AddToSocket and begun on the socket thread: without it this fails here,
+  // where the wait below would never end.
+  SocketThreadSettles();
+  ASSERT_EQ(kReady, nsSOCKSUDPIOLayerAssociationsBegunForTests() - begun0)
+      << "the SOCKS5 connection of the context did not begin the associations";
   EXPECT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }))
       << "the SOCKS5 connection of the context did not make the associations: answered " << proxy.Answered();
   PR_Close(tcp);

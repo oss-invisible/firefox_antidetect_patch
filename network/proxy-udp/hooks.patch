@@ -630,7 +630,7 @@ index 97b6d04e2c3d3e689b32daa848b9a7774106f885..6de8402bba080374192a2cd7afe5fa00
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
      XPIDL_SOURCES += [
 diff --git a/netwerk/socket/nsSOCKSIOLayer.cpp b/netwerk/socket/nsSOCKSIOLayer.cpp
-index 74d705860f2021ada0044a9d1c90425ec3607162..468bc4bcebfbbd8131aac15104c6c248b852c0c0 100644
+index 74d705860f2021ada0044a9d1c90425ec3607162..090b0dee34f3e7779c6a941842cab689a757f897 100644
 --- a/netwerk/socket/nsSOCKSIOLayer.cpp
 +++ b/netwerk/socket/nsSOCKSIOLayer.cpp
 @@ -23,6 +23,8 @@
@@ -642,14 +642,6 @@ index 74d705860f2021ada0044a9d1c90425ec3607162..468bc4bcebfbbd8131aac15104c6c248
  using mozilla::LogLevel;
  using namespace mozilla::net;
  
-@@ -1435,6 +1437,7 @@ nsresult nsSOCKSIOLayerAddToSocket(int32_t family, const char* host,
- 
-   NS_ADDREF(infoObject);
-   infoObject->Init(socksVersion, family, proxy, host, flags, tlsFlags);
-+  mozilla::net::nsSOCKSUDPIOLayerWarm(proxy, socksVersion);  // STEALTH-HOOK(network/proxy-udp)
-   layer->secret = (PRFilePrivate*)infoObject;
- 
-   PRDescIdentity fdIdentity = PR_GetLayersIdentity(fd);
 diff --git a/toolkit/xre/moz.build b/toolkit/xre/moz.build
 index e5ed9ceac0e287d3dfc33b2bf4eb4f48a75c0b04..ff7704be29dcc23b8c4ca94585e9b6ca14832aca 100644
 --- a/toolkit/xre/moz.build

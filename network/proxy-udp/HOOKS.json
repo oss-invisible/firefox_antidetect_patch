@@ -568,16 +568,6 @@
   "test": "gtest:StealthSessionUdpProxy.TheLayerConnectsToTheProxyOfThePeerConnection"
  },
  {
-  "file": "netwerk/socket/nsSOCKSIOLayer.cpp",
-  "function": "nsresult nsSOCKSIOLayerAddToSocket(int32_t family, const char* host,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  mozilla::net::nsSOCKSUDPIOLayerWarm(proxy, socksVersion);  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthSessionUdpProxy.TheLayerConnectsToTheProxyOfThePeerConnection",
-  "anchor": "infoObject->Init(socksVersion, family, proxy, host, flags, tlsFlags);",
-  "why": "the warm-up needs the SOCKS version and the proxy address of the layer being built, and must run before `layer->secret` is set; the pm confirmed the line as on the base (nsSOCKSIOLayer.cpp 1440)"
- },
- {
   "file": "toolkit/xre/moz.build",
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
