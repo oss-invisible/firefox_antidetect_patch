@@ -3855,7 +3855,89 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/media/decode-declaration|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|ac354253530f",
+   "key": "H|fingerprint/media/bundled-h264-aac|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|a2ff3bf4313a",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "dom/media/gtest/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "156"
+   ]
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|dom/media/platforms/ffmpeg/FFmpegDecoderModule.h||50864ddaaaaf",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "dom/media/platforms/ffmpeg/FFmpegDecoderModule.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|dom/media/platforms/ffmpeg/FFmpegDecoderModule.h|class FFmpegDecoderModule : public PlatformDecoderModule {|a4f604185f41",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "dom/media/platforms/ffmpeg/FFmpegDecoderModule.h",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/config_override.h||392557f130c4",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "media/ffvpx/config_override.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/libavcodec/codec_list.c|static const FFCodec * const codec_list[] = {|b786e691e318",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "media/ffvpx/libavcodec/codec_list.c",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/libavcodec/moz.build|if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"android\":|614a9a5e44a5",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "media/ffvpx/libavcodec/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/libavcodec/parser_list.c|static const FFCodecParser * const parser_list[] = {|8ac644fa9b96",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "media/ffvpx/libavcodec/parser_list.c",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/libavcodec/x86/moz.build|if CONFIG['TARGET_CPU'] == 'x86_64':|614a9a5e44a5",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "media/ffvpx/libavcodec/x86/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/libavutil/moz.build|if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"android\":|9292d70ee4c5",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "media/ffvpx/libavutil/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/libavutil/moz.build|if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"android\":|26620ec20716",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "media/ffvpx/libavutil/moz.build",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/decode-declaration|dom/media/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthBundledCodecs.cpp\"] # STEALTH-HOOK(fingerprint/|ac354253530f",
    "folder": "fingerprint/media/decode-declaration",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,

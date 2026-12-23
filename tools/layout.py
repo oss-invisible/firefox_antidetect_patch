@@ -128,6 +128,7 @@ FEATURES = {
     "audio-sample-rate": "fingerprint/audio/sample-rate",
     "audio-silent-output": "fingerprint/audio/silent-output",
     "media-decode-declaration": "fingerprint/media/decode-declaration",
+    "media-bundled-h264-aac": "fingerprint/media/bundled-h264-aac",
     "media-codecs-declared": "fingerprint/media/decode-declaration",
     "media-enumeration": "fingerprint/media/enumeration",
     "speech-voices-declared": "fingerprint/media/speech-voices",
