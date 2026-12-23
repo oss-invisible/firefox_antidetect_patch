@@ -12,8 +12,8 @@ the browser has, on every host. DirectWrite and FreeType read each file through 
 reads each file through a stream and a loader of ours (`StealthBundleFontStream`, `StealthBundleFontLoader`,
 `StealthCreateBundleFontFile`): the stream holds the file's blob, answers with pointers into it and checks its bounds
 without a sum that can wrap, the loader is a process-lifetime singleton with one stream per file. On Linux FreeType
-opens each face over the mapping through a memory stream of ours (`StealthBundleFTStream`,
-`StealthCreateBundleSharedFTFace`), whose `close` releases a holder of ours that owns a reference on the blob, so the
+opens each face from the blob's bytes in place (`FT_New_Memory_Face`, `StealthCreateBundleSharedFTFace`), and the face's
+`generic.finalizer` releases the reference it holds on the blob, so the
 bytes live as long as the face does; the face has its path as filename, so Mozilla's own by-file branches run for it.
 `FontData` is the tag's. The faces of a `.ttc` are addressed by index (`gfxFontUtils` table lookup
 with a face index, `gfxDWriteFontEntry::mBundleFaceIndex`). On Windows the path of the file travels with the
@@ -44,7 +44,7 @@ sits beside the lines of the other folders):
   is in StealthFcFontList.cpp), after Mozilla's first friend.
 - `gfx/thebes/gfxFontEntry.h`: member `bool ShouldPublishCharacterMap() const;` (defined in
   StealthBundleFontList.cpp; the back ends' hooks use the same rule through `StealthPublishCharacterMap`,
-  fingerprint/fonts/font-list). Declared exception (G35): `AutoHBFace` conversion operators, see below.
+  fingerprint/fonts/font-list).
 - `gfx/thebes/gfxFontUtils.cpp`: `#include "StealthBundleFontList.h"` in a block of ours, and one wrap in Mozilla's
   `FindTableDirEntry`: `const SFNTHeader* header = StealthSfntHeader(reinterpret_cast<const SFNTHeader*>(aFontData));`.
   `GetTableFromFontData` is Mozilla's. For a collection the two-argument form reads face 0, like the
@@ -61,8 +61,8 @@ sits beside the lines of the other folders):
 
 Files this folder does not touch: `gfx/thebes/gfxFontEntry.cpp` (the definition of `ShouldPublishCharacterMap` is in our
 file) and `browser/installer/package-manifest.in` (the macOS term of the `#if` is dead: macOS is not supported, and Linux and Windows define `MOZ_WIDGET_GTK` and `XP_WIN`, so the packaged archives are the same).
-The CoreText-only helpers (`GetPsname`, and in the font-list folder `StealthDropFamily`,
-`StealthSetBundledFamilyNames`, `StealthBundledCTFontEntry`, `StealthUiFamily`) do not exist:
+The CoreText-only helpers (`GetPsname` and, in the font-list folder, its family helpers)
+do not exist:
 no leg of the series builds `CoreTextFontList.cpp` (G25).
 
 ## Our own files
@@ -190,7 +190,7 @@ no leg of the series builds `CoreTextFontList.cpp` (G25).
 - `browser/fonts/yugothm1_95.ttc`
 - `gfx/tests/gtest/TestStealthBundleHooks.h`
 - `gfx/thebes/StealthBundleDWriteFile.cpp`, `gfx/thebes/StealthBundleDWriteFile.h` (Windows: the stream and the loader)
-- `gfx/thebes/StealthBundleFTFace.cpp`, `gfx/thebes/StealthBundleFTFace.h` (Linux: the FreeType stream and the shared face)
+- `gfx/thebes/StealthBundleFTFace.cpp`, `gfx/thebes/StealthBundleFTFace.h` (Linux: the FreeType face over the blob and the shared face)
 - `gfx/thebes/StealthBundleFontList.cpp`
 - `gfx/thebes/StealthBundleFontList.h`
 - `gfx/thebes/StealthBundleFontList.mozbuild`
@@ -251,9 +251,9 @@ and counting them again would double-count them in about:memory.
 
 ## Linux: the FreeType face over the mapping
 
-`StealthCreateBundleSharedFTFace` (StealthBundleFTFace.cpp, gtk only) opens the face with `FT_Open_Face` over the
-mapping through a memory stream of ours whose `close` deletes a holder that owns a reference on the blob. FreeType
-calls it exactly once, from `FT_Done_Face` or from a failed `FT_Open_Face`, so the bytes live as long as the face does.
+`StealthCreateBundleSharedFTFace` (StealthBundleFTFace.cpp, gtk only) opens the face with `FT_New_Memory_Face` over the
+blob's bytes, with no copy. The face holds a reference on the blob, which its `generic.finalizer` releases when
+`FT_Done_Face` runs, so the bytes live as long as the face does.
 The `SharedFTFace` is made with its public (face, filename, index) constructor: `GetFontData()` is null and
 `GetFilename()` is the bundle path, so Mozilla's by-file branches run for it (`CloneFace` opens the path,
 `CreateFontInstance` reads FC_FILE and FC_INDEX, the table reads go through FreeType and HarfBuzz by face index,
@@ -270,32 +270,6 @@ for system fonts. Lets a .ttc face be addressed by index in CreateFontFace.
 
 mBundleFilePath: Bundle file path; see StealthDWriteFontList.cpp (CreateFontInstance).
 
-
-## gfx/thebes/gfxFontEntry.h: gfxFontEntry::AutoHBFace conversion operator (declared exception)
-
-Hook: `operator hb_face_t*() const&` and the deleted `operator hb_face_t*() const&&` (feature hb-face-lifetime).
-It is a change of the type of a Mozilla class, not a hook, and no form expresses it (a lone `const&& = delete` next to
-Mozilla's unqualified operator is ill-formed), so the two lines stay as they are, as a declared exception (G35, G24). The consequence is in fingerprint/fonts/font-list: `gfxFontconfigFontEntry::GetHBFace` and
-`GetFontTableInternal` cannot keep Mozilla's `hb_face_reference(gfxFontEntry::GetHBFace())` and
-`hb_face_reference_table(GetHBFace(), ...)`, which bind the temporary, so two lines there are rewritten
-(`StealthBaseHBFaceRef`, `StealthHBFaceTable`).
-
-Why it exists: the one wrong caller of fourteen, `gfxHarfBuzzShaper::GetDesignFont`, leaves a dangling pointer.
-Explanation of the operator:
-
-The conversion is valid only on an LVALUE. Binding to a temporary is forbidden by the TYPE, not by a convention:
-
-        hb_face_t* f = entry->GetHBFace();   // does not compile
-        const auto f(entry->GetHBFace());    // correct
-
-GetHBFace() returns by value, so when the first form is written the temporary is converted and destroyed at the end
-of that same statement: the pointer dangles from the next line, and whoever uses it writes into freed memory.
-In gfxHarfBuzzShaper::GetDesignFont(), the only one of the fourteen callers to get
-it wrong, it kills browsing sessions. The defect was silent because freshly
-freed memory almost always stays readable, and the segmentation fault arrived elsewhere and much later.
-
-It lives in the TYPE and not only in a gate because the project already knew the rule at thirteen points out of
-fourteen and the fourteenth was written wrong all the same: here the compiler rejects it.
 
 ## gfx/thebes/gfxFontEntry.h: gfxFontEntry::ShouldPublishCharacterMap declaration
 

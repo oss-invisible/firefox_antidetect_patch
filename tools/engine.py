@@ -145,6 +145,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backport_replay  # noqa: E402
 import births  # noqa: E402
 import export_paths  # noqa: E402
+import feature_names  # noqa: E402
 import folders  # noqa: E402
 import gtest_list  # noqa: E402
 import hook_contract  # noqa: E402
@@ -2096,6 +2097,7 @@ def check(source: Path | None = None, tag: str | None = None, against_main: bool
     found = problems(closed_dirs, tree) if closed_dirs or tree is not None else problems()
     found += folders.problems(ROOT)       # series-02: every folder states its relation to Mozilla (tools/folders.py)
     found += mirrors.unledgered(ROOT, series_folders())      # mirror-01: a copy of Mozilla's code that the ledger does not pin
+    found += feature_names.problems(ROOT, series_folders())      # a FEATURE.md names only what the series carries
     if against_main:      # the CLI does; it needs git and origin/main, problems() and the tests' fakes do not
         main_hook, main_removed = load_main_budgets()       # origin/main resolves from here on, or this stopped (fail-closed)
         found += folders.main_problems(ROOT)               # port-08: what is new against main (a backport's purpose, a defect's cost)
