@@ -4439,7 +4439,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/headless/HeadlessWidget.cpp||c462fa0773bd",
+   "key": "H|fingerprint/screen-window/geometry|widget/headless/HeadlessWidget.cpp||4eeb741af30e",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/headless/HeadlessWidget.cpp",
    "hunk": 1,
@@ -4556,7 +4556,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::SetSizeConstraints(const SizeConstraints& aConstraints) {|d17412f5e637",
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::SetSizeConstraints(const SizeConstraints& aConstraints) {|661483bef805",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 2,
