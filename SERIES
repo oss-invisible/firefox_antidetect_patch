@@ -53,6 +53,7 @@ fingerprint/fonts/bundle
 fingerprint/fonts/font-list
 fingerprint/fonts/idwr
 fingerprint/fonts/metrics
+fingerprint/fonts/synthetic-bold
 fingerprint/geolocation/no-host-provider
 fingerprint/hardware/concurrency
 fingerprint/hardware/profile

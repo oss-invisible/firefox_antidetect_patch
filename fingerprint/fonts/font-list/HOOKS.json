@@ -251,8 +251,8 @@
   "function": "FontFamily gfxFcPlatformFontList::GetDefaultFontForPlatform(",
   "kind": "add",
   "form": "guard",
-  "line": "  if (gfxPlatformFontList::StealthBundleOnly()) return StealthDefaultFontForPlatform(this, aFontVisibilityProvider, aLanguage);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFcDeclaredFamilies.MozDefaultIsTheDeclaredRow"
+  "line": "  if (gfxPlatformFontList::StealthBundleOnly()) return StealthDefaultFontForPlatform(this, aFontVisibilityProvider);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": "gtest:StealthFcDeclaredFamilies.DefaultFontIsArialAsOnWindows"
  },
  {
   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
@@ -366,26 +366,6 @@
   "why": "it runs after BOTH branches of Mozilla's `if (!aFamily->IsInitialized())` and before SetupFamilyCharMap, which reads the cmaps it loads; the locals list and aFamily exist only there"
  },
  {
-  "file": "gfx/thebes/gfxPlatformFontList.cpp",
-  "function": "void gfxPlatformFontList::ResolveGenericFontNames(",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthPrependDeclaredGeneric(this, aGenericType, langGroupStr, genericFamilies);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFontList.PrependGoesToIndexZeroOnlyUnderBundleOnly",
-  "anchor": "if (mFontPrefs->LookupNameList(prefName, value)) {...} (the generic font.name-list lookup)",
-  "why": "it changes genericFamilies, which GetFontFamiliesFromGenericFamilies reads below"
- },
- {
-  "file": "gfx/thebes/gfxPlatformFontList.cpp",
-  "function": "void gfxPlatformFontList::ResolveEmojiFontNames(",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthPrependEmojiFamily(this, genericFamilies);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFontList.PrependGoesToIndexZeroOnlyUnderBundleOnly",
-  "anchor": "if (...) { ParseFontList(...) } (the emoji font.name-list lookup)",
-  "why": "it changes genericFamilies, which GetFontFamiliesFromGenericFamilies reads below"
- },
- {
   "file": "gfx/thebes/gfxPlatformFontList.h",
   "function": "class gfxPlatformFontList : public gfxFontInfoLoader {",
   "kind": "add",
@@ -465,6 +445,14 @@
   "form": "registration",
   "line": "include(\"StealthFcFontList.mozbuild\")  # STEALTH-HOOK(fingerprint/fonts/font-list)",
   "test": "wrapper:tests/test_bundle_font_names_e2e.py::test_src_local_resolves_a_bundled_postscript_name_and_not_a_host_only_name"
+ },
+ {
+  "file": "modules/libpref/init/all.js",
+  "function": "pref(\"font.size.monospace.x-math\", 13);",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include StealthWindowsFontPrefs.js",
+  "test": "py:modules/libpref/test/test_stealth_prefs_final_values.py::test_linux_has_the_font_prefs_of_windows"
  },
  {
   "file": "widget/gtk/nsLookAndFeel.cpp",

@@ -143,12 +143,6 @@ void StealthReplaceCommonFallbackFonts(const gfxPlatformFontList* aList,
 // the overloads of the bundle-only functions of StealthBundleFontList.h that
 // read the flag from the font list.
 void StealthApplyAlias(const gfxPlatformFontList* aList, nsACString& aKey);
-void StealthPrependDeclaredGeneric(const gfxPlatformFontList* aList,
-                                   mozilla::StyleGenericFontFamily aGeneric,
-                                   const char* aLang,
-                                   nsTArray<nsCString>& aFamilies);
-void StealthPrependEmojiFamily(const gfxPlatformFontList* aList,
-                               nsTArray<nsCString>& aFamilies);
 
 // MemoryReporter::CollectReports: the bundled font files, with the report
 // function of this file.

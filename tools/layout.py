@@ -108,6 +108,7 @@ FEATURES = {
     "font-fallback-bundle": "fingerprint/fonts/bundle",
     "font-list-bundle-only": "fingerprint/fonts/font-list",
     "font-design-metrics": "fingerprint/fonts/metrics",
+    "font-synthetic-bold": "fingerprint/fonts/synthetic-bold",
     "font-metrics-declared": "fingerprint/fonts/metrics",
     "glyph-coverage-quantise": "fingerprint/fonts/metrics",
     "cleartype-declared": "fingerprint/fonts/metrics",

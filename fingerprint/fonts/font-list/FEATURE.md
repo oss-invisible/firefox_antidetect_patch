@@ -1,16 +1,16 @@
 # fingerprint/fonts/font-list
 
 Category: spoof
-Prefs: gfx.font_rendering.cleartype_params.pixel_structure, gfx.font_rendering.fallback.async, zoom.stealth.fonts.generics, zoom.stealth.text.freetype_antialias, zoom.stealth.text.freetype_hintstyle
-Test: gtest StealthFontListHooks.* (PublishCharacterMap, NoFontsFound, SkipsHostCollection, SkipsHostSubstitutes, FaceIndex, UsePrefFontList, UseCmaps, MayDeferCmapLoading, BundledFontsApply; TestStealthFontListHooks.h, included by TestStealthFcFontList.cpp on Linux and TestStealthBundledCollection.cpp on Windows), StealthFcFontList.* (DeclareFontFile, TextOptions, PatternWithoutFamily, SkipsSystemFontSet), StealthFcEmptyConfig.* (HookedBeforeTheFontList, EmptyAndCurrent, IdempotentAndStaysEmpty, GtkHasOneBundleFont; TestStealthFcEmptyConfig.cpp, Linux), StealthFcDeclaredOptions.* (SubpixelOrderFollowsTheDeclaredGeometry, FlatGeometryIsGrayAntialiasing, DeclaredNoAntialiasMeansNoSubpixelRendering, ReportsWhetherTheOptionsChanged, TheFontListBuildReadsTheDeclaration), StealthFcDeclaredFamilies.* (SystemUiIsTheDeclaredMenuFontAndNothingElse, MozDefaultIsTheDeclaredRow, MozDefaultWithNoRowIsMozillasLastResort), StealthFcDescriptor.* (AFileOfTheManifestIsMadeFromItsOwnPathAndIndex, APathOutsideTheManifestNeverBecomesAHostFont; these three suites are in TestStealthFcDeclaredFonts.cpp, Linux), StealthFcBundleFonts.* (the font of a file of the bundle, each face of a collection, FacesForFamilyComeFromTheManifestOnlyUnderBundleOnly, CommonFallbackIsTheManifestListUnderBundleOnly, ReportBundleFiles, EveryFaceAnswersTheTablesTheOldPathAnswered, EveryFaceIsOpenedOverTheMappingWithItsPath, CloneFaceOfAVariableFaceKeepsTheCharmapAndTheGlyphs, FallbackNeverDefersUnderBundleOnly), StealthBundledCollection.*, StealthFontList.* (on Windows SystemUiIsTheDeclaredMenuFontAndNothingElse declares two bundle families as ui.font.menu in turn and requires system-ui to resolve to exactly the declared one each time), StealthFallbackNames.*, StealthTtcFace.*; wrapper e2e test_system_fonts_and_colors_are_windows_e2e.py, test_canvas_text_is_windows_e2e.py, tests/test_the_host_fontconfig_rules_do_not_reach_the_text_pixels_linux_e2e.py, tests/test_no_fontconfig_file_of_the_host_is_opened_and_the_screenshot_draws_the_bundle_linux_e2e.py; to write in the wrapper: test_bundle_font_names_e2e.py (src:local()), test_the_font_list_is_the_bundle_e2e.py
+Prefs: gfx.font_rendering.cleartype_params.pixel_structure, gfx.font_rendering.fallback.async, zoom.stealth.text.freetype_antialias, zoom.stealth.text.freetype_hintstyle
+Test: gtest StealthFontListHooks.* (PublishCharacterMap, NoFontsFound, SkipsHostCollection, SkipsHostSubstitutes, FaceIndex, UsePrefFontList, UseCmaps, MayDeferCmapLoading, BundledFontsApply, DefaultFontIsArialAsOnWindows; TestStealthFontListHooks.h, included by TestStealthFcFontList.cpp on Linux and TestStealthBundledCollection.cpp on Windows), StealthFcFontList.* (DeclareFontFile, TextOptions, PatternWithoutFamily, SkipsSystemFontSet), StealthFcEmptyConfig.* (HookedBeforeTheFontList, EmptyAndCurrent, IdempotentAndStaysEmpty, GtkHasOneBundleFont; TestStealthFcEmptyConfig.cpp, Linux), StealthFcDeclaredOptions.* (SubpixelOrderFollowsTheDeclaredGeometry, FlatGeometryIsGrayAntialiasing, DeclaredNoAntialiasMeansNoSubpixelRendering, ReportsWhetherTheOptionsChanged, TheFontListBuildReadsTheDeclaration), StealthFcDeclaredFamilies.* (SystemUiIsTheDeclaredMenuFontAndNothingElse, MozDefaultIsTheDeclaredRow, MozDefaultWithNoRowIsMozillasLastResort), StealthFcDescriptor.* (AFileOfTheManifestIsMadeFromItsOwnPathAndIndex, APathOutsideTheManifestNeverBecomesAHostFont; these three suites are in TestStealthFcDeclaredFonts.cpp, Linux), StealthFcBundleFonts.* (the font of a file of the bundle, each face of a collection, FacesForFamilyComeFromTheManifestOnlyUnderBundleOnly, CommonFallbackIsTheManifestListUnderBundleOnly, ReportBundleFiles, EveryFaceAnswersTheTablesTheOldPathAnswered, EveryFaceIsOpenedOverTheMappingWithItsPath, CloneFaceOfAVariableFaceKeepsTheCharmapAndTheGlyphs, FallbackNeverDefersUnderBundleOnly), StealthBundledCollection.*, StealthFontList.* (on Windows SystemUiIsTheDeclaredMenuFontAndNothingElse declares two bundle families as ui.font.menu in turn and requires system-ui to resolve to exactly the declared one each time), StealthFallbackNames.*, StealthTtcFace.*; wrapper e2e test_system_fonts_and_colors_are_windows_e2e.py, test_canvas_text_is_windows_e2e.py, tests/test_the_host_fontconfig_rules_do_not_reach_the_text_pixels_linux_e2e.py, tests/test_no_fontconfig_file_of_the_host_is_opened_and_the_screenshot_draws_the_bundle_linux_e2e.py; to write in the wrapper: test_bundle_font_names_e2e.py (src:local()), test_the_font_list_is_the_bundle_e2e.py
 
 ## What it does
 
 The font list of every browser is the bundle and nothing else (`mStealthBundleOnly`, true in every build): no
 enumeration of the host on DirectWrite or fontconfig, the families and faces come from the manifest
 (`fonts/bundle-fonts.list`, read by StealthBundleFontList), `src: local()` finds the PostScript and full names of the
-bundled faces, the manifest's aliases replace the host substitute tables, the CSS generics and the emoji family
-are the declared Windows ones, system-ui is the declared menu font (`ui.font.menu`) resolved by Mozilla's own code, the fallback list and the cmaps are deterministic (the cmap of a
+bundled faces, the manifest's aliases replace the host substitute tables, the CSS generics, the emoji family and
+the default font are those of the Windows font prefs, system-ui is the declared menu font (`ui.font.menu`) resolved by Mozilla's own code, the fallback list and the cmaps are deterministic (the cmap of a
 bundled face is published to the shared list, and a fallback search never defers a family's cmap loading), and on
 Linux the faces are made from the bundle files through FreeType with the file path declared to WebRender. The files
 of the bundle and the lending of their bytes are fingerprint/fonts/bundle. `CoreTextFontList.cpp` (macOS) is not in the
@@ -27,10 +27,17 @@ The text options are declared: the hint style and the antialias come from `zoom.
 `UpdateSystemFontOptions`, with no GDK or Xft read, and Mozilla's own code carries them to the font pattern, to
 `Factory::SetSubpixelOrder` and to the content processes; `FC_LCD_FILTER` is not in the pattern, so Mozilla's default
 applies; `FC_EMBEDDED_BITMAP` and `FC_AUTOHINT` are what `FcDefaultSubstitute` gives a pattern on the empty configuration
-(embedded bitmaps on, autohint off). `-moz-default` is the declared row of the generics table (`zoom.stealth.fonts.generics`), and
-with no row Mozilla's own last resort, the first family of the list. The descriptor a screenshot sends for a bundle font is the
+(embedded bitmaps on, autohint off). The default font is Arial, as `gfxDWriteFontList` answers on Windows. The descriptor a screenshot sends for a bundle font is the
 manifest's own file and face index: `StealthIsBundleFontFile` accepts only a path the manifest lists, at an index it lists for
 it, the font is made from that path with no fontconfig lookup, and any other path never becomes a host font.
+
+## The font prefs of Windows
+
+The per language-group font prefs a Linux build reads are those of the Windows retail build: `all.js` includes, at the end of
+its Linux block, `StealthWindowsFontPrefs.js`, a generated file. Source: `greprefs.js` in the `omni.ja` of Firefox 159.0,
+build 20261022150525, `omni.ja` sha256 `dae28e2f2adc361f0df636b94f90f47b615140bf939f866850756885ff54d71d`. It is written by
+`python -I scripts/gen_windows_font_prefs.py <retail install dir> <tree>`; no GitHub round can regenerate it (the retail is
+not there), so the round checks what the build reads: `modules/libpref/test/test_stealth_prefs_final_values.py::test_linux_has_the_font_prefs_of_windows`.
 
 ## Hooks in Mozilla files
 

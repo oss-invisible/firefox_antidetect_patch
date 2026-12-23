@@ -507,6 +507,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthSyntheticBoldRule",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
   "suite": "StealthTRRWarm",
   "windows_only": false,
   "linux_only": false

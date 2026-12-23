@@ -622,12 +622,8 @@ static bool GetStealthBundleVMetrics(gfxFontEntry* aFontEntry,
   if (!aFontEntry) {
     return false;
   }
-  // Deliberately NOT gated on IsUserFont(). On Linux the bundle-only branch of
-  // gfxFcPlatformFontList::CreateFontEntry loads each face from an in-memory
-  // buffer (StealthCreateBundleSharedFTFace) - the data-font constructor a web
-  // font uses - so every bundled face reports IsUserFont() == true. An earlier version of this
-  // guard rejected all 72 of them for that reason, on the one platform the
-  // metrics exist to correct.
+  // Deliberately NOT gated on IsUserFont(): the question is only whether the
+  // face comes from the shared list.
   //
   // mShmemFace alone is the right discriminator: it means "this face came from
   // the shared font list", and a genuine web font never has one - gfxUserFontSet
@@ -934,8 +930,7 @@ void StealthReportBundleFiles(mozilla::MallocSizeOf aMallocSizeOf,
 
 // Stealth: true in this patched build. Set in the constructor and never
 // mutated, so it is safe to read without holding mLock. Needed outside this
-// class because "is this face one of ours" cannot be answered by IsUserFont():
-// every bundled face is constructed from file data and so reports true.
+// class because "is this face one of ours" cannot be answered by IsUserFont().
 bool gfxPlatformFontList::StealthBundleOnly() const {
   return mStealthBundleOnly;
 }
@@ -1251,136 +1246,3 @@ void StealthLoadMissingCharacterMaps(
   }
 }
 
-// The DECLARED generic table, from zoom.stealth.fonts.generics, as
-// "generic|lang|family" records separated by newlines. It is the ONLY source:
-// an empty pref returns false here and no generic is prepended. The compiled
-// table that used to sit under it as a floor was deleted on 2026-08-09 (engine
-// rule 7), and a process never gets here with the pref empty because
-// StealthDeclarationGate refuses to launch (StealthDeclarationGate.cpp:96-99).
-// [The old comment said an empty pref "falls through to the compiled table
-// below"; that table no longer exists.]
-//
-// It is a pref rather than ten rows of C++ because the domain is finite and
-// perfectly known (four generics x five langgroups), which is the condition
-// under which a value belongs to the core rather than to the engine. Changing
-// which face answers `font-family: serif` should not cost a browser rebuild.
-//
-// Maps the standard CSS generics to the bundled Windows fonts, per language
-// group, matching a real Windows install. Returns false for generics we don't
-// force (natural resolution against the bundle) and for system-ui, which
-// Mozilla's GetSystemUIFontFamilies computes from the declared ui.font.menu.
-//
-// `cursive` joined the list on 2026-08-07. It had been grouped with the
-// "non-text generics" and left out, and that made it a cross-OS tell: Windows
-// resolves it from its own pref (font.name-list.cursive.x-western = "Comic Sans
-// MS" in the Windows block of all.js, which IS bundled) while Linux keeps the
-// literal pref value "cursive" (the Linux block of all.js), matching no bundled
-// family and collapsing to sans-serif. Measured on the shipped firefox-18:
-// 2191.95px wide on Windows against 2128.37 on Linux, the latter being exactly
-// the sans-serif width.
-//
-// `fantasy` is deliberately still excluded: it already agrees cross-OS (both
-// land on the sans-serif value), so forcing it would change behaviour without
-// closing a gap.
-bool StealthDeclaredGenericFont(StyleGenericFontFamily aGeneric,
-                                const char* aLang, nsACString& aOut) {
-  const char* generic = nullptr;
-  switch (aGeneric) {
-    case StyleGenericFontFamily::Serif:
-      generic = "serif";
-      break;
-    case StyleGenericFontFamily::SansSerif:
-      generic = "sans-serif";
-      break;
-    case StyleGenericFontFamily::Monospace:
-      generic = "monospace";
-      break;
-    case StyleGenericFontFamily::Cursive:
-      generic = "cursive";
-      break;
-    default:
-      return false;
-  }
-  return StealthDeclaredGenericRow(generic, aLang, aOut);
-}
-
-// The parser of the table: the first column is the generic's name as the pref
-// writes it ("serif", ..., or a keyword that is no StyleGenericFontFamily, such
-// as "-moz-default", the family Mozilla's GetDefaultFontForPlatform asks for).
-bool StealthDeclaredGenericRow(const char* aGeneric, const char* aLang,
-                               nsACString& aOut) {
-  nsAutoCString spec;
-  {
-    auto lock = mozilla::StaticPrefs::zoom_stealth_fonts_generics();
-    spec = *lock;
-  }
-  if (spec.IsEmpty()) {
-    return false;
-  }
-  const nsDependentCString wantGeneric(aGeneric);
-  const nsDependentCString wantLang(aLang ? aLang : "");
-  // Two passes: an exact langgroup match wins over the default row, so the
-  // order of the records in the pref cannot change the answer.
-  for (int pass = 0; pass < 2; ++pass) {
-    for (const nsACString& entry : spec.Split('\n')) {
-      nsCString rec(entry);
-      const int32_t bar1 = rec.FindChar('|');
-      if (bar1 <= 0) continue;
-      const int32_t bar2 = rec.FindChar('|', bar1 + 1);
-      if (bar2 <= bar1) continue;
-      if (!wantGeneric.Equals(Substring(rec, 0, bar1))) continue;
-      const nsDependentCSubstring lang(
-          Substring(rec, bar1 + 1, bar2 - bar1 - 1));
-      const bool isDefault = lang.IsEmpty();
-      if (pass == 0 ? (isDefault || !wantLang.Equals(lang)) : !isDefault) {
-        continue;
-      }
-      aOut.Assign(Substring(rec, bar2 + 1));
-      return !aOut.IsEmpty();
-    }
-  }
-  return false;
-}
-
-void StealthPrependDeclaredGeneric(bool aBundleOnly,
-                                   StyleGenericFontFamily aGeneric,
-                                   const char* aLang,
-                                   nsTArray<nsCString>& aFamilies) {
-  // Forces the standard generics to the bundled Windows fonts on every host
-  // (prepend = highest priority), so they never resolve to a dropped host font.
-  // No external font.name-list.* needed.
-  if (!aBundleOnly) {
-    return;
-  }
-  // ONE source: the declaration, and nothing under it. The compiled table that
-  // used to sit here as a floor was deleted on 2026-08-09 with engine rule 7 -
-  // two tables for one fact are two things that can disagree, which is how the
-  // taskbar height came to be written in four places. If the declaration is
-  // missing the process has already refused to start (StealthDeclarationGate),
-  // so reaching here means it is present.
-  nsAutoCString declared;
-  if (StealthDeclaredGenericFont(aGeneric, aLang, declared)) {
-    aFamilies.InsertElementAt(0, declared);
-  }
-}
-
-void StealthPrependEmojiFamily(bool aBundleOnly,
-                               nsTArray<nsCString>& aFamilies) {
-  // Same prepend StealthPrependDeclaredGeneric does for the other generics, for
-  // the same reason. ResolveEmojiFontNames was the one sibling that never got
-  // it, and that asymmetry WAS the emoji bug: font.name-list.emoji is a
-  // build-time #ifdef, "Segoe UI Emoji, Twemoji Mozilla" in the Windows block of
-  // all.js but "Noto Color Emoji, Twemoji Mozilla" in the Linux one. Only the
-  // Windows list names a bundled family, so on Linux this list resolved to
-  // nothing, emoji fell through to gfxPlatformGtk::GetCommonFallbackFonts -
-  // whose eight names are ALL absent from the bundle - and rendered from
-  // whatever the alphabetical cmap scan happened to reach.
-  //
-  // Measured on the shipped firefox-18: an emoji run under font-family:serif
-  // was 340.58px wide on Windows and 252.00 on Linux, while asking for
-  // "Segoe UI Emoji" explicitly gave the identical 340.58 on both - i.e. the
-  // bundled font was always there and simply never selected.
-  if (aBundleOnly) {
-    aFamilies.InsertElementAt(0, "Segoe UI Emoji"_ns);
-  }
-}

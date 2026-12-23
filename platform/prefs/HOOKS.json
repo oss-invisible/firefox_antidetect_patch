@@ -44,60 +44,6 @@
   "test": "py:modules/libpref/test/test_stealth_prefs_final_values.py::test_our_defaults_reach_the_load_order_through_greprefs"
  },
  {
-  "file": "modules/libpref/init/all.js",
-  "function": "pref(\"font.size.monospace.x-math\", 13);",
-  "kind": "rewrite",
-  "form": "declared-value",
-  "line": "  pref(\"font.size.monospace.ar\", 13);  // STEALTH-HOOK(platform/prefs)",
-  "removed": "  pref(\"font.size.monospace.ar\", 12);",
-  "test": "py:modules/libpref/test/test_stealth_prefs_final_values.py::test_monospace_sizes_are_13_on_linux_and_windows"
- },
- {
-  "file": "modules/libpref/init/all.js",
-  "function": "pref(\"font.size.monospace.x-math\", 13);",
-  "kind": "rewrite",
-  "form": "declared-value",
-  "line": "  pref(\"font.size.monospace.el\", 13);  // STEALTH-HOOK(platform/prefs)",
-  "removed": "  pref(\"font.size.monospace.el\", 12);",
-  "test": "py:modules/libpref/test/test_stealth_prefs_final_values.py::test_monospace_sizes_are_13_on_linux_and_windows"
- },
- {
-  "file": "modules/libpref/init/all.js",
-  "function": "pref(\"font.size.monospace.x-math\", 13);",
-  "kind": "rewrite",
-  "form": "declared-value",
-  "line": "  pref(\"font.size.monospace.he\", 13);  // STEALTH-HOOK(platform/prefs)",
-  "removed": "  pref(\"font.size.monospace.he\", 12);",
-  "test": "py:modules/libpref/test/test_stealth_prefs_final_values.py::test_monospace_sizes_are_13_on_linux_and_windows"
- },
- {
-  "file": "modules/libpref/init/all.js",
-  "function": "pref(\"font.size.monospace.x-math\", 13);",
-  "kind": "rewrite",
-  "form": "declared-value",
-  "line": "  pref(\"font.size.monospace.x-cyrillic\", 13);  // STEALTH-HOOK(platform/prefs)",
-  "removed": "  pref(\"font.size.monospace.x-cyrillic\", 12);",
-  "test": "py:modules/libpref/test/test_stealth_prefs_final_values.py::test_monospace_sizes_are_13_on_linux_and_windows"
- },
- {
-  "file": "modules/libpref/init/all.js",
-  "function": "pref(\"font.size.monospace.x-math\", 13);",
-  "kind": "rewrite",
-  "form": "declared-value",
-  "line": "  pref(\"font.size.monospace.x-unicode\", 13);  // STEALTH-HOOK(platform/prefs)",
-  "removed": "  pref(\"font.size.monospace.x-unicode\", 12);",
-  "test": "py:modules/libpref/test/test_stealth_prefs_final_values.py::test_monospace_sizes_are_13_on_linux_and_windows"
- },
- {
-  "file": "modules/libpref/init/all.js",
-  "function": "pref(\"font.size.monospace.x-math\", 13);",
-  "kind": "rewrite",
-  "form": "declared-value",
-  "line": "  pref(\"font.size.monospace.x-western\", 13);  // STEALTH-HOOK(platform/prefs)",
-  "removed": "  pref(\"font.size.monospace.x-western\", 12);",
-  "test": "py:modules/libpref/test/test_stealth_prefs_final_values.py::test_monospace_sizes_are_13_on_linux_and_windows"
- },
- {
   "file": "modules/libpref/moz.build",
   "function": "pref_groups = [",
   "kind": "add",

@@ -1586,7 +1586,6 @@ class StealthTestWholeDeclaration {
  private:
   static constexpr const char* kStrings[] = {
       "zoom.stealth.fonts.manifest",
-      "zoom.stealth.fonts.generics",
       "zoom.stealth.media.decode_support",
       "zoom.stealth.media.decoding_info",
       "zoom.stealth.media.encode_support",

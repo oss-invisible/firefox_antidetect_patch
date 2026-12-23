@@ -447,31 +447,6 @@ void StealthLoadMissingCharacterMaps(
         mozilla::fontlist::Face*)>
         aCreateFontEntry);
 
-// The declared generic family for (aGeneric, aLang), read from
-// zoom.stealth.fonts.generics. False when there is none. Public so a gtest can
-// drive it. (font-family: system-ui has no row: Mozilla computes it from the
-// declared ui.font.menu.)
-bool StealthDeclaredGenericFont(mozilla::StyleGenericFontFamily aGeneric,
-                                const char* aLang, nsACString& aOut);
-
-// The same lookup by the name the table's first column holds, for a keyword
-// that is no StyleGenericFontFamily: "-moz-default" is the family of
-// gfxFcPlatformFontList::GetDefaultFontForPlatform. aLang is a langgroup name
-// as the table writes it ("x-western"); an exact match wins over the row with
-// an empty lang.
-bool StealthDeclaredGenericRow(const char* aGeneric, const char* aLang,
-                               nsACString& aOut);
-
-// Prepends the declared generic (index 0 = highest priority) when aBundleOnly.
-void StealthPrependDeclaredGeneric(bool aBundleOnly,
-                                   mozilla::StyleGenericFontFamily aGeneric,
-                                   const char* aLang,
-                                   nsTArray<nsCString>& aFamilies);
-
-// Prepends the Windows emoji family when aBundleOnly.
-void StealthPrependEmojiFamily(bool aBundleOnly,
-                               nsTArray<nsCString>& aFamilies);
-
 /**
  * Impose the manifest's vertical metrics on aMetrics when aFontEntry is one of
  * the bundled faces; do nothing for every other face (web font, font outside
