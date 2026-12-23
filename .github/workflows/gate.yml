@@ -1741,10 +1741,11 @@ jobs:
           [ -f wrapper-main/scripts/ci_verdict.py ] && JUDGE=wrapper-main/scripts/ci_verdict.py
           echo "JUDGE=$JUDGE" >> "$GITHUB_ENV"
           python "$JUDGE" args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os "${{ matrix.os }}" --with-marker > result/args.txt
-          mapfile -t SELECT < <(tr -d '\r' < result/args.txt)
+          # pytest reads the selection from the file (`@file`, one argument a line): the files of a row, spelled out on the command line, pass the 32767 characters a
+          # process of Windows takes (the wrapper's unit suite, playwright#799).
           # no PYTEST_ADDOPTS from the environment, no rerun plugin (a test that passes on its second try is not green), junit
           # in the xunit2 family (the judge reads the class of every test from it)
-          PYTEST=(python -m pytest "${SELECT[@]}" -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs --junitxml="result/${{ matrix.suite }}.${{ matrix.os }}.xml")
+          PYTEST=(python -m pytest @result/args.txt -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs --junitxml="result/${{ matrix.suite }}.${{ matrix.os }}.xml")
           if [ "${{ matrix.root }}" = "true" ]; then
             # The trap listens on port 53 of a loopback address and points /etc/resolv.conf at it (it takes the first of
             # 127.0.0.1... it can bind). The runner's own stub resolver is NOT stopped: stopping it took the DNS of the runner
@@ -1770,7 +1771,7 @@ jobs:
               # junit and its GeoIP record (GEOIP_USED_OUT). What both read and neither writes is the engine in /opt/ff, the retail build in /opt/retail, the GeoIP database and the security
               # state. No resolver trap (INVPW_REQUIRE_TRAP): the lab is in namespaces and the wrapper's job sets none. The leg waits for both and says the outcome of each; the verdict is
               # the judge's, on the junit of the row that the step after this one makes of the two (the judge reads one file).
-              PYTEST_PART=(python -u -m pytest "${SELECT[@]}" -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs)
+              PYTEST_PART=(python -u -m pytest @result/args.txt -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs)
               set +e
               LEG_PARTS=($DUALSTACK_LEG_PARTS)
               PIDS=()
