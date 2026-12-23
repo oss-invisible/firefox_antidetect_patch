@@ -230,4 +230,70 @@ TEST(StealthWebGLParams, TheFourStencilMasksStartAtAllOnes)
   }
 }
 
+TEST(StealthWebGLLimits, TheDeclarationNarrowsTheHostAndNeverWidensIt)
+{
+  using webgl::StealthLimit;
+  const auto declared = StealthParseDeclaredLimits(
+      "3379|16384,35661|32,34930|16,35380|256,35076|-8,35077|7,35978|120,"
+      "3386|32767:32767"_ns);
+  // A host with more gives the declared number.
+  EXPECT_EQ(StealthEnforcedLimit(declared, StealthLimit::MaxTex2dSize, 32768u),
+            16384u);
+  EXPECT_EQ(StealthEnforcedLimit(
+                declared, StealthLimit::MaxCombinedTextureImageUnits, 192u),
+            32u);
+  EXPECT_EQ(StealthEnforcedLimit(
+                declared, StealthLimit::MaxFragmentTextureImageUnits, 32u),
+            16u);
+  // A stricter alignment and a narrower texel offset are the larger numbers.
+  EXPECT_EQ(
+      StealthEnforcedLimit(
+          declared, StealthLimit::UniformBufferOffsetAlignment, 16u),
+      256u);
+  EXPECT_EQ(static_cast<int32_t>(StealthEnforcedLimit(
+                declared, StealthLimit::MinProgramTexelOffset,
+                static_cast<uint32_t>(-32))),
+            -8);
+  EXPECT_EQ(StealthEnforcedLimit(declared, StealthLimit::MaxProgramTexelOffset,
+                                 31u),
+            7u);
+  // A host that gives less keeps its own number: llvmpipe's 64.
+  EXPECT_EQ(
+      StealthEnforcedLimit(
+          declared, StealthLimit::MaxTransformFeedbackInterleavedComponents,
+          64u),
+      64u);
+  // What is not declared is the host's.
+  EXPECT_EQ(StealthEnforcedLimit(declared, StealthLimit::MaxVertexAttribs, 32u),
+            32u);
+}
+
+TEST(StealthWebGLLimits, OurLinkChecksRunOnlyWhereTheHostHasMoreThanDeclared)
+{
+  using webgl::StealthLimit;
+  const auto limit = StealthLimit::MaxFragmentTextureImageUnits;
+  // A host at the declared number, or under it, refuses by itself.
+  for (const uint32_t host : {16u, 8u}) {
+    auto declared = StealthParseDeclaredLimits("34930|16"_ns);
+    uint32_t value = host;
+    StealthNarrowLimit(declared, limit, value);
+    EXPECT_EQ(value, host);
+    EXPECT_EQ(declared[size_t(limit)], 0u) << "host " << host;
+    std::string log;
+    EXPECT_FALSE(StealthSamplerUnitsExceeded(declared, 0, 17, log));
+    EXPECT_EQ(log, "");
+  }
+  // A host with more is refused by us, with libANGLE's text.
+  auto declared = StealthParseDeclaredLimits("34930|16"_ns);
+  uint32_t value = 32;
+  StealthNarrowLimit(declared, limit, value);
+  EXPECT_EQ(value, 16u);
+  std::string log;
+  EXPECT_FALSE(StealthSamplerUnitsExceeded(declared, 0, 16, log));
+  EXPECT_TRUE(StealthSamplerUnitsExceeded(declared, 0, 17, log));
+  EXPECT_EQ(log,
+            "FRAGMENT shader texture image units count exceeds "
+            "MAX_TEXTURE_IMAGE_UNITS(16)\n");
+}
+
 }  // namespace mozilla

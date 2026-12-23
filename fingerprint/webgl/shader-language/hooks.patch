@@ -1,8 +1,8 @@
 diff --git a/dom/canvas/WebGLContext.cpp b/dom/canvas/WebGLContext.cpp
-index ee2efa6b904273b7cc10a1a0c91515a93d9c15f4..52b5c202ab5cf6684531b97c36e037a5dc22d093 100644
+index 5dae4fdc9ec9f882b88306777d2d2c3d3cc3eddb..1fb1f28ffade83f9636093fbea1cd9f7d60938a9 100644
 --- a/dom/canvas/WebGLContext.cpp
 +++ b/dom/canvas/WebGLContext.cpp
-@@ -2763,7 +2763,7 @@ webgl::CompileResult WebGLContext::GetCompileResult(
+@@ -2766,7 +2766,7 @@ webgl::CompileResult WebGLContext::GetCompileResult(
        return;
      }
      // TODO: These could be large and should be made fallible.
@@ -12,7 +12,7 @@ index ee2efa6b904273b7cc10a1a0c91515a93d9c15f4..52b5c202ab5cf6684531b97c36e037a5
      if (!shader.IsCompiled()) return;
      ret.success = true;
 diff --git a/dom/canvas/WebGLContext.h b/dom/canvas/WebGLContext.h
-index c05f835489beab0ef0ac3d7581223930b5d6cec8..ed1a759987c0e78f32e302ed2098dbbe0a202dd8 100644
+index b149bbcef42161dd828f2a7181620c01a9a0d788..d6f7005e117e5a001e2a84310c86438b4117f5c4 100644
 --- a/dom/canvas/WebGLContext.h
 +++ b/dom/canvas/WebGLContext.h
 @@ -954,6 +954,7 @@ class WebGLContext : public VRefCounted, public SupportsWeakPtr {
