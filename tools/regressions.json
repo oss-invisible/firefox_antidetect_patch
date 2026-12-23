@@ -1962,6 +1962,7 @@
   "os": [
    "linux"
   ],
+  "why_os": "the defect exists only on Linux: on Windows the old code already kept the path of the drive letter, so the test is green there on the old code too (it runs on both systems)",
   "defect": "a file URL of a drive letter alone (file:///C:) kept its path only on a Windows build: on Linux the same URL parsed without the slash after the drive letter, which a page reads from URL and from a.href",
   "fix": "oss-invisible/firefox_antidetect_patch@9ba265a0dc3445114b3f36b311371325ed4c54c1",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
