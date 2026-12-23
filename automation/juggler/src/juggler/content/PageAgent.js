@@ -25,6 +25,7 @@ const dragService = Cc["@mozilla.org/widget/dragservice;1"].getService(
   Ci.nsIDragService
 );
 const scroller = Cc["@mozilla.org/juggler/scroll;1"].getService(Ci.nsIJugglerScroll);
+const frameNames = Cc["@mozilla.org/juggler/frame-name;1"].getService(Ci.nsIJugglerFrameName);
 const obs = Cc["@mozilla.org/observer-service;1"].getService(
   Ci.nsIObserverService
 );
@@ -71,9 +72,12 @@ export class PageAgent {
     this._browserPage = browserChannel.connect('page');
     // What the parent needs of this process to keep the navigations of the page: it assigns the ids and says
     // started, committed, aborted (FrameNavigations). This process says what only it sees.
+    this._browserChannel = browserChannel;
     this._framesChannel = browserChannel.connect('frames');
     this._frameTree = frameTree;
     this._runtime = frameTree.runtime();
+    // The browsing contexts of the attached child frames whose <iframe> this agent watches (_watchFrameName).
+    this._namedFrames = new Set();
     // The order and the births of the input of this page that this process delivers ([B299]): the keys and
     // insertText. Made at the first command.
     this._inputGateOfPage = null;
@@ -91,6 +95,9 @@ export class PageAgent {
 
     const docShell = frameTree.mainFrame().docShell();
     this._docShell = docShell;
+
+    // Before the frames are reported: watching one says its name at once.
+    const stopHearingNames = helper.addObserver(this._onFrameName.bind(this), 'juggler-frame-name');
 
     // Dispatch frameAttached events for all initial frames
     for (const frame of this._frameTree.frames())
@@ -115,6 +122,7 @@ export class PageAgent {
     }
 
     this._eventListeners = [
+      stopHearingNames,
       helper.addObserver(this._linkClicked.bind(this, false), 'juggler-link-click'),
       helper.addObserver(this._linkClicked.bind(this, true), 'juggler-link-click-sync'),
       // 'file-input-picker-opening' is the observer Gecko ALREADY notifies by
@@ -199,7 +207,6 @@ export class PageAgent {
         barrier: () => undefined,
         adoptNode: this._adoptNode.bind(this),
         describeNode: this._describeNode.bind(this),
-        frameName: this._frameName.bind(this),
         frameBoxTransform: this._frameBoxTransform.bind(this),
         frameViewport: this._frameViewport.bind(this),
         elementAtom: this._elementAtom.bind(this),
@@ -514,9 +521,32 @@ export class PageAgent {
       frameId: frame.id(),
       parentFrameId: frame.parentFrame() ? frame.parentFrame().id() : undefined,
     });
+    if (frame.parentFrame())
+      this._watchFrameName(frame.id(), frame.domWindow()?.frameElement);
+  }
+
+  // The name (name, else id) of the <iframe> of a child frame, said when the frame attaches and at every change of
+  // either attribute. The attributes of the element exist only in this process: a child that leaves it for a process
+  // of its own cannot say them. The changes are heard by Gecko's own observer (juggler/framename): one of script
+  // queues a microtask, and a page that changes the attribute reads the order of its microtasks.
+  _watchFrameName(frameId, element) {
+    const browsingContextId = element?.browsingContext.id;
+    if (!element || this._namedFrames.has(browsingContextId))
+      return;
+    this._namedFrames.add(browsingContextId);
+    frameNames.watch(element);
+  }
+
+  // Said beside the channel, not on it: the channel keeps what it says until the parent has answered, a script that
+  // keeps this process busy keeps the answer unread, and the child, in a process of its own, commits meanwhile.
+  _onFrameName(browsingContext, topic, name) {
+    if (this._namedFrames.has(browsingContext.id))
+      this._browserChannel.sendBesideTheChannel('juggler:frame-name', {browsingContextId: browsingContext.id, name});
   }
 
   _onFrameDetached(frame) {
+    // The frames of a page come and go: a detached one is not kept.
+    this._namedFrames.delete(frame._browsingContext.id);
     if (this._isFragmentRootOfAnotherProcess(frame))
       return;
     this._browserPage.emit('pageFrameDetached', {
@@ -544,6 +574,7 @@ export class PageAgent {
     } finally {
       this._workerData.clear();
       this._armedLandings.clear();
+      this._namedFrames.clear();
       this._framesChannel.dispose();
       helper.removeListeners(this._eventListeners);
     }
@@ -851,17 +882,6 @@ export class PageAgent {
       contentFrameId,
       ownerFrameId: ownerFrame ? ownerFrame.id() : undefined,
     };
-  }
-
-  // The name (name, else id) of the <iframe> that holds `childFrameId`. Asked in the process of the
-  // embedder (ContentMux routes it by the parent of the child): the attributes of the element exist
-  // only there, and a child in another process has no Frame in this one.
-  _frameName({childFrameId}) {
-    const browsingContext = this._frameTree.browsingContextOf(childFrameId);
-    if (!browsingContext)
-      throw new Error('Failed to find frame with id = ' + childFrameId);
-    const element = browsingContext.embedderElement;
-    return {name: element ? (element.getAttribute('name') || element.getAttribute('id') || '') : ''};
   }
 
   // The content box of the <iframe> that holds `childFrameId`, as the affine map that carries the child's

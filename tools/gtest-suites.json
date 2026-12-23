@@ -317,6 +317,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthJugglerFrameName",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthJugglerMouseAck",
   "windows_only": false,
   "linux_only": false

@@ -54,7 +54,6 @@ function pageHandler({ announce = true } = {}) {
   const calls = [];
   handler._contentPage = { send: (method, params) => new Promise((resolve, reject) => calls.push({ method, params, resolve, reject })) };
   handler._frameEventsBeforeFrame = new Map();
-  handler._eventsAfterName = new Map();
   handler._contextFrame = new Map();
   handler._contextsOfFrame = new Map();
   handler._workers = new Map();

@@ -418,6 +418,8 @@ export class TargetRegistry {
     // A page has one actor per fragment root: the top, and every frame whose parent is in another
     // process. The key is the page and the root together (see rootKey).
     this._rootActors = new Map();
+    // browsingContextId -> the name of its <iframe>, as the process of the embedder says it (onFrameNamed).
+    this._frameNames = new Map();
 
     this._proxiesWithClashingAuthCacheKeys = new Set();
     this._browserProxy = null;
@@ -449,6 +451,7 @@ export class TargetRegistry {
     // browsing context with the top and ends with the page.
     Services.obs.addObserver({
       observe: (browsingContext, topic, data) => {
+        this._frameNames.delete(browsingContext.id);
         let browserId;
         try {
           browserId = browsingContext.browserId;
@@ -952,6 +955,10 @@ export class TargetRegistry {
     return this._browserIdToTarget.get(browserId);
   }
 
+  onFrameNamed(browsingContextId, name) {
+    this._frameNames.set(browsingContextId, name);
+  }
+
   // Called by JugglerFrameParent for the actor of a CURRENT top-level document
   // only: when it is created, and when a document restored from the bfcache
   // becomes current again.
@@ -1115,6 +1122,10 @@ export class PageTarget {
     });
     globalTabAndWindowActivationChain = result.catch(error => { /* swallow errors to keep chain running */ });
     return result;
+  }
+
+  nameSaidByTheEmbedder(browsingContextId) {
+    return this._registry._frameNames.get(browsingContextId) || '';
   }
 
   frameIdToBrowsingContext(frameId) {

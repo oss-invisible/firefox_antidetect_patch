@@ -84,6 +84,8 @@ Tests (node, no browser): `juggler/tests/content_mux.test.mjs`, `content_mux_fra
 `the_ready_of_a_page_waits_for_the_document_in_flight.test.mjs`, `the_ready_a_page_owes_is_told_once_whatever_ends_its_navigation.test.mjs`,
 `a_navigation_cut_from_either_side_ends_and_pays_the_ready_once.test.mjs`. Run: `node --test juggler/tests/*.test.mjs`.
 
+The name of a frame (`name`, else `id`) lives on the `<iframe>` element, in the process of the embedder. `juggler/framename` (C++) watches the element with a mutation observer, so no script observer and no microtask of ours is in the page's order, and tells the observer service (`juggler-frame-name`) once nothing else runs script: the first change of a task at once, the others once when the task ends, a name already said not again. `PageAgent` answers the parent with `sendBesideTheChannel` and `TargetRegistry` keeps the name of each frame. Nothing holds the element: the observer goes with it. Tests: gtest `StealthJugglerFrameName.*` (juggler/framename/gtest/TestStealthJugglerFrameName.cpp: at most two names for a loop of changes in one task, one observer for an element however often it is watched); node `oop_frame_name_survives_the_cache.test.mjs`, `oop_frame_element.test.mjs`; wrapper `tests/test_the_name_of_a_frame_is_what_its_element_says_e2e.py`.
+
 ## Our own files
 
 - `dom/base/StealthFrameCrash.h`
@@ -109,6 +111,14 @@ Tests (node, no browser): `juggler/tests/content_mux.test.mjs`, `content_mux_fra
 - `juggler/content/Runtime.js`
 - `juggler/content/WorkerMain.js`
 - `juggler/content/hidden-scrollbars.css`
+- `juggler/framename/JugglerFrameNameTeller.h`
+- `juggler/framename/gtest/TestStealthJugglerFrameName.cpp`
+- `juggler/framename/gtest/moz.build`
+- `juggler/framename/components.conf`
+- `juggler/framename/moz.build`
+- `juggler/framename/nsIJugglerFrameName.idl`
+- `juggler/framename/nsJugglerFrameName.cpp`
+- `juggler/framename/nsJugglerFrameName.h`
 - `juggler/content/main.js`
 - `juggler/moz.build`
 - `juggler/pipe/StealthJugglerGate.cpp`

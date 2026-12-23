@@ -51,7 +51,6 @@ function pageHandler() {
   handler._parentOfFrame = new Map();
   handler._frameNavigations = { forget() {} };
   handler._heldBackFrames = new Map();
-  handler._eventsAfterName = new Map();
   handler._frameEventsBeforeFrame = new Map();
   handler._contextFrame = new Map();
   handler._contextsOfFrame = new Map();
