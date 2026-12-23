@@ -64,6 +64,9 @@ void ExpectTheDeclaredLatency(bool aNoStreamCanBeOpened)
   Preferences::SetInt(kPref, 37);
   Host(!aNoStreamCanBeOpened);
   auto graph = MakeRefPtr<::testing::NiceMock<MockGraphInterface>>(kRate);
+  // Without a stream nothing else wakes the fallback driver: it waits for ever
+  // for the next iteration, and never sees that the graph stopped.
+  graph->SetEnsureNextIteration(true);
   auto driver = MakeRefPtr<AudioCallbackDriver>(
       graph, nullptr, kRate, 2, 0, nullptr, nullptr, AudioInputType::Unknown,
       Some<AudioInputProcessingParamsRequest>(

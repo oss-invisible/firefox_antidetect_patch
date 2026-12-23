@@ -171,7 +171,7 @@
   "media/ffvpx/stealth_ffmpeg_sources.sha256": "100644"
  },
  "sha256": {
-  "dom/media/gtest/TestStealthBundledCodecs.cpp": "a15abfb71ad7000b6082acf5eb9077307bb1c40650e5e5d7885cf41d125fcd4e",
+  "dom/media/gtest/TestStealthBundledCodecs.cpp": "43ef2eded90b7f579739b2e04573020130ccfd582a2d0a219b88ea300ba141a8",
   "dom/media/platforms/ffmpeg/StealthFfvpxDecodes.h": "17a5f8ebe372e5467863f36f141e40ca29e697d739ead45b03a285ef1a75e2af",
   "media/ffvpx/LICENSE.ffvpx.txt": "615fb20f10e2fcc0a34e296f8e28b84c5755931e149e56426b01a321507757bc",
   "media/ffvpx/README_STEALTH.md": "71935911422e0faa63b939add37edb8301e9b6cb9d03cee1815451681f73a5b7",

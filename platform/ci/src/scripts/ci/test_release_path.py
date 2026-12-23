@@ -388,7 +388,7 @@ def group_gtest(doc) -> list:
     fetched = steps.get("The Linux packages (the run's linux-deps-gtest job, no mirror)", {})
     out.append(("gtests: Linux reads no mirror: its packages come from the run's linux-deps-gtest repository (xvfb and gdb), by name with --no-download, after a download of that "
                 "artifact and before the gtests; no apt line of its own, no timeouts file to protect one",
-                deps.get("uses") == "./.github/workflows/linux-deps.yml" and deps.get("with") == {"name": "gtest", "packages": "xvfb gdb"} and "needs" not in deps and "if" not in deps
+                deps.get("uses") == "./.github/workflows/linux-deps.yml" and deps.get("with") == {"name": "gtest", "packages": "xvfb gdb libavcodec60"} and "needs" not in deps and "if" not in deps
                 and str(fetched.get("uses", "")).startswith("actions/download-artifact") and fetched["with"] == {"name": "${{ needs.linux-deps-gtest.outputs.artifact }}", "path": "/tmp/linux-deps"}
                 and "apt - network timeouts and retries" not in steps
                 and [l.strip() for l in display.splitlines() if "apt-get" in l] == ["sudo apt-get $APT update",
@@ -560,7 +560,7 @@ def group_gtest(doc) -> list:
                     gtest_run.signal_name(-11) == "SIGSEGV" and gtest_run.signal_name(-200) == "signal 200"))
         cores_run = steps["Engine gtests (gtests=true only)"]["run"]
         out.append(("gtests: Linux installs gdb with the display, points core_pattern at the job, and hands gtest_run the directory",
-                    deps.get("with", {}).get("packages") == "xvfb gdb" and "$(cat /tmp/linux-deps/roots.txt)" in display
+                    deps.get("with", {}).get("packages") == "xvfb gdb libavcodec60" and "$(cat /tmp/linux-deps/roots.txt)" in display
                     and cores_run.index("mkdir -p gtest-cores") < cores_run.index('kernel.core_pattern="$PWD/gtest-cores/core.%e.%p.%t"')
                     < cores_run.index("--cores gtest-cores")))
         (root / "bin" / "firefox").rename(root / "bin" / "firefox.exe")

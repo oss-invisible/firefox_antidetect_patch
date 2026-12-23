@@ -1621,14 +1621,14 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # THE UBUNTU PACKAGES OF gtest-linux (xvfb with its recommends, gdb), from Ubuntu's archive once per runner image and list (linux-deps.yml), never by the leg.
+  # THE UBUNTU PACKAGES OF gtest-linux (xvfb with its recommends, gdb, and libavcodec60: the libavcodec of the system that StealthBundledCodecs asks), from Ubuntu's archive once per runner image and list (linux-deps.yml), never by the leg.
   # No `needs`: it starts with the run, long before the legs' build is done, and its entry is almost always in the cache.
   linux-deps-gtest:
     name: linux-deps-gtest
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: gtest
-      packages: xvfb gdb
+      packages: xvfb gdb libavcodec60
 
   # The Linux leg's gtests, as `mach gtest` ran them on the green candidate
   # (scripts/ci/gtest_run.py), and always running for the reason gtest-cross does:

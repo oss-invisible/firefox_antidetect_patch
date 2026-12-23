@@ -134,7 +134,9 @@ Maybe<int64_t> StealthPresentationTimes::Take(uint32_t aDepth) {
     const Input input = mPending.front();
     mPending.pop_front();
     mHeld.AppendElement(input.mTime);
-    const size_t kept = input.mIdr ? 1 : aDepth;
+    // An IDR keeps one, but a decoder that holds no picture back keeps none:
+    // the IDR would stay behind and come out after the next picture.
+    const size_t kept = std::min<size_t>(aDepth, input.mIdr ? 1 : aDepth);
     while (mHeld.Length() > kept) {
       mReady.push_back(TakeSmallest());
     }

@@ -5,8 +5,11 @@
 #include <vector>
 
 #include "MediaData.h"
+#include "MediaInfo.h"
+#include "PlatformDecoderModule.h"
 #include "StealthPresentationTimes.h"
 #include "gtest/gtest.h"
+#include "mozilla/Preferences.h"
 
 using mozilla::Maybe;
 using mozilla::StealthPresentationTimes;
@@ -19,7 +22,9 @@ static constexpr int kChunks = 96;
 static constexpr uint32_t kDepth = 2;
 
 // The times of the pictures, one per picture, with a decoder that gives its
-// first picture only after aDelay packets have entered it.
+// first picture only after aDelay packets have entered it. aDelay is at least
+// kDepth: a decoder that holds kDepth pictures back gives its first one only
+// once that many more packets are in, and the time it must get is not in before.
 static std::vector<int64_t> Decode(const std::vector<int64_t>& aTimes,
                                    int aDelay) {
   StealthPresentationTimes times;
@@ -61,7 +66,7 @@ TEST(StealthPresentationTimes, FallingTimesComeOutAsOnWindows)
   }
   expected.push_back(951000);
   expected.push_back(1000000);
-  for (int delay : {0, 2, 5, 19}) {
+  for (int delay : {2, 5, 19}) {
     EXPECT_EQ(expected, Decode(in, delay)) << "delay " << delay;
   }
 }
@@ -83,7 +88,7 @@ TEST(StealthPresentationTimes, ShuffledTimesComeOutAsOnWindows)
     82007, 22007, 59007, 94007, 36007, 73007, 13007, 50007, 87007, 27007,
     64007, 4007, 41007, 78007, 18007, 55007, 92007, 32007, 69007, 9007,
     46007, 83007, 23007, 95007, 96007};
-  EXPECT_EQ(expected, Decode(in, 0));
+  EXPECT_EQ(expected, Decode(in, 2));
   EXPECT_EQ(expected, Decode(in, 5));
 }
 
@@ -92,7 +97,30 @@ TEST(StealthPresentationTimes, TheTimesOfARealFileStayTheSame)
   // Decode order of a stream with two reordered frames, shown in order.
   const std::vector<int64_t> in = {0, 3, 1, 2, 6, 4, 5};
   const std::vector<int64_t> expected = {0, 1, 2, 3, 4, 5, 6};
-  EXPECT_EQ(expected, Decode(in, 0));
+  EXPECT_EQ(expected, Decode(in, 2));
+}
+
+// A stream that holds nothing back (max_num_reorder_frames 0), with a decoder
+// one packet late, as with frame threads: every picture still gets the time of
+// its packet, the IDR included.
+TEST(StealthPresentationTimes, ALateDecoderOfAStreamThatHoldsNothingBack)
+{
+  const std::vector<int64_t> in = {1000, 999, 998, 997};
+  StealthPresentationTimes times;
+  std::vector<int64_t> out;
+  auto leave = [&]() {
+    Maybe<int64_t> time = times.Next(0, -1, false);
+    ASSERT_TRUE(time.isSome());
+    out.push_back(*time);
+  };
+  for (size_t i = 0; i < in.size(); ++i) {
+    times.Add(in[i], i == 0);
+    if (i >= 1) {
+      leave();
+    }
+  }
+  leave();
+  EXPECT_EQ(in, out);
 }
 
 TEST(StealthPresentationTimes, AFlushForgetsTheHeldTimes)
@@ -254,4 +282,26 @@ TEST(StealthPresentationTimes, ADecoderThatDoesNotKeepTheTimesIsUntouched)
   int64_t time = 42;
   times.StealthPicture(&time, hasBFrames, true);
   EXPECT_EQ(time, 42);
+}
+
+// The known limit: below libavcodec 58 the times stay FFmpeg's, because its
+// decoder never says that a picture left (FEATURE.md). 58 is the first version
+// that takes the rule.
+TEST(StealthPresentationTimes, TheRuleIsTakenFromLibavcodec58)
+{
+  mozilla::Preferences::SetInt("zoom.stealth.fpp.hw_seed", 1);
+  mozilla::VideoInfo info;
+  info.mMimeType = "video/avc"_ns;
+  const mozilla::CreateDecoderParams params(
+      info, mozilla::CreateDecoderParams::OptionSet(
+                mozilla::CreateDecoderParams::Option::KeepOriginalPts));
+  for (int version : {57, 58}) {
+    StealthPresentationTimes times;
+    times.StealthKeep(params, version);
+    int hasBFrames = 2;
+    times.StealthDepth(&hasBFrames);
+    // There is no SPS here: a decoder that takes the rule holds nothing back.
+    EXPECT_EQ(hasBFrames, version < 58 ? 2 : 0) << "libavcodec " << version;
+  }
+  mozilla::Preferences::ClearUser("zoom.stealth.fpp.hw_seed");
 }
