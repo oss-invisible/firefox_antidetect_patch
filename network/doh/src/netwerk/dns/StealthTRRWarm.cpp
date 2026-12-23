@@ -46,6 +46,7 @@ namespace mozilla::net {
 already_AddRefed<nsIEventTarget> StealthTRRWarmAccess::LookupTarget(TRRService* aService) { return aService->MainThreadOrTRRTarget(); }
 
 nsresult StealthTRRWarmAccess::CreateDoHChannel(nsIURI* aUri, nsIChannel** aResult) { return DNSUtils::CreateChannelHelper(aUri, aResult); }
+void StealthTRRWarmAccess::AddHostsName(TRRService* aService, const nsACString& aName) { aService->AddEtcHosts({nsCString(aName)}); }
 
 namespace {
 

@@ -68,15 +68,6 @@
   "test": "gtest:StealthIceResolverContext.TheResolverPassesTheContextItWasGiven"
  },
  {
-  "file": "modules/libpref/init/StaticPrefList.yaml",
-  "function": "",
-  "kind": "rewrite",
-  "form": "declared-value",
-  "line": "  value: false  # STEALTH-HOOK(network/doh)",
-  "removed": "  value: true",
-  "test": "node:juggler/tests/etc_hosts_exclusion_is_off.test.mjs#with network.trr.exclude-etc-hosts=false the hosts file is never read"
- },
- {
   "file": "netwerk/base/TRRLoadInfo.cpp",
   "function": "",
   "kind": "add",
@@ -188,6 +179,15 @@
   "line": "  if (StealthRequestResolverMode(mMode) == nsIDNSService::MODE_TRRONLY) {  // STEALTH-HOOK(network/doh)",
   "removed": "  if (mMode == nsIDNSService::MODE_TRRONLY) {",
   "test": "gtest:TestStealthRequestTRRMode.TheTimeoutOfTheDoHRequestOfARecordOfTheSessionIsTheOneOfTheModeTRROnly"
+ },
+ {
+  "file": "netwerk/dns/TRRService.cpp",
+  "function": "bool TRRService::IsExcludedFromTRR_unlocked(const nsACString& aHost,",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "    if (StealthHostsFileCounts(aRequestMode, mEtcHostsDomains.Contains(subdomain))) {  // STEALTH-HOOK(network/doh)",
+  "removed": "    if (mEtcHostsDomains.Contains(subdomain)) {",
+  "test": "gtest:TestStealthRequestTRRMode.ANameOfTheHostsFileIsNotExcludedForALookupOfARoadWithAProxy"
  },
  {
   "file": "netwerk/dns/TRRService.h",
