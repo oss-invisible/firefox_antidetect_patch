@@ -21,7 +21,7 @@ from failure import fail
 DECISION = "mirror-01-copied-mozilla-glue"
 PHRASE = re.compile(r"\b(?:(?:copied|taken|ported|lifted|transcribed|adapted|mirrored)(?: (?:verbatim|line by line|as is))? from|(?:copy|duplicate) of|copies(?=[^.]{0,80}\bline by line\b)|mirror(?:s|ing))\b", re.I)
 FOLLOWS = re.compile(r"\bthe way\b(?:::|[^.:;]){0,90}?\b(?:does|do)\b(?!\s+not)|\bthe same (?:order|formula|arithmetic|constants|steps|loop)\b"
-                     r"|\bas `?\w+::\w+[^.:;]{0,50}?\b(?:does|do|computes|clamps|rounds)\b(?!\s+not)", re.I)
+                     r"|\bas `?\w+::\w+[^.:;]{0,50}?\b(?:does|do|computes|clamps|rounds)\b(?!\s+not)|\b(?:does|doing|do) the same here\b", re.I)
 THEIR_NAME = re.compile(r"\b(?:Mozilla|Firefox)\b")
 NEGATED = re.compile(r"\b(?:no|not|never|without)\b[\w ]{0,12}$", re.I)
 SOURCE_NAME = re.compile(r"\b[A-Za-z_][\w.-]*\.(?:cpp|cc|c|h|hpp|mm|js|mjs|jsm|rs|idl|webidl)\b")

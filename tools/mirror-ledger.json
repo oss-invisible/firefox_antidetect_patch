@@ -389,6 +389,22 @@
   "sha": "1ce4b5eb0f09"
  },
  {
+  "id": "glyph-advance-design",
+  "folder": "fingerprint/fonts/metrics",
+  "ours": {
+   "file": "gfx/thebes/StealthDesignMetrics.h",
+   "marker": "STEALTH-MIRROR(glyph-advance-design)"
+  },
+  "mozilla": {
+   "file": "gfx/thebes/gfxDWriteFonts.cpp",
+   "function": "gfxFloat gfxDWriteFont::MeasureGlyphWidth",
+   "from": "int32_t advance;",
+   "to": "return advance * mFUnitsConvFactor;"
+  },
+  "lines_at_tag": "708-711",
+  "sha": "317399d8d426"
+ },
+ {
   "id": "popup-clamp-axis",
   "folder": "platform/declaration-gate",
   "ours": {

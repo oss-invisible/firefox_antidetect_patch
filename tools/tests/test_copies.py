@@ -19,6 +19,7 @@ CLAIMS = (
     "// The work area as nsWindowWatcher::SizeOpenedWindow clamps a window with it.",
     "// The connection, as GfxInfo::GetData computes it.",
     "// The steps of ResourceCache::clear_namespace on the shared resources, in the same order.",
+    "// gfxDWriteFont::MeasureGlyphWidth scales the design advance, so doing the same here agrees.",
 )
 NOT_CLAIMS = (
     "// A copy of the response body is kept for the client.",
