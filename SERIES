@@ -74,6 +74,7 @@ fingerprint/locale-time/language
 fingerprint/locale-time/session-declaration
 fingerprint/locale-time/timezone
 fingerprint/locale-time/workers
+fingerprint/media/bundled-h264-aac
 fingerprint/media/decode-declaration
 fingerprint/media/enumeration
 fingerprint/media/speech-voices
