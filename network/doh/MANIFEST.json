@@ -135,7 +135,7 @@
   "juggler/tests/proxy_info_leaves_name_resolution_to_the_browser.test.mjs": "50f372588af8bcb7703f39d4d9c7fb2322cd76654b30fb6f245a9b368e6893fa",
   "juggler/tests/the_connect_of_a_proxied_tunnel_names_the_address_the_browser_resolved.test.mjs": "fd677a82b5f1de4dc92e5a81dcc15453475a2fb4174a16897d62a028c14e89c5",
   "juggler/tests/the_doh_name_of_an_exit_without_ipv4_is_left_to_the_exit.test.mjs": "20c33b45140fbabcf23ba10608c99402b697e05d5c1c093393ed8bc1ea25bb7a",
-  "juggler/tests/the_doh_that_did_not_answer_is_written_in_the_road_of_its_proxy.test.mjs": "039a7f807c2d0556c1905f96791f216479568a59035cb69fca5b5382bb1e53bd",
+  "juggler/tests/the_doh_that_did_not_answer_is_written_in_the_road_of_its_proxy.test.mjs": "4c529bcac149540dc44be154e2803e02dc65ad8f38bb5fa2a494adb32b2faeb7",
   "juggler/tests/the_mode_of_a_request_is_read_where_mozilla_reads_it.test.mjs": "25b9980ef79109e6eb6cd7fc801503b1429b42dc82ee2e6e360d70bed9f19db6",
   "juggler/tests/the_name_of_a_proxy_is_resolved_with_one_key_in_the_three_reads_of_the_transport.test.mjs": "f7813e55a42176fa8cc8362f0d1a073b11b0451095530368bb7bced9339f9d44",
   "juggler/tests/trr_connection_info_is_not_cached_in_this_build.test.mjs": "a0b496055e7bc2a146a1f4fcbba2266acf5e802ffdb2727fec7cda2c61c19b2e",

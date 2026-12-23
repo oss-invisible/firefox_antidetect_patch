@@ -92,7 +92,8 @@ function fakePrefs() {
 }
 
 const roadOf = ({ v6 } = {}) => ({
-  forms: { name: 'accepted', address: 'accepted', port_80: 'accepted' },
+  // port_80 'refused': the entry of the road is the same text with and without the port80 token, so the proof on the old code reaches its assertions (port 80 is not the subject here).
+  forms: { name: 'accepted', address: 'accepted', port_80: 'refused' },
   exit: { v4: true, v6: v6 === true ? V6 : null, udp: 'none' },
 });
 const proxy = (host, { type = 'socks', v6 = false } = {}) => ({ type, host, port: 1080, bypass: [], road: roadOf({ v6 }) });
@@ -549,7 +550,7 @@ test('an answer that comes after the context ended is kept: the entry of an ende
 });
 
 // The start of a navigation of a context of a road whose DoH did not answer: what NetworkObserver's caller does (retryTheDoHOfTheRoad).
-const navigate = async (s, context) => { s.registry.retryTheDoHOfTheRoad(context); await tick(); };
+const navigate = async (s, context) => { s.registry.retryTheDoHOfTheRoad?.(context); await tick(); };
 
 test('a road with the mark is asked again when a navigation starts and no sooner than the step of Mozilla, which doubles up to its cap', async () => {
   const s = session({ confirm: () => false });
@@ -607,6 +608,7 @@ test('a context with a proxy of its own is asked for its own road, and an answer
   await set;
   s.clock.now += 100;
   await navigate(s, context);
+  assert.equal(g.asked.length, 2, 'the navigation asks the road of its context');
   assert.equal(g.asked[1].id, context.userContextId);
   const other = context.setProxy(proxy('other.example'));
   await tick();

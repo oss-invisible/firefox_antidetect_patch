@@ -47,7 +47,7 @@ def holds_a_secret(doc) -> bool:
     return "secrets." in str(doc).replace("${{ secrets.%s }}" % fetch_closed.KEY_ENV, "")
 
 
-PIN_FETCH = 'git fetch --no-tags origin "+$SERIES_MAIN:refs/remotes/origin/main"'
+PIN_FETCH = 'python3 platform/ci/src/scripts/ci/git_network.py git fetch --no-tags origin "+$SERIES_MAIN:refs/remotes/origin/main"'
 
 
 def pins_main_before_the_judge(steps) -> bool:
@@ -587,7 +587,7 @@ def _cases() -> list:
                 and not any("export_commit_names.py" in str(job.get("steps")) for name, job in called["jobs"].items() if name != "noreply-identity")))
     sparse = str(noreply_steps[0]["with"]["sparse-checkout"]).split()
     out.append(("export rule: the sparse checkout of the series holds the script and its classes (tools/export_paths.py) beside .github, in the same style, and still no tree",
-                sparse == ["/.github/", "/platform/ci/src/scripts/ci/export_commit_names.py", "/tools/export_paths.py"] and noreply_steps[0]["with"]["filter"] == "tree:0"
+                sparse == ["/.github/", "/platform/ci/src/scripts/ci/export_commit_names.py", "/platform/ci/src/scripts/ci/git_network.py", "/tools/export_paths.py"] and noreply_steps[0]["with"]["filter"] == "tree:0"
                 and noreply_steps[0]["with"]["fetch-depth"] == 0))
     out.append(("export rule: a pull request judges base..head, a push before..after (HEAD~1..HEAD when before is all zeros), a schedule or a dispatch what the ref adds to the default branch",
                 '$BASE_SHA..$HEAD_SHA' in rule_run and '$BEFORE..$AFTER' in rule_run and "0000000000000000000000000000000000000000" in rule_run
@@ -602,7 +602,7 @@ def _cases() -> list:
     out.append(("noreply judge: RED without the step that fetches the pinned main, with it after the judge, with another sha or ref, or with a SERIES_MAIN from elsewhere",
                 not pins_main_before_the_judge([st for st in noreply_steps if st is not pin_step])
                 and not pins_main_before_the_judge([st for st in noreply_steps if st is not pin_step] + [pin_step])
-                and not pins_main_before_the_judge([dict(pin_step, run='git fetch --no-tags origin "+main:refs/remotes/origin/main"') if st is pin_step else st for st in noreply_steps])
+                and not pins_main_before_the_judge([dict(pin_step, run=PIN_FETCH.replace("+$SERIES_MAIN:", "+main:")) if st is pin_step else st for st in noreply_steps])
                 and not pins_main_before_the_judge([dict(pin_step, env={"SERIES_MAIN": "main"}) if st is pin_step else st for st in noreply_steps])
                 and not pins_main_before_the_judge([dict(pin_step, env={"SERIES_MAIN": "${{ github.sha }}"}) if st is pin_step else st for st in noreply_steps])))
     out.append(("export rule: a script that is missing is an error, not a pass, and the rule is written beside the step",

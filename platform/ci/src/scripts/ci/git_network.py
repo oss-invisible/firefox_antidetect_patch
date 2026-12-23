@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One git command that asks the network for something, tried again when it fails.
 
-    python3 scripts/ci/git_network.py git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+    python3 scripts/ci/git_network.py git fetch --no-tags --depth=1 origin "+$SHA:refs/remotes/origin/pinned"
 
 A step of a workflow that sends git to the network does it through this script, or in a loop of tries (scripts/ci/test_git_network.py reads the workflows).
 
@@ -42,6 +42,9 @@ def run(cmd, *, once=subprocess.run, sleep=time.sleep, say=lambda text: print(te
 
 def main(argv=None, **kwargs) -> int:
     cmd = sys.argv[1:] if argv is None else argv
+    if cmd[:1] in (["-h"], ["--help"]):
+        print(__doc__)
+        return 0
     if len(cmd) < 2 or cmd[0] != "git":
         print("usage: git_network.py git <command> [arguments]", file=sys.stderr)
         return 2

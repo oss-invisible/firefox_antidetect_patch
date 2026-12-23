@@ -41,7 +41,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -54,6 +53,7 @@ import phase  # noqa: E402
 import py_junit  # noqa: E402
 import report  # noqa: E402
 import test_red_on_old as red_on_old  # noqa: E402
+import zip_fixture  # noqa: E402
 
 BASE = """# the development machines' file
 ac_add_options --enable-release
@@ -377,13 +377,12 @@ def main() -> int:
     def closed(*records):
         with tempfile.TemporaryDirectory() as t:
             zipped = Path(t) / "symbols.zip"
-            with zipfile.ZipFile(zipped, "w") as z:
-                z.writestr("xul.pdb/%s1/xul.sym" % shipped, "MODULE windows x86_64 %s1 xul.pdb\n" % shipped
-                           + "".join(r + "\n" for r in records) + "FUNC 1000 10 0 gfx/idwr is not a FILE record\n")
-                z.writestr("xul.pdb/%s1/xul.pdb" % shipped, b"FILE 0 gfx/idwr/not-a-sym")
+            zipped.write_bytes(zip_fixture.zipped({
+                "xul.pdb/%s1/xul.sym" % shipped: ("MODULE windows x86_64 %s1 xul.pdb\n" % shipped
+                                                  + "".join(r + "\n" for r in records) + "FUNC 1000 10 0 gfx/idwr is not a FILE record\n").encode(),
+                "xul.pdb/%s1/xul.pdb" % shipped: b"FILE 0 gfx/idwr/not-a-sym"}))
             package = Path(t) / "out.zip"
-            with zipfile.ZipFile(package, "w") as z:
-                z.writestr("firefox/xul.dll", pe(shipped, 1))
+            package.write_bytes(zip_fixture.zipped({"firefox/xul.dll": pe(shipped, 1)}))
             try:
                 return sm.run(package, zipped)
             except sm.MismatchError as exc:
