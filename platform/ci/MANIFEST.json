@@ -348,7 +348,7 @@
   "scripts/release_gates.py": "dd5adfb5bce18200dc4a7bc5d25a6ad5f9cd901e93d65887f5893d8a77002367",
   "scripts/release_plan.py": "cb7d5540ecd0dc1f3eac4394a32fd5e26f8b65d00e584ec0f6d67ca33f707f65",
   "scripts/runtime_imports.py": "0527b3ea6e9b9e1fd06fa71745dbdc742af1ec0af73f2390bbaedd07ce39cc69",
-  "scripts/stock_parity.py": "36cee0ead76ac527bcd76baa7627a15f7e2096fea72136caf4da7d41fcd5c0c0",
+  "scripts/stock_parity.py": "e1126667df9046b9a86ec2ff88f2234226a8cbbffe697dbbfaaec2f924222d9e",
   "scripts/stock_parity_exceptions.json": "4e5f32f82d6802cd1db26d85ec949f0eac57d720617ad2b300574d002fa22951",
   "scripts/test_check_upstream_source.py": "cf73b457147d1001db939d77cd8e07b6ef8541a8a0e9a3b825f8c4b322b44a61",
   "scripts/test_cpu_watch.py": "12adacdc625d8c2deb59ee2d2112523bc5b4f2deaa500761c7031c900567def9",
