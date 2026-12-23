@@ -29,5 +29,9 @@ jobs:
           ls -l /dev/kvm; df -h / /mnt; nproc; free -g
       - name: The evaluation image, from Microsoft
         run: bash lab/win10/fetch.sh
-      - name: Install and open a session
+      - name: The packages of the second CD
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash lab/win10/package.sh
+      - name: Install, then start each engine
         run: bash lab/win10/run.sh
