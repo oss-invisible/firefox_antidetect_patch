@@ -70,6 +70,9 @@ on the series' copy of the candidate workflow (platform/ci/src/.github/workflows
                            `--manifest-path` of it, or `--workspace`/`--all`), as the cargo job of cargo-tests.yml does
     wrapper:               the wrapper's own rounds run it: format only
     xpcshell:              run by no round, until a workflow line runs that file with xpcshell
+    static:<path>          a static check of the tree (build/stealth_check_*.py), for a hook no test can turn red: a workflow runs the
+                           script AND its `--self-test` (the proof that the check can be red). The script, or a .json beside it that it
+                           names, must name the file of the hook. That a rule covers the very line is read by the judge of the diff
 
 Public API:
 
@@ -115,6 +118,7 @@ GTEST_RE = re.compile(r"\bTEST(?:_[FP])?\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
 GTEST_SUFFIXES = {".cpp", ".cc", ".cxx", ".h", ".hpp"}
 WRAPPER_RE = re.compile(r"^wrapper:[^\s:#]+::\S+$")
 WRAPPER_TEST_FUNCTION_RE = re.compile(r"^(?:\w+::)*test_\w*(?:\[.*\])?$")
+STATIC_RE = re.compile(r"^static:build/\w+\.py$")
 CARGO_RE = re.compile(r"^cargo:([A-Za-z0-9_\-]+)::(\w+(?:::\w+)*)$")
 
 
@@ -419,10 +423,11 @@ def _name_problem(where: str, ref: str, shape: str, path: str, text: str, name: 
     return None
 
 
-def reference_problem(root: Path, ref: str, index: _Index | None = None, where: str | None = None, wrapper: Path | None = None) -> Failure | None:
+def reference_problem(root: Path, ref: str, index: _Index | None = None, where: str | None = None, wrapper: Path | None = None,
+                      file: str | None = None) -> Failure | None:
     """None if the test reference resolves, else the failure that says why it does not (grammar in the module docstring);
     `where` is the hook's place in HOOKS.json (`_where`); `wrapper` is a checkout of the wrapper, against which a wrapper: reference is
-    resolved (without it only its format is checked)."""
+    resolved (without it only its format is checked); `file` is the file of the hook, which a static: check must name."""
     index = index or _Index(root)
     where = where or "the `test` of a HOOKS.json entry"
     grammar = "docs/STRUCTURE.md, test references"
@@ -435,6 +440,18 @@ def reference_problem(root: Path, ref: str, index: _Index | None = None, where: 
             return None
         return _ref_failure(where, ref, "no TEST(%s, %s) or TEST_F(%s, %s) in any folder's src/" % (suite, name, suite, name),
                             "write that gtest under the src/ of a folder, or name a gtest that exists")
+    if kind == "static":
+        if not STATIC_RE.match(ref):
+            return _ref_failure(where, ref, "it is not static:build/<script>.py", "write static:build/<script>.py (%s)" % grammar)
+        p = index.src_file(rest)
+        if p is None:
+            return _ref_failure(where, ref, "%s is in no folder's src/" % rest, "name a static check that exists as <folder>/src/%s" % rest)
+        text = p.read_text(encoding="utf-8", errors="replace")
+        text += "".join(data.read_text(encoding="utf-8", errors="replace") for data in sorted(p.parent.glob("*.json")) if data.name in text)
+        if file and file not in text:
+            return _ref_failure(where, ref, "%s does not name %s, the file of the hook: a check that does not read it cannot turn red for it" % (rest, file),
+                                "add to the check the rule that reads this file, or name a test that turns red without the hook")
+        return None
     if kind == "node":
         path, _, title = rest.partition("#")
         if not path:
@@ -645,7 +662,7 @@ def problems(root: Path) -> list:
                 found.append(fail(_where(folder, c), "the test of the hook `%s` is %r, not a string" % (_label(c), ref),
                                   "write the reference as a text, e.g. py:<path>::<name> (docs/STRUCTURE.md, test references)", D_HOOK04))
             elif ref:
-                why = reference_problem(root, ref, index, _where(folder, c))
+                why = reference_problem(root, ref, index, _where(folder, c), file=c.get("file"))
                 if why:
                     found.append(why)
     return found
@@ -1008,7 +1025,7 @@ class _Rounds:
 
     def runs(self, ref: str):
         """True/False if a round runs the test `ref` names; None when it cannot be judged (no workflow, a format
-        that is not one of gtest/node/py, a malformed reference: `problems` reports those)."""
+        that is not one of gtest/node/py/static/xpcshell/cargo, a malformed reference: `problems` reports those)."""
         kind, _, rest = ref.partition(":")
         if kind == "xpcshell":      # no round runs xpcshell yet: debt until a workflow line does
             path = rest.partition("#")[0]
@@ -1018,6 +1035,9 @@ class _Rounds:
             return self.gtest_runs(suite, name) if suite and dot and name else None
         if not self.known:
             return None
+        if kind == "static":        # the script and, apart, its --self-test: a check nobody has seen red proves nothing
+            run = re.compile(r"\bpython3?\s+%s(?![\w./-])(?P<self>\s+--self-test\b)?" % re.escape(rest))
+            return {bool(m.group("self")) for ln in self.lines for m in run.finditer(ln)} == {True, False}
         if kind == "node":
             path = rest.partition("#")[0]
             return self.node_runs(path) if path else None
