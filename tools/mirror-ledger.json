@@ -403,5 +403,37 @@
   },
   "lines_at_tag": "2430-2448",
   "sha": "138b6bf57c0b"
+ },
+ {
+  "id": "synthetic-bold-rule",
+  "folder": "fingerprint/fonts/synthetic-bold",
+  "ours": {
+   "file": "gfx/thebes/StealthSyntheticBold.cpp",
+   "marker": "STEALTH-MIRROR(synthetic-bold-rule)"
+  },
+  "mozilla": {
+   "file": "gfx/thebes/gfxDWriteFonts.cpp",
+   "function": "gfxDWriteFont::gfxDWriteFont(",
+   "from": "if (aFontStyle->NeedsSyntheticBold(aFontEntry)) {",
+   "to": "ComputeMetrics(anAAOption);"
+  },
+  "lines_at_tag": "92-108",
+  "sha": "8f2642c9120e"
+ },
+ {
+  "id": "synthetic-bold-metrics",
+  "folder": "fingerprint/fonts/synthetic-bold",
+  "ours": {
+   "file": "gfx/thebes/StealthSyntheticBold.cpp",
+   "marker": "STEALTH-MIRROR(synthetic-bold-metrics)"
+  },
+  "mozilla": {
+   "file": "gfx/thebes/gfxDWriteFonts.cpp",
+   "function": "void gfxDWriteFont::ComputeMetrics(",
+   "from": "if (ApplySyntheticBold()) {",
+   "to": "#if 0"
+  },
+  "lines_at_tag": "475-486",
+  "sha": "ca6fd6ac41e9"
  }
 ]
