@@ -183,7 +183,8 @@
   "form": "wrap-expression",
   "line": "    if (StealthHostsFileCounts(aRequestMode, mEtcHostsDomains.Contains(subdomain))) {  // STEALTH-HOOK(network/doh)",
   "removed": "    if (mEtcHostsDomains.Contains(subdomain)) {",
-  "test": "gtest:TestStealthRequestTRRMode.ANameOfTheHostsFileIsNotExcludedForALookupOfARoadWithAProxy"
+  "test": "gtest:TestStealthRequestTRRMode.ANameOfTheHostsFileIsNotExcludedForALookupOfARoadWithAProxy",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51234792661"
  },
  {
   "file": "netwerk/dns/TRRService.h",
@@ -446,7 +447,8 @@
   "line": "  StealthConnectDnsPhase(conn, transaction);  // STEALTH-HOOK(network/doh)",
   "test": "gtest:StealthConnectTarget.ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneNone",
   "anchor": "conn->BootstrapTimings(...) in DnsAndConnectSocket::TransportSetup::SetupConn",
-  "why": "The DNS times of the lookup are written right after Mozilla gives the connection its bootstrap timings, which they replace: a statement with no value and no return, so there is no guard and nothing to wrap."
+  "why": "The DNS times of the lookup are written right after Mozilla gives the connection its bootstrap timings, which they replace: a statement with no value and no return, so there is no guard and nothing to wrap.",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51132076630"
  },
  {
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",

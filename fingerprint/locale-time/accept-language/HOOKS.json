@@ -18,7 +18,8 @@
   "form": "wrap-expression",
   "line": "                      : StealthLanguageOfALoadWithNoContext(mLoadInfo, EmptyCString());  // STEALTH-HOOK(fingerprint/locale-time/accept-language)",
   "removed": "                      : EmptyCString();",
-  "test": "gtest:StealthAcceptLanguageOfALoadWithNoContext.ARequestOfAContextWithALanguageAndNoPageCarriesIt"
+  "test": "gtest:StealthAcceptLanguageOfALoadWithNoContext.ARequestOfAContextWithALanguageAndNoPageCarriesIt",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51101018774"
  },
  {
   "file": "netwerk/protocol/http/nsHttpHandler.cpp",

@@ -1330,13 +1330,6 @@
   "text": "entry->mValue = StealthWindowsBuildCapability(false); // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)"
  },
  {
-  "key": "C22|fingerprint/locale-time/accept-language|netwerk/protocol/http/HttpBaseChannel.cpp|nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,|6c2e7d2583d0",
-  "rule": "C22",
-  "folder": "fingerprint/locale-time/accept-language",
-  "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
-  "text": ": StealthLanguageOfALoadWithNoContext(mLoadInfo, EmptyCString()); // STEALTH-HOOK(fingerprint/locale-time/accept-languag"
- },
- {
   "key": "C22|fingerprint/locale-time/accept-language|netwerk/protocol/http/nsHttpHandler.cpp|nsresult nsHttpHandler::AddStandardRequestHeaders(|fbe658264b6e",
   "rule": "C22",
   "folder": "fingerprint/locale-time/accept-language",
@@ -2555,13 +2548,6 @@
   "text": "if (StealthTRRApplyContext(mOriginSuffix, channel, &rv)) return rv; // STEALTH-HOOK(network/doh)"
  },
  {
-  "key": "C22|network/doh|netwerk/dns/TRRService.cpp|bool TRRService::IsExcludedFromTRR_unlocked(const nsACString& aHost,|46c691ce5233",
-  "rule": "C22",
-  "folder": "network/doh",
-  "file": "netwerk/dns/TRRService.cpp",
-  "text": "if (StealthHostsFileCounts(aRequestMode, mEtcHostsDomains.Contains(subdomain))) { // STEALTH-HOOK(network/doh)"
- },
- {
   "key": "C22|network/doh|netwerk/dns/TRRService.cpp|uint32_t TRRService::GetRequestTimeout() {|e36e55be8f5e",
   "rule": "C22",
   "folder": "network/doh",
@@ -2644,13 +2630,6 @@
   "folder": "network/doh",
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
   "text": "StealthProxyNameAttributes(dnsAndSock->mProxyNotTransparent, dnsAndSock->mConnInfo->GetOriginAttributes()), // STEALTH-H"
- },
- {
-  "key": "C22|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupConn(|37829b7c461d",
-  "rule": "C22",
-  "folder": "network/doh",
-  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
-  "text": "StealthConnectDnsPhase(conn, transaction); // STEALTH-HOOK(network/doh)"
  },
  {
   "key": "C22|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|35ba3dfcce2e",
@@ -2903,20 +2882,6 @@
   "folder": "network/doh",
   "file": "toolkit/components/url-classifier/nsUrlClassifierDBService.cpp",
   "text": "mozilla::net::StealthLookupContextScope stealthScope(aPrincipal); // STEALTH-HOOK(network/doh)"
- },
- {
-  "key": "C22|network/file-drive-url|netwerk/base/nsURLParsers.cpp|void nsNoAuthURLParser::ParseAfterScheme(const char* spec, int32_t specLen,|ec26c13bb1f4",
-  "rule": "C22",
-  "folder": "network/file-drive-url",
-  "file": "netwerk/base/nsURLParsers.cpp",
-  "text": "#if defined(STEALTH_EVERY_SYSTEM) // STEALTH-HOOK(network/file-drive-url)"
- },
- {
-  "key": "C22|network/file-drive-url|netwerk/base/nsURLParsers.h|class nsNoAuthURLParser final : public nsBaseURLParser {|ec26c13bb1f4",
-  "rule": "C22",
-  "folder": "network/file-drive-url",
-  "file": "netwerk/base/nsURLParsers.h",
-  "text": "#if defined(STEALTH_EVERY_SYSTEM) // STEALTH-HOOK(network/file-drive-url)"
  },
  {
   "key": "C22|network/ipv6-literal|netwerk/base/nsSocketTransport2.cpp|nsresult nsSocketTransport::InitiateSocket() {|2feae7f43847",
