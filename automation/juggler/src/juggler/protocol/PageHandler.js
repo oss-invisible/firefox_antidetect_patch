@@ -1616,12 +1616,12 @@ export class PageHandler {
     // frame that had the focus when it was sent.
     // A release brings nothing to the front.
     const release = type === 'keyup';
-    return await this._pageTarget.activateAndRun(() => {
-      if (release && !this._pageTarget.isInFront())
+    return await this._pageTarget.activateAndRun(broughtForward => {
+      if (release && !broughtForward && !this._pageTarget.isInFront())
         return this._releaseBehind(code, {type, keyCode, code, key, repeat, location, text, latency, stroke, at});
       return this._contentChannel.sendTo(this._focusedRootId(), 'page', 'dispatchKeyEvent',
           this._heldKey(code, {type, keyCode, code, key, repeat, location, text, latency, stroke, at}));
-    }, {activate: !release});
+    }, {goesOn: release});
   }
 
   /** The root a key went down in is where its release goes when the page is no longer in front. */
@@ -2395,9 +2395,10 @@ export class PageHandler {
     // We must switch to proper tab in the tabbed browser so that
     // 1. Event is dispatched to a proper renderer.
     // 2. We receive an ack from the renderer for the dispatched event.
-    // A release, and a move with a button held, go on with a gesture: they bring nothing to the front. The held button
-    // keeps the mouse on the window it was pressed in, so they are still sent to it.
-    const activate = type !== 'mouseup' && !(type === 'mousemove' && buttons);
+    // A release, and a move with a button held, go on with a gesture: they bring nothing to the front that the gesture
+    // put behind (activateAndRun). The held button keeps the mouse on the window it was pressed in, so they are still
+    // sent to it.
+    const goesOn = type === 'mouseup' || (type === 'mousemove' && !!buttons);
     const activated = this._pageTarget.activateAndRun(async () => {
       // The popups of the browser window are not closed here. The door (jugglerSendMouseEvent) runs the decision of
       // the platform's own rollup for a press (nsWindow::DealWithPopups): a press outside the open popup closes it
@@ -2577,7 +2578,7 @@ export class PageHandler {
         }
         return;
       }
-    }, { muteNotificationsPopup: true, activate });
+    }, { muteNotificationsPopup: true, goesOn });
     // However the press's turn of the activation ended (a return, an error), its release is not left waiting for it.
     if (type === 'mousedown')
       activated.then(() => this._endPress(press), () => this._endPress(press));

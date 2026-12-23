@@ -1,6 +1,8 @@
-// RULE: only the start of a gesture brings a page to the front. The release of a key or of a button does not: a popup
-// that the press opened stays in front, and the page that opened it gets no focus back. A key let go behind the popup
-// makes no event in that page; its text input processor lets a modifier go, so the next key is not typed with it.
+// RULE: a release does not bring its page to the front when the gesture itself put something else there: a popup that
+// the press opened stays in front, and the page that opened it gets no focus back. A key let go behind the popup makes
+// no event in that page; its text input processor lets a modifier go, so the next key is not typed with it. When the
+// client has brought another page to the front since the gesture began (two pages driven together), the release brings
+// its own page back and reaches it, as every other command does.
 //
 // The methods are the real ones, taken out of TargetRegistry.js, PageHandler.js and PageAgent.js, run against fakes of
 // the window, the tab browser, the mux and the text input processor.
@@ -33,56 +35,143 @@ function methodText(source, head) {
   throw new Error('unbalanced ' + head);
 }
 
-// A page in a window of its own. `world.front` is what a person has in front: the page's window, or the popup.
-function page() {
-  const world = {sent: [], focusCalls: 0};
-  const window = {focus: () => { world.focusCalls++; world.front = window; }};
-  const tab = {linkedBrowser: {documentGlobal: {gBrowser: null}}};
-  tab.linkedBrowser.documentGlobal.gBrowser = {selectedTab: tab};
-  world.front = window;
+// Pages of one client, each in a tab of a window: the variables of TargetRegistry's module (the chain of the
+// activations, the page the client activated last) are shared by all of them. `world.front` is what a person has in
+// front: a window of the client, or the popup.
+function client() {
+  const world = {sent: [], mouse: [], focusCalls: 0};
   const Services = {focus: {get activeWindow() { return world.front; }}};
-  const notifications = {tmpl: null};
-  const target = new Function('Services', 'helper', 'globalTabAndWindowActivationChain', 'return {\n' +
-      (registry.includes('\n  isInFront()') ? methodText(registry, 'isInFront()') + ',\n' : '') +
-      methodText(registry, 'async activateAndRun(') + '\n};')(Services, {}, Promise.resolve());
-  target._tab = tab;
-  target._window = window;
-  target._notifications = notifications;
-  const object = new Function('return {\n' +
-      methodText(handler, "async ['Page.dispatchKeyEvent'](") +
-      ['_releaseBehind(', '_heldKey('].filter(name => handler.includes('\n  ' + name)).map(name => ',\n' + methodText(handler, name)).join('') + '\n};')();
-  object._isDragging = false;
-  object._keyRoots = new Map();
-  object._pageTarget = target;
-  object._passInputGate = async () => {};
-  object._focusedRootId = () => world.focusedRoot;
-  object._contentChannel = {sendTo: async (root, namespace, method, event) => { world.sent.push({root, event}); }};
-  world.focusedRoot = 10;
+  const helper = {awaitEvent: async () => {}};
+  const activation = ['isInFront()', 'async activateAndRun(']
+      .filter(head => registry.includes('\n  ' + head)).map(head => methodText(registry, head)).join(',\n');
+  const newTarget = new Function('Services', 'helper',
+      'let lastPageActivatedByClient = null;\nlet globalTabAndWindowActivationChain = Promise.resolve();\n' +
+      'return () => ({\n' + activation + '\n});')(Services, helper);
+  const methods = ["async ['Page.dispatchKeyEvent'](", '_releaseBehind(', '_heldKey(', 'async _dispatchMouseEvent(']
+      .filter(head => handler.includes('\n  ' + head)).map(head => methodText(handler, head)).join(',\n');
+  const newHandler = new Function('_stealthfoxHumanize', 'EventWatcher',
+      'return () => ({\n' + methods + '\n});')({enabled: () => false}, class {});
+
   world.popup = {};
-  world.key = (type, key = 'Enter', code = key) => object['Page.dispatchKeyEvent']({type, key, code});
+  world.window = () => {
+    const window = {focus: () => { world.focusCalls++; world.front = window; }};
+    window.gBrowser = {selectedTab: null};
+    window.windowUtils = {DEFAULT_MOUSE_POINTER_ID: 0};
+    return window;
+  };
+  world.page = (name, window = world.window()) => {
+    const tab = {linkedBrowser: {documentGlobal: window}};
+    window.gBrowser.selectedTab = tab;
+    world.front = window;
+    const target = newTarget();
+    target._tab = tab;
+    target._window = window;
+    const object = newHandler();
+    object._isDragging = false;
+    object._keyRoots = new Map();
+    object._pageTarget = target;
+    object._passInputGate = async () => {};
+    object._focusedRootId = () => world.focusedRoot ?? name;
+    object._contentChannel = {sendTo: async (root, namespace, method, event) => { world.sent.push({page: name, root, event}); }};
+    object._holdReleaseForItsPress = async () => {};
+    object._pagePixels = async () => ({browser: name, contains: () => true, inBrowser: (x, y) => ({x, y})});
+    object._watchRollupOfPress = () => {};
+    object._watchPopupOpenedByPress = () => {};
+    object._disposeDragGestureWatcher = () => {};
+    object._pageEventSink = object._pendingEventWatchers = null;
+    object._adoptDragSessionIfStarted = async () => {};
+    object._endGesture = () => {};
+    object._endPress = () => {};
+    object._pressAckOf = () => null;
+    object._awaitInputHandled = async () => null;
+    object._sendMouseEvent = (win, type) => {
+      world.mouse.push({page: name, type, inFront: world.front === window && window.gBrowser.selectedTab === tab});
+      return 1;
+    };
+    return {
+      window, target,
+      key: (type, key = 'Enter', code = key) => object['Page.dispatchKeyEvent']({type, key, code}),
+      mouse: (type, buttons = type === 'mouseup' ? 0 : 1) => object._dispatchMouseEvent(
+          {type, x: 1, y: 1, button: 0, clickCount: 1, modifiers: 0, buttons, latency: 0},
+          null, {mustWait: () => false, release: () => {}, tagged: false}, {settle: () => {}}),
+    };
+  };
   return world;
 }
 
 test('the release of the key that opened a popup does not bring the opener back to the front', async () => {
-  const w = page();
-  await w.key('keydown');
+  const w = client();
+  const a = w.page('a');
+  w.focusedRoot = 10;
+  await a.key('keydown');
   w.front = w.popup;            // the keydown clicked a button: a popup is in front
   w.focusedRoot = 99;
-  await w.key('keyup');
+  await a.key('keyup');
   assert.equal(w.front, w.popup, 'the opener came back in front of its popup');
   assert.equal(w.focusCalls, 1, 'only the keydown focused the window');
   assert.equal(w.sent[1].event.behind, true, 'the page is told the key is let go behind');
   assert.equal(w.sent[1].root, 10, 'the release goes to the process that took the keydown');
 });
 
-test('a keydown brings the page to the front, and its release in front is delivered as ever', async () => {
-  const w = page();
+test('the release of the button that opened a popup leaves the popup in front, a move with it held too', async () => {
+  const w = client();
+  const a = w.page('a');
+  await a.mouse('mousedown');
   w.front = w.popup;
-  await w.key('keydown');
-  assert.notEqual(w.front, w.popup, 'the keydown did not bring the page to the front');
-  await w.key('keyup');
+  await a.mouse('mousemove', 1);
+  await a.mouse('mouseup');
+  assert.equal(w.front, w.popup);
+  assert.equal(w.focusCalls, 1);
+  assert.deepEqual(w.mouse.map(m => m.type), ['mousedown', 'mousemove', 'mouseup']);
+});
+
+test('a keydown brings the page to the front, and its release in front is delivered as ever', async () => {
+  const w = client();
+  const a = w.page('a');
+  w.front = w.popup;
+  await a.key('keydown');
+  assert.equal(w.front, a.window, 'the keydown did not bring the page to the front');
+  await a.key('keyup');
   assert.ok(!w.sent[1].event.behind);
-  assert.equal(w.sent[1].root, 10);
+});
+
+for (const place of ['two windows', 'two tabs of one window']) {
+  const two = () => {
+    const w = client();
+    const a = w.page('a');
+    const b = w.page('b', place === 'two windows' ? w.window() : a.window);
+    return {w, a, b};
+  };
+
+  test(`two pages driven together, ${place}: each gets the release of its key`, async () => {
+    for (const together of [false, true]) {
+      const {w, a, b} = two();
+      const calls = [() => a.key('keydown'), () => b.key('keydown'), () => a.key('keyup'), () => b.key('keyup')];
+      if (together)
+        await Promise.all(calls.map(call => call()));
+      else
+        for (const call of calls)
+          await call();
+      assert.deepEqual(w.sent.map(s => [s.page, s.event.type, !!s.event.behind]),
+          [['a', 'keydown', false], ['b', 'keydown', false], ['a', 'keyup', false], ['b', 'keyup', false]]);
+    }
+  });
+
+  test(`two pages driven together, ${place}: each gets its move and its release of the button in front`, async () => {
+    const {w, a, b} = two();
+    await a.mouse('mousedown');
+    await b.mouse('mousedown');
+    await a.mouse('mousemove', 1);
+    await b.mouse('mousemove', 1);
+    await a.mouse('mouseup');
+    await b.mouse('mouseup');
+    assert.deepEqual(w.mouse.map(m => [m.page, m.type, m.inFront]), [['a', 'mousedown', true], ['b', 'mousedown', true],
+      ['a', 'mousemove', true], ['b', 'mousemove', true], ['a', 'mouseup', true], ['b', 'mouseup', true]]);
+  });
+}
+
+test('a page the client opens after the gesture began is one it brought to the front', () => {
+  assert.match(methodText(registry, 'async _newPageInternal('), /lastPageActivatedByClient = null;\s*\n\s*didCreateFirstPage/);
 });
 
 test('behind, the text input processor lets a modifier go with no event, and nothing is done for another key', async () => {

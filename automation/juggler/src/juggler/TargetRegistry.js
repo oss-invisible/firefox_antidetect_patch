@@ -256,6 +256,8 @@ const ALL_PERMISSIONS = [
 ];
 
 let globalTabAndWindowActivationChain = Promise.resolve();
+// The page the client brought to the front last (PageTarget), or null: see activateAndRun.
+let lastPageActivatedByClient = null;
 // This is a workaround for https://github.com/microsoft/playwright/issues/34586
 let didCreateFirstPage = false;
 let globalNewPageChain = Promise.resolve();
@@ -936,6 +938,8 @@ export class TargetRegistry {
       target = this._browserToTarget.get(browser);
     }
     browser.focus();
+    // The new page is the one the client brought to the front.
+    lastPageActivatedByClient = null;
     didCreateFirstPage = true;
     return target.id();
   }
@@ -1099,16 +1103,22 @@ export class PageTarget {
     return Services.focus.activeWindow === this._window && tabBrowser.selectedTab === this._tab;
   }
 
-  // `activate`: only the start of a gesture brings the page to the front. What goes on with it (a release, a move with
-  // a button held) takes its turn here and leaves in front what is there: a popup the press opened stays on top.
-  async activateAndRun(callback = () => {}, { muteNotificationsPopup = false, activate = true } = {}) {
+  // Every command brings its page to the front, except one that goes on with a gesture (`goesOn`: a release, a move
+  // with a button held) when the client has brought no other page to the front since it brought this one: what is in
+  // front then, the gesture put there (a popup the press opened), and it stays on top. When the client has, the page
+  // comes back to the front and the release reaches it. `callback` is told which of the two happened.
+  async activateAndRun(callback = () => {}, { muteNotificationsPopup = false, goesOn = false } = {}) {
     const ownerWindow = this._tab.linkedBrowser.documentGlobal;
     const tabBrowser = ownerWindow.gBrowser;
     // Serialize all tab-switching commands per tabbed browser
     // to disallow concurrent tab switching.
     const result = globalTabAndWindowActivationChain.then(async () => {
-      if (activate)
+      // Decided in this command's turn, after the commands before it.
+      const activate = !goesOn || lastPageActivatedByClient !== this;
+      if (activate) {
+        lastPageActivatedByClient = this;
         this._window.focus();
+      }
       if (activate && tabBrowser.selectedTab !== this._tab) {
         const promise = helper.awaitEvent(ownerWindow, 'TabSwitchDone');
         tabBrowser.selectedTab = this._tab;
@@ -1117,7 +1127,7 @@ export class PageTarget {
       const notificationsPopup = muteNotificationsPopup ? this._linkedBrowser?.ownerDocument.getElementById('notification-popup') : null;
       notificationsPopup?.style.setProperty('pointer-events', 'none');
       try {
-        await callback();
+        await callback(activate);
       } finally {
         notificationsPopup?.style.removeProperty('pointer-events');
       }
@@ -1602,6 +1612,8 @@ export class PageTarget {
 
   dispose() {
     this._disposed = true;
+    if (lastPageActivatedByClient === this)
+      lastPageActivatedByClient = null;
     // ⛔ Before anything else touches the window: the overlay holds
     // listeners on it and a pref observer, and a listener left on a window
     // that is going away is a leak nobody will look for here.
