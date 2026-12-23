@@ -810,6 +810,7 @@ test('a navigation during that attempt makes no second one', async () => {
   const { g, s, context } = await refusedAtTheBirth();
   const command = context.setIgnoreHTTPSErrors(true);
   await tick();
+  assert.equal(g.asked.length, 2, 'the attempt of the command is on the way');
   s.clock.now += 1000000;
   await navigate(s, context);
   assert.equal(g.asked.length, 2);
