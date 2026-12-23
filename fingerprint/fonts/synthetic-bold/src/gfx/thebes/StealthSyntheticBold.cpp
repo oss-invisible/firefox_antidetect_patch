@@ -16,6 +16,7 @@
 namespace mozilla {
 namespace gfx {
 
+// STEALTH-MIRROR(synthetic-bold-rule) gfxDWriteFont::gfxDWriteFont, gfxDWriteFonts.cpp at FIREFOX_159_0_RELEASE
 bool StealthMultistrikeBoldRule(bool aEngineOn, bool aNeedsSyntheticBold,
                                 bool aIsWebfont, bool aHasColr) {
   // gfx.font_rendering.directwrite.bold_simulation == 1, the retail default:
@@ -54,6 +55,7 @@ void StealthDeclareSyntheticBold(FcPattern* aPattern, gfxFontEntry* aFontEntry,
       aPattern, StealthLinuxApplySyntheticBold(aFontEntry, aStyle));
 }
 
+// STEALTH-MIRROR(synthetic-bold-metrics) gfxDWriteFont::ComputeMetrics, gfxDWriteFonts.cpp at FIREFOX_159_0_RELEASE
 void StealthSyntheticBoldMetrics(gfxFont& aFont, gfxFont::Metrics& aMetrics) {
   if (!aFont.ApplySyntheticBold()) {
     return;

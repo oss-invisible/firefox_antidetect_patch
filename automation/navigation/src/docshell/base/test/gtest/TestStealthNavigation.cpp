@@ -4,8 +4,8 @@
 
 // The navigation line of the engine, as Juggler needs it:
 //  - TestStealthLinkClickAfter: a planned navigation (a link click, a form
-//    submission) is announced once before it and once after, whichever of Run
-//    and Cancel ends it first (the pure state, and the two wrapped returns).
+//    submission) is announced once as it is made and once as it ends, by
+//    Run, by Cancel or by the death of the event (the state object).
 //  - TestStealthLoadInfo: a LoadInfo carries the identifier of its load, and
 //    every copy of it (Clone, CloneWithNewSecFlags, CloneForNewRequest: a
 //    redirect, a separate request) carries it too.
@@ -80,14 +80,36 @@ NS_IMPL_ISUPPORTS(TopicCounter, nsIObserver)
 
 }  // namespace
 
-// Done sends the "after" once, whichever of Run and Cancel gets there first.
+// The plan is announced as it is made: the "before" leaves with the
+// construction, with nothing after it yet.
+TEST(TestStealthLinkClickAfter, TheBeforeLeavesAsThePlanIsMade)
+{
+  RefPtr<TopicCounter> before = new TopicCounter("juggler-link-click");
+  RefPtr<TopicCounter> after = new TopicCounter("juggler-link-click-sync");
+  before->Start();
+  after->Start();
+  {
+    StealthPlannedNavigation state(nullptr);
+    EXPECT_EQ(before->Count(), 1);
+    EXPECT_EQ(after->Count(), 0);
+  }
+  EXPECT_EQ(before->Count(), 1);
+  before->Stop();
+  after->Stop();
+}
+
+// Done sends the "after" once, whichever of Run and Cancel gets there first,
+// and the death of the event adds none.
 TEST(TestStealthLinkClickAfter, DoneSendsTheAfterOnce)
 {
   RefPtr<TopicCounter> after = new TopicCounter("juggler-link-click-sync");
   after->Start();
-  StealthLinkClickAfter state;
-  state.Done(nullptr);
-  state.Done(nullptr);
+  {
+    StealthPlannedNavigation state(nullptr);
+    state.Done();
+    state.Done();
+    EXPECT_EQ(after->Count(), 1);
+  }
   EXPECT_EQ(after->Count(), 1);
   after->Stop();
 }
@@ -99,12 +121,12 @@ TEST(TestStealthLinkClickAfter, CancelledIsSilentWhileRunning)
 {
   RefPtr<TopicCounter> after = new TopicCounter("juggler-link-click-sync");
   after->Start();
-  StealthLinkClickAfter state;
+  StealthPlannedNavigation state(nullptr);
   state.StealthSetRunning(true);
-  state.StealthCancelled(nullptr);
+  state.StealthCancelled();
   EXPECT_EQ(after->Count(), 0);
   state.StealthSetRunning(false);
-  state.Done(nullptr);
+  state.Done();
   EXPECT_EQ(after->Count(), 1);
   after->Stop();
 }
@@ -115,10 +137,23 @@ TEST(TestStealthLinkClickAfter, CancelledSendsWhenNotRunning)
 {
   RefPtr<TopicCounter> after = new TopicCounter("juggler-link-click-sync");
   after->Start();
-  StealthLinkClickAfter state;
-  state.StealthCancelled(nullptr);
+  StealthPlannedNavigation state(nullptr);
+  state.StealthCancelled();
   EXPECT_EQ(after->Count(), 1);
-  state.Done(nullptr);
+  state.Done();
+  EXPECT_EQ(after->Count(), 1);
+  after->Stop();
+}
+
+// An event dropped without Run or Cancel closes its pair as it dies.
+TEST(TestStealthLinkClickAfter, ADroppedPlanSendsTheAfterAsItDies)
+{
+  RefPtr<TopicCounter> after = new TopicCounter("juggler-link-click-sync");
+  after->Start();
+  {
+    StealthPlannedNavigation state(nullptr);
+    EXPECT_EQ(after->Count(), 0);
+  }
   EXPECT_EQ(after->Count(), 1);
   after->Stop();
 }

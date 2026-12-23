@@ -1104,8 +1104,8 @@ bool StealthSpeculativeAsksForHTTPSRR(const nsHttpConnectionInfo* aCi) {
   // speculative connection reads.
   // A connection info with Happy Eyeballs does not ask: the attempt of Happy Eyeballs asks for the record itself, as
   // nsHttpHandler.cpp:2597-2603 has it (fetchHTTPSRR is false there).
-  // STEALTH-MIRROR(httpsrr-off-in-a-tunnel) nsHttpChannel::BeginConnect, nsHttpChannel.cpp:8335-8342 at FIREFOX_159_0_RELEASE
-  // STEALTH-MIRROR(speculative-httpsrr-when-ech) nsHttpHandler::SpeculativeConnectInternal, nsHttpHandler.cpp:2595-2606 at FIREFOX_159_0_RELEASE
+  // STEALTH-MIRROR(httpsrr-off-in-a-tunnel) nsHttpChannel::BeginConnect, nsHttpChannel.cpp at FIREFOX_159_0_RELEASE
+  // STEALTH-MIRROR(speculative-httpsrr-when-ech) nsHttpHandler::SpeculativeConnectInternal, nsHttpHandler.cpp at FIREFOX_159_0_RELEASE
   return nsHttpHandler::EchConfigEnabled() && !aCi->GetHappyEyeballsEnabled() && (!aCi->UsingConnect() || SessionTunnelAsksForHTTPSRR(aCi));
 }
 

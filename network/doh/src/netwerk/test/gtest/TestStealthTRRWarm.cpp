@@ -915,11 +915,13 @@ struct Answer {
   TimeDuration mTook;
 };
 
-// Runs the confirmation of the default context against the lab with the timeout aTimeoutMs, and waits for its answer.
-Answer ConfirmAndWait(uint32_t aTimeoutMs) {
+// Runs the confirmation of the default context against the lab with the timeout aTimeoutMs for a lookup and aOpeningTimeoutMs for the
+// connection that opens (the same when not given), and waits for its answer.
+Answer ConfirmAndWait(uint32_t aTimeoutMs, uint32_t aOpeningTimeoutMs = 0) {
   Answer answer;
   const TimeStamp start = TimeStamp::Now();
-  StealthRunTheDoHConfirmation(0, nullptr, aTimeoutMs, "example.com"_ns, [&answer, start](bool aConfirmed) {
+  StealthRunTheDoHConfirmation(0, nullptr, aOpeningTimeoutMs ? aOpeningTimeoutMs : aTimeoutMs, aTimeoutMs, "example.com"_ns,
+                               [&answer, start](bool aConfirmed) {
     answer.mConfirmed = aConfirmed;
     answer.mTook = TimeStamp::Now() - start;
     answer.mGiven = true;
@@ -1049,6 +1051,51 @@ TEST(StealthTRRWarm, TheConfirmationOfAContextWhoseTLSBreaksFailsAtTheHandshake)
   EXPECT_GE(lab.Server()->Accepted(), 2u) << "the first attempt and the new one reached the server";
 }
 
+// An answer that is later than a lookup waits is asked once more on the connection it opened, and that attempt decides: in time, confirmed;
+// late or not at all, not confirmed, and never a third. A failure of that attempt is not tried again. The controls: an answer in time confirms
+// at once, and a mute or broken attempt on a connection that opens keeps the rules it had.
+TEST(StealthTRRWarm, ALateAnswerOnTheFirstConnectionIsAskedAgainOnTheOpenOneAndThatAttemptDecides)
+{
+  const nsresult kLookupFailed = NS_ERROR_UNKNOWN_HOST;
+  auto step = [](nsresult aStatus, nsresult aChannel, TRRSkippedReason aReason, uint32_t aAttempt, bool aOpen, bool aLate) {
+    return StealthConfirmationStepAfter(aStatus, aChannel, aReason, kContext, aAttempt, aOpen, aLate);
+  };
+  for (uint32_t attempt : {1u, 2u}) {
+    EXPECT_EQ(step(NS_OK, NS_OK, TRRSkippedReason::TRR_OK, attempt, false, true), StealthConfirmationStep::kAskOnTheOpenConnection)
+        << "attempt " << attempt;
+    EXPECT_EQ(step(kLookupFailed, NS_OK, TRRSkippedReason::TRR_NXDOMAIN, attempt, false, true),
+              StealthConfirmationStep::kAskOnTheOpenConnection)
+        << "attempt " << attempt;
+    EXPECT_EQ(step(NS_OK, NS_OK, TRRSkippedReason::TRR_OK, attempt, false, false), StealthConfirmationStep::kConfirmed)
+        << "attempt " << attempt;
+  }
+  EXPECT_EQ(step(NS_OK, NS_OK, TRRSkippedReason::TRR_OK, 2, true, false), StealthConfirmationStep::kConfirmed)
+      << "the open connection answered in time";
+  EXPECT_EQ(step(NS_OK, NS_OK, TRRSkippedReason::TRR_OK, 3, true, true), StealthConfirmationStep::kConfirmed)
+      << "the request has its own timeout: an answer it let through decides";
+  EXPECT_EQ(step(kLookupFailed, NS_ERROR_NET_TIMEOUT_EXTERNAL, TRRSkippedReason::TRR_TIMEOUT, 2, true, true),
+            StealthConfirmationStep::kNotConfirmed)
+      << "the open connection did not answer in time";
+  EXPECT_EQ(step(kLookupFailed, NS_ERROR_NET_RESET, TRRSkippedReason::TRR_NET_RESET, 1, true, false),
+            StealthConfirmationStep::kNotConfirmed)
+      << "the attempt on the open connection decides: it is not tried again";
+}
+
+// A mute DoH on a connection that opens is waited for the time of the opening, not the time of a lookup: both are given, the second half the
+// first, and the answer cannot come before the first ran out.
+TEST(StealthTRRWarm, TheConfirmationGivesTheConnectionThatOpensItsOwnTime)
+{
+  ConfirmationLab lab(FakeDoHServer::Mode::kHold);
+  ASSERT_TRUE(lab.Ready());
+  const uint32_t lookup = StaticPrefs::network_trr_request_timeout_ms();
+  const uint32_t opening = 2 * lookup;
+  ASSERT_LT(opening, StaticPrefs::network_trr_request_timeout_mode_trronly_ms()) << "the premise";
+  const Answer answer = ConfirmAndWait(lookup, opening);
+  EXPECT_FALSE(answer.mConfirmed) << "a DoH that never answers is not confirmed";
+  // A timer may fire a little before its time on the clock of the test: the half between the two times tells them apart.
+  EXPECT_GT(answer.mTook, TimeDuration::FromMilliseconds(lookup + lookup / 2)) << "the connection that opens was given the time of a lookup";
+}
+
 // Nothing to confirm is confirmed with no request: a context whose road has no proxy (the lookups of the context do not go to the DoH of the
 // session) is given the answer that changes nothing at once, on the main thread, and the server sees no connection. The control is the lab
 // itself: the confirmation that is asked (the test above) reaches it.
@@ -1080,5 +1127,7 @@ STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseDoHAnswersWithAnyRcod
 STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseDoHIsMuteEndsAtTheConfirmationTimeout)
 STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseTLSBreaksFailsAtTheHandshake)
 STEALTH_NO_CONFIRMATION_TEST(AContextWithNoProxyOnItsRoadHasNothingToConfirmAndNoRequestIsMade)
+STEALTH_NO_CONFIRMATION_TEST(ALateAnswerOnTheFirstConnectionIsAskedAgainOnTheOpenOneAndThatAttemptDecides)
+STEALTH_NO_CONFIRMATION_TEST(TheConfirmationGivesTheConnectionThatOpensItsOwnTime)
 
 #endif  // STEALTH_DOH_CONFIRMATION

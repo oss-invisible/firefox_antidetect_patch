@@ -38,11 +38,11 @@
   "widget/StealthMouseEventIPC.h": "100644"
  },
  "sha256": {
-  "dom/base/StealthClickCount.h": "dbb9da3825b2eca761a77dec1f16a41aac197fd707b555abd25210143d042160",
+  "dom/base/StealthClickCount.h": "b31acba20dfea915f0b66a0092994cfd50af7ab302c8eeab8af6dcd6536ad5ce",
   "dom/base/StealthJugglerEventId.h": "35664eeaf33f525a14a7a8357e0e65ffd410bb4e721eed7579da2eb6bba19ae6",
-  "dom/base/StealthJugglerInput.h": "0627a455429330dedad01f0aed63f96b4a4058c9f8d7def60a9bbaeb309f131f",
+  "dom/base/StealthJugglerInput.h": "0a513d48222026e38111e7a5615dc40754219b7f12f1e855b3de28cb2b609af5",
   "dom/base/StealthJugglerPoint.h": "28b391b4a98093094bb30dd33cc2ac3add83900773847ca27e74e27de7b750f0",
-  "dom/base/StealthJugglerRollup.h": "948660bb400dd1e617a8c8e702ffe65d2a4f2010cc5ddbeafc6f0aa342ee4b7b",
+  "dom/base/StealthJugglerRollup.h": "a5eef830dd3ce52e1eefcf333d38049981e05951855cc3d2a64a2bf514b096a7",
   "dom/events/StealthDragGesture.h": "46633291c9219c869f46d3a9b5a64a59edda078e32f01c30605f1b36bdc7344c",
   "dom/ipc/StealthJugglerCoalesce.h": "73c162cc2a1529fc622947227e1ab4e63fd1e4a6db7024a58416a3420002dd2b",
   "dom/ipc/gtest/TestStealthClickCount.cpp": "39e7a2ddb7903967d2a1e87ceed3daee9235068f7346ec30d18a3e52c0b461f9",
@@ -53,7 +53,7 @@
   "dom/ipc/gtest/TestStealthMouseEventIPC.cpp": "5d95606dec0ecd2c773fbe0050d6322fe2606d418cfd8e11bce11e0013ff29ca",
   "layout/base/StealthJugglerAck.h": "475c7df611f3d8049c9f80100080b8e4926bd85ec9706ce078293c22e19cb4e3",
   "layout/base/gtest/TestStealthJugglerMouseAck.cpp": "707af5953c999597284fdaa0c93c597a67e46e7298a17cf21337c2343e86153f",
-  "layout/xul/StealthMenuConsume.h": "2c0ce8e8d1a271a975bd6182603c5d5503255495eea56257d905fa066ea735ab",
+  "layout/xul/StealthMenuConsume.h": "ee102f40c6301dd59acbcf7a7893f7243f02969ae647eba4b5ebcea0f59d91cf",
   "toolkit/modules/StealthSelectKeys.sys.mjs": "2fb3a7482bff80c87351517d06169cf2a2b8d6d08934ae7371ce50fade53aebe",
   "widget/StealthMouseEventIPC.h": "d289cea775ec47880fba7b8cfc579abec12c41b339b1ff0bbb68e5abc78bfb9a"
  },

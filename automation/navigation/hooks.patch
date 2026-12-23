@@ -40,7 +40,7 @@ index 20bb1e1a0a5022fa28b753c9c7d6ef6d0354e700..ad4e0ce200ecc5cf0407de06c5fbf63e
  TEST_DIRS += ["test/gtest"]
  
 diff --git a/docshell/base/nsDocShell.cpp b/docshell/base/nsDocShell.cpp
-index 9890b717e687329386006642e8c536f4dd094bd9..0e42c150bf10b9b03f5430dded6a46571d1fd112 100644
+index 9890b717e687329386006642e8c536f4dd094bd9..3489e83fdcb66de19d94b04994c7e3efd5dea3ea 100644
 --- a/docshell/base/nsDocShell.cpp
 +++ b/docshell/base/nsDocShell.cpp
 @@ -262,6 +262,8 @@
@@ -77,7 +77,7 @@ index 9890b717e687329386006642e8c536f4dd094bd9..0e42c150bf10b9b03f5430dded6a4657
                                  mTriggeringPrincipal);
 +      mStealth.StealthSetRunning(false);  // STEALTH-HOOK(automation/navigation)
      }
-+    mStealth.Done(mContent);  // STEALTH-HOOK(automation/navigation)
++    mStealth.Done();  // STEALTH-HOOK(automation/navigation)
      return NS_OK;
    }
  
@@ -85,7 +85,7 @@ index 9890b717e687329386006642e8c536f4dd094bd9..0e42c150bf10b9b03f5430dded6a4657
      // Don't clear mLoadState, etc. here since this can be called
      // from the OnLinkClickSync() above, and we might be holding
      // the last references to them.
-+    mStealth.StealthCancelled(mContent);  // STEALTH-HOOK(automation/navigation)
++    mStealth.StealthCancelled();  // STEALTH-HOOK(automation/navigation)
      return NS_OK;
    }
  
@@ -93,17 +93,9 @@ index 9890b717e687329386006642e8c536f4dd094bd9..0e42c150bf10b9b03f5430dded6a4657
    RefPtr<nsDocShellLoadState> mLoadState;
    nsCOMPtr<nsIPrincipal> mTriggeringPrincipal;
    bool mNoOpenerImplied;
-+  StealthLinkClickAfter mStealth;  // STEALTH-HOOK(automation/navigation)
++  StealthPlannedNavigation mStealth{mContent};  // STEALTH-HOOK(automation/navigation)
    bool mCancelled = false;
  };
- 
-@@ -12174,6 +12183,7 @@ Result<RefPtr<OnLinkClickEvent>, nsresult> nsDocShell::OnLinkClickWithLoadState(
-   RefPtr<nsIRunnable> runnable = ev;
-   nsresult rv = Dispatch(runnable.forget());
-   NS_ENSURE_SUCCESS(rv, Err(rv));
-+  StealthLinkClickBefore(aContent);  // STEALTH-HOOK(automation/navigation)
-   return ev;
- }
  
 diff --git a/docshell/base/test/gtest/moz.build b/docshell/base/test/gtest/moz.build
 index aedd997bccbb025c0cb24e201c307058b7935a6d..8614ee3d2989b30617b4bc71eda82cb6af20bb19 100644

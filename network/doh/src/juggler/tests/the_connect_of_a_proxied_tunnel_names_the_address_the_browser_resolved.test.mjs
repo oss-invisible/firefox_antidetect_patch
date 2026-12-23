@@ -442,9 +442,9 @@ test('the preconnect through a proxy is Mozilla\'s speculative connect with the 
   // or a tunnel where the browser resolves the origin with the DoH of the session: the rule is the one static function the strategy of the
   // speculative connection reads too, and the channel asks in the same tunnels (StealthChannelAsksForTheRecordInATunnel, below).
   const asks = body(impl, 'bool StealthSpeculativeAsksForHTTPSRR(');
-  assert.match(asks, /STEALTH-MIRROR\(httpsrr-off-in-a-tunnel\) nsHttpChannel::BeginConnect, nsHttpChannel\.cpp:8335-8342 at FIREFOX_159_0_RELEASE/);
+  assert.match(asks, /STEALTH-MIRROR\(httpsrr-off-in-a-tunnel\) nsHttpChannel::BeginConnect, nsHttpChannel\.cpp at FIREFOX_159_0_RELEASE/);
   // The ECH condition is a copy of SpeculativeConnectInternal too, with its own row of the ledger.
-  assert.match(asks, /STEALTH-MIRROR\(speculative-httpsrr-when-ech\) nsHttpHandler::SpeculativeConnectInternal, nsHttpHandler\.cpp:2595-2606 at FIREFOX_159_0_RELEASE/);
+  assert.match(asks, /STEALTH-MIRROR\(speculative-httpsrr-when-ech\) nsHttpHandler::SpeculativeConnectInternal, nsHttpHandler\.cpp at FIREFOX_159_0_RELEASE/);
   assert.match(asks, /return nsHttpHandler::EchConfigEnabled\(\) && !aCi->GetHappyEyeballsEnabled\(\) && \(!aCi->UsingConnect\(\) \|\| SessionTunnelAsksForHTTPSRR\(aCi\)\);/);
   assert.doesNotMatch(asks, /StealthLookupGoesToSessionDoH|NameIsLeftToTheHttpProxy/);
   // The condition it mirrors is in the channel: Mozilla\'s expression, unchanged, is the third argument of the one hook line, which keeps it

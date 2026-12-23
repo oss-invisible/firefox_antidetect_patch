@@ -82,14 +82,15 @@ static void NotifyLinkClick(nsIContent* aContent, const char* aTopic) {
   }
 }
 
-void StealthLinkClickBefore(nsIContent* aContent) {
-  NotifyLinkClick(aContent, "juggler-link-click");
+StealthPlannedNavigation::StealthPlannedNavigation(nsIContent* aContent)
+    : mContent(aContent) {
+  NotifyLinkClick(mContent, "juggler-link-click");
 }
 
-void StealthLinkClickAfter::Done(nsIContent* aContent) {
+void StealthPlannedNavigation::Done() {
   if (mNotified) {
     return;
   }
   mNotified = true;
-  NotifyLinkClick(aContent, "juggler-link-click-sync");
+  NotifyLinkClick(mContent, "juggler-link-click-sync");
 }

@@ -10,37 +10,25 @@
 #ifndef STEALTH_WINDOW_FOCUS_GTK_H_
 #define STEALTH_WINDOW_FOCUS_GTK_H_
 
-#include <gtk/gtk.h>
-
-#include "mozIDOMWindow.h"
 #include "mozilla/StaticPrefs_zoom.h"
 #include "nsFocusManager.h"
 #include "nsIBaseWindow.h"
 #include "nsIDocShell.h"
 #include "nsIWidget.h"
-#include "nsIWindowMediator.h"
 #include "nsPIDOMWindow.h"
-#include "nsServiceManagerUtils.h"
-#include "nsThreadUtils.h"
-
-// The widget of a window, or null once its document is gone.
-inline already_AddRefed<nsIWidget> StealthWidgetOf(
-    nsPIDOMWindowOuter* aWindow) {
-  if (!aWindow) {
-    return nullptr;
-  }
-  nsCOMPtr<nsIBaseWindow> base = do_QueryInterface(aWindow->GetDocShell());
-  if (!base) {
-    return nullptr;
-  }
-  return base->GetMainWidget();
-}
 
 // The widget of the window the focus manager holds as active, or null.
 inline already_AddRefed<nsIWidget> StealthActiveWidget() {
   nsFocusManager* fm = nsFocusManager::GetFocusManager();
   nsCOMPtr<nsPIDOMWindowOuter> active = fm ? fm->GetActiveWindow() : nullptr;
-  return StealthWidgetOf(active);
+  if (!active) {
+    return nullptr;
+  }
+  nsCOMPtr<nsIBaseWindow> base = do_QueryInterface(active->GetDocShell());
+  if (!base) {
+    return nullptr;
+  }
+  return base->GetMainWidget();
 }
 
 // nsWindow::SetFocus(Raise::Yes): true when aToplevel is to be activated now.
@@ -66,44 +54,12 @@ inline bool StealthRollupAtFocusOut(nsIWidget* aLeft, bool aShouldRollupMenus) {
   return !active || active == aLeft;
 }
 
-// "unmap" of a window that took the focus below: when the window in front
-// closes or is hidden, Windows activates the one that was active before. Here it
-// is the one the window mediator saw active last (a closing window has left its
-// list by then). Nothing when another window is active already.
-inline void StealthFocusAtUnmap(GtkWidget*, gpointer) {
-  NS_DispatchToMainThread(
-      NS_NewRunnableFunction("StealthFocusAtUnmap", []() {
-        nsCOMPtr<nsIWidget> active = StealthActiveWidget();
-        if (active && active->IsVisible()) {
-          return;
-        }
-        nsCOMPtr<nsIWindowMediator> mediator =
-            do_GetService(NS_WINDOWMEDIATOR_CONTRACTID);
-        if (!mediator) {
-          return;
-        }
-        nsCOMPtr<mozIDOMWindowProxy> last;
-        mediator->GetMostRecentWindow(nullptr, getter_AddRefs(last));
-        if (!last) {
-          return;
-        }
-        nsCOMPtr<nsIWidget> widget =
-            StealthWidgetOf(nsPIDOMWindowOuter::From(last));
-        if (widget && widget->IsVisible()) {
-          widget->SetFocus(nsIWidget::Raise::Yes,
-                           mozilla::dom::CallerType::System);
-        }
-      }));
-}
-
 // nsWindow::Show: the window that has just been shown takes the focus here when
 // no window manager does it, with zoom.stealth.focus.ignore_os_deactivation.
 // ::ShowWindow(SW_SHOWNORMAL) on Windows activates every dialog and top-level
 // window it shows, a popup of window.open among them; not a menu or a tooltip
 // (WindowType::Popup), an always-on-top window (but for Document
-// Picture-in-Picture) or an alert. The same window hands the focus back when it
-// is unmapped: a hook on "unmap" of its shell, since closing a window on GTK does
-// not go through Show(false).
+// Picture-in-Picture) or an alert.
 inline void StealthFocusAtShow(nsIWidget* aWindow, bool aShown,
                                bool aAlwaysOnTop,
                                mozilla::widget::PiPType aPiPType, bool aIsAlert,
@@ -115,15 +71,6 @@ inline void StealthFocusAtShow(nsIWidget* aWindow, bool aShown,
   }
   if (aWindow->GetWindowType() == mozilla::widget::WindowType::TopLevel ||
       aWindow->GetWindowType() == mozilla::widget::WindowType::Dialog) {
-    auto* shell = static_cast<GtkWidget*>(
-        aWindow->GetNativeData(NS_NATIVE_SHELLWIDGET));
-    if (shell &&
-        !g_object_get_data(G_OBJECT(shell), "stealth-focus-at-unmap")) {
-      g_object_set_data(G_OBJECT(shell), "stealth-focus-at-unmap",
-                        GINT_TO_POINTER(1));
-      g_signal_connect(shell, "unmap", G_CALLBACK(StealthFocusAtUnmap),
-                       nullptr);
-    }
     aWindow->SetFocus(nsIWidget::Raise::Yes, mozilla::dom::CallerType::System);
   }
 }

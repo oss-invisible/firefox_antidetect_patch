@@ -5,7 +5,7 @@
 
 // NOTE (2026-07-06): DRAFT - written without a local build (macOS has no dev
 // box; a full Firefox build is ~2h). The structure + the SharedFontList /
-// WeightRange idioms are taken from confirmed in-tree signatures
+// WeightRange idioms follow confirmed in-tree signatures
 // (SharedFontList.h Family/Face::InitData, CoreTextFontList.cpp weight/stretch
 // construction). Validate + adjust at the first build: the file-read helper,
 // fixed-pitch (manifest does not yet carry it), and the exact FontVisibility.
@@ -670,12 +670,14 @@ static bool GetStealthBundleVMetrics(gfxFontEntry* aFontEntry,
 // The values come from bundle-fonts.list v2, resolved offline to what a real
 // Windows Firefox produces (DirectWrite's usWin*-vs-sTypo* rule) and
 // validated against the shipped Windows build for 72/72 families. The
-// arithmetic mirrors gfxDWriteFonts.cpp:396-421 on purpose, so Windows keeps
+// arithmetic mirrors gfxDWriteFont::ComputeMetrics on purpose, so Windows keeps
 // the numbers it already had and the other two are brought TO it, instead of
 // all three moving somewhere new.
 //
 // Called from gfxFont::SanitizeMetrics, right after its zero-size early
 // return, with that font's entry and adjusted size.
+//
+// STEALTH-MIRROR(designmetrics-vmetrics) gfxDWriteFont::ComputeMetrics, gfxDWriteFonts.cpp at FIREFOX_159_0_RELEASE
 void StealthImposeBundleVMetrics(gfxFontEntry* aFontEntry,
                                  gfxFloat aAdjustedSize,
                                  gfxFont::Metrics* aMetrics) {
@@ -792,6 +794,8 @@ void StealthAppendWindowsFallbackNames(bool aPrefersColor,
   // face means a different advance. Measured 2026-08-07: listing Segoe UI
   // Symbol before Arial (an earlier version of this block) left five emoji
   // widths apart from Windows even though every family already resolved.
+  // STEALTH-MIRROR(fallback-colour-emoji) gfxWindowsPlatform::GetCommonFallbackFonts, gfxWindowsPlatform.cpp at FIREFOX_159_0_RELEASE
+  // STEALTH-MIRROR(fallback-common-tail) gfxWindowsPlatform::GetCommonFallbackFonts, gfxWindowsPlatform.cpp at FIREFOX_159_0_RELEASE
   if (aPrefersColor) {
     aFontList.AppendElement("Segoe UI Emoji");
   }
@@ -1086,6 +1090,7 @@ bool StealthCommonFallbackFromManifest(bool aBundleOnly, uint32_t aCh,
   // this returns true, and keeps it when the manifest has no fallback table (a
   // pre-v4 file: GetCommonFallback returns false before appending anything) or
   // the font list is not bundle-only.
+  // STEALTH-MIRROR(fallback-common-tail) gfxWindowsPlatform::GetCommonFallbackFonts, gfxWindowsPlatform.cpp at FIREFOX_159_0_RELEASE
   if (aBundleOnly) {
     auto* bundle = StealthBundleFontList::Get();  // never null; it crashes first
     const uint32_t b = aCh >> 8;

@@ -26,14 +26,14 @@ notifications and one number on the LoadInfo: nothing a page can read, no networ
 - Planned navigations: a link click or a form submission is an `OnLinkClickEvent` that runs after the input that caused it returns (from
   157 a form submission too: `dom.forms.submit_async_navigation`). Juggler reports the plan as `Page.linkClicked` "before"
   (`juggler-link-click`) and its end as "after" (`juggler-link-click-sync`), so a client can tell an action that is about to navigate from
-  one that is not; without it the POST of a submitted form is announced after `page.click()` has returned. `OnLinkClickWithLoadState`
-  calls `StealthLinkClickBefore(aContent);` right before Mozilla's `return ev;` (the "before", only after the Dispatch succeeded, so never for a
-  click that planned nothing); the event holds a `StealthLinkClickAfter` (member `mStealth`), whose state sends exactly one "after" per "before": from `Run`
-  once `OnLinkClickSync` has started the navigation (`StealthSetRunning` brackets the call; `mStealth.Done(mContent);` sits right before Mozilla's final `return NS_OK;`),
+  one that is not; without it the POST of a submitted form is announced after `page.click()` has returned. The event
+  holds a `StealthPlannedNavigation` (member `mStealth`, built from the event's content): building it sends the "before"
+  (`OnLinkClickWithLoadState` builds the event and dispatches it in the same synchronous step), and it sends exactly one "after" per "before",
+  at the latest from its destructor when the event dies without running or being cancelled: from `Run`
+  once `OnLinkClickSync` has started the navigation (`StealthSetRunning` brackets the call; `mStealth.Done();` sits right before Mozilla's final `return NS_OK;`),
   or from `Cancel` when the plan is cancelled (another submission replaces it) and `Run` is not inside `OnLinkClickSync`
   (`StealthCancelled`: Mozilla's comment says Cancel can be called from `OnLinkClickSync`, and it is, for a form: `InternalLoad` stops
-  the docshell's network, which cancels its own planned form navigation; while Run is inside, it says "after" itself). The templates are
-  templates because `OnLinkClickEvent` is complete only inside `nsDocShell.cpp`. Anchors: `StealthSetRunning(true)` after the
+  the docshell's network, which cancels its own planned form navigation; while Run is inside, it says "after" itself). Anchors: `StealthSetRunning(true)` after the
   `HasSourceElement` block, `StealthSetRunning(false)` right after `OnLinkClickSync(...)`, `StealthCancelled` after `mCancelled = true;`
   (they bracket a private member of `nsDocShell` that only the friend class reaches, or must run after Mozilla's statement).
 - The load identifier. `nsILoadInfo.jugglerLoadIdentifier` (`[infallible]`) is set on the LoadInfo of each document load by the return of
@@ -52,7 +52,7 @@ notifications and one number on the LoadInfo: nothing a page can read, no networ
 ## Hooks in Mozilla files
 
 - `docshell/base/CanonicalBrowsingContext.cpp`: registration (include of `StealthNavigationEvents.h`); two anchors, `StealthNotifyNavigationStarted(this, loadState);` before `LoadURI(loadState, true);` in `LoadURI` and `FixupAndLoadURIString`.
-- `docshell/base/nsDocShell.cpp`: registration (include of `StealthNavigation.h`); anchors `StealthNavigationLoad stealthLoad(...)` (before `rv = DoURILoad(...)` in `InternalLoad`), `stealthLoad.Failed(rv);` (first in its error branch), `mStealth.StealthSetRunning(true)`, `mStealth.StealthSetRunning(false)`, `mStealth.StealthCancelled(mContent)`, `mStealth.Done(mContent);` (before the final `return NS_OK;` of `Run`) and `StealthLinkClickBefore(aContent);` (before `return ev;` of `OnLinkClickWithLoadState`); member `StealthLinkClickAfter mStealth;` (in `OnLinkClickEvent`). `DoURILoad` is Mozilla's, untouched. The two entries of the constructor's init list for the two bit-fields below are removed (the fields are false from their initial value), the same lines as in automation/docshell-attrs.
+- `docshell/base/nsDocShell.cpp`: registration (include of `StealthNavigation.h`); anchors `StealthNavigationLoad stealthLoad(...)` (before `rv = DoURILoad(...)` in `InternalLoad`), `stealthLoad.Failed(rv);` (first in its error branch), `mStealth.StealthSetRunning(true)`, `mStealth.StealthSetRunning(false)`, `mStealth.StealthCancelled()`, `mStealth.Done();` (before the final `return NS_OK;` of `Run`); member `StealthPlannedNavigation mStealth{mContent};` (in `OnLinkClickEvent`). `DoURILoad` is Mozilla's, untouched. The two entries of the constructor's init list for the two bit-fields below are removed (the fields are false from their initial value), the same lines as in automation/docshell-attrs.
 - `docshell/base/nsDocShell.h`: the two `= false` bit-fields (marker automation/docshell-attrs), the same lines as in that folder.
 - `docshell/base/moz.build`: `StealthNavigation.cpp` (kept). `docshell/base/test/gtest/moz.build`: `include("stealth.build")`.
 - `netwerk/base/LoadInfo.cpp`: registration (include of `StealthLoadInfo.h`); notice `StealthLoadInfoCopied(this, rhs.mJugglerLoadIdentifier);` in the copy constructor's body (the only statement of an empty body, the last line of a block: it declares `anchor` and `why` in HOOKS.json, G30).

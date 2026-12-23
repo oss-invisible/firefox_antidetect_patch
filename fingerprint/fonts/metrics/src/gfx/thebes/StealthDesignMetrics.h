@@ -123,7 +123,7 @@ inline void StealthDesignAdvance(gfxFT2FontBase& aFont, uint16_t aGID,
  * textAlign x direction, Windows matched on 12960 of 12960 fields while Linux
  * differed on 1440.
  *
- * The arithmetic mirrors gfxDWriteFonts.cpp:781-784 deliberately, including the
+ * The arithmetic mirrors gfxDWriteFont::GetGlyphBounds deliberately, including the
  * float (not double) conversion factor, so Windows keeps the numbers it already
  * had and Linux is brought TO them. DWrite's Inflate(1.0, 0.0) is NOT mirrored:
  * it is guarded by !aBounds->IsEmpty() on the uninitialised out-parameter,
@@ -153,6 +153,8 @@ inline void StealthDesignAdvance(gfxFT2FontBase& aFont, uint16_t aGID,
  * HarfBuzz's y_bearing is the top extremum measured upward and its height is
  * negative in a y-up system (hb-common.h says so), which is why both are
  * negated here to reach gfxRect's y-down box.
+ *
+ * STEALTH-MIRROR(glyph-bounds-design) gfxDWriteFont::GetGlyphBounds, gfxDWriteFonts.cpp at FIREFOX_159_0_RELEASE
  */
 inline bool StealthDesignGlyphBounds(gfxFT2FontBase& aFont, uint16_t aGID,
                                      gfxRect* aBounds) {

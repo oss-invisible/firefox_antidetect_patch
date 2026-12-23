@@ -204,6 +204,7 @@ void ScriptPreloader::StealthAdoptWrittenCache() {
         // The two formulas give the same result only because the alignment is a
         // divisor of 4. This is a copy of InitCacheInternal (which stays as it is
         // in Mozilla): if that one changes, this one must change too.
+        // STEALTH-MIRROR(scriptcache-initcache)
         auto size = aCache.mStealthWrittenCacheData.size();
 
         uint32_t headerSize;

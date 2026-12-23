@@ -88,7 +88,7 @@
   "function": "class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {",
   "kind": "add",
   "form": "anchor",
-  "line": "    mStealth.Done(mContent);  // STEALTH-HOOK(automation/navigation)",
+  "line": "    mStealth.Done();  // STEALTH-HOOK(automation/navigation)",
   "test": "wrapper:tests/test_a_click_waits_for_the_navigation_it_plans_e2e.py::test_a_click_that_submits_a_form_returns_on_the_posted_page",
   "anchor": "return NS_OK; (the final return of OnLinkClickEvent::Run)",
   "why": "a notice before Mozilla's return: it must run after OnLinkClickSync, while Run's AutoJSAPI is alive; the member is private to OnLinkClickEvent"
@@ -98,7 +98,7 @@
   "function": "class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {",
   "kind": "add",
   "form": "anchor",
-  "line": "    mStealth.StealthCancelled(mContent);  // STEALTH-HOOK(automation/navigation)",
+  "line": "    mStealth.StealthCancelled();  // STEALTH-HOOK(automation/navigation)",
   "test": "wrapper:tests/test_a_click_waits_for_the_navigation_it_plans_e2e.py::test_a_click_that_submits_a_form_returns_on_the_posted_page",
   "anchor": "mCancelled = true;",
   "why": "a notice at the top would send the notification before mCancelled = true; the state it reads is the one Cancel leaves"
@@ -107,19 +107,9 @@
   "file": "docshell/base/nsDocShell.cpp",
   "function": "class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {",
   "kind": "add",
-  "form": "member",
-  "line": "  StealthLinkClickAfter mStealth;  // STEALTH-HOOK(automation/navigation)",
+  "form": "unknown",
+  "line": "  StealthPlannedNavigation mStealth{mContent};  // STEALTH-HOOK(automation/navigation)",
   "test": "wrapper:tests/test_a_click_waits_for_the_navigation_it_plans_e2e.py::test_a_click_that_submits_a_form_returns_on_the_posted_page"
- },
- {
-  "file": "docshell/base/nsDocShell.cpp",
-  "function": "Result<RefPtr<OnLinkClickEvent>, nsresult> nsDocShell::OnLinkClickWithLoadState(",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthLinkClickBefore(aContent);  // STEALTH-HOOK(automation/navigation)",
-  "test": "wrapper:tests/test_a_click_waits_for_the_navigation_it_plans_e2e.py::test_a_click_that_submits_a_form_returns_on_the_posted_page",
-  "anchor": "return ev; (OnLinkClickWithLoadState, after the Dispatch succeeded)",
-  "why": "a notice before Mozilla's return, only after the Dispatch succeeded, so never for a click that planned nothing; aContent is a parameter"
  },
  {
   "file": "docshell/base/test/gtest/moz.build",
