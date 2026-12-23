@@ -452,7 +452,7 @@ index 600423bfa44672bee5e7b9587cc98b62b19e8f86..8a1800e7e3b9bec89046103110d373ef
  
  FINAL_LIBRARY = "xul"
 diff --git a/widget/gtk/nsLookAndFeel.cpp b/widget/gtk/nsLookAndFeel.cpp
-index a2b5aa458018964a800f2d0d55abeb78f213db67..225121afd102c3cab85a5863b418bdab225bb53e 100644
+index a2b5aa458018964a800f2d0d55abeb78f213db67..5d34b00c3d4e744e4f1af0c7f8408dfece592522 100644
 --- a/widget/gtk/nsLookAndFeel.cpp
 +++ b/widget/gtk/nsLookAndFeel.cpp
 @@ -52,6 +52,7 @@
@@ -467,7 +467,7 @@ index a2b5aa458018964a800f2d0d55abeb78f213db67..225121afd102c3cab85a5863b418bdab
  #endif
  
  nsLookAndFeel::nsLookAndFeel() {
-+  StealthFcEmptyConfig();  // STEALTH-HOOK(fingerprint/fonts/font-list)
++  StealthFcEmptyConfigForGtk();  // STEALTH-HOOK(fingerprint/fonts/font-list)
    static constexpr nsLiteralCString kObservedSettings[] = {
        // Affects system font sizes.
        "notify::gtk-xft-dpi"_ns,
