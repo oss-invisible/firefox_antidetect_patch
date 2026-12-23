@@ -87,5 +87,5 @@ test('the rule is true for a DoH channel whatever the list says, so what was cov
   assert.match(fn, /if \(aIsTRRServiceChannel\) \{\n    return true;\n  \}/);
   const test = read('netwerk/test/gtest/TestStealthSessionResolver.cpp');
   assert.match(test, /StealthProxyIsMandatory\(true, 0, ""_ns\)/);
-  assert.match(test, /StealthProxyIsMandatory\(false, 7, "6=socks5,name,address,port80,v4,v6:2001:db8::1"_ns\)\)/);
+  assert.match(test, /StealthProxyIsMandatory\(false, 7, "6=socks5,name,address,v4,v6:2001:db8::1"_ns\)\)/);
 });

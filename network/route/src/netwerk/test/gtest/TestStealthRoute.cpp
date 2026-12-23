@@ -48,12 +48,11 @@ class StealthTestRoadsGuard {
   bool mHad = false;
 };
 
-StealthRoad StealthTestRoad(bool aName, bool aAddress, bool aPort80, bool aV4,
+StealthRoad StealthTestRoad(bool aName, bool aAddress, bool aV4,
                             bool aV6, bool aUdp) {
   StealthRoad road;
   road.mName = aName;
   road.mAddress = aAddress;
-  road.mPort80 = aPort80;
   road.mV4 = aV4;
   road.mV6 = aV6;
   road.mUdp = aUdp;
@@ -62,12 +61,12 @@ StealthRoad StealthTestRoad(bool aName, bool aAddress, bool aPort80, bool aV4,
 
 // A proxy that accepts every form, and an exit with both families and UDP.
 StealthRoad StealthTestFullRoad() {
-  return StealthTestRoad(true, true, true, true, true, true);
+  return StealthTestRoad(true, true, true, true, true);
 }
 
-// A proxy that accepts only names (and the port 80), with an IPv4 exit.
+// A proxy that accepts only names with an IPv4 exit.
 StealthRoad StealthTestNamesRoad() {
-  return StealthTestRoad(true, false, true, true, false, false);
+  return StealthTestRoad(true, false, true, false, false);
 }
 
 // The kind of the proxy is a field of the road: the road with the kind given.
@@ -105,7 +104,7 @@ constexpr StealthRouteDestination kStealthTestDestinations[] = {
 TEST(StealthRoute, TheRoadOfAContextIsItsOwnEntryElseTheBrowserWideOne)
 {
   const char* roads =
-      "*=name,v4;5=address,v6:2001:db8::1;0=name,address,port80,v4,v6:2001:db8::1,udp;"
+      "*=name,v4;5=address,v6:2001:db8::1;0=name,address,v4,v6:2001:db8::1,udp;"
       "4294967295=v4,address";
 
   // The own entry wins, and it is not merged with the browser-wide one: the
@@ -114,7 +113,6 @@ TEST(StealthRoute, TheRoadOfAContextIsItsOwnEntryElseTheBrowserWideOne)
   ASSERT_TRUE(own.isSome());
   EXPECT_FALSE(own->mName);
   EXPECT_TRUE(own->mAddress);
-  EXPECT_FALSE(own->mPort80);
   EXPECT_FALSE(own->mV4);
   EXPECT_TRUE(own->mV6);
   EXPECT_FALSE(own->mUdp);
@@ -131,7 +129,7 @@ TEST(StealthRoute, TheRoadOfAContextIsItsOwnEntryElseTheBrowserWideOne)
   // matter.
   mozilla::Maybe<StealthRoad> zero = StealthTestRoadOf(roads, 0);
   ASSERT_TRUE(zero.isSome());
-  EXPECT_TRUE(zero->mName && zero->mAddress && zero->mPort80 && zero->mV4 &&
+  EXPECT_TRUE(zero->mName && zero->mAddress && zero->mV4 &&
               zero->mV6 && zero->mUdp);
   mozilla::Maybe<StealthRoad> last = StealthTestRoadOf(roads, 4294967295u);
   ASSERT_TRUE(last.isSome());
@@ -314,21 +312,22 @@ TEST(StealthRoute, TheFormsOfTheDirectLineAreNeitherAskedNorForbidden)
   EXPECT_FALSE(bare->mAddress);
   EXPECT_TRUE(bare->mV6);
   mozilla::Maybe<StealthRoad> forms =
-      StealthTestRoadOf("1=name,address,port80,v4,udp", 1);
+      StealthTestRoadOf("1=name,address,v4,udp", 1);
   ASSERT_TRUE(forms.isSome());
   EXPECT_EQ(forms->mProxy, StealthRouteProxy::kNone);
-  EXPECT_TRUE(forms->mName && forms->mAddress && forms->mPort80);
+  EXPECT_TRUE(forms->mName && forms->mAddress);
   EXPECT_TRUE(forms->mUdp);
   // Control: a family is still needed with no kind and with a kind, and with
   // a kind the forms are not asked: the entry with none is the road nothing
   // was measured on (AProxyThatWasNotMeasuredGoesByName).
   EXPECT_TRUE(StealthTestRoadOf("1=name,address", 1).isNothing());
-  EXPECT_TRUE(StealthTestRoadOf("1=port80,udp", 1).isNothing());
+  EXPECT_TRUE(StealthTestRoadOf("1=udp", 1).isNothing());
+  // "port80" is no word of the grammar.
+  EXPECT_TRUE(StealthTestRoadOf("1=v4", 1).isNothing());
   EXPECT_TRUE(StealthTestRoadOf("1=v4", 1).isSome());
   EXPECT_TRUE(StealthTestRoadOf("1=socks5,name,address", 1).isNothing());
-  EXPECT_TRUE(StealthTestRoadOf("1=socks5,port80,udp", 1).isNothing());
+  EXPECT_TRUE(StealthTestRoadOf("1=socks5,udp", 1).isNothing());
   EXPECT_TRUE(StealthTestRoadOf("1=socks5,v4", 1).isSome());
-  EXPECT_TRUE(StealthTestRoadOf("1=socks5,port80,v4", 1).isSome());
   EXPECT_TRUE(StealthTestRoadOf("1=socks5,name,v4", 1).isSome());
   EXPECT_TRUE(StealthTestRoadOf("1=socks5,address,v4", 1).isSome());
 }
@@ -350,7 +349,7 @@ TEST(StealthRoute, AProxyThatWasNotMeasuredGoesByName)
   };
   const Case cases[] = {
       {"1=socks5,v4;2=name,v4", 1, StealthRouteProxy::kSocks5},
-      {"1=http,port80,udp,v6:2001:db8::1;2=name,v4", 1, StealthRouteProxy::kHttp},
+      {"1=http,udp,v6:2001:db8::1;2=name,v4", 1, StealthRouteProxy::kHttp},
       {"*=socks5,v4,v6:2001:db8::1;2=name,v4", 7, StealthRouteProxy::kSocks5},
   };
   for (const Case& c : cases) {
@@ -567,9 +566,9 @@ TEST(StealthRoute, TheLineHasUdpWholeOrNone)
 TEST(StealthRoute, TheFamiliesAreThoseOfTheExit)
 {
   // C1 has IPv4, C2 both, C3 IPv6.
-  const StealthRoad c1 = StealthTestRoad(true, true, true, true, false, true);
-  const StealthRoad c2 = StealthTestRoad(true, true, true, true, true, true);
-  const StealthRoad c3 = StealthTestRoad(true, true, true, false, true, true);
+  const StealthRoad c1 = StealthTestRoad(true, true, true, false, true);
+  const StealthRoad c2 = StealthTestRoad(true, true, true, true, true);
+  const StealthRoad c3 = StealthTestRoad(true, true, false, true, true);
   for (StealthRouteProxy proxy : kStealthTestTunnelProxies) {
     StealthRoute r1 =
         StealthTestRouteOf(proxy, c1, StealthRouteDestination::kName);
@@ -602,8 +601,8 @@ TEST(StealthRoute, TheFamiliesAreThoseOfTheExit)
 
 TEST(StealthRoute, WithoutAProxyTheSystemResolvesAsTheRetail)
 {
-  StealthRoad v4 = StealthTestRoad(true, true, false, true, false, false);
-  StealthRoad v6 = StealthTestRoad(true, true, false, false, true, true);
+  StealthRoad v4 = StealthTestRoad(true, true, true, false, false);
+  StealthRoad v6 = StealthTestRoad(true, true, false, true, true);
   for (StealthRouteDestination destination : kStealthTestDestinations) {
     StealthRoute r4 =
         StealthTestRouteOf(StealthRouteProxy::kNone, v4, destination);
@@ -685,7 +684,7 @@ TEST(StealthRoute, TheKindOfTheProxyComesFromTheEntryOfTheRoad)
   };
   const Case cases[] = {
       {"1=http,address,v4,udp", false, true},
-      {"1=http,address,port80,v4,udp", false, true},
+      {"1=http,address,v4,udp", false, true},
       {"1=socks5,address,v4,udp", true, false},
       {"1=socks5,address,v4", false, false},
       {"1=socks4,address,v4,udp", false, false},
@@ -788,7 +787,7 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
     bool mTheDoHServer;
     Told mAnswer;
   };
-  constexpr size_t kRowsOfTheTable = 484;
+  constexpr size_t kRowsOfTheTable = 292;
   // BEGIN-TABLE(the name goes to the proxy)
   // clang-format off
   static constexpr Row kTable[] = {
@@ -806,18 +805,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"v4,v6:2001:db8::1", true, Told::kNotTheName},
       {"v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
       {"v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"port80,v4", false, Told::kNotTheName},
-      {"port80,v4", true, Told::kNotTheName},
-      {"port80,v4,udp", false, Told::kNotTheName},
-      {"port80,v4,udp", true, Told::kNotTheName},
-      {"port80,v6:2001:db8::1", false, Told::kNotTheName},
-      {"port80,v6:2001:db8::1", true, Told::kNotTheName},
-      {"port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
-      {"port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
-      {"port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"address,v4", false, Told::kNotTheName},
       {"address,v4", true, Told::kNotTheName},
       {"address,v4,udp", false, Told::kNotTheName},
@@ -830,18 +817,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"address,v4,v6:2001:db8::1", true, Told::kNotTheName},
       {"address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
       {"address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"address,port80,v4", false, Told::kNotTheName},
-      {"address,port80,v4", true, Told::kNotTheName},
-      {"address,port80,v4,udp", false, Told::kNotTheName},
-      {"address,port80,v4,udp", true, Told::kNotTheName},
-      {"address,port80,v6:2001:db8::1", false, Told::kNotTheName},
-      {"address,port80,v6:2001:db8::1", true, Told::kNotTheName},
-      {"address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"address,port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
-      {"address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
-      {"address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"name,v4", false, Told::kNotTheName},
       {"name,v4", true, Told::kNotTheName},
       {"name,v4,udp", false, Told::kNotTheName},
@@ -854,18 +829,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"name,v4,v6:2001:db8::1", true, Told::kNotTheName},
       {"name,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
       {"name,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"name,port80,v4", false, Told::kNotTheName},
-      {"name,port80,v4", true, Told::kNotTheName},
-      {"name,port80,v4,udp", false, Told::kNotTheName},
-      {"name,port80,v4,udp", true, Told::kNotTheName},
-      {"name,port80,v6:2001:db8::1", false, Told::kNotTheName},
-      {"name,port80,v6:2001:db8::1", true, Told::kNotTheName},
-      {"name,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"name,port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"name,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
-      {"name,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
-      {"name,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"name,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"name,address,v4", false, Told::kNotTheName},
       {"name,address,v4", true, Told::kNotTheName},
       {"name,address,v4,udp", false, Told::kNotTheName},
@@ -878,18 +841,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"name,address,v4,v6:2001:db8::1", true, Told::kNotTheName},
       {"name,address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
       {"name,address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"name,address,port80,v4", false, Told::kNotTheName},
-      {"name,address,port80,v4", true, Told::kNotTheName},
-      {"name,address,port80,v4,udp", false, Told::kNotTheName},
-      {"name,address,port80,v4,udp", true, Told::kNotTheName},
-      {"name,address,port80,v6:2001:db8::1", false, Told::kNotTheName},
-      {"name,address,port80,v6:2001:db8::1", true, Told::kNotTheName},
-      {"name,address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"name,address,port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"name,address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
-      {"name,address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
-      {"name,address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"name,address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       // HTTP: a CONNECT names the origin (nsHttpConnection.cpp:2055-2067), so
       // the name goes to the proxy where the road accepts no address; the DoH
       // server goes by name unless the road has both address and v4.
@@ -905,18 +856,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"http,v4,v6:2001:db8::1", true, Told::kTheName},
       {"http,v4,v6:2001:db8::1,udp", false, Told::kTheName},
       {"http,v4,v6:2001:db8::1,udp", true, Told::kTheName},
-      {"http,port80,v4", false, Told::kTheName},
-      {"http,port80,v4", true, Told::kTheName},
-      {"http,port80,v4,udp", false, Told::kTheName},
-      {"http,port80,v4,udp", true, Told::kTheName},
-      {"http,port80,v6:2001:db8::1", false, Told::kTheName},
-      {"http,port80,v6:2001:db8::1", true, Told::kTheName},
-      {"http,port80,v6:2001:db8::1,udp", false, Told::kTheName},
-      {"http,port80,v6:2001:db8::1,udp", true, Told::kTheName},
-      {"http,port80,v4,v6:2001:db8::1", false, Told::kTheName},
-      {"http,port80,v4,v6:2001:db8::1", true, Told::kTheName},
-      {"http,port80,v4,v6:2001:db8::1,udp", false, Told::kTheName},
-      {"http,port80,v4,v6:2001:db8::1,udp", true, Told::kTheName},
       {"http,address,v4", false, Told::kNotTheName},
       {"http,address,v4", true, Told::kNotTheName},
       {"http,address,v4,udp", false, Told::kNotTheName},
@@ -929,18 +868,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"http,address,v4,v6:2001:db8::1", true, Told::kNotTheName},
       {"http,address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
       {"http,address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"http,address,port80,v4", false, Told::kNotTheName},
-      {"http,address,port80,v4", true, Told::kNotTheName},
-      {"http,address,port80,v4,udp", false, Told::kNotTheName},
-      {"http,address,port80,v4,udp", true, Told::kNotTheName},
-      {"http,address,port80,v6:2001:db8::1", false, Told::kNotTheName},
-      {"http,address,port80,v6:2001:db8::1", true, Told::kTheName},
-      {"http,address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"http,address,port80,v6:2001:db8::1,udp", true, Told::kTheName},
-      {"http,address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
-      {"http,address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
-      {"http,address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"http,address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"http,name,v4", false, Told::kTheName},
       {"http,name,v4", true, Told::kTheName},
       {"http,name,v4,udp", false, Told::kTheName},
@@ -953,18 +880,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"http,name,v4,v6:2001:db8::1", true, Told::kTheName},
       {"http,name,v4,v6:2001:db8::1,udp", false, Told::kTheName},
       {"http,name,v4,v6:2001:db8::1,udp", true, Told::kTheName},
-      {"http,name,port80,v4", false, Told::kTheName},
-      {"http,name,port80,v4", true, Told::kTheName},
-      {"http,name,port80,v4,udp", false, Told::kTheName},
-      {"http,name,port80,v4,udp", true, Told::kTheName},
-      {"http,name,port80,v6:2001:db8::1", false, Told::kTheName},
-      {"http,name,port80,v6:2001:db8::1", true, Told::kTheName},
-      {"http,name,port80,v6:2001:db8::1,udp", false, Told::kTheName},
-      {"http,name,port80,v6:2001:db8::1,udp", true, Told::kTheName},
-      {"http,name,port80,v4,v6:2001:db8::1", false, Told::kTheName},
-      {"http,name,port80,v4,v6:2001:db8::1", true, Told::kTheName},
-      {"http,name,port80,v4,v6:2001:db8::1,udp", false, Told::kTheName},
-      {"http,name,port80,v4,v6:2001:db8::1,udp", true, Told::kTheName},
       {"http,name,address,v4", false, Told::kNotTheName},
       {"http,name,address,v4", true, Told::kNotTheName},
       {"http,name,address,v4,udp", false, Told::kNotTheName},
@@ -977,18 +892,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"http,name,address,v4,v6:2001:db8::1", true, Told::kNotTheName},
       {"http,name,address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
       {"http,name,address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"http,name,address,port80,v4", false, Told::kNotTheName},
-      {"http,name,address,port80,v4", true, Told::kNotTheName},
-      {"http,name,address,port80,v4,udp", false, Told::kNotTheName},
-      {"http,name,address,port80,v4,udp", true, Told::kNotTheName},
-      {"http,name,address,port80,v6:2001:db8::1", false, Told::kNotTheName},
-      {"http,name,address,port80,v6:2001:db8::1", true, Told::kTheName},
-      {"http,name,address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"http,name,address,port80,v6:2001:db8::1,udp", true, Told::kTheName},
-      {"http,name,address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
-      {"http,name,address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
-      {"http,name,address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"http,name,address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       // SOCKS4 never receives a name: network.proxy.socks_remote_dns is false
       // (StaticPrefList.yaml:16027-16030), the retail sends the IPv4 address.
       {"socks4,v4", false, Told::kNotTheName},
@@ -1003,18 +906,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"socks4,v4,v6:2001:db8::1", true, Told::kNotTheName},
       {"socks4,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
       {"socks4,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"socks4,port80,v4", false, Told::kNotTheName},
-      {"socks4,port80,v4", true, Told::kNotTheName},
-      {"socks4,port80,v4,udp", false, Told::kNotTheName},
-      {"socks4,port80,v4,udp", true, Told::kNotTheName},
-      {"socks4,port80,v6:2001:db8::1", false, Told::kNotTheName},
-      {"socks4,port80,v6:2001:db8::1", true, Told::kNotTheName},
-      {"socks4,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"socks4,port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"socks4,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
-      {"socks4,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
-      {"socks4,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"socks4,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"socks4,address,v4", false, Told::kNotTheName},
       {"socks4,address,v4", true, Told::kNotTheName},
       {"socks4,address,v4,udp", false, Told::kNotTheName},
@@ -1027,18 +918,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"socks4,address,v4,v6:2001:db8::1", true, Told::kNotTheName},
       {"socks4,address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
       {"socks4,address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"socks4,address,port80,v4", false, Told::kNotTheName},
-      {"socks4,address,port80,v4", true, Told::kNotTheName},
-      {"socks4,address,port80,v4,udp", false, Told::kNotTheName},
-      {"socks4,address,port80,v4,udp", true, Told::kNotTheName},
-      {"socks4,address,port80,v6:2001:db8::1", false, Told::kNotTheName},
-      {"socks4,address,port80,v6:2001:db8::1", true, Told::kNotTheName},
-      {"socks4,address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"socks4,address,port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"socks4,address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
-      {"socks4,address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
-      {"socks4,address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"socks4,address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"socks4,name,v4", false, Told::kNotTheName},
       {"socks4,name,v4", true, Told::kNotTheName},
       {"socks4,name,v4,udp", false, Told::kNotTheName},
@@ -1051,18 +930,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"socks4,name,v4,v6:2001:db8::1", true, Told::kNotTheName},
       {"socks4,name,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
       {"socks4,name,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"socks4,name,port80,v4", false, Told::kNotTheName},
-      {"socks4,name,port80,v4", true, Told::kNotTheName},
-      {"socks4,name,port80,v4,udp", false, Told::kNotTheName},
-      {"socks4,name,port80,v4,udp", true, Told::kNotTheName},
-      {"socks4,name,port80,v6:2001:db8::1", false, Told::kNotTheName},
-      {"socks4,name,port80,v6:2001:db8::1", true, Told::kNotTheName},
-      {"socks4,name,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"socks4,name,port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"socks4,name,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
-      {"socks4,name,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
-      {"socks4,name,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"socks4,name,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"socks4,name,address,v4", false, Told::kNotTheName},
       {"socks4,name,address,v4", true, Told::kNotTheName},
       {"socks4,name,address,v4,udp", false, Told::kNotTheName},
@@ -1075,18 +942,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"socks4,name,address,v4,v6:2001:db8::1", true, Told::kNotTheName},
       {"socks4,name,address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
       {"socks4,name,address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"socks4,name,address,port80,v4", false, Told::kNotTheName},
-      {"socks4,name,address,port80,v4", true, Told::kNotTheName},
-      {"socks4,name,address,port80,v4,udp", false, Told::kNotTheName},
-      {"socks4,name,address,port80,v4,udp", true, Told::kNotTheName},
-      {"socks4,name,address,port80,v6:2001:db8::1", false, Told::kNotTheName},
-      {"socks4,name,address,port80,v6:2001:db8::1", true, Told::kNotTheName},
-      {"socks4,name,address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"socks4,name,address,port80,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"socks4,name,address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
-      {"socks4,name,address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
-      {"socks4,name,address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"socks4,name,address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       // SOCKS5: network.proxy.socks5_remote_dns is true
       // (StaticPrefList.yaml:16020), so the name goes to the proxy where the
       // road accepts no address; the DoH server goes by name unless the road
@@ -1103,18 +958,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"socks5,v4,v6:2001:db8::1", true, Told::kTheName},
       {"socks5,v4,v6:2001:db8::1,udp", false, Told::kTheName},
       {"socks5,v4,v6:2001:db8::1,udp", true, Told::kTheName},
-      {"socks5,port80,v4", false, Told::kTheName},
-      {"socks5,port80,v4", true, Told::kTheName},
-      {"socks5,port80,v4,udp", false, Told::kTheName},
-      {"socks5,port80,v4,udp", true, Told::kTheName},
-      {"socks5,port80,v6:2001:db8::1", false, Told::kTheName},
-      {"socks5,port80,v6:2001:db8::1", true, Told::kTheName},
-      {"socks5,port80,v6:2001:db8::1,udp", false, Told::kTheName},
-      {"socks5,port80,v6:2001:db8::1,udp", true, Told::kTheName},
-      {"socks5,port80,v4,v6:2001:db8::1", false, Told::kTheName},
-      {"socks5,port80,v4,v6:2001:db8::1", true, Told::kTheName},
-      {"socks5,port80,v4,v6:2001:db8::1,udp", false, Told::kTheName},
-      {"socks5,port80,v4,v6:2001:db8::1,udp", true, Told::kTheName},
       {"socks5,address,v4", false, Told::kNotTheName},
       {"socks5,address,v4", true, Told::kNotTheName},
       {"socks5,address,v4,udp", false, Told::kNotTheName},
@@ -1127,18 +970,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"socks5,address,v4,v6:2001:db8::1", true, Told::kNotTheName},
       {"socks5,address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
       {"socks5,address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"socks5,address,port80,v4", false, Told::kNotTheName},
-      {"socks5,address,port80,v4", true, Told::kNotTheName},
-      {"socks5,address,port80,v4,udp", false, Told::kNotTheName},
-      {"socks5,address,port80,v4,udp", true, Told::kNotTheName},
-      {"socks5,address,port80,v6:2001:db8::1", false, Told::kNotTheName},
-      {"socks5,address,port80,v6:2001:db8::1", true, Told::kTheName},
-      {"socks5,address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"socks5,address,port80,v6:2001:db8::1,udp", true, Told::kTheName},
-      {"socks5,address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
-      {"socks5,address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
-      {"socks5,address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"socks5,address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       {"socks5,name,v4", false, Told::kTheName},
       {"socks5,name,v4", true, Told::kTheName},
       {"socks5,name,v4,udp", false, Told::kTheName},
@@ -1151,18 +982,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"socks5,name,v4,v6:2001:db8::1", true, Told::kTheName},
       {"socks5,name,v4,v6:2001:db8::1,udp", false, Told::kTheName},
       {"socks5,name,v4,v6:2001:db8::1,udp", true, Told::kTheName},
-      {"socks5,name,port80,v4", false, Told::kTheName},
-      {"socks5,name,port80,v4", true, Told::kTheName},
-      {"socks5,name,port80,v4,udp", false, Told::kTheName},
-      {"socks5,name,port80,v4,udp", true, Told::kTheName},
-      {"socks5,name,port80,v6:2001:db8::1", false, Told::kTheName},
-      {"socks5,name,port80,v6:2001:db8::1", true, Told::kTheName},
-      {"socks5,name,port80,v6:2001:db8::1,udp", false, Told::kTheName},
-      {"socks5,name,port80,v6:2001:db8::1,udp", true, Told::kTheName},
-      {"socks5,name,port80,v4,v6:2001:db8::1", false, Told::kTheName},
-      {"socks5,name,port80,v4,v6:2001:db8::1", true, Told::kTheName},
-      {"socks5,name,port80,v4,v6:2001:db8::1,udp", false, Told::kTheName},
-      {"socks5,name,port80,v4,v6:2001:db8::1,udp", true, Told::kTheName},
       {"socks5,name,address,v4", false, Told::kNotTheName},
       {"socks5,name,address,v4", true, Told::kNotTheName},
       {"socks5,name,address,v4,udp", false, Told::kNotTheName},
@@ -1175,18 +994,6 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"socks5,name,address,v4,v6:2001:db8::1", true, Told::kNotTheName},
       {"socks5,name,address,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
       {"socks5,name,address,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
-      {"socks5,name,address,port80,v4", false, Told::kNotTheName},
-      {"socks5,name,address,port80,v4", true, Told::kNotTheName},
-      {"socks5,name,address,port80,v4,udp", false, Told::kNotTheName},
-      {"socks5,name,address,port80,v4,udp", true, Told::kNotTheName},
-      {"socks5,name,address,port80,v6:2001:db8::1", false, Told::kNotTheName},
-      {"socks5,name,address,port80,v6:2001:db8::1", true, Told::kTheName},
-      {"socks5,name,address,port80,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"socks5,name,address,port80,v6:2001:db8::1,udp", true, Told::kTheName},
-      {"socks5,name,address,port80,v4,v6:2001:db8::1", false, Told::kNotTheName},
-      {"socks5,name,address,port80,v4,v6:2001:db8::1", true, Told::kNotTheName},
-      {"socks5,name,address,port80,v4,v6:2001:db8::1,udp", false, Told::kNotTheName},
-      {"socks5,name,address,port80,v4,v6:2001:db8::1,udp", true, Told::kNotTheName},
       // The tokens in an order roadEntry never writes: the engine reads them
       // in any order (StealthRoute.cpp:76-115), so the answer is the same.
       {"v4,socks5,name", false, Told::kTheName},
@@ -1231,8 +1038,8 @@ TEST(StealthRoute, TheNameGoesToTheProxyWhereTheRoadSendsItAndNowhereElse)
       {"*=http,v4", true, Told::kMalformed},
       {"name,address", false, Told::kMalformed},
       {"name,address", true, Told::kMalformed},
-      {"name,address,port80,udp", false, Told::kMalformed},
-      {"name,address,port80,udp", true, Told::kMalformed},
+      {"name,address,udp", false, Told::kMalformed},
+      {"name,address,udp", true, Told::kMalformed},
       {"udp", false, Told::kMalformed},
       {"udp", true, Told::kMalformed},
       {"socks5,udp", false, Told::kMalformed},
@@ -1384,7 +1191,7 @@ TEST(StealthRoute, AMalformedEntryIsToldMalformedAndNeverNamesAnything)
 TEST(StealthRoute, TheIPv6OfTheExitIsTheAddressTheRoadCarries)
 {
   mozilla::Maybe<StealthRoad> road = StealthTestRoadOf(
-      "0=socks5,name,address,port80,v4,v6:2001:db8::1,udp", 0);
+      "0=socks5,name,address,v4,v6:2001:db8::1,udp", 0);
   ASSERT_TRUE(road.isSome()) << "an entry with v6:<address> gave no road";
   EXPECT_TRUE(road->mV6);
   EXPECT_TRUE(road->mV4);
@@ -1399,7 +1206,7 @@ TEST(StealthRoute, TheIPv6OfTheExitIsTheAddressTheRoadCarries)
   EXPECT_TRUE(road->mV4);
 
   // The control: an exit with no IPv6 has no token and no family.
-  road = StealthTestRoadOf("0=socks5,name,address,port80,v4", 0);
+  road = StealthTestRoadOf("0=socks5,name,address,v4", 0);
   ASSERT_TRUE(road.isSome());
   EXPECT_FALSE(road->mV6);
 
@@ -1512,7 +1319,7 @@ TEST(StealthRoute, ANameOnARoadWhoseDoHDidNotAnswerIsHeldByNothingAndTheProxyIsS
     const char* mWithToken;
     const char* mWithout;
   };
-  for (const Case& c : {Case{"http, names only", "0=http,name,port80,v4,doh-none", "0=http,name,port80,v4"},
+  for (const Case& c : {Case{"http, names only", "0=http,name,v4,doh-none", "0=http,name,v4"},
                         Case{"http, unmeasured", "0=http,v4,doh-none", "0=http,v4"},
                         Case{"socks5, names only", "0=socks5,name,v4,udp,doh-none", "0=socks5,name,v4,udp"},
                         Case{"socks5, unmeasured", "0=socks5,v4,doh-none", "0=socks5,v4"}}) {
@@ -1546,8 +1353,8 @@ TEST(StealthRoute, TheTokenChangesNothingWhereTheRoadSendsTheAddressAndNothingFo
     const char* mWith;
     const char* mWithout;
   };
-  for (const Pair& pair : {Pair{"0=http,address,port80,v4,doh-none", "0=http,address,port80,v4"},
-                           Pair{"0=socks5,address,port80,v4,doh-none", "0=socks5,address,port80,v4"},
+  for (const Pair& pair : {Pair{"0=http,address,v4,doh-none", "0=http,address,v4"},
+                           Pair{"0=socks5,address,v4,doh-none", "0=socks5,address,v4"},
                            Pair{"0=socks4,name,v4,doh-none", "0=socks4,name,v4"}}) {
     const mozilla::Maybe<StealthRoad> with = StealthTestRoadOf(pair.mWith, 0);
     const mozilla::Maybe<StealthRoad> without = StealthTestRoadOf(pair.mWithout, 0);
@@ -1563,7 +1370,7 @@ TEST(StealthRoute, TheTokenChangesNothingWhereTheRoadSendsTheAddressAndNothingFo
       EXPECT_EQ(a.mAddressV6, b.mAddressV6) << pair.mWith;
     }
   }
-  const mozilla::Maybe<StealthRoad> names = StealthTestRoadOf("0=http,name,port80,v4,doh-none", 0);
+  const mozilla::Maybe<StealthRoad> names = StealthTestRoadOf("0=http,name,v4,doh-none", 0);
   ASSERT_TRUE(names.isSome());
   EXPECT_FALSE(StealthRouteFor(*names, StealthRouteDestination::kName).mHoldForLookup) << "the control: a name on a names-only road";
   EXPECT_FALSE(StealthRouteFor(*names, StealthRouteDestination::kAddress).mHoldForLookup);
@@ -1618,5 +1425,37 @@ TEST(StealthRoute, ARoadThatTakesBothFormsAndWhoseDoHDidNotAnswerHasTheNameAlone
     EXPECT_EQ(StealthRouteFor(*with, StealthRouteDestination::kTheDoHServer).mNameToProxy,
               StealthRouteFor(*without, StealthRouteDestination::kTheDoHServer).mNameToProxy)
         << c.mWhat << ": the DoH server is reached as before";
+  }
+}
+
+TEST(StealthRoute, ALiteralOnARoadWhoseDoHDidNotAnswerGoesAsOnARoadThatAnswered)
+{
+  struct Case {
+    const char* mWhat;
+    const char* mWith;
+    const char* mWithout;
+    bool mAddressV4;
+    bool mAddressV6;
+  };
+  for (const Case& c :
+       {Case{"http, v4 and v6", "0=http,name,address,v4,v6:2001:db8::1,doh-none", "0=http,name,address,v4,v6:2001:db8::1", true, true},
+        Case{"http, an exit with no IPv6", "0=http,name,address,v4,doh-none", "0=http,name,address,v4", true, false},
+        Case{"socks5, v4 and v6", "0=socks5,name,address,v4,v6:2001:db8::1,udp,doh-none", "0=socks5,name,address,v4,v6:2001:db8::1,udp",
+             true, true},
+        Case{"socks5, an exit with no IPv6", "0=socks5,name,address,v4,udp,doh-none", "0=socks5,name,address,v4,udp", true, false},
+        Case{"socks5, an exit with no IPv4", "0=socks5,name,address,v6:2001:db8::1,doh-none", "0=socks5,name,address,v6:2001:db8::1",
+             false, true}}) {
+    const mozilla::Maybe<StealthRoad> with = StealthTestRoadOf(c.mWith, 0);
+    const mozilla::Maybe<StealthRoad> without = StealthTestRoadOf(c.mWithout, 0);
+    ASSERT_TRUE(with.isSome() && without.isSome()) << c.mWhat;
+
+    const StealthRoute route = StealthRouteFor(*with, StealthRouteDestination::kAddress);
+    const StealthRoute control = StealthRouteFor(*without, StealthRouteDestination::kAddress);
+    EXPECT_EQ(route.mAddressV4, c.mAddressV4) << c.mWhat << ": the IPv4 literal goes where the exit has IPv4";
+    EXPECT_EQ(route.mAddressV6, c.mAddressV6) << c.mWhat << ": the IPv6 literal is refused where the exit has no IPv6";
+    EXPECT_EQ(route.mAddressV4, control.mAddressV4) << c.mWhat;
+    EXPECT_EQ(route.mAddressV6, control.mAddressV6) << c.mWhat;
+    EXPECT_FALSE(route.mNameToProxy) << c.mWhat;
+    EXPECT_FALSE(route.mHoldForLookup) << c.mWhat;
   }
 }

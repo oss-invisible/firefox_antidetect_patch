@@ -246,7 +246,7 @@ add_setup(async function () {
   );
   Services.prefs.setCharPref(
     "network.trr.stealth.roads",
-    String(CONTEXT_ON_THE_LIST) + "=socks5,name,address,port80,v4,v6:2001:db8::1"
+    String(CONTEXT_ON_THE_LIST) + "=socks5,name,address,v4,v6:2001:db8::1"
   );
 
   Services.obs.addObserver(gDnsObserver, "dns-resolution-request");

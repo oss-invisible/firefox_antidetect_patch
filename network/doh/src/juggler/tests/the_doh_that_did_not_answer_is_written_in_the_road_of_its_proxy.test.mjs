@@ -24,6 +24,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { CONTRACT, exitReflexService, giveTheEngine } from './_exit_reflex.mjs';
+import { buildWorld } from './_engine.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -95,11 +96,11 @@ const roadOf = ({ v6 } = {}) => ({
   exit: { v4: true, v6: v6 === true ? V6 : null, udp: 'none' },
 });
 const proxy = (host, { type = 'socks', v6 = false } = {}) => ({ type, host, port: 1080, bypass: [], road: roadOf({ v6 }) });
-const FORMS = 'name,address,port80';
+const FORMS = 'name,address';
 // The entry of a road with a proxy, as TrrPrefs.js writes it; `doh` adds the last token.
 const entry = (key, { type = 'socks5', v6 = false, doh = false } = {}) =>
   `${key}=${[type, FORMS, 'v4', v6 ? `v6:${V6}` : null, doh ? 'doh-none' : null].filter(Boolean).join(',')}`;
-const DIRECT = '*=name,address,port80,v4';
+const DIRECT = '*=name,address,v4';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -114,6 +115,10 @@ function deferred() {
 // WebRTC), 'throws' (the method throws), 'rejects' (the promise is rejected).
 function session({ confirm = () => true, engine = 'present' } = {}) {
   const prefs = fakePrefs();
+  // The step of Mozilla between two attempts, small numbers of its own so that the doubling and the cap show.
+  prefs.user.set('network.trr.retry-timeout-ms', 100);
+  prefs.user.set('network.trr.max-retry-timeout-ms', 300);
+  const clock = { now: 1000 };
   prefs.user.set('network.trr.uri', URI);
   prefs.user.set('network.trr.bootstrapAddr', '162.159.61.4');
   const reported = [];
@@ -132,13 +137,13 @@ function session({ confirm = () => true, engine = 'present' } = {}) {
   const routeScope = {
     Math, TextEncoder, btoa, String, Array,
     Cc: { '@mozilla.org/network/protocol-proxy-service;1': { getService: () => ({ newProxyInfoWithAuth: (...args) => ({ flags: args[7] }) }) } },
-    Ci: { nsIProxyInfo: { TRANSPARENT_PROXY_RESOLVES_HOST: RESOLVES_HOST }, nsICryptoHash: { SHA256: 3 } },
+    Ci: { nsIHttpChannelInternal: class {}, nsIProxyInfo: { TRANSPARENT_PROXY_RESOLVES_HOST: RESOLVES_HOST }, nsICryptoHash: { SHA256: 3 } },
     ChromeUtils: { importESModule: () => trr, generateQI: () => ({}) },
     Services: { prefs },
   };
   // SessionRoute asks the service for the name of a SOCKS record in every engine; 'missing' leaves it out of the REGISTRY only.
   giveTheEngine(routeScope, { service });
-  const route = load('SessionRoute.js', routeScope, ['deriveRoad', 'newProxyInfoFor', 'proxyForHost']);
+  const route = load('SessionRoute.js', routeScope, ['deriveRoad', 'newProxyInfoFor', 'proxyForHost', 'proxyInfoForChannel']);
   let nextUserContextId = 10;
   const modules = {
     Helper, deriveRoad: route.deriveRoad,
@@ -154,7 +159,7 @@ function session({ confirm = () => true, engine = 'present' } = {}) {
   const { TargetRegistry, BrowserContext } = load('TargetRegistry.js', {
     Ci, Components: { results: Cr, utils: { reportError: e => reported.push(e) } },
     Cc: engine === 'missing' ? {} : { [CONTRACT]: { getService: iface => { assert.equal(iface, Ci.nsIJugglerExitReflex); return service; } } },
-    ChromeUtils: { importESModule: () => modules, getAllDOMProcesses: () => [] },
+    ChromeUtils: { importESModule: () => modules, getAllDOMProcesses: () => [], now: () => clock.now },
     Services: {
       prefs,
       obs: { notifyObservers() {} },
@@ -176,7 +181,8 @@ function session({ confirm = () => true, engine = 'present' } = {}) {
   registry._userContextIdToBrowserContext = new Map();
   const newContext = id => new BrowserContext(registry, id, false);
   const tellsTheName = record => !!(route.newProxyInfoFor(record).flags & RESOLVES_HOST);
-  return { registry, prefs, service, reported, newContext, tellsTheName, roads: () => prefs.user.get(ROADS) };
+  const tellsTheNameTo = (record, host) => !!(route.proxyInfoForChannel(record, { URI: { asciiHost: host } }).flags & RESOLVES_HOST);
+  return { clock, registry, prefs, service, reported, newContext, tellsTheName, tellsTheNameTo, roads: () => prefs.user.get(ROADS) };
 }
 
 // The confirmations of a test, one deferred per ask, in the order they are asked.
@@ -240,6 +246,19 @@ test('the proxy info of a SOCKS road that takes both forms tells the name once i
     await second;
     assert.equal(tellsTheName(own), told, `a context, answer ${answer}`);
   }
+});
+
+test('a literal address behind a SOCKS road whose DoH did not answer is sent as an address, a name is sent as a name', async () => {
+  const { registry, tellsTheNameTo } = session({ confirm: () => false });
+  const record = proxy('gw.example', { v6: true });
+  await registry.setBrowserProxy(record);
+  assert.equal(tellsTheNameTo(record, 'site.example'), true, 'a name goes to the proxy');
+  for (const literal of ['192.0.2.7', '2001:db8::1'])
+    assert.equal(tellsTheNameTo(record, literal), false, `${literal} needs no lookup`);
+  // The control: on a road that takes names only the proxy resolves every destination, the literal included.
+  const namesOnly = { ...proxy('names.example'), road: { ...roadOf(), forms: { name: 'accepted', address: 'refused', port_80: 'accepted' } } };
+  await registry.setBrowserProxy(namesOnly);
+  assert.equal(tellsTheNameTo(namesOnly, '192.0.2.7'), true);
 });
 
 test('the default context behind the proxy of the launch is on the road of the launch: one confirmation, one outcome in both entries', async () => {
@@ -529,6 +548,75 @@ test('an answer that comes after the context ended is kept: the entry of an ende
   assert.equal(s.roads(), `${DIRECT};${entry(context.userContextId, { doh: true })}`);
 });
 
+// The start of a navigation of a context of a road whose DoH did not answer: what NetworkObserver's caller does (retryTheDoHOfTheRoad).
+const navigate = async (s, context) => { s.registry.retryTheDoHOfTheRoad(context); await tick(); };
+
+test('a road with the mark is asked again when a navigation starts and no sooner than the step of Mozilla, which doubles up to its cap', async () => {
+  const s = session({ confirm: () => false });
+  await s.registry.setBrowserProxy(proxy('gw.example'));
+  const context = s.newContext('ctx-1');
+  const asked = () => s.service.confirmed.length;
+  assert.equal(asked(), 1, 'the birth of the road');
+  // The steps: 100, 200, 300 (the cap), 300. Each is measured from the last answer.
+  for (const step of [100, 200, 300, 300]) {
+    const before = asked();
+    s.clock.now += step - 1;
+    await navigate(s, context);
+    assert.equal(asked(), before, `no attempt before ${step} ms`);
+    s.clock.now += 1;
+    await navigate(s, context);
+    assert.equal(asked(), before + 1, `one attempt after ${step} ms`);
+  }
+  // With no navigation there is no attempt, however long the session waits.
+  const before = asked();
+  s.clock.now += 1000000;
+  await tick();
+  assert.equal(asked(), before);
+});
+
+test('one attempt at a time, and the answer takes the mark away from the road; a road with no mark is not asked', async () => {
+  const g = gates();
+  const s = session({ confirm: g.confirm });
+  const launched = s.registry.setBrowserProxy(proxy('gw.example'));
+  await tick();
+  g.asked[0].resolve(false);
+  await launched;
+  assert.equal(s.roads(), entry('*', { doh: true }));
+  const context = s.newContext('ctx-1');
+  s.clock.now += 100;
+  await navigate(s, context);
+  s.clock.now += 100000;
+  await navigate(s, context);
+  assert.equal(g.asked.length, 2, 'the second navigation finds an attempt in flight');
+  g.asked[1].resolve(true);
+  await tick();
+  assert.equal(s.roads(), entry('*'), 'the mark is gone');
+  s.clock.now += 100000;
+  await navigate(s, context);
+  assert.equal(g.asked.length, 2, 'nothing to ask of a road with no mark');
+});
+
+test('a context with a proxy of its own is asked for its own road, and an answer that comes after the proxy changed is dropped', async () => {
+  const g = gates();
+  const s = session({ confirm: g.confirm });
+  await s.registry.setNoBrowserProxy(roadOf());
+  const context = s.newContext('ctx-1');
+  const set = context.setProxy(proxy('ctx.example'));
+  await tick();
+  g.asked[0].resolve(false);
+  await set;
+  s.clock.now += 100;
+  await navigate(s, context);
+  assert.equal(g.asked[1].id, context.userContextId);
+  const other = context.setProxy(proxy('other.example'));
+  await tick();
+  g.asked[2].resolve(false);
+  await other;
+  g.asked[1].resolve(true);
+  await tick();
+  assert.equal(s.roads(), `${DIRECT};${entry(context.userContextId, { doh: true })}`, 'the old road\'s answer writes nothing');
+});
+
 test('a context that is offline asks no confirmation and its command answers, and so does a build with no service', async () => {
   const s = session({ confirm: () => false });
   await s.registry.setNoBrowserProxy(roadOf());
@@ -595,18 +683,18 @@ test('an entry with no outcome is the text it was before the argument existed, b
   const socks = { type: 'socks' };
   const socks4 = { type: 'socks4' };
   // The literal text of each, written once here and equal to the one of the code before the change.
-  assert.equal(roadEntry(http, road), `http,name,port80,v4,v6:${V6},udp`);
-  assert.equal(roadEntry(socks, road), `socks5,name,port80,v4,v6:${V6},udp`);
-  assert.equal(roadEntry(socks4, road), `socks4,name,port80,v4,v6:${V6},udp`);
-  assert.equal(roadEntry(null, road), `name,port80,v4,v6:${V6},udp`);
+  assert.equal(roadEntry(http, road), `http,name,v4,v6:${V6},udp`);
+  assert.equal(roadEntry(socks, road), `socks5,name,v4,v6:${V6},udp`);
+  assert.equal(roadEntry(socks4, road), `socks4,name,v4,v6:${V6},udp`);
+  assert.equal(roadEntry(null, road), `name,v4,v6:${V6},udp`);
   for (const proxyRecord of [http, socks, socks4, null]) {
     for (const outcome of [undefined, null, '', 'ok', 'confirmed', true, false])
       assert.equal(roadEntry(proxyRecord, road, outcome), roadEntry(proxyRecord, road), `outcome ${String(outcome)} is no token`);
   }
   // The token, last, on every typed road; and not on the direct line (no proxy, no DoH through it).
-  assert.equal(roadEntry(http, road, 'none'), `http,name,port80,v4,v6:${V6},udp,doh-none`);
-  assert.equal(roadEntry(socks, road, 'none'), `socks5,name,port80,v4,v6:${V6},udp,doh-none`);
-  assert.equal(roadEntry(socks4, road, 'none'), `socks4,name,port80,v4,v6:${V6},udp,doh-none`);
+  assert.equal(roadEntry(http, road, 'none'), `http,name,v4,v6:${V6},udp,doh-none`);
+  assert.equal(roadEntry(socks, road, 'none'), `socks5,name,v4,v6:${V6},udp,doh-none`);
+  assert.equal(roadEntry(socks4, road, 'none'), `socks4,name,v4,v6:${V6},udp,doh-none`);
   assert.equal(roadEntry(null, road, 'none'), roadEntry(null, road));
   const bare = { forms: { name: 'unmeasured', address: 'unmeasured', port_80: 'unmeasured' }, exit: { v4: true, v6: null, udp: 'none' } };
   assert.equal(roadEntry(socks, bare, 'none'), 'socks5,v4,doh-none', 'the road nothing was measured on takes the token too, last');
@@ -616,17 +704,17 @@ test('an entry with no outcome is the text it was before the argument existed, b
   const browser = { ...socks, road };
   assert.equal(roadsFor(browser, road, withContexts), roadsFor(browser, road, withContexts, undefined));
   assert.equal(roadsFor(browser, road, withContexts), [
-    `*=socks5,name,port80,v4,v6:${V6},udp`,
-    `2=http,name,port80,v4,v6:${V6},udp`,
-    `4=socks5,name,port80,v4,v6:${V6},udp`,
+    `*=socks5,name,v4,v6:${V6},udp`,
+    `2=http,name,v4,v6:${V6},udp`,
+    `4=socks5,name,v4,v6:${V6},udp`,
   ].join(';'));
   assert.equal(roadsFor(browser, road, withContexts, 'none'), [
-    `*=socks5,name,port80,v4,v6:${V6},udp,doh-none`,
-    `2=http,name,port80,v4,v6:${V6},udp`,
-    `4=socks5,name,port80,v4,v6:${V6},udp`,
+    `*=socks5,name,v4,v6:${V6},udp,doh-none`,
+    `2=http,name,v4,v6:${V6},udp`,
+    `4=socks5,name,v4,v6:${V6},udp`,
   ].join(';'));
   const marked = [{ userContextId: 4, proxy: { ...socks, road }, doh: 'none' }, { userContextId: 2, proxy: { ...http, road } }];
-  assert.equal(roadsFor(null, null, marked), `2=http,name,port80,v4,v6:${V6},udp;4=socks5,name,port80,v4,v6:${V6},udp,doh-none`);
+  assert.equal(roadsFor(null, null, marked), `2=http,name,v4,v6:${V6},udp;4=socks5,name,v4,v6:${V6},udp,doh-none`);
   assert.equal(trrStateFor(browser, road, withContexts).roads, roadsFor(browser, road, withContexts));
   assert.equal(trrStateFor(browser, road, withContexts, 'none').roads, roadsFor(browser, road, withContexts, 'none'));
   assert.equal(trrStateFor(null, road, [], 'none').writes.length, 0, 'no proxy at all: nothing is held, the token is no state of the direct line');
@@ -656,4 +744,18 @@ test('the grammar on top of TrrPrefs.js names the token, and every writer takes 
   const registry = read('TargetRegistry.js');
   const confirm = registry.slice(registry.indexOf('function confirmTheDoH('), registry.indexOf('function warmTheDoHOfTheFirstPage'));
   assert.doesNotMatch(confirm, /setTimeout|Date\.now|performance\.now|\b\d{3,}\b/, 'no timer and no threshold in the confirmation');
+});
+
+test('the start of a navigation asks the registry for its context, a subresource does not', () => {
+  const world = buildWorld();
+  const context = { browserContextId: 'ctx-1' };
+  const asked = [];
+  world.registry.browserContextForUserContextId = () => context;
+  world.registry.retryTheDoHOfTheRoad = browserContext => asked.push(browserContext);
+  for (const main of [false, true]) {
+    const channel = world.engine.newChannel({ url: 'http://site.test/', userContextId: 7 });
+    channel.isMainDocumentChannel = main;
+    world.observer._onRequest(channel, 'http-on-modify-request');
+    assert.deepEqual(asked, main ? [context] : [], `main document: ${main}`);
+  }
 });

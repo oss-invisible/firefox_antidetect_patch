@@ -164,7 +164,7 @@ TEST(TestStealthRequestTRRMode, AChannelOfTheSessionReadsTheModeTRROnlyInsideIts
 {
   CStringPrefRestorer proxied("network.trr.stealth.roads");
   PrefRestorer globalMode("network.trr.mode");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_NATIVEONLY)), NS_OK);
   nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
   ASSERT_TRUE(dns);
@@ -187,7 +187,7 @@ TEST(TestStealthRequestTRRMode, AChannelOfAContextWithoutAProxyReadsTheGlobalMod
 {
   CStringPrefRestorer proxied("network.trr.stealth.roads");
   PrefRestorer globalMode("network.trr.mode");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_NATIVEONLY)), NS_OK);
   nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
   ASSERT_TRUE(dns);
@@ -209,7 +209,7 @@ TEST(TestStealthRequestTRRMode, NestedScopesGiveTheModeOfTheInnermostAndTheOuter
 {
   CStringPrefRestorer proxied("network.trr.stealth.roads");
   PrefRestorer globalMode("network.trr.mode");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_NATIVEONLY)), NS_OK);
   nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
   ASSERT_TRUE(dns);
@@ -243,7 +243,7 @@ TEST(TestStealthRequestTRRMode, TheTimeoutOfTheDoHRequestOfARecordOfTheSessionIs
   PrefRestorer timeout("network.trr.request_timeout_ms");
   PrefRestorer timeoutTRROnly("network.trr.request_timeout_mode_trronly_ms");
   BoolPrefRestorer strict("network.trr.strict_native_fallback");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_NATIVEONLY)), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.request_timeout_ms", 1111), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.request_timeout_mode_trronly_ms", 2222), NS_OK);
@@ -277,7 +277,7 @@ TEST(TestStealthRequestTRRMode, ARecordThatIsNotTheSessionsAndNoScopeKeepTheTime
   PrefRestorer timeout("network.trr.request_timeout_ms");
   PrefRestorer timeoutTRROnly("network.trr.request_timeout_mode_trronly_ms");
   BoolPrefRestorer strict("network.trr.strict_native_fallback");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_NATIVEONLY)), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.request_timeout_ms", 1111), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.request_timeout_mode_trronly_ms", 2222), NS_OK);

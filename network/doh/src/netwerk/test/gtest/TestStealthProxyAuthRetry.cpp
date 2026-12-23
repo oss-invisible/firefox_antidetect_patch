@@ -273,7 +273,7 @@ class AuthLab {
     mHadRoads = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.roads", mOldRoads));
     mHadMode = Preferences::HasUserValue("network.trr.mode");
     mOldMode = Preferences::GetUint("network.trr.mode");
-    Preferences::SetCString("network.trr.stealth.roads", "*=http,name,port80,v4"_ns);
+    Preferences::SetCString("network.trr.stealth.roads", "*=http,name,v4"_ns);
     Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_TRRONLY));
     mDns = do_GetService(NS_DNSSERVICE_CONTRACTID);
     mPps = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
@@ -501,7 +501,7 @@ TEST(StealthProxyAuthRetry, OnlyALookupOfTheSessionThatHadItsNewAttemptGivesUp)
   ASSERT_TRUE(ContainerRemoved(kRemoved));
   nsAutoCString old;
   const bool had = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.roads", old));
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "*=http,name,port80,v4"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "*=http,name,v4"_ns), NS_OK);
   const auto again = [](nsIRequest::TRRMode aMode, const char* aServer, const char* aSuffix, int32_t aAttempts, nsresult aFirst,
                         nsresult aChannel) {
     return StealthSessionRetriesAfterProxyAuth(aMode, nsDependentCString(aServer), nsDependentCString(aSuffix), aAttempts, aFirst, aChannel);
