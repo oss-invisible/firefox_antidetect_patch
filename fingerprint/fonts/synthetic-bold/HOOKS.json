@@ -8,24 +8,6 @@
   "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows"
  },
  {
-  "file": "gfx/2d/ScaledFontFontconfig.cpp",
-  "function": "ScaledFontFontconfig::InstanceData::InstanceData(FcPattern* aPattern)",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  mFlags = StealthMultistrikeBoldFlags(aPattern, mFlags);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows"
- },
- {
-  "file": "gfx/2d/ScaledFontFontconfig.cpp",
-  "function": "bool ScaledFontFontconfig::GetWRFontInstanceOptions(",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthAddMultistrikeBold(mInstanceData.mFlags, wr::FontInstanceFlags::SYNTHETIC_BOLD, &options.flags);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows",
-  "anchor": "if (mInstanceData.mFlags & InstanceData::EMBOLDEN) {",
-  "why": "the WebRender options are built flag by flag in the middle of the function: a line at its top is overwritten by options.flags = 0"
- },
- {
   "file": "gfx/2d/moz.build",
   "function": "if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"gtk\":",
   "kind": "add",
@@ -42,39 +24,11 @@
   "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows"
  },
  {
-  "file": "gfx/thebes/gfxFT2FontBase.cpp",
-  "function": "void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthSyntheticBoldMetrics(*this, mMetrics);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows",
-  "anchor": "SanitizeMetrics(false);",
-  "why": "it widens the finished metrics, after SanitizeMetrics, as gfxDWriteFont::ComputeMetrics does; earlier they are not yet computed"
- },
- {
   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
   "function": "",
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthSyntheticBold.h\"  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows"
- },
- {
-  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-  "function": "gfxFont* gfxFontconfigFontEntry::CreateFontInstance(",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthDeclareSyntheticBold(renderPattern, this, aFontStyle);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows",
-  "anchor": "if (aFontStyle->NeedsSyntheticBold(this)) {",
-  "why": "it replaces in the render pattern what that block has just written, before the pattern becomes a font instance"
- },
- {
-  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-  "function": "gfxFontconfigFont::gfxFontconfigFont(",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  mApplySyntheticBold = mozilla::gfx::StealthMultistrikeBoldApplied(aPattern, mApplySyntheticBold);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
   "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows"
  },
  {

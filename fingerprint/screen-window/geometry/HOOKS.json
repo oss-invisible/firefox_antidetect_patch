@@ -665,16 +665,6 @@
  },
  {
   "file": "widget/windows/nsWindow.cpp",
-  "function": "void nsWindow::SetSizeConstraints(const SizeConstraints& aConstraints) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "    mozilla::widget::StealthDeclaredMinimumConstraint(aConstraints.mMinSize, scale, c.mMinSize);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.TheSmallestWindowIsTheDeclaredMinimumTrackSize",
-  "anchor": "after the two std::max that raise c.mMinSize to SM_CXMINTRACK and SM_CYMINTRACK",
-  "why": "the constraints keep the host's minimum already folded in, so the declared minimum replaces it right after, with Mozilla's lines unchanged"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
   "function": "nsWindow::ResizeMargins nsWindow::DefaultResizeMargins(UINT aDpi) const {",
   "kind": "add",
   "form": "guard",
@@ -714,16 +704,6 @@
   "form": "rewire",
   "line": "      result = mozilla::widget::StealthDeclaredNonClientCalcSize(*this, wParam, lParam, aRetValue, mCustomNonClient, result);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
-  "function": "bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "      mozilla::widget::StealthDeclaredMinimumTrackSize(*this, lParam);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.TheSmallestWindowIsTheDeclaredMinimumTrackSize",
-  "anchor": "case WM_GETMINMAXINFO, after Mozilla's handling of ptMaxTrackSize",
-  "why": "Windows fills MINMAXINFO with the host's minimum track size; the declared one is written where the window is asked for it"
  },
  {
   "file": "widget/windows/nsWindow.cpp",

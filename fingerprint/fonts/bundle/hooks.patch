@@ -154,7 +154,7 @@ index ea64ad7a4cb46338a14d8df4312a603840174b5f..c636e2dd676e11ab5f6cd6e819aaea0d
    // create a new name table and build a new font with that name table
    // appended on the end, returns true on success
 diff --git a/gfx/thebes/gfxPlatformGtk.cpp b/gfx/thebes/gfxPlatformGtk.cpp
-index 5b2e5846166eb310892198510fcb6dd56399932a..f64788af095458b01f565ffdbe6336e7bdbd560d 100644
+index 8c49ef0004aaf88c402ef501846f7d38bb52c0b8..3e08712cdb12f6b4d3257ff7e9b6035ac1b4224c 100644
 --- a/gfx/thebes/gfxPlatformGtk.cpp
 +++ b/gfx/thebes/gfxPlatformGtk.cpp
 @@ -72,6 +72,7 @@

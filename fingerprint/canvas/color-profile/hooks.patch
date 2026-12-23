@@ -11,7 +11,7 @@ index ec00ffc43e7dc3dcd8ea8f224969feb9b977e7b8..78bc5bc135c4a36aeef4cc6fca49a099
  SOURCES += [
      "SwizzleGeneric.cpp",
 diff --git a/gfx/thebes/gfxPlatformGtk.cpp b/gfx/thebes/gfxPlatformGtk.cpp
-index de866d03d3a2be630a2bdab1e83963bf3740779c..5b2e5846166eb310892198510fcb6dd56399932a 100644
+index de866d03d3a2be630a2bdab1e83963bf3740779c..8c49ef0004aaf88c402ef501846f7d38bb52c0b8 100644
 --- a/gfx/thebes/gfxPlatformGtk.cpp
 +++ b/gfx/thebes/gfxPlatformGtk.cpp
 @@ -72,6 +72,8 @@
@@ -23,15 +23,7 @@ index de866d03d3a2be630a2bdab1e83963bf3740779c..5b2e5846166eb310892198510fcb6dd5
  #define GDK_PIXMAP_SIZE_MAX 32767
  
  #define GFX_PREF_MAX_GENERIC_SUBSTITUTIONS \
-@@ -517,6 +519,7 @@ static nsTArray<uint8_t> GetDisplayICCProfile(Display* dpy, Window& root) {
- }
- 
- nsTArray<uint8_t> gfxPlatformGtk::GetPlatformCMSOutputProfileData() {
-+  if (auto declared = mozilla::gfx::StealthDeclaredColorProfileData()) return declared.extract();  // STEALTH-HOOK(fingerprint/canvas/color-profile)
-   nsTArray<uint8_t> prefProfileData = GetPrefCMSOutputProfileData();
-   if (!prefProfileData.IsEmpty()) {
-     return prefProfileData;
-@@ -628,6 +631,7 @@ nsTArray<uint8_t> gfxPlatformGtk::GetPlatformCMSOutputProfileData() {
+@@ -628,6 +630,7 @@ nsTArray<uint8_t> gfxPlatformGtk::GetPlatformCMSOutputProfileData() {
  #else  // defined(MOZ_X11)
  
  nsTArray<uint8_t> gfxPlatformGtk::GetPlatformCMSOutputProfileData() {
@@ -40,7 +32,7 @@ index de866d03d3a2be630a2bdab1e83963bf3740779c..5b2e5846166eb310892198510fcb6dd5
  }
  
 diff --git a/gfx/thebes/gfxWindowsPlatform.cpp b/gfx/thebes/gfxWindowsPlatform.cpp
-index 0018081bcc486cfe4c646219c1bd1f7ce5e21863..fe50c055fbc35c878665106dacf3e9eab728997c 100644
+index 0018081bcc486cfe4c646219c1bd1f7ce5e21863..130892e13cd8b07a3755d883d3437b10627a17bf 100644
 --- a/gfx/thebes/gfxWindowsPlatform.cpp
 +++ b/gfx/thebes/gfxWindowsPlatform.cpp
 @@ -67,6 +67,8 @@
@@ -52,14 +44,6 @@ index 0018081bcc486cfe4c646219c1bd1f7ce5e21863..fe50c055fbc35c878665106dacf3e9ea
  using namespace mozilla;
  using namespace mozilla::gfx;
  using namespace mozilla::layers;
-@@ -1118,6 +1120,7 @@ nsTArray<uint8_t> gfxWindowsPlatform::GetPlatformCMSOutputProfileData() {
- }
- 
- nsTArray<uint8_t> gfxWindowsPlatform::GetPlatformCMSOutputProfileData_Impl() {
-+  if (auto declared = mozilla::gfx::StealthDeclaredColorProfileData()) return declared.extract();  // STEALTH-HOOK(fingerprint/canvas/color-profile)
-   static nsTArray<uint8_t> sCached = [&] {
-     // Check override pref first:
-     nsTArray<uint8_t> prefProfileData =
 diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
 index 0637b85b23dc5ec650ebccc1afa237f334f9f0a0..0832e0a0331e006dd9fc05ac5977f1946164bcc8 100644
 --- a/gfx/thebes/moz.build

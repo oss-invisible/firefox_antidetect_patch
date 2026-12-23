@@ -20,9 +20,9 @@
    "category": "spoof",
    "feature": "audio-context-values",
    "prefs": [],
-   "added": 2,
+   "added": 1,
    "removed": 0,
-   "hunks": 2,
+   "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "MaxNumberOfChannels, head guard; the include block of ours",
@@ -35,9 +35,9 @@
    "prefs": [
     "zoom.stealth.audio.output_latency_ms"
    ],
-   "added": 3,
+   "added": 2,
    "removed": 0,
-   "hunks": 2,
+   "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "AudioCallbackDriver::AudioOutputLatency, after cubeb_stream_get_latency",
