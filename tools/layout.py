@@ -160,6 +160,7 @@ FEATURES = {
     "input-event-birth": "fingerprint/input/event-birth",
     "synthetic-input-latency": "fingerprint/input/latency",
     "host-pointer-ignored": "fingerprint/input/host-pointer",
+    "edit-commands": "fingerprint/input/edit-commands",
     # fingerprint: what scripts can read about the engine
     "stealth-branding-redirect": "fingerprint/js-surface/branding",
     "debugger-invisible-attach": "fingerprint/js-surface/debugger",
