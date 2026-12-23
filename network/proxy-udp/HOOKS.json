@@ -276,11 +276,7 @@
   "kind": "add",
   "form": "member",
   "line": "  nsCOMPtr<nsIProxyInfo> mSocksProxy;  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed",
-  "quiet_anchor_why": {
-   "kind": "deferred",
-   "quieter": "netwerk/base/nsUDPSocket.h:uint64_t mByteReadCount{0};"
-  }
+  "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed"
  },
  {
   "file": "netwerk/dns/TRRServiceBase.cpp",
@@ -489,11 +485,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthHttp3Socks.h\"  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthHttp3Socks.SocksProxyIsHttp3Capable",
-  "quiet_anchor_why": {
-   "kind": "deferred",
-   "quieter": "netwerk/protocol/http/HttpBaseChannel.cpp:(\"%s: %p \" msg, __func__, this, ##__VA_ARGS__))"
-  }
+  "test": "gtest:StealthHttp3Socks.SocksProxyIsHttp3Capable"
  },
  {
   "file": "netwerk/protocol/http/HttpBaseChannel.cpp",

@@ -39,11 +39,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthFontListHooks.h\"  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFontListHooks.PublishCharacterMap",
-  "quiet_anchor_why": {
-   "kind": "deferred",
-   "quieter": "gfx/thebes/gfxDWriteFontList.cpp:#undef StandardFonts"
-  }
+  "test": "gtest:StealthFontListHooks.PublishCharacterMap"
  },
  {
   "file": "gfx/thebes/gfxDWriteFontList.cpp",
