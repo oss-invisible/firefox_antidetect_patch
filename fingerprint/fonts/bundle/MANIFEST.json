@@ -167,7 +167,10 @@
   "gfx/thebes/StealthBundleFontList.cpp": "100644",
   "gfx/thebes/StealthBundleFontList.h": "100644",
   "gfx/thebes/StealthBundleFontList.mozbuild": "100644",
-  "gfx/thebes/StealthDWriteFontList.cpp": "100644"
+  "gfx/thebes/StealthDWriteFontList.cpp": "100644",
+  "scripts/gen_windows_font_source.py": "100644",
+  "scripts/put_windows_fonts.py": "100644",
+  "scripts/windows-font-source.json": "100644"
  },
  "sha256": {
   "browser/fonts/Candara.ttf": "002c1e3378d02ed7dbdb3df1c94d433413a56f3f2f3aa8315a57720ee851dc45",
@@ -321,10 +324,13 @@
   "gfx/thebes/StealthBundleDWriteFile.h": "d134054dd6298d848a8a641167c83c5924892daf0836c8981c075acaa9a33e4c",
   "gfx/thebes/StealthBundleFTFace.cpp": "c7704b81c1a7d458fb73a5a2a74b495b47bc2056fb83c68d0ddab23285d38be5",
   "gfx/thebes/StealthBundleFTFace.h": "2fffa719b224b5a71f4f810b605baeaa4dbf5318847b1026da3949b28c82b347",
-  "gfx/thebes/StealthBundleFontList.cpp": "00d85a86a93416f48d20f894831b026a1dbe8486492b6fee88472c7bb7083591",
-  "gfx/thebes/StealthBundleFontList.h": "0a03da4e3fa7eab7c576de5af4c186f6e31d98adee99e5b7b8a4fe31bb4e47c0",
+  "gfx/thebes/StealthBundleFontList.cpp": "19cbe3d12b71ff7647a4c677290c3df93a08c1d365507f57fbd299d9574569b8",
+  "gfx/thebes/StealthBundleFontList.h": "f0748a0cbd7319a52063161fd359c7b2e97544a11687be692e0e713875ac5a36",
   "gfx/thebes/StealthBundleFontList.mozbuild": "e085a3ecd7b2a9f926a38ef15611b4e7bffbe2505867ebc788eaa8d063c0f3b5",
-  "gfx/thebes/StealthDWriteFontList.cpp": "a56a589e2b6b7f5c927d11302658977198c6527b32006ee5df53e29e960dfe8a"
+  "gfx/thebes/StealthDWriteFontList.cpp": "0140a9fd43932f539c28741286ef389cb2d67a2b38fb49f8c2cbc37fbc96d52d",
+  "scripts/gen_windows_font_source.py": "80ee1b79554b6496fad5b8ddbe5d3bcfb3b210009962e65f233dd60c4d75d3fb",
+  "scripts/put_windows_fonts.py": "5414c6e114d1057c22c11a00f73018f04b0204ca42113a94ee36944c376f8ecf",
+  "scripts/windows-font-source.json": "c9a3e3fdcd75a382a0cb4dcc52d957d882ecee49200ab1813a4a4777800feec9"
  },
  "inventory": [
   {

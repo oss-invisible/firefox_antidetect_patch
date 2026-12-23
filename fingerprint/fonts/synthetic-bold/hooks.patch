@@ -40,19 +40,18 @@ index 27446880d193b1d4a9ec8fbeb40e2953d2a51d4c..bfbd84297f9946c3b24c4ed35ba4f138
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
      SOURCES += [
 diff --git a/gfx/thebes/gfxFT2FontBase.cpp b/gfx/thebes/gfxFT2FontBase.cpp
-index af1869a011a9562ee47ab2035806992fee9f98a4..05eb3dc917d4e05414c36b0ff312438211a29553 100644
+index af1869a011a9562ee47ab2035806992fee9f98a4..e634a6a586971055efb41b2b58ae9621e31b0edf 100644
 --- a/gfx/thebes/gfxFT2FontBase.cpp
 +++ b/gfx/thebes/gfxFT2FontBase.cpp
-@@ -23,6 +23,8 @@
+@@ -23,6 +23,7 @@
  #include FT_MULTIPLE_MASTERS_H
  
  #include "StealthDesignMetrics.h"  // STEALTH-HOOK(fingerprint/fonts/metrics)
 +#include "StealthSyntheticBold.h"  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)
-+
  #ifndef FT_LOAD_COLOR
  #  define FT_LOAD_COLOR (1L << 20)
  #endif
-@@ -593,6 +595,7 @@ void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,
+@@ -593,6 +594,7 @@ void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,
  
    StealthDWriteVerticalMetrics(*this, mMetrics);  // STEALTH-HOOK(fingerprint/fonts/metrics)
    SanitizeMetrics(false);
