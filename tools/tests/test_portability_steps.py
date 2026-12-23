@@ -13,7 +13,7 @@ CANDIDATE = "contains(github.workflow_ref, '/release.yml@')"
 # (job, command, the condition the step has)
 STEPS = [("rules", "python tools/engine.py deferred", CANDIDATE),
          ("rules", "python tools/engine.py check", None),
-         ("port-dry", "python tools/engine.py port-dry", None)]
+         ("port-dry", 'python tools/engine.py port-dry --source "$RUNNER_TEMP/port-dry.git"', None)]
 
 
 def _doc():
@@ -21,8 +21,8 @@ def _doc():
 
 
 def _steps(doc, job, command):
-    return [s for s in doc["jobs"].get(job, {}).get("steps", []) if str(s.get("run", "")).strip().startswith(command)
-            and str(s.get("run", "")).strip()[len(command):][:1] in ("", " ")]
+    # the whole command and nothing after it: `|| true` or a flag such as `--write` is another command
+    return [s for s in doc["jobs"].get(job, {}).get("steps", []) if str(s.get("run", "")).strip() == command]
 
 
 def problems(doc) -> list:
@@ -36,8 +36,6 @@ def problems(doc) -> list:
             out.append("%s: `%s` has another condition" % (name, command))
         if found[0].get("continue-on-error") or job.get("continue-on-error"):
             out.append("%s: `%s` can fail and pass" % (name, command))
-        if "--write" in found[0]["run"]:
-            out.append("%s: `%s` writes the list it has to compare" % (name, command))
     return out
 
 
@@ -48,10 +46,12 @@ def test_the_portability_steps_are_in_the_workflow():
 @pytest.mark.parametrize("name, command, condition", STEPS)
 def test_a_step_taken_out_skipped_or_passed_is_red(name, command, condition):
     for change in (lambda job, step: job["steps"].remove(step), lambda job, step: step.__setitem__("if", "false"),
-                   lambda job, step: step.__setitem__("continue-on-error", True)):
+                   lambda job, step: step.__setitem__("continue-on-error", True),
+                   lambda job, step: step.__setitem__("run", command + " || true"), lambda job, step: step.__setitem__("run", command + " --write"),
+                   lambda job, step: job.__setitem__("if", "false"), lambda job, step: job.__setitem__("continue-on-error", True)):
         doc = copy.deepcopy(_doc())
         change(doc["jobs"][name], _steps(doc, name, command)[0])
-        assert len(problems(doc)) == 1 and command in problems(doc)[0]
+        assert any(command in problem for problem in problems(doc))
 
 
 def _check_reads_the_copies(source: str) -> bool:
