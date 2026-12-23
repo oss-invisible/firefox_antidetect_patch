@@ -48,9 +48,10 @@ CLASS ROWS. A build setting of ours that changes many imports at once is declare
 MOZ_STDCXX_COMPAT=1: the row is valid only while its cited file holds "export MOZ_STDCXX_COMPAT=1". It accepts (1) a new import of its library whose
 version is not above the floor (the floor is the libstdc++ of the oldest system the package is meant to start on, so what raises it is red), (2) a new
 unversioned import that the same binary had under its C++11-ABI name, and (3) an import of its closed list `also` that the published package already has in
-some binary. A class row that accepts nothing is stale.
+some binary. It stands only while the change of ABI lasts: once the published package imports no C++11-ABI name from the library, the row accepts nothing. A class
+row that accepts nothing is stale. A cxx-old-abi row speaks of libstdc++.so.6 and of the version namespaces GLIBCXX and CXXABI only.
 Every `compare` run from the command line also lists, for the pm's read, the rows of the file in use that main's copy of the file lacks (same os, library,
-symbol): a GitHub "::notice title=declared by this branch" header (the count, 0 included) and one "::notice" line per row (os, library, symbol, source, why), and
+symbol; a class row also by its floor and its closed list): a GitHub "::notice title=declared by this branch" header (the count, 0 included) and one "::notice" line per row (os, library, symbol, source, why), and
 the same list in the --summary file under "declared by this branch". Main is the commit given by --main-commit, whose default is the environment variable SERIES_MAIN
 (a full lower-case 40-hex sha either way, else exit 2; empty or absent = no main commit): the commit of main the run pinned once, never the name main read when this
 step runs. Its copy is read with git (`<sha>:<path>`) from the repository that holds the file in use; with --intended naming another file, the comparison is against
@@ -379,6 +380,8 @@ CLASS_KEYS = ("os", "library", "runtime", "floor", "also", "folder", "source", "
 CLASS_SYMBOL = "*"  # what a class row carries as "symbol" after parsing, so that every list of rows reads it like any other
 # runtime -> the line its cited file must hold (not in a comment)
 CLASS_RUNTIMES = {"cxx-old-abi": re.compile(r"^[^#\n]*export MOZ_STDCXX_COMPAT=1\b", re.M)}
+CXX_RUNTIME, CXX_NAMESPACES = "libstdc++.so.6", ("GLIBCXX", "CXXABI")  # the only library and version namespaces a class row of the C++ runtime speaks of
+CXX11_NAMES = ("__cxx11", "B5cxx11")  # what a mangled name of the C++11 ABI carries
 INTENDED_NAME = "scripts/ci/ab_intended_imports.json"
 
 
@@ -415,6 +418,8 @@ def class_problem(row: dict):
     floor, also = row["floor"], row["also"]
     if not isinstance(floor, dict) or not floor or not all(isinstance(v, str) and re.fullmatch(r"\d+(\.\d+)*", v) for v in floor.values()):
         return "floor needs {version namespace: highest version}"
+    if row["library"] != CXX_RUNTIME or set(floor) - set(CXX_NAMESPACES):
+        return "a %s row speaks of %s and of the version namespaces %s only" % (row["runtime"], CXX_RUNTIME, ", ".join(CXX_NAMESPACES))
     if not isinstance(also, list) or not all(isinstance(a, dict) and set(a) == {"library", "symbol"} and all(isinstance(v, str) for v in a.values()) for a in also):
         return "also needs a list of {library, symbol}"
     return None
@@ -645,7 +650,9 @@ def linkage_ab(published: dict, candidate: dict, intended=(), source: tuple = No
         for i, row in enumerate(classes):
             if row["os"] != os_name:
                 continue
-            if lib == row["library"]:
+            if not any(l == row["library"] and any(n in s for n in CXX11_NAMES) for l, s in held[os_name]):
+                broken = "the change of ABI is over: the published package imports no C++11-ABI name from %s" % row["library"]
+            elif lib == row["library"]:
                 floor = ", ".join("%s %s" % kv for kv in sorted(row["floor"].items()))
                 broken = None if within_floor(sym, row["floor"]) else "above the floor or outside it (%s)" % floor
             elif not lib:  # the same function of the same binary, under the name of the old ABI
@@ -1068,9 +1075,15 @@ def _repo_path(file: str):
     return None if prefix is None else prefix.strip() + os.path.basename(file)
 
 
+def _row_key(row: dict) -> tuple:
+    """What makes a row the same row on main: a class row (no symbol in the file) accepts what its floor and its closed list say."""
+    return (row["os"], row["library"], row.get("symbol", CLASS_SYMBOL), json.dumps(row.get("floor"), sort_keys=True),
+            json.dumps(sorted((a["library"], a["symbol"]) for a in row.get("also") or ())))
+
+
 def declared_by_branch(rows: list, used: str = None, at: tuple = None, main_commit: str = None) -> tuple:
     """(new_rows, header, label): the rows of `rows` (read from the file `used`, INTENDED_FILE by default) that main's copy of the file lacks (same os,
-    library, symbol), and the header line. Main is `main_commit`, the full sha of the commit of main the run pinned (--main-commit, default the environment variable SERIES_MAIN): its copy is read with git
+    library, symbol; a class row also by its floor and its closed list), and the header line. Main is `main_commit`, the full sha of the commit of main the run pinned (--main-commit, default the environment variable SERIES_MAIN): its copy is read with git
     (`<sha>:<path>`) from the repository that holds `used`, at the path of the DEFAULT file relative to the root of its own repository (the path of `used` itself
     when it is the default). Without a main commit, without that commit in the checkout, or without the file there, every row counts and the header says why.
     `at` = (root, rel): the rows were read with git at a series commit (--rows-at), so main's copy is read from the series checkout `root` at `rel`.
@@ -1096,10 +1109,10 @@ def declared_by_branch(rows: list, used: str = None, at: tuple = None, main_comm
             reason = "main has no %s" % rel
         else:
             try:
-                known = {(r["os"], r["library"], r["symbol"]) for r in json.loads(text)}
+                known = {_row_key(r) for r in json.loads(text)}
             except (ValueError, KeyError, TypeError):
                 reason = "main's %s is not a list of rows" % rel
-    new = [r for r in rows if (r["os"], r["library"], r["symbol"]) not in known]
+    new = [r for r in rows if _row_key(r) not in known]
     header = "%d rows of %s that main lacks" % (len(new), label)
     return new, header + (" (%s: every row counts)" % reason if reason else ""), label
 
