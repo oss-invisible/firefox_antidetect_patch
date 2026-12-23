@@ -461,6 +461,17 @@ def test_member_red_cases_a_name_of_mozillas_or_an_initializer_that_is_more_than
     assert "C5" in rules(cpp("uint32_t mStealthId = StealthId() && x;"))
 
 
+def test_member_the_braces_of_a_stealth_type_are_a_call_of_its_constructor():
+    cls = ["   RefPtr<A> mA;", "   RefPtr<B> mB;", "%s", "   bool mC = false;", "   bool mD = false;", "   bool mE = false;", "   bool mF = false;"]
+
+    def cpp(line):
+        return patch("dom/Foo.cpp", [l if "%s" not in l else "+  " + line + MARK for l in cls], section="class Foo {")
+    one_form(cpp("StealthPlannedNavigation mStealth{mContent};"), "member")
+    assert forms_of(cpp("uint32_t mStealthId{Compute()};")) == ["unknown"]        # a name of ours is not enough: the type is not
+    assert forms_of(cpp("uint32_t mStealthId{StealthId()};")) == ["unknown"]
+    assert "C5" in rules(cpp("StealthX mStealth{a && b};"))
+
+
 def test_member_a_one_line_accessor_of_ours():
     def header(line):
         return patch("dom/Foo.h", [" class Foo {", "   void A();", "+  " + line + MARK, "   void C();", "   void D();", "   int e;"], section="class Foo {")

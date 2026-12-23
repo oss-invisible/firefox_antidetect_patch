@@ -107,7 +107,7 @@
   "file": "docshell/base/nsDocShell.cpp",
   "function": "class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {",
   "kind": "add",
-  "form": "unknown",
+  "form": "member",
   "line": "  StealthPlannedNavigation mStealth{mContent};  // STEALTH-HOOK(automation/navigation)",
   "test": "wrapper:tests/test_a_click_waits_for_the_navigation_it_plans_e2e.py::test_a_click_that_submits_a_form_returns_on_the_posted_page"
  },

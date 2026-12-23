@@ -204,7 +204,7 @@ FORMS_TABLE = (
      "of ours (`[\"test_stealth_x.js\"]`), a Rust module declaration of ours (`pub mod stealth_x;`, `#[path = \"stealth_x.rs\"] mod stealth_x;`, "
      "`#[cfg(test)] mod stealth_tests;`), one line of a `.md` that imports or links our own file (`@STEALTH_X.md`, `[text](STEALTH_X.md)`)"),
     ("member", "A Mozilla class", "One declaration after an existing member, never the last in the block; of ours (G65): a data member of a Stealth type or "
-     "named `mStealth...`, whose initializer, if any, is only a call of ours (`StealthX mStealth;`, `uint32_t mStealthId = StealthId();`), a Rust field "
+     "named `mStealth...`, whose initializer, if any, is only a call of ours (`StealthX mStealth;`, `uint32_t mStealthId = StealthId();`, and for a Stealth type the braces of its constructor, `StealthX mStealth{mContent};`), a Rust field "
      "of ours with its initializer (`stealth_x: T,` and `stealth_x: T::empty(),`, both in the file), a one-line accessor of ours "
      "(`bool StealthIsX() const { return mX; }`)"),
     ("shadow", "Top of a function", "`const auto GetX = StealthGetX;` (G21: our value under a Mozilla name)"),
@@ -261,7 +261,7 @@ EXPLAIN = {
     "G62": "A parameter: one trailing parameter of ours is added to Mozilla's parameter list on its line, or the extended attribute `NeedsSubjectPrincipal` is added to a WebIDL member; rule C15 finds the parameter (the same insertion), and C12 and C15 judge the rewrite as before, so it still needs its exception row.",
     "G63": "An excepted line: a line that no form takes and whose HOOKS.json entry has `exception`, `reason_kind` (one of expression, declaration, macro, skip) and `pm: \"approvato\"`; the form is written `excepted` by the tool, and C12 to C15 judge the exception itself.",
     "G64": "Registrations of ours: a moz.build `include()` of a file named stealth (`.mozbuild` or `.build`), a test manifest `.toml` line that names a test with stealth in its name, a Rust module declaration of a module named stealth_*, and one `.md` line that imports or links a file named STEALTH_*.",
-    "G65": "Members of ours: a data member of a Stealth-named type, or named `mStealth...`, whose initializer is only a call of ours; a Rust field `stealth_x:` that has its initializer in the same file (and the initializer that has its field); a one-line accessor of ours `T StealthX() const { return mY; }` in a header.",
+    "G65": "Members of ours: a data member of a Stealth-named type, or named `mStealth...`, whose initializer is only a call of ours (for a Stealth type also the braces of its constructor, with no logic in them); a Rust field `stealth_x:` that has its initializer in the same file (and the initializer that has its field); a one-line accessor of ours `T StealthX() const { return mY; }` in a header.",
     "G66": "A guard in JavaScript: `if (stealthX(this, aArg)) { return; }`, the call named stealth<What> or Stealth<What> and a block holding only the return.",
     "G67": "A guard may leave by `goto <label>;` of Mozilla's own cleanup of the function instead of a return.",
     "G68": "No file of ours under */src/ calls `GetHBFace(` but the one that defines our wrapper type StealthHBFace and StealthGetHBFace (GETHBFACE_ALLOWED_FILE): our code goes through StealthGetHBFace, whose result cannot be turned into a raw hb_face_t* from a temporary, because a direct call could dangle again, as it did in StealthDesignMetrics; Mozilla's files are not scanned (prebuild check 6).",
@@ -480,7 +480,7 @@ REWIRE_LHS = re.compile(r"^([A-Za-z_]\w*)\s*=\s*")
 # Rust (G61): `let x = stealth_f(x);` shadows an immutable variable; the qualifiers are modules of ours or crate/super/self, no turbofish, no `mut`, no type
 REWIRE_RUST = re.compile(r"^let\s+(?P<x>[A-Za-z_]\w*)\s*=\s*(?:(?:stealth_\w*|crate|super|self)::)*stealth_\w+\s*(?P<args>\(\s*(?P=x)\s*\))\s*;$")
 DATA_MEMBER = re.compile(r"^(?:(?:static|mutable|const|constexpr|inline)\s+)*(?P<type>[A-Za-z_][\w:]*(?:<[^;=()]*>)?(?:\s*[*&]+\s*|\s+))"
-                         r"(?P<name>[A-Za-z_]\w*)\s*(?:=\s*(?P<init>.+?))?;$")
+                         r"(?P<name>[A-Za-z_]\w*)\s*(?:=\s*(?P<init>.+?)|(?P<braced>\{[^{}]*\}))?;$")
 OUR_MEMBER_NAME = re.compile(r"^(?:[ms]?Stealth\w*|stealth(?:_|(?=[A-Z]))\w*)$")
 MOZILLA_MEMBER_NAME = re.compile(r"^(?:m|s)[A-Z]")
 ACCESSOR_OURS = re.compile(r"^(?:(?:static|inline|virtual|constexpr)\s+)*[\w:<>,]+(?:\s*[*&]+\s*|\s+)(?:[A-Za-z_]\w*::)*" + OURS + r"\w*\s*\(\s*\)\s*(?:const\s*)?"
@@ -1020,7 +1020,10 @@ def member_of_ours(ft: str, code: str, fields=()) -> bool:
     if not m:
         return False
     name, init = m.group("name"), m.group("init")
-    ours = OUR_MEMBER_NAME.match(name) or any(STEALTH_NAME.match(seg) for seg in re.split(r"::|[<>,\s*&]", m.group("type")) if seg)
+    our_type = any(STEALTH_NAME.match(seg) for seg in re.split(r"::|[<>,\s*&]", m.group("type")) if seg)
+    if m.group("braced") and not our_type:      # braces call the constructor of the type: it must be ours, the name is not enough
+        return False
+    ours = OUR_MEMBER_NAME.match(name) or our_type
     return bool(ours) and (ft in HEADERS or bool(MOZILLA_MEMBER_NAME.match(name))) and (init is None or _whole_call(init.strip()) is not None)
 
 
@@ -1087,7 +1090,8 @@ def line_form(ft: str, base: str, code: str, removed: str, kind: str, placement:
     if NOTICE.match(code) and not re.match(r"^(return|else|do|goto|delete|throw|co_return)\b", code):
         return ("notice" if placement == "function_top" else "anchor"), code
     if member_of_ours(ft, code, fields):
-        return "member", code       # G65
+        m = DATA_MEMBER.match(code)
+        return "member", (m and m.group("braced")) or code       # G65; of braces, the logic rule reads what is in them
     if ft in HEADERS and re.search(r"[;,]$", code) and not NOTICE.match(code):
         return "member", code
     return "unknown", code
@@ -1384,6 +1388,7 @@ def _analyse_patch(folder: str, text: str):
                         violate("C2", path, section, run_text, hooks=run_hooks)
                     for (form, remainder), hk, (_, x) in zip(run_forms, run_hooks, run) if multi_ok else ():
                         if (form in ("guard", "notice", "anchor", "wrap-expression", "declared-value", "scope", "rewire")
+                                or (form == "member" and remainder.startswith("{"))
                                 or (form == "unknown" and any(is_stealth_chain(c) for c in calls(remainder))))                                 and has_logic(remainder, ft):
                             violate("C5", path, section, x, hooks=[hk])
                         if form in ("guard", "notice", "anchor", "wrap-expression"):
