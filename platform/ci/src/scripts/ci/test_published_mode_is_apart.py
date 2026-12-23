@@ -80,8 +80,8 @@ STEPS_BEFORE = {
 # gate: the `invisible_core seal` line, which sat at the end of the step that installs the core under test (see the file). wrapper-e2e-complete: the four steps of the verdict
 # of the network oracle that runs in parts (two downloads, the join, what it kept), and the three of the suite that runs in parts (its download, the code that joins,
 # the judgement over the parts), and the two of the host oracle that runs in parts on Linux (its download, the join), which run in both modes
-# wrapper-e2e: the step that prints what the program of GitHub wrote about renewing the job of a dual-stack leg, which runs in both modes (the same step as the wrapper's e2e.yml)
-ADDED_FOR_THE_CANDIDATE = {"gate.yml": {"gate": 1, "wrapper-e2e": 1, "wrapper-e2e-complete": 9}}
+# wrapper-e2e: the step that prints what the program of GitHub wrote about renewing the job of a dual-stack leg, which runs in both modes (the same step as the wrapper's e2e.yml), and the wheel of the core under test for the rows of the Linux distributions
+ADDED_FOR_THE_CANDIDATE = {"gate.yml": {"gate": 1, "wrapper-e2e": 2, "wrapper-e2e-complete": 9}}
 CALLED = {("gate.yml", "xpcshell"): "xpcshell.yml", ("gate.yml", "package-ab"): "package-ab.yml"}
 
 
