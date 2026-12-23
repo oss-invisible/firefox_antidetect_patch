@@ -6,10 +6,13 @@
 
 #include "HttpConnectionBase.h"
 #include "StealthExitFamily.h"
+#include "nsAHttpTransaction.h"
 #include "mozilla/OriginAttributes.h"
 #include "nsHttpConnectionInfo.h"
+#include "nsIUDPSocket.h"
 #include "nsSocketTransport2.h"
 #include "nsString.h"
+#include "nsThreadUtils.h"
 #include "prerr.h"
 
 namespace mozilla::net {
@@ -138,6 +141,32 @@ bool StealthUdpPeerRefused(HttpConnectionBase* aConn, const NetAddr& aPeer,
   return StealthUdpPeerIsUnreachable(
       aPeer,
       StealthContextHasIPv6(info->GetOriginAttributes().mUserContextId));
+}
+
+nsresult StealthUdpRefusal(const nsHttpConnectionInfo* aInfo, nsresult aReason,
+                           nsresult& aErrorBeforeConnect,
+                           nsCOMPtr<nsIUDPSocket>& aSocket) {
+  if (!aInfo->GetHappyEyeballsEnabled()) {
+    return aReason;
+  }
+  aErrorBeforeConnect = aReason;
+  aSocket = nullptr;
+  return NS_OK;
+}
+
+bool StealthUdpRefusedActivate(const nsHttpConnectionInfo* aInfo,
+                               bool aHasSession, nsresult aErrorBeforeConnect,
+                               nsAHttpTransaction* aTrans) {
+  if (!aInfo->GetHappyEyeballsEnabled() || aHasSession ||
+      NS_SUCCEEDED(aErrorBeforeConnect)) {
+    return false;
+  }
+  NS_DispatchToCurrentThread(NS_NewRunnableFunction(
+      "StealthUdpRefusedActivate",
+      [trans = RefPtr{aTrans}, aErrorBeforeConnect] {
+        trans->Close(aErrorBeforeConnect);
+      }));
+  return true;
 }
 
 }  // namespace mozilla::net

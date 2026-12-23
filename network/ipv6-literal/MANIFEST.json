@@ -15,18 +15,20 @@
   "netwerk/base/StealthIPv6Literal.h": "100644",
   "netwerk/test/gtest/TestStealthExitFamily.cpp": "100644",
   "netwerk/test/gtest/TestStealthExitOfAContext.cpp": "100644",
-  "netwerk/test/gtest/TestStealthIPv6Literal.cpp": "100644"
+  "netwerk/test/gtest/TestStealthIPv6Literal.cpp": "100644",
+  "netwerk/test/gtest/TestStealthRefusedUdp.cpp": "100644"
  },
  "sha256": {
-  "juggler/tests/an_ipv6_destination_has_one_entry_per_road.test.mjs": "87b74e2f4bd5cb0290fb20023caaf9750e1fa879060c470f23ab00ee471d4d57",
-  "juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs": "2537b472299aa6dc94062d66dc46950dfdc75fa348b683699268be0843d1758b",
+  "juggler/tests/an_ipv6_destination_has_one_entry_per_road.test.mjs": "2eaa2c74a92f4be7156d1b75b3f04136ddbd3d35335d2bc16ee69bf5ecc530a0",
+  "juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs": "0421bcf6d92dc68bf6f04bcd72ae0cf60ac12e8a71c12638d6cddad54b6b79ab",
   "netwerk/base/StealthExitFamily.cpp": "f23e2fbf4bda56c971476c07e45cb9fb53b9378b533ba8c88f74aed47182e759",
   "netwerk/base/StealthExitFamily.h": "7eb87477f1c235e3dd79ac3465046c6fcb0f9b76d92d124d9d9618d9bbf4c3c9",
-  "netwerk/base/StealthIPv6Literal.cpp": "9e9e7fe57287d0622f92c68fbb7e684bfe8d349ffe12c2e720c0ffb3418d5e77",
-  "netwerk/base/StealthIPv6Literal.h": "9690e00a6819b3e5fd85f98ad470509f7540fb2fd293406c42a4464a721e8e5c",
+  "netwerk/base/StealthIPv6Literal.cpp": "85a7a18548ccc592ef0c10baa14f2b2f66fb311c76237949e5fbce27cbefb26f",
+  "netwerk/base/StealthIPv6Literal.h": "968e371d246d1c7bb9b99fd5e010e0471d2602691e23e84b237e895ebc1e09aa",
   "netwerk/test/gtest/TestStealthExitFamily.cpp": "5c3ed655e0cf9ed4abe9d8e8165be0106289462a56863c9d72ff7911801c88f5",
   "netwerk/test/gtest/TestStealthExitOfAContext.cpp": "cbe822fbb988979d984af54cae4517fd621efdf028168459330e032295411172",
-  "netwerk/test/gtest/TestStealthIPv6Literal.cpp": "4bb72b7b556e0112fc540544c572e688b487b374ce172c4d73c7171a3218d440"
+  "netwerk/test/gtest/TestStealthIPv6Literal.cpp": "4bb72b7b556e0112fc540544c572e688b487b374ce172c4d73c7171a3218d440",
+  "netwerk/test/gtest/TestStealthRefusedUdp.cpp": "8e123c37b01039d28d8943141a9caddd6ca62ddc0df6714cef93100f01b250c7"
  },
  "inventory": [
   {
@@ -83,7 +85,7 @@
    "prefs": [],
    "added": 3,
    "removed": 0,
-   "hunks": 2,
+   "hunks": 3,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "the include block (after the include of StealthHttp3Socks.h); HttpConnectionUDP::InitCommon (the first statement, before mSocket is kept and before every bind)",

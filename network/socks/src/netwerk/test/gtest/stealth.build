@@ -29,6 +29,7 @@ SOURCES += ["TestStealthTunnelTimings.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthTRRWarm.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthProxyAuthRetry.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthSessionClosed.cpp"]  # STEALTH-HOOK(network/doh)
+SOURCES += ["TestStealthRefusedUdp.cpp"]  # STEALTH-HOOK(network/ipv6-literal)
 SOURCES += ["TestStealthRoute.cpp"]  # STEALTH-HOOK(network/route)
 SOURCES += ["TestStealthAcceptLanguageOfALoadWithNoContext.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/accept-language)
 

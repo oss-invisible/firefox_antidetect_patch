@@ -521,7 +521,7 @@
   "function": "nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,",
   "kind": "add",
   "form": "anchor",
-  "line": "  if (StealthSocksProxyOfUdpSocketFailed(mConnInfo, mSocket, isInTunnel)) return NS_ERROR_FAILURE;  // STEALTH-HOOK(network/proxy-udp)",
+  "line": "  if (StealthSocksProxyOfUdpSocketFailed(mConnInfo, mSocket, isInTunnel)) return StealthUdpRefusal(mConnInfo, NS_ERROR_FAILURE, mErrorBeforeConnect, mSocket);  // STEALTH-HOOK(network/proxy-udp)",
   "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed",
   "anchor": "the `if (mConnInfo && mConnInfo->GetIsTrrServiceChannel()) {...}` block of HttpConnectionUDP::InitCommon",
   "why": "SetSocksProxy must come after the TRR flag is set and before InitWithAddress; the position is the one that keeps the error path the same"

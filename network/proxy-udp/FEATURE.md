@@ -62,7 +62,7 @@ HTTP/3 through SOCKS5: `StealthRoadCarriesHttp3` (StealthHttp3Socks.cpp) is the 
 host name is resolved (QUIC needs the address) and the socket carries the proxy. On a road with no UDP HTTP/3 is not allowed: the h3 Alt-Svc is
 ignored, the mapping and the DoH channel (`NS_HTTP_DISALLOW_HTTP3`) go Mozilla's path for "HTTP/3 not allowed", and no QUIC attempt is made, so
 nothing waits for a lost handshake before the answer comes over h2. A SOCKS5 connection that is not HTTP/3 never reaches the UDP socket; if
-a UDP socket of a SOCKS5 connection is opened without the flag it fails (`StealthSocksProxyOfUdpSocketFailed`) instead of leaving direct.
+a UDP socket of a SOCKS5 connection is opened without the flag it fails (`StealthSocksProxyOfUdpSocketFailed`) instead of leaving direct (how that failure reaches a Happy Eyeballs attempt: network/ipv6-literal).
 The drop of the datagrams of a road with no UDP stays for WebRTC. neqo's own I/O
 writes on the OS handle and would never reach the layer, so a SOCKS5 connection uses Firefox's own NSPR path
 (`Http3Session::Init`, `mUseNSPRForIO`) and `nsUDPSocket::GetFileDescriptor` gives -1 for a socket that has the layer: nothing can

@@ -154,7 +154,7 @@ test('UDP: the only nsIUDPSocket created under netwerk/protocol is HttpConnectio
   const lines = init.split('\n');
   const statements = lines.slice(lines.findIndex(l => l.endsWith('bool isInTunnel) {')) + 1);
   assert.ok(statements[0].includes(HOOK), 'the guard is the first statement');
-  assert.equal(statements[0], `  if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return NS_ERROR_CONNECTION_REFUSED;  // ${HOOK}`);
+  assert.equal(statements[0], `  if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return StealthUdpRefusal(mConnInfo, NS_ERROR_CONNECTION_REFUSED, mErrorBeforeConnect, mSocket);  // ${HOOK}`);
   // Before any use of the socket: the bind is InitWithAddress.
   assert.ok(init.indexOf('StealthUdpPeerRefused(') < init.indexOf('mSocket = aSocket;'));
   assert.ok(init.indexOf('StealthUdpPeerRefused(') < init.indexOf('InitWithAddress('));

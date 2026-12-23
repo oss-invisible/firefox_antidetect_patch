@@ -257,7 +257,7 @@ test('the UDP socket of HTTP/3 is refused before its bind, as the first statemen
   assert.match(udp, /\n#include "StealthHttp3Socks\.h"  \/\/ STEALTH-HOOK\(network\/proxy-udp\)\n#include "StealthIPv6Literal\.h"  \/\/ STEALTH-HOOK\(network\/ipv6-literal\)\n/);
   const init = body(udp, 'nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,');
   // The guard is the first statement, with the marker, and the only line of the folder in the function.
-  assert.match(init, /bool isInTunnel\) \{\n  if \(StealthUdpPeerRefused\(this, aPeerAddr, isInTunnel\)\) return NS_ERROR_CONNECTION_REFUSED;  \/\/ STEALTH-HOOK\(network\/ipv6-literal\)\n  mSocket = aSocket;\n/);
+  assert.match(init, /bool isInTunnel\) \{\n  if \(StealthUdpPeerRefused\(this, aPeerAddr, isInTunnel\)\) return StealthUdpRefusal\(mConnInfo, NS_ERROR_CONNECTION_REFUSED, mErrorBeforeConnect, mSocket\);  \/\/ STEALTH-HOOK\(network\/ipv6-literal\)\n  mSocket = aSocket;\n/);
   assert.equal((udp.match(/StealthUdpPeerRefused\(/g) || []).length, 1);
   // Before every bind of the function.
   assert.ok(init.indexOf('StealthUdpPeerRefused(') < init.indexOf('InitWithAddress('));
