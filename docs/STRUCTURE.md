@@ -89,7 +89,7 @@ A message of the hook tools may name a G code: a case the code accepts. Each one
 | G2 | The one-line declarations and the internal calls of a renamed `Foo` are rewritten to the same new name as part of the same wrap. |
 | G9 | One plain argument of ours, a Stealth call, is added to a call on Mozilla's line (wrap-call, wrap-function). |
 | G15 | A guard with a value: `if (StealthX(this, aArg, &rv)) return rv;`, the guard returns the value our function computed. |
-| G19 | No two files of ours share a basename: among the C, C++, JavaScript and Rust files of ours (but lib.rs, mod.rs, main.rs and build.rs), two with the same name in any folders fail prebuild, as soon as one of them is in scope. |
+| G19 | No two files of ours share a basename: among the C, C++, JavaScript and Rust files of ours (but lib.rs, mod.rs, main.rs and build.rs), two with the same name in any folders fail prebuild, as soon as one of them is in scope, unless every one of them is a file media/ffvpx/stealth_ffmpeg_sources.sha256 lists whose sha256 is still the one written there (a byte for byte copy of FFmpeg). |
 | G20 | A test must also be run by a round: a suite of tools/gtest-suites.json, a node job, a python step or a cargo step runs it (rule T3). |
 | G21 | A shadow: `const auto GetX = StealthGetX;` at the top of a function gives Mozilla's name our value. |
 | G23 | An anchor on the last statement of a block, declared with its `anchor` and `why`, is not a C9. |
