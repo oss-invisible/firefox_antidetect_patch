@@ -55,6 +55,7 @@
 #include "nsIProxyInfo.h"
 #include "nsIRequest.h"
 #include "nsIStreamListener.h"
+#include "nsITransport.h"
 #include "nsISupportsPriority.h"
 #include "nsNetCID.h"
 #include "nsProxyInfo.h"
@@ -367,6 +368,22 @@ void OnSts(std::function<void()>&& aFn) {
                                            NS_NewRunnableFunction("TestStealthTunnelSpeculation", std::move(aFn)));
 }
 
+// The event sink a channel gives its transaction (nsHttpChannel::InitTransaction passes itself). The proxy the transaction makes of it calls
+// it on the socket thread for every status of the socket, so a null sink crashes the process (nsTransportUtils.cpp). It does nothing: the
+// timings are written by nsHttpTransaction::OnTransportStatus before the proxy gets the status.
+class TransportEventSink final : public nsITransportEventSink {
+ public:
+  NS_DECL_THREADSAFE_ISUPPORTS
+  NS_DECL_NSITRANSPORTEVENTSINK
+
+ private:
+  ~TransportEventSink() = default;
+};
+
+NS_IMPL_ISUPPORTS(TransportEventSink, nsITransportEventSink)
+
+NS_IMETHODIMP TransportEventSink::OnTransportStatus(nsITransport*, nsresult, int64_t, int64_t) { return NS_OK; }
+
 // A real transaction, as the channel makes one (the request head is held by pointer and outlives the transaction): the timings of a page are
 // the ones nsHttpTransaction::OnTransportStatus writes on it.
 already_AddRefed<nsHttpTransaction> MakeRequest(nsHttpConnectionInfo* aCi, nsHttpRequestHead* aHead) {
@@ -374,8 +391,9 @@ already_AddRefed<nsHttpTransaction> MakeRequest(nsHttpConnectionInfo* aCi, nsHtt
   aHead->SetVersion(HttpVersion::v1_1);
   aHead->SetRequestURI("/"_ns);
   RefPtr<nsHttpTransaction> trans = new nsHttpTransaction();
-  nsresult rv = trans->Init(0, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0, /*target*/ gSocketTransportService,
-                            /*callbacks*/ nullptr, /*eventsink*/ nullptr, /*browserId*/ 0, HttpTrafficCategory::eInvalid,
+  nsCOMPtr<nsITransportEventSink> sink = new TransportEventSink();
+  nsresult rv = trans->Init(NS_HTTP_ALLOW_KEEPALIVE, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0, /*target*/ gSocketTransportService,
+                            /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0, HttpTrafficCategory::eInvalid,
                             /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0, /*responseTimeoutEnabled*/ false,
                             /*channelId*/ 0, /*transactionObserver*/ nullptr, nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
   MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
