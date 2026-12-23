@@ -5,8 +5,7 @@
 # THE REGISTRIES OF REGRESSION TESTS (ci-14) are judged here too, by the same job and so by the same `publish` that waits for it: every row of the core's, the
 # wrapper's and the series' registry of main, for each system the row names, has a result in this candidate's junit and passed (a missing result, a failure, a skip
 # or a rerun is red). The checker is the core's main (scripts/ci_regressions.py, with ci_skips.py beside it), the registries are each repository's main: the judge
-# and the list are never the branch being judged. A registry that main does not have yet is said with a warning and skipped (the first merge ends this); a checkout or
-# a download that fails is red, never an absent registry.
+# and the list are never the branch being judged. A registry that main does not have refuses the candidate, and so does a checkout or a download that fails.
 # A row is judged only when it is DUE: its fix commit is contained in the commit of its repository that this run uses (`--due-in OWNER/REPO=CHECKOUT`: the core at the
 # run's core_ref, the wrapper at the plan's wrapper_commit, the series at this commit, each a clone with the whole history and no blobs: an ancestry needs commits only). A due row with no passed
 # result is red; a row that is not due is listed by name and not counted; an ancestry that cannot be read, and a fix commit that does not exist, are red. Main's checker
@@ -233,24 +232,20 @@ jobs:
           due=(--due-in oss-invisible/core=.due/core --due-in oss-invisible/playwright=.due/playwright --due-in oss-invisible/firefox_antidetect_patch=.due/series)
           registries=()
           renames=()
-          add() { # the repository, the registry's file on main, the prefix its ids are looked up under (with the =), `required` or `debt`, and the same registry at the branch of this run
+          add() { # the repository, the registry's file on main, the prefix its ids are looked up under (with the =), and the same registry at the branch of this run
             if [ -f "$2" ]; then
               registries+=(--registry "$2$3")
-              renames+=(--renames "$2=$5")
-            elif [ "$4" = "debt" ]; then
-              # A repository that has no registry yet is a named debt, not a pass: it is said on every run until its registry exists, and then its word becomes `required`.
-              echo "::warning::the wrapper has no regression registry yet ($1: $2): BACKLOG, first wrapper PR after the unfreeze"
-              echo "the wrapper has no regression registry yet ($1: $2): BACKLOG, first wrapper PR after the unfreeze" >> "$GITHUB_STEP_SUMMARY"
+              renames+=(--renames "$2=$4")
             else
-              # ci-14: a registry that is `required` and missing is a main that lost it (or a checkout that failed): the candidate is refused.
+              # ci-14: a missing registry is a main that lost it (or a checkout that failed): the candidate is refused.
               echo "::error::main of $1 has no registry of regression tests ($2): the candidate cannot be judged; restore the file on main of $1 (it is never removed: the registry only grows)"
               echo "main of $1 has no registry of regression tests ($2): the candidate cannot be judged" >> "$GITHUB_STEP_SUMMARY"
               exit 1
             fi
           }
-          add oss-invisible/core .core-main/ci/regressions.json =core/ required .due/core/ci/regressions.json
-          add oss-invisible/playwright .wrapper-main/ci/regressions.json "" debt .due/playwright/ci/regressions.json
-          add "$GITHUB_REPOSITORY" .series-main/tools/regressions.json "" required .due/series/tools/regressions.json
+          add oss-invisible/core .core-main/ci/regressions.json =core/ .due/core/ci/regressions.json
+          add oss-invisible/playwright .wrapper-main/ci/regressions.json "" .due/playwright/ci/regressions.json
+          add "$GITHUB_REPOSITORY" .series-main/tools/regressions.json "" .due/series/tools/regressions.json
           rm -rf regressions
           for os in linux windows; do mkdir -p "regressions/$os"; done
           # the wrapper's legs, by the system in the artifact's name

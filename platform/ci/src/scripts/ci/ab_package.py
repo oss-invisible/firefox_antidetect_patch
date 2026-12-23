@@ -522,6 +522,16 @@ def source_problem(source: str, folder: str = ""):
     return None
 
 
+C_LIKE = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".m", ".mm", ".rs", ".js", ".mjs", ".java", ".idl"}
+# a string or a character literal is matched first, so that a // or a /* inside one stays code
+_COMMENT_OR_LITERAL = re.compile(r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|//[^\n]*|/\*.*?\*/""", re.DOTALL)
+
+
+def without_comments(text: str) -> str:
+    """The text of a C-like file with every comment blanked, the line numbers kept."""
+    return _COMMENT_OR_LITERAL.sub(lambda m: "\n" * m.group().count("\n") + " " if m.group().startswith("/") else m.group(), text)
+
+
 def find_row(row: dict, source: tuple = None) -> tuple:
     """([the 1-based line numbers of the calls of the row's symbol in its cited file], None), or ([], what was found: a sentence). source: (root, in_series) of
     the files on disk, or (root, True, commit): the file is read with git from the series checkout `root` at that commit, never from the working tree."""
@@ -545,6 +555,8 @@ def find_row(row: dict, source: tuple = None) -> tuple:
         found = [n for n, line in enumerate(text.splitlines(), 1) if wanted.search(line)]
         return (found, None) if found else ([], "no line of %s sets MOZ_STDCXX_COMPAT=1" % where)
     call = re.compile(r"(?<![A-Za-z0-9_])%s\s*\(" % re.escape(row["symbol"]))
+    if Path(tree).suffix.lower() in C_LIKE:
+        text = without_comments(text)
     found = [n for n, line in enumerate(text.splitlines(), 1) if call.search(line)]
     if not found:
         return [], "no line of %s calls %s(" % (where, row["symbol"])

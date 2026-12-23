@@ -513,13 +513,6 @@
   value: ""
   mirror: always
 
-# CSS system-ui generic family (e.g. "Segoe UI"). When set, the system-ui
-# generic resolves to exactly this family on every host. Empty = vanilla.
-- name: zoom.stealth.font.system_ui
-  type: DataMutexString
-  value: ""
-  mirror: always
-
 # The canvas noise is on: the WebGL and WebGPU pixels a page reads, and the
 # pixels such a canvas hands over as the source of another drawing, go through
 # gfx::StealthProjectPixels (gfx/2d/StealthCanvasProjection.h). A 2D canvas is
@@ -697,12 +690,11 @@
 # 2026-08-09 after grepping for a reader and finding none. A declared pref
 # nobody reads is worse than no pref: the next reader trusts the comment.
 
-# Storage quota override (megabytes). When > 0, navigator.storage.estimate()
-# returns exactly this value (in MB) to the page, overriding the disk-based
-# group/origin limit. -1 (default) = vanilla Firefox behavior. Python Forge
-# samples this conditional on gpu_class to fake realistic SSD sizes without
-# exposing the real host disk size as a fingerprint signal.
-- name: zoom.stealth.storage.quota_mb
+# The declared size, in KiB, of the volume that holds the profile: the quota
+# manager derives every limit from it (dom/quota/StealthDiskCapacity.h), so a
+# page's storage quota and the writes it may make agree. -1 (default) = the
+# host's volume.
+- name: zoom.stealth.storage.disk_capacity_kib
   type: RelaxedAtomicInt32
   value: -1
   mirror: always

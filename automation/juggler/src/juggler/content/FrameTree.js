@@ -1082,6 +1082,17 @@ class Frame {
     // la sandbox di serializzazione appartiene al documento, come i contesti
     this._serializationSandbox = null;
 
+    // The root of a frame that lives in another process than its parent starts on an initial about:blank that is
+    // still uncommitted: no script of the page sees it, and its global goes as soon as the document of the frame
+    // commits. Contexts made for it were told to the client, which could take one and lose it under its evaluate.
+    // The document that commits gets its own (_onGlobalCreated finds none here).
+    if (this._browsingContext === this._frameTree._rootBrowsingContext && this._browsingContext.parent &&
+        dw.document.isUncommittedInitialDocument) {
+      this._contextsOfGlobal = null;
+      this._commitInitialBlank();
+      return;
+    }
+
     // ⛔ THE "main" WORLD IS THE PAGE'S OWN GLOBAL, and stays so: the clients'
     // init scripts and bindings run here because the page must see them. The
     // caller's code does not: it runs in a 'caller' world the client declares

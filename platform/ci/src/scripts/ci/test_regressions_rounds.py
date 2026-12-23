@@ -14,8 +14,7 @@ lists are main's, never the branch's. Three places hold it:
      verdict judges it by. Kept as the part `junitpart-regressions-core-<leg>` (a `junit-*` name would be a kind the named hook tests judge refuses);
   2. hook-tests-judge.yml, the job the publish waits for: the checkers of main (the core's `scripts/`, the core's, the wrapper's and the series' registry of main), the run's
      junit in one folder per system, the three histories a row is due in (`--due-in`: the core at core_ref, the wrapper at wrapper_commit, the series at this commit), and
-     `ci_regressions.py candidate` once per system over all the registries (the core's with the prefix core/). A `required` registry that main does not have is red (the core's and
-     the series': the candidate cannot be judged without it; the wrapper, with none on main yet, is a named `debt`, a warning), and so is a checkout, a download or a checker that is missing, and a main whose checker does not know `--due-in` yet;
+     `ci_regressions.py candidate` once per system over all the registries (the core's with the prefix core/). A registry that main does not have, of any of the three repositories, is red, and so is a checkout, a download or a checker that is missing, and a main whose checker does not know `--due-in` yet;
   3. checks.yml: job `rules`, `ci_regressions.py check` of the series' registry against main's, the checker read from the core's main; and jobs `regressions-prove-linux` and `regressions-prove-windows`, on Linux
      and Windows and never skipped, `ci_regressions.py prove` of core MAIN over tools/regressions.json against origin/main's registry: a row a pull request adds is proved
      red on old by CI (the verdict of the round, the call of checks.yml, requires it).
@@ -349,27 +348,25 @@ def cases() -> list:
     add("regressions, verdict: the checker runs once per system over the three registries (the core's under the prefix core/), from main's checkout, and the job is red if either is",
         'checker=.core-main/scripts/ci_regressions.py' in vrun and "for os in linux windows; do" in vrun
         and 'python3 "$checker" candidate "${registries[@]}" "${renames[@]}" "${due[@]}" --junit-dir "regressions/$os" --os "$os" || rc=1' in vrun and vrun.rstrip().endswith('exit "$rc"')
-        and "add oss-invisible/core .core-main/ci/regressions.json =core/ required" in vrun and 'add oss-invisible/playwright .wrapper-main/ci/regressions.json "" debt' in vrun
-        and 'add "$GITHUB_REPOSITORY" .series-main/tools/regressions.json "" required' in vrun and ".series/tools" not in vrun)
+        and "add oss-invisible/core .core-main/ci/regressions.json =core/ " in vrun and 'add oss-invisible/playwright .wrapper-main/ci/regressions.json "" ' in vrun
+        and 'add "$GITHUB_REPOSITORY" .series-main/tools/regressions.json "" ' in vrun and ".series/tools" not in vrun)
     add("regressions, verdict: THE CHECKER IS GIVEN `--renames MAIN=BRANCH` FOR EACH REGISTRY add() ADDED (MAIN is the path of its --registry, BRANCH the same registry in the clone of the commit the run uses: "
         "the core's at core_ref, the wrapper's at wrapper_commit, the series' at this commit), and a main whose checker does not know --renames is an error before any call (red)",
-        'renames+=(--renames "$2=$5")' in vrun and vrun.index('registries+=(--registry "$2$3")') < vrun.index('renames+=(--renames "$2=$5")') < vrun.index('elif [ "$4" = "debt" ]; then')
-        and "add oss-invisible/core .core-main/ci/regressions.json =core/ required .due/core/ci/regressions.json" in vrun
-        and 'add oss-invisible/playwright .wrapper-main/ci/regressions.json "" debt .due/playwright/ci/regressions.json' in vrun
-        and 'add "$GITHUB_REPOSITORY" .series-main/tools/regressions.json "" required .due/series/tools/regressions.json' in vrun
+        'renames+=(--renames "$2=$4")' in vrun and vrun.index('registries+=(--registry "$2$3")') < vrun.index('renames+=(--renames "$2=$4")') < vrun.index("has no registry of regression tests")
+        and "add oss-invisible/core .core-main/ci/regressions.json =core/ .due/core/ci/regressions.json" in vrun
+        and 'add oss-invisible/playwright .wrapper-main/ci/regressions.json "" .due/playwright/ci/regressions.json' in vrun
+        and 'add "$GITHUB_REPOSITORY" .series-main/tools/regressions.json "" .due/series/tools/regressions.json' in vrun
         and "grep -q -e '--renames' \"$checker\"" in vrun and "does not know --renames yet" in vrun and vrun.index("does not know --renames yet") < vrun.index('python3 "$checker"'))
     add("regressions, verdict: a checker that main does not have is an error and exit 1; no checkout, download or step of the job is allowed to fail quietly",
         '::error::main of oss-invisible/core has no $needed' in vrun and vrun.index("::error::") < vrun.index('python3 "$checker"')
         and "continue-on-error" not in str(judge) and "|| true" not in vrun and "if" not in verdict
         and not any("continue-on-error" in s or "|| true" in s.get("run", "") for s in steps))
     missing_at = vrun.find("::error::main of $1 has no registry")
-    add("regressions, verdict: a `required` registry that main does not have (the core's, the series') is an error and exit 1, naming the repository and the file, never a skip; "
-        "the wrapper, which has no registry on main yet, is the one `debt`: a warning naming the debt on every run; the early exit for no repository having a registry is gone",
+    add("regressions, verdict: a registry that main does not have, the core's, the wrapper's or the series', is an error and exit 1, naming the repository and the file, never a warning "
+        "or a skip; the early exit for no repository having a registry is gone",
         missing_at >= 0 and '::error::main of $1 has no registry of regression tests ($2): the candidate cannot be judged' in vrun
-        and 'registries+=(--registry "$2$3")' in vrun and "::warning::main of $1 has no registry" not in vrun and "not judged" not in vrun
-        and 'elif [ "$4" = "debt" ]; then' in vrun and "::warning::the wrapper has no regression registry yet ($1: $2): BACKLOG, first wrapper PR after the unfreeze" in vrun
-        and vrun.count(' "" debt .due/') == 1 and vrun.count(" required .due/") == 2
-        and "no repository has a registry" not in vrun and "nothing to judge" not in vrun
+        and 'registries+=(--registry "$2$3")' in vrun and "::warning::" not in vrun[vrun.index("add() {"):vrun.index("add oss-invisible/core ")]
+        and "debt" not in vrun and "not judged" not in vrun and "no repository has a registry" not in vrun and "nothing to judge" not in vrun
         and missing_at < vrun.find("exit 1", missing_at) < vrun.find('python3 "$checker" candidate'))
     downloads = [s["with"] for s in steps if str(s.get("uses", "")).startswith("actions/download-artifact")]
     core_part = next((w for w in downloads if w.get("pattern") == "junitpart-regressions-core-*"), {})
@@ -576,17 +573,9 @@ def verdict_runs(vrun: str) -> bool:
         def go(extra_env=None):
             return subprocess.run(["bash", "-c", vrun], cwd=base, capture_output=True, text=True, env=dict(env, **(extra_env or {})))
 
-        absent = go()          # the wrapper's registry is not on main (its word is `debt`): a warning naming the debt, the others judged
-        ok_absent = (absent.returncode == 0 and "::warning::the wrapper has no regression registry yet (oss-invisible/playwright: .wrapper-main/ci/regressions.json)" in absent.stdout
-                     and "::error::" not in absent.stdout and absent.stdout.count("CHECKER") == 2
-                     and "--registry .core-main/ci/regressions.json=core/ --registry .series-main/tools/regressions.json --renames .core-main/ci/regressions.json=.due/core/ci/regressions.json "
-                     "--renames .series-main/tools/regressions.json=.due/series/tools/regressions.json --due-in" in absent.stdout and ".wrapper-main" not in absent.stdout.replace(
-                         "the wrapper has no regression registry yet (oss-invisible/playwright: .wrapper-main/ci/regressions.json)", ""))
-        # the word is a parameter: once the wrapper's registry exists on main its line says `required`, and its absence is red like the others'
-        flipped = subprocess.run(["bash", "-c", vrun.replace('.wrapper-main/ci/regressions.json "" debt', '.wrapper-main/ci/regressions.json "" required')],
-                                 cwd=base, capture_output=True, text=True, env=env)
-        ok_absent = ok_absent and (flipped.returncode == 1 and "CHECKER" not in flipped.stdout and "::error::main of oss-invisible/playwright has no registry of regression tests "
-                                   "(.wrapper-main/ci/regressions.json): the candidate cannot be judged" in flipped.stdout)
+        absent = go()          # the wrapper's registry is not on its main: an error that names it, and no verdict
+        ok_absent = (absent.returncode == 1 and "CHECKER" not in absent.stdout and "::error::main of oss-invisible/playwright has no registry of regression tests "
+                     "(.wrapper-main/ci/regressions.json): the candidate cannot be judged" in absent.stdout)
         (base / ".wrapper-main" / "ci").mkdir(parents=True)
         (base / ".wrapper-main" / "ci" / "regressions.json").write_text("[]", encoding="utf-8")
         first = go()

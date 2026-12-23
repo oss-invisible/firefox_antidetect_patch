@@ -88,7 +88,7 @@ const START = {
   'zoom.stealth.hw_concurrency': 8,
   'zoom.stealth.fpp.hw_seed': 1234,
   'zoom.stealth.media.enumeration_ms': 120,
-  'zoom.stealth.storage.quota_mb': 4096,
+  'zoom.stealth.storage.disk_capacity_kib': 41943040,
   'ui.prefersReducedMotion': 0,
   'ui.prefersReducedTransparency': 0,
   'zoom.stealth.voices.list': 'Microsoft Elsa|it-IT|0|1,Microsoft David|en-US|0|1',
@@ -103,7 +103,7 @@ const NEW = {
   'zoom.stealth.hw_concurrency': 12,
   'zoom.stealth.fpp.hw_seed': 777,
   'zoom.stealth.media.enumeration_ms': 300,
-  'zoom.stealth.storage.quota_mb': 8192,
+  'zoom.stealth.storage.disk_capacity_kib': 83886080,
   'ui.prefersReducedMotion': 1,
   'ui.prefersReducedTransparency': 1,
   'zoom.stealth.voices.list': 'Microsoft Haruka|ja-JP|0|1',
@@ -210,7 +210,7 @@ test('the prefs come first, in the order of the table, then the fields of the co
   assert.deepEqual(clock, [
     'pref:juggler.timezone.override', 'pref:juggler.locale.override', 'pref:intl.locale.requested', 'pref:intl.accept_languages',
     'pref:zoom.stealth.hw_concurrency', 'pref:zoom.stealth.fpp.hw_seed', 'pref:zoom.stealth.media.enumeration_ms',
-    'pref:zoom.stealth.storage.quota_mb', 'pref:ui.prefersReducedMotion', 'pref:ui.prefersReducedTransparency',
+    'pref:zoom.stealth.storage.disk_capacity_kib', 'pref:ui.prefersReducedMotion', 'pref:ui.prefersReducedTransparency',
     'pref:zoom.stealth.voices.list', 'pref:zoom.stealth.webgl.persona',
     'field:timezone', 'field:language',
   ]);
@@ -221,7 +221,7 @@ test('the table is exactly the twelve names of the list of live values, with the
   assert.deepEqual(Array.from(LIVE_PREFS || [], ([name, spec]) => `${name}:${spec.type}`), [
     'juggler.timezone.override:string', 'juggler.locale.override:string', 'intl.locale.requested:string', 'intl.accept_languages:string',
     'zoom.stealth.hw_concurrency:int', 'zoom.stealth.fpp.hw_seed:int', 'zoom.stealth.media.enumeration_ms:int',
-    'zoom.stealth.storage.quota_mb:int', 'ui.prefersReducedMotion:int', 'ui.prefersReducedTransparency:int',
+    'zoom.stealth.storage.disk_capacity_kib:int', 'ui.prefersReducedMotion:int', 'ui.prefersReducedTransparency:int',
     'zoom.stealth.voices.list:string', 'zoom.stealth.webgl.persona:string',
   ]);
 });
@@ -275,8 +275,8 @@ test('a value of another type or out of its domain is refused before anything is
     ['hw_seed NaN', { 'zoom.stealth.fpp.hw_seed': NaN }],
     ['enumeration_ms negative', { 'zoom.stealth.media.enumeration_ms': -1 }],
     ['enumeration_ms over ten minutes', { 'zoom.stealth.media.enumeration_ms': 600001 }],
-    ['quota 0', { 'zoom.stealth.storage.quota_mb': 0 }],
-    ['quota over 10 GiB', { 'zoom.stealth.storage.quota_mb': 10241 }],
+    ['disk under 10 MiB', { 'zoom.stealth.storage.disk_capacity_kib': 10239 }],
+    ['disk over int32', { 'zoom.stealth.storage.disk_capacity_kib': 2147483648 }],
     ['reduced motion 2', { 'ui.prefersReducedMotion': 2 }],
     ['reduced transparency as a boolean', { 'ui.prefersReducedTransparency': true }],
     ['a language as a number', { 'intl.accept_languages': 7 }],

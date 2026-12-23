@@ -1481,6 +1481,15 @@ def test_a_row_whose_cited_file_lacks_the_call_is_red_and_its_import_stays_red()
             assert declared(linux(), linux(FC_CALLS[:1]), [intended_row(source=src)], source)["red"] == {"new_host_import": 1, "intended_invalid": 1}, src
 
 
+def test_a_comment_that_names_the_call_does_not_satisfy_a_row():
+    for text in ("// FcConfigCreate();\n", "  int x; // was FcConfigCreate(a)\n", "/* FcConfigCreate(); */\n", "/*\n * FcConfigCreate(a)\n */\n"):
+        with cited_tree(text) as source:
+            report = declared(linux(), linux(FC_CALLS[:1]), [intended_row()], source)
+            assert report["red"] == {"new_host_import": 1, "intended_invalid": 1}, (text, report["red"])
+    with cited_tree('/* two\n   lines */\n  u = "http://x /*"; a = FcConfigCreate(); // FcConfigCreate(\n') as source:
+        assert ab_package.find_row(intended_row(), source) == ([3], None)
+
+
 def test_a_source_that_cites_a_line_is_refused_with_the_fix_by_the_loader_and_by_the_check():
     with cited_tree() as source:
         found = ab_package.check_row(intended_row(source="gfx/Fc.cpp:20"), source)

@@ -1127,15 +1127,6 @@ class NetworkRequest {
     this._sendOnRequestFailed(Cr.NS_BINDING_ABORTED);
   }
 
-  // The engine says the channel of this request stopped (http-on-stop-request), as the channel says: a request whose
-  // listener stop did not reach it ends here (the stop is idempotent, see _end).
-  _endWithItsChannel(status) {
-    if (status)
-      this._sendOnRequestFailed(status);
-    else
-      this._sendOnRequestFinished();
-  }
-
   // `hop`: a redirect hop of the request finishes; the request goes on. Only the last request of a document says its
   // navigation (`documentEnded`, _sendOnRequestFailed).
   _sendOnRequestFinished(hop = false) {
@@ -1220,9 +1211,6 @@ export class NetworkObserver {
       // Gecko's own notification, the one the devtools read, sent before the
       // synthesized response reaches http-on-examine-response.
       helper.addObserver(this._onServiceWorkerResponse.bind(this), 'service-worker-synthesized-response'),
-      // Gecko notifies it for every http channel right after its listener's OnStopRequest, whether the listener got
-      // one or not (nsIHttpProtocolHandler.idl, HttpBaseChannel::DoNotifyListener).
-      helper.addObserver(this._onStopRequest.bind(this), 'http-on-stop-request'),
       // Stealthfox 2026-12-11: nothing of the bodies on disk outlives the browser.
       helper.addObserver(() => {
         try {
@@ -1406,23 +1394,6 @@ export class NetworkObserver {
       else
         new NetworkRequest(this, httpChannel);
     }
-  }
-
-  // A request ends where its channel ends: the one keyed by this channel, and the one that expected it as its redirect.
-  // A request whose redirect is under way (`_hopChannel`) does not end with the channel it leaves (Gecko cancels it with
-  // NS_BINDING_REDIRECTED after the new channel was opened, maybe before that one reaches http-on-modify-request): its end is
-  // the redirect target's, the lookup below.
-  _onStopRequest(channel, topic) {
-    if (!(channel instanceof Ci.nsIHttpChannel))
-      return;
-    const httpChannel = channel.QueryInterface(Ci.nsIHttpChannel);
-    const request = this._channelToRequest.get(httpChannel);
-    // This notification can come before the listener has been given anything: Opaque Response Blocking holds the start, the
-    // data and the stop of a no-cors response of another site until its JavaScript validator answers (ORB::OnStopRequest,
-    // OpaqueResponseUtils.cpp), while nsHttpChannel says http-on-stop-request. So only the listener stop lets the chain go.
-    if (request && !request._hopChannel)
-      request._endWithItsChannel(httpChannel.status);
-    this._expectedRedirect.get(httpChannel.channelId + '')?._endWithItsChannel(httpChannel.status);
   }
 
   _onResponse(fromCache, httpChannel, topic) {
