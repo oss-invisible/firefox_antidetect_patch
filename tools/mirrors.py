@@ -55,7 +55,9 @@ SHA = re.compile(r"[0-9a-f]{12}")
 RANGE = re.compile(r"(\d+)-(\d+)")
 CITED = re.compile(r"\b(\d{1,6})-(\d{1,6})\b")
 COMMENT_LINE = re.compile(r"^\s*(?://|/\*|\*|#)")
-AFTER_PARAMS = re.compile(r"\s*(?:const\b\s*|noexcept\b\s*|override\b\s*|final\b\s*)*\{")
+#: What stands between the parameter list of a definition and its body: qualifiers, then for a constructor the list `: mA(x), mB(y)`
+#: (one `:`, never `::`; it ends with `)`).
+AFTER_PARAMS = re.compile(r"\s*(?:const\b\s*|noexcept\b\s*|override\b\s*|final\b\s*)*(?::(?!:)[^;{}]*\)\s*)?\{")
 
 
 class NotFound:
