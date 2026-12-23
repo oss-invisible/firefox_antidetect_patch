@@ -532,6 +532,19 @@ def ci03_cases() -> list:
         and "win64" in str(r_verify[0]["env"]["PLATFORM"]) and "linux-x86_64" in str(r_verify[0]["env"]["PLATFORM"]))
     add("ci-03 gate.yml: the retail steps' condition is exactly the twin's .select, .tooltip and .bodies rows, the wrapper.e2e.doh or wrapper.e2e.doh_native row, the Windows leg of wrapper.e2e.compositing, the wrapper.e2e.suite.windows.6 row or DUALSTACK=1, and ONE step writes DUALSTACK=1, with `startsWith(matrix.suite, 'wrapper.e2e.dualstack.')`, before the retail steps and the suite",
         retail_condition_binds(e2e_steps))
+    def telemetry_host_binds(steps):
+        # the line of the telemetry host is written before the suite and taken out after it (always), on the wrapper.e2e.doh legs only, and the root leg of that row runs under a display
+        at = [i for i, st in enumerate(steps) if "incoming\\.telemetry" in str(st.get("run", "")) or "incoming.telemetry.mozilla.org" in str(st.get("run", ""))]
+        suite_at = [i for i, st in enumerate(steps) if st.get("name") == SUITE_STEP]
+        return (len(at) == 2 and len(suite_at) == 1 and at[0] < suite_at[0] < at[1]
+                and steps[at[0]].get("if") == "matrix.suite == 'wrapper.e2e.doh'"
+                and steps[at[1]].get("if") == "always() && matrix.suite == 'wrapper.e2e.doh'"
+                and '[ "${{ matrix.suite }}" = wrapper.e2e.doh ] && PREFIX=(xvfb-run' in str(steps[suite_at[0]].get("run", "")))
+    add("ci-03 gate.yml: the telemetry host is at the loopback for the suite of the wrapper.e2e.doh legs only, out again after it, and their root leg has a display", telemetry_host_binds(e2e_steps))
+    import copy as _copy
+    kept = _copy.deepcopy(e2e_steps)
+    next(st for st in kept if str(st.get("name", "")).startswith("The telemetry host is out")).update({"if": "matrix.suite == 'wrapper.e2e.doh'"})
+    add("ci-03 gate.yml, known red: a hosts line that a red suite would leave behind is not accepted", not telemetry_host_binds(kept))
     import copy as _copy
     wide = _copy.deepcopy(e2e_steps)
     next(st for st in wide if str(st.get("name", "")).startswith("Retail Firefox reference - the house of the run's")).update({"if": "env.DUALSTACK == '1' || matrix.os == 'linux'"})

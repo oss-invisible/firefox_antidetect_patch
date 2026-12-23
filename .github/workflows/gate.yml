@@ -1700,6 +1700,20 @@ jobs:
             WORK=/opt/retail
           fi
           python scripts/dualstack_probe.py retail-env --work "$WORK" >> "$GITHUB_ENV"
+      # THE CONNECTIONS AFTER A CLOSE (wrapper.e2e.doh only): the row's test on the telemetry host reads which processes connect to it after a browser closes behind a proxy. The name
+      # points at the loopback of the runner, where a sink of the test listens on port 443 (the Linux leg runs pytest as root, so the port needs no setting), and nothing leaves the
+      # runner. On Windows the default-browser agent of the runner's own Firefox dials that host on a schedule of its own: its scheduled tasks are disabled on this ephemeral runner
+      # (the browsers under test are unpacked, never installed, and have no task). The step after the suite takes the line out again.
+      - name: The telemetry host at the loopback (wrapper.e2e.doh)
+        if: matrix.suite == 'wrapper.e2e.doh'
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            printf '\n127.0.0.1 incoming.telemetry.mozilla.org\n' | sudo tee -a /etc/hosts >/dev/null
+          else
+            printf '\n127.0.0.1 incoming.telemetry.mozilla.org\n' >> /c/Windows/System32/drivers/etc/hosts
+            powershell -NoProfile -Command "Get-ScheduledTask -TaskPath '\Mozilla\' -ErrorAction SilentlyContinue | Disable-ScheduledTask | Out-Null; exit 0"
+          fi
       - name: The suite - every listed test runs and passes
         shell: bash
         run: |
@@ -1795,7 +1809,9 @@ jobs:
               done
               set -e
             else
-              sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" "${PYTEST[@]}" || true
+              # wrapper.e2e.doh has headed tests: a virtual display for its root leg
+              PREFIX=(); [ "${{ matrix.suite }}" = wrapper.e2e.doh ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
+              sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" "${PREFIX[@]}" "${PYTEST[@]}" || true
             fi
             sudo dmesg 2>&1 | grep -i -E "apparmor|DENIED|seccomp|userns" | tail -80 > result/root-diag/dmesg.txt || true
           else
@@ -1810,6 +1826,14 @@ jobs:
               env -u PYTEST_ADDOPTS "${PYTEST[@]}" || true
             fi
           fi
+      - name: The telemetry host is out of the hosts file again (wrapper.e2e.doh)
+        if: always() && matrix.suite == 'wrapper.e2e.doh'
+        shell: bash
+        run: |
+          HOSTS=/etc/hosts; SUDO=sudo
+          [ "$RUNNER_OS" = Linux ] || { HOSTS=/c/Windows/System32/drivers/etc/hosts; SUDO=; }
+          grep -v 'incoming\.telemetry\.mozilla\.org' "$HOSTS" > "$RUNNER_TEMP/hosts.without" || true
+          $SUDO cp "$RUNNER_TEMP/hosts.without" "$HOSTS"
       # THE ONE JUNIT OF A DUAL-STACK LINUX LEG. The judge reads ONE junit per row and counts every testcase of it against the row's min_tests (exact): the row .linux.i is the
       # tests of its two parts together (6 = two parts of 3). So the two junits of the parts are put, whole and unchanged, under one <testsuites> at the path the judge reads
       # (result/<suite>.<os>.xml), and the judge's count, its exactness and its refusal of a failed, errored or skipped test are the row's, none loosened. This step adds one
