@@ -1,1 +1,18 @@
-[]
+[
+ {
+  "name": "zoom.stealth.screen.min_track_height",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the minimum height of a top level window of the declared system, the one value from which the engine bounds a popup (StealthPrefList.yaml); no page reads a preference.",
+  "decided_by": "pm 23/12 (F141)"
+ },
+ {
+  "name": "zoom.stealth.screen.min_track_width",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the minimum width of a top level window of the declared system, the one value from which the engine bounds a popup (StealthPrefList.yaml); no page reads a preference.",
+  "decided_by": "pm 23/12 (F141)"
+ }
+]
