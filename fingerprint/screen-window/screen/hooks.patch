@@ -1,8 +1,8 @@
 diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
-index fcb3d7c5a3dd50682873d651315d18911f04adfe..248420960c9cc414010510636e486c9eecfba5fb 100644
+index fe6c458c12c18c94b26cc387a9e827585199de97..0f208058f263093d4cc9fbd0adf19bb7dc555806 100644
 --- a/toolkit/xre/nsAppRunner.cpp
 +++ b/toolkit/xre/nsAppRunner.cpp
-@@ -361,6 +361,8 @@ constinit std::unique_ptr<WaylandProxy> gWaylandProxy;
+@@ -363,6 +363,8 @@ constinit std::unique_ptr<WaylandProxy> gWaylandProxy;
  
  #include "StealthIcePrefs.h"  // STEALTH-HOOK(network/proxy-udp)
  #include "StealthGfxFeatureStatus.h"  // STEALTH-HOOK(platform/declaration-gate)
@@ -11,7 +11,7 @@ index fcb3d7c5a3dd50682873d651315d18911f04adfe..248420960c9cc414010510636e486c9e
  #ifdef FUZZING
  #  include "FuzzerRunner.h"
  
-@@ -6208,6 +6210,8 @@ nsresult XREMain::XRE_mainRun() {
+@@ -6210,6 +6212,8 @@ nsresult XREMain::XRE_mainRun() {
      StealthLockIcePrefs();  // STEALTH-HOOK(network/proxy-udp)
      mozilla::gfx::StealthMarkUserPrefsRead();  // STEALTH-HOOK(platform/declaration-gate)
      mozilla::widget::StealthFireHostGLProbeIfStock();  // STEALTH-HOOK(platform/declaration-gate)

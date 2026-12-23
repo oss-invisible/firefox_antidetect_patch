@@ -41,6 +41,16 @@ TEST(StealthFontListHooks, PublishCharacterMap)
   EXPECT_FALSE(StealthPublishCharacterMapCore(false, true, false, false));
 }
 
+TEST(StealthFontListHooks, FontFace5)
+{
+  int face = 0;
+  EXPECT_TRUE(StealthWithFontFace5(&face, true));
+  // Negative control: nothing to apply, as Mozilla's own condition.
+  EXPECT_FALSE(StealthWithFontFace5(&face, false));
+  // A host without the face: the settings are not applied.
+  EXPECT_FALSE(StealthWithFontFace5(static_cast<int*>(nullptr), true));
+}
+
 TEST(StealthFontListHooks, NoFontsFound)
 {
   // Bundle-only: the bundled count IS the expected state.

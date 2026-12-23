@@ -116,10 +116,10 @@ index 227af79e468910110659d9aa542b51cda0527c6a..9afa7df14dfa82b3e9e196f503479e9c
  
  SOURCES += [
 diff --git a/gfx/thebes/gfxPlatform.cpp b/gfx/thebes/gfxPlatform.cpp
-index 9385c82abed17b64c4dd7a45f15d1d0a26cc791c..27b4c0bbda0cef5c8fed9b59feac7bc872883d84 100644
+index a174be937ab47b44e4ef5bf406e91695d3b38d06..67ae983d935b80417e177a2f30d125be9005a874 100644
 --- a/gfx/thebes/gfxPlatform.cpp
 +++ b/gfx/thebes/gfxPlatform.cpp
-@@ -152,6 +152,8 @@ static const uint32_t kDefaultGlyphCacheSize = -1;
+@@ -154,6 +154,8 @@ static const uint32_t kDefaultGlyphCacheSize = -1;
  #include "nscore.h"  // for NS_FREE_PERMANENT_DATA
  #include "prsystem.h"
  
@@ -128,7 +128,7 @@ index 9385c82abed17b64c4dd7a45f15d1d0a26cc791c..27b4c0bbda0cef5c8fed9b59feac7bc8
  using namespace mozilla;
  using namespace mozilla::layers;
  using namespace mozilla::gl;
-@@ -3238,7 +3240,8 @@ void gfxPlatform::InitWebGPUConfig() {
+@@ -3240,7 +3242,8 @@ void gfxPlatform::InitWebGPUConfig() {
      featureExternalTexture.Disable(FeatureStatus::Blocklisted, message.get(),
                                     failureId);
    }

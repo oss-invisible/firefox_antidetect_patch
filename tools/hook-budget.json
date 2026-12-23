@@ -456,5 +456,17 @@
  "widget/windows/nsWindow.cpp|fingerprint/screen-window/geometry": 14,
  "xpcom/reflect/xptinfo/xptinfo.h|automation/input": 1,
  "xpfe/appshell/AppWindow.cpp|fingerprint/screen-window/focus": 3,
- "xpfe/appshell/AppWindow.cpp|fingerprint/screen-window/geometry": 6
+ "xpfe/appshell/AppWindow.cpp|fingerprint/screen-window/geometry": 6,
+ "accessible/windows/msaa/CompatibilityUIA.cpp|platform/windows-version": 3,
+ "gfx/thebes/gfxDWriteFontList.cpp|platform/windows-version": 1,
+ "gfx/thebes/gfxPlatform.cpp|platform/windows-version": 4,
+ "mozglue/misc/WindowsDpiInitialization.cpp|platform/windows-version": 3,
+ "netwerk/dns/nsHostResolver.cpp|platform/windows-version": 3,
+ "security/sandbox/chromium/base/win/windows_version.cc|platform/windows-version": 3,
+ "security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp|platform/windows-version": 5,
+ "third_party/libwebrtc/rtc_base/win/windows_version.cc|platform/windows-version": 3,
+ "toolkit/xre/dllservices/mozglue/WindowsMsctfInitialization.cpp|platform/windows-version": 3,
+ "toolkit/xre/nsAppRunner.cpp|platform/windows-version": 3,
+ "widget/windows/WinUtils.cpp|platform/windows-version": 3,
+ "xpcom/base/nsSystemInfo.cpp|platform/windows-version": 3
 }
