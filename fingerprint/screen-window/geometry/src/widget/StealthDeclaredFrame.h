@@ -38,6 +38,25 @@ class nsIWidget;
 
 namespace mozilla::widget {
 
+struct SizeConstraints;
+
+// The smallest size a window with a caption may take is Windows' minimum track
+// size at the declared scale (StealthWindowFrame::mMinTrackWidth/Height), not
+// the host's and not GTK's or the headless widget's none. A real Windows window
+// gets it in widget/windows/StealthDeclaredFrameWin.h. The two functions below
+// do nothing when aWidget has no declared frame (StealthHasDeclaredFrame).
+
+// A widget whose window is the outer window (GTK on a display the core owns):
+// raises the minimum of aConstraints, desktop pixels of outer sizes, to the
+// declared one.
+void StealthClampConstraintsToDeclaredMinimum(nsIWidget* aWidget,
+                                              SizeConstraints& aConstraints);
+
+// A widget whose window is its client area (headless): raises *aWidth and
+// *aHeight, device pixels, to the declared minimum less the frame of a popup.
+void StealthClampToDeclaredClientMinimum(nsIWidget* aWidget, int32_t* aWidth,
+                                         int32_t* aHeight);
+
 // Whether aWidget has a declared window frame: the engine is on and the widget
 // is a top-level window or a dialog. A popup (a menu, a tooltip), a child and
 // the invisible window are drawn without a window frame.

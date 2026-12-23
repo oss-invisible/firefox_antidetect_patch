@@ -52,6 +52,8 @@ const char* const kPrefs[] = {
     "zoom.stealth.screen.maximized_ui",
     "zoom.stealth.screen.popup_ui",
     "zoom.stealth.screen.popup_client_top",
+    "zoom.stealth.screen.min_track_width",
+    "zoom.stealth.screen.min_track_height",
     "zoom.stealth.screen.avail_device_width",
     "zoom.stealth.screen.avail_device_height",
     "zoom.stealth.screen.device_width",
@@ -120,6 +122,8 @@ class Declared {
     Preferences::SetInt("zoom.stealth.screen.popup_ui", 89);
     Preferences::SetInt("zoom.stealth.screen.popup_client_top",
                         aPopupClientTop);
+    Preferences::SetInt("zoom.stealth.screen.min_track_width", 166);
+    Preferences::SetInt("zoom.stealth.screen.min_track_height", 47);
     Preferences::SetInt("zoom.stealth.screen.avail_device_width",
                         aScreen.mAvailWidth);
     Preferences::SetInt("zoom.stealth.screen.avail_device_height",
@@ -218,6 +222,36 @@ bool WindowsReplacesTheMaximizedRect(int aX, int aY, int aCx, int aCy,
 }
 
 }  // namespace
+
+// The smallest window is the declared one in both directions from the host's
+// minimum track size (136x39 on a runner at 96 dpi): a resize to 50x20 gives
+// the declared size, whether it is above the host's or below it. Windows does
+// not add its own floor: nsWindow answers WM_WINDOWPOSCHANGING itself, so
+// DefWindowProc never clamps the rectangle. RED on the old code: the minimum
+// was the host's, and both resizes ended at 136x39 on that runner.
+TEST(StealthDeclaredFrameWin, TheSmallestWindowIsTheDeclaredMinimumTrackSize)
+{
+  const LayoutDeviceIntSize minimums[] = {{258, 71}, {100, 30}};
+  for (const LayoutDeviceIntSize& minimum : minimums) {
+    SCOPED_TRACE(minimum.width);
+    const Declared declared(9, 38);
+    Preferences::SetInt("zoom.stealth.screen.min_track_width", minimum.width);
+    Preferences::SetInt("zoom.stealth.screen.min_track_height",
+                        minimum.height);
+    nsCOMPtr<nsIWidget> window = CreateTopLevel();
+    ASSERT_TRUE(window);
+    window->SetSizeConstraints(widget::SizeConstraints());
+
+    window->Resize(DesktopSize(50, 20), false);
+
+    RECT rect = {};
+    ASSERT_TRUE(::GetWindowRect(NativeWindow(window), &rect));
+    EXPECT_EQ(rect.right - rect.left, minimum.width);
+    EXPECT_EQ(rect.bottom - rect.top, minimum.height);
+
+    window->Destroy();
+  }
+}
 
 // A popup-style window (no custom titlebar) at the 1.25 frame: resized to
 // 1618x926 it reports a 1600x879 client area and a (38, 9, 9, 9) margin, the

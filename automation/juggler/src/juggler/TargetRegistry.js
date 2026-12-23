@@ -1316,6 +1316,8 @@ export class PageTarget {
         this._linkedBrowser.browsingContext.inRDMPane = true;
       }
 
+      // A popup's declared outer size follows the client the resize below gives it.
+      this._linkedBrowser.browsingContext.stealthPopupSizeFollowsViewport();
       const stackRect = this._linkedBrowser.closest('.browserStack').getBoundingClientRect();
       const toolbarTop = stackRect.y;
       this._window.resizeBy(width - this._window.innerWidth, height + toolbarTop - this._window.innerHeight);
