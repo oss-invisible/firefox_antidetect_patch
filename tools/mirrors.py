@@ -114,7 +114,9 @@ def _body_end(clean: str, code: str, func: str, start: int):
 
 def unledgered(root: Path, folders: list, rows: list | None = None) -> list:
     """The FAILs for every STEALTH-MIRROR(<id>) of the series (src/ files and the lines a hooks.patch adds) whose id has no row in the ledger."""
-    ids = {r["id"] for r in (load_ledger(root, strict=False) if rows is None else rows)}
+    if rows is None:        # a series with no ledger file has no row: red only where a marker asks for one
+        rows = load_ledger(root, strict=False) if (Path(root) / LEDGER_FILE).is_file() else []
+    ids = {r["id"] for r in rows}
     out = []
     for folder in folders:
         texts = []
