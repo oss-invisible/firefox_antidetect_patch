@@ -75,6 +75,8 @@ class TRRService;
 struct StealthTRRWarmAccess {
   static already_AddRefed<nsIEventTarget> LookupTarget(TRRService* aService);
   static nsresult CreateDoHChannel(nsIURI* aUri, nsIChannel** aResult);
+  // A name as if the hosts file of the machine listed it, for the gtests of TRRService::IsExcludedFromTRR.
+  static void AddHostsName(TRRService* aService, const nsACString& aName);
 };
 
 /**

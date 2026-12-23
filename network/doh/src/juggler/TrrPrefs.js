@@ -59,15 +59,15 @@
  * (the road of the browser and the proxy of every context, live or ended, with its
  * userContextId) and SessionRoute.deriveRoad calls it, as TargetRegistry asks
  * it at each event that changes the registry. At least one proxy: user values
- * for the three prefs below (exclude-etc-hosts, excluded-domains, roads). No
- * proxy: exclude-etc-hosts and excluded-domains are cleared and the browser
+ * for the two prefs below (excluded-domains, roads). No
+ * proxy: excluded-domains is cleared and the browser
  * is retail without proxy; roads still carries the direct entry of the browser
  * once its road is decided.
  *
  * Turning DoH on while network.trr.uri is empty (a build run by hand, no
  * declaration from the core) throws before any write, and the command that
  * changed the set is refused. A write that fails half way is rolled back to the
- * values the three prefs had, then the error is rethrown: the caller restores
+ * values the two prefs had, then the error is rethrown: the caller restores
  * the previous state, and the pref still says what the registry says.
  *
  * Order of the writes: turning on or changing (at least one proxy), roads goes
@@ -194,7 +194,7 @@ export function roadsFor(browserProxy, browserRoad, contexts, browserDoH) {
  * true when at least one proxy is present (the browser's or a context's); `roads`
  * is the value of the roads pref, empty when no road is known; `writes` is
  * [name, value] of the prefs to hold while a proxy is present, in the order they
- * are written (exclude-etc-hosts, excluded-domains, roads last), and empty with
+ * are written (excluded-domains, roads last), and empty with
  * no proxy.
  */
 export function trrStateFor(browserProxy, browserRoad, contexts, browserDoH) {
@@ -207,17 +207,15 @@ export function trrStateFor(browserProxy, browserRoad, contexts, browserDoH) {
     proxied: true,
     roads,
     writes: [
-      ['network.trr.exclude-etc-hosts', false],
       ['network.trr.excluded-domains', names.join(',')],
       [ROADS_PREF, roads],
     ],
   };
 }
 
-// The three prefs of the engine, roads first (the order a turn-off clears them in), each with a value of the kind it holds.
+// The two prefs of the engine, roads first (the order a turn-off clears them in), each with a value of the kind it holds.
 const ALL_PREFS = [
   [ROADS_PREF, ''],
-  ['network.trr.exclude-etc-hosts', false],
   ['network.trr.excluded-domains', ''],
 ];
 
@@ -245,7 +243,7 @@ function writeIfChanged(prefs, name, value) {
     writeUserValue(prefs, name, value);
 }
 
-// Back to the values the three prefs had (undefined = no user value), roads
+// Back to the values the two prefs had (undefined = no user value), roads
 // first. Best effort: the error that matters is the one that started the roll
 // back.
 function rollBack(prefs, before) {
@@ -272,7 +270,7 @@ function providerDeclared(prefs) {
  * command) and `contexts` (iterable of {userContextId, proxy}, one per context
  * with a proxy, live or ended), each with its `doh`; `browserDoH` is the one of
  * the browser (see the grammar on top: both are the token `doh-none` of an entry).
- * Idempotent. Throws when a pref cannot be written; the three prefs are then back
+ * Idempotent. Throws when a pref cannot be written; the two prefs are then back
  * at their values before the call, and the caller refuses the command that changed
  * the set.
  */
@@ -297,7 +295,6 @@ export function syncTrrPrefs(browserProxy, browserRoad, contexts, prefs = Servic
         writeIfChanged(prefs, ROADS_PREF, roads);
       else
         clear(ROADS_PREF);
-      clear('network.trr.exclude-etc-hosts');
       clear('network.trr.excluded-domains');
       return;
     }

@@ -778,5 +778,26 @@
   "decided_by": "pm, 22/12 (one hook line, raise declared)",
   "date": "2026-12-22",
   "test": "gtest:StealthKeyBirthScope.TheEventTimeIsNullWithoutABirthAndTheBirthInsideAScope"
+ },
+ {
+  "file": "netwerk/dns/TRRService.cpp",
+  "from": 3,
+  "to": 4,
+  "folder": "network/doh",
+  "reason": "the choice is per lookup: IsExcludedFromTRR_unlocked is the only place where the name and the mode of the lookup meet",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-23 (source 168afe1913c929cb6dcae777510fcedab8b1e921)",
+  "date": "2026-12-23",
+  "test": "gtest:TestStealthRequestTRRMode.ANameOfTheHostsFileIsNotExcludedForALookupOfARoadWithAProxy"
+ },
+ {
+  "file": "netwerk/dns/TRRService.cpp",
+  "from": 1,
+  "to": 2,
+  "budget": "removed",
+  "folder": "network/doh",
+  "reason": "the choice is per lookup: IsExcludedFromTRR_unlocked is the only place where the name and the mode of the lookup meet",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-23 (source 168afe1913c929cb6dcae777510fcedab8b1e921)",
+  "date": "2026-12-23",
+  "test": "gtest:TestStealthRequestTRRMode.ANameOfTheHostsFileIsNotExcludedForALookupOfARoadWithAProxy"
  }
 ]

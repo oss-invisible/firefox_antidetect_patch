@@ -6639,14 +6639,6 @@
    "which": []
   },
   {
-   "key": "H|network/doh|modules/libpref/init/StaticPrefList.yaml||8050473018e9",
-   "folder": "network/doh",
-   "file": "modules/libpref/init/StaticPrefList.yaml",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|network/doh|netwerk/base/TRRLoadInfo.cpp||a133e02b5273",
    "folder": "network/doh",
    "file": "netwerk/base/TRRLoadInfo.cpp",
@@ -6756,6 +6748,14 @@
    "folder": "network/doh",
    "file": "netwerk/dns/TRRService.cpp",
    "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/dns/TRRService.cpp|bool TRRService::IsExcludedFromTRR_unlocked(const nsACString& aHost,|b45a1a623caa",
+   "folder": "network/doh",
+   "file": "netwerk/dns/TRRService.cpp",
+   "hunk": 3,
    "churn": 0,
    "which": []
   },

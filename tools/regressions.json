@@ -2004,5 +2004,31 @@
   "added": "2026-12-23",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51221026621",
   "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:TestStealthRequestTRRMode.ANameOfTheHostsFileIsNotExcludedForALookupOfARoadWithAProxy",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with a proxy anywhere in the session the machine's hosts file was never read at startup, so behind no proxy (a direct road) a name of that file did not resolve to the file's address as in retail Firefox",
+  "fix": "oss-invisible/firefox_antidetect_patch@50b146c73cd27378e9693c8ee00ce71d502f69db",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51234792661",
+  "red_kind": "test-on-base"
+ },
+ {
+  "test": "gtest:TestStealthRequestTRRMode.ANameOfTheHostsFileIsExcludedForADirectLookup",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "with a proxy anywhere in the session the machine's hosts file was never read at startup, so behind no proxy (a direct road) a name of that file did not resolve to the file's address as in retail Firefox",
+  "fix": "oss-invisible/firefox_antidetect_patch@50b146c73cd27378e9693c8ee00ce71d502f69db",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51234792661",
+  "red_kind": "test-on-base"
  }
 ]
