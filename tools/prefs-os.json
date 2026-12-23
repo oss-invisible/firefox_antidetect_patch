@@ -415,7 +415,6 @@
  {
   "why": "lists behind the generic font families: the engine picks a page's generic fonts from the declared list (emoji, math and cursive still to be verified)",
   "names": [
-   "font.default.x-devanagari",
    "font.name-list.cursive.ar",
    "font.name-list.cursive.el",
    "font.name-list.cursive.he",
@@ -553,6 +552,12 @@
   "why": "hardware decode of VP8 and VP9: what MediaCapabilities.powerEfficient reads is still to be checked (open)",
   "names": [
    "media.ffvpx-hw.enabled"
+  ]
+ },
+ {
+  "why": "which generic family is the default for Devanagari text: a page can read it (open)",
+  "names": [
+   "font.default.x-devanagari"
   ]
  }
 ]
