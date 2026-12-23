@@ -402,7 +402,7 @@ TEST(StealthBundleDWrite, EntryOnOurFileAnalysesAndReportsItsSize)
   gfxPlatform::GetPlatform();
   nsCString tried;
   RefPtr<FontData> data = StealthLoadBundledConsolas(tried);
-  ASSERT_TRUE(data) << "the bundled consola7_00.ttf could not be read; looked"
+  ASSERT_TRUE(data) << "the bundled consola.ttf could not be read; looked"
                     << " at:" << tried.get();
   nsTArray<uint8_t> bytes;
   bytes.AppendElements(data->Data(), data->Length());

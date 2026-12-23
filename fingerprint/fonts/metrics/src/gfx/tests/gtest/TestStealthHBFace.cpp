@@ -55,7 +55,7 @@ TEST(StealthBundleHooks, HBFaceNamedWrapperConvertsToALiveFace)
   gfxPlatform::GetPlatform();
   nsCString tried;
   RefPtr<FontData> data = StealthLoadBundledConsolas(tried);
-  ASSERT_TRUE(data) << "the bundled consola7_00.ttf could not be read; looked"
+  ASSERT_TRUE(data) << "the bundled consola.ttf could not be read; looked"
                     << " at:" << tried.get();
   RefPtr<gfxFontEntry> entry = StealthMakeConsolasEntry(data);
   ASSERT_TRUE(entry);
@@ -121,7 +121,7 @@ TEST(StealthDesignFont, DeletingTheShaperDestroysItsDesignFont)
   gfxPlatform::GetPlatform();
   nsCString tried;
   RefPtr<FontData> data = StealthLoadBundledConsolas(tried);
-  ASSERT_TRUE(data) << "the bundled consola7_00.ttf could not be read; looked"
+  ASSERT_TRUE(data) << "the bundled consola.ttf could not be read; looked"
                     << " at:" << tried.get();
   RefPtr<gfxFontEntry> entry = StealthMakeConsolasEntry(data);
   ASSERT_TRUE(entry);

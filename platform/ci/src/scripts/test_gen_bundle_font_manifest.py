@@ -15,6 +15,7 @@ indistinguishable-from-passing shape this project keeps finding. There is a
 runner at the bottom now, and it prints what it checked.
 """
 import os
+import re
 import sys
 
 from gen_bundle_font_manifest import build_manifest, emit_manifest
@@ -346,3 +347,14 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def test_the_package_list_ships_every_font_file():
+    """A file in browser/fonts that StealthFonts.mozbuild does not name is in
+    no package, and the list declares a face the browser does not have."""
+    with open(os.path.join(FONTS, "StealthFonts.mozbuild"), encoding="utf-8") as f:
+        named = set(re.findall(r'^ {8}"([^"]+)",$', f.read(), re.M))
+    present = {n for n in os.listdir(FONTS)
+               if n.lower().endswith((".ttf", ".ttc", ".otf"))}
+    # TwemojiMozilla.ttf is Firefox's own, listed by browser/fonts/moz.build.
+    assert named - {"bundle-fonts.list"} == present - {"TwemojiMozilla.ttf"}

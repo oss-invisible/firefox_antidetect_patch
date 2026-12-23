@@ -136,7 +136,7 @@ class StealthFcDeclaredOptions : public ::testing::Test {
     ASSERT_TRUE(mList);
     nsCString tried;
     mData = StealthLoadBundledConsolas(tried);
-    ASSERT_TRUE(mData) << "the bundled consola7_00.ttf could not be read; "
+    ASSERT_TRUE(mData) << "the bundled consola.ttf could not be read; "
                           "looked at:"
                        << tried.get();
     Preferences::SetInt(kAntialias, 1);
