@@ -117,6 +117,23 @@ test('six days old: the sync stays and nothing is asked', async () => {
   assert.deepEqual(b.clients, []);
 });
 
+test('one second before the seventh day: the sync stays and nothing is asked', async () => {
+  const b = await browser({ generatedAt: GENERATED, age: 7 * DAY - 1 });
+  assert.equal(await startAndPoll(b), true);
+  assert.equal(b.state.ownsSync(), true);
+  assert.deepEqual(b.calls, []);
+  assert.deepEqual(b.clients, []);
+});
+
+for (const [name, age] of [['on the seventh day', 7 * DAY], ['one second after the seventh day', 7 * DAY + 1]]) {
+  test(`${name}: the bundle, then init()`, async () => {
+    const b = await browser({ generatedAt: GENERATED, age });
+    await startAndPoll(b);
+    assert.deepEqual(b.calls, ['cacheAll', 'init']);
+    assert.equal(b.state.ownsSync(), false);
+  });
+}
+
 test('eight days old: the bundle, then init(), once', async () => {
   const b = await browser({ generatedAt: GENERATED, age: 8 * DAY });
   await startAndPoll(b);
