@@ -994,11 +994,11 @@
   "text": "if (uint32_t stealthTouch; StealthMaxTouchPoints(aCallerType, &stealthTouch)) return stealthTouch; // STEALTH-HOOK(finge"
  },
  {
-  "key": "C22|fingerprint/input/edit-commands|widget/WidgetEventImpl.cpp|bool WidgetKeyboardEvent::InitEditCommandsFor(|7b4f5b49965a",
+  "key": "C22|fingerprint/hardware/storage-quota|dom/quota/OriginOperations.cpp|void EstimateOp::GetResponse(RequestResponse& aResponse) {|958ad318f5f2",
   "rule": "C22",
-  "folder": "fingerprint/input/edit-commands",
-  "file": "widget/WidgetEventImpl.cpp",
-  "text": "if (gfx::StealthEngineActive()) return IsEditCommandsInitializedRef(aType) = true; // STEALTH-HOOK(fingerprint/input/edi"
+  "folder": "fingerprint/hardware/storage-quota",
+  "file": "dom/quota/OriginOperations.cpp",
+  "text": "estimateResponse.limit() = StealthEstimateLimit(mScope, mUsageAndLimit.second); // STEALTH-HOOK(fingerprint/hardware/sto"
  },
  {
   "key": "C22|fingerprint/input/event-birth|dom/base/TextInputProcessor.cpp|TextInputProcessor::CommitCompositionWith(const nsAString& aCommitString,|d30c37c1212a",
@@ -1293,41 +1293,6 @@
   "folder": "fingerprint/js-surface/stack-frames",
   "file": "js/src/vm/SavedStacks.cpp",
   "text": "auto principals = StealthTagPrincipals(iter.realm())->principals(); // STEALTH-HOOK(fingerprint/js-surface/stack-frames)"
- },
- {
-  "key": "C22|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/PublicKeyCredential.cpp|already_AddRefed<Promise> PublicKeyCredential::GetClientCapabilities(|679112ac95d3",
-  "rule": "C22",
-  "folder": "fingerprint/js-surface/webauthn-capabilities",
-  "file": "dom/webauthn/PublicKeyCredential.cpp",
-  "text": "entry->mValue = StealthWindowsBuildCapability(false); // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities) #2"
- },
- {
-  "key": "C22|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/PublicKeyCredential.cpp|already_AddRefed<Promise> PublicKeyCredential::GetClientCapabilities(|c186d9501521",
-  "rule": "C22",
-  "folder": "fingerprint/js-surface/webauthn-capabilities",
-  "file": "dom/webauthn/PublicKeyCredential.cpp",
-  "text": "entry->mValue = StealthWindowsBuildCapability(false); // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities) #4"
- },
- {
-  "key": "C22|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/PublicKeyCredential.cpp|already_AddRefed<Promise> PublicKeyCredential::GetClientCapabilities(|e2ca3d87871e",
-  "rule": "C22",
-  "folder": "fingerprint/js-surface/webauthn-capabilities",
-  "file": "dom/webauthn/PublicKeyCredential.cpp",
-  "text": "entry->mValue = StealthWindowsBuildCapability(false); // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities) #3"
- },
- {
-  "key": "C22|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/PublicKeyCredential.cpp|already_AddRefed<Promise> PublicKeyCredential::GetClientCapabilities(|ed61ab5d4979",
-  "rule": "C22",
-  "folder": "fingerprint/js-surface/webauthn-capabilities",
-  "file": "dom/webauthn/PublicKeyCredential.cpp",
-  "text": "entry->mValue = StealthWindowsBuildCapability(false); // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)"
- },
- {
-  "key": "C22|fingerprint/locale-time/accept-language|netwerk/protocol/http/HttpBaseChannel.cpp|nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,|6c2e7d2583d0",
-  "rule": "C22",
-  "folder": "fingerprint/locale-time/accept-language",
-  "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
-  "text": ": StealthLanguageOfALoadWithNoContext(mLoadInfo, EmptyCString()); // STEALTH-HOOK(fingerprint/locale-time/accept-languag"
  },
  {
   "key": "C22|fingerprint/locale-time/accept-language|netwerk/protocol/http/nsHttpHandler.cpp|nsresult nsHttpHandler::AddStandardRequestHeaders(|fbe658264b6e",
@@ -1706,13 +1671,6 @@
   "folder": "fingerprint/screen-window/focus",
   "file": "widget/gtk/nsWindow.cpp",
   "text": "if (StealthRollupAtFocusOut(this, shouldRollupMenus)) { // STEALTH-HOOK(fingerprint/screen-window/focus)"
- },
- {
-  "key": "C22|fingerprint/screen-window/focus|widget/gtk/nsWindow.cpp|void nsWindow::SetFocus(Raise aRaise, mozilla::dom::CallerType aCallerType) {|3e7b55748546",
-  "rule": "C22",
-  "folder": "fingerprint/screen-window/focus",
-  "file": "widget/gtk/nsWindow.cpp",
-  "text": "if (StealthActivatesAtRaise(toplevelWindow, toplevelWindow->mIsShown)) toplevelWindow->RollupAllMenus(), toplevelWindow-"
  },
  {
   "key": "C22|fingerprint/screen-window/focus|widget/gtk/nsWindow.cpp|void nsWindow::Show(bool aState) {|6b2e911ef40b",
@@ -2548,13 +2506,6 @@
   "text": "if (StealthTRRApplyContext(mOriginSuffix, channel, &rv)) return rv; // STEALTH-HOOK(network/doh)"
  },
  {
-  "key": "C22|network/doh|netwerk/dns/TRRService.cpp|bool TRRService::IsExcludedFromTRR_unlocked(const nsACString& aHost,|46c691ce5233",
-  "rule": "C22",
-  "folder": "network/doh",
-  "file": "netwerk/dns/TRRService.cpp",
-  "text": "if (StealthHostsFileCounts(aRequestMode, mEtcHostsDomains.Contains(subdomain))) { // STEALTH-HOOK(network/doh)"
- },
- {
   "key": "C22|network/doh|netwerk/dns/TRRService.cpp|uint32_t TRRService::GetRequestTimeout() {|e36e55be8f5e",
   "rule": "C22",
   "folder": "network/doh",
@@ -2637,13 +2588,6 @@
   "folder": "network/doh",
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
   "text": "StealthProxyNameAttributes(dnsAndSock->mProxyNotTransparent, dnsAndSock->mConnInfo->GetOriginAttributes()), // STEALTH-H"
- },
- {
-  "key": "C22|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupConn(|37829b7c461d",
-  "rule": "C22",
-  "folder": "network/doh",
-  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
-  "text": "StealthConnectDnsPhase(conn, transaction); // STEALTH-HOOK(network/doh)"
  },
  {
   "key": "C22|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|35ba3dfcce2e",
@@ -2898,25 +2842,18 @@
   "text": "mozilla::net::StealthLookupContextScope stealthScope(aPrincipal); // STEALTH-HOOK(network/doh)"
  },
  {
-  "key": "C22|network/file-drive-url|netwerk/base/nsURLParsers.cpp|void nsNoAuthURLParser::ParseAfterScheme(const char* spec, int32_t specLen,|ec26c13bb1f4",
-  "rule": "C22",
-  "folder": "network/file-drive-url",
-  "file": "netwerk/base/nsURLParsers.cpp",
-  "text": "#if defined(STEALTH_EVERY_SYSTEM) // STEALTH-HOOK(network/file-drive-url)"
- },
- {
-  "key": "C22|network/file-drive-url|netwerk/base/nsURLParsers.h|class nsNoAuthURLParser final : public nsBaseURLParser {|ec26c13bb1f4",
-  "rule": "C22",
-  "folder": "network/file-drive-url",
-  "file": "netwerk/base/nsURLParsers.h",
-  "text": "#if defined(STEALTH_EVERY_SYSTEM) // STEALTH-HOOK(network/file-drive-url)"
- },
- {
   "key": "C22|network/ipv6-literal|netwerk/base/nsSocketTransport2.cpp|nsresult nsSocketTransport::InitiateSocket() {|2feae7f43847",
   "rule": "C22",
   "folder": "network/ipv6-literal",
   "file": "netwerk/base/nsSocketTransport2.cpp",
   "text": "status = StealthConnect(this, fd, &prAddr, NS_SOCKET_CONNECT_TIMEOUT); // STEALTH-HOOK(network/ipv6-literal)"
+ },
+ {
+  "key": "C22|network/ipv6-literal|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|ee681ec15e70",
+  "rule": "C22",
+  "folder": "network/ipv6-literal",
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "text": "if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return NS_ERROR_CONNECTION_REFUSED; // STEALTH-HOOK(network/ipv6"
  },
  {
   "key": "C22|network/ipv6-literal|netwerk/socket/nsSOCKSIOLayer.cpp|PRStatus nsSOCKSSocketInfo::ConnectToProxy(PRFileDesc* fd) {|d19165240f88",
@@ -3071,6 +3008,13 @@
   "folder": "network/proxy-udp",
   "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
   "text": "StealthSocksProxyIsHttp3Capable(mProxyInfo.get(), static_cast<nsProxyInfo*>(mProxyInfo.get())->IsHttp3Proxy())) // STEAL"
+ },
+ {
+  "key": "C22|network/proxy-udp|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|f31581fb0fa6",
+  "rule": "C22",
+  "folder": "network/proxy-udp",
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "text": "if (StealthSocksProxyOfUdpSocketFailed(mConnInfo, mSocket, isInTunnel)) return NS_ERROR_FAILURE; // STEALTH-HOOK(network"
  },
  {
   "key": "C22|network/proxy-udp|netwerk/protocol/http/TRRServiceChannel.cpp|nsresult TRRServiceChannel::SetupTransaction() {|42a3210dda04",
@@ -3358,13 +3302,6 @@
   "folder": "stillborn/security-state",
   "file": "security/manager/ssl/RemoteSecuritySettings.sys.mjs",
   "text": "if (ChromeUtils.importESModule(\"resource://gre/modules/psm/StealthSecurityState.sys.mjs\").StealthSecurityState.ownsSync("
- },
- {
-  "key": "C22|stillborn/telemetry|toolkit/components/backgroundtasks/defaults/backgroundtasks.js|pref(\"devtools.debugger.prompt-connection\", false);|34b4b9e086f6",
-  "rule": "C22",
-  "folder": "stillborn/telemetry",
-  "file": "toolkit/components/backgroundtasks/defaults/backgroundtasks.js",
-  "text": "pref(\"network.process.enabled\", false); // STEALTH-HOOK(stillborn/telemetry)"
  },
  {
   "key": "C22|stillborn/telemetry|toolkit/components/telemetry/app/TelemetrySend.sys.mjs|export function sendStandalonePing(endpoint, payload, extraHeaders = {}) {|1855ca269bd5",

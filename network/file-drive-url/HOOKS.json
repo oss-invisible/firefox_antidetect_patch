@@ -14,7 +14,8 @@
   "form": "declared-value",
   "line": "#if defined(STEALTH_EVERY_SYSTEM)  // STEALTH-HOOK(network/file-drive-url)",
   "removed": "#if defined(XP_WIN)",
-  "test": "gtest:TestStealthFileDriveURL.ADriveLetterAloneIsADirectory"
+  "test": "gtest:TestStealthFileDriveURL.ADriveLetterAloneIsADirectory",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51259064210"
  },
  {
   "file": "netwerk/base/nsURLParsers.h",
@@ -31,6 +32,7 @@
   "form": "declared-value",
   "line": "#if defined(STEALTH_EVERY_SYSTEM)  // STEALTH-HOOK(network/file-drive-url)",
   "removed": "#if defined(XP_WIN)",
-  "test": "gtest:TestStealthFileDriveURL.ADriveLetterAloneIsADirectory"
+  "test": "gtest:TestStealthFileDriveURL.ADriveLetterAloneIsADirectory",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51259064210"
  }
 ]

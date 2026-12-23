@@ -7,7 +7,8 @@
   "line": "pref(\"network.process.enabled\", false);  // STEALTH-HOOK(stillborn/telemetry)",
   "test": "wrapper:tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py::test_the_task_that_sends_the_shutdown_ping_starts_no_socket_process",
   "anchor": "pref(\"network.cookie.noPersistentStorage\", true);",
-  "why": "a preference declaration added to the list of the background tasks: no function to guard or wrap"
+  "why": "a preference declaration added to the list of the background tasks: no function to guard or wrap",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51450021810"
  },
  {
   "file": "toolkit/components/telemetry/app/TelemetrySend.sys.mjs",
