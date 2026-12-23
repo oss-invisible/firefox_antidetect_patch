@@ -58,9 +58,9 @@ uint32_t StealthPresentationTimes::WindowsReorderDepth(
   return std::min(sps.max_num_reorder_frames, 16u);
 }
 
-void StealthPresentationTimes::StealthKeep(
-    const CreateDecoderParams& aParams) {
-  if (gfx::StealthEngineActive() &&
+void StealthPresentationTimes::StealthKeep(const CreateDecoderParams& aParams,
+                                           int aLibavcodecVersion) {
+  if (gfx::StealthEngineActive() && aLibavcodecVersion >= 58 &&
       aParams.mOptions.contains(
           CreateDecoderParams::Option::KeepOriginalPts) &&
       MP4Decoder::IsH264(aParams.mConfig.mMimeType)) {

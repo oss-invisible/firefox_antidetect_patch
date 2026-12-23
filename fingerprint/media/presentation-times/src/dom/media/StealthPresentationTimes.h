@@ -64,7 +64,10 @@ class StealthPresentationTimes final {
   // What FFmpeg's decoder calls, one line each. Until StealthKeep has found a
   // persona and a decoder asked to keep the times of its H.264 packets, each of
   // the others leaves what it is given as it is: Mozilla's code.
-  void StealthKeep(const CreateDecoderParams& aParams);
+  //
+  // Nothing below libavcodec 58: there FFmpeg's decoder calls StealthPacket
+  // but never StealthPicture or StealthClear, and the list would only grow.
+  void StealthKeep(const CreateDecoderParams& aParams, int aLibavcodecVersion);
   // Before the codec is opened.
   void StealthDepth(int* aHasBFrames) const;
   void StealthPacket(int64_t aTime, const uint8_t* aData, size_t aSize,

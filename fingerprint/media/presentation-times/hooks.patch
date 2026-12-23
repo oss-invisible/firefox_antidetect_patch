@@ -31,14 +31,14 @@ index dec9e76391a7e92852d0b9e82f4d637d04507c4f..7b178d6bfe9474d880ea902afb584ede
  if CONFIG["OS_TARGET"] == "Linux":
      UNIFIED_SOURCES += ["UnderrunHandlerLinux.cpp"]
 diff --git a/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h b/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h
-index fa708553f0e0b37320a3044a75a4ae45ef9eeac6..1d1e669eb006ab7ff137ccd623fcca03a079c472 100644
+index fa708553f0e0b37320a3044a75a4ae45ef9eeac6..acb4aec4d5ba4ba82ed1bf66a6f400cd640885b1 100644
 --- a/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h
 +++ b/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h
 @@ -170,6 +170,7 @@ class FFmpegDecoderModule : public PlatformDecoderModule {
          aParams.mOptions.contains(
              CreateDecoderParams::Option::Output8BitPerChannel),
          aParams.mTrackingId, aParams.mCDM);
-+    decoder->mStealthTimes.StealthKeep(aParams);  // STEALTH-HOOK(fingerprint/media/presentation-times)
++    decoder->mStealthTimes.StealthKeep(aParams, V);  // STEALTH-HOOK(fingerprint/media/presentation-times)
  
  #ifdef XP_WIN
      // Ensure that decoding is exclusively performed using HW decoding in
