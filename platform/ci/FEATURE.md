@@ -14,6 +14,7 @@ TODO: one paragraph, from the notes below.
 ## Our own files
 
 - `.github/workflows/gate.yml`
+- `.github/workflows/official-suite.yml`
 - `.github/workflows/publish.yml`
 - `.github/workflows/release.yml`
 - `.github/workflows/republish.yml`
