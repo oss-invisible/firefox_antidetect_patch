@@ -392,7 +392,10 @@
   "id": "popup-clamp-axis",
   "folder": "platform/declaration-gate",
   "ours": {
-   "file": "gfx/thebes/StealthDeclarationGate.h",
+   "files": [
+    "gfx/thebes/StealthDeclarationGate.cpp",
+    "gfx/thebes/StealthDeclarationGate.h"
+   ],
    "marker": "STEALTH-MIRROR(popup-clamp-axis)"
   },
   "mozilla": {
@@ -451,5 +454,235 @@
   },
   "lines_at_tag": "592-685",
   "sha": "03efa5961cda"
+ },
+ {
+  "id": "widget-css-to-device-scale",
+  "folder": "platform/declaration-gate",
+  "ours": {
+   "file": "gfx/thebes/StealthDeclarationGate.cpp",
+   "marker": "STEALTH-MIRROR(widget-css-to-device-scale)"
+  },
+  "mozilla": {
+   "file": "widget/nsIBaseWindow.cpp",
+   "function": "CSSToLayoutDeviceScale nsIBaseWindow::UnscaledDevicePixelsPerCSSPixel(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "12-19",
+  "sha": "626033eff262"
+ },
+ {
+  "id": "appwindow-size-shell",
+  "folder": "platform/declaration-gate",
+  "ours": {
+   "file": "gfx/thebes/StealthDeclarationGate.cpp",
+   "marker": "STEALTH-MIRROR(appwindow-size-shell)"
+  },
+  "mozilla": {
+   "file": "xpfe/appshell/AppWindow.cpp",
+   "function": "void AppWindow::SizeShell(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "2403-2467",
+  "sha": "28bec5eb9775"
+ },
+ {
+  "id": "sizeopenedwindow-size",
+  "folder": "platform/declaration-gate",
+  "ours": {
+   "files": [
+    "gfx/thebes/StealthDeclarationGate.cpp",
+    "gfx/thebes/StealthDeclarationGate.h"
+   ],
+   "marker": "STEALTH-MIRROR(sizeopenedwindow-size)"
+  },
+  "mozilla": {
+   "file": "toolkit/components/windowwatcher/nsWindowWatcher.cpp",
+   "function": "static void SizeOpenedWindow(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "2259-2498",
+  "sha": "ab826958be55"
+ },
+ {
+  "id": "appwindow-stagger-position",
+  "folder": "platform/declaration-gate",
+  "ours": {
+   "files": [
+    "gfx/thebes/StealthDeclarationGate.cpp",
+    "gfx/thebes/StealthDeclarationGate.h"
+   ],
+   "marker": "STEALTH-MIRROR(appwindow-stagger-position)"
+  },
+  "mozilla": {
+   "file": "xpfe/appshell/AppWindow.cpp",
+   "function": "void AppWindow::StaggerPosition(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "1345-1467",
+  "sha": "d7366a1b85de"
+ },
+ {
+  "id": "nswindow-constrain-position",
+  "folder": "platform/declaration-gate",
+  "ours": {
+   "file": "gfx/thebes/StealthDeclarationGate.cpp",
+   "marker": "STEALTH-MIRROR(nswindow-constrain-position)"
+  },
+  "mozilla": {
+   "file": "widget/windows/nsWindow.cpp",
+   "function": "void nsWindow::ConstrainPosition(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "2316-2380",
+  "sha": "e253ada72ab4"
+ },
+ {
+  "id": "nsiwidget-constrain-to-bounds",
+  "folder": "platform/declaration-gate",
+  "ours": {
+   "file": "gfx/thebes/StealthDeclarationGate.cpp",
+   "marker": "STEALTH-MIRROR(nsiwidget-constrain-to-bounds)"
+  },
+  "mozilla": {
+   "file": "widget/nsIWidget.cpp",
+   "function": "DesktopIntPoint nsIWidget::ConstrainPositionToBounds(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "1722-1753",
+  "sha": "d7bd0067f352"
+ },
+ {
+  "id": "appwindow-saved-size",
+  "folder": "platform/declaration-gate",
+  "ours": {
+   "file": "gfx/thebes/StealthDeclarationGate.cpp",
+   "marker": "STEALTH-MIRROR(appwindow-saved-size)"
+  },
+  "mozilla": {
+   "file": "xpfe/appshell/AppWindow.cpp",
+   "function": "void AppWindow::MaybeSavePersistentPositionAndSize(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "1897-1962",
+  "sha": "000cd6f35875"
+ },
+ {
+  "id": "appwindow-specified-size",
+  "folder": "platform/declaration-gate",
+  "ours": {
+   "file": "gfx/thebes/StealthDeclarationGate.cpp",
+   "marker": "STEALTH-MIRROR(appwindow-specified-size)"
+  },
+  "mozilla": {
+   "file": "xpfe/appshell/AppWindow.cpp",
+   "function": "void AppWindow::SetSpecifiedSize(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "1245-1276",
+  "sha": "5fb41bad8dfe"
+ },
+ {
+  "id": "appwindow-new-content-window",
+  "folder": "platform/declaration-gate",
+  "ours": {
+   "file": "gfx/thebes/StealthDeclarationGate.h",
+   "marker": "STEALTH-MIRROR(appwindow-new-content-window)"
+  },
+  "mozilla": {
+   "file": "xpfe/appshell/AppWindow.cpp",
+   "function": "NS_IMETHODIMP AppWindow::CreateNewContentWindow(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "2214-2273",
+  "sha": "bbde6c86847a"
+ },
+ {
+  "id": "filepicker-done",
+  "folder": "automation/juggler",
+  "ours": {
+   "file": "juggler/content/PageAgent.js",
+   "marker": "STEALTH-MIRROR(filepicker-done)"
+  },
+  "mozilla": {
+   "file": "dom/html/HTMLInputElement.cpp",
+   "function": "HTMLInputElement::nsFilePickerShownCallback::Done(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "450-614",
+  "sha": "5a7db992abfb"
+ },
+ {
+  "id": "initializefamily-cmaps",
+  "folder": "fingerprint/fonts/bundle",
+  "ours": {
+   "file": "gfx/thebes/StealthBundleFontList.cpp",
+   "marker": "STEALTH-MIRROR(initializefamily-cmaps)"
+  },
+  "mozilla": {
+   "file": "gfx/thebes/gfxPlatformFontList.cpp",
+   "function": "bool gfxPlatformFontList::InitializeFamily(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "1953-2009",
+  "sha": "05abcd5677f1"
+ },
+ {
+  "id": "point-rounding-from-app-units",
+  "folder": "fingerprint/screen-window/geometry",
+  "ours": {
+   "file": "layout/generic/StealthSnapOffset.h",
+   "marker": "STEALTH-MIRROR(point-rounding-from-app-units)"
+  },
+  "mozilla": {
+   "file": "layout/base/Units.h",
+   "function": "static LayoutDeviceIntPoint FromAppUnitsRounded(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "489-494",
+  "sha": "cf31c3e27289"
+ },
+ {
+  "id": "gfxinfo-display-connection",
+  "folder": "platform/declaration-gate",
+  "ours": {
+   "file": "gfx/thebes/StealthGfxFeatureStatus.cpp",
+   "marker": "STEALTH-MIRROR(gfxinfo-display-connection)"
+  },
+  "mozilla": {
+   "file": "widget/gtk/GfxInfo.cpp",
+   "function": "void GfxInfo::GetData(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "243-644",
+  "sha": "5cdf83f12041"
+ },
+ {
+  "id": "resourcecache-clear-namespace",
+  "folder": "platform/webrender-memory",
+  "ours": {
+   "file": "gfx/wr/webrender/src/render_backend/stealth_shared_fonts.rs",
+   "marker": "STEALTH-MIRROR(resourcecache-clear-namespace)"
+  },
+  "mozilla": {
+   "file": "gfx/wr/webrender/src/resource_cache.rs",
+   "function": "pub fn clear_namespace(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "1920-1953",
+  "sha": "08aad1c3ceff"
  }
 ]
