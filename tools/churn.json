@@ -764,7 +764,7 @@
    "which": []
   },
   {
-   "key": "H|automation/navigation|docshell/base/nsDocShell.cpp|class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {|303a6533c379",
+   "key": "H|automation/navigation|docshell/base/nsDocShell.cpp|class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {|75fe5aa6af02",
    "folder": "automation/navigation",
    "file": "docshell/base/nsDocShell.cpp",
    "hunk": 4,
@@ -774,7 +774,7 @@
    ]
   },
   {
-   "key": "H|automation/navigation|docshell/base/nsDocShell.cpp|class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {|5188081cf5f1",
+   "key": "H|automation/navigation|docshell/base/nsDocShell.cpp|class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {|e8ca5b209550",
    "folder": "automation/navigation",
    "file": "docshell/base/nsDocShell.cpp",
    "hunk": 5,
@@ -784,20 +784,10 @@
    ]
   },
   {
-   "key": "H|automation/navigation|docshell/base/nsDocShell.cpp|class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {|8b5b8e977584",
+   "key": "H|automation/navigation|docshell/base/nsDocShell.cpp|class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {|1a25fdb5bf0d",
    "folder": "automation/navigation",
    "file": "docshell/base/nsDocShell.cpp",
    "hunk": 6,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
-   "key": "H|automation/navigation|docshell/base/nsDocShell.cpp|Result<RefPtr<OnLinkClickEvent>, nsresult> nsDocShell::OnLinkClickWithLoadState(|02eaa29ea204",
-   "folder": "automation/navigation",
-   "file": "docshell/base/nsDocShell.cpp",
-   "hunk": 7,
    "churn": 1,
    "which": [
     "154"
