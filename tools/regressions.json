@@ -2106,7 +2106,7 @@
   ],
   "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
   "defect": "a persistent context made with ignore_https_errors kept the DoH that its birth, before the exception, had marked as not answering: the command that sets the exception did not ask it again before answering, so whether the first connections of the context carried the name or the address depended on time",
-  "fix": "oss-invisible/firefox_antidetect_patch@94a22b95a74f2cd3b96f087789cd0d4803993ca0",
+  "fix": "oss-invisible/firefox_antidetect_patch@c2f3e9237eb7d1530fab72e22de1b317046504cb",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
  },
