@@ -367,6 +367,7 @@ jobs:
           name: py-deps-gate-${{ matrix.kind == 'win' && 'windows' || 'linux' }}
           path: ${{ runner.temp }}/py-deps
       - name: The Python packages, from the wheelhouse alone (no index)
+        id: gate_python
         shell: bash
         run: python -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps" --require-hashes -r "$RUNNER_TEMP/py-deps/lock.txt"
       - name: The Linux packages (the run's linux-deps-gate job, no mirror)
@@ -793,7 +794,10 @@ jobs:
       # THE CORE'S TEST ENVIRONMENT: a venv of its own with the lock of the core's checks (scripts/ci/locks/core-checks.txt, wheelhouse of the run's py-deps-gate-core job) and the wheel
       # of the core, by name, offline: the core's tests import what the core's dev set holds (PyYAML), which the gate's lock does not. The core in it must be the core under test: the
       # wheel of this wheelhouse is built from core_ref like the gate's, and refs.json of both must name the same commit and the same sha256.
+      # A red check before these steps does not hide the core's rows: they run whenever the gate's Python packages were installed (the wheelhouse, whose refs.json names the core under test, is there). The job stays red
+      # from the step that failed.
       - name: THE CORE'S TEST ENVIRONMENT - the wheelhouse of the run's py-deps-gate-core job
+        if: ${{ !cancelled() && steps.gate_python.outcome == 'success' }}
         id: download_5
         timeout-minutes: 5
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
@@ -804,12 +808,13 @@ jobs:
           path: ${{ runner.temp }}/py-deps-core
       - name: THE CORE'S TEST ENVIRONMENT - the wheelhouse of the run's py-deps-gate-core job (second attempt)
         timeout-minutes: 5
-        if: success() && steps.download_5.outcome == 'failure'
+        if: ${{ !cancelled() && steps.gate_python.outcome == 'success' && steps.download_5.outcome == 'failure' }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: py-deps-gate-core-${{ matrix.kind == 'win' && 'windows' || 'linux' }}
           path: ${{ runner.temp }}/py-deps-core
       - name: THE CORE'S TEST ENVIRONMENT - the venv of the core's tests, from the wheelhouse alone (no index)
+        if: ${{ !cancelled() && steps.gate_python.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -830,6 +835,7 @@ jobs:
           print("the core's tests run in %s, the core is %s" % (sys.prefix, core["commit"]))
           PY
       - name: THE CORE'S REGRESSION TESTS - the rows of the core's registry for this system that are due, against the core under test
+        if: ${{ !cancelled() && steps.gate_python.outcome == 'success' }}
         shell: bash
         env:
           LEG_OS: ${{ matrix.kind == 'linux' && 'linux' || 'windows' }}

@@ -241,6 +241,8 @@ export class PageHandler {
     // `_adoptDragSessionIfStarted` for why that distinction is the whole bug.
     this._dragGestureWatcher = null;
     this._lastMousePosition = { x: 0, y: 0 };
+    // By physical key, the root that took its keydown (see Page.dispatchKeyEvent).
+    this._keyRoots = new Map();
 
     // Frames the client has been told of. Never emptied, so an event that comes late for a frame that is
     // gone is still delivered, as it always was.
@@ -1529,9 +1531,42 @@ export class PageHandler {
     // Inside activateAndRun: the window is focused and the tab chosen, so the focused context is read after the
     // activation. The root is decided once, before the key's own latency, as the key is already on its way to the
     // frame that had the focus when it was sent.
-    return await this._pageTarget.activateAndRun(() =>
-      this._contentChannel.sendTo(this._focusedRootId(), 'page', 'dispatchKeyEvent',
-          {type, keyCode, code, key, repeat, location, text, latency, stroke, at}));
+    // A release brings nothing to the front.
+    const release = type === 'keyup';
+    return await this._pageTarget.activateAndRun(broughtForward => {
+      // The release stays behind only when another page of the client really is in front: with none there (a window
+      // just born, no active window for a moment) this page gets its keyup as ever.
+      const front = release && !broughtForward && !this._pageTarget.isInFront() ? this._pageTarget.pageInFront() : null;
+      if (front)
+        return this._releaseBehind(front, code, {type, keyCode, code, key, repeat, location, text, latency, stroke, at});
+      return this._contentChannel.sendTo(this._focusedRootId(), 'page', 'dispatchKeyEvent',
+          this._heldKey(code, {type, keyCode, code, key, repeat, location, text, latency, stroke, at}));
+    }, {goesOn: release});
+  }
+
+  /** The root a key went down in is where its release goes when the page is no longer in front. */
+  _heldKey(code, event) {
+    if (event.type !== 'keyup')
+      this._keyRoots.set(code, this._focusedRootId());
+    return event;
+  }
+
+  // The key is let go while the page is no longer in front (its keydown put a popup there). The platform gives a
+  // release to what is in front at that moment: the page in front gets the keyup, with no keydown before it (retail
+  // Firefox on Windows: the popup of window.open gets it once it has the focus). The process that took the keydown
+  // lets the key go with no event.
+  async _releaseBehind(front, code, event) {
+    await this._contentChannel.sendTo(this._keyRoots.get(code) ?? this._focusedRootId(), 'page', 'dispatchKeyEvent',
+        {...event, behind: true});
+    const {type, keyCode, key, repeat, location, latency} = event;
+    // A page that is being born or is closing receives nothing, and the release has not failed.
+    try {
+      const channel = front.channel();
+      await channel.sendTo(this._focusedRootId(front, channel), 'page', 'dispatchKeyEvent',
+          {type, keyCode, code, key, repeat, location, latency});
+    } catch (e) {
+      tracePageHandler('page-handler', 'the page in front took no release', {error: String(e)});
+    }
   }
 
   /**
@@ -1544,12 +1579,12 @@ export class PageHandler {
    * The context is read at every key and not kept: an iframe that changes process with the focus in it keeps
    * its context and gets a new root.
    */
-  _focusedRootId() {
-    const main = this._contentChannel.mainRootId();
+  _focusedRootId(page = this._pageTarget, channel = this._contentChannel) {
+    const main = channel.mainRootId();
     const focused = Services.focus.focusedContentBrowsingContext;
-    if (!focused || focused.top !== this._pageTarget.linkedBrowser().browsingContext)
+    if (!focused || focused.top !== page.linkedBrowser().browsingContext)
       return main;
-    return this._contentChannel.frameRootOf(focused) ?? main;
+    return channel.frameRootOf(focused) ?? main;
   }
 
   /**
@@ -2291,6 +2326,10 @@ export class PageHandler {
     // We must switch to proper tab in the tabbed browser so that
     // 1. Event is dispatched to a proper renderer.
     // 2. We receive an ack from the renderer for the dispatched event.
+    // A release, and a move with a button held, go on with a gesture: they bring nothing to the front that the gesture
+    // put behind (activateAndRun). The held button keeps the mouse on the window it was pressed in, so they are still
+    // sent to it.
+    const goesOn = type === 'mouseup' || (type === 'mousemove' && !!buttons);
     const activated = this._pageTarget.activateAndRun(async () => {
       // The popups of the browser window are not closed here. The door (jugglerSendMouseEvent) runs the decision of
       // the platform's own rollup for a press (nsWindow::DealWithPopups): a press outside the open popup closes it
@@ -2470,7 +2509,7 @@ export class PageHandler {
         }
         return;
       }
-    }, { muteNotificationsPopup: true });
+    }, { muteNotificationsPopup: true, goesOn });
     // However the press's turn of the activation ended (a return, an error), its release is not left waiting for it.
     if (type === 'mousedown')
       activated.then(() => this._endPress(press), () => this._endPress(press));

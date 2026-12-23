@@ -41,6 +41,10 @@ ROOT = HERE.parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 
 
+#: The condition of the steps of the core's rows: a red check before them does not hide the rows, and the job stays red from that check.
+RUNS_AFTER_RED = "${{ !cancelled() && steps.gate_python.outcome == 'success' }}"
+
+
 def load(name: str) -> dict:
     import yaml
     return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
@@ -99,9 +103,10 @@ def cases() -> list:
         bool(step) and legs == {"linux-x86_64": "linux", "win-x86_64": "win"}
         and sorted(gate["jobs"]) == sorted(["linux-deps-gate", "linux-deps-e2e", "py-deps-gate", "playwright-firefox", "gate", "wrapper-e2e", "wrapper-e2e-complete",
                                             "host-gate", "xpcshell", "cargo-tests", "package-ab", "py-deps-gate-core"]))
-    add("regressions, gate: the system of the leg is the leg's own (linux or windows), and the step binds (no continue-on-error, no `|| true`, no `if`)",
+    add("regressions, gate: the system of the leg is the leg's own (linux or windows), and the step binds (no continue-on-error, no `|| true`) and runs after a red check before it (`if`: not cancelled, the gate's Python packages installed)",
         step.get("env", {}).get("LEG_OS") == "${{ matrix.kind == 'linux' && 'linux' || 'windows' }}" and step.get("env", {}).get("LEG") == "${{ matrix.leg }}"
-        and "continue-on-error" not in step and "if" not in step and "|| true" not in run and "set -euo pipefail" in run)
+        and "continue-on-error" not in step and step.get("if") == RUNS_AFTER_RED and "|| true" not in run and "set -euo pipefail" in run
+        and step_named(job, "The Python packages, from the wheelhouse alone").get("id") == "gate_python")
     add("regressions, gate: the ids are read from core MAIN's registry (ci/regressions.json fetched from main of the core), for this system, and no test id is written in the "
         "workflow",
         'git -C "$home/core" show "$CORE_MAIN:ci/regressions.json"' in run and step.get("env", {}).get("CORE_MAIN") == "${{ inputs.core_main }}" and "origin/main" not in run
@@ -151,7 +156,7 @@ def cases() -> list:
         and len(pips) == 2
         and pips[0].endswith('-m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps-core" --require-hashes -r "$RUNNER_TEMP/py-deps-core/lock.txt"')
         and pips[1].endswith('-m pip install --quiet --no-index --no-deps --find-links "$RUNNER_TEMP/py-deps-core" invisible_core')
-        and all(p.startswith('"$vpy" -m pip') for p in pips) and "continue-on-error" not in env_venv and "if" not in env_venv and "|| true" not in venv_run)
+        and all(p.startswith('"$vpy" -m pip') for p in pips) and "continue-on-error" not in env_venv and env_fetch.get("if") == RUNS_AFTER_RED and env_venv.get("if") == RUNS_AFTER_RED and "|| true" not in venv_run)
     # the venv step's own check that the core of the test environment is the core under test, as the step runs it, over two wheelhouses' refs.json
     code = heredoc(venv_run, "PY") if "<<'PY'" in venv_run else ""
     said = {}
