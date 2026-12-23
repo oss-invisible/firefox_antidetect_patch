@@ -2552,6 +2552,32 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/input/edit-commands|dom/events/moz.build|UNIFIED_SOURCES += [|f4c2391d282e",
+   "folder": "fingerprint/input/edit-commands",
+   "file": "dom/events/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/input/edit-commands|widget/WidgetEventImpl.cpp||9fbd1cb63ccf",
+   "folder": "fingerprint/input/edit-commands",
+   "file": "widget/WidgetEventImpl.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/input/edit-commands|widget/WidgetEventImpl.cpp|void WidgetKeyboardEvent::InitAllEditCommands(|6e627f6b1b2b",
+   "folder": "fingerprint/input/edit-commands",
+   "file": "widget/WidgetEventImpl.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/input/event-birth|dom/base/TextInputProcessor.cpp||c38c4beae1f6",
    "folder": "fingerprint/input/event-birth",
    "file": "dom/base/TextInputProcessor.cpp",
