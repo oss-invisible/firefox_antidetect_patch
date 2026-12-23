@@ -652,14 +652,6 @@
   "function": "",
   "kind": "add",
   "form": "registration",
-  "line": "#include \"StealthFullscreenWin.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:scripts/ci_host_gate.py::invariant:fullscreen_is_the_screen"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
   "line": "#include \"StealthDeclaredFrameWin.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
  },

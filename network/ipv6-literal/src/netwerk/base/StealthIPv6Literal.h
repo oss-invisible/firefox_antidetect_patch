@@ -6,15 +6,19 @@
 #define mozilla_net_StealthIPv6Literal_h
 
 #include "mozilla/net/DNS.h"
+#include "nsCOMPtr.h"
 #include "prerror.h"
 #include "nsStringFwd.h"
 #include "prio.h"
 
+class nsIUDPSocket;
 class nsSOCKSSocketInfo;
 
 namespace mozilla::net {
 
 class HttpConnectionBase;
+class nsAHttpTransaction;
+class nsHttpConnectionInfo;
 class nsSocketTransport;
 
 /**
@@ -149,10 +153,38 @@ bool StealthUdpPeerIsUnreachable(const NetAddr& aPeer, bool aExitHasIPv6);
  * of its user context; the connection to an HTTP/3 proxy (MASQUE) is exempt,
  * its peer is the proxy and not the destination). The caller fails the
  * connection with NS_ERROR_CONNECTION_REFUSED, the answer of
- * ErrorAccordingToNSPR for the OS's refusal.
+ * ErrorAccordingToNSPR for the OS's refusal, through StealthUdpRefusal.
  */
 bool StealthUdpPeerRefused(HttpConnectionBase* aConn, const NetAddr& aPeer,
                            bool aIsInTunnel);
+
+/**
+ * What HttpConnectionUDP::InitCommon returns when it refuses its UDP peer
+ * (StealthUdpPeerRefused, or a SOCKS5 road with no HTTP/3).
+ *
+ * A connection of a Happy Eyeballs attempt must not fail inside Init(): the
+ * establisher that made it would keep its completion callback, which holds the
+ * establisher itself, the attempt, the request and the window for ever
+ * (ConnectionEstablisher::Start returns false and nothing runs the callback).
+ * So for such a connection the result is NS_OK, aReason is kept in
+ * aErrorBeforeConnect and the socket, never bound, is dropped;
+ * StealthUdpRefusedActivate then fails it after it is created. With Happy
+ * Eyeballs off nothing holds a callback, and the result is aReason.
+ */
+nsresult StealthUdpRefusal(const nsHttpConnectionInfo* aInfo, nsresult aReason,
+                           nsresult& aErrorBeforeConnect,
+                           nsCOMPtr<nsIUDPSocket>& aSocket);
+
+/**
+ * The guard of HttpConnectionUDP::Activate: true for a connection that
+ * StealthUdpRefusal let be created. Its transaction is closed with the reason
+ * in the next turn of the socket thread, so the failure reaches the attempt the
+ * way any other does, and the next address starts at once. Nothing is bound,
+ * nothing is sent, and HTTP/3 is not excluded for the origin.
+ */
+bool StealthUdpRefusedActivate(const nsHttpConnectionInfo* aInfo,
+                               bool aHasSession, nsresult aErrorBeforeConnect,
+                               nsAHttpTransaction* aTrans);
 
 }  // namespace mozilla::net
 

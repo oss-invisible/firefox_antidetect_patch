@@ -16,6 +16,9 @@
 // frame; with the engine off, or for any other window, it is the call it
 // replaces. Included by nsWindow.cpp.
 
+// nsWindow.cpp takes the fullscreen declarations from here too, so it carries
+// one include line of ours for both.
+#include "StealthFullscreenWin.h"
 #include <windows.h>
 
 #include "Units.h"

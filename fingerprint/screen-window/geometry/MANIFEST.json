@@ -91,9 +91,9 @@
   "widget/tests/gtest/TestStealthDeclaredFrameWin.cpp": "2033766fe0bfee454c2d088f0961d92f1cb73ad89ad8cc479969b1bc90c50145",
   "widget/tests/gtest/TestStealthFullscreen.cpp": "2b9262dc335e566a9838987b4bcff0294ff9a1dc02f3ab2fa19c6829a33ffac0",
   "widget/windows/StealthDeclaredFrameWin.cpp": "96026bf1cfb04f0971819bd44a8cfe34e5c966b95e0d54a989ee1513bf69eaac",
-  "widget/windows/StealthDeclaredFrameWin.h": "fc3423c585be8e547ee50315b0eee20a20994c270f7ca8f9522ed5fa6748b205",
+  "widget/windows/StealthDeclaredFrameWin.h": "a388b50c54ac1ce1d1869497a1f124a1b4f6e52971f952067feac7ec6f52695d",
   "widget/windows/StealthFullscreenWin.cpp": "84ae49aa42519f5e4f30357dbfadc1760ebdbb4a14f5e416d78fa01fa4341172",
-  "widget/windows/StealthFullscreenWin.h": "d1491b22e974c00f02d6e044b94ae66e6c9f4726cd49475f97d83029addec692",
+  "widget/windows/StealthFullscreenWin.h": "dd28789d4ac44f475b4ee9097614a226d1ffec48f21b9637ab81406a5eb96b9b",
   "xpfe/appshell/StealthAppWindowState.h": "cea016e41dc406312814c164cb6de22ba37d0cfd54a6f4542bf5f219b28a6356",
   "xpfe/appshell/StealthXULBrowserWindow.h": "16ccf7cd3c8c3c22c7d4158867706b4401e52ba1827e2e548828810f140b4728"
  },
@@ -493,7 +493,7 @@
     "zoom.stealth.screen.width",
     "zoom.stealth.screen.height"
    ],
-   "added": 15,
+   "added": 14,
    "removed": 2,
    "hunks": 10,
    "inline_logic_lines": 0,
