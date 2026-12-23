@@ -47,6 +47,31 @@ int StealthGetSystemMetricsForDpi(int aIndex, UINT aDpi) {
   return WinUtils::GetSystemMetricsForDpi(aIndex, aDpi);
 }
 
+int StealthGetSystemMetrics(int aIndex) {
+  const Maybe<gfx::StealthWindowFrame> frame = gfx::StealthDeclaredWindowFrame();
+  if (frame) {
+    switch (aIndex) {
+      case SM_CXMINTRACK:
+        return frame->mMinTrackWidth;
+      case SM_CYMINTRACK:
+        return frame->mMinTrackHeight;
+      default:
+        break;
+    }
+  }
+  return ::GetSystemMetrics(aIndex);
+}
+
+void StealthDeclaredMinimumTrackSize(nsIWidget& aWidget, LPARAM aLParam) {
+  const Maybe<gfx::StealthWindowFrame> frame = gfx::StealthDeclaredWindowFrame();
+  if (!frame || !StealthHasDeclaredFrame(&aWidget)) {
+    return;
+  }
+  MINMAXINFO* mmi = reinterpret_cast<MINMAXINFO*>(aLParam);
+  mmi->ptMinTrackSize.x = frame->mMinTrackWidth;
+  mmi->ptMinTrackSize.y = frame->mMinTrackHeight;
+}
+
 bool StealthHasDeclaredResizeBorder() {
   return gfx::StealthDeclaredWindowFrame().isSome();
 }

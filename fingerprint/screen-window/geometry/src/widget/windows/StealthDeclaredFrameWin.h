@@ -32,6 +32,16 @@ namespace mozilla::widget {
 // WinUtils::GetSystemMetricsForDpi.
 int StealthGetSystemMetricsForDpi(int aIndex, UINT aDpi);
 
+// nsWindow::SetSizeConstraints reads Windows' minimum track size
+// (SM_CXMINTRACK, SM_CYMINTRACK) through this: the declared one, not the
+// host's. Any other metric, or with no declared frame, is ::GetSystemMetrics.
+int StealthGetSystemMetrics(int aIndex);
+
+// WM_GETMINMAXINFO, before nsWindow adds its own constraints: the minimum
+// track size Windows proposes is the host's; a window with a declared frame
+// gets the declared one.
+void StealthDeclaredMinimumTrackSize(nsIWidget& aWidget, LPARAM aLParam);
+
 // nsWindow::DefaultResizeMargins: with a declared frame the resize margin is the
 // declared border on both axes (the padded border is none), whatever the DPI.
 // StealthHasDeclaredResizeBorder is whether there is one.

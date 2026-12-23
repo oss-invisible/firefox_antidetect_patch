@@ -334,6 +334,16 @@
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
+  "function": "void nsWindow::SetSizeConstraints(const SizeConstraints& aConstraints) {",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  if (StealthGtkHasDeclaredFrame(this)) mozilla::widget::StealthClampConstraintsToDeclaredMinimum(this, mSizeConstraints);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
   "function": "void nsWindow::Show(bool aState) {",
   "kind": "add",
   "form": "anchor",
@@ -479,6 +489,24 @@
   "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window"
  },
  {
+  "file": "widget/headless/HeadlessWidget.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"mozilla/widget/StealthDeclaredFrame.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": ""
+ },
+ {
+  "file": "widget/headless/HeadlessWidget.cpp",
+  "function": "void HeadlessWidget::ResizeInternal(int32_t aWidth, int32_t aHeight,",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  mozilla::widget::StealthClampToDeclaredClientMinimum(this, &aWidth, &aHeight);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
   "file": "widget/moz.build",
   "function": "SOURCES += [",
   "kind": "add",
@@ -621,6 +649,24 @@
  },
  {
   "file": "widget/windows/nsWindow.cpp",
+  "function": "void nsWindow::SetSizeConstraints(const SizeConstraints& aConstraints) {",
+  "kind": "rewrite",
+  "form": "unknown",
+  "line": "        NSToIntRound(mozilla::widget::StealthGetSystemMetrics(SM_CXMINTRACK) / scale);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "removed": "        NSToIntRound(::GetSystemMetrics(SM_CXMINTRACK) / scale);",
+  "test": ""
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "function": "void nsWindow::SetSizeConstraints(const SizeConstraints& aConstraints) {",
+  "kind": "rewrite",
+  "form": "unknown",
+  "line": "        NSToIntRound(mozilla::widget::StealthGetSystemMetrics(SM_CYMINTRACK) / scale);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "removed": "        NSToIntRound(::GetSystemMetrics(SM_CYMINTRACK) / scale);",
+  "test": ""
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
   "function": "nsWindow::ResizeMargins nsWindow::DefaultResizeMargins(UINT aDpi) const {",
   "kind": "add",
   "form": "guard",
@@ -660,6 +706,16 @@
   "form": "rewire",
   "line": "      result = mozilla::widget::StealthDeclaredNonClientCalcSize(*this, wParam, lParam, aRetValue, mCustomNonClient, result);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "function": "bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,",
+  "kind": "add",
+  "form": "anchor",
+  "line": "      mozilla::widget::StealthDeclaredMinimumTrackSize(*this, lParam);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "widget/windows/nsWindow.cpp",
