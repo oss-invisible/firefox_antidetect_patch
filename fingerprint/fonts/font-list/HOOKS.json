@@ -479,7 +479,7 @@
   "function": "nsLookAndFeel::nsLookAndFeel() {",
   "kind": "add",
   "form": "notice",
-  "line": "  StealthFcEmptyConfig();  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "line": "  StealthFcEmptyConfigForGtk();  // STEALTH-HOOK(fingerprint/fonts/font-list)",
   "test": "gtest:StealthFcEmptyConfig.HookedBeforeTheFontList"
  },
  {

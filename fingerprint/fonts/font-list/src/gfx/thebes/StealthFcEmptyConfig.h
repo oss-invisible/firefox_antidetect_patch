@@ -30,9 +30,25 @@ typedef struct _FcConfig FcConfig;
 // Never null: when fontconfig cannot create or install it, the process stops
 // (MOZ_RELEASE_ASSERT) rather than fall back to the host's configuration.
 //
-// Called at the top of nsLookAndFeel's constructor, before its FcInit(), and at
-// the start of gfxFcPlatformFontList's constructor, whichever runs first.
+// Called at the start of gfxFcPlatformFontList's constructor, and by
+// StealthFcEmptyConfigForGtk below, whichever runs first.
 FcConfig* StealthFcEmptyConfig();
+
+// The same configuration for a process that runs GTK: it holds one application
+// font, the regular face of the declared interface font (Segoe UI, a bundle
+// file in <GRE>/fonts). GTK needs one: with no font at all, Pango 1.48 (RHEL 9)
+// crashes in pango_shape_with_flags when nsLookAndFeel creates its widgets.
+// One file and not the directory, whose scan costs startup time. The font is
+// added only when the configuration holds no application font, so once. If the
+// file cannot be added, a line goes to the log and the configuration stays
+// empty: never the host's fonts.
+//
+// The page's font list does not read it: StealthPopulateSharedList fills the
+// list from the manifest and returns before fontconfig is read.
+//
+// Called at the top of nsLookAndFeel's constructor, before its FcInit(). A
+// content process has no nsLookAndFeel (it gets RemoteLookAndFeel).
+FcConfig* StealthFcEmptyConfigForGtk();
 
 // The password character (Linux).
 //
@@ -40,10 +56,10 @@ FcConfig* StealthFcEmptyConfig();
 // mask character. Windows masks with U+25CF, a constant of its code. GTK does
 // not have one: nsLookAndFeel asks a GtkEntry for "invisible-char", which GTK
 // sets to the first of U+25CF, U+2022, U+2731 and '*' that the entry's Pango
-// font covers. On the empty configuration above Pango has no font, so GTK
-// answers '*' and the field is 249 px wide where Windows' is 387 (40 characters,
-// Arial 16px). The answer therefore does not come from GTK: it is Windows'
-// constant, given before Mozilla's function reads the entry.
+// font covers. That is a question about the fonts of the configuration (with
+// none, GTK answers '*' and the field is 249 px wide where Windows' is 387: 40
+// characters, Arial 16px). The answer therefore does not come from GTK: it is
+// Windows' constant, given before Mozilla's function reads the entry.
 //
 // widget/windows/nsLookAndFeel.cpp:870-873, GetPasswordCharacterImpl:
 // `return UNICODE_BLACK_CIRCLE_CHAR;` with UNICODE_BLACK_CIRCLE_CHAR 0x25cf.
