@@ -5,7 +5,6 @@ if (CONFIG['OS_TARGET'] == 'Linux' and CONFIG['TARGET_CPU'] == 'x86_64'
         and not CONFIG['MOZ_FFVPX_AUDIOONLY']):
     SOURCES += [
         'ambient_viewing_environment.c',
-        'dovi_meta.c',
         'md5.c',
         'stereo3d.c',
     ]

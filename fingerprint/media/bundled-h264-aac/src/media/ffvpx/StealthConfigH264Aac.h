@@ -18,7 +18,7 @@
 #undef CONFIG_CABAC
 #define CONFIG_CABAC 1
 #undef CONFIG_DOVI_RPUDEC
-#define CONFIG_DOVI_RPUDEC 1
+#define CONFIG_DOVI_RPUDEC 0
 #undef CONFIG_GOLOMB
 #define CONFIG_GOLOMB 1
 #undef CONFIG_H264CHROMA
@@ -43,6 +43,17 @@
 #define CONFIG_STARTCODE 1
 #undef CONFIG_VIDEODSP
 #define CONFIG_VIDEODSP 1
+// h264_slice.c and h264dec.c name it; the config headers of Mozilla's subset have no line for it.
+#undef CONFIG_H264_D3D12VA_HWACCEL
+#define CONFIG_H264_D3D12VA_HWACCEL 0
+// The math override of libavcodec (modules/fdlibm/inexact-math-override) renames cbrtf and log2f to fdlibm_* names that fdlibm
+// does not define: the AAC decoder takes them from fdlibm's double functions, the same bytes on every machine.
+#if defined(STEALTH_FFVPX_FDLIBM_FLOAT) && !defined(STEALTH_FFVPX_FDLIBM_FLOAT_DONE)
+#define STEALTH_FFVPX_FDLIBM_FLOAT_DONE
+#include <fdlibm.h>
+static inline float fdlibm_cbrtf(float x) { return (float)fdlibm_cbrt((double)x); }
+static inline float fdlibm_log2f(float x) { return (float)fdlibm_log2((double)x); }
+#endif
 #ifndef CONFIG_HEVC_SEI
 #define CONFIG_HEVC_SEI 0
 #endif

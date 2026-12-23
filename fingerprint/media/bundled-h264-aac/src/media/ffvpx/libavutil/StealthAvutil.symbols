@@ -4,8 +4,6 @@ av_ambient_viewing_environment_alloc
 av_bessel_i0
 av_channel_layout_custom_init
 av_channel_layout_retype
-av_dovi_get_ext
-av_dovi_metadata_alloc
 av_log_once
 av_md5_alloc
 av_md5_final

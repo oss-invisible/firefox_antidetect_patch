@@ -52,8 +52,6 @@ cc7e8859774f27740d7f12cf1e2ced58162f7e0582a8924f9c7987452d73e750  media/ffvpx/li
 d89af06c0ec6c4d4f2e90abf33128cbac29b58cb2e2a7e0e88bd8761af436c2c  media/ffvpx/libavcodec/cbrt_data.c  FFmpeg:libavcodec/cbrt_data.c
 9efac0095962118e46724491e2a32546dd309d8822f205d771990b9e0dde4090  media/ffvpx/libavcodec/cbrt_data.h  FFmpeg:libavcodec/cbrt_data.h
 be6f1dcfe5523aa9945467b9e1bda45033c946f89c445dbbde8f53f69b745324  media/ffvpx/libavcodec/cbrt_tablegen.h  FFmpeg:libavcodec/cbrt_tablegen.h
-3979e6d60c35510f8e8275497d5f2980e794ac126452d1b5c1cb6e9e8e18e177  media/ffvpx/libavcodec/dovi_rpu.c  FFmpeg:libavcodec/dovi_rpu.c
-3f3a216998130facec334528fd30026fa588cb1afca9d88e2a9b06801aac85c0  media/ffvpx/libavcodec/dovi_rpudec.c  FFmpeg:libavcodec/dovi_rpudec.c
 1b6a3724e55b2d5dac875bed666f9499ed33f404c14b37a560433bc34bde64c1  media/ffvpx/libavcodec/h264.h  FFmpeg:libavcodec/h264.h
 6a4cade0f22e2320db8f958df87d4af24f6e2f9b84d0fc70802e1012d27f6fac  media/ffvpx/libavcodec/h2645_parse.c  FFmpeg:libavcodec/h2645_parse.c
 526b8a277e7fc370854b7b007f90ab7ca65738cd20903a5196c82c756874ebaf  media/ffvpx/libavcodec/h2645_parse.h  FFmpeg:libavcodec/h2645_parse.h
@@ -142,7 +140,6 @@ fba6de92b3b73564576daf8f5a9940dcf1b7acca46aa312069ba6c5a77f2ca34  media/ffvpx/li
 1b61c4c9f3f43ecac4de02c2a6089c8e926468b6f9086bc6dc8587a79f48531a  media/ffvpx/libavcodec/x86/sbrdsp_init.c  FFmpeg:libavcodec/x86/sbrdsp_init.c
 1c28b7cfc29d9bbe266a307c04e517ff49fae31e52ef8508085423412f486e88  media/ffvpx/libavutil/ambient_viewing_environment.c  FFmpeg:libavutil/ambient_viewing_environment.c
 00135de08089f8c711bb113588f80575a1d26e86d50b6dac5928a27a0ff9a8c7  media/ffvpx/libavutil/ambient_viewing_environment.h  FFmpeg:libavutil/ambient_viewing_environment.h
-e504b834735e11b3a3524408a82d42330571619c5729ca9dee4d2e2f5c7ba4a0  media/ffvpx/libavutil/dovi_meta.c  FFmpeg:libavutil/dovi_meta.c
 e0ca4be00b203f35ceff50b53c92f448450c823eb24df7f01db0cd0d6c9077cb  media/ffvpx/libavutil/dovi_meta.h  FFmpeg:libavutil/dovi_meta.h
 7ceb20c8686c46737b76baef58b216c53448a45d191b597ebfcefcc8d38187a6  media/ffvpx/libavutil/md5.c  FFmpeg:libavutil/md5.c
 5b42de1758d289f78b4d20c47686f443e4ea8a5a6411c0deb357f709d2ef34d7  media/ffvpx/libavutil/md5.h  FFmpeg:libavutil/md5.h

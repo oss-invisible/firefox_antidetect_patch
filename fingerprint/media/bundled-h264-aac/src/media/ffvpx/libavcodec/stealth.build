@@ -20,8 +20,6 @@ if (CONFIG['OS_TARGET'] == 'Linux' and CONFIG['TARGET_CPU'] == 'x86_64'
         'aactab.c',
         'cabac.c',
         'cbrt_data.c',
-        'dovi_rpu.c',
-        'dovi_rpudec.c',
         'h2645_parse.c',
         'h2645_sei.c',
         'h2645_vui.c',
@@ -50,3 +48,5 @@ if (CONFIG['OS_TARGET'] == 'Linux' and CONFIG['TARGET_CPU'] == 'x86_64'
         'sinewin.c',
         'startcode.c',
     ]
+    # cbrtf and log2f of the AAC decoder (StealthConfigH264Aac.h).
+    DEFINES['STEALTH_FFVPX_FDLIBM_FLOAT'] = True
