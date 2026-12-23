@@ -7,7 +7,6 @@
 
 #include <gtk/gtk.h>
 
-#include "mozilla/UniquePtr.h"
 #include "mozilla/widget/nsGtkHtmlUtils.h"
 #include "nsClipboard.h"
 #include "nsCOMPtr.h"
@@ -99,30 +98,6 @@ bool StealthReadNativeHTML(mozilla::RetrievalContext* aContext,
 bool StealthTargetGivesNativeHTML(const nsACString& aFlavor, GdkAtom aTarget) {
   return aFlavor.EqualsLiteral(kNativeHTMLMime) &&
          aTarget == gdk_atom_intern(kHTMLMime, FALSE);
-}
-
-bool StealthAsyncGetNativeHTML(
-    GdkAtom aSelection, const nsACString& aFlavor,
-    nsBaseClipboard::GetNativeDataCallback& aCallback) {
-  if (!aFlavor.EqualsLiteral(kNativeHTMLMime)) {
-    return false;
-  }
-  gtk_clipboard_request_contents(
-      gtk_clipboard_get(aSelection), gdk_atom_intern(kHTMLMime, FALSE),
-      [](GtkClipboard*, GtkSelectionData* aData, gpointer aClosure) -> void {
-        UniquePtr<nsBaseClipboard::GetNativeDataCallback> callback(
-            static_cast<nsBaseClipboard::GetNativeDataCallback*>(aClosure));
-        const int length = gtk_selection_data_get_length(aData);
-        const char* data =
-            reinterpret_cast<const char*>(gtk_selection_data_get_data(aData));
-        nsCOMPtr<nsISupports> result;
-        if (data && length > 0) {
-          result = StealthNativeHTMLData(Span(data, length));
-        }
-        (*callback)(std::move(result));
-      },
-      new nsBaseClipboard::GetNativeDataCallback(std::move(aCallback)));
-  return true;
 }
 
 }  // namespace mozilla::widget

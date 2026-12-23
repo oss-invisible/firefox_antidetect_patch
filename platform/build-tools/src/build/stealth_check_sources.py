@@ -41,6 +41,16 @@ failed on it.
    our files failed with "implicit instantiation of undefined template
    nsTSubstringSplitter<char>" on every platform.
 
+6. Every FFmpeg video context declares the depth of its pictures
+   (mStealthTimes.StealthDepth): InitCodecContext (software) and
+   InitHWCodecContext both call it, and a function that allocates a context
+   calls InitHWCodecContext before it opens it. The hardware paths run on no
+   CI runner, so no test there reads the line.
+
+7. The math of the parent process follows zoom.stealth.libraries.enabled:
+   Preferences::InitializeUserPrefs calls mozilla::StealthBindMath once the
+   user's prefs are read. A gtest cannot see it: gtests run before that call.
+
 These are text checks, not a compiler: they can miss, but what they report
 is wrong.
 
@@ -215,6 +225,38 @@ def flag_problems(rel, text, read):
     return bad
 
 
+VIDEO_DECODER = "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp"
+PREFERENCES = "modules/libpref/Preferences.cpp"
+
+
+def bodies(text, prefix):
+    """{name: body} of the functions `<prefix><name>(` defined at column 0 (raw text)."""
+    return dict(re.findall(r"^(?:\S[^\n]*?)?%s(\w+)\((.*?)^\}" % re.escape(prefix), strip(text), re.M | re.S))
+
+
+def depth_problems(text):
+    """Rule 6 on FFmpegVideoDecoder.cpp (raw text)."""
+    found = bodies(text, "FFmpegVideoDecoder<LIBAV_VER>::")
+    bad = [f"{VIDEO_DECODER}: {name} does not call mStealthTimes.StealthDepth"
+           for name in ("InitCodecContext", "InitHWCodecContext")
+           if "mStealthTimes.StealthDepth(" not in found.get(name, "")]
+    allocating = {n: b for n, b in found.items() if "avcodec_alloc_context3" in b}
+    if not allocating:  # nothing read would pass vacuously
+        bad.append(f"{VIDEO_DECODER}: no function read that allocates a context")
+    for name, body in sorted(allocating.items()):
+        if not 0 <= body.find("InitHWCodecContext(") < body.find("avcodec_open2"):
+            bad.append(f"{VIDEO_DECODER}: {name} opens a context without InitHWCodecContext")
+    return bad
+
+
+def math_problems(text):
+    """Rule 7 on Preferences.cpp (raw text)."""
+    body = bodies(text, "Preferences::").get("InitializeUserPrefs", "")
+    if "mozilla::StealthBindMath()" in body:
+        return []
+    return [f"{PREFERENCES}: InitializeUserPrefs does not call mozilla::StealthBindMath"]
+
+
 def problems(names, headers):
     """names: {name: file of ours}; headers: {path: text}."""
     decl = {}
@@ -256,6 +298,9 @@ def main(argv):
     marked = argv or [p for p in git("grep", "-lz", "STEALTH-FLAG-SPACE(", "--", "*.h", "*.cpp").split(chr(0)) if p]
     for rel in marked:
         bad += flag_problems(rel, read(rel), read)
+    for path, rule in ((VIDEO_DECODER, depth_problems), (PREFERENCES, math_problems)):
+        if not argv or path in argv:
+            bad += rule(read(path))
     for line in bad:
         print(line)
     print(f"{len(files)} Stealth* sources, {len(names)} mozilla:: names, {len(headers)} headers read: {len(bad)} problems")
@@ -292,6 +337,20 @@ def self_test():
     assert include_problems("a.cpp", '#include "nsCharSeparatedTokenizer.h"\n' + split) == []
     assert include_problems("a.cpp", "// s.Split(',') would need it\nint x;\n") == [], "a comment uses nothing"
     assert include_problems("a.cpp", "nsCCharSeparatedTokenizer t(s, ',');\n")
+    pre = "void FFmpegVideoDecoder<LIBAV_VER>::"
+    depth = "  mStealthTimes.StealthDepth(&c->has_b_frames);\n"
+    sw = pre + "InitCodecContext() {\n" + depth + "}\n"
+    hw = pre + "InitHWCodecContext(ContextType aType) {\n  if (x) {\n  }\n" + depth + "}\n"
+    path = ("MediaResult FFmpegVideoDecoder<LIBAV_VER>::InitVAAPIDecoder() {\n  c = avcodec_alloc_context3(codec);\n"
+            "  InitHWCodecContext(ContextType::VAAPI);\n  avcodec_open2(c);\n}\n")
+    assert depth_problems(sw + hw + path) == [], depth_problems(sw + hw + path)
+    assert len(depth_problems(sw.replace(depth, "") + hw + path)) == 1, "software context without depth"
+    assert len(depth_problems(sw + hw.replace(depth, "  // StealthDepth\n") + path)) == 1, "hardware without depth"
+    assert depth_problems(sw + hw + path.replace("  InitHWCodecContext(ContextType::VAAPI);\n", ""))
+    assert depth_problems(sw + hw), "no allocation read"
+    init = "/* static */\nvoid Preferences::InitializeUserPrefs() {\n  Read();\n%s}\n"
+    assert math_problems(init % "  mozilla::StealthBindMath();\n") == []
+    assert math_problems(init % "  // mozilla::StealthBindMath();\n")
     print("self-test ok")
 
 

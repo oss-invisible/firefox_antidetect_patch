@@ -16,7 +16,6 @@
 
 #include "mozilla/AlreadyAddRefed.h"
 #include "mozilla/Span.h"
-#include "nsBaseClipboard.h"
 #include "nsCOMPtr.h"
 #include "nsString.h"
 
@@ -54,12 +53,6 @@ already_AddRefed<nsISupports> StealthNativeHTMLData(Span<const char> aData);
 
 // True for kNativeHTMLMime against the text/html target, which GTK offers.
 bool StealthTargetGivesNativeHTML(const nsACString& aFlavor, GdkAtom aTarget);
-
-// Answers a read of kNativeHTMLMime from the text/html target. False, and
-// aCallback untouched, for any other flavor.
-bool StealthAsyncGetNativeHTML(
-    GdkAtom aSelection, const nsACString& aFlavor,
-    nsBaseClipboard::GetNativeDataCallback& aCallback);
 
 }  // namespace mozilla::widget
 

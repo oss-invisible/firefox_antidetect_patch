@@ -12,7 +12,7 @@ index f9d5cbab9ce319df7bc05edcdc1772fcd276b6c1..283ebad7eb220f8e128438e8be9eaf41
  if CONFIG["MOZ_WAYLAND"]:
      UNIFIED_SOURCES += [
 diff --git a/widget/gtk/nsClipboard.cpp b/widget/gtk/nsClipboard.cpp
-index be98f12e02250b68f914793515e6bb61c9a0b1fc..5e5b5deff70d61b50a4d6d759477a5005dcea0bc 100644
+index be98f12e02250b68f914793515e6bb61c9a0b1fc..048f37031de237e2ef55725ef6cc24ff4cb9c6fc 100644
 --- a/widget/gtk/nsClipboard.cpp
 +++ b/widget/gtk/nsClipboard.cpp
 @@ -44,6 +44,7 @@
@@ -31,15 +31,7 @@ index be98f12e02250b68f914793515e6bb61c9a0b1fc..5e5b5deff70d61b50a4d6d759477a500
    MOZ_DIAGNOSTIC_ASSERT(
        nsIClipboard::IsClipboardTypeSupported(aWhichClipboard));
    MOZ_DIAGNOSTIC_ASSERT(IsValidFlavor(aFlavor));
-@@ -885,6 +887,7 @@ static void AsyncGetDataFlavor(
-     nsBaseClipboard::GetNativeDataCallback&& aCallback,
-     mozilla::Maybe<mozilla::widget::WebCustomFormatMap>&& aWebCustomFormatMap =
-         mozilla::Nothing()) {
-+  if (mozilla::widget::StealthAsyncGetNativeHTML(GetSelectionAtom(aWhichClipboard), aFlavorStr, aCallback)) return;  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
-   // Web custom format map: build the nsIMutableArray of "web foo/bar"
-   // flavors from the map we (may have) been handed; fall back to a fresh
-   // fetch if we weren't.
-@@ -1068,6 +1071,7 @@ void nsClipboard::ClearTransferable(int32_t aWhichClipboard) {
+@@ -1068,6 +1070,7 @@ void nsClipboard::ClearTransferable(int32_t aWhichClipboard) {
  }
  
  static bool FlavorMatchesTarget(const nsACString& aFlavor, GdkAtom aTarget) {
@@ -47,7 +39,7 @@ index be98f12e02250b68f914793515e6bb61c9a0b1fc..5e5b5deff70d61b50a4d6d759477a500
    GUniquePtr<gchar> atom_name(gdk_atom_name(aTarget));
    if (!atom_name) {
      return false;
-@@ -1518,7 +1522,7 @@ void nsClipboard::SelectionGetEvent(GtkClipboard* aClipboard,
+@@ -1518,7 +1521,7 @@ void nsClipboard::SelectionGetEvent(GtkClipboard* aClipboard,
      nsAutoCString html;
      // Add the prefix so the encoding is correctly detected.
      html.AppendLiteral(kHTMLMarkupPrefix);

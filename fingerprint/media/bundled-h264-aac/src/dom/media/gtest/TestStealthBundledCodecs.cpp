@@ -15,6 +15,7 @@
 #include "gfxPlatform.h"
 #include "gtest/gtest.h"
 #include "mozilla/Base64.h"
+#include "mozilla/Preferences.h"
 #include "mozilla/ScopeExit.h"
 #include "mozilla/TaskQueue.h"
 #include "mozilla/gtest/WaitFor.h"
@@ -161,6 +162,68 @@ TEST(StealthBundledCodecs, FfvpxDecodesAnH264AnnexBFrame)
   VideoData* video = frames[0]->As<VideoData>();
   ASSERT_TRUE(video->mImage);
   EXPECT_EQ(video->mImage->GetSize(), gfx::IntSize(320, 240));
+}
+
+// The decoder's flush forgets the times it holds for the pictures the flush
+// drops (StealthPresentationTimes). The frame threads of this stream keep the
+// first picture inside the decoder, so its time is still held at the flush.
+TEST(StealthPresentationTimes, AFlushOfTheDecoderForgetsTheHeldTimes)
+{
+  gfxPlatform::GetPlatform();
+  const char* seed = "zoom.stealth.fpp.hw_seed";
+  const int32_t oldSeed = Preferences::GetInt(seed, 0);
+  Preferences::SetInt(seed, 1);
+  auto restoreSeed =
+      MakeScopeExit([&] { Preferences::SetInt(seed, oldSeed); });
+
+  ASSERT_TRUE(FFVPXRuntimeLinker::Init());
+  RefPtr<PlatformDecoderModule> ffvpx = FFVPXRuntimeLinker::CreateDecoder();
+  ASSERT_TRUE(ffvpx);
+
+  nsCString bytes;
+  ASSERT_TRUE(
+      NS_SUCCEEDED(Base64Decode(nsDependentCString(kH264Idr), bytes)));
+  auto idrAt = [&](int64_t aMicroseconds) {
+    RefPtr<MediaRawData> sample = MakeRefPtr<MediaRawData>(
+        reinterpret_cast<const uint8_t*>(bytes.get()), bytes.Length());
+    sample->mKeyframe = true;
+    sample->mTime = media::TimeUnit::FromMicroseconds(aMicroseconds);
+    sample->mTimecode = sample->mTime;
+    sample->mDuration = media::TimeUnit::FromMicroseconds(33333);
+    return sample;
+  };
+
+  VideoInfo info(320, 240);
+  info.mMimeType = "video/avc"_ns;
+  RefPtr<layers::ImageContainer> container =
+      MakeRefPtr<layers::ImageContainer>(
+          layers::ImageUsageType::VideoFrameContainer,
+          layers::ImageContainer::ASYNCHRONOUS);
+  RefPtr<MediaDataDecoder> decoder = CreateWith(
+      ffvpx,
+      CreateDecoderParams{info, container.get(),
+                          CreateDecoderParams::OptionSet{
+                              CreateDecoderParams::Option::KeepOriginalPts},
+                          CreateDecoderParams::WrapperSet{}});
+  ASSERT_TRUE(decoder);
+  auto shutdown =
+      MakeScopeExit([&] { WaitForResolve(decoder->Shutdown()); });
+  ASSERT_TRUE(WaitFor(decoder->Init()).isOk());
+
+  auto first = WaitFor(decoder->Decode(idrAt(100000)));
+  ASSERT_TRUE(first.isOk());
+  ASSERT_TRUE(first.inspect().IsEmpty())
+      << "the picture left before the flush: this proves nothing";
+  ASSERT_TRUE(WaitFor(decoder->Flush()).isOk());
+
+  auto second = WaitFor(decoder->Decode(idrAt(200000)));
+  ASSERT_TRUE(second.isOk());
+  MediaDataDecoder::DecodedData frames = second.unwrap();
+  auto drained = WaitFor(decoder->Drain());
+  ASSERT_TRUE(drained.isOk());
+  frames.AppendElements(drained.unwrap());
+  ASSERT_EQ(frames.Length(), 1u);
+  EXPECT_EQ(frames[0]->mTime.ToMicroseconds(), 200000);
 }
 
 TEST(StealthBundledCodecs, FfvpxDecodesAdtsAac)
