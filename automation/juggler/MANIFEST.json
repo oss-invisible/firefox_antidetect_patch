@@ -442,7 +442,7 @@
   "juggler/tests/the_bytes_reach_the_page_before_and_whatever_the_disk_does.test.mjs": "6e1bfaccc9ce20264769dd60d9df4b3d7ee4f14a6f0044f0d25d821aff306e58",
   "juggler/tests/the_client_gets_nothing_before_cert_storage_has_read_the_security_state.test.mjs": "f49acdf5e38bbd286a62b0b46a97bf218f2eaafb7ae32fa4272d541806600a03",
   "juggler/tests/the_context_list_matches_the_registry.test.mjs": "837a5dce7a041b71953ddea195f4a385b711f6c7f0ac51906111789b168acfc6",
-  "juggler/tests/the_contexts_of_a_window_are_completed_by_its_notification_not_replaced.test.mjs": "8988f78dafbb3ca688f221229a8c76aa00cf8f86db3e80730c9a7e24e8db9b34",
+  "juggler/tests/the_contexts_of_a_window_are_completed_by_its_notification_not_replaced.test.mjs": "261a0f0aff647dca0539da4498514b27dd74a5c7f476b45554493ae584635614",
   "juggler/tests/the_declared_minus_real_client_origin_is_zero_after_the_move_at_every_scale.test.mjs": "49a2c4b2e55431c0b80984aa043aba50bad8a5c3bcfb7176fcddf4071e6474d3",
   "juggler/tests/the_flag_of_each_proxy_info_comes_from_the_engines_answer.test.mjs": "5fafa557ea281ef2f59e6466c6cb7dedf73862462211876041d1445da8d1e589",
   "juggler/tests/the_flag_of_the_coherent_udp_has_a_bit_of_its_own.test.mjs": "9dee953a80b2a6183f667e16324a7728d9bb290757e27eed0452e0cab64aac6d",
