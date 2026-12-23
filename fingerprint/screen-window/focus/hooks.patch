@@ -1,3 +1,33 @@
+diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
+index 4d497b3a741bb2e57d9e160b3d37be8c6d6be6c3..6b11d4cd0e0fc6c2845352db6675f9c4337689c6 100644
+--- a/widget/gtk/nsWindow.cpp
++++ b/widget/gtk/nsWindow.cpp
+@@ -116,6 +116,8 @@
+ #endif
+ 
+ #include "StealthHostPointerGtk.h"  // STEALTH-HOOK(fingerprint/input/host-pointer)
++#include "StealthWindowFocusGtk.h"  // STEALTH-HOOK(fingerprint/screen-window/focus)
++
+ using namespace mozilla;
+ using namespace mozilla::gfx;
+ using namespace mozilla::layers;
+@@ -1356,6 +1358,7 @@ void nsWindow::SetFocus(Raise aRaise, mozilla::dom::CallerType aCallerType) {
+       }
+ #endif
+     }
++    if (StealthActivatesAtRaise(toplevelWindow, toplevelWindow->mIsShown)) toplevelWindow->RollupAllMenus(), toplevelWindow->DispatchActivateEvent();  // STEALTH-HOOK(fingerprint/screen-window/focus)
+     return;
+   }
+ 
+@@ -3224,7 +3227,7 @@ void nsWindow::OnContainerFocusOutEvent(GdkEventFocus* aEvent) {
+       return !sourceNode;
+     }();
+ 
+-    if (shouldRollupMenus) {
++    if (StealthRollupAtFocusOut(this, shouldRollupMenus)) {  // STEALTH-HOOK(fingerprint/screen-window/focus)
+       RollupAllMenus();
+     }
+ 
 diff --git a/xpfe/appshell/AppWindow.cpp b/xpfe/appshell/AppWindow.cpp
 index 30846e962723cc7103b22531fa72cae88db70a96..d6ec22e9f4d84d9a9b832a2fc971ef5bb3d4e980 100644
 --- a/xpfe/appshell/AppWindow.cpp
