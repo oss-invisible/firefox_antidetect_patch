@@ -2095,6 +2095,7 @@ def check(source: Path | None = None, tag: str | None = None, against_main: bool
     tree = exported_gtest_tree(source)       # with the source, the platform of each suite is exact: the moz.build files above a gtest directory are read too
     found = problems(closed_dirs, tree) if closed_dirs or tree is not None else problems()
     found += folders.problems(ROOT)       # series-02: every folder states its relation to Mozilla (tools/folders.py)
+    found += mirrors.unledgered(ROOT, series_folders())      # mirror-01: a copy of Mozilla's code that the ledger does not pin
     if against_main:      # the CLI does; it needs git and origin/main, problems() and the tests' fakes do not
         main_hook, main_removed = load_main_budgets()       # origin/main resolves from here on, or this stopped (fail-closed)
         found += folders.main_problems(ROOT)               # port-08: what is new against main (a backport's purpose, a defect's cost)

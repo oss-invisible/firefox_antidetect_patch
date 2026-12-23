@@ -293,3 +293,61 @@ def test_prebuild_runs_check_13_by_default():
     import inspect
     assert 14 in inspect.signature(pb.run).parameters["checks"].default
     assert pb.CHECK_NAMES[14]
+
+
+# ---------------------------------------------------------------------------------------------------- `through`, `to_close` and markers with no row
+TWO = """\
+bool Win::First() {
+  return a();
+}
+
+bool Win::Second() {
+  for (int i = 0; i < 3; ++i) {
+    if (b(i)) {
+      c(i);
+    }
+  }
+  return true;
+}
+"""
+
+
+def _row(mozilla):
+    return {"id": "two", "folder": "automation/input", "ours": {"file": OURS, "marker": "STEALTH-MIRROR(two)"}, "mozilla": {"file": MOZ, **mozilla},
+            "lines_at_tag": "0-0", "sha": "0" * 12}
+
+
+def test_through_ends_the_region_at_the_closing_brace_of_a_later_function():
+    rows = mirrors.accept(pb.MemTree({MOZ: TWO}), [_row({"function": "bool Win::First(", "from": None, "to": None, "through": "bool Win::Second("})])
+    assert rows[0]["lines_at_tag"] == "1-12"
+    changed = TWO.replace("return true;", "return false;")
+    assert mirrors.accept(pb.MemTree({MOZ: changed}), rows)[0]["sha"] != rows[0]["sha"]
+
+
+def test_to_close_ends_the_region_before_the_closing_brace_of_the_block_of_from():
+    rows = mirrors.accept(pb.MemTree({MOZ: TWO}), [_row({"function": "bool Win::Second(", "from": "for (int i = 0;", "to": None, "to_close": True})])
+    assert rows[0]["lines_at_tag"] == "6-9"
+
+
+def test_a_marker_with_no_row_is_red_in_a_source_file_and_in_a_hooks_patch(tmp_path):
+    series = _series(tmp_path)
+    src = series / "automation" / "input" / "src" / "widget"
+    src.mkdir(parents=True)
+    (src / "StealthRollup.cpp").write_text("// STEALTH-MIRROR(press): 7-13\n// STEALTH-MIRROR(lost)\n", encoding="utf-8")
+    (series / "automation" / "input" / "hooks.patch").write_text("+++ b/x.cpp\n+  // STEALTH-MIRROR(gone)\n   // STEALTH-MIRROR(of-mozilla-context)\n", encoding="utf-8")
+    found = mirrors.unledgered(series, ["automation/input"])
+    assert len(found) == 2
+    assert any("STEALTH-MIRROR(gone)" in f and "hooks.patch:2" in f for f in found)
+    assert any("STEALTH-MIRROR(lost)" in f and "StealthRollup.cpp:2" in f and mirrors.RULE in f for f in found)
+
+
+def test_check_reads_the_markers_of_the_series(monkeypatch, capsys):
+    import engine
+    monkeypatch.setattr(mirrors, "unledgered", lambda root, folders, rows=None: ["FAIL the marker has no row"])
+    assert engine.check() == 1
+    assert "FAIL the marker has no row" in capsys.readouterr().out
+
+
+def test_every_marker_of_the_series_has_a_row():
+    import engine
+    assert mirrors.unledgered(mirrors.ROOT, engine.series_folders()) == []
