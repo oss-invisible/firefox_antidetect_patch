@@ -33,6 +33,9 @@ const helper = new Helper();
 
 // The <input> types besides the text fields that hold a value a user sets by
 // typing or picking, and so take `setUserInput`.
+// The key values the text input processor keeps a state for (WidgetKeyboardEvent::GetModifierForKeyName).
+const MODIFIER_KEYS = new Set(['Alt', 'AltGraph', 'CapsLock', 'Control', 'Fn', 'FnLock', 'Meta', 'NumLock', 'OS',
+  'ScrollLock', 'Shift', 'Symbol', 'SymbolLock']);
 const kUserValueTypes = new Set(['number', 'date', 'time', 'datetime-local', 'month', 'week', 'color', 'range']);
 
 class WorkerData {
@@ -931,7 +934,7 @@ export class PageAgent {
     return this._inputGateOfPage;
   }
 
-  async _dispatchKeyEvent({type, keyCode, code, key, repeat, location, text, latency, stroke, at}) {
+  async _dispatchKeyEvent({type, keyCode, code, key, repeat, location, text, latency, stroke, at, behind}) {
     // Stealthfox [B299]: the event is delivered at once and is BORN `latency`
     // ms in the past, as an input event is born in the system before a
     // page's handler runs: the page reads a `timeStamp` that many ms below
@@ -990,8 +993,13 @@ export class PageAgent {
         if (text)
           throw new Error(`keyup does not support text option`);
         const flags = 0;
-        tip.setNextKeyLatency(born, pageId);
-        tip.keyup(keyEvent, flags);
+        if (!behind) {
+          tip.setNextKeyLatency(born, pageId);
+          tip.keyup(keyEvent, flags);
+        } else if (MODIFIER_KEYS.has(key)) {
+          // The page is no longer in front: its processor lets the modifier go, and no event is made.
+          tip.keyup(keyEvent, tip.KEY_DONT_DISPATCH_MODIFIER_KEY_EVENT);
+        }
       } else {
         throw new Error(`Unknown type ${type}`);
       }

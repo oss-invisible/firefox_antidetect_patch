@@ -244,6 +244,8 @@ export class PageHandler {
     // `_adoptDragSessionIfStarted` for why that distinction is the whole bug.
     this._dragGestureWatcher = null;
     this._lastMousePosition = { x: 0, y: 0 };
+    // By physical key, the root that took its keydown (see Page.dispatchKeyEvent).
+    this._keyRoots = new Map();
 
     // Frames the client has been told of. Never emptied, so an event that comes late for a frame that is
     // gone is still delivered, as it always was.
@@ -1612,9 +1614,28 @@ export class PageHandler {
     // Inside activateAndRun: the window is focused and the tab chosen, so the focused context is read after the
     // activation. The root is decided once, before the key's own latency, as the key is already on its way to the
     // frame that had the focus when it was sent.
-    return await this._pageTarget.activateAndRun(() =>
-      this._contentChannel.sendTo(this._focusedRootId(), 'page', 'dispatchKeyEvent',
-          {type, keyCode, code, key, repeat, location, text, latency, stroke, at}));
+    // A release brings nothing to the front.
+    const release = type === 'keyup';
+    return await this._pageTarget.activateAndRun(() => {
+      if (release && !this._pageTarget.isInFront())
+        return this._releaseBehind(code, {type, keyCode, code, key, repeat, location, text, latency, stroke, at});
+      return this._contentChannel.sendTo(this._focusedRootId(), 'page', 'dispatchKeyEvent',
+          this._heldKey(code, {type, keyCode, code, key, repeat, location, text, latency, stroke, at}));
+    }, {activate: !release});
+  }
+
+  /** The root a key went down in is where its release goes when the page is no longer in front. */
+  _heldKey(code, event) {
+    if (event.type !== 'keyup')
+      this._keyRoots.set(code, this._focusedRootId());
+    return event;
+  }
+
+  // The key is let go while the page is no longer in front (its keydown put a popup there): the process that took
+  // the keydown lets the key go with no event, as a release of the platform reaches only what is in front.
+  _releaseBehind(code, event) {
+    return this._contentChannel.sendTo(this._keyRoots.get(code) ?? this._focusedRootId(), 'page', 'dispatchKeyEvent',
+        {...event, behind: true});
   }
 
   /**
@@ -2374,6 +2395,9 @@ export class PageHandler {
     // We must switch to proper tab in the tabbed browser so that
     // 1. Event is dispatched to a proper renderer.
     // 2. We receive an ack from the renderer for the dispatched event.
+    // A release, and a move with a button held, go on with a gesture: they bring nothing to the front. The held button
+    // keeps the mouse on the window it was pressed in, so they are still sent to it.
+    const activate = type !== 'mouseup' && !(type === 'mousemove' && buttons);
     const activated = this._pageTarget.activateAndRun(async () => {
       // The popups of the browser window are not closed here. The door (jugglerSendMouseEvent) runs the decision of
       // the platform's own rollup for a press (nsWindow::DealWithPopups): a press outside the open popup closes it
@@ -2553,7 +2577,7 @@ export class PageHandler {
         }
         return;
       }
-    }, { muteNotificationsPopup: true });
+    }, { muteNotificationsPopup: true, activate });
     // However the press's turn of the activation ended (a return, an error), its release is not left waiting for it.
     if (type === 'mousedown')
       activated.then(() => this._endPress(press), () => this._endPress(press));

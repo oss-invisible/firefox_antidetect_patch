@@ -1093,14 +1093,23 @@ export class PageTarget {
     this._registry.emit(TargetRegistry.Events.TargetCreated, this);
   }
 
-  async activateAndRun(callback = () => {}, { muteNotificationsPopup = false } = {}) {
+  // Whether a person looking at the screen has this page in front: a key let go reaches that page alone.
+  isInFront() {
+    const tabBrowser = this._tab.linkedBrowser.documentGlobal.gBrowser;
+    return Services.focus.activeWindow === this._window && tabBrowser.selectedTab === this._tab;
+  }
+
+  // `activate`: only the start of a gesture brings the page to the front. What goes on with it (a release, a move with
+  // a button held) takes its turn here and leaves in front what is there: a popup the press opened stays on top.
+  async activateAndRun(callback = () => {}, { muteNotificationsPopup = false, activate = true } = {}) {
     const ownerWindow = this._tab.linkedBrowser.documentGlobal;
     const tabBrowser = ownerWindow.gBrowser;
     // Serialize all tab-switching commands per tabbed browser
     // to disallow concurrent tab switching.
     const result = globalTabAndWindowActivationChain.then(async () => {
-      this._window.focus();
-      if (tabBrowser.selectedTab !== this._tab) {
+      if (activate)
+        this._window.focus();
+      if (activate && tabBrowser.selectedTab !== this._tab) {
         const promise = helper.awaitEvent(ownerWindow, 'TabSwitchDone');
         tabBrowser.selectedTab = this._tab;
         await promise;
