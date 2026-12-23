@@ -1699,11 +1699,8 @@
    "folder": "fingerprint/fonts/bundle",
    "file": "gfx/thebes/gfxDWriteFontList.h",
    "hunk": 2,
-   "churn": 2,
-   "which": [
-    "157",
-    "158"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/fonts/bundle|gfx/thebes/gfxDWriteFontList.h|class gfxDWriteFontList final : public gfxPlatformFontList {|cdade3cb98a1",
@@ -1832,13 +1829,12 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxDWriteFontList.cpp||215686c60430",
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxDWriteFontList.cpp||adf8c48f64f9",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxDWriteFontList.cpp",
    "hunk": 1,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "152",
     "154"
    ]
   },
@@ -7092,14 +7088,13 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/base/TRRLoadInfo.cpp||a133e02b5273",
+   "key": "H|network/doh|netwerk/base/TRRLoadInfo.cpp||44fba819f697",
    "folder": "network/doh",
    "file": "netwerk/base/TRRLoadInfo.cpp",
    "hunk": 1,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "154",
-    "158"
+    "154"
    ]
   },
   {
@@ -8320,11 +8315,8 @@
    "folder": "network/proxy-udp",
    "file": "netwerk/base/nsUDPSocket.h",
    "hunk": 1,
-   "churn": 2,
-   "which": [
-    "152",
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/proxy-udp|netwerk/dns/TRRServiceBase.cpp||d9f74c5eac5f",
@@ -8527,15 +8519,12 @@
    ]
   },
   {
-   "key": "H|network/proxy-udp|netwerk/protocol/http/HttpBaseChannel.cpp||ab5301840334",
+   "key": "H|network/proxy-udp|netwerk/protocol/http/HttpBaseChannel.cpp|using mozilla::dom::RequestMode;|ab5301840334",
    "folder": "network/proxy-udp",
    "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
    "hunk": 1,
-   "churn": 2,
-   "which": [
-    "152",
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/proxy-udp|netwerk/protocol/http/HttpBaseChannel.cpp|void HttpBaseChannel::DoDiagnosticAssertWhenOnStopNotCalledOnDestroy() {}|b4e78a268c86",
@@ -8619,7 +8608,7 @@
    ]
   },
   {
-   "key": "H|network/proxy-udp|netwerk/socket/nsSOCKSIOLayer.cpp|nsresult nsSOCKSIOLayerAddToSocket(int32_t family, const char* host,|374ee4c5183d",
+   "key": "H|network/proxy-udp|netwerk/socket/nsSOCKSIOLayer.cpp|nsresult nsSOCKSIOLayerAddToSocket(int32_t family, const char* host,|724e04471384",
    "folder": "network/proxy-udp",
    "file": "netwerk/socket/nsSOCKSIOLayer.cpp",
    "hunk": 2,
@@ -9049,16 +9038,12 @@
    "which": []
   },
   {
-   "key": "H|platform/hidden-desktop|dom/media/webrtc/moz.build|EXPORTS.mozilla.media.webrtc += [|c6b19ea4a6ff",
+   "key": "H|platform/hidden-desktop|dom/media/webrtc/moz.build|SOURCES += [|06f15ff2ece2",
    "folder": "platform/hidden-desktop",
    "file": "dom/media/webrtc/moz.build",
    "hunk": 1,
-   "churn": 3,
-   "which": [
-    "152",
-    "153",
-    "158"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|platform/hidden-desktop|third_party/libwebrtc/modules/desktop_capture/cropping_window_capturer_win.cc||a1e51ff87cfb",
@@ -9360,10 +9345,9 @@
    "folder": "platform/webrender-memory",
    "file": "gfx/wr/webrender/src/render_backend.rs",
    "hunk": 2,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "155",
-    "159"
+    "155"
    ]
   },
   {
@@ -9371,10 +9355,9 @@
    "folder": "platform/webrender-memory",
    "file": "gfx/wr/webrender/src/render_backend.rs",
    "hunk": 3,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "155",
-    "159"
+    "155"
    ]
   },
   {
