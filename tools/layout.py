@@ -131,6 +131,7 @@ FEATURES = {
     "media-codecs-declared": "fingerprint/media/decode-declaration",
     "media-enumeration": "fingerprint/media/enumeration",
     "speech-voices-declared": "fingerprint/media/speech-voices",
+    "media-presentation-times": "fingerprint/media/presentation-times",
     # fingerprint: the text engine of every OS (phase 4)
     "idwr-text-engine": "fingerprint/fonts/idwr",
     # fingerprint: webgpu
