@@ -27,11 +27,14 @@
 #include "Units.h"
 #include "mozilla/DimensionRequest.h"
 #include "mozilla/Maybe.h"
+#include "mozilla/Services.h"
 #include "mozilla/dom/BrowserParent.h"
 #include "mozilla/dom/BrowsingContext.h"
 #include "mozilla/dom/CanonicalBrowsingContext.h"
 #include "nsCOMPtr.h"
+#include "nsIObserverService.h"
 #include "nsIWidget.h"
+#include "nsString.h"
 
 namespace mozilla::dom {
 
@@ -168,6 +171,19 @@ struct StealthWindowOrigin {
     return aValue ? Some(LayoutDeviceIntCoord(*aValue)) : Nothing();
   }
 
+  // A page that resizes its popup takes the size back from the client: a
+  // viewport the client pinned would keep the inner size while the window
+  // changed, which no window does. Juggler hears it before the resize goes on.
+  static void TellResizedByPage(BrowserParent* aTop) {
+    nsCOMPtr<nsIObserverService> observers = services::GetObserverService();
+    if (observers && aTop->mBrowsingContext) {
+      nsAutoString browserId;
+      browserId.AppendInt(aTop->mBrowsingContext->BrowserId());
+      observers->NotifyObservers(nullptr, "stealth-popup-resized-by-page",
+                                 browserId.get());
+    }
+  }
+
   // Send the declared DimensionInfo again, to the tab and to its
   // out-of-process frames. BrowserParent::UpdateDimensions only sends when a
   // REAL input changed; a declared position changes none of them.
@@ -208,6 +224,7 @@ struct StealthWindowOrigin {
           gfx::StealthDeclaredPopup popup = top->mBrowsingContext->StealthPopup();
           popup.mOuterSize = Some(resized);
           top->mBrowsingContext->StealthPopup() = popup;
+          TellResizedByPage(top);
           Resend(top);
         }
       }
@@ -236,6 +253,7 @@ struct StealthWindowOrigin {
           gfx::StealthRequestedOuterSize(asked, declared->mRect.Size());
       if (resized != declared->mRect.Size()) {
         popup.mOuterSize = Some(resized);
+        TellResizedByPage(top);
         changed = true;
       }
       if (changed) {

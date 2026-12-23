@@ -1135,6 +1135,8 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.intersection, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.stock_twin.bodies, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.bodies, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.stock_twin.worker_canvas, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.stock_twin.worker_canvas, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # EVERY e2e TEST OF THE WRAPPER on the candidate's binary (the wrapper's e2e.yml runs them on the published engine; these rows are the same tests
           # on the engine under test, so that the candidate is judged by what the published one is). The files of a row are the wrapper's list
           # (ci/required-suites.json, rows wrapper.e2e.suite.*), run by scripts/ci_suite_run.py in the two passes of scripts/run_e2e.py. Six parts on each

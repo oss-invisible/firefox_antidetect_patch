@@ -23,6 +23,7 @@
  "dom/canvas/WebGLContextState.cpp|fingerprint/webgl/multisample": 1,
  "dom/canvas/WebGLContextValidate.cpp|fingerprint/webgl/parameters": 4,
  "dom/canvas/WebGLShaderValidator.cpp|fingerprint/webgl/shader-language": 2,
+ "dom/events/GlobalKeyListener.cpp|fingerprint/input/edit-commands": 1,
  "dom/file/BlobSet.cpp|fingerprint/js-surface/line-endings": 1,
  "dom/html/HTMLCanvasElement.cpp|fingerprint/canvas/noise-projection": 2,
  "dom/interfaces/base/nsIDOMWindowUtils.idl|fingerprint/input/event-birth": 1,

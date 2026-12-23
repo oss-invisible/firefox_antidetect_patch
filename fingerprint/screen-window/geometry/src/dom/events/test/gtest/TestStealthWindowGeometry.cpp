@@ -1350,7 +1350,9 @@ TEST(StealthWindowGeometry, PopupOuterSizeIsAtLeast100AndAtMostTheWorkArea)
 TEST(StealthWindowGeometry, ADeclaredPopupOuterSizeIsWhatTheWindowAnswers)
 {
   const RetailScale& r = kRetail[3];  // scale 2
-  gfx::StealthDeclaredWindowState state = Sized(LayoutDeviceIntSize(1000, 800));
+  // The client area retail has in this outer size, 1000x799: a window is never
+  // smaller than its client area plus its frame.
+  gfx::StealthDeclaredWindowState state = Sized(r.mInner);
   state.mPopup = true;
   state.mPopupPosition = Some(LayoutDeviceIntPoint(4, 4));
   state.mPopupOuter = Some(LayoutDeviceIntSize(1026, 952));

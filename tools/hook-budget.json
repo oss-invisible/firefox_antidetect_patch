@@ -89,6 +89,7 @@
  "dom/chrome-webidl/BrowsingContext.webidl|fingerprint/screen-window/geometry": 4,
  "dom/events/EventStateManager.cpp|automation/input": 4,
  "dom/events/EventStateManager.h|automation/input": 1,
+ "dom/events/GlobalKeyListener.cpp|fingerprint/input/edit-commands": 1,
  "dom/events/moz.build|fingerprint/input/edit-commands": 2,
  "dom/events/test/gtest/moz.build|fingerprint/screen-window/geometry": 1,
  "dom/events/test/gtest/moz.build|fingerprint/screen-window/popup-position": 1,

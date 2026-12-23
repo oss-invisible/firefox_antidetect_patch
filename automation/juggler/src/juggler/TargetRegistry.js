@@ -1052,6 +1052,8 @@ export class PageTarget {
     this._browserId = this._linkedBrowser.browsingContext.browserId;
     this._browserContext = browserContext;
     this._viewportSize = undefined;
+    // The page resized its popup after the last viewport of the client.
+    this._resizedByPage = false;
     // A window.open popup of a page, not a tab (isPopupWindow).
     this._isPopup = isPopup;
     // { screencastId } while a screencast is running on this page, undefined
@@ -1096,6 +1098,7 @@ export class PageTarget {
     };
     this._eventListeners = [
       helper.addObserver(this._updateModalDialogs.bind(this), 'common-dialog-loaded'),
+      helper.addObserver(this._onPopupResizedByPage.bind(this), 'stealth-popup-resized-by-page'),
       helper.addProgressListener(tab.linkedBrowser, navigationListener, Ci.nsIWebProgress.NOTIFY_LOCATION),
       helper.addEventListener(this._linkedBrowser, 'DOMModalDialogClosed', event => this._updateModalDialogs()),
       // The chrome window's "fullscreen" event, on entering and on leaving
@@ -1355,8 +1358,9 @@ export class PageTarget {
     // The "default size" (1) is only respected when the page is opened.
     // Otherwise, explicitly set page viewport prevales over browser context
     // default viewport.
-    const viewportSize = pinnedViewportSize(this._window.fullScreen, this._viewportSize, this._browserContext.defaultViewportSize,
-        this._isPopup && this._browserContext.defaultViewportIsDeclared);
+    const viewportSize = this._resizedByPage ? undefined :
+        pinnedViewportSize(this._window.fullScreen, this._viewportSize, this._browserContext.defaultViewportSize,
+            this._isPopup && this._browserContext.defaultViewportIsDeclared);
     if (viewportSize) {
       const {width, height} = viewportSize;
       this._linkedBrowser.style.setProperty('width', width + 'px');
@@ -1384,17 +1388,30 @@ export class PageTarget {
       if (stealthW > 0)
         this._moveOntoDeclaredOrigin();
     } else {
-      this._linkedBrowser.style.removeProperty('width');
-      this._linkedBrowser.style.removeProperty('height');
-      this._linkedBrowser.style.removeProperty('box-sizing');
-      this._linkedBrowser.closest('.browserStack').style.removeProperty('overflow');
-      this._linkedBrowser.closest('.browserStack').style.removeProperty('contain');
-      this._linkedBrowser.closest('.browserStack').style.removeProperty('scrollbar-width');
-      this._linkedBrowser.browsingContext.inRDMPane = false;
+      this._releaseViewport();
 
       const actualSize = this._linkedBrowser.getBoundingClientRect();
       await this._awaitContentSize(actualSize.width, actualSize.height);
     }
+  }
+
+  _releaseViewport() {
+    this._linkedBrowser.style.removeProperty('width');
+    this._linkedBrowser.style.removeProperty('height');
+    this._linkedBrowser.style.removeProperty('box-sizing');
+    this._linkedBrowser.closest('.browserStack').style.removeProperty('overflow');
+    this._linkedBrowser.closest('.browserStack').style.removeProperty('contain');
+    this._linkedBrowser.closest('.browserStack').style.removeProperty('scrollbar-width');
+    this._linkedBrowser.browsingContext.inRDMPane = false;
+  }
+
+  // The page resized its popup (StealthWindowOrigin.h says it before the window is resized): the content follows
+  // the window again, as on a machine nobody drives, until the client sets a viewport.
+  _onPopupResizedByPage(subject, topic, browserId) {
+    if (browserId !== String(this._browserId))
+      return;
+    this._resizedByPage = true;
+    this._releaseViewport();
   }
 
   // The declared screen is on and the viewport has been set: d is read now, after the
@@ -1462,6 +1479,7 @@ export class PageTarget {
 
   async setViewportSize(viewportSize) {
     this._viewportSize = viewportSize;
+    this._resizedByPage = false;
     await this.updateViewportSize();
   }
 
@@ -2123,7 +2141,10 @@ class BrowserContext {
     this.defaultViewportSize = viewport ? viewport.viewportSize : undefined;
     this.defaultViewportIsDeclared = !!(viewport && viewport.isDeclaredDefault);
     this.deviceScaleFactor = viewport ? viewport.deviceScaleFactor : undefined;
-    await Promise.all(Array.from(this.pages).map(page => page.updateViewportSize()));
+    await Promise.all(Array.from(this.pages).map(page => {
+      page._resizedByPage = false;
+      return page.updateViewportSize();
+    }));
   }
 
   async setInitScripts(scripts) {

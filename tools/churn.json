@@ -2602,6 +2602,14 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/input/edit-commands|dom/events/GlobalKeyListener.cpp|GlobalKeyListener::WalkHandlersResult GlobalKeyListener::WalkHandlersAndExecute(|f4d1c7bb13ad",
+   "folder": "fingerprint/input/edit-commands",
+   "file": "dom/events/GlobalKeyListener.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/input/edit-commands|dom/events/moz.build|UNIFIED_SOURCES += [|f4c2391d282e",
    "folder": "fingerprint/input/edit-commands",
    "file": "dom/events/moz.build",
