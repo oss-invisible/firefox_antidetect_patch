@@ -14,6 +14,7 @@
  "dom/base/nsGlobalWindowOuter.cpp|fingerprint/locale-time/session-declaration": 2,
  "dom/canvas/CanvasRenderingContext2D.cpp|fingerprint/canvas/text-metrics": 2,
  "dom/canvas/ClientWebGLContext.cpp|fingerprint/canvas/noise-projection": 2,
+ "dom/canvas/ClientWebGLContext.cpp|fingerprint/webgl/parameters": 1,
  "dom/canvas/OffscreenCanvas.cpp|fingerprint/canvas/noise-projection": 1,
  "dom/canvas/OffscreenCanvasDisplayHelper.cpp|fingerprint/canvas/noise-projection": 2,
  "dom/canvas/WebGLContext.cpp|fingerprint/webgl/shader-language": 1,

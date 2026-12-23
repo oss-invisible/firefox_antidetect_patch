@@ -512,6 +512,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthWebGLLimits",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthWebGLParams",
   "windows_only": false,
   "linux_only": false
