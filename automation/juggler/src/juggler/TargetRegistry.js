@@ -1103,6 +1103,11 @@ export class PageTarget {
     return Services.focus.activeWindow === this._window && tabBrowser.selectedTab === this._tab;
   }
 
+  // The page of the client that a person has in front; null when what is in front is none of them.
+  pageInFront() {
+    return [...this._registry._browserToTarget.values()].find(target => target.isInFront()) ?? null;
+  }
+
   // Every command brings its page to the front, except one that goes on with a gesture (`goesOn`: a release, a move
   // with a button held) when the client has brought no other page to the front since it brought this one: what is in
   // front then, the gesture put there (a popup the press opened), and it stays on top. When the client has, the page

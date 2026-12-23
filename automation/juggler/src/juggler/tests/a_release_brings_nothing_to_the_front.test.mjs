@@ -42,17 +42,18 @@ function client() {
   const world = {sent: [], mouse: [], focusCalls: 0};
   const Services = {focus: {get activeWindow() { return world.front; }}};
   const helper = {awaitEvent: async () => {}};
-  const activation = ['isInFront()', 'async activateAndRun(']
+  const activation = ['isInFront()', 'pageInFront()', 'async activateAndRun(']
       .filter(head => registry.includes('\n  ' + head)).map(head => methodText(registry, head)).join(',\n');
   const newTarget = new Function('Services', 'helper',
       'let lastPageActivatedByClient = null;\nlet globalTabAndWindowActivationChain = Promise.resolve();\n' +
       'return () => ({\n' + activation + '\n});')(Services, helper);
-  const methods = ["async ['Page.dispatchKeyEvent'](", '_releaseBehind(', '_heldKey(', 'async _dispatchMouseEvent(']
+  const methods = ["async ['Page.dispatchKeyEvent'](", 'async _releaseBehind(', '_heldKey(', 'async _dispatchMouseEvent(']
       .filter(head => handler.includes('\n  ' + head)).map(head => methodText(handler, head)).join(',\n');
   const newHandler = new Function('_stealthfoxHumanize', 'EventWatcher',
       'return () => ({\n' + methods + '\n});')({enabled: () => false}, class {});
 
   world.popup = {};
+  const registryOfPages = {_browserToTarget: new Map()};
   world.window = () => {
     const window = {focus: () => { world.focusCalls++; world.front = window; }};
     window.gBrowser = {selectedTab: null};
@@ -66,6 +67,8 @@ function client() {
     const target = newTarget();
     target._tab = tab;
     target._window = window;
+    target._registry = registryOfPages;
+    registryOfPages._browserToTarget.set(tab.linkedBrowser, target);
     const object = newHandler();
     object._isDragging = false;
     object._keyRoots = new Map();
@@ -73,6 +76,7 @@ function client() {
     object._passInputGate = async () => {};
     object._focusedRootId = () => world.focusedRoot ?? name;
     object._contentChannel = {sendTo: async (root, namespace, method, event) => { world.sent.push({page: name, root, event}); }};
+    target.channel = () => object._contentChannel;
     object._holdReleaseForItsPress = async () => {};
     object._pagePixels = async () => ({browser: name, contains: () => true, inBrowser: (x, y) => ({x, y})});
     object._watchRollupOfPress = () => {};
@@ -134,6 +138,23 @@ test('a keydown brings the page to the front, and its release in front is delive
   await a.key('keyup');
   assert.ok(!w.sent[1].event.behind);
 });
+
+for (const popup of ['a popup in a tab', 'a popup window']) {
+  test(`the release behind ${popup} is delivered to it, with no keydown before it`, async () => {
+    const w = client();
+    const a = w.page('a');
+    w.focusedRoot = 10;
+    await a.key('keydown', 'Shift');
+    w.page('popup', popup === 'a popup in a tab' ? a.window : undefined);   // the page opened it: not the client
+    w.focusedRoot = 99;
+    await a.key('keyup', 'Shift');
+    assert.deepEqual(w.sent.map(s => [s.page, s.root, s.event.type, !!s.event.behind]), [
+      ['a', 10, 'keydown', false],
+      ['a', 10, 'keyup', true],
+      ['popup', 99, 'keyup', false],
+    ]);
+  });
+}
 
 for (const place of ['two windows', 'two tabs of one window']) {
   const two = () => {

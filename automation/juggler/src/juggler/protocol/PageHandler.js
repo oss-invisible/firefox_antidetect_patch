@@ -1631,11 +1631,21 @@ export class PageHandler {
     return event;
   }
 
-  // The key is let go while the page is no longer in front (its keydown put a popup there): the process that took
-  // the keydown lets the key go with no event, as a release of the platform reaches only what is in front.
-  _releaseBehind(code, event) {
-    return this._contentChannel.sendTo(this._keyRoots.get(code) ?? this._focusedRootId(), 'page', 'dispatchKeyEvent',
+  // The key is let go while the page is no longer in front (its keydown put a popup there). The platform gives a
+  // release to what is in front at that moment: the page in front gets the keyup, with no keydown before it (retail
+  // Firefox on Windows: the popup of window.open gets it once it has the focus). The process that took the keydown
+  // lets the key go with no event.
+  async _releaseBehind(code, event) {
+    await this._contentChannel.sendTo(this._keyRoots.get(code) ?? this._focusedRootId(), 'page', 'dispatchKeyEvent',
         {...event, behind: true});
+    const front = this._pageTarget.pageInFront();
+    if (!front)
+      return;
+    const {type, keyCode, key, repeat, location, latency} = event;
+    const channel = front.channel();
+    // A page that closes meanwhile receives nothing, and the release has not failed.
+    await channel.sendTo(this._focusedRootId(front, channel), 'page', 'dispatchKeyEvent',
+        {type, keyCode, code, key, repeat, location, latency}).catch(() => {});
   }
 
   /**
@@ -1648,12 +1658,12 @@ export class PageHandler {
    * The context is read at every key and not kept: an iframe that changes process with the focus in it keeps
    * its context and gets a new root.
    */
-  _focusedRootId() {
-    const main = this._contentChannel.mainRootId();
+  _focusedRootId(page = this._pageTarget, channel = this._contentChannel) {
+    const main = channel.mainRootId();
     const focused = Services.focus.focusedContentBrowsingContext;
-    if (!focused || focused.top !== this._pageTarget.linkedBrowser().browsingContext)
+    if (!focused || focused.top !== page.linkedBrowser().browsingContext)
       return main;
-    return this._contentChannel.frameRootOf(focused) ?? main;
+    return channel.frameRootOf(focused) ?? main;
   }
 
   /**
