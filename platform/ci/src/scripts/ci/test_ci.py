@@ -86,7 +86,8 @@ def expected(leg, cache):
     lines += fake_pgo(leg, "pgo")
     lines += ['export CFLAGS="${CFLAGS:+$CFLAGS }-Wno-backend-plugin"',
               'export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-Wno-backend-plugin"']
-    lines += {"linux-x86_64": ["ac_add_options --host=x86_64-unknown-linux-gnu"],
+    lines += {"linux-x86_64": ["ac_add_options --host=x86_64-unknown-linux-gnu",
+                               "export MOZ_STDCXX_COMPAT=1"],
               "win-x86_64": ["ac_add_options --target=x86_64-pc-windows-msvc",
                              "ac_add_options --host=x86_64-unknown-linux-gnu",
                              "ac_add_options --with-redist"]}[leg]
@@ -837,6 +838,7 @@ def main() -> int:
     import test_published_gate_workflow
     import test_main_pins
     import test_round_set
+    import test_linux_stdcxx
     def safe(module, brings):
         """A module whose cases() raises does not take this file down with a traceback and no junit: it brings one errored case, red, and the others run."""
         try:
@@ -876,7 +878,8 @@ def main() -> int:
              "test_published_gate_workflow": safe("test_published_gate_workflow", test_published_gate_workflow.cases),
              "test_main_pins": safe("test_main_pins", test_main_pins.cases),
              "test_round_set": safe("test_round_set", test_round_set.cases),
-             "test_git_network": safe("test_git_network", test_git_network.cases)}
+             "test_git_network": safe("test_git_network", test_git_network.cases),
+             "test_linux_stdcxx": safe("test_linux_stdcxx", test_linux_stdcxx.cases)}
     for module, found in parts.items():
         cases += found
         entries += [(module, case) for case in found]

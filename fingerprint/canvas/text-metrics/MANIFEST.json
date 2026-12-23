@@ -5,11 +5,9 @@
   "dom/canvas/nsICanvasRenderingContextInternal.h"
  ],
  "added": {
-  "dom/canvas/StealthCanvasTextMetrics.h": "100644",
   "dom/canvas/gtest/TestStealthCanvasPageSnapshot.cpp": "100644"
  },
  "sha256": {
-  "dom/canvas/StealthCanvasTextMetrics.h": "c11e7b321864d66d94a6fcebb31d90d7c9c17822dd24e8b0831f2d9636c439e8",
   "dom/canvas/gtest/TestStealthCanvasPageSnapshot.cpp": "e4175519c47d0259ee140b58d852ab056e63b517778fbafdfb3a82e9fbf1aa33"
  },
  "inventory": [
@@ -18,9 +16,9 @@
    "category": "spoof",
    "feature": "canvas-2d-text-metrics",
    "prefs": [],
-   "added": 5,
+   "added": 2,
    "removed": 2,
-   "hunks": 4,
+   "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "movable",
    "anchor": "CanvasRenderingContext2D::DrawOrMeasureText (TextMetrics return); also CreatePattern (2 hunks) and a comment-only block near GetImageBuffer",

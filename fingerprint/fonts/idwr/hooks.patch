@@ -40,7 +40,7 @@ index e2ee91daa8a5c5a3468115a377e6e0f4cbd78859..17f989b59cb2f4d56873f0ee6bc8fd06
  
  /* static */
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
-index a181b9137d830c563e5616a62001e16609462c01..f1aea99ef03b1642655fb1c8c59ad30a67d427b2 100644
+index 8ba60ae52a84acfa009e4059f10e3c742f8ce3c5..fcc11de2376e60b9f5c629e6705f948acfc04664 100644
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
 @@ -10389,7 +10389,7 @@

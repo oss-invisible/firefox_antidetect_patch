@@ -197,7 +197,7 @@ test('J2: a browser proxy, a context with an http proxy whose exit has no IPv6, 
   deriveRoad(browser, browser.road, [{ userContextId: 7, proxy: httpOnly }, ...GoneContexts.entries()], prefs);
   assert.equal(roadsOf(prefs),
       '*=socks5,name,address,v4,v6:2001:db8::1,udp;7=http,name,address,v4;9=socks4,name,v4,v6:2001:db8::1');
-  assert.equal(prefs.user.get('network.trr.exclude-etc-hosts'), false);
+  assert.equal(prefs.user.has('network.trr.exclude-etc-hosts'), false);
   assert.equal(prefs.user.get('network.trr.excluded-domains'), 'ctx.example,gw.example,old.example');
   assert.equal(prefs.log.at(-1)[1], ROADS, 'roads is written last when a proxy is present');
 });
@@ -257,7 +257,7 @@ test('J2: with no proxy the roads pref goes first and the rest is cleared after 
   deriveRoad(browser, browser.road, [], prefs);
   prefs.log.length = 0;
   deriveRoad(null, road(), [], prefs);
-  assert.deepEqual(prefs.log.map(entry => entry[1]), [ROADS, 'network.trr.exclude-etc-hosts', 'network.trr.excluded-domains']);
+  assert.deepEqual(prefs.log.map(entry => entry[1]), [ROADS, 'network.trr.excluded-domains']);
 });
 
 test('J2: nothing known, no entry: the pref has no user value; and the same state writes nothing', () => {
