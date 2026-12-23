@@ -97,10 +97,19 @@ void ExpectTheDeclaredLatency(bool aNoStreamCanBeOpened)
   }
   // The fallback driver ends its own thread. If the driver is shut down while
   // it still runs, the thread never ends and the process waits for it for ever
-  // at the exit.
-  while (driver->OnFallback()) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
+  // at the exit. Nothing tells the main thread when it ended, so the reads wait
+  // on a thread of their own.
+  bool ended = false;
+  MOZ_ALWAYS_SUCCEEDS(
+      NS_DispatchBackgroundTask(NS_NewRunnableFunction(__func__, [&] {
+        MOZ_RELEASE_ASSERT(!NS_IsMainThread());
+        while (driver->OnFallback()) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        MOZ_ALWAYS_SUCCEEDS(NS_DispatchToMainThread(
+            NS_NewRunnableFunction(__func__, [&] { ended = true; })));
+      })));
+  SpinEventLoopUntil("StealthAudioOutput fallback ends"_ns, [&] { return ended; });
   MOZ_KnownLive(driver)->Shutdown();
   Preferences::ClearUser(kPref);
 }
