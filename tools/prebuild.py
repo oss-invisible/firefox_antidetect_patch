@@ -43,7 +43,8 @@ renamed body that is allowed).
     13 HOST ENV READ    a read of the process environment (`std::env::var`, `std::env::var_os`, `.with_env(`, `from_env(`, `getenv(`,
                         `PR_GetEnv(`) in gfx/wgpu_bindings/src/*.rs or under dom/webgpu of the head, in a file of Mozilla's (a file of
                         ours, Stealth* or stealth_*, is where the engine decides what the read answers); a line that calls a
-                        Stealth-named function or carries a STEALTH-HOOK marker is not a read
+                        Stealth-named function or carries a STEALTH-HOOK marker is not a read; neither is a read of a `WGPU_*` variable
+                        (`.with_env(`, `env::var_os("WGPU_..."`): the core takes that family out of the engine's environment at launch
     14 MIRRORS          a region of Mozilla's code that a file of ours copies on purpose (tools/mirror-ledger.json) changed at the tag (its sha), moved
                         (the lines our STEALTH-MIRROR comment cites), lost its function or an anchor, or our marker is gone from the head
     15 NICER CONFIG     a unit of ours (outside dom/media/webrtc/transport/third_party/) that includes a header of nICEr without
@@ -2221,6 +2222,10 @@ ENV_READ_FILES = (("gfx/wgpu_bindings/src/", False), ("dom/webgpu/", True))     
 ENV_READ = re.compile(r"\b(?:std::)?env::var(?:_os)?\s*\(|\.with_env\s*\(|\bfrom_env\s*\(|\bgetenv\s*\(|\bPR_GetEnv\s*\(")
 ENV_STEALTH_CALL = re.compile(r"\b(?:Stealth|stealth_)\w*\s*\(")
 ENV_OUR_FILE = re.compile(r"^(?:Stealth|stealth_)")
+# The core removes every WGPU_* variable from the engine's environment (invisible_core environment.HOST_FAMILIES, its test
+# test_the_wgpu_variables_of_the_host_do_not_reach_the_engine): wgpu's `with_env()` reads only that family, and so does a read
+# that names one of its variables, so neither can bring a value of the host in. Matched on the source line: the name is a string.
+ENV_REMOVED_AT_LAUNCH = re.compile(r'\.with_env\s*\(|\b(?:std::)?env::var(?:_os)?\s*\(\s*"WGPU_')
 
 
 def env_read_scope(path: str) -> bool:
@@ -2232,7 +2237,7 @@ def env_read_scope(path: str) -> bool:
 
 def env_read_sites(path: str, text: str) -> list:
     """[(line, source line)]: each read of the environment in `text` not on a line that calls a Stealth-named function or carries a
-    STEALTH-HOOK marker. Comments and strings are not read."""
+    STEALTH-HOOK marker. Comments and strings are not read; a read of a variable the core removes at launch is not listed."""
     clean = blank_for(path, text)
     starts = line_starts(text)
     lines = text.split("\n")
@@ -2244,6 +2249,8 @@ def env_read_sites(path: str, text: str) -> list:
             continue
         seen.add(ln)
         if hc.MARKER_RE.search(lines[ln - 1]) or ENV_STEALTH_CALL.search(clean_lines[ln - 1]):
+            continue
+        if ENV_REMOVED_AT_LAUNCH.match(lines[ln - 1], m.start() - starts[ln - 1]):
             continue
         out.append((ln, lines[ln - 1].strip()))
     return out
