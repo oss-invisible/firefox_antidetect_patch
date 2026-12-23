@@ -9,6 +9,10 @@ CLAIMS = (
     "// mirrors gfxDWriteFonts.cpp:396-421 on purpose.",
     "/**\n * A copy of Mozilla's arithmetic, kept for the gtests.\n */",
     "# taken from dom/base/Document.cpp",
+    "// Mirrored from nsWindow::Show.",
+    "// Copied verbatim from nsWindow.cpp",
+    "// Adapted from nsWindow.cpp",
+    "// Copies nsWindow::Show line by line.",
 )
 NOT_CLAIMS = (
     "// A copy of the response body is kept for the client.",
