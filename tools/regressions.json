@@ -2177,31 +2177,5 @@
   "fix": "oss-invisible/firefox_antidetect_patch@d6fa89d94a49b16d00ed3ffd5ff3e4f776781649",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
- },
- {
-  "test": "tree:tests/test_the_editing_keys_move_as_on_retail_windows_e2e.py::test_the_editing_keys_move_the_caret_as_on_retail_windows",
-  "os": [
-   "linux"
-  ],
-  "why_os": "Only the Linux build took the other branch of the shortcut lookup: the Windows build already ignored the logo key, so the case is green there on the old code",
-  "defect": "On Linux the arrow keys pressed with the Windows-logo key did nothing in an editable field, while on Windows the logo key is ignored by the editing keys",
-  "fix": "oss-invisible/firefox_antidetect_patch@937bf4f33fa5c390e740f2cf7770e68e9d42e908",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51301031643",
-  "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
-  "added": "2026-12-23"
- },
- {
-  "test": "tree:tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py::test_a_popup_the_client_resizes_keeps_its_frame",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "After the client set a popup viewport, window.resizeTo of the popup changed the window and not its content",
-  "fix": "oss-invisible/firefox_antidetect_patch@937bf4f33fa5c390e740f2cf7770e68e9d42e908",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51301031643",
-  "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
-  "added": "2026-12-23"
  }
 ]
