@@ -12,11 +12,13 @@ VP9, AV1 and HEVC are not touched (the rule is taken only for an H.264 stream): 
 
 ## Known limit
 
+With a system libavcodec below 58 nothing is done and the times stay FFmpeg's: there its decoder never reaches the calls that take the time of a picture or empty the list at a flush, so the list would grow for as long as the decoder lives.
+
 With `optimizeForLatency` (FFmpeg low delay) an FFmpeg up to 2.8, or libav 9, lowers a depth of 1 to 0 when it opens the stream (`if (has_b_frames < 2) has_b_frames = !low_delay`). It matters only for a stream without a restriction whose level allows one picture in the buffer. FFmpeg 3.4 and later do not do it; 3.0 to 3.3 were not read.
 
 ## Hooks in Mozilla files
 
-- `dom/media/platforms/ffmpeg/FFmpegDecoderModule.h` (CreateVideoDecoder): one call that hands the parameters to the decoder. The rule is taken only with the persona on, `KeepOriginalPts` and H.264.
+- `dom/media/platforms/ffmpeg/FFmpegDecoderModule.h` (CreateVideoDecoder): one call that hands the parameters and the version of libavcodec to the decoder. The rule is taken only with the persona on, `KeepOriginalPts`, H.264 and libavcodec 58 or later.
 - `dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp`: the depth before the codec opens (software and hardware paths), the time kept when a chunk enters, the time taken when a picture leaves, the list emptied at flush. One line each; the conditions are in `StealthPresentationTimes`.
 - `dom/media/platforms/ffmpeg/FFmpegVideoDecoder.h`: the include and the member that holds the times.
 - `dom/media/moz.build`, `dom/media/gtest/moz.build`: build and test our files.
