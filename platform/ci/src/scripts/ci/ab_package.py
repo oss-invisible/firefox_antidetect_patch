@@ -43,6 +43,12 @@ symbol, then "(", "::" before it allowed). The file is read from where this scri
 (and its import stays red); a row is STALE, RED too, when its import is new in no binary of the candidate (new: in a binary whose bytes changed, an import its published version lacks) while the
 PUBLISHED package already has it (in any binary of that OS): the declaration accepts nothing any more, the row goes. An import that is new in one binary keeps its row
 even when another published binary already imports the same symbol.
+CLASS ROWS. A build setting of ours that changes many imports at once is declared by one row: {os: linux, library: the library of the class, runtime:
+"cxx-old-abi", floor: {version namespace: highest version}, also: [{library, symbol}], folder, source: the file that holds the setting, why}. cxx-old-abi is
+MOZ_STDCXX_COMPAT=1: the row is valid only while its cited file holds "export MOZ_STDCXX_COMPAT=1". It accepts (1) a new import of its library whose
+version is not above the floor (the floor is the libstdc++ of the oldest system the package is meant to start on, so what raises it is red), (2) a new
+unversioned import that the same binary had under its C++11-ABI name, and (3) an import of its closed list `also` that the published package already has in
+some binary. A class row that accepts nothing is stale.
 Every `compare` run from the command line also lists, for the pm's read, the rows of the file in use that main's copy of the file lacks (same os, library,
 symbol): a GitHub "::notice title=declared by this branch" header (the count, 0 included) and one "::notice" line per row (os, library, symbol, source, why), and
 the same list in the --summary file under "declared by this branch". Main is the commit given by --main-commit, whose default is the environment variable SERIES_MAIN
@@ -368,6 +374,11 @@ def _is_system_pe(name: str) -> bool:
 
 INTENDED_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ab_intended_imports.json")
 INTENDED_KEYS = ("os", "library", "symbol", "folder", "source", "why")
+# A CLASS row declares every import that one build setting of ours brings, not one symbol: {os, library, runtime, floor, also, folder, source, why}.
+CLASS_KEYS = ("os", "library", "runtime", "floor", "also", "folder", "source", "why")
+CLASS_SYMBOL = "*"  # what a class row carries as "symbol" after parsing, so that every list of rows reads it like any other
+# runtime -> the line its cited file must hold (not in a comment)
+CLASS_RUNTIMES = {"cxx-old-abi": re.compile(r"^[^#\n]*export MOZ_STDCXX_COMPAT=1\b", re.M)}
 INTENDED_NAME = "scripts/ci/ab_intended_imports.json"
 
 
@@ -380,13 +391,75 @@ def parse_intended(text: str, label: str) -> list:
     if not isinstance(rows, list):
         raise ValueError("%s: a list of rows is expected" % label)
     for i, row in enumerate(rows):
-        if (not isinstance(row, dict) or set(row) != set(INTENDED_KEYS) or not all(isinstance(row[k], str) for k in INTENDED_KEYS)
-                or row["os"] not in ("linux", "windows") or not row["symbol"] or not row["why"].strip()):
+        if isinstance(row, dict) and "runtime" in row:
+            problem = class_problem(row)
+            if problem:
+                raise ValueError("%s: row %d: %s" % (label, i, problem))
+            row["symbol"] = CLASS_SYMBOL
+        elif (not isinstance(row, dict) or set(row) != set(INTENDED_KEYS) or not all(isinstance(row[k], str) for k in INTENDED_KEYS)
+              or row["os"] not in ("linux", "windows") or not row["symbol"] or row["symbol"] == CLASS_SYMBOL or not row["why"].strip()):
             raise ValueError("%s: row %d needs exactly %s (os linux or windows, a symbol, a why)" % (label, i, ", ".join(INTENDED_KEYS)))
         problem = source_problem(row["source"], row["folder"])
         if problem:
             raise ValueError("%s: row %d: %s" % (label, i, problem))
     return rows
+
+
+def class_problem(row: dict):
+    """None when `row` is a complete class row, else the sentence that says what it needs."""
+    if (set(row) != set(CLASS_KEYS) or not all(isinstance(row[k], str) for k in ("os", "library", "runtime", "folder", "source", "why"))
+            or row["os"] != "linux" or not row["library"] or not row["why"].strip()):
+        return "a class row needs exactly %s (os linux, a library, a why)" % ", ".join(CLASS_KEYS)
+    if row["runtime"] not in CLASS_RUNTIMES:
+        return "no runtime %r; fix: one of %s" % (row["runtime"], ", ".join(CLASS_RUNTIMES))
+    floor, also = row["floor"], row["also"]
+    if not isinstance(floor, dict) or not floor or not all(isinstance(v, str) and re.fullmatch(r"\d+(\.\d+)*", v) for v in floor.values()):
+        return "floor needs {version namespace: highest version}"
+    if not isinstance(also, list) or not all(isinstance(a, dict) and set(a) == {"library", "symbol"} and all(isinstance(v, str) for v in a.values()) for a in also):
+        return "also needs a list of {library, symbol}"
+    return None
+
+
+def within_floor(symbol: str, floor: dict) -> bool:
+    """True when the version of "name@NS_1.2.3" is one of the namespaces of `floor` and not above it."""
+    namespace, _, number = symbol.partition("@")[2].rpartition("_")
+    if namespace not in floor or not re.fullmatch(r"\d+(\.\d+)*", number):
+        return False
+    return [int(x) for x in number.split(".")] <= [int(x) for x in floor[namespace].split(".")]
+
+
+def _template_end(name: str, pos: int) -> int:
+    """The index after the template arguments that start at name[pos] ("I" ... "E"), in a mangled C++ name; -1 when they do not close."""
+    depth = 0
+    while pos < len(name):
+        digits = re.match(r"\d+", name[pos:])
+        if digits:
+            pos += len(digits[0]) + int(digits[0])
+            continue
+        depth += {"I": 1, "N": 1, "E": -1}.get(name[pos], 0)
+        pos += 1
+        if depth == 0:
+            return pos
+    return -1
+
+
+def old_abi_name(name: str) -> str:
+    """The mangled name that `name`, compiled with the C++11 ABI of libstdc++, has with the old one (_GLIBCXX_USE_CXX11_ABI=0): the [abi:cxx11] tag goes,
+    and a std::__cxx11::X<...> is std::X<...>, which the mangling writes without its N ... E."""
+    name = name.replace("B5cxx11", "")
+    while "NSt7__cxx11" in name:
+        start = name.index("NSt7__cxx11")
+        pos = start + len("NSt7__cxx11")
+        length = re.match(r"\d+", name[pos:])
+        if not length:
+            break
+        end = pos + len(length[0]) + int(length[0])
+        if name[end:end + 1] == "I":
+            end = _template_end(name, end)
+        if end < 0 or name[end:end + 1] != "E":
+            break
+        name = name[:start] + "St" + name[pos:end] + name[end + 1:]
+    return name
 
 
 def load_intended(path: str = None) -> list:
@@ -462,6 +535,10 @@ def find_row(row: dict, source: tuple = None) -> tuple:
         return [], "the file %s is not there" % where
     else:
         text = path.read_text(encoding="utf-8", errors="replace")
+    if "runtime" in row:
+        wanted = CLASS_RUNTIMES[row["runtime"]]
+        found = [n for n, line in enumerate(text.splitlines(), 1) if wanted.search(line)]
+        return (found, None) if found else ([], "no line of %s sets MOZ_STDCXX_COMPAT=1" % where)
     call = re.compile(r"(?<![A-Za-z0-9_])%s\s*\(" % re.escape(row["symbol"]))
     found = [n for n, line in enumerate(text.splitlines(), 1) if call.search(line)]
     if not found:
@@ -546,26 +623,59 @@ def linkage_ab(published: dict, candidate: dict, intended=(), source: tuple = No
             provider = pe_provider
         changed.append((path, os_name, provider, before, after))
         fresh |= {(os_name, lib, sym) for lib, sym in after - before}
-    usable = {}
+    usable, classes, refused = {}, [], {}  # refused: by OS, why its class row cannot stand
     for row in intended:
         lines, found = find_row(row, source)
         key = (row["os"], row["library"], row["symbol"])
         if found:
             out["intended_invalid"].append(dict(row, found=found))
+            if "runtime" in row:
+                refused[row["os"]] = "the class row is refused: " + found
+        elif "runtime" in row:
+            classes.append(dict(row, lines=lines))
         elif (row["library"], row["symbol"]) in held[row["os"]] and key not in fresh:
             out["intended_stale"].append(dict(row))  # the published package imports it and no binary of the candidate gains it: the row accepts nothing any more
         else:
             usable[key] = dict(row, lines=lines)
+    used = set()  # the class rows (by index) that accepted an import
+
+    def class_row(os_name: str, lib: str, sym: str, gone: set):
+        """(row, None) when a class row accepts the import, else (None, which of its rules it breaks); (None, None) with no class row for the OS."""
+        why = refused.get(os_name)
+        for i, row in enumerate(classes):
+            if row["os"] != os_name:
+                continue
+            if lib == row["library"]:
+                floor = ", ".join("%s %s" % kv for kv in sorted(row["floor"].items()))
+                broken = None if within_floor(sym, row["floor"]) else "above the floor or outside it (%s)" % floor
+            elif not lib:  # the same function of the same binary, under the name of the old ABI
+                broken = None if sym in gone else "unversioned with no twin: this binary loses no C++11-ABI name of it"
+            elif {"library": lib, "symbol": sym} not in row["also"]:
+                broken = "not in the closed list of the class row"
+            else:
+                broken = None if (lib, sym) in held[os_name] else "in the closed list, but no binary of the published package imports it from %s" % lib
+            if broken is None:
+                used.add(i)
+                return row, None
+            why = broken
+        return None, why
+
     for path, os_name, provider, before, after in changed:
+        gone = {old_abi_name(s) for lib, s in before - after if not lib and old_abi_name(s) != s}
         for lib, sym in sorted(after - before):
             entry = {"path": path, "library": lib, "symbol": sym, "provider": provider(lib, sym)}
             row = usable.get((os_name, lib, sym))
+            if entry["provider"] is None and not row:
+                row, broken = class_row(os_name, lib, sym, gone)
+                if broken:
+                    entry["class_rule"] = broken
             if entry["provider"] is None and row:
                 entry["declared"] = {k: row[k] for k in ("folder", "source", "why", "lines")}
                 out["declared_imports"].append(entry)
             out["new_imports"].append(entry)
         for lib, sym in sorted(before - after):
             out["gone_imports"].append({"path": path, "library": lib, "symbol": sym})
+    out["intended_stale"] += [{k: v for k, v in row.items() if k != "lines"} for i, row in enumerate(classes) if i not in used and held[row["os"]]]  # accepts nothing any more
     out["red"] = {
         "new_host_import": [r for r in out["new_imports"] if r["provider"] is None and "declared" not in r],
         "new_host_library": [r for r in out["new_needed"] if r["provider"] is None],
@@ -923,7 +1033,7 @@ def summary(report: dict, limit: int = 40) -> str:
                         mark = "  (declared: %s (line%s %s), series folder %s: %s)" % (row["declared"]["source"], "s" if len(at) > 1 else "", ", ".join(map(str, at)),
                                                                                      row["declared"]["folder"], row["declared"]["why"])
                     else:
-                        mark = host
+                        mark = host + ("; class row: " + row["class_rule"] if row.get("class_rule") else "")
                 else:
                     mark = "  (reported)"
             lines.append("  %-16s %s: %s%s" % (label, row["path"], what, mark))
