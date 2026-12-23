@@ -2526,25 +2526,39 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/hardware/storage-quota|dom/quota/OriginOperations.cpp||f51b8a93d864",
+   "key": "H|fingerprint/hardware/storage-quota|dom/quota/ActorsParent.cpp||29caf8c8e359",
    "folder": "fingerprint/hardware/storage-quota",
-   "file": "dom/quota/OriginOperations.cpp",
+   "file": "dom/quota/ActorsParent.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|fingerprint/hardware/storage-quota|dom/quota/OriginOperations.cpp|void EstimateOp::GetResponse(RequestResponse& aResponse) {|42ca8f07ff42",
+   "key": "H|fingerprint/hardware/storage-quota|dom/quota/ActorsParent.cpp|Result<int64_t, nsresult> GetTemporaryStorageLimit(nsIFile& aStorageDir) {|f8c983e89020",
    "folder": "fingerprint/hardware/storage-quota",
-   "file": "dom/quota/OriginOperations.cpp",
+   "file": "dom/quota/ActorsParent.cpp",
    "hunk": 2,
    "churn": 0,
    "which": []
   },
   {
-   "key": "H|fingerprint/hardware/storage-quota|dom/quota/test/gtest/moz.build|UNIFIED_SOURCES = [|1c87e4fae1a1",
+   "key": "H|fingerprint/hardware/storage-quota|dom/quota/ActorsParent.cpp|QuotaManager::Observer* QuotaManager::Observer::sInstance = nullptr;|a2a84b7c97d7",
+   "folder": "fingerprint/hardware/storage-quota",
+   "file": "dom/quota/ActorsParent.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/hardware/storage-quota|dom/quota/QuotaManager.h|class QuotaManager final : public BackgroundThreadObject {|badbaf71661f",
+   "folder": "fingerprint/hardware/storage-quota",
+   "file": "dom/quota/QuotaManager.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/hardware/storage-quota|dom/quota/test/gtest/moz.build|UNIFIED_SOURCES = [|5bb2e494c4fe",
    "folder": "fingerprint/hardware/storage-quota",
    "file": "dom/quota/test/gtest/moz.build",
    "hunk": 1,
