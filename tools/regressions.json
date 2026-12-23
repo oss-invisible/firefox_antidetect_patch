@@ -2091,6 +2091,7 @@
   "os": [
    "linux"
   ],
+  "why_os": "the test runs on Windows too, where the old code already kept the path of a drive letter alone, so it passes on the old code there: only the Linux build had the defect",
   "defect": "a file URL of a drive letter alone (file:///C:) kept its path only on a Windows build: on Linux the same URL parsed without the slash after the drive letter, which a page reads from URL and from a.href",
   "fix": "oss-invisible/firefox_antidetect_patch@9ba265a0dc3445114b3f36b311371325ed4c54c1",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
