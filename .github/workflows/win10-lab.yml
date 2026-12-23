@@ -1,0 +1,30 @@
+# Lab, not a gate: does the browser start on a real Windows 10? A Windows 10 Enterprise LTSC 2021 evaluation, installed unattended in a VM on a standard
+# Linux runner. The image comes from Microsoft's server, inside the job; neither the image nor the disk ever leaves the runner (no artifact, cache or release).
+name: win10-lab
+on:
+  push:
+    branches: [r78/win10-lab]
+permissions:
+  contents: read
+concurrency:
+  group: win10-lab
+  cancel-in-progress: true
+jobs:
+  windows10:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - name: KVM, QEMU and room on the disk
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils genisoimage tesseract-ocr >/dev/null
+          ls -l /dev/kvm; df -h / /mnt; nproc; free -g
+      - name: The evaluation image, from Microsoft
+        run: bash lab/win10/fetch.sh
+      - name: Install and open a session
+        run: bash lab/win10/run.sh
