@@ -539,7 +539,7 @@ def ci03_cases() -> list:
         return (len(at) == 2 and len(suite_at) == 1 and at[0] < suite_at[0] < at[1]
                 and steps[at[0]].get("if") == "matrix.suite == 'wrapper.e2e.doh'"
                 and steps[at[1]].get("if") == "always() && matrix.suite == 'wrapper.e2e.doh'"
-                and '[ "${{ matrix.suite }}" = wrapper.e2e.doh ] && PREFIX=(xvfb-run' in str(steps[suite_at[0]].get("run", "")))
+                and '[ "${{ matrix.suite }}" = wrapper.e2e.doh ] && PYTEST=(xvfb-run' in str(steps[suite_at[0]].get("run", "")))
     add("ci-03 gate.yml: the telemetry host is at the loopback for the suite of the wrapper.e2e.doh legs only, out again after it, and their root leg has a display", telemetry_host_binds(e2e_steps))
     import copy as _copy
     kept = _copy.deepcopy(e2e_steps)

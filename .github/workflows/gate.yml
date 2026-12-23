@@ -1810,8 +1810,8 @@ jobs:
               set -e
             else
               # wrapper.e2e.doh has headed tests: a virtual display for its root leg
-              PREFIX=(); [ "${{ matrix.suite }}" = wrapper.e2e.doh ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
-              sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" "${PREFIX[@]}" "${PYTEST[@]}" || true
+              [ "${{ matrix.suite }}" = wrapper.e2e.doh ] && PYTEST=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${PYTEST[@]}")
+              sudo -H -E env -u PYTEST_ADDOPTS -u XDG_RUNTIME_DIR INVPW_REQUIRE_TRAP=1 "PATH=$PATH" "${PYTEST[@]}" || true
             fi
             sudo dmesg 2>&1 | grep -i -E "apparmor|DENIED|seccomp|userns" | tail -80 > result/root-diag/dmesg.txt || true
           else
