@@ -3300,6 +3300,46 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/PublicKeyCredential.cpp||d7c77c142576",
+   "folder": "fingerprint/js-surface/webauthn-capabilities",
+   "file": "dom/webauthn/PublicKeyCredential.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/PublicKeyCredential.cpp|already_AddRefed<Promise> PublicKeyCredential::GetClientCapabilities(|50391fd9ffd5",
+   "folder": "fingerprint/js-surface/webauthn-capabilities",
+   "file": "dom/webauthn/PublicKeyCredential.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/PublicKeyCredential.cpp|already_AddRefed<Promise> PublicKeyCredential::GetClientCapabilities(|50391fd9ffd5#2",
+   "folder": "fingerprint/js-surface/webauthn-capabilities",
+   "file": "dom/webauthn/PublicKeyCredential.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/PublicKeyCredential.cpp|already_AddRefed<Promise> PublicKeyCredential::GetClientCapabilities(|50391fd9ffd5#3",
+   "folder": "fingerprint/js-surface/webauthn-capabilities",
+   "file": "dom/webauthn/PublicKeyCredential.cpp",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/PublicKeyCredential.cpp|already_AddRefed<Promise> PublicKeyCredential::GetClientCapabilities(|50391fd9ffd5#4",
+   "folder": "fingerprint/js-surface/webauthn-capabilities",
+   "file": "dom/webauthn/PublicKeyCredential.cpp",
+   "hunk": 5,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/locale-time/accept-language|netwerk/protocol/http/HttpBaseChannel.cpp||3596563f994a",
    "folder": "fingerprint/locale-time/accept-language",
    "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
