@@ -40,6 +40,11 @@ try {
         # The C++ runtime of the engine also serves the compiled module of greenlet: a fresh Windows 10 has none installed.
         Copy-Item (Join-Path (Split-Path $exe) 'msvcp140*.dll'), (Join-Path (Split-Path $exe) 'vcruntime140*.dll') C:\lab\python\ -ErrorAction SilentlyContinue
         Set-Content C:\lab\python\python312._pth -Value @('python312.zip', '.', "C:\lab\site$n") -Encoding ascii
+        Remove-Item Env:INVISIBLE_SEAL_FILE -ErrorAction SilentlyContinue
+        if (Test-Path "$cd\seal$n.tag") {
+            Invoke-Limited C:\lab\python\python.exe @('-m', 'invisible_core', 'seal', '--binary', "`"$exe`"", '--tag', (Get-Content "$cd\seal$n.tag").Trim(), '-o', "C:\lab\seal$n.json") 120 "[$n seal] "
+            $env:INVISIBLE_SEAL_FILE = "C:\lab\seal$n.json"
+        }
         $since = Get-Date
         Invoke-Limited C:\lab\python\python.exe @('C:\lab\probe.py', "`"$exe`"", "$($screen.Width)") 420 "[$n] "
         $said = Select-String -Path C:\lab\out.txt -Pattern '^LAB-OUTCOME: (\S+)' | Select-Object -Last 1

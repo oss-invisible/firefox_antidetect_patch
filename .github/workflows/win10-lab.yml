@@ -8,6 +8,7 @@ on:
     branches: [r78/win10-lab]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: win10-lab
   cancel-in-progress: true
