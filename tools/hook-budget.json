@@ -106,7 +106,7 @@
  "dom/media/gtest/moz.build|fingerprint/audio/noise": 1,
  "dom/media/gtest/moz.build|fingerprint/media/decode-declaration": 1,
  "dom/media/gtest/moz.build|fingerprint/media/enumeration": 1,
- "dom/media/mediacapabilities/MediaCapabilities.cpp|fingerprint/media/decode-declaration": 4,
+ "dom/media/mediacapabilities/MediaCapabilities.cpp|fingerprint/media/decode-declaration": 5,
  "dom/media/moz.build|fingerprint/media/decode-declaration": 2,
  "dom/media/platforms/PDMFactory.cpp|fingerprint/media/decode-declaration": 4,
  "dom/media/webaudio/AnalyserNode.cpp|fingerprint/audio/noise": 4,

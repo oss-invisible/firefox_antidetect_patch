@@ -336,6 +336,16 @@ struct MediaDecodingConfiguration;
 Maybe<MediaCapabilitiesDecodingInfo> StealthDeclaredDecodingInfoFor(
     const MediaDecodingConfiguration& aConfiguration);
 
+/**
+ * Sets aPowerEfficient to the declared powerEfficient of aConfiguration, and
+ * leaves it when nothing is declared for it. For the software DRM branch of decodingInfo,
+ * whose answer otherwise comes from a decoder of the host: retail asks that
+ * decoder about the same clear stream, so the declaration is the same as
+ * without a key system.
+ */
+void StealthDeclarePowerEfficient(
+    const MediaDecodingConfiguration& aConfiguration, bool& aPowerEfficient);
+
 }  // namespace dom
 
 }  // namespace mozilla
