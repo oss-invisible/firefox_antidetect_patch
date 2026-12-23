@@ -1044,9 +1044,9 @@
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50496513041",
   "red_kind": "test-on-base",
   "replaced": {
-    "old": "gtest:StealthConnectTarget.ASpeculativeConnectionHeldBesideATransactionIsDroppedWhileTheTransactionIsResumedOnARoadThatSendsTheName",
-    "why": "the wait for the lookup moved from the transaction to the new connection, so there is no speculative connection held beside a waiting request to drop; the defect (a lookup with no answer closing the request on a road that sends the name) is now measured by the heir, which checks that the request is not closed",
-    "pr": "oss-invisible/firefox_antidetect_patch#138"
+   "old": "gtest:StealthConnectTarget.ASpeculativeConnectionHeldBesideATransactionIsDroppedWhileTheTransactionIsResumedOnARoadThatSendsTheName",
+   "why": "the wait for the lookup moved from the transaction to the new connection, so there is no speculative connection held beside a waiting request to drop; the defect (a lookup with no answer closing the request on a road that sends the name) is now measured by the heir, which checks that the request is not closed",
+   "pr": "oss-invisible/firefox_antidetect_patch#138"
   }
  },
  {
@@ -1954,6 +1954,28 @@
   "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
   "defect": "the mark of a road whose DoH did not answer at its birth stayed for the whole session: a proxy slow once, past the request timeout of Mozilla, kept every name going to the proxy and no page of it had a DNS phase again; the DoH of the road is now asked again when a navigation starts, no sooner than the step of Mozilla, and an answer takes the mark away",
   "fix": "oss-invisible/firefox_antidetect_patch@91240fcaae92ce1326de3536e2fc0e501cf49f3a",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_linux_stdcxx.py::test_the_linux_leg_asks_for_the_compatibility_library_as_the_retail_build_does",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the Linux build did not set MOZ_STDCXX_COMPAT=1, which the retail's does: libxul asked for GLIBCXX_3.4.29 and the browser did not start on Debian 11, where the retail Firefox of the same version starts",
+  "fix": "oss-invisible/firefox_antidetect_patch@103a7d44672f932ab9ef392463e4f64cab5d497d",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_linux_stdcxx.py::test_a_package_above_the_retail_floor_is_refused",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "nothing held the Linux package to the system libraries the retail needs: a package asking for GLIBCXX_3.4.29, above the retail's 3.4.19, was built, gated and published",
+  "fix": "oss-invisible/firefox_antidetect_patch@103a7d44672f932ab9ef392463e4f64cab5d497d",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
  }

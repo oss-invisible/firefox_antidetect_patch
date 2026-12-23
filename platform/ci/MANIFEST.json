@@ -180,7 +180,9 @@
   "scripts/toolchain_parity.py": "100644",
   "scripts/toolchain_parity_exceptions.json": "100644",
   "scripts/upstream_toolchain.py": "100644",
-  "scripts/validate_release.py": "100644"
+  "scripts/validate_release.py": "100644",
+  "scripts/ci/test_linux_stdcxx.py": "100644",
+  "scripts/library_parity.py": "100644"
  },
  "sha256": {
   ".github/workflows/cargo-tests.yml": "5034320b72b7c526f13ea38056a6351cfaf335a19901e404358b030926696776",
@@ -257,7 +259,7 @@
   "scripts/ci/locks/wheel-build.in": "3ecb02d97e0f1bb69563c10cbe2989a1026edc7a2ffb34fab3ffbc075b8c7384",
   "scripts/ci/locks/wheel-build.txt": "9d035c3f920fe12efd6c45ba0ed8039357ad6fb11c1f5ed3006d46ac91c97c60",
   "scripts/ci/main_pins.py": "0ba953d67db57cc25e95c529a62d412e2599de03ec2fba43d49b45e29223a63f",
-  "scripts/ci/mozconfig.py": "a4a3e19b8ac974a21ee5e569083e68f2021c2781621f7169dbb5a722552759eb",
+  "scripts/ci/mozconfig.py": "53104a1ebc2ee760f6f4964bf57af513efb7e328ea71c45606e4d3dad155b33b",
   "scripts/ci/objects_first.py": "8c33266826d77c4a045e796615e9848d52c76610d9d68623a054088e714df962",
   "scripts/ci/package_linux.sh": "e3a2458f16cfcb69e0604d20d75b563bebc3e6a63233bdda89cfdcf69a3a866b",
   "scripts/ci/package_win.sh": "2d0841ae164e9cebc490e4f061f6142123f92d014cc144e6ab853023bb00ad81",
@@ -345,10 +347,10 @@
   "scripts/make_release.sh": "890e15e4d30b31b598292a45bade0aae606e971ad7ab89204c1f4cd986455553",
   "scripts/make_seal.py": "692a9da6cc56a37b1cf80f9cfb598c7a60aed3cb5fe2936b57e8f12185a29a53",
   "scripts/memory_watch.py": "4fac213eeb4dcf38bc8e02567d6b87ee379fe524e25b6c97d6ab28e014e19a60",
-  "scripts/release_gates.py": "2f2bb8e6a67e4cf0b37f26673dc585316549237ffef4351d0f3ac2d9ce768c33",
+  "scripts/release_gates.py": "dd5adfb5bce18200dc4a7bc5d25a6ad5f9cd901e93d65887f5893d8a77002367",
   "scripts/release_plan.py": "cb7d5540ecd0dc1f3eac4394a32fd5e26f8b65d00e584ec0f6d67ca33f707f65",
   "scripts/runtime_imports.py": "0527b3ea6e9b9e1fd06fa71745dbdc742af1ec0af73f2390bbaedd07ce39cc69",
-  "scripts/stock_parity.py": "36cee0ead76ac527bcd76baa7627a15f7e2096fea72136caf4da7d41fcd5c0c0",
+  "scripts/stock_parity.py": "e1126667df9046b9a86ec2ff88f2234226a8cbbffe697dbbfaaec2f924222d9e",
   "scripts/stock_parity_exceptions.json": "4e5f32f82d6802cd1db26d85ec949f0eac57d720617ad2b300574d002fa22951",
   "scripts/test_check_upstream_source.py": "cf73b457147d1001db939d77cd8e07b6ef8541a8a0e9a3b825f8c4b322b44a61",
   "scripts/test_cpu_watch.py": "12adacdc625d8c2deb59ee2d2112523bc5b4f2deaa500761c7031c900567def9",
@@ -362,7 +364,9 @@
   "scripts/toolchain_parity.py": "90e80af1d1379826137e7cf0800a16afee74f78aee477f9f4b4a5e481b82d24e",
   "scripts/toolchain_parity_exceptions.json": "7e2ed33497b24a1edd9279fcb1a9e98b7107909d1e06f385c00855cb084dbbd2",
   "scripts/upstream_toolchain.py": "010fd697dd225ab8c7d5a618fb2383598db2454c0ef753eb3370bffb7491c67f",
-  "scripts/validate_release.py": "3d81e1522ff7822dd25bc976ba5af2b3a39e0a1aba6bf3aba70d22ae35faaa04"
+  "scripts/validate_release.py": "3d81e1522ff7822dd25bc976ba5af2b3a39e0a1aba6bf3aba70d22ae35faaa04",
+  "scripts/ci/test_linux_stdcxx.py": "62804c75dcf890b6afcf3b5e27879b54ae098b7466c44e406a06eca5e0f4ffb4",
+  "scripts/library_parity.py": "d823b0cf6609c66265b1e14ac3913e9512d3bd0702004b84bd15e5fb574ebea0"
  },
  "inventory": []
 }
