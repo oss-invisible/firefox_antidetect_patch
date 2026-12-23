@@ -83,8 +83,7 @@ StealthFontListHooks.cpp, so the answer of stock Firefox (aBundleOnly = false) i
   `StealthMayDeferCmapLoading(this, StaticPrefs::gfx_font_rendering_fallback_async())` in GlobalFontFallback (the
   other two lines of Mozilla's condition are Mozilla's); anchors `StealthReportBundleFiles(aHandleReport, aData)`, `StealthReplaceCommonFallbackFonts`
   (Mozilla's platform call runs first), `StealthApplyAlias(this, key)`,
-  `StealthLoadMissingCharacterMaps(list, aFamily, aLoadCmaps)`, `StealthPrependDeclaredGeneric` and
-  `StealthPrependEmojiFamily`. The constructor has no line `mStealthBundleOnly = true;`: the member's default is true.
+  `StealthLoadMissingCharacterMaps(list, aFamily, aLoadCmaps)`. The constructor has no line `mStealthBundleOnly = true;`: the member's default is true.
 - `gfx/thebes/gfxPlatformFontList.h`: members `MayDeferCmapLoading`, `StealthBundleOnly`, `StealthReadFaceNames`,
   `RecordFaceNamesFromTable`, `StealthLoadMissingCharacterMaps`, `ReadFaceNamesForFamily` (ours, declared after
   Mozilla's, which is renamed `ReadFaceNamesForFamily_Mozilla`: one line rewritten, its inline empty stub stays) and
