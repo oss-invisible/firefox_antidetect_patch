@@ -93,19 +93,18 @@ index ce52760aeeed01b32648a6d9164cf9384acf3889..846579f800beee95d1701c44e5ff8912
      if (prefInt >= 0 && prefInt <= 100) {
        clearTypeLevel = float(prefInt / 100.0);
 diff --git a/gfx/thebes/gfxFT2FontBase.cpp b/gfx/thebes/gfxFT2FontBase.cpp
-index 6cf3d24740f15fd830576024f327a94bd8dcac59..ca1dbe5244e774064b344d7b824ef9af5f5871ca 100644
+index 6cf3d24740f15fd830576024f327a94bd8dcac59..af1869a011a9562ee47ab2035806992fee9f98a4 100644
 --- a/gfx/thebes/gfxFT2FontBase.cpp
 +++ b/gfx/thebes/gfxFT2FontBase.cpp
-@@ -22,6 +22,8 @@
+@@ -22,6 +22,7 @@
  #include FT_ADVANCES_H
  #include FT_MULTIPLE_MASTERS_H
  
 +#include "StealthDesignMetrics.h"  // STEALTH-HOOK(fingerprint/fonts/metrics)
-+
  #ifndef FT_LOAD_COLOR
  #  define FT_LOAD_COLOR (1L << 20)
  #endif
-@@ -558,6 +560,7 @@ void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,
+@@ -558,6 +559,7 @@ void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,
    if (mMetrics.aveCharWidth == 0.0) {
      mMetrics.aveCharWidth = mMetrics.spaceWidth;
    }
@@ -113,7 +112,7 @@ index 6cf3d24740f15fd830576024f327a94bd8dcac59..ca1dbe5244e774064b344d7b824ef9af
    // Apparently hinting can mean that max_advance is not always accurate.
    mMetrics.maxAdvance = std::max(mMetrics.maxAdvance, mMetrics.aveCharWidth);
  
-@@ -589,6 +592,7 @@ void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,
+@@ -589,6 +591,7 @@ void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,
        sum > 0.0 ? mMetrics.emAscent * mMetrics.emHeight / sum : 0.0;
    mMetrics.emDescent = mMetrics.emHeight - mMetrics.emAscent;
  
@@ -121,7 +120,7 @@ index 6cf3d24740f15fd830576024f327a94bd8dcac59..ca1dbe5244e774064b344d7b824ef9af
    SanitizeMetrics(false);
  
  #if 0
-@@ -742,6 +746,7 @@ bool gfxFT2FontBase::GetFTGlyphExtents(uint16_t aGID, int32_t* aAdvance,
+@@ -742,6 +745,7 @@ bool gfxFT2FontBase::GetFTGlyphExtents(uint16_t aGID, int32_t* aAdvance,
      }
      *aAdvance = NS_lround(advance * extentsScale);
    }
@@ -129,7 +128,7 @@ index 6cf3d24740f15fd830576024f327a94bd8dcac59..ca1dbe5244e774064b344d7b824ef9af
  
    if (aBounds) {
      const FT_Glyph_Metrics& metrics = face.get()->glyph->metrics;
-@@ -824,6 +829,7 @@ gfxFT2FontBase::GlyphMetrics gfxFT2FontBase::GetCachedGlyphMetrics(
+@@ -824,6 +828,7 @@ gfxFT2FontBase::GlyphMetrics gfxFT2FontBase::GetCachedGlyphMetrics(
  
  bool gfxFT2FontBase::GetGlyphBounds(uint16_t aGID, gfxRect* aBounds,
                                      bool aTight) {

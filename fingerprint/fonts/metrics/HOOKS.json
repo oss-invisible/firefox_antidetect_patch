@@ -99,9 +99,9 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthDWriteVerticalMetrics(*this, mMetrics);  // STEALTH-HOOK(fingerprint/fonts/metrics)",
-  "test": "",
-  "anchor": "",
-  "why": ""
+  "test": "gtest:StealthDWriteVerticalRule.WinPairUnlessTheFontAsksForTypoMetrics",
+  "anchor": "SanitizeMetrics(false);",
+  "why": "it replaces the vertical metrics FreeType computed and must run before SanitizeMetrics adjusts them"
  },
  {
   "file": "gfx/thebes/gfxFT2FontBase.cpp",
