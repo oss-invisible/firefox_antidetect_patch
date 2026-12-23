@@ -2,7 +2,9 @@
 
 A file is resolved when every conflict of it (`git merge-file --diff3`) has all of the base lines, in order, both in Mozilla's side
 and in ours: nothing of Mozilla's was changed or removed under us, and we changed or removed nothing. The result is Mozilla's side
-with our lines added before the base line that followed them (after what Mozilla added at the same place). One conflict of a file
+with our lines added before the base line that followed them (after what Mozilla added at the same place; in a moz.build, a list
+that both sides keep sorted stays sorted). A line that Mozilla adds too is written once, and only when the conflict has nothing
+but such lines: under an `#ifdef` of each side the two are not the same line. One conflict of a file
 that is anything else leaves the whole file with its markers, to be resolved by hand.
 """
 import os
@@ -30,21 +32,26 @@ def _positions(base: list, side: list):
     return found
 
 
-def _resolve_hunk(mozilla: list, base: list, ours: list):
+def _resolve_hunk(mozilla: list, base: list, ours: list, sorted_lists: bool):
     in_mozilla, in_ours = _positions(base, mozilla), _positions(base, ours)
     if in_mozilla is None or in_ours is None:
         return None
-    if not base and all(ENTRY.match(l) for l in mozilla + ours):
+    if sorted_lists and not base and all(ENTRY.match(l) for l in mozilla + ours):
         key = lambda l: l.strip().lower()
         if mozilla == sorted(mozilla, key=key) and ours == sorted(ours, key=key):
             return sorted(mozilla + [l for l in ours if l not in mozilla], key=key)
     added = [[] for _ in range(len(base) + 1)]        # our lines, by the number of base lines before them
-    seen = 0
+    seen, dropped = 0, False
     for i, line in enumerate(ours):
         if seen < len(base) and i == in_ours[seen]:
             seen += 1
-        elif not (ONCE.match(line) and line in mozilla):
+        elif ONCE.match(line) and line in mozilla:
+            dropped = True
+        else:
             added[seen].append(line)
+    # Ours is Mozilla's line only when nothing else of the conflict can put the two under different conditions (`#ifdef`, `if`).
+    if dropped and not all(ONCE.match(l) or not l.strip() for l in mozilla + ours if l not in base):
+        return None
     out, start = [], 0
     for k, run in enumerate(added):
         end = in_mozilla[k] if k < len(base) else len(mozilla)
@@ -53,8 +60,9 @@ def _resolve_hunk(mozilla: list, base: list, ours: list):
     return out
 
 
-def merge_additions(mozilla: bytes, base: bytes, ours: bytes):
-    """The merged content of one file when every conflict in it is additions only, else None."""
+def merge_additions(path: str, mozilla: bytes, base: bytes, ours: bytes):
+    """The merged content of the file at `path` when every conflict in it is additions only, else None."""
+    sorted_lists = path.endswith(("moz.build", ".mozbuild"))
     if b"\0" in mozilla or b"\0" in base or b"\0" in ours:
         return None
     with tempfile.TemporaryDirectory() as tmp:
@@ -74,7 +82,7 @@ def merge_additions(mozilla: bytes, base: bytes, ours: bytes):
         elif sides is not None and side == 1 and line.startswith(b"=" * 32):
             side = 2
         elif sides is not None and side == 2 and line.startswith(b">" * 32):
-            merged = _resolve_hunk(*sides)
+            merged = _resolve_hunk(*sides, sorted_lists)
             if merged is None:
                 return None
             out += merged
@@ -95,7 +103,7 @@ def resolve(source: Path, mozilla: str, base: str, ours: str, tree: str, conflic
     resolved, left, entries = [], [], []
     for path in conflicts:
         blobs = [run("cat-file", "blob", "%s:%s" % (rev, path)) for rev in (mozilla, base, ours)]
-        merged = None if any(b.returncode for b in blobs) else merge_additions(*(b.stdout for b in blobs))
+        merged = None if any(b.returncode for b in blobs) else merge_additions(path, *(b.stdout for b in blobs))
         if merged is None:
             left.append(path)
             continue
