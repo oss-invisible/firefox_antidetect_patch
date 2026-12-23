@@ -2270,6 +2270,20 @@ def check_mirrors(proj: Project) -> list:
     return [Finding.failed(14, f) for f in mirrors.check(proj.tag, proj.head, rows, proj.tag.name)]
 
 
+# ============================================================================================ 19. copies on the code
+def check_copy_blocks(proj: Project) -> list:
+    """mirror-01: a block of our files that is Mozilla's and no ledger row pins (tools/copy_blocks.py)."""
+    if proj.series is None or not (proj.series / "SERIES").is_file():
+        return []
+    import copy_blocks
+    import hooks_list
+    import mirrors
+    idioms = copy_blocks.load_idioms(proj.series)
+    proj.stats[19] = "%d declared idioms" % len(idioms)
+    return [Finding.failed(19, f) for f in copy_blocks.problems(proj.series, hooks_list.series_names(proj.series), proj.tag,
+                                                                mirrors.load_ledger(proj.series), idioms)]
+
+
 # ============================================================================================ 15. nICEr's definitions in our units
 NICER_THIRD_PARTY = "dom/media/webrtc/transport/third_party/"        # the gyp targets compile these files with their own definitions: outside the check
 NICER_SRC = NICER_THIRD_PARTY + "nICEr/src/"
@@ -2862,10 +2876,10 @@ CHECK_NAMES = {1: "hook link", 2: "rename consistency", 3: "Mozilla tokens untou
                12: "no host GL read of a declared value", 13: "no host environment read in the WebGPU sources",
                14: "mirrored regions of Mozilla's code unchanged", 15: "nICEr's definitions in our units",
                16: "no blocking wait on the main thread in our gtests", 17: "no member initializer reads a later member in our gtests",
-               18: "no real transaction left open or with a local head in our gtests"}
+               18: "no real transaction left open or with a local head in our gtests", 19: "no undeclared block of Mozilla's code"}
 
 
-def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18), tree_path: str | None = None) -> dict:
+def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19), tree_path: str | None = None) -> dict:
     res = {"findings": [], "times": {}, "equivalence": [], "mozilla_lines": None}
     for n in checks:
         t0 = time.time()
@@ -2912,6 +2926,8 @@ def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 1
             f = check_gtest_member_init_order(proj)
         elif n == 18:
             f = check_gtest_given_transactions(proj)
+        elif n == 19:
+            f = check_copy_blocks(proj)
         else:
             f = check_gtest_suites(proj)
         res["findings"] += f
@@ -2971,7 +2987,7 @@ def main(argv=None) -> int:
     ap.add_argument("--series", type=Path, default=ROOT, help="the series repository whose HOOKS.json and MANIFEST.json to read")
     ap.add_argument("--folder", action="append", default=[], help="only the files of this series folder (repeatable)")
     ap.add_argument("--tree", help="a full checkout: also run its build/stealth_check_build_files.py (check 6)")
-    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13,14,15,16,17,18", help="which checks, e.g. 1,3 (8 is only run when asked for)")
+    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13,14,15,16,17,18,19", help="which checks, e.g. 1,3 (8 is only run when asked for)")
     ap.add_argument("--json", type=Path, help="write the findings, the Mozilla lines and the per-file classes here")
     a = ap.parse_args(argv)
     if not a.source:
