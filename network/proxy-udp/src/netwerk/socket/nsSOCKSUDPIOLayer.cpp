@@ -1755,8 +1755,8 @@ void WarmTheSocketProcess(const nsACString& aHost, int32_t aPort, const nsACStri
 
 }  // namespace
 
-void nsSOCKSUDPIOLayerWarm(nsIProxyInfo* aProxy) {
-  if (!aProxy) {
+void nsSOCKSUDPIOLayerWarm(nsIProxyInfo* aProxy, int32_t aSocksVersion) {
+  if (aSocksVersion != 5 || !aProxy) {
     return;
   }
   // Only a proxy the session measured coherent carries UDP (nsIProxyInfo::CARRIES_COHERENT_UDP): any other is not asked for an

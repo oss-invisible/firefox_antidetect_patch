@@ -291,17 +291,17 @@ index f052d8afa22e136bb85ce10d02de6c732dd26cc8..4ad868a3b76f46c41bc0d624c82de118
  }
  
 diff --git a/netwerk/base/nsUDPSocket.h b/netwerk/base/nsUDPSocket.h
-index 33deecc4b4c4d8e46c2bedf1261aeafd6541b47b..e9b0f9aafa86c911aeec05189bf0a5836430c9ab 100644
+index 33deecc4b4c4d8e46c2bedf1261aeafd6541b47b..5804d9f059fc3d80e96e600295d8851f4e6e3998 100644
 --- a/netwerk/base/nsUDPSocket.h
 +++ b/netwerk/base/nsUDPSocket.h
-@@ -72,6 +72,7 @@ class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {
-   // so mListener is not cleared while being used/locked.
-   Mutex mLock{"nsUDPSocket.mLock"};
-   PRFileDesc* mFD{nullptr};
+@@ -80,6 +80,7 @@ class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {
+   RefPtr<nsSocketTransportService> mSts;
+ 
+   uint64_t mByteReadCount{0};
 +  nsCOMPtr<nsIProxyInfo> mSocksProxy;  // STEALTH-HOOK(network/proxy-udp)
-   NetAddr mAddr;
-   nsCOMPtr<nsIUDPSocketListener> mListener MOZ_GUARDED_BY(mLock);
-   nsCOMPtr<nsIUDPSocketSyncListener> mSyncListener;
+   uint64_t mByteWriteCount{0};
+   bool mIsTRRServiceChannel{false};
+ };
 diff --git a/netwerk/dns/TRRServiceBase.cpp b/netwerk/dns/TRRServiceBase.cpp
 index 1be5e5cd6d0a090463cd1788a5997011e81dabe5..52fc0b10b0458256ea4c9c120d1c67d230c68ce8 100644
 --- a/netwerk/dns/TRRServiceBase.cpp
@@ -534,17 +534,17 @@ index 6c3d72d113cba2ea2aa81b47cecfa19b76cc743a..06813801e0809e356b9fce2e27894f6a
    uint32_t idleTimeout = StaticPrefs::network_http_http3_idle_timeout();
  
 diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/HttpBaseChannel.cpp
-index 2d53f5deee9d2dbaf55f6e4fbf4ba4ff2f97f1b8..648f1e5c5bc5cc360126db24d937d9a581f477ee 100644
+index 2d53f5deee9d2dbaf55f6e4fbf4ba4ff2f97f1b8..d59eb3c5cfeecf0e515737bdaa79d82575fbe93a 100644
 --- a/netwerk/protocol/http/HttpBaseChannel.cpp
 +++ b/netwerk/protocol/http/HttpBaseChannel.cpp
-@@ -111,6 +111,7 @@
- #include "nsThreadUtils.h"
- #include "nsURLHelper.h"
- 
+@@ -117,6 +117,7 @@ using mozilla::dom::RequestMode;
+ #define LOGORB(msg, ...)                \
+   MOZ_LOG(GetORBLog(), LogLevel::Debug, \
+           ("%s: %p " msg, __func__, this, ##__VA_ARGS__))
 +#include "StealthHttp3Socks.h"  // STEALTH-HOOK(network/proxy-udp)
- using mozilla::dom::ForceMediaDocument;
- using mozilla::dom::RequestMode;
  
+ namespace mozilla {
+ namespace net {
 @@ -6750,7 +6751,7 @@ void HttpBaseChannel::DoDiagnosticAssertWhenOnStopNotCalledOnDestroy() {}
  bool HttpBaseChannel::Http3Allowed() const {
    bool allowedProxyInfo =
@@ -630,7 +630,7 @@ index 97b6d04e2c3d3e689b32daa848b9a7774106f885..6de8402bba080374192a2cd7afe5fa00
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
      XPIDL_SOURCES += [
 diff --git a/netwerk/socket/nsSOCKSIOLayer.cpp b/netwerk/socket/nsSOCKSIOLayer.cpp
-index 74d705860f2021ada0044a9d1c90425ec3607162..23dab41313f85b7e28cab682e692b97c4ef8d14c 100644
+index 74d705860f2021ada0044a9d1c90425ec3607162..468bc4bcebfbbd8131aac15104c6c248b852c0c0 100644
 --- a/netwerk/socket/nsSOCKSIOLayer.cpp
 +++ b/netwerk/socket/nsSOCKSIOLayer.cpp
 @@ -23,6 +23,8 @@
@@ -646,7 +646,7 @@ index 74d705860f2021ada0044a9d1c90425ec3607162..23dab41313f85b7e28cab682e692b97c
  
    NS_ADDREF(infoObject);
    infoObject->Init(socksVersion, family, proxy, host, flags, tlsFlags);
-+  if (socksVersion == 5) mozilla::net::nsSOCKSUDPIOLayerWarm(proxy);  // STEALTH-HOOK(network/proxy-udp)
++  mozilla::net::nsSOCKSUDPIOLayerWarm(proxy, socksVersion);  // STEALTH-HOOK(network/proxy-udp)
    layer->secret = (PRFilePrivate*)infoObject;
  
    PRDescIdentity fdIdentity = PR_GetLayersIdentity(fd);

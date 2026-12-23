@@ -2059,13 +2059,33 @@ TEST(StealthSessionUdpProxy, AProxyThatIsNotMeasuredCoherentIsNotWarmed)
   ASSERT_EQ(NS_OK, ps->NewProxyInfoWithAuth("socks"_ns, "127.0.0.1"_ns, proxy.Port(), ""_ns, ""_ns, ""_ns, ""_ns, 0, UINT32_MAX,
                                             nullptr, getter_AddRefs(info)));
   const uint32_t begun0 = BegunFromHere();
-  nsSOCKSUDPIOLayerWarm(info);
+  nsSOCKSUDPIOLayerWarm(info, 5);
   // Without the flag Warm returns at once, before it asks anyone and before anything is queued; the round trips run whatever
   // an earlier call had queued, so after them nothing was begun and nothing will be.
   SocketThreadSettles();
   EXPECT_EQ(begun0, nsSOCKSUDPIOLayerAssociationsBegunForTests()) << "an association was begun for a proxy without the coherent-UDP flag";
   EXPECT_FALSE(proxy.AssociateSeen()) << "a proxy without the coherent-UDP flag was asked for an association";
 }
+// A SOCKS connection of another version has no UDP: the same coherent proxy is not asked for an association when Necko
+// is making a SOCKS4 layer. The second call, with 5, shows the proxy info would have been warmed.
+TEST(StealthSessionUdpProxy, AProxyOfASocksVersionOtherThan5IsNotWarmed)
+{
+  PoolSocks proxy;
+  nsCOMPtr<nsIProtocolProxyService> ps = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
+  nsCOMPtr<nsIProxyInfo> info;
+  ASSERT_EQ(NS_OK, ps->NewProxyInfoWithAuth("socks"_ns, "127.0.0.1"_ns, proxy.Port(), ""_ns, ""_ns, ""_ns, ""_ns,
+                                            nsIProxyInfo::CARRIES_COHERENT_UDP, UINT32_MAX, nullptr, getter_AddRefs(info)));
+  const uint32_t begun0 = BegunFromHere();
+  nsSOCKSUDPIOLayerWarm(info, 4);
+  SocketThreadSettles();
+  EXPECT_EQ(begun0, nsSOCKSUDPIOLayerAssociationsBegunForTests()) << "an association was begun for a SOCKS4 layer";
+  EXPECT_EQ(0u, proxy.Associates()) << "the proxy of a SOCKS4 layer was asked for an association";
+  nsSOCKSUDPIOLayerWarm(info, 5);
+  EXPECT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; })) << "answered " << proxy.Answered();
+  SocketThreadSettles();
+  EXPECT_EQ(kReady, nsSOCKSUDPIOLayerAssociationsBegunForTests() - begun0) << "the same proxy info is warmed for SOCKS5";
+}
+
 // CARRIES_COHERENT_UDP is a value of ours in a numbered space of Mozilla's (the Proxy Flags of nsIProxyInfo.idl). Bit 2 is free
 // today; if a port brings an upstream flag with the same bit this stops compiling, and the node test of the juggler reads the IDL
 // itself for any other constant.

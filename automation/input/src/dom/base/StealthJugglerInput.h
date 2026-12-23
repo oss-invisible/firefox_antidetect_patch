@@ -276,13 +276,13 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   mozilla::LayoutDeviceIntPoint refPoint = StealthJugglerWidgetPoint(
       aBrowser, aX, aY, widget, offset, presShell->GetPresContext());
 
-  // STEALTH-MIRROR(nsautorollup-scope) nsWindow::WindowProcInternal, nsWindow.cpp:4711-4716 at FIREFOX_159_0_RELEASE
+  // STEALTH-MIRROR(nsautorollup-scope) nsWindow::WindowProcInternal, nsWindow.cpp at FIREFOX_159_0_RELEASE
   // The window procedure holds this across DealWithPopups and the processing of
   // the message, so that the popup the rollup closed is not reopened by the
   // press that closed it; here it is held across the dispatch below.
   mozilla::widget::nsAutoRollup autoRollup;
 
-  // STEALTH-MIRROR(dealwithpopups-press) nsWindow::DealWithPopups, nsWindow.cpp:7711-7733 at FIREFOX_159_0_RELEASE
+  // STEALTH-MIRROR(dealwithpopups-press) nsWindow::DealWithPopups, nsWindow.cpp at FIREFOX_159_0_RELEASE
   // An event that Juggler hands to the widget does not pass the window
   // procedure, which is where a real press reaches the popup manager. While a
   // popup is open the press goes through the same decision: a left press on
@@ -469,7 +469,7 @@ nsDOMWindowUtils::GetStealthEngineActive(bool* aActive) {
 // dispatch of DispatchDragDropEvent, the session action of ProcessDrag, and
 // for the drop and the exit the end of the session that Drop and the end of
 // the source's drag loop do (nsNativeDragTarget::Drop, nsDragSession::
-// InvokeDragSessionImpl). It is not the mIsSynthesizedForTests path that
+// StartInvokingDragSession). It is not the mIsSynthesizedForTests path that
 // EventStateManager also accepts: both deliver the event, only one puts the
 // engine on the code path a retail Firefox runs, for the same reason
 // inputSource moved from 0 to MOZ_SOURCE_MOUSE.
@@ -479,6 +479,13 @@ nsDOMWindowUtils::GetStealthEngineActive(bool* aActive) {
 // page has handled a dragover or a drop the way it learns it for a mouse
 // event. Whether the page called preventDefault is NOT reported back: the drop
 // decision is the page's, and the caller learns it from the session.
+//
+// STEALTH-MIRROR(dragtarget-effect) nsNativeDragTarget::GetGeckoDragAction, nsNativeDragTarget.cpp at FIREFOX_159_0_RELEASE
+// STEALTH-MIRROR(dragtarget-dispatch) nsNativeDragTarget::DispatchDragDropEvent, nsNativeDragTarget.cpp at FIREFOX_159_0_RELEASE
+// STEALTH-MIRROR(dragtarget-action) nsNativeDragTarget::ProcessDrag, nsNativeDragTarget.cpp at FIREFOX_159_0_RELEASE
+// STEALTH-MIRROR(dragtarget-over) nsNativeDragTarget::DragOver, nsNativeDragTarget.cpp at FIREFOX_159_0_RELEASE
+// STEALTH-MIRROR(dragtarget-drop) nsNativeDragTarget::Drop, nsNativeDragTarget.cpp at FIREFOX_159_0_RELEASE
+// STEALTH-MIRROR(dragsource-end) nsDragSession::StartInvokingDragSession, nsDragService.cpp at FIREFOX_159_0_RELEASE
 NS_IMETHODIMP
 nsDOMWindowUtils::JugglerSendDragEvent(const nsAString& aType,
                                        mozilla::dom::Element* aBrowser,
@@ -579,7 +586,7 @@ nsDOMWindowUtils::JugglerSendDragEvent(const nsAString& aType,
   // A drop and an exit end the gesture: the platform's drop target ends the
   // session at the drop (nsNativeDragTarget::Drop), and the source's drag loop
   // ends it when the release found no drop target (nsDragSession::
-  // InvokeDragSessionImpl). The session is looked up again: the page may have
+  // StartInvokingDragSession). The session is looked up again: the page may have
   // ended it during the dispatch.
   //
   // The end point is set first, as retail sets it, and it is not the same
@@ -590,7 +597,7 @@ nsDOMWindowUtils::JugglerSendDragEvent(const nsAString& aType,
   // - no drop (the release found no drop target, or Escape): the drag loop of
   //   the source ends the session with the cursor's position converted to the
   //   client coordinates of the source window (nsDragService.cpp,
-  //   InvokeDragSessionImpl: ScreenToClient, then SetDragEndPoint and
+  //   StartInvokingDragSession: ScreenToClient, then SetDragEndPoint and
   //   EndDragSession), which is the point of the top-level widget.
   if (step.mEndsSession && dragService) {
     if (nsCOMPtr<nsIDragSession> session =

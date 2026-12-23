@@ -44,19 +44,18 @@ index 2d7c83acfd9a31ee6a9b4f266bd2d67462ad472a..822f57435337fa5f3281cf3fb607efc4
  if CONFIG["OS_TARGET"] == "Darwin":
      # Not in UNIFIED_SOURCES: MacIOSurface.h includes Carbon headers (MacTypes.h)
 diff --git a/gfx/thebes/gfxDWriteFontList.cpp b/gfx/thebes/gfxDWriteFontList.cpp
-index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..d054cb411653a953f397020d288fd0d58a4d88cd 100644
+index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..732cc6181a6317f2a4bb952e7acbfc3ebf060330 100644
 --- a/gfx/thebes/gfxDWriteFontList.cpp
 +++ b/gfx/thebes/gfxDWriteFontList.cpp
-@@ -33,6 +33,8 @@
- #include "nsUnicharUtils.h"
- #include "nsWindowsHelpers.h"
- 
-+#include "StealthFontListHooks.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
-+
+@@ -36,6 +36,7 @@
  #define StandardFonts
  #include "StandardFonts-win10.inc"
  #undef StandardFonts
-@@ -536,7 +538,7 @@ nsresult gfxDWriteFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {
++#include "StealthFontListHooks.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
+ 
+ using namespace mozilla;
+ using namespace mozilla::gfx;
+@@ -536,7 +537,7 @@ nsresult gfxDWriteFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {
      }
      gfxPlatformFontList* pfl = gfxPlatformFontList::PlatformFontList();
      fontlist::FontList* sharedFontList = pfl->SharedFontList();
@@ -65,7 +64,7 @@ index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..d054cb411653a953f397020d288fd0d5
        mShmemFace->SetCharacterMap(sharedFontList, charmap, mShmemFamily);
        if (TrySetShmemCharacterMap()) {
          setCharMap = false;
-@@ -785,7 +787,7 @@ gfxFont* gfxDWriteFontEntry::CreateFontInstance(
+@@ -785,7 +786,7 @@ gfxFont* gfxDWriteFontEntry::CreateFontInstance(
      // reflect a data font. This signals whether or not we can safely query
      // a descriptor to represent the font for various transport use-cases.
      unscaledFont =
@@ -74,7 +73,7 @@ index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..d054cb411653a953f397020d288fd0d5
      if (useBoldSim) {
        mUnscaledFontBold = unscaledFont;
      } else {
-@@ -835,7 +837,7 @@ nsresult gfxDWriteFontEntry::CreateFontFace(
+@@ -835,7 +836,7 @@ nsresult gfxDWriteFontEntry::CreateFontFace(
        } else if (mFontFile) {
          IDWriteFontFile* fontFile = mFontFile.get();
          hr = Factory::GetDWriteFactory()->CreateFontFace(
@@ -83,7 +82,7 @@ index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..d054cb411653a953f397020d288fd0d5
              getter_AddRefs(mFontFace));
        } else {
          MOZ_ASSERT_UNREACHABLE("invalid font entry");
-@@ -1129,6 +1131,7 @@ static void GetPostScriptNameFromNameTable(IDWriteFontFace* aFace,
+@@ -1129,6 +1130,7 @@ static void GetPostScriptNameFromNameTable(IDWriteFontFace* aFace,
  
  already_AddRefed<gfxFontEntry> gfxDWriteFontList::CreateFontEntry(
      fontlist::Face* aFace, const fontlist::Family* aFamily) {
@@ -91,7 +90,7 @@ index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..d054cb411653a953f397020d288fd0d5
    IDWriteFontCollection* collection =
  #ifdef MOZ_BUNDLED_FONTS
        aFamily->IsBundled() ? mBundledFonts : mSystemFonts;
-@@ -1395,6 +1398,7 @@ void gfxDWriteFontList::AppendFamiliesFromCollection(
+@@ -1395,6 +1397,7 @@ void gfxDWriteFontList::AppendFamiliesFromCollection(
  void gfxDWriteFontList::GetFacesInitDataForFamily(
      const fontlist::Family* aFamily, nsTArray<fontlist::Face::InitData>& aFaces,
      bool aLoadCmaps) const {
@@ -99,7 +98,7 @@ index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..d054cb411653a953f397020d288fd0d5
    IDWriteFontCollection* collection =
  #ifdef MOZ_BUNDLED_FONTS
        aFamily->IsBundled() ? mBundledFonts : mSystemFonts;
-@@ -1481,6 +1485,7 @@ bool gfxDWriteFontList::ReadFaceNames(const fontlist::Family* aFamily,
+@@ -1481,6 +1484,7 @@ bool gfxDWriteFontList::ReadFaceNames(const fontlist::Family* aFamily,
                                        const fontlist::Face* aFace,
                                        nsCString& aPSName,
                                        nsCString& aFullName) {
@@ -107,7 +106,7 @@ index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..d054cb411653a953f397020d288fd0d5
    IDWriteFontCollection* collection =
  #ifdef MOZ_BUNDLED_FONTS
        aFamily->IsBundled() ? mBundledFonts : mSystemFonts;
-@@ -1559,6 +1564,7 @@ bool gfxDWriteFontList::ReadFaceNames(const fontlist::Family* aFamily,
+@@ -1559,6 +1563,7 @@ bool gfxDWriteFontList::ReadFaceNames(const fontlist::Family* aFamily,
  
  void gfxDWriteFontList::ReadFaceNamesForFamily(
      fontlist::Family* aFamily, bool aNeedFullnamePostscriptNames) {
@@ -115,7 +114,7 @@ index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..d054cb411653a953f397020d288fd0d5
    if (!aFamily->IsInitialized()) {
      if (!InitializeFamily(aFamily)) {
        return;
-@@ -1697,9 +1703,9 @@ void gfxDWriteFontList::InitSharedFontListForPlatform() {
+@@ -1697,9 +1702,9 @@ void gfxDWriteFontList::InitSharedFontListForPlatform() {
        forceClassicFams.Sort();
      }
      nsTArray<fontlist::Family::InitData> families;
@@ -127,7 +126,7 @@ index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..d054cb411653a953f397020d288fd0d5
        TimeStamp start2 = TimeStamp::Now();
        AppendFamiliesFromCollection(mBundledFonts, families);
        TimeStamp end2 = TimeStamp::Now();
-@@ -1769,7 +1775,7 @@ nsresult gfxDWriteFontList::InitFontListForPlatform() {
+@@ -1769,7 +1774,7 @@ nsresult gfxDWriteFontList::InitFontListForPlatform() {
    const uint32_t kBundledCount = mFontFamilies.Count();
  
    GetFontsFromCollection(mSystemFonts);
@@ -136,7 +135,7 @@ index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..d054cb411653a953f397020d288fd0d5
      // If no fonts are found, something is out of whack, so bail.
      NS_ERROR("no fonts found in the system fontlist -- holy crap batman!");
      glean::fontlist::dwritefont_init_problem.AccumulateSingleSample(
-@@ -1908,6 +1914,7 @@ nsresult gfxDWriteFontList::InitFontListForPlatform() {
+@@ -1908,6 +1913,7 @@ nsresult gfxDWriteFontList::InitFontListForPlatform() {
  
  void gfxDWriteFontList::GetFontsFromCollection(
      IDWriteFontCollection* aCollection) {
@@ -144,7 +143,7 @@ index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..d054cb411653a953f397020d288fd0d5
    for (UINT32 i = 0; i < aCollection->GetFontFamilyCount(); i++) {
      RefPtr<IDWriteFontFamily> family;
      aCollection->GetFontFamily(i, getter_AddRefs(family));
-@@ -2007,6 +2014,7 @@ static void RemoveCharsetFromFontSubstitute(nsACString& aName) {
+@@ -2007,6 +2013,7 @@ static void RemoveCharsetFromFontSubstitute(nsACString& aName) {
  #define MAX_VALUE_DATA 512
  
  nsresult gfxDWriteFontList::GetFontSubstitutes() {
@@ -152,7 +151,7 @@ index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..d054cb411653a953f397020d288fd0d5
    for (const FontSubstitute& fs : kFontSubstitutes) {
      nsAutoCString substituteName(fs.substituteName);
      nsAutoCString actualFontName(fs.actualFontName);
-@@ -2112,6 +2120,7 @@ static const FontSubstitution sDirectWriteSubs[] = {
+@@ -2112,6 +2119,7 @@ static const FontSubstitution sDirectWriteSubs[] = {
      {"Script", "Mistral"}};
  
  void gfxDWriteFontList::GetDirectWriteSubstitutes() {
@@ -160,7 +159,7 @@ index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..d054cb411653a953f397020d288fd0d5
    for (const auto& sub : sDirectWriteSubs) {
      nsAutoCString substituteName(sub.aliasName);
      BuildKeyNameFromFontName(substituteName);
-@@ -2716,6 +2725,7 @@ BundledFontLoader::CreateEnumeratorFromKey(
+@@ -2716,6 +2724,7 @@ BundledFontLoader::CreateEnumeratorFromKey(
  
  already_AddRefed<IDWriteFontCollection>
  gfxDWriteFontList::CreateBundledFontsCollection(IDWriteFactory* aFactory) {
@@ -169,7 +168,7 @@ index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..d054cb411653a953f397020d288fd0d5
    nsresult rv = NS_GetSpecialDirectory(NS_GRE_DIR, getter_AddRefs(localDir));
    if (NS_FAILED(rv)) {
 diff --git a/gfx/thebes/gfxDWriteFontList.h b/gfx/thebes/gfxDWriteFontList.h
-index c0f294db13dd6acc29478169961c3fee751ed097..07d63c1b44147ffdbcefce8e287a2c06f97f0a7b 100644
+index a13c77ea75abfb74a98c1163de805a4bc652c2ca..178decbc18524b84671cfffea7784ccf07e4c83d 100644
 --- a/gfx/thebes/gfxDWriteFontList.h
 +++ b/gfx/thebes/gfxDWriteFontList.h
 @@ -465,6 +465,7 @@ class gfxDWriteFontList final : public gfxPlatformFontList {
