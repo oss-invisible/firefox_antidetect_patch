@@ -8,15 +8,6 @@
   "test": "gtest:StealthOwnBinaries.StealthSkipsSignatureLookup"
  },
  {
-  "file": "toolkit/xre/dllservices/UntrustedModulesData.cpp",
-  "function": "void ModuleRecord::GetVersionAndVendorInfo(const nsAString& aPath) {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "  UniquePtr<wchar_t[]> signedBy(StealthSignatureLookupUnlessOwn(aPath, dllSvc)->GetBinaryOrgName(  // STEALTH-HOOK(platform/untrusted-modules)",
-  "removed": "  UniquePtr<wchar_t[]> signedBy(dllSvc->GetBinaryOrgName(",
-  "test": "gtest:StealthOwnBinaries.ModuleRecordSkipsTheSignatureLookupOfTheRunningExecutableOnly"
- },
- {
   "file": "toolkit/xre/dllservices/moz.build",
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",

@@ -40,7 +40,7 @@ index 27446880d193b1d4a9ec8fbeb40e2953d2a51d4c..bfbd84297f9946c3b24c4ed35ba4f138
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
      SOURCES += [
 diff --git a/gfx/thebes/gfxFT2FontBase.cpp b/gfx/thebes/gfxFT2FontBase.cpp
-index af1869a011a9562ee47ab2035806992fee9f98a4..e634a6a586971055efb41b2b58ae9621e31b0edf 100644
+index a6ee6902336d226905c89b7da49255d87e3a1d6e..226f5df950faf60cffb0370f861d2d8c58680e53 100644
 --- a/gfx/thebes/gfxFT2FontBase.cpp
 +++ b/gfx/thebes/gfxFT2FontBase.cpp
 @@ -23,6 +23,7 @@
@@ -51,7 +51,7 @@ index af1869a011a9562ee47ab2035806992fee9f98a4..e634a6a586971055efb41b2b58ae9621
  #ifndef FT_LOAD_COLOR
  #  define FT_LOAD_COLOR (1L << 20)
  #endif
-@@ -593,6 +594,7 @@ void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,
+@@ -592,6 +593,7 @@ void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,
  
    StealthDWriteVerticalMetrics(*this, mMetrics);  // STEALTH-HOOK(fingerprint/fonts/metrics)
    SanitizeMetrics(false);
@@ -60,7 +60,7 @@ index af1869a011a9562ee47ab2035806992fee9f98a4..e634a6a586971055efb41b2b58ae9621
  #if 0
      //    printf("font name: %s %f\n", NS_ConvertUTF16toUTF8(GetName()).get(), GetStyle()->size);
 diff --git a/gfx/thebes/gfxFcPlatformFontList.cpp b/gfx/thebes/gfxFcPlatformFontList.cpp
-index b452ac2ee8f5023631efa8022324443e9e63fdc9..25315067e12d4b05123c9a1e0ea108beda8f8860 100644
+index b452ac2ee8f5023631efa8022324443e9e63fdc9..57285ff900d211f17cd7993d39ea20072f705b95 100644
 --- a/gfx/thebes/gfxFcPlatformFontList.cpp
 +++ b/gfx/thebes/gfxFcPlatformFontList.cpp
 @@ -60,6 +60,8 @@
@@ -72,15 +72,7 @@ index b452ac2ee8f5023631efa8022324443e9e63fdc9..25315067e12d4b05123c9a1e0ea108be
  using namespace mozilla;
  using namespace mozilla::gfx;
  using namespace mozilla::intl;
-@@ -1054,6 +1056,7 @@ gfxFont* gfxFontconfigFontEntry::CreateFontInstance(
-   if (aFontStyle->NeedsSyntheticBold(this)) {
-     FcPatternAddBool(renderPattern, FC_EMBOLDEN, FcTrue);
-   }
-+  StealthDeclareSyntheticBold(renderPattern, this, aFontStyle);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)
- 
-   // will synthetic oblique be applied using a transform?
-   if (IsUpright() && !aFontStyle->style.IsNormal() &&
-@@ -1506,6 +1509,7 @@ gfxFontconfigFont::gfxFontconfigFont(
+@@ -1506,6 +1508,7 @@ gfxFontconfigFont::gfxFontconfigFont(
                       aLoadFlags, aEmbolden),
        mPattern(aPattern) {
    mAdjustedSize = aAdjustedSize;

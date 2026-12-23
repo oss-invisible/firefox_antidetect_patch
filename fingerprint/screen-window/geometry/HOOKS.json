@@ -591,15 +591,6 @@
   "test": "gtest:StealthFullscreen.TheRectOrTakesTheDeclaredScreenAndElseMozillas"
  },
  {
-  "file": "widget/nsIWidget.cpp",
-  "function": "void nsIWidget::InfallibleMakeFullScreen(bool aFullScreen) {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "    doReposition(mozilla::widget::StealthFullscreenRectOr(*this, DesktopRect(screen->GetRectDisplayPix())));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "removed": "    doReposition(DesktopRect(screen->GetRectDisplayPix()));",
-  "test": "gtest:StealthFullscreen.TheRectOrTakesTheDeclaredScreenAndElseMozillas"
- },
- {
   "file": "widget/tests/gtest/moz.build",
   "function": "UNIFIED_SOURCES = [",
   "kind": "add",
@@ -672,14 +663,6 @@
   "test": "gtest:StealthDeclaredFrameWin.TheSmallestWindowIsTheDeclaredMinimumTrackSize",
   "anchor": "after the two std::max that raise c.mMinSize to SM_CXMINTRACK and SM_CYMINTRACK",
   "why": "the constraints keep the host's minimum already folded in, so the declared minimum replaces it right after, with Mozilla's lines unchanged"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
-  "function": "nsWindow::ResizeMargins nsWindow::DefaultResizeMargins(UINT aDpi) const {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (mozilla::widget::StealthHasDeclaredResizeBorder()) return mozilla::widget::StealthDeclaredResizeMargins();  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.ACustomTitlebarWindowHasTheDeclaredBorder"
  },
  {
   "file": "widget/windows/nsWindow.cpp",
@@ -780,23 +763,6 @@
   "form": "registration",
   "line": "#include \"StealthXULBrowserWindow.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "wrapper:tests/test_a_select_dropdown_opens_at_its_element_e2e.py::test_a_select_dropdown_opens_at_its_element_as_on_retail[1920x1080-dpr1.25]"
- },
- {
-  "file": "xpfe/appshell/AppWindow.cpp",
-  "function": "nsresult AppWindow::GetPersistentValue(const nsAtom* aAttr, nsAString& aValue) {",
-  "kind": "add",
-  "form": "wrap-expression",
-  "line": "  StealthPersistedValue(this, aAttr, aValue,  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthWindowGeometry.TheStoredMainWindowIsTheMeasuredStoreAtTheFourScales"
- },
- {
-  "file": "xpfe/appshell/AppWindow.cpp",
-  "function": "nsresult AppWindow::GetPersistentValue(const nsAtom* aAttr, nsAString& aValue) {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "                             aValue));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "removed": "                             aValue);",
-  "test": "gtest:StealthWindowGeometry.TheStoredMainWindowIsTheMeasuredStoreAtTheFourScales"
  },
  {
   "file": "xpfe/appshell/AppWindow.cpp",

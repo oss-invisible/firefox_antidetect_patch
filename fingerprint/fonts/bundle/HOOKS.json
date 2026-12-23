@@ -96,15 +96,6 @@
   "test": "gtest:StealthBundleHooks.TwoArgumentLookupReadsFaceZeroOfACollection"
  },
  {
-  "file": "gfx/thebes/gfxFontUtils.cpp",
-  "function": "TableDirEntry* gfxFontUtils::FindTableDirEntry(const void* aFontData,",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "  const SFNTHeader* header = StealthSfntHeader(reinterpret_cast<const SFNTHeader*>(aFontData));  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "removed": "  const SFNTHeader* header = reinterpret_cast<const SFNTHeader*>(aFontData);",
-  "test": "gtest:StealthBundleHooks.TwoArgumentLookupReadsFaceZeroOfACollection"
- },
- {
   "file": "gfx/thebes/gfxFontUtils.h",
   "function": "class gfxFontUtils {",
   "kind": "add",
@@ -150,15 +141,6 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthBundleFontList.h\"  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "test": "gtest:StealthFcBundleFonts.FallbackNeverDefersUnderBundleOnly"
- },
- {
-  "file": "gfx/thebes/gfxTextRun.cpp",
-  "function": "already_AddRefed<gfxFont> gfxFontGroup::FindFallbackFaceForChar(",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "      StealthFallbackMayDefer(StaticPrefs::gfx_font_rendering_fallback_async()) &&  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "removed": "      StaticPrefs::gfx_font_rendering_fallback_async() &&",
   "test": "gtest:StealthFcBundleFonts.FallbackNeverDefersUnderBundleOnly"
  },
  {

@@ -73,7 +73,7 @@
    "category": "other",
    "feature": "gfx-feature-status-declared",
    "prefs": [],
-   "added": 3,
+   "added": 4,
    "removed": 0,
    "hunks": 2,
    "inline_logic_lines": 0,
@@ -88,9 +88,9 @@
    "prefs": [
     "zoom.stealth.gfx.feature_status"
    ],
-   "added": 5,
+   "added": 4,
    "removed": 0,
-   "hunks": 4,
+   "hunks": 3,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "after #include \"GfxInfoBase.h\"; GetFeatureStatus right after the retired-feature check; the top of GetFeatureSuggestedDriverVersion; the top of EvaluateDownloadedBlocklist",
@@ -107,9 +107,9 @@
    "prefs": [
     "zoom.stealth.gfx.feature_status"
    ],
-   "added": 4,
+   "added": 3,
    "removed": 0,
-   "hunks": 3,
+   "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "after #include \"MediaCodecsSupport.h\"; the top of FireGLXTestProcess; right after GfxInfoBase::GetData() in GetData",

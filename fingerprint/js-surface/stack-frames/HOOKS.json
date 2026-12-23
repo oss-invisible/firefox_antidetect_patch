@@ -17,15 +17,6 @@
  },
  {
   "file": "js/src/vm/ErrorObject.cpp",
-  "function": "bool js::ErrorObject::getStack_impl(JSContext* cx, const CallArgs& args) {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "  JSPrincipals* principals = StealthObserverPrincipals(cx, obj->as<ErrorObject>().realm())->principals();  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)",
-  "removed": "  JSPrincipals* principals = obj->as<ErrorObject>().realm()->principals();",
-  "test": "gtest:StealthStackFrames.AnErrorTheWorldThrowsCarriesTheWorldsFrameForTheWorldAndNotForThePage"
- },
- {
-  "file": "js/src/vm/ErrorObject.cpp",
   "function": "JSString* js::ComputeStackString(JSContext* cx) {",
   "kind": "rewrite",
   "form": "wrap-expression",
@@ -48,15 +39,6 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"vm/StealthStackObserver.h\"  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)",
-  "test": "gtest:StealthStackFrames.ThePagesFunctionReadsNullAsTheCallerOfAFunctionOfTheWorld"
- },
- {
-  "file": "js/src/vm/FrameIter.cpp",
-  "function": "bool FrameIter::principalsSubsumeFrame() const {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "  return subsumes(data_.principals_, StealthTagPrincipals(realm())->principals());  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)",
-  "removed": "  return subsumes(data_.principals_, realm()->principals());",
   "test": "gtest:StealthStackFrames.ThePagesFunctionReadsNullAsTheCallerOfAFunctionOfTheWorld"
  },
  {
@@ -98,15 +80,6 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"vm/StealthStackFrames.h\"  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)",
-  "test": "gtest:StealthStackFrames.JugglersFrameIsNotInTheStackAPageReads"
- },
- {
-  "file": "js/src/vm/SavedStacks.cpp",
-  "function": "JS_PUBLIC_API bool BuildStackString(JSContext* cx, JSPrincipals* principals,",
-  "kind": "rewrite",
-  "form": "wrap-call",
-  "line": "        roots, StealthUnwrapVisibleFrame(cx, principals, stack,  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)",
-  "removed": "        roots, UnwrapSavedFrame(cx, principals, stack,",
   "test": "gtest:StealthStackFrames.JugglersFrameIsNotInTheStackAPageReads"
  },
  {

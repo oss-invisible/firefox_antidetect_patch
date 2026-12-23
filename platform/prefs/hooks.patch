@@ -17,7 +17,7 @@ index 0f4b2915ad211349c424d1db2bd91c38f140782f..28730fbfacb63722bb2bbd733a2d4e72
  // Enable the Translations QuickAction in the URL bar.
  pref("browser.translations.quickAction.enabled", true);
 diff --git a/modules/libpref/Preferences.cpp b/modules/libpref/Preferences.cpp
-index deb6f79258a66279f16a97b76a5903ba91bfd631..e2ee91daa8a5c5a3468115a377e6e0f4cbd78859 100644
+index deb6f79258a66279f16a97b76a5903ba91bfd631..5e4a6bf9fc0b8a393602bc1fbbbb280c925f48b7 100644
 --- a/modules/libpref/Preferences.cpp
 +++ b/modules/libpref/Preferences.cpp
 @@ -119,6 +119,8 @@
@@ -29,14 +29,6 @@ index deb6f79258a66279f16a97b76a5903ba91bfd631..e2ee91daa8a5c5a3468115a377e6e0f4
  using namespace mozilla;
  
  using dom::Promise;
-@@ -7368,6 +7370,7 @@ static bool ShouldSanitizePreference(const Pref* const aPref) {
-   // In the parent process, we use a heuristic to decide if a pref
-   // value should be sanitized before sending to subprocesses.
-   MOZ_DIAGNOSTIC_ASSERT(XRE_IsParentProcess());
-+  if (StealthPrefAllowedInContent(aPref->Name())) return false;  // STEALTH-HOOK(platform/prefs)
- 
-   const char* prefName = aPref->Name();
- 
 diff --git a/modules/libpref/greprefs.js b/modules/libpref/greprefs.js
 index c18e30b24e407fe97518150b004b7291de392c2a..bdf50e8590bffcb4ba45dd83429b7c50640a374c 100644
 --- a/modules/libpref/greprefs.js

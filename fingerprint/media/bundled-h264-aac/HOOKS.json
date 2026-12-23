@@ -66,15 +66,6 @@
  {
   "file": "media/ffvpx/libavutil/moz.build",
   "function": "if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"android\":",
-  "kind": "rewrite",
-  "form": "declared-value",
-  "line": "SYMBOLS_FILE =  'StealthAvutil.symbols'  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)",
-  "removed": "SYMBOLS_FILE =  'avutil.symbols'",
-  "test": "gtest:StealthBundledCodecs.FfvpxDecodesH264AndAac"
- },
- {
-  "file": "media/ffvpx/libavutil/moz.build",
-  "function": "if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"android\":",
   "kind": "add",
   "form": "registration",
   "line": "include(\"stealth.build\")  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)",

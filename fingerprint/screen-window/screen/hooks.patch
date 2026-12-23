@@ -1,5 +1,5 @@
 diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
-index fe6c458c12c18c94b26cc387a9e827585199de97..0f208058f263093d4cc9fbd0adf19bb7dc555806 100644
+index cdada9ac3082d9dfbc678e38531a5067936e05d2..6ef8e6356918c8f45595b3c0bcc70335079083ca 100644
 --- a/toolkit/xre/nsAppRunner.cpp
 +++ b/toolkit/xre/nsAppRunner.cpp
 @@ -363,6 +363,8 @@ constinit std::unique_ptr<WaylandProxy> gWaylandProxy;
@@ -11,15 +11,6 @@ index fe6c458c12c18c94b26cc387a9e827585199de97..0f208058f263093d4cc9fbd0adf19bb7
  #ifdef FUZZING
  #  include "FuzzerRunner.h"
  
-@@ -6210,6 +6212,8 @@ nsresult XREMain::XRE_mainRun() {
-     StealthLockIcePrefs();  // STEALTH-HOOK(network/proxy-udp)
-     mozilla::gfx::StealthMarkUserPrefsRead();  // STEALTH-HOOK(platform/declaration-gate)
-     mozilla::widget::StealthFireHostGLProbeIfStock();  // STEALTH-HOOK(platform/declaration-gate)
-+    mozilla::widget::StealthRefreshScreensFromDeclaration();  // STEALTH-HOOK(fingerprint/screen-window/screen)
-+
-     // Now that preferences are loaded the profile service may be able to
-     // determine the correct startup profile.
-     mProfileSvc->UpdateCurrentProfile();
 diff --git a/widget/gtk/ScreenHelperGTK.cpp b/widget/gtk/ScreenHelperGTK.cpp
 index 7139efb9eda8707054be751e5e6b92dae0d494b6..065b99b0892ccb548a1452a9819f96b1d58543a0 100644
 --- a/widget/gtk/ScreenHelperGTK.cpp

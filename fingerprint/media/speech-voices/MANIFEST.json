@@ -56,9 +56,9 @@
    "prefs": [
     "zoom.stealth.voices.list"
    ],
-   "added": 3,
+   "added": 2,
    "removed": 0,
-   "hunks": 3,
+   "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "the include of stealth/StealthSpeechService.h; nsSynthVoiceRegistry::AddVoice (first statement); nsSynthVoiceRegistry::NotifyVoicesChanged (first statement)",

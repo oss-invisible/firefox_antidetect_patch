@@ -65,19 +65,6 @@ index db8a3c004486d5b27e012b0b318b4d8ac477569a..c2f7ce4e4495c34005fe571dcef765a8
  
  void StunAddrsRequestParent::MDNSServiceWrapper::RegisterHostname(
      const char* hostname, const char* address) {
-diff --git a/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp b/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp
-index 59912b1f41195811707a27f6dccc3bc8876b01fc..b69c9071f938743ef3a2ecdbf9ad675d3f40b4cd 100644
---- a/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp
-+++ b/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp
-@@ -343,6 +343,8 @@ void WebrtcTCPSocket::OpenWithoutHttpProxy(nsIProxyInfo* aSocksProxyInfo) {
-     return;
-   }
- 
-+  StealthTcpSocketBorn(this, &prAddr);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
-+
-   mozilla::net::NetAddr addr(&prAddr);
-   rv = mTransport->Bind(&addr);
-   if (NS_WARN_IF(NS_FAILED(rv))) {
 diff --git a/dom/media/webrtc/transport/mdns_service/src/lib.rs b/dom/media/webrtc/transport/mdns_service/src/lib.rs
 index 82d3609ed94472e02ab3a7b9b291824160e8a79b..09a782761aec07c0bbefca09a564b7498e33b19d 100644
 --- a/dom/media/webrtc/transport/mdns_service/src/lib.rs
@@ -122,7 +109,7 @@ index 98369755834cfc31e3f3df454879a1d6df64cbf6..d5b1cfc5b8919762298b011529b450c9
  LICENSED_UNDER["libjingle"].paths = [
      "sigslot.h",
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.cpp b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-index c8fbcc1071931912bbf41d10698566aceaa70b28..f3662e04a37987170d515b7478154fd5f7642219 100644
+index c8fbcc1071931912bbf41d10698566aceaa70b28..57579535748abc32a5047be98f80b0b85556a916 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.cpp
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.cpp
 @@ -159,6 +159,7 @@ nrappkit copyright:
@@ -133,15 +120,7 @@ index c8fbcc1071931912bbf41d10698566aceaa70b28..f3662e04a37987170d515b7478154fd5
  #include "nr_stealth_proxy_udp.h"  // STEALTH-HOOK(network/proxy-udp)
  
  // Implement the nsISupports ref counting
-@@ -567,6 +568,7 @@ int NrSocket::create(nr_transport_addr* addr) {
-   }
- 
-   if ((r = nr_transport_addr_to_praddr(addr, &naddr))) ABORT(r);
-+  if (StealthBindAddress(addr, &naddr)) ABORT(R_INTERNAL);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
- 
-   switch (addr->protocol) {
-     case IPPROTO_UDP:
-@@ -630,6 +632,7 @@ int NrSocket::create(nr_transport_addr* addr) {
+@@ -630,6 +631,7 @@ int NrSocket::create(nr_transport_addr* addr) {
  
    status = StealthPRBind(fd_, &naddr);  // STEALTH-HOOK(network/proxy-udp)
    if (status != PR_SUCCESS) {
@@ -149,7 +128,7 @@ index c8fbcc1071931912bbf41d10698566aceaa70b28..f3662e04a37987170d515b7478154fd5
      r_log(LOG_GENERIC, LOG_CRIT, "Couldn't bind socket to address %s",
            addr->as_string);
      ABORT(R_INTERNAL);
-@@ -647,7 +650,7 @@ int NrSocket::create(nr_transport_addr* addr) {
+@@ -647,7 +649,7 @@ int NrSocket::create(nr_transport_addr* addr) {
        ABORT(R_INTERNAL);
      }
  
@@ -158,7 +137,7 @@ index c8fbcc1071931912bbf41d10698566aceaa70b28..f3662e04a37987170d515b7478154fd5
        ABORT(r);
    }
  
-@@ -666,6 +669,7 @@ int NrSocket::create(nr_transport_addr* addr) {
+@@ -666,6 +668,7 @@ int NrSocket::create(nr_transport_addr* addr) {
    if (!NS_SUCCEEDED(rv)) ABORT(R_INTERNAL);
  
    // Finally, register with the STS
@@ -166,7 +145,7 @@ index c8fbcc1071931912bbf41d10698566aceaa70b28..f3662e04a37987170d515b7478154fd5
    rv = stservice->AttachSocket(fd_, this);
    if (!NS_SUCCEEDED(rv)) {
      r_log(LOG_GENERIC, LOG_CRIT, "Couldn't attach socket to STS, rv=%u",
-@@ -673,6 +677,8 @@ int NrSocket::create(nr_transport_addr* addr) {
+@@ -673,6 +676,8 @@ int NrSocket::create(nr_transport_addr* addr) {
      ABORT(R_INTERNAL);
    }
  
@@ -175,7 +154,7 @@ index c8fbcc1071931912bbf41d10698566aceaa70b28..f3662e04a37987170d515b7478154fd5
    _status = 0;
  
  abort:
-@@ -739,6 +745,8 @@ int NrSocket::sendto(const void* msg, size_t len, int flags,
+@@ -739,6 +744,8 @@ int NrSocket::sendto(const void* msg, size_t len, int flags,
    PRNetAddr naddr;
    int32_t status;
  
@@ -184,7 +163,7 @@ index c8fbcc1071931912bbf41d10698566aceaa70b28..f3662e04a37987170d515b7478154fd5
    if ((r = nr_transport_addr_to_praddr(to, &naddr))) ABORT(r);
  
    if (fd_ == nullptr) ABORT(R_EOD);
-@@ -791,6 +799,7 @@ int NrSocket::recvfrom(void* buf, size_t maxlen, size_t* len, int flags,
+@@ -791,6 +798,7 @@ int NrSocket::recvfrom(void* buf, size_t maxlen, size_t* len, int flags,
  
    if ((r = nr_praddr_to_transport_addr(&nfrom, from, my_addr_.protocol, 0)))
      ABORT(r);
@@ -192,7 +171,7 @@ index c8fbcc1071931912bbf41d10698566aceaa70b28..f3662e04a37987170d515b7478154fd5
  
    // r_log(LOG_GENERIC,LOG_DEBUG,"Read %d bytes from %s",*len,addr->as_string);
    mozilla::profiler_count_bandwidth_read_bytes(status);
-@@ -807,6 +816,7 @@ int NrSocket::getaddr(nr_transport_addr* addrp) {
+@@ -807,6 +815,7 @@ int NrSocket::getaddr(nr_transport_addr* addrp) {
  
  // Close the socket so that the STS will detach and then kill it
  void NrSocket::close() {
@@ -211,19 +190,6 @@ index e595622ceac8364eb8c6bbc9c1ec36422e2c0dd7..45f02740c48b30bf2a611192a5c0eaf2
 +  uint16_t stealth_own_port_ = 0;  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
    nsCOMPtr<nsIEventTarget> ststhread_;
  };
- 
-diff --git a/dom/media/webrtc/transport/nricectx.cpp b/dom/media/webrtc/transport/nricectx.cpp
-index fe240a00eddfda1139942cf6060ac261b193a9a7..5984afa8a75260766e0f04c4223b74b756280c68 100644
---- a/dom/media/webrtc/transport/nricectx.cpp
-+++ b/dom/media/webrtc/transport/nricectx.cpp
-@@ -1208,7 +1208,7 @@ void nr_ice_compute_codeword(char* buf, int len, char* codeword) {
-   MOZ_ASSERT(NS_SUCCEEDED(nr));
- }
- 
--int nr_socket_local_create(void* obj, nr_transport_addr* addr,
-+int nr_socket_local_create_Mozilla(void* obj, nr_transport_addr* addr,  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
-                            nr_socket** sockp) {
-   using namespace mozilla;
  
 diff --git a/dom/media/webrtc/transport/nricectx.h b/dom/media/webrtc/transport/nricectx.h
 index cfd44904c9349e8e2d59d2662a336212331d7978..7da9d2f437f29f8e3390d6d94a250c2340fe8be0 100644
@@ -255,7 +221,7 @@ index cfd44904c9349e8e2d59d2662a336212331d7978..7da9d2f437f29f8e3390d6d94a250c23
  };
  
 diff --git a/dom/media/webrtc/transport/test/gtest_utils.h b/dom/media/webrtc/transport/test/gtest_utils.h
-index 0aaaf799af83322a42ef9f3ef5a9a9c8844b016e..6710eb1a8a020ff7432875d3ba718293083a4350 100644
+index 0aaaf799af83322a42ef9f3ef5a9a9c8844b016e..dbaa4422978e9ea879b8f9564ec3ce46c7b5b6f2 100644
 --- a/dom/media/webrtc/transport/test/gtest_utils.h
 +++ b/dom/media/webrtc/transport/test/gtest_utils.h
 @@ -50,6 +50,8 @@
@@ -267,15 +233,6 @@ index 0aaaf799af83322a42ef9f3ef5a9a9c8844b016e..6710eb1a8a020ff7432875d3ba718293
  // Wait up to timeout seconds for expression to be true
  #define WAIT(expression, timeout)                                   \
    do {                                                              \
-@@ -105,6 +107,8 @@ class MtransportTest : public ::testing::Test {
- 
-     NR_reg_init();
- 
-+    StealthDeclareTestNetwork();  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
-+
-     // Attempt to load env vars used by tests.
-     GetEnvironment("TURN_SERVER_ADDRESS", turn_server_);
-     GetEnvironment("TURN_SERVER_USER", turn_user_);
 diff --git a/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp b/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp
 index 5f250a5158eb9c55241801e4f08d3fb7bc5a42a7..d48aff90197c2ecf57658d9d8f61848375ad0c48 100644
 --- a/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp
@@ -299,7 +256,7 @@ index 5f250a5158eb9c55241801e4f08d3fb7bc5a42a7..d48aff90197c2ecf57658d9d8f618483
          nr_transport_addr_fmt_addr_string(&cand->addr);
          nr_stun_client_ctx_destroy(&cand->u.srvrflx.stun);
 diff --git a/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp b/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp
-index 04c91642dc06ae1d0f2551bb0fd305e802c3e745..cfca0d0962e01f19694a94ad06d4028a284c18f9 100644
+index 04c91642dc06ae1d0f2551bb0fd305e802c3e745..63b57fc166980c0b1fa688c3e2b333ebf3ff4128 100644
 --- a/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp
 +++ b/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp
 @@ -53,6 +53,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
@@ -311,15 +268,7 @@ index 04c91642dc06ae1d0f2551bb0fd305e802c3e745..cfca0d0962e01f19694a94ad06d4028a
  #define ICE_UFRAG_LEN 8
  #define ICE_PWD_LEN 32
  
-@@ -631,6 +633,7 @@ static int nr_ice_get_default_local_address(nr_ice_ctx *ctx, int ip_version, nr_
-     nr_transport_addr default_addr;
-     int i;
- 
-+    if (int rv; nr_stealth_default_local_address_guard(ctx, ip_version, addrs, addr_ct, addrp, &rv)) return rv;  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
-     if ((r=nr_ice_get_default_address(ctx, ip_version, &default_addr)))
-         ABORT(r);
- 
-@@ -707,6 +710,7 @@ int nr_ice_set_local_addresses(nr_ice_ctx *ctx,
+@@ -707,6 +709,7 @@ int nr_ice_set_local_addresses(nr_ice_ctx *ctx,
      nr_local_addr default_addrs[2];
      int default_addr_ct = 0;
  

@@ -113,7 +113,7 @@ index c33c0962bb247bf0b3d2fc1cdb92048404eaef0e..0bbcb6f79da31b54369d3797465d8484
  
  ["test_structuredClone.js"]
 diff --git a/js/xpconnect/wrappers/WrapperFactory.cpp b/js/xpconnect/wrappers/WrapperFactory.cpp
-index 1d7fbf8922b654f9e4dbb1d7871dbe284668eec6..3c94ec1ced5e6526b903724cebb291ef239394f3 100644
+index 1d7fbf8922b654f9e4dbb1d7871dbe284668eec6..92004102731e6b299580a3b57110fecd847379d4 100644
 --- a/js/xpconnect/wrappers/WrapperFactory.cpp
 +++ b/js/xpconnect/wrappers/WrapperFactory.cpp
 @@ -26,6 +26,8 @@
@@ -151,12 +151,9 @@ index 1d7fbf8922b654f9e4dbb1d7871dbe284668eec6..3c94ec1ced5e6526b903724cebb291ef
      wrapper = &CrossOriginObjectWrapper::singleton;
    }
  
-@@ -524,9 +527,9 @@ JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,
-   // web-like contexts (symmetric security relationships, no forced Xrays).  In
-   // this situation, if the two compartments may ever have had transparent CCWs
+@@ -526,7 +529,7 @@ JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,
    // between them, we want to keep using transparent CCWs.
--  else if (originSubsumesTarget == targetSubsumesOrigin &&
-+  else if (mozilla::StealthNotCallerObject(originSubsumesTarget == targetSubsumesOrigin) &&  // STEALTH-HOOK(automation/hybrid-xrays)
+   else if (originSubsumesTarget == targetSubsumesOrigin &&
             !originCompartmentPrivate->wantXrays &&
 -           !targetCompartmentPrivate->wantXrays &&
 +           !mozilla::StealthTargetWantsXrays(cx, targetCompartmentPrivate->wantXrays) &&  // STEALTH-HOOK(automation/hybrid-xrays)

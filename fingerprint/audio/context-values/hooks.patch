@@ -1,5 +1,5 @@
 diff --git a/dom/media/CubebUtils.cpp b/dom/media/CubebUtils.cpp
-index 72551b795af37c5a0a89fff1a579efe2a519e1e6..989b4ebf9e17cb532b2e6003782a5dc9a6c87045 100644
+index 72551b795af37c5a0a89fff1a579efe2a519e1e6..04f165d97b61e0c1d6819b01a8d848d78fd9e783 100644
 --- a/dom/media/CubebUtils.cpp
 +++ b/dom/media/CubebUtils.cpp
 @@ -52,6 +52,7 @@
@@ -10,16 +10,8 @@ index 72551b795af37c5a0a89fff1a579efe2a519e1e6..989b4ebf9e17cb532b2e6003782a5dc9
  #define AUDIOIPC_STACK_SIZE_DEFAULT (64 * 4096)
  
  #define PREF_VOLUME_SCALE "media.volume_scale"
-@@ -915,6 +916,7 @@ already_AddRefed<SharedThreadPool> GetCubebOperationThread() {
- }
- 
- uint32_t MaxNumberOfChannels() {
-+  if (uint32_t stealth; StealthAudioMaxChannelCount(&stealth)) return stealth;  // STEALTH-HOOK(fingerprint/audio/context-values)
-   RefPtr<CubebHandle> handle = GetCubeb();
-   uint32_t maxNumberOfChannels;
-   if (handle && cubeb_get_max_channel_count(handle->Context(),
 diff --git a/dom/media/GraphDriver.cpp b/dom/media/GraphDriver.cpp
-index c482001bcfd01857f5170e4f7f88fc0bc00a7d44..201fed622e4dad72562c9c23c85f78dc0444c92a 100644
+index c482001bcfd01857f5170e4f7f88fc0bc00a7d44..2956489d7e3c7d75517f952926f0033c36cd8749 100644
 --- a/dom/media/GraphDriver.cpp
 +++ b/dom/media/GraphDriver.cpp
 @@ -29,6 +29,8 @@
@@ -31,14 +23,6 @@ index c482001bcfd01857f5170e4f7f88fc0bc00a7d44..201fed622e4dad72562c9c23c85f78dc
  extern mozilla::LazyLogModule gMediaTrackGraphLog;
  #ifdef LOG
  #  undef LOG
-@@ -1263,6 +1265,7 @@ TimeDuration AudioCallbackDriver::AudioOutputLatency() {
-   uint32_t latencyFrames;
-   auto streamLocked = mAudioStream.Lock();
-   int rv = cubeb_stream_get_latency(streamLocked.ref(), &latencyFrames);
-+  if (TimeDuration stealth; StealthAudioOutputLatency(IsStarted(), rv, mAudioStreamState, mFallbackDriverState, &stealth)) return stealth;  // STEALTH-HOOK(fingerprint/audio/context-values)
-   if (rv || mSampleRate == 0) {
-     return TimeDuration::FromSeconds(0.0);
-   }
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
 index 392fef3d32dd2835fc68c1411910feeec77e2ab5..2797363f494731a1ce0c1f2a736808feb26e454d 100644
 --- a/dom/media/gtest/moz.build

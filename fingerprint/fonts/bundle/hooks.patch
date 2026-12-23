@@ -106,7 +106,7 @@ index b4bb5867fdf5dd6b25282b73e2d7d54d7e34b8f2..e35c491c1783f75c1f30e5a0781d6983
  #ifdef MOZ_FONTATIONS
    // Set the Skrifa font ref and hold on to the memory mapping, unless the
 diff --git a/gfx/thebes/gfxFontUtils.cpp b/gfx/thebes/gfxFontUtils.cpp
-index e4e2d989e730b529bd226a419b7e6113934c055e..76b9b1d9b5190fcc4e25661c91e60699f09c6c59 100644
+index e4e2d989e730b529bd226a419b7e6113934c055e..04ed49029ec90f0e5a54df79f54d54f04b35d065 100644
 --- a/gfx/thebes/gfxFontUtils.cpp
 +++ b/gfx/thebes/gfxFontUtils.cpp
 @@ -29,6 +29,8 @@
@@ -118,15 +118,6 @@ index e4e2d989e730b529bd226a419b7e6113934c055e..76b9b1d9b5190fcc4e25661c91e60699
  #define LOG(log, args) MOZ_LOG(gfxPlatform::GetLog(log), LogLevel::Debug, args)
  
  #define UNICODE_BMP_LIMIT 0x10000
-@@ -1088,7 +1090,7 @@ static int DirEntryCmp(const void* aKey, const void* aItem) {
- /* static */
- TableDirEntry* gfxFontUtils::FindTableDirEntry(const void* aFontData,
-                                                uint32_t aTableTag) {
--  const SFNTHeader* header = reinterpret_cast<const SFNTHeader*>(aFontData);
-+  const SFNTHeader* header = StealthSfntHeader(reinterpret_cast<const SFNTHeader*>(aFontData));  // STEALTH-HOOK(fingerprint/fonts/bundle)
-   const TableDirEntry* dir = reinterpret_cast<const TableDirEntry*>(header + 1);
-   return static_cast<TableDirEntry*>(
-       bsearch(&aTableTag, dir, uint16_t(header->numTables),
 diff --git a/gfx/thebes/gfxFontUtils.h b/gfx/thebes/gfxFontUtils.h
 index ea64ad7a4cb46338a14d8df4312a603840174b5f..c636e2dd676e11ab5f6cd6e819aaea0d4f0ced75 100644
 --- a/gfx/thebes/gfxFontUtils.h
@@ -174,7 +165,7 @@ index 5b2e5846166eb310892198510fcb6dd56399932a..f64788af095458b01f565ffdbe6336e7
      aFontList.AppendElement(kFontTwemojiMozilla);
    }
 diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
-index 121abbea9808dd46cbbcd67f5783f645a0db4fbb..f2fd6fb7fbdffd2fde09e5cdb03517c612c290be 100644
+index 121abbea9808dd46cbbcd67f5783f645a0db4fbb..9b5119c0ad3774e101f6cfae0dd65585226b76e7 100644
 --- a/gfx/thebes/gfxTextRun.cpp
 +++ b/gfx/thebes/gfxTextRun.cpp
 @@ -39,6 +39,8 @@
@@ -186,15 +177,6 @@ index 121abbea9808dd46cbbcd67f5783f645a0db4fbb..f2fd6fb7fbdffd2fde09e5cdb03517c6
  using namespace mozilla;
  using namespace mozilla::gfx;
  using namespace mozilla::intl;
-@@ -3112,7 +3114,7 @@ already_AddRefed<gfxFont> gfxFontGroup::FindFallbackFaceForChar(
-   // If async fallback is enabled, and the family isn't fully initialized yet,
-   // just start the async cmap loading and return.
-   if (!aFamily->IsFullyInitialized() &&
--      StaticPrefs::gfx_font_rendering_fallback_async() &&
-+      StealthFallbackMayDefer(StaticPrefs::gfx_font_rendering_fallback_async()) &&  // STEALTH-HOOK(fingerprint/fonts/bundle)
-       !XRE_IsParentProcess()) {
-     pfl->StartCmapLoadingFromFamily(aFamily - list->Families());
-     return nullptr;
 diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
 index 0832e0a0331e006dd9fc05ac5977f1946164bcc8..600423bfa44672bee5e7b9587cc98b62b19e8f86 100644
 --- a/gfx/thebes/moz.build

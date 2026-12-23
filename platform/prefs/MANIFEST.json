@@ -131,9 +131,9 @@
    "prefs": [
     "zoom.stealth."
    ],
-   "added": 3,
+   "added": 2,
    "removed": 0,
-   "hunks": 2,
+   "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "sDynamicPrefOverrideList (static array)",

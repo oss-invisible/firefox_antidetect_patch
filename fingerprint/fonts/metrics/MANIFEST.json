@@ -94,9 +94,9 @@
    "prefs": [
     "zoom.stealth.text.system_quality"
    ],
-   "added": 5,
+   "added": 4,
    "removed": 2,
-   "hunks": 4,
+   "hunks": 3,
    "inline_logic_lines": 0,
    "hookable": "movable",
    "anchor": "GetSystemTextQuality; GetSystemGDIGamma (comment only); gfxDWriteFont::UpdateClearTypeVars",
@@ -113,9 +113,9 @@
    "category": "spoof",
    "feature": "font-design-metrics",
    "prefs": [],
-   "added": 5,
+   "added": 4,
    "removed": 0,
-   "hunks": 5,
+   "hunks": 4,
    "inline_logic_lines": 0,
    "hookable": "movable",
    "anchor": "gfxFT2FontBase::GetFTGlyphExtents; gfxFT2FontBase::GetGlyphBounds",

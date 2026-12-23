@@ -68,7 +68,7 @@ index 3f7d3e9ef874998cd64e3a2d1f748766c633375e..ef0ed60a6168d57508f2cf0d2f1e74f2
  
    switch (pname.get()) {
 diff --git a/gfx/gl/GLContext.cpp b/gfx/gl/GLContext.cpp
-index d6c5caf5691f63252ce75c69a091c18351a330a9..4d662fb2a4f59bbfc9566f2283be6d1febbd18b8 100644
+index d6c5caf5691f63252ce75c69a091c18351a330a9..4c3073349f40b3fec4ed8246cd1f897868e5ccdb 100644
 --- a/gfx/gl/GLContext.cpp
 +++ b/gfx/gl/GLContext.cpp
 @@ -55,6 +55,8 @@
@@ -80,15 +80,7 @@ index d6c5caf5691f63252ce75c69a091c18351a330a9..4d662fb2a4f59bbfc9566f2283be6d1f
  namespace mozilla {
  namespace gl {
  
-@@ -759,6 +761,7 @@ bool GLContext::InitImpl() {
-   }
- 
-   InitFeatures();
-+  StealthNoteReportedMultisample(this, mStealthReportedMultisample);  // STEALTH-HOOK(fingerprint/webgl/multisample)
- 
-   ////
- 
-@@ -794,6 +797,7 @@ bool GLContext::InitImpl() {
+@@ -794,6 +796,7 @@ bool GLContext::InitImpl() {
        MarkUnsupported(GLFeature::invalidate_framebuffer);
      }
    }

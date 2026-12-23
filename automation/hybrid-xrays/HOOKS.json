@@ -154,15 +154,6 @@
   "function": "JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,",
   "kind": "rewrite",
   "form": "wrap-expression",
-  "line": "  else if (mozilla::StealthNotCallerObject(originSubsumesTarget == targetSubsumesOrigin) &&  // STEALTH-HOOK(automation/hybrid-xrays)",
-  "removed": "  else if (originSubsumesTarget == targetSubsumesOrigin &&",
-  "test": "gtest:StealthCallerObject.TheWebObjectCaseStepsAsideForAWaitingDecisionWithoutTakingIt"
- },
- {
-  "file": "js/xpconnect/wrappers/WrapperFactory.cpp",
-  "function": "JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,",
-  "kind": "rewrite",
-  "form": "wrap-expression",
   "line": "           !mozilla::StealthTargetWantsXrays(cx, targetCompartmentPrivate->wantXrays) &&  // STEALTH-HOOK(automation/hybrid-xrays)",
   "removed": "           !targetCompartmentPrivate->wantXrays &&",
   "test": "wrapper:tests/test_the_callers_code_is_not_counted_e2e.py::test_what_the_page_added_is_the_pages"

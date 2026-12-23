@@ -11,7 +11,7 @@ index 56890699506a9ef4d32bb95b8ce33c0628e20991..ce64fab46421aa25993c3d317662c3a9
  
  if CONFIG["MOZ_WEBRTC"]:
 diff --git a/dom/media/mediacapabilities/MediaCapabilities.cpp b/dom/media/mediacapabilities/MediaCapabilities.cpp
-index b25c2e748f7f8f02a14bfb5d476cdc52cbaf3e01..b8ffccf111461a8eed207439551143a8824a10b2 100644
+index b25c2e748f7f8f02a14bfb5d476cdc52cbaf3e01..88e24d1ca1244963bca37c8f76726544ebc2b1ca 100644
 --- a/dom/media/mediacapabilities/MediaCapabilities.cpp
 +++ b/dom/media/mediacapabilities/MediaCapabilities.cpp
 @@ -39,6 +39,8 @@
@@ -23,15 +23,7 @@ index b25c2e748f7f8f02a14bfb5d476cdc52cbaf3e01..b8ffccf111461a8eed207439551143a8
  namespace mozilla::dom {
  enum class CodecSupport : uint8_t { Supported, Unsupported, Unknown };
  static const char* EnumValueToString(const CodecSupport& aEnum) {
-@@ -527,6 +529,7 @@ static uint32_t Vp8EncoderThreads(const uint32_t aPixels,
- }
- static bool IsSWEncodeSmooth(const CodecType aCodec,
-                              const VideoConfiguration& aConfig) {
-+  const auto GetNumberOfProcessors = StealthDeclaredNumberOfProcessors;  // STEALTH-HOOK(fingerprint/media/decode-declaration)
-   // ratio = clip_duration / wall_time at 60fps: >1.0 means faster than
-   // real-time. threads = libwebrtc thread count used during measurement. For
-   // non-standard resolutions: rounds up to nearest standard bucket
-@@ -1124,6 +1127,7 @@ void MediaCapabilities::CreateNonWebRTCDecodingInfo(
+@@ -1124,6 +1126,7 @@ void MediaCapabilities::CreateNonWebRTCDecodingInfo(
                          } else {
                            drmInfo.mPowerEfficient = false;
                          }
@@ -39,7 +31,7 @@ index b25c2e748f7f8f02a14bfb5d476cdc52cbaf3e01..b8ffccf111461a8eed207439551143a8
                          LOG("Software DRM decoder check: {} -> {}",
                              aConfiguration, drmInfo);
                          promise->MaybeResolve(std::move(drmInfo));
-@@ -1213,6 +1217,7 @@ void MediaCapabilities::CreateNonWebRTCDecodingInfo(
+@@ -1213,6 +1216,7 @@ void MediaCapabilities::CreateNonWebRTCDecodingInfo(
                 holder->Complete();
                 nsIGlobalObject* global = holder->GetParentObject();
                 NS_ENSURE_TRUE_VOID(global);
@@ -68,7 +60,7 @@ index 253eff1c5ce5a38cbf9f3f1aae5782651f71af8d..b16f687be27375d3981dd4435f3f7bae
  
  if CONFIG["OS_TARGET"] == "Linux":
 diff --git a/dom/media/platforms/PDMFactory.cpp b/dom/media/platforms/PDMFactory.cpp
-index a886e9fe820e8a554f2492163a268bd36b668cac..ae5ca09472f516995a2a4853519540f12effd2c3 100644
+index a886e9fe820e8a554f2492163a268bd36b668cac..4ca2ba1d2ec979c9f5d4693708a9a510a55da831 100644
 --- a/dom/media/platforms/PDMFactory.cpp
 +++ b/dom/media/platforms/PDMFactory.cpp
 @@ -58,6 +58,8 @@
@@ -80,15 +72,7 @@ index a886e9fe820e8a554f2492163a268bd36b668cac..ae5ca09472f516995a2a4853519540f1
  using DecodeSupport = mozilla::media::DecodeSupport;
  using DecodeSupportSet = mozilla::media::DecodeSupportSet;
  using MediaCodec = mozilla::media::MediaCodec;
-@@ -470,6 +472,7 @@ DecodeSupportSet PDMFactory::SupportsMimeType(
- DecodeSupportSet PDMFactory::Supports(
-     const SupportDecoderParams& aParams,
-     DecoderDoctorDiagnostics* aDiagnostics) const {
-+  if (DecodeSupportSet declared; StealthDeclaredDecodeSupportFor(aParams, &declared)) return declared;  // STEALTH-HOOK(fingerprint/media/decode-declaration)
-   if (mEMEPDM) {
-     return mEMEPDM->Supports(aParams, aDiagnostics);
-   }
-@@ -487,6 +490,7 @@ DecodeSupportSet PDMFactory::Supports(
+@@ -487,6 +489,7 @@ DecodeSupportSet PDMFactory::Supports(
  
  RefPtr<PDMSupportsDecoderPromise> PDMFactory::SupportsAsync(
      const SupportDecoderParams& aParams) const {
@@ -97,7 +81,7 @@ index a886e9fe820e8a554f2492163a268bd36b668cac..ae5ca09472f516995a2a4853519540f1
      return mEMEPDM->SupportsAsync(aParams);
    }
 diff --git a/dom/media/webrtc/jsapi/DefaultCodecPreferences.cpp b/dom/media/webrtc/jsapi/DefaultCodecPreferences.cpp
-index 95dae38e2d794f05aeaaf7b725245902b35ff09c..a6d25da4b958b4116a479de7ed6cd6c712a79456 100644
+index 95dae38e2d794f05aeaaf7b725245902b35ff09c..a817ee993e1ddbc6d72223e4eda24316900c1d49 100644
 --- a/dom/media/webrtc/jsapi/DefaultCodecPreferences.cpp
 +++ b/dom/media/webrtc/jsapi/DefaultCodecPreferences.cpp
 @@ -9,6 +9,8 @@
@@ -109,24 +93,8 @@ index 95dae38e2d794f05aeaaf7b725245902b35ff09c..a6d25da4b958b4116a479de7ed6cd6c7
  namespace mozilla {
  
  bool DefaultCodecPreferences::AV1EnabledStatic() {
-@@ -25,6 +27,7 @@ bool DefaultCodecPreferences::H264EnabledStatic() {
- }
- 
- bool DefaultCodecPreferences::SoftwareH264EnabledStatic() {
-+  if (bool declared; StealthDeclaredSoftwareH264(&declared)) return declared;  // STEALTH-HOOK(fingerprint/media/decode-declaration)
- #ifdef MOZ_WIDGET_ANDROID
-   // Although Play Store policy doesn't allow GMP plugin, Android has H.264 SW
-   // codec.
-@@ -44,6 +47,7 @@ bool DefaultCodecPreferences::HardwareH264EnabledStatic() {
- 
- bool DefaultCodecPreferences::
-     SendingH264PacketizationModeZeroSupportedStatic() {
-+  if (bool declared; StealthDeclaredSoftwareH264(&declared)) return declared;  // STEALTH-HOOK(fingerprint/media/decode-declaration)
-   // Packetization mode 0 is unsupported by MediaDataEncoder.
-   return HaveGMPFor("encode-video"_ns, {"h264"_ns});
- }
 diff --git a/dom/media/webrtc/libwebrtcglue/WebrtcVideoCodecFactory.cpp b/dom/media/webrtc/libwebrtcglue/WebrtcVideoCodecFactory.cpp
-index 842047269ae5de1c828f8153386b2d047a23e909..899ca28f03e693c7e09ebca09ee6b7239483ba76 100644
+index 842047269ae5de1c828f8153386b2d047a23e909..c803cd6c5a338c1ab9c227bd5ee76b13c4e97b14 100644
 --- a/dom/media/webrtc/libwebrtcglue/WebrtcVideoCodecFactory.cpp
 +++ b/dom/media/webrtc/libwebrtcglue/WebrtcVideoCodecFactory.cpp
 @@ -23,6 +23,8 @@
@@ -138,11 +106,3 @@ index 842047269ae5de1c828f8153386b2d047a23e909..899ca28f03e693c7e09ebca09ee6b723
  namespace mozilla {
  
  // Keep in sync with the doc comment on media.webrtc.encoder_creation_strategy
-@@ -118,6 +120,7 @@ PlatformEncodeSupportOrNone(const EncoderConfig& aConfig) {
- /* static */
- RefPtr<PlatformEncoderModule::SupportsEncoderPromise>
- WebrtcVideoEncoderFactory::SupportsCodec(const EncoderConfig& aConfig) {
-+  if (auto declared = StealthDeclaredWebrtcEncodeSupport(aConfig)) return declared;  // STEALTH-HOOK(fingerprint/media/decode-declaration)
-   const auto strategy = static_cast<EncoderCreationStrategy>(
-       StaticPrefs::media_webrtc_encoder_creation_strategy());
-   const media::EncodeSupportSet libwebrtcSupport =

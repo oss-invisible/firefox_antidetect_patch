@@ -23,18 +23,9 @@ index 262d4283a97abc9fc6d54b2d03eaa4d16f603dcf..563b89359c30c567740cca6bd2a1b48c
    gc->callDestroyRealmCallback(gcx, this);
    if (principals()) {
 diff --git a/js/src/vm/ErrorObject.cpp b/js/src/vm/ErrorObject.cpp
-index 90b5f14894c7b14db190a2369f262c5d5be66355..9bde4d0a526903f8db91f9130af61574bb0233e2 100644
+index 90b5f14894c7b14db190a2369f262c5d5be66355..dcba0b99acdc05957059dcd4001822a6c9e7d737 100644
 --- a/js/src/vm/ErrorObject.cpp
 +++ b/js/src/vm/ErrorObject.cpp
-@@ -754,7 +754,7 @@ bool js::ErrorObject::getStack_impl(JSContext* cx, const CallArgs& args) {
- 
-   // Do frame filtering based on the ErrorObject's principals. This ensures we
-   // don't see chrome frames when chrome code accesses .stack over Xrays.
--  JSPrincipals* principals = obj->as<ErrorObject>().realm()->principals();
-+  JSPrincipals* principals = StealthObserverPrincipals(cx, obj->as<ErrorObject>().realm())->principals();  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
- 
-   RootedObject savedFrameObj(cx, obj->as<ErrorObject>().stack());
-   RootedString stackString(cx);
 @@ -1261,7 +1261,7 @@ JSString* js::ComputeStackString(JSContext* cx) {
    }
  
@@ -54,7 +45,7 @@ index 90b5f14894c7b14db190a2369f262c5d5be66355..9bde4d0a526903f8db91f9130af61574
    if (frame) {
      filename = StringToNewUTF8CharsZ(cx, *frame->getSource());
 diff --git a/js/src/vm/FrameIter.cpp b/js/src/vm/FrameIter.cpp
-index 494a685d6a44ef71d36d87b0ab28133a285c8c53..71f4693756869b1f5f3a51f685acfc9deec9644d 100644
+index 494a685d6a44ef71d36d87b0ab28133a285c8c53..b055b89b7ac7112a01ed0eab8654bcd43bd02d73 100644
 --- a/js/src/vm/FrameIter.cpp
 +++ b/js/src/vm/FrameIter.cpp
 @@ -30,6 +30,8 @@
@@ -66,15 +57,6 @@ index 494a685d6a44ef71d36d87b0ab28133a285c8c53..71f4693756869b1f5f3a51f685acfc9d
  namespace JS {
  class JS_PUBLIC_API Realm;
  }  // namespace JS
-@@ -274,7 +276,7 @@ bool FrameIter::principalsSubsumeFrame() const {
-   }
- 
-   JS::AutoSuppressGCAnalysis nogc;
--  return subsumes(data_.principals_, realm()->principals());
-+  return subsumes(data_.principals_, StealthTagPrincipals(realm())->principals());  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
- }
- 
- void FrameIter::popInterpreterFrame() {
 diff --git a/js/src/vm/JSFunction.cpp b/js/src/vm/JSFunction.cpp
 index d59add35d1a7a30c4a6d36e7de3174d55ab4949b..ee58d9c078b46c4da4b850a7e51051f44bc4dc86 100644
 --- a/js/src/vm/JSFunction.cpp
@@ -119,7 +101,7 @@ index 6caac71cbb20ea6196df12ee03f66ea496986058..cd0d04bc11feef250047b4bd823f854e
    bool isSystem() const { return isSystem_; }
    //
 diff --git a/js/src/vm/SavedStacks.cpp b/js/src/vm/SavedStacks.cpp
-index db96f4fbbbf05aea39e37d465537b53720cdfa0c..64a9ddbf068ce21624c67eee47848ee5159e945b 100644
+index db96f4fbbbf05aea39e37d465537b53720cdfa0c..b23baf8fad47919f15addc05bf1970c898f4b03a 100644
 --- a/js/src/vm/SavedStacks.cpp
 +++ b/js/src/vm/SavedStacks.cpp
 @@ -40,6 +40,8 @@
@@ -131,15 +113,6 @@ index db96f4fbbbf05aea39e37d465537b53720cdfa0c..64a9ddbf068ce21624c67eee47848ee5
  using mozilla::AddToHash;
  using mozilla::DebugOnly;
  using mozilla::Maybe;
-@@ -1063,7 +1065,7 @@ JS_PUBLIC_API bool BuildStackString(JSContext* cx, JSPrincipals* principals,
-     bool skippedAsync;
-     RootedTuple<js::SavedFrame*, js::SavedFrame*, js::SavedFrame*> roots(cx);
-     RootedField<js::SavedFrame*, 0> frame(
--        roots, UnwrapSavedFrame(cx, principals, stack,
-+        roots, StealthUnwrapVisibleFrame(cx, principals, stack,  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
-                                 SavedFrameSelfHosted::Exclude, skippedAsync));
-     if (!frame) {
-       stringp.set(cx->runtime()->emptyString);
 @@ -1078,7 +1080,7 @@ JS_PUBLIC_API bool BuildStackString(JSContext* cx, JSPrincipals* principals,
  
        parent = frame->getParent();

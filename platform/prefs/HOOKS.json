@@ -26,16 +26,6 @@
   "test": "gtest:StealthPrefSanitize.ThePrefixIsAllowedInContent"
  },
  {
-  "file": "modules/libpref/Preferences.cpp",
-  "function": "static bool ShouldSanitizePreference(const Pref* const aPref) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  if (StealthPrefAllowedInContent(aPref->Name())) return false;  // STEALTH-HOOK(platform/prefs)",
-  "test": "gtest:StealthPrefSanitize.ThePrefixIsAllowedInContent",
-  "anchor": "MOZ_DIAGNOSTIC_ASSERT(XRE_IsParentProcess());",
-  "why": "ShouldSanitizePreference starts with a diagnostic assert that must keep running for every name (G28: no difference in any case, including diagnostic builds), so the guard sits right after it instead of at the head."
- },
- {
   "file": "modules/libpref/greprefs.js",
   "function": "",
   "kind": "add",

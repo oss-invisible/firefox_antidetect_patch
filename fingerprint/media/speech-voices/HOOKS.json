@@ -25,14 +25,6 @@
  },
  {
   "file": "dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp",
-  "function": "nsSynthVoiceRegistry::AddVoice(nsISpeechService* aService,",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthDivertHostVoice(aService, aUri, aName, aLang, aLocalService, aQueuesUtterances)) return NS_OK;  // STEALTH-HOOK(fingerprint/media/speech-voices)",
-  "test": "gtest:StealthSpeechVoices.AServiceOfTheHostPublishesNothingWhileAListIsDeclared"
- },
- {
-  "file": "dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp",
   "function": "nsSynthVoiceRegistry::NotifyVoicesChanged() {",
   "kind": "add",
   "form": "guard",

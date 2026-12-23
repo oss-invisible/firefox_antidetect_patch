@@ -8,30 +8,12 @@
   "test": "gtest:StealthAudioOutput.TheOutputDeviceHasTheDeclaredChannels"
  },
  {
-  "file": "dom/media/CubebUtils.cpp",
-  "function": "uint32_t MaxNumberOfChannels() {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (uint32_t stealth; StealthAudioMaxChannelCount(&stealth)) return stealth;  // STEALTH-HOOK(fingerprint/audio/context-values)",
-  "test": "gtest:StealthAudioOutput.TheOutputDeviceHasTheDeclaredChannels"
- },
- {
   "file": "dom/media/GraphDriver.cpp",
   "function": "",
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthAudioContextValues.h\"  // STEALTH-HOOK(fingerprint/audio/context-values)",
   "test": "gtest:StealthAudioOutput.AStartedStreamHasTheDeclaredLatency"
- },
- {
-  "file": "dom/media/GraphDriver.cpp",
-  "function": "TimeDuration AudioCallbackDriver::AudioOutputLatency() {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  if (TimeDuration stealth; StealthAudioOutputLatency(IsStarted(), rv, mAudioStreamState, mFallbackDriverState, &stealth)) return stealth;  // STEALTH-HOOK(fingerprint/audio/context-values)",
-  "test": "gtest:StealthAudioOutput.AStartedStreamHasTheDeclaredLatency",
-  "anchor": "right after `int rv = cubeb_stream_get_latency(...)` in AudioCallbackDriver::AudioOutputLatency",
-  "why": "the hook needs rv and the lock of mAudioStream to tell a stream that answered from one that does not exist yet; a guard at the head has neither"
  },
  {
   "file": "dom/media/gtest/moz.build",

@@ -23,7 +23,7 @@ index 3f29c33c797c145c56857fc432976c274410344c..acd6278b5af3f76609131d5c69089c8d
  UNIFIED_SOURCES += ["test/nsFakeSynthServices.cpp"]
  
 diff --git a/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp b/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp
-index e0462552428acab0564c0cc19da69e97bc7a15e0..5f0899a593633a12327030221eb27f8ae47a9736 100644
+index e0462552428acab0564c0cc19da69e97bc7a15e0..e71346b3825b14d7956b4ef245c85f816a2fb655 100644
 --- a/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp
 +++ b/dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp
 @@ -24,6 +24,7 @@
@@ -34,15 +34,7 @@ index e0462552428acab0564c0cc19da69e97bc7a15e0..5f0899a593633a12327030221eb27f8a
  using mozilla::intl::LocaleService;
  
  #undef LOG
-@@ -291,6 +292,7 @@ nsSynthVoiceRegistry::AddVoice(nsISpeechService* aService,
-                                const nsAString& aUri, const nsAString& aName,
-                                const nsAString& aLang, bool aLocalService,
-                                bool aQueuesUtterances) {
-+  if (StealthDivertHostVoice(aService, aUri, aName, aLang, aLocalService, aQueuesUtterances)) return NS_OK;  // STEALTH-HOOK(fingerprint/media/speech-voices)
-   LOG(LogLevel::Debug,
-       ("nsSynthVoiceRegistry::AddVoice uri='{}' name='{}' lang='{}' local={} "
-        "queued={}",
-@@ -354,6 +356,7 @@ nsSynthVoiceRegistry::RemoveVoice(nsISpeechService* aService,
+@@ -354,6 +355,7 @@ nsSynthVoiceRegistry::RemoveVoice(nsISpeechService* aService,
  
  NS_IMETHODIMP
  nsSynthVoiceRegistry::NotifyVoicesChanged() {

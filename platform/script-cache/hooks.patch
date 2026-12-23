@@ -1,5 +1,5 @@
 diff --git a/js/xpconnect/loader/ScriptPreloader.cpp b/js/xpconnect/loader/ScriptPreloader.cpp
-index 1c779e72d15756239c7edae272a5d6b3485df974..9db728b47542d0d36264ed79e5761439cfcb5bb9 100644
+index 1c779e72d15756239c7edae272a5d6b3485df974..d8cb52a332b39975a498b440f4294b51e1b6f800 100644
 --- a/js/xpconnect/loader/ScriptPreloader.cpp
 +++ b/js/xpconnect/loader/ScriptPreloader.cpp
 @@ -117,6 +117,7 @@ nsresult ScriptPreloader::CollectReports(nsIHandleReportCallback* aHandleReport,
@@ -10,15 +10,7 @@ index 1c779e72d15756239c7edae272a5d6b3485df974..9db728b47542d0d36264ed79e5761439
  
    return NS_OK;
  }
-@@ -884,6 +885,7 @@ Result<Ok, nsresult> ScriptPreloader::WriteCache() {
-   }
- 
-   MOZ_TRY(cacheFile->MoveTo(nullptr, mBaseName + u".bin"_ns));
-+  StealthMapWrittenCache(cacheFile);  // STEALTH-HOOK(platform/script-cache)
- 
-   return Ok();
- }
-@@ -927,6 +929,7 @@ nsresult ScriptPreloader::Run() {
+@@ -927,6 +928,7 @@ nsresult ScriptPreloader::Run() {
  }
  
  void ScriptPreloader::CacheWriteComplete() {
@@ -26,7 +18,7 @@ index 1c779e72d15756239c7edae272a5d6b3485df974..9db728b47542d0d36264ed79e5761439
    mSaveThread->AsyncShutdown();
    mSaveThread = nullptr;
    mSaveComplete = true;
-@@ -1491,3 +1494,5 @@ NS_IMPL_ISUPPORTS(ScriptPreloader, nsIObserver, nsIRunnable, nsIMemoryReporter,
+@@ -1491,3 +1493,5 @@ NS_IMPL_ISUPPORTS(ScriptPreloader, nsIObserver, nsIRunnable, nsIMemoryReporter,
  #undef LOG
  
  }  // namespace mozilla

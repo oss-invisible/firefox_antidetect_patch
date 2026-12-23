@@ -11,16 +11,6 @@
  },
  {
   "file": "js/xpconnect/loader/ScriptPreloader.cpp",
-  "function": "Result<Ok, nsresult> ScriptPreloader::WriteCache() {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthMapWrittenCache(cacheFile);  // STEALTH-HOOK(platform/script-cache)",
-  "test": "gtest:StealthScriptCache.TheSaveThreadLeavesTheEntriesToTheMainThread",
-  "anchor": "MOZ_TRY(cacheFile->MoveTo(nullptr, mBaseName + u\".bin\"_ns));",
-  "why": "needs the local cacheFile after MoveTo updated it to the final path, and only on the path that wrote a file; a head guard or a wrap of WriteCache cannot tell that a file was written"
- },
- {
-  "file": "js/xpconnect/loader/ScriptPreloader.cpp",
   "function": "void ScriptPreloader::CacheWriteComplete() {",
   "kind": "add",
   "form": "notice",

@@ -234,18 +234,9 @@ index cfe0e7a9e405f6dbbf3b62761cea64dc2c32ef43..97937fd580ea8cead7c80c8295e0f760
    RefPtr<gfx::DataSourceSurface> dataSurface = snapshot->GetDataSurface();
  
 diff --git a/gfx/2d/DrawTargetRecording.cpp b/gfx/2d/DrawTargetRecording.cpp
-index 1f8ad9ea5b574077c71c84bf21d9f7ef04c90506..5123cd14ace35fe274ed7a90a6b347f4ebe27932 100644
+index 1f8ad9ea5b574077c71c84bf21d9f7ef04c90506..e697772e3945447cf257c6d232056cf995b5edf6 100644
 --- a/gfx/2d/DrawTargetRecording.cpp
 +++ b/gfx/2d/DrawTargetRecording.cpp
-@@ -106,7 +106,7 @@ class SourceSurfaceRecording final : public SourceSurface {
-   SurfaceFormat GetFormat() const override { return mFormat; }
-   already_AddRefed<DataSourceSurface> GetDataSurface() override {
-     if (mOriginalSurface) {
--      return mOriginalSurface->GetDataSurface();
-+      return StealthProjectOriginal(this, mOriginalSurface->GetDataSurface());  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
-     }
- 
-     return nullptr;
 @@ -116,12 +116,14 @@ class SourceSurfaceRecording final : public SourceSurface {
  
    IntSize mSize;
@@ -295,7 +286,7 @@ index a3a81b300c734c78b002f66cec48853d3590e6c4..1e011590620f7d9aea60f9a29517c6ef
    };
  
 diff --git a/gfx/2d/RecordedEventImpl.h b/gfx/2d/RecordedEventImpl.h
-index 88ec520156fcf4d84098f546286aeb2ca138729f..d61bfc6172ab08e20ee6391caf0a48f0eb4d23c2 100644
+index 88ec520156fcf4d84098f546286aeb2ca138729f..429f1abc512add4260942ef0777b13994a7e3559 100644
 --- a/gfx/2d/RecordedEventImpl.h
 +++ b/gfx/2d/RecordedEventImpl.h
 @@ -18,6 +18,8 @@
@@ -307,15 +298,6 @@ index 88ec520156fcf4d84098f546286aeb2ca138729f..d61bfc6172ab08e20ee6391caf0a48f0
  namespace mozilla {
  namespace gfx {
  
-@@ -4713,7 +4715,7 @@ inline void RecordedAccessibleId::OutputSimpleEventInfo(
-   aStringStream << "AccessibleId [" << mInnerWindowId << ", " << mAccId << "]";
- }
- 
--#define FOR_EACH_EVENT(f)                                          \
-+#define FOR_EACH_EVENT_MOZILLA(f) /* STEALTH-HOOK(fingerprint/canvas/noise-projection) */ \
-   f(DRAWTARGETCREATION, RecordedDrawTargetCreation);               \
-   f(DRAWTARGETDESTRUCTION, RecordedDrawTargetDestruction);         \
-   f(SETCURRENTDRAWTARGET, RecordedSetCurrentDrawTarget);           \
 diff --git a/gfx/2d/moz.build b/gfx/2d/moz.build
 index e18eafe72a563367de6081df7b032ffa15067db2..97c80d37f7b8f828d483a8e1bfc0bf34abc9d246 100644
 --- a/gfx/2d/moz.build

@@ -213,15 +213,6 @@
  {
   "file": "gfx/2d/DrawTargetRecording.cpp",
   "function": "class SourceSurfaceRecording final : public SourceSurface {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "      return StealthProjectOriginal(this, mOriginalSurface->GetDataSurface());  // STEALTH-HOOK(fingerprint/canvas/noise-projection)",
-  "removed": "      return mOriginalSurface->GetDataSurface();",
-  "test": "gtest:StealthCanvasProjection.StandInReadsProjected"
- },
- {
-  "file": "gfx/2d/DrawTargetRecording.cpp",
-  "function": "class SourceSurfaceRecording final : public SourceSurface {",
   "kind": "add",
   "form": "member",
   "line": "  StealthStandIn mStealth;  // STEALTH-HOOK(fingerprint/canvas/noise-projection)",
@@ -269,15 +260,6 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthRecordedProjection.h\"  // STEALTH-HOOK(fingerprint/canvas/noise-projection)",
-  "test": "gtest:StealthCanvasProjection.RecordedEventRoundTrip"
- },
- {
-  "file": "gfx/2d/RecordedEventImpl.h",
-  "function": "inline void RecordedAccessibleId::OutputSimpleEventInfo(",
-  "kind": "rewrite",
-  "form": "wrap-function",
-  "line": "#define FOR_EACH_EVENT_MOZILLA(f) /* STEALTH-HOOK(fingerprint/canvas/noise-projection) */ \\",
-  "removed": "#define FOR_EACH_EVENT(f)                                          \\",
   "test": "gtest:StealthCanvasProjection.RecordedEventRoundTrip"
  },
  {

@@ -45,16 +45,6 @@
  },
  {
   "file": "dom/events/EventStateManager.cpp",
-  "function": "void EventStateManager::BeginTrackingDragGesture(",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthDragGestureBegin(mGestureDownFromJuggler, aMouseDownOrTouchDragEvent);  // STEALTH-HOOK(automation/input)",
-  "test": "gtest:StealthDragGesture.ThePressOfJugglerDecidesWhichMovesContinueTheGesture",
-  "anchor": "mGestureDownButton = aMouseDownOrTouchDragEvent.mButton;",
-  "why": "a notice at the top would also run when the early return on a null mWidget leaves without starting a gesture, and would overwrite the flag of a gesture already being tracked; the flag belongs with the gesture fields set after that return"
- },
- {
-  "file": "dom/events/EventStateManager.cpp",
   "function": "void EventStateManager::GenerateDragGesture(",
   "kind": "add",
   "form": "anchor",
@@ -112,16 +102,6 @@
   "test": "gtest:StealthJugglerCoalesce.TheLastIdFoldedInWins"
  },
  {
-  "file": "dom/ipc/CoalescedMouseData.cpp",
-  "function": "void CoalescedMouseData::Coalesce(const WidgetMouseEvent& aMouseOrPointerEvent,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "    StealthCoalesceJugglerEventId(*mCoalescedInputEvent, aMouseOrPointerEvent);  // STEALTH-HOOK(automation/input)",
-  "test": "gtest:StealthJugglerCoalesce.TheLastIdFoldedInWins",
-  "anchor": "mCoalescedInputEvent->mPressure = aMouseOrPointerEvent.mPressure;",
-  "why": "only the else branch has a coalesced event: a call at the top would dereference null on the first event of a run"
- },
- {
   "file": "dom/ipc/gtest/moz.build",
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
@@ -167,14 +147,6 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthJugglerAck.h\"  // STEALTH-HOOK(automation/input)",
-  "test": "gtest:StealthJugglerMouseAck.AnEventWithAnIdIsAckedOnceWhenTheScopeEnds"
- },
- {
-  "file": "layout/base/PresShell.cpp",
-  "function": "nsresult PresShell::HandleEvent(nsIFrame* aFrameForPresShell,",
-  "kind": "add",
-  "form": "scope",
-  "line": "  StealthJugglerMouseAck jugglerMouseAck(aGUIEvent);  // STEALTH-HOOK(automation/input)",
   "test": "gtest:StealthJugglerMouseAck.AnEventWithAnIdIsAckedOnceWhenTheScopeEnds"
  },
  {
@@ -269,16 +241,6 @@
   "form": "registration",
   "line": "#include \"ipc/StealthMouseEventIPC.h\"  // STEALTH-HOOK(automation/input)",
   "test": "gtest:StealthMouseEventIPC.TheIdSurvivesTheMessage"
- },
- {
-  "file": "widget/nsGUIEventIPC.h",
-  "function": "struct ParamTraits<mozilla::WidgetMouseEventBase> {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "    WriteParam(aWriter, aParam.mJugglerEventId);  // STEALTH-HOOK(automation/input)",
-  "test": "gtest:StealthMouseEventIPC.TheIdSurvivesTheMessage",
-  "anchor": "WriteParam(aWriter, aParam.mInputSource);",
-  "why": "the id is written after the last field of the block (G30: the last line of a block): at the head it would move in the stream, and the reader of ReadForDerivedClass reads it last"
  },
  {
   "file": "widget/nsGUIEventIPC.h",

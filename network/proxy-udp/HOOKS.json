@@ -8,15 +8,6 @@
   "test": "gtest:StealthPcProxyConfig.AWindowWithoutAConfigGetsTheConfigOfItsPrincipalAndItsContext"
  },
  {
-  "file": "dom/media/webrtc/jsapi/PeerConnectionImpl.cpp",
-  "function": "nsresult PeerConnectionImpl::SetConfiguration(",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "  auto proxyConfig = StealthProxyConfigOf(mWindow.get(), mForceProxy, GetProxyConfig());  // STEALTH-HOOK(network/proxy-udp)",
-  "removed": "  auto proxyConfig = GetProxyConfig();",
-  "test": "gtest:StealthPcProxyConfig.AWindowWithoutAConfigGetsTheConfigOfItsPrincipalAndItsContext"
- },
- {
   "file": "dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp",
   "function": "",
   "kind": "add",
@@ -69,15 +60,6 @@
   "test": "gtest:StealthPcUdpProxyKinds.ASocks5ProxyMeasuredCoherentIsTheRoadOfTheUdpWithItsCredentials",
   "anchor": "net::WebrtcProxyConfig mProxyConfig; (the first member of the class Private)",
   "why": "the last member of the aggregate Private: Private is initialized as `Private({aProxyConfig})`, which gives the first member its value, so our member must follow mProxyConfig and takes its default; there is no other place in the class"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_proxy_config.cpp",
-  "function": "NrSocketProxyConfig::NrSocketProxyConfig(",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "    : mPrivate(net::StealthPcUdpProxyOf(aProxyConfig, new Private({aProxyConfig}))) {}  // STEALTH-HOOK(network/proxy-udp)",
-  "removed": "    : mPrivate(new Private({aProxyConfig})) {}",
-  "test": "gtest:StealthPcUdpProxyKinds.ASocks5ProxyMeasuredCoherentIsTheRoadOfTheUdpWithItsCredentials"
  },
  {
   "file": "dom/media/webrtc/transport/nr_socket_proxy_config.cpp",
@@ -239,16 +221,6 @@
   "form": "registration",
   "line": "#include \"nsSOCKSUDPIOLayer.h\"  // STEALTH-HOOK(network/proxy-udp)",
   "test": "gtest:StealthSocksUdpLayer.ASocketWithNoProxyIsLeftPlainAndALayerThatCannotBePushedFailsTheSocket"
- },
- {
-  "file": "netwerk/base/nsUDPSocket.cpp",
-  "function": "nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  if (StealthSocksUdpLayerFailed(mFD, mSocksProxy)) goto fail;  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthSocksUdpLayer.ASocketWithNoProxyIsLeftPlainAndALayerThatCannotBePushedFailsTheSocket",
-  "anchor": "the `if (!mFD) {...}` check of the socket just opened in nsUDPSocket::InitWithAddress",
-  "why": "the layer goes on the fresh socket before the options and the bind, and a failure takes the goto of Mozilla"
  },
  {
   "file": "netwerk/base/nsUDPSocket.cpp",
@@ -471,29 +443,11 @@
   "test": "gtest:StealthHttp3Socks.UseNsprForSocksUdp"
  },
  {
-  "file": "netwerk/protocol/http/Http3Session.cpp",
-  "function": "nsresult Http3Session::Init(nsHttpConnectionInfo* aConnInfo,",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "      StealthUseNsprForSocksUdp(aConnInfo, StaticPrefs::network_http_http3_use_nspr_for_io() || aIsTunnel);  // STEALTH-HOOK(network/proxy-udp)",
-  "removed": "      StaticPrefs::network_http_http3_use_nspr_for_io() || aIsTunnel;",
-  "test": "gtest:StealthHttp3Socks.UseNsprForSocksUdp"
- },
- {
   "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
   "function": "using mozilla::dom::RequestMode;",
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthHttp3Socks.h\"  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthHttp3Socks.SocksProxyIsHttp3Capable"
- },
- {
-  "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
-  "function": "bool HttpBaseChannel::Http3Allowed() const {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "                    StealthSocksProxyIsHttp3Capable(mProxyInfo.get(), static_cast<nsProxyInfo*>(mProxyInfo.get())->IsHttp3Proxy()))  // STEALTH-HOOK(network/proxy-udp)",
-  "removed": "                    static_cast<nsProxyInfo*>(mProxyInfo.get())->IsHttp3Proxy())",
   "test": "gtest:StealthHttp3Socks.SocksProxyIsHttp3Capable"
  },
  {
@@ -507,16 +461,6 @@
    "kind": "only-place",
    "why": "The form puts our include in a block after Mozilla's include block, before `namespace mozilla {`. The quiet places (churn 0) are above that block, where the form does not allow an include of ours, or inside it (C8); below it the include would land inside the namespace."
   }
- },
- {
-  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
-  "function": "nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  if (StealthSocksProxyOfUdpSocketFailed(mConnInfo, mSocket, isInTunnel)) return NS_ERROR_FAILURE;  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed",
-  "anchor": "the `if (mConnInfo && mConnInfo->GetIsTrrServiceChannel()) {...}` block of HttpConnectionUDP::InitCommon",
-  "why": "SetSocksProxy must come after the TRR flag is set and before InitWithAddress; the position is the one that keeps the error path the same"
  },
  {
   "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
@@ -566,16 +510,6 @@
   "form": "registration",
   "line": "#include \"nsSOCKSUDPIOLayer.h\"  // STEALTH-HOOK(network/proxy-udp)",
   "test": "gtest:StealthSessionUdpProxy.TheLayerConnectsToTheProxyOfThePeerConnection"
- },
- {
-  "file": "netwerk/socket/nsSOCKSIOLayer.cpp",
-  "function": "nsresult nsSOCKSIOLayerAddToSocket(int32_t family, const char* host,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  mozilla::net::nsSOCKSUDPIOLayerWarm(proxy, socksVersion);  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthSessionUdpProxy.TheLayerConnectsToTheProxyOfThePeerConnection",
-  "anchor": "infoObject->Init(socksVersion, family, proxy, host, flags, tlsFlags);",
-  "why": "the warm-up needs the SOCKS version and the proxy address of the layer being built, and must run before `layer->secret` is set; the pm confirmed the line as on the base (nsSOCKSIOLayer.cpp 1440)"
  },
  {
   "file": "toolkit/xre/moz.build",

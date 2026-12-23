@@ -11,7 +11,7 @@ index 21b2626541d051ab49983b39bea61e45f2d03091..5be45314e18209a59fb8f38a71d1beef
  if CONFIG["MOZ_WEBRTC"]:
      EXPORTS += [
 diff --git a/third_party/libwebrtc/modules/desktop_capture/cropping_window_capturer_win.cc b/third_party/libwebrtc/modules/desktop_capture/cropping_window_capturer_win.cc
-index 7ea6c8526b351e0e9dff092515a8583bb6d59767..23982948b6e1fa221916dc6f6afcf9678f1fb9ce 100644
+index 7ea6c8526b351e0e9dff092515a8583bb6d59767..8384132c5e3a586ad2dd39b0c8ad4ccfa55520b1 100644
 --- a/third_party/libwebrtc/modules/desktop_capture/cropping_window_capturer_win.cc
 +++ b/third_party/libwebrtc/modules/desktop_capture/cropping_window_capturer_win.cc
 @@ -28,6 +28,8 @@
@@ -23,12 +23,3 @@ index 7ea6c8526b351e0e9dff092515a8583bb6d59767..23982948b6e1fa221916dc6f6afcf967
  namespace webrtc {
  
  namespace {
-@@ -220,6 +222,8 @@ bool CroppingWindowCapturerWin::ShouldUseScreenCapturer() {
-     return false;
-   }
- 
-+  if (mozilla::StealthIsOffInputDesktop(selected)) return false;  // STEALTH-HOOK(platform/hidden-desktop)
-+
-   // Check if the window is a translucent layered window.
-   const LONG window_ex_style = GetWindowLong(selected, GWL_EXSTYLE);
-   if (window_ex_style & WS_EX_LAYERED) {

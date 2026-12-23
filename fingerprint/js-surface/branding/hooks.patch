@@ -42,7 +42,7 @@ index b28f2b7ff80949bb81bedc8574a41187e047f7a4..29cb2ecf3e69a9522abbe2f4c10e3e45
    if (mDynamicRegistration) {
      ChromePackage chromePackage;
 diff --git a/chrome/nsChromeRegistryContent.cpp b/chrome/nsChromeRegistryContent.cpp
-index 0eb6421cfc024e377d4e4ce1ad69959a9bab45c5..633236aa045e7a5f6ccf86403afe090cc993542c 100644
+index 0eb6421cfc024e377d4e4ce1ad69959a9bab45c5..16cc3467f4bccb6c55d0add20c664878684b3628 100644
 --- a/chrome/nsChromeRegistryContent.cpp
 +++ b/chrome/nsChromeRegistryContent.cpp
 @@ -9,6 +9,8 @@
@@ -54,15 +54,6 @@ index 0eb6421cfc024e377d4e4ce1ad69959a9bab45c5..633236aa045e7a5f6ccf86403afe090c
  nsChromeRegistryContent::nsChromeRegistryContent() = default;
  
  void nsChromeRegistryContent::RegisterRemoteChrome(
-@@ -60,6 +62,8 @@ void nsChromeRegistryContent::RegisterPackage(const ChromePackage& aPackage) {
-     if (NS_FAILED(rv)) return;
-   }
- 
-+  mozilla::net::StealthBrandingRegisterPackage(aPackage.package, content);  // STEALTH-HOOK(fingerprint/js-surface/branding)
-+
-   mozilla::UniquePtr<PackageEntry> entry = mozilla::MakeUnique<PackageEntry>();
-   entry->flags = aPackage.flags;
-   entry->contentBaseURI = std::move(content);
 diff --git a/chrome/test/moz.build b/chrome/test/moz.build
 index ce61f87f901e725ca147187f549db85ea6ce8951..0da9d381c7785fa110ad0e3a55cd8e08bf018c55 100644
 --- a/chrome/test/moz.build
@@ -73,19 +64,6 @@ index ce61f87f901e725ca147187f549db85ea6ce8951..0da9d381c7785fa110ad0e3a55cd8e08
  ]
 +
 +XPCSHELL_TESTS_MANIFESTS += ["unit/xpcshell-stealth.toml"]  # STEALTH-HOOK(fingerprint/js-surface/branding)
-diff --git a/netwerk/protocol/res/SubstitutingProtocolHandler.cpp b/netwerk/protocol/res/SubstitutingProtocolHandler.cpp
-index 0a89a2eb98c19f1c971bf463d90dc51e11d868d7..e26c764d3a47f780982513bbc69bb9aafc10b192 100644
---- a/netwerk/protocol/res/SubstitutingProtocolHandler.cpp
-+++ b/netwerk/protocol/res/SubstitutingProtocolHandler.cpp
-@@ -677,7 +677,7 @@ nsresult SubstitutingProtocolHandler::HasSubstitution(
-   return NS_OK;
- }
- 
--nsresult SubstitutingProtocolHandler::ResolveURI(nsIURI* uri,
-+nsresult SubstitutingProtocolHandler::ResolveURI_Mozilla(nsIURI* uri,  // STEALTH-HOOK(fingerprint/js-surface/branding)
-                                                  nsACString& result) {
-   nsresult rv;
- 
 diff --git a/netwerk/protocol/res/SubstitutingProtocolHandler.h b/netwerk/protocol/res/SubstitutingProtocolHandler.h
 index 32d65b093e89a15929fb4e4bad97f2157e27ecb4..f16d32eaa2c18996432ba0bb9ed86111cc29a1f6 100644
 --- a/netwerk/protocol/res/SubstitutingProtocolHandler.h
@@ -121,7 +99,7 @@ index 99ded3530e154b10e55d4a9dabf656294c243570..848750b559fc3cee671cc227cbcdff32
  include("/ipc/chromium/chromium-config.mozbuild")
  
 diff --git a/security/sandbox/linux/broker/SandboxBrokerPolicyFactory.cpp b/security/sandbox/linux/broker/SandboxBrokerPolicyFactory.cpp
-index ad29a0509d34034e3d752dc05121a5cf817ed6ba..9d03b5b8516a89602cc0de550331f281e41ab760 100644
+index ad29a0509d34034e3d752dc05121a5cf817ed6ba..df728a9a6dc0fdb96984e07da114a7bbe96864f3 100644
 --- a/security/sandbox/linux/broker/SandboxBrokerPolicyFactory.cpp
 +++ b/security/sandbox/linux/broker/SandboxBrokerPolicyFactory.cpp
 @@ -66,6 +66,8 @@
@@ -133,14 +111,6 @@ index ad29a0509d34034e3d752dc05121a5cf817ed6ba..9d03b5b8516a89602cc0de550331f281
  namespace mozilla {
  
  namespace {
-@@ -745,6 +747,7 @@ void SandboxBrokerPolicyFactory::InitContentPolicy() {
-   // Whitelisted for reading by the user/distro
-   AddDynamicPathList(policy, "security.sandbox.content.read_path_whitelist",
-                      rdonly);
-+  StealthBrandingAddReadRule(policy);  // STEALTH-HOOK(fingerprint/js-surface/branding)
- 
-   // userContent.css and the extensions dir sit in the profile, which is
-   // normally blocked.
 diff --git a/security/sandbox/linux/gtest/moz.build b/security/sandbox/linux/gtest/moz.build
 index 13d4371ae62de892ccb05e13529ec414fecdf0ec..dfb37c14e5030aebf4fd1bd4c70b78cc48499bf1 100644
 --- a/security/sandbox/linux/gtest/moz.build

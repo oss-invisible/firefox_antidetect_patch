@@ -1,5 +1,5 @@
 diff --git a/gfx/2d/Factory.cpp b/gfx/2d/Factory.cpp
-index 20929977927ac6dd2cacf3e1fe770a556ca212a5..2b06debe124496df7cdeac04d36a4e3bf3e3280f 100644
+index 20929977927ac6dd2cacf3e1fe770a556ca212a5..d350399e1cd8f5461079f927099f471a7c2db2d8 100644
 --- a/gfx/2d/Factory.cpp
 +++ b/gfx/2d/Factory.cpp
 @@ -63,6 +63,8 @@
@@ -11,14 +11,6 @@ index 20929977927ac6dd2cacf3e1fe770a556ca212a5..2b06debe124496df7cdeac04d36a4e3b
  #if defined(MOZ_LOGGING)
  GFX2D_API mozilla::LogModule* GetGFX2DLog() {
    static mozilla::LazyLogModule sLog("gfx2d");
-@@ -420,6 +422,7 @@ already_AddRefed<UnscaledFont> Factory::CreateUnscaledFontFromFontDescriptor(
-                                                        aIndex);
- #elif defined(MOZ_WIDGET_GTK)
-     case FontType::FONTCONFIG:
-+      if (StealthIsBundleFontFile(aData, aDataLength, aIndex)) return StealthBundleUnscaledFont(aData, aDataLength, aIndex);  // STEALTH-HOOK(fingerprint/fonts/font-list)
-       return UnscaledFontFontconfig::CreateFromFontDescriptor(
-           aData, aDataLength, aIndex);
- #elif defined(MOZ_WIDGET_ANDROID)
 diff --git a/gfx/2d/moz.build b/gfx/2d/moz.build
 index 97c80d37f7b8f828d483a8e1bfc0bf34abc9d246..a26bf6ee94c6c06d908726b8d134ba09ca645743 100644
 --- a/gfx/2d/moz.build
@@ -44,7 +36,7 @@ index 2d7c83acfd9a31ee6a9b4f266bd2d67462ad472a..822f57435337fa5f3281cf3fb607efc4
  if CONFIG["OS_TARGET"] == "Darwin":
      # Not in UNIFIED_SOURCES: MacIOSurface.h includes Carbon headers (MacTypes.h)
 diff --git a/gfx/thebes/gfxDWriteFontList.cpp b/gfx/thebes/gfxDWriteFontList.cpp
-index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..732cc6181a6317f2a4bb952e7acbfc3ebf060330 100644
+index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..2c74f33259f2e89ab4f3d97bf70c2f588656e39f 100644
 --- a/gfx/thebes/gfxDWriteFontList.cpp
 +++ b/gfx/thebes/gfxDWriteFontList.cpp
 @@ -36,6 +36,7 @@
@@ -55,15 +47,6 @@ index fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2..732cc6181a6317f2a4bb952e7acbfc3e
  
  using namespace mozilla;
  using namespace mozilla::gfx;
-@@ -536,7 +537,7 @@ nsresult gfxDWriteFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {
-     }
-     gfxPlatformFontList* pfl = gfxPlatformFontList::PlatformFontList();
-     fontlist::FontList* sharedFontList = pfl->SharedFontList();
--    if (!IsUserFont() && mShmemFace) {
-+    if (StealthPublishCharacterMap(this, !IsUserFont()) && mShmemFace) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
-       mShmemFace->SetCharacterMap(sharedFontList, charmap, mShmemFamily);
-       if (TrySetShmemCharacterMap()) {
-         setCharMap = false;
 @@ -785,7 +786,7 @@ gfxFont* gfxDWriteFontEntry::CreateFontInstance(
      // reflect a data font. This signals whether or not we can safely query
      // a descriptor to represent the font for various transport use-cases.
@@ -302,7 +285,7 @@ index 28f3feb31c25afb55d431ffed6c0e32d90fd516d..a8d018d1a701108188bd03fcda40bb92
   public:
    gfxFcPlatformFontList();
 diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList.cpp
-index cabecffc5c4f9a21f5d069738f82d866c2bcbeb2..270b284bb759b84feac5767c1a46ad693e7ce1d3 100644
+index cabecffc5c4f9a21f5d069738f82d866c2bcbeb2..ace599f2e3b6a7f1bee37f2530ca87d78fc06c96 100644
 --- a/gfx/thebes/gfxPlatformFontList.cpp
 +++ b/gfx/thebes/gfxPlatformFontList.cpp
 @@ -49,6 +49,8 @@
@@ -314,15 +297,7 @@ index cabecffc5c4f9a21f5d069738f82d866c2bcbeb2..270b284bb759b84feac5767c1a46ad69
  using namespace mozilla;
  using mozilla::intl::Locale;
  using mozilla::intl::LocaleParser;
-@@ -255,6 +257,7 @@ gfxPlatformFontList::MemoryReporter::CollectReports(
-                        "Memory used for (platform-specific) font loader.");
-   }
- 
-+  StealthReportBundleFiles(aHandleReport, aData);  // STEALTH-HOOK(fingerprint/fonts/font-list)
-   if (sizes.mSharedSize) {
-     MOZ_COLLECT_REPORT(
-         "font-list-shmem", KIND_NONHEAP, UNITS_BYTES, sizes.mSharedSize,
-@@ -1347,6 +1350,7 @@ already_AddRefed<gfxFont> gfxPlatformFontList::CommonFontFallback(
+@@ -1347,6 +1349,7 @@ already_AddRefed<gfxFont> gfxPlatformFontList::CommonFontFallback(
    AutoTArray<const char*, NUM_FALLBACK_FONTS> defaultFallbacks;
    gfxPlatform::GetPlatform()->GetCommonFallbackFonts(
        aCh, aRunScript, aPresentation, defaultFallbacks);
@@ -330,7 +305,7 @@ index cabecffc5c4f9a21f5d069738f82d866c2bcbeb2..270b284bb759b84feac5767c1a46ad69
    GlobalFontMatch data(aCh, aNextCh, *aMatchStyle, aPresentation);
    FontVisibility level = aFontVisibilityProvider
                               ? aFontVisibilityProvider->GetFontVisibility()
-@@ -1424,7 +1428,7 @@ already_AddRefed<gfxFont> gfxPlatformFontList::GlobalFontFallback(
+@@ -1424,7 +1427,7 @@ already_AddRefed<gfxFont> gfxPlatformFontList::GlobalFontFallback(
      uint32_t aNextCh, Script aRunScript, FontPresentation aPresentation,
      const gfxFontStyle* aMatchStyle, uint32_t& aCmapCount,
      FontFamily& aMatchedFamily) {
@@ -339,7 +314,7 @@ index cabecffc5c4f9a21f5d069738f82d866c2bcbeb2..270b284bb759b84feac5767c1a46ad69
                    gfxPlatform::GetPlatform()->UseCmapsDuringSystemFallback();
    FontVisibility level = aFontVisibilityProvider
                               ? aFontVisibilityProvider->GetFontVisibility()
-@@ -1475,7 +1479,7 @@ already_AddRefed<gfxFont> gfxPlatformFontList::GlobalFontFallback(
+@@ -1475,7 +1478,7 @@ already_AddRefed<gfxFont> gfxPlatformFontList::GlobalFontFallback(
            continue;
          }
          if (!family.IsFullyInitialized() &&
@@ -348,7 +323,7 @@ index cabecffc5c4f9a21f5d069738f82d866c2bcbeb2..270b284bb759b84feac5767c1a46ad69
              !XRE_IsParentProcess()) {
            // Start loading all the missing charmaps; but this is async,
            // so for now we just continue, ignoring this family.
-@@ -1723,6 +1727,7 @@ bool gfxPlatformFontList::FindAndAddFamiliesLocked(
+@@ -1723,6 +1726,7 @@ bool gfxPlatformFontList::FindAndAddFamiliesLocked(
    nsAutoCString key;
    GenerateFontListKey(aFamily, key);
  
@@ -356,7 +331,7 @@ index cabecffc5c4f9a21f5d069738f82d866c2bcbeb2..270b284bb759b84feac5767c1a46ad69
    bool allowHidden = bool(aFlags & FindFamiliesFlags::eSearchHiddenFamilies);
    FontVisibility visibilityLevel =
        aFontVisibilityProvider ? aFontVisibilityProvider->GetFontVisibility()
-@@ -2001,6 +2006,7 @@ bool gfxPlatformFontList::InitializeFamily(fontlist::Family* aFamily,
+@@ -2001,6 +2005,7 @@ bool gfxPlatformFontList::InitializeFamily(fontlist::Family* aFamily,
      }
    }
  

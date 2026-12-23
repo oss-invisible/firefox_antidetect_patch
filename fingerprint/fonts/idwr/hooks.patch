@@ -12,7 +12,7 @@ index 55c3763d982c05c3a92c3769b19bbe6e59ca4b53..31322425c191773f156492981658cc8b
  
  if CONFIG["FUZZING_INTERFACES"]:
 diff --git a/modules/libpref/Preferences.cpp b/modules/libpref/Preferences.cpp
-index e2ee91daa8a5c5a3468115a377e6e0f4cbd78859..17f989b59cb2f4d56873f0ee6bc8fd0696ae8cb6 100644
+index 5e4a6bf9fc0b8a393602bc1fbbbb280c925f48b7..931b2e8242d3d2ab261a048107fe1186dc67bbbe 100644
 --- a/modules/libpref/Preferences.cpp
 +++ b/modules/libpref/Preferences.cpp
 @@ -119,6 +119,7 @@

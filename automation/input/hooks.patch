@@ -41,7 +41,7 @@ index b39212b1c9710b3530502c8a39932f0523f46875..d58f8b12906fa67390dce28178e8dc50
  using namespace mozilla::dom;
  using namespace mozilla::ipc;
 diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
-index 294b486e9666fce45bcb2bc13231441ede997784..bde71517f79693408dcf86d76c89cf5d564d8fbb 100644
+index 294b486e9666fce45bcb2bc13231441ede997784..8eb1037fd5550dead5b3210c48a66f0e4737032d 100644
 --- a/dom/events/EventStateManager.cpp
 +++ b/dom/events/EventStateManager.cpp
 @@ -131,6 +131,8 @@
@@ -53,15 +53,7 @@ index 294b486e9666fce45bcb2bc13231441ede997784..bde71517f79693408dcf86d76c89cf5d
  namespace mozilla {
  
  using namespace dom;
-@@ -2672,6 +2674,7 @@ void EventStateManager::BeginTrackingDragGesture(
-   mGestureModifiers = aMouseDownOrTouchDragEvent.mModifiers;
-   mGestureDownButtons = aMouseDownOrTouchDragEvent.mButtons;
-   mGestureDownButton = aMouseDownOrTouchDragEvent.mButton;
-+  StealthDragGestureBegin(mGestureDownFromJuggler, aMouseDownOrTouchDragEvent);  // STEALTH-HOOK(automation/input)
- 
-   if (aMouseDownOrTouchDragEvent.mMessage != eMouseTouchDrag &&
-       StaticPrefs::ui_click_hold_context_menus()) {
-@@ -2825,6 +2828,7 @@ void EventStateManager::GenerateDragGesture(
+@@ -2825,6 +2827,7 @@ void EventStateManager::GenerateDragGesture(
    if (!IsTrackingDragGesture()) {
      return;
    }
@@ -110,7 +102,7 @@ index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..8a6c207aff0feaafacd1c187f2f16277
    /**
     * The values for sendNativeMouseScrollEvent's aAdditionalFlags.
 diff --git a/dom/ipc/CoalescedMouseData.cpp b/dom/ipc/CoalescedMouseData.cpp
-index ac5a2b05026352ad1d6a4cb7c80c6e65e88e7b45..f884d73917e038cfb86123f1c2e1907a910b38c4 100644
+index ac5a2b05026352ad1d6a4cb7c80c6e65e88e7b45..143b0b8afc1ea103101ebc3eaec478a3f49a5375 100644
 --- a/dom/ipc/CoalescedMouseData.cpp
 +++ b/dom/ipc/CoalescedMouseData.cpp
 @@ -9,6 +9,8 @@
@@ -122,14 +114,6 @@ index ac5a2b05026352ad1d6a4cb7c80c6e65e88e7b45..f884d73917e038cfb86123f1c2e1907a
  using namespace mozilla;
  using namespace mozilla::dom;
  
-@@ -47,6 +49,7 @@ void CoalescedMouseData::Coalesce(const WidgetMouseEvent& aMouseOrPointerEvent,
-     mCoalescedInputEvent->mTimeStamp = aMouseOrPointerEvent.mTimeStamp;
-     mCoalescedInputEvent->mRefPoint = aMouseOrPointerEvent.mRefPoint;
-     mCoalescedInputEvent->mPressure = aMouseOrPointerEvent.mPressure;
-+    StealthCoalesceJugglerEventId(*mCoalescedInputEvent, aMouseOrPointerEvent);  // STEALTH-HOOK(automation/input)
-     mCoalescedInputEvent->AssignPointerHelperData(aMouseOrPointerEvent);
-     // Accumulate motion across coalesced events. Without this,
-     // the dispatched event would report only the first motion,
 diff --git a/dom/ipc/gtest/moz.build b/dom/ipc/gtest/moz.build
 index da147bc747b8672d8af11e8b5881f24e798eb819..46b861158ee66f9b35471deacb3fbf1ac90e7483 100644
 --- a/dom/ipc/gtest/moz.build
@@ -150,7 +134,7 @@ index da147bc747b8672d8af11e8b5881f24e798eb819..46b861158ee66f9b35471deacb3fbf1a
 +LOCAL_INCLUDES += ["/dom/events"]  # STEALTH-HOOK(automation/input)
 +LOCAL_INCLUDES += ["/dom/base"]  # STEALTH-HOOK(automation/input)
 diff --git a/layout/base/PresShell.cpp b/layout/base/PresShell.cpp
-index ca58605fd207e17050ead0f37bd63aa3f7edb7e7..3f6314fab50536cc78fcdd688fb3814bba9969a2 100644
+index ca58605fd207e17050ead0f37bd63aa3f7edb7e7..e6d222b3ac9e8e1dcae5620a240cb5e159fb9863 100644
 --- a/layout/base/PresShell.cpp
 +++ b/layout/base/PresShell.cpp
 @@ -228,6 +228,8 @@
@@ -162,14 +146,6 @@ index ca58605fd207e17050ead0f37bd63aa3f7edb7e7..3f6314fab50536cc78fcdd688fb3814b
  using namespace mozilla;
  using namespace mozilla::css;
  using namespace mozilla::dom;
-@@ -7369,6 +7371,7 @@ nsresult PresShell::HandleEvent(nsIFrame* aFrameForPresShell,
-                                 WidgetGUIEvent* aGUIEvent,
-                                 bool aDontRetargetEvents,
-                                 nsEventStatus* aEventStatus) {
-+  StealthJugglerMouseAck jugglerMouseAck(aGUIEvent);  // STEALTH-HOOK(automation/input)
-   MOZ_ASSERT(aGUIEvent);
- 
-   RecordModifiers(aGUIEvent);
 diff --git a/layout/base/gtest/moz.build b/layout/base/gtest/moz.build
 index 9e7558fe897f28502c58901995b39609067d20ef..44f6c56d852b2d71f49830627837f750fd922634 100644
 --- a/layout/base/gtest/moz.build
@@ -278,7 +254,7 @@ index 67a8082de98eb985cfa40c9af158b0518ec577de..4810b64741bcdb1267ccba4dd3f54149
  if CONFIG["MOZ_X11"] or CONFIG["MOZ_WAYLAND"]:
      DIRS += ["x11"]
 diff --git a/widget/nsGUIEventIPC.h b/widget/nsGUIEventIPC.h
-index 2ecd78035575b074f6b2ac798162188c4d02e0d5..dd60a2df7dd06c984301b139101c8a836290adf1 100644
+index 2ecd78035575b074f6b2ac798162188c4d02e0d5..59136c672239cf3952d86c6cbd24b59821b564c6 100644
 --- a/widget/nsGUIEventIPC.h
 +++ b/widget/nsGUIEventIPC.h
 @@ -24,6 +24,8 @@
@@ -290,15 +266,7 @@ index 2ecd78035575b074f6b2ac798162188c4d02e0d5..dd60a2df7dd06c984301b139101c8a83
  namespace IPC {
  
  template <>
-@@ -165,6 +167,7 @@ struct ParamTraits<mozilla::WidgetMouseEventBase> {
-     WriteParam(aWriter, aParam.mButtons);
-     WriteParam(aWriter, aParam.mPressure);
-     WriteParam(aWriter, aParam.mInputSource);
-+    WriteParam(aWriter, aParam.mJugglerEventId);  // STEALTH-HOOK(automation/input)
-   }
- 
-   static bool ReadForDerivedClass(MessageReader* aReader,
-@@ -175,7 +178,7 @@ struct ParamTraits<mozilla::WidgetMouseEventBase> {
+@@ -175,7 +177,7 @@ struct ParamTraits<mozilla::WidgetMouseEventBase> {
             ReadParam(aReader, &aResult->mButton) &&
             ReadParam(aReader, &aResult->mButtons) &&
             ReadParam(aReader, &aResult->mPressure) &&

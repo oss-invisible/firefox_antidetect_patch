@@ -62,7 +62,7 @@ index 49a16861cc18b88fdcd67260c62d0e4bed2be43b..501de6487882a6f7d199fe46dbbd9141
            regionalPrefsLocales))) {
      GetAppLocalesAsBCP47(aRetVal);
 diff --git a/intl/locale/nsLanguageAtomService.cpp b/intl/locale/nsLanguageAtomService.cpp
-index 1761b528e4acb2eecf440a65f67d17175266eeb3..f6f90a549b9e6f5bb7f086b60c3c2ee73dc489a3 100644
+index 1761b528e4acb2eecf440a65f67d17175266eeb3..de44525052797e7d2f5ecfd6e9a402bcfc7bdd22 100644
 --- a/intl/locale/nsLanguageAtomService.cpp
 +++ b/intl/locale/nsLanguageAtomService.cpp
 @@ -15,6 +15,8 @@
@@ -74,15 +74,7 @@ index 1761b528e4acb2eecf440a65f67d17175266eeb3..f6f90a549b9e6f5bb7f086b60c3c2ee7
  using namespace mozilla;
  using mozilla::intl::OSPreferences;
  
-@@ -105,6 +107,7 @@ nsStaticAtom* nsLanguageAtomService::LookupLanguage(
- }
- 
- nsAtom* nsLanguageAtomService::GetLocaleLanguage() {
-+  if (nsAtom* worker = intl::WorkerLocaleLanguage()) return worker;  // STEALTH-HOOK(fingerprint/locale-time/language)
-   {
-     AutoReadLock lock(mLock);
-     if (mLocaleLanguage) {
-@@ -114,6 +117,7 @@ nsAtom* nsLanguageAtomService::GetLocaleLanguage() {
+@@ -114,6 +116,7 @@ nsAtom* nsLanguageAtomService::GetLocaleLanguage() {
  
    AutoWriteLock lock(mLock);
    if (!mLocaleLanguage) {

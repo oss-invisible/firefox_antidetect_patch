@@ -61,16 +61,6 @@
  },
  {
   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-  "function": "gfxFont* gfxFontconfigFontEntry::CreateFontInstance(",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthDeclareSyntheticBold(renderPattern, this, aFontStyle);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows",
-  "anchor": "if (aFontStyle->NeedsSyntheticBold(this)) {",
-  "why": "it replaces in the render pattern what that block has just written, before the pattern becomes a font instance"
- },
- {
-  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
   "function": "gfxFontconfigFont::gfxFontconfigFont(",
   "kind": "add",
   "form": "rewire",

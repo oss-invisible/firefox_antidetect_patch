@@ -51,14 +51,6 @@
  },
  {
   "file": "gfx/thebes/gfxDWriteFonts.cpp",
-  "function": "static BYTE GetSystemTextQuality() {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthTextQualityDeclared()) return StealthDeclaredTextQuality();  // STEALTH-HOOK(fingerprint/fonts/metrics)",
-  "test": "gtest:StealthTextQuality.TheDeclarationIsReadAndTheHostIsNot"
- },
- {
-  "file": "gfx/thebes/gfxDWriteFonts.cpp",
   "function": "void gfxDWriteFont::UpdateClearTypeVars() {",
   "kind": "rewrite",
   "form": "wrap-expression",
@@ -82,16 +74,6 @@
   "form": "registration",
   "line": "#include \"StealthDesignMetrics.h\"  // STEALTH-HOOK(fingerprint/fonts/metrics)",
   "test": "gtest:StealthFontMetrics.ClearTypeTakesTheOS2AverageUnrounded"
- },
- {
-  "file": "gfx/thebes/gfxFT2FontBase.cpp",
-  "function": "void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthDWriteAveCharWidth(*this, mMetrics);  // STEALTH-HOOK(fingerprint/fonts/metrics)",
-  "test": "gtest:StealthFontMetrics.ClearTypeTakesTheOS2AverageUnrounded",
-  "anchor": "if (mMetrics.aveCharWidth == 0.0) { mMetrics.aveCharWidth = mMetrics.spaceWidth; }",
-  "why": "the hook replaces mMetrics.aveCharWidth, the intermediate value that Mozilla uses on the next line (maxAdvance = max(maxAdvance, aveCharWidth)); a guard at the top would be overwritten by Mozilla's later writes, a wrap of the function cannot undo the max already taken with FreeType's value, and the value is born in several writes"
  },
  {
   "file": "gfx/thebes/gfxFT2FontBase.cpp",
