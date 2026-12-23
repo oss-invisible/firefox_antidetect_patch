@@ -78,6 +78,7 @@ fingerprint/screen-window/css-media
 fingerprint/screen-window/focus
 fingerprint/screen-window/geometry
 fingerprint/screen-window/occlusion
+fingerprint/screen-window/orientation
 fingerprint/screen-window/popup-position
 fingerprint/screen-window/screen
 fingerprint/webgl/multisample
