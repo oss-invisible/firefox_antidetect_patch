@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: zoom.stealth.text.system_quality, zoom.stealth.text.coverage_ladder, gfx.font_rendering.cleartype_params.rendering_mode (read through an atomic mirror, StealthTextMeasuring.h)
-Test: gtest StealthFontMetrics.* (gfx/tests/gtest/TestStealthFontMetrics.cpp, Linux: the average character width is DirectWrite's, also off the main thread; advance and ink box from the design of the face; the design font of a shaper dies with the shaper, StealthDesignFont.* in gfx/tests/gtest/TestStealthHBFace.cpp), StealthGlyphCoverage.A8MaskIsOnTheLadder (same file), StealthTextQuality.* (gfx/tests/gtest/TestStealthTextQuality.cpp, Windows: declared text quality, no call to the host's DirectWrite); wrapper e2e test_canvas_text_is_what_retail_windows_draws, test_coloured_text_is_what_retail_windows_draws, test_text_under_a_cleartype_key_is_what_retail_windows_draws, test_system_fonts_and_colours_match_windows_retail
+Test: gtest StealthFontMetrics.* (gfx/tests/gtest/TestStealthFontMetrics.cpp, Linux: the average character width is DirectWrite's, also off the main thread; advance and ink box from the design of the face; the design font of a shaper dies with the shaper, StealthDesignFont.* in gfx/tests/gtest/TestStealthHBFace.cpp), StealthGlyphCoverage.A8MaskIsOnTheLadder (same file), StealthTextQuality.* (gfx/tests/gtest/TestStealthTextQuality.cpp, Windows: declared text quality, no call to the host's DirectWrite)
 
 ## What it does
 

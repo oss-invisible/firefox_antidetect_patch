@@ -2,7 +2,7 @@
 
 Category: build, other
 Prefs: none read directly
-Test: tools/tests/test_repo_files_are_ours.py of the series (test_release_out_is_ignored_by_its_own_gitignore, test_claude_md_is_the_tag_plus_one_line_naming_a_file_that_exists, test_readme_md_is_the_tag_plus_one_line_naming_a_file_that_exists)
+Test: tools/tests/test_repo_files_are_ours.py of the series (test_claude_md_is_the_tag_plus_one_line_naming_a_file_that_exists, test_readme_md_is_the_tag_plus_one_line_naming_a_file_that_exists)
 
 ## What it does
 

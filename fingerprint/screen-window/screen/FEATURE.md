@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: zoom.stealth.screen.color_depth, zoom.stealth.screen.height, zoom.stealth.screen.taskbar_px, zoom.stealth.screen.width
-Test: gtest `StealthDeclaredScreen.*` (widget/tests/gtest/TestStealthDeclaredScreen.cpp: the engine off and a non-positive scale keep Mozilla's screens, the primary screen is the declared screen, the window.open clamp reads the declared work area, the screen over the scale is the CSS screen, the refresh does nothing with the engine off); wrapper:tests/test_fingerprint_surface.py::test_pin_screen_width_lands_in_screen_object, wrapper:tests/test_fingerprint_surface.py::test_fpjs_screen_color_depth_realistic, wrapper:tests/test_fingerprint_surface.py::test_a_declared_screen_that_no_runner_has_is_what_the_page_reads, wrapper:tests/test_fingerprint_surface.py::test_the_inner_size_of_the_top_is_synced_with_the_engine_active_and_not_without
+Test: gtest `StealthDeclaredScreen.*` (widget/tests/gtest/TestStealthDeclaredScreen.cpp: the engine off and a non-positive scale keep Mozilla's screens, the primary screen is the declared screen, the window.open clamp reads the declared work area, the screen over the scale is the CSS screen, the refresh does nothing with the engine off); wrapper:tests/test_fingerprint_surface.py::test_pin_screen_width_lands_in_screen_object, wrapper:tests/test_fingerprint_surface.py::test_the_screen_color_depth_is_realistic, wrapper:tests/test_fingerprint_surface.py::test_a_declared_screen_that_no_runner_has_is_what_the_page_reads, wrapper:tests/test_fingerprint_surface.py::test_the_inner_size_of_the_top_is_synced_with_the_engine_active_and_not_without
 
 ## What it does
 

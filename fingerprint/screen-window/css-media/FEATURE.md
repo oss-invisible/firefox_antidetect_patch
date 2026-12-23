@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: zoom.stealth.pointer.all, zoom.stealth.pointer.primary, zoom.stealth.screen.height, zoom.stealth.screen.width
-Test: wrapper:tests/test_css_media_declared_values_e2e.py::test_device_size_media_queries_are_the_declared_screen, wrapper:tests/test_css_media_declared_values_e2e.py::test_pointer_media_queries_are_declared_and_a_touch_override_still_wins
+Test: wrapper:tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py::test_the_device_size_media_queries_read_the_declared_screen, wrapper:tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py::test_a_declared_pointer_is_what_the_media_queries_read, wrapper:tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py::test_has_touch_reads_a_coarse_pointer_even_when_a_fine_one_is_declared
 
 ## What it does
 

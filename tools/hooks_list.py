@@ -81,12 +81,13 @@ Public API:
     problems(root)                    -> list[Failure]   what `check` reports (each one built by fail(): tools/failure.py)
     reference_problem(root, ref)      -> Failure | None  why a test reference does not resolve (wrapper=<dir>: a wrapper: one too)
     wrapper_ref_problems(root, dir)   -> (count, list[Failure])   the wrapper: references that do not resolve in a wrapper checkout
-    main(argv)                        -> int   `wrapper-refs --wrapper <dir> [--root <series>]`: exit 0 all resolve, 1 a miss, 2 cannot run
+    main(argv)                        -> int   `wrapper-refs --wrapper <dir> [--root <series>]`: exit 0 all resolve and run, 1 a miss, 2 cannot run
     missing_test_violations(root)     -> list[Violation]   rules T1, T2 and T3 for hook_contract
     declared_exceptions(root)         -> list[(folder, entry)]   the entries with `exception` and `pm: "approvato"` (G35)
 """
 from __future__ import annotations
 
+import ast
 import difflib
 import fnmatch
 import json
@@ -655,32 +656,178 @@ WRAPPER_REFS = "wrapper-refs"
 CANNOT_RUN = 2          # the exit code of a command that could not run (0: every reference resolves, 1: some does not)
 
 
+FEATURE_REF_RE = re.compile(r"wrapper:((?:tests|scripts)/[\w./-]*\w)((?:::(?:invariant:|case:)?\w(?:[\w.-]*\w)?(?:\[[^\]\s]*\])?)*)")
+BARE_TEST_RE = re.compile(r"(?<![\w/.:*-])(test_[a-z0-9_]*[a-z0-9])(?![\w*<{\[-]|\.\w)")
+ROWS_FILE = "ci/required-suites.json"
+WHOLE_UNIT_RUN = "pytest tests/ "          # the run of tests.yml that takes every test its addopts do not leave out
+UNIT_RUN_LEAVES_OUT = {"e2e", "slow"}
+
+
 def wrapper_refs(root: Path) -> tuple:
-    """([(folder, entry)], [Failure]): the hooks of the series (SERIES order, each HOOKS.json as committed) whose `test` is a `wrapper:`
-    reference, and a failure for each HOOKS.json that is not a JSON list."""
-    root, hooks, found = Path(root), [], []
+    """([(where, ref)], [Failure]): every `wrapper:` reference of the series (SERIES order: each HOOKS.json as committed, then each
+    FEATURE.md), and a failure for each HOOKS.json that is not a JSON list."""
+    root, refs, found = Path(root), [], []
     for folder in series_names(root):
-        if not list_path(root, folder).is_file():
+        if list_path(root, folder).is_file():
+            try:
+                committed = load(root, folder)
+            except ValueError as exc:
+                found.append(fail(_where(folder), "it is not JSON: %s" % exc,
+                                  "restore the file from git (`git checkout -- %s/HOOKS.json`), then run `python tools/engine.py hooks-list`" % folder, D_HOOK02))
+                committed = None
+            refs += [(_where(folder, c), str(c["test"])) for c in committed if isinstance(c, dict)
+                     and str(c.get("test", "")).startswith("wrapper:")] if isinstance(committed, list) else []
+    for folder in series_names(root):
+        feature = root / folder / "FEATURE.md"
+        if feature.is_file():
+            refs += [("%s/FEATURE.md" % folder, m.group(0)) for m in FEATURE_REF_RE.finditer(feature.read_text(encoding="utf-8", errors="replace"))]
+    return refs, found
+
+
+def bare_test_names(root: Path) -> list:
+    """[(where, name)]: the test names a `Test:` line of a FEATURE.md writes without a path (`test_x`)."""
+    named = []
+    for folder in series_names(root):
+        feature = Path(root) / folder / "FEATURE.md"
+        if not feature.is_file():
             continue
-        try:
-            committed = load(root, folder)
-        except ValueError as exc:
-            found.append(fail(_where(folder), "it is not JSON: %s" % exc,
-                              "restore the file from git (`git checkout -- %s/HOOKS.json`), then run `python tools/engine.py hooks-list`" % folder, D_HOOK02))
-            continue
-        hooks += [(folder, c) for c in committed if isinstance(c, dict) and str(c.get("test", "")).startswith("wrapper:")] if isinstance(committed, list) else []
-    return hooks, found
+        for line in feature.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("Test:"):
+                named += [("%s/FEATURE.md" % folder, m.group(1)) for m in BARE_TEST_RE.finditer(FEATURE_REF_RE.sub(" ", line))]
+    return named
+
+
+def _series_names_of_tests(root: Path) -> set:
+    """The test names the series itself holds: every `def` / `function` test_* of a folder's src/ and of tools/, and every file name."""
+    names = set()
+    for base, pattern in [(Path(root) / f / "src", "**/*") for f in series_names(root)] + [(Path(root) / "tools", "**/*")]:
+        for p in base.glob(pattern):
+            if p.suffix in (".py", ".js", ".mjs") and p.is_file():
+                names.add(p.name.partition(".")[0])
+                names.update(re.findall(r"\b(?:def|function\*?)\s+(test_\w+)", p.read_text(encoding="utf-8", errors="replace")))
+    return names
+
+
+def _marks(nodes: list) -> set:
+    """The names of the pytest.mark.<name> in these decorators or values."""
+    return {n.attr for node in nodes for n in ast.walk(node) if isinstance(n, ast.Attribute)
+            and isinstance(n.value, ast.Attribute) and n.value.attr == "mark"}
+
+
+def _test_marks(text: str) -> dict:
+    """{test function: its marks, with those of its class and of the module}."""
+    tree = ast.parse(text)
+    module = _marks([n.value for n in tree.body if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "pytestmark" for t in n.targets)])
+    found = {}
+    scopes = [(tree.body, module)] + [(n.body, module | _marks(n.decorator_list)) for n in tree.body if isinstance(n, ast.ClassDef)]
+    for body, outer in scopes:
+        for n in body:
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                found[n.name] = found.get(n.name, set()) | outer | _marks(n.decorator_list)
+    return found
+
+
+class _WrapperRounds:
+    """What the rounds of a wrapper checkout run: the rows of ci/required-suites.json (files and nodes, with their marker expression)
+    and the command lines of its workflows. ValueError when the checkout holds neither: nothing can then be judged."""
+
+    def __init__(self, wrapper: Path, series: Path):
+        self.wrapper = Path(wrapper)
+        workflows = sorted((self.wrapper / ".github" / "workflows").glob("*.yml"))
+        if not (self.wrapper / ROWS_FILE).is_file() or not workflows:
+            raise ValueError("the wrapper checkout %s has no %s or no .github/workflows: what its rounds run cannot be read" % (wrapper, ROWS_FILE))
+        self.rows = json.loads((self.wrapper / ROWS_FILE).read_text(encoding="utf-8"))
+        self.lines, self.series_lines = [], []
+        for wf in workflows:
+            for line in wf.read_text(encoding="utf-8", errors="replace").splitlines():
+                t = line.strip()
+                # a comment, a `paths:` filter item and an --ignore name a file and run nothing
+                if not t.startswith(("#", "- tests/", "- scripts/", "- 'tests/", '- "tests/')) and "--ignore" not in t:
+                    self.lines.append(t + " ")
+        # a script of the wrapper is also run by the candidate of the series (the host gate): its workflows count for scripts/
+        for wf in sorted((Path(series) / ".github" / "workflows").glob("*.yml")):
+            self.series_lines += [t.strip() + " " for t in wf.read_text(encoding="utf-8", errors="replace").splitlines()
+                                  if not t.strip().startswith(("#", "- scripts/", "- 'scripts/", '- "scripts/'))]
+        self._marks = {}
+
+    def _in_a_workflow(self, text: str, lines: list | None = None) -> bool:
+        return any(re.search(re.escape(text) + r"(?![\w\[])", line) for line in (self.lines if lines is None else lines))
+
+    def runs(self, path: str, function: str | None) -> bool:
+        """Does a round run the test `function` (None: any test) of the file `path` of the wrapper?"""
+        if path.startswith("scripts/"):
+            return self._in_a_workflow(path) or self._in_a_workflow(Path(path).name) or self._in_a_workflow(path, self.series_lines)
+        if not Path(path).name.startswith("test_"):
+            return True                     # a file of cases (tests/_matrix.py): the test that runs it is what a hook names
+        if path not in self._marks:
+            self._marks[path] = _test_marks((self.wrapper / path).read_text(encoding="utf-8", errors="replace"))
+        marks = self._marks[path]
+        wanted = [marks.get(function, set())] if function else list(marks.values()) or [set()]
+        whole = any(WHOLE_UNIT_RUN in line for line in self.lines)
+        for have in wanted:
+            if whole and not have & UNIT_RUN_LEAVES_OUT:
+                return True
+            for row in self.rows:
+                for entry in row.get("tests", []):
+                    file, _, node = entry.partition("::")
+                    if file == path and (not node or function is None or node.partition("[")[0].split("::")[-1] == function) \
+                            and _selects(row.get("marker", ""), have):
+                        return True
+        return self._in_a_workflow(path) or (function is not None and self._in_a_workflow("%s::%s" % (path, function)))
+
+
+def _selects(expression: str, marks: set) -> bool:
+    """pytest -m `expression` (names, and, or, not, parentheses) on a test with these marks."""
+    if not expression:
+        return True
+    python = re.sub(r"\w+", lambda m: m.group(0) if m.group(0) in ("and", "or", "not") else str(m.group(0) in marks), expression)
+    return bool(eval(python, {"__builtins__": {}}))
+
+
+def _not_run(where: str, ref: str) -> Failure:
+    return fail(where, "no round of the wrapper runs the test it names, `%s`" % ref,
+                "add the test to a row of %s (or a command of a workflow of the wrapper) that selects its marks, or name a test a round runs "
+                "(docs/STRUCTURE.md, test references)" % ROWS_FILE, D_HOOK04)
 
 
 def wrapper_ref_problems(root: Path, wrapper: Path) -> tuple:
     """(number of wrapper: references, [Failure]): every one that does not resolve in the wrapper checkout (the file is missing, or does
-    not define the test), and every HOOKS.json that cannot be read."""
-    hooks, found = wrapper_refs(root)
-    for folder, c in hooks:
-        why = reference_problem(root, c["test"], where=_where(folder, c), wrapper=wrapper)
+    not define the test), every one no round of the wrapper runs, the same for the bare test names of a FEATURE.md (which may also be a
+    test of the series), and every HOOKS.json that cannot be read. ValueError when the rounds of the wrapper cannot be read."""
+    refs, found = wrapper_refs(root)
+    wrapper, rounds = Path(wrapper), _WrapperRounds(wrapper, root)
+    for where, ref in refs:
+        path, _, name = ref[len("wrapper:"):].partition("::")
+        label, colon, _bare = name.partition(":")
+        function = None if not name or (colon and label in ("invariant", "case")) else name.partition("[")[0].split("::")[-1]
+        hook = not where.endswith("FEATURE.md")
+        if hook:
+            why = reference_problem(root, ref, where=where, wrapper=wrapper)
+        elif not (wrapper / path).is_file():
+            why = _ref_failure(where, ref, "%s is not a file of the wrapper checkout (%s)" % (path, wrapper),
+                               "write the file the wrapper has at the commit the candidate uses (docs/STRUCTURE.md, test references)")
+        else:
+            why = _name_problem(where, ref, "wrapper:<path>", path, (wrapper / path).read_text(encoding="utf-8", errors="replace"), name) if name else None
         if why:
             found.append(why)
-    return len(hooks), found
+        elif (wrapper / path).suffix == ".py" and not rounds.runs(path, function):
+            found.append(_not_run(where, ref))
+    bare = bare_test_names(root)
+    if bare:
+        series = _series_names_of_tests(root)
+        files = {p.relative_to(wrapper).as_posix(): p.read_text(encoding="utf-8", errors="replace")
+                 for d in ("tests", "scripts") for p in (wrapper / d).glob("**/*.py")}
+        stems = {Path(path).stem for path in files}
+        for where, name in bare:
+            if name in series or name in stems:
+                continue
+            holders = [path for path, text in files.items() if re.search(r"\bdef\s+%s\b" % name, text)]
+            if not holders:
+                found.append(fail(where, "its Test line names `%s`, and neither the wrapper nor the series has a test or a file of that name" % name,
+                                  "write the name the test has now, as wrapper:<path>::<test>, or take the name out (docs/STRUCTURE.md, test references)", D_HOOK04))
+            elif not any(rounds.runs(path, name) for path in holders):
+                found.append(_not_run(where, name))
+    return len(refs), found
 
 
 def main(argv: list | None = None) -> int:
@@ -703,10 +850,14 @@ def main(argv: list | None = None) -> int:
         print(fail(command, "no HOOKS.json is found under %s (no SERIES, or none of its folders has one)" % a.root,
                    "pass --root <the series checkout>: the folder that holds SERIES and the HOOKS.json of its folders", D_HOOK04))
         return CANNOT_RUN
-    count, found = wrapper_ref_problems(a.root, a.wrapper)
+    try:
+        count, found = wrapper_ref_problems(a.root, a.wrapper)
+    except ValueError as exc:
+        print(fail(command, str(exc), "check out ci/ and .github/workflows/ of the wrapper too (the job wrapper-refs of the candidate)", D_HOOK04))
+        return CANNOT_RUN
     for problem in found:
         print(problem)
-    print("%d wrapper: references in the HOOKS.json of the series, %d problems" % (count, len(found)), file=sys.stderr if found else sys.stdout)
+    print("%d wrapper: references in the HOOKS.json and FEATURE.md of the series, %d problems" % (count, len(found)), file=sys.stderr if found else sys.stdout)
     return 1 if found else 0
 
 
