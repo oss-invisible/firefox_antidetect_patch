@@ -442,7 +442,7 @@ index 6b11d4cd0e0fc6c2845352db6675f9c4337689c6..7dc988a495d6ebbcc1fa4127735a3bb7
    }
  
 diff --git a/widget/gtk/nsWindow.h b/widget/gtk/nsWindow.h
-index 8613fdfd1976a3df90d995ce59753c2ef1919f7f..42294d8a2932b8eda982735fdec46f80f93cefe3 100644
+index 8613fdfd1976a3df90d995ce59753c2ef1919f7f..1091444e4e7ecf643396e191d32c497f09b3bdf3 100644
 --- a/widget/gtk/nsWindow.h
 +++ b/widget/gtk/nsWindow.h
 @@ -212,7 +212,7 @@ class nsWindow : public nsIWidget {
@@ -463,7 +463,7 @@ index 8613fdfd1976a3df90d995ce59753c2ef1919f7f..42294d8a2932b8eda982735fdec46f80
 +  void StealthUnmaximize(GtkWindow* aWindow);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +  bool StealthMaximizeWithoutWM(bool aMaximize);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +  void StealthDeferredSizeMode(bool aMove);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+  bool StealthPersistClientBounds() const;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++  bool StealthPersistClientBounds() const; bool StealthNoWindowManager();  // STEALTH-HOOK(fingerprint/screen-window/geometry)
    void HideWindowChrome(bool aShouldHide) override;
  
    /**
@@ -472,7 +472,7 @@ index 8613fdfd1976a3df90d995ce59753c2ef1919f7f..42294d8a2932b8eda982735fdec46f80
    nsSizeMode mLastSizeModeRequest = nsSizeMode_Normal;
    nsSizeMode mLastSizeModeBeforeFullscreen = nsSizeMode_Normal;
 +  mozilla::Maybe<mozilla::DesktopRect> mStealthRestoreRect;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+  bool mStealthMaximizeOnShow = false;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++  bool mStealthMaximizeOnShow = false; mozilla::Maybe<bool> mStealthNoWindowManager;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
  
    float mAspectRatio = 0.0f;
    float mAspectRatioSaved = 0.0f;

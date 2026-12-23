@@ -41,11 +41,12 @@ function methodText(source, head) {
 function client() {
   const world = {sent: [], mouse: [], focusCalls: 0};
   const Services = {focus: {get activeWindow() { return world.front; }}};
-  const helper = {awaitEvent: async () => {}};
+  const helper = {awaitEvent: async () => {}, awaitFirst: async () => true};
   const activation = ['isInFront()', 'pageInFront()', 'async activateAndRun(']
       .filter(head => registry.includes('\n  ' + head)).map(head => methodText(registry, head)).join(',\n');
   const newTarget = new Function('Services', 'helper',
       'let lastPageActivatedByClient = null;\nlet globalTabAndWindowActivationChain = Promise.resolve();\n' +
+      'const windowsThatSayNoActivation = new WeakSet();\n' +
       'return () => ({\n' + activation + '\n});')(Services, helper);
   const methods = ["async ['Page.dispatchKeyEvent'](", 'async _releaseBehind(', '_heldKey(', 'async _dispatchMouseEvent(']
       .filter(head => handler.includes('\n  ' + head)).map(head => methodText(handler, head)).join(',\n');

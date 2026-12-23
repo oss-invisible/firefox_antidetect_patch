@@ -239,6 +239,10 @@ const IDENTITY_NAME = 'JUGGLER ';
 const PROCESS_EXIT_WAIT_MS = 3000;
 const PROCESS_KILL_WAIT_MS = 2000;
 const PROCESS_POLL_MS = 20;
+// A safety bound on the wait for a window's "activate", not a pace: the 5 s of every wait on the page's input (PageHandler).
+// A window whose activation never comes (a window manager that refuses the focus) is not waited for again.
+const ACTIVATION_WAIT_MS = 5000;
+const windowsThatSayNoActivation = new WeakSet();
 const HUNDRED_YEARS = 60 * 60 * 24 * 365 * 100;
 
 // The name of an nsICookieValidation result, e.g. eRejectedNoneRequiresSecure.
@@ -1148,7 +1152,21 @@ export class PageTarget {
       const activate = !goesOn || lastPageActivatedByClient !== this;
       if (activate) {
         lastPageActivatedByClient = this;
+        // focus() only asks: the window says "activate" once it is in front, and only from then is a key sent to it
+        // received by a focused document, as a key a person types is. Awaited when another window of ours is in front:
+        // the application holds the foreground, so the request is not refused. With no active window nothing is awaited.
+        const activeWindow = Services.focus.activeWindow;
+        const activated = activeWindow && activeWindow !== this._window && !windowsThatSayNoActivation.has(this._window)
+            ? helper.awaitFirst(this._window, ['activate', 'unload'], ACTIVATION_WAIT_MS)
+            : null;
         this._window.focus();
+        if (activated && !await activated) {
+          const window = this._window;
+          windowsThatSayNoActivation.add(window);
+          // A late one, from a busy machine: the window says it after all, and its commands wait again.
+          window.addEventListener('activate', () => windowsThatSayNoActivation.delete(window), {once: true});
+          dump(`juggler: a window said no "activate" within ${ACTIVATION_WAIT_MS} ms of focus(): its commands no longer wait for it\n`);
+        }
       }
       if (activate && tabBrowser.selectedTab !== this._tab) {
         const promise = helper.awaitEvent(ownerWindow, 'TabSwitchDone');

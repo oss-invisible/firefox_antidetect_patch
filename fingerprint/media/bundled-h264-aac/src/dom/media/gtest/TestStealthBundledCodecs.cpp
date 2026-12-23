@@ -9,6 +9,7 @@
 #include "MediaData.h"
 #include "MediaInfo.h"
 #include "MockMediaResource.h"
+#include "PDMFactory.h"
 #include "PlatformDecoderModule.h"
 #include "VideoUtils.h"
 #include "gfxPlatform.h"
@@ -46,6 +47,19 @@ static const char kH264Idr[] =
     "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
     "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
     "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrw==";
+
+// The decoder that aModule makes for aParams: only the factory may ask a
+// module for one, so it is asked through a factory that has no other module.
+static RefPtr<MediaDataDecoder> CreateWith(PlatformDecoderModule* aModule,
+                                           const CreateDecoderParams& aParams) {
+  PDMFactory::AutoForcePDM forced(aModule);
+  RefPtr<PDMFactory> factory = MakeRefPtr<PDMFactory>();
+  auto created = WaitFor(factory->CreateDecoder(aParams));
+  if (created.isErr()) {
+    return nullptr;
+  }
+  return created.unwrap();
+}
 
 // Every frame the decoder gives for these samples, the drain included.
 static MediaDataDecoder::DecodedData DecodeAll(
@@ -133,8 +147,9 @@ TEST(StealthBundledCodecs, FfvpxDecodesAnH264AnnexBFrame)
       MakeRefPtr<layers::ImageContainer>(
           layers::ImageUsageType::VideoFrameContainer,
           layers::ImageContainer::ASYNCHRONOUS);
-  RefPtr<MediaDataDecoder> decoder = ffvpx->CreateVideoDecoder(
-      CreateDecoderParams{info, container.get()});
+  RefPtr<MediaDataDecoder> decoder = CreateWith(
+      ffvpx, CreateDecoderParams{info, container.get(),
+                                 CreateDecoderParams::WrapperSet{}});
   ASSERT_TRUE(decoder);
   auto shutdown =
       MakeScopeExit([&] { WaitForResolve(decoder->Shutdown()); });
@@ -180,8 +195,9 @@ TEST(StealthBundledCodecs, FfvpxDecodesAdtsAac)
       demuxed.inspect()->GetSamples();
   ASSERT_FALSE(samples.IsEmpty());
 
-  RefPtr<MediaDataDecoder> decoder = ffvpx->CreateAudioDecoder(
-      CreateDecoderParams{*info->GetAsAudioInfo()});
+  RefPtr<MediaDataDecoder> decoder = CreateWith(
+      ffvpx, CreateDecoderParams{*info->GetAsAudioInfo(),
+                                 CreateDecoderParams::WrapperSet{}});
   ASSERT_TRUE(decoder);
   auto shutdown =
       MakeScopeExit([&] { WaitForResolve(decoder->Shutdown()); });

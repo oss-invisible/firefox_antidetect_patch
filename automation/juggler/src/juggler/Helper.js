@@ -4,6 +4,8 @@
 
 const uuidGen = Cc["@mozilla.org/uuid-generator;1"].getService(Ci.nsIUUIDGenerator);
 
+const {setTimeout, clearTimeout} = ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs');
+
 export class Helper {
   // The touch screen is the declared machine's (zoom.stealth.max_touch_points), which Firefox itself reads for everything a
   // page asks about touch. No command turns it on: a page with touch events and no touch points is a PC nobody has.
@@ -108,6 +110,22 @@ export class Helper {
         receiver.removeEventListener(eventName, listener);
         resolve();
       });
+    });
+  }
+
+  // True at the first of `eventNames` on `receiver`, false when `ms` pass first. Nothing is left listening either way.
+  awaitFirst(receiver, eventNames, ms) {
+    return new Promise(resolve => {
+      const done = heard => {
+        clearTimeout(timer);
+        for (const name of eventNames)
+          receiver.removeEventListener(name, onEvent);
+        resolve(heard);
+      };
+      const onEvent = () => done(true);
+      const timer = setTimeout(() => done(false), ms);
+      for (const name of eventNames)
+        receiver.addEventListener(name, onEvent);
     });
   }
 

@@ -623,7 +623,7 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
   const dump = () => {};
 
   modules['EventEmitter.sys.mjs'] = { EventEmitter };
-  modules['Timer.sys.mjs'] = { setTimeout };
+  modules['Timer.sys.mjs'] = { setTimeout, clearTimeout };
   modules['Preferences.sys.mjs'] = { Preferences: { get: (name, fallback) => fallback } };
   modules['ContextualIdentityService.sys.mjs'] = { ContextualIdentityService };
   modules['NetUtil.sys.mjs'] = { NetUtil };

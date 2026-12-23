@@ -485,8 +485,8 @@
   "function": "class nsWindow : public nsIWidget {",
   "kind": "add",
   "form": "member",
-  "line": "  bool StealthPersistClientBounds() const;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
+  "line": "  bool StealthPersistClientBounds() const; bool StealthNoWindowManager();  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "wrapper:tests/test_the_declared_frame_of_a_window_follows_the_core_owned_display_linux_e2e.py::test_a_display_the_core_does_not_own_without_a_window_manager_gives_the_declared_frame"
  },
  {
   "file": "widget/gtk/nsWindow.h",
@@ -501,8 +501,8 @@
   "function": "class nsWindow : public nsIWidget {",
   "kind": "add",
   "form": "member",
-  "line": "  bool mStealthMaximizeOnShow = false;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window"
+  "line": "  bool mStealthMaximizeOnShow = false; mozilla::Maybe<bool> mStealthNoWindowManager;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "wrapper:tests/test_the_declared_frame_of_a_window_follows_the_core_owned_display_linux_e2e.py::test_a_display_the_core_does_not_own_without_a_window_manager_gives_the_declared_frame"
  },
  {
   "file": "widget/headless/HeadlessWidget.cpp",

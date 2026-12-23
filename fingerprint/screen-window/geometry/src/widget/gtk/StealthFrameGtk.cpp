@@ -11,15 +11,44 @@
 #include "nsIWidgetListener.h"
 #include "nsWindow.h"
 
+#ifdef MOZ_X11
+#  include <gdk/gdkx.h>
+#endif
+
 using namespace mozilla;
 
 namespace mozilla::widget {
 
+bool StealthDisplayHasNoWindowManager() {
+#ifdef MOZ_X11
+  // The question the drag code of nsWindow.cpp asks: a window manager publishes
+  // on the root window the EWMH states it honours. A Wayland session always has
+  // a compositor.
+  return GdkIsX11Display() &&
+         !gdk_x11_screen_supports_net_wm_hint(
+             gdk_screen_get_default(),
+             gdk_atom_intern("_NET_WM_STATE", FALSE));
+#else
+  return false;
+#endif
+}
+
 bool StealthGtkHasDeclaredFrame(nsWindow* aWindow) {
-  return StealthHasDeclaredFrame(aWindow) && StealthDisplayIsCoreOwned();
+  return StealthHasDeclaredFrame(aWindow) &&
+         (StealthDisplayIsCoreOwned() || aWindow->StealthNoWindowManager());
 }
 
 }  // namespace mozilla::widget
+
+// Asked once, at the first question of the window, and kept for its life: a
+// window manager that starts later does not move a live window from the
+// declared frame to its own. A window born after it asks again.
+bool nsWindow::StealthNoWindowManager() {
+  if (!mStealthNoWindowManager) {
+    mStealthNoWindowManager = Some(widget::StealthDisplayHasNoWindowManager());
+  }
+  return *mStealthNoWindowManager;
+}
 
 // Maximize on the display the core started, beside the fullscreen of
 // StealthFullscreenGtk.cpp. gtk_window_maximize is a request to the window
@@ -30,8 +59,8 @@ bool StealthGtkHasDeclaredFrame(nsWindow* aWindow) {
 // would be refused: the real X window is resized and moved to the declared
 // rectangle, the widget knows its new rectangle at once, then the size mode
 // changes and the listener hears it. Leaving restores the rectangle the window
-// had. With the engine off, or on a display the core does not own, Mozilla's
-// call.
+// had. With the engine off, or on a display with a window manager that the core
+// does not own, Mozilla's call.
 //
 // A window that is not shown yet only records the request
 // (mStealthMaximizeOnShow) and keeps its bounds: AppWindow sets the size mode
