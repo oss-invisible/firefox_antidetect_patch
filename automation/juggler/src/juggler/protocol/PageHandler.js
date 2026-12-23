@@ -1617,8 +1617,11 @@ export class PageHandler {
     // A release brings nothing to the front.
     const release = type === 'keyup';
     return await this._pageTarget.activateAndRun(broughtForward => {
-      if (release && !broughtForward && !this._pageTarget.isInFront())
-        return this._releaseBehind(code, {type, keyCode, code, key, repeat, location, text, latency, stroke, at});
+      // The release stays behind only when another page of the client really is in front: with none there (a window
+      // just born, no active window for a moment) this page gets its keyup as ever.
+      const front = release && !broughtForward && !this._pageTarget.isInFront() ? this._pageTarget.pageInFront() : null;
+      if (front)
+        return this._releaseBehind(front, code, {type, keyCode, code, key, repeat, location, text, latency, stroke, at});
       return this._contentChannel.sendTo(this._focusedRootId(), 'page', 'dispatchKeyEvent',
           this._heldKey(code, {type, keyCode, code, key, repeat, location, text, latency, stroke, at}));
     }, {goesOn: release});
@@ -1635,17 +1638,18 @@ export class PageHandler {
   // release to what is in front at that moment: the page in front gets the keyup, with no keydown before it (retail
   // Firefox on Windows: the popup of window.open gets it once it has the focus). The process that took the keydown
   // lets the key go with no event.
-  async _releaseBehind(code, event) {
+  async _releaseBehind(front, code, event) {
     await this._contentChannel.sendTo(this._keyRoots.get(code) ?? this._focusedRootId(), 'page', 'dispatchKeyEvent',
         {...event, behind: true});
-    const front = this._pageTarget.pageInFront();
-    if (!front)
-      return;
     const {type, keyCode, key, repeat, location, latency} = event;
-    const channel = front.channel();
-    // A page that closes meanwhile receives nothing, and the release has not failed.
-    await channel.sendTo(this._focusedRootId(front, channel), 'page', 'dispatchKeyEvent',
-        {type, keyCode, code, key, repeat, location, latency}).catch(() => {});
+    // A page that is being born or is closing receives nothing, and the release has not failed.
+    try {
+      const channel = front.channel();
+      await channel.sendTo(this._focusedRootId(front, channel), 'page', 'dispatchKeyEvent',
+          {type, keyCode, code, key, repeat, location, latency});
+    } catch (e) {
+      tracePageHandler('page-handler', 'the page in front took no release', {error: String(e)});
+    }
   }
 
   /**

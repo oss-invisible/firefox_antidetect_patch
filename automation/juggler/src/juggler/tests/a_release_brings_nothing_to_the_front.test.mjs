@@ -49,8 +49,8 @@ function client() {
       'return () => ({\n' + activation + '\n});')(Services, helper);
   const methods = ["async ['Page.dispatchKeyEvent'](", 'async _releaseBehind(', '_heldKey(', 'async _dispatchMouseEvent(']
       .filter(head => handler.includes('\n  ' + head)).map(head => methodText(handler, head)).join(',\n');
-  const newHandler = new Function('_stealthfoxHumanize', 'EventWatcher',
-      'return () => ({\n' + methods + '\n});')({enabled: () => false}, class {});
+  const newHandler = new Function('_stealthfoxHumanize', 'EventWatcher', 'tracePageHandler',
+      'return () => ({\n' + methods + '\n});')({enabled: () => false}, class {}, () => {});
 
   world.popup = {};
   const registryOfPages = {_browserToTarget: new Map()};
@@ -74,8 +74,8 @@ function client() {
     object._keyRoots = new Map();
     object._pageTarget = target;
     object._passInputGate = async () => {};
-    object._focusedRootId = () => world.focusedRoot ?? name;
-    object._contentChannel = {sendTo: async (root, namespace, method, event) => { world.sent.push({page: name, root, event}); }};
+    object._focusedRootId = (page, channel = object._contentChannel) => { channel.mainRootId(); return world.focusedRoot ?? name; };
+    object._contentChannel = {mainRootId: () => name, sendTo: async (root, namespace, method, event) => { world.sent.push({page: name, root, event}); }};
     target.channel = () => object._contentChannel;
     object._holdReleaseForItsPress = async () => {};
     object._pagePixels = async () => ({browser: name, contains: () => true, inBrowser: (x, y) => ({x, y})});
@@ -108,10 +108,10 @@ test('the release of the key that opened a popup does not bring the opener back 
   const a = w.page('a');
   w.focusedRoot = 10;
   await a.key('keydown');
-  w.front = w.popup;            // the keydown clicked a button: a popup is in front
+  const popup = w.page('popup');   // the keydown clicked a button: a popup is in front
   w.focusedRoot = 99;
   await a.key('keyup');
-  assert.equal(w.front, w.popup, 'the opener came back in front of its popup');
+  assert.equal(w.front, popup.window, 'the opener came back in front of its popup');
   assert.equal(w.focusCalls, 1, 'only the keydown focused the window');
   assert.equal(w.sent[1].event.behind, true, 'the page is told the key is let go behind');
   assert.equal(w.sent[1].root, 10, 'the release goes to the process that took the keydown');
@@ -155,6 +155,29 @@ for (const popup of ['a popup in a tab', 'a popup window']) {
     ]);
   });
 }
+
+test('with no page of the client in front the release reaches its page as ever', async () => {
+  const w = client();
+  const a = w.page('a');
+  await a.key('keydown');
+  for (const nothing of [w.popup, null]) {
+    w.front = nothing;   // a window with no page yet, or no active window for a moment
+    w.sent.length = 0;
+    await a.key('keyup');
+    assert.deepEqual(w.sent.map(s => [s.page, s.event.type, !!s.event.behind]), [['a', 'keyup', false]]);
+  }
+  assert.equal(w.focusCalls, 1, 'the release raised nothing');
+});
+
+test('a page in front with no root yet does not fail the release of the client', async () => {
+  const w = client();
+  const a = w.page('a');
+  await a.key('keydown');
+  const popup = w.page('popup');
+  popup.target.channel = () => ({mainRootId: () => { throw new TypeError('linkedBrowser() is null'); }, sendTo: async () => {}});
+  await a.key('keyup');
+  assert.deepEqual(w.sent.map(s => [s.page, s.event.type, !!s.event.behind]), [['a', 'keydown', false], ['a', 'keyup', true]]);
+});
 
 for (const place of ['two windows', 'two tabs of one window']) {
   const two = () => {
