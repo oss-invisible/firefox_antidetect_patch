@@ -1854,18 +1854,16 @@ jobs:
             WORK=/opt/retail
           fi
           python scripts/dualstack_probe.py retail-env --work "$WORK" >> "$GITHUB_ENV"
-      # THE DISTRIBUTION ROWS' ENVIRONMENT: part i of 6 of the cells (i is the last field of the id of the row) and the wheel of the core under test, which the image installs
-      # over what the wrapper's pin resolves. The engine of each container is the build of this run (INVPW_BINARY_PATH) with its seal (INVISIBLE_SEAL_FILE), set by the step below.
-      - name: The distribution rows - the part of the cells, the wheel of the core under test
+      # THE DISTRIBUTION ROWS' ENVIRONMENT: the wheel of the core under test, which the image installs
+      # over what the wrapper's pin resolves. The engine of each container is the build of this run (INVPW_BINARY_PATH) with its seal (INVISIBLE_SEAL_FILE), set by the step below. The row's own tests name its part of the cells.
+      - name: The distribution rows - the wheel of the core under test
         if: startsWith(matrix.suite, 'wrapper.e2e.distributions.')
         shell: bash
-        env:
-          SUITE: ${{ matrix.suite }}
         run: |
           set -euo pipefail
           wheels=("$RUNNER_TEMP"/py-deps/invisible_core-*.whl)
           [ "${#wheels[@]}" = 1 ] && [ -f "${wheels[0]}" ] || { echo "::error::expected one wheel of the core under test in the wheelhouse, found: ${wheels[*]}"; exit 1; }
-          { echo "LINUX_IMAGES_PART=${SUITE##*.}/6"; echo "INVPW_CORE_WHEEL=${wheels[0]}"; } >> "$GITHUB_ENV"
+          echo "INVPW_CORE_WHEEL=${wheels[0]}" >> "$GITHUB_ENV"
       - name: The suite - every listed test runs and passes
         if: matrix.controls != 'only'
         shell: bash
