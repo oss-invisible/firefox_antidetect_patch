@@ -21,7 +21,9 @@
 #include "nsString.h"
 
 class nsISupports;
+namespace mozilla {
 class RetrievalContext;
+}
 typedef struct _GdkAtom* GdkAtom;  // as <gdk/gdktypes.h> declares it
 
 namespace mozilla::widget {
@@ -39,7 +41,7 @@ bool StealthCFHTMLLineBreaks(nsAString& aHTML, bool aDecoded);
 
 // The read of kNativeHTMLMime from the text/html of the clipboard. False, and
 // aResult untouched, for any other flavor or without a clipboard.
-bool StealthReadNativeHTML(::RetrievalContext* aContext,
+bool StealthReadNativeHTML(mozilla::RetrievalContext* aContext,
                            const nsACString& aFlavor, int32_t aWhichClipboard,
                            nsCOMPtr<nsISupports>* aResult);
 

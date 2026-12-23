@@ -85,7 +85,7 @@ already_AddRefed<nsISupports> StealthNativeHTMLData(Span<const char> aData) {
   return wrapper.forget();
 }
 
-bool StealthReadNativeHTML(::RetrievalContext* aContext,
+bool StealthReadNativeHTML(mozilla::RetrievalContext* aContext,
                            const nsACString& aFlavor, int32_t aWhichClipboard,
                            nsCOMPtr<nsISupports>* aResult) {
   if (!aContext || !aFlavor.EqualsLiteral(kNativeHTMLMime)) {
