@@ -156,6 +156,11 @@ RULES = _rules(
          "call it from one line of a form; a rewrite of Mozilla's lines that no form can express is declared in its HOOKS.json entry (`exception` with the "
          "reason, `reason_kind` in %s, `pm`) and its form is then `excepted` (G63)" % _KINDS_LIST,
          D_HOOK02, "{detail}"),
+    Rule("C22", "a behaviour hook has no `red_on_old`: nothing shows that its test is red without the hook",
+         "run the hook's test on a branch without the hook (release.yml, kind=red-on-old) and write that GitHub run, its id or URL, "
+         "in the `red_on_old` field of the HOOKS.json entry", D_HOOK04),
+    Rule("C23", "a `red_on_old` that does not name a GitHub run",
+         "write the run id (digits) or https://github.com/<owner>/<repo>/actions/runs/<id>", D_HOOK04, "it holds {detail}"),
     Rule("T1", "a hook has no test (the `test` of its HOOKS.json entry is empty)",
          "write the test, with a negative control, and name it in the `test` field of the HOOKS.json entry of this hook (grammar: docs/STRUCTURE.md, test references)",
          D_HOOK04),
@@ -167,14 +172,16 @@ RULES = _rules(
          "a workflow step that runs the python file, a `cargo test` step), or name a test that a round already runs",
          D_HOOK04, "it names the test `{detail}`"),
 )
-# Rules added after main's debt list was written: main's list has no entry of them yet, so the entries
+# Rules added after main's debt list was written: main's list has no entry of them yet, so the entries,
 # they add to the list are not "entries main does not have" (tools/hooks_list.py; remove this once main has them).
-INTRODUCED_RULES = {"T1", "T2", "T3"}
+INTRODUCED_RULES = {"T1", "T2", "T3", "C22"}
 # port-06: these rules are fixed by the engine change and the HOOKS.json fields, never by the debt list (debt_problems refuses them)
 PORT06_RULES = ("C12", "C13", "C14", "C15", "C16", "C17")      # C16 and C17 are hook-02 rules: fixed by the hook, never by the debt
 PORT07_RULES = ("C18",)         # port-07: fixed by moving the hook or by its reason in HOOKS.json, never by the debt
 HOOK02_NEVER_DEBT = ("C20", "C21")    # C20: fixed by the export (a line in the hooks.patch of its marker's folder); C21: by a form or an exception row; never by the debt
-NEVER_DEBT_RULES = PORT06_RULES + PORT07_RULES + HOOK02_NEVER_DEBT
+NEVER_DEBT_RULES = PORT06_RULES + PORT07_RULES + HOOK02_NEVER_DEBT + ("C23",)
+NO_BEHAVIOUR_FORMS = ("registration", "member", "notice")     # C22: these forms change no behaviour by themselves
+RED_ON_OLD_RE = re.compile(r"\d{8,}|https://github\.com/[\w.-]+/[\w.-]+/actions/runs/\d+(?:/job/\d+)?")
 QUIET_KINDS = ("only-place", "deferred")        # the two forms of the HOOKS.json hand field `quiet_anchor_why`
 
 # The forms of a hook line, in the order of STRUCTURE.md: (form, where, looks like). The one table of the forms.
@@ -2087,6 +2094,32 @@ def _c18(folder: str, h: Hook, text: str, why: Failure) -> Violation:
     """The violation of rule C18 for hook `h`, carrying the message `why` (built by the rule that judged it)."""
     return Violation("C18", folder, h.file, h.function, text, _key("C18", folder, h.file, h.function, text), why.what,
                      (hook_identity(h),), why)
+
+
+def proof_violations(root) -> list:
+    """C22 and C23: every hook that changes behaviour names the GitHub run where its test is red without it (`red_on_old`). The
+    declared exceptions and the untestable hooks are out. Its own function, like churn_violations: contract_violations is judged on
+    any series root, this one on the hand fields of the series' HOOKS.json."""
+    import hooks_list      # imports this module: loaded here, not at the top
+    root = Path(root)
+    found, seen = [], {}
+    for folder in hooks_list.folders(root):
+        for e in hooks_list.expected(root, folder):
+            value = e.get("red_on_old")
+            if value not in (None, ""):
+                if isinstance(value, str) and RED_ON_OLD_RE.fullmatch(value):
+                    continue
+                rule, detail = "C23", repr(value)
+            elif e["form"] in NO_BEHAVIOUR_FORMS or hooks_list.is_declared_exception(e) or hooks_list.is_untestable(e):
+                continue
+            else:
+                rule, detail = "C22", ""
+            same = _key(rule, folder, e["file"], e["function"], e["line"])
+            n = seen[same] = seen.get(same, 0) + 1
+            text = e["line"] if n == 1 else "%s #%d" % (e["line"], n)        # a second hook with the same key is another entry
+            found.append(Violation(rule, folder, e["file"], e["function"], text, _key(rule, folder, e["file"], e["function"], text),
+                                   detail, (hooks_list.identity(e),)))
+    return sorted(found, key=lambda v: v.key)
 
 
 def deferred_hooks(root) -> list:

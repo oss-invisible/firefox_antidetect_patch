@@ -75,7 +75,7 @@ Every rule of the contract is one entry of `RULES` in `tools/hook_contract.py`, 
 | [hook-05](decisions/hook-05-no-values-in-mozilla-numbered-spaces.md) | C11 |
 | [port-06](decisions/port-06-hooks-only-add.md) | C12, C13, C14, C15 |
 | [port-07](decisions/port-07-quiet-anchors.md) | C18 |
-| [hook-04](decisions/hook-04-one-test-per-hook.md) | T1, T2, T3 |
+| [hook-04](decisions/hook-04-one-test-per-hook.md) | C22, C23, T1, T2, T3 |
 <!-- generated:hook-rules end -->
 
 ## Message codes

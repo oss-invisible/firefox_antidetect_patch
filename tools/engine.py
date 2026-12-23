@@ -2111,7 +2111,7 @@ def contract_problems(against_main: bool = False, base=None) -> tuple[list, int,
                       + hook_contract.namespace_violations(ROOT, unqualified=True))
     # port-07 (C18): where Mozilla is quiet; offline (tools/churn.json and UPSTREAM.json), never debt. Its own function, not part of
     # contract_violations: that one is judged on any series root, this one needs the series' churn file.
-    violations = violations + hook_contract.churn_violations(ROOT)
+    violations = violations + hook_contract.churn_violations(ROOT) + hook_contract.proof_violations(ROOT)
     if not HOOK_DEBT.is_file():
         return [fail("tools/hook-debt.json", "it is missing", "write it once from every violation of now: `%s`" % command("hook-debt", "--init"),
                          R_BUDGET)], len(hooks), len(violations)
@@ -2206,7 +2206,7 @@ def shrink_budget() -> None:
 def hook_debt(init: bool = False, summary: bool = False) -> int:
     """Writes tools/hook-debt.json: without --init only the entries that still occur stay (the list
     never grows by itself); --summary prints the per-rule and per-folder counts and writes nothing."""
-    violations = hook_contract.contract_violations(ROOT)
+    violations = hook_contract.contract_violations(ROOT) + hook_contract.proof_violations(ROOT)
     debt = hook_contract.load_debt(HOOK_DEBT)
     if summary:
         print(hook_contract.debt_summary(debt))

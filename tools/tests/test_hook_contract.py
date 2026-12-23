@@ -214,7 +214,8 @@ def test_a_backport_folder_is_exempt(tmp_path):
 # --------------------------------------------------------------------------- the debt list
 def test_the_debt_as_committed_is_exactly_the_violations_of_the_series():
     # port-06 rules (C12..C15) are never debt: they are fixed by the engine change and the HOOKS.json fields
-    now = sorted(v.key for v in hc.contract_violations(engine.ROOT) if v.rule not in hc.PORT06_RULES + hc.HOOK02_NEVER_DEBT)
+    now = sorted(v.key for v in hc.contract_violations(engine.ROOT) + hc.proof_violations(engine.ROOT)      # C22 is debt too
+                 if v.rule not in hc.NEVER_DEBT_RULES)
     debt = [e["key"] for e in json.loads(engine.HOOK_DEBT.read_text(encoding="utf-8"))]
     assert debt == sorted(debt), "tools/hook-debt.json is not sorted"
     assert now == debt
@@ -264,6 +265,7 @@ def test_check_refuses_a_new_violation_and_a_stale_entry(tmp_path, monkeypatch, 
     monkeypatch.setattr(engine, "HOOK_DEBT", path)
     monkeypatch.setattr(hc, "churn_violations", lambda root: [])      # C18 (port-07) is never debt and has its own tests (test_quiet_anchors.py)
     monkeypatch.setattr(engine.folders, "problems", lambda root: [])    # series-02 (FOLDER.json) has its own tests (test_folders.py)
+    monkeypatch.setattr(hc, "proof_violations", lambda root: [])        # C22 and C23 have their own tests (test_red_on_old.py)
     monkeypatch.setattr(hc, "contract_violations", lambda root: real + [extra])
     hc.write_debt(path, debt)                           # one violation not listed
     assert engine.check() == 1
