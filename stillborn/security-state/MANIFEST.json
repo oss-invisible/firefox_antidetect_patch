@@ -16,7 +16,7 @@
   "security/manager/ssl/stealth/test/xpcshell-stealth.toml": "100644"
  },
  "sha256": {
-  "juggler/tests/the_security_state_is_handed_back_to_remote_settings_after_seven_days.test.mjs": "417520f0e23991e6f78f8ce82650c6d918f034675c3aa240db575befc701a098",
+  "juggler/tests/the_security_state_is_handed_back_to_remote_settings_after_seven_days.test.mjs": "44b1afab56e72b0e96148616ac917ceb16ffa9c3399e6dcc8b14dcaef53912cc",
   "security/manager/ssl/stealth/StealthSecurityState.sys.mjs": "32a05bf0b38ee097f1e625e86434e20142f4bb7cb9f4d82cf5831bec2b296dec",
   "security/manager/ssl/stealth/components.conf": "56bfb8268452ded7f2a39d3d9e34acd889ca529b7a0d7913b1b6731751cc6bd3",
   "security/manager/ssl/stealth/moz.build": "829939e264680a17b24b430bda934512dd6f76855e9c43a652f9fde3a1cf2634",

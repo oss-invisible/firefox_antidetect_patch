@@ -73,6 +73,8 @@ async function browser({ generatedAt, age = 0, bundle = true, hasData = false, g
       }
     },
   };
+  // An engine with no module never hands the sync back: a failure, not an import error.
+  assert.ok(fs.existsSync(path.join(ROOT, MODULE)), `the engine has no ${MODULE}: nothing hands the sync of the security state back`);
   browser.count = (browser.count || 0) + 1;
   const url = new URL(`../../${MODULE}?${browser.count}`, import.meta.url);
   state = (await import(url.href)).StealthSecurityState;
