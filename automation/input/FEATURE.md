@@ -21,7 +21,7 @@ The select dropdown and the menus answer outside clicks and keys as the Windows 
 
 ## The click count
 
-On Windows the count of a click is born in `nsWindow`: the system turns the second press of the same button within the double click time and rectangle into a double click message, and the widget adds it up. Juggler sends one event per command, so the door counts as the widget does (`dom/base/StealthClickCount.h`, in the parent process): a press of the same button within 500 ms and 4 physical pixels of the one before continues the run (1, 2, 3, 2, ...), its release and the moves carry the count, a move outside the rectangle ends the run. A count above 1 stated by the caller is kept. The state is per window, so that two pages driven at once do not count each other.
+On Windows the count of a click is born in `nsWindow`: the system turns the second press of the same button within the double click time and rectangle into a double click message, and the widget adds it up. Juggler sends one event per command, so the door counts as the widget does (`dom/base/StealthClickCount.h`, in the parent process): a press of the same button within 500 ms and 4 physical pixels of the one before continues the run (1, 2, 3, 2, ...), its release and the moves carry the count, a move outside the rectangle ends the run. A count stated by the caller only raises it (click then dblclick reads 1, 2, 3). The rectangle and the time are those of `xxxScanSysQueue` (`win32kfull.sys` 10.0.26100, cited in the header). The state is per window, so that two pages driven at once do not count each other.
 
 ## The route of the mouse and the wheel (one process per site)
 

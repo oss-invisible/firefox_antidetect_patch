@@ -67,6 +67,23 @@ TEST(StealthClickCount, APressOutsideTheThresholdIsTheFirst)
   EXPECT_EQ(2, mouse.Click(200, 107, 100));
 }
 
+TEST(StealthClickCount, TheDoubleClickRectangleIsHalfOpen)
+{
+  Mouse mouse;
+  mouse.Click(0, 100, 100);
+  const TimeStamp at = mouse.mStart + TimeDuration::FromMilliseconds(100);
+  const auto isDouble = [&](int aX, int aY) {
+    return mouse.mCounter.IsDoubleClickPress(
+        &mouse.mWindow, LayoutDeviceIntPoint(aX, aY), 0, at);
+  };
+  EXPECT_TRUE(isDouble(98, 98));
+  EXPECT_TRUE(isDouble(101, 101));
+  EXPECT_FALSE(isDouble(102, 100));
+  EXPECT_FALSE(isDouble(100, 102));
+  EXPECT_FALSE(isDouble(97, 100));
+  EXPECT_FALSE(isDouble(100, 97));
+}
+
 TEST(StealthClickCount, AnotherButtonStartsOver)
 {
   Mouse mouse;
@@ -91,6 +108,36 @@ TEST(StealthClickCount, ACountTheCallerStatesIsKept)
   Mouse mouse;
   EXPECT_EQ(2, mouse.Send(StealthClickEvent::Press, 0, 100, 100, 0, 2));
   EXPECT_EQ(2, mouse.Send(StealthClickEvent::Release, 10, 100, 100, 0, 1));
+}
+
+// A driver states the count of the presses of its own click or dblclick: it
+// raises the platform's count and never lowers it.
+TEST(StealthClickCount, AClickThenADoubleClickReadsOneTwoThree)
+{
+  Mouse mouse;
+  EXPECT_EQ(1, mouse.Click(0, 100, 100));
+  EXPECT_EQ(2, mouse.Click(100, 100, 100));
+  EXPECT_EQ(3, mouse.Send(StealthClickEvent::Press, 120, 100, 100, 0, 2));
+}
+
+TEST(StealthClickCount, TwoDoubleClicksInARunReadAsOnWindows)
+{
+  Mouse mouse;
+  const int32_t asked[] = {1, 2, 1, 2};
+  const int32_t want[] = {1, 2, 3, 2};
+  for (int i = 0; i < 4; ++i) {
+    EXPECT_EQ(want[i], mouse.Send(StealthClickEvent::Press, i * 100, 100, 100,
+                                  0, asked[i]))
+        << i;
+    mouse.Send(StealthClickEvent::Release, i * 100 + 10, 100, 100);
+  }
+}
+
+TEST(StealthClickCount, ASlowDoubleClickStaysADoubleClick)
+{
+  Mouse mouse;
+  EXPECT_EQ(1, mouse.Click(0, 100, 100));
+  EXPECT_EQ(2, mouse.Send(StealthClickEvent::Press, 600, 100, 100, 0, 2));
 }
 
 TEST(StealthClickCount, TwoWindowsDoNotCountEachOther)

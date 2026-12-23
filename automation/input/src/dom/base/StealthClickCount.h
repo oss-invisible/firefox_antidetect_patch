@@ -24,7 +24,13 @@
 // Windows makes a WM_*BUTTONDBLCLK of the second press of the same button on
 // the same window within the double-click time and inside the rectangle of
 // SM_CXDOUBLECLK by SM_CYDOUBLECLK around the first one, and starts over after
-// it.
+// it. From xxxScanSysQueue in win32kfull.sys 10.0.26100.10248 (sha256
+// 78fd66f8db8f120f921c1629153887c8d0e7b4d40070df6cd27eefe2a3d6fa37): a press
+// stores its button, window, point and the last millisecond of the
+// double-click time; the next is a double click when its time is not past that
+// one and PtInRect holds it in {x - cx/2, y - cy/2, x + cx/2, y + cy/2}, so
+// the left and top edges are inside and the right and bottom ones are not; a
+// double click clears the stored time.
 //
 // The values are those of a Windows with the default mouse settings:
 // GetDoubleClickTime() is 500 ms and SM_CXDOUBLECLK and SM_CYDOUBLECLK are 4
@@ -77,9 +83,10 @@ class StealthClickCounter {
                aPoint, aButton, aWhen);
   }
 
-  // The count the event carries. aAsked is the caller's: more than 1 is kept
-  // (a caller that sends the second press of a double click says so), 0 and 1
-  // are what every caller sends and leave the count to this.
+  // The count the event carries. aAsked is the caller's and only raises the
+  // platform's: a caller that sends the second press of a double click says so
+  // (a slow dblclick stays one), and one that asks for less than the presses
+  // already made does not lower it (click then dblclick reads 1, 2, 3).
   int32_t Count(StealthClickEvent aEvent, const void* aWindow,
                 const LayoutDeviceIntPoint& aPoint, int16_t aButton,
                 const TimeStamp& aWhen, int32_t aAsked) {
@@ -118,7 +125,7 @@ class StealthClickCounter {
       case StealthClickEvent::Other:
         break;
     }
-    if (aAsked > 1) {
+    if (aAsked > state.mCount) {
       state.mCount = aAsked;
     }
     return state.mCount;
