@@ -121,6 +121,7 @@
  "widget/gtk/ScreenHelperGTK.cpp|fingerprint/screen-window/screen": 2,
  "widget/gtk/nsClipboard.cpp|fingerprint/js-surface/clipboard-html": 1,
  "widget/gtk/nsGtkHtmlUtils.cpp|fingerprint/js-surface/clipboard-html": 1,
+ "widget/gtk/nsWindow.cpp|fingerprint/screen-window/focus": 1,
  "widget/gtk/nsWindow.cpp|fingerprint/screen-window/geometry": 2,
  "widget/gtk/nsWindow.cpp|fingerprint/screen-window/occlusion": 1,
  "widget/gtk/nsWindow.h|fingerprint/screen-window/geometry": 1,
