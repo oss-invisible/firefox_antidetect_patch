@@ -14,6 +14,8 @@ from pathlib import Path
 NOT_EXPORTED = {
     ("StealthConnectTarget.h", "netwerk/protocol/http/nsHttpConnectionInfo.h"),
     ("StealthDesignFontAccess.h", "gfx/thebes/gfxHarfBuzzShaper.h"),
+    ("StealthConfigH264Aac.h", "media/ffvpx/config_override.h"),
+    ("StealthFfvpxDecodes.h", "dom/media/platforms/ffmpeg/FFmpegDecoderModule.h"),
     ("StealthIceResolverContext.h", "dom/media/webrtc/transport/nriceresolver.h"),
     ("StealthStackPrincipal.h", "js/src/vm/Realm.h"),
     ("StealthWebGLShaderLanguage.h", "dom/canvas/WebGLShaderValidator.h"),

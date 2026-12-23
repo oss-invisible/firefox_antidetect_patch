@@ -1963,7 +1963,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp||d6f914439363",
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp||5787d84cbb02",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
    "hunk": 1,
@@ -2030,7 +2030,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|void gfxFcPlatformFontList::GetFontList(nsAtom* aLangGroup,|b2c7c3aae6da",
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxFcPlatformFontList.cpp|void gfxFcPlatformFontList::GetFontList(nsAtom* aLangGroup,|2a1baaed107c",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
    "hunk": 9,
@@ -2139,22 +2139,6 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.cpp|void gfxPlatformFontList::ResolveGenericFontNames(|821920b6619e",
-   "folder": "fingerprint/fonts/font-list",
-   "file": "gfx/thebes/gfxPlatformFontList.cpp",
-   "hunk": 8,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.cpp|void gfxPlatformFontList::ResolveEmojiFontNames(|4998531307e9",
-   "folder": "fingerprint/fonts/font-list",
-   "file": "gfx/thebes/gfxPlatformFontList.cpp",
-   "hunk": 9,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.h|class gfxPlatformFontList : public gfxFontInfoLoader {|89465a4ca036",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxPlatformFontList.h",
@@ -2198,6 +2182,14 @@
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/moz.build|USE_LIBS += [|1537a8a67fd8",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|modules/libpref/init/all.js|pref(\"font.size.monospace.x-math\", 13);|874adcd1dda2",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "modules/libpref/init/all.js",
    "hunk": 1,
    "churn": 0,
    "which": []
@@ -2446,6 +2438,90 @@
   {
    "key": "H|fingerprint/fonts/metrics|gfx/thebes/moz.build|include(\"/ipc/chromium/chromium-config.mozbuild\")|19ec4e097497",
    "folder": "fingerprint/fonts/metrics",
+   "file": "gfx/thebes/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/2d/ScaledFontFontconfig.cpp||66c018033be0",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/2d/ScaledFontFontconfig.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/2d/ScaledFontFontconfig.cpp|ScaledFontFontconfig::InstanceData::InstanceData(FcPattern* aPattern)|a461dad6707e",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/2d/ScaledFontFontconfig.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/2d/ScaledFontFontconfig.cpp|bool ScaledFontFontconfig::GetWRFontInstanceOptions(|f0ed21964f4f",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/2d/ScaledFontFontconfig.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/2d/moz.build|if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"gtk\":|1b01bbf683c6",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/2d/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFT2FontBase.cpp||d5d253060117",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/thebes/gfxFT2FontBase.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFT2FontBase.cpp|void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,|c89654148ef9",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/thebes/gfxFT2FontBase.cpp",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "158"
+   ]
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFcPlatformFontList.cpp||c7c78308b9e6",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFont* gfxFontconfigFontEntry::CreateFontInstance(|b24980c1d325",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFontconfigFont::gfxFontconfigFont(|9333a6cabc5c",
+   "folder": "fingerprint/fonts/synthetic-bold",
+   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/moz.build|include(\"StealthBundleFontList.mozbuild\") # STEALTH-HOOK(fingerprint/fonts/bund|61a011cb1922",
+   "folder": "fingerprint/fonts/synthetic-bold",
    "file": "gfx/thebes/moz.build",
    "hunk": 1,
    "churn": 0,
@@ -3903,7 +3979,89 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/media/decode-declaration|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|ac354253530f",
+   "key": "H|fingerprint/media/bundled-h264-aac|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|a2ff3bf4313a",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "dom/media/gtest/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "156"
+   ]
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|dom/media/platforms/ffmpeg/FFmpegDecoderModule.h||50864ddaaaaf",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "dom/media/platforms/ffmpeg/FFmpegDecoderModule.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|dom/media/platforms/ffmpeg/FFmpegDecoderModule.h|class FFmpegDecoderModule : public PlatformDecoderModule {|a4f604185f41",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "dom/media/platforms/ffmpeg/FFmpegDecoderModule.h",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/config_override.h||392557f130c4",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "media/ffvpx/config_override.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/libavcodec/codec_list.c|static const FFCodec * const codec_list[] = {|b786e691e318",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "media/ffvpx/libavcodec/codec_list.c",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/libavcodec/moz.build|if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"android\":|614a9a5e44a5",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "media/ffvpx/libavcodec/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/libavcodec/parser_list.c|static const FFCodecParser * const parser_list[] = {|8ac644fa9b96",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "media/ffvpx/libavcodec/parser_list.c",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/libavcodec/x86/moz.build|if CONFIG['TARGET_CPU'] == 'x86_64':|614a9a5e44a5",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "media/ffvpx/libavcodec/x86/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/libavutil/moz.build|if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"android\":|9292d70ee4c5",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "media/ffvpx/libavutil/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/libavutil/moz.build|if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"android\":|26620ec20716",
+   "folder": "fingerprint/media/bundled-h264-aac",
+   "file": "media/ffvpx/libavutil/moz.build",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/decode-declaration|dom/media/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthBundledCodecs.cpp\"] # STEALTH-HOOK(fingerprint/|ac354253530f",
    "folder": "fingerprint/media/decode-declaration",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,
@@ -9133,30 +9291,6 @@
    "folder": "platform/prefs",
    "file": "modules/libpref/greprefs.js",
    "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/prefs|modules/libpref/init/all.js|pref(\"font.size.monospace.x-math\", 13);|2eefc6c6ee4d",
-   "folder": "platform/prefs",
-   "file": "modules/libpref/init/all.js",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/prefs|modules/libpref/init/all.js|pref(\"font.size.monospace.x-math\", 13);|a022bb34820c",
-   "folder": "platform/prefs",
-   "file": "modules/libpref/init/all.js",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/prefs|modules/libpref/init/all.js|pref(\"font.size.monospace.x-math\", 13);|354b1bc266d0",
-   "folder": "platform/prefs",
-   "file": "modules/libpref/init/all.js",
-   "hunk": 3,
    "churn": 0,
    "which": []
   },

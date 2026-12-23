@@ -690,6 +690,31 @@ def test_our_files_may_not_share_a_basename():
     assert pb.check_our_files(own_project({"dom/a/StealthW.h": "1;\n", "dom/b/StealthV.h": "2;\n"})) == []
 
 
+def _two_ffmpeg_headers(listed_b: str, now_b: str):
+    import hashlib
+    body_a = "a\n"
+    rows = ["%s  media/ffvpx/a/x.h  FFmpeg:a/x.h" % hashlib.sha256(body_a.encode()).hexdigest()]
+    if listed_b:
+        rows.append("%s  media/ffvpx/b/x.h  FFmpeg:b/x.h" % hashlib.sha256(listed_b.encode()).hexdigest())
+    head = {"media/ffvpx/a/x.h": body_a, "media/ffvpx/b/x.h": now_b,
+            pb.FFMPEG_UNCHANGED_LIST: "# columns\n" + "\n".join(rows) + "\n"}
+    head = {k: v.encode() for k, v in head.items()}
+    return [f for f in pb.check_our_files(own_project(head)) if "G19" in f.what]
+
+
+def test_two_unchanged_ffmpeg_files_of_the_list_may_share_a_basename():
+    assert _two_ffmpeg_headers("b\n", "b\n") == []
+
+
+def test_a_listed_ffmpeg_file_changed_by_one_byte_is_back_under_the_basename_rule():
+    found = _two_ffmpeg_headers("b\n", "c\n")
+    assert len(found) == 1 and found[0].where == "media/ffvpx/a/x.h"
+
+
+def test_a_file_the_ffmpeg_list_does_not_name_may_not_share_a_basename():
+    assert len(_two_ffmpeg_headers("", "b\n")) == 1
+
+
 def _g68(head, tag=None):
     return [f for f in pb.check_our_files(own_project(head, tag)) if "G68" in f.what]
 

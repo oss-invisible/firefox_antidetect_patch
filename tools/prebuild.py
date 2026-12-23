@@ -64,6 +64,7 @@ from __future__ import annotations
 import argparse
 import bisect
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -1651,6 +1652,22 @@ def check_restored(proj: Project) -> list:
 
 # ============================================================================================ 6. our files
 
+#: The files of media/ffvpx that are byte for byte FFmpeg's: one "sha256, path, path in FFmpeg" per line (rule G19).
+FFMPEG_UNCHANGED_LIST = "media/ffvpx/stealth_ffmpeg_sources.sha256"
+
+
+def unchanged_ffmpeg_files(tree: Tree) -> set:
+    """The paths FFMPEG_UNCHANGED_LIST names whose bytes have, now, the sha256 it writes: the list alone is not trusted."""
+    out = set()
+    for line in (tree.read(FFMPEG_UNCHANGED_LIST) or "").splitlines():
+        cells = line.split()
+        if len(cells) != 3 or line.startswith("#"):
+            continue
+        data = tree.read_bytes(cells[1])
+        if data is not None and hashlib.sha256(data).hexdigest() == cells[0]:
+            out.add(cells[1])
+    return out
+
 def check_our_files(proj: Project, tree_path: str | None = None) -> list:
     out = []
     builds = BuildIndex(proj)
@@ -1685,8 +1702,10 @@ def check_our_files(proj: Project, tree_path: str | None = None) -> list:
     for p in own:
         if ext_of(p) in C_EXT | JS_EXT | RS_EXT and base_of(p) not in ("lib.rs", "mod.rs", "main.rs", "build.rs"):
             by.setdefault(base_of(p), []).append(p)
+    ffmpeg = unchanged_ffmpeg_files(proj.head)
     for b, ps in sorted(by.items()):
-        if len(ps) > 1 and any(proj.in_scope(p) for p in ps):
+        if len(ps) > 1 and any(proj.in_scope(p) for p in ps) and not all(p in ffmpeg for p in ps):
+            ps = sorted(ps, key=lambda p: p not in ffmpeg)     # the file the message keeps is FFmpeg's, when there is one
             out.append(Finding.failed(6, fail(ps[0], "rule G19: %d files of ours are named %s (%s)" % (len(ps), b, ", ".join(ps[1:])), "keep %s and rename each of the others (%s): `git mv` the file, under the same src/ directory, to a basename that no other file of ours has "
                  "(its directory's name in front of it), then change the moz.build, jar.mn, `mod` or #include line that names it" % (ps[0], ", ".join(ps[1:])), RULE_OWN)))
     # rule G68 (hook_contract.GETHBFACE_ALLOWED_FILE): a file of ours calls GetHBFace( only in the file that defines StealthHBFace
