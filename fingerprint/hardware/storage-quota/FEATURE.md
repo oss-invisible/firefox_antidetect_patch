@@ -1,44 +1,22 @@
 # fingerprint/hardware/storage-quota
 
 Category: spoof
-Prefs: zoom.stealth.storage.quota_mb
-Test: gtest:StealthQuotaEstimate.OriginScopeReportsThePrefInBytes, gtest:StealthQuotaEstimate.GroupScopeKeepsMozillasLimit, gtest:StealthQuotaEstimate.UnsetPrefChangesNeitherScope (the pure function); wrapper:tests/test_storage_estimate_quota_is_declared_e2e.py::test_storage_estimate_quota_is_the_declared_quota (the wiring)
+Prefs: zoom.stealth.storage.disk_capacity_kib
+Test: gtest:StealthDiskCapacity.TheDeclaredSizeInBytes, gtest:StealthDiskCapacity.UnsetPrefKeepsTheHostsVolume (the pure function); wrapper:tests/test_the_storage_quota_is_the_one_the_browser_enforces_e2e.py::test_the_quota_a_page_reads_is_the_one_a_write_meets (the wiring)
 
 ## What it does
 
-`navigator.storage.estimate().quota` reports the quota declared by the launcher (`zoom.stealth.storage.quota_mb`, in MB, when > 0) instead of the limit Mozilla computes from the host disk; with the pref unset (-1) Mozilla's limit is reported. Only the reported value changes: eviction keeps Mozilla's limits. The group scope of the same operation (parent process only, the ServiceWorker quota mitigation) keeps Mozilla's limit, as in retail.
+The quota manager derives every storage limit (group limit, global limit, the quota of a persistent origin) from the size of the volume that holds the profile. That size is the declared `zoom.stealth.storage.disk_capacity_kib` (KiB) instead of the host's, so `navigator.storage.estimate()`, the writes the browser accepts and the eviction all follow one number. With the pref unset (-1) the host's volume is used. A change of the pref in a running browser computes the limit again.
 
 ## Hooks in Mozilla files
 
-All in `dom/quota/OriginOperations.cpp`, own code in `dom/quota/StealthQuotaEstimate.h` (header only).
+Own code in `dom/quota/StealthDiskCapacity.h` (header only).
 
-- registration: `#include "StealthQuotaEstimate.h"` in our block after Mozilla's includes.
-- wrap-expression, `EstimateOp::GetResponse`: `estimateResponse.limit() = StealthEstimateLimit(mScope, mUsageAndLimit.second);` Mozilla's expression `mUsageAndLimit.second` is the argument; `mScope` (the private `EstimateOp::Scope`) is passed as an extra leading argument and the comparison with `Scope::Origin` is made in the template overload `StealthEstimateLimit(Scope, uint64_t)`, which calls `StealthEstimateLimit(uint64_t, bool aOriginScope)` (a scoped enum does not convert to bool, so the template is chosen). The bool overload stays: the gtest calls it.
-- `dom/quota/test/gtest/moz.build`: `UNIFIED_SOURCES += ["TestStealthQuotaEstimate.cpp"]` after the closing `]` (registration, kept).
+- rewire, `GetTemporaryStorageLimit` (ActorsParent.cpp): `diskCapacity = StealthDiskCapacity(diskCapacity);` right after the system is asked for the capacity.
+- notice, `QuotaManager::Observer::Initialize`: `StealthWatchDiskCapacity(&GetTemporaryStorageLimit);` registers the one pref callback; on a change it calls Mozilla's own function on the quota IO thread and writes `mTemporaryStorageLimit` under `mQuotaMutex`.
+- member, `QuotaManager.h`: `friend struct StealthDiskCapacityWatch;` for that write.
+- registration: the include in ActorsParent.cpp and the gtest in `dom/quota/test/gtest/moz.build`.
 
-## Where the hook sits
+## Limit
 
-The override sits in `EstimateOp::GetResponse` (dom/quota/OriginOperations.cpp), where
-the answer to the page is written, as one call. In 159 the group scope of the same operation (parent
-process only) reports the pinned quota too.
-
-## Why the override exists
-
-Explanation of the override:
-
-> Per-session storage quota override. When zoom.stealth.storage.quota_mb
-> is > 0, navigator.storage.estimate().quota returns exactly that value (in MB).
-> Default -1 = no override, vanilla Firefox behavior.
->
-> The override does not mask the real disk size: there is nothing to mask.
-> GetGroupLimitForLimit, a few lines above GetUsageAndLimitForEstimate in ActorsParent.cpp, caps
-> the group limit at 10 GB in so many words - "cap the group limit to 10GB" -
-> so every Firefox on a machine with a disk of 100 GiB or more reports
-> exactly 10737418240 and the disk size never reaches the page.
->
-> A value that a real Firefox cannot return is outside the set of possible
-> answers, and one line of JavaScript shows it.
->
-> The declaration is 10 GiB, which is what every real machine reports.
-> The override stays because the field stays pinnable, and because on a
-> genuinely small disk the real rule is disk/10.
+The host's real free space is not changed: a declared volume larger than the free space behaves like a retail profile on a disk that is nearly full.
