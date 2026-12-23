@@ -43,6 +43,8 @@ Run it on the PC: it reads the source repository.
 
 It prints one line per file we patch that Mozilla changed between the two tags (`changed`, `DELETED by Mozilla`, `added`; the folders that patch it in parentheses), then `N of our M patched Mozilla files changed between OLD and NEW`. Only those files can conflict. It reads the `inventory` of the MANIFEST.json files, so it does not see a Mozilla function our own code calls: step 6 does.
 
+`python tools/engine.py numbers` prints what the port has to replay, against the previous release tag (`--since` for another): hooks, lines added and removed in Mozilla files, Mozilla files, exceptions, anchors `deferred` and `only-place`.
+
 ## 3. Port: one run, every conflict
 
 ```

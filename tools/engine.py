@@ -148,6 +148,7 @@ import export_paths  # noqa: E402
 import exported_includes  # noqa: E402
 import feature_names  # noqa: E402
 import port_additions  # noqa: E402
+import portability  # noqa: E402
 import folders  # noqa: E402
 import gtest_list  # noqa: E402
 import hook_contract  # noqa: E402
@@ -1026,6 +1027,18 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
                    R_PORT))
         print("next: %s" % command("export", "--source", "<source>"))
     return 1 if stopped else 0
+
+
+def numbers(since: str | None) -> int:
+    """The portability numbers of the series now against the release `since` (tools/portability.py)."""
+    tag = since or portability.previous_release(ROOT)
+    if tag is None or subprocess.run(["git", "-C", str(ROOT), "rev-parse", "-q", "--verify", "%s^{commit}" % tag],
+                                     capture_output=True).returncode:
+        print(fail("release tag %s" % (tag or "firefox-N"), "the series repository has no such tag",
+                   "fetch the tags: git fetch origin --tags", R_SERIES))
+        return 1
+    print("\n".join(portability.report(ROOT, tag)))
+    return 0
 
 
 def record_port(path: Path, new: str, branch: str) -> None:
@@ -2232,6 +2245,7 @@ COMMAND_LINES = (
     ("check", "the series' own rules, offline (also in CI)"),
     ("apply", "the series as a branch of the source: the tag and one commit per folder"),
     ("drift", "our patched Mozilla files that Mozilla changed between the tag and --to"),
+    ("numbers", "the portability numbers (hooks, lines, Mozilla files, exceptions, anchors) against the previous release tag (--since)"),
     ("port", "move the series to the tag --to: every conflict in one run, then UPSTREAM.json is written"),
     ("hooks-list", "write every folder's HOOKS.json from its hooks.patch (the export does it too)"),
     ("gtest-list", "every gtest suite the series defines and its platform, in tools/gtest-suites.json (--write writes it and needs the source, without it only compares; the export writes it too)"),
@@ -2281,6 +2295,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--init", action="store_true", help="hook-debt: write the list from every violation of now (once)")
     ap.add_argument("--summary", action="store_true", help="hook-debt: count the list per rule and folder, write nothing")
     ap.add_argument("--base", help="the Mozilla tag the series is on (default: mozilla_tag of UPSTREAM.json)")
+    ap.add_argument("--since", help="numbers: the release tag to compare with (default: the highest firefox-N)")
     ap.add_argument("--head", help="the source branch (default: source_branch of UPSTREAM.json; apply: the branch it creates; port: the branch it makes)")
     ap.add_argument("--force", action="store_true", help="apply/port: rebuild an existing branch")
     return ap
@@ -2409,6 +2424,8 @@ def main() -> int:
         return 0
     if a.command == "check":
         return check(a.source, a.against or None, against_main=True, closed_dirs=dirs)
+    if a.command == "numbers":
+        return numbers(a.since)
     if a.command == "hook-debt":
         return hook_debt(a.init, a.summary)
     if a.command == "hook-locals":
