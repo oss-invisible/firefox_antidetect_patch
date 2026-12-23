@@ -31,7 +31,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  mozilla::StealthBindMath();  // STEALTH-HOOK(fingerprint/fonts/idwr)",
-  "test": "wrapper:tests/test_the_math_of_a_page_is_the_retail_windows_one_e2e.py::test_with_the_rebuilt_libraries_off_the_math_is_the_hosts",
+  "test": "static:build/stealth_check_sources.py",
   "anchor": "  sPImpl->mCurrentFile = std::move(prefsFile);",
   "why": "The call must run after this process has read its prefs and before any page; Mozilla has no observer or callback at that point that a guard or a wrap could use."
  },
