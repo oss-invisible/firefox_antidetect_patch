@@ -4534,7 +4534,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|docshell/base/CanonicalBrowsingContext.h|class CanonicalBrowsingContext final : public BrowsingContext {|458f91cd20f0",
+   "key": "H|fingerprint/screen-window/geometry|docshell/base/CanonicalBrowsingContext.h|class CanonicalBrowsingContext final : public BrowsingContext {|f79086853c81",
    "folder": "fingerprint/screen-window/geometry",
    "file": "docshell/base/CanonicalBrowsingContext.h",
    "hunk": 2,
@@ -4544,7 +4544,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|dom/chrome-webidl/BrowsingContext.webidl|interface CanonicalBrowsingContext : BrowsingContext {|664863a9fcf5",
+   "key": "H|fingerprint/screen-window/geometry|dom/chrome-webidl/BrowsingContext.webidl|interface CanonicalBrowsingContext : BrowsingContext {|51fe3073f8d0",
    "folder": "fingerprint/screen-window/geometry",
    "file": "dom/chrome-webidl/BrowsingContext.webidl",
    "hunk": 1,
@@ -4963,7 +4963,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp||7e940dc949a3",
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp||d6243edd8461",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 1,
@@ -5037,10 +5037,18 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {|8d8843d3b6bd",
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,|5f2c20db7633",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 9,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {|8d8843d3b6bd",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 10,
    "churn": 0,
    "which": []
   },
@@ -8230,7 +8238,7 @@
    "which": []
   },
   {
-   "key": "H|network/ipv6-literal|netwerk/protocol/http/HttpConnectionUDP.cpp||1c6a890ae564",
+   "key": "H|network/ipv6-literal|netwerk/protocol/http/HttpConnectionUDP.cpp||38f48f30c357",
    "folder": "network/ipv6-literal",
    "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
    "hunk": 1,
@@ -8241,10 +8249,18 @@
    ]
   },
   {
-   "key": "H|network/ipv6-literal|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|f6e51009c175",
+   "key": "H|network/ipv6-literal|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|b0584658eae3",
    "folder": "network/ipv6-literal",
    "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
    "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/ipv6-literal|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|94a8ccfc43d8",
+   "folder": "network/ipv6-literal",
+   "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+   "hunk": 3,
    "churn": 0,
    "which": []
   },
@@ -8716,7 +8732,7 @@
    ]
   },
   {
-   "key": "H|network/proxy-udp|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|1f1b3ee024ae",
+   "key": "H|network/proxy-udp|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|dfe0a7aca0ae",
    "folder": "network/proxy-udp",
    "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
    "hunk": 2,
