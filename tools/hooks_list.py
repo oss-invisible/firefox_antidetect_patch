@@ -693,6 +693,10 @@ CANNOT_RUN = 2          # the exit code of a command that could not run (0: ever
 
 FEATURE_REF_RE = re.compile(r"wrapper:((?:tests|scripts)/[\w./-]*\w)((?:::(?:invariant:|case:)?\w(?:[\w.-]*\w)?(?:\[[^\]\s]*\])?)*)")
 BARE_TEST_RE = re.compile(r"(?<![\w/.:*-])(test_[a-z0-9_]*[a-z0-9])(?![\w*<{\[-]|\.\w)")
+PYTHON_FILE_RE = re.compile(r"(?<![\w.<%{/-])((?:[\w.-]+/)*[\w-]+\.py)(?!\w)")
+MOZILLA_DIRS = frozenset("accessible browser build caps chrome devtools docshell dom editor extensions gfx hal image intl ipc js layout media "
+                         "memory modules mozglue netwerk parser python security services storage taskcluster testing third_party toolkit "
+                         "uriloader view widget xpcom".split())
 ROWS_FILE = "ci/required-suites.json"
 WHOLE_UNIT_RUN = "pytest tests/ "          # the run of tests.yml that takes every test its addopts do not leave out
 UNIT_RUN_LEAVES_OUT = {"e2e", "slow"}
@@ -720,16 +724,39 @@ def wrapper_refs(root: Path) -> tuple:
 
 
 def bare_test_names(root: Path) -> list:
-    """[(where, name)]: the test names a `Test:` line of a FEATURE.md writes without a path (`test_x`)."""
+    """[(where, name)]: the test names a FEATURE.md writes without a path (`test_x`)."""
     named = []
     for folder in series_names(root):
         feature = Path(root) / folder / "FEATURE.md"
         if not feature.is_file():
             continue
         for line in feature.read_text(encoding="utf-8", errors="replace").splitlines():
-            if line.startswith("Test:"):
-                named += [("%s/FEATURE.md" % folder, m.group(1)) for m in BARE_TEST_RE.finditer(FEATURE_REF_RE.sub(" ", line))]
+            named += [("%s/FEATURE.md" % folder, m.group(1)) for m in BARE_TEST_RE.finditer(FEATURE_REF_RE.sub(" ", line))]
     return named
+
+
+def python_files(root: Path) -> list:
+    """[(where, path)]: the Python files a FEATURE.md names without `wrapper:` and that are not Mozilla's (its own tree directories)."""
+    named = []
+    for folder in series_names(root):
+        feature = Path(root) / folder / "FEATURE.md"
+        if not feature.is_file():
+            continue
+        for number, line in enumerate(feature.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            for m in PYTHON_FILE_RE.finditer(FEATURE_REF_RE.sub(" ", line)):
+                path = m.group(1).removeprefix("./")
+                if path.partition("/")[0] not in MOZILLA_DIRS or "/" not in path:
+                    named.append(("%s/FEATURE.md:%d" % (folder, number), path))
+    return named
+
+
+def _series_files(root: Path) -> list:
+    """The paths the series has: its own files, what its folders carry under src/ and what its patches change."""
+    root = Path(root)
+    paths = [p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and ".git" not in p.relative_to(root).parts]
+    for patch in root.rglob("hooks.patch"):
+        paths += [line[6:].strip() for line in patch.read_text(encoding="utf-8", errors="replace").splitlines() if line.startswith("+++ b/")]
+    return paths
 
 
 def _series_names_of_tests(root: Path) -> set:
@@ -871,6 +898,11 @@ def wrapper_ref_problems(root: Path, wrapper: Path) -> tuple:
                                   "write the name the test has now, as wrapper:<path>::<test>, or take the name out (docs/STRUCTURE.md, test references)", D_HOOK04))
             elif not any(rounds.runs(path, name) for path in holders):
                 found.append(_not_run(where, name))
+    have = _series_files(root) + [p.relative_to(wrapper).as_posix() for p in wrapper.rglob("*.py")]
+    for where, path in python_files(root):
+        if not any(p == path or p.endswith("/" + path) for p in have):
+            found.append(fail(where, "it names %s, and neither the series nor the wrapper has that file" % path,
+                              "write the file there is now, a test of the wrapper as wrapper:tests/<file>, or take the sentence out", D_HOOK04))
     return len(refs), found
 
 

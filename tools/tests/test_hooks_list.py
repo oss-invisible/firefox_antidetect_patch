@@ -1249,7 +1249,18 @@ def wrapper_tree_of(tmp_path, refs):
             commands.append("python %s" % path)
     files["tests/test_bare_names.py"] = "".join("def %s():\n    pass\n" % name for name in sorted({n for _w, n in hl.bare_test_names(engine.ROOT)}))
     files[".github/workflows/tests.yml"] = "".join("      - run: %s\n" % c for c in commands)
+    for _where, path in hl.python_files(engine.ROOT):
+        if not any(p == path or p.endswith("/" + path) for p in hl._series_files(engine.ROOT)):
+            files.setdefault(path, "")
     return fake_wrapper(tmp_path, files)
+
+
+def test_a_python_file_of_a_feature_document_that_nobody_has_is_red(tmp_path):
+    root = tmp_path / "series"
+    (root / "a" / "b").mkdir(parents=True)
+    (root / "SERIES").write_text("a/b\n", encoding="utf-8")
+    (root / "a" / "b" / "FEATURE.md").write_text("`tests/test_gone.py` and tools/x.py and dom/base/gen.py\n", encoding="utf-8")
+    assert [(w, p) for w, p in hl.python_files(root)] == [("a/b/FEATURE.md:1", "tests/test_gone.py"), ("a/b/FEATURE.md:1", "tools/x.py")]
 
 
 def test_every_wrapper_reference_of_the_real_series_resolves_in_a_wrapper_that_has_them_and_one_removed_is_red(tmp_path, capsys):

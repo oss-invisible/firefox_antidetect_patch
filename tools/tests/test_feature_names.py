@@ -57,3 +57,14 @@ def test_a_name_of_ours_that_does_not_start_with_stealth_is_red(tmp_path):
     found = series(tmp_path, "`StealthHostIndepTextMetrics`\n`bool GetStealthHostIndepVMetrics(gfxFloat&)`\n")[1]
     assert len(found) == 2
     assert "`StealthHostIndepTextMetrics`" in found[0] and "`GetStealthHostIndepVMetrics`" in found[1]
+
+
+def test_an_unwritten_line_a_missing_document_and_a_missing_gtest_are_red(tmp_path):
+    folder = tmp_path / FOLDER
+    (folder / "src").mkdir(parents=True)
+    (folder / "src" / "T.cpp").write_text("TEST(StealthSuite, Holds) {}\n", encoding="utf-8")
+    (folder / "FEATURE.md").write_text("Test: TODO\n## Not done\nSee `KNOWN-ISSUES.md`.\n`StealthSuite.Gone` fails without it.\n"
+                                       "`StealthSuite.Holds`, FEATURE.md and Cache.Entry are fine.\n", encoding="utf-8")
+    found = [str(f) for f in feature_names.problems(tmp_path, [FOLDER])]
+    assert [f.split(":")[1] for f in found] == ["1", "2", "3", "4"], found
+    assert "KNOWN-ISSUES.md" in found[2] and "StealthSuite.Gone" in found[3], found
