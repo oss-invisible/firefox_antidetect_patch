@@ -297,7 +297,7 @@ jobs:
           sparse-checkout: |
             tools
             docs/decisions
-      - name: The wrapper at the commit of this run (its tests and scripts)
+      - name: The wrapper at the commit of this run (its tests and scripts, and what its rounds run)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/playwright
@@ -307,9 +307,11 @@ jobs:
           sparse-checkout: |
             tests
             scripts
+            ci
+            .github/workflows
           token: ${{ github.token }}
           persist-credentials: false
-      - name: Every wrapper test a hook names is in the wrapper
+      - name: Every wrapper test the series names is in the wrapper and a round runs it
         shell: bash
         run: |
           TOOL=.series-main/tools/hooks_list.py

@@ -197,7 +197,7 @@
   ".github/workflows/published-gate.yml": "85527ef17f58f99b48c6c048df5672ccb5ddaa7c2d6dee972279295037ff8a98",
   ".github/workflows/py-deps.yml": "51fd57186315747ab6a362cd033497a4dd58a076151e68d4c97d8c2e0f7967db",
   ".github/workflows/release-closed.yml": "6525d92031c43e236d98a0578ecb20ce3f8250c89b09afae7ac2b6baea4bbbfa",
-  ".github/workflows/release.yml": "b7c8c0a77188454174aa45002367bc75308a34b5a45ed7d698dc51af3d3ddb0f",
+  ".github/workflows/release.yml": "fb8ddbbedfba65245b3ec14d5763f95e0a5516e4b7d5f23edada15d346c4ede8",
   ".github/workflows/republish.yml": "36cc4b69af566f819a1c407e3077c173d95c7191b0cf1891232b6cd943920212",
   ".github/workflows/verify-assets.yml": "e5ebfbc20425834417b61b4c5930042d7bee17e0be5e024c63ebf444b90d1c2a",
   ".github/workflows/verify-hidden-desktop.yml": "4f4cb4e5614abf9ac8c05b300975b16a8fc70c1c399b323d78384b593ed67e8c",
