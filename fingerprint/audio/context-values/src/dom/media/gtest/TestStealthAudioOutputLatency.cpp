@@ -90,6 +90,17 @@ void ExpectTheDeclaredLatency(bool aNoStreamCanBeOpened)
   SpinEventLoopUntil("StealthAudioOutput reads"_ns, [&] { return done; });
   EXPECT_NEAR(latency, 0.037, 1e-4);
 
+  if (!driver->IsStarted()) {
+    // No stream takes the graph over: the fallback driver iterates it until
+    // the graph stops.
+    graph->StopIterating();
+  }
+  // The fallback driver ends its own thread. If the driver is shut down while
+  // it still runs, the thread never ends and the process waits for it for ever
+  // at the exit.
+  while (driver->OnFallback()) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
   MOZ_KnownLive(driver)->Shutdown();
   Preferences::ClearUser(kPref);
 }

@@ -18,7 +18,7 @@ static nsCString SpecOf(const char* aSpec, const char* aBase = nullptr) {
   }
   nsCOMPtr<nsIURI> uri;
   if (NS_FAILED(
-          NS_NewURI(getter_AddRefs(uri), aSpec, nullptr, base.get()))) {
+          NS_NewURI(getter_AddRefs(uri), aSpec, base.get()))) {
     return "no URI"_ns;
   }
   nsAutoCString spec;
