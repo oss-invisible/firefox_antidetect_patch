@@ -16,6 +16,21 @@ import engine  # noqa: E402
 
 SKIP = {".git", "__pycache__", ".pytest_cache", "node_modules"}
 
+WHOLE_FOLDER_STOP = ("tools/tests is not run whole outside GitHub Actions: name the test files of what you changed "
+                     "(python -m pytest -q tools/tests/test_<name>.py); the rest is run by series.yml on GitHub")
+
+
+def pytest_configure(config):
+    """Outside GitHub Actions a run that collects the whole folder (no file named) stops here: a developer's machine runs only the
+    files it touched. No variable turns this off; on GitHub nothing changes."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        return
+    here = Path(__file__).resolve().parent
+    for arg in config.args:
+        target = (Path(config.invocation_params.dir) / arg.split("::")[0]).resolve()
+        if target == here or target in here.parents:
+            pytest.exit(WHOLE_FOLDER_STOP, returncode=4)
+
 
 def git(*args, cwd, check=True):
     done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
