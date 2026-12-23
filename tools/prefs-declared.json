@@ -38,5 +38,15 @@
   "value": -1,
   "reason": "New in the 78: the minimum window height of Windows at the declared scale, in device pixels, declared by the core (-1 is none). No page reads a preference.",
   "decided_by": "pm 23/12"
+ },
+ {
+  "name": "javascript.options.use_fdlibm_for_sin_cos_tan",
+  "branch": "default",
+  "type": "bool",
+  "value": false,
+  "os": "linux",
+  "why_os": "only the Linux build held true: Windows does not change",
+  "reason": "sin, cos and tan of JavaScript come from the same code on Linux and Windows",
+  "decided_by": "pm"
  }
 ]
