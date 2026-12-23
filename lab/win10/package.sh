@@ -20,7 +20,7 @@ if [ -n "$run" ]; then
   plan() { python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$work/plan/release-plan.json" "$1"; }
   core=$(plan core_ref); wrapper=$(plan wrapper_commit); plan seal_tag > "$cd/seal78.tag"
   echo "candidate $run: core $core wrapper $wrapper seal $(cat "$cd/seal78.tag")"
-  pip wheel --quiet --no-deps --wheel-dir "$work/wheels" "git+https://github.com/oss-invisible/core@$core" "git+https://github.com/oss-invisible/invisible_playwright@$wrapper"
+  pip wheel --quiet --no-deps --wheel-dir "$work/wheels" "git+https://github.com/oss-invisible/core@$core" "git+https://github.com/oss-invisible/playwright@$wrapper"
   pip install --quiet --target "$work/site78" --platform win_amd64 --python-version 3.12 --implementation cp --only-binary=:all: "$work"/wheels/*.whl
   ls "$work/site78" | grep -i dist-info
   (cd "$work/site78" && zip -q -r "$cd/site78.zip" .)
