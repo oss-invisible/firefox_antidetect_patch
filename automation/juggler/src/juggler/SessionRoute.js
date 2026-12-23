@@ -62,6 +62,9 @@ const UINT32_MAX = Math.pow(2, 32) - 1;
 // The two nsIProxyInfo of each record, each built once (see newProxyInfoFor): the one of the pages, and the one of the DoH service channel.
 const proxyInfoOfRecord = new WeakMap();
 const dohProxyInfoOfRecord = new WeakMap();
+// The page info of a literal address: the one of a road whose DoH answered, built at the first literal channel (see
+// proxyInfoForChannel). It asks the engine what the first page info of the record asked, so it cannot be refused after it.
+const literalProxyInfoOfRecord = new WeakMap();
 // The outcome of the confirmation of the DoH of the road a record's page info was built with ('none', or undefined).
 const dohOfRecord = new WeakMap();
 
@@ -88,13 +91,13 @@ const dohOfRecord = new WeakMap();
  * everywhere (StealthRouteFor, netwerk/base/StealthRoute.h): Juggler names no server and derives no part of the road from the
  * type of the proxy or the family of the exit.
  */
-export function newProxyInfoFor(proxy, forTheDoHServer = false) {
+export function newProxyInfoFor(proxy, forTheDoHServer = false, forALiteral = false) {
   // Built once, when the proxy is SET (that call throws for a record that cannot
   // be expressed, or that the engine cannot answer for). The channel filter asks
   // again for every request and gets the same object: a filter that threw would
   // end the request DIRECT, because necko skips a filter that throws, and no
   // request of a session behind a proxy may take that road.
-  const cache = forTheDoHServer ? dohProxyInfoOfRecord : proxyInfoOfRecord;
+  const cache = forTheDoHServer ? dohProxyInfoOfRecord : forALiteral ? literalProxyInfoOfRecord : proxyInfoOfRecord;
   let info = cache.get(proxy);
   if (!info) {
     info = buildProxyInfo(proxy, forTheDoHServer);
@@ -320,11 +323,19 @@ export function deriveRoad(browserProxy, browserRoad, contexts, prefs = Services
  * (NetworkObserver.js) and the one of the pingsender background task (StealthPingsenderRoute.sys.mjs). A filter of its own that
  * handed one object to every channel left the DoH channel of the task without the Proxy-Authorization of its proxy: the proxy
  * answered 407 and the resolver went round TRR-only until the task was closed.
- * Like the filter that calls it, it builds nothing new: both infos of a record are made when the record is SET (newProxyInfoFor).
+ * The infos of a name and of the DoH server are made when the record is SET (newProxyInfoFor); the one of a literal at its first channel.
  */
 export function proxyInfoForChannel(proxy, channel) {
   const forTheDoHServer = channel instanceof Ci.nsIHttpChannelInternal && channel.isTRRServiceChannel;
-  return newProxyInfoFor(proxy, forTheDoHServer);
+  return newProxyInfoFor(proxy, forTheDoHServer, !forTheDoHServer && isLiteralAddress(channel));
+}
+
+// Whether the host of the channel is an address written in the URL: an IPv6 literal has ':' and the URL parser writes every form of an
+// IPv4 literal as four decimal numbers. Such a destination needs no lookup, so the outcome of the confirmation of the DoH of its road
+// does not change where it goes (StealthRouteFor, kAddress).
+function isLiteralAddress(channel) {
+  const host = channel?.URI?.asciiHost ?? '';
+  return host.includes(':') || /^\d+\.\d+\.\d+\.\d+$/.test(host);
 }
 
 /**

@@ -4061,8 +4061,12 @@ TEST(StealthConnectTarget, ATransactionOnARoadWhoseDoHDidNotAnswerIsNotHeldAndIt
   }
 }
 
-// The same for the roads that send an address: the token changes nothing there (an open defect, the road of a mute DoH that sends the
-// address), so a name stays held on an HTTP road and not held on a SOCKS5 road that accepts addresses, exactly as with no token.
+// The roads that take the address alone have no name to fall back to: the token changes nothing there, so a name stays held on an HTTP road
+// and not held on a SOCKS5 road, exactly as with no token. A road that takes both forms is told the name when the token is there, and nothing
+// waits for a lookup of ours: the retail browser behind the same proxy sends the name and loads (the wrapper's
+// test_a_page_opens_behind_a_proxy_when_the_doh_does_not_answer_e2e.py). With no token that road sends the address, as before.
+// Red on the old code: the token was ignored on a road that takes both forms, so with it an HTTP road held the name for a lookup that never
+// answers and no proxy was told the name.
 TEST(StealthConnectTarget, TheTokenOfADoHThatDidNotAnswerChangesNothingOnARoadThatSendsTheAddress)
 {
   struct Road {
@@ -4070,15 +4074,20 @@ TEST(StealthConnectTarget, TheTokenOfADoHThatDidNotAnswerChangesNothingOnARoadTh
     const char* mWithToken;
     const char* mWithout;
     bool mHeld;
+    bool mName;
   };
-  for (const Road& road : {Road{"http", "0=http,name,address,port80,v4,doh-none", "0=http,name,address,port80,v4", true},
-                           Road{"socks", "0=socks5,name,address,port80,v4,doh-none", "0=socks5,name,address,port80,v4", false}}) {
-    for (const char* roads : {road.mWithToken, road.mWithout}) {
+  for (const Road& road : {Road{"http", "0=http,address,port80,v4,doh-none", "0=http,address,port80,v4", true, false},
+                           Road{"socks", "0=socks5,address,port80,v4,doh-none", "0=socks5,address,port80,v4", false, false},
+                           Road{"http", "0=http,name,address,port80,v4,doh-none", "0=http,name,address,port80,v4", true, true},
+                           Road{"socks", "0=socks5,name,address,port80,v4,doh-none", "0=socks5,name,address,port80,v4", false, true}}) {
+    for (const bool token : {true, false}) {
+      const char* roads = token ? road.mWithToken : road.mWithout;
+      const bool name = token && road.mName;
       PrefGuard guard("network.trr.stealth.roads", nsDependentCString(roads));
       Kit k;
       nsHttpConnectionInfo* ci = k.Conn(k.Proxy(road.mType), "address-road.hold.test");
-      EXPECT_EQ(StealthConnectNeedsTarget(ci), road.mHeld) << roads;
-      EXPECT_EQ(StealthRouteOfConnection(ci).mNameToProxy, false) << roads;
+      EXPECT_EQ(StealthConnectNeedsTarget(ci), name ? false : road.mHeld) << roads;
+      EXPECT_EQ(StealthRouteOfConnection(ci).mNameToProxy, name) << roads;
     }
   }
 }

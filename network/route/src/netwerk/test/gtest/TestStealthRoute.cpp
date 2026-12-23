@@ -1620,3 +1620,35 @@ TEST(StealthRoute, ARoadThatTakesBothFormsAndWhoseDoHDidNotAnswerHasTheNameAlone
         << c.mWhat << ": the DoH server is reached as before";
   }
 }
+
+TEST(StealthRoute, ALiteralOnARoadWhoseDoHDidNotAnswerGoesAsOnARoadThatAnswered)
+{
+  struct Case {
+    const char* mWhat;
+    const char* mWith;
+    const char* mWithout;
+    bool mAddressV4;
+    bool mAddressV6;
+  };
+  for (const Case& c :
+       {Case{"http, v4 and v6", "0=http,name,address,v4,v6:2001:db8::1,doh-none", "0=http,name,address,v4,v6:2001:db8::1", true, true},
+        Case{"http, an exit with no IPv6", "0=http,name,address,v4,doh-none", "0=http,name,address,v4", true, false},
+        Case{"socks5, v4 and v6", "0=socks5,name,address,v4,v6:2001:db8::1,udp,doh-none", "0=socks5,name,address,v4,v6:2001:db8::1,udp",
+             true, true},
+        Case{"socks5, an exit with no IPv6", "0=socks5,name,address,v4,udp,doh-none", "0=socks5,name,address,v4,udp", true, false},
+        Case{"socks5, an exit with no IPv4", "0=socks5,name,address,v6:2001:db8::1,doh-none", "0=socks5,name,address,v6:2001:db8::1",
+             false, true}}) {
+    const mozilla::Maybe<StealthRoad> with = StealthTestRoadOf(c.mWith, 0);
+    const mozilla::Maybe<StealthRoad> without = StealthTestRoadOf(c.mWithout, 0);
+    ASSERT_TRUE(with.isSome() && without.isSome()) << c.mWhat;
+
+    const StealthRoute route = StealthRouteFor(*with, StealthRouteDestination::kAddress);
+    const StealthRoute control = StealthRouteFor(*without, StealthRouteDestination::kAddress);
+    EXPECT_EQ(route.mAddressV4, c.mAddressV4) << c.mWhat << ": the IPv4 literal goes where the exit has IPv4";
+    EXPECT_EQ(route.mAddressV6, c.mAddressV6) << c.mWhat << ": the IPv6 literal is refused where the exit has no IPv6";
+    EXPECT_EQ(route.mAddressV4, control.mAddressV4) << c.mWhat;
+    EXPECT_EQ(route.mAddressV6, control.mAddressV6) << c.mWhat;
+    EXPECT_FALSE(route.mNameToProxy) << c.mWhat;
+    EXPECT_FALSE(route.mHoldForLookup) << c.mWhat;
+  }
+}
