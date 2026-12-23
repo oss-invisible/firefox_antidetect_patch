@@ -35,7 +35,7 @@
   "gfx/tests/gtest/TestStealthTextQuality.cpp": "bef66b23e42b3950b5a6c09f06680cc4058622702a15e615aef3dbf3f5ba9193",
   "gfx/thebes/StealthDesignFontAccess.h": "11b9bc9862316473152c030c464343feb8276ca2e05ac93554ec1b6c5603fffd",
   "gfx/thebes/StealthDesignMetrics.cpp": "3602112c039ade0c3a6488511086534346da09be2bdd8262a6d512d1352df4a9",
-  "gfx/thebes/StealthDesignMetrics.h": "62b5042d978854ca8d2033dbbf72bcd0b166baba9f07ba2f3f9b78c8976e6984",
+  "gfx/thebes/StealthDesignMetrics.h": "8ff8e95a8f09968024c9df9e6e9658ec794f17bb570e4c24fab8f550f8cdabf3",
   "gfx/thebes/StealthDesignMetrics.mozbuild": "7a0804fe71204592df10bbc159f979202588d8106ed7caf520dd009abceb2fee",
   "gfx/thebes/StealthHBFace.h": "220381bdbb934f12bc6f447237c4261d1303b7cedaef710322f6fc7ee72553b2",
   "gfx/thebes/StealthTextMeasuring.h": "9171831d4d8761a9e14c4374c3b21452ddb310653662c54f35c3f7d6a02a7c2d",

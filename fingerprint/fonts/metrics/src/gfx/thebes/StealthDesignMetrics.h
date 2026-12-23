@@ -427,7 +427,7 @@ inline void StealthDWriteVerticalMetrics(gfxFT2FontBase& aFont,
       static_cast<const TT_HoriHeader*>(FT_Get_Sfnt_Table(face, ft_sfnt_hhea));
   const bool read =
       os2 && StealthDWriteVerticalUnits(*os2, hhea, ascent, descent, lineGap);
-  const int32_t widest = hhea ? hhea->Advance_Width_Max : -1;
+  const int32_t widest = hhea ? hhea->advance_Width_Max : -1;
   aFont.UnlockFTFace();
   if (widest >= 0) {
     aMetrics.maxAdvance = widest * conv;
