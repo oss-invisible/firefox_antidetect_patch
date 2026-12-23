@@ -20,6 +20,7 @@ stillborn/security-state
 stillborn/telemetry
 stillborn/updater
 network/doh
+network/file-drive-url
 network/ipv6-literal
 network/proxy
 network/proxy-udp
