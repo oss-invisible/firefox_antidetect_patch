@@ -256,6 +256,8 @@ const ALL_PERMISSIONS = [
 ];
 
 let globalTabAndWindowActivationChain = Promise.resolve();
+// The page the client brought to the front last (PageTarget), or null: see activateAndRun.
+let lastPageActivatedByClient = null;
 // This is a workaround for https://github.com/microsoft/playwright/issues/34586
 let didCreateFirstPage = false;
 let globalNewPageChain = Promise.resolve();
@@ -418,6 +420,8 @@ export class TargetRegistry {
     // A page has one actor per fragment root: the top, and every frame whose parent is in another
     // process. The key is the page and the root together (see rootKey).
     this._rootActors = new Map();
+    // browsingContextId -> the name of its <iframe>, as the process of the embedder says it (onFrameNamed).
+    this._frameNames = new Map();
 
     this._proxiesWithClashingAuthCacheKeys = new Set();
     this._browserProxy = null;
@@ -449,6 +453,7 @@ export class TargetRegistry {
     // browsing context with the top and ends with the page.
     Services.obs.addObserver({
       observe: (browsingContext, topic, data) => {
+        this._frameNames.delete(browsingContext.id);
         let browserId;
         try {
           browserId = browsingContext.browserId;
@@ -696,11 +701,12 @@ export class TargetRegistry {
     return attempt;
   }
 
-  // One attempt at the DoH of the road of `userContextId`, whose record is `proxy`: it settles as confirmTheDoH does.
+  // One attempt at the DoH of the road of `userContextId`, whose record is `proxy`: it settles as confirmTheDoH does. The record of the
+  // attempts keeps the last one, so that a command can wait for the one not answered yet.
   _attemptTheDoH(userContextId, proxy) {
     const attempt = this._dohAttemptOf(proxy);
     attempt.inFlight = true;
-    return confirmTheDoH(userContextId).then(confirmed => {
+    return attempt.answer = confirmTheDoH(userContextId).then(confirmed => {
       attempt.inFlight = false;
       attempt.interval = confirmed ? 0 : !attempt.interval ? Services.prefs.getIntPref('network.trr.retry-timeout-ms') :
           Math.min(attempt.interval * 2, Services.prefs.getIntPref('network.trr.max-retry-timeout-ms'));
@@ -750,6 +756,21 @@ export class TargetRegistry {
         Components.utils.reportError(e);
       }
     });
+  }
+
+  // The default context began to ignore certificate errors, after the birth of the road of the launch: a DoH that did not answer may have
+  // been refused for its certificate. It is asked again and the command answers after it, so that no connection opens on the old outcome.
+  // Never two attempts at once: one not answered yet is waited for, and another is made only if the road still has the mark. Only for the
+  // default context on the road of the launch with that mark; for any other state the command waits for nothing and asks nothing.
+  confirmTheDoHOfTheLaunchAgain(browserContext) {
+    const proxy = this._browserProxy;
+    const onTheLaunch = !browserContext.userContextId && (!browserContext._proxy || this._onTheRoadOfTheLaunch(0, browserContext._proxy));
+    if (!proxy || !onTheLaunch || browserContext.forceOffline || this._dohRoads().launch !== 'none')
+      return;
+    const attempt = this._dohAttemptOf(proxy);
+    if (attempt.inFlight)
+      return attempt.answer.then(() => this.confirmTheDoHOfTheLaunchAgain(browserContext));
+    return this._confirmTheDoHOfTheLaunch(proxy);
   }
 
   // The session goes out with no proxy: an explicit decision, so that the
@@ -936,6 +957,8 @@ export class TargetRegistry {
       target = this._browserToTarget.get(browser);
     }
     browser.focus();
+    // The new page is the one the client brought to the front.
+    lastPageActivatedByClient = null;
     didCreateFirstPage = true;
     return target.id();
   }
@@ -950,6 +973,10 @@ export class TargetRegistry {
 
   targetForBrowserId(browserId) {
     return this._browserIdToTarget.get(browserId);
+  }
+
+  onFrameNamed(browsingContextId, name) {
+    this._frameNames.set(browsingContextId, name);
   }
 
   // Called by JugglerFrameParent for the actor of a CURRENT top-level document
@@ -1025,6 +1052,8 @@ export class PageTarget {
     this._browserId = this._linkedBrowser.browsingContext.browserId;
     this._browserContext = browserContext;
     this._viewportSize = undefined;
+    // The page resized its popup after the last viewport of the client.
+    this._resizedByPage = false;
     // A window.open popup of a page, not a tab (isPopupWindow).
     this._isPopup = isPopup;
     // { screencastId } while a screencast is running on this page, undefined
@@ -1069,6 +1098,7 @@ export class PageTarget {
     };
     this._eventListeners = [
       helper.addObserver(this._updateModalDialogs.bind(this), 'common-dialog-loaded'),
+      helper.addObserver(this._onPopupResizedByPage.bind(this), 'stealth-popup-resized-by-page'),
       helper.addProgressListener(tab.linkedBrowser, navigationListener, Ci.nsIWebProgress.NOTIFY_LOCATION),
       helper.addEventListener(this._linkedBrowser, 'DOMModalDialogClosed', event => this._updateModalDialogs()),
       // The chrome window's "fullscreen" event, on entering and on leaving
@@ -1093,14 +1123,34 @@ export class PageTarget {
     this._registry.emit(TargetRegistry.Events.TargetCreated, this);
   }
 
-  async activateAndRun(callback = () => {}, { muteNotificationsPopup = false } = {}) {
+  // Whether a person looking at the screen has this page in front: a key let go reaches that page alone.
+  isInFront() {
+    const tabBrowser = this._tab.linkedBrowser.documentGlobal.gBrowser;
+    return Services.focus.activeWindow === this._window && tabBrowser.selectedTab === this._tab;
+  }
+
+  // The page of the client that a person has in front; null when what is in front is none of them.
+  pageInFront() {
+    return [...this._registry._browserToTarget.values()].find(target => target.isInFront()) ?? null;
+  }
+
+  // Every command brings its page to the front, except one that goes on with a gesture (`goesOn`: a release, a move
+  // with a button held) when the client has brought no other page to the front since it brought this one: what is in
+  // front then, the gesture put there (a popup the press opened), and it stays on top. When the client has, the page
+  // comes back to the front and the release reaches it. `callback` is told which of the two happened.
+  async activateAndRun(callback = () => {}, { muteNotificationsPopup = false, goesOn = false } = {}) {
     const ownerWindow = this._tab.linkedBrowser.documentGlobal;
     const tabBrowser = ownerWindow.gBrowser;
     // Serialize all tab-switching commands per tabbed browser
     // to disallow concurrent tab switching.
     const result = globalTabAndWindowActivationChain.then(async () => {
-      this._window.focus();
-      if (tabBrowser.selectedTab !== this._tab) {
+      // Decided in this command's turn, after the commands before it.
+      const activate = !goesOn || lastPageActivatedByClient !== this;
+      if (activate) {
+        lastPageActivatedByClient = this;
+        this._window.focus();
+      }
+      if (activate && tabBrowser.selectedTab !== this._tab) {
         const promise = helper.awaitEvent(ownerWindow, 'TabSwitchDone');
         tabBrowser.selectedTab = this._tab;
         await promise;
@@ -1108,13 +1158,17 @@ export class PageTarget {
       const notificationsPopup = muteNotificationsPopup ? this._linkedBrowser?.ownerDocument.getElementById('notification-popup') : null;
       notificationsPopup?.style.setProperty('pointer-events', 'none');
       try {
-        await callback();
+        await callback(activate);
       } finally {
         notificationsPopup?.style.removeProperty('pointer-events');
       }
     });
     globalTabAndWindowActivationChain = result.catch(error => { /* swallow errors to keep chain running */ });
     return result;
+  }
+
+  nameSaidByTheEmbedder(browsingContextId) {
+    return this._registry._frameNames.get(browsingContextId) || '';
   }
 
   frameIdToBrowsingContext(frameId) {
@@ -1264,6 +1318,9 @@ export class PageTarget {
   // which made set_viewport_size wait forever on a zoomed page.
   updateDPPXOverride(browsingContext = undefined) {
     browsingContext ||= this._linkedBrowser.browsingContext;
+    // A tab that has been closed has no browsing context left.
+    if (!browsingContext)
+      return;
     browsingContext.overrideDPPX = this._browserContext.deviceScaleFactor || this._initialDPPX;
   }
 
@@ -1287,6 +1344,9 @@ export class PageTarget {
 
   async updateViewportSize() {
     await waitForWindowReady(this._window);
+    // Closed while the window was loading: there is no viewport to set.
+    if (!this._linkedBrowser.browsingContext)
+      return;
     this.updateDPPXOverride();
 
     // Viewport size is defined by three arguments:
@@ -1298,8 +1358,9 @@ export class PageTarget {
     // The "default size" (1) is only respected when the page is opened.
     // Otherwise, explicitly set page viewport prevales over browser context
     // default viewport.
-    const viewportSize = pinnedViewportSize(this._window.fullScreen, this._viewportSize, this._browserContext.defaultViewportSize,
-        this._isPopup && this._browserContext.defaultViewportIsDeclared);
+    const viewportSize = this._resizedByPage ? undefined :
+        pinnedViewportSize(this._window.fullScreen, this._viewportSize, this._browserContext.defaultViewportSize,
+            this._isPopup && this._browserContext.defaultViewportIsDeclared);
     if (viewportSize) {
       const {width, height} = viewportSize;
       this._linkedBrowser.style.setProperty('width', width + 'px');
@@ -1327,17 +1388,30 @@ export class PageTarget {
       if (stealthW > 0)
         this._moveOntoDeclaredOrigin();
     } else {
-      this._linkedBrowser.style.removeProperty('width');
-      this._linkedBrowser.style.removeProperty('height');
-      this._linkedBrowser.style.removeProperty('box-sizing');
-      this._linkedBrowser.closest('.browserStack').style.removeProperty('overflow');
-      this._linkedBrowser.closest('.browserStack').style.removeProperty('contain');
-      this._linkedBrowser.closest('.browserStack').style.removeProperty('scrollbar-width');
-      this._linkedBrowser.browsingContext.inRDMPane = false;
+      this._releaseViewport();
 
       const actualSize = this._linkedBrowser.getBoundingClientRect();
       await this._awaitContentSize(actualSize.width, actualSize.height);
     }
+  }
+
+  _releaseViewport() {
+    this._linkedBrowser.style.removeProperty('width');
+    this._linkedBrowser.style.removeProperty('height');
+    this._linkedBrowser.style.removeProperty('box-sizing');
+    this._linkedBrowser.closest('.browserStack').style.removeProperty('overflow');
+    this._linkedBrowser.closest('.browserStack').style.removeProperty('contain');
+    this._linkedBrowser.closest('.browserStack').style.removeProperty('scrollbar-width');
+    this._linkedBrowser.browsingContext.inRDMPane = false;
+  }
+
+  // The page resized its popup (StealthWindowOrigin.h says it before the window is resized): the content follows
+  // the window again, as on a machine nobody drives, until the client sets a viewport.
+  _onPopupResizedByPage(subject, topic, browserId) {
+    if (browserId !== String(this._browserId))
+      return;
+    this._resizedByPage = true;
+    this._releaseViewport();
   }
 
   // The declared screen is on and the viewport has been set: d is read now, after the
@@ -1405,6 +1479,7 @@ export class PageTarget {
 
   async setViewportSize(viewportSize) {
     this._viewportSize = viewportSize;
+    this._resizedByPage = false;
     await this.updateViewportSize();
   }
 
@@ -1593,6 +1668,8 @@ export class PageTarget {
 
   dispose() {
     this._disposed = true;
+    if (lastPageActivatedByClient === this)
+      lastPageActivatedByClient = null;
     // ⛔ Before anything else touches the window: the overlay holds
     // listeners on it and a pref observer, and a listener left on a window
     // that is going away is a leak nobody will look for here.
@@ -1996,6 +2073,7 @@ class BrowserContext {
       // And it is also more correct this way: ignoring CERTIFICATE errors is not
       // the same thing as turning HSTS off.
       certOverrideService.setDisableAllSecurityChecksAndLetAttackersInterceptMyDataForUserContext(this.userContextId, true);
+      return this._registry.confirmTheDoHOfTheLaunchAgain(this);
     } else {
       certOverrideService.setDisableAllSecurityChecksAndLetAttackersInterceptMyDataForUserContext(this.userContextId, false);
     }
@@ -2063,7 +2141,10 @@ class BrowserContext {
     this.defaultViewportSize = viewport ? viewport.viewportSize : undefined;
     this.defaultViewportIsDeclared = !!(viewport && viewport.isDeclaredDefault);
     this.deviceScaleFactor = viewport ? viewport.deviceScaleFactor : undefined;
-    await Promise.all(Array.from(this.pages).map(page => page.updateViewportSize()));
+    await Promise.all(Array.from(this.pages).map(page => {
+      page._resizedByPage = false;
+      return page.updateViewportSize();
+    }));
   }
 
   async setInitScripts(scripts) {

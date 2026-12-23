@@ -27,6 +27,7 @@
 #include "HttpConnectionBase.h"
 #include "HttpTrafficAnalyzer.h"
 #include "NullHttpTransaction.h"
+#include "ScopedNSSTypes.h"
 #include "SpeculativeTransaction.h"
 #include "StealthConnectTarget.h"
 #include "StealthConnectTestKit.h"
@@ -83,6 +84,10 @@ void InitHttp() {
   nsresult rv;
   nsCOMPtr<nsIProtocolHandler> http = do_GetService(NS_NETWORK_PROTOCOL_CONTRACTID_PREFIX "http", &rv);
   EXPECT_TRUE(NS_SUCCEEDED(rv) && http);
+  // NSS is brought up here, on the main thread. The connection to an https origin asks for the "ssl" socket provider on the socket thread,
+  // which brings NSS up by waiting for the main thread when nothing did it before, and the main thread of these tests waits in PR_Accept
+  // for that very connection.
+  EXPECT_TRUE(EnsureNSSInitializedChromeOrContent());
 }
 
 // Holds what a test makes for as long as the test runs, so that the functions are given plain pointers.

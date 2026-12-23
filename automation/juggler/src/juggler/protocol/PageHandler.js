@@ -157,9 +157,6 @@ function mapQuad(transform, viewport, quad) {
   };
 }
 
-// Marks, in the queue of events that wait behind a commit, a commit that waits behind it.
-const COMMIT_BEHIND = Symbol('commit behind');
-
 class WorkerHandler {
   // `contentChannel.connect(workerId)` reaches the root that holds the worker: the mux learns it from the
   // `pageWorkerCreated` that announced the worker, and `register(workerId, ...)` is the fan-in from every root.
@@ -244,6 +241,8 @@ export class PageHandler {
     // `_adoptDragSessionIfStarted` for why that distinction is the whole bug.
     this._dragGestureWatcher = null;
     this._lastMousePosition = { x: 0, y: 0 };
+    // By physical key, the root that took its keydown (see Page.dispatchKeyEvent).
+    this._keyRoots = new Map();
 
     // Frames the client has been told of. Never emptied, so an event that comes late for a frame that is
     // gone is still delivered, as it always was.
@@ -256,7 +255,6 @@ export class PageHandler {
     // Announced and not detached yet: a frame is announced once, whoever tells (the parent's FrameLifecycle,
     // or the content process, which still does).
     this._liveFrameIds = new Set();
-    this._eventsAfterName = new Map();            // frameId -> [[protocolEventName, payload]]: a frame whose commit waits for its name
     this._heldBackFrames = new Map();             // frameId -> {frameId, parentFrameId}, attached while their parent navigates
     this._parentOfFrame = new Map();              // frameId -> parentFrameId, for the frames announced
     // What belongs to a frame the client does not know yet, in the order it came: its network events and its
@@ -576,29 +574,6 @@ export class PageHandler {
   // An event of a frame leaves once the client knows the frame; until then it waits, in the order it came.
   // Without a frame it leaves at once.
   _emitFrameKeyed(protocolEventName, payload, frameId) {
-    // The commit of this frame waits for the name of its <iframe>: what comes after the commit waits behind it.
-    const afterName = this._eventsAfterName.get(frameId);
-    if (afterName) {
-      afterName.push([protocolEventName, payload]);
-      return;
-    }
-    // An event of this frame is already held behind the commit of a frame below it (its `load`): what the frame says
-    // after it waits there too, in order.
-    const holder = this._nameQueueHolding(frameId);
-    if (holder) {
-      holder.push([protocolEventName, payload, frameId]);
-      return;
-    }
-    // The end of the load of a frame is told after the commit of every frame below it: the client reads the frames
-    // when `load` comes, and the commit of a frame in another process is told when the name of its <iframe> has been
-    // asked of the embedder, which is the process that says this `load`.
-    if (protocolEventName === 'Page.eventFired' && payload && (payload.name === 'load' || payload.name === 'DOMContentLoaded')) {
-      const below = this._frameWaitingForNameBelow(frameId);
-      if (below !== undefined) {
-        this._eventsAfterName.get(below).push([protocolEventName, payload, frameId]);
-        return;
-      }
-    }
     // The `load` of a frame waits for what the processes below it have already said (`_holdLoadBehindBarrier`): the
     // frames below it in other processes are relayed by those processes, the `load` by this frame's, and the channels
     // are not ordered. What the frame says after its `load` waits behind it, in order.
@@ -631,26 +606,6 @@ export class PageHandler {
       return;
     }
     queue.push({protocolEventName, payload});
-  }
-
-  // The queue behind a commit that waits for a name, if it holds an event of `frameId` (a frame above that commit).
-  _nameQueueHolding(frameId) {
-    for (const queue of this._eventsAfterName.values()) {
-      if (queue.some(event => event[2] === frameId))
-        return queue;
-    }
-    return undefined;
-  }
-
-  // A frame below `frameId` whose commit waits for the name of its <iframe>, if there is one.
-  _frameWaitingForNameBelow(frameId) {
-    for (const waiting of this._eventsAfterName.keys()) {
-      for (let parent = this._parentOfFrame.get(waiting); parent !== undefined; parent = this._parentOfFrame.get(parent)) {
-        if (parent === frameId)
-          return waiting;
-      }
-    }
-    return undefined;
   }
 
   // frameId -> [[protocolEventName, payload]]: the `load` of a frame waiting for the processes below it, and what the
@@ -861,64 +816,29 @@ export class PageHandler {
   }
 
   _onNavigationCommitted(params) {
-    // Another commit of the frame is waiting for the name of its <iframe>: this one goes behind it, in order.
-    const waiting = this._eventsAfterName.get(params.frameId);
-    if (waiting) {
-      waiting.push([COMMIT_BEHIND, params]);
-      return;
-    }
-    if (this._needsTheNameFromTheEmbedder(params)) {
-      this._commitWithTheNameFromTheEmbedder(params);
+    const name = this._nameFromTheEmbedder(params.frameId, params.name);
+    if (name) {
+      // The registry keeps the name the client is told: the frame says it again when its page comes back from the
+      // back-forward cache (_reannounceAfterRestore), and the process of the frame cannot say it.
+      this._frameNavigations.onCommitNamed(params.frameId, params.navigationId, params.url, name);
+      this._commitNow({...params, name});
       return;
     }
     this._commitNow(params);
   }
 
   // The name of a frame is the name, else the id, of its <iframe> element, which exists only in the process of the
-  // embedder: a frame that is the root of its own process cannot say it.
-  _needsTheNameFromTheEmbedder({frameId, name}) {
+  // embedder: a frame that is the root of its own process cannot say it. The embedder says it when the frame attaches
+  // and whenever it changes (PageAgent._watchFrameName), to the parent's actor, before it asks for the frame's load: the
+  // parent has the name when the frame's process says its first commit (PageTarget.nameSaidByTheEmbedder).
+  // Returns '' when the frame says its own name, or when nobody said one.
+  _nameFromTheEmbedder(frameId, name) {
     if (name || typeof frameId !== 'string' || !frameId.startsWith('subframe-'))
-      return false;
+      return '';
     const browsingContext = this._pageTarget?.frameIdToBrowsingContext?.(frameId);
-    return !!browsingContext && this._contentChannel.frameRootOf(browsingContext) === browsingContext.id;
-  }
-
-  _commitWithTheNameFromTheEmbedder(params) {
-    const frameId = params.frameId;
-    const queue = [];
-    this._eventsAfterName.set(frameId, queue);
-    this._contentPage.send('frameName', {childFrameId: frameId})
-        .then(answer => answer.name, () => '')
-        .then(name => {
-          this._eventsAfterName.delete(frameId);
-          try {
-            // The registry keeps the name the client is told: the frame says it again when its page comes back from
-            // the back-forward cache (_reannounceAfterRestore), and the process of the frame cannot say it.
-            this._frameNavigations.onCommitNamed(frameId, params.navigationId, params.url, name);
-            this._commitNow(name ? {...params, name} : params);
-          } finally {
-            this._flushAfterName(frameId, queue);
-          }
-        });
-  }
-
-  // What waited behind a commit, in order. A commit among it may wait for a name of its own: what is left of the queue
-  // then goes behind it.
-  _flushAfterName(frameId, queue) {
-    for (let i = 0; i < queue.length; i++) {
-      const [protocolEventName, payload, owner] = queue[i];
-      if (protocolEventName !== COMMIT_BEHIND) {
-        // An event of a frame above this one (its `load`, held behind this commit) goes out as that frame's.
-        this._emitFrameKeyed(protocolEventName, payload, owner === undefined ? frameId : owner);
-        continue;
-      }
-      this._onNavigationCommitted(payload);
-      const again = this._eventsAfterName.get(frameId);
-      if (again) {
-        again.push(...queue.slice(i + 1));
-        return;
-      }
-    }
+    if (!browsingContext || this._contentChannel.frameRootOf(browsingContext) !== browsingContext.id)
+      return '';
+    return this._pageTarget.nameSaidByTheEmbedder(browsingContext.id);
   }
 
   _commitNow(params) {
@@ -1027,7 +947,8 @@ export class PageHandler {
       const document = this._frameNavigations.lastDocument(below.frameId);
       if (document) {
         this._emitFrameKeyed('Page.navigationCommitted',
-            {frameId: below.frameId, navigationId: document.navigationId, url: document.url, name: document.name}, below.frameId);
+            {frameId: below.frameId, navigationId: document.navigationId, url: document.url,
+             name: this._nameFromTheEmbedder(below.frameId) || document.name}, below.frameId);
       }
     }
   }
@@ -1039,11 +960,9 @@ export class PageHandler {
   // (_onNavigationCommitted).
   _onFrameSeenByTheParent(frame) {
     const parent = frame.parentFrameId;
-    // The parent's navigation is in flight, or committed but not told yet (the commit of a frame in another process
-    // waits for the name of its <iframe>), or the parent itself is held back.
+    // The parent's navigation is in flight, or the parent itself is held back.
     if (parent !== undefined &&
-        (this._frameNavigations.pendingNavigationId(parent) !== undefined || this._eventsAfterName.has(parent) ||
-         this._heldBackFrames.has(parent))) {
+        (this._frameNavigations.pendingNavigationId(parent) !== undefined || this._heldBackFrames.has(parent))) {
       this._heldBackFrames.set(frame.frameId, frame);
       return;
     }
@@ -1612,9 +1531,42 @@ export class PageHandler {
     // Inside activateAndRun: the window is focused and the tab chosen, so the focused context is read after the
     // activation. The root is decided once, before the key's own latency, as the key is already on its way to the
     // frame that had the focus when it was sent.
-    return await this._pageTarget.activateAndRun(() =>
-      this._contentChannel.sendTo(this._focusedRootId(), 'page', 'dispatchKeyEvent',
-          {type, keyCode, code, key, repeat, location, text, latency, stroke, at}));
+    // A release brings nothing to the front.
+    const release = type === 'keyup';
+    return await this._pageTarget.activateAndRun(broughtForward => {
+      // The release stays behind only when another page of the client really is in front: with none there (a window
+      // just born, no active window for a moment) this page gets its keyup as ever.
+      const front = release && !broughtForward && !this._pageTarget.isInFront() ? this._pageTarget.pageInFront() : null;
+      if (front)
+        return this._releaseBehind(front, code, {type, keyCode, code, key, repeat, location, text, latency, stroke, at});
+      return this._contentChannel.sendTo(this._focusedRootId(), 'page', 'dispatchKeyEvent',
+          this._heldKey(code, {type, keyCode, code, key, repeat, location, text, latency, stroke, at}));
+    }, {goesOn: release});
+  }
+
+  /** The root a key went down in is where its release goes when the page is no longer in front. */
+  _heldKey(code, event) {
+    if (event.type !== 'keyup')
+      this._keyRoots.set(code, this._focusedRootId());
+    return event;
+  }
+
+  // The key is let go while the page is no longer in front (its keydown put a popup there). The platform gives a
+  // release to what is in front at that moment: the page in front gets the keyup, with no keydown before it (retail
+  // Firefox on Windows: the popup of window.open gets it once it has the focus). The process that took the keydown
+  // lets the key go with no event.
+  async _releaseBehind(front, code, event) {
+    await this._contentChannel.sendTo(this._keyRoots.get(code) ?? this._focusedRootId(), 'page', 'dispatchKeyEvent',
+        {...event, behind: true});
+    const {type, keyCode, key, repeat, location, latency} = event;
+    // A page that is being born or is closing receives nothing, and the release has not failed.
+    try {
+      const channel = front.channel();
+      await channel.sendTo(this._focusedRootId(front, channel), 'page', 'dispatchKeyEvent',
+          {type, keyCode, code, key, repeat, location, latency});
+    } catch (e) {
+      tracePageHandler('page-handler', 'the page in front took no release', {error: String(e)});
+    }
   }
 
   /**
@@ -1627,12 +1579,12 @@ export class PageHandler {
    * The context is read at every key and not kept: an iframe that changes process with the focus in it keeps
    * its context and gets a new root.
    */
-  _focusedRootId() {
-    const main = this._contentChannel.mainRootId();
+  _focusedRootId(page = this._pageTarget, channel = this._contentChannel) {
+    const main = channel.mainRootId();
     const focused = Services.focus.focusedContentBrowsingContext;
-    if (!focused || focused.top !== this._pageTarget.linkedBrowser().browsingContext)
+    if (!focused || focused.top !== page.linkedBrowser().browsingContext)
       return main;
-    return this._contentChannel.frameRootOf(focused) ?? main;
+    return channel.frameRootOf(focused) ?? main;
   }
 
   /**
@@ -2374,6 +2326,10 @@ export class PageHandler {
     // We must switch to proper tab in the tabbed browser so that
     // 1. Event is dispatched to a proper renderer.
     // 2. We receive an ack from the renderer for the dispatched event.
+    // A release, and a move with a button held, go on with a gesture: they bring nothing to the front that the gesture
+    // put behind (activateAndRun). The held button keeps the mouse on the window it was pressed in, so they are still
+    // sent to it.
+    const goesOn = type === 'mouseup' || (type === 'mousemove' && !!buttons);
     const activated = this._pageTarget.activateAndRun(async () => {
       // The popups of the browser window are not closed here. The door (jugglerSendMouseEvent) runs the decision of
       // the platform's own rollup for a press (nsWindow::DealWithPopups): a press outside the open popup closes it
@@ -2553,7 +2509,7 @@ export class PageHandler {
         }
         return;
       }
-    }, { muteNotificationsPopup: true });
+    }, { muteNotificationsPopup: true, goesOn });
     // However the press's turn of the activation ended (a return, an error), its release is not left waiting for it.
     if (type === 'mousedown')
       activated.then(() => this._endPress(press), () => this._endPress(press));

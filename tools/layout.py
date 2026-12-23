@@ -132,6 +132,7 @@ FEATURES = {
     "media-codecs-declared": "fingerprint/media/decode-declaration",
     "media-enumeration": "fingerprint/media/enumeration",
     "speech-voices-declared": "fingerprint/media/speech-voices",
+    "media-presentation-times": "fingerprint/media/presentation-times",
     # fingerprint: the text engine of every OS (phase 4)
     "idwr-text-engine": "fingerprint/fonts/idwr",
     # fingerprint: webgpu
@@ -171,6 +172,7 @@ FEATURES = {
     "devtools-attach-suppressed": "fingerprint/js-surface/debugger",
     "stack-hide-juggler-frames": "fingerprint/js-surface/stack-frames",
     "eval-introduction-name": "fingerprint/js-surface/eval-name",
+    "webauthn-capabilities": "fingerprint/js-surface/webauthn-capabilities",
     "opfs-reserved-names": "fingerprint/js-surface/opfs-names",
     "blob-native-endings": "fingerprint/js-surface/line-endings",
     "plaintext-linebreak": "fingerprint/js-surface/line-endings",

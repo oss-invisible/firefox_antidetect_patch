@@ -113,6 +113,8 @@ class BodyFile {
   // The last byte came: the promise of whether every byte is on disk (false: a write failed, or the copy was given up). It settles
   // on the queue, after the writes before it and the close of the file. Said once, the same promise after that.
   finish() {
+    // No chunk comes after the last: the tee, and the listener of the channel behind it, are let go with it.
+    this.listener = null;
     if (!this._finished) {
       try {
         this._finished = this._copy.finish().then(written => written === true, () => false);
@@ -419,6 +421,9 @@ class NetworkRequest {
       // calling into previous NetworkRequest.
       this._originalListener = redirectedFrom._originalListener;
     }
+    // The request this one continues: its callbacks are still behind the callbacks of this channel (a redirect hands them on,
+    // and whoever wraps them on the way, a CORS check for one, asks them), so it is let go with this one (`_letGoOfTheChain`).
+    this._followed = redirectedFrom;
 
     this._previousCallbacks = httpChannel.notificationCallbacks;
     httpChannel.notificationCallbacks = this;
@@ -849,11 +854,15 @@ class NetworkRequest {
         // request. Playwright's own Firefox reports it failed, here as the channel says.
         this._sendOnRequestFailed(aStatusCode);
       }
+      if (which === 'hop')
+        this._letGoOfTheChain();
       return;
     }
     this._forwardToOriginalListener('onStopRequest', aRequest, aStatusCode);
-    if (this._endSaid)
+    if (this._endSaid) {
+      this._letGoOfTheChain();
       return;
+    }
 
     if (aStatusCode === 0) {
       // For requests with internal redirect (e.g. intercepted by Service Worker),
@@ -873,6 +882,21 @@ class NetworkRequest {
       this._sendOnRequestFinished();
     } else {
       this._sendOnRequestFailed(aStatusCode);
+    }
+    this._letGoOfTheChain();
+  }
+
+  // The last channel of this request stopped: no channel calls it, or the requests it followed, any more. The engine may keep
+  // any of them for long after (the callbacks of the connection a request opened stay with the connection): none then holds
+  // the listener of the channel nor the callbacks behind it, which hold the page.
+  _letGoOfTheChain() {
+    let request = this;
+    while (request) {
+      const followed = request._followed;
+      request._originalListener = undefined;
+      request._previousCallbacks = undefined;
+      request._followed = undefined;
+      request = followed;
     }
   }
 
@@ -1074,6 +1098,7 @@ class NetworkRequest {
     // The engine may keep this object (the listener and the callbacks of a channel that is still running) long after the
     // end: it holds neither the page nor a channel (as upstream's `_releaseReferences`). `_originalListener` and
     // `_previousCallbacks` stay: they are the chain the channel owns, which a channel that is still running goes on calling.
+    // They go when that channel stops (`_letGoOfTheChain`).
     // Stealthfox 2026-12-11: a body that was not stored (a failed request, a hop of a redirect, a page that went) is not kept.
     this._giveUpBodyFile();
     this._channelIdsAtEnd = {
@@ -1392,9 +1417,19 @@ export class NetworkObserver {
       return;
     const httpChannel = channel.QueryInterface(Ci.nsIHttpChannel);
     const request = this._channelToRequest.get(httpChannel);
-    if (request && !request._hopChannel)
+    if (request && !request._hopChannel) {
       request._endWithItsChannel(httpChannel.status);
-    this._expectedRedirect.get(httpChannel.channelId + '')?._endWithItsChannel(httpChannel.status);
+      request._letGoOfTheChain();
+    }
+    const expecting = this._expectedRedirect.get(httpChannel.channelId + '');
+    if (expecting) {
+      // Only the stop of the channel the redirect arrives on is the last one. The channel it left has the same id, and its
+      // chain goes on being called by the new one.
+      const last = httpChannel === expecting._hopChannel;
+      expecting._endWithItsChannel(httpChannel.status);
+      if (last)
+        expecting._letGoOfTheChain();
+    }
   }
 
   _onResponse(fromCache, httpChannel, topic) {

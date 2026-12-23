@@ -1421,8 +1421,8 @@ def fc_rows(**more):
     return [intended_row(symbol=symbol, **more) for symbol, _v, _l in FC_CALLS]
 
 
-def declared(old, new, rows, source, zipped=False):
-    return compare(old, new, zipped=zipped, intended=rows, source=source)
+def declared(old, new, rows, source, zipped=False, **options):
+    return compare(old, new, zipped=zipped, intended=rows, source=source, **options)
 
 
 def test_the_four_imports_of_the_series_are_declared_by_rows_of_the_case_and_are_not_red():
@@ -1611,10 +1611,140 @@ def test_every_declared_row_of_scripts_ci_ab_intended_imports_json_finds_its_cal
     rows = ab_package.load_intended()
     failing = ["%s %s %s (%s): %s" % (r["os"], r["library"] or "(unversioned)", r["symbol"], r["source"], ab_package.check_row(r)) for r in rows if ab_package.check_row(r)]
     assert not failing, "; ".join(failing)
-    # The exact set the file declares today: none. The 72's four (FcConfigCreate, FcConfigSetRescanInterval, FcConfigSetCurrent on Linux, IsZoomed on
+    # The exact set the file declares today: the class of the old C++ ABI (our Linux build links like the retail's) and the one font call of the empty fontconfig.
+    # Before them: none. The 72's four (FcConfigCreate, FcConfigSetRescanInterval, FcConfigSetCurrent on Linux, IsZoomed on
     # Windows) are imported by the published firefox-72, so their rows are stale (series run 47691111689); a release that adds a host import adds its row here.
-    assert {(r["os"], r["library"], r["symbol"]) for r in rows} == set(), rows
+    assert {(r["os"], r["library"], r["symbol"]) for r in rows} == {("linux", "libstdc++.so.6", "*"), ("linux", "", "FcConfigAppFontAddFile")}, rows
+    abi = next(r for r in rows if "runtime" in r)
+    assert abi["floor"] == {"GLIBCXX": "3.4.28", "CXXABI": "1.3.12"}, abi  # the libstdc++ of Debian 11
+    assert sorted((a["library"], a["symbol"]) for a in abi["also"]) == [  # a closed list: a change of it changes this case
+        ("libc.so.6", "__vsnprintf_chk@GLIBC_2.3.4"), ("libc.so.6", "abort@GLIBC_2.2.5"), ("libc.so.6", "bcmp@GLIBC_2.2.5"),
+        ("libc.so.6", "memchr@GLIBC_2.2.5"), ("libc.so.6", "memcmp@GLIBC_2.2.5"), ("libc.so.6", "memmove@GLIBC_2.2.5"), ("libc.so.6", "strlen@GLIBC_2.2.5"),
+        ("libm.so.6", "fma@GLIBC_2.2.5"), ("libpthread.so.0", "__pthread_key_create@GLIBC_2.2.5")], abi
     assert all(r["why"].strip() for r in rows), rows
+
+
+TWIN_NEW, TWIN_OLD = "_ZNK5blink7Decimal8toStringEv", "_ZNK5blink7Decimal8toStringB5cxx11Ev"
+ABI_MEMCMP = ("memcmp", "GLIBC_2.2.5", "libc.so.6")
+ABI_CXX11 = ("_ZNSt7__cxx1112basic_stringIcE6appendEPKc", "GLIBCXX_3.4.21", "libstdc++.so.6")  # what a package of the new ABI imports
+ABI_UNDER = [("_ZdlPv", "GLIBCXX_3.4", "libstdc++.so.6"), ("__cxa_thread_atexit", "CXXABI_1.3.7", "libstdc++.so.6"),
+             ("_ZTIe", "GLIBCXX_3.4.28", "libstdc++.so.6"), (TWIN_NEW, None, ""), ABI_MEMCMP]
+MOZCONFIG = 'if leg.family == "linux":\n    lines.append("export MOZ_STDCXX_COMPAT=1")\n'
+
+
+def abi_row(**more):
+    row = {"os": "linux", "library": "libstdc++.so.6", "runtime": "cxx-old-abi", "floor": {"GLIBCXX": "3.4.28", "CXXABI": "1.3.12"},
+           "also": [{"library": "libc.so.6", "symbol": "memcmp@GLIBC_2.2.5"}], "folder": "platform/ci", "source": "gfx/Fc.cpp", "why": "the old C++ ABI"}
+    row.update(more)
+    return ab_package.parse_intended(json.dumps([row]), "case")[0]
+
+
+def abi_published(*extra, memcmp_held=True, cxx11=(ABI_CXX11,)):
+    """The published package of the class cases: libxul imports the cxx11 name of the twin; another library of the package already imports memcmp."""
+    nss = make_elf(needed=("libc.so.6",), soname="libnss3.so", undefined=LIBC + ([ABI_MEMCMP] if memcmp_held else []), defined=["NSS_Init"])
+    return linux([(TWIN_OLD, None, "")] + list(cxx11) + list(extra), **{"libnss3.so": nss})
+
+
+def abi_candidate(undefined, memcmp_held=True):
+    nss = make_elf(needed=("libc.so.6",), soname="libnss3.so", undefined=LIBC + ([ABI_MEMCMP] if memcmp_held else []), defined=["NSS_Init"])
+    return linux(undefined, **{"libnss3.so": nss})
+
+
+def red_symbols(report):
+    return sorted(r["symbol"] for r in report["new_imports"] if r["provider"] is None and "declared" not in r)
+
+
+def test_a_class_row_accepts_what_the_old_cxx_abi_brings_up_to_its_floor():
+    with cited_tree(MOZCONFIG) as source:
+        report = declared(abi_published(), abi_candidate(ABI_UNDER), [abi_row()], source)
+    assert report["verdict"] == "green" and report["red"] == {} and report["counts"]["declared_imports"] == len(ABI_UNDER), (report["red"], red_symbols(report))
+
+
+def test_a_class_row_leaves_red_what_is_above_its_floor_or_outside_it():
+    over = [("_ZTIe", "GLIBCXX_3.4.29", "libstdc++.so.6"), ("__cxa_x", "CXXABI_1.3.13", "libstdc++.so.6"), ("__cxa_tm", "CXXABI_TM_1", "libstdc++.so.6"),
+            ("_Z9no_twin_v", None, ""), ("getenv", "GLIBC_2.2.5", "libc.so.6")]
+    with cited_tree(MOZCONFIG) as source:
+        report = declared(abi_published(), abi_candidate(ABI_UNDER + over), [abi_row()], source)
+        assert report["verdict"] == "red" and red_symbols(report) == ["_Z9no_twin_v", "_ZTIe@GLIBCXX_3.4.29", "__cxa_tm@CXXABI_TM_1", "__cxa_x@CXXABI_1.3.13",
+                                                                    "getenv@GLIBC_2.2.5"], red_symbols(report)
+        text = ab_package.summary(report)
+        for rule in ("class row: above the floor or outside it (CXXABI 1.3.12, GLIBCXX 3.4.28)", "class row: unversioned with no twin",
+                     "class row: not in the closed list"):
+            assert rule in text, text
+        # an import of the closed list that the published package does not have anywhere is a new call into the host
+        report = declared(abi_published(memcmp_held=False), abi_candidate(ABI_UNDER, memcmp_held=False), [abi_row()], source)
+        assert red_symbols(report) == ["memcmp@GLIBC_2.2.5"], red_symbols(report)
+        assert "class row: in the closed list, but no binary of the published package imports it from libc.so.6" in ab_package.summary(report)
+
+
+def test_a_class_row_accepts_nothing_once_the_published_package_has_the_old_abi():
+    with cited_tree(MOZCONFIG) as source:
+        report = declared(abi_published(cxx11=()), abi_candidate(ABI_UNDER), [abi_row()], source)
+    assert report["verdict"] == "red" and len(red_symbols(report)) == len(ABI_UNDER) and report["red"]["intended_stale"] == 1, report["red"]
+    assert "class row: the change of ABI is over: the published package imports no C++11-ABI name from libstdc++.so.6" in ab_package.summary(report)
+
+
+def test_a_class_row_leaves_red_the_twin_of_a_name_that_another_binary_loses():
+    def package_of(nss_extra, xul):
+        nss = make_elf(needed=("libc.so.6",), soname="libnss3.so", undefined=LIBC + [ABI_MEMCMP] + nss_extra, defined=["NSS_Init"])
+        return linux(xul, **{"libnss3.so": nss})
+
+    with cited_tree(MOZCONFIG) as source:
+        report = declared(package_of([(TWIN_OLD, None, "")], [ABI_CXX11]), package_of([], [(TWIN_NEW, None, "")]), [abi_row()], source)
+    assert TWIN_NEW in red_symbols(report), red_symbols(report)
+
+
+def test_a_class_row_that_main_lacks_or_holds_with_another_floor_or_list_is_listed_as_declared_by_the_branch():
+    with tempfile.TemporaryDirectory() as repo:
+        os.makedirs(os.path.join(repo, "scripts", "ci"))
+        file = os.path.join(repo, "scripts", "ci", "ab_intended_imports.json")
+        _git(repo, "init", "-q")
+        row = {k: v for k, v in abi_row().items() if k != "symbol"}  # as the file holds it
+        Path(file).write_text(json.dumps([row]), encoding="utf-8")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-q", "-m", "the class row")
+        head = _git(repo, "rev-parse", "HEAD")
+
+        def new_rows(**more):
+            return ab_package.declared_by_branch([abi_row(**more)], file, main_commit=head)[0]
+
+        assert new_rows() == []
+        assert len(new_rows(floor={"GLIBCXX": "3.4.29"})) == 1 and len(new_rows(also=[])) == 1
+
+
+def test_a_class_row_is_invalid_when_the_build_setting_is_gone():
+    with cited_tree('# export MOZ_STDCXX_COMPAT=1\nlines.append("MOZ_STDCXX_COMPAT=1 as the retail")\n') as source:
+        report = declared(abi_published(), abi_candidate(ABI_UNDER), [abi_row()], source)
+    assert report["verdict"] == "red" and report["red"]["intended_invalid"] == 1 and len(red_symbols(report)) == len(ABI_UNDER), report["red"]
+    assert "sets MOZ_STDCXX_COMPAT=1" in ab_package.summary(report) and "class row: the class row is refused" in ab_package.summary(report)
+
+
+def test_a_class_row_that_accepts_nothing_is_stale():
+    held = abi_published(*ABI_UNDER)
+    with cited_tree(MOZCONFIG) as source:
+        report = declared(held, held, [abi_row()], source)
+        assert report["verdict"] == "red" and report["red"] == {"intended_stale": 1}, report["red"]
+        report = declared(held, held, [abi_row()], source, newer_is_release=True)
+        assert report["verdict"] == "green", report["red"]
+        report = declared(windows(), windows(), [abi_row()], source, zipped=True)  # the other system has nothing the row speaks of
+        assert report["verdict"] == "green", report["red"]
+
+
+def test_the_name_of_the_old_abi_is_the_cxx11_name_without_its_tag_and_its_namespace():
+    pairs = {"_Z12print_stderrRNSt7__cxx1118basic_stringstreamIcSt11char_traitsIcESaIcEEE": "_Z12print_stderrRSt18basic_stringstreamIcSt11char_traitsIcESaIcEE",
+             "_ZN3fmt3v117vformatB5cxx11ENS0_17basic_string_viewIcEE": "_ZN3fmt3v117vformatENS0_17basic_string_viewIcEE", TWIN_OLD: TWIN_NEW,
+             "_Z3usev": "_Z3usev"}
+    assert {k: ab_package.old_abi_name(k) for k in pairs} == pairs
+
+
+def test_a_class_row_that_is_not_complete_is_an_error():
+    for more in ({"runtime": "other"}, {"floor": {}}, {"floor": {"GLIBCXX": "3.x"}}, {"also": [{"library": "libc.so.6"}]}, {"os": "windows"}, {"symbol": "x"},
+                 {"library": "libc.so.6", "floor": {"GLIBC": "2.34"}}, {"floor": {"GLIBC": "2.34"}}, {"library": "libc.so.6"}):
+        try:
+            abi_row(**more)
+        except ValueError:
+            continue
+        raise AssertionError("accepted %r" % more)
 
 
 def test_the_cited_files_are_read_from_where_the_script_lies_in_the_series_and_in_the_tree():

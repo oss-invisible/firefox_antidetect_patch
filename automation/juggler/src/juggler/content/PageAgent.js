@@ -25,6 +25,7 @@ const dragService = Cc["@mozilla.org/widget/dragservice;1"].getService(
   Ci.nsIDragService
 );
 const scroller = Cc["@mozilla.org/juggler/scroll;1"].getService(Ci.nsIJugglerScroll);
+const frameNames = Cc["@mozilla.org/juggler/frame-name;1"].getService(Ci.nsIJugglerFrameName);
 const obs = Cc["@mozilla.org/observer-service;1"].getService(
   Ci.nsIObserverService
 );
@@ -33,6 +34,9 @@ const helper = new Helper();
 
 // The <input> types besides the text fields that hold a value a user sets by
 // typing or picking, and so take `setUserInput`.
+// The key values the text input processor keeps a state for (WidgetKeyboardEvent::GetModifierForKeyName).
+const MODIFIER_KEYS = new Set(['Alt', 'AltGraph', 'CapsLock', 'Control', 'Fn', 'FnLock', 'Meta', 'NumLock', 'OS',
+  'ScrollLock', 'Shift', 'Symbol', 'SymbolLock']);
 const kUserValueTypes = new Set(['number', 'date', 'time', 'datetime-local', 'month', 'week', 'color', 'range']);
 
 class WorkerData {
@@ -71,9 +75,12 @@ export class PageAgent {
     this._browserPage = browserChannel.connect('page');
     // What the parent needs of this process to keep the navigations of the page: it assigns the ids and says
     // started, committed, aborted (FrameNavigations). This process says what only it sees.
+    this._browserChannel = browserChannel;
     this._framesChannel = browserChannel.connect('frames');
     this._frameTree = frameTree;
     this._runtime = frameTree.runtime();
+    // The browsing contexts of the attached child frames whose <iframe> this agent watches (_watchFrameName).
+    this._namedFrames = new Set();
     // The order and the births of the input of this page that this process delivers ([B299]): the keys and
     // insertText. Made at the first command.
     this._inputGateOfPage = null;
@@ -91,6 +98,9 @@ export class PageAgent {
 
     const docShell = frameTree.mainFrame().docShell();
     this._docShell = docShell;
+
+    // Before the frames are reported: watching one says its name at once.
+    const stopHearingNames = helper.addObserver(this._onFrameName.bind(this), 'juggler-frame-name');
 
     // Dispatch frameAttached events for all initial frames
     for (const frame of this._frameTree.frames())
@@ -115,6 +125,7 @@ export class PageAgent {
     }
 
     this._eventListeners = [
+      stopHearingNames,
       helper.addObserver(this._linkClicked.bind(this, false), 'juggler-link-click'),
       helper.addObserver(this._linkClicked.bind(this, true), 'juggler-link-click-sync'),
       // 'file-input-picker-opening' is the observer Gecko ALREADY notifies by
@@ -126,7 +137,6 @@ export class PageAgent {
       // only thing our C++ adds is NOT opening the native dialog while
       // interception is on.
       helper.addObserver(this._filePickerShown.bind(this), 'file-input-picker-opening'),
-      helper.addObserver(this._onDocumentOpenLoad.bind(this), 'juggler-document-open-loaded'),
       helper.on(this._frameTree, 'frameattached', this._onFrameAttached.bind(this)),
       helper.on(this._frameTree, 'framedetached', this._onFrameDetached.bind(this)),
       helper.on(this._frameTree, 'navigationstarted', this._onNavigationStarted.bind(this)),
@@ -199,7 +209,6 @@ export class PageAgent {
         barrier: () => undefined,
         adoptNode: this._adoptNode.bind(this),
         describeNode: this._describeNode.bind(this),
-        frameName: this._frameName.bind(this),
         frameBoxTransform: this._frameBoxTransform.bind(this),
         frameViewport: this._frameViewport.bind(this),
         elementAtom: this._elementAtom.bind(this),
@@ -427,17 +436,6 @@ export class PageAgent {
     });
   }
 
-  _onDocumentOpenLoad(document) {
-    const docShell = document.documentGlobal.docShell;
-    const frame = this._frameTree.frameForDocShell(docShell);
-    if (!frame)
-      return;
-    this._browserPage.emit('pageEventFired', {
-      frameId: frame.id(),
-      name: 'load'
-    });
-  }
-
   // The load of a frame began in this process: the parent hears of it here when no request tells it (about:blank,
   // data:, a navigation the network never sees).
   _onNavigationStarted(frame) {
@@ -514,9 +512,32 @@ export class PageAgent {
       frameId: frame.id(),
       parentFrameId: frame.parentFrame() ? frame.parentFrame().id() : undefined,
     });
+    if (frame.parentFrame())
+      this._watchFrameName(frame.id(), frame.domWindow()?.frameElement);
+  }
+
+  // The name (name, else id) of the <iframe> of a child frame, said when the frame attaches and at every change of
+  // either attribute. The attributes of the element exist only in this process: a child that leaves it for a process
+  // of its own cannot say them. The changes are heard by Gecko's own observer (juggler/framename): one of script
+  // queues a microtask, and a page that changes the attribute reads the order of its microtasks.
+  _watchFrameName(frameId, element) {
+    const browsingContextId = element?.browsingContext.id;
+    if (!element || this._namedFrames.has(browsingContextId))
+      return;
+    this._namedFrames.add(browsingContextId);
+    frameNames.watch(element);
+  }
+
+  // Said beside the channel, not on it: the channel keeps what it says until the parent has answered, a script that
+  // keeps this process busy keeps the answer unread, and the child, in a process of its own, commits meanwhile.
+  _onFrameName(browsingContext, topic, name) {
+    if (this._namedFrames.has(browsingContext.id))
+      this._browserChannel.sendBesideTheChannel('juggler:frame-name', {browsingContextId: browsingContext.id, name});
   }
 
   _onFrameDetached(frame) {
+    // The frames of a page come and go: a detached one is not kept.
+    this._namedFrames.delete(frame._browsingContext.id);
     if (this._isFragmentRootOfAnotherProcess(frame))
       return;
     this._browserPage.emit('pageFrameDetached', {
@@ -544,6 +565,7 @@ export class PageAgent {
     } finally {
       this._workerData.clear();
       this._armedLandings.clear();
+      this._namedFrames.clear();
       this._framesChannel.dispose();
       helper.removeListeners(this._eventListeners);
     }
@@ -853,17 +875,6 @@ export class PageAgent {
     };
   }
 
-  // The name (name, else id) of the <iframe> that holds `childFrameId`. Asked in the process of the
-  // embedder (ContentMux routes it by the parent of the child): the attributes of the element exist
-  // only there, and a child in another process has no Frame in this one.
-  _frameName({childFrameId}) {
-    const browsingContext = this._frameTree.browsingContextOf(childFrameId);
-    if (!browsingContext)
-      throw new Error('Failed to find frame with id = ' + childFrameId);
-    const element = browsingContext.embedderElement;
-    return {name: element ? (element.getAttribute('name') || element.getAttribute('id') || '') : ''};
-  }
-
   // The content box of the <iframe> that holds `childFrameId`, as the affine map that carries the child's
   // viewport into the CSS pixels of the fragment root of THIS process: O is where the child's origin lands,
   // Ex and Ey where its x and y axes go. Asked in the process of the embedder (ContentMux routes it by the
@@ -931,7 +942,7 @@ export class PageAgent {
     return this._inputGateOfPage;
   }
 
-  async _dispatchKeyEvent({type, keyCode, code, key, repeat, location, text, latency, stroke, at}) {
+  async _dispatchKeyEvent({type, keyCode, code, key, repeat, location, text, latency, stroke, at, behind}) {
     // Stealthfox [B299]: the event is delivered at once and is BORN `latency`
     // ms in the past, as an input event is born in the system before a
     // page's handler runs: the page reads a `timeStamp` that many ms below
@@ -990,8 +1001,13 @@ export class PageAgent {
         if (text)
           throw new Error(`keyup does not support text option`);
         const flags = 0;
-        tip.setNextKeyLatency(born, pageId);
-        tip.keyup(keyEvent, flags);
+        if (!behind) {
+          tip.setNextKeyLatency(born, pageId);
+          tip.keyup(keyEvent, flags);
+        } else if (MODIFIER_KEYS.has(key)) {
+          // The page is no longer in front: its processor lets the modifier go, and no event is made.
+          tip.keyup(keyEvent, tip.KEY_DONT_DISPATCH_MODIFIER_KEY_EVENT);
+        }
       } else {
         throw new Error(`Unknown type ${type}`);
       }

@@ -224,7 +224,6 @@ function handler() {
   pageHandler._reportedFrameIds = new Set([mainFrameId, subframeId]);
   pageHandler._droppedFrameIds = new Set();
   pageHandler._frameEventsBeforeFrame = new Map();
-  pageHandler._eventsAfterName = new Map();
   pageHandler._liveFrameIds = new Set();
   pageHandler._parentOfFrame = new Map();
   pageHandler._heldBackFrames = new Map();

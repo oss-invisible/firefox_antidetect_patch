@@ -337,6 +337,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthJugglerFrameName",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthJugglerMouseAck",
   "windows_only": false,
   "linux_only": false
@@ -393,7 +398,7 @@
  },
  {
   "suite": "StealthOrientationLock",
-  "windows_only": false,
+  "windows_only": true,
   "linux_only": false
  },
  {
@@ -428,6 +433,11 @@
  },
  {
   "suite": "StealthPrefSanitize",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthPresentationTimes",
   "windows_only": false,
   "linux_only": false
  },
@@ -518,7 +528,7 @@
  },
  {
   "suite": "StealthTabletMode",
-  "windows_only": false,
+  "windows_only": true,
   "linux_only": false
  },
  {

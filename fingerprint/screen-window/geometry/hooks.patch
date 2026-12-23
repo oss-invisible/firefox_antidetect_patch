@@ -359,7 +359,7 @@ index 283ebad7eb220f8e128438e8be9eaf41413df685..0023ca91cfbc41aa3d90f49db32b51e8
  SOURCES += ["StealthHtmlClipboard.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
  EXPORTS.mozilla.widget += ["StealthHtmlClipboard.h"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
-index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..c8fd00d88d8c7762b6857d167af3d8f580ce8138 100644
+index 6b11d4cd0e0fc6c2845352db6675f9c4337689c6..7dc988a495d6ebbcc1fa4127735a3bb75d11b420 100644
 --- a/widget/gtk/nsWindow.cpp
 +++ b/widget/gtk/nsWindow.cpp
 @@ -115,6 +115,7 @@
@@ -368,9 +368,9 @@ index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..c8fd00d88d8c7762b6857d167af3d8f5
  
 +#include "StealthFrameGtk.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
  #include "StealthHostPointerGtk.h"  // STEALTH-HOOK(fingerprint/input/host-pointer)
+ #include "StealthWindowFocusGtk.h"  // STEALTH-HOOK(fingerprint/screen-window/focus)
  
- using namespace mozilla;
-@@ -830,6 +831,7 @@ bool nsWindow::ConstrainSizeWithScale(int* aWidth, int* aHeight,
+@@ -831,6 +832,7 @@ bool nsWindow::ConstrainSizeWithScale(int* aWidth, int* aHeight,
  // GTK so no scale conversion is needed when forwarding them to GTK.
  void nsWindow::SetSizeConstraints(const SizeConstraints& aConstraints) {
    mSizeConstraints = aConstraints;
@@ -378,7 +378,7 @@ index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..c8fd00d88d8c7762b6857d167af3d8f5
    SetSafeWindowSize(mSizeConstraints.mMinSize);
    SetSafeWindowSize(mSizeConstraints.mMaxSize);
  
-@@ -934,6 +936,7 @@ void nsWindow::Show(bool aState) {
+@@ -935,6 +937,7 @@ void nsWindow::Show(bool aState) {
    }
  
    mIsShown = aState;
@@ -386,7 +386,7 @@ index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..c8fd00d88d8c7762b6857d167af3d8f5
  
  #ifdef MOZ_LOGGING
    LOG("nsWindow::Show state %d frame %s\n", aState, GetFrameTag().get());
-@@ -1083,6 +1086,7 @@ void nsWindow::Enable(bool aState) { mEnabled = aState; }
+@@ -1084,6 +1087,7 @@ void nsWindow::Enable(bool aState) { mEnabled = aState; }
  bool nsWindow::IsEnabled() const { return mEnabled; }
  
  void nsWindow::Move(const DesktopPoint& aTopLeft) {
@@ -394,7 +394,7 @@ index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..c8fd00d88d8c7762b6857d167af3d8f5
    double scale = GetDesktopToDeviceScale().scale;
    auto request = DesktopIntPoint::Round(aTopLeft);
  
-@@ -1159,7 +1163,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
+@@ -1160,7 +1164,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
    switch (aMode) {
      case nsSizeMode_Maximized:
        LOG("    set maximized");
@@ -403,7 +403,7 @@ index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..c8fd00d88d8c7762b6857d167af3d8f5
        break;
      case nsSizeMode_Minimized:
        LOG("    set minimized");
-@@ -1174,7 +1178,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
+@@ -1175,7 +1179,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
      case nsSizeMode_Normal:
        LOG("    set normal");
        if (SizeModeMightBe(nsSizeMode_Maximized)) {
@@ -412,7 +412,7 @@ index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..c8fd00d88d8c7762b6857d167af3d8f5
        }
        if (SizeModeMightBe(nsSizeMode_Minimized)) {
          gtk_window_deiconify(GTK_WINDOW(mShell));
-@@ -1409,10 +1413,12 @@ LayoutDeviceIntRect nsWindow::GetBounds() {
+@@ -1411,10 +1415,12 @@ LayoutDeviceIntRect nsWindow::GetBounds() {
  }
  
  LayoutDeviceIntSize nsWindow::GetClientSize() {
@@ -425,7 +425,7 @@ index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..c8fd00d88d8c7762b6857d167af3d8f5
    return ToLayoutDevicePixels(mClientArea);
  }
  
-@@ -1437,6 +1443,7 @@ nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {
+@@ -1439,6 +1445,7 @@ nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {
  }
  
  LayoutDeviceIntMargin nsWindow::NormalSizeModeClientToWindowMargin() {
@@ -433,7 +433,7 @@ index 1b50ef6fb7f479a208c060cf277688f41c5e77f1..c8fd00d88d8c7762b6857d167af3d8f5
    if (SizeMode() == nsSizeMode_Normal) {
      return ToLayoutDevicePixels(mClientMargin);
    }
-@@ -5313,6 +5320,7 @@ nsresult nsWindow::MakeFullScreen(bool aFullScreen) {
+@@ -5315,6 +5322,7 @@ nsresult nsWindow::MakeFullScreen(bool aFullScreen) {
    LOG("nsWindow::MakeFullScreen aFullScreen %d\n", aFullScreen);
  
    if (GdkIsX11Display() && !IsFullscreenSupported(mShell)) {

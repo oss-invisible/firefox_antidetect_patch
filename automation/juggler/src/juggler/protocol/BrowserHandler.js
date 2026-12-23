@@ -224,7 +224,8 @@ export class BrowserHandler {
   }
 
   ['Browser.setIgnoreHTTPSErrors']({browserContextId, ignoreHTTPSErrors}) {
-    this._targetRegistry.browserContextForId(browserContextId).setIgnoreHTTPSErrors(nullToUndefined(ignoreHTTPSErrors));
+    // The answer may be a promise: the confirmation of a DoH asked again (TargetRegistry.confirmTheDoHOfTheLaunchAgain).
+    return this._targetRegistry.browserContextForId(browserContextId).setIgnoreHTTPSErrors(nullToUndefined(ignoreHTTPSErrors));
   }
 
   ['Browser.setDownloadOptions']({browserContextId, downloadOptions}) {
