@@ -24,7 +24,7 @@ THE VERDICTS (each a FAIL with where, what, fix and rule):
   the sha differs                  Mozilla changed the logic we copy: reread, update our copy, then --accept
   the function or an anchor gone   the region cannot be found at the tag; choose the new anchors by hand
   our marker missing               our file in the head has no STEALTH-MIRROR(<id>)
-  the cited range differs          the comment of our marker names lines of the tag (`7711-7733`); the tag has the region elsewhere: update the comment
+  line numbers in the comment      the comment of our marker cites line numbers: the ledger holds them (lines_at_tag); name the function and the version
 
 --accept rewrites sha and lines_at_tag from the tag. It does not say the copy is right: the diff of the ledger is the review.
 """
@@ -53,7 +53,8 @@ USED = re.compile(r"STEALTH-MIRROR\(([a-z][a-z0-9-]*)\)")
 ID = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 SHA = re.compile(r"[0-9a-f]{12}")
 RANGE = re.compile(r"(\d+)-(\d+)")
-CITED = re.compile(r"\b(\d{1,6})-(\d{1,6})\b")
+# A citation of line numbers: `file.cpp:12`, `line 12`, `lines 12`, or a range `12-40` (a date 2026-08-09 is not one).
+CITED = re.compile(r"\.[A-Za-z]{1,4}:\d+|\blines? \d+|(?<![\d-])\d{1,6}-\d{1,6}(?![\d-])")
 COMMENT_LINE = re.compile(r"^\s*(?://|/\*|\*|#)")
 #: What stands between the parameter list of a definition and its body: qualifiers, then for a constructor the list `: mA(x), mB(y)`
 #: (one `:`, never `::`; it ends with `)`).
@@ -210,19 +211,19 @@ def find_region(path: str, text: str, moz: dict):
     return first, last, "\n".join(lines[first - 1:last])
 
 
-def cited_range(text: str, marker: str):
-    """The `N-M` that the comment of the marker names: the first one after the marker in its line and the comment lines that follow."""
-    at = text.find(marker)
-    if at < 0:
-        return None
-    lines = text[at + len(marker):].split("\n")
-    seen = lines[0]
-    for line in lines[1:]:
-        if not COMMENT_LINE.match(line):
-            break
-        seen += "\n" + line
-    found = CITED.search(seen)
-    return "%s-%s" % found.groups() if found else ""
+def cited_lines(text: str, marker: str) -> list:
+    """The line citations in the comments of the marker: each comment from the marker's line through the comment lines that follow it."""
+    found, at = [], text.find(marker)
+    while at >= 0:
+        lines = text[at + len(marker):].split("\n")
+        seen = [lines[0]]
+        for line in lines[1:]:
+            if not COMMENT_LINE.match(line):
+                break
+            seen.append(line)
+        found += [m.group(0) for line in seen for m in CITED.finditer(line)]
+        at = text.find(marker, at + len(marker))
+    return found
 
 
 def load_ledger(series: Path | None = None, strict: bool = True) -> list:
@@ -285,24 +286,24 @@ def check(tag, head, rows: list, tag_name: str = "the tag") -> list:
             e = found
             out.append(fail("%s (row %s of %s)" % (moz["file"], r["id"], LEDGER_FILE), "%s, so the region our copy in %s mirrors cannot be found in %s" % (e.what, where_ours, tag_name),
                             "read the function at the tag (git show %s:%s), find the lines our copy mirrors, set `from` and `to` of the row to anchors of them that are unique in the function, "
-                            "update our copy and the range its comment cites, then run `python tools/mirrors.py --accept`" % (tag_name, moz["file"]), RULE))
+                            "update our copy, then run `python tools/mirrors.py --accept`" % (tag_name, moz["file"]), RULE))
             continue
         first, last, region = found
         here = "%s:%d-%d" % (moz["file"], first, last)
         if sha_of(region) != r["sha"]:
             out.append(fail(here, "the region `%s` of %s changed at %s (sha %s in the ledger, %s now): Mozilla changed the logic that %s copies" % (r["id"], moz["function"], tag_name, r["sha"], sha_of(region), where_ours),
-                            "read the region at the tag (git show %s:%s, lines %d-%d), update our copy in %s and the range its %s comment cites, then run "
+                            "read the region at the tag (git show %s:%s, lines %d-%d), update our copy in %s under its %s comment, then run "
                             "`python tools/mirrors.py --accept` and commit the ledger" % (tag_name, moz["file"], first, last, where_ours, ours["marker"]), RULE))
         for path in ours_files(ours):
             mine = head.read(path)
             if mine is None or ours["marker"] not in mine:
                 out.append(fail(path, "%s is missing from our file in the head (%s)" % (ours["marker"], "no such file" if mine is None else "the marker is not in it"),
-                                "write the marker in a comment on our copy of the region, with the lines of the tag it mirrors (%d-%d), or take the row out of %s if the copy is gone" % (first, last, LEDGER_FILE), RULE))
+                                "write the marker in a comment on our copy of the region, naming the function and the version, or take the row out of %s if the copy is gone" % LEDGER_FILE, RULE))
                 continue
-            cited = cited_range(mine, ours["marker"])
-            if cited != "%d-%d" % (first, last):
-                out.append(fail(path, "the comment of %s cites %s, and the region is lines %d-%d of %s at %s" % (ours["marker"], ("lines " + cited) if cited else "no line range", first, last, moz["file"], tag_name),
-                                "write %d-%d in the comment of %s (after rereading the region there), then run `python tools/mirrors.py --accept`" % (first, last, ours["marker"]), RULE))
+            cited = cited_lines(mine, ours["marker"])
+            if cited:
+                out.append(fail(path, "the comment of %s cites line numbers (%s): they drift at every port" % (ours["marker"], ", ".join(cited)),
+                                "take the numbers out of the comment, keep the function and the version; lines_at_tag of the row in %s holds them" % LEDGER_FILE, RULE))
     return out
 
 
