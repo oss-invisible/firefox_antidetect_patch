@@ -4796,10 +4796,18 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgl/parameters|dom/canvas/ClientWebGLContext.cpp|Maybe<std::string> ClientWebGLContext::GetString(const GLenum pname) {|af52678102a8",
+   "key": "H|fingerprint/webgl/parameters|dom/canvas/ClientWebGLContext.cpp|bool ClientWebGLContext::CreateHostContext(const uvec2& requestedSize) {|9ce20bfa155b",
    "folder": "fingerprint/webgl/parameters",
    "file": "dom/canvas/ClientWebGLContext.cpp",
    "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/parameters|dom/canvas/ClientWebGLContext.cpp|Maybe<std::string> ClientWebGLContext::GetString(const GLenum pname) {|af52678102a8",
+   "folder": "fingerprint/webgl/parameters",
+   "file": "dom/canvas/ClientWebGLContext.cpp",
+   "hunk": 3,
    "churn": 1,
    "which": [
     "155"
@@ -4809,7 +4817,7 @@
    "key": "H|fingerprint/webgl/parameters|dom/canvas/ClientWebGLContext.cpp|void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,|efa00b237a35",
    "folder": "fingerprint/webgl/parameters",
    "file": "dom/canvas/ClientWebGLContext.cpp",
-   "hunk": 3,
+   "hunk": 4,
    "churn": 0,
    "which": []
   },
@@ -4817,11 +4825,45 @@
    "key": "H|fingerprint/webgl/parameters|dom/canvas/ClientWebGLContext.cpp|ClientWebGLContext::GetShaderPrecisionFormat(const GLenum shadertype,|552027d69c2f",
    "folder": "fingerprint/webgl/parameters",
    "file": "dom/canvas/ClientWebGLContext.cpp",
-   "hunk": 4,
+   "hunk": 5,
    "churn": 1,
    "which": [
     "154"
    ]
+  },
+  {
+   "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLContext.cpp||a9b908498fb9",
+   "folder": "fingerprint/webgl/parameters",
+   "file": "dom/canvas/WebGLContext.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLContext.cpp|WebGLContext::WebGLContext(HostWebGLContext* host,|cd5e7e0b75a8",
+   "folder": "fingerprint/webgl/parameters",
+   "file": "dom/canvas/WebGLContext.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLContext.h|class WebGLContext : public VRefCounted, public SupportsWeakPtr {|f735b910167d",
+   "folder": "fingerprint/webgl/parameters",
+   "file": "dom/canvas/WebGLContext.h",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
+  },
+  {
+   "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLContext.h|class WebGLContext : public VRefCounted, public SupportsWeakPtr {|08a909860a83",
+   "folder": "fingerprint/webgl/parameters",
+   "file": "dom/canvas/WebGLContext.h",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLContextExtensions.cpp||a9b908498fb9",
@@ -4940,6 +4982,46 @@
    "folder": "fingerprint/webgl/parameters",
    "file": "dom/canvas/WebGLContextValidate.cpp",
    "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLContextValidate.cpp|bool WebGLContext::InitAndValidateGL(FailureReason* const out_failReason) {|8c1621f6c920",
+   "folder": "fingerprint/webgl/parameters",
+   "file": "dom/canvas/WebGLContextValidate.cpp",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLProgram.cpp||a9b908498fb9",
+   "folder": "fingerprint/webgl/parameters",
+   "file": "dom/canvas/WebGLProgram.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLProgram.cpp|bool WebGLProgram::ValidateForLink() {|d78e016cdd2f",
+   "folder": "fingerprint/webgl/parameters",
+   "file": "dom/canvas/WebGLProgram.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLProgram.cpp|bool WebGLProgram::ValidateAfterTentativeLink(|bdc2212aaceb",
+   "folder": "fingerprint/webgl/parameters",
+   "file": "dom/canvas/WebGLProgram.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLTypes.h|struct InitContextDesc final {|d33ad3e6f8b8",
+   "folder": "fingerprint/webgl/parameters",
+   "file": "dom/canvas/WebGLTypes.h",
+   "hunk": 1,
    "churn": 0,
    "which": []
   },

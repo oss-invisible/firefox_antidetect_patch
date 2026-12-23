@@ -747,5 +747,36 @@
   "decided_by": "pm, 22/12 (diff a7747492a9d, three net hook lines, raise declared)",
   "date": "2026-12-22",
   "test": "gtest:StealthConnectTarget.ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneNone"
+ },
+ {
+  "file": "dom/canvas/ClientWebGLContext.cpp",
+  "from": 4,
+  "to": 5,
+  "folder": "fingerprint/webgl/parameters",
+  "reason": "one hook: the declared limits travel with the context creation message, where the content process sends it (StealthWithDeclaredLimits), so the context enforces the numbers getParameter declares",
+  "decided_by": "pm, 22/12 (diff 28a88123ffa, raise approved; 1c0da624b70 adds the change asked with it)",
+  "date": "2026-12-22",
+  "test": "wrapper:tests/test_webgl_declared_limits_e2e.py::test_the_declared_webgl_limits_are_the_ones_the_context_enforces"
+ },
+ {
+  "budget": "removed",
+  "file": "dom/canvas/ClientWebGLContext.cpp",
+  "from": 0,
+  "to": 1,
+  "folder": "fingerprint/webgl/parameters",
+  "reason": "the same hook wraps the argument of SendInitialize: Mozilla's line is rewritten",
+  "decided_by": "pm, 22/12 (diff 28a88123ffa, raise approved; 1c0da624b70 adds the change asked with it)",
+  "date": "2026-12-22",
+  "test": "wrapper:tests/test_webgl_declared_limits_e2e.py::test_the_declared_webgl_limits_are_the_ones_the_context_enforces"
+ },
+ {
+  "file": "dom/canvas/WebGLContextValidate.cpp",
+  "from": 7,
+  "to": 8,
+  "folder": "fingerprint/webgl/parameters",
+  "reason": "one hook in InitAndValidateGL: the context's limits are narrowed to the declared ones once the driver's are read (StealthDeclareContextLimits)",
+  "decided_by": "pm, 22/12 (diff 28a88123ffa, raise approved; 1c0da624b70 adds the change asked with it)",
+  "date": "2026-12-22",
+  "test": "wrapper:tests/test_webgl_declared_limits_e2e.py::test_the_declared_webgl_limits_are_the_ones_the_context_enforces"
  }
 ]
