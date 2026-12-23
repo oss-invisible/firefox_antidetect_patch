@@ -1,1 +1,16 @@
-[]
+[
+ {
+  "name": "zoom.stealth.storage.disk_capacity_kib",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the capacity of the declared disk in KiB, the one value from which the engine derives the storage limits and the quota a page reads (StealthPrefList.yaml); no page reads a preference.",
+  "decided_by": "pm 23/12 (F133)"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.storage.quota_mb",
+  "reason": "the quota is no longer declared to the engine: it is derived from the declared disk capacity, zoom.stealth.storage.disk_capacity_kib",
+  "decided_by": "pm 23/12 (F133)"
+ }
+]
