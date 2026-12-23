@@ -2188,5 +2188,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@d6fa89d94a49b16d00ed3ffd5ff3e4f776781649",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "node:juggler/tests/a_command_acts_only_once_its_window_is_in_front.test.mjs#the command waits for the activation of its window and leaves nothing listening",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript",
+  "defect": "a command that brought another window forward acted before the window was activated: with two pages clicked at once the mouse move of the second entered the first, which still held the capture of its press, and the second click failed with 'the page did not handle mouse event 3 within 5 s' (forced order: 20 of 20 turns red without the wait, 0 of 20 with it, run 51430132745)",
+  "fix": "oss-invisible/firefox_antidetect_patch@233bbf5020a25e948ee5b1c743d1fb195f14cb28",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
  }
 ]
