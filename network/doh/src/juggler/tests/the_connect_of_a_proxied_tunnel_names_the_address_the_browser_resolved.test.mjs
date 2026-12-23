@@ -284,7 +284,8 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   assert.match(finish, /nsTArray<StealthConnectHeld> held = std::move\(aCi->StealthConnectLiteralOf\(\)\.mHeld\);/);
   // A lookup with no answer on a road that tells the proxy the name does not close the transactions: the connection info is settled with an
   // empty literal (the CONNECT names the origin) before any is resumed, so a resumed transaction finds it settled and is not held again; every
-  // other road closes with the error of the lookup. Held speculative connections (road that sends an address) drop; a held fallback connection is given its callback.
+  // other road closes with the error of the lookup. The held speculative connections get the same answer as the transactions: where the lookup fails for good they drop, and a
+  // held fallback connection is given its callback.
   assert.match(finish, /nsresult forTransactions = aStatus;\s+if \(NS_FAILED\(aStatus\) && aCi->StealthConnectLiteralOf\(\)\.mState != StealthConnectState::kDone &&\s+StealthRouteOfConnection\(aCi\)\.mNameToProxy\) \{\s+StealthConnectSettle\(aCi, EmptyCString\(\)\);\s+forTransactions = NS_OK;\s+\}/);
   const settleAt = finish.indexOf('StealthConnectSettle(aCi, EmptyCString())');
   assert.ok(settleAt >= 0 && settleAt < finish.indexOf('for (const StealthConnectHeld& one : held)'), 'settled before any is resumed');
@@ -292,12 +293,12 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   // The transactions and the speculative connections wait on one list, and the end of the lookup gives each its answer in the order they
   // reached the guard (the socket thread of Mozilla runs its events in that order): the two hold functions append to the same list, and the
   // end takes it once, before it resumes any.
-  assert.match(finish, /for \(const StealthConnectHeld& one : held\) \{\s+if \(!one\.mTransaction\) \{\s+one\.mSpeculative\(aStatus\);\s+continue;/);
+  assert.match(finish, /for \(const StealthConnectHeld& one : held\) \{\s+if \(!one\.mTransaction\) \{\s+one\.mSpeculative\(forTransactions\);\s+continue;/);
   assert.doesNotMatch(finish, /mSpeculative\.|mWaiters/);
   assert.match(body(impl, 'bool StealthConnectHoldSpeculation('), /target\.mHeld\.AppendElement\(StealthConnectHeld\{nullptr, std::move\(aResume\)\}\);/);
   assert.doesNotMatch(read(`${HTTP}StealthConnectTarget.h`), /mWaiters|nsTArray<std::function<void\(nsresult\)>> mSpeculative/);
-  // On a road that sends the name a speculative connection is not held: the early return comes before the connection is put on the list.
-  assert.match(body(impl, 'bool StealthConnectHoldSpeculation('), /if \(StealthRouteOfConnection\(aCi\)\.mNameToProxy\) \{\s+return false;\s+\}\s+target\.mHeld\.AppendElement/);
+  // A speculative connection waits for the lookup on every road, also one that sends the name: the guard does not read the road.
+  assert.doesNotMatch(body(impl, 'bool StealthConnectHoldSpeculation('), /mNameToProxy/);
   // A held fallback connection whose lookup fails is given its callback, as Mozilla's own code gives it when the connection cannot be made.
   assert.match(body(impl, 'bool StealthConnectSpeculationPending('), /if \(trans->IsForFallback\(\)\) \{\s+trans->InvokeCallback\(\);\s+\}/);
   // The flag that judges an address is not given where the socket has none: a SOCKS proxy that is sent the name.
@@ -372,8 +373,8 @@ test('the build lists the source, and the gtest runs in a suite the candidate fi
   for (const name of ['OnlyANameThroughAnHttpOrHttpsProxyNeedsATarget', 'TheConnectNamesTheLiteralTheNameStaysEverywhereElse', 'AnIPv6LiteralIsBracketedInTheConnect',
     'TheLookupSettlesTheAddressOfTheName', 'EveryTransactionWaitingForTheLookupIsResumedOnce', 'ALookupThatFailsClosesEveryWaitingTransactionOnceWithItsError', 'TheEndOfTheLookupGivesEveryHeldTransactionBackToTheManagerOnce', 'ALookupThatFailsClosesTheHeldTransactionWithItsError', 'ATransactionToAnAlreadyResolvedNameIsNotHeld', 'TheConnectOfATunnelNamesAnAddressOfAFamilyTheExitHas', 'ACloneKeepsTheLiteralOfAFinishedLookupOnly', 'ANameThatDoesNotResolveSettlesNothing', 'TheDohServerGoesToTheBootstrapAddress', 'ASpeculativeTunnelToANameIsHeldForTheLookupAndRepeated',
     'ASpeculativeTunnelWhoseLookupFailsIsAnsweredWithTheError', 'ASpeculativeConnectionThatNeedsNoLiteralGoesOnAtOnce',
-    'ASpeculativeConnectionIsNotHeldBesideATransactionOnARoadThatSendsTheNameAndTheTransactionIsResumed', 'ASpeculativeConnectionOnARoadThatSendsTheNameIsNotHeldAndStartsNoLookup',
-    'AFallbackConnectionOnARoadThatSendsTheNameIsNotHeldBesideTheLookupOfATransaction', 'AFallbackConnectionWhoseLookupFailsIsGivenItsCallbackAndAnOrdinaryOneDrops',
+    'ASpeculativeConnectionOnARoadThatSendsTheNameIsHeldBesideATransactionAndBothGoOnWhenTheLookupFails', 'ASpeculativeConnectionOnARoadThatSendsTheNameIsHeldForTheLookupItStarts',
+    'AFallbackConnectionOnARoadThatSendsTheNameIsHeldBesideTheLookupOfATransaction', 'AFallbackConnectionWhoseLookupFailsIsGivenItsCallbackAndAnOrdinaryOneDrops',
     'ASpeculativeSocketBehindASocksProxyThatSendsTheNameIsNotGivenTheFlagThatJudgesAnAddress', 'TheAuthorityOfEveryTunnelIsRfc3986ExceptTheHttp2OneOfAnUnreplacedOrigin',
     'TheHttp2AuthorityOfAnOriginWeDoNotReplaceIsMozillasString', 'TheAuthorityOfTheAddressWePutIsWhatNSGenerateHostPortWritesForTheSameHost'])
     assert.match(test, new RegExp(`TEST\\(StealthConnectTarget, ${name}\\)`), name);

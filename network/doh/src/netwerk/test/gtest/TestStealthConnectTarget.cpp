@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <functional>
 #include <initializer_list>
 #include <type_traits>
@@ -1596,8 +1597,52 @@ TEST(StealthConnectTarget, ThePreconnectThroughAProxyAsksForTheHttpsRecordAsMozi
 
 namespace {
 
-// A real transaction, as TestHappyEyeballsConnectionAttempt makes one. The request head is held by pointer: it outlives the transaction.
-already_AddRefed<nsHttpTransaction> MakeTransaction(nsHttpConnectionInfo* aCi, nsHttpRequestHead* aHead) {
+// The head of a real transaction of these tests, and whether the transaction has closed. A transaction holds its head by a weak pointer (in the
+// product it is the head of the channel, which outlives it) and the manager and its connection can hold the transaction after the test that made
+// it, so a head lives as long as the process.
+struct ClosableHead : nsHttpRequestHead {
+  Atomic<bool> mClosed{false};
+};
+
+ClosableHead* NewHead() {
+  static std::deque<ClosableHead>* sHeads = new std::deque<ClosableHead>();
+  return &sHeads->emplace_back();
+}
+
+// The observer of the close of a transaction, which the socket thread calls: it marks the head and wakes the main thread.
+auto MarkClosed(ClosableHead* aHead) {
+  return [aHead](auto&&) {
+    aHead->mClosed = true;
+    NS_DispatchToMainThread(NS_NewRunnableFunction("TestStealthConnectTarget::Closed", [] {}));
+  };
+}
+
+// The transactions a test gave to the manager. The test ends when each of them has closed: whatever is still open is cancelled, and the main
+// thread spins until the socket thread has closed it.
+class ClosedBeforeTheTestEnds final {
+ public:
+  void Add(nsHttpTransaction* aTransaction) { mGiven.AppendElement(aTransaction); }
+
+  ~ClosedBeforeTheTestEnds() {
+    for (const RefPtr<nsHttpTransaction>& trans : mGiven) {
+      if (!Closed(trans)) {
+        EXPECT_NS_SUCCEEDED(gHttpHandler->ConnMgr()->CancelTransaction(trans, NS_BINDING_ABORTED));
+      }
+    }
+    SpinEventLoopUntil("TestStealthConnectTarget: every transaction given to the manager closes"_ns, [&]() -> bool {
+      return std::all_of(mGiven.begin(), mGiven.end(), [](const RefPtr<nsHttpTransaction>& aTrans) { return Closed(aTrans); });
+    });
+  }
+
+ private:
+  static bool Closed(nsHttpTransaction* aTransaction) { return static_cast<const ClosableHead*>(aTransaction->RequestHead())->mClosed; }
+
+  nsTArray<RefPtr<nsHttpTransaction>> mGiven;
+};
+
+// A real transaction, as TestHappyEyeballsConnectionAttempt makes one.
+already_AddRefed<nsHttpTransaction> MakeTransaction(nsHttpConnectionInfo* aCi) {
+  ClosableHead* aHead = NewHead();
   aHead->SetMethod("GET"_ns);
   aHead->SetVersion(HttpVersion::v1_1);
   aHead->SetRequestURI("/"_ns);
@@ -1606,7 +1651,7 @@ already_AddRefed<nsHttpTransaction> MakeTransaction(nsHttpConnectionInfo* aCi, n
   nsresult rv = trans->Init(0, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0, /*target*/ gSocketTransportService,
                             /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0, HttpTrafficCategory::eInvalid,
                             /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0, /*responseTimeoutEnabled*/ false,
-                            /*channelId*/ 0, /*transactionObserver*/ nullptr, nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
+                            /*channelId*/ 0, /*transactionObserver*/ MarkClosed(aHead), nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
   MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
   return trans.forget();
 }
@@ -1651,9 +1696,8 @@ TEST(StealthConnectTarget, TheEndOfTheLookupGivesEveryHeldTransactionBackToTheMa
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
   RunOnSts([&] {
     ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
-    nsHttpRequestHead head1, head2;
-    RefPtr<nsHttpTransaction> first = MakeTransaction(ci, &head1);
-    RefPtr<nsHttpTransaction> second = MakeTransaction(ci, &head2);
+    RefPtr<nsHttpTransaction> first = MakeTransaction(ci);
+    RefPtr<nsHttpTransaction> second = MakeTransaction(ci);
     EXPECT_TRUE(StealthConnectTargetPending(nullptr, first));
     EXPECT_TRUE(StealthConnectTargetPending(nullptr, second));
     EXPECT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 2u);
@@ -1675,8 +1719,7 @@ TEST(StealthConnectTarget, ALookupThatFailsClosesTheHeldTransactionWithItsError)
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "hidden.onion");
   RunOnSts([&] {
     ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
-    nsHttpRequestHead head;
-    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci);
     EXPECT_TRUE(StealthConnectTargetPending(nullptr, trans));
 
     Outcome outcome;
@@ -1694,8 +1737,7 @@ TEST(StealthConnectTarget, ATransactionToAnAlreadyResolvedNameIsNotHeld)
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
   RunOnSts([&] {
     StealthConnectSettle(ci, "203.0.113.7"_ns);
-    nsHttpRequestHead head;
-    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci);
     EXPECT_FALSE(StealthConnectTargetPending(nullptr, trans));
     EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
   });
@@ -1750,9 +1792,8 @@ TEST(StealthConnectTarget, TheHoldForTheLookupAndItsEndWriteNoDnsTimeAndBootstra
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
   RunOnSts([&] {
     ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
-    nsHttpRequestHead head, controlHead;
-    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
-    RefPtr<nsHttpTransaction> control = MakeTransaction(ci, &controlHead);
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci);
+    RefPtr<nsHttpTransaction> control = MakeTransaction(ci);
 
     EXPECT_TRUE(StealthConnectTargetPending(nullptr, trans));
     EXPECT_TRUE(trans->GetDomainLookupStart().IsNull()) << "the hold writes no start";
@@ -1787,10 +1828,9 @@ TEST(StealthConnectTarget, ATransactionArrivingWhileTheLookupRunsIsHeldWithNoDns
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
   RunOnSts([&] {
     ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
-    nsHttpRequestHead firstHead, secondHead, controlHead;
-    RefPtr<nsHttpTransaction> first = MakeTransaction(ci, &firstHead);
-    RefPtr<nsHttpTransaction> second = MakeTransaction(ci, &secondHead);
-    RefPtr<nsHttpTransaction> control = MakeTransaction(ci, &controlHead);
+    RefPtr<nsHttpTransaction> first = MakeTransaction(ci);
+    RefPtr<nsHttpTransaction> second = MakeTransaction(ci);
+    RefPtr<nsHttpTransaction> control = MakeTransaction(ci);
 
     EXPECT_TRUE(StealthConnectTargetPending(nullptr, first));
     EXPECT_TRUE(StealthConnectTargetPending(nullptr, second));
@@ -1826,9 +1866,8 @@ TEST(StealthConnectTarget, ATransactionHeldForTheLookupHasNoDnsTimeBeforeAndNone
     nsHttpConnectionInfo* ci = k.Conn(k.Proxy(type), "origin.test", /* aTls */ true);
     RunOnSts([&] {
       ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
-      nsHttpRequestHead head, controlHead;
-      RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
-      RefPtr<nsHttpTransaction> control = MakeTransaction(ci, &controlHead);
+      RefPtr<nsHttpTransaction> trans = MakeTransaction(ci);
+      RefPtr<nsHttpTransaction> control = MakeTransaction(ci);
       EXPECT_TRUE(StealthConnectTargetPending(nullptr, trans)) << type;
       Outcome outcome;
       Finish(ci, NS_OK, outcome);
@@ -1851,8 +1890,7 @@ TEST(StealthConnectTarget, ATransactionHeldForTheLookupHasNoDnsTimeBeforeAndNone
   // (nsHttpTransaction::OnTransportStatus writes it): the empty timings of the connection replace it, as Mozilla does.
   nsHttpConnectionInfo* socks = k.Conn(k.Proxy("socks"), "origin.test");
   RunOnSts([&] {
-    nsHttpRequestHead head;
-    RefPtr<nsHttpTransaction> trans = MakeTransaction(socks, &head);
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(socks);
     const TimeStamp now = TimeStamp::Now();
     trans->SetDomainLookupStart(now - TimeDuration::FromMilliseconds(120), false);
     trans->SetDomainLookupEnd(now - TimeDuration::FromMilliseconds(1), false);
@@ -1877,9 +1915,8 @@ TEST(StealthConnectTarget, OwnLookupTimesWhateverTheyAreAreReplacedByTheTimesOfT
   nsHttpConnectionInfo* socks = k.Conn(k.Proxy("socks"), "origin.test");
   for (nsHttpConnectionInfo* ci : {https, socks}) {
     RunOnSts([&] {
-      nsHttpRequestHead head, controlHead;
-      RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
-      RefPtr<nsHttpTransaction> control = MakeTransaction(ci, &controlHead);
+      RefPtr<nsHttpTransaction> trans = MakeTransaction(ci);
+      RefPtr<nsHttpTransaction> control = MakeTransaction(ci);
       if (ci == https) {
         // The real hold, then the end of the lookup.
         ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
@@ -2703,12 +2740,18 @@ TEST(StealthConnectTarget, ASocks5ProxyOnARoadThatSendsTheNameIsHeldForTheLookup
     EXPECT_EQ(first->mResumed, 0) << road.mWhat << ": nothing is resumed before the lookup is over";
     // A second one of the same connection info waits for the same lookup.
     EXPECT_EQ(StealthConnectHold(ci->StealthConnectLiteralOf(), second), 2u) << road.mWhat;
-    // A speculative connection beside them is not held: it goes on at once and its CONNECT names the origin.
-    auto never = [](nsresult) { FAIL() << "a speculative connection on a road that sends the name is not held"; };
+    // A speculative connection beside them waits for the same lookup, as a transaction does.
+    int speculative = 0;
+    auto resume = [&speculative](nsresult aStatus) {
+      EXPECT_EQ(aStatus, NS_OK);
+      ++speculative;
+    };
+    auto never = [](nsresult) { FAIL() << "the literal is settled: nothing is held"; };
     auto none = [](nsresult) {};
-    EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, never, none)) << road.mWhat;
+    EXPECT_TRUE(StealthConnectHoldSpeculation(ci, 0, resume, none)) << road.mWhat;
     ASSERT_TRUE(SpinEventLoopUntil("StealthConnectTarget"_ns, [&] { return done; })) << road.mWhat;
     EXPECT_EQ(status, NS_OK) << road.mWhat;
+    EXPECT_EQ(speculative, 1) << road.mWhat;
     for (Waiter* waiter : {first.get(), second.get()}) {
       EXPECT_EQ(waiter->mResumed, 1) << road.mWhat;
       EXPECT_EQ(waiter->mClosed, 0) << road.mWhat;
@@ -2748,8 +2791,7 @@ TEST(StealthConnectTarget, ASocks5ProxyOnARoadThatSendsTheNameIsHeldForTheLookup
     // The guard of the transaction says the same: a real transaction on the socket thread is not held, and no lookup is started (a lookup
     // would end by giving the transaction to the connection manager, which there is none of here).
     RunOnSts([&] {
-      nsHttpRequestHead head;
-      RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+      RefPtr<nsHttpTransaction> trans = MakeTransaction(ci);
       EXPECT_FALSE(StealthConnectTargetPending(nullptr, trans)) << c.mWhat;
       EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kNone) << c.mWhat;
       EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty()) << c.mWhat;
@@ -2962,8 +3004,7 @@ TEST(StealthConnectTarget, AResumedTransactionOfAFailedLookupIsNotHeldAgainAndNo
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
   RunOnSts([&] {
     ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
-    nsHttpRequestHead head;
-    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci);
     ASSERT_TRUE(StealthConnectTargetPending(nullptr, trans));
 
     Outcome outcome;
@@ -3011,12 +3052,11 @@ TEST(StealthConnectTarget, ALookupThatFailsOnARoadThatSendsAnAddressStillClosesW
   }
 }
 
-// A speculative connection is not held on a road that sends the name, not even while the lookup of a transaction is on its way: it goes on at
-// once (the guard answers false and registers nothing, so it is never answered with the error of the lookup), and the transaction held
-// for that lookup is resumed as before. The answer of the lookup is not used on this road, so the connection ahead has nothing to wait for.
-// Red on the old code: the speculative connection is held beside the transaction (StealthConnectHoldSpeculation answers true and appends
-// to the list, StealthConnectTarget.cpp:449 of the old code), so the first EXPECT_FALSE fails.
-TEST(StealthConnectTarget, ASpeculativeConnectionIsNotHeldBesideATransactionOnARoadThatSendsTheNameAndTheTransactionIsResumed)
+// A speculative connection on a road that sends the name is held for the lookup as a transaction is: behind such a proxy every connection,
+// also one made ahead, has the lookup inside its attempt, as for a user at home. A lookup with no answer closes nothing on this road: the
+// transaction is resumed and the speculative connections go on, and the CONNECT names the origin.
+// Red on the old code: the speculative connection is not held (StealthConnectHoldSpeculation answers false), so the first EXPECT_TRUE fails.
+TEST(StealthConnectTarget, ASpeculativeConnectionOnARoadThatSendsTheNameIsHeldBesideATransactionAndBothGoOnWhenTheLookupFails)
 {
   struct Road {
     const char* mType;
@@ -3029,27 +3069,32 @@ TEST(StealthConnectTarget, ASpeculativeConnectionIsNotHeldBesideATransactionOnAR
     nsHttpConnectionInfo* ci = k.Conn(k.Proxy(type), "origin.test");
     ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
     RefPtr<Waiter> transaction = new Waiter();
-    auto never = [](nsresult) { FAIL() << "a speculative connection on a road that sends the name is not held, nor answered"; };
+    int speculative = 0;
+    auto resume = [&speculative](nsresult aStatus) {
+      EXPECT_EQ(aStatus, NS_OK) << "the lookup with no answer closes nothing on this road";
+      ++speculative;
+    };
     auto none = [](nsresult) {};
 
     EXPECT_EQ(StealthConnectHold(ci->StealthConnectLiteralOf(), transaction), 1u) << type;
-    EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, never, none)) << type;
-    EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, never, none)) << type;
-    EXPECT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 1u) << type << ": only the transaction waits";
+    EXPECT_TRUE(StealthConnectHoldSpeculation(ci, 0, resume, none)) << type;
+    EXPECT_TRUE(StealthConnectHoldSpeculation(ci, 0, resume, none)) << type;
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 3u) << type;
+    EXPECT_EQ(speculative, 0) << type;
 
     FinishWith(ci, NS_ERROR_UNKNOWN_HOST);
 
     EXPECT_EQ(transaction->mResumed, 1) << type;
     EXPECT_EQ(transaction->mClosed, 0) << type;
+    EXPECT_EQ(speculative, 2) << type;
     EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty()) << type;
   }
 }
 
-// A preconnect on a road that sends the name goes on at once: nothing is held, no lookup is started for it (the answer would not be used),
-// and its CONNECT names the origin, as the retail's does with no lookup. The state of the connection info stays as it was.
-// Red on the old code: StealthConnectHoldSpeculation holds it for a lookup (answers true, the state is kResolving, one function waits in the
-// list), so the first EXPECT_FALSE fails.
-TEST(StealthConnectTarget, ASpeculativeConnectionOnARoadThatSendsTheNameIsNotHeldAndStartsNoLookup)
+// A preconnect on a road that sends the name starts the lookup of its origin and waits for it; the answer is not used, and its CONNECT names
+// the origin.
+// Red on the old code: the preconnect goes on at once with no lookup (the guard answers false), so the first EXPECT_TRUE fails.
+TEST(StealthConnectTarget, ASpeculativeConnectionOnARoadThatSendsTheNameIsHeldForTheLookupItStarts)
 {
   struct Case {
     const char* mWhat;
@@ -3068,11 +3113,19 @@ TEST(StealthConnectTarget, ASpeculativeConnectionOnARoadThatSendsTheNameIsNotHel
     Kit k;
     nsHttpConnectionInfo* ci = k.Conn(k.Proxy(c.mType), "preconnect.hold.test");
     ASSERT_TRUE(StealthConnectNeedsTarget(ci)) << c.mWhat << ": a transaction here is held";
-    auto never = [](nsresult) { FAIL() << "a speculative connection on a road that sends the name is not held"; };
-    auto none = [](nsresult) {};
-    EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, never, none)) << c.mWhat;
-    EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kNone) << c.mWhat << ": no lookup was started";
-    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty()) << c.mWhat;
+    int resumed = 0;
+    nsresult status = NS_ERROR_FAILURE;
+    auto resume = [&](nsresult aStatus) {
+      ++resumed;
+      status = aStatus;
+    };
+    auto onEnd = [ci](nsresult aStatus) { FinishWith(ci, aStatus); };
+    EXPECT_TRUE(StealthConnectHoldSpeculation(ci, 0, resume, onEnd)) << c.mWhat;
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kResolving) << c.mWhat;
+    ASSERT_TRUE(SpinEventLoopUntil("StealthConnectTarget"_ns, [&] { return resumed == 1; })) << c.mWhat;
+    EXPECT_EQ(status, NS_OK) << c.mWhat;
+    EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kDone) << c.mWhat;
+    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHost.IsEmpty()) << c.mWhat << ": the proxy is told the name, not the address";
     if (!nsDependentCString(c.mType).EqualsLiteral("socks")) {
       ConnectRequest request = ConnectOf(ci);
       EXPECT_TRUE(StringBeginsWith(request.mLine, "CONNECT preconnect.hold.test:443 HTTP/"_ns)) << c.mWhat << ": " << request.mLine.get();
@@ -3081,12 +3134,10 @@ TEST(StealthConnectTarget, ASpeculativeConnectionOnARoadThatSendsTheNameIsNotHel
 }
 
 // The fallback connection of HTTP/3 is a speculative connection that a real transaction waits on (FallbackTransaction, its callback moves
-// the transaction off HTTP/3). On a road that sends the name the guard lets it go on at once, also while the lookup of a transaction on the
-// same connection info is on its way, and answers false: it is no tunnel (StealthTunnelSpeculationFor leaves a fallback to Mozilla) and its
-// literal is no local address.
-// Red on the old code: the fallback connection is held for the lookup (the guard answers true and the list has two entries), so the first
-// EXPECT_FALSE fails.
-TEST(StealthConnectTarget, AFallbackConnectionOnARoadThatSendsTheNameIsNotHeldBesideTheLookupOfATransaction)
+// the transaction off HTTP/3). On a road that sends the name the guard holds it for the lookup of a transaction on the same connection info,
+// as it holds any speculative connection, and answers nobody before the lookup is over.
+// Red on the old code: the fallback connection is not held (the guard answers false), so the first EXPECT_TRUE fails.
+TEST(StealthConnectTarget, AFallbackConnectionOnARoadThatSendsTheNameIsHeldBesideTheLookupOfATransaction)
 {
   PrefGuard roads("network.trr.stealth.roads", "0=http,name,port80,v4"_ns);
   Kit k;
@@ -3097,16 +3148,18 @@ TEST(StealthConnectTarget, AFallbackConnectionOnARoadThatSendsTheNameIsNotHeldBe
   int called = 0;
   RefPtr<SpeculativeTransaction> fallback = new FallbackTransaction(ci, nullptr, 0, [&called](nsresult) { ++called; });
 
-  EXPECT_FALSE(StealthConnectSpeculationPending(nullptr, nullptr, fallback.get(), false));
-  EXPECT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 1u) << "only the transaction waits";
+  EXPECT_TRUE(StealthConnectSpeculationPending(nullptr, nullptr, fallback.get(), false));
+  EXPECT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 2u);
   EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kResolving);
-  EXPECT_EQ(called, 0) << "Mozilla's code goes on with it; the guard answers nobody";
+  EXPECT_EQ(called, 0);
+  // The function the guard registered holds the connection info, and needs a manager this test has none of: it is dropped unrun.
+  ci->StealthConnectLiteralOf().mHeld.Clear();
 }
 
 // B. A speculative connection that is held for a lookup and whose lookup fails: an ordinary one drops (as one that fails does), and a fallback
 // connection is given its callback, as Mozilla's own code gives it when the connection cannot be made (nsHttpConnectionMgr.cpp,
 // DoSpeculativeConnectionInternal: InvokeCallback), because a real transaction waits on it to move off HTTP/3 and would stall until the
-// timeout of HTTP/3. The road sends an address, the only road where a speculative connection is held.
+// timeout of HTTP/3. The road sends an address: there a lookup that fails answers with its error.
 // Red on the old code: the function the guard registers does nothing when the lookup fails, so the callback of the fallback connection is
 // never run and the first EXPECT_EQ on its count fails (0 where 1 is expected).
 TEST(StealthConnectTarget, AFallbackConnectionWhoseLookupFailsIsGivenItsCallbackAndAnOrdinaryOneDrops)
@@ -3764,7 +3817,7 @@ TEST(StealthConnectTarget, ARealTransactionOfAnUpgradeBehindATunnelOfTheSessionS
     lab.Add(c.mHost, "203.0.113.7");
     lab.Add(c.mHost, "2001:db8::7");
     nsHttpConnectionInfo* ci = k.ConnInContext(k.Proxy("http", "127.0.0.1"), c.mHost, kContextOfTheList);
-    nsHttpRequestHead head;
+    ClosableHead& head = *NewHead();
     head.SetMethod("GET"_ns);
     head.SetVersion(HttpVersion::v1_1);
     head.SetRequestURI("/"_ns);
@@ -3776,7 +3829,7 @@ TEST(StealthConnectTarget, ARealTransactionOfAnUpgradeBehindATunnelOfTheSessionS
     ASSERT_NS_SUCCEEDED(trans->Init(0, ci, &head, /*reqBody*/ nullptr, /*reqContentLength*/ 0, /*target*/ gSocketTransportService,
                                     /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0, HttpTrafficCategory::eInvalid,
                                     /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0, /*responseTimeoutEnabled*/ false,
-                                    /*channelId*/ 0, /*transactionObserver*/ nullptr, nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{}))
+                                    /*channelId*/ 0, /*transactionObserver*/ MarkClosed(&head), nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{}))
         << c.mWhat;
 
     RefPtr<ProbeListener> listener = new ProbeListener();
@@ -3931,8 +3984,8 @@ namespace {
 
 // A real transaction made with the caps of Happy Eyeballs, so that it makes no resolver of its own (nsHttpTransaction.cpp:393-405) and no lookup:
 // what is read of it is its request head (aUpgrade: the Upgrade header of a WebSocket request) and its WebTransport flag.
-already_AddRefed<nsHttpTransaction> MakeTransactionWithNoResolver(nsHttpConnectionInfo* aCi, nsHttpRequestHead* aHead, bool aUpgrade,
-                                                                  bool aWebTransport) {
+already_AddRefed<nsHttpTransaction> MakeTransactionWithNoResolver(nsHttpConnectionInfo* aCi, bool aUpgrade, bool aWebTransport) {
+  ClosableHead* aHead = NewHead();
   aHead->SetMethod("GET"_ns);
   aHead->SetVersion(HttpVersion::v1_1);
   aHead->SetRequestURI("/"_ns);
@@ -3945,7 +3998,7 @@ already_AddRefed<nsHttpTransaction> MakeTransactionWithNoResolver(nsHttpConnecti
   nsresult rv = trans->Init(NS_HTTP_USE_HAPPY_EYEBALLS, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0,
                             /*target*/ gSocketTransportService, /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0,
                             HttpTrafficCategory::eInvalid, /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0,
-                            /*responseTimeoutEnabled*/ false, /*channelId*/ 0, /*transactionObserver*/ nullptr,
+                            /*responseTimeoutEnabled*/ false, /*channelId*/ 0, /*transactionObserver*/ MarkClosed(aHead),
                             nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
   MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
   return trans.forget();
@@ -3983,10 +4036,9 @@ TEST(StealthConnectTarget, TheCheckOfTheCnameIsLeftOutOnlyWhereTheBrowserResolve
 
     // The transactions of a tunnel of the session. A speculative one is no upgrade (and at home with the pref on it asks for no record).
     nsHttpConnectionInfo* tunnel = k.ConnInContext(k.Proxy("http"), "origin.test", kContextOfTheList);
-    nsHttpRequestHead plainHead, upgradeHead, webTransportHead;
-    RefPtr<nsHttpTransaction> plain = MakeTransactionWithNoResolver(tunnel, &plainHead, false, false);
-    RefPtr<nsHttpTransaction> upgrade = MakeTransactionWithNoResolver(tunnel, &upgradeHead, true, false);
-    RefPtr<nsHttpTransaction> webTransport = MakeTransactionWithNoResolver(tunnel, &webTransportHead, false, true);
+    RefPtr<nsHttpTransaction> plain = MakeTransactionWithNoResolver(tunnel, false, false);
+    RefPtr<nsHttpTransaction> upgrade = MakeTransactionWithNoResolver(tunnel, true, false);
+    RefPtr<nsHttpTransaction> webTransport = MakeTransactionWithNoResolver(tunnel, false, true);
     RefPtr<SpeculativeTransaction> speculative = new SpeculativeTransaction(tunnel, nullptr, 0, nullptr, false);
     for (const bool upgradePref : {false, true}) {
       BoolPrefGuard upgradeEnabled(kHappyEyeballsUpgradePref, upgradePref);
@@ -4045,8 +4097,7 @@ TEST(StealthConnectTarget, ATransactionOnARoadWhoseDoHDidNotAnswerIsNotHeldAndIt
     auto none = [](nsresult) {};
     EXPECT_FALSE(StealthConnectHoldSpeculation(ci, 0, never, none)) << road.mWhat;
     RunOnSts([&] {
-      nsHttpRequestHead head;
-      RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+      RefPtr<nsHttpTransaction> trans = MakeTransaction(ci);
       EXPECT_FALSE(StealthConnectTargetPending(nullptr, trans)) << road.mWhat << ": the transaction is not held";
       EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kNone) << road.mWhat << ": no lookup was started";
       EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty()) << road.mWhat;
@@ -4253,7 +4304,8 @@ class KeptAliveTunnelProxy final : public Runnable {
 };
 
 // A transaction that keeps its connection alive, given to the manager as the channel gives it.
-already_AddRefed<nsHttpTransaction> MakeKeptAliveTransaction(nsHttpConnectionInfo* aCi, nsHttpRequestHead* aHead) {
+already_AddRefed<nsHttpTransaction> MakeKeptAliveTransaction(nsHttpConnectionInfo* aCi) {
+  ClosableHead* aHead = NewHead();
   aHead->SetMethod("GET"_ns);
   aHead->SetVersion(HttpVersion::v1_1);
   aHead->SetRequestURI("/"_ns);
@@ -4262,7 +4314,7 @@ already_AddRefed<nsHttpTransaction> MakeKeptAliveTransaction(nsHttpConnectionInf
   nsresult rv = trans->Init(NS_HTTP_ALLOW_KEEPALIVE, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0,
                             /*target*/ gSocketTransportService, /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0,
                             HttpTrafficCategory::eInvalid, /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0,
-                            /*responseTimeoutEnabled*/ false, /*channelId*/ 0, /*transactionObserver*/ nullptr,
+                            /*responseTimeoutEnabled*/ false, /*channelId*/ 0, /*transactionObserver*/ MarkClosed(aHead),
                             nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
   MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
   return trans.forget();
@@ -4287,12 +4339,13 @@ TEST(StealthConnectTarget, ATransactionGoesOnAnOpenConnectionWhileTheLookupOfIts
   RefPtr<nsHttpConnectionInfo> ci = new nsHttpConnectionInfo("origin.test"_ns, 80, ""_ns, ""_ns, static_cast<nsProxyInfo*>(info.get()),
                                                              OriginAttributes(), false, false);
 
-  nsHttpRequestHead head1, head2;
   RefPtr<nsHttpTransaction> first;
   RefPtr<nsHttpTransaction> second;
+  ClosedBeforeTheTestEnds closes;
   RunOnSts([&] {
     StealthConnectSettle(ci, ""_ns);
-    first = MakeKeptAliveTransaction(ci, &head1);
+    first = MakeKeptAliveTransaction(ci);
+    closes.Add(first);
     EXPECT_EQ(gHttpHandler->ConnMgr()->ProcessNewTransaction(first), NS_OK);
   });
   SpinEventLoopUntil("TestStealthConnectTarget: the first request is answered"_ns,
@@ -4302,7 +4355,8 @@ TEST(StealthConnectTarget, ATransactionGoesOnAnOpenConnectionWhileTheLookupOfIts
   RefPtr<nsHttpConnectionInfo> later = ci->Mutate().Finalize();
   RunOnSts([&] {
     later->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
-    second = MakeKeptAliveTransaction(later, &head2);
+    second = MakeKeptAliveTransaction(later);
+    closes.Add(second);
     EXPECT_EQ(gHttpHandler->ConnMgr()->ProcessNewTransaction(second), NS_OK);
   });
   SpinEventLoopUntil("TestStealthConnectTarget: the second request is answered or the proxy gives up"_ns,
@@ -4362,14 +4416,15 @@ TEST(StealthConnectTarget, ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneN
   RefPtr<nsHttpConnectionInfo> ci = TunnelThroughTheProxy(*proxy, "origin.invalid"_ns);
   RefPtr<nsHttpConnectionInfo> later = ci->Mutate().Finalize();
 
-  nsHttpRequestHead head1, head2;
   RefPtr<nsHttpTransaction> first;
   RefPtr<nsHttpTransaction> second;
   // Taken on the socket thread once the manager has the first request: the lookup of the origin is on its way, and the name of the proxy,
   // which the socket resolves on its way to the proxy, is not.
   TimeStamp given;
+  ClosedBeforeTheTestEnds closes;
   RunOnSts([&] {
-    first = MakeKeptAliveTransaction(ci, &head1);
+    first = MakeKeptAliveTransaction(ci);
+    closes.Add(first);
     EXPECT_EQ(gHttpHandler->ConnMgr()->ProcessNewTransaction(first), NS_OK);
     given = TimeStamp::Now();
   });
@@ -4379,7 +4434,8 @@ TEST(StealthConnectTarget, ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneN
   EXPECT_TRUE(StringBeginsWith(proxy->Connect(), "CONNECT origin.invalid:80 "_ns)) << proxy->Connect().get();
 
   RunOnSts([&] {
-    second = MakeKeptAliveTransaction(later, &head2);
+    second = MakeKeptAliveTransaction(later);
+    closes.Add(second);
     EXPECT_EQ(gHttpHandler->ConnMgr()->ProcessNewTransaction(second), NS_OK);
   });
   SpinEventLoopUntil("TestStealthConnectTarget: the second request is answered"_ns,
@@ -4398,6 +4454,68 @@ TEST(StealthConnectTarget, ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneN
   thread->Shutdown();
 }
 
+namespace {
+
+// The channel makes its speculative connection and then gives the manager its transaction, on one connection info, on a road that tells the
+// proxy the name. The speculative connection waits for the lookup, is made when it ends and is the one the transaction takes: the page reads
+// the lookup of its origin as the DNS phase of its connection.
+void ThePageTakesTheConnectionMadeAheadAndReadsItsLookup(const nsACString& aOrigin) {
+  RefPtr<KeptAliveTunnelProxy> proxy = new KeptAliveTunnelProxy();
+  ASSERT_TRUE(proxy->Listen());
+  nsCOMPtr<nsIThread> thread;
+  ASSERT_NS_SUCCEEDED(NS_NewNamedThread("KeptAlive", getter_AddRefs(thread), proxy));
+  RefPtr<nsHttpConnectionInfo> ci = TunnelThroughTheProxy(*proxy, aOrigin);
+
+  RefPtr<nsHttpTransaction> page;
+  RefPtr<SpeculativeTransaction> ahead;
+  ClosedBeforeTheTestEnds closes;
+  RunOnSts([&] {
+    ahead = new SpeculativeTransaction(ci, nullptr, NS_HTTP_ALLOW_KEEPALIVE);
+    gHttpHandler->ConnMgr()->DoSpeculativeConnection(ahead, true);
+    page = MakeKeptAliveTransaction(ci);
+    closes.Add(page);
+    EXPECT_EQ(gHttpHandler->ConnMgr()->ProcessNewTransaction(page), NS_OK);
+  });
+  SpinEventLoopUntil("TestStealthConnectTarget: the request is answered"_ns,
+                     [&]() { return proxy->Requests() >= 1 || proxy->Over(); });
+  ASSERT_EQ(proxy->Requests(), 1u) << "the request went on the one connection the proxy takes";
+  nsAutoCString connect("CONNECT ");
+  connect.Append(aOrigin);
+  connect.AppendLiteral(":80 ");
+  EXPECT_TRUE(StringBeginsWith(proxy->Connect(), connect)) << proxy->Connect().get();
+
+  TimeStamp lookupStart;
+  TimeStamp lookupEnd;
+  RunOnSts([&] {
+    lookupStart = ci->StealthConnectLiteralOf().mLookupStart;
+    lookupEnd = ci->StealthConnectLiteralOf().mLookupEnd;
+  });
+  // Red on the old code: the connection made ahead starts before the lookup of the origin, so the page reads no DNS phase of that lookup, or
+  // one that ends after its connectStart.
+  ASSERT_FALSE(lookupStart.IsNull());
+  EXPECT_TRUE(page->GetDomainLookupStart() == lookupStart) << "the DNS phase is the lookup of the origin";
+  EXPECT_TRUE(page->GetDomainLookupEnd() == lookupEnd);
+  EXPECT_FALSE(page->GetConnectStart().IsNull());
+  EXPECT_TRUE(page->GetDomainLookupEnd() <= page->GetConnectStart()) << "the connection starts after the lookup";
+  thread->Shutdown();
+}
+
+}  // namespace
+
+TEST(StealthConnectTarget, ThePageOnAConnectionMadeAheadOnARoadThatSendsTheNameHasTheLookupAsItsDnsPhase)
+{
+  NativeLookupLab lab("0=http,name,port80,v4");
+  lab.Add("ahead.test", "203.0.113.7");
+  ThePageTakesTheConnectionMadeAheadAndReadsItsLookup("ahead.test"_ns);
+}
+
+// The lookup has no answer: the connection made ahead goes on by name.
+TEST(StealthConnectTarget, AConnectionMadeAheadWhoseLookupFailsGoesOnByNameAndThePageHasTheLookupAsItsDnsPhase)
+{
+  PrefGuard roads("network.trr.stealth.roads", kNameRoad);
+  ThePageTakesTheConnectionMadeAheadAndReadsItsLookup("ahead.invalid"_ns);
+}
+
 // A request that waits in the pending queue while the lookup of its origin runs takes the connection that gets free.
 TEST(StealthConnectTarget, AQueuedTransactionTakesTheConnectionThatGetsFreeWhileTheLookupOfItsOriginRuns)
 {
@@ -4408,12 +4526,13 @@ TEST(StealthConnectTarget, AQueuedTransactionTakesTheConnectionThatGetsFreeWhile
   RefPtr<nsHttpConnectionInfo> ci = TunnelThroughTheProxy(*proxy, "queued.test"_ns);
   RefPtr<nsHttpConnectionInfo> later = ci->Mutate().Finalize();
 
-  nsHttpRequestHead head1, head2;
   RefPtr<nsHttpTransaction> first;
   RefPtr<nsHttpTransaction> second;
+  ClosedBeforeTheTestEnds closes;
   RunOnSts([&] {
     StealthConnectSettle(ci, ""_ns);
-    first = MakeKeptAliveTransaction(ci, &head1);
+    first = MakeKeptAliveTransaction(ci);
+    closes.Add(first);
     EXPECT_EQ(gHttpHandler->ConnMgr()->ProcessNewTransaction(first), NS_OK);
   });
   SpinEventLoopUntil("TestStealthConnectTarget: the proxy has the first request"_ns,
@@ -4422,7 +4541,8 @@ TEST(StealthConnectTarget, AQueuedTransactionTakesTheConnectionThatGetsFreeWhile
 
   RunOnSts([&] {
     later->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
-    second = MakeKeptAliveTransaction(later, &head2);
+    second = MakeKeptAliveTransaction(later);
+    closes.Add(second);
     EXPECT_EQ(gHttpHandler->ConnMgr()->ProcessNewTransaction(second), NS_OK);
   });
   proxy->LetGo();
@@ -4442,10 +4562,11 @@ TEST(StealthConnectTarget, ARequestStillQueuedAfterTheEndOfTheLookupLooksTheOrig
   Kit k;
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.invalid");
   Atomic<bool> ended{false};
-  nsHttpRequestHead head;
   RefPtr<nsHttpTransaction> trans;
+  ClosedBeforeTheTestEnds closes;
   RunOnSts([&] {
-    trans = MakeTransaction(ci, &head);
+    trans = MakeTransaction(ci);
+    closes.Add(trans);
     ASSERT_TRUE(StealthConnectTargetPending(gHttpHandler->ConnMgr(), trans));
     WhenTheLookupEnds(ci, ended);
   });
@@ -4471,11 +4592,12 @@ TEST(StealthConnectTarget, TheAttemptAFailedLookupUnblocksPassesOnceAndTheNextOn
   Kit k;
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.invalid");
   Atomic<bool> ended{false};
-  nsHttpRequestHead head;
   RefPtr<nsHttpTransaction> trans;
+  ClosedBeforeTheTestEnds closes;
   RunOnSts([&] {
     ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
-    trans = MakeTransaction(ci, &head);
+    trans = MakeTransaction(ci);
+    closes.Add(trans);
     ASSERT_TRUE(StealthConnectTargetPending(nullptr, trans));
     Outcome outcome;
     Finish(ci, NS_ERROR_UNKNOWN_HOST, outcome);
@@ -4497,14 +4619,15 @@ TEST(StealthConnectTarget, AnAttemptOnAClonedConnectionInfoMakesItsOwnLookup)
   Kit k;
   nsHttpConnectionInfo* source = k.Conn(k.Proxy("https"), "origin.invalid");
   Atomic<bool> ended{false};
-  nsHttpRequestHead head;
   RefPtr<nsHttpTransaction> trans;
   RefPtr<nsHttpConnectionInfo> clone;
+  ClosedBeforeTheTestEnds closes;
   RunOnSts([&] {
     StealthConnectSettle(source, ""_ns);
     clone = source->Mutate().Finalize();
     EXPECT_EQ(clone->StealthConnectLiteralOf().mState, StealthConnectState::kDone);
-    trans = MakeTransaction(clone, &head);
+    trans = MakeTransaction(clone);
+    closes.Add(trans);
     // Red with the literal kept: the clone passes and its connection has no DNS phase.
     ASSERT_TRUE(StealthConnectTargetPending(gHttpHandler->ConnMgr(), trans));
     EXPECT_FALSE(clone->StealthConnectLiteralOf().mLookupStart.IsNull());
@@ -4532,8 +4655,7 @@ TEST(StealthConnectTarget, ATunnelInsideHttp2WaitsForTheLookupAndItsRequestHasTh
   Kit k;
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
   RunOnSts([&] {
-    nsHttpRequestHead head;
-    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci, &head);
+    RefPtr<nsHttpTransaction> trans = MakeTransaction(ci);
     ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
     ASSERT_TRUE(StealthConnectTargetPending(nullptr, trans, ci, /* aOutOfQueue */ true));
     ASSERT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 1u);
@@ -4552,8 +4674,7 @@ TEST(StealthConnectTarget, ATunnelInsideHttp2WaitsForTheLookupAndItsRequestHasTh
     EXPECT_TRUE(trans->GetConnectStart().IsNull());
 
     // A request that is in a queue gets its times from the connection, not here.
-    nsHttpRequestHead otherHead;
-    RefPtr<nsHttpTransaction> queued = MakeTransaction(ci, &otherHead);
+    RefPtr<nsHttpTransaction> queued = MakeTransaction(ci);
     StealthConnectSettle(ci, "203.0.113.7"_ns);
     ASSERT_FALSE(StealthConnectTargetPending(nullptr, queued, ci));
     EXPECT_TRUE(queued->GetDomainLookupStart().IsNull());
@@ -4567,10 +4688,9 @@ TEST(StealthConnectTarget, ATransactionCancelledWhileItWaitsOutOfQueueIsNotResum
   Kit k;
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.invalid");
   Atomic<bool> ended{false};
-  nsHttpRequestHead head;
   RefPtr<nsHttpTransaction> trans;
   RunOnSts([&] {
-    trans = MakeTransaction(ci, &head);
+    trans = MakeTransaction(ci);
     ASSERT_TRUE(StealthConnectTargetPending(gHttpHandler->ConnMgr(), trans, ci, /* aOutOfQueue */ true));
     trans->Close(NS_BINDING_ABORTED);
     WhenTheLookupEnds(ci, ended);
