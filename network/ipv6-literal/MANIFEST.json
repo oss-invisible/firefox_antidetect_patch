@@ -28,7 +28,7 @@
   "netwerk/test/gtest/TestStealthExitFamily.cpp": "5c3ed655e0cf9ed4abe9d8e8165be0106289462a56863c9d72ff7911801c88f5",
   "netwerk/test/gtest/TestStealthExitOfAContext.cpp": "cbe822fbb988979d984af54cae4517fd621efdf028168459330e032295411172",
   "netwerk/test/gtest/TestStealthIPv6Literal.cpp": "4bb72b7b556e0112fc540544c572e688b487b374ce172c4d73c7171a3218d440",
-  "netwerk/test/gtest/TestStealthRefusedUdp.cpp": "86f091b75708bf17220634e655cd94e1b9411bbaa7ea5edb334563961a9d95d2"
+  "netwerk/test/gtest/TestStealthRefusedUdp.cpp": "5078c1843b9c080a7c7db3a6b3798f5a7e0ea5f544795f04d8217a1a18000049"
  },
  "inventory": [
   {

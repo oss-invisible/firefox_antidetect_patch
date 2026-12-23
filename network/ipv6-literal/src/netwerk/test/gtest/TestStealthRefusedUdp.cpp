@@ -26,6 +26,7 @@
 #include "nsINativeDNSResolverOverride.h"
 #include "nsIProtocolProxyService.h"
 #include "nsIWeakReferenceUtils.h"
+#include "nsIDNSService.h"
 #include "nsNetCID.h"
 #include "nsProxyInfo.h"
 #include "nsServiceManagerUtils.h"
@@ -47,7 +48,10 @@ constexpr uint32_t kContext = 7;
 struct RoadsWithNoIPv6 {
   nsAutoCString mRoads;
   uint32_t mDelay = Preferences::GetUint(kDelay);
+  uint32_t mTrrMode = Preferences::GetUint("network.trr.mode");
   RoadsWithNoIPv6() {
+    // A name of a context with a road is resolved through that road, which no test has: off makes the lookup native.
+    Preferences::SetUint("network.trr.mode", nsIDNSService::MODE_TRROFF);
     Preferences::GetCString(kRoads, mRoads);
     Preferences::SetCString(kRoads, "7=socks5,name,address,v4"_ns);
     // Only a failed connection may start the next address: the timer of Happy Eyeballs cannot fire within a test.
@@ -56,6 +60,7 @@ struct RoadsWithNoIPv6 {
   ~RoadsWithNoIPv6() {
     Preferences::SetCString(kRoads, mRoads);
     Preferences::SetUint(kDelay, mDelay);
+    Preferences::SetUint("network.trr.mode", mTrrMode);
   }
 };
 
@@ -106,7 +111,8 @@ already_AddRefed<nsHttpTransaction> Request(nsHttpConnectionInfo* aInfo) {
   return stealth_connect_test::MakeRequestAsTheChannelDoes(aInfo, &sHead);
 }
 
-// UDP to an IPv6 peer is the real establisher, the one that is refused. Anything else is a connection that stays pending.
+// UDP to an IPv6 peer, or through a proxy, is the real establisher, the one that is refused. Anything else is a connection that
+// stays pending.
 class PendingEstablisher final : public ConnectionEstablisher {
  public:
   NS_INLINE_DECL_REFCOUNTING_INHERITED(PendingEstablisher, ConnectionEstablisher)
@@ -132,7 +138,8 @@ class Factory final : public ConnectionEstablisherFactory {
                                                  bool aAllow1918) override {
     mFamilies.AppendElement(aAddr.raw.family);
     RefPtr<ConnectionEstablisher> establisher;
-    if (aType == ConnectionEstablisherType::UDP && aAddr.raw.family == AF_INET6) {
+    if (aType == ConnectionEstablisherType::UDP &&
+        (aAddr.raw.family == AF_INET6 || aInfo->ProxyInfo())) {
       establisher = new UDPConnectionEstablisher(aInfo, aAddr, aCaps, aSpeculative, aAllow1918);
       mRefused.AppendElement(establisher);
       if (mOnRefused) {
