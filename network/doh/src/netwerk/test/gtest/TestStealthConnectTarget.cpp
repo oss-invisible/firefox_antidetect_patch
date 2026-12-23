@@ -3120,7 +3120,7 @@ TEST(StealthConnectTarget, ASpeculativeConnectionOnARoadThatSendsTheNameIsHeldFo
       status = aStatus;
     };
     auto onEnd = [ci](nsresult aStatus) { FinishWith(ci, aStatus); };
-    EXPECT_TRUE(StealthConnectHoldSpeculation(ci, 0, resume, onEnd)) << c.mWhat;
+    ASSERT_TRUE(StealthConnectHoldSpeculation(ci, 0, resume, onEnd)) << c.mWhat;
     EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kResolving) << c.mWhat;
     ASSERT_TRUE(SpinEventLoopUntil("StealthConnectTarget"_ns, [&] { return resumed == 1; })) << c.mWhat;
     EXPECT_EQ(status, NS_OK) << c.mWhat;
