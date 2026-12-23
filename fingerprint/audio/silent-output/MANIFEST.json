@@ -1,0 +1,70 @@
+{
+ "modified": [
+  "dom/media/CubebUtils.cpp",
+  "dom/media/gtest/moz.build",
+  "dom/media/moz.build"
+ ],
+ "added": {
+  "dom/media/StealthSilentCubeb.cpp": "100644",
+  "dom/media/StealthSilentCubeb.h": "100644",
+  "dom/media/gtest/TestStealthSilentCubeb.cpp": "100644"
+ },
+ "sha256": {
+  "dom/media/StealthSilentCubeb.cpp": "67b4f646602fa4be67fe47e32d220dccf21b426337871be7f8a61d7f2bc5462d",
+  "dom/media/StealthSilentCubeb.h": "7a0a9837c2ea03a6903a883882ffcb78ff4501a5f3249d873f71a4d9ea3dc31e",
+  "dom/media/gtest/TestStealthSilentCubeb.cpp": "6a07f403f399e0191096bba5e257cea629e10f3ba7dec1194ea14e19e4772eee"
+ },
+ "inventory": [
+  {
+   "file": "dom/media/CubebUtils.cpp",
+   "category": "spoof",
+   "feature": "audio-silent-output",
+   "prefs": [],
+   "added": 3,
+   "removed": 0,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "GetCubebUnlocked",
+   "notes": "One call into our file after cubeb_init: with no output device on the host the silent output takes the place of the handle.",
+   "verifier": {
+    "changed": [],
+    "why": ""
+   }
+  },
+  {
+   "file": "dom/media/gtest/moz.build",
+   "category": "spoof",
+   "feature": "audio-silent-output",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "UNIFIED_SOURCES",
+   "notes": "Registers the gtest of the silent output.",
+   "verifier": {
+    "changed": [],
+    "why": ""
+   }
+  },
+  {
+   "file": "dom/media/moz.build",
+   "category": "spoof",
+   "feature": "audio-silent-output",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "SOURCES",
+   "notes": "Builds StealthSilentCubeb.cpp on its own: it defines struct cubeb.",
+   "verifier": {
+    "changed": [],
+    "why": ""
+   }
+  }
+ ]
+}
