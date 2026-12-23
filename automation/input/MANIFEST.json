@@ -51,7 +51,7 @@
   "dom/ipc/gtest/TestStealthJugglerPoint.cpp": "03d7b99fb101906005d15458c5b3a2859be57eff840d76a171e310309679cbca",
   "dom/ipc/gtest/TestStealthJugglerRollup.cpp": "05c11dd068bc049593e33107ab14e18835c44a0681bf59f99182be78d024b25f",
   "dom/ipc/gtest/TestStealthMouseEventIPC.cpp": "5d95606dec0ecd2c773fbe0050d6322fe2606d418cfd8e11bce11e0013ff29ca",
-  "layout/base/StealthJugglerAck.h": "3d91ef78ba0dc60ca4494b74f26f15cd7eafb471bb2eada33075c330af145a94",
+  "layout/base/StealthJugglerAck.h": "475c7df611f3d8049c9f80100080b8e4926bd85ec9706ce078293c22e19cb4e3",
   "layout/base/gtest/TestStealthJugglerMouseAck.cpp": "707af5953c999597284fdaa0c93c597a67e46e7298a17cf21337c2343e86153f",
   "layout/xul/StealthMenuConsume.h": "2c0ce8e8d1a271a975bd6182603c5d5503255495eea56257d905fa066ea735ab",
   "toolkit/modules/StealthSelectKeys.sys.mjs": "2fb3a7482bff80c87351517d06169cf2a2b8d6d08934ae7371ce50fade53aebe",

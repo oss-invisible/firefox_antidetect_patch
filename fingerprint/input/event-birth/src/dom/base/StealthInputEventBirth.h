@@ -10,8 +10,10 @@
 
 #include "mozilla/Assertions.h"
 #include "mozilla/BasicEvents.h"  // WidgetEventTime
+#include "mozilla/MouseEvents.h"  // WidgetWheelEvent
 #include "mozilla/TimeStamp.h"
 #include "mozilla/dom/BrowsingContext.h"
+#include "mozilla/dom/WheelEventBinding.h"
 #include "nsError.h"
 
 namespace mozilla {
@@ -158,6 +160,24 @@ inline auto StealthSetInputEventBirth(WidgetEventTime& aEvent,
     -> decltype(StealthPageOfSource(aSource, 0), void()) {
   StealthSetInputEventBirth(aEvent, aLatencyMs,
                             StealthPageOfSource(aSource, 0));
+}
+
+/**
+ * The wheel of SendWheelEvent: its birth, as above, and, when it is in lines, the ticks of a mouse wheel: one tick for
+ * each 3 lines, the notch of Windows (WinMouseScrollHandler builds the same event), so that a page reads wheelDelta
+ * -120 a notch. A wheel in pixels keeps no ticks. The hook in nsDOMWindowUtils.cpp stays one line: this overload is
+ * the one a WidgetWheelEvent takes.
+ */
+template <class Source>
+inline auto StealthSetInputEventBirth(WidgetWheelEvent& aEvent,
+                                      double aLatencyMs, Source* aSource)
+    -> decltype(StealthPageOfSource(aSource, 0), void()) {
+  StealthSetInputEventBirth(static_cast<WidgetEventTime&>(aEvent), aLatencyMs,
+                            StealthPageOfSource(aSource, 0));
+  if (aEvent.mDeltaMode == dom::WheelEvent_Binding::DOM_DELTA_LINE) {
+    aEvent.mWheelTicksX = aEvent.mDeltaX / 3;
+    aEvent.mWheelTicksY = aEvent.mDeltaY / 3;
+  }
 }
 
 /**

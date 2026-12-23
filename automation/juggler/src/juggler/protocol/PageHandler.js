@@ -217,6 +217,8 @@ export class PageHandler {
     // The order and the births of the input of this page that this process delivers ([B299] [B301]): the mouse and
     // the wheel; the keys have theirs in the content process, which delivers them. Made at the first command.
     this._inputGateOfPage = null;
+    // The frameLoaders whose document has been seen painted (_awaitFirstPaint), emptied by each new document of the top.
+    this._paintedFrameLoaders = new WeakSet();
     this._pageNetwork = PageNetwork.forPageTarget(target);
 
     const emitProtocolEvent = eventName => {
@@ -388,6 +390,8 @@ export class PageHandler {
 
   async dispose() {
     this._disposed = true;
+    for (const close of this._closeWaiters || [])
+      close();
     // The ready a closed page owed is never told: nobody waits for it.
     this._framesOwingReady?.clear();
     this._frameLifecycle.dispose();
@@ -853,6 +857,10 @@ export class PageHandler {
     // message was dropped (the new actor was already bound), the release below sent it after the commit.
     if (newDocument)
       this._endWorkersBelow(params.frameId);
+    // The top has another document, a navigation's or one restored from the cache: a restore can bring back a
+    // frameLoader already seen painted, so the next gesture asks again (_awaitFirstPaint).
+    if (newDocument && typeof params.frameId === 'string' && params.frameId.startsWith('mainframe-'))
+      this._paintedFrameLoaders = new WeakSet();
     try {
       this._emitFrameKeyed('Page.navigationCommitted', told, params.frameId);
       this._payReady(params.frameId);
@@ -1833,6 +1841,12 @@ export class PageHandler {
    * the events the gestures wait for.
    */
   _onPageInputEvent(event, {rootId}) {
+    // What a wheel notch was worth (StealthJugglerAck.h), said by every root of the process: the first answers the
+    // notch in flight, the others find no one waiting.
+    if (event.type === 'wheel') {
+      this._wheelNotchWaiters?.shift()?.(event.pixels);
+      return;
+    }
     // An ack counts for this page when the event it names is one this page sent (a mouse event with no id is no ack).
     // The acks of one event come from EVERY root of the process that handled it, not from the one root it reached
     // (the notification is the process's, and each root hears it): a page with several iframes of one site has them
@@ -2122,7 +2136,7 @@ export class PageHandler {
       // The root that owns the landing is the one whose ack is waited for (not read: the verdict is taken after).
       const owner = landingToken ? this._contentChannel.armedEntry(landingToken) : undefined;
       const outcome = await this._awaitBounded(this._whenInputHit(eventId, owner), 'mouse event ' + eventId);
-      return outcome === 'dialog' ? null : this._landingVerdict(eventId, type, landingToken);
+      return outcome !== 'done' ? null : this._landingVerdict(eventId, type, landingToken);
     } finally {
       // A wait that ended on a dialog or on its bound read no verdict: the landing is not left in the mux.
       if (landingToken)
@@ -2133,12 +2147,18 @@ export class PageHandler {
   /**
    * `promise` bounded, as every wait on the page's input: 5 seconds, and an error when they pass (`what` did not
    * happen: saying "done" would bring the defect back silently); a dialog ends the wait, because the process that
-   * would answer is inside it, and so does a dialog already open. Resolves to 'dialog' for either, else to what
-   * the promise resolves to.
+   * would answer is inside it, and so does a dialog already open; a page that closes ends it too, because nothing
+   * answers for it any more. Resolves to 'dialog' for a dialog, to 'closed' for a page that is gone, else to 'done'. A wait that only delays an input, never confirms it, passes `throwOnExpiry: false` and
+   * gets 'expired' back instead: the input still goes.
    */
-  async _awaitBounded(promise, what) {
+  async _awaitBounded(promise, what, {throwOnExpiry = true} = {}) {
     if (this._pageTarget.dialogs().length)
       return 'dialog';
+    if (this._disposed)
+      return 'closed';
+    let close;
+    const closed = new Promise(resolve => { close = resolve; });
+    (this._closeWaiters ||= new Set()).add(close);
     const offs = [];
     const dialogOpened = new Promise(resolve => {
       offs.push(helper.on(this._pageTarget, PageTarget.Events.DialogOpened, resolve));
@@ -2149,15 +2169,83 @@ export class PageHandler {
       const outcome = await Promise.race([
         promise.then(() => 'done'),
         dialogOpened.then(() => 'dialog'),
+        closed.then(() => 'closed'),
         expired,
       ]);
-      if (outcome === 'expired')
+      if (outcome === 'expired' && throwOnExpiry)
         throw new Error('the page did not handle ' + what + ' within 5 s');
       return outcome;
     } finally {
       clearTimeout(timer);
       helper.removeListeners(offs);
+      this._closeWaiters.delete(close);
     }
+  }
+
+  // A navigation to a page whose previous document stays in the back/forward cache keeps painting that document until
+  // the new one is painted, and until then a point of the screen goes to the process of the OLD page: the input is lost.
+  // A gesture waits, once for each frameLoader of a document of the top, for the document to say that it painted: an event, never a time. A
+  // navigation or a close ends the wait (the content says so), a dialog too, and it has the bound of every input wait.
+  // It only delays the gesture: at the bound, or in a window that does not paint, the gesture goes (its own wait says if
+  // it was lost) and the frameLoader is not seen painted, so the next gesture asks again.
+  // A document still loading takes input as it does while it loads, and keys do not come here: they do not hit test.
+  async _awaitFirstPaint() {
+    const frameLoader = this._pageTarget._linkedBrowser.frameLoader;
+    if (this._paintedFrameLoaders.has(frameLoader))
+      return;
+    let answer;
+    const asked = this._contentPage.send('firstPaint').then(value => { answer = value; }, () => {});
+    // A tab that crashed, or a root actor that left with no replacement, answers nothing: the channel keeps the request.
+    const offs = [];
+    const gone = new Promise(resolve => {
+      offs.push(helper.on(this._pageTarget, PageTarget.Events.Crashed, resolve));
+      offs.push(helper.on(this._pageTarget, PageTarget.Events.ContentDetached, ({isMain}) => isMain && resolve()));
+    });
+    let outcome;
+    try {
+      outcome = await this._awaitBounded(Promise.race([asked, gone]), 'the first paint of the document', {throwOnExpiry: false});
+    } finally {
+      helper.removeListeners(offs);
+    }
+    if (outcome !== 'done' || answer !== 'painted')
+      return;
+    if (await this._awaitWindowComposited())
+      this._paintedFrameLoaders.add(frameLoader);
+  }
+
+  /**
+   * The browser window keeps painting the old document until the new one's paint reaches it (BrowserParent::RecvDidUnsuppressPainting, which the content's answer
+   * follows on the same channel), and input goes to what is on screen. So the gesture waits for the composite of the paint the window has pending now: one
+   * MozAfterPaint, never a loop, as an animation of the window always has another paint pending. A window that does not paint (hidden, minimized) holds nothing.
+   * True once the window is composited; false when it does not paint, at the bound, or when the wait ended some other way.
+   */
+  async _awaitWindowComposited() {
+    const win = this._pageTarget._window;
+    const utils = win.windowUtils;
+    if (win.document.hidden || win.windowState === win.STATE_MINIMIZED)
+      return false;
+    let painted = false;
+    const offs = [];
+    const composited = new Promise(resolve => {
+      const last = utils.lastTransactionId;
+      if (!utils.isMozAfterPaintPending)
+        return resolve();
+      offs.push(helper.addEventListener(win, 'MozAfterPaint', event => {
+        if (event.transactionId > last || !utils.isMozAfterPaintPending)
+          resolve();
+      }));
+    });
+    const gone = new Promise(resolve => {
+      offs.push(helper.on(this._pageTarget, PageTarget.Events.Crashed, resolve));
+      offs.push(helper.on(this._pageTarget, PageTarget.Events.ContentDetached, ({isMain}) => isMain && resolve()));
+    });
+    try {
+      await this._awaitBounded(Promise.race([composited.then(() => { painted = true; }), gone]), 'the paint of the browser window',
+          {throwOnExpiry: false});
+    } finally {
+      helper.removeListeners(offs);
+    }
+    return painted;
   }
 
   async ['Page.dispatchTapEvent']() {
@@ -2331,6 +2419,7 @@ export class PageHandler {
     // sent to it.
     const goesOn = type === 'mouseup' || (type === 'mousemove' && !!buttons);
     const activated = this._pageTarget.activateAndRun(async () => {
+      await this._awaitFirstPaint();
       // The popups of the browser window are not closed here. The door (jugglerSendMouseEvent) runs the decision of
       // the platform's own rollup for a press (nsWindow::DealWithPopups): a press outside the open popup closes it
       // and reaches the page, a left press on the anchor of the select dropdown is consumed, and the door answers
@@ -2524,20 +2613,32 @@ export class PageHandler {
     return landing ? { landing } : {};
   }
 
-  async ['Page.dispatchWheelEvent']({x, y, button, deltaX, deltaY, deltaZ, modifiers, latency, stroke, at}) {
+  async ['Page.dispatchWheelEvent']({x, y, button, notchX, notchY, modifiers, latency, stroke, at}) {
     // [B301] as for the mouse: the place in the order on arrival, before any await.
     const ticket = this._inputGate().enter({stroke, at, latency});
     try {
-      return await this._dispatchWheelEvent({x, y, deltaX, deltaY, deltaZ, modifiers, latency}, ticket);
+      return await this._dispatchWheelEvent({x, y, notchX, notchY, modifiers, latency}, ticket);
     } finally {
       ticket.release();
     }
   }
 
-  async _dispatchWheelEvent({x, y, deltaX, deltaY, deltaZ, modifiers, latency}, ticket) {
-    const deltaMode = 0; // WheelEvent.DOM_DELTA_PIXEL
-    const lineOrPageDeltaX = deltaX > 0 ? Math.floor(deltaX) : Math.ceil(deltaX);
-    const lineOrPageDeltaY = deltaY > 0 ? Math.floor(deltaY) : Math.ceil(deltaY);
+  // One notch of the wheel of a mouse: 3 lines on one axis and one tick, as WinMouseScrollHandler makes it (a mouse
+  // never turns on both axes in one event). Answers with the CSS pixels the notch is worth in the box under the point,
+  // which the content process says once it has dispatched it (StealthJugglerAck.h): the client counts the notches of its
+  // distance with them and sends the others, at its own rhythm. 0 when the page got no wheel: a popup consumed it, the
+  // point is outside the page, a dialog, a page that closed.
+  //
+  // Only a notch sent alone (no `stroke`/`at`) waits for those pixels: the client reads no other reply. A slow page
+  // coalesces the wheels of a series (BrowserChild::MaybeCoalesceWheelEvent), so two notches are dispatched once and
+  // say their pixels once, and a second waiter would sit until its bound; one waiter at a time also keeps the replies of
+  // the roots in order. A page of the parent process (about:config) says nothing, so nothing waits for it.
+  async _dispatchWheelEvent({x, y, notchX, notchY, modifiers, latency}, ticket) {
+    if (![-1, 0, 1].includes(notchX) || ![-1, 0, 1].includes(notchY) || Math.abs(notchX) + Math.abs(notchY) !== 1)
+      throw new Error('a wheel event is one notch of one axis: one of notchX and notchY is -1 or 1, the other 0');
+    const deltaMode = 1; // WheelEvent.DOM_DELTA_LINE
+    const deltaX = 3 * notchX;
+    const deltaY = 3 * notchY;
 
     // [B301] as for the mouse: after the commands before it, and, if early, after its instant, outside the activation.
     // The geometry is read after the instant, as for the mouse: the one of the wheel's birth, not of its arrival.
@@ -2551,37 +2652,57 @@ export class PageHandler {
     }
     let delivered;
     const deliveredP = new Promise(resolve => { delivered = resolve; });
+    let worth;
+    const worthP = new Promise(resolve => { worth = resolve; });
+    let pixels = 0;
+    const waiter = value => { pixels = value; worth(); };
+    const answers = !ticket.tagged && !!page.browser.isRemoteBrowser;
     let consumed = false;
-    await this._pageTarget.activateAndRun(async () => {
-      // The point relative to the <browser>; the door makes the point of the window. No scroll and no APZ flush
-      // before it: see Page.dispatchMouseEvent.
-      const point = page.inBrowser(x, y);
+    try {
+      await this._pageTarget.activateAndRun(async () => {
+        await this._awaitFirstPaint();
+        // The point relative to the <browser>; the door makes the point of the window. No scroll and no APZ flush
+        // before it: see Page.dispatchMouseEvent.
+        const point = page.inBrowser(x, y);
 
-      const win = this._pageTarget._window;
+        const win = this._pageTarget._window;
 
-      // The door decides the rollup and sends the wheel (Mozilla's sendWheelEvent) in one call. The wheel with a select
-      // dropdown or a context menu open is consumed, as the platform's rollup consumes it (nsWindow::DealWithPopups):
-      // the page sees no event, nothing scrolls, and the popup stays (the autocomplete list rolls up on it). Nothing
-      // is sent then, so no delivery will be called.
-      consumed = win.windowUtils.jugglerSendWheelEvent(
-        page.browser,
-        point.x,
-        point.y,
-        deltaX,
-        deltaY,
-        deltaZ,
-        deltaMode,
-        modifiers,
-        lineOrPageDeltaX,
-        lineOrPageDeltaY,
-        win.windowUtils.WHEEL_EVENT_ASYNC_ENABLED /* the APZ hit test: an iframe of another process gets the wheel */,
-        delivered /* called once the process the event went to has dispatched it */,
-        ticket.tagged ? ticket.latency() : (latency || 0) /* [B301] born this many ms before the dispatch */);
-    }, { muteNotificationsPopup: true });
-    if (consumed)
-      return;
-    // Outside the activation, as the ack of a mouse event: the chain of inputs is not held while the page scrolls.
-    await this._awaitBounded(deliveredP, 'the wheel event');
+        // Before the door: the content process may say what the notch is worth before the delivery is called.
+        if (answers)
+          (this._wheelNotchWaiters ||= []).push(waiter);
+
+        // The door decides the rollup and sends the wheel (Mozilla's sendWheelEvent) in one call. The wheel with a select
+        // dropdown or a context menu open is consumed, as the platform's rollup consumes it (nsWindow::DealWithPopups):
+        // the page sees no event, nothing scrolls, and the popup stays (the autocomplete list rolls up on it). Nothing
+        // is sent then, so no delivery will be called.
+        consumed = win.windowUtils.jugglerSendWheelEvent(
+          page.browser,
+          point.x,
+          point.y,
+          deltaX,
+          deltaY,
+          0 /* deltaZ */,
+          deltaMode,
+          modifiers,
+          deltaX /* lineOrPageDeltaX */,
+          deltaY /* lineOrPageDeltaY */,
+          win.windowUtils.WHEEL_EVENT_ASYNC_ENABLED /* the APZ hit test: an iframe of another process gets the wheel */,
+          delivered /* called once the process the event went to has dispatched it */,
+          ticket.tagged ? ticket.latency() : (latency || 0) /* [B301] born this many ms before the dispatch */);
+      }, { muteNotificationsPopup: true });
+      if (consumed)
+        return {pixels};
+      // Outside the activation, as the ack of a mouse event: the chain of inputs is not held while the page scrolls.
+      const outcome = await this._awaitBounded(deliveredP, 'the wheel event');
+      // The two messages of the content process have no order between them.
+      if (answers && outcome === 'done' && page.contains(x, y))
+        await this._awaitBounded(worthP, 'the pixels of the wheel notch', {throwOnExpiry: false});
+      return {pixels};
+    } finally {
+      const at = this._wheelNotchWaiters?.indexOf(waiter) ?? -1;
+      if (at >= 0)
+        this._wheelNotchWaiters.splice(at, 1);
+    }
   }
 
   // Same class as `Page.dispatchKeyEvent` above, and the same reason: it is

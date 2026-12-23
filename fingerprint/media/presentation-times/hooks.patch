@@ -1,8 +1,8 @@
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index f980c8bab9cfd505a6df099a0d6c55473ab2cc1f..b2d69bc63d33cb2c6e599276dd6ebf65babc8ddc 100644
+index dce4d917087573ec851fcda7639034a76d6d8057..7239634cccc6547dd6c1bce44a1930a2a7aad069 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
-@@ -106,6 +106,7 @@ UNIFIED_SOURCES += ["TestStealthAudioNoise.cpp"]  # STEALTH-HOOK(fingerprint/aud
+@@ -107,6 +107,7 @@ UNIFIED_SOURCES += ["TestStealthAudioNoise.cpp"]  # STEALTH-HOOK(fingerprint/aud
  UNIFIED_SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
  UNIFIED_SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
  UNIFIED_SOURCES += ["TestStealthMediaEnumeration.cpp"]  # STEALTH-HOOK(fingerprint/media/enumeration)
@@ -31,10 +31,10 @@ index b16f687be27375d3981dd4435f3f7bae9bb74a7c..ba4044920fcb5ad5ddadec5a209f339e
  
  if CONFIG["OS_TARGET"] == "Linux":
 diff --git a/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h b/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h
-index fa708553f0e0b37320a3044a75a4ae45ef9eeac6..acb4aec4d5ba4ba82ed1bf66a6f400cd640885b1 100644
+index 10ddaa50da51332d074dee9950b9541dc109bd78..decb04ae66d9cae3cedfe57547ded79aa7247910 100644
 --- a/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h
 +++ b/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h
-@@ -170,6 +170,7 @@ class FFmpegDecoderModule : public PlatformDecoderModule {
+@@ -172,6 +172,7 @@ class FFmpegDecoderModule : public PlatformDecoderModule {
          aParams.mOptions.contains(
              CreateDecoderParams::Option::Output8BitPerChannel),
          aParams.mTrackingId, aParams.mCDM);

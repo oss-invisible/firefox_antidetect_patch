@@ -9,7 +9,7 @@
 // (StealthBundleFontList::NeedsPlatformBundledCollection).
 //
 // It also holds the tests of the other bundle-only font-list functions that
-// need no bundle on disk: the host substitute tables, the declared generics,
+// need no bundle on disk: the host substitute tables, the declared system-ui font,
 // the Windows fallback names and the face selection inside a .ttc.
 
 #include "gtest/gtest.h"
@@ -68,63 +68,6 @@ TEST(StealthBundledCollection, SkippedOnlyForTheSharedListOfAContentProcess)
 TEST(StealthBundledCollection, HostSubstitutesApplyAsUpstreamWithoutBundleOnly)
 {
   EXPECT_TRUE(StealthBundleFontList::UsesHostSubstitutes(false));
-}
-
-namespace {
-
-void StealthSetGenerics(const char* aSpec) {
-  mozilla::Preferences::SetCString("zoom.stealth.fonts.generics", aSpec);
-}
-
-}  // namespace
-
-TEST(StealthFontList, ExactLangGroupBeatsDefaultWhateverTheOrder)
-{
-  for (const char* spec : {"serif||Times New Roman\nserif|ja|MS Mincho",
-                           "serif|ja|MS Mincho\nserif||Times New Roman"}) {
-    StealthSetGenerics(spec);
-    nsAutoCString out;
-    EXPECT_TRUE(StealthDeclaredGenericFont(mozilla::StyleGenericFontFamily::Serif,
-                                           "ja", out));
-    EXPECT_TRUE(out.EqualsLiteral("MS Mincho"));
-    EXPECT_TRUE(StealthDeclaredGenericFont(mozilla::StyleGenericFontFamily::Serif,
-                                           "x-western", out));
-    EXPECT_TRUE(out.EqualsLiteral("Times New Roman"));
-  }
-  mozilla::Preferences::ClearUser("zoom.stealth.fonts.generics");
-}
-
-TEST(StealthFontList, EmptyDeclarationAndNonForcedGenericsDeclareNothing)
-{
-  nsAutoCString out;
-  StealthSetGenerics("");
-  EXPECT_FALSE(StealthDeclaredGenericFont(mozilla::StyleGenericFontFamily::Serif,
-                                          "ja", out));
-  StealthSetGenerics("serif||Times New Roman");
-  EXPECT_FALSE(StealthDeclaredGenericFont(
-      mozilla::StyleGenericFontFamily::Fantasy, "", out));
-  EXPECT_FALSE(StealthDeclaredGenericFont(
-      mozilla::StyleGenericFontFamily::MozEmoji, "", out));
-  mozilla::Preferences::ClearUser("zoom.stealth.fonts.generics");
-}
-
-TEST(StealthFontList, PrependGoesToIndexZeroOnlyUnderBundleOnly)
-{
-  StealthSetGenerics("monospace||Consolas");
-  AutoTArray<nsCString, 4> fams;
-  fams.AppendElement("Courier New"_ns);
-  StealthPrependDeclaredGeneric(
-      false, mozilla::StyleGenericFontFamily::Monospace, "", fams);
-  StealthPrependEmojiFamily(false, fams);
-  ASSERT_EQ(fams.Length(), 1u);
-  StealthPrependDeclaredGeneric(
-      true, mozilla::StyleGenericFontFamily::Monospace, "", fams);
-  StealthPrependEmojiFamily(true, fams);
-  ASSERT_EQ(fams.Length(), 3u);
-  EXPECT_TRUE(fams[0].EqualsLiteral("Segoe UI Emoji"));
-  EXPECT_TRUE(fams[1].EqualsLiteral("Consolas"));
-  EXPECT_TRUE(fams[2].EqualsLiteral("Courier New"));
-  mozilla::Preferences::ClearUser("zoom.stealth.fonts.generics");
 }
 
 // font-family: system-ui is the family of the declared ui.font.menu, which
@@ -459,7 +402,7 @@ TEST(StealthBundleDWrite, EntryOnOurFileAnalysesAndReportsItsSize)
   gfxPlatform::GetPlatform();
   nsCString tried;
   RefPtr<FontData> data = StealthLoadBundledConsolas(tried);
-  ASSERT_TRUE(data) << "the bundled consola7_00.ttf could not be read; looked"
+  ASSERT_TRUE(data) << "the bundled consola.ttf could not be read; looked"
                     << " at:" << tried.get();
   nsTArray<uint8_t> bytes;
   bytes.AppendElements(data->Data(), data->Length());
@@ -482,8 +425,8 @@ TEST(StealthBundleDWrite, EntryOnOurFileAnalysesAndReportsItsSize)
       mozilla::WeightRange(mozilla::FontWeight::NORMAL),
       mozilla::WidthRange(mozilla::FontWidth::NORMAL),
       mozilla::SlantStyleRange(mozilla::FontSlantStyle::NORMAL));
-  // The constructor with a stream marks it a data font, which is what the
-  // bundle's cmap publication needs.
+  // The constructor with a stream marks it a data font; the bundle's list
+  // takes the mark off (StealthFontListHooks.ABundleFaceIsAnInstalledFont).
   EXPECT_TRUE(entry->IsUserFont());
   (void)entry->ComputedSizeOfExcludingThis(StealthOneByteEach);
 }

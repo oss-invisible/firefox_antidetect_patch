@@ -57,6 +57,7 @@ function handler(humanize) {
     jugglerSendMouseEvent: (...args) => { calls.push(args); return calls.length; },
   };
   Object.assign(object, {
+    _awaitFirstPaint: async () => {},
     _ownEventIds: new Set(),
     _dragGestureWatcher: null,
     _isDragging: false,

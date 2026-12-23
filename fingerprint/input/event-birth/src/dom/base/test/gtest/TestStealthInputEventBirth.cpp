@@ -118,6 +118,34 @@ TEST(StealthInputEventBirth, KeysAndMouseShareTheOrderOfBirths)
   EXPECT_TRUE(key >= mouse.mTimeStamp);
 }
 
+// The wheel: in lines it is the notch of a mouse wheel, 3 lines a tick, which is what a page reads as wheelDelta 120;
+// in pixels it carries no tick. The same door Mozilla's SendWheelEvent takes.
+TEST(StealthInputEventBirth, AWheelInLinesCarriesTheTicksOfAMouseWheel)
+{
+  struct NoPage {
+    dom::BrowsingContext* GetBrowsingContext() { return nullptr; }
+  } source;
+
+  WidgetWheelEvent notch(true, eWheel, nullptr);
+  notch.mDeltaMode = dom::WheelEvent_Binding::DOM_DELTA_LINE;
+  notch.mDeltaY = 3;
+  StealthSetInputEventBirth(notch, 0, &source);
+  EXPECT_EQ(notch.mWheelTicksY, 1);
+  EXPECT_EQ(notch.mWheelTicksX, 0);
+
+  WidgetWheelEvent back(true, eWheel, nullptr);
+  back.mDeltaMode = dom::WheelEvent_Binding::DOM_DELTA_LINE;
+  back.mDeltaX = -3;
+  StealthSetInputEventBirth(back, 0, &source);
+  EXPECT_EQ(back.mWheelTicksX, -1);
+
+  WidgetWheelEvent pixels(true, eWheel, nullptr);
+  pixels.mDeltaMode = dom::WheelEvent_Binding::DOM_DELTA_PIXEL;
+  pixels.mDeltaY = 120;
+  StealthSetInputEventBirth(pixels, 0, &source);
+  EXPECT_EQ(pixels.mWheelTicksY, 0);
+}
+
 TEST(StealthJugglerEventId, TravelsOnTheMouseEvent)
 {
   WidgetMouseEvent event(true, eMouseDown, nullptr, WidgetMouseEvent::eReal);

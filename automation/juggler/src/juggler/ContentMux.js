@@ -76,6 +76,8 @@ export const ROUTES = {
   dispatchKeyEvent: toMain,
   insertText: toMain,
   effectiveZoom: toMain,
+  // the document of the top, which the first gesture on a frameLoader waits to be painted (PageHandler._awaitFirstPaint)
+  firstPaint: toMain,
   awaitViewportDimensions: toMain,
   // every root with an actor
   setInitScripts: toAll,

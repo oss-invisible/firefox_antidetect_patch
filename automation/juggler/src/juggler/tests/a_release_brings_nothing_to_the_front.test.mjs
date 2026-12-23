@@ -78,6 +78,7 @@ function client() {
     object._contentChannel = {mainRootId: () => name, sendTo: async (root, namespace, method, event) => { world.sent.push({page: name, root, event}); }};
     target.channel = () => object._contentChannel;
     object._holdReleaseForItsPress = async () => {};
+    object._awaitFirstPaint = async () => {};
     object._pagePixels = async () => ({browser: name, contains: () => true, inBrowser: (x, y) => ({x, y})});
     object._watchRollupOfPress = () => {};
     object._watchPopupOpenedByPress = () => {};

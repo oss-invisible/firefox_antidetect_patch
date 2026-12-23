@@ -62,6 +62,7 @@ function handler(code, ids) {
   };
   const page = {contains: () => true, browser: {}, inBrowser: (x, y) => ({x, y})};
   Object.assign(object, {
+    _awaitFirstPaint: async () => {},
     _ownEventIds: new Set(),
     _dragGestureWatcher: null,
     _isDragging: false,

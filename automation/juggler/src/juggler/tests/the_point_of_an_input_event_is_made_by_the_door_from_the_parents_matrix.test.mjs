@@ -68,9 +68,10 @@ function handler(code, {zoom = 1, dpr = 1, humanize = null} = {}) {
     WHEEL_EVENT_ASYNC_ENABLED: 8,
     jugglerSendMouseEvent: (...args) => { calls.push({door: 'mouse', args}); return calls.length; },
     jugglerSendDragEvent: (...args) => { calls.push({door: 'drag', args}); return calls.length; },
-    jugglerSendWheelEvent: (...args) => { calls.push({door: 'wheel', args}); args[11](); return false; },
+    jugglerSendWheelEvent: (...args) => { calls.push({door: 'wheel', args}); object._wheelNotchWaiters.shift()(102); args[11](); return false; },
   };
   Object.assign(object, {
+    _awaitFirstPaint: async () => {},
     _ownEventIds: new Set(),
     _dragGestureWatcher: null,
     _isDragging: false,
@@ -155,7 +156,7 @@ test('a wheel is given the page\'s point times the zoom and the browser element,
     const {h, placed, calls, browser} = handler(source, {zoom, dpr});
     for (const top of STEPS) {
       placed.top = top;
-      await h._dispatchWheelEvent({x: 50, y: 40, deltaX: 0, deltaY: 120, deltaZ: 0, modifiers: 0, latency: 0}, ticket);
+      await h._dispatchWheelEvent({x: 50, y: 40, notchX: 0, notchY: 1, modifiers: 0, latency: 0}, ticket);
     }
     assert.equal(calls.length, STEPS.length);
     for (const call of calls) {

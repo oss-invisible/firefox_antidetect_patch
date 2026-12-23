@@ -90,6 +90,7 @@ function handler(code, {dropdownOpen, consumed}) {
   const page = {contains: () => true, browser: {}, inBrowser: (x, y) => ({x, y})};
   let chain = Promise.resolve();
   Object.assign(object, {
+    _awaitFirstPaint: async () => {},
     _ownEventIds: new Set(),
     _chromeHandledEvents: new Set(),
     _dragGestureWatcher: null,

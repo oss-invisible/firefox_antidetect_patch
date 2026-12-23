@@ -1083,10 +1083,14 @@ const Page = {
         // however late it is delivered. Offsets only: there is no clock shared with the client.
         stroke: t.Optional(t.String),
         at: t.Optional(t.Number),
-        deltaX: t.Number,
-        deltaY: t.Number,
-        deltaZ: t.Number,
+        // One notch of one axis: -1 or 1 on one, 0 on the other.
+        notchX: t.Number,
+        notchY: t.Number,
         modifiers: t.Number,
+      },
+      returns: {
+        // The CSS pixels the notch is worth in the box under the point; 0 when the page got no wheel.
+        pixels: t.Number,
       }
     },
     'insertText': {

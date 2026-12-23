@@ -11,11 +11,19 @@
 
 #include <stdint.h>
 
+#include <math.h>
+#include <stdlib.h>
+
+#include "Units.h"
 #include "mozilla/Attributes.h"
+#include "mozilla/dom/WheelEventBinding.h"
 #include "mozilla/MouseEvents.h"
 #include "mozilla/Services.h"
+#include "mozilla/dom/BrowserChild.h"
+#include "mozilla/dom/BrowsingContext.h"
 #include "nsCOMPtr.h"
 #include "nsIObserverService.h"
+#include "nsIWidget.h"
 #include "nsString.h"
 #include "nsXULAppAPI.h"
 
@@ -57,6 +65,7 @@ class MOZ_RAII StealthJugglerMouseAck final {
 
   // Does the ack, if the event still carries the id read in the constructor.
   ~StealthJugglerMouseAck() {
+    AckWheelPixels();
     if (!mJugglerEventId || !mGUIEvent->AsMouseEvent() ||
         mGUIEvent->AsMouseEvent()->mJugglerEventId != mJugglerEventId) {
       return;
@@ -117,6 +126,48 @@ class MOZ_RAII StealthJugglerMouseAck final {
   StealthJugglerMouseAck& operator=(const StealthJugglerMouseAck&) = delete;
 
  private:
+  // A wheel in lines is a notch of a mouse wheel, and the CSS pixels it is worth depend on the box under the point
+  // (its line height, and the system's speed on the root): the client asks for pixels, so the content process says
+  // "wheel 0 <pixels> <browser id>" (the observer is heard by every page of the process: the id says whose the
+  // notch is) and the parent answers the notch's command with them; the client counts the notches of its distance.
+  // EventStateManager put the line in mScrollAmount before this destructor runs; OverriddenDeltaY is what a page
+  // reads, the override included. The event is read, never the page's WheelEvent, whose delta mode checking a read
+  // would move. In lines a page reads delta * CSSPixel(mScrollAmount), rounded, which depends on neither zoom nor dpr
+  // (dom/events/WheelEvent.cpp:94-110).
+  void AckWheelPixels() const {
+    const WidgetWheelEvent* wheel = mGUIEvent->AsWheelEvent();
+    if (!wheel || wheel->mMessage != eWheel || XRE_IsParentProcess() ||
+        wheel->mDeltaMode != dom::WheelEvent_Binding::DOM_DELTA_LINE) {
+      return;
+    }
+    dom::BrowserChild* child =
+        wheel->mWidget ? wheel->mWidget->GetOwningBrowserChild() : nullptr;
+    dom::BrowsingContext* context =
+        child ? child->GetBrowsingContext() : nullptr;
+    if (!context) {
+      return;
+    }
+    const bool vertical = wheel->mDeltaY != 0;
+    const double lines =
+        vertical ? wheel->OverriddenDeltaY() : wheel->OverriddenDeltaX();
+    const double line = CSSPixel::FromAppUnits(vertical
+                                                   ? wheel->mScrollAmount.height
+                                                   : wheel->mScrollAmount.width)
+                            .Rounded()
+                            .value;
+    const int32_t pixels = int32_t(lround(fabs(lines * line)));
+    if (nsCOMPtr<nsIObserverService> os =
+            mozilla::services::GetObserverService()) {
+      nsAutoString info;
+      info.AppendLiteral("wheel 0 ");
+      info.AppendInt(pixels);
+      info.Append(u' ');
+      info.AppendInt(context->BrowserId());
+      os->NotifyObservers(nullptr, "juggler-mouse-event-hit-renderer",
+                          info.get());
+    }
+  }
+
   WidgetGUIEvent* const mGUIEvent;
   const uint32_t mJugglerEventId;
 };

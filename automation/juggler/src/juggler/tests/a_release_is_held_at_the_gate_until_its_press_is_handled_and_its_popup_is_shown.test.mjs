@@ -85,6 +85,7 @@ function handler(code) {
   // The activation of the page: one chain, in the order of the calls.
   let chain = Promise.resolve();
   Object.assign(object, {
+    _awaitFirstPaint: async () => {},
     _ownEventIds: new Set(),
     _chromeHandledEvents: new Set(),
     _dragGestureWatcher: null,

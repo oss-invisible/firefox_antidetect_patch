@@ -53,6 +53,7 @@ fingerprint/fonts/bundle
 fingerprint/fonts/font-list
 fingerprint/fonts/idwr
 fingerprint/fonts/metrics
+fingerprint/fonts/synthetic-bold
 fingerprint/geolocation/no-host-provider
 fingerprint/hardware/concurrency
 fingerprint/hardware/profile
@@ -75,6 +76,7 @@ fingerprint/locale-time/language
 fingerprint/locale-time/session-declaration
 fingerprint/locale-time/timezone
 fingerprint/locale-time/workers
+fingerprint/media/bundled-h264-aac
 fingerprint/media/decode-declaration
 fingerprint/media/enumeration
 fingerprint/media/presentation-times

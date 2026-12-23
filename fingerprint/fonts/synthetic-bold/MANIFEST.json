@@ -1,0 +1,88 @@
+{
+ "modified": [
+  "gfx/2d/ScaledFontFontconfig.cpp",
+  "gfx/2d/moz.build",
+  "gfx/thebes/gfxFT2FontBase.cpp",
+  "gfx/thebes/gfxFcPlatformFontList.cpp",
+  "gfx/thebes/moz.build"
+ ],
+ "added": {
+  "gfx/2d/StealthMultistrikeBold.h": "100644",
+  "gfx/thebes/StealthSyntheticBold.cpp": "100644",
+  "gfx/thebes/StealthSyntheticBold.h": "100644",
+  "gfx/thebes/StealthSyntheticBold.mozbuild": "100644"
+ },
+ "sha256": {
+  "gfx/2d/StealthMultistrikeBold.h": "0fb6b20e230436c4cca183af85beea004a2a528eca2e0945f7a4f7f4d4ae2fe3",
+  "gfx/thebes/StealthSyntheticBold.cpp": "12364795db023ba80d6ec979cbe11c51c6214b1bf2c8f99b400d257f75413585",
+  "gfx/thebes/StealthSyntheticBold.h": "19dfae3c6d80d17a86bc10a2ab812efe903a89055d00ca4bdf293d5937bec01b",
+  "gfx/thebes/StealthSyntheticBold.mozbuild": "78f1d5d5b89c595a057940f04335e329796a1dd148fdcae3571b2e98547d0578"
+ },
+ "inventory": [
+  {
+   "file": "gfx/2d/ScaledFontFontconfig.cpp",
+   "category": "spoof",
+   "feature": "font-synthetic-bold",
+   "prefs": [],
+   "added": 4,
+   "removed": 0,
+   "hunks": 3,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "ScaledFontFontconfig glyph drawing",
+   "notes": "Synthetic bold is decided and drawn as Windows retail does it."
+  },
+  {
+   "file": "gfx/2d/moz.build",
+   "category": "spoof",
+   "feature": "font-synthetic-bold",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "EXPORTS.mozilla.gfx",
+   "notes": "Synthetic bold is decided and drawn as Windows retail does it."
+  },
+  {
+   "file": "gfx/thebes/gfxFT2FontBase.cpp",
+   "category": "spoof",
+   "feature": "font-synthetic-bold",
+   "prefs": [],
+   "added": 2,
+   "removed": 0,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "GetFTGlyphExtents",
+   "notes": "Synthetic bold is decided and drawn as Windows retail does it."
+  },
+  {
+   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
+   "category": "spoof",
+   "feature": "font-synthetic-bold",
+   "prefs": [],
+   "added": 4,
+   "removed": 0,
+   "hunks": 3,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "face creation, synthetic bold decision",
+   "notes": "Synthetic bold is decided and drawn as Windows retail does it."
+  },
+  {
+   "file": "gfx/thebes/moz.build",
+   "category": "spoof",
+   "feature": "font-synthetic-bold",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "include lines",
+   "notes": "Synthetic bold is decided and drawn as Windows retail does it."
+  }
+ ]
+}

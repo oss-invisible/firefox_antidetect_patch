@@ -148,13 +148,16 @@ already_AddRefed<gfxFontEntry> gfxDWriteFontList::CreateStealthBundleFontEntry(
   if (NS_FAILED(gfxFontUtils::MakeUniqueUserFontName(uniqueName))) {
     return nullptr;
   }
-  // The constructor with a stream is the one that marks the entry as a data
-  // font (mIsDataUserFont), which the bundle's cmap publication needs. The
-  // stream is ours and lives in StealthBundleFontLoader's table, so the entry
+  // Of the constructors only this one takes a file of our own. The stream is
+  // ours and lives in StealthBundleFontLoader's table, so the entry
   // is given none: every use of mFontFileStream in Mozilla's file is null-safe.
   RefPtr entry = MakeRefPtr<gfxDWriteFontEntry>(
       uniqueName, fontFile, static_cast<gfxDWriteFontFileStream*>(nullptr),
       aFace->mWeight, aFace->mWidth, aFace->mStyle);
+  // A face of the bundle is an installed font, as it is for retail on Windows:
+  // the constructor's "data font" mark would give it what a web font gets
+  // (multi-strike synthetic bold, no fake metrics for Arial Black).
+  entry->mIsDataUserFont = false;
   entry->mBundleFaceIndex = aFace->mIndex;
   // The path must be declared together with the bytes: it is the same function
   // that resolves the blob above, so it is not a second source. If it is

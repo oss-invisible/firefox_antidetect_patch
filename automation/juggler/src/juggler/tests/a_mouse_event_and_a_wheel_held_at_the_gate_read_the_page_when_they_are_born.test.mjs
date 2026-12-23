@@ -80,6 +80,8 @@ function handler(code, {strict = false} = {}) {
     },
     jugglerSendWheelEvent: (...args) => {
       world.wheel.push({x: args[1], y: args[2], generation: world.generation});
+      // The content says what the notch is worth (a notch of a stroke is not waited for), then the delivery is called.
+      world.h._wheelNotchWaiters?.shift()?.(102);
       args[11]();
       return false;
     },
@@ -103,6 +105,7 @@ function handler(code, {strict = false} = {}) {
   let chain = Promise.resolve();
   const gate = new StrokeBirth({now: () => world.clock.t, sleep: () => new Promise(resolve => world.sleepers.push(resolve))});
   Object.assign(object, {
+    _awaitFirstPaint: async () => {},
     _ownEventIds: new Set(),
     _chromeHandledEvents: new Set(),
     _dragGestureWatcher: null,
@@ -150,7 +153,7 @@ function handler(code, {strict = false} = {}) {
     type, x: 10, y: 20, button: 0, clickCount: 1, modifiers: 0, buttons: type === 'mouseup' ? 0 : 1, stroke, at, latency: 0,
   }).then(() => null, error => error.message);
   world.wheelCommand = (at, stroke = 'w1') => object['Page.dispatchWheelEvent']({
-    x: 10, y: 20, button: 0, deltaX: 0, deltaY: 120, deltaZ: 0, modifiers: 0, stroke, at, latency: 0,
+    x: 10, y: 20, button: 0, notchX: 0, notchY: 1, modifiers: 0, stroke, at, latency: 0,
   }).then(() => null, error => error.message);
   return world;
 }

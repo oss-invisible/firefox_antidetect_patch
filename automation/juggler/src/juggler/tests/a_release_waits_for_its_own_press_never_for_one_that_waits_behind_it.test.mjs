@@ -83,6 +83,7 @@ function handler(code, {pagePixels} = {}) {
   // The page's own gate, on the test's clock: an event that is early sleeps until the test moves the clock.
   const gate = new StrokeBirth({now: () => clock.t, sleep: () => new Promise(resolve => { sleepers.push(resolve); })});
   Object.assign(object, {
+    _awaitFirstPaint: async () => {},
     _ownEventIds: new Set(),
     _chromeHandledEvents: new Set(),
     _dragGestureWatcher: null,

@@ -277,7 +277,7 @@ TEST_F(StealthFcBundleFonts, TheFontOfAFileOfTheBundleIsMadeFromThatFile)
 // The other question, apart from the file: a collection (.ttc) holds several
 // faces, and the descriptor of one is the path and the index of that face. The
 // parent has to make the face it was told (Cambria Math is index 1 of
-// cambria6_99.ttc, not Cambria), or WebRender draws another face of the file.
+// cambria.ttc, not Cambria), or WebRender draws another face of the file.
 TEST_F(StealthFcBundleFonts, EachFaceOfACollectionIsMadeWithItsOwnIndex)
 {
   using mozilla::gfx::UnscaledFontFontconfig;
@@ -324,7 +324,7 @@ TEST_F(StealthFcBundleFonts, EachFaceOfACollectionIsMadeWithItsOwnIndex)
                           f.mFile.get(), f.mIndex, fc->GetIndex());
     }
   }
-  // The bundle has collections (cambria6_99.ttc, msgothic5_32.ttc, ...): none
+  // The bundle has collections (cambria.ttc, msgothic.ttc, ...): none
   // would make the loop above prove nothing.
   ASSERT_GT(collectionFaces, 0u);
   EXPECT_EQ(0u, wrong) << wrong << " of " << collectionFaces
@@ -476,7 +476,7 @@ void MakeEveryBundledEntry(nsTArray<BundledEntry>& aOut, nsCString& aWhy) {
 // mapping), and the question "is there this table" gets the same answer. A
 // zero-length directory entry is the one place the two differ (the old path
 // answered a blob of length 0, FreeType's size test says "no table"), and the
-// bundle has one (monbaiti5_54.ttf, fpgm): an empty table is an absent one for
+// bundle has one (monbaiti.ttf, fpgm): an empty table is an absent one for
 // every reader (FreeType reads the hinting tables from its own stream; no
 // Gecko code asks for fpgm), so the two answers are the same table.
 TEST_F(StealthFcBundleFonts, EveryFaceAnswersTheTablesTheOldPathAnswered)
@@ -693,7 +693,7 @@ TEST(StealthBundleFTFace, TheFaceSurvivesTheCallerDroppingItsBlob)
   nsCString tried;
   // The test's own reference: the count it reads is the face's share on top.
   RefPtr<StealthBundleFontList::FileBlob> watch = BlobOfConsolas(tried);
-  ASSERT_TRUE(watch) << "the bundled consola7_00.ttf could not be read;"
+  ASSERT_TRUE(watch) << "the bundled consola.ttf could not be read;"
                      << " looked at:" << tried.get();
   const int32_t before = RefCountOf(watch);
   RefPtr<SharedFTFace> face;
@@ -701,12 +701,12 @@ TEST(StealthBundleFTFace, TheFaceSurvivesTheCallerDroppingItsBlob)
     RefPtr<StealthBundleFontList::FileBlob> blob = watch;
     EXPECT_EQ(before + 1, RefCountOf(watch));
     face =
-        StealthCreateBundleSharedFTFace(blob, "/bundle/consola7_00.ttf"_ns, 0);
+        StealthCreateBundleSharedFTFace(blob, "/bundle/consola.ttf"_ns, 0);
     ASSERT_TRUE(face);
     // The face took exactly one reference of its own.
     EXPECT_EQ(before + 2, RefCountOf(watch));
     EXPECT_EQ(nullptr, face->GetFontData().get());
-    EXPECT_STREQ("/bundle/consola7_00.ttf", face->GetFilename());
+    EXPECT_STREQ("/bundle/consola.ttf", face->GetFilename());
     EXPECT_EQ(0, face->GetFaceIndex());
     // The face's stream reads the blob's own bytes.
     EXPECT_EQ(static_cast<const void*>(blob->Data()),

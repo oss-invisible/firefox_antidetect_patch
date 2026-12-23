@@ -20,7 +20,12 @@
 
 #include "gtest/gtest.h"
 
+#include "SharedFontList-impl.h"
 #include "StealthFontListHooks.h"
+#include "gfxFont.h"
+#include "gfxFontEntry.h"
+#include "gfxPlatform.h"
+#include "gfxPlatformFontList.h"
 #include "nsString.h"
 #include "nsTArray.h"
 
@@ -49,6 +54,43 @@ TEST(StealthFontListHooks, FontFace5)
   EXPECT_FALSE(StealthWithFontFace5(&face, false));
   // A host without the face: the settings are not applied.
   EXPECT_FALSE(StealthWithFontFace5(static_cast<int*>(nullptr), true));
+}
+
+// A face of the bundle is a font installed on the machine, as for retail on
+// Windows: not the data font of an @font-face rule, whatever bytes it is made
+// from. Its variations are still found.
+TEST(StealthFontListHooks, ABundleFaceIsAnInstalledFont)
+{
+  gfxPlatform::GetPlatform();
+  gfxPlatformFontList* list = gfxPlatformFontList::PlatformFontList();
+  ASSERT_TRUE(list);
+  auto entryOf = [list](const nsCString& aName) -> gfxFontEntry* {
+    // FindAndAddFamilies is the public lookup (and takes the lock itself);
+    // FindFamily is protected.
+    nsTArray<FamilyAndGeneric> families;
+    if (!list->FindAndAddFamilies(
+            nullptr, mozilla::StyleGenericFontFamily::None, aName, &families,
+            gfxPlatformFontList::FindFamiliesFlags(0))) {
+      return nullptr;
+    }
+    FontFamily family = families[0].mFamily;
+    if (!family.mShared) {
+      return nullptr;
+    }
+    gfxFontStyle style;
+    mozilla::fontlist::Face* face =
+        family.mShared->FindFaceForStyle(list->SharedFontList(), style);
+    return face ? list->GetOrCreateFontEntry(face, family.mShared) : nullptr;
+  };
+
+  gfxFontEntry* plain = entryOf("Consolas"_ns);
+  ASSERT_TRUE(plain);
+  EXPECT_FALSE(plain->IsUserFont());
+
+  gfxFontEntry* variable = entryOf("Bahnschrift"_ns);
+  ASSERT_TRUE(variable);
+  EXPECT_FALSE(variable->IsUserFont());
+  EXPECT_TRUE(variable->HasVariations());
 }
 
 TEST(StealthFontListHooks, NoFontsFound)

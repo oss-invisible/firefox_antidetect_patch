@@ -207,6 +207,7 @@ export class PageAgent {
       browserChannel.register('page', {
         // Answered at once, with nothing: the answer leaves after what this end had queued (PageHandler._confirmCut, _holdLoadBehindBarrier).
         barrier: () => undefined,
+        firstPaint: this._firstPaint.bind(this),
         adoptNode: this._adoptNode.bind(this),
         describeNode: this._describeNode.bind(this),
         frameBoxTransform: this._frameBoxTransform.bind(this),
@@ -569,6 +570,32 @@ export class PageAgent {
       this._framesChannel.dispose();
       helper.removeListeners(this._eventListeners);
     }
+  }
+
+  // Answers 'painted' once the document of the page is no longer painting-suppressed, which is when the parent drops
+  // the paint of the previous one: DidUnsuppressPainting left this process before this answer does.
+  async _firstPaint() {
+    const win = this._frameTree.mainFrame().domWindow();
+    const utils = win.windowUtils;
+    if (!utils.paintingSuppressed)
+      return 'painted';
+    if (win.document.readyState !== 'complete' || win.document.hidden)
+      return 'unpainted';
+    const target = win.docShell.chromeEventHandler;
+    return await new Promise(resolve => {
+      const end = answer => {
+        target.removeEventListener('MozAfterPaint', onPaint);
+        win.removeEventListener('pagehide', onHide);
+        resolve(answer);
+      };
+      const onPaint = () => {
+        if (!utils.paintingSuppressed)
+          end('painted');
+      };
+      const onHide = () => end('unpainted');
+      target.addEventListener('MozAfterPaint', onPaint);
+      win.addEventListener('pagehide', onHide);
+    });
   }
 
   async _adoptNode({frameId, objectId, executionContextId}) {

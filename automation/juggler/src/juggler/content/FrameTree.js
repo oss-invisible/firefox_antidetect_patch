@@ -134,11 +134,15 @@ export class FrameTree {
         this.frameForBrowsingContext(browsingContext)?.setDeclaredLocale(tag);
       }, 'stealth-declared-language'),
       helper.addObserver((subject, topic, eventInfo) => {
-        const [type, jugglerEventId] = eventInfo.split(' ');
+        // A wheel notch says two words more: the CSS pixels it is worth and the browser it went to
+        // (StealthJugglerAck.h). The observer is the process's: another page's notch is not this page's.
+        const [type, jugglerEventId, pixels, browserId] = eventInfo.split(' ');
+        if (type === 'wheel' && +browserId !== this._rootBrowsingContext.browserId)
+          return;
         const id = +(jugglerEventId ?? '0');
         // The renderer's ack, restored with [B217]. The parent reads it, from every root of the page
         // (PageHandler._onPageInputEvent), and waits on the largest id acked.
-        this.emit(FrameTree.Events.InputEvent, { type, jugglerEventId: id });
+        this.emit(FrameTree.Events.InputEvent, type === 'wheel' ? { type, jugglerEventId: id, pixels: +pixels } : { type, jugglerEventId: id });
       }, 'juggler-mouse-event-hit-renderer'),
       helper.addProgressListener(webProgress, this, flags),
     ];
