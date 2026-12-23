@@ -146,6 +146,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthDWriteVerticalRule",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
   "suite": "StealthDebugger",
   "windows_only": false,
   "linux_only": false

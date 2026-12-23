@@ -93,6 +93,27 @@ def test_a_deleted_file_still_names_the_directory_that_exists():
     assert o.touched_dirs(["gfx/gone/Old.cpp"], {"gfx"}.__contains__) == (["gfx"], [])
 
 
+# ── our sources with no object ──────────────────────────────────────────────────────────────
+
+def test_our_sources_with_no_object_are_listed_with_the_unified_file_that_holds_them():
+    with tempfile.TemporaryDirectory() as tmp:
+        objdir = Path(tmp)
+        write(objdir / "a/Alone.obj")
+        write(objdir / "a/Unified_cpp_a0.cpp", '#include "../../../a/Made.cpp"\n')
+        write(objdir / "a/Unified_cpp_a0.o")
+        write(objdir / "a/Unified_cpp_a1.cpp", '#include "../../../a/Broken.cpp"\n#include "/build/src/a/sub/Deep.cpp"\n')
+        ours = ["a/Alone.cpp", "a/Made.cpp", "a/Broken.cpp", "a/sub/Deep.cpp", "a/WinOnly.cpp", "a/Header.h", "b/x.py"]
+        assert o.missing_objects(objdir, ours) == [("a/Broken.cpp", "a/Unified_cpp_a1.cpp"), ("a/WinOnly.cpp", ""),
+                                                   ("a/sub/Deep.cpp", "a/Unified_cpp_a1.cpp")]
+
+
+def test_the_list_is_at_the_end_of_the_summary_and_is_not_the_verdict():
+    code, text, _, _ = run_step()
+    assert code == 0 and text.startswith("✅")
+    assert text.rstrip().endswith("our sources with no object (1):\n\n- `dom/base/test/gtest/TestStealthA.cpp`: "
+                                  "no object, and no unified file of this build lists it")
+
+
 # ── 3. mach stops at the first directory that fails ─────────────────────────────────────────
 
 class FakeMach:
@@ -273,6 +294,78 @@ def test_a_whole_candidate_never_loses_the_leg_to_this_step_and_the_compile_only
 
 def test_annotations_are_warnings_when_the_step_does_not_fail():
     assert o.annotations([("a.cpp", 2, "bad")], "warning") == ["::warning file=a.cpp,line=2::bad"]
+
+
+# ── the missing *Inlines.h include ──────────────────────────────────────────────────────────
+
+# The lines of candidate 51237677265: green in both legs' compiles, then the Windows link failed.
+UNDEFINED_INLINE = [
+    " 0:40.91 W %s/dom/base/nsINode.h(1502,33): warning: inline function 'nsINode::GetFlattenedTreeParentElement' is not defined [-Wundefined-inline]" % ROOT,
+    " 0:40.91 W  1502 |   inline mozilla::dom::Element* GetFlattenedTreeParentElement() const;",
+    " 0:40.91 W       |                                 ^",
+    " 0:40.91 W %s/juggler/scroll/nsJugglerScroll.cpp(31,67): note: used here" % ROOT,
+    " 1:12.17 W warning: dom/base/nsINode.h:1502:33 [-Wundefined-inline] inline function 'nsINode::GetFlattenedTreeParentElement' is not defined",
+]
+
+
+def _says_the_missing_include(text: str):
+    assert "dom/base/nsINode.h" in text and "nsINode::GetFlattenedTreeParentElement" in text
+    assert "missing *Inlines.h include" in text
+
+
+def test_an_undefined_inline_warning_fails_the_compile_only_step():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        make_tree(root, True)
+        old = (Path.cwd(), phase.EVENTS, phase.LOGS, os.environ.pop("GITHUB_STEP_SUMMARY", None))
+        os.chdir(root)
+        phase.EVENTS, phase.LOGS = root / "events.jsonl", root / "logs"
+        os.environ["GITHUB_STEP_SUMMARY"] = str(root / "summary.md")
+        try:
+            code = o.main(["--strict"], mach=lambda args, log: (0, list(UNDEFINED_INLINE) if args[0] == "-C" else []))
+            text = (root / "summary.md").read_text(encoding="utf-8")
+        finally:
+            os.chdir(old[0])
+            phase.EVENTS, phase.LOGS = old[1], old[2]
+            os.environ.pop("GITHUB_STEP_SUMMARY", None)
+            if old[3] is not None:
+                os.environ["GITHUB_STEP_SUMMARY"] = old[3]
+    assert code == 1 and "1 errors in 1 files" in text
+    _says_the_missing_include(text)
+
+
+def _build_phase(printed: list, objects_log: list = ()) -> tuple:
+    """(exit code, summary) of the Build step's phase on a command that succeeds and prints these lines."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        old = (phase.EVENTS, phase.LOGS, os.environ.get("GITHUB_STEP_SUMMARY"))
+        phase.EVENTS, phase.LOGS = root / "events.jsonl", root / "logs"
+        os.environ["GITHUB_STEP_SUMMARY"] = str(root / "summary.md")
+        if objects_log:
+            write(root / "logs" / "objects.log", "\n".join(objects_log) + "\n")
+        try:
+            code = phase.run("build", [sys.executable, "-c", "print(%r)" % "\n".join(printed)])
+            text = (root / "summary.md").read_text(encoding="utf-8")
+        finally:
+            phase.EVENTS, phase.LOGS = old[0], old[1]
+            os.environ.pop("GITHUB_STEP_SUMMARY", None)
+            if old[2] is not None:
+                os.environ["GITHUB_STEP_SUMMARY"] = old[2]
+    return code, text
+
+
+def test_an_undefined_inline_warning_fails_the_build_that_succeeds():
+    code, text = _build_phase(UNDEFINED_INLINE)
+    assert code == 1
+    _says_the_missing_include(text)
+    assert _build_phase([" 0:45.12 W a/B.cpp:1:1: warning: unused variable 'x' [-Wunused-variable]"])[0] == 0
+
+
+def test_an_undefined_inline_warning_of_the_objects_step_fails_the_build():
+    """In a whole candidate the objects step compiles the file, so the build does not print the warning again."""
+    code, text = _build_phase(["compiled"], objects_log=UNDEFINED_INLINE)
+    assert code == 1
+    _says_the_missing_include(text)
 
 
 # ── 5. the gtest filter and the platforms ───────────────────────────────────────────────────

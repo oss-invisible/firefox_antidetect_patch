@@ -25,6 +25,7 @@
 
 #include "FontData.h"
 #include "StealthDesignFontAccess.h"
+#include "StealthDesignMetrics.h"
 #include "StealthHBFace.h"
 #include "TestStealthBundledConsolas.h"
 #include "gfxFT2FontBase.h"
@@ -367,4 +368,53 @@ TEST(StealthGlyphCoverage, A8MaskIsOnTheLadder)
   }
   EXPECT_EQ(0, mask[0]);
   EXPECT_EQ(255, mask[255]);
+}
+
+// The web font a page can build with three different sets of vertical metrics
+// (hhea 700/-100/30, sTypo 600/-300/90, usWin 900/400): DirectWrite takes the
+// win pair, and the typo trio only when the font asks for it (bit 7).
+TEST(StealthDWriteVerticalRule, WinPairUnlessTheFontAsksForTypoMetrics)
+{
+  TT_OS2 os2 = {};
+  os2.sTypoAscender = 600;
+  os2.sTypoDescender = -300;
+  os2.sTypoLineGap = 90;
+  os2.usWinAscent = 900;
+  os2.usWinDescent = 400;
+  TT_HoriHeader hhea = {};
+  hhea.Ascender = 700;
+  hhea.Descender = -100;
+  hhea.Line_Gap = 30;
+  int32_t ascent = 0, descent = 0, lineGap = 0;
+  ASSERT_TRUE(mozilla::gfx::StealthDWriteVerticalUnits(os2, &hhea, ascent,
+                                                       descent, lineGap));
+  EXPECT_EQ(900, ascent);
+  EXPECT_EQ(400, descent);
+  EXPECT_EQ(0, lineGap);
+  os2.fsSelection = 1 << 7;
+  ASSERT_TRUE(mozilla::gfx::StealthDWriteVerticalUnits(os2, &hhea, ascent,
+                                                       descent, lineGap));
+  EXPECT_EQ(600, ascent);
+  EXPECT_EQ(300, descent);
+  EXPECT_EQ(90, lineGap);
+}
+
+// The hhea line gap keeps only what the win pair does not already add over the
+// hhea pair: 500 - ((900 + 250) - (700 + 200)) = 250.
+TEST(StealthDWriteVerticalRule, TheLineGapIsAbsorbedByTheWinPair)
+{
+  TT_OS2 os2 = {};
+  os2.usWinAscent = 900;
+  os2.usWinDescent = 250;
+  TT_HoriHeader hhea = {};
+  hhea.Ascender = 700;
+  hhea.Descender = -200;
+  hhea.Line_Gap = 500;
+  int32_t ascent = 0, descent = 0, lineGap = 0;
+  ASSERT_TRUE(mozilla::gfx::StealthDWriteVerticalUnits(os2, &hhea, ascent,
+                                                       descent, lineGap));
+  EXPECT_EQ(250, lineGap);
+  os2 = {};
+  EXPECT_FALSE(mozilla::gfx::StealthDWriteVerticalUnits(os2, &hhea, ascent,
+                                                        descent, lineGap));
 }

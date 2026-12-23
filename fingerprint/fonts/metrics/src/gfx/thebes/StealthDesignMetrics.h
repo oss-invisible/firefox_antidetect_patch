@@ -8,8 +8,15 @@
 // Design-space glyph advance, ink box and average character width for the
 // FreeType backend. Included only by gfxFT2FontBase.cpp (Linux and Android).
 
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
+
+#include <algorithm>
+
+#include <ft2build.h>
+#include FT_TRUETYPE_TABLES_H
+
 
 #include "StealthDeclarationGate.h"
 #include "StealthDesignFontAccess.h"
@@ -232,6 +239,51 @@ inline gfxFloat StealthDWriteCharAdvance(gfxFT2FontBase& aFont,
 }
 
 /**
+ * The x-height and cap-height of a font in font units, as DirectWrite puts them
+ * in DWRITE_FONT_METRICS: the OS/2 sxHeight and sCapHeight (version 2 and
+ * later) when above 0; otherwise the top of the 'x' and 'H' outlines; with no
+ * such glyph, half the em and seven tenths of it, both truncated. Measured on
+ * retail Firefox with web fonts that lack the fields, the glyphs or both, at
+ * 1000, 1001 and 2048 units per em. Stock FreeType takes the ascent for a
+ * missing cap-height and hinted bounds for the glyphs.
+ */
+inline void StealthDWriteXAndCapUnits(gfxFT2FontBase& aFont, uint16_t aUpem,
+                                      int32_t& aXHeight, int32_t& aCapHeight) {
+  aXHeight = 0;
+  aCapHeight = 0;
+  if (FT_Face face = aFont.LockFTFace()) {
+    const auto* os2 =
+        static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(face, FT_SFNT_OS2));
+    if (os2 && os2->version != 0xFFFF && os2->version >= 2) {
+      aXHeight = os2->sxHeight;
+      aCapHeight = os2->sCapHeight;
+    }
+    aFont.UnlockFTFace();
+  }
+  gfxHarfBuzzShaper* shaper = aFont.GetHarfBuzzShaper();
+  const auto top = [shaper](uint32_t aChar) -> int32_t {
+    const hb_codepoint_t gid = shaper ? shaper->GetNominalGlyph(aChar) : 0;
+    int32_t xb = 0, yb = 0, w = 0, h = 0;
+    return gid && StealthDesignFontAccess::GlyphExtents(*shaper, uint16_t(gid),
+                                                        xb, yb, w, h)
+               ? yb
+               : 0;
+  };
+  if (aXHeight <= 0) {
+    aXHeight = top('x');
+  }
+  if (aXHeight <= 0) {
+    aXHeight = aUpem / 2;
+  }
+  if (aCapHeight <= 0) {
+    aCapHeight = top('H');
+  }
+  if (aCapHeight <= 0) {
+    aCapHeight = aUpem * 7 / 10;
+  }
+}
+
+/**
  * The average character width the way gfxDWriteFont::ComputeMetrics sets it.
  *
  * Called from gfxFT2FontBase::InitExtraMetrics after Mozilla's own value is
@@ -253,10 +305,8 @@ inline gfxFloat StealthDWriteCharAdvance(gfxFT2FontBase& aFont,
  *    x86-64 and arm64 give the same bits.
  * 2. Below 1 (no OS/2, or not in design space): the 'x' advance
  *    (StealthDWriteCharAdvance).
- * 3. Still below 1: the font's x-height times the factor. DirectWrite's
- *    x-height is the OS/2 sxHeight (version 2 and later); for an older table
- *    this takes the top of the 'x' outline, and with neither it is 0, so the
- *    width is 0 as on Windows. Step 3 is read from the code, not measured.
+ * 3. Still below 1: the font's x-height (StealthDWriteXAndCapUnits) times the
+ *    factor. Step 3 is read from the code, not measured.
  *
  * Not mirrored: the CJK bitmap-strike case, where Windows rounds the size and
  * leaves design space (gfxDWriteFontEntry::HasBitmapStrikeForSize).
@@ -290,22 +340,113 @@ inline void StealthDWriteAveCharWidth(gfxFT2FontBase& aFont,
     ave = StealthDWriteCharAdvance(aFont, 'x', conv, subpixel);
   }
   if (ave < 1) {
-    int32_t xHeight = 0;
-    if (os2 && os2Len >= offsetof(OS2Table, sxHeight) + sizeof(int16_t) &&
-        uint16_t(os2->version) >= 2) {
-      xHeight = int16_t(os2->sxHeight);
-    }
-    gfxHarfBuzzShaper* shaper = aFont.GetHarfBuzzShaper();
-    const hb_codepoint_t gid = shaper ? shaper->GetNominalGlyph('x') : 0;
-    int32_t xb = 0, yb = 0, w = 0, h = 0;
-    if (xHeight <= 0 && gid &&
-        StealthDesignFontAccess::GlyphExtents(*shaper, uint16_t(gid), xb, yb, w,
-                                              h)) {
-      xHeight = yb;
-    }
-    ave = xHeight > 0 ? gfxFloat(uint16_t(xHeight) * conv) : 0.0;
+    int32_t xHeight = 0, capHeight = 0;
+    StealthDWriteXAndCapUnits(aFont, upem, xHeight, capHeight);
+    ave = gfxFloat(uint16_t(xHeight) * conv);
   }
   aMetrics.aveCharWidth = ave;
+}
+
+/**
+ * The ascent, descent and line gap of an sfnt, in font units (descent positive,
+ * below the baseline), as DirectWrite puts them in DWRITE_FONT_METRICS:
+ * - OS/2 fsSelection USE_TYPO_METRICS (bit 7) set, whatever the table version:
+ *   sTypoAscender, -sTypoDescender, sTypoLineGap;
+ * - otherwise usWinAscent and usWinDescent, with the hhea line gap less what
+ *   the win pair already adds over the hhea pair, never below 0.
+ * The same rule gen_bundle_font_manifest.py applies to the bundled faces;
+ * measured on retail Firefox with web fonts whose three sets differ. False when
+ * the win pair is empty and the bit is clear: the caller keeps its values.
+ */
+inline bool StealthDWriteVerticalUnits(const TT_OS2& aOS2,
+                                       const TT_HoriHeader* aHhea,
+                                       int32_t& aAscent, int32_t& aDescent,
+                                       int32_t& aLineGap) {
+  constexpr uint16_t kUseTypoMetrics = 1 << 7;
+  if (aOS2.fsSelection & kUseTypoMetrics) {
+    aAscent = aOS2.sTypoAscender;
+    aDescent = -aOS2.sTypoDescender;
+    aLineGap = aOS2.sTypoLineGap;
+    return true;
+  }
+  aAscent = aOS2.usWinAscent;
+  aDescent = aOS2.usWinDescent;
+  aLineGap = 0;
+  if (aHhea) {
+    const int32_t added =
+        aAscent + aDescent - (aHhea->Ascender - aHhea->Descender);
+    aLineGap = std::max(0, int32_t(aHhea->Line_Gap) - added);
+  }
+  return aAscent + aDescent > 0;
+}
+
+/**
+ * The vertical metrics of a font, and its widest advance, the way
+ * gfxDWriteFont::ComputeMetrics sets them: x-height and cap-height
+ * (StealthDWriteXAndCapUnits), ascent, descent, em box and leading.
+ *
+ * Called from gfxFT2FontBase::InitExtraMetrics when Mozilla's own values are
+ * final, before SanitizeMetrics. With the engine on it replaces them; with the
+ * engine off it does nothing, and for a face with no OS/2 table it sets the
+ * x-height and cap-height only.
+ *
+ * Why. FreeType's ascender and descender are the hhea ones, DirectWrite's are
+ * not (StealthDWriteVerticalUnits), so a web font whose tables differ gave a
+ * page another fontBoundingBox, em box, baseline and normal line height on
+ * Linux than on Windows. The tables are read through FreeType, which has
+ * applied a variable font's MVAR deltas to them.
+ *
+ * The widest advance is hhea's advanceWidthMax scaled and not rounded, with or
+ * without an OS/2 table; FreeType rounds it to a whole pixel, and the width of
+ * a text control changes where that rounding crosses its average advance.
+ */
+inline void StealthDWriteVerticalMetrics(gfxFT2FontBase& aFont,
+                                         gfxFont::Metrics& aMetrics) {
+  const gfxFloat size = aFont.GetAdjustedSize();
+  if (!StealthEngineActive() || !(size > 0.0)) {
+    return;
+  }
+  const uint16_t upem = aFont.GetFontEntry()->UnitsPerEm();
+  if (!upem || upem == gfxFontEntry::kInvalidUPEM) {
+    return;
+  }
+  // mFUnitsConvFactor = float(mAdjustedSize / fontMetrics.designUnitsPerEm).
+  const float conv = float(size / upem);
+  int32_t xHeight = 0, capHeight = 0;
+  StealthDWriteXAndCapUnits(aFont, upem, xHeight, capHeight);
+  aMetrics.xHeight = uint16_t(xHeight) * conv;
+  aMetrics.capHeight = uint16_t(capHeight) * conv;
+  int32_t ascent = 0, descent = 0, lineGap = 0;
+  FT_Face face = aFont.LockFTFace();
+  if (!face) {
+    return;
+  }
+  const auto* os2 =
+      static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(face, FT_SFNT_OS2));
+  const auto* hhea =
+      static_cast<const TT_HoriHeader*>(FT_Get_Sfnt_Table(face, FT_SFNT_HHEA));
+  const bool read =
+      os2 && StealthDWriteVerticalUnits(*os2, hhea, ascent, descent, lineGap);
+  const int32_t widest = hhea ? hhea->Advance_Width_Max : -1;
+  aFont.UnlockFTFace();
+  if (widest >= 0) {
+    aMetrics.maxAdvance = widest * conv;
+  }
+  if (!read) {
+    return;
+  }
+  aMetrics.maxAscent = round(ascent * conv);
+  aMetrics.maxDescent = round(descent * conv);
+  aMetrics.maxHeight = aMetrics.maxAscent + aMetrics.maxDescent;
+  aMetrics.emHeight = size;
+  aMetrics.emAscent =
+      aMetrics.maxHeight > 0.0
+          ? aMetrics.emHeight * aMetrics.maxAscent / aMetrics.maxHeight
+          : aMetrics.emHeight;
+  aMetrics.emDescent = aMetrics.emHeight - aMetrics.emAscent;
+  aMetrics.internalLeading =
+      std::max(aMetrics.maxHeight - aMetrics.emHeight, 0.0);
+  aMetrics.externalLeading = ceil(lineGap * conv);
 }
 
 }  // namespace gfx
