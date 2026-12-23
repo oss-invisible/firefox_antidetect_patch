@@ -12,7 +12,7 @@
  "sha256": {
   "dom/media/StealthAudioContextValues.h": "5876bc4e745c9fe493bf1842645206f882f4675625e778d9365c15e4120142be",
   "dom/media/gtest/TestStealthAudioContextValues.cpp": "f8717cdcda0354d9ca3ff28b279025da9b99c3e762da591b208d1a0f1f59a90a",
-  "dom/media/gtest/TestStealthAudioOutputLatency.cpp": "85dbfb4f91ee2c73bb884374ccb813684eb011f8252c30f5246ed64b359b7bbb"
+  "dom/media/gtest/TestStealthAudioOutputLatency.cpp": "545e6c4d7e8466212c85bc5f69ba80f1956bca5c7a21eb41e7453cc70e2712a1"
  },
  "inventory": [
   {

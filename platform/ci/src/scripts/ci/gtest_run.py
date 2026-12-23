@@ -19,6 +19,10 @@ dies on a signal are the result, not a red job. The job is red only when the run
 a named suite that is not there, or a suite that left no report (a process killed before it could write one).
 
 On Windows firefox.exe is the launcher: --wait-for-browser, as the green candidate ran it.
+A suite has SUITE_TIMEOUT seconds. One that has not ended by then is red, the line says whether its report was already written (then it is the
+exit that hangs) or not, and the suites after it still run: on Linux its process gets SIGABRT, so that its core gives the stacks below; on
+Windows its process tree is ended by id (the child is the launcher). A hang is never excused by a known defect.
+Every line leaves at once: a job that its own time limit ends keeps what was said.
 A suite whose process dies on a signal says which, and with --cores (Linux, where the job
 points the kernel's core_pattern there) its core is read with gdb: every thread's
 backtrace goes into the log and into --reports as <suite>.backtrace.txt, and the core is
@@ -69,6 +73,31 @@ LOGGED = {"StealthSessionUdpProxy": "sync,SOCKS-UDP:5,nsHostResolver:5"}
 # for a process at that version (StealthDeclarationGate.cpp), so the suite gets the same declaration.
 WINDOWS_VERSION_DECLARED = {"STEALTHFOX_WINDOWS_VERSION": "10.0.26200.9711"}
 ENVIRONMENT_OF = {"StealthWindowsVersion": WINDOWS_VERSION_DECLARED, "StealthWindowGeometry": WINDOWS_VERSION_DECLARED}
+
+# The longest a suite may take. The longest measured is StealthConnectTarget, 60 s. Without a limit a suite that writes its report and never
+# exits holds the job until the job's own limit (gtest-win 45 minutes, gtest-linux 180) and every suite after it does not run.
+SUITE_TIMEOUT = 300
+#: After SIGABRT: the time a core of this size has to be written before the process is killed.
+ABORT_GRACE = 120
+
+
+def say(line: str) -> None:
+    """One line of this script, out at once: stdout is a pipe on a runner, and what a killed job had buffered is lost."""
+    print(line, flush=True)
+
+
+def end_hung(child, windows: bool) -> int:
+    """Ends a suite that passed its limit and returns its status."""
+    if windows:  # the child is the launcher: the browser it waits for goes with it
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(child.pid)], capture_output=True, check=False)
+        return child.wait()
+    child.send_signal(signal.SIGABRT)
+    try:
+        return child.wait(timeout=ABORT_GRACE)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        return child.wait()
+
 
 def suites_module():
     """scripts/ci/gtest_suites.py (the reader of tools/gtest-suites.json), loaded by path from beside this file: the series' judge loads this file by path
@@ -230,7 +259,7 @@ def judge_crash(judge, suite: str, crash: dict, complete: bool, out) -> bool:
     return not red
 
 
-def run(root: Path, gtest_filter: str, reports=None, out=print, cores=None, debugger="gdb", judge=None, red_is_data=False, gtest_suites=None, parser=None) -> int:
+def run(root: Path, gtest_filter: str, reports=None, out=say, cores=None, debugger="gdb", judge=None, red_is_data=False, gtest_suites=None, parser=None) -> int:
     """`gtest_suites` is the records of the series' tools/gtest-suites.json; without them the run is red, it never guesses which suites a platform has. `parser` is the core's
     crash-record parser (`known_defects.import_crash_record`); a crash is red, with the reason, when none was given."""
     if not gtest_filter:
@@ -267,11 +296,19 @@ def run(root: Path, gtest_filter: str, reports=None, out=print, cores=None, debu
             before = cores_before(Path(cores)) if cores and not windows else set()
             child = subprocess.Popen(args, cwd=cwd, env=one,
                                      preexec_fn=unlimited_core if cores and not windows else None)
-            status = child.wait()
+            hung = False
+            try:
+                status = child.wait(timeout=SUITE_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                hung = True
+                written = read_report(Path(one["GTEST_OUTPUT"][5:])) is not None
+                out("%s: did not end in %d s (%s)" % (suite, SUITE_TIMEOUT, "its report is written: the exit hangs" if written else
+                                                      "no report: it had not finished its tests"))
+                status = end_hung(child, windows)
             # the report is read before the status is judged: gtest writes it when the last test is done, so that a report says the crash was at the exit,
             # and a suite with no report lost its results
             report = read_report(Path(one["GTEST_OUTPUT"][5:]))
-            if status > 0:
+            if status > 0 and not hung:
                 out("%s: exited %d" % (suite, status))
                 exit_code = status
             elif status < 0:
@@ -289,13 +326,17 @@ def run(root: Path, gtest_filter: str, reports=None, out=print, cores=None, debu
                     own_core = False
                     if cores and not windows:
                         out("%s: no core in %s" % (suite, cores))
-                if parser is None:
+                if hung:  # red below, whatever the stacks look like
+                    pass
+                elif parser is None:
                     out("%s: the crash stays red: no crash-record parser of the core was given (--crash-record)" % suite)
                     exit_code = 1
                 elif judge_crash(judge, suite, crash_record(parser, trace, core_name, own_core, report is not None), report is not None, out):
                     excused.append(suite)
                 else:
                     exit_code = 1
+            if hung:
+                exit_code = exit_code or 1
             if report is None:
                 out("%s: left no report" % suite)
                 unreported.append(suite)
@@ -337,18 +378,18 @@ def main(argv=None) -> int:
     try:  # closed: no matcher, no list or no version is a red run, not a run that judges its crashes the old way
         judge = known_defects.load_judge(args.defects_checker, args.defects, args.upstream)
     except known_defects.Unavailable as exc:
-        print("ERROR: %s" % exc)
+        say("ERROR: %s" % exc)
         return 1
     try:  # closed too: a crash is never read by a parser of this script's own
         parser = known_defects.import_crash_record(args.crash_record)
     except known_defects.Unavailable as exc:
-        print("ERROR: %s" % exc)
+        say("ERROR: %s" % exc)
         return 1
     module = suites_module()
     try:  # closed too: with no list of suites a suite of the other platform could not be told from a lost one
         rows = module.load(args.gtest_suites)
     except module.Unavailable as exc:
-        print("ERROR: %s" % exc)
+        say("ERROR: %s" % exc)
         return 1
     return run(args.root.resolve(), os.environ.get("GTEST_FILTER_INPUT", ""), args.reports,
                cores=args.cores.resolve() if args.cores else None, judge=judge, red_is_data=args.red_is_data, gtest_suites=rows, parser=parser)

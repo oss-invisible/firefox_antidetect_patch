@@ -1,3 +1,15 @@
+diff --git a/netwerk/base/moz.build b/netwerk/base/moz.build
+index dde0f0da60377e61b8987663f87304ebd63b4958..30bdf1cb421971840effd67c5844c5e865a2b86c 100644
+--- a/netwerk/base/moz.build
++++ b/netwerk/base/moz.build
+@@ -257,6 +257,7 @@ UNIFIED_SOURCES += [
+     "TLSServerSocket.cpp",
+     "TRRLoadInfo.cpp",
+ ]
++EXPORTS += ["StealthFileDriveURL.h"]  # STEALTH-HOOK(network/file-drive-url)
+ 
+ if CONFIG["FUZZING"]:
+     SOURCES += [
 diff --git a/netwerk/base/nsURLParsers.cpp b/netwerk/base/nsURLParsers.cpp
 index 954b77bc6524c62ece19bd1c4a50b402682845f4..8c3da86415454f5bc286c506fe8e101c2a4817a6 100644
 --- a/netwerk/base/nsURLParsers.cpp

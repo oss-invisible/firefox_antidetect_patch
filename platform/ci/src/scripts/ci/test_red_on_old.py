@@ -353,7 +353,7 @@ class FakeChild:
     def __init__(self, args, cwd=None, env=None, preexec_fn=None):
         self.env, self.pid = env, 4242
 
-    def wait(self):
+    def wait(self, timeout=None):
         status, failures, writes = self.plan["status"], self.plan.get("failures", 0), self.plan.get("report", True)
         if writes:
             Path(self.env["GTEST_OUTPUT"][5:]).write_text(json.dumps({"tests": 2, "failures": failures, "disabled": 0, "errors": 0, "testsuites": []}), encoding="utf-8")

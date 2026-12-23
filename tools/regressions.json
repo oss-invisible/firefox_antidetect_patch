@@ -2060,7 +2060,8 @@
    "windows"
   ],
   "defect": "a [-Wundefined-inline] warning in a compile-only step left the build green and libxul failed to link only in the full build (candidate 51237677265)",
-  "fix": "oss-invisible/firefox_antidetect_patch@68d3f9d337d72ea8ca02853b3191ad9c5bdc55b5",
+  "fix": "oss-invisible/firefox_antidetect_patch@a2702b2435689d620e8032e481499e344de10868",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
  },
  {
@@ -2070,7 +2071,8 @@
    "windows"
   ],
   "defect": "a [-Wundefined-inline] warning in a compile-only step left the build green and libxul failed to link only in the full build (candidate 51237677265)",
-  "fix": "oss-invisible/firefox_antidetect_patch@68d3f9d337d72ea8ca02853b3191ad9c5bdc55b5",
+  "fix": "oss-invisible/firefox_antidetect_patch@a2702b2435689d620e8032e481499e344de10868",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
  },
  {
@@ -2080,7 +2082,21 @@
    "windows"
   ],
   "defect": "a [-Wundefined-inline] warning in a compile-only step left the build green and libxul failed to link only in the full build (candidate 51237677265)",
-  "fix": "oss-invisible/firefox_antidetect_patch@68d3f9d337d72ea8ca02853b3191ad9c5bdc55b5",
+  "fix": "oss-invisible/firefox_antidetect_patch@a2702b2435689d620e8032e481499e344de10868",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "gtest:TestStealthFileDriveURL.ADriveLetterAloneIsADirectory",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the test runs on Windows too, where the old code already kept the path of a drive letter alone, so it passes on the old code there: only the Linux build had the defect",
+  "defect": "a file URL of a drive letter alone (file:///C:) kept its path only on a Windows build: on Linux the same URL parsed without the slash after the drive letter, which a page reads from URL and from a.href",
+  "fix": "oss-invisible/firefox_antidetect_patch@9ba265a0dc3445114b3f36b311371325ed4c54c1",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51259064210",
+  "red_kind": "test-on-base"
  }
 ]

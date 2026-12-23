@@ -323,7 +323,7 @@ TEST(StealthRoute, TheFormsOfTheDirectLineAreNeitherAskedNorForbidden)
   EXPECT_TRUE(StealthTestRoadOf("1=name,address", 1).isNothing());
   EXPECT_TRUE(StealthTestRoadOf("1=udp", 1).isNothing());
   // "port80" is no word of the grammar.
-  EXPECT_TRUE(StealthTestRoadOf("1=v4", 1).isNothing());
+  EXPECT_TRUE(StealthTestRoadOf("1=port80,v4", 1).isNothing());
   EXPECT_TRUE(StealthTestRoadOf("1=v4", 1).isSome());
   EXPECT_TRUE(StealthTestRoadOf("1=socks5,name,address", 1).isNothing());
   EXPECT_TRUE(StealthTestRoadOf("1=socks5,udp", 1).isNothing());

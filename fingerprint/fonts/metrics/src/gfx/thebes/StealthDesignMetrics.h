@@ -253,7 +253,7 @@ inline void StealthDWriteXAndCapUnits(gfxFT2FontBase& aFont, uint16_t aUpem,
   aCapHeight = 0;
   if (FT_Face face = aFont.LockFTFace()) {
     const auto* os2 =
-        static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(face, FT_SFNT_OS2));
+        static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(face, ft_sfnt_os2));
     if (os2 && os2->version != 0xFFFF && os2->version >= 2) {
       aXHeight = os2->sxHeight;
       aCapHeight = os2->sCapHeight;
@@ -422,12 +422,12 @@ inline void StealthDWriteVerticalMetrics(gfxFT2FontBase& aFont,
     return;
   }
   const auto* os2 =
-      static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(face, FT_SFNT_OS2));
+      static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(face, ft_sfnt_os2));
   const auto* hhea =
-      static_cast<const TT_HoriHeader*>(FT_Get_Sfnt_Table(face, FT_SFNT_HHEA));
+      static_cast<const TT_HoriHeader*>(FT_Get_Sfnt_Table(face, ft_sfnt_hhea));
   const bool read =
       os2 && StealthDWriteVerticalUnits(*os2, hhea, ascent, descent, lineGap);
-  const int32_t widest = hhea ? hhea->Advance_Width_Max : -1;
+  const int32_t widest = hhea ? hhea->advance_Width_Max : -1;
   aFont.UnlockFTFace();
   if (widest >= 0) {
     aMetrics.maxAdvance = widest * conv;

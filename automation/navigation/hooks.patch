@@ -150,7 +150,7 @@ index a6a44ac715a637ddf1cc5c23ff0dd8440dd45eaf..c484cfb3a4ac79deac613c8c711b8b71
    bool mSkipHTTPSUpgrade = false;
  };
 diff --git a/netwerk/base/moz.build b/netwerk/base/moz.build
-index 0b597f5bdfd58b0e61ad01a0449fa771147c8853..d30c43131cc039a4e2e82d21c343add6c5b6b8e9 100644
+index 1f5553d78dbb096c57b5577c7e04f0cc8c23e434..55bb76ab77a0b5b3a1d8e62b3accc35579a9e55a 100644
 --- a/netwerk/base/moz.build
 +++ b/netwerk/base/moz.build
 @@ -258,6 +258,7 @@ UNIFIED_SOURCES += [
@@ -160,7 +160,7 @@ index 0b597f5bdfd58b0e61ad01a0449fa771147c8853..d30c43131cc039a4e2e82d21c343add6
 +UNIFIED_SOURCES += ["StealthLoadInfo.cpp"]  # STEALTH-HOOK(automation/navigation)
  UNIFIED_SOURCES += ["StealthSocksCredentials.cpp"]  # STEALTH-HOOK(network/socks)
  UNIFIED_SOURCES += ["StealthRoute.cpp"]  # STEALTH-HOOK(network/route)
- 
+ EXPORTS += ["StealthFileDriveURL.h"]  # STEALTH-HOOK(network/file-drive-url)
 diff --git a/netwerk/base/nsILoadInfo.idl b/netwerk/base/nsILoadInfo.idl
 index a3e7384515b976681d9e12318cbc1156415a9a50..58ff528d032b9da7fd40c0031e06a306b3786f87 100644
 --- a/netwerk/base/nsILoadInfo.idl
