@@ -2588,6 +2588,22 @@ jobs:
     permissions: { contents: read }
     uses: ./.github/workflows/cargo-tests.yml
 
+  # THE UPSTREAM SUITE OF PLAYWRIGHT, on the wrapper at wrapper_ref driving this build's browser (official-suite.yml: the parts of the wrapper's own
+  # round, on GitHub runners, with its judge and the proof of which browser ran). Part of this verdict like every job above.
+  official-suite:
+    name: official-suite
+    needs: [py-deps-gate, playwright-firefox, linux-deps-e2e]
+    permissions: { actions: read, contents: read }
+    uses: ./.github/workflows/official-suite.yml
+    with:
+      build_run_id: ${{ inputs.build_run_id }}
+      seal_tag: ${{ inputs.seal_tag }}
+      wrapper_ref: ${{ inputs.wrapper_ref }}
+      series_main: ${{ inputs.series_main }}
+      core_main: ${{ inputs.core_main }}
+      wrapper_main: ${{ inputs.wrapper_main }}
+      linux_deps: ${{ needs.linux-deps-e2e.outputs.artifact }}
+
   # PACKAGE MANIFEST A/B: the archives of the engine published before (inputs.published_tag) against this build's, per leg (package-ab.yml says what is red and what is
   # only reported). Beside the rest of the gate (no `needs`), on a GitHub runner, 15 minutes. It reads the build's archives of build_run_id.
   package-ab:
