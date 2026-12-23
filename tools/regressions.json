@@ -2004,9 +2004,9 @@
  {
   "test": "node:juggler/tests/the_load_is_heard_where_the_page_cannot_remove_it.test.mjs",
   "os": [
-   "linux",
-   "windows"
+   "linux"
   ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
   "defect": "after document.open() the client never received the load of the document, because document.open removed the listener",
   "fix": "oss-invisible/firefox_antidetect_patch@ec47acb9c16560b09a795c0c82dcb1eeca16c554",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
