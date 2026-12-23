@@ -359,7 +359,7 @@ index 283ebad7eb220f8e128438e8be9eaf41413df685..0023ca91cfbc41aa3d90f49db32b51e8
  SOURCES += ["StealthHtmlClipboard.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
  EXPORTS.mozilla.widget += ["StealthHtmlClipboard.h"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
-index 6b11d4cd0e0fc6c2845352db6675f9c4337689c6..7dc988a495d6ebbcc1fa4127735a3bb75d11b420 100644
+index 7082b2a26977b1043c748cfe822ef33e8d47fbfe..45ab66e748d6b8b447e7bdfa0d488f33253b2f88 100644
 --- a/widget/gtk/nsWindow.cpp
 +++ b/widget/gtk/nsWindow.cpp
 @@ -115,6 +115,7 @@
@@ -386,7 +386,7 @@ index 6b11d4cd0e0fc6c2845352db6675f9c4337689c6..7dc988a495d6ebbcc1fa4127735a3bb7
  
  #ifdef MOZ_LOGGING
    LOG("nsWindow::Show state %d frame %s\n", aState, GetFrameTag().get());
-@@ -1084,6 +1087,7 @@ void nsWindow::Enable(bool aState) { mEnabled = aState; }
+@@ -1085,6 +1088,7 @@ void nsWindow::Enable(bool aState) { mEnabled = aState; }
  bool nsWindow::IsEnabled() const { return mEnabled; }
  
  void nsWindow::Move(const DesktopPoint& aTopLeft) {
@@ -394,7 +394,7 @@ index 6b11d4cd0e0fc6c2845352db6675f9c4337689c6..7dc988a495d6ebbcc1fa4127735a3bb7
    double scale = GetDesktopToDeviceScale().scale;
    auto request = DesktopIntPoint::Round(aTopLeft);
  
-@@ -1160,7 +1164,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
+@@ -1161,7 +1165,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
    switch (aMode) {
      case nsSizeMode_Maximized:
        LOG("    set maximized");
@@ -403,7 +403,7 @@ index 6b11d4cd0e0fc6c2845352db6675f9c4337689c6..7dc988a495d6ebbcc1fa4127735a3bb7
        break;
      case nsSizeMode_Minimized:
        LOG("    set minimized");
-@@ -1175,7 +1179,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
+@@ -1176,7 +1180,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
      case nsSizeMode_Normal:
        LOG("    set normal");
        if (SizeModeMightBe(nsSizeMode_Maximized)) {
@@ -412,7 +412,7 @@ index 6b11d4cd0e0fc6c2845352db6675f9c4337689c6..7dc988a495d6ebbcc1fa4127735a3bb7
        }
        if (SizeModeMightBe(nsSizeMode_Minimized)) {
          gtk_window_deiconify(GTK_WINDOW(mShell));
-@@ -1411,10 +1415,12 @@ LayoutDeviceIntRect nsWindow::GetBounds() {
+@@ -1412,10 +1416,12 @@ LayoutDeviceIntRect nsWindow::GetBounds() {
  }
  
  LayoutDeviceIntSize nsWindow::GetClientSize() {
@@ -425,7 +425,7 @@ index 6b11d4cd0e0fc6c2845352db6675f9c4337689c6..7dc988a495d6ebbcc1fa4127735a3bb7
    return ToLayoutDevicePixels(mClientArea);
  }
  
-@@ -1439,6 +1445,7 @@ nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {
+@@ -1440,6 +1446,7 @@ nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {
  }
  
  LayoutDeviceIntMargin nsWindow::NormalSizeModeClientToWindowMargin() {
@@ -433,7 +433,7 @@ index 6b11d4cd0e0fc6c2845352db6675f9c4337689c6..7dc988a495d6ebbcc1fa4127735a3bb7
    if (SizeMode() == nsSizeMode_Normal) {
      return ToLayoutDevicePixels(mClientMargin);
    }
-@@ -5315,6 +5322,7 @@ nsresult nsWindow::MakeFullScreen(bool aFullScreen) {
+@@ -5316,6 +5323,7 @@ nsresult nsWindow::MakeFullScreen(bool aFullScreen) {
    LOG("nsWindow::MakeFullScreen aFullScreen %d\n", aFullScreen);
  
    if (GdkIsX11Display() && !IsFullscreenSupported(mShell)) {

@@ -44,9 +44,12 @@ function client() {
   const helper = {awaitEvent: async () => {}, awaitFirst: async () => true};
   const activation = ['isInFront()', 'pageInFront()', 'async activateAndRun(']
       .filter(head => registry.includes('\n  ' + head)).map(head => methodText(registry, head)).join(',\n');
+  // The bound of the wait for "activate" is a constant of the module: taken from it, never restated here.
+  const activationWait = registry.match(/^const ACTIVATION_WAIT_MS = [^;\n]+;/m)?.[0] ?? '';
   const newTarget = new Function('Services', 'helper',
       'let lastPageActivatedByClient = null;\nlet globalTabAndWindowActivationChain = Promise.resolve();\n' +
       'const windowsThatSayNoActivation = new WeakSet();\n' +
+      activationWait + '\n' +
       'return () => ({\n' + activation + '\n});')(Services, helper);
   const methods = ["async ['Page.dispatchKeyEvent'](", 'async _releaseBehind(', '_heldKey(', 'async _dispatchMouseEvent(']
       .filter(head => handler.includes('\n  ' + head)).map(head => methodText(handler, head)).join(',\n');

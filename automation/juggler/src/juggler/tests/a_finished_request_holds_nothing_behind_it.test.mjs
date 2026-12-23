@@ -174,10 +174,19 @@ test('a page that goes before the stop: the channel still reaches the chain, whi
   assert.equal(holds(request), 0);
 });
 
-test('a stop only the engine says (http-on-stop-request): the request ends and holds nothing', () => {
-  const { observer, listener } = world();
-  const { c, request } = first(observer, listener);
+// Opaque Response Blocking holds the start, the data and the stop of a response until its validator answers, and the channel
+// says http-on-stop-request first (OpaqueResponseUtils.cpp): the notification ends the request and takes nothing from it.
+test('http-on-stop-request before the listener is told anything: start, data and stop still reach it, then nothing is held', () => {
+  const { observer, listener, calls } = world();
+  const c = channel(1, listener, { notificationCallbacks: behindOf('the page') });
+  observer._onRequest(c);
+  const request = observer._channelToRequest.get(c);
   observer._onStopRequest(c);
+  assert.equal(request.getInterface(IID), 'the page');
+  request.onStartRequest(c);
+  request.onDataAvailable(c, 'the stream', 0, 5);
+  request.onStopRequest(c, 0);
+  assert.deepEqual(calls, [['start', 1], ['data', 1, 'the stream', 0, 5], ['stop', 1, 0]]);
   assert.equal(holds(request), 0);
 });
 
@@ -198,6 +207,23 @@ for (const [name, wrap] of [['the callbacks handed on', request => request],
     assert.equal(holds(r1), 0, 'the one it followed');
   });
 }
+
+test('http-on-stop-request after a redirect, before the listener is told anything: the chain waits for the listener stop', () => {
+  const { observer, listener, calls } = world();
+  const { c: c1, request: r1 } = first(observer, listener);
+  const c2 = next(r1, c1);
+  observer._onRedirect(c1, c2, 0);
+  observer._onRequest(c2);
+  const r2 = observer._channelToRequest.get(c2);
+  calls.length = 0; // what the listener hears of the channel the redirect arrives on
+  observer._onStopRequest(c2);
+  r2.onStartRequest(c2);
+  r2.onDataAvailable(c2, 'the stream', 0, 5);
+  r2.onStopRequest(c2, 0);
+  assert.deepEqual(calls.map(call => call[0]), ['start', 'data', 'stop']);
+  assert.equal(holds(r2), 0);
+  assert.equal(holds(r1), 0);
+});
 
 test('the stop of the channel a redirect left, said before the new one starts, does not take the chain from the new one', () => {
   const { observer, listener, calls } = world();
@@ -249,16 +275,15 @@ test('a redirect to a channel that is not HTTP: its stop reaches the listener, t
   assert.equal(holds(request), 0);
 });
 
-test('a redirect whose new channel dies before it is adopted: nothing is held, whoever says the stop', () => {
-  for (const say of [(observer, request, c) => request.onStopRequest(c, c.status), (observer, request, c) => observer._onStopRequest(c)]) {
-    const { observer, listener } = world();
-    const { c: c1, request } = first(observer, listener);
-    const c2 = next(request, c1);
-    c2.status = Cr.NS_BINDING_ABORTED;
-    observer._onRedirect(c1, c2, 0);
-    say(observer, request, c2);
-    assert.equal(holds(request), 0);
-  }
+test('a redirect whose new channel dies before it is adopted: nothing is held after its stop', () => {
+  const { observer, listener } = world();
+  const { c: c1, request } = first(observer, listener);
+  const c2 = next(request, c1);
+  c2.status = Cr.NS_BINDING_ABORTED;
+  observer._onRedirect(c1, c2, 0);
+  observer._onStopRequest(c2);
+  request.onStopRequest(c2, c2.status);
+  assert.equal(holds(request), 0);
 });
 
 test('two pages loading together: the stop of one leaves the chain of the other whole', () => {

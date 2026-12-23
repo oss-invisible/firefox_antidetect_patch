@@ -1098,7 +1098,7 @@ class NetworkRequest {
     // The engine may keep this object (the listener and the callbacks of a channel that is still running) long after the
     // end: it holds neither the page nor a channel (as upstream's `_releaseReferences`). `_originalListener` and
     // `_previousCallbacks` stay: they are the chain the channel owns, which a channel that is still running goes on calling.
-    // They go when that channel stops (`_letGoOfTheChain`).
+    // They go when the listener is told its stop (`onStopRequest`, `_letGoOfTheChain`), which can be after this end.
     // Stealthfox 2026-12-11: a body that was not stored (a failed request, a hop of a redirect, a page that went) is not kept.
     this._giveUpBodyFile();
     this._channelIdsAtEnd = {
@@ -1417,19 +1417,12 @@ export class NetworkObserver {
       return;
     const httpChannel = channel.QueryInterface(Ci.nsIHttpChannel);
     const request = this._channelToRequest.get(httpChannel);
-    if (request && !request._hopChannel) {
+    // This notification can come before the listener has been given anything: Opaque Response Blocking holds the start, the
+    // data and the stop of a no-cors response of another site until its JavaScript validator answers (ORB::OnStopRequest,
+    // OpaqueResponseUtils.cpp), while nsHttpChannel says http-on-stop-request. So only the listener stop lets the chain go.
+    if (request && !request._hopChannel)
       request._endWithItsChannel(httpChannel.status);
-      request._letGoOfTheChain();
-    }
-    const expecting = this._expectedRedirect.get(httpChannel.channelId + '');
-    if (expecting) {
-      // Only the stop of the channel the redirect arrives on is the last one. The channel it left has the same id, and its
-      // chain goes on being called by the new one.
-      const last = httpChannel === expecting._hopChannel;
-      expecting._endWithItsChannel(httpChannel.status);
-      if (last)
-        expecting._letGoOfTheChain();
-    }
+    this._expectedRedirect.get(httpChannel.channelId + '')?._endWithItsChannel(httpChannel.status);
   }
 
   _onResponse(fromCache, httpChannel, topic) {
