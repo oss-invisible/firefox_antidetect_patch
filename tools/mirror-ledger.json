@@ -435,5 +435,21 @@
   },
   "lines_at_tag": "475-486",
   "sha": "ca6fd6ac41e9"
+ },
+ {
+  "id": "scriptcache-initcache",
+  "folder": "platform/script-cache",
+  "ours": {
+   "file": "js/xpconnect/loader/StealthScriptCache-inl.h",
+   "marker": "STEALTH-MIRROR(scriptcache-initcache)"
+  },
+  "mozilla": {
+   "file": "js/xpconnect/loader/ScriptPreloader.cpp",
+   "function": "Result<Ok, nsresult> ScriptPreloader::InitCacheInternal(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "592-685",
+  "sha": "03efa5961cda"
  }
 ]
