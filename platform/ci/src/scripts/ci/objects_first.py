@@ -127,6 +127,15 @@ def touched_dirs(files, has_objects) -> tuple:
     return sorted(dirs), sorted(outside)
 
 
+def includes(name: str, path: str) -> bool:
+    """Whether a Unified_* file's #include `name` is the source `path` of the tree. The backend writes the path relative to
+    the objdir (`../../../dom/base/X.cpp`, python/mozbuild/mozbuild/backend/common.py:663-667), or an absolute one."""
+    name = posixpath.normpath(name.replace("\\", "/"))
+    while name.startswith("../"):
+        name = name[3:]
+    return ("/" + path).endswith("/" + name.lstrip("/")) or name.endswith("/" + path)
+
+
 def missing_objects(objdir: Path, ours) -> list:
     """[(source, unified file or "")] of our sources that have no object. The object of a source is in the objdir of the
     moz.build that lists it, its own directory or one above: `<stem>.o`/`.obj`, or the object of the Unified_* file there
@@ -144,7 +153,7 @@ def missing_objects(objdir: Path, ours) -> list:
                     if chunk.suffix.lower() not in UNIT_SUFFIXES:
                         continue
                     names = UNIFIED_INCLUDE.findall(chunk.read_text(encoding="utf-8", errors="replace"))
-                    if any(("/" + path).endswith("/" + n.replace("\\", "/").lstrip("/")) for n in names):
+                    if any(includes(n, path) for n in names):
                         made = any((where / (chunk.stem + s)).is_file() for s in OBJECT_SUFFIXES)
                         unit = "" if made else "%s/%s" % (d, chunk.name)
                         break

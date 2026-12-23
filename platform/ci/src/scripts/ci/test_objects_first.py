@@ -99,9 +99,9 @@ def test_our_sources_with_no_object_are_listed_with_the_unified_file_that_holds_
     with tempfile.TemporaryDirectory() as tmp:
         objdir = Path(tmp)
         write(objdir / "a/Alone.obj")
-        write(objdir / "a/Unified_cpp_a0.cpp", '#include "Made.cpp"\n')
+        write(objdir / "a/Unified_cpp_a0.cpp", '#include "../../../a/Made.cpp"\n')
         write(objdir / "a/Unified_cpp_a0.o")
-        write(objdir / "a/Unified_cpp_a1.cpp", '#include "Broken.cpp"\n#include "sub/Deep.cpp"\n')
+        write(objdir / "a/Unified_cpp_a1.cpp", '#include "../../../a/Broken.cpp"\n#include "/build/src/a/sub/Deep.cpp"\n')
         ours = ["a/Alone.cpp", "a/Made.cpp", "a/Broken.cpp", "a/sub/Deep.cpp", "a/WinOnly.cpp", "a/Header.h", "b/x.py"]
         assert o.missing_objects(objdir, ours) == [("a/Broken.cpp", "a/Unified_cpp_a1.cpp"), ("a/WinOnly.cpp", ""),
                                                    ("a/sub/Deep.cpp", "a/Unified_cpp_a1.cpp")]
