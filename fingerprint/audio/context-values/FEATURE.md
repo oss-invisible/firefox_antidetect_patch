@@ -12,6 +12,8 @@ Latency: it is what the output stream answers. Once there is a stream to ask, or
 
 Limit: on a machine without an audio output, the answer is 0 while a new attempt to open the stream is in flight.
 
+The gtest of the machine without a device asks for the next iteration itself (`SetEnsureNextIteration` on the mock graph): the mock does not wake its driver. In the product the graph wakes it: `dom/media/MediaTrackGraph.cpp:4396-4413` (`OnDispatchedEvent`, every message to the graph, shutdown included) and `:1556` (an iteration that has more work), so the wait without an end exists only in the test.
+
 ## Hooks in Mozilla files
 
 Own code in `dom/media/StealthAudioContextValues.h` (header only).
