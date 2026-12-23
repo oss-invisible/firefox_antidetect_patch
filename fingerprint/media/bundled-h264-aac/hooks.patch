@@ -83,7 +83,7 @@ index dc854038c4caff08a7f0abfe2ee9d4e3f2bc78bc..0a928ef1c291d5a6b8526d16810d697d
 +
 +include("stealth.build")  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
 diff --git a/media/ffvpx/libavutil/moz.build b/media/ffvpx/libavutil/moz.build
-index 556b6892d92380c936da5f40f310fa9303af6ada..fc80bdbac87f723594622e689cb8a97378abfdd3 100644
+index 556b6892d92380c936da5f40f310fa9303af6ada..b348285f973fb376b04c381d022b9314fd9f48d5 100644
 --- a/media/ffvpx/libavutil/moz.build
 +++ b/media/ffvpx/libavutil/moz.build
 @@ -123,7 +123,7 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
@@ -91,7 +91,7 @@ index 556b6892d92380c936da5f40f310fa9303af6ada..fc80bdbac87f723594622e689cb8a973
      ]
  
 -SYMBOLS_FILE =  'avutil.symbols'
-+SYMBOLS_FILE =  'StealthAvutil.symbols'  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
++SYMBOLS_FILE =  'avutil.symbols'  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
  NoVisibilityFlags()
  
  OS_LIBS += CONFIG['REALTIME_LIBS']

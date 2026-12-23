@@ -67,10 +67,10 @@
   "file": "media/ffvpx/libavutil/moz.build",
   "function": "if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"android\":",
   "kind": "rewrite",
-  "form": "declared-value",
-  "line": "SYMBOLS_FILE =  'StealthAvutil.symbols'  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)",
+  "form": "unknown",
+  "line": "SYMBOLS_FILE =  'avutil.symbols'  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)",
   "removed": "SYMBOLS_FILE =  'avutil.symbols'",
-  "test": "gtest:StealthBundledCodecs.FfvpxDecodesH264AndAac"
+  "test": ""
  },
  {
   "file": "media/ffvpx/libavutil/moz.build",
