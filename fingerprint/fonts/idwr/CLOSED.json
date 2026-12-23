@@ -1,5 +1,5 @@
 {
- "commit": "a51ed295406e4801c8fe90907ac2160962942f96",
+ "commit": "c4cb7fc8c4769446baa757ea35638b2983b8d378",
  "dest": "gfx/idwr",
  "gtest_suites": [
   {
@@ -20,5 +20,5 @@
  ],
  "path": "firefox/gfx/idwr",
  "repo": "oss-invisible/DWriteCore",
- "tree_sha256": "2e901d3711ae5049a84172feeecfe539309e5d346db974e893cf375b648efbdf"
+ "tree_sha256": "6a6ad2e3ae9aa87e9f9052f9adb14ae145d90a0032baa1ac93d064f47d176fa1"
 }
