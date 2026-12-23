@@ -76,7 +76,7 @@ STEPS_BEFORE = {
     "package-ab.yml": {"package-ab": 16},
     "hook-tests-judge.yml": {"judge": 17},
 }
-ADDED_FOR_THE_CANDIDATE = {"gate.yml": {"gate": 1}}  # the `invisible_core seal` line, which sat at the end of the step that installs the core under test (see the file)
+ADDED_FOR_THE_CANDIDATE = {"gate.yml": {"gate": 1, "wrapper-e2e": 2}}  # gate: the `invisible_core seal` line, which sat at the end of the step that installs the core under test (see the file); wrapper-e2e: the two steps of the wrapper.e2e.doh legs that put the telemetry host at the loopback and take it out again (test_gate_legs.py holds both)
 CALLED = {("gate.yml", "xpcshell"): "xpcshell.yml", ("gate.yml", "package-ab"): "package-ab.yml"}
 
 
