@@ -2253,6 +2253,40 @@
    ]
   },
   {
+   "key": "H|fingerprint/fonts/idwr|modules/libpref/Preferences.cpp||c991a6470ef3",
+   "folder": "fingerprint/fonts/idwr",
+   "file": "modules/libpref/Preferences.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/idwr|modules/libpref/Preferences.cpp|already_AddRefed<Preferences> Preferences::GetInstanceForService() {|c163352b2da3",
+   "folder": "fingerprint/fonts/idwr",
+   "file": "modules/libpref/Preferences.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/idwr|modules/libpref/Preferences.cpp|void Preferences::InitializeUserPrefs() {|c163352b2da3",
+   "folder": "fingerprint/fonts/idwr",
+   "file": "modules/libpref/Preferences.cpp",
+   "hunk": 3,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/fonts/idwr|modules/libpref/init/StaticPrefList.yaml||d2cf6af5a676",
+   "folder": "fingerprint/fonts/idwr",
+   "file": "modules/libpref/init/StaticPrefList.yaml",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/fonts/metrics|gfx/2d/moz.build|EXPORTS.mozilla.gfx += [|e02f6a80634c",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/2d/moz.build",
