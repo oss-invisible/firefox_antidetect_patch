@@ -3809,10 +3809,20 @@
    ]
   },
   {
-   "key": "H|fingerprint/media/decode-declaration|dom/media/mediacapabilities/MediaCapabilities.cpp|void MediaCapabilities::CreateNonWebRTCDecodingInfo(|86ec052d5a25",
+   "key": "H|fingerprint/media/decode-declaration|dom/media/mediacapabilities/MediaCapabilities.cpp|void MediaCapabilities::CreateNonWebRTCDecodingInfo(|ecb6795a57ff",
    "folder": "fingerprint/media/decode-declaration",
    "file": "dom/media/mediacapabilities/MediaCapabilities.cpp",
    "hunk": 3,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
+  },
+  {
+   "key": "H|fingerprint/media/decode-declaration|dom/media/mediacapabilities/MediaCapabilities.cpp|void MediaCapabilities::CreateNonWebRTCDecodingInfo(|86ec052d5a25",
+   "folder": "fingerprint/media/decode-declaration",
+   "file": "dom/media/mediacapabilities/MediaCapabilities.cpp",
+   "hunk": 4,
    "churn": 1,
    "which": [
     "152"

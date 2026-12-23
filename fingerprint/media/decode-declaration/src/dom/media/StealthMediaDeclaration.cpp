@@ -361,4 +361,12 @@ Maybe<MediaCapabilitiesDecodingInfo> StealthDeclaredDecodingInfoFor(
   return Some(std::move(info));
 }
 
+void StealthDeclarePowerEfficient(
+    const MediaDecodingConfiguration& aConfiguration, bool& aPowerEfficient) {
+  if (const Maybe<MediaCapabilitiesDecodingInfo> declared =
+          StealthDeclaredDecodingInfoFor(aConfiguration)) {
+    aPowerEfficient = declared->mPowerEfficient;
+  }
+}
+
 }  // namespace mozilla::dom

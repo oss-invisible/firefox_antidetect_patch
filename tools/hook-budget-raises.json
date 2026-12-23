@@ -830,5 +830,15 @@
   "decided_by": "pm, 22/12 (diff 28a88123ffa, raise approved; 1c0da624b70 adds the change asked with it)",
   "date": "2026-12-22",
   "test": "wrapper:tests/test_webgl_declared_limits_e2e.py::test_the_declared_webgl_limits_are_the_ones_the_context_enforces"
+ },
+ {
+  "file": "dom/media/mediacapabilities/MediaCapabilities.cpp",
+  "from": 4,
+  "to": 5,
+  "folder": "fingerprint/media/decode-declaration",
+  "reason": "one hook in the software DRM branch of decodingInfo: powerEfficient is the declared one, as without a key system (StealthDeclarePowerEfficient), instead of what a decoder of the host answers",
+  "decided_by": "pm, 22/12 (diff e0fe7822e72, raise approved; a872a6c375c is the same hook as a call statement, the form a hook line takes)",
+  "date": "2026-12-22",
+  "test": "wrapper:tests/test_drm_decoding_info_is_the_declared_one_e2e.py::test_a_key_system_does_not_change_the_declared_power_efficiency"
  }
 ]
