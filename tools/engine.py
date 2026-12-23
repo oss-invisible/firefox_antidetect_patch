@@ -147,6 +147,7 @@ import births  # noqa: E402
 import export_paths  # noqa: E402
 import exported_includes  # noqa: E402
 import feature_names  # noqa: E402
+import port_additions  # noqa: E402
 import folders  # noqa: E402
 import gtest_list  # noqa: E402
 import hook_contract  # noqa: E402
@@ -903,7 +904,8 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
     The series is applied to `old`, where it applies cleanly, giving layers L1..Ln.
     Then each layer is replayed on `new`: Ni = merge(base L(i-1), ours N(i-1), theirs Li)
     with `git merge-tree`, so each folder's own change meets what Mozilla changed.
-    A conflicted folder still gets its commit (files with conflict markers) and the
+    A file whose conflicts are additions only is resolved (tools/port_additions.py, printed as RESOLVED:
+    read it in the diff of the branch). A conflicted folder still gets its commit (files with conflict markers) and the
     run goes on. The result is branch `branch` in the source repository: resolve the
     markers there, commit, then export. Both tags must be in the source repository
     (the blobs of `old` are the base of every merge).
@@ -948,6 +950,7 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
     when = git(source, "log", "-1", "--format=%cI", current).decode().strip()
     env = dict(os.environ, **IDENTITY, GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
     report = []
+    resolved = []
     for (_, base_commit, _), (folder, layer, _) in zip(stack, stack[1:]):
         done = subprocess.run(["git", "-C", str(source), "merge-tree", "--write-tree", "--name-only",
                                "--no-messages", "--merge-base=%s" % base_commit, current, layer],
@@ -959,6 +962,10 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
                 "port needs git 2.40 or later (`git merge-tree --write-tree --merge-base`): update git, or read the error and repair the source repository",
                 R_PORT), command("port", "--to", new, "--source", "<source>")))
         tree, conflicts = lines[0].strip(), sorted({l for l in lines[1:] if l.strip()})
+        if conflicts:
+            tree, done_by_tool, conflicts = port_additions.resolve(source, current, base_commit, layer, tree, conflicts)
+            if done_by_tool:
+                resolved.append((folder, done_by_tool))
         title = folder if not conflicts else "%s (CONFLICT: %s)" % (folder, ", ".join(conflicts))
         current = git(source, "commit-tree", tree, "-p", current, "-m", title, env=env).decode().strip()
         report.append((folder, conflicts))
@@ -980,6 +987,8 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
     if record_upstream is not None:
         record_port(record_upstream, new, branch)
     bad = [(f, c) for f, c in report if c]
+    for folder, files in resolved:
+        print("RESOLVED %s (additions only): %s" % (folder, ", ".join(files)))
     for folder, conflicts in bad + replay_bad:
         print("CONFLICT %s: %s" % (folder, ", ".join(conflicts)))
     already = backport_in_tag_problems(source, new)
@@ -987,6 +996,7 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
         print(problem)
     print("%s: %d folders moved from %s to %s, %d clean, %d with conflicts (%d files)"
           % (branch, len(report), old, new, len(report) - len(bad), len(bad), sum(len(c) for _, c in bad)))
+    by_hand = sorted({f for f, _ in bad} | {f.split(" (")[0] for f, _ in replay_bad})
     status = 0
     if check_births:
         # The birth points of the new tag: a call that Mozilla added, or whose arguments or context handling it changed, is red until it is in
@@ -1003,6 +1013,7 @@ def port(source: Path, old: str, new: str, branch: str, force: bool, check_birth
         # A region Mozilla changed, moved or lost is red until our copy is reread and `python tools/mirrors.py --accept` has pinned it.
         mirror_status = mirrors.run_git(source, new, ref)
     stopped = bool(bad or replay_bad or already or status == 1 or mirror_status)
+    print("by hand: %s" % ("%d folder(s): %s" % (len(by_hand), ", ".join(by_hand)) if by_hand else "none"))
     if stopped:
         # repo-05: the stop ends with the command that follows the work it asks for.
         print(fail("branch %s in %s" % (branch, source),
