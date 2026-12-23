@@ -11,6 +11,7 @@ SOURCES += [
     "TestStealthExitFamily.cpp",
     "TestStealthExitOfAContext.cpp",
     "TestStealthExitStun.cpp",
+    "TestStealthFileDriveURL.cpp",
     "TestStealthIPv6Literal.cpp",
     "TestStealthRequestTRRMode.cpp",
     "TestStealthSessionResolver.cpp",

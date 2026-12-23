@@ -70,6 +70,8 @@
  "netwerk/base/TRRLoadInfo.cpp|network/doh": 1,
  "netwerk/base/nsProtocolProxyService.cpp|network/socks": 1,
  "netwerk/base/nsSocketTransport2.cpp|network/ipv6-literal": 1,
+ "netwerk/base/nsURLParsers.cpp|network/file-drive-url": 1,
+ "netwerk/base/nsURLParsers.h|network/file-drive-url": 1,
  "netwerk/dns/TRR.cpp|network/doh": 1,
  "netwerk/dns/TRRService.cpp|network/doh": 1,
  "netwerk/dns/TRRServiceBase.cpp|network/proxy-udp": 1,

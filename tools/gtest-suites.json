@@ -578,6 +578,11 @@
   "linux_only": false
  },
  {
+  "suite": "TestStealthFileDriveURL",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "TestStealthLinkClickAfter",
   "windows_only": false,
   "linux_only": false
