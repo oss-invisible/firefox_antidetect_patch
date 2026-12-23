@@ -79,7 +79,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  mStealthTimes.StealthClear();  // STEALTH-HOOK(fingerprint/media/presentation-times)",
-  "test": "wrapper:tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py::test_the_times_of_decoded_h264_frames_are_those_of_retail_on_windows",
+  "test": "gtest:StealthPresentationTimes.AFlushOfTheDecoderForgetsTheHeldTimes",
   "anchor": "ProcessFlush, with the pictures of the decoder dropped",
   "why": "An added statement in the middle of a Mozilla function: there is no condition to guard, no function of Mozilla to wrap and no expression to wrap."
  },

@@ -10,7 +10,7 @@ A Windows Firefox writes CF_HTML on the clipboard (`nsDataObj::BuildPlatformHTML
 
 - The GTK clipboard writer wraps the fragment (`StealthWrapHTMLFragment`).
 - `DecodeHTMLData` turns CRLF into LF, as the CF_HTML reader of Windows does.
-- `kNativeHTMLMime` is offered on read, synchronous and asynchronous (`StealthHtmlClipboard.cpp`), so the editor takes the Windows path with Mozilla's code unchanged.
+- `kNativeHTMLMime` is offered on read by the synchronous road only (`StealthHtmlClipboard.cpp`): nothing asks for it by the asynchronous one, which `git grep -nE "(\.|->)GetData\([a-zA-Z_]*[Tt]rans[a-zA-Z_]*, *[a-zA-Z_:.()]+\)" -- dom widget editor toolkit/components layout docshell ':!widget/cocoa' ':!widget/android' ':!widget/windows' ':!*/test*'` shows with its four callers (text, the three web types, drag, and the parent forwarding the first two), so the editor takes the Windows path with Mozilla's code unchanged.
 
 ## Hooks in Mozilla files
 

@@ -39,7 +39,7 @@ parent and content processes, and those three would each need a further call in 
 ## Hooks in Mozilla files
 
 - `gfx/moz.build` (registration, top level, before `TEST_DIRS`, a Mozilla line on each side): `DIRS += ["idwr"]`. One line with the marker, outside Mozilla's `DIRS` list. Without it libxul has no idwr and the text e2e is red.
-- `modules/libpref/Preferences.cpp` (include, and two anchored calls): `mozilla::StealthBindMath()` where the parent has read user.js and where a content process has applied the parent's prefs. Without it the flag off leaves libxul on the ports.
+- `modules/libpref/Preferences.cpp` (include, and two anchored calls): `mozilla::StealthBindMath()` where the parent has read user.js and where a content process has applied the parent's prefs. The line serves the libraries turned off (`zoom.stealth.libraries.enabled` false): libm is born bound to the rebuilt one and the line moves the parent to the host's libm; without it the flag off leaves libxul on the ports.
 - `modules/libpref/init/StaticPrefList.yaml` (declared value): `javascript.options.use_fdlibm_for_sin_cos_tan` false outside Windows too, as on retail Windows.
 
 ## Our own files
