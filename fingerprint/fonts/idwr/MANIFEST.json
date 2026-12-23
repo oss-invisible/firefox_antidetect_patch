@@ -1,8 +1,7 @@
 {
  "modified": [
   "gfx/moz.build",
-  "modules/libpref/Preferences.cpp",
-  "modules/libpref/init/StaticPrefList.yaml"
+  "modules/libpref/Preferences.cpp"
  ],
  "added": {
   "gfx/thebes/StealthLibraries.h": "100644"
@@ -29,26 +28,13 @@
    "category": "other",
    "feature": "idwr-text-engine",
    "prefs": [],
-   "added": 3,
+   "added": 1,
    "removed": 0,
-   "hunks": 3,
+   "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "after `gChangedDomPrefs = nullptr;` in GetInstanceForService (content process) and after `sPImpl->mCurrentFile = std::move(prefsFile);` in InitializeUserPrefs (parent process)",
    "notes": "Calls mozilla::StealthBindMath once a process has its prefs, before any page: with zoom.stealth.libraries.enabled off, libxul's math goes back to the host libm."
-  },
-  {
-   "file": "modules/libpref/init/StaticPrefList.yaml",
-   "category": "spoof",
-   "feature": "idwr-text-engine",
-   "prefs": [],
-   "added": 1,
-   "removed": 1,
-   "hunks": 1,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "javascript.options.use_fdlibm_for_sin_cos_tan, the branch outside Windows",
-   "notes": "Retail Windows has it false: Math.sin, cos and tan are the libm's, which outside Windows is gfx/idwr's, with ucrtbase's results."
   }
  ]
 }

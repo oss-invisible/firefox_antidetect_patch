@@ -2,8 +2,6 @@
  "modified": [
   "dom/media/gtest/moz.build",
   "dom/media/moz.build",
-  "dom/media/platforms/ffmpeg/FFmpegDecoderModule.h",
-  "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp",
   "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.h"
  ],
  "added": {
@@ -46,40 +44,6 @@
    "hookable": "already-hook",
    "anchor": "EXPORTS and UNIFIED_SOURCES",
    "notes": "Exports and builds StealthPresentationTimes.",
-   "verifier": {
-    "changed": [],
-    "why": ""
-   }
-  },
-  {
-   "file": "dom/media/platforms/ffmpeg/FFmpegDecoderModule.h",
-   "category": "spoof",
-   "feature": "media-presentation-times",
-   "prefs": [],
-   "added": 1,
-   "removed": 0,
-   "hunks": 1,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "FFmpegDecoderModule::CreateVideoDecoder",
-   "notes": "The decoder is handed its parameters; our file takes the rule only with the persona on, KeepOriginalPts and H.264.",
-   "verifier": {
-    "changed": [],
-    "why": ""
-   }
-  },
-  {
-   "file": "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp",
-   "category": "spoof",
-   "feature": "media-presentation-times",
-   "prefs": [],
-   "added": 5,
-   "removed": 0,
-   "hunks": 5,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "InitCodecContext, InitHWCodecContext, DoDecode, the output path and the flush",
-   "notes": "One call at each place: the depth before the codec opens, the time that enters, the time that leaves, the flush.",
    "verifier": {
     "changed": [],
     "why": ""

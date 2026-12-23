@@ -1,5 +1,5 @@
 diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.cpp
-index dade7ffd84008eebcddab3a0a7efd06a8bb768de..a57393132a7e9c5a3849f5d3152037aff1443182 100644
+index dade7ffd84008eebcddab3a0a7efd06a8bb768de..7b080959204afd7be594d6ea1bc7e64da550aae5 100644
 --- a/dom/canvas/ClientWebGLContext.cpp
 +++ b/dom/canvas/ClientWebGLContext.cpp
 @@ -46,6 +46,7 @@
@@ -10,15 +10,6 @@ index dade7ffd84008eebcddab3a0a7efd06a8bb768de..a57393132a7e9c5a3849f5d3152037af
  #include "StealthWebGLReadback.h"  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
  
  namespace mozilla {
-@@ -926,7 +927,7 @@ bool ClientWebGLContext::CreateHostContext(const uvec2& requestedSize) {
-       mFwdTransactionTracker = nullptr;
-     }
- 
--    if (!outOfProcess->SendInitialize(initDesc, &notLost.info)) {
-+    if (!outOfProcess->SendInitialize(StealthWithDeclaredLimits(initDesc), &notLost.info)) {  // STEALTH-HOOK(fingerprint/webgl/parameters)
-       return Err("WebGL actor Initialize failed");
-     }
- 
 @@ -2173,6 +2174,7 @@ Maybe<std::string> ClientWebGLContext::GetString(const GLenum pname) {
  void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
                                        JS::MutableHandle<JS::Value> retval,
@@ -188,7 +179,7 @@ index 2f5cd91a97a863ce6c164906c1316270bfa67a96..e4db4ee4dc06838945035a180ef4eaa3
  
    if (origin != LOCAL_GL_LOWER_LEFT && origin != LOCAL_GL_UPPER_LEFT) {
 diff --git a/dom/canvas/WebGLContextValidate.cpp b/dom/canvas/WebGLContextValidate.cpp
-index 2d8a66a1f8cddcbb238c7ee83da65089f03f625c..a6566dfba411f88b39431b251330d41df2aa93ad 100644
+index 2d8a66a1f8cddcbb238c7ee83da65089f03f625c..36901650e527dff31672c9f128e3f6c6118420fa 100644
 --- a/dom/canvas/WebGLContextValidate.cpp
 +++ b/dom/canvas/WebGLContextValidate.cpp
 @@ -25,6 +25,8 @@
@@ -223,16 +214,8 @@ index 2d8a66a1f8cddcbb238c7ee83da65089f03f625c..a6566dfba411f88b39431b251330d41d
  
    AssertUintParamCorrect(gl, LOCAL_GL_STENCIL_VALUE_MASK,
                           mStencilValueMaskFront);
-@@ -528,6 +531,7 @@ bool WebGLContext::InitAndValidateGL(FailureReason* const out_failReason) {
-     return false;
-   }
- 
-+  StealthDeclareContextLimits(*this);  // STEALTH-HOOK(fingerprint/webgl/parameters)
-   // OpenGL core profiles remove the default VAO object from version
-   // 4.0.0. We create a default VAO for all core profiles,
-   // regardless of version.
 diff --git a/dom/canvas/WebGLProgram.cpp b/dom/canvas/WebGLProgram.cpp
-index 39a20304195b204fb8d51aea1e3139b265735e31..8c8a16522d47d493cca7353b691331314b973755 100644
+index 39a20304195b204fb8d51aea1e3139b265735e31..9082ef60875b952b53bf1ee41e5fcbc3b09caa36 100644
 --- a/dom/canvas/WebGLProgram.cpp
 +++ b/dom/canvas/WebGLProgram.cpp
 @@ -20,6 +20,8 @@
@@ -244,23 +227,6 @@ index 39a20304195b204fb8d51aea1e3139b265735e31..8c8a16522d47d493cca7353b69133131
  namespace mozilla {
  
  static bool IsShadowSampler(const GLenum elemType) {
-@@ -867,6 +869,8 @@ bool WebGLProgram::ValidateForLink() {
-     }
-   }
- 
-+  if (StealthWebGLSamplerLimitExceeded(*mContext, *mVertShader, *mFragShader, mLinkLog)) return false;  // STEALTH-HOOK(fingerprint/webgl/parameters)
-+
-   return true;
- }
- 
-@@ -1102,6 +1106,7 @@ bool WebGLProgram::ValidateAfterTentativeLink(
-       default:
-         MOZ_CRASH("`bufferMode`");
-     }
-+    StealthDeclareTfComponents(*mContext, linkInfo->transformFeedbackBufferMode, maxComponentsPerIndex);  // STEALTH-HOOK(fingerprint/webgl/parameters)
- 
-     std::vector<size_t> componentsPerVert;
-     for (const auto& cur : activeTfVaryings) {
 diff --git a/dom/canvas/WebGLTypes.h b/dom/canvas/WebGLTypes.h
 index 8fe59e0bb18af21c7457884c5fbf1e9e33ef01d5..01a51d691d6ae7c255162f64fd188d867f1c95f3 100644
 --- a/dom/canvas/WebGLTypes.h

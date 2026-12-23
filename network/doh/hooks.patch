@@ -274,7 +274,7 @@ index b3d05f1bb29708f3d3b5b69c9f7a5e61c421a14b..2774c7b3557244313e1e5776b25224f5
    if (mTrrService) {
      *aMode = mTrrService->Mode();
 diff --git a/netwerk/dns/nsHostResolver.cpp b/netwerk/dns/nsHostResolver.cpp
-index 23157693bdac3696520c19e8ee34b8bb6c3e35e6..b44956f0599503530401050b419f4bf80d24da70 100644
+index dd57b65d51cd376e21ca06f9c71885885562ac50..da1eeca877a75bec435e5419794dc848e2e814e7 100644
 --- a/netwerk/dns/nsHostResolver.cpp
 +++ b/netwerk/dns/nsHostResolver.cpp
 @@ -49,6 +49,8 @@
@@ -895,7 +895,7 @@ index 2c272acae938cd0b1cf0218a0dba16b36890f78b..32eed896725415ebe942e4e0e0e65d72
    // See comments in nsHttpConnectionInfo::BuildHashKey for the meaning of each
    // field.
 diff --git a/netwerk/protocol/http/nsHttpConnectionMgr.cpp b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
-index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..9059f995a00bc914995c4fa608a7cbbb09f536ae 100644
+index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..f4b0a173bc4ba15933221d20bc70042513b10847 100644
 --- a/netwerk/protocol/http/nsHttpConnectionMgr.cpp
 +++ b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
 @@ -51,6 +51,8 @@
@@ -915,15 +915,7 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..9059f995a00bc914995c4fa608a7cbbb
    nsresult rv = ent->CreateDnsAndConnectSocket(
        trans, trans->Caps(), false,
        trans->GetClassOfService().Flags() & nsIClassOfService::UrgentStart, true,
-@@ -1925,6 +1928,7 @@ nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,
-        "isHttp3=%d]\n",
-        ent->mConnInfo->HashKey().get(), ent, trans, caps, conn, priority,
-        conn->UsingSpdy(), conn->UsingHttp3()));
-+  StealthConnectCarryLiteral(ent->mConnInfo, trans->ConnectionInfo());  // STEALTH-HOOK(network/doh)
- 
-   // It is possible for a rate-paced transaction to be dispatched independent
-   // of the token bucket when the amount of parallelization has changed or
-@@ -2110,6 +2114,7 @@ nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {
+@@ -2110,6 +2113,7 @@ nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {
          LOG(("hit limit in proxy conn"));
          rv = NS_ERROR_NOT_AVAILABLE;
        } else {
@@ -931,7 +923,7 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..9059f995a00bc914995c4fa608a7cbbb
          RefPtr<HttpConnectionBase> newTunnel;
          conn->CreateTunnelStream(trans, getter_AddRefs(newTunnel));
  
-@@ -3784,6 +3789,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnection(
+@@ -3784,6 +3788,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnection(
  
  void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
      ConnectionEntry* aEnt, SpeculativeTransaction* aTrans, bool aFetchHTTPSRR) {
@@ -939,7 +931,7 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..9059f995a00bc914995c4fa608a7cbbb
    MOZ_ASSERT(OnSocketThread(), "not on socket thread");
    MOZ_ASSERT(aTrans);
    MOZ_ASSERT(aEnt);
-@@ -3794,6 +3800,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
+@@ -3794,6 +3799,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
  
    nsIHttpChannelInternal::ProxyDNSStrategy strategy = GetProxyDNSStrategyHelper(
        aEnt->mConnInfo->ProxyType(), aEnt->mConnInfo->ProxyFlag());

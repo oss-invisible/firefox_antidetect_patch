@@ -8,15 +8,6 @@
   "test": "wrapper:tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py::test_a_windows_host_below_the_declared_builds_starts_and_opens_a_page"
  },
  {
-  "file": "accessible/windows/msaa/CompatibilityUIA.cpp",
-  "function": "void Compatibility::GetUiaClientPids(nsTArray<DWORD>& aPids) {",
-  "kind": "rewrite",
-  "form": "wrap-call",
-  "line": "  if (StealthIsWin11OrLater()) {  // STEALTH-HOOK(platform/windows-version)",
-  "removed": "  if (IsWin11OrLater()) {",
-  "test": "wrapper:tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py::test_a_windows_host_below_the_declared_builds_starts_and_opens_a_page"
- },
- {
   "file": "gfx/thebes/gfxDWriteFontList.cpp",
   "function": "nsresult gfxDWriteFontEntry::CreateFontFace(",
   "kind": "rewrite",
@@ -74,15 +65,6 @@
   "kind": "add",
   "form": "registration",
   "line": "#  include \"../../toolkit/xre/StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": "wrapper:tests/test_a_windows_host_without_native_https_records_connects_as_retail_e2e.py::test_no_native_https_record_and_the_first_connection_of_retail"
- },
- {
-  "file": "netwerk/dns/nsHostResolver.cpp",
-  "function": "nsresult nsHostResolver::Init() MOZ_NO_THREAD_SAFETY_ANALYSIS {",
-  "kind": "rewrite",
-  "form": "wrap-call",
-  "line": "  sNativeHTTPSSupported = StealthIsWin11OrLater();  // STEALTH-HOOK(platform/windows-version)",
-  "removed": "  sNativeHTTPSSupported = mozilla::IsWin11OrLater();",
   "test": "wrapper:tests/test_a_windows_host_without_native_https_records_connects_as_retail_e2e.py::test_no_native_https_record_and_the_first_connection_of_retail"
  },
  {
@@ -204,15 +186,6 @@
   "test": "wrapper:tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py::test_a_windows_host_below_the_declared_builds_starts_and_opens_a_page"
  },
  {
-  "file": "toolkit/xre/dllservices/mozglue/WindowsMsctfInitialization.cpp",
-  "function": "bool WindowsMsctfInitialization() {",
-  "kind": "rewrite",
-  "form": "wrap-call",
-  "line": "  if (!StealthIsWin1122H2OrLater()) {  // STEALTH-HOOK(platform/windows-version)",
-  "removed": "  if (!IsWin1122H2OrLater()) {",
-  "test": "wrapper:tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py::test_a_windows_host_below_the_declared_builds_starts_and_opens_a_page"
- },
- {
   "file": "toolkit/xre/nsAppRunner.cpp",
   "function": "",
   "kind": "add",
@@ -267,15 +240,6 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"../../toolkit/xre/StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": "wrapper:tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py::test_a_windows_host_below_the_declared_builds_starts_and_opens_a_page"
- },
- {
-  "file": "widget/windows/WinUtils.cpp",
-  "function": "bool WinUtils::MicaAvailable() {",
-  "kind": "rewrite",
-  "form": "wrap-call",
-  "line": "    if (!StealthIsWin1122H2OrLater()) {  // STEALTH-HOOK(platform/windows-version)",
-  "removed": "    if (!IsWin1122H2OrLater()) {",
   "test": "wrapper:tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py::test_a_windows_host_below_the_declared_builds_starts_and_opens_a_page"
  },
  {

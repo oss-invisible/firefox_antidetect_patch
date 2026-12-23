@@ -350,16 +350,6 @@
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
-  "function": "void nsWindow::SetSizeConstraints(const SizeConstraints& aConstraints) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  if (StealthGtkHasDeclaredFrame(this)) mozilla::widget::StealthClampConstraintsToDeclaredMinimum(this, mSizeConstraints);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py::test_a_popup_is_opened_and_resized_no_smaller_than_the_minimum",
-  "anchor": "in SetSizeConstraints, once mSizeConstraints holds the constraints of the caller",
-  "why": "GTK has no system minimum for a window: the declared one is added to the constraints that Resize already applies"
- },
- {
-  "file": "widget/gtk/nsWindow.cpp",
   "function": "void nsWindow::Show(bool aState) {",
   "kind": "add",
   "form": "anchor",
@@ -511,16 +501,6 @@
   "form": "registration",
   "line": "#include \"mozilla/widget/StealthDeclaredFrame.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "wrapper:tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py::test_a_popup_is_opened_and_resized_no_smaller_than_the_minimum"
- },
- {
-  "file": "widget/headless/HeadlessWidget.cpp",
-  "function": "void HeadlessWidget::ResizeInternal(int32_t aWidth, int32_t aHeight,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  mozilla::widget::StealthClampToDeclaredClientMinimum(this, &aWidth, &aHeight);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py::test_a_popup_is_opened_and_resized_no_smaller_than_the_minimum",
-  "anchor": "ResizeInternal, on the requested size before it is stored",
-  "why": "a headless widget has no window system to clamp it, so the declared minimum is applied to the size asked"
  },
  {
   "file": "widget/moz.build",
