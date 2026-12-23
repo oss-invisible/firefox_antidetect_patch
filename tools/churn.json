@@ -8065,7 +8065,7 @@
    "which": []
   },
   {
-   "key": "H|network/ipv6-literal|netwerk/protocol/http/HttpConnectionUDP.cpp||1c6a890ae564",
+   "key": "H|network/ipv6-literal|netwerk/protocol/http/HttpConnectionUDP.cpp||38f48f30c357",
    "folder": "network/ipv6-literal",
    "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
    "hunk": 1,
@@ -8076,10 +8076,18 @@
    ]
   },
   {
-   "key": "H|network/ipv6-literal|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|f6e51009c175",
+   "key": "H|network/ipv6-literal|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|b0584658eae3",
    "folder": "network/ipv6-literal",
    "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
    "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/ipv6-literal|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|94a8ccfc43d8",
+   "folder": "network/ipv6-literal",
+   "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+   "hunk": 3,
    "churn": 0,
    "which": []
   },
@@ -8557,7 +8565,7 @@
    ]
   },
   {
-   "key": "H|network/proxy-udp|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|1f1b3ee024ae",
+   "key": "H|network/proxy-udp|netwerk/protocol/http/HttpConnectionUDP.cpp|nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,|dfe0a7aca0ae",
    "folder": "network/proxy-udp",
    "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
    "hunk": 2,
