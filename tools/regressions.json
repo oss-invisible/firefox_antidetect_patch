@@ -1897,5 +1897,49 @@
   "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-22"
+ },
+ {
+  "test": "node:juggler/tests/the_doh_that_did_not_answer_is_written_in_the_road_of_its_proxy.test.mjs#a road with the mark is asked again when a navigation starts and no sooner than the step of Mozilla, which doubles up to its cap",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the mark of a road whose DoH did not answer at its birth stayed for the whole session: a proxy slow once, past the request timeout of Mozilla, kept every name going to the proxy and no page of it had a DNS phase again; the DoH of the road is now asked again when a navigation starts, no sooner than the step of Mozilla, and an answer takes the mark away",
+  "fix": "oss-invisible/firefox_antidetect_patch@91240fcaae92ce1326de3536e2fc0e501cf49f3a",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "node:juggler/tests/the_doh_that_did_not_answer_is_written_in_the_road_of_its_proxy.test.mjs#one attempt at a time, and the answer takes the mark away from the road; a road with no mark is not asked",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the mark of a road whose DoH did not answer at its birth stayed for the whole session: a proxy slow once, past the request timeout of Mozilla, kept every name going to the proxy and no page of it had a DNS phase again; the DoH of the road is now asked again when a navigation starts, no sooner than the step of Mozilla, and an answer takes the mark away",
+  "fix": "oss-invisible/firefox_antidetect_patch@91240fcaae92ce1326de3536e2fc0e501cf49f3a",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "node:juggler/tests/the_doh_that_did_not_answer_is_written_in_the_road_of_its_proxy.test.mjs#a context with a proxy of its own is asked for its own road, and an answer that comes after the proxy changed is dropped",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the mark of a road whose DoH did not answer at its birth stayed for the whole session: a proxy slow once, past the request timeout of Mozilla, kept every name going to the proxy and no page of it had a DNS phase again; the DoH of the road is now asked again when a navigation starts, no sooner than the step of Mozilla, and an answer takes the mark away",
+  "fix": "oss-invisible/firefox_antidetect_patch@91240fcaae92ce1326de3536e2fc0e501cf49f3a",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "node:juggler/tests/the_doh_that_did_not_answer_is_written_in_the_road_of_its_proxy.test.mjs#the start of a navigation asks the registry for its context, a subresource does not",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "the mark of a road whose DoH did not answer at its birth stayed for the whole session: a proxy slow once, past the request timeout of Mozilla, kept every name going to the proxy and no page of it had a DNS phase again; the DoH of the road is now asked again when a navigation starts, no sooner than the step of Mozilla, and an answer takes the mark away",
+  "fix": "oss-invisible/firefox_antidetect_patch@91240fcaae92ce1326de3536e2fc0e501cf49f3a",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
  }
 ]
