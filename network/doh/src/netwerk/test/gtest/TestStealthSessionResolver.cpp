@@ -78,56 +78,56 @@ TEST(TestStealthSessionResolver, ListParsing)
       {"", {false, false, false, false, false, false}},
       {" ", {true, true, true, true, true, true}},
       // The browser-wide proxy: every context without a proxy of its own.
-      {"*=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"*=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
       // Spaces around the key or the tokens make the value malformed: every context has a proxy
       // (TestStealthRoute.cpp, AMalformedListGivesNoRoadToAnyContext, "A space, anywhere").
-      {" *=socks5,name,address,port80,v4,v6:2001:db8::1 ", {true, true, true, true, true, true}},
-      {"*=socks5,name,address,port80,v4,v6:2001:db8::1;6=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
-      {"6=socks5,name,address,port80,v4,v6:2001:db8::1;*=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {" *=socks5,name,address,v4,v6:2001:db8::1 ", {true, true, true, true, true, true}},
+      {"*=socks5,name,address,v4,v6:2001:db8::1;6=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"6=socks5,name,address,v4,v6:2001:db8::1;*=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
       // Contexts with their own proxy: exactly those ids.
-      {"6=socks5,name,address,port80,v4,v6:2001:db8::1", {false, false, true, false, false, false}},
-      {"0=socks5,name,address,port80,v4,v6:2001:db8::1", {true, false, false, false, false, false}},
-      {"6=socks5,name,address,port80,v4,v6:2001:db8::1;7=socks5,name,address,port80,v4,v6:2001:db8::1", {false, false, true, true, false, false}},
-      {"4294967295=socks5,name,address,port80,v4,v6:2001:db8::1", {false, false, false, false, false, true}},
+      {"6=socks5,name,address,v4,v6:2001:db8::1", {false, false, true, false, false, false}},
+      {"0=socks5,name,address,v4,v6:2001:db8::1", {true, false, false, false, false, false}},
+      {"6=socks5,name,address,v4,v6:2001:db8::1;7=socks5,name,address,v4,v6:2001:db8::1", {false, false, true, true, false, false}},
+      {"4294967295=socks5,name,address,v4,v6:2001:db8::1", {false, false, false, false, false, true}},
       // Whitespace around an entry or a separator, the tab and the newline too: malformed, so a
       // proxy for every id, the well-formed entries beside it included ("A space, anywhere").
-      {" 6=socks5,name,address,port80,v4,v6:2001:db8::1 ; 7=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
-      {"\t6=socks5,name,address,port80,v4,v6:2001:db8::1;\n7=socks5,name,address,port80,v4,v6:2001:db8::1 ", {true, true, true, true, true, true}},
+      {" 6=socks5,name,address,v4,v6:2001:db8::1 ; 7=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"\t6=socks5,name,address,v4,v6:2001:db8::1;\n7=socks5,name,address,v4,v6:2001:db8::1 ", {true, true, true, true, true, true}},
       // Spurious separators are malformed: an empty entry (";" leading, doubled or trailing:
       // "An empty entry") and an empty token ("," doubled or trailing: "An empty token").
-      {";;6=socks5,name,address,port80,v4,v6:2001:db8::1;", {true, true, true, true, true, true}},
-      {"6=socks5,,name,address,port80,v4,v6:2001:db8::1,", {true, true, true, true, true, true}},
+      {";;6=socks5,name,address,v4,v6:2001:db8::1;", {true, true, true, true, true, true}},
+      {"6=socks5,,name,address,v4,v6:2001:db8::1,", {true, true, true, true, true, true}},
       // Garbage is not ignored: it makes the whole value malformed, and every context has a proxy,
       // the ids around it included ("A key that is not an id", "A token that is not a known word").
-      {"x=socks5,name,address,port80,v4,v6:2001:db8::1;6=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
-      {"6=socks5,name,address,port80,v4,v6:2001:db8::1;x=socks5,name,address,port80,v4,v6:2001:db8::1;7=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
-      {"6=socks5,name,address,port80,v4,v6:2001:db8::1,x", {true, true, true, true, true, true}},
-      {"x=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
-      {"**=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
-      {"*6=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
-      {"6 7=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
-      {"+6=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
-      {"-6=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
-      {"6.0=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
-      {"0x6=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"x=socks5,name,address,v4,v6:2001:db8::1;6=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"6=socks5,name,address,v4,v6:2001:db8::1;x=socks5,name,address,v4,v6:2001:db8::1;7=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"6=socks5,name,address,v4,v6:2001:db8::1,x", {true, true, true, true, true, true}},
+      {"x=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"**=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"*6=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"6 7=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"+6=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"-6=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"6.0=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"0x6=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
       // Leading zeros are not an id: "06" is neither 6 nor 0, the value is malformed.
-      {"06=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
-      {"00=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
-      {"007=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"06=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"00=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"007=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
       // An id must fit 32 bits; one that does not makes the value malformed.
-      {"4294967296=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
-      {"99999999999=socks5,name,address,port80,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"4294967296=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
+      {"99999999999=socks5,name,address,v4,v6:2001:db8::1", {true, true, true, true, true, true}},
       // The kind of proxy: http, socks4 and socks5 each make a proxy (the entry of 6 here).
       {"6=http,name,v4", {false, false, true, false, false, false}},
       {"6=socks4,address,v6:2001:db8::1", {false, false, true, false, false, false}},
       // An entry with no kind of proxy is the direct line: no proxy, and as the entry of its own id
       // it hides the browser-wide proxy (the control is the row of "*" alone above: 6 is proxied there).
       {"*=v4,v6:2001:db8::1", {false, false, false, false, false, false}},
-      {"*=socks5,name,address,port80,v4,v6:2001:db8::1;6=v4", {true, true, false, true, true, true}},
+      {"*=socks5,name,address,v4,v6:2001:db8::1;6=v4", {true, true, false, true, true, true}},
       // A road with a kind of proxy and no form token is the road nothing was measured on, not a
       // malformed value (TestStealthRoute.cpp, AProxyThatWasNotMeasuredGoesByName): the contexts
       // 6 and 7 have their proxy, and only they (a malformed value would give a proxy to all six).
-      {"6=socks5,v4;7=socks5,name,address,port80,v4,v6:2001:db8::1", {false, false, true, true, false, false}},
+      {"6=socks5,v4;7=socks5,name,address,v4,v6:2001:db8::1", {false, false, true, true, false, false}},
   };
   for (const ListCase& c : cases) {
     for (size_t i = 0; i < sizeof(kIds) / sizeof(kIds[0]); i++) {
@@ -141,19 +141,19 @@ TEST(TestStealthSessionResolver, ListParsing)
 TEST(TestStealthSessionResolver, ContextAgainstList)
 {
   // The default context has the id 0 and is proxied by "*" or by "0" only.
-  EXPECT_TRUE(StealthContextHasProxy(0, "*=socks5,name,address,port80,v4,v6:2001:db8::1"_ns));
-  EXPECT_TRUE(StealthContextHasProxy(0, "0=socks5,name,address,port80,v4,v6:2001:db8::1"_ns));
-  EXPECT_FALSE(StealthContextHasProxy(0, "6=socks5,name,address,port80,v4,v6:2001:db8::1"_ns));
+  EXPECT_TRUE(StealthContextHasProxy(0, "*=socks5,name,address,v4,v6:2001:db8::1"_ns));
+  EXPECT_TRUE(StealthContextHasProxy(0, "0=socks5,name,address,v4,v6:2001:db8::1"_ns));
+  EXPECT_FALSE(StealthContextHasProxy(0, "6=socks5,name,address,v4,v6:2001:db8::1"_ns));
   EXPECT_FALSE(StealthContextHasProxy(0, ""_ns));
   // A context without a proxy of its own, next to one that has: the roads have
   // an entry for the second only.
-  EXPECT_TRUE(StealthContextHasProxy(6, "6=socks5,name,address,port80,v4,v6:2001:db8::1"_ns));
-  EXPECT_FALSE(StealthContextHasProxy(7, "6=socks5,name,address,port80,v4,v6:2001:db8::1"_ns));
-  EXPECT_FALSE(StealthContextHasProxy(0, "6=socks5,name,address,port80,v4,v6:2001:db8::1"_ns));
+  EXPECT_TRUE(StealthContextHasProxy(6, "6=socks5,name,address,v4,v6:2001:db8::1"_ns));
+  EXPECT_FALSE(StealthContextHasProxy(7, "6=socks5,name,address,v4,v6:2001:db8::1"_ns));
+  EXPECT_FALSE(StealthContextHasProxy(0, "6=socks5,name,address,v4,v6:2001:db8::1"_ns));
   // With the browser-wide proxy every context is proxied, one with its own
   // proxy included.
-  EXPECT_TRUE(StealthContextHasProxy(7, "*=socks5,name,address,port80,v4,v6:2001:db8::1;6=socks5,name,address,port80,v4,v6:2001:db8::1"_ns));
-  EXPECT_TRUE(StealthContextHasProxy(6, "*=socks5,name,address,port80,v4,v6:2001:db8::1;6=socks5,name,address,port80,v4,v6:2001:db8::1"_ns));
+  EXPECT_TRUE(StealthContextHasProxy(7, "*=socks5,name,address,v4,v6:2001:db8::1;6=socks5,name,address,v4,v6:2001:db8::1"_ns));
+  EXPECT_TRUE(StealthContextHasProxy(6, "*=socks5,name,address,v4,v6:2001:db8::1;6=socks5,name,address,v4,v6:2001:db8::1"_ns));
 }
 
 TEST(TestStealthSessionResolver, ProxiedLookupIsDoHOnly)
@@ -242,21 +242,21 @@ TEST(TestStealthSessionResolver, TheDoHServerKeepsItsRequest)
 TEST(TestStealthSessionResolver, ADoHChannelIsAlwaysMandatory)
 {
   EXPECT_TRUE(StealthProxyIsMandatory(true, 0, ""_ns));
-  EXPECT_TRUE(StealthProxyIsMandatory(true, 6, "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns));
+  EXPECT_TRUE(StealthProxyIsMandatory(true, 6, "7=socks5,name,address,v4,v6:2001:db8::1"_ns));
 }
 
 TEST(TestStealthSessionResolver, AChannelOfAContextWithAProxyIsMandatory)
 {
-  EXPECT_TRUE(StealthProxyIsMandatory(false, 6, "6=socks5,name,address,port80,v4,v6:2001:db8::1"_ns)) << "a page of a proxied context failed over to DIRECT";
-  EXPECT_TRUE(StealthProxyIsMandatory(false, 7, "*=socks5,name,address,port80,v4,v6:2001:db8::1;6=socks5,name,address,port80,v4,v6:2001:db8::1"_ns));
-  EXPECT_TRUE(StealthProxyIsMandatory(false, 0, "*=socks5,name,address,port80,v4,v6:2001:db8::1"_ns)) << "the browser-wide proxy covers the default context";
-  EXPECT_TRUE(StealthProxyIsMandatory(false, 0, "0=socks5,name,address,port80,v4,v6:2001:db8::1;6=socks5,name,address,port80,v4,v6:2001:db8::1"_ns));
+  EXPECT_TRUE(StealthProxyIsMandatory(false, 6, "6=socks5,name,address,v4,v6:2001:db8::1"_ns)) << "a page of a proxied context failed over to DIRECT";
+  EXPECT_TRUE(StealthProxyIsMandatory(false, 7, "*=socks5,name,address,v4,v6:2001:db8::1;6=socks5,name,address,v4,v6:2001:db8::1"_ns));
+  EXPECT_TRUE(StealthProxyIsMandatory(false, 0, "*=socks5,name,address,v4,v6:2001:db8::1"_ns)) << "the browser-wide proxy covers the default context";
+  EXPECT_TRUE(StealthProxyIsMandatory(false, 0, "0=socks5,name,address,v4,v6:2001:db8::1;6=socks5,name,address,v4,v6:2001:db8::1"_ns));
 }
 
 TEST(TestStealthSessionResolver, AChannelOfAContextWithoutAProxyKeepsUpstream)
 {
-  EXPECT_FALSE(StealthProxyIsMandatory(false, 7, "6=socks5,name,address,port80,v4,v6:2001:db8::1"_ns));
-  EXPECT_FALSE(StealthProxyIsMandatory(false, 0, "6=socks5,name,address,port80,v4,v6:2001:db8::1"_ns));
+  EXPECT_FALSE(StealthProxyIsMandatory(false, 7, "6=socks5,name,address,v4,v6:2001:db8::1"_ns));
+  EXPECT_FALSE(StealthProxyIsMandatory(false, 0, "6=socks5,name,address,v4,v6:2001:db8::1"_ns));
   EXPECT_FALSE(StealthProxyIsMandatory(false, 0, ""_ns));
 }
 
@@ -270,12 +270,12 @@ TEST(TestStealthSessionResolver, TheContextAndTheListAreReadFromTheLoadInfoAndTh
   nsCOMPtr<nsILoadInfo> asLoadInfo = loadInfo.get();
   ASSERT_EQ(asLoadInfo->SetOriginAttributes(attrs), NS_OK);
 
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6:2001:db8::1;7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,v4,v6:2001:db8::1;7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   EXPECT_TRUE(StealthProxyIsMandatory(false, asLoadInfo));
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   EXPECT_FALSE(StealthProxyIsMandatory(false, asLoadInfo));
   EXPECT_TRUE(StealthProxyIsMandatory(true, asLoadInfo)) << "a DoH request does not depend on the roads";
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "0=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "0=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   EXPECT_TRUE(StealthProxyIsMandatory(false, nullptr)) << "no load info is the default context";
   EXPECT_FALSE(StealthProxyIsMandatory(false, asLoadInfo));
 
@@ -341,7 +341,7 @@ TEST(TestStealthSessionResolver, TheHookAppliesTheFlagsThroughTheirAddress)
 {
   nsAutoCString old;
   const bool hadValue = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.roads", old));
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
 
   const nsIDNSService::DNSFlags given = WithMode(nsIRequest::TRR_DEFAULT_MODE, nsIDNSService::RESOLVE_BYPASS_CACHE);
   OriginAttributes proxied;
@@ -513,7 +513,7 @@ static nsCOMPtr<nsIDNSService> StartTheDNSServiceWithItsTRRService() {
 TEST(TestStealthSessionResolver, AStandardLookupOfAContextWithoutIPv6KeepsItsFamily)
 {
   CStringPrefRestorer roads("network.trr.stealth.roads");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v4;7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,v4;7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
   ASSERT_TRUE(dns);
   ASSERT_TRUE(TRRService::Get());
@@ -561,7 +561,7 @@ class TRRServerURIRestorer {
 TEST(TestStealthSessionResolver, OneDecisionSaysWhetherALookupGoesToTheSessionsDoH)
 {
   CStringPrefRestorer roads("network.trr.stealth.roads");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
   ASSERT_TRUE(dns);
   ASSERT_TRUE(TRRService::Get());
@@ -613,13 +613,13 @@ TEST(TestStealthSessionResolver, AMalformedRegistrySendsNoLookupToTheSystemResol
   const char* const malformed[] = {
       " ",
       "x",
-      "06=socks5,name,address,port80,v4,v6:2001:db8::1",
-      "6=socks5,name,address,port80,v4,v6:2001:db8::1,x",
-      ";;6=socks5,name,address,port80,v4,v6:2001:db8::1;",
-      "6=socks5;7=socks5,name,address,port80,v4,v6:2001:db8::1",
-      "6=socks5,name,address,port80,v4,v6:2001:db8::1;6=socks5,name,address,port80,v4,v6:2001:db8::1",
-      "garbage;06=socks5,name,address,port80,v4,v6:2001:db8::1",
-      "0=socks5,name,address,port80,v4,v6:2001:db8::1; 6=socks5,name,address,port80,v4,v6:2001:db8::1",
+      "06=socks5,name,address,v4,v6:2001:db8::1",
+      "6=socks5,name,address,v4,v6:2001:db8::1,x",
+      ";;6=socks5,name,address,v4,v6:2001:db8::1;",
+      "6=socks5;7=socks5,name,address,v4,v6:2001:db8::1",
+      "6=socks5,name,address,v4,v6:2001:db8::1;6=socks5,name,address,v4,v6:2001:db8::1",
+      "garbage;06=socks5,name,address,v4,v6:2001:db8::1",
+      "0=socks5,name,address,v4,v6:2001:db8::1; 6=socks5,name,address,v4,v6:2001:db8::1",
   };
   for (const char* value : malformed) {
     for (uint32_t id : kIds) {
@@ -630,8 +630,8 @@ TEST(TestStealthSessionResolver, AMalformedRegistrySendsNoLookupToTheSystemResol
     }
   }
   // The two channels that were not mandatory when the value was read as "no proxy".
-  EXPECT_TRUE(StealthProxyIsMandatory(false, 6, "garbage;06=socks5,name,address,port80,v4,v6:2001:db8::1"_ns));
-  EXPECT_TRUE(StealthProxyIsMandatory(false, 0, "0=socks5,name,address,port80,v4,v6:2001:db8::1; 6=socks5,name,address,port80,v4,v6:2001:db8::1"_ns));
+  EXPECT_TRUE(StealthProxyIsMandatory(false, 6, "garbage;06=socks5,name,address,v4,v6:2001:db8::1"_ns));
+  EXPECT_TRUE(StealthProxyIsMandatory(false, 0, "0=socks5,name,address,v4,v6:2001:db8::1; 6=socks5,name,address,v4,v6:2001:db8::1"_ns));
   // The control: the empty value is no road yet, and no context has a proxy.
   for (uint32_t id : kIds) {
     EXPECT_FALSE(StealthContextHasProxy(id, ""_ns)) << "context " << id;
@@ -642,7 +642,7 @@ TEST(TestStealthSessionResolver, AMalformedRegistrySendsNoLookupToTheSystemResol
 
   // Through the pref and the hook: a value with a fault and a well-formed entry for context 6.
   CStringPrefRestorer roads("network.trr.stealth.roads");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6:2001:db8::1;x=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,v4,v6:2001:db8::1;x=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
   ASSERT_TRUE(dns);
   ASSERT_TRUE(TRRService::Get());
@@ -718,7 +718,7 @@ nsCString FamiliesOf(AddrInfo* aInfo) {
 TEST(TestStealthSessionResolver, AnExitWithoutIPv4FinishesALookupWithTheIPv6AddressesFirst)
 {
   CStringPrefRestorer roads("network.trr.stealth.roads");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v6:2001:db8::1;7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,v6:2001:db8::1;7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
 
   RefPtr<AddrInfo> before = AddrInfoOf({"192.0.2.4", "2606:4700:4700::1111"});
   RefPtr<AddrInfo> without =
@@ -759,7 +759,7 @@ TEST(TestStealthSessionResolver, ACancelledLookupOfAContextWithoutIPv6IsFoundByI
 
   // Two proxied contexts, one of them with an exit that has no IPv6 (the roads the hook of ResolveHost and DetachCallback reads).
   CStringPrefRestorer roads("network.trr.stealth.roads");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v4;7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,v4;7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   // One resolver thread (read when the resolver is made), and the lookups native: with the DoH service in the process a proxied
   // context asks for DoH only, and the mode "off" turns every lookup native in the resolver.
   PrefRestorer anyPriorityThreads("network.dns.max_any_priority_threads");
@@ -1087,7 +1087,7 @@ TEST(TestStealthSessionResolver, TheHookReadsTheContextOfTheLookupFromItsSuffixA
                                   NS_ERROR_UNKNOWN_HOST, NS_OK);
   };
 
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,port80,v4,v6:2001:db8::1;7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,v4,v6:2001:db8::1;7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   EXPECT_TRUE(retried("^userContextId=6"_ns));
   EXPECT_TRUE(retried("^userContextId=7"_ns));
   EXPECT_FALSE(retried("^userContextId=8"_ns)) << "a context that has no proxy";
@@ -1095,7 +1095,7 @@ TEST(TestStealthSessionResolver, TheHookReadsTheContextOfTheLookupFromItsSuffixA
   EXPECT_FALSE(retried("^userContextId=6"_ns, 2)) << "the second attempt";
 
   // The browser-wide proxy: every context, the default one too.
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "*=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "*=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   EXPECT_TRUE(retried(""_ns));
   EXPECT_TRUE(retried("^userContextId=8"_ns));
 
@@ -1105,7 +1105,7 @@ TEST(TestStealthSessionResolver, TheHookReadsTheContextOfTheLookupFromItsSuffixA
   EXPECT_FALSE(retried("^userContextId=6"_ns));
 
   // The roads are read at each call, not once.
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "8=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "8=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   EXPECT_TRUE(retried("^userContextId=8"_ns));
   EXPECT_FALSE(retried("^userContextId=6"_ns));
 

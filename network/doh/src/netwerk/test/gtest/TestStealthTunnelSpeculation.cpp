@@ -326,7 +326,7 @@ Exchange SpeculateThroughALoopbackProxy(const nsACString& aAuthorization, const 
   Exchange out;
   InitHttp();
   PrefGuard force("network.dns.forceResolve", "203.0.113.7"_ns);
-  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,v4"_ns);
   // The browser has the DNS service, created on the main thread before any speculative connection. Off the main thread
   // nsDNSService::GetSingleton does not create it and gives null (nsDNSService2.cpp:823-825), and the lookup of the origin
   // (StealthConnectLookup::Start, StealthConnectTarget.cpp) asks for it on the socket thread, as Mozilla does in
@@ -545,7 +545,7 @@ class RequestThroughALoopbackProxy {
   }
 
   PrefGuard mForce{"network.dns.forceResolve", "203.0.113.7"_ns};
-  PrefGuard mRoads{"network.trr.stealth.roads", "0=http,name,address,port80,v4"_ns};
+  PrefGuard mRoads{"network.trr.stealth.roads", "0=http,name,address,v4"_ns};
   nsCOMPtr<nsIDNSService> mDns;
   Kit mKit;
   nsHttpRequestHead mHead;

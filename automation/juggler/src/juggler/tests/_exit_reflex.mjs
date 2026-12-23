@@ -28,7 +28,7 @@ const JUGGLER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const CONTRACT = '@mozilla.org/juggler/exit-reflex;1';
 
 const KINDS = ['http', 'socks4', 'socks5'];
-const WORDS = ['name', 'address', 'port80', 'v4', 'udp', 'doh-none'];
+const WORDS = ['name', 'address', 'v4', 'udp', 'doh-none'];
 
 // The address of `v6:<address>`: the rule of StealthRoadParseV6Address (netwerk/base/StealthRoute.cpp) on the addresses the tables of
 // the tests use: an IPv6 address in text, which is not the unspecified address, the loopback nor an IPv4-mapped one. The whole rule

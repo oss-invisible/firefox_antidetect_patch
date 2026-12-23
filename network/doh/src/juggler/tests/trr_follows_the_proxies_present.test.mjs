@@ -81,7 +81,7 @@ const BOOTSTRAP = '162.159.61.4';
 const DECLARED = ['network.trr.uri', 'network.trr.bootstrapAddr'];
 
 const ROADS = 'network.trr.stealth.roads';
-const FORMS = 'name,address,port80';
+const FORMS = 'name,address';
 
 // The entry of a road in the roads pref: the type of the proxy, the forms (all accepted here), `v4` unless the exit has none, `v6` only
 // when the exit has IPv6.
@@ -89,7 +89,7 @@ const V6 = '2001:db8::1';
 const entry = (key, { type = 'socks5', v4 = true, v6 = false } = {}) =>
   `${key}=${[type, FORMS, v4 ? 'v4' : null, v6 ? `v6:${V6}` : null].filter(Boolean).join(',')}`;
 // The entry of the direct line (Browser.setNoBrowserProxy with the road of the home line of these tests): no type.
-const DIRECT = '*=name,address,port80,v4';
+const DIRECT = '*=name,address,v4';
 
 // What the roads pref says, read back as the three lists the engine used to publish: the keys that have a proxy (`*` first, then the
 // ids ascending), and the ids of the contexts of their own whose entry lacks `v6`, or `v4`. The entries without a type are the direct line.

@@ -25,7 +25,7 @@ struct StealthRoadToken {
 
 constexpr StealthRoadToken kStealthRoadTokens[] = {
     {"name", &StealthRoad::mName},   {"address", &StealthRoad::mAddress},
-    {"port80", &StealthRoad::mPort80}, {"v4", &StealthRoad::mV4},
+    {"v4", &StealthRoad::mV4},
     {"udp", &StealthRoad::mUdp},   {"doh-none", &StealthRoad::mDoHNone},
 };
 
@@ -295,8 +295,13 @@ StealthRoute StealthRouteFor(const StealthRoad& aRoad,
   // (no name), and the protocol has no IPv6.
   const bool socks4 = proxy == StealthRouteProxy::kSocks4;
   // A road that takes both forms and whose DoH did not answer when it was born has
-  // the name alone: an address would come from a lookup that never answers.
-  const bool address = socks4 || (aRoad.mAddress && !(aRoad.mDoHNone && aRoad.mName));
+  // the name alone for a name: an address would come from a lookup that never
+  // answers. A literal needs no lookup, so it keeps the address form of the road,
+  // and with it the local refusal of a family the exit lacks.
+  const bool address =
+      socks4 ||
+      (aRoad.mAddress && !(aDestination == StealthRouteDestination::kName &&
+                           aRoad.mDoHNone && aRoad.mName));
   route.mAddressV4 = address && aRoad.mV4;
   route.mAddressV6 = !socks4 && address && aRoad.mV6;
   route.mUdp = proxy == StealthRouteProxy::kSocks5 && aRoad.mUdp;

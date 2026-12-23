@@ -23,7 +23,7 @@
  *     entry = key "=" token *("," token)
  *     key   = "*" | the userContextId, decimal
  *     token = http | socks4 | socks5      the TYPE of the proxy, at most one per entry
- *           | name | address | port80     the forms the proxy accepts
+ *           | name | address              the forms the proxy accepts
  *           | v4                         the exit has IPv4
  *           | v6:<address>               the exit has IPv6, and this is its address
  *           | udp                         the UDP of the exit is the one of its TCP
@@ -41,7 +41,7 @@
  * `unmeasured`) is valid: it is the road nothing was measured on, and the
  * engine sends the NAME to the proxy, as the retail Firefox does. Only an entry
  * with no family is refused. The order is fixed (`*` first, then the ids
- * ascending; in an entry: type, name, address, port80, v4, v6, udp, doh-none), so equal
+ * ascending; in an entry: type, name, address, v4, v6, udp, doh-none), so equal
  * states give equal strings.
  * `doh-none` is the one token that is not a fact of the road the client measured: it is the outcome of the confirmation of the
  * DoH of THAT road (nsIJugglerExitReflex.confirmTheDoHOfAContext, as Mozilla confirms its DoH in mode 2), written when the DoH
@@ -158,8 +158,6 @@ export function roadEntry(proxy, road, doh) {
     tokens.push('name');
   if (road.forms.address === 'accepted')
     tokens.push('address');
-  if (road.forms.port_80 === 'accepted')
-    tokens.push('port80');
   if (road.exit.v4)
     tokens.push('v4');
   if (typeof road.exit.v6 === 'string')

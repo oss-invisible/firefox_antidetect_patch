@@ -81,7 +81,7 @@ function warmTheDoH(userContextId) {
 
 // The confirmation of the DoH of a road, asked when the road is born, as Mozilla confirms its DoH in mode 2 before it trusts it
 // (nsIJugglerExitReflex.confirmTheDoHOfAContext; the rules, what answers and how long it waits, are the engine's, in netwerk/dns/
-// StealthTRRWarm.h: Juggler holds no timer and no number of it). `userContextId` 0 is the road of the default context (its own entry `0`
+// StealthTRRWarm.h: Juggler holds no timer and no number of the attempt; when one more is asked is retryTheDoHOfTheRoad below). `userContextId` 0 is the road of the default context (its own entry `0`
 // when it has a proxy, the entry `*` of the launch when it has none), N the road of the context N. The promise settles with true when the DoH is confirmed OR the confirmation does not apply (no service, a
 // context that has no DoH of the session), and with false only when the engine says the DoH did not answer. It never rejects, and
 // it is no failure of the command that asked: with no service, or for an error of the service (reported, as observeExit reports its
@@ -685,13 +685,57 @@ export class TargetRegistry {
     return this._doh || (this._doh = { launch: undefined, contexts: new Map() });
   }
 
+  // What is known of the attempts at the DoH of a proxy record, so of one road: a road of another record starts with none. `inFlight` is
+  // the attempt that has not answered; `interval` and `notBefore` are Mozilla's step for a DoH that did not confirm (network.trr.
+  // retry-timeout-ms, doubled at each failure up to network.trr.max-retry-timeout-ms, TRRService.cpp), measured from the last answer.
+  _dohAttemptOf(proxy) {
+    const attempts = this._dohAttempts || (this._dohAttempts = new WeakMap());
+    let attempt = attempts.get(proxy);
+    if (!attempt)
+      attempts.set(proxy, attempt = {inFlight: false, interval: 0, notBefore: 0});
+    return attempt;
+  }
+
+  // One attempt at the DoH of the road of `userContextId`, whose record is `proxy`: it settles as confirmTheDoH does.
+  _attemptTheDoH(userContextId, proxy) {
+    const attempt = this._dohAttemptOf(proxy);
+    attempt.inFlight = true;
+    return confirmTheDoH(userContextId).then(confirmed => {
+      attempt.inFlight = false;
+      attempt.interval = confirmed ? 0 : !attempt.interval ? Services.prefs.getIntPref('network.trr.retry-timeout-ms') :
+          Math.min(attempt.interval * 2, Services.prefs.getIntPref('network.trr.max-retry-timeout-ms'));
+      attempt.notBefore = attempt.interval ? ChromeUtils.now() + attempt.interval : 0;
+      return confirmed;
+    });
+  }
+
+  // A navigation of `browserContext` starts. When the DoH of its road did not answer, one more attempt is made, unless one has not
+  // answered yet or Mozilla's step has not passed: with no navigation there is no attempt, and the navigation does not wait for it. An
+  // answer takes `doh-none` away from the road, for the connections opened from then on.
+  retryTheDoHOfTheRoad(browserContext) {
+    const proxyOfTheContext = browserContext._proxy;
+    const onTheLaunch = !proxyOfTheContext || this._onTheRoadOfTheLaunch(browserContext.userContextId, proxyOfTheContext);
+    const proxy = onTheLaunch ? this._browserProxy : proxyOfTheContext;
+    const state = this._dohRoads();
+    const outcome = onTheLaunch ? state.launch : state.contexts.get(browserContext.userContextId);
+    if (!proxy || outcome !== 'none' || browserContext.forceOffline)
+      return;
+    const attempt = this._dohAttemptOf(proxy);
+    if (attempt.inFlight || ChromeUtils.now() < attempt.notBefore)
+      return;
+    if (onTheLaunch)
+      this._confirmTheDoHOfTheLaunch(proxy);
+    else
+      browserContext._confirmTheDoH(proxy);
+  }
+
   // The confirmation of the DoH of the road of the launch, started after the road is published (the engine reads the entry `*`). Its answer
   // replaces the outcome the road started with: a `false` writes `doh-none` in the entry, so that the engine takes the road of a DoH that
   // does not answer, a `true` takes it away; the road is published again only when the outcome changes. An answer that comes after the
   // road changed (another record, none) is of a road that no longer exists and is dropped: the proxy record that was asked about is no
   // longer the browser's.
   _confirmTheDoHOfTheLaunch(proxy) {
-    return confirmTheDoH(0).then(confirmed => {
+    return this._attemptTheDoH(0, proxy).then(confirmed => {
       const state = this._dohRoads();
       const outcome = confirmed ? undefined : 'none';
       if (this._browserProxy !== proxy || state.launch === outcome)
@@ -1911,7 +1955,7 @@ class BrowserContext {
   _confirmTheDoH(proxy) {
     if (this.forceOffline || this._registry._onTheRoadOfTheLaunch(this.userContextId, proxy))
       return Promise.resolve();
-    return confirmTheDoH(this.userContextId).then(confirmed => {
+    return this._registry._attemptTheDoH(this.userContextId, proxy).then(confirmed => {
       const dohOfTheContexts = this._registry._dohRoads().contexts;
       const before = dohOfTheContexts.get(this.userContextId);
       const outcome = confirmed ? undefined : 'none';

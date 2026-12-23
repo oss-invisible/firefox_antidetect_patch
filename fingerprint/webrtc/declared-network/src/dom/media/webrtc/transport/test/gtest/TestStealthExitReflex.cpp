@@ -137,7 +137,7 @@ struct PrefSaved {
 class ContextWithOrWithoutIPv6 {
  public:
   explicit ContextWithOrWithoutIPv6(bool aHasIPv6, const char* aAddress = kExitV6) {
-    nsAutoCString roads("0=socks5,name,address,port80,v4");
+    nsAutoCString roads("0=socks5,name,address,v4");
     if (aHasIPv6) {
       roads.AppendLiteral(",v6:");
       roads.Append(aAddress);
@@ -154,7 +154,7 @@ class ContextWithOrWithoutIPv6 {
 class ContextWithNoRoadOfItsOwn {
  public:
   explicit ContextWithNoRoadOfItsOwn(const char* aBrowserAddress = nullptr) {
-    nsAutoCString roads("*=socks5,name,address,port80,v4");
+    nsAutoCString roads("*=socks5,name,address,v4");
     if (aBrowserAddress) {
       roads.AppendLiteral(",v6:");
       roads.Append(aBrowserAddress);

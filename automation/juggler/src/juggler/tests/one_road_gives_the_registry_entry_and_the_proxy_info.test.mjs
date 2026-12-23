@@ -196,7 +196,7 @@ test('J2: a browser proxy, a context with an http proxy whose exit has no IPv6, 
   // Given in the order of the registry, not of the ids: the string is the same.
   deriveRoad(browser, browser.road, [{ userContextId: 7, proxy: httpOnly }, ...GoneContexts.entries()], prefs);
   assert.equal(roadsOf(prefs),
-      '*=socks5,name,address,port80,v4,v6:2001:db8::1,udp;7=http,name,address,port80,v4;9=socks4,name,v4,v6:2001:db8::1');
+      '*=socks5,name,address,v4,v6:2001:db8::1,udp;7=http,name,address,v4;9=socks4,name,v4,v6:2001:db8::1');
   assert.equal(prefs.user.get('network.trr.exclude-etc-hosts'), false);
   assert.equal(prefs.user.get('network.trr.excluded-domains'), 'ctx.example,gw.example,old.example');
   assert.equal(prefs.log.at(-1)[1], ROADS, 'roads is written last when a proxy is present');
@@ -207,8 +207,8 @@ test('J2: the type token follows the type of the proxy: http and https, socks, s
   const contexts = ['http', 'https', 'socks', 'socks4'].map((type, i) =>
       ({ userContextId: i + 1, proxy: proxy(type, `p${i}.example`, road({ exit: { udp: 'none' } })) }));
   deriveRoad(null, road(), contexts, prefs);
-  const entry = type => `=${type},name,address,port80,v4,v6:2001:db8::1`;
-  assert.equal(roadsOf(prefs), [`*=name,address,port80,v4,v6:2001:db8::1,udp`, `1${entry('http')}`, `2${entry('http')}`, `3${entry('socks5')}`, `4${entry('socks4')}`].join(';'));
+  const entry = type => `=${type},name,address,v4,v6:2001:db8::1`;
+  assert.equal(roadsOf(prefs), [`*=name,address,v4,v6:2001:db8::1,udp`, `1${entry('http')}`, `2${entry('http')}`, `3${entry('socks5')}`, `4${entry('socks4')}`].join(';'));
 });
 
 test('J2: the UDP flag of the proxy info and the udp token come from the same road, and both change with it', () => {
@@ -229,14 +229,14 @@ test('J2: an http proxy never carries the UDP flag, and its entry still says wha
   const http = proxy('http', 'gw.example', road({ exit: { udp: 'whole' } }));
   deriveRoad(http, http.road, [], prefs);
   assert.deepEqual(infos.map(info => info.flags), [ALWAYS_TUNNEL_VIA_PROXY, ALWAYS_TUNNEL_VIA_PROXY], 'the pages\' proxy info and the DoH service channel\'s: the same flags, and the engine is never asked for an http record');
-  assert.equal(roadsOf(prefs), '*=http,name,address,port80,v4,v6:2001:db8::1,udp');
+  assert.equal(roadsOf(prefs), '*=http,name,address,v4,v6:2001:db8::1,udp');
 });
 
 test('J2: the families come from the road: one family, and a context without IPv4', () => {
   const { prefs, deriveRoad } = world();
   const only6 = proxy('socks', 'a.example', road({ exit: { v4: false } }));
   deriveRoad(null, road({ exit: { v6: null, udp: 'none' } }), [{ userContextId: 3, proxy: only6 }], prefs);
-  assert.equal(roadsOf(prefs), '*=name,address,port80,v4;3=socks5,name,address,port80,v6:2001:db8::1,udp');
+  assert.equal(roadsOf(prefs), '*=name,address,v4;3=socks5,name,address,v6:2001:db8::1,udp');
 });
 
 test('J2: the direct line is an entry with no type, and a proxy that goes away leaves it', () => {
@@ -245,7 +245,7 @@ test('J2: the direct line is an entry with no type, and a proxy that goes away l
   deriveRoad(browser, browser.road, [], prefs);
   assert.ok(prefs.user.has('network.trr.excluded-domains'));
   deriveRoad(null, road(), [], prefs);
-  assert.equal(roadsOf(prefs), '*=name,address,port80,v4,v6:2001:db8::1,udp', 'the road of the home line');
+  assert.equal(roadsOf(prefs), '*=name,address,v4,v6:2001:db8::1,udp', 'the road of the home line');
   assert.equal(prefs.user.has('network.trr.excluded-domains'), false, 'no proxy: the exclusions are cleared');
   assert.equal(prefs.user.has('network.trr.exclude-etc-hosts'), false);
   assert.equal(prefs.log.filter(entry => entry[1] === ROADS).length, 2, 'roads written once for each state');
@@ -276,10 +276,10 @@ test('J2: the entry of a context that ended stays, and the context is the one Go
   const { prefs, deriveRoad, GoneContexts } = world();
   const own = proxy('socks', 'ctx.example', road({ exit: { udp: 'none' } }));
   deriveRoad(null, road(), [{ userContextId: 7, proxy: own }], prefs);
-  assert.match(roadsOf(prefs), /;7=socks5,name,address,port80,v4,v6:2001:db8::1$/);
+  assert.match(roadsOf(prefs), /;7=socks5,name,address,v4,v6:2001:db8::1$/);
   GoneContexts.keep(7, own);   // the context ends: it leaves the live ones and its record stays
   deriveRoad(null, road(), GoneContexts.entries(), prefs);
-  assert.match(roadsOf(prefs), /;7=socks5,name,address,port80,v4,v6:2001:db8::1$/);
+  assert.match(roadsOf(prefs), /;7=socks5,name,address,v4,v6:2001:db8::1$/);
   assert.equal(prefs.user.get('network.trr.excluded-domains'), 'ctx.example');
 });
 
@@ -305,7 +305,7 @@ test('J2: a road of a proxy with neither a name nor an address accepted is the r
     assert.equal(roadsOf(prefs), '*=socks5,v4', `${unaccepted}: the browser`);
     const inContext = proxy('http', 'ctx.example', road({ forms: { ...forms, port_80: 'accepted' }, exit: { v6: null, udp: 'none' } }));
     deriveRoad(null, direct, [{ userContextId: 4, proxy: inContext }], prefs);
-    assert.equal(roadsOf(prefs), '*=v4,v6:2001:db8::1,udp;4=http,port80,v4', `${unaccepted}: a context`);
+    assert.equal(roadsOf(prefs), '*=v4,v6:2001:db8::1,udp;4=http,v4', `${unaccepted}: a context`);
   }
   // The family stays mandatory for such a road, and the refusal writes nothing.
   {
@@ -344,11 +344,11 @@ test('J2: a refused command leaves the prefs as they were, and a pref that fails
 
 test('J2: the address of the exit is written v6:<address> between v4 and udp, and an exit with no IPv6 has no token', () => {
   const { roadEntry } = world();
-  assert.equal(roadEntry(null, road({ exit: { v6: '2001:db8::7' } })), 'name,address,port80,v4,v6:2001:db8::7,udp');
+  assert.equal(roadEntry(null, road({ exit: { v6: '2001:db8::7' } })), 'name,address,v4,v6:2001:db8::7,udp');
   assert.equal(roadEntry({ type: 'socks' }, road({ exit: { v6: '2a01:e0a:1f2:3450:1c5a:3790:e24b:8d1', udp: 'none' } })),
-      'socks5,name,address,port80,v4,v6:2a01:e0a:1f2:3450:1c5a:3790:e24b:8d1');
-  assert.equal(roadEntry(null, road({ exit: { v6: null } })), 'name,address,port80,v4,udp');
-  assert.equal(roadEntry({ type: 'http' }, road({ exit: { v4: false, v6: '2001:db8::7', udp: 'none' } })), 'http,name,address,port80,v6:2001:db8::7');
+      'socks5,name,address,v4,v6:2a01:e0a:1f2:3450:1c5a:3790:e24b:8d1');
+  assert.equal(roadEntry(null, road({ exit: { v6: null } })), 'name,address,v4,udp');
+  assert.equal(roadEntry({ type: 'http' }, road({ exit: { v4: false, v6: '2001:db8::7', udp: 'none' } })), 'http,name,address,v6:2001:db8::7');
   // A bare `v6` is never written: the writer has no spelling for an IPv6 without its address.
   for (const v6 of [null, '2001:db8::7'])
     assert.doesNotMatch(roadEntry(null, road({ exit: { v6 } })), /(^|,)v6(,|$)/);

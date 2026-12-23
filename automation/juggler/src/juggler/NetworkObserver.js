@@ -1353,6 +1353,9 @@ export class NetworkObserver {
     const httpChannel = channel.QueryInterface(Ci.nsIHttpChannel);
     const loadInfo = httpChannel.loadInfo;
     const context = this._targetRegistry.browserContextForUserContextId(loadInfo.originAttributes.userContextId);
+    // A navigation starts: a road whose DoH did not answer is asked once more, when Mozilla's step allows it. Nothing waits for it.
+    if (context && httpChannel.isMainDocumentChannel)
+      this._targetRegistry.retryTheDoHOfTheRoad(context);
     if (context?.serviceWorkersBlocked) {
       const type = loadInfo.internalContentPolicyType;
       // The import type is shared with ordinary workers. Only SW update

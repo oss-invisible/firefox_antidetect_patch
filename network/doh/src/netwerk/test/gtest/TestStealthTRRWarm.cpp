@@ -283,7 +283,7 @@ struct Outcome {
 Outcome RunTheChannel(bool aMarked) {
   Outcome out;
   InitHttp();
-  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,v4"_ns);
   RefPtr<ProxyThread> proxyThread = new ProxyThread(&out.mSeen);
   if (!proxyThread->Listen()) {
     ADD_FAILURE() << "no socket to listen on";
@@ -588,7 +588,7 @@ TEST(StealthTRRWarm, TheConnectToTheDoHServerCarriesTheProxyAuthorizationOfItsPr
 TEST(StealthTRRWarm, TwoWarmsOfTheSameContextOpenOneConnectionToTheProxy)
 {
   InitHttp();
-  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,v4"_ns);
   const char* server = "doh.warm-twice";
   HeldProxy proxy;
   ASSERT_TRUE(proxy.Start());
@@ -615,7 +615,7 @@ TEST(StealthTRRWarm, TwoWarmsOfTheSameContextOpenOneConnectionToTheProxy)
 TEST(StealthTRRWarm, AWarmWhileALookupOfTheSameContextOpensItsConnectionAddsNoAttempt)
 {
   InitHttp();
-  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,v4"_ns);
   const char* server = "doh.warm-lookup";
   HeldProxy proxy;
   ASSERT_TRUE(proxy.Start());
@@ -653,7 +653,7 @@ TEST(StealthTRRWarm, AWarmWhileALookupOfTheSameContextOpensItsConnectionAddsNoAt
 TEST(StealthTRRWarm, TheGuardNeverAsksTheCallbacksOfASpeculativeConnectionOnTheSocketThread)
 {
   InitHttp();
-  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,v4"_ns);
   const char* server = "doh.warm-callbacks";
   HeldProxy proxy;
   ASSERT_TRUE(proxy.Start());

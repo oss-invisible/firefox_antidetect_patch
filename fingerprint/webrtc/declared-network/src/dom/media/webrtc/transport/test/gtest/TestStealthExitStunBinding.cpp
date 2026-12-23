@@ -369,7 +369,7 @@ struct PrefSaved {
 class ContextWithIPv6 {
  public:
   explicit ContextWithIPv6(const char* aAddress) {
-    nsAutoCString roads("0=socks5,name,address,port80,v4,v6:");
+    nsAutoCString roads("0=socks5,name,address,v4,v6:");
     roads.Append(aAddress);
     EXPECT_EQ(NS_OK, Preferences::SetCString("network.trr.stealth.roads", roads));
   }

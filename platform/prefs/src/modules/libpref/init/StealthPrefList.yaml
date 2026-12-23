@@ -46,7 +46,7 @@
 #   key   = "*" (the road of the browser as a whole, which every context with no
 #           entry of its own has) or the decimal userContextId
 #   token = http | socks4 | socks5 (the kind of the proxy, at most one), or
-#           name | address | port80 (the forms the proxy accepts in a tunnel),
+#           name | address (the forms the proxy accepts in a tunnel),
 #           v4 (the exit has IPv4), v6:<address> (the exit has IPv6, and this is its address), udp (the exit has UDP whole)
 # An entry has a family; an entry with a kind of proxy needs no form (with none
 # it is the road nothing was measured on, and the proxy receives the name, as in
