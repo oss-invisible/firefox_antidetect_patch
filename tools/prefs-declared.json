@@ -1,1 +1,42 @@
-[]
+[
+ {
+  "name": "network.trr.exclude-etc-hosts",
+  "branch": "default",
+  "type": "bool",
+  "value": true,
+  "reason": "New value in the 78: the names of the hosts file are resolved without the DoH server, as the retail Firefox does on Windows (the 77 line turned the exclusion off).",
+  "decided_by": "pm 23/12"
+ },
+ {
+  "name": "zoom.stealth.audio.start_delay_min_ms",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the lower bound of the time the first stream of the silent audio output takes to start, declared by the core (-1 is none). No page reads a preference.",
+  "decided_by": "pm 23/12"
+ },
+ {
+  "name": "zoom.stealth.audio.start_delay_max_ms",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the upper bound of the time the first stream of the silent audio output takes to start, declared by the core (-1 is none). No page reads a preference.",
+  "decided_by": "pm 23/12"
+ },
+ {
+  "name": "zoom.stealth.screen.min_track_width",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the minimum window width of Windows at the declared scale, in device pixels, declared by the core (-1 is none). No page reads a preference.",
+  "decided_by": "pm 23/12"
+ },
+ {
+  "name": "zoom.stealth.screen.min_track_height",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the minimum window height of Windows at the declared scale, in device pixels, declared by the core (-1 is none). No page reads a preference.",
+  "decided_by": "pm 23/12"
+ }
+]
