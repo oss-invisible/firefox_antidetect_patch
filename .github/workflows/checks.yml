@@ -8,6 +8,8 @@
 #
 #   rules             the series' own rules: tools/tests (hence the workflow rule tests) and `engine.py check` (folders, manifests, hook
 #                     contract, budgets against main's, workflow copies).
+#   port-dry          port-09 (docs/decisions/port-09-the-next-port-runs-dry.md): the folders that do not merge onto the release pinned in
+#                     tools/next-tag.json are the ones it lists. No tree: a bare partial clone of two Mozilla tags.
 #   churn             port-07 (docs/decisions/port-07-quiet-anchors.md): tools/churn.json is what the series gives now. No tree: the Mozilla tags of the
 #                     last eight releases and the base, one commit deep and with only the files the series patches, in a repository of their own (a small cache of this job), each checked against the
 #                     commit tools/churn.json records; `churn.py --check`, and the real-series test of tools/tests/test_churn.py.
@@ -213,6 +215,10 @@ jobs:
       # (scripts/ci_regressions.py, shared by the core, the wrapper and the series): the judge is never the branch being judged, so it is read from main, after the
       # tests above (its folder is not the series'). `check` also collects every pytest id of the registry (it must name a test that exists). A main with no registry
       # yet is the checker's own "no registry on main yet" case; a checkout or a git command that fails is red.
+      # port-07: a candidate or a release has no hook left on a `deferred` quiet anchor (release.yml calls this workflow for both).
+      - name: No hook is still deferred (a candidate and a release)
+        if: contains(github.workflow_ref, '/release.yml@')
+        run: python tools/engine.py deferred
       - name: Core's main (the checker of the regression registries)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -587,6 +593,39 @@ jobs:
           CHURN_TAGS_REPO: ${{ runner.temp }}/churn-tags.git
           CHURN_REQUIRE_TAGS: "1"
         run: python -m pytest -q -rs -p no:cacheprovider tools/tests/test_churn.py
+
+  # port-09 (docs/decisions/port-09-the-next-port-runs-dry.md): the port to the release pinned in tools/next-tag.json, run dry; the folders that do not merge
+  # are the ones the file lists. No tree and no package: a bare partial clone of two tags with the files the series patches, kept in the cache between runs.
+  port-dry:
+    needs: core-ref
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      # The list of main: while the tag stays, the list only shrinks.
+      - name: Main's list
+        env:
+          SERIES_MAIN: ${{ needs.core-ref.outputs.series_main }}
+        run: git fetch --no-tags --depth=1 origin "+$SERIES_MAIN:refs/remotes/origin/main"
+      - name: The clone of an earlier run
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/port-dry.git
+          key: port-dry-${{ hashFiles('tools/next-tag.json', 'tools/churn.json', '**/hooks.patch', '**/BACKPORT.json') }}
+          restore-keys: port-dry-
+      - name: The folders that do not merge onto the next release are the listed ones
+        shell: bash
+        run: python tools/engine.py port-dry --source "$RUNNER_TEMP/port-dry.git"
+      - name: Keep the clone
+        if: ${{ !cancelled() && steps.restore.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/port-dry.git
+          key: ${{ steps.restore.outputs.cache-primary-key }}
 
   # series-02: the range-diff of a port. `engine.py range-diff --decide` says whether this run is a port: mozilla_tag of this series is not main's. If it
   # is not, the job's other steps are skipped by their own condition and the job is green, with the decision in its log (`decision=not a port: ...`). If it
