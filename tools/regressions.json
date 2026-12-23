@@ -2096,5 +2096,49 @@
   "fix": "oss-invisible/firefox_antidetect_patch@9ba265a0dc3445114b3f36b311371325ed4c54c1",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_release_path.py::test_a_suite_that_never_exits_is_red_and_the_next_suite_still_runs",
+  "defect": "StealthAudioOutput wrote its report and never exited: gtest_run.py waited with no limit, gtest-win died at its 45 minutes and 38 suites did not run",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the fake firefox of these cases is a script and the hung process is ended with a signal: POSIX only",
+  "fix": "oss-invisible/firefox_antidetect_patch@ca04a5389bcaf85961a8f7f7eb44839af585eeb9",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_release_path.py::test_a_suite_that_hangs_with_no_report_is_red_and_the_next_suite_still_runs",
+  "defect": "a suite that hangs before its report held the job until the job's own limit, with no line saying which",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the fake firefox of these cases is a script and the hung process is ended with a signal: POSIX only",
+  "fix": "oss-invisible/firefox_antidetect_patch@ca04a5389bcaf85961a8f7f7eb44839af585eeb9",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_release_path.py::test_each_line_of_gtest_run_leaves_at_once",
+  "defect": "gtest_run.py's lines stayed in the buffer of a piped stdout: the job ended at its time limit logged nothing about the suite that hung",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the fake firefox of these cases is a script and the hung process is ended with a signal: POSIX only",
+  "fix": "oss-invisible/firefox_antidetect_patch@ca04a5389bcaf85961a8f7f7eb44839af585eeb9",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_release_path.py::test_with_red_is_data_a_hung_suite_is_red_only_without_its_report",
+  "defect": "in a red-on-old run a hung suite held the job until its limit instead of being the data it is, or a red with no report",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the fake firefox of these cases is a script and the hung process is ended with a signal: POSIX only",
+  "fix": "oss-invisible/firefox_antidetect_patch@ca04a5389bcaf85961a8f7f7eb44839af585eeb9",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-23"
  }
 ]
