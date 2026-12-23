@@ -141,6 +141,7 @@ FEATURES = {
     "screen-metrics": "fingerprint/screen-window/screen",
     "window-geometry": "fingerprint/screen-window/geometry",
     "popup-default-position": "fingerprint/screen-window/popup-position",
+    "orientation-lock": "fingerprint/screen-window/orientation",
     "css-media-features": "fingerprint/screen-window/css-media",
     "occlusion-tracking": "fingerprint/screen-window/occlusion",
     "focus-ignore-os-deactivation": "fingerprint/screen-window/focus",

@@ -387,6 +387,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthOrientationLock",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthOwnBinaries",
   "windows_only": true,
   "linux_only": false
@@ -498,6 +503,11 @@
  },
  {
   "suite": "StealthTRRWarm",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthTabletMode",
   "windows_only": false,
   "linux_only": false
  },

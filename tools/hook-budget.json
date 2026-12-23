@@ -473,5 +473,9 @@
  "xpcom/base/nsSystemInfo.cpp|platform/windows-version": 3,
  "dom/media/CubebUtils.cpp|fingerprint/audio/silent-output": 3,
  "dom/media/gtest/moz.build|fingerprint/audio/silent-output": 1,
- "dom/media/moz.build|fingerprint/audio/silent-output": 1
+ "dom/media/moz.build|fingerprint/audio/silent-output": 1,
+ "dom/base/ScreenOrientation.cpp|fingerprint/screen-window/orientation": 3,
+ "hal/windows/WindowsScreenConfiguration.cpp|fingerprint/screen-window/orientation": 3,
+ "widget/windows/WindowsUIUtils.cpp|fingerprint/screen-window/orientation": 4,
+ "widget/windows/tests/gtest/moz.build|fingerprint/screen-window/orientation": 3
 }

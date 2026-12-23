@@ -4770,6 +4770,76 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/screen-window/orientation|dom/base/ScreenOrientation.cpp||817b39fc1c06",
+   "folder": "fingerprint/screen-window/orientation",
+   "file": "dom/base/ScreenOrientation.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "153"
+   ]
+  },
+  {
+   "key": "H|fingerprint/screen-window/orientation|dom/base/ScreenOrientation.cpp|already_AddRefed<Promise> ScreenOrientation::LockInternal(|8983902f822b",
+   "folder": "fingerprint/screen-window/orientation",
+   "file": "dom/base/ScreenOrientation.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/orientation|hal/windows/WindowsScreenConfiguration.cpp||03cafdd766b3",
+   "folder": "fingerprint/screen-window/orientation",
+   "file": "hal/windows/WindowsScreenConfiguration.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/orientation|hal/windows/WindowsScreenConfiguration.cpp|static decltype(SetDisplayAutoRotationPreferences)*|343c9aee0934",
+   "folder": "fingerprint/screen-window/orientation",
+   "file": "hal/windows/WindowsScreenConfiguration.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/orientation|widget/windows/WindowsUIUtils.cpp||324f62a227dd",
+   "folder": "fingerprint/screen-window/orientation",
+   "file": "widget/windows/WindowsUIUtils.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/screen-window/orientation|widget/windows/WindowsUIUtils.cpp|bool WindowsUIUtils::ComputeTransparencyEffects() {|14483499f00e",
+   "folder": "fingerprint/screen-window/orientation",
+   "file": "widget/windows/WindowsUIUtils.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/orientation|widget/windows/WindowsUIUtils.cpp|void WindowsUIUtils::UpdateInWin10TabletMode() {|14483499f00e",
+   "folder": "fingerprint/screen-window/orientation",
+   "file": "widget/windows/WindowsUIUtils.cpp",
+   "hunk": 3,
+   "churn": 1,
+   "which": [
+    "155"
+   ]
+  },
+  {
+   "key": "H|fingerprint/screen-window/orientation|widget/windows/tests/gtest/moz.build|LOCAL_INCLUDES += [|155af0dcda5e",
+   "folder": "fingerprint/screen-window/orientation",
+   "file": "widget/windows/tests/gtest/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/screen-window/popup-position|docshell/base/CanonicalBrowsingContext.h||3af8dca3c95a",
    "folder": "fingerprint/screen-window/popup-position",
    "file": "docshell/base/CanonicalBrowsingContext.h",
