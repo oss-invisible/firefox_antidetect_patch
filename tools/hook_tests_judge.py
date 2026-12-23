@@ -22,6 +22,8 @@ The results it reads, all of this run's own artifacts, no network:
                          junit-cargo/*.xml                a cargo test:                                           cargo:<crate>::<test path>
                          (junit-py, junit-xpcshell and junit-cargo are read when a run has them; no leg writes them today, so a test of those kinds is red)
 
+`static:build/<script>.py` has no result here: checks.yml runs the script and its `--self-test`, and a red there stops the candidate.
+
 `wrapper:` and `py:` accept `::invariant:<name>` and `::case:<name>`: the case is looked for as the test name or as the id of its parameter.
 
     python3 tools/hook_tests_judge.py --series .series --results results --gtest-reports gtest-reports --junit junit \\
@@ -422,12 +424,14 @@ def judge_ref(ref: str, res: Results, ctx: dict):
         return judge_pytest(kind, rest, res, ctx)
     if kind == "node":
         return judge_node(rest, res, ctx)
+    if kind == "static":
+        return ""   # a static check has no result file: checks.yml, which the candidate calls, runs it and its --self-test, and its red stops the run (`hooks_list.py check` proves that line exists)
     if kind == "xpcshell":
         return judge_xpcshell(rest, res, ctx)
     if kind == "cargo":
         return judge_cargo(rest, res, ctx)
-    return fail(ref, "unknown test reference %r: gtest:, node:, py:, xpcshell:, wrapper: or cargo:" % ref,
-                "write the test of the hook with one of the kinds gtest:, node:, py:, xpcshell:, wrapper: or cargo: (the grammar of tools/hooks_list.py)", RULE)
+    return fail(ref, "unknown test reference %r: gtest:, node:, py:, static:, xpcshell:, wrapper: or cargo:" % ref,
+                "write the test of the hook with one of the kinds gtest:, node:, py:, static:, xpcshell:, wrapper: or cargo: (the grammar of tools/hooks_list.py)", RULE)
 
 
 # --------------------------------------------------------------------------- the verdict
@@ -455,7 +459,7 @@ def judge(series, results=None, gtest_reports=None, junit=None, gtest_filter="",
         problems.append(fail("the HOOKS.json files of the series (--series %s)" % series,
                              "the series names %d test(s), fewer than the %d the judge needs: a judge that judged nothing is not a verdict "
                              "(%d hook(s) have no test, %d are declared untestable)" % (len(memo), min_named, unnamed, untestable),
-                             "give each hook of the series its `test` in its folder's HOOKS.json (gtest:, node:, py:, xpcshell:, wrapper: or cargo:), and point --series at the series checkout", RULE))
+                             "give each hook of the series its `test` in its folder's HOOKS.json (gtest:, node:, py:, static:, xpcshell:, wrapper: or cargo:), and point --series at the series checkout", RULE))
     rows.sort(key=lambda r: (not r[3].startswith("FAIL"),))
     counts = {"tests": len(memo), "failed": sum(1 for v in memo.values() if v), "hooks_without_test": unnamed, "untestable": untestable,
               "result_files": res.files}
