@@ -93,6 +93,27 @@ def test_a_deleted_file_still_names_the_directory_that_exists():
     assert o.touched_dirs(["gfx/gone/Old.cpp"], {"gfx"}.__contains__) == (["gfx"], [])
 
 
+# ── our sources with no object ──────────────────────────────────────────────────────────────
+
+def test_our_sources_with_no_object_are_listed_with_the_unified_file_that_holds_them():
+    with tempfile.TemporaryDirectory() as tmp:
+        objdir = Path(tmp)
+        write(objdir / "a/Alone.obj")
+        write(objdir / "a/Unified_cpp_a0.cpp", '#include "Made.cpp"\n')
+        write(objdir / "a/Unified_cpp_a0.o")
+        write(objdir / "a/Unified_cpp_a1.cpp", '#include "Broken.cpp"\n#include "sub/Deep.cpp"\n')
+        ours = ["a/Alone.cpp", "a/Made.cpp", "a/Broken.cpp", "a/sub/Deep.cpp", "a/WinOnly.cpp", "a/Header.h", "b/x.py"]
+        assert o.missing_objects(objdir, ours) == [("a/Broken.cpp", "a/Unified_cpp_a1.cpp"), ("a/WinOnly.cpp", ""),
+                                                   ("a/sub/Deep.cpp", "a/Unified_cpp_a1.cpp")]
+
+
+def test_the_list_is_at_the_end_of_the_summary_and_is_not_the_verdict():
+    code, text, _, _ = run_step()
+    assert code == 0 and text.startswith("✅")
+    assert text.rstrip().endswith("our sources with no object (1):\n\n- `dom/base/test/gtest/TestStealthA.cpp`: "
+                                  "no object, and no unified file of this build lists it")
+
+
 # ── 3. mach stops at the first directory that fails ─────────────────────────────────────────
 
 class FakeMach:
