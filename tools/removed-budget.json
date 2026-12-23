@@ -71,7 +71,6 @@
  "modules/libpref/init/StaticPrefList.yaml|fingerprint/webgpu/adapter-declaration": 1,
  "modules/libpref/init/StaticPrefList.yaml|network/proxy": 1,
  "modules/libpref/init/all.js|fingerprint/geolocation/no-host-provider": 1,
- "modules/libpref/init/all.js|platform/prefs": 6,
  "mozglue/misc/WindowsDpiInitialization.cpp|platform/windows-version": 1,
  "netwerk/base/TRRLoadInfo.cpp|network/doh": 1,
  "netwerk/base/nsProtocolProxyService.cpp|network/socks": 1,
