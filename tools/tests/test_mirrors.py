@@ -378,3 +378,9 @@ def test_a_constructor_is_found_past_its_initializer_list(function, lines):
 def test_a_qualified_name_after_a_call_is_not_an_initializer_list():
     text = "int x = Win::Run(1)\n    ::kValue + sizeof(int) {\n};\n"
     assert mirrors.find_region(MOZ, text, {"function": "int x = Win::Run(", "from": None, "to": None}).what
+
+
+def test_a_ternary_inside_a_condition_is_not_a_definition_with_an_initializer_list():
+    text = "void g() {\n  if (c ?\n      Foo(a) : bar(b)) {\n    X();\n  }\n}\n\nvoid\nFoo(int a) {\n}\n"
+    rows = mirrors.accept(pb.MemTree({MOZ: text}), [_row({"function": "Foo(", "from": None, "to": None})])
+    assert rows[0]["lines_at_tag"] == "9-10"

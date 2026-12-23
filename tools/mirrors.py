@@ -97,13 +97,23 @@ def _close_of(code: str, open_idx: int, open_ch: str, close_ch: str):
     return None
 
 
+def _balanced(text: str) -> bool:
+    """True when no `)` of `text` closes a parenthesis opened before it: `: bar(b)) {` ends a condition, it is no initializer list."""
+    depth = 0
+    for c in text:
+        depth += {"(": 1, ")": -1}.get(c, 0)
+        if depth < 0:
+            return False
+    return depth == 0
+
+
 def _body_of(clean: str, code: str, func: str, start: int):
     """-> (offset of the definition, (first offset of the body, offset of its closing brace) or None when unbalanced); None when `func` has no
     definition at or after `start`."""
     for m in re.compile(r"^[ \t]*" + flex(func), re.M).finditer(clean, start):
         close_paren = _close_of(code, m.end() - 1, "(", ")")
         after = AFTER_PARAMS.match(code, close_paren + 1) if close_paren is not None else None
-        if after:
+        if after and _balanced(after.group()):
             end = _close_of(code, after.end() - 1, "{", "}")
             return m.start(), None if end is None else (after.end(), end)
     return None
