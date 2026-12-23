@@ -2095,6 +2095,8 @@
   "defect": "a file URL of a drive letter alone (file:///C:) kept its path only on a Windows build: on Linux the same URL parsed without the slash after the drive letter, which a page reads from URL and from a.href",
   "fix": "oss-invisible/firefox_antidetect_patch@9ba265a0dc3445114b3f36b311371325ed4c54c1",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
-  "added": "2026-12-23"
+  "added": "2026-12-23",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51259064210",
+  "red_kind": "test-on-base"
  }
 ]
