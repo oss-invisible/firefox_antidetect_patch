@@ -1,5 +1,5 @@
 diff --git a/netwerk/base/moz.build b/netwerk/base/moz.build
-index dde0f0da60377e61b8987663f87304ebd63b4958..f0952a3c483b46f33981fa94edac6a798bc83474 100644
+index 30bdf1cb421971840effd67c5844c5e865a2b86c..59dc7f945ca2ef7ed005cba56250823fc052b5e6 100644
 --- a/netwerk/base/moz.build
 +++ b/netwerk/base/moz.build
 @@ -257,6 +257,7 @@ UNIFIED_SOURCES += [
@@ -7,9 +7,9 @@ index dde0f0da60377e61b8987663f87304ebd63b4958..f0952a3c483b46f33981fa94edac6a79
      "TRRLoadInfo.cpp",
  ]
 +UNIFIED_SOURCES += ["StealthExitFamily.cpp", "StealthIPv6Literal.cpp"]  # STEALTH-HOOK(network/ipv6-literal)
+ EXPORTS += ["StealthFileDriveURL.h"]  # STEALTH-HOOK(network/file-drive-url)
  
  if CONFIG["FUZZING"]:
-     SOURCES += [
 diff --git a/netwerk/base/nsSocketTransport2.cpp b/netwerk/base/nsSocketTransport2.cpp
 index 440e4b8dfd0ad23d2b91b8f84cc8074dd0e1ed5c..12d47b679facb89f189c7fd51d60e83ea12b6c3d 100644
 --- a/netwerk/base/nsSocketTransport2.cpp

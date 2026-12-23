@@ -1,5 +1,5 @@
 diff --git a/netwerk/base/moz.build b/netwerk/base/moz.build
-index 519903618cb4d7861ab8ab749999cf25d26e7062..0b597f5bdfd58b0e61ad01a0449fa771147c8853 100644
+index 5a37880838ae3e4cdd658ca18743c733204013e3..1f5553d78dbb096c57b5577c7e04f0cc8c23e434 100644
 --- a/netwerk/base/moz.build
 +++ b/netwerk/base/moz.build
 @@ -258,6 +258,7 @@ UNIFIED_SOURCES += [
@@ -8,8 +8,8 @@ index 519903618cb4d7861ab8ab749999cf25d26e7062..0b597f5bdfd58b0e61ad01a0449fa771
  UNIFIED_SOURCES += ["StealthExitFamily.cpp", "StealthIPv6Literal.cpp"]  # STEALTH-HOOK(network/ipv6-literal)
 +UNIFIED_SOURCES += ["StealthSocksCredentials.cpp"]  # STEALTH-HOOK(network/socks)
  UNIFIED_SOURCES += ["StealthRoute.cpp"]  # STEALTH-HOOK(network/route)
+ EXPORTS += ["StealthFileDriveURL.h"]  # STEALTH-HOOK(network/file-drive-url)
  
- if CONFIG["FUZZING"]:
 diff --git a/netwerk/base/nsProtocolProxyService.cpp b/netwerk/base/nsProtocolProxyService.cpp
 index dcf0dca2de86ab0c8defbf9353fab40fb5c29d3b..3d22dfb8bc53e5547e4d1f32bce52a7504e37c1f 100644
 --- a/netwerk/base/nsProtocolProxyService.cpp
