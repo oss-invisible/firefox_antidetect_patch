@@ -220,7 +220,6 @@
  "gfx/thebes/gfxFcPlatformFontList.cpp|fingerprint/fonts/font-list": 13,
  "gfx/thebes/gfxFcPlatformFontList.h|fingerprint/fonts/font-list": 2,
  "gfx/thebes/gfxFont.cpp|fingerprint/fonts/metrics": 4,
- "gfx/thebes/gfxFont.h|fingerprint/fonts/metrics": 2,
  "gfx/thebes/gfxFontEntry.h|fingerprint/fonts/bundle": 1,
  "gfx/thebes/gfxFontUtils.cpp|fingerprint/fonts/bundle": 3,
  "gfx/thebes/gfxFontUtils.h|fingerprint/fonts/bundle": 3,
