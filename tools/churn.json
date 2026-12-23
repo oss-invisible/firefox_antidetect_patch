@@ -3048,7 +3048,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/nsClipboard.cpp|static void AsyncGetDataFlavor(|08a18c401be9",
+   "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/nsClipboard.cpp|void nsClipboard::ClearTransferable(int32_t aWhichClipboard) {|ae41cf47a4d7",
    "folder": "fingerprint/js-surface/clipboard-html",
    "file": "widget/gtk/nsClipboard.cpp",
    "hunk": 3,
@@ -3058,20 +3058,10 @@
    ]
   },
   {
-   "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/nsClipboard.cpp|void nsClipboard::ClearTransferable(int32_t aWhichClipboard) {|ae41cf47a4d7",
-   "folder": "fingerprint/js-surface/clipboard-html",
-   "file": "widget/gtk/nsClipboard.cpp",
-   "hunk": 4,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
    "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/nsClipboard.cpp|void nsClipboard::SelectionGetEvent(GtkClipboard* aClipboard,|5a0997292478",
    "folder": "fingerprint/js-surface/clipboard-html",
    "file": "widget/gtk/nsClipboard.cpp",
-   "hunk": 5,
+   "hunk": 4,
    "churn": 0,
    "which": []
   },

@@ -1127,13 +1127,6 @@
   "text": "if (mozilla::widget::StealthTargetGivesNativeHTML(aFlavor, aTarget)) return true; // STEALTH-HOOK(fingerprint/js-surface"
  },
  {
-  "key": "C22|fingerprint/js-surface/clipboard-html|widget/gtk/nsClipboard.cpp|static void AsyncGetDataFlavor(|5f4d8b506a6f",
-  "rule": "C22",
-  "folder": "fingerprint/js-surface/clipboard-html",
-  "file": "widget/gtk/nsClipboard.cpp",
-  "text": "if (mozilla::widget::StealthAsyncGetNativeHTML(GetSelectionAtom(aWhichClipboard), aFlavorStr, aCallback)) return; // STE"
- },
- {
   "key": "C22|fingerprint/js-surface/clipboard-html|widget/gtk/nsClipboard.cpp|void nsClipboard::SelectionGetEvent(GtkClipboard* aClipboard,|1c3d613c72a5",
   "rule": "C22",
   "folder": "fingerprint/js-surface/clipboard-html",
