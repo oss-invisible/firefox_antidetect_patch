@@ -1277,3 +1277,21 @@ def test_every_wrapper_reference_of_the_real_series_resolves_in_a_wrapper_that_h
     assert hl.main(["wrapper-refs", "--wrapper", str(wrapper)]) == 1
     out = capsys.readouterr().out
     assert victim in out and "does not define %s" % name in out
+
+
+def test_a_node_test_that_only_reads_the_source_is_not_the_proof_of_a_hook(tmp_path):
+    root = series(tmp_path, top(G1))
+    d = root / FOLDER / "src" / "juggler" / "tests"
+    d.mkdir(parents=True)
+    test = d / "x.test.mjs"
+    entries = hl.expected(root, FOLDER)
+    entries[0]["test"] = "node:juggler/tests/x.test.mjs"
+    commit_list(root, entries)
+    reads = "const text = fs.readFileSync('../../dom/A.cpp', 'utf8');\ntest('hello', () => assert.match(text, /x/));\n"
+    test.write_text(reads, encoding="utf-8")
+    assert ["reads the source" in str(p) for p in hl.problems(root)] == [True]
+    test.write_text(reads + "vm.runInNewContext(text);\n", encoding="utf-8")
+    assert hl.problems(root) == []
+    (d / "module.mjs").write_text("export const a = 1;\n", encoding="utf-8")
+    test.write_text("import { a } from './module.mjs';\n" + reads, encoding="utf-8")
+    assert hl.problems(root) == []

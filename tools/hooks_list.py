@@ -647,6 +647,28 @@ def declared_exceptions(root: Path) -> list:
     return [(f, e) for f in folders(root) for e in expected(root, f) if is_declared_exception(e)]
 
 
+def node_test_only_reads(path: Path) -> bool:
+    """A node test that reads files and runs no code of the tree."""
+    return bool(NODE_READS_RE.search(path.read_text(encoding="utf-8", errors="replace"))) and not node_test_runs_code(path)
+
+
+def node_test_runs_code(path: Path, seen: set | None = None) -> bool:
+    """Whether a node test runs code of the tree: it evaluates a text (vm, Function, eval) or imports a module of the tree. A helper of the
+    tests (`_name.mjs`) counts for what it does itself. A test that only reads files and matches their text runs nothing."""
+    seen = set() if seen is None else seen
+    if path in seen or not path.is_file():
+        return False
+    seen.add(path)
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if NODE_RUNS_CODE_RE.search(text):
+        return True
+    for name in NODE_IMPORT_RE.findall(text):
+        other = (path.parent / name).resolve()
+        if other.is_file() and (not other.name.startswith("_") or node_test_runs_code(other, seen)):
+            return True
+    return False
+
+
 def problems(root: Path) -> list:
     """What `check` reports, as a list of Failure: a folder whose committed HOOKS.json differs from what its hooks.patch generates
     (missing file, a hook missing or extra, a field changed, the order) and a `test` that names a test that does not exist."""
@@ -683,6 +705,14 @@ def problems(root: Path) -> list:
                 why = reference_problem(root, ref, index, _where(folder, c), file=c.get("file"))
                 if why:
                     found.append(why)
+                elif (ref.startswith("node:") and c.get("form") not in hc.NO_BEHAVIOUR_FORMS
+                      and not (is_declared_exception(c) or is_untestable(c))):
+                    test = index.src_file(ref[len("node:"):].partition("#")[0])
+                    if test is not None and node_test_only_reads(test.resolve()):
+                        found.append(fail(_where(folder, c), "the only test of the hook `%s` reads the source and runs none of it: it stays green "
+                                          "when the behaviour is gone" % _label(c),
+                                          "name a test of behaviour (gtest, wrapper, a node test that evaluates the code), or, where none can turn "
+                                          "red, a static:build/<script>.py check with a --self-test", D_HOOK04))
     return found
 
 
@@ -697,6 +727,9 @@ PYTHON_FILE_RE = re.compile(r"(?<![\w.<%{/-])((?:[\w.-]+/)*[\w-]+\.py)(?!\w)")
 MOZILLA_DIRS = frozenset("accessible browser build caps chrome devtools docshell dom editor extensions gfx hal image intl ipc js layout media "
                          "memory modules mozglue netwerk parser python security services storage taskcluster testing third_party toolkit "
                          "uriloader view widget xpcom".split())
+NODE_RUNS_CODE_RE = re.compile(r"\bvm\.\w|new (?:Async)?Function\b|\beval\(|loadSubScript|await import\(|compileFunction")
+NODE_READS_RE = re.compile(r"\breadFile(?:Sync)?\b|\bIOUtils\.")
+NODE_IMPORT_RE = re.compile(r"(?:\bfrom\s+|\brequire\(\s*)['\"](\.[^'\"]+)['\"]")
 ROWS_FILE = "ci/required-suites.json"
 WHOLE_UNIT_RUN = "pytest tests/ "          # the run of tests.yml that takes every test its addopts do not leave out
 UNIT_RUN_LEAVES_OUT = {"e2e", "slow"}
