@@ -95,6 +95,19 @@ def cases() -> list:
     add("gate legs: the rows wrapper.e2e.suite.* of the real gate.yml are exactly .linux.1 to .6, .windows.1 to .6 and .windows.control_a%s" % ("" if found == sorted(parts) else ": %s" % [r[0] for r in found]),
         found == sorted(parts))
 
+    # the cells of the Linux distributions, in six rows (ci/required-suites.json of the wrapper, wrapper.e2e.distributions.linux.1 to .6): Linux legs only, one per row,
+    # each told its part and the wheel of the core under test before the suite runs
+    distro = ["wrapper.e2e.distributions.linux.%d" % i for i in range(1, 7)]
+    found = sorted((str(r.get("suite")), str(r.get("leg")), str(r.get("os"))) for r in gate_legs.legs(gate) if str(r.get("suite", "")).startswith("wrapper.e2e.distributions."))
+    add("gate legs: the rows wrapper.e2e.distributions.* of the real gate.yml are exactly .linux.1 to .6 on Linux%s" % ("" if found == [(s, "linux-x86_64", "linux") for s in distro] else ": %s" % found),
+        found == [(s, "linux-x86_64", "linux") for s in distro])
+    order = [s.get("name", "") for s in gate["jobs"]["wrapper-e2e"]["steps"]]
+    part = [s for s in gate["jobs"]["wrapper-e2e"]["steps"] if s.get("name", "").startswith("The distribution rows")]
+    add("gate legs: the distribution rows get their part and the wheel of the core before the suite step",
+        len(part) == 1 and "LINUX_IMAGES_PART=" in part[0]["run"] and "INVPW_CORE_WHEEL=" in part[0]["run"]
+        and part[0]["if"] == "startsWith(matrix.suite, 'wrapper.e2e.distributions.')"
+        and order.index(part[0]["name"]) < order.index("The suite - every listed test runs and passes"))
+
     # the real gate.yml: the control of the fake web
     steps = gate["jobs"]["wrapper-e2e"]["steps"]
     names = [s.get("name", "") for s in steps]

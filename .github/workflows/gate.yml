@@ -1146,6 +1146,16 @@ jobs:
           - { suite: wrapper.e2e.suite.windows.5, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.suite.windows.6, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.suite.windows.control_a, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          # THE BROWSER UNDER TEST ON EACH LINUX DISTRIBUTION, AS THE OFFICIAL FIREFOX (the wrapper's ci/linux-images): every cell is a container of an image pinned by digest,
+          # in which the build of this run and the official Firefox of the same version are started the same way; a cell where the official one starts and ours does not is red.
+          # The wrapper splits the cells in six rows (one row is one junit), each leg runs its part one container after the other. The time of a leg is not measured yet: 40 is
+          # a first budget, and tools/gate-leg-durations.json takes the measured one.
+          - { suite: wrapper.e2e.distributions.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40 }
+          - { suite: wrapper.e2e.distributions.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40 }
+          - { suite: wrapper.e2e.distributions.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40 }
+          - { suite: wrapper.e2e.distributions.linux.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40 }
+          - { suite: wrapper.e2e.distributions.linux.5, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40 }
+          - { suite: wrapper.e2e.distributions.linux.6, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40 }
           # THE A/B ORACLE: same seed, same bytes, the engine published before (the latest firefox-<N>) against this candidate, on the leg's own runner. The test downloads the
           # published engine as the core does (the release's seal.json, then the archive under that seal), runs the host gate's dump with each (three seeds at
           # two DPRs, with the same core and wrapper) and compares every leaf: only the noise entries of the host gate's exceptions.json and the diag. keys may
@@ -1844,6 +1854,18 @@ jobs:
             WORK=/opt/retail
           fi
           python scripts/dualstack_probe.py retail-env --work "$WORK" >> "$GITHUB_ENV"
+      # THE DISTRIBUTION ROWS' ENVIRONMENT: part i of 6 of the cells (i is the last field of the id of the row) and the wheel of the core under test, which the image installs
+      # over what the wrapper's pin resolves. The engine of each container is the build of this run (INVPW_BINARY_PATH) with its seal (INVISIBLE_SEAL_FILE), set by the step below.
+      - name: The distribution rows - the part of the cells, the wheel of the core under test
+        if: startsWith(matrix.suite, 'wrapper.e2e.distributions.')
+        shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -euo pipefail
+          wheels=("$RUNNER_TEMP"/py-deps/invisible_core-*.whl)
+          [ "${#wheels[@]}" = 1 ] && [ -f "${wheels[0]}" ] || { echo "::error::expected one wheel of the core under test in the wheelhouse, found: ${wheels[*]}"; exit 1; }
+          { echo "LINUX_IMAGES_PART=${SUITE##*.}/6"; echo "INVPW_CORE_WHEEL=${wheels[0]}"; } >> "$GITHUB_ENV"
       - name: The suite - every listed test runs and passes
         if: matrix.controls != 'only'
         shell: bash
