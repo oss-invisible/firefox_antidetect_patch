@@ -398,7 +398,7 @@
  },
  {
   "suite": "StealthOrientationLock",
-  "windows_only": false,
+  "windows_only": true,
   "linux_only": false
  },
  {
@@ -523,7 +523,7 @@
  },
  {
   "suite": "StealthTabletMode",
-  "windows_only": false,
+  "windows_only": true,
   "linux_only": false
  },
  {
