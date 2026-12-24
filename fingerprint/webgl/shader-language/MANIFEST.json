@@ -13,8 +13,8 @@
   "dom/canvas/StealthWebGLShaderLanguage.h": "100644"
  },
  "sha256": {
-  "dom/canvas/StealthWebGLShaderLanguage.cpp": "aeb9a56737b10d13e716ea16933d017508338346c04a9f0a567abeebaeb840dc",
-  "dom/canvas/StealthWebGLShaderLanguage.h": "c5ed77d7f2e45fc7fa52f59310d95f2feda0f18e894ec4c3592f069255727bb3"
+  "dom/canvas/StealthWebGLShaderLanguage.cpp": "8cc84ca4831b8ee01c4aaac222953f18b5ddd4c124caf0a9814b3202e1f51534",
+  "dom/canvas/StealthWebGLShaderLanguage.h": "7dd5293c6ae012c05225c6f649ebc5104811e658c2a758638234ec93db477302"
  },
  "inventory": [
   {

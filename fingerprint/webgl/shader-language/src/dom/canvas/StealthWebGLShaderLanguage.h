@@ -11,7 +11,6 @@
 #include <string>
 
 #include "GLSLANG/ShaderLang.h"
-#include "GLSLANG/StealthInterpolatorNoiseScope.h"
 #include "mozilla/Maybe.h"
 
 namespace mozilla {
@@ -50,12 +49,6 @@ Maybe<ShShaderOutput> StealthDeclaredShaderOutput();
 // translation.
 ShShaderOutput StealthShaderOutputLanguage(gl::GLContext* gl,
                                            bool aForPage);
-
-// fingerprint/webgl/interpolator-noise: the seed the translator gets while
-// `WebGLShader::CompileShader` compiles for the driver, 0 when the shader must
-// be translated as written: no seed declared, noise declared off, engine off, or
-// no dFdx and dFdy in `gl`.
-uint64_t StealthInterpolatorNoiseSeed(const gl::GLContext& gl);
 
 // What the PAGE reads as the translated code of a shader
 // (`WebGLContext::GetCompileResult`): the rendering in the declared language if

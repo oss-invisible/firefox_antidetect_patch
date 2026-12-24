@@ -4537,7 +4537,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp||0268299298ee",
+   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp||c45685ab6ab6",
    "folder": "fingerprint/screen-window/screen",
    "file": "gfx/thebes/SoftwareVsyncSource.cpp",
    "hunk": 1,
@@ -4579,15 +4579,12 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/screen|widget/tests/gtest/moz.build|UNIFIED_SOURCES = [|5c3cffd0aa01",
+   "key": "H|fingerprint/screen-window/screen|widget/tests/gtest/moz.build|FINAL_LIBRARY = \"xul-gtest\"|3e40606bc31e",
    "folder": "fingerprint/screen-window/screen",
    "file": "widget/tests/gtest/moz.build",
    "hunk": 1,
-   "churn": 2,
-   "which": [
-    "152",
-    "158"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/screen|widget/windows/ScreenHelperWin.cpp||e2b52cb1678e",
@@ -4677,7 +4674,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgl/interpolator-noise|dom/canvas/WebGLShader.cpp||f846c9f874d7",
+   "key": "H|fingerprint/webgl/interpolator-noise|dom/canvas/WebGLShader.cpp||974fd6999eb6",
    "folder": "fingerprint/webgl/interpolator-noise",
    "file": "dom/canvas/WebGLShader.cpp",
    "hunk": 1,
@@ -4685,7 +4682,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgl/interpolator-noise|dom/canvas/WebGLShader.cpp|void WebGLShader::CompileShader() {|8a1468e29629",
+   "key": "H|fingerprint/webgl/interpolator-noise|dom/canvas/WebGLShader.cpp|void WebGLShader::CompileShader() {|b8365c114180",
    "folder": "fingerprint/webgl/interpolator-noise",
    "file": "dom/canvas/WebGLShader.cpp",
    "hunk": 2,
@@ -4701,7 +4698,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgl/interpolator-noise|dom/canvas/gtest/moz.build|UNIFIED_SOURCES += [|f441b6f6c8f9",
+   "key": "H|fingerprint/webgl/interpolator-noise|dom/canvas/gtest/moz.build|UNIFIED_SOURCES += [|c021b0c921f8",
    "folder": "fingerprint/webgl/interpolator-noise",
    "file": "dom/canvas/gtest/moz.build",
    "hunk": 1,
@@ -4711,14 +4708,21 @@
    ]
   },
   {
+   "key": "H|fingerprint/webgl/interpolator-noise|dom/canvas/moz.build|UNIFIED_SOURCES += [|24fa9d3d924b",
+   "folder": "fingerprint/webgl/interpolator-noise",
+   "file": "dom/canvas/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/webgl/interpolator-noise|third_party/angle/src/compiler/translator/Compiler.cpp||d2edf44d226c",
    "folder": "fingerprint/webgl/interpolator-noise",
    "file": "third_party/angle/src/compiler/translator/Compiler.cpp",
    "hunk": 1,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "154",
-    "156"
+    "154"
    ]
   },
   {
@@ -4919,7 +4923,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/webgl/parameters|dom/canvas/ClientWebGLContext.cpp||a9b908498fb9",
+   "key": "H|fingerprint/webgl/parameters|dom/canvas/ClientWebGLContext.cpp||7ffb4558cba1",
    "folder": "fingerprint/webgl/parameters",
    "file": "dom/canvas/ClientWebGLContext.cpp",
    "hunk": 1,

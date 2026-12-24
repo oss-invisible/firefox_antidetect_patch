@@ -353,21 +353,31 @@ TIntermTyped *Add(TIntermTyped *left, TIntermTyped *right)
 
 }  // namespace
 
-StealthInterpolatorNoiseScope::StealthInterpolatorNoiseScope(uint64_t seed) : mPrevious(sSeed)
+}  // namespace sh
+
+namespace mozilla
 {
-    sSeed        = seed;
-    sLastApplied = false;
+
+StealthInterpolatorNoiseScope::StealthInterpolatorNoiseScope(uint64_t seed) : mPrevious(sh::sSeed)
+{
+    sh::sSeed        = seed;
+    sh::sLastApplied = false;
 }
 
 StealthInterpolatorNoiseScope::~StealthInterpolatorNoiseScope()
 {
-    sSeed = mPrevious;
+    sh::sSeed = mPrevious;
 }
 
 bool StealthInterpolatorNoiseApplied()
 {
-    return sLastApplied;
+    return sh::sLastApplied;
 }
+
+}  // namespace mozilla
+
+namespace sh
+{
 
 bool StealthInterpolatorNoise(TCompiler *compiler,
                               TIntermBlock *root,

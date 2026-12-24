@@ -12,7 +12,7 @@
 
 #include <stdint.h>
 
-namespace sh
+namespace mozilla
 {
 
 class StealthInterpolatorNoiseScope
@@ -33,6 +33,6 @@ class StealthInterpolatorNoiseScope
 // scope.
 bool StealthInterpolatorNoiseApplied();
 
-}  // namespace sh
+}  // namespace mozilla
 
 #endif  // GLSLANG_STEALTHINTERPOLATORNOISESCOPE_H_
