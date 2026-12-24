@@ -1064,7 +1064,7 @@
   "fix": "oss-invisible/firefox_antidetect_patch@6170404b5e3201942649173e0c610fd0269ce574",
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51547633250",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50496513041",
   "red_kind": "test-on-base",
   "replaced": {
    "old": "gtest:StealthConnectTarget.ASpeculativeConnectionHeldBesideATransactionIsDroppedWhileTheTransactionIsResumedOnARoadThatSendsTheName",
@@ -2283,11 +2283,11 @@
   "added": "2026-12-23"
  },
  {
-  "test": "tree:tests/test_bypass_csp_e2e.py::test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force",
+  "test": "node:juggler/tests/content_mux.test.mjs#11c. every command the page agent registers has a route",
   "os": [
-   "linux",
-   "windows"
+   "linux"
   ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript",
   "defect": "Page.getContentSecurityPolicy had no route in Juggler's content mux, so set_content under bypass_csp failed with 'ContentMux: no route' instead of refusing with its own error (gate 51558327726 job 159347823310)",
   "fix": "oss-invisible/firefox_antidetect_patch@c46e2ad445376ad06c351a6299ddb023571287fe",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
