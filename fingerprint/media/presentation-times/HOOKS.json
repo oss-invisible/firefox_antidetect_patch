@@ -5,7 +5,7 @@
   "kind": "add",
   "form": "registration",
   "line": "SOURCES += [\"TestStealthPresentationTimes.cpp\"]  # STEALTH-HOOK(fingerprint/media/presentation-times)",
-  "test": ""
+  "test": "gtest:StealthPresentationTimes.HoldsBackAsManyPicturesAsWindows"
  },
  {
   "file": "dom/media/moz.build",

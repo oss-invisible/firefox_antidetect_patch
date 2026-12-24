@@ -30,7 +30,7 @@
   "kind": "add",
   "form": "registration",
   "line": "SOURCES += [\"TestStealthMediaEnumeration.cpp\"]  # STEALTH-HOOK(fingerprint/media/enumeration)",
-  "test": ""
+  "test": "gtest:StealthMediaEnumeration.WithADeclarationTheCallbackRunsLaterWithTheSameValue"
  },
  {
   "file": "dom/media/webrtc/MediaEngineWebRTC.cpp",

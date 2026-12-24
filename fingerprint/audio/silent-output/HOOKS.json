@@ -23,7 +23,7 @@
   "kind": "add",
   "form": "registration",
   "line": "SOURCES += [\"TestStealthSilentCubeb.cpp\"]  # STEALTH-HOOK(fingerprint/audio/silent-output)",
-  "test": ""
+  "test": "gtest:StealthSilentCubeb.TheStreamAsksAndPlaysAsWasapi"
  },
  {
   "file": "dom/media/moz.build",
