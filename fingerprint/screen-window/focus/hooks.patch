@@ -1,5 +1,5 @@
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
-index 4d497b3a741bb2e57d9e160b3d37be8c6d6be6c3..6b131059452c8ee13efae83de2d4be8954999ddf 100644
+index 4d497b3a741bb2e57d9e160b3d37be8c6d6be6c3..37ffc455c02ea2ffca79b17ff07aaf4393161dc0 100644
 --- a/widget/gtk/nsWindow.cpp
 +++ b/widget/gtk/nsWindow.cpp
 @@ -116,6 +116,8 @@
@@ -19,15 +19,7 @@ index 4d497b3a741bb2e57d9e160b3d37be8c6d6be6c3..6b131059452c8ee13efae83de2d4be89
  }
  
  LayoutDeviceIntPoint nsWindow::ToLayoutDevicePixels(
-@@ -1356,6 +1359,7 @@ void nsWindow::SetFocus(Raise aRaise, mozilla::dom::CallerType aCallerType) {
-       }
- #endif
-     }
-+    StealthFocusAccess::ActivateAtRaise(toplevelWindow);  // STEALTH-HOOK(fingerprint/screen-window/focus)
-     return;
-   }
- 
-@@ -3224,7 +3228,7 @@ void nsWindow::OnContainerFocusOutEvent(GdkEventFocus* aEvent) {
+@@ -3224,7 +3227,7 @@ void nsWindow::OnContainerFocusOutEvent(GdkEventFocus* aEvent) {
        return !sourceNode;
      }();
  

@@ -41,7 +41,7 @@ index dcdbf3cb7ab5e00c8672d760fbc79bf5e0322235..e1f0b78a86822841a6de53df87fc6917
  
  if CONFIG["MOZ_WEBRTC"]:
 diff --git a/dom/media/webrtc/MediaEngineWebRTC.cpp b/dom/media/webrtc/MediaEngineWebRTC.cpp
-index d915abb45daf277e7c4cfc368a67ceebdfc5c018..f6368284183a6637f5107912775b1dabb77ff00a 100644
+index d915abb45daf277e7c4cfc368a67ceebdfc5c018..863d896a32d5aab819794af41d481423b405f461 100644
 --- a/dom/media/webrtc/MediaEngineWebRTC.cpp
 +++ b/dom/media/webrtc/MediaEngineWebRTC.cpp
 @@ -10,6 +10,7 @@
@@ -52,19 +52,3 @@ index d915abb45daf277e7c4cfc368a67ceebdfc5c018..f6368284183a6637f5107912775b1dab
  // Pipewire detection support
  #if defined(WEBRTC_USE_PIPEWIRE)
  #  include "modules/desktop_capture/desktop_capturer.h"
-@@ -40,6 +41,7 @@ already_AddRefed<CubebDeviceEnumerator> GetEnumerator() {
- 
- MediaEngineWebRTC::MediaEngineWebRTC() {
-   AssertIsOnOwningThread();
-+  if (!StealthHostDevicesMayBeAsked()) return;  // STEALTH-HOOK(fingerprint/media/enumeration)
- 
-   GetChildAndCall(
-       &CamerasChild::ConnectDeviceListChangeListener<MediaEngineWebRTC>,
-@@ -208,6 +210,7 @@ void MediaEngineWebRTC::EnumerateMicrophoneDevices(
- void MediaEngineWebRTC::EnumerateSpeakerDevices(
-     nsTArray<RefPtr<MediaDevice>>* aDevices) {
-   AssertIsOnOwningThread();
-+  if (!StealthHostSpeakersMayBeAsked()) return;  // STEALTH-HOOK(fingerprint/media/enumeration)
- 
-   RefPtr<CubebDeviceEnumerator> enumerator = GetEnumerator();
-   RefPtr<const AudioDeviceSet> devices =

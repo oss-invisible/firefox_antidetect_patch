@@ -543,7 +543,7 @@ index 2d53f5deee9d2dbaf55f6e4fbf4ba4ff2f97f1b8..d59eb3c5cfeecf0e515737bdaa79d825
    // TODO: When mUpgradeProtocolCallback is not null, we should allow HTTP/3 for
    // connect-udp.
 diff --git a/netwerk/protocol/http/HttpConnectionUDP.cpp b/netwerk/protocol/http/HttpConnectionUDP.cpp
-index a2629a93c489c91868a87a9380ae19e8598270f5..e0a863df67147e9a48dfe65eb12dae0e8fce50e4 100644
+index a2629a93c489c91868a87a9380ae19e8598270f5..b3e33d3daae47c23a167131a3b97a964198e06d9 100644
 --- a/netwerk/protocol/http/HttpConnectionUDP.cpp
 +++ b/netwerk/protocol/http/HttpConnectionUDP.cpp
 @@ -34,6 +34,7 @@
@@ -554,15 +554,6 @@ index a2629a93c489c91868a87a9380ae19e8598270f5..e0a863df67147e9a48dfe65eb12dae0e
  #include "StealthIPv6Literal.h"  // STEALTH-HOOK(network/ipv6-literal)
  namespace mozilla {
  namespace net {
-@@ -311,6 +312,8 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
-     mSocket->MarkAsTRRServiceChannel();
-   }
- 
-+  if (StealthSocksProxyOfUdpSocketFailed(mConnInfo, mSocket, isInTunnel)) return StealthUdpRefusal(mConnInfo, NS_ERROR_FAILURE, mErrorBeforeConnect, mSocket);  // STEALTH-HOOK(network/proxy-udp)
-+
-   NetAddr local;
-   local.raw.family = aPeerAddr.raw.family;
-   nsresult rv = mSocket->InitWithAddress(&local, nullptr, false, 1);
 diff --git a/netwerk/protocol/http/TRRServiceChannel.cpp b/netwerk/protocol/http/TRRServiceChannel.cpp
 index ae3ebf2988ef986371df30782ddeca5884e9ce6a..80513e0b01276e0aef53697e167bf54b583a91a3 100644
 --- a/netwerk/protocol/http/TRRServiceChannel.cpp
@@ -663,7 +654,7 @@ index e5ed9ceac0e287d3dfc33b2bf4eb4f48a75c0b04..ff7704be29dcc23b8c4ca94585e9b6ca
  # nsAppRunner.cpp and ProfileReset.cpp cannot be built in unified mode because
  # they pull in OS X system headers.
 diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
-index 7fd72b3fc8597edefb500616f46a227ab807d32a..24acd5b67be1ac6290c8d6781eb9bd51be6e861e 100644
+index 6cc6157a319b6d2466de90c9acd80d9b174339bd..daf336861d4ea982a6c804623a4bde01fa4276b6 100644
 --- a/toolkit/xre/nsAppRunner.cpp
 +++ b/toolkit/xre/nsAppRunner.cpp
 @@ -359,6 +359,7 @@ constinit std::unique_ptr<WaylandProxy> gWaylandProxy;
@@ -679,6 +670,6 @@ index 7fd72b3fc8597edefb500616f46a227ab807d32a..24acd5b67be1ac6290c8d6781eb9bd51
      mDirProvider.InitializeUserPrefs();
  
 +    StealthLockIcePrefs();  // STEALTH-HOOK(network/proxy-udp)
-     mozilla::gfx::StealthOnUserPrefsRead();  // STEALTH-HOOK(platform/declaration-gate)
      // Now that preferences are loaded the profile service may be able to
      // determine the correct startup profile.
+     mProfileSvc->UpdateCurrentProfile();

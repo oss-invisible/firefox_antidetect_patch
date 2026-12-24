@@ -12,16 +12,6 @@
   "function": "Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(",
   "kind": "add",
   "form": "anchor",
-  "line": "  StealthSetJugglerId(mouseOrPointerEvent);  // STEALTH-HOOK(automation/input)",
-  "test": "wrapper:tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py::test_the_events_of_a_click_and_of_a_drag_carry_the_pressure_of_a_real_mouse",
-  "anchor": "mouseOrPointerEvent.mButton = aMouseEventData.mButton;",
-  "why": "The id declared by the door has to be on the event Mozilla builds as a local of SynthesizeMouseEvent, before it is dispatched. No condition of Mozilla changes (not a guard), and a wrap would have to take the place of the construction of the event or of one of its field values."
- },
- {
-  "file": "dom/base/nsContentUtils.cpp",
-  "function": "Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(",
-  "kind": "add",
-  "form": "anchor",
   "line": "    StealthJugglerNotAsyncSynthesized(mouseOrPointerEvent);  // STEALTH-HOOK(automation/input)",
   "test": "wrapper:tests/test_a_pointer_event_is_handled_before_the_call_returns_e2e.py::test_each_pointer_call_answers_after_the_page_handled_its_event",
   "anchor": "mouseOrPointerEvent.mFlags.mIsAsyncSynthesizedForTests = aOptions.mIsDOMEventSynthesized;",

@@ -94,7 +94,7 @@ index c33c0962bb247bf0b3d2fc1cdb92048404eaef0e..0bbcb6f79da31b54369d3797465d8484
  
  ["test_structuredClone.js"]
 diff --git a/js/xpconnect/wrappers/WrapperFactory.cpp b/js/xpconnect/wrappers/WrapperFactory.cpp
-index 1d7fbf8922b654f9e4dbb1d7871dbe284668eec6..fa2fec16a3a2336865f7dc3355707d25387ebd00 100644
+index 1d7fbf8922b654f9e4dbb1d7871dbe284668eec6..2365ff92f91f3df69fe8d06c2aedcb9bac43d7d7 100644
 --- a/js/xpconnect/wrappers/WrapperFactory.cpp
 +++ b/js/xpconnect/wrappers/WrapperFactory.cpp
 @@ -26,6 +26,8 @@
@@ -151,15 +151,6 @@ index 1d7fbf8922b654f9e4dbb1d7871dbe284668eec6..fa2fec16a3a2336865f7dc3355707d25
    }
  
    if (!targetSubsumesOrigin && !isTransparentWrapperDueToDocumentDomain) {
-@@ -579,6 +581,8 @@ JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,
-     }
-   }
- 
-+  wrapper = mozilla::StealthPageViewOfCaller(origin, target, targetIsChrome, targetSubsumesOrigin, wrapper);  // STEALTH-HOOK(automation/hybrid-xrays)
-+
-   DEBUG_CheckUnwrapSafety(obj, wrapper, origin, target);
- 
-   if (existing) {
 diff --git a/js/xpconnect/wrappers/XrayWrapper.h b/js/xpconnect/wrappers/XrayWrapper.h
 index 061f207b99c3f5bb2dee5e6d7d3fe5f2ca1a91ac..427e28e04bfde9d4b1f7a44aad16357da463dc1c 100644
 --- a/js/xpconnect/wrappers/XrayWrapper.h

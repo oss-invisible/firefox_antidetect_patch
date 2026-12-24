@@ -16,9 +16,9 @@
    "prefs": [
     "zoom.stealth.max_touch_points"
    ],
-   "added": 2,
+   "added": 1,
    "removed": 0,
-   "hunks": 2,
+   "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "TODO",

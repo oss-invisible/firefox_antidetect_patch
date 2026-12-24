@@ -85,7 +85,7 @@ index f4c9fc969b977f32b16eaadc4fcef71c32c02d7a..3dd20cf14b30db36da931de1f3f274cf
    void BroadcastAllWorkers(const Func& aFunc);
  };
 diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
-index dc8cf215235fa3866072ffcf62404bb31c304956..a56fc5a2de13a0592114b3a989bd9686a5916028 100644
+index dc8cf215235fa3866072ffcf62404bb31c304956..d40b91f564493c3d9db1b632edbe7f1d0de931e9 100644
 --- a/dom/workers/WorkerPrivate.cpp
 +++ b/dom/workers/WorkerPrivate.cpp
 @@ -122,6 +122,7 @@
@@ -112,15 +112,6 @@ index dc8cf215235fa3866072ffcf62404bb31c304956..a56fc5a2de13a0592114b3a989bd9686
    mLoadInfo.mLanguageOverrideLocale = aLanguageOverride;
    if (aLanguageOverride.IsEmpty()) {
      mLoadInfo.mLanguageOverride.Clear();
-@@ -6357,7 +6360,7 @@ void WorkerPrivate::UpdateLanguageOverrideInternal(
-         if (aLanguageOverride.IsEmpty()) {
-           JS::SetRealmLocaleOverride(realm, nullptr);
-         } else {
--          JS::SetRealmLocaleOverride(realm, aLanguageOverride.get());
-+          JS::SetRealmLocaleOverride(realm, intl::StealthPrimaryLanguageTag(aLanguageOverride).get());  // STEALTH-HOOK(fingerprint/locale-time/workers)
-         }
-       }
-     }
 @@ -6403,6 +6406,7 @@ void WorkerPrivate::UpdateTimezoneOverrideInternal(JSContext* aCx,
  
  void WorkerPrivate::UpdateLanguagesInternal(

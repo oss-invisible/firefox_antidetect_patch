@@ -139,15 +139,6 @@
   "test": "wrapper:tests/test_the_callers_code_is_not_counted_e2e.py::test_what_the_page_added_is_the_pages"
  },
  {
-  "file": "js/xpconnect/wrappers/WrapperFactory.cpp",
-  "function": "JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  wrapper = mozilla::StealthPageViewOfCaller(origin, target, targetIsChrome, targetSubsumesOrigin, wrapper);  // STEALTH-HOOK(automation/hybrid-xrays)",
-  "test": "wrapper:tests/test_the_callers_code_is_not_counted_e2e.py::test_what_the_caller_hands_the_page_has_the_pages_own_prototypes",
-  "why": "anchor after the chain of Rewrap: replaces only the plain transparent wrapper"
- },
- {
   "file": "js/xpconnect/wrappers/XrayWrapper.h",
   "function": "class XrayWrapper : public Base {",
   "kind": "add",

@@ -137,7 +137,7 @@ index 784cb675a30d1552276f5f2f7a9aae0cd2cc36b3..8c9e4d5ea658bf564fe3412c3a410a03
  include("/ipc/chromium/chromium-config.mozbuild")
  
 diff --git a/dom/xslt/xslt/txEXSLTFunctions.cpp b/dom/xslt/xslt/txEXSLTFunctions.cpp
-index ba2f3c2e6022c7dc4c15b331a3f0ee5eadc6b550..2979289176a064412b9d94615122b526f990d2bb 100644
+index ba2f3c2e6022c7dc4c15b331a3f0ee5eadc6b550..6811829ee878d2627a1fa8cab0ff34b21bcdc92d 100644
 --- a/dom/xslt/xslt/txEXSLTFunctions.cpp
 +++ b/dom/xslt/xslt/txEXSLTFunctions.cpp
 @@ -28,6 +28,8 @@
@@ -157,15 +157,6 @@ index ba2f3c2e6022c7dc4c15b331a3f0ee5eadc6b550..2979289176a064412b9d94615122b526
  
        PRTimeParamFn timezone =
            sourceDoc->ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC)
-@@ -596,7 +599,7 @@ nsresult txEXSLTFunctionCall::evaluate(txIEvalContext* aContext,
-                     RTPCallerType::ResistFingerprinting) *
-                     PR_USEC_PER_SEC
-               : PR_Now();
--      PR_ExplodeTime(time, timezone, &prtime);
-+      StealthExplodeTime(time, timezone, &prtime);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
- 
-       int32_t offset =
-           (prtime.tm_params.tp_gmt_offset + prtime.tm_params.tp_dst_offset) /
 diff --git a/js/xpconnect/src/Sandbox.cpp b/js/xpconnect/src/Sandbox.cpp
 index 6ee9015c85b8a4426d75a1934a5dd98216b7c5b7..48b7b4ec397caddc0ed5e6ba4ad8875ade555756 100644
 --- a/js/xpconnect/src/Sandbox.cpp

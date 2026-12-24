@@ -1,5 +1,5 @@
 diff --git a/widget/PuppetWidget.cpp b/widget/PuppetWidget.cpp
-index e154bcdfad04a8852a3c8cfd155c31bb30d38c9d..d7fd1d98be0e74698c5747591e97d19faa18e5e7 100644
+index e154bcdfad04a8852a3c8cfd155c31bb30d38c9d..86959a07fcff2017d01d1647a70a3eee5427ee63 100644
 --- a/widget/PuppetWidget.cpp
 +++ b/widget/PuppetWidget.cpp
 @@ -20,6 +20,7 @@
@@ -10,11 +10,3 @@ index e154bcdfad04a8852a3c8cfd155c31bb30d38c9d..d7fd1d98be0e74698c5747591e97d19f
  using namespace mozilla;
  using namespace mozilla::dom;
  using namespace mozilla::gfx;
-@@ -947,6 +948,7 @@ LayoutDeviceIntRect PuppetWidget::GetScreenBounds() {
- }
- 
- uint32_t PuppetWidget::GetMaxTouchPoints() const {
-+  if (uint32_t touch; widget::StealthMaxTouchPoints(&touch)) return touch;  // STEALTH-HOOK(fingerprint/hardware/profile)
-   return mBrowserChild ? mBrowserChild->MaxTouchPoints() : 0;
- }
- 

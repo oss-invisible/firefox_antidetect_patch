@@ -1,23 +1,5 @@
 [
  {
-  "file": "dom/canvas/CanvasRenderingContext2D.cpp",
-  "function": "already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(",
-  "kind": "rewrite",
-  "form": "wrap-call",
-  "line": "      RefPtr<SourceSurface> srcSurf = srcCanvas->StealthGetSurfaceSnapshot();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)",
-  "removed": "      RefPtr<SourceSurface> srcSurf = srcCanvas->GetSurfaceSnapshot();",
-  "test": "wrapper:tests/test_canvas_create_pattern_projection_e2e.py::test_create_pattern_from_a_webgl_canvas_carries_the_projection"
- },
- {
-  "file": "dom/canvas/CanvasRenderingContext2D.cpp",
-  "function": "already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(",
-  "kind": "rewrite",
-  "form": "wrap-call",
-  "line": "      RefPtr<SourceSurface> srcSurf = srcCanvas->StealthGetSurfaceSnapshot();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)",
-  "removed": "      RefPtr<SourceSurface> srcSurf = srcCanvas->GetSurfaceSnapshot();",
-  "test": "wrapper:tests/test_canvas_create_pattern_projection_e2e.py::test_create_pattern_from_an_offscreen_webgl_canvas_carries_the_projection"
- },
- {
   "file": "dom/canvas/ClientWebGLContext.cpp",
   "function": "",
   "kind": "add",

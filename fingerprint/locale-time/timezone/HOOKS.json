@@ -153,15 +153,6 @@
   "why": "sourceDoc is known only here."
  },
  {
-  "file": "dom/xslt/xslt/txEXSLTFunctions.cpp",
-  "function": "nsresult txEXSLTFunctionCall::evaluate(txIEvalContext* aContext,",
-  "kind": "rewrite",
-  "form": "wrap-call",
-  "line": "      StealthExplodeTime(time, timezone, &prtime);  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
-  "removed": "      PR_ExplodeTime(time, timezone, &prtime);",
-  "test": "wrapper:tests/test_a_launch_and_a_context_timezone_reach_the_page_e2e.py::test_a_launch_and_a_context_timezone_reach_the_page"
- },
- {
   "file": "js/xpconnect/src/Sandbox.cpp",
   "function": "",
   "kind": "add",

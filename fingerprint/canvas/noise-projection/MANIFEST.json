@@ -1,6 +1,5 @@
 {
  "modified": [
-  "dom/canvas/CanvasRenderingContext2D.cpp",
   "dom/canvas/ClientWebGLContext.cpp",
   "dom/canvas/ClientWebGLContext.h",
   "dom/canvas/OffscreenCanvas.cpp",
@@ -48,26 +47,6 @@
   "gfx/thebes/StealthCanvasDeclaration.h": "583c58a3a616a86b2ec35deb559f31e4b20f50f455b81466e0204acd58d1758e"
  },
  "inventory": [
-  {
-   "file": "dom/canvas/CanvasRenderingContext2D.cpp",
-   "category": "spoof",
-   "feature": "canvas-noise-projection",
-   "prefs": [],
-   "added": 2,
-   "removed": 2,
-   "hunks": 2,
-   "inline_logic_lines": 0,
-   "hookable": "movable",
-   "anchor": "CanvasRenderingContext2D::DrawOrMeasureText (TextMetrics return); also CreatePattern (2 hunks) and a comment-only block near GetImageBuffer",
-   "notes": "The DrawOrMeasureText hunk is about 45 logic lines (vertical metrics rounding, baseline switch, MakeUnique call). It can move into an own file taking a small input struct, leaving a one-line hook that returns a Maybe<TextMetrics>. The CreatePattern hunks (source snapshot read through the element) belong to canvas-noise-projection, not to text metrics. The 30-line comment block 'a 2D canvas reads back exactly as drawn' is documentation of a decision with no code; it and the removed coverage-ladder history should live in our files. Includes StealthDeclarationGate.h, StealthBundleFontList.h and StaticPrefs_zoom.h, but no pref is read in this diff; StealthEngineActive() (gfx/thebes/StealthDeclarationGate.h:42) reads zoom.stealth.fpp.hw_seed (> 0 means active); verified, not read in this diff itself.",
-   "verifier": {
-    "changed": [
-     "evidence",
-     "notes"
-    ],
-    "why": "Two evidence quotes had the wrong indentation (8 spaces, not 6); notes now say which pref StealthEngineActive() reads."
-   }
-  },
   {
    "file": "dom/canvas/ClientWebGLContext.cpp",
    "category": "spoof",

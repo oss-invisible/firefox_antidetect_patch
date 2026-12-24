@@ -2,7 +2,6 @@
  "modified": [
   "docshell/base/BrowsingContext.cpp",
   "dom/base/nsGlobalWindowInner.cpp",
-  "intl/locale/OSPreferences.cpp",
   "intl/locale/nsLanguageAtomService.cpp",
   "intl/locale/tests/gtest/moz.build"
  ],
@@ -40,19 +39,6 @@
    "hookable": "already-hook",
    "anchor": "nsGlobalWindowInner::Observe (the pref observer of intl.accept_languages, first statement of its language branch); the include of StealthSessionDeclaration.h after the block of Mozilla's includes",
    "notes": "Hook calling our own code: the pref observer of the window leaves the languagechange event to the field of the browsing context when the context announces it (StealthPrefLanguageEventIsTheFields), so the event is said once per change. The include sits after the block of Mozilla's includes, on the blank line the file already has."
-  },
-  {
-   "file": "intl/locale/OSPreferences.cpp",
-   "category": "spoof",
-   "feature": "session-language-declared",
-   "prefs": [],
-   "added": 1,
-   "removed": 0,
-   "hunks": 1,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "First statement of OSPreferences::GetRegionalPrefsLocales, before the cached mRegionalPrefsLocales is read.",
-   "notes": "A guard that answers the declared language of the context as the regional preference locales; without a declaration Mozilla's statements run unchanged."
   },
   {
    "file": "intl/locale/nsLanguageAtomService.cpp",

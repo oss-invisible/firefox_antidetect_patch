@@ -1,25 +1,3 @@
-diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderingContext2D.cpp
-index 2f28cb5686188778c4f836a2a4ac942d7494b1d2..06f18045a01de8a34574399de875bc239989e01d 100644
---- a/dom/canvas/CanvasRenderingContext2D.cpp
-+++ b/dom/canvas/CanvasRenderingContext2D.cpp
-@@ -2671,7 +2671,7 @@ already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(
-     nsICanvasRenderingContextInternal* srcCanvas = canvas->GetCurrentContext();
-     if (srcCanvas) {
-       // This might not be an Azure canvas!
--      RefPtr<SourceSurface> srcSurf = srcCanvas->GetSurfaceSnapshot();
-+      RefPtr<SourceSurface> srcSurf = srcCanvas->StealthGetSurfaceSnapshot();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
-       if (!srcSurf) {
-         aError.ThrowInvalidStateError(
-             "CanvasRenderingContext2D.createPattern() failed to snapshot source"
-@@ -2713,7 +2713,7 @@ already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(
-     nsICanvasRenderingContextInternal* srcCanvas =
-         offscreenCanvas->GetContext();
-     if (srcCanvas) {
--      RefPtr<SourceSurface> srcSurf = srcCanvas->GetSurfaceSnapshot();
-+      RefPtr<SourceSurface> srcSurf = srcCanvas->StealthGetSurfaceSnapshot();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
-       if (!srcSurf) {
-         aError.ThrowInvalidStateError(
-             "Passed-in canvas failed to create snapshot");
 diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.cpp
 index 097d20229785c61c89dc5c7e4c22799c48fb7c12..dade7ffd84008eebcddab3a0a7efd06a8bb768de 100644
 --- a/dom/canvas/ClientWebGLContext.cpp

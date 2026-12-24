@@ -85,7 +85,7 @@ index f94e5a88fcbd5d22d9cbce9d308c01bfadaa10f3..222e26b30adee294e42d6bcabff2268b
  if CONFIG["FUZZING"]:
      UNIFIED_SOURCES += [
 diff --git a/dom/base/nsContentUtils.cpp b/dom/base/nsContentUtils.cpp
-index 76da0a77241f8e1257b6d6d8dabaf0caf55a548f..08d32283a38388dc780952563841b487a4396488 100644
+index 5b4351bb062bb723daf46d445cbff08e7e03f691..44143a3e997081a4616bdce01e1aeb5a35999c60 100644
 --- a/dom/base/nsContentUtils.cpp
 +++ b/dom/base/nsContentUtils.cpp
 @@ -425,6 +425,7 @@
@@ -96,16 +96,8 @@ index 76da0a77241f8e1257b6d6d8dabaf0caf55a548f..08d32283a38388dc780952563841b487
  #include "StealthJugglerEventId.h"  // STEALTH-HOOK(automation/input)
  
  #if defined(XP_WIN)
-@@ -10545,6 +10546,7 @@ Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(
-                                           aMouseEventData.mMovementY.Value());
-   }
- 
-+  StealthSetMouseEventBirth(mouseOrPointerEvent, aPresShell);  // STEALTH-HOOK(fingerprint/input/event-birth)
-   nsEventStatus status = nsEventStatus_eIgnore;
-   if (aOptions.mToWindow) {
-     nsresult rv = aPresShell->HandleEvent(aPresShell->GetRootFrame(),
 diff --git a/dom/base/nsDOMWindowUtils.cpp b/dom/base/nsDOMWindowUtils.cpp
-index d58f8b12906fa67390dce28178e8dc50c1f2f5f8..8d3ee8f35c5d78c20ce4a8243602ebbb0ca3901f 100644
+index d58f8b12906fa67390dce28178e8dc50c1f2f5f8..0d8ce9f93cde8741937fe5814a3ab99e6d6c2b5a 100644
 --- a/dom/base/nsDOMWindowUtils.cpp
 +++ b/dom/base/nsDOMWindowUtils.cpp
 @@ -145,6 +145,7 @@
@@ -116,14 +108,6 @@ index d58f8b12906fa67390dce28178e8dc50c1f2f5f8..8d3ee8f35c5d78c20ce4a8243602ebbb
  #include "StealthJugglerInput.h"  // STEALTH-HOOK(automation/input)
  
  using namespace mozilla;
-@@ -760,6 +761,7 @@ nsDOMWindowUtils::SendWheelEvent(float aX, float aY, double aDeltaX,
-   wheelEvent.mCallbackId = notifier.SaveCallback();
-   wheelEvent.mFlags.mIsSynthesizedForTests = true;
- 
-+  StealthSetWheelEventBirth(wheelEvent, GetDocument());  // STEALTH-HOOK(fingerprint/input/event-birth)
-   nsPresContext* presContext = GetPresContext();
-   NS_ENSURE_TRUE(presContext, NS_ERROR_FAILURE);
- 
 diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
 index e7ac04c0f33740eb0098ba3c6260892871bcb2e1..15bb65ac3eceedeb2b763592afefca7ef2f79f97 100644
 --- a/dom/base/test/gtest/moz.build

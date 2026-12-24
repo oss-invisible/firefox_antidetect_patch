@@ -163,9 +163,9 @@
    "prefs": [
     "zoom.stealth.webgl.int_params"
    ],
-   "added": 5,
+   "added": 3,
    "removed": 0,
-   "hunks": 3,
+   "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "WebGLProgram::LinkProgram (the sampler counts of the two shaders) and ValidateAfterTentativeLink (the transform feedback components)",

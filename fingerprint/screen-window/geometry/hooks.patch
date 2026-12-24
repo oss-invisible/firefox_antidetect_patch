@@ -351,7 +351,7 @@ index 2d273c34a7a0480bf47e732b4ec3a28776841d92..0032ec984cb9bce9378c8b19d7e6f289
  EXPORTS.mozilla.widget += ["StealthHtmlClipboard.h"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
  
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
-index 6b131059452c8ee13efae83de2d4be8954999ddf..96e76a7f27f06010e4af4618df395356e5be0346 100644
+index 37ffc455c02ea2ffca79b17ff07aaf4393161dc0..fce118e01cfe8693369dca40d10ca04b7314b405 100644
 --- a/widget/gtk/nsWindow.cpp
 +++ b/widget/gtk/nsWindow.cpp
 @@ -115,6 +115,7 @@
@@ -404,7 +404,7 @@ index 6b131059452c8ee13efae83de2d4be8954999ddf..96e76a7f27f06010e4af4618df395356
        }
        if (SizeModeMightBe(nsSizeMode_Minimized)) {
          gtk_window_deiconify(GTK_WINDOW(mShell));
-@@ -1412,10 +1416,12 @@ LayoutDeviceIntRect nsWindow::GetBounds() {
+@@ -1411,10 +1415,12 @@ LayoutDeviceIntRect nsWindow::GetBounds() {
  }
  
  LayoutDeviceIntSize nsWindow::GetClientSize() {
@@ -417,7 +417,7 @@ index 6b131059452c8ee13efae83de2d4be8954999ddf..96e76a7f27f06010e4af4618df395356
    return ToLayoutDevicePixels(mClientArea);
  }
  
-@@ -1440,6 +1446,7 @@ nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {
+@@ -1439,6 +1445,7 @@ nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {
  }
  
  LayoutDeviceIntMargin nsWindow::NormalSizeModeClientToWindowMargin() {
@@ -425,7 +425,7 @@ index 6b131059452c8ee13efae83de2d4be8954999ddf..96e76a7f27f06010e4af4618df395356
    if (SizeMode() == nsSizeMode_Normal) {
      return ToLayoutDevicePixels(mClientMargin);
    }
-@@ -1493,6 +1500,7 @@ LayoutDeviceIntCoord GetXWindowBorder(GdkWindow* aWin) {
+@@ -1492,6 +1499,7 @@ LayoutDeviceIntCoord GetXWindowBorder(GdkWindow* aWin) {
  */
  #ifdef MOZ_X11
  auto nsWindow::Bounds::ComputeX11(const nsWindow* aWindow) -> Bounds {
@@ -433,14 +433,6 @@ index 6b131059452c8ee13efae83de2d4be8954999ddf..96e76a7f27f06010e4af4618df395356
    LOG_WIN(aWindow, "Bounds::ComputeX11()");
  
    auto* toplevel = aWindow->GetToplevelGdkWindow();
-@@ -5313,6 +5321,7 @@ static bool IsFullscreenSupported(GtkWidget* aShell) {
- }
- 
- nsresult nsWindow::MakeFullScreen(bool aFullScreen) {
-+  if (StealthGtkWindow::StealthMakeFullScreenWithoutWM(this, aFullScreen)) return NS_OK;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-   LOG("nsWindow::MakeFullScreen aFullScreen %d\n", aFullScreen);
- 
-   if (GdkIsX11Display() && !IsFullscreenSupported(mShell)) {
 diff --git a/widget/gtk/nsWindow.h b/widget/gtk/nsWindow.h
 index ef2d805bc99450631128db0d4e0a7218ff8cc4a6..da2504dbe7f6cd0fb8fdbfb6e86507b5c8b62e45 100644
 --- a/widget/gtk/nsWindow.h
@@ -591,7 +583,7 @@ index 29d86baad47d3f68d2bbcd33dd96facd8d225765..75aa1a626628579186f39942eedb143f
  # Needs winrt exceptions since we're calling into the
  # Windows App SDK.
 diff --git a/widget/windows/nsWindow.cpp b/widget/windows/nsWindow.cpp
-index e505d3ce0126aa5563b8f704ac041707706f26a8..da65b05062b794a3cd5e049fc646ead3011677b8 100644
+index e505d3ce0126aa5563b8f704ac041707706f26a8..87c8db79aa9af30c3a22819caaab77587f98d92f 100644
 --- a/widget/windows/nsWindow.cpp
 +++ b/widget/windows/nsWindow.cpp
 @@ -214,6 +214,8 @@
@@ -664,15 +656,7 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..da65b05062b794a3cd5e049fc646ead3
      } break;
  
      case WM_SETFOCUS: {
-@@ -5785,6 +5794,7 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
- 
-     case WM_WINDOWPOSCHANGED: {
-       WINDOWPOS* wp = (LPWINDOWPOS)lParam;
-+      mozilla::widget::StealthReleaseDeclaredMaximized(*this);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-       OnWindowPosChanged(wp);
-       TaskbarConcealer::OnWindowPosChanged(this);
-       // We don't set result = true here so that the Windows app sdk
-@@ -6628,6 +6638,8 @@ void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {
+@@ -6628,6 +6637,8 @@ void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {
        }
      }
    }

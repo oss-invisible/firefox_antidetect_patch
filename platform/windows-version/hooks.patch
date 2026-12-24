@@ -221,7 +221,7 @@ index 117d60adeb75f0210bc0c19fba1d46f119543b6c..87cec3acec01563e73ca3ce0fbc11c6e
    }
  
 diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
-index 7662b1d4babd89a66dff0e19e7cf3cfc4a6b0163..7fd72b3fc8597edefb500616f46a227ab807d32a 100644
+index abe7b057e1adeefaad54b61b6bb6101052840975..6cc6157a319b6d2466de90c9acd80d9b174339bd 100644
 --- a/toolkit/xre/nsAppRunner.cpp
 +++ b/toolkit/xre/nsAppRunner.cpp
 @@ -767,7 +767,7 @@ nsIXULRuntime::ContentWin32kLockdownState GetLiveWin32kLockdownState() {

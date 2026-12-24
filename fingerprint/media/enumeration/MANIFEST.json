@@ -55,9 +55,9 @@
    "prefs": [
     "zoom.stealth.media.enumeration_ms"
    ],
-   "added": 3,
+   "added": 1,
    "removed": 0,
-   "hunks": 3,
+   "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "MediaEngineWebRTC::MediaEngineWebRTC; MediaEngineWebRTC::EnumerateSpeakerDevices",

@@ -233,7 +233,7 @@ index 2d8a66a1f8cddcbb238c7ee83da65089f03f625c..a6566dfba411f88b39431b251330d41d
    // 4.0.0. We create a default VAO for all core profiles,
    // regardless of version.
 diff --git a/dom/canvas/WebGLProgram.cpp b/dom/canvas/WebGLProgram.cpp
-index 39a20304195b204fb8d51aea1e3139b265735e31..3df1ee08a3e06210b239d780d0c7275a547a880a 100644
+index 39a20304195b204fb8d51aea1e3139b265735e31..ca34fcaf7f0cb8c1dd2035c63b5b0dd0a30bdd2a 100644
 --- a/dom/canvas/WebGLProgram.cpp
 +++ b/dom/canvas/WebGLProgram.cpp
 @@ -20,6 +20,8 @@
@@ -245,16 +245,7 @@ index 39a20304195b204fb8d51aea1e3139b265735e31..3df1ee08a3e06210b239d780d0c7275a
  namespace mozilla {
  
  static bool IsShadowSampler(const GLenum elemType) {
-@@ -867,6 +869,8 @@ bool WebGLProgram::ValidateForLink() {
-     }
-   }
- 
-+  if (StealthWebGLSamplerLimitExceeded(*mContext, *mVertShader, *mFragShader, mLinkLog, SamplerBaseType)) return false;  // STEALTH-HOOK(fingerprint/webgl/parameters)
-+
-   return true;
- }
- 
-@@ -1102,6 +1106,7 @@ bool WebGLProgram::ValidateAfterTentativeLink(
+@@ -1102,6 +1104,7 @@ bool WebGLProgram::ValidateAfterTentativeLink(
        default:
          MOZ_CRASH("`bufferMode`");
      }
