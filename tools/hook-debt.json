@@ -1512,20 +1512,6 @@
   "text": "samples = StealthPhysicalRenderbufferSamples(gl, internalFormat, samples); // STEALTH-HOOK(fingerprint/webgl/multisample"
  },
  {
-  "key": "C22|fingerprint/webgl/multisample|gfx/gl/GLContext.cpp|bool GLContext::InitImpl() {|66a7cb19e8da",
-  "rule": "C22",
-  "folder": "fingerprint/webgl/multisample",
-  "file": "gfx/gl/GLContext.cpp",
-  "text": "StealthRestoreMultisample(mAvailableFeatures, mStealthReportedMultisample); // STEALTH-HOOK(fingerprint/webgl/multisampl"
- },
- {
-  "key": "C22|fingerprint/webgl/multisample|gfx/gl/GLContext.cpp|bool GLContext::InitImpl() {|848bfc7ed5b7",
-  "rule": "C22",
-  "folder": "fingerprint/webgl/multisample",
-  "file": "gfx/gl/GLContext.cpp",
-  "text": "StealthNoteReportedMultisample(this, mStealthReportedMultisample); // STEALTH-HOOK(fingerprint/webgl/multisample)"
- },
- {
   "key": "C22|fingerprint/webgl/multisample|gfx/gl/GLContext.h|class GLContext : public GenericAtomicRefCounted, public SupportsWeakPtr {|16ba43483c91",
   "rule": "C22",
   "folder": "fingerprint/webgl/multisample",

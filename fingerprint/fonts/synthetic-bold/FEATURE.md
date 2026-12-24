@@ -15,3 +15,10 @@ Every hook line carries `// STEALTH-HOOK(fingerprint/fonts/synthetic-bold)`: `gf
 ## Our own files
 
 `gfx/2d/StealthMultistrikeBold.h`, `gfx/thebes/StealthSyntheticBold.cpp`, `gfx/thebes/StealthSyntheticBold.h`, `gfx/thebes/StealthSyntheticBold.mozbuild`, `gfx/tests/gtest/TestStealthSyntheticBold.cpp`
+
+## Shape
+
+chosen: hooks=9 files=4 removed=0 conflicts=0; exporting the header from gfx/2d: hooks=10 files=5 removed=0 conflicts=0; why the folder's own moz.build file can add the include directory, with no line in Mozilla's gfx/2d/moz.build.
+
+The other shape touches gfx/2d/moz.build: one EXPORTS line that publishes StealthMultistrikeBold.h under mozilla/gfx.
+The chosen shape adds /gfx/2d to the search path of gfx/thebes, where no header of ours or of thebes shares a name with one of gfx/2d.
