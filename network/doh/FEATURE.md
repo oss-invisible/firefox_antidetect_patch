@@ -101,6 +101,10 @@ Tests: `TestStealthSessionClosed.*`, `TestStealthSessionResolver.*`; e2e
   address of a CONNECT and refuses an IPv6 peer of HTTP/3.
 - Behind a SOCKS5 proxy that is sent the address a request has Happy Eyeballs, as a user at the exit has
   (`HappyEyeballsThroughTheSessionProxy`), and it prefers IPv4 where the exit has no IPv6. Every other proxy keeps Mozilla's value.
+- There the delay between two connection attempts is Mozilla's pref plus the cost of the tunnel of that proxy (`StealthTunnelCost.h`):
+  the timer runs from the start of the attempt, so without it a second attempt goes out where the retail browser at the exit makes one.
+  The cost is the largest of the last eight connect durations of the proxy (host, port, user), the DoH one first
+  and then every Happy Eyeballs attempt that connects, each from its own start; none yet is 0, and at most 256 proxies are remembered. It is the one delay of all attempts, QUIC followed by TCP included.
 
 Tests: `StealthDeclaredNetwork.*`, `StealthConnectTarget.*`; e2e the dualstack matrix, `test_http3_through_the_proxy_e2e.py`,
 `test_nothing_of_a_context_leaves_but_through_its_proxy_e2e.py` (case `fetch-name-socks5-he`); node
@@ -167,9 +171,13 @@ Declared with STEALTH-MIRROR and a row of tools/mirror-ledger.json: `interim-1xx
   name after that wait; a SOCKS road that also takes addresses fails the page, where the retail browser behind the same
   proxy loads it at once. No test covers this, and it is open.
 
+- Behind the SOCKS5 proxy, a site more than 50 ms from the exit gets one connection here where the retail browser at the exit opens two,
+  until its delay passes the cost of the tunnel: the site cannot know the IPv4 attempt is missing. A silent IPv6 costs that much more
+  before IPv4 is tried. The netem cells of the wrapper expect it.
+
 ## Our own files
 
 `netwerk/ipc/StealthTRRContext.{h,cpp}`, `netwerk/dns/StealthSessionResolver.{h,cpp}`, `netwerk/dns/StealthTRRRequest.{h,cpp}`,
 `netwerk/dns/StealthTRRWarm.{h,cpp}`, `netwerk/protocol/http/StealthConnectTarget.{h,cpp}`,
-`netwerk/protocol/http/StealthTunnelSpeculation.{h,cpp}`, `dom/media/webrtc/transport/StealthIceResolverContext.{h,cpp}`,
+`netwerk/protocol/http/StealthTunnelSpeculation.{h,cpp}`, `netwerk/protocol/http/StealthTunnelCost.{h,cpp}`, `dom/media/webrtc/transport/StealthIceResolverContext.{h,cpp}`,
 `toolkit/components/parentalcontrols/StealthParentalControls.h`, the gtests and xpcshell tests above, `juggler/EarlyProxyHold.js`.
