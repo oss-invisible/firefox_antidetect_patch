@@ -1,19 +1,24 @@
-# A probe, never merged: the engine's Linux gtests on the binary a release run already built (run 51549227523), whose own gtest job was
-# skipped because its packages job died on a mirror. The same steps as release.yml's gtest-linux; the Ubuntu packages are the repository an
-# earlier run of the same list made (no mirror is read).
-name: probe-gtest-linux
+# A probe, never merged: row 46 (network/ipv6-literal, HttpConnectionUDP InitCommon). Two gtests of the refused IPv6 peer on the Linux gtest
+# binary of run 51547633250, with the hook off (STEALTH_ROO=46) and on (control).
+name: probe-gtest-row46
 on:
   push:
-    branches: ['probe/gtest-linux-l6']
+    branches: ['probe/gtest-row46']
 permissions:
   contents: read
   actions: read
 env:
-  BUILD_RUN: '51549227523'
+  BUILD_RUN: '51547633250'
   DEPS_RUN: '51547633250'
 jobs:
   gtest-linux:
-    name: gtest-linux-x86_64
+    name: gtest row 46 (${{ matrix.side }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { side: 'off', roo: '46' }
+          - { side: 'control', roo: '' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -66,7 +71,8 @@ jobs:
       - name: Engine gtests
         timeout-minutes: 90
         env:
-          GTEST_FILTER_INPUT: 'Idwr.*:IdwrLibm.*:IdwrLibmXul.*:Intl_Locale_StealthSystemLocales.*:StealthAcceptLanguageOfALoadWithNoContext.*:StealthAudioOutput.*:StealthBirthOrder.*:StealthBranding.*:StealthBundleDWrite.*:StealthBundleFTFace.*:StealthBundleFileCache.*:StealthBundleHooks.*:StealthBundledCodecs.*:StealthBundledCollection.*:StealthCallerObject.*:StealthChromeOffset.*:StealthClickCount.*:StealthClientToWindowMargin.*:StealthColorProfile.*:StealthConnectTarget.*:StealthContainerLanguage.*:StealthContainerTimezone.*:StealthCoreOwnedDisplay.*:StealthDWriteVerticalRule.*:StealthDebugger.*:StealthDeclaredFrameWin.*:StealthDeclaredNetwork.*:StealthDeclaredScreen.*:StealthDesignFont.*:StealthDiskCapacity.*:StealthDocumentLanguage.*:StealthDragGesture.*:StealthExclusivePort.*:StealthExitReflex.*:StealthFallbackNames.*:StealthFcBundleFonts.*:StealthFcDeclaredFamilies.*:StealthFcDeclaredOptions.*:StealthFcDescriptor.*:StealthFcEmptyConfig.*:StealthFcFontList.*:StealthFontList.*:StealthFontListHooks.*:StealthFontMetrics.*:StealthFullscreen.*:StealthGLMultisample.*:StealthGLSampleCounts.*:StealthGfxFeatureStatus.*:StealthGlyphCoverage.*:StealthGzipHeader.*:StealthHandshakeDonePriority.*:StealthHardwareConcurrency.*:StealthHtmlClipboard.*:StealthHttp3Socks.*:StealthIceResolverContext.*:StealthInputEventBirth.*:StealthInterpolatorNoise.*:StealthJugglerBodyTee.*:StealthJugglerCoalesce.*:StealthJugglerEventId.*:StealthJugglerFrameName.*:StealthJugglerMouseAck.*:StealthJugglerPoint.*:StealthJugglerRollup.*:StealthKeyBirthScope.*:StealthLanguageChange.*:StealthLastMouseMove.*:StealthMediaDeclaration.*:StealthMediaEnumeration.*:StealthMouseEventCopy.*:StealthMouseEventIPC.*:StealthNrSocketBirth.*:StealthNsProxyInfoKinds.*:StealthOrientationLock.*:StealthOwnBinaries.*:StealthPasswordCharacter.*:StealthPcProxyConfig.*:StealthPcUdpProxyKinds.*:StealthPcUdpRoadDeclared.*:StealthPlayReadyNames.*:StealthPopupSizing.*:StealthPrefSanitize.*:StealthPresentationTimes.*:StealthProxyAuthRetry.*:StealthProxyName.*:StealthRoute.*:StealthScaleDeclaration.*:StealthScreenToReal.*:StealthScriptCache.*:StealthSessionUdpProxy.*:StealthSilentCubeb.*:StealthSocksUdpLayer.*:StealthSocksUdpPool.*:StealthSoftwareVsync.*:StealthSpeechVoices.*:StealthStackFrames.*:StealthSyntheticBoldFont.*:StealthSyntheticBoldRule.*:StealthTRRWarm.*:StealthTabletMode.*:StealthTcpProxyRoad.*:StealthTextQuality.*:StealthTimezone.*:StealthTtcFace.*:StealthTunnelCost.*:StealthTunnelSpeculation.*:StealthUdpProxyBirth.*:StealthWebGLLimits.*:StealthWebGLParams.*:StealthWebGLPersona.*:StealthWebGPUAdapter.*:StealthWebGPUBundledVulkan.*:StealthWebGPUDeclaration.*:StealthWebGPUExternalTexture.*:StealthWholeMillisecondDelay.*:StealthWindowGeometry.*:StealthWindowInputDesktop.*:StealthWindowsVersion.*:StealthWindowsVersionGrammar.*:TestStealthDocShellDefaults.*:TestStealthFileDriveURL.*:TestStealthLateRequest.*:TestStealthLinkClickAfter.*:TestStealthLoadIdentifier.*:TestStealthLookupLoadInfo.*:TestStealthRequestTRRMode.*:TestStealthSessionClosed.*:TestStealthSessionResolver.*:TestStealthTRRContext.*'
+          GTEST_FILTER_INPUT: 'StealthDeclaredNetwork.ARefusedIPv6PeerLeavesNothingOfTheAttempt:StealthDeclaredNetwork.AnAttemptAbandonedBeforeTheRefusalArrivesIsFreed'
+          STEALTH_ROO: ${{ matrix.roo }}
         run: |
           tar -C gtest-run -xf gtest-run/gtest-bin.tar
           if [ ! -f .defects-main/tools/mozilla-defects.json ]; then
@@ -80,7 +86,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: gtest-reports-linux-x86_64
+          name: gtest-reports-row46-${{ matrix.side }}
           path: gtest-reports/
           if-no-files-found: error
           retention-days: 14
