@@ -28,6 +28,13 @@ Port note: if Mozilla changes the getter's body or the attribute annotation the 
 
 ## Shape
 
-chosen: hooks=5 files=3 removed=4 conflicts=0; the caller principal read by our header, in the closed branch only: hooks=2 files=1 removed=0 conflicts=0; why the other shape costs less at a port and is not proven: the time a page can measure between a closed root and an element with no root has not been read on a build of that shape.
+chosen: hooks=5 files=3 removed=4 conflicts=0; the caller principal read by our header, in the closed branch only: hooks=2 files=1 removed=0 conflicts=0; why the other shape costs less at a port and is not taken: the time a page can measure moves, closed root against no root reads 1.55 with it and 1.16 to 1.21 with the chosen shape, against 1.06 to 1.08 on Firefox 159.
 
-The numbers of the other shape are those of a trial on the sources that was not built: `Element.h` and `Element.webidl` stay as Mozilla has them. It is to be measured on a build and taken if the principal it reads is the sandbox and the ratio does not move. Until then, a port that changes the signature or the annotation of the getter shows it as a conflict.
+The other shape keeps `Element.h` and `Element.webidl` as Mozilla has them and reads the caller principal in our header. It was built and measured on Linux and Windows, 12 jobs each, the three builds in the same job in alternated order (study repo `oss-invisible/ShadowRootTiming`, run 51635753621). Median of a closed root over an element with no root, with the range over the jobs:
+
+| system | Firefox 159 | chosen shape | other shape |
+|---|---|---|---|
+| Linux | 1.08 (1.05-1.10) | 1.21 (1.10-1.32) | 1.56 (1.40-1.73) |
+| Windows | 1.06 (1.05-1.13) | 1.16 (1.06-1.19) | 1.55 (1.35-1.67) |
+
+One timing a page reads is worth more than three hooks: a port that changes the signature or the annotation of the getter shows it as a conflict and is redone.
