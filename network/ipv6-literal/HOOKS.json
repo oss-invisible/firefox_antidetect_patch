@@ -59,22 +59,5 @@
   "form": "guard",
   "line": "  if (StealthUdpRefusedActivate(mConnInfo, !!mHttp3Session, mErrorBeforeConnect, trans)) return NS_OK;  // STEALTH-HOOK(network/ipv6-literal)",
   "test": ""
- },
- {
-  "file": "netwerk/socket/nsSOCKSIOLayer.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"StealthIPv6Literal.h\"  // STEALTH-HOOK(network/ipv6-literal)",
-  "test": "gtest:StealthSessionUdpProxy.TheLayerConnectsToTheProxyOfThePeerConnection"
- },
- {
-  "file": "netwerk/socket/nsSOCKSIOLayer.cpp",
-  "function": "PRStatus nsSOCKSSocketInfo::ConnectToProxy(PRFileDesc* fd) {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "    status = StealthHopConnect(this, fd->lower->methods->connect)(fd->lower, &prProxy, mTimeout);  // STEALTH-HOOK(network/ipv6-literal)",
-  "removed": "    status = fd->lower->methods->connect(fd->lower, &prProxy, mTimeout);",
-  "test": "gtest:StealthDeclaredNetwork.AnIPv4MappedAddressIsLeftAloneBehindAProxyAndOnTheProxyHop"
  }
 ]

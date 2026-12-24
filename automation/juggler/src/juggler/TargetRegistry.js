@@ -25,29 +25,6 @@ const Cr = Components.results;
 
 const helper = new Helper();
 
-// The first observation of an exit: the IPv6 address a STUN binding answers on the exit of a road, taken once when the road is decided
-// (nsIJugglerExitReflex; the rules, which exits and where it runs, are in dom/media/webrtc/transport/StealthExitStun.h). The promise
-// settles when the observation is over, by an answer or by the end of the wait of nICEr's STUN client, and the command that decided the
-// road answers then: no page starts before. It never rejects, and a binding that fails is no failure of the command (the road is
-// decided and stays): that exit keeps no address and its PeerConnections gather on IPv4 alone.
-//   `proxy` is the record of the road, null for the direct road of this machine (the exit of the launch).
-//   `forContext` is true for the proxy of a context: its `road.exit.v6` says whether the exit has
-//   IPv6; the exit of the launch has the fact the launch declared, which only the engine knows.
-function observeExit(proxy, forContext) {
-  const service = exitReflexService();
-  if (!service)
-    return Promise.resolve();
-  let observed;
-  try {
-    const info = proxy ? newProxyInfoFor(proxy) : null;
-    observed = forContext ? service.observeContextExit(info, typeof proxy.road.exit.v6 === 'string') : service.observeLaunchExit(info);
-  } catch (e) {
-    Components.utils.reportError(e);
-    return Promise.resolve();
-  }
-  return Promise.resolve(observed).then(() => {}, e => Components.utils.reportError(e));
-}
-
 // The service of the engine for the exits and the roads of the UDP of a PeerConnection, or null: a build with no WebRTC has no such
 // service, and no PeerConnection to give an address or a road to.
 function exitReflexService() {
@@ -66,7 +43,7 @@ function exitReflexService() {
 // does nothing for the default context and for a context with no proxy. Nothing waits for it and nothing is asked of the DNS: the call returns
 // at once, and the command that called it answers as it did. It is no failure of the command either: with no service (a build with no WebRTC)
 // nothing is done, silently, and for an error of the service the first lookup of the context opens the connection itself, as it always did;
-// the error is reported, as observeExit reports its own. The caller does not call it for a context that is offline (forceOffline, the same
+// the error is reported. The caller does not call it for a context that is offline (forceOffline, the same
 // state setForceOffline writes): a connection to the DoH server of a context that has no network would be one the user never opens.
 function warmTheDoH(userContextId) {
   const service = exitReflexService();
@@ -84,9 +61,8 @@ function warmTheDoH(userContextId) {
 // StealthTRRWarm.h: Juggler holds no timer and no number of the attempt; when one more is asked is retryTheDoHOfTheRoad below). `userContextId` 0 is the road of the default context (its own entry `0`
 // when it has a proxy, the entry `*` of the launch when it has none), N the road of the context N. The promise settles with true when the DoH is confirmed OR the confirmation does not apply (no service, a
 // context that has no DoH of the session), and with false only when the engine says the DoH did not answer. It never rejects, and
-// it is no failure of the command that asked: with no service, or for an error of the service (reported, as observeExit reports its
-// own), the answer is true: on a road with no outcome it writes nothing, and from a road that kept one it takes it away; either way the
-// road is Mozilla's.
+// it is no failure of the command that asked: with no service, or for an error of the service (reported), the answer is true: on a road
+// with no outcome it writes nothing, and from a road that kept one it takes it away; either way the road is Mozilla's.
 function confirmTheDoH(userContextId) {
   const service = exitReflexService();
   if (!service)
@@ -656,14 +632,13 @@ export class TargetRegistry {
     // A new road of the same proxy starts with the outcome of the one it replaces, a road of another proxy with none
     // (dohOfANewRoad). Before the hold is lifted: no channel leaves with a proxy and without DoH.
     this._decideRoad(proxy, proxy.road, dohOfANewRoad(this._browserProxy, this._dohRoads().launch, proxy));
-    // What a refusal or a rollback does is done above, in this turn and with a throw, as it always was. What follows is the first
-    // observation of the exit just decided: the promise settles when it is over, and the command answers then.
-    // The type of the road of the UDP of a PeerConnection is declared with it, in the same turn, and the command answers after both,
+    // What a refusal or a rollback does is done above, in this turn and with a throw, as it always was.
+    // The type of the road of the UDP of a PeerConnection is declared in the same turn, and the command answers after it
     // and after the confirmation of the DoH of the road (the engine's timer, never Juggler's): a client that gets the answer opens
     // its pages on a road whose DoH is known.
     const declared = declareUdpRoad(proxy, undefined);
     const confirmed = this._confirmTheDoHOfTheLaunch(proxy);
-    return Promise.all([observeExit(proxy, false), declared, confirmed]).then(() => {});
+    return Promise.all([declared, confirmed]).then(() => {});
   }
 
   // The outcome of the confirmation of the DoH of each road, kept apart from the proxy record (the client's text, which this file
@@ -766,9 +741,8 @@ export class TargetRegistry {
     // DoH stays on while a context still has a proxy; otherwise it goes off before the held channels are answered with
     // the default road.
     this._decideRoad(null, road, undefined);
-    // The direct road of this machine is the exit of the session now: observed like the exit of a proxy, and answered after.
-    const declared = declareUdpRoad(null, undefined);
-    return Promise.all([observeExit(null, false), declared]).then(() => {});
+    // The direct road of this machine is the exit of the session now: the command answers when its UDP road is declared.
+    return declareUdpRoad(null, undefined).then(() => {});
   }
 
   // The road of the browser becomes this one, and the channels that waited are answered. If the prefs that follow it
@@ -2017,12 +1991,11 @@ class BrowserContext {
     // offline (forceOffline): it opens no connection.
     if (!this.forceOffline)
       warmTheDoH(this.userContextId);
-    // The first observation of the exit of this proxy (its `road.exit.v6` says whether it has IPv6): the promise settles when it is over.
-    // The road of the UDP of its PeerConnections is declared with it: the command answers after both.
+    // The road of the UDP of the PeerConnections of this context is declared: the command answers after it.
     const declared = declareUdpRoad(proxy, this.userContextId);
-    // The confirmation of the DoH of this road, with the others: the command answers when the DoH of the context is known.
+    // The command answers when the DoH of the context is known too.
     const confirmed = this._confirmTheDoH(proxy);
-    return Promise.all([observeExit(proxy, true), declared, confirmed]).then(() => {});
+    return Promise.all([declared, confirmed]).then(() => {});
   }
 
   // The confirmation of the DoH of the road of this context (see confirmTheDoH), started after the road is published. Its answer replaces

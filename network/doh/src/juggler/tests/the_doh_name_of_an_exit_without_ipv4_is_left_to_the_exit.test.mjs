@@ -123,8 +123,6 @@ function session({ engine = 'present' } = {}) {
   });
   // The other methods of the service, as TargetRegistry asks them at a command.
   Object.assign(service, {
-    observeLaunchExit() { return Promise.resolve(false); },
-    observeContextExit() { return Promise.resolve(false); },
     declareLaunchUdpRoad() { return Promise.resolve(true); },
     declareContextUdpRoad() { return Promise.resolve(true); },
     warmTheDoHOfAContext() {},

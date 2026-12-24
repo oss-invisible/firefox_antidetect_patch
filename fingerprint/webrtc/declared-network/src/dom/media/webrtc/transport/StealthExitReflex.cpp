@@ -2,23 +2,15 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* STEALTH-HOOK(fingerprint/webrtc/declared-network): see StealthExitReflex.h. */
-
-#include "StealthExitReflex.h"
+/* STEALTH-HOOK(fingerprint/webrtc/declared-network): the guard of nr_ice_set_local_addresses (nr_stealth_addrs.h). */
 
 #include <string.h>
 
-#include <map>
-#include <string>
 #include <vector>
 
 #include "StealthExitFamily.h"
 #include "StealthIceResolverContext.h"
-#include "StealthPcUdpProxy.h"
-#include "mozilla/RefPtr.h"
-#include "mozilla/StaticMutex.h"
 #include "nr_socket_proxy_config.h"
-#include "nsSOCKSUDPIOLayer.h"
 
 // nICEr is C++: its headers are not wrapped in extern "C". After Mozilla's headers: csi_platform.h defines strlcpy and the
 // log levels as macros (nr_socket_prsock.cpp keeps them away from Mozilla's includes), as nr_stealth_network.cpp does.
@@ -32,7 +24,6 @@
 #include "nr_socket.h"
 #include "nr_socket_local.h"
 #include "ice_ctx.h"
-#include "ice_candidate.h"
 #include "nr_stealth_addrs.h"
 // clang-format on
 
@@ -42,20 +33,6 @@
 namespace mozilla {
 
 namespace {
-
-// The exits of a browser are the direct road and the relays of its contexts: a handful. The bound only keeps a long
-// session that goes through many relays from growing without end; the oldest key goes first.
-constexpr size_t kMaxExits = 256;
-
-StaticMutex sMutex;
-
-// Under sMutex. A function-local static that is not destroyed: the socket thread may still write at shutdown.
-std::map<std::string, nr_transport_addr>& Deposit() {
-  static auto* sDeposit = new std::map<std::string, nr_transport_addr>();
-  return *sDeposit;
-}
-
-std::string Key(const nsACString& aExitKey) { return std::string(aExitKey.BeginReading(), aExitKey.Length()); }
 
 // The IPv6 entry nr_stealth_ipv6_placeholder makes for the list of an exit that has IPv6: the unspecified address.
 bool IsPlaceholder(const nr_local_addr& aAddr) {
@@ -72,23 +49,21 @@ NrIceCtx* NrIceCtxOf(nr_ice_ctx* aCtx) {
   return static_cast<NrIceCtx*>(factory->obj);
 }
 
-// The user context of the PeerConnection of `aCtx` and the proxy its UDP leaves by. A context with no proxy config (not
-// a PeerConnection's, or a test's) is the default context with plain sockets.
-void PeerConnectionOf(nr_ice_ctx* aCtx, uint32_t* aUserContextId, RefPtr<net::PcUdpProxy>* aProxy) {
-  *aUserContextId = 0;
-  *aProxy = nullptr;
+// The user context of the PeerConnection of `aCtx`. A context with no proxy config (not a PeerConnection's, or a test's)
+// is the default context.
+uint32_t UserContextOf(nr_ice_ctx* aCtx) {
   if (NrIceCtx* ice = NrIceCtxOf(aCtx)) {
     if (NrSocketProxyConfig* config = ice->GetProxyConfig().get()) {
-      *aUserContextId = StealthIceResolverAttributes(*config).mUserContextId;
-      *aProxy = config->UdpProxy();
+      return StealthIceResolverAttributes(*config).mUserContextId;
     }
   }
+  return 0;
 }
 
 // Whether the guard of nr_ice_set_local_addresses is running its own call of that function on this thread. That call reaches the
 // guard again (the guard is the function's first statement) and must return 0 in every case, so that Mozilla's body runs once on
 // the list the guard made. No property of the list says the list is the guard's own: whether it holds the placeholder depends on
-// the exit having been observed, and a list the road gives an IPv6 entry to is a list the guard would change again. The sign is
+// the road of the context, and a list the road gives an IPv6 entry to is a list the guard would change again. The sign is
 // limited to the thread (the call is synchronous, on the thread of the ICE context) and to the call (GuardCall clears it).
 thread_local bool sInGuardCall = false;
 
@@ -101,7 +76,7 @@ struct GuardCall {
 
 // The IPv6 address of the exit of the PeerConnection whose user context is `aUserContextId`: the address its road carries
 // (net::StealthContextIPv6Of), born once in the core's measurement of the exit. It is the same address whether the exit carries
-// UDP or not, so there is no wait for an observation and no race with one. A road that has no address gives none: an address is
+// UDP or not. A road that has no address gives none: an address is
 // never invented, and the connection gathers on IPv4 alone, as an exit with no IPv6 does.
 bool IPv6AddressOfTheExit(uint32_t aUserContextId, nr_transport_addr* aAddress) {
   nsAutoCString text;
@@ -114,11 +89,11 @@ bool IPv6AddressOfTheExit(uint32_t aUserContextId, nr_transport_addr* aAddress) 
          !nr_stealth_addr_is_wildcard_ip(aAddress);
 }
 
-// `aEntry` (the placeholder) with the address `aReflex` in place of its own: the adapter's name, type, speed and flags stay.
-bool WithReflex(nr_local_addr* aEntry, const nr_transport_addr& aReflex) {
+// `aEntry` (the placeholder) with the address `aExit` in place of its own: the adapter's name, type, speed and flags stay.
+bool WithAddress(nr_local_addr* aEntry, const nr_transport_addr& aExit) {
   char ip[64];
   nr_transport_addr addr;
-  if (nr_transport_addr_get_addrstring(&aReflex, ip, sizeof(ip)) ||
+  if (nr_transport_addr_get_addrstring(&aExit, ip, sizeof(ip)) ||
       nr_str_port_to_transport_addr(ip, nullptr, 0, aEntry->addr.protocol, &addr) || addr.ip_version != NR_IPV6 ||
       nr_stealth_addr_is_wildcard_ip(&addr)) {
     return false;
@@ -130,57 +105,6 @@ bool WithReflex(nr_local_addr* aEntry, const nr_transport_addr& aReflex) {
 
 }  // namespace
 
-nsCString StealthExitKeyDirect() { return nsCString(); }
-
-bool StealthExitKeyOfProxy(net::PcUdpProxy* aProxy, nsCString* aKey) {
-  if (!aProxy) {
-    *aKey = StealthExitKeyDirect();
-    return true;
-  }
-  net::PcUdpSocks5Info info;
-  switch (aProxy->GetKind(&info)) {
-    case net::PcUdpProxy::Kind::Direct:
-      *aKey = StealthExitKeyDirect();
-      return true;
-    case net::PcUdpProxy::Kind::Socks5:
-      *aKey = net::StealthSocksUdpPoolKey(info);
-      return true;
-    case net::PcUdpProxy::Kind::Blocked:
-    case net::PcUdpProxy::Kind::Resolving:
-      break;
-  }
-  return false;
-}
-
-void StealthExitReflexSet(const nsACString& aExitKey, const nr_transport_addr& aReflex) {
-  if (aReflex.ip_version != NR_IPV6 || nr_stealth_addr_is_wildcard_ip(&aReflex)) {
-    return;
-  }
-  StaticMutexAutoLock lock(sMutex);
-  auto& deposit = Deposit();
-  const std::string key = Key(aExitKey);
-  if (deposit.size() >= kMaxExits && deposit.find(key) == deposit.end()) {
-    deposit.erase(deposit.begin());
-  }
-  deposit[key] = aReflex;
-}
-
-bool StealthExitReflexGet(const nsACString& aExitKey, nr_transport_addr* aOut) {
-  StaticMutexAutoLock lock(sMutex);
-  auto& deposit = Deposit();
-  auto found = deposit.find(Key(aExitKey));
-  if (found == deposit.end()) {
-    return false;
-  }
-  *aOut = found->second;
-  return true;
-}
-
-void StealthExitReflexForgetAllForTests() {
-  StaticMutexAutoLock lock(sMutex);
-  Deposit().clear();
-}
-
 }  // namespace mozilla
 
 /* nr_ice_set_local_addresses, first statement (nr_stealth_addrs.h): the list of the launch becomes the list of the exit of this
@@ -189,8 +113,7 @@ void StealthExitReflexForgetAllForTests() {
  * the list has it, after the IPv4 entries as the launch's list has it, with the IPv6 address of the exit that the road carries
  * (net::StealthContextIPv6Of, born once in the core's measurement of the exit, so it is there from the first gather and whether
  * or not the exit carries UDP) in place of the placeholder (the placeholder is added when the launch's list had none); without
- * IPv6 on the road the list has none, and where the road has the family but no address the list has none either. Nothing an
- * observation of the exit (nr_stealth_exit_reflex_observed) keeps is read here. The call this function makes finds the sign of
+ * IPv6 on the road the list has none, and where the road has the family but no address the list has none either. The call this function makes finds the sign of
  * the guard and returns 0: Mozilla's body runs once, on the list a retail PC would have. */
 extern "C" int nr_stealth_exit_addrs_guard(nr_ice_ctx* aCtx, nr_local_addr* aAddrs, int aCount, int* aStatus) {
   if (!aAddrs || aCount <= 0 || mozilla::sInGuardCall) {
@@ -203,9 +126,7 @@ extern "C" int nr_stealth_exit_addrs_guard(nr_ice_ctx* aCtx, nr_local_addr* aAdd
     hasIPv6 = hasIPv6 || aAddrs[i].addr.ip_version == NR_IPV6;
   }
 
-  uint32_t userContextId;
-  RefPtr<mozilla::net::PcUdpProxy> proxy;  // the proxy of the UDP: the address of the exit does not depend on it
-  mozilla::PeerConnectionOf(aCtx, &userContextId, &proxy);
+  const uint32_t userContextId = mozilla::UserContextOf(aCtx);
   const bool wantIPv6 = mozilla::net::StealthContextHasIPv6(userContextId);
   // An IPv6 entry the list already has is not the guard's to add to: only the launch's placeholder, or none at all.
   const bool addPlaceholder = wantIPv6 && !hasIPv6;
@@ -213,10 +134,10 @@ extern "C" int nr_stealth_exit_addrs_guard(nr_ice_ctx* aCtx, nr_local_addr* aAdd
     return 0;
   }
 
-  nr_transport_addr reflex;
-  bool haveReflex = false;
+  nr_transport_addr exitAddress;
+  bool haveAddress = false;
   if (wantIPv6) {
-    haveReflex = mozilla::IPv6AddressOfTheExit(userContextId, &reflex);
+    haveAddress = mozilla::IPv6AddressOfTheExit(userContextId, &exitAddress);
   } else {
     r_log(NR_LOG_STUN, LOG_DEBUG, "Stealth: the context of this connection has no IPv6: no IPv6 host address");
   }
@@ -230,19 +151,19 @@ extern "C" int nr_stealth_exit_addrs_guard(nr_ice_ctx* aCtx, nr_local_addr* aAdd
       *aStatus = R_INTERNAL;
       return 1;
     }
-    if (mozilla::IsPlaceholder(aAddrs[i]) && (!haveReflex || !mozilla::WithReflex(&entry, reflex))) {
+    if (mozilla::IsPlaceholder(aAddrs[i]) && (!haveAddress || !mozilla::WithAddress(&entry, exitAddress))) {
       continue;  // this connection has no IPv6 address: it gathers on IPv4 alone
     }
     out.push_back(entry);
   }
-  if (addPlaceholder && haveReflex) {
+  if (addPlaceholder && haveAddress) {
     nr_local_addr entry;
     memset(&entry, 0, sizeof(entry));
     if (nr_stealth_ipv6_placeholder(&entry)) {
       *aStatus = R_INTERNAL;
       return 1;
     }
-    if (mozilla::WithReflex(&entry, reflex)) {
+    if (mozilla::WithAddress(&entry, exitAddress)) {
       out.push_back(entry);
     }
   }
@@ -253,19 +174,4 @@ extern "C" int nr_stealth_exit_addrs_guard(nr_ice_ctx* aCtx, nr_local_addr* aAdd
   mozilla::GuardCall inGuardCall;
   *aStatus = nr_ice_set_local_addresses(aCtx, out.data(), static_cast<int>(out.size()));
   return 1;
-}
-
-/* nr_ice_srvrflx_stun_finished_cb, around the mapped address (nr_stealth_addrs.h): an IPv6 address a STUN binding observed is
- * the address of the exit of this candidate's PeerConnection; `aMapped` goes back unchanged. */
-extern "C" nr_transport_addr* nr_stealth_exit_reflex_observed(void* aCand, nr_transport_addr* aMapped) {
-  if (aCand && aMapped && aMapped->ip_version == NR_IPV6) {
-    uint32_t userContextId;
-    RefPtr<mozilla::net::PcUdpProxy> proxy;
-    mozilla::PeerConnectionOf(static_cast<nr_ice_candidate*>(aCand)->ctx, &userContextId, &proxy);
-    nsCString key;
-    if (mozilla::StealthExitKeyOfProxy(proxy, &key)) {
-      mozilla::StealthExitReflexSet(key, *aMapped);
-    }
-  }
-  return aMapped;
 }

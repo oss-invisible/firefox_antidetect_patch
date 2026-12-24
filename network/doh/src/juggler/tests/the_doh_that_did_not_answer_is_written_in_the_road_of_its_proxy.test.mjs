@@ -5,7 +5,7 @@
 // engine's own timer). Juggler asks it after it published the road, and writes the outcome in the entry of that road of the roads pref:
 // the last token `doh-none` when the DoH did not answer, nothing when it did, nothing before it was asked (TrrPrefs.js, the grammar on
 // top). The command that gave the road (Browser.setBrowserProxy, Browser.setContextProxy) answers after the confirmation, with the
-// observation of the exit and the road of the UDP. The outcome belongs to the road: a road of the same proxy that replaces it (the exit
+// declaration of the road of the UDP. The outcome belongs to the road: a road of the same proxy that replaces it (the exit
 // moved) starts with it and is confirmed again, a road of another proxy starts with none, and an answer that comes after the road
 // changed is dropped.
 //
@@ -126,8 +126,6 @@ function session({ confirm = () => true, engine = 'present' } = {}) {
   const certificateExceptions = new Map();
   const service = exitReflexService({ confirm });
   Object.assign(service, {
-    observeLaunchExit() { return Promise.resolve(false); },
-    observeContextExit() { return Promise.resolve(false); },
     declareLaunchUdpRoad() { return Promise.resolve(true); },
     declareContextUdpRoad() { return Promise.resolve(true); },
   });

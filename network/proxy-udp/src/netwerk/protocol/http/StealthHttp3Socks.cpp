@@ -4,12 +4,13 @@
 
 #include "StealthHttp3Socks.h"
 
-#include "Http3ConnectUDPStream.h"
 #include "nsCOMPtr.h"
 #include "nsHttpConnectionInfo.h"
 #include "nsIProxyInfo.h"
 #include "nsIUDPSocket.h"
 #include "nsProxyInfo.h"
+#include "nsUDPSocket.h"
+#include "StealthPcUdpProxy.h"
 
 namespace mozilla::net {
 
@@ -19,7 +20,7 @@ namespace mozilla::net {
 // HTTP/3 proxy, an HTTP proxy) keeps Mozilla's answer (aMozilla). A page then reads h2 behind a road with no UDP, as behind a proxy in a
 // retail Firefox, with no failed HTTP/3 attempt and no wait for it; it asks nothing of the user's environment that the retail does not.
 bool StealthRoadCarriesHttp3(nsProxyInfo* aPi, bool aMozilla) {
-  if (aPi && aPi->IsSOCKS5()) {
+  if (aPi && StealthIsSocks5(aPi)) {
     return !!(aPi->Flags() & nsIProxyInfo::CARRIES_COHERENT_UDP);
   }
   return aMozilla;
@@ -50,17 +51,15 @@ bool StealthSocksProxyIsHttp3Capable(nsIProxyInfo* aProxyInfo, bool aMozilla) {
 }
 
 bool StealthSocksProxyOfUdpSocketFailed(nsHttpConnectionInfo* aConnInfo, nsIUDPSocket* aSocket, bool aIsInTunnel) {
-  if (!aIsInTunnel && aConnInfo && aConnInfo->ProxyInfo() && aConnInfo->ProxyInfo()->IsSOCKS5()) {
+  if (!aIsInTunnel && aConnInfo && aConnInfo->ProxyInfo() && StealthIsSocks5(aConnInfo->ProxyInfo())) {
     // A connection that is not HTTP/3 behind this road never gets here; if one did, it must not leave direct: it fails.
     if (!StealthRoadCarriesHttp3(aConnInfo->ProxyInfo(), false)) {
       return true;
     }
-    return NS_FAILED(aSocket->SetSocksProxy(aConnInfo->ProxyInfo()));
+    // Outside a tunnel the socket of an HTTP/3 connection is the engine's own (HttpConnectionUDP::Init creates it).
+    return NS_FAILED(static_cast<nsUDPSocket*>(aSocket)->SetSocksProxy(aConnInfo->ProxyInfo()));
   }
   return false;
 }
-
-// nsIUDPSocket.setSocksProxy is for the sockets that leave by a SOCKS5 proxy; this stream goes by its own HTTP proxy (CONNECT-UDP).
-NS_IMETHODIMP Http3ConnectUDPStream::SetSocksProxy(nsIProxyInfo* aProxyInfo) { return NS_ERROR_NOT_IMPLEMENTED; }
 
 }  // namespace mozilla::net

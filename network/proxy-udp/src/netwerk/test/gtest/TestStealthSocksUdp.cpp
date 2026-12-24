@@ -36,6 +36,7 @@
 #include "nsIProtocolProxyService.h"
 #include "nsIProxyInfo.h"
 #include "nsIUDPSocket.h"
+#include "nsUDPSocket.h"
 #include "nsNetUtil.h"
 #include "StealthPcUdpProxy.h"
 #include "nsSOCKSUDPIOLayer.h"
@@ -1523,7 +1524,7 @@ TEST(StealthSessionUdpProxy, AnHttp3SocketGoesByTheSocks5ProxyOfItsConnection)
   ASSERT_TRUE(info);
   nsCOMPtr<nsIUDPSocket> socket = do_CreateInstance("@mozilla.org/network/udp-socket;1");
   ASSERT_TRUE(socket);
-  ASSERT_EQ(NS_OK, socket->SetSocksProxy(info));
+  ASSERT_EQ(NS_OK, static_cast<mozilla::net::nsUDPSocket*>(socket.get())->SetSocksProxy(info));
   NetAddr local;
   local.raw.family = AF_INET;
   ASSERT_EQ(NS_OK, socket->InitWithAddress(&local, nullptr, false, 1));
@@ -1549,7 +1550,7 @@ TEST(StealthSessionUdpProxy, AnHttp3SocketBehindAProxyThatRefusesSendsNothing)
   nsCOMPtr<nsIProxyInfo> info = Socks5ProxyInfo("127.0.0.1", DeadPort());
   ASSERT_TRUE(info);
   nsCOMPtr<nsIUDPSocket> socket = do_CreateInstance("@mozilla.org/network/udp-socket;1");
-  ASSERT_EQ(NS_OK, socket->SetSocksProxy(info));
+  ASSERT_EQ(NS_OK, static_cast<mozilla::net::nsUDPSocket*>(socket.get())->SetSocksProxy(info));
   NetAddr local;
   local.raw.family = AF_INET;
   ASSERT_EQ(NS_OK, socket->InitWithAddress(&local, nullptr, false, 1));
@@ -1667,7 +1668,7 @@ TEST(StealthSessionUdpProxy, ASocketWithTheLayerGivesNoOsHandle)
   nsCOMPtr<nsIProxyInfo> info = Socks5ProxyInfo("127.0.0.1", DeadPort());
   ASSERT_TRUE(info);
   nsCOMPtr<nsIUDPSocket> socket = do_CreateInstance("@mozilla.org/network/udp-socket;1");
-  ASSERT_EQ(NS_OK, socket->SetSocksProxy(info));
+  ASSERT_EQ(NS_OK, static_cast<mozilla::net::nsUDPSocket*>(socket.get())->SetSocksProxy(info));
   NetAddr local;
   local.raw.family = AF_INET;
   ASSERT_EQ(NS_OK, socket->InitWithAddress(&local, nullptr, false, 1));
@@ -1853,7 +1854,7 @@ TEST(StealthSessionUdpProxy, AnHttp3SocketBehindASocks5WithoutTheFlagSendsNothin
                                             UINT32_MAX, nullptr, getter_AddRefs(info)));
   const uint32_t begun0 = BegunFromHere();
   nsCOMPtr<nsIUDPSocket> socket = do_CreateInstance("@mozilla.org/network/udp-socket;1");
-  ASSERT_EQ(NS_OK, socket->SetSocksProxy(info));
+  ASSERT_EQ(NS_OK, static_cast<mozilla::net::nsUDPSocket*>(socket.get())->SetSocksProxy(info));
   NetAddr local;
   local.raw.family = AF_INET;
   ASSERT_EQ(NS_OK, socket->InitWithAddress(&local, nullptr, false, 1));

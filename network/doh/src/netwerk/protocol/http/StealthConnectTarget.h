@@ -342,7 +342,7 @@ nsIHttpChannelInternal::ProxyDNSStrategy StealthSpeculationDNSStrategy(const nsH
                                                                        nsIHttpChannelInternal::ProxyDNSStrategy aStrategy);
 
 // Any thread. True when a request through aCi is the SOCKS5 proxy of the session, with the lookup of its origin going to the DoH of the session: aCi
-// has a proxy, the proxy is SOCKS5 (nsProxyInfo::IsSOCKS5), its flags do not leave the name to the proxy
+// has a proxy, the proxy is SOCKS5 (StealthIsSocks5), its flags do not leave the name to the proxy
 // (nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST), and the browser resolves the origin with the DoH of the session
 // (SessionDoHResolves, the one judgement of a lookup, given the name, the attributes and the TRR mode of aCi: the list of the session is read there and nowhere else). There the
 // connection is made by Happy Eyeballs, which resolves the origin by the DoH of the session and connects through the SOCKS5 proxy to the address

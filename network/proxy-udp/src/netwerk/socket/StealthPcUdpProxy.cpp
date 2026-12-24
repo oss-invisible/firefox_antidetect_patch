@@ -147,12 +147,14 @@ void StealthPcUdpProxyLookup(RefPtr<PcUdpProxy>& aProxy, const WebrtcProxyConfig
 
 // A SOCKS5 proxy: "socks" is SOCKS5 in Firefox's PAC and proxy-service strings, "socks5" is the same said out loud. Whether it carries
 // UDP is another question (the flag CARRIES_COHERENT_UDP); this is only the type.
-bool nsProxyInfo::IsSOCKS5() { return mType == kProxyType_SOCKS || mType == kProxyType_SOCKS5; }
+bool StealthIsSocks5(nsProxyInfo* aProxyInfo) {
+  return aProxyInfo->Type() == kProxyType_SOCKS || aProxyInfo->Type() == kProxyType_SOCKS5;
+}
 
 // The SOCKS5 proxy the datagrams of this socket go by (UDP ASSOCIATE), as the connection that owns it learned it: the SOCKS5 UDP layer
 // is put on the socket when it is opened (nsSOCKSUDPIOLayer.h, StealthSocksUdpLayerOn). Call before InitWithAddress. A proxy that is
 // not SOCKS5 is ignored by the layer. No proxy: the socket is a plain one.
-NS_IMETHODIMP nsUDPSocket::SetSocksProxy(nsIProxyInfo* aProxyInfo) {
+nsresult nsUDPSocket::SetSocksProxy(nsIProxyInfo* aProxyInfo) {
   NS_ENSURE_TRUE(mFD == nullptr, NS_ERROR_ALREADY_INITIALIZED);
   mSocksProxy = aProxyInfo;
   return NS_OK;

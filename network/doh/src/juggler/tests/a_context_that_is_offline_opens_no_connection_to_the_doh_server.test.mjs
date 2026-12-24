@@ -54,8 +54,6 @@ function session() {
   const warmed = [];
   const confirmed = [];
   const service = {
-    observeLaunchExit() { return Promise.resolve(false); },
-    observeContextExit() { return Promise.resolve(false); },
     declareLaunchUdpRoad() { return Promise.resolve(true); },
     declareContextUdpRoad() { return Promise.resolve(true); },
     warmTheDoHOfAContext(userContextId) { warmed.push(userContextId); },

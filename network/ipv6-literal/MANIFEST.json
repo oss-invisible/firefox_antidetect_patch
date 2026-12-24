@@ -3,8 +3,7 @@
   "netwerk/base/moz.build",
   "netwerk/base/nsSocketTransport2.cpp",
   "netwerk/base/nsSocketTransport2.h",
-  "netwerk/protocol/http/HttpConnectionUDP.cpp",
-  "netwerk/socket/nsSOCKSIOLayer.cpp"
+  "netwerk/protocol/http/HttpConnectionUDP.cpp"
  ],
  "added": {
   "juggler/tests/an_ipv6_destination_has_one_entry_per_road.test.mjs": "100644",
@@ -18,15 +17,15 @@
   "netwerk/test/gtest/TestStealthIPv6Literal.cpp": "100644"
  },
  "sha256": {
-  "juggler/tests/an_ipv6_destination_has_one_entry_per_road.test.mjs": "9ff66403ac16056357586f49013257cbde02c32cc619a7f4dd985aa37a1f968f",
-  "juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs": "460d55ca66509494c3820e0d4249061a9b163192c639b4d2c1b2d681d6b5f0b9",
+  "juggler/tests/an_ipv6_destination_has_one_entry_per_road.test.mjs": "a9ef402deabc73c58b443f283ccbd45dc36fa156f511437d56e12d99ef9cc92e",
+  "juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs": "b0f74d66805fbd2737d045b080c345182710a89b8f538b88ce4c62e58f2ec0b2",
   "netwerk/base/StealthExitFamily.cpp": "f23e2fbf4bda56c971476c07e45cb9fb53b9378b533ba8c88f74aed47182e759",
   "netwerk/base/StealthExitFamily.h": "7eb87477f1c235e3dd79ac3465046c6fcb0f9b76d92d124d9d9618d9bbf4c3c9",
-  "netwerk/base/StealthIPv6Literal.cpp": "85a7a18548ccc592ef0c10baa14f2b2f66fb311c76237949e5fbce27cbefb26f",
-  "netwerk/base/StealthIPv6Literal.h": "968e371d246d1c7bb9b99fd5e010e0471d2602691e23e84b237e895ebc1e09aa",
+  "netwerk/base/StealthIPv6Literal.cpp": "3032592c53b00881fa35eb0c8fb8ec07b51b605d3d3bb1d02812ead061e44a28",
+  "netwerk/base/StealthIPv6Literal.h": "72487afa82bd9095faf6e65bd6bc0bcf3549b596d8c4421ce64b2e6f33d03d29",
   "netwerk/test/gtest/TestStealthExitFamily.cpp": "5c3ed655e0cf9ed4abe9d8e8165be0106289462a56863c9d72ff7911801c88f5",
   "netwerk/test/gtest/TestStealthExitOfAContext.cpp": "cbe822fbb988979d984af54cae4517fd621efdf028168459330e032295411172",
-  "netwerk/test/gtest/TestStealthIPv6Literal.cpp": "4bb72b7b556e0112fc540544c572e688b487b374ce172c4d73c7171a3218d440"
+  "netwerk/test/gtest/TestStealthIPv6Literal.cpp": "6a92de117d97bb04581dfe22266873e07c18a40b844f602f4d9aae82a133c189"
  },
  "inventory": [
   {
@@ -88,19 +87,6 @@
    "hookable": "already-hook",
    "anchor": "the include block (after the include of StealthHttp3Socks.h); HttpConnectionUDP::InitCommon (the first statement, before mSocket is kept and before every bind)",
    "notes": "When the exit of the connection's user context has no IPv6, the UDP socket of an HTTP/3 connection that goes out of this machine directly (no proxy, not inside a tunnel) to a routable IPv6 peer is refused before it is bound: StealthUdpPeerRefused answers true and InitCommon returns NS_ERROR_CONNECTION_REFUSED, the answer of ErrorAccordingToNSPR for the OS's WSAENETUNREACH, so Happy Eyeballs takes the IPv4 address. Loopback, link-local, IPv4-mapped, multicast and the unspecified address are not refused, nor is any peer when the exit has IPv6."
-  },
-  {
-   "file": "netwerk/socket/nsSOCKSIOLayer.cpp",
-   "category": "other",
-   "feature": "ipv6-literal-connect",
-   "prefs": [],
-   "added": 2,
-   "removed": 1,
-   "hunks": 2,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "include of StealthIPv6Literal.h; nsSOCKSSocketInfo::ConnectToProxy (the connect to the proxy)",
-   "notes": "The layer's connect to its proxy goes through StealthHopConnect, which sends nothing and fails as a failed connect when the route rule refuses the hop, and otherwise is the layer's own connect. Mozilla's sub-expression and arguments stay inside our call."
   }
  ]
 }
