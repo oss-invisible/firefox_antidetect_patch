@@ -12,7 +12,7 @@ index e4be8ea072892ced0d3d6191f2ce122929e3b335..2d273c34a7a0480bf47e732b4ec3a287
  if CONFIG["MOZ_WAYLAND"]:
      UNIFIED_SOURCES += [
 diff --git a/widget/gtk/nsClipboard.cpp b/widget/gtk/nsClipboard.cpp
-index be98f12e02250b68f914793515e6bb61c9a0b1fc..048f37031de237e2ef55725ef6cc24ff4cb9c6fc 100644
+index be98f12e02250b68f914793515e6bb61c9a0b1fc..6d7b619e49b56ccbd2583ac03b935e7bd81cf2b1 100644
 --- a/widget/gtk/nsClipboard.cpp
 +++ b/widget/gtk/nsClipboard.cpp
 @@ -44,6 +44,7 @@
@@ -23,23 +23,7 @@ index be98f12e02250b68f914793515e6bb61c9a0b1fc..048f37031de237e2ef55725ef6cc24ff
  
  using namespace mozilla;
  using namespace mozilla::widget;
-@@ -504,6 +505,7 @@ mozilla::Result<nsCOMPtr<nsISupports>, nsresult>
- nsClipboard::GetNativeClipboardData(const nsACString& aFlavor,
-                                     ClipboardType aWhichClipboard,
-                                     uint64_t aThreshold) {
-+  if (nsCOMPtr<nsISupports> rv; mozilla::widget::StealthReadNativeHTML(mContext.get(), aFlavor, aWhichClipboard, &rv)) return rv;  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
-   MOZ_DIAGNOSTIC_ASSERT(
-       nsIClipboard::IsClipboardTypeSupported(aWhichClipboard));
-   MOZ_DIAGNOSTIC_ASSERT(IsValidFlavor(aFlavor));
-@@ -1068,6 +1070,7 @@ void nsClipboard::ClearTransferable(int32_t aWhichClipboard) {
- }
- 
- static bool FlavorMatchesTarget(const nsACString& aFlavor, GdkAtom aTarget) {
-+  if (mozilla::widget::StealthTargetGivesNativeHTML(aFlavor, aTarget)) return true;  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
-   GUniquePtr<gchar> atom_name(gdk_atom_name(aTarget));
-   if (!atom_name) {
-     return false;
-@@ -1518,7 +1521,7 @@ void nsClipboard::SelectionGetEvent(GtkClipboard* aClipboard,
+@@ -1518,7 +1519,7 @@ void nsClipboard::SelectionGetEvent(GtkClipboard* aClipboard,
      nsAutoCString html;
      // Add the prefix so the encoding is correctly detected.
      html.AppendLiteral(kHTMLMarkupPrefix);
