@@ -211,6 +211,7 @@ bool StealthWindowManagerTakesMaximizedRect(const WINDOWPOS& aPos,
 }
 
 void StealthHoldDeclaredMaximized(nsIWidget& aWidget, WINDOWPOS* aPos) {
+  if (aPos) return;  // red-on-old: the old code did nothing here
   if (aWidget.SizeMode() == nsSizeMode_Fullscreen ||
       !StealthHasDeclaredFrame(&aWidget)) {
     return;

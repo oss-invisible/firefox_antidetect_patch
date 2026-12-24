@@ -105,7 +105,7 @@
   "widget/tests/gtest/TestStealthClientToWindowMargin.cpp": "58cd417c028c85b2c2ddf1965cd8ebeccdc4911facb3501bdc747c51fbaf3156",
   "widget/tests/gtest/TestStealthDeclaredFrameWin.cpp": "2033766fe0bfee454c2d088f0961d92f1cb73ad89ad8cc479969b1bc90c50145",
   "widget/tests/gtest/TestStealthFullscreen.cpp": "2b9262dc335e566a9838987b4bcff0294ff9a1dc02f3ab2fa19c6829a33ffac0",
-  "widget/windows/StealthDeclaredFrameWin.cpp": "96026bf1cfb04f0971819bd44a8cfe34e5c966b95e0d54a989ee1513bf69eaac",
+  "widget/windows/StealthDeclaredFrameWin.cpp": "54a7324fff76feac08fd408e1aadedfac9c2c78e0b70423f41b7a04977e9ebd3",
   "widget/windows/StealthDeclaredFrameWin.h": "a388b50c54ac1ce1d1869497a1f124a1b4f6e52971f952067feac7ec6f52695d",
   "widget/windows/StealthFullscreenWin.cpp": "84ae49aa42519f5e4f30357dbfadc1760ebdbb4a14f5e416d78fa01fa4341172",
   "widget/windows/StealthFullscreenWin.h": "dd28789d4ac44f475b4ee9097614a226d1ffec48f21b9637ab81406a5eb96b9b",

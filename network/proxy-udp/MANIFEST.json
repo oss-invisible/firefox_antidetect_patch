@@ -84,7 +84,7 @@
   "modules/libpref/test/test_stealth_ice_prefs_locked.py": "51f0e809ffd77f6c226579dc81b7d3257029065ac3d8fe75b204c4412c8a06ee",
   "netwerk/ipc/StealthDocumentChannel.cpp": "c8a7d970d3ce5c4a3924cfbb1bdf38e1c5b9d0bc52ad36d22fb6c95bf0f11624",
   "netwerk/ipc/StealthDocumentChannel.h": "951fc426bd8d58d107bb670c2e8413f86b2c4e91295d18ad580bf4b216abe91a",
-  "netwerk/protocol/http/StealthHttp3Socks.cpp": "d40cdaff1087809853d300b021f6be23dae3050af22917813b2d0562fa710489",
+  "netwerk/protocol/http/StealthHttp3Socks.cpp": "b619a989f2bbec4afe7b3f0cd208df01c61b4d2eb172fd991a863789a688b26b",
   "netwerk/protocol/http/StealthHttp3Socks.h": "44e6d984bda71eebc18981cd5c5596cd241063755412d2af433ee004b583207d",
   "netwerk/socket/StealthPcUdpProxy.cpp": "26a9ae93f4a775e9ba3107cd52c01467abbc10ca527564bedafd8adbd28d18e2",
   "netwerk/socket/StealthPcUdpProxy.h": "e6a30047ea3541d1a063dafc2380313a9ea12baad1ce23a488546fba9d8f31f3",

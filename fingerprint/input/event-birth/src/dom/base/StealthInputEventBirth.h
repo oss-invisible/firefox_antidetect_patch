@@ -220,6 +220,7 @@ inline auto StealthSetInputEventBirth(WidgetWheelEvent& aEvent,
 template <class Source>
 inline void StealthSetMouseEventBirth(WidgetEventTime& aEvent,
                                       Source* aSource) {
+  if (aSource) return;  // red-on-old: the old code did nothing here
   StealthSetInputEventBirth(aEvent, StealthDeclaredLatencyScope::Take(),
                             aSource);
 }
