@@ -40,7 +40,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  if (mozilla::StealthDebuggerListed(globalDebuggersVector, this))  // STEALTH-HOOK(fingerprint/js-surface/debugger)",
-  "test": "gtest:StealthDebugger.RemovingTheDebuggeeLeavesNothingInEitherMode",
+  "test": "node:juggler/tests/the_removal_of_a_debuggee_asks_the_realm_list_before_it_erases.test.mjs#the removal of a debuggee erases from the debuggers of its realm only after asking that the entry is there",
   "anchor": "globalDebuggersVector.erase(",
   "why": "an unbraced prefix skips Mozilla's two erase lines when the realm's vector holds no entry of this Debugger and leaves them as Mozilla wrote them: there is no function to guard or wrap",
   "exception": "removeDebuggeeGlobal: the erase of a Mozilla statement is skipped when the realm's vector holds no entry of this Debugger (a stealth Debugger never kept one; findDebuggerInVector asserts p != end); the unbraced prefix keeps Mozilla's two erase lines intact",
