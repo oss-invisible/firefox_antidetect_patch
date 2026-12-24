@@ -30,7 +30,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  if (StealthSwapTcpLookupChannel(this, channel, &rv)) return rv;  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "node:juggler/tests/a_tcp_socket_of_a_peer_connection_is_refused_when_its_proxy_lookup_fails.test.mjs#the channel of the proxy lookup that the swap drops is never opened, and both lookups swap through one function",
+  "test": "gtest:StealthTcpProxyRoad.TheProxyLookupOfTheSocketIsTheOneOfItsContext",
   "anchor": "the check of Mozilla's `rv = NS_NewChannel(getter_AddRefs(channel), mURI, ...)`: `if (NS_WARN_IF(NS_FAILED(rv))) { return rv; }`",
   "why": "the guard swaps the channel Mozilla just created for the one built from the proxy config's load info, and returns its failure; `channel` and `rv` are Mozilla's locals and the swap needs both; Mozilla's NS_NewChannel and AsyncResolve stay as on the base, with their own flags"
  },
@@ -214,7 +214,7 @@
   "kind": "add",
   "form": "member",
   "line": "interface nsIProxyInfo;  // STEALTH-HOOK(network/proxy-udp)",
-  "test": ""
+  "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed"
  },
  {
   "file": "netwerk/base/nsIUDPSocket.idl",
@@ -222,7 +222,7 @@
   "kind": "add",
   "form": "member",
   "line": "    [noscript] void setSocksProxy(in nsIProxyInfo aProxyInfo);  // STEALTH-HOOK(network/proxy-udp)",
-  "test": ""
+  "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed"
  },
  {
   "file": "netwerk/base/nsUDPSocket.cpp",
@@ -506,9 +506,9 @@
   "kind": "add",
   "form": "anchor",
   "line": "  if (StealthSocksProxyOfUdpSocketFailed(mConnInfo, mSocket, isInTunnel)) return StealthUdpRefusal(mConnInfo, NS_ERROR_FAILURE, mErrorBeforeConnect, mSocket);  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "",
-  "anchor": "",
-  "why": ""
+  "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed",
+  "anchor": "mSocket->MarkAsTRRServiceChannel();",
+  "why": "the proxy is set on the socket after InitCommon creates it and before it is bound: InitCommon has no function of Mozilla between the two to guard or wrap"
  },
  {
   "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
@@ -575,7 +575,11 @@
   "kind": "add",
   "form": "registration",
   "line": "include(\"stealth.build\")  # STEALTH-HOOK(network/proxy-udp)",
-  "test": ""
+  "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "A moz.build registration goes directly after the closing `]` of the SOURCES list it registers in, and that list is the churning one: Mozilla edits that list and the lines around it in releases. A line before the list would run before the list exists, and a line further down would sit in a conditional block of another platform."
+  }
  },
  {
   "file": "toolkit/xre/moz.build",

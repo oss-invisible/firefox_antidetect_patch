@@ -5,7 +5,7 @@
   "kind": "add",
   "form": "registration",
   "line": "include(\"StealthLaunchCounter.mozbuild\")  # STEALTH-HOOK(platform/launch-counter)",
-  "test": ""
+  "test": "node:juggler/tests/the_launch_counter_starts_from_one_category_entry_at_final_ui_startup.test.mjs#one tagged line of moz.build includes our file, which lists the module and the manifest"
  },
  {
   "file": "browser/components/tests/unit/xpcshell.toml",

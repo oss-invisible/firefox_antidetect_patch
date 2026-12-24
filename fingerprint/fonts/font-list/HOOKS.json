@@ -456,6 +456,6 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (const char16_t c = StealthPasswordCharacter(mSystemTheme.mInvisibleCharacter)) return c;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": ""
+  "test": "gtest:StealthPasswordCharacter.TheLookAndFeelAnswersWindows"
  }
 ]

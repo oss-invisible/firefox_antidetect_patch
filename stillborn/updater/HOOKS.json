@@ -75,7 +75,7 @@
   "kind": "add",
   "form": "registration",
   "line": "import { StealthNoneOffered, refusesDownload as stealthRefusesDownload } from \"resource://gre/modules/StealthUpdate.sys.mjs\"; // STEALTH-HOOK(stillborn/updater)",
-  "test": ""
+  "test": "node:juggler/tests/updater_refuses_what_follows_the_check.test.mjs#our module is imported once by each file that asks it, and moz.build registers it"
  },
  {
   "file": "toolkit/mozapps/update/UpdateService.sys.mjs",
@@ -83,9 +83,9 @@
   "kind": "add",
   "form": "anchor",
   "line": "    if (stealthRefusesDownload()) return Ci.nsIApplicationUpdateService.DOWNLOAD_FAILURE_GENERIC;  // STEALTH-HOOK(stillborn/updater)",
-  "test": "",
-  "anchor": "",
-  "why": ""
+  "test": "node:juggler/tests/updater_refuses_what_follows_the_check.test.mjs#a download of an update is refused after Mozilla's null check, no update still throws",
+  "anchor": "throw Components.Exception(\"\", Cr.NS_ERROR_NULL_POINTER);",
+  "why": "the refusal comes after Mozilla's null check, inside downloadUpdate: a wrapper of the method would refuse before the check and change what a null update answers"
  },
  {
   "file": "toolkit/mozapps/update/UpdateService.sys.mjs",
@@ -94,7 +94,7 @@
   "form": "wrap-expression",
   "line": "      updates = StealthNoneOffered(this.#parseUpdates(request)); // STEALTH-HOOK(stillborn/updater)",
   "removed": "      updates = this.#parseUpdates(request);",
-  "test": ""
+  "test": "node:juggler/tests/updater_refuses_what_follows_the_check.test.mjs#whatever the answer offered, the check reports none"
  },
  {
   "file": "toolkit/mozapps/update/moz.build",
