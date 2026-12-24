@@ -244,6 +244,7 @@ bool StealthPopulateSharedList(fontlist::FontList* aList) {
     return false;
   }
   nsTArray<fontlist::Family::InitData> famData(bundle->Families().Clone());
+  StealthMarkBadUnderlineFamilies(famData);
   aList->SetFamilyNames(famData);
   for (uint32_t i = 0; i < aList->NumFamilies(); i++) {
     auto& fam = aList->Families()[i];

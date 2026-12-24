@@ -394,13 +394,94 @@ static void NotifyDeclaredValue(BrowsingContext* aTop, const char* aTopic,
   }
 }
 
+// The times a change has walked the windows below; read by the gtest.
+static uint32_t sStealthKeptWindowWalks = 0;
+
+uint32_t StealthKeptWindowWalks() { return sStealthKeptWindowWalks; }
+
+// The windows of this process that a script can still read although Mozilla's
+// walk of the tree in DidSet does not reach them: the realm of a removed or
+// navigated frame, and of a closed popup. Retail Firefox changes the zone of
+// every realm of the process at once, these included (the host's zone is one).
+// A kept window of the tree of `aTop` follows `aTop`; one whose own top is
+// discarded follows a change in its container.
+static void CollectKeptWindows(
+    BrowsingContext* aTop, nsTArray<RefPtr<nsGlobalWindowInner>>& aWindows) {
+  ++sStealthKeptWindowWalks;
+  auto* table = nsGlobalWindowInner::GetWindowsTable();
+  if (!table) {
+    return;
+  }
+  const uint32_t container = aTop->OriginAttributesRef().mUserContextId;
+  for (nsGlobalWindowInner* window : table->Values()) {
+    BrowsingContext* context = window->GetBrowsingContext();
+    if (!context || !context->IsContent() || !window->GetGlobalJSObject()) {
+      continue;
+    }
+    BrowsingContext* top = context->Top();
+    if (top != aTop &&
+        !(top->IsDiscarded() &&
+          top->OriginAttributesRef().mUserContextId == container)) {
+      continue;
+    }
+    WindowContext* current = context->GetCurrentWindowContext();
+    if (!context->IsDiscarded() && current &&
+        current->GetInnerWindow() == window) {
+      continue;  // Mozilla's walk has just done it.
+    }
+    aWindows.AppendElement(window);
+  }
+}
+
 void StealthAnnounceDeclaredTimezone(BrowsingContext* aTop,
+                                     const nsString& aOldValue,
                                      const nsString& aResolved) {
+  // Only the change of a value already declared: the birth of a page or of a
+  // frame walks nothing.
+  if (!aOldValue.IsEmpty() && aOldValue != aResolved) {
+    nsTArray<RefPtr<nsGlobalWindowInner>> kept;
+    CollectKeptWindows(aTop, kept);
+    for (const RefPtr<nsGlobalWindowInner>& window : kept) {
+      // A discarded top receives no commit any more: the value is written in
+      // its field here, in this process, so that every reader of the field
+      // (navigator.languages, document.lastModified) has it in the same task.
+      BrowsingContext* top = window->GetBrowsingContext()->Top();
+      if (top->IsDiscarded()) {
+        BrowsingContext::Transaction txn;
+        txn.SetTimezoneOverride(aResolved);
+        txn.CommitWithoutSyncing(top);
+      }
+      JS::SetRealmTimezoneOverride(
+          JS::GetObjectRealmOrNull(window->GetGlobalJSObject()),
+          aResolved.IsEmpty() ? nullptr
+                              : NS_ConvertUTF16toUTF8(aResolved).get());
+    }
+  }
   NotifyDeclaredValue(aTop, "stealth-declared-timezone", aResolved);
 }
 
 void StealthAnnounceDeclaredLanguage(BrowsingContext* aTop,
+                                     const nsCString& aOldValue,
                                      const nsCString& aResolved) {
+  if (!aOldValue.IsEmpty() && aOldValue != aResolved) {
+    nsTArray<RefPtr<nsGlobalWindowInner>> kept;
+    CollectKeptWindows(aTop, kept);
+    for (const RefPtr<nsGlobalWindowInner>& window : kept) {
+      BrowsingContext* top = window->GetBrowsingContext()->Top();
+      if (top->IsDiscarded()) {
+        BrowsingContext::Transaction txn;
+        txn.SetLanguageOverride(aResolved);
+        txn.CommitWithoutSyncing(top);
+      }
+      JS::Realm* realm =
+          JS::GetObjectRealmOrNull(window->GetGlobalJSObject());
+      if (aResolved.IsEmpty()) {
+        JS::SetRealmLocaleOverride(realm, nullptr);
+      } else {
+        SetRealmDeclaredLocale(realm, aResolved);
+      }
+    }
+  }
   // The default Intl locale of a realm is the primary tag of the list: the
   // one function of the window's realm (SetRealmDeclaredLocale) and of the
   // sandbox at birth (xpc::CreateSandboxObject) reads it.

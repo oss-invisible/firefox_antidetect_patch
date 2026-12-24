@@ -44,13 +44,36 @@ bool StealthGtkHasDeclaredFrame(nsWindow* aWindow) {
 
 // Asked once, at the first question of the window, and kept for its life: a
 // window manager that starts later does not move a live window from the
-// declared frame to its own. A window born after it asks again.
+// declared frame to its own. A window born after it asks again. A window under
+// the declared frame takes static gravity here, once: it asks a window manager
+// that starts later to leave the client area where it is (ICCCM 4.1.2.3), and
+// with no window manager it changes nothing.
 bool StealthGtkWindow::StealthNoWindowManager(nsWindow* aSelf) {
   if (!aSelf->mStealth.mNoWindowManager) {
     aSelf->mStealth.mNoWindowManager =
         Some(widget::StealthDisplayHasNoWindowManager());
+    if (aSelf->mShell && widget::StealthGtkHasDeclaredFrame(aSelf)) {
+      gtk_window_set_gravity(GTK_WINDOW(aSelf->mShell), GDK_GRAVITY_STATIC);
+    }
   }
   return *aSelf->mStealth.mNoWindowManager;
+}
+
+// Under the declared frame the X window is the window and the margin to its
+// client area is zero, also when a window manager starts later and draws a
+// decoration around it: Mozilla's answer would take the host's decoration into
+// the margin, and a page would read it in outerWidth, innerWidth and screenX.
+bool StealthGtkWindow::StealthFrameBounds(
+    const nsWindow* aSelf, mozilla::DesktopIntRect* aClientArea) {
+  if (!widget::StealthGtkHasDeclaredFrame(const_cast<nsWindow*>(aSelf))) {
+    return false;
+  }
+  GdkWindow* toplevel = aSelf->GetToplevelGdkWindow();
+  GdkRectangle b{0};
+  gdk_window_get_geometry(toplevel, nullptr, nullptr, &b.width, &b.height);
+  gdk_window_get_origin(toplevel, &b.x, &b.y);
+  *aClientArea = mozilla::DesktopIntRect(b.x, b.y, b.width, b.height);
+  return true;
 }
 
 // Maximize on the display the core started, beside the fullscreen of

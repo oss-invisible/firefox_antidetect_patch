@@ -451,11 +451,19 @@
   "test": "gtest:StealthFcEmptyConfig.HookedBeforeTheFontList"
  },
  {
-  "file": "widget/gtk/nsLookAndFeel.cpp",
-  "function": "char16_t nsLookAndFeel::GetPasswordCharacterImpl() {",
+  "file": "widget/nsXPLookAndFeel.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthPasswordCharacter.h\"  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": ""
+ },
+ {
+  "file": "widget/nsXPLookAndFeel.cpp",
+  "function": "char16_t LookAndFeel::GetPasswordCharacter() {",
   "kind": "add",
   "form": "guard",
-  "line": "  if (const char16_t c = StealthPasswordCharacter(mSystemTheme.mInvisibleCharacter)) return c;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthPasswordCharacter.TheLookAndFeelAnswersWindows"
+  "line": "  if (const char16_t c = StealthPasswordCharacter()) return c;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
+  "test": ""
  }
 ]

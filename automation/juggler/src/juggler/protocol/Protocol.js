@@ -469,6 +469,27 @@ const Browser = {
         cookies: t.Array(browserTypes.Cookie),
       },
     },
+    'getLocalStorage': {
+      params: {
+        browserContextId: t.Optional(t.String),
+        origins: t.Array(t.String),
+      },
+      returns: {
+        origins: t.Array({
+          origin: t.String,
+          localStorage: t.Array({name: t.String, value: t.String}),
+        }),
+      },
+    },
+    'setLocalStorage': {
+      params: {
+        browserContextId: t.Optional(t.String),
+        origins: t.Array({
+          origin: t.String,
+          localStorage: t.Array({name: t.String, value: t.String}),
+        }),
+      },
+    },
     'setOnlineOverride': {
       params: {
         browserContextId: t.Optional(t.String),

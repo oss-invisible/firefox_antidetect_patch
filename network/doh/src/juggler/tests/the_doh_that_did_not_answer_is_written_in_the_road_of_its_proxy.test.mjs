@@ -857,3 +857,26 @@ test('the command asks nothing for a DoH already believed, for `false`, for a co
   assert.equal(context.setIgnoreHTTPSErrors(true), undefined);
   assert.equal(off.service.confirmed.length, 1);
 });
+
+// A lookup of the session that got no answer (the observer of `stealth-doh-lookup-failed`): the road that was born with its DoH answering is confirmed again.
+test('a lookup that failed on a road whose DoH answered at birth asks the confirmation again: false writes the token, true changes nothing', async () => {
+  for (const [later, doh] of [[false, true], [true, false]]) {
+    let first = true;
+    const s = session({ confirm: () => (first ? true : later) });
+    await s.registry.setBrowserProxy(proxy('gw.example'));
+    const context = s.newContext('ctx-1');
+    await context.setProxy(proxy('ctx.example'));
+    first = false;
+    const before = s.service.confirmed.length;
+    s.clock.now += 1000;
+    s.registry.confirmTheDoHOfARoadThatFailed(context.userContextId);
+    await tick();
+    assert.equal(s.service.confirmed.length, before + 1, `answer ${later}`);
+    assert.equal(s.roads(), `${entry('*')};${entry(context.userContextId, { doh })}`, `answer ${later}`);
+    // A road that carries the token is left to the retry of a navigation.
+    s.clock.now += 1000;
+    s.registry.confirmTheDoHOfARoadThatFailed(context.userContextId);
+    await tick();
+    assert.equal(s.service.confirmed.length, before + (doh ? 1 : 2), `answer ${later}`);
+  }
+});

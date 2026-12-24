@@ -90,6 +90,7 @@ void gfxDWriteFontList::StealthAppendFamiliesFromCollection(
     nsTArray<fontlist::Family::InitData>& aFamilies,
     const nsTArray<nsCString>* aForceClassicFams) {
   aFamilies = StealthBundleFontList::Get()->Families().Clone();
+  StealthMarkBadUnderlineFamilies(aFamilies);
 }
 #endif
 

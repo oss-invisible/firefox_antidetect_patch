@@ -6,6 +6,8 @@
 
 const {XPIProvider} = ChromeUtils.importESModule("resource://gre/modules/addons/XPIProvider.sys.mjs");
 const {TargetRegistry, ianaZone} = ChromeUtils.importESModule("resource://gre/modules/juggler/TargetRegistry.js");
+const {readLocalStorage} = ChromeUtils.importESModule("resource://gre/modules/juggler/LocalStorageReader.js");
+const {writeLocalStorage, closeLocalStorageWriter} = ChromeUtils.importESModule("resource://gre/modules/juggler/LocalStorageWriter.js");
 const {applyPersonaLive} = ChromeUtils.importESModule("resource://gre/modules/juggler/PersonaLive.js");
 const {Helper} = ChromeUtils.importESModule('resource://gre/modules/juggler/Helper.js');
 const {PageHandler} = ChromeUtils.importESModule("resource://gre/modules/juggler/protocol/PageHandler.js");
@@ -86,6 +88,7 @@ export class BrowserHandler {
   }
 
   dispose() {
+    closeLocalStorageWriter();
     helper.removeListeners(this._eventListeners);
     for (const [target, session] of this._attachedSessions)
       this._dispatcher.destroySession(session);
@@ -329,6 +332,16 @@ export class BrowserHandler {
   ['Browser.getCookies']({browserContextId}) {
     const cookies = this._targetRegistry.browserContextForId(browserContextId).getCookies();
     return {cookies};
+  }
+
+  async ['Browser.getLocalStorage']({browserContextId, origins}) {
+    const {userContextId} = this._targetRegistry.browserContextForId(browserContextId);
+    return {origins: await readLocalStorage(userContextId, origins)};
+  }
+
+  async ['Browser.setLocalStorage']({browserContextId, origins}) {
+    const {userContextId} = this._targetRegistry.browserContextForId(browserContextId);
+    await writeLocalStorage(userContextId, origins);
   }
 
   async ['Browser.getInfo']() {

@@ -428,6 +428,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthPlayReadyNames",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthPopupSizing",
   "windows_only": false,
   "linux_only": false

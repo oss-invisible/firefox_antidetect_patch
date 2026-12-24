@@ -30,6 +30,10 @@ namespace mozilla {
 
 namespace webgl {
 
+// The sampler types of Mozilla's table below; its values are in WebGLTypes.h or
+// WebGLProgram.h of the file that reads them.
+enum class TextureBaseType : uint8_t;
+
 // The declared limits a context enforces from its birth: one entry per limit,
 // 0 = not declared. The content process reads them from the GPU declaration and
 // sends them with the request that creates the context (InitContextDesc), so

@@ -28,6 +28,8 @@ struct StealthGtkWindowState {
 
 struct StealthGtkWindow {
   static bool StealthNoWindowManager(nsWindow* aSelf);
+  static bool StealthFrameBounds(const nsWindow* aSelf,
+                                 mozilla::DesktopIntRect* aClientArea);
   static void StealthMaximize(nsWindow* aSelf, GtkWindow* aWindow);
   static void StealthUnmaximize(nsWindow* aSelf, GtkWindow* aWindow);
   static bool StealthMaximizeWithoutWM(nsWindow* aSelf, bool aMaximize);

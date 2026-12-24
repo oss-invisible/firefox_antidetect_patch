@@ -11,7 +11,8 @@
   "gfx/thebes/gfxPlatformFontList.h",
   "gfx/thebes/moz.build",
   "modules/libpref/init/all.js",
-  "widget/gtk/nsLookAndFeel.cpp"
+  "widget/gtk/nsLookAndFeel.cpp",
+  "widget/nsXPLookAndFeel.cpp"
  ],
  "added": {
   "gfx/2d/StealthBundleFontFile.h": "100644",
@@ -28,6 +29,7 @@
   "gfx/thebes/StealthFcFontList.mozbuild": "100644",
   "gfx/thebes/StealthFontListHooks.cpp": "100644",
   "gfx/thebes/StealthFontListHooks.h": "100644",
+  "gfx/thebes/StealthPasswordCharacter.h": "100644",
   "modules/libpref/init/StealthWindowsFontPrefs.js": "100644",
   "scripts/gen_windows_font_prefs.py": "100644"
  },
@@ -36,16 +38,17 @@
   "gfx/tests/gtest/StealthFcFontListTests.mozbuild": "cd02a4e76a2b6ae9fde233354946732f08c75184efe82ff8c75f578708835e74",
   "gfx/tests/gtest/TestStealthBundledCollection.cpp": "20aeeefb6ea79eb67b6d1297e93d9f9464670df141f17099ca9365cc87c546d1",
   "gfx/tests/gtest/TestStealthFcDeclaredFonts.cpp": "2519cf17cacd9a59ecaf896cc1fe10ff91d8f955b24a2eadb7b4c6ddaa20fd8c",
-  "gfx/tests/gtest/TestStealthFcEmptyConfig.cpp": "c1ee48160c393e05b5791b5c803fbcbd479f8502cc844c4f649f638ed12d20d0",
+  "gfx/tests/gtest/TestStealthFcEmptyConfig.cpp": "66b4d87341c1867fb131e92c3a4c88b187b217ce787195de86f45ea0aafa862c",
   "gfx/tests/gtest/TestStealthFcFontList.cpp": "9654387cca85bac3674e2475a3cda6729eb71d0285d89ef0e9ccb9685588ba80",
-  "gfx/tests/gtest/TestStealthFontListHooks.h": "cf88410683b068a054d9f0acc996de5c010c60862137c5515f244f6474eaf0f4",
-  "gfx/thebes/StealthFcEmptyConfig.cpp": "03125b0f51a47b3d047a2c9f0b92e85fb88877185bc990d07b208d8a1e656017",
-  "gfx/thebes/StealthFcEmptyConfig.h": "18b95d51c3131ba02cd063999d2b18103b04bd91e40188dc44524bcc1ab32421",
-  "gfx/thebes/StealthFcFontList.cpp": "ce7eec6d942817e420d043ace5ea138eee8c3546e327f6a3696774c016381f0d",
+  "gfx/tests/gtest/TestStealthFontListHooks.h": "1a47f5f78577bd74cc95a696c2a62b093b07e016db356f986a966999fdbdddf1",
+  "gfx/thebes/StealthFcEmptyConfig.cpp": "8897daa702f4d2c5da447176466bff8de5486536cc63817988ab7cf0d9fc6a7a",
+  "gfx/thebes/StealthFcEmptyConfig.h": "c5505b181c72c04bb4d0f0495f4ff6194bd08188a24a8d16309545d9f4cea48b",
+  "gfx/thebes/StealthFcFontList.cpp": "8b2147d258cd48cbba78c49a2c1c50220f42cb88e7048b4584a60fdcdf109a8a",
   "gfx/thebes/StealthFcFontList.h": "3fd3e6e9adf49d87b3f097337be7b70077ac28b87d92de6f316cf5c290e9213a",
-  "gfx/thebes/StealthFcFontList.mozbuild": "c9043a06ad3670cb88a2f3794f6c1aac7eeeaca89e948e666b3c5d58517d51a6",
-  "gfx/thebes/StealthFontListHooks.cpp": "5f0d4d062139cd63d7ff559a0a22dc674aebf7525ab484005ea7874e70aa5d92",
+  "gfx/thebes/StealthFcFontList.mozbuild": "dc8d3fc3e44e592b10cbf40ce8ec42e2973127ecebec3bba356e700e08c7a618",
+  "gfx/thebes/StealthFontListHooks.cpp": "854527c1e0ba46c8fbdb629f6f09cae4f87398302b4566ca1d2af0e4e2d2494e",
   "gfx/thebes/StealthFontListHooks.h": "50d98adb355ceed1b348b4eeeaf6492289531b7bfbd35ec7cad0db4b0aee6c91",
+  "gfx/thebes/StealthPasswordCharacter.h": "57b15ce3035c315a9f03d9c078ad552042d99c07402bad4d6a4ec6631da6d496",
   "modules/libpref/init/StealthWindowsFontPrefs.js": "53859868983aded427196716bae85a35829b7e729d8272874e3d192bc8a3ac1c",
   "scripts/gen_windows_font_prefs.py": "c7a759bd3a529e201901fd28f19724a9d1d42943d172350751ff2e817b0fb5f0"
  },
@@ -319,13 +322,26 @@
    "category": "spoof",
    "feature": "font-list-bundle-only",
    "prefs": [],
-   "added": 3,
+   "added": 2,
    "removed": 0,
-   "hunks": 3,
+   "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "the include block, and nsLookAndFeel::nsLookAndFeel (first statement of the constructor)",
    "notes": "An include of StealthFcEmptyConfig.h and a notice at the top of the constructor, which calls StealthFcEmptyConfig before the FcInit() further down the same constructor: with no configuration set, FcInit loads the host's (its files, font directories and caches). The call is the same as in the constructor of gfxFcPlatformFontList, whichever runs first makes the empty configuration and the other gets it back. GTK only; no logic of ours in the file."
+  },
+  {
+   "file": "widget/nsXPLookAndFeel.cpp",
+   "category": "spoof",
+   "feature": "font-list-bundle-only",
+   "prefs": [],
+   "added": 2,
+   "removed": 0,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "LookAndFeel::GetPasswordCharacter",
+   "notes": "The character a password field draws is the one of Windows on every system: one hook where the look and feel gives it, instead of the GTK one."
   }
  ]
 }

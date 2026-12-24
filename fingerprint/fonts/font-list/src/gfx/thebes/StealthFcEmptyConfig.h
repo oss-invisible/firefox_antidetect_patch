@@ -50,25 +50,4 @@ FcConfig* StealthFcEmptyConfig();
 // content process has no nsLookAndFeel (it gets RemoteLookAndFeel).
 FcConfig* StealthFcEmptyConfigForGtk();
 
-// The password character (Linux).
-//
-// A page reads the width of a password field, and the width is the width of its
-// mask character. Windows masks with U+25CF, a constant of its code. GTK does
-// not have one: nsLookAndFeel asks a GtkEntry for "invisible-char", which GTK
-// sets to the first of U+25CF, U+2022, U+2731 and '*' that the entry's Pango
-// font covers. That is a question about the fonts of the configuration (with
-// none, GTK answers '*' and the field is 249 px wide where Windows' is 387: 40
-// characters, Arial 16px). The answer therefore does not come from GTK: it is
-// Windows' constant, given before Mozilla's function reads the entry.
-//
-// widget/windows/nsLookAndFeel.cpp:870-873, GetPasswordCharacterImpl:
-// `return UNICODE_BLACK_CIRCLE_CHAR;` with UNICODE_BLACK_CIRCLE_CHAR 0x25cf.
-inline constexpr char16_t kStealthWindowsPasswordCharacter = 0x25CF;
-
-// The answer of nsLookAndFeel::GetPasswordCharacterImpl (GTK): Windows'
-// constant. aHeldCharacter is what Mozilla's look and feel holds (GTK's
-// "invisible-char", which is 0 until the theme is first read); it is never
-// answered.
-char16_t StealthPasswordCharacter(char16_t aHeldCharacter);
-
 #endif  // GFX_STEALTHFCEMPTYCONFIG_H

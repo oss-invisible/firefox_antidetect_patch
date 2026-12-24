@@ -109,7 +109,7 @@ TEST(StealthBundledCodecs, FfvpxDecodesH264AndAac)
 }
 
 // The libavcodec of the system is never asked for the two codecs: its module
-// says no to both, and yes to MP3, so it is there and the two answers are a
+// says no to both, and yes to VP8, so it is there and the two answers are a
 // refusal. The runner installs it (release.yml, linux-deps-gtest).
 TEST(StealthBundledCodecs, SystemFFmpegRefusesH264AndAac)
 {
@@ -117,7 +117,7 @@ TEST(StealthBundledCodecs, SystemFFmpegRefusesH264AndAac)
   RefPtr<PlatformDecoderModule> system = FFmpegRuntimeLinker::CreateDecoder();
   ASSERT_TRUE(system) << "no libavcodec of the system on this runner";
   EXPECT_FALSE(
-      system->SupportsMimeType("audio/mpeg"_ns, nullptr).isEmpty());
+      system->SupportsMimeType("video/vp8"_ns, nullptr).isEmpty());
   for (const char* mime : {"video/avc", "audio/mp4a-latm"}) {
     EXPECT_TRUE(
         system->SupportsMimeType(nsDependentCString(mime), nullptr).isEmpty())
@@ -210,13 +210,13 @@ TEST(StealthPresentationTimes, AFlushOfTheDecoderForgetsTheHeldTimes)
       MakeScopeExit([&] { WaitForResolve(decoder->Shutdown()); });
   ASSERT_TRUE(WaitFor(decoder->Init()).isOk());
 
-  auto first = WaitFor(decoder->Decode(idrAt(100000)));
+  auto first = WaitFor(decoder->Decode(idrAt(100000).get()));
   ASSERT_TRUE(first.isOk());
   ASSERT_TRUE(first.inspect().IsEmpty())
       << "the picture left before the flush: this proves nothing";
   ASSERT_TRUE(WaitFor(decoder->Flush()).isOk());
 
-  auto second = WaitFor(decoder->Decode(idrAt(200000)));
+  auto second = WaitFor(decoder->Decode(idrAt(200000).get()));
   ASSERT_TRUE(second.isOk());
   MediaDataDecoder::DecodedData frames = second.unwrap();
   auto drained = WaitFor(decoder->Drain());

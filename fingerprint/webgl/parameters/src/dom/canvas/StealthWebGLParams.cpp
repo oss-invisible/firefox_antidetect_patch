@@ -290,19 +290,20 @@ bool StealthDeclaredExtension(const bool aIsWebGL2, const WebGLExtensionID aExt,
 
 void StealthDeclareLimits(const WebGLContext& aWebGL, webgl::Limits* aLimits) {
   StealthDeclareExtensions(aWebGL.IsWebGL2(), aLimits->supportedExtensions);
-  const auto narrow = [&](const StealthLimit aLimit, uint32_t& aValue) {
+  const auto narrow = [&](const webgl::StealthLimit aLimit, uint32_t& aValue) {
     aValue = StealthEnforcedLimit(aWebGL.mStealthDeclared, aLimit, aValue);
   };
-  narrow(StealthLimit::MaxTex2dSize, aLimits->maxTex2dSize);
-  narrow(StealthLimit::MaxTexCubeSize, aLimits->maxTexCubeSize);
-  narrow(StealthLimit::MaxTex3dSize, aLimits->maxTex3dSize);
-  narrow(StealthLimit::MaxTexArrayLayers, aLimits->maxTexArrayLayers);
-  narrow(StealthLimit::MaxCombinedTextureImageUnits, aLimits->maxTexUnits);
-  narrow(StealthLimit::MaxVertexAttribs, aLimits->maxVertexAttribs);
-  narrow(StealthLimit::MaxDrawBuffers, aLimits->maxColorDrawBuffers);
-  narrow(StealthLimit::MaxUniformBufferBindings,
+  narrow(webgl::StealthLimit::MaxTex2dSize, aLimits->maxTex2dSize);
+  narrow(webgl::StealthLimit::MaxTexCubeSize, aLimits->maxTexCubeSize);
+  narrow(webgl::StealthLimit::MaxTex3dSize, aLimits->maxTex3dSize);
+  narrow(webgl::StealthLimit::MaxTexArrayLayers, aLimits->maxTexArrayLayers);
+  narrow(webgl::StealthLimit::MaxCombinedTextureImageUnits,
+         aLimits->maxTexUnits);
+  narrow(webgl::StealthLimit::MaxVertexAttribs, aLimits->maxVertexAttribs);
+  narrow(webgl::StealthLimit::MaxDrawBuffers, aLimits->maxColorDrawBuffers);
+  narrow(webgl::StealthLimit::MaxUniformBufferBindings,
          aLimits->maxUniformBufferBindings);
-  narrow(StealthLimit::UniformBufferOffsetAlignment,
+  narrow(webgl::StealthLimit::UniformBufferOffsetAlignment,
          aLimits->uniformBufferOffsetAlignment);
 }
 

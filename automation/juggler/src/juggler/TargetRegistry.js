@@ -424,6 +424,11 @@ export class TargetRegistry {
 
     this._defaultContext = new BrowserContext(this, undefined, undefined);
 
+    // A lookup of the session got no answer from the DoH of the road of a context (netwerk/dns/StealthSessionResolver.cpp).
+    Services.obs.addObserver({
+      observe: (subject, topic, data) => this.confirmTheDoHOfARoadThatFailed(Number(data))
+    }, 'stealth-doh-lookup-failed');
+
     // A root whose browsing context is discarded has no process to wait for: without this its endpoint
     // would stay in the page's mux with no actor. The main root is not touched here; it changes its
     // browsing context with the top and ends with the page.
@@ -476,6 +481,12 @@ export class TargetRegistry {
       } else if (tab.openerTab) {
         // Noopener popups from the same window have opener tab instead.
         openerTarget = this._browserToTarget.get(tab.openerTab.linkedBrowser);
+      }
+      // Firefox builds a popup on later turns, so it can arrive after the client closed its context (destroy() removes
+      // the identity first). No target is made of it: it is closed, on the next turn and not inside its own TabOpen.
+      if (userContextId && !ContextualIdentityService.getPublicIdentityFromId(userContextId)) {
+        Services.tm.dispatchToMainThread(() => window.gBrowser.removeTab(tab, { skipPermitUnload: true }));
+        return;
       }
       if (!browserContext)
         throw new Error(`Internal error: cannot find context for userContextId=${userContextId}`);
@@ -680,12 +691,25 @@ export class TargetRegistry {
   // answered yet or Mozilla's step has not passed: with no navigation there is no attempt, and the navigation does not wait for it. An
   // answer takes `doh-none` away from the road, for the connections opened from then on.
   retryTheDoHOfTheRoad(browserContext) {
+    this._askTheDoHOfTheRoadAgain(browserContext, true);
+  }
+
+  // A lookup on a road whose DoH answered when it was born got no answer: it is confirmed again, as Mozilla does in mode 2, and a
+  // `false` writes `doh-none`, so that the connections opened from then on go by name. A DoH that is only slow to that lookup is
+  // judged by the confirmation alone, and nothing changes when it confirms.
+  confirmTheDoHOfARoadThatFailed(userContextId) {
+    const browserContext = userContextId ? this._userContextIdToBrowserContext.get(userContextId) : this._defaultContext;
+    if (browserContext)
+      this._askTheDoHOfTheRoadAgain(browserContext, false);
+  }
+
+  _askTheDoHOfTheRoadAgain(browserContext, theRoadHasNone) {
     const proxyOfTheContext = browserContext._proxy;
     const onTheLaunch = !proxyOfTheContext || this._onTheRoadOfTheLaunch(browserContext.userContextId, proxyOfTheContext);
     const proxy = onTheLaunch ? this._browserProxy : proxyOfTheContext;
     const state = this._dohRoads();
     const outcome = onTheLaunch ? state.launch : state.contexts.get(browserContext.userContextId);
-    if (!proxy || outcome !== 'none' || browserContext.forceOffline)
+    if (!proxy || (outcome === 'none') !== theRoadHasNone || browserContext.forceOffline)
       return;
     const attempt = this._dohAttemptOf(proxy);
     if (attempt.inFlight || ChromeUtils.now() < attempt.notBefore)
@@ -959,6 +983,87 @@ export class TargetRegistry {
   }
 }
 
+// The change of process of a page's <browser>, so that a load of the client starts after it. A load started while
+// the change is in flight is loaded into the browsing context the change replaces, and dies in the parent with
+// NS_BINDING_ABORTED "replaced browsing context" (DocumentLoadListener::MaybeTriggerProcessSwitch).
+//
+// It begins when CanonicalBrowsingContext::ChangeRemoteness calls `prepareToChangeRemoteness` on the <browser> (every
+// change of the top, same process or not): the call goes through the XPCOM proxy of the element (getInterfaceProxy,
+// customElements.js), which reads the property from the element, so the one set on THIS element is what runs.
+// It ends on `DidChangeBrowserRemoteness`, one task later: the event is dispatched before the parent resumes the load
+// in the new process (FinishTopContent). A change that fails says no event: the navigation that asked for it ends
+// (`aborted`), and a page that is closed or whose process crashed ends it too (`dispose`).
+export class SwitchGate {
+  constructor(browser, nextTask) {
+    this._browser = browser;
+    this._nextTask = nextTask;
+    this._change = null;
+    // The navigation the parent said it moves, told just before the change it causes.
+    this._movedId = undefined;
+    this._hadOwn = Object.prototype.hasOwnProperty.call(browser, 'prepareToChangeRemoteness');
+    this._original = browser.prepareToChangeRemoteness;
+    const gate = this;
+    browser.prepareToChangeRemoteness = function(...args) {
+      gate._begin();
+      return gate._original.apply(this, args);
+    };
+    this._onDidChange = () => {
+      const change = this._change;
+      if (!change)
+        return;
+      const generation = change.generation;
+      this._nextTask(() => {
+        if (change.generation === generation)
+          this._end(change);
+      });
+    };
+    browser.addEventListener('DidChangeBrowserRemoteness', this._onDidChange);
+  }
+
+  // The promise of the change in flight, or null: with none, the caller does not even wait a turn.
+  pending() {
+    return this._change ? this._change.promise : null;
+  }
+
+  moved(navigationId) {
+    this._movedId = navigationId;
+  }
+
+  aborted(navigationId) {
+    if (this._change && navigationId && this._change.navigationId === navigationId)
+      this._end(this._change);
+  }
+
+  dispose() {
+    this._browser.removeEventListener('DidChangeBrowserRemoteness', this._onDidChange);
+    if (this._hadOwn)
+      this._browser.prepareToChangeRemoteness = this._original;
+    else
+      delete this._browser.prepareToChangeRemoteness;
+    if (this._change)
+      this._end(this._change);
+  }
+
+  // A change that replaces one in flight is the same wait, for the newer navigation.
+  _begin() {
+    if (!this._change) {
+      const change = { generation: 0 };
+      change.promise = new Promise(resolve => change.resolve = resolve);
+      this._change = change;
+    }
+    this._change.generation++;
+    this._change.navigationId = this._movedId;
+    this._movedId = undefined;
+  }
+
+  _end(change) {
+    if (this._change !== change)
+      return;
+    this._change = null;
+    change.resolve();
+  }
+}
+
 export class PageTarget {
   constructor(registry, win, tab, browserContext, opener, isPopup = false) {
     helper.decorateAsEventEmitter(this);
@@ -1018,7 +1123,9 @@ export class PageTarget {
           this._onNavigated(aLocation);
       },
     };
+    this.switchGate = new SwitchGate(this._linkedBrowser, callback => Services.tm.dispatchToMainThread(callback));
     this._eventListeners = [
+      () => this.switchGate.dispose(),
       helper.addObserver(this._updateModalDialogs.bind(this), 'common-dialog-loaded'),
       helper.addObserver(this._onPopupResizedByPage.bind(this), 'stealth-popup-resized-by-page'),
       helper.addProgressListener(tab.linkedBrowser, navigationListener, Ci.nsIWebProgress.NOTIFY_LOCATION),

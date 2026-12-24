@@ -19,6 +19,7 @@
 
 #include "StealthBundleFontList.h"
 #include "StealthFcEmptyConfig.h"
+#include "StealthPasswordCharacter.h"
 #include "gfxPlatform.h"
 #include "gfxPlatformFontList.h"
 #include "mozilla/LookAndFeel.h"
@@ -212,18 +213,14 @@ TEST(StealthFcEmptyConfig, IdempotentAndStaysEmpty)
 // look and feel holds. The case calls our function with plain values, so no GDK
 // entry is needed. What GTK (or the headless bullet) holds does not change the
 // answer, so it is not read from the host and corrected.
-TEST(StealthPasswordCharacter, AnswersWindowsWhateverIsHeld)
+TEST(StealthPasswordCharacter, AnswersWindows)
 {
   EXPECT_EQ(char16_t(0x25CF), kStealthWindowsPasswordCharacter);
-  for (char16_t held : {u'*', char16_t(0x2022), char16_t(0x2731),
-                        char16_t(0x25CF), char16_t(0)}) {
-    EXPECT_EQ(kStealthWindowsPasswordCharacter, StealthPasswordCharacter(held))
-        << "held U+" << std::hex << unsigned(held);
-  }
+  EXPECT_EQ(kStealthWindowsPasswordCharacter, StealthPasswordCharacter());
 }
 
 // The same answer through the look and feel a page's layout asks
-// (nsLookAndFeel's hook in GetPasswordCharacterImpl).
+// (our hook in mozilla::LookAndFeel::GetPasswordCharacter).
 TEST(StealthPasswordCharacter, TheLookAndFeelAnswersWindows)
 {
   gfxPlatform::GetPlatform();

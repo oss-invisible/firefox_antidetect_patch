@@ -26,6 +26,7 @@
  "dom/html/HTMLCanvasElement.cpp|fingerprint/canvas/noise-projection": 1,
  "dom/ipc/BrowserParent.cpp|fingerprint/screen-window/geometry": 3,
  "dom/media/MediaManager.cpp|fingerprint/media/enumeration": 1,
+ "dom/media/eme/MediaKeySystemAccessManager.cpp|fingerprint/media/key-systems": 1,
  "dom/media/webrtc/jsapi/PeerConnectionImpl.cpp|network/proxy-udp": 1,
  "dom/media/webrtc/transport/ipc/StunAddrsRequestParent.cpp|fingerprint/webrtc/declared-network": 2,
  "dom/media/webrtc/transport/mdns_service/src/lib.rs|fingerprint/webrtc/declared-network": 1,
