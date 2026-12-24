@@ -982,6 +982,28 @@ export class PageAgent {
     return this._inputGateOfPage;
   }
 
+  /**
+   * Run `send` in a task of its own, with no script of ours below it.
+   *
+   * An input event of a user reaches the page from the event loop with no script on the stack, so Gecko drains the
+   * microtasks between one listener of the page and the next, and a `preventDefault()` made in one of them still stops
+   * the event. A call made from the handler of a command (a message of the actor, or the continuation of a promise) is
+   * inside a level of microtasks already, and no checkpoint runs until it returns: the page read that. A function
+   * handed to the thread manager is called through XPCWrappedJS, which opens no such level.
+   */
+  _inATaskOfItsOwn(send) {
+    return new Promise((resolve, reject) => {
+      Services.tm.dispatchToMainThread(() => {
+        try {
+          send();
+          resolve();
+        } catch (e) {
+          reject(e);
+        }
+      });
+    });
+  }
+
   async _dispatchKeyEvent({type, keyCode, code, key, repeat, location, text, latency, stroke, at, behind}) {
     // Stealthfox [B299]: the event is delivered at once and is BORN `latency`
     // ms in the past, as an input event is born in the system before a
@@ -995,9 +1017,9 @@ export class PageAgent {
     // declared timing.
     let born = latency > 0 ? latency : 0;
     // The key takes its place in the order of the page's input, and an event of a stroke is born where the client's
-    // plan puts it, however late it reaches here; early, or behind a command that waits, it waits (the one await of
-    // this method: otherwise the key goes out in the turn it arrived). The ticket is released before the key is
-    // handed over, whatever happens.
+    // plan puts it, however late it reaches here; early, or behind a command that waits, it waits (the one wait of
+    // the key, besides the task it is sent in). The ticket is released before the key is handed over, whatever
+    // happens: the tasks of two keys run in the order they were asked for.
     const ticket = this._inputGate().enter({stroke, at, latency});
     try {
       if (ticket.mustWait())
@@ -1007,53 +1029,55 @@ export class PageAgent {
     } finally {
       ticket.release();
     }
-    // The page is read here, at the key's birth, never when the command arrived: a key held at the gate beyond a
-    // navigation (the keyup of an Enter that navigates) is for the document that is alive now, and the window, the
-    // frame, the text input processor and the event made on the old ones are dead (nsITextInputProcessor then throws
-    // "Could not convert JavaScript argument"). No await between this and the key.
-    const frame = this._frameTree.mainFrame();
-    const tip = frame.textInputProcessor();
-    // The page the key is for: its top-level browsing context. The engine keeps one order of births per page, and
-    // this process cannot tell two pages of it apart by itself (setNextKeyLatency, chrome only).
-    const pageId = frame.domWindow().browsingContext.top.id;
-    const keyEvent = new (frame.domWindow().KeyboardEvent)("", {
-      key,
-      code,
-      location,
-      repeat,
-      keyCode
-    });
-    // The latency is declared for the one key below; the finally takes it
-    // back in every case (a throw before the key reaches the processor, an
-    // unknown type), so no later key is born in the past by a latency it was
-    // never given. No timer, no await.
-    try {
-      if (type === 'keydown') {
-        if (text && text !== key) {
-          tip.setNextKeyLatency(born, pageId);
-          tip.commitCompositionWith(text, keyEvent);
-        } else {
+    await this._inATaskOfItsOwn(() => {
+      // The page is read here, at the key's birth, never when the command arrived: a key held at the gate beyond a
+      // navigation (the keyup of an Enter that navigates) is for the document that is alive now, and the window, the
+      // frame, the text input processor and the event made on the old ones are dead (nsITextInputProcessor then throws
+      // "Could not convert JavaScript argument"). No await between this and the key: they are one task.
+      const frame = this._frameTree.mainFrame();
+      const tip = frame.textInputProcessor();
+      // The page the key is for: its top-level browsing context. The engine keeps one order of births per page, and
+      // this process cannot tell two pages of it apart by itself (setNextKeyLatency, chrome only).
+      const pageId = frame.domWindow().browsingContext.top.id;
+      const keyEvent = new (frame.domWindow().KeyboardEvent)("", {
+        key,
+        code,
+        location,
+        repeat,
+        keyCode
+      });
+      // The latency is declared for the one key below; the finally takes it
+      // back in every case (a throw before the key reaches the processor, an
+      // unknown type), so no later key is born in the past by a latency it was
+      // never given. No timer, no await.
+      try {
+        if (type === 'keydown') {
+          if (text && text !== key) {
+            tip.setNextKeyLatency(born, pageId);
+            tip.commitCompositionWith(text, keyEvent);
+          } else {
+            const flags = 0;
+            tip.setNextKeyLatency(born, pageId);
+            tip.keydown(keyEvent, flags);
+          }
+        } else if (type === 'keyup') {
+          if (text)
+            throw new Error(`keyup does not support text option`);
           const flags = 0;
-          tip.setNextKeyLatency(born, pageId);
-          tip.keydown(keyEvent, flags);
+          if (!behind) {
+            tip.setNextKeyLatency(born, pageId);
+            tip.keyup(keyEvent, flags);
+          } else if (MODIFIER_KEYS.has(key)) {
+            // The page is no longer in front: its processor lets the modifier go, and no event is made.
+            tip.keyup(keyEvent, tip.KEY_DONT_DISPATCH_MODIFIER_KEY_EVENT);
+          }
+        } else {
+          throw new Error(`Unknown type ${type}`);
         }
-      } else if (type === 'keyup') {
-        if (text)
-          throw new Error(`keyup does not support text option`);
-        const flags = 0;
-        if (!behind) {
-          tip.setNextKeyLatency(born, pageId);
-          tip.keyup(keyEvent, flags);
-        } else if (MODIFIER_KEYS.has(key)) {
-          // The page is no longer in front: its processor lets the modifier go, and no event is made.
-          tip.keyup(keyEvent, tip.KEY_DONT_DISPATCH_MODIFIER_KEY_EVENT);
-        }
-      } else {
-        throw new Error(`Unknown type ${type}`);
+      } finally {
+        tip.setNextKeyLatency(0);
       }
-    } finally {
-      tip.setNextKeyLatency(0);
-    }
+    });
   }
 
   /**
@@ -1228,15 +1252,18 @@ export class PageAgent {
     } finally {
       ticket.release();
     }
-    const frame = this._frameTree.mainFrame();
-    const tip = frame.textInputProcessor();
-    const pageId = frame.domWindow().browsingContext.top.id;
-    try {
-      tip.setNextKeyLatency(born, pageId);
-      tip.commitCompositionWith(text);
-    } finally {
-      tip.setNextKeyLatency(0);
-    }
+    // As a key: the page is read and the text is committed in one task of its own.
+    await this._inATaskOfItsOwn(() => {
+      const frame = this._frameTree.mainFrame();
+      const tip = frame.textInputProcessor();
+      const pageId = frame.domWindow().browsingContext.top.id;
+      try {
+        tip.setNextKeyLatency(born, pageId);
+        tip.commitCompositionWith(text);
+      } finally {
+        tip.setNextKeyLatency(0);
+      }
+    });
   }
 }
 

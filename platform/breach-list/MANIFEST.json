@@ -8,7 +8,7 @@
  },
  "sha256": {
   "juggler/StealthBreachList.sys.mjs": "a52cd94367b128b9371439587915f913e4b6d86ec6a3cc46dc1fe375c28611a2",
-  "juggler/tests/a_closed_window_leaves_no_breach_list_behind.test.mjs": "5bb987ae5ae690492405a895d798f13a2453c4f2d5d513858ac82da4e20ebd2f"
+  "juggler/tests/a_closed_window_leaves_no_breach_list_behind.test.mjs": "cbccde204eba3b78bbb23f0b8e09c9fa49c528562eb60093f52de7e6e4b1a6b5"
  },
  "inventory": [
   {

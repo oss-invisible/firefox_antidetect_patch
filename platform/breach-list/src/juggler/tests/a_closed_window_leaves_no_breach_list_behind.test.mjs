@@ -18,12 +18,15 @@ import { fileURLToPath } from 'node:url';
 
 const TREE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = rel => fs.readFileSync(path.join(TREE, rel), 'utf8').replace(/\r\n/g, '\n');
-const MOZILLA = read('toolkit/components/passwordmgr/BreachAlertsData.sys.mjs');
+// Read where it is needed: a tree of the series from before the hook does not hold this file of Mozilla's, and the test then says so.
+const MODULE = 'toolkit/components/passwordmgr/BreachAlertsData.sys.mjs';
+const MOZILLA = fs.existsSync(path.join(TREE, MODULE)) ? read(MODULE) : '';
 const TAG = 'STEALTH-HOOK(platform/breach-list)';
 v8.setFlagsFromString('--expose-gc');
 const gc = vm.runInNewContext('gc');
 
 function browser(module = MOZILLA) {
+  assert.ok(module, MODULE + ' is not among the files the series changes: nothing of ours shares the list');
   const client = {listeners: [], reads: 0, on(event, listener) { this.listeners.push(listener); },
     async get() { this.reads++; return [{Name: 'Example', Domain: 'example.test'}]; }};
   const scope = {

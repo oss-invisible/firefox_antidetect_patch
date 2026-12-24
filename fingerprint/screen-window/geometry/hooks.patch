@@ -591,19 +591,18 @@ index 29d86baad47d3f68d2bbcd33dd96facd8d225765..75aa1a626628579186f39942eedb143f
  # Needs winrt exceptions since we're calling into the
  # Windows App SDK.
 diff --git a/widget/windows/nsWindow.cpp b/widget/windows/nsWindow.cpp
-index e505d3ce0126aa5563b8f704ac041707706f26a8..87c8db79aa9af30c3a22819caaab77587f98d92f 100644
+index cb5a8d8c14846d5d517e9c807c87caf74835c658..ede4225ca7b39e9d3b88902768f8d950c3455998 100644
 --- a/widget/windows/nsWindow.cpp
 +++ b/widget/windows/nsWindow.cpp
-@@ -214,6 +214,8 @@
+@@ -214,6 +214,7 @@
  #include "mozilla/layers/KnowsCompositor.h"
  #include "mozilla/webrender/WebRenderAPI.h"
  
 +#include "StealthDeclaredFrameWin.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+
+ #include "StealthWindowFocusWin.h"  // STEALTH-HOOK(fingerprint/screen-window/focus)
+ 
  using namespace mozilla;
- using namespace mozilla::dom;
- using namespace mozilla::gfx;
-@@ -1922,6 +1924,7 @@ void nsWindow::SetSizeConstraints(const SizeConstraints& aConstraints) {
+@@ -1925,6 +1926,7 @@ void nsWindow::SetSizeConstraints(const SizeConstraints& aConstraints) {
          NSToIntRound(::GetSystemMetrics(SM_CYMINTRACK) / scale);
      c.mMinSize.width = std::max(minTrackW, c.mMinSize.width);
      c.mMinSize.height = std::max(minTrackH, c.mMinSize.height);
@@ -611,7 +610,7 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..87c8db79aa9af30c3a22819caaab7758
    }
  
    if (mMaxTextureSize > 0) {
-@@ -2733,8 +2736,9 @@ bool nsWindow::HasCaption() const {
+@@ -2736,8 +2738,9 @@ bool nsWindow::HasCaption() const {
  }
  
  nsWindow::ResizeMargins nsWindow::DefaultResizeMargins(UINT aDpi) const {
@@ -622,7 +621,7 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..87c8db79aa9af30c3a22819caaab7758
                     : 0;
    return {WinUtils::GetSystemMetricsForDpi(SM_CXFRAME, aDpi) + padding,
            WinUtils::GetSystemMetricsForDpi(SM_CYFRAME, aDpi) + padding};
-@@ -2787,7 +2791,7 @@ bool nsWindow::UpdateNonClientMargins(bool aReflowWindow) {
+@@ -2790,7 +2793,7 @@ bool nsWindow::UpdateNonClientMargins(bool aReflowWindow) {
    // mVertResizeMargin if you want the whole size of the default NC area at the
    // top of the window.
    metrics.mCaptionHeight =
@@ -631,7 +630,7 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..87c8db79aa9af30c3a22819caaab7758
  
    metrics.mOffset = {};
    if (sizeMode == nsSizeMode_Fullscreen) {
-@@ -3671,6 +3675,7 @@ LayoutDeviceIntPoint nsWindow::WidgetToScreenOffset() {
+@@ -3674,6 +3677,7 @@ LayoutDeviceIntPoint nsWindow::WidgetToScreenOffset() {
  }
  
  LayoutDeviceIntMargin nsWindow::NormalSizeModeClientToWindowMargin() {
@@ -639,7 +638,7 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..87c8db79aa9af30c3a22819caaab7758
    if (mWindowType == WindowType::Popup) {
      return {};
    }
-@@ -4904,6 +4909,7 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
+@@ -4907,6 +4911,7 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
      } break;
  
      case WM_NCCALCSIZE: {
@@ -647,7 +646,7 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..87c8db79aa9af30c3a22819caaab7758
        // NOTE: the following block is mirrored in PreXULSkeletonUI.cpp, and
        // will need to be kept in sync.
        if (mCustomNonClient) {
-@@ -5749,6 +5755,7 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
+@@ -5752,6 +5757,7 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
      case WM_GETMINMAXINFO: {
        MINMAXINFO* mmi = (MINMAXINFO*)lParam;
        const auto [minW, minH, maxW, maxH] = GetDeviceSizeConstraints();
@@ -655,7 +654,7 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..87c8db79aa9af30c3a22819caaab7758
        // Set the constraints. The minimum size should also be constrained to the
        // default window maximum size so that it fits on screen.
        mmi->ptMinTrackSize.x =
-@@ -5759,6 +5766,8 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
+@@ -5762,6 +5768,8 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
                     std::max((int32_t)mmi->ptMinTrackSize.y, minH));
        mmi->ptMaxTrackSize.x = std::min((int32_t)mmi->ptMaxTrackSize.x, maxW);
        mmi->ptMaxTrackSize.y = std::min((int32_t)mmi->ptMaxTrackSize.y, maxH);
@@ -664,7 +663,7 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..87c8db79aa9af30c3a22819caaab7758
      } break;
  
      case WM_SETFOCUS: {
-@@ -6628,6 +6637,8 @@ void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {
+@@ -6631,6 +6639,8 @@ void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {
        }
      }
    }

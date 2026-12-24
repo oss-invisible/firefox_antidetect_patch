@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TASK_HELPER } from './_task.mjs';
 
 const JUGGLER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => fs.readFileSync(path.join(JUGGLER, file), 'utf8');
@@ -230,8 +231,9 @@ test('behind, the text input processor lets a modifier go with no event, and not
   const calls = [];
   const tip = {KEY_DONT_DISPATCH_MODIFIER_KEY_EVENT: 16, setNextKeyLatency: () => {},
     keyup: (event, flags) => calls.push(['keyup', event.key, flags])};
-  const object = new Function('MODIFIER_KEYS', 'return {\n' + methodText(agent, 'async _dispatchKeyEvent(') + '\n};')(
-      new Set(names ? new Function('return ' + names[1])() : []));
+  const object = new Function('MODIFIER_KEYS', 'Services',
+      'return {\n' + TASK_HELPER + ',\n' + methodText(agent, 'async _dispatchKeyEvent(') + '\n};')(
+      new Set(names ? new Function('return ' + names[1])() : []), {tm: {dispatchToMainThread: task => setImmediate(task)}});
   class KeyboardEvent { constructor(type, init) { this.key = init.key; } }
   const context = {textInputProcessor: () => tip, domWindow: () => ({KeyboardEvent, browsingContext: {top: {id: 7}}})};
   object._frameTree = {mainFrame: () => context};

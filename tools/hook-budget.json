@@ -442,6 +442,7 @@
  "widget/windows/WinUtils.cpp|platform/windows-version": 1,
  "widget/windows/WindowsUIUtils.cpp|fingerprint/screen-window/orientation": 4,
  "widget/windows/moz.build|fingerprint/screen-window/geometry": 1,
+ "widget/windows/nsWindow.cpp|fingerprint/screen-window/focus": 3,
  "widget/windows/nsWindow.cpp|fingerprint/screen-window/geometry": 13,
  "widget/windows/tests/gtest/moz.build|fingerprint/screen-window/orientation": 3,
  "xpcom/base/nsSystemInfo.cpp|platform/windows-version": 1,

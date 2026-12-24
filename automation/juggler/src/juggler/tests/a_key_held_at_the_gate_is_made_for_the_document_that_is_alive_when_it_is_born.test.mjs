@@ -5,7 +5,7 @@
 // still the old one and is born after the navigation. The key used to take the window, the frame, the text input
 // processor, the page id and the KeyboardEvent when it ARRIVED, before the gate, and hand them over after it: the
 // processor of the dead window then throws "Could not convert JavaScript argument arg 0 [nsITextInputProcessor.keyup]".
-// Now the page is read after the gate, in the turn the key is handed over.
+// Now the page is read after the gate, in the task the key is handed over in.
 //
 // What this test does, from the tree and without a browser: it takes the real `_dispatchKeyEvent` out of PageAgent.js
 // and runs it behind the real gate (StrokeBirth), on a frame tree whose document the test replaces (a navigation) while
@@ -24,6 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { settle } from './_turns.mjs';
 import { StrokeBirth } from '../StrokeBirth.js';
+import { Services, TASK_HELPER } from './_task.mjs';
 
 const JUGGLER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = fs.readFileSync(path.join(JUGGLER, 'content/PageAgent.js'), 'utf8');
@@ -67,7 +68,8 @@ function page(code) {
       throw new Error('Could not convert JavaScript argument arg 0 [nsITextInputProcessor.' + what + ']');
     world.heard.push({what, generation: world.generation});
   };
-  const object = new Function('return {\n' + bodyOf(code, 'async _dispatchKeyEvent(') + '\n};')();
+  const object = new Function('Services',
+      'return {\n' + TASK_HELPER + ',\n' + bodyOf(code, 'async _dispatchKeyEvent(') + '\n};')(Services);
   object._frameTree = {mainFrame: () => frameOf(world.generation)};
   object._inputGate = () => gate;
   world.agent = object;
@@ -102,9 +104,9 @@ test('a keyup held at the gate beyond a navigation is heard by the document that
       'the live document hears the keyup (heard: ' + JSON.stringify(w.heard) + ')');
 });
 
-test('a key that waits for nothing is made for the document it arrived at: the same read, in the same turn', async () => {
+test('a key that waits for nothing is made for the document it arrived at: the same read, in its task', async () => {
   const w = page(source);
   const down = w.send('keydown', 0);
   assert.equal(await down, null);
-  assert.deepEqual(w.heard, [{what: 'keydown', generation: 1}], 'delivered in the turn it arrived, as before');
+  assert.deepEqual(w.heard, [{what: 'keydown', generation: 1}], 'delivered at once, to the document it arrived at');
 });

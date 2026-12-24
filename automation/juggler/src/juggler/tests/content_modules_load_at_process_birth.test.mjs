@@ -44,6 +44,7 @@ test('one process script, for the processes born later and the ones already aliv
 test('a content process loads the module of the actor at birth, the parent loads nothing', () => {
   const { scripts, actors, drive } = registration();
   drive();
+  assert.equal(scripts.length, 1, 'no process script is registered: the modules of the actor wait for the first document');
   const child = actors[0].JugglerFrame.child.esModuleURI;
   assert.deepEqual(run(scripts[0], 2), [child]);
   assert.deepEqual(run(scripts[0], 0), []);
