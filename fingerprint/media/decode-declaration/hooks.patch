@@ -1,13 +1,13 @@
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index 01cda20d4fd66319c33665325153fdb8540802ad..dcdbf3cb7ab5e00c8672d760fbc79bf5e0322235 100644
+index f32f080ffb0a866d7a02ad37a6ae83cbe2a5f4c9..3c6bacb696914982e6ed508bed1a24fd456b0a77 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
 @@ -104,6 +104,7 @@ UNIFIED_SOURCES += [
- UNIFIED_SOURCES += ["TestStealthBundledCodecs.cpp"]  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
- UNIFIED_SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
- UNIFIED_SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
-+UNIFIED_SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
- UNIFIED_SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
+ SOURCES += ["TestStealthBundledCodecs.cpp"]  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
+ SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
+ SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
++SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
+ SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
  
  if CONFIG["MOZ_WEBRTC"]:
 diff --git a/dom/media/mediacapabilities/MediaCapabilities.cpp b/dom/media/mediacapabilities/MediaCapabilities.cpp
