@@ -2,7 +2,7 @@
 
 Category: other
 Prefs: none read directly
-Test: dom/media/webrtc/tests/gtest/TestStealthWindowInputDesktop.cpp (StealthWindowInputDesktop.OnlyAWindowOfThisProcessOnAnotherDesktopIsOff; Windows only)
+Test: dom/media/webrtc/tests/gtest/TestStealthWindowInputDesktop.cpp (StealthWindowInputDesktop.OnlyAWindowOfThisProcessOnAnotherDesktopIsOff; Windows only; the moz.build line and the header), wrapper:tests/test_hidden_desktop.py::test_hidden_desktop_takes_the_window_off_screen_but_keeps_rendering (the launch off the input desktop)
 
 ## What it does
 

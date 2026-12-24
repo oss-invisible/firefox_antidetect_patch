@@ -10,8 +10,14 @@ A Windows Firefox writes CF_HTML on the clipboard (`nsDataObj::BuildPlatformHTML
 
 - The GTK clipboard writer wraps the fragment (`StealthWrapHTMLFragment`).
 - `DecodeHTMLData` turns CRLF into LF, as the CF_HTML reader of Windows does.
-- `kNativeHTMLMime` is offered on read by the synchronous road only (`StealthHtmlClipboard.cpp`): nothing asks for it by the asynchronous one, which `git grep -nE "(\.|->)GetData\([a-zA-Z_]*[Tt]rans[a-zA-Z_]*, *[a-zA-Z_:.()]+\)" -- dom widget editor toolkit/components layout docshell ':!widget/cocoa' ':!widget/android' ':!widget/windows' ':!*/test*'` shows with its four callers (text, the three web types, drag, and the parent forwarding the first two), so the editor takes the Windows path with Mozilla's code unchanged.
+- `kNativeHTMLMime` is offered and answered on read from the `text/html` target (`StealthHtmlClipboard.cpp`), so the editor takes the Windows path with Mozilla's code unchanged.
 
 ## Hooks in Mozilla files
 
-`widget/gtk/nsClipboard.cpp`, `widget/gtk/nsGtkHtmlUtils.cpp`, `widget/gtk/moz.build`, `widget/tests/gtest/moz.build`.
+- `widget/gtk/nsClipboard.cpp`: the include; the head of `nsClipboard::GetNativeClipboardData` (the read of `kNativeHTMLMime`); the head of `FlavorMatchesTarget` (the flavor is there when the `text/html` target is); the fragment `SelectionGetEvent` writes goes through `StealthWrappedHTMLFragment`.
+- `widget/gtk/nsGtkHtmlUtils.cpp`: the include, and the result of `DecodeHTMLData` goes through `StealthCFHTMLLineBreaks`.
+- `widget/gtk/moz.build`: our source and header. `widget/tests/gtest/moz.build`: our gtest.
+
+## Mozilla code we repeat
+
+`StealthWrapHTMLFragment` and `StealthBuildNativeHTML` repeat the envelope, the header and the widths of `nsDataObj::BuildPlatformHTML` (mirror `buildplatformhtml`): that function is a member of a class only the Windows build compiles.

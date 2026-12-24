@@ -32,12 +32,22 @@ number made up. DEPTH_STENCIL (WebGL 1's) is born as in the retail: an empty
 list and one INVALID_ENUM raised by the GL, whatever the GPU. A format Mozilla
 refuses before the GL stays Mozilla's. The logic is in `StealthGLSampleCounts`
 (its parser reads the text with Mozilla's strings: `std::string_view` is not
-wrapped to default visibility on Linux and libxul would not link); the hooks in
-`GLContext.h`, `WebGLFormats.h`, `WebGLRenderbuffer.cpp` and
-`WebGLContextState.cpp` are guards at the top of the function. Sources:
+wrapped to default visibility on Linux and libxul would not link); the hooks are
+a guard at the top of `GLContext::fGetInternalformativ`, of
+`FormatUsageInfo::MaxSamples` (`WebGLFormats.h`) and of
+`WebGLRenderbuffer::GetRenderbufferParameter`, one line that replaces the
+`samples` argument before the storage is allocated
+(`WebGLRenderbuffer.cpp`), and the wrap of the host `SAMPLES` read in
+`WebGLContext::GetParameter` (`WebGLContextState.cpp`). The parser of the
+declared table is `gfx::StealthFindParamEntry`, shared with
+fingerprint/webgl/parameters. Sources:
 RetailCaptures webgl-sample-counts (#35) and webgl-sample-counts-unsized (#37).
 The gtest is `gfx/gl/gtest/TestStealthGLSampleCounts.cpp` and the node test of
 the hooks is `juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs`.
+
+Where the host allocates fewer samples than declared, the page reads the
+declared count and an edge has the levels the host gives: a known limit,
+covered by wrapper:tests/test_the_coverage_levels_of_a_multisample_edge_follow_the_count_the_host_allocates_e2e.py.
 
 ## Hooks in Mozilla files
 

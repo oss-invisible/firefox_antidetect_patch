@@ -5,7 +5,8 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"TestStealthContainerTimezone.cpp\"]  # STEALTH-HOOK(fingerprint/locale-time/workers)",
-  "test": ""
+  "test": "gtest:StealthContainerTimezone.AWorkerWithNoOwnerZoneTakesItsContainersZone",
+  "op": "add (with the test file in the folder)"
  },
  {
   "file": "dom/serviceworkers/ServiceWorkerPrivate.cpp",
@@ -98,7 +99,8 @@
   "form": "wrap-expression",
   "line": "          JS::SetRealmLocaleOverride(realm, intl::StealthPrimaryLanguageTag(aLanguageOverride).get());  // STEALTH-HOOK(fingerprint/locale-time/workers)",
   "removed": "          JS::SetRealmLocaleOverride(realm, aLanguageOverride.get());",
-  "test": ""
+  "test": "(as before)",
+  "op": "replace StealthWorkerRealmLocale line"
  },
  {
   "file": "dom/workers/WorkerPrivate.cpp",

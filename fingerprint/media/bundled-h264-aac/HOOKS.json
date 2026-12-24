@@ -13,7 +13,8 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthFfvpxDecodes.h\"  // STEALTH-HOOK(fingerprint/media/bundled-h264-aac)",
-  "test": "gtest:StealthBundledCodecs.FfvpxDecodesH264AndAac"
+  "test": "gtest:StealthBundledCodecs.SystemFFmpegRefusesH264AndAac",
+  "op": "test"
  },
  {
   "file": "dom/media/platforms/ffmpeg/FFmpegDecoderModule.h",
@@ -21,7 +22,8 @@
   "kind": "add",
   "form": "member",
   "line": "    if (StealthFfvpxDecodes(codecId)) return media::DecodeSupportSet{};  // STEALTH-HOOK(fingerprint/media/bundled-h264-aac)",
-  "test": "gtest:StealthBundledCodecs.FfvpxDecodesH264AndAac"
+  "test": "gtest:StealthBundledCodecs.SystemFFmpegRefusesH264AndAac",
+  "op": "test"
  },
  {
   "file": "media/ffvpx/config_override.h",
