@@ -7,6 +7,7 @@
   "line": "                               bool aUseLowPriorityIO = false);  // STEALTH-HOOK(platform/startup-cache)",
   "removed": "                               bool aUseLowPriorityIO = true);",
   "test": "static:build/stealth_check_sources.py",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51524870311",
   "why": "il valore nasce nella dichiarazione: i chiamanti senza argomento lo prendono da li'",
   "quiet_anchor_why": {
    "kind": "only-place",
