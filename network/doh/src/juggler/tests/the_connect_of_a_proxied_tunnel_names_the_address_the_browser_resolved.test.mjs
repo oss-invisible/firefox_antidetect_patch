@@ -90,15 +90,25 @@ test('the SNI, the certificate name and the Host of the request are not touched:
   }
   const target = read(`${HTTP}StealthConnectTarget.cpp`) + read(`${HTTP}StealthConnectTarget.h`);
   assert.doesNotMatch(target, /OriginDns|StealthConnectTiming|StealthConnectHoldTransaction/);
-  // The times of a connect that a caller hands over are read for the cost of the tunnel and for nothing else: that overload writes no
-  // timing and goes on to the phase.
+  // The times of a connect that a caller hands over are read for the cost of the tunnel and for the end of the lookup kept on the connection
+  // info (where the connection that waited for it starts), and for nothing else: that overload writes no timing of a transaction and goes on
+  // to the phase.
   const impl = read(`${HTTP}StealthConnectTarget.cpp`);
   const measured = body(impl, 'void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans, NullHttpTransaction* aNullTrans,');
   assert.deepEqual(measured.split('\n').slice(2, -2).map(l => l.trim()).filter(l => !l.startsWith('//')), [
     'const TimingStruct connect = aNullTrans ? aNullTrans->Timings() : aObserved;',
     'StealthTunnelCostRecordConnect(aTrans->ConnectionInfo(), connect.connectStart, connect.tcpConnectEnd);',
+    'if (nsHttpConnectionInfo* ci = aTrans->ConnectionInfo()) {',
+    'EndTheLookupWhereTheConnectionStarts(ci->StealthConnectLiteralOf(), aTrans, !!aNullTrans, connect.connectStart);',
+    '}',
     'StealthConnectDnsPhase(aConn, aTrans);',
   ]);
+  // It writes the end of the lookup and who waited for it, on the connection info, and reads no clock: the value is the connectStart handed over.
+  const ends = body(impl, 'static void EndTheLookupWhereTheConnectionStarts(');
+  assert.deepEqual([...ends.matchAll(/(\w+(?:\.\w+)*)(?: = (?![=])|\.Clear\(\))/g)].map(m => m[1]).filter(n => n !== 'request' && n !== 'waited'),
+    ['aTarget.mLookupEnd', 'aTarget.mWaited', 'aTarget.mSpeculationWaited']);
+  assert.match(ends, /aTarget\.mLookupEnd = aConnectStart;/);
+  assert.doesNotMatch(ends, /TimeStamp::Now|Timings\(|\bSet[A-Z]\w*\(/);
   assert.equal(impl.match(/TimingStruct/g).length, 2, 'the parameter and the copy of it');
   assert.equal(read(`${HTTP}StealthConnectTarget.h`).match(/TimingStruct/g).length, 2, 'the forward declaration and the parameter');
   const phase = body(impl, 'void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans) {');
@@ -302,7 +312,11 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   assert.match(finish, /const auto takesTheName = \[aCi, aStatus\]\(\) \{\s+const StealthRoute route = StealthRouteOfConnection\(aCi\);\s+return route\.mNameToProxy \|\| \(route\.mNameFallback && aStatus == NS_ERROR_UNKNOWN_HOST\);\s+\};/);
   assert.match(finish, /nsresult forTransactions = aStatus;\s+if \(NS_FAILED\(aStatus\) && aCi->StealthConnectLiteralOf\(\)\.mState != StealthConnectState::kDone &&\s+takesTheName\(\)\) \{\s+StealthConnectSettle\(aCi, EmptyCString\(\)\);\s+forTransactions = NS_OK;\s+\}/);
   const settleAt = finish.indexOf('StealthConnectSettle(aCi, EmptyCString())');
-  assert.ok(settleAt >= 0 && settleAt < finish.indexOf('for (const StealthConnectHeld& one : held)'), 'settled before any is resumed');
+  assert.ok(settleAt >= 0);
+  // What comes before the settle only writes down who waited: no transaction is resumed or closed there and no speculative connection answered.
+  assert.doesNotMatch(finish.slice(0, settleAt), /aResume\(|aClose\(|mSpeculative\(/, 'settled before any is resumed');
+  assert.match(finish.slice(settleAt), /for \(const StealthConnectHeld& one : held\) \{\s+if \(!one\.mTransaction\) \{\s+one\.mSpeculative\(forTransactions\);/,
+    'the loop that resumes them comes after it');
   assert.match(finish, /if \(NS_FAILED\(forTransactions\)\) \{\s+aClose\(one\.mTransaction, forTransactions\);\s+continue;/);
   // The transactions and the speculative connections wait on one list, and the end of the lookup gives each its answer in the order they
   // reached the guard (the socket thread of Mozilla runs its events in that order): the two hold functions append to the same list, and the
