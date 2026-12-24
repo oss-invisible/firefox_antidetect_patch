@@ -1,13 +1,12 @@
 diff --git a/browser/components/moz.build b/browser/components/moz.build
-index 9a955225780298c2d7cb1233e36b5b656c5c9050..95803c477793bcb39971a179f49365315ab16402 100644
+index 9a955225780298c2d7cb1233e36b5b656c5c9050..e7ba407f0892e5b811baaa8ca59673c9e9ab12ba 100644
 --- a/browser/components/moz.build
 +++ b/browser/components/moz.build
-@@ -117,6 +117,8 @@ MOZ_SRC_FILES += [
+@@ -117,6 +117,7 @@ MOZ_SRC_FILES += [
      "BrowserGlue.sys.mjs",
      "distribution.sys.mjs",
  ]
-+EXTRA_JS_MODULES += ["StealthLaunchCounter.sys.mjs"]  # STEALTH-HOOK(platform/launch-counter)
-+EXTRA_COMPONENTS += ["StealthLaunchCounter.manifest"]  # STEALTH-HOOK(platform/launch-counter)
++include("StealthLaunchCounter.mozbuild")  # STEALTH-HOOK(platform/launch-counter)
  
  MOZ_SRC_FILES += [
      "DefaultBrowserCheck.sys.mjs",

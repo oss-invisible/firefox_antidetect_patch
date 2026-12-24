@@ -36,10 +36,12 @@ test('BrowserGlue runs that category from _beforeUIStartup, which the final-ui-s
   assert.equal(text.match(/this\._beforeUIStartup\(/g).length, 1, 'another caller of _beforeUIStartup');
 });
 
-test('the module and the manifest are two tagged lines of moz.build', () => {
+test('one tagged line of moz.build includes our file, which lists the module and the manifest', () => {
   const build = read('browser/components/moz.build');
-  assert.equal(build.match(/StealthLaunchCounter/g).length, 2);
-  assert.match(build, /\nEXTRA_JS_MODULES \+= \["StealthLaunchCounter\.sys\.mjs"\]  # STEALTH-HOOK\(platform\/launch-counter\)\nEXTRA_COMPONENTS \+= \["StealthLaunchCounter\.manifest"\]  # STEALTH-HOOK\(platform\/launch-counter\)\n/);
+  assert.equal(build.match(/StealthLaunchCounter/g).length, 1);
+  assert.match(build, /\ninclude\("StealthLaunchCounter\.mozbuild"\)  # STEALTH-HOOK\(platform\/launch-counter\)\n/);
+  assert.match(read('browser/components/StealthLaunchCounter.mozbuild'),
+    /\nEXTRA_JS_MODULES \+= \["StealthLaunchCounter\.sys\.mjs"\]\nEXTRA_COMPONENTS \+= \["StealthLaunchCounter\.manifest"\]\n/);
 });
 
 test('the xpcshell file of the counter is listed where the suite reads it: in xpcshell.toml and in the CI list', () => {

@@ -34,11 +34,15 @@ test('the update programs are configured as Mozilla wrote them', () => {
 });
 
 test('our module is imported once by each file that asks it, and moz.build registers it', () => {
-  for (const file of ['UpdateService.sys.mjs', 'BackgroundUpdate.sys.mjs']) {
+  const wanted = {
+    'UpdateService.sys.mjs': 'import { StealthNoneOffered, refusesDownload as stealthRefusesDownload } from',
+    'BackgroundUpdate.sys.mjs': 'import * as StealthUpdate from',
+  };
+  for (const [file, head] of Object.entries(wanted)) {
     const imports = fs.readFileSync(path.join(UPDATE, file), 'utf8').split('\n')
       .filter(l => /^import .*StealthUpdate\.sys\.mjs/.test(l));
     assert.deepEqual(imports,
-      ['import * as StealthUpdate from "resource://gre/modules/StealthUpdate.sys.mjs"; // STEALTH-HOOK(stillborn/updater)'],
+      [`${head} "resource://gre/modules/StealthUpdate.sys.mjs"; // STEALTH-HOOK(stillborn/updater)`],
       file);
   }
   assert.match(read('toolkit/mozapps/update/moz.build'),
@@ -62,13 +66,14 @@ function runHead(body, { cutGuard = false, update, thisArg = {} } = {}) {
   if (cutGuard) {
     // The negative control: the same head with the guard cut out.
     const cut = src.replace(
-      /if \(StealthUpdate\.\w+\([^)]*\)\) (\{[^}]*\}|return[^;]*;)[^\n]*\n/, '');
+      /if \((?:StealthUpdate\.\w+|stealthRefusesDownload)\([^)]*\)\) (\{[^}]*\}|return[^;]*;)[^\n]*\n/, '');
     assert.notEqual(cut, src, 'no guard to cut');
     src = cut;
   }
   const { m } = load();
   const sandbox = {
     StealthUpdate: m,
+    stealthRefusesDownload: m.refusesDownload,
     Components: { Exception: (msg, result) => ({ result }) },
     Cr: { NS_ERROR_NULL_POINTER: 0x80004003 },
     Ci: { nsIApplicationUpdateService: { DOWNLOAD_FAILURE_GENERIC: 'GENERIC' } },
@@ -97,14 +102,14 @@ function checkPart({ cutHook = false } = {}) {
     .replace(/this\.#getChannelStatus\(/g, 'this.status(')
     .replace(/this\.#getCheckFailedObject\(/g, 'this.failed(');
   if (cutHook) {
-    const cut = src.replace(/StealthUpdate\.StealthNoneOffered\((.*)\);/, '$1;');
+    const cut = src.replace(/StealthNoneOffered\((.*)\);/, '$1;');
     assert.notEqual(cut, src, 'no hook to cut');
     src = cut;
   }
   const { m } = load();
   return vm.runInNewContext(
     `(function (request) {\n${src}\nreturn updates;\n})`,
-    { StealthUpdate: m, LOG() {} });
+    { StealthNoneOffered: m.StealthNoneOffered, LOG() {} });
 }
 
 const answerOf = parse => ({

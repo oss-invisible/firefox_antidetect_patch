@@ -21,6 +21,7 @@
 #include "StealthFcEmptyConfig.h"
 #include "gfxPlatform.h"
 #include "gfxPlatformFontList.h"
+#include "mozilla/LookAndFeel.h"
 #include "nsString.h"
 #include "nsTArray.h"
 
@@ -219,6 +220,15 @@ TEST(StealthPasswordCharacter, AnswersWindowsWhateverIsHeld)
     EXPECT_EQ(kStealthWindowsPasswordCharacter, StealthPasswordCharacter(held))
         << "held U+" << std::hex << unsigned(held);
   }
+}
+
+// The same answer through the look and feel a page's layout asks
+// (nsLookAndFeel's hook in GetPasswordCharacterImpl).
+TEST(StealthPasswordCharacter, TheLookAndFeelAnswersWindows)
+{
+  gfxPlatform::GetPlatform();
+  EXPECT_EQ(kStealthWindowsPasswordCharacter,
+            mozilla::LookAndFeel::GetPasswordCharacter());
 }
 
 // What GTK runs on (nsLookAndFeel's hook): the same configuration with exactly

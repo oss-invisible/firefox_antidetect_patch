@@ -154,7 +154,7 @@ bool StealthIsSocks5(nsProxyInfo* aProxyInfo) {
 // The SOCKS5 proxy the datagrams of this socket go by (UDP ASSOCIATE), as the connection that owns it learned it: the SOCKS5 UDP layer
 // is put on the socket when it is opened (nsSOCKSUDPIOLayer.h, StealthSocksUdpLayerOn). Call before InitWithAddress. A proxy that is
 // not SOCKS5 is ignored by the layer. No proxy: the socket is a plain one.
-nsresult nsUDPSocket::SetSocksProxy(nsIProxyInfo* aProxyInfo) {
+NS_IMETHODIMP nsUDPSocket::SetSocksProxy(nsIProxyInfo* aProxyInfo) {
   NS_ENSURE_TRUE(mFD == nullptr, NS_ERROR_ALREADY_INITIALIZED);
   mSocksProxy = aProxyInfo;
   return NS_OK;

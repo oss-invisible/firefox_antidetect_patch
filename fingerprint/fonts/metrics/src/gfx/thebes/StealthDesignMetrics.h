@@ -83,23 +83,50 @@ namespace gfx {
  *
  * STEALTH-MIRROR(glyph-advance-design) gfxDWriteFont::MeasureGlyphWidth,
  * gfxDWriteFonts.cpp: the design advance scaled by the unrounded size.
+ *
+ * In two steps, because of the lock order (FEATURE.md of
+ * fingerprint/fonts/metrics). Reading the shaper, the unitsPerEm and the
+ * advance takes the font entry's mLock, and Mozilla's
+ * gfxFT2FontEntryBase::GetGlyph takes that lock first and the FreeType face
+ * after: so the read is the constructor, BEFORE GetFTGlyphExtents locks the
+ * face, and StealthDesignAdvanceWrite, which runs with the face held, takes no
+ * lock at all.
  */
-inline void StealthDesignAdvance(gfxFT2FontBase& aFont, uint16_t aGID,
-                                 FT_Pos aBoldX, int32_t* aAdvance) {
-  if (!aAdvance || !StealthEngineActive() || !(aFont.GetAdjustedSize() > 0.0)) {
+class MOZ_STACK_CLASS StealthDesignAdvance final {
+ public:
+  StealthDesignAdvance(gfxFT2FontBase& aFont, uint16_t aGID,
+                       const int32_t* aAdvance) {
+    if (!aAdvance || !StealthEngineActive() ||
+        !(aFont.GetAdjustedSize() > 0.0)) {
+      return;
+    }
+    gfxHarfBuzzShaper* shaper = aFont.GetHarfBuzzShaper();
+    const uint16_t upem = aFont.GetFontEntry()->UnitsPerEm();
+    int32_t designAdvance = 0;
+    if (!shaper || !upem ||
+        !StealthDesignFontAccess::Advance(*shaper, aGID, designAdvance)) {
+      return;
+    }
+    // The design advance arrives in FONT UNITS, so this is the only place the
+    // unrounded size enters, and 65536 puts it in the 16.16 the caller speaks.
+    mAdvance = NS_lround(double(designAdvance) * aFont.GetAdjustedSize() *
+                         65536.0 / double(upem));
+    mRead = true;
+  }
+  bool Read() const { return mRead; }
+  FT_Fixed Advance() const { return mAdvance; }
+
+ private:
+  FT_Fixed mAdvance = 0;
+  bool mRead = false;
+};
+
+inline void StealthDesignAdvanceWrite(const StealthDesignAdvance& aDesign,
+                                      FT_Pos aBoldX, int32_t* aAdvance) {
+  if (!aDesign.Read()) {
     return;
   }
-  gfxHarfBuzzShaper* shaper = aFont.GetHarfBuzzShaper();
-  const uint16_t upem = aFont.GetFontEntry()->UnitsPerEm();
-  int32_t designAdvance = 0;
-  if (!shaper || !upem ||
-      !StealthDesignFontAccess::Advance(*shaper, aGID, designAdvance)) {
-    return;
-  }
-  // The design advance arrives in FONT UNITS, so this is the only place the
-  // unrounded size enters, and 65536 puts it in the 16.16 the caller speaks.
-  FT_Fixed advance = NS_lround(double(designAdvance) * aFont.GetAdjustedSize() *
-                               65536.0 / double(upem));
+  FT_Fixed advance = aDesign.Advance();
   if (advance) {
     advance += aBoldX << 10;  // convert 26.6 to 16.16
   }

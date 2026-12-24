@@ -434,27 +434,28 @@ index 6b131059452c8ee13efae83de2d4be8954999ddf..3ef5e1d99891c43e38bdc28de183889a
  
    if (GdkIsX11Display() && !IsFullscreenSupported(mShell)) {
 diff --git a/widget/gtk/nsWindow.h b/widget/gtk/nsWindow.h
-index ef2d805bc99450631128db0d4e0a7218ff8cc4a6..a6428ce50ef20a604b053e4393c4495cea1787c5 100644
+index ef2d805bc99450631128db0d4e0a7218ff8cc4a6..da2504dbe7f6cd0fb8fdbfb6e86507b5c8b62e45 100644
 --- a/widget/gtk/nsWindow.h
 +++ b/widget/gtk/nsWindow.h
-@@ -12,6 +12,7 @@
- #include "IMContextWrapper.h"
- #include "LookAndFeel.h"
- #include "MozContainer.h"
+@@ -37,6 +37,8 @@
+ #  include "X11UndefineNone.h"
+ #endif
+ 
 +#include "StealthGtkWindow.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
- #include "VsyncSource.h"
- #include "WaylandSurfaceLock.h"
- #include "mozilla/EventForwards.h"
-@@ -212,7 +213,7 @@ class nsWindow : public nsIWidget {
++
+ #ifdef MOZ_LOGGING
+ #  undef LOG
+ #  undef LOGVERBOSE
+@@ -212,7 +214,7 @@ class nsWindow : public nsIWidget {
    LayoutDeviceIntPoint GetClientOffset() override;
    LayoutDeviceIntPoint GetScreenEdgeSlop() override;
    nsresult GetRestoredBounds(LayoutDeviceIntRect&) override;
 -  bool PersistClientBounds() const override { return true; }
-+  bool PersistClientBounds() const override { return StealthGtkWindow::StealthPersistClientBounds(this); }  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++  bool PersistClientBounds() const override { return StealthGtkWindow::StealthPersistClientBounds(this, true); }  // STEALTH-HOOK(fingerprint/screen-window/geometry)
    LayoutDeviceIntMargin NormalSizeModeClientToWindowMargin() override;
  
    bool WorkspaceManagementDisabled();
-@@ -270,6 +271,8 @@ class nsWindow : public nsIWidget {
+@@ -270,6 +272,8 @@ class nsWindow : public nsIWidget {
                                     nsIRunnable* aCallback) override;
    already_AddRefed<mozilla::widget::Screen> GetWidgetScreen() override;
    nsresult MakeFullScreen(bool aFullScreen) override;

@@ -4,13 +4,12 @@
 
 #include "StealthHttp3Socks.h"
 
+#include "Http3ConnectUDPStream.h"
 #include "nsCOMPtr.h"
 #include "nsHttpConnectionInfo.h"
 #include "nsIProxyInfo.h"
 #include "nsIUDPSocket.h"
 #include "nsProxyInfo.h"
-#include "nsUDPSocket.h"
-#include "StealthPcUdpProxy.h"
 
 namespace mozilla::net {
 
@@ -56,10 +55,12 @@ bool StealthSocksProxyOfUdpSocketFailed(nsHttpConnectionInfo* aConnInfo, nsIUDPS
     if (!StealthRoadCarriesHttp3(aConnInfo->ProxyInfo(), false)) {
       return true;
     }
-    // Outside a tunnel the socket of an HTTP/3 connection is the engine's own (HttpConnectionUDP::Init creates it).
-    return NS_FAILED(static_cast<nsUDPSocket*>(aSocket)->SetSocksProxy(aConnInfo->ProxyInfo()));
+    return NS_FAILED(aSocket->SetSocksProxy(aConnInfo->ProxyInfo()));
   }
   return false;
 }
+
+// nsIUDPSocket.setSocksProxy is for the sockets that leave by a SOCKS5 proxy; this stream goes by its own HTTP proxy (CONNECT-UDP).
+NS_IMETHODIMP Http3ConnectUDPStream::SetSocksProxy(nsIProxyInfo* aProxyInfo) { return NS_ERROR_NOT_IMPLEMENTED; }
 
 }  // namespace mozilla::net

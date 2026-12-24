@@ -25,7 +25,7 @@ test('TelemetrySend imports our module once, and moz.build registers both of our
   const send = fs.readFileSync(path.join(APP, 'TelemetrySend.sys.mjs'), 'utf8');
   const imports = send.split('\n').filter(l => /^import .*StealthPingsender\.sys\.mjs/.test(l));
   assert.deepEqual(imports,
-    [`import * as StealthPingsender from "resource://gre/modules/StealthPingsender.sys.mjs"; // ${HOOK}`]);
+    [`import { attachRoute as stealthAttachRoute, StealthRoutedProcess } from "resource://gre/modules/StealthPingsender.sys.mjs"; // ${HOOK}`]);
   const build = fs.readFileSync(path.join(APP, '..', 'moz.build'), 'utf8');
   assert.match(build, /^EXTRA_JS_MODULES \+= \["app\/StealthPingsender\.sys\.mjs"\]/m);
   assert.match(build, /^EXTRA_JS_MODULES\.backgroundtasks \+= \["pings\/StealthPingsenderRoute\.sys\.mjs"\]/m);
@@ -34,12 +34,12 @@ test('TelemetrySend imports our module once, and moz.build registers both of our
 test('the only child the pingsender road starts is started by our runAsync', () => {
   const text = fs.readFileSync(path.join(APP, 'TelemetrySend.sys.mjs'), 'utf8');
   // The only start of the pingsender in TelemetrySend.sys.mjs goes through
-  // StealthPingsender.StealthRoutedProcess(process).runAsync, with Mozilla's own arguments: a
+  // StealthRoutedProcess(process).runAsync, with Mozilla's own arguments: a
   // second `.runAsync(` that Mozilla adds to a new version would start a child
   // with no road in its environment.
   const starts = text.split('\n').filter(l => /\.runAsync\(/.test(l));
   assert.deepEqual(starts.map(l => l.trim()),
-    [`StealthPingsender.StealthRoutedProcess(process).runAsync(params, params.length, observer); // ${HOOK}`]);
+    [`StealthRoutedProcess(process).runAsync(params, params.length, observer); // ${HOOK}`]);
   // Near-miss guard: the call exists.
   assert.ok(starts.length === 1, 'the start of the pingsender moved');
 });
@@ -48,10 +48,10 @@ test('Mozilla chooses its program and never starts it: the only start is the rou
   const text = fs.readFileSync(path.join(APP, 'TelemetrySend.sys.mjs'), 'utf8');
   // Mozilla's choice of the program (`exeName`, `params`) stays as Mozilla wrote
   // it, with no override of ours after it; what starts is the routed child.
-  assert.ok(!text.includes('StealthPingsender.invocation'), "an override of Mozilla's program is back");
+  assert.ok(!/\binvocation\b/.test(text), "an override of Mozilla's program is back");
   const uses = [...text.matchAll(/exe\.append\(exeName\)/g)];
   assert.equal(uses.length, 1, 'a second place builds a program');
-  assert.ok(text.includes('StealthPingsender.StealthRoutedProcess(process).runAsync('), 'the routed start is gone');
+  assert.ok(text.includes('StealthRoutedProcess(process).runAsync('), 'the routed start is gone');
 });
 
 // Load the own file on stubs: the one import is replaced by a stub object and
@@ -185,7 +185,7 @@ test("no run of Mozilla's process follows its init, in TelemetrySend.sys.mjs or 
 test("negative control: a run of Mozilla's process is found in either file", () => {
   const send = fs.readFileSync(path.join(APP, 'TelemetrySend.sys.mjs'), 'utf8');
   const ours = fs.readFileSync(path.join(APP, 'StealthPingsender.sys.mjs'), 'utf8');
-  const unhooked = send.replace('StealthPingsender.StealthRoutedProcess(process).runAsync(', 'process.runAsync(');
+  const unhooked = send.replace('StealthRoutedProcess(process).runAsync(', 'process.runAsync(');
   assert.notEqual(unhooked, send);
   assert.deepEqual(runsOfMozillasProcess(unhooked), ['process.runAsync(']);
   const routedToMozilla = ours.replace('child.runAsync(args, args.length, observer);', 'process.runAsync(params, count, observer);');
@@ -239,4 +239,47 @@ test('pref on: Mozilla\'s params already start with the pair, the child still ge
 test('a url or path that looks like the pair later in the list is left alone', () => {
   assert.deepEqual(childArgs(['u1', '--backgroundtask', 'pingsender']),
     ['--backgroundtask', 'pingsender', 'u1', '--backgroundtask', 'pingsender']);
+});
+
+// ---- Mozilla's runPingSender, run from its own text ----
+// The method is cut out of TelemetrySend.sys.mjs and run on stubs: the child that starts is the routed one of our file and
+// Mozilla's `process` is never run; with the hook cut out (negative control) Mozilla's own process is what runs.
+
+function runPingSenderOfMozilla({ cutHook = false } = {}) {
+  const text = fs.readFileSync(path.join(APP, 'TelemetrySend.sys.mjs'), 'utf8');
+  const start = text.indexOf('  runPingSender(pings, observer) {');
+  const end = text.indexOf('\n  },\n', start);
+  assert.ok(start > 0 && end > start, 'runPingSender is gone from TelemetrySend.sys.mjs');
+  let src = text.slice(start, end + '\n  },'.length);
+  if (cutHook) {
+    const cut = src.replace('StealthRoutedProcess(process).runAsync(', 'process.runAsync(');
+    assert.notEqual(cut, src, 'no hook to cut');
+    src = cut;
+  }
+  const s = stubs();
+  const ran = [];
+  const mozilla = { init() {}, runAsync: args => ran.push(args.join(' ')) };
+  const object = vm.runInNewContext(`({\n${src}\n})`, {
+    AppConstants: { platform: 'win', MOZ_APP_NAME: 'firefox' },
+    Services: { prefs: { getBoolPref: () => false }, dirsvc: { get: () => ({ append() {} }) } },
+    lazy: { NimbusFeatures: { pingsender: { getVariable: () => false } } },
+    Cc: { '@mozilla.org/process/util;1': { createInstance: () => mozilla } },
+    Ci: { nsIProcess: 'nsIProcess', nsIFile: 'nsIFile' },
+    StealthRoutedProcess: load('win', s.globals).StealthRoutedProcess,
+  });
+  object._log = { trace() {}, info() {} };
+  object.runPingSender([{ url: 'u1', path: 'p1' }], {});
+  return { ran, routed: s.log.filter(e => e[0] === 'run').map(e => JSON.parse(e[1])) };
+}
+
+test("Mozilla's runPingSender starts the routed child and never its own process", () => {
+  const { ran, routed } = runPingSenderOfMozilla();
+  assert.deepEqual(ran, []);
+  assert.deepEqual(routed, [['--backgroundtask', 'pingsender', 'u1', 'p1']]);
+});
+
+test("negative control: without the hook runPingSender runs Mozilla's process", () => {
+  const { ran, routed } = runPingSenderOfMozilla({ cutHook: true });
+  assert.deepEqual(ran, ['u1 p1']);
+  assert.deepEqual(routed, []);
 });

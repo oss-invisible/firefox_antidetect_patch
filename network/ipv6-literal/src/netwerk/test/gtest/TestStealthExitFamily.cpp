@@ -141,7 +141,7 @@ const Row kRows[] = {
 TEST(StealthDeclaredNetwork, TheExitOfAContextIsTheProxysOrTheLaunchs)
 {
   for (const Row& row : kRows) {
-    EXPECT_EQ(StealthExitHasIPv6(row.mContext, nsDependentCString(row.mRoads),
+    EXPECT_EQ(StealthExitHasIPv6ForTests(row.mContext, nsDependentCString(row.mRoads),
                                  row.mLaunchHasIPv6),
               row.mExpected)
         << "context " << row.mContext << " roads [" << row.mRoads
@@ -204,7 +204,7 @@ const Row kRows4[] = {
 TEST(StealthDeclaredNetwork, TheIPv4OfTheExitOfAContextIsTheProxysOrTheLaunchs)
 {
   for (const Row& row : kRows4) {
-    EXPECT_EQ(StealthExitHasIPv4(row.mContext, nsDependentCString(row.mRoads),
+    EXPECT_EQ(StealthExitHasIPv4ForTests(row.mContext, nsDependentCString(row.mRoads),
                                  row.mLaunchHasIPv6),
               row.mExpected)
         << "context " << row.mContext << " roads [" << row.mRoads

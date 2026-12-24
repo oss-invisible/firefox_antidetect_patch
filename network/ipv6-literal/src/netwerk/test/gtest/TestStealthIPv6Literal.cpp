@@ -6,7 +6,7 @@
 // way connect() fails on a Windows machine with the IPv6 stack and no IPv6
 // route, and so does the UDP socket of HTTP/3 to an IPv6 peer. The table is the
 // predicate's: which NSPR error (0 = connect as usual) each address gets. The
-// exit is a fact of the context (StealthExitHasIPv6), never a pref the DNS code
+// exit is a fact of the context (StealthExitHasIPv6ForTests), never a pref the DNS code
 // shares. The suite is StealthDeclaredNetwork, which the candidate's gtest
 // filter runs.
 //
@@ -117,7 +117,7 @@ TEST(StealthDeclaredNetwork, TheConnectFailsWithTheRealErrorAndSendsNothing)
   // The exit of context 7 has no IPv6: it has a proxy of its own, and its entry
   // in the roads has no token v6.
   const bool exitHasIPv6 =
-      StealthExitHasIPv6(7, "7=socks5,name,address,v4"_ns, true);
+      StealthExitHasIPv6ForTests(7, "7=socks5,name,address,v4"_ns, true);
   ASSERT_FALSE(exitHasIPv6);
   NetAddr addr = Parse("2001:db8::1");
   PRNetAddr prAddr;
@@ -146,7 +146,7 @@ TEST(StealthDeclaredNetwork, TheSameConnectIsNotRefusedWhileTheExitHasIPv6)
       continue;
     }
     const bool exitHasIPv6 =
-        StealthExitHasIPv6(7, "7=socks5,name,address,v4,v6:2001:db8::1"_ns, false);
+        StealthExitHasIPv6ForTests(7, "7=socks5,name,address,v4,v6:2001:db8::1"_ns, false);
     ASSERT_TRUE(exitHasIPv6);
     EXPECT_EQ(StealthConnectError(addr, StealthConnectTarget::kDirect,
                                   !exitHasIPv6),

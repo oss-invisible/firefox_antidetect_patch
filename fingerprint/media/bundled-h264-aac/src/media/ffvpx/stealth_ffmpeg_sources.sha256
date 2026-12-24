@@ -52,6 +52,7 @@ cc7e8859774f27740d7f12cf1e2ced58162f7e0582a8924f9c7987452d73e750  media/ffvpx/li
 d89af06c0ec6c4d4f2e90abf33128cbac29b58cb2e2a7e0e88bd8761af436c2c  media/ffvpx/libavcodec/cbrt_data.c  FFmpeg:libavcodec/cbrt_data.c
 9efac0095962118e46724491e2a32546dd309d8822f205d771990b9e0dde4090  media/ffvpx/libavcodec/cbrt_data.h  FFmpeg:libavcodec/cbrt_data.h
 be6f1dcfe5523aa9945467b9e1bda45033c946f89c445dbbde8f53f69b745324  media/ffvpx/libavcodec/cbrt_tablegen.h  FFmpeg:libavcodec/cbrt_tablegen.h
+19163d9173202c23755a184f4e6e7a40fb15bf79a981706d6273558aecafdd67  media/ffvpx/libavcodec/cbrt_tablegen_common.c  FFmpeg:libavcodec/cbrt_tablegen_common.c
 1b6a3724e55b2d5dac875bed666f9499ed33f404c14b37a560433bc34bde64c1  media/ffvpx/libavcodec/h264.h  FFmpeg:libavcodec/h264.h
 6a4cade0f22e2320db8f958df87d4af24f6e2f9b84d0fc70802e1012d27f6fac  media/ffvpx/libavcodec/h2645_parse.c  FFmpeg:libavcodec/h2645_parse.c
 526b8a277e7fc370854b7b007f90ab7ca65738cd20903a5196c82c756874ebaf  media/ffvpx/libavcodec/h2645_parse.h  FFmpeg:libavcodec/h2645_parse.h

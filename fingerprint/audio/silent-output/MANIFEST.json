@@ -10,9 +10,9 @@
   "dom/media/gtest/TestStealthSilentCubeb.cpp": "100644"
  },
  "sha256": {
-  "dom/media/StealthSilentCubeb.cpp": "4a4deabc6175ffd315ef7f09dc71c7f279a97e86803cece20b95846259d6fde0",
-  "dom/media/StealthSilentCubeb.h": "7a0a9837c2ea03a6903a883882ffcb78ff4501a5f3249d873f71a4d9ea3dc31e",
-  "dom/media/gtest/TestStealthSilentCubeb.cpp": "6a07f403f399e0191096bba5e257cea629e10f3ba7dec1194ea14e19e4772eee"
+  "dom/media/StealthSilentCubeb.cpp": "cfed50591f67020b3838e10ad3bc25862994343eecbb01bdf7f03f843c8bf334",
+  "dom/media/StealthSilentCubeb.h": "6895271ca18c6aac7f04d67dc203425d9f7a08297160b6a8466f9fbcc5237428",
+  "dom/media/gtest/TestStealthSilentCubeb.cpp": "24446e031dd24d4593b08f4f2c25fa1a3e4411f440b0469a47bd5a059cf2c40e"
  },
  "inventory": [
   {
