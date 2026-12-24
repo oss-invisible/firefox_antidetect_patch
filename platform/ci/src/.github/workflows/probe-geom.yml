@@ -1,0 +1,29 @@
+# A probe, never merged: one gtest of an already built binary, traced from outside.
+name: probe-geom
+on:
+  push:
+    branches: ['probe/geom-fullscreen']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  trace:
+    name: trace
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      TEMP: 'D:\a\_temp'
+      TMP: 'D:\a\_temp'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: gtest-bin-win-x86_64, path: gtest-run, run-id: 51519461973, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: symbols-win-x86_64, path: symbols, run-id: 51519461973, github-token: '${{ github.token }}' }
+      - shell: bash
+        run: |
+          ( cd gtest-run && tar -xf gtest-bin.tar && rm gtest-bin.tar )
+          ( cd symbols && for z in *.zip; do unzip -q "$z" '*xul*' || true; done )
+          find symbols -name 'xul*.sym'
+          python -m pip install -q 'frida>=17,<18'
+          python probe/trace.py gtest-run symbols
