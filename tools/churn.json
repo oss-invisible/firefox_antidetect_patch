@@ -3633,6 +3633,24 @@
    ]
   },
   {
+   "key": "H|fingerprint/screen-window/focus|widget/windows/nsWindow.cpp||aee30298af14",
+   "folder": "fingerprint/screen-window/focus",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/screen-window/focus|widget/windows/nsWindow.cpp|void nsWindow::Show(bool aState) {|b40ebd529ffd",
+   "folder": "fingerprint/screen-window/focus",
+   "file": "widget/windows/nsWindow.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/screen-window/focus|xpfe/appshell/AppWindow.cpp||9ddd86ea5c35",
    "folder": "fingerprint/screen-window/focus",
    "file": "xpfe/appshell/AppWindow.cpp",
@@ -4139,7 +4157,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp||d6243edd8461",
+   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp||444d47e76908",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 1,
