@@ -2329,5 +2329,27 @@
   "fix": "oss-invisible/firefox_antidetect_patch@fb97e4f85d1c43a9baf695aa70dcf1fbdb1ed50e",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-24"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_ab_package.py::test_a_file_missing_is_explained_only_by_a_deleted_source_of_ours",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the package A/B left red a file that the package lost because the series deleted its source: only an added or changed source explained anything",
+  "fix": "oss-invisible/firefox_antidetect_patch@deff081b657bb3e89d59cce097f6f3e8f394d4f9",
+  "pr": "oss-invisible/firefox_antidetect_patch#160",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "platform/ci/src/scripts/ci/test_ab_package.py::test_components_manifest_is_explained_line_by_line",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the package A/B had no explanation for components.manifest, which the build merges from the *.manifest files of the tree: a line of ours was red",
+  "fix": "oss-invisible/firefox_antidetect_patch@deff081b657bb3e89d59cce097f6f3e8f394d4f9",
+  "pr": "oss-invisible/firefox_antidetect_patch#160",
+  "added": "2026-12-24"
  }
 ]
