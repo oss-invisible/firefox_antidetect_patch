@@ -132,6 +132,7 @@ FEATURES = {
     "media-decode-declaration": "fingerprint/media/decode-declaration",
     "media-bundled-h264-aac": "fingerprint/media/bundled-h264-aac",
     "media-codecs-declared": "fingerprint/media/decode-declaration",
+    "media-key-systems": "fingerprint/media/key-systems",
     "media-enumeration": "fingerprint/media/enumeration",
     "speech-voices-declared": "fingerprint/media/speech-voices",
     "media-presentation-times": "fingerprint/media/presentation-times",
