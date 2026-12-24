@@ -911,5 +911,152 @@
   },
   "lines_at_tag": "409-431",
   "sha": "72a0feba5eb2"
+ },
+ {
+  "id": "hybrid-content-lookup",
+  "folder": "automation/hybrid-xrays",
+  "ours": {
+   "file": "js/xpconnect/wrappers/StealthHybridXray.cpp",
+   "marker": "STEALTH-MIRROR(hybrid-content-lookup)"
+  },
+  "mozilla": {
+   "file": "js/xpconnect/wrappers/XrayWrapper.cpp",
+   "function": "bool JSXrayTraits::getOwnPropertyFromWrapperIfSafe(",
+   "from": "JSAutoRealm ar(cx, target);",
+   "to": "if (!getOwnPropertyFromTargetIfSafe("
+  },
+  "lines_at_tag": "294-298",
+  "sha": "e5cf61c9b05d"
+ },
+ {
+  "id": "hybrid-xray-overrides",
+  "folder": "automation/hybrid-xrays",
+  "ours": {
+   "file": "js/xpconnect/wrappers/StealthHybridXray.h",
+   "marker": "STEALTH-MIRROR(hybrid-xray-overrides)"
+  },
+  "mozilla": {
+   "file": "js/xpconnect/wrappers/XrayWrapper.h",
+   "function": "constexpr explicit XrayWrapper(",
+   "from": null,
+   "to": null,
+   "through": "void ForEachXrayExpandoObject("
+  },
+  "lines_at_tag": "382-496",
+  "sha": "56d795ac4370"
+ },
+ {
+  "id": "juggler-input-widget",
+  "folder": "automation/input",
+  "ours": {
+   "file": "dom/base/StealthJugglerInput.h",
+   "marker": "STEALTH-MIRROR(juggler-input-widget)"
+  },
+  "mozilla": {
+   "file": "dom/base/nsDOMWindowUtils.cpp",
+   "function": "nsDOMWindowUtils::SendWheelEvent(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "721-829",
+  "sha": "f16efa52613a"
+ },
+ {
+  "id": "webgl-readback-call",
+  "folder": "fingerprint/canvas/noise-projection",
+  "ours": {
+   "file": "dom/canvas/StealthWebGLReadback.h",
+   "marker": "STEALTH-MIRROR(webgl-readback-call)"
+  },
+  "mozilla": {
+   "file": "dom/canvas/ClientWebGLContext.cpp",
+   "function": "Maybe<double> ClientWebGLContext::GetNumber(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "2137-2151",
+  "sha": "050fb33e8bc6"
+ },
+ {
+  "id": "recorded-event-members",
+  "folder": "fingerprint/canvas/noise-projection",
+  "ours": {
+   "file": "gfx/2d/StealthRecordedProjection.h",
+   "marker": "STEALTH-MIRROR(recorded-event-members)"
+  },
+  "mozilla": {
+   "file": "gfx/2d/RecordedEventImpl.h",
+   "function": "MOZ_IMPLICIT RecordedDrawTargetDestruction(",
+   "from": null,
+   "to": null,
+   "through": "std::string GetName("
+  },
+  "lines_at_tag": "65-76",
+  "sha": "4edcb6893120"
+ },
+ {
+  "id": "gfx-feature-table",
+  "folder": "fingerprint/webgl/graphics-status",
+  "ours": {
+   "file": "gfx/thebes/StealthGfxFeatureStatus.cpp",
+   "marker": "STEALTH-MIRROR(gfx-feature-table)"
+  },
+  "mozilla": {
+   "file": "widget/GfxInfoBase.cpp",
+   "function": "static const char* GetPrefNameForFeature(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "136-157",
+  "sha": "2618c8113d91"
+ },
+ {
+  "id": "bundle-table-blob",
+  "folder": "fingerprint/fonts/bundle",
+  "ours": {
+   "file": "gfx/thebes/StealthBundleFontList.cpp",
+   "marker": "STEALTH-MIRROR(bundle-table-blob)"
+  },
+  "mozilla": {
+   "file": "gfx/thebes/gfxFontUtils.cpp",
+   "function": "hb_blob_t* gfxFontUtils::GetTableFromFontData(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "1099-1108",
+  "sha": "872adf67a11b"
+ },
+ {
+  "id": "bundle-face-names",
+  "folder": "fingerprint/fonts/bundle",
+  "ours": {
+   "file": "gfx/thebes/StealthBundleFontList.cpp",
+   "marker": "STEALTH-MIRROR(bundle-face-names)"
+  },
+  "mozilla": {
+   "file": "gfx/thebes/gfxDWriteFontList.cpp",
+   "function": "void gfxDWriteFontList::ReadFaceNamesForFamily(",
+   "from": "fontlist::FontList* list = SharedFontList();",
+   "to": "MOZ_SEH_TRY"
+  },
+  "lines_at_tag": "1578-1581",
+  "sha": "42fc1032f7c2"
+ },
+ {
+  "id": "security-state-classes",
+  "folder": "stillborn/security-state",
+  "ours": {
+   "file": "security/manager/ssl/stealth/StealthSecurityState.sys.mjs",
+   "marker": "STEALTH-MIRROR(security-state-classes)"
+  },
+  "mozilla": {
+   "file": "security/manager/ssl/RemoteSecuritySettings.sys.mjs",
+   "function": "function bytesToString(",
+   "from": null,
+   "to": null,
+   "through": "function setRevocations("
+  },
+  "lines_at_tag": "61-107",
+  "sha": "221621908fb5"
  }
 ]
