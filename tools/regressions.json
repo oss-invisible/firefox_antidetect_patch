@@ -2285,5 +2285,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@eac1282978deac596dbcb247e11f27d4760d0f07",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-24"
+ },
+ {
+  "test": "node:juggler/tests/content_modules_load_at_process_birth.test.mjs#a content process loads the module of the actor at birth, the parent loads nothing",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in the engine's JavaScript and the same on both systems",
+  "defect": "the modules of Juggler's actors were imported at the first load of every new site, between the response end and DOMContentLoaded, a delay that a page reads from its navigation timing and that the retail browser does not have",
+  "fix": "oss-invisible/firefox_antidetect_patch@03e0a0702684c522963631a8acdb834fb376621d",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
+  "added": "2026-12-24"
  }
 ]
